@@ -24,7 +24,7 @@ SCS 1.8 通规内核 + 《Rostov '41》专规的第一个可运行切片。工�
 ```
 scripts/core/hexgrid.gd      # 平顶 odd-q 几何，格号/邻格/距离/环
 scripts/core/game_state.gd   # SCS 1.8：回合/阶段/ZOC/移动/堆叠/突袭/战斗/损失/撤退/推进/进击/补给/格控/VP
-scripts/core/work_profile.gd # 作品 Profile 契约：核心只问作品差异，不认作品名
+scripts/core/work_profile.gd # 作品 Profile 契约：侧别、阶段序、天气修正、炮击/空袭结果、损失 VP
 scripts/core/work_registry.gd # workId → profile
 scripts/works/rostov/profile.gd  # 罗斯托夫专规：堆叠、天气、空袭值、补给源边缘、重建
 scripts/works/rostov/tables.gd   # 作品表格接口：TEC 移动、战斗左移、炮击地形修正
@@ -47,18 +47,19 @@ scripts/app.gd               # 外壳：数据加载、装配、行动流
 - 已接：`INS-1.0–1.17`、`INS-2.0–2.5`、`INS-3.0–3.3`、`INS-4.0`，以及 `APP3–APP6`、`APP8–APP11`；16 条勘误一并入库。
 - 已结构化：堆叠 4（全格桥 1、Entry Area A 豁免、舟桥单位不占堆叠）、仅 Exploit 单位可突袭、突袭固定 2MP 且忽略目标地形、DG/OOS 效果、空袭 4/2 与 10/5 上限、空降点数/散落/损失、道路行军 12 格上限、渡口 4 单位、工兵架桥 4–6、德军增援偏移 3 个入场区、XXX Corps 补给 5 格与胜利条件。
 - 未接：INS 的单位、地图、TEC/CRT、5.x 剧本、空降 DZ/LZ 格位、Entry Area A–L 精确格。`InsProfile` 的表格查询暂返回中性值，不能把当前工程当作可玩的 INS。
-- 规则查询入口：`InsRules`；作品钩子入口：`InsProfile`；`GameState` 已改为通过 `WorkProfile` 取堆叠、TEC、空袭、补给、OOS、突袭等差异。
+- 规则查询入口：`InsRules`；作品钩子入口：`InsProfile`；`GameState` 已改为通过 `WorkProfile` 取侧别、阶段序、堆叠、TEC、空袭、补给、OOS、突袭、天气修正与损失 VP 等差异。
+- INS 的 `phaseOrder` 已能映射到核心 `Phase`（含空降、道路行军、DG 清理）；但空降/道路行军的执行流程仍等地图与单位数据。
 
 ## 已实现
 
-- 回合/玩家回合/阶段顺序（德军多一个前置炮击阶段；苏军只有公共炮击阶段）。
+- 回合/玩家回合/阶段顺序由 `WorkProfile.phase_order()` 提供；Rostov 德军仍有前置炮击阶段，苏军只有公共炮击阶段，核心不再按轴心/苏联分支。
 - ZOC：攻击力≥1 且非 DG/OOS；进入 EZOC +2MP；EZOC 阻断补给；撤退时整堆每进入一个 EZOC 格合计损失 1 步。
 - 移动：TEC 地形（含 `(a)` `(c)` `[x]` `ot` 脚注）、河流格边、桥梁、严寒跨大河 +2MP、EZOC +2MP、3.1e 至少走一格；道路/铁路格边若地图数据提供则按 TEC 1/4、1/2 MP 计算。
 - 堆叠 3；超堆叠整堆 DG（战斗/突袭瞬间也检查）。
 - 战斗：2d6 CRT、标准取整攻防比、TEC 地形左移、河流/桥梁攻方减半、先结算防御方、A/D/r 结果、步损分配、整堆撤退、战后推进。
 - 突袭：TEC `overrun` 列判定（Open 可、Road/Track/Railroad `ot`、Hills/City/Swamp/Village 不可）、目标格地形进入花费≤2MP、另付 2MP、阶段开始不在 EZOC、整堆每阶段一次、目标每阶段一次、结算后移动结束。
 - 炮击：炮兵射程/观察员、每炮每回合一次、每目标每阶段最多 3 次、TEC 炮击修正、DG/减损、最后一步不被炮击消灭。
-- 空袭：苏军仅公共炮击阶段，1 次；目标 3 格内有友军。
+- 空袭：Rostov 苏军仅公共炮击阶段，1 次；目标 3 格内有友军。
 - 专规：严寒（大河可跨、沼泽 2MP、德军装甲攻防减半、德军炮击上限掷骰/2 向上取整）、泥泞（双方炮击上限掷骰/2、空袭最多 1、无进击/无突袭、摩托化攻方减半、撤退与推进 1 格）、DG/OOS 效果、补给源边缘、VP 地点与德军满编装甲损失扣分。
 - 罗斯托夫 2.4 初设 138 个在场单位 + 3 个 Dead Pile 装甲营（计入 VP 损失）。
 
@@ -95,4 +96,5 @@ E:\godot\Godot_v4.7.2-stable_win64_console.exe --headless --path E:\Project_SCS\
 E:\godot\Godot_v4.7.2-stable_win64_console.exe --headless --path E:\Project_SCS\SCS --script res://tests/test_steps.gd
 E:\godot\Godot_v4.7.2-stable_win64_console.exe --headless --path E:\Project_SCS\SCS --script res://tests/test_overrun_rules.gd
 E:\godot\Godot_v4.7.2-stable_win64_console.exe --headless --path E:\Project_SCS\SCS --script res://tests/test_ins_rules.gd
+E:\godot\Godot_v4.7.2-stable_win64_console.exe --headless --path E:\Project_SCS\SCS --script res://tests/test_core_layer.gd
 ```

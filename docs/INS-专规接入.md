@@ -24,7 +24,7 @@
 
 ## 已结构化的专规
 
-- **1.1 回合顺序**：盟军有 Air Drop；双方有 Road March、Barrage、Movement、Combat、Exploitation、Supply、DG Removal。仅记录顺序，尚未替换核心 Phase 枚举。
+- **1.1 回合顺序**：盟军有 Air Drop；双方有 Road March、Barrage、Movement、Combat、Exploitation、Supply、DG Removal。阶段序已能映射到核心 `Phase`（`airDrop`/`roadMarch`/`dgRemoval` 都有枚举），但空降与道路行军的具体执行流程仍待地图/单位数据。
 - **1.3b 铁路**：铁路不算道路。
 - **1.5 堆叠**：默认 4；Full Hex Bridge 1；Entry Area A 豁免；已架桥的舟桥单位不计堆叠；移动/进击阶段结束超堆叠消灭，撤退后超堆叠 DG；超堆叠不得突袭。
 - **1.6a 突袭资格**：仅黄色 Exploit 单位可突袭。
@@ -59,7 +59,7 @@
 - 重建资格
 - 炮击每目标上限、Exploitation 是否允许
 
-Rostov 的这些钩子仍由 `RostovProfile` 实现，行为与提交 `beb6b5b` 保持一致；7 个原有 headless 测试全部通过。
+Rostov 的这些钩子仍由 `RostovProfile` 实现，行为与提交 `beb6b5b` 保持一致；原有 7 个 headless 测试、INS 专规测试和通规/作品边界测试均通过。
 
 `InsProfile` 目前对 TEC/CRT 的查询返回中性值（地形 MP 1、战斗/炮击修正 0、突袭允许），因为 INS 的地图与表格数据尚未接入。等 `data/works/ins/tec.json`、`crt.json`、`map.json`、`units.json`、剧本初设到位后，再实现 `InsTables` 并替换这些中性值。
 

@@ -4,8 +4,9 @@ extends RefCounted
 ## Base contract for a work (game) profile.
 ##
 ## The core owns SCS 1.8 judgements. A profile only answers questions whose
-## answer really differs by work: stacking, table lookups, air strike values,
-## supply sources, OOS attack, overrun cost and reconstruction.
+## answer really differs by work: side ids/names, phase order, stacking, table
+## lookups, weather modifiers, barrage/air result models, supply sources, OOS
+## attack, overrun cost, loss VP and reconstruction.
 ##
 ## Profiles must not contain scenario ids, setup data or victory thresholds.
 
@@ -40,6 +41,71 @@ func _read_json(path: String) -> Dictionary:
 		return {}
 	var parsed = JSON.parse_string(f.get_as_text())
 	return parsed if parsed is Dictionary else {}
+
+
+# ---------------------------------------------------------------- sides
+## Side ids are data, not core assumptions. Rostov uses axis/soviet; INS uses
+## german/allied. GameState only ever asks the profile.
+func side_ids() -> Array:
+	return ["axis", "soviet"]
+
+
+func default_side() -> String:
+	var ids := side_ids()
+	return str(ids[0]) if not ids.is_empty() else ""
+
+
+func opponent(side: String) -> String:
+	for id in side_ids():
+		if str(id) != side:
+			return str(id)
+	return ""
+
+
+func side_name(side: String) -> String:
+	return side
+
+
+func objective_side() -> String:
+	return "axis"
+
+
+func default_weather() -> String:
+	return "clear"
+
+
+# ---------------------------------------------------------------- phase flow
+## Phase ids are strings so a work can put its own order in data without the
+## core owning a per-work enum. Unknown ids are ignored by GameState.
+func phase_order(_side: String) -> Array:
+	return ["reinforcement", "movement", "barrage", "combat",
+		"exploitation", "supply", "cleanup"]
+
+
+func phase_label(id: String) -> String:
+	match id:
+		"reinforcement": return "增援"
+		"preBarrage": return "炮击准备"
+		"roadMarch": return "道路行军"
+		"airDrop": return "空降"
+		"movement": return "移动"
+		"barrage": return "炮击"
+		"combat": return "战斗"
+		"exploitation": return "进击"
+		"supply": return "补给"
+		"dgRemoval": return "DG 清理"
+		"cleanup": return "清理"
+	return "?"
+
+
+## Which phases count as this side's barrage phase(s), by phase id.
+func barrage_phases(_side: String) -> Array:
+	return ["barrage"]
+
+
+## Which phases may this side fly air strikes, by phase id.
+func air_strike_phases(_side: String) -> Array:
+	return ["barrage"]
 
 
 # ---------------------------------------------------------------- base SCS 1.8
@@ -113,6 +179,58 @@ func is_reconstructable(_unit_def: Dictionary) -> bool:
 
 func artillery_cap(_side: String, _weather: String, _roll: int) -> int:
 	return 999
+
+
+func artillery_cap_roll_needed(_side: String, _weather: String) -> bool:
+	return false
+
+
+func attack_multiplier(_unit_def: Dictionary, _side: String, _weather: String) -> float:
+	return 1.0
+
+
+func defense_multiplier(_unit_def: Dictionary, _side: String, _weather: String) -> float:
+	return 1.0
+
+
+func retreat_steps(_weather: String, steps: int) -> int:
+	return steps
+
+
+func air_strike_limit(_side: String, _weather: String) -> int:
+	return 999
+
+
+## Barrage result model. The base is SCS 1.8's rating-2 step model. A work with
+## a different Kill Roll table overrides this and still leaves target selection,
+## DG/step application and logging in the core.
+func barrage_result(_unit_def: Dictionary, rating: int, roll: int, mod: int) -> Dictionary:
+	var modified := roll + mod
+	return {
+		"modified": modified,
+		"dg": modified <= rating,
+		"step": modified <= rating - 2,
+	}
+
+
+func air_strike_result(_side: String, rating: int, roll: int, mod: int) -> Dictionary:
+	var modified := roll + mod
+	return {
+		"modified": modified,
+		"dg": modified <= rating,
+		"step": modified <= rating - 2,
+	}
+
+
+## VP adjustment for eliminated units. Work-specific because SCS works count
+## different loss categories. Return {"vp": int, "detail": String}.
+func vp_loss_adjustment(_eliminated: Array) -> Dictionary:
+	return {"vp": 0, "detail": ""}
+
+
+## Scenario entries with an empty hex: Rostov lists dead-pile armor for VP.
+func count_offmap_as_loss(_side: String, _entry: Dictionary) -> bool:
+	return false
 
 
 func overrun_requires_exploit() -> bool:

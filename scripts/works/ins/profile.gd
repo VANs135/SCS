@@ -27,6 +27,27 @@ func rules_ready() -> bool:
 	return rules != null and rules.clause_count() > 0
 
 
+func side_ids() -> Array:
+	return ["allied", "german"]
+
+
+func side_name(side: String) -> String:
+	if side == "allied":
+		return "盟军"
+	if side == "german":
+		return "德军"
+	return side
+
+
+func objective_side() -> String:
+	return "allied"
+
+
+func phase_order(side: String) -> Array:
+	var order := rules.phase_order(side) if rules != null else []
+	return order if not order.is_empty() else super.phase_order(side)
+
+
 func stacking_limit() -> int:
 	return rules.stacking_limit() if rules != null else 4
 

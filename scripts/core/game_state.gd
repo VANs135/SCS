@@ -3,15 +3,44 @@ extends RefCounted
 
 ## SCS 1.8 core state.
 ## The core owns turn/phase flow, ZOC, movement, combat, barrage, supply and VP.
-## Work-specific values (TEC, CRT, stacking, air strike, supply sources) are
-## asked from the selected WorkProfile. No work id is hard-coded here.
+## Work-specific values and flow (sides, phase order, TEC, stacking, air strike,
+## supply sources, weather effects, loss VP) come from the selected WorkProfile.
 
 const HexGridScript = preload("res://scripts/core/hexgrid.gd")
 const WorkRegistryScript = preload("res://scripts/core/work_registry.gd")
 const INF := 1.0e9
 const DEFAULT_STACK_LIMIT := 3
 
-enum Phase { REINFORCEMENT, GERMAN_BARRAGE, MOVEMENT, BARRAGE, COMBAT, EXPLOITATION, SUPPLY, CLEANUP }
+enum Phase { REINFORCEMENT, PRE_BARRAGE, ROAD_MARCH, AIR_DROP, MOVEMENT,
+	BARRAGE, COMBAT, EXPLOITATION, SUPPLY, DG_REMOVAL, CLEANUP }
+
+const PHASE_BY_ID := {
+	"reinforcement": Phase.REINFORCEMENT,
+	"preBarrage": Phase.PRE_BARRAGE,
+	"germanBarrage": Phase.PRE_BARRAGE,
+	"roadMarch": Phase.ROAD_MARCH,
+	"airDrop": Phase.AIR_DROP,
+	"movement": Phase.MOVEMENT,
+	"barrage": Phase.BARRAGE,
+	"combat": Phase.COMBAT,
+	"exploitation": Phase.EXPLOITATION,
+	"supply": Phase.SUPPLY,
+	"dgRemoval": Phase.DG_REMOVAL,
+	"cleanup": Phase.CLEANUP,
+}
+const PHASE_TO_ID := {
+	Phase.REINFORCEMENT: "reinforcement",
+	Phase.PRE_BARRAGE: "preBarrage",
+	Phase.ROAD_MARCH: "roadMarch",
+	Phase.AIR_DROP: "airDrop",
+	Phase.MOVEMENT: "movement",
+	Phase.BARRAGE: "barrage",
+	Phase.COMBAT: "combat",
+	Phase.EXPLOITATION: "exploitation",
+	Phase.SUPPLY: "supply",
+	Phase.DG_REMOVAL: "dgRemoval",
+	Phase.CLEANUP: "cleanup",
+}
 
 var profile: WorkProfile
 
@@ -26,23 +55,23 @@ var work: Dictionary = {}
 
 var turn: int = 1
 var phase: int = Phase.REINFORCEMENT
-var active_side: String = "soviet"
-var first_side: String = "soviet"
+var active_side: String = ""
+var first_side: String = ""
 var weather: String = "freeze"
 var game_over: bool = false
 
 var control: Dictionary = {}          # hex -> side
-var axis_entered: Dictionary = {}     # hex -> true once an Axis unit entered
-var eliminated: Array = []            # {side, id, name, class, artillery}
+var entered: Dictionary = {}          # side -> {hex: true}
+var eliminated: Array = []            # {side, id, name, class, steps, artillery, recon}
 var log_lines: Array[String] = []
 
 var barrage_counts: Dictionary = {}   # hex -> artillery barrages this phase
 var air_used: int = 0
 var overrun_targets: Dictionary = {}  # hex -> true this phase
 var overrun_stacks: Dictionary = {}   # stack key -> true this phase
-var air_strikes: Dictionary = {"axis": 0, "soviet": 0}
-var artillery_cap: Dictionary = {"axis": 999, "soviet": 999}
-var axis_barrages_turn: int = 0
+var air_strikes: Dictionary = {}      # side -> strikes available this turn
+var artillery_cap: Dictionary = {}    # side -> barrage cap this turn
+var barrages_turn: Dictionary = {}    # side -> barrages fired this turn
 var air_targets_used: Dictionary = {}
 var reconstructions: Array = []   # ROS-1.7: {id, side, turn}
 var rng := RandomNumberGenerator.new()
@@ -52,7 +81,7 @@ var _supply_cache: Dictionary = {}
 
 
 func load_all() -> bool:
-	return load_work("rostov-41", "2.4")
+	return load_work(WorkRegistryScript.default_id())
 
 
 func load_work(work_id: String, scenario_id: String = "") -> bool:
@@ -64,7 +93,8 @@ func load_work(work_id: String, scenario_id: String = "") -> bool:
 		push_error("Work manifest failed to load: " + work_id)
 		return false
 	var base := profile.data_dir
-	var scenario_file := profile.scenario_path(scenario_id)
+	var sid := scenario_id if scenario_id != "" else profile.default_scenario_id
+	var scenario_file := profile.scenario_path(sid)
 	if scenario_file == "":
 		push_error("Work has no scenario selected: " + work_id)
 		return false
@@ -109,12 +139,17 @@ func _read_json(path: String):
 
 func _reset_to_scenario() -> void:
 	turn = int(scenario.get("firstTurn", 1))
-	first_side = str(scenario.get("initiative", "soviet"))
+	var sides := profile.side_ids()
+	first_side = str(scenario.get("initiative", profile.default_side()))
+	if not sides.has(first_side):
+		first_side = profile.default_side()
 	active_side = first_side
-	weather = str(scenario.get("weather", "freeze"))
+	weather = str(scenario.get("weather", profile.default_weather()))
 	game_over = false
 	control.clear()
-	axis_entered.clear()
+	entered.clear()
+	for side in sides:
+		entered[side] = {}
 	eliminated.clear()
 	log_lines.clear()
 	unit_state.clear()
@@ -124,8 +159,15 @@ func _reset_to_scenario() -> void:
 	reconstructions.clear()
 	air_used = 0
 
+	air_strikes.clear()
 	var air = scenario.get("airStrikes", {})
-	air_strikes = {"axis": int(air.get("axis", 0)), "soviet": int(air.get("soviet", 0))}
+	for side in sides:
+		air_strikes[side] = int(air.get(side, 0))
+	artillery_cap.clear()
+	barrages_turn.clear()
+	for side in sides:
+		artillery_cap[side] = 999
+		barrages_turn[side] = 0
 
 	for entry in scenario.get("units", []):
 		var uid := str(entry.get("unitId", ""))
@@ -134,16 +176,18 @@ func _reset_to_scenario() -> void:
 		var hx_raw = entry.get("hex", "")
 		var hx := "" if hx_raw == null else str(hx_raw)
 		if hx == "" or hx == "<null>" or hx == "null":
-			# Scenario 2.4 lists the three dead-pile armor battalions for VP purposes.
-			if str(entry.get("side", "")) == "axis":
+			# Some works list off-map losses in the setup for VP purposes.
+			var off_side := str(entry.get("side", ""))
+			if profile.count_offmap_as_loss(off_side, entry):
 				eliminated.append({
-					"side": "axis", "id": uid, "name": unit_name(uid),
+					"side": off_side, "id": uid, "name": unit_name(uid),
 					"class": unit_class(uid), "steps": unit_steps(uid),
-					"artillery": is_artillery(uid),
+					"artillery": is_artillery(uid), "recon": is_recon(uid),
 				})
 			continue
 		if not hexes.has(hx):
 			continue
+		var side := str(entry.get("side", profile.default_side()))
 		unit_state[uid] = {
 			"hex": hx,
 			"step_loss": bool(entry.get("stepLoss", false)),
@@ -156,14 +200,28 @@ func _reset_to_scenario() -> void:
 			"start_in_ezoc": false,
 			"eliminated": false,
 		}
-		control[hx] = str(entry.get("side", "soviet"))
-		if str(entry.get("side", "")) == "axis":
-			axis_entered[hx] = true
+		control[hx] = side
+		_entered_for(side)[hx] = true
 
 	_begin_turn()
-	_log("剧本 2.4《苏军反击》开始：第 %d 回合，天气 %s。" % [turn, weather_name()])
-	_log("先手：%s；苏军空袭 %d，德军空袭 %d。" % [side_name(first_side), air_strikes["soviet"], air_strikes["axis"]])
+	_log("剧本 %s《%s》开始：第 %d 回合，天气 %s。" % [
+		str(scenario.get("scenarioId", "")),
+		str(scenario.get("nameZh", scenario.get("name", ""))),
+		turn, weather_name()])
+	var air_bits: Array[String] = []
+	var air_sides := sides.duplicate()
+	air_sides.erase(first_side)
+	air_sides.push_front(first_side)
+	for side in air_sides:
+		air_bits.append("%s空袭 %d" % [side_name(str(side)), int(air_strikes.get(side, 0))])
+	_log("先手：%s；%s。" % [side_name(first_side), "，".join(air_bits)])
 	_auto_skip_reinforcement()
+
+
+func _entered_for(side: String) -> Dictionary:
+	if not entered.has(side):
+		entered[side] = {}
+	return entered[side]
 
 
 func _auto_skip_reinforcement() -> void:
@@ -184,16 +242,16 @@ func _begin_turn() -> void:
 	overrun_stacks.clear()
 	air_used = 0
 	air_targets_used.clear()
-	axis_barrages_turn = 0
+	for side in profile.side_ids():
+		barrages_turn[side] = 0
+		artillery_cap[side] = 999
 	_zoc_cache.clear()
 	_supply_cache.clear()
-	# Work profiles own the weather/ammo cap. Rostov rolls a die for the Axis
-	# in freeze/mud and for both sides in mud; INS uses ammo pools instead.
-	artillery_cap["axis"] = profile.artillery_cap("axis", weather, rng.randi_range(1, 6))
-	if weather == "mud":
-		artillery_cap["soviet"] = profile.artillery_cap("soviet", weather, rng.randi_range(1, 6))
-	else:
-		artillery_cap["soviet"] = profile.artillery_cap("soviet", weather, 0)
+	for side in profile.side_ids():
+		var roll := 0
+		if profile.artillery_cap_roll_needed(side, weather):
+			roll = rng.randi_range(1, 6)
+		artillery_cap[side] = profile.artillery_cap(side, weather, roll)
 	for uid in unit_state:
 		unit_state[uid]["barraged_turn"] = -1
 		unit_state[uid]["mp_spent"] = 0.0
@@ -223,11 +281,11 @@ func begin_phase() -> void:
 		for uid in unit_state:
 			if unit_def(uid)["side"] == active_side:
 				unit_state[uid]["attacked"] = false
-	elif phase == Phase.BARRAGE or phase == Phase.GERMAN_BARRAGE:
+	elif phase == Phase.BARRAGE or phase == Phase.PRE_BARRAGE:
 		barrage_counts.clear()
 	elif phase == Phase.SUPPLY:
 		compute_supply(active_side)
-	elif phase == Phase.CLEANUP:
+	elif phase == Phase.DG_REMOVAL or phase == Phase.CLEANUP:
 		cleanup(active_side)
 	_log("— %s：%s 阶段" % [side_name(active_side), phase_name()])
 
@@ -262,29 +320,35 @@ func _end_player_turn() -> void:
 
 
 func phase_sequence(side: String) -> Array:
-	var seq: Array
-	if side == "axis":
-		seq = [Phase.REINFORCEMENT, Phase.GERMAN_BARRAGE, Phase.MOVEMENT, Phase.BARRAGE,
-			Phase.COMBAT, Phase.EXPLOITATION, Phase.SUPPLY, Phase.CLEANUP]
-	else:
+	var seq: Array = []
+	var order: Array = profile.phase_order(side) if profile != null else []
+	for id in order:
+		var p: int = int(PHASE_BY_ID.get(str(id), -1))
+		if p >= 0:
+			seq.append(p)
+	if seq.is_empty():
 		seq = [Phase.REINFORCEMENT, Phase.MOVEMENT, Phase.BARRAGE, Phase.COMBAT,
 			Phase.EXPLOITATION, Phase.SUPPLY, Phase.CLEANUP]
-	if not profile.exploitation_allowed(weather):
-		seq.erase(Phase.EXPLOITATION)  # ROS 1.8: no exploitation in Mud
+	if profile != null and not profile.exploitation_allowed(weather):
+		seq.erase(Phase.EXPLOITATION)
 	return seq
 
 
+func phase_key() -> String:
+	return str(PHASE_TO_ID.get(phase, ""))
+
+
 func phase_name() -> String:
-	var names := ["增援", "德军炮击", "移动", "炮击", "战斗", "进击", "补给", "清理"]
-	return names[phase] if phase >= 0 and phase < names.size() else "?"
+	var id := phase_key()
+	return profile.phase_label(id) if profile != null else id
 
 
 func side_name(side: String) -> String:
-	return "德军" if side == "axis" else "苏军"
+	return profile.side_name(side) if profile != null else side
 
 
 func other_side(side: String) -> String:
-	return "soviet" if side == "axis" else "axis"
+	return profile.opponent(side) if profile != null else ""
 
 
 func weather_name() -> String:
@@ -401,8 +465,7 @@ func set_control(hx: String, side: String) -> void:
 	if not hexes.has(hx):
 		return
 	control[hx] = side
-	if side == "axis":
-		axis_entered[hx] = true
+	_entered_for(side)[hx] = true
 
 
 func control_of(hx: String) -> String:
@@ -426,10 +489,7 @@ func effective_attack(uid: String) -> float:
 		v *= 0.5
 	if is_oos(uid):
 		v *= profile.oos_attack_multiplier()
-	if weather == "mud" and is_motorized(uid):
-		v *= 0.5
-	if weather == "freeze" and unit_side(uid) == "axis" and is_armor(uid):
-		v *= 0.5
+	v *= profile.attack_multiplier(unit_def(uid), unit_side(uid), weather)
 	return v
 
 
@@ -439,8 +499,7 @@ func effective_defense(uid: String) -> float:
 		v *= 0.5
 	if is_oos(uid):
 		v *= 0.5
-	if weather == "freeze" and unit_side(uid) == "axis" and is_armor(uid):
-		v *= 0.5
+	v *= profile.defense_multiplier(unit_def(uid), unit_side(uid), weather)
 	return v
 
 
@@ -579,8 +638,8 @@ func reachable(uid: String) -> Dictionary:
 			return {}
 		if bool(st.get("start_in_ezoc", false)):
 			return {}
-		if weather == "mud":
-			return {}  # Mud: no exploitation phase
+		if not profile.exploitation_allowed(weather):
+			return {}  # This work does not allow exploitation in this weather.
 		if is_dg(uid):
 			return {}  # DG units may not exploit
 	var ma := effective_ma(uid)
@@ -919,8 +978,7 @@ func _apply_combat_result(result: String, attacker_ids: Array, target_hx: String
 			retreat = int(parts[1])
 	else:
 		loss = int(rest)
-	if weather == "mud" and retreat > 1:
-		retreat = 1
+	retreat = profile.retreat_steps(weather, retreat)
 	if who == "D":
 		var defenders := hex_units(target_hx)
 		if loss > 0:
@@ -992,6 +1050,7 @@ func eliminate_unit(uid: String) -> void:
 		"class": unit_class(uid),
 		"steps": unit_steps(uid),
 		"artillery": is_artillery(uid),
+		"recon": is_recon(uid),
 	})
 	_log("%s 被消灭" % unit_name(uid))
 	if is_reconstructable(uid):
@@ -1213,11 +1272,9 @@ func barrage_targets(uid: String) -> Array:
 	var st = unit_state[uid]
 	if int(st.get("barraged_turn", -1)) == turn:
 		return out
-	if active_side == "axis" and int(axis_barrages_turn) >= int(artillery_cap["axis"]):
+	if not profile.barrage_phases(active_side).has(phase_key()):
 		return out
-	if active_side == "axis" and phase != Phase.GERMAN_BARRAGE and phase != Phase.BARRAGE:
-		return out
-	if active_side == "soviet" and phase != Phase.BARRAGE:
+	if int(barrages_turn.get(active_side, 0)) >= int(artillery_cap.get(active_side, 999)):
 		return out
 	var from := str(st["hex"])
 	var rng_hexes := int(unit_def(uid).get("range", 0))
@@ -1246,9 +1303,10 @@ func resolve_barrage(uid: String, target_hx: String) -> Dictionary:
 	var rating := effective_barrage(uid)
 	var roll := rng.randi_range(1, 6)
 	var mod := terrain_barrage_mod(target_hx)
-	var modified := roll + mod
-	var dg := modified <= rating
-	var step := modified <= rating - 2
+	var result: Dictionary = profile.barrage_result(unit_def(uid), rating, roll, mod)
+	var modified := int(result.get("modified", roll + mod))
+	var dg := bool(result.get("dg", false))
+	var step := bool(result.get("step", false))
 	if dg:
 		for x in enemy_units_at(target_hx, unit_side(uid)):
 			unit_state[x]["dg"] = true
@@ -1256,8 +1314,8 @@ func resolve_barrage(uid: String, target_hx: String) -> Dictionary:
 		barrage_step_loss(target_hx)
 	unit_state[uid]["barraged_turn"] = turn
 	barrage_counts[target_hx] = int(barrage_counts.get(target_hx, 0)) + 1
-	if unit_side(uid) == "axis":
-		axis_barrages_turn += 1
+	var side := unit_side(uid)
+	barrages_turn[side] = int(barrages_turn.get(side, 0)) + 1
 	_log("炮击 %s：%s 射 %d，骰 %d+%d=%d → %s%s" % [
 		target_hx, unit_name(uid), rating, roll, mod, modified,
 		("DG" if dg else "无效果"), (" + 减损" if step else "")])
@@ -1283,13 +1341,11 @@ func _friendly_within(hx: String, side: String, radius: int) -> bool:
 
 func air_targets(side: String) -> Array:
 	var out: Array = []
-	if air_used >= int(air_strikes.get(side, 0)):
+	var available := int(air_strikes.get(side, 0))
+	var limit := profile.air_strike_limit(side, weather)
+	if air_used >= mini(available, limit):
 		return out
-	if weather == "mud" and air_used >= 1:
-		return out
-	if side == "soviet" and phase != Phase.BARRAGE:
-		return out
-	if side == "axis" and phase not in [Phase.GERMAN_BARRAGE, Phase.BARRAGE, Phase.MOVEMENT, Phase.EXPLOITATION]:
+	if not profile.air_strike_phases(side).has(phase_key()):
 		return out
 	for hx in hexes:
 		if air_targets_used.has(hx):
@@ -1311,9 +1367,10 @@ func resolve_air_strike(side: String, target_hx: String) -> Dictionary:
 	var rating := profile.air_strike_rating(side)
 	var roll := rng.randi_range(1, 6)
 	var mod := terrain_barrage_mod(target_hx)
-	var modified := roll + mod
-	var dg := modified <= rating
-	var step := modified <= rating - 2
+	var result: Dictionary = profile.air_strike_result(side, rating, roll, mod)
+	var modified := int(result.get("modified", roll + mod))
+	var dg := bool(result.get("dg", false))
+	var step := bool(result.get("step", false))
 	if dg:
 		for x in enemy_units_at(target_hx, side):
 			unit_state[x]["dg"] = true
@@ -1377,12 +1434,12 @@ func cleanup(side: String) -> void:
 
 
 func apply_overstack_at(hx: String) -> void:
-	for side in ["axis", "soviet"]:
-		var ids := hex_units_side(hx, side)
+	for side in profile.side_ids():
+		var ids := hex_units_side(hx, str(side))
 		if ids.size() > _stack_limit():
 			for uid in ids:
 				unit_state[uid]["dg"] = true
-			_log("%s 在 %s 超堆叠（%d），整堆 DG" % [side_name(side), hx, ids.size()])
+			_log("%s 在 %s 超堆叠（%d），整堆 DG" % [side_name(str(side)), hx, ids.size()])
 
 
 func apply_overstack_dg(side: String) -> void:
@@ -1398,42 +1455,38 @@ func apply_overstack_dg(side: String) -> void:
 func compute_vp() -> Dictionary:
 	var vp := 0
 	var details: Array = []
+	var objective := profile.objective_side()
 	var locs = scenario.get("victory", {}).get("locations", [])
 	for loc in locs:
-		var all_axis := true
-		var all_entered := true
-		var any_entered := false
+		var side := str(loc.get("side", objective))
+		var held := true
+		var entered_all := true
+		var entered_any := false
+		var side_entered := _entered_for(side)
 		for hx in loc.get("hexes", []):
-			if control_of(hx) != "axis":
-				all_axis = false
-			if not axis_entered.has(hx):
-				all_entered = false
+			if control_of(hx) != side:
+				held = false
+			if not side_entered.has(hx):
+				entered_all = false
 			else:
-				any_entered = true
+				entered_any = true
 		var award := 0
-		if all_axis:
+		if held:
 			award = int(loc.get("vp", 0))
-		elif all_entered:
+		elif entered_all:
 			award = int(loc.get("enterVp", 0))
-		if int(loc.get("enterOnlyVp", 0)) > 0 and any_entered:
+		if int(loc.get("enterOnlyVp", 0)) > 0 and entered_any:
 			award += int(loc.get("enterOnlyVp", 0))
 		if award != 0:
 			details.append("%s +%d" % [loc.get("name", "?"), award])
 			vp += award
-	# German losses: full armor -1 each; every 2 artillery -1 (round up).
-	var armor := 0
-	var arty := 0
-	for e in eliminated:
-		if e["side"] != "axis":
-			continue
-		if e["class"] == "armor" and not is_recon(e["id"]) and int(e.get("steps", 1)) >= 2:
-			armor += 1
-		elif e["artillery"]:
-			arty += 1
-	var loss_vp := armor + int(ceil(arty / 2.0))
-	if loss_vp > 0:
-		vp -= loss_vp
-		details.append("德军损失 -%d" % loss_vp)
+	var loss: Dictionary = profile.vp_loss_adjustment(eliminated)
+	var loss_vp := int(loss.get("vp", 0))
+	if loss_vp != 0:
+		vp += loss_vp
+		var detail := str(loss.get("detail", ""))
+		if detail != "":
+			details.append(detail)
 	return {"vp": vp, "details": details}
 
 

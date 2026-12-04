@@ -8,6 +8,7 @@ var board: BoardView
 var panel: ActionPanel
 
 var top_status: Label
+var title_label: Label
 var dialog: PanelContainer
 var dialog_title: Label
 var dialog_body: RichTextLabel
@@ -33,8 +34,9 @@ func _ready() -> void:
 
 	state = GameState.new()
 	if not state.load_all():
-		_show_message("数据加载失败", "检查 res://data/works/rostov 下的 JSON 是否完整。")
+		_show_message("数据加载失败", "检查当前作品目录下的 JSON 是否完整。")
 		return
+	title_label.text = "SCS 1.8 / " + str(state.work.get("name", ""))
 
 	var map_tex := _load_texture("res://assets/map/rostov.png", 4096)
 	var counters := _load_counters()
@@ -65,11 +67,11 @@ func _build_top_bar() -> void:
 	h.add_theme_constant_override("separation", 12)
 	bar.add_child(h)
 
-	var title := Label.new()
-	title.text = "SCS 1.8 / Rostov '41"
-	title.add_theme_font_size_override("font_size", 13)
-	title.add_theme_color_override("font_color", Color(0.95, 0.86, 0.62))
-	h.add_child(title)
+	title_label = Label.new()
+	title_label.text = "SCS 1.8"
+	title_label.add_theme_font_size_override("font_size", 13)
+	title_label.add_theme_color_override("font_color", Color(0.95, 0.86, 0.62))
+	h.add_child(title_label)
 
 	top_status = Label.new()
 	top_status.add_theme_font_size_override("font_size", 11)

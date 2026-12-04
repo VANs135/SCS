@@ -19,3 +19,8 @@ static func create(work_id: String) -> WorkProfile:
 
 static func ids() -> Array:
 	return ["rostov-41", "it-never-snows"]
+
+
+## The shell's default work; kept here so GameState never names a work id.
+static func default_id() -> String:
+	return "rostov-41"

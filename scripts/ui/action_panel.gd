@@ -125,10 +125,9 @@ func refresh() -> void:
 	var status := "第 %d/%d 回合 · %s · %s · %s" % [
 		state.turn, int(state.scenario.get("lastTurn", 14)),
 		state.side_name(state.active_side), state.phase_name(), state.weather_name()]
-	status += "\n空袭 苏%d 德%d · 德军炮击上限 %d · VP %d" % [
-		int(state.air_strikes["soviet"]) - state.air_used,
-		int(state.air_strikes["axis"]),
-		int(state.artillery_cap["axis"]),
+	status += "\n空袭 剩余 %d · 炮击上限 %d · VP %d" % [
+		maxi(0, int(state.air_strikes.get(state.active_side, 0)) - state.air_used),
+		int(state.artillery_cap.get(state.active_side, 999)),
 		int(state.compute_vp()["vp"])]
 	status_label.text = status
 
@@ -171,8 +170,7 @@ func refresh() -> void:
 	buttons["combat"].disabled = not (friendly and phase == GameState.Phase.COMBAT
 		and not state.combat_targets_for(selected_unit).is_empty())
 	buttons["overrun"].disabled = not (friendly and not state.overrun_targets_for(selected_unit).is_empty())
-	buttons["air"].disabled = not ((phase == GameState.Phase.BARRAGE or phase == GameState.Phase.MOVEMENT
-		or phase == GameState.Phase.EXPLOITATION) and not state.air_targets(side).is_empty())
+	buttons["air"].disabled = not (friendly and not state.air_targets(side).is_empty())
 	buttons["end"].disabled = state.game_over
 
 
@@ -181,9 +179,13 @@ func _hint_for_phase() -> String:
 		return ""
 	match state.phase:
 		GameState.Phase.REINFORCEMENT:
-			return "增援入场（2.4 无增援），点结束阶段继续"
-		GameState.Phase.GERMAN_BARRAGE:
-			return "选德军炮兵，点炮击，再点目标"
+			return "增援入场，点结束阶段继续"
+		GameState.Phase.PRE_BARRAGE:
+			return "选当前方炮兵，点炮击，再点目标"
+		GameState.Phase.ROAD_MARCH:
+			return "道路行军阶段，点结束阶段继续"
+		GameState.Phase.AIR_DROP:
+			return "空降阶段，点结束阶段继续"
 		GameState.Phase.MOVEMENT:
 			return "选单位 → 移动，或直接突击"
 		GameState.Phase.BARRAGE:
@@ -194,6 +196,8 @@ func _hint_for_phase() -> String:
 			return "仅可进击单位移动/突击"
 		GameState.Phase.SUPPLY:
 			return "自动检查补给，点结束阶段"
+		GameState.Phase.DG_REMOVAL:
+			return "自动清理 DG，点结束阶段"
 		GameState.Phase.CLEANUP:
 			return "自动清理 DG，点结束阶段"
 	return ""
