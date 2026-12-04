@@ -14,6 +14,9 @@ var panel: ActionPanel
 var work_id := ""
 var scenario_id := ""
 var game_mode := ""
+## 0 = this game rolls a fresh dice seed; other values replay that sequence
+## (used by tests, replays and later by the headless training env).
+var game_seed := 0
 
 ## PVE: the human runs player_side, the responder runs ai_side. The AI plays its
 ## half-turns by itself once the player's half-turn is over.
@@ -107,7 +110,7 @@ func _ready() -> void:
 	state = GameState.new()
 	if work_id == "":
 		work_id = WorkRegistry.default_id()
-	if not state.load_work(work_id, scenario_id):
+	if not state.load_work(work_id, scenario_id, game_seed):
 		_show_message("数据加载失败", "检查作品目录下的 JSON 是否完整，或回主菜单换一个剧本。")
 		return
 	var map_path := ""

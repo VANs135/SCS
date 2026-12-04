@@ -4,9 +4,12 @@
  "nameZh": "罗斯托夫 41",
  "series": "SCS",
  "seriesVersion": "1.8",
- "dataVersion": "2026-12-04",
+ "dataVersion": "2026-12-05",
  "status": "trial",
  "scenarios": [
+  "2.1",
+  "2.2",
+  "2.3",
   "2.4"
  ],
  "terrainSource": "terrain_db_v2",

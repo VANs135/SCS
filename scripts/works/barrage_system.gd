@@ -46,7 +46,7 @@ func begin_turn(state) -> void:
 		air_used[s] = 0
 		var roll := 0
 		if state.profile.artillery_cap_roll_needed(s, state.weather):
-			roll = state.rng.randi_range(1, 6)
+			roll = state.roll_d6()
 		artillery_cap[s] = state.profile.artillery_cap(s, state.weather, roll)
 
 
@@ -133,7 +133,7 @@ func resolve_barrage(state, uid: String, target_hx: String) -> Dictionary:
 		return {"ok": false, "reason": "未在结算前声明"}
 	var side := str(state.unit_side(uid))
 	var rating := int(state.effective_barrage(uid))
-	var roll: int = state.rng.randi_range(1, 6)
+	var roll: int = state.roll_d6()
 	var mod := int(state.terrain_barrage_mod(target_hx))
 	var result: Dictionary = state.profile.barrage_result(state.unit_def(uid), rating, roll, mod)
 	var modified := int(result.get("modified", roll + mod))
@@ -181,7 +181,7 @@ func resolve_air_strike(state, side: String, target_hx: String) -> Dictionary:
 	if not air_targets(state, side).has(target_hx):
 		return {"ok": false, "reason": "目标无效"}
 	var rating := int(state.profile.air_strike_rating(side))
-	var roll: int = state.rng.randi_range(1, 6)
+	var roll: int = state.roll_d6()
 	var mod := int(state.terrain_barrage_mod(target_hx))
 	var result: Dictionary = state.profile.air_strike_result(side, rating, roll, mod)
 	var modified := int(result.get("modified", roll + mod))
@@ -241,7 +241,7 @@ func _resolve_kill(state, hx: String, rule: Dictionary, label: String) -> Dictio
 		return {}
 	var success: Array = rule.get("success", [])
 	var chooser := str(rule.get("chooser", "target"))
-	var roll: int = state.rng.randi_range(1, 6)
+	var roll: int = state.roll_d6()
 	var hit := false
 	for value in success:
 		if int(value) == roll:

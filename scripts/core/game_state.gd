@@ -75,6 +75,10 @@ var barrage = null                  # WorkBarrageSystem; work special rules
 var overrun_targets: Dictionary = {}  # hex -> true this phase
 var overrun_stacks: Dictionary = {}   # stack key -> true this phase
 var rng := RandomNumberGenerator.new()
+var seed_value: int = 0             # the seed this game actually uses (0 before load)
+var entry_areas: Dictionary = {}     # "A" -> {side, anchors, hexes}
+var pending_reinforcements: Array = []  # batches that could not enter yet
+var due_reinforcements: Array = []      # scenario batches sorted by turn, index cursor
 
 var _zoc_cache: Dictionary = {}
 var _supply_cache: Dictionary = {}
@@ -89,7 +93,9 @@ func load_all() -> bool:
 	return load_work(WorkRegistryScript.default_id())
 
 
-func load_work(work_id: String, scenario_id: String = "") -> bool:
+## `game_seed` 0 = roll a fresh seed for this game (the normal case).
+## Any other value replays that exact dice sequence (tests, replays, training).
+func load_work(work_id: String, scenario_id: String = "", game_seed: int = 0) -> bool:
 	profile = WorkRegistryScript.create(work_id)
 	if profile == null:
 		push_error("Unknown work: " + work_id)
@@ -109,6 +115,7 @@ func load_work(work_id: String, scenario_id: String = "") -> bool:
 	var tec_data = _read_json(base + "tec.json")
 	var crt_data = _read_json(base + "crt.json")
 	var work_data = _read_json(base + "work.json")
+	var areas_data = _read_json(base + "entry_areas.json")
 	if map_data == null or units_data == null or scen_data == null or tec_data == null or crt_data == null:
 		push_error("%s data failed to load" % work_id)
 		return false
@@ -118,12 +125,32 @@ func load_work(work_id: String, scenario_id: String = "") -> bool:
 	crt = crt_data
 	work = work_data
 	scenario = scen_data
+	entry_areas = areas_data.get("areas", {}) if areas_data is Dictionary else {}
 	unit_defs.clear()
 	for u in units_data["units"]:
 		unit_defs[u["id"]] = u
-	rng.seed = 1941
+	set_seed(game_seed)
 	_reset_to_scenario()
 	return true
+
+
+## 0 means "new random seed"; every game then rolls its own dice instead of
+## replaying one fixed sequence. The used seed is kept in `seed_value`.
+func set_seed(game_seed: int = 0) -> void:
+	if game_seed == 0:
+		rng.randomize()
+		seed_value = int(rng.seed)
+	else:
+		rng.seed = game_seed
+		seed_value = game_seed
+
+
+func roll_d6() -> int:
+	return rng.randi_range(1, 6)
+
+
+func roll_2d6() -> int:
+	return roll_d6() + roll_d6()
 
 
 func _stack_limit() -> int:
@@ -163,6 +190,7 @@ func _reset_to_scenario() -> void:
 	barrage.reset_scenario(self)
 	overrun_targets.clear()
 	overrun_stacks.clear()
+	_prepare_reinforcements()
 	if profile != null:
 		profile.on_scenario_start(self)
 
@@ -221,15 +249,102 @@ func _entered_for(side: String) -> Dictionary:
 	return entered[side]
 
 
+## Reinforcements are placed by the engine when the phase opens, so the phase
+## itself has nothing left for the player to do; skip straight to movement.
 func _auto_skip_reinforcement() -> void:
 	if phase != Phase.REINFORCEMENT:
-		return
-	if not scenario.get("reinforcements", []).is_empty():
 		return
 	var seq := phase_sequence(active_side)
 	if seq.size() > 1:
 		phase = seq[1]
 		begin_phase()
+
+
+# ---------------------------------------------------------------- reinforcements
+func _prepare_reinforcements() -> void:
+	due_reinforcements.clear()
+	pending_reinforcements.clear()
+	var first := int(scenario.get("firstTurn", 1))
+	for batch in scenario.get("reinforcements", []):
+		if not batch is Dictionary:
+			continue
+		if int(batch.get("turn", 1)) < first:
+			continue
+		due_reinforcements.append(batch)
+	due_reinforcements.sort_custom(func(a, b): return int(a.get("turn", 1)) < int(b.get("turn", 1)))
+
+
+## Place every batch due this turn for `side`. Batches that do not fit stay in
+## `pending_reinforcements` and are retried next turn.
+func place_due_reinforcements(side: String) -> int:
+	var placed := 0
+	var still_due: Array = []
+	for batch in due_reinforcements:
+		if str(batch.get("side", "")) != side or int(batch.get("turn", 1)) > turn:
+			still_due.append(batch)
+			continue
+		var left: Array = []
+		var landed: Array = []
+		for u in batch.get("units", []):
+			var uid := str(u.get("unitId", ""))
+			if uid == "" or not unit_defs.has(uid) or unit_state.has(uid):
+				continue
+			var hx := _entry_hex(str(batch.get("formation", "")), side, uid, batch.get("areas", []))
+			if hx == "":
+				left.append(u)
+				continue
+			_place_unit(uid, hx, bool(u.get("stepLoss", false)))
+			landed.append(uid)
+			placed += 1
+		if not landed.is_empty():
+			_log("%s 增援到场：%s（%d 个单位）" % [
+				side_name(side), str(batch.get("formation", "")), landed.size()])
+		if not left.is_empty():
+			var rest: Dictionary = batch.duplicate(true)
+			rest["units"] = left
+			still_due.append(rest)
+	due_reinforcements = still_due
+	pending_reinforcements = still_due.filter(
+		func(b): return str(b.get("side", "")) == side and int(b.get("turn", 1)) <= turn)
+	if placed > 0:
+		invalidate_zoc()
+	if not pending_reinforcements.is_empty():
+		_log("%s 有 %d 批增援未能入场（入场区满或不通）" % [side_name(side), pending_reinforcements.size()])
+	return placed
+
+
+func _entry_hex(formation: String, side: String, uid: String, areas: Array) -> String:
+	var pool: Array = []
+	for letter in areas:
+		var area: Dictionary = entry_areas.get(str(letter), {})
+		for hx in area.get("hexes", []):
+			if hexes.has(hx) and not pool.has(hx):
+				pool.append(hx)
+	if pool.is_empty():
+		return _find_entry_hex(side, uid)
+	pool.sort_custom(func(a, b): return stack_count(a, side) < stack_count(b, side))
+	for hx in pool:
+		if not enemy_units_at(hx, side).is_empty():
+			continue
+		if stack_count(hx, side) >= _stack_limit():
+			continue
+		if terrain_mp_for(uid, hx) >= INF:
+			continue
+		return hx
+	# The printed area is full; spill to the nearest hex of the same map edge.
+	return _find_entry_hex(side, uid)
+
+
+func _place_unit(uid: String, hx: String, step_loss: bool) -> void:
+	unit_state[uid] = {
+		"hex": hx, "step_loss": step_loss, "dg": false, "oos": false,
+		"mp_spent": 0.0, "moved": false, "attacked": false,
+		"barraged_turn": -1, "start_in_ezoc": false, "eliminated": false,
+	}
+	set_control(hx, unit_side(uid))
+	for i in range(eliminated.size() - 1, -1, -1):
+		if str(eliminated[i].get("id", "")) == uid:
+			eliminated.remove_at(i)
 
 
 func _begin_turn() -> void:
@@ -256,7 +371,9 @@ func _begin_turn() -> void:
 func begin_phase() -> void:
 	_zoc_cache.clear()
 	_supply_cache.clear()
-	if phase == Phase.MOVEMENT or phase == Phase.EXPLOITATION:
+	if phase == Phase.REINFORCEMENT:
+		place_due_reinforcements(active_side)
+	elif phase == Phase.MOVEMENT or phase == Phase.EXPLOITATION:
 		overrun_targets.clear()
 		overrun_stacks.clear()
 		for uid in unit_state:
@@ -1077,7 +1194,7 @@ func resolve_combat(target_hx: String, attacker_ids: Array, is_overrun: bool = f
 	if auto:
 		result = "A1"
 	else:
-		roll = rng.randi_range(1, 6) + rng.randi_range(1, 6)
+		roll = roll_2d6()
 		var row = crt["rows"][roll - 2]
 		result = str(row[crt["columns"][index + 1]])
 	for uid in attacker_ids:
@@ -1201,15 +1318,7 @@ func place_returning_unit(uid: String, side: String) -> String:
 	var hx := _find_entry_hex(side, uid)
 	if hx == "":
 		return ""
-	unit_state[uid] = {
-		"hex": hx, "step_loss": false, "dg": false, "oos": false,
-		"mp_spent": 0.0, "moved": false, "attacked": false,
-		"barraged_turn": -1, "start_in_ezoc": false, "eliminated": false,
-	}
-	control[hx] = side
-	for i in range(eliminated.size() - 1, -1, -1):
-		if str(eliminated[i].get("id", "")) == uid:
-			eliminated.remove_at(i)
+	_place_unit(uid, hx, false)
 	_log("%s 在第 %d 回合回到 %s" % [unit_name(uid), turn, hx])
 	return hx
 

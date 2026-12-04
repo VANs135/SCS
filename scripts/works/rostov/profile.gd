@@ -293,10 +293,20 @@ func compute_vp(state) -> Dictionary:
 	var locs = state.scenario.get("victory", {}).get("locations", [])
 	for loc in locs:
 		var side := str(loc.get("side", objective))
+		var side_entered: Dictionary = state.entered.get(side, {})
+		if bool(loc.get("entryOnly", false)):
+			# "Enter Rostov at any point": paid once for entering, never for control.
+			for hx in loc.get("hexes", []):
+				if side_entered.has(hx):
+					var entry_vp := int(loc.get("vp", 0))
+					if entry_vp > 0:
+						details.append("%s +%d" % [loc.get("name", "?"), entry_vp])
+						vp += entry_vp
+					break
+			continue
 		var held := true
 		var entered_all := true
 		var entered_any := false
-		var side_entered: Dictionary = state.entered.get(side, {})
 		for hx in loc.get("hexes", []):
 			if state.control_of(hx) != side:
 				held = false
@@ -385,7 +395,7 @@ func on_scenario_start(_state) -> void:
 func on_unit_eliminated(state, uid: String) -> void:
 	if not is_reconstructable(state.unit_def(uid)):
 		return
-	var roll: int = state.rng.randi_range(1, 6)
+	var roll: int = state.roll_d6()
 	if roll <= 3:
 		reconstructions.append({"id": uid, "side": state.unit_side(uid), "turn": state.turn + roll})
 		state.log_event("%s 可重建：骰 %d，将于第 %d 回合回到入场区" % [

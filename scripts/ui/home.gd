@@ -565,18 +565,19 @@ func _scenario_brief(pos: Vector2, sz: Vector2, s: Dictionary) -> void:
 		(s.get("targets", []) as Array).size(), int(s.get("vpTotal", 0))], 8.5, C_AMBER),
 		Vector2(18, 206), Vector2(160, 14))
 
-	# VP 地点表：名称左、分值右。
+	# VP 地点表：名称左、分值右。2.1/2.3 有 14 条（含「进入罗斯托夫」），行距压到 11。
 	_add(panel, _label("VP 地点", 8, C_MUTED), Vector2(200, 82), Vector2(120, 12))
 	var targets: Array = s.get("targets", [])
+	var row_h := 11.0 if targets.size() > 12 else 12.0
 	var y := 96.0
 	for t in targets:
 		var td: Dictionary = t
-		_add(panel, _label(str(td.get("name", "")), 7.8, C_TEXT), Vector2(200, y), Vector2(238, 12))
+		_add(panel, _label(str(td.get("name", "")), 7.8, C_TEXT), Vector2(200, y), Vector2(238, row_h))
 		var vp := _label(str(int(td.get("vp", 0))), 7.8, C_AMBER)
 		vp.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		_add(panel, vp, Vector2(440, y), Vector2(40, 12))
-		y += 12.0
-		if y > 254.0:
+		_add(panel, vp, Vector2(440, y), Vector2(40, row_h))
+		y += row_h
+		if y + row_h > 256.0:
 			break
 
 

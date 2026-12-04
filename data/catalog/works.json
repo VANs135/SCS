@@ -7,6 +7,36 @@
    "seriesVersion": "1.8",
    "scenarios": [
     {
+     "id": "2.1",
+     "name": "Fritz on the Don",
+     "nameZh": "弗里茨在顿河",
+     "turns": [
+      1,
+      14
+     ],
+     "status": "trial"
+    },
+    {
+     "id": "2.2",
+     "name": "Fritz On The Mius",
+     "nameZh": "弗里茨在米乌斯河",
+     "turns": [
+      1,
+      4
+     ],
+     "status": "trial"
+    },
+    {
+     "id": "2.3",
+     "name": "Fritz Grabs Rostov",
+     "nameZh": "弗里茨夺取罗斯托夫",
+     "turns": [
+      7,
+      14
+     ],
+     "status": "trial"
+    },
+    {
      "id": "2.4",
      "name": "Soviet Counterpunch",
      "nameZh": "苏军反击",

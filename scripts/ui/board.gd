@@ -354,6 +354,8 @@ func _draw() -> void:
 	# VP markers.
 	if show_vp:
 		for loc in state.scenario.get("victory", {}).get("locations", []):
+			if bool(loc.get("entryOnly", false)):
+				continue
 			for hx in loc.get("hexes", []):
 				if not state.hexes.has(hx):
 					continue

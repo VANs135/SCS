@@ -61,6 +61,8 @@ class FakeState:
 		"arty": {"hex": "1.01", "barraged_turn": -1},
 		"def": {"hex": "1.02"},
 	}
+	func roll_d6() -> int:
+		return rng.randi_range(1, 6)
 	func phase_key() -> String:
 		return "barrage"
 	func is_artillery(uid: String) -> bool:
