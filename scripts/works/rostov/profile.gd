@@ -421,3 +421,9 @@ func on_turn_begin(state) -> void:
 		if hx == "":
 			pending.append(r)
 	reconstructions = pending
+
+
+## 罗斯托夫地图左下角印刷的 Turn Record Chart：14 格，格子内沿约 173.2×282 地图像素。
+## 只写几何，回合数/援军由盘面按当前剧本填。
+func turn_track() -> Dictionary:
+	return {"x": 12.0, "y": 3299.0, "cell_w": 173.2, "cell_h": 282.0, "turns": 14}

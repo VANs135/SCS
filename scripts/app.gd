@@ -89,6 +89,8 @@ var result_card_tween: Tween
 var air_icon: TextureRect
 var mode_icon: TextureRect
 var air_markers: Dictionary = {}
+## 地图回合记录轨上的双方回合标记（GE_TURN / SU_TURN 贴图）。
+var turn_markers: Dictionary = {}
 
 ## 一块面板里选中的多个堆叠（战斗阶段），以及可双击行进的整片范围。
 var selected_stacks: Array = []
@@ -192,6 +194,7 @@ func _ready() -> void:
 	add_child(bg)
 
 	air_markers = _load_air_markers()
+	turn_markers = _load_turn_markers()
 	_build_board()
 	_build_top_bar()
 	_build_menu_chip()
@@ -220,6 +223,9 @@ func _ready() -> void:
 	board.setup(state, map_tex, counters)
 	board.hex_clicked.connect(_on_hex_clicked)
 	board.hex_double_clicked.connect(_on_hex_double_clicked)
+	board.turn_cell_clicked.connect(_on_turn_cell_clicked)
+	board.turn_track = state.profile.turn_track() if state.profile != null else {}
+	board.turn_marker_textures = turn_markers
 	panel.setup(state, counters)
 	panel.action_pressed.connect(_on_action)
 	panel.unit_pressed.connect(_on_panel_unit)
@@ -947,7 +953,7 @@ func _place_result_card() -> void:
 
 
 ## 结果卡：骰子先滚，正文随后淡入。dice 里是每个骰子的最终点数。
-func _show_result_card(title: String, lines: Array, dice: Array) -> void:
+func _show_result_card(title: String, lines: Array, dice: Array, hold := 3.6) -> void:
 	for c in result_dice.get_children():
 		result_dice.remove_child(c)
 		c.queue_free()
@@ -968,6 +974,7 @@ func _show_result_card(title: String, lines: Array, dice: Array) -> void:
 		var die := DieFace.new(26.0)
 		result_dice.add_child(die)
 		die.roll(int(dice[i]), 0.40 + 0.05 * float(i), 0.04 * float(i))
+	result_timer.wait_time = maxf(1.0, hold)
 	result_timer.start()
 	_place_result_card()
 
@@ -1003,6 +1010,20 @@ func _load_air_markers() -> Dictionary:
 	if gr != null:
 		out["axis"] = gr
 		out["german"] = gr
+	if su != null:
+		out["soviet"] = su
+		out["allied"] = su
+	return out
+
+
+## 回合记录轨上的双方回合标记；换手时盘面按 active_side 换成另一面。
+func _load_turn_markers() -> Dictionary:
+	var out := {}
+	var ge := _load_texture("res://assets/markers/GE_TURN.png")
+	var su := _load_texture("res://assets/markers/SU_TURN.png")
+	if ge != null:
+		out["axis"] = ge
+		out["german"] = ge
 	if su != null:
 		out["soviet"] = su
 		out["allied"] = su
@@ -1400,6 +1421,54 @@ func _update_action_context() -> void:
 	board.overrun_hexes = _overrun_targets.duplicate()
 
 
+## 当前剧本的援军按回合汇总：格上摆「德 N / 苏 N」，点格看编成与入场区。
+func _track_reinf() -> Dictionary:
+	var out := {}
+	if state == null:
+		return out
+	for r in state.scenario.get("reinforcements", []):
+		var t := int(r.get("turn", 0))
+		var side := str(r.get("side", ""))
+		if side == "german":
+			side = "axis"
+		elif side == "allied":
+			side = "soviet"
+		if (side != "axis" and side != "soviet") or t <= 0:
+			continue
+		var units: Array = r.get("units", [])
+		if units.is_empty():
+			continue
+		var d: Dictionary = out.get(t, {})
+		d[side] = int(d.get(side, 0)) + units.size()
+		var part := "%s %d" % [str(r.get("formation", "")), units.size()]
+		var areas := "/".join(r.get("areas", []))
+		if areas != "":
+			part += " → " + areas
+		var key := side + "_txt"
+		var prev := str(d.get(key, ""))
+		d[key] = part if prev == "" else prev + "\n　" + part
+		out[t] = d
+	return out
+
+
+## 点回合记录轨的格子：这张小卡列出该回合双方援军的编成与入场区。
+func _on_turn_cell_clicked(turn: int) -> void:
+	if state == null:
+		return
+	var info: Dictionary = _track_reinf().get(turn, {})
+	var lines: Array = []
+	for side in ["axis", "soviet"]:
+		var n := int(info.get(side, 0))
+		if n <= 0:
+			continue
+		lines.append("%s %d" % [state.side_name(side), n])
+		lines.append("　" + str(info.get(side + "_txt", "")))
+	if lines.is_empty():
+		lines.append("这一回合没有援军")
+	result_stats.visible = false
+	_show_result_card("第 %d 回合 · 援军" % turn, lines, [], 8.0)
+
+
 ## 进击阶段：带黄色 Exploit 条、不在起始 EZOC、也还有 MP 的本方单位才亮小点。
 func _exploit_ready_hexes() -> Array:
 	var out: Array = []
@@ -1733,6 +1802,7 @@ func _refresh() -> void:
 	board.target_hex = barrage_target
 	board.overrun_hexes = _overrun_targets.duplicate()
 	board.exploit_hexes = _exploit_ready_hexes()
+	board.track_reinf = _track_reinf()
 	board.queue_redraw()
 	if barrage_target != "":
 		panel.visible = true

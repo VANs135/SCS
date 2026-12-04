@@ -321,6 +321,12 @@ func count_offmap_as_loss(_side: String, _entry: Dictionary) -> bool:
 	return false
 
 
+## 地图上印刷的回合记录轨（地图像素坐标）。没有轨的作品返回空字典。
+## 返回 {x, y, cell_w, cell_h, turns}；盘面据此把回合标记与援军摆到对应格。
+func turn_track() -> Dictionary:
+	return {}
+
+
 func overrun_requires_exploit() -> bool:
 	return false
 

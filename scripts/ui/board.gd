@@ -5,6 +5,7 @@ signal hex_clicked(hex_key: String)
 signal hex_double_clicked(hex_key: String)
 signal hex_long_pressed(hex_key: String)
 signal march_finished
+signal turn_cell_clicked(turn: int)
 
 var state
 var map_texture: Texture2D
@@ -23,6 +24,10 @@ var range_hexes: Dictionary = {}
 ## 移动中可突击的目标格（红环），以及进击阶段还能动的本单位格（琥珀小点）。
 var overrun_hexes: Array = []
 var exploit_hexes: Array = []
+## 地图上印刷的回合记录轨：几何（地图像素）、双方回合标记贴图、每格援军数量。
+var turn_track: Dictionary = {}
+var turn_marker_textures: Dictionary = {}
+var track_reinf: Dictionary = {}  # 回合数 -> {"axis": n, "soviet": n}
 var mode: String = "normal"
 
 ## 逐格行进：把一个算子沿路径插值画出来，走完再发信号让外壳落子。
@@ -259,9 +264,13 @@ func _gui_input(event: InputEvent) -> void:
 				_press_time = 0.0
 			else:
 				if _dragging and not _moved and not _suppress_click:
-					var hx := pick_hex(mb.position)
-					if hx != "":
-						hex_clicked.emit(hx)
+					var tt := pick_track_turn(mb.position)
+					if tt > 0:
+						turn_cell_clicked.emit(tt)
+					else:
+						var hx := pick_hex(mb.position)
+						if hx != "":
+							hex_clicked.emit(hx)
 				_dragging = false
 				_suppress_click = false
 				accept_event()
@@ -298,6 +307,14 @@ func _gui_input(event: InputEvent) -> void:
 			if _touches.size() < 2:
 				_pinch_dist = 0.0
 			if _touches.size() == 0 and _dragging and not _moved:
+				var tt3 := pick_track_turn(st.position)
+				if tt3 > 0:
+					turn_cell_clicked.emit(tt3)
+					_last_tap_hex = ""
+					_last_tap_msec = 0
+					_dragging = false
+					accept_event()
+					return
 				var hx3 := pick_hex(st.position)
 				if hx3 != "":
 					var now := Time.get_ticks_msec()
@@ -366,6 +383,24 @@ func _clamp_view() -> void:
 	var half := size * 0.5 / _scale()
 	view_center.x = clampf(view_center.x, half.x * 0.6, ts.x - half.x * 0.6)
 	view_center.y = clampf(view_center.y, half.y * 0.6, ts.y - half.y * 0.6)
+
+
+## 点在地图印刷的回合记录轨上时，返回格号 1..N；否则 0。
+func pick_track_turn(pos: Vector2) -> int:
+	if turn_track.is_empty() or state == null:
+		return 0
+	var mp := screen_to_map(pos)
+	var x0 := float(turn_track.get("x", 12.0))
+	var y0 := float(turn_track.get("y", 3299.0))
+	var cw := float(turn_track.get("cell_w", 173.2))
+	var chh := float(turn_track.get("cell_h", 282.0))
+	var turns := int(turn_track.get("turns", 14))
+	if mp.y < y0 or mp.y > y0 + chh:
+		return 0
+	var f := (mp.x - x0) / cw
+	if f < 0.0 or f >= float(turns):
+		return 0
+	return int(floor(f)) + 1
 
 
 func pick_hex(pos: Vector2) -> String:
@@ -649,5 +684,68 @@ func _draw() -> void:
 		else:
 			draw_rect(rmove, Color(0.45, 0.42, 0.35))
 		draw_rect(rmove.grow(1.5), Color(1.0, 0.88, 0.45, 0.95), false, 2.0)
+
+	_draw_turn_track()
+
+
+## 地图左下角印刷的回合记录轨：当前回合格描琥珀框，双方回合标记按活动方翻面，
+## 每格把当前剧本的援军到场数摆在印刷的「Reinforcements」图标位置。
+func _draw_turn_track() -> void:
+	if turn_track.is_empty() or state == null:
+		return
+	var s := _scale()
+	if s <= 0.0001:
+		return
+	var x0 := float(turn_track.get("x", 12.0))
+	var y0 := float(turn_track.get("y", 3299.0))
+	var cw := float(turn_track.get("cell_w", 173.2))
+	var chh := float(turn_track.get("cell_h", 282.0))
+	var turns := int(turn_track.get("turns", 14))
+	var origin := map_to_screen(Vector2(x0, y0))
+	var cell_size := Vector2(cw, chh) * s
+	var strip := Rect2(origin, Vector2(cw * turns, chh) * s)
+	if not strip.intersects(Rect2(Vector2.ZERO, size).grow(40.0)):
+		return
+	var parch := Color(1.0, 0.973, 0.741)
+	for i in turns:
+		var cell := Rect2(origin + Vector2(cw * i, 0.0) * s, cell_size)
+		# 盖掉地图上印刷的战役级援军图标，换成当前剧本的到场数。
+		var band := Rect2(cell.position + Vector2(6.0, 157.0) * s, Vector2(cw - 12.0, 40.0) * s)
+		draw_rect(band, parch)
+		var info: Dictionary = track_reinf.get(i + 1, {})
+		var ax := int(info.get("axis", 0))
+		var sv := int(info.get("soviet", 0))
+		var chip_y := cell.position.y + 160.0 * s
+		var chip_h := 34.0 * s
+		var chip_w := (cw - 18.0) * 0.5 * s
+		if ax > 0:
+			_draw_reinf_chip(Rect2(Vector2(cell.position.x + 6.0 * s, chip_y), Vector2(chip_w, chip_h)),
+				"德 %d" % ax, Color(0.56, 0.58, 0.49), s)
+		if sv > 0:
+			_draw_reinf_chip(Rect2(Vector2(cell.position.x + 88.0 * s, chip_y), Vector2(chip_w, chip_h)),
+				"苏 %d" % sv, Color(0.67, 0.31, 0.24), s)
+		if i + 1 == state.turn:
+			draw_rect(cell.grow(-1.0), Color(1.0, 0.82, 0.25, 0.95), false, 2.4)
+	var idx := clampi(state.turn - 1, 0, turns - 1)
+	var mcell := Rect2(origin + Vector2(cw * idx, 0.0) * s, cell_size)
+	var tex: Texture2D = turn_marker_textures.get(state.active_side, null)
+	if tex != null:
+		var mw := 38.0 * s
+		var mpos := Vector2(mcell.end.x - mw - 4.0 * s, mcell.end.y - mw - 4.0 * s)
+		draw_circle(mpos + Vector2(mw * 0.5 + 1.5 * s, mw * 0.5 + 2.0 * s), mw * 0.44,
+			Color(0.0, 0.0, 0.0, 0.22))
+		draw_texture_rect(tex, Rect2(mpos, Vector2(mw, mw)), false)
+
+
+func _draw_reinf_chip(rect: Rect2, text: String, side_col: Color, s: float) -> void:
+	draw_rect(rect, Color(0.12, 0.10, 0.075, 0.88))
+	draw_rect(rect, Color(0.42, 0.35, 0.20, 0.90), false, maxf(1.0, 1.4 * s))
+	draw_rect(Rect2(rect.position, Vector2(maxf(2.0, 4.0 * s), rect.size.y)),
+		Color(side_col.r, side_col.g, side_col.b, 0.95))
+	var fs := int(round(19.0 * s))
+	if fs >= 7:
+		draw_string(ThemeDB.fallback_font, rect.position + Vector2(10.0 * s, rect.size.y * 0.72),
+			text, HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 12.0 * s, fs,
+			Color(0.97, 0.93, 0.83))
 
 
