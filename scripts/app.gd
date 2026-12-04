@@ -707,6 +707,22 @@ func _enemy_at(hx: String) -> bool:
 	return state != null and not state.enemy_units_at(hx, state.active_side).is_empty()
 
 
+## SOLO is the one mode where a single person runs both sides, so the handover
+## window and the other side's unit details are allowed. Every other mode keeps
+## each half-turn to its own side's UI.
+func _is_solo() -> bool:
+	return str(game_mode).to_upper() == "SOLO"
+
+
+## Phase UI isolation: only units of the acting side get a detail card.
+func _own_ids(ids: Array) -> Array:
+	var out: Array = []
+	for uid in ids:
+		if state.unit_side(str(uid)) == state.active_side:
+			out.append(uid)
+	return out
+
+
 func _is_barrage_phase() -> bool:
 	return state != null and (state.phase == GameState.Phase.BARRAGE or state.phase == GameState.Phase.PRE_BARRAGE)
 
@@ -828,18 +844,20 @@ func _select_hex(hx: String, expand: bool) -> void:
 	barrage_unit = ""
 	mode = "normal"
 	var ids: Array = state.hex_units(hx)
+	var shown: Array = ids if _is_solo() else _own_ids(ids)
 	selected_hex = hx
-	selected_units = ids.duplicate()
-	selected_unit = _primary_unit(selected_units, selected_unit if ids.has(selected_unit) else "")
+	selected_units = shown.duplicate()
+	selected_unit = _primary_unit(selected_units, selected_unit if shown.has(selected_unit) else "")
 	stack_expanded = expand and selected_units.size() > 1
 	board.selected_hex = hx
 	board.selected_units = selected_units.duplicate()
 	board.selected_unit = selected_unit
-	board.selection_color = Color(1.0, 0.82, 0.25)
+	board.selection_color = Color(0.72, 0.40, 0.26) if shown.is_empty() and not ids.is_empty() \
+		else Color(1.0, 0.82, 0.25)
 	board.target_hex = ""
 	board.clear_selection_highlights()
 	board.queue_redraw()
-	panel.visible = not ids.is_empty()
+	panel.visible = not selected_units.is_empty()
 	_update_action_context()
 	_refresh()
 
@@ -902,9 +920,12 @@ func _on_action(action: String) -> void:
 		return
 	if action == "end":
 		_end_mode()
+		var before_side := state.active_side
 		state.end_phase()
 		if state.game_over:
 			_show_game_over()
+		elif _is_solo() and state.active_side != before_side:
+			_show_handover()
 		_select_hex("", false)
 		_refresh()
 		return
@@ -1009,13 +1030,31 @@ func _resolve_barrage() -> void:
 		_show_message("未选炮兵", "先在左侧列表里点一门可炮击的炮兵，再按「炮击」。")
 		return
 	var target := barrage_target
-	var d: Dictionary = state.resolve_barrage(barrage_unit, target)
+	var gun := barrage_unit
+	var d: Dictionary = state.resolve_barrage(gun, target)
 	_show_result("炮击", d, "barrage")
 	_end_mode()
-	var stay := target
-	if state.hex_units(stay).is_empty():
-		stay = str(state.unit_state.get(barrage_unit, {}).get("hex", ""))
-	_select_hex(stay, false)
+	# A stack can keep shooting the same hex: stay armed on the target while
+	# another gun is still able to fire at it.
+	if _is_barrage_phase() and not state.game_over and _enemy_at(target):
+		var left: Array = state.barrage_units_for_target(target, state.active_side)
+		if not left.is_empty():
+			barrage_target = target
+			barrage_candidates = left
+			barrage_unit = ""
+			selected_hex = ""
+			selected_units.clear()
+			selected_unit = ""
+			stack_expanded = false
+			board.selected_hex = ""
+			board.selected_units.clear()
+			board.selected_unit = ""
+			board.target_hex = target
+			board.selection_color = Color(0.72, 0.26, 0.18)
+			board.queue_redraw()
+			_refresh()
+			return
+	_select_hex(str(state.unit_state.get(gun, {}).get("hex", "")), false)
 	_refresh()
 
 
@@ -1207,6 +1246,15 @@ func _show_message(title: String, body: String) -> void:
 	if dialog_ok != null:
 		dialog_ok.text = "确定"
 	dialog.visible = true
+
+
+## SOLO only: one person runs both sides, so the half-turn handover gets its own
+## window. In every other mode the next side's own UI is the cue.
+func _show_handover() -> void:
+	_show_message("轮到%s" % state.side_name(state.active_side),
+		"第 %d 回合 · %s" % [state.turn, state.phase_name()])
+	if dialog_ok != null:
+		dialog_ok.text = "开始"
 
 
 ## End of scenario: the verdict, and the only button leads back to the menu.

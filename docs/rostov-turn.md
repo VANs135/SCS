@@ -51,7 +51,22 @@
 
 手势：单指拖动平移、双指捏合缩放、鼠标滚轮缩放；安卓开启 `emulate_mouse_from_touch` 与 pan/scale 手势，`InputEventMagnifyGesture` 也接到 `_zoom_at`。
 
-## 4. 代码入口
+## 6. 阶段 UI 隔离
+
+一个半回合里只看自己这边的界面，`app.gd` 用 `_is_solo()` + `_own_ids()` 一处判定：
+
+| 情形 | 非 SOLO | SOLO |
+| --- | --- | --- |
+| 点己方堆叠 | 左侧堆叠卡（算子图、A/D/M、步数、炮兵值、DG/OOS） | 同左 |
+| 点敌方堆叠（移动/进击/清理等） | 只有一圈暗红格框，不开卡、不显示任何敌方数值 | 照常开卡，方便一人控两方时核对 |
+| 炮击阶段点敌方目标 | 允许，卡里只有 `N 个单位 · D x` 与地形，加自己的炮兵列表 | 同左 |
+| 战斗阶段点敌格 | 只给红框与左下胜算条，不列敌方单位 | 同左 |
+| 空袭/战斗/炮击结算后 | 选中格回到自己这边，不弹敌方卡 | 同左 |
+| 半回合交接 | 无额外窗口，直接切到下一方界面 | 弹一次「轮到德军 / 第 N 回合 · 阶段」确认窗，按钮「开始」 |
+
+另外，同一目标还能继续打时，炮击结算后不再把选中格丢到敌方格上：目标保持红色瞄准框，左侧卡留着「可炮击炮兵」列表，直接选下一门炮继续开火。
+
+## 7. 代码入口
 
 | 关心什么 | 看哪里 |
 | --- | --- |
@@ -59,10 +74,13 @@
 | 罗斯托夫专规开关 | `scripts/works/rostov/profile.gd`：`phase_order()`、`edge_cost()`、`artillery_cap*()`、`attack/defense_multiplier()`、`air_strike_limit()`、`on_cleanup()`、`compute_vp()` |
 | 炮击/空袭执行 | `scripts/works/barrage_system.gd` |
 | 界面主循环 | `scripts/app.gd`：`_refresh()`、`_ensure_phase_view()`、`_phase_chip_text()`、`_on_action("end")`、`_on_hex_clicked()`、`_select_barrage_target()`、`_on_panel_unit()`、`_resolve_barrage()` |
+| 阶段 UI 隔离 | `scripts/app.gd`：`_is_solo()`、`_own_ids()`、`_select_hex()`、`_show_handover()` |
 | 左侧卡 | `scripts/ui/action_panel.gd`：`set_context()`、`set_barrage_target()`、`_rebuild_barrage()`、`_fire_button()` |
 | 盘面绘制/手势 | `scripts/ui/board.gd`：`_gui_input()`、`_draw()`、`_zoom_at()` |
 | 回归测试 | `tests/test_turn_flow.gd`（阶段轨+专规+整局）、`tests/test_ui_smoke.gd`（控件与阶段按钮） |
 
-## 5. 已验证
+## 8. 已验证
 
 `tests/test_turn_flow.gd` 覆盖：苏/德阶段轨、严寒大河 2 MP、晴/泥泞切换、德军炮击上限掷骰、苏军不限、每目标 3 次、观察员门禁、装甲攻防 ×0.5、DG 半值/无 ZOC、补给追踪与断补标记、清理清 DG、VP 计分（轴心占城 → 苏军夺回扣分）、以及从第 11 回合打到第 15 回合的整局驱动（双方移动、炮击、战斗、补给、清理都跑到，结束时给出 VP 判定）。
+
+`tests/test_ui_smoke.gd` 另外钉住阶段 UI 隔离：敌方堆叠不开卡、不选单位、保留裸格框，SOLO 下可开卡并列出这些单位；PVP 静默换边、SOLO 弹交接窗且按钮为「开始」。

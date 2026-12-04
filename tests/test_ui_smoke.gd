@@ -51,6 +51,13 @@ func _count_text_buttons(node: Node, texts: Array) -> int:
 	return n
 
 
+func _enemy_hex(app) -> String:
+	for hx in app.state.hexes:
+		if not app.state.enemy_units_at(hx, app.state.active_side).is_empty():
+			return str(hx)
+	return ""
+
+
 func _run() -> void:
 	var packed = load("res://main.tscn")
 	var app = packed.instantiate()
@@ -183,6 +190,42 @@ func _run() -> void:
 	lift.position = Vector2(620, 200)
 	lift.pressed = false
 	app.board._gui_input(lift)
+
+	# Phase UI isolation: an enemy stack never opens a detail card, in any mode
+	# except SOLO, where one person plays both sides.
+	app.state.phase = GameState.Phase.MOVEMENT
+	app.state.active_side = "soviet"
+	app.game_mode = "PVP"
+	var foe := _enemy_hex(app)
+	check("an enemy stack exists to probe", foe != "", true)
+	if foe != "":
+		app._select_hex(foe, true)
+		check("enemy stack opens no card", app.panel.visible, false)
+		check("enemy stack selects no units", app.selected_units.size(), 0)
+		check("enemy hex stays a bare target", app.board.selected_hex, foe)
+		app.game_mode = "SOLO"
+		app._select_hex(foe, true)
+		check("solo may inspect the other side", app.panel.visible, true)
+		check("solo card lists those units", app.selected_units.size(),
+			app.state.hex_units(foe).size())
+
+	# SOLO handover window; every other mode just switches sides.
+	app.game_mode = "PVP"
+	app.state.active_side = "soviet"
+	app.state.phase = GameState.Phase.CLEANUP
+	app.dialog.visible = false
+	app._on_action("end")
+	check("pvp passes the turn silently", app.state.active_side, "axis")
+	check("no handover window outside solo", app.dialog.visible, false)
+	app.game_mode = "SOLO"
+	app.state.phase = GameState.Phase.CLEANUP
+	app.dialog.visible = false
+	app._on_action("end")
+	check("solo shows the handover window", app.dialog.visible, true)
+	check("handover names the next side", app.dialog_title.text.contains("苏军"), true)
+	check("handover button starts the half-turn", app.dialog_ok.text, "开始")
+	app.dialog.visible = false
+	app.game_mode = ""
 
 	# Phase rail: the primary button follows the phase, and the supply phase
 	# opens its own view. Every phase can be ended with the same button.
