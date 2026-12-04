@@ -47,7 +47,10 @@ func _run() -> void:
 		if not st.hexes.has(hx):
 			missing += 1
 	check("all INS setup units are on the map", missing, 0)
-	check("INS 5.4 places 69 units", st.unit_state.size(), 69)
+	check("INS 5.4 places 385 units", st.unit_state.size(), 385)
+	check("INS 5.4 allied count", st.unit_state.keys().filter(func(u): return st.unit_side(u) == "allied").size(), 210)
+	check("INS 5.4 german count", st.unit_state.keys().filter(func(u): return st.unit_side(u) == "german").size(), 175)
+	check("INS 5.4 pending setup resolves", st.unit_state.size() > 69, true)
 	var snapped: String = st.profile.normalize_hex("B16.35", st.hexes)
 	check("edge hex snaps inside its panel",
 		st.hexes.has(snapped) and snapped.begins_with("B."), true)
@@ -79,14 +82,57 @@ func _run() -> void:
 		st.profile.edge_cost("sea_line+road_secondary", "clear"), 0.0)
 
 	var track: Dictionary = st.profile.turn_track()
-	check("INS has no turn-track geometry yet", track.is_empty(), true)
-	check("INS supply gate waits for entry areas", st.profile.supply_rules_ready(), false)
+	check("INS turn track has seventeen turns", int(track.get("turns", 0)), 17)
+	check("INS turn track is two rows", int(track.get("rows", 0)), 2)
+	check("INS turn track has nine columns", int(track.get("cols", 0)), 9)
+	check("INS turn track sits above the map bottom",
+		float(track.get("y", 0.0)) + float(track.get("step_y", 0.0)) + float(track.get("cell_h", 0.0)) < 7394.0, true)
+	check("INS turn track does not cover printed cells", bool(track.get("reinf_band", true)), false)
+	check("track pick finds the first turn",
+		BoardView.track_turn_at(track, Vector2(6831.0, 6864.0)), 1)
+	check("track pick finds the last turn in row one",
+		BoardView.track_turn_at(track, Vector2(8163.0, 6864.0)), 9)
+	check("track pick finds the first turn in row two",
+		BoardView.track_turn_at(track, Vector2(6831.0, 6994.0)), 10)
+	check("track pick finds the last turn",
+		BoardView.track_turn_at(track, Vector2(7996.5, 6994.0)), 17)
+	check("track pick ignores the printed gap",
+		BoardView.track_turn_at(track, Vector2(6914.0, 6864.0)), 0)
+
+	var areas: Dictionary = st.entry_areas
+	check("INS has eleven calibrated entry areas", areas.size(), 11)
+	check("Entry Area A is the Allied south edge", str(areas.get("A", {}).get("side", "")), "allied")
+	check("Entry Areas C-L are German", str(areas.get("C", {}).get("side", "")), "german")
+	check("Entry Area B is still missing", areas.has("B"), false)
+	var bad_areas := 0
+	for letter in areas:
+		for hx in areas[letter].get("hexes", []):
+			if not st.hexes.has(str(hx)):
+				bad_areas += 1
+	check("entry area hexes exist on the map", bad_areas, 0)
+	check("INS supply gate waits for entry areas", st.profile.supply_rules_ready("allied"), false)
 	st.compute_supply("allied")
 	var oos := 0
 	for uid in st.unit_state:
 		if st.unit_side(uid) == "allied" and st.is_oos(uid):
 			oos += 1
 	check("uncalibrated supply does not mark everyone OOS", oos, 0)
+	check("German edge supply is calibrated", st.profile.supply_rules_ready("german"), true)
+	check("German supply has edge sources", st.profile.supply_sources(st.hexes, "german").size() > 0, true)
+	check("full hex bridge stacks one", st._stack_limit_at("A.49.7", "german"), 1)
+	check("normal hex stacks four", st._stack_limit_at("A.49.6", "german"), 4)
+	check("Entry Area A exempts Allied stacking", st._stack_limit_at("E_Bot.1.13", "allied"), 999)
+	check("Entry Area A does not exempt Germans", st._stack_limit_at("E_Bot.1.13", "german"), 4)
+	st.compute_supply("german")
+	var german_oos := 0
+	for uid in st.unit_state:
+		if st.unit_side(uid) == "german" and st.is_oos(uid):
+			german_oos += 1
+	print("INFO  German OOS at setup: ", german_oos, " / ", st.hex_units_side("A.49.6", "german").size())
+	# Cleanup overstack must tolerate empty hexes; scanning all 11k cells used
+	# to index ids[0] before checking the array was empty.
+	st.apply_overstack("allied", "cleanup")
+	check("cleanup overstack tolerates empty hexes", true, true)
 
 	# Camera clamp: focusing a bridge near the map edge must not expose a dead
 	# band beyond the map. The map should cover the whole board rectangle.

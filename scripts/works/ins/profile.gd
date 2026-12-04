@@ -317,16 +317,29 @@ func dg_can_exploit() -> bool:
 	return bool(rules.dg_effect("exploit")) if rules != null else false
 
 
-func supply_sources(_hexes: Dictionary, _side: String) -> Array:
-	# Entry Areas A-L and DZ/LZ locations are map data; not connected yet.
-	return []
+## INS-1.8a: the Germans trace supply to any Entry Area hex on the west, north
+## or east map edge. A (the Allied south edge) is not a German source.
+## Allied airborne/XXX Corps sources need DZ/LZ and the 5-hex road trace, which
+## are not calibrated yet; that side still takes the "skip" gate below.
+func supply_sources(hexes: Dictionary, side: String) -> Array:
+	var out: Array = []
+	if side != "german":
+		return out
+	for letter in entry_areas:
+		var area: Dictionary = entry_areas[letter]
+		if str(area.get("side", "")) != "german":
+			continue
+		for hx in area.get("hexes", []):
+			var key := str(hx)
+			if hexes.has(key) and not out.has(key):
+				out.append(key)
+	return out
 
 
-## Until the printed entry areas and division DZ/LZ are calibrated, marking
-## every unit OOS would be worse than skipping the check. Keep the state clean
-## and let the supply phase report the missing data instead.
-func supply_rules_ready() -> bool:
-	return false
+## German edge entry areas are calibrated (C–L; B still missing). Allied
+## DZ/LZ and the XXX Corps trace are not, so only the German side is ready.
+func supply_rules_ready(side: String = "") -> bool:
+	return side == "german" and not entry_areas.is_empty()
 
 
 func is_reconstructable(_unit_def: Dictionary) -> bool:
@@ -370,6 +383,19 @@ func overstack_effect(context: String) -> String:
 	if context == "retreat":
 		return rules.overstack_after_retreat()
 	return rules.overstack_at_end_of_phase()
+
+
+## INS 地图底部印刷的 Turn Record Track：17 回合排成两行，1–9 在上、10–17 在下。
+## 上面另有一条 0–9 的 Artillery Ammunition Record Track；这里只取回合格。
+## 格内是日期/天气，不能再盖援军条，所以 reinf_band=false。
+func turn_track() -> Dictionary:
+	return {
+		"x": 6756.0, "y": 6809.0,
+		"cell_w": 150.0, "cell_h": 110.0,
+		"step_x": 166.5, "step_y": 130.0,
+		"cols": 9, "rows": 2, "turns": 17,
+		"marker_size": 30.0, "reinf_band": false,
+	}
 
 
 ## INS-1.7: the DG Removal phase removes DG; cleanup also clears as a fallback.

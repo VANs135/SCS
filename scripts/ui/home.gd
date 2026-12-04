@@ -568,17 +568,27 @@ func _scenario_brief(pos: Vector2, sz: Vector2, s: Dictionary) -> void:
 	_add(panel, rule, Vector2(18, 72), Vector2(464, 1))
 
 	var by: Dictionary = s.get("unitsBySide", {})
+	var sides_list: Array = []
+	var bp = WorkRegistry.create(work_id)
+	if bp != null:
+		sides_list = bp.side_ids()
+	if sides_list.size() < 2:
+		sides_list = ["axis", "soviet"]
+	var side_a := str(sides_list[0])
+	var side_b := str(sides_list[1])
 	_add(panel, _label("兵力", 8, C_MUTED), Vector2(18, 82), Vector2(60, 12))
-	_add(panel, _label("德军 %d" % int(by.get("axis", 0)), 10, C_TEXT),
+	_add(panel, _label("%s %d" % [WorkCatalog.side_name(work_id, side_a), int(by.get(side_a, 0))], 10, C_TEXT),
 		Vector2(18, 96), Vector2(120, 16))
-	_add(panel, _label("苏军 %d" % int(by.get("soviet", 0)), 10, C_TEXT),
+	_add(panel, _label("%s %d" % [WorkCatalog.side_name(work_id, side_b), int(by.get(side_b, 0))], 10, C_TEXT),
 		Vector2(18, 114), Vector2(120, 16))
 	var reinf := int(s.get("reinforcements", 0))
 	_add(panel, _label("增援 %d 批" % reinf if reinf > 0 else "无增援", 8, C_DIM),
 		Vector2(18, 134), Vector2(140, 14))
 	var air: Dictionary = s.get("air", {})
 	_add(panel, _label("空袭", 8, C_MUTED), Vector2(18, 156), Vector2(60, 12))
-	_add(panel, _label("苏军 %d · 德军 %d" % [int(air.get("soviet", 0)), int(air.get("axis", 0))],
+	_add(panel, _label("%s %d · %s %d" % [
+		WorkCatalog.side_name(work_id, side_a), int(air.get(side_a, 0)),
+		WorkCatalog.side_name(work_id, side_b), int(air.get(side_b, 0))],
 		8.5, C_TEXT), Vector2(18, 170), Vector2(150, 14))
 	_add(panel, _label("VP 目标", 8, C_MUTED), Vector2(18, 192), Vector2(70, 12))
 	_add(panel, _label("%d 处 · 合计 %d VP" % [

@@ -17,6 +17,9 @@ var name := ""
 var data_dir := ""
 var default_scenario_id := ""
 var work_data: Dictionary = {}
+## 作品自己的入场区表（A/L 字母 -> {side, hexes}），由 GameState 载入后注入。
+## 没标定入场区的作品保持空表，补给钩子不要假装有源。
+var entry_areas: Dictionary = {}
 ## Map texture owned by the work. Empty means the map art is not in yet, and the
 ## shell must refuse to open a scenario instead of inventing a board.
 var map_image := ""
@@ -233,7 +236,9 @@ func supply_sources(_hexes: Dictionary, _side: String) -> Array:
 
 ## A work with no calibrated entry areas/DZ cannot answer trace supply yet.
 ## The core uses this to avoid marking every unit Out of Supply by accident.
-func supply_rules_ready() -> bool:
+## A side can be ready while the other is not (INS: German edge entry areas
+## are calibrated, Allied DZ/LZ are not).
+func supply_rules_ready(_side: String = "") -> bool:
 	return true
 
 
@@ -335,7 +340,8 @@ func count_offmap_as_loss(_side: String, _entry: Dictionary) -> bool:
 
 
 ## 地图上印刷的回合记录轨（地图像素坐标）。没有轨的作品返回空字典。
-## 返回 {x, y, cell_w, cell_h, turns}；盘面据此把回合标记与援军摆到对应格。
+## 返回 {x, y, cell_w, cell_h, turns}；双行轨再加 cols/rows/step_x/step_y。
+## 盘面据此把回合标记与援军摆到对应格；`reinf_band=false` 时不盖格内原印刷。
 func turn_track() -> Dictionary:
 	return {}
 

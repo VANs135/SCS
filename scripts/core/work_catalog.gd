@@ -60,11 +60,35 @@ static func scenario(profile: WorkProfile, sid: String) -> Dictionary:
 	var d: Dictionary = parsed
 	var units: Array = d.get("units", []) if d.get("units", []) is Array else []
 	var per_side := {}
+	var seen_units := {}
 	for u in units:
 		if not u is Dictionary:
 			continue
 		var sd := str(u.get("side", ""))
+		var uid := str(u.get("unitId", ""))
+		if uid != "":
+			seen_units[uid] = true
 		per_side[sd] = int(per_side.get(sd, 0)) + 1
+	# `w/i N` setup is placed by GameState; the briefing must count the same
+	# concrete refs, once, or the picker would advertise 69 instead of 385.
+	for entry in d.get("pendingSetup", []):
+		if not entry is Dictionary or str(entry.get("reason", "")) != "within_radius":
+			continue
+		var psd := str(entry.get("side", ""))
+		for group in entry.get("groups", []):
+			if not group is Dictionary:
+				continue
+			for ref in group.get("unit_refs", []):
+				if not ref is Dictionary:
+					continue
+				var status := str(ref.get("status", "ok"))
+				if status != "" and status != "ok":
+					continue
+				var rid := str(ref.get("ref", ""))
+				if rid == "" or seen_units.has(rid):
+					continue
+				seen_units[rid] = true
+				per_side[psd] = int(per_side.get(psd, 0)) + 1
 	var victory: Dictionary = d.get("victory", {}) if d.get("victory", {}) is Dictionary else {}
 	var targets: Array = []
 	var vp_total := 0
@@ -83,6 +107,10 @@ static func scenario(profile: WorkProfile, sid: String) -> Dictionary:
 		if t is Dictionary:
 			bands.append({"max": int(t.get("max", 0)), "text": str(t.get("text", ""))})
 	var air: Dictionary = d.get("airStrikes", {}) if d.get("airStrikes", {}) is Dictionary else {}
+	var reinf_batches := 0
+	for b in d.get("reinforcements", []):
+		if b is Dictionary and b.has("turn"):
+			reinf_batches += 1
 	return {
 		"id": str(d.get("scenarioId", sid)),
 		"name": str(d.get("name", "")),
@@ -93,8 +121,8 @@ static func scenario(profile: WorkProfile, sid: String) -> Dictionary:
 		"initiative": str(d.get("initiative", "")),
 		# Briefing: what the picker shows before you start.
 		"unitsBySide": per_side,
-		"unitTotal": units.size(),
-		"reinforcements": (d.get("reinforcements", []) as Array).size(),
+		"unitTotal": seen_units.size(),
+		"reinforcements": reinf_batches,
 		"targets": targets,
 		"vpTotal": vp_total,
 		"bands": bands,

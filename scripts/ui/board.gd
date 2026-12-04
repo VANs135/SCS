@@ -403,18 +403,33 @@ func _clamp_view() -> void:
 func pick_track_turn(pos: Vector2) -> int:
 	if turn_track.is_empty() or state == null:
 		return 0
-	var mp := screen_to_map(pos)
-	var x0 := float(turn_track.get("x", 12.0))
-	var y0 := float(turn_track.get("y", 3299.0))
-	var cw := float(turn_track.get("cell_w", 173.2))
-	var chh := float(turn_track.get("cell_h", 282.0))
-	var turns := int(turn_track.get("turns", 14))
-	if mp.y < y0 or mp.y > y0 + chh:
+	return track_turn_at(turn_track, screen_to_map(pos))
+
+
+## 单行轨（罗斯托夫）与双行轨（INS：1–9 在上、10–17 在下）共用。
+## `step_x/step_y` 是格距，含格间印刷缝隙；`cols/rows` 缺省为单行。
+static func track_turn_at(track: Dictionary, mp: Vector2) -> int:
+	var x0 := float(track.get("x", 12.0))
+	var y0 := float(track.get("y", 3299.0))
+	var cw := float(track.get("cell_w", 173.2))
+	var chh := float(track.get("cell_h", 282.0))
+	var turns := int(track.get("turns", 14))
+	var cols := maxi(1, int(track.get("cols", turns)))
+	var rows := maxi(1, int(track.get("rows", 1)))
+	var sx := maxf(1.0, float(track.get("step_x", cw)))
+	var sy := maxf(1.0, float(track.get("step_y", chh)))
+	if mp.x < x0 or mp.y < y0:
 		return 0
-	var f := (mp.x - x0) / cw
-	if f < 0.0 or f >= float(turns):
+	var col := int(floor((mp.x - x0) / sx))
+	var row := int(floor((mp.y - y0) / sy))
+	if col < 0 or col >= cols or row < 0 or row >= rows:
 		return 0
-	return int(floor(f)) + 1
+	if mp.x > x0 + col * sx + cw or mp.y > y0 + row * sy + chh:
+		return 0
+	var idx := row * cols + col
+	if idx < 0 or idx >= turns:
+		return 0
+	return idx + 1
 
 
 func pick_hex(pos: Vector2) -> String:
@@ -727,36 +742,50 @@ func _draw_turn_track() -> void:
 	var cw := float(turn_track.get("cell_w", 173.2))
 	var chh := float(turn_track.get("cell_h", 282.0))
 	var turns := int(turn_track.get("turns", 14))
+	var cols := maxi(1, int(turn_track.get("cols", turns)))
+	var rows := maxi(1, int(turn_track.get("rows", 1)))
+	var sx := maxf(1.0, float(turn_track.get("step_x", cw)))
+	var sy := maxf(1.0, float(turn_track.get("step_y", chh)))
+	var show_band := bool(turn_track.get("reinf_band", true))
 	var origin := map_to_screen(Vector2(x0, y0))
 	var cell_size := Vector2(cw, chh) * s
-	var strip := Rect2(origin, Vector2(cw * turns, chh) * s)
+	var strip_w := cw + sx * float(cols - 1)
+	var strip_h := chh + sy * float(rows - 1)
+	var strip := Rect2(origin, Vector2(strip_w, strip_h) * s)
 	if not strip.intersects(Rect2(Vector2.ZERO, size).grow(40.0)):
 		return
 	var parch := Color(1.0, 0.973, 0.741)
 	for i in turns:
-		var cell := Rect2(origin + Vector2(cw * i, 0.0) * s, cell_size)
-		# 盖掉地图上印刷的战役级援军图标，换成当前剧本的到场数。
-		var band := Rect2(cell.position + Vector2(6.0, 157.0) * s, Vector2(cw - 12.0, 40.0) * s)
-		draw_rect(band, parch)
-		var info: Dictionary = track_reinf.get(i + 1, {})
-		var ax := int(info.get("axis", 0))
-		var sv := int(info.get("soviet", 0))
-		var chip_y := cell.position.y + 160.0 * s
-		var chip_h := 34.0 * s
-		var chip_w := (cw - 18.0) * 0.5 * s
-		if ax > 0:
-			_draw_reinf_chip(Rect2(Vector2(cell.position.x + 6.0 * s, chip_y), Vector2(chip_w, chip_h)),
-				"德 %d" % ax, Color(0.56, 0.58, 0.49), s)
-		if sv > 0:
-			_draw_reinf_chip(Rect2(Vector2(cell.position.x + 88.0 * s, chip_y), Vector2(chip_w, chip_h)),
-				"苏 %d" % sv, Color(0.67, 0.31, 0.24), s)
+		var col := i % cols
+		var row := int(i / cols)
+		var cell := Rect2(origin + Vector2(sx * col, sy * row) * s, cell_size)
+		# 罗斯托夫轨上印着战役级援军图标，要盖掉换成当前剧本的到场数；
+		# INS 的格子里是日期和天气，没有援军图标，不能盖。
+		if show_band:
+			var band := Rect2(cell.position + Vector2(6.0, chh * 0.557) * s,
+				Vector2(cw - 12.0, chh * 0.142) * s)
+			draw_rect(band, parch)
+			var info: Dictionary = track_reinf.get(i + 1, {})
+			var ax := int(info.get("axis", 0))
+			var sv := int(info.get("soviet", 0))
+			var chip_y := cell.position.y + chh * 0.567 * s
+			var chip_h := chh * 0.121 * s
+			var chip_w := (cw - 18.0) * 0.5 * s
+			if ax > 0:
+				_draw_reinf_chip(Rect2(Vector2(cell.position.x + 6.0 * s, chip_y), Vector2(chip_w, chip_h)),
+					"德 %d" % ax, Color(0.56, 0.58, 0.49), s)
+			if sv > 0:
+				_draw_reinf_chip(Rect2(Vector2(cell.position.x + 88.0 * s, chip_y), Vector2(chip_w, chip_h)),
+					"苏 %d" % sv, Color(0.67, 0.31, 0.24), s)
 		if i + 1 == state.turn:
 			draw_rect(cell.grow(-1.0), Color(1.0, 0.82, 0.25, 0.95), false, 2.4)
 	var idx := clampi(state.turn - 1, 0, turns - 1)
-	var mcell := Rect2(origin + Vector2(cw * idx, 0.0) * s, cell_size)
+	var mrow := int(idx / cols)
+	var mcol := idx % cols
+	var mcell := Rect2(origin + Vector2(sx * mcol, sy * mrow) * s, cell_size)
 	var tex: Texture2D = turn_marker_textures.get(state.active_side, null)
 	if tex != null:
-		var mw := 38.0 * s
+		var mw := float(turn_track.get("marker_size", 38.0)) * s
 		var mpos := Vector2(mcell.end.x - mw - 4.0 * s, mcell.end.y - mw - 4.0 * s)
 		draw_circle(mpos + Vector2(mw * 0.5 + 1.5 * s, mw * 0.5 + 2.0 * s), mw * 0.44,
 			Color(0.0, 0.0, 0.0, 0.22))

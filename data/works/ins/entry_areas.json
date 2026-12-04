@@ -1,6 +1,291 @@
 {
  "schemaVersion": 1,
  "workId": "it-never-snows",
- "note": "入场区 A–L 是印刷在图外的框，尚未逐格标定。先保留空表避免把错误格当作入场区；等 OOA/增援表转批次时再补 anchors/hexes。",
- "areas": {}
+ "note": "A–L 入场区：A 盟军（南缘），C–L 德军（西/北/东缘）。橙圆中心按最近 on-map 格映射；同一字母可有多个入场格。B 在拼接图上没有找到橙圆，暂缺，避免猜格。",
+ "areas": {
+  "A": {
+   "side": "allied",
+   "hexes": [
+    "E_Bot.1.13"
+   ],
+   "markers": [
+    {
+     "hex": "E_Bot.1.13",
+     "marker": [
+      160,
+      4060
+     ],
+     "nearest_px": 50.0
+    }
+   ]
+  },
+  "C": {
+   "side": "german",
+   "hexes": [
+    "C.10.35",
+    "C.19.35"
+   ],
+   "markers": [
+    {
+     "hex": "C.10.35",
+     "marker": [
+      6526,
+      126
+     ],
+     "nearest_px": 13.8
+    },
+    {
+     "hex": "C.19.35",
+     "marker": [
+      7309,
+      132
+     ],
+     "nearest_px": 57.6
+    }
+   ]
+  },
+  "D": {
+   "side": "german",
+   "hexes": [
+    "C.28.35",
+    "C.22.35",
+    "C.34.35"
+   ],
+   "markers": [
+    {
+     "hex": "C.28.35",
+     "marker": [
+      8125,
+      123
+     ],
+     "nearest_px": 27.2
+    },
+    {
+     "hex": "C.22.35",
+     "marker": [
+      7589,
+      126
+     ],
+     "nearest_px": 25.8
+    },
+    {
+     "hex": "C.34.35",
+     "marker": [
+      8657,
+      126
+     ],
+     "nearest_px": 32.7
+    }
+   ]
+  },
+  "E": {
+   "side": "german",
+   "hexes": [
+    "A.26.35",
+    "A.48.35",
+    "A.43.35"
+   ],
+   "markers": [
+    {
+     "hex": "A.26.35",
+     "marker": [
+      13510,
+      123
+     ],
+     "nearest_px": 12.8
+    },
+    {
+     "hex": "A.48.35",
+     "marker": [
+      15482,
+      123
+     ],
+     "nearest_px": 11.6
+    },
+    {
+     "hex": "A.43.35",
+     "marker": [
+      15040,
+      158
+     ],
+     "nearest_px": 18.9
+    }
+   ]
+  },
+  "F": {
+   "side": "german",
+   "hexes": [
+    "A.62.13",
+    "A.62.9"
+   ],
+   "markers": [
+    {
+     "hex": "A.62.13",
+     "marker": [
+      16727,
+      2387
+     ],
+     "nearest_px": 24.4
+    },
+    {
+     "hex": "A.62.9",
+     "marker": [
+      16727,
+      2800
+     ],
+     "nearest_px": 24.8
+    }
+   ]
+  },
+  "G": {
+   "side": "german",
+   "hexes": [
+    "A.61.17"
+   ],
+   "markers": [
+    {
+     "hex": "A.61.17",
+     "marker": [
+      16617,
+      2011
+     ],
+     "nearest_px": 49.1
+    }
+   ]
+  },
+  "H": {
+   "side": "german",
+   "hexes": [
+    "B.62.31"
+   ],
+   "markers": [
+    {
+     "hex": "B.62.31",
+     "marker": [
+      16732,
+      4027
+     ],
+     "nearest_px": 30.2
+    }
+   ]
+  },
+  "I": {
+   "side": "german",
+   "hexes": [
+    "B.43.1",
+    "B.47.1",
+    "B.60.1"
+   ],
+   "markers": [
+    {
+     "hex": "B.43.1",
+     "marker": [
+      15026,
+      7180
+     ],
+     "nearest_px": 34.1
+    },
+    {
+     "hex": "B.47.1",
+     "marker": [
+      15381,
+      7180
+     ],
+     "nearest_px": 36.1
+    },
+    {
+     "hex": "B.60.1",
+     "marker": [
+      16539,
+      7180
+     ],
+     "nearest_px": 38.5
+    }
+   ]
+  },
+  "J": {
+   "side": "german",
+   "hexes": [
+    "B.25.1",
+    "B.31.1",
+    "B.27.1",
+    "B.28.1"
+   ],
+   "markers": [
+    {
+     "hex": "B.25.1",
+     "marker": [
+      13405,
+      7182
+     ],
+     "nearest_px": 38.3
+    },
+    {
+     "hex": "B.31.1",
+     "marker": [
+      13932,
+      7182
+     ],
+     "nearest_px": 46.7
+    },
+    {
+     "hex": "B.27.1",
+     "marker": [
+      13588,
+      7183
+     ],
+     "nearest_px": 34.9
+    },
+    {
+     "hex": "B.28.1",
+     "marker": [
+      13673,
+      7191
+     ],
+     "nearest_px": 45.9
+    }
+   ]
+  },
+  "K": {
+   "side": "german",
+   "hexes": [
+    "B.6.1",
+    "B.8.1"
+   ],
+   "markers": [
+    {
+     "hex": "B.6.1",
+     "marker": [
+      11705,
+      7130
+     ],
+     "nearest_px": 37.1
+    },
+    {
+     "hex": "B.8.1",
+     "marker": [
+      11877,
+      7138
+     ],
+     "nearest_px": 38.2
+    }
+   ]
+  },
+  "L": {
+   "side": "german",
+   "hexes": [
+    "D.4.1"
+   ],
+   "markers": [
+    {
+     "hex": "D.4.1",
+     "marker": [
+      5983,
+      7211
+     ],
+     "nearest_px": 52.4
+    }
+   ]
+  }
+ }
 }

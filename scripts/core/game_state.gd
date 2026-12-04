@@ -127,6 +127,8 @@ func load_work(work_id: String, scenario_id: String = "", game_seed: int = 0) ->
 	work = work_data
 	scenario = scen_data
 	entry_areas = areas_data.get("areas", {}) if areas_data is Dictionary else {}
+	if profile != null:
+		profile.entry_areas = entry_areas
 	unit_defs.clear()
 	for u in units_data["units"]:
 		unit_defs[u["id"]] = u
@@ -251,6 +253,24 @@ func _stack_limit() -> int:
 	return profile.stacking_limit() if profile != null else DEFAULT_STACK_LIMIT
 
 
+## Per-hex stacking: INS limits a Full Hex Bridge to one unit and exempts
+## Allied units in Entry Area A; Rostov has neither and falls back to its
+## printed limit. The core must ask the work, not hardcode 4/3.
+func _stack_limit_at(hx: String, side: String = "") -> int:
+	if profile == null:
+		return DEFAULT_STACK_LIMIT
+	var h: Dictionary = hexes.get(hx, {})
+	var terrains: Array = h.get("terrains", [])
+	var features := {
+		"full_hex_bridge": bool(h.get("full_hex_bridge", false)) or terrains.has("Full Hex Bridge"),
+	}
+	if side == "allied":
+		var area: Dictionary = entry_areas.get("A", {})
+		var ah: Array = area.get("hexes", [])
+		features["entry_area_a"] = ah.has(hx)
+	return profile.stacking_limit_for(features, side)
+
+
 func _read_json(path: String):
 	var f := FileAccess.open(path, FileAccess.READ)
 	if f == null:
@@ -329,6 +349,7 @@ func _reset_to_scenario() -> void:
 
 	if missing_hex > 0:
 		_log("初设 %d 个单位的格号不在图内，未摆放。" % missing_hex)
+	_place_pending_setup()
 	_begin_turn()
 	var title := str(scenario.get("nameZh", ""))
 	if title == "":
@@ -345,6 +366,77 @@ func _reset_to_scenario() -> void:
 		air_bits.append("%s空袭 %d" % [side_name(str(side)), int(barrage.air_available.get(str(side), 0))])
 	_log("先手：%s；%s。" % [side_name(first_side), "，".join(air_bits)])
 	_auto_skip_reinforcement()
+
+
+## INS `w/i N A47.19` setup: the printed scenario gives a radius, not a single
+## hex. Place each resolved unit on the anchor or the nearest legal ring hex,
+## honouring terrain, stacking and existing occupants. Entries with no concrete
+## unit refs (DZ markers, "all", ambiguous hexes) stay in the text-only list.
+func _place_pending_setup() -> int:
+	if scenario == null:
+		return 0
+	var placed := 0
+	var missed := 0
+	for entry in scenario.get("pendingSetup", []):
+		if not entry is Dictionary:
+			continue
+		if str(entry.get("reason", "")) != "within_radius":
+			continue
+		var side := str(entry.get("side", profile.default_side()))
+		var anchor_raw := str(entry.get("anchorHex", ""))
+		if anchor_raw == "":
+			continue
+		var anchor := anchor_raw
+		if profile != null:
+			anchor = profile.normalize_hex(anchor_raw, hexes)
+		if not hexes.has(anchor):
+			missed += 1
+			continue
+		var radius := maxi(0, int(entry.get("within", 0)))
+		for group in entry.get("groups", []):
+			if not group is Dictionary:
+				continue
+			for ref in group.get("unit_refs", []):
+				if not ref is Dictionary:
+					continue
+				var status := str(ref.get("status", "ok"))
+				if status != "" and status != "ok":
+					continue
+				var uid := str(ref.get("ref", ""))
+				if uid == "" or not unit_defs.has(uid) or unit_state.has(uid):
+					continue
+				var hx := _setup_hex(anchor, radius, side, uid)
+				if hx == "":
+					missed += 1
+					continue
+				_place_unit(uid, hx, bool(ref.get("step_minus_1", false)))
+				_entered_for(side)[hx] = true
+				placed += 1
+	if placed > 0 or missed > 0:
+		_log("半径初设：%d 个单位落图，%d 个无合法格。" % [placed, missed])
+	return placed
+
+
+func _setup_hex(anchor: String, radius: int, side: String, uid: String) -> String:
+	var candidates: Array = [anchor]
+	for r in range(1, radius + 1):
+		for hx in HexGridScript.ring(anchor, r):
+			if not candidates.has(str(hx)):
+				candidates.append(str(hx))
+	for hx in candidates:
+		if not hexes.has(hx):
+			continue
+		var h: Dictionary = hexes[hx]
+		if not bool(h.get("on_map", true)):
+			continue
+		if not enemy_units_at(hx, side).is_empty():
+			continue
+		if stack_count(hx, side) >= _stack_limit_at(hx, side):
+			continue
+		if terrain_mp_for(uid, hx) >= INF:
+			continue
+		return hx
+	return ""
 
 
 func _entered_for(side: String) -> Dictionary:
@@ -430,7 +522,7 @@ func _entry_hex(formation: String, side: String, uid: String, areas: Array) -> S
 	for hx in pool:
 		if not enemy_units_at(hx, side).is_empty():
 			continue
-		if stack_count(hx, side) >= _stack_limit():
+		if stack_count(hx, side) >= _stack_limit_at(hx, side):
 			continue
 		if terrain_mp_for(uid, hx) >= INF:
 			continue
@@ -946,7 +1038,7 @@ func _walk_field(uid: String) -> Dictionary:
 				continue
 			if enemy_here.has(nb):
 				continue
-			if nb != start and int(friendly_count.get(nb, 0)) >= _stack_limit():
+			if nb != start and int(friendly_count.get(nb, 0)) >= _stack_limit_at(nb, side):
 				continue
 			var c := step_cost(uid, cur_hex, nb)
 			if c >= INF:
@@ -1041,16 +1133,17 @@ func reachable_stack(ids: Array) -> Dictionary:
 		for hx in out.keys():
 			if not r.has(hx):
 				out.erase(hx)
-	var limit := _stack_limit()
-	if limit > 0:
-		var side := unit_side(first)
-		for hx in out.keys():
-			var existing := 0
-			for uid in hex_units_side(hx, side):
-				if not ids.has(uid):
-					existing += 1
-			if existing + ids.size() > limit:
-				out.erase(hx)
+	var side := unit_side(first)
+	for hx in out.keys():
+		var limit := _stack_limit_at(hx, side)
+		if limit <= 0:
+			continue
+		var existing := 0
+		for uid in hex_units_side(hx, side):
+			if not ids.has(uid):
+				existing += 1
+		if existing + ids.size() > limit:
+			out.erase(hx)
 	return out
 
 
@@ -1070,7 +1163,7 @@ func move_stack(ids: Array, to_hx: String) -> bool:
 			return false
 		if not reachable(uid).has(to_hx):
 			return false
-	var limit := _stack_limit()
+	var limit := _stack_limit_at(to_hx, side)
 	var existing := 0
 	for uid in hex_units_side(to_hx, side):
 		if not ids.has(uid):
@@ -1275,7 +1368,7 @@ func overrun_targets_for(uid: String) -> Array:
 		return out
 	if overrun_stacks.has(overrun_stack_key(uid)):
 		return out
-	if stack_count(str(st["hex"]), unit_side(uid)) > _stack_limit():
+	if stack_count(str(st["hex"]), unit_side(uid)) > _stack_limit_at(str(st["hex"]), unit_side(uid)):
 		return out
 	for x in hex_units_side(str(st["hex"]), unit_side(uid)):
 		if effective_ma(x) - float(unit_state[x].get("mp_spent", 0.0)) < profile.overrun_cost_mp():
@@ -1509,7 +1602,7 @@ func _find_entry_hex(side: String, uid: String) -> String:
 			continue
 		if not enemy_units_at(hx, side).is_empty():
 			continue
-		if stack_count(hx, side) >= _stack_limit():
+		if stack_count(hx, side) >= _stack_limit_at(hx, side):
 			continue
 		if terrain_mp_for(uid, hx) >= INF:
 			continue
@@ -1545,7 +1638,7 @@ func _retreat_one(uid: String, from_hx: String, steps: int, hits = null) -> void
 				continue
 			if not enemy_units_at(nb, unit_side(uid)).is_empty():
 				continue
-			if stack_count(nb, unit_side(uid)) >= _stack_limit():
+			if stack_count(nb, unit_side(uid)) >= _stack_limit_at(nb, unit_side(uid)):
 				continue
 			if terrain_mp_for(uid, nb) >= INF:
 				continue
@@ -1599,7 +1692,7 @@ func advance_after_combat(target_hx: String, attacker_ids: Array, retreat_steps:
 		return effective_attack(a) > effective_attack(b))
 	var moved: Array = []
 	for uid in candidates:
-		if stack_count(target_hx, unit_side(uid)) >= _stack_limit():
+		if stack_count(target_hx, unit_side(uid)) >= _stack_limit_at(target_hx, unit_side(uid)):
 			break
 		unit_state[uid]["hex"] = target_hx
 		set_control(target_hx, unit_side(uid))
@@ -1610,7 +1703,7 @@ func advance_after_combat(target_hx: String, attacker_ids: Array, retreat_steps:
 		# SCS 10.0d: all overrunning units must enter an emptied target hex.
 		for uid in candidates:
 			if is_alive(uid) and str(unit_state[uid]["hex"]) != target_hx:
-				if stack_count(target_hx, unit_side(uid)) < _stack_limit():
+				if stack_count(target_hx, unit_side(uid)) < _stack_limit_at(target_hx, unit_side(uid)):
 					unit_state[uid]["hex"] = target_hx
 					set_control(target_hx, unit_side(uid))
 	if moved.is_empty():
@@ -1633,7 +1726,7 @@ func advance_after_combat(target_hx: String, attacker_ids: Array, retreat_steps:
 					continue
 				if not enemy_units_at(nb, unit_side(uid)).is_empty():
 					continue
-				if stack_count(nb, unit_side(uid)) >= _stack_limit():
+				if stack_count(nb, unit_side(uid)) >= _stack_limit_at(nb, unit_side(uid)):
 					continue
 				if terrain_mp_for(uid, nb) >= INF or edge_cost(cur, nb) >= INF:
 					continue
@@ -1766,7 +1859,7 @@ func supply_map(side: String) -> Dictionary:
 
 
 func compute_supply(side: String) -> void:
-	if profile != null and not profile.supply_rules_ready():
+	if profile != null and not profile.supply_rules_ready(side):
 		for uid in unit_state:
 			if is_alive(uid) and unit_side(uid) == side:
 				unit_state[uid]["oos"] = false
@@ -1808,16 +1901,27 @@ func apply_overstack_at(hx: String) -> void:
 
 
 func apply_overstack(side: String, context: String) -> void:
-	for hx in hexes:
-		var ids := hex_units_side(hx, side)
-		_apply_overstack_ids(side, ids, context)
+	# Only occupied hexes can overstack. Scanning all 11k INS hexes once per
+	# side per phase made a full game take minutes instead of seconds.
+	var by_hex := {}
+	for uid in unit_state:
+		if not is_alive(uid) or unit_side(uid) != side:
+			continue
+		var hx := str(unit_state[uid]["hex"])
+		if not by_hex.has(hx):
+			by_hex[hx] = []
+		by_hex[hx].append(uid)
+	for hx in by_hex:
+		_apply_overstack_ids(side, by_hex[hx], context)
 
 
 func _apply_overstack_ids(side: String, ids: Array, context: String) -> void:
-	var limit := _stack_limit()
-	if ids.size() <= limit:
+	if ids.is_empty():
 		return
 	var hx := str(unit_state[ids[0]]["hex"])
+	var limit := _stack_limit_at(hx, side)
+	if ids.size() <= limit:
+		return
 	var effect := profile.overstack_effect(context)
 	if effect == "dg":
 		for uid in ids:
