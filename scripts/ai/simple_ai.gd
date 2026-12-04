@@ -1,0 +1,279 @@
+class_name SimpleAI
+extends RefCounted
+
+## A deliberately small PVE opponent. It only calls the same GameState methods
+## the player's clicks reach — pick a gun and fire, walk one hex, attack, overrun,
+## call an air strike — while dice, supply, DG/OOS, stacking and VP stay in the
+## rules layer. Anything it cannot decide simply ends the phase.
+
+var state: GameState
+var side := "axis"
+var rng := RandomNumberGenerator.new()
+
+## What the half-turn actually did, for the one-line report.
+var counts := {"barrage": 0, "air": 0, "combat": 0, "overrun": 0, "move": 0}
+var log_lines: Array[String] = []
+
+var _plan: Array = []
+var _plan_phase := -1
+var _queue: Array = []
+var _queue_idx := 0
+var _queue_phase := -1
+var _tried := {}
+
+
+func setup(p_state: GameState, p_side: String) -> void:
+	state = p_state
+	side = p_side
+	rng.seed = 19410726
+
+
+func begin_half_turn() -> void:
+	counts = {"barrage": 0, "air": 0, "combat": 0, "overrun": 0, "move": 0}
+	log_lines.clear()
+	_plan.clear()
+	_plan_phase = -1
+	_queue.clear()
+	_queue_idx = 0
+	_queue_phase = -1
+	_tried.clear()
+
+
+## One atomic decision. "acted" means the caller should refresh and call again;
+## false means this phase has nothing left, so the caller ends it.
+func step() -> Dictionary:
+	if state == null or state.game_over or state.active_side != side:
+		return {"acted": false}
+	var ph := state.phase
+	if ph == GameState.Phase.PRE_BARRAGE or ph == GameState.Phase.BARRAGE:
+		if _step_air():
+			return {"acted": true}
+		if _step_barrage():
+			return {"acted": true}
+		return {"acted": false}
+	if ph == GameState.Phase.MOVEMENT or ph == GameState.Phase.EXPLOITATION:
+		if _step_overrun():
+			return {"acted": true}
+		if _step_move():
+			return {"acted": true}
+		return {"acted": false}
+	if ph == GameState.Phase.COMBAT:
+		if _step_combat():
+			return {"acted": true}
+		return {"acted": false}
+	return {"acted": false}
+
+
+func report() -> String:
+	var parts: Array[String] = []
+	for key in ["barrage", "air", "combat", "overrun", "move"]:
+		if int(counts.get(key, 0)) > 0:
+			parts.append("%s %d" % [_label(key), int(counts[key])])
+	return " · ".join(parts)
+
+
+func _label(key: String) -> String:
+	match key:
+		"barrage": return "炮击"
+		"air": return "空袭"
+		"combat": return "战斗"
+		"overrun": return "突击"
+		"move": return "移动"
+	return key
+
+
+# ------------------------------------------------------------------ air + guns
+func _step_air() -> bool:
+	if state.air_remaining(side) <= 0:
+		return false
+	var targets: Array = state.air_targets(side)
+	if targets.is_empty():
+		return false
+	targets.sort_custom(func(a, b):
+		return state.defense_strength(str(a)) > state.defense_strength(str(b)))
+	var hx := str(targets[0])
+	var key := "air:" + hx
+	if _tried.has(key):
+		return false
+	_tried[key] = true
+	var d: Dictionary = state.resolve_air_strike(side, hx)
+	if bool(d.get("ok", false)):
+		counts["air"] += 1
+		log_lines.append("空袭 %s" % hx)
+		return true
+	return false
+
+
+## Targets worth shelling, strongest defence first; each step re-reads the legal
+## gun list so per-turn, per-target and per-work caps come from the rules.
+func _build_plan() -> void:
+	_plan = []
+	_plan_phase = state.phase
+	for hx in state.hexes:
+		var h := str(hx)
+		if not bool(state.hexes[hx].get("on_map", true)):
+			continue
+		if state.enemy_units_at(h, side).is_empty():
+			continue
+		_plan.append({"hx": h, "d": state.defense_strength(h)})
+	_plan.sort_custom(func(a, b): return float(a["d"]) > float(b["d"]))
+
+
+func _step_barrage() -> bool:
+	if _plan_phase != state.phase:
+		_build_plan()
+	for item in _plan:
+		var hx := str(item["hx"])
+		if state.enemy_units_at(hx, side).is_empty():
+			continue
+		var guns: Array = state.barrage_units_for_target(hx, side)
+		if guns.is_empty():
+			continue
+		var d: Dictionary = state.resolve_barrage(str(guns[0]), hx)
+		if bool(d.get("ok", false)):
+			counts["barrage"] += 1
+			log_lines.append("炮击 %s" % hx)
+			return true
+	return false
+
+
+# ------------------------------------------------------------------ movement
+func _enemy_hexes() -> Array:
+	var out: Array = []
+	for hx in state.hexes:
+		var h := str(hx)
+		if not state.enemy_units_at(h, side).is_empty():
+			out.append(h)
+	return out
+
+
+func _nearest(from_hx: String, havens: Array) -> String:
+	var best := ""
+	var best_d := 999
+	for hx in havens:
+		var d := HexGrid.distance(from_hx, str(hx))
+		if d < best_d:
+			best_d = d
+			best = str(hx)
+	return best
+
+
+## Units closest to the enemy move first, so the line meets the player's push.
+func _build_queue() -> void:
+	_queue = []
+	_queue_idx = 0
+	_queue_phase = state.phase
+	var havens := _enemy_hexes()
+	var rows: Array = []
+	for uid in state.unit_state:
+		var u := str(uid)
+		if state.unit_side(u) != side or not state.is_alive(u):
+			continue
+		var hx := str(state.unit_state[uid].get("hex", ""))
+		if hx == "":
+			continue
+		rows.append({"uid": u, "d": HexGrid.distance(hx, _nearest(hx, havens)) if not havens.is_empty() else 0})
+	rows.sort_custom(func(a, b): return int(a["d"]) < int(b["d"]))
+	for r in rows:
+		_queue.append(str(r["uid"]))
+
+
+func _step_move() -> bool:
+	if _queue_phase != state.phase:
+		_build_queue()
+	var havens := _enemy_hexes()
+	if havens.is_empty():
+		return false
+	while _queue_idx < _queue.size():
+		var uid := str(_queue[_queue_idx])
+		if not state.is_alive(uid) or state.unit_side(uid) != side:
+			_queue_idx += 1
+			continue
+		var start := str(state.unit_state[uid].get("hex", ""))
+		var reach: Dictionary = state.reachable(uid)
+		if reach.is_empty():
+			_queue_idx += 1
+			continue
+		var goal := _nearest(start, havens)
+		var goal_d := HexGrid.distance(start, goal)
+		var pick := ""
+		var pick_d := goal_d
+		var pick_cost := 9999.0
+		for hx in reach:
+			var h := str(hx)
+			if h == start:
+				continue
+			var d := HexGrid.distance(h, goal)
+			var cost := float(reach[hx])
+			if d < pick_d or (d == pick_d and cost < pick_cost):
+				pick = h
+				pick_d = d
+				pick_cost = cost
+		# A hex adjacent to the enemy is as close as a unit can get without
+		# attacking, so stop walking it and let the combat phase decide.
+		if pick == "" or pick_d >= goal_d:
+			_queue_idx += 1
+			continue
+		if state.move_unit(uid, pick):
+			counts["move"] += 1
+			return true
+		_queue_idx += 1
+	return false
+
+
+func _step_combat() -> bool:
+	var best := ""
+	var best_col := 1
+	var best_ids: Array = []
+	for hx in state.hexes:
+		var h := str(hx)
+		if state.enemy_units_at(h, side).is_empty():
+			continue
+		if _tried.has("combat:" + h):
+			continue
+		var ids: Array = state.attackers_for(h, side)
+		if ids.is_empty():
+			continue
+		var p: Dictionary = state.preview_combat(h, ids)
+		if p.is_empty():
+			continue
+		var col := int(p.get("column", -1)) + int(p.get("shift", 0))
+		if col < 2:
+			continue
+		if col > best_col:
+			best = h
+			best_col = col
+			best_ids = ids
+	if best == "":
+		return false
+	_tried["combat:" + best] = true
+	var d: Dictionary = state.resolve_combat(best, best_ids)
+	if bool(d.get("ok", false)):
+		counts["combat"] += 1
+		log_lines.append("战斗 %s %s" % [best, str(d.get("result", ""))])
+		return true
+	return false
+
+
+## Overrun only when the defender is clearly weaker: it is a manual decision the
+## AI is allowed to skip.
+func _step_overrun() -> bool:
+	for uid in state.unit_state:
+		var u := str(uid)
+		if state.unit_side(u) != side or not state.is_alive(u):
+			continue
+		for hx in state.overrun_targets_for(u):
+			var h := str(hx)
+			var key := "ov:%s:%s" % [u, h]
+			if _tried.has(key):
+				continue
+			var p: Dictionary = state.preview_combat(h, [u])
+			if p.is_empty() or int(p.get("column", -1)) + int(p.get("shift", 0)) < 4:
+				continue
+			_tried[key] = true
+			var d: Dictionary = state.resolve_overrun(u, h)
+			if bool(d.get("ok", false)):
+				counts["overrun"] += 1
+				log_lines.append("突击 %s" % h)
+				return true
+	return false

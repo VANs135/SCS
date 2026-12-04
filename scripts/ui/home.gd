@@ -249,7 +249,7 @@ func _render_modes() -> void:
 		_mode_card(Vector2(56, 92), "SOLO", "独自掌控双方",
 			"同时操作苏德两军，适合练规则与推演", "◎", "SOLO", true)
 		_mode_card(Vector2(456, 92), "PVE", "你对 AI",
-			"你打一方，AI 接管另一方（AI 对手尚未接入）", "⚑", "PVE", false)
+			"你打苏军，AI 接管德军：它会自己炮击、推进、进攻并结束阶段", "⚑", "PVE", false)
 		_add(page_root, _label("选好模式后进入作品与剧本选择", 8, C_DIM),
 			Vector2(10, 392), Vector2(400, 14))
 		return

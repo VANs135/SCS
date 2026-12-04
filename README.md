@@ -146,6 +146,10 @@ python E:\Project_SCS\SCS\tools\import_ins_data.py
 
 阶段界面按阵营隔离：自己的半回合里，点敌方堆叠只有一圈格框、不弹详情卡（炮击目标卡也只给守方 D 值与地形）；只有 SOLO 因为一人控两方，才允许看敌方卡并在换边时弹一次交接窗。各阶段的规则要点、玩家操作、界面反馈与代码入口见 `docs/rostov-turn.md`。
 
+## PVE 应答 AI
+
+主菜单选「PVE」后，玩家打苏军，AI 接管德军：玩家结束自己的半回合，AI 就自己走完炮击、移动、战斗、补给、清理，逐拍刷新盘面，结束弹一行战报（`炮击 3 · 战斗 7 · 移动 36`）。它只调 `GameState` 的公开接口——也就是玩家点的那几个动作——骰子、补给、DG、VP 全在规则层，所以不会越权。AI 每阶段的具体取舍和「手动 / 自动」分工表见 `docs/pve-ai.md`。
+
 ## 测试
 
 ```powershell
@@ -167,6 +171,7 @@ E:\godot\Godot_v4.7.2-stable_win64_console.exe --headless --path E:\Project_SCS\
 E:\godot\Godot_v4.7.2-stable_win64_console.exe --headless --path E:\Project_SCS\SCS --script res://tests/test_home_menu.gd
 E:\godot\Godot_v4.7.2-stable_win64_console.exe --headless --path E:\Project_SCS\SCS --script res://tests/test_ui_smoke.gd
 E:\godot\Godot_v4.7.2-stable_win64_console.exe --headless --path E:\Project_SCS\SCS --script res://tests/test_turn_flow.gd
+E:\godot\Godot_v4.7.2-stable_win64_console.exe --headless --path E:\Project_SCS\SCS --script res://tests/test_ai.gd
 E:\godot\Godot_v4.7.2-stable_win64_console.exe --headless --path E:\Project_SCS\SCS --script res://tests/test_combat_preview.gd
 ```
 

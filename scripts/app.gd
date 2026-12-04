@@ -15,6 +15,16 @@ var work_id := ""
 var scenario_id := ""
 var game_mode := ""
 
+## PVE: the human runs player_side, the responder runs ai_side. The AI plays its
+## half-turns by itself once the player's half-turn is over.
+const SimpleAIScript = preload("res://scripts/ai/simple_ai.gd")
+
+var player_side := "soviet"
+var ai_side := "axis"
+var ai
+var ai_delay := 0.08
+var _ai_running := false
+
 signal exit_to_menu
 
 var top_bar: PanelContainer
@@ -113,7 +123,11 @@ func _ready() -> void:
 	if start != "":
 		_select_hex(start, false)
 		board.focus_hex(start)
+	ai = SimpleAIScript.new()
+	ai.setup(state, ai_side)
 	_refresh()
+	if _is_pve() and state.active_side == ai_side:
+		_ai_turn()
 
 
 ## The scenario file's `units` hexes are the source of truth, so the opening
@@ -714,11 +728,24 @@ func _is_solo() -> bool:
 	return str(game_mode).to_upper() == "SOLO"
 
 
-## Phase UI isolation: only units of the acting side get a detail card.
+func _is_pve() -> bool:
+	return str(game_mode).to_upper().contains("PVE")
+
+
+## Whose eyes are looking at the board: in PVE that is always the human, even
+## while the AI is playing its half-turn.
+func _viewer_side() -> String:
+	if state == null:
+		return ""
+	return player_side if _is_pve() else state.active_side
+
+
+## Phase UI isolation: only units of the viewing side get a detail card.
 func _own_ids(ids: Array) -> Array:
 	var out: Array = []
+	var viewer := _viewer_side()
 	for uid in ids:
-		if state.unit_side(str(uid)) == state.active_side:
+		if state.unit_side(str(uid)) == viewer:
 			out.append(uid)
 	return out
 
@@ -928,6 +955,8 @@ func _on_action(action: String) -> void:
 			_show_handover()
 		_select_hex("", false)
 		_refresh()
+		if _is_pve() and not state.game_over and state.active_side == ai_side:
+			_ai_turn()
 		return
 	if action == "cancel":
 		_end_mode()
@@ -938,6 +967,38 @@ func _on_action(action: String) -> void:
 		board.clear_selection()
 		panel.visible = false
 		_refresh()
+
+
+## PVE: play the responder's whole half-turn. It makes one decision per beat,
+## ends each phase when it runs out of things to do, and hands the board back
+## with a one-line report. The player's own UI stays untouched meanwhile.
+func _ai_turn() -> void:
+	if _ai_running or ai == null or state == null or state.game_over:
+		return
+	_ai_running = true
+	ai.begin_half_turn()
+	_end_mode()
+	_select_hex("", false)
+	_refresh()
+	var guard := 0
+	while not state.game_over and state.active_side == ai_side and guard < 600:
+		guard += 1
+		var r: Dictionary = ai.step()
+		if not bool(r.get("acted", false)):
+			state.end_phase()
+		_refresh()
+		if ai_delay > 0.0:
+			await get_tree().create_timer(ai_delay).timeout
+		else:
+			await get_tree().process_frame
+	_ai_running = false
+	_refresh()
+	if state.game_over:
+		_show_game_over()
+		return
+	var rep: String = ai.report()
+	if rep != "":
+		_show_message("%s 行动" % state.side_name(ai_side), rep)
 
 
 func _update_action_context() -> void:
@@ -1173,8 +1234,9 @@ func _refresh() -> void:
 			parts.append("%s %s" % [str(hx), _odds_text(_combat_previews[hx])])
 		odds_label.text = "目标胜算  " + "  ·  ".join(parts)
 		odds_pill.visible = true
-	end_button.text = "游戏结束" if state.game_over else "结束%s  →" % state.phase_name()
-	end_button.disabled = state.game_over
+	end_button.text = "游戏结束" if state.game_over else (
+		"AI 行动中" if _ai_running else "结束%s  →" % state.phase_name())
+	end_button.disabled = state.game_over or _ai_running
 
 
 ## Enemy ZOC for the moving side: the hexes that would cost +1 MP to enter.
