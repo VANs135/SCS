@@ -12,7 +12,6 @@ var top_bar: PanelContainer
 var bottom_bar: PanelContainer
 var mode_banner: PanelContainer
 var mode_banner_label: Label
-var title_label: Label
 var turn_label: Label
 var vp_label: Label
 var phase_chip: PanelContainer
@@ -72,7 +71,6 @@ func _ready() -> void:
 	panel.setup(state, counters)
 	panel.action_pressed.connect(_on_action)
 	panel.unit_pressed.connect(_on_panel_unit)
-	title_label.text = "SCS · ROSTOV '41"
 	_select_hex("46.07", false)
 	board.focus_hex("46.07")
 	_refresh()
@@ -111,10 +109,20 @@ func _label(text_value: String, size: int, color: Color) -> Label:
 
 func _chip(text_value: String, width: float, color: Color) -> Dictionary:
 	var p := PanelContainer.new()
-	p.custom_minimum_size = Vector2(width, 19)
-	p.add_theme_stylebox_override("panel", _style(
-		Color(0.118, 0.098, 0.075, 0.96), Color(0.29, 0.23, 0.15, 1.0), 3))
-	var l := _label(text_value, 8, color)
+	p.custom_minimum_size = Vector2(width, 26)
+	var s := StyleBoxFlat.new()
+	s.bg_color = Color(0.141, 0.118, 0.090, 0.97)
+	s.border_width_left = 1
+	s.border_width_right = 1
+	s.border_width_top = 1
+	s.border_width_bottom = 1
+	s.border_color = Color(0.267, 0.212, 0.133, 1.0)
+	s.corner_radius_top_left = 6
+	s.corner_radius_top_right = 6
+	s.corner_radius_bottom_left = 6
+	s.corner_radius_bottom_right = 6
+	p.add_theme_stylebox_override("panel", s)
+	var l := _label(text_value, 9, color)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	p.add_child(l)
@@ -124,35 +132,42 @@ func _chip(text_value: String, width: float, color: Color) -> Dictionary:
 func _build_top_bar() -> void:
 	top_bar = PanelContainer.new()
 	top_bar.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
-	top_bar.offset_bottom = 34
+	top_bar.offset_bottom = 42
 	top_bar.add_theme_stylebox_override("panel", _top_style())
 	add_child(top_bar)
 
 	var h := HBoxContainer.new()
-	h.add_theme_constant_override("separation", 8)
+	h.add_theme_constant_override("separation", 6)
+	h.alignment = BoxContainer.ALIGNMENT_BEGIN
 	top_bar.add_child(h)
 
-	var weather := _label("☀", 14, Color(0.85, 0.64, 0.29))
-	weather.custom_minimum_size = Vector2(16, 0)
-	weather.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	h.add_child(weather)
+	var weather := _chip("☀", 30, Color(0.85, 0.64, 0.29))
+	(weather["label"] as Label).add_theme_font_size_override("font_size", 13)
+	h.add_child(weather["panel"])
 
-	title_label = _label("SCS · ROSTOV '41", 10, Color(0.85, 0.64, 0.29))
-	title_label.custom_minimum_size = Vector2(98, 0)
-	h.add_child(title_label)
+	var turn := _chip("第 11 / 14 回合", 94, Color(0.93, 0.89, 0.82))
+	turn_label = turn["label"]
+	h.add_child(turn["panel"])
 
-	turn_label = _label("第 11 / 14 回合", 9, Color(0.60, 0.55, 0.46))
-	turn_label.custom_minimum_size = Vector2(90, 0)
-	h.add_child(turn_label)
-
-	vp_label = _label("VP 0", 9, Color(0.85, 0.64, 0.29))
-	vp_label.custom_minimum_size = Vector2(44, 0)
-	h.add_child(vp_label)
+	var vp := _chip("★ 0", 58, Color(0.85, 0.64, 0.29))
+	(vp["label"] as Label).add_theme_font_size_override("font_size", 9)
+	vp_label = vp["label"]
+	h.add_child(vp["panel"])
 
 	phase_chip = PanelContainer.new()
-	phase_chip.custom_minimum_size = Vector2(78, 21)
-	phase_chip.add_theme_stylebox_override("panel", _style(
-		Color(0.36, 0.13, 0.09, 0.96), Color(0.55, 0.20, 0.14, 1.0), 4))
+	phase_chip.custom_minimum_size = Vector2(92, 26)
+	var ps := StyleBoxFlat.new()
+	ps.bg_color = Color(0.486, 0.212, 0.137, 0.98)
+	ps.border_width_left = 1
+	ps.border_width_right = 1
+	ps.border_width_top = 1
+	ps.border_width_bottom = 1
+	ps.border_color = Color(0.694, 0.329, 0.227, 1.0)
+	ps.corner_radius_top_left = 6
+	ps.corner_radius_top_right = 6
+	ps.corner_radius_bottom_left = 6
+	ps.corner_radius_bottom_right = 6
+	phase_chip.add_theme_stylebox_override("panel", ps)
 	h.add_child(phase_chip)
 	phase_chip_label = _label("★ 移动", 9, Color(0.96, 0.91, 0.82))
 	phase_chip_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -162,46 +177,46 @@ func _build_top_bar() -> void:
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	h.add_child(spacer)
 
-	var air := _chip("空袭 1", 50, Color(0.60, 0.55, 0.46))
+	var air := _chip("✈ 1", 48, Color(0.60, 0.55, 0.46))
 	air_chip = air["panel"]
 	air_chip.mouse_filter = Control.MOUSE_FILTER_STOP
 	air_chip.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	air_chip.gui_input.connect(_on_air_chip_input)
 	h.add_child(air_chip)
 	air_chip_label = air["label"]
-	var barrage := _chip("炮击 ∞", 60, Color(0.60, 0.55, 0.46))
+	var barrage := _chip("◎ ∞", 58, Color(0.60, 0.55, 0.46))
 	h.add_child(barrage["panel"])
 	barrage_chip_label = barrage["label"]
 
 
 func _top_style() -> StyleBoxFlat:
 	var s := StyleBoxFlat.new()
-	s.bg_color = Color(0.082, 0.067, 0.051, 0.96)
+	s.bg_color = Color(0.090, 0.075, 0.059, 0.97)
 	s.border_width_bottom = 1
-	s.border_color = Color(0.29, 0.23, 0.15, 1.0)
-	s.content_margin_left = 7
-	s.content_margin_right = 7
-	s.content_margin_top = 3
-	s.content_margin_bottom = 3
+	s.border_color = Color(0.267, 0.212, 0.133, 1.0)
+	s.content_margin_left = 8
+	s.content_margin_right = 8
+	s.content_margin_top = 7
+	s.content_margin_bottom = 8
 	return s
 
 
 func _build_mode_banner() -> void:
 	mode_banner = PanelContainer.new()
 	mode_banner.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
-	mode_banner.position = Vector2(283, 40)
-	mode_banner.size = Vector2(330, 26)
+	mode_banner.position = Vector2(10, 334)
+	mode_banner.size = Vector2(300, 26)
 	var s := StyleBoxFlat.new()
-	s.bg_color = Color(0.20, 0.14, 0.28, 0.98)
+	s.bg_color = Color(0.141, 0.106, 0.180, 0.98)
 	s.border_width_left = 1
 	s.border_width_right = 1
 	s.border_width_top = 1
 	s.border_width_bottom = 1
-	s.border_color = Color(0.68, 0.50, 0.88, 1.0)
-	s.corner_radius_top_left = 4
-	s.corner_radius_top_right = 4
-	s.corner_radius_bottom_left = 4
-	s.corner_radius_bottom_right = 4
+	s.border_color = Color(0.478, 0.353, 0.659, 1.0)
+	s.corner_radius_top_left = 6
+	s.corner_radius_top_right = 6
+	s.corner_radius_bottom_left = 6
+	s.corner_radius_bottom_right = 6
 	s.content_margin_left = 8
 	s.content_margin_right = 4
 	s.content_margin_top = 2
@@ -212,18 +227,21 @@ func _build_mode_banner() -> void:
 	add_child(mode_banner)
 
 	var h := HBoxContainer.new()
-	h.add_theme_constant_override("separation", 4)
+	h.add_theme_constant_override("separation", 6)
 	mode_banner.add_child(h)
-	mode_banner_label = _label("空袭模式 · 点击紫色目标", 9, Color(0.96, 0.90, 1.0))
+	var icon := _label("✈", 11, Color(0.78, 0.71, 0.91))
+	icon.custom_minimum_size = Vector2(14, 0)
+	h.add_child(icon)
+	mode_banner_label = _label("空袭模式 · 点击紫色目标", 9, Color(0.93, 0.89, 0.96))
 	mode_banner_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	h.add_child(mode_banner_label)
 	var close := Button.new()
 	close.text = "×"
 	close.focus_mode = Control.FOCUS_NONE
 	close.flat = true
-	close.custom_minimum_size = Vector2(20, 20)
-	close.add_theme_font_size_override("font_size", 13)
-	close.add_theme_color_override("font_color", Color(0.80, 0.74, 0.88))
+	close.custom_minimum_size = Vector2(18, 18)
+	close.add_theme_font_size_override("font_size", 12)
+	close.add_theme_color_override("font_color", Color(0.72, 0.65, 0.82))
 	close.pressed.connect(_exit_air_mode)
 	h.add_child(close)
 
@@ -231,7 +249,7 @@ func _build_mode_banner() -> void:
 func _build_panel() -> void:
 	panel = ActionPanel.new()
 	panel.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
-	panel.position = Vector2(8, 44)
+	panel.position = Vector2(10, 52)
 	panel.size = Vector2(262, 240)
 	panel.custom_minimum_size = Vector2(262, 0)
 	panel.visible = false
@@ -241,9 +259,16 @@ func _build_panel() -> void:
 func _build_bottom_bar() -> void:
 	bottom_bar = PanelContainer.new()
 	bottom_bar.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
-	bottom_bar.offset_top = -34
-	bottom_bar.add_theme_stylebox_override("panel", _style(
-		Color(0.082, 0.067, 0.051, 0.96), Color(0.29, 0.23, 0.15, 1.0)))
+	bottom_bar.offset_top = -38
+	var bs := StyleBoxFlat.new()
+	bs.bg_color = Color(0.090, 0.075, 0.059, 0.97)
+	bs.border_width_top = 1
+	bs.border_color = Color(0.267, 0.212, 0.133, 1.0)
+	bs.content_margin_left = 10
+	bs.content_margin_right = 10
+	bs.content_margin_top = 6
+	bs.content_margin_bottom = 6
+	bottom_bar.add_theme_stylebox_override("panel", bs)
 	add_child(bottom_bar)
 
 	var h := HBoxContainer.new()
@@ -251,7 +276,7 @@ func _build_bottom_bar() -> void:
 	bottom_bar.add_child(h)
 
 	bottom_status = _label("移动阶段", 9, Color(0.85, 0.64, 0.29))
-	bottom_status.custom_minimum_size = Vector2(94, 0)
+	bottom_status.custom_minimum_size = Vector2(96, 0)
 	h.add_child(bottom_status)
 
 	bottom_sub = _label("", 8, Color(0.60, 0.55, 0.46))
@@ -259,49 +284,68 @@ func _build_bottom_bar() -> void:
 	bottom_sub.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	h.add_child(bottom_sub)
 
-	odds_label = _label("", 8, Color(0.96, 0.78, 0.34))
+	odds_label = _label("", 8, Color(0.95, 0.78, 0.36))
 	odds_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	odds_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	odds_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	h.add_child(odds_label)
 
+	var zoom_box := PanelContainer.new()
+	zoom_box.custom_minimum_size = Vector2(84, 24)
+	var zs := StyleBoxFlat.new()
+	zs.bg_color = Color(0.070, 0.059, 0.043, 0.95)
+	zs.border_width_left = 1
+	zs.border_width_right = 1
+	zs.border_width_top = 1
+	zs.border_width_bottom = 1
+	zs.border_color = Color(0.231, 0.180, 0.133, 1.0)
+	zs.corner_radius_top_left = 5
+	zs.corner_radius_top_right = 5
+	zs.corner_radius_bottom_left = 5
+	zs.corner_radius_bottom_right = 5
+	zoom_box.add_theme_stylebox_override("panel", zs)
+	h.add_child(zoom_box)
+	var zh := HBoxContainer.new()
+	zh.add_theme_constant_override("separation", 0)
+	zoom_box.add_child(zh)
+
 	var zoom_out := Button.new()
 	zoom_out.text = "−"
 	zoom_out.focus_mode = Control.FOCUS_NONE
 	zoom_out.flat = true
-	zoom_out.custom_minimum_size = Vector2(18, 22)
-	zoom_out.add_theme_font_size_override("font_size", 14)
+	zoom_out.custom_minimum_size = Vector2(24, 22)
+	zoom_out.add_theme_font_size_override("font_size", 13)
 	zoom_out.add_theme_color_override("font_color", Color(0.60, 0.55, 0.46))
 	zoom_out.pressed.connect(func(): board.zoom_out(); _update_zoom())
-	h.add_child(zoom_out)
+	zh.add_child(zoom_out)
 
 	zoom_label = _label("100%", 8, Color(0.60, 0.55, 0.46))
-	zoom_label.custom_minimum_size = Vector2(38, 0)
+	zoom_label.custom_minimum_size = Vector2(32, 0)
 	zoom_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	h.add_child(zoom_label)
+	zh.add_child(zoom_label)
 
 	var zoom_in := Button.new()
 	zoom_in.text = "＋"
 	zoom_in.focus_mode = Control.FOCUS_NONE
 	zoom_in.flat = true
-	zoom_in.custom_minimum_size = Vector2(18, 22)
-	zoom_in.add_theme_font_size_override("font_size", 12)
+	zoom_in.custom_minimum_size = Vector2(24, 22)
+	zoom_in.add_theme_font_size_override("font_size", 11)
 	zoom_in.add_theme_color_override("font_color", Color(0.60, 0.55, 0.46))
 	zoom_in.pressed.connect(func(): board.zoom_in(); _update_zoom())
-	h.add_child(zoom_in)
+	zh.add_child(zoom_in)
 
 	end_button = Button.new()
 	end_button.text = "结束阶段  →"
 	end_button.focus_mode = Control.FOCUS_NONE
-	end_button.custom_minimum_size = Vector2(124, 23)
+	end_button.custom_minimum_size = Vector2(150, 24)
 	end_button.add_theme_font_size_override("font_size", 9)
 	end_button.add_theme_stylebox_override("normal", _style(
-		Color(0.85, 0.64, 0.29), Color(0.85, 0.64, 0.29), 4))
+		Color(0.18, 0.42, 0.24), Color(0.275, 0.573, 0.353), 5))
 	end_button.add_theme_stylebox_override("hover", _style(
-		Color(0.94, 0.73, 0.38), Color(0.94, 0.73, 0.38), 4))
+		Color(0.22, 0.52, 0.29), Color(0.32, 0.64, 0.40), 5))
 	end_button.add_theme_stylebox_override("pressed", _style(
-		Color(0.72, 0.52, 0.22), Color(0.85, 0.64, 0.29), 4))
-	end_button.add_theme_color_override("font_color", Color(0.09, 0.07, 0.04))
+		Color(0.14, 0.34, 0.19), Color(0.275, 0.573, 0.353), 5))
+	end_button.add_theme_color_override("font_color", Color(0.92, 0.95, 0.89))
 	end_button.pressed.connect(func(): _on_action("end"))
 	h.add_child(end_button)
 
@@ -725,29 +769,40 @@ func _odds_text(p: Dictionary) -> String:
 	return txt
 
 
+func _chip_style(bg: Color, border: Color) -> StyleBoxFlat:
+	var s := StyleBoxFlat.new()
+	s.bg_color = bg
+	s.border_width_left = 1
+	s.border_width_right = 1
+	s.border_width_top = 1
+	s.border_width_bottom = 1
+	s.border_color = border
+	s.corner_radius_top_left = 6
+	s.corner_radius_top_right = 6
+	s.corner_radius_bottom_left = 6
+	s.corner_radius_bottom_right = 6
+	return s
+
+
 func _refresh() -> void:
 	if state == null:
 		return
 	turn_label.text = "第 %d / %d 回合" % [state.turn, int(state.scenario.get("lastTurn", 14))]
-	vp_label.text = "VP %d" % int(state.compute_vp()["vp"])
-	phase_chip_label.text = "★  " + state.phase_name()
-	var phase_col := Color(0.22, 0.20, 0.12, 0.96)
-	if state.phase == GameState.Phase.COMBAT or state.phase == GameState.Phase.BARRAGE \
-			or state.phase == GameState.Phase.PRE_BARRAGE:
-		phase_col = Color(0.36, 0.13, 0.09, 0.96)
-	phase_chip.add_theme_stylebox_override("panel", _style(
-		phase_col, Color(0.55, 0.20, 0.14) if phase_col.r > 0.3 else Color(0.50, 0.40, 0.20), 4))
-	air_chip_label.text = "空袭 %d" % state.air_remaining(state.active_side)
+	vp_label.text = "★ %d" % int(state.compute_vp()["vp"])
+	phase_chip_label.text = "★   " + state.phase_name()
+	phase_chip.add_theme_stylebox_override("panel", _chip_style(
+		Color(0.486, 0.212, 0.137, 0.98), Color(0.694, 0.329, 0.227, 1.0)))
+	air_chip_label.text = "✈ %d" % state.air_remaining(state.active_side)
 	if air_chip != null:
-		air_chip.add_theme_stylebox_override("panel", _style(
-			Color(0.30, 0.21, 0.38, 0.98) if _air_mode else Color(0.118, 0.098, 0.075, 0.96),
-			Color(0.68, 0.50, 0.88, 1.0) if _air_mode else Color(0.29, 0.23, 0.15, 1.0), 3))
+		air_chip.add_theme_stylebox_override("panel", _chip_style(
+			Color(0.141, 0.106, 0.180, 0.98) if _air_mode else Color(0.141, 0.118, 0.090, 0.97),
+			Color(0.478, 0.353, 0.659, 1.0) if _air_mode else Color(0.267, 0.212, 0.133, 1.0)))
 		air_chip_label.add_theme_color_override("font_color",
-			Color(0.96, 0.90, 1.0) if _air_mode else Color(0.60, 0.55, 0.46))
+			Color(0.93, 0.89, 0.96) if _air_mode else Color(0.60, 0.55, 0.46))
 		air_chip.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND \
 			if _air_mode or state.air_remaining(state.active_side) > 0 else Control.CURSOR_ARROW
 	var cap := state.artillery_cap_for(state.active_side)
-	barrage_chip_label.text = "炮击 ∞" if cap >= 999 else "炮击 %d" % cap
+	barrage_chip_label.text = "◎ ∞" if cap >= 999 else "◎ %d" % cap
 	bottom_status.text = state.phase_name()
 	if mode_banner != null:
 		mode_banner.visible = _air_mode

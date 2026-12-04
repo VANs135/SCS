@@ -26,18 +26,13 @@ func _has_action_button(node: Node) -> bool:
 
 
 func _unit_rows(panel) -> int:
-	var n := 0
-	for c in panel.content.get_children():
-		if c is PanelContainer:
-			n += 1
-	return n
+	return panel.unit_rows().size()
 
 
 func _counter_thumbs(panel) -> int:
 	var n := 0
-	for c in panel.content.get_children():
-		if c is PanelContainer:
-			n += c.find_children("*", "TextureRect", true, false).size()
+	for row in panel.unit_rows():
+		n += row.find_children("*", "TextureRect", true, false).size()
 	return n
 
 
@@ -49,7 +44,7 @@ func _run() -> void:
 	await process_frame
 	check("main scene has state", app.state != null, true)
 	check("map board is full-bleed", app.board.offset_right, 0.0)
-	check("right action panel removed", app.panel.position.x, 8.0)
+	check("right action panel removed", app.panel.position.x, 10.0)
 
 	app._on_hex_double_clicked("46.07")
 	check("double click expands stack", app.stack_expanded, true)
