@@ -16,6 +16,15 @@ func _init() -> void:
 	call_deferred("_run")
 
 
+func _has_action_button(node: Node) -> bool:
+	for c in node.get_children():
+		if c is Button and str(c.text) in ["炮击", "移动", "战斗", "突击", "空袭", "全选"]:
+			return true
+		if _has_action_button(c):
+			return true
+	return false
+
+
 func _run() -> void:
 	var packed = load("res://main.tscn")
 	var app = packed.instantiate()
@@ -30,6 +39,18 @@ func _run() -> void:
 	check("double click expands stack", app.stack_expanded, true)
 	check("stack keeps all units selected", app.selected_units.size(), 3)
 	check("expanded panel visible", app.panel.visible, true)
+	check("no action buttons in stack panel", _has_action_button(app.panel), false)
+
+	app.state.phase = GameState.Phase.MOVEMENT
+	app.state.active_side = "soviet"
+	app._select_hex("46.07", false)
+	check("movement highlights adjacent steps", app._movement_targets.size() > 0, true)
+	if not app._movement_targets.is_empty():
+		var dest := str(app._movement_targets[0])
+		app._on_hex_clicked(dest)
+		check("click moves stack one hex", app.selected_hex, dest)
+		check("click keeps stack selected", app.selected_units.size(), 3)
+		check("no action buttons after move", _has_action_button(app.panel), false)
 
 	app.state.phase = GameState.Phase.BARRAGE
 	app.state.active_side = "soviet"
@@ -46,6 +67,7 @@ func _run() -> void:
 		check("barrage target selected", app.barrage_target, target)
 		check("barrage candidate listed", app.barrage_candidates.size() > 0, true)
 		check("barrage panel visible", app.panel.visible, true)
+		check("no barrage confirm button", _has_action_button(app.panel), false)
 
 	if fails == 0:
 		print("ALL UI SMOKE TESTS PASS")

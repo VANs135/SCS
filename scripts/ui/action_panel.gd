@@ -3,7 +3,6 @@ extends PanelContainer
 
 signal action_pressed(action: String)
 signal unit_pressed(uid: String)
-signal select_all_pressed
 
 const C_BG := Color(0.09, 0.075, 0.059, 0.97)
 const C_PANEL := Color(0.118, 0.098, 0.075, 0.97)
@@ -190,89 +189,6 @@ func _unit_row(uid: String, selected: bool, disabled: bool = false) -> void:
 		(child as Control).mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 
-func _emit_action(action: String) -> void:
-	action_pressed.emit(action)
-
-
-func _action_row() -> void:
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 4)
-	content.add_child(row)
-	var phase: int = state.phase
-	var friendly: bool = selected_unit != "" and state.unit_side(selected_unit) == state.active_side
-	var defs := [
-		["barrage", "炮击", false],
-		["move", "移动", friendly and (phase == GameState.Phase.MOVEMENT or phase == GameState.Phase.EXPLOITATION)],
-		["combat", "战斗", friendly and phase == GameState.Phase.COMBAT],
-		["overrun", "突击", friendly],
-		["air", "空袭", friendly],
-	]
-	for d in defs:
-		var b := Button.new()
-		b.text = str(d[1])
-		b.focus_mode = Control.FOCUS_NONE
-		b.custom_minimum_size = Vector2(0, 27)
-		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		b.add_theme_font_size_override("font_size", 9)
-		b.add_theme_stylebox_override("normal", _style(Color(0.12, 0.10, 0.08), Color(0.24, 0.19, 0.13), 3))
-		b.add_theme_stylebox_override("hover", _style(Color(0.18, 0.15, 0.11), C_AMBER, 3))
-		b.add_theme_stylebox_override("pressed", _style(Color(0.24, 0.19, 0.12), C_AMBER, 3))
-		b.add_theme_stylebox_override("disabled", _style(Color(0.08, 0.07, 0.06), Color(0.14, 0.12, 0.09), 3))
-		b.add_theme_color_override("font_color", C_MUTED)
-		b.add_theme_color_override("font_hover_color", C_TEXT)
-		b.add_theme_color_override("font_disabled_color", C_DIM)
-		var action := str(d[0])
-		b.pressed.connect(_emit_action.bind(action))
-		row.add_child(b)
-		# Action enablement is intentionally conservative; the core still validates it.
-		match action:
-			"barrage":
-				# Target-first flow: the primary button on the target card resolves it.
-				b.disabled = true
-			"move":
-				if friendly and (phase == GameState.Phase.MOVEMENT or phase == GameState.Phase.EXPLOITATION):
-					var ids := selected_units if not selected_units.is_empty() else [selected_unit]
-					b.disabled = state.reachable_stack(ids).size() <= 1
-				else:
-					b.disabled = true
-			"combat":
-				b.disabled = not (friendly and phase == GameState.Phase.COMBAT and not state.combat_targets_for(selected_unit).is_empty())
-			"overrun":
-				b.disabled = not (friendly and not state.overrun_targets_for(selected_unit).is_empty())
-			"air":
-				b.disabled = not (friendly and not state.air_targets(state.active_side).is_empty())
-
-
-func _primary(text_value: String, action: String, enabled: bool = true) -> Button:
-	var b := Button.new()
-	b.text = text_value
-	b.focus_mode = Control.FOCUS_NONE
-	b.custom_minimum_size = Vector2(0, 30)
-	b.add_theme_font_size_override("font_size", 10)
-	b.add_theme_stylebox_override("normal", _style(C_AMBER, C_AMBER, 4))
-	b.add_theme_stylebox_override("hover", _style(Color(0.94, 0.73, 0.38), Color(0.94, 0.73, 0.38), 4))
-	b.add_theme_stylebox_override("pressed", _style(Color(0.72, 0.52, 0.22), C_AMBER, 4))
-	b.add_theme_color_override("font_color", Color(0.09, 0.07, 0.04))
-	b.disabled = not enabled
-	b.pressed.connect(func(): action_pressed.emit(action))
-	content.add_child(b)
-	return b
-
-
-func _secondary(text_value: String, action: String) -> Button:
-	var b := Button.new()
-	b.text = text_value
-	b.focus_mode = Control.FOCUS_NONE
-	b.custom_minimum_size = Vector2(0, 28)
-	b.add_theme_font_size_override("font_size", 9)
-	b.add_theme_stylebox_override("normal", _style(Color(0.12, 0.10, 0.08), Color(0.24, 0.19, 0.13), 4))
-	b.add_theme_stylebox_override("hover", _style(Color(0.18, 0.15, 0.11), C_AMBER, 4))
-	b.add_theme_color_override("font_color", C_MUTED)
-	b.pressed.connect(func(): action_pressed.emit(action))
-	content.add_child(b)
-	return b
-
-
 func _rebuild() -> void:
 	if content == null:
 		return
@@ -292,15 +208,6 @@ func _rebuild() -> void:
 		content.add_child(tab)
 		var n := _label("%d 个单位 · 整堆选中" % selected_units.size(), 8, C_AMBER, "bold")
 		tab.add_child(n)
-		var all := Button.new()
-		all.text = "全选"
-		all.focus_mode = Control.FOCUS_NONE
-		all.flat = true
-		all.custom_minimum_size = Vector2(30, 18)
-		all.add_theme_font_size_override("font_size", 8)
-		all.add_theme_color_override("font_color", C_MUTED)
-		all.pressed.connect(func(): select_all_pressed.emit())
-		tab.add_child(all)
 
 	if not stack_expanded and selected_units.size() > 1:
 		var strip := HBoxContainer.new()
@@ -320,18 +227,10 @@ func _rebuild() -> void:
 			bs.content_margin_right = 2
 			l.add_theme_stylebox_override("normal", bs)
 			strip.add_child(l)
-		var hint := _label("双击地图堆叠展开单兵 →", 8, C_DIM)
-		hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		content.add_child(hint)
 	else:
 		for uid in selected_units:
 			_unit_row(uid, selected_units.has(uid), false)
-
-	var hint_text := _phase_hint()
-	if hint_text != "":
-		content.add_child(_label(hint_text, 8, C_DIM))
-
-	_action_row()
+	reset_size()
 
 
 func _rebuild_barrage() -> void:
@@ -352,9 +251,7 @@ func _rebuild_barrage() -> void:
 	else:
 		for uid in barrage_candidates:
 			_unit_row(uid, uid == barrage_unit, false)
-		content.add_child(_label("选择炮兵，再按炮击结算", 8, C_DIM))
-		_primary("炮击  →", "barrage", true)
-		_secondary("取消", "cancel")
+	reset_size()
 
 
 func _target_label() -> String:
@@ -364,18 +261,6 @@ func _target_label() -> String:
 		if state.unit_side(uid) != state.active_side:
 			return state.side_name(state.unit_side(uid))
 	return "目标"
-
-
-func _phase_hint() -> String:
-	if state == null:
-		return ""
-	if state.phase == GameState.Phase.MOVEMENT or state.phase == GameState.Phase.EXPLOITATION:
-		return "点移动 → 再点目标格；整堆会一起移动"
-	if state.phase == GameState.Phase.BARRAGE or state.phase == GameState.Phase.PRE_BARRAGE:
-		return "先点敌方目标，再选择可炮击炮兵"
-	if state.phase == GameState.Phase.COMBAT:
-		return "点战斗 → 再点相邻敌军"
-	return ""
 
 
 func set_context(hx: String, units: Array, primary: String, expanded: bool) -> void:

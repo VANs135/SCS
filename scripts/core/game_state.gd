@@ -726,6 +726,16 @@ func reachable_stack(ids: Array) -> Dictionary:
 		for hx in out.keys():
 			if not r.has(hx):
 				out.erase(hx)
+	var limit := _stack_limit()
+	if limit > 0:
+		var side := unit_side(first)
+		for hx in out.keys():
+			var existing := 0
+			for uid in hex_units_side(hx, side):
+				if not ids.has(uid):
+					existing += 1
+			if existing + ids.size() > limit:
+				out.erase(hx)
 	return out
 
 

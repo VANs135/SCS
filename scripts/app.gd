@@ -35,7 +35,9 @@ var barrage_target := ""
 var barrage_candidates: Array = []
 var barrage_unit := ""
 
-var _current_targets: Array = []
+var _movement_targets: Array = []
+var _combat_targets: Array = []
+var _overrun_targets: Array = []
 
 
 func _ready() -> void:
@@ -61,7 +63,6 @@ func _ready() -> void:
 	panel.setup(state)
 	panel.action_pressed.connect(_on_action)
 	panel.unit_pressed.connect(_on_panel_unit)
-	panel.select_all_pressed.connect(_on_select_all)
 	title_label.text = "SCS · ROSTOV '41"
 	_select_hex("46.07", false)
 	board.focus_hex("46.07")
@@ -175,7 +176,7 @@ func _build_panel() -> void:
 	panel = ActionPanel.new()
 	panel.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
 	panel.position = Vector2(8, 44)
-	panel.size = Vector2(262, 286)
+	panel.size = Vector2(262, 240)
 	panel.custom_minimum_size = Vector2(262, 0)
 	panel.visible = false
 	add_child(panel)
@@ -329,33 +330,18 @@ func _on_hex_clicked(hx: String) -> void:
 	if _is_barrage_phase() and _enemy_at(hx):
 		_select_barrage_target(hx)
 		return
-	if mode == "move" and _current_targets.has(hx):
-		_move_selected_to(hx)
-		return
-	if mode == "combat" and _current_targets.has(hx):
-		var attackers: Array = state.attackers_for(hx, state.active_side)
-		var d4: Dictionary = state.resolve_combat(hx, attackers)
-		_show_result("战斗", d4, "combat")
-		_end_mode()
-		_select_hex(hx, false)
-		_refresh()
-		return
-	if mode == "overrun" and _current_targets.has(hx):
-		var d3: Dictionary = state.resolve_overrun(selected_unit, hx)
-		_show_result("突击", d3, "combat")
-		_end_mode()
-		_select_hex(hx, false)
-		_refresh()
-		return
-	if mode == "air" and _current_targets.has(hx):
-		var d2: Dictionary = state.resolve_air_strike(state.active_side, hx)
-		_show_result("空袭", d2, "barrage")
-		_end_mode()
-		_select_hex(hx, false)
-		_refresh()
-		return
-	if mode == "barrage_target":
-		_end_mode()
+	if selected_unit != "" and state.unit_side(selected_unit) == state.active_side:
+		if (state.phase == GameState.Phase.MOVEMENT or state.phase == GameState.Phase.EXPLOITATION) \
+				and _overrun_targets.has(hx):
+			_resolve_overrun_target(hx)
+			return
+		if (state.phase == GameState.Phase.MOVEMENT or state.phase == GameState.Phase.EXPLOITATION) \
+				and _movement_targets.has(hx):
+			_move_selected_step(hx)
+			return
+		if state.phase == GameState.Phase.COMBAT and _combat_targets.has(hx):
+			_resolve_combat_target(hx)
+			return
 	_select_hex(hx, false)
 
 
@@ -397,17 +383,21 @@ func _select_hex(hx: String, expand: bool) -> void:
 	board.queue_redraw()
 	panel.visible = not ids.is_empty()
 	_refresh()
+	_update_action_context()
 
 
 func _select_barrage_target(hx: String) -> void:
 	barrage_target = hx
 	barrage_candidates = state.barrage_units_for_target(hx, state.active_side)
-	barrage_unit = str(barrage_candidates[0]) if not barrage_candidates.is_empty() else ""
+	barrage_unit = ""
 	selected_hex = hx
 	selected_units.clear()
 	selected_unit = ""
 	stack_expanded = false
 	mode = "barrage_target"
+	_movement_targets.clear()
+	_combat_targets.clear()
+	_overrun_targets.clear()
 	board.selected_hex = ""
 	board.selected_units.clear()
 	board.selected_unit = ""
@@ -416,14 +406,13 @@ func _select_barrage_target(hx: String) -> void:
 	board.clear_selection_highlights()
 	board.queue_redraw()
 	panel.visible = true
-	panel.set_barrage_target(hx, barrage_candidates, barrage_unit)
 	_refresh()
 
 
 func _on_panel_unit(uid: String) -> void:
 	if barrage_target != "":
 		barrage_unit = uid
-		panel.set_barrage_target(barrage_target, barrage_candidates, barrage_unit)
+		_resolve_barrage()
 		return
 	if not selected_units.has(uid):
 		return
@@ -433,16 +422,8 @@ func _on_panel_unit(uid: String) -> void:
 	board.selected_units = selected_units.duplicate()
 	board.selected_unit = uid
 	board.queue_redraw()
-	panel.set_context(selected_hex, selected_units, selected_unit, true)
 	_refresh()
-
-
-func _on_select_all() -> void:
-	if selected_hex == "":
-		return
-	_select_hex(selected_hex, false)
-	stack_expanded = true
-	panel.set_context(selected_hex, selected_units, selected_unit, true)
+	_update_action_context()
 
 
 func _selected_ids() -> Array:
@@ -473,75 +454,46 @@ func _on_action(action: String) -> void:
 		board.clear_selection()
 		panel.visible = false
 		_refresh()
-		return
-	if action == "barrage":
-		if barrage_target == "":
-			_show_message("先选目标", "炮击阶段先点敌方目标，再选择可炮击的炮兵。")
-			return
-		_resolve_barrage()
-		return
-	if selected_unit == "" or state.unit_side(selected_unit) != state.active_side:
-		_show_message("先选单位", "请点选当前行动方的一个单位。")
-		return
-	match action:
-		"move":
-			_start_move()
-		"combat":
-			_start_combat()
-		"overrun":
-			_start_overrun()
-		"air":
-			_start_air()
 
 
-func _start_move() -> void:
-	var ids := _selected_ids()
-	var reach: Dictionary = state.reachable_stack(ids) if ids.size() > 1 else state.reachable(ids[0])
-	if reach.size() <= 1:
-		_show_message("无法移动", "该单位/堆叠没有可用移动力，或四周被敌军/地形封锁。")
+func _update_action_context() -> void:
+	_movement_targets.clear()
+	_combat_targets.clear()
+	_overrun_targets.clear()
+	mode = "normal"
+	board.mode = "normal"
+	if state == null or selected_unit == "" \
+			or state.unit_side(selected_unit) != state.active_side:
+		board.set_highlights({})
 		return
-	mode = "move"
-	_current_targets = reach.keys()
-	_highlight_targets(Color(0.75, 0.55, 0.18, 0.30))
+	var highlights := {}
+	if state.phase == GameState.Phase.MOVEMENT or state.phase == GameState.Phase.EXPLOITATION:
+		var ids := _selected_ids()
+		var origin := str(state.unit_state.get(selected_unit, {}).get("hex", ""))
+		var reach: Dictionary = state.reachable_stack(ids) if ids.size() > 1 else state.reachable(selected_unit)
+		for nb in HexGrid.neighbors(origin):
+			if reach.has(nb):
+				_movement_targets.append(nb)
+				highlights[nb] = Color(0.85, 0.60, 0.16, 0.44)
+		for hx in state.overrun_targets_for(selected_unit):
+			if not _overrun_targets.has(hx):
+				_overrun_targets.append(hx)
+				highlights[hx] = Color(0.80, 0.24, 0.14, 0.58)
+		mode = "move"
+	elif state.phase == GameState.Phase.COMBAT:
+		for uid in _selected_ids():
+			for hx in state.combat_targets_for(uid):
+				if not _combat_targets.has(hx):
+					_combat_targets.append(hx)
+					highlights[hx] = Color(0.80, 0.24, 0.14, 0.50)
+		mode = "combat"
+	board.set_highlights(highlights)
 	board.mode = mode
-	panel.refresh()
 
 
-func _start_combat() -> void:
-	var targets: Array = state.combat_targets_for(selected_unit)
-	if targets.is_empty():
-		_show_message("无法攻击", "该单位不在战斗阶段，或没有可攻击的相邻敌军。")
-		return
-	mode = "combat"
-	_current_targets = targets
-	_highlight_targets(Color(0.72, 0.26, 0.18, 0.34))
-	panel.refresh()
-
-
-func _start_overrun() -> void:
-	var targets: Array = state.overrun_targets_for(selected_unit)
-	if targets.is_empty():
-		_show_message("无法突击", "突击只可在移动/进击阶段、对相邻 Open 格、且本阶段未突击过时执行。")
-		return
-	mode = "overrun"
-	_current_targets = targets
-	_highlight_targets(Color(0.72, 0.38, 0.12, 0.36))
-	panel.refresh()
-
-
-func _start_air() -> void:
-	var targets: Array = state.air_targets(state.active_side)
-	if targets.is_empty():
-		_show_message("无空袭", "本回合空袭已用完，或目标 3 格内没有友军。")
-		return
-	mode = "air"
-	_current_targets = targets
-	_highlight_targets(Color(0.55, 0.42, 0.65, 0.32))
-	panel.refresh()
-
-
-func _move_selected_to(hx: String) -> void:
+func _move_selected_step(hx: String) -> void:
 	var ids := _selected_ids()
+	var was_single := ids.size() == 1 and stack_expanded
 	var ok := false
 	if ids.size() > 1:
 		ok = state.move_stack(ids, hx)
@@ -550,9 +502,35 @@ func _move_selected_to(hx: String) -> void:
 	if not ok:
 		_show_message("无法移动", "选中的单位/整堆不能进入该格。")
 		return
+	_select_hex(hx, false)
+	if was_single:
+		var uid := str(ids[0])
+		selected_units = [uid]
+		selected_unit = uid
+		stack_expanded = true
+		board.selected_units = selected_units.duplicate()
+		board.selected_unit = uid
+		board.queue_redraw()
+		_refresh()
+		_update_action_context()
+
+
+func _resolve_combat_target(hx: String) -> void:
+	var attackers: Array = state.attackers_for(hx, state.active_side)
+	if attackers.is_empty():
+		_show_message("无法攻击", "该格没有可参加战斗的部队。")
+		return
+	var d: Dictionary = state.resolve_combat(hx, attackers)
+	_show_result("战斗", d, "combat")
 	_end_mode()
 	_select_hex(hx, false)
-	_refresh()
+
+
+func _resolve_overrun_target(hx: String) -> void:
+	var d: Dictionary = state.resolve_overrun(selected_unit, hx)
+	_show_result("突击", d, "combat")
+	_end_mode()
+	_select_hex(hx, false)
 
 
 func _resolve_barrage() -> void:
@@ -570,17 +548,11 @@ func _resolve_barrage() -> void:
 	_refresh()
 
 
-func _highlight_targets(col: Color) -> void:
-	var d := {}
-	for hx in _current_targets:
-		d[hx] = col
-	board.set_highlights(d)
-	board.queue_redraw()
-
-
 func _end_mode() -> void:
 	mode = "normal"
-	_current_targets.clear()
+	_movement_targets.clear()
+	_combat_targets.clear()
+	_overrun_targets.clear()
 	barrage_target = ""
 	barrage_candidates.clear()
 	barrage_unit = ""

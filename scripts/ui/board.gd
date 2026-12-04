@@ -257,6 +257,8 @@ func _draw() -> void:
 			var col: Color = highlights[hx]
 			var pts := HexGrid.hex_corners(c, r * 0.98)
 			draw_colored_polygon(pts, col)
+			draw_polyline(HexGrid.hex_polyline(c, r * 0.98),
+				Color(col.r, col.g, col.b, 0.98), 2.0, true)
 		if zoom >= 3.4:
 			draw_polyline(HexGrid.hex_polyline(c, r), GRID_COLOR, 1.0, true)
 		if hx == selected_hex:
