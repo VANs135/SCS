@@ -4,6 +4,7 @@ extends Control
 signal hex_clicked(hex_key: String)
 signal hex_double_clicked(hex_key: String)
 signal hex_long_pressed(hex_key: String)
+signal march_finished
 
 var state
 var map_texture: Texture2D
@@ -12,10 +13,25 @@ var counter_textures: Dictionary = {}
 var selected_hex: String = ""
 var selected_unit: String = ""
 var selected_units: Array = []
+## 战斗阶段可以同时圈中多堆叠：每个 hex 画一圈琥珀色选择环。
+var selected_hexes: Array = []
 var target_hex: String = ""
 var selection_color := Color(1.0, 0.82, 0.25)
 var highlights: Dictionary = {}  # hex -> Color
+## 移动范围：整片可达区域只描外轮廓，避免一大片色块糊在底图上。
+var range_hexes: Dictionary = {}
 var mode: String = "normal"
+
+## 逐格行进：把一个算子沿路径插值画出来，走完再发信号让外壳落子。
+var march_uid: String = ""
+var march_path: Array = []
+var march_group: Array = []
+var march_step_time := 0.085
+var _march_t := 0.0
+
+var _grid_points := PackedVector2Array()
+var _grid_scale := -1.0
+var _unit_bucket := {}
 
 ## Player-switchable overlays pushed by the shell. Both control areas are shown
 ## at once: `overlay_zoc` is the first side, `overlay_zoc_alt` the second, drawn
@@ -117,16 +133,82 @@ func set_highlights(d: Dictionary) -> void:
 
 func clear_selection_highlights() -> void:
 	highlights.clear()
+	range_hexes.clear()
 
 
 func clear_selection() -> void:
 	selected_hex = ""
 	selected_unit = ""
 	selected_units.clear()
+	selected_hexes.clear()
 	target_hex = ""
 	mode = "normal"
 	highlights.clear()
 	queue_redraw()
+
+
+# ---------------------------------------------------------------- march
+## 逐格行进：路径是 hex 列表（含起点）。外壳等 march_finished 再真正改状态。
+func start_march(unit_id: String, path: Array, step_time := 0.085, group: Array = []) -> void:
+	if path.size() < 2:
+		march_finished.emit()
+		return
+	march_uid = unit_id
+	march_path = path.duplicate()
+	march_group = group.duplicate() if not group.is_empty() else [unit_id]
+	march_step_time = maxf(0.03, step_time)
+	_march_t = 0.0
+	set_process(true)
+	queue_redraw()
+
+
+func cancel_march() -> void:
+	if march_path.is_empty():
+		return
+	march_path.clear()
+	march_group.clear()
+	march_uid = ""
+	_march_t = 0.0
+	set_process(false)
+	queue_redraw()
+
+
+func is_marching() -> bool:
+	return not march_path.is_empty()
+
+
+func _process(delta: float) -> void:
+	if march_path.is_empty():
+		set_process(false)
+		return
+	_march_t += delta / march_step_time
+	if _march_t >= float(march_path.size() - 1):
+		march_path.clear()
+		march_uid = ""
+		_march_t = 0.0
+		set_process(false)
+		queue_redraw()
+		march_finished.emit()
+		return
+	queue_redraw()
+
+
+func _march_point() -> Vector2:
+	if march_path.is_empty() or state == null:
+		return Vector2.ZERO
+	var i := clampi(int(floor(_march_t)), 0, march_path.size() - 2)
+	var f := clampf(_march_t - float(i), 0.0, 1.0)
+	f = f * f * (3.0 - 2.0 * f)
+	var a := _hex_center(str(march_path[i]))
+	var b := _hex_center(str(march_path[i + 1]))
+	return a.lerp(b, f)
+
+
+func _hex_center(hx: String) -> Vector2:
+	var h = state.hexes.get(hx, {})
+	if h.is_empty():
+		return Vector2.ZERO
+	return map_to_screen(Vector2(float(h["cx"]), float(h["cy"])))
 
 
 func _gui_input(event: InputEvent) -> void:
@@ -310,6 +392,74 @@ func _draw_wash(hexes: Dictionary, ratio: float, view_rect: Rect2, ring: bool) -
 			draw_polyline(HexGrid.hex_polyline(c, r), Color(col.r, col.g, col.b, 0.72), 1.8, true)
 
 
+# ---------------------------------------------------------------- draw
+func _unit_texture(uid: String) -> Texture2D:
+	var tex: Texture2D = counter_textures.get(uid, null)
+	var img := str(state.unit_def(uid).get("image", "")).get_basename()
+	if bool(state.unit_state.get(uid, {}).get("step_loss", false)):
+		var back := str(state.unit_def(uid).get("back_image", "")).get_basename()
+		if back != "" and counter_textures.has(back):
+			return counter_textures[back] as Texture2D
+	if img != "" and counter_textures.has(img):
+		return counter_textures[img] as Texture2D
+	return tex
+
+
+## 格子网格所有边一次攒成一条 multiline：2044 格逐个 draw_polyline 是过去
+## 拖图掉帧的主因，一次提交后只剩一次绘制调用。
+func _grid_segments(s: float) -> PackedVector2Array:
+	if absf(_grid_scale - s) < 0.00001 and not _grid_points.is_empty():
+		return _grid_points
+	_grid_scale = s
+	var r := 59.7 * s
+	var local := HexGrid.hex_corners(Vector2.ZERO, r)
+	var pts := PackedVector2Array()
+	for hx in state.hexes:
+		var h = state.hexes[hx]
+		var c := map_to_screen(Vector2(float(h["cx"]), float(h["cy"])))
+		for i in 6:
+			pts.append(c + local[i])
+			pts.append(c + local[(i + 1) % 6])
+	_grid_points = pts
+	return pts
+
+
+## 可达范围的外轮廓：只画「本格在范围内、邻格不在」的那条边。
+func _draw_range_outline() -> void:
+	if range_hexes.is_empty() or state == null:
+		return
+	var r := 59.7 * _scale()
+	for hx in range_hexes:
+		var h = state.hexes.get(hx, {})
+		if h.is_empty():
+			continue
+		var c := map_to_screen(Vector2(float(h["cx"]), float(h["cy"])))
+		var corners := HexGrid.hex_corners(c, r)
+		for nb in HexGrid.neighbors(str(hx)):
+			if range_hexes.has(nb):
+				continue
+			var hn = state.hexes.get(nb, {})
+			if hn.is_empty():
+				continue
+			var cn := map_to_screen(Vector2(float(hn["cx"]), float(hn["cy"])))
+			var a := 0
+			var b := 1
+			var da := corners[0].distance_squared_to(cn)
+			var db := corners[1].distance_squared_to(cn)
+			for i in range(2, 6):
+				var d := corners[i].distance_squared_to(cn)
+				if d < da:
+					db = da
+					b = a
+					da = d
+					a = i
+				elif d < db:
+					db = d
+					b = i
+			draw_line(corners[a], corners[b], Color(0.05, 0.04, 0.02, 0.55), 4.6, true)
+			draw_line(corners[a], corners[b], Color(0.98, 0.82, 0.38, 0.95), 2.4, true)
+
+
 func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, size), BOARD_BG)
 	if map_texture == null or state == null:
@@ -320,26 +470,32 @@ func _draw() -> void:
 	draw_texture_rect(map_texture, Rect2(origin, ts * s), false)
 	draw_rect(Rect2(Vector2.ZERO, size), Color(0.04, 0.03, 0.02, 0.05))
 
-	# Hex grid + selection fills.
 	var view_rect := Rect2(Vector2.ZERO, size).grow(40.0)
+	var r := 59.7 * s
+
+	# 视口内的格子：一次筛完给后面所有图层复用。
+	var visible: Array = []
 	for hx in state.hexes:
 		var h = state.hexes[hx]
 		var c := map_to_screen(Vector2(float(h["cx"]), float(h["cy"])))
-		var r := 59.7 * s
-		if not view_rect.has_point(c):
-			continue
+		if view_rect.has_point(c):
+			visible.append([hx, c])
+
+	if zoom >= 3.4:
+		draw_multiline(_grid_segments(s), GRID_COLOR, 1.0)
+
+	# 可达范围 / 目标格高亮。
+	for item in visible:
+		var hx: String = item[0]
+		var c: Vector2 = item[1]
 		if highlights.has(hx):
 			var col: Color = highlights[hx]
-			var pts := HexGrid.hex_corners(c, r * 0.98)
-			draw_colored_polygon(pts, col)
+			draw_colored_polygon(HexGrid.hex_corners(c, r * 0.98), col)
 			draw_polyline(HexGrid.hex_polyline(c, r * 0.98),
-				Color(col.r, col.g, col.b, 0.98), 2.0, true)
-		if zoom >= 3.4:
-			draw_polyline(HexGrid.hex_polyline(c, r), GRID_COLOR, 1.0, true)
-		if hx == selected_hex:
-			draw_polyline(HexGrid.hex_polyline(c, r), Color(1.0, 0.82, 0.25), 2.2, true)
+				Color(col.r, col.g, col.b, clampf(col.a * 2.1, 0.16, 0.92)), 1.5, true)
 
 	# Player overlays (ZOC / supply) sit under the counters.
+	_draw_range_outline()
 	_draw_wash(overlay_zoc, 0.97, view_rect, true)
 	_draw_wash(overlay_zoc_alt, 0.85, view_rect, true)
 	for hx in overlay_supply:
@@ -349,7 +505,7 @@ func _draw() -> void:
 		var csu := map_to_screen(Vector2(float(hsu["cx"]), float(hsu["cy"])))
 		if not view_rect.has_point(csu):
 			continue
-		draw_colored_polygon(HexGrid.hex_corners(csu, 59.7 * s * 0.97), overlay_supply[hx])
+		draw_colored_polygon(HexGrid.hex_corners(csu, r * 0.97), overlay_supply[hx])
 
 	# VP markers.
 	if show_vp:
@@ -363,67 +519,99 @@ func _draw() -> void:
 				var c2 := map_to_screen(Vector2(float(h2["cx"]), float(h2["cy"])))
 				if not view_rect.has_point(c2):
 					continue
-				var r2 := 59.7 * s
+				var r2 := r
 				draw_circle(c2, maxf(3.0, r2 * 0.16), Color(0.95, 0.78, 0.2, 0.85))
 				if s > 0.14:
 					draw_string(ThemeDB.fallback_font, c2 + Vector2(-r2 * 0.22, r2 * 0.08), "VP",
 						HORIZONTAL_ALIGNMENT_LEFT, -1, maxi(8, int(r2 * 0.26)), Color(0.1, 0.1, 0.1))
 
-	# Units.
-	for hx in state.hexes:
-		var ids: Array = state.hex_units(hx)
-		if ids.is_empty():
+	# Units: 一次遍历单位生成 hex -> ids 桶，别再对 2044 格逐个 hex_units()。
+	var bucket := {}
+	for uid in state.unit_state:
+		if not state.is_alive(uid):
+			continue
+		if march_uid != "" and march_group.has(uid):
+			continue
+		var hv := str(state.unit_state[uid].get("hex", ""))
+		if hv == "":
+			continue
+		if not bucket.has(hv):
+			bucket[hv] = []
+		bucket[hv].append(uid)
+
+	for hx in bucket:
+		if not state.hexes.has(hx):
 			continue
 		var h3 = state.hexes[hx]
 		var c3 := map_to_screen(Vector2(float(h3["cx"]), float(h3["cy"])))
 		if not view_rect.has_point(c3):
 			continue
-		var r3 := 59.7 * s
+		var ids: Array = bucket[hx]
 		ids.sort_custom(func(a, b): return state.printed_attack(a) > state.printed_attack(b))
 		var top: String = ids[0]
-		var w: float = maxf(14.0, r3 * 1.35)
-		var hgt: float = w
-		var rect := Rect2(c3 - Vector2(w, hgt) * 0.5, Vector2(w, hgt))
-		var tex: Texture2D = counter_textures.get(top, null)
-		var def_img := str(state.unit_def(top).get("image", "")).get_basename()
-		if bool(state.unit_state[top].get("step_loss", false)):
-			var back_img := str(state.unit_def(top).get("back_image", "")).get_basename()
-			if back_img != "" and counter_textures.has(back_img):
-				def_img = back_img
-		tex = counter_textures.get(def_img, tex)
+		var w: float = maxf(14.0, r * 1.35)
+		var rect := Rect2(c3 - Vector2(w, w) * 0.5, Vector2(w, w))
+		var tex := _unit_texture(top)
 		if tex != null:
 			draw_texture_rect(tex, rect, false)
 		else:
 			draw_rect(rect, Color(0.4, 0.4, 0.4))
 		var side_col := AXIS_COLOR if state.unit_side(top) == "axis" else SOVIET_COLOR
-		draw_rect(rect, side_col, false, maxf(1.0, r3 * 0.06))
+		draw_rect(rect, side_col, false, maxf(1.0, r * 0.06))
 		if bool(state.unit_state[top].get("step_loss", false)):
 			# Back-side art is missing for many counters; mark reduced units explicitly.
-			draw_circle(rect.position + Vector2(maxf(3.0, r3 * 0.16), maxf(3.0, r3 * 0.16)),
-				maxf(2.5, r3 * 0.12), Color(0.95, 0.3, 0.2))
+			draw_circle(rect.position + Vector2(maxf(3.0, r * 0.16), maxf(3.0, r * 0.16)),
+				maxf(2.5, r * 0.12), Color(0.95, 0.3, 0.2))
 		if top == selected_unit or selected_units.has(top):
-			draw_rect(rect.grow(maxf(1.5, r3 * 0.08)), selection_color, false, maxf(1.5, r3 * 0.08))
+			draw_rect(rect.grow(maxf(1.5, r * 0.08)), selection_color, false, maxf(1.5, r * 0.08))
 		if state.is_dg(top):
 			draw_rect(rect, Color(0.95, 0.2, 0.15, 0.55), true)
 		if ids.size() > 1:
-			var badge := c3 + Vector2(w * 0.42, -hgt * 0.42)
-			draw_circle(badge, maxf(4.0, r3 * 0.18), Color(0.08, 0.08, 0.09, 0.9))
-			draw_string(ThemeDB.fallback_font, badge + Vector2(-maxf(2.5, r3 * 0.12), maxf(2.5, r3 * 0.1)),
-				str(ids.size()), HORIZONTAL_ALIGNMENT_LEFT, -1, maxi(8, int(r3 * 0.24)), Color(1, 1, 1))
+			var badge := c3 + Vector2(w * 0.42, -w * 0.42)
+			draw_circle(badge, maxf(4.0, r * 0.18), Color(0.08, 0.08, 0.09, 0.9))
+			draw_string(ThemeDB.fallback_font, badge + Vector2(-maxf(2.5, r * 0.12), maxf(2.5, r * 0.1)),
+				str(ids.size()), HORIZONTAL_ALIGNMENT_LEFT, -1, maxi(8, int(r * 0.24)), Color(1, 1, 1))
 		if state.is_oos(top) and s > 0.12:
-			draw_string(ThemeDB.fallback_font, c3 + Vector2(-w * 0.5, hgt * 0.65), "OOS",
-				HORIZONTAL_ALIGNMENT_LEFT, -1, maxi(7, int(r3 * 0.22)), Color(1.0, 0.55, 0.2))
+			draw_string(ThemeDB.fallback_font, c3 + Vector2(-w * 0.5, w * 0.65), "OOS",
+				HORIZONTAL_ALIGNMENT_LEFT, -1, maxi(7, int(r * 0.22)), Color(1.0, 0.55, 0.2))
+
+	# 多堆叠选择：每处圈一道琥珀环，和单格选择区分开。
+	for hx in selected_hexes:
+		if not state.hexes.has(hx):
+			continue
+		var hs = state.hexes[hx]
+		var cs := map_to_screen(Vector2(float(hs["cx"]), float(hs["cy"])))
+		draw_colored_polygon(HexGrid.hex_corners(cs, r * 0.99), Color(1.0, 0.82, 0.25, 0.14))
+		draw_polyline(HexGrid.hex_polyline(cs, r * 1.01), Color(1.0, 0.82, 0.25, 0.95), 3.0, true)
 
 	# Draw the selected/target hex outline last so counters do not hide it.
 	if target_hex != "" and state.hexes.has(target_hex):
 		var ht = state.hexes[target_hex]
 		var ct := map_to_screen(Vector2(float(ht["cx"]), float(ht["cy"])))
-		var rt := 59.7 * s
-		draw_polyline(HexGrid.hex_polyline(ct, rt), TARGET_COLOR, 2.6, true)
-	if selected_hex != "" and state.hexes.has(selected_hex):
-		var hs = state.hexes[selected_hex]
-		var cs := map_to_screen(Vector2(float(hs["cx"]), float(hs["cy"])))
-		var rs := 59.7 * s
-		draw_polyline(HexGrid.hex_polyline(cs, rs), selection_color, 2.4, true)
+		draw_polyline(HexGrid.hex_polyline(ct, r), TARGET_COLOR, 2.8, true)
+	if selected_hex != "" and state.hexes.has(selected_hex) and not selected_hexes.has(selected_hex):
+		var hs2 = state.hexes[selected_hex]
+		var cs2 := map_to_screen(Vector2(float(hs2["cx"]), float(hs2["cy"])))
+		draw_polyline(HexGrid.hex_polyline(cs2, r), selection_color, 2.4, true)
+
+	# 行进中的算子：沿剩余路径滑动，原格不再画它。
+	if march_uid != "" and not march_path.is_empty():
+		var tail := PackedVector2Array()
+		var from := clampi(int(floor(_march_t)), 0, march_path.size() - 1)
+		tail.append(_march_point())
+		for i in range(from + 1, march_path.size()):
+			tail.append(_hex_center(str(march_path[i])))
+		if tail.size() >= 2:
+			draw_polyline(tail, Color(0.95, 0.78, 0.36, 0.55), 2.0, true)
+		var p := _march_point()
+		var wm: float = maxf(14.0, r * 1.35)
+		var rmove := Rect2(p - Vector2(wm, wm) * 0.5, Vector2(wm, wm))
+		draw_circle(p + Vector2(1.5, 3.0), wm * 0.55, Color(0, 0, 0, 0.35))
+		var texm := _unit_texture(march_uid)
+		if texm != null:
+			draw_texture_rect(texm, rmove, false)
+		else:
+			draw_rect(rmove, Color(0.45, 0.42, 0.35))
+		draw_rect(rmove.grow(1.5), Color(1.0, 0.88, 0.45, 0.95), false, 2.0)
 
 

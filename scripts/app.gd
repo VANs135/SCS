@@ -74,6 +74,19 @@ var dialog_ok: Button
 var _dialog_exits := false
 var _last_phase := -1
 
+## 战斗/炮击结果走盘面上方的小卡片，不再开整屏模态框。
+var result_card: PanelContainer
+var result_title: Label
+var result_body: RichTextLabel
+var result_dice: HBoxContainer
+var result_timer: Timer
+var result_card_tween: Tween
+
+## 一块面板里选中的多个堆叠（战斗阶段），以及可双击行进的整片范围。
+var selected_stacks: Array = []
+var _reachable_all := {}
+var _marching := false
+
 var mode := "normal"          # normal | move | combat | overrun | air | barrage_target
 var selected_hex := ""
 var selected_units: Array = []
@@ -89,6 +102,74 @@ var _overrun_targets: Array = []
 var _air_targets: Array = []
 var _air_mode := false
 var _combat_previews: Dictionary = {}
+
+
+## 骰子：手绘点面，翻滚一会儿再落地，不依赖字体里有没有 ⚀……⚅。
+class DieFace:
+	extends Control
+	var value := 6
+	var rolling := false
+	var _elapsed := 0.0
+	var _duration := 0.45
+	var _target := 6
+	signal landed
+
+	func _init(px := 30.0) -> void:
+		custom_minimum_size = Vector2(px, px)
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func roll(target: int, dur := 0.45, delay := 0.0) -> void:
+		_target = clampi(target, 1, 6)
+		_duration = dur
+		_elapsed = -delay
+		rolling = true
+		set_process(true)
+
+	func _process(delta: float) -> void:
+		if not rolling:
+			return
+		_elapsed += delta
+		if _elapsed < 0.0:
+			return
+		value = randi_range(1, 6)
+		queue_redraw()
+		if _elapsed >= _duration:
+			rolling = false
+			value = _target
+			set_process(false)
+			pivot_offset = size * 0.5
+			scale = Vector2(1.3, 1.3)
+			var tw := create_tween()
+			tw.tween_property(self, "scale", Vector2.ONE, 0.16).set_trans(Tween.TRANS_BACK)
+			queue_redraw()
+			landed.emit()
+
+	func _draw() -> void:
+		var px := minf(size.x, size.y)
+		var r := Rect2(Vector2(1.5, 1.5), Vector2(px, px) - Vector2(3, 3))
+		draw_rect(r, Color(0.95, 0.90, 0.80, 1.0), true)
+		draw_rect(r, Color(0.58, 0.44, 0.22, 1.0), false, 1.4)
+		var c := r.position + r.size * 0.5
+		var d := px * 0.24
+		var dot := maxf(1.6, px * 0.085)
+		var pts: Array = []
+		match value:
+			1:
+				pts = [Vector2.ZERO]
+			2:
+				pts = [Vector2(-d, -d), Vector2(d, d)]
+			3:
+				pts = [Vector2(-d, -d), Vector2.ZERO, Vector2(d, d)]
+			4:
+				pts = [Vector2(-d, -d), Vector2(d, -d), Vector2(-d, d), Vector2(d, d)]
+			5:
+				pts = [Vector2(-d, -d), Vector2(d, -d), Vector2.ZERO,
+					Vector2(-d, d), Vector2(d, d)]
+			6:
+				pts = [Vector2(-d, -d), Vector2(d, -d), Vector2(-d, 0.0),
+					Vector2(d, 0.0), Vector2(-d, d), Vector2(d, d)]
+		for p in pts:
+			draw_circle(c + p, dot, Color(0.16, 0.12, 0.08))
 
 
 func _ready() -> void:
@@ -107,6 +188,7 @@ func _ready() -> void:
 	_build_tools()
 	_build_toast()
 	_build_dialog()
+	_build_result_card()
 
 	state = GameState.new()
 	if work_id == "":
@@ -740,6 +822,99 @@ func _build_dialog() -> void:
 	v.add_child(ok)
 
 
+## 结果卡：地图中上方的一块小面板，标题 + 几行数字 + 骰子，自己淡出。
+func _build_result_card() -> void:
+	result_card = PanelContainer.new()
+	result_card.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
+	result_card.visible = false
+	result_card.mouse_filter = Control.MOUSE_FILTER_STOP
+	var st := _style(Color(0.078, 0.064, 0.048, 0.97), Color(0.62, 0.47, 0.22, 1.0), 7)
+	st.content_margin_left = 11
+	st.content_margin_right = 11
+	st.content_margin_top = 6
+	st.content_margin_bottom = 8
+	st.shadow_color = Color(0, 0, 0, 0.5)
+	st.shadow_size = 12
+	result_card.add_theme_stylebox_override("panel", st)
+	result_card.gui_input.connect(func(e: InputEvent) -> void:
+		if e is InputEventMouseButton and (e as InputEventMouseButton).pressed:
+			_hide_result_card())
+	add_child(result_card)
+
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 4)
+	v.custom_minimum_size = Vector2(292, 0)
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	result_card.add_child(v)
+
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 8)
+	head.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(head)
+	result_title = _label("", 11, Color(0.85, 0.64, 0.29))
+	result_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(result_title)
+	result_dice = HBoxContainer.new()
+	result_dice.add_theme_constant_override("separation", 4)
+	result_dice.alignment = BoxContainer.ALIGNMENT_END
+	result_dice.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	head.add_child(result_dice)
+
+	result_body = RichTextLabel.new()
+	result_body.bbcode_enabled = false
+	result_body.fit_content = true
+	result_body.scroll_active = false
+	result_body.custom_minimum_size = Vector2(292, 0)
+	result_body.add_theme_font_size_override("normal_font_size", 10)
+	result_body.add_theme_color_override("default_color", Color(0.90, 0.86, 0.78))
+	result_body.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(result_body)
+
+	result_timer = Timer.new()
+	result_timer.one_shot = true
+	result_timer.wait_time = 3.6
+	result_timer.timeout.connect(_hide_result_card)
+	add_child(result_timer)
+
+
+func _hide_result_card() -> void:
+	if result_card == null:
+		return
+	result_timer.stop()
+	result_card.visible = false
+
+
+func _place_result_card() -> void:
+	result_card.reset_size()
+	result_card.position = Vector2(maxf(10.0, (size.x - result_card.size.x) * 0.5), 44.0)
+
+
+## 结果卡：骰子先滚，正文随后淡入。dice 里是每个骰子的最终点数。
+func _show_result_card(title: String, lines: Array, dice: Array) -> void:
+	for c in result_dice.get_children():
+		result_dice.remove_child(c)
+		c.queue_free()
+	result_title.text = title
+	result_body.text = "\n".join(PackedStringArray(lines))
+	result_card.visible = true
+	_place_result_card()
+	result_card.modulate.a = 0.0
+	if result_card_tween != null and result_card_tween.is_valid():
+		result_card_tween.kill()
+	result_card_tween = create_tween()
+	result_card_tween.tween_property(result_card, "modulate:a", 1.0, 0.10)
+	result_body.modulate.a = 0.0
+	var reveal := create_tween()
+	reveal.tween_interval(0.28 + 0.06 * float(dice.size()))
+	reveal.tween_property(result_body, "modulate:a", 1.0, 0.16)
+	for i in dice.size():
+		var die := DieFace.new(26.0)
+		result_dice.add_child(die)
+		die.roll(int(dice[i]), 0.40 + 0.05 * float(i), 0.04 * float(i))
+	result_timer.start()
+	_place_result_card()
+
+
 func _load_texture(path: String, max_dim: int = 0) -> Texture2D:
 	var tex = load(path)
 	if tex is Texture2D:
@@ -816,7 +991,7 @@ func _is_barrage_phase() -> bool:
 
 
 func _on_hex_clicked(hx: String) -> void:
-	if state == null or state.game_over:
+	if state == null or state.game_over or _marching:
 		return
 	if _air_mode:
 		if _air_targets.has(hx):
@@ -826,6 +1001,11 @@ func _on_hex_clicked(hx: String) -> void:
 		return
 	if _is_barrage_phase() and _enemy_at(hx):
 		_select_barrage_target(hx)
+		return
+	# 战斗阶段点自己的堆叠：加选 / 减选，多个堆叠一起打共同相邻的目标格。
+	if state.phase == GameState.Phase.COMBAT and not _enemy_at(hx) \
+			and not _own_ids(state.hex_units(hx)).is_empty():
+		_toggle_combat_stack(hx)
 		return
 	if selected_unit != "" and state.unit_side(selected_unit) == state.active_side:
 		if (state.phase == GameState.Phase.MOVEMENT or state.phase == GameState.Phase.EXPLOITATION) \
@@ -843,7 +1023,7 @@ func _on_hex_clicked(hx: String) -> void:
 
 
 func _on_hex_double_clicked(hx: String) -> void:
-	if state == null or state.game_over:
+	if state == null or state.game_over or _marching:
 		return
 	if _air_mode:
 		if _air_targets.has(hx):
@@ -853,6 +1033,12 @@ func _on_hex_double_clicked(hx: String) -> void:
 		return
 	if _is_barrage_phase() and _enemy_at(hx):
 		_select_barrage_target(hx)
+		return
+	# 移动 / 扩张阶段：双击可达格 → 逐格走过去。
+	if selected_unit != "" and state.unit_side(selected_unit) == state.active_side \
+			and (state.phase == GameState.Phase.MOVEMENT or state.phase == GameState.Phase.EXPLOITATION) \
+			and _reachable_all.has(hx) and hx != selected_hex:
+		_march_to(hx)
 		return
 	_select_hex(hx, true)
 
@@ -882,7 +1068,7 @@ func _start_air_mode() -> void:
 		return
 	var targets: Array = state.air_targets(state.active_side)
 	if targets.is_empty():
-		_show_message("无空袭", "当前阶段没有可执行空袭的目标：需要剩余空袭架次，且目标在友军侦察范围内。")
+		_note("无空袭", "没有可打击的目标")
 		return
 	_air_mode = true
 	_air_targets = targets
@@ -931,6 +1117,7 @@ func _select_hex(hx: String, expand: bool) -> void:
 	barrage_candidates.clear()
 	barrage_unit = ""
 	mode = "normal"
+	selected_stacks.clear()
 	var ids: Array = state.hex_units(hx)
 	var shown: Array = ids if _is_solo() else _own_ids(ids)
 	selected_hex = hx
@@ -938,6 +1125,7 @@ func _select_hex(hx: String, expand: bool) -> void:
 	selected_unit = _primary_unit(selected_units, selected_unit if shown.has(selected_unit) else "")
 	stack_expanded = expand and selected_units.size() > 1
 	board.selected_hex = hx
+	board.selected_hexes.clear()
 	board.selected_units = selected_units.duplicate()
 	board.selected_unit = selected_unit
 	board.selection_color = Color(0.72, 0.40, 0.26) if shown.is_empty() and not ids.is_empty() \
@@ -1042,6 +1230,7 @@ func _undo() -> void:
 	selected_units.clear()
 	selected_unit = ""
 	stack_expanded = false
+	selected_stacks.clear()
 	board.clear_selection()
 	panel.visible = false
 	_refresh()
@@ -1087,6 +1276,8 @@ func _update_action_context() -> void:
 	_combat_targets.clear()
 	_overrun_targets.clear()
 	_combat_previews.clear()
+	_reachable_all.clear()
+	board.range_hexes.clear()
 	mode = "normal"
 	board.mode = "normal"
 	if state == null or selected_unit == "" \
@@ -1098,29 +1289,151 @@ func _update_action_context() -> void:
 		var ids := _selected_ids()
 		var origin := str(state.unit_state.get(selected_unit, {}).get("hex", ""))
 		var reach: Dictionary = state.reachable_stack(ids) if ids.size() > 1 else state.reachable(selected_unit)
+		_reachable_all = reach.duplicate()
+		board.range_hexes = reach.duplicate()
+		# 整片可达范围画外轮廓，挨着的六格再淡淡地填一下。
 		for nb in HexGrid.neighbors(origin):
 			if reach.has(nb):
 				_movement_targets.append(nb)
-				highlights[nb] = Color(0.85, 0.60, 0.16, 0.44)
+				highlights[nb] = Color(0.85, 0.60, 0.16, 0.30)
 		for hx in state.overrun_targets_for(selected_unit):
 			if not _overrun_targets.has(hx):
 				_overrun_targets.append(hx)
 				highlights[hx] = Color(0.80, 0.24, 0.14, 0.58)
 		mode = "move"
 	elif state.phase == GameState.Phase.COMBAT:
-		for uid in _selected_ids():
-			for hx in state.combat_targets_for(uid):
-				if _combat_targets.has(hx):
+		if selected_stacks.size() > 1:
+			for hx in _combat_targets_for_stacks():
+				var atk := _attackers_from_stacks(hx)
+				if atk.is_empty():
 					continue
 				_combat_targets.append(hx)
 				highlights[hx] = Color(0.80, 0.24, 0.14, 0.50)
-				var preview: Dictionary = state.preview_combat(
-					hx, state.attackers_for(hx, state.active_side))
-				if not preview.is_empty():
-					_combat_previews[hx] = preview
+				_combat_previews[hx] = state.preview_combat(hx, atk)
+		else:
+			for uid in _selected_ids():
+				for hx in state.combat_targets_for(uid):
+					if _combat_targets.has(hx):
+						continue
+					_combat_targets.append(hx)
+					highlights[hx] = Color(0.80, 0.24, 0.14, 0.50)
+					var preview: Dictionary = state.preview_combat(
+						hx, state.attackers_for(hx, state.active_side))
+					if not preview.is_empty():
+						_combat_previews[hx] = preview
 		mode = "combat"
 	board.set_highlights(highlights)
 	board.mode = mode
+
+
+## 战斗阶段的多堆叠选择：再点一次取消，选中的每处都会在盘上圈出来。
+func _toggle_combat_stack(hx: String) -> void:
+	if selected_stacks.has(hx):
+		selected_stacks.erase(hx)
+	else:
+		selected_stacks.append(hx)
+	if selected_stacks.is_empty():
+		selected_hex = ""
+		selected_units.clear()
+		selected_unit = ""
+		stack_expanded = false
+		board.clear_selection()
+		panel.visible = false
+		_update_action_context()
+		_refresh()
+		return
+	selected_hex = str(selected_stacks[selected_stacks.size() - 1])
+	var union: Array = []
+	for stack in selected_stacks:
+		for uid in _own_ids(state.hex_units(str(stack))):
+			union.append(uid)
+	selected_units = union
+	selected_unit = _primary_unit(union, selected_unit)
+	stack_expanded = selected_stacks.size() == 1
+	board.selected_hex = selected_hex
+	board.selected_hexes = selected_stacks.duplicate()
+	board.selected_units = union.duplicate()
+	board.selected_unit = selected_unit
+	board.target_hex = ""
+	panel.visible = true
+	_update_action_context()
+	_refresh()
+
+
+## 与所有选中堆叠共同相邻、且驻有敌军的目标格。
+func _combat_targets_for_stacks() -> Array:
+	var out: Array = []
+	if selected_stacks.is_empty():
+		return out
+	var first := str(selected_stacks[0])
+	for nb in HexGrid.neighbors(first):
+		if state.enemy_units_at(nb, state.active_side).is_empty():
+			continue
+		var common := true
+		for stack in selected_stacks:
+			if HexGrid.distance(str(stack), nb) != 1:
+				common = false
+				break
+		if common:
+			out.append(nb)
+	return out
+
+
+## 参战单位只从选中的堆叠里出，别的友军不会自动加入。
+func _attackers_from_stacks(hx: String) -> Array:
+	var out: Array = []
+	for stack in selected_stacks:
+		for uid in _own_ids(state.hex_units(str(stack))):
+			if state.is_artillery(uid):
+				continue
+			if bool(state.unit_state[uid].get("attacked", false)):
+				continue
+			if state.printed_attack(uid) <= 0:
+				continue
+			if not state.can_attack_from(uid, hx):
+				continue
+			out.append(uid)
+	return out
+
+
+## 双击可达格：先算子沿路逐格滑动，走完再真正落子（一个撤回点）。
+func _march_to(hx: String) -> void:
+	if state == null or state.game_over or _marching:
+		return
+	var ids := _selected_ids()
+	if ids.is_empty():
+		return
+	var lead := str(ids[0])
+	var path: Array = state.move_path(lead, hx)
+	if path.size() < 2:
+		return
+	var was_single := ids.size() == 1 and stack_expanded
+	_marching = true
+	board.start_march(lead, path, 0.07, ids)
+	await board.march_finished
+	_marching = false
+	if state == null or state.game_over:
+		return
+	var ok := false
+	if ids.size() > 1:
+		ok = state.move_stack(ids, hx)
+	elif ids.size() == 1:
+		ok = state.move_unit(lead, hx)
+	if not ok:
+		_note("无法移动", "该格进不去")
+		_refresh()
+		return
+	_select_hex(hx, false)
+	if was_single:
+		var uid := str(ids[0])
+		selected_units = [uid]
+		selected_unit = uid
+		stack_expanded = true
+		board.selected_units = selected_units.duplicate()
+		board.selected_unit = uid
+		board.queue_redraw()
+		_refresh()
+		_update_action_context()
 
 
 func _move_selected_step(hx: String) -> void:
@@ -1132,7 +1445,7 @@ func _move_selected_step(hx: String) -> void:
 	elif ids.size() == 1:
 		ok = state.move_unit(str(ids[0]), hx)
 	if not ok:
-		_show_message("无法移动", "选中的单位/整堆不能进入该格。")
+		_note("无法移动", "该格进不去")
 		return
 	_select_hex(hx, false)
 	if was_single:
@@ -1148,9 +1461,10 @@ func _move_selected_step(hx: String) -> void:
 
 
 func _resolve_combat_target(hx: String) -> void:
-	var attackers: Array = state.attackers_for(hx, state.active_side)
+	var attackers: Array = _attackers_from_stacks(hx) if selected_stacks.size() > 1 \
+		else state.attackers_for(hx, state.active_side)
 	if attackers.is_empty():
-		_show_message("无法攻击", "该格没有可参加战斗的部队。")
+		_note("无法攻击", "该格没有可参战部队")
 		return
 	var d: Dictionary = state.resolve_combat(hx, attackers)
 	_show_result("战斗", d, "combat")
@@ -1169,7 +1483,7 @@ func _resolve_barrage() -> void:
 	if barrage_target == "":
 		return
 	if barrage_unit == "":
-		_show_message("未选炮兵", "先在左侧列表里点一门可炮击的炮兵，再按「炮击」。")
+		_note("未选炮兵", "先在左侧列表选一门炮")
 		return
 	var target := barrage_target
 	var gun := barrage_unit
@@ -1205,14 +1519,17 @@ func _end_mode() -> void:
 	_air_mode = false
 	_air_targets.clear()
 	_movement_targets.clear()
+	_reachable_all.clear()
 	_combat_targets.clear()
 	_overrun_targets.clear()
 	_combat_previews.clear()
+	selected_stacks.clear()
 	barrage_target = ""
 	barrage_candidates.clear()
 	barrage_unit = ""
 	board.mode = "normal"
 	board.target_hex = ""
+	board.selected_hexes.clear()
 	board.clear_selection_highlights()
 	board.selected_units = selected_units.duplicate()
 	board.selected_unit = selected_unit
@@ -1300,6 +1617,7 @@ func _refresh() -> void:
 	board.overlay_zoc_alt = _zoc_overlay_alt()
 	board.overlay_supply = _supply_overlay()
 	board.selected_hex = "" if barrage_target != "" else selected_hex
+	board.selected_hexes = selected_stacks.duplicate()
 	board.selected_units = selected_units.duplicate()
 	board.selected_unit = selected_unit
 	board.target_hex = barrage_target
@@ -1309,7 +1627,8 @@ func _refresh() -> void:
 		panel.set_barrage_target(barrage_target, barrage_candidates, barrage_unit)
 	elif selected_hex != "" and not selected_units.is_empty():
 		panel.visible = true
-		panel.set_context(selected_hex, selected_units, selected_unit, stack_expanded)
+		panel.set_context(selected_hex, selected_units, selected_unit, stack_expanded,
+			selected_stacks.size() if selected_stacks.size() > 1 else 1)
 	else:
 		panel.visible = false
 	if _combat_previews.is_empty():
@@ -1390,31 +1709,49 @@ func _supply_overlay() -> Dictionary:
 
 func _show_result(title: String, d: Dictionary, kind: String) -> void:
 	if not bool(d.get("ok", false)):
-		_show_message(title + "失败", str(d.get("reason", "目标无效")))
+		_note(title + "失败", str(d.get("reason", "目标无效")))
 		return
-	var lines: Array[String] = []
+	var lines: Array = []
+	var dice: Array = []
 	if kind == "combat":
-		lines.append("攻方 %.1f / 守方 %.1f" % [float(d.get("attack", 0)), float(d.get("defense", 0))])
-		lines.append("攻防比：%s（地形左移 %d）" % [str(d.get("odds", "")), int(d.get("shift", 0))])
-		lines.append("骰子：%d" % int(d.get("roll", 0)))
+		lines.append("攻 %.1f / 守 %.1f · %s（左移 %d）" % [
+			float(d.get("attack", 0)), float(d.get("defense", 0)),
+			str(d.get("odds", "")), int(d.get("shift", 0))])
 		lines.append("战果：%s" % str(d.get("result", "")))
+		dice = _split_2d6(int(d.get("roll", 0)))
 	else:
-		lines.append("射击值：%d" % int(d.get("rating", 0)))
-		lines.append("骰子：%d + 地形 %d = %d" % [
-			int(d.get("roll", 0)), int(d.get("mod", 0)), int(d.get("modified", 0))])
-		lines.append("结果：%s%s" % [
-			("目标 DG" if bool(d.get("dg", false)) else "无 DG"),
-			("，并减损" if bool(d.get("step", false)) else "")])
+		var rating := int(d.get("rating", 0))
+		var mod := int(d.get("mod", 0))
+		lines.append("射击 %d · 地形 %+d" % [rating, mod])
+		var outcome := "目标 DG" if bool(d.get("dg", false)) else "无 DG"
+		if bool(d.get("step", false)):
+			outcome += " · 减损"
+		lines.append(outcome)
+		dice.append(int(d.get("roll", 0)))
 		var kill: Dictionary = d.get("kill", {})
 		if not kill.is_empty():
+			dice.append(int(kill.get("roll", 0)))
 			if bool(kill.get("hit", false)):
 				var killed := str(kill.get("unit", ""))
-				lines.append("Kill Roll：%d → 命中%s" % [
-					int(kill.get("roll", 0)),
-					("，" + state.unit_name(killed)) if killed != "" else "，无可减损单位"])
+				lines.append("Kill Roll 命中%s" % ((" · " + state.unit_name(killed)) if killed != "" else ""))
 			else:
-				lines.append("Kill Roll：%d → 无效果" % int(kill.get("roll", 0)))
-	_show_message(title, "\n".join(lines))
+				lines.append("Kill Roll 无效果")
+	_show_result_card(title, lines, dice)
+
+
+## 短提示也走同一块小卡，不再弹整屏窗口。
+func _note(title: String, body: String) -> void:
+	_show_result_card(title, body.split("\n"), [])
+
+
+## 2d6 的和还原成两颗骰子，返回的点数仍等于战报里的总和。
+func _split_2d6(total: int) -> Array:
+	var a := clampi(total - 6, 1, 6)
+	var b := total - a
+	if b < 1:
+		a = maxi(1, total - 1)
+		b = total - a
+	return [a, clampi(b, 1, 6)]
 
 
 func _show_message(title: String, body: String) -> void:

@@ -30,6 +30,8 @@ var barrage_target := ""
 var barrage_candidates: Array = []
 var barrage_unit := ""
 var mode := "normal"
+## 战斗阶段同时圈了几处堆叠；>1 时标题改成「N 处堆叠」。
+var stack_groups := 1
 
 var content: VBoxContainer
 var body: VBoxContainer
@@ -323,7 +325,10 @@ func _rebuild() -> void:
 
 	var h = state.hexes.get(selected_hex, {})
 	var terrain := "/".join(state.terrain_names(selected_hex))
-	_header("堆叠 · %d" % selected_units.size(), "%s · %s" % [selected_hex, terrain])
+	if stack_groups > 1:
+		_header("%d 处堆叠 · %d" % [stack_groups, selected_units.size()], "共同相邻目标")
+	else:
+		_header("堆叠 · %d" % selected_units.size(), "%s · %s" % [selected_hex, terrain])
 	for uid in selected_units:
 		_unit_row(uid, selected_units.has(uid), false)
 	reset_size()
@@ -381,11 +386,12 @@ func _target_label() -> String:
 	return "目标"
 
 
-func set_context(hx: String, units: Array, primary: String, expanded: bool) -> void:
+func set_context(hx: String, units: Array, primary: String, expanded: bool, groups := 1) -> void:
 	selected_hex = hx
 	selected_units = units.duplicate()
 	selected_unit = primary
 	stack_expanded = expanded
+	stack_groups = maxi(1, groups)
 	barrage_target = ""
 	barrage_candidates.clear()
 	barrage_unit = ""

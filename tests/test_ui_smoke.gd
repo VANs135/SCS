@@ -128,7 +128,8 @@ func _run() -> void:
 		app._on_hex_clicked(str(app._air_targets[0]))
 		check("air strike resolves without button", app._air_mode, false)
 		check("air mode banner hides", app.mode_banner.visible, false)
-		check("air result dialog shown", app.dialog.visible, true)
+		check("air result card shown", app.result_card.visible, true)
+		check("air result card is compact", app.result_card.size.x < 420.0, true)
 
 	# Floating chrome: no full-width strips, no zoom cluster, tool toggles instead.
 	check("top bar floats", app.top_bar.position, Vector2(10, 8))

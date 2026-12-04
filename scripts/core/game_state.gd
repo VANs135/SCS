@@ -861,6 +861,35 @@ func step_cost(uid: String, from_hx: String, to_hx: String) -> float:
 
 
 func reachable(uid: String) -> Dictionary:
+	var field := _walk_field(uid)
+	return field.get("dist", {})
+
+
+## 逐格行进用：从单位当前位置到 to_hx 的最省路径（含起点）；走不到返回空。
+func move_path(uid: String, to_hx: String) -> Array:
+	var field := _walk_field(uid)
+	var dist: Dictionary = field.get("dist", {})
+	var prev: Dictionary = field.get("prev", {})
+	if not dist.has(to_hx):
+		return []
+	var start := str(field.get("start", ""))
+	if start == "" or start == to_hx:
+		return []
+	var path: Array = [to_hx]
+	var cur := to_hx
+	var guard := 0
+	while cur != start and guard < 600:
+		guard += 1
+		cur = str(prev.get(cur, ""))
+		if cur == "":
+			return []
+		path.push_front(cur)
+	return path
+
+
+## Dijkstra over the walkable hexes, shared by `reachable()` and `move_path()` so
+## the animation path is always the same route the move itself is allowed to take.
+func _walk_field(uid: String) -> Dictionary:
 	var st = unit_state.get(uid, {})
 	if st.is_empty() or not is_alive(uid):
 		return {}
@@ -892,6 +921,7 @@ func reachable(uid: String) -> Dictionary:
 		else:
 			enemy_here[oh] = true
 	var dist := {start: 0.0}
+	var prev := {}
 	var open: Array = [[0.0, start]]
 	while not open.is_empty():
 		var cur := _heap_pop(open)
@@ -920,8 +950,9 @@ func reachable(uid: String) -> Dictionary:
 					continue
 			if nc < float(dist.get(nb, INF)):
 				dist[nb] = nc
+				prev[nb] = cur_hex
 				_heap_push(open, [nc, nb])
-	return dist
+	return {"dist": dist, "prev": prev, "start": start}
 
 
 ## Binary min-heap helpers for Dijkstra. The old frontier sort was ~60 ms per
