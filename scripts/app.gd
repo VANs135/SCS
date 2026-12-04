@@ -53,6 +53,11 @@ var _weather_timer: Timer
 var _weather_hold: Timer
 var _weather_held := false
 
+## One-line, non-blocking note (AI half-turn report); disappears on its own.
+var toast: PanelContainer
+var toast_label: Label
+var toast_timer: Timer
+
 ## Board overlays the player can switch on/off from the tool bar.
 var show_zoc := false
 var show_vp := true
@@ -96,6 +101,7 @@ func _ready() -> void:
 	_build_panel()
 	_build_weather()
 	_build_tools()
+	_build_toast()
 	_build_dialog()
 
 	state = GameState.new()
@@ -602,6 +608,39 @@ func _build_tools() -> void:
 	_refresh_toggles()
 
 
+## A single line that shows up over the board and fades by itself: AI half-turn
+## reports and short notices do not get a modal window.
+func _build_toast() -> void:
+	toast = PanelContainer.new()
+	toast.visible = false
+	toast.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var s := _style(Color(0.129, 0.106, 0.082, 0.97), Color(0.545, 0.416, 0.204, 1.0), 6)
+	s.content_margin_left = 10
+	s.content_margin_right = 10
+	s.content_margin_top = 4
+	s.content_margin_bottom = 4
+	toast.add_theme_stylebox_override("panel", s)
+	add_child(toast)
+	toast_label = _label("", 9, Color(0.93, 0.89, 0.82))
+	toast.add_child(toast_label)
+	toast_timer = Timer.new()
+	toast_timer.one_shot = true
+	toast_timer.wait_time = 2.6
+	toast_timer.timeout.connect(func(): toast.visible = false)
+	add_child(toast_timer)
+
+
+func _toast(text_value: String) -> void:
+	if toast == null or text_value == "":
+		return
+	toast_label.text = text_value
+	toast.visible = true
+	toast.reset_size()
+	# 落在浮动顶栏下面，别压住阶段芯片和天气卡。
+	toast.position = Vector2((896.0 - toast.size.x) * 0.5, 42)
+	toast_timer.start()
+
+
 func _tool_button(text_value: String, width: float) -> Button:
 	var b := Button.new()
 	b.text = text_value
@@ -1001,7 +1040,7 @@ func _ai_turn() -> void:
 		return
 	var rep: String = ai.report()
 	if rep != "":
-		_show_message("%s 行动" % state.side_name(ai_side), rep)
+		_toast("%s · %s" % [state.side_name(ai_side), rep])
 
 
 func _update_action_context() -> void:

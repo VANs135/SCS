@@ -93,5 +93,44 @@ func _run() -> void:
 	AppSettings.load_settings()
 	check("reset restores the defaults", AppSettings.ui_scale, 1.0)
 
+	# 联机大厅：房号/房名/两席，空席位用 AI 或本机玩家补位后由房主开局。
+	var LobbyRoomData = load("res://scripts/net/lobby.gd")
+	LobbyRoomData.clear_rooms()
+	home._goto("multi")
+	check("multi page opens", home.page, "multi")
+	home._goto("lobby")
+	check("lobby page opens", home.page, "lobby")
+	check("lobby starts with no rooms", LobbyRoomData.rooms.size(), 0)
+
+	home.room_name_input = "第 11 回合"
+	home.lobby_seat = "axis"
+	home._create_room()
+	check("creating a room enters it", home.page, "room")
+	check("room registered in the hall", LobbyRoomData.rooms.size(), 1)
+	check("room name kept", home.room.room_name, "第 11 回合")
+	check("room code is six digits", home.room.code.length(), 6)
+	check("host seat kept", home.room.host_seat, "axis")
+	check("guest seat is the other side", home.room.guest_seat(), "soviet")
+	check("seat starts empty", home.room.seat_filled(), false)
+	home._start_from_room(home.room)
+	check("empty room cannot start", home.page, "room")
+
+	home._fill_seat("ai")
+	check("ai fills the guest seat", home.room.guest_label(), "AI")
+	check("ai seat makes it pve", home.room.mode(), "PVE")
+	home._start_from_room(home.room)
+	check("filled room opens the work pick", home.page, "works")
+	check("room mode carried over", home.mode_name, "PVE")
+	check("host plays the side they took", home.player_side, "axis")
+	check("work pick returns to the room", home._mode_back_page(), "room")
+
+	home.room.guest_kind = "local"
+	check("local seat makes it pvp", home.room.mode(), "PVP")
+	home._leave_room(home.room)
+	check("leaving returns to the hall", home.page, "lobby")
+	check("room removed from the hall", LobbyRoomData.rooms.size(), 0)
+	check("no room left", home.room, null)
+	LobbyRoomData.clear_rooms()
+
 	print("FAILS ", fails)
 	quit(1 if fails > 0 else 0)

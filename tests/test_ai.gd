@@ -79,9 +79,11 @@ func _run() -> void:
 		player_shift == 0 or int(app.ai.counts["combat"]) + int(app.ai.counts["overrun"]) > 0, true)
 	check("ai did something worth reporting", app.ai.report() != "", true)
 	check("report names the actions", app.ai.report().contains("移动"), true)
-	check("report comes back as a window", app.dialog.visible, true)
-	check("report window names the side", app.dialog_title.text.contains("德军"), true)
-	app.dialog.visible = false
+	check("report shows as a line, not a window", app.dialog.visible, false)
+	check("report line is on screen", app.toast.visible, true)
+	check("report line names the side", app.toast_label.text.contains("德军"), true)
+	check("report line names the actions", app.toast_label.text.contains("移动"), true)
+	app.toast.visible = false
 
 	# The end button must not let the player end an AI phase by hand.
 	check("player can end their own phase", app.end_button.disabled, false)
