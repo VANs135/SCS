@@ -3,6 +3,7 @@ extends PanelContainer
 
 signal action_pressed(action: String)
 signal unit_pressed(uid: String)
+signal fire_pressed
 
 const C_BG := Color(0.098, 0.082, 0.063, 0.98)
 const C_PANEL := Color(0.129, 0.106, 0.082, 0.98)
@@ -299,12 +300,12 @@ func _unit_row(uid: String, selected: bool, disabled: bool = false) -> void:
 		stats += "  ·  OOS"
 	v.add_child(_label(stats, 8, C_DIM if disabled else C_MUTED))
 	var mark := Label.new()
-	mark.text = "→" if barrage_target != "" else ("✓" if selected else "○")
+	mark.text = "✓" if selected else "○"
 	mark.custom_minimum_size = Vector2(18, 28)
 	mark.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	mark.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	mark.add_theme_font_size_override("font_size", 12)
-	mark.add_theme_color_override("font_color", C_AMBER if selected or barrage_target != "" else C_DIM)
+	mark.add_theme_color_override("font_color", C_AMBER if selected else C_DIM)
 	h.add_child(mark)
 	for child in b.find_children("*", "Control", true, false):
 		(child as Control).mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -346,7 +347,29 @@ func _rebuild_barrage() -> void:
 	else:
 		for uid in barrage_candidates:
 			_unit_row(uid, uid == barrage_unit, false)
+	_fire_button(barrage_unit != "")
 	reset_size()
+
+
+## The selected artillery only arms the shot; this button fires it. Keeping the
+## two steps apart lets a stack fire several guns at the same target in a row.
+func _fire_button(enabled: bool) -> void:
+	var b := Button.new()
+	b.name = "炮击按钮"
+	b.text = "炮击  →" if enabled else "先选炮兵"
+	b.disabled = not enabled
+	b.focus_mode = Control.FOCUS_NONE
+	b.custom_minimum_size = Vector2(0, 28)
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.add_theme_font_size_override("font_size", 9)
+	b.add_theme_stylebox_override("normal", _style(C_ACCENT, Color(0.694, 0.329, 0.227), 6))
+	b.add_theme_stylebox_override("hover", _style(Color(0.56, 0.25, 0.16), Color(0.76, 0.38, 0.26), 6))
+	b.add_theme_stylebox_override("pressed", _style(Color(0.40, 0.17, 0.11), Color(0.694, 0.329, 0.227), 6))
+	b.add_theme_stylebox_override("disabled", _style(Color(0.14, 0.12, 0.10), C_INSET_LINE, 6))
+	b.add_theme_color_override("font_color", Color(0.95, 0.91, 0.85))
+	b.add_theme_color_override("font_disabled_color", C_DIM)
+	b.pressed.connect(func(): fire_pressed.emit())
+	body.add_child(b)
 
 
 func _target_label() -> String:

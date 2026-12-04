@@ -36,6 +36,13 @@ func _counter_thumbs(panel) -> int:
 	return n
 
 
+func _fire_button(node: Node):
+	for b in node.find_children("*", "Button", true, false):
+		if b.name == "炮击按钮":
+			return b
+	return null
+
+
 func _count_text_buttons(node: Node, texts: Array) -> int:
 	var n := 0
 	for b in node.find_children("*", "Button", true, false):
@@ -94,7 +101,17 @@ func _run() -> void:
 		check("barrage target selected", app.barrage_target, target)
 		check("barrage candidate listed", app.barrage_candidates.size() > 0, true)
 		check("barrage panel visible", app.panel.visible, true)
-		check("no barrage confirm button", _has_action_button(app.panel), false)
+		check("barrage fire button present", _fire_button(app.panel) != null, true)
+		check("fire button disabled until a gun is picked", _fire_button(app.panel).disabled, true)
+		var gun := str(app.barrage_candidates[0])
+		var shots_before := int(app.state.barrage.counts.get(target, 0))
+		app._on_panel_unit(gun)
+		check("picking a gun does not fire", int(app.state.barrage.counts.get(target, 0)), shots_before)
+		check("picking a gun arms the shot", app.barrage_unit, gun)
+		check("fire button enabled after pick", _fire_button(app.panel).disabled, false)
+		app._resolve_barrage()
+		check("fire button resolves the barrage",
+			int(app.state.barrage.counts.get(target, 0)) > shots_before, true)
 
 	app._start_air_mode()
 	check("air chip enters air mode", app._air_mode, true)
@@ -113,11 +130,16 @@ func _run() -> void:
 		func(n): return n.offset_bottom == -38).size(), 0)
 	check("no zoom buttons", _count_text_buttons(app, ["＋", "−"]), 0)
 	check("tool bar sits bottom right", app.tool_bar.get_global_rect().position.x > 500.0, true)
-	check("status pill shows the side", app.status_label.text.contains("苏军"), true)
-	app.game_mode = "SOLO"
-	app._refresh()
-	check("status pill shows the mode", app.status_label.text.contains("SOLO"), true)
-	app.game_mode = ""
+	check("bottom status strip removed", app.get("status_label"), null)
+	check("no barrage chip in the top bar", app.find_children("*", "Label", true, false).filter(
+		func(l): return str(l.text).begins_with("◎")).size(), 0)
+	check("air chip stays a button", app.air_chip_label.text.begins_with("✈"), true)
+	check("weather chip carries the weather icon", app.weather_label.text, "❄")
+	app._show_weather()
+	check("weather card opens", app.weather_popup.visible, true)
+	check("weather card lists the effect lines", app.weather_body.get_child_count() >= 3, true)
+	app._hide_weather()
+	check("weather card closes", app.weather_popup.visible, false)
 
 	check("zoc overlay starts hidden", app.board.overlay_zoc.is_empty(), true)
 	app._toggle_overlay("zoc")

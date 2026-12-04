@@ -20,8 +20,10 @@ signal exit_to_menu
 var top_bar: PanelContainer
 var menu_chip: PanelContainer
 var tool_bar: PanelContainer
-var status_pill: PanelContainer
-var status_label: Label
+var weather_chip: PanelContainer
+var weather_label: Label
+var weather_popup: PanelContainer
+var weather_body: VBoxContainer
 var odds_pill: PanelContainer
 var mode_banner: PanelContainer
 var mode_banner_label: Label
@@ -31,12 +33,15 @@ var phase_chip: PanelContainer
 var phase_chip_label: Label
 var air_chip: PanelContainer
 var air_chip_label: Label
-var barrage_chip_label: Label
 var odds_label: Label
 var toggle_zone: Button
 var toggle_vp: Button
 var toggle_supply: Button
 var end_button: Button
+
+var _weather_timer: Timer
+var _weather_hold: Timer
+var _weather_held := false
 
 ## Board overlays the player can switch on/off from the tool bar.
 var show_zoc := false
@@ -76,7 +81,7 @@ func _ready() -> void:
 	_build_menu_chip()
 	_build_mode_banner()
 	_build_panel()
-	_build_status()
+	_build_weather()
 	_build_tools()
 	_build_dialog()
 
@@ -100,6 +105,7 @@ func _ready() -> void:
 	panel.setup(state, counters)
 	panel.action_pressed.connect(_on_action)
 	panel.unit_pressed.connect(_on_panel_unit)
+	panel.fire_pressed.connect(_resolve_barrage)
 	var start := _start_hex()
 	if start != "":
 		_select_hex(start, false)
@@ -238,7 +244,14 @@ func _build_top_bar() -> void:
 
 	var weather := _chip("☀", 28, Color(0.85, 0.64, 0.29))
 	(weather["label"] as Label).add_theme_font_size_override("font_size", 12)
-	h.add_child(weather["panel"])
+	weather_label = weather["label"]
+	weather_chip = weather["panel"]
+	weather_chip.mouse_filter = Control.MOUSE_FILTER_STOP
+	weather_chip.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	weather_chip.gui_input.connect(_on_weather_chip_input)
+	weather_chip.mouse_entered.connect(_show_weather)
+	weather_chip.mouse_exited.connect(_hide_weather)
+	h.add_child(weather_chip)
 
 	var turn := _chip("第 11 / 14 回合", 92, Color(0.93, 0.89, 0.82))
 	turn_label = turn["label"]
@@ -274,9 +287,6 @@ func _build_top_bar() -> void:
 	air_chip.gui_input.connect(_on_air_chip_input)
 	h.add_child(air_chip)
 	air_chip_label = air["label"]
-	var barrage := _chip("◎ ∞", 54, Color(0.60, 0.55, 0.46))
-	h.add_child(barrage["panel"])
-	barrage_chip_label = barrage["label"]
 
 
 func _top_style() -> StyleBoxFlat:
@@ -372,31 +382,142 @@ func _build_panel() -> void:
 	add_child(panel)
 
 
-func _build_status() -> void:
-	status_pill = PanelContainer.new()
-	status_pill.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
-	status_pill.offset_left = 10
-	status_pill.offset_top = -30
-	status_pill.offset_right = 300
-	status_pill.offset_bottom = -8
-	status_pill.add_theme_stylebox_override("panel", _tool_style())
-	add_child(status_pill)
-	status_label = _label("", 8, Color(0.60, 0.55, 0.46))
-	status_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	status_pill.add_child(status_label)
+## The ☀ chip carries the weather: hovering it (desktop) or long pressing it
+## (touch) opens a small card with the weather and the rules it switches on.
+func _build_weather() -> void:
+	weather_popup = PanelContainer.new()
+	weather_popup.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	weather_popup.offset_left = -260
+	weather_popup.offset_top = 46
+	weather_popup.offset_right = -10
+	weather_popup.add_theme_stylebox_override("panel", _weather_style())
+	weather_popup.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	weather_popup.visible = false
+	add_child(weather_popup)
+
+	weather_body = VBoxContainer.new()
+	weather_body.add_theme_constant_override("separation", 3)
+	weather_body.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	weather_popup.add_child(weather_body)
+
+	_weather_timer = Timer.new()
+	_weather_timer.one_shot = true
+	_weather_timer.wait_time = 6.0
+	_weather_timer.timeout.connect(_hide_weather)
+	add_child(_weather_timer)
+
+	_weather_hold = Timer.new()
+	_weather_hold.one_shot = true
+	_weather_hold.wait_time = 0.45
+	_weather_hold.timeout.connect(func():
+		_weather_held = true
+		_show_weather())
+	add_child(_weather_hold)
 
 	odds_pill = PanelContainer.new()
 	odds_pill.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
 	odds_pill.offset_left = 10
-	odds_pill.offset_top = -56
+	odds_pill.offset_top = -38
 	odds_pill.offset_right = 470
-	odds_pill.offset_bottom = -34
+	odds_pill.offset_bottom = -16
 	odds_pill.add_theme_stylebox_override("panel", _tool_style())
 	odds_pill.visible = false
 	add_child(odds_pill)
 	odds_label = _label("", 8, Color(0.95, 0.78, 0.36))
 	odds_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	odds_pill.add_child(odds_label)
+
+
+func _weather_style() -> StyleBoxFlat:
+	var s := StyleBoxFlat.new()
+	s.bg_color = Color(0.071, 0.059, 0.047, 0.97)
+	s.border_width_left = 1
+	s.border_width_right = 1
+	s.border_width_top = 1
+	s.border_width_bottom = 1
+	s.border_color = Color(0.267, 0.212, 0.133, 1.0)
+	s.corner_radius_top_left = 8
+	s.corner_radius_top_right = 8
+	s.corner_radius_bottom_left = 8
+	s.corner_radius_bottom_right = 8
+	s.content_margin_left = 9
+	s.content_margin_right = 9
+	s.content_margin_top = 7
+	s.content_margin_bottom = 8
+	return s
+
+
+func _on_weather_chip_input(event: InputEvent) -> void:
+	if event is InputEventScreenTouch:
+		var st := event as InputEventScreenTouch
+		if st.pressed:
+			_weather_held = false
+			_weather_hold.start()
+		else:
+			_weather_hold.stop()
+			if not _weather_held:
+				_show_weather()
+			_weather_held = false
+	elif event is InputEventMouseButton:
+		var mb := event as InputEventMouseButton
+		if mb.button_index == MOUSE_BUTTON_LEFT and mb.pressed:
+			_show_weather()
+
+
+func _show_weather() -> void:
+	if state == null:
+		return
+	_fill_weather()
+	weather_popup.visible = true
+	_weather_timer.start()
+
+
+func _hide_weather() -> void:
+	weather_popup.visible = false
+	_weather_timer.stop()
+
+
+func _fill_weather() -> void:
+	for c in weather_body.get_children():
+		c.queue_free()
+	var title := _label("%s · 第 %d 回合" % [state.weather_name(), state.turn], 9,
+		Color(0.85, 0.64, 0.29))
+	weather_body.add_child(title)
+	for line in _weather_lines():
+		var l := _label(line, 8, Color(0.73, 0.68, 0.60))
+		l.autowrap_mode = TextServer.AUTOWRAP_OFF
+		l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		weather_body.add_child(l)
+
+
+## What the current weather switches on in this work. Kept in one place so the
+## card cannot drift away from the profile hooks that actually apply them.
+func _weather_lines() -> Array:
+	match state.weather:
+		"freeze":
+			return [
+				"大河封冻 · 渡河 2 MP，可跨河攻击（×0.5）",
+				"轴心装甲 / 侦察 攻防 ×0.5",
+				"炮击上限掷骰 · 空袭不限",
+			]
+		"mud":
+			return [
+				"摩托化部队攻防 ×0.5 · 撤退只退 1 格",
+				"无扩张阶段 · 不得突击",
+				"小河流 +2 MP · 空袭每方 1 次 · 炮击上限掷骰",
+			]
+		_:
+			return ["无天气修正 · 地形按 TEC 常规结算"]
+
+
+func _weather_icon() -> String:
+	match state.weather:
+		"freeze":
+			return "❄"
+		"mud":
+			return "☂"
+		_:
+			return "☀"
 
 
 func _tool_style() -> StyleBoxFlat:
@@ -741,8 +862,12 @@ func _select_barrage_target(hx: String) -> void:
 
 func _on_panel_unit(uid: String) -> void:
 	if barrage_target != "":
+		# Picking an artillery only arms it; the player fires with the button
+		# at the bottom of the panel (multi-artillery targets fire one by one).
+		if not barrage_candidates.has(uid):
+			return
 		barrage_unit = uid
-		_resolve_barrage()
+		_refresh()
 		return
 	if not selected_units.has(uid):
 		return
@@ -870,8 +995,10 @@ func _resolve_overrun_target(hx: String) -> void:
 
 
 func _resolve_barrage() -> void:
-	if barrage_unit == "" or barrage_target == "":
-		_show_message("无可炮击单位", "目标格没有可用的炮兵。")
+	if barrage_target == "":
+		return
+	if barrage_unit == "":
+		_show_message("未选炮兵", "先在左侧列表里点一门可炮击的炮兵，再按「炮击」。")
 		return
 	var target := barrage_target
 	var d: Dictionary = state.resolve_barrage(barrage_unit, target)
@@ -948,8 +1075,9 @@ func _refresh() -> void:
 			Color(0.93, 0.89, 0.96) if _air_mode else Color(0.60, 0.55, 0.46))
 		air_chip.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND \
 			if _air_mode or state.air_remaining(state.active_side) > 0 else Control.CURSOR_ARROW
-	var cap := state.artillery_cap_for(state.active_side)
-	barrage_chip_label.text = "◎ ∞" if cap >= 999 else "◎ %d" % cap
+	weather_label.text = _weather_icon()
+	if weather_popup.visible:
+		_fill_weather()
 	if mode_banner != null:
 		mode_banner.visible = _air_mode
 	board.show_vp = show_vp
@@ -968,11 +1096,6 @@ func _refresh() -> void:
 		panel.set_context(selected_hex, selected_units, selected_unit, stack_expanded)
 	else:
 		panel.visible = false
-	var side := state.side_name(state.active_side)
-	status_label.text = "%s · %s · %s" % [side, state.weather_name(),
-		selected_hex if selected_hex != "" else "—"]
-	if game_mode != "":
-		status_label.text += " · " + game_mode
 	if _combat_previews.is_empty():
 		odds_label.text = ""
 		odds_pill.visible = false
