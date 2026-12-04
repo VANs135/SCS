@@ -149,11 +149,32 @@ func _run() -> void:
 	check("weather card closes", app.weather_popup.visible, false)
 
 	check("zoc overlay starts hidden", app.board.overlay_zoc.is_empty(), true)
+	check("zoc alt overlay starts hidden", app.board.overlay_zoc_alt.is_empty(), true)
 	app._toggle_overlay("zoc")
-	check("zoc toggle paints enemy zoc", app.board.overlay_zoc.size() > 0, true)
+	check("zoc toggle paints axis control area", app.board.overlay_zoc.size() > 0, true)
+	check("zoc toggle paints soviet control area", app.board.overlay_zoc_alt.size() > 0, true)
+	check("control areas are separate layers",
+		app.board.overlay_zoc != app.board.overlay_zoc_alt, true)
+	# 控制区是算出来的：DG 的单位不再投送控制区，撤掉 DG 又回来。
+	var axis_before: int = app.state.zoc_hexes("axis").size()
+	var axis_dged: Array = []
+	for uid in app.state.unit_state:
+		if app.state.unit_side(str(uid)) == "axis" and app.state.is_alive(str(uid)):
+			app.state.unit_state[uid]["dg"] = true
+			axis_dged.append(uid)
+	app._refresh()
+	var axis_after: int = app.state.zoc_hexes("axis").size()
+	check("DG strips the axis control area", axis_after < axis_before, true)
+	check("DG redraws the axis layer", app.board.overlay_zoc.size() < axis_before, true)
+	for uid in axis_dged:
+		app.state.unit_state[uid]["dg"] = false
+	app._refresh()
+	check("clearing DG gives the control area back",
+		app.state.zoc_hexes("axis").size(), axis_before)
 	check("zoc toggle keeps state", app.show_zoc, true)
 	app._toggle_overlay("zoc")
 	check("zoc toggle clears again", app.board.overlay_zoc.is_empty(), true)
+	check("zoc alt toggle clears again", app.board.overlay_zoc_alt.is_empty(), true)
 
 	check("vp markers start visible", app.board.show_vp, true)
 	app._toggle_overlay("vp")

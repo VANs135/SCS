@@ -28,6 +28,7 @@ var mode_group := "solo"
 var mode_name := ""
 var work_id := ""
 var scenario_id := ""
+var selected_scenario := ""   # 剧本页里高亮的那一个，开局才写进 scenario_id
 ## PVE：玩家执的一方，AI 自动执另一方。
 var player_side := "soviet"
 ## 联机大厅：当前所在房间、建房时选的席位、是否从房间进入剧本流程。
@@ -439,62 +440,157 @@ func _select_work(id: String) -> void:
 	if w.is_empty() or not bool(w.get("playable", false)):
 		return
 	work_id = id
+	var scens: Array = w.get("scenarios", [])
+	selected_scenario = ""
+	if not scens.is_empty():
+		selected_scenario = str((scens[0] as Dictionary).get("id", ""))
 	page = "scenarios"
 	_render()
 
 
 # ------------------------------------------------------------------ scenarios
+## 剧本选择：左边剧本列表，右边本剧本的简报（回合段、天气、先手、兵力、空袭、
+## VP 目标表、胜负阈值）。数据全部来自剧本 JSON，简报里不写规则说明。
 func _render_scenarios() -> void:
 	var w := _work_by_id(work_id)
 	var work_name := str(w.get("nameZh", w.get("name", "")))
 	_header("选择剧本", "works", work_name)
 	var scens: Array = w.get("scenarios", [])
-	_hint("%s · %d 个剧本" % [work_name, scens.size()], Vector2(10, 46), 500.0)
+	if selected_scenario == "" and not scens.is_empty():
+		selected_scenario = str((scens[0] as Dictionary).get("id", ""))
+	_hint("%s · %d 个剧本" % [work_name, scens.size()], Vector2(56, 52), 500.0)
 
-	var scroll := ScrollContainer.new()
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	_add(page_root, scroll, Vector2(56, 84), Vector2(784, 268))
-	var list := VBoxContainer.new()
-	list.add_theme_constant_override("separation", 10)
-	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.add_child(list)
+	var list_panel := _panel(page_root, Vector2(56, 76), Vector2(268, 272), _style(C_CARD, C_LINE, 7))
+	if scens.is_empty():
+		_add(list_panel, _label("此作品没有剧本", 9, C_DIM), Vector2(14, 14), Vector2(240, 16))
+	else:
+		var scroll := ScrollContainer.new()
+		scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		_add(list_panel, scroll, Vector2(8, 8), Vector2(252, 256))
+		var list := VBoxContainer.new()
+		list.add_theme_constant_override("separation", 6)
+		list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		scroll.add_child(list)
+		for s in scens:
+			_scenario_row(list, s)
 
+	var pick := _scenario_by_id(scens, selected_scenario)
+	_scenario_brief(Vector2(340, 76), Vector2(500, 272), pick)
+
+	var bands_text := _bands_text(pick)
+	if bands_text != "":
+		_add(page_root, _label(bands_text, 8, C_MUTED), Vector2(56, 362), Vector2(640, 16))
+
+	var ready := not pick.is_empty()
+	var go := _panel(page_root, Vector2(716, 356), Vector2(124, 30),
+		_style(C_GREEN if ready else C_INSET, C_GREEN_LINE if ready else C_LINE, 5))
+	var go_label := _label("开始游戏 →", 9.5, Color(0.92, 0.95, 0.89) if ready else C_DIM)
+	go_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_add(go, go_label, Vector2.ZERO, go.size)
+	if ready:
+		_hit(go, func(): _start_game(work_id, selected_scenario))
+
+
+func _scenario_by_id(scens: Array, sid: String) -> Dictionary:
 	for s in scens:
-		_scenario_card(list, s)
-	_add(page_root, _label("选中剧本后直接进入盘面", 8, C_DIM),
-		Vector2(10, 392), Vector2(400, 14))
+		if str((s as Dictionary).get("id", "")) == sid:
+			return s
+	return {}
 
 
-func _scenario_card(parent: Control, s: Dictionary) -> void:
+func _scenario_row(parent: Control, s: Dictionary) -> void:
+	var sid := str(s.get("id", ""))
+	var on: bool = sid == selected_scenario
 	var card := Panel.new()
-	card.custom_minimum_size = Vector2(768, 84)
-	card.add_theme_stylebox_override("panel", _style(C_CARD, C_AMBER, 7))
+	card.custom_minimum_size = Vector2(238, 58)
+	card.add_theme_stylebox_override("panel",
+		_style(C_CARD2 if on else C_INSET, C_AMBER if on else C_LINE, 6))
 	card.mouse_filter = Control.MOUSE_FILTER_STOP
 	card.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	parent.add_child(card)
-	var sid := str(s.get("id", ""))
 	var accent := ColorRect.new()
-	accent.color = C_AMBER
+	accent.color = C_AMBER if on else C_DIM
 	accent.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_add(card, accent, Vector2.ZERO, Vector2(3, 84))
+	_add(card, accent, Vector2.ZERO, Vector2(3, 58))
 
-	_add(card, _label(sid, 15, C_AMBER), Vector2(18, 12), Vector2(64, 24))
-	_add(card, _label(str(s.get("name", "")), 13, C_TEXT), Vector2(80, 10), Vector2(520, 22))
-	_add(card, _label(str(s.get("nameZh", "")), 9, C_MUTED), Vector2(80, 34), Vector2(520, 16))
-	var first := int(s.get("firstTurn", 1))
-	var last := int(s.get("lastTurn", 1))
+	_add(card, _label(sid, 9.5, C_AMBER if on else C_MUTED), Vector2(12, 6), Vector2(40, 14))
+	_add(card, _label(str(s.get("name", "")), 9, C_TEXT), Vector2(12, 22), Vector2(218, 14))
+	_add(card, _label(str(s.get("nameZh", "")), 8, C_MUTED), Vector2(12, 38), Vector2(150, 14))
+	var turn_text := "%d–%d" % [int(s.get("firstTurn", 1)), int(s.get("lastTurn", 1))]
+	var turns := _label(turn_text, 7.5, C_DIM)
+	turns.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_add(card, turns, Vector2(160, 38), Vector2(70, 14))
+	_hit(card, func():
+		selected_scenario = sid
+		_render())
+
+
+func _scenario_brief(pos: Vector2, sz: Vector2, s: Dictionary) -> void:
+	var panel := _panel(page_root, pos, sz, _style(C_CARD, C_LINE, 7))
+	if s.is_empty():
+		_add(panel, _label("没有剧本数据", 9, C_DIM), Vector2(18, 14), Vector2(240, 16))
+		return
+
+	_add(panel, _label(str(s.get("id", "")), 17, C_AMBER), Vector2(18, 10), Vector2(56, 24))
+	_add(panel, _label(str(s.get("name", "")), 11.5, C_TEXT), Vector2(72, 12), Vector2(400, 18))
+	_add(panel, _label(str(s.get("nameZh", "")), 8.5, C_MUTED), Vector2(72, 31), Vector2(300, 14))
 	var meta := "第 %d–%d 回合 · %d 回合 · %s · %s先手" % [
-		first, last, maxi(1, last - first + 1),
+		int(s.get("firstTurn", 1)), int(s.get("lastTurn", 1)),
+		maxi(1, int(s.get("lastTurn", 1)) - int(s.get("firstTurn", 1)) + 1),
 		WorkCatalog.weather_name(str(s.get("weather", ""))),
 		WorkCatalog.side_name(work_id, str(s.get("initiative", "")))]
-	_add(card, _label(meta, 8.5, C_MUTED), Vector2(80, 54), Vector2(520, 16))
+	_add(panel, _label(meta, 8.5, C_MUTED), Vector2(18, 52), Vector2(440, 14))
 
-	var go := _panel(card, Vector2(626, 27), Vector2(126, 30), _style(C_GREEN, C_GREEN_LINE, 5))
-	var go_label := _label("开始游戏 →", 9.5, Color(0.92, 0.95, 0.89))
-	go_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_add(go, go_label, Vector2.ZERO, go.size)
-	_hit(go, func(): _start_game(work_id, sid))
-	_hit(card, func(): _start_game(work_id, sid))
+	var rule := ColorRect.new()
+	rule.color = C_LINE
+	rule.color.a = 0.55
+	rule.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_add(panel, rule, Vector2(18, 72), Vector2(464, 1))
+
+	var by: Dictionary = s.get("unitsBySide", {})
+	_add(panel, _label("兵力", 8, C_MUTED), Vector2(18, 82), Vector2(60, 12))
+	_add(panel, _label("德军 %d" % int(by.get("axis", 0)), 10, C_TEXT),
+		Vector2(18, 96), Vector2(120, 16))
+	_add(panel, _label("苏军 %d" % int(by.get("soviet", 0)), 10, C_TEXT),
+		Vector2(18, 114), Vector2(120, 16))
+	var reinf := int(s.get("reinforcements", 0))
+	_add(panel, _label("增援 %d 批" % reinf if reinf > 0 else "无增援", 8, C_DIM),
+		Vector2(18, 134), Vector2(140, 14))
+	var air: Dictionary = s.get("air", {})
+	_add(panel, _label("空袭", 8, C_MUTED), Vector2(18, 156), Vector2(60, 12))
+	_add(panel, _label("苏军 %d · 德军 %d" % [int(air.get("soviet", 0)), int(air.get("axis", 0))],
+		8.5, C_TEXT), Vector2(18, 170), Vector2(150, 14))
+	_add(panel, _label("VP 目标", 8, C_MUTED), Vector2(18, 192), Vector2(70, 12))
+	_add(panel, _label("%d 处 · 合计 %d VP" % [
+		(s.get("targets", []) as Array).size(), int(s.get("vpTotal", 0))], 8.5, C_AMBER),
+		Vector2(18, 206), Vector2(160, 14))
+
+	# VP 地点表：名称左、分值右。
+	_add(panel, _label("VP 地点", 8, C_MUTED), Vector2(200, 82), Vector2(120, 12))
+	var targets: Array = s.get("targets", [])
+	var y := 96.0
+	for t in targets:
+		var td: Dictionary = t
+		_add(panel, _label(str(td.get("name", "")), 7.8, C_TEXT), Vector2(200, y), Vector2(238, 12))
+		var vp := _label(str(int(td.get("vp", 0))), 7.8, C_AMBER)
+		vp.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		_add(panel, vp, Vector2(440, y), Vector2(40, 12))
+		y += 12.0
+		if y > 254.0:
+			break
+
+
+func _bands_text(s: Dictionary) -> String:
+	var bands: Array = s.get("bands", [])
+	if bands.is_empty():
+		return ""
+	var parts: Array[String] = []
+	for b in bands:
+		var bd: Dictionary = b
+		var mx := int(bd.get("max", 0))
+		var head := "其余" if mx >= 999 else "≤%d" % mx
+		parts.append("%s %s" % [head, str(bd.get("text", ""))])
+	return "VP 阈值：" + " · ".join(parts)
 
 
 # ------------------------------------------------------------------ settings

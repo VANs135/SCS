@@ -56,6 +56,31 @@ static func scenario(profile: WorkProfile, sid: String) -> Dictionary:
 	if not parsed is Dictionary:
 		return {}
 	var d: Dictionary = parsed
+	var units: Array = d.get("units", []) if d.get("units", []) is Array else []
+	var per_side := {}
+	for u in units:
+		if not u is Dictionary:
+			continue
+		var sd := str(u.get("side", ""))
+		per_side[sd] = int(per_side.get(sd, 0)) + 1
+	var victory: Dictionary = d.get("victory", {}) if d.get("victory", {}) is Dictionary else {}
+	var targets: Array = []
+	var vp_total := 0
+	for loc in victory.get("locations", []):
+		if not loc is Dictionary:
+			continue
+		targets.append({
+			"name": str(loc.get("name", "")),
+			"hexes": (loc.get("hexes", []) as Array).duplicate(),
+			"vp": int(loc.get("vp", 0)),
+			"enterVp": int(loc.get("enterVp", 0)),
+		})
+		vp_total += int(loc.get("vp", 0))
+	var bands: Array = []
+	for t in victory.get("thresholds", []):
+		if t is Dictionary:
+			bands.append({"max": int(t.get("max", 0)), "text": str(t.get("text", ""))})
+	var air: Dictionary = d.get("airStrikes", {}) if d.get("airStrikes", {}) is Dictionary else {}
 	return {
 		"id": str(d.get("scenarioId", sid)),
 		"name": str(d.get("name", "")),
@@ -64,6 +89,14 @@ static func scenario(profile: WorkProfile, sid: String) -> Dictionary:
 		"lastTurn": int(d.get("lastTurn", 1)),
 		"weather": str(d.get("weather", "")),
 		"initiative": str(d.get("initiative", "")),
+		# Briefing: what the picker shows before you start.
+		"unitsBySide": per_side,
+		"unitTotal": units.size(),
+		"reinforcements": (d.get("reinforcements", []) as Array).size(),
+		"targets": targets,
+		"vpTotal": vp_total,
+		"bands": bands,
+		"air": air,
 	}
 
 

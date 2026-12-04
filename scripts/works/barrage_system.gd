@@ -227,8 +227,13 @@ func _friendly_within(state, hx: String, side: String, radius: int) -> bool:
 
 
 func _apply_dg(state, hx: String, side: String) -> void:
+	var hit := false
 	for uid in state.enemy_units_at(hx, side):
 		state.unit_state[uid]["dg"] = true
+		hit = true
+	# DG units drop their control area, so the ZOC view has to be recomputed.
+	if hit and state.has_method("invalidate_zoc"):
+		state.invalidate_zoc()
 
 
 func _resolve_kill(state, hx: String, rule: Dictionary, label: String) -> Dictionary:

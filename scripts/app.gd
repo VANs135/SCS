@@ -1231,6 +1231,9 @@ func _ensure_phase_view() -> void:
 func _refresh() -> void:
 	if state == null:
 		return
+	# Every repaint is a fresh read of who still projects control: a barrage that
+	# DG'd a stack, a loss, a move or a supply check all land here first.
+	state.invalidate_zoc()
 	_ensure_phase_view()
 	turn_label.text = "第 %d / %d 回合" % [state.turn, int(state.scenario.get("lastTurn", 14))]
 	vp_label.text = "★ %d" % int(state.compute_vp()["vp"])
@@ -1253,6 +1256,7 @@ func _refresh() -> void:
 		mode_banner.visible = _air_mode
 	board.show_vp = show_vp
 	board.overlay_zoc = _zoc_overlay()
+	board.overlay_zoc_alt = _zoc_overlay_alt()
 	board.overlay_supply = _supply_overlay()
 	board.selected_hex = "" if barrage_target != "" else selected_hex
 	board.selected_units = selected_units.duplicate()
@@ -1281,14 +1285,43 @@ func _refresh() -> void:
 	end_button.disabled = state.game_over or _ai_running
 
 
-## Enemy ZOC for the moving side: the hexes that would cost +1 MP to enter.
+## Both control areas at once: each side's ZOC gets its own wash so you can see
+## where they meet. A DG / OOS / step-loss drops a unit out of `zoc_hexes()`, so
+## the same view shows the hole it leaves.
 func _zoc_overlay() -> Dictionary:
-	var out := {}
+	return _zoc_layers()["a"]
+
+
+func _zoc_overlay_alt() -> Dictionary:
+	return _zoc_layers()["b"]
+
+
+## One wash per side, coloured by who owns the hex. Axis/German keep the warm
+## red, Soviet/Allied the blue; anything else falls back to first/second side.
+func _zoc_layers() -> Dictionary:
+	var none := {"a": {}, "b": {}}
 	if not show_zoc or state == null:
-		return out
-	for hx in state.zoc_hexes(state.other_side(state.active_side)):
-		out[hx] = Color(0.78, 0.24, 0.16, 0.18)
-	return out
+		return none
+	var sides: Array = ["axis", "soviet"]
+	if state.profile != null:
+		var ids: Array = state.profile.side_ids()
+		if ids.size() >= 2:
+			sides = ids
+	var a := {}
+	for hx in state.zoc_hexes(str(sides[0])):
+		a[str(hx)] = _zoc_color(str(sides[0]), 0)
+	var b := {}
+	for hx in state.zoc_hexes(str(sides[1])):
+		b[str(hx)] = _zoc_color(str(sides[1]), 1)
+	return {"a": a, "b": b}
+
+
+func _zoc_color(side: String, idx: int) -> Color:
+	if side == "axis" or side == "german":
+		return Color(0.90, 0.34, 0.20, 0.11)
+	if side == "soviet" or side == "allied":
+		return Color(0.26, 0.55, 0.95, 0.11)
+	return Color(0.90, 0.34, 0.20, 0.11) if idx == 0 else Color(0.26, 0.55, 0.95, 0.11)
 
 
 ## Supply view: a light green wash over the traced supply net, green for the

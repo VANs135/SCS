@@ -17,8 +17,11 @@ var selection_color := Color(1.0, 0.82, 0.25)
 var highlights: Dictionary = {}  # hex -> Color
 var mode: String = "normal"
 
-## Player-switchable overlays pushed by the shell.
+## Player-switchable overlays pushed by the shell. Both control areas are shown
+## at once: `overlay_zoc` is the first side, `overlay_zoc_alt` the second, drawn
+## slightly inset so a hex held by both sides shows one wash inside the other.
 var overlay_zoc: Dictionary = {}
+var overlay_zoc_alt: Dictionary = {}
 var overlay_supply: Dictionary = {}
 var show_vp: bool = true
 
@@ -292,6 +295,21 @@ func pick_hex(pos: Vector2) -> String:
 	return ""
 
 
+func _draw_wash(hexes: Dictionary, ratio: float, view_rect: Rect2, ring: bool) -> void:
+	var r := 59.7 * _scale() * ratio
+	for hx in hexes:
+		if not state.hexes.has(hx):
+			continue
+		var h = state.hexes[hx]
+		var c := map_to_screen(Vector2(float(h["cx"]), float(h["cy"])))
+		if not view_rect.has_point(c):
+			continue
+		var col: Color = hexes[hx]
+		draw_colored_polygon(HexGrid.hex_corners(c, r), col)
+		if ring:
+			draw_polyline(HexGrid.hex_polyline(c, r), Color(col.r, col.g, col.b, 0.72), 1.8, true)
+
+
 func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, size), BOARD_BG)
 	if map_texture == null or state == null:
@@ -322,18 +340,8 @@ func _draw() -> void:
 			draw_polyline(HexGrid.hex_polyline(c, r), Color(1.0, 0.82, 0.25), 2.2, true)
 
 	# Player overlays (ZOC / supply) sit under the counters.
-	for hx in overlay_zoc:
-		if not state.hexes.has(hx):
-			continue
-		var hz = state.hexes[hx]
-		var cz := map_to_screen(Vector2(float(hz["cx"]), float(hz["cy"])))
-		if not view_rect.has_point(cz):
-			continue
-		var rz := 59.7 * s
-		var colz: Color = overlay_zoc[hx]
-		draw_colored_polygon(HexGrid.hex_corners(cz, rz * 0.97), colz)
-		draw_polyline(HexGrid.hex_polyline(cz, rz * 0.97),
-			Color(colz.r, colz.g, colz.b, 0.6), 1.2, true)
+	_draw_wash(overlay_zoc, 0.97, view_rect, true)
+	_draw_wash(overlay_zoc_alt, 0.85, view_rect, true)
 	for hx in overlay_supply:
 		if not state.hexes.has(hx):
 			continue

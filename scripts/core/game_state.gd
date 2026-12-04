@@ -529,6 +529,13 @@ func effective_barrage(uid: String) -> int:
 	return v
 
 
+## ZOC is derived from live units: lose a step below the printed-attack floor,
+## take a DG/OOS marker, or leave the map and the hexes stop being controlled.
+## Anything that touches a unit's hex, steps, DG or OOS must drop the cache.
+func invalidate_zoc() -> void:
+	_zoc_cache.clear()
+
+
 func has_zoc(uid: String) -> bool:
 	var need := series.zoc_requires_printed_attack() if series != null else 1
 	var dg_ok: bool = not is_dg(uid) or profile.dg_has_zoc()
@@ -752,6 +759,7 @@ func move_unit(uid: String, to_hx: String) -> bool:
 	st["mp_spent"] = float(st.get("mp_spent", 0.0)) + cost
 	st["moved"] = true
 	set_control(to_hx, unit_side(uid))
+	invalidate_zoc()
 	_log("%s 移动到 %s（花费 %.1f MP）" % [unit_name(uid), to_hx, cost])
 	return true
 
@@ -821,6 +829,7 @@ func move_stack(ids: Array, to_hx: String) -> bool:
 		st["mp_spent"] = float(st.get("mp_spent", 0.0)) + float(costs[uid])
 		st["moved"] = true
 	set_control(to_hx, side)
+	invalidate_zoc()
 	_log("%s 等 %d 个单位移动到 %s" % [unit_name(str(ids[0])), ids.size(), to_hx])
 	return true
 
@@ -1157,6 +1166,7 @@ func apply_loss(ids: Array, count: int, kind: String) -> void:
 			alive.erase(pick)
 		else:
 			unit_state[pick]["step_loss"] = true
+			invalidate_zoc()
 			_log("%s 减损（剩 %d 步）" % [unit_name(pick), 1])
 
 
@@ -1165,6 +1175,7 @@ func eliminate_unit(uid: String) -> void:
 		return
 	unit_state[uid]["eliminated"] = true
 	unit_state[uid]["hex"] = ""
+	invalidate_zoc()
 	eliminated.append({
 		"side": unit_side(uid),
 		"id": uid,
@@ -1268,6 +1279,7 @@ func _retreat_one(uid: String, from_hx: String, steps: int, hits = null) -> void
 		cur = best
 		unit_state[uid]["hex"] = cur
 		set_control(cur, unit_side(uid))
+		invalidate_zoc()
 		if is_enemy_zoc(cur, unit_side(uid)):
 			if hits == null:
 				apply_loss([uid], 1, "defense")
@@ -1314,6 +1326,7 @@ func advance_after_combat(target_hx: String, attacker_ids: Array, retreat_steps:
 					set_control(target_hx, unit_side(uid))
 	if moved.is_empty():
 		return
+	invalidate_zoc()
 	_log("%s 战后推进进入 %s" % [unit_name(moved[0]), target_hx])
 	# SCS 10.0: only exploiting units may advance more than one hex, and only up
 	# to the number of hexes in the defender's retreat result.
@@ -1343,6 +1356,7 @@ func advance_after_combat(target_hx: String, attacker_ids: Array, retreat_steps:
 				break
 			unit_state[uid]["hex"] = nxt
 			set_control(nxt, unit_side(uid))
+			invalidate_zoc()
 			cur = nxt
 
 
@@ -1472,6 +1486,7 @@ func compute_supply(side: String) -> void:
 		unit_state[uid]["oos"] = not ok
 		if not ok:
 			oos += 1
+	invalidate_zoc()
 	_log("%s 补给检查：%d 个单位断补" % [side_name(side), oos])
 
 
@@ -1480,6 +1495,7 @@ func clear_dg(side: String) -> void:
 		if not is_alive(uid) or unit_side(uid) != side:
 			continue
 		unit_state[uid]["dg"] = false
+	invalidate_zoc()
 
 
 func cleanup(side: String) -> void:
@@ -1510,6 +1526,7 @@ func _apply_overstack_ids(side: String, ids: Array, context: String) -> void:
 	if effect == "dg":
 		for uid in ids:
 			unit_state[uid]["dg"] = true
+		invalidate_zoc()
 		_log("%s 在 %s 超堆叠（%d），整堆 DG" % [side_name(side), hx, ids.size()])
 		return
 	if effect == "destroy":
