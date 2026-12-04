@@ -17,6 +17,7 @@ const C_SOVIET := Color(0.63, 0.29, 0.22, 1.0)
 const C_AXIS := Color(0.42, 0.44, 0.35, 1.0)
 
 var state
+var counter_textures: Dictionary = {}
 var selected_hex := ""
 var selected_units: Array = []
 var selected_unit := ""
@@ -29,8 +30,9 @@ var mode := "normal"
 var content: VBoxContainer
 
 
-func setup(game_state) -> void:
+func setup(game_state, counters: Dictionary = {}) -> void:
 	state = game_state
+	counter_textures = counters
 	var s := StyleBoxFlat.new()
 	s.bg_color = C_BG
 	s.border_width_left = 1
@@ -126,6 +128,56 @@ func _header(title: String, subtitle: String) -> void:
 	content.add_child(line)
 
 
+func _counter_texture(uid: String) -> Texture2D:
+	if state == null or state.unit_def(uid).is_empty():
+		return null
+	var def: Dictionary = state.unit_def(uid)
+	if bool(state.unit_state.get(uid, {}).get("step_loss", false)):
+		var back := str(def.get("back_image", "")).get_basename()
+		if back != "" and counter_textures.has(back):
+			return counter_textures[back] as Texture2D
+	var front := str(def.get("image", "")).get_basename()
+	return counter_textures.get(front, null) as Texture2D
+
+
+func _add_counter_thumb(h: HBoxContainer, uid: String, side: String) -> void:
+	var tex := _counter_texture(uid)
+	if tex == null:
+		var badge := Label.new()
+		badge.text = "%d-%d" % [state.printed_attack(uid), state.printed_defense(uid)]
+		badge.custom_minimum_size = Vector2(36, 36)
+		badge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		badge.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		badge.add_theme_font_size_override("font_size", 9)
+		badge.add_theme_color_override("font_color", Color(0.97, 0.91, 0.80))
+		var bs := _style(C_SOVIET if side == "soviet" else C_AXIS, Color(0.72, 0.56, 0.35), 3)
+		bs.content_margin_left = 2
+		bs.content_margin_right = 2
+		badge.add_theme_stylebox_override("normal", bs)
+		h.add_child(badge)
+		return
+	var frame := PanelContainer.new()
+	frame.custom_minimum_size = Vector2(36, 36)
+	frame.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var fs := _style(Color(0.06, 0.05, 0.04, 0.95),
+		C_SOVIET if side == "soviet" else C_AXIS, 3)
+	fs.content_margin_left = 1
+	fs.content_margin_right = 1
+	fs.content_margin_top = 1
+	fs.content_margin_bottom = 1
+	frame.add_theme_stylebox_override("panel", fs)
+	var pic := TextureRect.new()
+	pic.texture = tex
+	pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	pic.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	frame.add_child(pic)
+	h.add_child(frame)
+
+
 func _unit_row(uid: String, selected: bool, disabled: bool = false) -> void:
 	var b := PanelContainer.new()
 	b.add_theme_stylebox_override("panel", _style(
@@ -144,18 +196,7 @@ func _unit_row(uid: String, selected: bool, disabled: bool = false) -> void:
 	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	b.add_child(h)
 	var side := str(state.unit_side(uid))
-	var badge := Label.new()
-	badge.text = "%d-%d" % [state.printed_attack(uid), state.printed_defense(uid)]
-	badge.custom_minimum_size = Vector2(30, 28)
-	badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	badge.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	badge.add_theme_font_size_override("font_size", 9)
-	badge.add_theme_color_override("font_color", Color(0.97, 0.91, 0.80))
-	var bs := _style(C_SOVIET if side == "soviet" else C_AXIS, Color(0.72, 0.56, 0.35), 3)
-	bs.content_margin_left = 2
-	bs.content_margin_right = 2
-	badge.add_theme_stylebox_override("normal", bs)
-	h.add_child(badge)
+	_add_counter_thumb(h, uid, side)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 0)
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL

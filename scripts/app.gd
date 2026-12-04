@@ -65,10 +65,11 @@ func _ready() -> void:
 	if not state.load_all():
 		_show_message("数据加载失败", "检查当前作品目录下的 JSON 是否完整。")
 		return
-	board.setup(state, _load_texture("res://assets/map/rostov.png", 4096), _load_counters())
+	var counters := _load_counters()
+	board.setup(state, _load_texture("res://assets/map/rostov.png", 4096), counters)
 	board.hex_clicked.connect(_on_hex_clicked)
 	board.hex_double_clicked.connect(_on_hex_double_clicked)
-	panel.setup(state)
+	panel.setup(state, counters)
 	panel.action_pressed.connect(_on_action)
 	panel.unit_pressed.connect(_on_panel_unit)
 	title_label.text = "SCS · ROSTOV '41"

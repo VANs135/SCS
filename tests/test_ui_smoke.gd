@@ -33,6 +33,14 @@ func _unit_rows(panel) -> int:
 	return n
 
 
+func _counter_thumbs(panel) -> int:
+	var n := 0
+	for c in panel.content.get_children():
+		if c is PanelContainer:
+			n += c.find_children("*", "TextureRect", true, false).size()
+	return n
+
+
 func _run() -> void:
 	var packed = load("res://main.tscn")
 	var app = packed.instantiate()
@@ -49,6 +57,7 @@ func _run() -> void:
 	check("expanded panel visible", app.panel.visible, true)
 	check("no action buttons in stack panel", _has_action_button(app.panel), false)
 	check("stack panel lists all units", _unit_rows(app.panel), 3)
+	check("stack rows show counter art", _counter_thumbs(app.panel), 3)
 
 	app.state.phase = GameState.Phase.COMBAT
 	app.state.active_side = "soviet"
