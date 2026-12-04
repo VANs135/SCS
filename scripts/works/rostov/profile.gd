@@ -221,6 +221,13 @@ func barrage_requires_spotter(_side: String) -> bool:
 	return true
 
 
+## ROS-1.6e also requires all barrages on a target to be declared before the
+## first resolves. The v0 UI still fires one by one, so keep the gate off until
+## the Rostov barrage-planning flow exists.
+func barrage_declaration_required() -> bool:
+	return false
+
+
 ## ROS-1.6: the work's barrage table is the SCS-style rating-2 model.
 func _rating_minus_two(rating: int, roll: int, mod: int) -> Dictionary:
 	var modified := roll + mod

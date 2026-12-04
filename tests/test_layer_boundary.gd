@@ -114,6 +114,7 @@ func _init() -> void:
 	var r_step: Dictionary = r.barrage_result({}, 4, 2, 0)
 	check("rostov barrage DG", [r_dg["dg"], r_dg["step"]], [true, false])
 	check("rostov barrage step", [r_step["dg"], r_step["step"]], [true, true])
+	check("rostov declaration ui pending", r.barrage_declaration_required(), false)
 
 	var i := InsProfile.new()
 	check("ins sides", i.side_ids(), ["allied", "german"])
