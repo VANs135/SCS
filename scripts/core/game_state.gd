@@ -706,6 +706,65 @@ func move_unit(uid: String, to_hx: String) -> bool:
 	return true
 
 
+## Intersection of the individual movement ranges of a selected stack.
+## The UI uses this so every selected unit can actually enter the target hex.
+func reachable_stack(ids: Array) -> Dictionary:
+	if ids.is_empty():
+		return {}
+	var first := str(ids[0])
+	var origin := str(unit_state.get(first, {}).get("hex", ""))
+	if origin == "":
+		return {}
+	for uid in ids:
+		if str(unit_state.get(uid, {}).get("hex", "")) != origin:
+			return {}
+	var out := reachable(first)
+	if out.is_empty():
+		return {}
+	for i in range(1, ids.size()):
+		var r := reachable(str(ids[i]))
+		for hx in out.keys():
+			if not r.has(hx):
+				out.erase(hx)
+	return out
+
+
+## Move a selected stack together. All units must be able to reach the target
+## before any state is changed; this avoids partial stack moves.
+func move_stack(ids: Array, to_hx: String) -> bool:
+	if ids.is_empty():
+		return false
+	var origin := str(unit_state.get(str(ids[0]), {}).get("hex", ""))
+	if origin == "":
+		return false
+	var side := unit_side(str(ids[0]))
+	for uid in ids:
+		if not is_alive(uid) or unit_side(uid) != side:
+			return false
+		if str(unit_state[uid].get("hex", "")) != origin:
+			return false
+		if not reachable(uid).has(to_hx):
+			return false
+	var limit := _stack_limit()
+	var existing := 0
+	for uid in hex_units_side(to_hx, side):
+		if not ids.has(uid):
+			existing += 1
+	if limit > 0 and existing + ids.size() > limit:
+		return false
+	var costs := {}
+	for uid in ids:
+		costs[uid] = float(reachable(uid)[to_hx])
+	for uid in ids:
+		var st = unit_state[uid]
+		st["hex"] = to_hx
+		st["mp_spent"] = float(st.get("mp_spent", 0.0)) + float(costs[uid])
+		st["moved"] = true
+	set_control(to_hx, side)
+	_log("%s 等 %d 个单位移动到 %s" % [unit_name(str(ids[0])), ids.size(), to_hx])
+	return true
+
+
 # ---------------------------------------------------------------- combat
 func defender_shift(hx: String) -> int:
 	if profile == null:
@@ -1238,6 +1297,21 @@ func resolve_overrun(uid: String, target_hx: String) -> Dictionary:
 # work service owns validation, counters and execution order.
 func barrage_targets(uid: String) -> Array:
 	return barrage.barrage_targets(self, uid) if barrage != null else []
+
+
+## Target-first barrage flow: list all friendly artillery that can legally fire
+## at this enemy hex. The UI selects a target first, then one of these units.
+func barrage_units_for_target(target_hx: String, side: String) -> Array:
+	var out: Array = []
+	for uid in unit_state:
+		if not is_alive(uid) or unit_side(uid) != side or not is_artillery(uid):
+			continue
+		if effective_barrage(uid) <= 0:
+			continue
+		if barrage_targets(uid).has(target_hx):
+			out.append(uid)
+	out.sort_custom(func(a, b): return effective_barrage(a) > effective_barrage(b))
+	return out
 
 
 func declare_barrage(target_hx: String, uids: Array) -> Dictionary:

@@ -1,21 +1,39 @@
 extends Control
 
-## SCS: Rostov '41 — Android landscape shell.
-## One board, one action panel, one message overlay. No mode tabs.
+## SCS: Rostov '41 — landscape shell.
+## Full-bleed map with a compact top status strip, a bottom command strip and a
+## contextual stack panel on the left. The old fixed right column is gone.
 
 var state: GameState
 var board: BoardView
 var panel: ActionPanel
 
-var top_status: Label
+var top_bar: PanelContainer
+var bottom_bar: PanelContainer
 var title_label: Label
+var turn_label: Label
+var vp_label: Label
+var phase_chip: PanelContainer
+var phase_chip_label: Label
+var air_chip_label: Label
+var barrage_chip_label: Label
+var bottom_status: Label
+var bottom_sub: Label
+var zoom_label: Label
+var end_button: Button
+
 var dialog: PanelContainer
 var dialog_title: Label
 var dialog_body: RichTextLabel
 
-var mode := "normal"
+var mode := "normal"          # normal | move | combat | overrun | air | barrage_target
 var selected_hex := ""
+var selected_units: Array = []
 var selected_unit := ""
+var stack_expanded := false
+var barrage_target := ""
+var barrage_candidates: Array = []
+var barrage_unit := ""
 
 var _current_targets: Array = []
 
@@ -23,86 +41,206 @@ var _current_targets: Array = []
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var bg := ColorRect.new()
-	bg.color = Color(0.055, 0.06, 0.065)
+	bg.color = Color(0.043, 0.035, 0.027)
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(bg)
 
-	_build_top_bar()
 	_build_board()
+	_build_top_bar()
 	_build_panel()
+	_build_bottom_bar()
 	_build_dialog()
 
 	state = GameState.new()
 	if not state.load_all():
 		_show_message("数据加载失败", "检查当前作品目录下的 JSON 是否完整。")
 		return
-	title_label.text = "SCS 1.8 / " + str(state.work.get("name", ""))
-
-	var map_tex := _load_texture("res://assets/map/rostov.png", 4096)
-	var counters := _load_counters()
-	board.setup(state, map_tex, counters)
-	panel.setup(state)
+	board.setup(state, _load_texture("res://assets/map/rostov.png", 4096), _load_counters())
 	board.hex_clicked.connect(_on_hex_clicked)
+	board.hex_double_clicked.connect(_on_hex_double_clicked)
+	panel.setup(state)
 	panel.action_pressed.connect(_on_action)
-	_select_hex("46.07")
+	panel.unit_pressed.connect(_on_panel_unit)
+	panel.select_all_pressed.connect(_on_select_all)
+	title_label.text = "SCS · ROSTOV '41"
+	_select_hex("46.07", false)
+	board.focus_hex("46.07")
 	_refresh()
-
-
-func _build_top_bar() -> void:
-	var bar := PanelContainer.new()
-	bar.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
-	bar.offset_bottom = 34
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.075, 0.08, 0.09)
-	style.border_width_bottom = 1
-	style.border_color = Color(0.2, 0.21, 0.23)
-	bar.add_theme_stylebox_override("panel", style)
-	add_child(bar)
-
-	var h := HBoxContainer.new()
-	h.offset_left = 10
-	h.offset_right = -10
-	h.offset_top = 4
-	h.offset_bottom = -4
-	h.add_theme_constant_override("separation", 12)
-	bar.add_child(h)
-
-	title_label = Label.new()
-	title_label.text = "SCS 1.8"
-	title_label.add_theme_font_size_override("font_size", 13)
-	title_label.add_theme_color_override("font_color", Color(0.95, 0.86, 0.62))
-	h.add_child(title_label)
-
-	top_status = Label.new()
-	top_status.add_theme_font_size_override("font_size", 11)
-	top_status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	h.add_child(top_status)
-
-	var hint := Label.new()
-	hint.text = "拖动 · 缩放"
-	hint.add_theme_font_size_override("font_size", 9)
-	hint.add_theme_color_override("font_color", Color(0.5, 0.52, 0.55))
-	h.add_child(hint)
 
 
 func _build_board() -> void:
 	board = BoardView.new()
 	board.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	board.offset_top = 34
-	board.offset_right = -304
 	add_child(board)
+
+
+func _style(bg: Color, border: Color = Color(0, 0, 0, 0), radius: int = 0) -> StyleBoxFlat:
+	var s := StyleBoxFlat.new()
+	s.bg_color = bg
+	if border.a > 0.0:
+		s.border_width_left = 1
+		s.border_width_right = 1
+		s.border_width_top = 1
+		s.border_width_bottom = 1
+		s.border_color = border
+	s.corner_radius_top_left = radius
+	s.corner_radius_top_right = radius
+	s.corner_radius_bottom_left = radius
+	s.corner_radius_bottom_right = radius
+	return s
+
+
+func _label(text_value: String, size: int, color: Color) -> Label:
+	var l := Label.new()
+	l.text = text_value
+	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_color_override("font_color", color)
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	return l
+
+
+func _chip(text_value: String, width: float, color: Color) -> Dictionary:
+	var p := PanelContainer.new()
+	p.custom_minimum_size = Vector2(width, 19)
+	p.add_theme_stylebox_override("panel", _style(
+		Color(0.118, 0.098, 0.075, 0.96), Color(0.29, 0.23, 0.15, 1.0), 3))
+	var l := _label(text_value, 8, color)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	p.add_child(l)
+	return {"panel": p, "label": l}
+
+
+func _build_top_bar() -> void:
+	top_bar = PanelContainer.new()
+	top_bar.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	top_bar.offset_bottom = 34
+	top_bar.add_theme_stylebox_override("panel", _top_style())
+	add_child(top_bar)
+
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 8)
+	top_bar.add_child(h)
+
+	var weather := _label("☀", 14, Color(0.85, 0.64, 0.29))
+	weather.custom_minimum_size = Vector2(16, 0)
+	weather.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	h.add_child(weather)
+
+	title_label = _label("SCS · ROSTOV '41", 10, Color(0.85, 0.64, 0.29))
+	title_label.custom_minimum_size = Vector2(98, 0)
+	h.add_child(title_label)
+
+	turn_label = _label("第 11 / 14 回合", 9, Color(0.60, 0.55, 0.46))
+	turn_label.custom_minimum_size = Vector2(90, 0)
+	h.add_child(turn_label)
+
+	vp_label = _label("VP 0", 9, Color(0.85, 0.64, 0.29))
+	vp_label.custom_minimum_size = Vector2(44, 0)
+	h.add_child(vp_label)
+
+	phase_chip = PanelContainer.new()
+	phase_chip.custom_minimum_size = Vector2(78, 21)
+	phase_chip.add_theme_stylebox_override("panel", _style(
+		Color(0.36, 0.13, 0.09, 0.96), Color(0.55, 0.20, 0.14, 1.0), 4))
+	h.add_child(phase_chip)
+	phase_chip_label = _label("★ 移动", 9, Color(0.96, 0.91, 0.82))
+	phase_chip_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	phase_chip.add_child(phase_chip_label)
+
+	var spacer := Control.new()
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	h.add_child(spacer)
+
+	var air := _chip("空袭 1", 50, Color(0.60, 0.55, 0.46))
+	h.add_child(air["panel"])
+	air_chip_label = air["label"]
+	var barrage := _chip("炮击 ∞", 60, Color(0.60, 0.55, 0.46))
+	h.add_child(barrage["panel"])
+	barrage_chip_label = barrage["label"]
+
+
+func _top_style() -> StyleBoxFlat:
+	var s := StyleBoxFlat.new()
+	s.bg_color = Color(0.082, 0.067, 0.051, 0.96)
+	s.border_width_bottom = 1
+	s.border_color = Color(0.29, 0.23, 0.15, 1.0)
+	s.content_margin_left = 7
+	s.content_margin_right = 7
+	s.content_margin_top = 3
+	s.content_margin_bottom = 3
+	return s
 
 
 func _build_panel() -> void:
 	panel = ActionPanel.new()
-	panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	panel.anchor_left = 1.0
-	panel.anchor_right = 1.0
-	panel.offset_left = -304
-	panel.offset_right = 0
-	panel.offset_top = 34
-	panel.offset_bottom = 0
+	panel.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
+	panel.position = Vector2(8, 44)
+	panel.size = Vector2(262, 286)
+	panel.custom_minimum_size = Vector2(262, 0)
+	panel.visible = false
 	add_child(panel)
+
+
+func _build_bottom_bar() -> void:
+	bottom_bar = PanelContainer.new()
+	bottom_bar.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	bottom_bar.offset_top = -34
+	bottom_bar.add_theme_stylebox_override("panel", _style(
+		Color(0.082, 0.067, 0.051, 0.96), Color(0.29, 0.23, 0.15, 1.0)))
+	add_child(bottom_bar)
+
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 7)
+	bottom_bar.add_child(h)
+
+	bottom_status = _label("移动阶段", 9, Color(0.85, 0.64, 0.29))
+	bottom_status.custom_minimum_size = Vector2(94, 0)
+	h.add_child(bottom_status)
+
+	bottom_sub = _label("", 8, Color(0.60, 0.55, 0.46))
+	bottom_sub.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bottom_sub.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	h.add_child(bottom_sub)
+
+	var zoom_out := Button.new()
+	zoom_out.text = "−"
+	zoom_out.focus_mode = Control.FOCUS_NONE
+	zoom_out.flat = true
+	zoom_out.custom_minimum_size = Vector2(18, 22)
+	zoom_out.add_theme_font_size_override("font_size", 14)
+	zoom_out.add_theme_color_override("font_color", Color(0.60, 0.55, 0.46))
+	zoom_out.pressed.connect(func(): board.zoom_out(); _update_zoom())
+	h.add_child(zoom_out)
+
+	zoom_label = _label("100%", 8, Color(0.60, 0.55, 0.46))
+	zoom_label.custom_minimum_size = Vector2(38, 0)
+	zoom_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	h.add_child(zoom_label)
+
+	var zoom_in := Button.new()
+	zoom_in.text = "＋"
+	zoom_in.focus_mode = Control.FOCUS_NONE
+	zoom_in.flat = true
+	zoom_in.custom_minimum_size = Vector2(18, 22)
+	zoom_in.add_theme_font_size_override("font_size", 12)
+	zoom_in.add_theme_color_override("font_color", Color(0.60, 0.55, 0.46))
+	zoom_in.pressed.connect(func(): board.zoom_in(); _update_zoom())
+	h.add_child(zoom_in)
+
+	end_button = Button.new()
+	end_button.text = "结束阶段  →"
+	end_button.focus_mode = Control.FOCUS_NONE
+	end_button.custom_minimum_size = Vector2(124, 23)
+	end_button.add_theme_font_size_override("font_size", 9)
+	end_button.add_theme_stylebox_override("normal", _style(
+		Color(0.85, 0.64, 0.29), Color(0.85, 0.64, 0.29), 4))
+	end_button.add_theme_stylebox_override("hover", _style(
+		Color(0.94, 0.73, 0.38), Color(0.94, 0.73, 0.38), 4))
+	end_button.add_theme_stylebox_override("pressed", _style(
+		Color(0.72, 0.52, 0.22), Color(0.85, 0.64, 0.29), 4))
+	end_button.add_theme_color_override("font_color", Color(0.09, 0.07, 0.04))
+	end_button.pressed.connect(func(): _on_action("end"))
+	h.add_child(end_button)
 
 
 func _build_dialog() -> void:
@@ -113,44 +251,28 @@ func _build_dialog() -> void:
 	dialog.offset_top = -150
 	dialog.offset_bottom = 150
 	dialog.visible = false
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.1, 0.105, 0.115, 0.98)
-	style.border_width_left = 1
-	style.border_width_right = 1
-	style.border_width_top = 1
-	style.border_width_bottom = 1
-	style.border_color = Color(0.45, 0.4, 0.28)
-	style.corner_radius_top_left = 6
-	style.corner_radius_top_right = 6
-	style.corner_radius_bottom_left = 6
-	style.corner_radius_bottom_right = 6
-	style.content_margin_left = 14
-	style.content_margin_right = 14
-	style.content_margin_top = 12
-	style.content_margin_bottom = 12
-	dialog.add_theme_stylebox_override("panel", style)
+	dialog.add_theme_stylebox_override("panel", _style(
+		Color(0.095, 0.08, 0.062, 0.99), Color(0.72, 0.55, 0.25, 1.0), 6))
 	add_child(dialog)
 
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 8)
 	dialog.add_child(v)
-
-	dialog_title = Label.new()
-	dialog_title.add_theme_font_size_override("font_size", 18)
-	dialog_title.add_theme_color_override("font_color", Color(0.95, 0.86, 0.62))
+	dialog_title = _label("", 17, Color(0.85, 0.64, 0.29))
 	v.add_child(dialog_title)
-
 	dialog_body = RichTextLabel.new()
-	dialog_body.add_theme_font_size_override("normal_font_size", 13)
+	dialog_body.add_theme_font_size_override("normal_font_size", 12)
 	dialog_body.fit_content = true
 	dialog_body.custom_minimum_size = Vector2(0, 150)
 	dialog_body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	v.add_child(dialog_body)
-
 	var ok := Button.new()
 	ok.text = "确定"
-	ok.custom_minimum_size = Vector2(0, 40)
-	ok.add_theme_font_size_override("font_size", 15)
+	ok.custom_minimum_size = Vector2(0, 36)
+	ok.add_theme_font_size_override("font_size", 12)
+	ok.add_theme_stylebox_override("normal", _style(
+		Color(0.85, 0.64, 0.29), Color(0.85, 0.64, 0.29), 4))
+	ok.add_theme_color_override("font_color", Color(0.09, 0.07, 0.04))
 	ok.pressed.connect(func(): dialog.visible = false)
 	v.add_child(ok)
 
@@ -193,63 +315,142 @@ func _load_counters() -> Dictionary:
 	return out
 
 
+func _enemy_at(hx: String) -> bool:
+	return state != null and not state.enemy_units_at(hx, state.active_side).is_empty()
+
+
+func _is_barrage_phase() -> bool:
+	return state != null and (state.phase == GameState.Phase.BARRAGE or state.phase == GameState.Phase.PRE_BARRAGE)
+
+
 func _on_hex_clicked(hx: String) -> void:
 	if state == null or state.game_over:
 		return
-	if mode == "barrage" and _current_targets.has(hx):
-		var d: Dictionary = state.resolve_barrage(selected_unit, hx)
-		_show_result("炮击", d, "barrage")
-		_end_mode()
-		_refresh()
+	if _is_barrage_phase() and _enemy_at(hx):
+		_select_barrage_target(hx)
 		return
-	if mode == "air" and _current_targets.has(hx):
-		var d2: Dictionary = state.resolve_air_strike(state.active_side, hx)
-		_show_result("空袭", d2, "barrage")
-		_end_mode()
-		_refresh()
-		return
-	if mode == "overrun" and _current_targets.has(hx):
-		var d3: Dictionary = state.resolve_overrun(selected_unit, hx)
-		_show_result("突击", d3, "combat")
-		_end_mode()
-		_refresh()
+	if mode == "move" and _current_targets.has(hx):
+		_move_selected_to(hx)
 		return
 	if mode == "combat" and _current_targets.has(hx):
 		var attackers: Array = state.attackers_for(hx, state.active_side)
 		var d4: Dictionary = state.resolve_combat(hx, attackers)
 		_show_result("战斗", d4, "combat")
 		_end_mode()
+		_select_hex(hx, false)
 		_refresh()
 		return
-	if mode == "move":
-		if _current_targets.has(hx):
-			if state.move_unit(selected_unit, hx):
-				_current_targets = state.reachable(selected_unit).keys()
-				if _current_targets.is_empty() or state.effective_ma(selected_unit) <= float(state.unit_state[selected_unit].get("mp_spent", 0.0)):
-					_end_mode()
-				else:
-					_highlight_targets(Color(0.2, 0.85, 0.4, 0.32))
-			_refresh()
-			return
-	_select_hex(hx)
+	if mode == "overrun" and _current_targets.has(hx):
+		var d3: Dictionary = state.resolve_overrun(selected_unit, hx)
+		_show_result("突击", d3, "combat")
+		_end_mode()
+		_select_hex(hx, false)
+		_refresh()
+		return
+	if mode == "air" and _current_targets.has(hx):
+		var d2: Dictionary = state.resolve_air_strike(state.active_side, hx)
+		_show_result("空袭", d2, "barrage")
+		_end_mode()
+		_select_hex(hx, false)
+		_refresh()
+		return
+	if mode == "barrage_target":
+		_end_mode()
+	_select_hex(hx, false)
 
 
-func _select_hex(hx: String) -> void:
+func _on_hex_double_clicked(hx: String) -> void:
+	if state == null or state.game_over:
+		return
+	if _is_barrage_phase() and _enemy_at(hx):
+		_select_barrage_target(hx)
+		return
+	_select_hex(hx, true)
+
+
+func _primary_unit(ids: Array, preferred: String = "") -> String:
+	if ids.is_empty():
+		return ""
+	if preferred != "" and ids.has(preferred):
+		return preferred
+	var sorted := ids.duplicate()
+	sorted.sort_custom(func(a, b): return state.printed_attack(a) > state.printed_attack(b))
+	return str(sorted[0])
+
+
+func _select_hex(hx: String, expand: bool) -> void:
+	barrage_target = ""
+	barrage_candidates.clear()
+	barrage_unit = ""
+	mode = "normal"
 	var ids: Array = state.hex_units(hx)
-	if hx == selected_hex and ids.size() > 1 and selected_unit != "":
-		var idx := ids.find(selected_unit)
-		selected_unit = ids[(idx + 1) % ids.size()]
-	else:
-		selected_unit = ""
 	selected_hex = hx
+	selected_units = ids.duplicate()
+	selected_unit = _primary_unit(selected_units, selected_unit if ids.has(selected_unit) else "")
+	stack_expanded = expand and selected_units.size() > 1
 	board.selected_hex = hx
-	if selected_unit == "" and not ids.is_empty():
-		ids.sort_custom(func(a, b): return state.printed_attack(a) > state.printed_attack(b))
-		selected_unit = ids[0]
+	board.selected_units = selected_units.duplicate()
 	board.selected_unit = selected_unit
+	board.selection_color = Color(1.0, 0.82, 0.25)
+	board.target_hex = ""
+	board.clear_selection_highlights()
 	board.queue_redraw()
-	panel.set_context(selected_hex, selected_unit)
+	panel.visible = not ids.is_empty()
 	_refresh()
+
+
+func _select_barrage_target(hx: String) -> void:
+	barrage_target = hx
+	barrage_candidates = state.barrage_units_for_target(hx, state.active_side)
+	barrage_unit = str(barrage_candidates[0]) if not barrage_candidates.is_empty() else ""
+	selected_hex = hx
+	selected_units.clear()
+	selected_unit = ""
+	stack_expanded = false
+	mode = "barrage_target"
+	board.selected_hex = ""
+	board.selected_units.clear()
+	board.selected_unit = ""
+	board.target_hex = hx
+	board.selection_color = Color(0.72, 0.26, 0.18)
+	board.clear_selection_highlights()
+	board.queue_redraw()
+	panel.visible = true
+	panel.set_barrage_target(hx, barrage_candidates, barrage_unit)
+	_refresh()
+
+
+func _on_panel_unit(uid: String) -> void:
+	if barrage_target != "":
+		barrage_unit = uid
+		panel.set_barrage_target(barrage_target, barrage_candidates, barrage_unit)
+		return
+	if not selected_units.has(uid):
+		return
+	selected_units = [uid]
+	selected_unit = uid
+	stack_expanded = true
+	board.selected_units = selected_units.duplicate()
+	board.selected_unit = uid
+	board.queue_redraw()
+	panel.set_context(selected_hex, selected_units, selected_unit, true)
+	_refresh()
+
+
+func _on_select_all() -> void:
+	if selected_hex == "":
+		return
+	_select_hex(selected_hex, false)
+	stack_expanded = true
+	panel.set_context(selected_hex, selected_units, selected_unit, true)
+
+
+func _selected_ids() -> Array:
+	if not selected_units.is_empty():
+		return selected_units.duplicate()
+	if selected_unit != "":
+		return [selected_unit]
+	return []
 
 
 func _on_action(action: String) -> void:
@@ -260,7 +461,24 @@ func _on_action(action: String) -> void:
 		state.end_phase()
 		if state.game_over:
 			_show_message("游戏结束", state.vp_summary())
+		_select_hex("", false)
 		_refresh()
+		return
+	if action == "cancel":
+		_end_mode()
+		selected_hex = ""
+		selected_units.clear()
+		selected_unit = ""
+		stack_expanded = false
+		board.clear_selection()
+		panel.visible = false
+		_refresh()
+		return
+	if action == "barrage":
+		if barrage_target == "":
+			_show_message("先选目标", "炮击阶段先点敌方目标，再选择可炮击的炮兵。")
+			return
+		_resolve_barrage()
 		return
 	if selected_unit == "" or state.unit_side(selected_unit) != state.active_side:
 		_show_message("先选单位", "请点选当前行动方的一个单位。")
@@ -270,8 +488,6 @@ func _on_action(action: String) -> void:
 			_start_move()
 		"combat":
 			_start_combat()
-		"barrage":
-			_start_barrage()
 		"overrun":
 			_start_overrun()
 		"air":
@@ -279,13 +495,14 @@ func _on_action(action: String) -> void:
 
 
 func _start_move() -> void:
-	var reach: Dictionary = state.reachable(selected_unit)
+	var ids := _selected_ids()
+	var reach: Dictionary = state.reachable_stack(ids) if ids.size() > 1 else state.reachable(ids[0])
 	if reach.size() <= 1:
-		_show_message("无法移动", "该单位没有可用移动力，或四周被敌军/地形封锁。")
+		_show_message("无法移动", "该单位/堆叠没有可用移动力，或四周被敌军/地形封锁。")
 		return
 	mode = "move"
 	_current_targets = reach.keys()
-	_highlight_targets(Color(0.2, 0.85, 0.4, 0.32))
+	_highlight_targets(Color(0.75, 0.55, 0.18, 0.30))
 	board.mode = mode
 	panel.refresh()
 
@@ -297,18 +514,7 @@ func _start_combat() -> void:
 		return
 	mode = "combat"
 	_current_targets = targets
-	_highlight_targets(Color(0.95, 0.25, 0.18, 0.34))
-	panel.refresh()
-
-
-func _start_barrage() -> void:
-	var targets: Array = state.barrage_targets(selected_unit)
-	if targets.is_empty():
-		_show_message("无法炮击", "该单位不是可用炮兵、已射击、断补/DG，或没有观察员/目标。")
-		return
-	mode = "barrage"
-	_current_targets = targets
-	_highlight_targets(Color(0.95, 0.65, 0.15, 0.34))
+	_highlight_targets(Color(0.72, 0.26, 0.18, 0.34))
 	panel.refresh()
 
 
@@ -319,7 +525,7 @@ func _start_overrun() -> void:
 		return
 	mode = "overrun"
 	_current_targets = targets
-	_highlight_targets(Color(0.9, 0.45, 0.15, 0.36))
+	_highlight_targets(Color(0.72, 0.38, 0.12, 0.36))
 	panel.refresh()
 
 
@@ -330,8 +536,38 @@ func _start_air() -> void:
 		return
 	mode = "air"
 	_current_targets = targets
-	_highlight_targets(Color(0.7, 0.55, 1.0, 0.32))
+	_highlight_targets(Color(0.55, 0.42, 0.65, 0.32))
 	panel.refresh()
+
+
+func _move_selected_to(hx: String) -> void:
+	var ids := _selected_ids()
+	var ok := false
+	if ids.size() > 1:
+		ok = state.move_stack(ids, hx)
+	elif ids.size() == 1:
+		ok = state.move_unit(str(ids[0]), hx)
+	if not ok:
+		_show_message("无法移动", "选中的单位/整堆不能进入该格。")
+		return
+	_end_mode()
+	_select_hex(hx, false)
+	_refresh()
+
+
+func _resolve_barrage() -> void:
+	if barrage_unit == "" or barrage_target == "":
+		_show_message("无可炮击单位", "目标格没有可用的炮兵。")
+		return
+	var target := barrage_target
+	var d: Dictionary = state.resolve_barrage(barrage_unit, target)
+	_show_result("炮击", d, "barrage")
+	_end_mode()
+	var stay := target
+	if state.hex_units(stay).is_empty():
+		stay = str(state.unit_state.get(barrage_unit, {}).get("hex", ""))
+	_select_hex(stay, false)
+	_refresh()
 
 
 func _highlight_targets(col: Color) -> void:
@@ -345,11 +581,56 @@ func _highlight_targets(col: Color) -> void:
 func _end_mode() -> void:
 	mode = "normal"
 	_current_targets.clear()
+	barrage_target = ""
+	barrage_candidates.clear()
+	barrage_unit = ""
 	board.mode = "normal"
-	board.set_highlights({})
-	if selected_hex != "":
-		board.selected_hex = selected_hex
+	board.target_hex = ""
+	board.clear_selection_highlights()
+	board.selected_units = selected_units.duplicate()
+	board.selected_unit = selected_unit
 	board.queue_redraw()
+	panel.refresh()
+
+
+func _update_zoom() -> void:
+	if zoom_label != null and board != null:
+		zoom_label.text = "%d%%" % int(round(board.zoom * 100.0))
+
+
+func _refresh() -> void:
+	if state == null:
+		return
+	turn_label.text = "第 %d / %d 回合" % [state.turn, int(state.scenario.get("lastTurn", 14))]
+	vp_label.text = "VP %d" % int(state.compute_vp()["vp"])
+	phase_chip_label.text = "★  " + state.phase_name()
+	var phase_col := Color(0.22, 0.20, 0.12, 0.96)
+	if state.phase == GameState.Phase.COMBAT or state.phase == GameState.Phase.BARRAGE \
+			or state.phase == GameState.Phase.PRE_BARRAGE:
+		phase_col = Color(0.36, 0.13, 0.09, 0.96)
+	phase_chip.add_theme_stylebox_override("panel", _style(
+		phase_col, Color(0.55, 0.20, 0.14) if phase_col.r > 0.3 else Color(0.50, 0.40, 0.20), 4))
+	air_chip_label.text = "空袭 %d" % state.air_remaining(state.active_side)
+	var cap := state.artillery_cap_for(state.active_side)
+	barrage_chip_label.text = "炮击 ∞" if cap >= 999 else "炮击 %d" % cap
+	bottom_status.text = state.phase_name()
+	board.selected_hex = "" if barrage_target != "" else selected_hex
+	board.selected_units = selected_units.duplicate()
+	board.selected_unit = selected_unit
+	board.target_hex = barrage_target
+	board.queue_redraw()
+	if barrage_target != "":
+		panel.visible = true
+		panel.set_barrage_target(barrage_target, barrage_candidates, barrage_unit)
+	elif selected_hex != "" and not selected_units.is_empty():
+		panel.visible = true
+		panel.set_context(selected_hex, selected_units, selected_unit, stack_expanded)
+	else:
+		panel.visible = false
+	var side := state.side_name(state.active_side)
+	bottom_sub.text = "%s · %s · %s" % [side, state.weather_name(), selected_hex]
+	end_button.disabled = state.game_over
+	_update_zoom()
 
 
 func _show_result(title: String, d: Dictionary, kind: String) -> void:
@@ -360,14 +641,12 @@ func _show_result(title: String, d: Dictionary, kind: String) -> void:
 	if kind == "combat":
 		lines.append("攻方 %.1f / 守方 %.1f" % [float(d.get("attack", 0)), float(d.get("defense", 0))])
 		lines.append("攻防比：%s（地形左移 %d）" % [str(d.get("odds", "")), int(d.get("shift", 0))])
-		if int(d.get("roll", 0)) > 0:
-			lines.append("骰子：%d" % int(d.get("roll", 0)))
-		else:
-			lines.append("骰子：自动")
+		lines.append("骰子：%d" % int(d.get("roll", 0)))
 		lines.append("战果：%s" % str(d.get("result", "")))
 	else:
 		lines.append("射击值：%d" % int(d.get("rating", 0)))
-		lines.append("骰子：%d + 地形 %d = %d" % [int(d.get("roll", 0)), int(d.get("mod", 0)), int(d.get("modified", 0))])
+		lines.append("骰子：%d + 地形 %d = %d" % [
+			int(d.get("roll", 0)), int(d.get("mod", 0)), int(d.get("modified", 0))])
 		lines.append("结果：%s%s" % [
 			("目标 DG" if bool(d.get("dg", false)) else "无 DG"),
 			("，并减损" if bool(d.get("step", false)) else "")])
@@ -387,13 +666,3 @@ func _show_message(title: String, body: String) -> void:
 	dialog_title.text = title
 	dialog_body.text = body
 	dialog.visible = true
-
-
-func _refresh() -> void:
-	if state == null:
-		return
-	var phase_text := "%s · %s" % [state.side_name(state.active_side), state.phase_name()]
-	top_status.text = "第 %d/%d 回合   %s   天气 %s   VP %d" % [
-		state.turn, int(state.scenario.get("lastTurn", 14)), phase_text,
-		state.weather_name(), int(state.compute_vp()["vp"])]
-	panel.set_context(selected_hex, selected_unit)

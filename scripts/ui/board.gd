@@ -2,6 +2,7 @@ class_name BoardView
 extends Control
 
 signal hex_clicked(hex_key: String)
+signal hex_double_clicked(hex_key: String)
 signal hex_long_pressed(hex_key: String)
 
 var state
@@ -10,6 +11,9 @@ var counter_textures: Dictionary = {}
 
 var selected_hex: String = ""
 var selected_unit: String = ""
+var selected_units: Array = []
+var target_hex: String = ""
+var selection_color := Color(1.0, 0.82, 0.25)
 var highlights: Dictionary = {}  # hex -> Color
 var mode: String = "normal"
 
@@ -21,11 +25,15 @@ var _drag_last := Vector2.ZERO
 var _dragging := false
 var _moved := false
 var _press_time := 0.0
+var _suppress_click := false
+var _last_tap_msec := 0
+var _last_tap_hex := ""
 
-const BOARD_BG := Color(0.055, 0.06, 0.065)
+const BOARD_BG := Color(0.043, 0.035, 0.027)
 const GRID_COLOR := Color(0.08, 0.07, 0.05, 0.20)
-const AXIS_COLOR := Color(0.62, 0.63, 0.65)
-const SOVIET_COLOR := Color(0.78, 0.22, 0.18)
+const AXIS_COLOR := Color(0.42, 0.44, 0.35)
+const SOVIET_COLOR := Color(0.63, 0.29, 0.22)
+const TARGET_COLOR := Color(0.72, 0.26, 0.18)
 
 
 func setup(game_state, texture: Texture2D, counters: Dictionary) -> void:
@@ -35,24 +43,15 @@ func setup(game_state, texture: Texture2D, counters: Dictionary) -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	clip_contents = true
 	_recalc_fit()
-	_add_zoom_button("+", 1.25, 8)
-	_add_zoom_button("−", 0.8, 46)
 	focus_hex("47.09")
 
 
-func _add_zoom_button(label: String, factor: float, top: int) -> void:
-	var b := Button.new()
-	b.text = label
-	b.focus_mode = Control.FOCUS_NONE
-	b.add_theme_font_size_override("font_size", 18)
-	b.anchor_left = 1.0
-	b.anchor_right = 1.0
-	b.offset_left = -42
-	b.offset_right = -8
-	b.offset_top = top
-	b.offset_bottom = top + 34
-	b.pressed.connect(func(): _zoom_at(size * 0.5, factor))
-	add_child(b)
+func zoom_in() -> void:
+	_zoom_at(size * 0.5, 1.18)
+
+
+func zoom_out() -> void:
+	_zoom_at(size * 0.5, 1.0 / 1.18)
 
 
 func _logical_size() -> Vector2:
@@ -105,9 +104,15 @@ func set_highlights(d: Dictionary) -> void:
 	queue_redraw()
 
 
+func clear_selection_highlights() -> void:
+	highlights.clear()
+
+
 func clear_selection() -> void:
 	selected_hex = ""
 	selected_unit = ""
+	selected_units.clear()
+	target_hex = ""
 	mode = "normal"
 	highlights.clear()
 	queue_redraw()
@@ -125,18 +130,26 @@ func _gui_input(event: InputEvent) -> void:
 			_zoom_at(mb.position, 1.0 / 1.18)
 			accept_event()
 		elif mb.button_index == MOUSE_BUTTON_LEFT:
-			if mb.pressed:
+			if mb.pressed and mb.double_click:
+				_suppress_click = true
+				var hx_double := pick_hex(mb.position)
+				if hx_double != "":
+					hex_double_clicked.emit(hx_double)
+				accept_event()
+			elif mb.pressed:
+				_suppress_click = false
 				_drag_start = mb.position
 				_drag_last = mb.position
 				_dragging = true
 				_moved = false
 				_press_time = 0.0
 			else:
-				if _dragging and not _moved:
+				if _dragging and not _moved and not _suppress_click:
 					var hx := pick_hex(mb.position)
 					if hx != "":
 						hex_clicked.emit(hx)
 				_dragging = false
+				_suppress_click = false
 				accept_event()
 		elif mb.button_index == MOUSE_BUTTON_RIGHT and mb.pressed:
 			var hx2 := pick_hex(mb.position)
@@ -162,7 +175,15 @@ func _gui_input(event: InputEvent) -> void:
 			if _dragging and not _moved:
 				var hx3 := pick_hex(st.position)
 				if hx3 != "":
-					hex_clicked.emit(hx3)
+					var now := Time.get_ticks_msec()
+					if hx3 == _last_tap_hex and now - _last_tap_msec <= 320:
+						_last_tap_hex = ""
+						_last_tap_msec = 0
+						hex_double_clicked.emit(hx3)
+					else:
+						_last_tap_hex = hx3
+						_last_tap_msec = now
+						hex_clicked.emit(hx3)
 			_dragging = false
 			accept_event()
 	elif event is InputEventScreenDrag:
@@ -222,6 +243,7 @@ func _draw() -> void:
 	var ts := _logical_size()
 	var origin := map_to_screen(Vector2.ZERO)
 	draw_texture_rect(map_texture, Rect2(origin, ts * s), false)
+	draw_rect(Rect2(Vector2.ZERO, size), Color(0.04, 0.03, 0.02, 0.05))
 
 	# Hex grid + selection fills.
 	var view_rect := Rect2(Vector2.ZERO, size).grow(40.0)
@@ -287,8 +309,8 @@ func _draw() -> void:
 			# Back-side art is missing for many counters; mark reduced units explicitly.
 			draw_circle(rect.position + Vector2(maxf(3.0, r3 * 0.16), maxf(3.0, r3 * 0.16)),
 				maxf(2.5, r3 * 0.12), Color(0.95, 0.3, 0.2))
-		if top == selected_unit:
-			draw_rect(rect.grow(maxf(1.5, r3 * 0.08)), Color(1.0, 0.85, 0.25), false, maxf(1.5, r3 * 0.08))
+		if top == selected_unit or selected_units.has(top):
+			draw_rect(rect.grow(maxf(1.5, r3 * 0.08)), selection_color, false, maxf(1.5, r3 * 0.08))
 		if state.is_dg(top):
 			draw_rect(rect, Color(0.95, 0.2, 0.15, 0.55), true)
 		if ids.size() > 1:
@@ -300,11 +322,16 @@ func _draw() -> void:
 			draw_string(ThemeDB.fallback_font, c3 + Vector2(-w * 0.5, hgt * 0.65), "OOS",
 				HORIZONTAL_ALIGNMENT_LEFT, -1, maxi(7, int(r3 * 0.22)), Color(1.0, 0.55, 0.2))
 
-	# Draw the selected hex outline last so counters do not hide it.
+	# Draw the selected/target hex outline last so counters do not hide it.
+	if target_hex != "" and state.hexes.has(target_hex):
+		var ht = state.hexes[target_hex]
+		var ct := map_to_screen(Vector2(float(ht["cx"]), float(ht["cy"])))
+		var rt := 59.7 * s
+		draw_polyline(HexGrid.hex_polyline(ct, rt), TARGET_COLOR, 2.6, true)
 	if selected_hex != "" and state.hexes.has(selected_hex):
 		var hs = state.hexes[selected_hex]
 		var cs := map_to_screen(Vector2(float(hs["cx"]), float(hs["cy"])))
 		var rs := 59.7 * s
-		draw_polyline(HexGrid.hex_polyline(cs, rs), Color(1.0, 0.82, 0.25), 2.4, true)
+		draw_polyline(HexGrid.hex_polyline(cs, rs), selection_color, 2.4, true)
 
 
