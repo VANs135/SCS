@@ -133,6 +133,17 @@ python E:\Project_SCS\SCS\tools\import_ins_data.py
 
 `import_rostov_terrain.py` 从 v2 地形库生成 `data/works/rostov/map.json`，并在首次运行时把源库 13 对顿河边统一为 `major_river`。`import_ros.py` 的地图入口也改为调用该导入器，避免全量导入时退回 `auto-v0`。`import_ros.py` 会重建 `data/works/rostov/*.json`、复制地图和 209 张算子图。`import_ins_rules.py` 只重建 `data/works/ins/rules.json`；`import_ins_data.py` 重建单位、12 个剧本、TEC/CRT 与 OoA，不生成地图，也不把 `within` 半径初设强行落在锚点格。
 
+## 回合流程
+
+苏军先手，一段完整回合是「苏军全阶段 → 德军全阶段」，阶段顺序由 `RostovProfile.phase_order()` 给出，泥泞天气会删掉进击阶段：
+
+```
+苏军：增援 → 移动 → 炮击 → 战斗 → 进击 → 补给 → 清理
+德军：增援 → 德军炮击 → 移动 → 炮击 → 战斗 → 进击 → 补给 → 清理
+```
+
+推进只有一个入口 `GameState.end_phase()`，界面只有右下角那一个「结束<阶段> →」按钮，文字与禁用状态随阶段变。进入补给阶段会自动打开补给罩（绿=可补给、亮绿=源点、琥珀=断补），第 14 回合德军清理结束即 `game_over`，弹窗按德军计分板给胜负并直接回主菜单。各阶段的规则要点、玩家操作、界面反馈与代码入口见 `docs/rostov-turn.md`。
+
 ## 测试
 
 ```powershell
@@ -153,6 +164,7 @@ E:\godot\Godot_v4.7.2-stable_win64_console.exe --headless --path E:\Project_SCS\
 E:\godot\Godot_v4.7.2-stable_win64_console.exe --headless --path E:\Project_SCS\SCS --script res://tests/test_series_rules.gd
 E:\godot\Godot_v4.7.2-stable_win64_console.exe --headless --path E:\Project_SCS\SCS --script res://tests/test_home_menu.gd
 E:\godot\Godot_v4.7.2-stable_win64_console.exe --headless --path E:\Project_SCS\SCS --script res://tests/test_ui_smoke.gd
+E:\godot\Godot_v4.7.2-stable_win64_console.exe --headless --path E:\Project_SCS\SCS --script res://tests/test_turn_flow.gd
 E:\godot\Godot_v4.7.2-stable_win64_console.exe --headless --path E:\Project_SCS\SCS --script res://tests/test_combat_preview.gd
 ```
 

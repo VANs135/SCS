@@ -35,6 +35,7 @@ var _last_tap_msec := 0
 var _last_tap_hex := ""
 var _touches: Dictionary = {}       # touch index -> position, for pinch zoom
 var _pinch_dist := 0.0
+var _last_touch_at := 0            # ms; keeps emulated mouse from double-handling
 
 const BOARD_BG := Color(0.043, 0.035, 0.027)
 const GRID_COLOR := Color(0.08, 0.07, 0.05, 0.20)
@@ -128,6 +129,17 @@ func clear_selection() -> void:
 func _gui_input(event: InputEvent) -> void:
 	if state == null:
 		return
+	# Android emits magnify gestures for pinch when pan/scale gestures are on.
+	if event is InputEventMagnifyGesture:
+		var mg := event as InputEventMagnifyGesture
+		_zoom_at(mg.position, mg.factor)
+		accept_event()
+		return
+	# Touch already handled below: drop the mouse events the engine synthesises
+	# from it so a swipe does not pan twice.
+	if (event is InputEventMouseButton or event is InputEventMouseMotion) \
+			and Time.get_ticks_msec() - _last_touch_at < 60:
+		return
 	if event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
 		if mb.button_index == MOUSE_BUTTON_WHEEL_UP and mb.pressed:
@@ -173,6 +185,7 @@ func _gui_input(event: InputEvent) -> void:
 			accept_event()
 	elif event is InputEventScreenTouch:
 		var st := event as InputEventScreenTouch
+		_last_touch_at = Time.get_ticks_msec()
 		if st.pressed:
 			_touches[st.index] = st.position
 			if _touches.size() >= 2:
@@ -206,6 +219,7 @@ func _gui_input(event: InputEvent) -> void:
 			accept_event()
 	elif event is InputEventScreenDrag:
 		var sd := event as InputEventScreenDrag
+		_last_touch_at = Time.get_ticks_msec()
 		_touches[sd.index] = sd.position
 		if _touches.size() >= 2:
 			# Two fingers: pinch zoom around the midpoint, no panning.

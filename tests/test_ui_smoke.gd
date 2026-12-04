@@ -184,6 +184,27 @@ func _run() -> void:
 	lift.pressed = false
 	app.board._gui_input(lift)
 
+	# Phase rail: the primary button follows the phase, and the supply phase
+	# opens its own view. Every phase can be ended with the same button.
+	app.show_supply = false
+	app.state.phase = GameState.Phase.EXPLOITATION
+	app._refresh()
+	check("exploitation names itself on the button", app.end_button.text, "结束进击  →")
+	app.state.phase = GameState.Phase.SUPPLY
+	app._refresh()
+	check("supply phase opens the supply view", app.show_supply, true)
+	check("supply phase names itself on the button", app.end_button.text, "结束补给  →")
+	check("phase chip names the side and the phase",
+		app.phase_chip_label.text.contains("苏军") and app.phase_chip_label.text.contains("补给"), true)
+	app._on_action("end")
+	check("supply ends into cleanup", app.state.phase_key(), "cleanup")
+	check("cleanup can still be ended", app.end_button.disabled, false)
+	app.state.game_over = true
+	app._refresh()
+	check("a finished game closes the rail", [app.end_button.text, app.end_button.disabled],
+		["游戏结束", true])
+	app.state.game_over = false
+
 	if fails == 0:
 		print("ALL UI SMOKE TESTS PASS")
 	else:

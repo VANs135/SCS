@@ -51,6 +51,9 @@ var show_supply := false
 var dialog: PanelContainer
 var dialog_title: Label
 var dialog_body: RichTextLabel
+var dialog_ok: Button
+var _dialog_exits := false
+var _last_phase := -1
 
 var mode := "normal"          # normal | move | combat | overrun | air | barrage_target
 var selected_hex := ""
@@ -262,7 +265,7 @@ func _build_top_bar() -> void:
 	h.add_child(vp["panel"])
 
 	phase_chip = PanelContainer.new()
-	phase_chip.custom_minimum_size = Vector2(90, 24)
+	phase_chip.custom_minimum_size = Vector2(108, 24)
 	var ps := StyleBoxFlat.new()
 	ps.bg_color = Color(0.486, 0.212, 0.137, 0.98)
 	ps.border_width_left = 1
@@ -568,7 +571,7 @@ func _build_tools() -> void:
 	end_button = Button.new()
 	end_button.text = "结束阶段  →"
 	end_button.focus_mode = Control.FOCUS_NONE
-	end_button.custom_minimum_size = Vector2(110, 24)
+	end_button.custom_minimum_size = Vector2(96, 24)
 	end_button.add_theme_font_size_override("font_size", 9)
 	end_button.add_theme_stylebox_override("normal", _style(
 		Color(0.18, 0.42, 0.24), Color(0.275, 0.573, 0.353), 5))
@@ -653,7 +656,12 @@ func _build_dialog() -> void:
 	ok.add_theme_stylebox_override("normal", _style(
 		Color(0.85, 0.64, 0.29), Color(0.85, 0.64, 0.29), 4))
 	ok.add_theme_color_override("font_color", Color(0.09, 0.07, 0.04))
-	ok.pressed.connect(func(): dialog.visible = false)
+	ok.pressed.connect(func():
+		dialog.visible = false
+		if _dialog_exits:
+			_dialog_exits = false
+			exit_to_menu.emit())
+	dialog_ok = ok
 	v.add_child(ok)
 
 
@@ -896,7 +904,7 @@ func _on_action(action: String) -> void:
 		_end_mode()
 		state.end_phase()
 		if state.game_over:
-			_show_message("游戏结束", state.vp_summary())
+			_show_game_over()
 		_select_hex("", false)
 		_refresh()
 		return
@@ -1058,12 +1066,33 @@ func _chip_style(bg: Color, border: Color) -> StyleBoxFlat:
 	return s
 
 
+## "苏军 · 补给", but "德军炮击" already names its side, so do not repeat it.
+func _phase_chip_text() -> String:
+	var side := state.side_name(state.active_side)
+	var phase := state.phase_name()
+	if phase.begins_with(side):
+		return phase
+	return "%s · %s" % [side, phase]
+
+
+## Phase entry side effects that do not come from a click: the supply phase is
+## the only one where the player just reads the trace, so show it for them.
+func _ensure_phase_view() -> void:
+	if state == null or state.phase == _last_phase:
+		return
+	_last_phase = state.phase
+	if state.phase == GameState.Phase.SUPPLY and not show_supply:
+		show_supply = true
+		_refresh_toggles()
+
+
 func _refresh() -> void:
 	if state == null:
 		return
+	_ensure_phase_view()
 	turn_label.text = "第 %d / %d 回合" % [state.turn, int(state.scenario.get("lastTurn", 14))]
 	vp_label.text = "★ %d" % int(state.compute_vp()["vp"])
-	phase_chip_label.text = "★   " + state.phase_name()
+	phase_chip_label.text = _phase_chip_text()
 	phase_chip.add_theme_stylebox_override("panel", _chip_style(
 		Color(0.486, 0.212, 0.137, 0.98), Color(0.694, 0.329, 0.227, 1.0)))
 	air_chip_label.text = "✈ %d" % state.air_remaining(state.active_side)
@@ -1105,6 +1134,7 @@ func _refresh() -> void:
 			parts.append("%s %s" % [str(hx), _odds_text(_combat_previews[hx])])
 		odds_label.text = "目标胜算  " + "  ·  ".join(parts)
 		odds_pill.visible = true
+	end_button.text = "游戏结束" if state.game_over else "结束%s  →" % state.phase_name()
 	end_button.disabled = state.game_over
 
 
@@ -1173,4 +1203,14 @@ func _show_result(title: String, d: Dictionary, kind: String) -> void:
 func _show_message(title: String, body: String) -> void:
 	dialog_title.text = title
 	dialog_body.text = body
+	_dialog_exits = false
+	if dialog_ok != null:
+		dialog_ok.text = "确定"
 	dialog.visible = true
+
+
+## End of scenario: the verdict, and the only button leads back to the menu.
+func _show_game_over() -> void:
+	_show_message("游戏结束", state.vp_summary())
+	_dialog_exits = true
+	dialog_ok.text = "回主菜单"
