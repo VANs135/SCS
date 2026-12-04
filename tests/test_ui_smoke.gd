@@ -155,12 +155,37 @@ func _run() -> void:
 		func(l): return str(l.text).begins_with("◎")).size(), 0)
 	check("air chip shows the side's aircraft art", app.air_icon.texture != null, true)
 	check("air chip counts the strikes left", app.air_chip_label.text.is_valid_int(), true)
-	check("weather chip carries the weather icon", app.weather_label.text, "❄")
+	check("weather chip uses an original weather texture", app.weather_icon.texture != null, true)
+	check("weather texture is shown instead of a glyph", app.weather_icon.visible, true)
+	check("weather glyph label stays as fallback only", app.weather_label.visible, false)
+	check("three original weather textures loaded", app.weather_textures.size(), 3)
+	var initial_weather: String = app.state.weather
+	var initial_tex: Texture2D = app.weather_icon.texture
+	app.state.weather = "freeze"
+	app._refresh_weather_icon()
+	check("freeze maps to the Freeze texture", app.weather_icon.texture, app.weather_textures["freeze"])
+	app.state.weather = "mud"
+	app._refresh_weather_icon()
+	check("mud maps to the Mud texture", app.weather_icon.texture, app.weather_textures["mud"])
+	app.state.weather = "clear"
+	app._refresh_weather_icon()
+	check("clear maps to the Clear texture", app.weather_icon.texture, app.weather_textures["clear"])
+	app.state.weather = initial_weather
+	app._refresh_weather_icon()
+	check("weather texture restores with the scenario weather", app.weather_icon.texture, initial_tex)
 	app._show_weather()
 	check("weather card opens", app.weather_popup.visible, true)
 	check("weather card lists the effect lines", app.weather_body.get_child_count() >= 3, true)
 	app._hide_weather()
 	check("weather card closes", app.weather_popup.visible, false)
+
+	check("grid defaults to the printed map grid", app.board.show_grid, false)
+	var grid_pts: PackedVector2Array = app.board._grid_segments([
+		["a", Vector2.ZERO, Vector2(100, 100)],
+		["b", Vector2.ZERO, Vector2(200, 100)],
+	])
+	check("grid draws only the visible hexes (12 points each)", grid_pts.size(), 24)
+	check("empty viewport draws no grid", app.board._grid_segments([]).size(), 0)
 
 	check("zoc overlay starts hidden", app.board.overlay_zoc.is_empty(), true)
 	check("zoc alt overlay starts hidden", app.board.overlay_zoc_alt.is_empty(), true)

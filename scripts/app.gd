@@ -35,6 +35,8 @@ var menu_chip: PanelContainer
 var tool_bar: PanelContainer
 var weather_chip: PanelContainer
 var weather_label: Label
+var weather_icon: TextureRect
+var weather_textures: Dictionary = {}
 var weather_popup: PanelContainer
 var weather_body: VBoxContainer
 var odds_pill: PanelContainer
@@ -197,6 +199,7 @@ func _ready() -> void:
 
 	air_markers = _load_air_markers()
 	turn_markers = _load_turn_markers()
+	weather_textures = _load_weather_textures()
 	_build_board()
 	_build_top_bar()
 	_build_menu_chip()
@@ -388,10 +391,19 @@ func _build_top_bar() -> void:
 	h.alignment = BoxContainer.ALIGNMENT_BEGIN
 	top_bar.add_child(h)
 
-	var weather := _chip("☀", 28, Color(0.85, 0.64, 0.29))
-	(weather["label"] as Label).add_theme_font_size_override("font_size", 12)
+	var weather := _chip("", 30, Color(0.85, 0.64, 0.29))
 	weather_label = weather["label"]
+	weather_label.visible = false
+	weather_icon = TextureRect.new()
+	weather_icon.custom_minimum_size = Vector2(22, 22)
+	weather_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	weather_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	weather_icon.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	weather_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	weather_icon.visible = false
+	(weather["panel"] as PanelContainer).add_child(weather_icon)
 	weather_chip = weather["panel"]
+	weather_chip.tooltip_text = "天气：晴 / 泥泞 / 封冻；点击查看影响"
 	weather_chip.mouse_filter = Control.MOUSE_FILTER_STOP
 	weather_chip.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	weather_chip.gui_input.connect(_on_weather_chip_input)
@@ -681,9 +693,20 @@ func _hide_weather() -> void:
 func _fill_weather() -> void:
 	for c in weather_body.get_children():
 		c.queue_free()
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 8)
+	var icon := TextureRect.new()
+	icon.texture = weather_textures.get(_weather_texture_key(), null)
+	icon.custom_minimum_size = Vector2(56, 56)
+	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	icon.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	head.add_child(icon)
 	var title := _label("%s · 第 %d 回合" % [state.weather_name(), state.turn], 9,
 		Color(0.85, 0.64, 0.29))
-	weather_body.add_child(title)
+	title.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	head.add_child(title)
+	weather_body.add_child(head)
 	for line in _weather_lines():
 		var l := _label(line, 8, Color(0.73, 0.68, 0.60))
 		l.autowrap_mode = TextServer.AUTOWRAP_OFF
@@ -1062,6 +1085,45 @@ func _load_turn_markers() -> Dictionary:
 		out["soviet"] = su
 		out["allied"] = su
 	return out
+
+
+## 天气 chip 的原版标记图：Rostov 素材里的 Clear / Freeze / Mud（75×75）。
+## 原模块三张图同像素（状态字是文字层），这里保留云/闪电/浮雕底图，
+## 只重写红条上的 Clear/Freeze/Mud，保证三种天气在界面上真正可分。
+## 贴图优先，缺失时退回 `_weather_icon()` 的文本符号。
+func _load_weather_textures() -> Dictionary:
+	var out := {}
+	var clear := _load_texture("res://assets/markers/Clear.png")
+	var freeze := _load_texture("res://assets/markers/Freeze.png")
+	var mud := _load_texture("res://assets/markers/Mud.png")
+	if clear != null:
+		out["clear"] = clear
+	if freeze != null:
+		out["freeze"] = freeze
+	if mud != null:
+		out["mud"] = mud
+	return out
+
+
+func _weather_texture_key() -> String:
+	match state.weather:
+		"freeze":
+			return "freeze"
+		"mud":
+			return "mud"
+		_:
+			return "clear"
+
+
+func _refresh_weather_icon() -> void:
+	var key := _weather_texture_key()
+	var tex: Texture2D = weather_textures.get(key, null)
+	if weather_icon != null:
+		weather_icon.texture = tex
+		weather_icon.visible = tex != null
+	if weather_label != null:
+		weather_label.visible = tex == null
+		weather_label.text = _weather_icon()
 
 
 func _load_counters() -> Dictionary:
@@ -1847,7 +1909,7 @@ func _refresh() -> void:
 		ammo_chip.visible = ammo_txt != ""
 		ammo_chip_label.text = "弹 %s" % ammo_txt
 		ammo_chip.tooltip_text = "炮兵弹药池（1.8b）：黄色炮兵每次炮击耗 1 点"
-	weather_label.text = _weather_icon()
+	_refresh_weather_icon()
 	if weather_popup.visible:
 		_fill_weather()
 	if mode_banner != null:

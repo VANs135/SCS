@@ -37,8 +37,6 @@ var march_group: Array = []
 var march_step_time := 0.085
 var _march_t := 0.0
 
-var _grid_points := PackedVector2Array()
-var _grid_built := false
 var _unit_bucket := {}
 
 ## Player-switchable overlays pushed by the shell. Both control areas are shown
@@ -76,8 +74,6 @@ func setup(game_state, texture: Texture2D, counters: Dictionary) -> void:
 	state = game_state
 	map_texture = texture
 	counter_textures = counters
-	_grid_built = false
-	_grid_points = PackedVector2Array()
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	clip_contents = true
 	_recalc_fit()
@@ -487,21 +483,22 @@ func _unit_texture(uid: String) -> Texture2D:
 	return tex
 
 
-## 格子网格在「地图坐标」里缓存一次，绘制时再套平移/缩放变换。
-## 旧版把屏幕坐标缓存起来只按缩放失效，拖动后网格和地图像素就分家了。
-func _grid_segments() -> PackedVector2Array:
-	if _grid_built and not _grid_points.is_empty():
-		return _grid_points
+## 网格是可选叠加层，默认关闭：扫描图本身已印六角网格，直接用原图更清楚。
+## 开启时只画视口内的格，避免 2156/11006 格的全图线段在拖动时掉帧。
+## `visible` 里每项是 [hex_id, 屏幕格心, 世界格心]，世界格心直接用于变换后的绘制。
+var show_grid: bool = false
+
+
+func _grid_segments(visible: Array) -> PackedVector2Array:
+	if visible.is_empty():
+		return PackedVector2Array()
 	var local := HexGrid.hex_corners(Vector2.ZERO, _hex_r())
 	var pts := PackedVector2Array()
-	for hx in state.hexes:
-		var h = state.hexes[hx]
-		var c := Vector2(float(h["cx"]), float(h["cy"]))
+	for item in visible:
+		var c: Vector2 = item[2]
 		for i in 6:
 			pts.append(c + local[i])
 			pts.append(c + local[(i + 1) % 6])
-	_grid_points = pts
-	_grid_built = true
 	return pts
 
 
@@ -554,37 +551,45 @@ func _draw() -> void:
 	var view_rect := Rect2(Vector2.ZERO, size).grow(40.0)
 	var r := _hex_r() * s
 
-	# 视口内的格子：一次筛完给后面所有图层复用。
+	# 网格默认关闭：扫描图已印网格。只有显式开启时才筛可见格并画叠加层。
 	var visible: Array = []
-	for hx in state.hexes:
-		var h = state.hexes[hx]
-		var c := map_to_screen(Vector2(float(h["cx"]), float(h["cy"])))
-		if view_rect.has_point(c):
-			visible.append([hx, c])
-
-	if zoom >= 3.4:
+	if show_grid and zoom >= 3.4:
+		for hx in state.hexes:
+			var h = state.hexes[hx]
+			var wc := Vector2(float(h["cx"]), float(h["cy"]))
+			var c := map_to_screen(wc)
+			if view_rect.has_point(c):
+				visible.append([hx, c, wc])
 		draw_set_transform(size * 0.5 - view_center * s, 0.0, Vector2(s, s))
-		draw_multiline(_grid_segments(), GRID_COLOR, 1.0 / maxf(s, 0.0001))
+		draw_multiline(_grid_segments(visible), GRID_COLOR, 1.0 / maxf(s, 0.0001))
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 	# 可达格整片淡填，外轮廓另外画，看清「点哪走哪」的落点。
+	# 只遍历 range_hexes 本身，不再为了几十个可达格扫全图 11006 格。
 	if not range_hexes.is_empty():
-		for item in visible:
-			var rhx: String = item[0]
-			if not range_hexes.has(rhx) or highlights.has(rhx):
+		for rhx in range_hexes:
+			if highlights.has(rhx):
 				continue
-			var rc: Vector2 = item[1]
+			var rh = state.hexes.get(rhx, {})
+			if rh.is_empty():
+				continue
+			var rc := map_to_screen(Vector2(float(rh["cx"]), float(rh["cy"])))
+			if not view_rect.has_point(rc):
+				continue
 			draw_colored_polygon(HexGrid.hex_corners(rc, r * 0.96), Color(0.95, 0.74, 0.26, 0.20))
 
-	# 可达范围 / 目标格高亮。
-	for item in visible:
-		var hx: String = item[0]
-		var c: Vector2 = item[1]
-		if highlights.has(hx):
-			var col: Color = highlights[hx]
-			draw_colored_polygon(HexGrid.hex_corners(c, r * 0.98), col)
-			draw_polyline(HexGrid.hex_polyline(c, r * 0.98),
-				Color(col.r, col.g, col.b, clampf(col.a * 2.1, 0.16, 0.92)), 1.5, true)
+	# 可达范围 / 目标格高亮。只遍历 highlights 本身。
+	for hx in highlights:
+		var hh = state.hexes.get(hx, {})
+		if hh.is_empty():
+			continue
+		var c := map_to_screen(Vector2(float(hh["cx"]), float(hh["cy"])))
+		if not view_rect.has_point(c):
+			continue
+		var col: Color = highlights[hx]
+		draw_colored_polygon(HexGrid.hex_corners(c, r * 0.98), col)
+		draw_polyline(HexGrid.hex_polyline(c, r * 0.98),
+			Color(col.r, col.g, col.b, clampf(col.a * 2.1, 0.16, 0.92)), 1.5, true)
 
 	# Player overlays (ZOC / supply) sit under the counters.
 	_draw_range_outline()
