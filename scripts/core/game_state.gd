@@ -1431,7 +1431,9 @@ func supply_sources(side: String) -> Array:
 	return profile.supply_sources(hexes, side)
 
 
-func compute_supply(side: String) -> void:
+## Hexes the side can trace supply to (sources included). Shared by the supply
+## phase and the board's supply overlay, so both use one tracing rule.
+func supply_map(side: String) -> Dictionary:
 	var sources := supply_sources(side)
 	var enemy := other_side(side)
 	var ezoc := zoc_hexes(enemy)
@@ -1457,6 +1459,11 @@ func compute_supply(side: String) -> void:
 				continue
 			reachable[nb] = true
 			queue.append(nb)
+	return reachable
+
+
+func compute_supply(side: String) -> void:
+	var reachable := supply_map(side)
 	var oos := 0
 	for uid in unit_state:
 		if not is_alive(uid) or unit_side(uid) != side:

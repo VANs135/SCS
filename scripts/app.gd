@@ -18,7 +18,11 @@ var game_mode := ""
 signal exit_to_menu
 
 var top_bar: PanelContainer
-var bottom_bar: PanelContainer
+var menu_chip: PanelContainer
+var tool_bar: PanelContainer
+var status_pill: PanelContainer
+var status_label: Label
+var odds_pill: PanelContainer
 var mode_banner: PanelContainer
 var mode_banner_label: Label
 var turn_label: Label
@@ -28,11 +32,16 @@ var phase_chip_label: Label
 var air_chip: PanelContainer
 var air_chip_label: Label
 var barrage_chip_label: Label
-var bottom_status: Label
-var bottom_sub: Label
 var odds_label: Label
-var zoom_label: Label
+var toggle_zone: Button
+var toggle_vp: Button
+var toggle_supply: Button
 var end_button: Button
+
+## Board overlays the player can switch on/off from the tool bar.
+var show_zoc := false
+var show_vp := true
+var show_supply := false
 
 var dialog: PanelContainer
 var dialog_title: Label
@@ -64,9 +73,11 @@ func _ready() -> void:
 
 	_build_board()
 	_build_top_bar()
+	_build_menu_chip()
 	_build_mode_banner()
 	_build_panel()
-	_build_bottom_bar()
+	_build_status()
+	_build_tools()
 	_build_dialog()
 
 	state = GameState.new()
@@ -191,9 +202,9 @@ func _label(text_value: String, size: int, color: Color) -> Label:
 	return l
 
 
-func _chip(text_value: String, width: float, color: Color) -> Dictionary:
+func _chip(text_value: String, width: float, color: Color, height: float = 24.0) -> Dictionary:
 	var p := PanelContainer.new()
-	p.custom_minimum_size = Vector2(width, 26)
+	p.custom_minimum_size = Vector2(width, height)
 	var s := StyleBoxFlat.new()
 	s.bg_color = Color(0.141, 0.118, 0.090, 0.97)
 	s.border_width_left = 1
@@ -201,10 +212,10 @@ func _chip(text_value: String, width: float, color: Color) -> Dictionary:
 	s.border_width_top = 1
 	s.border_width_bottom = 1
 	s.border_color = Color(0.267, 0.212, 0.133, 1.0)
-	s.corner_radius_top_left = 6
-	s.corner_radius_top_right = 6
-	s.corner_radius_bottom_left = 6
-	s.corner_radius_bottom_right = 6
+	s.corner_radius_top_left = 7
+	s.corner_radius_top_right = 7
+	s.corner_radius_bottom_left = 7
+	s.corner_radius_bottom_right = 7
 	p.add_theme_stylebox_override("panel", s)
 	var l := _label(text_value, 9, color)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -215,31 +226,30 @@ func _chip(text_value: String, width: float, color: Color) -> Dictionary:
 
 func _build_top_bar() -> void:
 	top_bar = PanelContainer.new()
-	top_bar.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
-	top_bar.offset_bottom = 42
+	top_bar.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
+	top_bar.position = Vector2(10, 8)
 	top_bar.add_theme_stylebox_override("panel", _top_style())
 	add_child(top_bar)
 
 	var h := HBoxContainer.new()
-	h.add_theme_constant_override("separation", 6)
+	h.add_theme_constant_override("separation", 4)
 	h.alignment = BoxContainer.ALIGNMENT_BEGIN
 	top_bar.add_child(h)
 
-	var weather := _chip("☀", 30, Color(0.85, 0.64, 0.29))
-	(weather["label"] as Label).add_theme_font_size_override("font_size", 13)
+	var weather := _chip("☀", 28, Color(0.85, 0.64, 0.29))
+	(weather["label"] as Label).add_theme_font_size_override("font_size", 12)
 	h.add_child(weather["panel"])
 
-	var turn := _chip("第 11 / 14 回合", 94, Color(0.93, 0.89, 0.82))
+	var turn := _chip("第 11 / 14 回合", 92, Color(0.93, 0.89, 0.82))
 	turn_label = turn["label"]
 	h.add_child(turn["panel"])
 
-	var vp := _chip("★ 0", 58, Color(0.85, 0.64, 0.29))
-	(vp["label"] as Label).add_theme_font_size_override("font_size", 9)
+	var vp := _chip("★ 0", 52, Color(0.85, 0.64, 0.29))
 	vp_label = vp["label"]
 	h.add_child(vp["panel"])
 
 	phase_chip = PanelContainer.new()
-	phase_chip.custom_minimum_size = Vector2(92, 26)
+	phase_chip.custom_minimum_size = Vector2(90, 24)
 	var ps := StyleBoxFlat.new()
 	ps.bg_color = Color(0.486, 0.212, 0.137, 0.98)
 	ps.border_width_left = 1
@@ -247,48 +257,70 @@ func _build_top_bar() -> void:
 	ps.border_width_top = 1
 	ps.border_width_bottom = 1
 	ps.border_color = Color(0.694, 0.329, 0.227, 1.0)
-	ps.corner_radius_top_left = 6
-	ps.corner_radius_top_right = 6
-	ps.corner_radius_bottom_left = 6
-	ps.corner_radius_bottom_right = 6
+	ps.corner_radius_top_left = 7
+	ps.corner_radius_top_right = 7
+	ps.corner_radius_bottom_left = 7
+	ps.corner_radius_bottom_right = 7
 	phase_chip.add_theme_stylebox_override("panel", ps)
 	h.add_child(phase_chip)
 	phase_chip_label = _label("★ 移动", 9, Color(0.96, 0.91, 0.82))
 	phase_chip_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	phase_chip.add_child(phase_chip_label)
 
-	var spacer := Control.new()
-	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	h.add_child(spacer)
-
-	var air := _chip("✈ 1", 48, Color(0.60, 0.55, 0.46))
+	var air := _chip("✈ 1", 46, Color(0.60, 0.55, 0.46))
 	air_chip = air["panel"]
 	air_chip.mouse_filter = Control.MOUSE_FILTER_STOP
 	air_chip.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	air_chip.gui_input.connect(_on_air_chip_input)
 	h.add_child(air_chip)
 	air_chip_label = air["label"]
-	var barrage := _chip("◎ ∞", 58, Color(0.60, 0.55, 0.46))
+	var barrage := _chip("◎ ∞", 54, Color(0.60, 0.55, 0.46))
 	h.add_child(barrage["panel"])
 	barrage_chip_label = barrage["label"]
 
 
 func _top_style() -> StyleBoxFlat:
 	var s := StyleBoxFlat.new()
-	s.bg_color = Color(0.090, 0.075, 0.059, 0.97)
+	s.bg_color = Color(0.090, 0.075, 0.059, 0.96)
+	s.border_width_left = 1
+	s.border_width_right = 1
+	s.border_width_top = 1
 	s.border_width_bottom = 1
 	s.border_color = Color(0.267, 0.212, 0.133, 1.0)
-	s.content_margin_left = 8
-	s.content_margin_right = 8
-	s.content_margin_top = 7
-	s.content_margin_bottom = 8
+	s.corner_radius_top_left = 8
+	s.corner_radius_top_right = 8
+	s.corner_radius_bottom_left = 8
+	s.corner_radius_bottom_right = 8
+	s.content_margin_left = 5
+	s.content_margin_right = 5
+	s.content_margin_top = 5
+	s.content_margin_bottom = 5
 	return s
+
+
+func _build_menu_chip() -> void:
+	menu_chip = PanelContainer.new()
+	menu_chip.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	menu_chip.offset_left = -44
+	menu_chip.offset_top = 8
+	menu_chip.offset_right = -10
+	menu_chip.offset_bottom = 42
+	menu_chip.add_theme_stylebox_override("panel", _top_style())
+	add_child(menu_chip)
+	var b := Button.new()
+	b.text = "☰"
+	b.focus_mode = Control.FOCUS_NONE
+	b.flat = true
+	b.add_theme_font_size_override("font_size", 15)
+	b.add_theme_color_override("font_color", Color(0.93, 0.89, 0.82))
+	b.pressed.connect(func(): exit_to_menu.emit())
+	menu_chip.add_child(b)
 
 
 func _build_mode_banner() -> void:
 	mode_banner = PanelContainer.new()
 	mode_banner.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
-	mode_banner.position = Vector2(10, 334)
+	mode_banner.position = Vector2(10, 300)
 	mode_banner.size = Vector2(300, 26)
 	var s := StyleBoxFlat.new()
 	s.bg_color = Color(0.141, 0.106, 0.180, 0.98)
@@ -340,88 +372,82 @@ func _build_panel() -> void:
 	add_child(panel)
 
 
-func _build_bottom_bar() -> void:
-	bottom_bar = PanelContainer.new()
-	bottom_bar.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
-	bottom_bar.offset_top = -38
-	var bs := StyleBoxFlat.new()
-	bs.bg_color = Color(0.090, 0.075, 0.059, 0.97)
-	bs.border_width_top = 1
-	bs.border_color = Color(0.267, 0.212, 0.133, 1.0)
-	bs.content_margin_left = 10
-	bs.content_margin_right = 10
-	bs.content_margin_top = 6
-	bs.content_margin_bottom = 6
-	bottom_bar.add_theme_stylebox_override("panel", bs)
-	add_child(bottom_bar)
+func _build_status() -> void:
+	status_pill = PanelContainer.new()
+	status_pill.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
+	status_pill.offset_left = 10
+	status_pill.offset_top = -30
+	status_pill.offset_right = 300
+	status_pill.offset_bottom = -8
+	status_pill.add_theme_stylebox_override("panel", _tool_style())
+	add_child(status_pill)
+	status_label = _label("", 8, Color(0.60, 0.55, 0.46))
+	status_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	status_pill.add_child(status_label)
+
+	odds_pill = PanelContainer.new()
+	odds_pill.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
+	odds_pill.offset_left = 10
+	odds_pill.offset_top = -56
+	odds_pill.offset_right = 470
+	odds_pill.offset_bottom = -34
+	odds_pill.add_theme_stylebox_override("panel", _tool_style())
+	odds_pill.visible = false
+	add_child(odds_pill)
+	odds_label = _label("", 8, Color(0.95, 0.78, 0.36))
+	odds_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	odds_pill.add_child(odds_label)
+
+
+func _tool_style() -> StyleBoxFlat:
+	var s := StyleBoxFlat.new()
+	s.bg_color = Color(0.090, 0.075, 0.059, 0.94)
+	s.border_width_left = 1
+	s.border_width_right = 1
+	s.border_width_top = 1
+	s.border_width_bottom = 1
+	s.border_color = Color(0.267, 0.212, 0.133, 1.0)
+	s.corner_radius_top_left = 7
+	s.corner_radius_top_right = 7
+	s.corner_radius_bottom_left = 7
+	s.corner_radius_bottom_right = 7
+	s.content_margin_left = 6
+	s.content_margin_right = 6
+	s.content_margin_top = 4
+	s.content_margin_bottom = 4
+	return s
+
+
+func _build_tools() -> void:
+	tool_bar = PanelContainer.new()
+	tool_bar.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+	tool_bar.offset_left = -296
+	tool_bar.offset_top = -40
+	tool_bar.offset_right = -10
+	tool_bar.offset_bottom = -10
+	tool_bar.add_theme_stylebox_override("panel", _tool_style())
+	add_child(tool_bar)
 
 	var h := HBoxContainer.new()
-	h.add_theme_constant_override("separation", 7)
-	bottom_bar.add_child(h)
+	h.add_theme_constant_override("separation", 4)
+	tool_bar.add_child(h)
 
-	bottom_status = _label("移动阶段", 9, Color(0.85, 0.64, 0.29))
-	bottom_status.custom_minimum_size = Vector2(96, 0)
-	h.add_child(bottom_status)
+	toggle_zone = _tool_button("控制区", 62)
+	toggle_zone.pressed.connect(func(): _toggle_overlay("zoc"))
+	h.add_child(toggle_zone)
 
-	bottom_sub = _label("", 8, Color(0.60, 0.55, 0.46))
-	bottom_sub.custom_minimum_size = Vector2(200, 0)
-	bottom_sub.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	h.add_child(bottom_sub)
+	toggle_vp = _tool_button("VP", 40)
+	toggle_vp.pressed.connect(func(): _toggle_overlay("vp"))
+	h.add_child(toggle_vp)
 
-	odds_label = _label("", 8, Color(0.95, 0.78, 0.36))
-	odds_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	odds_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	odds_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	h.add_child(odds_label)
-
-	var zoom_box := PanelContainer.new()
-	zoom_box.custom_minimum_size = Vector2(84, 24)
-	var zs := StyleBoxFlat.new()
-	zs.bg_color = Color(0.070, 0.059, 0.043, 0.95)
-	zs.border_width_left = 1
-	zs.border_width_right = 1
-	zs.border_width_top = 1
-	zs.border_width_bottom = 1
-	zs.border_color = Color(0.231, 0.180, 0.133, 1.0)
-	zs.corner_radius_top_left = 5
-	zs.corner_radius_top_right = 5
-	zs.corner_radius_bottom_left = 5
-	zs.corner_radius_bottom_right = 5
-	zoom_box.add_theme_stylebox_override("panel", zs)
-	h.add_child(zoom_box)
-	var zh := HBoxContainer.new()
-	zh.add_theme_constant_override("separation", 0)
-	zoom_box.add_child(zh)
-
-	var zoom_out := Button.new()
-	zoom_out.text = "−"
-	zoom_out.focus_mode = Control.FOCUS_NONE
-	zoom_out.flat = true
-	zoom_out.custom_minimum_size = Vector2(24, 22)
-	zoom_out.add_theme_font_size_override("font_size", 13)
-	zoom_out.add_theme_color_override("font_color", Color(0.60, 0.55, 0.46))
-	zoom_out.pressed.connect(func(): board.zoom_out(); _update_zoom())
-	zh.add_child(zoom_out)
-
-	zoom_label = _label("100%", 8, Color(0.60, 0.55, 0.46))
-	zoom_label.custom_minimum_size = Vector2(32, 0)
-	zoom_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	zh.add_child(zoom_label)
-
-	var zoom_in := Button.new()
-	zoom_in.text = "＋"
-	zoom_in.focus_mode = Control.FOCUS_NONE
-	zoom_in.flat = true
-	zoom_in.custom_minimum_size = Vector2(24, 22)
-	zoom_in.add_theme_font_size_override("font_size", 11)
-	zoom_in.add_theme_color_override("font_color", Color(0.60, 0.55, 0.46))
-	zoom_in.pressed.connect(func(): board.zoom_in(); _update_zoom())
-	zh.add_child(zoom_in)
+	toggle_supply = _tool_button("补给", 46)
+	toggle_supply.pressed.connect(func(): _toggle_overlay("supply"))
+	h.add_child(toggle_supply)
 
 	end_button = Button.new()
 	end_button.text = "结束阶段  →"
 	end_button.focus_mode = Control.FOCUS_NONE
-	end_button.custom_minimum_size = Vector2(150, 24)
+	end_button.custom_minimum_size = Vector2(110, 24)
 	end_button.add_theme_font_size_override("font_size", 9)
 	end_button.add_theme_stylebox_override("normal", _style(
 		Color(0.18, 0.42, 0.24), Color(0.275, 0.573, 0.353), 5))
@@ -432,6 +458,48 @@ func _build_bottom_bar() -> void:
 	end_button.add_theme_color_override("font_color", Color(0.92, 0.95, 0.89))
 	end_button.pressed.connect(func(): _on_action("end"))
 	h.add_child(end_button)
+	_refresh_toggles()
+
+
+func _tool_button(text_value: String, width: float) -> Button:
+	var b := Button.new()
+	b.text = text_value
+	b.focus_mode = Control.FOCUS_NONE
+	b.custom_minimum_size = Vector2(width, 22)
+	b.add_theme_font_size_override("font_size", 8)
+	b.add_theme_stylebox_override("hover", _tool_toggle_style(true))
+	b.add_theme_stylebox_override("pressed", _tool_toggle_style(false))
+	return b
+
+
+func _tool_toggle_style(on: bool) -> StyleBoxFlat:
+	return _style(Color(0.098, 0.082, 0.063, 0.98) if on else Color(0.070, 0.059, 0.043, 0.95),
+		Color(0.545, 0.416, 0.204, 1.0) if on else Color(0.231, 0.180, 0.133, 1.0), 5)
+
+
+func _paint_toggle(b: Button, on: bool) -> void:
+	b.add_theme_stylebox_override("normal", _tool_toggle_style(on))
+	b.add_theme_color_override("font_color",
+		Color(0.85, 0.64, 0.29) if on else Color(0.60, 0.55, 0.46))
+
+
+func _refresh_toggles() -> void:
+	if toggle_zone != null:
+		_paint_toggle(toggle_zone, show_zoc)
+		_paint_toggle(toggle_vp, show_vp)
+		_paint_toggle(toggle_supply, show_supply)
+
+
+func _toggle_overlay(kind: String) -> void:
+	match kind:
+		"zoc":
+			show_zoc = not show_zoc
+		"vp":
+			show_vp = not show_vp
+		"supply":
+			show_supply = not show_supply
+	_refresh_toggles()
+	_refresh()
 
 
 func _build_dialog() -> void:
@@ -836,11 +904,6 @@ func _end_mode() -> void:
 	panel.refresh()
 
 
-func _update_zoom() -> void:
-	if zoom_label != null and board != null:
-		zoom_label.text = "%d%%" % int(round(board.zoom * 100.0))
-
-
 func _odds_text(p: Dictionary) -> String:
 	var txt := str(p.get("odds", ""))
 	if txt == "小于 1:3":
@@ -887,9 +950,11 @@ func _refresh() -> void:
 			if _air_mode or state.air_remaining(state.active_side) > 0 else Control.CURSOR_ARROW
 	var cap := state.artillery_cap_for(state.active_side)
 	barrage_chip_label.text = "◎ ∞" if cap >= 999 else "◎ %d" % cap
-	bottom_status.text = state.phase_name()
 	if mode_banner != null:
 		mode_banner.visible = _air_mode
+	board.show_vp = show_vp
+	board.overlay_zoc = _zoc_overlay()
+	board.overlay_supply = _supply_overlay()
 	board.selected_hex = "" if barrage_target != "" else selected_hex
 	board.selected_units = selected_units.duplicate()
 	board.selected_unit = selected_unit
@@ -904,18 +969,53 @@ func _refresh() -> void:
 	else:
 		panel.visible = false
 	var side := state.side_name(state.active_side)
-	bottom_sub.text = "%s · %s · %s" % [side, state.weather_name(), selected_hex]
+	status_label.text = "%s · %s · %s" % [side, state.weather_name(),
+		selected_hex if selected_hex != "" else "—"]
 	if game_mode != "":
-		bottom_sub.text += " · " + game_mode
+		status_label.text += " · " + game_mode
 	if _combat_previews.is_empty():
 		odds_label.text = ""
+		odds_pill.visible = false
 	else:
 		var parts: Array[String] = []
 		for hx in _combat_previews:
 			parts.append("%s %s" % [str(hx), _odds_text(_combat_previews[hx])])
 		odds_label.text = "目标胜算  " + "  ·  ".join(parts)
+		odds_pill.visible = true
 	end_button.disabled = state.game_over
-	_update_zoom()
+
+
+## Enemy ZOC for the moving side: the hexes that would cost +1 MP to enter.
+func _zoc_overlay() -> Dictionary:
+	var out := {}
+	if not show_zoc or state == null:
+		return out
+	for hx in state.zoc_hexes(state.other_side(state.active_side)):
+		out[hx] = Color(0.78, 0.24, 0.16, 0.18)
+	return out
+
+
+## Supply view: a light green wash over the traced supply net, green for the
+## sources, amber for hexes holding units flagged out of supply.
+func _supply_overlay() -> Dictionary:
+	var out := {}
+	if not show_supply or state == null:
+		return out
+	var traced := state.supply_map(state.active_side)
+	for hx in traced:
+		out[str(hx)] = Color(0.30, 0.62, 0.34, 0.15)
+	for hx in state.supply_sources(state.active_side):
+		if state.hexes.has(str(hx)):
+			out[str(hx)] = Color(0.26, 0.70, 0.34, 0.42)
+	for uid in state.unit_state:
+		if state.unit_side(str(uid)) != state.active_side or not state.is_alive(str(uid)):
+			continue
+		if not state.is_oos(str(uid)):
+			continue
+		var hx2 := str(state.unit_state[uid].get("hex", ""))
+		if hx2 != "":
+			out[hx2] = Color(0.85, 0.58, 0.16, 0.32)
+	return out
 
 
 func _show_result(title: String, d: Dictionary, kind: String) -> void:

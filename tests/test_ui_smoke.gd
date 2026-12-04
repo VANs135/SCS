@@ -36,6 +36,14 @@ func _counter_thumbs(panel) -> int:
 	return n
 
 
+func _count_text_buttons(node: Node, texts: Array) -> int:
+	var n := 0
+	for b in node.find_children("*", "Button", true, false):
+		if texts.has(str(b.text)):
+			n += 1
+	return n
+
+
 func _run() -> void:
 	var packed = load("res://main.tscn")
 	var app = packed.instantiate()
@@ -97,6 +105,38 @@ func _run() -> void:
 		check("air strike resolves without button", app._air_mode, false)
 		check("air mode banner hides", app.mode_banner.visible, false)
 		check("air result dialog shown", app.dialog.visible, true)
+
+	# Floating chrome: no full-width strips, no zoom cluster, tool toggles instead.
+	check("top bar floats", app.top_bar.position, Vector2(10, 8))
+	check("top bar is a pill, not a strip", app.top_bar.size.x < 420.0, true)
+	check("bottom strip is gone", app.find_children("*", "PanelContainer", true, false).filter(
+		func(n): return n.offset_bottom == -38).size(), 0)
+	check("no zoom buttons", _count_text_buttons(app, ["＋", "−"]), 0)
+	check("tool bar sits bottom right", app.tool_bar.get_global_rect().position.x > 500.0, true)
+	check("status pill shows the side", app.status_label.text.contains("苏军"), true)
+	app.game_mode = "SOLO"
+	app._refresh()
+	check("status pill shows the mode", app.status_label.text.contains("SOLO"), true)
+	app.game_mode = ""
+
+	check("zoc overlay starts hidden", app.board.overlay_zoc.is_empty(), true)
+	app._toggle_overlay("zoc")
+	check("zoc toggle paints enemy zoc", app.board.overlay_zoc.size() > 0, true)
+	check("zoc toggle keeps state", app.show_zoc, true)
+	app._toggle_overlay("zoc")
+	check("zoc toggle clears again", app.board.overlay_zoc.is_empty(), true)
+
+	check("vp markers start visible", app.board.show_vp, true)
+	app._toggle_overlay("vp")
+	check("vp toggle hides markers", app.board.show_vp, false)
+	app._toggle_overlay("vp")
+	check("vp toggle restores markers", app.board.show_vp, true)
+
+	app._toggle_overlay("supply")
+	check("supply toggle produces an overlay", app.board.overlay_supply is Dictionary, true)
+	check("supply toggle keeps state", app.show_supply, true)
+	app._toggle_overlay("supply")
+	check("supply toggle clears", app.board.overlay_supply.is_empty(), true)
 
 	if fails == 0:
 		print("ALL UI SMOKE TESTS PASS")

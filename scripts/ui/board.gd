@@ -17,6 +17,11 @@ var selection_color := Color(1.0, 0.82, 0.25)
 var highlights: Dictionary = {}  # hex -> Color
 var mode: String = "normal"
 
+## Player-switchable overlays pushed by the shell.
+var overlay_zoc: Dictionary = {}
+var overlay_supply: Dictionary = {}
+var show_vp: bool = true
+
 var zoom: float = 3.2
 var view_center := Vector2(2805.0, 1815.0)
 var _fit_scale: float = 0.1
@@ -264,20 +269,43 @@ func _draw() -> void:
 		if hx == selected_hex:
 			draw_polyline(HexGrid.hex_polyline(c, r), Color(1.0, 0.82, 0.25), 2.2, true)
 
+	# Player overlays (ZOC / supply) sit under the counters.
+	for hx in overlay_zoc:
+		if not state.hexes.has(hx):
+			continue
+		var hz = state.hexes[hx]
+		var cz := map_to_screen(Vector2(float(hz["cx"]), float(hz["cy"])))
+		if not view_rect.has_point(cz):
+			continue
+		var rz := 59.7 * s
+		var colz: Color = overlay_zoc[hx]
+		draw_colored_polygon(HexGrid.hex_corners(cz, rz * 0.97), colz)
+		draw_polyline(HexGrid.hex_polyline(cz, rz * 0.97),
+			Color(colz.r, colz.g, colz.b, 0.6), 1.2, true)
+	for hx in overlay_supply:
+		if not state.hexes.has(hx):
+			continue
+		var hsu = state.hexes[hx]
+		var csu := map_to_screen(Vector2(float(hsu["cx"]), float(hsu["cy"])))
+		if not view_rect.has_point(csu):
+			continue
+		draw_colored_polygon(HexGrid.hex_corners(csu, 59.7 * s * 0.97), overlay_supply[hx])
+
 	# VP markers.
-	for loc in state.scenario.get("victory", {}).get("locations", []):
-		for hx in loc.get("hexes", []):
-			if not state.hexes.has(hx):
-				continue
-			var h2 = state.hexes[hx]
-			var c2 := map_to_screen(Vector2(float(h2["cx"]), float(h2["cy"])))
-			if not view_rect.has_point(c2):
-				continue
-			var r2 := 59.7 * s
-			draw_circle(c2, maxf(3.0, r2 * 0.16), Color(0.95, 0.78, 0.2, 0.85))
-			if s > 0.14:
-				draw_string(ThemeDB.fallback_font, c2 + Vector2(-r2 * 0.22, r2 * 0.08), "VP",
-					HORIZONTAL_ALIGNMENT_LEFT, -1, maxi(8, int(r2 * 0.26)), Color(0.1, 0.1, 0.1))
+	if show_vp:
+		for loc in state.scenario.get("victory", {}).get("locations", []):
+			for hx in loc.get("hexes", []):
+				if not state.hexes.has(hx):
+					continue
+				var h2 = state.hexes[hx]
+				var c2 := map_to_screen(Vector2(float(h2["cx"]), float(h2["cy"])))
+				if not view_rect.has_point(c2):
+					continue
+				var r2 := 59.7 * s
+				draw_circle(c2, maxf(3.0, r2 * 0.16), Color(0.95, 0.78, 0.2, 0.85))
+				if s > 0.14:
+					draw_string(ThemeDB.fallback_font, c2 + Vector2(-r2 * 0.22, r2 * 0.08), "VP",
+						HORIZONTAL_ALIGNMENT_LEFT, -1, maxi(8, int(r2 * 0.26)), Color(0.1, 0.1, 0.1))
 
 	# Units.
 	for hx in state.hexes:
