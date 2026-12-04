@@ -45,6 +45,8 @@ var vp_label: Label
 var phase_chip: PanelContainer
 var phase_chip_label: Label
 var air_chip: PanelContainer
+var ammo_chip: PanelContainer
+var ammo_chip_label: Label
 var air_chip_label: Label
 var odds_label: Label
 var toggle_zone: Button
@@ -460,6 +462,31 @@ func _build_top_bar() -> void:
 	air_chip_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	air_chip_label.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	air_h.add_child(air_chip_label)
+
+	# 1.8b 弹药池：德军一个池、盟军三个空降师池（XXX Corps 无限）。
+	# 罗斯托夫没有弹药池，初始为空，整枚芯片隐藏。
+	var ammo := PanelContainer.new()
+	ammo.custom_minimum_size = Vector2(8, 24)
+	var msb := StyleBoxFlat.new()
+	msb.bg_color = Color(0.141, 0.118, 0.090, 0.97)
+	msb.border_width_left = 1
+	msb.border_width_right = 1
+	msb.border_width_top = 1
+	msb.border_width_bottom = 1
+	msb.border_color = Color(0.267, 0.212, 0.133, 1.0)
+	msb.corner_radius_top_left = 7
+	msb.corner_radius_top_right = 7
+	msb.corner_radius_bottom_left = 7
+	msb.corner_radius_bottom_right = 7
+	msb.content_margin_left = 6
+	msb.content_margin_right = 6
+	ammo.add_theme_stylebox_override("panel", msb)
+	ammo.visible = false
+	ammo_chip = ammo
+	h.add_child(ammo_chip)
+	ammo_chip_label = _label("弹 0", 9, Color(0.78, 0.70, 0.52))
+	ammo_chip_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	ammo_chip.add_child(ammo_chip_label)
 
 
 func _top_style() -> StyleBoxFlat:
@@ -1793,7 +1820,10 @@ func _refresh() -> void:
 		undo_button.disabled = not state.can_undo()
 	_ensure_phase_view()
 	turn_label.text = "第 %d / %d 回合" % [state.turn, int(state.scenario.get("lastTurn", 14))]
-	vp_label.text = "★ %d" % int(state.compute_vp()["vp"])
+	var vp_result: Dictionary = state.compute_vp()
+	var vp_max := int(vp_result.get("max", 0))
+	vp_label.text = ("★ %d/%d" % [int(vp_result.get("vp", 0)), vp_max]) if vp_max > 0 \
+		else "★ %d" % int(vp_result.get("vp", 0))
 	phase_chip_label.text = _phase_chip_text()
 	phase_chip.add_theme_stylebox_override("panel", _chip_style(
 		Color(0.486, 0.212, 0.137, 0.98), Color(0.694, 0.329, 0.227, 1.0)))
@@ -1812,6 +1842,11 @@ func _refresh() -> void:
 		air_chip.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND \
 			if _air_mode or state.air_remaining(state.active_side) > 0 else Control.CURSOR_ARROW
 		air_chip.modulate.a = 1.0 if (_air_mode or state.air_remaining(state.active_side) > 0) else 0.5
+	if ammo_chip != null:
+		var ammo_txt := state.ammo_text(state.active_side) if state.has_method("ammo_text") else ""
+		ammo_chip.visible = ammo_txt != ""
+		ammo_chip_label.text = "弹 %s" % ammo_txt
+		ammo_chip.tooltip_text = "炮兵弹药池（1.8b）：黄色炮兵每次炮击耗 1 点"
 	weather_label.text = _weather_icon()
 	if weather_popup.visible:
 		_fill_weather()

@@ -82,6 +82,10 @@ var due_reinforcements: Array = []      # scenario batches sorted by turn, index
 
 var _zoc_cache: Dictionary = {}
 var _supply_cache: Dictionary = {}
+## 单调递增的状态版本；作品层用它缓存只读派生结果（如 VP 路径）。
+var state_revision: int = 0
+## 炮兵弹药池：pool key -> 点数；-1 = 无限。作品层在 initial_ammo() 里给池。
+var ammo: Dictionary = {}
 
 
 func _init() -> void:
@@ -129,6 +133,7 @@ func load_work(work_id: String, scenario_id: String = "", game_seed: int = 0) ->
 	entry_areas = areas_data.get("areas", {}) if areas_data is Dictionary else {}
 	if profile != null:
 		profile.entry_areas = entry_areas
+		profile.scenario = scenario
 	unit_defs.clear()
 	for u in units_data["units"]:
 		unit_defs[u["id"]] = u
@@ -217,6 +222,7 @@ func _capture_state() -> Dictionary:
 		"eliminated": eliminated.duplicate(true),
 		"log": log_lines.duplicate(),
 		"barrage": barrage.snapshot() if barrage != null else {},
+		"ammo": ammo.duplicate(),
 		"overrun_targets": overrun_targets.duplicate(),
 		"overrun_stacks": overrun_stacks.duplicate(),
 		"pending": pending_reinforcements.duplicate(true),
@@ -241,12 +247,14 @@ func _restore_state(snap: Dictionary) -> void:
 		log_lines.append(str(line))
 	overrun_targets = (snap.get("overrun_targets", {}) as Dictionary).duplicate()
 	overrun_stacks = (snap.get("overrun_stacks", {}) as Dictionary).duplicate()
+	ammo = (snap.get("ammo", {}) as Dictionary).duplicate()
 	pending_reinforcements = (snap.get("pending", []) as Array).duplicate(true)
 	due_reinforcements = (snap.get("due", []) as Array).duplicate(true)
 	if barrage != null:
 		barrage.restore(snap.get("barrage", {}))
 	_zoc_cache.clear()
 	_supply_cache.clear()
+	state_revision += 1
 
 
 func _stack_limit() -> int:
@@ -292,6 +300,7 @@ func _reset_to_scenario() -> void:
 	active_side = first_side
 	weather = str(scenario.get("weather", profile.default_weather()))
 	game_over = false
+	ammo = profile.initial_ammo(scenario) if profile != null else {}
 	control.clear()
 	entered.clear()
 	for side in sides:
@@ -481,11 +490,14 @@ func place_due_reinforcements(side: String) -> int:
 			continue
 		var left: Array = []
 		var landed: Array = []
+		var area_ids: Array = batch.get("areas", []).duplicate()
+		if area_ids.is_empty() and str(batch.get("entry_area", "")) != "":
+			area_ids = [str(batch.get("entry_area", ""))]
 		for u in batch.get("units", []):
 			var uid := str(u.get("unitId", ""))
 			if uid == "" or not unit_defs.has(uid) or unit_state.has(uid):
 				continue
-			var hx := _entry_hex(str(batch.get("formation", "")), side, uid, batch.get("areas", []))
+			var hx := _entry_hex(str(batch.get("formation", "")), side, uid, area_ids)
 			if hx == "":
 				left.append(u)
 				continue
@@ -567,6 +579,7 @@ func _begin_turn() -> void:
 func begin_phase() -> void:
 	_zoc_cache.clear()
 	_supply_cache.clear()
+	state_revision += 1
 	if phase == Phase.REINFORCEMENT:
 		place_due_reinforcements(active_side)
 	elif phase == Phase.MOVEMENT or phase == Phase.EXPLOITATION:
@@ -849,6 +862,7 @@ func effective_barrage(uid: String) -> int:
 ## Anything that touches a unit's hex, steps, DG or OOS must drop the cache.
 func invalidate_zoc() -> void:
 	_zoc_cache.clear()
+	state_revision += 1
 
 
 func has_zoc(uid: String) -> bool:
@@ -1597,9 +1611,18 @@ func place_returning_unit(uid: String, side: String) -> String:
 
 
 func _find_entry_hex(side: String, uid: String) -> String:
-	for hx in supply_sources(side):
-		if not hexes.has(hx):
+	var pool: Array = []
+	for letter in entry_areas:
+		var area: Dictionary = entry_areas.get(letter, {})
+		if str(area.get("side", "")) != side:
 			continue
+		for hx in area.get("hexes", []):
+			if hexes.has(hx) and not pool.has(hx):
+				pool.append(hx)
+	# Older scenarios without entry-area sides still fall back to supply sources.
+	if pool.is_empty():
+		pool = supply_sources(side)
+	for hx in pool:
 		if not enemy_units_at(hx, side).is_empty():
 			continue
 		if stack_count(hx, side) >= _stack_limit_at(hx, side):
@@ -1822,6 +1845,67 @@ func artillery_cap_for(side: String) -> int:
 	return barrage.artillery_cap_for(side) if barrage != null else 0
 
 
+# ---------------------------------------------------------------- ammunition / air drop
+## 1.8b 弹药池。没有池的作品返回 -1（不限），因此旧作品不需要改调用点。
+func ammo_points(pool: String) -> int:
+	if pool == "":
+		return -1
+	return int(ammo.get(pool, -1))
+
+
+func ammo_is_unlimited(pool: String) -> bool:
+	return ammo_points(pool) < 0
+
+
+func ammo_can_fire(uid: String) -> bool:
+	if not unit_defs.has(uid):
+		return false
+	var d: Dictionary = unit_def(uid)
+	if d.get("ammo_required", false) != true:
+		return true
+	var pool := str(d.get("ammo_pool", ""))
+	return pool == "" or ammo_points(pool) != 0
+
+
+func consume_ammo(uid: String) -> bool:
+	if not ammo_can_fire(uid):
+		return false
+	var pool := str(unit_def(uid).get("ammo_pool", ""))
+	if pool == "":
+		return true
+	var left := ammo_points(pool)
+	if left < 0:
+		return true
+	if left <= 0:
+		return false
+	ammo[pool] = left - 1
+	return true
+
+
+## Top-bar readout: German one pool; Allied three division pools (XXX is ∞).
+func ammo_text(side: String) -> String:
+	if side == "german" and ammo.has("AMMO-GER"):
+		var g := ammo_points("AMMO-GER")
+		return "∞" if g < 0 else str(g)
+	if side == "allied":
+		var parts: Array = []
+		for pool in ["AMMO-1ABN", "AMMO-82", "AMMO-101", "AMMO-XXX-UNLIM"]:
+			if not ammo.has(pool):
+				continue
+			var n := ammo_points(pool)
+			parts.append("∞" if n < 0 else str(n))
+		return "/".join(parts) if not parts.is_empty() else "–"
+	return ""
+
+
+func resolve_air_drop(uid: String, dz_hex: String, dir_roll: int, dist_roll: int,
+		loss_roll: int, is_glider: bool = false, adjust_dir: String = "") -> Dictionary:
+	if profile == null:
+		return {"ok": false, "reason": "无空降规则"}
+	return profile.resolve_air_drop(self, uid, dz_hex, dir_roll, dist_roll, loss_roll,
+		is_glider, adjust_dir)
+
+
 # ---------------------------------------------------------------- supply / cleanup
 func supply_sources(side: String) -> Array:
 	return profile.supply_sources(hexes, side)
@@ -1830,6 +1914,10 @@ func supply_sources(side: String) -> Array:
 ## Hexes the side can trace supply to (sources included). Shared by the supply
 ## phase and the board's supply overlay, so both use one tracing rule.
 func supply_map(side: String) -> Dictionary:
+	if profile != null:
+		var custom: Dictionary = profile.supply_map_for(self, side)
+		if not custom.is_empty():
+			return custom
 	var sources := supply_sources(side)
 	var enemy := other_side(side)
 	var ezoc := zoc_hexes(enemy)
@@ -1872,6 +1960,8 @@ func compute_supply(side: String) -> void:
 		if not is_alive(uid) or unit_side(uid) != side:
 			continue
 		var ok := reachable.has(str(unit_state[uid]["hex"]))
+		if profile != null and profile.has_unit_supply_override():
+			ok = profile.unit_in_supply(self, uid)
 		unit_state[uid]["oos"] = not ok
 		if not ok:
 			oos += 1

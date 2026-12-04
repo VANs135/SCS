@@ -4,8 +4,8 @@
  "sourceScenarioId": "INS-SC-5.4",
  "workId": "it-never-snows",
  "name": "Sept 20 High Water Mark Campaign Start",
- "nameZh": "",
- "status": "map-ready-setup-partial",
+ "nameZh": "9月20日 高潮战役开局",
+ "status": "map-ready-rules-complete",
  "seriesVersion": "1.8",
  "rulesVersion": "1.1",
  "firstTurn": 6,
@@ -284,7 +284,7 @@
   },
   {
    "unitId": "INS-0617",
-   "hex": "A49.06",
+   "hex": "A.48.6",
    "side": "allied",
    "formation": "1 CW Para Bde",
    "stepLoss": false,
@@ -292,7 +292,7 @@
   },
   {
    "unitId": "INS-0629",
-   "hex": "A49.06",
+   "hex": "A.50.6",
    "side": "allied",
    "formation": "4 CW Para Bde",
    "stepLoss": false,
@@ -300,7 +300,7 @@
   },
   {
    "unitId": "INS-0630",
-   "hex": "A49.06",
+   "hex": "A.49.5",
    "side": "allied",
    "formation": "4 CW Para Bde",
    "stepLoss": false,
@@ -308,7 +308,7 @@
   },
   {
    "unitId": "INS-0670",
-   "hex": "A49.06",
+   "hex": "A.48.7",
    "side": "allied",
    "formation": "1 Pol Abn Bde",
    "stepLoss": false,
@@ -4211,20 +4211,813 @@
  ],
  "reinforcements": [
   {
-   "label": "Reinforcements:",
-   "paragraphs": []
+   "turn": 7,
+   "side": "allied",
+   "areas": [
+    "A"
+   ],
+   "entry_area": "A",
+   "formation": "214 Inf Bde",
+   "units": [
+    {
+     "unitId": "INS-0604",
+     "stepLoss": false
+    },
+    {
+     "unitId": "INS-0601",
+     "stepLoss": false
+    },
+    {
+     "unitId": "INS-0602",
+     "stepLoss": false
+    },
+    {
+     "unitId": "INS-0603",
+     "stepLoss": false
+    },
+    {
+     "unitId": "INS-0586",
+     "stepLoss": false
+    },
+    {
+     "unitId": "INS-0587",
+     "stepLoss": false
+    },
+    {
+     "unitId": "INS-0588",
+     "stepLoss": false
+    },
+    {
+     "unitId": "INS-0589",
+     "stepLoss": false
+    },
+    {
+     "unitId": "INS-0596",
+     "stepLoss": false
+    },
+    {
+     "unitId": "INS-0597",
+     "stepLoss": false
+    },
+    {
+     "unitId": "INS-0598",
+     "stepLoss": false
+    },
+    {
+     "unitId": "INS-0599",
+     "stepLoss": false
+    },
+    {
+     "unitId": "INS-0591",
+     "stepLoss": false
+    },
+    {
+     "unitId": "INS-0592",
+     "stepLoss": false
+    },
+    {
+     "unitId": "INS-0593",
+     "stepLoss": false
+    },
+    {
+     "unitId": "INS-0594",
+     "stepLoss": false
+    },
+    {
+     "unitId": "INS-0590",
+     "stepLoss": false
+    },
+    {
+     "unitId": "INS-0600",
+     "stepLoss": false
+    },
+    {
+     "unitId": "INS-0595",
+     "stepLoss": false
+    }
+   ],
+   "source": "ooa.json"
   },
   {
-   "label": "Reinforcements:",
-   "paragraphs": [
-    "Use the German Order of Arrival for those units that are not already setup"
-   ]
+   "turn": 7,
+   "side": "allied",
+   "areas": [
+    "A"
+   ],
+   "entry_area": "A",
+   "formation": "XXX Corps Troops",
+   "units": [
+    {
+     "unitId": "INS-0471",
+     "stepLoss": false
+    }
+   ],
+   "source": "ooa.json"
   },
   {
-   "label": "In addition:",
-   "paragraphs": [
-    "Turn Entry Area Units 10 L KG Heinke (5/Rich, 6/Rich (-1 step), 5/Seg SS Inf Co, 8/ Rich SS Mortar Co, Roestel SS Co (-1 step), 3/10 SS Pio Co, Krause SS Arm Arty Bn)"
-   ]
+   "turn": 7,
+   "side": "german",
+   "areas": [
+    "F"
+   ],
+   "entry_area": "F",
+   "formation": "Harzer Sperrvbd",
+   "units": [
+    {
+     "unitId": "INS-0222",
+     "stepLoss": false
+    },
+    {
+     "unitId": "INS-0223",
+     "stepLoss": false
+    },
+    {
+     "unitId": "INS-0224",
+     "stepLoss": false
+    },
+    {
+     "unitId": "INS-0225",
+     "stepLoss": false
+    }
+   ],
+   "source": "ooa.json"
+  },
+  {
+   "turn": 7,
+   "side": "german",
+   "areas": [
+    "I"
+   ],
+   "entry_area": "I",
+   "formation": "KG Brink",
+   "units": [
+    {
+     "unitId": "INS-0140",
+     "stepLoss": false
+    }
+   ],
+   "source": "ooa.json"
+  },
+  {
+   "turn": 8,
+   "side": "allied",
+   "areas": [
+    "A"
+   ],
+   "entry_area": "A",
+   "formation": "P.Irene Dutch Bn",
+   "units": [
+    {
+     "unitId": "INS-0683",
+     "stepLoss": false
+    },
+    {
+     "unitId": "INS-0684",
+     "stepLoss": false
+    },
+    {
+     "unitId": "INS-0685",
+     "stepLoss": false
+    },
+    {
+     "unitId": "INS-0681",
+     "stepLoss": false
+    },
+    {
+     "unitId": "INS-0682",
+     "stepLoss": false
+    }
+   ],
+   "source": "ooa.json"
+  },
+  {
+   "turn": 8,
+   "side": "german",
+   "areas": [
+    "F"
+   ],
+   "entry_area": "F",
+   "formation": "Harzer Sperrvbd",
+   "units": [
+    {
+     "unitId": "INS-0218",
+     "stepLoss": false
+    },
+    {
+     "unitId": "INS-0219",
+     "stepLoss": false
+    },
+    {
+     "unitId": "INS-0220",
+     "stepLoss": false
+    },
+    {
+     "unitId": "INS-0221",
+     "stepLoss": false
+    },
+    {
+     "unitId": "INS-0211",
+     "stepLoss": false
+    },
+    {
+     "unitId": "INS-0212",
+     "stepLoss": false
+    },
+    {
+     "unitId": "INS-0213",
+     "stepLoss": false
+    },
+    {
+     "unitId": "INS-0214",
+     "stepLoss": false
+    },
+    {
+     "unitId": "INS-0215",
+     "stepLoss": false
+    },
+    {
+     "unitId": "INS-0216",
+     "stepLoss": false
+    },
+    {
+     "unitId": "INS-0217",
+     "stepLoss": false
+    },
+    {
+     "unitId": "INS-0207",
+     "stepLoss": false
+    },
+    {
+     "unitId": "INS-0208",
+     "stepLoss": false
+    },
+    {
+     "unitId": "INS-0209",
+     "stepLoss": false
+    },
+    {
+     "unitId": "INS-0210",
+     "stepLoss": false
+    }
+   ],
+   "source": "ooa.json"
+  },
+  {
+   "turn": 9,
+   "side": "allied",
+   "areas": [
+    "A"
+   ],
+   "entry_area": "A",
+   "formation": "129 Inf Bde",
+   "units": [
+    {
+     "unitId": "INS-0570",
+     "stepLoss": false
+    },
+    {
+     "unitId": "INS-0567",
+     "stepLoss": false
+    },
+    {
+     "unitId": "INS-0568",
+     "stepLoss": false
+    },
+    {
+     "unitId": "INS-0569",
+     "stepLoss": false
+    },
+    {
+     "unitId": "INS-0552",
+     "stepLoss": false
+    },
+    {
+     "unitId": "INS-0553",
+     "stepLoss": false
+    },
+    {
+     "unitId": "INS-0554",
+     "stepLoss": false
+    },
+    {
+     "unitId": "INS-0555",
+     "stepLoss": false
+    },
+    {
+     "unitId": "INS-0557",
+     "stepLoss": false
+    },
+    {
+     "unitId": "INS-0558",
+     "stepLoss": false
+    },
+    {
+     "unitId": "INS-0559",
+     "stepLoss": false
+    },
+    {
+     "unitId": "INS-0560",
+     "stepLoss": false
+    },
+    {
+     "unitId": "INS-0562",
+     "stepLoss": false
+    },
+    {
+     "unitId": "INS-0563",
+     "stepLoss": false
+    },
+    {
+     "unitId": "INS-0564",
+     "stepLoss": false
+    },
+    {
+     "unitId": "INS-0565",
+     "stepLoss": false
+    },
+    {
+     "unitId": "INS-0556",
+     "stepLoss": false
+    },
+    {
+     "unitId": "INS-0561",
+     "stepLoss": false
+    },
+    {
+     "unitId": "INS-0566",
+     "stepLoss": false
+    }
+   ],
+   "source": "ooa.json"
+  },
+  {
+   "turn": 9,
+   "side": "german",
+   "areas": [
+    "E"
+   ],
+   "entry_area": "E",
+   "formation": "KG Knoche",
+   "units": [
+    {
+     "unitId": "INS-0284",
+     "stepLoss": false
+    },
+    {
+     "unitId": "INS-0285",
+     "stepLoss": false
+    },
+    {
+     "unitId": "INS-0286",
+     "stepLoss": false
+    }
+   ],
+   "source": "ooa.json"
+  },
+  {
+   "turn": 9,
+   "side": "german",
+   "areas": [
+    "G"
+   ],
+   "entry_area": "G",
+   "formation": "9 SS Pz Div",
+   "units": [
+    {
+     "unitId": "INS-0039",
+     "stepLoss": false
+    },
+    {
+     "unitId": "INS-0040",
+     "stepLoss": false
+    },
+    {
+     "unitId": "INS-0041",
+     "stepLoss": false
+    }
+   ],
+   "source": "ooa.json"
+  },
+  {
+   "turn": 9,
+   "side": "german",
+   "areas": [
+    "H"
+   ],
+   "entry_area": "H",
+   "formation": "10 SS Pz Div",
+   "units": [
+    {
+     "unitId": "INS-0048",
+     "stepLoss": false
+    }
+   ],
+   "source": "ooa.json"
+  },
+  {
+   "turn": 10,
+   "side": "allied",
+   "areas": [
+    "A"
+   ],
+   "entry_area": "A",
+   "formation": "43 Inf Div Troops",
+   "units": [
+    {
+     "unitId": "INS-0534",
+     "stepLoss": false
+    },
+    {
+     "unitId": "INS-0535",
+     "stepLoss": false
+    },
+    {
+     "unitId": "INS-0536",
+     "stepLoss": false
+    },
+    {
+     "unitId": "INS-0537",
+     "stepLoss": false
+    },
+    {
+     "unitId": "INS-0538",
+     "stepLoss": false
+    },
+    {
+     "unitId": "INS-0539",
+     "stepLoss": false
+    },
+    {
+     "unitId": "INS-0540",
+     "stepLoss": false
+    },
+    {
+     "unitId": "INS-0541",
+     "stepLoss": false
+    },
+    {
+     "unitId": "INS-0533",
+     "stepLoss": false
+    },
+    {
+     "unitId": "INS-0530",
+     "stepLoss": false
+    },
+    {
+     "unitId": "INS-0531",
+     "stepLoss": false
+    },
+    {
+     "unitId": "INS-0532",
+     "stepLoss": false
+    },
+    {
+     "unitId": "INS-0529",
+     "stepLoss": false
+    },
+    {
+     "unitId": "INS-0542",
+     "stepLoss": false
+    },
+    {
+     "unitId": "INS-0543",
+     "stepLoss": false
+    },
+    {
+     "unitId": "INS-0544",
+     "stepLoss": false
+    }
+   ],
+   "source": "ooa.json"
+  },
+  {
+   "turn": 10,
+   "side": "german",
+   "areas": [
+    "B",
+    "C"
+   ],
+   "entry_area": "B or C",
+   "formation": "Huber Inf Rgt",
+   "units": [
+    {
+     "unitId": "INS-0252",
+     "stepLoss": false
+    },
+    {
+     "unitId": "INS-0253",
+     "stepLoss": false
+    },
+    {
+     "unitId": "INS-0254",
+     "stepLoss": false
+    }
+   ],
+   "source": "ooa.json"
+  },
+  {
+   "turn": 10,
+   "side": "german",
+   "areas": [
+    "B",
+    "C"
+   ],
+   "entry_area": "B or C",
+   "formation": "Zedlitz March Bn",
+   "units": [
+    {
+     "unitId": "INS-0358",
+     "stepLoss": false
+    },
+    {
+     "unitId": "INS-0355",
+     "stepLoss": false
+    },
+    {
+     "unitId": "INS-0356",
+     "stepLoss": false
+    },
+    {
+     "unitId": "INS-0357",
+     "stepLoss": false
+    }
+   ],
+   "source": "ooa.json"
+  },
+  {
+   "turn": 10,
+   "side": "german",
+   "areas": [
+    "C",
+    "D"
+   ],
+   "entry_area": "C or D",
+   "formation": "v.d.H FJ Rgt",
+   "units": [
+    {
+     "unitId": "INS-0337",
+     "stepLoss": false
+    },
+    {
+     "unitId": "INS-0338",
+     "stepLoss": false
+    },
+    {
+     "unitId": "INS-0339",
+     "stepLoss": false
+    },
+    {
+     "unitId": "INS-0343",
+     "stepLoss": false
+    },
+    {
+     "unitId": "INS-0344",
+     "stepLoss": false
+    },
+    {
+     "unitId": "INS-0345",
+     "stepLoss": false
+    },
+    {
+     "unitId": "INS-0341",
+     "stepLoss": false
+    },
+    {
+     "unitId": "INS-0342",
+     "stepLoss": false
+    },
+    {
+     "unitId": "INS-0340",
+     "stepLoss": false
+    },
+    {
+     "unitId": "INS-0346",
+     "stepLoss": false
+    },
+    {
+     "unitId": "INS-0347",
+     "stepLoss": false
+    },
+    {
+     "unitId": "INS-0348",
+     "stepLoss": false
+    },
+    {
+     "unitId": "INS-0349",
+     "stepLoss": false
+    },
+    {
+     "unitId": "INS-0350",
+     "stepLoss": false
+    },
+    {
+     "unitId": "INS-0351",
+     "stepLoss": false
+    }
+   ],
+   "source": "ooa.json"
+  },
+  {
+   "turn": 10,
+   "side": "german",
+   "areas": [
+    "C",
+    "D"
+   ],
+   "entry_area": "C or D",
+   "formation": "559 JgPz Bn",
+   "units": [
+    {
+     "unitId": "INS-0124",
+     "stepLoss": false
+    }
+   ],
+   "source": "ooa.json"
+  },
+  {
+   "turn": 10,
+   "side": "german",
+   "areas": [
+    "E"
+   ],
+   "entry_area": "E",
+   "formation": "Tettau Div",
+   "units": [
+    {
+     "unitId": "INS-0333",
+     "stepLoss": false
+    },
+    {
+     "unitId": "INS-0331",
+     "stepLoss": false
+    }
+   ],
+   "source": "ooa.json"
+  },
+  {
+   "turn": 10,
+   "side": "german",
+   "areas": [
+    "L"
+   ],
+   "entry_area": "L",
+   "formation": "180 Inf Div",
+   "units": [
+    {
+     "unitId": "INS-0111",
+     "stepLoss": false
+    },
+    {
+     "unitId": "INS-0112",
+     "stepLoss": false
+    },
+    {
+     "unitId": "INS-0113",
+     "stepLoss": false
+    },
+    {
+     "unitId": "INS-0114",
+     "stepLoss": false
+    },
+    {
+     "unitId": "INS-0115",
+     "stepLoss": false
+    }
+   ],
+   "source": "ooa.json"
+  },
+  {
+   "turn": 10,
+   "side": "german",
+   "areas": [
+    "L"
+   ],
+   "entry_area": "L",
+   "formation": "KG Heinke",
+   "units": [
+    {
+     "unitId": "INS-0232",
+     "stepLoss": false
+    },
+    {
+     "unitId": "INS-0233",
+     "stepLoss": true
+    },
+    {
+     "unitId": "INS-0229",
+     "stepLoss": false
+    },
+    {
+     "unitId": "INS-0234",
+     "stepLoss": false
+    },
+    {
+     "unitId": "INS-0228",
+     "stepLoss": true
+    },
+    {
+     "unitId": "INS-0226",
+     "stepLoss": false
+    },
+    {
+     "unitId": "INS-0227",
+     "stepLoss": false
+    }
+   ],
+   "source": "scenario_5_4.text"
+  },
+  {
+   "turn": 12,
+   "side": "german",
+   "areas": [
+    "E"
+   ],
+   "entry_area": "E",
+   "formation": "KG Knoche",
+   "units": [
+    {
+     "unitId": "INS-0278",
+     "stepLoss": false
+    },
+    {
+     "unitId": "INS-0279",
+     "stepLoss": false
+    },
+    {
+     "unitId": "INS-0280",
+     "stepLoss": false
+    },
+    {
+     "unitId": "INS-0281",
+     "stepLoss": false
+    }
+   ],
+   "source": "ooa.json"
+  },
+  {
+   "turn": 14,
+   "side": "german",
+   "areas": [
+    "C",
+    "D"
+   ],
+   "entry_area": "C or D",
+   "formation": "KG Dewald",
+   "units": [
+    {
+     "unitId": "INS-0152",
+     "stepLoss": false
+    },
+    {
+     "unitId": "INS-0153",
+     "stepLoss": false
+    },
+    {
+     "unitId": "INS-0154",
+     "stepLoss": false
+    },
+    {
+     "unitId": "INS-0160",
+     "stepLoss": false
+    },
+    {
+     "unitId": "INS-0161",
+     "stepLoss": false
+    },
+    {
+     "unitId": "INS-0162",
+     "stepLoss": false
+    },
+    {
+     "unitId": "INS-0155",
+     "stepLoss": false
+    },
+    {
+     "unitId": "INS-0163",
+     "stepLoss": false
+    }
+   ],
+   "source": "ooa.json"
+  },
+  {
+   "turn": 14,
+   "side": "german",
+   "areas": [
+    "I"
+   ],
+   "entry_area": "I",
+   "formation": "506 s.Pz Bn",
+   "units": [
+    {
+     "unitId": "INS-0122",
+     "stepLoss": false
+    },
+    {
+     "unitId": "INS-0123",
+     "stepLoss": false
+    }
+   ],
+   "source": "ooa.json"
   }
  ],
  "reinforcementTable": {
@@ -4307,7 +5100,44 @@
  "specialRules": [
   "There is no Planning and Placement of DZ Markers (2.1b). There are no Air Drop Points. The Allied units to air drop have been pre-determined. There are some deviations from the game rules for Air Drops."
  ],
- "supply": [],
+ "supply": {
+  "airborne_dz": [
+   {
+    "hex": "A.45.5",
+    "formation": "1 Pol Abn Bde",
+    "kind": "DZ",
+    "raw": "A45.05"
+   },
+   {
+    "hex": "B.2.32",
+    "formation": "82 Abn Div",
+    "kind": "LZ/DZ",
+    "raw": "B2.32"
+   },
+   {
+    "hex": "E_Top.59.30",
+    "formation": "101 Abn Div",
+    "kind": "LZ/DZ",
+    "raw": "E59.30"
+   }
+  ],
+  "xxx_corps_entry": "A",
+  "xxx_corps_max_hexes_to_road": 5,
+  "german_areas": [
+   "B",
+   "C",
+   "D",
+   "E",
+   "F",
+   "G",
+   "H",
+   "I",
+   "J",
+   "K",
+   "L"
+  ],
+  "note": "5.4 预置 DZ/LZ；1 Abn Div Glider & Div Troops LZ/DZ 已被德军占领，未列为可用源。"
+ },
  "offMapArtillery": [],
  "artilleryPoints": {
   "allied": [

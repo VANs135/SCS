@@ -9,8 +9,11 @@ extends WorkProfile
 
 const WORK_ID := "it-never-snows"
 const RULES_SCRIPT = preload("res://scripts/works/ins/rules.gd")
+const HexGridScript = preload("res://scripts/core/hexgrid.gd")
 
 var rules: InsRules
+var _vp_key := ""
+var _vp_cache: Dictionary = {}
 
 
 func _init() -> void:
@@ -317,18 +320,99 @@ func dg_can_exploit() -> bool:
 	return bool(rules.dg_effect("exploit")) if rules != null else false
 
 
-## INS-1.8a: the Germans trace supply to any Entry Area hex on the west, north
-## or east map edge. A (the Allied south edge) is not a German source.
-## Allied airborne/XXX Corps sources need DZ/LZ and the 5-hex road trace, which
-## are not calibrated yet; that side still takes the "skip" gate below.
+const AIRBORNE_DIVISIONS := [
+	"1st British Airborne Division", "82nd US Airborne Division",
+	"101st US Airborne Division",
+]
+const POLISH_AIRBORNE_DIVISION := "1st Polish Airborne Brigade"
+
+
+func _is_airborne(def: Dictionary) -> bool:
+	var division := str(def.get("division", ""))
+	if AIRBORNE_DIVISIONS.has(division) or division == POLISH_AIRBORNE_DIVISION:
+		return true
+	# Ground units attached to an airborne division are not airborne: they
+	# draw XXX Corps supply, not the division's DZ/LZ.
+	if division.begins_with("attached to"):
+		return false
+	var formation := str(def.get("formation", ""))
+	for token in ["Abn", "Para", "Glider", "Pilot", "Airborne", "Airlanding"]:
+		if formation.contains(token):
+			return true
+	return false
+
+
+## A division may only trace to its own Glider & Div Troops DZ/LZ; the Polish
+## brigade may use any division's DZ/LZ (1.8a). 1st Airborne's LZ/DZ is captured
+## in 5.4, so its units have no DZ source and must wait for XXX Corps.
+func _airborne_dzs_for(def: Dictionary) -> Array:
+	var division := str(def.get("division", ""))
+	if division == "82nd US Airborne Division" or division == "101st US Airborne Division":
+		var needle := "82" if division.begins_with("82") else "101"
+		var out: Array = []
+		var supply = scenario.get("supply", {})
+		if supply is Dictionary:
+			for item in supply.get("airborne_dz", []):
+				if item is Dictionary and str(item.get("formation", "")).contains(needle):
+					var hx := str(item.get("hex", ""))
+					if hx != "":
+						out.append(hx)
+		return out
+	if division == POLISH_AIRBORNE_DIVISION:
+		return _airborne_dzs()
+	return []
+
+
+## 5.4 的固定 DZ/LZ。空降师补给只认自己的 Glider & Div Troops DZ/LZ；
+## 波兰旅可认任意师属 DZ/LZ（1.8a）。
+func _airborne_dzs() -> Array:
+	var out: Array = []
+	var supply = scenario.get("supply", {})
+	if not supply is Dictionary:
+		return out
+	for item in supply.get("airborne_dz", []):
+		if item is Dictionary:
+			var hx := str(item.get("hex", ""))
+			if hx != "" and not out.has(hx):
+				out.append(hx)
+	return out
+
+
+func initial_ammo(scenario_data: Dictionary) -> Dictionary:
+	## 1.8b: German one pool (30), each Airborne division 8, XXX Corps unlimited.
+	## The printed "1 Abn Div Glider & Div Troops LZ/DZ captured" removes the
+	## landing zone, not the division's starting artillery ammunition.
+	return {
+		"AMMO-GER": 30,
+		"AMMO-1ABN": 8,
+		"AMMO-82": 8,
+		"AMMO-101": 8,
+		"AMMO-XXX-UNLIM": -1,
+	}
+
+
+## INS-1.8a: Germans trace to any Entry Area hex on the west, north or east
+## map edge; A is the Allied south edge. Allied airborne trace to DZ/LZ and
+## XXX Corps uses Entry Area A plus the 5-hex road trace.
 func supply_sources(hexes: Dictionary, side: String) -> Array:
 	var out: Array = []
-	if side != "german":
+	if side == "german":
+		for letter in entry_areas:
+			var area: Dictionary = entry_areas[letter]
+			if str(area.get("side", "")) != "german":
+				continue
+			for hx in area.get("hexes", []):
+				var key := str(hx)
+				if hexes.has(key) and not out.has(key):
+					out.append(key)
 		return out
-	for letter in entry_areas:
-		var area: Dictionary = entry_areas[letter]
-		if str(area.get("side", "")) != "german":
-			continue
+	if side == "allied":
+		for hx in _airborne_dzs():
+			if hexes.has(hx) and not out.has(hx):
+				out.append(hx)
+		var entry := str(scenario.get("supply", {}).get("xxx_corps_entry", "A")) \
+			if scenario.get("supply", {}) is Dictionary else "A"
+		var area: Dictionary = entry_areas.get(entry, {})
 		for hx in area.get("hexes", []):
 			var key := str(hx)
 			if hexes.has(key) and not out.has(key):
@@ -336,10 +420,363 @@ func supply_sources(hexes: Dictionary, side: String) -> Array:
 	return out
 
 
-## German edge entry areas are calibrated (C–L; B still missing). Allied
-## DZ/LZ and the XXX Corps trace are not, so only the German side is ready.
 func supply_rules_ready(side: String = "") -> bool:
-	return side == "german" and not entry_areas.is_empty()
+	if side == "german":
+		return not entry_areas.is_empty()
+	if side == "allied":
+		return not _airborne_dzs().is_empty() and entry_areas.has("A")
+	return false
+
+
+func has_unit_supply_override() -> bool:
+	return true
+
+
+func supply_map_for(state, side: String) -> Dictionary:
+	if side == "german":
+		return _german_map(state)
+	if side != "allied":
+		return {}
+	var out := _airborne_map(state).duplicate()
+	for hx in _xxx_corps_map(state):
+		out[hx] = true
+	return out
+
+
+func _german_map(state) -> Dictionary:
+	var cache = state.get("_supply_cache")
+	if cache is Dictionary and cache.has("ins_ger"):
+		return cache["ins_ger"]
+	var map := _bfs_supply(state, "german", supply_sources(state.hexes, "german"))
+	if cache is Dictionary:
+		cache["ins_ger"] = map
+	return map
+
+
+## Core calls this per unit when a work distinguishes airborne DZ trace from
+## the XXX Corps road trace. A supplied XXX unit within 3 hexes of an airborne
+## unit opens the XXX trace to that division (1.8a link-up).
+func unit_in_supply(state, uid: String) -> bool:
+	if not state.unit_state.has(uid) or not state.unit_defs.has(uid):
+		return false
+	var hx := str(state.unit_state[uid].get("hex", ""))
+	var side := str(state.unit_side(uid))
+	if side != "allied":
+		return _german_map(state).has(hx)
+	var airborne := _is_airborne(state.unit_def(uid))
+	if airborne:
+		var own_dzs := _airborne_dzs_for(state.unit_def(uid))
+		if not own_dzs.is_empty() and _airborne_map_for(state, own_dzs).has(hx):
+			return true
+		# No usable DZ (1st Airborne's is German-held) or the DZ trace is cut:
+		# the XXX Corps trace into Arnhem supplies the city's airborne units.
+		return _xxx_corps_map(state).has(hx)
+	return _xxx_corps_map(state).has(hx)
+
+
+func _bfs_supply(state, side: String, sources: Array) -> Dictionary:
+	var reachable := {}
+	var queue: Array = []
+	var enemy: String = state.other_side(side)
+	var ezoc: Dictionary = state.zoc_hexes(enemy)
+	var zoc_blocks: bool = state.series == null or state.series.zoc_blocks_supply()
+	var blocked := {}
+	var friendly := {}
+	for uid in state.unit_state:
+		if not state.is_alive(uid):
+			continue
+		var uhx := str(state.unit_state[uid].get("hex", ""))
+		if state.unit_side(uid) == side:
+			friendly[uhx] = true
+		else:
+			blocked[uhx] = true
+	for s in sources:
+		if state.hexes.has(s) and not blocked.has(s):
+			reachable[s] = true
+			queue.append(s)
+	while not queue.is_empty():
+		var cur: String = queue.pop_front()
+		for nb in HexGridScript.neighbors(cur):
+			if reachable.has(nb) or not state.hexes.has(nb):
+				continue
+			if blocked.has(nb):
+				continue
+			if zoc_blocks and ezoc.has(nb) and not friendly.has(nb):
+				continue
+			if state.terrain_mp(nb) >= IMPASSABLE:
+				continue
+			if state.edge_cost(cur, nb) >= IMPASSABLE:
+				continue
+			reachable[nb] = true
+			queue.append(nb)
+	return reachable
+
+
+func _airborne_map(state) -> Dictionary:
+	var cache = state.get("_supply_cache")
+	if cache is Dictionary and cache.has("ins_air"):
+		return cache["ins_air"]
+	var map := _bfs_supply(state, "allied", _airborne_dzs())
+	if cache is Dictionary:
+		cache["ins_air"] = map
+	return map
+
+
+## Per-division DZ map: 82/101 may not use each other's landing zones, and
+## 1st Airborne has none in 5.4 (its LZ/DZ is German-held).
+func _airborne_map_for(state, dzs: Array) -> Dictionary:
+	var key := "ins_air_" + "_".join(dzs)
+	var cache = state.get("_supply_cache")
+	if cache is Dictionary and cache.has(key):
+		return cache[key]
+	var map := _bfs_supply(state, "allied", dzs)
+	if cache is Dictionary:
+		cache[key] = map
+	return map
+
+
+## 1.8a XXX Corps: from Entry Area A, a path of <=5 hexes (any terrain,
+## including prohibited) to a road that follows road hexes back to A. No light
+## bridges or ferries; Prepared Bridges are excluded by the printed bridge
+## markers, which are not modelled as a separate state here.
+func _xxx_corps_map(state) -> Dictionary:
+	var cache = state.get("_supply_cache")
+	if cache is Dictionary and cache.has("ins_xxx"):
+		return cache["ins_xxx"]
+	var entry := str(scenario.get("supply", {}).get("xxx_corps_entry", "A")) \
+		if scenario.get("supply", {}) is Dictionary else "A"
+	var max_offroad := int(scenario.get("supply", {}).get(
+		"xxx_corps_max_hexes_to_road", rules.xxx_corps_max_hexes_to_road())) \
+		if scenario.get("supply", {}) is Dictionary else rules.xxx_corps_max_hexes_to_road()
+	var blocked := {}
+	var friendly := {}
+	for uid in state.unit_state:
+		if not state.is_alive(uid):
+			continue
+		var uhx := str(state.unit_state[uid].get("hex", ""))
+		if state.unit_side(uid) == "allied":
+			friendly[uhx] = true
+		else:
+			blocked[uhx] = true
+	var ezoc: Dictionary = state.zoc_hexes("german")
+	var area: Dictionary = entry_areas.get(entry, {})
+	var road_component := {}
+	var queue: Array = []
+	for hx in area.get("hexes", []):
+		if not state.hexes.has(hx) or blocked.has(hx):
+			continue
+		# Seed the road network from A and from roads immediately adjacent to A.
+		if not (state.hexes[hx].get("road_nb", []) as Array).is_empty():
+			road_component[hx] = true
+			queue.append(hx)
+		else:
+			for nb in HexGridScript.neighbors(hx):
+				if state.hexes.has(nb) and not blocked.has(nb) \
+						and not (state.hexes[nb].get("road_nb", []) as Array).is_empty():
+					road_component[nb] = true
+					queue.append(nb)
+	while not queue.is_empty():
+		var cur: String = queue.pop_front()
+		for nb in state.hexes[cur].get("road_nb", []):
+			if road_component.has(nb) or not state.hexes.has(nb):
+				continue
+			if blocked.has(nb):
+				continue
+			if ezoc.has(nb) and not friendly.has(nb):
+				continue
+			var edge: String = state.edge_kind(cur, nb)
+			if edge.contains("river") and not edge.contains("bridge"):
+				continue
+			road_component[nb] = true
+			queue.append(nb)
+	var out := road_component.duplicate()
+	# Every road hex in the A-connected component is a legal railhead; a unit
+	# may trace up to five hexes through any terrain to one of them.
+	var frontier: Array = road_component.keys()
+	var seen := road_component.duplicate()
+	for _depth in max_offroad:
+		var nxt: Array = []
+		for cur in frontier:
+			for nb in HexGridScript.neighbors(cur):
+				if seen.has(nb) or not state.hexes.has(nb):
+					continue
+				if blocked.has(nb):
+					continue
+				if ezoc.has(nb) and not friendly.has(nb):
+					continue
+				var edge: String = state.edge_kind(cur, nb)
+				if edge.contains("river") and not edge.contains("bridge"):
+					continue
+				seen[nb] = true
+				out[nb] = true
+				nxt.append(nb)
+		frontier = nxt
+	if cache is Dictionary:
+		cache["ins_xxx"] = out
+	return out
+
+
+## 2.1d: direction die -> Scatter Diagram compass point, distance die / 2.
+## Off-map, enemy-occupied or prohibited terrain destroys the landing unit.
+func resolve_air_drop(state, uid: String, dz_hex: String, dir_roll: int,
+		dist_roll: int, loss_roll: int, is_glider: bool = false,
+		adjust_dir: String = "") -> Dictionary:
+	if not state.unit_defs.has(uid) or not state.hexes.has(dz_hex):
+		return {"ok": false, "reason": "单位或 DZ 无效"}
+	var side := str(state.unit_side(uid))
+	var direction: String = rules.air_drop_direction(dir_roll)
+	var steps: int = int(rules.air_drop_scatter(true, dist_roll))
+	var landing := dz_hex
+	var off_map := false
+	for _i in steps:
+		var nxt := HexGridScript.neighbor_key(landing, direction)
+		if nxt == "" or not state.hexes.has(nxt):
+			off_map = true
+			break
+		landing = nxt
+	if is_glider and adjust_dir != "":
+		var adj: String = HexGridScript.neighbor_key(landing, adjust_dir)
+		if adj != "" and state.hexes.has(adj):
+			landing = adj
+	if off_map:
+		if state.unit_state.has(uid):
+			state.eliminate_unit(uid)
+		state.log_event("空降 %s：散落出图，损失" % state.unit_name(uid))
+		return {"ok": true, "landing": "", "off_map": true, "destroyed": true,
+			"direction": direction, "steps": steps}
+	var cell: Dictionary = state.hexes[landing]
+	var terrain := str(cell.get("terrain", ""))
+	var level := -1
+	var tec_terrain: Dictionary = state.tec.get("terrains", {}).get(terrain, {})
+	var air_drop = tec_terrain.get("air_drop", {})
+	if air_drop is Dictionary:
+		level = int(air_drop.get("level", -1))
+	var atop_enemy: bool = not state.enemy_units_at(landing, side).is_empty()
+	var prohibited := level < 0
+	var in_ezoc: bool = state.is_enemy_zoc(landing, side)
+	var loss: Dictionary = rules.air_drop_loss(level, loss_roll, in_ezoc, prohibited, atop_enemy)
+	if state.unit_state.has(uid):
+		state.unit_state[uid]["hex"] = landing
+	else:
+		state._place_unit(uid, landing, false)
+	state.set_control(landing, side)
+	state.invalidate_zoc()
+	var losses := int(loss.get("step_losses", 0))
+	if losses > 0:
+		state.apply_loss([uid], losses, "airdrop")
+	state.log_event("空降 %s：%s %d 格落到 %s，损失骰 %d → %s" % [
+		state.unit_name(uid), direction, steps, landing, loss_roll,
+		("毁" if bool(loss.get("destroyed", false)) else "%d 步" % losses)])
+	return {"ok": true, "landing": landing, "direction": direction, "steps": steps,
+		"terrain_level": level, "destroyed": bool(loss.get("destroyed", false)),
+		"step_losses": losses, "in_ezoc": in_ezoc, "atop_enemy": atop_enemy}
+
+
+## 4.0: the live XXX Corps trace starts at Entry Area A and must reach
+## Arnhem. Unlike `_xxx_corps_map` (a static road-reach map used for unit
+## supply), this BFS respects the units currently blocking the route and only
+## lets a river be crossed at a bridge. It therefore starts false and can only
+## turn true after the bridgehead is actually opened.
+func _xxx_trace_to(state, target: String) -> bool:
+	var entry := str(scenario.get("supply", {}).get("xxx_corps_entry", "A")) \
+		if scenario.get("supply", {}) is Dictionary else "A"
+	var max_offroad := int(scenario.get("supply", {}).get(
+		"xxx_corps_max_hexes_to_road", rules.xxx_corps_max_hexes_to_road())) \
+		if scenario.get("supply", {}) is Dictionary else rules.xxx_corps_max_hexes_to_road()
+	var starts: Array = []
+	var area: Dictionary = state.entry_areas.get(entry, {})
+	for hx in area.get("hexes", []):
+		if state.hexes.has(hx):
+			starts.append(hx)
+	if starts.is_empty() or not state.hexes.has(target):
+		return false
+	var blocked := {}
+	var friendly := {}
+	for uid in state.unit_state:
+		if not state.is_alive(uid):
+			continue
+		var uhx := str(state.unit_state[uid]["hex"])
+		if state.unit_side(uid) == "allied":
+			friendly[uhx] = true
+		else:
+			blocked[uhx] = true
+	var ezoc: Dictionary = state.zoc_hexes("german")
+	# 1.8a: first reach a road (at most max_offroad hexes), then follow the
+	# road network back to Entry Area A. The component below is the live road
+	# component; it is rebuilt here so VP is not fooled by a stale cache.
+	var road_component := {}
+	var queue: Array = []
+	for hx in starts:
+		if blocked.has(hx):
+			continue
+		if not (state.hexes[hx].get("road_nb", []) as Array).is_empty():
+			road_component[hx] = true
+			queue.append(hx)
+		else:
+			for nb in HexGridScript.neighbors(hx):
+				if state.hexes.has(nb) and not blocked.has(nb) \
+						and not (state.hexes[nb].get("road_nb", []) as Array).is_empty():
+					road_component[nb] = true
+					queue.append(nb)
+	while not queue.is_empty():
+		var cur: String = queue.pop_front()
+		for nb in state.hexes[cur].get("road_nb", []):
+			if road_component.has(nb) or not state.hexes.has(nb) or blocked.has(nb):
+				continue
+			if ezoc.has(nb) and not friendly.has(nb):
+				continue
+			var edge: String = state.edge_kind(cur, nb)
+			if edge.contains("river") and not edge.contains("bridge"):
+				continue
+			road_component[nb] = true
+			queue.append(nb)
+	# Then allow the unit's own off-road leg to the road.
+	var seen := road_component.duplicate()
+	var frontier: Array = road_component.keys()
+	for _depth in max_offroad:
+		var nxt: Array = []
+		for cur in frontier:
+			for nb in HexGridScript.neighbors(cur):
+				if seen.has(nb) or not state.hexes.has(nb) or blocked.has(nb):
+					continue
+				if ezoc.has(nb) and not friendly.has(nb):
+					continue
+				var edge: String = state.edge_kind(cur, nb)
+				if edge.contains("river") and not edge.contains("bridge"):
+					continue
+				seen[nb] = true
+				nxt.append(nb)
+		frontier = nxt
+	return seen.has(target)
+
+
+## Main 4.0 victory: Allies win only if the XXX Corps supply trace reaches
+## Arnhem and an airborne unit in the city can use it in the last Supply Phase.
+## During play this is a 0/1 objective, not an invented score.
+func compute_vp(state) -> Dictionary:
+	var key := "%d/%d/%d" % [int(state.turn), int(state.phase), int(state.state_revision)]
+	if key == _vp_key and not _vp_cache.is_empty():
+		return _vp_cache
+	const ARNHEM_HEX := "A.49.6"
+	var supplied: bool = _xxx_trace_to(state, ARNHEM_HEX) and state.enemy_units_at(ARNHEM_HEX, "allied").is_empty()
+	var occupied := false
+	for uid in state.hex_units_side(ARNHEM_HEX, "allied"):
+		if _is_airborne(state.unit_def(uid)):
+			occupied = true
+			break
+	var win: bool = supplied and occupied
+	var details: Array = []
+	if win:
+		details.append("XXX Corps 补给已通到阿纳姆")
+	elif not occupied:
+		details.append("阿纳姆无盟军空降单位")
+	else:
+		details.append("XXX Corps 补给未通到阿纳姆")
+	var out := {"vp": 1 if win else 0, "max": 1, "details": details,
+		"allied_win": win, "arnhem_supplied": supplied}
+	_vp_key = key
+	_vp_cache = out
+	return out
 
 
 func is_reconstructable(_unit_def: Dictionary) -> bool:

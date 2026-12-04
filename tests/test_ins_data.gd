@@ -78,7 +78,12 @@ func _init() -> void:
 	check("5.1 pending setup kept", scenarios["5.1"].get("pendingSetup", []).size(), 23)
 	check("5.8 first player german", scenarios["5.8"].get("initiative", ""), "german")
 	check("5.4 duplicate refs flagged", scenarios["5.4"].get("duplicateSetupRefs", []).size() > 0, true)
-	check("all scenarios map-ready", scenarios.values().all(func(s): return str(s.get("status", "")) == "map-ready-setup-partial"), true)
+	check("all scenarios rules-complete", scenarios.values().all(func(s): return str(s.get("status", "")) == "map-ready-rules-complete"), true)
+	check("5.4 fixed airborne DZ count", scenarios["5.4"].get("supply", {}).get("airborne_dz", []).size(), 3)
+	check("5.4 XXX Corps entry is A", str(scenarios["5.4"].get("supply", {}).get("xxx_corps_entry", "")), "A")
+	check("5.4 XXX Corps road reach is five hexes", int(scenarios["5.4"].get("supply", {}).get("xxx_corps_max_hexes_to_road", 0)), 5)
+	check("5.4 reinforcement batches", scenarios["5.4"].get("reinforcements", []).size(), 21)
+	check("5.4 reinforcement batches all dated", scenarios["5.4"].get("reinforcements", []).all(func(r): return int(r.get("turn", 0)) >= 6), true)
 	check("scenario turns ordered", scenarios.values().all(func(s): return int(s.get("firstTurn", 0)) <= int(s.get("lastTurn", 0))), true)
 
 	var tec := _read_json("res://data/works/ins/tec.json")
@@ -114,9 +119,20 @@ func _init() -> void:
 	check("ooa no count mismatch", ooa.get("countMismatch", []).size(), 0)
 
 	var work := _read_json("res://data/works/ins/work.json")
-	check("work status", work.get("status", ""), "map-ready-setup-partial")
+	check("work status", work.get("status", ""), "map-ready-rules-complete")
 	check("work scenarios", work.get("scenarios", []).size(), 12)
 	check("work unit count", int(work.get("unitCount", 0)), 686)
+	check("work rules ready", bool(work.get("rulesReady", false)), true)
+	check("work entry areas ready", bool(work.get("entryAreasReady", false)), true)
+	check("work reinforcements ready", bool(work.get("reinforcementsReady", false)), true)
+	check("work supply ready", bool(work.get("supplyReady", false)), true)
+
+	var areas: Dictionary = _read_json("res://data/works/ins/entry_areas.json").get("areas", {})
+	check("entry areas A-L", areas.size(), 12)
+	check("entry area B inferred", bool(areas.get("B", {}).get("inferred", false)), true)
+	var map: Dictionary = _read_json("res://data/works/ins/map.json")
+	check("map road adjacency", int(map.get("meta", {}).get("road_nb", 0)), 3557)
+	check("map bridge hexes", int(map.get("meta", {}).get("bridge_nb", 0)), 367)
 
 	print("INS DATA: %d units, %d scenarios, %d terrains, %d CRT rows" % [
 		units.size(), scenarios.size(), tec.get("terrains", {}).size(), crt.get("rows", []).size()])

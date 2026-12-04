@@ -100,29 +100,62 @@ func _run() -> void:
 		BoardView.track_turn_at(track, Vector2(6914.0, 6864.0)), 0)
 
 	var areas: Dictionary = st.entry_areas
-	check("INS has eleven calibrated entry areas", areas.size(), 11)
+	check("INS has twelve calibrated entry areas", areas.size(), 12)
 	check("Entry Area A is the Allied south edge", str(areas.get("A", {}).get("side", "")), "allied")
 	check("Entry Areas C-L are German", str(areas.get("C", {}).get("side", "")), "german")
-	check("Entry Area B is still missing", areas.has("B"), false)
+	check("Entry Area B is calibrated", areas.has("B"), true)
+	check("Entry Area B is marked inferred", bool(areas.get("B", {}).get("inferred", false)), true)
 	var bad_areas := 0
 	for letter in areas:
 		for hx in areas[letter].get("hexes", []):
 			if not st.hexes.has(str(hx)):
 				bad_areas += 1
 	check("entry area hexes exist on the map", bad_areas, 0)
-	check("INS supply gate waits for entry areas", st.profile.supply_rules_ready("allied"), false)
+	check("INS Allied supply is calibrated", st.profile.supply_rules_ready("allied"), true)
 	st.compute_supply("allied")
-	var oos := 0
+	var oos_1abn := 0
+	var oos_wrong := 0
 	for uid in st.unit_state:
 		if st.unit_side(uid) == "allied" and st.is_oos(uid):
-			oos += 1
-	check("uncalibrated supply does not mark everyone OOS", oos, 0)
+			if str(st.unit_def(uid).get("division", "")) == "1st British Airborne Division":
+				oos_1abn += 1
+			else:
+				oos_wrong += 1
+	check("only 1st Airborne is cut off at setup", oos_wrong, 0)
+	check("1st Airborne starts out of supply", oos_1abn > 0, true)
+	check("Polish DZ supply reaches Arnhem", st.profile._airborne_map_for(st, ["A.45.5"]).has("A.49.6"), true)
+	check("XXX Corps starts short of Arnhem", st.profile._xxx_corps_map(st).has("A.49.6"), false)
 	check("German edge supply is calibrated", st.profile.supply_rules_ready("german"), true)
 	check("German supply has edge sources", st.profile.supply_sources(st.hexes, "german").size() > 0, true)
+	check("German ammo starts at thirty", st.ammo_points("AMMO-GER"), 30)
+	check("1st Airborne ammo starts at eight", st.ammo_points("AMMO-1ABN"), 8)
+	check("XXX Corps ammo is unlimited", st.ammo_points("AMMO-XXX-UNLIM"), -1)
+	check("initial Arnhem VP is zero of one", int(st.compute_vp().get("vp", -1)), 0)
+	if st.unit_state.has("INS-0045"):
+		check("German yellow artillery can fire", st.ammo_can_fire("INS-0045"), true)
+		check("firing spends one German ammo", st.consume_ammo("INS-0045"), true)
+		check("German ammo after one shot", st.ammo_points("AMMO-GER"), 29)
+	var drop: Dictionary = st.resolve_air_drop("INS-0670", "A.45.5", 1, 2, 1)
+	check("air drop resolves", drop.get("ok", false) == true, true)
+	check("air drop scatters one hex", int(drop.get("steps", -1)), 1)
+	check("air drop lands on the map", st.hexes.has(str(drop.get("landing", ""))), true)
 	check("full hex bridge stacks one", st._stack_limit_at("A.49.7", "german"), 1)
 	check("normal hex stacks four", st._stack_limit_at("A.49.6", "german"), 4)
 	check("Entry Area A exempts Allied stacking", st._stack_limit_at("E_Bot.1.13", "allied"), 999)
 	check("Entry Area A does not exempt Germans", st._stack_limit_at("E_Bot.1.13", "german"), 4)
+	var per_hex := {}
+	for uid in st.unit_state:
+		var uhx := str(st.unit_state[uid].get("hex", ""))
+		var uside: String = st.unit_side(uid)
+		if not per_hex.has(uhx):
+			per_hex[uhx] = {}
+		per_hex[uhx][uside] = int(per_hex[uhx].get(uside, 0)) + 1
+	var over_setup := 0
+	for hx in per_hex:
+		for side in per_hex[hx]:
+			if int(per_hex[hx][side]) > st._stack_limit_at(hx, side):
+				over_setup += 1
+	check("5.4 setup has no overstacked hex", over_setup, 0)
 	st.compute_supply("german")
 	var german_oos := 0
 	for uid in st.unit_state:
@@ -147,6 +180,17 @@ func _run() -> void:
 	check("camera keeps map under the right edge", br.x >= b.size.x - 1.0, true)
 	check("camera keeps map under the top edge", tl.y <= 1.0, true)
 	check("camera keeps map under the bottom edge", br.y >= b.size.y - 1.0, true)
+
+	# 4.0 is a live trace, not a static road map: with the German blockers
+	# removed it must open, and an airborne unit in Arnhem then scores 1/1.
+	for uid in st.unit_state:
+		if st.unit_side(uid) == "german":
+			st.unit_state[uid]["hex"] = ""
+	st.invalidate_zoc()
+	check("XXX Corps trace opens when the route clears",
+		st.profile._xxx_trace_to(st, "A.49.6"), true)
+	check("Arnhem objective scores when supplied",
+		int(st.compute_vp().get("vp", 0)), 1)
 
 	print("INS MAP ", "ALL PASS" if fails == 0 else "%d FAIL" % fails)
 	quit()

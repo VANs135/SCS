@@ -88,7 +88,7 @@ scripts/app.gd               # 外壳：接 work/scenario/mode 启动参数，�
 
 - `data/series/scs-1.8.json`：只放通规常量（ZOC +2MP、突袭 2MP、标准取整、阶段骨架、结果种类、OOS 效果），由 `SeriesRules` 读取；`GameState` 的 EZOC 花费、战斗比取整、ZOC 门槛、撤退 EZOC 损失、补给阻断、突袭 ZOC 禁令和 OOS 防御/移动/炮击/ZOC/进击都走这里；OOS 攻击仍由作品 `oos_attack_multiplier()` 决定（INS 为 0）。
 - `data/works/rostov/`：单位、地图、TEC、CRT、剧本、作品元数据。**表格归作品**，core 不写列名/地形名/表值。
-- `data/works/ins/`：`work.json`、`profile.json`、`rules.json`、`units.json`（686 单位）、`scenario_5_1`–`5_12.json`、`tec.json`、`crt.json`、`ooa.json`、`map.json`（11006 格 / 66036 条定向格边）、`entry_areas.json`（A、C–L 共 11 区已标定；B 未找到橙圆）。
+- `data/works/ins/`：`work.json`、`profile.json`、`rules.json`、`units.json`（686 单位）、`scenario_5_1`–`5_12.json`、`tec.json`、`crt.json`、`ooa.json`、`map.json`（11006 格 / 66036 条定向格边，含 road/rail/bridge 邻接）、`entry_areas.json`（A–L 共 12 区；B 为补定 `E_Top.1.35`，标 `inferred`）。
 - 源数据库：`E:\Project_SCS\Rostov_41\数据库`、`E:\Project_SCS\It_Never_Snows\图片素材\map\_数据库`；导入脚本 `tools/import_ros.py`、`tools/import_ins_rules.py`、`tools/import_ins_data.py`；INS 地图按 `_数据库/map_hexes.json` + `map_edges_v2.json` 生成 `map.json`，贴图由 `_stitched/INS_map_full.png` 缩到 4096 宽。
 
 ## 不下雪专规与数据接入（地形已接）
@@ -100,11 +100,12 @@ scripts/app.gd               # 外壳：接 work/scenario/mode 启动参数，�
 - 初设已接：剧本里的 `A47.14` / `E20.17` 由 `InsProfile.normalize_hex()` 转成库键；E 幅按行号分 `E_Bot`（0–16）/ `E_Top`（18–53），印刷图边外一格的 `B16.35` 退到同幅最近格。5.4 的 69 个具体格单位全部落图；`pendingSetup` 里的 `w/i N` 半径组按「锚点优先、逐圈找合法格」补位，5.4 合计 385 个单位（盟军 210 / 德军 175），5.1/5.3 同样补入。
 - 半径初设是**确定性补位**：锚点或半径内第一个满足地形、堆叠、无敌军、不在图外的格，不是历史玩家自选格；`no_unit_groups`（DZ 标记）、`ambiguous_hexes`（多锚点）和 `group_all` 仍未展开。
 - 回合记录轨已接：INS 的印刷轨是 **17 回合双行**（1–9 在上、10–17 在下，单格 150×110、横距 166.5、行距 130，首格 6756,6809），与 Rostov 的 14 格竖排不同；当前格套琥珀框、活动方小圆标放格右下，`reinf_band=false` 不盖印刷日期/天气。
-- 入场区已接：源图橙色圆标映射到最近 on-map 格，A 为盟军南缘 `E_Bot.1.13`，C–L 为德军；同字母可多格（C/D/E/I/J/K 均多格）。德军补给现在可从 C–L 的 Entry Area 格向外 trace，切断时照常标 OOS；盟军 DZ/LZ 未标定，仍走跳过闸门。
-- 仍缺：Entry Area B（橙圆未找到）、DZ/LZ 精确格、5.x 增援表转核心批次、逐单位空降散落/损失；盟军补给与 XXX Corps 5 格道路 trace 因此暂未启用。
+- 入场区已接：源图橙色圆标映射到最近 on-map 格，A 为盟军南缘 `E_Bot.1.13`，C–L 为德军；同字母可多格（C/D/E/I/J/K 均多格）。B 的橙圆在全图 59 个橙色组件和 38 个大标中均未找到，按 59 Inf Div / KG Klemm 自西北进入补定 `E_Top.1.35`，`entry_areas.json` 标 `inferred:true`、`markers:[]`，不冒充印刷标。德军补给从 B–L 的 Entry Area 格向外 trace；盟军空降师从固定 DZ/LZ trace，XXX Corps 从 A 的 5 格道路网 trace，切断时照常标 OOS。
+- 5.4 规则已接：固定 DZ/LZ `A.45.5`（1 Pol Abn）、`B.2.32`（82 Abn）、`E_Top.59.30`（101 Abn）；德军弹药 30、三个空降师各 8、XXX Corps 无限；21 批增援（已剔除 turn 6 已在初设中的 27 个单位，另含 Turn 10 KG Heinke）；VP 4.0 为阿纳姆 0/1 目标，只有 XXX Corps 实时 trace 通到 `A.49.6` 且城中有盟军空降单位才记 1。
+- 仍缺/近似：B 无印刷橙圆；`w/i N` 半径初设是确定性首个合法格；XXX Corps trace 未单独剔除 Prepared Bridge/Light Bridge/Ferry（代码注释已标）；5.1–5.3 的 campaign 空降批次仍需按 OOA 细化。
 - 规则查询入口：`InsRules`；表格入口：`InsTables`；作品钩子入口：`InsProfile`；`GameState` 通过作品层 `WorkProfile` 取侧别、阶段序、堆叠、TEC、空袭、补给、OOS、突袭、天气修正与损失 VP 等差异。
 - 分层纪律：SCS 1.8 通规只有流程、ZOC、移动、堆叠、增援、突袭、战斗、损失、撤退、推进、进击、补给、格控。炮击、空袭、DG、天气、重建、VP 是 ROS/INS 专规；`WorkProfile` 基类不再提供这些规则的默认值。炮击/空袭的计数与执行流已下沉到 `WorkBarrageSystem`，`GameState` 只保留委托接口；DG 清理已改由 `WorkProfile.on_cleanup()` 决定，多地形最优聚合已改由 `hex_combat_shift()` / `hex_barrage_mod()` 决定；天气/重建/VP 仍按 profile 钩子逐步下沉。
-- INS 的 `phaseOrder` 已能映射到核心 `Phase`（含空降、道路行军、DG 清理）；空降阶段现在能进、能结束，空降散落/损失的具体判定仍走 `InsRules` 的已有函数，尚未接入逐单位空降流程。
+- INS 的 `phaseOrder` 已能映射到核心 `Phase`（含空降、道路行军、DG 清理）；空降阶段能进、能结束，`InsProfile.resolve_air_drop()` 已按 2.1d 做方向/距离/滑翔调整/出图/地形等级/损失/EZOC 判定，并暴露 `GameState.resolve_air_drop()`；当前 5.4 空降单位已预先上图，所以默认剧本的空降阶段是零操作。顶栏另有弹药芯片（德军 30、空降师 8/8/8、XXX ∞）和 `★ 0/1` 阿纳姆 VP。
 
 ## 已实现
 

@@ -5,7 +5,7 @@
  "workId": "it-never-snows",
  "name": "Hold Until Relieved",
  "nameZh": "",
- "status": "map-ready-setup-partial",
+ "status": "map-ready-rules-complete",
  "seriesVersion": "1.8",
  "rulesVersion": "1.1",
  "firstTurn": 2,

@@ -1,7 +1,7 @@
 {
  "schemaVersion": 1,
  "workId": "it-never-snows",
- "note": "A–L 入场区：A 盟军（南缘），C–L 德军（西/北/东缘）。橙圆中心按最近 on-map 格映射；同一字母可有多个入场格。B 在拼接图上没有找到橙圆，暂缺，避免猜格。",
+ "note": "A–L 入场区：A 盟军（南缘），B–L 德军（西/北/东缘）。橙圆中心按最近 on-map 格映射；同一字母可有多个入场格。B 无印刷橙圆，按西北角道路入口 E_Top.1.35 补定并标记 inferred。",
  "areas": {
   "A": {
    "side": "allied",
@@ -286,6 +286,15 @@
      "nearest_px": 52.4
     }
    ]
+  },
+  "B": {
+   "side": "german",
+   "hexes": [
+    "E_Top.1.35"
+   ],
+   "markers": [],
+   "inferred": true,
+   "note": "拼接图上无橙色 B 圆标；按 59 Inf Div / KG Klemm 自西北进入，暂定 E_Top.1.35（图幅西北角道路入口），已单独标注 inferred。"
   }
  }
 }

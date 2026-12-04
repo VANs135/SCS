@@ -20,6 +20,9 @@ var work_data: Dictionary = {}
 ## 作品自己的入场区表（A/L 字母 -> {side, hexes}），由 GameState 载入后注入。
 ## 没标定入场区的作品保持空表，补给钩子不要假装有源。
 var entry_areas: Dictionary = {}
+## 当前剧本的原始字典，由 GameState 在载入后注入。作品层可用它读取
+## 固定 DZ/LZ、炮兵弹药池、剧本特殊补给等数据，不必再读一遍文件。
+var scenario: Dictionary = {}
 ## Map texture owned by the work. Empty means the map art is not in yet, and the
 ## shell must refuse to open a scenario instead of inventing a board.
 var map_image := ""
@@ -394,3 +397,30 @@ func on_cleanup(_state, _side: String) -> void:
 ## with DG (Rostov 1.2a) or make it context-dependent (INS 1.5 / retreat).
 func overstack_effect(_context: String) -> String:
 	return "destroy"
+
+
+# ---------------------------------------------------------------- optional hooks
+## 弹药池：pool key -> 起始点数；-1 表示无限。空字典表示本作不用弹药池。
+func initial_ammo(_scenario_data: Dictionary) -> Dictionary:
+	return {}
+
+
+## 作品自定义的补给可达图。返回空字典表示沿用核心的通用 BFS。
+func supply_map_for(_state, _side: String) -> Dictionary:
+	return {}
+
+
+## 是否按单位分别判断补给（空降师 DZ 与 XXX Corps 道路 trace 不同）。
+func has_unit_supply_override() -> bool:
+	return false
+
+
+func unit_in_supply(_state, _uid: String) -> bool:
+	return false
+
+
+## 空降散落/损失执行。返回空字典表示本作不实现空降。
+func resolve_air_drop(_state, _uid: String, _dz_hex: String, _dir_roll: int,
+		_dist_roll: int, _loss_roll: int, _is_glider: bool = false,
+		_adjust_dir: String = "") -> Dictionary:
+	return {}

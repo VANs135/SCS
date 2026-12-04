@@ -105,6 +105,8 @@ func barrage_targets(state, uid: String) -> Array:
 	var side := str(state.unit_side(uid))
 	if not state.profile.barrage_phases(side).has(state.phase_key()):
 		return out
+	if state.has_method("ammo_can_fire") and not state.ammo_can_fire(uid):
+		return out
 	if int(barrages_turn.get(side, 0)) >= int(artillery_cap.get(side, 0)):
 		return out
 	var from := str(st.get("hex", ""))
@@ -155,6 +157,8 @@ func resolve_barrage(state, uid: String, target_hx: String) -> Dictionary:
 	if state.profile.barrage_declaration_required() \
 			and not declarations.get(target_hx, []).has(uid):
 		return {"ok": false, "reason": "未在结算前声明"}
+	if state.has_method("consume_ammo") and not state.consume_ammo(uid):
+		return {"ok": false, "reason": "弹药耗尽，黄色炮兵不能射击"}
 	var side := str(state.unit_side(uid))
 	var rating := int(state.effective_barrage(uid))
 	var roll: int = state.roll_d6()

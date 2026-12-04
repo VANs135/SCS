@@ -225,6 +225,18 @@ func air_drop_scatter(is_unit: bool, die1: int, die2: int = 0) -> int:
 	return die1 + die2
 
 
+## Scatter Diagram, six compass points numbered clockwise from north.
+func air_drop_direction(die: int) -> String:
+	match die:
+		1: return "N"
+		2: return "NE"
+		3: return "SE"
+		4: return "S"
+		5: return "SW"
+		6: return "NW"
+	return ""
+
+
 func air_drop_loss(terrain_level: int, roll: int, in_ezoc: bool = false,
 		prohibited: bool = false, atop_enemy: bool = false) -> Dictionary:
 	if atop_enemy or prohibited:
