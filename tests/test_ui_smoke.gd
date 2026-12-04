@@ -88,9 +88,21 @@ func _run() -> void:
 	check("movement highlights adjacent steps", app._movement_targets.size() > 0, true)
 	if not app._movement_targets.is_empty():
 		var dest := str(app._movement_targets[0])
+		var moved_ids: Array = app.selected_units.duplicate()
 		app._on_hex_clicked(dest)
-		check("click moves stack one hex", app.selected_hex, dest)
-		check("click keeps stack selected", app.selected_units.size(), 3)
+		var guard := 0
+		while app.board.is_marching() and guard < 240:
+			guard += 1
+			await process_frame
+		await process_frame
+		var landed: bool = not moved_ids.is_empty()
+		for u in moved_ids:
+			if str(app.state.unit_state[u]["hex"]) != dest:
+				landed = false
+		check("click moves stack one hex", landed, true)
+		var mp_left: bool = app.state.reachable_stack(moved_ids).size() > 1
+		check("click keeps stack selected while MP lasts", app.selected_units.size(),
+			3 if mp_left else 0)
 		check("no action buttons after move", _has_action_button(app.panel), false)
 
 	app.state.phase = GameState.Phase.BARRAGE
@@ -141,7 +153,8 @@ func _run() -> void:
 	check("bottom status strip removed", app.get("status_label"), null)
 	check("no barrage chip in the top bar", app.find_children("*", "Label", true, false).filter(
 		func(l): return str(l.text).begins_with("◎")).size(), 0)
-	check("air chip stays a button", app.air_chip_label.text.begins_with("✈"), true)
+	check("air chip shows the side's aircraft art", app.air_icon.texture != null, true)
+	check("air chip counts the strikes left", app.air_chip_label.text.is_valid_int(), true)
 	check("weather chip carries the weather icon", app.weather_label.text, "❄")
 	app._show_weather()
 	check("weather card opens", app.weather_popup.visible, true)

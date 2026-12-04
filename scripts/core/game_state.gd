@@ -1095,6 +1095,45 @@ func terrain_barrage_mod(hx: String) -> int:
 	return profile.hex_barrage_mod(terrain_names(hx), tec)
 
 
+func column_name(index: int) -> String:
+	if crt.is_empty():
+		return ""
+	var cols: Array = crt.get("columns", [])
+	if index < 0 or index + 1 >= cols.size():
+		return ""
+	return str(cols[index + 1])
+
+
+## 这个战力比（列）在 2d6 上可能掷出的全部结果，连续相同的合并成「2-4 A1」。
+func combat_outcome_runs(index: int) -> Array:
+	var cname := column_name(index)
+	var rows: Array = crt.get("rows", [])
+	if cname == "" or rows.is_empty():
+		return ["自动 A1"]
+	var parts: Array = []
+	var run_start := 2
+	var prev := str((rows[0] as Dictionary).get(cname, "-"))
+	for i in range(1, rows.size()):
+		var roll := i + 2
+		var res := str((rows[i] as Dictionary).get(cname, "-"))
+		if res != prev:
+			parts.append(_result_span(run_start, roll - 1, prev))
+			run_start = roll
+			prev = res
+	parts.append(_result_span(run_start, rows.size() + 1, prev))
+	return parts
+
+
+func combat_outcomes(index: int) -> String:
+	return " · ".join(combat_outcome_runs(index))
+
+
+func _result_span(from_roll: int, to_roll: int, res: String) -> String:
+	if from_roll == to_roll:
+		return "%d %s" % [from_roll, res]
+	return "%d-%d %s" % [from_roll, to_roll, res]
+
+
 func attack_column(attack: float, defense: float) -> Dictionary:
 	# Returns index 0..6 for 1:3,1:2,1:1,2:1,3:1,4:1,5:1+.
 	if attack <= 0.0:

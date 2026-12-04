@@ -65,6 +65,58 @@ func _run() -> void:
 		await process_frame
 		check("double click lands on the target", str(st.unit_state[uid]["hex"]), far)
 		check("march pushes one undo step", st.undo_stack.size(), undo_before + 1)
+		check("double click stops there", app.selected_hex, "")
+
+	# ---- 突击：走到敌军旁边，符合条件的突击目标要标出来
+	st.phase = GameState.Phase.MOVEMENT
+	st.active_side = "axis"
+	st.begin_phase()
+	var ou := ""
+	var oorigin := ""
+	var odest := ""
+	for u in st.unit_state:
+		if st.unit_side(u) != "axis" or not st.is_alive(u):
+			continue
+		if bool(st.unit_state[u].get("start_in_ezoc", false)):
+			continue
+		var ma: float = st.effective_ma(u)
+		var r: Dictionary = st.reachable(u)
+		for hx in r:
+			if str(hx) == str(st.unit_state[u]["hex"]):
+				continue
+			var remain: float = ma - float(r[hx])
+			for nb in HexGrid.neighbors(str(hx)):
+				if st.enemy_units_at(nb, "axis").is_empty():
+					continue
+				if not st.overrun_allowed_hx(nb):
+					continue
+				if st.terrain_mp_for(u, nb) > 2.0:
+					continue
+				if remain >= st.overrun_total_cost(u, nb):
+					ou = str(u)
+					oorigin = str(st.unit_state[u]["hex"])
+					odest = str(hx)
+					break
+			if odest != "":
+				break
+		if odest != "":
+			break
+	if odest != "":
+		app._select_hex(oorigin, false)
+		app._on_hex_clicked(odest)
+		var mguard := 0
+		while app.board.is_marching() and mguard < 240:
+			mguard += 1
+			await process_frame
+		await process_frame
+		check("move lands next to the enemy", str(st.unit_state[ou]["hex"]), odest)
+		check("overrun target is offered after the move", app._overrun_targets.size() > 0, true)
+		check("board paints the overrun ring", app.board.overrun_hexes.size(), app._overrun_targets.size())
+
+	# ---- 战斗表：这一列的可能结果与列名都取自 CRT
+	var col := 2
+	check("column name comes from the CRT", st.column_name(col), str(st.crt["columns"][col + 1]))
+	check("column lists its 2d6 outcomes", st.combat_outcomes(col).contains(" "), true)
 
 	# ---- 战斗多堆叠：只留共同相邻的目标
 	st.phase = GameState.Phase.COMBAT
@@ -108,8 +160,41 @@ func _run() -> void:
 	check("result card stays small", app.result_card.size.x <= 360.0, true)
 	check("result card sits near the top", app.result_card.position.y <= 60.0, true)
 	check("result card carries one die", app.result_dice.get_child_count(), 1)
+	check("barrage card hides the strength row", app.result_stats.visible, false)
+	app._show_result("战斗", {"ok": true, "attack": 9.0, "defense": 3.0, "odds": "3:1",
+		"column": 4, "shift": 0, "roll": 7, "result": "D1"}, "combat")
+	await process_frame
+	check("combat card lists both strengths", app.result_stats.visible, true)
+	check("attacker total on the left", app.result_atk.text.contains("9.0"), true)
+	check("defender total on the right", app.result_def.text.contains("3.0"), true)
+	check("combat card lists the die outcomes", app.result_body.text.contains("可能"), true)
+	check("combat card stays compact", app.result_card.size.x <= 380.0, true)
 	app._hide_result_card()
 	check("result card hides on demand", app.result_card.visible, false)
+
+	# ---- 堆叠卡：只放算子图面
+	app.state.phase = GameState.Phase.MOVEMENT
+	app.state.active_side = "axis"
+	app.state.begin_phase()
+	app._select_hex("46.07", false)
+	await process_frame
+	check("stack panel keeps one tile per unit", app.panel.unit_rows().size(), app.selected_units.size())
+	check("stack tiles carry no text rows",
+		app.panel.unit_rows()[0].find_children("*", "Label", true, false).size(), 0)
+
+	# ---- 网格：缓存用地图坐标，拖动后不能和算子分家
+	var first_hex := str(st.hexes.keys()[0])
+	var c0 := Vector2(float(st.hexes[first_hex]["cx"]), float(st.hexes[first_hex]["cy"]))
+	var g1: PackedVector2Array = app.board._grid_segments()
+	var before_g := g1[0]
+	app.board.view_center += Vector2(123.0, -77.0)
+	var g2: PackedVector2Array = app.board._grid_segments()
+	check("grid cache ignores panning", g2[0], before_g)
+	var sc: float = app.board._scale()
+	var tt: Vector2 = app.board.size * 0.5 - app.board.view_center * sc
+	var corner: Vector2 = HexGrid.hex_corners(Vector2.ZERO, 59.7)[0]
+	check("grid corner lands on the hex corner",
+		(g2[0] * sc + tt).distance_to(app.board.map_to_screen(c0) + corner * sc) < 0.01, true)
 
 	print("FAILS ", fails)
 	quit()

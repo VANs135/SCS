@@ -18,8 +18,11 @@ var selected_hexes: Array = []
 var target_hex: String = ""
 var selection_color := Color(1.0, 0.82, 0.25)
 var highlights: Dictionary = {}  # hex -> Color
-## 移动范围：整片可达区域只描外轮廓，避免一大片色块糊在底图上。
+## 移动范围：可达格淡填 + 整片外轮廓。
 var range_hexes: Dictionary = {}
+## 移动中可突击的目标格（红环），以及进击阶段还能动的本单位格（琥珀小点）。
+var overrun_hexes: Array = []
+var exploit_hexes: Array = []
 var mode: String = "normal"
 
 ## 逐格行进：把一个算子沿路径插值画出来，走完再发信号让外壳落子。
@@ -30,7 +33,7 @@ var march_step_time := 0.085
 var _march_t := 0.0
 
 var _grid_points := PackedVector2Array()
-var _grid_scale := -1.0
+var _grid_built := false
 var _unit_bucket := {}
 
 ## Player-switchable overlays pushed by the shell. Both control areas are shown
@@ -67,6 +70,8 @@ func setup(game_state, texture: Texture2D, counters: Dictionary) -> void:
 	state = game_state
 	map_texture = texture
 	counter_textures = counters
+	_grid_built = false
+	_grid_points = PackedVector2Array()
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	clip_contents = true
 	_recalc_fit()
@@ -134,6 +139,8 @@ func set_highlights(d: Dictionary) -> void:
 func clear_selection_highlights() -> void:
 	highlights.clear()
 	range_hexes.clear()
+	overrun_hexes.clear()
+	exploit_hexes.clear()
 
 
 func clear_selection() -> void:
@@ -144,6 +151,9 @@ func clear_selection() -> void:
 	target_hex = ""
 	mode = "normal"
 	highlights.clear()
+	range_hexes.clear()
+	overrun_hexes.clear()
+	exploit_hexes.clear()
 	queue_redraw()
 
 
@@ -405,22 +415,21 @@ func _unit_texture(uid: String) -> Texture2D:
 	return tex
 
 
-## 格子网格所有边一次攒成一条 multiline：2044 格逐个 draw_polyline 是过去
-## 拖图掉帧的主因，一次提交后只剩一次绘制调用。
-func _grid_segments(s: float) -> PackedVector2Array:
-	if absf(_grid_scale - s) < 0.00001 and not _grid_points.is_empty():
+## 格子网格在「地图坐标」里缓存一次，绘制时再套平移/缩放变换。
+## 旧版把屏幕坐标缓存起来只按缩放失效，拖动后网格和地图像素就分家了。
+func _grid_segments() -> PackedVector2Array:
+	if _grid_built and not _grid_points.is_empty():
 		return _grid_points
-	_grid_scale = s
-	var r := 59.7 * s
-	var local := HexGrid.hex_corners(Vector2.ZERO, r)
+	var local := HexGrid.hex_corners(Vector2.ZERO, 59.7)
 	var pts := PackedVector2Array()
 	for hx in state.hexes:
 		var h = state.hexes[hx]
-		var c := map_to_screen(Vector2(float(h["cx"]), float(h["cy"])))
+		var c := Vector2(float(h["cx"]), float(h["cy"]))
 		for i in 6:
 			pts.append(c + local[i])
 			pts.append(c + local[(i + 1) % 6])
 	_grid_points = pts
+	_grid_built = true
 	return pts
 
 
@@ -482,7 +491,18 @@ func _draw() -> void:
 			visible.append([hx, c])
 
 	if zoom >= 3.4:
-		draw_multiline(_grid_segments(s), GRID_COLOR, 1.0)
+		draw_set_transform(size * 0.5 - view_center * s, 0.0, Vector2(s, s))
+		draw_multiline(_grid_segments(), GRID_COLOR, 1.0 / maxf(s, 0.0001))
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+	# 可达格整片淡填，外轮廓另外画，看清「点哪走哪」的落点。
+	if not range_hexes.is_empty():
+		for item in visible:
+			var rhx: String = item[0]
+			if not range_hexes.has(rhx) or highlights.has(rhx):
+				continue
+			var rc: Vector2 = item[1]
+			draw_colored_polygon(HexGrid.hex_corners(rc, r * 0.96), Color(0.95, 0.74, 0.26, 0.20))
 
 	# 可达范围 / 目标格高亮。
 	for item in visible:
@@ -566,6 +586,13 @@ func _draw() -> void:
 			draw_rect(rect.grow(maxf(1.5, r * 0.08)), selection_color, false, maxf(1.5, r * 0.08))
 		if state.is_dg(top):
 			draw_rect(rect, Color(0.95, 0.2, 0.15, 0.55), true)
+		if exploit_hexes.has(hx):
+			# 进击阶段还能行动的单位：算子顶上、格子里点一颗小琥珀珠，
+			# 不压算子图面（右下角是移动力数值）。
+			var pip := c3 + Vector2(0, -r * 0.88)
+			var pr := maxf(2.6, r * 0.06)
+			draw_circle(pip, pr + maxf(1.0, r * 0.03), Color(0.06, 0.05, 0.03, 0.9))
+			draw_circle(pip, pr, Color(1.0, 0.82, 0.25, 1.0))
 		if ids.size() > 1:
 			var badge := c3 + Vector2(w * 0.42, -w * 0.42)
 			draw_circle(badge, maxf(4.0, r * 0.18), Color(0.08, 0.08, 0.09, 0.9))
@@ -574,6 +601,15 @@ func _draw() -> void:
 		if state.is_oos(top) and s > 0.12:
 			draw_string(ThemeDB.fallback_font, c3 + Vector2(-w * 0.5, w * 0.65), "OOS",
 				HORIZONTAL_ALIGNMENT_LEFT, -1, maxi(7, int(r * 0.22)), Color(1.0, 0.55, 0.2))
+
+	# 移动中的突击目标：红环画在算子外面，和普通战斗目标区分开。
+	for hx in overrun_hexes:
+		if not state.hexes.has(hx):
+			continue
+		var ho = state.hexes[hx]
+		var co := map_to_screen(Vector2(float(ho["cx"]), float(ho["cy"])))
+		draw_polyline(HexGrid.hex_polyline(co, r * 0.99), Color(0.95, 0.28, 0.16, 0.55), 5.0, true)
+		draw_polyline(HexGrid.hex_polyline(co, r * 0.86), Color(1.0, 0.42, 0.22, 0.95), 2.2, true)
 
 	# 多堆叠选择：每处圈一道琥珀环，和单格选择区分开。
 	for hx in selected_hexes:

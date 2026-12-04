@@ -35,7 +35,7 @@ var stack_groups := 1
 
 var content: VBoxContainer
 var body: VBoxContainer
-var rows_box: VBoxContainer
+var rows_box: GridContainer
 
 
 func setup(game_state, counters: Dictionary = {}) -> void:
@@ -119,7 +119,7 @@ func _label(text_value: String, size: int, color: Color, weight: String = "") ->
 	return l
 
 
-func _header(title: String, subtitle: String) -> void:
+func _header(title: String, subtitle: String = "") -> void:
 	var bar := PanelContainer.new()
 	bar.name = "标题栏"
 	var bs := StyleBoxFlat.new()
@@ -158,13 +158,14 @@ func _header(title: String, subtitle: String) -> void:
 	var margin := MarginContainer.new()
 	margin.add_theme_constant_override("margin_left", 8)
 	margin.add_theme_constant_override("margin_right", 8)
-	margin.add_theme_constant_override("margin_top", 6)
+	margin.add_theme_constant_override("margin_top", 5)
 	margin.add_theme_constant_override("margin_bottom", 2)
 	content.add_child(margin)
 	body = VBoxContainer.new()
-	body.add_theme_constant_override("separation", 5)
+	body.add_theme_constant_override("separation", 4)
 	margin.add_child(body)
-	body.add_child(_label(subtitle, 8, C_MUTED))
+	if subtitle != "":
+		body.add_child(_label(subtitle, 8, C_MUTED))
 	rows_box = null
 
 
@@ -239,34 +240,41 @@ func _ensure_inset() -> void:
 	s.content_margin_bottom = 4
 	box.add_theme_stylebox_override("panel", s)
 	body.add_child(box)
-	rows_box = VBoxContainer.new()
-	rows_box.add_theme_constant_override("separation", 2)
+	rows_box = GridContainer.new()
+	rows_box.name = "算子格"
+	rows_box.columns = 4
+	rows_box.add_theme_constant_override("h_separation", 3)
+	rows_box.add_theme_constant_override("v_separation", 3)
 	box.add_child(rows_box)
 
 
 func _row_style(selected: bool) -> StyleBoxFlat:
 	var s := StyleBoxFlat.new()
-	s.bg_color = Color(0.129, 0.106, 0.082, 0.98) if selected else Color(0.098, 0.082, 0.063, 0.90)
-	if selected:
-		s.border_width_left = 2
-		s.border_color = C_AMBER
+	s.bg_color = Color(0.129, 0.106, 0.082, 0.98) if selected else Color(0.078, 0.064, 0.048, 0.95)
+	s.border_width_left = 2 if selected else 1
+	s.border_width_right = 1
+	s.border_width_top = 1
+	s.border_width_bottom = 1
+	s.border_color = C_AMBER if selected else C_INSET_LINE
 	s.corner_radius_top_left = 4
 	s.corner_radius_top_right = 4
 	s.corner_radius_bottom_left = 4
 	s.corner_radius_bottom_right = 4
-	s.content_margin_left = 4
-	s.content_margin_right = 6
-	s.content_margin_top = 2
-	s.content_margin_bottom = 2
+	s.content_margin_left = 1
+	s.content_margin_right = 1
+	s.content_margin_top = 1
+	s.content_margin_bottom = 1
 	return s
 
 
+## 堆叠卡里只放算子图面：攻防移都印在算子上了，不再另写文字行。
 func _unit_row(uid: String, selected: bool, disabled: bool = false) -> void:
 	_ensure_inset()
 	var b := PanelContainer.new()
 	b.name = "行"
 	b.add_theme_stylebox_override("panel", _row_style(selected))
-	b.custom_minimum_size = Vector2(0, 42)
+	b.custom_minimum_size = Vector2(46, 46)
+	b.tooltip_text = state.unit_name(uid)
 	b.mouse_filter = Control.MOUSE_FILTER_STOP
 	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if not disabled else Control.CURSOR_ARROW
 	if not disabled:
@@ -274,43 +282,24 @@ func _unit_row(uid: String, selected: bool, disabled: bool = false) -> void:
 			if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT and e.pressed:
 				unit_pressed.emit(uid))
 	rows_box.add_child(b)
-	var h := HBoxContainer.new()
-	h.add_theme_constant_override("separation", 7)
-	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	b.add_child(h)
-	var side := str(state.unit_side(uid))
-	_add_counter_thumb(h, uid, side, selected)
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 0)
-	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	h.add_child(v)
-	var nm := _label(state.unit_name(uid), 9, C_DIM if disabled else C_TEXT, "bold")
-	nm.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	v.add_child(nm)
-	var stats := "A%d  D%d  M%d  ·  %d 步" % [
-		state.printed_attack(uid), state.printed_defense(uid),
-		state.printed_movement(uid), state.unit_steps(uid)]
-	if state.is_artillery(uid):
-		stats += "  ·  B%d/R%d" % [
-			state.effective_barrage(uid), int(state.unit_def(uid).get("range", 0))]
-	if bool(state.unit_state.get(uid, {}).get("step_loss", false)):
-		stats += "  ·  减损"
-	if state.is_dg(uid):
-		stats += "  ·  DG"
-	if state.is_oos(uid):
-		stats += "  ·  OOS"
-	v.add_child(_label(stats, 8, C_DIM if disabled else C_MUTED))
-	var mark := Label.new()
-	mark.text = "✓" if selected else "○"
-	mark.custom_minimum_size = Vector2(18, 28)
-	mark.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	mark.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	mark.add_theme_font_size_override("font_size", 12)
-	mark.add_theme_color_override("font_color", C_AMBER if selected else C_DIM)
-	h.add_child(mark)
-	for child in b.find_children("*", "Control", true, false):
-		(child as Control).mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var tex := _counter_texture(uid)
+	if tex != null:
+		var pic := TextureRect.new()
+		pic.texture = tex
+		pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		pic.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+		pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.add_child(pic)
+	else:
+		var badge := Label.new()
+		badge.text = "%d-%d" % [state.printed_attack(uid), state.printed_defense(uid)]
+		badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		badge.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		badge.add_theme_font_size_override("font_size", 9)
+		badge.add_theme_color_override("font_color", Color(0.97, 0.91, 0.80))
+		badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.add_child(badge)
 
 
 func _rebuild() -> void:
@@ -323,30 +312,27 @@ func _rebuild() -> void:
 	if selected_hex == "":
 		return
 
-	var h = state.hexes.get(selected_hex, {})
-	var terrain := "/".join(state.terrain_names(selected_hex))
 	if stack_groups > 1:
-		_header("%d 处堆叠 · %d" % [stack_groups, selected_units.size()], "共同相邻目标")
+		_header("%d 处堆叠" % stack_groups)
 	else:
-		_header("堆叠 · %d" % selected_units.size(), "%s · %s" % [selected_hex, terrain])
+		_header("堆叠 · %d" % selected_units.size())
 	for uid in selected_units:
-		_unit_row(uid, selected_units.has(uid), false)
+		_unit_row(uid, false, false)
 	reset_size()
 
 
 func _rebuild_barrage() -> void:
-	_header("炮击目标", "%s · %s" % [barrage_target, _target_label()])
+	_header("炮击目标")
 	var tgt = state.hexes.get(barrage_target, {})
 	var target_card := PanelContainer.new()
 	target_card.add_theme_stylebox_override("panel", _style(C_PANEL, C_LINE, 4))
 	body.add_child(target_card)
-	var tc := VBoxContainer.new()
-	tc.add_theme_constant_override("separation", 1)
+	var tc := HBoxContainer.new()
+	tc.add_theme_constant_override("separation", 6)
 	target_card.add_child(tc)
-	var defenders: Array = state.hex_units(barrage_target)
-	tc.add_child(_label("%d 个单位 · D %.0f" % [defenders.size(), state.defense_strength(barrage_target)], 9, C_TEXT, "bold"))
-	tc.add_child(_label("/".join(state.terrain_names(barrage_target)), 8, C_MUTED))
-	body.add_child(_label("可炮击炮兵 · %d" % barrage_candidates.size(), 8, C_MUTED, "bold"))
+	tc.add_child(_label("D %.0f" % state.defense_strength(barrage_target), 9, C_TEXT, "bold"))
+	tc.add_child(_label("%d 单位 · %s" % [state.hex_units(barrage_target).size(),
+		"/".join(state.terrain_names(barrage_target))], 8, C_MUTED))
 	if barrage_candidates.is_empty():
 		body.add_child(_label("没有可用的炮兵", 9, C_RED))
 	else:

@@ -77,10 +77,18 @@ var _last_phase := -1
 ## 战斗/炮击结果走盘面上方的小卡片，不再开整屏模态框。
 var result_card: PanelContainer
 var result_title: Label
+var result_stats: HBoxContainer
+var result_atk: Label
+var result_def: Label
 var result_body: RichTextLabel
 var result_dice: HBoxContainer
 var result_timer: Timer
 var result_card_tween: Tween
+
+## 空袭芯片/模式条用双方自己的飞机贴图，不再画 ✈ 符号。
+var air_icon: TextureRect
+var mode_icon: TextureRect
+var air_markers: Dictionary = {}
 
 ## 一块面板里选中的多个堆叠（战斗阶段），以及可双击行进的整片范围。
 var selected_stacks: Array = []
@@ -123,6 +131,7 @@ class DieFace:
 		_duration = dur
 		_elapsed = -delay
 		rolling = true
+		pivot_offset = size * 0.5
 		set_process(true)
 
 	func _process(delta: float) -> void:
@@ -132,10 +141,13 @@ class DieFace:
 		if _elapsed < 0.0:
 			return
 		value = randi_range(1, 6)
+		# 翻滚时轻轻晃一下，落定时再弹回正位。
+		rotation = sin(_elapsed * 42.0) * 0.10
 		queue_redraw()
 		if _elapsed >= _duration:
 			rolling = false
 			value = _target
+			rotation = 0.0
 			set_process(false)
 			pivot_offset = size * 0.5
 			scale = Vector2(1.3, 1.3)
@@ -179,6 +191,7 @@ func _ready() -> void:
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(bg)
 
+	air_markers = _load_air_markers()
 	_build_board()
 	_build_top_bar()
 	_build_menu_chip()
@@ -398,13 +411,42 @@ func _build_top_bar() -> void:
 	phase_chip_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	phase_chip.add_child(phase_chip_label)
 
-	var air := _chip("✈ 1", 46, Color(0.60, 0.55, 0.46))
-	air_chip = air["panel"]
+	var air := PanelContainer.new()
+	air.custom_minimum_size = Vector2(64, 24)
+	var asb := StyleBoxFlat.new()
+	asb.bg_color = Color(0.141, 0.118, 0.090, 0.97)
+	asb.border_width_left = 1
+	asb.border_width_right = 1
+	asb.border_width_top = 1
+	asb.border_width_bottom = 1
+	asb.border_color = Color(0.267, 0.212, 0.133, 1.0)
+	asb.corner_radius_top_left = 7
+	asb.corner_radius_top_right = 7
+	asb.corner_radius_bottom_left = 7
+	asb.corner_radius_bottom_right = 7
+	asb.content_margin_left = 4
+	asb.content_margin_right = 5
+	air.add_theme_stylebox_override("panel", asb)
+	air_chip = air
 	air_chip.mouse_filter = Control.MOUSE_FILTER_STOP
 	air_chip.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	air_chip.gui_input.connect(_on_air_chip_input)
 	h.add_child(air_chip)
-	air_chip_label = air["label"]
+	var air_h := HBoxContainer.new()
+	air_h.add_theme_constant_override("separation", 3)
+	air_h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	air_chip.add_child(air_h)
+	air_icon = TextureRect.new()
+	air_icon.custom_minimum_size = Vector2(22, 22)
+	air_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	air_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	air_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	air_h.add_child(air_icon)
+	air_chip_label = _label("0", 9, Color(0.60, 0.55, 0.46))
+	air_chip_label.custom_minimum_size = Vector2(10, 0)
+	air_chip_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	air_chip_label.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	air_h.add_child(air_chip_label)
 
 
 func _top_style() -> StyleBoxFlat:
@@ -473,10 +515,13 @@ func _build_mode_banner() -> void:
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 6)
 	mode_banner.add_child(h)
-	var icon := _label("✈", 11, Color(0.78, 0.71, 0.91))
-	icon.custom_minimum_size = Vector2(14, 0)
-	h.add_child(icon)
-	mode_banner_label = _label("空袭模式 · 点击紫色目标", 9, Color(0.93, 0.89, 0.96))
+	mode_icon = TextureRect.new()
+	mode_icon.custom_minimum_size = Vector2(16, 16)
+	mode_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	mode_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	mode_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	h.add_child(mode_icon)
+	mode_banner_label = _label("空袭 · 点击紫色目标", 9, Color(0.93, 0.89, 0.96))
 	mode_banner_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	h.add_child(mode_banner_label)
 	var close := Button.new()
@@ -494,8 +539,6 @@ func _build_panel() -> void:
 	panel = ActionPanel.new()
 	panel.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
 	panel.position = Vector2(10, 52)
-	panel.size = Vector2(262, 240)
-	panel.custom_minimum_size = Vector2(262, 0)
 	panel.visible = false
 	add_child(panel)
 
@@ -860,11 +903,25 @@ func _build_result_card() -> void:
 	result_dice.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	head.add_child(result_dice)
 
+	# 战斗时把双方攻防总值各列一边，炮击/空袭时隐藏。
+	result_stats = HBoxContainer.new()
+	result_stats.add_theme_constant_override("separation", 10)
+	result_stats.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	result_stats.visible = false
+	v.add_child(result_stats)
+	result_atk = _label("", 9, Color(0.93, 0.72, 0.36))
+	result_atk.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	result_stats.add_child(result_atk)
+	result_def = _label("", 9, Color(0.70, 0.76, 0.62))
+	result_def.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	result_def.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	result_stats.add_child(result_def)
+
 	result_body = RichTextLabel.new()
 	result_body.bbcode_enabled = false
 	result_body.fit_content = true
 	result_body.scroll_active = false
-	result_body.custom_minimum_size = Vector2(292, 0)
+	result_body.custom_minimum_size = Vector2(318, 0)
 	result_body.add_theme_font_size_override("normal_font_size", 10)
 	result_body.add_theme_color_override("default_color", Color(0.90, 0.86, 0.78))
 	result_body.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -936,6 +993,20 @@ func _load_texture(path: String, max_dim: int = 0) -> Texture2D:
 		return ImageTexture.create_from_image(img2)
 	push_error("Texture missing: " + path)
 	return null
+
+
+## 双方的飞机标记贴图：德军 GR_AIR、苏军 SU_AIR，放在 assets/markers。
+func _load_air_markers() -> Dictionary:
+	var out := {}
+	var gr := _load_texture("res://assets/markers/GR_AIR.png")
+	var su := _load_texture("res://assets/markers/SU_AIR.png")
+	if gr != null:
+		out["axis"] = gr
+		out["german"] = gr
+	if su != null:
+		out["soviet"] = su
+		out["allied"] = su
+	return out
 
 
 func _load_counters() -> Dictionary:
@@ -1013,8 +1084,9 @@ func _on_hex_clicked(hx: String) -> void:
 			_resolve_overrun_target(hx)
 			return
 		if (state.phase == GameState.Phase.MOVEMENT or state.phase == GameState.Phase.EXPLOITATION) \
-				and _movement_targets.has(hx):
-			_move_selected_step(hx)
+				and _reachable_all.has(hx) and hx != selected_hex:
+			# 点哪走哪：只要 MP 还没花完，点任意可达格就沿最省路径走过去。
+			_walk_to(hx, false)
 			return
 		if state.phase == GameState.Phase.COMBAT and _combat_targets.has(hx):
 			_resolve_combat_target(hx)
@@ -1283,6 +1355,7 @@ func _update_action_context() -> void:
 	if state == null or selected_unit == "" \
 			or state.unit_side(selected_unit) != state.active_side:
 		board.set_highlights({})
+		board.overrun_hexes = []
 		return
 	var highlights := {}
 	if state.phase == GameState.Phase.MOVEMENT or state.phase == GameState.Phase.EXPLOITATION:
@@ -1291,15 +1364,15 @@ func _update_action_context() -> void:
 		var reach: Dictionary = state.reachable_stack(ids) if ids.size() > 1 else state.reachable(selected_unit)
 		_reachable_all = reach.duplicate()
 		board.range_hexes = reach.duplicate()
-		# 整片可达范围画外轮廓，挨着的六格再淡淡地填一下。
+		# 整片可达范围已经在盘上淡填并圈了外轮廓，这里不再给相邻格叠色，
+		# 否则会让人以为只有挨着的一圈能点。
 		for nb in HexGrid.neighbors(origin):
 			if reach.has(nb):
 				_movement_targets.append(nb)
-				highlights[nb] = Color(0.85, 0.60, 0.16, 0.30)
 		for hx in state.overrun_targets_for(selected_unit):
 			if not _overrun_targets.has(hx):
 				_overrun_targets.append(hx)
-				highlights[hx] = Color(0.80, 0.24, 0.14, 0.58)
+				highlights[hx] = Color(0.80, 0.24, 0.14, 0.22)
 		mode = "move"
 	elif state.phase == GameState.Phase.COMBAT:
 		if selected_stacks.size() > 1:
@@ -1324,6 +1397,29 @@ func _update_action_context() -> void:
 		mode = "combat"
 	board.set_highlights(highlights)
 	board.mode = mode
+	board.overrun_hexes = _overrun_targets.duplicate()
+
+
+## 进击阶段：带黄色 Exploit 条、不在起始 EZOC、也还有 MP 的本方单位才亮小点。
+func _exploit_ready_hexes() -> Array:
+	var out: Array = []
+	if state == null or state.phase != GameState.Phase.EXPLOITATION:
+		return out
+	for uid in state.unit_state:
+		if not state.is_alive(uid) or state.unit_side(uid) != state.active_side:
+			continue
+		if not bool(state.unit_def(uid).get("exploit", false)):
+			continue
+		if state.cannot_exploit(uid):
+			continue
+		if bool(state.unit_state[uid].get("start_in_ezoc", false)):
+			continue
+		if state.effective_ma(uid) - float(state.unit_state[uid].get("mp_spent", 0.0)) <= 0.0:
+			continue
+		var hx := str(state.unit_state[uid].get("hex", ""))
+		if hx != "" and not out.has(hx):
+			out.append(hx)
+	return out
 
 
 ## 战斗阶段的多堆叠选择：再点一次取消，选中的每处都会在盘上圈出来。
@@ -1396,8 +1492,13 @@ func _attackers_from_stacks(hx: String) -> Array:
 	return out
 
 
-## 双击可达格：先算子沿路逐格滑动，走完再真正落子（一个撤回点）。
+## 双击：沿路径逐格走到落点就停（不再要求停下来继续选着）。
 func _march_to(hx: String) -> void:
+	await _walk_to(hx, true)
+
+
+## 逐格行进到 hx。stop_after=false 时走完仍保持选中，MP 没花完可以接着点。
+func _walk_to(hx: String, stop_after: bool) -> void:
 	if state == null or state.game_over or _marching:
 		return
 	var ids := _selected_ids()
@@ -1407,9 +1508,8 @@ func _march_to(hx: String) -> void:
 	var path: Array = state.move_path(lead, hx)
 	if path.size() < 2:
 		return
-	var was_single := ids.size() == 1 and stack_expanded
 	_marching = true
-	board.start_march(lead, path, 0.07, ids)
+	board.start_march(lead, path, 0.10 if stop_after else 0.055, ids)
 	await board.march_finished
 	_marching = false
 	if state == null or state.game_over:
@@ -1421,43 +1521,47 @@ func _march_to(hx: String) -> void:
 		ok = state.move_unit(lead, hx)
 	if not ok:
 		_note("无法移动", "该格进不去")
-		_refresh()
+		_select_hex(hx, false)
 		return
 	_select_hex(hx, false)
-	if was_single:
-		var uid := str(ids[0])
-		selected_units = [uid]
-		selected_unit = uid
-		stack_expanded = true
-		board.selected_units = selected_units.duplicate()
-		board.selected_unit = uid
-		board.queue_redraw()
-		_refresh()
-		_update_action_context()
+	# 双击到落点、或 MP 已经花完：停下来。
+	if stop_after or _reachable_all.size() <= 1:
+		_stop_move()
 
 
+## 结束这支部队的移动：收起面板与范围，盘面回到只看不动的状态。
+func _stop_move() -> void:
+	selected_hex = ""
+	selected_units.clear()
+	selected_unit = ""
+	stack_expanded = false
+	selected_stacks.clear()
+	_movement_targets.clear()
+	_reachable_all.clear()
+	_overrun_targets.clear()
+	_combat_targets.clear()
+	board.selected_hexes.clear()
+	board.clear_selection()
+	panel.visible = false
+	_refresh()
+
+
+## 兼容旧探针/脚本：不开动画，直接落子。
 func _move_selected_step(hx: String) -> void:
 	var ids := _selected_ids()
-	var was_single := ids.size() == 1 and stack_expanded
+	if ids.is_empty():
+		return
 	var ok := false
 	if ids.size() > 1:
 		ok = state.move_stack(ids, hx)
-	elif ids.size() == 1:
+	else:
 		ok = state.move_unit(str(ids[0]), hx)
 	if not ok:
 		_note("无法移动", "该格进不去")
 		return
 	_select_hex(hx, false)
-	if was_single:
-		var uid := str(ids[0])
-		selected_units = [uid]
-		selected_unit = uid
-		stack_expanded = true
-		board.selected_units = selected_units.duplicate()
-		board.selected_unit = uid
-		board.queue_redraw()
-		_refresh()
-		_update_action_context()
+	if _reachable_all.size() <= 1:
+		_stop_move()
 
 
 func _resolve_combat_target(hx: String) -> void:
@@ -1598,7 +1702,12 @@ func _refresh() -> void:
 	phase_chip_label.text = _phase_chip_text()
 	phase_chip.add_theme_stylebox_override("panel", _chip_style(
 		Color(0.486, 0.212, 0.137, 0.98), Color(0.694, 0.329, 0.227, 1.0)))
-	air_chip_label.text = "✈ %d" % state.air_remaining(state.active_side)
+	air_chip_label.text = str(state.air_remaining(state.active_side))
+	var marker: Texture2D = air_markers.get(state.active_side, null)
+	if air_icon != null:
+		air_icon.texture = marker
+	if mode_icon != null:
+		mode_icon.texture = marker
 	if air_chip != null:
 		air_chip.add_theme_stylebox_override("panel", _chip_style(
 			Color(0.141, 0.106, 0.180, 0.98) if _air_mode else Color(0.141, 0.118, 0.090, 0.97),
@@ -1607,6 +1716,7 @@ func _refresh() -> void:
 			Color(0.93, 0.89, 0.96) if _air_mode else Color(0.60, 0.55, 0.46))
 		air_chip.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND \
 			if _air_mode or state.air_remaining(state.active_side) > 0 else Control.CURSOR_ARROW
+		air_chip.modulate.a = 1.0 if (_air_mode or state.air_remaining(state.active_side) > 0) else 0.5
 	weather_label.text = _weather_icon()
 	if weather_popup.visible:
 		_fill_weather()
@@ -1621,6 +1731,8 @@ func _refresh() -> void:
 	board.selected_units = selected_units.duplicate()
 	board.selected_unit = selected_unit
 	board.target_hex = barrage_target
+	board.overrun_hexes = _overrun_targets.duplicate()
+	board.exploit_hexes = _exploit_ready_hexes()
 	board.queue_redraw()
 	if barrage_target != "":
 		panel.visible = true
@@ -1711,14 +1823,35 @@ func _show_result(title: String, d: Dictionary, kind: String) -> void:
 	if not bool(d.get("ok", false)):
 		_note(title + "失败", str(d.get("reason", "目标无效")))
 		return
+	result_stats.visible = kind == "combat"
 	var lines: Array = []
 	var dice: Array = []
 	if kind == "combat":
-		lines.append("攻 %.1f / 守 %.1f · %s（左移 %d）" % [
-			float(d.get("attack", 0)), float(d.get("defense", 0)),
-			str(d.get("odds", "")), int(d.get("shift", 0))])
-		lines.append("战果：%s" % str(d.get("result", "")))
-		dice = _split_2d6(int(d.get("roll", 0)))
+		# 两边各自的总攻/总防先摆出来，下面再是战力比与这一列可能出的结果。
+		var atk := float(d.get("attack", 0.0))
+		var def := float(d.get("defense", 0.0))
+		var atk_side := state.active_side
+		result_atk.text = "攻 %s %.1f" % [state.side_name(atk_side), atk]
+		result_def.text = "守 %s %.1f" % [state.side_name(state.other_side(atk_side)), def]
+		var shift := int(d.get("shift", 0))
+		var odds_line := "战力比 %s" % str(d.get("odds", ""))
+		if shift != 0:
+			odds_line += " · 地形左移 %d" % shift
+		var col := int(d.get("column", -1))
+		if shift != 0 and col >= 0:
+			odds_line += " → " + state.column_name(col)
+		lines.append(odds_line)
+		var runs: Array = state.combat_outcome_runs(col)
+		if runs.size() >= 4:
+			var half := int(ceil(float(runs.size()) * 0.5))
+			lines.append("可能 " + " · ".join(runs.slice(0, half)))
+			lines.append("　　 " + " · ".join(runs.slice(half)))
+		else:
+			lines.append("可能 " + " · ".join(runs))
+		lines.append("结果 %s" % str(d.get("result", "")))
+		var roll := int(d.get("roll", 0))
+		if roll > 0:
+			dice = _split_2d6(roll)
 	else:
 		var rating := int(d.get("rating", 0))
 		var mod := int(d.get("mod", 0))
@@ -1741,6 +1874,7 @@ func _show_result(title: String, d: Dictionary, kind: String) -> void:
 
 ## 短提示也走同一块小卡，不再弹整屏窗口。
 func _note(title: String, body: String) -> void:
+	result_stats.visible = false
 	_show_result_card(title, body.split("\n"), [])
 
 
