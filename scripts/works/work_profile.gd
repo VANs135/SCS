@@ -18,6 +18,8 @@ var data_dir := ""
 var default_scenario_id := ""
 var work_data: Dictionary = {}
 
+const IMPASSABLE := 1.0e9
+
 
 func load_work(dir: String) -> bool:
 	data_dir = dir
@@ -198,6 +200,21 @@ func dg_can_exploit() -> bool:
 
 func supply_sources(_hexes: Dictionary, _side: String) -> Array:
 	return []
+
+
+## River hexside cost. The base is weather-neutral: bridges free, minor
+## rivers +1, major rivers impassable. A work with weather river rules
+## overrides this instead of letting core hardcode Freeze/Mud.
+func edge_cost(kind: String, _weather: String) -> float:
+	if kind == "":
+		return 0.0
+	if kind.contains("bridge"):
+		return 0.0
+	if kind.contains("major_river"):
+		return IMPASSABLE
+	if kind.contains("minor_river"):
+		return 1.0
+	return 0.0
 
 
 func is_reconstructable(_unit_def: Dictionary) -> bool:

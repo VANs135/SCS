@@ -611,16 +611,16 @@ func edge_kind(from_hx: String, to_hx: String) -> String:
 
 func edge_cost(from_hx: String, to_hx: String) -> float:
 	var kind := edge_kind(from_hx, to_hx)
+	if profile != null:
+		return profile.edge_cost(kind, weather)
 	if kind == "":
 		return 0.0
 	if kind.contains("bridge"):
 		return 0.0
 	if kind.contains("major_river"):
-		if weather == "freeze":
-			return 2.0
 		return INF
 	if kind.contains("minor_river"):
-		return 2.0 if weather == "mud" else 1.0
+		return 1.0
 	return 0.0
 
 

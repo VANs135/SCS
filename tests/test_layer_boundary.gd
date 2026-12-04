@@ -54,6 +54,9 @@ func _init() -> void:
 		base.dg_movement_multiplier(), base.dg_barrage_multiplier(),
 	], [1.0, 1.0, 1.0, 1.0])
 	check("base DG keeps ZOC/exploit", [base.dg_has_zoc(), base.dg_can_exploit()], [true, true])
+	check("base river has no weather rule", [
+		base.edge_cost("minor_river", "mud"), base.edge_cost("major_river", "freeze"),
+	], [1.0, base.IMPASSABLE])
 
 	var r := RostovProfile.new()
 	check("rostov axis phase order", r.phase_order("axis"), [
@@ -74,6 +77,9 @@ func _init() -> void:
 		r.dg_movement_multiplier(), r.dg_barrage_multiplier(),
 	], [0.5, 0.5, 0.5, 0.5])
 	check("rostov DG loses ZOC/exploit", [r.dg_has_zoc(), r.dg_can_exploit()], [false, false])
+	check("rostov freeze major river", r.edge_cost("major_river", "freeze"), 2.0)
+	check("rostov clear major river", r.edge_cost("major_river", "clear"), r.IMPASSABLE)
+	check("rostov mud minor river", r.edge_cost("minor_river", "mud"), 2.0)
 	var r_dg: Dictionary = r.barrage_result({}, 4, 4, 0)
 	var r_step: Dictionary = r.barrage_result({}, 4, 2, 0)
 	check("rostov barrage DG", [r_dg["dg"], r_dg["step"]], [true, false])

@@ -111,6 +111,20 @@ func oos_attack_multiplier() -> float:
 	return 0.5
 
 
+## ROS-1.8: Deep Freeze opens major rivers at +2 MP; Mud makes minor rivers
+## +2 MP. Otherwise major rivers are impassable and minor rivers are +1.
+func edge_cost(kind: String, weather_name: String) -> float:
+	if kind == "":
+		return 0.0
+	if kind.contains("bridge"):
+		return 0.0
+	if kind.contains("major_river"):
+		return 2.0 if weather_name == "freeze" else IMPASSABLE
+	if kind.contains("minor_river"):
+		return 2.0 if weather_name == "mud" else 1.0
+	return 0.0
+
+
 ## ROS-1.6/DG: half attack, defense, movement and barrage; no ZOC, no exploit.
 func dg_attack_multiplier() -> float:
 	return 0.5
