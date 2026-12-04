@@ -1,0 +1,944 @@
+{
+ "schemaVersion": 1,
+ "scenarioId": "5.12",
+ "sourceScenarioId": "INS-SC-5.12",
+ "workId": "it-never-snows",
+ "name": "The Guards",
+ "nameZh": "",
+ "status": "data-only-map-pending",
+ "seriesVersion": "1.8",
+ "rulesVersion": "1.1",
+ "firstTurn": 1,
+ "lastTurn": 6,
+ "weather": "clear",
+ "initiative": "allied",
+ "airStrikes": {
+  "allied": 0,
+  "german": 0
+ },
+ "airStrikeRule": [
+  "Roll as per 1.11 and divide by 2 (rounded down). Remember that given the restriction in 1.11, only the Allied player can roll for air strikes for this scenario."
+ ],
+ "units": [
+  {
+   "unitId": "INS-0014",
+   "hex": "E42.21",
+   "side": "german",
+   "formation": "Independent",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "INS-0012",
+   "hex": "E49.32",
+   "side": "german",
+   "formation": "Independent",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "INS-0013",
+   "hex": "E55.25",
+   "side": "german",
+   "formation": "Independent",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "INS-0069",
+   "hex": "E4.14",
+   "side": "german",
+   "formation": "18 FJ Rgt",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "INS-0011",
+   "hex": "E35.17",
+   "side": "german",
+   "formation": "Independent",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "INS-0226",
+   "hex": "E20.17",
+   "side": "german",
+   "formation": "KG Heinke",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "INS-0227",
+   "hex": "E13.15",
+   "side": "german",
+   "formation": "KG Heinke",
+   "stepLoss": false,
+   "dg": false
+  }
+ ],
+ "pendingSetup": [
+  {
+   "side": "allied",
+   "raw": "E60.31: 502 Abn Rgt DZ",
+   "reason": "no_unit_groups",
+   "anchorHex": "E60.31"
+  },
+  {
+   "side": "allied",
+   "raw": "E59.30: 101 Abn Div Glider & Div Troops LZ/DZ",
+   "reason": "no_unit_groups",
+   "anchorHex": "E59.30"
+  },
+  {
+   "side": "allied",
+   "raw": "E58.31: 506 Abn Rgt DZ",
+   "reason": "no_unit_groups",
+   "anchorHex": "E58.31"
+  },
+  {
+   "side": "allied",
+   "raw": "Off the South edge of Map E (“0” hexrow, any hex): Initial Artillery (7 Med, 74, 90, 124, 151 Arty Bn)",
+   "reason": "off_map",
+   "ruleRef": "INS-2.5",
+   "groups": [
+    {
+     "formation": "Off Map Initial Artillery（Map E “0” 行，任意格）",
+     "units": [
+      "7 Med",
+      "74",
+      "90",
+      "124",
+      "151 Arty Bn"
+     ],
+     "unit_refs": [
+      {
+       "raw": "7 Med",
+       "status": "ok",
+       "ref": "INS-0463",
+       "name": "7Med Initial Arty",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "74",
+       "status": "ok",
+       "ref": "INS-0465",
+       "name": "74 Initial Arty",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "90",
+       "status": "ok",
+       "ref": "INS-0468",
+       "name": "90 Initial Arty",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "124",
+       "status": "ok",
+       "ref": "INS-0469",
+       "name": "124 Initial Arty",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "151 Arty Bn",
+       "status": "ok",
+       "ref": "INS-0472",
+       "name": "151 Initial Arty",
+       "basis": "text+numeric"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "side": "german",
+   "raw": "w/i 2 E23.15: 18 FJ Rgt (9/III, 10/III, 11/III LW FJ Co, 12/III LW Abn Mortar Co)",
+   "reason": "within_radius",
+   "anchorHex": "E23.15",
+   "within": 2,
+   "groups": [
+    {
+     "formation": "18 FJ Rgt",
+     "units": [
+      "9/III",
+      "10/III",
+      "11/III LW FJ Co",
+      "12/III LW Abn Mortar Co"
+     ],
+     "unit_refs": [
+      {
+       "raw": "9/III",
+       "status": "ok",
+       "ref": "INS-0065",
+       "name": "9/III 18FJ",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "10/III",
+       "status": "ok",
+       "ref": "INS-0066",
+       "name": "10/III 18FJ",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "11/III LW FJ Co",
+       "status": "ok",
+       "ref": "INS-0067",
+       "name": "11/III 18FJ",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "12/III LW Abn Mortar Co",
+       "status": "ok",
+       "ref": "INS-0068",
+       "name": "12/III Mtr 18FJ",
+       "basis": "text+numeric"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "side": "german",
+   "raw": "w/i 3 E4.19: 6 Penal Bn (1, 2, 3, 4 Penal Co)",
+   "reason": "within_radius",
+   "anchorHex": "E4.19",
+   "within": 3,
+   "groups": [
+    {
+     "formation": "6 Penal Bn",
+     "units": [
+      "1",
+      "2",
+      "3",
+      "4 Penal Co"
+     ],
+     "unit_refs": [
+      {
+       "raw": "1",
+       "status": "ok",
+       "ref": "INS-0030",
+       "name": "1 / 6 Penal",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "2",
+       "status": "ok",
+       "ref": "INS-0031",
+       "name": "2 / 6 Penal",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "3",
+       "status": "ok",
+       "ref": "INS-0032",
+       "name": "3 / 6 Penal",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "4 Penal Co",
+       "status": "ok",
+       "ref": "INS-0033",
+       "name": "4 / 6 Penal",
+       "basis": "text+numeric"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "side": "german",
+   "raw": "w/i 2 E12.10: KG Heinke (Roestel SS JgPz Co)",
+   "reason": "within_radius",
+   "anchorHex": "E12.10",
+   "within": 2,
+   "groups": [
+    {
+     "formation": "KG Heinke",
+     "units": [
+      "Roestel SS JgPz Co"
+     ],
+     "unit_refs": [
+      {
+       "raw": "Roestel SS JgPz Co",
+       "status": "ok",
+       "ref": "INS-0228",
+       "name": "Roestel JgPz Heinke",
+       "basis": "text+numeric"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "side": "german",
+   "raw": "w/i 3 E6.14: 18 FJ Rgt (1/I, 2/I, 3/I LW FJ Co, 4/I LW Abn Mortar Co)",
+   "reason": "within_radius",
+   "anchorHex": "E6.14",
+   "within": 3,
+   "groups": [
+    {
+     "formation": "18 FJ Rgt",
+     "units": [
+      "1/I",
+      "2/I",
+      "3/I LW FJ Co",
+      "4/I LW Abn Mortar Co"
+     ],
+     "unit_refs": [
+      {
+       "raw": "1/I",
+       "status": "ok",
+       "ref": "INS-0061",
+       "name": "1/I 18FJ",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "2/I",
+       "status": "ok",
+       "ref": "INS-0062",
+       "name": "2/I 18FJ",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "3/I LW FJ Co",
+       "status": "ok",
+       "ref": "INS-0063",
+       "name": "3/I 18FJ",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "4/I LW Abn Mortar Co",
+       "status": "ok",
+       "ref": "INS-0064",
+       "name": "4/I Mtr 18FJ",
+       "basis": "text+numeric"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "side": "german",
+   "raw": "w/i 3 E5.10: KG Heinke (5/Seg, 6/Seg SS Inf Co, 8/Seg SS Mortar Co)",
+   "reason": "within_radius",
+   "anchorHex": "E5.10",
+   "within": 3,
+   "groups": [
+    {
+     "formation": "KG Heinke",
+     "units": [
+      "5/Seg",
+      "6/Seg SS Inf Co",
+      "8/Seg SS Mortar Co"
+     ],
+     "unit_refs": [
+      {
+       "raw": "5/Seg",
+       "status": "ok",
+       "ref": "INS-0229",
+       "name": "5/Segler Heinke",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "6/Seg SS Inf Co",
+       "status": "ok",
+       "ref": "INS-0230",
+       "name": "6/Segler Heinke",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "8/Seg SS Mortar Co",
+       "status": "ok",
+       "ref": "INS-0231",
+       "name": "8 Wpns Segler Heinke",
+       "basis": "text+numeric"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "side": "german",
+   "raw": "Design Note: The remainder of KG Heinke (Richter Bn) is not included in this scenario as it retreated north after the breakthrough and participated in the counterattack later in the campaign. With player’s historical hindsight, they would just use these troops to block the road given the short scenario length.",
+   "reason": "非格位条目（条件初设/说明/空初设）"
+  }
+ ],
+ "duplicateSetupRefs": [],
+ "reinforcements": [
+  {
+   "label": "Reinforcements:",
+   "paragraphs": [
+    "Turn",
+    "Entry Area",
+    "Units 1 E60.31 502 Abn Rgt (D/2, E/2, F/2, G/3, H/3, I/3 Abn Co)",
+    "Design Note: The 1st Battalion was sent north after landing to capture St. Oedenrode. E59.30 101 Abn Div (C/326 Eng Co) E58.31 506 Abn Rgt (all) 2 E59.30 101 Abn Div (A/326, B/326 Eng Co, 377 Arty Bn) 327 Glider Rgt (AT AT Co, E/2, F/2, G/2 Glider Co, H/2 Mortar Co) 401 Glider Rgt (A/1, B/1, C/1 Glider Co, D/1 Mortar Co) 4 E59.30 101 Abn Div (A/81, B/81, C/81 AT Co, 321, 907 Arty Bn) 327 Glider Rgt (A/1, B/1, C/1 Glider Co, D/1 Mortar Co)"
+   ]
+  },
+  {
+   "label": "Reinforcements:",
+   "paragraphs": [
+    "Number in bold after a listing is the number of counters in the entering group.",
+    "Turn",
+    "Entry Area",
+    "Units 1 B Klemm Inf Rgt (1/I, 2/I, 3/I, 5/II, 6/II, 7/II Inf Co) [6] 2 B 59 Inf Div (1/Fus, 2/Fus, 3/Fus Füs Co, 1/Erz, 2/Erz, 3/Erz Erz Co, 1/PJ, 2/PJ PJ Co, 1/Pio, 2/Pio Pio Co, Krause, I/159, II/159 Arty Bn) [13] KG Dewitz (1/I, 2/I, 3/I, 5/II, 6/II, 7/II Inf Co) [6] KG Rink (1/723, 2/723, 3/723 Inf Co, 1/347, 2/347, 3/347 Erz Co, I/3 SS Pol Co) [7] 3 L 107 Pz Bde (1/Pz Pz Co, 1/PG PG Co, Pio Pio Co) [3] 4 L 107 Pz Bde (2/Pz, 3/Pz Pz Co, 4/Pz JgPz Co, 2/PG, 3/PG PG Co, 4/PG Arm Flak Co, 5/PG Arm Mortar Co, 1/Greve, 2/Greve. 3/Greve LW FJ Co, 4/Greve LW Abn Mortar Co) [11]"
+   ]
+  }
+ ],
+ "reinforcementTable": {
+  "allies": [
+   {
+    "turn": 1,
+    "entry_area": "E60.31",
+    "units_raw": "502 Abn Rgt (D/2, E/2, F/2, G/3, H/3, I/3 Abn Co)",
+    "groups": [
+     {
+      "formation": "502 Abn Rgt",
+      "units": [
+       "D/2",
+       "E/2",
+       "F/2",
+       "G/3",
+       "H/3",
+       "I/3 Abn Co"
+      ],
+      "unit_refs": [
+       {
+        "raw": "D/2",
+        "status": "ok",
+        "ref": "INS-0434",
+        "name": "D/2/502 101Abn"
+       },
+       {
+        "raw": "E/2",
+        "status": "ok",
+        "ref": "INS-0435",
+        "name": "E/2/502 101Abn"
+       },
+       {
+        "raw": "F/2",
+        "status": "ok",
+        "ref": "INS-0436",
+        "name": "F/2/502 101Abn"
+       },
+       {
+        "raw": "G/3",
+        "status": "ok",
+        "ref": "INS-0437",
+        "name": "G/3/502 101Abn"
+       },
+       {
+        "raw": "H/3",
+        "status": "ok",
+        "ref": "INS-0438",
+        "name": "H/3/502 101Abn"
+       },
+       {
+        "raw": "I/3 Abn Co",
+        "status": "ok",
+        "ref": "INS-0439",
+        "name": "I/3/502 101Abn"
+       }
+      ]
+     }
+    ],
+    "status": null
+   }
+  ],
+  "germans": [
+   {
+    "turn": 1,
+    "entry_area": "B",
+    "units_raw": "Klemm Inf Rgt (1/I, 2/I, 3/I, 5/II, 6/II, 7/II Inf Co) [6]",
+    "groups": [
+     {
+      "formation": "Klemm Inf Rgt",
+      "units": [
+       "1/I",
+       "2/I",
+       "3/I",
+       "5/II",
+       "6/II",
+       "7/II Inf Co"
+      ],
+      "unit_refs": [
+       {
+        "raw": "1/I",
+        "status": "ok",
+        "ref": "INS-0263",
+        "name": "1/I Klemm"
+       },
+       {
+        "raw": "2/I",
+        "status": "ok",
+        "ref": "INS-0264",
+        "name": "2/I Klemm"
+       },
+       {
+        "raw": "3/I",
+        "status": "ok",
+        "ref": "INS-0265",
+        "name": "3/I Klemm"
+       },
+       {
+        "raw": "5/II",
+        "status": "ok",
+        "ref": "INS-0266",
+        "name": "5/II Klemm"
+       },
+       {
+        "raw": "6/II",
+        "status": "ok",
+        "ref": "INS-0267",
+        "name": "6/II Klemm"
+       },
+       {
+        "raw": "7/II Inf Co",
+        "status": "ok",
+        "ref": "INS-0268",
+        "name": "7/II Klemm"
+       }
+      ],
+      "count_printed": 6
+     }
+    ],
+    "status": null,
+    "counter_count": 6
+   },
+   {
+    "turn": 2,
+    "entry_area": "B",
+    "units_raw": "59 Inf Div (1/Fus, 2/Fus, 3/Fus Füs Co, 1/Erz, 2/Erz, 3/Erz Erz Co, 1/PJ, 2/PJ PJ Co, 1/Pio, 2/Pio Pio Co, Krause, I/159, II/159 Arty Bn) [13] KG Dewitz (1/I, 2/I, 3/I, 5/II, 6/II, 7/II Inf Co) [6] KG Rink (1/723, 2/723, 3/723 Inf Co, 1/347, 2/347, 3/347 Erz Co, I/3 SS Pol Co) [7]",
+    "groups": [
+     {
+      "formation": "59 Inf Div",
+      "units": [
+       "1/Fus",
+       "2/Fus",
+       "3/Fus Füs Co",
+       "1/Erz",
+       "2/Erz",
+       "3/Erz Erz Co",
+       "1/PJ",
+       "2/PJ PJ Co",
+       "1/Pio",
+       "2/Pio Pio Co",
+       "Krause",
+       "I/159",
+       "II/159 Arty Bn"
+      ],
+      "unit_refs": [
+       {
+        "raw": "1/Fus",
+        "status": "ok",
+        "ref": "INS-0089",
+        "name": "1 / 59 Fus"
+       },
+       {
+        "raw": "2/Fus",
+        "status": "ok",
+        "ref": "INS-0090",
+        "name": "2 / 59 Fus"
+       },
+       {
+        "raw": "3/Fus Füs Co",
+        "status": "ok",
+        "ref": "INS-0091",
+        "name": "3 / 59 Fus",
+        "basis": "override"
+       },
+       {
+        "raw": "1/Erz",
+        "status": "ok",
+        "ref": "INS-0086",
+        "name": "1 / 59 Erz"
+       },
+       {
+        "raw": "2/Erz",
+        "status": "ok",
+        "ref": "INS-0087",
+        "name": "2 / 59 Erz"
+       },
+       {
+        "raw": "3/Erz Erz Co",
+        "status": "ok",
+        "ref": "INS-0088",
+        "name": "3 / 59 Erz"
+       },
+       {
+        "raw": "1/PJ",
+        "status": "ok",
+        "ref": "INS-0084",
+        "name": "1 / 59 PJ"
+       },
+       {
+        "raw": "2/PJ PJ Co",
+        "status": "ok",
+        "ref": "INS-0085",
+        "name": "2 / 59 PJ"
+       },
+       {
+        "raw": "1/Pio",
+        "status": "ok",
+        "ref": "INS-0092",
+        "name": "1 / 59 Pio"
+       },
+       {
+        "raw": "2/Pio Pio Co",
+        "status": "ok",
+        "ref": "INS-0093",
+        "name": "2 / 59 Pio"
+       },
+       {
+        "raw": "Krause",
+        "status": "ok",
+        "ref": "INS-0096",
+        "name": "Krause Arty",
+        "basis": "override"
+       },
+       {
+        "raw": "I/159",
+        "status": "ok",
+        "ref": "INS-0094",
+        "name": "I/59 Arty",
+        "basis": "override"
+       },
+       {
+        "raw": "II/159 Arty Bn",
+        "status": "ok",
+        "ref": "INS-0095",
+        "name": "II/59 Arty",
+        "basis": "override"
+       }
+      ],
+      "count_printed": 13
+     },
+     {
+      "formation": "KG Dewitz",
+      "units": [
+       "1/I",
+       "2/I",
+       "3/I",
+       "5/II",
+       "6/II",
+       "7/II Inf Co"
+      ],
+      "unit_refs": [
+       {
+        "raw": "1/I",
+        "status": "ok",
+        "ref": "INS-0168",
+        "name": "1/I Dewitz"
+       },
+       {
+        "raw": "2/I",
+        "status": "ok",
+        "ref": "INS-0169",
+        "name": "2/I Dewitz"
+       },
+       {
+        "raw": "3/I",
+        "status": "ok",
+        "ref": "INS-0170",
+        "name": "3/I Dewitz"
+       },
+       {
+        "raw": "5/II",
+        "status": "ok",
+        "ref": "INS-0171",
+        "name": "5/II Dewitz"
+       },
+       {
+        "raw": "6/II",
+        "status": "ok",
+        "ref": "INS-0172",
+        "name": "6/II Dewitz"
+       },
+       {
+        "raw": "7/II Inf Co",
+        "status": "ok",
+        "ref": "INS-0173",
+        "name": "7/II Dewitz"
+       }
+      ],
+      "count_printed": 6
+     },
+     {
+      "formation": "KG Rink",
+      "units": [
+       "1/723",
+       "2/723",
+       "3/723 Inf Co",
+       "1/347",
+       "2/347",
+       "3/347 Erz Co",
+       "I/3 SS Pol Co"
+      ],
+      "unit_refs": [
+       {
+        "raw": "1/723",
+        "status": "ok",
+        "ref": "INS-0309",
+        "name": "1/723 Rink"
+       },
+       {
+        "raw": "2/723",
+        "status": "ok",
+        "ref": "INS-0310",
+        "name": "2/723 Rink"
+       },
+       {
+        "raw": "3/723 Inf Co",
+        "status": "ok",
+        "ref": "INS-0311",
+        "name": "3/723 Rink"
+       },
+       {
+        "raw": "1/347",
+        "status": "ok",
+        "ref": "INS-0312",
+        "name": "1/347 Erz Rink"
+       },
+       {
+        "raw": "2/347",
+        "status": "ok",
+        "ref": "INS-0313",
+        "name": "2/347 Erz Rink"
+       },
+       {
+        "raw": "3/347 Erz Co",
+        "status": "ok",
+        "ref": "INS-0314",
+        "name": "3/347 Erz Rink"
+       },
+       {
+        "raw": "I/3 SS Pol Co",
+        "status": "ok",
+        "ref": "INS-0315",
+        "name": "1/3 Pol Rink"
+       }
+      ],
+      "count_printed": 7
+     }
+    ],
+    "status": null,
+    "counter_count": 7
+   },
+   {
+    "turn": 3,
+    "entry_area": "L",
+    "units_raw": "107 Pz Bde (1/Pz Pz Co, 1/PG PG Co, Pio Pio Co) [3]",
+    "groups": [
+     {
+      "formation": "107 Pz Bde",
+      "units": [
+       "1/Pz Pz Co",
+       "1/PG PG Co",
+       "Pio Pio Co"
+      ],
+      "unit_refs": [
+       {
+        "raw": "1/Pz Pz Co",
+        "status": "ok",
+        "ref": "INS-0098",
+        "name": "1/Pz 107 PzBgd"
+       },
+       {
+        "raw": "1/PG PG Co",
+        "status": "ok",
+        "ref": "INS-0102",
+        "name": "1/PG 107 PzBgd"
+       },
+       {
+        "raw": "Pio Pio Co",
+        "status": "ok",
+        "ref": "INS-0097",
+        "name": "Pio 107 PzBgd"
+       }
+      ],
+      "count_printed": 3
+     }
+    ],
+    "status": null,
+    "counter_count": 3
+   },
+   {
+    "turn": 4,
+    "entry_area": "L",
+    "units_raw": "107 Pz Bde (2/Pz, 3/Pz Pz Co, 4/Pz JgPz Co, 2/PG, 3/PG PG Co, 4/PG Arm Flak Co, 5/PG Arm Mortar Co, 1/Greve, 2/Greve. 3/Greve LW FJ Co, 4/Greve LW Abn Mortar Co) [11] Air Strikes: Roll as per 1.11 and divide by 2 (rounded down). Remember that given the restriction in 1.11, only the Allied player can roll for air strikes for this scenario.",
+    "groups": [
+     {
+      "formation": "107 Pz Bde",
+      "units": [
+       "2/Pz",
+       "3/Pz Pz Co",
+       "4/Pz JgPz Co",
+       "2/PG",
+       "3/PG PG Co",
+       "4/PG Arm Flak Co",
+       "5/PG Arm Mortar Co",
+       "1/Greve",
+       "2/Greve. 3/Greve LW FJ Co",
+       "4/Greve LW Abn Mortar Co"
+      ],
+      "unit_refs": [
+       {
+        "raw": "2/Pz",
+        "status": "ok",
+        "ref": "INS-0099",
+        "name": "2/Pz 107 PzBgd"
+       },
+       {
+        "raw": "3/Pz Pz Co",
+        "status": "ok",
+        "ref": "INS-0100",
+        "name": "3/Pz 107 PzBgd"
+       },
+       {
+        "raw": "4/Pz JgPz Co",
+        "status": "ok",
+        "ref": "INS-0101",
+        "name": "4/PzJg 107 PzBgd"
+       },
+       {
+        "raw": "2/PG",
+        "status": "ok",
+        "ref": "INS-0103",
+        "name": "2/PG 107 PzBgd"
+       },
+       {
+        "raw": "3/PG PG Co",
+        "status": "ok",
+        "ref": "INS-0104",
+        "name": "3/PG 107 PzBgd"
+       },
+       {
+        "raw": "4/PG Arm Flak Co",
+        "status": "ok",
+        "ref": "INS-0105",
+        "name": "4/PG Flak 107 PzBgd"
+       },
+       {
+        "raw": "5/PG Arm Mortar Co",
+        "status": "ok",
+        "ref": "INS-0106",
+        "name": "5/PG Wpn  107 PzBgd"
+       },
+       {
+        "raw": "1/Greve",
+        "status": "ok",
+        "ref": "INS-0107",
+        "name": "1/Greve 107 PzBgd"
+       },
+       {
+        "raw": "2/Greve. 3/Greve LW FJ Co",
+        "status": "ok",
+        "ref": "INS-0108",
+        "refs": [
+         {
+          "ref": "INS-0108",
+          "name": "2/Greve 107 PzBgd"
+         },
+         {
+          "ref": "INS-0109",
+          "name": "3/Greve 107 PzBgd"
+         }
+        ]
+       },
+       {
+        "raw": "4/Greve LW Abn Mortar Co",
+        "status": "ok",
+        "ref": "INS-0110",
+        "name": "4/Greve Wpn 107 PzBgd"
+       }
+      ],
+      "count_printed": 11
+     },
+     {
+      "formation": "Air Strikes: Roll as per 1.11 and divide by 2",
+      "units": [
+       "rounded down"
+      ],
+      "unit_refs": [
+       {
+        "raw": "rounded down",
+        "status": "ok",
+        "ref": "INS-0115",
+        "name": "I/180 Art 180 Div"
+       }
+      ]
+     }
+    ],
+    "status": ". Remember that given the restriction in 1.11, only the Allied player can roll for air strikes for this scenario.",
+    "counter_count": 11
+   }
+  ],
+  "has_table": true
+ },
+ "victory": [
+  "The Allied player wins if he achieves one of the following at the end of the scenario. In both cases, the Guards units cannot have more than three from any of their units destroyed.",
+  "1.",
+  "Major victory: Allies control all hexes within 1 hex of E41.20 and exit off the north edge of the map all Guards units (minus destroyed units) by the end of the scenario",
+  "2.",
+  "Minor victory: Allies control all hexes within 1 hex of E41.20 and exit off the north edge of the map the Irish Guards and Grenadier Guards (minus destroyed units) by the end of the scenario"
+ ],
+ "specialRules": [
+  "There is no Planning and Placement of DZ Markers (2.1b). The allied units to air drop have been pre-determined. There are some deviations from the game rules for air drops. The historical DZ hexes are listed below. Note that while most correlate directly to the usual game DZ hexes listed, there is additional historical detail shown that is beyond the player’s normal abilities to plan his drops. This additional freedom is not accorded to the player to avoid micro-management issues. Air Drops scatter from these hexes normally. If any of the Air Dropped units land off map, place the unit(s) in the hex on the map edge closest to where they “fell off”. On the first turn, Allied airborne units landing in Polder terrain can ignore the restriction on movement when they land (2.1e). Subsequent turns this rule is in effect (i.e. Units that drop into Polder hexes cannot move on the turn of landing.)"
+ ],
+ "supply": [
+  {
+   "label": "Supply Sources:",
+   "text": "Allies: Trace as per 1.8a"
+  },
+  {
+   "label": "Germans:",
+   "text": "Trace as per 1.8a"
+  }
+ ],
+ "offMapArtillery": [],
+ "artilleryPoints": {
+  "allied": [
+   {
+    "label": "Airborne:",
+    "text": "None at start. 4 Arty Ammo Points arrive with each Yellow Artillery unit landed (The ammo comes with the artillery, there is no additional Air Drop/Glider Point required for this ammunition.) The ammo arrives safely, even if the artillery unit itself is destroyed on landing."
+   },
+   {
+    "label": "XXX Corps:",
+    "text": "Unlimited"
+   }
+  ],
+  "german": [
+   {
+    "label": "German Artillery Points Available:",
+    "text": "2 at start. Roll two dice as per 1.8b and divide number of artillery point results by 3 (rounded down)"
+   }
+  ]
+ },
+ "bridgeMarkers": [
+  "E55.25 Son"
+ ],
+ "playingArea": "Map E",
+ "source": {
+  "pdf": "INS_Additional_Scenarios.pdf",
+  "pageFirst": 12,
+  "pageLast": 13,
+  "parseStatus": {
+   "setup_entries": 16,
+   "setup_unparsed": 1,
+   "setup_unassigned": 0,
+   "reinforcement_rows": {
+    "allies": 1,
+    "germans": 4
+   },
+   "note": "原文全部保留于 sections/text；初设条目按“格位: 编队(单位)”机械拆分；增援表按 PDF 行列坐标还原，未改写；增援/空投进场表最终采用人工校订权威版 剧本/reinf_tables.json（PDF 解析仅作草稿，差异见 meta.reinf_tables.curated_diff）",
+   "setup_unparsed_items": [
+    {
+     "side": "german",
+     "raw": "Design Note: The remainder of KG Heinke (Richter Bn) is not included in this scenario as it retreated north after the breakthrough and participated in the counterattack later in the campaign. With player’s historical hindsight, they would just use these troops to block the road given the short scenario length."
+    }
+   ]
+  }
+ },
+ "text": "This scenario covers the initial breakout by the Guards Armoured Division in their attempt to meet up with the 101st Airborne Division in Eindhoven. Garden was the ground segment of the overall operation intended to exploit the capture of a bridge across the Maas-Scheldt Canal on September 10 (just south of Map E). The line was held by various German units and was to be shattered by a large artillery barrage and breached by the Irish Guards. The timetable was upset early on by stubborn resistance along the road and through Valkenswaard and Aalst. Progress was further delayed because of the blown Son Bridge. It was truly to be a bridge too far.\n\nPlaying Area: Map E\n\nFirst Turn: 1\n\nLast Turn: 6\n\nLength: 6 turns\n\nSupply Sources: Allies: Trace as per 1.8a\n\nGermans: Trace as per 1.8a\n\nSpecial Rules: There is no Planning and Placement of DZ Markers (2.1b). The allied units to air drop have been pre-determined. There are some deviations from the game rules for air drops. The historical DZ hexes are listed below. Note that while most correlate directly to the usual game DZ hexes listed, there is additional historical detail shown that is beyond the player’s normal abilities to plan his drops. This additional freedom is not accorded to the player to avoid micro-management issues. Air Drops scatter from these hexes normally. If any of the Air Dropped units land off map, place the unit(s) in the hex on the map edge closest to where they “fell off”. On the first turn, Allied airborne units landing in Polder terrain can ignore the restriction on movement when they land (2.1e). Subsequent turns this rule is in effect (i.e. Units that drop into Polder hexes cannot move on the turn of landing.)\n\nAllied Artillery Points Available:\n\nAirborne: None at start. 4 Arty Ammo Points arrive with each Yellow Artillery unit landed (The ammo comes with the artillery, there is no additional Air Drop/Glider Point required for this ammunition.) The ammo arrives safely, even if the artillery unit itself is destroyed on landing.\n\nXXX Corps: Unlimited\n\nAllied Information:\n\nSet Up:\n\nE60.31: 502 Abn Rgt DZ\n\nE59.30: 101 Abn Div Glider & Div Troops LZ/DZ\n\nE58.31: 506 Abn Rgt DZ\n\nOff the South edge of Map E (“0” hexrow, any hex): Initial Artillery (7 Med, 74, 90, 124, 151 Arty Bn)\n\nReinforcements:\n\nTurn\n\nEntry Area\n\nUnits 1 E60.31 502 Abn Rgt (D/2, E/2, F/2, G/3, H/3, I/3 Abn Co)\n\nDesign Note: The 1st Battalion was sent north after landing to capture St. Oedenrode. E59.30 101 Abn Div (C/326 Eng Co) E58.31 506 Abn Rgt (all) 2 E59.30 101 Abn Div (A/326, B/326 Eng Co, 377 Arty Bn) 327 Glider Rgt (AT AT Co, E/2, F/2, G/2 Glider Co, H/2 Mortar Co) 401 Glider Rgt (A/1, B/1, C/1 Glider Co, D/1 Mortar Co) 4 E59.30 101 Abn Div (A/81, B/81, C/81 AT Co, 321, 907 Arty Bn) 327 Glider Rgt (A/1, B/1, C/1 Glider Co, D/1 Mortar Co)\n\nXXX Corps: Use the Allied Order of Arrival. Use only those units that arrive between turns 1 through 5. Reinforcements entering Turn 6 in the Allied Order of Arrival are not used for this scenario.\n\nGerman Information:\n\nSet Up:\n\nE42.21: Independent (2/Koppel LW 88mm Plt)\n\nE49.32: Independent (424 LW 88mm Plt)\n\nE55.25: Independent (1/Koppel LW 88mm Plt)\n\nE4.14: 18 FJ Rgt (14 LW Abn PJ Co)\n\nw/i 2 E23.15: 18 FJ Rgt (9/III, 10/III, 11/III LW FJ Co, 12/III LW Abn Mortar Co)\n\nE35.17: Independent (647 LW 88mm Plt)\n\nw/i 3 E4.19: 6 Penal Bn (1, 2, 3, 4 Penal Co)\n\nE20.17: KG Heinke (3/10 SS Pio Co)\n\nE13.15: KG Heinke (Krause SS Arm Arty Bn)\n\nw/i 2 E12.10: KG Heinke (Roestel SS JgPz Co)\n\nw/i 3 E6.14: 18 FJ Rgt (1/I, 2/I, 3/I LW FJ Co, 4/I LW Abn Mortar Co)\n\nw/i 3 E5.10: KG Heinke (5/Seg, 6/Seg SS Inf Co, 8/Seg SS Mortar Co)\n\nDesign Note: The remainder of KG Heinke (Richter Bn) is not included in this scenario as it retreated north after the breakthrough and participated in the counterattack later in the campaign. With player’s historical hindsight, they would just use these troops to block the road given the short scenario length.\n\nBridge Markers (Prepared Side Up) E55.25 Son\n\nGerman Artillery Points Available: 2 at start. Roll two dice as per 1.8b and divide number of artillery point results by 3 (rounded down)\n\nReinforcements: Number in bold after a listing is the number of counters in the entering group.\n\nTurn\n\nEntry Area\n\nUnits 1 B Klemm Inf Rgt (1/I, 2/I, 3/I, 5/II, 6/II, 7/II Inf Co) [6] 2 B 59 Inf Div (1/Fus, 2/Fus, 3/Fus Füs Co, 1/Erz, 2/Erz, 3/Erz Erz Co, 1/PJ, 2/PJ PJ Co, 1/Pio, 2/Pio Pio Co, Krause, I/159, II/159 Arty Bn) [13] KG Dewitz (1/I, 2/I, 3/I, 5/II, 6/II, 7/II Inf Co) [6] KG Rink (1/723, 2/723, 3/723 Inf Co, 1/347, 2/347, 3/347 Erz Co, I/3 SS Pol Co) [7] 3 L 107 Pz Bde (1/Pz Pz Co, 1/PG PG Co, Pio Pio Co) [3] 4 L 107 Pz Bde (2/Pz, 3/Pz Pz Co, 4/Pz JgPz Co, 2/PG, 3/PG PG Co, 4/PG Arm Flak Co, 5/PG Arm Mortar Co, 1/Greve, 2/Greve. 3/Greve LW FJ Co, 4/Greve LW Abn Mortar Co) [11]\n\nAir Strikes: Roll as per 1.11 and divide by 2 (rounded down). Remember that given the restriction in 1.11, only the Allied player can roll for air strikes for this scenario.\n\nVictory: The Allied player wins if he achieves one of the following at the end of the scenario. In both cases, the Guards units cannot have more than three from any of their units destroyed.\n\n1.\n\nMajor victory: Allies control all hexes within 1 hex of E41.20 and exit off the north edge of the map all Guards units (minus destroyed units) by the end of the scenario\n\n2.\n\nMinor victory: Allies control all hexes within 1 hex of E41.20 and exit off the north edge of the map the Irish Guards and Grenadier Guards (minus destroyed units) by the end of the scenario"
+}

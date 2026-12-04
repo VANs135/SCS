@@ -1,0 +1,1239 @@
+{
+ "schemaVersion": 1,
+ "scenarioId": "5.2",
+ "sourceScenarioId": "INS-SC-5.2",
+ "workId": "it-never-snows",
+ "name": "Sept 17 Historical Drop Zones Campaign",
+ "nameZh": "",
+ "status": "data-only-map-pending",
+ "seriesVersion": "1.8",
+ "rulesVersion": "1.1",
+ "firstTurn": 1,
+ "lastTurn": 17,
+ "weather": "clear",
+ "initiative": "allied",
+ "airStrikes": {
+  "allied": 0,
+  "german": 0
+ },
+ "airStrikeRule": [],
+ "units": [
+  {
+   "unitId": "INS-0006",
+   "hex": "B22.32",
+   "side": "german",
+   "formation": "Independent",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "INS-0014",
+   "hex": "E42.21",
+   "side": "german",
+   "formation": "Independent",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "INS-0011",
+   "hex": "E35.17",
+   "side": "german",
+   "formation": "Independent",
+   "stepLoss": false,
+   "dg": false
+  }
+ ],
+ "pendingSetup": [
+  {
+   "side": "allied",
+   "raw": "A48.22: 1 Abn Div Glider & Div Troops LZ/DZ",
+   "reason": "no_unit_groups",
+   "anchorHex": "A48.22"
+  },
+  {
+   "side": "allied",
+   "raw": "A44.22: 1 Para Bde DZ",
+   "reason": "no_unit_groups",
+   "anchorHex": "A44.22"
+  },
+  {
+   "side": "allied",
+   "raw": "A50.31: 4 Para Bde DZ",
+   "reason": "no_unit_groups",
+   "anchorHex": "A50.31"
+  },
+  {
+   "side": "allied",
+   "raw": "A45.05 or A39.11: 1 Pol Abn Bde DZ",
+   "reason": "ambiguous_hexes",
+   "hexes": [
+    "A45.05",
+    "A39.11"
+   ],
+   "groups": []
+  },
+  {
+   "side": "allied",
+   "raw": "B15.19: 508 Abn Rgt DZ",
+   "reason": "no_unit_groups",
+   "anchorHex": "B15.19"
+  },
+  {
+   "side": "allied",
+   "raw": "B11.17: 505 Abn Rgt DZ",
+   "reason": "no_unit_groups",
+   "anchorHex": "B11.17"
+  },
+  {
+   "side": "allied",
+   "raw": "B2.32: 82 Abn Div Glider & Div Troops LZ/DZ",
+   "reason": "no_unit_groups",
+   "anchorHex": "B2.32"
+  },
+  {
+   "side": "allied",
+   "raw": "B2.34: 504 Abn Rgt DZ",
+   "reason": "no_unit_groups",
+   "anchorHex": "B2.34"
+  },
+  {
+   "side": "allied",
+   "raw": "C12.14: 501 Abn Rgt DZ",
+   "reason": "no_unit_groups",
+   "anchorHex": "C12.14"
+  },
+  {
+   "side": "allied",
+   "raw": "E60.31: 502 Abn Rgt DZ",
+   "reason": "no_unit_groups",
+   "anchorHex": "E60.31"
+  },
+  {
+   "side": "allied",
+   "raw": "E59.30: 101 Abn Div Glider & Div Troops LZ/DZ",
+   "reason": "no_unit_groups",
+   "anchorHex": "E59.30"
+  },
+  {
+   "side": "allied",
+   "raw": "E58.31: 506 Abn Rgt DZ",
+   "reason": "no_unit_groups",
+   "anchorHex": "E58.31"
+  },
+  {
+   "side": "allied",
+   "raw": "Off the South edge of Map E (“0” hexrow, any hex): Initial Artillery (7 Med, 74, 90, 124, 151 Arty Bn)",
+   "reason": "off_map",
+   "ruleRef": "INS-2.5",
+   "groups": [
+    {
+     "formation": "Off Map Initial Artillery（Map E “0” 行，任意格）",
+     "units": [
+      "7 Med",
+      "74",
+      "90",
+      "124",
+      "151 Arty Bn"
+     ],
+     "unit_refs": [
+      {
+       "raw": "7 Med",
+       "status": "ok",
+       "ref": "INS-0463",
+       "name": "7Med Initial Arty",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "74",
+       "status": "ok",
+       "ref": "INS-0465",
+       "name": "74 Initial Arty",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "90",
+       "status": "ok",
+       "ref": "INS-0468",
+       "name": "90 Initial Arty",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "124",
+       "status": "ok",
+       "ref": "INS-0469",
+       "name": "124 Initial Arty",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "151 Arty Bn",
+       "status": "ok",
+       "ref": "INS-0472",
+       "name": "151 Initial Arty",
+       "basis": "text+numeric"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "side": "german",
+   "raw": "Use the setup as Scenario 5.1 except:",
+   "reason": "非格位条目（条件初设/说明/空初设）"
+  }
+ ],
+ "duplicateSetupRefs": [],
+ "reinforcements": [
+  {
+   "label": "Reinforcements:",
+   "paragraphs": []
+  },
+  {
+   "label": "Allies:",
+   "paragraphs": [
+    "Turn Entry Area Units 1 A48.22 1 AL CW Glider Bde (A/KSB, B/KSB, C/KSB, D/KSB, A/Bdr, B/Bdr, C/Bdr, D/Bdr, B/Ssf, D/Ssf CW Glider Co, Spt/KSB, Spt/Bdr CW Weapon Co), CW Pilot Rgt (all) A44.22 1 CW Abn Div (1 CW Rec Co, 21 CW Para Co, 9 CW Eng Co, 1 AL CW Arty Bn) 1 Para CW Para Bde (all) B15.19 508 Abn Rgt (all), 82 Abn Div (B/307, C/307, D/307 Eng Co, 376 Arty Bn) B11.17 505 Abn Rgt (all), 82 Abn Div (A/80 AT Co) B2.34 504 Abn Rgt (A/1, B/1, C/1, D/2, F/2, G/3, H/3, I/3 Abn Co) C58.05 504 Abn Rgt (E/2 Abn Co) C20.25 501 Abn Rgt (A/1, B/1, C/1 Abn Co) C12.14 501 Abn Rgt (D/2, E/2, F/2, G/3, H/3, I/3 Abn Co) E60.31 502 Abn Rgt (all) E59.30 101 Abn Div (C/326 Eng Co) E58.31 506 Abn Rgt (all) 2 A50.31 4 CW Para Bde (all) A48.22 1 CW AL Bde (A/Ssf, C/Ssf CW Glider Co, Spt/Ssf CW Weapon Co) B15.19 82 Abn Div (319, 320, 456 Arty Bn) B11.17 82 Abn Div (B/80 AT Co) E59.30 101 Abn Div (A/326, B/326 Eng Co, 377 Arty Bn) 327 Glider Rgt (AT AT Co, E/2, F/2, G/2 Glider Co, H/2 Mortar Co) 401 Glider Rgt (A/1, B/1, C/1 Glider Co, D/1 Mortar Co) 4 A49.18 1 Pol Abn Bde (AT Pol AT Co) E59.30 101 Abn Div (A/81, B/81, C/81 AT Co, 321, 907 Arty Bn) 327 Glider Rgt (A/1, B/1, C/1 Glider Co, D/1 Mortar Co) 8 A45.05 or A39.11 1 Pol Abn Bde (1/1, 2/1, 3/1, 4/2, 5/2, 6/2, 7/3, 8/3, 9/3 Pol Para Co, Eng Pol Eng Co) 12 B2.32 82 Abn Div (A/307 Eng Co, C/80 AT Co, D/80, E/80, F/80 AA Co 325 Glider Rgt (all) 401 Glider Rgt (E/2, F/2, G/2 Glider Co, H/2 Mortar Co)"
+   ]
+  },
+  {
+   "label": "Germans:",
+   "paragraphs": [
+    "Use the German Order of Arrival"
+   ]
+  }
+ ],
+ "reinforcementTable": {
+  "allies": [
+   {
+    "turn": 1,
+    "entry_area": "A48.22",
+    "units_raw": "1 AL CW Glider Bde (A/KSB, B/KSB, C/KSB, D/KSB, A/Bdr, B/Bdr, C/Bdr, D/Bdr, B/Ssf, D/Ssf CW Glider Co, Spt/KSB, Spt/Bdr CW Weapon Co), CW Pilot Rgt (all)",
+    "groups": [
+     {
+      "formation": "1 AL CW Glider Bde",
+      "units": [
+       "A/KSB",
+       "B/KSB",
+       "C/KSB",
+       "D/KSB",
+       "A/Bdr",
+       "B/Bdr",
+       "C/Bdr",
+       "D/Bdr",
+       "B/Ssf",
+       "D/Ssf CW Glider Co",
+       "Spt/KSB",
+       "Spt/Bdr CW Weapon Co"
+      ],
+      "unit_refs": [
+       {
+        "raw": "A/KSB",
+        "status": "ok",
+        "ref": "INS-0640",
+        "name": "A/KSB 1AL"
+       },
+       {
+        "raw": "B/KSB",
+        "status": "ok",
+        "ref": "INS-0641",
+        "name": "B/KSB 1AL"
+       },
+       {
+        "raw": "C/KSB",
+        "status": "ok",
+        "ref": "INS-0642",
+        "name": "C/KSB 1AL"
+       },
+       {
+        "raw": "D/KSB",
+        "status": "ok",
+        "ref": "INS-0643",
+        "name": "D/KSB 1AL"
+       },
+       {
+        "raw": "A/Bdr",
+        "status": "ok",
+        "ref": "INS-0645",
+        "name": "A/Bdr 1AL"
+       },
+       {
+        "raw": "B/Bdr",
+        "status": "ok",
+        "ref": "INS-0646",
+        "name": "B/Bdr 1AL"
+       },
+       {
+        "raw": "C/Bdr",
+        "status": "ok",
+        "ref": "INS-0647",
+        "name": "C/Bdr 1AL"
+       },
+       {
+        "raw": "D/Bdr",
+        "status": "ok",
+        "ref": "INS-0648",
+        "name": "D/Bdr 1AL"
+       },
+       {
+        "raw": "B/Ssf",
+        "status": "ok",
+        "ref": "INS-0651",
+        "name": "B/Ssf 1AL"
+       },
+       {
+        "raw": "D/Ssf CW Glider Co",
+        "status": "ok",
+        "ref": "INS-0653",
+        "name": "D/Ssf 1AL"
+       },
+       {
+        "raw": "Spt/KSB",
+        "status": "ok",
+        "ref": "INS-0644",
+        "name": "Spt/KSB 1AL"
+       },
+       {
+        "raw": "Spt/Bdr CW Weapon Co",
+        "status": "ok",
+        "ref": "INS-0649",
+        "name": "Spt/Bdr 1AL"
+       }
+      ]
+     },
+     {
+      "formation": "CW Pilot Rgt",
+      "units": [
+       "all"
+      ],
+      "unit_refs": [
+       {
+        "raw": "all",
+        "status": "group_all"
+       }
+      ]
+     }
+    ],
+    "status": null
+   },
+   {
+    "turn": 1,
+    "entry_area": "A44.22",
+    "units_raw": "1 CW Abn Div (1 CW Rec Co, 21 CW Para Co, 9 CW Eng Co, 1 AL CW Arty Bn) 1 Para CW Para Bde (all)",
+    "groups": [
+     {
+      "formation": "1 CW Abn Div",
+      "units": [
+       "1 CW Rec Co",
+       "21 CW Para Co",
+       "9 CW Eng Co",
+       "1 AL CW Arty Bn"
+      ],
+      "unit_refs": [
+       {
+        "raw": "1 CW Rec Co",
+        "status": "ok",
+        "ref": "INS-0605",
+        "name": "1 Recon 1Abn"
+       },
+       {
+        "raw": "21 CW Para Co",
+        "status": "ok",
+        "ref": "INS-0606",
+        "name": "21  1Abn"
+       },
+       {
+        "raw": "9 CW Eng Co",
+        "status": "ok",
+        "ref": "INS-0607",
+        "name": "9 Eng 1Abn"
+       },
+       {
+        "raw": "1 AL CW Arty Bn",
+        "status": "ok",
+        "ref": "INS-0608",
+        "name": "1AL Arty  1Abn"
+       }
+      ]
+     },
+     {
+      "formation": "1 Para CW Para Bde",
+      "units": [
+       "all"
+      ],
+      "unit_refs": [
+       {
+        "raw": "all",
+        "status": "group_all"
+       }
+      ]
+     }
+    ],
+    "status": null
+   },
+   {
+    "turn": 1,
+    "entry_area": "B15.19",
+    "units_raw": "508 Abn Rgt (all), 82 Abn Div (B/307, C/307, D/307 Eng Co, 376 Arty Bn)",
+    "groups": [
+     {
+      "formation": "508 Abn Rgt",
+      "units": [
+       "all"
+      ],
+      "unit_refs": [
+       {
+        "raw": "all",
+        "status": "group_all"
+       }
+      ]
+     },
+     {
+      "formation": "82 Abn Div",
+      "units": [
+       "B/307",
+       "C/307",
+       "D/307 Eng Co",
+       "376 Arty Bn"
+      ],
+      "unit_refs": [
+       {
+        "raw": "B/307",
+        "status": "ok",
+        "ref": "INS-0360",
+        "name": "B/307 Eng 82Abn"
+       },
+       {
+        "raw": "C/307",
+        "status": "ok",
+        "ref": "INS-0361",
+        "name": "C/307 Eng 82Abn"
+       },
+       {
+        "raw": "D/307 Eng Co",
+        "status": "ok",
+        "ref": "INS-0362",
+        "name": "D/307 Eng 82Abn"
+       },
+       {
+        "raw": "376 Arty Bn",
+        "status": "ok",
+        "ref": "INS-0371",
+        "name": "376 FA 82Abn"
+       }
+      ]
+     }
+    ],
+    "status": null
+   },
+   {
+    "turn": 1,
+    "entry_area": "B11.17",
+    "units_raw": "505 Abn Rgt (all), 82 Abn Div (A/80 AT Co)",
+    "groups": [
+     {
+      "formation": "505 Abn Rgt",
+      "units": [
+       "all"
+      ],
+      "unit_refs": [
+       {
+        "raw": "all",
+        "status": "group_all"
+       }
+      ]
+     },
+     {
+      "formation": "82 Abn Div",
+      "units": [
+       "A/80 AT Co"
+      ],
+      "unit_refs": [
+       {
+        "raw": "A/80 AT Co",
+        "status": "ok",
+        "ref": "INS-0363",
+        "name": "A/80 AT 82Abn"
+       }
+      ]
+     }
+    ],
+    "status": null
+   },
+   {
+    "turn": 1,
+    "entry_area": "B2.34",
+    "units_raw": "504 Abn Rgt (A/1, B/1, C/1, D/2, F/2, G/3, H/3, I/3 Abn Co)",
+    "groups": [
+     {
+      "formation": "504 Abn Rgt",
+      "units": [
+       "A/1",
+       "B/1",
+       "C/1",
+       "D/2",
+       "F/2",
+       "G/3",
+       "H/3",
+       "I/3 Abn Co"
+      ],
+      "unit_refs": [
+       {
+        "raw": "A/1",
+        "status": "ok",
+        "ref": "INS-0373",
+        "name": "A/1/504 82Abn"
+       },
+       {
+        "raw": "B/1",
+        "status": "ok",
+        "ref": "INS-0374",
+        "name": "B/1/504 82Abn"
+       },
+       {
+        "raw": "C/1",
+        "status": "ok",
+        "ref": "INS-0375",
+        "name": "C/1/504 82Abn"
+       },
+       {
+        "raw": "D/2",
+        "status": "ok",
+        "ref": "INS-0376",
+        "name": "D/2/504 82Abn"
+       },
+       {
+        "raw": "F/2",
+        "status": "ok",
+        "ref": "INS-0378",
+        "name": "F/2/504 82Abn"
+       },
+       {
+        "raw": "G/3",
+        "status": "ok",
+        "ref": "INS-0379",
+        "name": "G/3/504 82Abn"
+       },
+       {
+        "raw": "H/3",
+        "status": "ok",
+        "ref": "INS-0380",
+        "name": "H/3/504 82Abn"
+       },
+       {
+        "raw": "I/3 Abn Co",
+        "status": "ok",
+        "ref": "INS-0381",
+        "name": "I/3/504 82Abn"
+       }
+      ]
+     }
+    ],
+    "status": null
+   },
+   {
+    "turn": 1,
+    "entry_area": "C58.05",
+    "units_raw": "504 Abn Rgt (E/2 Abn Co)",
+    "groups": [
+     {
+      "formation": "504 Abn Rgt",
+      "units": [
+       "E/2 Abn Co"
+      ],
+      "unit_refs": [
+       {
+        "raw": "E/2 Abn Co",
+        "status": "ok",
+        "ref": "INS-0377",
+        "name": "E/2/504 82Abn"
+       }
+      ]
+     }
+    ],
+    "status": null
+   },
+   {
+    "turn": 1,
+    "entry_area": "C20.25",
+    "units_raw": "501 Abn Rgt (A/1, B/1, C/1 Abn Co)",
+    "groups": [
+     {
+      "formation": "501 Abn Rgt",
+      "units": [
+       "A/1",
+       "B/1",
+       "C/1 Abn Co"
+      ],
+      "unit_refs": [
+       {
+        "raw": "A/1",
+        "status": "ok",
+        "ref": "INS-0422",
+        "name": "A/1/501 101Abn"
+       },
+       {
+        "raw": "B/1",
+        "status": "ok",
+        "ref": "INS-0423",
+        "name": "B/1/501 101Abn"
+       },
+       {
+        "raw": "C/1 Abn Co",
+        "status": "ok",
+        "ref": "INS-0424",
+        "name": "C/1/501 101Abn"
+       }
+      ]
+     }
+    ],
+    "status": null
+   },
+   {
+    "turn": 1,
+    "entry_area": "C12.14",
+    "units_raw": "501 Abn Rgt (D/2, E/2, F/2, G/3, H/3, I/3 Abn Co)",
+    "groups": [
+     {
+      "formation": "501 Abn Rgt",
+      "units": [
+       "D/2",
+       "E/2",
+       "F/2",
+       "G/3",
+       "H/3",
+       "I/3 Abn Co"
+      ],
+      "unit_refs": [
+       {
+        "raw": "D/2",
+        "status": "ok",
+        "ref": "INS-0425",
+        "name": "D/2/501 101Abn"
+       },
+       {
+        "raw": "E/2",
+        "status": "ok",
+        "ref": "INS-0426",
+        "name": "E/2/501 101Abn"
+       },
+       {
+        "raw": "F/2",
+        "status": "ok",
+        "ref": "INS-0427",
+        "name": "F/2/501 101Abn"
+       },
+       {
+        "raw": "G/3",
+        "status": "ok",
+        "ref": "INS-0428",
+        "name": "G/3/501 101Abn"
+       },
+       {
+        "raw": "H/3",
+        "status": "ok",
+        "ref": "INS-0429",
+        "name": "H/3/501 101Abn"
+       },
+       {
+        "raw": "I/3 Abn Co",
+        "status": "ok",
+        "ref": "INS-0430",
+        "name": "I/3/501 101Abn"
+       }
+      ]
+     }
+    ],
+    "status": null
+   },
+   {
+    "turn": 1,
+    "entry_area": "E60.31",
+    "units_raw": "502 Abn Rgt (all)",
+    "groups": [
+     {
+      "formation": "502 Abn Rgt",
+      "units": [
+       "all"
+      ],
+      "unit_refs": [
+       {
+        "raw": "all",
+        "status": "group_all"
+       }
+      ]
+     }
+    ],
+    "status": null
+   },
+   {
+    "turn": 1,
+    "entry_area": "E59.30",
+    "units_raw": "101 Abn Div (C/326 Eng Co)",
+    "groups": [
+     {
+      "formation": "101 Abn Div",
+      "units": [
+       "C/326 Eng Co"
+      ],
+      "unit_refs": [
+       {
+        "raw": "C/326 Eng Co",
+        "status": "ok",
+        "ref": "INS-0415",
+        "name": "C/326 101Abn"
+       }
+      ]
+     }
+    ],
+    "status": null
+   },
+   {
+    "turn": 1,
+    "entry_area": "E58.31",
+    "units_raw": "506 Abn Rgt (all)",
+    "groups": [
+     {
+      "formation": "506 Abn Rgt",
+      "units": [
+       "all"
+      ],
+      "unit_refs": [
+       {
+        "raw": "all",
+        "status": "group_all"
+       }
+      ]
+     }
+    ],
+    "status": null
+   },
+   {
+    "turn": 2,
+    "entry_area": "A50.31",
+    "units_raw": "4 CW Para Bde (all)",
+    "groups": [
+     {
+      "formation": "4 CW Para Bde",
+      "units": [
+       "all"
+      ],
+      "unit_refs": [
+       {
+        "raw": "all",
+        "status": "group_all"
+       }
+      ]
+     }
+    ],
+    "status": null
+   },
+   {
+    "turn": 2,
+    "entry_area": "A48.22",
+    "units_raw": "1 CW AL Bde (A/Ssf, C/Ssf CW Glider Co, Spt/Ssf CW Weapon Co)",
+    "groups": [
+     {
+      "formation": "1 CW AL Bde",
+      "units": [
+       "A/Ssf",
+       "C/Ssf CW Glider Co",
+       "Spt/Ssf CW Weapon Co"
+      ],
+      "unit_refs": [
+       {
+        "raw": "A/Ssf",
+        "status": "ok",
+        "ref": "INS-0650",
+        "name": "A/Ssf 1AL"
+       },
+       {
+        "raw": "C/Ssf CW Glider Co",
+        "status": "ok",
+        "ref": "INS-0652",
+        "name": "C/Ssf 1AL"
+       },
+       {
+        "raw": "Spt/Ssf CW Weapon Co",
+        "status": "ok",
+        "ref": "INS-0654",
+        "name": "Spt/Ssf 1AL"
+       }
+      ]
+     }
+    ],
+    "status": null
+   },
+   {
+    "turn": 2,
+    "entry_area": "B15.19",
+    "units_raw": "82 Abn Div (319, 320, 456 Arty Bn)",
+    "groups": [
+     {
+      "formation": "82 Abn Div",
+      "units": [
+       "319",
+       "320",
+       "456 Arty Bn"
+      ],
+      "unit_refs": [
+       {
+        "raw": "319",
+        "status": "ok",
+        "ref": "INS-0369",
+        "name": "319 FA 82Abn"
+       },
+       {
+        "raw": "320",
+        "status": "ok",
+        "ref": "INS-0370",
+        "name": "320 FA 82Abn"
+       },
+       {
+        "raw": "456 Arty Bn",
+        "status": "ok",
+        "ref": "INS-0372",
+        "name": "456 FA 82Abn"
+       }
+      ]
+     }
+    ],
+    "status": null
+   },
+   {
+    "turn": 2,
+    "entry_area": "B11.17",
+    "units_raw": "82 Abn Div (B/80 AT Co)",
+    "groups": [
+     {
+      "formation": "82 Abn Div",
+      "units": [
+       "B/80 AT Co"
+      ],
+      "unit_refs": [
+       {
+        "raw": "B/80 AT Co",
+        "status": "ok",
+        "ref": "INS-0364",
+        "name": "B/80 AT 82Abn"
+       }
+      ]
+     }
+    ],
+    "status": null
+   },
+   {
+    "turn": 2,
+    "entry_area": "E59.30",
+    "units_raw": "101 Abn Div (A/326, B/326 Eng Co, 377 Arty Bn) 327 Glider Rgt (AT AT Co, E/2, F/2, G/2 Glider Co, H/2 Mortar Co) 401 Glider Rgt (A/1, B/1, C/1 Glider Co, D/1 Mortar Co)",
+    "groups": [
+     {
+      "formation": "101 Abn Div",
+      "units": [
+       "A/326",
+       "B/326 Eng Co",
+       "377 Arty Bn"
+      ],
+      "unit_refs": [
+       {
+        "raw": "A/326",
+        "status": "ok",
+        "ref": "INS-0413",
+        "name": "A/326 101Abn"
+       },
+       {
+        "raw": "B/326 Eng Co",
+        "status": "ok",
+        "ref": "INS-0414",
+        "name": "B/326 101Abn"
+       },
+       {
+        "raw": "377 Arty Bn",
+        "status": "ok",
+        "ref": "INS-0420",
+        "name": "377 FA 101Abn"
+       }
+      ]
+     },
+     {
+      "formation": "327 Glider Rgt",
+      "units": [
+       "AT AT Co",
+       "E/2",
+       "F/2",
+       "G/2 Glider Co",
+       "H/2 Mortar Co"
+      ],
+      "unit_refs": [
+       {
+        "raw": "AT AT Co",
+        "status": "ok",
+        "ref": "INS-0449",
+        "name": "AT 327 101Abn",
+        "basis": "override"
+       },
+       {
+        "raw": "E/2",
+        "status": "ok",
+        "ref": "INS-0454",
+        "name": "E/2/327 101Abn"
+       },
+       {
+        "raw": "F/2",
+        "status": "ok",
+        "ref": "INS-0455",
+        "name": "F/2/327 101Abn"
+       },
+       {
+        "raw": "G/2 Glider Co",
+        "status": "ok",
+        "ref": "INS-0456",
+        "name": "G/2/327 101Abn"
+       },
+       {
+        "raw": "H/2 Mortar Co",
+        "status": "ok",
+        "ref": "INS-0457",
+        "name": "H/2/327 101Abn"
+       }
+      ]
+     },
+     {
+      "formation": "401 Glider Rgt",
+      "units": [
+       "A/1",
+       "B/1",
+       "C/1 Glider Co",
+       "D/1 Mortar Co"
+      ],
+      "unit_refs": [
+       {
+        "raw": "A/1",
+        "status": "ok",
+        "ref": "INS-0458",
+        "name": "A/1/401 101Abn"
+       },
+       {
+        "raw": "B/1",
+        "status": "ok",
+        "ref": "INS-0459",
+        "name": "B/1/401 101Abn"
+       },
+       {
+        "raw": "C/1 Glider Co",
+        "status": "ok",
+        "ref": "INS-0460",
+        "name": "C/1/401 101Abn"
+       },
+       {
+        "raw": "D/1 Mortar Co",
+        "status": "ok",
+        "ref": "INS-0461",
+        "name": "D/1/401 101Abn"
+       }
+      ]
+     }
+    ],
+    "status": null
+   },
+   {
+    "turn": 4,
+    "entry_area": "A49.18",
+    "units_raw": "1 Pol Abn Bde (AT Pol AT Co)",
+    "groups": [
+     {
+      "formation": "1 Pol Abn Bde",
+      "units": [
+       "AT Pol AT Co"
+      ],
+      "unit_refs": [
+       {
+        "raw": "AT Pol AT Co",
+        "status": "ok",
+        "ref": "INS-0670",
+        "name": "AT 1Pol"
+       }
+      ]
+     }
+    ],
+    "status": null
+   },
+   {
+    "turn": 4,
+    "entry_area": "E59.30",
+    "units_raw": "101 Abn Div (A/81, B/81, C/81 AT Co, 321, 907 Arty Bn) 327 Glider Rgt (A/1, B/1, C/1 Glider Co, D/1 Mortar Co)",
+    "groups": [
+     {
+      "formation": "101 Abn Div",
+      "units": [
+       "A/81",
+       "B/81",
+       "C/81 AT Co",
+       "321",
+       "907 Arty Bn"
+      ],
+      "unit_refs": [
+       {
+        "raw": "A/81",
+        "status": "ok",
+        "ref": "INS-0416",
+        "name": "A/81 AT 101Abn"
+       },
+       {
+        "raw": "B/81",
+        "status": "ok",
+        "ref": "INS-0417",
+        "name": "B/81 AT 101Abn"
+       },
+       {
+        "raw": "C/81 AT Co",
+        "status": "ok",
+        "ref": "INS-0418",
+        "name": "C/81 AT 101Abn"
+       },
+       {
+        "raw": "321",
+        "status": "ok",
+        "ref": "INS-0419",
+        "name": "321 FA 101Abn"
+       },
+       {
+        "raw": "907 Arty Bn",
+        "status": "ok",
+        "ref": "INS-0421",
+        "name": "907 FA 101Abn"
+       }
+      ]
+     },
+     {
+      "formation": "327 Glider Rgt",
+      "units": [
+       "A/1",
+       "B/1",
+       "C/1 Glider Co",
+       "D/1 Mortar Co"
+      ],
+      "unit_refs": [
+       {
+        "raw": "A/1",
+        "status": "ok",
+        "ref": "INS-0450",
+        "name": "A/1/327 101Abn"
+       },
+       {
+        "raw": "B/1",
+        "status": "ok",
+        "ref": "INS-0451",
+        "name": "B/1/327 101Abn"
+       },
+       {
+        "raw": "C/1 Glider Co",
+        "status": "ok",
+        "ref": "INS-0452",
+        "name": "C/1/327 101Abn"
+       },
+       {
+        "raw": "D/1 Mortar Co",
+        "status": "ok",
+        "ref": "INS-0453",
+        "name": "D/1/327 101Abn"
+       }
+      ]
+     }
+    ],
+    "status": null
+   },
+   {
+    "turn": 8,
+    "entry_area": "A45.05 or A39.11",
+    "units_raw": "1 Pol Abn Bde (1/1, 2/1, 3/1, 4/2, 5/2, 6/2, 7/3, 8/3, 9/3 Pol Para Co, Eng Pol Eng Co)",
+    "groups": [
+     {
+      "formation": "1 Pol Abn Bde",
+      "units": [
+       "1/1",
+       "2/1",
+       "3/1",
+       "4/2",
+       "5/2",
+       "6/2",
+       "7/3",
+       "8/3",
+       "9/3 Pol Para Co",
+       "Eng Pol Eng Co"
+      ],
+      "unit_refs": [
+       {
+        "raw": "1/1",
+        "status": "ok",
+        "ref": "INS-0671",
+        "name": "1/1 1Pol"
+       },
+       {
+        "raw": "2/1",
+        "status": "ok",
+        "ref": "INS-0672",
+        "name": "2/1 1Pol"
+       },
+       {
+        "raw": "3/1",
+        "status": "ok",
+        "ref": "INS-0673",
+        "name": "3/1 1Pol"
+       },
+       {
+        "raw": "4/2",
+        "status": "ok",
+        "ref": "INS-0674",
+        "name": "4/2 1Pol"
+       },
+       {
+        "raw": "5/2",
+        "status": "ok",
+        "ref": "INS-0675",
+        "name": "5/2 1Pol"
+       },
+       {
+        "raw": "6/2",
+        "status": "ok",
+        "ref": "INS-0676",
+        "name": "6/2 1Pol"
+       },
+       {
+        "raw": "7/3",
+        "status": "ok",
+        "ref": "INS-0677",
+        "name": "7/3 1Pol"
+       },
+       {
+        "raw": "8/3",
+        "status": "ok",
+        "ref": "INS-0678",
+        "name": "8/3 1Pol"
+       },
+       {
+        "raw": "9/3 Pol Para Co",
+        "status": "ok",
+        "ref": "INS-0679",
+        "name": "9/3 1Pol"
+       },
+       {
+        "raw": "Eng Pol Eng Co",
+        "status": "ok",
+        "ref": "INS-0680",
+        "name": "Eng 1 Pol"
+       }
+      ]
+     }
+    ],
+    "status": null
+   },
+   {
+    "turn": 12,
+    "entry_area": "B2.32",
+    "units_raw": "82 Abn Div (A/307 Eng Co, C/80 AT Co, D/80, E/80, F/80 AA Co 325 Glider Rgt (all) 401 Glider Rgt (E/2, F/2, G/2 Glider Co, H/2 Mortar Co) XXX Corps: Use the Allied Order of Arrival Germans: Use the German Order of Arrival",
+    "groups": [
+     {
+      "formation": "A/307 Eng Co, C/80 AT Co, D/80, E/80, F/80 AA Co 325 Glider Rgt",
+      "units": [
+       "all"
+      ],
+      "unit_refs": [
+       {
+        "raw": "all",
+        "status": "group_all"
+       }
+      ]
+     },
+     {
+      "formation": "401 Glider Rgt",
+      "units": [
+       "E/2",
+       "F/2",
+       "G/2 Glider Co",
+       "H/2 Mortar Co"
+      ],
+      "unit_refs": [
+       {
+        "raw": "E/2",
+        "status": "ok",
+        "ref": "INS-0409",
+        "name": "E/2/401 82Abn"
+       },
+       {
+        "raw": "F/2",
+        "status": "ok",
+        "ref": "INS-0410",
+        "name": "F/2/401 82Abn"
+       },
+       {
+        "raw": "G/2 Glider Co",
+        "status": "ok",
+        "ref": "INS-0411",
+        "name": "G/2/401 82Abn"
+       },
+       {
+        "raw": "H/2 Mortar Co",
+        "status": "ok",
+        "ref": "INS-0412",
+        "name": "H/2/401 82Abn"
+       }
+      ]
+     }
+    ],
+    "status": "XXX Corps: Use the Allied Order of Arrival Germans: Use the German Order of Arrival"
+   }
+  ],
+  "germans": [],
+  "has_table": true
+ },
+ "victory": [
+  "Use main Victory Conditions, 4.0."
+ ],
+ "specialRules": [
+  "There is no Planning and Placement of DZ Markers (2.1b). The Allied units to air drop have been pre-determined. There are no Air Drop Points. There are some deviations from the game rules for Air Drops. The historical DZ hexes are listed below. Note that while most correlate directly to the usual game DZ hexes listed, there is additional historical detail shown that is beyond the player’s normal abilities to plan his drops. This additional freedom is not accorded to the player to avoid micro-management issues. Air Drops scatter from these hexes normally."
+ ],
+ "supply": [],
+ "offMapArtillery": [],
+ "artilleryPoints": {
+  "allied": [
+   {
+    "label": "Airborne:",
+    "text": "None at start. 4 Artillery Ammo Points arrive with each yellow coded artillery unit landed (The ammo comes with the artillery, there is no additional Air Drop/Glider Point required for this ammunition.) The ammo arrives safely, even if the artillery unit itself is destroyed on landing. Airborne formations do not receive any reinforcement Artillery Ammo Points - they only get the 4 Artillery Ammo Points that land with each yellow coded artillery unit."
+   },
+   {
+    "label": "XXX Corps:",
+    "text": "Unlimited"
+   }
+  ],
+  "german": [
+   {
+    "label": "German Artillery Points Available:",
+    "text": "25"
+   }
+  ]
+ },
+ "bridgeMarkers": [
+  "Same as Scenario 5.1"
+ ],
+ "playingArea": null,
+ "source": {
+  "pdf": "INS_Rules_v1.1.pdf",
+  "pageFirst": 7,
+  "pageLast": 7,
+  "parseStatus": {
+   "setup_entries": 16,
+   "setup_unparsed": 1,
+   "setup_unassigned": 0,
+   "reinforcement_rows": {
+    "allies": 20,
+    "germans": 0
+   },
+   "note": "原文全部保留于 sections/text；初设条目按“格位: 编队(单位)”机械拆分；增援表按 PDF 行列坐标还原，未改写；增援/空投进场表最终采用人工校订权威版 剧本/reinf_tables.json（PDF 解析仅作草稿，差异见 meta.reinf_tables.curated_diff）",
+   "setup_unparsed_items": [
+    {
+     "side": "german",
+     "raw": "Use the setup as Scenario 5.1 except:"
+    }
+   ]
+  }
+ },
+ "text": "This is the whole campaign game with the historical drop and landing zones for the Allies.\n\nFirst Turn: 1\n\nLast Turn: 17\n\nLength: 17 turns\n\nSpecial Rules: There is no Planning and Placement of DZ Markers (2.1b). The Allied units to air drop have been pre-determined. There are no Air Drop Points. There are some deviations from the game rules for Air Drops. The historical DZ hexes are listed below. Note that while most correlate directly to the usual game DZ hexes listed, there is additional historical detail shown that is beyond the player’s normal abilities to plan his drops. This additional freedom is not accorded to the player to avoid micro-management issues. Air Drops scatter from these hexes normally.\n\nAllied Artillery Points Available:\n\nAirborne: None at start. 4 Artillery Ammo Points arrive with each yellow coded artillery unit landed (The ammo comes with the artillery, there is no additional Air Drop/Glider Point required for this ammunition.) The ammo arrives safely, even if the artillery unit itself is destroyed on landing. Airborne formations do not receive any reinforcement Artillery Ammo Points - they only get the 4 Artillery Ammo Points that land with each yellow coded artillery unit.\n\nXXX Corps: Unlimited\n\nAllied Information:\n\nSet Up:\n\nA48.22: 1 Abn Div Glider & Div Troops LZ/DZ\n\nA44.22: 1 Para Bde DZ\n\nA50.31: 4 Para Bde DZ\n\nA45.05 or A39.11: 1 Pol Abn Bde DZ\n\nB15.19: 508 Abn Rgt DZ\n\nB11.17: 505 Abn Rgt DZ\n\nB2.32: 82 Abn Div Glider & Div Troops LZ/DZ\n\nB2.34: 504 Abn Rgt DZ\n\nC12.14: 501 Abn Rgt DZ\n\nE60.31: 502 Abn Rgt DZ\n\nE59.30: 101 Abn Div Glider & Div Troops LZ/DZ\n\nE58.31: 506 Abn Rgt DZ\n\nOff the South edge of Map E (“0” hexrow, any\n\nhex): Initial Artillery (7 Med, 74, 90, 124, 151 Arty Bn)\n\nGerman Information:\n\nSet Up: Use the setup as Scenario 5.1 except:\n\nB22.32: Independent (4/572 LW 88mm Plt)\n\nE42.21: Independent (2/Koppel LW 88mm Plt)\n\nE35.17: Independent (647 LW 88mm Plt)\n\nReinforcements:\n\nAllies: Turn Entry Area Units 1 A48.22 1 AL CW Glider Bde (A/KSB, B/KSB, C/KSB, D/KSB, A/Bdr, B/Bdr, C/Bdr, D/Bdr, B/Ssf, D/Ssf CW Glider Co, Spt/KSB, Spt/Bdr CW Weapon Co), CW Pilot Rgt (all) A44.22 1 CW Abn Div (1 CW Rec Co, 21 CW Para Co, 9 CW Eng Co, 1 AL CW Arty Bn) 1 Para CW Para Bde (all) B15.19 508 Abn Rgt (all), 82 Abn Div (B/307, C/307, D/307 Eng Co, 376 Arty Bn) B11.17 505 Abn Rgt (all), 82 Abn Div (A/80 AT Co) B2.34 504 Abn Rgt (A/1, B/1, C/1, D/2, F/2, G/3, H/3, I/3 Abn Co) C58.05 504 Abn Rgt (E/2 Abn Co) C20.25 501 Abn Rgt (A/1, B/1, C/1 Abn Co) C12.14 501 Abn Rgt (D/2, E/2, F/2, G/3, H/3, I/3 Abn Co) E60.31 502 Abn Rgt (all) E59.30 101 Abn Div (C/326 Eng Co) E58.31 506 Abn Rgt (all) 2 A50.31 4 CW Para Bde (all) A48.22 1 CW AL Bde (A/Ssf, C/Ssf CW Glider Co, Spt/Ssf CW Weapon Co) B15.19 82 Abn Div (319, 320, 456 Arty Bn) B11.17 82 Abn Div (B/80 AT Co) E59.30 101 Abn Div (A/326, B/326 Eng Co, 377 Arty Bn) 327 Glider Rgt (AT AT Co, E/2, F/2, G/2 Glider Co, H/2 Mortar Co) 401 Glider Rgt (A/1, B/1, C/1 Glider Co, D/1 Mortar Co) 4 A49.18 1 Pol Abn Bde (AT Pol AT Co) E59.30 101 Abn Div (A/81, B/81, C/81 AT Co, 321, 907 Arty Bn) 327 Glider Rgt (A/1, B/1, C/1 Glider Co, D/1 Mortar Co) 8 A45.05 or A39.11 1 Pol Abn Bde (1/1, 2/1, 3/1, 4/2, 5/2, 6/2, 7/3, 8/3, 9/3 Pol Para Co, Eng Pol Eng Co) 12 B2.32 82 Abn Div (A/307 Eng Co, C/80 AT Co, D/80, E/80, F/80 AA Co 325 Glider Rgt (all) 401 Glider Rgt (E/2, F/2, G/2 Glider Co, H/2 Mortar Co)\n\nXXX Corps: Use the Allied Order of Arrival\n\nGermans: Use the German Order of Arrival\n\nBridge Markers: Same as Scenario 5.1\n\nGerman Artillery Points Available: 25\n\nVictory: Use main Victory Conditions, 4.0."
+}

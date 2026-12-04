@@ -3,10 +3,9 @@ extends WorkProfile
 
 ## It Never Snows v1.1 profile (SCS 1.8).
 ##
-## Scope: special rules only. Units, map, setup and scenarios are not in the
-## project yet, so this profile deliberately does not pretend to be playable.
-## Table lookups return neutral values until data/works/ins/tec.json and
-## crt.json are added.
+## Scope: special rules plus the imported units/scenarios/TEC/CRT data layer.
+## The map is still missing, so the work remains data-only and cannot start a
+## scenario; table lookups are real but there is no hex grid to apply them to.
 
 const WORK_ID := "it-never-snows"
 const RULES_SCRIPT = preload("res://scripts/works/ins/rules.gd")
@@ -17,7 +16,7 @@ var rules: InsRules
 func _init() -> void:
 	work_id = WORK_ID
 	data_dir = "res://data/works/ins/"
-	default_scenario_id = ""
+	default_scenario_id = "5.1" if FileAccess.file_exists(data_dir + "map.json") else ""
 	rules = RULES_SCRIPT.new()
 	rules.load_all()
 	load_work(data_dir)
@@ -81,25 +80,43 @@ func exploitation_allowed(_weather_name: String) -> bool:
 	return true
 
 
-# Tables are intentionally pending until the INS map/TEC data is connected.
-func terrain_mp(_tec: Dictionary, _terrain: String, _weather_name: String, _motorized: bool = false) -> float:
-	return 1.0
+# APP9 / APP8. The imported TEC keeps the printed text and parsed values.
+func terrain_mp(tec: Dictionary, terrain: String, weather_name: String, motorized: bool = false) -> float:
+	return InsTables.terrain_mp(tec, terrain, weather_name, motorized)
 
 
-func road_mp(_tec: Dictionary, _kind: String, _weather_name: String, _motorized: bool = false) -> float:
-	return 1.0
+func road_mp(tec: Dictionary, kind: String, weather_name: String, motorized: bool = false) -> float:
+	return InsTables.road_mp(tec, kind, weather_name, motorized)
 
 
-func combat_shift(_terrain: String, _tec: Dictionary) -> int:
-	return 0
+func combat_shift(terrain: String, tec: Dictionary) -> int:
+	return InsTables.combat_shift(terrain, tec)
 
 
-func barrage_mod(_terrain: String, _tec: Dictionary) -> int:
-	return 0
+func barrage_mod(terrain: String, tec: Dictionary) -> int:
+	return InsTables.barrage_mod(terrain, tec)
 
 
-func overrun_state(_terrain: String, _tec: Dictionary) -> int:
-	return 1
+func overrun_state(terrain: String, tec: Dictionary) -> int:
+	return InsTables.overrun_state(terrain, tec)
+
+
+## INS APP9 note f: Polder is overrun-capable but the attacker is halved.
+func overrun_attacker_half(terrain: String, tec: Dictionary) -> bool:
+	return InsTables.attacker_half(terrain, tec)
+
+
+## INS TEC: River +2 MP (not a major/minor split); Sea Line prohibited unless
+## along a road/rail; full-hex bridge and ordinary bridge are free.
+func edge_cost(kind: String, _weather_name: String) -> float:
+	var k := kind.to_lower()
+	if k == "" or k.contains("bridge"):
+		return 0.0
+	if k.contains("sea"):
+		return IMPASSABLE
+	if k.contains("river"):
+		return 2.0
+	return 0.0
 
 
 func air_strike_rating(side: String) -> int:

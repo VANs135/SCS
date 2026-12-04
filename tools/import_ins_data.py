@@ -1,0 +1,532 @@
+#!/usr/bin/env python3
+"""Import It Never Snows units, scenarios and charts into the SCS project.
+
+The source database is authoritative and read-only. This script only
+normalises it into the schemas the Godot project already uses for Rostov:
+
+  data/works/ins/units.json        -> {"units": [...]}
+  data/works/ins/scenario_5_1.json -> one file per scenario
+  data/works/ins/tec.json          -> {"terrains": {...}}
+  data/works/ins/crt.json          -> {"columns": [...], "rows": [...]}
+
+It deliberately does not invent a map. Setup entries whose exact hex is not
+known (``within`` radius, off-map, unparsed text, unresolved unit fragment)
+are kept in ``pendingSetup`` instead of being placed on an anchor hex.
+
+Source: E:\\Project_SCS\\It_Never_Snows\\数据库
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import hashlib
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+SOURCE = Path(r"E:\Project_SCS\It_Never_Snows\数据库")
+UNITS_SRC = SOURCE / "单位" / "units.json"
+SCENARIOS_SRC = SOURCE / "剧本" / "INS_Scenarios.json"
+TEC_SRC = SOURCE / "图表" / "INS_TEC_v3.json"
+TABLES_SRC = SOURCE / "专规" / "INS_Tables.json"
+OOA_SRC = SOURCE / "专规" / "INS_OoA.json"
+OUT_DIR = ROOT / "data" / "works" / "ins"
+
+WORK_ID = "it-never-snows"
+SERIES_VERSION = "1.8"
+RULES_VERSION = "1.1"
+
+SIDE_MAP = {"axis": "german", "allied": "allied"}
+CLASS_MAP = {
+    "infantry": "infantry",
+    "armor": "armor",
+    "recce": "recon",
+    "artillery": "artillery",
+    "at": "at",
+    "aa": "aa",
+    "engineer": "engineer",
+    "naval": "naval",
+    "pilot": "pilot",
+    "combat": "combat",
+}
+
+
+def read_json(path: Path) -> dict:
+    with path.open("r", encoding="utf-8-sig") as fh:
+        return json.load(fh)
+
+
+def sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as fh:
+        for chunk in iter(lambda: fh.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def write_json(path: Path, value) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("w", encoding="utf-8", newline="\n") as fh:
+        json.dump(value, fh, ensure_ascii=False, indent=1)
+        fh.write("\n")
+
+
+def as_int(value, default: int = 0) -> int:
+    if isinstance(value, bool):
+        return int(value)
+    if isinstance(value, int):
+        return value
+    if isinstance(value, float):
+        return int(value)
+    if isinstance(value, str):
+        text = value.strip()
+        if re.fullmatch(r"-?\d+", text):
+            return int(text)
+    return default
+
+
+def side_id(raw: str) -> str:
+    return SIDE_MAP.get(str(raw), str(raw))
+
+
+def class_id(raw: str) -> str:
+    return CLASS_MAP.get(str(raw), str(raw))
+
+
+def movement_value(front: dict) -> tuple[int, str]:
+    raw = front.get("movement")
+    if isinstance(raw, int):
+        return raw, str(raw)
+    if isinstance(raw, float) and raw.is_integer():
+        return int(raw), str(int(raw))
+    text = "" if raw is None else str(raw).strip()
+    return as_int(text, 0), text
+
+
+def normalise_unit(piece: dict) -> dict:
+    front = piece.get("front") if isinstance(piece.get("front"), dict) else {}
+    back = piece.get("back") if isinstance(piece.get("back"), dict) else {}
+    ranged = bool(piece.get("ranged", False))
+    movement, movement_raw = movement_value(front)
+    barrage = front.get("barrage")
+    if ranged and barrage is None:
+        barrage = front.get("attack")
+    # For ranged units the first printed number is the Barrage Rating, not an
+    # attack strength. Keeping it as Attack would let artillery attack in
+    # ground combat, which INS-1.9 forbids.
+    attack = 0 if ranged else as_int(front.get("attack"), 0)
+    formation = piece.get("division") or piece.get("group") or ""
+    out = {
+        "id": str(piece.get("id", "")),
+        "name": str(piece.get("name", "")),
+        "entry": str(piece.get("entry", piece.get("name", ""))),
+        "side": side_id(str(piece.get("side", ""))),
+        "nation": str(piece.get("nation", "")),
+        "nation_zh": str(piece.get("nation_zh", "")),
+        "type": str(piece.get("type", "")),
+        "type_zh": str(piece.get("type_zh", "")),
+        "class": class_id(str(piece.get("type", ""))),
+        "formation": str(formation),
+        "group": str(piece.get("group", "")),
+        "division": piece.get("division"),
+        "attack": attack,
+        "defense": as_int(front.get("defense"), 0),
+        "movement": movement,
+        "movement_raw": movement_raw,
+        "movement_na": movement_raw.strip().lower() == "na",
+        "barrage": None if barrage is None else as_int(barrage, 0),
+        "range": None if piece.get("range") is None else as_int(piece.get("range"), 0),
+        "steps": max(1, as_int(piece.get("steps"), 1)),
+        "exploit": bool(piece.get("exploit", False)),
+        "motorized": False,
+        "recon": str(piece.get("type", "")) == "recce",
+        "artillery": ranged,
+        "heavy_artillery": bool(piece.get("heavy_artillery", False)),
+        "art_class": piece.get("art_class"),
+        "ammo_required": piece.get("ammo_required"),
+        "ammo_pool": piece.get("ammo_pool"),
+        "image": str(piece.get("image", "")),
+        "back_image": str(back.get("image") or ""),
+        "capabilities": piece.get("capabilities", []),
+        "airborne_mode": piece.get("airborne_mode"),
+        "airborne_mode_zh": piece.get("airborne_mode_zh"),
+        "source": "ins-units",
+    }
+    return out
+
+
+def parse_mp(text: str) -> dict:
+    raw = str(text or "").strip()
+    low = raw.lower()
+    out = {"raw": raw, "kind": "flat", "value": 0}
+    if not raw:
+        return out
+    if low.startswith("ot"):
+        out["kind"] = "other_terrain"
+        return out
+    if raw.startswith("P") or raw.startswith("p"):
+        out["kind"] = "prohibited"
+        if "dukw" in low:
+            out["dukw_value"] = as_int(re.search(r"\+(\d+)", raw).group(1), 0) if re.search(r"\+(\d+)", raw) else 0
+        return out
+    if raw.startswith("+"):
+        out["kind"] = "add"
+        out["value"] = as_int(re.search(r"\+(\d+)", raw).group(1), 0) if re.search(r"\+(\d+)", raw) else 0
+        if "dukw" in low:
+            m = re.search(r"\+(\d+)\s*with\s*\{DUKW\}", raw, re.I)
+            if m:
+                out["dukw_value"] = int(m.group(1))
+        return out
+    if "if ma" in low or "ma>=" in low or "ma<" in low:
+        out["kind"] = "special"
+        values = [int(x) for x in re.findall(r"\b(\d+)\s+if", raw)]
+        if values:
+            out["value"] = values[0]
+        high = re.search(r"(\d+)\s+if\s+MA\s*>=\s*8", raw, re.I)
+        if high:
+            out["high_ma_value"] = int(high.group(1))
+        out["note"] = "Polder uses printed MA (2 if MA<8 or DUKW; 5 if MA>=8 and no DUKW)"
+        return out
+    if raw in ("½", "1/2", "1/2 "):
+        out["kind"] = "fraction"
+        out["value"] = 0.5
+        return out
+    m = re.match(r"(\d+(?:\.\d+)?)", raw)
+    if m:
+        value = float(m.group(1))
+        out["value"] = int(value) if value.is_integer() else value
+        return out
+    out["kind"] = "raw"
+    return out
+
+
+def parse_combat(text: str) -> dict:
+    raw = str(text or "").strip()
+    low = raw.lower()
+    out = {"raw": raw, "shift": 0, "attacker_half": False, "prohibited": False, "alternate": False}
+    if not raw or raw in ("-", "NE", "ot"):
+        return out
+    if "alternate" in low:
+        out["alternate"] = True
+    if "left" in low:
+        m = re.search(r"left\s*(?:shift)?\s*(\d+)", low)
+        out["shift"] = -int(m.group(1)) if m else -1
+    elif "right" in low:
+        m = re.search(r"right\s*(?:shift)?\s*(\d+)", low)
+        out["shift"] = int(m.group(1)) if m else 1
+    if "x ½" in raw or "x1/2" in low or "a x" in low:
+        out["attacker_half"] = True
+    if raw.startswith("P") or "prohibited" in low:
+        out["prohibited"] = True
+    return out
+
+
+def parse_barrage(text: str) -> dict:
+    raw = str(text or "").strip()
+    out = {"raw": raw, "mod": 0}
+    if not raw or raw == "-" or raw.lower() == "ot":
+        return out
+    m = re.search(r"([+-])\s*(\d+)", raw)
+    if m:
+        out["mod"] = int(m.group(2)) * (-1 if m.group(1) == "-" else 1)
+    return out
+
+
+def parse_overrun(value) -> dict:
+    raw = "" if value is None else str(value).strip()
+    low = raw.lower()
+    if low == "ot":
+        state = -1
+    elif low in ("yes", "true", "1") or "yes" in low:
+        state = 1
+    else:
+        state = 0
+    return {"raw": raw, "state": state, "allowed": state == 1}
+
+
+def parse_air_drop(value) -> dict:
+    raw = "" if value is None else str(value).strip()
+    low = raw.lower()
+    if low == "ot":
+        return {"raw": raw, "level": -1}
+    m = re.match(r"(\d+)", raw)
+    return {"raw": raw, "level": int(m.group(1)) if m else 0}
+
+
+def normalise_tec(src: dict) -> dict:
+    terrains = {}
+    for row in src.get("rows", []):
+        name = str(row.get("terrain", "")).strip()
+        if not name:
+            continue
+        rec = {
+            "terrain": name,
+            "mp": parse_mp(row.get("mp_cost", "")),
+            "combat": parse_combat(row.get("combat", "")),
+            "barrage": parse_barrage(row.get("barrage", "")),
+            "overrun": parse_overrun(row.get("overrun", "")),
+            "air_drop": parse_air_drop(row.get("air_drop", "")),
+            "notes": row.get("notes", []),
+        }
+        terrains[name] = rec
+    return {
+        "meta": dict(src.get("meta", {})),
+        "columns": src.get("columns", []),
+        "columns_zh": src.get("columns_zh", []),
+        "legend": src.get("legend", []),
+        "notes": src.get("notes", []),
+        "terrains": terrains,
+    }
+
+
+def normalise_crt(tables: dict, tec: dict) -> dict:
+    table = tables.get("app8_combat_table", {})
+    columns = ["die"] + [str(c) for c in table.get("columns", [])]
+    rows = []
+    for row in table.get("rows", []):
+        rec = {"die": as_int(row.get("dice"), 0)}
+        results = row.get("results", {})
+        if isinstance(results, dict):
+            for col in columns[1:]:
+                rec[col] = str(results.get(col, "-"))
+        rows.append(rec)
+    meta = {
+        "title": "Combat Table",
+        "title_zh": "战斗表",
+        "version": "INS v1.1",
+        "source_pdf": "INS_Rules_v1.1.pdf",
+        "source_page": table.get("source_page", 20),
+        "schema": "ins-crt/1",
+        "extract_note": "APP8；保留原结果串（A#/D#/r#/d#），地形 Alternate Result 由专规另行判定",
+    }
+    return {
+        "meta": meta,
+        "columns": columns,
+        "rows": rows,
+        "resultGrammar": "A#/D#/r#/d#",
+        "legend": table.get("legend", {}),
+        "terrainEffects": tec.get("terrains", {}),
+    }
+
+
+def scenario_initiative(scenario: dict) -> str:
+    text = str(scenario.get("text", ""))
+    m = re.search(r"First Player:\s*([^\n]+)", text, re.I)
+    if m:
+        line = m.group(1).lower()
+        if "german" in line:
+            return "german"
+        if "allied" in line:
+            return "allied"
+    return "allied"
+
+
+def setup_entries(scenario: dict, side: str) -> list[dict]:
+    entries = scenario.get("setup", {}).get(side, [])
+    return entries if isinstance(entries, list) else []
+
+
+def normalise_scenario(scenario: dict) -> dict:
+    units = []
+    pending = []
+    seen = set()
+    duplicates = []
+    all_refs = {}
+    # Flag repeats even when one copy sits in a pending "within radius" entry;
+    # silently overwriting a unit id would hide a real setup conflict.
+    for side in ("allied", "german"):
+        for entry in setup_entries(scenario, side):
+            for group in entry.get("groups", []):
+                for ref in group.get("unit_refs", []):
+                    if str(ref.get("status", "")) != "ok":
+                        continue
+                    uid = str(ref.get("ref", ""))
+                    if not uid:
+                        continue
+                    if uid in all_refs:
+                        duplicates.append({
+                            "unitId": uid,
+                            "side": side,
+                            "firstRaw": all_refs[uid],
+                            "repeatRaw": str(entry.get("raw", "")),
+                        })
+                    else:
+                        all_refs[uid] = str(entry.get("raw", ""))
+    for side in ("allied", "german"):
+        for index, entry in enumerate(setup_entries(scenario, side)):
+            raw = str(entry.get("raw", ""))
+            if not entry.get("parsed"):
+                pending.append({
+                    "side": side, "raw": raw,
+                    "reason": entry.get("reason", "unparsed"),
+                })
+                continue
+            if entry.get("off_map"):
+                pending.append({
+                    "side": side, "raw": raw, "reason": "off_map",
+                    "ruleRef": entry.get("rule_ref"),
+                    "groups": entry.get("groups", []),
+                })
+                continue
+            if entry.get("within"):
+                pending.append({
+                    "side": side, "raw": raw, "reason": "within_radius",
+                    "anchorHex": (entry.get("hexes") or [None])[0],
+                    "within": entry.get("within"),
+                    "groups": entry.get("groups", []),
+                })
+                continue
+            hexes = entry.get("hexes") or []
+            if len(hexes) != 1:
+                pending.append({
+                    "side": side, "raw": raw, "reason": "ambiguous_hexes",
+                    "hexes": hexes,
+                    "groups": entry.get("groups", []),
+                })
+                continue
+            hx = str(hexes[0])
+            placed_any = False
+            for group in entry.get("groups", []):
+                formation = str(group.get("formation", ""))
+                for ref in group.get("unit_refs", []):
+                    status = str(ref.get("status", ""))
+                    uid = str(ref.get("ref", ""))
+                    if status != "ok" or not uid:
+                        pending.append({
+                            "side": side, "raw": raw, "reason": "unresolved_unit_ref",
+                            "unitRef": ref, "anchorHex": hx,
+                        })
+                        continue
+                    if uid in seen:
+                        continue
+                    seen.add(uid)
+                    units.append({
+                        "unitId": uid,
+                        "hex": hx,
+                        "side": side,
+                        "formation": formation,
+                        "stepLoss": False,
+                        "dg": False,
+                    })
+                    placed_any = True
+            if not placed_any and not entry.get("groups"):
+                pending.append({
+                    "side": side, "raw": raw, "reason": "no_unit_groups",
+                    "anchorHex": hx,
+                })
+
+    text = scenario.get("text", "")
+    victory = scenario.get("victory", [])
+    if isinstance(victory, str):
+        victory = [victory]
+    out = {
+        "schemaVersion": 1,
+        "scenarioId": str(scenario.get("no", "")),
+        "sourceScenarioId": str(scenario.get("id", "")),
+        "workId": WORK_ID,
+        "name": str(scenario.get("name", "")),
+        "nameZh": str(scenario.get("name_zh") or ""),
+        "status": "data-only-map-pending",
+        "seriesVersion": SERIES_VERSION,
+        "rulesVersion": RULES_VERSION,
+        "firstTurn": as_int(scenario.get("first_turn"), 1),
+        "lastTurn": as_int(scenario.get("last_turn"), 17),
+        "weather": "clear",
+        "initiative": scenario_initiative(scenario),
+        "airStrikes": {"allied": 0, "german": 0},
+        "airStrikeRule": scenario.get("air_strikes", []),
+        "units": units,
+        "pendingSetup": pending,
+        "duplicateSetupRefs": duplicates,
+        "reinforcements": scenario.get("reinforcements", []),
+        "reinforcementTable": scenario.get("reinforcement_table", {}),
+        "victory": victory,
+        "specialRules": scenario.get("special_rules", []),
+        "supply": scenario.get("supply", []),
+        "offMapArtillery": scenario.get("off_map_artillery", []),
+        "artilleryPoints": scenario.get("artillery_points", {}),
+        "bridgeMarkers": scenario.get("bridge_markers", []),
+        "playingArea": scenario.get("playing_area"),
+        "source": {
+            "pdf": scenario.get("source_pdf", ""),
+            "pageFirst": scenario.get("page_first", 0),
+            "pageLast": scenario.get("page_last", 0),
+            "parseStatus": scenario.get("parse_status", {}),
+        },
+        "text": text,
+    }
+    return out
+
+
+def main() -> None:
+    units_src = read_json(UNITS_SRC)
+    scenarios_src = read_json(SCENARIOS_SRC)
+    tec_src = read_json(TEC_SRC)
+    tables_src = read_json(TABLES_SRC)
+    ooa_src = read_json(OOA_SRC)
+
+    units = [normalise_unit(p) for p in units_src.get("pieces", [])]
+    units_out = {
+        "schemaVersion": 1,
+        "workId": WORK_ID,
+        "meta": {
+            "title": units_src.get("meta", {}).get("title", "It Never Snows units"),
+            "count": len(units),
+            "source_sha256": sha256(UNITS_SRC),
+            "source": str(UNITS_SRC),
+            "note": "ranged units store the first printed number as barrage, not attack",
+        },
+        "units": units,
+    }
+    write_json(OUT_DIR / "units.json", units_out)
+
+    tec = normalise_tec(tec_src)
+    write_json(OUT_DIR / "tec.json", tec)
+    crt = normalise_crt(tables_src, tec)
+    write_json(OUT_DIR / "crt.json", crt)
+
+    ooa = {
+        "schemaVersion": 1,
+        "workId": WORK_ID,
+        "meta": dict(ooa_src.get("meta", {})),
+        "german": ooa_src.get("german", []),
+        "allied": ooa_src.get("allied", []),
+        "countMismatch": ooa_src.get("count_mismatch", []),
+        "sourceSha256": sha256(OOA_SRC),
+    }
+    write_json(OUT_DIR / "ooa.json", ooa)
+
+    scenario_ids = []
+    total_units = 0
+    for scenario in scenarios_src.get("scenarios", []):
+        data = normalise_scenario(scenario)
+        sid = data["scenarioId"]
+        if not sid:
+            continue
+        scenario_ids.append(sid)
+        total_units += len(data["units"])
+        write_json(OUT_DIR / f"scenario_{sid.replace('.', '_')}.json", data)
+
+    work = read_json(OUT_DIR / "work.json")
+    work.update({
+        "status": "data-partial-map-missing",
+        "scenarios": scenario_ids,
+        "unitCount": len(units),
+        "scenarioCount": len(scenario_ids),
+        "ooaGermanRows": len(ooa["german"]),
+        "ooaAlliedRows": len(ooa["allied"]),
+        "dataVersion": "2026-12-04",
+        "notes": "单位、5.1–5.12 剧本、TEC/CRT 已导入；地图与精确初设坐标未到位，暂不可开局。",
+    })
+    write_json(OUT_DIR / "work.json", work)
+
+    print(f"wrote {OUT_DIR / 'units.json'} units={len(units)}")
+    print(f"wrote {OUT_DIR / 'tec.json'} terrains={len(tec['terrains'])}")
+    print(f"wrote {OUT_DIR / 'crt.json'} rows={len(crt['rows'])}")
+    print(f"wrote {OUT_DIR / 'ooa.json'} german={len(ooa['german'])} allied={len(ooa['allied'])}")
+    print(f"wrote {len(scenario_ids)} scenario files, exact units={total_units}")
+    print("scenarios=" + ",".join(scenario_ids))
+
+
+if __name__ == "__main__":
+    main()

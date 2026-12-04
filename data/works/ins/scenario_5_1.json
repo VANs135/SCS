@@ -1,0 +1,1027 @@
+{
+ "schemaVersion": 1,
+ "scenarioId": "5.1",
+ "sourceScenarioId": "INS-SC-5.1",
+ "workId": "it-never-snows",
+ "name": "Market Garden Campaign",
+ "nameZh": "",
+ "status": "data-only-map-pending",
+ "seriesVersion": "1.8",
+ "rulesVersion": "1.1",
+ "firstTurn": 1,
+ "lastTurn": 17,
+ "weather": "clear",
+ "initiative": "allied",
+ "airStrikes": {
+  "allied": 0,
+  "german": 0
+ },
+ "airStrikeRule": [],
+ "units": [
+  {
+   "unitId": "INS-0291",
+   "hex": "A47.14",
+   "side": "german",
+   "formation": "KG Krafft",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "INS-0052",
+   "hex": "A26.05",
+   "side": "german",
+   "formation": "10 SS Pz Div",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "INS-0007",
+   "hex": "A24.01",
+   "side": "german",
+   "formation": "Independent",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "INS-0002",
+   "hex": "A47.08",
+   "side": "german",
+   "formation": "Independent",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "INS-0010",
+   "hex": "B43.33",
+   "side": "german",
+   "formation": "Independent",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "INS-0009",
+   "hex": "B40.19",
+   "side": "german",
+   "formation": "Independent",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "INS-0004",
+   "hex": "C58.04",
+   "side": "german",
+   "formation": "Independent",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "INS-0012",
+   "hex": "E49.32",
+   "side": "german",
+   "formation": "Independent",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "INS-0013",
+   "hex": "E55.25",
+   "side": "german",
+   "formation": "Independent",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "INS-0069",
+   "hex": "E4.14",
+   "side": "german",
+   "formation": "18 FJ Rgt",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "INS-0226",
+   "hex": "E20.17",
+   "side": "german",
+   "formation": "KG Heinke",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "INS-0227",
+   "hex": "E13.15",
+   "side": "german",
+   "formation": "KG Heinke",
+   "stepLoss": false,
+   "dg": false
+  }
+ ],
+ "pendingSetup": [
+  {
+   "side": "allied",
+   "raw": "None on Map.",
+   "reason": "非格位条目（条件初设/说明/空初设）"
+  },
+  {
+   "side": "allied",
+   "raw": "Plot LZ/DZ Marker locations before the",
+   "reason": "非格位条目（条件初设/说明/空初设）"
+  },
+  {
+   "side": "allied",
+   "raw": "Germans set up!",
+   "reason": "非格位条目（条件初设/说明/空初设）"
+  },
+  {
+   "side": "allied",
+   "raw": "Off the South edge of Map E (“0” hexrow, any hex): Initial Artillery (7 Med, 74, 90, 124, 151 Arty Bn)",
+   "reason": "off_map",
+   "ruleRef": "INS-2.5",
+   "groups": [
+    {
+     "formation": "Off Map Initial Artillery（Map E “0” 行，任意格）",
+     "units": [
+      "7 Med",
+      "74",
+      "90",
+      "124",
+      "151 Arty Bn"
+     ],
+     "unit_refs": [
+      {
+       "raw": "7 Med",
+       "status": "ok",
+       "ref": "INS-0463",
+       "name": "7Med Initial Arty",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "74",
+       "status": "ok",
+       "ref": "INS-0465",
+       "name": "74 Initial Arty",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "90",
+       "status": "ok",
+       "ref": "INS-0468",
+       "name": "90 Initial Arty",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "124",
+       "status": "ok",
+       "ref": "INS-0469",
+       "name": "124 Initial Arty",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "151 Arty Bn",
+       "status": "ok",
+       "ref": "INS-0472",
+       "name": "151 Initial Arty",
+       "basis": "text+numeric"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "side": "allied",
+   "raw": "Available Airborne: 1 CW Abn Div (all) 82 Abn Div (all) 101 Abn Div (all) 1 Polish Abn Bde",
+   "reason": "非格位条目（条件初设/说明/空初设）"
+  },
+  {
+   "side": "german",
+   "raw": "w/i 1 A44.35: Tettau (7/Lab SS Tng Co)",
+   "reason": "within_radius",
+   "anchorHex": "A44.35",
+   "within": 1,
+   "groups": [
+    {
+     "formation": "Tettau",
+     "units": [
+      "7/Lab SS Tng Co"
+     ],
+     "unit_refs": [
+      {
+       "raw": "7/Lab SS Tng Co",
+       "status": "ok",
+       "ref": "INS-0334",
+       "name": "7/Lab Tng Tettau",
+       "basis": "text+numeric"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "side": "german",
+   "raw": "w/i 2 A47.19: KG Krafft (2/16, 4/16 SS Tng Co)",
+   "reason": "within_radius",
+   "anchorHex": "A47.19",
+   "within": 2,
+   "groups": [
+    {
+     "formation": "KG Krafft",
+     "units": [
+      "2/16",
+      "4/16 SS Tng Co"
+     ],
+     "unit_refs": [
+      {
+       "raw": "2/16",
+       "status": "ok",
+       "ref": "INS-0289",
+       "name": "2/16 Tng, Krafft",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "4/16 SS Tng Co",
+       "status": "ok",
+       "ref": "INS-0290",
+       "name": "4/16 Tng, Krafft",
+       "basis": "text+numeric"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "side": "german",
+   "raw": "w/i 2 A61.17: Independent (1/688 LW Flak Plt), KG Krafft (Weber LW Gar Co)",
+   "reason": "within_radius",
+   "anchorHex": "A61.17",
+   "within": 2,
+   "groups": [
+    {
+     "formation": "Independent",
+     "units": [
+      "1/688 LW Flak Plt"
+     ],
+     "unit_refs": [
+      {
+       "raw": "1/688 LW Flak Plt",
+       "status": "ok",
+       "ref": "INS-0008",
+       "name": "1/688 Flak Bty",
+       "basis": "text+numeric"
+      }
+     ]
+    },
+    {
+     "formation": "KG Krafft",
+     "units": [
+      "Weber LW Gar Co"
+     ],
+     "unit_refs": [
+      {
+       "raw": "Weber LW Gar Co",
+       "status": "ok",
+       "ref": "INS-0287",
+       "name": "Weber Gar, Krafft",
+       "basis": "text+numeric"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "side": "german",
+   "raw": "w/i 2 A33.30: 184 Arty Rgt (1, 2, 3 Crew Co)",
+   "reason": "within_radius",
+   "anchorHex": "A33.30",
+   "within": 2,
+   "groups": [
+    {
+     "formation": "184 Arty Rgt",
+     "units": [
+      "1",
+      "2",
+      "3 Crew Co"
+     ],
+     "unit_refs": [
+      {
+       "raw": "1",
+       "status": "ok",
+       "ref": "INS-0116",
+       "name": "1 Crew 184 Arty",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "2",
+       "status": "ok",
+       "ref": "INS-0117",
+       "name": "2 Crew 184 Arty",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "3 Crew Co",
+       "status": "ok",
+       "ref": "INS-0118",
+       "name": "3 Crew 184 Arty",
+       "basis": "text+numeric"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "side": "german",
+   "raw": "w/i 2 A28.21: 14 Sst Bn (2, 3, 4, 5, 6 Kriegsmarine Sst Co)",
+   "reason": "within_radius",
+   "anchorHex": "A28.21",
+   "within": 2,
+   "groups": [
+    {
+     "formation": "14 Sst Bn",
+     "units": [
+      "2",
+      "3",
+      "4",
+      "5",
+      "6 Kriegsmarine Sst Co"
+     ],
+     "unit_refs": [
+      {
+       "raw": "2",
+       "status": "ok",
+       "ref": "INS-0053",
+       "name": "2 / 14 Schiff s.t.",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "3",
+       "status": "ok",
+       "ref": "INS-0054",
+       "name": "3 / 14 Schiff s.t.",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "4",
+       "status": "ok",
+       "ref": "INS-0055",
+       "name": "4 / 14 Schiff s.t.",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "5",
+       "status": "ok",
+       "ref": "INS-0056",
+       "name": "5 / 14 Schiff s.t.",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "6 Kriegsmarine Sst Co",
+       "status": "ok",
+       "ref": "INS-0057",
+       "name": "6 / 14 Schiff s.t.",
+       "basis": "text+numeric"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "side": "german",
+   "raw": "w/i 2 A56.07: KG Harder (7/Pz, 8/Pz, Wirk/Pz SS Crew Co)",
+   "reason": "within_radius",
+   "anchorHex": "A56.07",
+   "within": 2,
+   "groups": [
+    {
+     "formation": "KG Harder",
+     "units": [
+      "7/Pz",
+      "8/Pz",
+      "Wirk/Pz SS Crew Co"
+     ],
+     "unit_refs": [
+      {
+       "raw": "7/Pz",
+       "status": "ok",
+       "ref": "INS-0204",
+       "name": "7Pz Crew Harder",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "8/Pz",
+       "status": "ok",
+       "ref": "INS-0205",
+       "name": "8Pz Crew Harder",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "Wirk/Pz SS Crew Co",
+       "status": "ok",
+       "ref": "INS-0206",
+       "name": "Wirk Pz Crew Harder",
+       "basis": "text+numeric"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "side": "german",
+   "raw": "w/i 3 A56.03: 9 SS Pz Div (RAD Inf Bn), Independent (4/310 RAD Flak Co, 2/371 RAD Flak Plt)",
+   "reason": "within_radius",
+   "anchorHex": "A56.03",
+   "within": 3,
+   "groups": [
+    {
+     "formation": "9 SS Pz Div",
+     "units": [
+      "RAD Inf Bn"
+     ],
+     "unit_refs": [
+      {
+       "raw": "RAD Inf Bn",
+       "status": "ok",
+       "ref": "INS-0038",
+       "name": "RAD / 9SS",
+       "basis": "text+numeric"
+      }
+     ]
+    },
+    {
+     "formation": "Independent",
+     "units": [
+      "4/310 RAD Flak Co",
+      "2/371 RAD Flak Plt"
+     ],
+     "unit_refs": [
+      {
+       "raw": "4/310 RAD Flak Co",
+       "status": "ok",
+       "ref": "INS-0001",
+       "name": "4 / 310 Flak Bty",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "2/371 RAD Flak Plt",
+       "status": "ok",
+       "ref": "INS-0003",
+       "name": "2 / 371Flak Bty",
+       "basis": "text+numeric"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "side": "german",
+   "raw": "w/i 4 B24.19: 6 Erz Bn (1, 2, 3, 4 Erz Co)",
+   "reason": "within_radius",
+   "anchorHex": "B24.19",
+   "within": 4,
+   "groups": [
+    {
+     "formation": "6 Erz Bn",
+     "units": [
+      "1",
+      "2",
+      "3",
+      "4 Erz Co"
+     ],
+     "unit_refs": [
+      {
+       "raw": "1",
+       "status": "ok",
+       "ref": "INS-0026",
+       "name": "1 Erz / 6 Erz",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "2",
+       "status": "ok",
+       "ref": "INS-0027",
+       "name": "2 Erz / 6 Erz",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "3",
+       "status": "ok",
+       "ref": "INS-0028",
+       "name": "3 Erz / 6 Erz",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "4 Erz Co",
+       "status": "ok",
+       "ref": "INS-0029",
+       "name": "4 Erz / 6 Erz",
+       "basis": "text+numeric"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "side": "german",
+   "raw": "w/i 6 B22.33: Independent (4/572 LW 88mm, 4/572 LW Flak Co), KG Henke (434 Pio Co, Ahlbn, Melitz, Runge LW Sch Co)",
+   "reason": "within_radius",
+   "anchorHex": "B22.33",
+   "within": 6,
+   "groups": [
+    {
+     "formation": "Independent",
+     "units": [
+      "4/572 LW 88mm",
+      "4/572 LW Flak Co"
+     ],
+     "unit_refs": [
+      {
+       "raw": "4/572 LW 88mm",
+       "status": "ok",
+       "ref": "INS-0006",
+       "name": "4 / 572 88 Bty",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "4/572 LW Flak Co",
+       "status": "ok",
+       "ref": "INS-0005",
+       "name": "4 / 572 Flak Bty",
+       "basis": "text+numeric"
+      }
+     ]
+    },
+    {
+     "formation": "KG Henke",
+     "units": [
+      "434 Pio Co",
+      "Ahlbn",
+      "Melitz",
+      "Runge LW Sch Co"
+     ],
+     "unit_refs": [
+      {
+       "raw": "434 Pio Co",
+       "status": "ok",
+       "ref": "INS-0235",
+       "name": "434 Pio Henke",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "Ahlbn",
+       "status": "ok",
+       "ref": "INS-0237",
+       "name": "Ahlborn Sch Henke",
+       "basis": "override"
+      },
+      {
+       "raw": "Melitz",
+       "status": "ok",
+       "ref": "INS-0238",
+       "name": "Melitz Sch Henke",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "Runge LW Sch Co",
+       "status": "ok",
+       "ref": "INS-0236",
+       "name": "Runge Sch Henke",
+       "basis": "text+numeric"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "side": "german",
+   "raw": "w/i 4 B62.30: KG Spindler (1/20, 2/20 SS Inf Co), KG Reinhold (1/Eul, 2/Eul SS Inf Co, 4/Eul SS Mortar Co)",
+   "reason": "within_radius",
+   "anchorHex": "B62.30",
+   "within": 4,
+   "groups": [
+    {
+     "formation": "KG Spindler",
+     "units": [
+      "1/20",
+      "2/20 SS Inf Co"
+     ],
+     "unit_refs": [
+      {
+       "raw": "1/20",
+       "status": "ok",
+       "ref": "INS-0324",
+       "name": "1/20 Spindler",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "2/20 SS Inf Co",
+       "status": "ok",
+       "ref": "INS-0325",
+       "name": "2/20 Spindler",
+       "basis": "text+numeric"
+      }
+     ]
+    },
+    {
+     "formation": "KG Reinhold",
+     "units": [
+      "1/Eul",
+      "2/Eul SS Inf Co",
+      "4/Eul SS Mortar Co"
+     ],
+     "unit_refs": [
+      {
+       "raw": "1/Eul",
+       "status": "ok",
+       "ref": "INS-0300",
+       "name": "1/Eul Reinhold",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "2/Eul SS Inf Co",
+       "status": "ok",
+       "ref": "INS-0301",
+       "name": "2/Eul Reinhold",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "4/Eul SS Mortar Co",
+       "status": "ok",
+       "ref": "INS-0302",
+       "name": "4/Eul Wpn Reinhold",
+       "basis": "text+numeric"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "side": "german",
+   "raw": "w/i 5 E39.19: Independent (2/Koppel LW 88mm Plt)",
+   "reason": "within_radius",
+   "anchorHex": "E39.19",
+   "within": 5,
+   "groups": [
+    {
+     "formation": "Independent",
+     "units": [
+      "2/Koppel LW 88mm Plt"
+     ],
+     "unit_refs": [
+      {
+       "raw": "2/Koppel LW 88mm Plt",
+       "status": "ok",
+       "ref": "INS-0014",
+       "name": "2/Koppel 88 Plt",
+       "basis": "text+numeric"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "side": "german",
+   "raw": "w/i 2 E23.15: 18 FJ Rgt (9/III, 10/III, 11/III LW FJ Co, 12/III LW Abn Mortar Co)",
+   "reason": "within_radius",
+   "anchorHex": "E23.15",
+   "within": 2,
+   "groups": [
+    {
+     "formation": "18 FJ Rgt",
+     "units": [
+      "9/III",
+      "10/III",
+      "11/III LW FJ Co",
+      "12/III LW Abn Mortar Co"
+     ],
+     "unit_refs": [
+      {
+       "raw": "9/III",
+       "status": "ok",
+       "ref": "INS-0065",
+       "name": "9/III 18FJ",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "10/III",
+       "status": "ok",
+       "ref": "INS-0066",
+       "name": "10/III 18FJ",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "11/III LW FJ Co",
+       "status": "ok",
+       "ref": "INS-0067",
+       "name": "11/III 18FJ",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "12/III LW Abn Mortar Co",
+       "status": "ok",
+       "ref": "INS-0068",
+       "name": "12/III Mtr 18FJ",
+       "basis": "text+numeric"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "side": "german",
+   "raw": "w/i 3 E33.17: Independent (647 LW 88mm Plt)",
+   "reason": "within_radius",
+   "anchorHex": "E33.17",
+   "within": 3,
+   "groups": [
+    {
+     "formation": "Independent",
+     "units": [
+      "647 LW 88mm Plt"
+     ],
+     "unit_refs": [
+      {
+       "raw": "647 LW 88mm Plt",
+       "status": "ok",
+       "ref": "INS-0011",
+       "name": "647 88 Plt",
+       "basis": "text+numeric"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "side": "german",
+   "raw": "w/i 3 E4.19: 6 Penal Bn (1, 2, 3, 4 Penal Co)",
+   "reason": "within_radius",
+   "anchorHex": "E4.19",
+   "within": 3,
+   "groups": [
+    {
+     "formation": "6 Penal Bn",
+     "units": [
+      "1",
+      "2",
+      "3",
+      "4 Penal Co"
+     ],
+     "unit_refs": [
+      {
+       "raw": "1",
+       "status": "ok",
+       "ref": "INS-0030",
+       "name": "1 / 6 Penal",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "2",
+       "status": "ok",
+       "ref": "INS-0031",
+       "name": "2 / 6 Penal",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "3",
+       "status": "ok",
+       "ref": "INS-0032",
+       "name": "3 / 6 Penal",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "4 Penal Co",
+       "status": "ok",
+       "ref": "INS-0033",
+       "name": "4 / 6 Penal",
+       "basis": "text+numeric"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "side": "german",
+   "raw": "w/i 2 E12.10: KG Heinke (Roestel SS JgPz Co)",
+   "reason": "within_radius",
+   "anchorHex": "E12.10",
+   "within": 2,
+   "groups": [
+    {
+     "formation": "KG Heinke",
+     "units": [
+      "Roestel SS JgPz Co"
+     ],
+     "unit_refs": [
+      {
+       "raw": "Roestel SS JgPz Co",
+       "status": "ok",
+       "ref": "INS-0228",
+       "name": "Roestel JgPz Heinke",
+       "basis": "text+numeric"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "side": "german",
+   "raw": "w/i 3 E6.14: 18 FJ Rgt (1/I, 2/I, 3/I LW FJ Co, 4/I LW Abn Mortar Co)",
+   "reason": "within_radius",
+   "anchorHex": "E6.14",
+   "within": 3,
+   "groups": [
+    {
+     "formation": "18 FJ Rgt",
+     "units": [
+      "1/I",
+      "2/I",
+      "3/I LW FJ Co",
+      "4/I LW Abn Mortar Co"
+     ],
+     "unit_refs": [
+      {
+       "raw": "1/I",
+       "status": "ok",
+       "ref": "INS-0061",
+       "name": "1/I 18FJ",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "2/I",
+       "status": "ok",
+       "ref": "INS-0062",
+       "name": "2/I 18FJ",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "3/I LW FJ Co",
+       "status": "ok",
+       "ref": "INS-0063",
+       "name": "3/I 18FJ",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "4/I LW Abn Mortar Co",
+       "status": "ok",
+       "ref": "INS-0064",
+       "name": "4/I Mtr 18FJ",
+       "basis": "text+numeric"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "side": "german",
+   "raw": "w/i 3 E5.10: KG Heinke (5/Seg, 6/Seg SS Inf Co, 8/Seg SS Mortar Co)",
+   "reason": "within_radius",
+   "anchorHex": "E5.10",
+   "within": 3,
+   "groups": [
+    {
+     "formation": "KG Heinke",
+     "units": [
+      "5/Seg",
+      "6/Seg SS Inf Co",
+      "8/Seg SS Mortar Co"
+     ],
+     "unit_refs": [
+      {
+       "raw": "5/Seg",
+       "status": "ok",
+       "ref": "INS-0229",
+       "name": "5/Segler Heinke",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "6/Seg SS Inf Co",
+       "status": "ok",
+       "ref": "INS-0230",
+       "name": "6/Segler Heinke",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "8/Seg SS Mortar Co",
+       "status": "ok",
+       "ref": "INS-0231",
+       "name": "8 Wpns Segler Heinke",
+       "basis": "text+numeric"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "side": "german",
+   "raw": "w/i 3 E1.09: KG Heinke (5/Rich, 6/Rich SS Inf Co, 8/Rich SS Mortar Co)",
+   "reason": "within_radius",
+   "anchorHex": "E1.09",
+   "within": 3,
+   "groups": [
+    {
+     "formation": "KG Heinke",
+     "units": [
+      "5/Rich",
+      "6/Rich SS Inf Co",
+      "8/Rich SS Mortar Co"
+     ],
+     "unit_refs": [
+      {
+       "raw": "5/Rich",
+       "status": "ok",
+       "ref": "INS-0232",
+       "name": "5/Richter Heinke",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "6/Rich SS Inf Co",
+       "status": "ok",
+       "ref": "INS-0233",
+       "name": "6/Richter Heinke",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "8/Rich SS Mortar Co",
+       "status": "ok",
+       "ref": "INS-0234",
+       "name": "8 Wpns Richter Heinke",
+       "basis": "text+numeric"
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "duplicateSetupRefs": [],
+ "reinforcements": [
+  {
+   "label": "Reinforcements:",
+   "paragraphs": [
+    "Use the German Order of Arrival"
+   ]
+  }
+ ],
+ "reinforcementTable": {
+  "allies": [],
+  "germans": [],
+  "has_table": false
+ },
+ "victory": [
+  "Use main Victory Conditions, 4.0."
+ ],
+ "specialRules": [],
+ "supply": [],
+ "offMapArtillery": [],
+ "artilleryPoints": {
+  "allied": [
+   {
+    "label": "Airborne:",
+    "text": "None at start. 4 Artillery Ammo Points arrive with each yellow coded artillery unit landed (The ammo comes with the artillery, there is no additional Air Drop/Glider Point required for this ammunition.) The ammo arrives safely, even if the artillery unit itself is destroyed on landing."
+   },
+   {
+    "label": "XXX Corps:",
+    "text": "Unlimited"
+   }
+  ],
+  "german": [
+   {
+    "label": "German Artillery Points Available:",
+    "text": "25"
+   }
+  ]
+ },
+ "bridgeMarkers": [
+  "A14.02 Honinghutje RR Bridge A15.03 Honinghutje A44.11 Arnhem RR Bridge A48.05 Arnhem B8.29 Malden B11.34 Hatert B5.27 Heumen B4.24 Mook B22.34 Nijmegen RR Bridge B23.33 Nijmegen C15.13 Veghel C16.15 Veghel RR Bridge C60.05 Grave C61.17 Ravenstein RR Bridge D1.32 Lieshout E55.25 Son"
+ ],
+ "playingArea": null,
+ "source": {
+  "pdf": "INS_Rules_v1.1.pdf",
+  "pageFirst": 6,
+  "pageLast": 6,
+  "parseStatus": {
+   "setup_entries": 31,
+   "setup_unparsed": 4,
+   "setup_unassigned": 0,
+   "reinforcement_rows": {
+    "allies": 0,
+    "germans": 0
+   },
+   "note": "原文全部保留于 sections/text；初设条目按“格位: 编队(单位)”机械拆分；增援表按 PDF 行列坐标还原，未改写",
+   "setup_unparsed_items": [
+    {
+     "side": "allied",
+     "raw": "None on Map."
+    },
+    {
+     "side": "allied",
+     "raw": "Plot LZ/DZ Marker locations before the"
+    },
+    {
+     "side": "allied",
+     "raw": "Germans set up!"
+    },
+    {
+     "side": "allied",
+     "raw": "Available Airborne: 1 CW Abn Div (all) 82 Abn Div (all) 101 Abn Div (all) 1 Polish Abn Bde"
+    }
+   ]
+  }
+ },
+ "text": "First Turn: 1\n\nLast Turn: 17\n\nLength: 17 turns\n\nAllied Artillery Points Available:\n\nAirborne: None at start. 4 Artillery Ammo Points arrive with each yellow coded artillery unit landed (The ammo comes with the artillery, there is no additional Air Drop/Glider Point required for this ammunition.) The ammo arrives safely, even if the artillery unit itself is destroyed on landing.\n\nXXX Corps: Unlimited\n\nAllied Information:\n\nSet Up: None on Map.\n\nPlot LZ/DZ Marker locations before the\n\nGermans set up!\n\nOff the South edge of Map E (“0” hexrow,\n\nany hex): Initial Artillery (7 Med, 74, 90, 124, 151 Arty Bn)\n\nAvailable Airborne: 1 CW Abn Div (all) 82 Abn Div (all) 101 Abn Div (all) 1 Polish Abn Bde\n\nXXX Corps: Use the Allied Order of Arrival\n\nGerman Information:\n\nSet Up:\n\nw/i 1 A44.35: Tettau (7/Lab SS Tng Co)\n\nw/i 2 A47.19: KG Krafft (2/16, 4/16 SS Tng Co)\n\nA47.14: KG Krafft (9/16 SS Tng Co)\n\nw/i 2 A61.17: Independent (1/688 LW Flak Plt), KG Krafft (Weber LW Gar Co)\n\nw/i 2 A33.30: 184 Arty Rgt (1, 2, 3 Crew Co)\n\nw/i 2 A28.21: 14 Sst Bn (2, 3, 4, 5, 6 Kriegsmarine Sst Co)\n\nA26.05: 10 SS Pz Div (V/AuE Arty Bn)\n\nA24.01: Independent (Beek LW Flak Plt)\n\nw/i 2 A56.07: KG Harder (7/Pz, 8/Pz, Wirk/Pz SS Crew Co)\n\nw/i 3 A56.03: 9 SS Pz Div (RAD Inf Bn), Independent (4/310 RAD Flak Co, 2/371 RAD Flak Plt)\n\nA47.08: Independent (4/216 75mm Co)\n\nw/i 4 B24.19: 6 Erz Bn (1, 2, 3, 4 Erz Co)\n\nw/i 6 B22.33: Independent (4/572 LW 88mm, 4/572 LW Flak Co), KG Henke (434 Pio Co, Ahlbn, Melitz, Runge LW Sch Co)\n\nw/i 4 B62.30: KG Spindler (1/20, 2/20 SS Inf Co), KG Reinhold (1/Eul, 2/Eul SS Inf Co, 4/Eul SS Mortar Co)\n\nB43.33: Independent (Huissen LW Flak Plt)\n\nB40.19: Independent (Pannerden LW Flak Plt)\n\nC58.04: Independent (Grave LW Flak Plt)\n\nE49.32: Independent (424 LW 88mm Plt)\n\nE55.25: Independent (1/Koppel LW 88mm Plt)\n\nw/i 5 E39.19: Independent (2/Koppel LW 88mm Plt)\n\nE4.14: 18 FJ Rgt (14 LW Abn PJ Co)\n\nw/i 2 E23.15: 18 FJ Rgt (9/III, 10/III, 11/III LW FJ Co, 12/III LW Abn Mortar Co)\n\nw/i 3 E33.17: Independent (647 LW 88mm Plt)\n\nw/i 3 E4.19: 6 Penal Bn (1, 2, 3, 4 Penal Co)\n\nE20.17: KG Heinke (3/10 SS Pio Co)\n\nE13.15: KG Heinke (Krause SS Arm Arty Bn)\n\nw/i 2 E12.10: KG Heinke (Roestel SS JgPz Co)\n\nw/i 3 E6.14: 18 FJ Rgt (1/I, 2/I, 3/I LW FJ Co, 4/I LW Abn Mortar Co)\n\nw/i 3 E5.10: KG Heinke (5/Seg, 6/Seg SS Inf Co, 8/Seg SS Mortar Co)\n\nw/i 3 E1.09: KG Heinke (5/Rich, 6/Rich SS Inf Co, 8/Rich SS Mortar Co)\n\nBridge Markers (Prepared Side Up) A14.02 Honinghutje RR Bridge A15.03 Honinghutje A44.11 Arnhem RR Bridge A48.05 Arnhem B8.29 Malden B11.34 Hatert B5.27 Heumen B4.24 Mook B22.34 Nijmegen RR Bridge B23.33 Nijmegen C15.13 Veghel C16.15 Veghel RR Bridge C60.05 Grave C61.17 Ravenstein RR Bridge D1.32 Lieshout E55.25 Son\n\nGerman Artillery Points Available: 25\n\nReinforcements: Use the German Order of Arrival\n\nVictory: Use main Victory Conditions, 4.0."
+}

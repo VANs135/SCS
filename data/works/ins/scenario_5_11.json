@@ -1,0 +1,1741 @@
+{
+ "schemaVersion": 1,
+ "scenarioId": "5.11",
+ "sourceScenarioId": "INS-SC-5.11",
+ "workId": "it-never-snows",
+ "name": "Screaming Eagles",
+ "nameZh": "",
+ "status": "data-only-map-pending",
+ "seriesVersion": "1.8",
+ "rulesVersion": "1.1",
+ "firstTurn": 1,
+ "lastTurn": 17,
+ "weather": "clear",
+ "initiative": "allied",
+ "airStrikes": {
+  "allied": 0,
+  "german": 0
+ },
+ "airStrikeRule": [
+  "Roll as per 1.11 and divide by 3 (rounded down). Remember that given the restriction in 1.11, only the Allied player can roll for air strikes for this scenario."
+ ],
+ "units": [
+  {
+   "unitId": "INS-0014",
+   "hex": "E42.21",
+   "side": "german",
+   "formation": "Independent",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "INS-0012",
+   "hex": "E49.32",
+   "side": "german",
+   "formation": "Independent",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "INS-0013",
+   "hex": "E55.25",
+   "side": "german",
+   "formation": "Independent",
+   "stepLoss": false,
+   "dg": false
+  }
+ ],
+ "pendingSetup": [
+  {
+   "side": "allied",
+   "raw": "None on Map. Plan and place DZ Markers as per 2.1b.",
+   "reason": "非格位条目（条件初设/说明/空初设）"
+  },
+  {
+   "side": "allied",
+   "raw": "Plot LZ/DZ Marker locations before the Germans set up!",
+   "reason": "非格位条目（条件初设/说明/空初设）"
+  },
+  {
+   "side": "allied",
+   "raw": "C12.14: 501 Abn Rgt DZ",
+   "reason": "no_unit_groups",
+   "anchorHex": "C12.14"
+  },
+  {
+   "side": "allied",
+   "raw": "E60.31: 502 Abn Rgt DZ",
+   "reason": "no_unit_groups",
+   "anchorHex": "E60.31"
+  },
+  {
+   "side": "allied",
+   "raw": "E59.30: 101 Abn Div Glider & Div Troops LZ/DZ",
+   "reason": "no_unit_groups",
+   "anchorHex": "E59.30"
+  },
+  {
+   "side": "allied",
+   "raw": "E58.31: 506 Abn Rgt DZ",
+   "reason": "no_unit_groups",
+   "anchorHex": "E58.31"
+  }
+ ],
+ "duplicateSetupRefs": [],
+ "reinforcements": [
+  {
+   "label": "Reinforcements:",
+   "paragraphs": [
+    "Turn",
+    "Entry Area",
+    "Units 1 C20.25 501 Abn Rgt (A/1, B/1, C/1 Abn Co) C12.14 501 Abn Rgt (D/2, E/2, F/2, G/3, H/3, I/3 Abn Co) E60.31 502 Abn Rgt (all) E59.30 101 Abn Div (C/326 Eng Co) E58.31 506 Abn Rgt (all) 2 E59.30 101 Abn Div (A/326, B/326 Eng Co, 377 Arty Bn) 327 Glider Rgt (AT AT Co, E/2, F/2, G/2 Glider Co, H/2 Mortar Co) 401 Glider Rgt (A/1, B/1, C/1 Glider Co, D/1 Mortar Co) 4 E59.30 101 Abn Div (A/81, B/81, C/81 AT Co, 321, 907 Arty Bn) 327 Glider Rgt (A/1, B/1, C/1 Glider Co, D/1 Mortar Co)",
+    "XXX Corps (Use for Free and Historical Set Up):",
+    "Turn",
+    "Entry Area",
+    "Units 3 E36.17 Irish Gds Bde (Recce, 1/2 (-1 step), 2/2, 3/2 CW Arm Co, 1/3, 2/3, 4/3 CW Inf Co, Spt/3 CW Mortar Co) Gds Arm Div Troops (A/2 HHC, B/2 HHC, C/2 HHC, D/2 HHC CW Arm Car Co) 4 E36.17 Gds Arm Div Troops (11 CW Bridge Plt) XXX Corps Troops (128 CW Bridge Co) 5 E36.17 (101) Assigned CW Arm Bn (Rec/Hus, A/Hus, B/Hus, C/Hus CW Arm Co, C/Drg CW Arm Car Co, Rec/44, A/44, B/44, C/44 CW Arm Co, B/Drg CW Arm Car Co) XXX Corps Troops (86 CW Arm Arty Bn, 165 CW AA Bn) 8 Withdraw Irish Gds Bde (all) – Remove all units if not already off map regardless of location, status, or if in deadpile. Gds Arm Div Troops (A/2 HHC, B/2 HHC, C/2 HHC, D/2 HHC CW Arm Car Co) – Remove all units if not already off map regardless of location, status, or if in deadpile. The following units are available to the Allied player starting on turn 13. If the Allied player chooses to use them, he forfeits VP’s. Each Reinforcement group is worth 2 VPs that the player will lose if he brings them back on the map. These reinforcements enter at C31.09. 1) Coldstream Gds Bde (Recce, 1/1 -1 step), 2/1, 3/1 CW Arm Co, 1/5, 2/5, 3/5, 4/5 CW Inf, Co, Spt/5 CW Mortar Co) 2) Gren Gds Bde (Recce, 1/2 (-1 step), 2/2, 3/2 CW Arm Co, Kings/1, 2/1, 3/1, 4/1 (-1 step) CW Mech Inf Co, Spt/1 CW Arm Mortar Co)",
+    "Design Note: Only a portion of XXX Corps arrives as reinforcements for this scenario. As XXX Corps’ primary mission was to race north towards Arnhem and did not commit large forces to support the 101st Airborne. The Irish Guards are included as they are the first XXX Corps units to arrive for purposes of getting the 101st on the XXX Corps Trace Supply."
+   ]
+  },
+  {
+   "label": "Reinforcements:",
+   "paragraphs": [
+    "Number in bold after a listing is the number of counters in the entering group.",
+    "Turn",
+    "Entry Area",
+    "Units 1 B Klemm Inf Rgt (1/I, 2/I, 3/I, 5/II, 6/II, 7/II Inf Co) [6] C or D KG Dewald (1/Tuch, 2/Tuch, 3/Tuch LW FJ Co, 4/Tuch Abn Mortar Co) [4] 2 B 59 Inf Div (1/Fus, 2/Fus, 3/Fus Füs Co, 1/Erz, 2/Erz, 3/Erz Erz Co, 1/PJ, 2/PJ PJ Co, 1/Pio, 2/Pio Pio Co, Krause, I/159, II/159 Arty Bn) [13] KG Dewitz (1/I, 2/I, 3/I, 5/II, 6/II, 7/II Inf Co) [6] KG Rink (1/723, 2/723, 3/723 Inf Co, 1/347, 2/347, 3/347 Erz Co, I/3 SS Pol Co) [7] C or D KG Dewald (1/Ewald, 2/Ewald, 3/Ewald LW FJ Co, 4/Ewald Abn Mortar Co) [4] 3 L, D10.18, or D7.18 107 Pz Bde (1/Pz Pz Co, 1/PG PG Co, Pio Pio Co) [3] 4 L, D10.18, or D7.18 107 Pz Bde (2/Pz, 3/Pz Pz Co, 4/Pz JgPz Co, 2/PG, 3/PG PG Co, 4/PG Arm Flak Co, 5/PG Arm Mortar Co, 1/Greve, 2/Greve. 3/Greve LW FJ Co, 4/Greve LW Abn Mortar Co) [11] 10 B or C Huber Inf Rgt (1/I, 2/I, 3/I Inf Co) [3] Zedlitz March Bn (II/723 March Bn, 9/723, 10/723, 11/723 March Co) [4] C. D, or C31.23 v.d.H FJ Rgt (1/I, 2/I, 3/I, 9/III, 10/III, 11/III, 5/II/18, 7/II/18 LW FJ Co, 4/I, 12/III, 13 LW Abn Mortar Co, 14 LW Abn PJ Co, 15 LW Abn Pio Co, 16 LW Abn Aufk Co, 17 LW Abn Flak Co) [15] 559 JgPz Bn (1 JgPz Plt) [1] L, D10.18, or D7.18 KG Heinke (5/Rich, 6/Rich (-1 step), 5/Seg SS Inf Co, 8/Rich SS Mortar Co, Roestel SS Co (-1 step), 3/10 SS Pio Co, Krause SS Arm Arty Bn) [7] 180 Inf Div (1/16, 2/16, 3/16 Erz Co, 4/16 Mortar Co, I/180 Arty Bn) [5]",
+    "Design Note: KG Heinke started on the frontlines on Sept 17 but fell back with losses when XXX Corps broke through. They reemerged to assist other German forces in cutting the main supply road. 14 C. D, or D31.23 KG Dewald (1/Bloch, 2/Bloch, 3/Bloch, 1/Jun, 2/Jun, 3/Jun LW FJ Co, 4/Bloch, 4/Jun LW Abn Mortar Co) [8]"
+   ]
+  }
+ ],
+ "reinforcementTable": {
+  "allies": [
+   {
+    "turn": 1,
+    "entry_area": "C20.25",
+    "units_raw": "501 Abn Rgt (A/1, B/1, C/1 Abn Co)",
+    "groups": [
+     {
+      "formation": "501 Abn Rgt",
+      "units": [
+       "A/1",
+       "B/1",
+       "C/1 Abn Co"
+      ],
+      "unit_refs": [
+       {
+        "raw": "A/1",
+        "status": "ok",
+        "ref": "INS-0422",
+        "name": "A/1/501 101Abn"
+       },
+       {
+        "raw": "B/1",
+        "status": "ok",
+        "ref": "INS-0423",
+        "name": "B/1/501 101Abn"
+       },
+       {
+        "raw": "C/1 Abn Co",
+        "status": "ok",
+        "ref": "INS-0424",
+        "name": "C/1/501 101Abn"
+       }
+      ]
+     }
+    ],
+    "status": null
+   },
+   {
+    "turn": 1,
+    "entry_area": "C12.14",
+    "units_raw": "501 Abn Rgt (D/2, E/2, F/2, G/3, H/3, I/3 Abn Co)",
+    "groups": [
+     {
+      "formation": "501 Abn Rgt",
+      "units": [
+       "D/2",
+       "E/2",
+       "F/2",
+       "G/3",
+       "H/3",
+       "I/3 Abn Co"
+      ],
+      "unit_refs": [
+       {
+        "raw": "D/2",
+        "status": "ok",
+        "ref": "INS-0425",
+        "name": "D/2/501 101Abn"
+       },
+       {
+        "raw": "E/2",
+        "status": "ok",
+        "ref": "INS-0426",
+        "name": "E/2/501 101Abn"
+       },
+       {
+        "raw": "F/2",
+        "status": "ok",
+        "ref": "INS-0427",
+        "name": "F/2/501 101Abn"
+       },
+       {
+        "raw": "G/3",
+        "status": "ok",
+        "ref": "INS-0428",
+        "name": "G/3/501 101Abn"
+       },
+       {
+        "raw": "H/3",
+        "status": "ok",
+        "ref": "INS-0429",
+        "name": "H/3/501 101Abn"
+       },
+       {
+        "raw": "I/3 Abn Co",
+        "status": "ok",
+        "ref": "INS-0430",
+        "name": "I/3/501 101Abn"
+       }
+      ]
+     }
+    ],
+    "status": null
+   },
+   {
+    "turn": 1,
+    "entry_area": "E60.31",
+    "units_raw": "502 Abn Rgt (all)",
+    "groups": [
+     {
+      "formation": "502 Abn Rgt",
+      "units": [
+       "all"
+      ],
+      "unit_refs": [
+       {
+        "raw": "all",
+        "status": "group_all"
+       }
+      ]
+     }
+    ],
+    "status": null
+   },
+   {
+    "turn": 1,
+    "entry_area": "E59.30",
+    "units_raw": "101 Abn Div (C/326 Eng Co)",
+    "groups": [
+     {
+      "formation": "101 Abn Div",
+      "units": [
+       "C/326 Eng Co"
+      ],
+      "unit_refs": [
+       {
+        "raw": "C/326 Eng Co",
+        "status": "ok",
+        "ref": "INS-0415",
+        "name": "C/326 101Abn"
+       }
+      ]
+     }
+    ],
+    "status": null
+   },
+   {
+    "turn": 1,
+    "entry_area": "E58.31",
+    "units_raw": "506 Abn Rgt (all)",
+    "groups": [
+     {
+      "formation": "506 Abn Rgt",
+      "units": [
+       "all"
+      ],
+      "unit_refs": [
+       {
+        "raw": "all",
+        "status": "group_all"
+       }
+      ]
+     }
+    ],
+    "status": null
+   },
+   {
+    "turn": 2,
+    "entry_area": "E59.30",
+    "units_raw": "101 Abn Div (A/326, B/326 Eng Co, 377 Arty Bn) 327 Glider Rgt (AT AT Co, E/2, F/2, G/2 Glider Co, H/2 Mortar Co) 401 Glider Rgt (A/1, B/1, C/1 Glider Co, D/1 Mortar Co)",
+    "groups": [
+     {
+      "formation": "101 Abn Div",
+      "units": [
+       "A/326",
+       "B/326 Eng Co",
+       "377 Arty Bn"
+      ],
+      "unit_refs": [
+       {
+        "raw": "A/326",
+        "status": "ok",
+        "ref": "INS-0413",
+        "name": "A/326 101Abn"
+       },
+       {
+        "raw": "B/326 Eng Co",
+        "status": "ok",
+        "ref": "INS-0414",
+        "name": "B/326 101Abn"
+       },
+       {
+        "raw": "377 Arty Bn",
+        "status": "ok",
+        "ref": "INS-0420",
+        "name": "377 FA 101Abn"
+       }
+      ]
+     },
+     {
+      "formation": "327 Glider Rgt",
+      "units": [
+       "AT AT Co",
+       "E/2",
+       "F/2",
+       "G/2 Glider Co",
+       "H/2 Mortar Co"
+      ],
+      "unit_refs": [
+       {
+        "raw": "AT AT Co",
+        "status": "ok",
+        "ref": "INS-0449",
+        "name": "AT 327 101Abn",
+        "basis": "override"
+       },
+       {
+        "raw": "E/2",
+        "status": "ok",
+        "ref": "INS-0454",
+        "name": "E/2/327 101Abn"
+       },
+       {
+        "raw": "F/2",
+        "status": "ok",
+        "ref": "INS-0455",
+        "name": "F/2/327 101Abn"
+       },
+       {
+        "raw": "G/2 Glider Co",
+        "status": "ok",
+        "ref": "INS-0456",
+        "name": "G/2/327 101Abn"
+       },
+       {
+        "raw": "H/2 Mortar Co",
+        "status": "ok",
+        "ref": "INS-0457",
+        "name": "H/2/327 101Abn"
+       }
+      ]
+     },
+     {
+      "formation": "401 Glider Rgt",
+      "units": [
+       "A/1",
+       "B/1",
+       "C/1 Glider Co",
+       "D/1 Mortar Co"
+      ],
+      "unit_refs": [
+       {
+        "raw": "A/1",
+        "status": "ok",
+        "ref": "INS-0458",
+        "name": "A/1/401 101Abn"
+       },
+       {
+        "raw": "B/1",
+        "status": "ok",
+        "ref": "INS-0459",
+        "name": "B/1/401 101Abn"
+       },
+       {
+        "raw": "C/1 Glider Co",
+        "status": "ok",
+        "ref": "INS-0460",
+        "name": "C/1/401 101Abn"
+       },
+       {
+        "raw": "D/1 Mortar Co",
+        "status": "ok",
+        "ref": "INS-0461",
+        "name": "D/1/401 101Abn"
+       }
+      ]
+     }
+    ],
+    "status": null
+   },
+   {
+    "turn": 3,
+    "entry_area": "E36.17",
+    "units_raw": "Irish Gds Bde (Recce, 1/2 (-1 step), 2/2, 3/2 CW Arm Co, 1/3, 2/3, 4/3 CW Inf Co, Spt/3 CW Mortar Co) Gds Arm Div Troops (A/2 HHC, B/2 HHC, C/2 HHC, D/2 HHC CW Arm Car Co)",
+    "groups": [
+     {
+      "formation": "Irish Gds Bde",
+      "units": [
+       "Recce",
+       "1/2 (-1 step)",
+       "2/2",
+       "3/2 CW Arm Co",
+       "1/3",
+       "2/3",
+       "4/3 CW Inf Co",
+       "Spt/3 CW Mortar Co"
+      ],
+      "unit_refs": [
+       {
+        "raw": "Recce",
+        "status": "ok",
+        "ref": "INS-0506",
+        "name": "Recce Irish"
+       },
+       {
+        "raw": "1/2 (-1 step)",
+        "status": "ok",
+        "ref": "INS-0507",
+        "name": "1/2 Irish"
+       },
+       {
+        "raw": "2/2",
+        "status": "ok",
+        "ref": "INS-0508",
+        "name": "2/2 Irish"
+       },
+       {
+        "raw": "3/2 CW Arm Co",
+        "status": "ok",
+        "ref": "INS-0509",
+        "name": "3/2 Irish"
+       },
+       {
+        "raw": "1/3",
+        "status": "ok",
+        "ref": "INS-0502",
+        "name": "1/3 Irish"
+       },
+       {
+        "raw": "2/3",
+        "status": "ok",
+        "ref": "INS-0503",
+        "name": "2/3 Irish"
+       },
+       {
+        "raw": "4/3 CW Inf Co",
+        "status": "ok",
+        "ref": "INS-0504",
+        "name": "4/3 Irish"
+       },
+       {
+        "raw": "Spt/3 CW Mortar Co",
+        "status": "ok",
+        "ref": "INS-0505",
+        "name": "Spt/3 Irish"
+       }
+      ]
+     },
+     {
+      "formation": "Gds Arm Div Troops",
+      "units": [
+       "A/2 HHC",
+       "B/2 HHC",
+       "C/2 HHC",
+       "D/2 HHC CW Arm Car Co"
+      ],
+      "unit_refs": [
+       {
+        "raw": "A/2 HHC",
+        "status": "ok",
+        "ref": "INS-0520",
+        "name": "A/2HHC Gds"
+       },
+       {
+        "raw": "B/2 HHC",
+        "status": "ok",
+        "ref": "INS-0521",
+        "name": "B/2HHC Gds"
+       },
+       {
+        "raw": "C/2 HHC",
+        "status": "ok",
+        "ref": "INS-0522",
+        "name": "C/2HHC Gds"
+       },
+       {
+        "raw": "D/2 HHC CW Arm Car Co",
+        "status": "ok",
+        "ref": "INS-0523",
+        "name": "D/2HHC Gds"
+       }
+      ]
+     }
+    ],
+    "status": null
+   },
+   {
+    "turn": 4,
+    "entry_area": "E59.30",
+    "units_raw": "101 Abn Div (A/81, B/81, C/81 AT Co, 321, 907 Arty Bn) 327 Glider Rgt (A/1, B/1, C/1 Glider Co, D/1 Mortar Co) XXX Corps (Use for Free and Historical Set Up):",
+    "groups": [
+     {
+      "formation": "101 Abn Div",
+      "units": [
+       "A/81",
+       "B/81",
+       "C/81 AT Co",
+       "321",
+       "907 Arty Bn"
+      ],
+      "unit_refs": [
+       {
+        "raw": "A/81",
+        "status": "ok",
+        "ref": "INS-0416",
+        "name": "A/81 AT 101Abn"
+       },
+       {
+        "raw": "B/81",
+        "status": "ok",
+        "ref": "INS-0417",
+        "name": "B/81 AT 101Abn"
+       },
+       {
+        "raw": "C/81 AT Co",
+        "status": "ok",
+        "ref": "INS-0418",
+        "name": "C/81 AT 101Abn"
+       },
+       {
+        "raw": "321",
+        "status": "ok",
+        "ref": "INS-0419",
+        "name": "321 FA 101Abn"
+       },
+       {
+        "raw": "907 Arty Bn",
+        "status": "ok",
+        "ref": "INS-0421",
+        "name": "907 FA 101Abn"
+       }
+      ]
+     },
+     {
+      "formation": "327 Glider Rgt",
+      "units": [
+       "A/1",
+       "B/1",
+       "C/1 Glider Co",
+       "D/1 Mortar Co"
+      ],
+      "unit_refs": [
+       {
+        "raw": "A/1",
+        "status": "ok",
+        "ref": "INS-0450",
+        "name": "A/1/327 101Abn"
+       },
+       {
+        "raw": "B/1",
+        "status": "ok",
+        "ref": "INS-0451",
+        "name": "B/1/327 101Abn"
+       },
+       {
+        "raw": "C/1 Glider Co",
+        "status": "ok",
+        "ref": "INS-0452",
+        "name": "C/1/327 101Abn"
+       },
+       {
+        "raw": "D/1 Mortar Co",
+        "status": "ok",
+        "ref": "INS-0453",
+        "name": "D/1/327 101Abn"
+       }
+      ]
+     },
+     {
+      "formation": "XXX Corps",
+      "units": [
+       "Use for Free and Historical Set Up"
+      ],
+      "unit_refs": [
+       {
+        "raw": "Use for Free and Historical Set Up",
+        "status": "fragment"
+       }
+      ]
+     }
+    ],
+    "status": ":"
+   },
+   {
+    "turn": 4,
+    "entry_area": "E36.17",
+    "units_raw": "Gds Arm Div Troops (11 CW Bridge Plt) XXX Corps Troops (128 CW Bridge Co)",
+    "groups": [
+     {
+      "formation": "Gds Arm Div Troops",
+      "units": [
+       "11 CW Bridge Plt"
+      ],
+      "unit_refs": [
+       {
+        "raw": "11 CW Bridge Plt",
+        "status": "ok",
+        "ref": "INS-0526",
+        "name": "11 Bridge Gds"
+       }
+      ]
+     },
+     {
+      "formation": "XXX Corps Troops",
+      "units": [
+       "128 CW Bridge Co"
+      ],
+      "unit_refs": [
+       {
+        "raw": "128 CW Bridge Co",
+        "status": "ok",
+        "ref": "INS-0470",
+        "name": "128 BridgeEng XXX"
+       }
+      ]
+     }
+    ],
+    "status": null
+   },
+   {
+    "turn": 5,
+    "entry_area": "E36.17",
+    "units_raw": "(101) Assigned CW Arm Bn (Rec/Hus, A/Hus, B/Hus, C/Hus CW Arm Co, C/Drg CW Arm Car Co, Rec/44, A/44, B/44, C/44 CW Arm Co, B/Drg CW Arm Car Co) XXX Corps Troops (86 CW Arm Arty Bn, 165 CW AA Bn)",
+    "groups": [
+     {
+      "formation": "Assigned CW Arm Bn",
+      "units": [
+       "Rec/Hus",
+       "A/Hus",
+       "B/Hus",
+       "C/Hus CW Arm Co",
+       "C/Drg CW Arm Car Co",
+       "Rec/44",
+       "A/44",
+       "B/44",
+       "C/44 CW Arm Co",
+       "B/Drg CW Arm Car Co"
+      ],
+      "unit_refs": [
+       {
+        "raw": "Rec/Hus",
+        "status": "ok",
+        "ref": "INS-0668",
+        "name": "Rec/Hus (101)"
+       },
+       {
+        "raw": "A/Hus",
+        "status": "ok",
+        "ref": "INS-0665",
+        "name": "A/Hus (101)"
+       },
+       {
+        "raw": "B/Hus",
+        "status": "ok",
+        "ref": "INS-0666",
+        "name": "B/Hus (101)"
+       },
+       {
+        "raw": "C/Hus CW Arm Co",
+        "status": "ok",
+        "ref": "INS-0667",
+        "name": "C/Hus (101)"
+       },
+       {
+        "raw": "C/Drg CW Arm Car Co",
+        "status": "ok",
+        "ref": "INS-0669",
+        "name": "C/Drg (101)"
+       },
+       {
+        "raw": "Rec/44",
+        "status": "ok",
+        "ref": "INS-0663",
+        "name": "Rec/44 (101)"
+       },
+       {
+        "raw": "A/44",
+        "status": "ok",
+        "ref": "INS-0660",
+        "name": "A/44 (101)"
+       },
+       {
+        "raw": "B/44",
+        "status": "ok",
+        "ref": "INS-0661",
+        "name": "B/44 (101)"
+       },
+       {
+        "raw": "C/44 CW Arm Co",
+        "status": "ok",
+        "ref": "INS-0662",
+        "name": "C/44 (101)"
+       },
+       {
+        "raw": "B/Drg CW Arm Car Co",
+        "status": "ok",
+        "ref": "INS-0664",
+        "name": "B/Drg (101)"
+       }
+      ]
+     },
+     {
+      "formation": "XXX Corps Troops",
+      "units": [
+       "86 CW Arm Arty Bn",
+       "165 CW AA Bn"
+      ],
+      "unit_refs": [
+       {
+        "raw": "86 CW Arm Arty Bn",
+        "status": "ok",
+        "ref": "INS-0467",
+        "name": "86 FA XXX"
+       },
+       {
+        "raw": "165 CW AA Bn",
+        "status": "ok",
+        "ref": "INS-0473",
+        "name": "165 AA XXX"
+       }
+      ]
+     }
+    ],
+    "status": null
+   },
+   {
+    "turn": 8,
+    "entry_area": "Withdraw",
+    "units_raw": "Irish Gds Bde (all) – Remove all units if not already off map regardless of location, status, or if in deadpile. Gds Arm Div Troops (A/2 HHC, B/2 HHC, C/2 HHC, D/2 HHC CW Arm Car Co) – Remove all units if not already off map regardless of location, status, or if in deadpile. The following units are available to the Allied player starting on turn 13. If the Allied player chooses to use them, he forfeits VP’s. Each Reinforcement group is worth 2 VPs that the player will lose if he brings them back on the map. These reinforcements enter at C31.09. 1) Coldstream Gds Bde (Recce, 1/1 -1 step), 2/1, 3/1 CW Arm Co, 1/5, 2/5, 3/5, 4/5 CW Inf, Co, Spt/5 CW Mortar Co) 2) Gren Gds Bde (Recce, 1/2 (-1 step), 2/2, 3/2 CW Arm Co, Kings/1, 2/1, 3/1, 4/1 (-1 step) CW Mech Inf Co, Spt/1 CW Arm Mortar Co)",
+    "groups": [
+     {
+      "formation": "Irish Gds Bde",
+      "units": [
+       "all"
+      ],
+      "unit_refs": [
+       {
+        "raw": "all",
+        "status": "group_all"
+       }
+      ]
+     },
+     {
+      "formation": "– Remove all units if not already off map regardless of location, status, or if in deadpile. Gds Arm Div Troops",
+      "units": [
+       "A/2 HHC",
+       "B/2 HHC",
+       "C/2 HHC",
+       "D/2 HHC CW Arm Car Co"
+      ],
+      "unit_refs": [
+       {
+        "raw": "A/2 HHC",
+        "status": "ok",
+        "ref": "INS-0520",
+        "name": "A/2HHC Gds"
+       },
+       {
+        "raw": "B/2 HHC",
+        "status": "ok",
+        "ref": "INS-0521",
+        "name": "B/2HHC Gds"
+       },
+       {
+        "raw": "C/2 HHC",
+        "status": "ok",
+        "ref": "INS-0522",
+        "name": "C/2HHC Gds"
+       },
+       {
+        "raw": "D/2 HHC CW Arm Car Co",
+        "status": "ok",
+        "ref": "INS-0523",
+        "name": "D/2HHC Gds"
+       }
+      ]
+     },
+     {
+      "formation": "Coldstream Gds Bde",
+      "units": [
+       "Recce",
+       "1/1 -1 step"
+      ],
+      "unit_refs": [
+       {
+        "raw": "Recce",
+        "status": "ok",
+        "ref": "INS-0513",
+        "name": "Recce Cold"
+       },
+       {
+        "raw": "1/1 -1 step",
+        "status": "ok",
+        "ref": "INS-0510",
+        "name": "1/1 Cold"
+       }
+      ]
+     },
+     {
+      "formation": "Gren Gds Bde",
+      "units": [
+       "Recce",
+       "1/2 (-1 step)",
+       "2/2",
+       "3/2 CW Arm Co",
+       "Kings/1",
+       "2/1",
+       "3/1",
+       "4/1 (-1 step) CW Mech Inf Co",
+       "Spt/1 CW Arm Mortar Co"
+      ],
+      "unit_refs": [
+       {
+        "raw": "Recce",
+        "status": "ok",
+        "ref": "INS-0501",
+        "name": "Recce Gren"
+       },
+       {
+        "raw": "1/2 (-1 step)",
+        "status": "ok",
+        "ref": "INS-0498",
+        "name": "1/2 Gren"
+       },
+       {
+        "raw": "2/2",
+        "status": "ok",
+        "ref": "INS-0499",
+        "name": "2/2 Gren"
+       },
+       {
+        "raw": "3/2 CW Arm Co",
+        "status": "ok",
+        "ref": "INS-0500",
+        "name": "3/2 Gren"
+       },
+       {
+        "raw": "Kings/1",
+        "status": "ok",
+        "ref": "INS-0493",
+        "name": "Kings/1 Gren"
+       },
+       {
+        "raw": "2/1",
+        "status": "ok",
+        "ref": "INS-0494",
+        "name": "2/1 Gren"
+       },
+       {
+        "raw": "3/1",
+        "status": "ok",
+        "ref": "INS-0495",
+        "name": "3/1 Gren"
+       },
+       {
+        "raw": "4/1 (-1 step) CW Mech Inf Co",
+        "status": "ok",
+        "ref": "INS-0496",
+        "name": "4/1 Gren"
+       },
+       {
+        "raw": "Spt/1 CW Arm Mortar Co",
+        "status": "ok",
+        "ref": "INS-0497",
+        "name": "Spt/1 Gren"
+       }
+      ]
+     }
+    ],
+    "status": null
+   }
+  ],
+  "germans": [
+   {
+    "turn": 1,
+    "entry_area": "B",
+    "units_raw": "Klemm Inf Rgt (1/I, 2/I, 3/I, 5/II, 6/II, 7/II Inf Co) [6]",
+    "groups": [
+     {
+      "formation": "Klemm Inf Rgt",
+      "units": [
+       "1/I",
+       "2/I",
+       "3/I",
+       "5/II",
+       "6/II",
+       "7/II Inf Co"
+      ],
+      "unit_refs": [
+       {
+        "raw": "1/I",
+        "status": "ok",
+        "ref": "INS-0263",
+        "name": "1/I Klemm"
+       },
+       {
+        "raw": "2/I",
+        "status": "ok",
+        "ref": "INS-0264",
+        "name": "2/I Klemm"
+       },
+       {
+        "raw": "3/I",
+        "status": "ok",
+        "ref": "INS-0265",
+        "name": "3/I Klemm"
+       },
+       {
+        "raw": "5/II",
+        "status": "ok",
+        "ref": "INS-0266",
+        "name": "5/II Klemm"
+       },
+       {
+        "raw": "6/II",
+        "status": "ok",
+        "ref": "INS-0267",
+        "name": "6/II Klemm"
+       },
+       {
+        "raw": "7/II Inf Co",
+        "status": "ok",
+        "ref": "INS-0268",
+        "name": "7/II Klemm"
+       }
+      ],
+      "count_printed": 6
+     }
+    ],
+    "status": null,
+    "counter_count": 6
+   },
+   {
+    "turn": 1,
+    "entry_area": "C or D",
+    "units_raw": "KG Dewald (1/Tuch, 2/Tuch, 3/Tuch LW FJ Co, 4/Tuch Abn Mortar Co) [4]",
+    "groups": [
+     {
+      "formation": "KG Dewald",
+      "units": [
+       "1/Tuch",
+       "2/Tuch",
+       "3/Tuch LW FJ Co",
+       "4/Tuch Abn Mortar Co"
+      ],
+      "unit_refs": [
+       {
+        "raw": "1/Tuch",
+        "status": "ok",
+        "ref": "INS-0164",
+        "name": "1/Tuch Dewald"
+       },
+       {
+        "raw": "2/Tuch",
+        "status": "ok",
+        "ref": "INS-0165",
+        "name": "2/Tuch Dewald"
+       },
+       {
+        "raw": "3/Tuch LW FJ Co",
+        "status": "ok",
+        "ref": "INS-0166",
+        "name": "3/Tuch Dewald"
+       },
+       {
+        "raw": "4/Tuch Abn Mortar Co",
+        "status": "ok",
+        "ref": "INS-0167",
+        "name": "4/Tuch Dewald"
+       }
+      ],
+      "count_printed": 4
+     }
+    ],
+    "status": null,
+    "counter_count": 4
+   },
+   {
+    "turn": 2,
+    "entry_area": "B",
+    "units_raw": "59 Inf Div (1/Fus, 2/Fus, 3/Fus Füs Co, 1/Erz, 2/Erz, 3/Erz Erz Co, 1/PJ, 2/PJ PJ Co, 1/Pio, 2/Pio Pio Co, Krause, I/159, II/159 Arty Bn) [13] KG Dewitz (1/I, 2/I, 3/I, 5/II, 6/II, 7/II Inf Co) [6] KG Rink (1/723, 2/723, 3/723 Inf Co, 1/347, 2/347, 3/347 Erz Co, I/3 SS Pol Co) [7]",
+    "groups": [
+     {
+      "formation": "59 Inf Div",
+      "units": [
+       "1/Fus",
+       "2/Fus",
+       "3/Fus Füs Co",
+       "1/Erz",
+       "2/Erz",
+       "3/Erz Erz Co",
+       "1/PJ",
+       "2/PJ PJ Co",
+       "1/Pio",
+       "2/Pio Pio Co",
+       "Krause",
+       "I/159",
+       "II/159 Arty Bn"
+      ],
+      "unit_refs": [
+       {
+        "raw": "1/Fus",
+        "status": "ok",
+        "ref": "INS-0089",
+        "name": "1 / 59 Fus"
+       },
+       {
+        "raw": "2/Fus",
+        "status": "ok",
+        "ref": "INS-0090",
+        "name": "2 / 59 Fus"
+       },
+       {
+        "raw": "3/Fus Füs Co",
+        "status": "ok",
+        "ref": "INS-0091",
+        "name": "3 / 59 Fus",
+        "basis": "override"
+       },
+       {
+        "raw": "1/Erz",
+        "status": "ok",
+        "ref": "INS-0086",
+        "name": "1 / 59 Erz"
+       },
+       {
+        "raw": "2/Erz",
+        "status": "ok",
+        "ref": "INS-0087",
+        "name": "2 / 59 Erz"
+       },
+       {
+        "raw": "3/Erz Erz Co",
+        "status": "ok",
+        "ref": "INS-0088",
+        "name": "3 / 59 Erz"
+       },
+       {
+        "raw": "1/PJ",
+        "status": "ok",
+        "ref": "INS-0084",
+        "name": "1 / 59 PJ"
+       },
+       {
+        "raw": "2/PJ PJ Co",
+        "status": "ok",
+        "ref": "INS-0085",
+        "name": "2 / 59 PJ"
+       },
+       {
+        "raw": "1/Pio",
+        "status": "ok",
+        "ref": "INS-0092",
+        "name": "1 / 59 Pio"
+       },
+       {
+        "raw": "2/Pio Pio Co",
+        "status": "ok",
+        "ref": "INS-0093",
+        "name": "2 / 59 Pio"
+       },
+       {
+        "raw": "Krause",
+        "status": "ok",
+        "ref": "INS-0096",
+        "name": "Krause Arty",
+        "basis": "override"
+       },
+       {
+        "raw": "I/159",
+        "status": "ok",
+        "ref": "INS-0094",
+        "name": "I/59 Arty",
+        "basis": "override"
+       },
+       {
+        "raw": "II/159 Arty Bn",
+        "status": "ok",
+        "ref": "INS-0095",
+        "name": "II/59 Arty",
+        "basis": "override"
+       }
+      ],
+      "count_printed": 13
+     },
+     {
+      "formation": "KG Dewitz",
+      "units": [
+       "1/I",
+       "2/I",
+       "3/I",
+       "5/II",
+       "6/II",
+       "7/II Inf Co"
+      ],
+      "unit_refs": [
+       {
+        "raw": "1/I",
+        "status": "ok",
+        "ref": "INS-0168",
+        "name": "1/I Dewitz"
+       },
+       {
+        "raw": "2/I",
+        "status": "ok",
+        "ref": "INS-0169",
+        "name": "2/I Dewitz"
+       },
+       {
+        "raw": "3/I",
+        "status": "ok",
+        "ref": "INS-0170",
+        "name": "3/I Dewitz"
+       },
+       {
+        "raw": "5/II",
+        "status": "ok",
+        "ref": "INS-0171",
+        "name": "5/II Dewitz"
+       },
+       {
+        "raw": "6/II",
+        "status": "ok",
+        "ref": "INS-0172",
+        "name": "6/II Dewitz"
+       },
+       {
+        "raw": "7/II Inf Co",
+        "status": "ok",
+        "ref": "INS-0173",
+        "name": "7/II Dewitz"
+       }
+      ],
+      "count_printed": 6
+     },
+     {
+      "formation": "KG Rink",
+      "units": [
+       "1/723",
+       "2/723",
+       "3/723 Inf Co",
+       "1/347",
+       "2/347",
+       "3/347 Erz Co",
+       "I/3 SS Pol Co"
+      ],
+      "unit_refs": [
+       {
+        "raw": "1/723",
+        "status": "ok",
+        "ref": "INS-0309",
+        "name": "1/723 Rink"
+       },
+       {
+        "raw": "2/723",
+        "status": "ok",
+        "ref": "INS-0310",
+        "name": "2/723 Rink"
+       },
+       {
+        "raw": "3/723 Inf Co",
+        "status": "ok",
+        "ref": "INS-0311",
+        "name": "3/723 Rink"
+       },
+       {
+        "raw": "1/347",
+        "status": "ok",
+        "ref": "INS-0312",
+        "name": "1/347 Erz Rink"
+       },
+       {
+        "raw": "2/347",
+        "status": "ok",
+        "ref": "INS-0313",
+        "name": "2/347 Erz Rink"
+       },
+       {
+        "raw": "3/347 Erz Co",
+        "status": "ok",
+        "ref": "INS-0314",
+        "name": "3/347 Erz Rink"
+       },
+       {
+        "raw": "I/3 SS Pol Co",
+        "status": "ok",
+        "ref": "INS-0315",
+        "name": "1/3 Pol Rink"
+       }
+      ],
+      "count_printed": 7
+     }
+    ],
+    "status": null,
+    "counter_count": 7
+   },
+   {
+    "turn": 2,
+    "entry_area": "C or D",
+    "units_raw": "KG Dewald (1/Ewald, 2/Ewald, 3/Ewald LW FJ Co, 4/Ewald Abn Mortar Co) [4] L, D10.18, or D7.18 107 Pz Bde (1/Pz Pz Co, 1/PG PG Co, Pio Pio Co) [3] L, D10.18, or D7.18 107 Pz Bde (2/Pz, 3/Pz Pz Co, 4/Pz JgPz Co, 2/PG, 3/PG PG Co, 4/PG Arm Flak Co, 5/PG Arm Mortar Co, 1/Greve, 2/Greve. 3/Greve LW FJ Co, 4/Greve LW Abn Mortar Co) [11]",
+    "groups": [
+     {
+      "formation": "KG Dewald",
+      "units": [
+       "1/Ewald",
+       "2/Ewald",
+       "3/Ewald LW FJ Co",
+       "4/Ewald Abn Mortar Co"
+      ],
+      "unit_refs": [
+       {
+        "raw": "1/Ewald",
+        "status": "ok",
+        "ref": "INS-0156",
+        "name": "1/Ewald Dewald"
+       },
+       {
+        "raw": "2/Ewald",
+        "status": "ok",
+        "ref": "INS-0157",
+        "name": "2/Ewald Dewald"
+       },
+       {
+        "raw": "3/Ewald LW FJ Co",
+        "status": "ok",
+        "ref": "INS-0158",
+        "name": "3/Ewald Dewald"
+       },
+       {
+        "raw": "4/Ewald Abn Mortar Co",
+        "status": "ok",
+        "ref": "INS-0159",
+        "name": "4/Ewald Dewald"
+       }
+      ],
+      "count_printed": 4
+     },
+     {
+      "formation": "L, D10.18, or D7.18 107 Pz Bde",
+      "units": [
+       "1/Pz Pz Co",
+       "1/PG PG Co",
+       "Pio Pio Co"
+      ],
+      "unit_refs": [
+       {
+        "raw": "1/Pz Pz Co",
+        "status": "ok",
+        "ref": "INS-0098",
+        "name": "1/Pz 107 PzBgd"
+       },
+       {
+        "raw": "1/PG PG Co",
+        "status": "ok",
+        "ref": "INS-0102",
+        "name": "1/PG 107 PzBgd"
+       },
+       {
+        "raw": "Pio Pio Co",
+        "status": "ok",
+        "ref": "INS-0097",
+        "name": "Pio 107 PzBgd"
+       }
+      ],
+      "count_printed": 3
+     },
+     {
+      "formation": "L, D10.18, or D7.18 107 Pz Bde",
+      "units": [
+       "2/Pz",
+       "3/Pz Pz Co",
+       "4/Pz JgPz Co",
+       "2/PG",
+       "3/PG PG Co",
+       "4/PG Arm Flak Co",
+       "5/PG Arm Mortar Co",
+       "1/Greve",
+       "2/Greve. 3/Greve LW FJ Co",
+       "4/Greve LW Abn Mortar Co"
+      ],
+      "unit_refs": [
+       {
+        "raw": "2/Pz",
+        "status": "ok",
+        "ref": "INS-0099",
+        "name": "2/Pz 107 PzBgd"
+       },
+       {
+        "raw": "3/Pz Pz Co",
+        "status": "ok",
+        "ref": "INS-0100",
+        "name": "3/Pz 107 PzBgd"
+       },
+       {
+        "raw": "4/Pz JgPz Co",
+        "status": "ok",
+        "ref": "INS-0101",
+        "name": "4/PzJg 107 PzBgd"
+       },
+       {
+        "raw": "2/PG",
+        "status": "ok",
+        "ref": "INS-0103",
+        "name": "2/PG 107 PzBgd"
+       },
+       {
+        "raw": "3/PG PG Co",
+        "status": "ok",
+        "ref": "INS-0104",
+        "name": "3/PG 107 PzBgd"
+       },
+       {
+        "raw": "4/PG Arm Flak Co",
+        "status": "ok",
+        "ref": "INS-0105",
+        "name": "4/PG Flak 107 PzBgd"
+       },
+       {
+        "raw": "5/PG Arm Mortar Co",
+        "status": "ok",
+        "ref": "INS-0106",
+        "name": "5/PG Wpn  107 PzBgd"
+       },
+       {
+        "raw": "1/Greve",
+        "status": "ok",
+        "ref": "INS-0107",
+        "name": "1/Greve 107 PzBgd"
+       },
+       {
+        "raw": "2/Greve. 3/Greve LW FJ Co",
+        "status": "ok",
+        "ref": "INS-0108",
+        "refs": [
+         {
+          "ref": "INS-0108",
+          "name": "2/Greve 107 PzBgd"
+         },
+         {
+          "ref": "INS-0109",
+          "name": "3/Greve 107 PzBgd"
+         }
+        ]
+       },
+       {
+        "raw": "4/Greve LW Abn Mortar Co",
+        "status": "ok",
+        "ref": "INS-0110",
+        "name": "4/Greve Wpn 107 PzBgd"
+       }
+      ],
+      "count_printed": 11
+     }
+    ],
+    "status": null,
+    "counter_count": 11
+   },
+   {
+    "turn": 10,
+    "entry_area": "B or C",
+    "units_raw": "Huber Inf Rgt (1/I, 2/I, 3/I Inf Co) [3] Zedlitz March Bn (II/723 March Bn, 9/723, 10/723, 11/723 March Co) [4]",
+    "groups": [
+     {
+      "formation": "Huber Inf Rgt",
+      "units": [
+       "1/I",
+       "2/I",
+       "3/I Inf Co"
+      ],
+      "unit_refs": [
+       {
+        "raw": "1/I",
+        "status": "ok",
+        "ref": "INS-0252",
+        "name": "1/I Huber"
+       },
+       {
+        "raw": "2/I",
+        "status": "ok",
+        "ref": "INS-0253",
+        "name": "2/I Huber"
+       },
+       {
+        "raw": "3/I Inf Co",
+        "status": "ok",
+        "ref": "INS-0254",
+        "name": "3/I Huber"
+       }
+      ],
+      "count_printed": 3
+     },
+     {
+      "formation": "Zedlitz March Bn",
+      "units": [
+       "II/723 March Bn",
+       "9/723",
+       "10/723",
+       "11/723 March Co"
+      ],
+      "unit_refs": [
+       {
+        "raw": "II/723 March Bn",
+        "status": "ok",
+        "ref": "INS-0358",
+        "name": "II / 723 Zedlitz"
+       },
+       {
+        "raw": "9/723",
+        "status": "ok",
+        "ref": "INS-0355",
+        "name": "9/723 Zedlitz"
+       },
+       {
+        "raw": "10/723",
+        "status": "ok",
+        "ref": "INS-0356",
+        "name": "10/723 Zedlitz"
+       },
+       {
+        "raw": "11/723 March Co",
+        "status": "ok",
+        "ref": "INS-0357",
+        "name": "11/723 Zedlitz"
+       }
+      ],
+      "count_printed": 4
+     }
+    ],
+    "status": null,
+    "counter_count": 4
+   },
+   {
+    "turn": 10,
+    "entry_area": "C. D, or C31.23",
+    "units_raw": "v.d.H FJ Rgt (1/I, 2/I, 3/I, 9/III, 10/III, 11/III, 5/II/18, 7/II/18 LW FJ Co, 4/I, 12/III, 13 LW Abn Mortar Co, 14 LW Abn PJ Co, 15 LW Abn Pio Co, 16 LW Abn Aufk Co, 17 LW Abn Flak Co) [15] 559 JgPz Bn (1 JgPz Plt) [1] L, D10.18, or D7.18 KG Heinke (5/Rich, 6/Rich (-1 step), 5/Seg SS Inf Co, 8/Rich SS Mortar Co, Roestel SS Co (-1 step), 3/10 SS Pio Co, Krause SS Arm Arty Bn) [7] 180 Inf Div (1/16, 2/16, 3/16 Erz Co, 4/16 Mortar Co, I/180 Arty Bn) [5]",
+    "groups": [
+     {
+      "formation": "v.d.H FJ Rgt",
+      "units": [
+       "1/I",
+       "2/I",
+       "3/I",
+       "9/III",
+       "10/III",
+       "11/III",
+       "5/II/18",
+       "7/II/18 LW FJ Co",
+       "4/I",
+       "12/III",
+       "13 LW Abn Mortar Co",
+       "14 LW Abn PJ Co",
+       "15 LW Abn Pio Co",
+       "16 LW Abn Aufk Co",
+       "17 LW Abn Flak Co"
+      ],
+      "unit_refs": [
+       {
+        "raw": "1/I",
+        "status": "ok",
+        "ref": "INS-0337",
+        "name": "1/I v.d.H"
+       },
+       {
+        "raw": "2/I",
+        "status": "ok",
+        "ref": "INS-0338",
+        "name": "2/I v.d.H"
+       },
+       {
+        "raw": "3/I",
+        "status": "ok",
+        "ref": "INS-0339",
+        "name": "3/I v.d.H"
+       },
+       {
+        "raw": "9/III",
+        "status": "ok",
+        "ref": "INS-0343",
+        "name": "9/III v.d.H"
+       },
+       {
+        "raw": "10/III",
+        "status": "ok",
+        "ref": "INS-0344",
+        "name": "10/III v.d.H"
+       },
+       {
+        "raw": "11/III",
+        "status": "ok",
+        "ref": "INS-0345",
+        "name": "11/III v.d.H"
+       },
+       {
+        "raw": "5/II/18",
+        "status": "ok",
+        "ref": "INS-0341",
+        "name": "5/II/18 v.d.H"
+       },
+       {
+        "raw": "7/II/18 LW FJ Co",
+        "status": "ok",
+        "ref": "INS-0342",
+        "name": "7/II/18 v.d.H"
+       },
+       {
+        "raw": "4/I",
+        "status": "ok",
+        "ref": "INS-0340",
+        "name": "4/I Mtr v.d.H"
+       },
+       {
+        "raw": "12/III",
+        "status": "ok",
+        "ref": "INS-0346",
+        "name": "12/III Mtr v.d.H"
+       },
+       {
+        "raw": "13 LW Abn Mortar Co",
+        "status": "ok",
+        "ref": "INS-0347",
+        "name": "13 Mtr v.d.H"
+       },
+       {
+        "raw": "14 LW Abn PJ Co",
+        "status": "ok",
+        "ref": "INS-0348",
+        "name": "14 PJ v.d.H"
+       },
+       {
+        "raw": "15 LW Abn Pio Co",
+        "status": "ok",
+        "ref": "INS-0349",
+        "name": "15 Pio v.d.H"
+       },
+       {
+        "raw": "16 LW Abn Aufk Co",
+        "status": "ok",
+        "ref": "INS-0350",
+        "name": "16 Aufk v.d.H"
+       },
+       {
+        "raw": "17 LW Abn Flak Co",
+        "status": "ok",
+        "ref": "INS-0351",
+        "name": "17 Flk v.d.H"
+       }
+      ],
+      "count_printed": 15
+     },
+     {
+      "formation": "559 JgPz Bn",
+      "units": [
+       "1 JgPz Plt"
+      ],
+      "unit_refs": [
+       {
+        "raw": "1 JgPz Plt",
+        "status": "ok",
+        "ref": "INS-0124",
+        "name": "1/559 JgPz"
+       }
+      ],
+      "count_printed": 1
+     },
+     {
+      "formation": "L, D10.18, or D7.18 KG Heinke",
+      "units": [
+       "5/Rich",
+       "6/Rich (-1 step)",
+       "5/Seg SS Inf Co",
+       "8/Rich SS Mortar Co",
+       "Roestel SS Co (-1 step)",
+       "3/10 SS Pio Co",
+       "Krause SS Arm Arty Bn"
+      ],
+      "unit_refs": [
+       {
+        "raw": "5/Rich",
+        "status": "ok",
+        "ref": "INS-0232",
+        "name": "5/Richter Heinke"
+       },
+       {
+        "raw": "6/Rich (-1 step)",
+        "status": "ok",
+        "ref": "INS-0233",
+        "name": "6/Richter Heinke"
+       },
+       {
+        "raw": "5/Seg SS Inf Co",
+        "status": "ok",
+        "ref": "INS-0229",
+        "name": "5/Segler Heinke"
+       },
+       {
+        "raw": "8/Rich SS Mortar Co",
+        "status": "ok",
+        "ref": "INS-0234",
+        "name": "8 Wpns Richter Heinke"
+       },
+       {
+        "raw": "Roestel SS Co (-1 step)",
+        "status": "ok",
+        "ref": "INS-0228",
+        "name": "Roestel JgPz Heinke"
+       },
+       {
+        "raw": "3/10 SS Pio Co",
+        "status": "ok",
+        "ref": "INS-0226",
+        "name": "3/10 Pio Heinke"
+       },
+       {
+        "raw": "Krause SS Arm Arty Bn",
+        "status": "ok",
+        "ref": "INS-0227",
+        "name": "Krause Arty Heinke"
+       }
+      ],
+      "count_printed": 7
+     },
+     {
+      "formation": "180 Inf Div",
+      "units": [
+       "1/16",
+       "2/16",
+       "3/16 Erz Co",
+       "4/16 Mortar Co",
+       "I/180 Arty Bn"
+      ],
+      "unit_refs": [
+       {
+        "raw": "1/16",
+        "status": "ok",
+        "ref": "INS-0111",
+        "name": "1/16 Erz 180 Div"
+       },
+       {
+        "raw": "2/16",
+        "status": "ok",
+        "ref": "INS-0112",
+        "name": "2/16 Erz 180 Div"
+       },
+       {
+        "raw": "3/16 Erz Co",
+        "status": "ok",
+        "ref": "INS-0113",
+        "name": "3/16 Erz 180 Div"
+       },
+       {
+        "raw": "4/16 Mortar Co",
+        "status": "ok",
+        "ref": "INS-0114",
+        "name": "4/16 Wpn 180 Div"
+       },
+       {
+        "raw": "I/180 Arty Bn",
+        "status": "ok",
+        "ref": "INS-0115",
+        "name": "I/180 Art 180 Div"
+       }
+      ],
+      "count_printed": 5
+     }
+    ],
+    "status": null,
+    "counter_count": 5
+   }
+  ],
+  "has_table": true
+ },
+ "victory": [
+  "Victory is determined by the total number of Victory Points (VPs) the Allied player accrues by the end of the game.",
+  "1) 2 VP is given to the Allies if they control all hexes within 1 hex of E41.20 at the end of the scenario. 2) 2 VP’s are given to the Allies if they exit the Irish Guards and HHC each by turn 5 (excluding eliminated) or 1 VP in turn 6 or 7. Neither of these units can lose more than 2 units each, which nullifies their VP. 3) In addition, the Allies must maintain a supply trace for XXX Corps. At the end of each turn starting on turn 3, award the Allied player 1 VP if there is a supply trace between E36.17 and C31.09 for XXX Corps as per 1.8. No VPs are awarded on turns 1 and 2. 4) The Allied player forfeits 2 VPs for each reinforcement group brought on the map starting on turn 13 (see Allied Reinforcements)",
+  "VP Levels",
+  "VPs",
+  "Victory Level 18 or more Major Allied Victory 17-13 Minor Allied Victory 12-9 Minor German Victory 8 or less Major German Victory"
+ ],
+ "specialRules": [
+  "The Allied player either chooses 1) Free set up and reinforcements for the airborne or 2) Historical set up and reinforcements for the airborne. Once the player chooses either 1) or 2), he must use the setup and reinforcements corresponding to that choice and cannot swap choices. The XXX Corps reinforcements are set and cannot be changed. For the 2) Historical set up: There is no Planning and Placement of DZ Markers (2.1b). The allied units to air drop have been pre-determined. There are some deviations from the game rules for air drops. The historical DZ hexes are listed below. Note that while most correlate directly to the usual game DZ hexes listed, there is additional historical detail shown that is beyond the player’s normal abilities to plan his drops. This additional freedom is not accorded to the player to avoid micro-management issues. Air Drops scatter from these hexes normally. Units land on the turn designated. No Air Drop & Glider Point rolls are needed except for Turn 4 and after and only for ammo supply. On the first turn, Allied airborne units landing on Polder terrain can ignore the restriction on movement when they land (2.1e). Subsequent turns this rule is in effect (i.e. Units that drop into Polder hexes cannot move on the turn of landing.)"
+ ],
+ "supply": [
+  {
+   "label": "Supply Sources:",
+   "text": "Allies: Airborne traces as per 1.8a. XXX Corps traces from E36.17"
+  },
+  {
+   "label": "Germans:",
+   "text": "Trace as per 1.8a"
+  }
+ ],
+ "offMapArtillery": [],
+ "artilleryPoints": {
+  "allied": [
+   {
+    "label": "Airborne:",
+    "text": "None at start. 4 Arty Ammo Points arrive with each Yellow Artillery unit landed (The ammo comes with the artillery, there is no additional Air Drop/Glider Point required for this ammunition.) The ammo arrives safely, even if the artillery unit itself is destroyed on landing."
+   },
+   {
+    "label": "XXX Corps:",
+    "text": "Unlimited"
+   }
+  ],
+  "german": [
+   {
+    "label": "German Artillery Points Available:",
+    "text": "3 at start. Roll two dice as per 1.8b and divide number of artillery point results by 3 (rounded down)"
+   }
+  ]
+ },
+ "bridgeMarkers": [
+  "C15.13 Veghel C16.15 Veghel RR Bridge D1.32 Lieshout E55.25 Son"
+ ],
+ "playingArea": "Map E north of 36.xx inclusive, Maps C and D south of 31.xx inclusive, and Map D west of xx.18 inclusive (i.e. the four corners of the boundary are C31.35, D31.18, E36.00, and E36.35)",
+ "source": {
+  "pdf": "INS_Additional_Scenarios.pdf",
+  "pageFirst": 9,
+  "pageLast": 11,
+  "parseStatus": {
+   "setup_entries": 7,
+   "setup_unparsed": 2,
+   "setup_unassigned": 0,
+   "reinforcement_rows": {
+    "allies": 11,
+    "germans": 6
+   },
+   "note": "原文全部保留于 sections/text；初设条目按“格位: 编队(单位)”机械拆分；增援表按 PDF 行列坐标还原，未改写；增援/空投进场表最终采用人工校订权威版 剧本/reinf_tables.json（PDF 解析仅作草稿，差异见 meta.reinf_tables.curated_diff）",
+   "setup_unparsed_items": [
+    {
+     "side": "allied",
+     "raw": "None on Map. Plan and place DZ Markers as per 2.1b."
+    },
+    {
+     "side": "allied",
+     "raw": "Plot LZ/DZ Marker locations before the Germans set up!"
+    }
+   ]
+  }
+ },
+ "text": "This is the whole campaign game centering on the Eindhoven, Veghel and breakthrough objectives. It offers a historical setup and a free setup without giving the player the option to select the airborne division. The 101st appeared to have the easiest objective, as it was the closest to be relieved by XXX Corps, but German reinforcements arrayed to the east and west forced the 101st to have a “wagon-wheel” defense around its objectives, assisted by two British Armoured Regiments (Battalion sized) and other elements of XXX Corps. Complicating the matter was the destruction of the Son Bridge on the first day of the landing. This upset the already delayed timetable for reaching the objectives up north.\n\nPlaying Area: Map E north of 36.xx inclusive, Maps C and D south of 31.xx inclusive, and Map D west of xx.18 inclusive\n\n(i.e. the four corners of the boundary are C31.35, D31.18, E36.00, and E36.35)\n\nFirst Turn: 1\n\nLast Turn: 17\n\nLength: 17 turns\n\nSupply Sources: Allies: Airborne traces as per 1.8a. XXX Corps traces from E36.17\n\nGermans: Trace as per 1.8a\n\nSpecial Rules: The Allied player either chooses 1) Free set up and reinforcements for the airborne or 2) Historical set up and reinforcements for the airborne. Once the player chooses either 1) or 2), he must use the setup and reinforcements corresponding to that choice and cannot swap choices. The XXX Corps reinforcements are set and cannot be changed. For the 2) Historical set up: There is no Planning and Placement of DZ Markers (2.1b). The allied units to air drop have been pre-determined. There are some deviations from the game rules for air drops. The historical DZ hexes are listed below. Note that while most correlate directly to the usual game DZ hexes listed, there is additional historical detail shown that is beyond the player’s normal abilities to plan his drops. This additional freedom is not accorded to the player to avoid micro-management issues. Air Drops scatter from these hexes normally. Units land on the turn designated. No Air Drop & Glider Point rolls are needed except for Turn 4 and after and only for ammo supply. On the first turn, Allied airborne units landing on Polder terrain can ignore the restriction on movement when they land (2.1e). Subsequent turns this rule is in effect (i.e. Units that drop into Polder hexes cannot move on the turn of landing.)\n\nAllied Artillery Points Available:\n\nAirborne: None at start. 4 Arty Ammo Points arrive with each Yellow Artillery unit landed (The ammo comes with the artillery, there is no additional Air Drop/Glider Point required for this ammunition.) The ammo arrives safely, even if the artillery unit itself is destroyed on landing.\n\nXXX Corps: Unlimited\n\nAllied Information:\n\n1) Free Set Up:\n\nSet Up: None on Map. Plan and place DZ Markers as per 2.1b.\n\nPlot LZ/DZ Marker locations before the Germans set up!\n\nFree Set Up Reinforcements: As per 2.1c and use the Air Drop & Glider Points Play Aid with the following changes: For Turn 1, choose either:\n\n1) 28 Air Drop Points 2) 19 Air Drop and 9 Glider Points For Turn 2, choose either:\n\n1) 2 Air Drop and 11 Glider Points 2) 10 Air Drop Points For Turn 4 and after:\n\nDie roll 1-3: 1 Air Drop Point Die roll 4: 3 Glider Points Die roll 5: Choose either:\n\n1) 7 Air Drop Points 2) 10 Glider Points Die roll 6: Choose either:\n\n1) 10 Air Drop Points 2) 18 Glider Points\n\n2) Historical Set Up:\n\nSet Up:\n\nC12.14: 501 Abn Rgt DZ\n\nE60.31: 502 Abn Rgt DZ\n\nE59.30: 101 Abn Div Glider & Div Troops LZ/DZ\n\nE58.31: 506 Abn Rgt DZ\n\nHistorical Set Up Reinforcements:\n\nReinforcements:\n\nTurn\n\nEntry Area\n\nUnits 1 C20.25 501 Abn Rgt (A/1, B/1, C/1 Abn Co) C12.14 501 Abn Rgt (D/2, E/2, F/2, G/3, H/3, I/3 Abn Co) E60.31 502 Abn Rgt (all) E59.30 101 Abn Div (C/326 Eng Co) E58.31 506 Abn Rgt (all) 2 E59.30 101 Abn Div (A/326, B/326 Eng Co, 377 Arty Bn) 327 Glider Rgt (AT AT Co, E/2, F/2, G/2 Glider Co, H/2 Mortar Co) 401 Glider Rgt (A/1, B/1, C/1 Glider Co, D/1 Mortar Co) 4 E59.30 101 Abn Div (A/81, B/81, C/81 AT Co, 321, 907 Arty Bn) 327 Glider Rgt (A/1, B/1, C/1 Glider Co, D/1 Mortar Co)\n\nXXX Corps (Use for Free and Historical Set Up):\n\nTurn\n\nEntry Area\n\nUnits 3 E36.17 Irish Gds Bde (Recce, 1/2 (-1 step), 2/2, 3/2 CW Arm Co, 1/3, 2/3, 4/3 CW Inf Co, Spt/3 CW Mortar Co) Gds Arm Div Troops (A/2 HHC, B/2 HHC, C/2 HHC, D/2 HHC CW Arm Car Co) 4 E36.17 Gds Arm Div Troops (11 CW Bridge Plt) XXX Corps Troops (128 CW Bridge Co) 5 E36.17 (101) Assigned CW Arm Bn (Rec/Hus, A/Hus, B/Hus, C/Hus CW Arm Co, C/Drg CW Arm Car Co, Rec/44, A/44, B/44, C/44 CW Arm Co, B/Drg CW Arm Car Co) XXX Corps Troops (86 CW Arm Arty Bn, 165 CW AA Bn) 8 Withdraw Irish Gds Bde (all) – Remove all units if not already off map regardless of location, status, or if in deadpile. Gds Arm Div Troops (A/2 HHC, B/2 HHC, C/2 HHC, D/2 HHC CW Arm Car Co) – Remove all units if not already off map regardless of location, status, or if in deadpile. The following units are available to the Allied player starting on turn 13. If the Allied player chooses to use them, he forfeits VP’s. Each Reinforcement group is worth 2 VPs that the player will lose if he brings them back on the map. These reinforcements enter at C31.09. 1) Coldstream Gds Bde (Recce, 1/1 -1 step), 2/1, 3/1 CW Arm Co, 1/5, 2/5, 3/5, 4/5 CW Inf, Co, Spt/5 CW Mortar Co) 2) Gren Gds Bde (Recce, 1/2 (-1 step), 2/2, 3/2 CW Arm Co, Kings/1, 2/1, 3/1, 4/1 (-1 step) CW Mech Inf Co, Spt/1 CW Arm Mortar Co)\n\nDesign Note: Only a portion of XXX Corps arrives as reinforcements for this scenario. As XXX Corps’ primary mission was to race north towards Arnhem and did not commit large forces to support the 101st Airborne. The Irish Guards are included as they are the first XXX Corps units to arrive for purposes of getting the 101st on the XXX Corps Trace Supply.\n\nGerman Information:\n\nSet Up:\n\nE42.21: Independent (2/Koppel LW 88mm Plt)\n\nE49.32: Independent (424 LW 88mm Plt)\n\nE55.25: Independent (1/Koppel LW 88mm Plt)\n\nBridge Markers (Prepared Side Up) C15.13 Veghel C16.15 Veghel RR Bridge D1.32 Lieshout E55.25 Son\n\nGerman Artillery Points Available: 3 at start. Roll two dice as per 1.8b and divide number of artillery point results by 3 (rounded down)\n\nReinforcements: Number in bold after a listing is the number of counters in the entering group.\n\nTurn\n\nEntry Area\n\nUnits 1 B Klemm Inf Rgt (1/I, 2/I, 3/I, 5/II, 6/II, 7/II Inf Co) [6] C or D KG Dewald (1/Tuch, 2/Tuch, 3/Tuch LW FJ Co, 4/Tuch Abn Mortar Co) [4] 2 B 59 Inf Div (1/Fus, 2/Fus, 3/Fus Füs Co, 1/Erz, 2/Erz, 3/Erz Erz Co, 1/PJ, 2/PJ PJ Co, 1/Pio, 2/Pio Pio Co, Krause, I/159, II/159 Arty Bn) [13] KG Dewitz (1/I, 2/I, 3/I, 5/II, 6/II, 7/II Inf Co) [6] KG Rink (1/723, 2/723, 3/723 Inf Co, 1/347, 2/347, 3/347 Erz Co, I/3 SS Pol Co) [7] C or D KG Dewald (1/Ewald, 2/Ewald, 3/Ewald LW FJ Co, 4/Ewald Abn Mortar Co) [4] 3 L, D10.18, or D7.18 107 Pz Bde (1/Pz Pz Co, 1/PG PG Co, Pio Pio Co) [3] 4 L, D10.18, or D7.18 107 Pz Bde (2/Pz, 3/Pz Pz Co, 4/Pz JgPz Co, 2/PG, 3/PG PG Co, 4/PG Arm Flak Co, 5/PG Arm Mortar Co, 1/Greve, 2/Greve. 3/Greve LW FJ Co, 4/Greve LW Abn Mortar Co) [11] 10 B or C Huber Inf Rgt (1/I, 2/I, 3/I Inf Co) [3] Zedlitz March Bn (II/723 March Bn, 9/723, 10/723, 11/723 March Co) [4] C. D, or C31.23 v.d.H FJ Rgt (1/I, 2/I, 3/I, 9/III, 10/III, 11/III, 5/II/18, 7/II/18 LW FJ Co, 4/I, 12/III, 13 LW Abn Mortar Co, 14 LW Abn PJ Co, 15 LW Abn Pio Co, 16 LW Abn Aufk Co, 17 LW Abn Flak Co) [15] 559 JgPz Bn (1 JgPz Plt) [1] L, D10.18, or D7.18 KG Heinke (5/Rich, 6/Rich (-1 step), 5/Seg SS Inf Co, 8/Rich SS Mortar Co, Roestel SS Co (-1 step), 3/10 SS Pio Co, Krause SS Arm Arty Bn) [7] 180 Inf Div (1/16, 2/16, 3/16 Erz Co, 4/16 Mortar Co, I/180 Arty Bn) [5]\n\nDesign Note: KG Heinke started on the frontlines on Sept 17 but fell back with losses when XXX Corps broke through. They reemerged to assist other German forces in cutting the main supply road. 14 C. D, or D31.23 KG Dewald (1/Bloch, 2/Bloch, 3/Bloch, 1/Jun, 2/Jun, 3/Jun LW FJ Co, 4/Bloch, 4/Jun LW Abn Mortar Co) [8]\n\nAir Strikes: Roll as per 1.11 and divide by 3 (rounded down). Remember that given the restriction in 1.11, only the Allied player can roll for air strikes for this scenario.\n\nVictory: Victory is determined by the total number of Victory Points (VPs) the Allied player accrues by the end of the game.\n\n1) 2 VP is given to the Allies if they control all hexes within 1 hex of E41.20 at the end of the scenario. 2) 2 VP’s are given to the Allies if they exit the Irish Guards and HHC each by turn 5 (excluding eliminated) or 1 VP in turn 6 or 7. Neither of these units can lose more than 2 units each, which nullifies their VP. 3) In addition, the Allies must maintain a supply trace for XXX Corps. At the end of each turn starting on turn 3, award the Allied player 1 VP if there is a supply trace between E36.17 and C31.09 for XXX Corps as per 1.8. No VPs are awarded on turns 1 and 2. 4) The Allied player forfeits 2 VPs for each reinforcement group brought on the map starting on turn 13 (see Allied Reinforcements)\n\nVP Levels\n\nVPs\n\nVictory Level 18 or more Major Allied Victory 17-13 Minor Allied Victory 12-9 Minor German Victory 8 or less Major German Victory"
+}

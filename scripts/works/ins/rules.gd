@@ -251,7 +251,8 @@ func road_march_qualifies(unit: Dictionary, hex_has_road: bool, distance_to_enem
 	if bool(unit.get("oos", false)):
 		reasons.append("oos")
 	var ma = unit.get("movement", 0)
-	if typeof(ma) == TYPE_STRING and str(ma).to_lower() == "na":
+	if bool(unit.get("movement_na", false)) \
+			or (typeof(ma) == TYPE_STRING and str(ma).to_lower() == "na"):
 		reasons.append("ma_na")
 	if stacked and not in_entry_area:
 		reasons.append("stacked")
@@ -281,7 +282,7 @@ func engineer_must_be_emplaced() -> bool:
 
 # ---------------------------------------------------------------- 1.8 supply / 4.0 victory
 func supply_source_areas(side: String) -> Array:
-	if side == "axis":
+	if side == "axis" or side == "german":
 		var areas = profile_data.get("supply", {}).get("germanAreas", [])
 		return areas.duplicate() if areas is Array else []
 	return []

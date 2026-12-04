@@ -1,0 +1,2336 @@
+{
+ "schemaVersion": 1,
+ "scenarioId": "5.3",
+ "sourceScenarioId": "INS-SC-5.3",
+ "workId": "it-never-snows",
+ "name": "Sept 18 Foothold Campaign Start",
+ "nameZh": "",
+ "status": "data-only-map-pending",
+ "seriesVersion": "1.8",
+ "rulesVersion": "1.1",
+ "firstTurn": 2,
+ "lastTurn": 17,
+ "weather": "clear",
+ "initiative": "allied",
+ "airStrikes": {
+  "allied": 0,
+  "german": 0
+ },
+ "airStrikeRule": [],
+ "units": [
+  {
+   "unitId": "INS-0622",
+   "hex": "A49.06",
+   "side": "allied",
+   "formation": "1 Para Bde",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "INS-0623",
+   "hex": "A49.06",
+   "side": "allied",
+   "formation": "1 Para Bde",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "INS-0627",
+   "hex": "A49.06",
+   "side": "allied",
+   "formation": "1 Para Bde",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "INS-0616",
+   "hex": "A49.06",
+   "side": "allied",
+   "formation": "1 Para Bde",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "INS-0646",
+   "hex": "A37.24",
+   "side": "allied",
+   "formation": "1 CW AL Bde",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "INS-0624",
+   "hex": "A45.11",
+   "side": "allied",
+   "formation": "1 CW Abn Bde",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "INS-0397",
+   "hex": "B22.29",
+   "side": "allied",
+   "formation": "508 Abn Rgt",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "INS-0394",
+   "hex": "B16.19",
+   "side": "allied",
+   "formation": "508 Abn Rgt",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "INS-0375",
+   "hex": "B10.34",
+   "side": "allied",
+   "formation": "504 Abn Rgt",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "INS-0373",
+   "hex": "B7.30",
+   "side": "allied",
+   "formation": "504 Abn Rgt",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "INS-0361",
+   "hex": "B6.26",
+   "side": "allied",
+   "formation": "82 Abn Div",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "INS-0374",
+   "hex": "B5.27",
+   "side": "allied",
+   "formation": "504 Abn Rgt",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "INS-0384",
+   "hex": "B5.24",
+   "side": "allied",
+   "formation": "505 Abn Rgt",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "INS-0383",
+   "hex": "B4.22",
+   "side": "allied",
+   "formation": "505 Abn Rgt",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "INS-0382",
+   "hex": "B4.17",
+   "side": "allied",
+   "formation": "505 Abn Rgt",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "INS-0415",
+   "hex": "E56.25",
+   "side": "allied",
+   "formation": "101 Abn Div",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "INS-0002",
+   "hex": "A47.08",
+   "side": "german",
+   "formation": "Independent",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "INS-0190",
+   "hex": "A47.05",
+   "side": "german",
+   "formation": "KG Grabner",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "INS-0191",
+   "hex": "A47.05",
+   "side": "german",
+   "formation": "KG Grabner",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "INS-0192",
+   "hex": "A34.07",
+   "side": "german",
+   "formation": "KG Grabner",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "INS-0052",
+   "hex": "A26.05",
+   "side": "german",
+   "formation": "10 SS Pz Div",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "INS-0007",
+   "hex": "A24.01",
+   "side": "german",
+   "formation": "Independent",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "INS-0010",
+   "hex": "B43.33",
+   "side": "german",
+   "formation": "Independent",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "INS-0009",
+   "hex": "B40.19",
+   "side": "german",
+   "formation": "Independent",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "INS-0300",
+   "hex": "B40.21",
+   "side": "german",
+   "formation": "KG Reinhold",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "INS-0301",
+   "hex": "B40.21",
+   "side": "german",
+   "formation": "KG Reinhold",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "INS-0302",
+   "hex": "B40.21",
+   "side": "german",
+   "formation": "KG Reinhold",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "INS-0006",
+   "hex": "B22.32",
+   "side": "german",
+   "formation": "Independent",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "INS-0014",
+   "hex": "E42.21",
+   "side": "german",
+   "formation": "Independent",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "INS-0012",
+   "hex": "E49.32",
+   "side": "german",
+   "formation": "Independent",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "INS-0013",
+   "hex": "E55.25",
+   "side": "german",
+   "formation": "Independent",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "INS-0011",
+   "hex": "E35.17",
+   "side": "german",
+   "formation": "Independent",
+   "stepLoss": false,
+   "dg": false
+  }
+ ],
+ "pendingSetup": [
+  {
+   "side": "allied",
+   "raw": "A48.22: 1 Abn Div Glider & Div Troops LZ/DZ",
+   "reason": "no_unit_groups",
+   "anchorHex": "A48.22"
+  },
+  {
+   "side": "allied",
+   "raw": "A50.31: 4 Para Bde DZ",
+   "reason": "no_unit_groups",
+   "anchorHex": "A50.31"
+  },
+  {
+   "side": "allied",
+   "raw": "A45.05 or A39.11: 1 Pol Abn Bde DZ",
+   "reason": "ambiguous_hexes",
+   "hexes": [
+    "A45.05",
+    "A39.11"
+   ],
+   "groups": []
+  },
+  {
+   "side": "allied",
+   "raw": "B11.17: 505 Abn Rgt DZ",
+   "reason": "no_unit_groups",
+   "anchorHex": "B11.17"
+  },
+  {
+   "side": "allied",
+   "raw": "B2.32: 82 Abn Div Glider & Div Troops LZ/DZ",
+   "reason": "no_unit_groups",
+   "anchorHex": "B2.32"
+  },
+  {
+   "side": "allied",
+   "raw": "E59.30: 101 Abn Div Glider & Div Troops LZ/DZ",
+   "reason": "no_unit_groups",
+   "anchorHex": "E59.30"
+  },
+  {
+   "side": "allied",
+   "raw": "w/i 3 A48.22: 1 CW AL Bde (B/Ssf, D/Ssf CW Glider Co), 1 CW Abn Div (21 CW Para Co, 1 CW Rec Co (-1 step), 9 CW Eng Co), CW Pilot Rgt (all)",
+   "reason": "within_radius",
+   "anchorHex": "A48.22",
+   "within": 3,
+   "groups": [
+    {
+     "formation": "1 CW AL Bde",
+     "units": [
+      "B/Ssf",
+      "D/Ssf CW Glider Co"
+     ],
+     "unit_refs": [
+      {
+       "raw": "B/Ssf",
+       "status": "ok",
+       "ref": "INS-0651",
+       "name": "B/Ssf 1AL",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "D/Ssf CW Glider Co",
+       "status": "ok",
+       "ref": "INS-0653",
+       "name": "D/Ssf 1AL",
+       "basis": "text+numeric"
+      }
+     ]
+    },
+    {
+     "formation": "1 CW Abn Div",
+     "units": [
+      "21 CW Para Co",
+      "1 CW Rec Co (-1 step)",
+      "9 CW Eng Co"
+     ],
+     "unit_refs": [
+      {
+       "raw": "21 CW Para Co",
+       "status": "ok",
+       "ref": "INS-0606",
+       "name": "21  1Abn",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "1 CW Rec Co (-1 step)",
+       "status": "ok",
+       "ref": "INS-0605",
+       "name": "1 Recon 1Abn",
+       "basis": "text+numeric",
+       "step_minus_1": true
+      },
+      {
+       "raw": "9 CW Eng Co",
+       "status": "ok",
+       "ref": "INS-0607",
+       "name": "9 Eng 1Abn",
+       "basis": "text+numeric"
+      }
+     ]
+    },
+    {
+     "formation": "CW Pilot Rgt",
+     "units": [
+      "all"
+     ],
+     "unit_refs": [
+      {
+       "raw": "all",
+       "status": "group_all"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "side": "allied",
+   "raw": "w/i 3 A44.22: 1 Para Bde (1 CW AT Plt), 1 CW AL Bde (A/Bdr, C/Bdr, D/Bdr CW Glider Co, Spt/Bdr CW Weapon Co), 1 CW Abn Div (1 AL CW Arty Bn)",
+   "reason": "within_radius",
+   "anchorHex": "A44.22",
+   "within": 3,
+   "groups": [
+    {
+     "formation": "1 Para Bde",
+     "units": [
+      "1 CW AT Plt"
+     ],
+     "unit_refs": [
+      {
+       "raw": "1 CW AT Plt",
+       "status": "ok",
+       "ref": "INS-0617",
+       "name": "1 AT 1Para",
+       "basis": "text+numeric"
+      }
+     ]
+    },
+    {
+     "formation": "1 CW AL Bde",
+     "units": [
+      "A/Bdr",
+      "C/Bdr",
+      "D/Bdr CW Glider Co",
+      "Spt/Bdr CW Weapon Co"
+     ],
+     "unit_refs": [
+      {
+       "raw": "A/Bdr",
+       "status": "ok",
+       "ref": "INS-0645",
+       "name": "A/Bdr 1AL",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "C/Bdr",
+       "status": "ok",
+       "ref": "INS-0647",
+       "name": "C/Bdr 1AL",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "D/Bdr CW Glider Co",
+       "status": "ok",
+       "ref": "INS-0648",
+       "name": "D/Bdr 1AL",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "Spt/Bdr CW Weapon Co",
+       "status": "ok",
+       "ref": "INS-0649",
+       "name": "Spt/Bdr 1AL",
+       "basis": "text+numeric"
+      }
+     ]
+    },
+    {
+     "formation": "1 CW Abn Div",
+     "units": [
+      "1 AL CW Arty Bn"
+     ],
+     "unit_refs": [
+      {
+       "raw": "1 AL CW Arty Bn",
+       "status": "ok",
+       "ref": "INS-0608",
+       "name": "1AL Arty  1Abn",
+       "basis": "text+numeric"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "side": "allied",
+   "raw": "w/i 3 A50.31: 1 CW AL Bde (A/KSB, B/KSB, C/KSB, D/KSB CW Glider Co, Spt/KSB CW Weapon Co)",
+   "reason": "within_radius",
+   "anchorHex": "A50.31",
+   "within": 3,
+   "groups": [
+    {
+     "formation": "1 CW AL Bde",
+     "units": [
+      "A/KSB",
+      "B/KSB",
+      "C/KSB",
+      "D/KSB CW Glider Co",
+      "Spt/KSB CW Weapon Co"
+     ],
+     "unit_refs": [
+      {
+       "raw": "A/KSB",
+       "status": "ok",
+       "ref": "INS-0640",
+       "name": "A/KSB 1AL",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "B/KSB",
+       "status": "ok",
+       "ref": "INS-0641",
+       "name": "B/KSB 1AL",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "C/KSB",
+       "status": "ok",
+       "ref": "INS-0642",
+       "name": "C/KSB 1AL",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "D/KSB CW Glider Co",
+       "status": "ok",
+       "ref": "INS-0643",
+       "name": "D/KSB 1AL",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "Spt/KSB CW Weapon Co",
+       "status": "ok",
+       "ref": "INS-0644",
+       "name": "Spt/KSB 1AL",
+       "basis": "text+numeric"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "side": "allied",
+   "raw": "w/i 1 A48.12: 1 CW Abn Bde (R/1 (-1 step), S/1, T/1 Abn Co)",
+   "reason": "within_radius",
+   "anchorHex": "A48.12",
+   "within": 1,
+   "groups": [
+    {
+     "formation": "1 CW Abn Bde",
+     "units": [
+      "R/1 (-1 step)",
+      "S/1",
+      "T/1 Abn Co"
+     ],
+     "unit_refs": [
+      {
+       "raw": "R/1 (-1 step)",
+       "status": "ok",
+       "ref": "INS-0619",
+       "name": "R/1 1Para",
+       "basis": "text+numeric",
+       "step_minus_1": true
+      },
+      {
+       "raw": "S/1",
+       "status": "ok",
+       "ref": "INS-0620",
+       "name": "S/1 1Para",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "T/1 Abn Co",
+       "status": "ok",
+       "ref": "INS-0621",
+       "name": "T/1 1Para",
+       "basis": "text+numeric"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "side": "allied",
+   "raw": "w/i 1 A47.13: 1 CW Abn Bde (A/3, B/3 (-1 step) CW Abn Co, 2 CW AT Plt)",
+   "reason": "within_radius",
+   "anchorHex": "A47.13",
+   "within": 1,
+   "groups": [
+    {
+     "formation": "1 CW Abn Bde",
+     "units": [
+      "A/3",
+      "B/3 (-1 step) CW Abn Co",
+      "2 CW AT Plt"
+     ],
+     "unit_refs": [
+      {
+       "raw": "A/3",
+       "status": "ok",
+       "ref": "INS-0625",
+       "name": "A/3 1Para",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "B/3 (-1 step) CW Abn Co",
+       "status": "ok",
+       "ref": "INS-0626",
+       "name": "B/3 1Para",
+       "basis": "text+numeric",
+       "step_minus_1": true
+      },
+      {
+       "raw": "2 CW AT Plt",
+       "status": "ok",
+       "ref": "INS-0618",
+       "name": "2 AT 1Para",
+       "basis": "text+numeric"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "side": "allied",
+   "raw": "w/i 2 A6.06: 504 Abn Rgt (G/3, H/3, I/3 Abn Co)",
+   "reason": "within_radius",
+   "anchorHex": "A6.06",
+   "within": 2,
+   "groups": [
+    {
+     "formation": "504 Abn Rgt",
+     "units": [
+      "G/3",
+      "H/3",
+      "I/3 Abn Co"
+     ],
+     "unit_refs": [
+      {
+       "raw": "G/3",
+       "status": "ok",
+       "ref": "INS-0379",
+       "name": "G/3/504 82Abn",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "H/3",
+       "status": "ok",
+       "ref": "INS-0380",
+       "name": "H/3/504 82Abn",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "I/3 Abn Co",
+       "status": "ok",
+       "ref": "INS-0381",
+       "name": "I/3/504 82Abn",
+       "basis": "text+numeric"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "side": "allied",
+   "raw": "w/i 2 B22.23: 508 Abn Rgt (H/3, I/3 Abn Co)",
+   "reason": "within_radius",
+   "anchorHex": "B22.23",
+   "within": 2,
+   "groups": [
+    {
+     "formation": "508 Abn Rgt",
+     "units": [
+      "H/3",
+      "I/3 Abn Co"
+     ],
+     "unit_refs": [
+      {
+       "raw": "H/3",
+       "status": "ok",
+       "ref": "INS-0398",
+       "name": "H/3/508 82Abn",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "I/3 Abn Co",
+       "status": "ok",
+       "ref": "INS-0399",
+       "name": "I/3/508 82Abn",
+       "basis": "text+numeric"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "side": "allied",
+   "raw": "w/i 2 B19.31: 508 Abn Rgt (A/1 (-1 step), B/1, C/1 Abn Co)",
+   "reason": "within_radius",
+   "anchorHex": "B19.31",
+   "within": 2,
+   "groups": [
+    {
+     "formation": "508 Abn Rgt",
+     "units": [
+      "A/1 (-1 step)",
+      "B/1",
+      "C/1 Abn Co"
+     ],
+     "unit_refs": [
+      {
+       "raw": "A/1 (-1 step)",
+       "status": "ok",
+       "ref": "INS-0391",
+       "name": "A/1/508 82Abn",
+       "basis": "text+numeric",
+       "step_minus_1": true
+      },
+      {
+       "raw": "B/1",
+       "status": "ok",
+       "ref": "INS-0392",
+       "name": "B/1/508 82Abn",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "C/1 Abn Co",
+       "status": "ok",
+       "ref": "INS-0393",
+       "name": "C/1/508 82Abn",
+       "basis": "text+numeric"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "side": "allied",
+   "raw": "w/i 1 B11.33: 508 Abn Rgt (F/2, E/2 Abn Co)",
+   "reason": "within_radius",
+   "anchorHex": "B11.33",
+   "within": 1,
+   "groups": [
+    {
+     "formation": "508 Abn Rgt",
+     "units": [
+      "F/2",
+      "E/2 Abn Co"
+     ],
+     "unit_refs": [
+      {
+       "raw": "F/2",
+       "status": "ok",
+       "ref": "INS-0396",
+       "name": "F/2/508 82Abn",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "E/2 Abn Co",
+       "status": "ok",
+       "ref": "INS-0395",
+       "name": "E/2/508 82Abn",
+       "basis": "text+numeric"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "side": "allied",
+   "raw": "w/i 2 B13.21: 82 Abn Div (A/80 AT Co, B/307, D/307 Eng Co, 376 Arty Bn)",
+   "reason": "within_radius",
+   "anchorHex": "B13.21",
+   "within": 2,
+   "groups": [
+    {
+     "formation": "82 Abn Div",
+     "units": [
+      "A/80 AT Co",
+      "B/307",
+      "D/307 Eng Co",
+      "376 Arty Bn"
+     ],
+     "unit_refs": [
+      {
+       "raw": "A/80 AT Co",
+       "status": "ok",
+       "ref": "INS-0363",
+       "name": "A/80 AT 82Abn",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "B/307",
+       "status": "ok",
+       "ref": "INS-0360",
+       "name": "B/307 Eng 82Abn",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "D/307 Eng Co",
+       "status": "ok",
+       "ref": "INS-0362",
+       "name": "D/307 Eng 82Abn",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "376 Arty Bn",
+       "status": "ok",
+       "ref": "INS-0371",
+       "name": "376 FA 82Abn",
+       "basis": "text+numeric"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "side": "allied",
+   "raw": "w/i 3 B11.17: 505 Abn Rgt (G/3, H/3, I/3 Abn Co)",
+   "reason": "within_radius",
+   "anchorHex": "B11.17",
+   "within": 3,
+   "groups": [
+    {
+     "formation": "505 Abn Rgt",
+     "units": [
+      "G/3",
+      "H/3",
+      "I/3 Abn Co"
+     ],
+     "unit_refs": [
+      {
+       "raw": "G/3",
+       "status": "ok",
+       "ref": "INS-0388",
+       "name": "G/3/505 82Abn",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "H/3",
+       "status": "ok",
+       "ref": "INS-0389",
+       "name": "H/3/505 82Abn",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "I/3 Abn Co",
+       "status": "ok",
+       "ref": "INS-0390",
+       "name": "I/3/505 82Abn",
+       "basis": "text+numeric"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "side": "allied",
+   "raw": "w/i 2 B11.25: 505 Abn Rgt (D/2, E/2, F/2 Abn Co)",
+   "reason": "within_radius",
+   "anchorHex": "B11.25",
+   "within": 2,
+   "groups": [
+    {
+     "formation": "505 Abn Rgt",
+     "units": [
+      "D/2",
+      "E/2",
+      "F/2 Abn Co"
+     ],
+     "unit_refs": [
+      {
+       "raw": "D/2",
+       "status": "ok",
+       "ref": "INS-0385",
+       "name": "D/2/505 82Abn",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "E/2",
+       "status": "ok",
+       "ref": "INS-0386",
+       "name": "E/2/505 82Abn",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "F/2 Abn Co",
+       "status": "ok",
+       "ref": "INS-0387",
+       "name": "F/2/505 82Abn",
+       "basis": "text+numeric"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "side": "allied",
+   "raw": "w/i 2 C60.05: 504 Abn Rgt (D/2, E/2, F/2 Abn Co)",
+   "reason": "within_radius",
+   "anchorHex": "C60.05",
+   "within": 2,
+   "groups": [
+    {
+     "formation": "504 Abn Rgt",
+     "units": [
+      "D/2",
+      "E/2",
+      "F/2 Abn Co"
+     ],
+     "unit_refs": [
+      {
+       "raw": "D/2",
+       "status": "ok",
+       "ref": "INS-0376",
+       "name": "D/2/504 82Abn",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "E/2",
+       "status": "ok",
+       "ref": "INS-0377",
+       "name": "E/2/504 82Abn",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "F/2 Abn Co",
+       "status": "ok",
+       "ref": "INS-0378",
+       "name": "F/2/504 82Abn",
+       "basis": "text+numeric"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "side": "allied",
+   "raw": "w/i 6 C18.12: 501 Abn Rgt (A/1, B/1, C/1, D/2, E/2, F/2, G/3, H/3, I/3 (-1 step) Abn Co)",
+   "reason": "within_radius",
+   "anchorHex": "C18.12",
+   "within": 6,
+   "groups": [
+    {
+     "formation": "501 Abn Rgt",
+     "units": [
+      "A/1",
+      "B/1",
+      "C/1",
+      "D/2",
+      "E/2",
+      "F/2",
+      "G/3",
+      "H/3",
+      "I/3 (-1 step) Abn Co"
+     ],
+     "unit_refs": [
+      {
+       "raw": "A/1",
+       "status": "ok",
+       "ref": "INS-0422",
+       "name": "A/1/501 101Abn",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "B/1",
+       "status": "ok",
+       "ref": "INS-0423",
+       "name": "B/1/501 101Abn",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "C/1",
+       "status": "ok",
+       "ref": "INS-0424",
+       "name": "C/1/501 101Abn",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "D/2",
+       "status": "ok",
+       "ref": "INS-0425",
+       "name": "D/2/501 101Abn",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "E/2",
+       "status": "ok",
+       "ref": "INS-0426",
+       "name": "E/2/501 101Abn",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "F/2",
+       "status": "ok",
+       "ref": "INS-0427",
+       "name": "F/2/501 101Abn",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "G/3",
+       "status": "ok",
+       "ref": "INS-0428",
+       "name": "G/3/501 101Abn",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "H/3",
+       "status": "ok",
+       "ref": "INS-0429",
+       "name": "H/3/501 101Abn",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "I/3 (-1 step) Abn Co",
+       "status": "ok",
+       "ref": "INS-0430",
+       "name": "I/3/501 101Abn",
+       "basis": "text+numeric",
+       "step_minus_1": true
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "side": "allied",
+   "raw": "w/i 2 C3.16: 502 Abn Rgt (A/1, B/1, C/1 Abn Co)",
+   "reason": "within_radius",
+   "anchorHex": "C3.16",
+   "within": 2,
+   "groups": [
+    {
+     "formation": "502 Abn Rgt",
+     "units": [
+      "A/1",
+      "B/1",
+      "C/1 Abn Co"
+     ],
+     "unit_refs": [
+      {
+       "raw": "A/1",
+       "status": "ok",
+       "ref": "INS-0431",
+       "name": "A/1/502 101Abn",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "B/1",
+       "status": "ok",
+       "ref": "INS-0432",
+       "name": "B/1/502 101Abn",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "C/1 Abn Co",
+       "status": "ok",
+       "ref": "INS-0433",
+       "name": "C1/502 101Abn",
+       "basis": "text+numeric"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "side": "allied",
+   "raw": "w/i 2 E60.31: 502 Abn Rgt (D/2, E/2, F/2 Abn Co)",
+   "reason": "within_radius",
+   "anchorHex": "E60.31",
+   "within": 2,
+   "groups": [
+    {
+     "formation": "502 Abn Rgt",
+     "units": [
+      "D/2",
+      "E/2",
+      "F/2 Abn Co"
+     ],
+     "unit_refs": [
+      {
+       "raw": "D/2",
+       "status": "ok",
+       "ref": "INS-0434",
+       "name": "D/2/502 101Abn",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "E/2",
+       "status": "ok",
+       "ref": "INS-0435",
+       "name": "E/2/502 101Abn",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "F/2 Abn Co",
+       "status": "ok",
+       "ref": "INS-0436",
+       "name": "F/2/502 101Abn",
+       "basis": "text+numeric"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "side": "allied",
+   "raw": "w/i 1 E52.32: 502 Abn Rgt (G/3, H/3 (-1 step) , I/3 Abn Co)",
+   "reason": "within_radius",
+   "anchorHex": "E52.32",
+   "within": 1,
+   "groups": [
+    {
+     "formation": "502 Abn Rgt",
+     "units": [
+      "G/3",
+      "H/3 (-1 step)",
+      "I/3 Abn Co"
+     ],
+     "unit_refs": [
+      {
+       "raw": "G/3",
+       "status": "ok",
+       "ref": "INS-0437",
+       "name": "G/3/502 101Abn",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "H/3 (-1 step)",
+       "status": "ok",
+       "ref": "INS-0438",
+       "name": "H/3/502 101Abn",
+       "basis": "text+numeric",
+       "step_minus_1": true
+      },
+      {
+       "raw": "I/3 Abn Co",
+       "status": "ok",
+       "ref": "INS-0439",
+       "name": "I/3/502 101Abn",
+       "basis": "text+numeric"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "side": "allied",
+   "raw": "w/i 4 E56.25 north of the Wilhelminakanaal: 506 Abn Rgt (all)",
+   "reason": "within_radius",
+   "anchorHex": "E56.25",
+   "within": 4,
+   "groups": [
+    {
+     "formation": "506 Abn Rgt",
+     "units": [
+      "all"
+     ],
+     "unit_refs": [
+      {
+       "raw": "all",
+       "status": "group_all"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "side": "allied",
+   "raw": "w/i 2 on road E21.15: Gds Arm Div (A/2 HHC, B/2 HHC, C/2 HHC, D/2 HHC CW Arm Car Co)",
+   "reason": "within_radius",
+   "anchorHex": "E21.15",
+   "within": 2,
+   "groups": [
+    {
+     "formation": "Gds Arm Div",
+     "units": [
+      "A/2 HHC",
+      "B/2 HHC",
+      "C/2 HHC",
+      "D/2 HHC CW Arm Car Co"
+     ],
+     "unit_refs": [
+      {
+       "raw": "A/2 HHC",
+       "status": "ok",
+       "ref": "INS-0520",
+       "name": "A/2HHC Gds",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "B/2 HHC",
+       "status": "ok",
+       "ref": "INS-0521",
+       "name": "B/2HHC Gds",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "C/2 HHC",
+       "status": "ok",
+       "ref": "INS-0522",
+       "name": "C/2HHC Gds",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "D/2 HHC CW Arm Car Co",
+       "status": "ok",
+       "ref": "INS-0523",
+       "name": "D/2HHC Gds",
+       "basis": "text+numeric"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "side": "allied",
+   "raw": "w/i 4 on road E14.15: Irish Gds Bde (Recce, 1/2 (-1 step), 2/2, 3/2 CW Arm Co, 1/3, 2/3, 4/3 CW Inf Co, Spt/3 CW Mortar Co)",
+   "reason": "within_radius",
+   "anchorHex": "E14.15",
+   "within": 4,
+   "groups": [
+    {
+     "formation": "Irish Gds Bde",
+     "units": [
+      "Recce",
+      "1/2 (-1 step)",
+      "2/2",
+      "3/2 CW Arm Co",
+      "1/3",
+      "2/3",
+      "4/3 CW Inf Co",
+      "Spt/3 CW Mortar Co"
+     ],
+     "unit_refs": [
+      {
+       "raw": "Recce",
+       "status": "ok",
+       "ref": "INS-0506",
+       "name": "Recce Irish",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "1/2 (-1 step)",
+       "status": "ok",
+       "ref": "INS-0507",
+       "name": "1/2 Irish",
+       "basis": "text+numeric",
+       "step_minus_1": true
+      },
+      {
+       "raw": "2/2",
+       "status": "ok",
+       "ref": "INS-0508",
+       "name": "2/2 Irish",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "3/2 CW Arm Co",
+       "status": "ok",
+       "ref": "INS-0509",
+       "name": "3/2 Irish",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "1/3",
+       "status": "ok",
+       "ref": "INS-0502",
+       "name": "1/3 Irish",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "2/3",
+       "status": "ok",
+       "ref": "INS-0503",
+       "name": "2/3 Irish",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "4/3 CW Inf Co",
+       "status": "ok",
+       "ref": "INS-0504",
+       "name": "4/3 Irish",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "Spt/3 CW Mortar Co",
+       "status": "ok",
+       "ref": "INS-0505",
+       "name": "Spt/3 Irish",
+       "basis": "text+numeric"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "side": "allied",
+   "raw": "w/i 4 on road E5.15: Gren Gds Bde (Recce, 1/2, 2/2, 3/2 CW Arm Co, Kings/1, 2/1, 3/1, 4/1 CW Mech Inf Co, Spt/1 CW Arm Mortar Co)",
+   "reason": "within_radius",
+   "anchorHex": "E5.15",
+   "within": 4,
+   "groups": [
+    {
+     "formation": "Gren Gds Bde",
+     "units": [
+      "Recce",
+      "1/2",
+      "2/2",
+      "3/2 CW Arm Co",
+      "Kings/1",
+      "2/1",
+      "3/1",
+      "4/1 CW Mech Inf Co",
+      "Spt/1 CW Arm Mortar Co"
+     ],
+     "unit_refs": [
+      {
+       "raw": "Recce",
+       "status": "ok",
+       "ref": "INS-0501",
+       "name": "Recce Gren",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "1/2",
+       "status": "ok",
+       "ref": "INS-0498",
+       "name": "1/2 Gren",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "2/2",
+       "status": "ok",
+       "ref": "INS-0499",
+       "name": "2/2 Gren",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "3/2 CW Arm Co",
+       "status": "ok",
+       "ref": "INS-0500",
+       "name": "3/2 Gren",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "Kings/1",
+       "status": "ok",
+       "ref": "INS-0493",
+       "name": "Kings/1 Gren",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "2/1",
+       "status": "ok",
+       "ref": "INS-0494",
+       "name": "2/1 Gren",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "3/1",
+       "status": "ok",
+       "ref": "INS-0495",
+       "name": "3/1 Gren",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "4/1 CW Mech Inf Co",
+       "status": "ok",
+       "ref": "INS-0496",
+       "name": "4/1 Gren",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "Spt/1 CW Arm Mortar Co",
+       "status": "ok",
+       "ref": "INS-0497",
+       "name": "Spt/1 Gren",
+       "basis": "text+numeric"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "side": "german",
+   "raw": "w/i 1 A52.04: KG Brink (1/Aufk SS Pz Rec Co, 2/Aufk SS PG Co, 5/Aufk SS Arm Inf Gun Co)",
+   "reason": "within_radius",
+   "anchorHex": "A52.04",
+   "within": 1,
+   "groups": [
+    {
+     "formation": "KG Brink",
+     "units": [
+      "1/Aufk SS Pz Rec Co",
+      "2/Aufk SS PG Co",
+      "5/Aufk SS Arm Inf Gun Co"
+     ],
+     "unit_refs": [
+      {
+       "raw": "1/Aufk SS Pz Rec Co",
+       "status": "ok",
+       "ref": "INS-0141",
+       "name": "1/Aufk KG Brink",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "2/Aufk SS PG Co",
+       "status": "ok",
+       "ref": "INS-0142",
+       "name": "2/Aufk KG Brink",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "5/Aufk SS Arm Inf Gun Co",
+       "status": "ok",
+       "ref": "INS-0143",
+       "name": "5 Aufk Wpn KG Brink",
+       "basis": "text+numeric"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "side": "german",
+   "raw": "w/i 1 A50.07: KG Spindler (1/Arty, 2/Arty SS Crew Co, Moeller SS Pio Co), KG Harder (7/Pz SS, 8/Pz SS Crew Co, Wirk/Pz Crew Co)",
+   "reason": "within_radius",
+   "anchorHex": "A50.07",
+   "within": 1,
+   "groups": [
+    {
+     "formation": "KG Spindler",
+     "units": [
+      "1/Arty",
+      "2/Arty SS Crew Co",
+      "Moeller SS Pio Co"
+     ],
+     "unit_refs": [
+      {
+       "raw": "1/Arty",
+       "status": "ok",
+       "ref": "INS-0320",
+       "name": "1/Arty Crew Spindler",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "2/Arty SS Crew Co",
+       "status": "ok",
+       "ref": "INS-0321",
+       "name": "2/Arty Crew Spindler",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "Moeller SS Pio Co",
+       "status": "ok",
+       "ref": "INS-0319",
+       "name": "Moeller Pio Spindler",
+       "basis": "text+numeric"
+      }
+     ]
+    },
+    {
+     "formation": "KG Harder",
+     "units": [
+      "7/Pz SS",
+      "8/Pz SS Crew Co",
+      "Wirk/Pz Crew Co"
+     ],
+     "unit_refs": [
+      {
+       "raw": "7/Pz SS",
+       "status": "ok",
+       "ref": "INS-0204",
+       "name": "7Pz Crew Harder",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "8/Pz SS Crew Co",
+       "status": "ok",
+       "ref": "INS-0205",
+       "name": "8Pz Crew Harder",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "Wirk/Pz Crew Co",
+       "status": "ok",
+       "ref": "INS-0206",
+       "name": "Wirk Pz Crew Harder",
+       "basis": "text+numeric"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "side": "german",
+   "raw": "w/i 1 A51.10: KG Spindler (1/Gropp SS Pz Flak Plt, 2/Gropp SS Flak Plt)",
+   "reason": "within_radius",
+   "anchorHex": "A51.10",
+   "within": 1,
+   "groups": [
+    {
+     "formation": "KG Spindler",
+     "units": [
+      "1/Gropp SS Pz Flak Plt",
+      "2/Gropp SS Flak Plt"
+     ],
+     "unit_refs": [
+      {
+       "raw": "1/Gropp SS Pz Flak Plt",
+       "status": "ok",
+       "ref": "INS-0317",
+       "name": "1/Gropp FlkPz Spindler",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "2/Gropp SS Flak Plt",
+       "status": "ok",
+       "ref": "INS-0318",
+       "name": "2/Gropp Flk Spindler",
+       "basis": "text+numeric"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "side": "german",
+   "raw": "w/i 1 A51.11: KG Spindler (1/20, 2/20 SS Inf Co)",
+   "reason": "within_radius",
+   "anchorHex": "A51.11",
+   "within": 1,
+   "groups": [
+    {
+     "formation": "KG Spindler",
+     "units": [
+      "1/20",
+      "2/20 SS Inf Co"
+     ],
+     "unit_refs": [
+      {
+       "raw": "1/20",
+       "status": "ok",
+       "ref": "INS-0324",
+       "name": "1/20 Spindler",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "2/20 SS Inf Co",
+       "status": "ok",
+       "ref": "INS-0325",
+       "name": "2/20 Spindler",
+       "basis": "text+numeric"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "side": "german",
+   "raw": "w/i 2 A52.11: KG vAllwdn (1/PJ SS Crew Co, 2/PJ SS Sup Co, 3/PJ SS Nav Co)",
+   "reason": "within_radius",
+   "anchorHex": "A52.11",
+   "within": 2,
+   "groups": [
+    {
+     "formation": "KG vAllwdn",
+     "units": [
+      "1/PJ SS Crew Co",
+      "2/PJ SS Sup Co",
+      "3/PJ SS Nav Co"
+     ],
+     "unit_refs": [
+      {
+       "raw": "1/PJ SS Crew Co",
+       "status": "ok",
+       "ref": "INS-0352",
+       "name": "1/PJ Crew vAllwdn",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "2/PJ SS Sup Co",
+       "status": "ok",
+       "ref": "INS-0353",
+       "name": "2 /PJ Sup vAllwdn",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "3/PJ SS Nav Co",
+       "status": "ok",
+       "ref": "INS-0354",
+       "name": "3/PJ Naval vAllwdn",
+       "basis": "text+numeric"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "side": "german",
+   "raw": "w/i 2 A57.15: KG Krafft (2/16, 4/16, 9/16 SS Tng Co, Weber LW Gar Co), Independent (1/688 LW Flak Plt)",
+   "reason": "within_radius",
+   "anchorHex": "A57.15",
+   "within": 2,
+   "groups": [
+    {
+     "formation": "KG Krafft",
+     "units": [
+      "2/16",
+      "4/16",
+      "9/16 SS Tng Co",
+      "Weber LW Gar Co"
+     ],
+     "unit_refs": [
+      {
+       "raw": "2/16",
+       "status": "ok",
+       "ref": "INS-0289",
+       "name": "2/16 Tng, Krafft",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "4/16",
+       "status": "ok",
+       "ref": "INS-0290",
+       "name": "4/16 Tng, Krafft",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "9/16 SS Tng Co",
+       "status": "ok",
+       "ref": "INS-0291",
+       "name": "9/16 Tng, Krafft",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "Weber LW Gar Co",
+       "status": "ok",
+       "ref": "INS-0287",
+       "name": "Weber Gar, Krafft",
+       "basis": "text+numeric"
+      }
+     ]
+    },
+    {
+     "formation": "Independent",
+     "units": [
+      "1/688 LW Flak Plt"
+     ],
+     "unit_refs": [
+      {
+       "raw": "1/688 LW Flak Plt",
+       "status": "ok",
+       "ref": "INS-0008",
+       "name": "1/688 Flak Bty",
+       "basis": "text+numeric"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "side": "german",
+   "raw": "w/i 2 A48.35: 3 Wach Bn (1, 3, 4, 5, 6 SS Wach Co)",
+   "reason": "within_radius",
+   "anchorHex": "A48.35",
+   "within": 2,
+   "groups": [
+    {
+     "formation": "3 Wach Bn",
+     "units": [
+      "1",
+      "3",
+      "4",
+      "5",
+      "6 SS Wach Co"
+     ],
+     "unit_refs": [
+      {
+       "raw": "1",
+       "status": "ok",
+       "ref": "INS-0021",
+       "name": "1/3Wach",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "3",
+       "status": "ok",
+       "ref": "INS-0022",
+       "name": "3/3Wach",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "4",
+       "status": "ok",
+       "ref": "INS-0023",
+       "name": "4/3Wach",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "5",
+       "status": "ok",
+       "ref": "INS-0024",
+       "name": "5/3Wach",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "6 SS Wach Co",
+       "status": "ok",
+       "ref": "INS-0025",
+       "name": "6/3Wach",
+       "basis": "text+numeric"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "side": "german",
+   "raw": "w/i 1 A44.35: von Tettau Div (7/Lab SS Tng Co)",
+   "reason": "within_radius",
+   "anchorHex": "A44.35",
+   "within": 1,
+   "groups": [
+    {
+     "formation": "von Tettau Div",
+     "units": [
+      "7/Lab SS Tng Co"
+     ],
+     "unit_refs": [
+      {
+       "raw": "7/Lab SS Tng Co",
+       "status": "ok",
+       "ref": "INS-0334",
+       "name": "7/Lab Tng Tettau",
+       "basis": "text+numeric"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "side": "german",
+   "raw": "w/i 3 A39.32: 184 Arty Rgt (1, 2, 3 Crew Co)",
+   "reason": "within_radius",
+   "anchorHex": "A39.32",
+   "within": 3,
+   "groups": [
+    {
+     "formation": "184 Arty Rgt",
+     "units": [
+      "1",
+      "2",
+      "3 Crew Co"
+     ],
+     "unit_refs": [
+      {
+       "raw": "1",
+       "status": "ok",
+       "ref": "INS-0116",
+       "name": "1 Crew 184 Arty",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "2",
+       "status": "ok",
+       "ref": "INS-0117",
+       "name": "2 Crew 184 Arty",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "3 Crew Co",
+       "status": "ok",
+       "ref": "INS-0118",
+       "name": "3 Crew 184 Arty",
+       "basis": "text+numeric"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "side": "german",
+   "raw": "w/i 1 A44.06: 14 Sst Bn (2, 3 Sst Co)",
+   "reason": "within_radius",
+   "anchorHex": "A44.06",
+   "within": 1,
+   "groups": [
+    {
+     "formation": "14 Sst Bn",
+     "units": [
+      "2",
+      "3 Sst Co"
+     ],
+     "unit_refs": [
+      {
+       "raw": "2",
+       "status": "ok",
+       "ref": "INS-0053",
+       "name": "2 / 14 Schiff s.t.",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "3 Sst Co",
+       "status": "ok",
+       "ref": "INS-0054",
+       "name": "3 / 14 Schiff s.t.",
+       "basis": "text+numeric"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "side": "german",
+   "raw": "w/i 3 A56.03: Independent (2/371 Flak Plt, 4/310 Flak Co), 9 SS Pz Div (RAD Inf Bn)",
+   "reason": "within_radius",
+   "anchorHex": "A56.03",
+   "within": 3,
+   "groups": [
+    {
+     "formation": "Independent",
+     "units": [
+      "2/371 Flak Plt",
+      "4/310 Flak Co"
+     ],
+     "unit_refs": [
+      {
+       "raw": "2/371 Flak Plt",
+       "status": "ok",
+       "ref": "INS-0003",
+       "name": "2 / 371Flak Bty",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "4/310 Flak Co",
+       "status": "ok",
+       "ref": "INS-0001",
+       "name": "4 / 310 Flak Bty",
+       "basis": "text+numeric"
+      }
+     ]
+    },
+    {
+     "formation": "9 SS Pz Div",
+     "units": [
+      "RAD Inf Bn"
+     ],
+     "unit_refs": [
+      {
+       "raw": "RAD Inf Bn",
+       "status": "ok",
+       "ref": "INS-0038",
+       "name": "RAD / 9SS",
+       "basis": "text+numeric"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "side": "german",
+   "raw": "w/i 3 A33.30: 14 Sst Bn (6 Sst Co)",
+   "reason": "within_radius",
+   "anchorHex": "A33.30",
+   "within": 3,
+   "groups": [
+    {
+     "formation": "14 Sst Bn",
+     "units": [
+      "6 Sst Co"
+     ],
+     "unit_refs": [
+      {
+       "raw": "6 Sst Co",
+       "status": "ok",
+       "ref": "INS-0057",
+       "name": "6 / 14 Schiff s.t.",
+       "basis": "text+numeric"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "side": "german",
+   "raw": "w/i 1 A25.02: 6 Erz Bn (1, 2, 3 Erz Co)",
+   "reason": "within_radius",
+   "anchorHex": "A25.02",
+   "within": 1,
+   "groups": [
+    {
+     "formation": "6 Erz Bn",
+     "units": [
+      "1",
+      "2",
+      "3 Erz Co"
+     ],
+     "unit_refs": [
+      {
+       "raw": "1",
+       "status": "ok",
+       "ref": "INS-0026",
+       "name": "1 Erz / 6 Erz",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "2",
+       "status": "ok",
+       "ref": "INS-0027",
+       "name": "2 Erz / 6 Erz",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "3 Erz Co",
+       "status": "ok",
+       "ref": "INS-0028",
+       "name": "3 Erz / 6 Erz",
+       "basis": "text+numeric"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "side": "german",
+   "raw": "w/i 1 A15.02: KG Henke (434 Pio Co), 6 Erz Bn (4 Erz Co), 14 Sst Bn (4, 5 Sst Co)",
+   "reason": "within_radius",
+   "anchorHex": "A15.02",
+   "within": 1,
+   "groups": [
+    {
+     "formation": "KG Henke",
+     "units": [
+      "434 Pio Co"
+     ],
+     "unit_refs": [
+      {
+       "raw": "434 Pio Co",
+       "status": "ok",
+       "ref": "INS-0235",
+       "name": "434 Pio Henke",
+       "basis": "text+numeric"
+      }
+     ]
+    },
+    {
+     "formation": "6 Erz Bn",
+     "units": [
+      "4 Erz Co"
+     ],
+     "unit_refs": [
+      {
+       "raw": "4 Erz Co",
+       "status": "ok",
+       "ref": "INS-0029",
+       "name": "4 Erz / 6 Erz",
+       "basis": "text+numeric"
+      }
+     ]
+    },
+    {
+     "formation": "14 Sst Bn",
+     "units": [
+      "4",
+      "5 Sst Co"
+     ],
+     "unit_refs": [
+      {
+       "raw": "4",
+       "status": "ok",
+       "ref": "INS-0055",
+       "name": "4 / 14 Schiff s.t.",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "5 Sst Co",
+       "status": "ok",
+       "ref": "INS-0056",
+       "name": "5 / 14 Schiff s.t.",
+       "basis": "text+numeric"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "side": "german",
+   "raw": "w/i 6 B22.33: Independent (4/572 LW Flak Co), KG Henke (Ahlbn, Melitz, Runge LW Sch Co)",
+   "reason": "within_radius",
+   "anchorHex": "B22.33",
+   "within": 6,
+   "groups": [
+    {
+     "formation": "Independent",
+     "units": [
+      "4/572 LW Flak Co"
+     ],
+     "unit_refs": [
+      {
+       "raw": "4/572 LW Flak Co",
+       "status": "ok",
+       "ref": "INS-0005",
+       "name": "4 / 572 Flak Bty",
+       "basis": "text+numeric"
+      }
+     ]
+    },
+    {
+     "formation": "KG Henke",
+     "units": [
+      "Ahlbn",
+      "Melitz",
+      "Runge LW Sch Co"
+     ],
+     "unit_refs": [
+      {
+       "raw": "Ahlbn",
+       "status": "ok",
+       "ref": "INS-0237",
+       "name": "Ahlborn Sch Henke",
+       "basis": "override"
+      },
+      {
+       "raw": "Melitz",
+       "status": "ok",
+       "ref": "INS-0238",
+       "name": "Melitz Sch Henke",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "Runge LW Sch Co",
+       "status": "ok",
+       "ref": "INS-0236",
+       "name": "Runge Sch Henke",
+       "basis": "text+numeric"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "side": "german",
+   "raw": "w/i 2 B24.19: KG Jenkel (RAD Inf Bn, KM Kriegsmarine Marine Co, Jenkel LW Crew Co, FJ LW Arty Bn(-), Heer Arty Bn (-))",
+   "reason": "within_radius",
+   "anchorHex": "B24.19",
+   "within": 2,
+   "groups": [
+    {
+     "formation": "KG Jenkel",
+     "units": [
+      "RAD Inf Bn",
+      "KM Kriegsmarine Marine Co",
+      "Jenkel LW Crew Co",
+      "FJ LW Arty Bn(-)",
+      "Heer Arty Bn (-)"
+     ],
+     "unit_refs": [
+      {
+       "raw": "RAD Inf Bn",
+       "status": "ok",
+       "ref": "INS-0257",
+       "name": "RAD Jenkel",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "KM Kriegsmarine Marine Co",
+       "status": "ok",
+       "ref": "INS-0255",
+       "name": "KriegsMarine Jenkel",
+       "basis": "override"
+      },
+      {
+       "raw": "Jenkel LW Crew Co",
+       "status": "ok",
+       "ref": "INS-0256",
+       "name": "Jenkel/Jenkel",
+       "basis": "override"
+      },
+      {
+       "raw": "FJ LW Arty Bn(-)",
+       "status": "ok",
+       "ref": "INS-0258",
+       "name": "FJ Arty Jenkel",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "Heer Arty Bn (-)",
+       "status": "ok",
+       "ref": "INS-0259",
+       "name": "Heer Arty Jenkel",
+       "basis": "text+numeric"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "side": "german",
+   "raw": "w/i 1 C20.20: KG Dewald (1/Tuch (-1 step), 2/Tuch (-1 step), 3/Tuch LW FJ Co, 4/Tuch Abn Mortar Co)",
+   "reason": "within_radius",
+   "anchorHex": "C20.20",
+   "within": 1,
+   "groups": [
+    {
+     "formation": "KG Dewald",
+     "units": [
+      "1/Tuch (-1 step)",
+      "2/Tuch (-1 step)",
+      "3/Tuch LW FJ Co",
+      "4/Tuch Abn Mortar Co"
+     ],
+     "unit_refs": [
+      {
+       "raw": "1/Tuch (-1 step)",
+       "status": "ok",
+       "ref": "INS-0164",
+       "name": "1/Tuch Dewald",
+       "basis": "text+numeric",
+       "step_minus_1": true
+      },
+      {
+       "raw": "2/Tuch (-1 step)",
+       "status": "ok",
+       "ref": "INS-0165",
+       "name": "2/Tuch Dewald",
+       "basis": "text+numeric",
+       "step_minus_1": true
+      },
+      {
+       "raw": "3/Tuch LW FJ Co",
+       "status": "ok",
+       "ref": "INS-0166",
+       "name": "3/Tuch Dewald",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "4/Tuch Abn Mortar Co",
+       "status": "ok",
+       "ref": "INS-0167",
+       "name": "4/Tuch Dewald",
+       "basis": "text+numeric"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "side": "german",
+   "raw": "w/i 1 E49.35: Klemm Inf Rgt (1/I, 2/I, 5/II, 6/II Inf Co)",
+   "reason": "within_radius",
+   "anchorHex": "E49.35",
+   "within": 1,
+   "groups": [
+    {
+     "formation": "Klemm Inf Rgt",
+     "units": [
+      "1/I",
+      "2/I",
+      "5/II",
+      "6/II Inf Co"
+     ],
+     "unit_refs": [
+      {
+       "raw": "1/I",
+       "status": "ok",
+       "ref": "INS-0263",
+       "name": "1/I Klemm",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "2/I",
+       "status": "ok",
+       "ref": "INS-0264",
+       "name": "2/I Klemm",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "5/II",
+       "status": "ok",
+       "ref": "INS-0266",
+       "name": "5/II Klemm",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "6/II Inf Co",
+       "status": "ok",
+       "ref": "INS-0267",
+       "name": "6/II Klemm",
+       "basis": "text+numeric"
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "duplicateSetupRefs": [],
+ "reinforcements": [
+  {
+   "label": "Reinforcements:",
+   "paragraphs": []
+  },
+  {
+   "label": "Reinforcements:",
+   "paragraphs": [
+    "Use the German Order of Arrival for those units that are not already setup. Note that KG Grabner (1/Aufk SS Pz Rec Co, 3/Aufk SS PG Co, 5/Aufk SS Pz Inf Gun Co) is already setup on the map and hence does not enter as a reinforcement on turn 2."
+   ]
+  },
+  {
+   "label": "In addition:",
+   "paragraphs": [
+    "Turn Entry Area Units 10 L KG Heinke (5/Rich, 6/Rich (-1 step), 5/Seg SS Inf Co, 8/ Rich SS Mortar Co, Roestel SS Co (-1 step), 3/10 SS Pio Co, Krause SS Arm Arty Bn)"
+   ]
+  }
+ ],
+ "reinforcementTable": {
+  "allies": [],
+  "germans": [
+   {
+    "turn": 10,
+    "entry_area": "L",
+    "units_raw": "KG Heinke (5/Rich, 6/Rich (-1 step), 5/Seg SS Inf Co, 8/Rich SS Mortar Co, Roestel SS Co (-1 step), 3/10 SS Pio Co, Krause SS Arm Arty Bn)",
+    "groups": [
+     {
+      "formation": "KG Heinke",
+      "units": [
+       "5/Rich",
+       "6/Rich (-1 step)",
+       "5/Seg SS Inf Co",
+       "8/Rich SS Mortar Co",
+       "Roestel SS Co (-1 step)",
+       "3/10 SS Pio Co",
+       "Krause SS Arm Arty Bn"
+      ],
+      "unit_refs": [
+       {
+        "raw": "5/Rich",
+        "status": "ok",
+        "ref": "INS-0232",
+        "name": "5/Richter Heinke"
+       },
+       {
+        "raw": "6/Rich (-1 step)",
+        "status": "ok",
+        "ref": "INS-0233",
+        "name": "6/Richter Heinke"
+       },
+       {
+        "raw": "5/Seg SS Inf Co",
+        "status": "ok",
+        "ref": "INS-0229",
+        "name": "5/Segler Heinke"
+       },
+       {
+        "raw": "8/Rich SS Mortar Co",
+        "status": "ok",
+        "ref": "INS-0234",
+        "name": "8 Wpns Richter Heinke"
+       },
+       {
+        "raw": "Roestel SS Co (-1 step)",
+        "status": "ok",
+        "ref": "INS-0228",
+        "name": "Roestel JgPz Heinke"
+       },
+       {
+        "raw": "3/10 SS Pio Co",
+        "status": "ok",
+        "ref": "INS-0226",
+        "name": "3/10 Pio Heinke"
+       },
+       {
+        "raw": "Krause SS Arm Arty Bn",
+        "status": "ok",
+        "ref": "INS-0227",
+        "name": "Krause Arty Heinke"
+       }
+      ]
+     }
+    ],
+    "counter_count": 7,
+    "status": "7 枚",
+    "source": "text_paragraph",
+    "source_label": "In addition:"
+   }
+  ],
+  "has_table": false,
+  "has_text_rows": true
+ },
+ "victory": [
+  "Use main Victory Conditions, 4.0."
+ ],
+ "specialRules": [
+  "There is no Planning and Placement of DZ Markers (2.1b). There are no Air Drop Points. The allied units to air drop have been pre-determined. There are some deviations from the game rules for Air Drops."
+ ],
+ "supply": [],
+ "offMapArtillery": [],
+ "artilleryPoints": {
+  "allied": [
+   {
+    "label": "Airborne:",
+    "text": "8 per division to start. 4 Artillery Ammo Points arrive with each yellow coded artillery unit landed (The ammo comes with the artillery, there is no additional Air Drop/ Glider Point required for this ammunition.) The ammo arrives safely, even if the artillery unit itself is destroyed on landing. Airborne formations do not receive any reinforcement Artillery Ammo Points - they only get the 4 Artillery Ammo Points that land with each yellow coded artillery unit."
+   },
+   {
+    "label": "XXX Corps:",
+    "text": "Unlimited"
+   }
+  ],
+  "german": [
+   {
+    "label": "German Artillery Points Available:",
+    "text": "25"
+   }
+  ]
+ },
+ "bridgeMarkers": [
+  "(Prepared Side Up)",
+  "A14.02 Honinghutje RR Bridge",
+  "A15.03 Honinghutje",
+  "B22.34 Nijmegen RR Bridge",
+  "B23.33 Nijmegen",
+  "D1.32 Lieshout",
+  "C61.17 Ravenstein RR Bridge (Blown Bridge Side Up)",
+  "A44.11 Arnhem RR Bridge",
+  "B8.29 Malden",
+  "B11.34 Hatert",
+  "B4.24 Mook",
+  "E55.25 Son"
+ ],
+ "playingArea": null,
+ "source": {
+  "pdf": "INS_Rules_v1.1.pdf",
+  "pageFirst": 8,
+  "pageLast": 9,
+  "parseStatus": {
+   "setup_entries": 71,
+   "setup_unparsed": 0,
+   "setup_unassigned": 0,
+   "reinforcement_rows": {
+    "allies": 0,
+    "germans": 1
+   },
+   "note": "原文全部保留于 sections/text；初设条目按“格位: 编队(单位)”机械拆分；增援表按 PDF 行列坐标还原，未改写；增援/空投进场表最终采用人工校订权威版 剧本/reinf_tables.json（PDF 解析仅作草稿，差异见 meta.reinf_tables.curated_diff）",
+   "setup_unparsed_items": []
+  }
+ },
+ "text": "This scenario starts with the Allies capturing their initial objectives and trying to reinforce them as the Germans gather their strength to defend against them and conduct their counterattack.\n\nFirst Turn: 2\n\nLast Turn: 17\n\nLength: 16 turns\n\nSpecial Rules: There is no Planning and Placement of DZ Markers (2.1b). There are no Air Drop Points. The allied units to air drop have been pre-determined. There are some deviations from the game rules for Air Drops.\n\nAllied Artillery Points Available:\n\nAirborne: 8 per division to start. 4 Artillery Ammo Points arrive with each yellow coded artillery unit landed (The ammo comes with the artillery, there is no additional Air Drop/ Glider Point required for this ammunition.) The ammo arrives safely, even if the artillery unit itself is destroyed on landing. Airborne formations do not receive any reinforcement Artillery Ammo Points - they only get the 4 Artillery Ammo Points that land with each yellow coded artillery unit.\n\nXXX Corps: Unlimited\n\nAllied Information:\n\nSet Up:\n\nA48.22: 1 Abn Div Glider & Div Troops LZ/DZ\n\nA50.31: 4 Para Bde DZ\n\nA45.05 or A39.11: 1 Pol Abn Bde DZ\n\nB11.17: 505 Abn Rgt DZ\n\nB2.32: 82 Abn Div Glider & Div Troops LZ/DZ\n\nE59.30: 101 Abn Div Glider & Div Troops LZ/DZ\n\nA49.06: 1 Para Bde (A/2, B/2, C/3 CW Para Co, 1 CW Eng Co)\n\nw/i 3 A48.22: 1 CW AL Bde (B/Ssf, D/Ssf CW Glider Co), 1 CW Abn Div (21 CW Para Co, 1 CW Rec Co (-1 step), 9 CW Eng Co), CW Pilot Rgt (all)\n\nw/i 3 A44.22: 1 Para Bde (1 CW AT Plt), 1 CW AL Bde (A/Bdr, C/Bdr, D/Bdr CW Glider Co, Spt/Bdr CW Weapon Co), 1 CW Abn Div (1 AL CW Arty Bn)\n\nA37.24: 1 CW AL Bde (B/Bdr CW Glider Co)\n\nw/i 3 A50.31: 1 CW AL Bde (A/KSB, B/KSB, C/KSB, D/KSB CW Glider Co, Spt/KSB CW Weapon Co)\n\nw/i 1 A48.12: 1 CW Abn Bde (R/1 (-1 step), S/1, T/1 Abn Co)\n\nw/i 1 A47.13: 1 CW Abn Bde (A/3, B/3 (-1 step) CW Abn Co, 2 CW AT Plt)\n\nA45.11: 1 CW Abn Bde (C/2 CW Abn Co)\n\nw/i 2 A6.06: 504 Abn Rgt (G/3, H/3, I/3 Abn Co)\n\nw/i 2 B22.23: 508 Abn Rgt (H/3, I/3 Abn Co)\n\nB22.29: 508 Abn Rgt (G/3 Abn Co)\n\nw/i 2 B19.31: 508 Abn Rgt (A/1 (-1 step), B/1, C/1 Abn Co)\n\nB16.19: 508 Abn Rgt (D/2 Abn Co)\n\nw/i 1 B11.33: 508 Abn Rgt (F/2, E/2 Abn Co)\n\nw/i 2 B13.21: 82 Abn Div (A/80 AT Co, B/307, D/307 Eng Co, 376 Arty Bn)\n\nw/i 3 B11.17: 505 Abn Rgt (G/3, H/3, I/3 Abn Co)\n\nw/i 2 B11.25: 505 Abn Rgt (D/2, E/2, F/2 Abn Co)\n\nB10.34: 504 Abn Rgt (C/1 Abn Co)\n\nB7.30: 504 Abn Rgt (A/1 Abn Co)\n\nB6.26: 82 Abn Div (C/307 Eng Co)\n\nB5.27: 504 Abn Rgt (B/1 Abn Co)\n\nB5.24: 505 Abn Rgt (C/1 Abn Co)\n\nB4.22: 505 Abn Rgt (B/1 Abn Co)\n\nB4.17: 505 Abn Rgt (A/1 Abn Co)\n\nw/i 2 C60.05: 504 Abn Rgt (D/2, E/2, F/2 Abn Co)\n\nw/i 6 C18.12: 501 Abn Rgt (A/1, B/1, C/1, D/2, E/2, F/2, G/3, H/3, I/3 (-1 step) Abn Co)\n\nw/i 2 C3.16: 502 Abn Rgt (A/1, B/1, C/1 Abn Co)\n\nw/i 2 E60.31: 502 Abn Rgt (D/2, E/2, F/2 Abn Co)\n\nw/i 1 E52.32: 502 Abn Rgt (G/3, H/3 (-1 step) , I/3 Abn Co)\n\nE56.25: 101 Abn Div (C/326 Eng Co)\n\nw/i 4 E56.25 north of the\n\nWilhelminakanaal: 506 Abn Rgt (all)\n\nw/i 2 on road E21.15: Gds Arm Div (A/2 HHC, B/2 HHC, C/2 HHC, D/2 HHC CW Arm Car Co)\n\nw/i 4 on road E14.15: Irish Gds Bde (Recce, 1/2 (-1 step), 2/2, 3/2 CW Arm Co, 1/3, 2/3, 4/3 CW Inf Co, Spt/3 CW Mortar Co)\n\nw/i 4 on road E5.15: Gren Gds Bde (Recce, 1/2, 2/2, 3/2 CW Arm Co, Kings/1, 2/1, 3/1, 4/1 CW Mech Inf Co, Spt/1 CW Arm Mortar Co)\n\nReinforcements:\n\nAirborne: Use Scenario 5.2 (Sept 17 Historical Drop Zones Campaign) for units that aren’t already setup\n\nXXX Corps: Use the Allied Order of Arrival starting with turn 2.\n\nGerman Information:\n\nSet Up:\n\nw/i 1 A52.04: KG Brink (1/Aufk SS Pz Rec Co, 2/Aufk SS PG Co, 5/Aufk SS Arm Inf Gun Co)\n\nw/i 1 A50.07: KG Spindler (1/Arty, 2/Arty SS Crew Co, Moeller SS Pio Co), KG Harder (7/Pz SS, 8/Pz SS Crew Co, Wirk/Pz Crew Co)\n\nw/i 1 A51.10: KG Spindler (1/Gropp SS Pz Flak Plt, 2/Gropp SS Flak Plt)\n\nw/i 1 A51.11: KG Spindler (1/20, 2/20 SS Inf Co)\n\nw/i 2 A52.11: KG vAllwdn (1/PJ SS Crew Co, 2/PJ SS Sup Co, 3/PJ SS Nav Co)\n\nw/i 2 A57.15: KG Krafft (2/16, 4/16, 9/16 SS Tng Co, Weber LW Gar Co), Independent (1/688 LW Flak Plt)\n\nw/i 2 A48.35: 3 Wach Bn (1, 3, 4, 5, 6 SS Wach Co)\n\nw/i 1 A44.35: von Tettau Div (7/Lab SS Tng Co)\n\nw/i 3 A39.32: 184 Arty Rgt (1, 2, 3 Crew Co)\n\nw/i 1 A44.06: 14 Sst Bn (2, 3 Sst Co)\n\nw/i 3 A56.03: Independent (2/371 Flak Plt, 4/310 Flak Co), 9 SS Pz Div (RAD Inf Bn)\n\nA47.08: Independent (4/216 75mm Co)\n\nA47.05: KG Grabner (1/Aufk SS Pz Rec Co, 3/Aufk SS PG Co)\n\nw/i 3 A33.30: 14 Sst Bn (6 Sst Co)\n\nA34.07: KG Grabner (5/Aufk SS Pz Inf Gun Co)\n\nA26.05: 10 SS Pz Div (V/AuE Arty Bn)\n\nA24.01: Independent (Beek LW Flak Plt)\n\nw/i 1 A25.02: 6 Erz Bn (1, 2, 3 Erz Co)\n\nw/i 1 A15.02: KG Henke (434 Pio Co), 6 Erz Bn (4 Erz Co), 14 Sst Bn (4, 5 Sst Co)\n\nB43.33: Independent (Huissen LW Flak Plt)\n\nB40.19: Independent (Pannerden LW Flak Plt)\n\nB40.21: KG Reinhold (1/Eul, 2/Eul SS Inf Co, 4/Eul SS Mortar Co)\n\nw/i 6 B22.33: Independent (4/572 LW Flak Co), KG Henke (Ahlbn, Melitz, Runge LW Sch Co)\n\nB22.32: Independent (4/572 LW 88mm Plt)\n\nw/i 2 B24.19: KG Jenkel (RAD Inf Bn, KM Kriegsmarine Marine Co, Jenkel LW Crew Co, FJ LW Arty Bn(-), Heer Arty Bn (-))\n\nE42.21: Independent (2/Koppel LW 88mm Plt)\n\nw/i 1 C20.20: KG Dewald (1/Tuch (-1 step), 2/Tuch (-1 step), 3/Tuch LW FJ Co, 4/Tuch Abn Mortar Co)\n\nw/i 1 E49.35: Klemm Inf Rgt (1/I, 2/I, 5/II, 6/II Inf Co)\n\nE49.32: Independent (424 LW 88mm Plt)\n\nE55.25: Independent (1/Koppel LW 88mm Plt)\n\nE35.17: Independent (647 LW 88mm Plt)\n\nBridge Markers: (Prepared Side Up)\n\nA14.02 Honinghutje RR Bridge\n\nA15.03 Honinghutje\n\nB22.34 Nijmegen RR Bridge\n\nB23.33 Nijmegen\n\nD1.32 Lieshout\n\nC61.17 Ravenstein RR Bridge (Blown Bridge Side Up)\n\nA44.11 Arnhem RR Bridge\n\nB8.29 Malden\n\nB11.34 Hatert\n\nB4.24 Mook\n\nE55.25 Son\n\nGerman Artillery Points Available: 25\n\nReinforcements: Use the German Order of Arrival for those units that are not already setup. Note that KG Grabner (1/Aufk SS Pz Rec Co, 3/Aufk SS PG Co, 5/Aufk SS Pz Inf Gun Co) is already setup on the map and hence does not enter as a reinforcement on turn 2.\n\nIn addition: Turn Entry Area Units 10 L KG Heinke (5/Rich, 6/Rich (-1 step), 5/Seg SS Inf Co, 8/ Rich SS Mortar Co, Roestel SS Co (-1 step), 3/10 SS Pio Co, Krause SS Arm Arty Bn)\n\nVictory: Use main Victory Conditions, 4.0."
+}

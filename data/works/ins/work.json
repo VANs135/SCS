@@ -6,7 +6,24 @@
  "seriesVersion": "1.8",
  "rulesVersion": "1.1",
  "dataVersion": "2026-12-04",
- "status": "rules-only",
- "scenarios": [],
- "notes": "专规已接入；单位、地图、剧本与初设数据待补。"
+ "status": "data-partial-map-missing",
+ "scenarios": [
+  "5.1",
+  "5.2",
+  "5.3",
+  "5.4",
+  "5.5",
+  "5.6",
+  "5.7",
+  "5.8",
+  "5.9",
+  "5.10",
+  "5.11",
+  "5.12"
+ ],
+ "notes": "单位、5.1–5.12 剧本、TEC/CRT 已导入；地图与精确初设坐标未到位，暂不可开局。",
+ "unitCount": 686,
+ "scenarioCount": 12,
+ "ooaGermanRows": 39,
+ "ooaAlliedRows": 10
 }

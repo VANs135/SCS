@@ -4,23 +4,29 @@
 
 ## 这次接了什么
 
-只接 **专规规则层**，不接单位、地图、TEC/CRT、剧本初设与 5.x 剧本。
+专规规则层 + 单位/剧本/表格数据层。地图仍未接入，因此还不是可开局状态。
 
 | 内容 | 位置 | 状态 |
 |---|---|---|
 | 专规正文 1.0–4.0 | `data/works/ins/rules.json` | 已入库 |
 | 规则附录 APP3–APP6、APP8–APP11 | 同上 | 已入库 |
 | 勘误 16 条 | 同上 `errata` | 已入库 |
-| 作品元数据 | `data/works/ins/work.json` | 已入库 |
+| 作品元数据 | `data/works/ins/work.json` | 已更新 |
 | 结构化专规开关 | `data/works/ins/profile.json` | 已入库 |
+| 单位库 686 | `data/works/ins/units.json` | 已导入 |
+| 剧本 5.1–5.12 | `data/works/ins/scenario_5_*.json` | 已导入 |
+| TEC 13 类地形 | `data/works/ins/tec.json` | 已导入 |
+| CRT 11×7 | `data/works/ins/crt.json` | 已导入 |
+| APP1/APP2 到场表 | `data/works/ins/ooa.json` | 已导入 |
 | 专规查询 | `scripts/works/ins/rules.gd` | 已实现 |
+| TEC/CRT 查询 | `scripts/works/ins/tables.gd` | 已实现 |
 | 作品 Profile | `scripts/works/ins/profile.gd` | 已实现 |
 | 作品注册 | `scripts/core/work_registry.gd` | 已实现 |
 | 作品层 Profile 契约 | `scripts/works/work_profile.gd` | 已实现（不是通规基类） |
-| 回归测试 | `tests/test_ins_rules.gd` | 61 项检查通过 |
+| 回归测试 | `tests/test_ins_rules.gd`、`tests/test_ins_data.gd` | 通过 |
 
-未入库：5.x 剧本、APP1/APP2 到场表、APP7 缩写、单位库、地图、TEC/CRT、DZ/LZ 与 Entry Area 精确格。  
-因此当前工程**不能把 INS 当作可玩剧本启动**，只能作为专规层与后续数据接入的底座。
+仍未入库：**地图 `map.json`**、Entry Area A–L / DZ/LZ 精确格、部分 `within` 半径初设的落点。
+因此当前工程**不能把 INS 当作可玩剧本启动**；`InsProfile` 在 `map.json` 不存在时不设默认剧本，避免假装能开局。
 
 ## 已结构化的专规
 
@@ -61,7 +67,9 @@
 
 Rostov 的这些钩子仍由 `RostovProfile` 实现，行为与提交 `beb6b5b` 保持一致；原有 7 个 headless 测试、INS 专规测试、通规/作品边界测试和 `test_layer_boundary` 均通过。
 
-`InsProfile` 目前对 TEC/CRT 的查询返回中性值（地形 MP 1、战斗/炮击修正 0、突袭允许），因为 INS 的地图与表格数据尚未接入。等 `data/works/ins/tec.json`、`crt.json`、`map.json`、`units.json`、剧本初设到位后，再实现 `InsTables` 并替换这些中性值。
+`InsProfile` 现在把 TEC/CRT 查询交给 `InsTables`：地形 MP、道路 MP、战斗地形左移、炮击修正、突袭允许、空降等级都从 `data/works/ins/tec.json` 读取；45° 河流格边按 INS TEC 固定 +2MP，Sea Line 禁行，桥梁免费。由于地图缺失，这些查询还没有真实格位可作用。
+
+单位库导入时有两个刻意的归一化：远程单位的首值按 Barrage Rating 存入 `barrage`，`attack` 置 0（INS-1.9 炮兵不能参加地面攻击）；无 MA 的 13 个单位保留 `movement_raw: "Na"` 并置 `movement: 0`，同时写 `movement_na: true`。剧本里 `within` 半径、off-map、未解析单位片段全部保留在 `pendingSetup`，不会强行落在锚点格。
 
 注意：炮击、空袭、DG、天气、重建、VP 是作品专规，不是 SCS 1.8 通规。当前 v0 仍由 `GameState` 承载其执行流，profile 只回答规则判定；这些系统后续要下沉到 `scripts/works/<work>/`，不能留在 core。`WorkProfile` 基类不再提供 `rating-2` 或 `axis/soviet` 之类作品默认值。
 
@@ -69,14 +77,21 @@ Rostov 的这些钩子仍由 `RostovProfile` 实现，行为与提交 `beb6b5b` 
 
 - `E:\Project_SCS\It_Never_Snows\数据库\专规\INS_v1.1.json`
 - `E:\Project_SCS\It_Never_Snows\数据库\专规\INS_Errata.json`
+- `E:\Project_SCS\It_Never_Snows\数据库\专规\INS_OoA.json`
+- `E:\Project_SCS\It_Never_Snows\数据库\专规\INS_Tables.json`
+- `E:\Project_SCS\It_Never_Snows\数据库\单位\units.json`
+- `E:\Project_SCS\It_Never_Snows\数据库\剧本\INS_Scenarios.json`
+- `E:\Project_SCS\It_Never_Snows\数据库\图表\INS_TEC_v3.json`
 
-`tools/import_ins_rules.py` 只读上述源文件，生成 `data/works/ins/rules.json`；不会读取或改写地图、单位、图片、剧本。
+`tools/import_ins_rules.py` 只读规则源，生成 `rules.json`；`tools/import_ins_data.py` 只读单位/剧本/表格源，生成 `units.json`、`scenario_5_*.json`、`tec.json`、`crt.json`、`ooa.json`。两个脚本都不会读取或改写地图、图片；`import_ins_data.py` 也不会生成 `map.json`。
 
 ## 验证
 
 ```powershell
 python E:\Project_SCS\SCS\tools\import_ins_rules.py
+python E:\Project_SCS\SCS\tools\import_ins_data.py
 E:\godot\Godot_v4.7.2-stable_win64_console.exe --headless --path E:\Project_SCS\SCS --script res://tests/test_ins_rules.gd
+E:\godot\Godot_v4.7.2-stable_win64_console.exe --headless --path E:\Project_SCS\SCS --script res://tests/test_ins_data.gd
 ```
 
-测试覆盖：条款筛选、勘误、堆叠、突袭、DG/OOS、炮击 Kill 规则、空袭、空降点数/散落/损失、道路行军、渡口/架桥、补给区、增援偏移、胜利条件、InsProfile 钩子。
+测试覆盖：条款筛选、勘误、堆叠、突袭、DG/OOS、炮击 Kill 规则、空袭、空降点数/散落/损失、道路行军、渡口/架桥、补给区、增援偏移、胜利条件、`InsProfile` 钩子；单位计数/侧别/远程单位攻击归零/Na MA、12 个剧本与 pending 初设、TEC 地形值、CRT 行列、OoA 计数。

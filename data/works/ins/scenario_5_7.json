@@ -1,0 +1,1268 @@
+{
+ "schemaVersion": 1,
+ "scenarioId": "5.7",
+ "sourceScenarioId": "INS-SC-5.7",
+ "workId": "it-never-snows",
+ "name": "Hail Mary, Full of Grace",
+ "nameZh": "",
+ "status": "data-only-map-pending",
+ "seriesVersion": "1.8",
+ "rulesVersion": "1.1",
+ "firstTurn": 6,
+ "lastTurn": 14,
+ "weather": "clear",
+ "initiative": "allied",
+ "airStrikes": {
+  "allied": 0,
+  "german": 0
+ },
+ "airStrikeRule": [
+  "Roll one die as per 1.11 and divide by 2"
+ ],
+ "units": [
+  {
+   "unitId": "INS-0361",
+   "hex": "A22.01",
+   "side": "allied",
+   "formation": "82 Abn Div",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "INS-0380",
+   "hex": "A21.02",
+   "side": "allied",
+   "formation": "504 Abn Rgt",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "INS-0381",
+   "hex": "A21.02",
+   "side": "allied",
+   "formation": "504 Abn Rgt",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "INS-0379",
+   "hex": "A21.02",
+   "side": "allied",
+   "formation": "504 Abn Rgt",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "INS-0376",
+   "hex": "A21.03",
+   "side": "allied",
+   "formation": "504 Abn Rgt",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "INS-0377",
+   "hex": "A21.03",
+   "side": "allied",
+   "formation": "504 Abn Rgt",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "INS-0378",
+   "hex": "A21.03",
+   "side": "allied",
+   "formation": "504 Abn Rgt",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "INS-0373",
+   "hex": "A20.02",
+   "side": "allied",
+   "formation": "504 Abn Rgt",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "INS-0374",
+   "hex": "A20.02",
+   "side": "allied",
+   "formation": "504 Abn Rgt",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "INS-0375",
+   "hex": "A20.02",
+   "side": "allied",
+   "formation": "504 Abn Rgt",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "INS-0508",
+   "hex": "A20.03",
+   "side": "allied",
+   "formation": "Irish Gds Bde",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "INS-0509",
+   "hex": "A20.03",
+   "side": "allied",
+   "formation": "Irish Gds Bde",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "INS-0007",
+   "hex": "A24.01",
+   "side": "german",
+   "formation": "Independent",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "INS-0192",
+   "hex": "A34.07",
+   "side": "german",
+   "formation": "KG Grabner",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "INS-0052",
+   "hex": "A26.05",
+   "side": "german",
+   "formation": "10 SS Pz Div",
+   "stepLoss": false,
+   "dg": false
+  }
+ ],
+ "pendingSetup": [
+  {
+   "side": "allied",
+   "raw": "w/i 1 B19.33, B20.31, or B22.30: Gren Gds Bde (Recce, 1/2, 2/2 (-1 step), 3/2 CW Arm Co , Kings/1, 2/1, 3/1, 4/1 (-1 step) CW Mech Inf Co, Spt/1 CW Arm Mortar Co), 505 Abn Rgt (D/2 (-1 step), E/2, F/2 Abn Co)",
+   "reason": "within_radius",
+   "anchorHex": "B19.33",
+   "within": 1,
+   "groups": [
+    {
+     "formation": "Gren Gds Bde",
+     "units": [
+      "Recce",
+      "1/2",
+      "2/2 (-1 step)",
+      "3/2 CW Arm Co",
+      "Kings/1",
+      "2/1",
+      "3/1",
+      "4/1 (-1 step) CW Mech Inf Co",
+      "Spt/1 CW Arm Mortar Co"
+     ],
+     "unit_refs": [
+      {
+       "raw": "Recce",
+       "status": "ok",
+       "ref": "INS-0501",
+       "name": "Recce Gren",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "1/2",
+       "status": "ok",
+       "ref": "INS-0498",
+       "name": "1/2 Gren",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "2/2 (-1 step)",
+       "status": "ok",
+       "ref": "INS-0499",
+       "name": "2/2 Gren",
+       "basis": "text+numeric",
+       "step_minus_1": true
+      },
+      {
+       "raw": "3/2 CW Arm Co",
+       "status": "ok",
+       "ref": "INS-0500",
+       "name": "3/2 Gren",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "Kings/1",
+       "status": "ok",
+       "ref": "INS-0493",
+       "name": "Kings/1 Gren",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "2/1",
+       "status": "ok",
+       "ref": "INS-0494",
+       "name": "2/1 Gren",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "3/1",
+       "status": "ok",
+       "ref": "INS-0495",
+       "name": "3/1 Gren",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "4/1 (-1 step) CW Mech Inf Co",
+       "status": "ok",
+       "ref": "INS-0496",
+       "name": "4/1 Gren",
+       "basis": "text+numeric",
+       "step_minus_1": true
+      },
+      {
+       "raw": "Spt/1 CW Arm Mortar Co",
+       "status": "ok",
+       "ref": "INS-0497",
+       "name": "Spt/1 Gren",
+       "basis": "text+numeric"
+      }
+     ]
+    },
+    {
+     "formation": "505 Abn Rgt",
+     "units": [
+      "D/2 (-1 step)",
+      "E/2",
+      "F/2 Abn Co"
+     ],
+     "unit_refs": [
+      {
+       "raw": "D/2 (-1 step)",
+       "status": "ok",
+       "ref": "INS-0385",
+       "name": "D/2/505 82Abn",
+       "basis": "text+numeric",
+       "step_minus_1": true
+      },
+      {
+       "raw": "E/2",
+       "status": "ok",
+       "ref": "INS-0386",
+       "name": "E/2/505 82Abn",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "F/2 Abn Co",
+       "status": "ok",
+       "ref": "INS-0387",
+       "name": "F/2/505 82Abn",
+       "basis": "text+numeric"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "side": "german",
+   "raw": "w/i 1 B22.33 south of the Waal River: KG Reinhold (1/Eul (-1 step), 2/Eul SS (-1 step) Inf Co), Independent (4/572 LW 88mm Plt), KG Henke (Ahlbn (-1 step), Melitz (-1 step), Runge (-1 step) LW Sch Co)",
+   "reason": "within_radius",
+   "anchorHex": "B22.33",
+   "within": 1,
+   "groups": [
+    {
+     "formation": "KG Reinhold",
+     "units": [
+      "1/Eul (-1 step)",
+      "2/Eul SS (-1 step) Inf Co"
+     ],
+     "unit_refs": [
+      {
+       "raw": "1/Eul (-1 step)",
+       "status": "ok",
+       "ref": "INS-0300",
+       "name": "1/Eul Reinhold",
+       "basis": "text+numeric",
+       "step_minus_1": true
+      },
+      {
+       "raw": "2/Eul SS (-1 step) Inf Co",
+       "status": "ok",
+       "ref": "INS-0301",
+       "name": "2/Eul Reinhold",
+       "basis": "text+numeric",
+       "step_minus_1": true
+      }
+     ]
+    },
+    {
+     "formation": "Independent",
+     "units": [
+      "4/572 LW 88mm Plt"
+     ],
+     "unit_refs": [
+      {
+       "raw": "4/572 LW 88mm Plt",
+       "status": "ok",
+       "ref": "INS-0006",
+       "name": "4 / 572 88 Bty",
+       "basis": "text+numeric"
+      }
+     ]
+    },
+    {
+     "formation": "KG Henke",
+     "units": [
+      "Ahlbn (-1 step)",
+      "Melitz (-1 step)",
+      "Runge (-1 step) LW Sch Co"
+     ],
+     "unit_refs": [
+      {
+       "raw": "Ahlbn (-1 step)",
+       "status": "ok",
+       "ref": "INS-0237",
+       "name": "Ahlborn Sch Henke",
+       "basis": "override",
+       "step_minus_1": true
+      },
+      {
+       "raw": "Melitz (-1 step)",
+       "status": "ok",
+       "ref": "INS-0238",
+       "name": "Melitz Sch Henke",
+       "basis": "text+numeric",
+       "step_minus_1": true
+      },
+      {
+       "raw": "Runge (-1 step) LW Sch Co",
+       "status": "ok",
+       "ref": "INS-0236",
+       "name": "Runge Sch Henke",
+       "basis": "text+numeric",
+       "step_minus_1": true
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "side": "german",
+   "raw": "w/i 2 B26.34: KG Reinhold (5/Pz, 8/Pz SS Crew Co, 1/Pio, 2/Pio SS Pio Co)",
+   "reason": "within_radius",
+   "anchorHex": "B26.34",
+   "within": 2,
+   "groups": [
+    {
+     "formation": "KG Reinhold",
+     "units": [
+      "5/Pz",
+      "8/Pz SS Crew Co",
+      "1/Pio",
+      "2/Pio SS Pio Co"
+     ],
+     "unit_refs": [
+      {
+       "raw": "5/Pz",
+       "status": "ok",
+       "ref": "INS-0303",
+       "name": "5/Pz Crew Reinhold",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "8/Pz SS Crew Co",
+       "status": "ok",
+       "ref": "INS-0306",
+       "name": "8/Pz Crew Reinhold",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "1/Pio",
+       "status": "ok",
+       "ref": "INS-0307",
+       "name": "1/Pio Reinhold",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "2/Pio SS Pio Co",
+       "status": "ok",
+       "ref": "INS-0308",
+       "name": "2/Pio Reinhold",
+       "basis": "text+numeric"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "side": "german",
+   "raw": "w/i 2 B32.33: KG Reinhold (6/Pz SS Pz Co, 7/Pz SS AG Co), 22 SS Inf Rgt (5/II, 6/II SS Inf Co, 8/II SS Mortar Co)",
+   "reason": "within_radius",
+   "anchorHex": "B32.33",
+   "within": 2,
+   "groups": [
+    {
+     "formation": "KG Reinhold",
+     "units": [
+      "6/Pz SS Pz Co",
+      "7/Pz SS AG Co"
+     ],
+     "unit_refs": [
+      {
+       "raw": "6/Pz SS Pz Co",
+       "status": "ok",
+       "ref": "INS-0304",
+       "name": "6/Pz IV  Reinhold",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "7/Pz SS AG Co",
+       "status": "ok",
+       "ref": "INS-0305",
+       "name": "7/Pz AG Reinhold",
+       "basis": "text+numeric"
+      }
+     ]
+    },
+    {
+     "formation": "22 SS Inf Rgt",
+     "units": [
+      "5/II",
+      "6/II SS Inf Co",
+      "8/II SS Mortar Co"
+     ],
+     "unit_refs": [
+      {
+       "raw": "5/II",
+       "status": "ok",
+       "ref": "INS-0073",
+       "name": "5/II 22SS",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "6/II SS Inf Co",
+       "status": "ok",
+       "ref": "INS-0074",
+       "name": "6/II 22SS",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "8/II SS Mortar Co",
+       "status": "ok",
+       "ref": "INS-0075",
+       "name": "8/II Mtr 22SS",
+       "basis": "text+numeric"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "side": "german",
+   "raw": "w/i 1 B33.30: 21 SS Inf Rgt (1/I, 3/I SS Inf Co, 4/I SS Mortar Co)",
+   "reason": "within_radius",
+   "anchorHex": "B33.30",
+   "within": 1,
+   "groups": [
+    {
+     "formation": "21 SS Inf Rgt",
+     "units": [
+      "1/I",
+      "3/I SS Inf Co",
+      "4/I SS Mortar Co"
+     ],
+     "unit_refs": [
+      {
+       "raw": "1/I",
+       "status": "ok",
+       "ref": "INS-0070",
+       "name": "1/I 21SS",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "3/I SS Inf Co",
+       "status": "ok",
+       "ref": "INS-0071",
+       "name": "3/I 21SS",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "4/I SS Mortar Co",
+       "status": "ok",
+       "ref": "INS-0072",
+       "name": "4/I Mtr  21SS",
+       "basis": "text+numeric"
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "duplicateSetupRefs": [],
+ "reinforcements": [
+  {
+   "label": "Reinforcements:",
+   "paragraphs": []
+  },
+  {
+   "label": "Allies:",
+   "paragraphs": []
+  }
+ ],
+ "reinforcementTable": {
+  "allies": [
+   {
+    "turn": 6,
+    "entry_area": "Off-map",
+    "units_raw": "Gds Arm Div (153 CW Arty Bn), 82 Abn Div (376 Arty Bn)",
+    "groups": [
+     {
+      "formation": "Gds Arm Div",
+      "units": [
+       "153 CW Arty Bn"
+      ],
+      "unit_refs": [
+       {
+        "raw": "153 CW Arty Bn",
+        "status": "ok",
+        "ref": "INS-0476",
+        "name": "153 arty Gds"
+       }
+      ]
+     },
+     {
+      "formation": "82 Abn Div",
+      "units": [
+       "376 Arty Bn"
+      ],
+      "unit_refs": [
+       {
+        "raw": "376 Arty Bn",
+        "status": "ok",
+        "ref": "INS-0371",
+        "name": "376 FA 82Abn"
+       }
+      ]
+     }
+    ],
+    "status": null
+   },
+   {
+    "turn": 7,
+    "entry_area": "B17.32",
+    "units_raw": "Irish Gds Bde (Recce, 1/2 (-1 step) CW Arm Co, 1/3, 2/3, 4/3 CW Inf Co, Spt/3 CW Mortar Co)",
+    "groups": [
+     {
+      "formation": "Irish Gds Bde",
+      "units": [
+       "Recce",
+       "1/2 (-1 step) CW Arm Co",
+       "1/3",
+       "2/3",
+       "4/3 CW Inf Co",
+       "Spt/3 CW Mortar Co"
+      ],
+      "unit_refs": [
+       {
+        "raw": "Recce",
+        "status": "ok",
+        "ref": "INS-0506",
+        "name": "Recce Irish"
+       },
+       {
+        "raw": "1/2 (-1 step) CW Arm Co",
+        "status": "ok",
+        "ref": "INS-0507",
+        "name": "1/2 Irish"
+       },
+       {
+        "raw": "1/3",
+        "status": "ok",
+        "ref": "INS-0502",
+        "name": "1/3 Irish"
+       },
+       {
+        "raw": "2/3",
+        "status": "ok",
+        "ref": "INS-0503",
+        "name": "2/3 Irish"
+       },
+       {
+        "raw": "4/3 CW Inf Co",
+        "status": "ok",
+        "ref": "INS-0504",
+        "name": "4/3 Irish"
+       },
+       {
+        "raw": "Spt/3 CW Mortar Co",
+        "status": "ok",
+        "ref": "INS-0505",
+        "name": "Spt/3 Irish"
+       }
+      ]
+     }
+    ],
+    "status": null
+   },
+   {
+    "turn": 8,
+    "entry_area": "B17.32",
+    "units_raw": "Welsh Gds Bde (Recce, 1/2, 2/2, 3/2 CW Arm Co, 1/1, 2/1, 3/1, 4/1, X/4 SG CW Inf, Co, Spt/1 CW Mortar Co) Withdraw Gren Gds Bde (all) – Remove all units regardless of location, status, or if in deadpile.",
+    "groups": [
+     {
+      "formation": "Welsh Gds Bde",
+      "units": [
+       "Recce",
+       "1/2",
+       "2/2",
+       "3/2 CW Arm Co",
+       "1/1",
+       "2/1",
+       "3/1",
+       "4/1",
+       "X/4 SG CW Inf",
+       "Co",
+       "Spt/1 CW Mortar Co"
+      ],
+      "unit_refs": [
+       {
+        "raw": "Recce",
+        "status": "ok",
+        "ref": "INS-0489",
+        "name": "Recce Welsh"
+       },
+       {
+        "raw": "1/2",
+        "status": "ok",
+        "ref": "INS-0490",
+        "name": "1/2 Welsh"
+       },
+       {
+        "raw": "2/2",
+        "status": "ok",
+        "ref": "INS-0491",
+        "name": "2/2 Welsh"
+       },
+       {
+        "raw": "3/2 CW Arm Co",
+        "status": "ok",
+        "ref": "INS-0492",
+        "name": "3/2 Welsh"
+       },
+       {
+        "raw": "1/1",
+        "status": "ok",
+        "ref": "INS-0483",
+        "name": "1/1 Welsh"
+       },
+       {
+        "raw": "2/1",
+        "status": "ok",
+        "ref": "INS-0484",
+        "name": "2/1 Welsh"
+       },
+       {
+        "raw": "3/1",
+        "status": "ok",
+        "ref": "INS-0485",
+        "name": "3/1 Welsh"
+       },
+       {
+        "raw": "4/1",
+        "status": "ok",
+        "ref": "INS-0486",
+        "name": "4/1 Welsh"
+       },
+       {
+        "raw": "X/4 SG CW Inf",
+        "status": "ok",
+        "ref": "INS-0488",
+        "name": "X/4SG Welsh"
+       },
+       {
+        "raw": "Co",
+        "status": "fragment"
+       },
+       {
+        "raw": "Spt/1 CW Mortar Co",
+        "status": "ok",
+        "ref": "INS-0487",
+        "name": "Spt/1 Welsh"
+       }
+      ]
+     },
+     {
+      "formation": "Withdraw Gren Gds Bde",
+      "units": [
+       "all"
+      ],
+      "unit_refs": [
+       {
+        "raw": "all",
+        "status": "group_all"
+       }
+      ]
+     }
+    ],
+    "status": "– Remove all units regardless of location, status, or if in deadpile."
+   },
+   {
+    "turn": 10,
+    "entry_area": "B17.32",
+    "units_raw": "214 Inf Bde (Rec/Drg, A/Drg, B/Drg, C/Drg CW Arm Co, A/5Duke, B/5Duke, C/5Duke, D/5Duke, A/7So, B/7So, C/7So, D/7So, A/1Worc, B/1Worc, C/1Worc, D/1Worc CW Inf Co, S/5Duke, S/7So, S/1Worc CW Mortar Co)",
+    "groups": [
+     {
+      "formation": "214 Inf Bde",
+      "units": [
+       "Rec/Drg",
+       "A/Drg",
+       "B/Drg",
+       "C/Drg CW Arm Co",
+       "A/5Duke",
+       "B/5Duke",
+       "C/5Duke",
+       "D/5Duke",
+       "A/7So",
+       "B/7So",
+       "C/7So",
+       "D/7So",
+       "A/1Worc",
+       "B/1Worc",
+       "C/1Worc",
+       "D/1Worc CW Inf Co",
+       "S/5Duke",
+       "S/7So",
+       "S/1Worc CW Mortar Co"
+      ],
+      "unit_refs": [
+       {
+        "raw": "Rec/Drg",
+        "status": "ok",
+        "ref": "INS-0604",
+        "name": "Rec/Drg 214"
+       },
+       {
+        "raw": "A/Drg",
+        "status": "ok",
+        "ref": "INS-0601",
+        "name": "A/Drg 214"
+       },
+       {
+        "raw": "B/Drg",
+        "status": "ok",
+        "ref": "INS-0602",
+        "name": "B/Drg 214"
+       },
+       {
+        "raw": "C/Drg CW Arm Co",
+        "status": "ok",
+        "ref": "INS-0603",
+        "name": "C/Drg 214"
+       },
+       {
+        "raw": "A/5Duke",
+        "status": "ok",
+        "ref": "INS-0586",
+        "name": "A/5Duke 214"
+       },
+       {
+        "raw": "B/5Duke",
+        "status": "ok",
+        "ref": "INS-0587",
+        "name": "B/5Duke 214"
+       },
+       {
+        "raw": "C/5Duke",
+        "status": "ok",
+        "ref": "INS-0588",
+        "name": "C/5Duke 214"
+       },
+       {
+        "raw": "D/5Duke",
+        "status": "ok",
+        "ref": "INS-0589",
+        "name": "D/5Duke 214"
+       },
+       {
+        "raw": "A/7So",
+        "status": "ok",
+        "ref": "INS-0596",
+        "name": "A/7So214"
+       },
+       {
+        "raw": "B/7So",
+        "status": "ok",
+        "ref": "INS-0597",
+        "name": "B/7So214"
+       },
+       {
+        "raw": "C/7So",
+        "status": "ok",
+        "ref": "INS-0598",
+        "name": "C/7So 214"
+       },
+       {
+        "raw": "D/7So",
+        "status": "ok",
+        "ref": "INS-0599",
+        "name": "D/7So 214"
+       },
+       {
+        "raw": "A/1Worc",
+        "status": "ok",
+        "ref": "INS-0591",
+        "name": "A/1Worc214"
+       },
+       {
+        "raw": "B/1Worc",
+        "status": "ok",
+        "ref": "INS-0592",
+        "name": "B/1Worc214"
+       },
+       {
+        "raw": "C/1Worc",
+        "status": "ok",
+        "ref": "INS-0593",
+        "name": "C/1Worc214"
+       },
+       {
+        "raw": "D/1Worc CW Inf Co",
+        "status": "ok",
+        "ref": "INS-0594",
+        "name": "D/1Worc214"
+       },
+       {
+        "raw": "S/5Duke",
+        "status": "ok",
+        "ref": "INS-0590",
+        "name": "S/5Duke 214"
+       },
+       {
+        "raw": "S/7So",
+        "status": "ok",
+        "ref": "INS-0600",
+        "name": "S/7So 214"
+       },
+       {
+        "raw": "S/1Worc CW Mortar Co",
+        "status": "ok",
+        "ref": "INS-0595",
+        "name": "S/1Worc214"
+       }
+      ]
+     }
+    ],
+    "status": null
+   },
+   {
+    "turn": 12,
+    "entry_area": "B17.32",
+    "units_raw": "129 Inf Bde (Rec/Hus, A/Hus, B/Hus, C/Hus CW Arm Co, A/4So, B/4So, C/4So, D/4So, A/4Wi, B/4Wi, C/4Wi, D/4Wi, A/5Wi, B/5Wi, C/5Wi, D/5WiCW Inf Co, S/4So, S/4Wi, S/5Wi CW Mortar Co)",
+    "groups": [
+     {
+      "formation": "129 Inf Bde",
+      "units": [
+       "Rec/Hus",
+       "A/Hus",
+       "B/Hus",
+       "C/Hus CW Arm Co",
+       "A/4So",
+       "B/4So",
+       "C/4So",
+       "D/4So",
+       "A/4Wi",
+       "B/4Wi",
+       "C/4Wi",
+       "D/4Wi",
+       "A/5Wi",
+       "B/5Wi",
+       "C/5Wi",
+       "D/5WiCW Inf Co",
+       "S/4So",
+       "S/4Wi",
+       "S/5Wi CW Mortar Co"
+      ],
+      "unit_refs": [
+       {
+        "raw": "Rec/Hus",
+        "status": "ok",
+        "ref": "INS-0570",
+        "name": "Rec/Hus 129"
+       },
+       {
+        "raw": "A/Hus",
+        "status": "ok",
+        "ref": "INS-0567",
+        "name": "A/Hus 129"
+       },
+       {
+        "raw": "B/Hus",
+        "status": "ok",
+        "ref": "INS-0568",
+        "name": "B/Hus 129"
+       },
+       {
+        "raw": "C/Hus CW Arm Co",
+        "status": "ok",
+        "ref": "INS-0569",
+        "name": "C/Hus 129"
+       },
+       {
+        "raw": "A/4So",
+        "status": "ok",
+        "ref": "INS-0552",
+        "name": "A/So 129",
+        "basis": "override"
+       },
+       {
+        "raw": "B/4So",
+        "status": "ok",
+        "ref": "INS-0553",
+        "name": "B/So 129",
+        "basis": "override"
+       },
+       {
+        "raw": "C/4So",
+        "status": "ok",
+        "ref": "INS-0554",
+        "name": "C/So 129",
+        "basis": "override"
+       },
+       {
+        "raw": "D/4So",
+        "status": "ok",
+        "ref": "INS-0555",
+        "name": "D/So 129",
+        "basis": "override"
+       },
+       {
+        "raw": "A/4Wi",
+        "status": "ok",
+        "ref": "INS-0557",
+        "name": "A/4Wi 129"
+       },
+       {
+        "raw": "B/4Wi",
+        "status": "ok",
+        "ref": "INS-0558",
+        "name": "B/4Wi 129"
+       },
+       {
+        "raw": "C/4Wi",
+        "status": "ok",
+        "ref": "INS-0559",
+        "name": "C/4Wi 129"
+       },
+       {
+        "raw": "D/4Wi",
+        "status": "ok",
+        "ref": "INS-0560",
+        "name": "D/4Wi 129"
+       },
+       {
+        "raw": "A/5Wi",
+        "status": "ok",
+        "ref": "INS-0562",
+        "name": "A/5Wi 129"
+       },
+       {
+        "raw": "B/5Wi",
+        "status": "ok",
+        "ref": "INS-0563",
+        "name": "B/5Wi 129"
+       },
+       {
+        "raw": "C/5Wi",
+        "status": "ok",
+        "ref": "INS-0564",
+        "name": "C/5Wi 129"
+       },
+       {
+        "raw": "D/5WiCW Inf Co",
+        "status": "ok",
+        "ref": "INS-0565",
+        "name": "D/5Wi 129"
+       },
+       {
+        "raw": "S/4So",
+        "status": "ok",
+        "ref": "INS-0556",
+        "name": "Spt/4So 129",
+        "basis": "override"
+       },
+       {
+        "raw": "S/4Wi",
+        "status": "ok",
+        "ref": "INS-0561",
+        "name": "Spt/4Wi 129",
+        "basis": "override"
+       },
+       {
+        "raw": "S/5Wi CW Mortar Co",
+        "status": "ok",
+        "ref": "INS-0566",
+        "name": "Spt/5Wi 129",
+        "basis": "override"
+       }
+      ]
+     }
+    ],
+    "status": null
+   },
+   {
+    "turn": 12,
+    "entry_area": "Off-Map",
+    "units_raw": "43 CW Inf Div (94, 112, 179 Arty Bn)",
+    "groups": [
+     {
+      "formation": "43 CW Inf Div",
+      "units": [
+       "94",
+       "112",
+       "179 Arty Bn"
+      ],
+      "unit_refs": [
+       {
+        "raw": "94",
+        "status": "ok",
+        "ref": "INS-0542",
+        "name": "94 FA 43xx"
+       },
+       {
+        "raw": "112",
+        "status": "ok",
+        "ref": "INS-0543",
+        "name": "112 FA 43xx"
+       },
+       {
+        "raw": "179 Arty Bn",
+        "status": "ok",
+        "ref": "INS-0544",
+        "name": "179 FA 43xx"
+       }
+      ]
+     }
+    ],
+    "status": null
+   }
+  ],
+  "germans": [
+   {
+    "turn": 6,
+    "entry_area": "Off-Map",
+    "units_raw": "10 SS Pz Div (II/10, III/10, IV/10 SS Arty Bn)",
+    "groups": [
+     {
+      "formation": "10 SS Pz Div",
+      "units": [
+       "II/10",
+       "III/10",
+       "IV/10 SS Arty Bn"
+      ],
+      "unit_refs": [
+       {
+        "raw": "II/10",
+        "status": "ok",
+        "ref": "INS-0049",
+        "name": "II/10 Arty 10SS"
+       },
+       {
+        "raw": "III/10",
+        "status": "ok",
+        "ref": "INS-0050",
+        "name": "III/10 Arty 10SS"
+       },
+       {
+        "raw": "IV/10 SS Arty Bn",
+        "status": "ok",
+        "ref": "INS-0051",
+        "name": "IV/10 Arty 10SS"
+       }
+      ]
+     }
+    ],
+    "status": null
+   },
+   {
+    "turn": 9,
+    "entry_area": "A36.07",
+    "units_raw": "KG Knaust (Mielke (-1 step) Pz Co, 1, 2, 3, 4 Tng Co) KG Brink (1/Aufk SS Pz Rec Co (-1 step), 2/Aufk SS PG Co (-1 step), Hummel Pz Co) 10 SS Pz Div (I/10 SS Pz Co)",
+    "groups": [
+     {
+      "formation": "KG Knaust",
+      "units": [
+       "Mielke (-1 step) Pz Co",
+       "1",
+       "2",
+       "3",
+       "4 Tng Co"
+      ],
+      "unit_refs": [
+       {
+        "raw": "Mielke (-1 step) Pz Co",
+        "status": "ok",
+        "ref": "INS-0269",
+        "name": "Mielke Pz Co, Knaust"
+       },
+       {
+        "raw": "1",
+        "status": "ok",
+        "ref": "INS-0270",
+        "name": "1 Knaust"
+       },
+       {
+        "raw": "2",
+        "status": "ok",
+        "ref": "INS-0271",
+        "name": "2 Knaust"
+       },
+       {
+        "raw": "3",
+        "status": "ok",
+        "ref": "INS-0272",
+        "name": "3 Knaust"
+       },
+       {
+        "raw": "4 Tng Co",
+        "status": "ok",
+        "ref": "INS-0273",
+        "name": "4 Knaust"
+       }
+      ]
+     },
+     {
+      "formation": "KG Brink",
+      "units": [
+       "1/Aufk SS Pz Rec Co (-1 step)",
+       "2/Aufk SS PG Co (-1 step)",
+       "Hummel Pz Co"
+      ],
+      "unit_refs": [
+       {
+        "raw": "1/Aufk SS Pz Rec Co (-1 step)",
+        "status": "ok",
+        "ref": "INS-0141",
+        "name": "1/Aufk KG Brink"
+       },
+       {
+        "raw": "2/Aufk SS PG Co (-1 step)",
+        "status": "ok",
+        "ref": "INS-0142",
+        "name": "2/Aufk KG Brink"
+       },
+       {
+        "raw": "Hummel Pz Co",
+        "status": "ok",
+        "ref": "INS-0140",
+        "name": "Hummel Pz KG Brink"
+       }
+      ]
+     },
+     {
+      "formation": "10 SS Pz Div",
+      "units": [
+       "I/10 SS Pz Co"
+      ],
+      "unit_refs": [
+       {
+        "raw": "I/10 SS Pz Co",
+        "status": "ok",
+        "ref": "INS-0048",
+        "name": "I/10 Pz Co 10SS"
+       }
+      ]
+     }
+    ],
+    "status": null
+   },
+   {
+    "turn": 14,
+    "entry_area": "A36.07",
+    "units_raw": "506 Pz Bn (2 Pz Co)",
+    "groups": [
+     {
+      "formation": "506 Pz Bn",
+      "units": [
+       "2 Pz Co"
+      ],
+      "unit_refs": [
+       {
+        "raw": "2 Pz Co",
+        "status": "ok",
+        "ref": "INS-0122",
+        "name": "2/506 schwerePz"
+       }
+      ]
+     }
+    ],
+    "status": null
+   }
+  ],
+  "has_table": true
+ },
+ "victory": [
+  "Allies win if they take the Road Bridge, Lent, Oosterhout, Bemmel, and Elst."
+ ],
+ "specialRules": [],
+ "supply": [
+  {
+   "label": "Supply Sources:",
+   "text": ""
+  },
+  {
+   "label": "Allies:",
+   "text": "Airborne and XXX Corps trace from south edge of playing area"
+  },
+  {
+   "label": "Germans:",
+   "text": "Trace from north of playing area"
+  }
+ ],
+ "offMapArtillery": [
+  "The “off map” artillery can fire anywhere in the play area, but needs normal spotting."
+ ],
+ "artilleryPoints": {
+  "allied": [
+   {
+    "label": "Allied Artillery Points Available:",
+    "text": "Airborne Divisions: Unlimited"
+   },
+   {
+    "label": "XXX Corps:",
+    "text": "Unlimited"
+   }
+  ],
+  "german": [
+   {
+    "label": "German Artillery Points Available:",
+    "text": "Unlimited Turn Entry Area Units 6 Off-map Gds Arm Div (153 CW Arty Bn), 82 Abn Div (376 Arty Bn) 7 B17.32 Irish Gds Bde (Recce, 1/2 (-1 step) CW Arm Co, 1/3, 2/3, 4/3 CW Inf Co, Spt/3 CW Mortar Co) 8 B17.32 Welsh Gds Bde (Recce, 1/2, 2/2, 3/2 CW Arm Co, 1/1, 2/1, 3/1, 4/1, X/4 SG CW Inf, Co, Spt/1 CW Mortar Co) Withdraw Gren Gds Bde (all) – Remove all units regardless of location, status, or if in deadpile. 10 B17.32 214 Inf Bde (Rec/Drg, A/Drg, B/Drg, C/Drg CW Arm Co, A/5Duke, B/5Duke, C/5Duke, D/5Duke, A/7So, B/7So, C/7So, D/7So, A/1Worc, B/1Worc, C/1Worc, D/1Worc CW Inf Co, S/5Duke, S/7So, S/1Worc CW Mortar Co) 12 B17.32 129 Inf Bde (Rec/Hus, A/Hus, B/Hus, C/Hus CW Arm Co, A/4So, B/4So, C/4So, D/4So, A/4Wi, B/4Wi, C/4Wi, D/4Wi, A/5Wi, B/5Wi, C/5Wi, D/5WiCW Inf Co, S/4So, S/4Wi, S/5Wi CW Mortar Co) 12 Off-Map 43 CW Inf Div (94, 112, 179 Arty Bn)"
+   },
+   {
+    "label": "Germans:",
+    "text": "Turn Entry Area Units 6 Off-Map 10 SS Pz Div (II/10, III/10, IV/10 SS Arty Bn) 9 A36.07 KG Knaust (Mielke (-1 step) Pz Co, 1, 2, 3, 4 Tng Co) KG Brink (1/Aufk SS Pz Rec Co (-1 step), 2/Aufk SS PG Co (-1 step), Hummel Pz Co) 10 SS Pz Div (I/10 SS Pz Co) 14 A36.07 506 Pz Bn (2 Pz Co)"
+   }
+  ]
+ },
+ "bridgeMarkers": [
+  "(Prepared Side Up) B22.34 Nijmegen RR Bridge"
+ ],
+ "playingArea": "Axx.10, A & B 36.xx, A & B17. xx, Bxx.30, inclusive",
+ "source": {
+  "pdf": "INS_Rules_v1.1.pdf",
+  "pageFirst": 14,
+  "pageLast": 14,
+  "parseStatus": {
+   "setup_entries": 13,
+   "setup_unparsed": 0,
+   "setup_unassigned": 0,
+   "reinforcement_rows": {
+    "allies": 6,
+    "germans": 3
+   },
+   "note": "原文全部保留于 sections/text；初设条目按“格位: 编队(单位)”机械拆分；增援表按 PDF 行列坐标还原，未改写；增援/空投进场表最终采用人工校订权威版 剧本/reinf_tables.json（PDF 解析仅作草稿，差异见 meta.reinf_tables.curated_diff）",
+   "setup_unparsed_items": []
+  }
+ },
+ "text": "The 82nd Abn crosses the Waal River in order to take the Nijmegen bridges while the British Guards Division attack through Nijmegen to drive north to Arnhem.\n\nPlaying Area: Axx.10, A & B 36.xx, A & B17. xx, Bxx.30, inclusive\n\nFirst Turn: 6\n\nLast Turn: 14\n\nLength: 9 turns\n\nSupply Sources:\n\nAllies: Airborne and XXX Corps trace from south edge of playing area\n\nGermans: Trace from north of playing area\n\nOff Map Artillery: The “off map” artillery can fire anywhere in the play area, but needs normal spotting.\n\nAllied Artillery Points Available:\n\nAirborne Divisions: Unlimited\n\nXXX Corps: Unlimited\n\nAllied Information:\n\nSet Up:\n\nA22.01: 82 Abn Div (C/307 Eng Co) (Emplaced)\n\nA21.02: 504 Abn Rgt (H/3, I/3, G/3 Abn Co)\n\nA21.03: 504 Abn Rgt (D/2, E/2, F/2 Abn Co)\n\nA20.02: 504 Abn Rgt (A/1, B/1, C/1 Abn Co)\n\nA20.03: Irish Gds Bde (2/2, 3/2 CW Arm Co)\n\nw/i 1 B19.33, B20.31, or B22.30: Gren Gds Bde (Recce, 1/2, 2/2 (-1 step), 3/2 CW Arm Co , Kings/1, 2/1, 3/1, 4/1 (-1 step) CW Mech Inf Co, Spt/1 CW Arm Mortar Co), 505 Abn Rgt (D/2 (-1 step), E/2, F/2 Abn Co)\n\nGerman Information:\n\nSet Up:\n\nA24.01: Independent (Beek LW Flak Co)\n\nw/i 1 B22.33 south of the Waal River: KG Reinhold (1/Eul (-1 step), 2/Eul SS (-1 step) Inf Co), Independent (4/572 LW 88mm Plt), KG Henke (Ahlbn (-1 step), Melitz (-1 step), Runge (-1 step) LW Sch Co)\n\nA34.07: KG Grabner (5/Aufk SS Pz Inf Gun Co)\n\nA26.05: 10 SS Pz Div (V/AuE Arty Bn)\n\nw/i 2 B26.34: KG Reinhold (5/Pz, 8/Pz SS Crew Co, 1/Pio, 2/Pio SS Pio Co)\n\nw/i 2 B32.33: KG Reinhold (6/Pz SS Pz Co, 7/Pz SS AG Co), 22 SS Inf Rgt (5/II, 6/II SS Inf Co, 8/II SS Mortar Co)\n\nw/i 1 B33.30: 21 SS Inf Rgt (1/I, 3/I SS Inf Co, 4/I SS Mortar Co)\n\nBridge Markers: (Prepared Side Up) B22.34 Nijmegen RR Bridge\n\nGerman Artillery Points Available: Unlimited Turn Entry Area Units 6 Off-map Gds Arm Div (153 CW Arty Bn), 82 Abn Div (376 Arty Bn) 7 B17.32 Irish Gds Bde (Recce, 1/2 (-1 step) CW Arm Co, 1/3, 2/3, 4/3 CW Inf Co, Spt/3 CW Mortar Co) 8 B17.32 Welsh Gds Bde (Recce, 1/2, 2/2, 3/2 CW Arm Co, 1/1, 2/1, 3/1, 4/1, X/4 SG CW Inf, Co, Spt/1 CW Mortar Co) Withdraw Gren Gds Bde (all) – Remove all units regardless of location, status, or if in deadpile.\n\n10 B17.32 214 Inf Bde (Rec/Drg, A/Drg, B/Drg, C/Drg CW Arm Co, A/5Duke, B/5Duke, C/5Duke, D/5Duke, A/7So, B/7So, C/7So, D/7So, A/1Worc, B/1Worc, C/1Worc, D/1Worc CW Inf Co, S/5Duke, S/7So, S/1Worc CW Mortar Co) 12 B17.32 129 Inf Bde (Rec/Hus, A/Hus, B/Hus, C/Hus CW Arm Co, A/4So, B/4So, C/4So, D/4So, A/4Wi, B/4Wi, C/4Wi, D/4Wi, A/5Wi, B/5Wi, C/5Wi, D/5WiCW Inf Co, S/4So, S/4Wi, S/5Wi CW Mortar Co) 12 Off-Map 43 CW Inf Div (94, 112, 179 Arty Bn)\n\nGermans: Turn Entry Area Units 6 Off-Map 10 SS Pz Div (II/10, III/10, IV/10 SS Arty Bn) 9 A36.07 KG Knaust (Mielke (-1 step) Pz Co, 1, 2, 3, 4 Tng Co) KG Brink (1/Aufk SS Pz Rec Co (-1 step), 2/Aufk SS PG Co (-1 step), Hummel Pz Co) 10 SS Pz Div (I/10 SS Pz Co) 14 A36.07 506 Pz Bn (2 Pz Co)\n\nAir Strikes: Roll one die as per 1.11 and divide by 2\n\nVictory: Allies win if they take the Road Bridge, Lent, Oosterhout, Bemmel, and Elst.\n\nReinforcements:\n\nAllies:"
+}

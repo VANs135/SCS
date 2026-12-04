@@ -1,0 +1,1161 @@
+{
+ "schemaVersion": 1,
+ "scenarioId": "5.5",
+ "sourceScenarioId": "INS-SC-5.5",
+ "workId": "it-never-snows",
+ "name": "Hexenkessel - “The Witches Cauldron”",
+ "nameZh": "",
+ "status": "data-only-map-pending",
+ "seriesVersion": "1.8",
+ "rulesVersion": "1.1",
+ "firstTurn": 8,
+ "lastTurn": 17,
+ "weather": "clear",
+ "initiative": "allied",
+ "airStrikes": {
+  "allied": 0,
+  "german": 0
+ },
+ "airStrikeRule": [
+  "Roll one die as per 1.11 and divide by 2"
+ ],
+ "units": [
+  {
+   "unitId": "INS-0646",
+   "hex": "A44.14",
+   "side": "allied",
+   "formation": "1 CW AL Bde",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "INS-0649",
+   "hex": "A44.14",
+   "side": "allied",
+   "formation": "1 CW AL Bde",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "INS-0608",
+   "hex": "A45.13",
+   "side": "allied",
+   "formation": "1 CW Abn Div",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "INS-0609",
+   "hex": "A45.13",
+   "side": "allied",
+   "formation": "CW Glider Pilot Rgt",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "INS-0615",
+   "hex": "A45.13",
+   "side": "allied",
+   "formation": "CW Glider Pilot Rgt",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "INS-0612",
+   "hex": "A45.14",
+   "side": "allied",
+   "formation": "CW Glider Pilot Rgt",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "INS-0647",
+   "hex": "A45.15",
+   "side": "allied",
+   "formation": "1 CW AL Bde",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "INS-0648",
+   "hex": "A45.15",
+   "side": "allied",
+   "formation": "1 CW AL Bde",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "INS-0631",
+   "hex": "A46.13",
+   "side": "allied",
+   "formation": "4 CW Para Bde",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "INS-0639",
+   "hex": "A46.13",
+   "side": "allied",
+   "formation": "4 CW Para Bde",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "INS-0644",
+   "hex": "A46.13",
+   "side": "allied",
+   "formation": "1 CW AL Bde",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "INS-0610",
+   "hex": "A46.14",
+   "side": "allied",
+   "formation": "CW Glider Pilot Rgt",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "INS-0645",
+   "hex": "A46.15",
+   "side": "allied",
+   "formation": "1 CW AL Bde",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "INS-0607",
+   "hex": "A46.15",
+   "side": "allied",
+   "formation": "1 CW Abn Div",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "INS-0614",
+   "hex": "A46.15",
+   "side": "allied",
+   "formation": "CW Glider Pilot Rgt",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "INS-0642",
+   "hex": "A47.14",
+   "side": "allied",
+   "formation": "1 CW AL Bde",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "INS-0643",
+   "hex": "A47.14",
+   "side": "allied",
+   "formation": "1 CW AL Bde",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "INS-0611",
+   "hex": "A47.14",
+   "side": "allied",
+   "formation": "CW Glider Pilot Rgt",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "INS-0606",
+   "hex": "A47.15",
+   "side": "allied",
+   "formation": "1 CW Abn Div",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "INS-0628",
+   "hex": "A47.15",
+   "side": "allied",
+   "formation": "4 CW Para Bde",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "INS-0613",
+   "hex": "A47.15",
+   "side": "allied",
+   "formation": "CW Glider Pilot Rgt",
+   "stepLoss": false,
+   "dg": false
+  }
+ ],
+ "pendingSetup": [
+  {
+   "side": "allied",
+   "raw": "A47.14: 1 CW AL Bde (C/KSB, D/KSB CW Glider Co) , CW Glider Pilot Rgt (D/1 CW Pilot Co), 1 CW Abn Div (1 CW Rec Co (-1 step)",
+   "reason": "unresolved_unit_ref",
+   "unitRef": {
+    "raw": "-1 step",
+    "status": "fragment"
+   },
+   "anchorHex": "A47.14"
+  },
+  {
+   "side": "allied",
+   "raw": "w/i 1 A46.11: 4 CW Para Bde (A/11 (-1 step), B/11 (-1 step) CW Para Co), 1 AL Bde (C/Ssf CW Glider Co, Spt/Ssf CW Weapon Co)",
+   "reason": "within_radius",
+   "anchorHex": "A46.11",
+   "within": 1,
+   "groups": [
+    {
+     "formation": "4 CW Para Bde",
+     "units": [
+      "A/11 (-1 step)",
+      "B/11 (-1 step) CW Para Co"
+     ],
+     "unit_refs": [
+      {
+       "raw": "A/11 (-1 step)",
+       "status": "ok",
+       "ref": "INS-0634",
+       "name": "A/11 4Para",
+       "basis": "text+numeric",
+       "step_minus_1": true
+      },
+      {
+       "raw": "B/11 (-1 step) CW Para Co",
+       "status": "ok",
+       "ref": "INS-0635",
+       "name": "B/11 4Para",
+       "basis": "text+numeric",
+       "step_minus_1": true
+      }
+     ]
+    },
+    {
+     "formation": "1 AL Bde",
+     "units": [
+      "C/Ssf CW Glider Co",
+      "Spt/Ssf CW Weapon Co"
+     ],
+     "unit_refs": [
+      {
+       "raw": "C/Ssf CW Glider Co",
+       "status": "ok",
+       "ref": "INS-0652",
+       "name": "C/Ssf 1AL",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "Spt/Ssf CW Weapon Co",
+       "status": "ok",
+       "ref": "INS-0654",
+       "name": "Spt/Ssf 1AL",
+       "basis": "text+numeric"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "side": "allied",
+   "raw": "w/i 1 A47.12: 1 CW Para Bde (S/1 (-1 step), T/1 (-1 step), B/3 (-1 step) CW Para Co)",
+   "reason": "within_radius",
+   "anchorHex": "A47.12",
+   "within": 1,
+   "groups": [
+    {
+     "formation": "1 CW Para Bde",
+     "units": [
+      "S/1 (-1 step)",
+      "T/1 (-1 step)",
+      "B/3 (-1 step) CW Para Co"
+     ],
+     "unit_refs": [
+      {
+       "raw": "S/1 (-1 step)",
+       "status": "ok",
+       "ref": "INS-0620",
+       "name": "S/1 1Para",
+       "basis": "text+numeric",
+       "step_minus_1": true
+      },
+      {
+       "raw": "T/1 (-1 step)",
+       "status": "ok",
+       "ref": "INS-0621",
+       "name": "T/1 1Para",
+       "basis": "text+numeric",
+       "step_minus_1": true
+      },
+      {
+       "raw": "B/3 (-1 step) CW Para Co",
+       "status": "ok",
+       "ref": "INS-0626",
+       "name": "B/3 1Para",
+       "basis": "text+numeric",
+       "step_minus_1": true
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "side": "allied",
+   "raw": "Setup with any of the above: 1 CW Para Bde (1 CW AT Plt), 4 CW Para Bde (1, 2 CW AT Plt), 1 Pol Abn Bde (AT Pol AT Co)",
+   "reason": "非格位条目（条件初设/说明/空初设）"
+  },
+  {
+   "side": "german",
+   "raw": "w/i 1 A51.09: KG Spindler (Moeller SS Pio Co (-1 step), 1/Arty (-1 step), 2/Arty SS Crew Co, 280 AG Co, 1/19 (-1 step), 2/19, 1/20 (-1 step), 2/20 SS Inf Co), KG Harder (7/Pz (-1 step), 8/Pz, Wirk/Pz (-1 step) SS Crew Co), KG vAllwdn (1/PJ SS Crew Co (-1 step), 2/PJ SS Sup Co (-1 step), 3/PJ SS Nav Co (-1 step))",
+   "reason": "within_radius",
+   "anchorHex": "A51.09",
+   "within": 1,
+   "groups": [
+    {
+     "formation": "KG Spindler",
+     "units": [
+      "Moeller SS Pio Co (-1 step)",
+      "1/Arty (-1 step)",
+      "2/Arty SS Crew Co",
+      "280 AG Co",
+      "1/19 (-1 step)",
+      "2/19",
+      "1/20 (-1 step)",
+      "2/20 SS Inf Co"
+     ],
+     "unit_refs": [
+      {
+       "raw": "Moeller SS Pio Co (-1 step)",
+       "status": "ok",
+       "ref": "INS-0319",
+       "name": "Moeller Pio Spindler",
+       "basis": "text+numeric",
+       "step_minus_1": true
+      },
+      {
+       "raw": "1/Arty (-1 step)",
+       "status": "ok",
+       "ref": "INS-0320",
+       "name": "1/Arty Crew Spindler",
+       "basis": "text+numeric",
+       "step_minus_1": true
+      },
+      {
+       "raw": "2/Arty SS Crew Co",
+       "status": "ok",
+       "ref": "INS-0321",
+       "name": "2/Arty Crew Spindler",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "280 AG Co",
+       "status": "ok",
+       "ref": "INS-0316",
+       "name": "280 AG Spindler",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "1/19 (-1 step)",
+       "status": "ok",
+       "ref": "INS-0322",
+       "name": "1/19 Spindler",
+       "basis": "text+numeric",
+       "step_minus_1": true
+      },
+      {
+       "raw": "2/19",
+       "status": "ok",
+       "ref": "INS-0323",
+       "name": "2/19 Spindler",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "1/20 (-1 step)",
+       "status": "ok",
+       "ref": "INS-0324",
+       "name": "1/20 Spindler",
+       "basis": "text+numeric",
+       "step_minus_1": true
+      },
+      {
+       "raw": "2/20 SS Inf Co",
+       "status": "ok",
+       "ref": "INS-0325",
+       "name": "2/20 Spindler",
+       "basis": "text+numeric"
+      }
+     ]
+    },
+    {
+     "formation": "KG Harder",
+     "units": [
+      "7/Pz (-1 step)",
+      "8/Pz",
+      "Wirk/Pz (-1 step) SS Crew Co"
+     ],
+     "unit_refs": [
+      {
+       "raw": "7/Pz (-1 step)",
+       "status": "ok",
+       "ref": "INS-0204",
+       "name": "7Pz Crew Harder",
+       "basis": "text+numeric",
+       "step_minus_1": true
+      },
+      {
+       "raw": "8/Pz",
+       "status": "ok",
+       "ref": "INS-0205",
+       "name": "8Pz Crew Harder",
+       "basis": "text+numeric"
+      },
+      {
+       "raw": "Wirk/Pz (-1 step) SS Crew Co",
+       "status": "ok",
+       "ref": "INS-0206",
+       "name": "Wirk Pz Crew Harder",
+       "basis": "text+numeric",
+       "step_minus_1": true
+      }
+     ]
+    },
+    {
+     "formation": "KG vAllwdn",
+     "units": [
+      "1/PJ SS Crew Co (-1 step)",
+      "2/PJ SS Sup Co (-1 step)",
+      "3/PJ SS Nav Co (-1 step)"
+     ],
+     "unit_refs": [
+      {
+       "raw": "1/PJ SS Crew Co (-1 step)",
+       "status": "ok",
+       "ref": "INS-0352",
+       "name": "1/PJ Crew vAllwdn",
+       "basis": "text+numeric",
+       "step_minus_1": true
+      },
+      {
+       "raw": "2/PJ SS Sup Co (-1 step)",
+       "status": "ok",
+       "ref": "INS-0353",
+       "name": "2 /PJ Sup vAllwdn",
+       "basis": "text+numeric",
+       "step_minus_1": true
+      },
+      {
+       "raw": "3/PJ SS Nav Co (-1 step)",
+       "status": "ok",
+       "ref": "INS-0354",
+       "name": "3/PJ Naval vAllwdn",
+       "basis": "text+numeric",
+       "step_minus_1": true
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "duplicateSetupRefs": [],
+ "reinforcements": [
+  {
+   "label": "Reinforcements:",
+   "paragraphs": [
+    "Allied: Turn Entry Area Units 9 Off-Map XXX Corps (64 Med Arty Bn, 419/52 CW Arty Co) 11 A42.11 1 Pol Abn Bde (7/3 (-1 step) Pol Abn Co) 12 Off-Map XXX Corps (84 Med Arty Bn) 13 A42.11 1 Pol Abn Bde (8/3, 9/3 (each -1 step) Pol Para Co, Eng Pol Eng Co) 14 Off-Map 43 CW Inf Div (94, 112, 179 Arty Bn) 15 A42.11 43 CW Inf Div (204 CW Eng Co) 16 A42.11 43 CW Inf Div (260, 553 CW Eng Co), 130 CW Inf Bde (A/4Drst, B/4Drst CW Inf Co)"
+   ]
+  },
+  {
+   "label": "Germans:",
+   "paragraphs": [
+    "Turn Entry Area Units 8 A42.18 HG Rgt (1, 2, 3, 4 LW Tng Co) A46.18 KG Lippert (2/Shz (-1 step), 3/Shz, 4/Shz, 5/Ebw (-1 step), 6/Ebw, 7/Ebw, 8/Ebw SS Sch Co), von Tettau Div (224 Pz Co (-1 step)) A51.18 3 Wach Bn (3 (-1 step), 4 (-1 step), 5 (-1 step) SS Wach Co, KG Bruhns (1 (-1 step), 2 (-1 step), 3, 4, 5, 6, 7, 8 Tng Co), von Tettau Div (7/Lab SS Tng Co) A51.13 KG Krafft (2/16, 4/16 (-1 step), 9/16 (-1 step) SS Tng Co, 10/3 SS Pol Co) 9 Off-Map 9 SS Pz Div (I/191, II/191 Arty Bn) 10 A51.09 9 SS Pz Div (1/Lehr, 2/Lehr, 3/Lehr Pio Co) Off-Map Tettau Div (1230 Arty Bn (-)) 14 A49.08 506 Pz Bn (3 Pz Co)",
+    "Errata: Game Box",
+    "• The back of the game box lists 3 play aides and 2 booklets. There are actually 4 play aides and no booklets. Play Aide Cards",
+    "• The set up card shows the 6 Ersatz setting up around hex A56.03 and the rulebook set up says B24.19. The rulebook is correct.",
+    "• The Air Drop slots on the second row of turn 6 (Air Drop and Glider Points display) should be blue like the others.",
+    "• On the German Order of Arrival Card, the following are different from their listings in the rulebook (the rulebook being correct): Turn 1: KG Dewald enters at C or D (not just C) and KG Jenkel should arrive at J not H. Counters",
+    "• Technically speaking, the US Glider Weapons Companies did not use their letter designations as shown on the counters, but were simply “Weapons Companies.”",
+    "• The back of C/1/501 should be 1-3-6 like the others, not 1-4-6.",
+    "• The back of the A/4So/129 should have a DUKW symbol. The back of B/Hus/129 should not have a DUKW symbol.",
+    "• The back of 3/1/Cold should be 3-2-12 like the others, not 3-3-12. Map",
+    "• The partial hex to the east of E62.00 is considered a full hex and the road from E62.00 to D1.16 is uninterrupted and usable."
+   ]
+  }
+ ],
+ "reinforcementTable": {
+  "allies": [
+   {
+    "turn": 9,
+    "entry_area": "Off-Map",
+    "units_raw": "XXX Corps (64 Med Arty Bn, 419/52 CW Arty Co)",
+    "groups": [
+     {
+      "formation": "Off-Map XXX Corps",
+      "units": [
+       "64 Med Arty Bn",
+       "419/52 CW Arty Co"
+      ],
+      "unit_refs": [
+       {
+        "raw": "64 Med Arty Bn",
+        "status": "ok",
+        "ref": "INS-0464",
+        "name": "64 Med FA XXX"
+       },
+       {
+        "raw": "419/52 CW Arty Co",
+        "status": "ok",
+        "ref": "INS-0475",
+        "name": "419/52 FA XXX"
+       }
+      ]
+     }
+    ],
+    "status": null
+   },
+   {
+    "turn": 11,
+    "entry_area": "A42.11",
+    "units_raw": "1 Pol Abn Bde (7/3 (-1 step) Pol Abn Co)",
+    "groups": [
+     {
+      "formation": "1 Pol Abn Bde",
+      "units": [
+       "7/3 (-1 step) Pol Abn Co"
+      ],
+      "unit_refs": [
+       {
+        "raw": "7/3 (-1 step) Pol Abn Co",
+        "status": "ok",
+        "ref": "INS-0677",
+        "name": "7/3 1Pol"
+       }
+      ]
+     }
+    ],
+    "status": null
+   },
+   {
+    "turn": 12,
+    "entry_area": "Off-Map",
+    "units_raw": "XXX Corps (84 Med Arty Bn)",
+    "groups": [
+     {
+      "formation": "Off-Map XXX Corps",
+      "units": [
+       "84 Med Arty Bn"
+      ],
+      "unit_refs": [
+       {
+        "raw": "84 Med Arty Bn",
+        "status": "ok",
+        "ref": "INS-0466",
+        "name": "84 Med FA XXX"
+       }
+      ]
+     }
+    ],
+    "status": null
+   },
+   {
+    "turn": 13,
+    "entry_area": "A42.11",
+    "units_raw": "1 Pol Abn Bde (8/3, 9/3 (each -1 step) Pol Para Co, Eng Pol Eng Co)",
+    "groups": [
+     {
+      "formation": "1 Pol Abn Bde",
+      "units": [
+       "8/3",
+       "9/3 (each -1 step) Pol Para Co",
+       "Eng Pol Eng Co"
+      ],
+      "unit_refs": [
+       {
+        "raw": "8/3",
+        "status": "ok",
+        "ref": "INS-0678",
+        "name": "8/3 1Pol"
+       },
+       {
+        "raw": "9/3 (each -1 step) Pol Para Co",
+        "status": "ok",
+        "ref": "INS-0679",
+        "name": "9/3 1Pol"
+       },
+       {
+        "raw": "Eng Pol Eng Co",
+        "status": "ok",
+        "ref": "INS-0680",
+        "name": "Eng 1 Pol"
+       }
+      ]
+     }
+    ],
+    "status": null
+   },
+   {
+    "turn": 14,
+    "entry_area": "Off-Map",
+    "units_raw": "43 CW Inf Div (94, 112, 179 Arty Bn)",
+    "groups": [
+     {
+      "formation": "Off-Map 43 CW Inf Div",
+      "units": [
+       "94",
+       "112",
+       "179 Arty Bn"
+      ],
+      "unit_refs": [
+       {
+        "raw": "94",
+        "status": "ok",
+        "ref": "INS-0542",
+        "name": "94 FA 43xx"
+       },
+       {
+        "raw": "112",
+        "status": "ok",
+        "ref": "INS-0543",
+        "name": "112 FA 43xx"
+       },
+       {
+        "raw": "179 Arty Bn",
+        "status": "ok",
+        "ref": "INS-0544",
+        "name": "179 FA 43xx"
+       }
+      ]
+     }
+    ],
+    "status": null
+   },
+   {
+    "turn": 15,
+    "entry_area": "A42.11",
+    "units_raw": "43 CW Inf Div (204 CW Eng Co)",
+    "groups": [
+     {
+      "formation": "43 CW Inf Div",
+      "units": [
+       "204 CW Eng Co"
+      ],
+      "unit_refs": [
+       {
+        "raw": "204 CW Eng Co",
+        "status": "ok",
+        "ref": "INS-0530",
+        "name": "204 Eng 43xx"
+       }
+      ]
+     }
+    ],
+    "status": null
+   },
+   {
+    "turn": 16,
+    "entry_area": "A42.11",
+    "units_raw": "43 CW Inf Div (260, 553 CW Eng Co), 130 CW Inf Bde (A/4Drst, B/4Drst CW Inf Co)",
+    "groups": [
+     {
+      "formation": "43 CW Inf Div",
+      "units": [
+       "260",
+       "553 CW Eng Co"
+      ],
+      "unit_refs": [
+       {
+        "raw": "260",
+        "status": "ok",
+        "ref": "INS-0531",
+        "name": "260 Eng 43xx"
+       },
+       {
+        "raw": "553 CW Eng Co",
+        "status": "ok",
+        "ref": "INS-0532",
+        "name": "553 Eng 43xx"
+       }
+      ]
+     },
+     {
+      "formation": "130 CW Inf Bde",
+      "units": [
+       "A/4Drst",
+       "B/4Drst CW Inf Co"
+      ],
+      "unit_refs": [
+       {
+        "raw": "A/4Drst",
+        "status": "ok",
+        "ref": "INS-0576",
+        "name": "A/4Drst 130"
+       },
+       {
+        "raw": "B/4Drst CW Inf Co",
+        "status": "ok",
+        "ref": "INS-0577",
+        "name": "B/4Drst 130"
+       }
+      ]
+     }
+    ],
+    "status": null
+   }
+  ],
+  "germans": [
+   {
+    "turn": 8,
+    "entry_area": "A42.18",
+    "units_raw": "HG Rgt (1, 2, 3, 4 LW Tng Co)",
+    "groups": [
+     {
+      "formation": "HG Rgt",
+      "units": [
+       "1",
+       "2",
+       "3",
+       "4 LW Tng Co"
+      ],
+      "unit_refs": [
+       {
+        "raw": "1",
+        "status": "ok",
+        "ref": "INS-0248",
+        "name": "1/Worrowski HG"
+       },
+       {
+        "raw": "2",
+        "status": "ok",
+        "ref": "INS-0249",
+        "name": "2/Worrowski HG"
+       },
+       {
+        "raw": "3",
+        "status": "ok",
+        "ref": "INS-0250",
+        "name": "3/Worrowski HG"
+       },
+       {
+        "raw": "4 LW Tng Co",
+        "status": "ok",
+        "ref": "INS-0251",
+        "name": "4/Worrowski HG"
+       }
+      ]
+     }
+    ],
+    "status": null
+   },
+   {
+    "turn": 8,
+    "entry_area": "A46.18",
+    "units_raw": "KG Lippert (2/Shz (-1 step), 3/Shz, 4/Shz, 5/Ebw (-1 step), 6/Ebw, 7/Ebw, 8/Ebw SS Sch Co), von Tettau Div (224 Pz Co (-1 step))",
+    "groups": [
+     {
+      "formation": "KG Lippert",
+      "units": [
+       "2/Shz (-1 step)",
+       "3/Shz",
+       "4/Shz",
+       "5/Ebw (-1 step)",
+       "6/Ebw",
+       "7/Ebw",
+       "8/Ebw SS Sch Co"
+      ],
+      "unit_refs": [
+       {
+        "raw": "2/Shz (-1 step)",
+        "status": "ok",
+        "ref": "INS-0292",
+        "name": "2/Shz Sch Lippert"
+       },
+       {
+        "raw": "3/Shz",
+        "status": "ok",
+        "ref": "INS-0293",
+        "name": "3/Shz Sch Lippert"
+       },
+       {
+        "raw": "4/Shz",
+        "status": "ok",
+        "ref": "INS-0294",
+        "name": "4/Shz Sch Lippert"
+       },
+       {
+        "raw": "5/Ebw (-1 step)",
+        "status": "ok",
+        "ref": "INS-0295",
+        "name": "5/Ebw Sch Lippert"
+       },
+       {
+        "raw": "6/Ebw",
+        "status": "ok",
+        "ref": "INS-0296",
+        "name": "6/Ebw Sch Lippert"
+       },
+       {
+        "raw": "7/Ebw",
+        "status": "ok",
+        "ref": "INS-0297",
+        "name": "7/Ebw Sch Lippert"
+       },
+       {
+        "raw": "8/Ebw SS Sch Co",
+        "status": "ok",
+        "ref": "INS-0298",
+        "name": "8/Ebw Sch Lippert"
+       }
+      ]
+     },
+     {
+      "formation": "von Tettau Div",
+      "units": [
+       "224 Pz Co (-1 step)"
+      ],
+      "unit_refs": [
+       {
+        "raw": "224 Pz Co (-1 step)",
+        "status": "ok",
+        "ref": "INS-0332",
+        "name": "224 FlmPz Tettau"
+       }
+      ]
+     }
+    ],
+    "status": null
+   },
+   {
+    "turn": 8,
+    "entry_area": "A51.18",
+    "units_raw": "3 Wach Bn (3 (-1 step), 4 (-1 step), 5 (-1 step) SS Wach Co, KG Bruhns (1 (-1 step), 2 (-1 step), 3, 4, 5, 6, 7, 8 Tng Co), von Tettau Div (7/Lab SS Tng Co)",
+    "groups": [
+     {
+      "formation": "3 Wach Bn",
+      "units": [
+       "3 (-1 step)",
+       "4 (-1 step)",
+       "5 (-1 step) SS Wach Co"
+      ],
+      "unit_refs": [
+       {
+        "raw": "3 (-1 step)",
+        "status": "ok",
+        "ref": "INS-0022",
+        "name": "3/3Wach"
+       },
+       {
+        "raw": "4 (-1 step)",
+        "status": "ok",
+        "ref": "INS-0504",
+        "name": "4/3 Irish",
+        "basis": "numeric-expand"
+       },
+       {
+        "raw": "5 (-1 step) SS Wach Co",
+        "status": "ok",
+        "ref": "INS-0024",
+        "name": "5/3Wach"
+       }
+      ]
+     },
+     {
+      "formation": "KG Bruhns",
+      "units": [
+       "1 (-1 step)",
+       "2 (-1 step)",
+       "3",
+       "4",
+       "5",
+       "6",
+       "7",
+       "8 Tng Co"
+      ],
+      "unit_refs": [
+       {
+        "raw": "1 (-1 step)",
+        "status": "ok",
+        "ref": "INS-0144",
+        "name": "1 Tng KG Bruhns"
+       },
+       {
+        "raw": "2 (-1 step)",
+        "status": "ok",
+        "ref": "INS-0145",
+        "name": "2 Tng KG Bruhns"
+       },
+       {
+        "raw": "3",
+        "status": "ok",
+        "ref": "INS-0146",
+        "name": "3 Tng KG Bruhns"
+       },
+       {
+        "raw": "4",
+        "status": "ok",
+        "ref": "INS-0147",
+        "name": "4 Tng KG Bruhns"
+       },
+       {
+        "raw": "5",
+        "status": "ok",
+        "ref": "INS-0148",
+        "name": "5 Tng KG Bruhns"
+       },
+       {
+        "raw": "6",
+        "status": "ok",
+        "ref": "INS-0149",
+        "name": "6 Tng KG Bruhns"
+       },
+       {
+        "raw": "7",
+        "status": "ok",
+        "ref": "INS-0150",
+        "name": "7 Tng KG Bruhns"
+       },
+       {
+        "raw": "8 Tng Co",
+        "status": "ok",
+        "ref": "INS-0151",
+        "name": "8 Tng KG Bruhns"
+       }
+      ]
+     },
+     {
+      "formation": "von Tettau Div",
+      "units": [
+       "7/Lab SS Tng Co"
+      ],
+      "unit_refs": [
+       {
+        "raw": "7/Lab SS Tng Co",
+        "status": "ok",
+        "ref": "INS-0334",
+        "name": "7/Lab Tng Tettau"
+       }
+      ]
+     }
+    ],
+    "status": null
+   },
+   {
+    "turn": 8,
+    "entry_area": "A51.13",
+    "units_raw": "KG Krafft (2/16, 4/16 (-1 step), 9/16 (-1 step) SS Tng Co, 10/3 SS Pol Co)",
+    "groups": [
+     {
+      "formation": "KG Krafft",
+      "units": [
+       "2/16",
+       "4/16 (-1 step)",
+       "9/16 (-1 step) SS Tng Co",
+       "10/3 SS Pol Co"
+      ],
+      "unit_refs": [
+       {
+        "raw": "2/16",
+        "status": "ok",
+        "ref": "INS-0289",
+        "name": "2/16 Tng, Krafft"
+       },
+       {
+        "raw": "4/16 (-1 step)",
+        "status": "ok",
+        "ref": "INS-0290",
+        "name": "4/16 Tng, Krafft"
+       },
+       {
+        "raw": "9/16 (-1 step) SS Tng Co",
+        "status": "ok",
+        "ref": "INS-0291",
+        "name": "9/16 Tng, Krafft"
+       },
+       {
+        "raw": "10/3 SS Pol Co",
+        "status": "ok",
+        "ref": "INS-0288",
+        "name": "10/3 Pol Krafft"
+       }
+      ]
+     }
+    ],
+    "status": null
+   },
+   {
+    "turn": 9,
+    "entry_area": "Off-Map",
+    "units_raw": "9 SS Pz Div (I/191, II/191 Arty Bn)",
+    "groups": [
+     {
+      "formation": "9 SS Pz Div",
+      "units": [
+       "I/191",
+       "II/191 Arty Bn"
+      ],
+      "unit_refs": [
+       {
+        "raw": "I/191",
+        "status": "ok",
+        "ref": "INS-0044",
+        "name": "I/191 9SS"
+       },
+       {
+        "raw": "II/191 Arty Bn",
+        "status": "ok",
+        "ref": "INS-0045",
+        "name": "II/191 9SS"
+       }
+      ]
+     }
+    ],
+    "status": null
+   },
+   {
+    "turn": 10,
+    "entry_area": "A51.09",
+    "units_raw": "9 SS Pz Div (1/Lehr, 2/Lehr, 3/Lehr Pio Co)",
+    "groups": [
+     {
+      "formation": "9 SS Pz Div",
+      "units": [
+       "1/Lehr",
+       "2/Lehr",
+       "3/Lehr Pio Co"
+      ],
+      "unit_refs": [
+       {
+        "raw": "1/Lehr",
+        "status": "ok",
+        "ref": "INS-0039",
+        "name": "1/Lehr Pio 9SS"
+       },
+       {
+        "raw": "2/Lehr",
+        "status": "ok",
+        "ref": "INS-0040",
+        "name": "2/Lehr Pio 9SS"
+       },
+       {
+        "raw": "3/Lehr Pio Co",
+        "status": "ok",
+        "ref": "INS-0041",
+        "name": "3/Lehr Pio 9SS"
+       }
+      ]
+     }
+    ],
+    "status": null
+   },
+   {
+    "turn": 10,
+    "entry_area": "Off-Map",
+    "units_raw": "Tettau Div (1230 Arty Bn (-))",
+    "groups": [
+     {
+      "formation": "Tettau Div",
+      "units": [
+       "1230 Arty Bn (-)"
+      ],
+      "unit_refs": [
+       {
+        "raw": "1230 Arty Bn (-)",
+        "status": "ok",
+        "ref": "INS-0331",
+        "name": "1230 Arty Tettau"
+       }
+      ]
+     }
+    ],
+    "status": null
+   },
+   {
+    "turn": 14,
+    "entry_area": "A49.08",
+    "units_raw": "506 Pz Bn (3 Pz Co)",
+    "groups": [
+     {
+      "formation": "506 Pz Bn",
+      "units": [
+       "3 Pz Co"
+      ],
+      "unit_refs": [
+       {
+        "raw": "3 Pz Co",
+        "status": "ok",
+        "ref": "INS-0123",
+        "name": "3/506 schwerePz"
+       }
+      ]
+     }
+    ],
+    "status": null
+   }
+  ],
+  "has_table": true
+ },
+ "victory": [
+  "Germans win if they clear out north of Rhine before end of scenario."
+ ],
+ "specialRules": [],
+ "supply": [
+  {
+   "label": "Supply Sources:",
+   "text": ""
+  },
+  {
+   "label": "Allies:",
+   "text": "Airborne are all out of supply. XXX Corps traces from A42.14"
+  },
+  {
+   "label": "Germans:",
+   "text": "Trace from A44.18, A51.13, A49.08"
+  }
+ ],
+ "offMapArtillery": [
+  "The “off map” artillery can fire anywhere in the play area, but needs normal spotting."
+ ],
+ "artilleryPoints": {
+  "allied": [
+   {
+    "label": "Allied Artillery Points Available:",
+    "text": "Airborne : 9 (with no re-supply. Air Drop of Artillery Ammunition is not used)"
+   },
+   {
+    "label": "XXX Corps:",
+    "text": "Unlimited"
+   }
+  ],
+  "german": [
+   {
+    "label": "German Artillery Points Available:",
+    "text": "0 to start. 2 on Turn 9 and 2 for every turn thereafter."
+   }
+  ]
+ },
+ "bridgeMarkers": [
+  "(Bridge Blown side up) A44.11 Arnhem RR Bridge"
+ ],
+ "playingArea": "A42.xx, A51.xx, Axx.08, Axx.18, inclusive",
+ "source": {
+  "pdf": "INS_Rules_v1.1.pdf",
+  "pageFirst": 11,
+  "pageLast": 12,
+  "parseStatus": {
+   "setup_entries": 12,
+   "setup_unparsed": 1,
+   "setup_unassigned": 0,
+   "reinforcement_rows": {
+    "allies": 7,
+    "germans": 8
+   },
+   "note": "原文全部保留于 sections/text；初设条目按“格位: 编队(单位)”机械拆分；增援表按 PDF 行列坐标还原，未改写；增援/空投进场表最终采用人工校订权威版 剧本/reinf_tables.json（PDF 解析仅作草稿，差异见 meta.reinf_tables.curated_diff）",
+   "setup_unparsed_items": [
+    {
+     "side": "allied",
+     "raw": "Setup with any of the above: 1 CW Para Bde (1 CW AT Plt), 4 CW Para Bde (1, 2 CW AT Plt), 1 Pol Abn Bde (AT Pol AT Co)"
+    }
+   ]
+  }
+ },
+ "text": "1st Airborne forms a defensive perimeter around Oosterbeek with its back against the Rhine. The 9th SS and von Tettau divisions attack to reduce and destroy the cauldron.\n\nPlaying Area: A42.xx, A51.xx, Axx.08, Axx.18, inclusive\n\nFirst Turn: 8\n\nLast Turn: 17\n\nLength: 10 turns\n\nSupply Sources:\n\nAllies: Airborne are all out of supply. XXX Corps traces from A42.14\n\nGermans: Trace from A44.18, A51.13, A49.08\n\nOff Map Artillery: The “off map” artillery can fire anywhere in the play area, but needs normal spotting.\n\nAllied Artillery Points Available:\n\nAirborne : 9 (with no re-supply. Air Drop of Artillery Ammunition is not used)\n\nXXX Corps: Unlimited\n\nAllied Information:\n\nSet Up:\n\nA44.14: 1 CW AL Bde (B/Bdr CW Glider Co, Spt/Bdr CW Weapon Co)\n\nA45.13: 1 CW Abn Div (1 AL CW Arty Bn), CW Glider Pilot Rgt (A/1, G/1 CW Pilot Co)\n\nA45.14: CW Glider Pilot Rgt (C/2 CW Pilot Co)\n\nA45.15: 1 CW AL Bde (C/Bdr, D/Bdr CW Glider Co)\n\nA46.13: 4 CW Para Bde (A/10 (-1 step), C/156 (-1 step) CW Para Co), 1 CW AL Bde (Spt/KSB CW Weapon Co)\n\nA46.14: CW Glider Pilot Rgt (B/1 CW Pilot Co)\n\nA46.15: 1 CW AL Bde (A/Bdr CW Glider Co), 1 CW Abn Div (9 CW Eng Co), CW Glider Pilot Rgt (F/2 (-1 step) CW Pilot Co)\n\nA47.14: 1 CW AL Bde (C/KSB, D/KSB CW Glider Co) , CW Glider Pilot Rgt (D/1 CW Pilot Co), 1 CW Abn Div (1 CW Rec Co (-1 step)\n\nA47.15: 1 CW Abn Div (21 CW Para Co), 4 CW Para Bde (4 CW Eng Co), CW Glider Pilot Rgt (E/2 CW Pilot Co)\n\nw/i 1 A46.11: 4 CW Para Bde (A/11 (-1 step), B/11 (-1 step) CW Para Co), 1 AL Bde (C/Ssf CW Glider Co, Spt/Ssf CW Weapon Co)\n\nw/i 1 A47.12: 1 CW Para Bde (S/1 (-1 step), T/1 (-1 step), B/3 (-1 step) CW Para Co)\n\nSetup with any of the above: 1 CW Para Bde (1 CW AT Plt), 4 CW Para Bde (1, 2 CW AT Plt), 1 Pol Abn Bde (AT Pol AT Co)\n\nGerman Information:\n\nSpecial Rule: Start turn 8 with the German Player Turn. There is no Allied Player Turn on Turn 8.\n\nSet Up:\n\nw/i 1 A51.09: KG Spindler (Moeller SS Pio Co (-1 step), 1/Arty (-1 step), 2/Arty SS Crew Co, 280 AG Co, 1/19 (-1 step), 2/19, 1/20 (-1 step), 2/20 SS Inf Co), KG Harder (7/Pz (-1 step), 8/Pz, Wirk/Pz (-1 step) SS Crew Co), KG vAllwdn (1/PJ SS Crew Co (-1 step), 2/PJ SS Sup Co (-1 step), 3/PJ SS Nav Co (-1 step))\n\nBridge Markers: (Bridge Blown side up) A44.11 Arnhem RR Bridge\n\nGerman Artillery Points Available: 0 to start. 2 on Turn 9 and 2 for every turn thereafter.\n\nAir Strikes: Roll one die as per 1.11 and divide by 2\n\nVictory: Germans win if they clear out north of Rhine before end of scenario.\n\nReinforcements:\n\nAllied: Turn Entry Area Units 9 Off-Map XXX Corps (64 Med Arty Bn, 419/52 CW Arty Co) 11 A42.11 1 Pol Abn Bde (7/3 (-1 step) Pol Abn Co) 12 Off-Map XXX Corps (84 Med Arty Bn) 13 A42.11 1 Pol Abn Bde (8/3, 9/3 (each -1 step) Pol Para Co, Eng Pol Eng Co) 14 Off-Map 43 CW Inf Div (94, 112, 179 Arty Bn) 15 A42.11 43 CW Inf Div (204 CW Eng Co) 16 A42.11 43 CW Inf Div (260, 553 CW Eng Co), 130 CW Inf Bde (A/4Drst, B/4Drst CW Inf Co)\n\nGermans: Turn Entry Area Units 8 A42.18 HG Rgt (1, 2, 3, 4 LW Tng Co) A46.18 KG Lippert (2/Shz (-1 step), 3/Shz, 4/Shz, 5/Ebw (-1 step), 6/Ebw, 7/Ebw, 8/Ebw SS Sch Co), von Tettau Div (224 Pz Co (-1 step)) A51.18 3 Wach Bn (3 (-1 step), 4 (-1 step), 5 (-1 step) SS Wach Co, KG Bruhns (1 (-1 step), 2 (-1 step), 3, 4, 5, 6, 7, 8 Tng Co), von Tettau Div (7/Lab SS Tng Co) A51.13 KG Krafft (2/16, 4/16 (-1 step), 9/16 (-1 step) SS Tng Co, 10/3 SS Pol Co) 9 Off-Map 9 SS Pz Div (I/191, II/191 Arty Bn) 10 A51.09 9 SS Pz Div (1/Lehr, 2/Lehr, 3/Lehr Pio Co) Off-Map Tettau Div (1230 Arty Bn (-)) 14 A49.08 506 Pz Bn (3 Pz Co)\n\nErrata: Game Box\n\n• The back of the game box lists 3 play aides and 2 booklets. There are actually 4 play aides and no booklets. Play Aide Cards\n\n• The set up card shows the 6 Ersatz setting up around hex A56.03 and the rulebook set up says B24.19. The rulebook is correct.\n\n• The Air Drop slots on the second row of turn 6 (Air Drop and Glider Points display) should be blue like the others.\n\n• On the German Order of Arrival Card, the following are different from their listings in the rulebook (the rulebook being correct): Turn 1: KG Dewald enters at C or D (not just C) and KG Jenkel should arrive at J not H. Counters\n\n• Technically speaking, the US Glider Weapons Companies did not use their letter designations as shown on the counters, but were simply “Weapons Companies.”\n\n• The back of C/1/501 should be 1-3-6 like the others, not 1-4-6.\n\n• The back of the A/4So/129 should have a DUKW symbol. The back of B/Hus/129 should not have a DUKW symbol.\n\n• The back of 3/1/Cold should be 3-2-12 like the others, not 3-3-12. Map\n\n• The partial hex to the east of E62.00 is considered a full hex and the road from E62.00 to D1.16 is uninterrupted and usable."
+}

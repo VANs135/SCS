@@ -1,0 +1,539 @@
+{
+ "meta": {
+  "title": "Combat Table",
+  "title_zh": "战斗表",
+  "version": "INS v1.1",
+  "source_pdf": "INS_Rules_v1.1.pdf",
+  "source_page": 20,
+  "schema": "ins-crt/1",
+  "extract_note": "APP8；保留原结果串（A#/D#/r#/d#），地形 Alternate Result 由专规另行判定"
+ },
+ "columns": [
+  "die",
+  "1:3",
+  "1:2",
+  "1:1",
+  "2:1",
+  "3:1",
+  "4:1",
+  "5:1+"
+ ],
+ "rows": [
+  {
+   "die": 2,
+   "1:3": "A1r2",
+   "1:2": "A1r2",
+   "1:1": "A1r2",
+   "2:1": "A1r1",
+   "3:1": "A1r1",
+   "4:1": "A1",
+   "5:1+": "A1"
+  },
+  {
+   "die": 3,
+   "1:3": "A1r2",
+   "1:2": "A1r2",
+   "1:1": "A1r2",
+   "2:1": "A1r1",
+   "3:1": "A1r1",
+   "4:1": "A1",
+   "5:1+": "A1D1"
+  },
+  {
+   "die": 4,
+   "1:3": "A1r2",
+   "1:2": "A1r1",
+   "1:1": "A1r1",
+   "2:1": "A1",
+   "3:1": "A1",
+   "4:1": "A1D1",
+   "5:1+": "D1r1d1"
+  },
+  {
+   "die": 5,
+   "1:3": "A1r1",
+   "1:2": "A1r1",
+   "1:1": "A1",
+   "2:1": "A1",
+   "3:1": "A1D1",
+   "4:1": "D1r1d1",
+   "5:1+": "D1r2d1"
+  },
+  {
+   "die": 6,
+   "1:3": "A1r1",
+   "1:2": "A1",
+   "1:1": "A1",
+   "2:1": "A1D1",
+   "3:1": "D1r1d1",
+   "4:1": "D1r2d1",
+   "5:1+": "D1r2d1"
+  },
+  {
+   "die": 7,
+   "1:3": "A1",
+   "1:2": "A1",
+   "1:1": "A1D1",
+   "2:1": "D1r1d1",
+   "3:1": "D1r2d1",
+   "4:1": "D1r2d1",
+   "5:1+": "D1r3d2"
+  },
+  {
+   "die": 8,
+   "1:3": "A1",
+   "1:2": "A1",
+   "1:1": "A1D1",
+   "2:1": "D1r1d1",
+   "3:1": "D1r2d1",
+   "4:1": "D1r2d2",
+   "5:1+": "D1r3d2"
+  },
+  {
+   "die": 9,
+   "1:3": "A1",
+   "1:2": "A1D1",
+   "1:1": "D1r1d1",
+   "2:1": "D1r2d1",
+   "3:1": "D1r2d2",
+   "4:1": "D1r3d2",
+   "5:1+": "D1r4d2"
+  },
+  {
+   "die": 10,
+   "1:3": "A1",
+   "1:2": "D1r1d1",
+   "1:1": "D1r2d1",
+   "2:1": "D1r2d2",
+   "3:1": "D1r3d2",
+   "4:1": "D1r3d2",
+   "5:1+": "D2r5d3"
+  },
+  {
+   "die": 11,
+   "1:3": "A1",
+   "1:2": "D1r1d1",
+   "1:1": "D1r2d2",
+   "2:1": "D1r2d2",
+   "3:1": "D1r3d2",
+   "4:1": "D1r3d3",
+   "5:1+": "D2r5d3"
+  },
+  {
+   "die": 12,
+   "1:3": "A1D1",
+   "1:2": "D1r2d2",
+   "1:1": "D1r2d2",
+   "2:1": "D1r3d2",
+   "3:1": "D1r3d3",
+   "4:1": "D2r4d3",
+   "5:1+": "D2r6d4"
+  }
+ ],
+ "resultGrammar": "A#/D#/r#/d#",
+ "legend": {
+  "A": "Attacker Result（攻击方战果）",
+  "D": "Defender Result（防御方战果）",
+  "#": "Number of Steps lost（损失军力点数）",
+  "r#": "Retreat hexes required（必须撤退的格数）",
+  "d#": "Alternate Result 触发时追加的军力损失，此时忽略防御方的 D# 与 r#"
+ },
+ "terrainEffects": {
+  "Clear": {
+   "terrain": "Clear",
+   "mp": {
+    "raw": "1",
+    "kind": "flat",
+    "value": 1
+   },
+   "combat": {
+    "raw": "NE",
+    "shift": 0,
+    "attacker_half": false,
+    "prohibited": false,
+    "alternate": false
+   },
+   "barrage": {
+    "raw": "-",
+    "mod": 0
+   },
+   "overrun": {
+    "raw": "Yes",
+    "state": 1,
+    "allowed": true
+   },
+   "air_drop": {
+    "raw": "0",
+    "level": 0
+   },
+   "notes": []
+  },
+  "Polder": {
+   "terrain": "Polder",
+   "mp": {
+    "raw": "2 if MA<8 or {DUKW}\n5 if MA>=8 & {NO-DUKW}\n(per note d)",
+    "kind": "special",
+    "value": 2,
+    "high_ma_value": 5,
+    "note": "Polder uses printed MA (2 if MA<8 or DUKW; 5 if MA>=8 and no DUKW)"
+   },
+   "combat": {
+    "raw": "Left shift 1.\n(f) A x ½ if overrun",
+    "shift": -1,
+    "attacker_half": true,
+    "prohibited": false,
+    "alternate": false
+   },
+   "barrage": {
+    "raw": "-",
+    "mod": 0
+   },
+   "overrun": {
+    "raw": "Yes\n(f) A x ½ if overrun",
+    "state": 1,
+    "allowed": true
+   },
+   "air_drop": {
+    "raw": "1 see 2.1e",
+    "level": 1
+   },
+   "notes": [
+    "d",
+    "f"
+   ]
+  },
+  "Woods": {
+   "terrain": "Woods",
+   "mp": {
+    "raw": "2",
+    "kind": "flat",
+    "value": 2
+   },
+   "combat": {
+    "raw": "Left shift 1",
+    "shift": -1,
+    "attacker_half": false,
+    "prohibited": false,
+    "alternate": false
+   },
+   "barrage": {
+    "raw": "-1 (arty only, see note b)",
+    "mod": -1
+   },
+   "overrun": {
+    "raw": "No",
+    "state": 0,
+    "allowed": false
+   },
+   "air_drop": {
+    "raw": "2",
+    "level": 2
+   },
+   "notes": [
+    "b"
+   ]
+  },
+  "Primary or Secondary Road": {
+   "terrain": "Primary or Secondary Road",
+   "mp": {
+    "raw": "½",
+    "kind": "fraction",
+    "value": 0.5
+   },
+   "combat": {
+    "raw": "ot",
+    "shift": 0,
+    "attacker_half": false,
+    "prohibited": false,
+    "alternate": false
+   },
+   "barrage": {
+    "raw": "-",
+    "mod": 0
+   },
+   "overrun": {
+    "raw": "ot",
+    "state": -1,
+    "allowed": false
+   },
+   "air_drop": {
+    "raw": "ot",
+    "level": -1
+   },
+   "notes": []
+  },
+  "Railroad": {
+   "terrain": "Railroad",
+   "mp": {
+    "raw": "1 (Railroads are not considered roads per 1.3b.)",
+    "kind": "flat",
+    "value": 1
+   },
+   "combat": {
+    "raw": "ot",
+    "shift": 0,
+    "attacker_half": false,
+    "prohibited": false,
+    "alternate": false
+   },
+   "barrage": {
+    "raw": "-",
+    "mod": 0
+   },
+   "overrun": {
+    "raw": "ot",
+    "state": -1,
+    "allowed": false
+   },
+   "air_drop": {
+    "raw": "ot",
+    "level": -1
+   },
+   "notes": [
+    "1.3b"
+   ]
+  },
+  "Village or Fort": {
+   "terrain": "Village or Fort",
+   "mp": {
+    "raw": "ot",
+    "kind": "other_terrain",
+    "value": 0
+   },
+   "combat": {
+    "raw": "Left shift 1",
+    "shift": -1,
+    "attacker_half": false,
+    "prohibited": false,
+    "alternate": false
+   },
+   "barrage": {
+    "raw": "+1",
+    "mod": 1
+   },
+   "overrun": {
+    "raw": "No",
+    "state": 0,
+    "allowed": false
+   },
+   "air_drop": {
+    "raw": "2",
+    "level": 2
+   },
+   "notes": []
+  },
+  "City": {
+   "terrain": "City",
+   "mp": {
+    "raw": "ot",
+    "kind": "other_terrain",
+    "value": 0
+   },
+   "combat": {
+    "raw": "Left shift 1 & Alternate Result",
+    "shift": -1,
+    "attacker_half": false,
+    "prohibited": false,
+    "alternate": true
+   },
+   "barrage": {
+    "raw": "+2",
+    "mod": 2
+   },
+   "overrun": {
+    "raw": "No",
+    "state": 0,
+    "allowed": false
+   },
+   "air_drop": {
+    "raw": "2",
+    "level": 2
+   },
+   "notes": []
+  },
+  "River": {
+   "terrain": "River",
+   "mp": {
+    "raw": "+2\n(+1 with {DUKW})",
+    "kind": "add",
+    "value": 2,
+    "dukw_value": 1
+   },
+   "combat": {
+    "raw": "A x ½",
+    "shift": 0,
+    "attacker_half": true,
+    "prohibited": false,
+    "alternate": false
+   },
+   "barrage": {
+    "raw": "-",
+    "mod": 0
+   },
+   "overrun": {
+    "raw": "No",
+    "state": 0,
+    "allowed": false
+   },
+   "air_drop": {
+    "raw": "ot",
+    "level": -1
+   },
+   "notes": [
+    "e"
+   ]
+  },
+  "Sea Line": {
+   "terrain": "Sea Line",
+   "mp": {
+    "raw": "P w/o road\n(+3 with {DUKW})",
+    "kind": "prohibited",
+    "value": 0,
+    "dukw_value": 3
+   },
+   "combat": {
+    "raw": "P w/o road.\nSee note a.",
+    "shift": 0,
+    "attacker_half": false,
+    "prohibited": true,
+    "alternate": false
+   },
+   "barrage": {
+    "raw": "-",
+    "mod": 0
+   },
+   "overrun": {
+    "raw": "No",
+    "state": 0,
+    "allowed": false
+   },
+   "air_drop": {
+    "raw": "ot",
+    "level": -1
+   },
+   "notes": [
+    "a"
+   ]
+  },
+  "Border": {
+   "terrain": "Border",
+   "mp": {
+    "raw": "ot",
+    "kind": "other_terrain",
+    "value": 0
+   },
+   "combat": {
+    "raw": "ot",
+    "shift": 0,
+    "attacker_half": false,
+    "prohibited": false,
+    "alternate": false
+   },
+   "barrage": {
+    "raw": "-",
+    "mod": 0
+   },
+   "overrun": {
+    "raw": "ot",
+    "state": -1,
+    "allowed": false
+   },
+   "air_drop": {
+    "raw": "ot",
+    "level": -1
+   },
+   "notes": []
+  },
+  "Entry Area": {
+   "terrain": "Entry Area",
+   "mp": {
+    "raw": "ot",
+    "kind": "other_terrain",
+    "value": 0
+   },
+   "combat": {
+    "raw": "ot",
+    "shift": 0,
+    "attacker_half": false,
+    "prohibited": false,
+    "alternate": false
+   },
+   "barrage": {
+    "raw": "-",
+    "mod": 0
+   },
+   "overrun": {
+    "raw": "ot",
+    "state": -1,
+    "allowed": false
+   },
+   "air_drop": {
+    "raw": "ot",
+    "level": -1
+   },
+   "notes": []
+  },
+  "Ferry": {
+   "terrain": "Ferry",
+   "mp": {
+    "raw": "See 1.14.\nMPh only.\n4 units max.",
+    "kind": "raw",
+    "value": 0
+   },
+   "combat": {
+    "raw": "P",
+    "shift": 0,
+    "attacker_half": false,
+    "prohibited": true,
+    "alternate": false
+   },
+   "barrage": {
+    "raw": "-",
+    "mod": 0
+   },
+   "overrun": {
+    "raw": "No",
+    "state": 0,
+    "allowed": false
+   },
+   "air_drop": {
+    "raw": "ot",
+    "level": -1
+   },
+   "notes": [
+    "1.14"
+   ]
+  },
+  "Full Hex Bridge": {
+   "terrain": "Full Hex Bridge",
+   "mp": {
+    "raw": "ot",
+    "kind": "other_terrain",
+    "value": 0
+   },
+   "combat": {
+    "raw": "(c)",
+    "shift": 0,
+    "attacker_half": false,
+    "prohibited": false,
+    "alternate": false
+   },
+   "barrage": {
+    "raw": "-",
+    "mod": 0
+   },
+   "overrun": {
+    "raw": "No",
+    "state": 0,
+    "allowed": false
+   },
+   "air_drop": {
+    "raw": "2",
+    "level": 2
+   },
+   "notes": [
+    "c"
+   ]
+  }
+ }
+}

@@ -1,0 +1,128 @@
+extends SceneTree
+
+## Headless checks for the imported It Never Snows data layer.
+## The map is intentionally absent: this test loads units/scenarios/TEC/CRT
+## directly and never asks GameState to start a scenario.
+
+var fails := 0
+
+
+func _value_equal(got, want) -> bool:
+	if (got is int or got is float) and (want is int or want is float):
+		return is_equal_approx(float(got), float(want))
+	return str(got) == str(want)
+
+
+func check(label: String, got, want) -> void:
+	var ok := false
+	if got is Array and want is Array:
+		if got.size() == want.size():
+			ok = true
+			for i in range(got.size()):
+				if not _value_equal(got[i], want[i]):
+					ok = false
+					break
+	else:
+		ok = _value_equal(got, want)
+	if ok:
+		print("PASS  ", label)
+	else:
+		fails += 1
+		print("FAIL  ", label, "  got=", got, " want=", want)
+
+
+func _read_json(path: String) -> Dictionary:
+	var f := FileAccess.open(path, FileAccess.READ)
+	if f == null:
+		return {}
+	var parsed = JSON.parse_string(f.get_as_text())
+	return parsed if parsed is Dictionary else {}
+
+
+func _init() -> void:
+	var units_data := _read_json("res://data/works/ins/units.json")
+	var units: Array = units_data.get("units", [])
+	check("units parse", not units.is_empty(), true)
+	check("unit count 686", units.size(), 686)
+	check("allied count", units.filter(func(u): return str(u.get("side", "")) == "allied").size(), 327)
+	check("german count", units.filter(func(u): return str(u.get("side", "")) == "german").size(), 359)
+	var ids := {}
+	var ranged := 0
+	var na_move := 0
+	var bad_side := 0
+	for u in units:
+		var uid := str(u.get("id", ""))
+		ids[uid] = true
+		if not ["allied", "german"].has(str(u.get("side", ""))):
+			bad_side += 1
+		if bool(u.get("artillery", false)):
+			ranged += 1
+			if int(u.get("attack", 0)) != 0:
+				bad_side += 1
+		if str(u.get("movement_raw", "")) == "Na":
+			na_move += 1
+	check("unique unit ids", ids.size(), 686)
+	check("sides normalised", bad_side, 0)
+	check("ranged units counted as artillery", ranged, 100)
+	check("MA Na count", na_move, 13)
+	check("ranged has no attack strength", units.filter(func(u): return bool(u.get("artillery", false)) and int(u.get("attack", 0)) != 0).size(), 0)
+	check("all units have image", units.filter(func(u): return str(u.get("image", "")) == "").size(), 0)
+	check("two-step units", units.filter(func(u): return int(u.get("steps", 1)) == 2).size(), 463)
+
+	var scenarios := {}
+	for sid in ["5.1", "5.2", "5.3", "5.4", "5.5", "5.6", "5.7", "5.8", "5.9", "5.10", "5.11", "5.12"]:
+		scenarios[sid] = _read_json("res://data/works/ins/scenario_%s.json" % sid.replace(".", "_"))
+	check("scenario files", scenarios.size(), 12)
+	check("5.1 loads", not scenarios["5.1"].is_empty(), true)
+	check("5.1 exact units", scenarios["5.1"].get("units", []).size(), 12)
+	check("5.1 pending setup kept", scenarios["5.1"].get("pendingSetup", []).size(), 23)
+	check("5.8 first player german", scenarios["5.8"].get("initiative", ""), "german")
+	check("5.4 duplicate refs flagged", scenarios["5.4"].get("duplicateSetupRefs", []).size() > 0, true)
+	check("all scenarios data-only", scenarios.values().all(func(s): return str(s.get("status", "")) == "data-only-map-pending"), true)
+	check("scenario turns ordered", scenarios.values().all(func(s): return int(s.get("firstTurn", 0)) <= int(s.get("lastTurn", 0))), true)
+
+	var tec := _read_json("res://data/works/ins/tec.json")
+	check("tec parse", not tec.get("terrains", {}).is_empty(), true)
+	check("tec terrain count", tec.get("terrains", {}).size(), 13)
+	var p := InsProfile.new()
+	check("clear MP", p.terrain_mp(tec, "Clear", "clear"), 1.0)
+	check("woods MP", p.terrain_mp(tec, "Woods", "clear"), 2.0)
+	check("polder low-MA MP", p.terrain_mp(tec, "Polder", "clear"), 2.0)
+	check("village uses other terrain", p.terrain_mp(tec, "Village", "clear"), 1.0)
+	check("sea line impassable", p.terrain_mp(tec, "Sea Line", "clear") >= p.IMPASSABLE, true)
+	check("road MP", p.road_mp(tec, "Primary or Secondary Road", "clear"), 0.5)
+	check("railroad MP", p.road_mp(tec, "Railroad", "clear"), 1.0)
+	check("woods left shift", p.combat_shift("Woods", tec), -1)
+	check("city left shift", p.combat_shift("City", tec), -1)
+	check("woods barrage -1", p.barrage_mod("Woods", tec), -1)
+	check("city barrage +2", p.barrage_mod("City", tec), 2)
+	check("polder overrun", p.overrun_state("Polder", tec), 1)
+	check("woods no overrun", p.overrun_state("Woods", tec), 0)
+	check("river edge +2", p.edge_cost("river", "clear"), 2.0)
+	check("sea line edge blocked", p.edge_cost("sea_line", "clear") >= p.IMPASSABLE, true)
+	check("bridge edge free", p.edge_cost("full_hex_bridge", "clear"), 0.0)
+
+	var crt := _read_json("res://data/works/ins/crt.json")
+	check("crt rows", crt.get("rows", []).size(), 11)
+	check("crt columns", crt.get("columns", []).size(), 8)
+	check("crt first cell", crt["rows"][0]["1:3"], "A1r2")
+	check("crt last cell", crt["rows"][10]["5:1+"], "D2r6d4")
+
+	var ooa := _read_json("res://data/works/ins/ooa.json")
+	check("ooa german rows", ooa.get("german", []).size(), 39)
+	check("ooa allied rows", ooa.get("allied", []).size(), 10)
+	check("ooa no count mismatch", ooa.get("countMismatch", []).size(), 0)
+
+	var work := _read_json("res://data/works/ins/work.json")
+	check("work status", work.get("status", ""), "data-partial-map-missing")
+	check("work scenarios", work.get("scenarios", []).size(), 12)
+	check("work unit count", int(work.get("unitCount", 0)), 686)
+
+	print("INS DATA: %d units, %d scenarios, %d terrains, %d CRT rows" % [
+		units.size(), scenarios.size(), tec.get("terrains", {}).size(), crt.get("rows", []).size()])
+	if fails == 0:
+		print("ALL INS DATA TESTS PASS")
+		quit(0)
+	else:
+		print("FAILURES: ", fails)
+		quit(1)

@@ -1,0 +1,4890 @@
+{
+ "schemaVersion": 1,
+ "workId": "it-never-snows",
+ "meta": {
+  "source_pdf": "INS_Rules_v1.1.pdf",
+  "pages": [
+   16,
+   17,
+   18
+  ],
+  "appendix": [
+   "INS-APP1",
+   "INS-APP2"
+  ],
+  "reading": "德军表 Turn/Entry Area/Units 三列；盟军表 Turn/Units 两列，全部经 Entry Area A 进场；[n] 为原文粗体算子数，raw 保留原行文本。",
+  "german": {
+   "rows": 39,
+   "unit_strings": 290,
+   "ok": 282,
+   "ambiguous": 0,
+   "unresolved": 0,
+   "override": 8,
+   "duplicate": 1,
+   "group_pool": 59,
+   "fallback_pool": 3
+  },
+  "allied": {
+   "rows": 10,
+   "unit_strings": 158,
+   "ok": 150,
+   "ambiguous": 0,
+   "unresolved": 0,
+   "override": 8,
+   "duplicate": 0,
+   "group_pool": 19,
+   "fallback_pool": 1
+  },
+  "turns_german": [
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7,
+   8,
+   9,
+   10,
+   12,
+   14
+  ],
+  "turns_allied": [
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7,
+   8,
+   9,
+   10
+  ],
+  "count_mismatch": []
+ },
+ "german": [
+  {
+   "turn": 1,
+   "entry_area": "B",
+   "page": 16,
+   "raw": [
+    "B",
+    "Klemm Inf Rgt (1/I, 2/I, 3/I, 5/II, 6/II, 7/II Inf Co) [6]"
+   ],
+   "side": "german",
+   "formations": [
+    {
+     "formation": "Klemm Inf Rgt",
+     "units": [
+      "1/I",
+      "2/I",
+      "3/I",
+      "5/II",
+      "6/II",
+      "7/II Inf Co"
+     ],
+     "count_printed": 6,
+     "unit_refs": [
+      {
+       "raw": "1/I",
+       "status": "ok",
+       "ref": "INS-0263",
+       "name": "1/I Klemm"
+      },
+      {
+       "raw": "2/I",
+       "status": "ok",
+       "ref": "INS-0264",
+       "name": "2/I Klemm"
+      },
+      {
+       "raw": "3/I",
+       "status": "ok",
+       "ref": "INS-0265",
+       "name": "3/I Klemm"
+      },
+      {
+       "raw": "5/II",
+       "status": "ok",
+       "ref": "INS-0266",
+       "name": "5/II Klemm"
+      },
+      {
+       "raw": "6/II",
+       "status": "ok",
+       "ref": "INS-0267",
+       "name": "6/II Klemm"
+      },
+      {
+       "raw": "7/II Inf Co",
+       "status": "ok",
+       "ref": "INS-0268",
+       "name": "7/II Klemm"
+      }
+     ],
+     "pool": "formation_group"
+    }
+   ],
+   "counts_printed": [
+    6
+   ],
+   "count": 6,
+   "count_listed": 6
+  },
+  {
+   "turn": 1,
+   "entry_area": "C or D",
+   "page": 16,
+   "raw": [
+    "C or D",
+    "KG Dewald (1/Tuch, 2/Tuch, 3/Tuch LW FJ Co, 4/Tuch Abn Mortar Co) [4]"
+   ],
+   "side": "german",
+   "formations": [
+    {
+     "formation": "KG Dewald",
+     "units": [
+      "1/Tuch",
+      "2/Tuch",
+      "3/Tuch LW FJ Co",
+      "4/Tuch Abn Mortar Co"
+     ],
+     "count_printed": 4,
+     "unit_refs": [
+      {
+       "raw": "1/Tuch",
+       "status": "ok",
+       "ref": "INS-0164",
+       "name": "1/Tuch Dewald"
+      },
+      {
+       "raw": "2/Tuch",
+       "status": "ok",
+       "ref": "INS-0165",
+       "name": "2/Tuch Dewald"
+      },
+      {
+       "raw": "3/Tuch LW FJ Co",
+       "status": "ok",
+       "ref": "INS-0166",
+       "name": "3/Tuch Dewald"
+      },
+      {
+       "raw": "4/Tuch Abn Mortar Co",
+       "status": "ok",
+       "ref": "INS-0167",
+       "name": "4/Tuch Dewald"
+      }
+     ],
+     "pool": "formation_group"
+    }
+   ],
+   "counts_printed": [
+    4
+   ],
+   "count": 4,
+   "count_listed": 4
+  },
+  {
+   "turn": 1,
+   "entry_area": "E",
+   "page": 16,
+   "raw": [
+    "E",
+    "3 Wach Bn (1, 3, 4, 5, 6 SS Wach Co) [5]"
+   ],
+   "side": "german",
+   "formations": [
+    {
+     "formation": "3 Wach Bn",
+     "units": [
+      "1",
+      "3",
+      "4",
+      "5",
+      "6 SS Wach Co"
+     ],
+     "count_printed": 5,
+     "unit_refs": [
+      {
+       "raw": "1",
+       "status": "ok",
+       "ref": "INS-0021",
+       "name": "1/3Wach"
+      },
+      {
+       "raw": "3",
+       "status": "ok",
+       "ref": "INS-0022",
+       "name": "3/3Wach"
+      },
+      {
+       "raw": "4",
+       "status": "ok",
+       "ref": "INS-0023",
+       "name": "4/3Wach"
+      },
+      {
+       "raw": "5",
+       "status": "ok",
+       "ref": "INS-0024",
+       "name": "5/3Wach"
+      },
+      {
+       "raw": "6 SS Wach Co",
+       "status": "ok",
+       "ref": "INS-0025",
+       "name": "6/3Wach"
+      }
+     ],
+     "pool": "formation_group"
+    }
+   ],
+   "counts_printed": [
+    5
+   ],
+   "count": 5,
+   "count_listed": 5
+  },
+  {
+   "turn": 1,
+   "entry_area": "H",
+   "page": 16,
+   "raw": [
+    "H",
+    "KG Brink (1/Aufk SS Pz Rec Co, 2/Aufk SS PG Co, 5/Aufk SS Arm Inf Gun Co)",
+    "[3]",
+    "KG Spindler (1/Arty, 2/Arty SS Crew Co, 1/Gropp SS Pz Flak Plt,",
+    "2/Gropp SS Flak Plt, Moeller SS Pio Co) [5]",
+    "KG vAllwdn (1/PJ SS Crew Co, 2/PJ SS Sup Co, 3/PJ SS Nav Co) [3]"
+   ],
+   "side": "german",
+   "formations": [
+    {
+     "formation": "KG Brink",
+     "units": [
+      "1/Aufk SS Pz Rec Co",
+      "2/Aufk SS PG Co",
+      "5/Aufk SS Arm Inf Gun Co"
+     ],
+     "count_printed": 3,
+     "unit_refs": [
+      {
+       "raw": "1/Aufk SS Pz Rec Co",
+       "status": "ok",
+       "ref": "INS-0141",
+       "name": "1/Aufk KG Brink"
+      },
+      {
+       "raw": "2/Aufk SS PG Co",
+       "status": "ok",
+       "ref": "INS-0142",
+       "name": "2/Aufk KG Brink"
+      },
+      {
+       "raw": "5/Aufk SS Arm Inf Gun Co",
+       "status": "ok",
+       "ref": "INS-0143",
+       "name": "5 Aufk Wpn KG Brink"
+      }
+     ],
+     "pool": "formation_group"
+    },
+    {
+     "formation": "KG Spindler",
+     "units": [
+      "1/Arty",
+      "2/Arty SS Crew Co",
+      "1/Gropp SS Pz Flak Plt",
+      "2/Gropp SS Flak Plt",
+      "Moeller SS Pio Co"
+     ],
+     "count_printed": 5,
+     "unit_refs": [
+      {
+       "raw": "1/Arty",
+       "status": "ok",
+       "ref": "INS-0320",
+       "name": "1/Arty Crew Spindler"
+      },
+      {
+       "raw": "2/Arty SS Crew Co",
+       "status": "ok",
+       "ref": "INS-0321",
+       "name": "2/Arty Crew Spindler"
+      },
+      {
+       "raw": "1/Gropp SS Pz Flak Plt",
+       "status": "ok",
+       "ref": "INS-0317",
+       "name": "1/Gropp FlkPz Spindler"
+      },
+      {
+       "raw": "2/Gropp SS Flak Plt",
+       "status": "ok",
+       "ref": "INS-0318",
+       "name": "2/Gropp Flk Spindler"
+      },
+      {
+       "raw": "Moeller SS Pio Co",
+       "status": "ok",
+       "ref": "INS-0319",
+       "name": "Moeller Pio Spindler"
+      }
+     ],
+     "pool": "formation_group"
+    },
+    {
+     "formation": "KG vAllwdn",
+     "units": [
+      "1/PJ SS Crew Co",
+      "2/PJ SS Sup Co",
+      "3/PJ SS Nav Co"
+     ],
+     "count_printed": 3,
+     "unit_refs": [
+      {
+       "raw": "1/PJ SS Crew Co",
+       "status": "ok",
+       "ref": "INS-0352",
+       "name": "1/PJ Crew vAllwdn"
+      },
+      {
+       "raw": "2/PJ SS Sup Co",
+       "status": "ok",
+       "ref": "INS-0353",
+       "name": "2 /PJ Sup vAllwdn"
+      },
+      {
+       "raw": "3/PJ SS Nav Co",
+       "status": "ok",
+       "ref": "INS-0354",
+       "name": "3/PJ Naval vAllwdn"
+      }
+     ],
+     "pool": "all_units"
+    }
+   ],
+   "counts_printed": [
+    3,
+    5,
+    3
+   ],
+   "count": 11,
+   "count_listed": 11
+  },
+  {
+   "turn": 1,
+   "entry_area": "J",
+   "page": 16,
+   "raw": [
+    "J",
+    "KG Jenkel (RAD Inf Bn, KM Kriegsmarine Marine Co, Jenkel LW Crew Co,",
+    "FJ LW Arty Bn(-), Heer Arty Bn (-)) [5]"
+   ],
+   "side": "german",
+   "formations": [
+    {
+     "formation": "KG Jenkel",
+     "units": [
+      "RAD Inf Bn",
+      "KM Kriegsmarine Marine Co",
+      "Jenkel LW Crew Co",
+      "FJ LW Arty Bn(-)",
+      "Heer Arty Bn (-)"
+     ],
+     "count_printed": 5,
+     "unit_refs": [
+      {
+       "raw": "RAD Inf Bn",
+       "status": "ok",
+       "ref": "INS-0257",
+       "name": "RAD Jenkel"
+      },
+      {
+       "raw": "KM Kriegsmarine Marine Co",
+       "status": "ok",
+       "ref": "INS-0255",
+       "name": "KriegsMarine Jenkel"
+      },
+      {
+       "raw": "Jenkel LW Crew Co",
+       "status": "ok",
+       "ref": "INS-0256",
+       "name": "Jenkel/Jenkel"
+      },
+      {
+       "raw": "FJ LW Arty Bn(-)",
+       "status": "ok",
+       "ref": "INS-0258",
+       "name": "FJ Arty Jenkel"
+      },
+      {
+       "raw": "Heer Arty Bn (-)",
+       "status": "ok",
+       "ref": "INS-0259",
+       "name": "Heer Arty Jenkel"
+      }
+     ],
+     "pool": "formation_group"
+    }
+   ],
+   "counts_printed": [
+    5
+   ],
+   "count": 5,
+   "count_listed": 5
+  },
+  {
+   "turn": 2,
+   "entry_area": "B",
+   "page": 16,
+   "raw": [
+    "B",
+    "59 Inf Div (1/Fus, 2/Fus, 3/Fus Füs Co, 1/Erz, 2/Erz, 3/Erz Erz Co, 1/PJ, 2/PJ PJ",
+    "Co, 1/Pio, 2/Pio Pio Co, Krause, I/159, II/159 Arty Bn) [13]",
+    "KG Dewitz (1/I, 2/I, 3/I, 5/II, 6/II, 7/II Inf Co) [6]",
+    "KG Rink (1/723, 2/723, 3/723 Inf Co, 1/347, 2/347, 3/347 Erz Co, I/3 SS Pol Co)",
+    "[7]"
+   ],
+   "side": "german",
+   "formations": [
+    {
+     "formation": "59 Inf Div",
+     "units": [
+      "1/Fus",
+      "2/Fus",
+      "3/Fus Füs Co",
+      "1/Erz",
+      "2/Erz",
+      "3/Erz Erz Co",
+      "1/PJ",
+      "2/PJ PJ Co",
+      "1/Pio",
+      "2/Pio Pio Co",
+      "Krause",
+      "I/159",
+      "II/159 Arty Bn"
+     ],
+     "count_printed": 13,
+     "unit_refs": [
+      {
+       "raw": "1/Fus",
+       "status": "ok",
+       "ref": "INS-0089",
+       "name": "1 / 59 Fus"
+      },
+      {
+       "raw": "2/Fus",
+       "status": "ok",
+       "ref": "INS-0090",
+       "name": "2 / 59 Fus"
+      },
+      {
+       "raw": "3/Fus Füs Co",
+       "status": "ok",
+       "ref": "INS-0091",
+       "name": "3 / 59 Fus",
+       "counter_name": "3/Füs 59",
+       "basis": "override",
+       "note": "原文省略师号；面印 3/Füs 59"
+      },
+      {
+       "raw": "1/Erz",
+       "status": "ok",
+       "ref": "INS-0086",
+       "name": "1 / 59 Erz"
+      },
+      {
+       "raw": "2/Erz",
+       "status": "ok",
+       "ref": "INS-0087",
+       "name": "2 / 59 Erz"
+      },
+      {
+       "raw": "3/Erz Erz Co",
+       "status": "ok",
+       "ref": "INS-0088",
+       "name": "3 / 59 Erz"
+      },
+      {
+       "raw": "1/PJ",
+       "status": "ok",
+       "ref": "INS-0084",
+       "name": "1 / 59 PJ"
+      },
+      {
+       "raw": "2/PJ PJ Co",
+       "status": "ok",
+       "ref": "INS-0085",
+       "name": "2 / 59 PJ"
+      },
+      {
+       "raw": "1/Pio",
+       "status": "ok",
+       "ref": "INS-0092",
+       "name": "1 / 59 Pio"
+      },
+      {
+       "raw": "2/Pio Pio Co",
+       "status": "ok",
+       "ref": "INS-0093",
+       "name": "2 / 59 Pio"
+      },
+      {
+       "raw": "Krause",
+       "status": "ok",
+       "ref": "INS-0096",
+       "name": "Krause Arty",
+       "counter_name": "Krause 59",
+       "basis": "override",
+       "note": "原文只写 Krause；面印 Krause 59，即该师属炮兵营"
+      },
+      {
+       "raw": "I/159",
+       "status": "ok",
+       "ref": "INS-0094",
+       "name": "I/59 Arty",
+       "counter_name": "I/159",
+       "basis": "override",
+       "note": "原文与面印同为 I/159；母库 entryName 缩写为 I/59 Arty"
+      },
+      {
+       "raw": "II/159 Arty Bn",
+       "status": "ok",
+       "ref": "INS-0095",
+       "name": "II/59 Arty",
+       "counter_name": "II/159",
+       "basis": "override",
+       "note": "原文与面印同为 II/159；母库 entryName 缩写为 II/59 Arty"
+      }
+     ],
+     "pool": "formation_group"
+    },
+    {
+     "formation": "KG Dewitz",
+     "units": [
+      "1/I",
+      "2/I",
+      "3/I",
+      "5/II",
+      "6/II",
+      "7/II Inf Co"
+     ],
+     "count_printed": 6,
+     "unit_refs": [
+      {
+       "raw": "1/I",
+       "status": "ok",
+       "ref": "INS-0168",
+       "name": "1/I Dewitz"
+      },
+      {
+       "raw": "2/I",
+       "status": "ok",
+       "ref": "INS-0169",
+       "name": "2/I Dewitz"
+      },
+      {
+       "raw": "3/I",
+       "status": "ok",
+       "ref": "INS-0170",
+       "name": "3/I Dewitz"
+      },
+      {
+       "raw": "5/II",
+       "status": "ok",
+       "ref": "INS-0171",
+       "name": "5/II Dewitz"
+      },
+      {
+       "raw": "6/II",
+       "status": "ok",
+       "ref": "INS-0172",
+       "name": "6/II Dewitz"
+      },
+      {
+       "raw": "7/II Inf Co",
+       "status": "ok",
+       "ref": "INS-0173",
+       "name": "7/II Dewitz"
+      }
+     ],
+     "pool": "formation_group"
+    },
+    {
+     "formation": "KG Rink",
+     "units": [
+      "1/723",
+      "2/723",
+      "3/723 Inf Co",
+      "1/347",
+      "2/347",
+      "3/347 Erz Co",
+      "I/3 SS Pol Co"
+     ],
+     "count_printed": 7,
+     "unit_refs": [
+      {
+       "raw": "1/723",
+       "status": "ok",
+       "ref": "INS-0309",
+       "name": "1/723 Rink"
+      },
+      {
+       "raw": "2/723",
+       "status": "ok",
+       "ref": "INS-0310",
+       "name": "2/723 Rink"
+      },
+      {
+       "raw": "3/723 Inf Co",
+       "status": "ok",
+       "ref": "INS-0311",
+       "name": "3/723 Rink"
+      },
+      {
+       "raw": "1/347",
+       "status": "ok",
+       "ref": "INS-0312",
+       "name": "1/347 Erz Rink"
+      },
+      {
+       "raw": "2/347",
+       "status": "ok",
+       "ref": "INS-0313",
+       "name": "2/347 Erz Rink"
+      },
+      {
+       "raw": "3/347 Erz Co",
+       "status": "ok",
+       "ref": "INS-0314",
+       "name": "3/347 Erz Rink"
+      },
+      {
+       "raw": "I/3 SS Pol Co",
+       "status": "ok",
+       "ref": "INS-0315",
+       "name": "1/3 Pol Rink"
+      }
+     ],
+     "pool": "formation_group"
+    }
+   ],
+   "counts_printed": [
+    13,
+    6,
+    7
+   ],
+   "count": 26,
+   "count_listed": 26
+  },
+  {
+   "turn": 2,
+   "entry_area": "w/i 2 A34.07",
+   "page": 16,
+   "raw": [
+    "w/i 2 A34.07",
+    "KG Grabner (1/Aufk SS Pz Rec Co, 3/Aufk SS PG Co, 5/Aufk SS Pz Inf Gun Co)",
+    "[3]"
+   ],
+   "side": "german",
+   "formations": [
+    {
+     "formation": "KG Grabner",
+     "units": [
+      "1/Aufk SS Pz Rec Co",
+      "3/Aufk SS PG Co",
+      "5/Aufk SS Pz Inf Gun Co"
+     ],
+     "count_printed": 3,
+     "unit_refs": [
+      {
+       "raw": "1/Aufk SS Pz Rec Co",
+       "status": "ok",
+       "ref": "INS-0190",
+       "name": "1/Aufk Grabner"
+      },
+      {
+       "raw": "3/Aufk SS PG Co",
+       "status": "ok",
+       "ref": "INS-0191",
+       "name": "3/Aufk Grabner"
+      },
+      {
+       "raw": "5/Aufk SS Pz Inf Gun Co",
+       "status": "ok",
+       "ref": "INS-0192",
+       "name": "5/Aufk Grabner"
+      }
+     ],
+     "pool": "formation_group"
+    }
+   ],
+   "counts_printed": [
+    3
+   ],
+   "count": 3,
+   "count_listed": 3
+  },
+  {
+   "turn": 2,
+   "entry_area": "C or D",
+   "page": 16,
+   "raw": [
+    "C or D",
+    "KG Dewald (1/Ewald, 2/Ewald, 3/Ewald LW FJ Co, 4/Ewald Abn Mortar Co) [4]"
+   ],
+   "side": "german",
+   "formations": [
+    {
+     "formation": "KG Dewald",
+     "units": [
+      "1/Ewald",
+      "2/Ewald",
+      "3/Ewald LW FJ Co",
+      "4/Ewald Abn Mortar Co"
+     ],
+     "count_printed": 4,
+     "unit_refs": [
+      {
+       "raw": "1/Ewald",
+       "status": "ok",
+       "ref": "INS-0156",
+       "name": "1/Ewald Dewald"
+      },
+      {
+       "raw": "2/Ewald",
+       "status": "ok",
+       "ref": "INS-0157",
+       "name": "2/Ewald Dewald"
+      },
+      {
+       "raw": "3/Ewald LW FJ Co",
+       "status": "ok",
+       "ref": "INS-0158",
+       "name": "3/Ewald Dewald"
+      },
+      {
+       "raw": "4/Ewald Abn Mortar Co",
+       "status": "ok",
+       "ref": "INS-0159",
+       "name": "4/Ewald Dewald"
+      }
+     ],
+     "pool": "formation_group"
+    }
+   ],
+   "counts_printed": [
+    4
+   ],
+   "count": 4,
+   "count_listed": 4
+  },
+  {
+   "turn": 2,
+   "entry_area": "E",
+   "page": 16,
+   "raw": [
+    "E",
+    "KG Knoche (1/10, 2/10, 3/10, 4/10 Kriegsmarine Sst Co) [4]",
+    "26 Sec Rgt (5/II, 6/II, 7/II, 8/II Sec Co) [4]",
+    "KG Lippert (5/Ebw, 6/Ebw, 7/Ebw, 8/Ebw, 2/Shz, 3/Shz,",
+    "4/Shz SS Sch Co) [7]"
+   ],
+   "side": "german",
+   "formations": [
+    {
+     "formation": "KG Knoche",
+     "units": [
+      "1/10",
+      "2/10",
+      "3/10",
+      "4/10 Kriegsmarine Sst Co"
+     ],
+     "count_printed": 4,
+     "unit_refs": [
+      {
+       "raw": "1/10",
+       "status": "ok",
+       "ref": "INS-0274",
+       "name": "1/10 Sst Knoche"
+      },
+      {
+       "raw": "2/10",
+       "status": "ok",
+       "ref": "INS-0275",
+       "name": "2/10 Sst Knoche"
+      },
+      {
+       "raw": "3/10",
+       "status": "ok",
+       "ref": "INS-0276",
+       "name": "3/10 Sst Knoche"
+      },
+      {
+       "raw": "4/10 Kriegsmarine Sst Co",
+       "status": "ok",
+       "ref": "INS-0277",
+       "name": "4/10 Sst Knoche"
+      }
+     ],
+     "pool": "formation_group"
+    },
+    {
+     "formation": "26 Sec Rgt",
+     "units": [
+      "5/II",
+      "6/II",
+      "7/II",
+      "8/II Sec Co"
+     ],
+     "count_printed": 4,
+     "unit_refs": [
+      {
+       "raw": "5/II",
+       "status": "ok",
+       "ref": "INS-0080",
+       "name": "5/II 26 Sec"
+      },
+      {
+       "raw": "6/II",
+       "status": "ok",
+       "ref": "INS-0081",
+       "name": "6/II 26 Sec"
+      },
+      {
+       "raw": "7/II",
+       "status": "ok",
+       "ref": "INS-0082",
+       "name": "7/II 26 Sec"
+      },
+      {
+       "raw": "8/II Sec Co",
+       "status": "ok",
+       "ref": "INS-0083",
+       "name": "8/II 26 Sec"
+      }
+     ],
+     "pool": "formation_group"
+    },
+    {
+     "formation": "KG Lippert",
+     "units": [
+      "5/Ebw",
+      "6/Ebw",
+      "7/Ebw",
+      "8/Ebw",
+      "2/Shz",
+      "3/Shz",
+      "4/Shz SS Sch Co"
+     ],
+     "count_printed": 7,
+     "unit_refs": [
+      {
+       "raw": "5/Ebw",
+       "status": "ok",
+       "ref": "INS-0295",
+       "name": "5/Ebw Sch Lippert"
+      },
+      {
+       "raw": "6/Ebw",
+       "status": "ok",
+       "ref": "INS-0296",
+       "name": "6/Ebw Sch Lippert"
+      },
+      {
+       "raw": "7/Ebw",
+       "status": "ok",
+       "ref": "INS-0297",
+       "name": "7/Ebw Sch Lippert"
+      },
+      {
+       "raw": "8/Ebw",
+       "status": "ok",
+       "ref": "INS-0298",
+       "name": "8/Ebw Sch Lippert"
+      },
+      {
+       "raw": "2/Shz",
+       "status": "ok",
+       "ref": "INS-0292",
+       "name": "2/Shz Sch Lippert"
+      },
+      {
+       "raw": "3/Shz",
+       "status": "ok",
+       "ref": "INS-0293",
+       "name": "3/Shz Sch Lippert"
+      },
+      {
+       "raw": "4/Shz SS Sch Co",
+       "status": "ok",
+       "ref": "INS-0294",
+       "name": "4/Shz Sch Lippert"
+      }
+     ],
+     "pool": "formation_group"
+    }
+   ],
+   "counts_printed": [
+    4,
+    4,
+    7
+   ],
+   "count": 15,
+   "count_listed": 15
+  },
+  {
+   "turn": 2,
+   "entry_area": "F",
+   "page": 16,
+   "raw": [
+    "F",
+    "KG Krafft (10/3 SS Pol Co) [1]"
+   ],
+   "side": "german",
+   "formations": [
+    {
+     "formation": "KG Krafft",
+     "units": [
+      "10/3 SS Pol Co"
+     ],
+     "count_printed": 1,
+     "unit_refs": [
+      {
+       "raw": "10/3 SS Pol Co",
+       "status": "ok",
+       "ref": "INS-0288",
+       "name": "10/3 Pol Krafft"
+      }
+     ],
+     "pool": "formation_group"
+    }
+   ],
+   "counts_printed": [
+    1
+   ],
+   "count": 1,
+   "count_listed": 1
+  },
+  {
+   "turn": 2,
+   "entry_area": "H",
+   "page": 16,
+   "raw": [
+    "H",
+    "10 SS Pz Div (10 SS Flak Co, II/10, III/10, IV/10 SS Arty Bn) [4]",
+    "KG Reinhold (5/Pz, 8/Pz SS Crew Co, 6/Pz SS Pz Co, 7/Pz SS AG Co,",
+    "1/Pio, 2/Pio SS Pio Co) [6]",
+    "KG Spindler (1/19, 2/19 SS Inf Co) [2]"
+   ],
+   "side": "german",
+   "formations": [
+    {
+     "formation": "10 SS Pz Div",
+     "units": [
+      "10 SS Flak Co",
+      "II/10",
+      "III/10",
+      "IV/10 SS Arty Bn"
+     ],
+     "count_printed": 4,
+     "unit_refs": [
+      {
+       "raw": "10 SS Flak Co",
+       "status": "ok",
+       "ref": "INS-0047",
+       "name": "10 Flak 10SS"
+      },
+      {
+       "raw": "II/10",
+       "status": "ok",
+       "ref": "INS-0049",
+       "name": "II/10 Arty 10SS"
+      },
+      {
+       "raw": "III/10",
+       "status": "ok",
+       "ref": "INS-0050",
+       "name": "III/10 Arty 10SS"
+      },
+      {
+       "raw": "IV/10 SS Arty Bn",
+       "status": "ok",
+       "ref": "INS-0051",
+       "name": "IV/10 Arty 10SS"
+      }
+     ],
+     "pool": "formation_group"
+    },
+    {
+     "formation": "KG Reinhold",
+     "units": [
+      "5/Pz",
+      "8/Pz SS Crew Co",
+      "6/Pz SS Pz Co",
+      "7/Pz SS AG Co",
+      "1/Pio",
+      "2/Pio SS Pio Co"
+     ],
+     "count_printed": 6,
+     "unit_refs": [
+      {
+       "raw": "5/Pz",
+       "status": "ok",
+       "ref": "INS-0303",
+       "name": "5/Pz Crew Reinhold"
+      },
+      {
+       "raw": "8/Pz SS Crew Co",
+       "status": "ok",
+       "ref": "INS-0306",
+       "name": "8/Pz Crew Reinhold"
+      },
+      {
+       "raw": "6/Pz SS Pz Co",
+       "status": "ok",
+       "ref": "INS-0304",
+       "name": "6/Pz IV  Reinhold"
+      },
+      {
+       "raw": "7/Pz SS AG Co",
+       "status": "ok",
+       "ref": "INS-0305",
+       "name": "7/Pz AG Reinhold"
+      },
+      {
+       "raw": "1/Pio",
+       "status": "ok",
+       "ref": "INS-0307",
+       "name": "1/Pio Reinhold"
+      },
+      {
+       "raw": "2/Pio SS Pio Co",
+       "status": "ok",
+       "ref": "INS-0308",
+       "name": "2/Pio Reinhold"
+      }
+     ],
+     "pool": "formation_group"
+    },
+    {
+     "formation": "KG Spindler",
+     "units": [
+      "1/19",
+      "2/19 SS Inf Co"
+     ],
+     "count_printed": 2,
+     "unit_refs": [
+      {
+       "raw": "1/19",
+       "status": "ok",
+       "ref": "INS-0322",
+       "name": "1/19 Spindler"
+      },
+      {
+       "raw": "2/19 SS Inf Co",
+       "status": "ok",
+       "ref": "INS-0323",
+       "name": "2/19 Spindler"
+      }
+     ],
+     "pool": "formation_group"
+    }
+   ],
+   "counts_printed": [
+    4,
+    6,
+    2
+   ],
+   "count": 12,
+   "count_listed": 12
+  },
+  {
+   "turn": 2,
+   "entry_area": "I",
+   "page": 16,
+   "raw": [
+    "I",
+    "KG Knaust (Mielke Pz Co, 1, 2, 3, 4 Tng Co) [5]"
+   ],
+   "side": "german",
+   "formations": [
+    {
+     "formation": "KG Knaust",
+     "units": [
+      "Mielke Pz Co",
+      "1",
+      "2",
+      "3",
+      "4 Tng Co"
+     ],
+     "count_printed": 5,
+     "unit_refs": [
+      {
+       "raw": "Mielke Pz Co",
+       "status": "ok",
+       "ref": "INS-0269",
+       "name": "Mielke Pz Co, Knaust"
+      },
+      {
+       "raw": "1",
+       "status": "ok",
+       "ref": "INS-0270",
+       "name": "1 Knaust"
+      },
+      {
+       "raw": "2",
+       "status": "ok",
+       "ref": "INS-0271",
+       "name": "2 Knaust"
+      },
+      {
+       "raw": "3",
+       "status": "ok",
+       "ref": "INS-0272",
+       "name": "3 Knaust"
+      },
+      {
+       "raw": "4 Tng Co",
+       "status": "ok",
+       "ref": "INS-0273",
+       "name": "4 Knaust"
+      }
+     ],
+     "pool": "formation_group"
+    }
+   ],
+   "counts_printed": [
+    5
+   ],
+   "count": 5,
+   "count_listed": 5
+  },
+  {
+   "turn": 2,
+   "entry_area": "J",
+   "page": 16,
+   "raw": [
+    "J",
+    "Duren NCO School (1, 2, 3 Sch Co) [3]",
+    "Kempen NCO School (1, 2, 3 Sch Co) [3]",
+    "1224 Sec Bn (1, 2, 3, 4 Ear Co) [4]",
+    "KG Furst (1 Pz Rec Co, 2, 3, 4 Tng Co) [4]",
+    "2 Fest Bn (1, 2, 3 LW Gar Co) [3]",
+    "3 Fest Bn (1, 2, 3 LW Gar Co) [3]",
+    "17 Fest Bn (1, 2, 3 LW Gar Co) [3]",
+    "KG Tiltman (1 LW Flak Co, 2 LW 88mm Co) [2]"
+   ],
+   "side": "german",
+   "formations": [
+    {
+     "formation": "Duren NCO School",
+     "units": [
+      "1",
+      "2",
+      "3 Sch Co"
+     ],
+     "count_printed": 3,
+     "unit_refs": [
+      {
+       "raw": "1",
+       "status": "ok",
+       "ref": "INS-0174",
+       "name": "1 Sch Duren"
+      },
+      {
+       "raw": "2",
+       "status": "ok",
+       "ref": "INS-0175",
+       "name": "2 Sch Duren"
+      },
+      {
+       "raw": "3 Sch Co",
+       "status": "ok",
+       "ref": "INS-0176",
+       "name": "3 Sch Duren"
+      }
+     ],
+     "pool": "formation_group"
+    },
+    {
+     "formation": "Kempen NCO School",
+     "units": [
+      "1",
+      "2",
+      "3 Sch Co"
+     ],
+     "count_printed": 3,
+     "unit_refs": [
+      {
+       "raw": "1",
+       "status": "ok",
+       "ref": "INS-0260",
+       "name": "1 Sch Kempen"
+      },
+      {
+       "raw": "2",
+       "status": "ok",
+       "ref": "INS-0261",
+       "name": "2 Sch Kempen"
+      },
+      {
+       "raw": "3 Sch Co",
+       "status": "ok",
+       "ref": "INS-0262",
+       "name": "3 Sch Kempen"
+      }
+     ],
+     "pool": "formation_group"
+    },
+    {
+     "formation": "1224 Sec Bn",
+     "units": [
+      "1",
+      "2",
+      "3",
+      "4 Ear Co"
+     ],
+     "count_printed": 4,
+     "unit_refs": [
+      {
+       "raw": "1",
+       "status": "ok",
+       "ref": "INS-0125",
+       "name": "1 / 1224 Ear"
+      },
+      {
+       "raw": "2",
+       "status": "ok",
+       "ref": "INS-0126",
+       "name": "2 / 1224 Ear"
+      },
+      {
+       "raw": "3",
+       "status": "ok",
+       "ref": "INS-0127",
+       "name": "3 / 1224 Ear"
+      },
+      {
+       "raw": "4 Ear Co",
+       "status": "ok",
+       "ref": "INS-0128",
+       "name": "4 / 1224 Ear"
+      }
+     ],
+     "pool": "formation_group"
+    },
+    {
+     "formation": "KG Furst",
+     "units": [
+      "1 Pz Rec Co",
+      "2",
+      "3",
+      "4 Tng Co"
+     ],
+     "count_printed": 4,
+     "unit_refs": [
+      {
+       "raw": "1 Pz Rec Co",
+       "status": "ok",
+       "ref": "INS-0177",
+       "name": "1 Furst"
+      },
+      {
+       "raw": "2",
+       "status": "ok",
+       "ref": "INS-0178",
+       "name": "2 Furst"
+      },
+      {
+       "raw": "3",
+       "status": "ok",
+       "ref": "INS-0179",
+       "name": "3 Furst"
+      },
+      {
+       "raw": "4 Tng Co",
+       "status": "ok",
+       "ref": "INS-0180",
+       "name": "4 Furst"
+      }
+     ],
+     "pool": "formation_group"
+    },
+    {
+     "formation": "2 Fest Bn",
+     "units": [
+      "1",
+      "2",
+      "3 LW Gar Co"
+     ],
+     "count_printed": 3,
+     "unit_refs": [
+      {
+       "raw": "1",
+       "status": "ok",
+       "ref": "INS-0015",
+       "name": "1 / 2 Fest Gar"
+      },
+      {
+       "raw": "2",
+       "status": "ok",
+       "ref": "INS-0016",
+       "name": "2 / 2 Fest Gar"
+      },
+      {
+       "raw": "3 LW Gar Co",
+       "status": "ok",
+       "ref": "INS-0017",
+       "name": "3 / 2 Fest Gar"
+      }
+     ],
+     "pool": "formation_group"
+    },
+    {
+     "formation": "3 Fest Bn",
+     "units": [
+      "1",
+      "2",
+      "3 LW Gar Co"
+     ],
+     "count_printed": 3,
+     "unit_refs": [
+      {
+       "raw": "1",
+       "status": "ok",
+       "ref": "INS-0018",
+       "name": "1 / 3 Fest Gar"
+      },
+      {
+       "raw": "2",
+       "status": "ok",
+       "ref": "INS-0019",
+       "name": "2 / 3 Fest Gar"
+      },
+      {
+       "raw": "3 LW Gar Co",
+       "status": "ok",
+       "ref": "INS-0020",
+       "name": "3 / 3 Fest Gar"
+      }
+     ],
+     "pool": "formation_group"
+    },
+    {
+     "formation": "17 Fest Bn",
+     "units": [
+      "1",
+      "2",
+      "3 LW Gar Co"
+     ],
+     "count_printed": 3,
+     "unit_refs": [
+      {
+       "raw": "1",
+       "status": "ok",
+       "ref": "INS-0058",
+       "name": "1 / 17 Fest Gar"
+      },
+      {
+       "raw": "2",
+       "status": "ok",
+       "ref": "INS-0059",
+       "name": "2 / 17 Fest Gar"
+      },
+      {
+       "raw": "3 LW Gar Co",
+       "status": "ok",
+       "ref": "INS-0060",
+       "name": "3 / 17 Fest Gar"
+      }
+     ],
+     "pool": "formation_group"
+    },
+    {
+     "formation": "KG Tiltman",
+     "units": [
+      "1 LW Flak Co",
+      "2 LW 88mm Co"
+     ],
+     "count_printed": 2,
+     "unit_refs": [
+      {
+       "raw": "1 LW Flak Co",
+       "status": "ok",
+       "ref": "INS-0335",
+       "name": "1 Flk Tiltman"
+      },
+      {
+       "raw": "2 LW 88mm Co",
+       "status": "ok",
+       "ref": "INS-0336",
+       "name": "2 (88) Tiltman"
+      }
+     ],
+     "pool": "all_units"
+    }
+   ],
+   "counts_printed": [
+    3,
+    3,
+    4,
+    4,
+    3,
+    3,
+    3,
+    2
+   ],
+   "count": 25,
+   "count_listed": 25
+  },
+  {
+   "turn": 2,
+   "entry_area": "K",
+   "page": 16,
+   "raw": [
+    "K",
+    "KG Goebel (1/I/6, 2/I/6, 3/I/6, 4/I/6, 5/I/6 Sec Co,",
+    "1/39, 2/39, 3/39, 4/39 Erz Co) [9]"
+   ],
+   "side": "german",
+   "formations": [
+    {
+     "formation": "KG Goebel",
+     "units": [
+      "1/I/6",
+      "2/I/6",
+      "3/I/6",
+      "4/I/6",
+      "5/I/6 Sec Co",
+      "1/39",
+      "2/39",
+      "3/39",
+      "4/39 Erz Co"
+     ],
+     "count_printed": 9,
+     "unit_refs": [
+      {
+       "raw": "1/I/6",
+       "status": "ok",
+       "ref": "INS-0181",
+       "name": "1/I/6 LS Sec"
+      },
+      {
+       "raw": "2/I/6",
+       "status": "ok",
+       "ref": "INS-0182",
+       "name": "2/I/6 LS Sec"
+      },
+      {
+       "raw": "3/I/6",
+       "status": "ok",
+       "ref": "INS-0183",
+       "name": "3/I/6 LS Sec"
+      },
+      {
+       "raw": "4/I/6",
+       "status": "ok",
+       "ref": "INS-0184",
+       "name": "4/I/6 LS Sec"
+      },
+      {
+       "raw": "5/I/6 Sec Co",
+       "status": "ok",
+       "ref": "INS-0185",
+       "name": "5/I/6 LS Sec"
+      },
+      {
+       "raw": "1/39",
+       "status": "ok",
+       "ref": "INS-0186",
+       "name": "1/39 Ersatz"
+      },
+      {
+       "raw": "2/39",
+       "status": "ok",
+       "ref": "INS-0187",
+       "name": "2/39 Ersatz"
+      },
+      {
+       "raw": "3/39",
+       "status": "ok",
+       "ref": "INS-0188",
+       "name": "3/39 Ersatz"
+      },
+      {
+       "raw": "4/39 Erz Co",
+       "status": "ok",
+       "ref": "INS-0189",
+       "name": "4/39 Ersatz"
+      }
+     ],
+     "pool": "formation_group"
+    }
+   ],
+   "counts_printed": [
+    9
+   ],
+   "count": 9,
+   "count_listed": 9
+  },
+  {
+   "turn": 3,
+   "entry_area": "E",
+   "page": 17,
+   "raw": [
+    "E",
+    "KG Knoche (1/1, 2/1 LW Flg Co) [2]"
+   ],
+   "side": "german",
+   "formations": [
+    {
+     "formation": "KG Knoche",
+     "units": [
+      "1/1",
+      "2/1 LW Flg Co"
+     ],
+     "count_printed": 2,
+     "unit_refs": [
+      {
+       "raw": "1/1",
+       "status": "ok",
+       "ref": "INS-0282",
+       "name": "1/1 Flg Knoche"
+      },
+      {
+       "raw": "2/1 LW Flg Co",
+       "status": "ok",
+       "ref": "INS-0283",
+       "name": "2/1 Flg Knoche"
+      }
+     ],
+     "pool": "formation_group"
+    }
+   ],
+   "counts_printed": [
+    2
+   ],
+   "count": 2,
+   "count_listed": 2
+  },
+  {
+   "turn": 3,
+   "entry_area": "H",
+   "page": 17,
+   "raw": [
+    "H",
+    "21 SS Inf Rgt (1/I, 3/I SS Inf Co, 4/I SS Mortar Co) [3]",
+    "22 SS Inf Rgt (5/II, 6/II SS Inf Co, 8/II SS Mortar Co) [3]"
+   ],
+   "side": "german",
+   "formations": [
+    {
+     "formation": "21 SS Inf Rgt",
+     "units": [
+      "1/I",
+      "3/I SS Inf Co",
+      "4/I SS Mortar Co"
+     ],
+     "count_printed": 3,
+     "unit_refs": [
+      {
+       "raw": "1/I",
+       "status": "ok",
+       "ref": "INS-0070",
+       "name": "1/I 21SS"
+      },
+      {
+       "raw": "3/I SS Inf Co",
+       "status": "ok",
+       "ref": "INS-0071",
+       "name": "3/I 21SS"
+      },
+      {
+       "raw": "4/I SS Mortar Co",
+       "status": "ok",
+       "ref": "INS-0072",
+       "name": "4/I Mtr  21SS"
+      }
+     ],
+     "pool": "formation_group"
+    },
+    {
+     "formation": "22 SS Inf Rgt",
+     "units": [
+      "5/II",
+      "6/II SS Inf Co",
+      "8/II SS Mortar Co"
+     ],
+     "count_printed": 3,
+     "unit_refs": [
+      {
+       "raw": "5/II",
+       "status": "ok",
+       "ref": "INS-0073",
+       "name": "5/II 22SS"
+      },
+      {
+       "raw": "6/II SS Inf Co",
+       "status": "ok",
+       "ref": "INS-0074",
+       "name": "6/II 22SS"
+      },
+      {
+       "raw": "8/II SS Mortar Co",
+       "status": "ok",
+       "ref": "INS-0075",
+       "name": "8/II Mtr 22SS"
+      }
+     ],
+     "pool": "formation_group"
+    }
+   ],
+   "counts_printed": [
+    3,
+    3
+   ],
+   "count": 6,
+   "count_listed": 6
+  },
+  {
+   "turn": 3,
+   "entry_area": "J",
+   "page": 17,
+   "raw": [
+    "J",
+    "KG Becker (12 LW AG Plt, 1/Isph, 2/Isph, 3/Isph Sec Co, Hyfte SS Inf Co,",
+    "3 LW Abn Pio Co, 12 Aufk, 5, 8, 9 LW FJ Co, 12 LW AG Plt, III/139 Arty",
+    "Bn) [11]"
+   ],
+   "side": "german",
+   "formations": [
+    {
+     "formation": "KG Becker",
+     "units": [
+      "12 LW AG Plt",
+      "1/Isph",
+      "2/Isph",
+      "3/Isph Sec Co",
+      "Hyfte SS Inf Co",
+      "3 LW Abn Pio Co",
+      "12 Aufk",
+      "5",
+      "8",
+      "9 LW FJ Co",
+      "12 LW AG Plt",
+      "III/139 Arty Bn"
+     ],
+     "count_printed": 11,
+     "unit_refs": [
+      {
+       "raw": "12 LW AG Plt",
+       "status": "ok",
+       "ref": "INS-0132",
+       "name": "12 StuG KG Becker",
+       "counter_name": "12 AG Becker",
+       "basis": "override",
+       "note": "面印 12 AG（突击炮排）"
+      },
+      {
+       "raw": "1/Isph",
+       "status": "ok",
+       "ref": "INS-0129",
+       "name": "1/Isph KG Becker"
+      },
+      {
+       "raw": "2/Isph",
+       "status": "ok",
+       "ref": "INS-0130",
+       "name": "2/Isph KG Becker"
+      },
+      {
+       "raw": "3/Isph Sec Co",
+       "status": "ok",
+       "ref": "INS-0131",
+       "name": "3/Isph KG Becker"
+      },
+      {
+       "raw": "Hyfte SS Inf Co",
+       "status": "ok",
+       "ref": "INS-0134",
+       "name": "Hyfte KG Becker"
+      },
+      {
+       "raw": "3 LW Abn Pio Co",
+       "status": "ok",
+       "ref": "INS-0136",
+       "name": "3 Pio KG Becker"
+      },
+      {
+       "raw": "12 Aufk",
+       "status": "ok",
+       "ref": "INS-0133",
+       "name": "12 Aufk KG Becker"
+      },
+      {
+       "raw": "5",
+       "status": "ok",
+       "ref": "INS-0137",
+       "name": "5FJ KG Becker"
+      },
+      {
+       "raw": "8",
+       "status": "ok",
+       "ref": "INS-0138",
+       "name": "8FJ KG Becker"
+      },
+      {
+       "raw": "9 LW FJ Co",
+       "status": "ok",
+       "ref": "INS-0139",
+       "name": "9FJ KG Becker"
+      },
+      {
+       "raw": "12 LW AG Plt",
+       "status": "duplicate",
+       "ref": "INS-0132",
+       "note": "原文同一枚重复列出，按印数只计一次"
+      },
+      {
+       "raw": "III/139 Arty Bn",
+       "status": "ok",
+       "ref": "INS-0135",
+       "name": "III/139 Arty KG Becker"
+      }
+     ],
+     "pool": "formation_group"
+    }
+   ],
+   "counts_printed": [
+    11
+   ],
+   "count": 11,
+   "count_listed": 12
+  },
+  {
+   "turn": 3,
+   "entry_area": "L",
+   "page": 17,
+   "raw": [
+    "L",
+    "107 Pz Bde (1/Pz Pz Co, 1/PG PG Co, Pio Pio Co) [3]"
+   ],
+   "side": "german",
+   "formations": [
+    {
+     "formation": "107 Pz Bde",
+     "units": [
+      "1/Pz Pz Co",
+      "1/PG PG Co",
+      "Pio Pio Co"
+     ],
+     "count_printed": 3,
+     "unit_refs": [
+      {
+       "raw": "1/Pz Pz Co",
+       "status": "ok",
+       "ref": "INS-0098",
+       "name": "1/Pz 107 PzBgd"
+      },
+      {
+       "raw": "1/PG PG Co",
+       "status": "ok",
+       "ref": "INS-0102",
+       "name": "1/PG 107 PzBgd"
+      },
+      {
+       "raw": "Pio Pio Co",
+       "status": "ok",
+       "ref": "INS-0097",
+       "name": "Pio 107 PzBgd"
+      }
+     ],
+     "pool": "formation_group"
+    }
+   ],
+   "counts_printed": [
+    3
+   ],
+   "count": 3,
+   "count_listed": 3
+  },
+  {
+   "turn": 4,
+   "entry_area": "J",
+   "page": 17,
+   "raw": [
+    "J",
+    "KG Grisck (1/526, 2/526, 3/526, 1/Mun, 2/Mun, 3/Mun Inf Co,",
+    "1/VI, 2/VI, 3/VI Sec Co, 1, 2 LW Flak Co) [11]",
+    "KG Hermann (1/Lehr, 2/Lehr, 3/Lehr, 13, 14, 15 LW FJ Co,",
+    "3/21 LW Crew Co, I/6 LW Abn Arty Co, 21 LW Abn Werfer Bn (-)) [9]"
+   ],
+   "side": "german",
+   "formations": [
+    {
+     "formation": "KG Grisck",
+     "units": [
+      "1/526",
+      "2/526",
+      "3/526",
+      "1/Mun",
+      "2/Mun",
+      "3/Mun Inf Co",
+      "1/VI",
+      "2/VI",
+      "3/VI Sec Co",
+      "1",
+      "2 LW Flak Co"
+     ],
+     "count_printed": 11,
+     "unit_refs": [
+      {
+       "raw": "1/526",
+       "status": "ok",
+       "ref": "INS-0201",
+       "name": "1/526 Greschick"
+      },
+      {
+       "raw": "2/526",
+       "status": "ok",
+       "ref": "INS-0202",
+       "name": "2/526 Greschick"
+      },
+      {
+       "raw": "3/526",
+       "status": "ok",
+       "ref": "INS-0203",
+       "name": "3/526 Greschick"
+      },
+      {
+       "raw": "1/Mun",
+       "status": "ok",
+       "ref": "INS-0195",
+       "name": "1/Munster Greschcik"
+      },
+      {
+       "raw": "2/Mun",
+       "status": "ok",
+       "ref": "INS-0196",
+       "name": "2/Munster Greschcik"
+      },
+      {
+       "raw": "3/Mun Inf Co",
+       "status": "ok",
+       "ref": "INS-0197",
+       "name": "3/Munster Greschcik"
+      },
+      {
+       "raw": "1/VI",
+       "status": "ok",
+       "ref": "INS-0198",
+       "name": "1/VI Sec Greschcik"
+      },
+      {
+       "raw": "2/VI",
+       "status": "ok",
+       "ref": "INS-0199",
+       "name": "2/VI Sec Greschcik"
+      },
+      {
+       "raw": "3/VI Sec Co",
+       "status": "ok",
+       "ref": "INS-0200",
+       "name": "3/VI Sec Greschcik"
+      },
+      {
+       "raw": "1",
+       "status": "ok",
+       "ref": "INS-0193",
+       "name": "1 Flak Greschcik"
+      },
+      {
+       "raw": "2 LW Flak Co",
+       "status": "ok",
+       "ref": "INS-0194",
+       "name": "2 Flak  Greschcik"
+      }
+     ],
+     "pool": "formation_group"
+    },
+    {
+     "formation": "KG Hermann",
+     "units": [
+      "1/Lehr",
+      "2/Lehr",
+      "3/Lehr",
+      "13",
+      "14",
+      "15 LW FJ Co",
+      "3/21 LW Crew Co",
+      "I/6 LW Abn Arty Co",
+      "21 LW Abn Werfer Bn (-)"
+     ],
+     "count_printed": 9,
+     "unit_refs": [
+      {
+       "raw": "1/Lehr",
+       "status": "ok",
+       "ref": "INS-0240",
+       "name": "1/Lehr Herrmann"
+      },
+      {
+       "raw": "2/Lehr",
+       "status": "ok",
+       "ref": "INS-0241",
+       "name": "2/Lehr Herrmann"
+      },
+      {
+       "raw": "3/Lehr",
+       "status": "ok",
+       "ref": "INS-0242",
+       "name": "3/Lehr Herrmann"
+      },
+      {
+       "raw": "13",
+       "status": "ok",
+       "ref": "INS-0243",
+       "name": "13 FJ Herrmann"
+      },
+      {
+       "raw": "14",
+       "status": "ok",
+       "ref": "INS-0244",
+       "name": "14 FJ Herrmann"
+      },
+      {
+       "raw": "15 LW FJ Co",
+       "status": "ok",
+       "ref": "INS-0245",
+       "name": "15 FJ Herrmann"
+      },
+      {
+       "raw": "3/21 LW Crew Co",
+       "status": "ok",
+       "ref": "INS-0247",
+       "name": "3/21 Herrmann"
+      },
+      {
+       "raw": "I/6 LW Abn Arty Co",
+       "status": "ok",
+       "ref": "INS-0239",
+       "name": "I/6 Arty Herrmann"
+      },
+      {
+       "raw": "21 LW Abn Werfer Bn (-)",
+       "status": "ok",
+       "ref": "INS-0246",
+       "name": "21 Rkt Herrmann"
+      }
+     ],
+     "pool": "formation_group"
+    }
+   ],
+   "counts_printed": [
+    11,
+    9
+   ],
+   "count": 20,
+   "count_listed": 20
+  },
+  {
+   "turn": 4,
+   "entry_area": "E",
+   "page": 17,
+   "raw": [
+    "E",
+    "26 Sec Rgt (1/I, 2/I, 3/I, 4/I Sec Co) [4]",
+    "347 Inf Bn (1, 2, 3 Inf Co) [3]"
+   ],
+   "side": "german",
+   "formations": [
+    {
+     "formation": "26 Sec Rgt",
+     "units": [
+      "1/I",
+      "2/I",
+      "3/I",
+      "4/I Sec Co"
+     ],
+     "count_printed": 4,
+     "unit_refs": [
+      {
+       "raw": "1/I",
+       "status": "ok",
+       "ref": "INS-0076",
+       "name": "1/I 26 Sec"
+      },
+      {
+       "raw": "2/I",
+       "status": "ok",
+       "ref": "INS-0077",
+       "name": "2/I 26 Sec"
+      },
+      {
+       "raw": "3/I",
+       "status": "ok",
+       "ref": "INS-0078",
+       "name": "3/I 26 Sec"
+      },
+      {
+       "raw": "4/I Sec Co",
+       "status": "ok",
+       "ref": "INS-0079",
+       "name": "4/I 26 Sec"
+      }
+     ],
+     "pool": "formation_group"
+    },
+    {
+     "formation": "347 Inf Bn",
+     "units": [
+      "1",
+      "2",
+      "3 Inf Co"
+     ],
+     "count_printed": 3,
+     "unit_refs": [
+      {
+       "raw": "1",
+       "status": "ok",
+       "ref": "INS-0119",
+       "name": "1 / 347"
+      },
+      {
+       "raw": "2",
+       "status": "ok",
+       "ref": "INS-0120",
+       "name": "2 / 347"
+      },
+      {
+       "raw": "3 Inf Co",
+       "status": "ok",
+       "ref": "INS-0121",
+       "name": "3 / 347"
+      }
+     ],
+     "pool": "formation_group"
+    }
+   ],
+   "counts_printed": [
+    4,
+    3
+   ],
+   "count": 7,
+   "count_listed": 7
+  },
+  {
+   "turn": 4,
+   "entry_area": "F",
+   "page": 17,
+   "raw": [
+    "F",
+    "9 SS Pz Div (1/Zwolle, 2/Zwolle Kriegsmarine Marine Co) [2]",
+    "KG Bruhns (1, 2, 3, 4, 5, 6, 7, 8 Tng Co) [8]",
+    "Swbda Flak Bde (102 SS Flak Bn, 19, Kruger, Ladewig, Neu LW 88mm Co) [5]"
+   ],
+   "side": "german",
+   "formations": [
+    {
+     "formation": "9 SS Pz Div",
+     "units": [
+      "1/Zwolle",
+      "2/Zwolle Kriegsmarine Marine Co"
+     ],
+     "count_printed": 2,
+     "unit_refs": [
+      {
+       "raw": "1/Zwolle",
+       "status": "ok",
+       "ref": "INS-0042",
+       "name": "1/Zwolle 9SS"
+      },
+      {
+       "raw": "2/Zwolle Kriegsmarine Marine Co",
+       "status": "ok",
+       "ref": "INS-0043",
+       "name": "2/Zwolle 0SS",
+       "counter_name": "2/Zwolle 9SS",
+       "basis": "override",
+       "note": "母库 entryName 记 0SS 系模块笔误，面印 2/Zwolle 9SS"
+      }
+     ],
+     "pool": "formation_group"
+    },
+    {
+     "formation": "KG Bruhns",
+     "units": [
+      "1",
+      "2",
+      "3",
+      "4",
+      "5",
+      "6",
+      "7",
+      "8 Tng Co"
+     ],
+     "count_printed": 8,
+     "unit_refs": [
+      {
+       "raw": "1",
+       "status": "ok",
+       "ref": "INS-0144",
+       "name": "1 Tng KG Bruhns"
+      },
+      {
+       "raw": "2",
+       "status": "ok",
+       "ref": "INS-0145",
+       "name": "2 Tng KG Bruhns"
+      },
+      {
+       "raw": "3",
+       "status": "ok",
+       "ref": "INS-0146",
+       "name": "3 Tng KG Bruhns"
+      },
+      {
+       "raw": "4",
+       "status": "ok",
+       "ref": "INS-0147",
+       "name": "4 Tng KG Bruhns"
+      },
+      {
+       "raw": "5",
+       "status": "ok",
+       "ref": "INS-0148",
+       "name": "5 Tng KG Bruhns"
+      },
+      {
+       "raw": "6",
+       "status": "ok",
+       "ref": "INS-0149",
+       "name": "6 Tng KG Bruhns"
+      },
+      {
+       "raw": "7",
+       "status": "ok",
+       "ref": "INS-0150",
+       "name": "7 Tng KG Bruhns"
+      },
+      {
+       "raw": "8 Tng Co",
+       "status": "ok",
+       "ref": "INS-0151",
+       "name": "8 Tng KG Bruhns"
+      }
+     ],
+     "pool": "formation_group"
+    },
+    {
+     "formation": "Swbda Flak Bde",
+     "units": [
+      "102 SS Flak Bn",
+      "19",
+      "Kruger",
+      "Ladewig",
+      "Neu LW 88mm Co"
+     ],
+     "count_printed": 5,
+     "unit_refs": [
+      {
+       "raw": "102 SS Flak Bn",
+       "status": "ok",
+       "ref": "INS-0326",
+       "name": "102 Flk Swbda"
+      },
+      {
+       "raw": "19",
+       "status": "ok",
+       "ref": "INS-0328",
+       "name": "19 (88) Swbda"
+      },
+      {
+       "raw": "Kruger",
+       "status": "ok",
+       "ref": "INS-0327",
+       "name": "Kruger (88) Swbda"
+      },
+      {
+       "raw": "Ladewig",
+       "status": "ok",
+       "ref": "INS-0330",
+       "name": "Ladewig (88) Swbda"
+      },
+      {
+       "raw": "Neu LW 88mm Co",
+       "status": "ok",
+       "ref": "INS-0329",
+       "name": "Neu (88) Swbda"
+      }
+     ],
+     "pool": "formation_group"
+    }
+   ],
+   "counts_printed": [
+    2,
+    8,
+    5
+   ],
+   "count": 15,
+   "count_listed": 15
+  },
+  {
+   "turn": 4,
+   "entry_area": "H",
+   "page": 17,
+   "raw": [
+    "H",
+    "KG Spindler (280 AG Co) [1]"
+   ],
+   "side": "german",
+   "formations": [
+    {
+     "formation": "KG Spindler",
+     "units": [
+      "280 AG Co"
+     ],
+     "count_printed": 1,
+     "unit_refs": [
+      {
+       "raw": "280 AG Co",
+       "status": "ok",
+       "ref": "INS-0316",
+       "name": "280 AG Spindler"
+      }
+     ],
+     "pool": "formation_group"
+    }
+   ],
+   "counts_printed": [
+    1
+   ],
+   "count": 1,
+   "count_listed": 1
+  },
+  {
+   "turn": 4,
+   "entry_area": "L",
+   "page": 17,
+   "raw": [
+    "L",
+    "107 Pz Bde (2/Pz, 3/Pz Pz Co, 4/Pz JgPz Co, 2/PG, 3/PG PG Co,",
+    "4/PG Arm Flak Co, 5/PG Arm Mortar Co,",
+    "1/Greve, 2/Greve. 3/Greve LW FJ Co, 4/Greve LW Abn Mortar Co) [11]"
+   ],
+   "side": "german",
+   "formations": [
+    {
+     "formation": "107 Pz Bde",
+     "units": [
+      "2/Pz",
+      "3/Pz Pz Co",
+      "4/Pz JgPz Co",
+      "2/PG",
+      "3/PG PG Co",
+      "4/PG Arm Flak Co",
+      "5/PG Arm Mortar Co",
+      "1/Greve",
+      "2/Greve",
+      "3/Greve LW FJ Co",
+      "4/Greve LW Abn Mortar Co"
+     ],
+     "count_printed": 11,
+     "unit_refs": [
+      {
+       "raw": "2/Pz",
+       "status": "ok",
+       "ref": "INS-0099",
+       "name": "2/Pz 107 PzBgd"
+      },
+      {
+       "raw": "3/Pz Pz Co",
+       "status": "ok",
+       "ref": "INS-0100",
+       "name": "3/Pz 107 PzBgd"
+      },
+      {
+       "raw": "4/Pz JgPz Co",
+       "status": "ok",
+       "ref": "INS-0101",
+       "name": "4/PzJg 107 PzBgd"
+      },
+      {
+       "raw": "2/PG",
+       "status": "ok",
+       "ref": "INS-0103",
+       "name": "2/PG 107 PzBgd"
+      },
+      {
+       "raw": "3/PG PG Co",
+       "status": "ok",
+       "ref": "INS-0104",
+       "name": "3/PG 107 PzBgd"
+      },
+      {
+       "raw": "4/PG Arm Flak Co",
+       "status": "ok",
+       "ref": "INS-0105",
+       "name": "4/PG Flak 107 PzBgd"
+      },
+      {
+       "raw": "5/PG Arm Mortar Co",
+       "status": "ok",
+       "ref": "INS-0106",
+       "name": "5/PG Wpn  107 PzBgd"
+      },
+      {
+       "raw": "1/Greve",
+       "status": "ok",
+       "ref": "INS-0107",
+       "name": "1/Greve 107 PzBgd"
+      },
+      {
+       "raw": "2/Greve",
+       "status": "ok",
+       "ref": "INS-0108",
+       "name": "2/Greve 107 PzBgd"
+      },
+      {
+       "raw": "3/Greve LW FJ Co",
+       "status": "ok",
+       "ref": "INS-0109",
+       "name": "3/Greve 107 PzBgd"
+      },
+      {
+       "raw": "4/Greve LW Abn Mortar Co",
+       "status": "ok",
+       "ref": "INS-0110",
+       "name": "4/Greve Wpn 107 PzBgd"
+      }
+     ],
+     "pool": "formation_group"
+    }
+   ],
+   "counts_printed": [
+    11
+   ],
+   "count": 11,
+   "count_listed": 11
+  },
+  {
+   "turn": 5,
+   "entry_area": "E",
+   "page": 17,
+   "raw": [
+    "E",
+    "Tettau Div (224 Flm Pz Co) [1]",
+    "HG Rgt (1/Wor, 2/Wor, 3/Wor, 4/Wor LW Tng Co) [4]"
+   ],
+   "side": "german",
+   "formations": [
+    {
+     "formation": "Tettau Div",
+     "units": [
+      "224 Flm Pz Co"
+     ],
+     "count_printed": 1,
+     "unit_refs": [
+      {
+       "raw": "224 Flm Pz Co",
+       "status": "ok",
+       "ref": "INS-0332",
+       "name": "224 FlmPz Tettau"
+      }
+     ],
+     "pool": "formation_group"
+    },
+    {
+     "formation": "HG Rgt",
+     "units": [
+      "1/Wor",
+      "2/Wor",
+      "3/Wor",
+      "4/Wor LW Tng Co"
+     ],
+     "count_printed": 4,
+     "unit_refs": [
+      {
+       "raw": "1/Wor",
+       "status": "ok",
+       "ref": "INS-0248",
+       "name": "1/Worrowski HG"
+      },
+      {
+       "raw": "2/Wor",
+       "status": "ok",
+       "ref": "INS-0249",
+       "name": "2/Worrowski HG"
+      },
+      {
+       "raw": "3/Wor",
+       "status": "ok",
+       "ref": "INS-0250",
+       "name": "3/Worrowski HG"
+      },
+      {
+       "raw": "4/Wor LW Tng Co",
+       "status": "ok",
+       "ref": "INS-0251",
+       "name": "4/Worrowski HG"
+      }
+     ],
+     "pool": "formation_group"
+    }
+   ],
+   "counts_printed": [
+    1,
+    4
+   ],
+   "count": 5,
+   "count_listed": 5
+  },
+  {
+   "turn": 5,
+   "entry_area": "J",
+   "page": 17,
+   "raw": [
+    "J",
+    "6 Pio Erz Bn (1, 2, 3, 4 Pio Co) [4]"
+   ],
+   "side": "german",
+   "formations": [
+    {
+     "formation": "6 Pio Erz Bn",
+     "units": [
+      "1",
+      "2",
+      "3",
+      "4 Pio Co"
+     ],
+     "count_printed": 4,
+     "unit_refs": [
+      {
+       "raw": "1",
+       "status": "ok",
+       "ref": "INS-0034",
+       "name": "1 Erz / 6 Pio Erz"
+      },
+      {
+       "raw": "2",
+       "status": "ok",
+       "ref": "INS-0035",
+       "name": "2 Erz / 6 Pio Erz"
+      },
+      {
+       "raw": "3",
+       "status": "ok",
+       "ref": "INS-0036",
+       "name": "3 Erz / 6 Pio Erz"
+      },
+      {
+       "raw": "4 Pio Co",
+       "status": "ok",
+       "ref": "INS-0037",
+       "name": "4 Erz / 6 Pio Erz"
+      }
+     ],
+     "pool": "formation_group"
+    }
+   ],
+   "counts_printed": [
+    4
+   ],
+   "count": 4,
+   "count_listed": 4
+  },
+  {
+   "turn": 6,
+   "entry_area": "H",
+   "page": 17,
+   "raw": [
+    "H",
+    "9 SS Pz Div (I/191, II/191 Arty Bn, 102 SS Werfer Bn) [3]"
+   ],
+   "side": "german",
+   "formations": [
+    {
+     "formation": "9 SS Pz Div",
+     "units": [
+      "I/191",
+      "II/191 Arty Bn",
+      "102 SS Werfer Bn"
+     ],
+     "count_printed": 3,
+     "unit_refs": [
+      {
+       "raw": "I/191",
+       "status": "ok",
+       "ref": "INS-0044",
+       "name": "I/191 9SS"
+      },
+      {
+       "raw": "II/191 Arty Bn",
+       "status": "ok",
+       "ref": "INS-0045",
+       "name": "II/191 9SS"
+      },
+      {
+       "raw": "102 SS Werfer Bn",
+       "status": "ok",
+       "ref": "INS-0046",
+       "name": "102 Rkt 9SS"
+      }
+     ],
+     "pool": "formation_group"
+    }
+   ],
+   "counts_printed": [
+    3
+   ],
+   "count": 3,
+   "count_listed": 3
+  },
+  {
+   "turn": 7,
+   "entry_area": "I",
+   "page": 17,
+   "raw": [
+    "I",
+    "KG Brink (Hummel Pz Co) [1]"
+   ],
+   "side": "german",
+   "formations": [
+    {
+     "formation": "KG Brink",
+     "units": [
+      "Hummel Pz Co"
+     ],
+     "count_printed": 1,
+     "unit_refs": [
+      {
+       "raw": "Hummel Pz Co",
+       "status": "ok",
+       "ref": "INS-0140",
+       "name": "Hummel Pz KG Brink"
+      }
+     ],
+     "pool": "formation_group"
+    }
+   ],
+   "counts_printed": [
+    1
+   ],
+   "count": 1,
+   "count_listed": 1
+  },
+  {
+   "turn": 7,
+   "entry_area": "F",
+   "page": 17,
+   "raw": [
+    "F",
+    "Harzer Sperrvbd (9/Ndl, 10/Ndl,11/Ndl SS Inf Co, 12/Ndl SS Mortar Co) [4]"
+   ],
+   "side": "german",
+   "formations": [
+    {
+     "formation": "Harzer Sperrvbd",
+     "units": [
+      "9/Ndl",
+      "10/Ndl",
+      "11/Ndl SS Inf Co",
+      "12/Ndl SS Mortar Co"
+     ],
+     "count_printed": 4,
+     "unit_refs": [
+      {
+       "raw": "9/Ndl",
+       "status": "ok",
+       "ref": "INS-0222",
+       "name": "9/Ndl Harzer"
+      },
+      {
+       "raw": "10/Ndl",
+       "status": "ok",
+       "ref": "INS-0223",
+       "name": "10/Ndl Harzer"
+      },
+      {
+       "raw": "11/Ndl SS Inf Co",
+       "status": "ok",
+       "ref": "INS-0224",
+       "name": "11/Ndl Harzer"
+      },
+      {
+       "raw": "12/Ndl SS Mortar Co",
+       "status": "ok",
+       "ref": "INS-0225",
+       "name": "12/Ndl Harzer"
+      }
+     ],
+     "pool": "formation_group"
+    }
+   ],
+   "counts_printed": [
+    4
+   ],
+   "count": 4,
+   "count_listed": 4
+  },
+  {
+   "turn": 8,
+   "entry_area": "F",
+   "page": 17,
+   "raw": [
+    "F",
+    "Harzer Sperrvbd (1/Shr, 2/Shr, 3/Shr, 4/Shr Tng Co, 1/Koeh, 2/Koeh, 3/Koeh",
+    "Kriegsmarine Marine Co, 1/41, 2/41, 3/41 MG Co, 4/41 Mortar Co, Pio Pio Co,",
+    "1/Kau, 2/Kau, 3/Kau LW Inf Co) [15]"
+   ],
+   "side": "german",
+   "formations": [
+    {
+     "formation": "Harzer Sperrvbd",
+     "units": [
+      "1/Shr",
+      "2/Shr",
+      "3/Shr",
+      "4/Shr Tng Co",
+      "1/Koeh",
+      "2/Koeh",
+      "3/Koeh Kriegsmarine Marine Co",
+      "1/41",
+      "2/41",
+      "3/41 MG Co",
+      "4/41 Mortar Co",
+      "Pio Pio Co",
+      "1/Kau",
+      "2/Kau",
+      "3/Kau LW Inf Co"
+     ],
+     "count_printed": 15,
+     "unit_refs": [
+      {
+       "raw": "1/Shr",
+       "status": "ok",
+       "ref": "INS-0218",
+       "name": "1/Shr Harzer"
+      },
+      {
+       "raw": "2/Shr",
+       "status": "ok",
+       "ref": "INS-0219",
+       "name": "2/Shr Harzer"
+      },
+      {
+       "raw": "3/Shr",
+       "status": "ok",
+       "ref": "INS-0220",
+       "name": "3/Shr Harzer"
+      },
+      {
+       "raw": "4/Shr Tng Co",
+       "status": "ok",
+       "ref": "INS-0221",
+       "name": "4/Shr Harzer"
+      },
+      {
+       "raw": "1/Koeh",
+       "status": "ok",
+       "ref": "INS-0211",
+       "name": "1/Koeh Harzer"
+      },
+      {
+       "raw": "2/Koeh",
+       "status": "ok",
+       "ref": "INS-0212",
+       "name": "2/Koeh Harzer"
+      },
+      {
+       "raw": "3/Koeh Kriegsmarine Marine Co",
+       "status": "ok",
+       "ref": "INS-0213",
+       "name": "3/Koeh Harzer"
+      },
+      {
+       "raw": "1/41",
+       "status": "ok",
+       "ref": "INS-0214",
+       "name": "1/41 Harzer"
+      },
+      {
+       "raw": "2/41",
+       "status": "ok",
+       "ref": "INS-0215",
+       "name": "2/41 Harzer"
+      },
+      {
+       "raw": "3/41 MG Co",
+       "status": "ok",
+       "ref": "INS-0216",
+       "name": "3/41 Harzer"
+      },
+      {
+       "raw": "4/41 Mortar Co",
+       "status": "ok",
+       "ref": "INS-0217",
+       "name": "4/41 Harzer"
+      },
+      {
+       "raw": "Pio Pio Co",
+       "status": "ok",
+       "ref": "INS-0207",
+       "name": "Pio Harzer"
+      },
+      {
+       "raw": "1/Kau",
+       "status": "ok",
+       "ref": "INS-0208",
+       "name": "1/Kau Harzer"
+      },
+      {
+       "raw": "2/Kau",
+       "status": "ok",
+       "ref": "INS-0209",
+       "name": "2/Kau Harzer"
+      },
+      {
+       "raw": "3/Kau LW Inf Co",
+       "status": "ok",
+       "ref": "INS-0210",
+       "name": "3/Kau Harzer"
+      }
+     ],
+     "pool": "formation_group"
+    }
+   ],
+   "counts_printed": [
+    15
+   ],
+   "count": 15,
+   "count_listed": 15
+  },
+  {
+   "turn": 9,
+   "entry_area": "E",
+   "page": 17,
+   "raw": [
+    "E",
+    "KG Knoche (1/3, 2/3, 3/3 LW Flg Co) [3]"
+   ],
+   "side": "german",
+   "formations": [
+    {
+     "formation": "KG Knoche",
+     "units": [
+      "1/3",
+      "2/3",
+      "3/3 LW Flg Co"
+     ],
+     "count_printed": 3,
+     "unit_refs": [
+      {
+       "raw": "1/3",
+       "status": "ok",
+       "ref": "INS-0284",
+       "name": "1/3 Flg Knoche"
+      },
+      {
+       "raw": "2/3",
+       "status": "ok",
+       "ref": "INS-0285",
+       "name": "2/3 Flg Knoche"
+      },
+      {
+       "raw": "3/3 LW Flg Co",
+       "status": "ok",
+       "ref": "INS-0286",
+       "name": "3/3 Flg Knoche"
+      }
+     ],
+     "pool": "formation_group"
+    }
+   ],
+   "counts_printed": [
+    3
+   ],
+   "count": 3,
+   "count_listed": 3
+  },
+  {
+   "turn": 9,
+   "entry_area": "G",
+   "page": 17,
+   "raw": [
+    "G",
+    "9 SS Pz Div (1/Lehr, 2/Lehr, 3/Lehr Pio Co) [3]"
+   ],
+   "side": "german",
+   "formations": [
+    {
+     "formation": "9 SS Pz Div",
+     "units": [
+      "1/Lehr",
+      "2/Lehr",
+      "3/Lehr Pio Co"
+     ],
+     "count_printed": 3,
+     "unit_refs": [
+      {
+       "raw": "1/Lehr",
+       "status": "ok",
+       "ref": "INS-0039",
+       "name": "1/Lehr Pio 9SS"
+      },
+      {
+       "raw": "2/Lehr",
+       "status": "ok",
+       "ref": "INS-0040",
+       "name": "2/Lehr Pio 9SS"
+      },
+      {
+       "raw": "3/Lehr Pio Co",
+       "status": "ok",
+       "ref": "INS-0041",
+       "name": "3/Lehr Pio 9SS"
+      }
+     ],
+     "pool": "formation_group"
+    }
+   ],
+   "counts_printed": [
+    3
+   ],
+   "count": 3,
+   "count_listed": 3
+  },
+  {
+   "turn": 9,
+   "entry_area": "H",
+   "page": 17,
+   "raw": [
+    "H",
+    "10 SS Pz Div (I/10 SS Pz Co) [1]"
+   ],
+   "side": "german",
+   "formations": [
+    {
+     "formation": "10 SS Pz Div",
+     "units": [
+      "I/10 SS Pz Co"
+     ],
+     "count_printed": 1,
+     "unit_refs": [
+      {
+       "raw": "I/10 SS Pz Co",
+       "status": "ok",
+       "ref": "INS-0048",
+       "name": "I/10 Pz Co 10SS"
+      }
+     ],
+     "pool": "formation_group"
+    }
+   ],
+   "counts_printed": [
+    1
+   ],
+   "count": 1,
+   "count_listed": 1
+  },
+  {
+   "turn": 10,
+   "entry_area": "B or C",
+   "page": 17,
+   "raw": [
+    "B or C",
+    "Huber Inf Rgt (1/I, 2/I, 3/I Inf Co) [3]",
+    "Zedlitz March Bn (II/723 March Bn, 9/723, 10/723, 11/723 March Co) [4]"
+   ],
+   "side": "german",
+   "formations": [
+    {
+     "formation": "Huber Inf Rgt",
+     "units": [
+      "1/I",
+      "2/I",
+      "3/I Inf Co"
+     ],
+     "count_printed": 3,
+     "unit_refs": [
+      {
+       "raw": "1/I",
+       "status": "ok",
+       "ref": "INS-0252",
+       "name": "1/I Huber"
+      },
+      {
+       "raw": "2/I",
+       "status": "ok",
+       "ref": "INS-0253",
+       "name": "2/I Huber"
+      },
+      {
+       "raw": "3/I Inf Co",
+       "status": "ok",
+       "ref": "INS-0254",
+       "name": "3/I Huber"
+      }
+     ],
+     "pool": "formation_group"
+    },
+    {
+     "formation": "Zedlitz March Bn",
+     "units": [
+      "II/723 March Bn",
+      "9/723",
+      "10/723",
+      "11/723 March Co"
+     ],
+     "count_printed": 4,
+     "unit_refs": [
+      {
+       "raw": "II/723 March Bn",
+       "status": "ok",
+       "ref": "INS-0358",
+       "name": "II / 723 Zedlitz"
+      },
+      {
+       "raw": "9/723",
+       "status": "ok",
+       "ref": "INS-0355",
+       "name": "9/723 Zedlitz"
+      },
+      {
+       "raw": "10/723",
+       "status": "ok",
+       "ref": "INS-0356",
+       "name": "10/723 Zedlitz"
+      },
+      {
+       "raw": "11/723 March Co",
+       "status": "ok",
+       "ref": "INS-0357",
+       "name": "11/723 Zedlitz"
+      }
+     ],
+     "pool": "all_units"
+    }
+   ],
+   "counts_printed": [
+    3,
+    4
+   ],
+   "count": 7,
+   "count_listed": 7
+  },
+  {
+   "turn": 10,
+   "entry_area": "C or D",
+   "page": 17,
+   "raw": [
+    "C or D",
+    "v.d.H FJ Rgt (1/I, 2/I, 3/I, 9/III, 10/III, 11/III, 5/II/18, 7/II/18 LW FJ Co,",
+    "4/I, 12/III, 13 LW Abn Mortar Co, 14 LW Abn PJ Co,",
+    "15 LW Abn Pio Co, 16 LW Abn Aufk Co, 17 LW Abn Flak Co) [15]",
+    "559 JgPz Bn (1 JgPz Plt) [1]"
+   ],
+   "side": "german",
+   "formations": [
+    {
+     "formation": "v.d.H FJ Rgt",
+     "units": [
+      "1/I",
+      "2/I",
+      "3/I",
+      "9/III",
+      "10/III",
+      "11/III",
+      "5/II/18",
+      "7/II/18 LW FJ Co",
+      "4/I",
+      "12/III",
+      "13 LW Abn Mortar Co",
+      "14 LW Abn PJ Co",
+      "15 LW Abn Pio Co",
+      "16 LW Abn Aufk Co",
+      "17 LW Abn Flak Co"
+     ],
+     "count_printed": 15,
+     "unit_refs": [
+      {
+       "raw": "1/I",
+       "status": "ok",
+       "ref": "INS-0337",
+       "name": "1/I v.d.H"
+      },
+      {
+       "raw": "2/I",
+       "status": "ok",
+       "ref": "INS-0338",
+       "name": "2/I v.d.H"
+      },
+      {
+       "raw": "3/I",
+       "status": "ok",
+       "ref": "INS-0339",
+       "name": "3/I v.d.H"
+      },
+      {
+       "raw": "9/III",
+       "status": "ok",
+       "ref": "INS-0343",
+       "name": "9/III v.d.H"
+      },
+      {
+       "raw": "10/III",
+       "status": "ok",
+       "ref": "INS-0344",
+       "name": "10/III v.d.H"
+      },
+      {
+       "raw": "11/III",
+       "status": "ok",
+       "ref": "INS-0345",
+       "name": "11/III v.d.H"
+      },
+      {
+       "raw": "5/II/18",
+       "status": "ok",
+       "ref": "INS-0341",
+       "name": "5/II/18 v.d.H"
+      },
+      {
+       "raw": "7/II/18 LW FJ Co",
+       "status": "ok",
+       "ref": "INS-0342",
+       "name": "7/II/18 v.d.H"
+      },
+      {
+       "raw": "4/I",
+       "status": "ok",
+       "ref": "INS-0340",
+       "name": "4/I Mtr v.d.H"
+      },
+      {
+       "raw": "12/III",
+       "status": "ok",
+       "ref": "INS-0346",
+       "name": "12/III Mtr v.d.H"
+      },
+      {
+       "raw": "13 LW Abn Mortar Co",
+       "status": "ok",
+       "ref": "INS-0347",
+       "name": "13 Mtr v.d.H"
+      },
+      {
+       "raw": "14 LW Abn PJ Co",
+       "status": "ok",
+       "ref": "INS-0348",
+       "name": "14 PJ v.d.H"
+      },
+      {
+       "raw": "15 LW Abn Pio Co",
+       "status": "ok",
+       "ref": "INS-0349",
+       "name": "15 Pio v.d.H"
+      },
+      {
+       "raw": "16 LW Abn Aufk Co",
+       "status": "ok",
+       "ref": "INS-0350",
+       "name": "16 Aufk v.d.H"
+      },
+      {
+       "raw": "17 LW Abn Flak Co",
+       "status": "ok",
+       "ref": "INS-0351",
+       "name": "17 Flk v.d.H"
+      }
+     ],
+     "pool": "formation_group"
+    },
+    {
+     "formation": "559 JgPz Bn",
+     "units": [
+      "1 JgPz Plt"
+     ],
+     "count_printed": 1,
+     "unit_refs": [
+      {
+       "raw": "1 JgPz Plt",
+       "status": "ok",
+       "ref": "INS-0124",
+       "name": "1/559 JgPz"
+      }
+     ],
+     "pool": "formation_group"
+    }
+   ],
+   "counts_printed": [
+    15,
+    1
+   ],
+   "count": 16,
+   "count_listed": 16
+  },
+  {
+   "turn": 10,
+   "entry_area": "L",
+   "page": 17,
+   "raw": [
+    "L",
+    "180 Inf Div (1/16, 2/16, 3/16 Erz Co, 4/16 Mortar Co, I/180 Arty Bn) [5]"
+   ],
+   "side": "german",
+   "formations": [
+    {
+     "formation": "180 Inf Div",
+     "units": [
+      "1/16",
+      "2/16",
+      "3/16 Erz Co",
+      "4/16 Mortar Co",
+      "I/180 Arty Bn"
+     ],
+     "count_printed": 5,
+     "unit_refs": [
+      {
+       "raw": "1/16",
+       "status": "ok",
+       "ref": "INS-0111",
+       "name": "1/16 Erz 180 Div"
+      },
+      {
+       "raw": "2/16",
+       "status": "ok",
+       "ref": "INS-0112",
+       "name": "2/16 Erz 180 Div"
+      },
+      {
+       "raw": "3/16 Erz Co",
+       "status": "ok",
+       "ref": "INS-0113",
+       "name": "3/16 Erz 180 Div"
+      },
+      {
+       "raw": "4/16 Mortar Co",
+       "status": "ok",
+       "ref": "INS-0114",
+       "name": "4/16 Wpn 180 Div"
+      },
+      {
+       "raw": "I/180 Arty Bn",
+       "status": "ok",
+       "ref": "INS-0115",
+       "name": "I/180 Art 180 Div"
+      }
+     ],
+     "pool": "formation_group"
+    }
+   ],
+   "counts_printed": [
+    5
+   ],
+   "count": 5,
+   "count_listed": 5
+  },
+  {
+   "turn": 10,
+   "entry_area": "E",
+   "page": 17,
+   "raw": [
+    "E",
+    "Tettau Div (4/688 LW Flak Co, 1230 Arty Bn (-)) [2]"
+   ],
+   "side": "german",
+   "formations": [
+    {
+     "formation": "Tettau Div",
+     "units": [
+      "4/688 LW Flak Co",
+      "1230 Arty Bn (-)"
+     ],
+     "count_printed": 2,
+     "unit_refs": [
+      {
+       "raw": "4/688 LW Flak Co",
+       "status": "ok",
+       "ref": "INS-0333",
+       "name": "4/668 Flk Tettau",
+       "counter_name": "4/668 Flak Tettau",
+       "basis": "override",
+       "note": "原文 688 为排版错，面印 4/668"
+      },
+      {
+       "raw": "1230 Arty Bn (-)",
+       "status": "ok",
+       "ref": "INS-0331",
+       "name": "1230 Arty Tettau",
+       "counter_name": "1230 II(-) Tettau",
+       "basis": "override",
+       "note": "原文的 (-) 即面印 II(-) 减步标记"
+      }
+     ],
+     "pool": "formation_group"
+    }
+   ],
+   "counts_printed": [
+    2
+   ],
+   "count": 2,
+   "count_listed": 2
+  },
+  {
+   "turn": 12,
+   "entry_area": "E",
+   "page": 18,
+   "raw": [
+    "E",
+    "KG Knoche (1/30, 2/30, 3/30 MG Co, 4/30 Mortar Co) [4]"
+   ],
+   "side": "german",
+   "formations": [
+    {
+     "formation": "KG Knoche",
+     "units": [
+      "1/30",
+      "2/30",
+      "3/30 MG Co",
+      "4/30 Mortar Co"
+     ],
+     "count_printed": 4,
+     "unit_refs": [
+      {
+       "raw": "1/30",
+       "status": "ok",
+       "ref": "INS-0278",
+       "name": "1/30 MGKnoche"
+      },
+      {
+       "raw": "2/30",
+       "status": "ok",
+       "ref": "INS-0279",
+       "name": "2/30 MGKnoche"
+      },
+      {
+       "raw": "3/30 MG Co",
+       "status": "ok",
+       "ref": "INS-0280",
+       "name": "3/30 MGKnoche"
+      },
+      {
+       "raw": "4/30 Mortar Co",
+       "status": "ok",
+       "ref": "INS-0281",
+       "name": "4/30 Wpn Knoche"
+      }
+     ],
+     "pool": "formation_group"
+    }
+   ],
+   "counts_printed": [
+    4
+   ],
+   "count": 4,
+   "count_listed": 4
+  },
+  {
+   "turn": 14,
+   "entry_area": "I",
+   "page": 18,
+   "raw": [
+    "I",
+    "506 s.Pz Bn (2, 3 Pz Co) [2]"
+   ],
+   "side": "german",
+   "formations": [
+    {
+     "formation": "506 s.Pz Bn",
+     "units": [
+      "2",
+      "3 Pz Co"
+     ],
+     "count_printed": 2,
+     "unit_refs": [
+      {
+       "raw": "2",
+       "status": "ok",
+       "ref": "INS-0122",
+       "name": "2/506 schwerePz"
+      },
+      {
+       "raw": "3 Pz Co",
+       "status": "ok",
+       "ref": "INS-0123",
+       "name": "3/506 schwerePz"
+      }
+     ],
+     "pool": "formation_group"
+    }
+   ],
+   "counts_printed": [
+    2
+   ],
+   "count": 2,
+   "count_listed": 2
+  },
+  {
+   "turn": 14,
+   "entry_area": "C or D",
+   "page": 18,
+   "raw": [
+    "C or D",
+    "KG Dewald (1/Bloch, 2/Bloch, 3/Bloch, 1/Jun, 2/Jun, 3/Jun LW FJ Co,",
+    "4/Bloch, 4/Jun LW Abn Mortar Co) [8]"
+   ],
+   "side": "german",
+   "formations": [
+    {
+     "formation": "KG Dewald",
+     "units": [
+      "1/Bloch",
+      "2/Bloch",
+      "3/Bloch",
+      "1/Jun",
+      "2/Jun",
+      "3/Jun LW FJ Co",
+      "4/Bloch",
+      "4/Jun LW Abn Mortar Co"
+     ],
+     "count_printed": 8,
+     "unit_refs": [
+      {
+       "raw": "1/Bloch",
+       "status": "ok",
+       "ref": "INS-0152",
+       "name": "1/Bloch Dewald"
+      },
+      {
+       "raw": "2/Bloch",
+       "status": "ok",
+       "ref": "INS-0153",
+       "name": "2/Bloch Dewald"
+      },
+      {
+       "raw": "3/Bloch",
+       "status": "ok",
+       "ref": "INS-0154",
+       "name": "3/Bloch Dewald"
+      },
+      {
+       "raw": "1/Jun",
+       "status": "ok",
+       "ref": "INS-0160",
+       "name": "1/Jun Dewald"
+      },
+      {
+       "raw": "2/Jun",
+       "status": "ok",
+       "ref": "INS-0161",
+       "name": "2/Jun Dewald"
+      },
+      {
+       "raw": "3/Jun LW FJ Co",
+       "status": "ok",
+       "ref": "INS-0162",
+       "name": "3/Jun Dewald"
+      },
+      {
+       "raw": "4/Bloch",
+       "status": "ok",
+       "ref": "INS-0155",
+       "name": "4/Bloch Dewald"
+      },
+      {
+       "raw": "4/Jun LW Abn Mortar Co",
+       "status": "ok",
+       "ref": "INS-0163",
+       "name": "4/Jun Dewald"
+      }
+     ],
+     "pool": "formation_group"
+    }
+   ],
+   "counts_printed": [
+    8
+   ],
+   "count": 8,
+   "count_listed": 8
+  }
+ ],
+ "allied": [
+  {
+   "turn": 1,
+   "entry_area": "A",
+   "page": 18,
+   "raw": [
+    "Irish Gds Bde (Recce, 1/2, 2/2, 3/2 CW Arm Co, 1/3, 2/3, 4/3 CW Inf, Co, Spt/3 CW Mortar Co)",
+    "Gren Gds Bde (Recce, 1/2, 2/2, 3/2 CW Arm Co, Kings/1, 2/1, 3/1, 4/1 CW Mech Inf Co, Spt/1 CW Arm Mortar Co)",
+    "Gds Arm Div Troops (A/2 HHC, B/2 HHC, C/2 HHC, D/2 HHC CW Arm Car Co)"
+   ],
+   "side": "allied",
+   "formations": [
+    {
+     "formation": "Irish Gds Bde",
+     "units": [
+      "Recce",
+      "1/2",
+      "2/2",
+      "3/2 CW Arm Co",
+      "1/3",
+      "2/3",
+      "4/3 CW Inf Co",
+      "Spt/3 CW Mortar Co"
+     ],
+     "count_printed": null,
+     "unit_refs": [
+      {
+       "raw": "Recce",
+       "status": "ok",
+       "ref": "INS-0506",
+       "name": "Recce Irish"
+      },
+      {
+       "raw": "1/2",
+       "status": "ok",
+       "ref": "INS-0507",
+       "name": "1/2 Irish"
+      },
+      {
+       "raw": "2/2",
+       "status": "ok",
+       "ref": "INS-0508",
+       "name": "2/2 Irish"
+      },
+      {
+       "raw": "3/2 CW Arm Co",
+       "status": "ok",
+       "ref": "INS-0509",
+       "name": "3/2 Irish"
+      },
+      {
+       "raw": "1/3",
+       "status": "ok",
+       "ref": "INS-0502",
+       "name": "1/3 Irish"
+      },
+      {
+       "raw": "2/3",
+       "status": "ok",
+       "ref": "INS-0503",
+       "name": "2/3 Irish"
+      },
+      {
+       "raw": "4/3 CW Inf Co",
+       "status": "ok",
+       "ref": "INS-0504",
+       "name": "4/3 Irish"
+      },
+      {
+       "raw": "Spt/3 CW Mortar Co",
+       "status": "ok",
+       "ref": "INS-0505",
+       "name": "Spt/3 Irish"
+      }
+     ],
+     "pool": "formation_group"
+    },
+    {
+     "formation": "Gren Gds Bde",
+     "units": [
+      "Recce",
+      "1/2",
+      "2/2",
+      "3/2 CW Arm Co",
+      "Kings/1",
+      "2/1",
+      "3/1",
+      "4/1 CW Mech Inf Co",
+      "Spt/1 CW Arm Mortar Co"
+     ],
+     "count_printed": null,
+     "unit_refs": [
+      {
+       "raw": "Recce",
+       "status": "ok",
+       "ref": "INS-0501",
+       "name": "Recce Gren"
+      },
+      {
+       "raw": "1/2",
+       "status": "ok",
+       "ref": "INS-0498",
+       "name": "1/2 Gren"
+      },
+      {
+       "raw": "2/2",
+       "status": "ok",
+       "ref": "INS-0499",
+       "name": "2/2 Gren"
+      },
+      {
+       "raw": "3/2 CW Arm Co",
+       "status": "ok",
+       "ref": "INS-0500",
+       "name": "3/2 Gren"
+      },
+      {
+       "raw": "Kings/1",
+       "status": "ok",
+       "ref": "INS-0493",
+       "name": "Kings/1 Gren"
+      },
+      {
+       "raw": "2/1",
+       "status": "ok",
+       "ref": "INS-0494",
+       "name": "2/1 Gren"
+      },
+      {
+       "raw": "3/1",
+       "status": "ok",
+       "ref": "INS-0495",
+       "name": "3/1 Gren"
+      },
+      {
+       "raw": "4/1 CW Mech Inf Co",
+       "status": "ok",
+       "ref": "INS-0496",
+       "name": "4/1 Gren"
+      },
+      {
+       "raw": "Spt/1 CW Arm Mortar Co",
+       "status": "ok",
+       "ref": "INS-0497",
+       "name": "Spt/1 Gren"
+      }
+     ],
+     "pool": "formation_group"
+    },
+    {
+     "formation": "Gds Arm Div Troops",
+     "units": [
+      "A/2 HHC",
+      "B/2 HHC",
+      "C/2 HHC",
+      "D/2 HHC CW Arm Car Co"
+     ],
+     "count_printed": null,
+     "unit_refs": [
+      {
+       "raw": "A/2 HHC",
+       "status": "ok",
+       "ref": "INS-0520",
+       "name": "A/2HHC Gds"
+      },
+      {
+       "raw": "B/2 HHC",
+       "status": "ok",
+       "ref": "INS-0521",
+       "name": "B/2HHC Gds"
+      },
+      {
+       "raw": "C/2 HHC",
+       "status": "ok",
+       "ref": "INS-0522",
+       "name": "C/2HHC Gds"
+      },
+      {
+       "raw": "D/2 HHC CW Arm Car Co",
+       "status": "ok",
+       "ref": "INS-0523",
+       "name": "D/2HHC Gds"
+      }
+     ],
+     "pool": "formation_group"
+    }
+   ],
+   "counts_printed": [],
+   "count": 21,
+   "count_listed": 21
+  },
+  {
+   "turn": 2,
+   "entry_area": "A",
+   "page": 18,
+   "raw": [
+    "Welsh Gds Bde (Recce, 1/2, 2/2, 3/2 CW Arm Co, 1/1, 2/1, 3/1, 4/1, X/4 SG CW Inf Co, Spt/1 CW Mortar Co)"
+   ],
+   "side": "allied",
+   "formations": [
+    {
+     "formation": "Welsh Gds Bde",
+     "units": [
+      "Recce",
+      "1/2",
+      "2/2",
+      "3/2 CW Arm Co",
+      "1/1",
+      "2/1",
+      "3/1",
+      "4/1",
+      "X/4 SG CW Inf Co",
+      "Spt/1 CW Mortar Co"
+     ],
+     "count_printed": null,
+     "unit_refs": [
+      {
+       "raw": "Recce",
+       "status": "ok",
+       "ref": "INS-0489",
+       "name": "Recce Welsh"
+      },
+      {
+       "raw": "1/2",
+       "status": "ok",
+       "ref": "INS-0490",
+       "name": "1/2 Welsh"
+      },
+      {
+       "raw": "2/2",
+       "status": "ok",
+       "ref": "INS-0491",
+       "name": "2/2 Welsh"
+      },
+      {
+       "raw": "3/2 CW Arm Co",
+       "status": "ok",
+       "ref": "INS-0492",
+       "name": "3/2 Welsh"
+      },
+      {
+       "raw": "1/1",
+       "status": "ok",
+       "ref": "INS-0483",
+       "name": "1/1 Welsh"
+      },
+      {
+       "raw": "2/1",
+       "status": "ok",
+       "ref": "INS-0484",
+       "name": "2/1 Welsh"
+      },
+      {
+       "raw": "3/1",
+       "status": "ok",
+       "ref": "INS-0485",
+       "name": "3/1 Welsh"
+      },
+      {
+       "raw": "4/1",
+       "status": "ok",
+       "ref": "INS-0486",
+       "name": "4/1 Welsh"
+      },
+      {
+       "raw": "X/4 SG CW Inf Co",
+       "status": "ok",
+       "ref": "INS-0488",
+       "name": "X/4SG Welsh"
+      },
+      {
+       "raw": "Spt/1 CW Mortar Co",
+       "status": "ok",
+       "ref": "INS-0487",
+       "name": "Spt/1 Welsh"
+      }
+     ],
+     "pool": "formation_group"
+    }
+   ],
+   "counts_printed": [],
+   "count": 10,
+   "count_listed": 10
+  },
+  {
+   "turn": 3,
+   "entry_area": "A",
+   "page": 18,
+   "raw": [
+    "Coldstream Gds Bde (Recce, 1/1, 2/1, 3/1 CW Arm Co, 1/5, 2/5, 3/5, 4/5 CW Inf, Co, Spt/5 CW Mortar Co)",
+    "XXX Corps Troops (84 Med Arty Bn)",
+    "Gds Arm Div Troops (1 RF CW MG Co, 198/73, Q/21, R/21 CW AT Co, S/21, T/21 CW TD Co)"
+   ],
+   "side": "allied",
+   "formations": [
+    {
+     "formation": "Coldstream Gds Bde",
+     "units": [
+      "Recce",
+      "1/1",
+      "2/1",
+      "3/1 CW Arm Co",
+      "1/5",
+      "2/5",
+      "3/5",
+      "4/5 CW Inf Co",
+      "Spt/5 CW Mortar Co"
+     ],
+     "count_printed": null,
+     "unit_refs": [
+      {
+       "raw": "Recce",
+       "status": "ok",
+       "ref": "INS-0513",
+       "name": "Recce Cold"
+      },
+      {
+       "raw": "1/1",
+       "status": "ok",
+       "ref": "INS-0510",
+       "name": "1/1 Cold"
+      },
+      {
+       "raw": "2/1",
+       "status": "ok",
+       "ref": "INS-0511",
+       "name": "2/1 Cold"
+      },
+      {
+       "raw": "3/1 CW Arm Co",
+       "status": "ok",
+       "ref": "INS-0512",
+       "name": "3/1 Cold"
+      },
+      {
+       "raw": "1/5",
+       "status": "ok",
+       "ref": "INS-0514",
+       "name": "1/5 Cold"
+      },
+      {
+       "raw": "2/5",
+       "status": "ok",
+       "ref": "INS-0515",
+       "name": "2/5 Cold"
+      },
+      {
+       "raw": "3/5",
+       "status": "ok",
+       "ref": "INS-0516",
+       "name": "3/5 Cold"
+      },
+      {
+       "raw": "4/5 CW Inf Co",
+       "status": "ok",
+       "ref": "INS-0517",
+       "name": "4/5 Cold"
+      },
+      {
+       "raw": "Spt/5 CW Mortar Co",
+       "status": "ok",
+       "ref": "INS-0518",
+       "name": "Spt/5 Cold"
+      }
+     ],
+     "pool": "formation_group"
+    },
+    {
+     "formation": "XXX Corps Troops",
+     "units": [
+      "84 Med Arty Bn"
+     ],
+     "count_printed": null,
+     "unit_refs": [
+      {
+       "raw": "84 Med Arty Bn",
+       "status": "ok",
+       "ref": "INS-0466",
+       "name": "84 Med FA XXX"
+      }
+     ],
+     "pool": "formation_group"
+    },
+    {
+     "formation": "Gds Arm Div Troops",
+     "units": [
+      "1 RF CW MG Co",
+      "198/73",
+      "Q/21",
+      "R/21 CW AT Co",
+      "S/21",
+      "T/21 CW TD Co"
+     ],
+     "count_printed": null,
+     "unit_refs": [
+      {
+       "raw": "1 RF CW MG Co",
+       "status": "ok",
+       "ref": "INS-0519",
+       "name": "1/RF MG Gds"
+      },
+      {
+       "raw": "198/73",
+       "status": "ok",
+       "ref": "INS-0478",
+       "name": "198/73 AT Gds"
+      },
+      {
+       "raw": "Q/21",
+       "status": "ok",
+       "ref": "INS-0479",
+       "name": "Q/21 AT Gds"
+      },
+      {
+       "raw": "R/21 CW AT Co",
+       "status": "ok",
+       "ref": "INS-0480",
+       "name": "R/21 AT Gds"
+      },
+      {
+       "raw": "S/21",
+       "status": "ok",
+       "ref": "INS-0481",
+       "name": "S/21 TD Gds"
+      },
+      {
+       "raw": "T/21 CW TD Co",
+       "status": "ok",
+       "ref": "INS-0482",
+       "name": "T/21 TD Gds"
+      }
+     ],
+     "pool": "formation_group"
+    }
+   ],
+   "counts_printed": [],
+   "count": 16,
+   "count_listed": 16
+  },
+  {
+   "turn": 4,
+   "entry_area": "A",
+   "page": 18,
+   "raw": [
+    "Gds Arm Div Troops (55 CW Arty Bn, 153 CW Arm Arty Bn, 11 CW Bridge Plt, 14, 148 Pk, 615,",
+    "11 AGRE CW Eng Co)",
+    "XXX Corps Troops (128 CW Bridge Co, 7, 210 CW Eng Co)"
+   ],
+   "side": "allied",
+   "formations": [
+    {
+     "formation": "Gds Arm Div Troops",
+     "units": [
+      "55 CW Arty Bn",
+      "153 CW Arm Arty Bn",
+      "11 CW Bridge Plt",
+      "14",
+      "148 Pk",
+      "615",
+      "11 AGRE CW Eng Co"
+     ],
+     "count_printed": null,
+     "unit_refs": [
+      {
+       "raw": "55 CW Arty Bn",
+       "status": "ok",
+       "ref": "INS-0477",
+       "name": "55 FA Gds"
+      },
+      {
+       "raw": "153 CW Arm Arty Bn",
+       "status": "ok",
+       "ref": "INS-0476",
+       "name": "153 arty Gds"
+      },
+      {
+       "raw": "11 CW Bridge Plt",
+       "status": "ok",
+       "ref": "INS-0526",
+       "name": "11 Bridge Gds"
+      },
+      {
+       "raw": "14",
+       "status": "ok",
+       "ref": "INS-0525",
+       "name": "14 Eng Gds"
+      },
+      {
+       "raw": "148 Pk",
+       "status": "ok",
+       "ref": "INS-0527",
+       "name": "148 Pk Eng Gds"
+      },
+      {
+       "raw": "615",
+       "status": "ok",
+       "ref": "INS-0528",
+       "name": "615 Eng Gds"
+      },
+      {
+       "raw": "11 AGRE CW Eng Co",
+       "status": "ok",
+       "ref": "INS-0524",
+       "name": "11 AGRE Gds"
+      }
+     ],
+     "pool": "formation_group"
+    },
+    {
+     "formation": "XXX Corps Troops",
+     "units": [
+      "128 CW Bridge Co",
+      "7",
+      "210 CW Eng Co"
+     ],
+     "count_printed": null,
+     "unit_refs": [
+      {
+       "raw": "128 CW Bridge Co",
+       "status": "ok",
+       "ref": "INS-0470",
+       "name": "128 BridgeEng XXX"
+      },
+      {
+       "raw": "7",
+       "status": "ok",
+       "ref": "INS-0462",
+       "name": "7 Eng XXX"
+      },
+      {
+       "raw": "210 CW Eng Co",
+       "status": "ok",
+       "ref": "INS-0474",
+       "name": "210 Eng XXX"
+      }
+     ],
+     "pool": "formation_group"
+    }
+   ],
+   "counts_printed": [],
+   "count": 10,
+   "count_listed": 10
+  },
+  {
+   "turn": 5,
+   "entry_area": "A",
+   "page": 18,
+   "raw": [
+    "(101) Assigned CW Arm Bn (Rec/Hus, A/Hus, B/Hus, C/Hus CW Arm Co, C/Drg CW Arm Car Co, Rec/44,",
+    "A/44, B/44, C/44 CW Arm Co, B/Drg CW Arm Car Co)",
+    "(82) Assigned CW Arm Bn (Rec/Nott, A/Nott, B/Nott, C/Nott CW Arm Co, A/Drg CW Arm Car Co)",
+    "XXX Corps Troops (86 CW Arm Arty Bn, 165 CW AA Bn)"
+   ],
+   "side": "allied",
+   "formations": [
+    {
+     "formation": "(101) Assigned CW Arm Bn",
+     "units": [
+      "Rec/Hus",
+      "A/Hus",
+      "B/Hus",
+      "C/Hus CW Arm Co",
+      "C/Drg CW Arm Car Co",
+      "Rec/44",
+      "A/44",
+      "B/44",
+      "C/44 CW Arm Co",
+      "B/Drg CW Arm Car Co"
+     ],
+     "count_printed": null,
+     "unit_refs": [
+      {
+       "raw": "Rec/Hus",
+       "status": "ok",
+       "ref": "INS-0668",
+       "name": "Rec/Hus (101)"
+      },
+      {
+       "raw": "A/Hus",
+       "status": "ok",
+       "ref": "INS-0665",
+       "name": "A/Hus (101)"
+      },
+      {
+       "raw": "B/Hus",
+       "status": "ok",
+       "ref": "INS-0666",
+       "name": "B/Hus (101)"
+      },
+      {
+       "raw": "C/Hus CW Arm Co",
+       "status": "ok",
+       "ref": "INS-0667",
+       "name": "C/Hus (101)"
+      },
+      {
+       "raw": "C/Drg CW Arm Car Co",
+       "status": "ok",
+       "ref": "INS-0669",
+       "name": "C/Drg (101)"
+      },
+      {
+       "raw": "Rec/44",
+       "status": "ok",
+       "ref": "INS-0663",
+       "name": "Rec/44 (101)"
+      },
+      {
+       "raw": "A/44",
+       "status": "ok",
+       "ref": "INS-0660",
+       "name": "A/44 (101)"
+      },
+      {
+       "raw": "B/44",
+       "status": "ok",
+       "ref": "INS-0661",
+       "name": "B/44 (101)"
+      },
+      {
+       "raw": "C/44 CW Arm Co",
+       "status": "ok",
+       "ref": "INS-0662",
+       "name": "C/44 (101)"
+      },
+      {
+       "raw": "B/Drg CW Arm Car Co",
+       "status": "ok",
+       "ref": "INS-0664",
+       "name": "B/Drg (101)"
+      }
+     ],
+     "pool": "formation_group"
+    },
+    {
+     "formation": "(82) Assigned CW Arm Bn",
+     "units": [
+      "Rec/Nott",
+      "A/Nott",
+      "B/Nott",
+      "C/Nott CW Arm Co",
+      "A/Drg CW Arm Car Co"
+     ],
+     "count_printed": null,
+     "unit_refs": [
+      {
+       "raw": "Rec/Nott",
+       "status": "ok",
+       "ref": "INS-0658",
+       "name": "Rec/Nott (82)"
+      },
+      {
+       "raw": "A/Nott",
+       "status": "ok",
+       "ref": "INS-0655",
+       "name": "A/Nott (82)"
+      },
+      {
+       "raw": "B/Nott",
+       "status": "ok",
+       "ref": "INS-0656",
+       "name": "B/Nott (82)"
+      },
+      {
+       "raw": "C/Nott CW Arm Co",
+       "status": "ok",
+       "ref": "INS-0657",
+       "name": "C/Nott (82)"
+      },
+      {
+       "raw": "A/Drg CW Arm Car Co",
+       "status": "ok",
+       "ref": "INS-0659",
+       "name": "A/Drg (82)"
+      }
+     ],
+     "pool": "formation_group"
+    },
+    {
+     "formation": "XXX Corps Troops",
+     "units": [
+      "86 CW Arm Arty Bn",
+      "165 CW AA Bn"
+     ],
+     "count_printed": null,
+     "unit_refs": [
+      {
+       "raw": "86 CW Arm Arty Bn",
+       "status": "ok",
+       "ref": "INS-0467",
+       "name": "86 FA XXX"
+      },
+      {
+       "raw": "165 CW AA Bn",
+       "status": "ok",
+       "ref": "INS-0473",
+       "name": "165 AA XXX"
+      }
+     ],
+     "pool": "formation_group"
+    }
+   ],
+   "counts_printed": [],
+   "count": 17,
+   "count_listed": 17
+  },
+  {
+   "turn": 6,
+   "entry_area": "A",
+   "page": 18,
+   "raw": [
+    "Recce Bn (A/43, B/43, C/43 CW Arm Car Co, A/KRRC, B/KRRC, C/KRRC CW Mech Inf Co,",
+    "S/KRRC CW Arm Mortar Co)",
+    "130 Inf Bde (A/4Drst, B/4Drst, C/4Drst, D/4Drst, A/5Drst, B/5Drst, C/5Drst, D/5Drst,",
+    "A/7Ham, B/7Ham, C/7Ham, D/7Ham CW Inf Co, S/4Drst, S/5Drst, S/7Ham CW Mortar Co)",
+    "XXX Corps Troops (64 Med, 419/52 CW Arty Bn)"
+   ],
+   "side": "allied",
+   "formations": [
+    {
+     "formation": "Recce Bn",
+     "units": [
+      "A/43",
+      "B/43",
+      "C/43 CW Arm Car Co",
+      "A/KRRC",
+      "B/KRRC",
+      "C/KRRC CW Mech Inf Co",
+      "S/KRRC CW Arm Mortar Co"
+     ],
+     "count_printed": null,
+     "unit_refs": [
+      {
+       "raw": "A/43",
+       "status": "ok",
+       "ref": "INS-0545",
+       "name": "A/43 Recce"
+      },
+      {
+       "raw": "B/43",
+       "status": "ok",
+       "ref": "INS-0546",
+       "name": "B/43 Recce"
+      },
+      {
+       "raw": "C/43 CW Arm Car Co",
+       "status": "ok",
+       "ref": "INS-0547",
+       "name": "C/43 Recce"
+      },
+      {
+       "raw": "A/KRRC",
+       "status": "ok",
+       "ref": "INS-0548",
+       "name": "A/KRRCRecce"
+      },
+      {
+       "raw": "B/KRRC",
+       "status": "ok",
+       "ref": "INS-0549",
+       "name": "B/KRRCRecce"
+      },
+      {
+       "raw": "C/KRRC CW Mech Inf Co",
+       "status": "ok",
+       "ref": "INS-0550",
+       "name": "C/KRRCRecce"
+      },
+      {
+       "raw": "S/KRRC CW Arm Mortar Co",
+       "status": "ok",
+       "ref": "INS-0551",
+       "name": "S/KRRC Recce"
+      }
+     ],
+     "pool": "formation_group"
+    },
+    {
+     "formation": "130 Inf Bde",
+     "units": [
+      "A/4Drst",
+      "B/4Drst",
+      "C/4Drst",
+      "D/4Drst",
+      "A/5Drst",
+      "B/5Drst",
+      "C/5Drst",
+      "D/5Drst",
+      "A/7Ham",
+      "B/7Ham",
+      "C/7Ham",
+      "D/7Ham CW Inf Co",
+      "S/4Drst",
+      "S/5Drst",
+      "S/7Ham CW Mortar Co"
+     ],
+     "count_printed": null,
+     "unit_refs": [
+      {
+       "raw": "A/4Drst",
+       "status": "ok",
+       "ref": "INS-0576",
+       "name": "A/4Drst 130"
+      },
+      {
+       "raw": "B/4Drst",
+       "status": "ok",
+       "ref": "INS-0577",
+       "name": "B/4Drst 130"
+      },
+      {
+       "raw": "C/4Drst",
+       "status": "ok",
+       "ref": "INS-0578",
+       "name": "C/4Drst 130"
+      },
+      {
+       "raw": "D/4Drst",
+       "status": "ok",
+       "ref": "INS-0579",
+       "name": "D/4Drst 130"
+      },
+      {
+       "raw": "A/5Drst",
+       "status": "ok",
+       "ref": "INS-0581",
+       "name": "A/5Drst 130"
+      },
+      {
+       "raw": "B/5Drst",
+       "status": "ok",
+       "ref": "INS-0582",
+       "name": "B/5Drst 130"
+      },
+      {
+       "raw": "C/5Drst",
+       "status": "ok",
+       "ref": "INS-0583",
+       "name": "C/5Drst 130"
+      },
+      {
+       "raw": "D/5Drst",
+       "status": "ok",
+       "ref": "INS-0584",
+       "name": "D/5Drst 130"
+      },
+      {
+       "raw": "A/7Ham",
+       "status": "ok",
+       "ref": "INS-0571",
+       "name": "A/7Ham 130"
+      },
+      {
+       "raw": "B/7Ham",
+       "status": "ok",
+       "ref": "INS-0572",
+       "name": "B/7Ham 130"
+      },
+      {
+       "raw": "C/7Ham",
+       "status": "ok",
+       "ref": "INS-0573",
+       "name": "C/7Ham 130"
+      },
+      {
+       "raw": "D/7Ham CW Inf Co",
+       "status": "ok",
+       "ref": "INS-0574",
+       "name": "D/7Ham 130"
+      },
+      {
+       "raw": "S/4Drst",
+       "status": "ok",
+       "ref": "INS-0580",
+       "name": "S/4Drst 130"
+      },
+      {
+       "raw": "S/5Drst",
+       "status": "ok",
+       "ref": "INS-0585",
+       "name": "S/5Drst 130"
+      },
+      {
+       "raw": "S/7Ham CW Mortar Co",
+       "status": "ok",
+       "ref": "INS-0575",
+       "name": "Spt/7Ham 130",
+       "counter_name": "S/7Ham 130",
+       "basis": "override",
+       "note": "面印 S/7Ham 130；母库 entryName 记 Spt/7Ham 130"
+      }
+     ],
+     "pool": "formation_group"
+    },
+    {
+     "formation": "XXX Corps Troops",
+     "units": [
+      "64 Med",
+      "419/52 CW Arty Bn"
+     ],
+     "count_printed": null,
+     "unit_refs": [
+      {
+       "raw": "64 Med",
+       "status": "ok",
+       "ref": "INS-0464",
+       "name": "64 Med FA XXX"
+      },
+      {
+       "raw": "419/52 CW Arty Bn",
+       "status": "ok",
+       "ref": "INS-0475",
+       "name": "419/52 FA XXX"
+      }
+     ],
+     "pool": "formation_group"
+    }
+   ],
+   "counts_printed": [],
+   "count": 24,
+   "count_listed": 24
+  },
+  {
+   "turn": 7,
+   "entry_area": "A",
+   "page": 18,
+   "raw": [
+    "214 Inf Bde (Rec/Drg, A/Drg, B/Drg, C/Drg CW Arm Co, A/5Duke, B/5Duke, C/5Duke,",
+    "D/5Duke, A/7So, B/7So, C/7So, D/7So, A/1Worc, B/1Worc, C/1Worc,",
+    "D/1Worc CW Inf Co, S/5Duke, S/7So, S/1Worc CW Mortar Co)",
+    "XXX Corps Troops (147 CW Arm Arty Bn)"
+   ],
+   "side": "allied",
+   "formations": [
+    {
+     "formation": "214 Inf Bde",
+     "units": [
+      "Rec/Drg",
+      "A/Drg",
+      "B/Drg",
+      "C/Drg CW Arm Co",
+      "A/5Duke",
+      "B/5Duke",
+      "C/5Duke",
+      "D/5Duke",
+      "A/7So",
+      "B/7So",
+      "C/7So",
+      "D/7So",
+      "A/1Worc",
+      "B/1Worc",
+      "C/1Worc",
+      "D/1Worc CW Inf Co",
+      "S/5Duke",
+      "S/7So",
+      "S/1Worc CW Mortar Co"
+     ],
+     "count_printed": null,
+     "unit_refs": [
+      {
+       "raw": "Rec/Drg",
+       "status": "ok",
+       "ref": "INS-0604",
+       "name": "Rec/Drg 214"
+      },
+      {
+       "raw": "A/Drg",
+       "status": "ok",
+       "ref": "INS-0601",
+       "name": "A/Drg 214"
+      },
+      {
+       "raw": "B/Drg",
+       "status": "ok",
+       "ref": "INS-0602",
+       "name": "B/Drg 214"
+      },
+      {
+       "raw": "C/Drg CW Arm Co",
+       "status": "ok",
+       "ref": "INS-0603",
+       "name": "C/Drg 214"
+      },
+      {
+       "raw": "A/5Duke",
+       "status": "ok",
+       "ref": "INS-0586",
+       "name": "A/5Duke 214"
+      },
+      {
+       "raw": "B/5Duke",
+       "status": "ok",
+       "ref": "INS-0587",
+       "name": "B/5Duke 214"
+      },
+      {
+       "raw": "C/5Duke",
+       "status": "ok",
+       "ref": "INS-0588",
+       "name": "C/5Duke 214"
+      },
+      {
+       "raw": "D/5Duke",
+       "status": "ok",
+       "ref": "INS-0589",
+       "name": "D/5Duke 214"
+      },
+      {
+       "raw": "A/7So",
+       "status": "ok",
+       "ref": "INS-0596",
+       "name": "A/7So214"
+      },
+      {
+       "raw": "B/7So",
+       "status": "ok",
+       "ref": "INS-0597",
+       "name": "B/7So214"
+      },
+      {
+       "raw": "C/7So",
+       "status": "ok",
+       "ref": "INS-0598",
+       "name": "C/7So 214"
+      },
+      {
+       "raw": "D/7So",
+       "status": "ok",
+       "ref": "INS-0599",
+       "name": "D/7So 214"
+      },
+      {
+       "raw": "A/1Worc",
+       "status": "ok",
+       "ref": "INS-0591",
+       "name": "A/1Worc214"
+      },
+      {
+       "raw": "B/1Worc",
+       "status": "ok",
+       "ref": "INS-0592",
+       "name": "B/1Worc214"
+      },
+      {
+       "raw": "C/1Worc",
+       "status": "ok",
+       "ref": "INS-0593",
+       "name": "C/1Worc214"
+      },
+      {
+       "raw": "D/1Worc CW Inf Co",
+       "status": "ok",
+       "ref": "INS-0594",
+       "name": "D/1Worc214"
+      },
+      {
+       "raw": "S/5Duke",
+       "status": "ok",
+       "ref": "INS-0590",
+       "name": "S/5Duke 214"
+      },
+      {
+       "raw": "S/7So",
+       "status": "ok",
+       "ref": "INS-0600",
+       "name": "S/7So 214"
+      },
+      {
+       "raw": "S/1Worc CW Mortar Co",
+       "status": "ok",
+       "ref": "INS-0595",
+       "name": "S/1Worc214"
+      }
+     ],
+     "pool": "formation_group"
+    },
+    {
+     "formation": "XXX Corps Troops",
+     "units": [
+      "147 CW Arm Arty Bn"
+     ],
+     "count_printed": null,
+     "unit_refs": [
+      {
+       "raw": "147 CW Arm Arty Bn",
+       "status": "ok",
+       "ref": "INS-0471",
+       "name": "147 FA XXX"
+      }
+     ],
+     "pool": "formation_group"
+    }
+   ],
+   "counts_printed": [],
+   "count": 20,
+   "count_listed": 20
+  },
+  {
+   "turn": 8,
+   "entry_area": "A",
+   "page": 18,
+   "raw": [
+    "P.Irene Dutch Bn (I, II, III Dutch Inf Co, Rec Dutch Arm Car Co, Arty Dutch Arty Bn)"
+   ],
+   "side": "allied",
+   "formations": [
+    {
+     "formation": "P.Irene Dutch Bn",
+     "units": [
+      "I",
+      "II",
+      "III Dutch Inf Co",
+      "Rec Dutch Arm Car Co",
+      "Arty Dutch Arty Bn"
+     ],
+     "count_printed": null,
+     "unit_refs": [
+      {
+       "raw": "I",
+       "status": "ok",
+       "ref": "INS-0683",
+       "name": "I   P.Irene"
+      },
+      {
+       "raw": "II",
+       "status": "ok",
+       "ref": "INS-0684",
+       "name": "II   P.Irene"
+      },
+      {
+       "raw": "III Dutch Inf Co",
+       "status": "ok",
+       "ref": "INS-0685",
+       "name": "III   P.Irene"
+      },
+      {
+       "raw": "Rec Dutch Arm Car Co",
+       "status": "ok",
+       "ref": "INS-0681",
+       "name": "Rec P.Irene"
+      },
+      {
+       "raw": "Arty Dutch Arty Bn",
+       "status": "ok",
+       "ref": "INS-0682",
+       "name": "Arty P.Irene"
+      }
+     ],
+     "pool": "all_units"
+    }
+   ],
+   "counts_printed": [],
+   "count": 5,
+   "count_listed": 5
+  },
+  {
+   "turn": 9,
+   "entry_area": "A",
+   "page": 18,
+   "raw": [
+    "129 Inf Bde (Rec/Hus, A/Hus, B/Hus, C/Hus CW Arm Co, A/4So, B/4So, C/4So, D/4So,",
+    "A/4Wi, B/4Wi, C/4Wi, D/4Wi, A/5Wi, B/5Wi, C/5Wi, D/5WiCW Inf Co,",
+    "S/4So, S/4Wi, S/5Wi CW Mortar Co)"
+   ],
+   "side": "allied",
+   "formations": [
+    {
+     "formation": "129 Inf Bde",
+     "units": [
+      "Rec/Hus",
+      "A/Hus",
+      "B/Hus",
+      "C/Hus CW Arm Co",
+      "A/4So",
+      "B/4So",
+      "C/4So",
+      "D/4So",
+      "A/4Wi",
+      "B/4Wi",
+      "C/4Wi",
+      "D/4Wi",
+      "A/5Wi",
+      "B/5Wi",
+      "C/5Wi",
+      "D/5Wi CW Inf Co",
+      "S/4So",
+      "S/4Wi",
+      "S/5Wi CW Mortar Co"
+     ],
+     "count_printed": null,
+     "unit_refs": [
+      {
+       "raw": "Rec/Hus",
+       "status": "ok",
+       "ref": "INS-0570",
+       "name": "Rec/Hus 129"
+      },
+      {
+       "raw": "A/Hus",
+       "status": "ok",
+       "ref": "INS-0567",
+       "name": "A/Hus 129"
+      },
+      {
+       "raw": "B/Hus",
+       "status": "ok",
+       "ref": "INS-0568",
+       "name": "B/Hus 129"
+      },
+      {
+       "raw": "C/Hus CW Arm Co",
+       "status": "ok",
+       "ref": "INS-0569",
+       "name": "C/Hus 129"
+      },
+      {
+       "raw": "A/4So",
+       "status": "ok",
+       "ref": "INS-0552",
+       "name": "A/So 129",
+       "counter_name": "A/4So 129",
+       "basis": "override",
+       "note": "母库 entryName 省略 4；面印 A/4So 129"
+      },
+      {
+       "raw": "B/4So",
+       "status": "ok",
+       "ref": "INS-0553",
+       "name": "B/So 129",
+       "counter_name": "B/4So 129",
+       "basis": "override",
+       "note": "母库 entryName 省略 4；面印 B/4So 129"
+      },
+      {
+       "raw": "C/4So",
+       "status": "ok",
+       "ref": "INS-0554",
+       "name": "C/So 129",
+       "counter_name": "C/4So 129",
+       "basis": "override",
+       "note": "母库 entryName 省略 4；面印 C/4So 129"
+      },
+      {
+       "raw": "D/4So",
+       "status": "ok",
+       "ref": "INS-0555",
+       "name": "D/So 129",
+       "counter_name": "D/4So 129",
+       "basis": "override",
+       "note": "母库 entryName 省略 4；面印 D/4So 129"
+      },
+      {
+       "raw": "A/4Wi",
+       "status": "ok",
+       "ref": "INS-0557",
+       "name": "A/4Wi 129"
+      },
+      {
+       "raw": "B/4Wi",
+       "status": "ok",
+       "ref": "INS-0558",
+       "name": "B/4Wi 129"
+      },
+      {
+       "raw": "C/4Wi",
+       "status": "ok",
+       "ref": "INS-0559",
+       "name": "C/4Wi 129"
+      },
+      {
+       "raw": "D/4Wi",
+       "status": "ok",
+       "ref": "INS-0560",
+       "name": "D/4Wi 129"
+      },
+      {
+       "raw": "A/5Wi",
+       "status": "ok",
+       "ref": "INS-0562",
+       "name": "A/5Wi 129"
+      },
+      {
+       "raw": "B/5Wi",
+       "status": "ok",
+       "ref": "INS-0563",
+       "name": "B/5Wi 129"
+      },
+      {
+       "raw": "C/5Wi",
+       "status": "ok",
+       "ref": "INS-0564",
+       "name": "C/5Wi 129"
+      },
+      {
+       "raw": "D/5Wi CW Inf Co",
+       "status": "ok",
+       "ref": "INS-0565",
+       "name": "D/5Wi 129"
+      },
+      {
+       "raw": "S/4So",
+       "status": "ok",
+       "ref": "INS-0556",
+       "name": "Spt/4So 129",
+       "counter_name": "Spt/4So 129",
+       "basis": "override",
+       "note": "营属迫炮连，面印 Spt/4So 129"
+      },
+      {
+       "raw": "S/4Wi",
+       "status": "ok",
+       "ref": "INS-0561",
+       "name": "Spt/4Wi 129",
+       "counter_name": "Spt/4Wi 129",
+       "basis": "override",
+       "note": "营属迫炮连，面印 Spt/4Wi 129"
+      },
+      {
+       "raw": "S/5Wi CW Mortar Co",
+       "status": "ok",
+       "ref": "INS-0566",
+       "name": "Spt/5Wi 129",
+       "counter_name": "Spt/5Wi 129",
+       "basis": "override",
+       "note": "CW 迫炮连即该营支援连，面印 Spt/5Wi 129"
+      }
+     ],
+     "pool": "formation_group"
+    }
+   ],
+   "counts_printed": [],
+   "count": 19,
+   "count_listed": 19
+  },
+  {
+   "turn": 10,
+   "entry_area": "A",
+   "page": 18,
+   "raw": [
+    "43 Inf Div Troops (A/8Mx, B/8Mx, C/8Mx CW MG Co, D/8Mx CW Mortar Co, 233, 236,",
+    "333, 336 CW AT Co, 13 CW Bridge Plt, 204, 260, 553, 207 Pk CW Eng Co,",
+    "94, 112, 179 CW Arty Bn)"
+   ],
+   "side": "allied",
+   "formations": [
+    {
+     "formation": "43 Inf Div Troops",
+     "units": [
+      "A/8Mx",
+      "B/8Mx",
+      "C/8Mx CW MG Co",
+      "D/8Mx CW Mortar Co",
+      "233",
+      "236",
+      "333",
+      "336 CW AT Co",
+      "13 CW Bridge Plt",
+      "204",
+      "260",
+      "553",
+      "207 Pk CW Eng Co",
+      "94",
+      "112",
+      "179 CW Arty Bn"
+     ],
+     "count_printed": null,
+     "unit_refs": [
+      {
+       "raw": "A/8Mx",
+       "status": "ok",
+       "ref": "INS-0534",
+       "name": "A/8Mx MG 43xx"
+      },
+      {
+       "raw": "B/8Mx",
+       "status": "ok",
+       "ref": "INS-0535",
+       "name": "B/8Mx MG 43xx"
+      },
+      {
+       "raw": "C/8Mx CW MG Co",
+       "status": "ok",
+       "ref": "INS-0536",
+       "name": "C/8Mx MG 43xx"
+      },
+      {
+       "raw": "D/8Mx CW Mortar Co",
+       "status": "ok",
+       "ref": "INS-0537",
+       "name": "D/8Mx Mtr 43xx"
+      },
+      {
+       "raw": "233",
+       "status": "ok",
+       "ref": "INS-0538",
+       "name": "233 AT 43xx"
+      },
+      {
+       "raw": "236",
+       "status": "ok",
+       "ref": "INS-0539",
+       "name": "236 AT 43xx"
+      },
+      {
+       "raw": "333",
+       "status": "ok",
+       "ref": "INS-0540",
+       "name": "333 AT 43xx"
+      },
+      {
+       "raw": "336 CW AT Co",
+       "status": "ok",
+       "ref": "INS-0541",
+       "name": "336 AT 43xx"
+      },
+      {
+       "raw": "13 CW Bridge Plt",
+       "status": "ok",
+       "ref": "INS-0533",
+       "name": "13 Bridge 43xx"
+      },
+      {
+       "raw": "204",
+       "status": "ok",
+       "ref": "INS-0530",
+       "name": "204 Eng 43xx"
+      },
+      {
+       "raw": "260",
+       "status": "ok",
+       "ref": "INS-0531",
+       "name": "260 Eng 43xx"
+      },
+      {
+       "raw": "553",
+       "status": "ok",
+       "ref": "INS-0532",
+       "name": "553 Eng 43xx"
+      },
+      {
+       "raw": "207 Pk CW Eng Co",
+       "status": "ok",
+       "ref": "INS-0529",
+       "name": "207Pk Eng 43xx"
+      },
+      {
+       "raw": "94",
+       "status": "ok",
+       "ref": "INS-0542",
+       "name": "94 FA 43xx"
+      },
+      {
+       "raw": "112",
+       "status": "ok",
+       "ref": "INS-0543",
+       "name": "112 FA 43xx"
+      },
+      {
+       "raw": "179 CW Arty Bn",
+       "status": "ok",
+       "ref": "INS-0544",
+       "name": "179 FA 43xx"
+      }
+     ],
+     "pool": "formation_group"
+    }
+   ],
+   "counts_printed": [],
+   "count": 16,
+   "count_listed": 16
+  }
+ ],
+ "countMismatch": [],
+ "sourceSha256": "8af477a6ba2891072cb8c45f104646f79a6f0f1a72f479f3ef18ef5dd8e31bab"
+}
