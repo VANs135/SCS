@@ -23,6 +23,7 @@ SCS 1.8 通规内核 + 《Rostov '41》专规的第一个可运行切片。工�
 
 ```
 scripts/core/hexgrid.gd      # 平顶 odd-q 几何，格号/邻格/距离/环
+scripts/core/series_rules.gd # SCS 1.8 通规常量：ZOC/突袭/取整/阶段骨架/结果种类
 scripts/core/game_state.gd   # SCS 1.8：回合/阶段/ZOC/移动/堆叠/突袭/战斗/损失/撤退/推进/进击/补给/格控
 scripts/works/work_profile.gd # 作品层契约（不是通规）：侧别、阶段序、表格与专规开关
 scripts/core/work_registry.gd # workId → profile
@@ -37,7 +38,7 @@ scripts/app.gd               # 外壳：数据加载、装配、行动流
 
 数据分三层：
 
-- `data/series/scs-1.8.json`：只放通规常量（ZOC +2MP、突袭 2MP、标准取整、结果种类）。
+- `data/series/scs-1.8.json`：只放通规常量（ZOC +2MP、突袭 2MP、标准取整、阶段骨架、结果种类、OOS 效果），由 `SeriesRules` 读取；`GameState` 的 EZOC 花费、战斗比取整、ZOC 门槛、撤退 EZOC 损失、补给阻断、突袭 ZOC 禁令和 OOS 防御/移动/炮击/ZOC/进击都走这里；OOS 攻击仍由作品 `oos_attack_multiplier()` 决定（INS 为 0）。
 - `data/works/rostov/`：单位、地图、TEC、CRT、剧本、作品元数据。**表格归作品**，core 不写列名/地形名/表值。
 - `data/works/ins/`：仅 `work.json`、`profile.json`、`rules.json`（1.0–4.0 与规则附录）；**没有单位、地图、TEC/CRT、剧本**。
 - 源数据库：`E:\Project_SCS\Rostov_41\数据库`、`E:\Project_SCS\It_Never_Snows\数据库`；导入脚本 `tools/import_ros.py`、`tools/import_ins_rules.py`。
@@ -99,4 +100,7 @@ E:\godot\Godot_v4.7.2-stable_win64_console.exe --headless --path E:\Project_SCS\
 E:\godot\Godot_v4.7.2-stable_win64_console.exe --headless --path E:\Project_SCS\SCS --script res://tests/test_ins_rules.gd
 E:\godot\Godot_v4.7.2-stable_win64_console.exe --headless --path E:\Project_SCS\SCS --script res://tests/test_core_layer.gd
 E:\godot\Godot_v4.7.2-stable_win64_console.exe --headless --path E:\Project_SCS\SCS --script res://tests/test_layer_boundary.gd
+E:\godot\Godot_v4.7.2-stable_win64_console.exe --headless --path E:\Project_SCS\SCS --script res://tests/test_series_rules.gd
 ```
+
+`test_series_rules.gd` 校验 `data/series/scs-1.8.json` 能被 `SeriesRules` 读取，且只含通规常量：无炮击阶段、无堆叠默认值、无 DG 效果；同时校验 `GameState` 持有同版本 series。

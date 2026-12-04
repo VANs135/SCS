@@ -13,6 +13,7 @@ extends RefCounted
 
 const HexGridScript = preload("res://scripts/core/hexgrid.gd")
 const WorkRegistryScript = preload("res://scripts/core/work_registry.gd")
+const SeriesRulesScript = preload("res://scripts/core/series_rules.gd")
 const INF := 1.0e9
 const DEFAULT_STACK_LIMIT := 0
 
@@ -48,6 +49,7 @@ const PHASE_TO_ID := {
 }
 
 var profile: WorkProfile
+var series: SeriesRules
 
 var hexes: Dictionary = {}
 var map: Dictionary = {}
@@ -82,6 +84,11 @@ var rng := RandomNumberGenerator.new()
 
 var _zoc_cache: Dictionary = {}
 var _supply_cache: Dictionary = {}
+
+
+func _init() -> void:
+	series = SeriesRulesScript.new()
+	series.load_all()
 
 
 func load_all() -> bool:
@@ -331,8 +338,13 @@ func phase_sequence(side: String) -> Array:
 		var p: int = int(PHASE_BY_ID.get(str(id), -1))
 		if p >= 0:
 			seq.append(p)
+	if seq.is_empty() and series != null:
+		for id in series.standard_phases():
+			var p: int = int(PHASE_BY_ID.get(str(id), -1))
+			if p >= 0:
+				seq.append(p)
 	if seq.is_empty():
-		# SCS 1.0 baseline only; barrage/airDrop/etc. are work phases.
+		# Last-resort SCS 1.0 baseline if the series file is missing.
 		seq = [Phase.REINFORCEMENT, Phase.MOVEMENT, Phase.COMBAT,
 			Phase.EXPLOITATION, Phase.SUPPLY, Phase.CLEANUP]
 	if profile != null and not profile.exploitation_allowed(weather):
@@ -504,7 +516,7 @@ func effective_defense(uid: String) -> float:
 	if is_dg(uid):
 		v *= 0.5
 	if is_oos(uid):
-		v *= 0.5
+		v *= series.oos_defense_multiplier()
 	v *= profile.defense_multiplier(unit_def(uid), unit_side(uid), weather)
 	return v
 
@@ -514,7 +526,7 @@ func effective_ma(uid: String) -> float:
 	if is_dg(uid):
 		v *= 0.5
 	if is_oos(uid):
-		v *= 0.5
+		v *= series.oos_movement_multiplier()
 	return v
 
 
@@ -524,13 +536,15 @@ func effective_barrage(uid: String) -> int:
 		return 0
 	if is_dg(uid):
 		v = int(floor(v * 0.5))
-	if is_oos(uid):
+	if is_oos(uid) and not series.oos_barrage_allowed():
 		return 0
 	return v
 
 
 func has_zoc(uid: String) -> bool:
-	return printed_attack(uid) >= 1 and not is_dg(uid) and not is_oos(uid)
+	var need := series.zoc_requires_printed_attack() if series != null else 1
+	var oos_ok: bool = not is_oos(uid) or series.oos_has_zoc()
+	return printed_attack(uid) >= need and not is_dg(uid) and oos_ok
 
 
 func zoc_hexes(side: String) -> Dictionary:
@@ -631,7 +645,7 @@ func step_cost(uid: String, from_hx: String, to_hx: String) -> float:
 		best = minf(best, road + edge)
 	var cost := maxf(best, 0.0)
 	if is_enemy_zoc(to_hx, unit_side(uid)):
-		cost += 2.0
+		cost += series.zoc_mp_cost()
 	return maxf(cost, 1.0)
 
 
@@ -648,6 +662,8 @@ func reachable(uid: String) -> Dictionary:
 			return {}  # This work does not allow exploitation in this weather.
 		if is_dg(uid):
 			return {}  # DG units may not exploit
+		if is_oos(uid) and not series.oos_can_exploit():
+			return {}  # OOS units lose exploitation
 	var ma := effective_ma(uid)
 	var remaining := ma - float(st.get("mp_spent", 0.0))
 	if remaining <= 0.0:
@@ -741,7 +757,7 @@ func attack_column(attack: float, defense: float) -> Dictionary:
 	# not the wargame convention of always rounding in the defender's favour.
 	var high: float = maxf(attack, defense)
 	var low: float = minf(attack, defense)
-	var n: int = int(floor(high / low + 0.5))
+	var n: int = series.round_ratio(high / low) if series != null else int(floor(high / low + 0.5))
 	n = maxi(n, 1)
 	if attack >= defense:
 		var idx := 2
@@ -858,7 +874,7 @@ func overrun_targets_for(uid: String) -> Array:
 	if not profile.overrun_allowed_in_weather(weather):
 		return out
 	var st = unit_state[uid]
-	if bool(st.get("start_in_ezoc", false)):
+	if bool(st.get("start_in_ezoc", false)) and (series == null or series.overrun_prohibited_from_zoc()):
 		return out
 	if overrun_stacks.has(overrun_stack_key(uid)):
 		return out
@@ -1108,7 +1124,8 @@ func retreat_group(ids: Array, from_hx: String, steps: int) -> void:
 			_retreat_one(uid, from_hx, steps, hits)
 	# SCS 9.0b/9.0d: one step per uncompleted retreat hex or EZOC hex for the
 	# whole stack, not one step per unit per hex.
-	var losses := int(hits["ezoc"].size()) + int(hits["blocked"].size())
+	var per_zoc := series.retreat_loss_per_zoc_hex() if series != null else 1
+	var losses := int(hits["ezoc"].size()) * per_zoc + int(hits["blocked"].size())
 	if losses > 0:
 		apply_loss(ids, losses, "defense")
 
@@ -1385,6 +1402,7 @@ func compute_supply(side: String) -> void:
 	var sources := supply_sources(side)
 	var enemy := other_side(side)
 	var ezoc := zoc_hexes(enemy)
+	var zoc_blocks := series == null or series.zoc_blocks_supply()
 	var reachable := {}
 	var queue: Array = []
 	for s in sources:
@@ -1398,7 +1416,7 @@ func compute_supply(side: String) -> void:
 				continue
 			if not enemy_units_at(nb, side).is_empty():
 				continue
-			if ezoc.has(nb) and hex_units_side(nb, side).is_empty():
+			if zoc_blocks and ezoc.has(nb) and hex_units_side(nb, side).is_empty():
 				continue
 			if terrain_mp(nb) >= INF:
 				continue
