@@ -237,7 +237,11 @@ func _resolve_kill(state, hx: String, rule: Dictionary, label: String) -> Dictio
 	var success: Array = rule.get("success", [])
 	var chooser := str(rule.get("chooser", "target"))
 	var roll: int = state.rng.randi_range(1, 6)
-	var hit := success.has(roll)
+	var hit := false
+	for value in success:
+		if int(value) == roll:
+			hit = true
+			break
 	var killed := ""
 	if hit:
 		killed = _apply_step_loss(state, hx, chooser, label,
