@@ -658,11 +658,23 @@ func reachable(uid: String) -> Dictionary:
 	if remaining <= 0.0:
 		return {}
 	var start := str(st["hex"])
+	var side := unit_side(uid)
+	var friendly_count := {}
+	var enemy_here := {}
+	for other in unit_state:
+		if not is_alive(other):
+			continue
+		var oh := str(unit_state[other].get("hex", ""))
+		if oh == "":
+			continue
+		if unit_side(other) == side:
+			friendly_count[oh] = int(friendly_count.get(oh, 0)) + 1
+		else:
+			enemy_here[oh] = true
 	var dist := {start: 0.0}
 	var open: Array = [[0.0, start]]
 	while not open.is_empty():
-		open.sort_custom(func(a, b): return a[0] < b[0])
-		var cur = open.pop_front()
+		var cur := _heap_pop(open)
 		var cur_cost: float = cur[0]
 		var cur_hex: String = cur[1]
 		if cur_cost > dist.get(cur_hex, INF):
@@ -672,9 +684,9 @@ func reachable(uid: String) -> Dictionary:
 				continue
 			if not bool(hexes[nb].get("on_map", true)):
 				continue
-			if not enemy_units_at(nb, unit_side(uid)).is_empty():
+			if enemy_here.has(nb):
 				continue
-			if nb != start and stack_count(nb, unit_side(uid)) >= _stack_limit():
+			if nb != start and int(friendly_count.get(nb, 0)) >= _stack_limit():
 				continue
 			var c := step_cost(uid, cur_hex, nb)
 			if c >= INF:
@@ -688,8 +700,46 @@ func reachable(uid: String) -> Dictionary:
 					continue
 			if nc < float(dist.get(nb, INF)):
 				dist[nb] = nc
-				open.append([nc, nb])
+				_heap_push(open, [nc, nb])
 	return dist
+
+
+## Binary min-heap helpers for Dijkstra. The old frontier sort was ~60 ms per
+## click on the 2044-hex Rostov map; this keeps selection inside a frame budget.
+func _heap_push(heap: Array, item: Array) -> void:
+	heap.append(item)
+	var i := heap.size() - 1
+	while i > 0:
+		var parent := (i - 1) / 2
+		if float(heap[parent][0]) <= float(heap[i][0]):
+			break
+		var tmp = heap[parent]
+		heap[parent] = heap[i]
+		heap[i] = tmp
+		i = parent
+
+
+func _heap_pop(heap: Array) -> Array:
+	var root: Array = heap[0]
+	var last: Array = heap.pop_back()
+	if not heap.is_empty():
+		heap[0] = last
+		var i := 0
+		while true:
+			var left := i * 2 + 1
+			var right := left + 1
+			var smallest := i
+			if left < heap.size() and float(heap[left][0]) < float(heap[smallest][0]):
+				smallest = left
+			if right < heap.size() and float(heap[right][0]) < float(heap[smallest][0]):
+				smallest = right
+			if smallest == i:
+				break
+			var tmp = heap[smallest]
+			heap[smallest] = heap[i]
+			heap[i] = tmp
+			i = smallest
+	return root
 
 
 func move_unit(uid: String, to_hx: String) -> bool:
