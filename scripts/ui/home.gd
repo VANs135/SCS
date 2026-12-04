@@ -124,7 +124,9 @@ func _hit(c: Control, cb: Callable, normal: StyleBoxFlat = null,
 	c.gui_input.connect(func(ev: InputEvent) -> void:
 		if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT \
 				and (ev as InputEventMouseButton).pressed:
-			cb.call())
+			# 翻页会把当前页整批释放；在 gui_input 里同步 free 会撞上
+			# 「Attempted to free a locked object」把游戏弄崩，推到下一帧再切。
+			cb.call_deferred())
 
 
 func _cover_texture(path: String, max_dim: int) -> Texture2D:
@@ -166,7 +168,7 @@ func can_start() -> bool:
 func _render() -> void:
 	for c in page_root.get_children():
 		page_root.remove_child(c)
-		c.free()
+		c.queue_free()
 	match page:
 		"solo", "multi":
 			_render_modes()
