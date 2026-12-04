@@ -138,6 +138,21 @@ func barrage_mod(_terrain: String, _tec: Dictionary) -> int:
 	return 0
 
 
+## SCS 1.8 does not define how to combine several terrain types in one hex.
+## The base only answers the unambiguous single-terrain case; a work with a
+## multi-terrain rule (Rostov ROS-1.3a, INS APP9) overrides these aggregators.
+func hex_combat_shift(terrain_names: Array, tec: Dictionary) -> int:
+	if terrain_names.size() != 1:
+		return 0
+	return combat_shift(str(terrain_names[0]), tec)
+
+
+func hex_barrage_mod(terrain_names: Array, tec: Dictionary) -> int:
+	if terrain_names.size() != 1:
+		return 0
+	return barrage_mod(str(terrain_names[0]), tec)
+
+
 func overrun_state(_terrain: String, _tec: Dictionary) -> int:
 	return 1
 

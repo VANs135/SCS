@@ -63,6 +63,10 @@ func _init() -> void:
 		base.can_attack_across_edge("minor_river", "clear"),
 		base.attack_across_edge_multiplier("minor_river", "clear"),
 	], [true, 1.0])
+	check("base multi terrain has no rule", [
+		base.hex_combat_shift(["Clear", "Woods"], {}),
+		base.hex_barrage_mod(["Clear", "City"], {}),
+	], [0, 0])
 
 	var r := RostovProfile.new()
 	check("rostov axis phase order", r.phase_order("axis"), [
@@ -97,6 +101,15 @@ func _init() -> void:
 		r.can_attack_across_edge("major_river_bridge", "clear"),
 		r.attack_across_edge_multiplier("major_river_bridge", "clear"),
 	], [true, 0.5])
+	var rostov_tec := {
+		"terrains": {
+			"Clear": {"combat": "-", "barrage": "-"},
+			"Woods": {"combat": "Left 1", "barrage": "-1"},
+			"City": {"combat": "Left 1", "barrage": "+1"},
+		},
+	}
+	check("rostov multi terrain best defense", r.hex_combat_shift(["Clear", "Woods"], rostov_tec), -1)
+	check("rostov multi terrain best barrage", r.hex_barrage_mod(["Clear", "City"], rostov_tec), 1)
 	var r_dg: Dictionary = r.barrage_result({}, 4, 4, 0)
 	var r_step: Dictionary = r.barrage_result({}, 4, 2, 0)
 	check("rostov barrage DG", [r_dg["dg"], r_dg["step"]], [true, false])
@@ -126,6 +139,15 @@ func _init() -> void:
 		i.can_attack_across_edge("sea_line", "clear"),
 		i.attack_across_edge_multiplier("sea_line", "clear"),
 	], [false, 0.0])
+	var ins_tec := {
+		"terrains": {
+			"Clear": {"combat": {"shift": 0}, "barrage": {"mod": 0}},
+			"Woods": {"combat": {"shift": -1}, "barrage": {"mod": -1}},
+			"City": {"combat": {"shift": -1}, "barrage": {"mod": 2}},
+		},
+	}
+	check("ins multi terrain best defense", i.hex_combat_shift(["Clear", "Woods"], ins_tec), -1)
+	check("ins multi terrain best barrage", i.hex_barrage_mod(["Clear", "City"], ins_tec), 2)
 	var i_pending: Dictionary = i.barrage_result({}, 4, 1, 0)
 	check("ins kill roll not silently rating-2", i_pending["dg"], false)
 

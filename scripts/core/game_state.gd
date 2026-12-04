@@ -704,31 +704,15 @@ func move_unit(uid: String, to_hx: String) -> bool:
 
 # ---------------------------------------------------------------- combat
 func defender_shift(hx: String) -> int:
-	# ROS-1.3a: a multi-terrain hex defends using the best terrain.
-	var best := 0
-	var found := false
-	for name in terrain_names(hx):
-		var shift := profile.combat_shift(str(name), tec)
-		if not found:
-			best = shift
-			found = true
-		else:
-			best = mini(best, shift)
-	return best
+	if profile == null:
+		return 0
+	return profile.hex_combat_shift(terrain_names(hx), tec)
 
 
 func terrain_barrage_mod(hx: String) -> int:
-	# ROS-1.3a: a multi-terrain hex uses the best terrain for barrage defence.
-	var best := 0
-	var found := false
-	for name in terrain_names(hx):
-		var mod := profile.barrage_mod(str(name), tec)
-		if not found:
-			best = mod
-			found = true
-		else:
-			best = maxi(best, mod)
-	return best
+	if profile == null:
+		return 0
+	return profile.hex_barrage_mod(terrain_names(hx), tec)
 
 
 func attack_column(attack: float, defense: float) -> Dictionary:

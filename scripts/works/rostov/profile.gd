@@ -95,6 +95,34 @@ func barrage_mod(terrain: String, tec: Dictionary) -> int:
 	return RostovTables.barrage_mod(terrain, tec)
 
 
+## ROS-1.3a: multiple terrain types use the best for defense (including
+## barrage) and the worst for movement. Movement is handled by terrain_mp().
+func hex_combat_shift(terrain_names: Array, tec: Dictionary) -> int:
+	var best := 0
+	var found := false
+	for name in terrain_names:
+		var shift := combat_shift(str(name), tec)
+		if not found:
+			best = shift
+			found = true
+		else:
+			best = mini(best, shift)
+	return best
+
+
+func hex_barrage_mod(terrain_names: Array, tec: Dictionary) -> int:
+	var best := 0
+	var found := false
+	for name in terrain_names:
+		var mod := barrage_mod(str(name), tec)
+		if not found:
+			best = mod
+			found = true
+		else:
+			best = maxi(best, mod)
+	return best
+
+
 func overrun_state(terrain: String, tec: Dictionary) -> int:
 	return RostovTables.overrun_state(terrain, tec)
 

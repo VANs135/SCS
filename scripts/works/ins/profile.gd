@@ -97,6 +97,35 @@ func barrage_mod(terrain: String, tec: Dictionary) -> int:
 	return InsTables.barrage_mod(terrain, tec)
 
 
+## INS APP9 uses "ot" for overlay terrain. Until the map supplies exact
+## multi-terrain hexes, keep the same best-defense aggregation the v0 core used;
+## this is an INS choice, not a series default.
+func hex_combat_shift(terrain_names: Array, tec: Dictionary) -> int:
+	var best := 0
+	var found := false
+	for name in terrain_names:
+		var shift := combat_shift(str(name), tec)
+		if not found:
+			best = shift
+			found = true
+		else:
+			best = mini(best, shift)
+	return best
+
+
+func hex_barrage_mod(terrain_names: Array, tec: Dictionary) -> int:
+	var best := 0
+	var found := false
+	for name in terrain_names:
+		var mod := barrage_mod(str(name), tec)
+		if not found:
+			best = mod
+			found = true
+		else:
+			best = maxi(best, mod)
+	return best
+
+
 func overrun_state(terrain: String, tec: Dictionary) -> int:
 	return InsTables.overrun_state(terrain, tec)
 
