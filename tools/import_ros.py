@@ -12,10 +12,10 @@ Outputs:
   assets/map/rostov.png
   assets/counters/*.png
 
-The terrain pass is deliberately labelled `auto-v0`: base terrain is
-classified from the map palette and urban pixel density, while hexside
-rivers are a first-pass blue-line detector. Every hex carries
-`terrain_source` so a later manual review can replace it.
+The terrain pass is read from the v2 terrain database
+(`图片素材/map/_数据库/map_hexes.json` + `map_edges_v2.json`).  The old
+palette classifier (`auto-v0`) is retained only for reference and must not
+overwrite the hand-checked map.
 """
 
 from __future__ import annotations
@@ -99,6 +99,17 @@ def build_tec():
             "overrun": True if overrun == "yes" else ("ot" if overrun == "ot" else False),
             "notes": row.get("notes", []),
         }
+    # Whole-hex Sea is an engine marker used by the v2 terrain database; the
+    # printed TEC has no Sea row, so keep it explicit and synthetic.
+    rows.setdefault("Sea", {
+        "terrain": "Sea",
+        "mp": {"raw": "P", "kind": "prohibited", "value": 0},
+        "mp_mud": {"raw": "P", "kind": "prohibited", "value": 0},
+        "combat": "-",
+        "barrage": "-",
+        "overrun": False,
+        "notes": ["engine marker for whole-hex Sea; no printed TEC row"],
+    })
     return {
         "meta": src["meta"],
         "terrains": rows,
@@ -431,53 +442,14 @@ def symmetrize_rivers(hexes):
 
 
 def build_map():
-    fit = load_json(CAL / "grid_fit.json")
-    img = Image.open(MAP_DIR / "Rostov-Map.png").convert("RGB")
-    R = float(fit["size_R"])
-    mask = hex_mask(121, R, 8.0)
-    hexes = {}
-    counts = Counter()
-    with (CAL / "hex_index.csv").open(encoding="utf-8-sig") as f:
-        for row in csv.DictReader(f):
-            if row["on_map"] != "1":
-                continue
-            col, r = int(row["col"]), int(row["row"])
-            cx, cy = float(row["cx"]), float(row["cy"])
-            arr = crop_padded(img, cx, cy, 60)
-            terrain, conf = classify_terrain(arr, mask)
-            counts[terrain] += 1
-            key = f"{col}.{r:02d}"
-            hexes[key] = {
-                "col": col,
-                "row": r,
-                "cx": round(cx, 2),
-                "cy": round(cy, 2),
-                "on_map": True,
-                "status": row["status"],
-                "terrain": terrain,
-                "terrain_source": "auto-v0",
-                "terrain_confidence": round(float(conf), 3),
-                "hexsides": edge_river(img, cx, cy, R),
-                "features": [],
-            }
-    symmetrize_rivers(hexes)
-    return {
-        "meta": {
-            "workId": "rostov-41",
-            "orientation": "flat-top odd-q",
-            "size_R": R,
-            "dx": fit["dx"],
-            "dy": fit["dy"],
-            "origin": fit["origin"],
-            "cols": fit["cols"],
-            "rows": fit["rows"],
-            "image": "res://assets/map/rostov.png",
-            "image_wh": fit["image_wh"],
-            "terrain_source": "auto-v0",
-            "terrain_counts": dict(counts),
-        },
-        "hexes": hexes,
-    }
+    # The authoritative terrain pass lives in the v2 database.  Keep this
+    # entry point as a thin adapter so a full import cannot silently rebuild
+    # the old auto-v0 map and overwrite the hand-checked data.
+    from import_rostov_terrain import build_map_data, load_source_docs
+
+    hex_doc, edge_doc = load_source_docs(MAP_DIR / "_数据库")
+    existing = load_json(OUT / "map.json") if (OUT / "map.json").exists() else {}
+    return build_map_data(hex_doc, edge_doc, existing)
 
 
 def main():

@@ -71,9 +71,8 @@ scripts/app.gd               # 外壳：数据加载、装配、行动流
 
 ## v0 明确限制
 
-- **地形为自动识别 `terrain_source: auto-v0`**：按地图调色板 + 城市填充/暗像素比例分类；河流格边按蓝色线采样并做双边对称。未做人工逐格校对。
+- **地形数据已接入 v2 地形库**：主地形、聚落（City/Village）、河流/海缘、道路/铁路、桥梁格边和 18 个记录框去格均来自 `Rostov_41/图片素材/map/_数据库`。`terrain_status` 仍保留库内的逐格目检状态；不再使用 `auto-v0`。
 - **地图纹理运行时降采样**：源图 5610×3630 超过部分 Android GLES 设备 4096 上限；启动时按最长边 4096 重采样，仍按原始地图坐标绘制。
-- **道路/铁路数据尚未进入地图**：TEC 与移动算法已支持 Road/Track/Railroad 的 1/4、1/2 MP，但当前 `map.json` 还没有道路/铁路格边字段；等地图数据库补上即可生效。
 - **补给源是入口区近似**：德军西/西北边缘、苏军东/南边缘，不是印刷 Entry Area A–H 的精确格。
 - **空袭值按 4 处理**（ROS 空中打击标记的印刷值待从算子确认）。
 - **VP**：Rostov 采用“进入 3 + 控制 15 / 仅进入 5”的拆分；德军损失只扣满编装甲（2 步、非 Recon）；苏军在西 Krinka/Mius 河以西的扣分未实现；多格地点“同时控制”按“曾经全部进入”近似。
@@ -85,12 +84,13 @@ scripts/app.gd               # 外壳：数据加载、装配、行动流
 ## 数据再生成
 
 ```powershell
+python E:\Project_SCS\SCS\tools\import_rostov_terrain.py
 python E:\Project_SCS\SCS\tools\import_ros.py
 python E:\Project_SCS\SCS\tools\import_ins_rules.py
 python E:\Project_SCS\SCS\tools\import_ins_data.py
 ```
 
-`import_ros.py` 会重建 `data/works/rostov/*.json`、复制地图和 209 张算子图。地形 pass 约几十秒。`import_ins_rules.py` 只重建 `data/works/ins/rules.json`；`import_ins_data.py` 重建单位、12 个剧本、TEC/CRT 与 OoA，不生成地图，也不把 `within` 半径初设强行落在锚点格。
+`import_rostov_terrain.py` 从 v2 地形库生成 `data/works/rostov/map.json`，并在首次运行时把源库 13 对顿河边统一为 `major_river`。`import_ros.py` 的地图入口也改为调用该导入器，避免全量导入时退回 `auto-v0`。`import_ros.py` 会重建 `data/works/rostov/*.json`、复制地图和 209 张算子图。`import_ins_rules.py` 只重建 `data/works/ins/rules.json`；`import_ins_data.py` 重建单位、12 个剧本、TEC/CRT 与 OoA，不生成地图，也不把 `within` 半径初设强行落在锚点格。
 
 ## 测试
 
@@ -102,6 +102,7 @@ E:\godot\Godot_v4.7.2-stable_win64_console.exe --headless --path E:\Project_SCS\
 E:\godot\Godot_v4.7.2-stable_win64_console.exe --headless --path E:\Project_SCS\SCS --script res://tests/test_turn.gd
 E:\godot\Godot_v4.7.2-stable_win64_console.exe --headless --path E:\Project_SCS\SCS --script res://tests/test_rules.gd
 E:\godot\Godot_v4.7.2-stable_win64_console.exe --headless --path E:\Project_SCS\SCS --script res://tests/test_tables.gd
+E:\godot\Godot_v4.7.2-stable_win64_console.exe --headless --path E:\Project_SCS\SCS --script res://tests/test_rostov_map.gd
 E:\godot\Godot_v4.7.2-stable_win64_console.exe --headless --path E:\Project_SCS\SCS --script res://tests/test_steps.gd
 E:\godot\Godot_v4.7.2-stable_win64_console.exe --headless --path E:\Project_SCS\SCS --script res://tests/test_overrun_rules.gd
 E:\godot\Godot_v4.7.2-stable_win64_console.exe --headless --path E:\Project_SCS\SCS --script res://tests/test_ins_rules.gd

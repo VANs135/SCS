@@ -101,6 +101,11 @@ func _init() -> void:
 		r.can_attack_across_edge("major_river_bridge", "clear"),
 		r.attack_across_edge_multiplier("major_river_bridge", "clear"),
 	], [true, 0.5])
+	check("rostov sea hexside blocked", [
+		r.edge_cost("sea_hexside", "clear"),
+		r.can_attack_across_edge("sea_hexside", "clear"),
+		r.attack_across_edge_multiplier("sea_hexside", "clear"),
+	], [r.IMPASSABLE, false, 0.0])
 	var rostov_tec := {
 		"terrains": {
 			"Clear": {"combat": "-", "barrage": "-"},

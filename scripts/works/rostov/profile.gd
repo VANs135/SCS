@@ -144,6 +144,9 @@ func oos_attack_multiplier() -> float:
 func edge_cost(kind: String, weather_name: String) -> float:
 	if kind == "":
 		return 0.0
+	# Whole-hex Sea and sea hexsides are engine markers; no unit may cross.
+	if kind.contains("sea"):
+		return IMPASSABLE
 	if kind.contains("bridge"):
 		return 0.0
 	if kind.contains("major_river"):
@@ -156,12 +159,16 @@ func edge_cost(kind: String, weather_name: String) -> float:
 ## ROS-1.3b: attacking across a major river needs a bridge or Deep Freeze;
 ## crossing a minor river or an open major river halves the attack.
 func can_attack_across_edge(kind: String, weather_name: String) -> bool:
+	if kind.contains("sea"):
+		return false
 	if kind.contains("major_river"):
 		return kind.contains("bridge") or weather_name == "freeze"
 	return true
 
 
 func attack_across_edge_multiplier(kind: String, weather_name: String) -> float:
+	if kind.contains("sea"):
+		return 0.0
 	if kind.contains("minor_river"):
 		return 0.5
 	if kind.contains("major_river") \

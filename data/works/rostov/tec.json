@@ -224,6 +224,25 @@
    "barrage": "-",
    "overrun": "ot",
    "notes": []
+  },
+  "Sea": {
+   "terrain": "Sea",
+   "mp": {
+    "raw": "P",
+    "kind": "prohibited",
+    "value": 0
+   },
+   "mp_mud": {
+    "raw": "P",
+    "kind": "prohibited",
+    "value": 0
+   },
+   "combat": "-",
+   "barrage": "-",
+   "overrun": false,
+   "notes": [
+    "engine marker for whole-hex Sea; no printed TEC row"
+   ]
   }
  }
 }

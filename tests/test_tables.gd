@@ -29,6 +29,8 @@ func _init() -> void:
 	check("Swamp clear motor prohibited", RostovTables.terrain_mp(t, "Swamp", "clear", true) >= s.INF, true)
 	check("Major river normal prohibited", RostovTables.terrain_mp(t, "Major River", "clear"), s.INF)
 	check("Major river freeze", RostovTables.terrain_mp(t, "Major River", "freeze"), 2.0)
+	check("Sea whole hex prohibited", RostovTables.terrain_mp(t, "Sea", "clear"), s.INF)
+	check("Sea combat no shift", RostovTables.combat_shift("Sea", t), 0)
 	check("Road clear", RostovTables.terrain_mp(t, "Road", "clear"), 0.25)
 	check("Road mud", RostovTables.terrain_mp(t, "Road", "mud"), 0.5)
 	check("Track clear", RostovTables.terrain_mp(t, "Track", "clear"), 0.5)

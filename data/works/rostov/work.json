@@ -9,5 +9,9 @@
  "scenarios": [
   "2.4"
  ],
- "terrainSource": "auto-v0"
+ "terrainSource": "terrain_db_v2",
+ "terrainDBStatus": "terrain_measured（P5 建库完成，P6 契约通过，P7 目检待用户按格号确认）",
+ "mapHexCount": 2044,
+ "mapPlayableCount": 2026,
+ "mapDecoCount": 18
 }

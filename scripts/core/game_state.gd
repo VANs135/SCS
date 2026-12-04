@@ -595,6 +595,8 @@ func edge_cost(from_hx: String, to_hx: String) -> float:
 		return profile.edge_cost(kind, weather)
 	if kind == "":
 		return 0.0
+	if kind.contains("sea"):
+		return INF
 	if kind.contains("bridge"):
 		return 0.0
 	if kind.contains("major_river"):
@@ -667,6 +669,8 @@ func reachable(uid: String) -> Dictionary:
 			continue
 		for nb in HexGridScript.neighbors(cur_hex):
 			if not hexes.has(nb):
+				continue
+			if not bool(hexes[nb].get("on_map", true)):
 				continue
 			if not enemy_units_at(nb, unit_side(uid)).is_empty():
 				continue
