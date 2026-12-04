@@ -138,6 +138,30 @@ func _run() -> void:
 	app._toggle_overlay("supply")
 	check("supply toggle clears", app.board.overlay_supply.is_empty(), true)
 
+	# Phone gestures: two fingers pinch, the zoom cluster is gone.
+	var zoom_before: float = app.board.zoom
+	var t1 := InputEventScreenTouch.new()
+	t1.index = 0
+	t1.position = Vector2(300, 200)
+	t1.pressed = true
+	app.board._gui_input(t1)
+	var t2 := InputEventScreenTouch.new()
+	t2.index = 1
+	t2.position = Vector2(500, 200)
+	t2.pressed = true
+	app.board._gui_input(t2)
+	var drag := InputEventScreenDrag.new()
+	drag.index = 1
+	drag.position = Vector2(620, 200)
+	drag.relative = Vector2(120, 0)
+	app.board._gui_input(drag)
+	check("pinch zoom widens the board", app.board.zoom > zoom_before, true)
+	var lift := InputEventScreenTouch.new()
+	lift.index = 1
+	lift.position = Vector2(620, 200)
+	lift.pressed = false
+	app.board._gui_input(lift)
+
 	if fails == 0:
 		print("ALL UI SMOKE TESTS PASS")
 	else:

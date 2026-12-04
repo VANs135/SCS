@@ -33,6 +33,8 @@ var _press_time := 0.0
 var _suppress_click := false
 var _last_tap_msec := 0
 var _last_tap_hex := ""
+var _touches: Dictionary = {}       # touch index -> position, for pinch zoom
+var _pinch_dist := 0.0
 
 const BOARD_BG := Color(0.043, 0.035, 0.027)
 const GRID_COLOR := Color(0.08, 0.07, 0.05, 0.20)
@@ -172,12 +174,22 @@ func _gui_input(event: InputEvent) -> void:
 	elif event is InputEventScreenTouch:
 		var st := event as InputEventScreenTouch
 		if st.pressed:
+			_touches[st.index] = st.position
+			if _touches.size() >= 2:
+				_dragging = false
+				_moved = true
+				_pinch_dist = _touch_distance()
+				accept_event()
+				return
 			_drag_start = st.position
 			_drag_last = st.position
 			_dragging = true
 			_moved = false
 		else:
-			if _dragging and not _moved:
+			_touches.erase(st.index)
+			if _touches.size() < 2:
+				_pinch_dist = 0.0
+			if _touches.size() == 0 and _dragging and not _moved:
 				var hx3 := pick_hex(st.position)
 				if hx3 != "":
 					var now := Time.get_ticks_msec()
@@ -189,10 +201,22 @@ func _gui_input(event: InputEvent) -> void:
 						_last_tap_hex = hx3
 						_last_tap_msec = now
 						hex_clicked.emit(hx3)
-			_dragging = false
+			if _touches.size() == 0:
+				_dragging = false
 			accept_event()
 	elif event is InputEventScreenDrag:
 		var sd := event as InputEventScreenDrag
+		_touches[sd.index] = sd.position
+		if _touches.size() >= 2:
+			# Two fingers: pinch zoom around the midpoint, no panning.
+			var d := _touch_distance()
+			if _pinch_dist > 1.0 and d > 1.0:
+				_zoom_at(_touch_mid(), d / _pinch_dist)
+			_pinch_dist = d
+			_dragging = false
+			_moved = true
+			accept_event()
+			return
 		if _dragging:
 			if sd.position.distance_to(_drag_start) > 6.0:
 				_moved = true
@@ -201,6 +225,20 @@ func _gui_input(event: InputEvent) -> void:
 				_clamp_view()
 				queue_redraw()
 				accept_event()
+
+
+func _touch_mid() -> Vector2:
+	var sum := Vector2.ZERO
+	for k in _touches:
+		sum += _touches[k]
+	return sum / float(_touches.size())
+
+
+func _touch_distance() -> float:
+	var keys := _touches.keys()
+	if keys.size() < 2:
+		return 0.0
+	return (_touches[keys[0]] as Vector2).distance_to(_touches[keys[1]] as Vector2)
 
 
 func _zoom_at(pos: Vector2, factor: float) -> void:
