@@ -26,6 +26,8 @@ var mode_group := "solo"
 var mode_name := ""
 var work_id := ""
 var scenario_id := ""
+## PVE：玩家执的一方，AI 自动执另一方。
+var player_side := "soviet"
 
 var _works: Array = []
 var _bg: TextureRect
@@ -160,6 +162,8 @@ func _render() -> void:
 	match page:
 		"solo", "multi":
 			_render_modes()
+		"side":
+			_render_side()
 		"works":
 			_render_works()
 		"scenarios":
@@ -249,7 +253,7 @@ func _render_modes() -> void:
 		_mode_card(Vector2(56, 92), "SOLO", "独自掌控双方",
 			"同时操作苏德两军，适合练规则与推演", "◎", "SOLO", true)
 		_mode_card(Vector2(456, 92), "PVE", "你对 AI",
-			"你打苏军，AI 接管德军：它会自己炮击、推进、进攻并结束阶段", "⚑", "PVE", false)
+			"选一方自己指挥，AI 执另一方：它会自己炮击、推进、进攻并结束阶段", "⚑", "PVE", false)
 		_add(page_root, _label("选好模式后进入作品与剧本选择", 8, C_DIM),
 			Vector2(10, 392), Vector2(400, 14))
 		return
@@ -306,13 +310,59 @@ func _multi_card(pos: Vector2, title: String, sub: String) -> void:
 func _choose_mode(group: String, mode: String) -> void:
 	mode_group = group
 	mode_name = mode
+	# PVE 必须先点一方：玩家执一方，AI 执另一方。
+	page = "side" if mode.contains("PVE") else "works"
+	_render()
+
+
+## ------------------------------------------------------------------ side
+## 选边页：和斯摩棱斯克的 PVE 口径一致——只选玩家一方，AI 自动执另一方，
+## 之后进作品与剧本；中途返回仍回到模式页。
+func _render_side() -> void:
+	_header("选择阵营", "solo" if mode_group == "solo" else "multi")
+	_hint("你执一方，AI 执另一方")
+	_side_card(Vector2(56, 92), "苏军", "你指挥苏军，AI 打德军", "★", "soviet", false)
+	_side_card(Vector2(456, 92), "德军", "你指挥德军，AI 打苏军", "✚", "axis", false)
+	_add(page_root, _label("选好阵营后进入作品与剧本选择", 8, C_DIM),
+		Vector2(10, 392), Vector2(400, 14))
+
+
+func _side_card(pos: Vector2, title: String, desc: String, icon: String, side: String,
+		accent: bool) -> void:
+	var normal := _style(C_CARD, C_AMBER if accent else C_LINE, 7)
+	var hover := _style(C_CARD2, C_AMBER, 7)
+	var card := _panel(page_root, pos, Vector2(368, 186), normal)
+	_hit(card, func(): _choose_side(side), normal, hover)
+	var ib := _panel(card, Vector2(20, 20), Vector2(44, 44), _style(C_RED, C_RED_LINE, 6))
+	var ic := _label(icon, 18, Color(0.96, 0.91, 0.82))
+	ic.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_add(ib, ic, Vector2.ZERO, ib.size)
+	_add(card, _label(title, 20, C_TEXT), Vector2(20, 76), Vector2(240, 32))
+	_add(card, _label("你的阵营", 10.5, C_AMBER), Vector2(20, 110), Vector2(300, 20))
+	var body := _label(desc, 8.5, C_MUTED)
+	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_add(card, body, Vector2(20, 136), Vector2(320, 36))
+	var enter := _label("进入 →", 9, C_AMBER)
+	enter.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_add(card, enter, Vector2(264, 20), Vector2(84, 20))
+
+
+func _choose_side(side: String) -> void:
+	player_side = side
+	mode_name = "PVE"
 	page = "works"
 	_render()
 
 
+func _mode_back_page() -> String:
+	if mode_name.contains("PVE"):
+		return "side"
+	return "solo" if mode_group == "solo" else "multi"
+
+
 # ------------------------------------------------------------------ works
 func _render_works() -> void:
-	_header("选择作品", "solo" if mode_group == "solo" else "multi", mode_name)
+	_header("选择作品", _mode_back_page(), mode_name)
 	_hint("SCS 1.8 · 数据完整度决定能否开局", Vector2(10, 46), 500.0)
 	var x := 56.0
 	for w in _works:
@@ -511,6 +561,9 @@ func _start_game(work: String, sid: String) -> void:
 	app.work_id = work
 	app.scenario_id = sid
 	app.game_mode = mode_name
+	if mode_name.contains("PVE"):
+		app.player_side = player_side
+		app.ai_side = "axis" if player_side == "soviet" else "soviet"
 	add_child(app)
 	app.exit_to_menu.connect(_on_back_to_menu)
 	page_root.visible = false

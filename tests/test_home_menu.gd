@@ -40,6 +40,22 @@ func _run() -> void:
 	home._choose_mode("solo", "SOLO")
 	check("mode choice lands on work pick", home.page, "works")
 
+	# PVE asks for a side first; the AI takes whichever one is left.
+	home._goto("solo")
+	home._choose_mode("solo", "PVE")
+	check("pve asks which side you take", home.page, "side")
+	home._choose_side("axis")
+	check("side choice lands on work pick", home.page, "works")
+	check("player side recorded", home.player_side, "axis")
+	check("pve mode recorded", home.mode_name, "PVE")
+	check("works page returns to the side pick", home._mode_back_page(), "side")
+	home._choose_mode("solo", "SOLO")
+	home._choose_mode("multi", "单人 PVE")
+	check("multi pve asks for a side too", home.page, "side")
+	home._choose_side("soviet")
+	home.mode_name = "SOLO"
+	home.mode_group = "solo"
+
 	home._select_work("it-never-snows")
 	check("unplayable work does not open scenarios", home.page, "works")
 

@@ -37,6 +37,13 @@ func _moved_since(app, before: Dictionary) -> int:
 	return n
 
 
+func _wait_idle(app, max_frames := 4000) -> void:
+	var n := 0
+	while app._ai_running and n < max_frames:
+		n += 1
+		await process_frame
+
+
 func _run() -> void:
 	var app = load("res://main.tscn").instantiate()
 	app.game_mode = "PVE"
@@ -84,6 +91,29 @@ func _run() -> void:
 	app.state.active_side = "soviet"
 	await app._ai_turn()
 	check("ai stays put when it is the player's turn", app.state.turn, turn_now)
+
+	# Picking the axis flips the roles: the AI opens the game as the soviets.
+	var app2 = load("res://main.tscn").instantiate()
+	app2.game_mode = "PVE"
+	app2.player_side = "axis"
+	app2.ai_side = "soviet"
+	app2.ai_delay = 0.0
+	root.add_child(app2)
+	await process_frame
+	await _wait_idle(app2)
+	check("axis player keeps the axis", app2.player_side, "axis")
+	check("ai takes the other side", app2.ai_side, "soviet")
+	check("ai opens the game as the soviets", app2.state.active_side, "axis")
+	check("ai already played its half", app2.ai.report() != "", true)
+	check("view stays with the human", app2._viewer_side(), "axis")
+	var soviet_hex := ""
+	for hx in app2.state.hexes:
+		if not app2.state.enemy_units_at(str(hx), "axis").is_empty():
+			soviet_hex = str(hx)
+			break
+	if soviet_hex != "":
+		app2._select_hex(soviet_hex, true)
+		check("enemy stack stays closed for the axis player", app2.panel.visible, false)
 
 	if fails == 0:
 		print("ALL AI TESTS PASS")

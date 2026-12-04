@@ -124,6 +124,9 @@ func _ready() -> void:
 		_select_hex(start, false)
 		board.focus_hex(start)
 	ai = SimpleAIScript.new()
+	if player_side != "axis" and player_side != "soviet":
+		player_side = "soviet"
+	ai_side = "axis" if player_side == "soviet" else "soviet"
 	ai.setup(state, ai_side)
 	_refresh()
 	if _is_pve() and state.active_side == ai_side:
@@ -146,7 +149,7 @@ func _start_hex() -> String:
 		var hx := str(info.get("hex", ""))
 		if hx == "" or bool(info.get("eliminated", false)):
 			continue
-		if state.unit_side(str(uid)) != state.active_side:
+		if state.unit_side(str(uid)) != _viewer_side():
 			continue
 		counts[hx] = int(counts.get(hx, 0)) + 1
 	for hx in counts:
