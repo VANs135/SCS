@@ -351,6 +351,11 @@ func on_unit_eliminated(state, uid: String) -> void:
 		state.log_event("%s 永久消灭（重建骰 %d）" % [state.unit_name(uid), roll])
 
 
+## ROS-1.4: DG is removed in the owning player's cleanup phase.
+func on_cleanup(state, side: String) -> void:
+	state.clear_dg(side)
+
+
 func on_turn_begin(state) -> void:
 	var pending: Array = []
 	for r in reconstructions:

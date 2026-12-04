@@ -1318,13 +1318,18 @@ func compute_supply(side: String) -> void:
 	_log("%s 补给检查：%d 个单位断补" % [side_name(side), oos])
 
 
-func cleanup(side: String) -> void:
+func clear_dg(side: String) -> void:
 	for uid in unit_state:
 		if not is_alive(uid) or unit_side(uid) != side:
 			continue
 		unit_state[uid]["dg"] = false
+
+
+func cleanup(side: String) -> void:
+	if profile != null:
+		profile.on_cleanup(self, side)
 	apply_overstack(side, "cleanup")
-	_log("%s 清理：移除 DG，超堆叠按本作规则处理" % side_name(side))
+	_log("%s 清理：DG 与超堆叠按本作规则处理" % side_name(side))
 
 
 func apply_overstack_at(hx: String) -> void:

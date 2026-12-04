@@ -52,7 +52,7 @@ scripts/app.gd               # 外壳：数据加载、装配、行动流
 - 已结构化：堆叠 4（全格桥 1、Entry Area A 豁免、舟桥单位不占堆叠）、仅 Exploit 单位可突袭、突袭固定 2MP 且忽略目标地形、DG/OOS 效果、空袭 4/2 与 10/5 上限、空降点数/散落/损失、道路行军 12 格上限、渡口 4 单位、工兵架桥 4–6、德军增援偏移 3 个入场区、XXX Corps 补给 5 格与胜利条件。
 - 仍然缺：INS 地图（`map.json`）、Entry Area A–L / DZ/LZ 精确格、部分 `within` 半径初设的落点。`InsProfile` 在 `map.json` 不存在时故意不设默认剧本；不能把当前工程当作可玩的 INS。
 - 规则查询入口：`InsRules`；表格入口：`InsTables`；作品钩子入口：`InsProfile`；`GameState` 通过作品层 `WorkProfile` 取侧别、阶段序、堆叠、TEC、空袭、补给、OOS、突袭、天气修正与损失 VP 等差异。
-- 分层纪律：SCS 1.8 通规只有流程、ZOC、移动、堆叠、增援、突袭、战斗、损失、撤退、推进、进击、补给、格控。炮击、空袭、DG、天气、重建、VP 是 ROS/INS 专规；`WorkProfile` 基类不再提供这些规则的默认值。炮击/空袭的计数与执行流已下沉到 `WorkBarrageSystem`，`GameState` 只保留委托接口；DG/天气/重建/VP 仍按 profile 钩子逐步下沉。
+- 分层纪律：SCS 1.8 通规只有流程、ZOC、移动、堆叠、增援、突袭、战斗、损失、撤退、推进、进击、补给、格控。炮击、空袭、DG、天气、重建、VP 是 ROS/INS 专规；`WorkProfile` 基类不再提供这些规则的默认值。炮击/空袭的计数与执行流已下沉到 `WorkBarrageSystem`，`GameState` 只保留委托接口；DG 清理已改由 `WorkProfile.on_cleanup()` 决定；天气/重建/VP 仍按 profile 钩子逐步下沉。
 - INS 的 `phaseOrder` 已能映射到核心 `Phase`（含空降、道路行军、DG 清理）；但空降/道路行军的执行流程仍等地图与单位数据。
 
 ## 已实现
@@ -96,6 +96,7 @@ python E:\Project_SCS\SCS\tools\import_ins_data.py
 ```powershell
 E:\godot\Godot_v4.7.2-stable_win64_console.exe --headless --path E:\Project_SCS\SCS --script res://tests/test_core.gd
 E:\godot\Godot_v4.7.2-stable_win64_console.exe --headless --path E:\Project_SCS\SCS --script res://tests/test_barrage_system.gd
+E:\godot\Godot_v4.7.2-stable_win64_console.exe --headless --path E:\Project_SCS\SCS --script res://tests/test_cleanup.gd
 E:\godot\Godot_v4.7.2-stable_win64_console.exe --headless --path E:\Project_SCS\SCS --script res://tests/test_play.gd
 E:\godot\Godot_v4.7.2-stable_win64_console.exe --headless --path E:\Project_SCS\SCS --script res://tests/test_turn.gd
 E:\godot\Godot_v4.7.2-stable_win64_console.exe --headless --path E:\Project_SCS\SCS --script res://tests/test_rules.gd

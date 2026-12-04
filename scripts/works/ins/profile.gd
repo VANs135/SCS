@@ -242,3 +242,8 @@ func overstack_effect(context: String) -> String:
 	if context == "retreat":
 		return rules.overstack_after_retreat()
 	return rules.overstack_at_end_of_phase()
+
+
+## INS-1.7: the DG Removal phase removes DG; cleanup also clears as a fallback.
+func on_cleanup(state, side: String) -> void:
+	state.clear_dg(side)

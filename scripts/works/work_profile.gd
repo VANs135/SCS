@@ -325,6 +325,12 @@ func on_unit_eliminated(_state, _uid: String) -> void:
 	pass
 
 
+## SCS 1.8 has no DG cleanup. A work with DG decides when it is removed;
+## core only provides the generic clear_dg() state helper.
+func on_cleanup(_state, _side: String) -> void:
+	pass
+
+
 ## SCS 4.0a: excess units are destroyed. Work special rules may replace that
 ## with DG (Rostov 1.2a) or make it context-dependent (INS 1.5 / retreat).
 func overstack_effect(_context: String) -> String:
