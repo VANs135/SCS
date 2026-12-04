@@ -1,0 +1,532 @@
+extends Control
+
+## Front end: SCS launcher. Owns the main menu, mode choice, work pick, scenario
+## pick and settings, then hands one launch context to the board shell
+## (main.tscn) and waits for it to come back with Esc.
+
+const MENU_BG_MAP := "res://assets/map/rostov.png"
+const GAME_SCENE := preload("res://main.tscn")
+
+const C_BG := Color(0.043, 0.035, 0.027)
+const C_CARD := Color(0.098, 0.082, 0.063, 0.98)
+const C_CARD2 := Color(0.129, 0.106, 0.082, 0.98)
+const C_INSET := Color(0.070, 0.059, 0.043, 0.95)
+const C_LINE := Color(0.267, 0.212, 0.133)
+const C_TEXT := Color(0.93, 0.89, 0.82)
+const C_MUTED := Color(0.60, 0.55, 0.46)
+const C_DIM := Color(0.435, 0.392, 0.329)
+const C_AMBER := Color(0.85, 0.64, 0.29)
+const C_RED := Color(0.486, 0.212, 0.137)
+const C_RED_LINE := Color(0.694, 0.329, 0.227)
+const C_GREEN := Color(0.18, 0.42, 0.24)
+const C_GREEN_LINE := Color(0.275, 0.573, 0.353)
+
+var page := "main"
+var mode_group := "solo"
+var mode_name := ""
+var work_id := ""
+var scenario_id := ""
+
+var _works: Array = []
+var _bg: TextureRect
+var _dim: ColorRect
+var page_root: Control
+
+
+func _ready() -> void:
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	AppSettings.load_settings()
+	AppSettings.apply(get_window())
+	_works = WorkCatalog.entries()
+
+	_bg = TextureRect.new()
+	_bg.texture = _cover_texture(MENU_BG_MAP, 1400)
+	_bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	_bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_bg)
+
+	_dim = ColorRect.new()
+	_dim.color = Color(C_BG.r, C_BG.g, C_BG.b, 0.92)
+	_dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_dim)
+
+	page_root = Control.new()
+	page_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	page_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(page_root)
+
+	_render()
+
+
+# ------------------------------------------------------------------ plumbing
+func _style(bg: Color, border: Color = Color(0, 0, 0, 0), radius: int = 0) -> StyleBoxFlat:
+	var s := StyleBoxFlat.new()
+	s.bg_color = bg
+	if border.a > 0.0:
+		s.border_width_left = 1
+		s.border_width_right = 1
+		s.border_width_top = 1
+		s.border_width_bottom = 1
+		s.border_color = border
+	s.corner_radius_top_left = radius
+	s.corner_radius_top_right = radius
+	s.corner_radius_bottom_left = radius
+	s.corner_radius_bottom_right = radius
+	return s
+
+
+func _label(text_value: String, font_size: int, color: Color) -> Label:
+	var l := Label.new()
+	l.text = text_value
+	l.add_theme_font_size_override("font_size", font_size)
+	l.add_theme_color_override("font_color", color)
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return l
+
+
+func _add(parent: Control, ctrl: Control, pos: Vector2, sz: Vector2) -> Control:
+	ctrl.position = pos
+	ctrl.size = sz
+	parent.add_child(ctrl)
+	return ctrl
+
+
+func _panel(parent: Control, pos: Vector2, sz: Vector2, style: StyleBoxFlat,
+		clip: bool = false) -> Panel:
+	var p := Panel.new()
+	p.add_theme_stylebox_override("panel", style)
+	p.clip_contents = clip
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return _add(parent, p, pos, sz) as Panel
+
+
+func _hit(c: Control, cb: Callable, normal: StyleBoxFlat = null,
+		hover: StyleBoxFlat = null) -> void:
+	c.mouse_filter = Control.MOUSE_FILTER_STOP
+	c.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	if hover != null:
+		c.mouse_entered.connect(func(): c.add_theme_stylebox_override("panel", hover))
+		c.mouse_exited.connect(func(): c.add_theme_stylebox_override("panel", normal))
+	c.gui_input.connect(func(ev: InputEvent) -> void:
+		if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT \
+				and (ev as InputEventMouseButton).pressed:
+			cb.call())
+
+
+func _cover_texture(path: String, max_dim: int) -> Texture2D:
+	var res = load(path)
+	if res is Texture2D:
+		var tex: Texture2D = res
+		var img := tex.get_image()
+		if img != null:
+			var longest := maxi(img.get_width(), img.get_height())
+			if longest > max_dim:
+				var ratio := float(max_dim) / float(longest)
+				img.resize(maxi(1, int(img.get_width() * ratio)),
+					maxi(1, int(img.get_height() * ratio)), Image.INTERPOLATE_LANCZOS)
+				return ImageTexture.create_from_image(img)
+		return tex
+	return null
+
+
+func _goto(next: String) -> void:
+	page = next
+	_render()
+
+
+func _work_by_id(id: String) -> Dictionary:
+	for w in _works:
+		if str(w.get("id", "")) == id:
+			return w
+	return {}
+
+
+func _has_work() -> bool:
+	return not _work_by_id(work_id).is_empty()
+
+
+func can_start() -> bool:
+	return work_id != "" and scenario_id != "" and _has_work()
+
+
+func _render() -> void:
+	for c in page_root.get_children():
+		page_root.remove_child(c)
+		c.free()
+	match page:
+		"solo", "multi":
+			_render_modes()
+		"works":
+			_render_works()
+		"scenarios":
+			_render_scenarios()
+		"settings":
+			_render_settings()
+		_:
+			_render_main()
+
+
+# ------------------------------------------------------------------ shared bits
+func _header(title: String, back_page: String, right_text: String = "") -> void:
+	var back := _panel(page_root, Vector2(10, 8), Vector2(30, 26), _style(C_CARD, C_LINE, 6))
+	_hit(back, func(): _goto(back_page))
+	var arrow := _label("←", 13, C_TEXT)
+	arrow.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_add(back, arrow, Vector2.ZERO, back.size)
+	_add(page_root, _label(title, 13, C_TEXT), Vector2(50, 8), Vector2(300, 26))
+	if right_text != "":
+		var r := _label(right_text, 9, C_AMBER)
+		r.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		_add(page_root, r, Vector2(450, 8), Vector2(200, 26))
+
+
+func _hint(text_value: String, pos := Vector2(10, 46), width := 420.0) -> void:
+	_add(page_root, _label(text_value, 8.5, C_MUTED), pos, Vector2(width, 16))
+
+
+func _menu_card(pos: Vector2, sz: Vector2, title: String, sub: String, icon: String,
+		cb: Callable, icon_bg: Color = C_RED) -> void:
+	var normal := _style(C_CARD, C_LINE, 6)
+	var hover := _style(C_CARD2, C_AMBER, 6)
+	var card := _panel(page_root, pos, sz, normal)
+	_hit(card, cb, normal, hover)
+	var ib := _panel(card, Vector2(12, 12), Vector2(34, 34),
+		_style(icon_bg, C_RED_LINE if icon_bg == C_RED else C_LINE, 5))
+	var ic := _label(icon, 13, Color(0.96, 0.91, 0.82))
+	ic.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_add(ib, ic, Vector2.ZERO, ib.size)
+	if sub == "":
+		_add(card, _label(title, 11, C_TEXT), Vector2(58, 0), Vector2(sz.x - 92, sz.y))
+	else:
+		_add(card, _label(title, 12, C_TEXT), Vector2(58, 8), Vector2(sz.x - 92, 22))
+		_add(card, _label(sub, 9, C_MUTED), Vector2(58, 30), Vector2(sz.x - 84, 16))
+	var chevron := _label("›", 15, C_AMBER)
+	chevron.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_add(card, chevron, Vector2(sz.x - 30, 0), Vector2(20, sz.y))
+
+
+# ------------------------------------------------------------------ main
+func _render_main() -> void:
+	var chip := _panel(page_root, Vector2(10, 10), Vector2(64, 22), _style(C_CARD, C_LINE, 6))
+	var chip_label := _label("SCS 1.8", 9, C_MUTED)
+	chip_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_add(chip, chip_label, Vector2.ZERO, chip.size)
+
+	_add(page_root, _label("SCS", 54, C_TEXT), Vector2(40, 86), Vector2(300, 72))
+	_add(page_root, _label("二战营级战役", 13, C_AMBER), Vector2(44, 164), Vector2(320, 22))
+	_add(page_root, _label("Standard Combat Series · 多作品合集", 9, C_MUTED),
+		Vector2(44, 190), Vector2(340, 16))
+
+	_menu_card(Vector2(556, 118), Vector2(318, 58), "单人游戏", "SOLO / PVE", "▶",
+		func(): _goto("solo"))
+	_menu_card(Vector2(556, 186), Vector2(318, 58), "多人游戏",
+		"单人 PVE / PVP / 多 PVE / 组队 PVP", "⚔",
+		func(): _goto("multi"), C_CARD2)
+	_menu_card(Vector2(556, 254), Vector2(318, 44), "设置", "", "⚙",
+		func(): _goto("settings"), C_CARD2)
+
+	var names: Array = []
+	for w in _works:
+		names.append(str(w.get("nameZh", w.get("name", ""))))
+	var installed := _label("已装作品：" + " · ".join(names), 8, C_DIM)
+	installed.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_add(page_root, installed, Vector2(556, 318), Vector2(318, 16))
+	_add(page_root, _label("v0.2 · Godot 4.7 · 896×414", 8, C_DIM),
+		Vector2(10, 392), Vector2(400, 14))
+
+
+# ------------------------------------------------------------------ modes
+func _render_modes() -> void:
+	var solo := page == "solo"
+	_header("单人游戏" if solo else "多人游戏", "main")
+	_hint("选择对局模式" if solo else "选择联机模式")
+
+	if solo:
+		_mode_card(Vector2(56, 92), "SOLO", "独自掌控双方",
+			"同时操作苏德两军，适合练规则与推演", "◎", "SOLO", true)
+		_mode_card(Vector2(456, 92), "PVE", "你对 AI",
+			"你打一方，AI 接管另一方（AI 对手尚未接入）", "⚑", "PVE", false)
+		_add(page_root, _label("选好模式后进入作品与剧本选择", 8, C_DIM),
+			Vector2(10, 392), Vector2(400, 14))
+		return
+
+	var modes := [
+		["单人 PVE", "你自己对一个 AI"],
+		["PVP", "1 对 1 对战"],
+		["多 PVE", "多人合作打 AI"],
+		["组队 PVP", "两队多人对抗"],
+	]
+	for i in modes.size():
+		var pos := Vector2(56 + (i % 2) * 400, 92 + int(i / 2) * 96)
+		_multi_card(pos, str(modes[i][0]), str(modes[i][1]))
+	_add(page_root, _label("联机尚未接入：当前选择只决定开局模式与标注", 8, C_DIM),
+		Vector2(56, 288), Vector2(768, 16))
+
+
+func _mode_card(pos: Vector2, title: String, sub: String, desc: String, icon: String,
+		mode: String, accent: bool) -> void:
+	var normal := _style(C_CARD, C_AMBER if accent else C_LINE, 7)
+	var hover := _style(C_CARD2, C_AMBER, 7)
+	var card := _panel(page_root, pos, Vector2(368, 186), normal)
+	_hit(card, func(): _choose_mode("solo", mode), normal, hover)
+	var ib := _panel(card, Vector2(20, 20), Vector2(44, 44), _style(C_RED, C_RED_LINE, 6))
+	var ic := _label(icon, 18, Color(0.96, 0.91, 0.82))
+	ic.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_add(ib, ic, Vector2.ZERO, ib.size)
+	_add(card, _label(title, 20, C_TEXT), Vector2(20, 76), Vector2(240, 32))
+	_add(card, _label(sub, 10.5, C_AMBER), Vector2(20, 110), Vector2(300, 20))
+	var body := _label(desc, 8.5, C_MUTED)
+	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_add(card, body, Vector2(20, 136), Vector2(320, 36))
+	var enter := _label("进入 →", 9, C_AMBER)
+	enter.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_add(card, enter, Vector2(264, 20), Vector2(84, 20))
+
+
+func _multi_card(pos: Vector2, title: String, sub: String) -> void:
+	var normal := _style(C_CARD, C_LINE, 6)
+	var hover := _style(C_CARD2, C_AMBER, 6)
+	var card := _panel(page_root, pos, Vector2(368, 84), normal)
+	_hit(card, func(): _choose_mode("multi", title), normal, hover)
+	var ib := _panel(card, Vector2(14, 14), Vector2(34, 34), _style(C_CARD2, C_LINE, 5))
+	var ic := _label("⚔", 12, C_AMBER)
+	ic.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_add(ib, ic, Vector2.ZERO, ib.size)
+	_add(card, _label(title, 11.5, C_TEXT), Vector2(58, 14), Vector2(230, 20))
+	_add(card, _label(sub, 8.5, C_MUTED), Vector2(58, 36), Vector2(250, 16))
+	var arrow := _label("→", 13, C_AMBER)
+	arrow.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_add(card, arrow, Vector2(322, 30), Vector2(20, 24))
+
+
+func _choose_mode(group: String, mode: String) -> void:
+	mode_group = group
+	mode_name = mode
+	page = "works"
+	_render()
+
+
+# ------------------------------------------------------------------ works
+func _render_works() -> void:
+	_header("选择作品", "solo" if mode_group == "solo" else "multi", mode_name)
+	_hint("SCS 1.8 · 数据完整度决定能否开局", Vector2(10, 46), 500.0)
+	var x := 56.0
+	for w in _works:
+		_work_card(w, Vector2(x, 88))
+		x += 404.0
+
+
+func _work_card(w: Dictionary, pos: Vector2) -> void:
+	var playable := bool(w.get("playable", false))
+	var normal := _style(C_CARD if playable else C_INSET, C_AMBER if playable else C_LINE, 7)
+	var card := _panel(page_root, pos, Vector2(380, 206), normal, playable)
+	if playable:
+		_hit(card, func(): _select_work(str(w.get("id", ""))),
+			normal, _style(C_CARD2, C_AMBER, 7))
+	var strip_path := str(w.get("map_image", ""))
+	if playable and strip_path != "":
+		var strip := TextureRect.new()
+		strip.texture = _cover_texture(strip_path, 900)
+		strip.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		strip.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_add(card, strip, Vector2.ZERO, Vector2(380, 56))
+		var shade := ColorRect.new()
+		shade.color = Color(C_BG.r, C_BG.g, C_BG.b, 0.35)
+		shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_add(card, shade, Vector2.ZERO, Vector2(380, 56))
+	else:
+		var placeholder := _label("地图未导入", 12, C_DIM)
+		placeholder.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_add(card, placeholder, Vector2(0, 0), Vector2(380, 56))
+
+	var series := str(w.get("series", "")) + " " + str(w.get("seriesVersion", ""))
+	var series_chip := _panel(card, Vector2(10, 8), Vector2(72, 18),
+		_style(Color(C_INSET.r, C_INSET.g, C_INSET.b, 0.86), C_LINE, 4))
+	var series_label := _label(series.strip_edges(), 7.5, C_AMBER if playable else C_DIM)
+	series_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_add(series_chip, series_label, Vector2.ZERO, series_chip.size)
+	_add(card, _label(str(w.get("name", "")), 16, C_TEXT if playable else Color(0.54, 0.49, 0.42)),
+		Vector2(12, 108), Vector2(300, 24))
+	_add(card, _label(str(w.get("nameZh", "")), 9.5, C_AMBER if playable else C_DIM),
+		Vector2(12, 134), Vector2(300, 18))
+
+	var scens := int((w.get("scenarios", []) as Array).size())
+	var meta := "%d 个剧本 · %d 格" % [scens, int(w.get("hexCount", 0))]
+	if not playable:
+		meta = "%d 个剧本 · 地图缺失 · 不可开局" % scens
+	_add(card, _label(meta, 8.5, C_MUTED if playable else C_DIM),
+		Vector2(12, 158), Vector2(330, 16))
+
+	var badge_style := _style(C_GREEN, C_GREEN_LINE, 5) if playable else _style(C_CARD2, C_LINE, 5)
+	var badge := _panel(card, Vector2(284, 108), Vector2(84, 22), badge_style)
+	var badge_label := _label("可开局" if playable else "待完成", 8.5,
+		Color(0.92, 0.95, 0.89) if playable else C_MUTED)
+	badge_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_add(badge, badge_label, Vector2.ZERO, badge.size)
+
+	_add(card, _label("点击进入剧本选择" if playable else "仅可查看剧本名称，开局会被拦住",
+		8, C_DIM), Vector2(12, 180), Vector2(340, 14))
+
+
+func _select_work(id: String) -> void:
+	var w := _work_by_id(id)
+	if w.is_empty() or not bool(w.get("playable", false)):
+		return
+	work_id = id
+	page = "scenarios"
+	_render()
+
+
+# ------------------------------------------------------------------ scenarios
+func _render_scenarios() -> void:
+	var w := _work_by_id(work_id)
+	var work_name := str(w.get("nameZh", w.get("name", "")))
+	_header("选择剧本", "works", work_name)
+	var scens: Array = w.get("scenarios", [])
+	_hint("%s · %d 个剧本" % [work_name, scens.size()], Vector2(10, 46), 500.0)
+
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_add(page_root, scroll, Vector2(56, 84), Vector2(784, 268))
+	var list := VBoxContainer.new()
+	list.add_theme_constant_override("separation", 10)
+	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(list)
+
+	for s in scens:
+		_scenario_card(list, s)
+	_add(page_root, _label("选中剧本后直接进入盘面", 8, C_DIM),
+		Vector2(10, 392), Vector2(400, 14))
+
+
+func _scenario_card(parent: Control, s: Dictionary) -> void:
+	var card := Panel.new()
+	card.custom_minimum_size = Vector2(768, 84)
+	card.add_theme_stylebox_override("panel", _style(C_CARD, C_AMBER, 7))
+	card.mouse_filter = Control.MOUSE_FILTER_STOP
+	card.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	parent.add_child(card)
+	var sid := str(s.get("id", ""))
+	var accent := ColorRect.new()
+	accent.color = C_AMBER
+	accent.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_add(card, accent, Vector2.ZERO, Vector2(3, 84))
+
+	_add(card, _label(sid, 15, C_AMBER), Vector2(18, 12), Vector2(64, 24))
+	_add(card, _label(str(s.get("name", "")), 13, C_TEXT), Vector2(80, 10), Vector2(520, 22))
+	_add(card, _label(str(s.get("nameZh", "")), 9, C_MUTED), Vector2(80, 34), Vector2(520, 16))
+	var first := int(s.get("firstTurn", 1))
+	var last := int(s.get("lastTurn", 1))
+	var meta := "第 %d–%d 回合 · %d 回合 · %s · %s先手" % [
+		first, last, maxi(1, last - first + 1),
+		WorkCatalog.weather_name(str(s.get("weather", ""))),
+		WorkCatalog.side_name(work_id, str(s.get("initiative", "")))]
+	_add(card, _label(meta, 8.5, C_MUTED), Vector2(80, 54), Vector2(520, 16))
+
+	var go := _panel(card, Vector2(626, 27), Vector2(126, 30), _style(C_GREEN, C_GREEN_LINE, 5))
+	var go_label := _label("开始游戏 →", 9.5, Color(0.92, 0.95, 0.89))
+	go_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_add(go, go_label, Vector2.ZERO, go.size)
+	_hit(go, func(): _start_game(work_id, sid))
+	_hit(card, func(): _start_game(work_id, sid))
+
+
+# ------------------------------------------------------------------ settings
+func _render_settings() -> void:
+	_header("设置", "main")
+	_hint("本地设置 · 保存到 user://settings.cfg", Vector2(10, 46), 500.0)
+
+	var row := _settings_row(Vector2(56, 92), "全屏", "无边框铺满屏幕")
+	_toggle(row, Vector2(690, 16), AppSettings.fullscreen, func():
+		AppSettings.set_fullscreen(not AppSettings.fullscreen)
+		AppSettings.apply(get_window())
+		_render())
+
+	row = _settings_row(Vector2(56, 158), "界面缩放", "适配不同屏幕：盘面与菜单一起缩放")
+	for i in AppSettings.SCALES.size():
+		var scale_value := float(AppSettings.SCALES[i])
+		var on := absf(scale_value - AppSettings.ui_scale) < 0.01
+		var seg := _panel(row, Vector2(536 + i * 66, 14), Vector2(60, 28),
+			_style(C_RED if on else C_CARD2, C_RED_LINE if on else C_LINE, 5))
+		var seg_label := _label("%d%%" % int(round(scale_value * 100.0)), 9,
+			Color(0.96, 0.91, 0.82) if on else C_MUTED)
+		seg_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_add(seg, seg_label, Vector2.ZERO, seg.size)
+		_hit(seg, func():
+			AppSettings.set_ui_scale(scale_value)
+			AppSettings.apply(get_window())
+			_render())
+
+	row = _settings_row(Vector2(56, 224), "重置", "全屏关、缩放回到 100%")
+	var reset := _panel(row, Vector2(636, 14), Vector2(116, 28), _style(C_CARD2, C_LINE, 5))
+	var reset_label := _label("恢复默认", 9, C_TEXT)
+	reset_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_add(reset, reset_label, Vector2.ZERO, reset.size)
+	_hit(reset, func():
+		AppSettings.reset()
+		AppSettings.apply(get_window())
+		_render())
+
+	var done := _panel(page_root, Vector2(700, 330), Vector2(140, 32),
+		_style(C_GREEN, C_GREEN_LINE, 5))
+	var done_label := _label("完成", 10, Color(0.92, 0.95, 0.89))
+	done_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_add(done, done_label, Vector2.ZERO, done.size)
+	_hit(done, func(): _goto("main"))
+
+
+func _settings_row(pos: Vector2, title: String, note: String) -> Panel:
+	var row := _panel(page_root, pos, Vector2(784, 56), _style(C_CARD, C_LINE, 6))
+	_add(row, _label(title, 11, C_TEXT), Vector2(18, 8), Vector2(300, 24))
+	_add(row, _label(note, 8.5, C_MUTED), Vector2(18, 32), Vector2(460, 16))
+	return row
+
+
+func _toggle(parent: Control, pos: Vector2, on: bool, cb: Callable) -> void:
+	var track := _panel(parent, pos, Vector2(44, 24),
+		_style(C_GREEN if on else C_INSET, C_GREEN_LINE if on else C_LINE, 12))
+	_knob(track, on)
+	_hit(track, cb)
+
+
+func _knob(track: Control, on: bool) -> void:
+	var knob := _panel(track, Vector2(22 if on else 4, 3), Vector2(18, 18),
+		_style(Color(0.92, 0.95, 0.89) if on else C_MUTED, Color(0, 0, 0, 0), 9))
+	knob.size = Vector2(18, 18)
+
+
+# ------------------------------------------------------------------ launch
+func _start_game(work: String, sid: String) -> void:
+	if not _work_by_id(work).is_empty() and not bool(_work_by_id(work).get("playable", false)):
+		return
+	work_id = work
+	scenario_id = sid
+	var app: Variant = GAME_SCENE.instantiate()
+	app.name = "Main"
+	app.work_id = work
+	app.scenario_id = sid
+	app.game_mode = mode_name
+	add_child(app)
+	app.exit_to_menu.connect(_on_back_to_menu)
+	page_root.visible = false
+	_dim.visible = false
+	_bg.visible = false
+
+
+func _on_back_to_menu() -> void:
+	var app := get_node_or_null("Main")
+	if app != null:
+		remove_child(app)
+		app.queue_free()
+	page_root.visible = true
+	_dim.visible = true
+	_bg.visible = true
+	page = "main"
+	mode_name = ""
+	scenario_id = ""
+	_render()

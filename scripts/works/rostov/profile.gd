@@ -16,6 +16,7 @@ func _init() -> void:
 	work_id = WORK_ID
 	data_dir = "res://data/works/rostov/"
 	default_scenario_id = "2.4"
+	map_image = "res://assets/map/rostov.png"
 
 
 func stacking_limit() -> int:

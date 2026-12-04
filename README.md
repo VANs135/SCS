@@ -1,15 +1,34 @@
-# SCS: Rostov '41（Godot 4.7 / Android 横屏）
+# SCS（Godot 4.7 / Android 横屏）
 
-SCS 1.8 通规内核 + 《Rostov '41》专规的第一个可运行切片。工程只覆盖 **剧本 2.4《Soviet Counterpunch / 苏军反击》**（第 11–14 回合，自动严寒，苏军先手，1 空袭，无增援）。
+SCS 1.8 通规内核 + 作品专规的可运行外壳，入口是**主菜单**：选模式 → 选作品 → 选剧本 → 进盘面。当前可开局的作品只有《Rostov '41》剧本 2.4《Soviet Counterpunch / 苏军反击》（第 11–14 回合，自动严寒，苏军先手，1 空袭，无增援）；《It Never Snows》缺地图，只能看剧本名。
 
-![896×414 实机比例首屏](docs/screenshot-896x414.png)
+![896×414 主页](docs/screenshot-menu-896x414.png)
 
 ## 运行
 
 - Godot 4.7.2（GL Compatibility）。
-- 编辑器打开 `E:\Project_SCS\SCS`，运行主场景 `main.tscn`。
+- 编辑器打开 `E:\Project_SCS\SCS`，运行主场景 `home.tscn`（`project.godot` 的 `run/main_scene` 已指向主页）。
 - 命令行：`E:\godot\Godot_v4.7.2-stable_win64.exe --path E:\Project_SCS\SCS`
 - 设计分辨率 896×414，Android 横屏；桌面窗口默认 2 倍。
+
+## 主菜单
+
+```
+主页 ─┬─ 单人游戏 ─┬─ SOLO（双方都由你操作）
+      │            └─ PVE（你对 AI；AI 对手未接入，暂为双方手动）
+      ├─ 多人游戏 ─┬─ 单人 PVE   ├─ PVP
+      │            ├─ 多 PVE     └─ 组队 PVP
+      │            （联机尚未接入，四项只决定开局标注）
+      └─ 设置（全屏 / 界面缩放 100–125–150% / 重置）
+
+模式 → 作品选择 → 剧本选择 → 盘面，Esc 回主页
+```
+
+- 作品选择按数据完整度放行：`map.json` 在才给「可开局」；缺地图的作品灰显并标注「待完成」，点不进去。
+- 剧本卡直接读剧本 JSON：编号、英文名、中文名、回合段、天气、先手方，绿色「开始游戏 →」进盘面。
+- 开局上下文（作品 / 剧本 / 模式）由主页在 `add_child` 前写入 `main.tscn` 的 `work_id`/`scenario_id`/`game_mode`；盘面据此加载作品数据与地图，起始镜头落在先手方兵力最多的格（平手取靠地图中心的一格）。
+- 底栏右侧显示 `侧别 · 天气 · 选中格 · 模式`，Esc 退回主页并保留全部选择。
+- 设置写入 `user://settings.cfg`：全屏、`content_scale_factor`（100/125/150%）。
 
 ## 编辑器插件（Godot AI MCP）
 
@@ -33,7 +52,8 @@ SCS 1.8 通规内核 + 《Rostov '41》专规的第一个可运行切片。工�
 - 左侧堆叠卡是深色圆角卡，顶部整条棕红标题栏（★ + 标题 + ×），下方深色内嵌算子区逐行摆放真实算子图。
 - 底栏左侧为阶段与选中格信息，右侧为缩放簇 + 绿色「结束阶段 →」。
 - 行动中状态（空袭模式）以左下角可关闭的状态胶囊呈现。
-- Pixso 设计稿对应帧：`01 · 移动盘面`、`02 · 炮击目标`、`03 · 战斗目标`、`04 · 空袭模式`。
+- Pixso 设计稿对应帧：`01 · 移动盘面`、`02 · 炮击目标`、`03 · 战斗目标`、`04 · 空袭模式`；主页体系在 `05 · 主菜单` 页（`01 · 主页`、`02 · 单人模式`、`03 · 多人模式`、`04 · 作品选择`、`05 · 剧本选择`、`06 · 设置`）。
+- 主页与盘面共用一套 token：深色卡 `#191510`、描边 `#443622`、琥珀 `#D8A34A`、棕红 `#7C3623`、绿色确认 `#2E6B3C`；主页背景用作品地图压暗，切作品时随之更换。
 
 ## 分层
 
@@ -51,7 +71,10 @@ scripts/works/ins/rules.gd       # 不下雪专规查询：条款/勘误/空降/
 scripts/works/ins/tables.gd      # 不下雪 TEC/CRT 查询：地形 MP、战斗/炮击修正、突袭、空降等级
 scripts/ui/board.gd          # 盘面绘制、缩放/平移、命中测试
 scripts/ui/action_panel.gd   # 行动面板、战报、按钮门禁
-scripts/app.gd               # 外壳：数据加载、装配、行动流
+scripts/ui/home.gd           # 主页与主菜单：模式、作品、剧本、设置，写启动上下文
+scripts/core/work_catalog.gd # 已装作品/剧本清单；能否开局看 map.json 是否存在
+scripts/core/app_settings.gd # 全屏与界面缩放，存 user://settings.cfg
+scripts/app.gd               # 外壳：接 work/scenario/mode 启动参数，装配与行动流
 ```
 
 数据分三层：
@@ -126,6 +149,9 @@ E:\godot\Godot_v4.7.2-stable_win64_console.exe --headless --path E:\Project_SCS\
 E:\godot\Godot_v4.7.2-stable_win64_console.exe --headless --path E:\Project_SCS\SCS --script res://tests/test_core_layer.gd
 E:\godot\Godot_v4.7.2-stable_win64_console.exe --headless --path E:\Project_SCS\SCS --script res://tests/test_layer_boundary.gd
 E:\godot\Godot_v4.7.2-stable_win64_console.exe --headless --path E:\Project_SCS\SCS --script res://tests/test_series_rules.gd
+E:\godot\Godot_v4.7.2-stable_win64_console.exe --headless --path E:\Project_SCS\SCS --script res://tests/test_home_menu.gd
+E:\godot\Godot_v4.7.2-stable_win64_console.exe --headless --path E:\Project_SCS\SCS --script res://tests/test_ui_smoke.gd
+E:\godot\Godot_v4.7.2-stable_win64_console.exe --headless --path E:\Project_SCS\SCS --script res://tests/test_combat_preview.gd
 ```
 
 `test_series_rules.gd` 校验 `data/series/scs-1.8.json` 能被 `SeriesRules` 读取，且只含通规常量：无炮击阶段、无堆叠默认值、无 DG 效果；同时校验 `GameState` 持有同版本 series。

@@ -1,0 +1,81 @@
+extends SceneTree
+
+## Front-menu flow: main menu -> mode -> work -> scenario -> board, plus the
+## settings round-trip and the "map missing" gate for It Never Snows.
+
+var fails := 0
+
+
+func check(label: String, got, want) -> void:
+	var ok: bool = got == want
+	if ok:
+		print("PASS  ", label)
+	else:
+		fails += 1
+		print("FAIL  ", label, "  got=", got, " want=", want)
+
+
+func _init() -> void:
+	call_deferred("_run")
+
+
+func _run() -> void:
+	check("project boots into the menu",
+		ProjectSettings.get_setting("application/run/main_scene"), "res://home.tscn")
+
+	var home = load("res://home.tscn").instantiate()
+	root.add_child(home)
+	await process_frame
+	check("menu opens on the main page", home.page, "main")
+	check("menu lists two works", home._works.size(), 2)
+
+	var rostov: Dictionary = home._work_by_id("rostov-41")
+	check("rostov is playable", rostov.get("playable"), true)
+	check("rostov ships one scenario", (rostov.get("scenarios", []) as Array).size(), 1)
+	var ins: Dictionary = home._work_by_id("it-never-snows")
+	check("ins is gated by the missing map", ins.get("playable"), false)
+
+	home._goto("solo")
+	check("solo page opens", home.page, "solo")
+	home._choose_mode("solo", "SOLO")
+	check("mode choice lands on work pick", home.page, "works")
+
+	home._select_work("it-never-snows")
+	check("unplayable work does not open scenarios", home.page, "works")
+
+	home._select_work("rostov-41")
+	check("playable work opens scenarios", home.page, "scenarios")
+	check("work id recorded", home.work_id, "rostov-41")
+	check("nothing to start before a scenario is picked", home.can_start(), false)
+
+	home._start_game("rostov-41", "2.4")
+	await process_frame
+	await process_frame
+	var app = home.get_node_or_null("Main")
+	check("board scene created", app != null, true)
+	if app != null:
+		check("board got the work id", app.work_id, "rostov-41")
+		check("board got the scenario id", app.scenario_id, "2.4")
+		check("board got the mode", app.game_mode, "SOLO")
+		check("board loaded the scenario", int(app.state.turn), 11)
+		check("opening view sits on the biggest active stack",
+			app.selected_units.size(), 3)
+		check("opening stack belongs to the first side",
+			app.state.unit_side(str(app.selected_units[0])), "soviet")
+		check("menu is hidden behind the board", home.page_root.visible, false)
+		home._on_back_to_menu()
+		await process_frame
+		check("board leaves on exit", home.get_node_or_null("Main"), null)
+		check("menu comes back", home.page, "main")
+
+	AppSettings.set_ui_scale(1.25)
+	AppSettings.set_fullscreen(true)
+	AppSettings.load_settings()
+	check("ui scale round-trips", AppSettings.ui_scale, 1.25)
+	check("fullscreen round-trips", AppSettings.fullscreen, true)
+	AppSettings.reset()
+	AppSettings.load_settings()
+	check("reset restores the defaults", AppSettings.ui_scale, 1.0)
+
+	print("FAILS ", fails)
+	quit(1 if fails > 0 else 0)

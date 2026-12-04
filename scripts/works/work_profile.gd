@@ -17,6 +17,9 @@ var name := ""
 var data_dir := ""
 var default_scenario_id := ""
 var work_data: Dictionary = {}
+## Map texture owned by the work. Empty means the map art is not in yet, and the
+## shell must refuse to open a scenario instead of inventing a board.
+var map_image := ""
 
 const IMPASSABLE := 1.0e9
 

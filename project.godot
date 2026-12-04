@@ -10,8 +10,8 @@ config_version=5
 
 [application]
 
-config/name="SCS: Rostov '41"
-run/main_scene="res://main.tscn"
+config/name="SCS"
+run/main_scene="res://home.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
 boot_splash/bg_color=Color(0.07, 0.08, 0.09, 1)
 

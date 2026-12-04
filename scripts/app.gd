@@ -8,6 +8,15 @@ var state: GameState
 var board: BoardView
 var panel: ActionPanel
 
+## Launch context handed over by the front menu (home.tscn) before this scene
+## enters the tree. Empty values fall back to the default work/scenario so the
+## scene can still be opened on its own for tests.
+var work_id := ""
+var scenario_id := ""
+var game_mode := ""
+
+signal exit_to_menu
+
 var top_bar: PanelContainer
 var bottom_bar: PanelContainer
 var mode_banner: PanelContainer
@@ -61,19 +70,94 @@ func _ready() -> void:
 	_build_dialog()
 
 	state = GameState.new()
-	if not state.load_all():
-		_show_message("数据加载失败", "检查当前作品目录下的 JSON 是否完整。")
+	if work_id == "":
+		work_id = WorkRegistry.default_id()
+	if not state.load_work(work_id, scenario_id):
+		_show_message("数据加载失败", "检查作品目录下的 JSON 是否完整，或回主菜单换一个剧本。")
+		return
+	var map_path := ""
+	if state.profile != null:
+		map_path = state.profile.map_image
+	var map_tex := _load_texture(map_path, 4096) if map_path != "" else null
+	if map_tex == null:
+		_show_message("地图缺失", "该作品还没有地图，无法开局。")
 		return
 	var counters := _load_counters()
-	board.setup(state, _load_texture("res://assets/map/rostov.png", 4096), counters)
+	board.setup(state, map_tex, counters)
 	board.hex_clicked.connect(_on_hex_clicked)
 	board.hex_double_clicked.connect(_on_hex_double_clicked)
 	panel.setup(state, counters)
 	panel.action_pressed.connect(_on_action)
 	panel.unit_pressed.connect(_on_panel_unit)
-	_select_hex("46.07", false)
-	board.focus_hex("46.07")
+	var start := _start_hex()
+	if start != "":
+		_select_hex(start, false)
+		board.focus_hex(start)
 	_refresh()
+
+
+## The scenario file's `units` hexes are the source of truth, so the opening
+## view centres on the hex that holds most of the active side rather than a
+## coordinate hardcoded for one work.
+func _start_hex() -> String:
+	if state == null:
+		return ""
+	var best := ""
+	var best_count := -1
+	var best_dist := 1.0e9
+	var centre := _map_centre()
+	var counts := {}
+	for uid in state.unit_state:
+		var info: Dictionary = state.unit_state[uid]
+		var hx := str(info.get("hex", ""))
+		if hx == "" or bool(info.get("eliminated", false)):
+			continue
+		if state.unit_side(str(uid)) != state.active_side:
+			continue
+		counts[hx] = int(counts.get(hx, 0)) + 1
+	for hx in counts:
+		var n := int(counts[hx])
+		var p := _hex_point(str(hx))
+		var d := p.distance_squared_to(centre)
+		if n > best_count or (n == best_count and (d < best_dist \
+				or (d == best_dist and str(hx) < best))):
+			best_count = n
+			best_dist = d
+			best = str(hx)
+	if best != "":
+		return best
+	for uid in state.unit_state:
+		var hx2 := str(state.unit_state[uid].get("hex", ""))
+		if hx2 != "":
+			return hx2
+	return ""
+
+
+## ON-MAP centroid, so the opening camera lands inside the playable area when
+## several hexes tie on unit count.
+func _map_centre() -> Vector2:
+	var sum := Vector2.ZERO
+	var n := 0
+	for hx in state.hexes:
+		var info: Dictionary = state.hexes[hx]
+		if not bool(info.get("on_map", true)):
+			continue
+		sum += _hex_point(str(hx))
+		n += 1
+	return sum / float(n) if n > 0 else Vector2.ZERO
+
+
+func _hex_point(hx: String) -> Vector2:
+	var parts := hx.split(".")
+	if parts.size() != 2:
+		return Vector2.ZERO
+	return Vector2(float(parts[0]), float(parts[1]))
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("ui_cancel"):
+		get_viewport().set_input_as_handled()
+		exit_to_menu.emit()
 
 
 func _build_board() -> void:
@@ -821,6 +905,8 @@ func _refresh() -> void:
 		panel.visible = false
 	var side := state.side_name(state.active_side)
 	bottom_sub.text = "%s · %s · %s" % [side, state.weather_name(), selected_hex]
+	if game_mode != "":
+		bottom_sub.text += " · " + game_mode
 	if _combat_previews.is_empty():
 		odds_label.text = ""
 	else:
