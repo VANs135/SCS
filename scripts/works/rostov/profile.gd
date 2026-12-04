@@ -125,6 +125,23 @@ func edge_cost(kind: String, weather_name: String) -> float:
 	return 0.0
 
 
+## ROS-1.3b: attacking across a major river needs a bridge or Deep Freeze;
+## crossing a minor river or an open major river halves the attack.
+func can_attack_across_edge(kind: String, weather_name: String) -> bool:
+	if kind.contains("major_river"):
+		return kind.contains("bridge") or weather_name == "freeze"
+	return true
+
+
+func attack_across_edge_multiplier(kind: String, weather_name: String) -> float:
+	if kind.contains("minor_river"):
+		return 0.5
+	if kind.contains("major_river") \
+			and (kind.contains("bridge") or weather_name == "freeze"):
+		return 0.5
+	return 1.0
+
+
 ## ROS-1.6/DG: half attack, defense, movement and barrage; no ZOC, no exploit.
 func dg_attack_multiplier() -> float:
 	return 0.5

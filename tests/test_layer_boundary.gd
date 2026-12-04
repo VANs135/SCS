@@ -58,6 +58,11 @@ func _init() -> void:
 	check("base river has no weather rule", [
 		base.edge_cost("minor_river", "mud"), base.edge_cost("major_river", "freeze"),
 	], [1.0, base.IMPASSABLE])
+	check("base major river attack blocked", base.can_attack_across_edge("major_river", "clear"), false)
+	check("base minor river attack full", [
+		base.can_attack_across_edge("minor_river", "clear"),
+		base.attack_across_edge_multiplier("minor_river", "clear"),
+	], [true, 1.0])
 
 	var r := RostovProfile.new()
 	check("rostov axis phase order", r.phase_order("axis"), [
@@ -82,6 +87,16 @@ func _init() -> void:
 	check("rostov freeze major river", r.edge_cost("major_river", "freeze"), 2.0)
 	check("rostov clear major river", r.edge_cost("major_river", "clear"), r.IMPASSABLE)
 	check("rostov mud minor river", r.edge_cost("minor_river", "mud"), 2.0)
+	check("rostov major river attack blocked", r.can_attack_across_edge("major_river", "clear"), false)
+	check("rostov major river attack freeze", r.can_attack_across_edge("major_river", "freeze"), true)
+	check("rostov minor river attack half", [
+		r.can_attack_across_edge("minor_river", "clear"),
+		r.attack_across_edge_multiplier("minor_river", "clear"),
+	], [true, 0.5])
+	check("rostov bridge attack half", [
+		r.can_attack_across_edge("major_river_bridge", "clear"),
+		r.attack_across_edge_multiplier("major_river_bridge", "clear"),
+	], [true, 0.5])
 	var r_dg: Dictionary = r.barrage_result({}, 4, 4, 0)
 	var r_step: Dictionary = r.barrage_result({}, 4, 2, 0)
 	check("rostov barrage DG", [r_dg["dg"], r_dg["step"]], [true, false])
@@ -103,6 +118,14 @@ func _init() -> void:
 		i.dg_movement_multiplier(), i.dg_barrage_multiplier(),
 	], [0.5, 0.5, 0.5, 0.5])
 	check("ins DG loses ZOC/exploit", [i.dg_has_zoc(), i.dg_can_exploit()], [false, false])
+	check("ins river attack half", [
+		i.can_attack_across_edge("river", "clear"),
+		i.attack_across_edge_multiplier("river", "clear"),
+	], [true, 0.5])
+	check("ins sea line attack blocked", [
+		i.can_attack_across_edge("sea_line", "clear"),
+		i.attack_across_edge_multiplier("sea_line", "clear"),
+	], [false, 0.0])
 	var i_pending: Dictionary = i.barrage_result({}, 4, 1, 0)
 	check("ins kill roll not silently rating-2", i_pending["dg"], false)
 

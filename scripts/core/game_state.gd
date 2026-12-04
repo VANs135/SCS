@@ -787,11 +787,8 @@ func can_attack_from(uid: String, target_hx: String) -> bool:
 	if terrain_mp_for(uid, target_hx) >= INF:
 		return false
 	var kind := edge_kind(from, target_hx)
-	if kind.contains("major_river"):
-		if kind.contains("bridge"):
-			return true  # ROS-1.3b bridge: attack is allowed at x1/2
-		if weather != "freeze":
-			return false
+	if profile != null:
+		return profile.can_attack_across_edge(kind, weather)
 	return true
 
 
@@ -900,16 +897,11 @@ func attack_strength(uid: String, target_hx: String) -> float:
 	if v <= 0.0:
 		return 0.0
 	var kind := edge_kind(str(unit_state[uid]["hex"]), target_hx)
-	if kind.contains("minor_river"):
-		v *= 0.5
-	elif kind.contains("major_river"):
-		# Major river is prohibited except at a bridge or during Deep Freeze;
-		# both cases halve the attacking strength.
-		if kind.contains("bridge") or weather == "freeze":
-			v *= 0.5
-		else:
-			return 0.0
-	return v
+	if profile != null:
+		v *= profile.attack_across_edge_multiplier(kind, weather)
+	elif kind.contains("major_river") and not kind.contains("bridge"):
+		return 0.0
+	return maxf(v, 0.0)
 
 
 func defense_strength(hx: String) -> float:

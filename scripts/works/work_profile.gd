@@ -221,6 +221,17 @@ func edge_cost(kind: String, _weather: String) -> float:
 	return 0.0
 
 
+## Baseline SCS has no river attack modifier: minor rivers are passable at full
+## strength, major rivers need a bridge. A work with river combat rules
+## overrides these two hooks instead of letting core hardcode ROS-1.3b.
+func can_attack_across_edge(kind: String, _weather: String) -> bool:
+	return not kind.contains("major_river") or kind.contains("bridge")
+
+
+func attack_across_edge_multiplier(_kind: String, _weather: String) -> float:
+	return 1.0
+
+
 func is_reconstructable(_unit_def: Dictionary) -> bool:
 	return false
 

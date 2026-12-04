@@ -61,7 +61,7 @@ scripts/app.gd               # 外壳：数据加载、装配、行动流
 - ZOC：攻击力≥1 且非 DG/OOS；进入 EZOC +2MP；EZOC 阻断补给；撤退时整堆每进入一个 EZOC 格合计损失 1 步。
 - 移动：TEC 地形（含 `(a)` `(c)` `[x]` `ot` 脚注）、河流格边、桥梁、严寒跨大河 +2MP、EZOC +2MP、3.1e 至少走一格；道路/铁路格边若地图数据提供则按 TEC 1/4、1/2 MP 计算。
 - Rostov 堆叠 3；超堆叠按作品规则处理（Rostov 1.2a 整堆 DG；SCS 4.0a 默认消灭超额单位）。
-- 战斗：2d6 CRT、标准取整攻防比、TEC 地形左移、河流/桥梁攻方减半、先结算防御方、A/D/r 结果、步损分配、整堆撤退、战后推进。
+- 战斗：2d6 CRT、标准取整攻防比、TEC 地形左移、河流/桥梁攻方减半（由 `WorkProfile.can_attack_across_edge()` / `attack_across_edge_multiplier()` 回答）、先结算防御方、A/D/r 结果、步损分配、整堆撤退、战后推进。
 - 突袭：TEC `overrun` 列判定（Open 可、Road/Track/Railroad `ot`、Hills/City/Swamp/Village 不可）、目标格地形进入花费≤2MP、另付 2MP、阶段开始不在 EZOC、整堆每阶段一次、目标每阶段一次、结算后移动结束。
 - 炮击：炮兵射程/观察员、每炮每回合一次、每目标每阶段最多 3 次、TEC 炮击修正、DG 炮兵按半值、减损、最后一步不被炮击消灭；执行与计数在 `WorkBarrageSystem`。
 - 空袭：Rostov 苏军仅公共炮击阶段，1 次；目标 3 格内有友军；执行与计数同样在 `WorkBarrageSystem`。

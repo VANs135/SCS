@@ -119,6 +119,24 @@ func edge_cost(kind: String, _weather_name: String) -> float:
 	return 0.0
 
 
+## INS APP9: attacking across a River hexside halves the attacker; Sea Line is
+## prohibited except via a bridge/road crossing (road handling still map-pending).
+func can_attack_across_edge(kind: String, _weather_name: String) -> bool:
+	var k := kind.to_lower()
+	if k.contains("sea") and not k.contains("bridge"):
+		return false
+	return true
+
+
+func attack_across_edge_multiplier(kind: String, _weather_name: String) -> float:
+	var k := kind.to_lower()
+	if k.contains("sea") and not k.contains("bridge"):
+		return 0.0
+	if k.contains("river") and not k.contains("bridge"):
+		return 0.5
+	return 1.0
+
+
 func air_strike_rating(side: String) -> int:
 	return rules.air_strike_rating(side) if rules != null else 0
 
