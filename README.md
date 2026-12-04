@@ -1,6 +1,6 @@
 # SCS（Godot 4.7 / Android 横屏）
 
-SCS 1.8 通规内核 + 作品专规的可运行外壳，入口是**主菜单**：选模式 → 选作品 → 选剧本 → 进盘面。当前可开局的是《Rostov '41》四个剧本：2.1《Fritz on the Don / 弗里茨在顿河》（1–14 回合，36 批增援）、2.2《Fritz On The Mius / 弗里茨在米乌斯河》（1–4 回合，沿用 2.1 初设）、2.3《Fritz Grabs Rostov / 弗里茨夺取罗斯托夫》（7–14 回合，德军 3 空袭）、2.4《Soviet Counterpunch / 苏军反击》（11–14 回合，自动严寒，苏军 1 空袭）；《It Never Snows》缺地图，只能看剧本名。
+SCS 1.8 通规内核 + 作品专规的可运行外壳，入口是**主菜单**：选模式 → 选作品 → 选剧本 → 进盘面。当前可开局的是《Rostov '41》四个剧本（2.1–2.4）与《It Never Snows》十二个剧本（5.1–5.12；默认 5.4，第一本双方都已上图）。罗斯托夫 2.1《Fritz on the Don / 弗里茨在顿河》（1–14 回合，36 批增援）、2.2《Fritz On The Mius / 弗里茨在米乌斯河》（1–4 回合，沿用 2.1 初设）、2.3《Fritz Grabs Rostov / 弗里茨夺取罗斯托夫》（7–14 回合，德军 3 空袭）、2.4《Soviet Counterpunch / 苏军反击》（11–14 回合，自动严寒，苏军 1 空袭）；INS 5.4《Sept 20 High Water Mark / 9 月 20 日高水位》（6–17 回合，空降开局）。
 
 ![896×414 主页](docs/screenshot-menu-896x414.png)
 
@@ -88,18 +88,20 @@ scripts/app.gd               # 外壳：接 work/scenario/mode 启动参数，�
 
 - `data/series/scs-1.8.json`：只放通规常量（ZOC +2MP、突袭 2MP、标准取整、阶段骨架、结果种类、OOS 效果），由 `SeriesRules` 读取；`GameState` 的 EZOC 花费、战斗比取整、ZOC 门槛、撤退 EZOC 损失、补给阻断、突袭 ZOC 禁令和 OOS 防御/移动/炮击/ZOC/进击都走这里；OOS 攻击仍由作品 `oos_attack_multiplier()` 决定（INS 为 0）。
 - `data/works/rostov/`：单位、地图、TEC、CRT、剧本、作品元数据。**表格归作品**，core 不写列名/地形名/表值。
-- `data/works/ins/`：`work.json`、`profile.json`、`rules.json`、`units.json`（686 单位）、`scenario_5_1`–`5_12.json`、`tec.json`、`crt.json`、`ooa.json`；**地图仍缺**，所以还不能开局。
-- 源数据库：`E:\Project_SCS\Rostov_41\数据库`、`E:\Project_SCS\It_Never_Snows\数据库`；导入脚本 `tools/import_ros.py`、`tools/import_ins_rules.py`、`tools/import_ins_data.py`。
+- `data/works/ins/`：`work.json`、`profile.json`、`rules.json`、`units.json`（686 单位）、`scenario_5_1`–`5_12.json`、`tec.json`、`crt.json`、`ooa.json`、`map.json`（11006 格 / 66036 条定向格边）、`entry_areas.json`（A–L 待标定，先留空）。
+- 源数据库：`E:\Project_SCS\Rostov_41\数据库`、`E:\Project_SCS\It_Never_Snows\图片素材\map\_数据库`；导入脚本 `tools/import_ros.py`、`tools/import_ins_rules.py`、`tools/import_ins_data.py`；INS 地图按 `_数据库/map_hexes.json` + `map_edges_v2.json` 生成 `map.json`，贴图由 `_stitched/INS_map_full.png` 缩到 4096 宽。
 
-## 不下雪专规与数据接入（map-pending）
+## 不下雪专规与数据接入（地形已接）
 
 - 已接：`INS-1.0–1.17`、`INS-2.0–2.5`、`INS-3.0–3.3`、`INS-4.0`，以及 `APP3–APP6`、`APP8–APP11`；16 条勘误一并入库。
 - 已导入：686 个单位（盟军 327 / 德军 359）、5.1–5.12 共 12 个剧本、13 类地形 TEC、11×7 CRT、APP1/APP2 到场表。
 - 已结构化：堆叠 4（全格桥 1、Entry Area A 豁免、舟桥单位不占堆叠）、仅 Exploit 单位可突袭、突袭固定 2MP 且忽略目标地形、DG/OOS 效果、空袭 4/2 与 10/5 上限、空降点数/散落/损失、道路行军 12 格上限、渡口 4 单位、工兵架桥 4–6、德军增援偏移 3 个入场区、XXX Corps 补给 5 格与胜利条件。
-- 仍然缺：INS 地图（`map.json`）、Entry Area A–L / DZ/LZ 精确格、部分 `within` 半径初设的落点。`InsProfile` 在 `map.json` 不存在时故意不设默认剧本；不能把当前工程当作可玩的 INS。
+- 地图已接：`map.json` 11006 个 on-map 格、66036 条定向格边，键为 `A.47.14` / `E_Top.1.35`（图幅.列.行）；`GameState` 加载时把整张邻接表交给 `HexGrid.configure()`，邻格、方向、像素距离都走库里的 `nb`/`cx,cy`，不再用单幅 `col.row` 公式。Rostov 不配置邻接表，仍走原公式。
+- 初设已接：剧本里的 `A47.14` / `E20.17` 由 `InsProfile.normalize_hex()` 转成库键；E 幅按行号分 `E_Bot`（0–16）/ `E_Top`（18–53），印刷图边外一格的 `B16.35` 退到同幅最近格。5.4 的 69 个单位全部落图（此前 2 个被跳过）。
+- 仍缺：Entry Area A–L / DZ/LZ 精确格（`entry_areas.json` 先留空）、5.x 增援表转核心批次、`within` 半径初设的点位；补给阶段因此暂时跳过断补判定，等入场区/DZ 标定后再启用。当前 INS 能开局、移动、战斗，但增援与图外入场区还不能用。
 - 规则查询入口：`InsRules`；表格入口：`InsTables`；作品钩子入口：`InsProfile`；`GameState` 通过作品层 `WorkProfile` 取侧别、阶段序、堆叠、TEC、空袭、补给、OOS、突袭、天气修正与损失 VP 等差异。
 - 分层纪律：SCS 1.8 通规只有流程、ZOC、移动、堆叠、增援、突袭、战斗、损失、撤退、推进、进击、补给、格控。炮击、空袭、DG、天气、重建、VP 是 ROS/INS 专规；`WorkProfile` 基类不再提供这些规则的默认值。炮击/空袭的计数与执行流已下沉到 `WorkBarrageSystem`，`GameState` 只保留委托接口；DG 清理已改由 `WorkProfile.on_cleanup()` 决定，多地形最优聚合已改由 `hex_combat_shift()` / `hex_barrage_mod()` 决定；天气/重建/VP 仍按 profile 钩子逐步下沉。
-- INS 的 `phaseOrder` 已能映射到核心 `Phase`（含空降、道路行军、DG 清理）；但空降/道路行军的执行流程仍等地图与单位数据。
+- INS 的 `phaseOrder` 已能映射到核心 `Phase`（含空降、道路行军、DG 清理）；空降阶段现在能进、能结束，空降散落/损失的具体判定仍走 `InsRules` 的已有函数，尚未接入逐单位空降流程。
 
 ## 已实现
 
@@ -113,6 +115,7 @@ scripts/app.gd               # 外壳：接 work/scenario/mode 启动参数，�
 - 空袭：Rostov 苏军仅公共炮击阶段，1 次；目标 3 格内有友军；执行与计数同样在 `WorkBarrageSystem`。
 - INS 炮击：1.10a 的 DG / Kill Roll 已接；同一目标格必须先声明全部射击单位才能结算，黄标 4–6、75/88 5–6（射手选目标）、其他 6；INS 的 Kill Roll 可消灭最后一步；空袭 4/2 按黄标炮击结算。
 - 专规：严寒（大河可跨、沼泽 2MP、德军装甲攻防减半、德军炮击上限掷骰/2 向上取整）、泥泞（双方炮击上限掷骰/2、空袭最多 1、无进击/无突袭、摩托化攻方减半、撤退与推进 1 格）、DG/OOS 效果、补给源边缘、VP 地点与德军满编装甲损失扣分。
+- INS 地形数据库：六幅拼接图 16955×7394 缩到 4096×1786 贴图，逻辑坐标仍按 16955×7394；11006 格、66036 条定向边，`HexGrid` 邻接表 + 像素立方坐标距离，跨图幅移动/战斗不再靠行列推算。5.4 的 69 个单位全部落图，双方 53/16；开局在盟军第 6 回合空降阶段。
 - 罗斯托夫四剧本初设：2.1 68 个在场单位（36/32）+ 36 批 94 个增援；2.2 沿用 2.1 初设、只收第 2–3 回合的增援；2.3 122 个在场单位（61/61）+ 第 7/9/10 回合 12 批增援；2.4 138 个在场单位 + 3 个 Dead Pile 装甲营（计入 VP 损失）。
 - 骰点：2d6 / 1d6 走 `GameState.roll_2d6()` / `roll_d6()`，`load_work(work, scenario, seed)` 的 seed=0 每局重新随机，非 0 复现同一骰序；`tests/test_dice.gd` 用 6 万次取样做卡方检验。
 - 撤回：移动与结束阶段都会压一步快照（`push_undo` / `undo`，深拷贝可变状态，约 0.25 ms/次，栈上限 24）；**任何一次 d6 都会清空撤回栈**，所以掷骰之后一步都退不回去（落子无悔）。换手不清栈：交给对面后、对面还没掷骰之前，仍可以把交出去的阶段收回来（PVE 里就是 AI 半回合没掷骰时）。盘面右下「撤回」按钮，桌面另有 Ctrl+Z。

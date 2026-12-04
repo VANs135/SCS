@@ -235,9 +235,13 @@ func _ready() -> void:
 		_select_hex(start, false)
 		board.focus_hex(start)
 	ai = SimpleAIScript.new()
-	if player_side != "axis" and player_side != "soviet":
-		player_side = "soviet"
-	ai_side = "axis" if player_side == "soviet" else "soviet"
+	var sides: Array = state.profile.side_ids() if state.profile != null else ["axis", "soviet"]
+	if sides.is_empty():
+		sides = ["axis", "soviet"]
+	if not sides.has(player_side):
+		player_side = str(sides[0])
+	ai_side = str(state.profile.opponent(player_side)) if state.profile != null else \
+		("axis" if player_side == "soviet" else "soviet")
 	ai.setup(state, ai_side)
 	_refresh()
 	if _is_pve() and state.active_side == ai_side:
@@ -296,6 +300,9 @@ func _map_centre() -> Vector2:
 
 
 func _hex_point(hx: String) -> Vector2:
+	if state != null and state.hexes.has(hx):
+		var info: Dictionary = state.hexes[hx]
+		return Vector2(float(info.get("cx", 0.0)), float(info.get("cy", 0.0)))
 	var parts := hx.split(".")
 	if parts.size() != 2:
 		return Vector2.ZERO
@@ -1032,17 +1039,31 @@ func _load_turn_markers() -> Dictionary:
 
 func _load_counters() -> Dictionary:
 	var out := {}
-	var dir := DirAccess.open("res://assets/counters")
-	if dir == null:
+	if state == null:
 		return out
-	for f in dir.get_files():
-		if not f.ends_with(".png"):
-			continue
-		var key := f.get_basename()
-		var tex := _load_texture("res://assets/counters/" + f)
-		if tex != null:
-			out[key] = tex
+	var need := {}
+	for uid in state.unit_defs:
+		var def: Dictionary = state.unit_defs[uid]
+		for key in ["image", "back_image"]:
+			var f := str(def.get(key, "")).get_file()
+			if f != "":
+				need[f] = true
+	_scan_counters("res://assets/counters", need, out)
 	return out
+
+
+func _scan_counters(dir_path: String, need: Dictionary, out: Dictionary) -> void:
+	var dir := DirAccess.open(dir_path)
+	if dir == null:
+		return
+	for f in dir.get_files():
+		if not f.ends_with(".png") or not need.has(f):
+			continue
+		var tex := _load_texture(dir_path + "/" + f)
+		if tex != null:
+			out[f.get_basename()] = tex
+	for sub in dir.get_directories():
+		_scan_counters(dir_path + "/" + sub, need, out)
 
 
 func _enemy_at(hx: String) -> bool:
@@ -1426,7 +1447,12 @@ func _track_reinf() -> Dictionary:
 	var out := {}
 	if state == null:
 		return out
-	for r in state.scenario.get("reinforcements", []):
+	var batches = state.scenario.get("reinforcements", [])
+	if not batches is Array:
+		return out
+	for r in batches:
+		if not r is Dictionary:
+			continue
 		var t := int(r.get("turn", 0))
 		var side := str(r.get("side", ""))
 		if side == "german":

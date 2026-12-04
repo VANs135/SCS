@@ -1,0 +1,6 @@
+{
+ "schemaVersion": 1,
+ "workId": "it-never-snows",
+ "note": "入场区 A–L 是印刷在图外的框，尚未逐格标定。先保留空表避免把错误格当作入场区；等 OOA/增援表转批次时再补 anchors/hexes。",
+ "areas": {}
+}

@@ -121,6 +121,7 @@ func load_work(work_id: String, scenario_id: String = "", game_seed: int = 0) ->
 		return false
 	hexes = map_data["hexes"]
 	map = map_data
+	HexGridScript.configure(map_data)
 	tec = tec_data
 	crt = crt_data
 	work = work_data
@@ -288,12 +289,15 @@ func _reset_to_scenario() -> void:
 	if profile != null:
 		profile.on_scenario_start(self)
 
+	var missing_hex := 0
 	for entry in scenario.get("units", []):
 		var uid := str(entry.get("unitId", ""))
 		if not unit_defs.has(uid):
 			continue
 		var hx_raw = entry.get("hex", "")
 		var hx := "" if hx_raw == null else str(hx_raw)
+		if profile != null and hx != "":
+			hx = profile.normalize_hex(hx, hexes)
 		if hx == "" or hx == "<null>" or hx == "null":
 			# Some works list off-map losses in the setup for VP purposes.
 			var off_side := str(entry.get("side", ""))
@@ -305,6 +309,7 @@ func _reset_to_scenario() -> void:
 				})
 			continue
 		if not hexes.has(hx):
+			missing_hex += 1
 			continue
 		var side := str(entry.get("side", profile.default_side()))
 		unit_state[uid] = {
@@ -322,10 +327,15 @@ func _reset_to_scenario() -> void:
 		control[hx] = side
 		_entered_for(side)[hx] = true
 
+	if missing_hex > 0:
+		_log("初设 %d 个单位的格号不在图内，未摆放。" % missing_hex)
 	_begin_turn()
+	var title := str(scenario.get("nameZh", ""))
+	if title == "":
+		title = str(scenario.get("name", ""))
 	_log("剧本 %s《%s》开始：第 %d 回合，天气 %s。" % [
 		str(scenario.get("scenarioId", "")),
-		str(scenario.get("nameZh", scenario.get("name", ""))),
+		title,
 		turn, weather_name()])
 	var air_bits: Array[String] = []
 	var air_sides := sides.duplicate()
@@ -1756,6 +1766,13 @@ func supply_map(side: String) -> Dictionary:
 
 
 func compute_supply(side: String) -> void:
+	if profile != null and not profile.supply_rules_ready():
+		for uid in unit_state:
+			if is_alive(uid) and unit_side(uid) == side:
+				unit_state[uid]["oos"] = false
+		invalidate_zoc()
+		_log("%s 补给：入场区/DZ 尚未标定，跳过断补判定" % side_name(side))
+		return
 	var reachable := supply_map(side)
 	var oos := 0
 	for uid in unit_state:
@@ -1832,11 +1849,17 @@ func vp_summary() -> String:
 		return "进行中"
 	var r := compute_vp()
 	var level := ""
-	for t in scenario.get("victory", {}).get("thresholds", []):
+	var victory = scenario.get("victory", {})
+	var thresholds: Array = victory.get("thresholds", []) if victory is Dictionary else []
+	for t in thresholds:
+		if not t is Dictionary:
+			continue
 		if int(r["vp"]) <= int(t.get("max", 999)):
 			level = str(t.get("text", ""))
 			break
-	var text := "VP %d（%s）" % [r["vp"], "，".join(r["details"])]
+	var text := "VP %d" % r["vp"]
+	if not r["details"].is_empty():
+		text += "（%s）" % "，".join(r["details"])
 	if level != "":
 		text += " → " + level
 	return text

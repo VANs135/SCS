@@ -68,6 +68,7 @@ const BOARD_BG := Color(0.043, 0.035, 0.027)
 const GRID_COLOR := Color(0.08, 0.07, 0.05, 0.20)
 const AXIS_COLOR := Color(0.42, 0.44, 0.35)
 const SOVIET_COLOR := Color(0.63, 0.29, 0.22)
+const ALLIED_COLOR := Color(0.30, 0.45, 0.62)
 const TARGET_COLOR := Color(0.72, 0.26, 0.18)
 
 
@@ -80,7 +81,6 @@ func setup(game_state, texture: Texture2D, counters: Dictionary) -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	clip_contents = true
 	_recalc_fit()
-	focus_hex("47.09")
 
 
 func zoom_in() -> void:
@@ -89,6 +89,12 @@ func zoom_in() -> void:
 
 func zoom_out() -> void:
 	_zoom_at(size * 0.5, 1.0 / 1.18)
+
+
+func _hex_r() -> float:
+	if state != null:
+		return float(state.map.get("meta", {}).get("size_R", 59.7))
+	return 59.7
 
 
 func _logical_size() -> Vector2:
@@ -108,6 +114,7 @@ func _recalc_fit() -> void:
 	if ts.x <= 0 or ts.y <= 0:
 		return
 	_fit_scale = min(size.x / ts.x, size.y / ts.y)
+	_clamp_view()
 	queue_redraw()
 
 
@@ -133,6 +140,7 @@ func focus_hex(hx: String) -> void:
 		return
 	var h = state.hexes[hx]
 	view_center = Vector2(float(h["cx"]), float(h["cy"]))
+	_clamp_view()
 	queue_redraw()
 
 
@@ -381,8 +389,14 @@ func _clamp_view() -> void:
 		return
 	var ts := _logical_size()
 	var half := size * 0.5 / _scale()
-	view_center.x = clampf(view_center.x, half.x * 0.6, ts.x - half.x * 0.6)
-	view_center.y = clampf(view_center.y, half.y * 0.6, ts.y - half.y * 0.6)
+	if ts.x <= half.x * 2.0:
+		view_center.x = ts.x * 0.5
+	else:
+		view_center.x = clampf(view_center.x, half.x, ts.x - half.x)
+	if ts.y <= half.y * 2.0:
+		view_center.y = ts.y * 0.5
+	else:
+		view_center.y = clampf(view_center.y, half.y, ts.y - half.y)
 
 
 ## 点在地图印刷的回合记录轨上时，返回格号 1..N；否则 0。
@@ -423,7 +437,7 @@ func pick_hex(pos: Vector2) -> String:
 
 
 func _draw_wash(hexes: Dictionary, ratio: float, view_rect: Rect2, ring: bool) -> void:
-	var r := 59.7 * _scale() * ratio
+	var r := _hex_r() * _scale() * ratio
 	for hx in hexes:
 		if not state.hexes.has(hx):
 			continue
@@ -438,6 +452,14 @@ func _draw_wash(hexes: Dictionary, ratio: float, view_rect: Rect2, ring: bool) -
 
 
 # ---------------------------------------------------------------- draw
+func _side_color(side: String) -> Color:
+	if side == "german" or side == "axis":
+		return AXIS_COLOR
+	if side == "allied":
+		return ALLIED_COLOR
+	return SOVIET_COLOR
+
+
 func _unit_texture(uid: String) -> Texture2D:
 	var tex: Texture2D = counter_textures.get(uid, null)
 	var img := str(state.unit_def(uid).get("image", "")).get_basename()
@@ -455,7 +477,7 @@ func _unit_texture(uid: String) -> Texture2D:
 func _grid_segments() -> PackedVector2Array:
 	if _grid_built and not _grid_points.is_empty():
 		return _grid_points
-	var local := HexGrid.hex_corners(Vector2.ZERO, 59.7)
+	var local := HexGrid.hex_corners(Vector2.ZERO, _hex_r())
 	var pts := PackedVector2Array()
 	for hx in state.hexes:
 		var h = state.hexes[hx]
@@ -472,7 +494,7 @@ func _grid_segments() -> PackedVector2Array:
 func _draw_range_outline() -> void:
 	if range_hexes.is_empty() or state == null:
 		return
-	var r := 59.7 * _scale()
+	var r := _hex_r() * _scale()
 	for hx in range_hexes:
 		var h = state.hexes.get(hx, {})
 		if h.is_empty():
@@ -515,7 +537,7 @@ func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, size), Color(0.04, 0.03, 0.02, 0.05))
 
 	var view_rect := Rect2(Vector2.ZERO, size).grow(40.0)
-	var r := 59.7 * s
+	var r := _hex_r() * s
 
 	# 视口内的格子：一次筛完给后面所有图层复用。
 	var visible: Array = []
@@ -564,7 +586,11 @@ func _draw() -> void:
 
 	# VP markers.
 	if show_vp:
-		for loc in state.scenario.get("victory", {}).get("locations", []):
+		var victory = state.scenario.get("victory", {})
+		var vp_locs: Array = victory.get("locations", []) if victory is Dictionary else []
+		for loc in vp_locs:
+			if not loc is Dictionary:
+				continue
 			if bool(loc.get("entryOnly", false)):
 				continue
 			for hx in loc.get("hexes", []):
@@ -611,7 +637,7 @@ func _draw() -> void:
 			draw_texture_rect(tex, rect, false)
 		else:
 			draw_rect(rect, Color(0.4, 0.4, 0.4))
-		var side_col := AXIS_COLOR if state.unit_side(top) == "axis" else SOVIET_COLOR
+		var side_col := _side_color(state.unit_side(top))
 		draw_rect(rect, side_col, false, maxf(1.0, r * 0.06))
 		if bool(state.unit_state[top].get("step_loss", false)):
 			# Back-side art is missing for many counters; mark reduced units explicitly.

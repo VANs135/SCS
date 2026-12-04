@@ -42,6 +42,8 @@ static func entry(work_id: String) -> Dictionary:
 		"has_map": has_map,
 		"playable": has_map and not scenarios.is_empty(),
 		"map_image": profile.map_image,
+		"defaultScenario": profile.default_scenario_id,
+		"sides": profile.side_ids(),
 		"scenario_ids": names,
 		"scenarios": scenarios,
 	}

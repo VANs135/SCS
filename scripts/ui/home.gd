@@ -157,6 +157,17 @@ func _work_by_id(id: String) -> Dictionary:
 	return {}
 
 
+## The side page is shared by both works, but their ids differ. Keep the
+## familiar Soviet/Axis choice and translate it to the work's own ids.
+func _resolve_player_side(work: String, picked: String) -> String:
+	var ids: Array = _work_by_id(work).get("sides", [])
+	if ids.is_empty() or ids.has(picked):
+		return picked
+	var pairs := {"axis": "german", "soviet": "allied", "german": "axis", "allied": "soviet"}
+	var mapped := str(pairs.get(picked, ""))
+	return mapped if ids.has(mapped) else picked
+
+
 func _has_work() -> bool:
 	return not _work_by_id(work_id).is_empty()
 
@@ -333,8 +344,8 @@ func _choose_mode(group: String, mode: String) -> void:
 func _render_side() -> void:
 	_header("选择阵营", "solo" if mode_group == "solo" else "multi")
 	_hint("你执一方，AI 执另一方")
-	_side_card(Vector2(56, 92), "苏军", "你指挥苏军，AI 打德军", "★", "soviet", false)
-	_side_card(Vector2(456, 92), "德军", "你指挥德军，AI 打苏军", "✚", "axis", false)
+	_side_card(Vector2(56, 92), "盟军 / 苏军", "你指挥盟军（罗斯托夫为苏军），AI 打德军", "★", "soviet", false)
+	_side_card(Vector2(456, 92), "德军 / 轴心", "你指挥德军，AI 打盟军（罗斯托夫为苏军）", "✚", "axis", false)
 	_add(page_root, _label("选好阵营后进入作品与剧本选择", 8, C_DIM),
 		Vector2(10, 392), Vector2(400, 14))
 
@@ -443,8 +454,15 @@ func _select_work(id: String) -> void:
 		return
 	work_id = id
 	var scens: Array = w.get("scenarios", [])
-	selected_scenario = ""
-	if not scens.is_empty():
+	selected_scenario = str(w.get("defaultScenario", ""))
+	if selected_scenario == "" and not scens.is_empty():
+		selected_scenario = str((scens[0] as Dictionary).get("id", ""))
+	var known := false
+	for s in scens:
+		if str((s as Dictionary).get("id", "")) == selected_scenario:
+			known = true
+			break
+	if not known and not scens.is_empty():
 		selected_scenario = str((scens[0] as Dictionary).get("id", ""))
 	page = "scenarios"
 	_render()
@@ -875,8 +893,10 @@ func _start_game(work: String, sid: String) -> void:
 	app.scenario_id = sid
 	app.game_mode = mode_name
 	if mode_name.contains("PVE"):
-		app.player_side = player_side
-		app.ai_side = "axis" if player_side == "soviet" else "soviet"
+		app.player_side = _resolve_player_side(work, player_side)
+		# The shell sets ai_side from the work profile; the two works use
+		# different side ids (axis/soviet vs german/allied).
+		app.ai_side = ""
 	add_child(app)
 	app.exit_to_menu.connect(_on_back_to_menu)
 	page_root.visible = false

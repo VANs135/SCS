@@ -42,6 +42,13 @@ func scenario_path(scenario_id: String) -> String:
 	return "scenario_%s.json" % scenario_id.replace(".", "_")
 
 
+## Scenario hex notation is a work-layer detail. Rostov uses `col.row`
+## directly; INS prints `A47.14` and its map DB uses `A.47.14` / `E_Bot.20.17`.
+## The core asks the work before placing a unit, and skips an unknown id.
+func normalize_hex(raw: String, _hexes: Dictionary) -> String:
+	return raw
+
+
 func _read_json(path: String) -> Dictionary:
 	var f := FileAccess.open(path, FileAccess.READ)
 	if f == null:
@@ -222,6 +229,12 @@ func dg_can_exploit() -> bool:
 
 func supply_sources(_hexes: Dictionary, _side: String) -> Array:
 	return []
+
+
+## A work with no calibrated entry areas/DZ cannot answer trace supply yet.
+## The core uses this to avoid marking every unit Out of Supply by accident.
+func supply_rules_ready() -> bool:
+	return true
 
 
 ## River hexside cost. The base is weather-neutral: bridges free, minor

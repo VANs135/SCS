@@ -33,7 +33,8 @@ func _run() -> void:
 	check("rostov is playable", rostov.get("playable"), true)
 	check("rostov ships four scenarios", (rostov.get("scenarios", []) as Array).size(), 4)
 	var ins: Dictionary = home._work_by_id("it-never-snows")
-	check("ins is gated by the missing map", ins.get("playable"), false)
+	check("ins is playable with the terrain map", ins.get("playable"), true)
+	check("ins ships twelve scenarios", (ins.get("scenarios", []) as Array).size(), 12)
 
 	home._goto("solo")
 	check("solo page opens", home.page, "solo")
@@ -57,12 +58,20 @@ func _run() -> void:
 	home.mode_group = "solo"
 
 	home._select_work("it-never-snows")
-	check("unplayable work does not open scenarios", home.page, "works")
+	check("INS opens its scenario picker", home.page, "scenarios")
+	check("INS work id recorded", home.work_id, "it-never-snows")
+	check("INS defaults to 5.4", home.selected_scenario, "5.4")
+	check("INS maps the Soviet seat to allied",
+		home._resolve_player_side("it-never-snows", "soviet"), "allied")
+	check("INS maps the Axis seat to german",
+		home._resolve_player_side("it-never-snows", "axis"), "german")
+	check("Rostov keeps the Axis seat",
+		home._resolve_player_side("rostov-41", "axis"), "axis")
 
 	home._select_work("rostov-41")
 	check("playable work opens scenarios", home.page, "scenarios")
 	check("work id recorded", home.work_id, "rostov-41")
-	check("first scenario is preselected", home.selected_scenario, "2.1")
+	check("profile default is preselected", home.selected_scenario, "2.4")
 	var rostov_scens: Array = home._work_by_id("rostov-41").get("scenarios", [])
 	var ids: Array = []
 	for s in rostov_scens:

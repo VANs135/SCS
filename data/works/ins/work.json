@@ -5,8 +5,8 @@
  "series": "SCS",
  "seriesVersion": "1.8",
  "rulesVersion": "1.1",
- "dataVersion": "2026-12-04",
- "status": "data-partial-map-missing",
+ "dataVersion": "2026-12-05",
+ "status": "map-ready-setup-partial",
  "scenarios": [
   "5.1",
   "5.2",
@@ -21,7 +21,7 @@
   "5.11",
   "5.12"
  ],
- "notes": "单位、5.1–5.12 剧本、TEC/CRT 已导入；地图与精确初设坐标未到位，暂不可开局。",
+ "notes": "单位、5.1–5.12 剧本、TEC/CRT、地图与六幅格边数据库已接入；5.4 双方 69 个单位可落图并开局。入场区 A–L、5.x 增援批次与 within 半径初设仍待补。",
  "unitCount": 686,
  "scenarioCount": 12,
  "ooaGermanRows": 39,

@@ -192,7 +192,7 @@ func _add_counter_thumb(h: HBoxContainer, uid: String, side: String, selected: b
 		badge.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		badge.add_theme_font_size_override("font_size", 9)
 		badge.add_theme_color_override("font_color", Color(0.97, 0.91, 0.80))
-		var bs := _style(C_SOVIET if side == "soviet" else C_AXIS, Color(0.72, 0.56, 0.35), 3)
+		var bs := _style(C_SOVIET if side == "soviet" or side == "allied" else C_AXIS, Color(0.72, 0.56, 0.35), 3)
 		bs.content_margin_left = 2
 		bs.content_margin_right = 2
 		badge.add_theme_stylebox_override("normal", bs)

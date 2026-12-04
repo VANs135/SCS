@@ -5,7 +5,7 @@
  "workId": "it-never-snows",
  "name": "Sept 18 Foothold Campaign Start",
  "nameZh": "",
- "status": "data-only-map-pending",
+ "status": "map-ready-setup-partial",
  "seriesVersion": "1.8",
  "rulesVersion": "1.1",
  "firstTurn": 2,

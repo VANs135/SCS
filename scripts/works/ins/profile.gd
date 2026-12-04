@@ -4,8 +4,8 @@ extends WorkProfile
 ## It Never Snows v1.1 profile (SCS 1.8).
 ##
 ## Scope: special rules plus the imported units/scenarios/TEC/CRT data layer.
-## The map is still missing, so the work remains data-only and cannot start a
-## scenario; table lookups are real but there is no hex grid to apply them to.
+## The terrain database and 4096-wide stitched map are connected; scenario
+## setup can start, while entry areas/DZ and reinforcement batches remain partial.
 
 const WORK_ID := "it-never-snows"
 const RULES_SCRIPT = preload("res://scripts/works/ins/rules.gd")
@@ -16,10 +16,65 @@ var rules: InsRules
 func _init() -> void:
 	work_id = WORK_ID
 	data_dir = "res://data/works/ins/"
-	default_scenario_id = "5.1" if FileAccess.file_exists(data_dir + "map.json") else ""
+	# 5.1 is the campaign opening but its airborne drop still lives in
+	# pendingSetup; 5.4 is the first scenario with both sides placed on the map.
+	default_scenario_id = "5.4" if FileAccess.file_exists(data_dir + "map.json") else ""
+	map_image = "res://assets/map/ins.png"
 	rules = RULES_SCRIPT.new()
 	rules.load_all()
 	load_work(data_dir)
+
+
+## INS scenario files print hexes as `A47.14` / `E20.17`, while the terrain DB
+## keys every hex as `panel.col.row` and splits E at the stitch seam. Normalise
+## before the core places a unit; unknown ids stay unchanged and are skipped.
+func normalize_hex(raw: String, hexes: Dictionary) -> String:
+	var s := raw.strip_edges()
+	if s == "" or s == "null" or s == "<null>":
+		return ""
+	if hexes.has(s):
+		return s
+	var parts := s.split(".")
+	if parts.size() != 2:
+		return s
+	var head := parts[0]
+	var row := parts[1]
+	if row.is_valid_int():
+		row = str(int(row))
+	if head.length() < 2:
+		return s
+	var panel := head.substr(0, 1)
+	var col := head.substr(1)
+	if not col.is_valid_int():
+		return s
+	col = str(int(col))
+	if panel == "E":
+		for p in ["E_Top", "E_Bot"]:
+			var cand := "%s.%s.%s" % [p, col, row]
+			if hexes.has(cand):
+				return cand
+		var e_panel := "E_Bot" if int(row) <= 16 else "E_Top"
+		var e_near := _nearest_panel_hex(e_panel, int(col), int(row), hexes)
+		return e_near if e_near != "" else s
+	var cand2 := "%s.%s.%s" % [panel, col, row]
+	if hexes.has(cand2):
+		return cand2
+	# A printed edge hex may fall just outside the scanned sheet (B16.35 is one
+	# such case); use the nearest in-sheet hex instead of dropping the unit.
+	return _nearest_panel_hex(panel, int(col), int(row), hexes)
+
+
+## Search outward one ring at a time inside the same panel.
+func _nearest_panel_hex(panel: String, col: int, row: int, hexes: Dictionary) -> String:
+	for radius in range(1, 4):
+		for dc in range(-radius, radius + 1):
+			for dr in range(-radius, radius + 1):
+				if abs(dc) + abs(dr) != radius:
+					continue
+				var cand := "%s.%d.%d" % [panel, col + dc, row + dr]
+				if hexes.has(cand):
+					return cand
+	return ""
 
 
 func rules_ready() -> bool:
@@ -135,31 +190,36 @@ func overrun_attacker_half(terrain: String, tec: Dictionary) -> bool:
 	return InsTables.attacker_half(terrain, tec)
 
 
-## INS TEC: River +2 MP (not a major/minor split); Sea Line prohibited unless
-## along a road/rail; full-hex bridge and ordinary bridge are free.
+## INS TEC: River +2 MP (not a major/minor split); Sea Line is prohibited
+## without a road/rail, passable along one; any bridge is free.
 func edge_cost(kind: String, _weather_name: String) -> float:
 	var k := kind.to_lower()
-	if k == "" or k.contains("bridge"):
+	if k == "":
 		return 0.0
-	if k.contains("sea"):
-		return IMPASSABLE
+	if k.contains("bridge"):
+		return 0.0
+	var has_road := k.contains("road") or k.contains("railroad")
+	if k.contains("sea_line") or k.contains("sea"):
+		return 0.0 if has_road else IMPASSABLE
 	if k.contains("river"):
 		return 2.0
 	return 0.0
 
 
 ## INS APP9: attacking across a River hexside halves the attacker; Sea Line is
-## prohibited except via a bridge/road crossing (road handling still map-pending).
+## prohibited except via a bridge/road crossing.
 func can_attack_across_edge(kind: String, _weather_name: String) -> bool:
 	var k := kind.to_lower()
-	if k.contains("sea") and not k.contains("bridge"):
+	if (k.contains("sea_line") or k.contains("sea")) and not k.contains("bridge") \
+			and not k.contains("road") and not k.contains("railroad"):
 		return false
 	return true
 
 
 func attack_across_edge_multiplier(kind: String, _weather_name: String) -> float:
 	var k := kind.to_lower()
-	if k.contains("sea") and not k.contains("bridge"):
+	if (k.contains("sea_line") or k.contains("sea")) and not k.contains("bridge") \
+			and not k.contains("road") and not k.contains("railroad"):
 		return 0.0
 	if k.contains("river") and not k.contains("bridge"):
 		return 0.5
@@ -260,6 +320,13 @@ func dg_can_exploit() -> bool:
 func supply_sources(_hexes: Dictionary, _side: String) -> Array:
 	# Entry Areas A-L and DZ/LZ locations are map data; not connected yet.
 	return []
+
+
+## Until the printed entry areas and division DZ/LZ are calibrated, marking
+## every unit OOS would be worse than skipping the check. Keep the state clean
+## and let the supply phase report the missing data instead.
+func supply_rules_ready() -> bool:
+	return false
 
 
 func is_reconstructable(_unit_def: Dictionary) -> bool:

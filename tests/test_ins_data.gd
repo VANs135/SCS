@@ -78,7 +78,7 @@ func _init() -> void:
 	check("5.1 pending setup kept", scenarios["5.1"].get("pendingSetup", []).size(), 23)
 	check("5.8 first player german", scenarios["5.8"].get("initiative", ""), "german")
 	check("5.4 duplicate refs flagged", scenarios["5.4"].get("duplicateSetupRefs", []).size() > 0, true)
-	check("all scenarios data-only", scenarios.values().all(func(s): return str(s.get("status", "")) == "data-only-map-pending"), true)
+	check("all scenarios map-ready", scenarios.values().all(func(s): return str(s.get("status", "")) == "map-ready-setup-partial"), true)
 	check("scenario turns ordered", scenarios.values().all(func(s): return int(s.get("firstTurn", 0)) <= int(s.get("lastTurn", 0))), true)
 
 	var tec := _read_json("res://data/works/ins/tec.json")
@@ -114,7 +114,7 @@ func _init() -> void:
 	check("ooa no count mismatch", ooa.get("countMismatch", []).size(), 0)
 
 	var work := _read_json("res://data/works/ins/work.json")
-	check("work status", work.get("status", ""), "data-partial-map-missing")
+	check("work status", work.get("status", ""), "map-ready-setup-partial")
 	check("work scenarios", work.get("scenarios", []).size(), 12)
 	check("work unit count", int(work.get("unitCount", 0)), 686)
 
