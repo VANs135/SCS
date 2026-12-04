@@ -5,15 +5,14 @@ extends RefCounted
 ## The core owns the SCS 1.8 common flow: turn/phase, ZOC, movement, stacking,
 ## combat, retreat, advance, exploitation, supply and control.
 ##
-## v0 still hosts the Rostov/INS special systems (barrage, air strike, DG,
-## weather) in this file because the UI and tests use them. They are NOT
-## SCS 1.8 rules; the profile supplies their values and decisions. Moving those
-## systems out to scripts/works/<work>/ is tracked as debt. Reconstruction and
-## VP are already work-layer hooks.
+## Barrage and air strikes are work special rules, not SCS 1.8. Their execution
+## lives in WorkBarrageSystem; GameState only delegates and provides generic
+## unit/hex helpers. Weather, DG, reconstruction and VP remain profile hooks.
 
 const HexGridScript = preload("res://scripts/core/hexgrid.gd")
 const WorkRegistryScript = preload("res://scripts/core/work_registry.gd")
 const SeriesRulesScript = preload("res://scripts/core/series_rules.gd")
+const BarrageSystemScript = preload("res://scripts/works/barrage_system.gd")
 const INF := 1.0e9
 const DEFAULT_STACK_LIMIT := 0
 
@@ -72,14 +71,9 @@ var entered: Dictionary = {}          # side -> {hex: true}
 var eliminated: Array = []            # {side, id, name, class, steps, artillery, recon}
 var log_lines: Array[String] = []
 
-var barrage_counts: Dictionary = {}   # hex -> artillery barrages this phase
-var air_used: int = 0
+var barrage = null                  # WorkBarrageSystem; work special rules
 var overrun_targets: Dictionary = {}  # hex -> true this phase
 var overrun_stacks: Dictionary = {}   # stack key -> true this phase
-var air_strikes: Dictionary = {}      # side -> strikes available this turn
-var artillery_cap: Dictionary = {}    # side -> barrage cap this turn
-var barrages_turn: Dictionary = {}    # side -> barrages fired this turn
-var air_targets_used: Dictionary = {}
 var rng := RandomNumberGenerator.new()
 
 var _zoc_cache: Dictionary = {}
@@ -164,22 +158,13 @@ func _reset_to_scenario() -> void:
 	eliminated.clear()
 	log_lines.clear()
 	unit_state.clear()
-	barrage_counts.clear()
+	if barrage == null:
+		barrage = BarrageSystemScript.new()
+	barrage.reset_scenario(self)
 	overrun_targets.clear()
 	overrun_stacks.clear()
 	if profile != null:
 		profile.on_scenario_start(self)
-	air_used = 0
-
-	air_strikes.clear()
-	var air = scenario.get("airStrikes", {})
-	for side in sides:
-		air_strikes[side] = int(air.get(side, 0))
-	artillery_cap.clear()
-	barrages_turn.clear()
-	for side in sides:
-		artillery_cap[side] = 0
-		barrages_turn[side] = 0
 
 	for entry in scenario.get("units", []):
 		var uid := str(entry.get("unitId", ""))
@@ -225,7 +210,7 @@ func _reset_to_scenario() -> void:
 	air_sides.erase(first_side)
 	air_sides.push_front(first_side)
 	for side in air_sides:
-		air_bits.append("%s空袭 %d" % [side_name(str(side)), int(air_strikes.get(side, 0))])
+		air_bits.append("%s空袭 %d" % [side_name(str(side)), int(barrage.air_available.get(str(side), 0))])
 	_log("先手：%s；%s。" % [side_name(first_side), "，".join(air_bits)])
 	_auto_skip_reinforcement()
 
@@ -249,20 +234,14 @@ func _auto_skip_reinforcement() -> void:
 
 func _begin_turn() -> void:
 	phase = Phase.REINFORCEMENT
-	barrage_counts.clear()
+	if barrage == null:
+		barrage = BarrageSystemScript.new()
+		barrage.reset_scenario(self)
+	barrage.begin_turn(self)
 	overrun_targets.clear()
 	overrun_stacks.clear()
-	air_used = 0
-	air_targets_used.clear()
-	for side in profile.side_ids():
-		barrages_turn[side] = 0
 	_zoc_cache.clear()
 	_supply_cache.clear()
-	for side in profile.side_ids():
-		var roll := 0
-		if profile.artillery_cap_roll_needed(side, weather):
-			roll = rng.randi_range(1, 6)
-		artillery_cap[side] = profile.artillery_cap(side, weather, roll)
 	for uid in unit_state:
 		unit_state[uid]["barraged_turn"] = -1
 		unit_state[uid]["mp_spent"] = 0.0
@@ -294,7 +273,8 @@ func begin_phase() -> void:
 			if unit_def(uid)["side"] == active_side:
 				unit_state[uid]["attacked"] = false
 	elif phase == Phase.BARRAGE or phase == Phase.PRE_BARRAGE:
-		barrage_counts.clear()
+		if barrage != null:
+			barrage.begin_phase(self)
 	elif phase == Phase.SUPPLY:
 		compute_supply(active_side)
 	elif phase == Phase.DG_REMOVAL or phase == Phase.CLEANUP:
@@ -1059,14 +1039,6 @@ func apply_loss(ids: Array, count: int, kind: String) -> void:
 			_log("%s 减损（剩 %d 步）" % [unit_name(pick), 1])
 
 
-func barrage_step_loss(hx: String) -> void:
-	for uid in hex_units(hx):
-		if unit_steps(uid) > 1 and not bool(unit_state[uid].get("step_loss", false)):
-			unit_state[uid]["step_loss"] = true
-			_log("炮击使 %s 减损" % unit_name(uid))
-			return
-
-
 func eliminate_unit(uid: String) -> void:
 	if not is_alive(uid):
 		return
@@ -1282,124 +1254,34 @@ func resolve_overrun(uid: String, target_hx: String) -> Dictionary:
 
 
 # ---------------------------------------------------------------- barrage
+# SCS 1.8 has no barrage or air-strike system. These are thin delegates; the
+# work service owns validation, counters and execution order.
 func barrage_targets(uid: String) -> Array:
-	var out: Array = []
-	if not is_artillery(uid) or is_oos(uid):
-		return out
-	if effective_barrage(uid) <= 0:
-		return out
-	var st = unit_state[uid]
-	if int(st.get("barraged_turn", -1)) == turn:
-		return out
-	if not profile.barrage_phases(active_side).has(phase_key()):
-		return out
-	if int(barrages_turn.get(active_side, 0)) >= int(artillery_cap.get(active_side, 999)):
-		return out
-	var from := str(st["hex"])
-	var rng_hexes := int(unit_def(uid).get("range", 0))
-	for hx in hexes:
-		if int(barrage_counts.get(hx, 0)) >= profile.barrage_max_per_target():
-			continue
-		if HexGridScript.distance(from, hx) > rng_hexes:
-			continue
-		if enemy_units_at(hx, unit_side(uid)).is_empty():
-			continue
-		if is_enemy_zoc(from, unit_side(uid)) and HexGridScript.distance(from, hx) > 1:
-			continue
-		var has_spotter := false
-		for nb in HexGridScript.neighbors(hx):
-			if not hex_units_side(nb, unit_side(uid)).is_empty():
-				has_spotter = true
-				break
-		if has_spotter:
-			out.append(hx)
-	return out
+	return barrage.barrage_targets(self, uid) if barrage != null else []
 
 
 func resolve_barrage(uid: String, target_hx: String) -> Dictionary:
-	if not barrage_targets(uid).has(target_hx):
-		return {"ok": false, "reason": "目标无效"}
-	var rating := effective_barrage(uid)
-	var roll := rng.randi_range(1, 6)
-	var mod := terrain_barrage_mod(target_hx)
-	var result: Dictionary = profile.barrage_result(unit_def(uid), rating, roll, mod)
-	var modified := int(result.get("modified", roll + mod))
-	var dg := bool(result.get("dg", false))
-	var step := bool(result.get("step", false))
-	if dg:
-		for x in enemy_units_at(target_hx, unit_side(uid)):
-			unit_state[x]["dg"] = true
-	if step:
-		barrage_step_loss(target_hx)
-	unit_state[uid]["barraged_turn"] = turn
-	barrage_counts[target_hx] = int(barrage_counts.get(target_hx, 0)) + 1
-	var side := unit_side(uid)
-	barrages_turn[side] = int(barrages_turn.get(side, 0)) + 1
-	_log("炮击 %s：%s 射 %d，骰 %d+%d=%d → %s%s" % [
-		target_hx, unit_name(uid), rating, roll, mod, modified,
-		("DG" if dg else "无效果"), (" + 减损" if step else "")])
-	return {"ok": true, "roll": roll, "mod": mod, "modified": modified, "rating": rating, "dg": dg, "step": step}
-
-
-func _friendly_within(hx: String, side: String, radius: int) -> bool:
-	var seen := {hx: true}
-	var frontier: Array = [hx]
-	for depth in radius:
-		var nxt: Array = []
-		for cur in frontier:
-			for nb in HexGridScript.neighbors(cur):
-				if seen.has(nb) or not hexes.has(nb):
-					continue
-				if not hex_units_side(nb, side).is_empty():
-					return true
-				seen[nb] = true
-				nxt.append(nb)
-		frontier = nxt
-	return false
+	if barrage == null:
+		return {"ok": false, "reason": "无炮击系统"}
+	return barrage.resolve_barrage(self, uid, target_hx)
 
 
 func air_targets(side: String) -> Array:
-	var out: Array = []
-	var available := int(air_strikes.get(side, 0))
-	var limit := profile.air_strike_limit(side, weather)
-	if air_used >= mini(available, limit):
-		return out
-	if not profile.air_strike_phases(side).has(phase_key()):
-		return out
-	for hx in hexes:
-		if air_targets_used.has(hx):
-			continue
-		if enemy_units_at(hx, side).is_empty():
-			continue
-		if not profile.air_strike_allowed(side, hx):
-			continue
-		if profile.air_strike_requires_spotter(side):
-			if not _friendly_within(hx, side, profile.air_strike_spotter_radius(side)):
-				continue
-		out.append(hx)
-	return out
+	return barrage.air_targets(self, side) if barrage != null else []
 
 
 func resolve_air_strike(side: String, target_hx: String) -> Dictionary:
-	if not air_targets(side).has(target_hx):
-		return {"ok": false, "reason": "目标无效"}
-	var rating := profile.air_strike_rating(side)
-	var roll := rng.randi_range(1, 6)
-	var mod := terrain_barrage_mod(target_hx)
-	var result: Dictionary = profile.air_strike_result(side, rating, roll, mod)
-	var modified := int(result.get("modified", roll + mod))
-	var dg := bool(result.get("dg", false))
-	var step := bool(result.get("step", false))
-	if dg:
-		for x in enemy_units_at(target_hx, side):
-			unit_state[x]["dg"] = true
-	if step:
-		barrage_step_loss(target_hx)
-	air_used += 1
-	air_targets_used[target_hx] = true
-	_log("空袭 %s：骰 %d+%d=%d → %s%s" % [target_hx, roll, mod, modified,
-		("DG" if dg else "无效果"), (" + 减损" if step else "")])
-	return {"ok": true, "roll": roll, "mod": mod, "modified": modified, "rating": rating, "dg": dg, "step": step}
+	if barrage == null:
+		return {"ok": false, "reason": "无空袭系统"}
+	return barrage.resolve_air_strike(self, side, target_hx)
+
+
+func air_remaining(side: String) -> int:
+	return barrage.air_remaining(self, side) if barrage != null else 0
+
+
+func artillery_cap_for(side: String) -> int:
+	return barrage.artillery_cap_for(side) if barrage != null else 0
 
 
 # ---------------------------------------------------------------- supply / cleanup

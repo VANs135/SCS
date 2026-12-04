@@ -170,6 +170,12 @@ func air_strike_limit(_side: String, weather_name: String) -> int:
 	return 1 if weather_name == "mud" else 999
 
 
+## ROS-1.6: a barrage needs a friendly unit adjacent to the target; the firing
+## artillery can spot for itself when the target is adjacent to it.
+func barrage_requires_spotter(_side: String) -> bool:
+	return true
+
+
 ## ROS-1.6: the work's barrage table is the SCS-style rating-2 model.
 func _rating_minus_two(rating: int, roll: int, mod: int) -> Dictionary:
 	var modified := roll + mod

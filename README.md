@@ -26,6 +26,7 @@ scripts/core/hexgrid.gd      # 平顶 odd-q 几何，格号/邻格/距离/环
 scripts/core/series_rules.gd # SCS 1.8 通规常量：ZOC/突袭/取整/阶段骨架/结果种类
 scripts/core/game_state.gd   # SCS 1.8：回合/阶段/ZOC/移动/堆叠/突袭/战斗/损失/撤退/推进/进击/补给/格控
 scripts/works/work_profile.gd # 作品层契约（不是通规）：侧别、阶段序、表格与专规开关
+scripts/works/barrage_system.gd # 炮击/空袭作品层执行器：计数、目标门禁、掷骰与效果
 scripts/core/work_registry.gd # workId → profile
 scripts/works/rostov/profile.gd  # 罗斯托夫专规：堆叠、天气、空袭值、补给源边缘、重建
 scripts/works/rostov/tables.gd   # 作品表格接口：TEC 移动、战斗左移、炮击地形修正
@@ -51,7 +52,7 @@ scripts/app.gd               # 外壳：数据加载、装配、行动流
 - 已结构化：堆叠 4（全格桥 1、Entry Area A 豁免、舟桥单位不占堆叠）、仅 Exploit 单位可突袭、突袭固定 2MP 且忽略目标地形、DG/OOS 效果、空袭 4/2 与 10/5 上限、空降点数/散落/损失、道路行军 12 格上限、渡口 4 单位、工兵架桥 4–6、德军增援偏移 3 个入场区、XXX Corps 补给 5 格与胜利条件。
 - 仍然缺：INS 地图（`map.json`）、Entry Area A–L / DZ/LZ 精确格、部分 `within` 半径初设的落点。`InsProfile` 在 `map.json` 不存在时故意不设默认剧本；不能把当前工程当作可玩的 INS。
 - 规则查询入口：`InsRules`；表格入口：`InsTables`；作品钩子入口：`InsProfile`；`GameState` 通过作品层 `WorkProfile` 取侧别、阶段序、堆叠、TEC、空袭、补给、OOS、突袭、天气修正与损失 VP 等差异。
-- 分层纪律：SCS 1.8 通规只有流程、ZOC、移动、堆叠、增援、突袭、战斗、损失、撤退、推进、进击、补给、格控。炮击、空袭、DG、天气、重建、VP 是 ROS/INS 专规；`WorkProfile` 基类不再提供这些规则的默认值，当前 v0 仍由 `GameState` 承载执行流，后续下沉到 `scripts/works/<work>/`。
+- 分层纪律：SCS 1.8 通规只有流程、ZOC、移动、堆叠、增援、突袭、战斗、损失、撤退、推进、进击、补给、格控。炮击、空袭、DG、天气、重建、VP 是 ROS/INS 专规；`WorkProfile` 基类不再提供这些规则的默认值。炮击/空袭的计数与执行流已下沉到 `WorkBarrageSystem`，`GameState` 只保留委托接口；DG/天气/重建/VP 仍按 profile 钩子逐步下沉。
 - INS 的 `phaseOrder` 已能映射到核心 `Phase`（含空降、道路行军、DG 清理）；但空降/道路行军的执行流程仍等地图与单位数据。
 
 ## 已实现
@@ -62,8 +63,8 @@ scripts/app.gd               # 外壳：数据加载、装配、行动流
 - Rostov 堆叠 3；超堆叠按作品规则处理（Rostov 1.2a 整堆 DG；SCS 4.0a 默认消灭超额单位）。
 - 战斗：2d6 CRT、标准取整攻防比、TEC 地形左移、河流/桥梁攻方减半、先结算防御方、A/D/r 结果、步损分配、整堆撤退、战后推进。
 - 突袭：TEC `overrun` 列判定（Open 可、Road/Track/Railroad `ot`、Hills/City/Swamp/Village 不可）、目标格地形进入花费≤2MP、另付 2MP、阶段开始不在 EZOC、整堆每阶段一次、目标每阶段一次、结算后移动结束。
-- 炮击：炮兵射程/观察员、每炮每回合一次、每目标每阶段最多 3 次、TEC 炮击修正、DG 炮兵按半值、减损、最后一步不被炮击消灭。
-- 空袭：Rostov 苏军仅公共炮击阶段，1 次；目标 3 格内有友军。
+- 炮击：炮兵射程/观察员、每炮每回合一次、每目标每阶段最多 3 次、TEC 炮击修正、DG 炮兵按半值、减损、最后一步不被炮击消灭；执行与计数在 `WorkBarrageSystem`。
+- 空袭：Rostov 苏军仅公共炮击阶段，1 次；目标 3 格内有友军；执行与计数同样在 `WorkBarrageSystem`。
 - 专规：严寒（大河可跨、沼泽 2MP、德军装甲攻防减半、德军炮击上限掷骰/2 向上取整）、泥泞（双方炮击上限掷骰/2、空袭最多 1、无进击/无突袭、摩托化攻方减半、撤退与推进 1 格）、DG/OOS 效果、补给源边缘、VP 地点与德军满编装甲损失扣分。
 - 罗斯托夫 2.4 初设 138 个在场单位 + 3 个 Dead Pile 装甲营（计入 VP 损失）。
 
@@ -94,6 +95,7 @@ python E:\Project_SCS\SCS\tools\import_ins_data.py
 
 ```powershell
 E:\godot\Godot_v4.7.2-stable_win64_console.exe --headless --path E:\Project_SCS\SCS --script res://tests/test_core.gd
+E:\godot\Godot_v4.7.2-stable_win64_console.exe --headless --path E:\Project_SCS\SCS --script res://tests/test_barrage_system.gd
 E:\godot\Godot_v4.7.2-stable_win64_console.exe --headless --path E:\Project_SCS\SCS --script res://tests/test_play.gd
 E:\godot\Godot_v4.7.2-stable_win64_console.exe --headless --path E:\Project_SCS\SCS --script res://tests/test_turn.gd
 E:\godot\Godot_v4.7.2-stable_win64_console.exe --headless --path E:\Project_SCS\SCS --script res://tests/test_rules.gd

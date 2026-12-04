@@ -164,6 +164,10 @@ func barrage_max_per_target() -> int:
 	return 0
 
 
+func barrage_requires_spotter(_side: String) -> bool:
+	return false
+
+
 func barrage_declaration_required() -> bool:
 	return false
 

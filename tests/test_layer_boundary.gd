@@ -42,6 +42,7 @@ func _init() -> void:
 	check("base has no air rating", base.air_strike_rating("x"), 0)
 	check("base has no spotter rule", base.air_strike_requires_spotter("x"), false)
 	check("base has no barrage target cap", base.barrage_max_per_target(), 0)
+	check("base has no barrage spotter", base.barrage_requires_spotter("x"), false)
 	check("base has no artillery cap", base.artillery_cap("x", "clear", 0), 0)
 	check("base has no air limit", base.air_strike_limit("x", "clear"), 0)
 	var neutral: Dictionary = base.barrage_result({}, 4, 1, 0)
@@ -71,6 +72,7 @@ func _init() -> void:
 	check("rostov air spotter", r.air_strike_requires_spotter("soviet"), true)
 	check("rostov air spotter radius", r.air_strike_spotter_radius("soviet"), 3)
 	check("rostov barrage cap", r.barrage_max_per_target(), 3)
+	check("rostov barrage spotter", r.barrage_requires_spotter("soviet"), true)
 	check("rostov overstack is DG", r.overstack_effect("end"), "dg")
 	check("rostov DG is half", [
 		r.dg_attack_multiplier(), r.dg_defense_multiplier(),
@@ -93,6 +95,7 @@ func _init() -> void:
 	check("ins air phase", i.air_strike_phases("allied"), ["barrage"])
 	check("ins allied air max", i.air_strike_limit("allied", "clear"), 10)
 	check("ins german air max", i.air_strike_limit("german", "clear"), 5)
+	check("ins barrage spotter", i.barrage_requires_spotter("allied"), true)
 	check("ins end overstack", i.overstack_effect("end"), "destroy")
 	check("ins retreat overstack", i.overstack_effect("retreat"), "dg")
 	check("ins DG is half", [

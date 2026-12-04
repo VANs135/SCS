@@ -139,6 +139,12 @@ func barrage_max_per_target() -> int:
 	return rules.barrage_max_per_target() if rules != null else 0
 
 
+## INS-1.9/1.10: no LOS, but a friendly unit must be adjacent to the target;
+## artillery can self-spot an adjacent target.
+func barrage_requires_spotter(_side: String) -> bool:
+	return true
+
+
 func barrage_declaration_required() -> bool:
 	return true
 

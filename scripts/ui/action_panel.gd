@@ -126,8 +126,8 @@ func refresh() -> void:
 		state.turn, int(state.scenario.get("lastTurn", 14)),
 		state.side_name(state.active_side), state.phase_name(), state.weather_name()]
 	status += "\n空袭 剩余 %d · 炮击上限 %d · VP %d" % [
-		maxi(0, int(state.air_strikes.get(state.active_side, 0)) - state.air_used),
-		int(state.artillery_cap.get(state.active_side, 999)),
+		state.air_remaining(state.active_side),
+		state.artillery_cap_for(state.active_side),
 		int(state.compute_vp()["vp"])]
 	status_label.text = status
 
