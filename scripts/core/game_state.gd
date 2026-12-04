@@ -1018,6 +1018,28 @@ func defense_strength(hx: String) -> float:
 	return v
 
 
+func preview_combat(target_hx: String, attacker_ids: Array) -> Dictionary:
+	## Non-mutating preflight for UI: same attack/defense/odds inputs as
+	## resolve_combat, without consuming attacks or rolling dice.
+	if attacker_ids.is_empty() or not hexes.has(target_hx):
+		return {}
+	var atk := 0.0
+	for uid in attacker_ids:
+		if not unit_state.has(uid):
+			continue
+		atk += attack_strength(uid, target_hx)
+	var def := defense_strength(target_hx)
+	var col := attack_column(atk, def)
+	return {
+		"attack": atk,
+		"defense": def,
+		"odds": str(col["odds"]),
+		"column": int(col["index"]),
+		"shift": defender_shift(target_hx),
+		"auto": bool(col["auto"]),
+	}
+
+
 func resolve_combat(target_hx: String, attacker_ids: Array, is_overrun: bool = false) -> Dictionary:
 	if attacker_ids.is_empty():
 		return {"ok": false, "reason": "没有攻击单位"}

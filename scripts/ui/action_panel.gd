@@ -178,12 +178,12 @@ func _unit_row(uid: String, selected: bool, disabled: bool = false) -> void:
 		stats += "  ·  OOS"
 	v.add_child(_label(stats, 8, C_DIM if disabled else C_MUTED))
 	var mark := Label.new()
-	mark.text = "✓" if selected else "○"
+	mark.text = "→" if barrage_target != "" else ("✓" if selected else "○")
 	mark.custom_minimum_size = Vector2(18, 28)
 	mark.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	mark.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	mark.add_theme_font_size_override("font_size", 12)
-	mark.add_theme_color_override("font_color", C_AMBER if selected else C_DIM)
+	mark.add_theme_color_override("font_color", C_AMBER if selected or barrage_target != "" else C_DIM)
 	h.add_child(mark)
 	for child in b.find_children("*", "Control", true, false):
 		(child as Control).mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -202,34 +202,8 @@ func _rebuild() -> void:
 	var h = state.hexes.get(selected_hex, {})
 	var terrain := "/".join(state.terrain_names(selected_hex))
 	_header("堆叠 · %d" % selected_units.size(), "%s · %s" % [selected_hex, terrain])
-	if selected_units.size() > 1:
-		var tab := HBoxContainer.new()
-		tab.add_theme_constant_override("separation", 8)
-		content.add_child(tab)
-		var n := _label("%d 个单位 · 整堆选中" % selected_units.size(), 8, C_AMBER, "bold")
-		tab.add_child(n)
-
-	if not stack_expanded and selected_units.size() > 1:
-		var strip := HBoxContainer.new()
-		strip.add_theme_constant_override("separation", 4)
-		content.add_child(strip)
-		for uid in selected_units:
-			var l := Label.new()
-			l.text = "%d-%d" % [state.printed_attack(uid), state.printed_defense(uid)]
-			l.custom_minimum_size = Vector2(34, 26)
-			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-			l.add_theme_font_size_override("font_size", 8)
-			l.add_theme_color_override("font_color", Color(0.96, 0.90, 0.80))
-			var bs := _style(C_SOVIET if state.unit_side(uid) == "soviet" else C_AXIS,
-				Color(0.57, 0.43, 0.26), 3)
-			bs.content_margin_left = 2
-			bs.content_margin_right = 2
-			l.add_theme_stylebox_override("normal", bs)
-			strip.add_child(l)
-	else:
-		for uid in selected_units:
-			_unit_row(uid, selected_units.has(uid), false)
+	for uid in selected_units:
+		_unit_row(uid, selected_units.has(uid), false)
 	reset_size()
 
 

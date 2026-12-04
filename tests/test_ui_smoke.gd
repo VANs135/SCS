@@ -25,6 +25,14 @@ func _has_action_button(node: Node) -> bool:
 	return false
 
 
+func _unit_rows(panel) -> int:
+	var n := 0
+	for c in panel.content.get_children():
+		if c is PanelContainer:
+			n += 1
+	return n
+
+
 func _run() -> void:
 	var packed = load("res://main.tscn")
 	var app = packed.instantiate()
@@ -40,6 +48,13 @@ func _run() -> void:
 	check("stack keeps all units selected", app.selected_units.size(), 3)
 	check("expanded panel visible", app.panel.visible, true)
 	check("no action buttons in stack panel", _has_action_button(app.panel), false)
+	check("stack panel lists all units", _unit_rows(app.panel), 3)
+
+	app.state.phase = GameState.Phase.COMBAT
+	app.state.active_side = "soviet"
+	app._select_hex("46.07", false)
+	check("combat preview has targets", app._combat_previews.size() > 0, true)
+	check("bottom bar shows combat odds", app.odds_label.text.contains("目标胜算"), true)
 
 	app.state.phase = GameState.Phase.MOVEMENT
 	app.state.active_side = "soviet"
@@ -71,10 +86,12 @@ func _run() -> void:
 
 	app._start_air_mode()
 	check("air chip enters air mode", app._air_mode, true)
+	check("air mode banner visible", app.mode_banner.visible, true)
 	check("air targets available", app._air_targets.size() > 0, true)
 	if not app._air_targets.is_empty():
 		app._on_hex_clicked(str(app._air_targets[0]))
 		check("air strike resolves without button", app._air_mode, false)
+		check("air mode banner hides", app.mode_banner.visible, false)
 		check("air result dialog shown", app.dialog.visible, true)
 
 	if fails == 0:

@@ -10,6 +10,8 @@ var panel: ActionPanel
 
 var top_bar: PanelContainer
 var bottom_bar: PanelContainer
+var mode_banner: PanelContainer
+var mode_banner_label: Label
 var title_label: Label
 var turn_label: Label
 var vp_label: Label
@@ -20,6 +22,7 @@ var air_chip_label: Label
 var barrage_chip_label: Label
 var bottom_status: Label
 var bottom_sub: Label
+var odds_label: Label
 var zoom_label: Label
 var end_button: Button
 
@@ -41,6 +44,7 @@ var _combat_targets: Array = []
 var _overrun_targets: Array = []
 var _air_targets: Array = []
 var _air_mode := false
+var _combat_previews: Dictionary = {}
 
 
 func _ready() -> void:
@@ -52,6 +56,7 @@ func _ready() -> void:
 
 	_build_board()
 	_build_top_bar()
+	_build_mode_banner()
 	_build_panel()
 	_build_bottom_bar()
 	_build_dialog()
@@ -180,6 +185,48 @@ func _top_style() -> StyleBoxFlat:
 	return s
 
 
+func _build_mode_banner() -> void:
+	mode_banner = PanelContainer.new()
+	mode_banner.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
+	mode_banner.position = Vector2(283, 40)
+	mode_banner.size = Vector2(330, 26)
+	var s := StyleBoxFlat.new()
+	s.bg_color = Color(0.20, 0.14, 0.28, 0.98)
+	s.border_width_left = 1
+	s.border_width_right = 1
+	s.border_width_top = 1
+	s.border_width_bottom = 1
+	s.border_color = Color(0.68, 0.50, 0.88, 1.0)
+	s.corner_radius_top_left = 4
+	s.corner_radius_top_right = 4
+	s.corner_radius_bottom_left = 4
+	s.corner_radius_bottom_right = 4
+	s.content_margin_left = 8
+	s.content_margin_right = 4
+	s.content_margin_top = 2
+	s.content_margin_bottom = 2
+	mode_banner.add_theme_stylebox_override("panel", s)
+	mode_banner.visible = false
+	mode_banner.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(mode_banner)
+
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 4)
+	mode_banner.add_child(h)
+	mode_banner_label = _label("空袭模式 · 点击紫色目标", 9, Color(0.96, 0.90, 1.0))
+	mode_banner_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	h.add_child(mode_banner_label)
+	var close := Button.new()
+	close.text = "×"
+	close.focus_mode = Control.FOCUS_NONE
+	close.flat = true
+	close.custom_minimum_size = Vector2(20, 20)
+	close.add_theme_font_size_override("font_size", 13)
+	close.add_theme_color_override("font_color", Color(0.80, 0.74, 0.88))
+	close.pressed.connect(_exit_air_mode)
+	h.add_child(close)
+
+
 func _build_panel() -> void:
 	panel = ActionPanel.new()
 	panel.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
@@ -207,9 +254,15 @@ func _build_bottom_bar() -> void:
 	h.add_child(bottom_status)
 
 	bottom_sub = _label("", 8, Color(0.60, 0.55, 0.46))
-	bottom_sub.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bottom_sub.custom_minimum_size = Vector2(200, 0)
 	bottom_sub.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	h.add_child(bottom_sub)
+
+	odds_label = _label("", 8, Color(0.96, 0.78, 0.34))
+	odds_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	odds_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	odds_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	h.add_child(odds_label)
 
 	var zoom_out := Button.new()
 	zoom_out.text = "−"
@@ -377,12 +430,21 @@ func _on_hex_double_clicked(hx: String) -> void:
 func _on_air_chip_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
 		if _air_mode:
-			_air_mode = false
-			_air_targets.clear()
-			_select_hex("", false)
-			_refresh()
+			_exit_air_mode()
 			return
 		_start_air_mode()
+
+
+func _exit_air_mode() -> void:
+	if not _air_mode:
+		return
+	_air_mode = false
+	_air_targets.clear()
+	mode = "normal"
+	board.mode = "normal"
+	board.clear_selection_highlights()
+	board.queue_redraw()
+	_refresh()
 
 
 func _start_air_mode() -> void:
@@ -395,6 +457,7 @@ func _start_air_mode() -> void:
 	_air_mode = true
 	_air_targets = targets
 	mode = "air"
+	_combat_previews.clear()
 	barrage_target = ""
 	barrage_candidates.clear()
 	barrage_unit = ""
@@ -433,6 +496,7 @@ func _primary_unit(ids: Array, preferred: String = "") -> String:
 func _select_hex(hx: String, expand: bool) -> void:
 	_air_mode = false
 	_air_targets.clear()
+	_combat_previews.clear()
 	barrage_target = ""
 	barrage_candidates.clear()
 	barrage_unit = ""
@@ -450,14 +514,15 @@ func _select_hex(hx: String, expand: bool) -> void:
 	board.clear_selection_highlights()
 	board.queue_redraw()
 	panel.visible = not ids.is_empty()
-	_refresh()
 	_update_action_context()
+	_refresh()
 
 
 func _select_barrage_target(hx: String) -> void:
 	barrage_target = hx
 	barrage_candidates = state.barrage_units_for_target(hx, state.active_side)
 	barrage_unit = ""
+	_combat_previews.clear()
 	selected_hex = hx
 	selected_units.clear()
 	selected_unit = ""
@@ -528,6 +593,7 @@ func _update_action_context() -> void:
 	_movement_targets.clear()
 	_combat_targets.clear()
 	_overrun_targets.clear()
+	_combat_previews.clear()
 	mode = "normal"
 	board.mode = "normal"
 	if state == null or selected_unit == "" \
@@ -551,9 +617,14 @@ func _update_action_context() -> void:
 	elif state.phase == GameState.Phase.COMBAT:
 		for uid in _selected_ids():
 			for hx in state.combat_targets_for(uid):
-				if not _combat_targets.has(hx):
-					_combat_targets.append(hx)
-					highlights[hx] = Color(0.80, 0.24, 0.14, 0.50)
+				if _combat_targets.has(hx):
+					continue
+				_combat_targets.append(hx)
+				highlights[hx] = Color(0.80, 0.24, 0.14, 0.50)
+				var preview: Dictionary = state.preview_combat(
+					hx, state.attackers_for(hx, state.active_side))
+				if not preview.is_empty():
+					_combat_previews[hx] = preview
 		mode = "combat"
 	board.set_highlights(highlights)
 	board.mode = mode
@@ -623,6 +694,7 @@ func _end_mode() -> void:
 	_movement_targets.clear()
 	_combat_targets.clear()
 	_overrun_targets.clear()
+	_combat_previews.clear()
 	barrage_target = ""
 	barrage_candidates.clear()
 	barrage_unit = ""
@@ -638,6 +710,18 @@ func _end_mode() -> void:
 func _update_zoom() -> void:
 	if zoom_label != null and board != null:
 		zoom_label.text = "%d%%" % int(round(board.zoom * 100.0))
+
+
+func _odds_text(p: Dictionary) -> String:
+	var txt := str(p.get("odds", ""))
+	if txt == "小于 1:3":
+		txt = "A<1:3"
+	elif txt.begins_with("自动"):
+		txt = "A1"
+	var shift := int(p.get("shift", 0))
+	if shift != 0 and not bool(p.get("auto", false)):
+		txt += " %+d" % shift
+	return txt
 
 
 func _refresh() -> void:
@@ -664,6 +748,8 @@ func _refresh() -> void:
 	var cap := state.artillery_cap_for(state.active_side)
 	barrage_chip_label.text = "炮击 ∞" if cap >= 999 else "炮击 %d" % cap
 	bottom_status.text = state.phase_name()
+	if mode_banner != null:
+		mode_banner.visible = _air_mode
 	board.selected_hex = "" if barrage_target != "" else selected_hex
 	board.selected_units = selected_units.duplicate()
 	board.selected_unit = selected_unit
@@ -679,6 +765,13 @@ func _refresh() -> void:
 		panel.visible = false
 	var side := state.side_name(state.active_side)
 	bottom_sub.text = "%s · %s · %s" % [side, state.weather_name(), selected_hex]
+	if _combat_previews.is_empty():
+		odds_label.text = ""
+	else:
+		var parts: Array[String] = []
+		for hx in _combat_previews:
+			parts.append("%s %s" % [str(hx), _odds_text(_combat_previews[hx])])
+		odds_label.text = "目标胜算  " + "  ·  ".join(parts)
 	end_button.disabled = state.game_over
 	_update_zoom()
 
