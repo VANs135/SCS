@@ -1,0 +1,157 @@
+{
+ "schemaVersion": 1,
+ "workId": "it-never-snows",
+ "name": "It Never Snows",
+ "nameZh": "不下雪",
+ "series": "SCS",
+ "seriesVersion": "1.8",
+ "rulesVersion": "1.1",
+ "scope": "special-rules-only",
+ "phaseOrder": {
+  "allied": [
+   "reinforcement",
+   "airDrop",
+   "roadMarch",
+   "barrage",
+   "movement",
+   "combat",
+   "exploitation",
+   "supply",
+   "dgRemoval"
+  ],
+  "german": [
+   "reinforcement",
+   "roadMarch",
+   "barrage",
+   "movement",
+   "combat",
+   "exploitation",
+   "supply",
+   "dgRemoval"
+  ]
+ },
+ "stacking": {
+  "default": 4,
+  "fullHexBridge": 1,
+  "entryAreaAExempt": true,
+  "emplacedBridgingExempt": true,
+  "overstackAtEndOfMovement": "destroy",
+  "overstackAtEndOfExploitation": "destroy",
+  "overstackAfterRetreat": "dg",
+  "overrunFromOverstack": false
+ },
+ "overrun": {
+  "requiresExploitCapable": true,
+  "costMp": 2,
+  "ignoreTargetTerrainCost": true,
+  "applyTerrainCombatEffect": true,
+  "polderAttackerHalf": true,
+  "maxPerStackPerPhase": 1,
+  "maxPerTargetPerPhase": 1
+ },
+ "dg": {
+  "attack": 0.5,
+  "defense": 0.5,
+  "movement": 0.5,
+  "barrage": 0.5,
+  "zoc": false,
+  "exploit": false,
+  "roadMarch": false,
+  "engineering": false
+ },
+ "oos": {
+  "attack": 0.0,
+  "defense": 0.5,
+  "movement": 0.5,
+  "barrage": "ammo_only",
+  "zoc": false,
+  "exploit": false,
+  "roadMarch": false
+ },
+ "barrage": {
+  "onePerUnitPerTurn": true,
+  "declareAllTargetsBeforeResolve": true,
+  "maxPerTarget": null,
+  "rawOneAlwaysDg": true,
+  "artilleryHasZoc": false,
+  "artilleryCanAttack": false,
+  "yellowAmmoRequired": true,
+  "kill": {
+   "yellowOrAir": {
+    "success": [4, 5, 6],
+    "chooser": "target"
+   },
+   "gun75or88": {
+    "success": [5, 6],
+    "chooser": "firing"
+   },
+   "other": {
+    "success": [6],
+    "chooser": "target"
+   }
+  }
+ },
+ "airStrike": {
+  "allied": {
+   "dice": 2,
+   "max": 10,
+   "rating": 4,
+   "region": "south_of_waal"
+  },
+  "german": {
+   "dice": 1,
+   "max": 5,
+   "rating": 2,
+   "region": "north_of_waal"
+  },
+  "requiresSpotter": false,
+  "usesAmmo": false
+ },
+ "airDrop": {
+  "turns": "1_and_am",
+  "unitScatter": "1d6_div_2_floor",
+  "gliderAdjustHex": 1,
+  "ammoScatter": "2d6",
+  "polderNoMoveOnLanding": true,
+  "roadMarchMaxHexes": 12,
+  "lossRoll": "1d6_le_terrain_level"
+ },
+ "roadMarch": {
+  "requiresRoad": true,
+  "excludeRailroad": true,
+  "noDg": true,
+  "noOos": true,
+  "mustStartUnstacked": true,
+  "entryAreaStackException": true,
+  "minEnemyDistanceHexes": 3,
+  "cannotEnterAdjacentEnemy": true,
+  "cannotCrossPreparedBridge": true,
+  "cannotTestBridge": true,
+  "maxHexesIfAirDropped": 12,
+  "stopAdjacentSeaLine": true
+ },
+ "engineers": {
+  "mustBeginMovementPhaseAdjacent": true,
+  "mustNotDg": true,
+  "ferryCapacityPerTurn": 4,
+  "bridgeSuccessRolls": [4, 5, 6],
+  "bridgeFailureRolls": [1, 2, 3]
+ },
+ "supply": {
+  "germanAreas": ["west", "north", "east"],
+  "alliedAirborne": "division_dz_lz",
+  "xxxCorpsMaxHexesToRoad": 5,
+  "xxxCorpsNoLightBridge": true,
+  "xxxCorpsNoFerry": true,
+  "xxxCorpsNoPreparedBridge": true,
+  "airborneCanUseFerry": true
+ },
+ "reinforcement": {
+  "germanEntryShiftMaxAreas": 3,
+  "germanCannotShiftToAreaA": true
+ },
+ "victory": {
+  "allied": "xxx_corps_supply_trace_to_arnhem_last_allied_supply_phase",
+  "otherwise": "german"
+ }
+}

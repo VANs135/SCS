@@ -24,8 +24,12 @@ SCS 1.8 通规内核 + 《Rostov '41》专规的第一个可运行切片。工�
 ```
 scripts/core/hexgrid.gd      # 平顶 odd-q 几何，格号/邻格/距离/环
 scripts/core/game_state.gd   # SCS 1.8：回合/阶段/ZOC/移动/堆叠/突袭/战斗/损失/撤退/推进/进击/补给/格控/VP
-scripts/works/rostov/profile.gd  # 罗斯托夫专规：堆叠、天气、空袭值、补给源边缘
+scripts/core/work_profile.gd # 作品 Profile 契约：核心只问作品差异，不认作品名
+scripts/core/work_registry.gd # workId → profile
+scripts/works/rostov/profile.gd  # 罗斯托夫专规：堆叠、天气、空袭值、补给源边缘、重建
 scripts/works/rostov/tables.gd   # 作品表格接口：TEC 移动、战斗左移、炮击地形修正
+scripts/works/ins/profile.gd     # 不下雪专规钩子（规则已接，数据未接）
+scripts/works/ins/rules.gd       # 不下雪专规查询：条款/勘误/空降/道路行军/工兵/胜利
 scripts/ui/board.gd          # 盘面绘制、缩放/平移、命中测试
 scripts/ui/action_panel.gd   # 行动面板、战报、按钮门禁
 scripts/app.gd               # 外壳：数据加载、装配、行动流
@@ -35,7 +39,15 @@ scripts/app.gd               # 外壳：数据加载、装配、行动流
 
 - `data/series/scs-1.8.json`：只放通规常量（ZOC +2MP、突袭 2MP、标准取整、结果种类）。
 - `data/works/rostov/`：单位、地图、TEC、CRT、剧本、作品元数据。**表格归作品**，core 不写列名/地形名/表值。
-- 源数据库：`E:\Project_SCS\Rostov_41\数据库`；导入脚本 `tools/import_ros.py`。
+- `data/works/ins/`：仅 `work.json`、`profile.json`、`rules.json`（1.0–4.0 与规则附录）；**没有单位、地图、TEC/CRT、剧本**。
+- 源数据库：`E:\Project_SCS\Rostov_41\数据库`、`E:\Project_SCS\It_Never_Snows\数据库`；导入脚本 `tools/import_ros.py`、`tools/import_ins_rules.py`。
+
+## 不下雪专规接入（rules-only）
+
+- 已接：`INS-1.0–1.17`、`INS-2.0–2.5`、`INS-3.0–3.3`、`INS-4.0`，以及 `APP3–APP6`、`APP8–APP11`；16 条勘误一并入库。
+- 已结构化：堆叠 4（全格桥 1、Entry Area A 豁免、舟桥单位不占堆叠）、仅 Exploit 单位可突袭、突袭固定 2MP 且忽略目标地形、DG/OOS 效果、空袭 4/2 与 10/5 上限、空降点数/散落/损失、道路行军 12 格上限、渡口 4 单位、工兵架桥 4–6、德军增援偏移 3 个入场区、XXX Corps 补给 5 格与胜利条件。
+- 未接：INS 的单位、地图、TEC/CRT、5.x 剧本、空降 DZ/LZ 格位、Entry Area A–L 精确格。`InsProfile` 的表格查询暂返回中性值，不能把当前工程当作可玩的 INS。
+- 规则查询入口：`InsRules`；作品钩子入口：`InsProfile`；`GameState` 已改为通过 `WorkProfile` 取堆叠、TEC、空袭、补给、OOS、突袭等差异。
 
 ## 已实现
 
@@ -67,9 +79,10 @@ scripts/app.gd               # 外壳：数据加载、装配、行动流
 
 ```powershell
 python E:\Project_SCS\SCS\tools\import_ros.py
+python E:\Project_SCS\SCS\tools\import_ins_rules.py
 ```
 
-脚本会重建 `data/works/rostov/*.json`、复制地图和 209 张算子图。地形 pass 约几十秒。
+`import_ros.py` 会重建 `data/works/rostov/*.json`、复制地图和 209 张算子图。地形 pass 约几十秒。`import_ins_rules.py` 只重建 `data/works/ins/rules.json`，不碰单位、地图、TEC/CRT 或剧本。
 
 ## 测试
 
@@ -81,4 +94,5 @@ E:\godot\Godot_v4.7.2-stable_win64_console.exe --headless --path E:\Project_SCS\
 E:\godot\Godot_v4.7.2-stable_win64_console.exe --headless --path E:\Project_SCS\SCS --script res://tests/test_tables.gd
 E:\godot\Godot_v4.7.2-stable_win64_console.exe --headless --path E:\Project_SCS\SCS --script res://tests/test_steps.gd
 E:\godot\Godot_v4.7.2-stable_win64_console.exe --headless --path E:\Project_SCS\SCS --script res://tests/test_overrun_rules.gd
+E:\godot\Godot_v4.7.2-stable_win64_console.exe --headless --path E:\Project_SCS\SCS --script res://tests/test_ins_rules.gd
 ```

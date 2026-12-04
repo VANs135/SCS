@@ -1,0 +1,12 @@
+{
+ "workId": "it-never-snows",
+ "name": "It Never Snows",
+ "nameZh": "不下雪",
+ "series": "SCS",
+ "seriesVersion": "1.8",
+ "rulesVersion": "1.1",
+ "dataVersion": "2026-12-04",
+ "status": "rules-only",
+ "scenarios": [],
+ "notes": "专规已接入；单位、地图、剧本与初设数据待补。"
+}

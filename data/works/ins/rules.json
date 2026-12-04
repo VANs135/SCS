@@ -1,0 +1,1386 @@
+{
+ "schemaVersion": 1,
+ "workId": "it-never-snows",
+ "meta": {
+  "title": "It Never Snows",
+  "title_en": "Standard Combat Series #15: It Never Snows",
+  "version": "1.1",
+  "designer": "Dean Essig",
+  "research": [
+   "Carl Fung",
+   "Hans Korting"
+  ],
+  "publisher": "The Gamers, Inc. / Multi-Man Publishing, Inc.",
+  "copyright": "©2012",
+  "scope": "本作专属规则，与通规冲突时以本作规则为准",
+  "includes": "5.1–5.8 剧本（另见剧本库）",
+  "source_pdf": "INS_Rules_v1.1.pdf",
+  "sha256": "9b95b037ebf461262618b96ddb270b842bd75e18e09ac4a0e08b9277b75c373a",
+  "clause_count": 61,
+  "text_chars": 77017,
+  "schema": "ins-rule-db/1",
+  "extract_note": "正文取自 PDF 文本层，仅还原折行，未改写原文",
+  "source_sha256": "4bf687de1fabf0d0e7ec0b10593b7d534ee338882dad7eeccf8d80ecb27be555",
+  "source_clause_count": 73,
+  "errata_count": 16,
+  "import_scope": "专规 1.0-4.0 与规则附录 APP3-APP6、APP8-APP11；不含 5.x 剧本、APP1/APP2 到场表、APP7 缩写，也不含单位/地图/剧本数据"
+ },
+ "scope": "专规 1.0-4.0 与规则附录 APP3-APP6、APP8-APP11；不含 5.x 剧本、APP1/APP2 到场表、APP7 缩写，也不含单位/地图/剧本数据",
+ "clauses": [
+  {
+   "id": "INS-1.0",
+   "no": "1.0",
+   "kind": "rule",
+   "level": 1,
+   "parent": null,
+   "chapter": "1.0",
+   "title": "General Rules",
+   "title_en": "",
+   "page_first": 1,
+   "page_last": 1,
+   "text": "",
+   "paragraphs": [],
+   "cross_refs": []
+  },
+  {
+   "id": "INS-1.1",
+   "no": "1.1",
+   "kind": "rule",
+   "level": 2,
+   "parent": "1.0",
+   "chapter": "1.0",
+   "title": "Turn Sequence",
+   "title_en": "",
+   "page_first": 1,
+   "page_last": 1,
+   "text": "Allied Player Turn\n\n• Reinforcements\n\n-Roll for Air Strikes, two dice, max 10\n\n• Air Drops (Turn 1 and AM turns only)\n\n• Road March\n\n• Barrage -Conduct Barrages -Remove any unused Air Strikes\n\n• Movement\n\n• Combat\n\n• Exploitation\n\n• Supply Phase\n\n• Allied DG Removal\n\nGerman Player Turn\n\n• Reinforcements\n\n-Roll for German Artillery Ammo. -Roll for Air Strikes, one die, max 5.\n\n• Road March\n\n• Barrage -Conduct Barrages -Remove any unused Air Strikes\n\n• Movement\n\n• Combat\n\n• Exploitation\n\n• Supply Phase\n\n• German DG Removal",
+   "paragraphs": [
+    "Allied Player Turn",
+    "• Reinforcements",
+    "-Roll for Air Strikes, two dice, max 10",
+    "• Air Drops (Turn 1 and AM turns only)",
+    "• Road March",
+    "• Barrage -Conduct Barrages -Remove any unused Air Strikes",
+    "• Movement",
+    "• Combat",
+    "• Exploitation",
+    "• Supply Phase",
+    "• Allied DG Removal",
+    "German Player Turn",
+    "• Reinforcements",
+    "-Roll for German Artillery Ammo. -Roll for Air Strikes, one die, max 5.",
+    "• Road March",
+    "• Barrage -Conduct Barrages -Remove any unused Air Strikes",
+    "• Movement",
+    "• Combat",
+    "• Exploitation",
+    "• Supply Phase",
+    "• German DG Removal"
+   ],
+   "cross_refs": []
+  },
+  {
+   "id": "INS-1.2",
+   "no": "1.2",
+   "kind": "rule",
+   "level": 2,
+   "parent": "1.0",
+   "chapter": "1.0",
+   "title": "Scale",
+   "title_en": "",
+   "page_first": 1,
+   "page_last": 1,
+   "text": "Each turn is 1/2 a day. Each hex is approximately 600 meters. Ground units represent platoons and companies. Some artillery units are shown as battalions.",
+   "paragraphs": [
+    "Each turn is 1/2 a day. Each hex is approximately 600 meters. Ground units represent platoons and companies. Some artillery units are shown as battalions."
+   ],
+   "cross_refs": []
+  },
+  {
+   "id": "INS-1.3",
+   "no": "1.3",
+   "kind": "rule",
+   "level": 2,
+   "parent": "1.0",
+   "chapter": "1.0",
+   "title": "Terrain",
+   "title_en": "",
+   "page_first": 1,
+   "page_last": 1,
+   "text": "",
+   "paragraphs": [],
+   "cross_refs": []
+  },
+  {
+   "id": "INS-1.3a",
+   "no": "1.3a",
+   "kind": "rule",
+   "level": 3,
+   "parent": "1.3",
+   "chapter": "1.0",
+   "title": "Multiple Terrain Types.",
+   "title_en": "",
+   "page_first": 1,
+   "page_last": 1,
+   "text": "Some hexes have more than one terrain type within them. In those cases, use only the one …\n\n…(for Movement) Use the type with the highest MP cost, but remember roads and railroads negate other terrain features for units using them.\n\n…(for Combat) Use the single terrain most advantageous to the defender. If both hex and hexside features apply to a Combat, their effects are cumulative.\n\n…(for Barrage) Use the modifier that is best for the target except that the “no modifier” value does not trump a negative modifier.\n\n…(for Air Drop) Use the terrain in the hex with the worst Terrain Level for the dropping unit.",
+   "paragraphs": [
+    "Some hexes have more than one terrain type within them. In those cases, use only the one …",
+    "…(for Movement) Use the type with the highest MP cost, but remember roads and railroads negate other terrain features for units using them.",
+    "…(for Combat) Use the single terrain most advantageous to the defender. If both hex and hexside features apply to a Combat, their effects are cumulative.",
+    "…(for Barrage) Use the modifier that is best for the target except that the “no modifier” value does not trump a negative modifier.",
+    "…(for Air Drop) Use the terrain in the hex with the worst Terrain Level for the dropping unit."
+   ],
+   "cross_refs": []
+  },
+  {
+   "id": "INS-1.3b",
+   "no": "1.3b",
+   "kind": "rule",
+   "level": 3,
+   "parent": "1.3",
+   "chapter": "1.0",
+   "title": "Railroads.",
+   "title_en": "",
+   "page_first": 1,
+   "page_last": 1,
+   "text": "For all purposes, Railroads are not considered to be “roads” for uses that prescribe needing “roads.”",
+   "paragraphs": [
+    "For all purposes, Railroads are not considered to be “roads” for uses that prescribe needing “roads.”"
+   ],
+   "cross_refs": []
+  },
+  {
+   "id": "INS-1.4",
+   "no": "1.4",
+   "kind": "rule",
+   "level": 2,
+   "parent": "1.0",
+   "chapter": "1.0",
+   "title": "Counter Colors",
+   "title_en": "",
+   "page_first": 1,
+   "page_last": 1,
+   "text": "German units are: Grey: Wehrmacht, Light Grey: Reichsarbeitsdienstleute (RAD), Black: SS, Light Blue: Luftwaffe, and Dark Blue: Kriegsmarine.\n\nAllied units are: Light Red: Gds Arm, Khaki: 43rd Inf, Brown: XXX Corps, Orange: Dutch, Dark Red: Polish, Red: 1st Abn, Green: 82nd Abn, and Olive: 101st Abn. Reduced units have a light colored boundary around the counter to help identify them as such.",
+   "paragraphs": [
+    "German units are: Grey: Wehrmacht, Light Grey: Reichsarbeitsdienstleute (RAD), Black: SS, Light Blue: Luftwaffe, and Dark Blue: Kriegsmarine.",
+    "Allied units are: Light Red: Gds Arm, Khaki: 43rd Inf, Brown: XXX Corps, Orange: Dutch, Dark Red: Polish, Red: 1st Abn, Green: 82nd Abn, and Olive: 101st Abn. Reduced units have a light colored boundary around the counter to help identify them as such."
+   ],
+   "cross_refs": []
+  },
+  {
+   "id": "INS-1.5",
+   "no": "1.5",
+   "kind": "rule",
+   "level": 2,
+   "parent": "1.0",
+   "chapter": "1.0",
+   "title": "Stacking",
+   "title_en": "",
+   "page_first": 1,
+   "page_last": 1,
+   "text": "The stacking limit is generally four units.\n\nExceptions: -Full Hex Bridge hexes have a stacking limit of one, which is also enforced when units are moving. -Allied units in Entry Area A are exempt from stacking limits. -Bridging units do not count for stacking while the bridge is emplaced.\n\nAt the end of a player’s Movement or Exploitation Phase, destroy friendly units that exceed the stacking limit. The owning player determines which units in the overstacked hex are to be eliminated. A hex that becomes overstacked at the end of a retreat is immediately Disorganized (1.7). Overruns cannot not be made from an overstacked hex.",
+   "paragraphs": [
+    "The stacking limit is generally four units.",
+    "Exceptions: -Full Hex Bridge hexes have a stacking limit of one, which is also enforced when units are moving. -Allied units in Entry Area A are exempt from stacking limits. -Bridging units do not count for stacking while the bridge is emplaced.",
+    "At the end of a player’s Movement or Exploitation Phase, destroy friendly units that exceed the stacking limit. The owning player determines which units in the overstacked hex are to be eliminated. A hex that becomes overstacked at the end of a retreat is immediately Disorganized (1.7). Overruns cannot not be made from an overstacked hex."
+   ],
+   "cross_refs": [
+    "1.7"
+   ]
+  },
+  {
+   "id": "INS-1.6",
+   "no": "1.6",
+   "kind": "rule",
+   "level": 2,
+   "parent": "1.0",
+   "chapter": "1.0",
+   "title": "Special Unit Rules",
+   "title_en": "",
+   "page_first": 1,
+   "page_last": 1,
+   "text": "",
+   "paragraphs": [],
+   "cross_refs": []
+  },
+  {
+   "id": "INS-1.6a",
+   "no": "1.6a",
+   "kind": "rule",
+   "level": 3,
+   "parent": "1.6",
+   "chapter": "1.0",
+   "title": "Exploit-Capable Units.",
+   "title_en": "",
+   "page_first": 1,
+   "page_last": 1,
+   "text": "Yellow coded units are Exploit Capable. Only Exploit Capable units can overrun.",
+   "paragraphs": [
+    "Yellow coded units are Exploit Capable. Only Exploit Capable units can overrun."
+   ],
+   "cross_refs": []
+  },
+  {
+   "id": "INS-1.6b",
+   "no": "1.6b",
+   "kind": "rule",
+   "level": 3,
+   "parent": "1.6",
+   "chapter": "1.0",
+   "title": "Units with a Movement Allowance of “Na”.",
+   "title_en": "",
+   "page_first": 1,
+   "page_last": 1,
+   "text": "Units with a Movement Allowance (MA) of “Na” cannot Road March or move and are destroyed if forced to retreat. Since they cannot move using regular movement, units with an MA of “Na” (or zero) do not exert a ZOC.",
+   "paragraphs": [
+    "Units with a Movement Allowance (MA) of “Na” cannot Road March or move and are destroyed if forced to retreat. Since they cannot move using regular movement, units with an MA of “Na” (or zero) do not exert a ZOC."
+   ],
+   "cross_refs": []
+  },
+  {
+   "id": "INS-1.6c",
+   "no": "1.6c",
+   "kind": "rule",
+   "level": 3,
+   "parent": "1.6",
+   "chapter": "1.0",
+   "title": "Pioneers.",
+   "title_en": "",
+   "page_first": 1,
+   "page_last": 1,
+   "text": "German Pioneer units are considered to be “Engineers” for any rule specifying that unit type.",
+   "paragraphs": [
+    "German Pioneer units are considered to be “Engineers” for any rule specifying that unit type."
+   ],
+   "cross_refs": []
+  },
+  {
+   "id": "INS-1.7",
+   "no": "1.7",
+   "kind": "rule",
+   "level": 2,
+   "parent": "1.0",
+   "chapter": "1.0",
+   "title": "Disorganized Units (DG)",
+   "title_en": "",
+   "page_first": 1,
+   "page_last": 1,
+   "text": "Units can become DG because of barrage fire or as a result of an overstack at the end of a retreat. DG units suffer the following penalties:\n\n• Their attack, barrage, defense and movement ratings are halved.\n\n• They lose Exploit Capability.\n\n• They have no ZOC.\n\n• They cannot Road March.\n\n• They cannot perform engineering functions (1.15a).\n\nDG markers are removed from friendly stacks during a player’s DG Removal Phase.",
+   "paragraphs": [
+    "Units can become DG because of barrage fire or as a result of an overstack at the end of a retreat. DG units suffer the following penalties:",
+    "• Their attack, barrage, defense and movement ratings are halved.",
+    "• They lose Exploit Capability.",
+    "• They have no ZOC.",
+    "• They cannot Road March.",
+    "• They cannot perform engineering functions (1.15a).",
+    "DG markers are removed from friendly stacks during a player’s DG Removal Phase."
+   ],
+   "cross_refs": [
+    "1.15a"
+   ]
+  },
+  {
+   "id": "INS-1.8",
+   "no": "1.8",
+   "kind": "rule",
+   "level": 2,
+   "parent": "1.0",
+   "chapter": "1.0",
+   "title": "Supply",
+   "title_en": "",
+   "page_first": 2,
+   "page_last": 2,
+   "text": "",
+   "paragraphs": [],
+   "cross_refs": []
+  },
+  {
+   "id": "INS-1.8a",
+   "no": "1.8a",
+   "kind": "rule",
+   "level": 3,
+   "parent": "1.8",
+   "chapter": "1.0",
+   "title": "Trace Supply.",
+   "title_en": "",
+   "page_first": 2,
+   "page_last": 2,
+   "text": "Each unit must trace (as per SCS rule 12.1) to be “in supply.” Units that cannot trace supply in the player’s Supply Phase are marked Out of Supply. Units previously marked Out of Supply have their markers removed only in the Supply Phase if found to be able to trace supply again. The marker’s effects remain until the marker itself is removed, even if trace supply seems to have been re-established earlier than that.\n\nOut of Supply Effects. Out of Supply units…\n\n• cannot attack\n\n• defend at half strength\n\n• have no ZOC.\n\n• move at half MA (rounded normally).\n\n• Out of Supply artillery that needs, and has, ammo fires normally; artillery that does not expend ammo cannot fire.\n\n• lose their Exploitation Capability.\n\n• cannot Road March.\n\nGermans. The Germans trace supply to any Entry Area hex to the west, north or east of the map area.\n\nAllied Airborne. Trace to the Division’s Glider & Divisional Troops DZ/LZ. If this location is currently occupied by the Germans, it cannot be used. The Polish Brigade can trace to any Divisional Glider & Divisional Troops DZ/LZ marker. Supply cannot be traced across a Prepared Bridge.\n\nXXX Corps. Allied units that enter from the south map edge can only trace supply by following a path of 5 hexes or less (through any terrain type, including prohibited, but not through un-negated EZOCs) to a Road (either type) that leads (following nothing but road hexes) back to Entry Area A. The designated route cannot use any Light Bridges or Ferries. Supply cannot be traced across a Prepared Bridge. The XXX Corps Boundary does not restrict this supply trace. Once XXX Corps breaks through to an Airborne Division, that division must then begin to follow these Trace Supply requirements as well. This occurs beginning on the first turn in which any supplied XXX Corps unit begins its Movement Phase at or within 3 hexes of any unit of that Airborne Division.",
+   "paragraphs": [
+    "Each unit must trace (as per SCS rule 12.1) to be “in supply.” Units that cannot trace supply in the player’s Supply Phase are marked Out of Supply. Units previously marked Out of Supply have their markers removed only in the Supply Phase if found to be able to trace supply again. The marker’s effects remain until the marker itself is removed, even if trace supply seems to have been re-established earlier than that.",
+    "Out of Supply Effects. Out of Supply units…",
+    "• cannot attack",
+    "• defend at half strength",
+    "• have no ZOC.",
+    "• move at half MA (rounded normally).",
+    "• Out of Supply artillery that needs, and has, ammo fires normally; artillery that does not expend ammo cannot fire.",
+    "• lose their Exploitation Capability.",
+    "• cannot Road March.",
+    "Germans. The Germans trace supply to any Entry Area hex to the west, north or east of the map area.",
+    "Allied Airborne. Trace to the Division’s Glider & Divisional Troops DZ/LZ. If this location is currently occupied by the Germans, it cannot be used. The Polish Brigade can trace to any Divisional Glider & Divisional Troops DZ/LZ marker. Supply cannot be traced across a Prepared Bridge.",
+    "XXX Corps. Allied units that enter from the south map edge can only trace supply by following a path of 5 hexes or less (through any terrain type, including prohibited, but not through un-negated EZOCs) to a Road (either type) that leads (following nothing but road hexes) back to Entry Area A. The designated route cannot use any Light Bridges or Ferries. Supply cannot be traced across a Prepared Bridge. The XXX Corps Boundary does not restrict this supply trace. Once XXX Corps breaks through to an Airborne Division, that division must then begin to follow these Trace Supply requirements as well. This occurs beginning on the first turn in which any supplied XXX Corps unit begins its Movement Phase at or within 3 hexes of any unit of that Airborne Division."
+   ],
+   "cross_refs": [
+    "12.1"
+   ]
+  },
+  {
+   "id": "INS-1.8b",
+   "no": "1.8b",
+   "kind": "rule",
+   "level": 3,
+   "parent": "1.8",
+   "chapter": "1.0",
+   "title": "Artillery Ammunition.",
+   "title_en": "",
+   "page_first": 2,
+   "page_last": 2,
+   "text": "Both sides have a pool of artillery ammunition which they track using the side’s Artillery Ammunition markers. The German player has one overall pool for his side. The Allied player has three pools (one for each Airborne Division). Each of these pools is tracked on the Artillery Ammunition Point Track on Map D. One Artillery Ammo Point must be expended off the track for each yellow coded artillery unit that fires a barrage when stocks are not unlimited. If no ammo is available, a yellow coded artillery unit cannot fire. Additional ammo arrives via further Air Drops (for the Airborne Divisions prior to their link up with XXX Corps), and from the Artillery Ammunition Table (for the Germans). Add these Ammo Points to the available pool on the track during the player’s Reinforcement Phase or Air Drop Phase as appropriate. There is an unlimited amount of Artillery Ammo in England; the limiting factor for getting it to the Airborne divisions is the Air Drop Points allocated to it from those available. Artillery that can trace using the XXX Corps Supply Trace have an unlimited amount of ammo and do not need to expend Ammo Points when they fire.\n\nArm Infantry Gun",
+   "paragraphs": [
+    "Both sides have a pool of artillery ammunition which they track using the side’s Artillery Ammunition markers. The German player has one overall pool for his side. The Allied player has three pools (one for each Airborne Division). Each of these pools is tracked on the Artillery Ammunition Point Track on Map D. One Artillery Ammo Point must be expended off the track for each yellow coded artillery unit that fires a barrage when stocks are not unlimited. If no ammo is available, a yellow coded artillery unit cannot fire. Additional ammo arrives via further Air Drops (for the Airborne Divisions prior to their link up with XXX Corps), and from the Artillery Ammunition Table (for the Germans). Add these Ammo Points to the available pool on the track during the player’s Reinforcement Phase or Air Drop Phase as appropriate. There is an unlimited amount of Artillery Ammo in England; the limiting factor for getting it to the Airborne divisions is the Air Drop Points allocated to it from those available. Artillery that can trace using the XXX Corps Supply Trace have an unlimited amount of ammo and do not need to expend Ammo Points when they fire.",
+    "Arm Infantry Gun"
+   ],
+   "cross_refs": []
+  },
+  {
+   "id": "INS-1.9",
+   "no": "1.9",
+   "kind": "rule",
+   "level": 2,
+   "parent": "1.0",
+   "chapter": "1.0",
+   "title": "Ranged Weapons",
+   "title_en": "",
+   "page_first": 3,
+   "page_last": 3,
+   "text": "Weapon-type units (88s, Mortars, Artillery, etc.) can fire at hexes that are not adjacent to them. For simplicity, these are all referred to as “artillery” in these rules. There are no Line of Sight requirements. A friendly unit, however, must be adjacent to the desired target. Artillery can “self-spot” target hexes adjacent to themselves. The range is on the counter (in the colored dot). Artillery units can fire out to this maximum range (in hexes, not MPs) and range has no effect on barrage rating. Count the range out from the unit’s hex starting with the hex adjacent to the artillery.\n\nYellow Coded Artillery. Some artillery units have Yellow coding inside their unit symbols. These are larger artillery units which are more capable of generating losses than others and are required to expend Artillery Ammunition to fire.\n\nNo artillery unit has a ZOC. Artillery cannot tag along in attacks or advance after combat.",
+   "paragraphs": [
+    "Weapon-type units (88s, Mortars, Artillery, etc.) can fire at hexes that are not adjacent to them. For simplicity, these are all referred to as “artillery” in these rules. There are no Line of Sight requirements. A friendly unit, however, must be adjacent to the desired target. Artillery can “self-spot” target hexes adjacent to themselves. The range is on the counter (in the colored dot). Artillery units can fire out to this maximum range (in hexes, not MPs) and range has no effect on barrage rating. Count the range out from the unit’s hex starting with the hex adjacent to the artillery.",
+    "Yellow Coded Artillery. Some artillery units have Yellow coding inside their unit symbols. These are larger artillery units which are more capable of generating losses than others and are required to expend Artillery Ammunition to fire.",
+    "No artillery unit has a ZOC. Artillery cannot tag along in attacks or advance after combat."
+   ],
+   "cross_refs": []
+  },
+  {
+   "id": "INS-1.10",
+   "no": "1.10",
+   "kind": "rule",
+   "level": 2,
+   "parent": "1.0",
+   "chapter": "1.0",
+   "title": "Barrage",
+   "title_en": "",
+   "page_first": 3,
+   "page_last": 3,
+   "text": "Artillery units have a Barrage Rating and Range printed on them rather than an Attack Strength. An artillery unit can only make one Barrage per game turn in the player’s own Barrage Phase. A given target hex can be barraged by any number of units, but all must be identified as firing at it before resolving the first of them against it.\n\nUnits can Barrage if in an EZOC, but the target\n\nmust be adjacent to the firing unit.",
+   "paragraphs": [
+    "Artillery units have a Barrage Rating and Range printed on them rather than an Attack Strength. An artillery unit can only make one Barrage per game turn in the player’s own Barrage Phase. A given target hex can be barraged by any number of units, but all must be identified as firing at it before resolving the first of them against it.",
+    "Units can Barrage if in an EZOC, but the target",
+    "must be adjacent to the firing unit."
+   ],
+   "cross_refs": []
+  },
+  {
+   "id": "INS-1.10a",
+   "no": "1.10a",
+   "kind": "rule",
+   "level": 3,
+   "parent": "1.10",
+   "chapter": "1.0",
+   "title": "Barrage.",
+   "title_en": "",
+   "page_first": 3,
+   "page_last": 3,
+   "text": "Resolve Barrages as follows: • Each barraging unit barrages the target hex independently. Do not add their ratings together.\n\n• Roll one die for each Barrage vs. each target hex. Modify this roll for terrain. If the modified roll is less than or equal to the Barrage Rating of the firer, all units in the target hex are DG. Additional DGs have no greater effect on a target unit except that each DG yields another Kill Roll attempt.\n\n• A raw roll of 1 is a DG regardless of any applicable modifiers.\n\n• For each DG result against a hex, roll one die as a “Kill Roll” for the stack (not once per unit). There are no modifiers to this Kill Roll. If the firing unit is yellow coded artillery, then kill one step on a roll of 4-6. If the firing unit is not yellow coded artillery, then kill one step on a 6. The owning player chooses which unit takes the step loss (if two units are in the hex). On any other roll, there is no effect beyond the DG result. Exception: see 3.1 75 or 88mm Guns, these units allow the firing player to select his choice of target unit.",
+   "paragraphs": [
+    "Resolve Barrages as follows: • Each barraging unit barrages the target hex independently. Do not add their ratings together.",
+    "• Roll one die for each Barrage vs. each target hex. Modify this roll for terrain. If the modified roll is less than or equal to the Barrage Rating of the firer, all units in the target hex are DG. Additional DGs have no greater effect on a target unit except that each DG yields another Kill Roll attempt.",
+    "• A raw roll of 1 is a DG regardless of any applicable modifiers.",
+    "• For each DG result against a hex, roll one die as a “Kill Roll” for the stack (not once per unit). There are no modifiers to this Kill Roll. If the firing unit is yellow coded artillery, then kill one step on a roll of 4-6. If the firing unit is not yellow coded artillery, then kill one step on a 6. The owning player chooses which unit takes the step loss (if two units are in the hex). On any other roll, there is no effect beyond the DG result. Exception: see 3.1 75 or 88mm Guns, these units allow the firing player to select his choice of target unit."
+   ],
+   "cross_refs": [
+    "3.1"
+   ]
+  },
+  {
+   "id": "INS-1.10b",
+   "no": "1.10b",
+   "kind": "rule",
+   "level": 3,
+   "parent": "1.10",
+   "chapter": "1.0",
+   "title": "Artillery and Non-Barrage Combat.",
+   "title_en": "",
+   "page_first": 3,
+   "page_last": 3,
+   "text": "Artillery units use their printed defense strength when defending in ground combat. They have no attack strength. Regular combat involving yellow coded artillery does not cost Ammo Points.",
+   "paragraphs": [
+    "Artillery units use their printed defense strength when defending in ground combat. They have no attack strength. Regular combat involving yellow coded artillery does not cost Ammo Points."
+   ],
+   "cross_refs": []
+  },
+  {
+   "id": "INS-1.11",
+   "no": "1.11",
+   "kind": "rule",
+   "level": 2,
+   "parent": "1.0",
+   "chapter": "1.0",
+   "title": "Air Strikes",
+   "title_en": "",
+   "page_first": 3,
+   "page_last": 3,
+   "text": "In each player’s Reinforcement Phase determine the number of Air Strikes he has available for his turn. The Allied player rolls two dice and the German player rolls one. The result is the number of available Air Strikes, except that each side cannot exceed its counter limit maximum (10 for the Allies, 5 for the Germans). Note that the difference between US and CW Air Strikes is purely for color; it has no game effect.\n\nAllied Air Strikes can only be used south of the Waal River. German Air Strikes can only be used north of the Waal River.\n\nAir Strikes are yellow coded artillery barrages that need no spotter, can hit anywhere on the allowed maps, have a Barrage Rating of 4 (Allied) or 2 (German), and do not use Artillery Ammunition. Beyond that, they are resolved like any other Barrage.",
+   "paragraphs": [
+    "In each player’s Reinforcement Phase determine the number of Air Strikes he has available for his turn. The Allied player rolls two dice and the German player rolls one. The result is the number of available Air Strikes, except that each side cannot exceed its counter limit maximum (10 for the Allies, 5 for the Germans). Note that the difference between US and CW Air Strikes is purely for color; it has no game effect.",
+    "Allied Air Strikes can only be used south of the Waal River. German Air Strikes can only be used north of the Waal River.",
+    "Air Strikes are yellow coded artillery barrages that need no spotter, can hit anywhere on the allowed maps, have a Barrage Rating of 4 (Allied) or 2 (German), and do not use Artillery Ammunition. Beyond that, they are resolved like any other Barrage."
+   ],
+   "cross_refs": []
+  },
+  {
+   "id": "INS-1.12",
+   "no": "1.12",
+   "kind": "rule",
+   "level": 2,
+   "parent": "1.0",
+   "chapter": "1.0",
+   "title": "Road March",
+   "title_en": "",
+   "page_first": 3,
+   "page_last": 3,
+   "text": "During a player’s Road March Phase, the player can execute a Road March with any of his qualifying units.",
+   "paragraphs": [
+    "During a player’s Road March Phase, the player can execute a Road March with any of his qualifying units."
+   ],
+   "cross_refs": []
+  },
+  {
+   "id": "INS-1.12a",
+   "no": "1.12a",
+   "kind": "rule",
+   "level": 3,
+   "parent": "1.12",
+   "chapter": "1.0",
+   "title": "Qualifications.",
+   "title_en": "",
+   "page_first": 3,
+   "page_last": 3,
+   "text": "To qualify for Road March, a unit must fulfill each of the following:\n\na) The unit must be in a hex with a road (either type). b) The unit cannot be DG or Out of Supply. c) The unit cannot begin stacked.\n\nException: Units that are in a stack in an Entry Area hex (not air drop hex) on their turn of entry can Road March, but must still leave that hex individually. d) The unit cannot start 3 hexes or closer to an enemy unit (of any kind or status). Count hexes, terrain does not affect this distance.\n\nNo unit can execute a Road March or end a Road March as a stack.\n\nUnits with a zero Movement Allowance\n\ncan Road March; units with an MA of “Na”\n\ncannot.\n\nJust so it is clear, a unit can Road March on the turn it air drops, provided all other requirements are met.",
+   "paragraphs": [
+    "To qualify for Road March, a unit must fulfill each of the following:",
+    "a) The unit must be in a hex with a road (either type). b) The unit cannot be DG or Out of Supply. c) The unit cannot begin stacked.",
+    "Exception: Units that are in a stack in an Entry Area hex (not air drop hex) on their turn of entry can Road March, but must still leave that hex individually. d) The unit cannot start 3 hexes or closer to an enemy unit (of any kind or status). Count hexes, terrain does not affect this distance.",
+    "No unit can execute a Road March or end a Road March as a stack.",
+    "Units with a zero Movement Allowance",
+    "can Road March; units with an MA of “Na”",
+    "cannot.",
+    "Just so it is clear, a unit can Road March on the turn it air drops, provided all other requirements are met."
+   ],
+   "cross_refs": []
+  },
+  {
+   "id": "INS-1.12b",
+   "no": "1.12b",
+   "kind": "rule",
+   "level": 3,
+   "parent": "1.12",
+   "chapter": "1.0",
+   "title": "Procedure.",
+   "title_en": "",
+   "page_first": 3,
+   "page_last": 3,
+   "text": "Move any distance along a road (of either type, but not Railroad). The unit must stop when:\n\na) The player gets to the location he wishes to go. b) The unit enters any hex adjacent to a Sea Line crossed by the road it is using. c) The unit enters a hex adjacent to some other friendly unit blocking the road (since it cannot stack while Road Marching, it must stop). d) The max Road March distance for a unit that air dropped this turn is 12 hexes.\n\nUnits can move normally in the regular Movement Phase following a player’s Road March Phase in which they moved.",
+   "paragraphs": [
+    "Move any distance along a road (of either type, but not Railroad). The unit must stop when:",
+    "a) The player gets to the location he wishes to go. b) The unit enters any hex adjacent to a Sea Line crossed by the road it is using. c) The unit enters a hex adjacent to some other friendly unit blocking the road (since it cannot stack while Road Marching, it must stop). d) The max Road March distance for a unit that air dropped this turn is 12 hexes.",
+    "Units can move normally in the regular Movement Phase following a player’s Road March Phase in which they moved."
+   ],
+   "cross_refs": []
+  },
+  {
+   "id": "INS-1.12c",
+   "no": "1.12c",
+   "kind": "rule",
+   "level": 3,
+   "parent": "1.12",
+   "chapter": "1.0",
+   "title": "Restrictions.",
+   "title_en": "",
+   "page_first": 3,
+   "page_last": 3,
+   "text": "A Road Marching unit cannot enter any hex adjacent to an enemy unit, regardless of whether the enemy unit has a ZOC. Friendly units do not negate this restriction. A Road Marching unit cannot move into any hex that does not follow a contiguous road. Allied Road Marching units cannot “test” bridges to see if they blow. To do so, the unit must be moving in regular or Exploitation movement. Allied Road Marching units cannot cross a Prepared Bridge.",
+   "paragraphs": [
+    "A Road Marching unit cannot enter any hex adjacent to an enemy unit, regardless of whether the enemy unit has a ZOC. Friendly units do not negate this restriction. A Road Marching unit cannot move into any hex that does not follow a contiguous road. Allied Road Marching units cannot “test” bridges to see if they blow. To do so, the unit must be moving in regular or Exploitation movement. Allied Road Marching units cannot cross a Prepared Bridge."
+   ],
+   "cross_refs": []
+  },
+  {
+   "id": "INS-1.13",
+   "no": "1.13",
+   "kind": "rule",
+   "level": 2,
+   "parent": "1.0",
+   "chapter": "1.0",
+   "title": "Full Hex Bridges & Enclosed Hexes",
+   "title_en": "",
+   "page_first": 3,
+   "page_last": 3,
+   "text": "Full Hex Bridges are those which span two or more Sea Lines to get to the other bank of a river. Use the “Full Hex Bridge” row on the Terrain Effects Chart for units inside such a hex. Stacking of more than one unit (even during movement) is not allowed inside a Full Hex Bridge. Players can create a “Full hex bridge” hex out of an Enclosed hex (below) when they deploy one of their bridges. Enclosed hexes are those that are fully surrounded by Sea Lines but which have no bridge within them (printed or created by the player). These hexes cannot be entered by any unit except those equipped with DUKWs (and even they cannot stop inside such a hex; they must have a pathway and enough MA to exit to the far side). Destroy any Air Drops (units or Ammo Points) that happen to land in such a hex. Note the Arnhem Pontoon Bridge hex (A49.07) counts only as an Enclosed hex until the bridge is finished. It is then treated as a Full Hex Bridge.",
+   "paragraphs": [
+    "Full Hex Bridges are those which span two or more Sea Lines to get to the other bank of a river. Use the “Full Hex Bridge” row on the Terrain Effects Chart for units inside such a hex. Stacking of more than one unit (even during movement) is not allowed inside a Full Hex Bridge. Players can create a “Full hex bridge” hex out of an Enclosed hex (below) when they deploy one of their bridges. Enclosed hexes are those that are fully surrounded by Sea Lines but which have no bridge within them (printed or created by the player). These hexes cannot be entered by any unit except those equipped with DUKWs (and even they cannot stop inside such a hex; they must have a pathway and enough MA to exit to the far side). Destroy any Air Drops (units or Ammo Points) that happen to land in such a hex. Note the Arnhem Pontoon Bridge hex (A49.07) counts only as an Enclosed hex until the bridge is finished. It is then treated as a Full Hex Bridge."
+   ],
+   "cross_refs": [
+    "49.07"
+   ]
+  },
+  {
+   "id": "INS-1.14",
+   "no": "1.14",
+   "kind": "rule",
+   "level": 2,
+   "parent": "1.0",
+   "chapter": "1.0",
+   "title": "Ferries",
+   "title_en": "",
+   "page_first": 4,
+   "page_last": 4,
+   "text": "There are numerous Ferry hexsides and even Full Hex Ferries on the map. All Ferries are automatically operational for both sides regardless of which side was the last to use the Ferry. Ferries can “carry” any unit type. Ferries can only be used in the regular Movement Phase, never in Exploitation. Ferries cannot be used for XXX Corps Trace Supply. A Ferry may not be used to execute a retreat result from the Combat Table.\n\nFour friendly units per turn can cross the river using a Ferry (4 total - not 4 in each direction). They can use their entire MA to get to a Ferry and then cross. It does not cost any MPs to cross using a Ferry, but units cannot move again that phase after crossing, regardless of how many MPs they might have remaining. Units cannot use a Ferry to cross if they will be overstacked on the far side. No unit can stop inside an Enclosed hex of a Ferry; it must move all the way to the opposite bank.",
+   "paragraphs": [
+    "There are numerous Ferry hexsides and even Full Hex Ferries on the map. All Ferries are automatically operational for both sides regardless of which side was the last to use the Ferry. Ferries can “carry” any unit type. Ferries can only be used in the regular Movement Phase, never in Exploitation. Ferries cannot be used for XXX Corps Trace Supply. A Ferry may not be used to execute a retreat result from the Combat Table.",
+    "Four friendly units per turn can cross the river using a Ferry (4 total - not 4 in each direction). They can use their entire MA to get to a Ferry and then cross. It does not cost any MPs to cross using a Ferry, but units cannot move again that phase after crossing, regardless of how many MPs they might have remaining. Units cannot use a Ferry to cross if they will be overstacked on the far side. No unit can stop inside an Enclosed hex of a Ferry; it must move all the way to the opposite bank."
+   ],
+   "cross_refs": []
+  },
+  {
+   "id": "INS-1.15",
+   "no": "1.15",
+   "kind": "rule",
+   "level": 2,
+   "parent": "1.0",
+   "chapter": "1.0",
+   "title": "Engineers (Pioneers)",
+   "title_en": "",
+   "page_first": 4,
+   "page_last": 4,
+   "text": "",
+   "paragraphs": [],
+   "cross_refs": []
+  },
+  {
+   "id": "INS-1.15a",
+   "no": "1.15a",
+   "kind": "rule",
+   "level": 3,
+   "parent": "1.15",
+   "chapter": "1.0",
+   "title": "Emplacement.",
+   "title_en": "",
+   "page_first": 4,
+   "page_last": 4,
+   "text": "Engineers and Bridge units must be “emplaced” to execute any of the following functions. To be considered emplaced, the engineer or Bridge unit must begin the friendly Movement Phase adjacent to the hexside where the function is to occur and not be DG.",
+   "paragraphs": [
+    "Engineers and Bridge units must be “emplaced” to execute any of the following functions. To be considered emplaced, the engineer or Bridge unit must begin the friendly Movement Phase adjacent to the hexside where the function is to occur and not be DG."
+   ],
+   "cross_refs": []
+  },
+  {
+   "id": "INS-1.15b",
+   "no": "1.15b",
+   "kind": "rule",
+   "level": 3,
+   "parent": "1.15",
+   "chapter": "1.0",
+   "title": "Creating Ferries.",
+   "title_en": "",
+   "page_first": 4,
+   "page_last": 4,
+   "text": "Any emplaced engineer can create a Ferry across a Sea Line. Engineer created Ferries follow the same rules as map-printed ones (1.14) except only friendly units may use the Ferry for any purpose (such as movement or Supply Trace). If the Ferry is to cross a full hex (i.e. two opposite hexsides), place the engineer in the hex itself. When the Ferry is taken down (in any friendly Movement Phase), place the engineer into either bank as if it had just crossed the Ferry itself (in other words, it cannot move further that phase). Even when emplaced as a Ferry, combat against an engineer from across a Sea Line hexside is still prohibited.",
+   "paragraphs": [
+    "Any emplaced engineer can create a Ferry across a Sea Line. Engineer created Ferries follow the same rules as map-printed ones (1.14) except only friendly units may use the Ferry for any purpose (such as movement or Supply Trace). If the Ferry is to cross a full hex (i.e. two opposite hexsides), place the engineer in the hex itself. When the Ferry is taken down (in any friendly Movement Phase), place the engineer into either bank as if it had just crossed the Ferry itself (in other words, it cannot move further that phase). Even when emplaced as a Ferry, combat against an engineer from across a Sea Line hexside is still prohibited."
+   ],
+   "cross_refs": [
+    "1.14"
+   ]
+  },
+  {
+   "id": "INS-1.15c",
+   "no": "1.15c",
+   "kind": "rule",
+   "level": 3,
+   "parent": "1.15",
+   "chapter": "1.0",
+   "title": "Bridging Units.",
+   "title_en": "",
+   "page_first": 4,
+   "page_last": 4,
+   "text": "The Allied player has a number of bridging units. These can be used to establish bridges across any single Sea Line hexside or inside any pair of Sea Lines needed to cross an Enclosed hex (see 1.13). When used to cross a pair of hexsides, the pair chosen must be directly across the hex from each other. A bridge built across a pair of hexsides is considered a Full Hex Bridge. Bridging units do not qualify as “engineers” to create a Ferry. An emplaced Bridging unit can attempt to build a bridge in any friendly Movement Phase. Roll one die. On a 1-3 nothing happens and you can try again in the next Movement Phase. On a 4-6, flip the counter over to its Bridge side and the bridge exists. Once the bridge is built, it cannot be destroyed, and the Bridging unit no longer counts for stacking. Such bridges exist for the German player as well. In any future Allied Movement Phase, should the player desire, flip the bridge back to its Bridging unit side on either side of the Sea Line and the Bridging unit can move normally from there. These bridges are capable of carrying any unit type and qualify for XXX Corps Supply Trace purposes. Such a bridge is assumed to connect the roads on both banks regardless of how the course of the road is depicted in the two hexes.",
+   "paragraphs": [
+    "The Allied player has a number of bridging units. These can be used to establish bridges across any single Sea Line hexside or inside any pair of Sea Lines needed to cross an Enclosed hex (see 1.13). When used to cross a pair of hexsides, the pair chosen must be directly across the hex from each other. A bridge built across a pair of hexsides is considered a Full Hex Bridge. Bridging units do not qualify as “engineers” to create a Ferry. An emplaced Bridging unit can attempt to build a bridge in any friendly Movement Phase. Roll one die. On a 1-3 nothing happens and you can try again in the next Movement Phase. On a 4-6, flip the counter over to its Bridge side and the bridge exists. Once the bridge is built, it cannot be destroyed, and the Bridging unit no longer counts for stacking. Such bridges exist for the German player as well. In any future Allied Movement Phase, should the player desire, flip the bridge back to its Bridging unit side on either side of the Sea Line and the Bridging unit can move normally from there. These bridges are capable of carrying any unit type and qualify for XXX Corps Supply Trace purposes. Such a bridge is assumed to connect the roads on both banks regardless of how the course of the road is depicted in the two hexes."
+   ],
+   "cross_refs": [
+    "1.13"
+   ]
+  },
+  {
+   "id": "INS-1.15d",
+   "no": "1.15d",
+   "kind": "rule",
+   "level": 3,
+   "parent": "1.15",
+   "chapter": "1.0",
+   "title": "The Arnhem Pontoon Bridge.",
+   "title_en": "",
+   "page_first": 4,
+   "page_last": 4,
+   "text": "Any engineer unit can complete the Arnhem Pontoon Bridge. If the unit is emplaced on either of the road hexes entering and adjacent to the Arnhem Pontoon Bridge, place the counter showing the completed bridge in the Pontoon Bridge’s hex. Once rebuilt, this bridge cannot be taken down or destroyed and the engineer unit is free to leave. It is then treated as a Full Hex Bridge.",
+   "paragraphs": [
+    "Any engineer unit can complete the Arnhem Pontoon Bridge. If the unit is emplaced on either of the road hexes entering and adjacent to the Arnhem Pontoon Bridge, place the counter showing the completed bridge in the Pontoon Bridge’s hex. Once rebuilt, this bridge cannot be taken down or destroyed and the engineer unit is free to leave. It is then treated as a Full Hex Bridge."
+   ],
+   "cross_refs": []
+  },
+  {
+   "id": "INS-1.16",
+   "no": "1.16",
+   "kind": "rule",
+   "level": 2,
+   "parent": "1.0",
+   "chapter": "1.0",
+   "title": "Light Bridges",
+   "title_en": "",
+   "page_first": 4,
+   "page_last": 4,
+   "text": "There are a number of bridges on the map that are incapable of handling heavy vehicle traffic. These are marked with a “No Tanks” icon. No unit with an armor oval in its unit symbol can cross these bridges. Those units can, however, use a Light Bridge to allow attacks across the Sea Line. Light Bridges cannot be used for XXX Corps Trace Supply.",
+   "paragraphs": [
+    "There are a number of bridges on the map that are incapable of handling heavy vehicle traffic. These are marked with a “No Tanks” icon. No unit with an armor oval in its unit symbol can cross these bridges. Those units can, however, use a Light Bridge to allow attacks across the Sea Line. Light Bridges cannot be used for XXX Corps Trace Supply."
+   ],
+   "cross_refs": []
+  },
+  {
+   "id": "INS-1.17",
+   "no": "1.17",
+   "kind": "rule",
+   "level": 2,
+   "parent": "1.0",
+   "chapter": "1.0",
+   "title": "Overruns",
+   "title_en": "",
+   "page_first": 4,
+   "page_last": 4,
+   "text": "Overruns into various terrain types are allowed (or not) based on the listing on the Terrain Effects Chart. The usual SCS rule regarding the MP cost of the terrain does not apply here. Pay 2 MPs to Overrun, even if the technical cost of the terrain in the target hex is more than 2.",
+   "paragraphs": [
+    "Overruns into various terrain types are allowed (or not) based on the listing on the Terrain Effects Chart. The usual SCS rule regarding the MP cost of the terrain does not apply here. Pay 2 MPs to Overrun, even if the technical cost of the terrain in the target hex is more than 2."
+   ],
+   "cross_refs": []
+  },
+  {
+   "id": "INS-2.0",
+   "no": "2.0",
+   "kind": "rule",
+   "level": 1,
+   "parent": null,
+   "chapter": "2.0",
+   "title": "Allied Special Rules",
+   "title_en": "",
+   "page_first": 4,
+   "page_last": 4,
+   "text": "",
+   "paragraphs": [],
+   "cross_refs": []
+  },
+  {
+   "id": "INS-2.1",
+   "no": "2.1",
+   "kind": "rule",
+   "level": 2,
+   "parent": "2.0",
+   "chapter": "2.0",
+   "title": "Air Drops",
+   "title_en": "",
+   "page_first": 4,
+   "page_last": 4,
+   "text": "For simplicity, “DZ” is used in these rules to designate both DZ as well as DZ/LZ markers. Rules listing DZ/LZ only apply to those markers.",
+   "paragraphs": [
+    "For simplicity, “DZ” is used in these rules to designate both DZ as well as DZ/LZ markers. Rules listing DZ/LZ only apply to those markers."
+   ],
+   "cross_refs": []
+  },
+  {
+   "id": "INS-2.1a",
+   "no": "2.1a",
+   "kind": "rule",
+   "level": 3,
+   "parent": "2.1",
+   "chapter": "2.0",
+   "title": "DZ Markers.",
+   "title_en": "",
+   "page_first": 4,
+   "page_last": 4,
+   "text": "These are used to establish the planned Drop and Landing Zones. Once the player creates them, they cannot be moved (or destroyed). Each Airborne Division has one of these per regiment or brigade plus an additional one that is for all the division’s glider and divisional units. There is also one specifically for the 1 Polish Abn Bde.\n\nOnly units in the command listed on the DZ marker can use that marker for their drops. Note: The Polish AT Co must land at an Allied DZ/LZ.",
+   "paragraphs": [
+    "These are used to establish the planned Drop and Landing Zones. Once the player creates them, they cannot be moved (or destroyed). Each Airborne Division has one of these per regiment or brigade plus an additional one that is for all the division’s glider and divisional units. There is also one specifically for the 1 Polish Abn Bde.",
+    "Only units in the command listed on the DZ marker can use that marker for their drops. Note: The Polish AT Co must land at an Allied DZ/LZ."
+   ],
+   "cross_refs": []
+  },
+  {
+   "id": "INS-2.1b",
+   "no": "2.1b",
+   "kind": "rule",
+   "level": 3,
+   "parent": "2.1",
+   "chapter": "2.0",
+   "title": "Planning and Placement of DZ Markers.",
+   "title_en": "",
+   "page_first": 4,
+   "page_last": 4,
+   "text": "Before the Germans set up, the Allied player must record a hex number assigned to each DZ marker. All must be assigned a hex before the German player even sets up. These can be anywhere on the map, in any sort of terrain, with two restrictions.\n\n1) All DZs of a given division must be at or within 20 hexes of any one common hex. 2) DZ markers cannot be adjacent to or placed in the same hex as some other DZ marker.\n\nThe player can place the markers on the map or not, as he desires. Once assigned, the DZ marker hexes cannot be changed or altered in any way for the duration of the game (even if disaster results). Choose carefully!",
+   "paragraphs": [
+    "Before the Germans set up, the Allied player must record a hex number assigned to each DZ marker. All must be assigned a hex before the German player even sets up. These can be anywhere on the map, in any sort of terrain, with two restrictions.",
+    "1) All DZs of a given division must be at or within 20 hexes of any one common hex. 2) DZ markers cannot be adjacent to or placed in the same hex as some other DZ marker.",
+    "The player can place the markers on the map or not, as he desires. Once assigned, the DZ marker hexes cannot be changed or altered in any way for the duration of the game (even if disaster results). Choose carefully!"
+   ],
+   "cross_refs": []
+  },
+  {
+   "id": "INS-2.1c",
+   "no": "2.1c",
+   "kind": "rule",
+   "level": 3,
+   "parent": "2.1",
+   "chapter": "2.0",
+   "title": "Air Drop Points.",
+   "title_en": "",
+   "page_first": 4,
+   "page_last": 4,
+   "text": "The Allied player is given a number of Air Drop or Glider Points on Turn 1 and each AM turn thereafter (from Turn 4 and after, roll one die each AM turn at the beginning of the Air Drop Phase to determine the number of Air Drop / Glider Points available, one roll determines both values). Each Point is capable of landing one unit counter of any type or size with one restriction—only Glider Points can be used to land any unit with a Glider symbol on it The 1st Abn \"Wpn\" Companies must also land using Glider Points. Air Drop/Glider Points must be expended on the turn they are available. They cannot be saved from turn to turn. Given the number of Air Drop/Glider Points available, the player is free to allocate them to the units available in England or use them for Artillery Ammo Point re-supply as desired.\n\nAir Drops only occur on Turn 1 and on\n\nlater AM turns.",
+   "paragraphs": [
+    "The Allied player is given a number of Air Drop or Glider Points on Turn 1 and each AM turn thereafter (from Turn 4 and after, roll one die each AM turn at the beginning of the Air Drop Phase to determine the number of Air Drop / Glider Points available, one roll determines both values). Each Point is capable of landing one unit counter of any type or size with one restriction—only Glider Points can be used to land any unit with a Glider symbol on it The 1st Abn \"Wpn\" Companies must also land using Glider Points. Air Drop/Glider Points must be expended on the turn they are available. They cannot be saved from turn to turn. Given the number of Air Drop/Glider Points available, the player is free to allocate them to the units available in England or use them for Artillery Ammo Point re-supply as desired.",
+    "Air Drops only occur on Turn 1 and on",
+    "later AM turns."
+   ],
+   "cross_refs": []
+  },
+  {
+   "id": "INS-2.1d",
+   "no": "2.1d",
+   "kind": "rule",
+   "level": 3,
+   "parent": "2.1",
+   "chapter": "2.0",
+   "title": "Air Drop Procedure.",
+   "title_en": "",
+   "page_first": 4,
+   "page_last": 5,
+   "text": "In the Air Drop Phase, place each unit in turn on the appropriate DZ marker. Roll one die for direction (using the map’s Scatter Diagram) and another (or two in the case of ammunition drops) for distance. The distance roll is divided by 2 (round down) in the case of unit drops. The result is the location of the actual landing. Exception: Units landing by Glider can adjust from this rolled hex one hex in any desired direction before checking for Air Drop Losses.\n\nAny units or Ammo Points that manage to scatter off the map edge are removed from play and lost for good. Then roll one die for Air Drop Losses to determine if there are any. Compare the roll against the Terrain Level of the hex (from the Terrain Effects Chart) and refer to the Air Drop Losses box on page 19 to determine if the unit takes a step loss. If the Terrain Level is 0, success is automatic. Then move onto the next unit, until all have landed for that turn. Skip the Loss Roll if the unit scatters atop a German unit. It is automatically destroyed if that happens.",
+   "paragraphs": [
+    "In the Air Drop Phase, place each unit in turn on the appropriate DZ marker. Roll one die for direction (using the map’s Scatter Diagram) and another (or two in the case of ammunition drops) for distance. The distance roll is divided by 2 (round down) in the case of unit drops. The result is the location of the actual landing. Exception: Units landing by Glider can adjust from this rolled hex one hex in any desired direction before checking for Air Drop Losses.",
+    "Any units or Ammo Points that manage to scatter off the map edge are removed from play and lost for good. Then roll one die for Air Drop Losses to determine if there are any. Compare the roll against the Terrain Level of the hex (from the Terrain Effects Chart) and refer to the Air Drop Losses box on page 19 to determine if the unit takes a step loss. If the Terrain Level is 0, success is automatic. Then move onto the next unit, until all have landed for that turn. Skip the Loss Roll if the unit scatters atop a German unit. It is automatically destroyed if that happens."
+   ],
+   "cross_refs": []
+  },
+  {
+   "id": "INS-2.1e",
+   "no": "2.1e",
+   "kind": "rule",
+   "level": 3,
+   "parent": "2.1",
+   "chapter": "2.0",
+   "title": "After Landing.",
+   "title_en": "",
+   "page_first": 5,
+   "page_last": 5,
+   "text": "Units function normally the turn they land. Exceptions:\n\n-Units that drop into Polder hexes cannot move or Road March on the turn of landing even if there is a road in the hex. -The max Road March distance for a unit that air dropped this turn is 12 hexes.",
+   "paragraphs": [
+    "Units function normally the turn they land. Exceptions:",
+    "-Units that drop into Polder hexes cannot move or Road March on the turn of landing even if there is a road in the hex. -The max Road March distance for a unit that air dropped this turn is 12 hexes."
+   ],
+   "cross_refs": []
+  },
+  {
+   "id": "INS-2.1f",
+   "no": "2.1f",
+   "kind": "rule",
+   "level": 3,
+   "parent": "2.1",
+   "chapter": "2.0",
+   "title": "Glider & Divisional Troop DZ/ LZs.",
+   "title_en": "",
+   "page_first": 5,
+   "page_last": 5,
+   "text": "Each Airborne Division has one DZ marker that is the landing location for its Glider Regiment/Brigade (DZ/LZ) and all the units assigned directly to the division. This is the only marker those units can be dropped onto. Also, note that this marker is the one used for Arty Ammo Point Drops and the airborne division’s supply.",
+   "paragraphs": [
+    "Each Airborne Division has one DZ marker that is the landing location for its Glider Regiment/Brigade (DZ/LZ) and all the units assigned directly to the division. This is the only marker those units can be dropped onto. Also, note that this marker is the one used for Arty Ammo Point Drops and the airborne division’s supply."
+   ],
+   "cross_refs": []
+  },
+  {
+   "id": "INS-2.1g",
+   "no": "2.1g",
+   "kind": "rule",
+   "level": 3,
+   "parent": "2.1",
+   "chapter": "2.0",
+   "title": "Air Drop of Arty Ammo Points.",
+   "title_en": "",
+   "page_first": 5,
+   "page_last": 5,
+   "text": "The player can use any number of his available Drop or Glider Points to land Artillery Ammunition instead. Each Air Drop/Glider point can carry one Artillery Ammo point. Follow the procedure in 2.1d to land these supplies, except roll and sum two dice for distance. Do not roll for Air Drop Losses for Artillery Ammo, instead determine the distance (in hexes) to the nearest friendly and enemy units which are capable of\n\nmoving to that hex in normal movement. If the distance to the friendly unit is less than the enemy, place the Artillery Ammo Point in the stocks of that division. If the enemy unit is closer, it is lost for good. If the distances are the same, flip a coin. Note that while the game only has 18 Artillery Ammo Drop markers, the player is not constrained by the countermix (only by desire and the available Air Drop/Glider Points he wishes to use).",
+   "paragraphs": [
+    "The player can use any number of his available Drop or Glider Points to land Artillery Ammunition instead. Each Air Drop/Glider point can carry one Artillery Ammo point. Follow the procedure in 2.1d to land these supplies, except roll and sum two dice for distance. Do not roll for Air Drop Losses for Artillery Ammo, instead determine the distance (in hexes) to the nearest friendly and enemy units which are capable of",
+    "moving to that hex in normal movement. If the distance to the friendly unit is less than the enemy, place the Artillery Ammo Point in the stocks of that division. If the enemy unit is closer, it is lost for good. If the distances are the same, flip a coin. Note that while the game only has 18 Artillery Ammo Drop markers, the player is not constrained by the countermix (only by desire and the available Air Drop/Glider Points he wishes to use)."
+   ],
+   "cross_refs": [
+    "2.1d"
+   ]
+  },
+  {
+   "id": "INS-2.1h",
+   "no": "2.1h",
+   "kind": "rule",
+   "level": 3,
+   "parent": "2.1",
+   "chapter": "2.0",
+   "title": "The CW “Pilot” Regiment.",
+   "title_en": "",
+   "page_first": 5,
+   "page_last": 5,
+   "text": "All “Pilot” units of 1st Abn arrive on the first turn any Glider Points are used for the 1st Abn and do not cost Air Drop or Glider Points themselves. Do not roll for their arrival, simply place them in or adjacent to the 1st Abn’s Glider DZ/LZ. They are freebies.",
+   "paragraphs": [
+    "All “Pilot” units of 1st Abn arrive on the first turn any Glider Points are used for the 1st Abn and do not cost Air Drop or Glider Points themselves. Do not roll for their arrival, simply place them in or adjacent to the 1st Abn’s Glider DZ/LZ. They are freebies."
+   ],
+   "cross_refs": []
+  },
+  {
+   "id": "INS-2.2",
+   "no": "2.2",
+   "kind": "rule",
+   "level": 2,
+   "parent": "2.0",
+   "chapter": "2.0",
+   "title": "The XXX Corps Boundary",
+   "title_en": "",
+   "page_first": 5,
+   "page_last": 5,
+   "text": "The units belonging to XXX Corps (all Allied units entering from Entry Area A, including the armor brigades listed in 2.3 before they are released) are restricted in that they cannot move or attack into any hex outside the XXX Corps Boundary. The hexes containing the boundary are legal for XXX Corps units. Should such a unit be forced to retreat outside the boundary, there is no penalty, but the unit must move to be back within the boundary in the first available friendly Movement Phase. The boundary’s interior is between the marked lines (inclusive of the line’s hexes), such as the location of Entry Area A. The boundary lines end at the Maas. All hexes north of the Maas are “within” the XXX Corps Boundary. Units of the three Airborne Divisions (including the armor assigned to them as per 2.3 after link up), XXX Corps supply trace and all barrages are unaffected by the XXX Corps Boundary.",
+   "paragraphs": [
+    "The units belonging to XXX Corps (all Allied units entering from Entry Area A, including the armor brigades listed in 2.3 before they are released) are restricted in that they cannot move or attack into any hex outside the XXX Corps Boundary. The hexes containing the boundary are legal for XXX Corps units. Should such a unit be forced to retreat outside the boundary, there is no penalty, but the unit must move to be back within the boundary in the first available friendly Movement Phase. The boundary’s interior is between the marked lines (inclusive of the line’s hexes), such as the location of Entry Area A. The boundary lines end at the Maas. All hexes north of the Maas are “within” the XXX Corps Boundary. Units of the three Airborne Divisions (including the armor assigned to them as per 2.3 after link up), XXX Corps supply trace and all barrages are unaffected by the XXX Corps Boundary."
+   ],
+   "cross_refs": [
+    "2.3"
+   ]
+  },
+  {
+   "id": "INS-2.3",
+   "no": "2.3",
+   "kind": "rule",
+   "level": 2,
+   "parent": "2.0",
+   "chapter": "2.0",
+   "title": "CW Armor Assigned to the US Airborne Divisions",
+   "title_en": "",
+   "page_first": 5,
+   "page_last": 5,
+   "text": "Three battalions of CW armor have been assigned between the two US Airborne Divisions. These enter toward the rear of XXX Corps. They must move to be with their assigned division and cannot attack or Overrun until at least one of their units passes through any of the division’s DZs. At that point the units assigned to that division are released. They can move and attack freely provided they always stay at or within 10 hexes of one of their division’s airborne units. If for some reason there are no units of the airborne division within 10 hexes, they must move toward their nearest airborne unit. Once released, they are no longer hindered by the XXX Corps Boundary (2.2).",
+   "paragraphs": [
+    "Three battalions of CW armor have been assigned between the two US Airborne Divisions. These enter toward the rear of XXX Corps. They must move to be with their assigned division and cannot attack or Overrun until at least one of their units passes through any of the division’s DZs. At that point the units assigned to that division are released. They can move and attack freely provided they always stay at or within 10 hexes of one of their division’s airborne units. If for some reason there are no units of the airborne division within 10 hexes, they must move toward their nearest airborne unit. Once released, they are no longer hindered by the XXX Corps Boundary (2.2)."
+   ],
+   "cross_refs": [
+    "2.2"
+   ]
+  },
+  {
+   "id": "INS-2.4",
+   "no": "2.4",
+   "kind": "rule",
+   "level": 2,
+   "parent": "2.0",
+   "chapter": "2.0",
+   "title": "The 43rd CW Infantry",
+   "title_en": "",
+   "page_first": 5,
+   "page_last": 5,
+   "text": "Division’s DUKWs The 43rd CW Infantry Division rode into battle mounted in amphibious DUKW trucks. Therefore, some of the division’s units can use the DUKW values on the Terrain Effects Chart. To help identify them, they are marked with an actual duck.",
+   "paragraphs": [
+    "Division’s DUKWs The 43rd CW Infantry Division rode into battle mounted in amphibious DUKW trucks. Therefore, some of the division’s units can use the DUKW values on the Terrain Effects Chart. To help identify them, they are marked with an actual duck."
+   ],
+   "cross_refs": []
+  },
+  {
+   "id": "INS-2.5",
+   "no": "2.5",
+   "kind": "rule",
+   "level": 2,
+   "parent": "2.0",
+   "chapter": "2.0",
+   "title": "Off Map Artillery",
+   "title_en": "",
+   "page_first": 5,
+   "page_last": 5,
+   "text": "A number of CW Artillery Battalions set up in the “0” hexrow of Map E (off map, basically). These units supported the initial attacks. They can reach any hex in any hexrow of Map E with the first two digits of its hex number less than or equal to their range (i.e. E12.xx would be at range 12).\n\nOff Map Artillery and Spotters. On turns\n\n1 and 2, the Off Map Artillery can barrage any target hex in range without any spotter.\n\nBeginning on turn 3, they must have a spotter like any other barrage.",
+   "paragraphs": [
+    "A number of CW Artillery Battalions set up in the “0” hexrow of Map E (off map, basically). These units supported the initial attacks. They can reach any hex in any hexrow of Map E with the first two digits of its hex number less than or equal to their range (i.e. E12.xx would be at range 12).",
+    "Off Map Artillery and Spotters. On turns",
+    "1 and 2, the Off Map Artillery can barrage any target hex in range without any spotter.",
+    "Beginning on turn 3, they must have a spotter like any other barrage."
+   ],
+   "cross_refs": []
+  },
+  {
+   "id": "INS-3.0",
+   "no": "3.0",
+   "kind": "rule",
+   "level": 1,
+   "parent": null,
+   "chapter": "3.0",
+   "title": "German Special Rules",
+   "title_en": "",
+   "page_first": 5,
+   "page_last": 5,
+   "text": "",
+   "paragraphs": [],
+   "cross_refs": []
+  },
+  {
+   "id": "INS-3.1",
+   "no": "3.1",
+   "kind": "rule",
+   "level": 2,
+   "parent": "3.0",
+   "chapter": "3.0",
+   "title": "75 & 88mm Guns",
+   "title_en": "",
+   "page_first": 5,
+   "page_last": 5,
+   "text": "The Germans have a handful of 75 and 88mm gun units. These units are capable of Barrage but are special in two ways:\n\n1. Their Kill Roll succeeds on a roll of 5-6 instead of 6, even though they are small units. This makes a third type of Kill Roll different from the yellow coded artillery (4-6), and ‘other’ artillery (6). 2. The German player can choose the target unit to take the step loss, as opposed to the normal case where the targeted player gets to choose from his own units.\n\nBoth of these special cases apply only to Barrage resolution, and have no effect at all on normal combats these units might be involved in.",
+   "paragraphs": [
+    "The Germans have a handful of 75 and 88mm gun units. These units are capable of Barrage but are special in two ways:",
+    "1. Their Kill Roll succeeds on a roll of 5-6 instead of 6, even though they are small units. This makes a third type of Kill Roll different from the yellow coded artillery (4-6), and ‘other’ artillery (6). 2. The German player can choose the target unit to take the step loss, as opposed to the normal case where the targeted player gets to choose from his own units.",
+    "Both of these special cases apply only to Barrage resolution, and have no effect at all on normal combats these units might be involved in."
+   ],
+   "cross_refs": []
+  },
+  {
+   "id": "INS-3.2",
+   "no": "3.2",
+   "kind": "rule",
+   "level": 2,
+   "parent": "3.0",
+   "chapter": "3.0",
+   "title": "Bridge Blowing",
+   "title_en": "",
+   "page_first": 5,
+   "page_last": 5,
+   "text": "A number of bridges start with “Prepared” markers on or adjacent to them. These bridges were wired for demolition. No other bridges are so wired. The moment any Allied unit enters a hex at one end of a Prepared Bridge (regular Movement, Exploitation Movement and Advance After Combat only, never during Road March or a retreat), the German player must decide to blow the bridge or not. The German player must also decide to blow a bridge at the start of the Allied Movement Phase if there is an Allied unit on or at one end of a Prepared Bridge. If he decides to blow the bridge, roll one die. If the roll is in the range on the bridge’s counter, flip it over to its “Blown” side and the bridge ceases to exist. On any other roll, the bridge survives and the marker is removed. If the one attempt fails, the bridge cannot be blown and the marker is removed. Any German unit on a Full Hex Bridge when it is destroyed must immediately retreat to one of the end hexes. Any Allied unit on a Full Hex Bridge when it is destroyed is eliminated. If the German player declines to attempt to blow the bridge, remove the marker and the bridge cannot be blown later.",
+   "paragraphs": [
+    "A number of bridges start with “Prepared” markers on or adjacent to them. These bridges were wired for demolition. No other bridges are so wired. The moment any Allied unit enters a hex at one end of a Prepared Bridge (regular Movement, Exploitation Movement and Advance After Combat only, never during Road March or a retreat), the German player must decide to blow the bridge or not. The German player must also decide to blow a bridge at the start of the Allied Movement Phase if there is an Allied unit on or at one end of a Prepared Bridge. If he decides to blow the bridge, roll one die. If the roll is in the range on the bridge’s counter, flip it over to its “Blown” side and the bridge ceases to exist. On any other roll, the bridge survives and the marker is removed. If the one attempt fails, the bridge cannot be blown and the marker is removed. Any German unit on a Full Hex Bridge when it is destroyed must immediately retreat to one of the end hexes. Any Allied unit on a Full Hex Bridge when it is destroyed is eliminated. If the German player declines to attempt to blow the bridge, remove the marker and the bridge cannot be blown later."
+   ],
+   "cross_refs": []
+  },
+  {
+   "id": "INS-3.3",
+   "no": "3.3",
+   "kind": "rule",
+   "level": 2,
+   "parent": "3.0",
+   "chapter": "3.0",
+   "title": "Reinforcement Entry",
+   "title_en": "",
+   "page_first": 6,
+   "page_last": 6,
+   "text": "The German player can shift the entry of his reinforcements up to three areas clockwise or counterclockwise (but not to Entry Area A, ever, of course!) by following this rule. Note that the shift done is by Entry Area letter, not hex, so even if an Entry Area allows for entry at more than one hex, it still counts as one for this purpose. For each turn the German player delays the units, he can shift one area. All units of a given group of reinforcements must shift together (no cherry picking). Literally place the reinforcement group along the map edge opposite the new Entry Area to await the next turn. When that turn comes, the player can either: have the units arrive in this new Entry Area OR shift them one more area in the same direction they shifted before. Once shifted, reinforcements cannot shift “back again” or hold in place; they must either enter the map or shift further in the same direction. Once the maximum of three shifts has occurred, they must enter the map. Just so it is clear, the units are to be displayed along the outside of the map so that the Allied player can see their potential entry points.",
+   "paragraphs": [
+    "The German player can shift the entry of his reinforcements up to three areas clockwise or counterclockwise (but not to Entry Area A, ever, of course!) by following this rule. Note that the shift done is by Entry Area letter, not hex, so even if an Entry Area allows for entry at more than one hex, it still counts as one for this purpose. For each turn the German player delays the units, he can shift one area. All units of a given group of reinforcements must shift together (no cherry picking). Literally place the reinforcement group along the map edge opposite the new Entry Area to await the next turn. When that turn comes, the player can either: have the units arrive in this new Entry Area OR shift them one more area in the same direction they shifted before. Once shifted, reinforcements cannot shift “back again” or hold in place; they must either enter the map or shift further in the same direction. Once the maximum of three shifts has occurred, they must enter the map. Just so it is clear, the units are to be displayed along the outside of the map so that the Allied player can see their potential entry points."
+   ],
+   "cross_refs": []
+  },
+  {
+   "id": "INS-4.0",
+   "no": "4.0",
+   "kind": "rule",
+   "level": 1,
+   "parent": null,
+   "chapter": "4.0",
+   "title": "Victory",
+   "title_en": "",
+   "page_first": 6,
+   "page_last": 6,
+   "text": "To win a campaign victory, the Allies must establish the XXX Corps supply trace from Entry Area A across the Neder Rijn so that Airborne units in the city of Arnhem can use it for trace supply in the last Allied Supply Phase of the game. Any other result is a German victory.",
+   "paragraphs": [
+    "To win a campaign victory, the Allies must establish the XXX Corps supply trace from Entry Area A across the Neder Rijn so that Airborne units in the city of Arnhem can use it for trace supply in the last Allied Supply Phase of the game. Any other result is a German victory."
+   ],
+   "cross_refs": []
+  },
+  {
+   "id": "INS-APP3",
+   "no": "APP3",
+   "kind": "appendix",
+   "level": 1,
+   "parent": null,
+   "chapter": null,
+   "title": "German Artillery Ammunition Table",
+   "title_en": "",
+   "page_first": 19,
+   "page_last": 19,
+   "text": "Dice Roll Arty Ammo (Two Dice) Points 4 or less 3 5-6 4 7-8 5 9-10 6 11 7 12 8",
+   "paragraphs": [
+    "Dice Roll Arty Ammo (Two Dice) Points 4 or less 3 5-6 4 7-8 5 9-10 6 11 7 12 8"
+   ],
+   "cross_refs": []
+  },
+  {
+   "id": "INS-APP4",
+   "no": "APP4",
+   "kind": "appendix",
+   "level": 1,
+   "parent": null,
+   "chapter": null,
+   "title": "Air Drop Scatter Distance Roll",
+   "title_en": "",
+   "page_first": 19,
+   "page_last": 19,
+   "text": "Units. Roll one die. Divide the result by 2 and round down. This value is the number of hexes scattered in the direction rolled off the Scatter Diagram.\n\nGlider units can adjust one hex in any direction from the rolled landing hex, if desired. This never applies to Artillery Ammo drops.\n\nArtillery Ammo. Roll two dice. The result is the number of hexes scattered in the direction rolled off the Scatter Diagram.",
+   "paragraphs": [
+    "Units. Roll one die. Divide the result by 2 and round down. This value is the number of hexes scattered in the direction rolled off the Scatter Diagram.",
+    "Glider units can adjust one hex in any direction from the rolled landing hex, if desired. This never applies to Artillery Ammo drops.",
+    "Artillery Ammo. Roll two dice. The result is the number of hexes scattered in the direction rolled off the Scatter Diagram."
+   ],
+   "cross_refs": []
+  },
+  {
+   "id": "INS-APP5",
+   "no": "APP5",
+   "kind": "appendix",
+   "level": 1,
+   "parent": null,
+   "chapter": null,
+   "title": "Allied Air Drop and Glider Points",
+   "title_en": "",
+   "page_first": 19,
+   "page_last": 19,
+   "text": "Turn 1 Air Drop Glider Points Points 70 18\n\nTurn 2 Air Drop Glider Points Points 12 20\n\nAM Turns 4 and later Die Air Drop Glider Roll Points Points 1-3 2 - 4 3 3 5 7 10 6 10 18",
+   "paragraphs": [
+    "Turn 1 Air Drop Glider Points Points 70 18",
+    "Turn 2 Air Drop Glider Points Points 12 20",
+    "AM Turns 4 and later Die Air Drop Glider Roll Points Points 1-3 2 - 4 3 3 5 7 10 6 10 18"
+   ],
+   "cross_refs": []
+  },
+  {
+   "id": "INS-APP6",
+   "no": "APP6",
+   "kind": "appendix",
+   "level": 1,
+   "parent": null,
+   "chapter": null,
+   "title": "Air Drop Losses",
+   "title_en": "",
+   "page_first": 19,
+   "page_last": 19,
+   "text": "Roll one die per landing unit. If the roll is less than or equal to the Air Drop Level of the terrain, destroy one step. There is no other effect.\n\nIf landing is into “P” terrain or atop enemy units, the unit is destroyed.\n\nOne Step Loss (in addition to any from the roll) if landing in an EZOC.\n\nDo not roll for losses for ammunition drops based on terrain (they “succeed” based on the distances from them to enemy and friendly units).",
+   "paragraphs": [
+    "Roll one die per landing unit. If the roll is less than or equal to the Air Drop Level of the terrain, destroy one step. There is no other effect.",
+    "If landing is into “P” terrain or atop enemy units, the unit is destroyed.",
+    "One Step Loss (in addition to any from the roll) if landing in an EZOC.",
+    "Do not roll for losses for ammunition drops based on terrain (they “succeed” based on the distances from them to enemy and friendly units)."
+   ],
+   "cross_refs": []
+  },
+  {
+   "id": "INS-APP8",
+   "no": "APP8",
+   "kind": "appendix",
+   "level": 1,
+   "parent": null,
+   "chapter": null,
+   "title": "Combat Table",
+   "title_en": "",
+   "page_first": 20,
+   "page_last": 20,
+   "text": "1:3\n\n1:2\n\n1:1\n\n2:1\n\n3:1\n\n4:1\n\n5:1+\n\nTwo Dice\n\n2 A1r2 A1r2 A1r2 A1r1 A1r1 A1 A1\n\n2\n\n3 A1r2 A1r2 A1r2 A1r1 A1r1 A1 A1D1\n\n3\n\n4 A1r2 A1r1 A1r1 A1 A1 A1D1 D1r1d1\n\n4\n\n5 A1r1 A1r1 A1 A1 A1D1 D1r1d1 D1r2d1\n\n5\n\n6 A1r1 A1 A1 A1D1 D1r1d1 D1r2d1 D1r2d1\n\n6\n\n7 A1 A1 A1D1 D1r1d1 D1r2d1 D1r2d1 D1r3d2\n\n7\n\n8 A1 A1 A1D1 D1r1d1 D1r2d1 D1r2d2 D1r3d2\n\n8\n\n9 A1 A1D1 D1r1d1 D1r2d1 D1r2d2 D1r3d2 D1r4d2\n\n9\n\n10 A1 D1r1d1 D1r2d1 D1r2d2 D1r3d2 D1r3d2 D2r5d3\n\n10\n\n11 A1 D1r1d1 D1r2d2 D1r2d2 D1r3d2 D1r3d3 D2r5d3\n\n11\n\n12 A1D1 D1r2d2 D1r2d2 D1r3d2 D1r3d3 D2r4d3 D2r6d4\n\n12 A = Attacker Result D = Defender Result # = Number of Steps lost r# = Retreat hexes required If the Alternate Result is called for, use only the Step Loss listed with d#, ignore the D# and r# results for the defender. Attacker results remain as printed in those cases. d# results have no effect on combats where the Alternate Result is not mandated by terrain.",
+   "paragraphs": [
+    "1:3",
+    "1:2",
+    "1:1",
+    "2:1",
+    "3:1",
+    "4:1",
+    "5:1+",
+    "Two Dice",
+    "2 A1r2 A1r2 A1r2 A1r1 A1r1 A1 A1",
+    "2",
+    "3 A1r2 A1r2 A1r2 A1r1 A1r1 A1 A1D1",
+    "3",
+    "4 A1r2 A1r1 A1r1 A1 A1 A1D1 D1r1d1",
+    "4",
+    "5 A1r1 A1r1 A1 A1 A1D1 D1r1d1 D1r2d1",
+    "5",
+    "6 A1r1 A1 A1 A1D1 D1r1d1 D1r2d1 D1r2d1",
+    "6",
+    "7 A1 A1 A1D1 D1r1d1 D1r2d1 D1r2d1 D1r3d2",
+    "7",
+    "8 A1 A1 A1D1 D1r1d1 D1r2d1 D1r2d2 D1r3d2",
+    "8",
+    "9 A1 A1D1 D1r1d1 D1r2d1 D1r2d2 D1r3d2 D1r4d2",
+    "9",
+    "10 A1 D1r1d1 D1r2d1 D1r2d2 D1r3d2 D1r3d2 D2r5d3",
+    "10",
+    "11 A1 D1r1d1 D1r2d2 D1r2d2 D1r3d2 D1r3d3 D2r5d3",
+    "11",
+    "12 A1D1 D1r2d2 D1r2d2 D1r3d2 D1r3d3 D2r4d3 D2r6d4",
+    "12 A = Attacker Result D = Defender Result # = Number of Steps lost r# = Retreat hexes required If the Alternate Result is called for, use only the Step Loss listed with d#, ignore the D# and r# results for the defender. Attacker results remain as printed in those cases. d# results have no effect on combats where the Alternate Result is not mandated by terrain."
+   ],
+   "cross_refs": []
+  },
+  {
+   "id": "INS-APP9",
+   "no": "APP9",
+   "kind": "appendix",
+   "level": 1,
+   "parent": null,
+   "chapter": null,
+   "title": "Terrain Effects",
+   "title_en": "",
+   "page_first": 20,
+   "page_last": 20,
+   "text": "Effects on... Overrun Air Drop Terrain Type MP Cost Combat Barrage Allowed? Level? Clear 1 NE - Yes 0 Polder 2 (5(d)) Left 1 Shift (f) - Yes (f) 1(see 2.1e) Woods 2 Left 1 Shift -1(b) No 2 Primary Road 1/2 ot ot ot Secondary Road 1/2 ot ot ot Railroad 1 ot ot ot Village or Fort ot Left 1 Shift +1 No 2 City ot Use Alternate Result +2 No 2 and Left 1 Shift River +2 (+1(e)) A x1/2 - No ot Sea Line P (+3(e)) P (a) - No ot Border ot ot ot ot Entry Area ot ot ot ot Ferry see 1.14 P - No ot Full Hex Bridge ot (c) - No 2\n\nP = Prohibited movement and combat unless following a Road or Railroad, see note (a) below. Destroy any unit forced into this terrain in a hex without a road.\n\not = Use the other terrain in the hex to determine this\n\nne = No Effect\n\n- = Not available or allowed\n\nA x1/2 means the attacker’s combat strength is halved.\n\n(a) If attacking across a hexside Bridge, A x1/2 instead. See also note (c) below regarding Full Hex Bridges.\n\n(b) Do not apply the –1 to Air Strikes, only Artillery Barrages.\n\n(c) If attacking only out of a Bridge hex, apply Left 2 Shift. If the attackers are attacking out of the Bridge hex in conjunction with units attacking on the same side of the river as the defenders, Left 1 Shift. Attackers which are not in the Bridge hex but are attacking into it along the road apply a Right 1 Shift.\n\n(d) Use “2” if the unit’s printed MA is less than 8 or the unit is equipped with DUKWs. Use “5” if the unit’s printed MA is 8 or more and does not have DUKWs.\n\n(e) Use this value if the unit is equipped with DUKWs.\n\n(f) While overruns are allowed into a Polder Hex, apply A x1/2 in addition to the Left 1 Shift for an overrun.",
+   "paragraphs": [
+    "Effects on... Overrun Air Drop Terrain Type MP Cost Combat Barrage Allowed? Level? Clear 1 NE - Yes 0 Polder 2 (5(d)) Left 1 Shift (f) - Yes (f) 1(see 2.1e) Woods 2 Left 1 Shift -1(b) No 2 Primary Road 1/2 ot ot ot Secondary Road 1/2 ot ot ot Railroad 1 ot ot ot Village or Fort ot Left 1 Shift +1 No 2 City ot Use Alternate Result +2 No 2 and Left 1 Shift River +2 (+1(e)) A x1/2 - No ot Sea Line P (+3(e)) P (a) - No ot Border ot ot ot ot Entry Area ot ot ot ot Ferry see 1.14 P - No ot Full Hex Bridge ot (c) - No 2",
+    "P = Prohibited movement and combat unless following a Road or Railroad, see note (a) below. Destroy any unit forced into this terrain in a hex without a road.",
+    "ot = Use the other terrain in the hex to determine this",
+    "ne = No Effect",
+    "- = Not available or allowed",
+    "A x1/2 means the attacker’s combat strength is halved.",
+    "(a) If attacking across a hexside Bridge, A x1/2 instead. See also note (c) below regarding Full Hex Bridges.",
+    "(b) Do not apply the –1 to Air Strikes, only Artillery Barrages.",
+    "(c) If attacking only out of a Bridge hex, apply Left 2 Shift. If the attackers are attacking out of the Bridge hex in conjunction with units attacking on the same side of the river as the defenders, Left 1 Shift. Attackers which are not in the Bridge hex but are attacking into it along the road apply a Right 1 Shift.",
+    "(d) Use “2” if the unit’s printed MA is less than 8 or the unit is equipped with DUKWs. Use “5” if the unit’s printed MA is 8 or more and does not have DUKWs.",
+    "(e) Use this value if the unit is equipped with DUKWs.",
+    "(f) While overruns are allowed into a Polder Hex, apply A x1/2 in addition to the Left 1 Shift for an overrun."
+   ],
+   "cross_refs": [
+    "1.14",
+    "2.1e"
+   ]
+  },
+  {
+   "id": "INS-APP10",
+   "no": "APP10",
+   "kind": "appendix",
+   "level": 1,
+   "parent": null,
+   "chapter": null,
+   "title": "Artillery DG Roll",
+   "title_en": "",
+   "page_first": 20,
+   "page_last": 20,
+   "text": "Roll one die for each Barraging unit, add any Barrage Terrain Effect. If the result is less than or equal to the unit’s Barrage Rating, the target stack is DG and a Kill Roll is made against it.\n\nA raw DG Roll of 1 always DGs the target\n\nhex, regardless of any modifiers that\n\nmight apply.\n\nReminder: CW Off Map Artillery does not need a spotter on Turns 1 and 2. It needs normal spotting on Turn 3 and after.",
+   "paragraphs": [
+    "Roll one die for each Barraging unit, add any Barrage Terrain Effect. If the result is less than or equal to the unit’s Barrage Rating, the target stack is DG and a Kill Roll is made against it.",
+    "A raw DG Roll of 1 always DGs the target",
+    "hex, regardless of any modifiers that",
+    "might apply.",
+    "Reminder: CW Off Map Artillery does not need a spotter on Turns 1 and 2. It needs normal spotting on Turn 3 and after."
+   ],
+   "cross_refs": []
+  },
+  {
+   "id": "INS-APP11",
+   "no": "APP11",
+   "kind": "appendix",
+   "level": 1,
+   "parent": null,
+   "chapter": null,
+   "title": "Kill Roll",
+   "title_en": "",
+   "page_first": 20,
+   "page_last": 20,
+   "text": "For each DG result against a hex, roll one die. There are no terrain effects on the Kill Roll itself. If the firing unit is…\n\n…Yellow Coded Artillery or Air Strike: No Effect 1-3, Kill one step 4-6 Targeted player’s choice from the Target Hex\n\n…75mm or 88mm Guns: No Effect 1-4, Kill one step 5-6 Firing player’s choice from the Target hex\n\n…Any other Artillery type: No Effect 1-5, Kill one step 6 Targeted player’s choice from the Target Hex",
+   "paragraphs": [
+    "For each DG result against a hex, roll one die. There are no terrain effects on the Kill Roll itself. If the firing unit is…",
+    "…Yellow Coded Artillery or Air Strike: No Effect 1-3, Kill one step 4-6 Targeted player’s choice from the Target Hex",
+    "…75mm or 88mm Guns: No Effect 1-4, Kill one step 5-6 Firing player’s choice from the Target hex",
+    "…Any other Artillery type: No Effect 1-5, Kill one step 6 Targeted player’s choice from the Target Hex"
+   ],
+   "cross_refs": []
+  }
+ ],
+ "errata": [
+  {
+   "no": 1,
+   "text": "Ignore “roll one die” in the first sentence of 1.11, the number of dice rolled depends on the side rolling as stated after that introduction.",
+   "rule_refs": [
+    "1.11"
+   ],
+   "scenario_refs": [],
+   "hex_refs": [],
+   "affected_clause_ids": [
+    "INS-1.11"
+   ]
+  },
+  {
+   "no": 2,
+   "text": "In 2.1d, refer to the Air Drop Losses box on page 19 for the determination of any loss.",
+   "rule_refs": [
+    "2.1d"
+   ],
+   "scenario_refs": [],
+   "hex_refs": [],
+   "affected_clause_ids": [
+    "INS-2.1d"
+   ]
+  },
+  {
+   "no": 3,
+   "text": "Technically speaking, the US Glider Weapons Companies did not use their letter designations as shown on the counters, but were simply “Weapons Companies.”",
+   "rule_refs": [],
+   "scenario_refs": [],
+   "hex_refs": [],
+   "affected_clause_ids": []
+  },
+  {
+   "no": 4,
+   "text": "In scenarios 5.4 and 5.7, hex A21.03 lists D/3, E/3, and F/3 of 504 PIR. These should be D/2, E/2, and F/2.",
+   "rule_refs": [
+    "5.4",
+    "5.7"
+   ],
+   "scenario_refs": [
+    "5.4"
+   ],
+   "hex_refs": [
+    "A21.03"
+   ],
+   "affected_clause_ids": [
+    "INS-5.4",
+    "INS-5.7"
+   ]
+  },
+  {
+   "no": 5,
+   "text": "The set up card shows the 6 Ersatz setting up around hex A56.03 and the rulebook set up says B24.19. The rulebook is correct.",
+   "rule_refs": [],
+   "scenario_refs": [],
+   "hex_refs": [
+    "A56.03",
+    "B24.19"
+   ],
+   "affected_clause_ids": []
+  },
+  {
+   "no": 6,
+   "text": "On the Terrain Effects Chart, the referance in the definition of “P” terrain to look at (b) is in error, the referance should be “see note (a) below.”",
+   "rule_refs": [],
+   "scenario_refs": [],
+   "hex_refs": [],
+   "affected_clause_ids": []
+  },
+  {
+   "no": 7,
+   "text": "The Air Drop slots on the second row of turn 6 (Air Drop and Glider Points display) should be blue like the others.",
+   "rule_refs": [],
+   "scenario_refs": [],
+   "hex_refs": [],
+   "affected_clause_ids": []
+  },
+  {
+   "no": 8,
+   "text": "Unlike XXX Corps supply trace, the Allied Airborne Divisions can use Ferries to cross Sea Line hexsides.",
+   "rule_refs": [],
+   "scenario_refs": [],
+   "hex_refs": [],
+   "affected_clause_ids": []
+  },
+  {
+   "no": 9,
+   "text": "In scenario 5.6, the Allied Supply Source should be A46.15, not A47.11 and the German Supply Sources should be 54.10, 54.07, 54.03, and 51.03.",
+   "rule_refs": [
+    "5.6"
+   ],
+   "scenario_refs": [
+    "5.6"
+   ],
+   "hex_refs": [
+    "A46.15",
+    "A47.11"
+   ],
+   "affected_clause_ids": [
+    "INS-5.6"
+   ]
+  },
+  {
+   "no": 10,
+   "text": "In scenario 5.4, 4/39 of KG Goebel is an Erz Co like the others, not a Mortar Co as listed in the set up.",
+   "rule_refs": [
+    "5.4"
+   ],
+   "scenario_refs": [
+    "5.4"
+   ],
+   "hex_refs": [],
+   "affected_clause_ids": [
+    "INS-5.4"
+   ]
+  },
+  {
+   "no": 11,
+   "text": "The back of C/1/501 should be 1-3-6 like the others, not 1-4-6.",
+   "rule_refs": [],
+   "scenario_refs": [],
+   "hex_refs": [],
+   "affected_clause_ids": []
+  },
+  {
+   "no": 12,
+   "text": "Ferries do not change the effect of Sea Lines with respect to Retreat (in other words, you can’t retreat using a Ferry).",
+   "rule_refs": [],
+   "scenario_refs": [],
+   "hex_refs": [],
+   "affected_clause_ids": []
+  },
+  {
+   "no": 13,
+   "text": "Clarification rewrite to 1.12b part 2: “The unit enters any hex adjacent to a Sea Line crossed by the road it is using.”",
+   "rule_refs": [
+    "1.12b"
+   ],
+   "scenario_refs": [],
+   "hex_refs": [],
+   "affected_clause_ids": [
+    "INS-1.12b"
+   ]
+  },
+  {
+   "no": 14,
+   "text": "On the German Order of Arrival Card, the following are different from their listings in the rulebook (the rulebook being correct): Turn 1: KG Dewald enters at C or D (not just C) and Turn 5: KG Jenkel should arrive at J not H.",
+   "rule_refs": [],
+   "scenario_refs": [],
+   "hex_refs": [],
+   "affected_clause_ids": []
+  },
+  {
+   "no": 15,
+   "text": "Allied supply cannot be traced across a wired bridge that has not been “checked” yet. The Allies must check the bridge and allow the Germans a chance to destroy it before being able to use it.",
+   "rule_refs": [],
+   "scenario_refs": [],
+   "hex_refs": [],
+   "affected_clause_ids": []
+  },
+  {
+   "no": 16,
+   "text": "Ignore the A46.27 set up for the HG Rgt (1, 2, 3, 4 LW Tng Co) in scenario 5.4, they have already set up earlier in the scenario.",
+   "rule_refs": [
+    "5.4"
+   ],
+   "scenario_refs": [
+    "5.4"
+   ],
+   "hex_refs": [
+    "A46.27"
+   ],
+   "affected_clause_ids": [
+    "INS-5.4"
+   ]
+  }
+ ]
+}

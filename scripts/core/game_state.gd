@@ -1,15 +1,19 @@
 class_name GameState
 extends RefCounted
 
-## SCS 1.8 core state plus the Rostov '41 profile hooks.
+## SCS 1.8 core state.
 ## The core owns turn/phase flow, ZOC, movement, combat, barrage, supply and VP.
-## Work-specific values (TEC, CRT, terrain names, entry edges, weather) come from data.
+## Work-specific values (TEC, CRT, stacking, air strike, supply sources) are
+## asked from the selected WorkProfile. No work id is hard-coded here.
 
 const HexGridScript = preload("res://scripts/core/hexgrid.gd")
+const WorkRegistryScript = preload("res://scripts/core/work_registry.gd")
 const INF := 1.0e9
-const STACK_LIMIT := 3
+const DEFAULT_STACK_LIMIT := 3
 
 enum Phase { REINFORCEMENT, GERMAN_BARRAGE, MOVEMENT, BARRAGE, COMBAT, EXPLOITATION, SUPPLY, CLEANUP }
+
+var profile: WorkProfile
 
 var hexes: Dictionary = {}
 var map: Dictionary = {}
@@ -48,15 +52,30 @@ var _supply_cache: Dictionary = {}
 
 
 func load_all() -> bool:
-	var base := "res://data/works/rostov/"
+	return load_work("rostov-41", "2.4")
+
+
+func load_work(work_id: String, scenario_id: String = "") -> bool:
+	profile = WorkRegistryScript.create(work_id)
+	if profile == null:
+		push_error("Unknown work: " + work_id)
+		return false
+	if not profile.load_work(profile.data_dir):
+		push_error("Work manifest failed to load: " + work_id)
+		return false
+	var base := profile.data_dir
+	var scenario_file := profile.scenario_path(scenario_id)
+	if scenario_file == "":
+		push_error("Work has no scenario selected: " + work_id)
+		return false
 	var map_data = _read_json(base + "map.json")
 	var units_data = _read_json(base + "units.json")
-	var scen_data = _read_json(base + "scenario_2_4.json")
+	var scen_data = _read_json(base + scenario_file)
 	var tec_data = _read_json(base + "tec.json")
 	var crt_data = _read_json(base + "crt.json")
 	var work_data = _read_json(base + "work.json")
 	if map_data == null or units_data == null or scen_data == null or tec_data == null or crt_data == null:
-		push_error("Rostov data failed to load")
+		push_error("%s data failed to load" % work_id)
 		return false
 	hexes = map_data["hexes"]
 	map = map_data
@@ -64,11 +83,16 @@ func load_all() -> bool:
 	crt = crt_data
 	work = work_data
 	scenario = scen_data
+	unit_defs.clear()
 	for u in units_data["units"]:
 		unit_defs[u["id"]] = u
 	rng.seed = 1941
 	_reset_to_scenario()
 	return true
+
+
+func _stack_limit() -> int:
+	return profile.stacking_limit() if profile != null else DEFAULT_STACK_LIMIT
 
 
 func _read_json(path: String):
@@ -163,16 +187,13 @@ func _begin_turn() -> void:
 	axis_barrages_turn = 0
 	_zoc_cache.clear()
 	_supply_cache.clear()
-	if weather == "freeze":
-		artillery_cap["axis"] = int(ceil(rng.randi_range(1, 6) / 2.0))
-		artillery_cap["soviet"] = 999
-	elif weather == "mud":
-		# Mud: each side may fire only half (rounded up) of its barrage ratings.
-		artillery_cap["axis"] = int(ceil(rng.randi_range(1, 6) / 2.0))
-		artillery_cap["soviet"] = int(ceil(rng.randi_range(1, 6) / 2.0))
+	# Work profiles own the weather/ammo cap. Rostov rolls a die for the Axis
+	# in freeze/mud and for both sides in mud; INS uses ammo pools instead.
+	artillery_cap["axis"] = profile.artillery_cap("axis", weather, rng.randi_range(1, 6))
+	if weather == "mud":
+		artillery_cap["soviet"] = profile.artillery_cap("soviet", weather, rng.randi_range(1, 6))
 	else:
-		artillery_cap["axis"] = 999
-		artillery_cap["soviet"] = 999
+		artillery_cap["soviet"] = profile.artillery_cap("soviet", weather, 0)
 	for uid in unit_state:
 		unit_state[uid]["barraged_turn"] = -1
 		unit_state[uid]["mp_spent"] = 0.0
@@ -248,7 +269,7 @@ func phase_sequence(side: String) -> Array:
 	else:
 		seq = [Phase.REINFORCEMENT, Phase.MOVEMENT, Phase.BARRAGE, Phase.COMBAT,
 			Phase.EXPLOITATION, Phase.SUPPLY, Phase.CLEANUP]
-	if weather == "mud":
+	if not profile.exploitation_allowed(weather):
 		seq.erase(Phase.EXPLOITATION)  # ROS 1.8: no exploitation in Mud
 	return seq
 
@@ -404,7 +425,7 @@ func effective_attack(uid: String) -> float:
 	if is_dg(uid):
 		v *= 0.5
 	if is_oos(uid):
-		v *= 0.5
+		v *= profile.oos_attack_multiplier()
 	if weather == "mud" and is_motorized(uid):
 		v *= 0.5
 	if weather == "freeze" and unit_side(uid) == "axis" and is_armor(uid):
@@ -488,7 +509,7 @@ func terrain_mp_for(uid: String, hx: String) -> float:
 	var worst := 0.0
 	var power := is_motorized(uid) if uid != "" else false
 	for name in terrain_names(hx):
-		worst = maxf(worst, RostovTables.terrain_mp(tec, str(name), weather, power))
+		worst = maxf(worst, profile.terrain_mp(tec, str(name), weather, power))
 	return worst
 
 
@@ -540,7 +561,7 @@ func step_cost(uid: String, from_hx: String, to_hx: String) -> float:
 	var best := terrain_cost + edge
 	var rk := road_kind(from_hx, to_hx)
 	if rk != "":
-		var road := RostovTables.road_mp(tec, rk, weather, is_motorized(uid))
+		var road := profile.road_mp(tec, rk, weather, is_motorized(uid))
 		# A road cancels the hex terrain cost, but not an uncancelled river hexside.
 		best = minf(best, road + edge)
 	var cost := maxf(best, 0.0)
@@ -581,7 +602,7 @@ func reachable(uid: String) -> Dictionary:
 				continue
 			if not enemy_units_at(nb, unit_side(uid)).is_empty():
 				continue
-			if nb != start and stack_count(nb, unit_side(uid)) >= STACK_LIMIT:
+			if nb != start and stack_count(nb, unit_side(uid)) >= _stack_limit():
 				continue
 			var c := step_cost(uid, cur_hex, nb)
 			if c >= INF:
@@ -619,7 +640,7 @@ func defender_shift(hx: String) -> int:
 	var best := 0
 	var found := false
 	for name in terrain_names(hx):
-		var shift := RostovTables.combat_shift(str(name), tec)
+		var shift := profile.combat_shift(str(name), tec)
 		if not found:
 			best = shift
 			found = true
@@ -633,7 +654,7 @@ func terrain_barrage_mod(hx: String) -> int:
 	var best := 0
 	var found := false
 	for name in terrain_names(hx):
-		var mod := RostovTables.barrage_mod(str(name), tec)
+		var mod := profile.barrage_mod(str(name), tec)
 		if not found:
 			best = mod
 			found = true
@@ -730,7 +751,7 @@ func overrun_stack_key(uid: String) -> String:
 
 func overrun_allowed_hx(hx: String) -> bool:
 	for name in terrain_names(hx):
-		if RostovTables.overrun_state(str(name), tec) == 0:
+		if profile.overrun_state(str(name), tec) == 0:
 			return false
 	# "ot" means consult the other terrain; when the map database only carries the
 	# road/track label, the underlying terrain is Open by default.
@@ -738,6 +759,8 @@ func overrun_allowed_hx(hx: String) -> bool:
 
 
 func overrun_entry_cost(uid: String, target_hx: String) -> float:
+	if profile.overrun_ignores_target_terrain_cost():
+		return profile.overrun_cost_mp()
 	var from := str(unit_state[uid]["hex"])
 	var terrain_cost := terrain_mp_for(uid, target_hx)
 	if terrain_cost >= INF:
@@ -748,27 +771,36 @@ func overrun_entry_cost(uid: String, target_hx: String) -> float:
 	return terrain_cost + edge
 
 
+func overrun_total_cost(uid: String, target_hx: String) -> float:
+	if profile.overrun_ignores_target_terrain_cost():
+		return profile.overrun_cost_mp()
+	return overrun_entry_cost(uid, target_hx) + 2.0
+
+
 func overrun_targets_for(uid: String) -> Array:
 	var out: Array = []
 	if not is_alive(uid) or unit_side(uid) != active_side:
 		return out
 	if phase != Phase.MOVEMENT and phase != Phase.EXPLOITATION:
 		return out
+	if profile.overrun_requires_exploit():
+		if not bool(unit_def(uid).get("exploit", false)) or is_dg(uid):
+			return out
 	if phase == Phase.EXPLOITATION:
 		# SCS 6.1a/11.0: only units allowed to move in Exploitation may overrun there.
-		if not bool(unit_def(uid).get("exploit", false)) or is_dg(uid) or weather == "mud":
+		if not bool(unit_def(uid).get("exploit", false)) or is_dg(uid):
 			return out
-	if weather == "mud":
-		return out  # ROS 1.8: no overrun in Mud
+	if not profile.overrun_allowed_in_weather(weather):
+		return out
 	var st = unit_state[uid]
 	if bool(st.get("start_in_ezoc", false)):
 		return out
 	if overrun_stacks.has(overrun_stack_key(uid)):
 		return out
-	if stack_count(str(st["hex"]), unit_side(uid)) > STACK_LIMIT:
+	if stack_count(str(st["hex"]), unit_side(uid)) > _stack_limit():
 		return out
 	for x in hex_units_side(str(st["hex"]), unit_side(uid)):
-		if effective_ma(x) - float(unit_state[x].get("mp_spent", 0.0)) < 2.0:
+		if effective_ma(x) - float(unit_state[x].get("mp_spent", 0.0)) < profile.overrun_cost_mp():
 			return out
 	for nb in HexGridScript.neighbors(str(st["hex"])):
 		if enemy_units_at(nb, active_side).is_empty():
@@ -776,11 +808,15 @@ func overrun_targets_for(uid: String) -> Array:
 		if not overrun_allowed_hx(nb):
 			continue
 		var entry := overrun_entry_cost(uid, nb)
-		if entry >= INF or terrain_mp_for(uid, nb) > 2.0:
+		if entry >= INF:
+			continue
+		if not profile.overrun_ignores_target_terrain_cost() \
+				and terrain_mp_for(uid, nb) > profile.overrun_max_target_terrain_mp():
 			continue  # SCS 6.0c: only the target-hex terrain cost counts, not EZOC/roads
+		var total := overrun_total_cost(uid, nb)
 		var stack_ok := true
 		for x in hex_units_side(str(st["hex"]), unit_side(uid)):
-			if effective_ma(x) - float(unit_state[x].get("mp_spent", 0.0)) < entry + 2.0:
+			if effective_ma(x) - float(unit_state[x].get("mp_spent", 0.0)) < total:
 				stack_ok = false
 				break
 		if not stack_ok:
@@ -971,11 +1007,7 @@ func is_reconstructable(uid: String) -> bool:
 	var d := unit_def(uid)
 	if d.is_empty():
 		return false
-	# ROS-1.7: non-motorized Infantry with an infantry cross and MA <= 5.
-	return str(d.get("class", "")) == "infantry" \
-		and not bool(d.get("motorized", false)) \
-		and int(d.get("movement", 0)) <= 5 \
-		and not is_artillery(uid)
+	return profile.is_reconstructable(d)
 
 
 func _find_entry_hex(side: String, uid: String) -> String:
@@ -984,7 +1016,7 @@ func _find_entry_hex(side: String, uid: String) -> String:
 			continue
 		if not enemy_units_at(hx, side).is_empty():
 			continue
-		if stack_count(hx, side) >= STACK_LIMIT:
+		if stack_count(hx, side) >= _stack_limit():
 			continue
 		if terrain_mp_for(uid, hx) >= INF:
 			continue
@@ -1044,7 +1076,7 @@ func _retreat_one(uid: String, from_hx: String, steps: int, hits = null) -> void
 				continue
 			if not enemy_units_at(nb, unit_side(uid)).is_empty():
 				continue
-			if stack_count(nb, unit_side(uid)) >= STACK_LIMIT:
+			if stack_count(nb, unit_side(uid)) >= _stack_limit():
 				continue
 			if terrain_mp_for(uid, nb) >= INF:
 				continue
@@ -1097,7 +1129,7 @@ func advance_after_combat(target_hx: String, attacker_ids: Array, retreat_steps:
 		return effective_attack(a) > effective_attack(b))
 	var moved: Array = []
 	for uid in candidates:
-		if stack_count(target_hx, unit_side(uid)) >= STACK_LIMIT:
+		if stack_count(target_hx, unit_side(uid)) >= _stack_limit():
 			break
 		unit_state[uid]["hex"] = target_hx
 		set_control(target_hx, unit_side(uid))
@@ -1108,7 +1140,7 @@ func advance_after_combat(target_hx: String, attacker_ids: Array, retreat_steps:
 		# SCS 10.0d: all overrunning units must enter an emptied target hex.
 		for uid in candidates:
 			if is_alive(uid) and str(unit_state[uid]["hex"]) != target_hx:
-				if stack_count(target_hx, unit_side(uid)) < STACK_LIMIT:
+				if stack_count(target_hx, unit_side(uid)) < _stack_limit():
 					unit_state[uid]["hex"] = target_hx
 					set_control(target_hx, unit_side(uid))
 	if moved.is_empty():
@@ -1130,7 +1162,7 @@ func advance_after_combat(target_hx: String, attacker_ids: Array, retreat_steps:
 					continue
 				if not enemy_units_at(nb, unit_side(uid)).is_empty():
 					continue
-				if stack_count(nb, unit_side(uid)) >= STACK_LIMIT:
+				if stack_count(nb, unit_side(uid)) >= _stack_limit():
 					continue
 				if terrain_mp_for(uid, nb) >= INF or edge_cost(cur, nb) >= INF:
 					continue
@@ -1190,7 +1222,7 @@ func barrage_targets(uid: String) -> Array:
 	var from := str(st["hex"])
 	var rng_hexes := int(unit_def(uid).get("range", 0))
 	for hx in hexes:
-		if int(barrage_counts.get(hx, 0)) >= 3:
+		if int(barrage_counts.get(hx, 0)) >= profile.barrage_max_per_target():
 			continue
 		if HexGridScript.distance(from, hx) > rng_hexes:
 			continue
@@ -1264,8 +1296,11 @@ func air_targets(side: String) -> Array:
 			continue
 		if enemy_units_at(hx, side).is_empty():
 			continue
-		if not _friendly_within(hx, side, 3):
+		if not profile.air_strike_allowed(side, hx):
 			continue
+		if profile.air_strike_requires_spotter(side):
+			if not _friendly_within(hx, side, profile.air_strike_spotter_radius(side)):
+				continue
 		out.append(hx)
 	return out
 
@@ -1273,7 +1308,7 @@ func air_targets(side: String) -> Array:
 func resolve_air_strike(side: String, target_hx: String) -> Dictionary:
 	if not air_targets(side).has(target_hx):
 		return {"ok": false, "reason": "目标无效"}
-	var rating := RostovProfile.air_strike_rating()
+	var rating := profile.air_strike_rating(side)
 	var roll := rng.randi_range(1, 6)
 	var mod := terrain_barrage_mod(target_hx)
 	var modified := roll + mod
@@ -1293,15 +1328,7 @@ func resolve_air_strike(side: String, target_hx: String) -> Dictionary:
 
 # ---------------------------------------------------------------- supply / cleanup
 func supply_sources(side: String) -> Array:
-	var out: Array = []
-	# v0 approximation of printed Entry Areas A-C (west/northwest) and D-H (east/south).
-	for hx in hexes:
-		var p := HexGridScript.parse_key(hx)
-		if side == "axis" and RostovProfile.is_axis_supply_edge(p.x, p.y):
-			out.append(hx)
-		elif side == "soviet" and RostovProfile.is_soviet_supply_edge(p.x, p.y):
-			out.append(hx)
-	return out
+	return profile.supply_sources(hexes, side)
 
 
 func compute_supply(side: String) -> void:
@@ -1352,7 +1379,7 @@ func cleanup(side: String) -> void:
 func apply_overstack_at(hx: String) -> void:
 	for side in ["axis", "soviet"]:
 		var ids := hex_units_side(hx, side)
-		if ids.size() > STACK_LIMIT:
+		if ids.size() > _stack_limit():
 			for uid in ids:
 				unit_state[uid]["dg"] = true
 			_log("%s 在 %s 超堆叠（%d），整堆 DG" % [side_name(side), hx, ids.size()])
@@ -1361,7 +1388,7 @@ func apply_overstack_at(hx: String) -> void:
 func apply_overstack_dg(side: String) -> void:
 	for hx in hexes:
 		var ids := hex_units_side(hx, side)
-		if ids.size() > STACK_LIMIT:
+		if ids.size() > _stack_limit():
 			for uid in ids:
 				unit_state[uid]["dg"] = true
 			_log("%s 在 %s 超堆叠（%d），整堆 DG" % [side_name(side), hx, ids.size()])

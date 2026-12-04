@@ -17,6 +17,14 @@
      "status": "trial"
     }
    ]
+  },
+  {
+   "workId": "it-never-snows",
+   "name": "It Never Snows",
+   "nameZh": "不下雪",
+   "seriesVersion": "1.8",
+   "status": "rules-only",
+   "scenarios": []
   }
  ]
 }
