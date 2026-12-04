@@ -1073,7 +1073,6 @@ func _ai_turn() -> void:
 			await get_tree().process_frame
 	_ai_running = false
 	state.set_undo_enabled(true)
-	state.lock_undo()
 	_refresh()
 	if state.game_over:
 		_show_game_over()

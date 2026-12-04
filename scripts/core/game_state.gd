@@ -156,18 +156,18 @@ func roll_2d6() -> int:
 
 
 # ---------------------------------------------------------------- undo
-## 撤回：只要这一步还没掷过骰子，就能退回上一步。任何一次 d6 都会清空撤回栈
-## （`roll_d6()` 里做），换手时也会清空。栈里存的是可变状态的深拷贝，不碰
-## hexes / 单位定义这些只读数据。
+## 撤回：只要还没掷过骰子，就能一步步退回去，换手之后也还能退回上一阶段。
+## 任何一次 d6 都会清空撤回栈（`roll_d6()` 里做），所以「骰子落地 = 封盘」。
+## 栈里存的是可变状态的深拷贝，不碰 hexes / 单位定义这些只读数据。
 const UNDO_LIMIT := 24
 var undo_stack: Array = []
 var undo_enabled := true
 
 
 func set_undo_enabled(on: bool) -> void:
+	# 只是关掉记录（AI 行动时），不销毁已有的撤回点：AI 半回合没掷骰之前，
+	# 玩家仍然可以把交出去的那一步收回来。
 	undo_enabled = on
-	if not on:
-		undo_stack.clear()
 
 
 func push_undo(label: String) -> void:
@@ -507,8 +507,7 @@ func end_phase() -> void:
 
 
 func _end_player_turn() -> void:
-	# 换手即封存：上一位玩家的操作不能再被下一位撤回。
-	undo_stack.clear()
+	# 换手不封存：对面还没掷骰之前，上一阶段仍然可以收回来（见 _undo()）。
 	apply_overstack(active_side, "end")
 	if active_side == first_side:
 		active_side = other_side(active_side)
@@ -966,6 +965,8 @@ func _heap_pop(heap: Array) -> Array:
 func move_unit(uid: String, to_hx: String) -> bool:
 	var dist := reachable(uid)
 	if not dist.has(to_hx):
+		return false
+	if str(unit_state.get(uid, {}).get("hex", "")) == to_hx:
 		return false
 	push_undo("移动 %s" % unit_name(uid))
 	var st = unit_state[uid]

@@ -24,8 +24,18 @@ func _first_mover(gs) -> String:
 	for uid in gs.unit_state:
 		if gs.unit_side(uid) != gs.active_side:
 			continue
-		if not gs.reachable(uid).is_empty():
-			return str(uid)
+		var here := str(gs.unit_state[uid].get("hex", ""))
+		for hx in gs.reachable(uid):
+			if str(hx) != here:
+				return str(uid)
+	return ""
+
+
+## `reachable()` 里带着原地（0 MP），走路要挑一个别的格。
+func _step_dest(gs, uid: String, here: String) -> String:
+	for hx in gs.reachable(uid):
+		if str(hx) != here:
+			return str(hx)
 	return ""
 
 
@@ -38,7 +48,7 @@ func _run() -> void:
 	var uid := _first_mover(gs)
 	check("found a unit that can move", uid != "", true)
 	var origin := str(gs.unit_state[uid]["hex"])
-	var dest := str(gs.reachable(uid).keys()[0])
+	var dest := _step_dest(gs, uid, origin)
 	var moved: bool = gs.move_unit(uid, dest)
 	check("unit moved", moved, true)
 	check("it stands on the new hex", str(gs.unit_state[uid]["hex"]), dest)
@@ -50,7 +60,7 @@ func _run() -> void:
 	check("undoing twice does nothing", gs.undo(), false)
 
 	# 两步走完连退两步。
-	var d1 := str(gs.reachable(uid).keys()[0])
+	var d1 := _step_dest(gs, uid, origin)
 	gs.move_unit(uid, d1)
 	var d2 := ""
 	var reach2: Dictionary = gs.reachable(uid)
@@ -81,15 +91,23 @@ func _run() -> void:
 	gs.undo()
 	check("the phase came back", gs.phase, GS.Phase.MOVEMENT)
 
-	# 换手封存：把这一方的阶段走完，交到对面。
+	# 换手之后、对面还没掷骰之前，上一阶段仍然可以收回来。
 	var side_before: String = gs.active_side
-	gs.lock_undo()
+	var phase_last: int = gs.phase
 	var guard := 0
 	while gs.active_side == side_before and guard < 20:
+		phase_last = gs.phase
 		gs.end_phase()
 		guard += 1
 	check("the other side took over", gs.active_side != side_before, true)
-	check("hand-over clears the stack", gs.can_undo(), false)
+	check("the hand-over is still undoable", gs.can_undo(), true)
+	gs.undo()
+	check("undo hands the turn back", gs.active_side, side_before)
+	check("undo restores the phase we left", gs.phase, phase_last)
+	check("the previous phase is playable again", gs.can_undo(), true)
+	# 对面一动骰子，连这扇门也关上。
+	gs.roll_d6()
+	check("a die roll by the next side locks it", gs.can_undo(), false)
 
 	# 撤回要能把补给罩、日志、控制权一起还原。
 	var gs2 = GS.new()
@@ -97,7 +115,7 @@ func _run() -> void:
 	var uid2 := _first_mover(gs2)
 	var origin2 := str(gs2.unit_state[uid2]["hex"])
 	var log_before: int = gs2.log_lines.size()
-	var dest2 := str(gs2.reachable(uid2).keys()[0])
+	var dest2 := _step_dest(gs2, uid2, origin2)
 	var control_before: String = gs2.control_of(dest2)
 	gs2.move_unit(uid2, dest2)
 	check("a move writes a log line", gs2.log_lines.size(), log_before + 1)
@@ -116,6 +134,25 @@ func _run() -> void:
 	print("snapshot cost %.2f ms each, stack %d" % [per, gs2.undo_stack.size()])
 	check("a snapshot stays under 8 ms", per < 8.0, true)
 	check("the stack is capped", gs2.undo_stack.size(), 20)
+
+	# AI 半回合：只停记录、不清栈；AI 没掷骰时玩家还能把交出去的阶段收回来。
+	var gs3 = GS.new()
+	gs3.load_work("rostov-41", "2.1", 4242)
+	var uid3 := _first_mover(gs3)
+	var origin3 := str(gs3.unit_state[uid3]["hex"])
+	gs3.move_unit(uid3, _step_dest(gs3, uid3, origin3))
+	var marks: int = gs3.undo_stack.size()
+	gs3.set_undo_enabled(false)
+	gs3.end_phase()
+	gs3.end_phase()
+	check("AI phases add no undo points", gs3.undo_stack.size(), marks)
+	check("undo is off while the AI plays", gs3.can_undo(), false)
+	gs3.set_undo_enabled(true)
+	check("the player's points survived the AI half-turn", gs3.can_undo(), true)
+	check("the label is still the player's move", gs3.undo_label().begins_with("移动"), true)
+	gs3.roll_d6()
+	check("an AI die roll wipes the player's points", gs3.can_undo(), false)
+	check("the unit stays where it was", str(gs3.unit_state[uid3]["hex"]) != origin3, true)
 
 	print("FAILS ", fails)
 	quit()
