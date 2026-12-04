@@ -1,0 +1,1112 @@
+class_name GameState
+extends RefCounted
+
+## SCS 1.8 core state plus the Rostov '41 profile hooks.
+## The core owns turn/phase flow, ZOC, movement, combat, barrage, supply and VP.
+## Work-specific values (TEC, CRT, terrain names, entry edges, weather) come from data.
+
+const HexGridScript = preload("res://scripts/core/hexgrid.gd")
+const INF := 1.0e9
+const STACK_LIMIT := 3
+
+enum Phase { REINFORCEMENT, GERMAN_BARRAGE, MOVEMENT, BARRAGE, COMBAT, EXPLOITATION, SUPPLY, CLEANUP }
+
+var hexes: Dictionary = {}
+var map: Dictionary = {}
+var unit_defs: Dictionary = {}
+var unit_state: Dictionary = {}
+var scenario: Dictionary = {}
+var tec: Dictionary = {}
+var crt: Dictionary = {}
+var work: Dictionary = {}
+
+var turn: int = 1
+var phase: int = Phase.REINFORCEMENT
+var active_side: String = "soviet"
+var first_side: String = "soviet"
+var weather: String = "freeze"
+var game_over: bool = false
+
+var control: Dictionary = {}          # hex -> side
+var axis_entered: Dictionary = {}     # hex -> true once an Axis unit entered
+var eliminated: Array = []            # {side, id, name, class, artillery}
+var log_lines: Array[String] = []
+
+var barrage_counts: Dictionary = {}   # hex -> artillery barrages this phase
+var air_used: int = 0
+var overrun_targets: Dictionary = {}  # hex -> true this phase
+var air_strikes: Dictionary = {"axis": 0, "soviet": 0}
+var artillery_cap: Dictionary = {"axis": 999, "soviet": 999}
+var axis_barrages_turn: int = 0
+var air_targets_used: Dictionary = {}
+var rng := RandomNumberGenerator.new()
+
+var _zoc_cache: Dictionary = {}
+var _supply_cache: Dictionary = {}
+
+
+func load_all() -> bool:
+	var base := "res://data/works/rostov/"
+	var map_data = _read_json(base + "map.json")
+	var units_data = _read_json(base + "units.json")
+	var scen_data = _read_json(base + "scenario_2_4.json")
+	var tec_data = _read_json(base + "tec.json")
+	var crt_data = _read_json(base + "crt.json")
+	var work_data = _read_json(base + "work.json")
+	if map_data == null or units_data == null or scen_data == null or tec_data == null or crt_data == null:
+		push_error("Rostov data failed to load")
+		return false
+	hexes = map_data["hexes"]
+	map = map_data
+	tec = tec_data
+	crt = crt_data
+	work = work_data
+	scenario = scen_data
+	for u in units_data["units"]:
+		unit_defs[u["id"]] = u
+	rng.seed = 1941
+	_reset_to_scenario()
+	return true
+
+
+func _read_json(path: String):
+	var f := FileAccess.open(path, FileAccess.READ)
+	if f == null:
+		push_error("Missing data file: " + path)
+		return null
+	var txt := f.get_as_text()
+	var parsed = JSON.parse_string(txt)
+	if parsed == null:
+		push_error("Bad JSON: " + path)
+	return parsed
+
+
+func _reset_to_scenario() -> void:
+	turn = int(scenario.get("firstTurn", 1))
+	first_side = str(scenario.get("initiative", "soviet"))
+	active_side = first_side
+	weather = str(scenario.get("weather", "freeze"))
+	game_over = false
+	control.clear()
+	axis_entered.clear()
+	eliminated.clear()
+	log_lines.clear()
+	unit_state.clear()
+	barrage_counts.clear()
+	overrun_targets.clear()
+	air_used = 0
+
+	var air = scenario.get("airStrikes", {})
+	air_strikes = {"axis": int(air.get("axis", 0)), "soviet": int(air.get("soviet", 0))}
+
+	for entry in scenario.get("units", []):
+		var uid := str(entry.get("unitId", ""))
+		if not unit_defs.has(uid):
+			continue
+		var hx_raw = entry.get("hex", "")
+		var hx := "" if hx_raw == null else str(hx_raw)
+		if hx == "" or hx == "<null>" or hx == "null":
+			# Scenario 2.4 lists the three dead-pile armor battalions for VP purposes.
+			if str(entry.get("side", "")) == "axis":
+				eliminated.append({
+					"side": "axis", "id": uid, "name": unit_name(uid),
+					"class": unit_class(uid), "artillery": is_artillery(uid),
+				})
+			continue
+		if not hexes.has(hx):
+			continue
+		unit_state[uid] = {
+			"hex": hx,
+			"step_loss": bool(entry.get("stepLoss", false)),
+			"dg": bool(entry.get("dg", false)),
+			"oos": false,
+			"mp_spent": 0.0,
+			"moved": false,
+			"attacked": false,
+			"barraged_turn": -1,
+			"start_in_ezoc": false,
+			"eliminated": false,
+		}
+		control[hx] = str(entry.get("side", "soviet"))
+		if str(entry.get("side", "")) == "axis":
+			axis_entered[hx] = true
+
+	_begin_turn()
+	_log("剧本 2.4《苏军反击》开始：第 %d 回合，天气 %s。" % [turn, weather_name()])
+	_log("先手：%s；苏军空袭 %d，德军空袭 %d。" % [side_name(first_side), air_strikes["soviet"], air_strikes["axis"]])
+	_auto_skip_reinforcement()
+
+
+func _auto_skip_reinforcement() -> void:
+	if phase != Phase.REINFORCEMENT:
+		return
+	if not scenario.get("reinforcements", []).is_empty():
+		return
+	var seq := phase_sequence(active_side)
+	if seq.size() > 1:
+		phase = seq[1]
+		begin_phase()
+
+
+func _begin_turn() -> void:
+	phase = Phase.REINFORCEMENT
+	barrage_counts.clear()
+	overrun_targets.clear()
+	air_used = 0
+	air_targets_used.clear()
+	axis_barrages_turn = 0
+	_zoc_cache.clear()
+	_supply_cache.clear()
+	if weather == "freeze":
+		artillery_cap["axis"] = int(ceil(rng.randi_range(1, 6) / 2.0))
+		artillery_cap["soviet"] = 999
+	else:
+		artillery_cap["axis"] = 999
+		artillery_cap["soviet"] = 999
+	for uid in unit_state:
+		unit_state[uid]["barraged_turn"] = -1
+		unit_state[uid]["mp_spent"] = 0.0
+		unit_state[uid]["moved"] = false
+		unit_state[uid]["attacked"] = false
+	begin_phase()
+	_auto_skip_reinforcement()
+
+
+func begin_phase() -> void:
+	_zoc_cache.clear()
+	_supply_cache.clear()
+	if phase == Phase.MOVEMENT or phase == Phase.EXPLOITATION:
+		overrun_targets.clear()
+		for uid in unit_state:
+			if unit_def(uid)["side"] != active_side:
+				continue
+			var st = unit_state[uid]
+			st["mp_spent"] = 0.0
+			st["moved"] = false
+			st["attacked"] = false
+			st["start_in_ezoc"] = is_enemy_zoc(st["hex"], active_side)
+	elif phase == Phase.BARRAGE or phase == Phase.GERMAN_BARRAGE:
+		barrage_counts.clear()
+		air_used = 0
+		air_targets_used.clear()
+	elif phase == Phase.SUPPLY:
+		compute_supply(active_side)
+	elif phase == Phase.CLEANUP:
+		cleanup(active_side)
+	_log("— %s：%s 阶段" % [side_name(active_side), phase_name()])
+
+
+func end_phase() -> void:
+	if game_over:
+		return
+	var seq := phase_sequence(active_side)
+	var idx := seq.find(phase)
+	if idx < 0 or idx >= seq.size() - 1:
+		_end_player_turn()
+	else:
+		phase = seq[idx + 1]
+		begin_phase()
+
+
+func _end_player_turn() -> void:
+	apply_overstack_dg(active_side)
+	if active_side == first_side:
+		active_side = other_side(active_side)
+		phase = Phase.REINFORCEMENT
+		begin_phase()
+		_auto_skip_reinforcement()
+	else:
+		turn += 1
+		if turn > int(scenario.get("lastTurn", 14)):
+			game_over = true
+			_log("游戏结束。%s" % vp_summary())
+			return
+		active_side = first_side
+		_begin_turn()
+
+
+func phase_sequence(side: String) -> Array:
+	if side == "axis":
+		return [Phase.REINFORCEMENT, Phase.GERMAN_BARRAGE, Phase.MOVEMENT, Phase.BARRAGE,
+			Phase.COMBAT, Phase.EXPLOITATION, Phase.SUPPLY, Phase.CLEANUP]
+	return [Phase.REINFORCEMENT, Phase.MOVEMENT, Phase.BARRAGE, Phase.COMBAT,
+		Phase.EXPLOITATION, Phase.SUPPLY, Phase.CLEANUP]
+
+
+func phase_name() -> String:
+	var names := ["增援", "德军炮击", "移动", "炮击", "战斗", "进击", "补给", "清理"]
+	return names[phase] if phase >= 0 and phase < names.size() else "?"
+
+
+func side_name(side: String) -> String:
+	return "德军" if side == "axis" else "苏军"
+
+
+func other_side(side: String) -> String:
+	return "soviet" if side == "axis" else "axis"
+
+
+func weather_name() -> String:
+	match weather:
+		"clear": return "晴"
+		"mud": return "泥泞"
+		"freeze": return "严寒"
+		_: return weather
+
+
+func unit_def(uid: String) -> Dictionary:
+	return unit_defs.get(uid, {})
+
+
+func unit_name(uid: String) -> String:
+	var d := unit_def(uid)
+	return str(d.get("name", uid))
+
+
+func unit_side(uid: String) -> String:
+	return str(unit_def(uid).get("side", ""))
+
+
+func unit_class(uid: String) -> String:
+	return str(unit_def(uid).get("class", ""))
+
+
+func is_artillery(uid: String) -> bool:
+	return bool(unit_def(uid).get("artillery", false)) or unit_class(uid) == "artillery"
+
+
+func is_armor(uid: String) -> bool:
+	return unit_class(uid) in ["armor", "recon"]
+
+
+func is_motorized(uid: String) -> bool:
+	return bool(unit_def(uid).get("motorized", false))
+
+
+func is_recon(uid: String) -> bool:
+	return bool(unit_def(uid).get("recon", false))
+
+
+func printed_attack(uid: String) -> int:
+	return int(unit_def(uid).get("attack", 0))
+
+
+func printed_defense(uid: String) -> int:
+	return int(unit_def(uid).get("defense", 0))
+
+
+func printed_movement(uid: String) -> int:
+	return int(unit_def(uid).get("movement", 0))
+
+
+func base_barrage(uid: String) -> int:
+	var b = unit_def(uid).get("barrage", 0)
+	return int(b) if b != null else 0
+
+
+func unit_steps(uid: String) -> int:
+	return int(unit_def(uid).get("steps", 1))
+
+
+func is_alive(uid: String) -> bool:
+	return unit_state.has(uid) and not bool(unit_state[uid].get("eliminated", false))
+
+
+func hex_units(hx: String) -> Array:
+	var out: Array = []
+	for uid in unit_state:
+		if is_alive(uid) and str(unit_state[uid]["hex"]) == hx:
+			out.append(uid)
+	return out
+
+
+func hex_units_side(hx: String, side: String) -> Array:
+	var out: Array = []
+	for uid in hex_units(hx):
+		if unit_side(uid) == side:
+			out.append(uid)
+	return out
+
+
+func enemy_units_at(hx: String, side: String) -> Array:
+	var out: Array = []
+	for uid in hex_units(hx):
+		if unit_side(uid) != side:
+			out.append(uid)
+	return out
+
+
+func stack_count(hx: String, side: String) -> int:
+	return hex_units_side(hx, side).size()
+
+
+func set_control(hx: String, side: String) -> void:
+	if not hexes.has(hx):
+		return
+	control[hx] = side
+	if side == "axis":
+		axis_entered[hx] = true
+
+
+func control_of(hx: String) -> String:
+	return str(control.get(hx, ""))
+
+
+# ---------------------------------------------------------------- effects
+func is_dg(uid: String) -> bool:
+	return bool(unit_state.get(uid, {}).get("dg", false))
+
+
+func is_oos(uid: String) -> bool:
+	return bool(unit_state.get(uid, {}).get("oos", false))
+
+
+func effective_attack(uid: String) -> float:
+	var v := float(printed_attack(uid))
+	if v <= 0.0:
+		return 0.0
+	if is_dg(uid):
+		v *= 0.5
+	if is_oos(uid):
+		v *= 0.5
+	if weather == "mud" and is_motorized(uid):
+		v *= 0.5
+	if weather == "freeze" and unit_side(uid) == "axis" and is_armor(uid):
+		v *= 0.5
+	return v
+
+
+func effective_defense(uid: String) -> float:
+	var v := float(printed_defense(uid))
+	if is_dg(uid):
+		v *= 0.5
+	if is_oos(uid):
+		v *= 0.5
+	if weather == "freeze" and unit_side(uid) == "axis" and is_armor(uid):
+		v *= 0.5
+	return v
+
+
+func effective_ma(uid: String) -> float:
+	var v := float(printed_movement(uid))
+	if is_dg(uid):
+		v *= 0.5
+	if is_oos(uid):
+		v *= 0.5
+	return v
+
+
+func effective_barrage(uid: String) -> int:
+	var v := base_barrage(uid)
+	if v <= 0:
+		return 0
+	if is_dg(uid):
+		v = int(floor(v * 0.5))
+	if is_oos(uid):
+		return 0
+	return v
+
+
+func has_zoc(uid: String) -> bool:
+	return printed_attack(uid) >= 1 and not is_dg(uid) and not is_oos(uid)
+
+
+func zoc_hexes(side: String) -> Dictionary:
+	if _zoc_cache.has(side):
+		return _zoc_cache[side]
+	var out := {}
+	for uid in unit_state:
+		if not is_alive(uid) or unit_side(uid) != side or not has_zoc(uid):
+			continue
+		for nb in HexGridScript.neighbors(str(unit_state[uid]["hex"])):
+			if hexes.has(nb):
+				out[nb] = true
+	_zoc_cache[side] = out
+	return out
+
+
+func is_enemy_zoc(hx: String, side: String) -> bool:
+	return zoc_hexes(other_side(side)).has(hx)
+
+
+# ---------------------------------------------------------------- terrain / movement
+func terrain_mp(hx: String) -> float:
+	var h = hexes.get(hx, {})
+	if h.is_empty():
+		return INF
+	return RostovTables.terrain_mp(tec, str(h.get("terrain", "Open")), weather)
+
+
+func edge_cost(from_hx: String, to_hx: String) -> float:
+	var dir := HexGridScript.direction_between(from_hx, to_hx)
+	if dir == "":
+		return INF
+	var sides = hexes.get(from_hx, {}).get("hexsides", {})
+	if not sides.has(dir):
+		return 0.0
+	var kind := str(sides[dir])
+	if kind == "major_river":
+		if weather == "freeze":
+			return 2.0
+		return INF
+	if kind == "minor_river":
+		return 2.0 if weather == "mud" else 1.0
+	return 0.0
+
+
+func step_cost(uid: String, from_hx: String, to_hx: String) -> float:
+	var base := terrain_mp(to_hx)
+	if base >= INF:
+		return INF
+	var cost := base + edge_cost(from_hx, to_hx)
+	if is_enemy_zoc(to_hx, unit_side(uid)):
+		cost += 2.0
+	return max(cost, 1.0)
+
+
+func reachable(uid: String) -> Dictionary:
+	var st = unit_state.get(uid, {})
+	if st.is_empty() or not is_alive(uid):
+		return {}
+	if phase == Phase.EXPLOITATION:
+		if not bool(unit_def(uid).get("exploit", false)):
+			return {}
+		if bool(st.get("start_in_ezoc", false)):
+			return {}
+	var ma := effective_ma(uid)
+	var remaining := ma - float(st.get("mp_spent", 0.0))
+	if remaining <= 0.0:
+		return {}
+	var start := str(st["hex"])
+	var dist := {start: 0.0}
+	var open: Array = [[0.0, start]]
+	while not open.is_empty():
+		open.sort_custom(func(a, b): return a[0] < b[0])
+		var cur = open.pop_front()
+		var cur_cost: float = cur[0]
+		var cur_hex: String = cur[1]
+		if cur_cost > dist.get(cur_hex, INF):
+			continue
+		for nb in HexGridScript.neighbors(cur_hex):
+			if not hexes.has(nb):
+				continue
+			if not enemy_units_at(nb, unit_side(uid)).is_empty():
+				continue
+			if nb != start and stack_count(nb, unit_side(uid)) >= STACK_LIMIT:
+				continue
+			var c := step_cost(uid, cur_hex, nb)
+			if c >= INF:
+				continue
+			var nc := cur_cost + c
+			var first_step := cur_hex == start and float(st.get("mp_spent", 0.0)) <= 0.01
+			if nc > remaining:
+				if first_step and remaining > 0.0:
+					nc = remaining  # SCS 3.1e: always one hex if MA > 0
+				else:
+					continue
+			if nc < float(dist.get(nb, INF)):
+				dist[nb] = nc
+				open.append([nc, nb])
+	return dist
+
+
+func move_unit(uid: String, to_hx: String) -> bool:
+	var dist := reachable(uid)
+	if not dist.has(to_hx):
+		return false
+	var st = unit_state[uid]
+	var cost: float = dist[to_hx]
+	st["hex"] = to_hx
+	st["mp_spent"] = float(st.get("mp_spent", 0.0)) + cost
+	st["moved"] = true
+	set_control(to_hx, unit_side(uid))
+	_log("%s 移动到 %s（花费 %.1f MP）" % [unit_name(uid), to_hx, cost])
+	return true
+
+
+# ---------------------------------------------------------------- combat
+func defender_shift(hx: String) -> int:
+	return RostovTables.combat_shift(str(hexes.get(hx, {}).get("terrain", "Open")))
+
+
+func terrain_barrage_mod(hx: String) -> int:
+	return RostovTables.barrage_mod(str(hexes.get(hx, {}).get("terrain", "Open")))
+
+
+func attack_column(attack: float, defense: float) -> Dictionary:
+	# Returns index 0..6 for 1:3,1:2,1:1,2:1,3:1,4:1,5:1+.
+	if attack <= 0.0:
+		return {"index": -1, "auto": true, "odds": "自动 A1"}
+	if defense <= 0.0:
+		return {"index": 6, "auto": false, "odds": "5:1+"}
+	var ratio := attack / defense
+	if ratio < 1.0 / 3.0:
+		return {"index": -1, "auto": true, "odds": "小于 1:3"}
+	var high: float = maxf(attack, defense)
+	var low: float = minf(attack, defense)
+	var n: int = int(floor(high / low + 0.5))
+	n = maxi(n, 1)
+	if attack >= defense:
+		var idx := 2
+		if n == 2: idx = 3
+		elif n == 3: idx = 4
+		elif n == 4: idx = 5
+		elif n >= 5: idx = 6
+		return {"index": idx, "auto": false, "odds": ("%d:1" % n if n <= 4 else "5:1+")}
+	else:
+		var idx2 := 2
+		if n == 2: idx2 = 1
+		elif n >= 3: idx2 = 0
+		return {"index": idx2, "auto": false, "odds": ("1:%d" % n if n <= 3 else "1:3")}
+
+
+func attackers_for(hx: String, side: String) -> Array:
+	var out: Array = []
+	var has_printed := false
+	for nb in HexGridScript.neighbors(hx):
+		for uid in hex_units_side(nb, side):
+			if bool(unit_state[uid].get("attacked", false)):
+				continue
+			if is_artillery(uid):
+				continue
+			var pa := printed_attack(uid)
+			if pa > 0:
+				has_printed = true
+			out.append(uid)
+	if not has_printed:
+		return []
+	return out
+
+
+func can_attack_from(uid: String, target_hx: String) -> bool:
+	if is_artillery(uid):
+		return false
+	var from := str(unit_state[uid]["hex"])
+	if HexGridScript.distance(from, target_hx) != 1:
+		return false
+	if terrain_mp(target_hx) >= INF:
+		return false
+	var dir := HexGridScript.direction_between(from, target_hx)
+	var sides = hexes.get(from, {}).get("hexsides", {})
+	if sides.has(dir):
+		var kind := str(sides[dir])
+		if kind == "major_river" and weather != "freeze":
+			return false
+		if kind == "major_river" and weather == "freeze":
+			return true
+	return true
+
+
+func combat_targets_for(uid: String) -> Array:
+	var out: Array = []
+	if not is_alive(uid) or unit_side(uid) != active_side:
+		return out
+	for nb in HexGridScript.neighbors(str(unit_state[uid]["hex"])):
+		if enemy_units_at(nb, active_side).is_empty():
+			continue
+		if not can_attack_from(uid, nb):
+			continue
+		if attackers_for(nb, active_side).has(uid):
+			out.append(nb)
+	return out
+
+
+func overrun_targets_for(uid: String) -> Array:
+	var out: Array = []
+	if not is_alive(uid) or unit_side(uid) != active_side:
+		return out
+	if phase != Phase.MOVEMENT and phase != Phase.EXPLOITATION:
+		return out
+	if phase == Phase.EXPLOITATION and not bool(unit_def(uid).get("exploit", false)):
+		return out
+	var st = unit_state[uid]
+	if bool(st.get("start_in_ezoc", false)):
+		return out
+	if effective_ma(uid) - float(st.get("mp_spent", 0.0)) < 2.0:
+		return out
+	for nb in HexGridScript.neighbors(str(st["hex"])):
+		if enemy_units_at(nb, active_side).is_empty():
+			continue
+		if str(hexes.get(nb, {}).get("terrain", "")) != "Open":
+			continue
+		if overrun_targets.has(nb):
+			continue
+		if edge_cost(str(st["hex"]), nb) >= INF:
+			continue
+		out.append(nb)
+	return out
+
+
+func attack_strength(uid: String, target_hx: String) -> float:
+	var v := effective_attack(uid)
+	if v <= 0.0:
+		return 0.0
+	var from := str(unit_state[uid]["hex"])
+	var dir := HexGridScript.direction_between(from, target_hx)
+	var sides = hexes.get(from, {}).get("hexsides", {})
+	if sides.has(dir):
+		var kind := str(sides[dir])
+		if kind == "minor_river":
+			v *= 0.5
+		elif kind == "major_river" and weather == "freeze":
+			v *= 0.5
+	return v
+
+
+func defense_strength(hx: String) -> float:
+	var v := 0.0
+	for uid in hex_units(hx):
+		v += effective_defense(uid)
+	return v
+
+
+func resolve_combat(target_hx: String, attacker_ids: Array, is_overrun: bool = false) -> Dictionary:
+	if attacker_ids.is_empty():
+		return {"ok": false, "reason": "没有攻击单位"}
+	var atk := 0.0
+	for uid in attacker_ids:
+		atk += attack_strength(uid, target_hx)
+	var def := defense_strength(target_hx)
+	var col := attack_column(atk, def)
+	var shift := defender_shift(target_hx)
+	var index := int(col["index"])
+	var auto := bool(col["auto"])
+	if not auto:
+		index = clampi(index + shift, -1, 6)
+		if index < 0:
+			auto = true
+	var result := "A1"
+	var roll := 0
+	if auto:
+		result = "A1"
+	else:
+		roll = rng.randi_range(1, 6) + rng.randi_range(1, 6)
+		var row = crt["rows"][roll - 2]
+		result = str(row[crt["columns"][index + 1]])
+	for uid in attacker_ids:
+		unit_state[uid]["attacked"] = true
+	var detail := {
+		"ok": true,
+		"attack": atk,
+		"defense": def,
+		"odds": str(col["odds"]),
+		"column": index,
+		"shift": shift,
+		"roll": roll,
+		"result": result,
+		"target": target_hx,
+		"overrun": is_overrun,
+	}
+	_log("战斗 %s：攻 %.1f vs 防 %.1f，%s%s，骰 %s → %s" % [
+		target_hx, atk, def, str(col["odds"]),
+		("（地形左移%d）" % shift if shift != 0 else ""),
+		("自动" if auto else str(roll)), result])
+	_apply_combat_result(result, attacker_ids, target_hx)
+	return detail
+
+
+func _apply_combat_result(result: String, attacker_ids: Array, target_hx: String) -> void:
+	if result == "-" or result == "":
+		return
+	var who := result.substr(0, 1)
+	var rest := result.substr(1)
+	var loss := 0
+	var retreat := 0
+	if rest.find("r") >= 0:
+		var parts := rest.split("r")
+		if parts[0] != "":
+			loss = int(parts[0])
+		if parts.size() > 1 and parts[1] != "":
+			retreat = int(parts[1])
+	else:
+		loss = int(rest)
+	if weather == "mud" and retreat > 1:
+		retreat = 1
+	if who == "D":
+		var defenders := hex_units(target_hx)
+		if loss > 0:
+			apply_loss(defenders, loss, "defense")
+		if retreat > 0:
+			for uid in defenders:
+				if is_alive(uid):
+					retreat_unit(uid, target_hx, retreat)
+	elif who == "A":
+		if loss > 0:
+			apply_loss(attacker_ids, loss, "attack")
+		if retreat > 0:
+			for uid in attacker_ids:
+				if is_alive(uid):
+					retreat_unit(uid, target_hx, retreat)
+	if hex_units(target_hx).is_empty():
+		advance_after_combat(target_hx, attacker_ids)
+
+
+func apply_loss(ids: Array, count: int, kind: String) -> void:
+	var alive: Array = []
+	for uid in ids:
+		if is_alive(uid):
+			alive.append(uid)
+	if alive.is_empty():
+		return
+	alive.sort_custom(func(a, b):
+		var av := printed_attack(a) if kind == "attack" else printed_defense(a)
+		var bv := printed_attack(b) if kind == "attack" else printed_defense(b)
+		return av > bv)
+	var taken := {}
+	var remaining := count
+	while remaining > 0 and not alive.is_empty():
+		var pick := ""
+		for uid in alive:
+			if int(taken.get(uid, 0)) == 0:
+				pick = uid
+				break
+		if pick == "":
+			for uid in alive:
+				if unit_steps(uid) > 1 and not bool(unit_state[uid].get("step_loss", false)):
+					pick = uid
+					break
+		if pick == "":
+			pick = alive[0]
+		taken[pick] = int(taken.get(pick, 0)) + 1
+		remaining -= 1
+		if unit_steps(pick) <= 1 or bool(unit_state[pick].get("step_loss", false)):
+			eliminate_unit(pick)
+			alive.erase(pick)
+		else:
+			unit_state[pick]["step_loss"] = true
+			_log("%s 减损（剩 %d 步）" % [unit_name(pick), 1])
+
+
+func barrage_step_loss(hx: String) -> void:
+	for uid in hex_units(hx):
+		if unit_steps(uid) > 1 and not bool(unit_state[uid].get("step_loss", false)):
+			unit_state[uid]["step_loss"] = true
+			_log("炮击使 %s 减损" % unit_name(uid))
+			return
+
+
+func eliminate_unit(uid: String) -> void:
+	if not is_alive(uid):
+		return
+	unit_state[uid]["eliminated"] = true
+	unit_state[uid]["hex"] = ""
+	eliminated.append({
+		"side": unit_side(uid),
+		"id": uid,
+		"name": unit_name(uid),
+		"class": unit_class(uid),
+		"artillery": is_artillery(uid),
+	})
+	_log("%s 被消灭" % unit_name(uid))
+
+
+func retreat_unit(uid: String, from_hx: String, steps: int) -> void:
+	var cur := str(unit_state[uid]["hex"])
+	var combat_origin := from_hx
+	for i in steps:
+		var best := ""
+		var best_score := -INF
+		for nb in HexGridScript.neighbors(cur):
+			if not hexes.has(nb):
+				continue
+			if not enemy_units_at(nb, unit_side(uid)).is_empty():
+				continue
+			if stack_count(nb, unit_side(uid)) >= STACK_LIMIT:
+				continue
+			if terrain_mp(nb) >= INF:
+				continue
+			if edge_cost(cur, nb) >= INF:
+				continue
+			if HexGridScript.distance(nb, combat_origin) <= HexGridScript.distance(cur, combat_origin):
+				continue
+			var score := float(HexGridScript.distance(nb, combat_origin)) * 10.0
+			if is_enemy_zoc(nb, unit_side(uid)):
+				score -= 50.0
+			if score > best_score:
+				best_score = score
+				best = nb
+		if best == "":
+			apply_loss([uid], 1, "defense")
+			return
+		cur = best
+		unit_state[uid]["hex"] = cur
+		set_control(cur, unit_side(uid))
+		if is_enemy_zoc(cur, unit_side(uid)):
+			apply_loss([uid], 1, "defense")
+			if not is_alive(uid):
+				return
+	_log("%s 撤退到 %s" % [unit_name(uid), cur])
+
+
+func advance_after_combat(target_hx: String, attacker_ids: Array) -> void:
+	if not hex_units(target_hx).is_empty():
+		return
+	var candidates: Array = []
+	for uid in attacker_ids:
+		if not is_alive(uid):
+			continue
+		if HexGridScript.distance(str(unit_state[uid]["hex"]), target_hx) == 1:
+			candidates.append(uid)
+	if candidates.is_empty():
+		return
+	candidates.sort_custom(func(a, b): return effective_attack(a) > effective_attack(b))
+	var mover: String = candidates[0]
+	if stack_count(target_hx, unit_side(mover)) >= STACK_LIMIT:
+		return
+	unit_state[mover]["hex"] = target_hx
+	set_control(target_hx, unit_side(mover))
+	_log("%s 战后推进进入 %s" % [unit_name(mover), target_hx])
+
+
+func resolve_overrun(uid: String, target_hx: String) -> Dictionary:
+	var st = unit_state[uid]
+	var stack := hex_units(str(st["hex"]))
+	var attackers: Array = []
+	for x in stack:
+		if unit_side(x) == unit_side(uid):
+			attackers.append(x)
+	var detail := resolve_combat(target_hx, attackers, true)
+	if bool(detail.get("ok", false)):
+		st["mp_spent"] = effective_ma(uid)
+		st["moved"] = true
+		overrun_targets[target_hx] = true
+		if hex_units(target_hx).is_empty():
+			for x in attackers:
+				if is_alive(x) and stack_count(target_hx, unit_side(x)) < STACK_LIMIT:
+					unit_state[x]["hex"] = target_hx
+					set_control(target_hx, unit_side(x))
+	return detail
+
+
+# ---------------------------------------------------------------- barrage
+func barrage_targets(uid: String) -> Array:
+	var out: Array = []
+	if not is_artillery(uid) or is_dg(uid) or is_oos(uid):
+		return out
+	var st = unit_state[uid]
+	if int(st.get("barraged_turn", -1)) == turn:
+		return out
+	if active_side == "axis" and int(axis_barrages_turn) >= int(artillery_cap["axis"]):
+		return out
+	if active_side == "axis" and phase != Phase.GERMAN_BARRAGE and phase != Phase.BARRAGE:
+		return out
+	if active_side == "soviet" and phase != Phase.BARRAGE:
+		return out
+	var from := str(st["hex"])
+	var rng_hexes := int(unit_def(uid).get("range", 0))
+	for hx in hexes:
+		if int(barrage_counts.get(hx, 0)) >= 3:
+			continue
+		if HexGridScript.distance(from, hx) > rng_hexes:
+			continue
+		if enemy_units_at(hx, unit_side(uid)).is_empty():
+			continue
+		if is_enemy_zoc(from, unit_side(uid)) and HexGridScript.distance(from, hx) > 1:
+			continue
+		var has_spotter := false
+		for nb in HexGridScript.neighbors(hx):
+			if not hex_units_side(nb, unit_side(uid)).is_empty():
+				has_spotter = true
+				break
+		if has_spotter:
+			out.append(hx)
+	return out
+
+
+func resolve_barrage(uid: String, target_hx: String) -> Dictionary:
+	if not barrage_targets(uid).has(target_hx):
+		return {"ok": false, "reason": "目标无效"}
+	var rating := effective_barrage(uid)
+	var roll := rng.randi_range(1, 6)
+	var mod := terrain_barrage_mod(target_hx)
+	var modified := roll + mod
+	var dg := modified <= rating
+	var step := modified <= rating - 2
+	if dg:
+		for x in enemy_units_at(target_hx, unit_side(uid)):
+			unit_state[x]["dg"] = true
+	if step:
+		barrage_step_loss(target_hx)
+	unit_state[uid]["barraged_turn"] = turn
+	barrage_counts[target_hx] = int(barrage_counts.get(target_hx, 0)) + 1
+	if unit_side(uid) == "axis":
+		axis_barrages_turn += 1
+	_log("炮击 %s：%s 射 %d，骰 %d+%d=%d → %s%s" % [
+		target_hx, unit_name(uid), rating, roll, mod, modified,
+		("DG" if dg else "无效果"), (" + 减损" if step else "")])
+	return {"ok": true, "roll": roll, "mod": mod, "modified": modified, "rating": rating, "dg": dg, "step": step}
+
+
+func air_targets(side: String) -> Array:
+	var out: Array = []
+	if air_used >= int(air_strikes.get(side, 0)):
+		return out
+	if side == "soviet" and phase != Phase.BARRAGE:
+		return out
+	if side == "axis" and phase not in [Phase.GERMAN_BARRAGE, Phase.BARRAGE, Phase.MOVEMENT, Phase.EXPLOITATION]:
+		return out
+	for hx in hexes:
+		if air_targets_used.has(hx):
+			continue
+		if enemy_units_at(hx, side).is_empty():
+			continue
+		for nb in HexGridScript.neighbors(hx):
+			if not hex_units_side(nb, side).is_empty():
+				out.append(hx)
+				break
+	return out
+
+
+func resolve_air_strike(side: String, target_hx: String) -> Dictionary:
+	if air_used >= int(air_strikes.get(side, 0)):
+		return {"ok": false, "reason": "无空袭"}
+	var rating := RostovProfile.air_strike_rating()
+	var roll := rng.randi_range(1, 6)
+	var mod := terrain_barrage_mod(target_hx)
+	var modified := roll + mod
+	var dg := modified <= rating
+	var step := modified <= rating - 2
+	if dg:
+		for x in enemy_units_at(target_hx, side):
+			unit_state[x]["dg"] = true
+	if step:
+		barrage_step_loss(target_hx)
+	air_used += 1
+	air_targets_used[target_hx] = true
+	_log("空袭 %s：骰 %d+%d=%d → %s%s" % [target_hx, roll, mod, modified,
+		("DG" if dg else "无效果"), (" + 减损" if step else "")])
+	return {"ok": true, "roll": roll, "mod": mod, "modified": modified, "rating": rating, "dg": dg, "step": step}
+
+
+# ---------------------------------------------------------------- supply / cleanup
+func supply_sources(side: String) -> Array:
+	var out: Array = []
+	# v0 approximation of printed Entry Areas A-C (west/northwest) and D-H (east/south).
+	for hx in hexes:
+		var p := HexGridScript.parse_key(hx)
+		if side == "axis" and RostovProfile.is_axis_supply_edge(p.x, p.y):
+			out.append(hx)
+		elif side == "soviet" and RostovProfile.is_soviet_supply_edge(p.x, p.y):
+			out.append(hx)
+	return out
+
+
+func compute_supply(side: String) -> void:
+	var sources := supply_sources(side)
+	var enemy := other_side(side)
+	var ezoc := zoc_hexes(enemy)
+	var reachable := {}
+	var queue: Array = []
+	for s in sources:
+		if hexes.has(s) and enemy_units_at(s, side).is_empty():
+			reachable[s] = true
+			queue.append(s)
+	while not queue.is_empty():
+		var cur: String = queue.pop_front()
+		for nb in HexGridScript.neighbors(cur):
+			if reachable.has(nb) or not hexes.has(nb):
+				continue
+			if not enemy_units_at(nb, side).is_empty():
+				continue
+			if ezoc.has(nb) and hex_units_side(nb, side).is_empty():
+				continue
+			if terrain_mp(nb) >= INF:
+				continue
+			if edge_cost(cur, nb) >= INF:
+				continue
+			reachable[nb] = true
+			queue.append(nb)
+	var oos := 0
+	for uid in unit_state:
+		if not is_alive(uid) or unit_side(uid) != side:
+			continue
+		var ok := reachable.has(str(unit_state[uid]["hex"]))
+		unit_state[uid]["oos"] = not ok
+		if not ok:
+			oos += 1
+	_log("%s 补给检查：%d 个单位断补" % [side_name(side), oos])
+
+
+func cleanup(side: String) -> void:
+	for uid in unit_state:
+		if not is_alive(uid) or unit_side(uid) != side:
+			continue
+		unit_state[uid]["dg"] = false
+	apply_overstack_dg(side)
+	_log("%s 清理：移除 DG，超堆叠格重新标记 DG" % side_name(side))
+
+
+func apply_overstack_dg(side: String) -> void:
+	for hx in hexes:
+		var ids := hex_units_side(hx, side)
+		if ids.size() > STACK_LIMIT:
+			for uid in ids:
+				unit_state[uid]["dg"] = true
+			_log("%s 在 %s 超堆叠（%d），整堆 DG" % [side_name(side), hx, ids.size()])
+
+
+# ---------------------------------------------------------------- VP
+func compute_vp() -> Dictionary:
+	var vp := 0
+	var details: Array = []
+	var locs = scenario.get("victory", {}).get("locations", [])
+	for loc in locs:
+		var all_axis := true
+		var all_entered := true
+		for hx in loc.get("hexes", []):
+			if control_of(hx) != "axis":
+				all_axis = false
+			if not axis_entered.has(hx):
+				all_entered = false
+		var award := 0
+		if all_axis:
+			award = int(loc.get("vp", 0))
+		elif all_entered:
+			award = int(loc.get("enterVp", 0))
+		if int(loc.get("enterOnlyVp", 0)) > 0 and axis_entered.has(str(loc.get("hexes", [""])[0])):
+			award += int(loc.get("enterOnlyVp", 0))
+		if award != 0:
+			details.append("%s +%d" % [loc.get("name", "?"), award])
+			vp += award
+	# German losses: full armor -1 each; every 2 artillery -1 (round up).
+	var armor := 0
+	var arty := 0
+	for e in eliminated:
+		if e["side"] != "axis":
+			continue
+		if e["class"] == "armor" and not is_recon(e["id"]):
+			armor += 1
+		elif e["artillery"]:
+			arty += 1
+	var loss_vp := armor + int(ceil(arty / 2.0))
+	if loss_vp > 0:
+		vp -= loss_vp
+		details.append("德军损失 -%d" % loss_vp)
+	return {"vp": vp, "details": details}
+
+
+func vp_summary() -> String:
+	if not game_over:
+		return "进行中"
+	var r := compute_vp()
+	var level := ""
+	for t in scenario.get("victory", {}).get("thresholds", []):
+		if int(r["vp"]) <= int(t.get("max", 999)):
+			level = str(t.get("text", ""))
+			break
+	var text := "VP %d（%s）" % [r["vp"], "，".join(r["details"])]
+	if level != "":
+		text += " → " + level
+	return text
+
+
+# ---------------------------------------------------------------- log
+func _log(s: String) -> void:
+	log_lines.append("T%d %s" % [turn, s])
+	if log_lines.size() > 200:
+		log_lines.pop_front()
+
+
+func log_text() -> String:
+	return "\n".join(log_lines)
+

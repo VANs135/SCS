@@ -1,0 +1,1296 @@
+{
+ "schemaVersion": 1,
+ "scenarioId": "2.4",
+ "workId": "rostov-41",
+ "name": "Soviet Counterpunch",
+ "nameZh": "苏军反击",
+ "status": "trial",
+ "seriesVersion": "1.8",
+ "firstTurn": 11,
+ "lastTurn": 14,
+ "weather": "freeze",
+ "initiative": "soviet",
+ "airStrikes": {
+  "soviet": 1,
+  "axis": 0
+ },
+ "units": [
+  {
+   "unitId": "C001",
+   "hex": "47.09",
+   "side": "axis",
+   "formation": "LAH SS Mot Inf Div",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "C002",
+   "hex": "45.08",
+   "side": "axis",
+   "formation": "LAH SS Mot Inf Div",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "C003",
+   "hex": "46.08",
+   "side": "axis",
+   "formation": "LAH SS Mot Inf Div",
+   "stepLoss": true,
+   "dg": false
+  },
+  {
+   "unitId": "C004",
+   "hex": "46.08",
+   "side": "axis",
+   "formation": "LAH SS Mot Inf Div",
+   "stepLoss": true,
+   "dg": false
+  },
+  {
+   "unitId": "C005",
+   "hex": "46.09",
+   "side": "axis",
+   "formation": "LAH SS Mot Inf Div",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "C015",
+   "hex": "37.10",
+   "side": "axis",
+   "formation": "13 Pz Div",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "C017",
+   "hex": "37.10",
+   "side": "axis",
+   "formation": "13 Pz Div",
+   "stepLoss": true,
+   "dg": false
+  },
+  {
+   "unitId": "C012",
+   "hex": "42.09",
+   "side": "axis",
+   "formation": "13 Pz Div",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "C016",
+   "hex": "43.09",
+   "side": "axis",
+   "formation": "13 Pz Div",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "C014",
+   "hex": "44.08",
+   "side": "axis",
+   "formation": "13 Pz Div",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "C018",
+   "hex": "45.11",
+   "side": "axis",
+   "formation": "13 Pz Div",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "C019",
+   "hex": "40.14",
+   "side": "axis",
+   "formation": "14 Pz Div",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "C023",
+   "hex": "43.15",
+   "side": "axis",
+   "formation": "14 Pz Div",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "C020",
+   "hex": "41.14",
+   "side": "axis",
+   "formation": "14 Pz Div",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "C025",
+   "hex": "41.14",
+   "side": "axis",
+   "formation": "14 Pz Div",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "C024",
+   "hex": "42.13",
+   "side": "axis",
+   "formation": "14 Pz Div",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "C022",
+   "hex": "46.14",
+   "side": "axis",
+   "formation": "14 Pz Div",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "C026",
+   "hex": "42.12",
+   "side": "axis",
+   "formation": "14 Pz Div",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "C027",
+   "hex": "40.16",
+   "side": "axis",
+   "formation": "16 Pz Div",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "C028",
+   "hex": "35.19",
+   "side": "axis",
+   "formation": "16 Pz Div",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "C034",
+   "hex": "35.19",
+   "side": "axis",
+   "formation": "16 Pz Div",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "C032",
+   "hex": "35.23",
+   "side": "axis",
+   "formation": "16 Pz Div",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "C033",
+   "hex": "35.21",
+   "side": "axis",
+   "formation": "16 Pz Div",
+   "stepLoss": true,
+   "dg": false
+  },
+  {
+   "unitId": "C030",
+   "hex": "37.19",
+   "side": "axis",
+   "formation": "16 Pz Div",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "C031",
+   "hex": "39.18",
+   "side": "axis",
+   "formation": "16 Pz Div",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "C037",
+   "hex": "49.14",
+   "side": "axis",
+   "formation": "60 Mot Inf Div",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "C035",
+   "hex": "49.13",
+   "side": "axis",
+   "formation": "60 Mot Inf Div",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "C038",
+   "hex": "50.10",
+   "side": "axis",
+   "formation": "60 Mot Inf Div",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "C039",
+   "hex": "50.12",
+   "side": "axis",
+   "formation": "60 Mot Inf Div",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "C036",
+   "hex": "50.11",
+   "side": "axis",
+   "formation": "60 Mot Inf Div",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "C040",
+   "hex": "49.12",
+   "side": "axis",
+   "formation": "60 Mot Inf Div",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "C006",
+   "hex": "34.24",
+   "side": "axis",
+   "formation": "Wiking SS Mot Inf Div",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "C009",
+   "hex": "32.28",
+   "side": "axis",
+   "formation": "Wiking SS Mot Inf Div",
+   "stepLoss": true,
+   "dg": false
+  },
+  {
+   "unitId": "C008",
+   "hex": "34.27",
+   "side": "axis",
+   "formation": "Wiking SS Mot Inf Div",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "C007",
+   "hex": "35.26",
+   "side": "axis",
+   "formation": "Wiking SS Mot Inf Div",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "C010",
+   "hex": "33.26",
+   "side": "axis",
+   "formation": "Wiking SS Mot Inf Div",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "C041",
+   "hex": "28.31",
+   "side": "axis",
+   "formation": "1 Geb Mtn Div",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "C042",
+   "hex": "29.31",
+   "side": "axis",
+   "formation": "1 Geb Mtn Div",
+   "stepLoss": true,
+   "dg": false
+  },
+  {
+   "unitId": "C043",
+   "hex": "29.30",
+   "side": "axis",
+   "formation": "1 Geb Mtn Div",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "C044",
+   "hex": "30.29",
+   "side": "axis",
+   "formation": "1 Geb Mtn Div",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "C045",
+   "hex": "26.32",
+   "side": "axis",
+   "formation": "4 Geb Mtn Div",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "C047",
+   "hex": "26.32",
+   "side": "axis",
+   "formation": "4 Geb Mtn Div",
+   "stepLoss": true,
+   "dg": false
+  },
+  {
+   "unitId": "C048",
+   "hex": "27.32",
+   "side": "axis",
+   "formation": "4 Geb Mtn Div",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "C046",
+   "hex": "25.32",
+   "side": "axis",
+   "formation": "4 Geb Mtn Div",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "C049",
+   "hex": "26.31",
+   "side": "axis",
+   "formation": "4 Geb Mtn Div",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "C050",
+   "hex": "24.32",
+   "side": "axis",
+   "formation": "198 Inf Div",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "C051",
+   "hex": "22.34",
+   "side": "axis",
+   "formation": "198 Inf Div",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "C052",
+   "hex": "23.34",
+   "side": "axis",
+   "formation": "198 Inf Div",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "C053",
+   "hex": "24.33",
+   "side": "axis",
+   "formation": "198 Inf Div",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "C054",
+   "hex": "23.33",
+   "side": "axis",
+   "formation": "198 Inf Div",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "C055",
+   "hex": "17.06",
+   "side": "axis",
+   "formation": "Rychlá Mot Inf Div",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "C056",
+   "hex": "13.06",
+   "side": "axis",
+   "formation": "Rychlá Mot Inf Div",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "C057",
+   "hex": "13.06",
+   "side": "axis",
+   "formation": "Rychlá Mot Inf Div",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "C058",
+   "hex": "13.06",
+   "side": "axis",
+   "formation": "Rychlá Mot Inf Div",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "C062",
+   "hex": "45.09",
+   "side": "axis",
+   "formation": "Independent",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "C060",
+   "hex": "43.12",
+   "side": "axis",
+   "formation": "Independent",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "C061",
+   "hex": "27.31",
+   "side": "axis",
+   "formation": "Independent",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "C059",
+   "hex": "45.10",
+   "side": "axis",
+   "formation": "Independent",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "C063",
+   "hex": "49.10",
+   "side": "axis",
+   "formation": "Independent",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "C065",
+   "hex": "42.10",
+   "side": "axis",
+   "formation": "Independent",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "C064",
+   "hex": "41.10",
+   "side": "axis",
+   "formation": "Independent",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "C013",
+   "hex": null,
+   "side": "axis",
+   "formation": "13 Pz Div",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "C021",
+   "hex": null,
+   "side": "axis",
+   "formation": "14 Pz Div",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "C029",
+   "hex": null,
+   "side": "axis",
+   "formation": "16 Pz Div",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "C067",
+   "hex": "49.17",
+   "side": "soviet",
+   "formation": "30 Rifle Div",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "C068",
+   "hex": "50.15",
+   "side": "soviet",
+   "formation": "30 Rifle Div",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "C071",
+   "hex": "42.08",
+   "side": "soviet",
+   "formation": "31 Rifle Div",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "C072",
+   "hex": "43.08",
+   "side": "soviet",
+   "formation": "31 Rifle Div",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "C074",
+   "hex": "35.28",
+   "side": "soviet",
+   "formation": "51 Rifle Div",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "C075",
+   "hex": "35.28",
+   "side": "soviet",
+   "formation": "51 Rifle Div",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "C140",
+   "hex": "35.28",
+   "side": "soviet",
+   "formation": "51 Rifle Div",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "C076",
+   "hex": "36.26",
+   "side": "soviet",
+   "formation": "96 Rifle Div",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "C079",
+   "hex": "36.25",
+   "side": "soviet",
+   "formation": "99 Rifle Div",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "C080",
+   "hex": "36.25",
+   "side": "soviet",
+   "formation": "99 Rifle Div",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "C081",
+   "hex": "36.25",
+   "side": "soviet",
+   "formation": "99 Rifle Div",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "C082",
+   "hex": "47.05",
+   "side": "soviet",
+   "formation": "106 Rifle Div",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "C083",
+   "hex": "47.05",
+   "side": "soviet",
+   "formation": "106 Rifle Div",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "C084",
+   "hex": "47.05",
+   "side": "soviet",
+   "formation": "106 Rifle Div",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "C086",
+   "hex": "30.31",
+   "side": "soviet",
+   "formation": "136 Rifle Div",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "C141",
+   "hex": "30.31",
+   "side": "soviet",
+   "formation": "136 Rifle Div",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "C085",
+   "hex": "31.31",
+   "side": "soviet",
+   "formation": "136 Rifle Div",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "C087",
+   "hex": "31.31",
+   "side": "soviet",
+   "formation": "136 Rifle Div",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "C088",
+   "hex": "36.22",
+   "side": "soviet",
+   "formation": "150 Rifle Div",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "C089",
+   "hex": "36.22",
+   "side": "soviet",
+   "formation": "150 Rifle Div",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "C090",
+   "hex": "36.22",
+   "side": "soviet",
+   "formation": "150 Rifle Div",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "C091",
+   "hex": "36.29",
+   "side": "soviet",
+   "formation": "216 Rifle Div",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "C092",
+   "hex": "36.29",
+   "side": "soviet",
+   "formation": "216 Rifle Div",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "C093",
+   "hex": "36.29",
+   "side": "soviet",
+   "formation": "216 Rifle Div",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "C094",
+   "hex": "34.28",
+   "side": "soviet",
+   "formation": "253 Rifle Div",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "C095",
+   "hex": "34.28",
+   "side": "soviet",
+   "formation": "253 Rifle Div",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "C096",
+   "hex": "34.28",
+   "side": "soviet",
+   "formation": "253 Rifle Div",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "C097",
+   "hex": "35.27",
+   "side": "soviet",
+   "formation": "295 Rifle Div",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "C098",
+   "hex": "35.27",
+   "side": "soviet",
+   "formation": "295 Rifle Div",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "C099",
+   "hex": "35.27",
+   "side": "soviet",
+   "formation": "295 Rifle Div",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "C100",
+   "hex": "23.35",
+   "side": "soviet",
+   "formation": "296 Rifle Div",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "C101",
+   "hex": "24.34",
+   "side": "soviet",
+   "formation": "296 Rifle Div",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "C103",
+   "hex": "51.13",
+   "side": "soviet",
+   "formation": "317 Rifle Div",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "C104",
+   "hex": "51.12",
+   "side": "soviet",
+   "formation": "317 Rifle Div",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "C106",
+   "hex": "36.21",
+   "side": "soviet",
+   "formation": "339 Rifle Div",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "C107",
+   "hex": "36.20",
+   "side": "soviet",
+   "formation": "339 Rifle Div",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "C109",
+   "hex": "46.07",
+   "side": "soviet",
+   "formation": "343 Rifle Div",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "C110",
+   "hex": "46.07",
+   "side": "soviet",
+   "formation": "343 Rifle Div",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "C159",
+   "hex": "46.07",
+   "side": "soviet",
+   "formation": "343 Rifle Div",
+   "stepLoss": true,
+   "dg": false
+  },
+  {
+   "unitId": "C112",
+   "hex": "47.08",
+   "side": "soviet",
+   "formation": "347 Rifle Div",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "C113",
+   "hex": "47.08",
+   "side": "soviet",
+   "formation": "347 Rifle Div",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "C162",
+   "hex": "47.08",
+   "side": "soviet",
+   "formation": "347 Rifle Div",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "C115",
+   "hex": "51.11",
+   "side": "soviet",
+   "formation": "353 Rifle Div",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "C118",
+   "hex": "26.33",
+   "side": "soviet",
+   "formation": "383 Rifle Div",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "C119",
+   "hex": "26.33",
+   "side": "soviet",
+   "formation": "383 Rifle Div",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "C120",
+   "hex": "26.33",
+   "side": "soviet",
+   "formation": "383 Rifle Div",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "C121",
+   "hex": "29.32",
+   "side": "soviet",
+   "formation": "395 Rifle Div",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "C150",
+   "hex": "29.32",
+   "side": "soviet",
+   "formation": "395 Rifle Div",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "C124",
+   "hex": "49.09",
+   "side": "soviet",
+   "formation": "Rifle Brigades",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "C139",
+   "hex": "49.09",
+   "side": "soviet",
+   "formation": "Rifle Brigades",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "C125",
+   "hex": "44.07",
+   "side": "soviet",
+   "formation": "Rifle Brigades",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "C126",
+   "hex": "50.09",
+   "side": "soviet",
+   "formation": "Rifle Brigades",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "C127",
+   "hex": "43.05",
+   "side": "soviet",
+   "formation": "Rifle Brigades",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "C128",
+   "hex": "27.33",
+   "side": "soviet",
+   "formation": "Cavalry",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "C129",
+   "hex": "44.17",
+   "side": "soviet",
+   "formation": "Cavalry",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "C130",
+   "hex": "25.34",
+   "side": "soviet",
+   "formation": "Cavalry",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "C146",
+   "hex": "25.34",
+   "side": "soviet",
+   "formation": "Cavalry",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "C131",
+   "hex": "33.29",
+   "side": "soviet",
+   "formation": "Cavalry",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "C132",
+   "hex": "40.05",
+   "side": "soviet",
+   "formation": "Cavalry",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "C136",
+   "hex": "40.05",
+   "side": "soviet",
+   "formation": "Cavalry",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "C133",
+   "hex": "51.10",
+   "side": "soviet",
+   "formation": "Cavalry",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "C134",
+   "hex": "36.23",
+   "side": "soviet",
+   "formation": "Cavalry",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "C135",
+   "hex": "50.13",
+   "side": "soviet",
+   "formation": "Cavalry",
+   "stepLoss": true,
+   "dg": false
+  },
+  {
+   "unitId": "C138",
+   "hex": "50.13",
+   "side": "soviet",
+   "formation": "Cavalry",
+   "stepLoss": true,
+   "dg": false
+  },
+  {
+   "unitId": "C137",
+   "hex": "38.19",
+   "side": "soviet",
+   "formation": "Armor/Anti-Tank",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "C143",
+   "hex": "40.18",
+   "side": "soviet",
+   "formation": "Armor/Anti-Tank",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "C147",
+   "hex": "42.18",
+   "side": "soviet",
+   "formation": "Armor/Anti-Tank",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "C148",
+   "hex": "33.30",
+   "side": "soviet",
+   "formation": "Armor/Anti-Tank",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "C149",
+   "hex": "47.18",
+   "side": "soviet",
+   "formation": "Armor/Anti-Tank",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "C151",
+   "hex": "37.21",
+   "side": "soviet",
+   "formation": "Artillery",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "C152",
+   "hex": "37.23",
+   "side": "soviet",
+   "formation": "Artillery",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "C153",
+   "hex": "36.28",
+   "side": "soviet",
+   "formation": "Artillery",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "C154",
+   "hex": "34.29",
+   "side": "soviet",
+   "formation": "Artillery",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "C155",
+   "hex": "30.32",
+   "side": "soviet",
+   "formation": "Artillery",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "C156",
+   "hex": "30.32",
+   "side": "soviet",
+   "formation": "Artillery",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "C157",
+   "hex": "52.12",
+   "side": "soviet",
+   "formation": "Artillery",
+   "stepLoss": false,
+   "dg": false
+  },
+  {
+   "unitId": "C158",
+   "hex": "47.07",
+   "side": "soviet",
+   "formation": "Artillery",
+   "stepLoss": false,
+   "dg": false
+  }
+ ],
+ "reinforcements": [],
+ "victory": {
+  "locations": [
+   {
+    "name": "Rostov",
+    "hexes": [
+     "45.08",
+     "45.09",
+     "46.08",
+     "46.09",
+     "47.09"
+    ],
+    "vp": 15,
+    "enterVp": 5,
+    "enterOnlyVp": 3
+   },
+   {
+    "name": "Bataysk",
+    "hexes": [
+     "46.06",
+     "47.07"
+    ],
+    "vp": 5,
+    "enterVp": 2
+   },
+   {
+    "name": "Novocherkassk",
+    "hexes": [
+     "54.13"
+    ],
+    "vp": 5,
+    "enterVp": 2
+   },
+   {
+    "name": "Taganrog",
+    "hexes": [
+     "29.08",
+     "29.09",
+     "30.08"
+    ],
+    "vp": 3,
+    "enterVp": 0
+   },
+   {
+    "name": "Stalino",
+    "hexes": [
+     "7.29",
+     "7.30"
+    ],
+    "vp": 3,
+    "enterVp": 0
+   },
+   {
+    "name": "Malochistyakovo",
+    "hexes": [
+     "24.29"
+    ],
+    "vp": 2,
+    "enterVp": 0
+   },
+   {
+    "name": "Kuybyschevo",
+    "hexes": [
+     "29.24"
+    ],
+    "vp": 2,
+    "enterVp": 0
+   },
+   {
+    "name": "Uspenskaya",
+    "hexes": [
+     "25.22"
+    ],
+    "vp": 2,
+    "enterVp": 0
+   },
+   {
+    "name": "Bolshekrepinskaya",
+    "hexes": [
+     "39.18"
+    ],
+    "vp": 2,
+    "enterVp": 0
+   },
+   {
+    "name": "Krasny Luch",
+    "hexes": [
+     "30.32"
+    ],
+    "vp": 2,
+    "enterVp": 0
+   },
+   {
+    "name": "Shakhty",
+    "hexes": [
+     "56.21",
+     "57.21"
+    ],
+    "vp": 5,
+    "enterVp": 2
+   },
+   {
+    "name": "Novoshakhtinsk",
+    "hexes": [
+     "51.22"
+    ],
+    "vp": 2,
+    "enterVp": 0
+   },
+   {
+    "name": "Sverdlovsk",
+    "hexes": [
+     "44.31"
+    ],
+    "vp": 2,
+    "enterVp": 0
+   }
+  ],
+  "thresholds": [
+   {
+    "max": 2,
+    "text": "苏军决定性胜利"
+   },
+   {
+    "max": 6,
+    "text": "苏军重大胜利"
+   },
+   {
+    "max": 10,
+    "text": "苏军小胜"
+   },
+   {
+    "max": 13,
+    "text": "平局"
+   },
+   {
+    "max": 17,
+    "text": "德军小胜"
+   },
+   {
+    "max": 21,
+    "text": "德军重大胜利"
+   },
+   {
+    "max": 999,
+    "text": "德军决定性胜利"
+   }
+  ]
+ }
+}

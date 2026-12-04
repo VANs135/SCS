@@ -1,0 +1,22 @@
+{
+ "works": [
+  {
+   "workId": "rostov-41",
+   "name": "Rostov '41",
+   "nameZh": "罗斯托夫 41",
+   "seriesVersion": "1.8",
+   "scenarios": [
+    {
+     "id": "2.4",
+     "name": "Soviet Counterpunch",
+     "nameZh": "苏军反击",
+     "turns": [
+      11,
+      14
+     ],
+     "status": "trial"
+    }
+   ]
+  }
+ ]
+}

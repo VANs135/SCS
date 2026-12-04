@@ -1,0 +1,49 @@
+{
+ "version": "1.8",
+ "zoc_mp_cost": 2,
+ "overrun_mp_cost": 2,
+ "stacking_default": 3,
+ "rounding": "half_up",
+ "resultKinds": [
+  "A",
+  "D",
+  "r",
+  "d"
+ ],
+ "phases": {
+  "standard": [
+   "reinforcement",
+   "movement",
+   "barrage",
+   "combat",
+   "exploitation",
+   "supply",
+   "cleanup"
+  ],
+  "german_extra_barrage": "pre-movement barrage only; each artillery once per turn"
+ },
+ "zoc": {
+  "requires_printed_attack_at_least": 1,
+  "blocks_supply": true,
+  "retreat_loss_per_zoc_hex": 1,
+  "overrun_prohibited_if_start_in_zoc": true
+ },
+ "effects": {
+  "dg": {
+   "attack": 0.5,
+   "defense": 0.5,
+   "movement": 0.5,
+   "barrage": 0.5,
+   "zoc": false,
+   "exploit": false
+  },
+  "oos": {
+   "attack": 0.5,
+   "defense": 0.5,
+   "movement": 0.5,
+   "barrage": false,
+   "zoc": false,
+   "exploit": false
+  }
+ }
+}

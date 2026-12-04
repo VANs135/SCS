@@ -1,0 +1,13 @@
+{
+ "workId": "rostov-41",
+ "name": "Rostov '41",
+ "nameZh": "罗斯托夫 41",
+ "series": "SCS",
+ "seriesVersion": "1.8",
+ "dataVersion": "2026-12-04",
+ "status": "trial",
+ "scenarios": [
+  "2.4"
+ ],
+ "terrainSource": "auto-v0"
+}

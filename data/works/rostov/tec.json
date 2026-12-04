@@ -1,0 +1,229 @@
+{
+ "meta": {
+  "title": "Terrain Effects",
+  "title_zh": "地形效果表",
+  "version": "2020 printing",
+  "source_pdf": "Rostov_Rules.pdf",
+  "sha256": "f3a483164084b0a6da474ed071c2b1d64bf2c29f35cdea3c7d0e2f21e90bda41",
+  "page": 8,
+  "schema": "ros-chart-db/1",
+  "extract_note": "按行列坐标还原；与页 8 渲染逐格比对，12 行 × 5 列一致",
+  "transcription_warnings": [
+   "Hills 的 Mud 值在文本层为 “2c)”，渲染为 2^(c)，库内规范为 “2(c)”"
+  ]
+ },
+ "terrains": {
+  "Open": {
+   "terrain": "Open",
+   "mp": {
+    "raw": "1",
+    "kind": "flat",
+    "value": 1.0
+   },
+   "mp_mud": {
+    "raw": "1(c)",
+    "kind": "raw",
+    "value": 0
+   },
+   "combat": "-",
+   "barrage": "-",
+   "overrun": true,
+   "notes": [
+    "c"
+   ]
+  },
+  "Hills": {
+   "terrain": "Hills",
+   "mp": {
+    "raw": "2",
+    "kind": "flat",
+    "value": 2.0
+   },
+   "mp_mud": {
+    "raw": "2(c)",
+    "kind": "raw",
+    "value": 0
+   },
+   "combat": "Left 1 Shift",
+   "barrage": "-",
+   "overrun": false,
+   "notes": [
+    "c"
+   ]
+  },
+  "Road": {
+   "terrain": "Road",
+   "mp": {
+    "raw": "1/4",
+    "kind": "fraction",
+    "value": 0.25
+   },
+   "mp_mud": {
+    "raw": "1/2",
+    "kind": "fraction",
+    "value": 0.5
+   },
+   "combat": "ot",
+   "barrage": "-",
+   "overrun": false,
+   "notes": []
+  },
+  "Track": {
+   "terrain": "Track",
+   "mp": {
+    "raw": "1/2",
+    "kind": "fraction",
+    "value": 0.5
+   },
+   "mp_mud": {
+    "raw": "1",
+    "kind": "flat",
+    "value": 1.0
+   },
+   "combat": "ot",
+   "barrage": "-",
+   "overrun": false,
+   "notes": []
+  },
+  "Railroad": {
+   "terrain": "Railroad",
+   "mp": {
+    "raw": "1/2",
+    "kind": "fraction",
+    "value": 0.5
+   },
+   "mp_mud": {
+    "raw": "1",
+    "kind": "flat",
+    "value": 1.0
+   },
+   "combat": "ot",
+   "barrage": "-",
+   "overrun": false,
+   "notes": []
+  },
+  "Village": {
+   "terrain": "Village",
+   "mp": {
+    "raw": "ot",
+    "kind": "other_terrain",
+    "value": 0
+   },
+   "mp_mud": {
+    "raw": "ot",
+    "kind": "other_terrain",
+    "value": 0
+   },
+   "combat": "ot",
+   "barrage": "-",
+   "overrun": false,
+   "notes": []
+  },
+  "City": {
+   "terrain": "City",
+   "mp": {
+    "raw": "1",
+    "kind": "flat",
+    "value": 1.0
+   },
+   "mp_mud": {
+    "raw": "1",
+    "kind": "flat",
+    "value": 1.0
+   },
+   "combat": "Left 1 Shift",
+   "barrage": "+1",
+   "overrun": false,
+   "notes": []
+  },
+  "Swamp": {
+   "terrain": "Swamp",
+   "mp": {
+    "raw": "4 [2](a)",
+    "kind": "flat",
+    "value": 4.0
+   },
+   "mp_mud": {
+    "raw": "4(a)",
+    "kind": "raw",
+    "value": 0
+   },
+   "combat": "Left 1 Shift",
+   "barrage": "-",
+   "overrun": false,
+   "notes": [
+    "a"
+   ]
+  },
+  "Minor River": {
+   "terrain": "Minor River",
+   "mp": {
+    "raw": "+1",
+    "kind": "add",
+    "value": 1
+   },
+   "mp_mud": {
+    "raw": "+2",
+    "kind": "add",
+    "value": 2
+   },
+   "combat": "A x1/2",
+   "barrage": "-",
+   "overrun": false,
+   "notes": []
+  },
+  "Major River": {
+   "terrain": "Major River",
+   "mp": {
+    "raw": "P [+2]",
+    "kind": "raw",
+    "value": 0
+   },
+   "mp_mud": {
+    "raw": "P",
+    "kind": "prohibited",
+    "value": 0
+   },
+   "combat": "P(b) [Ax1/2]",
+   "barrage": "-",
+   "overrun": false,
+   "notes": [
+    "b"
+   ]
+  },
+  "Sea Hexside": {
+   "terrain": "Sea Hexside",
+   "mp": {
+    "raw": "P",
+    "kind": "prohibited",
+    "value": 0
+   },
+   "mp_mud": {
+    "raw": "P",
+    "kind": "prohibited",
+    "value": 0
+   },
+   "combat": "P",
+   "barrage": "-",
+   "overrun": false,
+   "notes": []
+  },
+  "Entry Area": {
+   "terrain": "Entry Area",
+   "mp": {
+    "raw": "ot",
+    "kind": "other_terrain",
+    "value": 0
+   },
+   "mp_mud": {
+    "raw": "ot",
+    "kind": "other_terrain",
+    "value": 0
+   },
+   "combat": "ot",
+   "barrage": "-",
+   "overrun": false,
+   "notes": []
+  }
+ }
+}

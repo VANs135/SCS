@@ -1,0 +1,14 @@
+# Godot
+.godot/
+*.import
+export_presets.cfg
+
+# Local-only working dirs and source assets
+_工作文件/
+local_assets/
+*.tmp
+*.log
+
+# OS
+Thumbs.db
+.DS_Store
