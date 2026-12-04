@@ -146,11 +146,104 @@ func set_seed(game_seed: int = 0) -> void:
 
 
 func roll_d6() -> int:
+	# 骰子一落地就不能再撤回：任何一次掷骰都把撤回栈封死。
+	undo_stack.clear()
 	return rng.randi_range(1, 6)
 
 
 func roll_2d6() -> int:
 	return roll_d6() + roll_d6()
+
+
+# ---------------------------------------------------------------- undo
+## 撤回：只要这一步还没掷过骰子，就能退回上一步。任何一次 d6 都会清空撤回栈
+## （`roll_d6()` 里做），换手时也会清空。栈里存的是可变状态的深拷贝，不碰
+## hexes / 单位定义这些只读数据。
+const UNDO_LIMIT := 24
+var undo_stack: Array = []
+var undo_enabled := true
+
+
+func set_undo_enabled(on: bool) -> void:
+	undo_enabled = on
+	if not on:
+		undo_stack.clear()
+
+
+func push_undo(label: String) -> void:
+	if not undo_enabled:
+		return
+	undo_stack.append({"label": label, "snap": _capture_state()})
+	while undo_stack.size() > UNDO_LIMIT:
+		undo_stack.pop_front()
+
+
+func can_undo() -> bool:
+	return undo_enabled and not undo_stack.is_empty()
+
+
+func undo_label() -> String:
+	if undo_stack.is_empty():
+		return ""
+	return str(undo_stack[undo_stack.size() - 1].get("label", ""))
+
+
+## 退回上一步。掷骰会把栈清空，所以这里永远退不回任何一次已掷骰的结算。
+func undo() -> bool:
+	if undo_stack.is_empty():
+		return false
+	var entry: Dictionary = undo_stack.pop_back()
+	_restore_state(entry.get("snap", {}))
+	return true
+
+
+func lock_undo() -> void:
+	undo_stack.clear()
+
+
+func _capture_state() -> Dictionary:
+	return {
+		"turn": turn,
+		"phase": phase,
+		"active_side": active_side,
+		"weather": weather,
+		"game_over": game_over,
+		"unit_state": unit_state.duplicate(true),
+		"control": control.duplicate(),
+		"entered": entered.duplicate(true),
+		"eliminated": eliminated.duplicate(true),
+		"log": log_lines.duplicate(),
+		"barrage": barrage.snapshot() if barrage != null else {},
+		"overrun_targets": overrun_targets.duplicate(),
+		"overrun_stacks": overrun_stacks.duplicate(),
+		"pending": pending_reinforcements.duplicate(true),
+		"due": due_reinforcements.duplicate(true),
+	}
+
+
+func _restore_state(snap: Dictionary) -> void:
+	if snap.is_empty():
+		return
+	turn = int(snap.get("turn", turn))
+	phase = int(snap.get("phase", phase))
+	active_side = str(snap.get("active_side", active_side))
+	weather = str(snap.get("weather", weather))
+	game_over = bool(snap.get("game_over", false))
+	unit_state = (snap.get("unit_state", {}) as Dictionary).duplicate(true)
+	control = (snap.get("control", {}) as Dictionary).duplicate()
+	entered = (snap.get("entered", {}) as Dictionary).duplicate(true)
+	eliminated = (snap.get("eliminated", []) as Array).duplicate(true)
+	log_lines.clear()
+	for line in snap.get("log", []):
+		log_lines.append(str(line))
+	overrun_targets = (snap.get("overrun_targets", {}) as Dictionary).duplicate()
+	overrun_stacks = (snap.get("overrun_stacks", {}) as Dictionary).duplicate()
+	pending_reinforcements = (snap.get("pending", []) as Array).duplicate(true)
+	due_reinforcements = (snap.get("due", []) as Array).duplicate(true)
+	if barrage != null:
+		barrage.restore(snap.get("barrage", {}))
+	_zoc_cache.clear()
+	_supply_cache.clear()
 
 
 func _stack_limit() -> int:
@@ -184,6 +277,7 @@ func _reset_to_scenario() -> void:
 		entered[side] = {}
 	eliminated.clear()
 	log_lines.clear()
+	undo_stack.clear()
 	unit_state.clear()
 	if barrage == null:
 		barrage = BarrageSystemScript.new()
@@ -402,6 +496,7 @@ func begin_phase() -> void:
 func end_phase() -> void:
 	if game_over:
 		return
+	push_undo("结束阶段")
 	var seq := phase_sequence(active_side)
 	var idx := seq.find(phase)
 	if idx < 0 or idx >= seq.size() - 1:
@@ -412,6 +507,8 @@ func end_phase() -> void:
 
 
 func _end_player_turn() -> void:
+	# 换手即封存：上一位玩家的操作不能再被下一位撤回。
+	undo_stack.clear()
 	apply_overstack(active_side, "end")
 	if active_side == first_side:
 		active_side = other_side(active_side)
@@ -870,6 +967,7 @@ func move_unit(uid: String, to_hx: String) -> bool:
 	var dist := reachable(uid)
 	if not dist.has(to_hx):
 		return false
+	push_undo("移动 %s" % unit_name(uid))
 	var st = unit_state[uid]
 	var cost: float = dist[to_hx]
 	st["hex"] = to_hx
@@ -937,6 +1035,7 @@ func move_stack(ids: Array, to_hx: String) -> bool:
 			existing += 1
 	if limit > 0 and existing + ids.size() > limit:
 		return false
+	push_undo("移动 %s 等 %d 个单位" % [unit_name(str(ids[0])), ids.size()])
 	var costs := {}
 	for uid in ids:
 		costs[uid] = float(reachable(uid)[to_hx])

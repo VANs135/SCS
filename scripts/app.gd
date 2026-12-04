@@ -50,6 +50,7 @@ var odds_label: Label
 var toggle_zone: Button
 var toggle_vp: Button
 var toggle_supply: Button
+var undo_button: Button
 var end_button: Button
 
 var _weather_timer: Timer
@@ -201,6 +202,12 @@ func _hex_point(hx: String) -> Vector2:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey:
+		var key := event as InputEventKey
+		if key.pressed and not key.echo and key.ctrl_pressed and key.keycode == KEY_Z:
+			get_viewport().set_input_as_handled()
+			_undo()
+			return
 	if event.is_action_pressed("ui_cancel"):
 		get_viewport().set_input_as_handled()
 		exit_to_menu.emit()
@@ -571,7 +578,7 @@ func _tool_style() -> StyleBoxFlat:
 func _build_tools() -> void:
 	tool_bar = PanelContainer.new()
 	tool_bar.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
-	tool_bar.offset_left = -296
+	tool_bar.offset_left = -348
 	tool_bar.offset_top = -40
 	tool_bar.offset_right = -10
 	tool_bar.offset_bottom = -10
@@ -593,6 +600,13 @@ func _build_tools() -> void:
 	toggle_supply = _tool_button("补给", 46)
 	toggle_supply.pressed.connect(func(): _toggle_overlay("supply"))
 	h.add_child(toggle_supply)
+
+	undo_button = _tool_button("撤回", 44)
+	undo_button.pressed.connect(_undo)
+	undo_button.add_theme_stylebox_override("disabled", _style(
+		Color(0.055, 0.047, 0.035, 0.72), Color(0.157, 0.129, 0.098, 1.0), 5))
+	undo_button.add_theme_color_override("font_disabled_color", Color(0.33, 0.30, 0.25))
+	h.add_child(undo_button)
 
 	end_button = Button.new()
 	end_button.text = "结束阶段  →"
@@ -671,6 +685,8 @@ func _refresh_toggles() -> void:
 		_paint_toggle(toggle_zone, show_zoc)
 		_paint_toggle(toggle_vp, show_vp)
 		_paint_toggle(toggle_supply, show_supply)
+	if undo_button != null:
+		undo_button.disabled = state == null or not state.can_undo()
 
 
 func _toggle_overlay(kind: String) -> void:
@@ -1014,6 +1030,24 @@ func _on_action(action: String) -> void:
 		_refresh()
 
 
+## 撤回一步：只要这一步没掷过骰子。掷骰会把 GameState 的撤回栈清空，所以这里
+## 只需要看栈空不空。
+func _undo() -> void:
+	if state == null or state.game_over or _ai_running:
+		return
+	if not state.undo():
+		return
+	_end_mode()
+	selected_hex = ""
+	selected_units.clear()
+	selected_unit = ""
+	stack_expanded = false
+	board.clear_selection()
+	panel.visible = false
+	_refresh()
+	_toast("已撤回一步")
+
+
 ## PVE: play the responder's whole half-turn. It makes one decision per beat,
 ## ends each phase when it runs out of things to do, and hands the board back
 ## with a one-line report. The player's own UI stays untouched meanwhile.
@@ -1021,6 +1055,7 @@ func _ai_turn() -> void:
 	if _ai_running or ai == null or state == null or state.game_over:
 		return
 	_ai_running = true
+	state.set_undo_enabled(false)
 	ai.begin_half_turn()
 	_end_mode()
 	_select_hex("", false)
@@ -1037,6 +1072,8 @@ func _ai_turn() -> void:
 		else:
 			await get_tree().process_frame
 	_ai_running = false
+	state.set_undo_enabled(true)
+	state.lock_undo()
 	_refresh()
 	if state.game_over:
 		_show_game_over()
@@ -1237,6 +1274,8 @@ func _refresh() -> void:
 	# Every repaint is a fresh read of who still projects control: a barrage that
 	# DG'd a stack, a loss, a move or a supply check all land here first.
 	state.invalidate_zoc()
+	if undo_button != null:
+		undo_button.disabled = not state.can_undo()
 	_ensure_phase_view()
 	turn_label.text = "第 %d / %d 回合" % [state.turn, int(state.scenario.get("lastTurn", 14))]
 	vp_label.text = "★ %d" % int(state.compute_vp()["vp"])

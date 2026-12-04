@@ -86,7 +86,8 @@ func submit(seq: int, cmd: Dictionary) -> void:
 
 - `GameState` **没有** `to_dict()` / `from_dict()`，只有 `load_all` / `load_work`，重开一局要重新读表。
 - 动作是命令式的（`move_unit`、`resolve_barrage`……），没有可枚举的「合法动作列表」。`SimpleAI` 直接调这些函数。
-- `game_state.gd` 里 `rng.seed = 1941` **写死**。所有对局的骰序完全一样，自对弈没有骰子方差，训练会退化；复盘也没法换 seed。
+- ~~`game_state.gd` 里 `rng.seed = 1941` 写死~~ **已改**：`load_work(work, scenario, seed)`，seed=0 每局随机、非 0 复现，`roll_d6()` / `roll_2d6()` 是唯一骰子入口。
+- **已有半成品**：撤回功能实现了 `GameState._capture_state()` / `_restore_state()`，深拷贝全部可变状态（单位、控制区、进入记录、损失、日志、炮击计数、增援游标），约 0.25 ms 一次。`to_dict()` 可以直接在它上面加一层 JSON 序列化，`from_dict()` 复用 `_restore_state()`。
 
 所以顺序是：
 

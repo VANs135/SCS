@@ -19,6 +19,30 @@ var air_used: Dictionary = {}        # side -> air strikes used this turn
 var air_targets_used: Dictionary = {}  # target hex -> true this turn
 
 
+func snapshot() -> Dictionary:
+	return {
+		"counts": counts.duplicate(),
+		"declarations": declarations.duplicate(true),
+		"barrages_turn": barrages_turn.duplicate(),
+		"artillery_cap": artillery_cap.duplicate(),
+		"air_available": air_available.duplicate(),
+		"air_used": air_used.duplicate(),
+		"air_targets_used": air_targets_used.duplicate(),
+	}
+
+
+func restore(snap: Dictionary) -> void:
+	if snap.is_empty():
+		return
+	counts = (snap.get("counts", {}) as Dictionary).duplicate()
+	declarations = (snap.get("declarations", {}) as Dictionary).duplicate(true)
+	barrages_turn = (snap.get("barrages_turn", {}) as Dictionary).duplicate()
+	artillery_cap = (snap.get("artillery_cap", {}) as Dictionary).duplicate()
+	air_available = (snap.get("air_available", {}) as Dictionary).duplicate()
+	air_used = (snap.get("air_used", {}) as Dictionary).duplicate()
+	air_targets_used = (snap.get("air_targets_used", {}) as Dictionary).duplicate()
+
+
 func reset_scenario(state) -> void:
 	counts.clear()
 	declarations.clear()
