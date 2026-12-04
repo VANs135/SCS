@@ -2,14 +2,19 @@ class_name GameState
 extends RefCounted
 
 ## SCS 1.8 core state.
-## The core owns turn/phase flow, ZOC, movement, combat, barrage, supply and VP.
-## Work-specific values and flow (sides, phase order, TEC, stacking, air strike,
-## supply sources, weather effects, loss VP) come from the selected WorkProfile.
+## The core owns the SCS 1.8 common flow: turn/phase, ZOC, movement, stacking,
+## combat, retreat, advance, exploitation, supply and control.
+##
+## v0 still hosts the Rostov/INS special systems (barrage, air strike, DG,
+## weather) in this file because the UI and tests use them. They are NOT
+## SCS 1.8 rules; the profile supplies their values and decisions. Moving those
+## systems out to scripts/works/<work>/ is tracked as debt. Reconstruction and
+## VP are already work-layer hooks.
 
 const HexGridScript = preload("res://scripts/core/hexgrid.gd")
 const WorkRegistryScript = preload("res://scripts/core/work_registry.gd")
 const INF := 1.0e9
-const DEFAULT_STACK_LIMIT := 3
+const DEFAULT_STACK_LIMIT := 0
 
 enum Phase { REINFORCEMENT, PRE_BARRAGE, ROAD_MARCH, AIR_DROP, MOVEMENT,
 	BARRAGE, COMBAT, EXPLOITATION, SUPPLY, DG_REMOVAL, CLEANUP }
@@ -57,7 +62,7 @@ var turn: int = 1
 var phase: int = Phase.REINFORCEMENT
 var active_side: String = ""
 var first_side: String = ""
-var weather: String = "freeze"
+var weather: String = ""
 var game_over: bool = false
 
 var control: Dictionary = {}          # hex -> side
@@ -73,7 +78,6 @@ var air_strikes: Dictionary = {}      # side -> strikes available this turn
 var artillery_cap: Dictionary = {}    # side -> barrage cap this turn
 var barrages_turn: Dictionary = {}    # side -> barrages fired this turn
 var air_targets_used: Dictionary = {}
-var reconstructions: Array = []   # ROS-1.7: {id, side, turn}
 var rng := RandomNumberGenerator.new()
 
 var _zoc_cache: Dictionary = {}
@@ -156,7 +160,8 @@ func _reset_to_scenario() -> void:
 	barrage_counts.clear()
 	overrun_targets.clear()
 	overrun_stacks.clear()
-	reconstructions.clear()
+	if profile != null:
+		profile.on_scenario_start(self)
 	air_used = 0
 
 	air_strikes.clear()
@@ -166,7 +171,7 @@ func _reset_to_scenario() -> void:
 	artillery_cap.clear()
 	barrages_turn.clear()
 	for side in sides:
-		artillery_cap[side] = 999
+		artillery_cap[side] = 0
 		barrages_turn[side] = 0
 
 	for entry in scenario.get("units", []):
@@ -244,7 +249,6 @@ func _begin_turn() -> void:
 	air_targets_used.clear()
 	for side in profile.side_ids():
 		barrages_turn[side] = 0
-		artillery_cap[side] = 999
 	_zoc_cache.clear()
 	_supply_cache.clear()
 	for side in profile.side_ids():
@@ -257,7 +261,8 @@ func _begin_turn() -> void:
 		unit_state[uid]["mp_spent"] = 0.0
 		unit_state[uid]["moved"] = false
 		unit_state[uid]["attacked"] = false
-	_place_reconstructions()
+	if profile != null:
+		profile.on_turn_begin(self)
 	begin_phase()
 	_auto_skip_reinforcement()
 
@@ -303,7 +308,7 @@ func end_phase() -> void:
 
 
 func _end_player_turn() -> void:
-	apply_overstack_dg(active_side)
+	apply_overstack(active_side, "end")
 	if active_side == first_side:
 		active_side = other_side(active_side)
 		phase = Phase.REINFORCEMENT
@@ -327,7 +332,8 @@ func phase_sequence(side: String) -> Array:
 		if p >= 0:
 			seq.append(p)
 	if seq.is_empty():
-		seq = [Phase.REINFORCEMENT, Phase.MOVEMENT, Phase.BARRAGE, Phase.COMBAT,
+		# SCS 1.0 baseline only; barrage/airDrop/etc. are work phases.
+		seq = [Phase.REINFORCEMENT, Phase.MOVEMENT, Phase.COMBAT,
 			Phase.EXPLOITATION, Phase.SUPPLY, Phase.CLEANUP]
 	if profile != null and not profile.exploitation_allowed(weather):
 		seq.erase(Phase.EXPLOITATION)
@@ -833,7 +839,7 @@ func overrun_entry_cost(uid: String, target_hx: String) -> float:
 func overrun_total_cost(uid: String, target_hx: String) -> float:
 	if profile.overrun_ignores_target_terrain_cost():
 		return profile.overrun_cost_mp()
-	return overrun_entry_cost(uid, target_hx) + 2.0
+	return overrun_entry_cost(uid, target_hx) + profile.overrun_cost_mp()
 
 
 func overrun_targets_for(uid: String) -> Array:
@@ -1053,20 +1059,32 @@ func eliminate_unit(uid: String) -> void:
 		"recon": is_recon(uid),
 	})
 	_log("%s 被消灭" % unit_name(uid))
-	if is_reconstructable(uid):
-		var roll := rng.randi_range(1, 6)
-		if roll <= 3:
-			reconstructions.append({"id": uid, "side": unit_side(uid), "turn": turn + roll})
-			_log("%s 可重建：骰 %d，将于第 %d 回合回到入场区" % [unit_name(uid), roll, turn + roll])
-		else:
-			_log("%s 永久消灭（重建骰 %d）" % [unit_name(uid), roll])
+	if profile != null:
+		profile.on_unit_eliminated(self, uid)
 
 
-func is_reconstructable(uid: String) -> bool:
-	var d := unit_def(uid)
-	if d.is_empty():
-		return false
-	return profile.is_reconstructable(d)
+func log_event(s: String) -> void:
+	_log(s)
+
+
+func place_returning_unit(uid: String, side: String) -> String:
+	## Generic entry-area placement used by a work's reconstruction hook.
+	if not unit_defs.has(uid):
+		return ""
+	var hx := _find_entry_hex(side, uid)
+	if hx == "":
+		return ""
+	unit_state[uid] = {
+		"hex": hx, "step_loss": false, "dg": false, "oos": false,
+		"mp_spent": 0.0, "moved": false, "attacked": false,
+		"barraged_turn": -1, "start_in_ezoc": false, "eliminated": false,
+	}
+	control[hx] = side
+	for i in range(eliminated.size() - 1, -1, -1):
+		if str(eliminated[i].get("id", "")) == uid:
+			eliminated.remove_at(i)
+	_log("%s 在第 %d 回合回到 %s" % [unit_name(uid), turn, hx])
+	return hx
 
 
 func _find_entry_hex(side: String, uid: String) -> String:
@@ -1081,31 +1099,6 @@ func _find_entry_hex(side: String, uid: String) -> String:
 			continue
 		return hx
 	return ""
-
-
-func _place_reconstructions() -> void:
-	var pending: Array = []
-	for r in reconstructions:
-		if int(r.get("turn", 999)) > turn:
-			pending.append(r)
-			continue
-		var uid := str(r.get("id", ""))
-		var side := str(r.get("side", ""))
-		var hx := _find_entry_hex(side, uid)
-		if hx == "" or not unit_defs.has(uid):
-			pending.append(r)
-			continue
-		unit_state[uid] = {
-			"hex": hx, "step_loss": false, "dg": false, "oos": false,
-			"mp_spent": 0.0, "moved": false, "attacked": false,
-			"barraged_turn": -1, "start_in_ezoc": false, "eliminated": false,
-		}
-		control[hx] = side
-		for i in range(eliminated.size() - 1, -1, -1):
-			if str(eliminated[i].get("id", "")) == uid:
-				eliminated.remove_at(i)
-		_log("%s 在第 %d 回合重建，进入 %s" % [unit_name(uid), turn, hx])
-	reconstructions = pending
 
 
 func retreat_group(ids: Array, from_hx: String, steps: int) -> void:
@@ -1429,65 +1422,50 @@ func cleanup(side: String) -> void:
 		if not is_alive(uid) or unit_side(uid) != side:
 			continue
 		unit_state[uid]["dg"] = false
-	apply_overstack_dg(side)
-	_log("%s 清理：移除 DG，超堆叠格重新标记 DG" % side_name(side))
+	apply_overstack(side, "cleanup")
+	_log("%s 清理：移除 DG，超堆叠按本作规则处理" % side_name(side))
 
 
 func apply_overstack_at(hx: String) -> void:
 	for side in profile.side_ids():
 		var ids := hex_units_side(hx, str(side))
-		if ids.size() > _stack_limit():
-			for uid in ids:
-				unit_state[uid]["dg"] = true
-			_log("%s 在 %s 超堆叠（%d），整堆 DG" % [side_name(str(side)), hx, ids.size()])
+		_apply_overstack_ids(str(side), ids, "combat")
 
 
-func apply_overstack_dg(side: String) -> void:
+func apply_overstack(side: String, context: String) -> void:
 	for hx in hexes:
 		var ids := hex_units_side(hx, side)
-		if ids.size() > _stack_limit():
-			for uid in ids:
-				unit_state[uid]["dg"] = true
-			_log("%s 在 %s 超堆叠（%d），整堆 DG" % [side_name(side), hx, ids.size()])
+		_apply_overstack_ids(side, ids, context)
+
+
+func _apply_overstack_ids(side: String, ids: Array, context: String) -> void:
+	var limit := _stack_limit()
+	if ids.size() <= limit:
+		return
+	var hx := str(unit_state[ids[0]]["hex"])
+	var effect := profile.overstack_effect(context)
+	if effect == "dg":
+		for uid in ids:
+			unit_state[uid]["dg"] = true
+		_log("%s 在 %s 超堆叠（%d），整堆 DG" % [side_name(side), hx, ids.size()])
+		return
+	if effect == "destroy":
+		var excess := ids.size() - limit
+		var doomed: Array = ids.slice(limit)
+		for uid in doomed:
+			eliminate_unit(uid)
+		_log("%s 在 %s 超堆叠（%d），消灭 %d 个超额单位" % [
+			side_name(side), hx, ids.size(), excess])
+		return
+	push_error("Unknown overstack effect: " + effect)
 
 
 # ---------------------------------------------------------------- VP
 func compute_vp() -> Dictionary:
-	var vp := 0
-	var details: Array = []
-	var objective := profile.objective_side()
-	var locs = scenario.get("victory", {}).get("locations", [])
-	for loc in locs:
-		var side := str(loc.get("side", objective))
-		var held := true
-		var entered_all := true
-		var entered_any := false
-		var side_entered := _entered_for(side)
-		for hx in loc.get("hexes", []):
-			if control_of(hx) != side:
-				held = false
-			if not side_entered.has(hx):
-				entered_all = false
-			else:
-				entered_any = true
-		var award := 0
-		if held:
-			award = int(loc.get("vp", 0))
-		elif entered_all:
-			award = int(loc.get("enterVp", 0))
-		if int(loc.get("enterOnlyVp", 0)) > 0 and entered_any:
-			award += int(loc.get("enterOnlyVp", 0))
-		if award != 0:
-			details.append("%s +%d" % [loc.get("name", "?"), award])
-			vp += award
-	var loss: Dictionary = profile.vp_loss_adjustment(eliminated)
-	var loss_vp := int(loss.get("vp", 0))
-	if loss_vp != 0:
-		vp += loss_vp
-		var detail := str(loss.get("detail", ""))
-		if detail != "":
-			details.append(detail)
-	return {"vp": vp, "details": details}
+	## VP is work victory rules, not SCS 1.8; the profile computes it.
+	if profile == null:
+		return {"vp": 0, "details": []}
+	return profile.compute_vp(self)
 
 
 func vp_summary() -> String:

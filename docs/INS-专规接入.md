@@ -16,7 +16,7 @@
 | 专规查询 | `scripts/works/ins/rules.gd` | 已实现 |
 | 作品 Profile | `scripts/works/ins/profile.gd` | 已实现 |
 | 作品注册 | `scripts/core/work_registry.gd` | 已实现 |
-| 核心 Profile 契约 | `scripts/core/work_profile.gd` | 已实现 |
+| 作品层 Profile 契约 | `scripts/works/work_profile.gd` | 已实现（不是通规基类） |
 | 回归测试 | `tests/test_ins_rules.gd` | 61 项检查通过 |
 
 未入库：5.x 剧本、APP1/APP2 到场表、APP7 缩写、单位库、地图、TEC/CRT、DZ/LZ 与 Entry Area 精确格。  
@@ -46,7 +46,7 @@
 
 ## 代码边界
 
-`GameState` 不再直接调用 `RostovTables` / `RostovProfile`，而是通过 `WorkProfile` 取：
+`GameState` 不再直接调用 `RostovTables` / `RostovProfile`，而是通过作品层 `WorkProfile` 取：
 
 - 堆叠上限
 - TEC 移动/道路 MP
@@ -59,9 +59,11 @@
 - 重建资格
 - 炮击每目标上限、Exploitation 是否允许
 
-Rostov 的这些钩子仍由 `RostovProfile` 实现，行为与提交 `beb6b5b` 保持一致；原有 7 个 headless 测试、INS 专规测试和通规/作品边界测试均通过。
+Rostov 的这些钩子仍由 `RostovProfile` 实现，行为与提交 `beb6b5b` 保持一致；原有 7 个 headless 测试、INS 专规测试、通规/作品边界测试和 `test_layer_boundary` 均通过。
 
 `InsProfile` 目前对 TEC/CRT 的查询返回中性值（地形 MP 1、战斗/炮击修正 0、突袭允许），因为 INS 的地图与表格数据尚未接入。等 `data/works/ins/tec.json`、`crt.json`、`map.json`、`units.json`、剧本初设到位后，再实现 `InsTables` 并替换这些中性值。
+
+注意：炮击、空袭、DG、天气、重建、VP 是作品专规，不是 SCS 1.8 通规。当前 v0 仍由 `GameState` 承载其执行流，profile 只回答规则判定；这些系统后续要下沉到 `scripts/works/<work>/`，不能留在 core。`WorkProfile` 基类不再提供 `rating-2` 或 `axis/soviet` 之类作品默认值。
 
 ## 规则来源
 

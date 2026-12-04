@@ -43,6 +43,27 @@ func objective_side() -> String:
 	return "allied"
 
 
+func default_weather() -> String:
+	return "clear"
+
+
+func phase_label(id: String) -> String:
+	match id:
+		"airDrop": return "空降"
+		"roadMarch": return "道路行军"
+		"barrage": return "炮击"
+		"dgRemoval": return "DG 清理"
+	return super.phase_label(id)
+
+
+func barrage_phases(_side: String) -> Array:
+	return ["barrage"]
+
+
+func air_strike_phases(_side: String) -> Array:
+	return ["barrage"]
+
+
 func phase_order(side: String) -> Array:
 	var order := rules.phase_order(side) if rules != null else []
 	return order if not order.is_empty() else super.phase_order(side)
@@ -82,11 +103,15 @@ func overrun_state(_terrain: String, _tec: Dictionary) -> int:
 
 
 func air_strike_rating(side: String) -> int:
-	return rules.air_strike_rating(side) if rules != null else 4
+	return rules.air_strike_rating(side) if rules != null else 0
 
 
 func air_strike_requires_spotter(_side: String) -> bool:
 	return false
+
+
+func air_strike_limit(side: String, _weather_name: String) -> int:
+	return rules.air_strike_max(side) if rules != null else 0
 
 
 func air_strike_allowed(_side: String, _hx: String) -> bool:
@@ -94,7 +119,7 @@ func air_strike_allowed(_side: String, _hx: String) -> bool:
 
 
 func barrage_max_per_target() -> int:
-	return 999
+	return rules.barrage_max_per_target() if rules != null else 0
 
 
 func barrage_declaration_required() -> bool:
@@ -141,3 +166,13 @@ func overrun_allowed_in_weather(_weather_name: String) -> bool:
 
 func overrun_from_overstack_allowed() -> bool:
 	return rules.overrun_from_overstack_allowed() if rules != null else false
+
+
+## INS-1.5: overstack at end of movement is destroyed; after a retreat it is DG.
+## These are work special rules, not SCS 1.8 defaults.
+func overstack_effect(context: String) -> String:
+	if rules == null:
+		return "destroy"
+	if context == "retreat":
+		return rules.overstack_after_retreat()
+	return rules.overstack_at_end_of_phase()

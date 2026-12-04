@@ -9,6 +9,8 @@ const STACK_LIMIT := 3
 const AIR_STRIKE_RATING := 4
 const HexGridScript = preload("res://scripts/core/hexgrid.gd")
 
+var reconstructions: Array = []   # ROS-1.7: {id, side, turn}
+
 
 func _init() -> void:
 	work_id = WORK_ID
@@ -49,8 +51,9 @@ func phase_order(side: String) -> Array:
 
 
 func phase_label(id: String) -> String:
-	if id == "preBarrage":
-		return "德军炮击"
+	match id:
+		"preBarrage": return "德军炮击"
+		"barrage": return "炮击"
 	return super.phase_label(id)
 
 
@@ -61,6 +64,14 @@ func barrage_phases(side: String) -> Array:
 func air_strike_phases(side: String) -> Array:
 	return ["preBarrage", "barrage", "movement", "exploitation"] \
 		if side == "axis" else ["barrage"]
+
+
+func air_strike_requires_spotter(_side: String) -> bool:
+	return true
+
+
+func air_strike_spotter_radius(_side: String) -> int:
+	return 3
 
 
 func exploitation_allowed(weather_name: String) -> bool:
@@ -120,6 +131,24 @@ func air_strike_limit(_side: String, weather_name: String) -> int:
 	return 1 if weather_name == "mud" else 999
 
 
+## ROS-1.6: the work's barrage table is the SCS-style rating-2 model.
+func _rating_minus_two(rating: int, roll: int, mod: int) -> Dictionary:
+	var modified := roll + mod
+	return {
+		"modified": modified,
+		"dg": modified <= rating,
+		"step": modified <= rating - 2,
+	}
+
+
+func barrage_result(_unit_def: Dictionary, rating: int, roll: int, mod: int) -> Dictionary:
+	return _rating_minus_two(rating, roll, mod)
+
+
+func air_strike_result(_side: String, rating: int, roll: int, mod: int) -> Dictionary:
+	return _rating_minus_two(rating, roll, mod)
+
+
 func attack_multiplier(unit_def: Dictionary, side: String, weather_name: String) -> float:
 	var v := 1.0
 	if weather_name == "mud" and bool(unit_def.get("motorized", false)):
@@ -143,6 +172,51 @@ func retreat_steps(weather_name: String, steps: int) -> int:
 
 func count_offmap_as_loss(side: String, _entry: Dictionary) -> bool:
 	return side == "axis"
+
+
+## ROS-1.2a replaces SCS 4.0a's destruction with DG for overstacking.
+func overstack_effect(_context: String) -> String:
+	return "dg"
+
+
+## ROS-2.x: VP locations, entry/control split and German loss penalties.
+## This belongs to the work, not to GameState.
+func compute_vp(state) -> Dictionary:
+	var vp := 0
+	var details: Array = []
+	var objective := objective_side()
+	var locs = state.scenario.get("victory", {}).get("locations", [])
+	for loc in locs:
+		var side := str(loc.get("side", objective))
+		var held := true
+		var entered_all := true
+		var entered_any := false
+		var side_entered: Dictionary = state.entered.get(side, {})
+		for hx in loc.get("hexes", []):
+			if state.control_of(hx) != side:
+				held = false
+			if not side_entered.has(hx):
+				entered_all = false
+			else:
+				entered_any = true
+		var award := 0
+		if held:
+			award = int(loc.get("vp", 0))
+		elif entered_all:
+			award = int(loc.get("enterVp", 0))
+		if int(loc.get("enterOnlyVp", 0)) > 0 and entered_any:
+			award += int(loc.get("enterOnlyVp", 0))
+		if award != 0:
+			details.append("%s +%d" % [loc.get("name", "?"), award])
+			vp += award
+	var loss: Dictionary = vp_loss_adjustment(state.eliminated)
+	var loss_vp := int(loss.get("vp", 0))
+	if loss_vp != 0:
+		vp += loss_vp
+		var detail := str(loss.get("detail", ""))
+		if detail != "":
+			details.append(detail)
+	return {"vp": vp, "details": details}
 
 
 func vp_loss_adjustment(eliminated: Array) -> Dictionary:
@@ -197,3 +271,33 @@ func is_reconstructable(unit_def: Dictionary) -> bool:
 		and int(unit_def.get("movement", 0)) <= 5 \
 		and not bool(unit_def.get("artillery", false)) \
 		and str(unit_def.get("class", "")) != "artillery"
+
+
+func on_scenario_start(_state) -> void:
+	reconstructions.clear()
+
+
+func on_unit_eliminated(state, uid: String) -> void:
+	if not is_reconstructable(state.unit_def(uid)):
+		return
+	var roll: int = state.rng.randi_range(1, 6)
+	if roll <= 3:
+		reconstructions.append({"id": uid, "side": state.unit_side(uid), "turn": state.turn + roll})
+		state.log_event("%s 可重建：骰 %d，将于第 %d 回合回到入场区" % [
+			state.unit_name(uid), roll, state.turn + roll])
+	else:
+		state.log_event("%s 永久消灭（重建骰 %d）" % [state.unit_name(uid), roll])
+
+
+func on_turn_begin(state) -> void:
+	var pending: Array = []
+	for r in reconstructions:
+		if int(r.get("turn", 999)) > state.turn:
+			pending.append(r)
+			continue
+		var uid := str(r.get("id", ""))
+		var side := str(r.get("side", ""))
+		var hx: String = state.place_returning_unit(uid, side)
+		if hx == "":
+			pending.append(r)
+	reconstructions = pending

@@ -1,14 +1,16 @@
 class_name WorkProfile
 extends RefCounted
 
-## Base contract for a work (game) profile.
+## Work-layer contract. This is NOT the SCS 1.8 rule engine.
 ##
-## The core owns SCS 1.8 judgements. A profile only answers questions whose
-## answer really differs by work: side ids/names, phase order, stacking, table
-## lookups, weather modifiers, barrage/air result models, supply sources, OOS
-## attack, overrun cost, loss VP and reconstruction.
+## SCS 1.8 common rules live in scripts/core. Everything here is an answer that
+## a printed work package (Rostov, INS, ...) supplies: side ids, phase order,
+## table lookups and the work's own special-rule switches.
 ##
-## Profiles must not contain scenario ids, setup data or victory thresholds.
+## Do not put a special-rule default in this base just because two works happen
+## to share it. SCS 1.8 has no barrage, air strike, DG, weather, reconstruction
+## or VP system; those are work rules and must be implemented (or explicitly
+## disabled) by each work.
 
 var work_id := ""
 var name := ""
@@ -44,10 +46,10 @@ func _read_json(path: String) -> Dictionary:
 
 
 # ---------------------------------------------------------------- sides
-## Side ids are data, not core assumptions. Rostov uses axis/soviet; INS uses
-## german/allied. GameState only ever asks the profile.
+## Side ids are work data. The base has no default side; every real work
+## overrides this. Rostov uses axis/soviet; INS uses allied/german.
 func side_ids() -> Array:
-	return ["axis", "soviet"]
+	return []
 
 
 func default_side() -> String:
@@ -67,50 +69,47 @@ func side_name(side: String) -> String:
 
 
 func objective_side() -> String:
-	return "axis"
+	return ""
 
 
 func default_weather() -> String:
-	return "clear"
+	return ""
 
 
 # ---------------------------------------------------------------- phase flow
-## Phase ids are strings so a work can put its own order in data without the
-## core owning a per-work enum. Unknown ids are ignored by GameState.
+## SCS 1.0 baseline only. Works insert their own special phases (barrage,
+## air drop, road march, DG removal, ...) by overriding this.
 func phase_order(_side: String) -> Array:
-	return ["reinforcement", "movement", "barrage", "combat",
+	return ["reinforcement", "movement", "combat",
 		"exploitation", "supply", "cleanup"]
 
 
 func phase_label(id: String) -> String:
 	match id:
 		"reinforcement": return "增援"
-		"preBarrage": return "炮击准备"
-		"roadMarch": return "道路行军"
-		"airDrop": return "空降"
 		"movement": return "移动"
-		"barrage": return "炮击"
 		"combat": return "战斗"
 		"exploitation": return "进击"
 		"supply": return "补给"
-		"dgRemoval": return "DG 清理"
 		"cleanup": return "清理"
-	return "?"
+	return id
 
 
-## Which phases count as this side's barrage phase(s), by phase id.
+## Work special rules decide which phases are barrage/air phases. SCS 1.8 has
+## neither system, so the base must not claim a default phase.
 func barrage_phases(_side: String) -> Array:
-	return ["barrage"]
+	return []
 
 
-## Which phases may this side fly air strikes, by phase id.
 func air_strike_phases(_side: String) -> Array:
-	return ["barrage"]
+	return []
 
 
-# ---------------------------------------------------------------- base SCS 1.8
+# ---------------------------------------------------------------- common SCS 1.8 / neutral defaults
+## Stacking is printed by each work (SCS 4.0), not by the series. A real work
+## must override this; 0 makes a missing override visible instead of inventing 3.
 func stacking_limit() -> int:
-	return 3
+	return 0
 
 
 func stacking_limit_for(_hex_features: Dictionary, _side: String) -> int:
@@ -141,16 +140,18 @@ func overrun_state(_terrain: String, _tec: Dictionary) -> int:
 	return 1
 
 
+## Air/barrage values are work special rules. The base returns "no system"
+## rather than pretending the Rostov/INS values are SCS 1.8 defaults.
 func air_strike_rating(_side: String) -> int:
-	return 4
+	return 0
 
 
 func air_strike_requires_spotter(_side: String) -> bool:
-	return true
+	return false
 
 
 func air_strike_spotter_radius(_side: String) -> int:
-	return 3
+	return 0
 
 
 func air_strike_allowed(_side: String, _hx: String) -> bool:
@@ -158,7 +159,7 @@ func air_strike_allowed(_side: String, _hx: String) -> bool:
 
 
 func barrage_max_per_target() -> int:
-	return 3
+	return 0
 
 
 func barrage_declaration_required() -> bool:
@@ -178,7 +179,7 @@ func is_reconstructable(_unit_def: Dictionary) -> bool:
 
 
 func artillery_cap(_side: String, _weather: String, _roll: int) -> int:
-	return 999
+	return 0
 
 
 func artillery_cap_roll_needed(_side: String, _weather: String) -> bool:
@@ -198,28 +199,23 @@ func retreat_steps(_weather: String, steps: int) -> int:
 
 
 func air_strike_limit(_side: String, _weather: String) -> int:
-	return 999
+	return 0
 
 
-## Barrage result model. The base is SCS 1.8's rating-2 step model. A work with
-## a different Kill Roll table overrides this and still leaves target selection,
-## DG/step application and logging in the core.
+## SCS 1.8 has no barrage table. A work with barrage rules must override this;
+## the neutral result deliberately does nothing instead of borrowing Ros-1.6.
 func barrage_result(_unit_def: Dictionary, rating: int, roll: int, mod: int) -> Dictionary:
-	var modified := roll + mod
-	return {
-		"modified": modified,
-		"dg": modified <= rating,
-		"step": modified <= rating - 2,
-	}
+	return {"modified": roll + mod, "dg": false, "step": false}
 
 
+## SCS 1.8 has no air-strike table. See barrage_result above.
 func air_strike_result(_side: String, rating: int, roll: int, mod: int) -> Dictionary:
-	var modified := roll + mod
-	return {
-		"modified": modified,
-		"dg": modified <= rating,
-		"step": modified <= rating - 2,
-	}
+	return {"modified": roll + mod, "dg": false, "step": false}
+
+
+## VP is a work victory rule, not SCS 1.8. The base has no objectives.
+func compute_vp(_state) -> Dictionary:
+	return {"vp": 0, "details": []}
 
 
 ## VP adjustment for eliminated units. Work-specific because SCS works count
@@ -255,3 +251,23 @@ func overrun_allowed_in_weather(_weather_name: String) -> bool:
 
 func overrun_from_overstack_allowed() -> bool:
 	return false
+
+
+## SCS 1.8 has no reconstruction system. A work that has one subscribes here;
+## the core only calls the hook and never owns the die roll or delay.
+func on_scenario_start(_state) -> void:
+	pass
+
+
+func on_turn_begin(_state) -> void:
+	pass
+
+
+func on_unit_eliminated(_state, _uid: String) -> void:
+	pass
+
+
+## SCS 4.0a: excess units are destroyed. Work special rules may replace that
+## with DG (Rostov 1.2a) or make it context-dependent (INS 1.5 / retreat).
+func overstack_effect(_context: String) -> String:
+	return "destroy"

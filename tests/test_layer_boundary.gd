@@ -1,0 +1,100 @@
+extends SceneTree
+
+## Guards the 通规/专规 boundary.
+##
+## SCS 1.8 (通规) owns the common sequence, ZOC, movement, stacking, overrun,
+## combat, losses, retreat, advance, exploitation, supply and control.
+## Barrage, air strike, DG, weather, reconstruction and VP are work special
+## rules (专规). They must not acquire a "common" default just because two
+## works happen to share an implementation.
+
+var fails := 0
+
+
+func check(label: String, got, want) -> void:
+	var ok := false
+	if got is Array and want is Array:
+		if got.size() == want.size():
+			ok = true
+			for i in range(got.size()):
+				if str(got[i]) != str(want[i]):
+					ok = false
+					break
+	else:
+		ok = str(got) == str(want)
+	if ok:
+		print("PASS  ", label)
+	else:
+		fails += 1
+		print("FAIL  ", label, "  got=", got, " want=", want)
+
+
+func _init() -> void:
+	var base := WorkProfile.new()
+	check("base has no side default", base.side_ids(), [])
+	check("base has no objective side", base.objective_side(), "")
+	check("base has no weather default", base.default_weather(), "")
+	check("base phase is SCS 1.0", base.phase_order("x"), [
+		"reinforcement", "movement", "combat", "exploitation", "supply", "cleanup",
+	])
+	check("base has no barrage phase", base.barrage_phases("x"), [])
+	check("base has no air phase", base.air_strike_phases("x"), [])
+	check("base has no air rating", base.air_strike_rating("x"), 0)
+	check("base has no spotter rule", base.air_strike_requires_spotter("x"), false)
+	check("base has no barrage target cap", base.barrage_max_per_target(), 0)
+	check("base has no artillery cap", base.artillery_cap("x", "clear", 0), 0)
+	check("base has no air limit", base.air_strike_limit("x", "clear"), 0)
+	var neutral: Dictionary = base.barrage_result({}, 4, 1, 0)
+	check("base barrage is neutral", [neutral["dg"], neutral["step"]], [false, false])
+	var neutral_air: Dictionary = base.air_strike_result("x", 4, 1, 0)
+	check("base air is neutral", [neutral_air["dg"], neutral_air["step"]], [false, false])
+	check("base overstack is SCS 4.0a", base.overstack_effect("end"), "destroy")
+
+	var r := RostovProfile.new()
+	check("rostov axis phase order", r.phase_order("axis"), [
+		"reinforcement", "preBarrage", "movement", "barrage",
+		"combat", "exploitation", "supply", "cleanup",
+	])
+	check("rostov barrage is work rule", r.barrage_phases("axis"), ["preBarrage", "barrage"])
+	check("rostov air is work rule", r.air_strike_phases("axis"), [
+		"preBarrage", "barrage", "movement", "exploitation",
+	])
+	check("rostov air rating", r.air_strike_rating("soviet"), 4)
+	check("rostov air spotter", r.air_strike_requires_spotter("soviet"), true)
+	check("rostov air spotter radius", r.air_strike_spotter_radius("soviet"), 3)
+	check("rostov barrage cap", r.barrage_max_per_target(), 3)
+	check("rostov overstack is DG", r.overstack_effect("end"), "dg")
+	var r_dg: Dictionary = r.barrage_result({}, 4, 4, 0)
+	var r_step: Dictionary = r.barrage_result({}, 4, 2, 0)
+	check("rostov barrage DG", [r_dg["dg"], r_dg["step"]], [true, false])
+	check("rostov barrage step", [r_step["dg"], r_step["step"]], [true, true])
+
+	var i := InsProfile.new()
+	check("ins sides", i.side_ids(), ["allied", "german"])
+	check("ins phase label", i.phase_label("airDrop"), "空降")
+	check("ins default weather", i.default_weather(), "clear")
+	check("ins barrage phase", i.barrage_phases("allied"), ["barrage"])
+	check("ins air phase", i.air_strike_phases("allied"), ["barrage"])
+	check("ins allied air max", i.air_strike_limit("allied", "clear"), 10)
+	check("ins german air max", i.air_strike_limit("german", "clear"), 5)
+	check("ins end overstack", i.overstack_effect("end"), "destroy")
+	check("ins retreat overstack", i.overstack_effect("retreat"), "dg")
+	var i_pending: Dictionary = i.barrage_result({}, 4, 1, 0)
+	check("ins kill roll not silently rating-2", i_pending["dg"], false)
+
+	var series = JSON.parse_string(FileAccess.get_file_as_string("res://data/series/scs-1.8.json"))
+	check("series data parses", typeof(series) == TYPE_DICTIONARY, true)
+	if series is Dictionary:
+		check("series has no barrage phase", series.get("phases", {}).get("standard", []), [
+			"reinforcement", "movement", "combat", "exploitation", "supply", "cleanup",
+		])
+		check("series has no german extra barrage", series.get("phases", {}).has("german_extra_barrage"), false)
+		check("series has no stacking default", series.has("stacking_default"), false)
+		check("series has no DG effects", series.get("effects", {}).has("dg"), false)
+
+	if fails == 0:
+		print("ALL 通规/专规 BOUNDARY TESTS PASS")
+		quit(0)
+	else:
+		print("FAILURES: ", fails)
+		quit(1)
