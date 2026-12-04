@@ -159,14 +159,17 @@ func barrage_raw_one_always_dg() -> bool:
 
 func barrage_kill_rule(kind: String) -> Dictionary:
 	var key := "other"
-	var k := kind.to_lower()
-	if k in ["yellow", "yellow_artillery", "air", "air_strike", "yelloworair"]:
+	var k := kind.strip_edges().to_lower()
+	if k in ["yellow", "yellow_artillery", "yellow_coded", "air", "air_strike", "yelloworair"]:
 		key = "yellowOrAir"
-	elif k in ["gun", "75", "88", "75mm", "88mm", "gun75or88", "gun_75_88"]:
+	elif k in ["gun", "75", "88", "75mm", "88mm", "gun75or88", "gun_75_88", "gun75", "gun88"]:
 		key = "gun75or88"
 	var rule = profile_data.get("barrage", {}).get("kill", {}).get(key, {})
+	var success: Array = []
+	for value in rule.get("success", [6]):
+		success.append(int(value))
 	return {
-		"success": rule.get("success", [6]),
+		"success": success,
 		"chooser": str(rule.get("chooser", "target")),
 	}
 

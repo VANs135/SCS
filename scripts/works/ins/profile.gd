@@ -170,6 +170,38 @@ func air_strike_rating(side: String) -> int:
 	return rules.air_strike_rating(side) if rules != null else 0
 
 
+## INS-1.10a: modified roll <= barrage rating, or a raw 1, gives DG.
+func barrage_result(_unit_def: Dictionary, rating: int, roll: int, mod: int) -> Dictionary:
+	var modified := roll + mod
+	var dg := modified <= rating
+	if roll == 1 and (rules == null or rules.barrage_raw_one_always_dg()):
+		dg = true
+	return {"modified": modified, "dg": dg, "step": false}
+
+
+## INS-1.11: air strikes are yellow-coded barrages and resolve like one.
+func air_strike_result(_side: String, rating: int, roll: int, mod: int) -> Dictionary:
+	return barrage_result({}, rating, roll, mod)
+
+
+## INS-1.10a: yellow 4-6, 75/88 5-6 (firing player chooses), other 6.
+func barrage_kill_rule(unit_def: Dictionary) -> Dictionary:
+	if rules == null:
+		return {}
+	return rules.barrage_kill_rule(str(unit_def.get("art_class", "other")))
+
+
+func air_strike_kill_rule(_side: String) -> Dictionary:
+	if rules == null:
+		return {}
+	return rules.barrage_kill_rule("air")
+
+
+## INS-1.10a "kill one step" has no last-step exception.
+func barrage_can_eliminate_last_step() -> bool:
+	return true
+
+
 func air_strike_requires_spotter(_side: String) -> bool:
 	return false
 

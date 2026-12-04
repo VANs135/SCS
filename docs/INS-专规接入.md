@@ -65,13 +65,15 @@
 - 重建资格
 - 炮击每目标上限、Exploitation 是否允许
 
-Rostov 的这些钩子仍由 `RostovProfile` 实现，行为与提交 `beb6b5b` 保持一致；原有 7 个 headless 测试、INS 专规测试、通规/作品边界测试和 `test_layer_boundary` 均通过。
+Rostov 的这些钩子仍由 `RostovProfile` 实现；15 个 headless 测试、INS 专规测试、通规/作品边界测试和 `test_layer_boundary` 均通过。
 
 `InsProfile` 现在把 TEC/CRT 查询交给 `InsTables`：地形 MP、道路 MP、战斗地形左移、炮击修正、突袭允许、空降等级都从 `data/works/ins/tec.json` 读取；45° 河流格边按 INS TEC 固定 +2MP，Sea Line 禁行，桥梁免费。由于地图缺失，这些查询还没有真实格位可作用。
 
+INS-1.10a 的炮击已接执行层：`WorkBarrageSystem.declare_barrage()` 在目标首次结算前登记全部射击单位，首发烧结后拒绝追加；`InsProfile.barrage_result()` 按“修正骰 ≤ rating 或原始 1”判 DG，`barrage_kill_rule()` 提供黄标 4–6、75/88 5–6（射手选目标）、其他 6 的无修正 Kill Roll，INS 允许 Kill Roll 消灭最后一步。没有 UI 选择器时，`firing` 按最高印刷防御自动选，`target` 按堆叠顺序自动选；正式选择器待地图/UI。
+
 单位库导入时有两个刻意的归一化：远程单位的首值按 Barrage Rating 存入 `barrage`，`attack` 置 0（INS-1.9 炮兵不能参加地面攻击）；无 MA 的 13 个单位保留 `movement_raw: "Na"` 并置 `movement: 0`，同时写 `movement_na: true`。剧本里 `within` 半径、off-map、未解析单位片段全部保留在 `pendingSetup`，不会强行落在锚点格。
 
-注意：炮击、空袭、DG、天气、重建、VP 是作品专规，不是 SCS 1.8 通规。当前 v0 仍由 `GameState` 承载其执行流，profile 只回答规则判定；这些系统后续要下沉到 `scripts/works/<work>/`，不能留在 core。`WorkProfile` 基类不再提供 `rating-2` 或 `axis/soviet` 之类作品默认值。
+注意：炮击、空袭、DG、天气、重建、VP 是作品专规，不是 SCS 1.8 通规。炮击/空袭的计数、声明、掷骰与 DG/Kill Roll 已由 `scripts/works/barrage_system.gd` 执行，`GameState` 只保留 `barrage_targets()` / `declare_barrage()` / `resolve_barrage()` / `air_targets()` / `resolve_air_strike()` 委托；天气、重建、VP 仍按 profile 钩子逐步下沉。`WorkProfile` 基类不再提供 `rating-2` 或 `axis/soviet` 之类作品默认值。
 
 ## 规则来源
 

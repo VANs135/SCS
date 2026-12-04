@@ -1236,6 +1236,12 @@ func barrage_targets(uid: String) -> Array:
 	return barrage.barrage_targets(self, uid) if barrage != null else []
 
 
+func declare_barrage(target_hx: String, uids: Array) -> Dictionary:
+	if barrage == null:
+		return {"ok": false, "reason": "无炮击系统"}
+	return barrage.declare_barrage(self, target_hx, uids)
+
+
 func resolve_barrage(uid: String, target_hx: String) -> Dictionary:
 	if barrage == null:
 		return {"ok": false, "reason": "无炮击系统"}

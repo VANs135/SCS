@@ -11,6 +11,7 @@ extends RefCounted
 const HexGridScript = preload("res://scripts/core/hexgrid.gd")
 
 var counts: Dictionary = {}          # target hex -> barrages resolved this phase
+var declarations: Dictionary = {}   # target hex -> declared firing unit ids
 var barrages_turn: Dictionary = {}   # side -> barrages fired this turn
 var artillery_cap: Dictionary = {}   # side -> allowed barrages this turn
 var air_available: Dictionary = {}   # side -> scenario air strikes
@@ -20,6 +21,7 @@ var air_targets_used: Dictionary = {}  # target hex -> true this turn
 
 func reset_scenario(state) -> void:
 	counts.clear()
+	declarations.clear()
 	barrages_turn.clear()
 	artillery_cap.clear()
 	air_available.clear()
@@ -36,6 +38,7 @@ func reset_scenario(state) -> void:
 
 func begin_turn(state) -> void:
 	counts.clear()
+	declarations.clear()
 	air_targets_used.clear()
 	for side in state.profile.side_ids():
 		var s := str(side)
@@ -50,6 +53,7 @@ func begin_turn(state) -> void:
 func begin_phase(state) -> void:
 	if str(state.phase_key()) in ["barrage", "preBarrage"]:
 		counts.clear()
+		declarations.clear()
 
 
 func artillery_cap_for(side: String) -> int:
@@ -99,9 +103,34 @@ func barrage_targets(state, uid: String) -> Array:
 	return out
 
 
+func declare_barrage(state, target_hx: String, uids: Array) -> Dictionary:
+	if state.profile == null or not state.profile.barrage_declaration_required():
+		return {"ok": true, "required": false, "uids": uids.duplicate()}
+	if int(counts.get(target_hx, 0)) > 0:
+		return {"ok": false, "reason": "目标已开始结算，不能再声明"}
+	var declared: Array = declarations.get(target_hx, []).duplicate()
+	var added: Array = []
+	for raw_uid in uids:
+		var uid := str(raw_uid)
+		if declared.has(uid):
+			continue
+		for other_target in declarations:
+			if str(other_target) != target_hx and declarations[other_target].has(uid):
+				return {"ok": false, "reason": "单位已声明其他目标"}
+		if not barrage_targets(state, uid).has(target_hx):
+			return {"ok": false, "reason": "单位无法炮击该目标"}
+		declared.append(uid)
+		added.append(uid)
+	declarations[target_hx] = declared
+	return {"ok": true, "required": true, "uids": declared, "added": added}
+
+
 func resolve_barrage(state, uid: String, target_hx: String) -> Dictionary:
 	if not barrage_targets(state, uid).has(target_hx):
 		return {"ok": false, "reason": "目标无效"}
+	if state.profile.barrage_declaration_required() \
+			and not declarations.get(target_hx, []).has(uid):
+		return {"ok": false, "reason": "未在结算前声明"}
 	var side := str(state.unit_side(uid))
 	var rating := int(state.effective_barrage(uid))
 	var roll: int = state.rng.randi_range(1, 6)
@@ -110,8 +139,10 @@ func resolve_barrage(state, uid: String, target_hx: String) -> Dictionary:
 	var modified := int(result.get("modified", roll + mod))
 	var dg := bool(result.get("dg", false))
 	var step := bool(result.get("step", false))
+	var kill: Dictionary = {}
 	if dg:
 		_apply_dg(state, target_hx, side)
+		kill = _resolve_kill(state, target_hx, state.profile.barrage_kill_rule(state.unit_def(uid)), "炮击")
 	if step:
 		_apply_step_loss(state, target_hx)
 	state.unit_state[uid]["barraged_turn"] = int(state.turn)
@@ -121,7 +152,7 @@ func resolve_barrage(state, uid: String, target_hx: String) -> Dictionary:
 		target_hx, state.unit_name(uid), rating, roll, mod, modified,
 		("DG" if dg else "无效果"), (" + 减损" if step else "")])
 	return {"ok": true, "roll": roll, "mod": mod, "modified": modified,
-		"rating": rating, "dg": dg, "step": step}
+		"rating": rating, "dg": dg, "step": step, "kill": kill}
 
 
 func air_targets(state, side: String) -> Array:
@@ -156,17 +187,19 @@ func resolve_air_strike(state, side: String, target_hx: String) -> Dictionary:
 	var modified := int(result.get("modified", roll + mod))
 	var dg := bool(result.get("dg", false))
 	var step := bool(result.get("step", false))
+	var kill: Dictionary = {}
 	if dg:
 		_apply_dg(state, target_hx, side)
+		kill = _resolve_kill(state, target_hx, state.profile.air_strike_kill_rule(side), "空袭")
 	if step:
-		_apply_step_loss(state, target_hx)
+		_apply_step_loss(state, target_hx, "target", "空袭")
 	air_used[side] = int(air_used.get(side, 0)) + 1
 	air_targets_used[target_hx] = true
 	state.log_event("空袭 %s：骰 %d+%d=%d → %s%s" % [
 		target_hx, roll, mod, modified,
 		("DG" if dg else "无效果"), (" + 减损" if step else "")])
 	return {"ok": true, "roll": roll, "mod": mod, "modified": modified,
-		"rating": rating, "dg": dg, "step": step}
+		"rating": rating, "dg": dg, "step": step, "kill": kill}
 
 
 func _has_friendly_adjacent(state, hx: String, side: String) -> bool:
@@ -198,9 +231,40 @@ func _apply_dg(state, hx: String, side: String) -> void:
 		state.unit_state[uid]["dg"] = true
 
 
-func _apply_step_loss(state, hx: String) -> void:
+func _resolve_kill(state, hx: String, rule: Dictionary, label: String) -> Dictionary:
+	if rule.is_empty():
+		return {}
+	var success: Array = rule.get("success", [])
+	var chooser := str(rule.get("chooser", "target"))
+	var roll: int = state.rng.randi_range(1, 6)
+	var hit := success.has(roll)
+	var killed := ""
+	if hit:
+		killed = _apply_step_loss(state, hx, chooser, label,
+			state.profile.barrage_can_eliminate_last_step())
+	return {"roll": roll, "hit": hit, "chooser": chooser, "unit": killed}
+
+
+func _apply_step_loss(state, hx: String, chooser: String = "target",
+		label: String = "炮击", eliminate_last: bool = false) -> String:
+	var candidates: Array = []
 	for uid in state.hex_units(hx):
-		if state.unit_steps(uid) > 1 and not bool(state.unit_state[uid].get("step_loss", false)):
-			state.unit_state[uid]["step_loss"] = true
-			state.log_event("炮击使 %s 减损" % state.unit_name(uid))
-			return
+		if eliminate_last or (state.unit_steps(uid) > 1 \
+				and not bool(state.unit_state[uid].get("step_loss", false))):
+			candidates.append(uid)
+	if candidates.is_empty():
+		return ""
+	var pick := str(candidates[0])
+	if chooser == "firing":
+		var best := -1.0
+		for uid in candidates:
+			var defense := float(state.printed_defense(str(uid)))
+			if defense > best:
+				best = defense
+				pick = str(uid)
+	if state.unit_steps(pick) <= 1 or bool(state.unit_state[pick].get("step_loss", false)):
+		state.eliminate_unit(pick)
+	else:
+		state.unit_state[pick]["step_loss"] = true
+		state.log_event("%s使 %s 减损" % [label, state.unit_name(pick)])
+	return pick

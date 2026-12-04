@@ -6,6 +6,97 @@ extends SceneTree
 var fails := 0
 
 
+class FixedRng:
+	var values: Array
+	var cursor := 0
+	func _init(values_in: Array) -> void:
+		values = values_in
+	func randi_range(_a: int, _b: int) -> int:
+		var value := int(values[cursor % values.size()])
+		cursor += 1
+		return value
+
+
+class FakeProfile:
+	func side_ids() -> Array:
+		return ["soviet"]
+	func barrage_phases(_side: String) -> Array:
+		return ["barrage"]
+	func barrage_max_per_target() -> int:
+		return 999
+	func artillery_cap(_side: String, _weather: String, _roll: int) -> int:
+		return 99
+	func artillery_cap_roll_needed(_side: String, _weather: String) -> bool:
+		return false
+	func barrage_requires_spotter(_side: String) -> bool:
+		return false
+	func barrage_declaration_required() -> bool:
+		return true
+	func barrage_result(_unit: Dictionary, rating: int, roll: int, mod: int) -> Dictionary:
+		return {"modified": roll + mod, "dg": roll <= rating, "step": false}
+	func barrage_kill_rule(_unit: Dictionary) -> Dictionary:
+		return {"success": [4, 5, 6], "chooser": "firing"}
+	func barrage_can_eliminate_last_step() -> bool:
+		return true
+	func air_strike_limit(_side: String, _weather: String) -> int:
+		return 0
+	func air_strike_phases(_side: String) -> Array:
+		return []
+	func air_strike_rating(_side: String) -> int:
+		return 0
+	func air_strike_result(_side: String, rating: int, roll: int, mod: int) -> Dictionary:
+		return {"modified": roll + mod, "dg": false, "step": false}
+	func air_strike_kill_rule(_side: String) -> Dictionary:
+		return {}
+
+
+class FakeState:
+	var profile = FakeProfile.new()
+	var rng = FixedRng.new([1, 4])
+	var turn := 1
+	var weather := "clear"
+	var def_steps := 2
+	var hexes: Array = ["1.01", "1.02"]
+	var unit_state := {
+		"arty": {"hex": "1.01", "barraged_turn": -1},
+		"def": {"hex": "1.02"},
+	}
+	func phase_key() -> String:
+		return "barrage"
+	func is_artillery(uid: String) -> bool:
+		return uid == "arty"
+	func unit_side(uid: String) -> String:
+		return "soviet" if uid == "arty" else "german"
+	func unit_def(uid: String) -> Dictionary:
+		if uid == "arty":
+			return {"name": "Arty", "range": 99, "barrage": 4, "art_class": "yellow_coded"}
+		return {"name": "Def", "defense": 5, "steps": 2}
+	func effective_barrage(_uid: String) -> int:
+		return 4
+	func is_oos(_uid: String) -> bool:
+		return false
+	func is_enemy_zoc(_hx: String, _side: String) -> bool:
+		return false
+	func enemy_units_at(hx: String, _side: String) -> Array:
+		return ["def"] if hx == "1.02" else []
+	func hex_units_side(_hx: String, _side: String) -> Array:
+		return []
+	func hex_units(hx: String) -> Array:
+		return ["def"] if hx == "1.02" else []
+	func unit_steps(_uid: String) -> int:
+		return def_steps
+	func printed_defense(_uid: String) -> int:
+		return 5
+	func unit_name(uid: String) -> String:
+		return str(uid)
+	func eliminate_unit(uid: String) -> void:
+		unit_state[uid]["eliminated"] = true
+	func terrain_barrage_mod(_hx: String) -> int:
+		return 0
+	func log_event(_text: String) -> void:
+		pass
+
+
 func check(label: String, got, want) -> void:
 	var ok := false
 	if got is Array and want is Array:
@@ -66,6 +157,32 @@ func _init() -> void:
 		check("air resolves", air.get("ok", false), true)
 		check("air is consumed", s.air_remaining("soviet"), 0)
 		check("air target is spent", s.air_targets("soviet").is_empty(), true)
+
+	var fake := FakeState.new()
+	var wb := WorkBarrageSystem.new()
+	wb.begin_turn(fake)
+	wb.begin_phase(fake)
+	check("required declaration rejects undeclared shot",
+		wb.resolve_barrage(fake, "arty", "1.02").get("ok", false), false)
+	var declared := wb.declare_barrage(fake, "1.02", ["arty"])
+	check("declaration accepted", declared.get("ok", false), true)
+	check("declaration stores unit", declared.get("uids", []), ["arty"])
+	var shot := wb.resolve_barrage(fake, "arty", "1.02")
+	check("declared shot resolves", shot.get("ok", false), true)
+	check("barrage DG", shot.get("dg", false), true)
+	check("kill roll made", shot.get("kill", {}).get("roll", 0), 4)
+	check("kill roll hit", shot.get("kill", {}).get("hit", false), true)
+	check("firing side picks target", shot.get("kill", {}).get("unit", ""), "def")
+	check("step loss applied", fake.unit_state["def"].get("step_loss", false), true)
+	check("cannot add declaration after first shot",
+		wb.declare_barrage(fake, "1.02", ["arty"]).get("ok", true), false)
+	fake.def_steps = 1
+	fake.unit_state["def"] = {"hex": "1.02"}
+	fake.rng = FixedRng.new([4])
+	var last_kill := wb._resolve_kill(fake, "1.02",
+		{"success": [4, 5, 6], "chooser": "target"}, "炮击")
+	check("last-step kill hits", last_kill.get("hit", false), true)
+	check("last-step kill eliminates", fake.unit_state["def"].get("eliminated", false), true)
 
 	print("ALL BARRAGE-SERVICE TESTS PASS" if fails == 0 else "%d FAILURES" % fails)
 	quit(1 if fails > 0 else 0)

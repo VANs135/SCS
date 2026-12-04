@@ -61,7 +61,9 @@ func _init() -> void:
 	check("barrage declaration", r.barrage_declaration_required(), true)
 	check("barrage target limit", r.barrage_max_per_target(), 999)
 	check("yellow kill", r.barrage_kill_rule("yellow")["success"], [4, 5, 6])
+	check("yellow coded kill", r.barrage_kill_rule("yellow_coded")["success"], [4, 5, 6])
 	check("75/88 kill", r.barrage_kill_rule("88")["success"], [5, 6])
+	check("75/88 coded kill", r.barrage_kill_rule("gun_75_88")["success"], [5, 6])
 	check("75/88 chooser", r.barrage_kill_rule("88")["chooser"], "firing")
 	check("other kill", r.barrage_kill_rule("other")["success"], [6])
 

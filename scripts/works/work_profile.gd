@@ -286,6 +286,22 @@ func air_strike_result(_side: String, rating: int, roll: int, mod: int) -> Dicti
 	return {"modified": roll + mod, "dg": false, "step": false}
 
 
+## A work with a post-DG Kill Roll answers here. Empty means "no kill roll".
+## The result is {"success":[4,5,6], "chooser":"firing"|"target"}.
+func barrage_kill_rule(_unit_def: Dictionary) -> Dictionary:
+	return {}
+
+
+func air_strike_kill_rule(_side: String) -> Dictionary:
+	return {}
+
+
+## A barrage Kill Roll that can remove the last step. SCS 1.8 has no barrage;
+## Rostov keeps the last step, INS 1.10a has no such exception.
+func barrage_can_eliminate_last_step() -> bool:
+	return false
+
+
 ## VP is a work victory rule, not SCS 1.8. The base has no objectives.
 func compute_vp(_state) -> Dictionary:
 	return {"vp": 0, "details": []}

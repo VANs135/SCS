@@ -371,6 +371,15 @@ func _show_result(title: String, d: Dictionary, kind: String) -> void:
 		lines.append("结果：%s%s" % [
 			("目标 DG" if bool(d.get("dg", false)) else "无 DG"),
 			("，并减损" if bool(d.get("step", false)) else "")])
+		var kill: Dictionary = d.get("kill", {})
+		if not kill.is_empty():
+			if bool(kill.get("hit", false)):
+				var killed := str(kill.get("unit", ""))
+				lines.append("Kill Roll：%d → 命中%s" % [
+					int(kill.get("roll", 0)),
+					("，" + state.unit_name(killed)) if killed != "" else "，无可减损单位"])
+			else:
+				lines.append("Kill Roll：%d → 无效果" % int(kill.get("roll", 0)))
 	_show_message(title, "\n".join(lines))
 
 
