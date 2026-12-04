@@ -139,6 +139,10 @@ func refresh() -> void:
 		var lines: Array[String] = []
 		lines.append("%s · %s%s" % [selected_hex, str(h.get("terrain", "?")),
 			(" (auto)" if str(h.get("terrain_source", "")) == "auto-v0" else "")])
+		var shift: int = state.defender_shift(selected_hex)
+		var bmod: int = state.terrain_barrage_mod(selected_hex)
+		if shift != 0 or bmod != 0:
+			lines.append("地形修正：战斗%d，炮击%d" % [shift, bmod])
 		if state.hex_units(selected_hex).is_empty():
 			lines.append("空六角格")
 		else:
@@ -147,10 +151,11 @@ func refresh() -> void:
 				if state.is_dg(uid): marks.append("DG")
 				if state.is_oos(uid): marks.append("OOS")
 				if bool(state.unit_state[uid].get("step_loss", false)): marks.append("减损")
-				lines.append("%s %s [%d-%d-%d]%s" % [
+				lines.append("%s %s [%d-%d-%d] %d步%s" % [
 					("●" if state.unit_side(uid) == "axis" else "★"),
 					state.unit_name(uid), state.printed_attack(uid), state.printed_defense(uid),
-					state.printed_movement(uid), (" " + ",".join(marks) if not marks.is_empty() else "")])
+					state.printed_movement(uid), state.unit_steps(uid),
+					(" " + ",".join(marks) if not marks.is_empty() else "")])
 		selection_label.text = "\n".join(lines)
 
 	if log_label != null:

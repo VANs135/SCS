@@ -35,10 +35,12 @@ var log_lines: Array[String] = []
 var barrage_counts: Dictionary = {}   # hex -> artillery barrages this phase
 var air_used: int = 0
 var overrun_targets: Dictionary = {}  # hex -> true this phase
+var overrun_stacks: Dictionary = {}   # stack key -> true this phase
 var air_strikes: Dictionary = {"axis": 0, "soviet": 0}
 var artillery_cap: Dictionary = {"axis": 999, "soviet": 999}
 var axis_barrages_turn: int = 0
 var air_targets_used: Dictionary = {}
+var reconstructions: Array = []   # ROS-1.7: {id, side, turn}
 var rng := RandomNumberGenerator.new()
 
 var _zoc_cache: Dictionary = {}
@@ -94,6 +96,8 @@ func _reset_to_scenario() -> void:
 	unit_state.clear()
 	barrage_counts.clear()
 	overrun_targets.clear()
+	overrun_stacks.clear()
+	reconstructions.clear()
 	air_used = 0
 
 	var air = scenario.get("airStrikes", {})
@@ -110,7 +114,8 @@ func _reset_to_scenario() -> void:
 			if str(entry.get("side", "")) == "axis":
 				eliminated.append({
 					"side": "axis", "id": uid, "name": unit_name(uid),
-					"class": unit_class(uid), "artillery": is_artillery(uid),
+					"class": unit_class(uid), "steps": unit_steps(uid),
+					"artillery": is_artillery(uid),
 				})
 			continue
 		if not hexes.has(hx):
@@ -152,6 +157,7 @@ func _begin_turn() -> void:
 	phase = Phase.REINFORCEMENT
 	barrage_counts.clear()
 	overrun_targets.clear()
+	overrun_stacks.clear()
 	air_used = 0
 	air_targets_used.clear()
 	axis_barrages_turn = 0
@@ -160,6 +166,10 @@ func _begin_turn() -> void:
 	if weather == "freeze":
 		artillery_cap["axis"] = int(ceil(rng.randi_range(1, 6) / 2.0))
 		artillery_cap["soviet"] = 999
+	elif weather == "mud":
+		# Mud: each side may fire only half (rounded up) of its barrage ratings.
+		artillery_cap["axis"] = int(ceil(rng.randi_range(1, 6) / 2.0))
+		artillery_cap["soviet"] = int(ceil(rng.randi_range(1, 6) / 2.0))
 	else:
 		artillery_cap["axis"] = 999
 		artillery_cap["soviet"] = 999
@@ -168,6 +178,7 @@ func _begin_turn() -> void:
 		unit_state[uid]["mp_spent"] = 0.0
 		unit_state[uid]["moved"] = false
 		unit_state[uid]["attacked"] = false
+	_place_reconstructions()
 	begin_phase()
 	_auto_skip_reinforcement()
 
@@ -177,6 +188,7 @@ func begin_phase() -> void:
 	_supply_cache.clear()
 	if phase == Phase.MOVEMENT or phase == Phase.EXPLOITATION:
 		overrun_targets.clear()
+		overrun_stacks.clear()
 		for uid in unit_state:
 			if unit_def(uid)["side"] != active_side:
 				continue
@@ -185,10 +197,13 @@ func begin_phase() -> void:
 			st["moved"] = false
 			st["attacked"] = false
 			st["start_in_ezoc"] = is_enemy_zoc(st["hex"], active_side)
+	elif phase == Phase.COMBAT:
+		# Overruns earlier in the turn do not use up a unit's Combat Phase attack.
+		for uid in unit_state:
+			if unit_def(uid)["side"] == active_side:
+				unit_state[uid]["attacked"] = false
 	elif phase == Phase.BARRAGE or phase == Phase.GERMAN_BARRAGE:
 		barrage_counts.clear()
-		air_used = 0
-		air_targets_used.clear()
 	elif phase == Phase.SUPPLY:
 		compute_supply(active_side)
 	elif phase == Phase.CLEANUP:
@@ -226,11 +241,16 @@ func _end_player_turn() -> void:
 
 
 func phase_sequence(side: String) -> Array:
+	var seq: Array
 	if side == "axis":
-		return [Phase.REINFORCEMENT, Phase.GERMAN_BARRAGE, Phase.MOVEMENT, Phase.BARRAGE,
+		seq = [Phase.REINFORCEMENT, Phase.GERMAN_BARRAGE, Phase.MOVEMENT, Phase.BARRAGE,
 			Phase.COMBAT, Phase.EXPLOITATION, Phase.SUPPLY, Phase.CLEANUP]
-	return [Phase.REINFORCEMENT, Phase.MOVEMENT, Phase.BARRAGE, Phase.COMBAT,
-		Phase.EXPLOITATION, Phase.SUPPLY, Phase.CLEANUP]
+	else:
+		seq = [Phase.REINFORCEMENT, Phase.MOVEMENT, Phase.BARRAGE, Phase.COMBAT,
+			Phase.EXPLOITATION, Phase.SUPPLY, Phase.CLEANUP]
+	if weather == "mud":
+		seq.erase(Phase.EXPLOITATION)  # ROS 1.8: no exploitation in Mud
+	return seq
 
 
 func phase_name() -> String:
@@ -305,7 +325,23 @@ func base_barrage(uid: String) -> int:
 
 
 func unit_steps(uid: String) -> int:
-	return int(unit_def(uid).get("steps", 1))
+	var d := unit_def(uid)
+	if d.is_empty():
+		return 1
+	# The source database is authoritative: a printed back means two steps.
+	# Fall back to the actual back image if a derived file omitted the field.
+	var declared := int(d.get("steps", 0))
+	if declared >= 1:
+		return clampi(declared, 1, 2)
+	var back := str(d.get("back_image", ""))
+	if back != "" and FileAccess.file_exists("res://assets/counters/" + back):
+		return 2
+	return 1
+
+
+func has_back_image(uid: String) -> bool:
+	var back := str(unit_def(uid).get("back_image", ""))
+	return back != "" and FileAccess.file_exists("res://assets/counters/" + back)
 
 
 func is_alive(uid: String) -> bool:
@@ -430,38 +466,87 @@ func is_enemy_zoc(hx: String, side: String) -> bool:
 
 
 # ---------------------------------------------------------------- terrain / movement
-func terrain_mp(hx: String) -> float:
-	var h = hexes.get(hx, {})
+func terrain_names(hx: String) -> Array:
+	var h: Dictionary = hexes.get(hx, {})
 	if h.is_empty():
+		return []
+	if h.has("terrains") and h["terrains"] is Array and not h["terrains"].is_empty():
+		return h["terrains"]
+	return [str(h.get("terrain", "Open"))]
+
+
+func terrain_mp(hx: String) -> float:
+	return terrain_mp_for("", hx)
+
+
+func terrain_mp_for(uid: String, hx: String) -> float:
+	if not hexes.has(hx):
 		return INF
-	return RostovTables.terrain_mp(tec, str(h.get("terrain", "Open")), weather)
+	var names := terrain_names(hx)
+	if names.is_empty():
+		return INF
+	var worst := 0.0
+	var power := is_motorized(uid) if uid != "" else false
+	for name in terrain_names(hx):
+		worst = maxf(worst, RostovTables.terrain_mp(tec, str(name), weather, power))
+	return worst
+
+
+func edge_kind(from_hx: String, to_hx: String) -> String:
+	var dir := HexGridScript.direction_between(from_hx, to_hx)
+	if dir == "":
+		return ""
+	var sides: Dictionary = hexes.get(from_hx, {}).get("hexsides", {})
+	return str(sides.get(dir, ""))
 
 
 func edge_cost(from_hx: String, to_hx: String) -> float:
-	var dir := HexGridScript.direction_between(from_hx, to_hx)
-	if dir == "":
-		return INF
-	var sides = hexes.get(from_hx, {}).get("hexsides", {})
-	if not sides.has(dir):
+	var kind := edge_kind(from_hx, to_hx)
+	if kind == "":
 		return 0.0
-	var kind := str(sides[dir])
-	if kind == "major_river":
+	if kind.contains("bridge"):
+		return 0.0
+	if kind.contains("major_river"):
 		if weather == "freeze":
 			return 2.0
 		return INF
-	if kind == "minor_river":
+	if kind.contains("minor_river"):
 		return 2.0 if weather == "mud" else 1.0
 	return 0.0
 
 
+## Road/track/rail movement (SCS 3.2b). The map database may add road tags on
+## hexsides; until then this returns "" and movement falls back to terrain.
+func road_kind(from_hx: String, to_hx: String) -> String:
+	var dir := HexGridScript.direction_between(from_hx, to_hx)
+	if dir == "":
+		return ""
+	var opp := str(HexGridScript.OPPOSITE.get(dir, ""))
+	var a := str(hexes.get(from_hx, {}).get("hexsides", {}).get(dir, "")).to_lower()
+	var b := str(hexes.get(to_hx, {}).get("hexsides", {}).get(opp, "")).to_lower()
+	for kind in ["railroad", "track", "road"]:
+		if a.contains(kind) and b.contains(kind):
+			return kind.capitalize()
+	return ""
+
+
 func step_cost(uid: String, from_hx: String, to_hx: String) -> float:
-	var base := terrain_mp(to_hx)
-	if base >= INF:
+	var terrain_cost := terrain_mp_for(uid, to_hx)
+	if terrain_cost >= INF:
 		return INF
-	var cost := base + edge_cost(from_hx, to_hx)
+	var edge := edge_cost(from_hx, to_hx)
+	if edge >= INF:
+		return INF
+	var best := terrain_cost + edge
+	var rk := road_kind(from_hx, to_hx)
+	if rk != "":
+		var road := RostovTables.road_mp(tec, rk, weather, is_motorized(uid))
+		# A road cancels the hex terrain cost, but not an uncancelled river hexside.
+		best = minf(best, road + edge)
+	var cost := maxf(best, 0.0)
 	if is_enemy_zoc(to_hx, unit_side(uid)):
 		cost += 2.0
-	return max(cost, 1.0)
+	return maxf(cost, 1.0)
 
 
 func reachable(uid: String) -> Dictionary:
@@ -473,6 +558,10 @@ func reachable(uid: String) -> Dictionary:
 			return {}
 		if bool(st.get("start_in_ezoc", false)):
 			return {}
+		if weather == "mud":
+			return {}  # Mud: no exploitation phase
+		if is_dg(uid):
+			return {}  # DG units may not exploit
 	var ma := effective_ma(uid)
 	var remaining := ma - float(st.get("mp_spent", 0.0))
 	if remaining <= 0.0:
@@ -526,11 +615,31 @@ func move_unit(uid: String, to_hx: String) -> bool:
 
 # ---------------------------------------------------------------- combat
 func defender_shift(hx: String) -> int:
-	return RostovTables.combat_shift(str(hexes.get(hx, {}).get("terrain", "Open")))
+	# ROS-1.3a: a multi-terrain hex defends using the best terrain.
+	var best := 0
+	var found := false
+	for name in terrain_names(hx):
+		var shift := RostovTables.combat_shift(str(name), tec)
+		if not found:
+			best = shift
+			found = true
+		else:
+			best = mini(best, shift)
+	return best
 
 
 func terrain_barrage_mod(hx: String) -> int:
-	return RostovTables.barrage_mod(str(hexes.get(hx, {}).get("terrain", "Open")))
+	# ROS-1.3a: a multi-terrain hex uses the best terrain for barrage defence.
+	var best := 0
+	var found := false
+	for name in terrain_names(hx):
+		var mod := RostovTables.barrage_mod(str(name), tec)
+		if not found:
+			best = mod
+			found = true
+		else:
+			best = maxi(best, mod)
+	return best
 
 
 func attack_column(attack: float, defense: float) -> Dictionary:
@@ -542,6 +651,8 @@ func attack_column(attack: float, defense: float) -> Dictionary:
 	var ratio := attack / defense
 	if ratio < 1.0 / 3.0:
 		return {"index": -1, "auto": true, "odds": "小于 1:3"}
+	# SCS 7.4 uses standard rounding (3:4 -> 1:1, 5:2 -> 3:1, 9:6 -> 2:1),
+	# not the wargame convention of always rounding in the defender's favour.
 	var high: float = maxf(attack, defense)
 	var low: float = minf(attack, defense)
 	var n: int = int(floor(high / low + 0.5))
@@ -584,16 +695,14 @@ func can_attack_from(uid: String, target_hx: String) -> bool:
 	var from := str(unit_state[uid]["hex"])
 	if HexGridScript.distance(from, target_hx) != 1:
 		return false
-	if terrain_mp(target_hx) >= INF:
+	if terrain_mp_for(uid, target_hx) >= INF:
 		return false
-	var dir := HexGridScript.direction_between(from, target_hx)
-	var sides = hexes.get(from, {}).get("hexsides", {})
-	if sides.has(dir):
-		var kind := str(sides[dir])
-		if kind == "major_river" and weather != "freeze":
+	var kind := edge_kind(from, target_hx)
+	if kind.contains("major_river"):
+		if kind.contains("bridge"):
+			return true  # ROS-1.3b bridge: attack is allowed at x1/2
+		if weather != "freeze":
 			return false
-		if kind == "major_river" and weather == "freeze":
-			return true
 	return true
 
 
@@ -611,27 +720,72 @@ func combat_targets_for(uid: String) -> Array:
 	return out
 
 
+func overrun_stack_key(uid: String) -> String:
+	var ids: Array = []
+	for x in hex_units_side(str(unit_state[uid]["hex"]), unit_side(uid)):
+		ids.append(x)
+	ids.sort()
+	return "|".join(ids)
+
+
+func overrun_allowed_hx(hx: String) -> bool:
+	for name in terrain_names(hx):
+		if RostovTables.overrun_state(str(name), tec) == 0:
+			return false
+	# "ot" means consult the other terrain; when the map database only carries the
+	# road/track label, the underlying terrain is Open by default.
+	return true
+
+
+func overrun_entry_cost(uid: String, target_hx: String) -> float:
+	var from := str(unit_state[uid]["hex"])
+	var terrain_cost := terrain_mp_for(uid, target_hx)
+	if terrain_cost >= INF:
+		return INF
+	var edge := edge_cost(from, target_hx)
+	if edge >= INF:
+		return INF
+	return terrain_cost + edge
+
+
 func overrun_targets_for(uid: String) -> Array:
 	var out: Array = []
 	if not is_alive(uid) or unit_side(uid) != active_side:
 		return out
 	if phase != Phase.MOVEMENT and phase != Phase.EXPLOITATION:
 		return out
-	if phase == Phase.EXPLOITATION and not bool(unit_def(uid).get("exploit", false)):
-		return out
+	if phase == Phase.EXPLOITATION:
+		# SCS 6.1a/11.0: only units allowed to move in Exploitation may overrun there.
+		if not bool(unit_def(uid).get("exploit", false)) or is_dg(uid) or weather == "mud":
+			return out
+	if weather == "mud":
+		return out  # ROS 1.8: no overrun in Mud
 	var st = unit_state[uid]
 	if bool(st.get("start_in_ezoc", false)):
 		return out
-	if effective_ma(uid) - float(st.get("mp_spent", 0.0)) < 2.0:
+	if overrun_stacks.has(overrun_stack_key(uid)):
 		return out
+	if stack_count(str(st["hex"]), unit_side(uid)) > STACK_LIMIT:
+		return out
+	for x in hex_units_side(str(st["hex"]), unit_side(uid)):
+		if effective_ma(x) - float(unit_state[x].get("mp_spent", 0.0)) < 2.0:
+			return out
 	for nb in HexGridScript.neighbors(str(st["hex"])):
 		if enemy_units_at(nb, active_side).is_empty():
 			continue
-		if str(hexes.get(nb, {}).get("terrain", "")) != "Open":
+		if not overrun_allowed_hx(nb):
+			continue
+		var entry := overrun_entry_cost(uid, nb)
+		if entry >= INF or terrain_mp_for(uid, nb) > 2.0:
+			continue  # SCS 6.0c: only the target-hex terrain cost counts, not EZOC/roads
+		var stack_ok := true
+		for x in hex_units_side(str(st["hex"]), unit_side(uid)):
+			if effective_ma(x) - float(unit_state[x].get("mp_spent", 0.0)) < entry + 2.0:
+				stack_ok = false
+				break
+		if not stack_ok:
 			continue
 		if overrun_targets.has(nb):
-			continue
-		if edge_cost(str(st["hex"]), nb) >= INF:
 			continue
 		out.append(nb)
 	return out
@@ -641,15 +795,16 @@ func attack_strength(uid: String, target_hx: String) -> float:
 	var v := effective_attack(uid)
 	if v <= 0.0:
 		return 0.0
-	var from := str(unit_state[uid]["hex"])
-	var dir := HexGridScript.direction_between(from, target_hx)
-	var sides = hexes.get(from, {}).get("hexsides", {})
-	if sides.has(dir):
-		var kind := str(sides[dir])
-		if kind == "minor_river":
+	var kind := edge_kind(str(unit_state[uid]["hex"]), target_hx)
+	if kind.contains("minor_river"):
+		v *= 0.5
+	elif kind.contains("major_river"):
+		# Major river is prohibited except at a bridge or during Deep Freeze;
+		# both cases halve the attacking strength.
+		if kind.contains("bridge") or weather == "freeze":
 			v *= 0.5
-		elif kind == "major_river" and weather == "freeze":
-			v *= 0.5
+		else:
+			return 0.0
 	return v
 
 
@@ -663,6 +818,14 @@ func defense_strength(hx: String) -> float:
 func resolve_combat(target_hx: String, attacker_ids: Array, is_overrun: bool = false) -> Dictionary:
 	if attacker_ids.is_empty():
 		return {"ok": false, "reason": "没有攻击单位"}
+	# ROS 1.2a: overstacking is checked at the instant of combat/overrun, not
+	# only at the end of a player turn.
+	apply_overstack_at(target_hx)
+	var atk_hexes := {}
+	for uid in attacker_ids:
+		atk_hexes[str(unit_state[uid]["hex"])] = true
+	for hx in atk_hexes:
+		apply_overstack_at(hx)
 	var atk := 0.0
 	for uid in attacker_ids:
 		atk += attack_strength(uid, target_hx)
@@ -701,11 +864,11 @@ func resolve_combat(target_hx: String, attacker_ids: Array, is_overrun: bool = f
 		target_hx, atk, def, str(col["odds"]),
 		("（地形左移%d）" % shift if shift != 0 else ""),
 		("自动" if auto else str(roll)), result])
-	_apply_combat_result(result, attacker_ids, target_hx)
+	_apply_combat_result(result, attacker_ids, target_hx, is_overrun)
 	return detail
 
 
-func _apply_combat_result(result: String, attacker_ids: Array, target_hx: String) -> void:
+func _apply_combat_result(result: String, attacker_ids: Array, target_hx: String, is_overrun: bool = false) -> void:
 	if result == "-" or result == "":
 		return
 	var who := result.substr(0, 1)
@@ -727,18 +890,14 @@ func _apply_combat_result(result: String, attacker_ids: Array, target_hx: String
 		if loss > 0:
 			apply_loss(defenders, loss, "defense")
 		if retreat > 0:
-			for uid in defenders:
-				if is_alive(uid):
-					retreat_unit(uid, target_hx, retreat)
+			retreat_group(defenders, target_hx, retreat)
 	elif who == "A":
 		if loss > 0:
 			apply_loss(attacker_ids, loss, "attack")
 		if retreat > 0:
-			for uid in attacker_ids:
-				if is_alive(uid):
-					retreat_unit(uid, target_hx, retreat)
-	if hex_units(target_hx).is_empty():
-		advance_after_combat(target_hx, attacker_ids)
+			retreat_group(attacker_ids, target_hx, retreat)
+	if hex_units(target_hx).is_empty() and not is_overrun:
+		advance_after_combat(target_hx, attacker_ids, retreat)
 
 
 func apply_loss(ids: Array, count: int, kind: String) -> void:
@@ -795,12 +954,86 @@ func eliminate_unit(uid: String) -> void:
 		"id": uid,
 		"name": unit_name(uid),
 		"class": unit_class(uid),
+		"steps": unit_steps(uid),
 		"artillery": is_artillery(uid),
 	})
 	_log("%s 被消灭" % unit_name(uid))
+	if is_reconstructable(uid):
+		var roll := rng.randi_range(1, 6)
+		if roll <= 3:
+			reconstructions.append({"id": uid, "side": unit_side(uid), "turn": turn + roll})
+			_log("%s 可重建：骰 %d，将于第 %d 回合回到入场区" % [unit_name(uid), roll, turn + roll])
+		else:
+			_log("%s 永久消灭（重建骰 %d）" % [unit_name(uid), roll])
+
+
+func is_reconstructable(uid: String) -> bool:
+	var d := unit_def(uid)
+	if d.is_empty():
+		return false
+	# ROS-1.7: non-motorized Infantry with an infantry cross and MA <= 5.
+	return str(d.get("class", "")) == "infantry" \
+		and not bool(d.get("motorized", false)) \
+		and int(d.get("movement", 0)) <= 5 \
+		and not is_artillery(uid)
+
+
+func _find_entry_hex(side: String, uid: String) -> String:
+	for hx in supply_sources(side):
+		if not hexes.has(hx):
+			continue
+		if not enemy_units_at(hx, side).is_empty():
+			continue
+		if stack_count(hx, side) >= STACK_LIMIT:
+			continue
+		if terrain_mp_for(uid, hx) >= INF:
+			continue
+		return hx
+	return ""
+
+
+func _place_reconstructions() -> void:
+	var pending: Array = []
+	for r in reconstructions:
+		if int(r.get("turn", 999)) > turn:
+			pending.append(r)
+			continue
+		var uid := str(r.get("id", ""))
+		var side := str(r.get("side", ""))
+		var hx := _find_entry_hex(side, uid)
+		if hx == "" or not unit_defs.has(uid):
+			pending.append(r)
+			continue
+		unit_state[uid] = {
+			"hex": hx, "step_loss": false, "dg": false, "oos": false,
+			"mp_spent": 0.0, "moved": false, "attacked": false,
+			"barraged_turn": -1, "start_in_ezoc": false, "eliminated": false,
+		}
+		control[hx] = side
+		for i in range(eliminated.size() - 1, -1, -1):
+			if str(eliminated[i].get("id", "")) == uid:
+				eliminated.remove_at(i)
+		_log("%s 在第 %d 回合重建，进入 %s" % [unit_name(uid), turn, hx])
+	reconstructions = pending
+
+
+func retreat_group(ids: Array, from_hx: String, steps: int) -> void:
+	var hits := {"ezoc": {}, "blocked": {}}
+	for uid in ids:
+		if is_alive(uid):
+			_retreat_one(uid, from_hx, steps, hits)
+	# SCS 9.0b/9.0d: one step per uncompleted retreat hex or EZOC hex for the
+	# whole stack, not one step per unit per hex.
+	var losses := int(hits["ezoc"].size()) + int(hits["blocked"].size())
+	if losses > 0:
+		apply_loss(ids, losses, "defense")
 
 
 func retreat_unit(uid: String, from_hx: String, steps: int) -> void:
+	_retreat_one(uid, from_hx, steps, null)
+
+
+func _retreat_one(uid: String, from_hx: String, steps: int, hits = null) -> void:
 	var cur := str(unit_state[uid]["hex"])
 	var combat_origin := from_hx
 	for i in steps:
@@ -813,7 +1046,7 @@ func retreat_unit(uid: String, from_hx: String, steps: int) -> void:
 				continue
 			if stack_count(nb, unit_side(uid)) >= STACK_LIMIT:
 				continue
-			if terrain_mp(nb) >= INF:
+			if terrain_mp_for(uid, nb) >= INF:
 				continue
 			if edge_cost(cur, nb) >= INF:
 				continue
@@ -826,19 +1059,25 @@ func retreat_unit(uid: String, from_hx: String, steps: int) -> void:
 				best_score = score
 				best = nb
 		if best == "":
-			apply_loss([uid], 1, "defense")
+			if hits == null:
+				apply_loss([uid], 1, "defense")
+			else:
+				hits["blocked"][cur] = true
 			return
 		cur = best
 		unit_state[uid]["hex"] = cur
 		set_control(cur, unit_side(uid))
 		if is_enemy_zoc(cur, unit_side(uid)):
-			apply_loss([uid], 1, "defense")
-			if not is_alive(uid):
-				return
+			if hits == null:
+				apply_loss([uid], 1, "defense")
+				if not is_alive(uid):
+					return
+			else:
+				hits["ezoc"][cur] = true
 	_log("%s 撤退到 %s" % [unit_name(uid), cur])
 
 
-func advance_after_combat(target_hx: String, attacker_ids: Array) -> void:
+func advance_after_combat(target_hx: String, attacker_ids: Array, retreat_steps: int = 1, overrun: bool = false) -> void:
 	if not hex_units(target_hx).is_empty():
 		return
 	var candidates: Array = []
@@ -849,32 +1088,88 @@ func advance_after_combat(target_hx: String, attacker_ids: Array) -> void:
 			candidates.append(uid)
 	if candidates.is_empty():
 		return
-	candidates.sort_custom(func(a, b): return effective_attack(a) > effective_attack(b))
-	var mover: String = candidates[0]
-	if stack_count(target_hx, unit_side(mover)) >= STACK_LIMIT:
+	candidates.sort_custom(func(a, b):
+		if retreat_steps > 1:
+			var ae := bool(unit_def(a).get("exploit", false))
+			var be := bool(unit_def(b).get("exploit", false))
+			if ae != be:
+				return ae
+		return effective_attack(a) > effective_attack(b))
+	var moved: Array = []
+	for uid in candidates:
+		if stack_count(target_hx, unit_side(uid)) >= STACK_LIMIT:
+			break
+		unit_state[uid]["hex"] = target_hx
+		set_control(target_hx, unit_side(uid))
+		moved.append(uid)
+		if not overrun:
+			break  # The attacker may choose one unit; v0 chooses the strongest.
+	if overrun:
+		# SCS 10.0d: all overrunning units must enter an emptied target hex.
+		for uid in candidates:
+			if is_alive(uid) and str(unit_state[uid]["hex"]) != target_hx:
+				if stack_count(target_hx, unit_side(uid)) < STACK_LIMIT:
+					unit_state[uid]["hex"] = target_hx
+					set_control(target_hx, unit_side(uid))
+	if moved.is_empty():
 		return
-	unit_state[mover]["hex"] = target_hx
-	set_control(target_hx, unit_side(mover))
-	_log("%s 战后推进进入 %s" % [unit_name(mover), target_hx])
+	_log("%s 战后推进进入 %s" % [unit_name(moved[0]), target_hx])
+	# SCS 10.0: only exploiting units may advance more than one hex, and only up
+	# to the number of hexes in the defender's retreat result.
+	if retreat_steps <= 1:
+		return
+	for uid in moved:
+		if not is_alive(uid) or not bool(unit_def(uid).get("exploit", false)):
+			continue
+		var cur := target_hx
+		for i in range(1, retreat_steps):
+			var nxt := ""
+			var best := -INF
+			for nb in HexGridScript.neighbors(cur):
+				if not hexes.has(nb):
+					continue
+				if not enemy_units_at(nb, unit_side(uid)).is_empty():
+					continue
+				if stack_count(nb, unit_side(uid)) >= STACK_LIMIT:
+					continue
+				if terrain_mp_for(uid, nb) >= INF or edge_cost(cur, nb) >= INF:
+					continue
+				var score := float(HexGridScript.distance(nb, target_hx))
+				if score > best:
+					best = score
+					nxt = nb
+			if nxt == "" or nxt == cur:
+				break
+			unit_state[uid]["hex"] = nxt
+			set_control(nxt, unit_side(uid))
+			cur = nxt
 
 
 func resolve_overrun(uid: String, target_hx: String) -> Dictionary:
+	if not overrun_targets_for(uid).has(target_hx):
+		return {"ok": false, "reason": "该目标不能突袭"}
 	var st = unit_state[uid]
+	var stack_key := overrun_stack_key(uid)
 	var stack := hex_units(str(st["hex"]))
 	var attackers: Array = []
 	for x in stack:
 		if unit_side(x) == unit_side(uid):
 			attackers.append(x)
+	var entry := overrun_entry_cost(uid, target_hx)
+	if entry >= INF:
+		return {"ok": false, "reason": "目标格禁入"}
 	var detail := resolve_combat(target_hx, attackers, true)
-	if bool(detail.get("ok", false)):
-		st["mp_spent"] = effective_ma(uid)
-		st["moved"] = true
-		overrun_targets[target_hx] = true
-		if hex_units(target_hx).is_empty():
-			for x in attackers:
-				if is_alive(x) and stack_count(target_hx, unit_side(x)) < STACK_LIMIT:
-					unit_state[x]["hex"] = target_hx
-					set_control(target_hx, unit_side(x))
+	# SCS 6.0/6.2a: pay the target-hex terrain cost plus 2 MP; overrun ends the
+	# stack's regular movement regardless of the result.
+	for x in attackers:
+		if is_alive(x):
+			unit_state[x]["mp_spent"] = effective_ma(x)
+			unit_state[x]["moved"] = true
+	overrun_targets[target_hx] = true
+	overrun_stacks[stack_key] = true
+	if bool(detail.get("ok", false)) and hex_units(target_hx).is_empty():
+		advance_after_combat(target_hx, attackers, 1, true)
+	detail["entry_cost"] = entry
 	return detail
 
 
@@ -937,9 +1232,28 @@ func resolve_barrage(uid: String, target_hx: String) -> Dictionary:
 	return {"ok": true, "roll": roll, "mod": mod, "modified": modified, "rating": rating, "dg": dg, "step": step}
 
 
+func _friendly_within(hx: String, side: String, radius: int) -> bool:
+	var seen := {hx: true}
+	var frontier: Array = [hx]
+	for depth in radius:
+		var nxt: Array = []
+		for cur in frontier:
+			for nb in HexGridScript.neighbors(cur):
+				if seen.has(nb) or not hexes.has(nb):
+					continue
+				if not hex_units_side(nb, side).is_empty():
+					return true
+				seen[nb] = true
+				nxt.append(nb)
+		frontier = nxt
+	return false
+
+
 func air_targets(side: String) -> Array:
 	var out: Array = []
 	if air_used >= int(air_strikes.get(side, 0)):
+		return out
+	if weather == "mud" and air_used >= 1:
 		return out
 	if side == "soviet" and phase != Phase.BARRAGE:
 		return out
@@ -950,16 +1264,15 @@ func air_targets(side: String) -> Array:
 			continue
 		if enemy_units_at(hx, side).is_empty():
 			continue
-		for nb in HexGridScript.neighbors(hx):
-			if not hex_units_side(nb, side).is_empty():
-				out.append(hx)
-				break
+		if not _friendly_within(hx, side, 3):
+			continue
+		out.append(hx)
 	return out
 
 
 func resolve_air_strike(side: String, target_hx: String) -> Dictionary:
-	if air_used >= int(air_strikes.get(side, 0)):
-		return {"ok": false, "reason": "无空袭"}
+	if not air_targets(side).has(target_hx):
+		return {"ok": false, "reason": "目标无效"}
 	var rating := RostovProfile.air_strike_rating()
 	var roll := rng.randi_range(1, 6)
 	var mod := terrain_barrage_mod(target_hx)
@@ -1036,6 +1349,15 @@ func cleanup(side: String) -> void:
 	_log("%s 清理：移除 DG，超堆叠格重新标记 DG" % side_name(side))
 
 
+func apply_overstack_at(hx: String) -> void:
+	for side in ["axis", "soviet"]:
+		var ids := hex_units_side(hx, side)
+		if ids.size() > STACK_LIMIT:
+			for uid in ids:
+				unit_state[uid]["dg"] = true
+			_log("%s 在 %s 超堆叠（%d），整堆 DG" % [side_name(side), hx, ids.size()])
+
+
 func apply_overstack_dg(side: String) -> void:
 	for hx in hexes:
 		var ids := hex_units_side(hx, side)
@@ -1053,17 +1375,20 @@ func compute_vp() -> Dictionary:
 	for loc in locs:
 		var all_axis := true
 		var all_entered := true
+		var any_entered := false
 		for hx in loc.get("hexes", []):
 			if control_of(hx) != "axis":
 				all_axis = false
 			if not axis_entered.has(hx):
 				all_entered = false
+			else:
+				any_entered = true
 		var award := 0
 		if all_axis:
 			award = int(loc.get("vp", 0))
 		elif all_entered:
 			award = int(loc.get("enterVp", 0))
-		if int(loc.get("enterOnlyVp", 0)) > 0 and axis_entered.has(str(loc.get("hexes", [""])[0])):
+		if int(loc.get("enterOnlyVp", 0)) > 0 and any_entered:
 			award += int(loc.get("enterOnlyVp", 0))
 		if award != 0:
 			details.append("%s +%d" % [loc.get("name", "?"), award])
@@ -1074,7 +1399,7 @@ func compute_vp() -> Dictionary:
 	for e in eliminated:
 		if e["side"] != "axis":
 			continue
-		if e["class"] == "armor" and not is_recon(e["id"]):
+		if e["class"] == "armor" and not is_recon(e["id"]) and int(e.get("steps", 1)) >= 2:
 			armor += 1
 		elif e["artillery"]:
 			arty += 1

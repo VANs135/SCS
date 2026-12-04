@@ -40,28 +40,28 @@ scripts/app.gd               # 外壳：数据加载、装配、行动流
 ## 已实现
 
 - 回合/玩家回合/阶段顺序（德军多一个前置炮击阶段；苏军只有公共炮击阶段）。
-- ZOC：攻击力≥1 且非 DG/OOS；进入 EZOC +2MP；EZOC 阻断补给；撤退进 EZOC 损失 1 步。
-- 移动：TEC 地形、河流格边、严寒跨大河 +2MP、EZOC +2MP、3.1e 至少走一格。
-- 堆叠 3；超堆叠整堆 DG。
-- 战斗：2d6 CRT、标准取整攻防比、地形左移、河流攻方减半、先结算防御方、A/D/r 结果、步损分配、撤退、战后推进。
-- 突袭：Open 格、2MP、阶段开始不在 EZOC、阶段内目标限一次、结算后移动结束。
-- 炮击：炮兵射程/观察员、每炮每回合一次、每目标每阶段最多 3 次、城市 +1、DG/减损、最后一步不被炮击消灭。
+- ZOC：攻击力≥1 且非 DG/OOS；进入 EZOC +2MP；EZOC 阻断补给；撤退时整堆每进入一个 EZOC 格合计损失 1 步。
+- 移动：TEC 地形（含 `(a)` `(c)` `[x]` `ot` 脚注）、河流格边、桥梁、严寒跨大河 +2MP、EZOC +2MP、3.1e 至少走一格；道路/铁路格边若地图数据提供则按 TEC 1/4、1/2 MP 计算。
+- 堆叠 3；超堆叠整堆 DG（战斗/突袭瞬间也检查）。
+- 战斗：2d6 CRT、标准取整攻防比、TEC 地形左移、河流/桥梁攻方减半、先结算防御方、A/D/r 结果、步损分配、整堆撤退、战后推进。
+- 突袭：TEC `overrun` 列判定（Open 可、Road/Track/Railroad `ot`、Hills/City/Swamp/Village 不可）、目标格地形进入花费≤2MP、另付 2MP、阶段开始不在 EZOC、整堆每阶段一次、目标每阶段一次、结算后移动结束。
+- 炮击：炮兵射程/观察员、每炮每回合一次、每目标每阶段最多 3 次、TEC 炮击修正、DG/减损、最后一步不被炮击消灭。
 - 空袭：苏军仅公共炮击阶段，1 次；目标 3 格内有友军。
-- 专规：严寒（大河可跨、沼泽 2MP、德军装甲攻防减半、德军炮击上限掷骰/2 向上取整）、DG/OOS 效果、补给源边缘、VP 地点与德军损失扣分。
+- 专规：严寒（大河可跨、沼泽 2MP、德军装甲攻防减半、德军炮击上限掷骰/2 向上取整）、泥泞（双方炮击上限掷骰/2、空袭最多 1、无进击/无突袭、摩托化攻方减半、撤退与推进 1 格）、DG/OOS 效果、补给源边缘、VP 地点与德军满编装甲损失扣分。
 - 罗斯托夫 2.4 初设 138 个在场单位 + 3 个 Dead Pile 装甲营（计入 VP 损失）。
 
 ## v0 明确限制
 
 - **地形为自动识别 `terrain_source: auto-v0`**：按地图调色板 + 城市填充/暗像素比例分类；河流格边按蓝色线采样并做双边对称。未做人工逐格校对。
 - **地图纹理运行时降采样**：源图 5610×3630 超过部分 Android GLES 设备 4096 上限；启动时按最长边 4096 重采样，仍按原始地图坐标绘制。
-- **道路/铁路未进入移动算法**：TEC 的道路/铁路 1/4、1/2 MP 尚未落地；移动只算地形 + 河流 + EZOC。
+- **道路/铁路数据尚未进入地图**：TEC 与移动算法已支持 Road/Track/Railroad 的 1/4、1/2 MP，但当前 `map.json` 还没有道路/铁路格边字段；等地图数据库补上即可生效。
 - **补给源是入口区近似**：德军西/西北边缘、苏军东/南边缘，不是印刷 Entry Area A–H 的精确格。
 - **空袭值按 4 处理**（ROS 空中打击标记的印刷值待从算子确认）。
-- **VP**：Rostov 采用“进入 3 + 控制 15 / 仅进入 5”的拆分；苏军在西 Krinka/Mius 河以西的扣分未实现；多格地点“同时控制”按“曾经全部进入”近似。
-- **减损背面图缺 115 张**：当前回退正面图，盘面用左上角红点标记减损；后续补图或统一做减损滤镜。
+- **VP**：Rostov 采用“进入 3 + 控制 15 / 仅进入 5”的拆分；德军损失只扣满编装甲（2 步、非 Recon）；苏军在西 Krinka/Mius 河以西的扣分未实现；多格地点“同时控制”按“曾经全部进入”近似。
+- **单位步数**：115 个单位为单步单位，按规则本来就没有背面图；47 个双步单位的背面图全部存在。盘面减损红点只用于双步单位的 `step_loss`。
 - **战斗/炮击提交**：规则要求先声明全部炮击再掷骰；v0 逐次结算。
 - **突袭/战斗的堆叠选择**：v0 自动用相邻全部可攻击单位；堆叠内单位不能分别攻击不同目标。
-- 未做增援、重建、空军中断、多剧本选择；2.4 本身无增援。
+- 未做通用增援入场/多剧本选择；2.4 本身无增援。ROS-1.7 非摩托化步兵重建已做最小实现（消灭时掷骰，1–3 于 N 回合后回入场区）。
 
 ## 数据再生成
 
@@ -78,4 +78,7 @@ E:\godot\Godot_v4.7.2-stable_win64_console.exe --headless --path E:\Project_SCS\
 E:\godot\Godot_v4.7.2-stable_win64_console.exe --headless --path E:\Project_SCS\SCS --script res://tests/test_play.gd
 E:\godot\Godot_v4.7.2-stable_win64_console.exe --headless --path E:\Project_SCS\SCS --script res://tests/test_turn.gd
 E:\godot\Godot_v4.7.2-stable_win64_console.exe --headless --path E:\Project_SCS\SCS --script res://tests/test_rules.gd
+E:\godot\Godot_v4.7.2-stable_win64_console.exe --headless --path E:\Project_SCS\SCS --script res://tests/test_tables.gd
+E:\godot\Godot_v4.7.2-stable_win64_console.exe --headless --path E:\Project_SCS\SCS --script res://tests/test_steps.gd
+E:\godot\Godot_v4.7.2-stable_win64_console.exe --headless --path E:\Project_SCS\SCS --script res://tests/test_overrun_rules.gd
 ```

@@ -65,7 +65,7 @@
    },
    "combat": "ot",
    "barrage": "-",
-   "overrun": false,
+   "overrun": "ot",
    "notes": []
   },
   "Track": {
@@ -82,7 +82,7 @@
    },
    "combat": "ot",
    "barrage": "-",
-   "overrun": false,
+   "overrun": "ot",
    "notes": []
   },
   "Railroad": {
@@ -99,7 +99,7 @@
    },
    "combat": "ot",
    "barrage": "-",
-   "overrun": false,
+   "overrun": "ot",
    "notes": []
   },
   "Village": {
@@ -222,7 +222,7 @@
    },
    "combat": "ot",
    "barrage": "-",
-   "overrun": false,
+   "overrun": "ot",
    "notes": []
   }
  }

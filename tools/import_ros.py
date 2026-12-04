@@ -87,13 +87,16 @@ def build_tec():
     src = load_json(DB / "图表" / "ROS_TEC.json")
     rows = {}
     for row in src["rows"]:
+        overrun = str(row["overrun"]).strip().lower()
         rows[row["terrain"]] = {
             "terrain": row["terrain"],
             "mp": normalize_number(row["mp_cost"]),
             "mp_mud": normalize_number(row["mp_cost_mud"]),
             "combat": row["combat"],
             "barrage": row["barrage"],
-            "overrun": row["overrun"].lower() == "yes",
+            # Preserve the printed "ot" (use the other terrain) instead of
+            # collapsing it to false.
+            "overrun": True if overrun == "yes" else ("ot" if overrun == "ot" else False),
             "notes": row.get("notes", []),
         }
     return {
