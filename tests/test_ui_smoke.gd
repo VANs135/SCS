@@ -69,6 +69,14 @@ func _run() -> void:
 		check("barrage panel visible", app.panel.visible, true)
 		check("no barrage confirm button", _has_action_button(app.panel), false)
 
+	app._start_air_mode()
+	check("air chip enters air mode", app._air_mode, true)
+	check("air targets available", app._air_targets.size() > 0, true)
+	if not app._air_targets.is_empty():
+		app._on_hex_clicked(str(app._air_targets[0]))
+		check("air strike resolves without button", app._air_mode, false)
+		check("air result dialog shown", app.dialog.visible, true)
+
 	if fails == 0:
 		print("ALL UI SMOKE TESTS PASS")
 	else:

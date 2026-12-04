@@ -15,6 +15,7 @@ var turn_label: Label
 var vp_label: Label
 var phase_chip: PanelContainer
 var phase_chip_label: Label
+var air_chip: PanelContainer
 var air_chip_label: Label
 var barrage_chip_label: Label
 var bottom_status: Label
@@ -38,6 +39,8 @@ var barrage_unit := ""
 var _movement_targets: Array = []
 var _combat_targets: Array = []
 var _overrun_targets: Array = []
+var _air_targets: Array = []
+var _air_mode := false
 
 
 func _ready() -> void:
@@ -107,6 +110,7 @@ func _chip(text_value: String, width: float, color: Color) -> Dictionary:
 		Color(0.118, 0.098, 0.075, 0.96), Color(0.29, 0.23, 0.15, 1.0), 3))
 	var l := _label(text_value, 8, color)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	p.add_child(l)
 	return {"panel": p, "label": l}
 
@@ -153,7 +157,11 @@ func _build_top_bar() -> void:
 	h.add_child(spacer)
 
 	var air := _chip("空袭 1", 50, Color(0.60, 0.55, 0.46))
-	h.add_child(air["panel"])
+	air_chip = air["panel"]
+	air_chip.mouse_filter = Control.MOUSE_FILTER_STOP
+	air_chip.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	air_chip.gui_input.connect(_on_air_chip_input)
+	h.add_child(air_chip)
 	air_chip_label = air["label"]
 	var barrage := _chip("炮击 ∞", 60, Color(0.60, 0.55, 0.46))
 	h.add_child(barrage["panel"])
@@ -327,6 +335,12 @@ func _is_barrage_phase() -> bool:
 func _on_hex_clicked(hx: String) -> void:
 	if state == null or state.game_over:
 		return
+	if _air_mode:
+		if _air_targets.has(hx):
+			_resolve_air_target(hx)
+			return
+		_select_hex(hx, false)
+		return
 	if _is_barrage_phase() and _enemy_at(hx):
 		_select_barrage_target(hx)
 		return
@@ -348,10 +362,62 @@ func _on_hex_clicked(hx: String) -> void:
 func _on_hex_double_clicked(hx: String) -> void:
 	if state == null or state.game_over:
 		return
+	if _air_mode:
+		if _air_targets.has(hx):
+			_resolve_air_target(hx)
+			return
+		_select_hex(hx, false)
+		return
 	if _is_barrage_phase() and _enemy_at(hx):
 		_select_barrage_target(hx)
 		return
 	_select_hex(hx, true)
+
+
+func _on_air_chip_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
+		if _air_mode:
+			_air_mode = false
+			_air_targets.clear()
+			_select_hex("", false)
+			_refresh()
+			return
+		_start_air_mode()
+
+
+func _start_air_mode() -> void:
+	if state == null or state.game_over:
+		return
+	var targets: Array = state.air_targets(state.active_side)
+	if targets.is_empty():
+		_show_message("无空袭", "当前阶段没有可执行空袭的目标：需要剩余空袭架次，且目标在友军侦察范围内。")
+		return
+	_air_mode = true
+	_air_targets = targets
+	mode = "air"
+	barrage_target = ""
+	barrage_candidates.clear()
+	barrage_unit = ""
+	selected_hex = ""
+	selected_units.clear()
+	selected_unit = ""
+	stack_expanded = false
+	board.clear_selection()
+	panel.visible = false
+	var highlights := {}
+	for hx in _air_targets:
+		highlights[hx] = Color(0.52, 0.40, 0.78, 0.42)
+	board.set_highlights(highlights)
+	board.mode = "air"
+	board.queue_redraw()
+	_refresh()
+
+
+func _resolve_air_target(hx: String) -> void:
+	var d: Dictionary = state.resolve_air_strike(state.active_side, hx)
+	_show_result("空袭", d, "barrage")
+	_end_mode()
+	_select_hex(hx, false)
 
 
 func _primary_unit(ids: Array, preferred: String = "") -> String:
@@ -365,6 +431,8 @@ func _primary_unit(ids: Array, preferred: String = "") -> String:
 
 
 func _select_hex(hx: String, expand: bool) -> void:
+	_air_mode = false
+	_air_targets.clear()
 	barrage_target = ""
 	barrage_candidates.clear()
 	barrage_unit = ""
@@ -550,6 +618,8 @@ func _resolve_barrage() -> void:
 
 func _end_mode() -> void:
 	mode = "normal"
+	_air_mode = false
+	_air_targets.clear()
 	_movement_targets.clear()
 	_combat_targets.clear()
 	_overrun_targets.clear()
@@ -583,6 +653,14 @@ func _refresh() -> void:
 	phase_chip.add_theme_stylebox_override("panel", _style(
 		phase_col, Color(0.55, 0.20, 0.14) if phase_col.r > 0.3 else Color(0.50, 0.40, 0.20), 4))
 	air_chip_label.text = "空袭 %d" % state.air_remaining(state.active_side)
+	if air_chip != null:
+		air_chip.add_theme_stylebox_override("panel", _style(
+			Color(0.30, 0.21, 0.38, 0.98) if _air_mode else Color(0.118, 0.098, 0.075, 0.96),
+			Color(0.68, 0.50, 0.88, 1.0) if _air_mode else Color(0.29, 0.23, 0.15, 1.0), 3))
+		air_chip_label.add_theme_color_override("font_color",
+			Color(0.96, 0.90, 1.0) if _air_mode else Color(0.60, 0.55, 0.46))
+		air_chip.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND \
+			if _air_mode or state.air_remaining(state.active_side) > 0 else Control.CURSOR_ARROW
 	var cap := state.artillery_cap_for(state.active_side)
 	barrage_chip_label.text = "炮击 ∞" if cap >= 999 else "炮击 %d" % cap
 	bottom_status.text = state.phase_name()
