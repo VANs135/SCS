@@ -111,6 +111,31 @@ func oos_attack_multiplier() -> float:
 	return 0.5
 
 
+## ROS-1.6/DG: half attack, defense, movement and barrage; no ZOC, no exploit.
+func dg_attack_multiplier() -> float:
+	return 0.5
+
+
+func dg_defense_multiplier() -> float:
+	return 0.5
+
+
+func dg_movement_multiplier() -> float:
+	return 0.5
+
+
+func dg_barrage_multiplier() -> float:
+	return 0.5
+
+
+func dg_has_zoc() -> bool:
+	return false
+
+
+func dg_can_exploit() -> bool:
+	return false
+
+
 func artillery_cap(side: String, weather_name: String, roll: int) -> int:
 	if weather_name == "freeze" and side == "axis":
 		return int(ceil(roll / 2.0))

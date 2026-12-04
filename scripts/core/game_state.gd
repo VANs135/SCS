@@ -499,12 +499,20 @@ func is_oos(uid: String) -> bool:
 	return bool(unit_state.get(uid, {}).get("oos", false))
 
 
+func cannot_exploit(uid: String) -> bool:
+	if is_dg(uid) and not profile.dg_can_exploit():
+		return true
+	if is_oos(uid) and not series.oos_can_exploit():
+		return true
+	return false
+
+
 func effective_attack(uid: String) -> float:
 	var v := float(printed_attack(uid))
 	if v <= 0.0:
 		return 0.0
 	if is_dg(uid):
-		v *= 0.5
+		v *= profile.dg_attack_multiplier()
 	if is_oos(uid):
 		v *= profile.oos_attack_multiplier()
 	v *= profile.attack_multiplier(unit_def(uid), unit_side(uid), weather)
@@ -514,7 +522,7 @@ func effective_attack(uid: String) -> float:
 func effective_defense(uid: String) -> float:
 	var v := float(printed_defense(uid))
 	if is_dg(uid):
-		v *= 0.5
+		v *= profile.dg_defense_multiplier()
 	if is_oos(uid):
 		v *= series.oos_defense_multiplier()
 	v *= profile.defense_multiplier(unit_def(uid), unit_side(uid), weather)
@@ -524,7 +532,7 @@ func effective_defense(uid: String) -> float:
 func effective_ma(uid: String) -> float:
 	var v := float(printed_movement(uid))
 	if is_dg(uid):
-		v *= 0.5
+		v *= profile.dg_movement_multiplier()
 	if is_oos(uid):
 		v *= series.oos_movement_multiplier()
 	return v
@@ -535,7 +543,7 @@ func effective_barrage(uid: String) -> int:
 	if v <= 0:
 		return 0
 	if is_dg(uid):
-		v = int(floor(v * 0.5))
+		v = int(floor(v * profile.dg_barrage_multiplier()))
 	if is_oos(uid) and not series.oos_barrage_allowed():
 		return 0
 	return v
@@ -543,8 +551,9 @@ func effective_barrage(uid: String) -> int:
 
 func has_zoc(uid: String) -> bool:
 	var need := series.zoc_requires_printed_attack() if series != null else 1
+	var dg_ok: bool = not is_dg(uid) or profile.dg_has_zoc()
 	var oos_ok: bool = not is_oos(uid) or series.oos_has_zoc()
-	return printed_attack(uid) >= need and not is_dg(uid) and oos_ok
+	return printed_attack(uid) >= need and dg_ok and oos_ok
 
 
 func zoc_hexes(side: String) -> Dictionary:
@@ -660,10 +669,8 @@ func reachable(uid: String) -> Dictionary:
 			return {}
 		if not profile.exploitation_allowed(weather):
 			return {}  # This work does not allow exploitation in this weather.
-		if is_dg(uid):
-			return {}  # DG units may not exploit
-		if is_oos(uid) and not series.oos_can_exploit():
-			return {}  # OOS units lose exploitation
+		if cannot_exploit(uid):
+			return {}  # DG/OOS may lose exploitation by work rule
 	var ma := effective_ma(uid)
 	var remaining := ma - float(st.get("mp_spent", 0.0))
 	if remaining <= 0.0:
@@ -865,11 +872,11 @@ func overrun_targets_for(uid: String) -> Array:
 	if phase != Phase.MOVEMENT and phase != Phase.EXPLOITATION:
 		return out
 	if profile.overrun_requires_exploit():
-		if not bool(unit_def(uid).get("exploit", false)) or is_dg(uid):
+		if not bool(unit_def(uid).get("exploit", false)) or cannot_exploit(uid):
 			return out
 	if phase == Phase.EXPLOITATION:
 		# SCS 6.1a/11.0: only units allowed to move in Exploitation may overrun there.
-		if not bool(unit_def(uid).get("exploit", false)) or is_dg(uid):
+		if not bool(unit_def(uid).get("exploit", false)) or cannot_exploit(uid):
 			return out
 	if not profile.overrun_allowed_in_weather(weather):
 		return out
@@ -1277,7 +1284,9 @@ func resolve_overrun(uid: String, target_hx: String) -> Dictionary:
 # ---------------------------------------------------------------- barrage
 func barrage_targets(uid: String) -> Array:
 	var out: Array = []
-	if not is_artillery(uid) or is_dg(uid) or is_oos(uid):
+	if not is_artillery(uid) or is_oos(uid):
+		return out
+	if effective_barrage(uid) <= 0:
 		return out
 	var st = unit_state[uid]
 	if int(st.get("barraged_turn", -1)) == turn:

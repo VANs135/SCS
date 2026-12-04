@@ -130,6 +130,31 @@ func oos_attack_multiplier() -> float:
 	return 0.0
 
 
+## INS-1.7: DG halves attack, defense, movement and barrage; no ZOC/exploit.
+func dg_attack_multiplier() -> float:
+	return float(rules.dg_effect("attack")) if rules != null else 0.5
+
+
+func dg_defense_multiplier() -> float:
+	return float(rules.dg_effect("defense")) if rules != null else 0.5
+
+
+func dg_movement_multiplier() -> float:
+	return float(rules.dg_effect("movement")) if rules != null else 0.5
+
+
+func dg_barrage_multiplier() -> float:
+	return float(rules.dg_effect("barrage")) if rules != null else 0.5
+
+
+func dg_has_zoc() -> bool:
+	return bool(rules.dg_effect("zoc")) if rules != null else false
+
+
+func dg_can_exploit() -> bool:
+	return bool(rules.dg_effect("exploit")) if rules != null else false
+
+
 func supply_sources(_hexes: Dictionary, _side: String) -> Array:
 	# Entry Areas A-L and DZ/LZ locations are map data; not connected yet.
 	return []

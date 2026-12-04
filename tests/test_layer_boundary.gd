@@ -49,6 +49,11 @@ func _init() -> void:
 	var neutral_air: Dictionary = base.air_strike_result("x", 4, 1, 0)
 	check("base air is neutral", [neutral_air["dg"], neutral_air["step"]], [false, false])
 	check("base overstack is SCS 4.0a", base.overstack_effect("end"), "destroy")
+	check("base DG is neutral", [
+		base.dg_attack_multiplier(), base.dg_defense_multiplier(),
+		base.dg_movement_multiplier(), base.dg_barrage_multiplier(),
+	], [1.0, 1.0, 1.0, 1.0])
+	check("base DG keeps ZOC/exploit", [base.dg_has_zoc(), base.dg_can_exploit()], [true, true])
 
 	var r := RostovProfile.new()
 	check("rostov axis phase order", r.phase_order("axis"), [
@@ -64,6 +69,11 @@ func _init() -> void:
 	check("rostov air spotter radius", r.air_strike_spotter_radius("soviet"), 3)
 	check("rostov barrage cap", r.barrage_max_per_target(), 3)
 	check("rostov overstack is DG", r.overstack_effect("end"), "dg")
+	check("rostov DG is half", [
+		r.dg_attack_multiplier(), r.dg_defense_multiplier(),
+		r.dg_movement_multiplier(), r.dg_barrage_multiplier(),
+	], [0.5, 0.5, 0.5, 0.5])
+	check("rostov DG loses ZOC/exploit", [r.dg_has_zoc(), r.dg_can_exploit()], [false, false])
 	var r_dg: Dictionary = r.barrage_result({}, 4, 4, 0)
 	var r_step: Dictionary = r.barrage_result({}, 4, 2, 0)
 	check("rostov barrage DG", [r_dg["dg"], r_dg["step"]], [true, false])
@@ -79,6 +89,11 @@ func _init() -> void:
 	check("ins german air max", i.air_strike_limit("german", "clear"), 5)
 	check("ins end overstack", i.overstack_effect("end"), "destroy")
 	check("ins retreat overstack", i.overstack_effect("retreat"), "dg")
+	check("ins DG is half", [
+		i.dg_attack_multiplier(), i.dg_defense_multiplier(),
+		i.dg_movement_multiplier(), i.dg_barrage_multiplier(),
+	], [0.5, 0.5, 0.5, 0.5])
+	check("ins DG loses ZOC/exploit", [i.dg_has_zoc(), i.dg_can_exploit()], [false, false])
 	var i_pending: Dictionary = i.barrage_result({}, 4, 1, 0)
 	check("ins kill roll not silently rating-2", i_pending["dg"], false)
 

@@ -170,6 +170,32 @@ func oos_attack_multiplier() -> float:
 	return 0.5
 
 
+## DG is a work special rule. The base is neutral because a work without DG
+## never sets a DG marker; a work with DG supplies its own penalties.
+func dg_attack_multiplier() -> float:
+	return 1.0
+
+
+func dg_defense_multiplier() -> float:
+	return 1.0
+
+
+func dg_movement_multiplier() -> float:
+	return 1.0
+
+
+func dg_barrage_multiplier() -> float:
+	return 1.0
+
+
+func dg_has_zoc() -> bool:
+	return true
+
+
+func dg_can_exploit() -> bool:
+	return true
+
+
 func supply_sources(_hexes: Dictionary, _side: String) -> Array:
 	return []
 
