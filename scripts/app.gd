@@ -736,7 +736,12 @@ func _build_weather() -> void:
 	odds_pill.offset_top = -38
 	odds_pill.offset_right = 470
 	odds_pill.offset_bottom = -16
-	odds_pill.add_theme_stylebox_override("panel", _tool_style())
+	var ops := _style(Color(0.063, 0.102, 0.141, 0.95), Color(0.28, 0.37, 0.46, 1.0), 5)
+	ops.content_margin_left = 6
+	ops.content_margin_right = 6
+	ops.content_margin_top = 1
+	ops.content_margin_bottom = 1
+	odds_pill.add_theme_stylebox_override("panel", ops)
 	odds_pill.visible = false
 	add_child(odds_pill)
 	odds_label = _label("", 8, Color(0.95, 0.78, 0.36))
@@ -746,20 +751,20 @@ func _build_weather() -> void:
 
 func _weather_style() -> StyleBoxFlat:
 	var s := StyleBoxFlat.new()
-	s.bg_color = Color(0.071, 0.059, 0.047, 0.97)
+	s.bg_color = Color(0.063, 0.102, 0.141, 0.97)
 	s.border_width_left = 1
 	s.border_width_right = 1
 	s.border_width_top = 1
 	s.border_width_bottom = 1
-	s.border_color = Color(0.267, 0.212, 0.133, 1.0)
+	s.border_color = Color(0.28, 0.37, 0.46, 1.0)
 	s.corner_radius_top_left = 8
 	s.corner_radius_top_right = 8
 	s.corner_radius_bottom_left = 8
 	s.corner_radius_bottom_right = 8
-	s.content_margin_left = 9
-	s.content_margin_right = 9
-	s.content_margin_top = 7
-	s.content_margin_bottom = 8
+	s.content_margin_left = 8
+	s.content_margin_right = 8
+	s.content_margin_top = 5
+	s.content_margin_bottom = 6
 	return s
 
 
@@ -922,7 +927,7 @@ func _build_toast() -> void:
 	toast = PanelContainer.new()
 	toast.visible = false
 	toast.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var s := _style(Color(0.129, 0.106, 0.082, 0.97), Color(0.545, 0.416, 0.204, 1.0), 6)
+	var s := _style(Color(0.063, 0.102, 0.141, 0.97), Color(0.28, 0.37, 0.46, 1.0), 6)
 	s.content_margin_left = 10
 	s.content_margin_right = 10
 	s.content_margin_top = 4
@@ -995,33 +1000,39 @@ func _toggle_overlay(kind: String) -> void:
 func _build_dialog() -> void:
 	dialog = PanelContainer.new()
 	dialog.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	dialog.offset_left = -250
-	dialog.offset_right = 250
-	dialog.offset_top = -150
-	dialog.offset_bottom = 150
+	dialog.offset_left = -224
+	dialog.offset_right = 224
+	dialog.offset_top = -132
+	dialog.offset_bottom = 132
 	dialog.visible = false
-	dialog.add_theme_stylebox_override("panel", _style(
-		Color(0.095, 0.08, 0.062, 0.99), Color(0.72, 0.55, 0.25, 1.0), 6))
+	var ds := _style(Color(0.063, 0.102, 0.141, 0.99), Color(0.28, 0.37, 0.46, 1.0), 8)
+	ds.content_margin_left = 12
+	ds.content_margin_right = 12
+	ds.content_margin_top = 8
+	ds.content_margin_bottom = 8
+	dialog.add_theme_stylebox_override("panel", ds)
 	add_child(dialog)
 
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 8)
+	v.add_theme_constant_override("separation", 4)
 	dialog.add_child(v)
-	dialog_title = _label("", 17, Color(0.85, 0.64, 0.29))
+	dialog_title = _label("", 12, Color(0.95, 0.95, 0.90))
 	v.add_child(dialog_title)
 	dialog_body = RichTextLabel.new()
-	dialog_body.add_theme_font_size_override("normal_font_size", 12)
+	dialog_body.add_theme_font_size_override("normal_font_size", 10)
 	dialog_body.fit_content = true
-	dialog_body.custom_minimum_size = Vector2(0, 150)
+	dialog_body.custom_minimum_size = Vector2(0, 120)
 	dialog_body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	v.add_child(dialog_body)
 	var ok := Button.new()
-	ok.text = "确定"
-	ok.custom_minimum_size = Vector2(0, 36)
-	ok.add_theme_font_size_override("font_size", 12)
+	ok.text = "确认"
+	ok.custom_minimum_size = Vector2(0, 26)
+	ok.add_theme_font_size_override("font_size", 10)
 	ok.add_theme_stylebox_override("normal", _style(
-		Color(0.85, 0.64, 0.29), Color(0.85, 0.64, 0.29), 4))
-	ok.add_theme_color_override("font_color", Color(0.09, 0.07, 0.04))
+		Color(0.09, 0.12, 0.16, 1.0), Color(0.95, 0.72, 0.36, 1.0), 5))
+	ok.add_theme_stylebox_override("hover", _style(
+		Color(0.13, 0.17, 0.22, 1.0), Color(0.95, 0.78, 0.42, 1.0), 5))
+	ok.add_theme_color_override("font_color", Color(0.95, 0.78, 0.42))
 	ok.pressed.connect(func():
 		dialog.visible = false
 		if _dialog_exits:
@@ -1441,28 +1452,15 @@ func _show_combat_card(title: String, d: Dictionary) -> void:
 	result_odds.text = col_name if col_name != "" else str(d.get("odds", ""))
 	result_def_cap.text = "守方 · %s" % state.side_name(state.other_side(atk_side))
 	result_def.text = "%.1f" % def
-	result_crt_head.text = "可能结果 · %s CRT" % str(state.work.get("nameZh", "本作"))
-	result_crt_note.text = "上行 2d6 · 下行对应结果"
-	var alt := bool(d.get("alternate", false))
-	if alt and res.find("d") >= 0:
-		# 城市等带 Alternate Result 的地形：守方只取 d#，表里照印 D#/r# 但结算作废。
-		result_crt_note.text = "上行 2d6 · 守方取 d#（替代结果）"
-	elif alt:
-		# 本格结果串没有 d#，替代口径下守方不吃损失，只留攻方那一段。
-		result_crt_note.text = "上行 2d6 · 城市地形 · 守方不吃损失"
+	result_crt_head.text = "CRT"
+	result_crt_note.text = ""
 	# 战力比不足 1:3 时是自动结算，没有可查的表列，整块网格收起。
 	if col < 0:
 		result_crt_grid.visible = false
-		result_crt_head.text = "自动结算 · 战力比不足 1:3"
-		result_crt_note.text = "按规则直接结算：攻方 A1"
+		result_crt_head.text = "自动结算"
 	else:
 		result_crt_grid.visible = true
 		_fill_crt(result_crt_grid, state.combat_outcome_spans(col), roll)
-	# 有战损/撤退要玩家定的时候，直接在结算卡里写清结算顺序和算法。
-	var settle := _settle_hint(d)
-	if settle != "":
-		result_crt_note.text += "\n" + settle
-
 	for c in result_combat_dice.get_children():
 		result_combat_dice.remove_child(c)
 		c.queue_free()
@@ -1476,7 +1474,7 @@ func _show_combat_card(title: String, d: Dictionary) -> void:
 	else:
 		result_dice_sum.text = "自动"
 	result_result.text = res if res != "" else "—"
-	result_result_hint.text = _result_hint(res, bool(d.get("alternate", false)))
+	result_result_hint.text = ""
 
 	result_dice.visible = false
 	result_combat.visible = true
@@ -2911,7 +2909,7 @@ func _split_2d6(total: int) -> Array:
 
 
 func _show_message(title: String, body: String) -> void:
-	dialog_title.text = title
+	dialog_title.text = "★ %s" % title
 	dialog_body.text = body
 	_dialog_exits = false
 	if dialog_ok != null:
@@ -2951,7 +2949,7 @@ func _build_choice_card() -> void:
 	choice_card.visible = false
 	add_child(choice_card)
 	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 3)
+	box.add_theme_constant_override("separation", 2)
 	choice_card.add_child(box)
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 5)
@@ -2977,20 +2975,38 @@ func _build_choice_card() -> void:
 	choice_note.custom_minimum_size = Vector2(272, 0)
 	box.add_child(choice_note)
 	var footer := HBoxContainer.new()
-	footer.add_theme_constant_override("separation", 6)
+	footer.add_theme_constant_override("separation", 4)
 	box.add_child(footer)
 	choice_alt = Button.new()
 	choice_alt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	choice_alt.custom_minimum_size = Vector2(0, 20)
+	choice_alt.custom_minimum_size = Vector2(0, 22)
 	choice_alt.add_theme_font_size_override("font_size", 10)
 	choice_alt.pressed.connect(_choice_secondary)
 	footer.add_child(choice_alt)
 	choice_ok = Button.new()
 	choice_ok.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	choice_ok.custom_minimum_size = Vector2(0, 20)
+	choice_ok.custom_minimum_size = Vector2(0, 22)
 	choice_ok.add_theme_font_size_override("font_size", 10)
 	choice_ok.pressed.connect(_choice_primary)
 	footer.add_child(choice_ok)
+	_choice_button(choice_alt, false)
+	_choice_button(choice_ok, true)
+
+
+## 战果窗的两个按钮：左侧次级描边、右侧主确认金色。
+func _choice_button(b: Button, primary: bool) -> void:
+	var line := Color(0.95, 0.72, 0.36) if primary else Color(0.28, 0.37, 0.46)
+	var bg := Color(0.11, 0.09, 0.06) if primary else Color(0.09, 0.12, 0.16)
+	b.add_theme_stylebox_override("normal", _style(bg, line, 5))
+	b.add_theme_stylebox_override("hover", _style(
+		Color(0.16, 0.13, 0.08) if primary else Color(0.13, 0.17, 0.22), line, 5))
+	b.add_theme_stylebox_override("pressed", _style(
+		Color(0.08, 0.07, 0.05) if primary else Color(0.07, 0.09, 0.12), line, 5))
+	b.add_theme_stylebox_override("disabled", _style(
+		Color(0.07, 0.08, 0.10), Color(0.18, 0.22, 0.27), 5))
+	b.add_theme_color_override("font_color",
+		Color(0.96, 0.80, 0.46) if primary else Color(0.78, 0.82, 0.88))
+	b.add_theme_color_override("font_disabled_color", Color(0.40, 0.42, 0.46))
 
 
 func _start_choice(d: Dictionary) -> void:
@@ -3052,8 +3068,9 @@ func _open_loss() -> void:
 	_clear_list()
 	_fill_loss_groups()
 	choice_alt.visible = true
-	choice_alt.text = "少退 1 格 → 吃 1 点" if retreat - conv > 0 else "按 8.0 自动"
-	choice_alt.disabled = retreat - conv <= 0
+	choice_alt.visible = retreat - conv > 0
+	choice_alt.text = "不撤退"
+	choice_alt.disabled = false
 	choice_ok.text = "确认"
 	choice_ok.disabled = false
 	_update_loss_count(need)
@@ -3085,8 +3102,8 @@ func _loss_group_row(letter: String, uids: Array) -> void:
 	var rs := _style(Color(0.09, 0.11, 0.14, 0.95), Color(0.20, 0.26, 0.33, 1.0), 5)
 	rs.content_margin_left = 4
 	rs.content_margin_right = 4
-	rs.content_margin_top = 3
-	rs.content_margin_bottom = 3
+	rs.content_margin_top = 2
+	rs.content_margin_bottom = 2
 	row_box.add_theme_stylebox_override("panel", rs)
 	choice_list.add_child(row_box)
 	var row := HBoxContainer.new()
@@ -3115,7 +3132,7 @@ func _loss_group_row(letter: String, uids: Array) -> void:
 		cap += maxi(1, state.unit_steps(str(uid)))
 	head.add_child(_label("%d/%d" % [taken, cap], 8, Color(0.95, 0.78, 0.40)))
 	var cells := HBoxContainer.new()
-	cells.add_theme_constant_override("separation", 3)
+	cells.add_theme_constant_override("separation", 2)
 	col.add_child(cells)
 	for uid in uids:
 		cells.add_child(_loss_cell(str(uid)))
@@ -3127,7 +3144,7 @@ func _loss_cell(uid: String) -> VBoxContainer:
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 1)
 	var b := PanelContainer.new()
-	b.custom_minimum_size = Vector2(40, 40)
+	b.custom_minimum_size = Vector2(44, 44)
 	var taken := int(_closs[_cprefix].get(uid, 0))
 	var bs := _style(Color(0.04, 0.06, 0.08, 0.98),
 		Color(0.95, 0.72, 0.36) if taken > 0 else Color(0.145, 0.20, 0.26), 3)
@@ -3287,8 +3304,8 @@ func _open_retreat(steps: int) -> void:
 	_place_choice_card()
 	choice_title.text = "选择撤退 · %s" % _side_label()
 	choice_sub.visible = true
-	choice_sub.text = "撤退 %d 格 · 点算子选单位、点青环选落点（9.1a）" % steps
-	choice_alt.text = "不撤退（每格吃 1 点）"
+	choice_sub.text = "撤退 %d 格" % steps
+	choice_alt.text = "不撤退"
 	choice_alt.disabled = false
 	choice_ok.text = "确认撤退"
 	_refresh_retreat()
@@ -3321,11 +3338,8 @@ func _refresh_retreat() -> void:
 		_retreat_group_row(letter, by_hex[order[i]])
 	if choice_count != null:
 		choice_count.text = "%d/%d" % [_csel.size(), alive.size()]
-	var note := "青环是所选单位都能进的共同落点。" if _csel.size() > 1 else "点青环选落点。"
-	if _csel.size() > 1 and hl.is_empty():
-		note = "所选单位没有共同落点，改选同一堆叠或分开撤。"
-	choice_note.visible = true
-	choice_note.text = note
+	choice_note.visible = _csel.size() > 1 and hl.is_empty()
+	choice_note.text = "没有共同落点" if choice_note.visible else ""
 	choice_ok.disabled = false
 	_place_choice_card()
 
@@ -3335,8 +3349,8 @@ func _retreat_group_row(letter: String, uids: Array) -> void:
 	var rs := _style(Color(0.09, 0.11, 0.14, 0.95), Color(0.20, 0.26, 0.33, 1.0), 5)
 	rs.content_margin_left = 4
 	rs.content_margin_right = 4
-	rs.content_margin_top = 3
-	rs.content_margin_bottom = 3
+	rs.content_margin_top = 2
+	rs.content_margin_bottom = 2
 	row_box.add_theme_stylebox_override("panel", rs)
 	choice_list.add_child(row_box)
 	var row := HBoxContainer.new()
@@ -3364,7 +3378,7 @@ func _retreat_group_row(letter: String, uids: Array) -> void:
 			picked += 1
 	head.add_child(_label("%d/%d" % [picked, uids.size()], 8, Color(0.55, 0.82, 0.88)))
 	var cells := HBoxContainer.new()
-	cells.add_theme_constant_override("separation", 3)
+	cells.add_theme_constant_override("separation", 2)
 	col.add_child(cells)
 	for uid in uids:
 		cells.add_child(_retreat_cell(str(uid)))
@@ -3375,7 +3389,7 @@ func _retreat_cell(uid: String) -> VBoxContainer:
 	v.add_theme_constant_override("separation", 1)
 	var on := _csel.has(uid)
 	var b := PanelContainer.new()
-	b.custom_minimum_size = Vector2(40, 40)
+	b.custom_minimum_size = Vector2(44, 44)
 	var bs := _style(Color(0.04, 0.06, 0.08, 0.98),
 		Color(0.55, 0.82, 0.88) if on else Color(0.145, 0.20, 0.26), 3)
 	bs.content_margin_left = 1
@@ -3467,7 +3481,7 @@ func _open_advance() -> void:
 	_place_choice_card()
 	choice_title.text = "战后推进 · %s" % state.side_name(state.active_side)
 	choice_sub.visible = true
-	choice_sub.text = "目标格已空出 · 选推进单位（10.0）"
+	choice_sub.text = "推进目标格"
 	_clear_list()
 	var near: Array = []
 	for uid in _alive_ids(_cd.get("attacker_ids", [])):
@@ -3504,8 +3518,8 @@ func _fill_advance() -> void:
 		choice_list.add_child(hint)
 	if choice_count != null:
 		choice_count.text = "%d/%d" % [_cadv.size(), near.size()]
-	choice_note.visible = true
-	choice_note.text = "只进目标格；退格多于 1 时按 10.0 由可进击单位续进。"
+	choice_note.visible = false
+	choice_note.text = ""
 	choice_alt.text = "全部推进"
 	choice_alt.disabled = near.is_empty()
 	choice_ok.text = "确认推进"
@@ -3518,8 +3532,8 @@ func _advance_group_row(letter: String, uids: Array) -> void:
 	var rs := _style(Color(0.09, 0.11, 0.14, 0.95), Color(0.20, 0.26, 0.33, 1.0), 5)
 	rs.content_margin_left = 4
 	rs.content_margin_right = 4
-	rs.content_margin_top = 3
-	rs.content_margin_bottom = 3
+	rs.content_margin_top = 2
+	rs.content_margin_bottom = 2
 	row_box.add_theme_stylebox_override("panel", rs)
 	choice_list.add_child(row_box)
 	var row := HBoxContainer.new()
@@ -3547,7 +3561,7 @@ func _advance_group_row(letter: String, uids: Array) -> void:
 			picked += 1
 	head.add_child(_label("%d/%d" % [picked, uids.size()], 8, Color(0.60, 0.76, 0.96)))
 	var cells := HBoxContainer.new()
-	cells.add_theme_constant_override("separation", 3)
+	cells.add_theme_constant_override("separation", 2)
 	col.add_child(cells)
 	for uid in uids:
 		cells.add_child(_advance_cell(str(uid)))
@@ -3558,7 +3572,7 @@ func _advance_cell(uid: String) -> VBoxContainer:
 	v.add_theme_constant_override("separation", 1)
 	var on := _cadv.has(uid)
 	var b := PanelContainer.new()
-	b.custom_minimum_size = Vector2(40, 40)
+	b.custom_minimum_size = Vector2(44, 44)
 	var bs := _style(Color(0.04, 0.06, 0.08, 0.98),
 		Color(0.42, 0.62, 0.92) if on else Color(0.145, 0.20, 0.26), 3)
 	bs.content_margin_left = 1
