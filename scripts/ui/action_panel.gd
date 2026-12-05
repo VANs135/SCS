@@ -120,7 +120,7 @@ func _label(text_value: String, size: int, color: Color, weight: String = "") ->
 	return l
 
 
-func _header(title: String, subtitle: String = "") -> void:
+func _header(title: String, _subtitle: String = "") -> void:
 	var bar := PanelContainer.new()
 	bar.name = "标题栏"
 	var bs := StyleBoxFlat.new()
@@ -129,14 +129,14 @@ func _header(title: String, subtitle: String = "") -> void:
 	bs.corner_radius_top_right = 8
 	bs.content_margin_left = 7
 	bs.content_margin_right = 4
-	bs.content_margin_top = 4
-	bs.content_margin_bottom = 4
+	bs.content_margin_top = 3
+	bs.content_margin_bottom = 3
 	bar.add_theme_stylebox_override("panel", bs)
 	content.add_child(bar)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 5)
 	bar.add_child(row)
-	var star := _label("★", 12, C_AMBER)
+	var star := _label("★", 10, C_AMBER)
 	star.custom_minimum_size = Vector2(15, 0)
 	star.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	star.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -145,9 +145,8 @@ func _header(title: String, subtitle: String = "") -> void:
 	titles.add_theme_constant_override("separation", 0)
 	titles.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(titles)
-	titles.add_child(_label(title, 11, C_TEXT, "bold"))
-	if subtitle != "":
-		titles.add_child(_label(subtitle, 7, C_MUTED))
+	titles.add_child(_label(title, 10, C_TEXT, "bold"))
+	# 副标（堆叠格号/方名）不再显示：盘面高亮与算子本身已经给了。
 	var close := Button.new()
 	close.text = "✕"
 	close.focus_mode = Control.FOCUS_NONE

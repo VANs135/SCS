@@ -487,7 +487,7 @@ func _build_top_bar() -> void:
 	turn_label = turn["label"]
 	h.add_child(turn["panel"])
 
-	var vp := _chip("★ 0", 54, Color(0.85, 0.64, 0.29), 26.0)
+	var vp := _chip("★ 0", 40, Color(0.85, 0.64, 0.29), 26.0)
 	vp_label = vp["label"]
 	h.add_child(vp["panel"])
 
@@ -863,7 +863,7 @@ func _tool_style() -> StyleBoxFlat:
 func _build_tools() -> void:
 	tool_bar = PanelContainer.new()
 	tool_bar.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
-	tool_bar.offset_left = -372
+	tool_bar.offset_left = -292
 	tool_bar.offset_top = -28
 	tool_bar.offset_right = -8
 	tool_bar.offset_bottom = 0
@@ -886,12 +886,19 @@ func _build_tools() -> void:
 	toggle_supply.pressed.connect(func(): _toggle_overlay("supply"))
 	h.add_child(toggle_supply)
 
-	undo_button = _tool_button("撤回", 44)
-	undo_button.pressed.connect(_undo)
+	# 撤回常驻右上角右二位置（菜单左侧），底栏只留阶段与图层开关。
+	undo_button = _tool_button("撤回", 50)
+	undo_button.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	undo_button.offset_left = -104
+	undo_button.offset_top = 8
+	undo_button.offset_right = -48
+	undo_button.offset_bottom = 34
+	undo_button.add_theme_stylebox_override("normal", _tool_toggle_style(false))
 	undo_button.add_theme_stylebox_override("disabled", _style(
 		Color(0.055, 0.047, 0.035, 1.0), Color(0.157, 0.129, 0.098, 1.0), 5))
 	undo_button.add_theme_color_override("font_disabled_color", Color(0.33, 0.30, 0.25))
-	h.add_child(undo_button)
+	undo_button.pressed.connect(_undo)
+	add_child(undo_button)
 
 	end_button = Button.new()
 	end_button.text = "结束阶段  →"
@@ -1376,8 +1383,8 @@ func _hide_result_card() -> void:
 
 func _place_result_card() -> void:
 	result_card.reset_size()
-	# 战斗结算类窗口一律居中；单位显示窗在左。
-	result_card.position = Vector2(maxf(10.0, (size.x - result_card.size.x) * 0.5), 44.0)
+	# 结算卡贴右上，左侧给选择窗，中间整段留给参与战斗的堆叠。
+	result_card.position = Vector2(maxf(10.0, size.x - result_card.size.x - 6.0), 44.0)
 
 
 ## 战果窗也居中，贴在结算卡下方；两窗同列，不再分居左右。
@@ -1385,9 +1392,8 @@ func _place_choice_card() -> void:
 	if result_card.visible:
 		_place_result_card()
 	choice_card.reset_size()
-	var y := 44.0 + (result_card.size.y if result_card.visible else 0.0) + 4.0
-	y = minf(y, maxf(44.0, size.y - choice_card.size.y - 8.0))
-	choice_card.position = Vector2(maxf(10.0, (size.x - choice_card.size.x) * 0.5), y)
+	# 选择类窗口一律贴左侧，中央留给参与战斗的堆叠；结算卡仍居中。
+	choice_card.position = Vector2(6.0, 44.0)
 
 
 ## 普通提示卡：标题 + 几行文本，仍然是原来的小卡，骰子列在标题右侧。
@@ -3317,6 +3323,7 @@ func _open_retreat(steps: int) -> void:
 	choice_card.visible = true
 	_place_choice_card()
 	choice_title.text = "选择撤退 · %s" % _side_label()
+
 	choice_sub.visible = true
 	choice_sub.text = "撤退 %d 格" % steps
 	choice_alt.text = "不撤退"
@@ -3494,9 +3501,7 @@ func _open_advance() -> void:
 	choice_card.visible = true
 	_place_choice_card()
 	choice_title.text = "战后推进 · %s" % state.side_name(state.active_side)
-	choice_sub.visible = true
-	choice_sub.text = "推进目标格"
-	_clear_list()
+	choice_sub.visible = false
 	var near: Array = []
 	for uid in _alive_ids(_cd.get("attacker_ids", [])):
 		if HexGrid.distance(str(state.unit_state[uid]["hex"]), target) == 1 \
@@ -3761,8 +3766,7 @@ func _settle_hint(d: Dictionary) -> String:
 func _frame_choice_target(hx: String) -> void:
 	if hx == "":
 		return
+	# 窗口分居左右两侧，目标格就留在画面正中。
 	board.focus_hex(hx)
-	var s: float = board._scale()
-	board.view_center.x += 150.0 / maxf(s, 0.0001)
 	board._clamp_view()
 	board.queue_redraw()
