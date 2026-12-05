@@ -103,6 +103,13 @@ func _run() -> void:
 		check(sid + " 选后落满 4 个", gs.dz_placed_count(), 4)
 		check(sid + " 选后免点数", gs.air_no_points, true)
 
+	# 二选一的另一半：自由方案回到 2.1b 手动标定，照常算空投点。
+	gs = load_scenario("5.9")
+	check("5.9 选自由方案", gs.dz_choose("free"), true)
+	check("5.9 自由方案回到 planned", gs.dz_mode, "planned")
+	check("5.9 自由方案仍待标定", gs.dz_active, true)
+	check("5.9 自由方案照常算点数", gs.air_no_points, false)
+
 	# 5.5–5.8：无空降，开局直接跳过空降阶段。
 	for sid in ["5.5", "5.6", "5.7", "5.8"]:
 		gs = load_scenario(sid)
