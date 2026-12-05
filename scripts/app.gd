@@ -445,7 +445,7 @@ func _chip(text_value: String, width: float, color: Color, height: float = 24.0)
 	s.corner_radius_bottom_left = 7
 	s.corner_radius_bottom_right = 7
 	p.add_theme_stylebox_override("panel", s)
-	var l := _label(text_value, 9, color)
+	var l := _label(text_value, 10, color)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	p.add_child(l)
@@ -455,8 +455,8 @@ func _chip(text_value: String, width: float, color: Color, height: float = 24.0)
 func _build_top_bar() -> void:
 	top_bar = PanelContainer.new()
 	top_bar.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
-	top_bar.position = Vector2(10, 8)
-	top_bar.add_theme_stylebox_override("panel", _top_style())
+	top_bar.position = Vector2(8, 8)
+	top_bar.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 	add_child(top_bar)
 
 	var h := HBoxContainer.new()
@@ -464,7 +464,7 @@ func _build_top_bar() -> void:
 	h.alignment = BoxContainer.ALIGNMENT_BEGIN
 	top_bar.add_child(h)
 
-	var weather := _chip("", 30, Color(0.85, 0.64, 0.29))
+	var weather := _chip("", 30, Color(0.85, 0.64, 0.29), 26.0)
 	weather_label = weather["label"]
 	weather_label.visible = false
 	weather_icon = TextureRect.new()
@@ -484,16 +484,16 @@ func _build_top_bar() -> void:
 	weather_chip.mouse_exited.connect(_hide_weather)
 	h.add_child(weather_chip)
 
-	var turn := _chip("第 11 / 14 回合", 92, Color(0.93, 0.89, 0.82))
+	var turn := _chip("第 11 / 14 回合", 100, Color(0.93, 0.89, 0.82), 26.0)
 	turn_label = turn["label"]
 	h.add_child(turn["panel"])
 
-	var vp := _chip("★ 0", 52, Color(0.85, 0.64, 0.29))
+	var vp := _chip("★ 0", 54, Color(0.85, 0.64, 0.29), 26.0)
 	vp_label = vp["label"]
 	h.add_child(vp["panel"])
 
 	phase_chip = PanelContainer.new()
-	phase_chip.custom_minimum_size = Vector2(108, 24)
+	phase_chip.custom_minimum_size = Vector2(118, 26)
 	var ps := StyleBoxFlat.new()
 	ps.bg_color = Color(0.486, 0.212, 0.137, 0.98)
 	ps.border_width_left = 1
@@ -507,12 +507,12 @@ func _build_top_bar() -> void:
 	ps.corner_radius_bottom_right = 7
 	phase_chip.add_theme_stylebox_override("panel", ps)
 	h.add_child(phase_chip)
-	phase_chip_label = _label("★ 移动", 9, Color(0.96, 0.91, 0.82))
+	phase_chip_label = _label("★ 移动阶段", 9, Color(0.96, 0.91, 0.82))
 	phase_chip_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	phase_chip.add_child(phase_chip_label)
 
 	var air := PanelContainer.new()
-	air.custom_minimum_size = Vector2(64, 24)
+	air.custom_minimum_size = Vector2(62, 26)
 	var asb := StyleBoxFlat.new()
 	asb.bg_color = Color(0.141, 0.118, 0.090, 0.97)
 	asb.border_width_left = 1
@@ -537,12 +537,12 @@ func _build_top_bar() -> void:
 	air_h.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	air_chip.add_child(air_h)
 	air_icon = TextureRect.new()
-	air_icon.custom_minimum_size = Vector2(22, 22)
+	air_icon.custom_minimum_size = Vector2(20, 20)
 	air_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	air_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	air_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	air_h.add_child(air_icon)
-	air_chip_label = _label("0", 9, Color(0.60, 0.55, 0.46))
+	air_chip_label = _label("0", 9, Color(0.82, 0.76, 0.62))
 	air_chip_label.custom_minimum_size = Vector2(10, 0)
 	air_chip_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	air_chip_label.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
@@ -869,15 +869,15 @@ func _tool_style() -> StyleBoxFlat:
 func _build_tools() -> void:
 	tool_bar = PanelContainer.new()
 	tool_bar.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
-	tool_bar.offset_left = -348
-	tool_bar.offset_top = -40
-	tool_bar.offset_right = -10
-	tool_bar.offset_bottom = -10
-	tool_bar.add_theme_stylebox_override("panel", _tool_style())
+	tool_bar.offset_left = -372
+	tool_bar.offset_top = -28
+	tool_bar.offset_right = -8
+	tool_bar.offset_bottom = 0
+	tool_bar.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 	add_child(tool_bar)
 
 	var h := HBoxContainer.new()
-	h.add_theme_constant_override("separation", 4)
+	h.add_theme_constant_override("separation", 3)
 	tool_bar.add_child(h)
 
 	toggle_zone = _tool_button("控制区", 62)
@@ -888,7 +888,7 @@ func _build_tools() -> void:
 	toggle_vp.pressed.connect(func(): _toggle_overlay("vp"))
 	h.add_child(toggle_vp)
 
-	toggle_supply = _tool_button("补给", 46)
+	toggle_supply = _tool_button("补给范围", 74)
 	toggle_supply.pressed.connect(func(): _toggle_overlay("supply"))
 	h.add_child(toggle_supply)
 
@@ -953,8 +953,8 @@ func _tool_button(text_value: String, width: float) -> Button:
 	var b := Button.new()
 	b.text = text_value
 	b.focus_mode = Control.FOCUS_NONE
-	b.custom_minimum_size = Vector2(width, 22)
-	b.add_theme_font_size_override("font_size", 8)
+	b.custom_minimum_size = Vector2(width, 26)
+	b.add_theme_font_size_override("font_size", 9)
 	b.add_theme_stylebox_override("hover", _tool_toggle_style(true))
 	b.add_theme_stylebox_override("pressed", _tool_toggle_style(false))
 	return b

@@ -163,7 +163,7 @@ func _run() -> void:
 		check("air result card is compact", app.result_card.size.x < 420.0, true)
 
 	# Floating chrome: no full-width strips, no zoom cluster, tool toggles instead.
-	check("top bar floats", app.top_bar.position, Vector2(10, 8))
+	check("top bar floats", app.top_bar.position, Vector2(8, 8))
 	check("top bar is a pill, not a strip", app.top_bar.size.x < 420.0, true)
 	check("bottom strip is gone", app.find_children("*", "PanelContainer", true, false).filter(
 		func(n): return n.offset_bottom == -38).size(), 0)
