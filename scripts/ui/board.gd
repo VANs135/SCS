@@ -26,6 +26,9 @@ var setup_hexes: Dictionary = {}
 ## current side. These stacks get a lime halo so the whole setup pool is visible
 ## before the player opens one of them.
 var setup_units: Dictionary = {}
+## Counters that have already acted in the current phase. Their stack is dimmed
+## until `begin_phase()` resets the side's movement/attack/shot records.
+var done_units: Dictionary = {}
 ## 移动范围：可达格淡填 + 整片外轮廓。
 var range_hexes: Dictionary = {}
 ## 移动中可突击的目标格（红环），以及进击阶段还能动的本单位格（琥珀小点）。
@@ -679,6 +682,11 @@ func _draw() -> void:
 			if setup_units.has(str(id)):
 				has_setup = true
 				break
+		var all_done := true
+		for id in ids:
+			if not done_units.has(str(id)):
+				all_done = false
+				break
 		var w: float = maxf(14.0, r * 1.35)
 		var rect := Rect2(c3 - Vector2(w, w) * 0.5, Vector2(w, w))
 		var setup_glow := maxf(2.0, r * 0.09)
@@ -686,10 +694,15 @@ func _draw() -> void:
 			draw_rect(rect.grow(setup_glow), Color(0.58, 0.90, 0.32, 0.28), true)
 		var tex := _unit_texture(top)
 		if tex != null:
-			draw_texture_rect(tex, rect, false)
+			draw_texture_rect(tex, rect, false,
+				Color(0.62, 0.62, 0.62, 0.58) if all_done else Color.WHITE)
 		else:
-			draw_rect(rect, Color(0.4, 0.4, 0.4))
+			draw_rect(rect, Color(0.34, 0.34, 0.34) if all_done else Color(0.4, 0.4, 0.4))
+		if all_done:
+			draw_rect(rect, Color(0.48, 0.48, 0.48, 0.30), true)
 		var side_col := _side_color(state.unit_side(top))
+		if all_done:
+			side_col = Color(0.46, 0.46, 0.46, 0.95)
 		draw_rect(rect, side_col, false, maxf(1.0, r * 0.06))
 		if has_setup:
 			draw_rect(rect.grow(setup_glow), Color(0.72, 0.96, 0.40, 0.95), false,

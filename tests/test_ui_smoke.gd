@@ -100,6 +100,11 @@ func _run() -> void:
 			if str(app.state.unit_state[u]["hex"]) != dest:
 				landed = false
 		check("click moves stack one hex", landed, true)
+		var dimmed := true
+		for u in moved_ids:
+			if not app.board.done_units.has(str(u)):
+				dimmed = false
+		check("moved stack dims in the movement phase", dimmed, true)
 		var mp_left: bool = app.state.reachable_stack(moved_ids).size() > 1
 		check("click keeps stack selected while MP lasts", app.selected_units.size(),
 			3 if mp_left else 0)
@@ -107,6 +112,8 @@ func _run() -> void:
 
 	app.state.phase = GameState.Phase.BARRAGE
 	app.state.active_side = "soviet"
+	app._refresh()
+	check("a new phase clears the movement dim", app.board.done_units.is_empty(), true)
 	var target := ""
 	for hx in app.state.hexes:
 		if app.state.enemy_units_at(hx, "soviet").is_empty():
@@ -131,6 +138,7 @@ func _run() -> void:
 		app._resolve_barrage()
 		check("fire button resolves the barrage",
 			int(app.state.barrage.counts.get(target, 0)) > shots_before, true)
+		check("fired gun dims in the barrage phase", app.board.done_units.has(gun), true)
 
 	app._start_air_mode()
 	check("air chip enters air mode", app._air_mode, true)

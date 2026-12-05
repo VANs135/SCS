@@ -2131,6 +2131,7 @@ func _refresh() -> void:
 	board.overlay_supply = {} if state.setup_active else _supply_overlay()
 	board.setup_hexes = _setup_candidate_overlay() if state.setup_active else {}
 	board.setup_units = _setup_unit_highlight() if state.setup_active else {}
+	board.done_units = _phase_done_units()
 	if state.setup_active:
 		if setup_stack_open:
 			board.selected_hex = selected_hex
@@ -2189,6 +2190,21 @@ func _refresh() -> void:
 		end_button.text = "游戏结束" if state.game_over else (
 			"AI 行动中" if _ai_running else "结束%s  →" % state.phase_name())
 		end_button.disabled = state.game_over or _ai_running
+
+
+## Counters that finished their current-phase action. The board dims the whole
+## stack only when every counter in it is done; fixed/other-side counters never
+## enter this set.
+func _phase_done_units() -> Dictionary:
+	var out := {}
+	if state == null or state.setup_active:
+		return out
+	for uid in state.unit_state:
+		if not state.is_alive(uid) or state.unit_side(uid) != state.active_side:
+			continue
+		if state.unit_phase_done(uid):
+			out[str(uid)] = true
+	return out
 
 
 ## All counters that may be moved during setup. The board draws a lime halo and

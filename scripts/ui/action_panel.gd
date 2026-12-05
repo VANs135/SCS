@@ -277,6 +277,8 @@ func _unit_row(uid: String, selected: bool, disabled: bool = false) -> void:
 	b.tooltip_text = state.unit_name(uid)
 	b.mouse_filter = Control.MOUSE_FILTER_STOP
 	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if not disabled else Control.CURSOR_ARROW
+	if state != null and state.has_method("unit_phase_done") and state.unit_phase_done(uid):
+		b.modulate = Color(0.58, 0.58, 0.58, 0.85)
 	if not disabled:
 		b.gui_input.connect(func(e):
 			if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT and e.pressed:

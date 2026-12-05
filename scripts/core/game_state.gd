@@ -803,6 +803,24 @@ func _hex_has_road(hx: String) -> bool:
 	return false
 
 
+## Whether this counter has finished its action in the current phase. Movement
+## and exploitation use `moved`, combat uses `attacked`, and barrage uses the
+## per-turn shot record; every other phase reports nothing so the board resets
+## naturally when `begin_phase()` clears or changes those fields.
+func unit_phase_done(uid: String) -> bool:
+	if not unit_state.has(uid):
+		return false
+	var st: Dictionary = unit_state[uid]
+	match phase:
+		Phase.MOVEMENT, Phase.EXPLOITATION:
+			return bool(st.get("moved", false))
+		Phase.COMBAT:
+			return bool(st.get("attacked", false))
+		Phase.BARRAGE, Phase.PRE_BARRAGE:
+			return int(st.get("barraged_turn", -1)) == turn
+	return false
+
+
 ## Move the selected counter to `hx`. A setup group never moves as a block:
 ## every counter has its own hex inside the printed `w/i N` radius.
 func setup_place_selected(hx: String) -> Dictionary:
