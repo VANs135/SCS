@@ -87,6 +87,7 @@ var setup_active := false
 var setup_side := ""
 var setup_groups: Array = []
 var setup_selected := -1
+var setup_selected_unit := ""
 var setup_placed_units := 0
 var setup_total_units := 0
 var setup_side_confirmed: Dictionary = {}
@@ -390,16 +391,18 @@ func _reset_to_scenario() -> void:
 
 
 ## SCS Set Up Notes: the printed `w/i N` entries start on their printed anchor
-## hex, then the player may click a group and move it anywhere inside the radius.
+## hex, then each unit may be clicked and moved anywhere inside the radius.
 ##
-## This mirrors Smolensk's `fixedTolerant` / † handling: the whole group is laid
-## on the listed hex first (initial overstacking is allowed), and the setup panel
-## is an optional redistribution tool rather than an empty-board placement tool.
-## Fixed-hex units are already on the map from `scenario.units`; this builds the
-## `w/i N` groups and starts every group on its first printed anchor.
+## This mirrors Smolensk's `fixedTolerant` / † handling: every counter in the
+## group is laid on the listed hex first (initial overstacking is allowed), and
+## the setup panel is an optional per-counter redistribution tool rather than an
+## empty-board placement tool. Fixed-hex units are already on the map from
+## `scenario.units`; this builds the `w/i N` groups and starts every group on its
+## first printed anchor.
 func _prepare_setup() -> void:
 	setup_groups.clear()
 	setup_selected = -1
+	setup_selected_unit = ""
 	setup_placed_units = 0
 	setup_total_units = 0
 	setup_side_confirmed.clear()
@@ -508,7 +511,7 @@ func _prepare_setup() -> void:
 		setup_side = str(setup_groups[0].get("side", ""))
 	_setup_place_anchor_groups()
 	_setup_select_next()
-	_log("初设：%d 组、%d 个单位已落印刷锚格，%s 先布设；点组后可在半径内改放。" % [
+	_log("初设：%d 组、%d 个单位已落印刷锚格，%s 先布设；点组选单位后可在半径内改放。" % [
 		setup_groups.size(), setup_placed_units, side_name(setup_side)])
 
 
@@ -609,24 +612,46 @@ func setup_group_count(side: String = "") -> int:
 	return _setup_groups_for_side(side).size()
 
 
-## How many groups the player has actually moved off their printed anchor. The
-## setup panel uses this as the progress readout; leaving a group at its anchor
-## is a complete, legal setup.
-func setup_moved_groups(side: String = "") -> int:
+func setup_unit_count(side: String = "") -> int:
 	var n := 0
 	for group in setup_groups:
 		if side != "" and str(group.get("side", "")) != side:
 			continue
-		if bool(group.get("moved", false)):
+		n += (group.get("unit_ids", []) as Array).size()
+	return n
+
+
+## How many individual units have been moved off their printed anchor. The
+## setup panel uses this as the progress readout; leaving a unit at its anchor is
+## a complete, legal setup.
+func setup_moved_units(side: String = "") -> int:
+	var n := 0
+	for group in setup_groups:
+		if side != "" and str(group.get("side", "")) != side:
+			continue
+		n += setup_group_moved_units(group)
+	return n
+
+
+func setup_group_moved_units(group: Dictionary) -> int:
+	var anchor := str(group.get("anchor", ""))
+	var n := 0
+	for uid in group.get("unit_ids", []):
+		var uid_s := str(uid)
+		if unit_state.has(uid_s) and str(unit_state[uid_s].get("hex", "")) != anchor:
 			n += 1
 	return n
 
 
 func _setup_select_next() -> void:
 	setup_selected = -1
+	setup_selected_unit = ""
 	for group in setup_groups:
 		if str(group.get("side", "")) == setup_side:
 			setup_selected = int(group.get("index", -1))
+			var ids: Array = group.get("unit_ids", [])
+			if not ids.is_empty():
+				setup_selected_unit = str(ids[0])
 			return
 
 
@@ -637,7 +662,26 @@ func setup_select(index: int) -> bool:
 	if str(group.get("side", "")) != setup_side:
 		return false
 	setup_selected = index
+	var ids: Array = group.get("unit_ids", [])
+	if not ids.has(setup_selected_unit):
+		setup_selected_unit = str(ids[0]) if not ids.is_empty() else ""
 	return true
+
+
+## Select one counter inside the current side's setup group. This is the unit
+## that the next lime-hex click moves; the group itself never moves as a block.
+func setup_select_unit(uid: String) -> bool:
+	if not setup_active or uid == "":
+		return false
+	for group in setup_groups:
+		if str(group.get("side", "")) != setup_side:
+			continue
+		if not (group.get("unit_ids", []) as Array).has(uid):
+			continue
+		setup_selected = int(group.get("index", -1))
+		setup_selected_unit = uid
+		return true
+	return false
 
 
 func setup_selected_group() -> Dictionary:
@@ -646,11 +690,21 @@ func setup_selected_group() -> Dictionary:
 	return setup_groups[setup_selected]
 
 
-## All legal setup hexes for a group: anchor + rings, on-map, no enemy, and
-## enterable by every unit. Initial overstacking is allowed by the scenario
-## (the player sorts it out in the movement phase), so own units do not remove
-## a candidate. A Full Hex Bridge still caps at one unit.
-func setup_candidates(index: int = -1) -> Array:
+func setup_selected_unit_hex() -> String:
+	if setup_selected_unit != "" and unit_state.has(setup_selected_unit):
+		return str(unit_state[setup_selected_unit].get("hex", ""))
+	var group := setup_selected_group()
+	if not group.is_empty():
+		return str(group.get("hex", group.get("anchor", "")))
+	return ""
+
+
+## Legal setup hexes for one counter, or for the whole group when `unit_id` is
+## omitted. Anchor + rings, on-map, no enemy, and enterable by the selected
+## unit(s). Initial overstacking is allowed by the scenario, so own units do not
+## remove a candidate. A Full Hex Bridge cap only applies to a group preview;
+## one counter may always use it.
+func setup_candidates(index: int = -1, unit_id: String = "") -> Array:
 	var idx := setup_selected if index < 0 else index
 	if idx < 0 or idx >= setup_groups.size():
 		return []
@@ -660,12 +714,20 @@ func setup_candidates(index: int = -1) -> Array:
 	var radius := int(group.get("radius", 0))
 	var side := str(group.get("side", ""))
 	var ids: Array = group.get("unit_ids", [])
+	if unit_id != "":
+		if not ids.has(unit_id):
+			return []
+		ids = [unit_id]
 	var out: Array = []
-	# A group starts on its printed anchor even when that hex is outside the
+	# A unit starts on its printed anchor even when that hex is outside the
 	# stricter relocation set (Full Hex Bridge stack, `on road` reference hex).
-	# Keep the current stack visible in the lime overlay; moving away is one-way.
-	var current := str(group.get("hex", ""))
-	if bool(group.get("placed", false)) and current != "":
+	# Keep its current hex visible in the lime overlay.
+	var current := ""
+	if unit_id != "" and unit_state.has(unit_id):
+		current = str(unit_state[unit_id].get("hex", ""))
+	elif bool(group.get("placed", false)):
+		current = str(group.get("hex", ""))
+	if current != "" and hexes.has(current):
 		out.append(current)
 	for a in anchors:
 		for r in range(0, radius + 1):
@@ -714,82 +776,90 @@ func _hex_has_road(hx: String) -> bool:
 	return false
 
 
-## Place the selected group on `hx`. Returns `{ok, reason, hex}`.
+## Move the selected counter to `hx`. The group card never moves as a block:
+## every counter has its own hex inside the printed `w/i N` radius.
 func setup_place_selected(hx: String) -> Dictionary:
 	if not setup_active:
 		return {"ok": false, "reason": "初设已结束"}
-	var group := setup_selected_group()
-	if group.is_empty():
-		return {"ok": false, "reason": "请先在初设面板选择一组"}
-	var candidates := setup_candidates()
+	if setup_selected_unit == "":
+		var group := setup_selected_group()
+		if group.is_empty():
+			return {"ok": false, "reason": "请先在初设面板选择一组"}
+		var ids: Array = group.get("unit_ids", [])
+		if ids.is_empty():
+			return {"ok": false, "reason": "该组没有可放置单位"}
+		setup_selected_unit = str(ids[0])
+	return setup_place_unit(setup_selected_unit, hx)
+
+
+func setup_place_unit(uid: String, hx: String) -> Dictionary:
+	if not setup_active:
+		return {"ok": false, "reason": "初设已结束"}
+	var group: Dictionary = {}
+	var group_index := -1
+	for candidate in setup_groups:
+		if str(candidate.get("side", "")) == setup_side \
+				and (candidate.get("unit_ids", []) as Array).has(uid):
+			group = candidate
+			group_index = int(candidate.get("index", -1))
+			break
+	if group.is_empty() or group_index < 0:
+		return {"ok": false, "reason": "该单位不属于当前初设方"}
+	var candidates := setup_candidates(group_index, uid)
 	if not candidates.has(hx):
-		return {"ok": false, "reason": "该格不在本组初设半径或不可放置"}
-	return _setup_place_group(group, hx)
-
-
-func _setup_place_group(group: Dictionary, hx: String) -> Dictionary:
+		return {"ok": false, "reason": "该格不在该单位的初设半径或不可放置"}
+	var from := str(unit_state.get(uid, {}).get("hex", ""))
+	if from == hx:
+		return {"ok": false, "reason": "该单位已在此格"}
+	unit_state[uid]["hex"] = hx
 	var side := str(group.get("side", ""))
-	var ids: Array = group.get("unit_ids", [])
-	var steps: Dictionary = group.get("step_ids", {})
-	var was_placed := bool(group.get("placed", false))
-	var anchor := str(group.get("anchor", ""))
-	var affected := 0
-	for uid in ids:
-		if unit_state.has(str(uid)):
-			if was_placed:
-				unit_state[str(uid)]["hex"] = hx
-				affected += 1
-			continue
-		_place_unit(str(uid), hx, bool(steps.get(str(uid), false)))
-		affected += 1
-	if not was_placed:
-		setup_placed_units += affected
-	group["placed"] = true
-	group["hex"] = hx
-	group["at_anchor"] = hx == anchor
-	if was_placed:
-		group["moved"] = not bool(group["at_anchor"])
 	_entered_for(side)[hx] = true
-	if was_placed:
-		_log("初设调整：%s「%s」%d 个单位 → %s。" % [
-			side_name(side), str(group.get("formation", "")), affected, hx])
-	else:
-		_log("初设：%s「%s」%d 个单位 → %s。" % [
-			side_name(side), str(group.get("formation", "")), affected, hx])
-		_setup_select_next()
-	return {"ok": true, "hex": hx, "placed": affected, "moved": was_placed, "group": group}
+	group["moved"] = setup_group_moved_units(group) > 0
+	group["at_anchor"] = not bool(group["moved"])
+	_log("初设调整：%s「%s」%s：%s → %s。" % [
+		side_name(side), str(group.get("formation", "")), unit_name(uid), from, hx])
+	return {
+		"ok": true, "hex": hx, "unit": uid, "unit_name": unit_name(uid),
+		"from": from, "placed": 1, "moved": true, "group": group,
+	}
 
 
-## Deterministic redistribution for an AI side (or the auto button). Groups still
-## sitting on their printed anchor are moved to the emptiest legal candidate;
-## groups the player/AI already adjusted are left alone. Never invents a hex
-## outside the highlighted set.
+## Deterministic redistribution for an AI side (or the auto button). Every
+## individual counter still sitting on its printed anchor is moved to the
+## emptiest legal candidate; counters already moved are left alone. Never
+## invents a hex outside the highlighted set.
 func setup_auto_side(side: String) -> int:
 	if not setup_active:
 		return 0
 	var affected := 0
 	for group in _setup_groups_for_side(side):
-		var already_moved := bool(group.get("placed", false)) and not bool(group.get("at_anchor", true))
-		if already_moved:
-			continue
-		var candidates := setup_candidates(int(group.get("index", -1)))
-		if candidates.is_empty():
-			_log("初设：%s「%s」没有合法落点，留在待放置。" % [
-				side_name(side), str(group.get("formation", ""))])
-			continue
-		# Prefer the emptiest candidate, then anchor/ring order. This keeps the
-		# AI's (and the auto button's) initial laydown readable instead of
-		# dumping every card on the same anchor hex.
-		var target := str(candidates[0])
-		var best := stack_count(target, side)
-		for hx in candidates:
-			var count := stack_count(str(hx), side)
-			if count < best:
-				best = count
-				target = str(hx)
-		var result := _setup_place_group(group, target)
-		if bool(result.get("ok", false)):
-			affected += int(result.get("placed", 0))
+		var anchor := str(group.get("anchor", ""))
+		for uid in group.get("unit_ids", []):
+			var uid_s := str(uid)
+			if not unit_state.has(uid_s):
+				continue
+			if str(unit_state[uid_s].get("hex", "")) != anchor:
+				continue
+			var candidates := setup_candidates(int(group.get("index", -1)), uid_s)
+			if candidates.is_empty():
+				_log("初设：%s「%s」的 %s 没有合法落点，留在锚格。" % [
+					side_name(side), str(group.get("formation", "")), unit_name(uid_s)])
+				continue
+			# Prefer the emptiest candidate, never the anchor it already sits on.
+			var target := ""
+			var best := 1 << 30
+			for hx in candidates:
+				if str(hx) == anchor:
+					continue
+				var count := stack_count(str(hx), side)
+				if target == "" or count < best:
+					best = count
+					target = str(hx)
+			if target == "":
+				continue
+			var result := setup_place_unit(uid_s, target)
+			if bool(result.get("ok", false)):
+				affected += 1
 	return affected
 
 
@@ -828,6 +898,7 @@ func setup_confirm_side() -> bool:
 func _finish_setup() -> void:
 	setup_active = false
 	setup_selected = -1
+	setup_selected_unit = ""
 	setup_side = ""
 	_begin_turn()
 	_log("初设完成：%d 个单位落图，开始第 %d 回合。" % [unit_state.size(), turn])
@@ -846,17 +917,9 @@ func setup_auto_all() -> int:
 		if setup_active and setup_side == str(side):
 			setup_confirm_side()
 	if setup_active:
-		# A side missing from the profile order still gets a deterministic fill.
-		for group in setup_groups:
-			if bool(group.get("placed", false)):
-				continue
-			var candidates := setup_candidates(int(group.get("index", -1)))
-			if not candidates.is_empty():
-				var result := _setup_place_group(group, str(candidates[0]))
-				if bool(result.get("ok", false)):
-					placed += int(result.get("placed", 0))
-		if setup_active:
-			_finish_setup()
+		# A side missing from the profile order still has all counters anchored;
+		# there is nothing left to invent, so close the stage.
+		_finish_setup()
 	return placed
 
 

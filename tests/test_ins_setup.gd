@@ -36,13 +36,16 @@ func _run() -> void:
 	check("setup panel lists the German cards", app.setup_panel.list.get_child_count(), 38)
 	check("phase chip names setup and progress",
 		app.phase_chip_label.text.begins_with("初设 · 德军"), true)
-	check("board highlights the selected group's radius",
-		app.board.setup_hexes.size(), st.setup_candidates().size())
+	check("board highlights the selected counter's radius",
+		app.board.setup_hexes.size(), st.setup_candidates(-1, str(st.setup_selected_unit)).size())
 	check("first group has seven radius-one candidates",
 		app.board.setup_hexes.size(), 7)
+	check("the unit picker lists the selected group's counters",
+		app.setup_panel.unit_picker.item_count, (st.setup_selected_group().get("unit_ids", []) as Array).size())
 	check("all 385 units are on the map at anchor hexes", st.unit_state.size(), 385)
 	check("every German group is initially at its anchor",
 		st.setup_remaining_groups("german"), 0)
+	check("no German counter has moved yet", st.setup_moved_units("german"), 0)
 	check("end button can confirm the printed anchor setup",
 		app.end_button.disabled, false)
 	check("end button names the German confirmation",
@@ -58,33 +61,53 @@ func _run() -> void:
 		app._on_setup_group(alt)
 		check("clicking a card selects that group", st.setup_selected, alt)
 		check("clicking a card refreshes the lime overlay",
-			app.board.setup_hexes.size(), st.setup_candidates().size())
+			app.board.setup_hexes.size(), st.setup_candidates(-1, str(st.setup_selected_unit)).size())
+		check("the unit picker follows the card",
+			app.setup_panel.unit_picker.item_count, (st.setup_selected_group().get("unit_ids", []) as Array).size())
 		await process_frame
 
-	# Click a highlighted hex away from the card's current anchor: the group moves.
+	# Click a highlighted hex away from the selected counter's current hex: only
+	# that counter moves. The rest of the group stays where it was.
 	var group: Dictionary = st.setup_selected_group()
-	var current := str(group.get("hex", ""))
+	var ids: Array = group.get("unit_ids", [])
+	var unit_id := str(st.setup_selected_unit)
+	var current: String = st.setup_selected_unit_hex()
 	var target := ""
-	for hx in st.setup_candidates():
+	for hx in st.setup_candidates(-1, unit_id):
 		if str(hx) != current:
 			target = str(hx)
 			break
-	check("selected card has another legal hex", target != "", true)
-	var ids: Array = group.get("unit_ids", [])
+	check("selected counter has another legal hex", target != "", true)
 	app._on_hex_clicked(target)
 	await process_frame
 	var at_target := 0
 	for uid in ids:
 		if str(st.unit_state[uid].get("hex", "")) == target:
 			at_target += 1
-	check("clicking a lime hex moves the whole card", at_target, ids.size())
+	check("clicking a lime hex moves only the selected counter", at_target, 1)
+	check("the selected counter is the one on the target",
+		str(st.unit_state[unit_id].get("hex", "")), target)
+	check("setup selection stays on the adjusted counter",
+		str(st.setup_selected_unit), unit_id)
+	var others: Array = ids.filter(func(u): return str(u) != unit_id)
+	if not others.is_empty():
+		check("the rest of the group stays behind",
+			str(st.unit_state[str(others[0])].get("hex", "")), str(group.get("anchor", "")))
+		app._on_setup_unit(str(others[0]))
+		check("the panel can switch to another counter",
+			str(st.setup_selected_unit), str(others[0]))
+		check("switching counters refreshes the lime overlay",
+			app.board.setup_hexes.size(),
+			st.setup_candidates(-1, str(others[0])).size())
 	check("moved card is marked as adjusted", bool(group.get("moved", false)), true)
+	check("the German side counts one moved counter", st.setup_moved_units("german"), 1)
 	check("setup selection stays on the adjusted card",
 		st.setup_selected, int(group.get("index", -1)))
 
 	app._auto_setup_side()
 	await process_frame
-	check("auto leaves no anchored German group behind", st.setup_remaining_groups("german"), 0)
+	check("auto distributes every anchored German counter",
+		st.setup_moved_units("german"), st.setup_unit_count("german"))
 	check("German confirm button turns on", app.end_button.disabled, false)
 	check("German confirm button names the side",
 		app.end_button.text.contains("确认德军初设"), true)
@@ -95,7 +118,7 @@ func _run() -> void:
 	check("Allied cards are now listed", app.setup_panel.list.get_child_count(), 35)
 	check("Allied phase chip", app.phase_chip_label.text.begins_with("初设 · 盟军"), true)
 	check("Allied setup starts with a lime overlay",
-		app.board.setup_hexes.size(), st.setup_candidates().size())
+		app.board.setup_hexes.size(), st.setup_candidates(-1, str(st.setup_selected_unit)).size())
 
 	app._auto_setup_side()
 	app._confirm_setup_side()
@@ -123,6 +146,8 @@ func _run() -> void:
 	check("PVE keeps setup open for the human side", ps.setup_active, true)
 	check("PVE hands setup to the Allies", ps.setup_side, "allied")
 	check("PVE AI already placed the German side", ps.setup_remaining_groups("german"), 0)
+	check("PVE AI dispersed every German counter",
+		ps.setup_moved_units("german"), ps.setup_unit_count("german"))
 	check("PVE setup panel shows Allied cards", pve.setup_panel.list.get_child_count(), 35)
 
 	print("INS SETUP ", "ALL PASS" if fails == 0 else "%d FAIL" % fails)

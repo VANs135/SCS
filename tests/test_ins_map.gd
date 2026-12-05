@@ -51,7 +51,7 @@ func _run() -> void:
 	check("INS 5.4 Allied setup groups", st.setup_group_count("allied"), 35)
 	check("INS setup starts with every group still at its anchor",
 		st.setup_remaining_groups("german"), 0)
-	check("INS setup has not moved any group yet", st.setup_moved_groups("german"), 0)
+	check("INS setup has not moved any unit yet", st.setup_moved_units("german"), 0)
 
 	var first_group: Dictionary = st.setup_selected_group()
 	check("a setup group is selected by default", first_group.is_empty(), false)
@@ -66,6 +66,10 @@ func _run() -> void:
 	check("all setup candidates stay inside w/i radius", outside, 0)
 	check("anchor is a setup candidate", first_candidates.has(first_anchor), true)
 	var first_ids: Array = first_group.get("unit_ids", [])
+	var first_unit := str(st.setup_selected_unit)
+	check("a group selects its first counter by default", first_unit, str(first_ids[0]))
+	check("the selected counter has its own candidate set",
+		st.setup_candidates(-1, first_unit).size(), first_candidates.size())
 	var anchored := 0
 	for uid in first_ids:
 		if str(st.unit_state[uid].get("hex", "")) == first_anchor:
@@ -109,29 +113,56 @@ func _run() -> void:
 				off_road += 1
 		check("on-road candidates stay on the road except the printed anchor", off_road, 0)
 
-	# Clicking a highlighted hex moves the whole group off its anchor, even if
-	# that overstacks the destination (the scenario accepts initial overstacking).
+	# Clicking a highlighted hex moves only the selected counter, even if that
+	# overstacks the destination (the scenario accepts initial overstacking).
+	# The rest of the group stays on the anchor.
 	var move_target := ""
-	for hx in first_candidates:
+	for hx in st.setup_candidates(-1, first_unit):
 		if str(hx) != first_anchor:
 			move_target = str(hx)
 			break
-	check("a group has a hex to move to", move_target != "", true)
+	check("a counter has a hex to move to", move_target != "", true)
 	var moved_result: Dictionary = st.setup_place_selected(move_target)
-	check("first setup group moves", bool(moved_result.get("ok", false)), true)
+	check("first setup counter moves", bool(moved_result.get("ok", false)), true)
+	check("the moved counter is the selected one", str(moved_result.get("unit", "")), first_unit)
+	check("the selected counter stays selected for another move",
+		str(st.setup_selected_unit), first_unit)
 	var same_hex := 0
 	for uid in first_ids:
 		if str(st.unit_state[uid].get("hex", "")) == move_target:
 			same_hex += 1
-	check("a setup card moves its whole group to one hex", same_hex, first_ids.size())
-	check("moved group leaves its anchor", str(first_group.get("hex", "")), move_target)
-	check("moved group is counted as adjusted", bool(first_group.get("moved", false)), true)
+	check("only the selected counter moves", same_hex, 1)
+	check("the rest of the group stays on its anchor",
+		str(st.unit_state[str(first_ids[1])].get("hex", "")), first_anchor)
+	check("the group anchor does not move with the counter",
+		str(first_group.get("hex", "")), first_anchor)
+	check("the group counts one moved counter", st.setup_group_moved_units(first_group), 1)
+	check("the side counts one moved counter", st.setup_moved_units("german"), 1)
+
+	# A second counter can be selected and moved independently; this must not
+	# drag the first one along.
+	var second_unit := str(first_ids[1])
+	check("second counter selects", st.setup_select_unit(second_unit), true)
+	var second_target := ""
+	for hx in st.setup_candidates(-1, second_unit):
+		if str(hx) != first_anchor and str(hx) != move_target:
+			second_target = str(hx)
+			break
+	check("second counter has a different hex", second_target != "", true)
+	var second_result: Dictionary = st.setup_place_selected(second_target)
+	check("second setup counter moves", bool(second_result.get("ok", false)), true)
+	check("first counter keeps its own hex",
+		str(st.unit_state[first_unit].get("hex", "")), move_target)
+	check("second counter occupies its own hex",
+		str(st.unit_state[second_unit].get("hex", "")), second_target)
+	check("the group counts two moved counters", st.setup_group_moved_units(first_group), 2)
 	check("anchor placement was already complete", st.setup_placed_units, 316)
 
-	# Fill the rest deterministically, as the AI side and tests do. The already
-	# adjusted group is left alone; every other group is spread off its anchor.
+	# Fill the rest deterministically, as the AI side and tests do. The two
+	# adjusted counters are left alone; every other counter is spread off its
+	# anchor.
 	var auto_moved: int = st.setup_auto_all()
-	check("setup auto-fill moves the remaining anchored units", auto_moved, 316 - first_ids.size())
+	check("setup auto-fill moves the remaining anchored units", auto_moved, 316 - 2)
 	check("setup stage ends after both sides confirm", st.setup_active, false)
 	check("INS first phase after setup is air drop", st.phase_name(), "空降")
 

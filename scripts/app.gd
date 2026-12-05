@@ -240,6 +240,7 @@ func _ready() -> void:
 	panel.fire_pressed.connect(_resolve_barrage)
 	setup_panel.setup(state)
 	setup_panel.group_selected.connect(_on_setup_group)
+	setup_panel.unit_selected.connect(_on_setup_unit)
 	setup_panel.confirm_pressed.connect(_confirm_setup_side)
 	setup_panel.auto_pressed.connect(_auto_setup_side)
 	var start := _start_hex()
@@ -1211,8 +1212,8 @@ func _is_barrage_phase() -> bool:
 
 # ---------------------------------------------------------------- initial setup
 ## Set Up Notes: a tap is only meaningful when it lands on one of the limes
-## highlighted hexes. The whole group moves together; initial overstacking is
-## accepted by the scenario and sorted out in the movement phase.
+## highlighted hexes. Only the selected counter moves; the rest of the group
+## stays where it is. Initial overstacking is accepted by the scenario.
 func _on_setup_hex(hx: String) -> bool:
 	if state == null or not state.setup_active:
 		return false
@@ -1222,15 +1223,14 @@ func _on_setup_hex(hx: String) -> bool:
 		return true
 	var result: Dictionary = state.setup_place_selected(hx)
 	if bool(result.get("ok", false)):
-		_toast("初设%s：%s → %s（%d 单位）" % [
-			"改放" if bool(result.get("moved", false)) else "落位",
-			str(group.get("formation", "")), hx, int(result.get("placed", 0))])
+		_toast("初设调整：%s「%s」%s → %s" % [
+			str(group.get("formation", "")), str(result.get("unit_name", "")),
+			str(result.get("from", "")), hx])
 		_setup_focus_current()
 		_maybe_auto_setup_ai()
 		_refresh()
 	else:
-		if not state.setup_candidates().has(hx):
-			_toast(str(result.get("reason", "该格不可初设")))
+		_toast(str(result.get("reason", "该格不可初设")))
 	return true
 
 
@@ -1242,14 +1242,22 @@ func _on_setup_group(index: int) -> void:
 		_refresh()
 
 
+func _on_setup_unit(uid: String) -> void:
+	if state == null or not state.setup_active:
+		return
+	if state.setup_select_unit(uid):
+		_setup_focus_current()
+		_refresh()
+
+
 func _setup_focus_current() -> void:
 	if state == null:
 		return
-	var group: Dictionary = state.setup_selected_group()
-	if group.is_empty():
-		return
-	var focus := str(group.get("hex", ""))
+	var focus := state.setup_selected_unit_hex()
 	if focus == "":
+		var group: Dictionary = state.setup_selected_group()
+		if group.is_empty():
+			return
 		focus = str(group.get("anchor", ""))
 	if focus != "":
 		board.focus_hex(focus)
@@ -1261,7 +1269,7 @@ func _auto_setup_side() -> void:
 	var side := str(state.setup_side)
 	var n: int = state.setup_auto_side(side)
 	if n == 0:
-		_toast("没有需要自动散开的组")
+		_toast("没有仍在锚格的单位")
 	else:
 		_toast("已自动散开%s %d 个单位" % [state.side_name(side), n])
 	_refresh()
@@ -1974,9 +1982,9 @@ func _chip_style(bg: Color, border: Color) -> StyleBoxFlat:
 func _phase_chip_text() -> String:
 	if state.setup_active:
 		var side := state.side_name(state.setup_side)
-		var total := state.setup_group_count(state.setup_side)
-		var moved := state.setup_moved_groups(state.setup_side)
-		return "初设 · %s 已调 %d/%d" % [side, moved, total]
+		var total := state.setup_unit_count(state.setup_side)
+		var moved := state.setup_moved_units(state.setup_side)
+		return "初设 · %s 已调 %d/%d 单位" % [side, moved, total]
 	var side := state.side_name(state.active_side)
 	var phase := state.phase_name()
 	if phase.begins_with(side):
@@ -2092,13 +2100,13 @@ func _refresh() -> void:
 		end_button.disabled = state.game_over or _ai_running
 
 
-## The selected setup group's legal hexes as a lime wash. `GameState` owns the
+## The selected counter's legal hexes as a lime wash. `GameState` owns the
 ## actual candidate test; this only gives the board a render dictionary.
 func _setup_candidate_overlay() -> Dictionary:
 	var out := {}
 	if state == null or not state.setup_active:
 		return out
-	for hx in state.setup_candidates():
+	for hx in state.setup_candidates(-1, str(state.setup_selected_unit)):
 		out[str(hx)] = Color(0.58, 0.90, 0.32, 0.20)
 	return out
 
