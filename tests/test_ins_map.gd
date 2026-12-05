@@ -52,6 +52,7 @@ func _run() -> void:
 	check("INS setup starts with every group still at its anchor",
 		st.setup_remaining_groups("german"), 0)
 	check("INS setup has not moved any unit yet", st.setup_moved_units("german"), 0)
+	check("no counter is selected before opening a stack", str(st.setup_selected_unit), "")
 
 	var first_group: Dictionary = st.setup_selected_group()
 	check("a setup group is selected by default", first_group.is_empty(), false)
@@ -66,8 +67,10 @@ func _run() -> void:
 	check("all setup candidates stay inside w/i radius", outside, 0)
 	check("anchor is a setup candidate", first_candidates.has(first_anchor), true)
 	var first_ids: Array = first_group.get("unit_ids", [])
-	var first_unit := str(st.setup_selected_unit)
-	check("a group selects its first counter by default", first_unit, str(first_ids[0]))
+	var first_unit := str(first_ids[0])
+	check("a counter cannot be placed before it is selected",
+		bool(st.setup_place_selected(str(first_candidates[0])).get("ok", true)), false)
+	check("selecting a counter works", st.setup_select_unit(first_unit), true)
 	check("the selected counter has its own candidate set",
 		st.setup_candidates(-1, first_unit).size(), first_candidates.size())
 	var anchored := 0

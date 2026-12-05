@@ -109,6 +109,9 @@ var selected_hex := ""
 var selected_units: Array = []
 var selected_unit := ""
 var stack_expanded := false
+## During setup, double-clicking an anchor stack opens its counters. `true`
+## means the floating stack panel is showing the setup stack at `selected_hex`.
+var setup_stack_open := false
 var barrage_target := ""
 var barrage_candidates: Array = []
 var barrage_unit := ""
@@ -240,7 +243,6 @@ func _ready() -> void:
 	panel.fire_pressed.connect(_resolve_barrage)
 	setup_panel.setup(state)
 	setup_panel.group_selected.connect(_on_setup_group)
-	setup_panel.unit_selected.connect(_on_setup_unit)
 	setup_panel.confirm_pressed.connect(_confirm_setup_side)
 	setup_panel.auto_pressed.connect(_auto_setup_side)
 	var start := _start_hex()
@@ -1217,12 +1219,21 @@ func _is_barrage_phase() -> bool:
 func _on_setup_hex(hx: String) -> bool:
 	if state == null or not state.setup_active:
 		return false
+	if str(state.setup_selected_unit) == "":
+		_toast("先双击地图上的初设堆叠，选择要改放的单位")
+		return true
 	var group: Dictionary = state.setup_selected_group()
 	if group.is_empty():
 		_toast("先在左侧初设面板点一组")
 		return true
 	var result: Dictionary = state.setup_place_selected(hx)
 	if bool(result.get("ok", false)):
+		# The stack panel has served its purpose; keep the counter selected so
+		# another lime hex can be clicked immediately for a free reposition.
+		setup_stack_open = false
+		selected_hex = state.setup_selected_unit_hex()
+		selected_units = [str(state.setup_selected_unit)]
+		selected_unit = str(state.setup_selected_unit)
 		_toast("初设调整：%s「%s」%s → %s" % [
 			str(group.get("formation", "")), str(result.get("unit_name", "")),
 			str(result.get("from", "")), hx])
@@ -1237,17 +1248,46 @@ func _on_setup_hex(hx: String) -> bool:
 func _on_setup_group(index: int) -> void:
 	if state == null or not state.setup_active:
 		return
+	setup_stack_open = false
+	selected_hex = ""
+	selected_units.clear()
+	selected_unit = ""
 	if state.setup_select(index):
 		_setup_focus_current()
 		_refresh()
 
 
-func _on_setup_unit(uid: String) -> void:
+## Double-click on a setup stack opens its counters in the floating stack panel.
+## Only counters that belong to a `w/i N` setup group are listed; fixed-hex
+## garrison units cannot be moved during setup.
+func _open_setup_stack(hx: String) -> bool:
 	if state == null or not state.setup_active:
-		return
-	if state.setup_select_unit(uid):
-		_setup_focus_current()
-		_refresh()
+		return false
+	var ids: Array = []
+	for uid in state.hex_units_side(hx, state.setup_side):
+		var uid_s := str(uid)
+		if state.setup_group_index_for_unit(uid_s) >= 0:
+			ids.append(uid_s)
+	if ids.is_empty():
+		return false
+	var group_index: int = state.setup_group_index_for_unit(str(ids[0]))
+	if group_index < 0 or not state.setup_select(group_index):
+		return false
+	setup_stack_open = true
+	selected_hex = hx
+	selected_units = ids
+	selected_unit = ""
+	stack_expanded = true
+	_refresh()
+	return true
+
+
+func _position_setup_stack_panel() -> void:
+	var left: float = setup_panel.position.x + setup_panel.size.x + 8.0
+	if left <= 8.0:
+		left = 354.0
+	panel.position = Vector2(left, setup_panel.position.y)
+	panel.reset_size()
 
 
 func _setup_focus_current() -> void:
@@ -1266,6 +1306,9 @@ func _setup_focus_current() -> void:
 func _auto_setup_side() -> void:
 	if state == null or not state.setup_active:
 		return
+	setup_stack_open = false
+	selected_units.clear()
+	selected_unit = ""
 	var side := str(state.setup_side)
 	var n: int = state.setup_auto_side(side)
 	if n == 0:
@@ -1281,6 +1324,10 @@ func _confirm_setup_side() -> void:
 	if state.setup_remaining_groups(state.setup_side) > 0:
 		_toast("还有 %d 组没有落位" % state.setup_remaining_groups(state.setup_side))
 		return
+	setup_stack_open = false
+	selected_hex = ""
+	selected_units.clear()
+	selected_unit = ""
 	var side := str(state.setup_side)
 	state.setup_confirm_side()
 	if not state.setup_active:
@@ -1348,6 +1395,13 @@ func _on_hex_clicked(hx: String) -> void:
 
 func _on_hex_double_clicked(hx: String) -> void:
 	if state == null or state.game_over or _marching:
+		return
+	if state.setup_active:
+		# Double-click opens the setup stack; a single click on a lime hex places
+		# the selected counter. Empty candidate hexes still accept a double click.
+		if _open_setup_stack(hx):
+			return
+		_on_setup_hex(hx)
 		return
 	if _on_setup_hex(hx):
 		return
@@ -1489,6 +1543,16 @@ func _select_barrage_target(hx: String) -> void:
 
 
 func _on_panel_unit(uid: String) -> void:
+	if state != null and state.setup_active:
+		if not setup_stack_open:
+			return
+		if state.setup_select_unit(uid):
+			selected_unit = uid
+			board.selected_units = selected_units.duplicate()
+			board.selected_unit = uid
+			board.queue_redraw()
+			_refresh()
+		return
 	if barrage_target != "":
 		# Picking an artillery only arms it; the player fires with the button
 		# at the bottom of the panel (multi-artillery targets fire one by one).
@@ -1538,6 +1602,7 @@ func _on_action(action: String) -> void:
 		return
 	if action == "cancel":
 		_end_mode()
+		setup_stack_open = false
 		selected_hex = ""
 		selected_units.clear()
 		selected_unit = ""
@@ -1555,6 +1620,7 @@ func _undo() -> void:
 	if not state.undo():
 		return
 	_end_mode()
+	setup_stack_open = false
 	selected_hex = ""
 	selected_units.clear()
 	selected_unit = ""
@@ -2010,10 +2076,9 @@ func _refresh() -> void:
 	# DG'd a stack, a loss, a move or a supply check all land here first.
 	state.invalidate_zoc()
 	if state.setup_active:
-		# Set Up Notes: the board is a placement surface, not a unit selection.
-		selected_hex = ""
-		selected_units.clear()
-		selected_unit = ""
+		# Set Up Notes: the board is a placement surface. Keep the setup stack
+		# selection (`selected_hex` / `selected_units`) intact; the setup handlers
+		# clear it when a group card or the side changes.
 		selected_stacks.clear()
 		barrage_target = ""
 		board.clear_selection()
@@ -2058,10 +2123,21 @@ func _refresh() -> void:
 	board.overlay_zoc_alt = {} if state.setup_active else _zoc_overlay_alt()
 	board.overlay_supply = {} if state.setup_active else _supply_overlay()
 	board.setup_hexes = _setup_candidate_overlay() if state.setup_active else {}
-	board.selected_hex = "" if (barrage_target != "" or state.setup_active) else selected_hex
+	if state.setup_active:
+		if setup_stack_open:
+			board.selected_hex = selected_hex
+			board.selected_units = selected_units.duplicate()
+			board.selected_unit = selected_unit
+		else:
+			var setup_uid := str(state.setup_selected_unit)
+			board.selected_hex = state.setup_selected_unit_hex() if setup_uid != "" else ""
+			board.selected_units = [setup_uid] if setup_uid != "" else []
+			board.selected_unit = setup_uid
+	else:
+		board.selected_hex = "" if barrage_target != "" else selected_hex
+		board.selected_units = selected_units.duplicate()
+		board.selected_unit = selected_unit
 	board.selected_hexes = selected_stacks.duplicate()
-	board.selected_units = selected_units.duplicate()
-	board.selected_unit = selected_unit
 	board.target_hex = barrage_target
 	board.overrun_hexes = _overrun_targets.duplicate()
 	board.exploit_hexes = _exploit_ready_hexes()
@@ -2070,16 +2146,25 @@ func _refresh() -> void:
 	if setup_panel != null:
 		setup_panel.refresh()
 	if state.setup_active:
-		panel.visible = false
+		if setup_stack_open and selected_hex != "" and not selected_units.is_empty():
+			_position_setup_stack_panel()
+			panel.visible = true
+			panel.set_context(selected_hex, selected_units, selected_unit, true, 1)
+		else:
+			panel.visible = false
+			panel.position = Vector2(10, 52)
 	elif barrage_target != "":
 		panel.visible = true
+		panel.position = Vector2(10, 52)
 		panel.set_barrage_target(barrage_target, barrage_candidates, barrage_unit)
 	elif selected_hex != "" and not selected_units.is_empty():
 		panel.visible = true
+		panel.position = Vector2(10, 52)
 		panel.set_context(selected_hex, selected_units, selected_unit, stack_expanded,
 			selected_stacks.size() if selected_stacks.size() > 1 else 1)
 	else:
 		panel.visible = false
+		panel.position = Vector2(10, 52)
 	if _combat_previews.is_empty():
 		odds_label.text = ""
 		odds_pill.visible = false
@@ -2106,7 +2191,10 @@ func _setup_candidate_overlay() -> Dictionary:
 	var out := {}
 	if state == null or not state.setup_active:
 		return out
-	for hx in state.setup_candidates(-1, str(state.setup_selected_unit)):
+	var uid := str(state.setup_selected_unit)
+	if uid == "":
+		return out
+	for hx in state.setup_candidates(-1, uid):
 		out[str(hx)] = Color(0.58, 0.90, 0.32, 0.20)
 	return out
 

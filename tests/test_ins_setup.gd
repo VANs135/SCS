@@ -32,16 +32,14 @@ func _run() -> void:
 	var st = app.state
 
 	check("INS opens the setup panel", app.setup_panel.visible, true)
-	check("normal action panel is hidden during setup", app.panel.visible, false)
+	check("stack panel starts hidden during setup", app.panel.visible, false)
 	check("setup panel lists the German cards", app.setup_panel.list.get_child_count(), 38)
 	check("phase chip names setup and progress",
 		app.phase_chip_label.text.begins_with("初设 · 德军"), true)
-	check("board highlights the selected counter's radius",
-		app.board.setup_hexes.size(), st.setup_candidates(-1, str(st.setup_selected_unit)).size())
-	check("first group has seven radius-one candidates",
-		app.board.setup_hexes.size(), 7)
-	check("the unit picker lists the selected group's counters",
-		app.setup_panel.unit_picker.item_count, (st.setup_selected_group().get("unit_ids", []) as Array).size())
+	check("no counter is selected before opening a stack", str(st.setup_selected_unit), "")
+	check("no lime overlay before a counter is selected", app.board.setup_hexes.size(), 0)
+	check("setup hint asks for a stack double-click",
+		app.setup_panel.hint_label.text.contains("双击"), true)
 	check("all 385 units are on the map at anchor hexes", st.unit_state.size(), 385)
 	check("every German group is initially at its anchor",
 		st.setup_remaining_groups("german"), 0)
@@ -51,26 +49,33 @@ func _run() -> void:
 	check("end button names the German confirmation",
 		app.end_button.text.contains("确认德军初设"), true)
 
-	# Click another German card: the selection and the lime overlay must follow it.
-	var alt := -1
-	for g in st.setup_groups:
-		if str(g.get("side", "")) == "german" and int(g.get("index", -1)) != int(st.setup_selected):
-			alt = int(g.get("index", -1))
-			break
-	if alt >= 0:
-		app._on_setup_group(alt)
-		check("clicking a card selects that group", st.setup_selected, alt)
-		check("clicking a card refreshes the lime overlay",
-			app.board.setup_hexes.size(), st.setup_candidates(-1, str(st.setup_selected_unit)).size())
-		check("the unit picker follows the card",
-			app.setup_panel.unit_picker.item_count, (st.setup_selected_group().get("unit_ids", []) as Array).size())
-		await process_frame
-
-	# Click a highlighted hex away from the selected counter's current hex: only
-	# that counter moves. The rest of the group stays where it was.
+	# Double-click the first anchor stack. It opens beside the setup panel and
+	# lists counters; no counter is selected until a stack row is clicked.
 	var group: Dictionary = st.setup_selected_group()
 	var ids: Array = group.get("unit_ids", [])
-	var unit_id := str(st.setup_selected_unit)
+	var anchor := str(group.get("anchor", ""))
+	app._on_hex_double_clicked(anchor)
+	await process_frame
+	check("double-click opens the setup stack", app.panel.visible, true)
+	check("setup stack lists its counters", app.panel.unit_rows().size() >= ids.size(), true)
+	check("stack panel sits beside the setup panel",
+		app.panel.position.x > app.setup_panel.position.x, true)
+	check("opening the stack does not pick a counter", str(st.setup_selected_unit), "")
+
+	var unit_id := str(ids[0])
+	app._on_panel_unit(unit_id)
+	await process_frame
+	check("clicking a stack row selects its counter", str(st.setup_selected_unit), unit_id)
+	check("selected counter is marked in the stack panel",
+		app.panel.selected_unit, unit_id)
+	check("selecting a counter shows its lime radius",
+		app.board.setup_hexes.size(),
+		st.setup_candidates(-1, unit_id).size())
+	check("setup hint names the selected counter",
+		app.setup_panel.hint_label.text.contains("已选"), true)
+
+	# A lime-hex click moves only the selected counter, then keeps it selected so
+	# it can be repositioned again immediately.
 	var current: String = st.setup_selected_unit_hex()
 	var target := ""
 	for hx in st.setup_candidates(-1, unit_id):
@@ -89,25 +94,63 @@ func _run() -> void:
 		str(st.unit_state[unit_id].get("hex", "")), target)
 	check("setup selection stays on the adjusted counter",
 		str(st.setup_selected_unit), unit_id)
-	var others: Array = ids.filter(func(u): return str(u) != unit_id)
-	if not others.is_empty():
-		check("the rest of the group stays behind",
-			str(st.unit_state[str(others[0])].get("hex", "")), str(group.get("anchor", "")))
-		app._on_setup_unit(str(others[0]))
-		check("the panel can switch to another counter",
-			str(st.setup_selected_unit), str(others[0]))
-		check("switching counters refreshes the lime overlay",
-			app.board.setup_hexes.size(),
-			st.setup_candidates(-1, str(others[0])).size())
+	check("stack panel closes after placing", app.panel.visible, false)
+	check("selected counter keeps a lime radius for another move",
+		app.board.setup_hexes.size(), st.setup_candidates(-1, unit_id).size())
 	check("moved card is marked as adjusted", bool(group.get("moved", false)), true)
 	check("the German side counts one moved counter", st.setup_moved_units("german"), 1)
-	check("setup selection stays on the adjusted card",
-		st.setup_selected, int(group.get("index", -1)))
+
+	# Open the remaining anchor stack and move a second counter independently.
+	var others: Array = ids.filter(func(u): return str(u) != unit_id)
+	if not others.is_empty():
+		app._on_hex_double_clicked(anchor)
+		await process_frame
+		check("second stack opens", app.panel.visible, true)
+		var second_unit := str(others[0])
+		app._on_panel_unit(second_unit)
+		await process_frame
+		var second_target := ""
+		for hx in st.setup_candidates(-1, second_unit):
+			if str(hx) != anchor and str(hx) != target:
+				second_target = str(hx)
+				break
+		check("second counter has another legal hex", second_target != "", true)
+		app._on_hex_clicked(second_target)
+		await process_frame
+		check("second counter moves on its own",
+			str(st.unit_state[second_unit].get("hex", "")), second_target)
+		check("first counter keeps its own hex",
+			str(st.unit_state[unit_id].get("hex", "")), target)
+		check("the German side counts two moved counters", st.setup_moved_units("german"), 2)
+
+	# Clicking another group card clears the counter selection and the lime
+	# overlay; the next stack double-click starts a fresh unit choice.
+	var alt := -1
+	for g in st.setup_groups:
+		if str(g.get("side", "")) == "german" and int(g.get("index", -1)) != int(st.setup_selected):
+			alt = int(g.get("index", -1))
+			break
+	if alt >= 0:
+		app._on_setup_group(alt)
+		check("clicking a card selects that group", st.setup_selected, alt)
+		check("clicking a card clears the selected counter", str(st.setup_selected_unit), "")
+		check("clicking a card clears the lime overlay", app.board.setup_hexes.size(), 0)
+		var alt_group: Dictionary = st.setup_selected_group()
+		var alt_anchor := str(alt_group.get("anchor", ""))
+		app._on_hex_double_clicked(alt_anchor)
+		await process_frame
+		check("new group stack opens", app.panel.visible, true)
+		check("new group stack lists counters", app.panel.unit_rows().size() > 0, true)
+		var alt_ids: Array = alt_group.get("unit_ids", [])
+		app._on_panel_unit(str(alt_ids[0]))
+		await process_frame
+		check("new group counter selects", str(st.setup_selected_unit), str(alt_ids[0]))
 
 	app._auto_setup_side()
 	await process_frame
 	check("auto distributes every anchored German counter",
 		st.setup_moved_units("german"), st.setup_unit_count("german"))
+	check("auto closes the setup stack panel", app.panel.visible, false)
 	check("German confirm button turns on", app.end_button.disabled, false)
 	check("German confirm button names the side",
 		app.end_button.text.contains("确认德军初设"), true)
@@ -117,8 +160,8 @@ func _run() -> void:
 	check("confirm hands setup to the Allies", st.setup_side, "allied")
 	check("Allied cards are now listed", app.setup_panel.list.get_child_count(), 35)
 	check("Allied phase chip", app.phase_chip_label.text.begins_with("初设 · 盟军"), true)
-	check("Allied setup starts with a lime overlay",
-		app.board.setup_hexes.size(), st.setup_candidates(-1, str(st.setup_selected_unit)).size())
+	check("Allied setup starts without a counter selected", str(st.setup_selected_unit), "")
+	check("Allied setup starts without a lime overlay", app.board.setup_hexes.size(), 0)
 
 	app._auto_setup_side()
 	app._confirm_setup_side()

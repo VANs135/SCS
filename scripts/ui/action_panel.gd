@@ -314,10 +314,12 @@ func _rebuild() -> void:
 
 	if stack_groups > 1:
 		_header("%d 处堆叠" % stack_groups)
+	elif state != null and state.setup_active:
+		_header("初设堆叠 · %d" % selected_units.size())
 	else:
 		_header("堆叠 · %d" % selected_units.size())
 	for uid in selected_units:
-		_unit_row(uid, false, false)
+		_unit_row(uid, state != null and state.setup_active and str(uid) == selected_unit, false)
 	reset_size()
 
 

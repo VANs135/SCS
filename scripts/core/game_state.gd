@@ -511,7 +511,7 @@ func _prepare_setup() -> void:
 		setup_side = str(setup_groups[0].get("side", ""))
 	_setup_place_anchor_groups()
 	_setup_select_next()
-	_log("初设：%d 组、%d 个单位已落印刷锚格，%s 先布设；点组选单位后可在半径内改放。" % [
+	_log("初设：%d 组、%d 个单位已落印刷锚格，%s 先布设；双击堆叠选单位后可在半径内改放。" % [
 		setup_groups.size(), setup_placed_units, side_name(setup_side)])
 
 
@@ -649,12 +649,11 @@ func _setup_select_next() -> void:
 	for group in setup_groups:
 		if str(group.get("side", "")) == setup_side:
 			setup_selected = int(group.get("index", -1))
-			var ids: Array = group.get("unit_ids", [])
-			if not ids.is_empty():
-				setup_selected_unit = str(ids[0])
 			return
 
 
+## Select a group card. A unit is not chosen automatically: the player opens the
+## stack on the map and picks a counter there.
 func setup_select(index: int) -> bool:
 	if not setup_active or index < 0 or index >= setup_groups.size():
 		return false
@@ -662,10 +661,20 @@ func setup_select(index: int) -> bool:
 	if str(group.get("side", "")) != setup_side:
 		return false
 	setup_selected = index
-	var ids: Array = group.get("unit_ids", [])
-	if not ids.has(setup_selected_unit):
-		setup_selected_unit = str(ids[0]) if not ids.is_empty() else ""
+	setup_selected_unit = ""
 	return true
+
+
+## Index of the current side's setup group containing `uid`, or -1.
+func setup_group_index_for_unit(uid: String) -> int:
+	if uid == "":
+		return -1
+	for group in setup_groups:
+		if str(group.get("side", "")) != setup_side:
+			continue
+		if (group.get("unit_ids", []) as Array).has(uid):
+			return int(group.get("index", -1))
+	return -1
 
 
 ## Select one counter inside the current side's setup group. This is the unit
@@ -782,13 +791,9 @@ func setup_place_selected(hx: String) -> Dictionary:
 	if not setup_active:
 		return {"ok": false, "reason": "初设已结束"}
 	if setup_selected_unit == "":
-		var group := setup_selected_group()
-		if group.is_empty():
-			return {"ok": false, "reason": "请先在初设面板选择一组"}
-		var ids: Array = group.get("unit_ids", [])
-		if ids.is_empty():
-			return {"ok": false, "reason": "该组没有可放置单位"}
-		setup_selected_unit = str(ids[0])
+		return {"ok": false, "reason": "请先双击地图上的初设堆叠，选择要改放的单位"}
+	if setup_selected_group().is_empty():
+		return {"ok": false, "reason": "请先在初设面板选择一组"}
 	return setup_place_unit(setup_selected_unit, hx)
 
 

@@ -3,11 +3,9 @@ extends PanelContainer
 
 ## SCS Set Up Notes panel. Mirrors the Smolensk setup drawer: every `w/i N`
 ## group starts on its printed anchor hex, the current side's groups are listed,
-## and the map highlights the legal hexes for the selected counter. Counters are
-## moved one at a time, never as a whole group.
+## and double-clicking a stack on the board picks the counter to move.
 
 signal group_selected(index: int)
-signal unit_selected(uid: String)
 signal confirm_pressed
 signal auto_pressed
 
@@ -26,7 +24,6 @@ var hint_label: Label
 var count_label: Label
 var scroll: ScrollContainer
 var list: VBoxContainer
-var unit_picker: OptionButton
 var auto_button: Button
 var confirm_button: Button
 var _row_buttons: Dictionary = {}
@@ -99,14 +96,14 @@ func setup(game_state) -> void:
 	margin.add_child(body)
 	root.add_child(margin)
 
-	hint_label = _label("单位已在印刷锚格；点组 → 选单位 → 青柠格", 8, C_MUTED)
+	hint_label = _label("双击地图上的堆叠选单位 → 点青柠格改放", 8, C_MUTED)
 	body.add_child(hint_label)
-	var note := _label("每个单位单独改放；不改也可确认", 8, C_LIME.darkened(0.15))
+	var note := _label("初设可反复改放；不改也可确认", 8, C_LIME.darkened(0.15))
 	body.add_child(note)
 
 	scroll = ScrollContainer.new()
 	scroll.name = "初设列表"
-	scroll.custom_minimum_size = Vector2(0, 158)
+	scroll.custom_minimum_size = Vector2(0, 184)
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	body.add_child(scroll)
@@ -114,25 +111,6 @@ func setup(game_state) -> void:
 	list.add_theme_constant_override("separation", 2)
 	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(list)
-
-	var unit_row := HBoxContainer.new()
-	unit_row.add_theme_constant_override("separation", 5)
-	body.add_child(unit_row)
-	var unit_label := _label("单位", 8, C_MUTED)
-	unit_label.custom_minimum_size = Vector2(28, 0)
-	unit_row.add_child(unit_label)
-	unit_picker = OptionButton.new()
-	unit_picker.name = "初设单位选择"
-	unit_picker.custom_minimum_size = Vector2(0, 22)
-	unit_picker.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	unit_picker.add_theme_font_size_override("font_size", 8)
-	unit_picker.add_theme_color_override("font_color", C_TEXT)
-	unit_picker.add_theme_color_override("font_hover_color", C_AMBER)
-	unit_picker.add_theme_color_override("font_disabled_color", C_MUTED)
-	unit_row.add_child(unit_picker)
-	unit_picker.item_selected.connect(func(i):
-		if i >= 0:
-			unit_selected.emit(str(unit_picker.get_item_metadata(i))))
 
 	var footer := HBoxContainer.new()
 	footer.add_theme_constant_override("separation", 5)
@@ -166,11 +144,14 @@ func refresh() -> void:
 	var left: int = state.setup_remaining_groups(side)
 	count_label.text = "已调 %d/%d 单位" % [moved_units, total_units]
 	if left > 0:
-		hint_label.text = "%d 组锚格不可落，点组后选青柠格" % left
+		hint_label.text = "%d 组锚格不可落，双击堆叠后选青柠格" % left
 	else:
 		var selected_uid := str(state.setup_selected_unit)
-		var pick_count: int = state.setup_candidates(-1, selected_uid).size()
-		hint_label.text = "点组 → 选单位 → 青柠格改放（%d 格）" % pick_count
+		if selected_uid == "":
+			hint_label.text = "双击地图上的堆叠选单位 → 点青柠格改放"
+		else:
+			hint_label.text = "已选 %s；点青柠格改放（%d 格）" % [
+				state.unit_name(selected_uid), state.setup_candidates(-1, selected_uid).size()]
 	var keep_scroll := scroll.scroll_vertical
 	for c in list.get_children():
 		list.remove_child(c)
@@ -187,7 +168,7 @@ func refresh() -> void:
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		b.text = _row_text(group)
-		b.tooltip_text = "锚格 %s，半径 %d；已在锚格的组可点选后在地图青柠色格改放" % [
+		b.tooltip_text = "锚格 %s，半径 %d；双击地图上的堆叠选单位，再点青柠格改放" % [
 			str(group.get("anchor_label", group.get("anchor_raw", ""))), int(group.get("radius", 0))]
 		b.pressed.connect(func(): group_selected.emit(idx))
 		if idx == int(state.setup_selected):
@@ -206,32 +187,10 @@ func refresh() -> void:
 		var done := _label("本方没有 w/i N 初设组。", 8, C_MUTED)
 		list.add_child(done)
 	scroll.scroll_vertical = keep_scroll
-	_refresh_unit_picker()
 	auto_button.disabled = total == 0
 	confirm_button.disabled = left > 0
 	confirm_button.text = "确认%s初设  →" % state.side_name(side) if left == 0 \
 		else "还有 %d 组" % left
-
-
-func _refresh_unit_picker() -> void:
-	unit_picker.clear()
-	var group: Dictionary = state.setup_selected_group()
-	if group.is_empty():
-		unit_picker.disabled = true
-		return
-	var ids: Array = group.get("unit_ids", [])
-	var selected := str(state.setup_selected_unit)
-	var selected_index := -1
-	for i in ids.size():
-		var uid := str(ids[i])
-		unit_picker.add_item("%d/%d · %s" % [i + 1, ids.size(), state.unit_name(uid)])
-		unit_picker.set_item_metadata(i, uid)
-		unit_picker.set_item_tooltip(i, "%s · %s" % [uid, state.unit_name(uid)])
-		if uid == selected:
-			selected_index = i
-	unit_picker.disabled = ids.is_empty()
-	if selected_index >= 0:
-		unit_picker.select(selected_index)
 
 
 func _row_text(group: Dictionary) -> String:
