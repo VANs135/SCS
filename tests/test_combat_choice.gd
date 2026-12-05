@@ -56,7 +56,25 @@ func _run() -> void:
 	check("attacker side is queued second", app._csides[1], st.active_side)
 	check("choice panel shows current side",
 		app.choice_card.visible, app._csidx == 0 or app._csidx == 1)
+	# 结算卡/战果窗占屏时，左侧堆叠窗不该跟着一直显示；
+	# 只有玩家主动点别的堆叠才把它叫出来看一眼。
+	check("stack panel hides when choice begins", app.panel.visible, false)
+	var own_hx := ""
+	for uid in st.unit_state:
+		if st.unit_side(uid) == st.active_side and st.is_alive(uid):
+			own_hx = str(st.unit_state[uid]["hex"])
+			break
+	if own_hx != "":
+		app.choice_card.visible = true
+		app._select_hex(own_hx, false)
+		check("stack panel stays hidden while choice card shows", app.panel.visible, false)
+		app._peek_stack(own_hx)
+		check("peek opens the stack panel", app.panel.visible, true)
+		check("peek targets the clicked stack", app.selected_hex, own_hx)
+		check("peek keeps the choice card open", app.choice_card.visible, true)
+		app.choice_card.visible = false
 	app._close_choice()
+	check("closing choice drops the peek", app.panel.visible, false)
 
 	# 撤退落点：9.1b 必须离原格更远。
 	var dests: Array = st.retreat_destinations(defenders, target, 1)

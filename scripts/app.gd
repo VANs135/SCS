@@ -150,6 +150,8 @@ var _csteps := 0              # 本侧实际撤退格数
 var _cactive := ""            # 撤退面板里正在选落点的单位
 var _csel: Array = []         # 撤退时勾选的单位（多选取共同落点交集）
 var _cadv: Array = []
+## 战果结算期间临时“看一眼”的堆叠格：只有它能让左侧堆叠窗在结算流程中重新出现。
+var _peek_hex := ""
 var _reachable_all := {}
 var _marching := false
 ## Destination of the current march animation. A double-click can arrive while
@@ -1053,7 +1055,10 @@ func _build_result_card() -> void:
 	result_body = nodes["body"]
 	result_card.gui_input.connect(func(e: InputEvent) -> void:
 		if e is InputEventMouseButton and (e as InputEventMouseButton).pressed:
-			_hide_result_card())
+			_hide_result_card()
+			# 卡收掉后按当前选中恢复左栏，别让堆叠窗一直缺着。
+			if not _panel_blocked():
+				_refresh())
 	add_child(result_card)
 
 	result_timer = Timer.new()
@@ -1819,6 +1824,14 @@ func _on_hex_clicked(hx: String) -> void:
 		return
 	if _on_choice_hex(hx):
 		return
+	# 战果窗开着时，盘面只剩“看别的堆叠”这一种点击：只刷左侧堆叠窗，
+	# 不改结算流程，也不打断当前这一侧的选点。
+	if choice_card.visible:
+		_peek_stack(hx)
+		return
+	# 提示用的结算卡不该挡住盘面操作：点地图即视为收起它。
+	if result_card != null and result_card.visible:
+		_hide_result_card()
 	if _on_setup_hex(hx):
 		return
 	if _air_mode:
@@ -2007,7 +2020,7 @@ func _select_hex(hx: String, expand: bool, only_ids: Array = []) -> void:
 	board.target_hex = ""
 	board.clear_selection_highlights()
 	board.queue_redraw()
-	panel.visible = not selected_units.is_empty()
+	panel.visible = not selected_units.is_empty() and (_peek_hex != "" or not _panel_blocked())
 	_update_action_context()
 	_refresh()
 
@@ -2699,7 +2712,8 @@ func _refresh() -> void:
 		panel.visible = true
 		panel.position = Vector2(10, 52)
 		panel.set_barrage_target(barrage_target, barrage_candidates, barrage_unit)
-	elif selected_hex != "" and not selected_units.is_empty():
+	elif selected_hex != "" and not selected_units.is_empty() \
+			and (_peek_hex != "" or not _panel_blocked()):
 		panel.visible = true
 		panel.position = Vector2(10, 52)
 		panel.set_context(selected_hex, selected_units, selected_unit, stack_expanded,
@@ -2835,8 +2849,9 @@ func _show_result(title: String, d: Dictionary, kind: String) -> void:
 		_note(title + "失败", str(d.get("reason", "目标无效")))
 		return
 	if kind == "combat":
-		# 战斗走 06 结算卡：三方格 + 骰条 + 两行 CRT。
+		# 战斗走 06 结算卡：三方格 + 骰条 + 两行 CRT。堆叠窗此时重复，收起。
 		preview_card.visible = false
+		panel.visible = false
 		_show_combat_card(title, d)
 		return
 	var lines: Array = []
@@ -2938,7 +2953,9 @@ func _build_choice_card() -> void:
 
 
 func _start_choice(d: Dictionary) -> void:
-	# 战损窗还留着中间的结算卡，撤退/推进要读格子时再收起。
+	# 战果窗期间中间的 06 结算卡继续显示战果，只把重复的堆叠窗收起来。
+	_peek_hex = ""
+	panel.visible = false
 	_cd = d
 	_cplan = {}
 	_closs = {"def": {}, "atk": {}}
@@ -3097,6 +3114,8 @@ func _next_after_side() -> void:
 
 func _open_retreat(steps: int) -> void:
 	_hide_result_card()
+	_peek_hex = ""
+	panel.visible = false
 	_frame_choice_target(str(_cd.get("target", "")))
 	_cstage = "retreat"
 	_csteps = steps
@@ -3192,12 +3211,13 @@ func _on_choice_hex(hx: String) -> bool:
 
 func _open_advance() -> void:
 	_hide_result_card()
+	_peek_hex = ""
+	panel.visible = false
 	_frame_choice_target(str(_cd.get("target", "")))
 	_cstage = "advance"
 	var target := str(_cd["target"])
-	var attackers := _alive_ids(_cd.get("attacker_ids", []))
 	board.advance_hexes = []
-	for uid in attackers:
+	for uid in _alive_ids(_cd.get("attacker_ids", [])):
 		if HexGrid.distance(str(state.unit_state[uid]["hex"]), target) == 1:
 			board.advance_hexes.append(str(state.unit_state[uid]["hex"]))
 	board.queue_redraw()
@@ -3206,7 +3226,7 @@ func _open_advance() -> void:
 	choice_sub.text = "目标格已空出 · 选推进单位（10.0）"
 	_clear_list()
 	var near: Array = []
-	for uid in attackers:
+	for uid in _alive_ids(_cd.get("attacker_ids", [])):
 		if HexGrid.distance(str(state.unit_state[uid]["hex"]), target) == 1 \
 				and state.unit_state[uid]["hex"] != "":
 			near.append(uid)
@@ -3265,15 +3285,54 @@ func _commit_choice() -> void:
 
 
 func _after_choice() -> void:
+	_peek_hex = ""
 	_refresh()
 	_show_result("战斗", _cd, "combat")
 
 
 func _close_choice() -> void:
 	choice_card.visible = false
+	_peek_hex = ""
+	panel.visible = false
 	board.choice_hexes.clear()
 	board.advance_hexes.clear()
 	board.queue_redraw()
+
+
+## 结算卡 / 预判卡 / 战果窗已经把这些数字写在卡上，左侧堆叠窗再出现就是重复。
+## 只有玩家主动点别的堆叠（_peek_hex）时才允许它露出来。
+func _panel_blocked() -> bool:
+	if choice_card != null and choice_card.visible:
+		return true
+	if result_card != null and result_card.visible:
+		return true
+	return false
+
+
+## 战果窗开着时点别的堆叠：只把左侧窗切成那一摞的内容，不改结算状态，
+## 也不打断当前这一侧的选点（撤退环 / 推进勾选都保留）。
+func _peek_stack(hx: String) -> void:
+	if state == null:
+		return
+	var ids: Array = state.hex_units(hx)
+	var shown: Array = ids if _is_solo() else _own_ids(ids)
+	if shown.is_empty():
+		_peek_hex = ""
+		panel.visible = false
+		return
+	_peek_hex = hx
+	selected_hex = hx
+	selected_units = shown.duplicate()
+	selected_unit = _primary_unit(selected_units, "")
+	stack_expanded = selected_units.size() > 1
+	selected_stacks.clear()
+	board.selected_hex = hx
+	board.selected_units = selected_units.duplicate()
+	board.selected_unit = selected_unit
+	board.queue_redraw()
+	panel.visible = true
+	panel.position = Vector2(10, 52)
+	panel.set_context(hx, selected_units, selected_unit, stack_expanded, 1)
 
 
 func _clear_list() -> void:

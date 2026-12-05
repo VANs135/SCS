@@ -282,6 +282,8 @@ func _run() -> void:
 		check("enemy stack opens no card", app.panel.visible, false)
 		check("enemy stack selects no units", app.selected_units.size(), 0)
 		check("enemy hex stays a bare target", app.board.selected_hex, foe)
+		# 点地图会先收起桌上的结算卡，这里照同一入口语义先收卡再看堆。
+		app._hide_result_card()
 		app.game_mode = "SOLO"
 		app._select_hex(foe, true)
 		check("solo may inspect the other side", app.panel.visible, true)
