@@ -1322,7 +1322,7 @@ func _shift_text(shift: int) -> String:
 	return ""
 
 
-## 结果串翻成人话：A1 → 攻方翻 1；D1r2 → 守方翻 1 · 退 2；
+## 结果串翻成人话：A1 → 攻方损 1；D1r2 → 守方损 1 · 退 2；
 ## INS 可用 A1D1（双方都翻）或 D1r2d1（城市替代结果），统一交给规则层解析。
 func _result_hint(res: String, alternate: bool = false) -> String:
 	if res == "" or res == "-":
@@ -1350,9 +1350,9 @@ func _result_hint(res: String, alternate: bool = false) -> String:
 
 func _loss_phrase(side: String, loss: int, retreat: int) -> String:
 	if loss > 0 and retreat > 0:
-		return "%s翻 %d · 退 %d" % [side, loss, retreat]
+		return "%s损 %d · 退 %d" % [side, loss, retreat]
 	if loss > 0:
-		return "%s翻 %d" % [side, loss]
+		return "%s损 %d" % [side, loss]
 	if retreat > 0:
 		return "%s退 %d" % [side, retreat]
 	return "%s无损失" % side
@@ -3375,8 +3375,9 @@ func _is_human_side(side: String) -> bool:
 	return true
 
 
-## 结算卡里那句“怎么算”：守方先、攻方后，损失按 8.0a/b 先均摊再由玩家分配，
+## 结算卡里那句“怎么算”：损失按 8.0a/b 先均摊再由玩家分配，
 ## 撤退按 9.1a 由拥有者选落点（9.2 可改判损失）。
+## 先后顺序由窗口的实际交互体现，底注不再另写字。
 func _settle_hint(d: Dictionary) -> String:
 	var dl := int(d.get("def_loss", 0))
 	var dr := int(d.get("def_retreat", 0))
@@ -3384,13 +3385,13 @@ func _settle_hint(d: Dictionary) -> String:
 	var ar := int(d.get("atk_retreat", 0))
 	if dl == 0 and dr == 0 and al == 0 and ar == 0:
 		return ""
-	var dp := "翻 %d · 退 %d" % [dl, dr] if dl > 0 or dr > 0 else ""
-	var ap := "翻 %d · 退 %d" % [al, ar] if al > 0 or ar > 0 else ""
+	var dp := "损 %d · 退 %d" % [dl, dr] if dl > 0 or dr > 0 else ""
+	var ap := "损 %d · 退 %d" % [al, ar] if al > 0 or ar > 0 else ""
 	if dp != "" and ap != "":
-		return "守方先 %s；攻方后 %s（损失与落点各方自选）" % [dp, ap]
+		return "守方%s · 攻方%s" % [dp, ap]
 	if dp != "":
-		return "守方 %s（损失与落点由守方选）" % dp
-	return "攻方 %s（损失与落点由攻方选）" % ap
+		return "守方%s" % dp
+	return "攻方%s" % ap
 
 
 ## 撤退/推进要在地图上点格，把目标格从右侧面板底下挪到画面中间偏左。
