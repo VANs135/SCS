@@ -82,13 +82,40 @@ var _last_phase := -1
 ## 战斗/炮击结果走盘面上方的小卡片，不再开整屏模态框。
 var result_card: PanelContainer
 var result_title: Label
+var result_sub: Label
+var result_combat: VBoxContainer
 var result_stats: HBoxContainer
 var result_atk: Label
+var result_atk_cap: Label
+var result_odds: Label
+var result_odds_cap: Label
 var result_def: Label
+var result_def_cap: Label
 var result_body: RichTextLabel
 var result_dice: HBoxContainer
+var result_combat_dice: HBoxContainer
+var result_dice_sum: Label
+var result_result: Label
+var result_result_hint: Label
+var result_crt_head: Label
+var result_crt_grid: GridContainer
+var result_crt_note: Label
 var result_timer: Timer
 var result_card_tween: Tween
+## 08 战斗预判卡：选中目标时贴右侧，和 06 结算卡同一套版式。
+var preview_card: PanelContainer
+var preview_title: Label
+var preview_sub: Label
+var preview_combat: VBoxContainer
+var preview_atk: Label
+var preview_atk_cap: Label
+var preview_odds: Label
+var preview_odds_cap: Label
+var preview_def: Label
+var preview_def_cap: Label
+var preview_crt_head: Label
+var preview_crt_grid: GridContainer
+var preview_crt_note: Label
 
 ## 空袭芯片/模式条用双方自己的飞机贴图，不再画 ✈ 符号。
 var air_icon: TextureRect
@@ -101,6 +128,11 @@ var turn_markers: Dictionary = {}
 var selected_stacks: Array = []
 var _reachable_all := {}
 var _marching := false
+## Destination of the current march animation. A double-click can arrive while
+## the first click is still animating; remember the target so the second click
+## can turn the move into "arrive and stop" instead of being dropped.
+var _march_dest := ""
+var _stop_after_march := false
 
 var mode := "normal"          # normal | move | combat | overrun | air | barrage_target
 var selected_hex := ""
@@ -970,73 +1002,277 @@ func _build_dialog() -> void:
 	v.add_child(ok)
 
 
-## 结果卡：地图中上方的一块小面板，标题 + 几行数字 + 骰子，自己淡出。
+## 结果卡：盘面上方的小卡。战斗走「三方格 + 骰条 + 两行 CRT」，其余提示仍用文本行。
 func _build_result_card() -> void:
-	result_card = PanelContainer.new()
-	result_card.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
-	result_card.visible = false
-	result_card.mouse_filter = Control.MOUSE_FILTER_STOP
-	var st := _style(Color(0.078, 0.064, 0.048, 0.97), Color(0.62, 0.47, 0.22, 1.0), 7)
-	st.content_margin_left = 11
-	st.content_margin_right = 11
-	st.content_margin_top = 6
-	st.content_margin_bottom = 8
-	st.shadow_color = Color(0, 0, 0, 0.5)
-	st.shadow_size = 12
-	result_card.add_theme_stylebox_override("panel", st)
+	var nodes := _make_combat_card(300.0, true, true)
+	result_card = nodes["card"]
+	result_title = nodes["title"]
+	result_sub = nodes["sub"]
+	result_combat = nodes["combat"]
+	result_stats = nodes["stats"]
+	result_atk = nodes["atk"]
+	result_atk_cap = nodes["atk_cap"]
+	result_odds = nodes["odds"]
+	result_odds_cap = nodes["odds_cap"]
+	result_def = nodes["def"]
+	result_def_cap = nodes["def_cap"]
+	result_dice = nodes["dice"]
+	result_combat_dice = nodes["combat_dice"]
+	result_dice_sum = nodes["dice_sum"]
+	result_result = nodes["result"]
+	result_result_hint = nodes["result_hint"]
+	result_crt_head = nodes["crt_head"]
+	result_crt_grid = nodes["crt_grid"]
+	result_crt_note = nodes["crt_note"]
+	result_body = nodes["body"]
 	result_card.gui_input.connect(func(e: InputEvent) -> void:
 		if e is InputEventMouseButton and (e as InputEventMouseButton).pressed:
 			_hide_result_card())
 	add_child(result_card)
-
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 4)
-	v.custom_minimum_size = Vector2(292, 0)
-	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	result_card.add_child(v)
-
-	var head := HBoxContainer.new()
-	head.add_theme_constant_override("separation", 8)
-	head.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	v.add_child(head)
-	result_title = _label("", 11, Color(0.85, 0.64, 0.29))
-	result_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	head.add_child(result_title)
-	result_dice = HBoxContainer.new()
-	result_dice.add_theme_constant_override("separation", 4)
-	result_dice.alignment = BoxContainer.ALIGNMENT_END
-	result_dice.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	head.add_child(result_dice)
-
-	# 战斗时把双方攻防总值各列一边，炮击/空袭时隐藏。
-	result_stats = HBoxContainer.new()
-	result_stats.add_theme_constant_override("separation", 10)
-	result_stats.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	result_stats.visible = false
-	v.add_child(result_stats)
-	result_atk = _label("", 9, Color(0.93, 0.72, 0.36))
-	result_atk.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	result_stats.add_child(result_atk)
-	result_def = _label("", 9, Color(0.70, 0.76, 0.62))
-	result_def.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	result_def.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	result_stats.add_child(result_def)
-
-	result_body = RichTextLabel.new()
-	result_body.bbcode_enabled = false
-	result_body.fit_content = true
-	result_body.scroll_active = false
-	result_body.custom_minimum_size = Vector2(318, 0)
-	result_body.add_theme_font_size_override("normal_font_size", 10)
-	result_body.add_theme_color_override("default_color", Color(0.90, 0.86, 0.78))
-	result_body.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	v.add_child(result_body)
 
 	result_timer = Timer.new()
 	result_timer.one_shot = true
 	result_timer.wait_time = 3.6
 	result_timer.timeout.connect(_hide_result_card)
 	add_child(result_timer)
+
+	# 08 预判卡：选中目标时贴在右侧，投骰结算后让位给 06 结果卡。
+	var pv := _make_combat_card(320.0, false, false)
+	preview_card = pv["card"]
+	preview_title = pv["title"]
+	preview_sub = pv["sub"]
+	preview_combat = pv["combat"]
+	preview_atk = pv["atk"]
+	preview_atk_cap = pv["atk_cap"]
+	preview_odds = pv["odds"]
+	preview_odds_cap = pv["odds_cap"]
+	preview_def = pv["def"]
+	preview_def_cap = pv["def_cap"]
+	preview_crt_grid = pv["crt_grid"]
+	preview_crt_head = pv["crt_head"]
+	preview_crt_note = pv["crt_note"]
+	add_child(preview_card)
+
+
+## 一张战斗卡骨架：标题行 + 三方格（攻/战力比/守）+ 两行 CRT。
+## with_dice 为 true 时多一条「2d6 → 结果」条，给 06 结算卡用。
+func _make_combat_card(width: float, with_dice: bool, click_hide: bool) -> Dictionary:
+	var card := PanelContainer.new()
+	card.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
+	card.visible = false
+	card.mouse_filter = Control.MOUSE_FILTER_STOP if click_hide else Control.MOUSE_FILTER_IGNORE
+	var st := _style(Color(0.098, 0.086, 0.075, 0.98), Color(0.60, 0.46, 0.24, 1.0), 8)
+	st.content_margin_left = 11
+	st.content_margin_right = 11
+	st.content_margin_top = 8
+	st.content_margin_bottom = 8
+	st.shadow_color = Color(0, 0, 0, 0.45)
+	st.shadow_size = 12
+	card.add_theme_stylebox_override("panel", st)
+
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 5)
+	v.custom_minimum_size = Vector2(width - 22.0, 0)
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card.add_child(v)
+
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 8)
+	head.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(head)
+	var titles := VBoxContainer.new()
+	titles.add_theme_constant_override("separation", 0)
+	titles.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	titles.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	head.add_child(titles)
+	var title := _label("", 17, Color(0.96, 0.94, 0.89))
+	titles.add_child(title)
+	var sub := _label("", 8, Color(0.60, 0.56, 0.50))
+	titles.add_child(sub)
+	var dice := HBoxContainer.new()
+	dice.add_theme_constant_override("separation", 3)
+	dice.alignment = BoxContainer.ALIGNMENT_END
+	dice.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	head.add_child(dice)
+
+	var combat := VBoxContainer.new()
+	combat.add_theme_constant_override("separation", 5)
+	combat.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	combat.visible = false
+	v.add_child(combat)
+
+	var stats := HBoxContainer.new()
+	stats.add_theme_constant_override("separation", 5)
+	stats.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	combat.add_child(stats)
+	var atk_box := _stat_box(Color(0.93, 0.72, 0.36), false, 84.0)
+	var odds_box := _stat_box(Color(0.95, 0.92, 0.86), true, 92.0)
+	var def_box := _stat_box(Color(0.76, 0.82, 0.60), false, 84.0)
+	for b in [atk_box, odds_box, def_box]:
+		stats.add_child(b["node"])
+
+	var combat_dice := HBoxContainer.new()
+	combat_dice.add_theme_constant_override("separation", 3)
+	combat_dice.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var dice_sum := _label("", 10, Color(0.90, 0.86, 0.78))
+	var result := _label("", 16, Color(0.95, 0.72, 0.36))
+	var result_hint := _label("", 8, Color(0.60, 0.56, 0.50))
+	if with_dice:
+		var strip := PanelContainer.new()
+		strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var ss := _style(Color(0.125, 0.114, 0.102, 1.0), Color(0.216, 0.192, 0.157, 1.0), 5)
+		ss.content_margin_left = 8
+		ss.content_margin_right = 8
+		ss.content_margin_top = 6
+		ss.content_margin_bottom = 6
+		strip.add_theme_stylebox_override("panel", ss)
+		combat.add_child(strip)
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 5)
+		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		strip.add_child(row)
+		row.add_child(_label("2d6", 8, Color(0.60, 0.56, 0.50)))
+		row.add_child(combat_dice)
+		row.add_child(dice_sum)
+		var gap := Control.new()
+		gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_child(gap)
+		row.add_child(result)
+		row.add_child(result_hint)
+
+	var crt_head := _label("", 8, Color(0.58, 0.54, 0.48))
+	combat.add_child(crt_head)
+	var crt_grid := GridContainer.new()
+	crt_grid.columns = 1
+	crt_grid.add_theme_constant_override("h_separation", 3)
+	crt_grid.add_theme_constant_override("v_separation", 3)
+	crt_grid.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	combat.add_child(crt_grid)
+	var crt_note := _label("", 8, Color(0.50, 0.47, 0.42))
+	combat.add_child(crt_note)
+
+	var body := RichTextLabel.new()
+	body.bbcode_enabled = false
+	body.fit_content = true
+	body.scroll_active = false
+	body.custom_minimum_size = Vector2(width - 22.0, 0)
+	body.add_theme_font_size_override("normal_font_size", 10)
+	body.add_theme_color_override("default_color", Color(0.90, 0.86, 0.78))
+	body.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(body)
+
+	return {
+		"card": card, "title": title, "sub": sub, "combat": combat, "stats": stats,
+		"atk": atk_box["value"], "atk_cap": atk_box["cap"],
+		"odds": odds_box["value"], "odds_cap": odds_box["cap"],
+		"def": def_box["value"], "def_cap": def_box["cap"],
+		"dice": dice, "combat_dice": combat_dice, "dice_sum": dice_sum,
+		"result": result, "result_hint": result_hint,
+		"crt_head": crt_head, "crt_grid": crt_grid, "crt_note": crt_note, "body": body,
+	}
+
+
+## 三方格里的一格：小标（攻方 · 德军）/ 大字（1.5）/ 尾标（战力）。
+func _stat_box(value_color: Color, centered: bool, min_w: float) -> Dictionary:
+	var p := PanelContainer.new()
+	p.custom_minimum_size = Vector2(min_w, 0)
+	p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var s := _style(Color(0.153, 0.137, 0.122, 1.0), Color(0.235, 0.204, 0.165, 1.0), 5)
+	s.content_margin_left = 8
+	s.content_margin_right = 8
+	s.content_margin_top = 4
+	s.content_margin_bottom = 4
+	p.add_theme_stylebox_override("panel", s)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 0)
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	p.add_child(v)
+	var cap := _label("", 8, Color(0.62, 0.58, 0.52))
+	var value := _label("", 16, value_color)
+	var tag := _label("", 8, Color(0.50, 0.47, 0.42))
+	for l in [cap, value, tag]:
+		if centered:
+			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		v.add_child(l)
+	return {"node": p, "cap": cap, "value": value, "tag": tag}
+
+
+## 两行 CRT：上行是 2d6 骰段，下行是该段对应结果；roll 落在哪段就高亮哪一列。
+func _fill_crt(grid: GridContainer, spans: Array, roll: int) -> void:
+	for c in grid.get_children():
+		grid.remove_child(c)
+		c.queue_free()
+	var n := maxi(spans.size(), 1)
+	grid.columns = n
+	for span in spans:
+		var from_roll := int((span as Dictionary)["from"])
+		var to_roll := int((span as Dictionary)["to"])
+		var hot := roll > 0 and roll >= from_roll and roll <= to_roll
+		var text := ("%d" % from_roll) if from_roll == to_roll else ("%d-%d" % [from_roll, to_roll])
+		grid.add_child(_crt_cell(text, 8, Color(0.66, 0.62, 0.56), hot, 17.0))
+	for span in spans:
+		var from_roll := int((span as Dictionary)["from"])
+		var to_roll := int((span as Dictionary)["to"])
+		var hot := roll > 0 and roll >= from_roll and roll <= to_roll
+		var res := str((span as Dictionary)["result"])
+		var color := Color(0.95, 0.72, 0.36) if hot else Color(0.88, 0.84, 0.76)
+		if res == "-":
+			color = Color(0.70, 0.66, 0.60)
+		grid.add_child(_crt_cell(res, 10, color, hot, 22.0))
+
+
+func _crt_cell(text_value: String, size: int, color: Color, hot: bool, height: float) -> PanelContainer:
+	var p := PanelContainer.new()
+	p.custom_minimum_size = Vector2(0, height)
+	p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var bg := Color(0.192, 0.173, 0.153, 1.0) if not hot else Color(0.230, 0.184, 0.114, 1.0)
+	var border := Color(0.255, 0.227, 0.192, 1.0) if not hot else Color(0.85, 0.64, 0.29, 1.0)
+	var s := _style(bg, border, 4)
+	s.content_margin_left = 2
+	s.content_margin_right = 2
+	s.content_margin_top = 1
+	s.content_margin_bottom = 1
+	p.add_theme_stylebox_override("panel", s)
+	var l := _label(text_value, size, color)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	p.add_child(l)
+	return p
+
+
+## 地形左移/右移的短标签；负数是往左移（CRT 上更靠近 1:3，对攻方不利）。
+func _shift_text(shift: int) -> String:
+	if shift < 0:
+		return " · 左移 %d" % absi(shift)
+	if shift > 0:
+		return " · 右移 %d" % shift
+	return ""
+
+
+## 结果串翻成人话：A1 → 攻方翻 1；D1r2 → 守方翻 1 · 退 2。
+func _result_hint(res: String) -> String:
+	if res == "" or res == "-":
+		return "无损失"
+	var who := res.substr(0, 1)
+	var rest := res.substr(1)
+	var loss := 0
+	var retreat := 0
+	if rest.find("r") >= 0:
+		var parts := rest.split("r")
+		loss = int(parts[0]) if parts[0] != "" else 0
+		retreat = int(parts[1]) if parts.size() > 1 and parts[1] != "" else 0
+	else:
+		loss = int(rest) if rest != "" else 0
+	var side := "攻方" if who == "A" else "守方"
+	if loss > 0 and retreat > 0:
+		return "%s翻 %d · 退 %d" % [side, loss, retreat]
+	if loss > 0:
+		return "%s翻 %d" % [side, loss]
+	if retreat > 0:
+		return "%s退 %d" % [side, retreat]
+	return "%s无损失" % side
 
 
 func _hide_result_card() -> void:
@@ -1051,12 +1287,17 @@ func _place_result_card() -> void:
 	result_card.position = Vector2(maxf(10.0, (size.x - result_card.size.x) * 0.5), 44.0)
 
 
-## 结果卡：骰子先滚，正文随后淡入。dice 里是每个骰子的最终点数。
+## 普通提示卡：标题 + 几行文本，仍然是原来的小卡，骰子列在标题右侧。
 func _show_result_card(title: String, lines: Array, dice: Array, hold := 3.6) -> void:
 	for c in result_dice.get_children():
 		result_dice.remove_child(c)
 		c.queue_free()
+	result_dice.visible = true
 	result_title.text = title
+	result_sub.text = ""
+	result_combat.visible = false
+	result_stats.visible = false
+	result_body.visible = true
 	result_body.text = "\n".join(PackedStringArray(lines))
 	result_card.visible = true
 	_place_result_card()
@@ -1070,12 +1311,103 @@ func _show_result_card(title: String, lines: Array, dice: Array, hold := 3.6) ->
 	reveal.tween_interval(0.28 + 0.06 * float(dice.size()))
 	reveal.tween_property(result_body, "modulate:a", 1.0, 0.16)
 	for i in dice.size():
-		var die := DieFace.new(26.0)
+		var die := DieFace.new(20.0)
 		result_dice.add_child(die)
 		die.roll(int(dice[i]), 0.40 + 0.05 * float(i), 0.04 * float(i))
 	result_timer.wait_time = maxf(1.0, hold)
 	result_timer.start()
 	_place_result_card()
+
+
+## 06 战斗结算卡：三方格 + 骰条 + 两行 CRT；投出的那一段高亮。
+func _show_combat_card(title: String, d: Dictionary) -> void:
+	var atk := float(d.get("attack", 0.0))
+	var def := float(d.get("defense", 0.0))
+	var atk_side := state.active_side
+	var shift := int(d.get("shift", 0))
+	var col := int(d.get("column", -1))
+	var roll := int(d.get("roll", 0))
+	var res := str(d.get("result", ""))
+	result_title.text = "突击结算" if title == "突击" else "战斗结算"
+	result_sub.text = "COMBAT RESOLUTION · 第 %d 回合 · %s" % [state.turn, str(d.get("target", ""))]
+	result_atk_cap.text = "攻方 · %s" % state.side_name(atk_side)
+	result_atk.text = "%.1f" % atk
+	result_odds_cap.text = "战力比" + _shift_text(shift)
+	# 大字写左移之后实际查表用的那一列，和下面两行 CRT 保持一致。
+	var col_name := state.column_name(col)
+	result_odds.text = col_name if col_name != "" else str(d.get("odds", ""))
+	result_def_cap.text = "守方 · %s" % state.side_name(state.other_side(atk_side))
+	result_def.text = "%.1f" % def
+	result_crt_head.text = "可能结果 · %s CRT" % str(state.work.get("nameZh", "本作"))
+	result_crt_note.text = "上行 2d6 · 下行对应结果"
+	_fill_crt(result_crt_grid, state.combat_outcome_spans(col), roll)
+
+	for c in result_combat_dice.get_children():
+		result_combat_dice.remove_child(c)
+		c.queue_free()
+	if roll > 0:
+		var rolled := _split_2d6(roll)
+		result_dice_sum.text = "= %d" % roll
+		for i in rolled.size():
+			var die := DieFace.new(19.0)
+			result_combat_dice.add_child(die)
+			die.roll(int(rolled[i]), 0.24 + 0.05 * float(i), 0.03 * float(i))
+	else:
+		result_dice_sum.text = "自动"
+	result_result.text = res if res != "" else "—"
+	result_result_hint.text = _result_hint(res)
+
+	result_dice.visible = false
+	result_combat.visible = true
+	result_stats.visible = true
+	result_body.visible = false
+	result_card.visible = true
+	_place_result_card()
+	result_card.modulate.a = 0.0
+	if result_card_tween != null and result_card_tween.is_valid():
+		result_card_tween.kill()
+	result_card_tween = create_tween()
+	result_card_tween.tween_property(result_card, "modulate:a", 1.0, 0.10)
+	result_timer.wait_time = 3.6
+	result_timer.start()
+	_place_result_card()
+
+
+## 08 预判卡：选目标阶段贴在右侧，只列战力比与整列结果，没有骰点高亮。
+func _update_preview_card() -> void:
+	if preview_card == null:
+		return
+	if _combat_previews.is_empty():
+		preview_card.visible = false
+		return
+	var hx := ""
+	for k in _combat_previews.keys():
+		hx = str(k)
+		break
+	var pv: Dictionary = _combat_previews[hx]
+	var atk_side := state.active_side
+	var shift := int(pv.get("shift", 0))
+	preview_title.text = "战斗预判"
+	preview_sub.text = "COMBAT PREVIEW · 第 %d 回合 · %s" % [state.turn, hx]
+	preview_atk_cap.text = "攻方 · %s" % state.side_name(atk_side)
+	preview_atk.text = "%.1f" % float(pv.get("attack", 0.0))
+	preview_odds_cap.text = "战力比" + _shift_text(shift)
+	# 预判返回的是未左移的基列，这里先叠上地形位移再看表。
+	var base_col := int(pv.get("column", -1))
+	var eff_col := base_col
+	if base_col >= 0:
+		eff_col = clampi(base_col + shift, -1, 6)
+	var eff_name := state.column_name(eff_col)
+	preview_odds.text = eff_name if eff_name != "" else str(pv.get("odds", ""))
+	preview_def_cap.text = "守方 · %s" % state.side_name(state.other_side(atk_side))
+	preview_def.text = "%.1f" % float(pv.get("defense", 0.0))
+	preview_crt_head.text = "可能结果 · %s CRT" % str(state.work.get("nameZh", "本作"))
+	preview_crt_note.text = "未投骰 · 2d6 · 挑好目标后按 06 结算"
+	_fill_crt(preview_crt_grid, state.combat_outcome_spans(eff_col), 0)
+	preview_combat.visible = true
+	preview_card.visible = true
+	preview_card.reset_size()
+	preview_card.position = Vector2(maxf(10.0, size.x - preview_card.size.x - 14.0), 52.0)
 
 
 func _load_texture(path: String, max_dim: int = 0) -> Texture2D:
@@ -1403,7 +1735,13 @@ func _on_unit_air_dropped(_uid: String, hx: String) -> void:
 
 
 func _on_hex_double_clicked(hx: String) -> void:
-	if state == null or state.game_over or _marching:
+	if state == null or state.game_over:
+		return
+	if _marching:
+		# The first click of a double-click already started the march. Mark the
+		# matching destination so `_walk_to` stops after landing.
+		if hx == _march_dest:
+			_stop_after_march = true
 		return
 	if state.setup_active:
 		# Double-click opens the setup stack; a single click on a lime hex places
@@ -1423,13 +1761,27 @@ func _on_hex_double_clicked(hx: String) -> void:
 	if _is_barrage_phase() and _enemy_at(hx):
 		_select_barrage_target(hx)
 		return
-	# 移动 / 扩张阶段：双击可达格 → 逐格走过去。
+	# 移动 / 扩张阶段：双击可达格 → 逐格走过去并结束移动。
 	if selected_unit != "" and state.unit_side(selected_unit) == state.active_side \
-			and (state.phase == GameState.Phase.MOVEMENT or state.phase == GameState.Phase.EXPLOITATION) \
-			and _reachable_all.has(hx) and hx != selected_hex:
-		_march_to(hx)
-		return
+			and (state.phase == GameState.Phase.MOVEMENT or state.phase == GameState.Phase.EXPLOITATION):
+		if hx != selected_hex and _reachable_all.has(hx):
+			_march_to(hx)
+			return
+		# A desktop double-click emits a single click first. If that click already
+		# moved the counter onto the target, the second click lands on the current
+		# hex; treat it as "arrived, end movement" instead of re-selecting the
+		# stack and leaving the move open.
+		if hx == selected_hex and _has_moved_this_phase():
+			_stop_move()
+			return
 	_select_hex(hx, true)
+
+
+func _has_moved_this_phase() -> bool:
+	for uid in _selected_ids():
+		if float(state.unit_state.get(uid, {}).get("mp_spent", 0.0)) > 0.01:
+			return true
+	return false
 
 
 func _on_air_chip_input(event: InputEvent) -> void:
@@ -1498,7 +1850,7 @@ func _primary_unit(ids: Array, preferred: String = "") -> String:
 	return str(sorted[0])
 
 
-func _select_hex(hx: String, expand: bool) -> void:
+func _select_hex(hx: String, expand: bool, only_ids: Array = []) -> void:
 	_air_mode = false
 	_air_targets.clear()
 	_combat_previews.clear()
@@ -1509,9 +1861,20 @@ func _select_hex(hx: String, expand: bool) -> void:
 	selected_stacks.clear()
 	var ids: Array = state.hex_units(hx)
 	var shown: Array = ids if _is_solo() else _own_ids(ids)
+	# A moving counter keeps its own selection even when it stops on a friendly
+	# stack. Expanding to the whole destination stack would hide its remaining MP
+	# behind an immobile neighbour and end the move by accident.
+	if not only_ids.is_empty():
+		var keep := {}
+		for uid in only_ids:
+			keep[str(uid)] = true
+		shown = shown.filter(func(uid): return keep.has(str(uid)))
 	selected_hex = hx
 	selected_units = shown.duplicate()
-	selected_unit = _primary_unit(selected_units, selected_unit if shown.has(selected_unit) else "")
+	var preferred := selected_unit if shown.has(selected_unit) else ""
+	if preferred == "" and not only_ids.is_empty() and shown.has(str(only_ids[0])):
+		preferred = str(only_ids[0])
+	selected_unit = _primary_unit(selected_units, preferred)
 	stack_expanded = expand and selected_units.size() > 1
 	board.selected_hex = hx
 	board.selected_hexes.clear()
@@ -1696,8 +2059,9 @@ func _update_action_context() -> void:
 		var reach: Dictionary = state.reachable_stack(ids) if ids.size() > 1 else state.reachable(selected_unit)
 		_reachable_all = reach.duplicate()
 		board.range_hexes = reach.duplicate()
-		# 整片可达范围已经在盘上淡填并圈了外轮廓，这里不再给相邻格叠色，
-		# 否则会让人以为只有挨着的一圈能点。
+		# 整片可达范围只铺淡绿，不再给相邻格叠色或画黄色外框；选中环也转绿，
+		# 免得移动状态下还留着黄色框。
+		board.selection_color = BoardView.MOVE_SELECT_COLOR
 		for nb in HexGrid.neighbors(origin):
 			if reach.has(nb):
 				_movement_targets.append(nb)
@@ -1894,9 +2258,14 @@ func _walk_to(hx: String, stop_after: bool) -> void:
 	if path.size() < 2:
 		return
 	_marching = true
+	_march_dest = hx
+	_stop_after_march = stop_after
 	board.start_march(lead, path, 0.10 if stop_after else 0.055, ids)
 	await board.march_finished
+	var end_after := stop_after or _stop_after_march
 	_marching = false
+	_march_dest = ""
+	_stop_after_march = false
 	if state == null or state.game_over:
 		return
 	var ok := false
@@ -1908,14 +2277,21 @@ func _walk_to(hx: String, stop_after: bool) -> void:
 		_note("无法移动", "该格进不去")
 		_select_hex(hx, false)
 		return
-	_select_hex(hx, false)
+	# Keep only the counters that actually moved. If they entered a friendly
+	# stack, selecting that whole stack would make the next step depend on the
+	# immobile neighbours and stop the move prematurely.
+	_select_hex(hx, false, ids)
 	# 双击到落点、或 MP 已经花完：停下来。
-	if stop_after or _reachable_all.size() <= 1:
+	if end_after or _reachable_all.size() <= 1:
 		_stop_move()
 
 
 ## 结束这支部队的移动：收起面板与范围，盘面回到只看不动的状态。
 func _stop_move() -> void:
+	var ids := _selected_ids()
+	if state != null and not ids.is_empty() \
+			and (state.phase == GameState.Phase.MOVEMENT or state.phase == GameState.Phase.EXPLOITATION):
+		state.finish_move(ids)
 	selected_hex = ""
 	selected_units.clear()
 	selected_unit = ""
@@ -1944,7 +2320,7 @@ func _move_selected_step(hx: String) -> void:
 	if not ok:
 		_note("无法移动", "该格进不去")
 		return
-	_select_hex(hx, false)
+	_select_hex(hx, false, ids)
 	if _reachable_all.size() <= 1:
 		_stop_move()
 
@@ -2187,6 +2563,7 @@ func _refresh() -> void:
 			parts.append("%s %s" % [str(hx), _odds_text(_combat_previews[hx])])
 		odds_label.text = "目标胜算  " + "  ·  ".join(parts)
 		odds_pill.visible = true
+	_update_preview_card()
 	if state.setup_active:
 		var left := state.setup_remaining_groups(state.setup_side)
 		end_button.text = "确认%s初设  →" % state.side_name(state.setup_side) if left == 0 \
@@ -2304,58 +2681,34 @@ func _show_result(title: String, d: Dictionary, kind: String) -> void:
 	if not bool(d.get("ok", false)):
 		_note(title + "失败", str(d.get("reason", "目标无效")))
 		return
-	result_stats.visible = kind == "combat"
+	if kind == "combat":
+		# 战斗走 06 结算卡：三方格 + 骰条 + 两行 CRT。
+		preview_card.visible = false
+		_show_combat_card(title, d)
+		return
 	var lines: Array = []
 	var dice: Array = []
-	if kind == "combat":
-		# 两边各自的总攻/总防先摆出来，下面再是战力比与这一列可能出的结果。
-		var atk := float(d.get("attack", 0.0))
-		var def := float(d.get("defense", 0.0))
-		var atk_side := state.active_side
-		result_atk.text = "攻 %s %.1f" % [state.side_name(atk_side), atk]
-		result_def.text = "守 %s %.1f" % [state.side_name(state.other_side(atk_side)), def]
-		var shift := int(d.get("shift", 0))
-		var odds_line := "战力比 %s" % str(d.get("odds", ""))
-		if shift != 0:
-			odds_line += " · 地形左移 %d" % shift
-		var col := int(d.get("column", -1))
-		if shift != 0 and col >= 0:
-			odds_line += " → " + state.column_name(col)
-		lines.append(odds_line)
-		var runs: Array = state.combat_outcome_runs(col)
-		if runs.size() >= 4:
-			var half := int(ceil(float(runs.size()) * 0.5))
-			lines.append("可能 " + " · ".join(runs.slice(0, half)))
-			lines.append("　　 " + " · ".join(runs.slice(half)))
+	var rating := int(d.get("rating", 0))
+	var mod := int(d.get("mod", 0))
+	lines.append("射击 %d · 地形 %+d" % [rating, mod])
+	var outcome := "目标 DG" if bool(d.get("dg", false)) else "无 DG"
+	if bool(d.get("step", false)):
+		outcome += " · 减损"
+	lines.append(outcome)
+	dice.append(int(d.get("roll", 0)))
+	var kill: Dictionary = d.get("kill", {})
+	if not kill.is_empty():
+		dice.append(int(kill.get("roll", 0)))
+		if bool(kill.get("hit", false)):
+			var killed := str(kill.get("unit", ""))
+			lines.append("Kill Roll 命中%s" % ((" · " + state.unit_name(killed)) if killed != "" else ""))
 		else:
-			lines.append("可能 " + " · ".join(runs))
-		lines.append("结果 %s" % str(d.get("result", "")))
-		var roll := int(d.get("roll", 0))
-		if roll > 0:
-			dice = _split_2d6(roll)
-	else:
-		var rating := int(d.get("rating", 0))
-		var mod := int(d.get("mod", 0))
-		lines.append("射击 %d · 地形 %+d" % [rating, mod])
-		var outcome := "目标 DG" if bool(d.get("dg", false)) else "无 DG"
-		if bool(d.get("step", false)):
-			outcome += " · 减损"
-		lines.append(outcome)
-		dice.append(int(d.get("roll", 0)))
-		var kill: Dictionary = d.get("kill", {})
-		if not kill.is_empty():
-			dice.append(int(kill.get("roll", 0)))
-			if bool(kill.get("hit", false)):
-				var killed := str(kill.get("unit", ""))
-				lines.append("Kill Roll 命中%s" % ((" · " + state.unit_name(killed)) if killed != "" else ""))
-			else:
-				lines.append("Kill Roll 无效果")
+			lines.append("Kill Roll 无效果")
 	_show_result_card(title, lines, dice)
 
 
 ## 短提示也走同一块小卡，不再弹整屏窗口。
 func _note(title: String, body: String) -> void:
-	result_stats.visible = false
 	_show_result_card(title, body.split("\n"), [])
 
 

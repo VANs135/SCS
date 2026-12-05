@@ -43,15 +43,19 @@ static func _number(value, fallback: float) -> float:
 
 
 ## Cost to enter the terrain. "ot" has no standalone cost and returns 0 so the
-## caller can use the other terrain in the hex.
+## caller can use the other terrain in the hex. Polder and River/Sea Line need
+## the moving unit's printed MA and DUKW capability (APP9 notes d/e).
 static func terrain_mp(tec: Dictionary, terrain: String, _weather: String = "",
-		_motorized: bool = false) -> float:
+		_motorized: bool = false, unit_def: Dictionary = {}) -> float:
 	var rec := record(tec, terrain)
 	if rec.is_empty():
 		return 1.0
 	var mp: Dictionary = rec.get("mp", {})
 	var kind := str(mp.get("kind", "flat"))
+	var dukw := _has_dukw(unit_def)
 	if kind == "prohibited":
+		if dukw and mp.has("dukw_value"):
+			return _number(mp.get("dukw_value"), IMPASSABLE)
 		return IMPASSABLE
 	if kind == "other_terrain":
 		# "ot" means use the other terrain in the hex; 1.0 is the neutral
@@ -60,12 +64,24 @@ static func terrain_mp(tec: Dictionary, terrain: String, _weather: String = "",
 	if kind == "add":
 		# A hexside river is added by edge_cost; a printed "+2" terrain row
 		# keeps 2 here so a direct terrain lookup still has a usable number.
+		if dukw and mp.has("dukw_value"):
+			return _number(mp.get("dukw_value"), _number(mp.get("value"), 0.0))
 		return _number(mp.get("value"), 0.0)
 	if kind == "special":
-		# Polder's 2/5 split needs the unit's printed MA. Until the caller
-		# passes a unit, use the low-MA value printed first.
-		return _number(mp.get("value"), 1.0)
+		# APP9 note d: Polder costs low-MA units 2 MP; printed MA 8+ pays 5 MP
+		# unless the unit has DUKW capability.
+		var ma := int(unit_def.get("movement", 0))
+		if dukw or ma < 8:
+			return _number(mp.get("value"), 2.0)
+		return _number(mp.get("high_ma_value"), 5.0)
 	return _number(mp.get("value"), 1.0)
+
+
+static func _has_dukw(unit_def: Dictionary) -> bool:
+	if bool(unit_def.get("dukw_capable", false)):
+		return true
+	var caps = unit_def.get("capabilities", [])
+	return caps is Array and caps.has("dukw_capable")
 
 
 static func road_mp(tec: Dictionary, kind: String, weather: String = "",

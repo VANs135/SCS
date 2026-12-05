@@ -808,21 +808,37 @@ func _hex_has_road(hx: String) -> bool:
 
 
 ## Whether this counter has finished its action in the current phase. Movement
-## and exploitation use `moved`, combat uses `attacked`, and barrage uses the
-## per-turn shot record; every other phase reports nothing so the board resets
-## naturally when `begin_phase()` clears or changes those fields.
+## and exploitation end when the unit has no MP left. Merely having moved one hex
+## is not "done": the player can keep walking while MP remains. Combat uses
+## `attacked`, barrage uses the per-turn shot record; every other phase reports
+## nothing.
 func unit_phase_done(uid: String) -> bool:
 	if not unit_state.has(uid):
 		return false
 	var st: Dictionary = unit_state[uid]
 	match phase:
 		Phase.MOVEMENT, Phase.EXPLOITATION:
-			return bool(st.get("moved", false))
+			var ma := effective_ma(uid)
+			if ma <= 0.0:
+				return true
+			return float(st.get("mp_spent", 0.0)) >= ma - 0.001
 		Phase.COMBAT:
 			return bool(st.get("attacked", false))
 		Phase.BARRAGE, Phase.PRE_BARRAGE:
 			return int(st.get("barraged_turn", -1)) == turn
 	return false
+
+
+## End a movement early even if MP remains. Spending the remaining MP is the
+## single source of truth: `reachable()` returns empty and the counter dims,
+## without introducing a second "done" flag next to `moved`.
+func finish_move(ids: Array) -> void:
+	for uid in ids:
+		if not unit_state.has(uid):
+			continue
+		unit_state[uid]["moved"] = true
+		unit_state[uid]["mp_spent"] = effective_ma(uid)
+	state_revision += 1
 
 
 ## Move the selected counter to `hx`. A setup group never moves as a block:
@@ -1363,6 +1379,9 @@ func effective_ma(uid: String) -> float:
 		v *= profile.dg_movement_multiplier()
 	if is_oos(uid):
 		v *= series.oos_movement_multiplier()
+		# INS 1.8a: OOS movement is half MA, rounded normally. Do this once
+		# after DG/OOS multipliers so a 5-MA unit gets 3, not 2.5.
+		v = roundf(v)
 	return v
 
 
@@ -1389,7 +1408,8 @@ func has_zoc(uid: String) -> bool:
 	var need := series.zoc_requires_printed_attack() if series != null else 1
 	var dg_ok: bool = not is_dg(uid) or profile.dg_has_zoc()
 	var oos_ok: bool = not is_oos(uid) or series.oos_has_zoc()
-	return printed_attack(uid) >= need and dg_ok and oos_ok
+	# A unit with MA 0/"Na" cannot project a ZOC even if it has an attack rating.
+	return printed_movement(uid) > 0 and printed_attack(uid) >= need and dg_ok and oos_ok
 
 
 func zoc_hexes(side: String) -> Dictionary:
@@ -1432,8 +1452,9 @@ func terrain_mp_for(uid: String, hx: String) -> float:
 		return INF
 	var worst := 0.0
 	var power := is_motorized(uid) if uid != "" else false
+	var udef := unit_def(uid) if uid != "" else {}
 	for name in terrain_names(hx):
-		worst = maxf(worst, profile.terrain_mp(tec, str(name), weather, power))
+		worst = maxf(worst, profile.terrain_mp(tec, str(name), weather, power, udef))
 	return worst
 
 
@@ -1445,10 +1466,10 @@ func edge_kind(from_hx: String, to_hx: String) -> String:
 	return str(sides.get(dir, ""))
 
 
-func edge_cost(from_hx: String, to_hx: String) -> float:
+func edge_cost(from_hx: String, to_hx: String, udef: Dictionary = {}) -> float:
 	var kind := edge_kind(from_hx, to_hx)
 	if profile != null:
-		return profile.edge_cost(kind, weather)
+		return profile.edge_cost(kind, weather, udef)
 	if kind == "":
 		return 0.0
 	if kind.contains("sea"):
@@ -1464,6 +1485,8 @@ func edge_cost(from_hx: String, to_hx: String) -> float:
 
 ## Road/track/rail movement (SCS 3.2b). The map database may add road tags on
 ## hexsides; until then this returns "" and movement falls back to terrain.
+## A hexside carrying both a road and a railroad is still a road for movement:
+## 1.3b says railroads are not roads, so the cheaper road rate must be offered.
 func road_kind(from_hx: String, to_hx: String) -> String:
 	var dir := HexGridScript.direction_between(from_hx, to_hx)
 	if dir == "":
@@ -1471,17 +1494,28 @@ func road_kind(from_hx: String, to_hx: String) -> String:
 	var opp := str(HexGridScript.OPPOSITE.get(dir, ""))
 	var a := str(hexes.get(from_hx, {}).get("hexsides", {}).get(dir, "")).to_lower()
 	var b := str(hexes.get(to_hx, {}).get("hexsides", {}).get(opp, "")).to_lower()
-	for kind in ["railroad", "track", "road"]:
-		if a.contains(kind) and b.contains(kind):
-			return kind.capitalize()
+	var a_road := a == "road" or a.contains("road_")
+	var b_road := b == "road" or b.contains("road_")
+	if a_road and b_road:
+		return "Road"
+	if a.contains("track") and b.contains("track"):
+		return "Track"
+	if a.contains("railroad") and b.contains("railroad"):
+		return "Railroad"
 	return ""
 
 
 func step_cost(uid: String, from_hx: String, to_hx: String) -> float:
+	var udef := unit_def(uid)
+	# A Ferry crossing costs no MP and ends movement; do not charge the far
+	# bank's terrain or an EZOC on top of it. `_walk_field` stops expansion and
+	# `move_unit()` spends the remaining MA.
+	if edge_kind(from_hx, to_hx).to_lower().contains("ferry"):
+		return 0.0
 	var terrain_cost := terrain_mp_for(uid, to_hx)
 	if terrain_cost >= INF:
 		return INF
-	var edge := edge_cost(from_hx, to_hx)
+	var edge := edge_cost(from_hx, to_hx, udef)
 	if edge >= INF:
 		return INF
 	var best := terrain_cost + edge
@@ -1493,7 +1527,10 @@ func step_cost(uid: String, from_hx: String, to_hx: String) -> float:
 	var cost := maxf(best, 0.0)
 	if is_enemy_zoc(to_hx, unit_side(uid)):
 		cost += series.zoc_mp_cost()
-	return maxf(cost, 1.0)
+	# Do not floor every hex at 1 MP: a primary/secondary road costs 1/2 MP,
+	# so two road hexes can be entered with one MP. SCS 3.1e's "always one hex"
+	# is handled by the first-step clamp in `_walk_field`, not by this floor.
+	return cost
 
 
 func reachable(uid: String) -> Dictionary:
@@ -1587,7 +1624,10 @@ func _walk_field(uid: String) -> Dictionary:
 			if nc < float(dist.get(nb, INF)):
 				dist[nb] = nc
 				prev[nb] = cur_hex
-				_heap_push(open, [nc, nb])
+				# A Ferry crossing ends movement: the far bank is reachable,
+				# but no hex beyond it may be added to this range.
+				if not edge_kind(cur_hex, nb).to_lower().contains("ferry"):
+					_heap_push(open, [nc, nb])
 	return {"dist": dist, "prev": prev, "start": start}
 
 
@@ -1638,8 +1678,12 @@ func move_unit(uid: String, to_hx: String) -> bool:
 	push_undo("移动 %s" % unit_name(uid))
 	var st = unit_state[uid]
 	var cost: float = dist[to_hx]
+	var crossed_ferry := edge_kind(str(st["hex"]), to_hx).to_lower().contains("ferry")
 	st["hex"] = to_hx
-	st["mp_spent"] = float(st.get("mp_spent", 0.0)) + cost
+	if crossed_ferry:
+		st["mp_spent"] = effective_ma(uid)  # INS 1.14: no move after a Ferry
+	else:
+		st["mp_spent"] = float(st.get("mp_spent", 0.0)) + cost
 	st["moved"] = true
 	set_control(to_hx, unit_side(uid))
 	invalidate_zoc()
@@ -1708,10 +1752,14 @@ func move_stack(ids: Array, to_hx: String) -> bool:
 	var costs := {}
 	for uid in ids:
 		costs[uid] = float(reachable(uid)[to_hx])
+	var crossed_ferry := edge_kind(origin, to_hx).to_lower().contains("ferry")
 	for uid in ids:
 		var st = unit_state[uid]
 		st["hex"] = to_hx
-		st["mp_spent"] = float(st.get("mp_spent", 0.0)) + float(costs[uid])
+		if crossed_ferry:
+			st["mp_spent"] = effective_ma(uid)  # INS 1.14: no move after a Ferry
+		else:
+			st["mp_spent"] = float(st.get("mp_spent", 0.0)) + float(costs[uid])
 		st["moved"] = true
 	set_control(to_hx, side)
 	invalidate_zoc()
@@ -1743,10 +1791,18 @@ func column_name(index: int) -> String:
 
 ## 这个战力比（列）在 2d6 上可能掷出的全部结果，连续相同的合并成「2-4 A1」。
 func combat_outcome_runs(index: int) -> Array:
+	var parts: Array = []
+	for span in combat_outcome_spans(index):
+		parts.append(_result_span(int(span["from"]), int(span["to"]), str(span["result"])))
+	return parts
+
+
+## 同 combat_outcome_runs，但保留骰段起止，UI 的「上行骰点 / 下行结果」两行表要用。
+func combat_outcome_spans(index: int) -> Array:
 	var cname := column_name(index)
 	var rows: Array = crt.get("rows", [])
 	if cname == "" or rows.is_empty():
-		return ["自动 A1"]
+		return [{"from": 2, "to": 12, "result": "A1"}]
 	var parts: Array = []
 	var run_start := 2
 	var prev := str((rows[0] as Dictionary).get(cname, "-"))
@@ -1754,10 +1810,10 @@ func combat_outcome_runs(index: int) -> Array:
 		var roll := i + 2
 		var res := str((rows[i] as Dictionary).get(cname, "-"))
 		if res != prev:
-			parts.append(_result_span(run_start, roll - 1, prev))
+			parts.append({"from": run_start, "to": roll - 1, "result": prev})
 			run_start = roll
 			prev = res
-	parts.append(_result_span(run_start, rows.size() + 1, prev))
+	parts.append({"from": run_start, "to": rows.size() + 1, "result": prev})
 	return parts
 
 
@@ -1870,7 +1926,7 @@ func overrun_entry_cost(uid: String, target_hx: String) -> float:
 	var terrain_cost := terrain_mp_for(uid, target_hx)
 	if terrain_cost >= INF:
 		return INF
-	var edge := edge_cost(from, target_hx)
+	var edge := edge_cost(from, target_hx, unit_def(uid))
 	if edge >= INF:
 		return INF
 	return terrain_cost + edge

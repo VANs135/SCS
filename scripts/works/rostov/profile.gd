@@ -80,7 +80,8 @@ func exploitation_allowed(weather_name: String) -> bool:
 	return weather_name != "mud"
 
 
-func terrain_mp(tec: Dictionary, terrain: String, weather_name: String, motorized: bool = false) -> float:
+func terrain_mp(tec: Dictionary, terrain: String, weather_name: String, motorized: bool = false,
+		_unit_def: Dictionary = {}) -> float:
 	return RostovTables.terrain_mp(tec, terrain, weather_name, motorized)
 
 
@@ -142,7 +143,7 @@ func oos_attack_multiplier() -> float:
 
 ## ROS-1.8: Deep Freeze opens major rivers at +2 MP; Mud makes minor rivers
 ## +2 MP. Otherwise major rivers are impassable and minor rivers are +1.
-func edge_cost(kind: String, weather_name: String) -> float:
+func edge_cost(kind: String, weather_name: String, _unit_def: Dictionary = {}) -> float:
 	if kind == "":
 		return 0.0
 	# Whole-hex Sea and sea hexsides are engine markers; no unit may cross.

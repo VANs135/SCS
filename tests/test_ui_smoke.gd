@@ -100,14 +100,25 @@ func _run() -> void:
 			if str(app.state.unit_state[u]["hex"]) != dest:
 				landed = false
 		check("click moves stack one hex", landed, true)
-		var dimmed := true
-		for u in moved_ids:
-			if not app.board.done_units.has(str(u)):
-				dimmed = false
-		check("moved stack dims in the movement phase", dimmed, true)
 		var mp_left: bool = app.state.reachable_stack(moved_ids).size() > 1
+		var dimmed := false
+		for u in moved_ids:
+			if app.board.done_units.has(str(u)):
+				dimmed = true
+		check("a single move does not finish the stack", dimmed, false)
 		check("click keeps stack selected while MP lasts", app.selected_units.size(),
 			3 if mp_left else 0)
+		if mp_left:
+			# Desktop/touch double-click may land on the hex the first click
+			# already reached; that must end the move instead of re-selecting.
+			app._on_hex_double_clicked(dest)
+			await process_frame
+			check("double-click on the reached hex ends movement", app.selected_units.size(), 0)
+			var finished := true
+			for u in moved_ids:
+				if not app.board.done_units.has(str(u)):
+					finished = false
+			check("finished stack dims after double-click", finished, true)
 		check("no action buttons after move", _has_action_button(app.panel), false)
 
 	app.state.phase = GameState.Phase.BARRAGE

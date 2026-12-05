@@ -144,7 +144,8 @@ func exploitation_allowed(_weather: String) -> bool:
 	return true
 
 
-func terrain_mp(_tec: Dictionary, _terrain: String, _weather: String, _motorized: bool = false) -> float:
+func terrain_mp(_tec: Dictionary, _terrain: String, _weather: String, _motorized: bool = false,
+		_unit_def: Dictionary = {}) -> float:
 	return 1.0
 
 
@@ -254,7 +255,7 @@ func supply_rules_ready(_side: String = "") -> bool:
 ## River hexside cost. The base is weather-neutral: bridges free, minor
 ## rivers +1, major rivers impassable. A work with weather river rules
 ## overrides this instead of letting core hardcode Freeze/Mud.
-func edge_cost(kind: String, _weather: String) -> float:
+func edge_cost(kind: String, _weather: String, _unit_def: Dictionary = {}) -> float:
 	if kind == "":
 		return 0.0
 	if kind.contains("bridge"):

@@ -207,9 +207,87 @@ func _run() -> void:
 	check("an allied unit exists", first != "", true)
 	check("allied unit has movement", st.reachable(first).size() > 0, true)
 	check("river costs two MP", st.profile.edge_cost("river", "clear"), 2.0)
+	check("DUKW river costs one MP",
+		st.profile.edge_cost("river", "clear", {"capabilities": ["dukw_capable"]}), 1.0)
 	check("sea line is impassable", st.profile.edge_cost("sea_line", "clear") > 1000.0, true)
+	check("DUKW sea line costs three MP",
+		st.profile.edge_cost("sea_line", "clear", {"capabilities": ["dukw_capable"]}), 3.0)
 	check("sea line along a road is passable",
 		st.profile.edge_cost("sea_line+road_secondary", "clear"), 0.0)
+	check("a light bridge blocks armor",
+		st.profile.edge_cost("bridge+sea_line+light_bridge+road_secondary", "clear",
+			{"class": "armor"}) > 1000.0, true)
+	check("a light bridge passes infantry",
+		st.profile.edge_cost("bridge+sea_line+light_bridge+road_secondary", "clear",
+			{"class": "infantry"}), 0.0)
+	check("a ferry crossing is free",
+		st.profile.edge_cost("sea_line+ferry", "clear"), 0.0)
+	check("a ferry cannot support an attack",
+		st.profile.can_attack_across_edge("sea_line+ferry", "clear"), false)
+	var sea_edges := 0
+	var sea_bridges := 0
+	var sea_ferries := 0
+	var light_bridges := 0
+	for hx in st.hexes:
+		for kind in st.hexes[hx].get("hexsides", {}).values():
+			var k := str(kind).to_lower()
+			if k.contains("sea_line"):
+				sea_edges += 1
+				if k.contains("bridge"):
+					sea_bridges += 1
+				if k.contains("ferry"):
+					sea_ferries += 1
+				if k.contains("light_bridge"):
+					light_bridges += 1
+	check("map keeps sea-line hexsides", sea_edges > 0, true)
+	check("map keeps bridges over sea lines", sea_bridges > 0, true)
+	check("map keeps ferries over sea lines", sea_ferries > 0, true)
+	check("map keeps light bridges over sea lines", light_bridges > 0, true)
+	check("Polder costs a low-MA unit two MP",
+		st.profile.terrain_mp(st.tec, "Polder", "clear", false, {"movement": 6}), 2.0)
+	check("Polder costs a high-MA non-DUKW unit five MP",
+		st.profile.terrain_mp(st.tec, "Polder", "clear", false, {"movement": 8}), 5.0)
+	check("Polder costs a high-MA DUKW unit two MP",
+		st.profile.terrain_mp(st.tec, "Polder", "clear", false,
+			{"movement": 12, "capabilities": ["dukw_capable"]}), 2.0)
+	var road_a := ""
+	var road_b := ""
+	var side: String = str(st.unit_side(first))
+	for hx in st.hexes:
+		for road_nb in st.hexes[hx].get("road_nb", []):
+			var target := str(road_nb)
+			if st.road_kind(str(hx), target) == "":
+				continue
+			if st.profile.edge_cost(str(st.edge_kind(str(hx), target)), "clear") > 0.0:
+				continue
+			if st.is_enemy_zoc(target, side):
+				continue
+			road_a = str(hx)
+			road_b = target
+			break
+		if road_a != "":
+			break
+	check("a road edge exists", road_a != "", true)
+	if road_a != "":
+		check("a primary/secondary road step costs half MP",
+			st.step_cost(first, road_a, road_b), 0.5)
+
+	# A hexside carrying both a road and a railroad must still offer the road
+	# rate: 1.3b says railroads are not roads.
+	var dual_kind := ""
+	for hx in st.hexes:
+		for d in st.hexes[hx].get("hexsides", {}):
+			var kind := str(st.hexes[hx]["hexsides"][d]).to_lower()
+			if kind.contains("road_") and kind.contains("railroad"):
+				var dirs := ["N", "NE", "SE", "S", "SW", "NW"]
+				var idx := dirs.find(str(d))
+				var edge_nb = st.hexes[hx].get("nb", [])
+				if idx >= 0 and idx < edge_nb.size() and str(edge_nb[idx]) != "":
+					dual_kind = st.road_kind(str(hx), str(edge_nb[idx]))
+					break
+		if dual_kind != "":
+			break
+	check("a shared road/rail edge is a road", dual_kind, "Road")
 
 	var track: Dictionary = st.profile.turn_track()
 	check("INS turn track has seventeen turns", int(track.get("turns", 0)), 17)
@@ -317,6 +395,56 @@ func _run() -> void:
 		st.profile._xxx_trace_to(st, "A.49.6"), true)
 	check("Arnhem objective scores when supplied",
 		int(st.compute_vp().get("vp", 0)), 1)
+
+	# INS 1.14: a Ferry crossing is free but the unit may not move again that
+	# phase. The far bank is reachable, and `move_unit()` spends the remaining MA.
+	var ferry_mover := ""
+	for uid in st.unit_state:
+		if st.unit_side(uid) == "allied" and not st.is_artillery(uid) \
+				and st.printed_movement(uid) >= 4:
+			ferry_mover = str(uid)
+			break
+	check("a ferry-capable unit exists", ferry_mover != "", true)
+	if ferry_mover != "":
+		st.unit_state[ferry_mover]["hex"] = "A.1.21"
+		st.unit_state[ferry_mover]["mp_spent"] = 0.0
+		st.unit_state[ferry_mover]["moved"] = false
+		st.active_side = "allied"
+		st.phase = GameState.Phase.MOVEMENT
+		st.begin_phase()
+		check("ferry far bank is reachable",
+			st.reachable(ferry_mover).has("A.2.21"), true)
+		check("ferry move succeeds", st.move_unit(ferry_mover, "A.2.21"), true)
+		check("ferry ends movement at the far bank",
+			st.unit_state[ferry_mover]["mp_spent"], st.effective_ma(ferry_mover))
+
+		var ferry_second := ""
+		for uid in st.unit_state:
+			if str(uid) != ferry_mover and st.unit_side(uid) == "allied" \
+					and not st.is_artillery(uid) and st.printed_movement(uid) >= 4:
+				ferry_second = str(uid)
+				break
+		if ferry_second != "":
+			st.unit_state[ferry_mover]["hex"] = "A.1.21"
+			st.unit_state[ferry_second]["hex"] = "A.1.21"
+			st.active_side = "allied"
+			st.phase = GameState.Phase.MOVEMENT
+			st.begin_phase()
+			check("a stack can cross a ferry",
+				st.move_stack([ferry_mover, ferry_second], "A.2.21"), true)
+			check("ferry ends stack movement",
+				st.unit_state[ferry_second]["mp_spent"], st.effective_ma(ferry_second))
+
+	# INS 1.8a: a 5-MA unit out of supply moves at 3, not 2.5.
+	st.unit_defs["TEST-ODD"] = {
+		"id": "TEST-ODD", "name": "odd MA test", "side": "allied",
+		"movement": 5, "attack": 1, "defense": 1, "class": "infantry",
+	}
+	st.unit_state["TEST-ODD"] = {
+		"hex": "A.1.21", "mp_spent": 0.0, "moved": false,
+		"dg": false, "oos": true, "eliminated": false,
+	}
+	check("OOS movement rounds normally", st.effective_ma("TEST-ODD"), 3.0)
 
 	print("INS MAP ", "ALL PASS" if fails == 0 else "%d FAIL" % fails)
 	quit()

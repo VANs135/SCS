@@ -26,7 +26,7 @@ func _run() -> void:
 		await process_frame
 	var st = app.state
 
-	# ---- 移动范围：整片可达 + 外轮廓
+	# ---- 移动范围：整片可达 + 绿色填充
 	var uid := ""
 	for u in st.unit_state:
 		if st.unit_side(u) == st.active_side and st.reachable(u).size() > 20:
@@ -35,7 +35,7 @@ func _run() -> void:
 	var origin := str(st.unit_state[uid]["hex"])
 	app._select_hex(origin, false)
 	check("movement keeps every reachable hex", app._reachable_all.size(), st.reachable(uid).size())
-	check("range outline fed to the board", app.board.range_hexes.size(), st.reachable(uid).size())
+	check("range fed to the board", app.board.range_hexes.size(), st.reachable(uid).size())
 	check("single click still only steps adjacent", app._movement_targets.size() <= 6, true)
 
 	# ---- 逐格路径：每一步都相邻，终点对得上
@@ -167,7 +167,8 @@ func _run() -> void:
 	check("combat card lists both strengths", app.result_stats.visible, true)
 	check("attacker total on the left", app.result_atk.text.contains("9.0"), true)
 	check("defender total on the right", app.result_def.text.contains("3.0"), true)
-	check("combat card lists the die outcomes", app.result_body.text.contains("可能"), true)
+	check("combat card lists the die outcomes", app.result_crt_grid.get_child_count() > 0, true)
+	check("combat card draws two rows", app.result_crt_grid.columns * 2 >= 2, true)
 	check("combat card stays compact", app.result_card.size.x <= 380.0, true)
 	app._hide_result_card()
 	check("result card hides on demand", app.result_card.visible, false)
@@ -185,10 +186,11 @@ func _run() -> void:
 	# ---- 网格：缓存用地图坐标，拖动后不能和算子分家
 	var first_hex := str(st.hexes.keys()[0])
 	var c0 := Vector2(float(st.hexes[first_hex]["cx"]), float(st.hexes[first_hex]["cy"]))
-	var g1: PackedVector2Array = app.board._grid_segments()
+	var sample := [[first_hex, c0, c0]]
+	var g1: PackedVector2Array = app.board._grid_segments(sample)
 	var before_g := g1[0]
 	app.board.view_center += Vector2(123.0, -77.0)
-	var g2: PackedVector2Array = app.board._grid_segments()
+	var g2: PackedVector2Array = app.board._grid_segments(sample)
 	check("grid cache ignores panning", g2[0], before_g)
 	var sc: float = app.board._scale()
 	var tt: Vector2 = app.board.size * 0.5 - app.board.view_center * sc

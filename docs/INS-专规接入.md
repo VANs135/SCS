@@ -67,7 +67,7 @@
 
 Rostov 的这些钩子仍由 `RostovProfile` 实现；15 个 headless 测试、INS 专规测试、通规/作品边界测试和 `test_layer_boundary` 均通过。
 
-`InsProfile` 现在把 TEC/CRT 查询交给 `InsTables`：地形 MP、道路 MP、战斗地形左移、炮击修正、突袭允许、空降等级都从 `data/works/ins/tec.json` 读取；45° 河流格边按 INS TEC 固定 +2MP，Sea Line 禁行，桥梁免费。由于地图缺失，这些查询还没有真实格位可作用。
+`InsProfile` 现在把 TEC/CRT 查询交给 `InsTables`：地形 MP、道路 MP、战斗地形左移、炮击修正、突袭允许、空降等级都从 `data/works/ins/tec.json` 读取；河流格边 +2MP、Sea Line 禁行、桥梁免费。地图库已把 `water_class=sea_line` 的 2672 条定向边写回 `sea_line`，并写入 4 处渡口与 34 条限重桥：`GameState.step_cost()` 对渡口收 0MP、过河后结束移动；`InsProfile.edge_cost()` 对 DUKW 收 1/3MP、限重桥禁装甲；跨水线攻击按 TEC 判禁攻或攻方 x1/2。`_工作文件/build_ins_map.py` 同时保留 `road_nb`/`rail_nb`/`bridge_nb`/`river_nb` 邻接缓存。
 
 INS-1.10a 的炮击已接执行层：`WorkBarrageSystem.declare_barrage()` 在目标首次结算前登记全部射击单位，首发烧结后拒绝追加；`InsProfile.barrage_result()` 按“修正骰 ≤ rating 或原始 1”判 DG，`barrage_kill_rule()` 提供黄标 4–6、75/88 5–6（射手选目标）、其他 6 的无修正 Kill Roll，INS 允许 Kill Roll 消灭最后一步。没有 UI 选择器时，`firing` 按最高印刷防御自动选，`target` 按堆叠顺序自动选；正式选择器待地图/UI。
 

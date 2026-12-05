@@ -145,8 +145,9 @@ func exploitation_allowed(_weather_name: String) -> bool:
 
 
 # APP9 / APP8. The imported TEC keeps the printed text and parsed values.
-func terrain_mp(tec: Dictionary, terrain: String, weather_name: String, motorized: bool = false) -> float:
-	return InsTables.terrain_mp(tec, terrain, weather_name, motorized)
+func terrain_mp(tec: Dictionary, terrain: String, weather_name: String, motorized: bool = false,
+		unit_def: Dictionary = {}) -> float:
+	return InsTables.terrain_mp(tec, terrain, weather_name, motorized, unit_def)
 
 
 func road_mp(tec: Dictionary, kind: String, weather_name: String, motorized: bool = false) -> float:
@@ -199,26 +200,50 @@ func overrun_attacker_half(terrain: String, tec: Dictionary) -> bool:
 	return InsTables.attacker_half(terrain, tec)
 
 
-## INS TEC: River +2 MP (not a major/minor split); Sea Line is prohibited
-## without a road/rail, passable along one; any bridge is free.
-func edge_cost(kind: String, _weather_name: String) -> float:
+## INS TEC: River +2 MP (+1 with DUKW); Sea Line is prohibited without a
+## road/rail, passable along one, or +3 for a DUKW-equipped unit; any bridge is
+## free. A Ferry costs no MP but ends movement (handled by GameState), and a
+## Light Bridge cannot carry armor.
+func edge_cost(kind: String, _weather_name: String, unit_def: Dictionary = {}) -> float:
 	var k := kind.to_lower()
 	if k == "":
 		return 0.0
+	if k.contains("ferry"):
+		return 0.0
+	var dukw := _has_dukw(unit_def)
+	if k.contains("light_bridge") and _is_armor(unit_def):
+		return IMPASSABLE
 	if k.contains("bridge"):
 		return 0.0
 	var has_road := k.contains("road") or k.contains("railroad")
 	if k.contains("sea_line") or k.contains("sea"):
-		return 0.0 if has_road else IMPASSABLE
+		if has_road:
+			return 0.0
+		return 3.0 if dukw else IMPASSABLE
 	if k.contains("river"):
-		return 2.0
+		return 1.0 if dukw else 2.0
 	return 0.0
 
 
+func _has_dukw(unit_def: Dictionary) -> bool:
+	if bool(unit_def.get("dukw_capable", false)):
+		return true
+	var caps = unit_def.get("capabilities", [])
+	return caps is Array and caps.has("dukw_capable")
+
+
+func _is_armor(unit_def: Dictionary) -> bool:
+	if bool(unit_def.get("armor", false)):
+		return true
+	return str(unit_def.get("class", "")).to_lower() in ["armor", "recon"]
+
+
 ## INS APP9: attacking across a River hexside halves the attacker; Sea Line is
-## prohibited except via a bridge/road crossing.
+## prohibited except via a bridge/road crossing. A Ferry cannot support combat.
 func can_attack_across_edge(kind: String, _weather_name: String) -> bool:
 	var k := kind.to_lower()
+	if k.contains("ferry"):
+		return false
 	if (k.contains("sea_line") or k.contains("sea")) and not k.contains("bridge") \
 			and not k.contains("road") and not k.contains("railroad"):
 		return false
@@ -227,10 +252,16 @@ func can_attack_across_edge(kind: String, _weather_name: String) -> bool:
 
 func attack_across_edge_multiplier(kind: String, _weather_name: String) -> float:
 	var k := kind.to_lower()
+	if k.contains("ferry"):
+		return 0.0
 	if (k.contains("sea_line") or k.contains("sea")) and not k.contains("bridge") \
 			and not k.contains("road") and not k.contains("railroad"):
 		return 0.0
-	if k.contains("river") and not k.contains("bridge"):
+	if k.contains("bridge"):
+		return 0.5
+	if k.contains("river"):
+		return 0.5
+	if (k.contains("sea_line") or k.contains("sea")) and (k.contains("road") or k.contains("railroad")):
 		return 0.5
 	return 1.0
 

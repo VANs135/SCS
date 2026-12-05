@@ -18,6 +18,10 @@ var selected_units: Array = []
 var selected_hexes: Array = []
 var target_hex: String = ""
 var selection_color := Color(1.0, 0.82, 0.25)
+## Movement uses a green wash with no perimeter frame; the old amber outline made
+## the range look like a selected target instead of a walkable area.
+const MOVE_RANGE_FILL := Color(0.36, 0.80, 0.40, 0.20)
+const MOVE_SELECT_COLOR := Color(0.62, 0.92, 0.36, 0.95)
 var highlights: Dictionary = {}  # hex -> Color
 ## Initial setup: legal hexes for the selected `w/i N` group. Lime wash + ring,
 ## matching the Smolensk setup highlighting instead of the amber movement range.
@@ -29,7 +33,7 @@ var setup_units: Dictionary = {}
 ## Counters that have already acted in the current phase. Their stack is dimmed
 ## until `begin_phase()` resets the side's movement/attack/shot records.
 var done_units: Dictionary = {}
-## 移动范围：可达格淡填 + 整片外轮廓。
+## 移动范围：可达格整片淡绿填充，不画黄色外轮廓。
 var range_hexes: Dictionary = {}
 ## 移动中可突击的目标格（红环），以及进击阶段还能动的本单位格（琥珀小点）。
 var overrun_hexes: Array = []
@@ -578,42 +582,8 @@ func _grid_segments(visible: Array) -> PackedVector2Array:
 	return pts
 
 
-## 可达范围的外轮廓：只画「本格在范围内、邻格不在」的那条边。
-func _draw_range_outline() -> void:
-	if range_hexes.is_empty() or state == null:
-		return
-	var r := _hex_r() * _scale()
-	for hx in range_hexes:
-		var h = state.hexes.get(hx, {})
-		if h.is_empty():
-			continue
-		var c := map_to_screen(Vector2(float(h["cx"]), float(h["cy"])))
-		var corners := HexGrid.hex_corners(c, r)
-		for nb in HexGrid.neighbors(str(hx)):
-			if range_hexes.has(nb):
-				continue
-			var hn = state.hexes.get(nb, {})
-			if hn.is_empty():
-				continue
-			var cn := map_to_screen(Vector2(float(hn["cx"]), float(hn["cy"])))
-			var a := 0
-			var b := 1
-			var da := corners[0].distance_squared_to(cn)
-			var db := corners[1].distance_squared_to(cn)
-			for i in range(2, 6):
-				var d := corners[i].distance_squared_to(cn)
-				if d < da:
-					db = da
-					b = a
-					da = d
-					a = i
-				elif d < db:
-					db = d
-					b = i
-			draw_line(corners[a], corners[b], Color(0.05, 0.04, 0.02, 0.55), 4.6, true)
-			draw_line(corners[a], corners[b], Color(0.98, 0.82, 0.38, 0.95), 2.4, true)
-
-
+## 可达范围只做整片淡绿填充，不画外轮廓。原先的黄色边线会和选中环、
+## 突击目标环抢视觉层级，也会把范围误读成“当前目标”。
 func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, size), BOARD_BG)
 	if map_texture == null or state == null:
@@ -640,7 +610,7 @@ func _draw() -> void:
 		draw_multiline(_grid_segments(visible), GRID_COLOR, 1.0 / maxf(s, 0.0001))
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
-	# 可达格整片淡填，外轮廓另外画，看清「点哪走哪」的落点。
+	# 可达格整片淡绿填充；不画外轮廓，落点靠填充与选中单位区分。
 	# 只遍历 range_hexes 本身，不再为了几十个可达格扫全图 11006 格。
 	if not range_hexes.is_empty():
 		for rhx in range_hexes:
@@ -652,7 +622,7 @@ func _draw() -> void:
 			var rc := map_to_screen(Vector2(float(rh["cx"]), float(rh["cy"])))
 			if not view_rect.has_point(rc):
 				continue
-			draw_colored_polygon(HexGrid.hex_corners(rc, r * 0.96), Color(0.95, 0.74, 0.26, 0.20))
+			draw_colored_polygon(HexGrid.hex_corners(rc, r * 0.96), MOVE_RANGE_FILL)
 
 	# 可达范围 / 目标格高亮。只遍历 highlights 本身。
 	for hx in highlights:
@@ -668,7 +638,6 @@ func _draw() -> void:
 			Color(col.r, col.g, col.b, clampf(col.a * 2.1, 0.16, 0.92)), 1.5, true)
 
 	# Player overlays (ZOC / supply) sit under the counters.
-	_draw_range_outline()
 	_draw_wash(overlay_zoc, 0.97, view_rect, true)
 	_draw_wash(overlay_zoc_alt, 0.85, view_rect, true)
 	for hx in overlay_supply:

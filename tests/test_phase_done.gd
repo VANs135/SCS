@@ -39,18 +39,24 @@ func _run() -> void:
 
 	for u in st.unit_state:
 		st.unit_state[u]["moved"] = false
+		st.unit_state[u]["mp_spent"] = 0.0
 		st.unit_state[u]["attacked"] = false
 		st.unit_state[u]["barraged_turn"] = -1
 
-	# Movement / exploitation use the persistent moved flag.
+	# Movement / exploitation end when MP is exhausted. Merely having moved one
+	# hex is not "done".
 	st.phase = GameState.Phase.MOVEMENT
 	st.unit_state[uid]["moved"] = true
-	check("moved unit is done in movement", st.unit_phase_done(uid), true)
+	check("a moved unit with MP left is not done", st.unit_phase_done(uid), false)
+	st.unit_state[uid]["mp_spent"] = st.effective_ma(uid)
+	check("spending all MP marks movement done", st.unit_phase_done(uid), true)
 	app._refresh()
-	check("board dims the moved unit", app.board.done_units.has(uid), true)
+	check("board dims the finished unit", app.board.done_units.has(uid), true)
 	check("board leaves the other side alone", app.board.done_units.has(foe), false)
 
-	# Entering combat clears moved-based dimming and starts from attacked.
+	# Entering combat clears movement-based dimming and starts from attacked.
+	st.unit_state[uid]["mp_spent"] = 0.0
+	st.unit_state[uid]["moved"] = false
 	st.phase = GameState.Phase.COMBAT
 	st.begin_phase()
 	check("combat clears movement dimming", st.unit_phase_done(uid), false)

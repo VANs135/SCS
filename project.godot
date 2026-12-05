@@ -34,7 +34,6 @@ enabled=PackedStringArray("res://addons/godot_ai/plugin.cfg")
 
 [input_devices]
 
-pointing/emulate_mouse_from_touch=true
 pointing/android/enable_pan_and_scale_gestures=true
 
 [rendering]
