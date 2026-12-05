@@ -70,7 +70,8 @@ func _run() -> void:
 	app._air_open = true
 	app._refresh()
 	check("空降窗打开", app.air_window.visible, true)
-	check("名册按 DZ 分行", app.air_list.get_child_count() > 12, true)
+	check("名册按空降师分 4 个选项卡", app.air_tabs.get_child_count(), 4)
+	check("当前师按 DZ 分行（3 个 DZ × 标题+算子排）", app.air_list.get_child_count(), 6)
 
 	var uid := ""
 	for row in st.airdrop_roster():

@@ -69,9 +69,12 @@ var air_window: PanelContainer
 var air_list: VBoxContainer
 var air_title: Label
 var air_points_label: Label
+var air_tabs: HBoxContainer
 var air_open_button: Button
+var counters: Dictionary = {}
 var _air_sig := ""
 var _air_open := true
+var _air_tab := ""
 
 var _weather_timer: Timer
 var _weather_hold: Timer
@@ -328,8 +331,9 @@ func _ready() -> void:
 	if map_tex == null:
 		_show_message("地图缺失", "该作品还没有地图，无法开局。")
 		return
-	var counters := _load_counters()
-	board.setup(state, map_tex, counters)
+	var counters_loaded := _load_counters()
+	counters = counters_loaded
+	board.setup(state, map_tex, counters_loaded)
 	state.unit_air_dropped.connect(_on_unit_air_dropped)
 	board.hex_clicked.connect(_on_hex_clicked)
 	board.hex_double_clicked.connect(_on_hex_double_clicked)
@@ -338,7 +342,7 @@ func _ready() -> void:
 	board.turn_cell_clicked.connect(_on_turn_cell_clicked)
 	board.turn_track = state.profile.turn_track() if state.profile != null else {}
 	board.turn_marker_textures = turn_markers
-	panel.setup(state, counters)
+	panel.setup(state, counters_loaded)
 	panel.action_pressed.connect(_on_action)
 	panel.unit_pressed.connect(_on_panel_unit)
 	panel.fire_pressed.connect(_resolve_barrage)
@@ -741,7 +745,7 @@ func _build_dz_window() -> void:
 func _build_air_window() -> void:
 	air_window = PanelContainer.new()
 	air_window.position = Vector2(10, 52)
-	air_window.size = Vector2(300, 330)
+	air_window.size = Vector2(312, 362)
 	air_window.add_theme_stylebox_override("panel", _style(
 		Color(0.075, 0.070, 0.063, 0.97), Color(0.36, 0.31, 0.20, 1.0), 8))
 	air_window.visible = false
@@ -780,6 +784,9 @@ func _build_air_window() -> void:
 	air_points_label.add_theme_font_size_override("font_size", 8)
 	air_points_label.add_theme_color_override("font_color", Color(0.74, 0.70, 0.60))
 	box.add_child(air_points_label)
+	air_tabs = HBoxContainer.new()
+	air_tabs.add_theme_constant_override("separation", 3)
+	box.add_child(air_tabs)
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -855,13 +862,88 @@ func _refresh_dz_window() -> void:
 	dz_ok_button.disabled = not state.dz_ready()
 
 
-func _air_unit_label(uid: String) -> String:
+func _air_tab_label(div: String) -> String:
+	match div:
+		"1st British Airborne Division": return "1 空降师"
+		"82nd US Airborne Division": return "82 空降师"
+		"101st US Airborne Division": return "101 空降师"
+		"1st Polish Airborne Brigade": return "波兰旅"
+	if div == "":
+		return "其它"
+	return div
+
+
+## 按空降师归并 DZ 标记，保持 airdrop.json 里的顺序。
+func _air_divisions() -> Array:
+	var out: Array = []
+	var index := {}
+	for m in state.dz_markers:
+		var div := str(m.get("division", ""))
+		if not index.has(div):
+			index[div] = out.size()
+			out.append({"div": div, "label": _air_tab_label(div), "markers": []})
+		var row: Dictionary = out[int(index[div])]
+		(row["markers"] as Array).append(m)
+	var order := {
+		"1st British Airborne Division": 0,
+		"82nd US Airborne Division": 1,
+		"101st US Airborne Division": 2,
+		"1st Polish Airborne Brigade": 3,
+	}
+	out.sort_custom(func(a, b): return int(order.get(str(a.get("div", "")), 9)) \
+		< int(order.get(str(b.get("div", "")), 9)))
+	return out
+
+
+func _counter_texture(uid: String) -> Texture2D:
 	var d: Dictionary = state.unit_defs.get(uid, {})
-	var nm := str(d.get("nameZh", ""))
-	if nm == "":
-		nm = str(d.get("name", uid))
-	var tag := "机" if state.airdrop_is_glider(uid) else "伞"
-	return "%s %s · %s" % [tag, uid, nm]
+	var img := str(d.get("image", "")).get_basename()
+	if img != "" and counters.has(img):
+		return counters[img] as Texture2D
+	return null
+
+
+## 算子图面按钮：选中时加琥珀边，点数不够时压暗。
+func _air_counter(uid: String, selected: bool) -> Control:
+	var can: Dictionary = state.airdrop_can_drop(uid)
+	var enabled := bool(can.get("ok", false))
+	var cell := PanelContainer.new()
+	cell.custom_minimum_size = Vector2(46, 46)
+	cell.mouse_filter = Control.MOUSE_FILTER_STOP
+	var sb := _style(
+		Color(0.26, 0.20, 0.10, 1.0) if selected else Color(0.11, 0.10, 0.08, 1.0),
+		Color(1.0, 0.78, 0.28, 1.0) if selected else Color(0.30, 0.25, 0.15, 1.0),
+		4)
+	if selected:
+		for side in ["left", "right", "top", "bottom"]:
+			sb.set("border_width_" + side, 3)
+	cell.add_theme_stylebox_override("panel", sb)
+	var d: Dictionary = state.unit_defs.get(uid, {})
+	var nm := str(d.get("nameZh", d.get("name", uid)))
+	var tex := _counter_texture(uid)
+	if tex != null:
+		var tr := TextureRect.new()
+		tr.texture = tex
+		tr.custom_minimum_size = Vector2(42, 42)
+		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tr.stretch_mode = TextureRect.STRETCH_SCALE
+		tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		cell.add_child(tr)
+	else:
+		var l := Label.new()
+		l.text = uid
+		l.add_theme_font_size_override("font_size", 7)
+		cell.add_child(l)
+	cell.tooltip_text = "%s%s" % [nm, "" if enabled else "（%s）" % str(can.get("reason", ""))]
+	if not enabled:
+		cell.modulate.a = 0.38
+	else:
+		cell.gui_input.connect(func(ev: InputEvent):
+			if ev is InputEventMouseButton and ev.pressed \
+					and ev.button_index == MOUSE_BUTTON_LEFT:
+				state.airdrop_select(uid)
+				_refresh())
+	return cell
 
 
 func _refresh_air_window() -> void:
@@ -873,21 +955,52 @@ func _refresh_air_window() -> void:
 	if not on or not _air_open:
 		return
 	air_title.text = "空降 · 第 %d 回合" % state.turn
-	# 2.1c: 第 1 回合是整师一次进场，名册最长；后续回合点数少，窗口收紧。
+	# 2.1c: 第 1 回合整批进场，名册最长；后续回合点数少，窗口收紧。
 	if state.turn == 1:
-		air_window.size = Vector2(300, 336)
+		air_window.size = Vector2(312, 362)
 	else:
-		air_window.size = Vector2(268, 232)
-	air_points_label.text = state.airdrop_points_text() + "　选中算子后点其 DZ 格"
-	var sig := "%d|%s|%s|%s" % [state.turn, state.airdrop_points_text(),
-		str(state.drop_selected), str(state.dz_markers)]
+		air_window.size = Vector2(312, 252)
+	air_points_label.text = state.airdrop_points_text() + "　点算子 → 点其 DZ"
+	var divs := _air_divisions()
+	if divs.is_empty():
+		return
+	if _air_tab == "" or not _air_divisions().any(func(x): return str(x.get("div", "")) == _air_tab):
+		_air_tab = str(divs[0].get("div", ""))
+	var sig := "%d|%s|%s|%s|%d|%s" % [state.turn, state.airdrop_points_text(),
+		str(state.drop_selected), _air_tab, state.air_done.size(), str(state.dz_markers)]
 	if sig == _air_sig:
 		return
 	_air_sig = sig
+	for c in air_tabs.get_children():
+		air_tabs.remove_child(c)
+		c.queue_free()
+	for d in divs:
+		var tb := Button.new()
+		tb.text = str(d.get("label", ""))
+		tb.focus_mode = Control.FOCUS_NONE
+		tb.add_theme_font_size_override("font_size", 8)
+		tb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var active := str(d.get("div", "")) == _air_tab
+		tb.add_theme_stylebox_override("normal", _style(
+			Color(0.22, 0.17, 0.09, 1.0) if active else Color(0.11, 0.10, 0.08, 1.0),
+			Color(0.85, 0.66, 0.28, 1.0) if active else Color(0.26, 0.22, 0.14, 1.0), 4))
+		tb.add_theme_stylebox_override("hover", _style(
+			Color(0.26, 0.20, 0.10, 1.0), Color(0.65, 0.50, 0.24, 1.0), 4))
+		tb.add_theme_color_override("font_color",
+			Color(1.0, 0.90, 0.62) if active else Color(0.80, 0.76, 0.66))
+		var div_key := str(d.get("div", ""))
+		tb.pressed.connect(func():
+			_air_tab = div_key
+			_air_sig = ""
+			_refresh())
+		air_tabs.add_child(tb)
+
 	for c in air_list.get_children():
 		air_list.remove_child(c)
 		c.queue_free()
 	for m in state.dz_markers:
+		if str(m.get("division", "")) != _air_tab:
+			continue
 		var hx := str(m.get("hex", ""))
 		if hx == "":
 			continue
@@ -895,21 +1008,21 @@ func _refresh_air_window() -> void:
 		if ids.is_empty():
 			continue
 		var head := Label.new()
-		head.text = "%s · %s · %s" % [str(m.get("kind", "DZ")),
-			str(m.get("nameZh", m.get("name", ""))), hx]
+		head.text = "%s %s · %s" % [str(m.get("kind", "DZ")), hx,
+			str(m.get("nameZh", m.get("name", "")))]
 		head.add_theme_font_size_override("font_size", 8)
 		head.add_theme_color_override("font_color", Color(0.95, 0.80, 0.45))
 		air_list.add_child(head)
+		var hs := ScrollContainer.new()
+		hs.custom_minimum_size = Vector2(0, 55)
+		hs.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		hs.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+		air_list.add_child(hs)
+		var hb := HBoxContainer.new()
+		hb.add_theme_constant_override("separation", 3)
+		hs.add_child(hb)
 		for uid in ids:
-			var can: Dictionary = state.airdrop_can_drop(str(uid))
-			var b := _window_row(_air_unit_label(str(uid)), str(uid) == str(state.drop_selected))
-			b.disabled = not bool(can.get("ok", false))
-			if b.disabled:
-				b.tooltip_text = str(can.get("reason", ""))
-			b.pressed.connect(func():
-				state.airdrop_select(str(uid))
-				_refresh())
-			air_list.add_child(b)
+			hb.add_child(_air_counter(str(uid), str(uid) == str(state.drop_selected)))
 
 
 func _auto_dz_historical() -> void:
