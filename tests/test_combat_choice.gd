@@ -118,6 +118,14 @@ func _run() -> void:
 	check("confirm keeps the assigned force", (app._cd.get("attacker_ids", []) as Array).size(), attackers.size())
 	check("rolling marks the attackers", bool(st.unit_state[str(attackers[0])]["attacked"]), true)
 
+	# 结算卡：选择阶段让点击穿透（否则卡下面的格子点不到），高度守住 1/4 屏。
+	await process_frame
+	check("result card lets clicks through while choosing", app.result_card.mouse_filter,
+		Control.MOUSE_FILTER_IGNORE)
+	check("result card fits a quarter screen", app.result_card.size.y <= app.size.y / 4.0, true)
+	check("result card drops the caption line", app.result_sub.text, "")
+	check("result card hides the bare CRT caption", app.result_crt_head.visible, false)
+
 	# 撤退落点：9.1b 必须离原格更远。
 	var dests: Array = st.retreat_destinations(defenders, target, 1)
 	var all_farther := true

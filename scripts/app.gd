@@ -21,6 +21,9 @@ var game_seed := 0
 ## PVE: the human runs player_side, the responder runs ai_side. The AI plays its
 ## half-turns by itself once the player's half-turn is over.
 const SimpleAIScript = preload("res://scripts/ai/simple_ai.gd")
+# 06/08 两张战斗卡共用：中上、同宽，左边留给战果/撤退/推进窗。
+const COMBAT_CARD_W := 272.0
+const COMBAT_CARD_Y := 38.0
 
 var player_side := "soviet"
 var ai_side := "axis"
@@ -139,6 +142,20 @@ var choice_alt: Button
 var _cd: Dictionary = {}
 var _cplan: Dictionary = {}
 var _cstage := ""
+
+
+## 结算流程阶段一开，结算卡就不能再吞点击：撤退/推进要点卡下面的格子。
+## 收掉选择窗后恢复「点卡即关」。
+func _set_cstage(value: String) -> void:
+	_cstage = value
+	_sync_result_card_mouse()
+
+
+func _sync_result_card_mouse() -> void:
+	if result_card == null:
+		return
+	result_card.mouse_filter = Control.MOUSE_FILTER_STOP if _cstage == "" \
+		else Control.MOUSE_FILTER_IGNORE
 var _cside := ""
 var _cprefix := ""
 var _csides: Array = []
@@ -153,6 +170,9 @@ var _cadv: Array = []
 ## 战果结算期间临时“看一眼”的堆叠格：只有它能让左侧堆叠窗在结算流程中重新出现。
 var _peek_hex := ""
 var _reachable_all := {}
+# 选中那一刻算好的走法场：点击移动直接复用，省掉一次 20 ms 的 Dijkstra。
+var _reach_field: Dictionary = {}
+var _reach_sig: Dictionary = {}
 var _marching := false
 ## Destination of the current march animation. A double-click can arrive while
 ## the first click is still animating; remember the target so the second click
@@ -1047,7 +1067,7 @@ func _build_dialog() -> void:
 
 ## 结果卡：盘面上方的小卡。战斗走「三方格 + 骰条 + 两行 CRT」，其余提示仍用文本行。
 func _build_result_card() -> void:
-	var nodes := _make_combat_card(272.0, true, true)
+	var nodes := _make_combat_card(COMBAT_CARD_W, true, true)
 	result_card = nodes["card"]
 	result_title = nodes["title"]
 	result_sub = nodes["sub"]
@@ -1082,8 +1102,8 @@ func _build_result_card() -> void:
 	result_timer.timeout.connect(_hide_result_card)
 	add_child(result_timer)
 
-	# 08 预判卡：选中目标时贴在右侧，投骰结算后让位给 06 结果卡。
-	var pv := _make_combat_card(272.0, false, false)
+	# 08 预判卡：选中目标时摆在屏幕中上，投骰结算后让位给 06 结果卡。
+	var pv := _make_combat_card(COMBAT_CARD_W, false, false)
 	preview_card = pv["card"]
 	preview_title = pv["title"]
 	preview_sub = pv["sub"]
@@ -1240,7 +1260,7 @@ func _make_combat_card(width: float, with_dice: bool, click_hide: bool) -> Dicti
 	}
 
 
-## 三方格里的一格：小标（攻方 · 德军）/ 大字（1.5）/ 尾标（战力）。
+## 三方格里的一格：一行里并排小标（攻 德军）与大字（5.0），不占第二行。
 func _stat_box(value_color: Color, centered: bool, min_w: float) -> Dictionary:
 	var p := PanelContainer.new()
 	p.custom_minimum_size = Vector2(min_w, 0)
@@ -1401,16 +1421,17 @@ func _place_result_card() -> void:
 	result_card.reset_size()
 	# 结算卡放屏幕中上：顶栏下面第一排，左右居中。
 	var x := (size.x - result_card.size.x) * 0.5
-	result_card.position = Vector2(maxf(10.0, x), 38.0)
+	result_card.position = Vector2(maxf(10.0, x), COMBAT_CARD_Y)
+	_sync_result_card_mouse()
 
 
-## 战果窗也居中，贴在结算卡下方；两窗同列，不再分居左右。
+## 战果/撤退/推进窗贴左，中央留给参与战斗的堆叠；结算卡仍居中。
 func _place_choice_card() -> void:
 	if result_card.visible:
 		_place_result_card()
 	choice_card.reset_size()
 	# 选择类窗口一律贴左侧，中央留给参与战斗的堆叠；结算卡仍居中。
-	choice_card.position = Vector2(6.0, 44.0)
+	choice_card.position = Vector2(6.0, COMBAT_CARD_Y)
 
 
 ## 普通提示卡：标题 + 几行文本，仍然是原来的小卡，骰子列在标题右侧。
@@ -1455,7 +1476,8 @@ func _show_combat_card(title: String, d: Dictionary) -> void:
 	var roll := int(d.get("roll", 0))
 	var res := str(d.get("result", ""))
 	result_title.text = "突击结算" if title == "突击" else "战斗结算"
-	result_sub.text = "COMBAT RESOLUTION · 第 %d 回合 · %s" % [state.turn, str(d.get("target", ""))]
+	# 回合在顶栏、目标格在左下胜算条，卡里不再重复，整行省掉。
+	result_sub.text = ""
 	result_atk_cap.text = "攻 %s" % state.side_name(atk_side)
 	result_atk.text = "%.1f" % atk
 	result_odds_cap.text = "战力比" + _shift_text(shift)
@@ -1466,7 +1488,7 @@ func _show_combat_card(title: String, d: Dictionary) -> void:
 	result_def.text = "%.1f" % def
 	result_crt_head.text = "CRT"
 	result_crt_note.text = ""
-	result_crt_note.visible = false
+	result_crt_note.visible = result_crt_note.text != ""
 	# 战力比不足 1:3 时是自动结算，没有可查的表列，整块网格收起。
 	if col < 0:
 		result_crt_grid.visible = false
@@ -1474,6 +1496,8 @@ func _show_combat_card(title: String, d: Dictionary) -> void:
 	else:
 		result_crt_grid.visible = true
 		_fill_crt(result_crt_grid, state.combat_outcome_spans(col), roll)
+	# 只写着「CRT」的表头没有信息量，网格自己会说话；自动结算时才保留那句。
+	result_crt_head.visible = result_crt_head.text != "CRT"
 	for c in result_combat_dice.get_children():
 		result_combat_dice.remove_child(c)
 		c.queue_free()
@@ -1505,7 +1529,7 @@ func _show_combat_card(title: String, d: Dictionary) -> void:
 	_place_result_card()
 
 
-## 08 预判卡：选目标阶段贴在右侧，只列战力比与整列结果，没有骰点高亮。
+## 08 预判卡：选目标阶段摆在中上，只列战力比与整列结果，没有骰点高亮。
 ## 多目标时跟随鼠标压住的格；触屏没有悬停就退回首目标。
 func _update_preview_card() -> void:
 	if preview_card == null:
@@ -1554,7 +1578,7 @@ func _update_preview_card() -> void:
 	preview_combat.visible = true
 	preview_card.visible = true
 	preview_card.reset_size()
-	preview_card.position = Vector2(maxf(10.0, (size.x - preview_card.size.x) * 0.5), 38.0)
+	preview_card.position = Vector2(maxf(10.0, (size.x - preview_card.size.x) * 0.5), COMBAT_CARD_Y)
 
 
 ## 鼠标换格：只有压在可打目标上才切预判卡，避免在地图上扫一圈时乱跳。
@@ -2248,12 +2272,45 @@ func _ai_turn() -> void:
 		_toast("%s · %s" % [state.side_name(ai_side), rep])
 
 
+## 走法场的有效期：单位、起点、已花 MP、阶段、回合、行动方任一变化就作废。
+func _field_sig(uid: String, origin: String) -> Dictionary:
+	var st: Dictionary = state.unit_state.get(uid, {})
+	return {
+		"uid": uid, "hex": origin,
+		"mp": float(st.get("mp_spent", 0.0)),
+		"phase": int(state.phase), "turn": int(state.turn),
+		"side": str(state.active_side),
+	}
+
+
+func _cached_walk_field(uid: String) -> Dictionary:
+	if _reach_field.is_empty() or _reach_sig.is_empty() or state == null:
+		return {}
+	var st: Dictionary = state.unit_state.get(uid, {})
+	if str(_reach_sig.get("uid", "")) != uid:
+		return {}
+	if str(_reach_sig.get("hex", "")) != str(st.get("hex", "")):
+		return {}
+	if absf(float(_reach_sig.get("mp", 0.0)) - float(st.get("mp_spent", 0.0))) > 0.001:
+		return {}
+	if int(_reach_sig.get("phase", -1)) != int(state.phase) \
+			or int(_reach_sig.get("turn", 0)) != int(state.turn):
+		return {}
+	if str(_reach_sig.get("side", "")) != str(state.active_side):
+		return {}
+	if str(_reach_field.get("start", "")) != str(st.get("hex", "")):
+		return {}
+	return _reach_field
+
+
 func _update_action_context() -> void:
 	_movement_targets.clear()
 	_combat_targets.clear()
 	_overrun_targets.clear()
 	_combat_previews.clear()
 	_reachable_all.clear()
+	_reach_field = {}
+	_reach_sig = {}
 	board.range_hexes.clear()
 	mode = "normal"
 	board.mode = "normal"
@@ -2266,7 +2323,16 @@ func _update_action_context() -> void:
 	if state.phase == GameState.Phase.MOVEMENT or state.phase == GameState.Phase.EXPLOITATION:
 		var ids := _selected_ids()
 		var origin := str(state.unit_state.get(selected_unit, {}).get("hex", ""))
-		var reach: Dictionary = state.reachable_stack(ids) if ids.size() > 1 else state.reachable(selected_unit)
+		var reach: Dictionary
+		if ids.size() > 1:
+			reach = state.reachable_stack(ids)
+			_reach_field = {}
+			_reach_sig = {}
+		else:
+			var field: Dictionary = state.walk_field(selected_unit)
+			_reach_field = field
+			_reach_sig = _field_sig(selected_unit, origin)
+			reach = field.get("dist", {})
 		_reachable_all = reach.duplicate()
 		board.range_hexes = reach.duplicate()
 		# 整片可达范围只铺淡绿，不再给相邻格叠色或画黄色外框；选中环也转绿，
@@ -2491,7 +2557,10 @@ func _walk_to(hx: String, stop_after: bool) -> void:
 	if ids.is_empty():
 		return
 	var lead := str(ids[0])
-	var path: Array = state.move_path(lead, hx)
+	var field := _cached_walk_field(lead)
+	if field.is_empty():
+		field = state.walk_field(lead)
+	var path: Array = state.path_from(field, hx)
 	if path.size() < 2:
 		return
 	_marching = true
@@ -2506,10 +2575,11 @@ func _walk_to(hx: String, stop_after: bool) -> void:
 	if state == null or state.game_over:
 		return
 	var ok := false
+	var lead_dist: Dictionary = field.get("dist", {})
 	if ids.size() > 1:
-		ok = state.move_stack(ids, hx)
+		ok = state.move_stack(ids, hx, {lead: lead_dist})
 	elif ids.size() == 1:
-		ok = state.move_unit(lead, hx)
+		ok = state.move_unit(lead, hx, lead_dist)
 	if not ok:
 		_pending_hex = ""
 		_pending_stop = false
@@ -2602,7 +2672,7 @@ func _open_assign(hx: String, attackers: Array) -> void:
 	_assign_target = hx
 	_assign_all = attackers.duplicate()
 	_assign_ids = attackers.duplicate()
-	_cstage = "assign"
+	_set_cstage("assign")
 	_peek_hex = ""
 	panel.visible = false
 	_frame_choice_target(hx)
@@ -2763,7 +2833,7 @@ func _cancel_assign() -> void:
 	_assign_target = ""
 	_assign_all = []
 	_assign_ids = []
-	_cstage = ""
+	_set_cstage("")
 	_combat_previews = {}
 	_preview_hex = ""
 	if preview_card != null:
@@ -3291,7 +3361,7 @@ func _begin_choice_side() -> void:
 		_csidx += 1
 		_begin_choice_side()
 		return
-	_cstage = "loss"
+	_set_cstage("loss")
 	_open_loss()
 
 
@@ -3313,7 +3383,7 @@ func _open_loss() -> void:
 			_next_after_side()
 		return
 	var need := base + conv
-	_cstage = "loss"
+	_set_cstage("loss")
 	choice_card.visible = true
 	_place_choice_card()
 	choice_title.text = "指派%s损失" % ("守方" if _cprefix == "def" else "攻方")
@@ -3562,7 +3632,7 @@ func _open_retreat(steps: int) -> void:
 	_peek_hex = ""
 	panel.visible = false
 	_frame_choice_target(str(_cd.get("target", "")))
-	_cstage = "retreat"
+	_set_cstage("retreat")
 	_csteps = steps
 	_csel = []
 	var ids := _side_ids()
@@ -3744,7 +3814,7 @@ func _open_advance() -> void:
 	_peek_hex = ""
 	panel.visible = false
 	_frame_choice_target(str(_cd.get("target", "")))
-	_cstage = "advance"
+	_set_cstage("advance")
 	var target := str(_cd["target"])
 	board.advance_hexes = []
 	for uid in _alive_ids(_cd.get("attacker_ids", [])):

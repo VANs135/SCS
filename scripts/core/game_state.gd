@@ -1539,10 +1539,23 @@ func reachable(uid: String) -> Dictionary:
 
 
 ## 逐格行进用：从单位当前位置到 to_hx 的最省路径（含起点）；走不到返回空。
-func move_path(uid: String, to_hx: String) -> Array:
-	var field := _walk_field(uid)
+## field 可以传上一帧算好的 `walk_field()`，省掉重复的 Dijkstra。
+func move_path(uid: String, to_hx: String, field: Dictionary = {}) -> Array:
+	var f: Dictionary = field if not field.is_empty() else _walk_field(uid)
+	return path_from(f, to_hx)
+
+
+## 公开的走法场：一次 Dijkstra 同时给出 dist 与 prev，移动范围和动画路径共用。
+func walk_field(uid: String) -> Dictionary:
+	return _walk_field(uid)
+
+
+## 从已算好的场里回溯出到 to_hx 的路径（含起点）；走不到返回空。
+func path_from(field: Dictionary, to_hx: String) -> Array:
 	var dist: Dictionary = field.get("dist", {})
 	var prev: Dictionary = field.get("prev", {})
+	if dist.is_empty():
+		return []
 	if not dist.has(to_hx):
 		return []
 	var start := str(field.get("start", ""))
@@ -1669,15 +1682,15 @@ func _heap_pop(heap: Array) -> Array:
 	return root
 
 
-func move_unit(uid: String, to_hx: String) -> bool:
-	var dist := reachable(uid)
-	if not dist.has(to_hx):
+func move_unit(uid: String, to_hx: String, dist: Dictionary = {}) -> bool:
+	var reach: Dictionary = dist if not dist.is_empty() else reachable(uid)
+	if not reach.has(to_hx):
 		return false
 	if str(unit_state.get(uid, {}).get("hex", "")) == to_hx:
 		return false
 	push_undo("移动 %s" % unit_name(uid))
 	var st = unit_state[uid]
-	var cost: float = dist[to_hx]
+	var cost: float = reach[to_hx]
 	var crossed_ferry := edge_kind(str(st["hex"]), to_hx).to_lower().contains("ferry")
 	st["hex"] = to_hx
 	if crossed_ferry:
@@ -1727,19 +1740,25 @@ func reachable_stack(ids: Array) -> Dictionary:
 
 ## Move a selected stack together. All units must be able to reach the target
 ## before any state is changed; this avoids partial stack moves.
-func move_stack(ids: Array, to_hx: String) -> bool:
+func move_stack(ids: Array, to_hx: String, dists: Dictionary = {}) -> bool:
 	if ids.is_empty():
 		return false
 	var origin := str(unit_state.get(str(ids[0]), {}).get("hex", ""))
 	if origin == "":
 		return false
 	var side := unit_side(str(ids[0]))
+	# 每个单位只跑一次 Dijkstra：校验与计费共用同一份 dist。
+	var by_unit := {}
 	for uid in ids:
 		if not is_alive(uid) or unit_side(uid) != side:
 			return false
 		if str(unit_state[uid].get("hex", "")) != origin:
 			return false
-		if not reachable(uid).has(to_hx):
+		var d: Dictionary = dists.get(str(uid), {})
+		if d.is_empty():
+			d = reachable(str(uid))
+		by_unit[str(uid)] = d
+		if not d.has(to_hx):
 			return false
 	var limit := _stack_limit_at(to_hx, side)
 	var existing := 0
@@ -1751,7 +1770,7 @@ func move_stack(ids: Array, to_hx: String) -> bool:
 	push_undo("移动 %s 等 %d 个单位" % [unit_name(str(ids[0])), ids.size()])
 	var costs := {}
 	for uid in ids:
-		costs[uid] = float(reachable(uid)[to_hx])
+		costs[uid] = float((by_unit[str(uid)] as Dictionary)[to_hx])
 	var crossed_ferry := edge_kind(origin, to_hx).to_lower().contains("ferry")
 	for uid in ids:
 		var st = unit_state[uid]

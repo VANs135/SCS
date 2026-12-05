@@ -35,6 +35,7 @@ func _run() -> void:
 	var origin := str(st.unit_state[uid]["hex"])
 	app._select_hex(origin, false)
 	check("movement keeps every reachable hex", app._reachable_all.size(), st.reachable(uid).size())
+	check("walk field cached for the click", str(app._cached_walk_field(uid).get("start", "")), origin)
 	check("range fed to the board", app.board.range_hexes.size(), st.reachable(uid).size())
 	check("single click still only steps adjacent", app._movement_targets.size() <= 6, true)
 
@@ -66,6 +67,7 @@ func _run() -> void:
 		check("double click lands on the target", str(st.unit_state[uid]["hex"]), far)
 		check("march pushes one undo step", st.undo_stack.size(), undo_before + 1)
 		check("double click stops there", app.selected_hex, "")
+		check("walk cache invalidates after moving", app._cached_walk_field(uid).is_empty(), true)
 
 	# ---- 突击：走到敌军旁边，符合条件的突击目标要标出来
 	st.phase = GameState.Phase.MOVEMENT
