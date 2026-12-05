@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "workId": "it-never-snows",
+  "notes": "2.1a/2.1b DZ/LZ 标记与历史格。mode=planned 时盟军初设前自由标定（可选历史格）；mode=historical 时直接落历史格。historicalAlt 为规则原文给出的备选格（如 5.2 的波兰旅 A45.05 / A39.11）。",
+  "scenarios": {
+    "5.1": {
+      "mode": "planned",
+      "allowHistorical": true,
+      "markers": [
+        {"id": "1ABN-DIV", "name": "1 Abn Div Glider & Div Troops", "nameZh": "1 空降师 滑翔/直属", "kind": "LZ/DZ", "division": "1st British Airborne Division", "match": ["1AL", "1Abn", "Pilot"], "historicalHex": "A48.22"},
+        {"id": "1ABN-1PARA", "name": "1 Para Bde", "nameZh": "1 伞兵旅", "kind": "DZ", "division": "1st British Airborne Division", "match": ["1Para"], "historicalHex": "A44.22"},
+        {"id": "1ABN-4PARA", "name": "4 Para Bde", "nameZh": "4 伞兵旅", "kind": "DZ", "division": "1st British Airborne Division", "match": ["4Para"], "historicalHex": "A50.31"},
+        {"id": "POL", "name": "1 Pol Abn Bde", "nameZh": "波兰伞兵旅", "kind": "DZ", "division": "1st Polish Airborne Brigade", "match": ["1Pol", "1 Pol"], "historicalHex": "A45.05", "historicalAlt": ["A39.11"]},
+        {"id": "82-DIV", "name": "82 Abn Div Glider & Div Troops", "nameZh": "82 空降师 滑翔/直属", "kind": "LZ/DZ", "division": "82nd US Airborne Division", "match": [], "historicalHex": "B2.32"},
+        {"id": "82-505", "name": "505 Abn Rgt", "nameZh": "505 伞兵团", "kind": "DZ", "division": "82nd US Airborne Division", "match": ["/505"], "historicalHex": "B11.17"},
+        {"id": "82-504", "name": "504 Abn Rgt", "nameZh": "504 伞兵团", "kind": "DZ", "division": "82nd US Airborne Division", "match": ["/504"], "historicalHex": "B2.34"},
+        {"id": "82-508", "name": "508 Abn Rgt", "nameZh": "508 伞兵团", "kind": "DZ", "division": "82nd US Airborne Division", "match": ["/508"], "historicalHex": "B15.19"},
+        {"id": "101-DIV", "name": "101 Abn Div Glider & Div Troops", "nameZh": "101 空降师 滑翔/直属", "kind": "LZ/DZ", "division": "101st US Airborne Division", "match": [], "historicalHex": "E59.30"},
+        {"id": "101-501", "name": "501 Abn Rgt", "nameZh": "501 伞兵团", "kind": "DZ", "division": "101st US Airborne Division", "match": ["/501"], "historicalHex": "C12.14"},
+        {"id": "101-502", "name": "502 Abn Rgt", "nameZh": "502 伞兵团", "kind": "DZ", "division": "101st US Airborne Division", "match": ["/502"], "historicalHex": "E60.31"},
+        {"id": "101-506", "name": "506 Abn Rgt", "nameZh": "506 伞兵团", "kind": "DZ", "division": "101st US Airborne Division", "match": ["/506"], "historicalHex": "E58.31"}
+      ]
+    }
+  }
+}

@@ -96,6 +96,21 @@ var setup_placed_units := 0
 var setup_total_units := 0
 var setup_side_confirmed: Dictionary = {}
 
+## INS 2.1: DZ/LZ 标定在德军初设之前。`dz_active` 是独立于 setup 的前置步；
+## setup 组先按印刷锚格落好，但要等 DZ 确认后才交给玩家调整。
+var airdrop: Dictionary = {}
+var dz_markers: Array = []
+var dz_active := false
+var dz_side := ""
+var dz_mode := ""
+var dz_selected := ""
+var dz_setup_hold := false
+var air_points := {"airDrop": 0, "glider": 0}
+var air_spent := {"airDrop": 0, "glider": 0}
+var drop_selected := ""
+## 已投过（落图或消灭）的算子；避免从名册里重复出现。
+var air_done: Dictionary = {}
+
 var _zoc_cache: Dictionary = {}
 var _supply_cache: Dictionary = {}
 ## 单调递增的状态版本；作品层用它缓存只读派生结果（如 VP 路径）。
@@ -375,7 +390,12 @@ func _reset_to_scenario() -> void:
 	if missing_hex > 0:
 		_log("初设 %d 个单位的格号不在图内，未摆放。" % missing_hex)
 	_prepare_setup()
-	if not setup_active:
+	_prepare_airdrop()
+	if dz_active:
+		# 2.1b: 盟军先把 DZ 记录完，德军才能初设。先把 setup 按住，DZ 确认后恢复。
+		dz_setup_hold = setup_active
+		setup_active = false
+	if not dz_active and not setup_active:
 		_begin_turn()
 	var title := str(scenario.get("nameZh", ""))
 	if title == "":
@@ -391,7 +411,8 @@ func _reset_to_scenario() -> void:
 	for side in air_sides:
 		air_bits.append("%s空袭 %d" % [side_name(str(side)), int(barrage.air_available.get(str(side), 0))])
 	_log("先手：%s；%s。" % [side_name(first_side), "，".join(air_bits)])
-	_auto_skip_reinforcement()
+	if not dz_active:
+		_auto_skip_reinforcement()
 
 
 ## SCS Set Up Notes: the printed `w/i N` entries start on their printed anchor
@@ -990,6 +1011,322 @@ func _entered_for(side: String) -> Dictionary:
 	return entered[side]
 
 
+# ---------------------------------------------------------------- 2.1 air drop
+## 读 `airdrop.json`。只有声明了 mode 的剧本才有 DZ/空降阶段；其余本保持原样。
+func _prepare_airdrop() -> void:
+	airdrop = {}
+	dz_markers.clear()
+	dz_active = false
+	dz_side = ""
+	dz_mode = ""
+	dz_selected = ""
+	drop_selected = ""
+	air_done = {}
+	dz_setup_hold = false
+	air_points = {"airDrop": 0, "glider": 0}
+	air_spent = {"airDrop": 0, "glider": 0}
+	if profile == null:
+		return
+	var path := str(profile.data_dir) + "airdrop.json"
+	if not FileAccess.file_exists(path):
+		return
+	var data = _read_json(path)
+	if not data is Dictionary:
+		return
+	var sid := str(scenario.get("scenarioId", ""))
+	var entry = (data.get("scenarios", {}) as Dictionary).get(sid, null)
+	if not entry is Dictionary:
+		return
+	airdrop = entry
+	for m in entry.get("markers", []):
+		if not m is Dictionary:
+			continue
+		var hist := str(m.get("historicalHex", ""))
+		if hist != "":
+			hist = profile.normalize_hex(hist, hexes)
+		var alts: Array = []
+		for alt in m.get("historicalAlt", []):
+			var a := profile.normalize_hex(str(alt), hexes)
+			if a != "" and hexes.has(a):
+				alts.append(a)
+		dz_markers.append({
+			"id": str(m.get("id", "")),
+			"name": str(m.get("name", "")),
+			"nameZh": str(m.get("nameZh", "")),
+			"kind": str(m.get("kind", "DZ")),
+			"division": str(m.get("division", "")),
+			"match": (m.get("match", []) as Array).duplicate(),
+			"historicalHex": hist if hexes.has(hist) else "",
+			"historicalAlt": alts,
+			"hex": "",
+		})
+	var mode := str(entry.get("mode", "none"))
+	if mode == "historical":
+		dz_mode = "historical"
+		dz_place_historical()
+	elif mode == "planned":
+		dz_mode = "planned"
+		dz_active = true
+		dz_side = "allied" if profile.side_ids().has("allied") else str(profile.default_side())
+		_log("初设：2.1b 先由%s标定 DZ/LZ 标记，%d 个标记待定。" % [
+			side_name(dz_side), dz_markers.size()])
+
+
+func dz_marker(id: String) -> Dictionary:
+	for m in dz_markers:
+		if str(m.get("id", "")) == id:
+			return m
+	return {}
+
+
+func dz_placed_count() -> int:
+	var n := 0
+	for m in dz_markers:
+		if str(m.get("hex", "")) != "":
+			n += 1
+	return n
+
+
+func dz_ready() -> bool:
+	if dz_markers.is_empty():
+		return false
+	for m in dz_markers:
+		if str(m.get("hex", "")) == "":
+			return false
+	return true
+
+
+func dz_select(id: String) -> bool:
+	if not dz_active:
+		return false
+	if dz_marker(id).is_empty():
+		return false
+	dz_selected = id
+	return true
+
+
+## 2.1b 两条约束：同师标记都在任一共同格 20 格内；任意两个标记不同格、不相邻。
+func dz_place(id: String, hx: String) -> Dictionary:
+	if not dz_active:
+		return {"ok": false, "reason": "当前不是 DZ 标定阶段"}
+	var marker := dz_marker(id)
+	if marker.is_empty():
+		return {"ok": false, "reason": "未知标记"}
+	if str(marker.get("hex", "")) != "":
+		return {"ok": false, "reason": "该标记已标定"}
+	if profile != null:
+		hx = profile.normalize_hex(hx, hexes)
+	if not hexes.has(hx):
+		return {"ok": false, "reason": "格号不在图内"}
+	var same_div: Array = [hx]
+	for m in dz_markers:
+		if str(m.get("id", "")) == id:
+			continue
+		var mhx := str(m.get("hex", ""))
+		if mhx == "":
+			continue
+		if mhx == hx:
+			return {"ok": false, "reason": "该格已有其它 DZ 标记"}
+		if HexGridScript.neighbors(mhx).has(hx):
+			return {"ok": false, "reason": "DZ 标记不能相邻"}
+		if str(m.get("division", "")) == str(marker.get("division", "")):
+			same_div.append(mhx)
+	if same_div.size() > 1:
+		var fits := false
+		for center in same_div:
+			var all_in := true
+			for other in same_div:
+				if HexGridScript.distance(str(center), str(other)) > 20:
+					all_in = false
+					break
+			if all_in:
+				fits = true
+				break
+		if not fits:
+			return {"ok": false, "reason": "同师 DZ 必须都在任一共同格 20 格内"}
+	marker["hex"] = hx
+	_log("DZ 标定：%s（%s）→ %s。" % [str(marker.get("nameZh", marker.get("name", ""))),
+		str(marker.get("kind", "DZ")), hx])
+	return {"ok": true, "hex": hx}
+
+
+func dz_place_historical() -> int:
+	var n := 0
+	for m in dz_markers:
+		var hx := str(m.get("historicalHex", ""))
+		if hx == "" and not (m.get("historicalAlt", []) as Array).is_empty():
+			hx = str((m.get("historicalAlt", []) as Array)[0])
+		if hx == "" or not hexes.has(hx):
+			continue
+		m["hex"] = hx
+		n += 1
+	if n > 0:
+		_log("DZ 标定：按历史格放置 %d 个标记。" % n)
+	return n
+
+
+func dz_confirm() -> bool:
+	if not dz_active:
+		return false
+	if not dz_ready():
+		return false
+	dz_active = false
+	dz_selected = ""
+	if dz_setup_hold:
+		setup_active = true
+		for s in _setup_side_order():
+			if not _setup_groups_for_side(str(s)).is_empty():
+				setup_side = str(s)
+				break
+		_setup_select_next()
+		_log("DZ/LZ 标定完成，进入%s初设。" % side_name(setup_side))
+	else:
+		_begin_turn()
+		_auto_skip_reinforcement()
+	return true
+
+
+func airdrop_enabled() -> bool:
+	return not dz_markers.is_empty()
+
+
+## 2.1a: 每个团/旅一个 DZ，师滑翔/直属一个 LZ/DZ。按单位名后缀归到标记。
+func airdrop_marker_for(uid: String) -> Dictionary:
+	if not unit_defs.has(uid):
+		return {}
+	var d: Dictionary = unit_defs[uid]
+	var div := str(d.get("division", ""))
+	var name := str(d.get("name", ""))
+	for m in dz_markers:
+		if str(m.get("division", "")) != div:
+			continue
+		var hits: Array = m.get("match", [])
+		if hits.is_empty():
+			continue
+		for tok in hits:
+			if name.contains(str(tok)):
+				return m
+	for m in dz_markers:
+		if str(m.get("division", "")) == div \
+				and (m.get("match", []) as Array).is_empty():
+			return m
+	return {}
+
+
+func airdrop_roster() -> Array:
+	var out: Array = []
+	if not airdrop_enabled():
+		return out
+	for uid in unit_defs:
+		var d: Dictionary = unit_defs[uid]
+		var mode := str(d.get("airborne_mode", ""))
+		if mode != "parachute" and mode != "airlanding":
+			continue
+		if unit_state.has(uid) or air_done.has(uid):
+			continue
+		var m := airdrop_marker_for(str(uid))
+		if m.is_empty():
+			continue
+		out.append({"uid": str(uid), "marker": str(m.get("id", ""))})
+	return out
+
+
+func airdrop_units(marker_id: String) -> Array:
+	var out: Array = []
+	for row in airdrop_roster():
+		if str(row.get("marker", "")) == marker_id:
+			out.append(str(row.get("uid", "")))
+	return out
+
+
+func airdrop_is_glider(uid: String) -> bool:
+	return str(unit_defs.get(uid, {}).get("airborne_mode", "")) == "airlanding"
+
+
+func airdrop_available_points(kind: String) -> int:
+	return maxi(0, int(air_points.get(kind, 0)) - int(air_spent.get(kind, 0)))
+
+
+## 2.1c: 一个点落一个算子；滑翔机算子只能花滑翔点。
+func airdrop_can_drop(uid: String) -> Dictionary:
+	if not airdrop_enabled():
+		return {"ok": false, "reason": "该剧本没有空降规则"}
+	if not unit_defs.has(uid):
+		return {"ok": false, "reason": "未知单位"}
+	if unit_state.has(uid):
+		return {"ok": false, "reason": "该单位已在图上"}
+	var m := airdrop_marker_for(uid)
+	if m.is_empty():
+		return {"ok": false, "reason": "该单位没有对应 DZ"}
+	if str(m.get("hex", "")) == "":
+		return {"ok": false, "reason": "所属 DZ 尚未标定"}
+	var glider := airdrop_is_glider(uid)
+	var kind := "glider" if glider else "airDrop"
+	if airdrop_available_points(kind) <= 0:
+		return {"ok": false, "reason": "本回合%s点已用完" % ("滑翔" if glider else "空投")}
+	return {"ok": true, "glider": glider, "marker": str(m.get("id", ""))}
+
+
+func airdrop_select(uid: String) -> bool:
+	var can := airdrop_can_drop(uid)
+	if not bool(can.get("ok", false)):
+		return false
+	drop_selected = uid
+	return true
+
+
+## 2.1d: 先放到 DZ，再掷方向/距离/损失。返回骰点与落点，UI 负责动画。
+func airdrop_drop(uid: String, dir_roll: int = 0, dist_roll: int = 0,
+		loss_roll: int = 0) -> Dictionary:
+	var can := airdrop_can_drop(uid)
+	if not bool(can.get("ok", false)):
+		return {"ok": false, "reason": str(can.get("reason", "不能空降"))}
+	var m := airdrop_marker_for(uid)
+	var dir := dir_roll if dir_roll > 0 else rng.randi_range(1, 6)
+	var dist := dist_roll if dist_roll > 0 else rng.randi_range(1, 6)
+	var loss := loss_roll if loss_roll > 0 else rng.randi_range(1, 6)
+	var glider := bool(can.get("glider", false))
+	var res := resolve_air_drop(uid, str(m.get("hex", "")), dir, dist, loss, glider, "")
+	if not bool(res.get("ok", false)):
+		return res
+	var kind := "glider" if glider else "airDrop"
+	air_spent[kind] = int(air_spent.get(kind, 0)) + 1
+	air_done[uid] = true
+	drop_selected = ""
+	res["dir_roll"] = dir
+	res["dist_roll"] = dist
+	res["loss_roll"] = loss
+	res["glider"] = glider
+	res["marker"] = str(m.get("id", ""))
+	return res
+
+
+func airdrop_points_text() -> String:
+	if not airdrop_enabled():
+		return ""
+	return "空投 %d/%d · 滑翔 %d/%d" % [
+		airdrop_available_points("airDrop"), int(air_points.get("airDrop", 0)),
+		airdrop_available_points("glider"), int(air_points.get("glider", 0))]
+
+
+func _begin_air_drop() -> void:
+	if not airdrop_enabled():
+		return
+	var die := 0
+	if turn >= 4:
+		die = rng.randi_range(1, 6)
+	var rules = profile.get("rules") if profile != null else null
+	if rules == null:
+		return
+	var p: Dictionary = rules.air_drop_points(turn, turn % 2 == 1, die)
+	air_points = {"airDrop": int(p.get("airDrop", 0)), "glider": int(p.get("glider", 0))}
+	air_spent = {"airDrop": 0, "glider": 0}
+	drop_selected = ""
+	_log("空投点：第 %d 回合 空投 %d / 滑翔 %d%s。" % [
+		turn, int(air_points["airDrop"]), int(air_points["glider"]),
+		"" if die == 0 else "（掷 %d）" % die])
+
+
 ## Reinforcements are placed by the engine when the phase opens, so the phase
 ## itself has nothing left for the player to do; skip straight to movement.
 func _auto_skip_reinforcement() -> void:
@@ -1137,6 +1474,8 @@ func begin_phase() -> void:
 	elif phase == Phase.BARRAGE or phase == Phase.PRE_BARRAGE:
 		if barrage != null:
 			barrage.begin_phase(self)
+	elif phase == Phase.AIR_DROP:
+		_begin_air_drop()
 	elif phase == Phase.SUPPLY:
 		compute_supply(active_side)
 	elif phase == Phase.DG_REMOVAL or phase == Phase.CLEANUP:

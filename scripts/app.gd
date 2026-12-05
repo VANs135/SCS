@@ -60,6 +60,18 @@ var toggle_supply: Button
 var undo_button: Button
 var end_button: Button
 var setup_auto_button: Button
+## INS 2.1: DZ 标定窗与空降名册窗（5.1 试点）。
+var dz_window: PanelContainer
+var dz_list: VBoxContainer
+var dz_hint: Label
+var dz_ok_button: Button
+var air_window: PanelContainer
+var air_list: VBoxContainer
+var air_title: Label
+var air_points_label: Label
+var air_open_button: Button
+var _air_sig := ""
+var _air_open := true
 
 var _weather_timer: Timer
 var _weather_hold: Timer
@@ -300,6 +312,8 @@ func _ready() -> void:
 	_build_toast()
 	_build_dialog()
 	_build_result_card()
+	_build_dz_window()
+	_build_air_window()
 
 	state = GameState.new()
 	if work_id == "":
@@ -656,6 +670,270 @@ func _build_setup_auto() -> void:
 	setup_auto_button.visible = false
 	setup_auto_button.pressed.connect(_auto_setup_side)
 	add_child(setup_auto_button)
+
+
+func _build_dz_window() -> void:
+	dz_window = PanelContainer.new()
+	dz_window.position = Vector2(10, 52)
+	dz_window.size = Vector2(258, 300)
+	dz_window.add_theme_stylebox_override("panel", _style(
+		Color(0.086, 0.078, 0.063, 0.97), Color(0.42, 0.34, 0.20, 1.0), 8))
+	dz_window.visible = false
+	add_child(dz_window)
+	var margin := MarginContainer.new()
+	margin.add_theme_constant_override("margin_left", 7)
+	margin.add_theme_constant_override("margin_right", 7)
+	margin.add_theme_constant_override("margin_top", 5)
+	margin.add_theme_constant_override("margin_bottom", 5)
+	dz_window.add_child(margin)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 4)
+	margin.add_child(box)
+	var head := HBoxContainer.new()
+	box.add_child(head)
+	var title := Label.new()
+	title.text = "DZ / LZ 标定"
+	title.add_theme_font_size_override("font_size", 10)
+	title.add_theme_color_override("font_color", Color(0.95, 0.84, 0.58))
+	head.add_child(title)
+	var spacer := Control.new()
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(spacer)
+	var close := Button.new()
+	close.text = "✕"
+	close.flat = true
+	close.focus_mode = Control.FOCUS_NONE
+	close.add_theme_font_size_override("font_size", 10)
+	close.pressed.connect(func(): dz_window.visible = false)
+	head.add_child(close)
+	dz_hint = Label.new()
+	dz_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	dz_hint.add_theme_font_size_override("font_size", 8)
+	dz_hint.add_theme_color_override("font_color", Color(0.72, 0.68, 0.58))
+	box.add_child(dz_hint)
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	box.add_child(scroll)
+	dz_list = VBoxContainer.new()
+	dz_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	dz_list.add_theme_constant_override("separation", 2)
+	scroll.add_child(dz_list)
+	var foot := HBoxContainer.new()
+	foot.add_theme_constant_override("separation", 4)
+	box.add_child(foot)
+	var hist := Button.new()
+	hist.text = "按历史格"
+	hist.focus_mode = Control.FOCUS_NONE
+	hist.add_theme_font_size_override("font_size", 8)
+	hist.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hist.pressed.connect(_auto_dz_historical)
+	foot.add_child(hist)
+	dz_ok_button = Button.new()
+	dz_ok_button.text = "确认标定"
+	dz_ok_button.focus_mode = Control.FOCUS_NONE
+	dz_ok_button.add_theme_font_size_override("font_size", 8)
+	dz_ok_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	dz_ok_button.pressed.connect(_confirm_dz)
+	foot.add_child(dz_ok_button)
+
+
+func _build_air_window() -> void:
+	air_window = PanelContainer.new()
+	air_window.position = Vector2(10, 52)
+	air_window.size = Vector2(300, 330)
+	air_window.add_theme_stylebox_override("panel", _style(
+		Color(0.075, 0.070, 0.063, 0.97), Color(0.36, 0.31, 0.20, 1.0), 8))
+	air_window.visible = false
+	add_child(air_window)
+	var margin := MarginContainer.new()
+	margin.add_theme_constant_override("margin_left", 7)
+	margin.add_theme_constant_override("margin_right", 7)
+	margin.add_theme_constant_override("margin_top", 5)
+	margin.add_theme_constant_override("margin_bottom", 5)
+	air_window.add_child(margin)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 4)
+	margin.add_child(box)
+	var head := HBoxContainer.new()
+	box.add_child(head)
+	air_title = Label.new()
+	air_title.text = "空降名册"
+	air_title.add_theme_font_size_override("font_size", 10)
+	air_title.add_theme_color_override("font_color", Color(0.95, 0.84, 0.58))
+	head.add_child(air_title)
+	var spacer := Control.new()
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(spacer)
+	var close := Button.new()
+	close.text = "✕"
+	close.flat = true
+	close.focus_mode = Control.FOCUS_NONE
+	close.add_theme_font_size_override("font_size", 10)
+	close.pressed.connect(func():
+		air_window.visible = false
+		_air_open = false
+		_refresh())
+	head.add_child(close)
+	air_points_label = Label.new()
+	air_points_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	air_points_label.add_theme_font_size_override("font_size", 8)
+	air_points_label.add_theme_color_override("font_color", Color(0.74, 0.70, 0.60))
+	box.add_child(air_points_label)
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	box.add_child(scroll)
+	air_list = VBoxContainer.new()
+	air_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	air_list.add_theme_constant_override("separation", 1)
+	scroll.add_child(air_list)
+
+	air_open_button = Button.new()
+	air_open_button.text = "空降名册"
+	air_open_button.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	air_open_button.offset_left = -140
+	air_open_button.offset_top = 44
+	air_open_button.offset_right = -52
+	air_open_button.offset_bottom = 78
+	air_open_button.focus_mode = Control.FOCUS_NONE
+	air_open_button.add_theme_font_size_override("font_size", 9)
+	air_open_button.add_theme_color_override("font_color", Color(0.93, 0.89, 0.82))
+	air_open_button.add_theme_stylebox_override("normal", _style(
+		Color(0.141, 0.118, 0.090, 1.0), Color(0.267, 0.212, 0.133, 1.0), 7))
+	air_open_button.add_theme_stylebox_override("hover", _style(
+		Color(0.22, 0.17, 0.10, 1.0), Color(0.545, 0.416, 0.204, 1.0), 7))
+	air_open_button.visible = false
+	air_open_button.pressed.connect(func():
+		_air_open = true
+		_refresh())
+	add_child(air_open_button)
+
+
+func _window_row(text: String, selected: bool) -> Button:
+	var b := Button.new()
+	b.text = ("▸ " + text) if selected else text
+	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	b.clip_text = true
+	b.focus_mode = Control.FOCUS_NONE
+	b.custom_minimum_size = Vector2(0, 19)
+	b.add_theme_font_size_override("font_size", 9)
+	b.add_theme_color_override("font_color", Color(0.93, 0.90, 0.83))
+	b.add_theme_color_override("font_hover_color", Color(1.0, 0.94, 0.80))
+	b.add_theme_color_override("font_pressed_color", Color(1.0, 0.90, 0.62))
+	b.add_theme_color_override("font_disabled_color", Color(0.52, 0.48, 0.40))
+	b.add_theme_stylebox_override("normal", _style(
+		Color(0.26, 0.20, 0.10, 1.0) if selected else Color(0.110, 0.098, 0.078, 1.0),
+		Color(1.0, 0.78, 0.28, 1.0) if selected else Color(0.24, 0.20, 0.13, 1.0),
+		4 if not selected else 5))
+	b.add_theme_stylebox_override("hover", _style(
+		Color(0.22, 0.17, 0.10, 1.0), Color(0.545, 0.416, 0.204, 1.0), 4))
+	return b
+
+
+func _refresh_dz_window() -> void:
+	var on := state != null and state.dz_active
+	dz_window.visible = on
+	if not on:
+		return
+	for c in dz_list.get_children():
+		dz_list.remove_child(c)
+		c.queue_free()
+	for m in state.dz_markers:
+		var mid := str(m.get("id", ""))
+		var hx := str(m.get("hex", ""))
+		var kind := str(m.get("kind", "DZ"))
+		var label := "%s · %s · %s" % [kind, str(m.get("nameZh", m.get("name", ""))),
+			hx if hx != "" else "未定"]
+		var b := _window_row(label, mid == str(state.dz_selected))
+		b.pressed.connect(func():
+			state.dz_select(mid)
+			_refresh())
+		dz_list.add_child(b)
+	dz_hint.text = "已标 %d/%d。选一行，再点地图格；同师 DZ 需在共同格 20 格内且互不相邻。" % [
+		state.dz_placed_count(), state.dz_markers.size()]
+	dz_ok_button.disabled = not state.dz_ready()
+
+
+func _air_unit_label(uid: String) -> String:
+	var d: Dictionary = state.unit_defs.get(uid, {})
+	var nm := str(d.get("nameZh", ""))
+	if nm == "":
+		nm = str(d.get("name", uid))
+	var tag := "机" if state.airdrop_is_glider(uid) else "伞"
+	return "%s %s · %s" % [tag, uid, nm]
+
+
+func _refresh_air_window() -> void:
+	var on := state != null and state.airdrop_enabled() \
+		and state.phase == GameState.Phase.AIR_DROP \
+		and not state.setup_active and not state.dz_active
+	air_open_button.visible = on and not _air_open
+	air_window.visible = on and _air_open
+	if not on or not _air_open:
+		return
+	air_title.text = "空降 · 第 %d 回合" % state.turn
+	# 2.1c: 第 1 回合是整师一次进场，名册最长；后续回合点数少，窗口收紧。
+	if state.turn == 1:
+		air_window.size = Vector2(300, 336)
+	else:
+		air_window.size = Vector2(268, 232)
+	air_points_label.text = state.airdrop_points_text() + "　选中算子后点其 DZ 格"
+	var sig := "%d|%s|%s|%s" % [state.turn, state.airdrop_points_text(),
+		str(state.drop_selected), str(state.dz_markers)]
+	if sig == _air_sig:
+		return
+	_air_sig = sig
+	for c in air_list.get_children():
+		air_list.remove_child(c)
+		c.queue_free()
+	for m in state.dz_markers:
+		var hx := str(m.get("hex", ""))
+		if hx == "":
+			continue
+		var ids := state.airdrop_units(str(m.get("id", "")))
+		if ids.is_empty():
+			continue
+		var head := Label.new()
+		head.text = "%s · %s · %s" % [str(m.get("kind", "DZ")),
+			str(m.get("nameZh", m.get("name", ""))), hx]
+		head.add_theme_font_size_override("font_size", 8)
+		head.add_theme_color_override("font_color", Color(0.95, 0.80, 0.45))
+		air_list.add_child(head)
+		for uid in ids:
+			var can: Dictionary = state.airdrop_can_drop(str(uid))
+			var b := _window_row(_air_unit_label(str(uid)), str(uid) == str(state.drop_selected))
+			b.disabled = not bool(can.get("ok", false))
+			if b.disabled:
+				b.tooltip_text = str(can.get("reason", ""))
+			b.pressed.connect(func():
+				state.airdrop_select(str(uid))
+				_refresh())
+			air_list.add_child(b)
+
+
+func _auto_dz_historical() -> void:
+	if state == null or not state.dz_active:
+		return
+	var n: int = state.dz_place_historical()
+	_toast("按历史格放了 %d 个 DZ/LZ" % n)
+	_refresh()
+
+
+func _confirm_dz() -> void:
+	if state == null or not state.dz_active:
+		return
+	if not state.dz_confirm():
+		_toast("还有标记没有标定")
+		return
+	_toast("DZ/LZ 标定完成")
+	if state.setup_active:
+		_setup_focus_current()
+	_maybe_auto_setup_ai()
+	_refresh()
+	if not state.setup_active and _is_pve() and not state.game_over \
+			and state.active_side == ai_side:
+		_ai_turn()
 
 
 func _build_mode_banner() -> void:
@@ -1748,9 +2026,78 @@ func _is_barrage_phase() -> bool:
 
 
 # ---------------------------------------------------------------- initial setup
-## Set Up Notes: a tap is only meaningful when it lands on one of the limes
-## highlighted hexes. Only the selected counter moves; the rest of the group
-## stays where it is. Initial overstacking is accepted by the scenario.
+func _on_dz_hex(hx: String) -> bool:
+	if state == null or not state.dz_active:
+		return false
+	if str(state.dz_selected) == "":
+		_toast("先在左侧选一个 DZ/LZ 标记")
+		return true
+	var res: Dictionary = state.dz_place(str(state.dz_selected), hx)
+	if bool(res.get("ok", false)):
+		for m in state.dz_markers:
+			if str(m.get("hex", "")) == "":
+				state.dz_select(str(m.get("id", "")))
+				break
+		_toast("DZ 标定 → %s" % hx)
+	else:
+		_toast(str(res.get("reason", "不能放在这里")))
+	_refresh()
+	return true
+
+
+func _dir_cn(dir: String) -> String:
+	match dir:
+		"N": return "北"
+		"NE": return "东北"
+		"SE": return "东南"
+		"S": return "南"
+		"SW": return "西南"
+		"NW": return "西北"
+	return dir
+
+
+## 2.1d: 选中算子后点它所属的 DZ 格，系统掷方向/距离/损失三颗骰。
+func _on_drop_hex(hx: String) -> bool:
+	if state == null or state.phase != GameState.Phase.AIR_DROP \
+			or str(state.drop_selected) == "":
+		return false
+	var uid := str(state.drop_selected)
+	var m: Dictionary = state.airdrop_marker_for(uid)
+	if str(m.get("hex", "")) != hx:
+		_toast("只能投到该算子所属的 DZ（%s）" % str(m.get("hex", "")))
+		return true
+	var res: Dictionary = state.airdrop_drop(uid)
+	if not bool(res.get("ok", false)):
+		_toast(str(res.get("reason", "不能空降")))
+		return true
+	var lines: Array[String] = []
+	lines.append(state.unit_name(uid))
+	var dir := str(res.get("direction", ""))
+	var landing := str(res.get("landing", ""))
+	lines.append("方向 %d（%s）· 距离 %d → %d 格" % [
+		int(res.get("dir_roll", 0)), _dir_cn(dir),
+		int(res.get("dist_roll", 0)), int(res.get("steps", 0))])
+	if bool(res.get("off_map", false)):
+		lines.append("散落出图 → 消灭")
+	elif bool(res.get("destroyed", false)):
+		lines.append("落点不可空降 → 消灭")
+	else:
+		var lv := int(res.get("terrain_level", -1))
+		lines.append("落点 %s · 地形空降等级 %d · 损失骰 %d" % [
+			landing, lv, int(res.get("loss_roll", 0))])
+		var loss_txt := "损失 %d 步" % int(res.get("step_losses", 0))
+		if int(res.get("step_losses", 0)) == 0:
+			loss_txt = "无损失"
+		if bool(res.get("in_ezoc", false)):
+			loss_txt += "（含 EZOC +1）"
+		lines.append(loss_txt)
+	_show_result_card("空降判定", lines, [
+		int(res.get("dir_roll", 0)), int(res.get("dist_roll", 0)),
+		int(res.get("loss_roll", 0))], 3.0)
+	_refresh()
+	return true
+
+
 func _on_setup_hex(hx: String) -> bool:
 	if state == null or not state.setup_active:
 		return false
@@ -1896,6 +2243,10 @@ func _on_hex_clicked(hx: String) -> void:
 	# 提示用的结算卡不该挡住盘面操作：点地图即视为收起它。
 	if result_card != null and result_card.visible:
 		_hide_result_card()
+	if _on_dz_hex(hx):
+		return
+	if _on_drop_hex(hx):
+		return
 	if _on_setup_hex(hx):
 		return
 	if _air_mode:
@@ -1935,6 +2286,9 @@ func _on_unit_air_dropped(_uid: String, hx: String) -> void:
 
 func _on_hex_double_clicked(hx: String) -> void:
 	if state == null or state.game_over:
+		return
+	if state.dz_active or (state.phase == GameState.Phase.AIR_DROP \
+			and str(state.drop_selected) != ""):
 		return
 	if _marching:
 		# The first click of a double-click already started the march. Mark the
@@ -2938,6 +3292,9 @@ func _chip_style(bg: Color, border: Color) -> StyleBoxFlat:
 
 ## "苏军 · 补给", but "德军炮击" already names its side, so do not repeat it.
 func _phase_chip_text() -> String:
+	if state.dz_active:
+		return "DZ 标定 · %s 已标 %d/%d" % [state.side_name(state.dz_side),
+			state.dz_placed_count(), state.dz_markers.size()]
 	if state.setup_active:
 		var side := state.side_name(state.setup_side)
 		var total := state.setup_unit_count(state.setup_side)
@@ -2945,6 +3302,8 @@ func _phase_chip_text() -> String:
 		return "初设 · %s 已调 %d/%d 单位" % [side, moved, total]
 	var side := state.side_name(state.active_side)
 	var phase := state.phase_name()
+	if state.phase == GameState.Phase.AIR_DROP and state.airdrop_enabled():
+		return "%s · 空投 %s" % [side, state.airdrop_points_text()]
 	if phase.begins_with(side):
 		return phase
 	return "%s · %s" % [side, phase]
@@ -3016,6 +3375,26 @@ func _refresh() -> void:
 	board.overlay_supply = {} if state.setup_active else _supply_overlay()
 	board.setup_hexes = _setup_candidate_overlay() if state.setup_active else {}
 	board.setup_units = _setup_unit_highlight() if state.setup_active else {}
+	# DZ/LZ 标记与空降落点高亮（INS 2.1）。
+	var marks := {}
+	for m in state.dz_markers:
+		var mhx := str(m.get("hex", ""))
+		if mhx != "":
+			marks[mhx] = {"kind": str(m.get("kind", "DZ")),
+				"sel": str(m.get("id", "")) == str(state.dz_selected)}
+	board.dz_marks = marks
+	board.dz_ghost = ""
+	if state.dz_active and str(state.dz_selected) != "":
+		var sm: Dictionary = state.dz_marker(str(state.dz_selected))
+		if str(sm.get("hex", "")) == "":
+			board.dz_ghost = str(sm.get("historicalHex", ""))
+	board.highlights = {}
+	if state.phase == GameState.Phase.AIR_DROP and str(state.drop_selected) != "":
+		var dm: Dictionary = state.airdrop_marker_for(str(state.drop_selected))
+		if str(dm.get("hex", "")) != "":
+			board.highlights[str(dm.get("hex", ""))] = Color(1.0, 0.70, 0.24, 0.26)
+	_refresh_dz_window()
+	_refresh_air_window()
 	board.done_units = _phase_done_units()
 	if state.setup_active:
 		if setup_stack_open:
