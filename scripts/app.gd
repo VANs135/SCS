@@ -231,6 +231,7 @@ func _ready() -> void:
 		return
 	var counters := _load_counters()
 	board.setup(state, map_tex, counters)
+	state.unit_air_dropped.connect(_on_unit_air_dropped)
 	board.hex_clicked.connect(_on_hex_clicked)
 	board.hex_double_clicked.connect(_on_hex_double_clicked)
 	board.turn_cell_clicked.connect(_on_turn_cell_clicked)
@@ -1394,6 +1395,11 @@ func _on_hex_clicked(hx: String) -> void:
 			_resolve_combat_target(hx)
 			return
 	_select_hex(hx, false)
+
+
+func _on_unit_air_dropped(_uid: String, hx: String) -> void:
+	if board != null:
+		board.play_landing(hx)
 
 
 func _on_hex_double_clicked(hx: String) -> void:

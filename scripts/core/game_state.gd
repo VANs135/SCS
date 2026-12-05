@@ -1,6 +1,10 @@
 class_name GameState
 extends RefCounted
 
+## Emitted after a paratrooper/glider actually lands on the map. The shell uses
+## it to play the drop-and-settle animation; rules and headless tests can ignore it.
+signal unit_air_dropped(uid: String, hex: String)
+
 ## SCS 1.8 core state.
 ## The core owns the SCS 1.8 common flow: turn/phase, ZOC, movement, stacking,
 ## combat, retreat, advance, exploitation, supply and control.
@@ -2418,8 +2422,13 @@ func resolve_air_drop(uid: String, dz_hex: String, dir_roll: int, dist_roll: int
 		loss_roll: int, is_glider: bool = false, adjust_dir: String = "") -> Dictionary:
 	if profile == null:
 		return {"ok": false, "reason": "无空降规则"}
-	return profile.resolve_air_drop(self, uid, dz_hex, dir_roll, dist_roll, loss_roll,
-		is_glider, adjust_dir)
+	var result: Dictionary = profile.resolve_air_drop(self, uid, dz_hex, dir_roll,
+		dist_roll, loss_roll, is_glider, adjust_dir)
+	if bool(result.get("ok", false)):
+		var landing := str(result.get("landing", ""))
+		if landing != "" and not bool(result.get("destroyed", false)) and is_alive(uid):
+			unit_air_dropped.emit(uid, landing)
+	return result
 
 
 # ---------------------------------------------------------------- supply / cleanup

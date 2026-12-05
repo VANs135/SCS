@@ -47,6 +47,10 @@ var march_group: Array = []
 var march_step_time := 0.085
 var _march_t := 0.0
 
+## 空降落盘：单位先出现在格子上方，再落到格里。按 hex 记录已经过的动画时间。
+const LANDING_TIME := 0.50
+var landing_anims: Dictionary = {}
+
 var _unit_bucket := {}
 
 ## Player-switchable overlays pushed by the shell. Both control areas are shown
@@ -199,7 +203,7 @@ func cancel_march() -> void:
 	march_group.clear()
 	march_uid = ""
 	_march_t = 0.0
-	set_process(false)
+	set_process(not landing_anims.is_empty())
 	queue_redraw()
 
 
@@ -207,20 +211,44 @@ func is_marching() -> bool:
 	return not march_path.is_empty()
 
 
-func _process(delta: float) -> void:
-	if march_path.is_empty():
-		set_process(false)
+## 空降落盘：该格的算子从上方约 2.6 格高落下，带地面阴影和一圈淡绿冲击环。
+## 调用方（GameState.unit_air_dropped 的外壳）在 `resolve_air_drop()` 之后调用。
+func play_landing(hx: String) -> void:
+	if state == null or not state.hexes.has(hx):
 		return
-	_march_t += delta / march_step_time
-	if _march_t >= float(march_path.size() - 1):
-		march_path.clear()
-		march_uid = ""
-		_march_t = 0.0
-		set_process(false)
-		queue_redraw()
-		march_finished.emit()
-		return
+	landing_anims[hx] = {"t": 0.0}
+	set_process(true)
 	queue_redraw()
+
+
+func _landing_progress(hx: String) -> float:
+	if not landing_anims.has(hx):
+		return -1.0
+	return clampf(float(landing_anims[hx].get("t", 0.0)) / LANDING_TIME, 0.0, 1.0)
+
+
+func _process(delta: float) -> void:
+	if not march_path.is_empty():
+		_march_t += delta / march_step_time
+		if _march_t >= float(march_path.size() - 1):
+			march_path.clear()
+			march_uid = ""
+			_march_t = 0.0
+			queue_redraw()
+			march_finished.emit()
+	if not landing_anims.is_empty():
+		var finished: Array = []
+		for hx in landing_anims:
+			var anim: Dictionary = landing_anims[hx]
+			anim["t"] = float(anim.get("t", 0.0)) + delta
+			if float(anim["t"]) >= LANDING_TIME:
+				finished.append(hx)
+		for hx in finished:
+			landing_anims.erase(hx)
+		queue_redraw()
+	# A march_finished handler may immediately start another march; only stop
+	# processing after both animation queues are truly empty.
+	set_process(not march_path.is_empty() or not landing_anims.is_empty())
 
 
 func _march_point() -> Vector2:
@@ -239,6 +267,43 @@ func _hex_center(hx: String) -> Vector2:
 	if h.is_empty():
 		return Vector2.ZERO
 	return map_to_screen(Vector2(float(h["cx"]), float(h["cy"])))
+
+
+## Ground contact for a landing counter: a soft elliptical shadow, a low green
+## wash and an expanding ring. Drawn before the counter so the latter stays on top.
+func _draw_landing_effects(c3: Vector2, r: float, w: float, p: float) -> void:
+	var q := clampf(p, 0.0, 1.0)
+	var shadow_a := lerpf(0.12, 0.42, q) * (1.0 - 0.18 * q)
+	draw_set_transform(c3 + Vector2(0, w * 0.46), 0.0, Vector2(1.0, 0.34))
+	draw_circle(Vector2.ZERO, w * 0.58, Color(0.02, 0.02, 0.01, shadow_a))
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	if q > 0.22:
+		var wash := clampf((q - 0.22) / 0.78, 0.0, 1.0)
+		draw_colored_polygon(HexGrid.hex_corners(c3, r * 0.94),
+			Color(0.46, 0.82, 0.46, 0.14 * (1.0 - wash)))
+	if q > 0.08:
+		var k := clampf((q - 0.08) / 0.92, 0.0, 1.0)
+		var ring_r := w * (0.52 + 1.15 * k)
+		var ring_a := (1.0 - k) * 0.78
+		draw_set_transform(c3 + Vector2(0, w * 0.16), 0.0, Vector2(1.0, 0.40))
+		draw_arc(Vector2.ZERO, ring_r, 0.0, TAU, 40,
+			Color(0.58, 0.94, 0.62, ring_a), maxf(1.8, w * 0.065), true)
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	if q > 0.72:
+		var impact := clampf((q - 0.72) / 0.28, 0.0, 1.0)
+		draw_set_transform(c3 + Vector2(0, w * 0.16), 0.0, Vector2(1.0, 0.40))
+		draw_arc(Vector2.ZERO, w * (0.48 + 0.35 * impact), 0.0, TAU, 40,
+			Color(0.86, 0.96, 0.72, 0.50 * (1.0 - impact)),
+			maxf(1.4, w * 0.045), true)
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	if q > 0.50:
+		var d := clampf((q - 0.50) / 0.50, 0.0, 1.0)
+		for i in 4:
+			var ang := TAU * float(i) / 4.0 + 0.35
+			var dist := w * (0.55 + 0.75 * d)
+			var mote := c3 + Vector2(cos(ang), sin(ang) * 0.38) * dist
+			draw_circle(mote, maxf(0.9, w * 0.05 * (1.0 - d)),
+				Color(0.90, 0.84, 0.58, 0.52 * (1.0 - d)))
 
 
 func _gui_input(event: InputEvent) -> void:
@@ -688,48 +753,67 @@ func _draw() -> void:
 				all_done = false
 				break
 		var w: float = maxf(14.0, r * 1.35)
-		var rect := Rect2(c3 - Vector2(w, w) * 0.5, Vector2(w, w))
+		var land_p := _landing_progress(hx)
+		var draw_c := c3
+		var draw_w := w
+		var fade := 1.0
+		if land_p >= 0.0:
+			_draw_landing_effects(c3, r, w, land_p)
+			var fall := pow(1.0 - land_p, 2.0)
+			draw_c = c3 + Vector2(0, -r * 2.60 * fall)
+			var grow := 1.0 - pow(1.0 - land_p, 3.0)
+			draw_w = w * (0.84 + 0.16 * grow)
+			if land_p > 0.84:
+				draw_w *= 1.0 + 0.045 * sin(((land_p - 0.84) / 0.16) * PI)
+			fade = clampf(land_p / 0.12, 0.0, 1.0)
+		var rect := Rect2(draw_c - Vector2(draw_w, draw_w) * 0.5, Vector2(draw_w, draw_w))
 		var setup_glow := maxf(2.0, r * 0.09)
 		if has_setup:
-			draw_rect(rect.grow(setup_glow), Color(0.58, 0.90, 0.32, 0.28), true)
+			draw_rect(rect.grow(setup_glow), Color(0.58, 0.90, 0.32, 0.28 * fade), true)
 		var tex := _unit_texture(top)
 		if tex != null:
-			draw_texture_rect(tex, rect, false,
-				Color(0.62, 0.62, 0.62, 0.58) if all_done else Color.WHITE)
+			var tint := Color(1.0, 1.0, 1.0, fade)
+			if all_done:
+				tint = Color(0.62, 0.62, 0.62, 0.58 * fade)
+			draw_texture_rect(tex, rect, false, tint)
 		else:
-			draw_rect(rect, Color(0.34, 0.34, 0.34) if all_done else Color(0.4, 0.4, 0.4))
+			var empty_col := Color(0.34, 0.34, 0.34) if all_done else Color(0.4, 0.4, 0.4)
+			empty_col.a *= fade
+			draw_rect(rect, empty_col)
 		if all_done:
-			draw_rect(rect, Color(0.48, 0.48, 0.48, 0.30), true)
+			draw_rect(rect, Color(0.48, 0.48, 0.48, 0.30 * fade), true)
 		var side_col := _side_color(state.unit_side(top))
 		if all_done:
 			side_col = Color(0.46, 0.46, 0.46, 0.95)
+		side_col.a *= fade
 		draw_rect(rect, side_col, false, maxf(1.0, r * 0.06))
 		if has_setup:
-			draw_rect(rect.grow(setup_glow), Color(0.72, 0.96, 0.40, 0.95), false,
+			draw_rect(rect.grow(setup_glow), Color(0.72, 0.96, 0.40, 0.95 * fade), false,
 				maxf(1.2, r * 0.045))
 		if bool(state.unit_state[top].get("step_loss", false)):
 			# Back-side art is missing for many counters; mark reduced units explicitly.
 			draw_circle(rect.position + Vector2(maxf(3.0, r * 0.16), maxf(3.0, r * 0.16)),
-				maxf(2.5, r * 0.12), Color(0.95, 0.3, 0.2))
+				maxf(2.5, r * 0.12), Color(0.95, 0.3, 0.2, fade))
 		if top == selected_unit or selected_units.has(top):
 			draw_rect(rect.grow(maxf(1.5, r * 0.08)), selection_color, false, maxf(1.5, r * 0.08))
 		if state.is_dg(top):
-			draw_rect(rect, Color(0.95, 0.2, 0.15, 0.55), true)
+			draw_rect(rect, Color(0.95, 0.2, 0.15, 0.55 * fade), true)
 		if exploit_hexes.has(hx):
 			# 进击阶段还能行动的单位：算子顶上、格子里点一颗小琥珀珠，
 			# 不压算子图面（右下角是移动力数值）。
-			var pip := c3 + Vector2(0, -r * 0.88)
+			var pip := draw_c + Vector2(0, -r * 0.88)
 			var pr := maxf(2.6, r * 0.06)
-			draw_circle(pip, pr + maxf(1.0, r * 0.03), Color(0.06, 0.05, 0.03, 0.9))
-			draw_circle(pip, pr, Color(1.0, 0.82, 0.25, 1.0))
+			draw_circle(pip, pr + maxf(1.0, r * 0.03), Color(0.06, 0.05, 0.03, 0.9 * fade))
+			draw_circle(pip, pr, Color(1.0, 0.82, 0.25, fade))
 		if ids.size() > 1:
-			var badge := c3 + Vector2(w * 0.42, -w * 0.42)
-			draw_circle(badge, maxf(4.0, r * 0.18), Color(0.08, 0.08, 0.09, 0.9))
+			var badge := draw_c + Vector2(draw_w * 0.42, -draw_w * 0.42)
+			draw_circle(badge, maxf(4.0, r * 0.18), Color(0.08, 0.08, 0.09, 0.9 * fade))
 			draw_string(ThemeDB.fallback_font, badge + Vector2(-maxf(2.5, r * 0.12), maxf(2.5, r * 0.1)),
-				str(ids.size()), HORIZONTAL_ALIGNMENT_LEFT, -1, maxi(8, int(r * 0.24)), Color(1, 1, 1))
+				str(ids.size()), HORIZONTAL_ALIGNMENT_LEFT, -1, maxi(8, int(r * 0.24)),
+				Color(1, 1, 1, fade))
 		if state.is_oos(top) and s > 0.12:
-			draw_string(ThemeDB.fallback_font, c3 + Vector2(-w * 0.5, w * 0.65), "OOS",
-				HORIZONTAL_ALIGNMENT_LEFT, -1, maxi(7, int(r * 0.22)), Color(1.0, 0.55, 0.2))
+			draw_string(ThemeDB.fallback_font, draw_c + Vector2(-draw_w * 0.5, draw_w * 0.65), "OOS",
+				HORIZONTAL_ALIGNMENT_LEFT, -1, maxi(7, int(r * 0.22)), Color(1.0, 0.55, 0.2, fade))
 
 	# 移动中的突击目标：红环画在算子外面，和普通战斗目标区分开。
 	for hx in overrun_hexes:
