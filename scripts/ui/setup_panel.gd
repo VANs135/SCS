@@ -1,10 +1,11 @@
 class_name SetupPanel
 extends PanelContainer
 
-## SCS Set Up Notes panel. Mirrors the Smolensk setup drawer: the current side's
-## pending groups are listed, one is always selected, and the map highlights the
-## legal hexes inside that group's printed `w/i N` radius. A tap on a highlighted
-## hex places the whole group (initial overstacking is allowed by the scenario).
+## SCS Set Up Notes panel. Mirrors the Smolensk setup drawer: every `w/i N`
+## group starts on its printed anchor hex, the current side's groups are listed,
+## and the map highlights the legal hexes inside the selected group's radius.
+## A tap on a highlighted hex moves the whole group there. Initial overstacking
+## is allowed by the scenario, so a group may stay on its anchor unchanged.
 
 signal group_selected(index: int)
 signal confirm_pressed
@@ -97,9 +98,9 @@ func setup(game_state) -> void:
 	margin.add_child(body)
 	root.add_child(margin)
 
-	hint_label = _label("点一组 → 地图青柠格 → 点格整组落位", 8, C_MUTED)
+	hint_label = _label("单位已在印刷锚格；点组 → 青柠格改放", 8, C_MUTED)
 	body.add_child(hint_label)
-	var note := _label("初设允许超堆叠，移动阶段再疏散", 8, C_LIME.darkened(0.15))
+	var note := _label("不改也可确认；初设允许超堆叠", 8, C_LIME.darkened(0.15))
 	body.add_child(note)
 
 	scroll = ScrollContainer.new()
@@ -116,7 +117,7 @@ func setup(game_state) -> void:
 	var footer := HBoxContainer.new()
 	footer.add_theme_constant_override("separation", 5)
 	body.add_child(footer)
-	auto_button = _button("自动摆完本方", 92)
+	auto_button = _button("自动散开本方", 92)
 	auto_button.name = "自动初设按钮"
 	auto_button.pressed.connect(func(): auto_pressed.emit())
 	footer.add_child(auto_button)
@@ -140,11 +141,13 @@ func refresh() -> void:
 	title_label.text = "初设 · %s" % state.side_name(state.setup_side)
 	var total: int = state.setup_group_count(state.setup_side)
 	var left: int = state.setup_remaining_groups(state.setup_side)
-	count_label.text = "%d/%d 组" % [total - left, total]
+	var moved: int = state.setup_moved_groups(state.setup_side)
+	count_label.text = "已调 %d/%d 组" % [moved, total]
 	var side := str(state.setup_side)
-	hint_label.text = "青柠候选 %d 格 · 点格整组落位" % state.setup_candidates().size()
-	if left == 0:
-		hint_label.text = "本方已摆完，确认后交给%s" % state.side_name(state.other_side(side))
+	if left > 0:
+		hint_label.text = "%d 组锚格不可落，点组后选青柠格" % left
+	else:
+		hint_label.text = "单位已在锚格；点组 → 青柠格改放（%d 格）" % state.setup_candidates().size()
 	var keep_scroll := scroll.scroll_vertical
 	for c in list.get_children():
 		list.remove_child(c)
@@ -152,7 +155,7 @@ func refresh() -> void:
 	_row_buttons.clear()
 	var first := true
 	for group in state.setup_groups:
-		if str(group.get("side", "")) != side or bool(group.get("placed", false)):
+		if str(group.get("side", "")) != side:
 			continue
 		var idx := int(group.get("index", -1))
 		var b := _button("", 24)
@@ -161,7 +164,7 @@ func refresh() -> void:
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		b.text = _row_text(group)
-		b.tooltip_text = "锚格 %s，半径 %d；点选后在地图青柠色格落位" % [
+		b.tooltip_text = "锚格 %s，半径 %d；已在锚格的组可点选后在地图青柠色格改放" % [
 			str(group.get("anchor_label", group.get("anchor_raw", ""))), int(group.get("radius", 0))]
 		b.pressed.connect(func(): group_selected.emit(idx))
 		if idx == int(state.setup_selected):
@@ -176,23 +179,26 @@ func refresh() -> void:
 		list.add_child(b)
 		_row_buttons[idx] = b
 		first = false
-	if left == 0 and list.get_child_count() == 0:
-		var done := _label("本方初设已全部落图。", 8, C_MUTED)
+	if list.get_child_count() == 0:
+		var done := _label("本方没有 w/i N 初设组。", 8, C_MUTED)
 		list.add_child(done)
 	scroll.scroll_vertical = keep_scroll
-	auto_button.disabled = left == 0
+	auto_button.disabled = total == 0
 	confirm_button.disabled = left > 0
 	confirm_button.text = "确认%s初设  →" % state.side_name(side) if left == 0 \
-		else "还剩 %d 组" % left
+		else "还有 %d 组" % left
 
 
 func _row_text(group: Dictionary) -> String:
 	var n := int((group.get("unit_ids", []) as Array).size())
 	var radius := int(group.get("radius", 0))
 	var road := " · 沿路" if bool(group.get("on_road", false)) else ""
-	return "%s · %d 单位 · %s ±%d%s" % [
+	var status := "待落"
+	if bool(group.get("placed", false)):
+		status = "已调" if bool(group.get("moved", false)) else "锚格"
+	return "%s · %d 单位 · %s ±%d%s · %s" % [
 		str(group.get("formation", "")), n,
-		str(group.get("anchor_label", group.get("anchor_raw", ""))), radius, road]
+		str(group.get("anchor_label", group.get("anchor_raw", ""))), radius, road, status]
 
 
 func _label(text_value: String, size: int, color: Color) -> Label:

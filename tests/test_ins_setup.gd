@@ -40,10 +40,13 @@ func _run() -> void:
 		app.board.setup_hexes.size(), st.setup_candidates().size())
 	check("first group has seven radius-one candidates",
 		app.board.setup_hexes.size(), 7)
-	check("end button asks to finish setup",
-		app.end_button.text.contains("还剩") or app.end_button.text.contains("确认德军初设"), true)
-	check("end button is disabled until every card is placed",
-		app.end_button.disabled, true)
+	check("all 385 units are on the map at anchor hexes", st.unit_state.size(), 385)
+	check("every German group is initially at its anchor",
+		st.setup_remaining_groups("german"), 0)
+	check("end button can confirm the printed anchor setup",
+		app.end_button.disabled, false)
+	check("end button names the German confirmation",
+		app.end_button.text.contains("确认德军初设"), true)
 
 	# Click another German card: the selection and the lime overlay must follow it.
 	var alt := -1
@@ -58,9 +61,15 @@ func _run() -> void:
 			app.board.setup_hexes.size(), st.setup_candidates().size())
 		await process_frame
 
-	# Click a highlighted hex: whole group lands there.
+	# Click a highlighted hex away from the card's current anchor: the group moves.
 	var group: Dictionary = st.setup_selected_group()
-	var target := str(st.setup_candidates()[0])
+	var current := str(group.get("hex", ""))
+	var target := ""
+	for hx in st.setup_candidates():
+		if str(hx) != current:
+			target = str(hx)
+			break
+	check("selected card has another legal hex", target != "", true)
 	var ids: Array = group.get("unit_ids", [])
 	app._on_hex_clicked(target)
 	await process_frame
@@ -68,13 +77,14 @@ func _run() -> void:
 	for uid in ids:
 		if str(st.unit_state[uid].get("hex", "")) == target:
 			at_target += 1
-	check("clicking a lime hex places the whole card", at_target, ids.size())
-	check("setup selection advances to the next card",
-		st.setup_selected != int(group.get("index", -2)), true)
+	check("clicking a lime hex moves the whole card", at_target, ids.size())
+	check("moved card is marked as adjusted", bool(group.get("moved", false)), true)
+	check("setup selection stays on the adjusted card",
+		st.setup_selected, int(group.get("index", -1)))
 
 	app._auto_setup_side()
 	await process_frame
-	check("auto fills the German side", st.setup_remaining_groups("german"), 0)
+	check("auto leaves no anchored German group behind", st.setup_remaining_groups("german"), 0)
 	check("German confirm button turns on", app.end_button.disabled, false)
 	check("German confirm button names the side",
 		app.end_button.text.contains("确认德军初设"), true)

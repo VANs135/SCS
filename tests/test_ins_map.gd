@@ -38,16 +38,20 @@ func _run() -> void:
 	check("INS stacking limit is four", st.profile.stacking_limit(), 4)
 	check("INS default scenario is 5.4", st.profile.default_scenario_id, "5.4")
 
-	# Set Up Notes: 5.4 opens in a real setup stage. The 69 fixed-hex units are
-	# already printed on the map; the 316 units in `w/i N` groups wait for the
-	# player to pick a card and then a highlighted hex.
+	# Set Up Notes: 5.4 opens in a real setup stage. The 69 fixed-hex units and
+	# the 316 units in `w/i N` groups are all printed on the map at their anchor
+	# hexes; the player may click a group and move it inside the radius.
 	check("INS 5.4 opens in setup", st.setup_active, true)
 	check("INS setup starts with the Germans", st.setup_side, "german")
 	check("INS 5.4 setup has 73 merged groups", st.setup_group_count(), 73)
-	check("INS 5.4 setup has 316 player-placed units", st.setup_total_units, 316)
-	check("INS 5.4 fixed setup places 69 units", st.unit_state.size(), 69)
+	check("INS 5.4 setup has 316 player-adjustable units", st.setup_total_units, 316)
+	check("INS 5.4 anchors all setup units on load", st.setup_placed_units, 316)
+	check("INS 5.4 fixed plus anchored setup places 385 units", st.unit_state.size(), 385)
 	check("INS 5.4 German setup groups", st.setup_group_count("german"), 38)
 	check("INS 5.4 Allied setup groups", st.setup_group_count("allied"), 35)
+	check("INS setup starts with every group still at its anchor",
+		st.setup_remaining_groups("german"), 0)
+	check("INS setup has not moved any group yet", st.setup_moved_groups("german"), 0)
 
 	var first_group: Dictionary = st.setup_selected_group()
 	check("a setup group is selected by default", first_group.is_empty(), false)
@@ -61,6 +65,12 @@ func _run() -> void:
 			outside += 1
 	check("all setup candidates stay inside w/i radius", outside, 0)
 	check("anchor is a setup candidate", first_candidates.has(first_anchor), true)
+	var first_ids: Array = first_group.get("unit_ids", [])
+	var anchored := 0
+	for uid in first_ids:
+		if str(st.unit_state[uid].get("hex", "")) == first_anchor:
+			anchored += 1
+	check("a w/i group starts on its printed anchor", anchored, first_ids.size())
 
 	# One printed entry gives alternatives (`B19.33, B20.31, or B22.30`);
 	# the candidates must union all three radii, not just the first anchor.
@@ -80,7 +90,9 @@ func _run() -> void:
 				hit += 1
 		check("highlight unions every anchor radius", hit, 3)
 
-	# Printed `on road` entries may only use hexes the road enters.
+	# Printed `on road` entries may only use hexes the road enters, except the
+	# printed anchor the group already occupies (it can be the reference hex and
+	# is one-way: the group may leave it, not return).
 	var road_group: Dictionary = {}
 	for g in st.setup_groups:
 		if bool(g.get("on_road", false)):
@@ -89,26 +101,37 @@ func _run() -> void:
 	check("on-road setup group exists", road_group.is_empty(), false)
 	if not road_group.is_empty():
 		var off_road := 0
+		var road_anchor := str(road_group.get("hex", ""))
 		for hx in st.setup_candidates(int(road_group.get("index", -1))):
+			if str(hx) == road_anchor:
+				continue
 			if not st._hex_has_road(str(hx)):
 				off_road += 1
-		check("on-road candidates stay on the road", off_road, 0)
+		check("on-road candidates stay on the road except the printed anchor", off_road, 0)
 
-	# Placing a card moves the whole group to the clicked hex, even if that
-	# overstacks the hex (the scenario accepts initial overstacking).
-	var first_ids: Array = first_group.get("unit_ids", [])
-	var placed_result: Dictionary = st.setup_place_selected(first_anchor)
-	check("first setup group places", bool(placed_result.get("ok", false)), true)
+	# Clicking a highlighted hex moves the whole group off its anchor, even if
+	# that overstacks the destination (the scenario accepts initial overstacking).
+	var move_target := ""
+	for hx in first_candidates:
+		if str(hx) != first_anchor:
+			move_target = str(hx)
+			break
+	check("a group has a hex to move to", move_target != "", true)
+	var moved_result: Dictionary = st.setup_place_selected(move_target)
+	check("first setup group moves", bool(moved_result.get("ok", false)), true)
 	var same_hex := 0
 	for uid in first_ids:
-		if str(st.unit_state[uid].get("hex", "")) == first_anchor:
+		if str(st.unit_state[uid].get("hex", "")) == move_target:
 			same_hex += 1
-	check("a setup card places its whole group on one hex", same_hex, first_ids.size())
-	check("setup progress advances", st.setup_placed_units, first_ids.size())
+	check("a setup card moves its whole group to one hex", same_hex, first_ids.size())
+	check("moved group leaves its anchor", str(first_group.get("hex", "")), move_target)
+	check("moved group is counted as adjusted", bool(first_group.get("moved", false)), true)
+	check("anchor placement was already complete", st.setup_placed_units, 316)
 
-	# Fill the rest deterministically, as the AI side and tests do.
-	var auto_placed: int = st.setup_auto_all()
-	check("setup auto-fill places the remaining units", auto_placed, 316 - first_ids.size())
+	# Fill the rest deterministically, as the AI side and tests do. The already
+	# adjusted group is left alone; every other group is spread off its anchor.
+	var auto_moved: int = st.setup_auto_all()
+	check("setup auto-fill moves the remaining anchored units", auto_moved, 316 - first_ids.size())
 	check("setup stage ends after both sides confirm", st.setup_active, false)
 	check("INS first phase after setup is air drop", st.phase_name(), "空降")
 

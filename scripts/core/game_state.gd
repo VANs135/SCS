@@ -389,12 +389,14 @@ func _reset_to_scenario() -> void:
 	_auto_skip_reinforcement()
 
 
-## SCS Set Up Notes: the printed `w/i N` entries are player choices.
+## SCS Set Up Notes: the printed `w/i N` entries start on their printed anchor
+## hex, then the player may click a group and move it anywhere inside the radius.
 ##
-## Each `groups` row in `pendingSetup` becomes one setup card. The panel selects
-## a card, the board highlights every legal hex inside the anchor radius, and a
-## tap places the whole group there. Fixed-hex units are already on the map from
-## `scenario.units`; this only builds the groups that still need a player choice.
+## This mirrors Smolensk's `fixedTolerant` / † handling: the whole group is laid
+## on the listed hex first (initial overstacking is allowed), and the setup panel
+## is an optional redistribution tool rather than an empty-board placement tool.
+## Fixed-hex units are already on the map from `scenario.units`; this builds the
+## `w/i N` groups and starts every group on its first printed anchor.
 func _prepare_setup() -> void:
 	setup_groups.clear()
 	setup_selected = -1
@@ -489,6 +491,8 @@ func _prepare_setup() -> void:
 				"step_ids": step_ids,
 				"placed": false,
 				"hex": "",
+				"at_anchor": false,
+				"moved": false,
 				"entry_index": entry_index,
 				"raw": str(entry.get("raw", "")),
 			})
@@ -502,9 +506,46 @@ func _prepare_setup() -> void:
 			break
 	if setup_side == "":
 		setup_side = str(setup_groups[0].get("side", ""))
+	_setup_place_anchor_groups()
 	_setup_select_next()
-	_log("初设：%d 组、%d 个单位待玩家放置（%s 先布设）。" % [
-		setup_groups.size(), setup_total_units, side_name(setup_side)])
+	_log("初设：%d 组、%d 个单位已落印刷锚格，%s 先布设；点组后可在半径内改放。" % [
+		setup_groups.size(), setup_placed_units, side_name(setup_side)])
+
+
+## Lay every group on its first printed anchor. This is the Smolensk
+## `fixedTolerant` / † behaviour: the printed hex is the starting stack even if
+## it overstacks, while the radius overlay below remains the legal relocation
+## set. A group whose anchor is not itself in that overlay can still be moved
+## out, but cannot be moved back; that is the printed setup's own restriction
+## (Full Hex Bridge, `on road`, etc.).
+func _setup_place_anchor_groups() -> void:
+	for group in setup_groups:
+		if bool(group.get("placed", false)):
+			continue
+		var anchor := str(group.get("anchor", ""))
+		if not setup_candidates(int(group.get("index", -1))).has(anchor):
+			_log("初设：%s「%s」按印刷锚格 %s 起堆；改放仍按桥/沿路过滤。" % [
+				side_name(str(group.get("side", ""))), str(group.get("formation", "")), anchor])
+		_setup_place_group_at_anchor(group)
+
+
+func _setup_place_group_at_anchor(group: Dictionary) -> void:
+	var side := str(group.get("side", ""))
+	var hx := str(group.get("anchor", ""))
+	var ids: Array = group.get("unit_ids", [])
+	var steps: Dictionary = group.get("step_ids", {})
+	var placed := 0
+	for uid in ids:
+		if unit_state.has(str(uid)):
+			continue
+		_place_unit(str(uid), hx, bool(steps.get(str(uid), false)))
+		_entered_for(side)[hx] = true
+		placed += 1
+	setup_placed_units += placed
+	group["placed"] = true
+	group["hex"] = hx
+	group["at_anchor"] = true
+	group["moved"] = false
 
 
 func _setup_anchor_labels(entry: Dictionary) -> Array:
@@ -568,10 +609,23 @@ func setup_group_count(side: String = "") -> int:
 	return _setup_groups_for_side(side).size()
 
 
+## How many groups the player has actually moved off their printed anchor. The
+## setup panel uses this as the progress readout; leaving a group at its anchor
+## is a complete, legal setup.
+func setup_moved_groups(side: String = "") -> int:
+	var n := 0
+	for group in setup_groups:
+		if side != "" and str(group.get("side", "")) != side:
+			continue
+		if bool(group.get("moved", false)):
+			n += 1
+	return n
+
+
 func _setup_select_next() -> void:
 	setup_selected = -1
 	for group in setup_groups:
-		if str(group.get("side", "")) == setup_side and not bool(group.get("placed", false)):
+		if str(group.get("side", "")) == setup_side:
 			setup_selected = int(group.get("index", -1))
 			return
 
@@ -580,7 +634,7 @@ func setup_select(index: int) -> bool:
 	if not setup_active or index < 0 or index >= setup_groups.size():
 		return false
 	var group: Dictionary = setup_groups[index]
-	if bool(group.get("placed", false)) or str(group.get("side", "")) != setup_side:
+	if str(group.get("side", "")) != setup_side:
 		return false
 	setup_selected = index
 	return true
@@ -601,14 +655,18 @@ func setup_candidates(index: int = -1) -> Array:
 	if idx < 0 or idx >= setup_groups.size():
 		return []
 	var group: Dictionary = setup_groups[idx]
-	if bool(group.get("placed", false)):
-		return []
 	var anchor := str(group.get("anchor", ""))
 	var anchors: Array = group.get("anchors", [anchor])
 	var radius := int(group.get("radius", 0))
 	var side := str(group.get("side", ""))
 	var ids: Array = group.get("unit_ids", [])
 	var out: Array = []
+	# A group starts on its printed anchor even when that hex is outside the
+	# stricter relocation set (Full Hex Bridge stack, `on road` reference hex).
+	# Keep the current stack visible in the lime overlay; moving away is one-way.
+	var current := str(group.get("hex", ""))
+	if bool(group.get("placed", false)) and current != "":
+		out.append(current)
 	for a in anchors:
 		for r in range(0, radius + 1):
 			var ring: Array = [str(a)] if r == 0 else HexGrid.ring(str(a), r)
@@ -673,30 +731,46 @@ func _setup_place_group(group: Dictionary, hx: String) -> Dictionary:
 	var side := str(group.get("side", ""))
 	var ids: Array = group.get("unit_ids", [])
 	var steps: Dictionary = group.get("step_ids", {})
-	var placed := 0
+	var was_placed := bool(group.get("placed", false))
+	var anchor := str(group.get("anchor", ""))
+	var affected := 0
 	for uid in ids:
 		if unit_state.has(str(uid)):
+			if was_placed:
+				unit_state[str(uid)]["hex"] = hx
+				affected += 1
 			continue
 		_place_unit(str(uid), hx, bool(steps.get(str(uid), false)))
-		_entered_for(side)[hx] = true
-		placed += 1
-	setup_placed_units += placed
+		affected += 1
+	if not was_placed:
+		setup_placed_units += affected
 	group["placed"] = true
 	group["hex"] = hx
-	_log("初设：%s「%s」%d 个单位 → %s。" % [
-		side_name(side), str(group.get("formation", "")), placed, hx])
-	_setup_select_next()
-	return {"ok": true, "hex": hx, "placed": placed, "group": group}
+	group["at_anchor"] = hx == anchor
+	if was_placed:
+		group["moved"] = not bool(group["at_anchor"])
+	_entered_for(side)[hx] = true
+	if was_placed:
+		_log("初设调整：%s「%s」%d 个单位 → %s。" % [
+			side_name(side), str(group.get("formation", "")), affected, hx])
+	else:
+		_log("初设：%s「%s」%d 个单位 → %s。" % [
+			side_name(side), str(group.get("formation", "")), affected, hx])
+		_setup_select_next()
+	return {"ok": true, "hex": hx, "placed": affected, "moved": was_placed, "group": group}
 
 
-## Deterministic fill for an AI side (or a test). Uses the first legal candidate
-## in anchor/ring order; never invents a hex outside the highlighted set.
+## Deterministic redistribution for an AI side (or the auto button). Groups still
+## sitting on their printed anchor are moved to the emptiest legal candidate;
+## groups the player/AI already adjusted are left alone. Never invents a hex
+## outside the highlighted set.
 func setup_auto_side(side: String) -> int:
 	if not setup_active:
 		return 0
-	var placed := 0
+	var affected := 0
 	for group in _setup_groups_for_side(side):
-		if bool(group.get("placed", false)):
+		var already_moved := bool(group.get("placed", false)) and not bool(group.get("at_anchor", true))
+		if already_moved:
 			continue
 		var candidates := setup_candidates(int(group.get("index", -1)))
 		if candidates.is_empty():
@@ -715,8 +789,8 @@ func setup_auto_side(side: String) -> int:
 				target = str(hx)
 		var result := _setup_place_group(group, target)
 		if bool(result.get("ok", false)):
-			placed += int(result.get("placed", 0))
-	return placed
+			affected += int(result.get("placed", 0))
+	return affected
 
 
 ## Confirm the current side. Every group must be placed first; the next side
@@ -759,7 +833,8 @@ func _finish_setup() -> void:
 	_log("初设完成：%d 个单位落图，开始第 %d 回合。" % [unit_state.size(), turn])
 
 
-## Test/quick-start helper: auto-place both sides and start the first turn.
+## Test/quick-start helper: scatter both sides' anchored groups and start the
+## first turn.
 func setup_auto_all() -> int:
 	if not setup_active:
 		return 0

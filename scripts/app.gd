@@ -1222,7 +1222,8 @@ func _on_setup_hex(hx: String) -> bool:
 		return true
 	var result: Dictionary = state.setup_place_selected(hx)
 	if bool(result.get("ok", false)):
-		_toast("初设：%s → %s（%d 单位）" % [
+		_toast("初设%s：%s → %s（%d 单位）" % [
+			"改放" if bool(result.get("moved", false)) else "落位",
 			str(group.get("formation", "")), hx, int(result.get("placed", 0))])
 		_setup_focus_current()
 		_maybe_auto_setup_ai()
@@ -1247,9 +1248,11 @@ func _setup_focus_current() -> void:
 	var group: Dictionary = state.setup_selected_group()
 	if group.is_empty():
 		return
-	var anchor := str(group.get("anchor", ""))
-	if anchor != "":
-		board.focus_hex(anchor)
+	var focus := str(group.get("hex", ""))
+	if focus == "":
+		focus = str(group.get("anchor", ""))
+	if focus != "":
+		board.focus_hex(focus)
 
 
 func _auto_setup_side() -> void:
@@ -1258,9 +1261,9 @@ func _auto_setup_side() -> void:
 	var side := str(state.setup_side)
 	var n: int = state.setup_auto_side(side)
 	if n == 0:
-		_toast("没有可自动落位的组")
+		_toast("没有需要自动散开的组")
 	else:
-		_toast("已自动摆完%s %d 个单位" % [state.side_name(side), n])
+		_toast("已自动散开%s %d 个单位" % [state.side_name(side), n])
 	_refresh()
 
 
@@ -1972,8 +1975,8 @@ func _phase_chip_text() -> String:
 	if state.setup_active:
 		var side := state.side_name(state.setup_side)
 		var total := state.setup_group_count(state.setup_side)
-		var left := state.setup_remaining_groups(state.setup_side)
-		return "初设 · %s %d/%d" % [side, total - left, total]
+		var moved := state.setup_moved_groups(state.setup_side)
+		return "初设 · %s 已调 %d/%d" % [side, moved, total]
 	var side := state.side_name(state.active_side)
 	var phase := state.phase_name()
 	if phase.begins_with(side):
