@@ -76,6 +76,48 @@ func _run() -> void:
 	app._close_choice()
 	check("closing choice drops the peek", app.panel.visible, false)
 
+	# 损失先落定：这一侧被打光就没有撤退可选。
+	app._cd = d
+	app._cprefix = "def"
+	app._closs = {"def": {}, "atk": {}}
+	for uid in defenders:
+		app._closs["def"][str(uid)] = app._unit_hp(str(uid))
+	check("a wiped side has nothing to retreat", app._survivors_after_loss(), false)
+	app._closs["def"][str(defenders[0])] = 0
+	check("one survivor still retreats", app._survivors_after_loss(), true)
+	app._closs = {"def": {}, "atk": {}}
+
+	# 掷骰前先指派：增减参战单位时预判卡跟着变，确认后才掷骰。
+	app.selected_stacks.clear()
+	app.selected_hex = str(st.unit_state[attackers[0]]["hex"])
+	app.selected_units = attackers.duplicate()
+	app.selected_unit = str(attackers[0])
+	app._open_assign(target, attackers)
+	check("assign opens before the roll", app._cstage, "assign")
+	check("assign starts with every attacker", app._assign_ids.size(), attackers.size())
+	check("assign hides the stack panel", app.panel.visible, false)
+	check("assign shows the preview card", app.preview_card.visible, true)
+	if attackers.size() > 1:
+		var base_atk := float(st.preview_combat(target, app._assign_ids).get("attack", 0.0))
+		app._assign_toggle(str(attackers[0]))
+		check("unchecking drops one attacker", app._assign_ids.size(), attackers.size() - 1)
+		var light_atk := float(st.preview_combat(target, app._assign_ids).get("attack", 0.0))
+		check("preview follows the lighter force", light_atk <= base_atk, true)
+		check("preview stays on the target", app._preview_hex, target)
+		app._assign_toggle(str(attackers[0]))
+		check("rechecking restores the force", app._assign_ids.size(), attackers.size())
+	app._cancel_assign()
+	check("cancel closes the assign window", app.choice_card.visible, false)
+	app.selected_stacks.clear()
+	app.selected_hex = str(st.unit_state[attackers[0]]["hex"])
+	app.selected_units = attackers.duplicate()
+	app.selected_unit = str(attackers[0])
+	app._open_assign(target, attackers)
+	app._commit_assign()
+	check("confirm rolls a new combat", bool(app._cd.get("ok", false)), true)
+	check("confirm keeps the assigned force", (app._cd.get("attacker_ids", []) as Array).size(), attackers.size())
+	check("rolling marks the attackers", bool(st.unit_state[str(attackers[0])]["attacked"]), true)
+
 	# 撤退落点：9.1b 必须离原格更远。
 	var dests: Array = st.retreat_destinations(defenders, target, 1)
 	var all_farther := true
@@ -109,7 +151,7 @@ func _run() -> void:
 
 	# 执行：不撤退、不推进的空计划也能跑通。
 	if not (app._csidx >= app._csides.size() and not app.choice_card.visible):
-		st.apply_combat(d, {"skip_advance": true})
+		st.apply_combat(app._cd, {"skip_advance": true})
 	check("apply completes", true, true)
 
 	quit(1 if fails > 0 else 0)

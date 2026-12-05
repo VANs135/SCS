@@ -159,6 +159,13 @@ var _marching := false
 ## can turn the move into "arrive and stop" instead of being dropped.
 var _march_dest := ""
 var _stop_after_march := false
+## 行进途中又点的格：这一段走完落位后再接着走，不把这一下点击丢掉。
+var _pending_hex := ""
+var _pending_stop := false
+## 掷骰前的参战指派：目标格、全部可选单位、当前勾选。
+var _assign_target := ""
+var _assign_all: Array = []
+var _assign_ids: Array = []
 
 var mode := "normal"          # normal | move | combat | overrun | air | barrage_target
 var selected_hex := ""
@@ -1833,13 +1840,21 @@ func _maybe_auto_setup_ai() -> void:
 
 
 func _on_hex_clicked(hx: String) -> void:
-	if state == null or state.game_over or _marching:
+	if state == null or state.game_over:
+		return
+	if _marching:
+		# 行进途中再点一格：这一段走完落位后接着走过去。
+		if hx != _march_dest and _reachable_all.has(hx):
+			_pending_hex = hx
+			_pending_stop = false
 		return
 	if _on_choice_hex(hx):
 		return
 	# 战果窗开着时，盘面只剩“看别的堆叠”这一种点击：只刷左侧堆叠窗，
 	# 不改结算流程，也不打断当前这一侧的选点。
 	if choice_card.visible:
+		if _cstage == "assign":
+			return
 		_peek_stack(hx)
 		return
 	# 提示用的结算卡不该挡住盘面操作：点地图即视为收起它。
@@ -1890,6 +1905,12 @@ func _on_hex_double_clicked(hx: String) -> void:
 		# matching destination so `_walk_to` stops after landing.
 		if hx == _march_dest:
 			_stop_after_march = true
+		elif _reachable_all.has(hx):
+			# 另一格：这一段走完落位后改去那一格，并按双击收队。
+			_pending_hex = hx
+			_pending_stop = true
+		return
+	if choice_card.visible and _cstage == "assign":
 		return
 	if state.setup_active:
 		# Double-click opens the setup stack; a single click on a lime hex places
@@ -2478,16 +2499,42 @@ func _walk_to(hx: String, stop_after: bool) -> void:
 	elif ids.size() == 1:
 		ok = state.move_unit(lead, hx)
 	if not ok:
+		_pending_hex = ""
+		_pending_stop = false
 		_note("无法移动", "该格进不去")
 		_select_hex(hx, false)
+		return
+	if end_after:
+		# 双击落位：直接收队，不再先开一次面板与范围再关掉。
+		_pending_hex = ""
+		_pending_stop = false
+		selected_hex = hx
+		selected_units = ids.duplicate()
+		selected_unit = str(ids[0])
+		stack_expanded = false
+		_stop_move()
 		return
 	# Keep only the counters that actually moved. If they entered a friendly
 	# stack, selecting that whole stack would make the next step depend on the
 	# immobile neighbours and stop the move prematurely.
 	_select_hex(hx, false, ids)
-	# 双击到落点、或 MP 已经花完：停下来。
-	if end_after or _reachable_all.size() <= 1:
+	# MP 已经花完：停下来。
+	if _reachable_all.size() <= 1:
+		_pending_hex = ""
+		_pending_stop = false
 		_stop_move()
+		return
+	# 行进途中点过别的格：落位后接着走，语义跟那一下点击一致。
+	if _pending_hex != "" and _pending_hex != hx:
+		var next := _pending_hex
+		var next_stop := _pending_stop
+		_pending_hex = ""
+		_pending_stop = false
+		if _reachable_all.has(next):
+			_walk_to(next, next_stop)
+		return
+	_pending_hex = ""
+	_pending_stop = false
 
 
 ## 结束这支部队的移动：收起面板与范围，盘面回到只看不动的状态。
@@ -2534,15 +2581,184 @@ func _resolve_combat_target(hx: String) -> void:
 	if attackers.is_empty():
 		_note("无法攻击", "该格没有可参战部队")
 		return
-	# 先掷骰，把战果交给玩家逐侧落实（7.1 守方先、攻方后）。
-	var d: Dictionary = state.roll_combat(hx, attackers)
+	# 先开指派窗，让玩家增减参战单位、看着战力比与战果列定下来，再掷骰。
+	_open_assign(hx, attackers)
+
+
+## 掷骰前的指派窗：参战单位可增可减，右侧预判卡跟着战力比和战果列一起变。
+func _open_assign(hx: String, attackers: Array) -> void:
+	_assign_target = hx
+	_assign_all = attackers.duplicate()
+	_assign_ids = attackers.duplicate()
+	_cstage = "assign"
+	_peek_hex = ""
+	panel.visible = false
+	_frame_choice_target(hx)
+	board.choice_hexes = [hx]
+	board.queue_redraw()
+	choice_card.visible = true
+	choice_title.text = "指派进攻单位"
+	choice_sub.visible = false
+	choice_note.visible = false
+	choice_alt.visible = true
+	choice_alt.text = "取消"
+	choice_ok.text = "确认"
+	_refresh_assign()
+
+
+func _assign_toggle(uid: String) -> void:
+	if _assign_ids.has(uid):
+		if _assign_ids.size() <= 1:
+			return
+		_assign_ids.erase(uid)
+	else:
+		_assign_ids.append(uid)
+	_refresh_assign()
+
+
+func _refresh_assign() -> void:
+	_clear_list()
+	var order: Array = []
+	var by_hex := {}
+	for uid in _assign_all:
+		var hx := str(state.unit_state[str(uid)]["hex"])
+		if not by_hex.has(hx):
+			by_hex[hx] = []
+			order.append(hx)
+		by_hex[hx].append(str(uid))
+	var letters := "ABCDEFGH"
+	for i in order.size():
+		var label := str(letters[i]) if i < letters.length() else str(i + 1)
+		_assign_group_row(label, by_hex[order[i]])
+	choice_count.text = "%d/%d" % [_assign_ids.size(), _assign_all.size()]
+	choice_ok.disabled = _assign_ids.is_empty()
+	_combat_previews = {}
+	var pv: Dictionary = state.preview_combat(_assign_target, _assign_ids)
+	if not pv.is_empty():
+		_combat_previews[_assign_target] = pv
+		odds_label.text = "目标胜算  %s %s" % [_assign_target, _odds_text(pv)]
+		odds_pill.visible = true
+	else:
+		odds_label.text = ""
+		odds_pill.visible = false
+	_preview_hex = _assign_target
+	_update_preview_card()
+	preview_crt_note.text = ""
+	_place_choice_card()
+
+
+func _assign_group_row(letter: String, uids: Array) -> void:
+	var row_box := PanelContainer.new()
+	var rs := _style(Color(0.09, 0.11, 0.14, 0.95), Color(0.20, 0.26, 0.33, 1.0), 5)
+	rs.content_margin_left = 4
+	rs.content_margin_right = 4
+	rs.content_margin_top = 2
+	rs.content_margin_bottom = 2
+	row_box.add_theme_stylebox_override("panel", rs)
+	choice_list.add_child(row_box)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 5)
+	row_box.add_child(row)
+	var bar := ColorRect.new()
+	bar.color = Color(0.878, 0.698, 0.353)
+	bar.custom_minimum_size = Vector2(2, 0)
+	row.add_child(bar)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 2)
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(col)
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 4)
+	col.add_child(head)
+	head.add_child(_label(letter, 9, Color(0.62, 0.66, 0.72)))
+	var gap := Control.new()
+	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	head.add_child(gap)
+	var picked := 0
+	for uid in uids:
+		if _assign_ids.has(str(uid)):
+			picked += 1
+	head.add_child(_label("%d/%d" % [picked, uids.size()], 8, Color(0.95, 0.78, 0.40)))
+	var cells := HBoxContainer.new()
+	cells.add_theme_constant_override("separation", 2)
+	col.add_child(cells)
+	for uid in uids:
+		cells.add_child(_assign_cell(str(uid)))
+
+
+## 指派格里勾上的单位是亮的，取消的压暗；点一下切换，至少留一个。
+func _assign_cell(uid: String) -> Control:
+	var on := _assign_ids.has(uid)
+	var b := PanelContainer.new()
+	b.custom_minimum_size = Vector2(44, 44)
+	var bs := _style(Color(0.04, 0.06, 0.08, 0.98),
+		Color(0.95, 0.72, 0.36) if on else Color(0.145, 0.20, 0.26), 3)
+	bs.content_margin_left = 1
+	bs.content_margin_right = 1
+	bs.content_margin_top = 1
+	bs.content_margin_bottom = 1
+	b.add_theme_stylebox_override("panel", bs)
+	b.mouse_filter = Control.MOUSE_FILTER_STOP
+	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	b.tooltip_text = state.unit_name(uid)
+	b.modulate = Color(1, 1, 1, 1) if on else Color(0.56, 0.58, 0.63, 0.9)
+	b.gui_input.connect(func(e):
+		if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT and e.pressed:
+			_assign_toggle(uid))
+	var tex: Texture2D = panel._counter_texture(uid) if panel != null else null
+	if tex != null:
+		var pic := TextureRect.new()
+		pic.texture = tex
+		pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.add_child(pic)
+	else:
+		var badge := Label.new()
+		badge.text = "%d-%d" % [state.printed_attack(uid), state.printed_defense(uid)]
+		badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		badge.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		badge.add_theme_font_size_override("font_size", 8)
+		badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.add_child(badge)
+	return b
+
+
+func _commit_assign() -> void:
+	var target := _assign_target
+	var ids := _assign_ids.duplicate()
+	var d: Dictionary = state.roll_combat(target, ids)
 	if not bool(d.get("ok", false)):
 		_note("无法攻击", str(d.get("reason", "")))
 		return
+	_assign_target = ""
+	_assign_all = []
+	_assign_ids = []
+	_combat_previews = {}
+	_preview_hex = ""
+	if preview_card != null:
+		preview_card.visible = false
+	choice_card.visible = false
 	_show_result("战斗", d, "combat")
 	_end_mode()
-	_select_hex(hx, false)
+	_select_hex(target, false)
 	_start_choice(d)
+
+
+func _cancel_assign() -> void:
+	_assign_target = ""
+	_assign_all = []
+	_assign_ids = []
+	_cstage = ""
+	_combat_previews = {}
+	_preview_hex = ""
+	if preview_card != null:
+		preview_card.visible = false
+	choice_card.visible = false
+	board.choice_hexes.clear()
+	board.queue_redraw()
+	_refresh()
 
 
 func _resolve_overrun_target(hx: String) -> void:
@@ -2759,6 +2975,12 @@ func _refresh() -> void:
 	else:
 		panel.visible = false
 		panel.position = Vector2(10, 52)
+	if _cstage == "assign" and _assign_target != "":
+		_combat_previews = {}
+		var apv: Dictionary = state.preview_combat(_assign_target, _assign_ids)
+		if not apv.is_empty():
+			_combat_previews[_assign_target] = apv
+		_preview_hex = _assign_target
 	if _combat_previews.is_empty():
 		odds_label.text = ""
 		odds_pill.visible = false
@@ -3222,6 +3444,15 @@ func _unit_hp(uid: String) -> int:
 	return steps - 1 if bool(state.unit_state[uid].get("step_loss", false)) else steps
 
 
+## 损失派完还活着的单位：全灭就没得撤，直接结束这一侧。
+func _survivors_after_loss() -> bool:
+	var taken: Dictionary = _closs[_cprefix]
+	for uid in _alive_ids(_side_ids()):
+		if int(taken.get(str(uid), 0)) < _unit_hp(str(uid)):
+			return true
+	return false
+
+
 func _assign_loss(uid: String) -> void:
 	var base := int(_cd.get("%s_loss" % _cprefix, 0)) + int(_cconv.get(_cprefix, 0))
 	var taken: Dictionary = _closs[_cprefix]
@@ -3250,6 +3481,9 @@ func _assign_loss(uid: String) -> void:
 
 
 func _choice_secondary() -> void:
+	if _cstage == "assign":
+		_cancel_assign()
+		return
 	if _cstage == "loss":
 		var retreat := int(_cd.get("%s_retreat" % _cprefix, 0))
 		if int(_cconv.get(_cprefix, 0)) < retreat:
@@ -3273,6 +3507,9 @@ func _choice_secondary() -> void:
 
 
 func _choice_primary() -> void:
+	if _cstage == "assign":
+		_commit_assign()
+		return
 	if _cstage == "loss":
 		var units: Array = []
 		var taken: Dictionary = _closs[_cprefix]
@@ -3282,9 +3519,12 @@ func _choice_primary() -> void:
 		_cplan["%s_loss_units" % _cprefix] = units
 		var steps := int(_cd.get("%s_retreat" % _cprefix, 0)) - int(_cconv.get(_cprefix, 0))
 		_cplan["%s_steps" % _cprefix] = steps
-		if steps > 0:
+		# 损失先落定：这一步把该侧打光，就没有撤退可选，直接轮下一侧或推进。
+		if steps > 0 and _survivors_after_loss():
 			_open_retreat(steps)
 		else:
+			if steps > 0:
+				_cplan["%s_steps" % _cprefix] = 0
 			_next_after_side()
 	elif _cstage == "retreat":
 		# 未选落点的单位留空，执行时按 9.1a 自动选点。
