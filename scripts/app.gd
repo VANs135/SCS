@@ -1375,11 +1375,8 @@ func _hide_result_card() -> void:
 
 func _place_result_card() -> void:
 	result_card.reset_size()
-	var x := maxf(10.0, (size.x - result_card.size.x) * 0.5)
-	# 战果结算窗同时占着右侧时，结算卡贴到它左边，两窗并排不互相压字。
-	if choice_card != null and choice_card.visible:
-		x = maxf(10.0, choice_card.position.x - result_card.size.x - 8.0)
-	result_card.position = Vector2(x, 44.0)
+	# 战斗结算类窗口一律居中；右侧战果窗贴到它的右边缘之外。
+	result_card.position = Vector2(maxf(10.0, (size.x - result_card.size.x) * 0.5), 44.0)
 
 
 ## 普通提示卡：标题 + 几行文本，仍然是原来的小卡，骰子列在标题右侧。
@@ -2988,7 +2985,7 @@ func _start_choice(d: Dictionary) -> void:
 	_cadv = []
 	_csides = [state.other_side(state.active_side), state.active_side]
 	_csidx = 0
-	choice_card.position = Vector2(size.x - 306.0, 52.0)
+	choice_card.position = Vector2(size.x - 298.0, 52.0)
 	_begin_choice_side()
 
 
