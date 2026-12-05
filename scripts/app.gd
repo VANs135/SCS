@@ -148,6 +148,7 @@ var _cconv: Dictionary = {}   # prefix -> 改判成损失的格数
 var _cdests := {}             # prefix -> {uid: 落点}
 var _csteps := 0              # 本侧实际撤退格数
 var _cactive := ""            # 撤退面板里正在选落点的单位
+var _csel: Array = []         # 撤退时勾选的单位（多选取共同落点交集）
 var _cadv: Array = []
 var _reachable_all := {}
 var _marching := false
@@ -1176,6 +1177,7 @@ func _make_combat_card(width: float, with_dice: bool, click_hide: bool) -> Dicti
 	crt_grid.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	combat.add_child(crt_grid)
 	var crt_note := _label("", 8, Color(0.50, 0.47, 0.42))
+	crt_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	combat.add_child(crt_note)
 
 	var body := RichTextLabel.new()
@@ -1431,6 +1433,10 @@ func _show_combat_card(title: String, d: Dictionary) -> void:
 	else:
 		result_crt_grid.visible = true
 		_fill_crt(result_crt_grid, state.combat_outcome_spans(col), roll)
+	# 有战损/撤退要玩家定的时候，直接在结算卡里写清结算顺序和算法。
+	var settle := _settle_hint(d)
+	if settle != "":
+		result_crt_note.text += "\n" + settle
 
 	for c in result_combat_dice.get_children():
 		result_combat_dice.remove_child(c)
@@ -2899,7 +2905,7 @@ func _show_game_over() -> void:
 ## 攻方全部落定后才轮到推进（10.0，攻方退格则不能推进）。
 func _build_choice_card() -> void:
 	choice_card = PanelContainer.new()
-	choice_card.custom_minimum_size = Vector2(300, 0)
+	choice_card.custom_minimum_size = Vector2(292, 0)
 	choice_card.add_theme_stylebox_override("panel",
 		_style(Color(0.07, 0.08, 0.10, 0.97), Color(1.0, 0.82, 0.25, 0.55), 10))
 	choice_card.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -2932,8 +2938,7 @@ func _build_choice_card() -> void:
 
 
 func _start_choice(d: Dictionary) -> void:
-	# 结算卡让位给盘面：撤退/推进要点格子，别被卡挡住。
-	_hide_result_card()
+	# 战损窗还留着中间的结算卡，撤退/推进要读格子时再收起。
 	_cd = d
 	_cplan = {}
 	_closs = {"def": {}, "atk": {}}
@@ -2942,7 +2947,7 @@ func _start_choice(d: Dictionary) -> void:
 	_cadv = []
 	_csides = [state.other_side(state.active_side), state.active_side]
 	_csidx = 0
-	choice_card.position = Vector2(size.x - 314.0, 52.0)
+	choice_card.position = Vector2(size.x - 306.0, 52.0)
 	_begin_choice_side()
 
 
@@ -2971,13 +2976,17 @@ func _open_loss() -> void:
 	var base := int(_cd.get("%s_loss" % _cprefix, 0))
 	var conv := int(_cconv.get(_cprefix, 0))
 	var retreat := int(_cd.get("%s_retreat" % _cprefix, 0))
-	if base == 0 and retreat == 0:
-		_next_after_side()
+	if base == 0 and conv == 0:
+		# 这一侧没被打出战损，就不开承受窗；要撤退直接进战果结算。
+		if retreat > 0:
+			_open_retreat(retreat)
+		else:
+			_next_after_side()
 		return
 	var need := base + conv
 	choice_card.visible = true
-	choice_title.text = "承受战果 · %s" % _side_label()
-	choice_sub.text = "翻 %d%s · 退 %d 格" % [base,
+	choice_title.text = "战果结算 · %s" % _side_label()
+	choice_sub.text = "战损 %d%s · 退 %d 格" % [base,
 		("（改判 +%d）" % conv if conv > 0 else ""), retreat - conv]
 	_clear_list()
 	var alive := _alive_ids(ids)
@@ -2988,15 +2997,20 @@ func _open_loss() -> void:
 		var taken := int(_closs[_cprefix].get(uid, 0))
 		var row := Button.new()
 		row.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		row.text = "%s　A%s/D%s　承担 %d" % [state.unit_name(uid),
-			_num_text(state.printed_attack(uid)), _num_text(state.printed_defense(uid)), taken]
+		row.text = "%s　血 %d/%d　承担 %d" % [state.unit_name(uid),
+			_unit_hp(uid), state.unit_steps(uid), taken]
 		row.pressed.connect(_assign_loss.bind(uid))
 		choice_list.add_child(row)
 	choice_note.text = "剩余 %d 点。点单位可改由它承担；不选则按 8.0a/b 自动。" % need
 	choice_alt.text = "少退 1 格 → 吃 1 点" if retreat - conv > 0 else "按 8.0 自动"
 	choice_alt.disabled = false
-	choice_ok.text = "确定承受"
+	choice_ok.text = "确认结算"
 	choice_ok.disabled = false
+
+
+func _unit_hp(uid: String) -> int:
+	var steps := state.unit_steps(uid)
+	return steps - 1 if bool(state.unit_state[uid].get("step_loss", false)) else steps
 
 
 func _assign_loss(uid: String) -> void:
@@ -3082,9 +3096,11 @@ func _next_after_side() -> void:
 
 
 func _open_retreat(steps: int) -> void:
+	_hide_result_card()
+	_frame_choice_target(str(_cd.get("target", "")))
 	_cstage = "retreat"
 	_csteps = steps
-	_cactive = ""
+	_csel = []
 	var ids := _side_ids()
 	var target := str(_cd["target"])
 	var dests := state.retreat_destinations(ids, target, steps)
@@ -3094,49 +3110,64 @@ func _open_retreat(steps: int) -> void:
 		_next_after_side()
 		return
 	choice_card.visible = true
-	choice_title.text = "撤退落点 · %s" % _side_label()
-	choice_sub.text = "退 %d 格 · 落点由你选（9.1a）" % steps
-	choice_note.text = "先点单位，再点青环选它的落点；也可直接点青环让未选单位一起落到该格。"
+	choice_title.text = "战果结算 · %s" % _side_label()
+	choice_sub.text = "撤退 %d 格 · 自选单位与落点（9.1a）" % steps
 	choice_alt.text = "不撤退（每格吃 1 点）"
 	choice_alt.disabled = false
-	choice_ok.text = "确定撤退"
+	choice_ok.text = "确认撤退"
 	_refresh_retreat()
 
 
+## 撤退也在这个战果结算窗里做：勾单位，青环画这些单位都能进的共同落点（交集，
+## 和进攻时多堆叠取共同目标格一致）。
 func _refresh_retreat() -> void:
 	var target := str(_cd["target"])
 	var alive := _alive_ids(_side_ids())
-	var hl := {}
-	for uid in alive:
-		var chosen := str(_cdests[_cprefix].get(uid, ""))
-		if chosen != "":
-			continue
-		for hx in state.retreat_destinations([uid], target, _csteps):
-			hl[hx] = true
-	board.choice_hexes = hl.keys()
+	if _csel.is_empty():
+		for uid in alive:
+			if str(_cdests[_cprefix].get(uid, "")) == "":
+				_csel.append(uid)
+	var hl := _common_retreat_hexes(_csel, target)
+	board.choice_hexes = hl
 	board.queue_redraw()
 	_clear_list()
 	for uid in alive:
 		var chosen := str(_cdests[_cprefix].get(uid, ""))
 		var row := Button.new()
 		row.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		row.text = "%s %s　%s" % ["▶" if uid == _cactive else "　", state.unit_name(uid),
+		row.text = "%s %s　血 %d/%d　%s" % ["✓" if _csel.has(uid) else "　",
+			state.unit_name(uid), _unit_hp(uid), state.unit_steps(uid),
 			("→ %s" % chosen if chosen != "" else "未选")]
-		row.pressed.connect(_focus_retreat.bind(uid))
+		row.pressed.connect(_pick_retreat.bind(uid))
 		choice_list.add_child(row)
-	var left := 0
-	for uid in alive:
-		if str(_cdests[_cprefix].get(uid, "")) == "":
-			left += 1
-	if left > 0:
-		var hint := _label("还有 %d 个单位没选落点（确认时按 9.1a 自动选）。" % left,
-			9, Color(0.62, 0.65, 0.70))
-		choice_list.add_child(hint)
+	var note := "选中 %d 个单位；青环是它们都能进的共同落点。" % _csel.size()
+	if _csel.size() > 1 and hl.is_empty():
+		note = "所选单位没有共同落点，改选同一堆叠或分开撤。"
+	choice_note.text = note
 	choice_ok.disabled = false
 
 
-func _focus_retreat(uid: String) -> void:
-	_cactive = uid
+func _common_retreat_hexes(units: Array, target: String) -> Array:
+	var counts := {}
+	var n := 0
+	for uid in units:
+		if not state.is_alive(uid):
+			continue
+		n += 1
+		for hx in state.retreat_destinations([uid], target, _csteps):
+			counts[hx] = int(counts.get(hx, 0)) + 1
+	var out: Array = []
+	for hx in counts:
+		if int(counts[hx]) == n:
+			out.append(hx)
+	return out
+
+
+func _pick_retreat(uid: String) -> void:
+	if _csel.has(uid):
+		_csel.erase(uid)
+	else:
+		_csel.append(uid)
 	_refresh_retreat()
 
 
@@ -3147,18 +3178,21 @@ func _on_choice_hex(hx: String) -> bool:
 		return false
 	if not board.choice_hexes.has(hx):
 		return false
-	if _cactive != "" and state.is_alive(_cactive):
-		_cdests[_cprefix][_cactive] = hx
-		_cactive = ""
-	else:
-		# 没点具体单位：整叠一起落到这一格（9.1a 允许按整堆退）。
+	var units: Array = _csel.duplicate()
+	if units.is_empty():
 		for uid in _alive_ids(_side_ids()):
-			_cdests[_cprefix][uid] = hx
+			if str(_cdests[_cprefix].get(uid, "")) == "":
+				units.append(uid)
+	for uid in units:
+		_cdests[_cprefix][uid] = hx
+	_csel.clear()
 	_refresh_retreat()
 	return true
 
 
 func _open_advance() -> void:
+	_hide_result_card()
+	_frame_choice_target(str(_cd.get("target", "")))
 	_cstage = "advance"
 	var target := str(_cd["target"])
 	var attackers := _alive_ids(_cd.get("attacker_ids", []))
@@ -3268,7 +3302,7 @@ func _strongest(ids: Array, prefix: String) -> String:
 
 
 func _side_label() -> String:
-	return "%s（%s）" % [state.side_name(_cside), "守方先" if _cprefix == "def" else "攻方后"]
+	return state.side_name(_cside)
 
 
 func _num_text(v: float) -> String:
@@ -3280,3 +3314,32 @@ func _is_human_side(side: String) -> bool:
 	if _is_pve():
 		return side == player_side
 	return true
+
+
+## 结算卡里那句“怎么算”：守方先、攻方后，损失按 8.0a/b 先均摊再由玩家分配，
+## 撤退按 9.1a 由拥有者选落点（9.2 可改判损失）。
+func _settle_hint(d: Dictionary) -> String:
+	var dl := int(d.get("def_loss", 0))
+	var dr := int(d.get("def_retreat", 0))
+	var al := int(d.get("atk_loss", 0))
+	var ar := int(d.get("atk_retreat", 0))
+	if dl == 0 and dr == 0 and al == 0 and ar == 0:
+		return ""
+	var dp := "翻 %d · 退 %d" % [dl, dr] if dl > 0 or dr > 0 else ""
+	var ap := "翻 %d · 退 %d" % [al, ar] if al > 0 or ar > 0 else ""
+	if dp != "" and ap != "":
+		return "守方先 %s；攻方后 %s（损失与落点各方自选）" % [dp, ap]
+	if dp != "":
+		return "守方 %s（损失与落点由守方选）" % dp
+	return "攻方 %s（损失与落点由攻方选）" % ap
+
+
+## 撤退/推进要在地图上点格，把目标格从右侧面板底下挪到画面中间偏左。
+func _frame_choice_target(hx: String) -> void:
+	if hx == "":
+		return
+	board.focus_hex(hx)
+	var s: float = board._scale()
+	board.view_center.x += 150.0 / maxf(s, 0.0001)
+	board._clamp_view()
+	board.queue_redraw()

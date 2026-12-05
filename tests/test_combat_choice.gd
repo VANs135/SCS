@@ -66,6 +66,29 @@ func _run() -> void:
 			all_farther = false
 	check("retreat destinations stay farther", all_farther, true)
 
+	# 多单位撤退取共同落点：交集必须同时属于两个单位各自的落点集合。
+	var two: Array = []
+	for uid in st.unit_state:
+		if st.unit_side(uid) == st.other_side(st.active_side) and st.is_alive(uid):
+			two.append(str(uid))
+			if two.size() == 2:
+				break
+	if two.size() == 2 and app.has_method("_common_retreat_hexes"):
+		app._csteps = 1
+		var got: Array = app._common_retreat_hexes(two, target)
+		var a: Array = st.retreat_destinations([two[0]], target, 1)
+		var b: Array = st.retreat_destinations([two[1]], target, 1)
+		var want: Array = []
+		for hx in a:
+			if b.has(hx):
+				want.append(hx)
+		check("stack retreat takes the common hex set", got.size(), want.size())
+		var all_common := true
+		for hx in got:
+			if not (a.has(hx) and b.has(hx)):
+				all_common = false
+		check("every common hex is reachable by both", all_common, true)
+
 	# 执行：不撤退、不推进的空计划也能跑通。
 	if not (app._csidx >= app._csides.size() and not app.choice_card.visible):
 		st.apply_combat(d, {"skip_advance": true})
