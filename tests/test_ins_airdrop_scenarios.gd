@@ -1,0 +1,118 @@
+extends SceneTree
+
+## INS 空降数据接入：12 本剧本的 mode / 空投点 / 批次 / 名册口径。
+## 5.1 planned、5.2/5.3/5.4/5.12 historical（免点数，按增援表逐回合到场）、
+## 5.9/5.10/5.11 二选一（自由初设 或 历史 DZ）、5.5–5.8 无空降。
+
+var fails := 0
+
+
+func check(label: String, got, want) -> void:
+	var ok: bool = got == want
+	if ok:
+		print("PASS  ", label)
+	else:
+		fails += 1
+		print("FAIL  ", label, "  got=", got, " want=", want)
+
+
+func _init() -> void:
+	call_deferred("_run")
+
+
+func load_scenario(sid: String, turn := 1):
+	var gs = load("res://scripts/core/game_state.gd").new()
+	gs.load_work("it-never-snows", sid, turn)
+	return gs
+
+
+func _run() -> void:
+	# 标记目录：12 个标记，贴图齐全且能读。
+	var cfg: Dictionary = JSON.parse_string(
+		FileAccess.get_file_as_string("res://data/works/ins/airdrop.json"))
+	check("schemaVersion 2", int(cfg.get("schemaVersion", 0)), 2)
+	var mark_dir := str(cfg.get("markerDir", ""))
+	var cat: Dictionary = cfg["markers"]
+	check("标记目录 12 个", cat.size(), 12)
+	var missing := 0
+	for id in cat:
+		var f := str(cat[id].get("image", ""))
+		var p := mark_dir + f
+		var tex: Texture2D = null
+		if ResourceLoader.exists(p):
+			var res = load(p)
+			if res is Texture2D:
+				tex = res
+		if tex == null:
+			var img := Image.load_from_file(ProjectSettings.globalize_path(p))
+			if img != null:
+				tex = ImageTexture.create_from_image(img)
+		if tex == null:
+			missing += 1
+			print("   缺图 ", id, " ", p)
+	check("12 张贴图全部可读", missing, 0)
+	check("5.1 计划模式", str(cfg["scenarios"]["5.1"].get("mode", "")), "planned")
+	check("5.2 历史模式免点数",
+		[str(cfg["scenarios"]["5.2"].get("mode", "")), bool(cfg["scenarios"]["5.2"].get("points", true))],
+		["historical", false])
+	check("5.5 无空降条目", cfg["scenarios"].has("5.5"), false)
+
+	# 5.1：规划后 12 标记、可投、点数 70/18。
+	var gs = load_scenario("5.1")
+	check("5.1 dz_mode=planned", gs.dz_mode, "planned")
+	check("5.1 dz_active", gs.dz_active, true)
+	gs.dz_place_historical()
+	check("5.1 放满 12", gs.dz_placed_count(), 12)
+	gs.dz_confirm()
+	check("5.1 名册 164", gs.airdrop_roster().size(), 164)
+	check("5.1 没有免点数", gs.air_no_points, false)
+
+	# 5.2：历史 DZ、免点数、按增援表排批次。
+	gs = load_scenario("5.2")
+	check("5.2 dz_mode=historical", gs.dz_mode, "historical")
+	check("5.2 标定窗不弹", gs.dz_active, false)
+	check("5.2 12 个历史标记", gs.dz_placed_count(), 12)
+	check("5.2 免点数", gs.air_no_points, true)
+	check("5.2 批次 164", gs.air_schedule.size(), 164)
+	check("5.2 第 1 回合有待投", gs.airdrop_has_work(), true)
+	gs.airdrop_drop(gs.airdrop_roster()[0]["uid"], 0, 0, 0)
+	check("5.2 免费投送不扣点", int(gs.air_spent.get("airDrop", 0)), 0)
+
+	# 5.3 / 5.4：本作增援表为空，借 5.2 的批次表；同样免点数。
+	gs = load_scenario("5.3", 2)
+	check("5.3 借 5.2 批次表", gs.air_schedule.size() > 0, true)
+	check("5.3 免点数", gs.air_no_points, true)
+	check("5.3 6 个历史标记", gs.dz_placed_count(), 6)
+	gs = load_scenario("5.4", 6)
+	check("5.4 有批次", gs.air_schedule.size() > 0, true)
+	check("5.4 3 个历史标记", gs.dz_placed_count(), 3)
+
+	# 5.12：历史 DZ，只给 101 师 502/506（501 营北上）。
+	gs = load_scenario("5.12")
+	check("5.12 3 个标记", gs.dz_placed_count(), 3)
+	check("5.12 免点数", gs.air_no_points, true)
+	check("5.12 501 不在场", gs.dz_marker("101-501").is_empty(), true)
+
+	# 5.9 / 5.10 / 5.11：先选方案，选历史 DZ 后免点数。
+	for sid in ["5.9", "5.10", "5.11"]:
+		gs = load_scenario(sid)
+		check(sid + " dz_mode=choice", gs.dz_mode, "choice")
+		check(sid + " 待选方案时 dz_active", gs.dz_active, true)
+		check(sid + " 选前不标定", gs.dz_placed_count(), 0)
+		gs.dz_choose("historical")
+		check(sid + " 选后落满 4 个", gs.dz_placed_count(), 4)
+		check(sid + " 选后免点数", gs.air_no_points, true)
+
+	# 5.5–5.8：无空降，开局直接跳过空降阶段。
+	for sid in ["5.5", "5.6", "5.7", "5.8"]:
+		gs = load_scenario(sid)
+		check(sid + " 无空降数据", gs.dz_markers.size(), 0)
+		check(sid + " 空降阶段无活可干", gs.airdrop_has_work(), false)
+		if gs.first_side == "allied":
+			gs.setup_active = false
+			gs.phase = gs.Phase.AIR_DROP
+			gs.begin_phase()
+			check(sid + " 空降阶段自动跳过", gs.phase == gs.Phase.AIR_DROP, false)
+
+	print("RESULT fails=", fails)
+	quit()

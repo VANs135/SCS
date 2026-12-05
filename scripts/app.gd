@@ -65,6 +65,7 @@ var dz_window: PanelContainer
 var dz_list: VBoxContainer
 var dz_hint: Label
 var dz_ok_button: Button
+var dz_hist_button: Button
 var air_window: PanelContainer
 var air_list: VBoxContainer
 var air_title: Label
@@ -733,6 +734,7 @@ func _build_dz_window() -> void:
 	hist.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hist.pressed.connect(_auto_dz_historical)
 	foot.add_child(hist)
+	dz_hist_button = hist
 	dz_ok_button = Button.new()
 	dz_ok_button.text = "确认标定"
 	dz_ok_button.focus_mode = Control.FOCUS_NONE
@@ -846,6 +848,33 @@ func _refresh_dz_window() -> void:
 	for c in dz_list.get_children():
 		dz_list.remove_child(c)
 		c.queue_free()
+	# 5.9/5.10/5.11：盟军先二选一（自由初设 / 历史初设），选定后不能改。
+	if state.dz_mode == "choice":
+		dz_hint.text = "空降初设二选一，选定后不能换。历史方案：按历史格放 DZ、无空投点、按增援表抵达。"
+		dz_hist_button.visible = false
+		dz_ok_button.visible = false
+		var a := _window_row("1) 自由初设（2.1b 标定 DZ/LZ）", false)
+		a.custom_minimum_size = Vector2(0, 26)
+		a.pressed.connect(func():
+			state.dz_choose("free")
+			_refresh())
+		dz_list.add_child(a)
+		var b2 := _window_row("2) 历史初设（按历史 DZ）", false)
+		b2.custom_minimum_size = Vector2(0, 26)
+		b2.pressed.connect(func():
+			state.dz_choose("historical")
+			if state.setup_active:
+				_setup_focus_current()
+			_maybe_auto_setup_ai()
+			_refresh()
+			if not state.setup_active and _is_pve() and not state.game_over \
+					and state.active_side == ai_side:
+				_ai_turn())
+		dz_list.add_child(b2)
+		return
+	dz_hist_button.visible = true
+	dz_ok_button.visible = true
+	dz_hist_button.disabled = state.dz_placed_count() >= state.dz_markers.size()
 	for m in state.dz_markers:
 		var mid := str(m.get("id", ""))
 		var hx := str(m.get("hex", ""))
@@ -853,6 +882,11 @@ func _refresh_dz_window() -> void:
 		var label := "%s · %s · %s" % [kind, str(m.get("nameZh", m.get("name", ""))),
 			hx if hx != "" else "未定"]
 		var b := _window_row(label, mid == str(state.dz_selected))
+		var tex := _load_texture(str(m.get("image", "")), 24) if str(m.get("image", "")) != "" else null
+		if tex != null:
+			b.icon = tex
+			b.expand_icon = false
+			b.add_theme_constant_override("icon_max_width", 14)
 		b.pressed.connect(func():
 			state.dz_select(mid)
 			_refresh())
@@ -873,17 +907,17 @@ func _air_tab_label(div: String) -> String:
 	return div
 
 
-## 按空降师归并 DZ 标记，保持 airdrop.json 里的顺序。
-func _air_divisions() -> Array:
+## 按空降师归并名册行（行的落点可能是规划 DZ，也可能是增援表指定的历史落点）。
+func _air_groups() -> Array:
 	var out: Array = []
 	var index := {}
-	for m in state.dz_markers:
-		var div := str(m.get("division", ""))
-		if not index.has(div):
-			index[div] = out.size()
-			out.append({"div": div, "label": _air_tab_label(div), "markers": []})
-		var row: Dictionary = out[int(index[div])]
-		(row["markers"] as Array).append(m)
+	for row in state.airdrop_rows():
+		var div := str(row.get("div", ""))
+		if index.has(div):
+			(out[int(index[div])]["rows"] as Array).append(row)
+			continue
+		index[div] = out.size()
+		out.append({"div": div, "label": _air_tab_label(div), "rows": [row]})
 	var order := {
 		"1st British Airborne Division": 0,
 		"82nd US Airborne Division": 1,
@@ -947,7 +981,7 @@ func _air_counter(uid: String, selected: bool) -> Control:
 
 
 func _refresh_air_window() -> void:
-	var on := state != null and state.airdrop_enabled() \
+	var on := state != null and state.airdrop_has_work() \
 		and state.phase == GameState.Phase.AIR_DROP \
 		and not state.setup_active and not state.dz_active
 	air_open_button.visible = on and not _air_open
@@ -960,11 +994,12 @@ func _refresh_air_window() -> void:
 		air_window.size = Vector2(312, 362)
 	else:
 		air_window.size = Vector2(312, 252)
-	air_points_label.text = state.airdrop_points_text() + "　点算子 → 点其 DZ"
-	var divs := _air_divisions()
+	air_points_label.text = state.airdrop_points_text() + (
+		"　点算子 → 点其落点" if not state.air_no_points else "　点算子 → 点指定落点")
+	var divs := _air_groups()
 	if divs.is_empty():
 		return
-	if _air_tab == "" or not _air_divisions().any(func(x): return str(x.get("div", "")) == _air_tab):
+	if _air_tab == "" or not divs.any(func(x): return str(x.get("div", "")) == _air_tab):
 		_air_tab = str(divs[0].get("div", ""))
 	var sig := "%d|%s|%s|%s|%d|%s" % [state.turn, state.airdrop_points_text(),
 		str(state.drop_selected), _air_tab, state.air_done.size(), str(state.dz_markers)]
@@ -998,18 +1033,18 @@ func _refresh_air_window() -> void:
 	for c in air_list.get_children():
 		air_list.remove_child(c)
 		c.queue_free()
-	for m in state.dz_markers:
-		if str(m.get("division", "")) != _air_tab:
-			continue
-		var hx := str(m.get("hex", ""))
-		if hx == "":
-			continue
-		var ids := state.airdrop_units(str(m.get("id", "")))
-		if ids.is_empty():
+	var active_rows: Array = []
+	for d in divs:
+		if str(d.get("div", "")) == _air_tab:
+			active_rows = d.get("rows", [])
+			break
+	for row in active_rows:
+		var hx := str(row.get("hex", ""))
+		var ids: Array = row.get("units", [])
+		if hx == "" or ids.is_empty():
 			continue
 		var head := Label.new()
-		head.text = "%s %s · %s" % [str(m.get("kind", "DZ")), hx,
-			str(m.get("nameZh", m.get("name", "")))]
+		head.text = "%s %s · %d 个" % [str(row.get("kind", "DZ")), hx, ids.size()]
 		head.add_theme_font_size_override("font_size", 8)
 		head.add_theme_color_override("font_color", Color(0.95, 0.80, 0.45))
 		air_list.add_child(head)
@@ -2175,9 +2210,9 @@ func _on_drop_hex(hx: String) -> bool:
 			or str(state.drop_selected) == "":
 		return false
 	var uid := str(state.drop_selected)
-	var m: Dictionary = state.airdrop_marker_for(uid)
-	if str(m.get("hex", "")) != hx:
-		_toast("只能投到该算子所属的 DZ（%s）" % str(m.get("hex", "")))
+	var dhx := state.airdrop_hex_for(uid)
+	if dhx != hx:
+		_toast("只能投到该算子指定的落点（%s）" % dhx)
 		return true
 	var res: Dictionary = state.airdrop_drop(uid)
 	if not bool(res.get("ok", false)):
@@ -3406,6 +3441,8 @@ func _chip_style(bg: Color, border: Color) -> StyleBoxFlat:
 ## "苏军 · 补给", but "德军炮击" already names its side, so do not repeat it.
 func _phase_chip_text() -> String:
 	if state.dz_active:
+		if state.dz_mode == "choice":
+			return "空降初设 · %s 待选方案" % state.side_name(state.dz_side)
 		return "DZ 标定 · %s 已标 %d/%d" % [state.side_name(state.dz_side),
 			state.dz_placed_count(), state.dz_markers.size()]
 	if state.setup_active:
@@ -3415,8 +3452,10 @@ func _phase_chip_text() -> String:
 		return "初设 · %s 已调 %d/%d 单位" % [side, moved, total]
 	var side := state.side_name(state.active_side)
 	var phase := state.phase_name()
-	if state.phase == GameState.Phase.AIR_DROP and state.airdrop_enabled():
+	if state.phase == GameState.Phase.AIR_DROP and state.airdrop_has_work():
 		return "%s · 空投 %s" % [side, state.airdrop_points_text()]
+	if state.phase == GameState.Phase.AIR_DROP and state.airdrop_enabled():
+		return "%s · 空投（本回合无批次）" % side
 	if phase.begins_with(side):
 		return phase
 	return "%s · %s" % [side, phase]
@@ -3494,6 +3533,7 @@ func _refresh() -> void:
 		var mhx := str(m.get("hex", ""))
 		if mhx != "":
 			marks[mhx] = {"kind": str(m.get("kind", "DZ")),
+				"image": str(m.get("image", "")),
 				"sel": str(m.get("id", "")) == str(state.dz_selected)}
 	board.dz_marks = marks
 	board.dz_ghost = ""
@@ -3503,9 +3543,9 @@ func _refresh() -> void:
 			board.dz_ghost = str(sm.get("historicalHex", ""))
 	board.highlights = {}
 	if state.phase == GameState.Phase.AIR_DROP and str(state.drop_selected) != "":
-		var dm: Dictionary = state.airdrop_marker_for(str(state.drop_selected))
-		if str(dm.get("hex", "")) != "":
-			board.highlights[str(dm.get("hex", ""))] = Color(1.0, 0.70, 0.24, 0.26)
+		var dhx := state.airdrop_hex_for(str(state.drop_selected))
+		if dhx != "":
+			board.highlights[dhx] = Color(1.0, 0.70, 0.24, 0.38)
 	_refresh_dz_window()
 	_refresh_air_window()
 	board.done_units = _phase_done_units()

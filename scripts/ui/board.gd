@@ -24,9 +24,11 @@ var selection_color := Color(1.0, 0.82, 0.25)
 const MOVE_RANGE_FILL := Color(0.36, 0.80, 0.40, 0.20)
 const MOVE_SELECT_COLOR := Color(0.62, 0.92, 0.36, 0.95)
 var highlights: Dictionary = {}  # hex -> Color
-## INS 2.1: DZ/LZ 标记（格 -> {kind, sel}），以及选中标记的历史格提示。
+## INS 2.1: DZ/LZ 标记（格 -> {kind, sel, image}），以及选中标记的历史格提示。
 var dz_marks: Dictionary = {}
 var dz_ghost := ""
+## DZ/LZ 原版标记贴图缓存：res 路径 -> Texture2D。
+var dz_mark_textures: Dictionary = {}
 ## Initial setup: legal hexes for the selected `w/i N` group. Lime wash + ring,
 ## matching the Smolensk setup highlighting instead of the amber movement range.
 var setup_hexes: Dictionary = {}
@@ -705,7 +707,7 @@ func _draw() -> void:
 					draw_string(ThemeDB.fallback_font, c2 + Vector2(-r2 * 0.22, r2 * 0.08), "VP",
 						HORIZONTAL_ALIGNMENT_LEFT, -1, maxi(8, int(r2 * 0.26)), Color(0.1, 0.1, 0.1))
 
-	# DZ/LZ 标记：格内画小三角+字母，选中标记加黄环；历史格给一圈虚线感的细环。
+	# DZ/LZ 标记：用原版标记贴图（75×75）贴到格心，选中加黄环；历史格给一圈细环。
 	if dz_ghost != "" and state.hexes.has(dz_ghost):
 		var hg = state.hexes[dz_ghost]
 		var cg := map_to_screen(Vector2(float(hg["cx"]), float(hg["cy"])))
@@ -719,15 +721,21 @@ func _draw() -> void:
 		if not view_rect.has_point(cm):
 			continue
 		var info: Dictionary = dz_marks[hx]
-		var is_lz := str(info.get("kind", "DZ")) == "LZ"
-		var col := Color(0.52, 0.74, 1.0, 0.95) if is_lz else Color(1.0, 0.70, 0.24, 0.95)
-		draw_colored_polygon(HexGrid.hex_corners(cm, r * 0.50), Color(col.r, col.g, col.b, 0.20))
-		draw_polyline(HexGrid.hex_polyline(cm, r * 0.54), Color(col.r, col.g, col.b, 0.85), 1.4, true)
+		var mark_w := maxf(14.0, r * 1.30)
+		var mark_tex := dz_texture(str(info.get("image", "")))
+		if mark_tex != null:
+			draw_texture_rect(mark_tex, Rect2(cm - Vector2(mark_w, mark_w) * 0.5,
+				Vector2(mark_w, mark_w)), false)
+		else:
+			var is_lz := str(info.get("kind", "DZ")) == "LZ"
+			var col := Color(0.52, 0.74, 1.0, 0.95) if is_lz else Color(1.0, 0.70, 0.24, 0.95)
+			draw_colored_polygon(HexGrid.hex_corners(cm, r * 0.50), Color(col.r, col.g, col.b, 0.20))
+			draw_polyline(HexGrid.hex_polyline(cm, r * 0.54), Color(col.r, col.g, col.b, 0.85), 1.4, true)
+			draw_string(ThemeDB.fallback_font, cm + Vector2(-r * 0.38, r * 0.26),
+				"LZ" if is_lz else "DZ", HORIZONTAL_ALIGNMENT_LEFT, -1,
+				maxi(8, int(r * 0.42)), Color(col.r, col.g, col.b, 0.95))
 		if bool(info.get("sel", false)):
 			draw_polyline(HexGrid.hex_polyline(cm, r * 0.99), Color(1.0, 0.88, 0.35, 0.98), 2.6, true)
-		draw_string(ThemeDB.fallback_font, cm + Vector2(-r * 0.38, r * 0.26),
-			"LZ" if is_lz else "DZ", HORIZONTAL_ALIGNMENT_LEFT, -1,
-			maxi(8, int(r * 0.42)), Color(col.r, col.g, col.b, 0.95))
 
 	# Units: 一次遍历单位生成 hex -> ids 桶，别再对 2044 格逐个 hex_units()。
 	var bucket := {}
@@ -890,6 +898,25 @@ func _draw() -> void:
 		draw_rect(rmove.grow(1.5), Color(1.0, 0.88, 0.45, 0.95), false, 2.0)
 
 	_draw_turn_track()
+
+
+## DZ/LZ 贴图：先走 res://，编辑器没导入时用 Image.load_from_file 兜底（headless 也能读）。
+func dz_texture(path: String) -> Texture2D:
+	if path == "":
+		return null
+	if dz_mark_textures.has(path):
+		return dz_mark_textures[path] as Texture2D
+	var tex: Texture2D = null
+	if ResourceLoader.exists(path):
+		var res = load(path)
+		if res is Texture2D:
+			tex = res
+	if tex == null:
+		var img := Image.load_from_file(ProjectSettings.globalize_path(path))
+		if img != null:
+			tex = ImageTexture.create_from_image(img)
+	dz_mark_textures[path] = tex
+	return tex
 
 
 ## 地图左下角印刷的回合记录轨：当前回合格描琥珀框，双方回合标记按活动方翻面，
