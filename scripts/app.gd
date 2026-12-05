@@ -1047,7 +1047,7 @@ func _build_dialog() -> void:
 
 ## 结果卡：盘面上方的小卡。战斗走「三方格 + 骰条 + 两行 CRT」，其余提示仍用文本行。
 func _build_result_card() -> void:
-	var nodes := _make_combat_card(300.0, true, true)
+	var nodes := _make_combat_card(272.0, true, true)
 	result_card = nodes["card"]
 	result_title = nodes["title"]
 	result_sub = nodes["sub"]
@@ -1083,7 +1083,7 @@ func _build_result_card() -> void:
 	add_child(result_timer)
 
 	# 08 预判卡：选中目标时贴在右侧，投骰结算后让位给 06 结果卡。
-	var pv := _make_combat_card(300.0, false, false)
+	var pv := _make_combat_card(272.0, false, false)
 	preview_card = pv["card"]
 	preview_title = pv["title"]
 	preview_sub = pv["sub"]
@@ -1109,47 +1109,47 @@ func _make_combat_card(width: float, with_dice: bool, click_hide: bool) -> Dicti
 	card.visible = false
 	card.mouse_filter = Control.MOUSE_FILTER_STOP if click_hide else Control.MOUSE_FILTER_IGNORE
 	var st := _style(Color(0.098, 0.086, 0.075, 0.98), Color(0.60, 0.46, 0.24, 1.0), 8)
-	st.content_margin_left = 8
-	st.content_margin_right = 8
-	st.content_margin_top = 5
-	st.content_margin_bottom = 5
+	st.content_margin_left = 6
+	st.content_margin_right = 6
+	st.content_margin_top = 3
+	st.content_margin_bottom = 3
 	st.shadow_color = Color(0, 0, 0, 0.45)
 	st.shadow_size = 12
 	card.add_theme_stylebox_override("panel", st)
 
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 3)
-	v.custom_minimum_size = Vector2(width - 16.0, 0)
+	v.add_theme_constant_override("separation", 1)
+	v.custom_minimum_size = Vector2(width - 12.0, 0)
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	card.add_child(v)
 
 	var head := HBoxContainer.new()
-	head.add_theme_constant_override("separation", 6)
+	head.add_theme_constant_override("separation", 4)
 	head.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	v.add_child(head)
-	var star := _label("★", 12, Color(0.95, 0.72, 0.36))
-	star.custom_minimum_size = Vector2(18, 0)
+	var star := _label("★", 10, Color(0.95, 0.72, 0.36))
+	star.custom_minimum_size = Vector2(13, 0)
 	head.add_child(star)
 	var titles := VBoxContainer.new()
 	titles.add_theme_constant_override("separation", 0)
 	titles.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	titles.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	head.add_child(titles)
-	var title := _label("", 13, Color(0.96, 0.94, 0.89))
+	var title := _label("", 12, Color(0.96, 0.94, 0.89))
 	titles.add_child(title)
-	var sub := _label("", 7, Color(0.60, 0.56, 0.50))
+	var sub := _label("", 6, Color(0.60, 0.56, 0.50))
 	titles.add_child(sub)
 	var dice := HBoxContainer.new()
 	dice.add_theme_constant_override("separation", 3)
 	dice.alignment = BoxContainer.ALIGNMENT_END
 	dice.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	head.add_child(dice)
-	var close_mark := _label("✕", 9, Color(0.55, 0.52, 0.48))
+	var close_mark := _label("✕", 8, Color(0.55, 0.52, 0.48))
 	close_mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	head.add_child(close_mark)
 
 	var combat := VBoxContainer.new()
-	combat.add_theme_constant_override("separation", 3)
+	combat.add_theme_constant_override("separation", 1)
 	combat.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	combat.visible = false
 	v.add_child(combat)
@@ -1158,26 +1158,26 @@ func _make_combat_card(width: float, with_dice: bool, click_hide: bool) -> Dicti
 	stats.add_theme_constant_override("separation", 4)
 	stats.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	combat.add_child(stats)
-	var atk_box := _stat_box(Color(0.93, 0.72, 0.36), false, 84.0)
-	var odds_box := _stat_box(Color(0.95, 0.92, 0.86), true, 92.0)
-	var def_box := _stat_box(Color(0.76, 0.82, 0.60), false, 84.0)
+	var atk_box := _stat_box(Color(0.93, 0.72, 0.36), false, 76.0)
+	var odds_box := _stat_box(Color(0.95, 0.92, 0.86), true, 84.0)
+	var def_box := _stat_box(Color(0.76, 0.82, 0.60), false, 76.0)
 	for b in [atk_box, odds_box, def_box]:
 		stats.add_child(b["node"])
 
 	var combat_dice := HBoxContainer.new()
 	combat_dice.add_theme_constant_override("separation", 3)
 	combat_dice.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var dice_sum := _label("", 9, Color(0.90, 0.86, 0.78))
-	var result := _label("", 13, Color(0.95, 0.72, 0.36))
-	var result_hint := _label("", 7, Color(0.60, 0.56, 0.50))
+	var dice_sum := _label("", 8, Color(0.90, 0.86, 0.78))
+	var result := _label("", 12, Color(0.95, 0.72, 0.36))
+	var result_hint := _label("", 6, Color(0.60, 0.56, 0.50))
 	if with_dice:
 		var strip := PanelContainer.new()
 		strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var ss := _style(Color(0.125, 0.114, 0.102, 1.0), Color(0.216, 0.192, 0.157, 1.0), 5)
-		ss.content_margin_left = 6
-		ss.content_margin_right = 6
-		ss.content_margin_top = 3
-		ss.content_margin_bottom = 3
+		ss.content_margin_left = 5
+		ss.content_margin_right = 5
+		ss.content_margin_top = 2
+		ss.content_margin_bottom = 2
 		strip.add_theme_stylebox_override("panel", ss)
 		combat.add_child(strip)
 		var row := HBoxContainer.new()
@@ -1195,24 +1195,24 @@ func _make_combat_card(width: float, with_dice: bool, click_hide: bool) -> Dicti
 		row.add_child(result)
 		row.add_child(result_hint)
 
-	var crt_head := _label("", 7, Color(0.58, 0.54, 0.48))
+	var crt_head := _label("", 6, Color(0.58, 0.54, 0.48))
 	combat.add_child(crt_head)
 	var crt_grid := GridContainer.new()
 	crt_grid.columns = 1
-	crt_grid.add_theme_constant_override("h_separation", 2)
-	crt_grid.add_theme_constant_override("v_separation", 2)
+	crt_grid.add_theme_constant_override("h_separation", 1)
+	crt_grid.add_theme_constant_override("v_separation", 1)
 	crt_grid.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	combat.add_child(crt_grid)
-	var crt_note := _label("", 7, Color(0.50, 0.47, 0.42))
+	var crt_note := _label("", 6, Color(0.50, 0.47, 0.42))
 	crt_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	crt_note.custom_minimum_size = Vector2(width - 16.0, 0)
+	crt_note.custom_minimum_size = Vector2(width - 12.0, 0)
 	combat.add_child(crt_note)
 
 	var body := RichTextLabel.new()
 	body.bbcode_enabled = false
 	body.fit_content = true
 	body.scroll_active = false
-	body.custom_minimum_size = Vector2(width - 16.0, 0)
+	body.custom_minimum_size = Vector2(width - 12.0, 0)
 	body.add_theme_font_size_override("normal_font_size", 9)
 	body.add_theme_color_override("default_color", Color(0.90, 0.86, 0.78))
 	body.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1236,23 +1236,21 @@ func _stat_box(value_color: Color, centered: bool, min_w: float) -> Dictionary:
 	p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var s := _style(Color(0.153, 0.137, 0.122, 1.0), Color(0.235, 0.204, 0.165, 1.0), 5)
-	s.content_margin_left = 5
-	s.content_margin_right = 5
-	s.content_margin_top = 2
-	s.content_margin_bottom = 2
+	s.content_margin_left = 4
+	s.content_margin_right = 4
+	s.content_margin_top = 1
+	s.content_margin_bottom = 1
 	p.add_theme_stylebox_override("panel", s)
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 0)
-	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	p.add_child(v)
-	var cap := _label("", 7, Color(0.62, 0.58, 0.52))
-	var value := _label("", 12, value_color)
-	var tag := _label("", 7, Color(0.50, 0.47, 0.42))
-	for l in [cap, value, tag]:
-		if centered:
-			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		v.add_child(l)
-	return {"node": p, "cap": cap, "value": value, "tag": tag}
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 3)
+	row.alignment = BoxContainer.ALIGNMENT_CENTER if centered else BoxContainer.ALIGNMENT_BEGIN
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	p.add_child(row)
+	var cap := _label("", 6, Color(0.62, 0.58, 0.52))
+	var value := _label("", 11, value_color)
+	row.add_child(cap)
+	row.add_child(value)
+	return {"node": p, "cap": cap, "value": value}
 
 
 ## 两行 CRT：上行是 2d6 骰段，下行是该段对应结果；roll 落在哪段就高亮哪一列。
@@ -1265,25 +1263,25 @@ func _fill_crt(grid: GridContainer, spans: Array, roll: int) -> void:
 			grid.remove_child(c)
 			c.queue_free()
 		for i in n:
-			grid.add_child(_crt_cell("", 7, 13.0))
+			grid.add_child(_crt_cell("", 6, 10.0))
 		for i in n:
-			grid.add_child(_crt_cell("", 9, 16.0))
+			grid.add_child(_crt_cell("", 9, 12.0))
 	# INS 的结果串是 A1D1 / D1r2d1 这种 5-6 位，8 列排下来会溢出，按最长串降一号字。
 	var longest := 0
 	for span in spans:
 		longest = maxi(longest, str((span as Dictionary)["result"]).length())
-	var res_size := 9
+	var res_size := 8
 	if longest >= 6:
-		res_size = 7
+		res_size = 6
 	elif longest >= 5:
-		res_size = 8
+		res_size = 7
 	for i in n:
 		var span: Dictionary = spans[i]
 		var from_roll := int(span["from"])
 		var to_roll := int(span["to"])
 		var hot := roll > 0 and roll >= from_roll and roll <= to_roll
 		var text := ("%d" % from_roll) if from_roll == to_roll else ("%d-%d" % [from_roll, to_roll])
-		_set_crt_cell(grid.get_child(i) as PanelContainer, text, Color(0.66, 0.62, 0.56), hot, 8)
+		_set_crt_cell(grid.get_child(i) as PanelContainer, text, Color(0.66, 0.62, 0.56), hot, 7)
 	for i in n:
 		var span: Dictionary = spans[i]
 		var from_roll := int(span["from"])
@@ -1390,8 +1388,9 @@ func _hide_result_card() -> void:
 
 func _place_result_card() -> void:
 	result_card.reset_size()
-	# 结算卡贴右上，左侧给选择窗，中间整段留给参与战斗的堆叠。
-	result_card.position = Vector2(maxf(10.0, size.x - result_card.size.x - 6.0), 44.0)
+	# 结算卡放屏幕中上：顶栏下面第一排，左右居中。
+	var x := (size.x - result_card.size.x) * 0.5
+	result_card.position = Vector2(maxf(10.0, x), 38.0)
 
 
 ## 战果窗也居中，贴在结算卡下方；两窗同列，不再分居左右。
@@ -1446,16 +1445,17 @@ func _show_combat_card(title: String, d: Dictionary) -> void:
 	var res := str(d.get("result", ""))
 	result_title.text = "突击结算" if title == "突击" else "战斗结算"
 	result_sub.text = "COMBAT RESOLUTION · 第 %d 回合 · %s" % [state.turn, str(d.get("target", ""))]
-	result_atk_cap.text = "攻方 · %s" % state.side_name(atk_side)
+	result_atk_cap.text = "攻 %s" % state.side_name(atk_side)
 	result_atk.text = "%.1f" % atk
 	result_odds_cap.text = "战力比" + _shift_text(shift)
 	# 大字写左移之后实际查表用的那一列，和下面两行 CRT 保持一致。
 	var col_name := state.column_name(col)
 	result_odds.text = col_name if col_name != "" else str(d.get("odds", ""))
-	result_def_cap.text = "守方 · %s" % state.side_name(state.other_side(atk_side))
+	result_def_cap.text = "守 %s" % state.side_name(state.other_side(atk_side))
 	result_def.text = "%.1f" % def
 	result_crt_head.text = "CRT"
 	result_crt_note.text = ""
+	result_crt_note.visible = false
 	# 战力比不足 1:3 时是自动结算，没有可查的表列，整块网格收起。
 	if col < 0:
 		result_crt_grid.visible = false
@@ -1470,7 +1470,7 @@ func _show_combat_card(title: String, d: Dictionary) -> void:
 		var rolled := _split_2d6(roll)
 		result_dice_sum.text = "= %d" % roll
 		for i in rolled.size():
-			var die := DieFace.new(16.0)
+			var die := DieFace.new(13.0)
 			result_combat_dice.add_child(die)
 			die.roll(int(rolled[i]), 0.24 + 0.05 * float(i), 0.03 * float(i))
 	else:
@@ -1515,7 +1515,7 @@ func _update_preview_card() -> void:
 	var shift := int(pv.get("shift", 0))
 	preview_title.text = "战斗预判"
 	preview_sub.text = "COMBAT PREVIEW · 第 %d 回合 · %s" % [state.turn, hx]
-	preview_atk_cap.text = "攻方 · %s" % state.side_name(atk_side)
+	preview_atk_cap.text = "攻 %s" % state.side_name(atk_side)
 	preview_atk.text = "%.1f" % float(pv.get("attack", 0.0))
 	preview_odds_cap.text = "战力比" + _shift_text(shift)
 	# 预判返回的是未左移的基列，这里先叠上地形位移再看表。
@@ -1526,7 +1526,7 @@ func _update_preview_card() -> void:
 	var eff_name := state.column_name(eff_col)
 	var auto_col := base_col < 0 or eff_col < 0
 	preview_odds.text = "自动 A1" if auto_col else (eff_name if eff_name != "" else str(pv.get("odds", "")))
-	preview_def_cap.text = "守方 · %s" % state.side_name(state.other_side(atk_side))
+	preview_def_cap.text = "守 %s" % state.side_name(state.other_side(atk_side))
 	preview_def.text = "%.1f" % float(pv.get("defense", 0.0))
 	preview_crt_head.text = "可能结果 · %s CRT" % str(state.work.get("nameZh", "本作"))
 	preview_crt_note.text = "未投骰 · 2d6 · 挑好目标后按 06 结算"
@@ -1539,10 +1539,11 @@ func _update_preview_card() -> void:
 	else:
 		preview_crt_grid.visible = true
 		_fill_crt(preview_crt_grid, state.combat_outcome_spans(eff_col), 0)
+	preview_crt_note.visible = preview_crt_note.text != ""
 	preview_combat.visible = true
 	preview_card.visible = true
 	preview_card.reset_size()
-	preview_card.position = Vector2(maxf(10.0, size.x - preview_card.size.x - 14.0), 52.0)
+	preview_card.position = Vector2(maxf(10.0, (size.x - preview_card.size.x) * 0.5), 38.0)
 
 
 ## 鼠标换格：只有压在可打目标上才切预判卡，避免在地图上扫一圈时乱跳。
@@ -2644,6 +2645,7 @@ func _refresh_assign() -> void:
 	_preview_hex = _assign_target
 	_update_preview_card()
 	preview_crt_note.text = ""
+	preview_crt_note.visible = false
 	_place_choice_card()
 
 
