@@ -135,6 +135,15 @@ func _run() -> void:
 		check("German yellow artillery can fire", st.ammo_can_fire("INS-0045"), true)
 		check("firing spends one German ammo", st.consume_ammo("INS-0045"), true)
 		check("German ammo after one shot", st.ammo_points("AMMO-GER"), 29)
+	# INS 初设允许超堆叠：阿纳姆按印刷初设保留 5 个单位，玩家在移动阶段
+	# 自己疏散；载入/初设阶段不再把 AT 单位自动分散到邻格。
+	var arnhem_ids: Array = st.hex_units_side("A.49.6", "allied")
+	check("5.4 keeps the printed five-unit Arnhem stack", arnhem_ids.size(), 5)
+	check("Arnhem setup exceeds the normal four-unit limit",
+		arnhem_ids.size() > st._stack_limit_at("A.49.6", "allied"), true)
+	for uid in ["INS-0617", "INS-0622", "INS-0629", "INS-0630", "INS-0670"]:
+		check("%s keeps its printed A49.06 setup" % uid,
+			str(st.unit_state[uid]["hex"]), "A.49.6")
 	var drop: Dictionary = st.resolve_air_drop("INS-0670", "A.45.5", 1, 2, 1)
 	check("air drop resolves", drop.get("ok", false) == true, true)
 	check("air drop scatters one hex", int(drop.get("steps", -1)), 1)
@@ -143,19 +152,6 @@ func _run() -> void:
 	check("normal hex stacks four", st._stack_limit_at("A.49.6", "german"), 4)
 	check("Entry Area A exempts Allied stacking", st._stack_limit_at("E_Bot.1.13", "allied"), 999)
 	check("Entry Area A does not exempt Germans", st._stack_limit_at("E_Bot.1.13", "german"), 4)
-	var per_hex := {}
-	for uid in st.unit_state:
-		var uhx := str(st.unit_state[uid].get("hex", ""))
-		var uside: String = st.unit_side(uid)
-		if not per_hex.has(uhx):
-			per_hex[uhx] = {}
-		per_hex[uhx][uside] = int(per_hex[uhx].get(uside, 0)) + 1
-	var over_setup := 0
-	for hx in per_hex:
-		for side in per_hex[hx]:
-			if int(per_hex[hx][side]) > st._stack_limit_at(hx, side):
-				over_setup += 1
-	check("5.4 setup has no overstacked hex", over_setup, 0)
 	st.compute_supply("german")
 	var german_oos := 0
 	for uid in st.unit_state:

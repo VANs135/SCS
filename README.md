@@ -102,7 +102,7 @@ scripts/app.gd               # 外壳：接 work/scenario/mode 启动参数，�
 - 半径初设是**确定性补位**：锚点或半径内第一个满足地形、堆叠、无敌军、不在图外的格，不是历史玩家自选格；`no_unit_groups`（DZ 标记）、`ambiguous_hexes`（多锚点）和 `group_all` 仍未展开。
 - 回合记录轨已接：INS 的印刷轨是 **17 回合双行**（1–9 在上、10–17 在下，单格 150×110、横距 166.5、行距 130，首格 6756,6809），与 Rostov 的 14 格竖排不同；当前格套琥珀框、活动方小圆标放格右下，`reinf_band=false` 不盖印刷日期/天气。
 - 入场区已接：源图橙色圆标映射到最近 on-map 格，A 为盟军南缘 `E_Bot.1.13`，C–L 为德军；同字母可多格（C/D/E/I/J/K 均多格）。B 的橙圆在全图 59 个橙色组件和 38 个大标中均未找到，按 59 Inf Div / KG Klemm 自西北进入补定 `E_Top.1.35`，`entry_areas.json` 标 `inferred:true`、`markers:[]`，不冒充印刷标。德军补给从 B–L 的 Entry Area 格向外 trace；盟军空降师从固定 DZ/LZ trace，XXX Corps 从 A 的 5 格道路网 trace，切断时照常标 OOS。
-- 5.4 规则已接：固定 DZ/LZ `A.45.5`（1 Pol Abn）、`B.2.32`（82 Abn）、`E_Top.59.30`（101 Abn）；德军弹药 30、三个空降师各 8、XXX Corps 无限；21 批增援（已剔除 turn 6 已在初设中的 27 个单位，另含 Turn 10 KG Heinke）；VP 4.0 为阿纳姆 0/1 目标，只有 XXX Corps 实时 trace 通到 `A.49.6` 且城中有盟军空降单位才记 1。
+- 5.4 规则已接：固定 DZ/LZ `A.45.5`（1 Pol Abn）、`B.2.32`（82 Abn）、`E_Top.59.30`（101 Abn）；德军弹药 30、三个空降师各 8、XXX Corps 无限；21 批增援（已剔除 turn 6 已在初设中的 27 个单位，另含 Turn 10 KG Heinke）；VP 4.0 为阿纳姆 0/1 目标，只有 XXX Corps 实时 trace 通到 `A.49.6` 且城中有盟军空降单位才记 1。阿纳姆 `A49.06` 按印刷初设保留 5 个单位（超过普通 4 上限），不在载入时自动分散；玩家须在移动阶段自行移开，移动阶段结束仍超堆叠才按 1.5 处理。
 - 仍缺/近似：B 无印刷橙圆；`w/i N` 半径初设是确定性首个合法格；XXX Corps trace 未单独剔除 Prepared Bridge/Light Bridge/Ferry（代码注释已标）；5.1–5.3 的 campaign 空降批次仍需按 OOA 细化。
 - 规则查询入口：`InsRules`；表格入口：`InsTables`；作品钩子入口：`InsProfile`；`GameState` 通过作品层 `WorkProfile` 取侧别、阶段序、堆叠、TEC、空袭、补给、OOS、突袭、天气修正与损失 VP 等差异。
 - 分层纪律：SCS 1.8 通规只有流程、ZOC、移动、堆叠、增援、突袭、战斗、损失、撤退、推进、进击、补给、格控。炮击、空袭、DG、天气、重建、VP 是 ROS/INS 专规；`WorkProfile` 基类不再提供这些规则的默认值。炮击/空袭的计数与执行流已下沉到 `WorkBarrageSystem`，`GameState` 只保留委托接口；DG 清理已改由 `WorkProfile.on_cleanup()` 决定，多地形最优聚合已改由 `hex_combat_shift()` / `hex_barrage_mod()` 决定；天气/重建/VP 仍按 profile 钩子逐步下沉。
