@@ -126,6 +126,8 @@ var turn_markers: Dictionary = {}
 
 ## 一块面板里选中的多个堆叠（战斗阶段），以及可双击行进的整片范围。
 var selected_stacks: Array = []
+## 鼠标压住的目标格；预判卡优先跟它，触屏没有悬停时退回首目标。
+var _preview_hex := ""
 var _reachable_all := {}
 var _marching := false
 ## Destination of the current march animation. A double-click can arrive while
@@ -266,6 +268,8 @@ func _ready() -> void:
 	state.unit_air_dropped.connect(_on_unit_air_dropped)
 	board.hex_clicked.connect(_on_hex_clicked)
 	board.hex_double_clicked.connect(_on_hex_double_clicked)
+	board.hex_hovered.connect(_on_hex_hovered)
+	board.mouse_exited.connect(func(): _on_hex_hovered(""))
 	board.turn_cell_clicked.connect(_on_turn_cell_clicked)
 	board.turn_track = state.profile.turn_track() if state.profile != null else {}
 	board.turn_marker_textures = turn_markers
@@ -1200,46 +1204,72 @@ func _stat_box(value_color: Color, centered: bool, min_w: float) -> Dictionary:
 
 
 ## 两行 CRT：上行是 2d6 骰段，下行是该段对应结果；roll 落在哪段就高亮哪一列。
+## 格子只在列数变化时重建，平时只改文字与高亮样式，避免每次刷新都造节点。
 func _fill_crt(grid: GridContainer, spans: Array, roll: int) -> void:
-	for c in grid.get_children():
-		grid.remove_child(c)
-		c.queue_free()
 	var n := maxi(spans.size(), 1)
 	grid.columns = n
-	for span in spans:
-		var from_roll := int((span as Dictionary)["from"])
-		var to_roll := int((span as Dictionary)["to"])
+	if grid.get_child_count() != n * 2:
+		for c in grid.get_children():
+			grid.remove_child(c)
+			c.queue_free()
+		for i in n:
+			grid.add_child(_crt_cell("", 8, 17.0))
+		for i in n:
+			grid.add_child(_crt_cell("", 10, 22.0))
+	for i in n:
+		var span: Dictionary = spans[i]
+		var from_roll := int(span["from"])
+		var to_roll := int(span["to"])
 		var hot := roll > 0 and roll >= from_roll and roll <= to_roll
 		var text := ("%d" % from_roll) if from_roll == to_roll else ("%d-%d" % [from_roll, to_roll])
-		grid.add_child(_crt_cell(text, 8, Color(0.66, 0.62, 0.56), hot, 17.0))
-	for span in spans:
-		var from_roll := int((span as Dictionary)["from"])
-		var to_roll := int((span as Dictionary)["to"])
+		_set_crt_cell(grid.get_child(i) as PanelContainer, text, Color(0.66, 0.62, 0.56), hot)
+	for i in n:
+		var span: Dictionary = spans[i]
+		var from_roll := int(span["from"])
+		var to_roll := int(span["to"])
 		var hot := roll > 0 and roll >= from_roll and roll <= to_roll
-		var res := str((span as Dictionary)["result"])
+		var res := str(span["result"])
 		var color := Color(0.95, 0.72, 0.36) if hot else Color(0.88, 0.84, 0.76)
 		if res == "-":
 			color = Color(0.70, 0.66, 0.60)
-		grid.add_child(_crt_cell(res, 10, color, hot, 22.0))
+		_set_crt_cell(grid.get_child(n + i) as PanelContainer, res, color, hot)
 
 
-func _crt_cell(text_value: String, size: int, color: Color, hot: bool, height: float) -> PanelContainer:
+func _crt_cell(text_value: String, size: int, height: float) -> PanelContainer:
 	var p := PanelContainer.new()
 	p.custom_minimum_size = Vector2(0, height)
 	p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var bg := Color(0.192, 0.173, 0.153, 1.0) if not hot else Color(0.230, 0.184, 0.114, 1.0)
-	var border := Color(0.255, 0.227, 0.192, 1.0) if not hot else Color(0.85, 0.64, 0.29, 1.0)
+	p.set_meta("hot", false)
+	p.add_theme_stylebox_override("panel", _crt_style(false))
+	var l := _label(text_value, size, Color(0.88, 0.84, 0.76))
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	p.add_child(l)
+	return p
+
+
+func _set_crt_cell(cell: PanelContainer, text_value: String, color: Color, hot: bool) -> void:
+	if cell == null:
+		return
+	var l := cell.get_child(0) as Label
+	if l != null:
+		if l.text != text_value:
+			l.text = text_value
+		l.add_theme_color_override("font_color", color)
+	if bool(cell.get_meta("hot", false)) != hot:
+		cell.set_meta("hot", hot)
+		cell.add_theme_stylebox_override("panel", _crt_style(hot))
+
+
+func _crt_style(hot: bool) -> StyleBoxFlat:
+	var bg := Color(0.230, 0.184, 0.114, 1.0) if hot else Color(0.192, 0.173, 0.153, 1.0)
+	var border := Color(0.85, 0.64, 0.29, 1.0) if hot else Color(0.255, 0.227, 0.192, 1.0)
 	var s := _style(bg, border, 4)
 	s.content_margin_left = 2
 	s.content_margin_right = 2
 	s.content_margin_top = 1
 	s.content_margin_bottom = 1
-	p.add_theme_stylebox_override("panel", s)
-	var l := _label(text_value, size, color)
-	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	p.add_child(l)
-	return p
+	return s
 
 
 ## 地形左移/右移的短标签；负数是往左移（CRT 上更靠近 1:3，对攻方不利）。
@@ -1340,7 +1370,14 @@ func _show_combat_card(title: String, d: Dictionary) -> void:
 	result_def.text = "%.1f" % def
 	result_crt_head.text = "可能结果 · %s CRT" % str(state.work.get("nameZh", "本作"))
 	result_crt_note.text = "上行 2d6 · 下行对应结果"
-	_fill_crt(result_crt_grid, state.combat_outcome_spans(col), roll)
+	# 战力比不足 1:3 时是自动结算，没有可查的表列，整块网格收起。
+	if col < 0:
+		result_crt_grid.visible = false
+		result_crt_head.text = "自动结算 · 战力比不足 1:3"
+		result_crt_note.text = "按规则直接结算：攻方 A1"
+	else:
+		result_crt_grid.visible = true
+		_fill_crt(result_crt_grid, state.combat_outcome_spans(col), roll)
 
 	for c in result_combat_dice.get_children():
 		result_combat_dice.remove_child(c)
@@ -1374,16 +1411,21 @@ func _show_combat_card(title: String, d: Dictionary) -> void:
 
 
 ## 08 预判卡：选目标阶段贴在右侧，只列战力比与整列结果，没有骰点高亮。
+## 多目标时跟随鼠标压住的格；触屏没有悬停就退回首目标。
 func _update_preview_card() -> void:
 	if preview_card == null:
 		return
 	if _combat_previews.is_empty():
 		preview_card.visible = false
+		_preview_hex = ""
 		return
 	var hx := ""
-	for k in _combat_previews.keys():
-		hx = str(k)
-		break
+	if _preview_hex != "" and _combat_previews.has(_preview_hex):
+		hx = _preview_hex
+	else:
+		for k in _combat_previews.keys():
+			hx = str(k)
+			break
 	var pv: Dictionary = _combat_previews[hx]
 	var atk_side := state.active_side
 	var shift := int(pv.get("shift", 0))
@@ -1403,11 +1445,27 @@ func _update_preview_card() -> void:
 	preview_def.text = "%.1f" % float(pv.get("defense", 0.0))
 	preview_crt_head.text = "可能结果 · %s CRT" % str(state.work.get("nameZh", "本作"))
 	preview_crt_note.text = "未投骰 · 2d6 · 挑好目标后按 06 结算"
-	_fill_crt(preview_crt_grid, state.combat_outcome_spans(eff_col), 0)
+	if base_col < 0:
+		preview_crt_grid.visible = false
+		preview_crt_head.text = "自动结算 · 战力比不足 1:3"
+		preview_crt_note.text = "按规则直接结算：攻方 A1"
+	else:
+		preview_crt_grid.visible = true
+		_fill_crt(preview_crt_grid, state.combat_outcome_spans(eff_col), 0)
 	preview_combat.visible = true
 	preview_card.visible = true
 	preview_card.reset_size()
 	preview_card.position = Vector2(maxf(10.0, size.x - preview_card.size.x - 14.0), 52.0)
+
+
+## 鼠标换格：只有压在可打目标上才切预判卡，避免在地图上扫一圈时乱跳。
+func _on_hex_hovered(hx: String) -> void:
+	if _preview_hex == hx:
+		return
+	if not _combat_previews.has(hx):
+		return
+	_preview_hex = hx
+	_update_preview_card()
 
 
 func _load_texture(path: String, max_dim: int = 0) -> Texture2D:

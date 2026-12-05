@@ -169,9 +169,33 @@ func _run() -> void:
 	check("defender total on the right", app.result_def.text.contains("3.0"), true)
 	check("combat card lists the die outcomes", app.result_crt_grid.get_child_count() > 0, true)
 	check("combat card draws two rows", app.result_crt_grid.columns * 2 >= 2, true)
+	var hot_cells := 0
+	for c in app.result_crt_grid.get_children():
+		if bool(c.get_meta("hot", false)):
+			hot_cells += 1
+	check("one column highlighted top and bottom", hot_cells, 2)
+	check("odds header matches the looked-up column", app.result_odds.text, "3:1")
 	check("combat card stays compact", app.result_card.size.x <= 380.0, true)
+	check("CRT cells are reused, not rebuilt", app.result_crt_grid.get_child_count(),
+		app.result_crt_grid.columns * 2)
 	app._hide_result_card()
 	check("result card hides on demand", app.result_card.visible, false)
+
+	# ---- 预判卡：多目标时跟着鼠标压住的那一格
+	var pv_a := {"attack": 6.0, "defense": 2.0, "column": 3, "shift": 0, "odds": "2:1"}
+	var pv_b := {"attack": 6.0, "defense": 6.0, "column": 2, "shift": 0, "odds": "1:1"}
+	app._combat_previews = {"01.02": pv_a, "01.03": pv_b}
+	app._preview_hex = ""
+	app._update_preview_card()
+	check("preview opens on the first target", app.preview_sub.text.contains("01.02"), true)
+	app._on_hex_hovered("01.03")
+	check("preview follows the hovered target", app.preview_sub.text.contains("01.03"), true)
+	check("hovered preview shows its own odds", app.preview_odds.text, "1:1")
+	app._on_hex_hovered("09.09")
+	check("hovering a non-target keeps the card", app.preview_sub.text.contains("01.03"), true)
+	app._combat_previews = {}
+	app._update_preview_card()
+	check("preview hides with no targets", app.preview_card.visible, false)
 
 	# ---- 堆叠卡：只放算子图面
 	app.state.phase = GameState.Phase.MOVEMENT

@@ -4,6 +4,7 @@ extends Control
 signal hex_clicked(hex_key: String)
 signal hex_double_clicked(hex_key: String)
 signal hex_long_pressed(hex_key: String)
+signal hex_hovered(hex_key: String)
 signal march_finished
 signal turn_cell_clicked(turn: int)
 
@@ -79,6 +80,8 @@ var _last_tap_hex := ""
 var _touches: Dictionary = {}       # touch index -> position, for pinch zoom
 var _pinch_dist := 0.0
 var _last_touch_at := 0            # ms; keeps emulated mouse from double-handling
+## 鼠标当前压在哪个格上；预判卡跟着它走，触屏没有悬停时由调用方退回首目标。
+var _hover_hex := ""
 
 const BOARD_BG := Color(0.043, 0.035, 0.027)
 const GRID_COLOR := Color(0.08, 0.07, 0.05, 0.20)
@@ -371,6 +374,11 @@ func _gui_input(event: InputEvent) -> void:
 			_clamp_view()
 			queue_redraw()
 			accept_event()
+	elif event is InputEventMouseMotion:
+		var hover := pick_hex((event as InputEventMouseMotion).position)
+		if hover != _hover_hex:
+			_hover_hex = hover
+			hex_hovered.emit(hover)
 	elif event is InputEventScreenTouch:
 		var st := event as InputEventScreenTouch
 		_last_touch_at = Time.get_ticks_msec()
