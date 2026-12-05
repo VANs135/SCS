@@ -1144,6 +1144,9 @@ func _build_air_schedule() -> void:
 				if sib is Dictionary:
 					table = (sib.get("reinforcementTable", {}) as Dictionary).get("allies", [])
 	var covered := {}
+	# 落点格 -> 印表里最早提到它的回合：表里点名的组解析不出来时，用它决定补投回合，
+	# 免得把本该后几回合才到的算子一股脑堆到剧本首回合。
+	var marker_first_turn := {}
 	for row in table:
 		if not row is Dictionary:
 			continue
@@ -1151,6 +1154,8 @@ func _build_air_schedule() -> void:
 		if hx == "":
 			continue
 		var t := int(row.get("turn", 1))
+		if not marker_first_turn.has(hx) or t < int(marker_first_turn[hx]):
+			marker_first_turn[hx] = t
 		for group in row.get("groups", []):
 			if not group is Dictionary:
 				continue
@@ -1180,7 +1185,8 @@ func _build_air_schedule() -> void:
 					if t < first_turn:
 						continue
 					air_schedule.append({"turn": t, "hex": hx, "uid": uid2})
-	# 增援表没列到的空降算子（表只印了一部分批次时）：按本剧本首回合抵达其 DZ。
+	# 增援表没列到的空降算子（表里点名到组、但解析不出算子）：按印表里该 DZ 落点
+	# 最早出现的回合抵达；表里根本没提这个落点时，才退回剧本首回合。
 	for uid in unit_defs:
 		if covered.has(uid):
 			continue
@@ -1195,7 +1201,8 @@ func _build_air_schedule() -> void:
 			hx2 = str(m.get("historicalHex", ""))
 		if hx2 == "":
 			continue
-		air_schedule.append({"turn": first_turn, "hex": hx2, "uid": str(uid)})
+		var t2 := int(marker_first_turn.get(hx2, first_turn))
+		air_schedule.append({"turn": t2, "hex": hx2, "uid": str(uid)})
 	air_schedule.sort_custom(func(a, b):
 		if int(a.get("turn", 1)) != int(b.get("turn", 1)):
 			return int(a.get("turn", 1)) < int(b.get("turn", 1))
