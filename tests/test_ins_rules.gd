@@ -129,6 +129,11 @@ func _init() -> void:
 	check("alt result drops retreat", p3["def_retreat"], 0)
 	check("alt result flagged", p3["alternate"], true)
 	check("alt D2r6d4 steps", gs.parse_combat_result("D2r6d4", true)["def_loss"], 4)
+	# 结果串本身没印 d# 的守方段，替代口径下 D# 与 r# 一起作废（守方不吃损失）。
+	var p4: Dictionary = gs.parse_combat_result("A1D1", true)
+	check("alt A1D1 attacker loss kept", p4["atk_loss"], 1)
+	check("alt A1D1 defender takes nothing", p4["def_loss"], 0)
+	check("alt A1D1 flagged", p4["alternate"], true)
 	check("rostov plain D1r2", gs.parse_combat_result("D1r2")["def_retreat"], 2)
 	var tec_fake := {"terrains": {
 		"City": {"combat": {"alternate": true}},
@@ -143,7 +148,8 @@ func _init() -> void:
 	check("map city hex asks alternate", ins_gs.alternate_result("E_Bot.22.15"), true)
 	check("map clear hex does not", ins_gs.alternate_result("E_Top.1.35"), false)
 	check("INS skips combat-time overstack", ins_gs.profile.checks_overstack_at_combat(), false)
-	check("base keeps combat-time overstack", WorkProfile.new().checks_overstack_at_combat(), true)
+	check("SCS base skips combat-time overstack", WorkProfile.new().checks_overstack_at_combat(), false)
+	check("Rostov checks any combat instant", WorkRegistry.create("rostov-41").checks_overstack_at_combat(), true)
 
 	if fails == 0:
 		print("ALL INS SPECIAL-RULE TESTS PASS")

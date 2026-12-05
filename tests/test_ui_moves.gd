@@ -220,6 +220,15 @@ func _run() -> void:
 	check("hovered preview shows its own odds", app.preview_odds.text, "1:1")
 	app._on_hex_hovered("09.09")
 	check("hovering a non-target keeps the card", app.preview_sub.text.contains("01.03"), true)
+	# 基列 0 再被地形左移 1 列后落到表外，预判要跟结算一样收成自动 A1。
+	app._combat_previews = {"01.02": {"attack": 2.0, "defense": 6.0, "column": 0, "shift": -1, "odds": "1:3"}}
+	app._preview_hex = ""
+	app._update_preview_card()
+	check("preview collapses the table when shift pushes it below 1:3",
+		app.preview_crt_grid.visible, false)
+	check("preview labels the auto result", app.preview_odds.text, "自动 A1")
+	check("preview mentions the automatic settlement",
+		app.preview_crt_head.text.contains("自动结算"), true)
 	app._combat_previews = {}
 	app._update_preview_card()
 	check("preview hides with no targets", app.preview_card.visible, false)

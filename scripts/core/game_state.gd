@@ -2038,12 +2038,22 @@ func preview_combat(target_hx: String, attacker_ids: Array) -> Dictionary:
 
 
 func resolve_combat(target_hx: String, attacker_ids: Array, is_overrun: bool = false) -> Dictionary:
+	var d := roll_combat(target_hx, attacker_ids, is_overrun)
+	if bool(d.get("ok", false)):
+		apply_combat(d, {})
+	return d
+
+
+## 掷骰并给出战果，但不执行。UI 按 7.1 让守方先、攻方后决定损失与撤退，再交给
+## apply_combat()；AI 和测试仍可直接调 resolve_combat() 走自动分配。
+func roll_combat(target_hx: String, attacker_ids: Array, is_overrun: bool = false) -> Dictionary:
 	if attacker_ids.is_empty():
 		return {"ok": false, "reason": "没有攻击单位"}
-	# SCS 4.0a checks overstacking at the instant of combat/overrun. Works whose
-	# stacking rule only fires at phase end (INS 1.5) opt out, otherwise the
-	# defender loses steps right before the dice and the preview odds drift.
-	if profile == null or profile.checks_overstack_at_combat():
+	# SCS 4.0a：堆叠只在阶段结束、突袭瞬间和战后推进结束时查，普通战斗瞬间不查。
+	# ROS 1.2a 把“任何战斗或突袭瞬间”都算进来（整堆 DG）；INS 1.5 只在移动/进击
+	# 结束查。突袭的发起格是否超堆叠已在 6.1e / overrun_targets_for 里拦掉，
+	# 守方在移动阶段不可能是超堆叠状态，所以这里不再额外查目标格。
+	if profile != null and profile.checks_overstack_at_combat():
 		apply_overstack_at(target_hx)
 		var atk_hexes := {}
 		for uid in attacker_ids:
@@ -2073,6 +2083,13 @@ func resolve_combat(target_hx: String, attacker_ids: Array, is_overrun: bool = f
 		result = str(row[crt["columns"][index + 1]])
 	for uid in attacker_ids:
 		unit_state[uid]["attacked"] = true
+	var p := parse_combat_result(result, alternate)
+	var def_loss := int(p["def_loss"])
+	var def_retreat := int(p["def_retreat"])
+	var atk_loss := int(p["atk_loss"])
+	var atk_retreat := int(p["atk_retreat"])
+	def_retreat = profile.retreat_steps(weather, def_retreat) if def_retreat > 0 else 0
+	atk_retreat = profile.retreat_steps(weather, atk_retreat) if atk_retreat > 0 else 0
 	var detail := {
 		"ok": true,
 		"attack": atk,
@@ -2085,37 +2102,56 @@ func resolve_combat(target_hx: String, attacker_ids: Array, is_overrun: bool = f
 		"target": target_hx,
 		"overrun": is_overrun,
 		"alternate": alternate,
+		"attacker_ids": attacker_ids.duplicate(),
+		"defender_ids": hex_units(target_hx),
+		"atk_loss": atk_loss,
+		"atk_retreat": atk_retreat,
+		"def_loss": def_loss,
+		"def_retreat": def_retreat,
 	}
 	_log("战斗 %s：攻 %.1f vs 防 %.1f，%s%s，骰 %s → %s" % [
 		target_hx, atk, def, str(col["odds"]),
 		("（地形左移%d）" % shift if shift != 0 else ""),
 		("自动" if auto else str(roll)), result])
-	_apply_combat_result(result, attacker_ids, target_hx, is_overrun, alternate)
 	return detail
 
 
-func _apply_combat_result(result: String, attacker_ids: Array, target_hx: String,
-		is_overrun: bool = false, alternate: bool = false) -> void:
-	if result == "-" or result == "":
+## 按玩家决定执行战果。plan 可含：
+##   def_/atk_loss_units：承担每一步损失的己方单位（缺省按 8.0a/b 自动挑）
+##   def_/atk_steps：实际撤退格数（玩家可用 9.2 把部分格改判成损失）
+##   def_/atk_dests：{uid: 落点}，缺省自动选点
+##   advance_units：进入守方空出格的部队
+func apply_combat(d: Dictionary, plan: Dictionary = {}) -> void:
+	if not bool(d.get("ok", false)):
 		return
-	var p := parse_combat_result(result, alternate)
-	var atk_loss := int(p["atk_loss"])
-	var atk_retreat := int(p["atk_retreat"])
-	var def_loss := int(p["def_loss"])
-	var def_retreat := int(p["def_retreat"])
-	def_retreat = profile.retreat_steps(weather, def_retreat) if def_retreat > 0 else 0
-	atk_retreat = profile.retreat_steps(weather, atk_retreat) if atk_retreat > 0 else 0
-	var defenders := hex_units(target_hx)
-	if def_loss > 0:
-		apply_loss(defenders, def_loss, "defense")
-	if def_retreat > 0:
-		retreat_group(defenders, target_hx, def_retreat)
-	if atk_loss > 0:
-		apply_loss(attacker_ids, atk_loss, "attack")
-	if atk_retreat > 0:
-		retreat_group(attacker_ids, target_hx, atk_retreat)
-	if hex_units(target_hx).is_empty() and not is_overrun:
-		advance_after_combat(target_hx, attacker_ids, def_retreat)
+	var target_hx := str(d.get("target", ""))
+	var attacker_ids: Array = (d.get("attacker_ids", []) as Array).duplicate()
+	var defenders: Array = (d.get("defender_ids", []) as Array).duplicate()
+	# 7.1：永远由防御方先结算其战果，攻方后结算。
+	_apply_side_result(d, defenders, "defense", "def", plan)
+	_apply_side_result(d, attacker_ids, "attack", "atk", plan)
+	if bool(plan.get("skip_advance", false)):
+		return
+	if not bool(d.get("overrun", false)) and int(d.get("atk_steps_used", 0)) == 0 \
+			and hex_units(target_hx).is_empty():
+		var adv: Array = plan.get("advance_units", attacker_ids)
+		# 10.0：推进格数按原始撤退战果，改判损失不影响推进距离。
+		advance_after_combat(target_hx, adv, int(d.get("def_retreat", 0)))
+
+
+func _apply_side_result(d: Dictionary, ids: Array, kind: String, prefix: String,
+		plan: Dictionary) -> void:
+	var loss := int(d.get("%s_loss" % prefix, 0))
+	var retreat := int(d.get("%s_retreat" % prefix, 0))
+	var steps := int(plan.get("%s_steps" % prefix, retreat)) if plan.has("%s_steps" % prefix) else retreat
+	steps = clampi(steps, 0, retreat)
+	var extra := retreat - steps  # 9.2：少退一格改吃一点损失
+	var chosen: Array = plan.get("%s_loss_units" % prefix, [])
+	_loss_on(ids, loss + extra, kind, chosen)
+	var dests: Dictionary = plan.get("%s_dests" % prefix, {})
+	if steps > 0:
+		_retreat_group_to(ids, str(d.get("target", "")), steps, kind, dests)
+	d["%s_steps_used" % prefix] = steps
 
 
 ## 结果串解析：A#/D# 丢步、r# 退格、d# 替代结果（INS 城市）。同一串可带攻守两段，
@@ -2135,9 +2171,11 @@ func parse_combat_result(result: String, alternate: bool = false) -> Dictionary:
 		if who == "A":
 			out["atk_loss"] = int(out["atk_loss"]) + loss
 			out["atk_retreat"] = maxi(int(out["atk_retreat"]), retreat)
-		elif alternate and alt_step != "":
-			out["def_loss"] = int(out["def_loss"]) + int(alt_step)
+		elif alternate:
+			# APP8：替代口径下守方只吃 d#；本格若没印 d#，D# 与 r# 都不生效。
 			out["alternate"] = true
+			if alt_step != "":
+				out["def_loss"] = int(out["def_loss"]) + int(alt_step)
 		else:
 			out["def_loss"] = int(out["def_loss"]) + loss
 			out["def_retreat"] = maxi(int(out["def_retreat"]), retreat)
@@ -2145,18 +2183,38 @@ func parse_combat_result(result: String, alternate: bool = false) -> Dictionary:
 
 
 func apply_loss(ids: Array, count: int, kind: String) -> void:
+	_loss_on(ids, count, kind, [])
+
+
+## 玩家指定承担单位时（8.0c）先按指定单位各吃一步，剩下的再按 8.0a/b 自动补。
+func _loss_on(ids: Array, count: int, kind: String, chosen: Array) -> void:
+	if count <= 0:
+		return
 	var alive: Array = []
 	for uid in ids:
 		if is_alive(uid):
 			alive.append(uid)
 	if alive.is_empty():
 		return
+	var picked := 0
+	for uid in chosen:
+		if picked >= count:
+			break
+		if alive.has(uid):
+			_step_loss_unit(uid)
+			picked += 1
+	alive = []
+	for uid in ids:
+		if is_alive(uid):
+			alive.append(uid)
+	var remaining := count - picked
+	if remaining <= 0 or alive.is_empty():
+		return
 	alive.sort_custom(func(a, b):
 		var av := printed_attack(a) if kind == "attack" else printed_defense(a)
 		var bv := printed_attack(b) if kind == "attack" else printed_defense(b)
 		return av > bv)
 	var taken := {}
-	var remaining := count
 	while remaining > 0 and not alive.is_empty():
 		var pick := ""
 		for uid in alive:
@@ -2172,13 +2230,20 @@ func apply_loss(ids: Array, count: int, kind: String) -> void:
 			pick = alive[0]
 		taken[pick] = int(taken.get(pick, 0)) + 1
 		remaining -= 1
-		if unit_steps(pick) <= 1 or bool(unit_state[pick].get("step_loss", false)):
-			eliminate_unit(pick)
+		_step_loss_unit(pick)
+		if not is_alive(pick):
 			alive.erase(pick)
-		else:
-			unit_state[pick]["step_loss"] = true
-			invalidate_zoc()
-			_log("%s 减损（剩 %d 步）" % [unit_name(pick), 1])
+
+
+func _step_loss_unit(uid: String) -> void:
+	if not is_alive(uid):
+		return
+	if unit_steps(uid) <= 1 or bool(unit_state[uid].get("step_loss", false)):
+		eliminate_unit(uid)
+		return
+	unit_state[uid]["step_loss"] = true
+	invalidate_zoc()
+	_log("%s 减损（剩 1 步）" % unit_name(uid))
 
 
 func eliminate_unit(uid: String) -> void:
@@ -2240,24 +2305,86 @@ func _find_entry_hex(side: String, uid: String) -> String:
 	return ""
 
 
-func retreat_group(ids: Array, from_hx: String, steps: int) -> void:
+func retreat_group(ids: Array, from_hx: String, steps: int, kind: String = "defense") -> void:
+	_retreat_group_to(ids, from_hx, steps, kind, {})
+
+
+## 9.0e/9.1a：撤退路径由拥有者选；dests 是 {uid: 落点}，缺省自动选点。
+func _retreat_group_to(ids: Array, from_hx: String, steps: int, kind: String,
+		dests: Dictionary) -> void:
 	var hits := {"ezoc": {}, "blocked": {}}
 	for uid in ids:
 		if is_alive(uid):
-			_retreat_one(uid, from_hx, steps, hits)
+			_retreat_one(uid, from_hx, steps, hits, str(dests.get(uid, "")))
 	# SCS 9.0b/9.0d: one step per uncompleted retreat hex or EZOC hex for the
-	# whole stack, not one step per unit per hex.
+	# whole stack, not one step per unit per hex. SCS 8.0a: the first loss falls
+	# on that side's strongest unit - printed attack for attackers, defense for
+	# defenders - so the caller passes the side it is retreating.
 	var per_zoc := series.retreat_loss_per_zoc_hex() if series != null else 1
 	var losses := int(hits["ezoc"].size()) * per_zoc + int(hits["blocked"].size())
 	if losses > 0:
-		apply_loss(ids, losses, "defense")
+		apply_loss(ids, losses, kind)
+
+
+## 某单位下一步可撤入的格（9.0b：移动可进入；9.1b：离原始格更远）。
+func retreat_next_hexes(uid: String, from_hx: String) -> Array:
+	var out: Array = []
+	if not is_alive(uid):
+		return out
+	var cur := str(unit_state[uid]["hex"])
+	for nb in HexGridScript.neighbors(cur):
+		if not hexes.has(nb):
+			continue
+		if not enemy_units_at(nb, unit_side(uid)).is_empty():
+			continue
+		if stack_count(nb, unit_side(uid)) >= _stack_limit_at(nb, unit_side(uid)):
+			continue
+		if terrain_mp_for(uid, nb) >= INF:
+			continue
+		if edge_cost(cur, nb) >= INF:
+			continue
+		if HexGridScript.distance(nb, from_hx) <= HexGridScript.distance(cur, from_hx):
+			continue
+		out.append(nb)
+	return out
 
 
 func retreat_unit(uid: String, from_hx: String, steps: int) -> void:
 	_retreat_one(uid, from_hx, steps, null)
 
 
-func _retreat_one(uid: String, from_hx: String, steps: int, hits = null) -> void:
+## 整叠走满 steps 格后的合法落点（9.1b 每步都必须离原始格更远）。
+func retreat_destinations(ids: Array, from_hx: String, steps: int) -> Array:
+	if ids.is_empty() or steps <= 0:
+		return []
+	var side := unit_side(ids[0])
+	var frontier := {}
+	for uid in ids:
+		if is_alive(uid):
+			frontier[str(unit_state[uid]["hex"])] = true
+	for i in steps:
+		var nxt := {}
+		for hx in frontier:
+			for nb in HexGridScript.neighbors(hx):
+				if not hexes.has(nb):
+					continue
+				if not enemy_units_at(nb, side).is_empty():
+					continue
+				if stack_count(nb, side) >= _stack_limit_at(nb, side):
+					continue
+				if terrain_mp_for(ids[0], nb) >= INF:
+					continue
+				if edge_cost(hx, nb) >= INF:
+					continue
+				if HexGridScript.distance(nb, from_hx) <= HexGridScript.distance(hx, from_hx):
+					continue
+				nxt[nb] = true
+		frontier = nxt
+	var out: Array = frontier.keys()
+	return out
+
+
+func _retreat_one(uid: String, from_hx: String, steps: int, hits = null, dest: String = "") -> void:
 	var cur := str(unit_state[uid]["hex"])
 	var combat_origin := from_hx
 	for i in steps:
@@ -2279,6 +2406,9 @@ func _retreat_one(uid: String, from_hx: String, steps: int, hits = null) -> void
 			var score := float(HexGridScript.distance(nb, combat_origin)) * 10.0
 			if is_enemy_zoc(nb, unit_side(uid)):
 				score -= 50.0
+			if dest != "":
+				# 玩家选了落点：每一步都朝落点靠，仍保持离原始格更远。
+				score -= float(HexGridScript.distance(nb, dest)) * 20.0
 			if score > best_score:
 				best_score = score
 				best = nb

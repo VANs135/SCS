@@ -411,10 +411,11 @@ func overstack_effect(_context: String) -> String:
 	return "destroy"
 
 
-## SCS 4.0a 在战斗/突击瞬间就查超堆叠；INS 1.5 只在移动/进击结束时查，
-## 所以 INS 战斗前不能先消灭守方超额单位，否则预判与结算会差一档战力比。
+## SCS 4.0a 的堆叠检查时点是阶段结束、突袭瞬间和战后推进结束；普通战斗瞬间
+## 不查超堆叠，所以基类默认 false。ROS 1.2a 额外把“任何战斗或突袭瞬间”纳入，
+## 由 RostovProfile 覆写为 true；INS 1.5 只在移动/进击结束查，保持 false。
 func checks_overstack_at_combat() -> bool:
-	return true
+	return false
 
 
 # ---------------------------------------------------------------- optional hooks

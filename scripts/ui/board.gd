@@ -39,6 +39,9 @@ var range_hexes: Dictionary = {}
 ## 移动中可突击的目标格（红环），以及进击阶段还能动的本单位格（琥珀小点）。
 var overrun_hexes: Array = []
 var exploit_hexes: Array = []
+## 战后选择：撤退可选落点（青环）、可推进单位所在格（蓝环）。
+var choice_hexes: Array = []
+var advance_hexes: Array = []
 ## 地图上印刷的回合记录轨：几何（地图像素）、双方回合标记贴图、每格援军数量。
 var turn_track: Dictionary = {}
 var turn_marker_textures: Dictionary = {}
@@ -171,6 +174,8 @@ func clear_selection_highlights() -> void:
 	range_hexes.clear()
 	overrun_hexes.clear()
 	exploit_hexes.clear()
+	choice_hexes.clear()
+	advance_hexes.clear()
 
 
 func clear_selection() -> void:
@@ -185,6 +190,8 @@ func clear_selection() -> void:
 	range_hexes.clear()
 	overrun_hexes.clear()
 	exploit_hexes.clear()
+	choice_hexes.clear()
+	advance_hexes.clear()
 	queue_redraw()
 
 
@@ -800,6 +807,21 @@ func _draw() -> void:
 		var co := map_to_screen(Vector2(float(ho["cx"]), float(ho["cy"])))
 		draw_polyline(HexGrid.hex_polyline(co, r * 0.99), Color(0.95, 0.28, 0.16, 0.55), 5.0, true)
 		draw_polyline(HexGrid.hex_polyline(co, r * 0.86), Color(1.0, 0.42, 0.22, 0.95), 2.2, true)
+
+	# 战后选择：撤退落点青环、可推进单位蓝环。
+	for hx in choice_hexes:
+		if not state.hexes.has(hx):
+			continue
+		var hc = state.hexes[hx]
+		var cc := map_to_screen(Vector2(float(hc["cx"]), float(hc["cy"])))
+		draw_colored_polygon(HexGrid.hex_corners(cc, r * 0.94), Color(0.25, 0.9, 0.85, 0.24))
+		draw_polyline(HexGrid.hex_polyline(cc, r * 0.97), Color(0.25, 0.95, 0.88, 1.0), 4.0, true)
+	for hx in advance_hexes:
+		if not state.hexes.has(hx):
+			continue
+		var ha = state.hexes[hx]
+		var ca := map_to_screen(Vector2(float(ha["cx"]), float(ha["cy"])))
+		draw_polyline(HexGrid.hex_polyline(ca, r * 1.01), Color(0.45, 0.62, 1.0, 0.95), 3.0, true)
 
 	# 多堆叠选择：每处圈一道琥珀环，和单格选择区分开。
 	for hx in selected_hexes:

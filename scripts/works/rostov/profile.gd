@@ -285,6 +285,11 @@ func overstack_effect(_context: String) -> String:
 	return "dg"
 
 
+## ROS 1.2a：相位结束、以及“任何战斗或突袭瞬间”都要查堆叠，整堆 DG。
+func checks_overstack_at_combat() -> bool:
+	return true
+
+
 ## ROS-2.x: VP locations, entry/control split and German loss penalties.
 ## This belongs to the work, not to GameState.
 func compute_vp(state) -> Dictionary:
