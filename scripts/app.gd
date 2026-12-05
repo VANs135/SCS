@@ -1180,20 +1180,31 @@ func _make_combat_card(width: float, with_dice: bool, click_hide: bool) -> Dicti
 		ss.content_margin_bottom = 2
 		strip.add_theme_stylebox_override("panel", ss)
 		combat.add_child(strip)
-		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 4)
-		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		strip.add_child(row)
-		row.add_child(_label("2d6", 7, Color(0.60, 0.56, 0.50)))
-		row.add_child(combat_dice)
-		row.add_child(dice_sum)
-		var gap := Control.new()
-		gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		row.add_child(gap)
-		row.add_child(_label("结果", 7, Color(0.60, 0.56, 0.50)))
-		row.add_child(result)
-		row.add_child(result_hint)
+		# 骰子组压在骰条正中，结果贴右；两组都铺满整条，互不挤位。
+		var layer := Control.new()
+		layer.custom_minimum_size = Vector2(0, 18.0)
+		layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		strip.add_child(layer)
+		var mid := CenterContainer.new()
+		mid.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		mid.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		layer.add_child(mid)
+		var dice_row := HBoxContainer.new()
+		dice_row.add_theme_constant_override("separation", 3)
+		dice_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		mid.add_child(dice_row)
+		dice_row.add_child(_label("2d6", 7, Color(0.60, 0.56, 0.50)))
+		dice_row.add_child(combat_dice)
+		dice_row.add_child(dice_sum)
+		var right := HBoxContainer.new()
+		right.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		right.alignment = BoxContainer.ALIGNMENT_END
+		right.add_theme_constant_override("separation", 3)
+		right.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		layer.add_child(right)
+		right.add_child(_label("结果", 7, Color(0.60, 0.56, 0.50)))
+		right.add_child(result)
+		right.add_child(result_hint)
 
 	var crt_head := _label("", 6, Color(0.58, 0.54, 0.48))
 	combat.add_child(crt_head)
@@ -1470,7 +1481,7 @@ func _show_combat_card(title: String, d: Dictionary) -> void:
 		var rolled := _split_2d6(roll)
 		result_dice_sum.text = "= %d" % roll
 		for i in rolled.size():
-			var die := DieFace.new(13.0)
+			var die := DieFace.new(16.0)
 			result_combat_dice.add_child(die)
 			die.roll(int(rolled[i]), 0.24 + 0.05 * float(i), 0.03 * float(i))
 	else:
