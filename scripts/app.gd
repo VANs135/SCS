@@ -2169,12 +2169,16 @@ func _update_action_context() -> void:
 				for hx in state.combat_targets_for(uid):
 					if _combat_targets.has(hx):
 						continue
+					# 预判只算当前选中堆叠的参战单位，战力比要与实际结算一致。
+					var atk_single := _combat_attackers(hx)
+					if atk_single.is_empty():
+						continue
+					var preview: Dictionary = state.preview_combat(hx, atk_single)
+					if preview.is_empty():
+						continue
 					_combat_targets.append(hx)
 					highlights[hx] = Color(0.80, 0.24, 0.14, 0.50)
-					var preview: Dictionary = state.preview_combat(
-						hx, state.attackers_for(hx, state.active_side))
-					if not preview.is_empty():
-						_combat_previews[hx] = preview
+					_combat_previews[hx] = preview
 		mode = "combat"
 	board.set_highlights(highlights)
 	board.mode = mode
@@ -2313,17 +2317,40 @@ func _combat_targets_for_stacks() -> Array:
 func _attackers_from_stacks(hx: String) -> Array:
 	var out: Array = []
 	for stack in selected_stacks:
-		for uid in _own_ids(state.hex_units(str(stack))):
-			if state.is_artillery(uid):
-				continue
-			if bool(state.unit_state[uid].get("attacked", false)):
-				continue
-			if state.printed_attack(uid) <= 0:
-				continue
-			if not state.can_attack_from(uid, hx):
-				continue
+		for uid in _stack_attackers(str(stack), hx):
 			out.append(uid)
 	return out
+
+
+## 一格里能打 hx 的单位：炮兵与已攻击过的不算。
+func _stack_attackers(stack: String, hx: String) -> Array:
+	var out: Array = []
+	if not state.hexes.has(stack):
+		return out
+	for uid in _own_ids(state.hex_units(stack)):
+		if state.is_artillery(uid):
+			continue
+		if bool(state.unit_state[uid].get("attacked", false)):
+			continue
+		if state.printed_attack(uid) <= 0:
+			continue
+		if not state.can_attack_from(uid, hx):
+			continue
+		out.append(uid)
+	return out
+
+
+## 结算/预判都用这一份参战名单：多堆叠用选中的格，单堆叠用当前选中单位所在格。
+## 不再把邻格友军一起算进去，保证预判的战力比就是实际结算的那一份。
+func _combat_attackers(hx: String) -> Array:
+	if not selected_stacks.is_empty():
+		return _attackers_from_stacks(hx)
+	if selected_unit == "":
+		return []
+	var origin := str(state.unit_state.get(selected_unit, {}).get("hex", ""))
+	if origin == "":
+		return []
+	return _stack_attackers(origin, hx)
 
 
 ## 双击：沿路径逐格走到落点就停（不再要求停下来继续选着）。
@@ -2411,8 +2438,7 @@ func _move_selected_step(hx: String) -> void:
 
 
 func _resolve_combat_target(hx: String) -> void:
-	var attackers: Array = _attackers_from_stacks(hx) if selected_stacks.size() > 1 \
-		else state.attackers_for(hx, state.active_side)
+	var attackers: Array = _combat_attackers(hx)
 	if attackers.is_empty():
 		_note("无法攻击", "该格没有可参战部队")
 		return

@@ -2040,14 +2040,16 @@ func preview_combat(target_hx: String, attacker_ids: Array) -> Dictionary:
 func resolve_combat(target_hx: String, attacker_ids: Array, is_overrun: bool = false) -> Dictionary:
 	if attacker_ids.is_empty():
 		return {"ok": false, "reason": "没有攻击单位"}
-	# ROS 1.2a: overstacking is checked at the instant of combat/overrun, not
-	# only at the end of a player turn.
-	apply_overstack_at(target_hx)
-	var atk_hexes := {}
-	for uid in attacker_ids:
-		atk_hexes[str(unit_state[uid]["hex"])] = true
-	for hx in atk_hexes:
-		apply_overstack_at(hx)
+	# SCS 4.0a checks overstacking at the instant of combat/overrun. Works whose
+	# stacking rule only fires at phase end (INS 1.5) opt out, otherwise the
+	# defender loses steps right before the dice and the preview odds drift.
+	if profile == null or profile.checks_overstack_at_combat():
+		apply_overstack_at(target_hx)
+		var atk_hexes := {}
+		for uid in attacker_ids:
+			atk_hexes[str(unit_state[uid]["hex"])] = true
+		for hx in atk_hexes:
+			apply_overstack_at(hx)
 	var atk := 0.0
 	for uid in attacker_ids:
 		atk += attack_strength(uid, target_hx)

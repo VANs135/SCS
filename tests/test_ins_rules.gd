@@ -142,6 +142,8 @@ func _init() -> void:
 	check("ins state loads", ins_gs.load_work("it-never-snows"), true)
 	check("map city hex asks alternate", ins_gs.alternate_result("E_Bot.22.15"), true)
 	check("map clear hex does not", ins_gs.alternate_result("E_Top.1.35"), false)
+	check("INS skips combat-time overstack", ins_gs.profile.checks_overstack_at_combat(), false)
+	check("base keeps combat-time overstack", WorkProfile.new().checks_overstack_at_combat(), true)
 
 	if fails == 0:
 		print("ALL INS SPECIAL-RULE TESTS PASS")

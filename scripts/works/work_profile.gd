@@ -411,6 +411,12 @@ func overstack_effect(_context: String) -> String:
 	return "destroy"
 
 
+## SCS 4.0a 在战斗/突击瞬间就查超堆叠；INS 1.5 只在移动/进击结束时查，
+## 所以 INS 战斗前不能先消灭守方超额单位，否则预判与结算会差一档战力比。
+func checks_overstack_at_combat() -> bool:
+	return true
+
+
 # ---------------------------------------------------------------- optional hooks
 ## 弹药池：pool key -> 起始点数；-1 表示无限。空字典表示本作不用弹药池。
 func initial_ammo(_scenario_data: Dictionary) -> Dictionary:

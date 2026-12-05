@@ -870,6 +870,11 @@ func overstack_effect(context: String) -> String:
 	return rules.overstack_at_end_of_phase()
 
 
+## INS 1.5：超堆叠只在移动/进击阶段结束时处理，战斗前不做消灭检查。
+func checks_overstack_at_combat() -> bool:
+	return false
+
+
 ## INS 地图底部印刷的 Turn Record Track：17 回合排成两行，1–9 在上、10–17 在下。
 ## 上面另有一条 0–9 的 Artillery Ammunition Record Track；这里只取回合格。
 ## 格内是日期/天气，不能再盖援军条，所以 reinf_band=false。

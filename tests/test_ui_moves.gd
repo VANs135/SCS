@@ -153,6 +153,33 @@ func _run() -> void:
 		app._toggle_combat_stack(str(pair[1]))
 		check("clicking again drops the stack", app.selected_stacks.size(), 1)
 
+	# ---- 单堆叠：预判只用当前选中堆叠的战力，邻格友军不自动加入
+	var sel_stack := ""
+	var sel_target := ""
+	for hx in st.hexes:
+		if st.enemy_units_at(str(hx), "soviet").is_empty():
+			continue
+		var adj: Array = []
+		for nb in HexGrid.neighbors(str(hx)):
+			if not st.hex_units_side(str(nb), "soviet").is_empty():
+				adj.append(str(nb))
+		if adj.size() >= 2:
+			sel_stack = str(adj[0])
+			sel_target = str(hx)
+			break
+	if sel_stack != "":
+		app.selected_stacks.clear()
+		app._select_hex(sel_stack, false)
+		var only: Array = app._combat_attackers(sel_target)
+		var all_adj: Array = st.attackers_for(sel_target, "soviet")
+		check("selected stack can attack the target", only.size() > 0, true)
+		check("selected stack is not every neighbour", only.size() < all_adj.size(), true)
+		var pv: Dictionary = app._combat_previews.get(sel_target, {})
+		check("preview attack matches the selected stack", float(pv.get("attack", -1.0)),
+			float(st.preview_combat(sel_target, only).get("attack", -2.0)))
+		check("preview attack is below all-adjacent", float(pv.get("attack", 0.0))
+			< float(st.preview_combat(sel_target, all_adj).get("attack", 0.0)), true)
+
 	# ---- 结果小卡
 	app._show_result_card("炮击", ["射击 3 · 地形 +1", "无 DG"], [4])
 	await process_frame
