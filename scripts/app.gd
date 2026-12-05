@@ -132,6 +132,7 @@ var _preview_hex := ""
 var choice_card: PanelContainer
 var choice_title: Label
 var choice_sub: Label
+var choice_count: Label
 var choice_list: VBoxContainer
 var choice_note: Label
 var choice_ok: Button
@@ -1375,8 +1376,18 @@ func _hide_result_card() -> void:
 
 func _place_result_card() -> void:
 	result_card.reset_size()
-	# 战斗结算类窗口一律居中；右侧战果窗贴到它的右边缘之外。
+	# 战斗结算类窗口一律居中；单位显示窗在左。
 	result_card.position = Vector2(maxf(10.0, (size.x - result_card.size.x) * 0.5), 44.0)
+
+
+## 战果窗也居中，贴在结算卡下方；两窗同列，不再分居左右。
+func _place_choice_card() -> void:
+	if result_card.visible:
+		_place_result_card()
+	choice_card.reset_size()
+	var y := 44.0 + (result_card.size.y if result_card.visible else 0.0) + 4.0
+	y = minf(y, maxf(44.0, size.y - choice_card.size.y - 8.0))
+	choice_card.position = Vector2(maxf(10.0, (size.x - choice_card.size.x) * 0.5), y)
 
 
 ## 普通提示卡：标题 + 几行文本，仍然是原来的小卡，骰子列在标题右侧。
@@ -2948,6 +2959,14 @@ func _build_choice_card() -> void:
 	head.add_child(_label("★", 11, Color(0.95, 0.72, 0.36)))
 	choice_title = _label("", 13, Color(0.98, 0.95, 0.88))
 	head.add_child(choice_title)
+	var head_gap := Control.new()
+	head_gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head_gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	head.add_child(head_gap)
+	choice_count = _label("", 10, Color(0.95, 0.78, 0.40))
+	choice_count.custom_minimum_size = Vector2(28, 0)
+	choice_count.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	head.add_child(choice_count)
 	choice_sub = _label("", 8, Color(0.70, 0.74, 0.80))
 	box.add_child(choice_sub)
 	choice_list = VBoxContainer.new()
@@ -2955,6 +2974,7 @@ func _build_choice_card() -> void:
 	box.add_child(choice_list)
 	choice_note = _label("", 8, Color(0.74, 0.68, 0.52))
 	choice_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	choice_note.custom_minimum_size = Vector2(272, 0)
 	box.add_child(choice_note)
 	var footer := HBoxContainer.new()
 	footer.add_theme_constant_override("separation", 6)
@@ -2985,7 +3005,7 @@ func _start_choice(d: Dictionary) -> void:
 	_cadv = []
 	_csides = [state.other_side(state.active_side), state.active_side]
 	_csidx = 0
-	choice_card.position = Vector2(size.x - 298.0, 52.0)
+	_place_choice_card()
 	_begin_choice_side()
 
 
@@ -3022,30 +3042,142 @@ func _open_loss() -> void:
 			_next_after_side()
 		return
 	var need := base + conv
+	_cstage = "loss"
 	choice_card.visible = true
-	_place_result_card()
-	choice_title.text = "战果结算 · %s" % _side_label()
-	choice_sub.text = "战损 %d%s · 退 %d 格" % [base,
-		("（改判 +%d）" % conv if conv > 0 else ""), retreat - conv]
+	_place_choice_card()
+	choice_title.text = "指派%s损失" % ("守方" if _cprefix == "def" else "攻方")
+	choice_sub.visible = false
+	choice_note.visible = false
+	choice_note.text = ""
 	_clear_list()
-	var alive := _alive_ids(ids)
-	var head := _label("按 8.0a/b 先由最强单位各吃一点；多余的点（8.0c）由你选。",
-		9, Color(0.62, 0.65, 0.70))
-	choice_list.add_child(head)
-	for uid in alive:
-		var taken := int(_closs[_cprefix].get(uid, 0))
-		var row := Button.new()
-		row.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		row.add_theme_font_size_override("font_size", 10)
-		row.text = "%s　血 %d/%d　承担 %d" % [state.unit_name(uid),
-			_unit_hp(uid), state.unit_steps(uid), taken]
-		row.pressed.connect(_assign_loss.bind(uid))
-		choice_list.add_child(row)
-	choice_note.text = "剩余 %d 点。点单位可改由它承担；不选则按 8.0a/b 自动。" % need
+	_fill_loss_groups()
+	choice_alt.visible = true
 	choice_alt.text = "少退 1 格 → 吃 1 点" if retreat - conv > 0 else "按 8.0 自动"
-	choice_alt.disabled = false
-	choice_ok.text = "确认结算"
+	choice_alt.disabled = retreat - conv <= 0
+	choice_ok.text = "确认"
 	choice_ok.disabled = false
+	_update_loss_count(need)
+
+
+## 指派损失按堆叠分组：同格的单位归一组（A/B/C…），组头写组内已承担的点数。
+func _fill_loss_groups() -> void:
+	var alive := _alive_ids(_side_ids())
+	var order: Array = []
+	var by_hex := {}
+	for uid in alive:
+		var hx := str(state.unit_state[str(uid)]["hex"])
+		if not by_hex.has(hx):
+			by_hex[hx] = []
+			order.append(hx)
+		by_hex[hx].append(str(uid))
+	var letters := "ABCDEFGH"
+	for i in order.size():
+		var label := str(letters[i]) if i < letters.length() else str(i + 1)
+		_loss_group_row(label, by_hex[order[i]])
+	if order.is_empty():
+		var hint := _label("本单位没有可承担损失的算子。", 9, Color(0.62, 0.65, 0.70))
+		choice_list.add_child(hint)
+	_place_choice_card()
+
+
+func _loss_group_row(letter: String, uids: Array) -> void:
+	var row_box := PanelContainer.new()
+	var rs := _style(Color(0.09, 0.11, 0.14, 0.95), Color(0.20, 0.26, 0.33, 1.0), 5)
+	rs.content_margin_left = 4
+	rs.content_margin_right = 4
+	rs.content_margin_top = 3
+	rs.content_margin_bottom = 3
+	row_box.add_theme_stylebox_override("panel", rs)
+	choice_list.add_child(row_box)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 5)
+	row_box.add_child(row)
+	var bar := ColorRect.new()
+	bar.color = Color(0.878, 0.698, 0.353)
+	bar.custom_minimum_size = Vector2(2, 0)
+	row.add_child(bar)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 2)
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(col)
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 4)
+	col.add_child(head)
+	head.add_child(_label(letter, 9, Color(0.62, 0.66, 0.72)))
+	var gap := Control.new()
+	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	head.add_child(gap)
+	var taken := 0
+	var cap := 0
+	for uid in uids:
+		taken += int(_closs[_cprefix].get(uid, 0))
+		cap += maxi(1, state.unit_steps(str(uid)))
+	head.add_child(_label("%d/%d" % [taken, cap], 8, Color(0.95, 0.78, 0.40)))
+	var cells := HBoxContainer.new()
+	cells.add_theme_constant_override("separation", 3)
+	col.add_child(cells)
+	for uid in uids:
+		cells.add_child(_loss_cell(str(uid)))
+
+
+## 一格算子：点一下让这个单位多吃一点（8.0a/b 的顺序限制在 _assign_loss 里）。
+## 算子底下的小方片是该单位已经承担的步数。
+func _loss_cell(uid: String) -> VBoxContainer:
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 1)
+	var b := PanelContainer.new()
+	b.custom_minimum_size = Vector2(40, 40)
+	var taken := int(_closs[_cprefix].get(uid, 0))
+	var bs := _style(Color(0.04, 0.06, 0.08, 0.98),
+		Color(0.95, 0.72, 0.36) if taken > 0 else Color(0.145, 0.20, 0.26), 3)
+	bs.content_margin_left = 1
+	bs.content_margin_right = 1
+	bs.content_margin_top = 1
+	bs.content_margin_bottom = 1
+	b.add_theme_stylebox_override("panel", bs)
+	b.mouse_filter = Control.MOUSE_FILTER_STOP
+	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	b.tooltip_text = state.unit_name(uid)
+	b.gui_input.connect(func(e):
+		if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT and e.pressed:
+			_assign_loss(uid))
+	v.add_child(b)
+	var tex: Texture2D = panel._counter_texture(uid) if panel != null else null
+	if tex != null:
+		var pic := TextureRect.new()
+		pic.texture = tex
+		pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.add_child(pic)
+	else:
+		var badge := Label.new()
+		badge.text = "%d-%d" % [state.printed_attack(uid), state.printed_defense(uid)]
+		badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		badge.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		badge.add_theme_font_size_override("font_size", 8)
+		badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.add_child(badge)
+	var pips := HBoxContainer.new()
+	pips.add_theme_constant_override("separation", 1)
+	for k in maxi(1, state.unit_steps(uid)):
+		var pip := ColorRect.new()
+		pip.custom_minimum_size = Vector2(4, 3)
+		pip.color = Color(0.78, 0.26, 0.18) if k < taken else Color(0.22, 0.27, 0.33)
+		pips.add_child(pip)
+	v.add_child(pips)
+	return v
+
+
+func _update_loss_count(need: int) -> void:
+	var taken := 0
+	for v in _closs[_cprefix].values():
+		taken += int(v)
+	if choice_count != null:
+		choice_count.text = "%d/%d" % [taken, need]
+	if choice_note != null:
+		choice_note.text = ""
 
 
 func _unit_hp(uid: String) -> int:
@@ -3152,15 +3284,17 @@ func _open_retreat(steps: int) -> void:
 		_next_after_side()
 		return
 	choice_card.visible = true
-	choice_title.text = "战果结算 · %s" % _side_label()
-	choice_sub.text = "撤退 %d 格 · 自选单位与落点（9.1a）" % steps
+	_place_choice_card()
+	choice_title.text = "选择撤退 · %s" % _side_label()
+	choice_sub.visible = true
+	choice_sub.text = "撤退 %d 格 · 点算子选单位、点青环选落点（9.1a）" % steps
 	choice_alt.text = "不撤退（每格吃 1 点）"
 	choice_alt.disabled = false
 	choice_ok.text = "确认撤退"
 	_refresh_retreat()
 
 
-## 撤退也在这个战果结算窗里做：勾单位，青环画这些单位都能进的共同落点（交集，
+## 撤退也在这个战果结算窗里做：点算子选单位，青环画这些单位都能进的共同落点（交集，
 ## 和进攻时多堆叠取共同目标格一致）。
 func _refresh_retreat() -> void:
 	var target := str(_cd["target"])
@@ -3173,21 +3307,105 @@ func _refresh_retreat() -> void:
 	board.choice_hexes = hl
 	board.queue_redraw()
 	_clear_list()
+	var order: Array = []
+	var by_hex := {}
 	for uid in alive:
-		var chosen := str(_cdests[_cprefix].get(uid, ""))
-		var row := Button.new()
-		row.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		row.add_theme_font_size_override("font_size", 10)
-		row.text = "%s %s　血 %d/%d　%s" % ["✓" if _csel.has(uid) else "　",
-			state.unit_name(uid), _unit_hp(uid), state.unit_steps(uid),
-			("→ %s" % chosen if chosen != "" else "未选")]
-		row.pressed.connect(_pick_retreat.bind(uid))
-		choice_list.add_child(row)
-	var note := "选中 %d 个单位；青环是它们都能进的共同落点。" % _csel.size()
+		var hx := str(state.unit_state[str(uid)]["hex"])
+		if not by_hex.has(hx):
+			by_hex[hx] = []
+			order.append(hx)
+		by_hex[hx].append(str(uid))
+	var letters := "ABCDEFGH"
+	for i in order.size():
+		var letter := str(letters[i]) if i < letters.length() else str(i + 1)
+		_retreat_group_row(letter, by_hex[order[i]])
+	if choice_count != null:
+		choice_count.text = "%d/%d" % [_csel.size(), alive.size()]
+	var note := "青环是所选单位都能进的共同落点。" if _csel.size() > 1 else "点青环选落点。"
 	if _csel.size() > 1 and hl.is_empty():
 		note = "所选单位没有共同落点，改选同一堆叠或分开撤。"
+	choice_note.visible = true
 	choice_note.text = note
 	choice_ok.disabled = false
+	_place_choice_card()
+
+
+func _retreat_group_row(letter: String, uids: Array) -> void:
+	var row_box := PanelContainer.new()
+	var rs := _style(Color(0.09, 0.11, 0.14, 0.95), Color(0.20, 0.26, 0.33, 1.0), 5)
+	rs.content_margin_left = 4
+	rs.content_margin_right = 4
+	rs.content_margin_top = 3
+	rs.content_margin_bottom = 3
+	row_box.add_theme_stylebox_override("panel", rs)
+	choice_list.add_child(row_box)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 5)
+	row_box.add_child(row)
+	var bar := ColorRect.new()
+	bar.color = Color(0.35, 0.72, 0.80)
+	bar.custom_minimum_size = Vector2(2, 0)
+	row.add_child(bar)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 2)
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(col)
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 4)
+	col.add_child(head)
+	head.add_child(_label(letter, 9, Color(0.62, 0.66, 0.72)))
+	var gap := Control.new()
+	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	head.add_child(gap)
+	var picked := 0
+	for uid in uids:
+		if _csel.has(str(uid)):
+			picked += 1
+	head.add_child(_label("%d/%d" % [picked, uids.size()], 8, Color(0.55, 0.82, 0.88)))
+	var cells := HBoxContainer.new()
+	cells.add_theme_constant_override("separation", 3)
+	col.add_child(cells)
+	for uid in uids:
+		cells.add_child(_retreat_cell(str(uid)))
+
+
+func _retreat_cell(uid: String) -> VBoxContainer:
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 1)
+	var on := _csel.has(uid)
+	var b := PanelContainer.new()
+	b.custom_minimum_size = Vector2(40, 40)
+	var bs := _style(Color(0.04, 0.06, 0.08, 0.98),
+		Color(0.55, 0.82, 0.88) if on else Color(0.145, 0.20, 0.26), 3)
+	bs.content_margin_left = 1
+	bs.content_margin_right = 1
+	bs.content_margin_top = 1
+	bs.content_margin_bottom = 1
+	b.add_theme_stylebox_override("panel", bs)
+	b.mouse_filter = Control.MOUSE_FILTER_STOP
+	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	b.tooltip_text = state.unit_name(uid)
+	b.gui_input.connect(func(e):
+		if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT and e.pressed:
+			_pick_retreat(uid))
+	v.add_child(b)
+	var tex: Texture2D = panel._counter_texture(uid) if panel != null else null
+	if tex != null:
+		var pic := TextureRect.new()
+		pic.texture = tex
+		pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.add_child(pic)
+	var dest := str(_cdests[_cprefix].get(uid, ""))
+	var tag := Label.new()
+	tag.text = "→" + dest if dest != "" else ("✓" if on else "")
+	tag.add_theme_font_size_override("font_size", 7)
+	tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(tag)
+	return v
 
 
 func _common_retreat_hexes(units: Array, target: String) -> Array:
@@ -3246,7 +3464,9 @@ func _open_advance() -> void:
 			board.advance_hexes.append(str(state.unit_state[uid]["hex"]))
 	board.queue_redraw()
 	choice_card.visible = true
+	_place_choice_card()
 	choice_title.text = "战后推进 · %s" % state.side_name(state.active_side)
+	choice_sub.visible = true
 	choice_sub.text = "目标格已空出 · 选推进单位（10.0）"
 	_clear_list()
 	var near: Array = []
@@ -3262,25 +3482,115 @@ func _open_advance() -> void:
 func _fill_advance() -> void:
 	_clear_list()
 	var attackers := _alive_ids(_cd.get("attacker_ids", []))
+	var near: Array = []
 	for uid in attackers:
-		if not _cadv.has(uid) and HexGrid.distance(str(state.unit_state[uid]["hex"]),
-				str(_cd["target"])) != 1:
-			continue
-		var row := Button.new()
-		row.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		row.add_theme_font_size_override("font_size", 10)
-		row.text = "%s %s　A%s" % ["✓" if _cadv.has(uid) else "　", state.unit_name(uid),
-			_num_text(state.printed_attack(uid))]
-		row.pressed.connect(_toggle_advance.bind(uid))
-		choice_list.add_child(row)
-	if _cadv.is_empty():
+		if _cadv.has(uid) or HexGrid.distance(str(state.unit_state[uid]["hex"]),
+				str(_cd["target"])) == 1:
+			near.append(uid)
+	var order: Array = []
+	var by_hex := {}
+	for uid in near:
+		var hx := str(state.unit_state[str(uid)]["hex"])
+		if not by_hex.has(hx):
+			by_hex[hx] = []
+			order.append(hx)
+		by_hex[hx].append(str(uid))
+	var letters := "ABCDEFGH"
+	for i in order.size():
+		var letter := str(letters[i]) if i < letters.length() else str(i + 1)
+		_advance_group_row(letter, by_hex[order[i]])
+	if _cadv.is_empty() and near.is_empty():
 		var hint := _label("没有单位能进目标格。", 9, Color(0.62, 0.65, 0.70))
 		choice_list.add_child(hint)
+	if choice_count != null:
+		choice_count.text = "%d/%d" % [_cadv.size(), near.size()]
+	choice_note.visible = true
 	choice_note.text = "只进目标格；退格多于 1 时按 10.0 由可进击单位续进。"
 	choice_alt.text = "全部推进"
-	choice_alt.disabled = false
+	choice_alt.disabled = near.is_empty()
 	choice_ok.text = "确认推进"
 	choice_ok.disabled = _cadv.is_empty()
+	_place_choice_card()
+
+
+func _advance_group_row(letter: String, uids: Array) -> void:
+	var row_box := PanelContainer.new()
+	var rs := _style(Color(0.09, 0.11, 0.14, 0.95), Color(0.20, 0.26, 0.33, 1.0), 5)
+	rs.content_margin_left = 4
+	rs.content_margin_right = 4
+	rs.content_margin_top = 3
+	rs.content_margin_bottom = 3
+	row_box.add_theme_stylebox_override("panel", rs)
+	choice_list.add_child(row_box)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 5)
+	row_box.add_child(row)
+	var bar := ColorRect.new()
+	bar.color = Color(0.42, 0.62, 0.92)
+	bar.custom_minimum_size = Vector2(2, 0)
+	row.add_child(bar)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 2)
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(col)
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 4)
+	col.add_child(head)
+	head.add_child(_label(letter, 9, Color(0.62, 0.66, 0.72)))
+	var gap := Control.new()
+	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	head.add_child(gap)
+	var picked := 0
+	for uid in uids:
+		if _cadv.has(str(uid)):
+			picked += 1
+	head.add_child(_label("%d/%d" % [picked, uids.size()], 8, Color(0.60, 0.76, 0.96)))
+	var cells := HBoxContainer.new()
+	cells.add_theme_constant_override("separation", 3)
+	col.add_child(cells)
+	for uid in uids:
+		cells.add_child(_advance_cell(str(uid)))
+
+
+func _advance_cell(uid: String) -> VBoxContainer:
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 1)
+	var on := _cadv.has(uid)
+	var b := PanelContainer.new()
+	b.custom_minimum_size = Vector2(40, 40)
+	var bs := _style(Color(0.04, 0.06, 0.08, 0.98),
+		Color(0.42, 0.62, 0.92) if on else Color(0.145, 0.20, 0.26), 3)
+	bs.content_margin_left = 1
+	bs.content_margin_right = 1
+	bs.content_margin_top = 1
+	bs.content_margin_bottom = 1
+	b.add_theme_stylebox_override("panel", bs)
+	b.mouse_filter = Control.MOUSE_FILTER_STOP
+	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	b.tooltip_text = state.unit_name(uid)
+	b.gui_input.connect(func(e):
+		if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT and e.pressed:
+			_toggle_advance(uid))
+	v.add_child(b)
+	var tex: Texture2D = panel._counter_texture(uid) if panel != null else null
+	if tex != null:
+		var pic := TextureRect.new()
+		pic.texture = tex
+		pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.add_child(pic)
+	if on:
+		var mark := Label.new()
+		mark.text = "✓"
+		mark.add_theme_font_size_override("font_size", 10)
+		mark.add_theme_color_override("font_color", Color(0.98, 0.84, 0.48))
+		mark.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		mark.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+		mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.add_child(mark)
+	return v
 
 
 func _toggle_advance(uid: String) -> void:
