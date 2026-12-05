@@ -80,6 +80,17 @@ var entry_areas: Dictionary = {}     # "A" -> {side, anchors, hexes}
 var pending_reinforcements: Array = []  # batches that could not enter yet
 var due_reinforcements: Array = []      # scenario batches sorted by turn, index cursor
 
+## Initial setup (SCS Set Up Notes). The printed `w/i N` groups are a player
+## choice, not an auto-placement: each group is selected in the setup panel and
+## placed on one of the highlighted hexes inside the anchor radius.
+var setup_active := false
+var setup_side := ""
+var setup_groups: Array = []
+var setup_selected := -1
+var setup_placed_units := 0
+var setup_total_units := 0
+var setup_side_confirmed: Dictionary = {}
+
 var _zoc_cache: Dictionary = {}
 var _supply_cache: Dictionary = {}
 ## 单调递增的状态版本；作品层用它缓存只读派生结果（如 VP 路径）。
@@ -358,8 +369,9 @@ func _reset_to_scenario() -> void:
 
 	if missing_hex > 0:
 		_log("初设 %d 个单位的格号不在图内，未摆放。" % missing_hex)
-	_place_pending_setup()
-	_begin_turn()
+	_prepare_setup()
+	if not setup_active:
+		_begin_turn()
 	var title := str(scenario.get("nameZh", ""))
 	if title == "":
 		title = str(scenario.get("name", ""))
@@ -377,34 +389,51 @@ func _reset_to_scenario() -> void:
 	_auto_skip_reinforcement()
 
 
-## INS `w/i N A47.19` setup: the printed scenario gives a radius, not a single
-## hex. Place each resolved unit on the anchor or the nearest legal ring hex,
-## honouring terrain, stacking and existing occupants. Entries with no concrete
-## unit refs (DZ markers, "all", ambiguous hexes) stay in the text-only list.
-func _place_pending_setup() -> int:
+## SCS Set Up Notes: the printed `w/i N` entries are player choices.
+##
+## Each `groups` row in `pendingSetup` becomes one setup card. The panel selects
+## a card, the board highlights every legal hex inside the anchor radius, and a
+## tap places the whole group there. Fixed-hex units are already on the map from
+## `scenario.units`; this only builds the groups that still need a player choice.
+func _prepare_setup() -> void:
+	setup_groups.clear()
+	setup_selected = -1
+	setup_placed_units = 0
+	setup_total_units = 0
+	setup_side_confirmed.clear()
+	setup_active = false
+	setup_side = ""
 	if scenario == null:
-		return 0
-	var placed := 0
-	var missed := 0
+		return
+	var order := _setup_side_order()
 	for entry in scenario.get("pendingSetup", []):
 		if not entry is Dictionary:
 			continue
 		if str(entry.get("reason", "")) != "within_radius":
 			continue
-		var side := str(entry.get("side", profile.default_side()))
+		var side := str(entry.get("side", profile.default_side() if profile != null else ""))
 		var anchor_raw := str(entry.get("anchorHex", ""))
 		if anchor_raw == "":
 			continue
-		var anchor := anchor_raw
-		if profile != null:
-			anchor = profile.normalize_hex(anchor_raw, hexes)
-		if not hexes.has(anchor):
-			missed += 1
+		var anchor_labels := _setup_anchor_labels(entry)
+		var anchors: Array = []
+		for label in anchor_labels:
+			var normalized := str(label)
+			if profile != null:
+				normalized = profile.normalize_hex(str(label), hexes)
+			if hexes.has(normalized) and not anchors.has(normalized):
+				anchors.append(normalized)
+		if anchors.is_empty():
+			_log("初设：锚格 %s 不在图内，%s 的该条未生成可放置组。" % [anchor_raw, side])
 			continue
+		var anchor := str(anchors[0])
 		var radius := maxi(0, int(entry.get("within", 0)))
+		var entry_index := setup_groups.size()
 		for group in entry.get("groups", []):
 			if not group is Dictionary:
 				continue
+			var ids: Array = []
+			var step_ids := {}
 			for ref in group.get("unit_refs", []):
 				if not ref is Dictionary:
 					continue
@@ -414,38 +443,346 @@ func _place_pending_setup() -> int:
 				var uid := str(ref.get("ref", ""))
 				if uid == "" or not unit_defs.has(uid) or unit_state.has(uid):
 					continue
-				var hx := _setup_hex(anchor, radius, side, uid)
-				if hx == "":
-					missed += 1
+				if ids.has(uid):
 					continue
-				_place_unit(uid, hx, bool(ref.get("step_minus_1", false)))
-				_entered_for(side)[hx] = true
-				placed += 1
-	if placed > 0 or missed > 0:
-		_log("半径初设：%d 个单位落图，%d 个无合法格。" % [placed, missed])
+				ids.append(uid)
+				if bool(ref.get("step_minus_1", false)):
+					step_ids[uid] = true
+			if ids.is_empty():
+				continue
+			var label := str(group.get("formation", ""))
+			if label == "":
+				label = str(entry.get("raw", "")).split(":")[0]
+			# The printed source can split one formation across two group rows on
+			# the same anchor (e.g. the Gds Arm Div duplicate in 5.4). Merge them
+			# into one card instead of showing two cards that fight over one unit.
+			var existing: Dictionary = {}
+			for old in setup_groups:
+				if str(old.get("side", "")) == side \
+						and str(old.get("anchor", "")) == anchor \
+						and str(old.get("formation", "")) == label:
+					existing = old
+					break
+			if not existing.is_empty():
+				var old_ids: Array = existing.get("unit_ids", [])
+				var added := 0
+				for uid in ids:
+					if not old_ids.has(str(uid)):
+						old_ids.append(str(uid))
+						added += 1
+					if bool(step_ids.get(str(uid), false)):
+						existing["step_ids"][str(uid)] = true
+				existing["unit_ids"] = old_ids
+				setup_total_units += added
+				continue
+			setup_groups.append({
+				"index": setup_groups.size(),
+				"side": side,
+				"formation": label,
+				"anchor": anchor,
+				"anchors": anchors,
+				"anchor_raw": anchor_raw,
+				"anchor_label": " / ".join(anchor_labels),
+				"radius": radius,
+				"on_road": str(entry.get("raw", "")).to_lower().contains("on road"),
+				"unit_ids": ids,
+				"step_ids": step_ids,
+				"placed": false,
+				"hex": "",
+				"entry_index": entry_index,
+				"raw": str(entry.get("raw", "")),
+			})
+			setup_total_units += ids.size()
+	if setup_groups.is_empty():
+		return
+	setup_active = true
+	for s in order:
+		if not _setup_groups_for_side(str(s)).is_empty():
+			setup_side = str(s)
+			break
+	if setup_side == "":
+		setup_side = str(setup_groups[0].get("side", ""))
+	_setup_select_next()
+	_log("初设：%d 组、%d 个单位待玩家放置（%s 先布设）。" % [
+		setup_groups.size(), setup_total_units, side_name(setup_side)])
+
+
+func _setup_anchor_labels(entry: Dictionary) -> Array:
+	# A few printed entries give alternatives: `w/i 1 B19.33, B20.31, or
+	# B22.30`. Keep every anchor so the highlight is the union of their radii,
+	# not just the first one captured in `anchorHex`.
+	var labels: Array = []
+	var head := str(entry.get("raw", "")).split(":")[0]
+	var re := RegEx.new()
+	if re.compile("([A-E](?:_Top|_Bot)?\\.?\\d+\\.\\d+)") == OK:
+		for m in re.search_all(head):
+			var label := m.get_string(1)
+			if not labels.has(label):
+				labels.append(label)
+	var primary := str(entry.get("anchorHex", ""))
+	if primary != "" and not labels.has(primary):
+		labels.push_front(primary)
+	return labels
+
+
+func _setup_side_order() -> Array:
+	var order: Array = profile.setup_side_order() if profile != null else []
+	if order.is_empty() and profile != null:
+		order = profile.side_ids()
+	if order.is_empty():
+		order = ["german", "allied"]
+	return order
+
+
+func _setup_groups_for_side(side: String) -> Array:
+	var out: Array = []
+	for group in setup_groups:
+		if str(group.get("side", "")) == side:
+			out.append(group)
+	return out
+
+
+func setup_remaining_groups(side: String = "") -> int:
+	var n := 0
+	for group in setup_groups:
+		if side != "" and str(group.get("side", "")) != side:
+			continue
+		if not bool(group.get("placed", false)):
+			n += 1
+	return n
+
+
+func setup_remaining_units(side: String = "") -> int:
+	var n := 0
+	for group in setup_groups:
+		if side != "" and str(group.get("side", "")) != side:
+			continue
+		if not bool(group.get("placed", false)):
+			n += int((group.get("unit_ids", []) as Array).size())
+	return n
+
+
+func setup_group_count(side: String = "") -> int:
+	if side == "":
+		return setup_groups.size()
+	return _setup_groups_for_side(side).size()
+
+
+func _setup_select_next() -> void:
+	setup_selected = -1
+	for group in setup_groups:
+		if str(group.get("side", "")) == setup_side and not bool(group.get("placed", false)):
+			setup_selected = int(group.get("index", -1))
+			return
+
+
+func setup_select(index: int) -> bool:
+	if not setup_active or index < 0 or index >= setup_groups.size():
+		return false
+	var group: Dictionary = setup_groups[index]
+	if bool(group.get("placed", false)) or str(group.get("side", "")) != setup_side:
+		return false
+	setup_selected = index
+	return true
+
+
+func setup_selected_group() -> Dictionary:
+	if setup_selected < 0 or setup_selected >= setup_groups.size():
+		return {}
+	return setup_groups[setup_selected]
+
+
+## All legal setup hexes for a group: anchor + rings, on-map, no enemy, and
+## enterable by every unit. Initial overstacking is allowed by the scenario
+## (the player sorts it out in the movement phase), so own units do not remove
+## a candidate. A Full Hex Bridge still caps at one unit.
+func setup_candidates(index: int = -1) -> Array:
+	var idx := setup_selected if index < 0 else index
+	if idx < 0 or idx >= setup_groups.size():
+		return []
+	var group: Dictionary = setup_groups[idx]
+	if bool(group.get("placed", false)):
+		return []
+	var anchor := str(group.get("anchor", ""))
+	var anchors: Array = group.get("anchors", [anchor])
+	var radius := int(group.get("radius", 0))
+	var side := str(group.get("side", ""))
+	var ids: Array = group.get("unit_ids", [])
+	var out: Array = []
+	for a in anchors:
+		for r in range(0, radius + 1):
+			var ring: Array = [str(a)] if r == 0 else HexGrid.ring(str(a), r)
+			for raw_hx in ring:
+				var hx := str(raw_hx)
+				if out.has(hx) or not hexes.has(hx):
+					continue
+				var h: Dictionary = hexes[hx]
+				if not bool(h.get("on_map", true)):
+					continue
+				if not enemy_units_at(hx, side).is_empty():
+					continue
+				if _is_full_hex_bridge(hx) and ids.size() > 1:
+					continue
+				if bool(group.get("on_road", false)) and not _hex_has_road(hx):
+					continue
+				var enterable := true
+				for uid in ids:
+					if terrain_mp_for(str(uid), hx) >= INF:
+						enterable = false
+						break
+				if enterable:
+					out.append(hx)
+	return out
+
+
+func _is_full_hex_bridge(hx: String) -> bool:
+	var h: Dictionary = hexes.get(hx, {})
+	var terrains: Array = h.get("terrains", [])
+	return bool(h.get("full_hex_bridge", false)) or terrains.has("Full Hex Bridge")
+
+
+## Printed `on road` setup entries must stay on a hex the road actually enters.
+## The map stores road ends / road neighbours / road+bridge hexsides; any of
+## those counts as "on road".
+func _hex_has_road(hx: String) -> bool:
+	var h: Dictionary = hexes.get(hx, {})
+	if int(h.get("road_end", 0)) > 0:
+		return true
+	if not (h.get("road_nb", []) as Array).is_empty():
+		return true
+	for side in (h.get("hexsides", {}) as Dictionary).values():
+		if str(side).contains("road"):
+			return true
+	return false
+
+
+## Place the selected group on `hx`. Returns `{ok, reason, hex}`.
+func setup_place_selected(hx: String) -> Dictionary:
+	if not setup_active:
+		return {"ok": false, "reason": "初设已结束"}
+	var group := setup_selected_group()
+	if group.is_empty():
+		return {"ok": false, "reason": "请先在初设面板选择一组"}
+	var candidates := setup_candidates()
+	if not candidates.has(hx):
+		return {"ok": false, "reason": "该格不在本组初设半径或不可放置"}
+	return _setup_place_group(group, hx)
+
+
+func _setup_place_group(group: Dictionary, hx: String) -> Dictionary:
+	var side := str(group.get("side", ""))
+	var ids: Array = group.get("unit_ids", [])
+	var steps: Dictionary = group.get("step_ids", {})
+	var placed := 0
+	for uid in ids:
+		if unit_state.has(str(uid)):
+			continue
+		_place_unit(str(uid), hx, bool(steps.get(str(uid), false)))
+		_entered_for(side)[hx] = true
+		placed += 1
+	setup_placed_units += placed
+	group["placed"] = true
+	group["hex"] = hx
+	_log("初设：%s「%s」%d 个单位 → %s。" % [
+		side_name(side), str(group.get("formation", "")), placed, hx])
+	_setup_select_next()
+	return {"ok": true, "hex": hx, "placed": placed, "group": group}
+
+
+## Deterministic fill for an AI side (or a test). Uses the first legal candidate
+## in anchor/ring order; never invents a hex outside the highlighted set.
+func setup_auto_side(side: String) -> int:
+	if not setup_active:
+		return 0
+	var placed := 0
+	for group in _setup_groups_for_side(side):
+		if bool(group.get("placed", false)):
+			continue
+		var candidates := setup_candidates(int(group.get("index", -1)))
+		if candidates.is_empty():
+			_log("初设：%s「%s」没有合法落点，留在待放置。" % [
+				side_name(side), str(group.get("formation", ""))])
+			continue
+		# Prefer the emptiest candidate, then anchor/ring order. This keeps the
+		# AI's (and the auto button's) initial laydown readable instead of
+		# dumping every card on the same anchor hex.
+		var target := str(candidates[0])
+		var best := stack_count(target, side)
+		for hx in candidates:
+			var count := stack_count(str(hx), side)
+			if count < best:
+				best = count
+				target = str(hx)
+		var result := _setup_place_group(group, target)
+		if bool(result.get("ok", false)):
+			placed += int(result.get("placed", 0))
 	return placed
 
 
-func _setup_hex(anchor: String, radius: int, side: String, uid: String) -> String:
-	var candidates: Array = [anchor]
-	for r in range(1, radius + 1):
-		for hx in HexGridScript.ring(anchor, r):
-			if not candidates.has(str(hx)):
-				candidates.append(str(hx))
-	for hx in candidates:
-		if not hexes.has(hx):
+## Confirm the current side. Every group must be placed first; the next side
+## with pending groups becomes active. The last confirmation starts turn 1.
+func setup_confirm_side() -> bool:
+	if not setup_active:
+		return false
+	if setup_remaining_groups(setup_side) > 0:
+		return false
+	setup_side_confirmed[setup_side] = true
+	var order := _setup_side_order()
+	var next := ""
+	var start := order.find(setup_side)
+	for i in range(start + 1, order.size()):
+		var candidate := str(order[i])
+		if setup_side_confirmed.get(candidate, false):
 			continue
-		var h: Dictionary = hexes[hx]
-		if not bool(h.get("on_map", true)):
+		if not _setup_groups_for_side(candidate).is_empty():
+			next = candidate
+			break
+	if next == "":
+		for group in setup_groups:
+			var s := str(group.get("side", ""))
+			if not setup_side_confirmed.get(s, false):
+				next = s
+				break
+	if next == "":
+		_finish_setup()
+		return true
+	setup_side = next
+	_setup_select_next()
+	return true
+
+
+func _finish_setup() -> void:
+	setup_active = false
+	setup_selected = -1
+	setup_side = ""
+	_begin_turn()
+	_log("初设完成：%d 个单位落图，开始第 %d 回合。" % [unit_state.size(), turn])
+
+
+## Test/quick-start helper: auto-place both sides and start the first turn.
+func setup_auto_all() -> int:
+	if not setup_active:
+		return 0
+	var placed := 0
+	for side in _setup_side_order():
+		if _setup_groups_for_side(str(side)).is_empty():
 			continue
-		if not enemy_units_at(hx, side).is_empty():
-			continue
-		if stack_count(hx, side) >= _stack_limit_at(hx, side):
-			continue
-		if terrain_mp_for(uid, hx) >= INF:
-			continue
-		return hx
-	return ""
+		placed += setup_auto_side(str(side))
+		if setup_active and setup_side == str(side):
+			setup_confirm_side()
+	if setup_active:
+		# A side missing from the profile order still gets a deterministic fill.
+		for group in setup_groups:
+			if bool(group.get("placed", false)):
+				continue
+			var candidates := setup_candidates(int(group.get("index", -1)))
+			if not candidates.is_empty():
+				var result := _setup_place_group(group, str(candidates[0]))
+				if bool(result.get("ok", false)):
+					placed += int(result.get("placed", 0))
+		if setup_active:
+			_finish_setup()
+	return placed
 
 
 func _entered_for(side: String) -> Dictionary:

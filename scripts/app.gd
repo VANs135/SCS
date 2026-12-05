@@ -7,6 +7,9 @@ extends Control
 var state: GameState
 var board: BoardView
 var panel: ActionPanel
+var setup_panel
+
+const SetupPanelScript = preload("res://scripts/ui/setup_panel.gd")
 
 ## Launch context handed over by the front menu (home.tscn) before this scene
 ## enters the tree. Empty values fall back to the default work/scenario so the
@@ -235,10 +238,17 @@ func _ready() -> void:
 	panel.action_pressed.connect(_on_action)
 	panel.unit_pressed.connect(_on_panel_unit)
 	panel.fire_pressed.connect(_resolve_barrage)
+	setup_panel.setup(state)
+	setup_panel.group_selected.connect(_on_setup_group)
+	setup_panel.confirm_pressed.connect(_confirm_setup_side)
+	setup_panel.auto_pressed.connect(_auto_setup_side)
 	var start := _start_hex()
 	if start != "":
-		_select_hex(start, false)
-		board.focus_hex(start)
+		if state.setup_active:
+			_setup_focus_current()
+		else:
+			_select_hex(start, false)
+			board.focus_hex(start)
 	ai = SimpleAIScript.new()
 	var sides: Array = state.profile.side_ids() if state.profile != null else ["axis", "soviet"]
 	if sides.is_empty():
@@ -248,8 +258,11 @@ func _ready() -> void:
 	ai_side = str(state.profile.opponent(player_side)) if state.profile != null else \
 		("axis" if player_side == "soviet" else "soviet")
 	ai.setup(state, ai_side)
+	_maybe_auto_setup_ai()
+	if state.setup_active:
+		_setup_focus_current()
 	_refresh()
-	if _is_pve() and state.active_side == ai_side:
+	if not state.setup_active and _is_pve() and state.active_side == ai_side:
 		_ai_turn()
 
 
@@ -593,6 +606,10 @@ func _build_panel() -> void:
 	panel.position = Vector2(10, 52)
 	panel.visible = false
 	add_child(panel)
+
+	setup_panel = SetupPanelScript.new()
+	setup_panel.visible = false
+	add_child(setup_panel)
 
 
 ## The ☀ chip carries the weather: hovering it (desktop) or long pressing it
@@ -1192,8 +1209,101 @@ func _is_barrage_phase() -> bool:
 	return state != null and (state.phase == GameState.Phase.BARRAGE or state.phase == GameState.Phase.PRE_BARRAGE)
 
 
+# ---------------------------------------------------------------- initial setup
+## Set Up Notes: a tap is only meaningful when it lands on one of the limes
+## highlighted hexes. The whole group moves together; initial overstacking is
+## accepted by the scenario and sorted out in the movement phase.
+func _on_setup_hex(hx: String) -> bool:
+	if state == null or not state.setup_active:
+		return false
+	var group: Dictionary = state.setup_selected_group()
+	if group.is_empty():
+		_toast("先在左侧初设面板点一组")
+		return true
+	var result: Dictionary = state.setup_place_selected(hx)
+	if bool(result.get("ok", false)):
+		_toast("初设：%s → %s（%d 单位）" % [
+			str(group.get("formation", "")), hx, int(result.get("placed", 0))])
+		_setup_focus_current()
+		_maybe_auto_setup_ai()
+		_refresh()
+	else:
+		if not state.setup_candidates().has(hx):
+			_toast(str(result.get("reason", "该格不可初设")))
+	return true
+
+
+func _on_setup_group(index: int) -> void:
+	if state == null or not state.setup_active:
+		return
+	if state.setup_select(index):
+		_setup_focus_current()
+		_refresh()
+
+
+func _setup_focus_current() -> void:
+	if state == null:
+		return
+	var group: Dictionary = state.setup_selected_group()
+	if group.is_empty():
+		return
+	var anchor := str(group.get("anchor", ""))
+	if anchor != "":
+		board.focus_hex(anchor)
+
+
+func _auto_setup_side() -> void:
+	if state == null or not state.setup_active:
+		return
+	var side := str(state.setup_side)
+	var n: int = state.setup_auto_side(side)
+	if n == 0:
+		_toast("没有可自动落位的组")
+	else:
+		_toast("已自动摆完%s %d 个单位" % [state.side_name(side), n])
+	_refresh()
+
+
+func _confirm_setup_side() -> void:
+	if state == null or not state.setup_active:
+		return
+	if state.setup_remaining_groups(state.setup_side) > 0:
+		_toast("还有 %d 组没有落位" % state.setup_remaining_groups(state.setup_side))
+		return
+	var side := str(state.setup_side)
+	state.setup_confirm_side()
+	if not state.setup_active:
+		_toast("初设完成，进入第 %d 回合" % state.turn)
+	else:
+		_toast("%s初设已确认，轮到%s" % [state.side_name(side), state.side_name(state.setup_side)])
+	_setup_focus_current()
+	_maybe_auto_setup_ai()
+	if state.setup_active:
+		_setup_focus_current()
+	_refresh()
+	if not state.setup_active and _is_pve() and not state.game_over \
+			and state.active_side == ai_side:
+		_ai_turn()
+
+
+## PVE only: the responder places its own `w/i N` groups and confirms, so the
+## human is never asked to set up both sides. SOLO/hot-seat keeps both manual.
+func _maybe_auto_setup_ai() -> void:
+	if state == null or not state.setup_active or not _is_pve():
+		return
+	var guard := 0
+	while state.setup_active and state.setup_side == ai_side and guard < 8:
+		state.setup_auto_side(ai_side)
+		if state.setup_remaining_groups(ai_side) > 0:
+			break
+		state.setup_confirm_side()
+		guard += 1
+
+
 func _on_hex_clicked(hx: String) -> void:
 	if state == null or state.game_over or _marching:
+		return
+	if _on_setup_hex(hx):
 		return
 	if _air_mode:
 		if _air_targets.has(hx):
@@ -1227,6 +1337,8 @@ func _on_hex_clicked(hx: String) -> void:
 
 func _on_hex_double_clicked(hx: String) -> void:
 	if state == null or state.game_over or _marching:
+		return
+	if _on_setup_hex(hx):
 		return
 	if _air_mode:
 		if _air_targets.has(hx):
@@ -1398,6 +1510,9 @@ func _on_action(action: String) -> void:
 	if state == null:
 		return
 	if action == "end":
+		if state.setup_active:
+			_confirm_setup_side()
+			return
 		_end_mode()
 		var before_side := state.active_side
 		state.end_phase()
@@ -1854,6 +1969,11 @@ func _chip_style(bg: Color, border: Color) -> StyleBoxFlat:
 
 ## "苏军 · 补给", but "德军炮击" already names its side, so do not repeat it.
 func _phase_chip_text() -> String:
+	if state.setup_active:
+		var side := state.side_name(state.setup_side)
+		var total := state.setup_group_count(state.setup_side)
+		var left := state.setup_remaining_groups(state.setup_side)
+		return "初设 · %s %d/%d" % [side, total - left, total]
 	var side := state.side_name(state.active_side)
 	var phase := state.phase_name()
 	if phase.begins_with(side):
@@ -1878,8 +1998,16 @@ func _refresh() -> void:
 	# Every repaint is a fresh read of who still projects control: a barrage that
 	# DG'd a stack, a loss, a move or a supply check all land here first.
 	state.invalidate_zoc()
+	if state.setup_active:
+		# Set Up Notes: the board is a placement surface, not a unit selection.
+		selected_hex = ""
+		selected_units.clear()
+		selected_unit = ""
+		selected_stacks.clear()
+		barrage_target = ""
+		board.clear_selection()
 	if undo_button != null:
-		undo_button.disabled = not state.can_undo()
+		undo_button.disabled = not state.can_undo() or state.setup_active
 	_ensure_phase_view()
 	turn_label.text = "第 %d / %d 回合" % [state.turn, int(state.scenario.get("lastTurn", 14))]
 	var vp_result: Dictionary = state.compute_vp()
@@ -1915,10 +2043,11 @@ func _refresh() -> void:
 	if mode_banner != null:
 		mode_banner.visible = _air_mode
 	board.show_vp = show_vp
-	board.overlay_zoc = _zoc_overlay()
-	board.overlay_zoc_alt = _zoc_overlay_alt()
-	board.overlay_supply = _supply_overlay()
-	board.selected_hex = "" if barrage_target != "" else selected_hex
+	board.overlay_zoc = {} if state.setup_active else _zoc_overlay()
+	board.overlay_zoc_alt = {} if state.setup_active else _zoc_overlay_alt()
+	board.overlay_supply = {} if state.setup_active else _supply_overlay()
+	board.setup_hexes = _setup_candidate_overlay() if state.setup_active else {}
+	board.selected_hex = "" if (barrage_target != "" or state.setup_active) else selected_hex
 	board.selected_hexes = selected_stacks.duplicate()
 	board.selected_units = selected_units.duplicate()
 	board.selected_unit = selected_unit
@@ -1927,7 +2056,11 @@ func _refresh() -> void:
 	board.exploit_hexes = _exploit_ready_hexes()
 	board.track_reinf = _track_reinf()
 	board.queue_redraw()
-	if barrage_target != "":
+	if setup_panel != null:
+		setup_panel.refresh()
+	if state.setup_active:
+		panel.visible = false
+	elif barrage_target != "":
 		panel.visible = true
 		panel.set_barrage_target(barrage_target, barrage_candidates, barrage_unit)
 	elif selected_hex != "" and not selected_units.is_empty():
@@ -1945,9 +2078,26 @@ func _refresh() -> void:
 			parts.append("%s %s" % [str(hx), _odds_text(_combat_previews[hx])])
 		odds_label.text = "目标胜算  " + "  ·  ".join(parts)
 		odds_pill.visible = true
-	end_button.text = "游戏结束" if state.game_over else (
-		"AI 行动中" if _ai_running else "结束%s  →" % state.phase_name())
-	end_button.disabled = state.game_over or _ai_running
+	if state.setup_active:
+		var left := state.setup_remaining_groups(state.setup_side)
+		end_button.text = "确认%s初设  →" % state.side_name(state.setup_side) if left == 0 \
+			else "还剩 %d 组未落位" % left
+		end_button.disabled = left > 0 or _ai_running
+	else:
+		end_button.text = "游戏结束" if state.game_over else (
+			"AI 行动中" if _ai_running else "结束%s  →" % state.phase_name())
+		end_button.disabled = state.game_over or _ai_running
+
+
+## The selected setup group's legal hexes as a lime wash. `GameState` owns the
+## actual candidate test; this only gives the board a render dictionary.
+func _setup_candidate_overlay() -> Dictionary:
+	var out := {}
+	if state == null or not state.setup_active:
+		return out
+	for hx in state.setup_candidates():
+		out[str(hx)] = Color(0.58, 0.90, 0.32, 0.20)
+	return out
 
 
 ## Both control areas at once: each side's ZOC gets its own wash so you can see

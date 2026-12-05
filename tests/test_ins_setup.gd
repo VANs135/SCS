@@ -1,0 +1,119 @@
+extends SceneTree
+
+## INS Set Up Notes UI: setup panel, radius highlights, click-to-place, side
+## handover and the PVE auto-setup for the AI side. Logic-level placement and
+## final unit counts stay in test_ins_map.gd.
+
+var fails := 0
+
+
+func check(label: String, got, want) -> void:
+	var ok: bool = got == want
+	if ok:
+		print("PASS  ", label)
+	else:
+		fails += 1
+		print("FAIL  ", label, "  got=", got, " want=", want)
+
+
+func _init() -> void:
+	call_deferred("_run")
+
+
+func _run() -> void:
+	var app = load("res://main.tscn").instantiate()
+	app.work_id = "it-never-snows"
+	app.scenario_id = "5.4"
+	app.game_mode = "SOLO"
+	app.player_side = "allied"
+	root.add_child(app)
+	for i in 8:
+		await process_frame
+	var st = app.state
+
+	check("INS opens the setup panel", app.setup_panel.visible, true)
+	check("normal action panel is hidden during setup", app.panel.visible, false)
+	check("setup panel lists the German cards", app.setup_panel.list.get_child_count(), 38)
+	check("phase chip names setup and progress",
+		app.phase_chip_label.text.begins_with("初设 · 德军"), true)
+	check("board highlights the selected group's radius",
+		app.board.setup_hexes.size(), st.setup_candidates().size())
+	check("first group has seven radius-one candidates",
+		app.board.setup_hexes.size(), 7)
+	check("end button asks to finish setup",
+		app.end_button.text.contains("还剩") or app.end_button.text.contains("确认德军初设"), true)
+	check("end button is disabled until every card is placed",
+		app.end_button.disabled, true)
+
+	# Click another German card: the selection and the lime overlay must follow it.
+	var alt := -1
+	for g in st.setup_groups:
+		if str(g.get("side", "")) == "german" and int(g.get("index", -1)) != int(st.setup_selected):
+			alt = int(g.get("index", -1))
+			break
+	if alt >= 0:
+		app._on_setup_group(alt)
+		check("clicking a card selects that group", st.setup_selected, alt)
+		check("clicking a card refreshes the lime overlay",
+			app.board.setup_hexes.size(), st.setup_candidates().size())
+		await process_frame
+
+	# Click a highlighted hex: whole group lands there.
+	var group: Dictionary = st.setup_selected_group()
+	var target := str(st.setup_candidates()[0])
+	var ids: Array = group.get("unit_ids", [])
+	app._on_hex_clicked(target)
+	await process_frame
+	var at_target := 0
+	for uid in ids:
+		if str(st.unit_state[uid].get("hex", "")) == target:
+			at_target += 1
+	check("clicking a lime hex places the whole card", at_target, ids.size())
+	check("setup selection advances to the next card",
+		st.setup_selected != int(group.get("index", -2)), true)
+
+	app._auto_setup_side()
+	await process_frame
+	check("auto fills the German side", st.setup_remaining_groups("german"), 0)
+	check("German confirm button turns on", app.end_button.disabled, false)
+	check("German confirm button names the side",
+		app.end_button.text.contains("确认德军初设"), true)
+
+	app._confirm_setup_side()
+	await process_frame
+	check("confirm hands setup to the Allies", st.setup_side, "allied")
+	check("Allied cards are now listed", app.setup_panel.list.get_child_count(), 35)
+	check("Allied phase chip", app.phase_chip_label.text.begins_with("初设 · 盟军"), true)
+	check("Allied setup starts with a lime overlay",
+		app.board.setup_hexes.size(), st.setup_candidates().size())
+
+	app._auto_setup_side()
+	app._confirm_setup_side()
+	await process_frame
+	check("both confirmations end setup", st.setup_active, false)
+	check("setup panel hides after setup", app.setup_panel.visible, false)
+	check("lime overlay clears after setup", app.board.setup_hexes.size(), 0)
+	check("first turn phase begins", st.phase_name(), "空降")
+	check("end button returns to phase control",
+		app.end_button.text.contains("结束"), true)
+	check("all 385 units are placed", st.unit_state.size(), 385)
+
+	# PVE: the AI (German) side sets up itself and hands the board to the human.
+	app.queue_free()
+	await process_frame
+	var pve = load("res://main.tscn").instantiate()
+	pve.work_id = "it-never-snows"
+	pve.scenario_id = "5.4"
+	pve.game_mode = "PVE"
+	pve.player_side = "allied"
+	root.add_child(pve)
+	for i in 8:
+		await process_frame
+	var ps = pve.state
+	check("PVE keeps setup open for the human side", ps.setup_active, true)
+	check("PVE hands setup to the Allies", ps.setup_side, "allied")
+	check("PVE AI already placed the German side", ps.setup_remaining_groups("german"), 0)
+	check("PVE setup panel shows Allied cards", pve.setup_panel.list.get_child_count(), 35)
+
+	print("INS SETUP ", "ALL PASS" if fails == 0 else "%d FAIL" % fails)
+	quit()

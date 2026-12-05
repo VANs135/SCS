@@ -19,6 +19,9 @@ var selected_hexes: Array = []
 var target_hex: String = ""
 var selection_color := Color(1.0, 0.82, 0.25)
 var highlights: Dictionary = {}  # hex -> Color
+## Initial setup: legal hexes for the selected `w/i N` group. Lime wash + ring,
+## matching the Smolensk setup highlighting instead of the amber movement range.
+var setup_hexes: Dictionary = {}
 ## 移动范围：可达格淡填 + 整片外轮廓。
 var range_hexes: Dictionary = {}
 ## 移动中可突击的目标格（红环），以及进击阶段还能动的本单位格（琥珀小点）。
@@ -160,6 +163,7 @@ func clear_selection() -> void:
 	target_hex = ""
 	mode = "normal"
 	highlights.clear()
+	setup_hexes.clear()
 	range_hexes.clear()
 	overrun_hexes.clear()
 	exploit_hexes.clear()
@@ -603,6 +607,22 @@ func _draw() -> void:
 		if not view_rect.has_point(csu):
 			continue
 		draw_colored_polygon(HexGrid.hex_corners(csu, r * 0.97), overlay_supply[hx])
+
+	# Initial setup: the selected group's legal `w/i N` hexes. This is a live
+	# choice set, so it sits above the terrain overlays and below the counters.
+	if not setup_hexes.is_empty():
+		for shx in setup_hexes:
+			var hs = state.hexes.get(shx, {})
+			if hs.is_empty():
+				continue
+			var cs := map_to_screen(Vector2(float(hs["cx"]), float(hs["cy"])))
+			if not view_rect.has_point(cs):
+				continue
+			draw_colored_polygon(HexGrid.hex_corners(cs, r * 0.94),
+				Color(0.58, 0.90, 0.32, 0.20))
+			var ring := HexGrid.hex_polyline(cs, r * 0.94)
+			draw_polyline(ring, Color(0.72, 0.96, 0.40, 0.95), 2.0, true)
+			draw_circle(cs, maxf(1.5, r * 0.045), Color(0.78, 0.98, 0.44, 0.85))
 
 	# VP markers.
 	if show_vp:

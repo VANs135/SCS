@@ -95,6 +95,12 @@ func default_weather() -> String:
 
 
 # ---------------------------------------------------------------- phase flow
+## Set Up Notes order. The base uses the work's side order; a work whose printed
+## setup says one side sets up first (INS: Germans, then Allies) overrides it.
+func setup_side_order() -> Array:
+	return side_ids()
+
+
 ## SCS 1.0 baseline only. Works insert their own special phases (barrage,
 ## air drop, road march, DG removal, ...) by overriding this.
 func phase_order(_side: String) -> Array:

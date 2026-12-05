@@ -71,7 +71,7 @@ Rostov 的这些钩子仍由 `RostovProfile` 实现；15 个 headless 测试、I
 
 INS-1.10a 的炮击已接执行层：`WorkBarrageSystem.declare_barrage()` 在目标首次结算前登记全部射击单位，首发烧结后拒绝追加；`InsProfile.barrage_result()` 按“修正骰 ≤ rating 或原始 1”判 DG，`barrage_kill_rule()` 提供黄标 4–6、75/88 5–6（射手选目标）、其他 6 的无修正 Kill Roll，INS 允许 Kill Roll 消灭最后一步。没有 UI 选择器时，`firing` 按最高印刷防御自动选，`target` 按堆叠顺序自动选；正式选择器待地图/UI。
 
-单位库导入时有两个刻意的归一化：远程单位的首值按 Barrage Rating 存入 `barrage`，`attack` 置 0（INS-1.9 炮兵不能参加地面攻击）；无 MA 的 13 个单位保留 `movement_raw: "Na"` 并置 `movement: 0`，同时写 `movement_na: true`。剧本里 `within` 半径、off-map、未解析单位片段全部保留在 `pendingSetup`，不会强行落在锚点格。
+单位库导入时有两个刻意的归一化：远程单位的首值按 Barrage Rating 存入 `barrage`，`attack` 置 0（INS-1.9 炮兵不能参加地面攻击）；无 MA 的 13 个单位保留 `movement_raw: "Na"` 并置 `movement: 0`，同时写 `movement_na: true`。剧本里 `within` 半径、off-map、未解析单位片段全部保留在 `pendingSetup`，不在导入时强行落在锚点格；进入游戏后 `w/i N` 组由初设阶段交给玩家在半径内自由落位。
 
 注意：炮击、空袭、DG、天气、重建、VP 是作品专规，不是 SCS 1.8 通规。炮击/空袭的计数、声明、掷骰与 DG/Kill Roll 已由 `scripts/works/barrage_system.gd` 执行，`GameState` 只保留 `barrage_targets()` / `declare_barrage()` / `resolve_barrage()` / `air_targets()` / `resolve_air_strike()` 委托；天气、重建、VP 仍按 profile 钩子逐步下沉。`WorkProfile` 基类不再提供 `rating-2` 或 `axis/soviet` 之类作品默认值。
 

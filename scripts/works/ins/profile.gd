@@ -96,6 +96,12 @@ func side_name(side: String) -> String:
 	return side
 
 
+## INS Set Up Notes: German units set up first, then the Allied player places
+## the airborne/ground units in their printed `w/i N` areas.
+func setup_side_order() -> Array:
+	return ["german", "allied"]
+
+
 func objective_side() -> String:
 	return "allied"
 
