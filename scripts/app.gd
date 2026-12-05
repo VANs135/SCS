@@ -7,9 +7,6 @@ extends Control
 var state: GameState
 var board: BoardView
 var panel: ActionPanel
-var setup_panel
-
-const SetupPanelScript = preload("res://scripts/ui/setup_panel.gd")
 
 ## Launch context handed over by the front menu (home.tscn) before this scene
 ## enters the tree. Empty values fall back to the default work/scenario so the
@@ -59,6 +56,7 @@ var toggle_vp: Button
 var toggle_supply: Button
 var undo_button: Button
 var end_button: Button
+var setup_auto_button: Button
 
 var _weather_timer: Timer
 var _weather_hold: Timer
@@ -209,6 +207,7 @@ func _ready() -> void:
 	_build_board()
 	_build_top_bar()
 	_build_menu_chip()
+	_build_setup_auto()
 	_build_mode_banner()
 	_build_panel()
 	_build_weather()
@@ -241,10 +240,6 @@ func _ready() -> void:
 	panel.action_pressed.connect(_on_action)
 	panel.unit_pressed.connect(_on_panel_unit)
 	panel.fire_pressed.connect(_resolve_barrage)
-	setup_panel.setup(state)
-	setup_panel.group_selected.connect(_on_setup_group)
-	setup_panel.confirm_pressed.connect(_confirm_setup_side)
-	setup_panel.auto_pressed.connect(_auto_setup_side)
 	var start := _start_hex()
 	if start != "":
 		if state.setup_active:
@@ -555,6 +550,36 @@ func _build_menu_chip() -> void:
 	menu_chip.add_child(b)
 
 
+## Initial setup no longer owns a left-hand panel: the board itself is the
+## picker. This top-right action only distributes the current side's remaining
+## anchor stacks; manual per-counter adjustment stays on the map.
+func _build_setup_auto() -> void:
+	setup_auto_button = Button.new()
+	setup_auto_button.name = "自动初设按钮"
+	setup_auto_button.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	setup_auto_button.offset_left = -140
+	setup_auto_button.offset_top = 8
+	setup_auto_button.offset_right = -52
+	setup_auto_button.offset_bottom = 42
+	setup_auto_button.text = "自动初设"
+	setup_auto_button.focus_mode = Control.FOCUS_NONE
+	setup_auto_button.add_theme_font_size_override("font_size", 9)
+	setup_auto_button.add_theme_color_override("font_color", Color(0.93, 0.89, 0.82))
+	setup_auto_button.add_theme_color_override("font_disabled_color", Color(0.40, 0.36, 0.29))
+	setup_auto_button.add_theme_stylebox_override("normal", _style(
+		Color(0.141, 0.118, 0.090, 0.97), Color(0.267, 0.212, 0.133, 1.0), 7))
+	setup_auto_button.add_theme_stylebox_override("hover", _style(
+		Color(0.22, 0.17, 0.10, 0.99), Color(0.545, 0.416, 0.204, 1.0), 7))
+	setup_auto_button.add_theme_stylebox_override("pressed", _style(
+		Color(0.12, 0.10, 0.07, 1.0), Color(0.72, 0.55, 0.26, 1.0), 7))
+	setup_auto_button.add_theme_stylebox_override("disabled", _style(
+		Color(0.070, 0.059, 0.043, 0.80), Color(0.157, 0.129, 0.098, 1.0), 7))
+	setup_auto_button.tooltip_text = "把本方仍在锚格的初设单位自动散开；之后仍可双击堆叠改放"
+	setup_auto_button.visible = false
+	setup_auto_button.pressed.connect(_auto_setup_side)
+	add_child(setup_auto_button)
+
+
 func _build_mode_banner() -> void:
 	mode_banner = PanelContainer.new()
 	mode_banner.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
@@ -609,10 +634,6 @@ func _build_panel() -> void:
 	panel.position = Vector2(10, 52)
 	panel.visible = false
 	add_child(panel)
-
-	setup_panel = SetupPanelScript.new()
-	setup_panel.visible = false
-	add_child(setup_panel)
 
 
 ## The ☀ chip carries the weather: hovering it (desktop) or long pressing it
@@ -1224,7 +1245,7 @@ func _on_setup_hex(hx: String) -> bool:
 		return true
 	var group: Dictionary = state.setup_selected_group()
 	if group.is_empty():
-		_toast("先在左侧初设面板点一组")
+		_toast("该单位不属于当前初设组")
 		return true
 	var result: Dictionary = state.setup_place_selected(hx)
 	if bool(result.get("ok", false)):
@@ -1243,18 +1264,6 @@ func _on_setup_hex(hx: String) -> bool:
 	else:
 		_toast(str(result.get("reason", "该格不可初设")))
 	return true
-
-
-func _on_setup_group(index: int) -> void:
-	if state == null or not state.setup_active:
-		return
-	setup_stack_open = false
-	selected_hex = ""
-	selected_units.clear()
-	selected_unit = ""
-	if state.setup_select(index):
-		_setup_focus_current()
-		_refresh()
 
 
 ## Double-click on a setup stack opens its counters in the floating stack panel.
@@ -1282,14 +1291,6 @@ func _open_setup_stack(hx: String) -> bool:
 	return true
 
 
-func _position_setup_stack_panel() -> void:
-	var left: float = setup_panel.position.x + setup_panel.size.x + 8.0
-	if left <= 8.0:
-		left = 354.0
-	panel.position = Vector2(left, setup_panel.position.y)
-	panel.reset_size()
-
-
 func _setup_focus_current() -> void:
 	if state == null:
 		return
@@ -1307,14 +1308,16 @@ func _auto_setup_side() -> void:
 	if state == null or not state.setup_active:
 		return
 	setup_stack_open = false
+	selected_hex = ""
 	selected_units.clear()
 	selected_unit = ""
+	state.setup_clear_unit_selection()
 	var side := str(state.setup_side)
 	var n: int = state.setup_auto_side(side)
 	if n == 0:
-		_toast("没有仍在锚格的单位")
+		_toast("本方已全部初设")
 	else:
-		_toast("已自动散开%s %d 个单位" % [state.side_name(side), n])
+		_toast("已自动初设%s %d 个单位" % [state.side_name(side), n])
 	_refresh()
 
 
@@ -2078,12 +2081,16 @@ func _refresh() -> void:
 	if state.setup_active:
 		# Set Up Notes: the board is a placement surface. Keep the setup stack
 		# selection (`selected_hex` / `selected_units`) intact; the setup handlers
-		# clear it when a group card or the side changes.
+		# clear it when another stack is opened or the side changes.
 		selected_stacks.clear()
 		barrage_target = ""
 		board.clear_selection()
 	if undo_button != null:
 		undo_button.disabled = not state.can_undo() or state.setup_active
+	if setup_auto_button != null:
+		setup_auto_button.visible = state.setup_active
+		setup_auto_button.disabled = state.setup_active \
+			and state.setup_unit_count(str(state.setup_side)) == 0
 	_ensure_phase_view()
 	turn_label.text = "第 %d / %d 回合" % [state.turn, int(state.scenario.get("lastTurn", 14))]
 	var vp_result: Dictionary = state.compute_vp()
@@ -2123,6 +2130,7 @@ func _refresh() -> void:
 	board.overlay_zoc_alt = {} if state.setup_active else _zoc_overlay_alt()
 	board.overlay_supply = {} if state.setup_active else _supply_overlay()
 	board.setup_hexes = _setup_candidate_overlay() if state.setup_active else {}
+	board.setup_units = _setup_unit_highlight() if state.setup_active else {}
 	if state.setup_active:
 		if setup_stack_open:
 			board.selected_hex = selected_hex
@@ -2143,11 +2151,9 @@ func _refresh() -> void:
 	board.exploit_hexes = _exploit_ready_hexes()
 	board.track_reinf = _track_reinf()
 	board.queue_redraw()
-	if setup_panel != null:
-		setup_panel.refresh()
 	if state.setup_active:
 		if setup_stack_open and selected_hex != "" and not selected_units.is_empty():
-			_position_setup_stack_panel()
+			panel.position = Vector2(10, 52)
 			panel.visible = true
 			panel.set_context(selected_hex, selected_units, selected_unit, true, 1)
 		else:
@@ -2183,6 +2189,17 @@ func _refresh() -> void:
 		end_button.text = "游戏结束" if state.game_over else (
 			"AI 行动中" if _ai_running else "结束%s  →" % state.phase_name())
 		end_button.disabled = state.game_over or _ai_running
+
+
+## All counters that may be moved during setup. The board draws a lime halo and
+## outline around these stacks; fixed-hex garrisons stay untouched.
+func _setup_unit_highlight() -> Dictionary:
+	var out := {}
+	if state == null or not state.setup_active:
+		return out
+	for uid in state.setup_unit_ids(str(state.setup_side)):
+		out[str(uid)] = true
+	return out
 
 
 ## The selected counter's legal hexes as a lime wash. `GameState` owns the

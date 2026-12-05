@@ -81,8 +81,8 @@ var pending_reinforcements: Array = []  # batches that could not enter yet
 var due_reinforcements: Array = []      # scenario batches sorted by turn, index cursor
 
 ## Initial setup (SCS Set Up Notes). The printed `w/i N` groups are a player
-## choice, not an auto-placement: each group is selected in the setup panel and
-## placed on one of the highlighted hexes inside the anchor radius.
+## choice, not an auto-placement: every counter is picked by double-clicking its
+## map stack and placed on one of the highlighted hexes inside the anchor radius.
 var setup_active := false
 var setup_side := ""
 var setup_groups: Array = []
@@ -395,7 +395,7 @@ func _reset_to_scenario() -> void:
 ##
 ## This mirrors Smolensk's `fixedTolerant` / † handling: every counter in the
 ## group is laid on the listed hex first (initial overstacking is allowed), and
-## the setup panel is an optional per-counter redistribution tool rather than an
+## the setup stage is an optional per-counter redistribution tool rather than an
 ## empty-board placement tool. Fixed-hex units are already on the map from
 ## `scenario.units`; this builds the `w/i N` groups and starts every group on its
 ## first printed anchor.
@@ -621,8 +621,20 @@ func setup_unit_count(side: String = "") -> int:
 	return n
 
 
+## Every counter that belongs to a `w/i N` setup group on this side. The board
+## outlines all of them while setup is active so the player can see what is
+## still movable without opening a list first.
+func setup_unit_ids(side: String = "") -> Array:
+	var out: Array = []
+	for group in setup_groups:
+		if side != "" and str(group.get("side", "")) != side:
+			continue
+		out.append_array(group.get("unit_ids", []))
+	return out
+
+
 ## How many individual units have been moved off their printed anchor. The
-## setup panel uses this as the progress readout; leaving a unit at its anchor is
+## phase chip uses this as the progress readout; leaving a unit at its anchor is
 ## a complete, legal setup.
 func setup_moved_units(side: String = "") -> int:
 	var n := 0
@@ -652,8 +664,8 @@ func _setup_select_next() -> void:
 			return
 
 
-## Select a group card. A unit is not chosen automatically: the player opens the
-## stack on the map and picks a counter there.
+## Select a setup group by its unit/stack. A counter is not chosen
+## automatically: the player opens the stack on the map and picks one there.
 func setup_select(index: int) -> bool:
 	if not setup_active or index < 0 or index >= setup_groups.size():
 		return false
@@ -675,6 +687,12 @@ func setup_group_index_for_unit(uid: String) -> int:
 		if (group.get("unit_ids", []) as Array).has(uid):
 			return int(group.get("index", -1))
 	return -1
+
+
+## Clear the counter choice without changing the current setup group. The map
+## keeps all eligible counters outlined; only the lime radius goes away.
+func setup_clear_unit_selection() -> void:
+	setup_selected_unit = ""
 
 
 ## Select one counter inside the current side's setup group. This is the unit
@@ -785,7 +803,7 @@ func _hex_has_road(hx: String) -> bool:
 	return false
 
 
-## Move the selected counter to `hx`. The group card never moves as a block:
+## Move the selected counter to `hx`. A setup group never moves as a block:
 ## every counter has its own hex inside the printed `w/i N` radius.
 func setup_place_selected(hx: String) -> Dictionary:
 	if not setup_active:
@@ -793,7 +811,7 @@ func setup_place_selected(hx: String) -> Dictionary:
 	if setup_selected_unit == "":
 		return {"ok": false, "reason": "请先双击地图上的初设堆叠，选择要改放的单位"}
 	if setup_selected_group().is_empty():
-		return {"ok": false, "reason": "请先在初设面板选择一组"}
+		return {"ok": false, "reason": "该单位不在当前初设组"}
 	return setup_place_unit(setup_selected_unit, hx)
 
 

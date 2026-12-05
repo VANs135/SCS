@@ -22,6 +22,10 @@ var highlights: Dictionary = {}  # hex -> Color
 ## Initial setup: legal hexes for the selected `w/i N` group. Lime wash + ring,
 ## matching the Smolensk setup highlighting instead of the amber movement range.
 var setup_hexes: Dictionary = {}
+## Initial setup: every counter that belongs to a movable `w/i N` group on the
+## current side. These stacks get a lime halo so the whole setup pool is visible
+## before the player opens one of them.
+var setup_units: Dictionary = {}
 ## 移动范围：可达格淡填 + 整片外轮廓。
 var range_hexes: Dictionary = {}
 ## 移动中可突击的目标格（红环），以及进击阶段还能动的本单位格（琥珀小点）。
@@ -670,8 +674,16 @@ func _draw() -> void:
 		var ids: Array = bucket[hx]
 		ids.sort_custom(func(a, b): return state.printed_attack(a) > state.printed_attack(b))
 		var top: String = ids[0]
+		var has_setup := false
+		for id in ids:
+			if setup_units.has(str(id)):
+				has_setup = true
+				break
 		var w: float = maxf(14.0, r * 1.35)
 		var rect := Rect2(c3 - Vector2(w, w) * 0.5, Vector2(w, w))
+		var setup_glow := maxf(2.0, r * 0.09)
+		if has_setup:
+			draw_rect(rect.grow(setup_glow), Color(0.58, 0.90, 0.32, 0.28), true)
 		var tex := _unit_texture(top)
 		if tex != null:
 			draw_texture_rect(tex, rect, false)
@@ -679,6 +691,9 @@ func _draw() -> void:
 			draw_rect(rect, Color(0.4, 0.4, 0.4))
 		var side_col := _side_color(state.unit_side(top))
 		draw_rect(rect, side_col, false, maxf(1.0, r * 0.06))
+		if has_setup:
+			draw_rect(rect.grow(setup_glow), Color(0.72, 0.96, 0.40, 0.95), false,
+				maxf(1.2, r * 0.045))
 		if bool(state.unit_state[top].get("step_loss", false)):
 			# Back-side art is missing for many counters; mark reduced units explicitly.
 			draw_circle(rect.position + Vector2(maxf(3.0, r * 0.16), maxf(3.0, r * 0.16)),
