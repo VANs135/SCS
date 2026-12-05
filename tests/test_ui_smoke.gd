@@ -172,8 +172,8 @@ func _run() -> void:
 	check("bottom status strip removed", app.get("status_label"), null)
 	check("no barrage chip in the top bar", app.find_children("*", "Label", true, false).filter(
 		func(l): return str(l.text).begins_with("◎")).size(), 0)
-	check("air chip shows the side's aircraft art", app.air_icon.texture != null, true)
-	check("air chip counts the strikes left", app.air_chip_label.text.is_valid_int(), true)
+	check("air chip holds one mark per strike", app.air_marks.get_child_count(), app.state.air_remaining("axis"))
+	check("air chip tooltip counts the strikes left", str(app.air_chip.tooltip_text).contains("空袭"), true)
 	check("weather chip uses an original weather texture", app.weather_icon.texture != null, true)
 	check("weather texture is shown instead of a glyph", app.weather_icon.visible, true)
 	check("weather glyph label stays as fallback only", app.weather_label.visible, false)

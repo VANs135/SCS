@@ -49,7 +49,7 @@ var phase_chip_label: Label
 var air_chip: PanelContainer
 var ammo_chip: PanelContainer
 var ammo_chip_label: Label
-var air_chip_label: Label
+var air_marks: HBoxContainer
 var odds_label: Label
 var toggle_zone: Button
 var toggle_vp: Button
@@ -118,7 +118,6 @@ var preview_crt_grid: GridContainer
 var preview_crt_note: Label
 
 ## 空袭芯片/模式条用双方自己的飞机贴图，不再画 ✈ 符号。
-var air_icon: TextureRect
 var mode_icon: TextureRect
 var air_markers: Dictionary = {}
 ## 地图回合记录轨上的双方回合标记（GE_TURN / SU_TURN 贴图）。
@@ -434,7 +433,7 @@ func _chip(text_value: String, width: float, color: Color, height: float = 24.0)
 	var p := PanelContainer.new()
 	p.custom_minimum_size = Vector2(width, height)
 	var s := StyleBoxFlat.new()
-	s.bg_color = Color(0.141, 0.118, 0.090, 0.97)
+	s.bg_color = Color(0.141, 0.118, 0.090, 1.0)
 	s.border_width_left = 1
 	s.border_width_right = 1
 	s.border_width_top = 1
@@ -495,7 +494,7 @@ func _build_top_bar() -> void:
 	phase_chip = PanelContainer.new()
 	phase_chip.custom_minimum_size = Vector2(118, 26)
 	var ps := StyleBoxFlat.new()
-	ps.bg_color = Color(0.486, 0.212, 0.137, 0.98)
+	ps.bg_color = Color(0.486, 0.212, 0.137, 1.0)
 	ps.border_width_left = 1
 	ps.border_width_right = 1
 	ps.border_width_top = 1
@@ -512,9 +511,9 @@ func _build_top_bar() -> void:
 	phase_chip.add_child(phase_chip_label)
 
 	var air := PanelContainer.new()
-	air.custom_minimum_size = Vector2(62, 26)
+	air.custom_minimum_size = Vector2(26, 26)
 	var asb := StyleBoxFlat.new()
-	asb.bg_color = Color(0.141, 0.118, 0.090, 0.97)
+	asb.bg_color = Color(0.141, 0.118, 0.090, 1.0)
 	asb.border_width_left = 1
 	asb.border_width_right = 1
 	asb.border_width_top = 1
@@ -533,27 +532,17 @@ func _build_top_bar() -> void:
 	air_chip.gui_input.connect(_on_air_chip_input)
 	h.add_child(air_chip)
 	var air_h := HBoxContainer.new()
-	air_h.add_theme_constant_override("separation", 3)
+	air_h.add_theme_constant_override("separation", 2)
 	air_h.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	air_chip.add_child(air_h)
-	air_icon = TextureRect.new()
-	air_icon.custom_minimum_size = Vector2(20, 20)
-	air_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	air_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	air_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	air_h.add_child(air_icon)
-	air_chip_label = _label("0", 9, Color(0.82, 0.76, 0.62))
-	air_chip_label.custom_minimum_size = Vector2(10, 0)
-	air_chip_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	air_chip_label.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	air_h.add_child(air_chip_label)
+	air_marks = air_h
 
 	# 1.8b 弹药池：德军一个池、盟军三个空降师池（XXX Corps 无限）。
 	# 罗斯托夫没有弹药池，初始为空，整枚芯片隐藏。
 	var ammo := PanelContainer.new()
 	ammo.custom_minimum_size = Vector2(8, 24)
 	var msb := StyleBoxFlat.new()
-	msb.bg_color = Color(0.141, 0.118, 0.090, 0.97)
+	msb.bg_color = Color(0.141, 0.118, 0.090, 1.0)
 	msb.border_width_left = 1
 	msb.border_width_right = 1
 	msb.border_width_top = 1
@@ -576,7 +565,7 @@ func _build_top_bar() -> void:
 
 func _top_style() -> StyleBoxFlat:
 	var s := StyleBoxFlat.new()
-	s.bg_color = Color(0.090, 0.075, 0.059, 0.96)
+	s.bg_color = Color(0.090, 0.075, 0.059, 1.0)
 	s.border_width_left = 1
 	s.border_width_right = 1
 	s.border_width_top = 1
@@ -629,13 +618,13 @@ func _build_setup_auto() -> void:
 	setup_auto_button.add_theme_color_override("font_color", Color(0.93, 0.89, 0.82))
 	setup_auto_button.add_theme_color_override("font_disabled_color", Color(0.40, 0.36, 0.29))
 	setup_auto_button.add_theme_stylebox_override("normal", _style(
-		Color(0.141, 0.118, 0.090, 0.97), Color(0.267, 0.212, 0.133, 1.0), 7))
+		Color(0.141, 0.118, 0.090, 1.0), Color(0.267, 0.212, 0.133, 1.0), 7))
 	setup_auto_button.add_theme_stylebox_override("hover", _style(
-		Color(0.22, 0.17, 0.10, 0.99), Color(0.545, 0.416, 0.204, 1.0), 7))
+		Color(0.22, 0.17, 0.10, 1.0), Color(0.545, 0.416, 0.204, 1.0), 7))
 	setup_auto_button.add_theme_stylebox_override("pressed", _style(
 		Color(0.12, 0.10, 0.07, 1.0), Color(0.72, 0.55, 0.26, 1.0), 7))
 	setup_auto_button.add_theme_stylebox_override("disabled", _style(
-		Color(0.070, 0.059, 0.043, 0.80), Color(0.157, 0.129, 0.098, 1.0), 7))
+		Color(0.070, 0.059, 0.043, 1.0), Color(0.157, 0.129, 0.098, 1.0), 7))
 	setup_auto_button.tooltip_text = "把本方仍在锚格的初设单位自动散开；之后仍可双击堆叠改放"
 	setup_auto_button.visible = false
 	setup_auto_button.pressed.connect(_auto_setup_side)
@@ -648,7 +637,7 @@ func _build_mode_banner() -> void:
 	mode_banner.position = Vector2(10, 300)
 	mode_banner.size = Vector2(300, 26)
 	var s := StyleBoxFlat.new()
-	s.bg_color = Color(0.141, 0.106, 0.180, 0.98)
+	s.bg_color = Color(0.141, 0.106, 0.180, 1.0)
 	s.border_width_left = 1
 	s.border_width_right = 1
 	s.border_width_top = 1
@@ -736,7 +725,7 @@ func _build_weather() -> void:
 	odds_pill.offset_top = -38
 	odds_pill.offset_right = 470
 	odds_pill.offset_bottom = -16
-	var ops := _style(Color(0.063, 0.102, 0.141, 0.95), Color(0.28, 0.37, 0.46, 1.0), 5)
+	var ops := _style(Color(0.063, 0.102, 0.141, 1.0), Color(0.28, 0.37, 0.46, 1.0), 5)
 	ops.content_margin_left = 6
 	ops.content_margin_right = 6
 	ops.content_margin_top = 1
@@ -854,7 +843,7 @@ func _weather_icon() -> String:
 
 func _tool_style() -> StyleBoxFlat:
 	var s := StyleBoxFlat.new()
-	s.bg_color = Color(0.090, 0.075, 0.059, 0.94)
+	s.bg_color = Color(0.090, 0.075, 0.059, 1.0)
 	s.border_width_left = 1
 	s.border_width_right = 1
 	s.border_width_top = 1
@@ -900,7 +889,7 @@ func _build_tools() -> void:
 	undo_button = _tool_button("撤回", 44)
 	undo_button.pressed.connect(_undo)
 	undo_button.add_theme_stylebox_override("disabled", _style(
-		Color(0.055, 0.047, 0.035, 0.72), Color(0.157, 0.129, 0.098, 1.0), 5))
+		Color(0.055, 0.047, 0.035, 1.0), Color(0.157, 0.129, 0.098, 1.0), 5))
 	undo_button.add_theme_color_override("font_disabled_color", Color(0.33, 0.30, 0.25))
 	h.add_child(undo_button)
 
@@ -966,7 +955,7 @@ func _tool_button(text_value: String, width: float) -> Button:
 
 
 func _tool_toggle_style(on: bool) -> StyleBoxFlat:
-	return _style(Color(0.098, 0.082, 0.063, 0.98) if on else Color(0.070, 0.059, 0.043, 0.95),
+	return _style(Color(0.098, 0.082, 0.063, 1.0) if on else Color(0.070, 0.059, 0.043, 1.0),
 		Color(0.545, 0.416, 0.204, 1.0) if on else Color(0.231, 0.180, 0.133, 1.0), 5)
 
 
@@ -1937,6 +1926,35 @@ func _has_moved_this_phase() -> bool:
 	return false
 
 
+## 空袭次数用标记横排：本回合剩几次就摆几个，打一次少一个。
+func _refresh_air_marks(count: int) -> void:
+	if air_marks == null:
+		return
+	for c in air_marks.get_children():
+		air_marks.remove_child(c)
+		c.queue_free()
+	var marker: Texture2D = air_markers.get(state.active_side, null)
+	for i in count:
+		if marker != null:
+			var t := TextureRect.new()
+			t.texture = marker
+			t.custom_minimum_size = Vector2(14, 14)
+			t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			air_marks.add_child(t)
+		else:
+			var m := Label.new()
+			m.text = "✈"
+			m.add_theme_font_size_override("font_size", 10)
+			m.add_theme_color_override("font_color", Color(0.82, 0.76, 0.62))
+			m.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			air_marks.add_child(m)
+	if air_chip != null:
+		air_chip.visible = count > 0
+		air_chip.custom_minimum_size = Vector2(maxf(26.0, 8.0 + float(count) * 15.0), 26.0)
+
+
 func _on_air_chip_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
 		if _air_mode:
@@ -2665,22 +2683,18 @@ func _refresh() -> void:
 		else "★ %d" % int(vp_result.get("vp", 0))
 	phase_chip_label.text = _phase_chip_text()
 	phase_chip.add_theme_stylebox_override("panel", _chip_style(
-		Color(0.486, 0.212, 0.137, 0.98), Color(0.694, 0.329, 0.227, 1.0)))
-	air_chip_label.text = str(state.air_remaining(state.active_side))
-	var marker: Texture2D = air_markers.get(state.active_side, null)
-	if air_icon != null:
-		air_icon.texture = marker
+		Color(0.486, 0.212, 0.137, 1.0), Color(0.694, 0.329, 0.227, 1.0)))
+	var air_left := state.air_remaining(state.active_side)
+	_refresh_air_marks(air_left)
 	if mode_icon != null:
-		mode_icon.texture = marker
+		mode_icon.texture = air_markers.get(state.active_side, null)
 	if air_chip != null:
 		air_chip.add_theme_stylebox_override("panel", _chip_style(
-			Color(0.141, 0.106, 0.180, 0.98) if _air_mode else Color(0.141, 0.118, 0.090, 0.97),
+			Color(0.141, 0.106, 0.180, 1.0) if _air_mode else Color(0.141, 0.118, 0.090, 1.0),
 			Color(0.478, 0.353, 0.659, 1.0) if _air_mode else Color(0.267, 0.212, 0.133, 1.0)))
-		air_chip_label.add_theme_color_override("font_color",
-			Color(0.93, 0.89, 0.96) if _air_mode else Color(0.60, 0.55, 0.46))
 		air_chip.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND \
-			if _air_mode or state.air_remaining(state.active_side) > 0 else Control.CURSOR_ARROW
-		air_chip.modulate.a = 1.0 if (_air_mode or state.air_remaining(state.active_side) > 0) else 0.5
+			if _air_mode or air_left > 0 else Control.CURSOR_ARROW
+		air_chip.tooltip_text = "本回合可用空袭 %d 次" % air_left
 	if ammo_chip != null:
 		var ammo_txt := state.ammo_text(state.active_side) if state.has_method("ammo_text") else ""
 		ammo_chip.visible = ammo_txt != ""
