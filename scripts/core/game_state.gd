@@ -1780,6 +1780,13 @@ func terrain_barrage_mod(hx: String) -> int:
 	return profile.hex_barrage_mod(terrain_names(hx), tec)
 
 
+## 目标格是否要求用“替代结果”（INS 城市）；作品不定义时一律 false。
+func alternate_result(hx: String) -> bool:
+	if profile == null:
+		return false
+	return profile.alternate_result_applies(terrain_names(hx), tec)
+
+
 func column_name(index: int) -> String:
 	if crt.is_empty():
 		return ""
@@ -2026,6 +2033,7 @@ func preview_combat(target_hx: String, attacker_ids: Array) -> Dictionary:
 		"column": int(col["index"]),
 		"shift": defender_shift(target_hx),
 		"auto": bool(col["auto"]),
+		"alternate": alternate_result(target_hx),
 	}
 
 
@@ -2054,6 +2062,7 @@ func resolve_combat(target_hx: String, attacker_ids: Array, is_overrun: bool = f
 			auto = true
 	var result := "A1"
 	var roll := 0
+	var alternate := alternate_result(target_hx)
 	if auto:
 		result = "A1"
 	else:
@@ -2073,44 +2082,64 @@ func resolve_combat(target_hx: String, attacker_ids: Array, is_overrun: bool = f
 		"result": result,
 		"target": target_hx,
 		"overrun": is_overrun,
+		"alternate": alternate,
 	}
 	_log("战斗 %s：攻 %.1f vs 防 %.1f，%s%s，骰 %s → %s" % [
 		target_hx, atk, def, str(col["odds"]),
 		("（地形左移%d）" % shift if shift != 0 else ""),
 		("自动" if auto else str(roll)), result])
-	_apply_combat_result(result, attacker_ids, target_hx, is_overrun)
+	_apply_combat_result(result, attacker_ids, target_hx, is_overrun, alternate)
 	return detail
 
 
-func _apply_combat_result(result: String, attacker_ids: Array, target_hx: String, is_overrun: bool = false) -> void:
+func _apply_combat_result(result: String, attacker_ids: Array, target_hx: String,
+		is_overrun: bool = false, alternate: bool = false) -> void:
 	if result == "-" or result == "":
 		return
-	var who := result.substr(0, 1)
-	var rest := result.substr(1)
-	var loss := 0
-	var retreat := 0
-	if rest.find("r") >= 0:
-		var parts := rest.split("r")
-		if parts[0] != "":
-			loss = int(parts[0])
-		if parts.size() > 1 and parts[1] != "":
-			retreat = int(parts[1])
-	else:
-		loss = int(rest)
-	retreat = profile.retreat_steps(weather, retreat)
-	if who == "D":
-		var defenders := hex_units(target_hx)
-		if loss > 0:
-			apply_loss(defenders, loss, "defense")
-		if retreat > 0:
-			retreat_group(defenders, target_hx, retreat)
-	elif who == "A":
-		if loss > 0:
-			apply_loss(attacker_ids, loss, "attack")
-		if retreat > 0:
-			retreat_group(attacker_ids, target_hx, retreat)
+	var p := parse_combat_result(result, alternate)
+	var atk_loss := int(p["atk_loss"])
+	var atk_retreat := int(p["atk_retreat"])
+	var def_loss := int(p["def_loss"])
+	var def_retreat := int(p["def_retreat"])
+	def_retreat = profile.retreat_steps(weather, def_retreat) if def_retreat > 0 else 0
+	atk_retreat = profile.retreat_steps(weather, atk_retreat) if atk_retreat > 0 else 0
+	var defenders := hex_units(target_hx)
+	if def_loss > 0:
+		apply_loss(defenders, def_loss, "defense")
+	if def_retreat > 0:
+		retreat_group(defenders, target_hx, def_retreat)
+	if atk_loss > 0:
+		apply_loss(attacker_ids, atk_loss, "attack")
+	if atk_retreat > 0:
+		retreat_group(attacker_ids, target_hx, atk_retreat)
 	if hex_units(target_hx).is_empty() and not is_overrun:
-		advance_after_combat(target_hx, attacker_ids, retreat)
+		advance_after_combat(target_hx, attacker_ids, def_retreat)
+
+
+## 结果串解析：A#/D# 丢步、r# 退格、d# 替代结果（INS 城市）。同一串可带攻守两段，
+## 如 A1D1；替代结果启用时守方只取 d#，D# 与 r# 作废。
+func parse_combat_result(result: String, alternate: bool = false) -> Dictionary:
+	var out := {"atk_loss": 0, "atk_retreat": 0, "def_loss": 0, "def_retreat": 0,
+		"alternate": false}
+	if result == "" or result == "-":
+		return out
+	var re := RegEx.new()
+	re.compile("([AD])(\\d+)(?:r(\\d+))?(?:d(\\d+))?")
+	for m in re.search_all(result):
+		var who := m.get_string(1)
+		var loss := int(m.get_string(2))
+		var retreat := int(m.get_string(3)) if m.get_string(3) != "" else 0
+		var alt_step := m.get_string(4)
+		if who == "A":
+			out["atk_loss"] = int(out["atk_loss"]) + loss
+			out["atk_retreat"] = maxi(int(out["atk_retreat"]), retreat)
+		elif alternate and alt_step != "":
+			out["def_loss"] = int(out["def_loss"]) + int(alt_step)
+			out["alternate"] = true
+		else:
+			out["def_loss"] = int(out["def_loss"]) + loss
+			out["def_retreat"] = maxi(int(out["def_retreat"]), retreat)
+	return out
 
 
 func apply_loss(ids: Array, count: int, kind: String) -> void:

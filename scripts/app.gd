@@ -1216,13 +1216,22 @@ func _fill_crt(grid: GridContainer, spans: Array, roll: int) -> void:
 			grid.add_child(_crt_cell("", 8, 17.0))
 		for i in n:
 			grid.add_child(_crt_cell("", 10, 22.0))
+	# INS 的结果串是 A1D1 / D1r2d1 这种 5-6 位，8 列排下来 10px 会溢出，按最长串降一号字。
+	var longest := 0
+	for span in spans:
+		longest = maxi(longest, str((span as Dictionary)["result"]).length())
+	var res_size := 10
+	if longest >= 6:
+		res_size = 8
+	elif longest >= 5:
+		res_size = 9
 	for i in n:
 		var span: Dictionary = spans[i]
 		var from_roll := int(span["from"])
 		var to_roll := int(span["to"])
 		var hot := roll > 0 and roll >= from_roll and roll <= to_roll
 		var text := ("%d" % from_roll) if from_roll == to_roll else ("%d-%d" % [from_roll, to_roll])
-		_set_crt_cell(grid.get_child(i) as PanelContainer, text, Color(0.66, 0.62, 0.56), hot)
+		_set_crt_cell(grid.get_child(i) as PanelContainer, text, Color(0.66, 0.62, 0.56), hot, 8)
 	for i in n:
 		var span: Dictionary = spans[i]
 		var from_roll := int(span["from"])
@@ -1232,7 +1241,7 @@ func _fill_crt(grid: GridContainer, spans: Array, roll: int) -> void:
 		var color := Color(0.95, 0.72, 0.36) if hot else Color(0.88, 0.84, 0.76)
 		if res == "-":
 			color = Color(0.70, 0.66, 0.60)
-		_set_crt_cell(grid.get_child(n + i) as PanelContainer, res, color, hot)
+		_set_crt_cell(grid.get_child(n + i) as PanelContainer, res, color, hot, res_size)
 
 
 func _crt_cell(text_value: String, size: int, height: float) -> PanelContainer:
@@ -1248,7 +1257,8 @@ func _crt_cell(text_value: String, size: int, height: float) -> PanelContainer:
 	return p
 
 
-func _set_crt_cell(cell: PanelContainer, text_value: String, color: Color, hot: bool) -> void:
+func _set_crt_cell(cell: PanelContainer, text_value: String, color: Color, hot: bool,
+		font_size: int = 0) -> void:
 	if cell == null:
 		return
 	var l := cell.get_child(0) as Label
@@ -1256,6 +1266,8 @@ func _set_crt_cell(cell: PanelContainer, text_value: String, color: Color, hot: 
 		if l.text != text_value:
 			l.text = text_value
 		l.add_theme_color_override("font_color", color)
+		if font_size > 0 and l.get_theme_font_size("font_size") != font_size:
+			l.add_theme_font_size_override("font_size", font_size)
 	if bool(cell.get_meta("hot", false)) != hot:
 		cell.set_meta("hot", hot)
 		cell.add_theme_stylebox_override("panel", _crt_style(hot))
@@ -1281,21 +1293,30 @@ func _shift_text(shift: int) -> String:
 	return ""
 
 
-## 结果串翻成人话：A1 → 攻方翻 1；D1r2 → 守方翻 1 · 退 2。
-func _result_hint(res: String) -> String:
+## 结果串翻成人话：A1 → 攻方翻 1；D1r2 → 守方翻 1 · 退 2；
+## INS 可用 A1D1（双方都翻）或 D1r2d1（城市替代结果），统一交给规则层解析。
+func _result_hint(res: String, alternate: bool = false) -> String:
 	if res == "" or res == "-":
 		return "无损失"
-	var who := res.substr(0, 1)
-	var rest := res.substr(1)
-	var loss := 0
-	var retreat := 0
-	if rest.find("r") >= 0:
-		var parts := rest.split("r")
-		loss = int(parts[0]) if parts[0] != "" else 0
-		retreat = int(parts[1]) if parts.size() > 1 and parts[1] != "" else 0
-	else:
-		loss = int(rest) if rest != "" else 0
-	var side := "攻方" if who == "A" else "守方"
+	var p: Dictionary = state.parse_combat_result(res, alternate)
+	var parts: Array = []
+	var atk_loss := int(p.get("atk_loss", 0))
+	var atk_retreat := int(p.get("atk_retreat", 0))
+	var def_loss := int(p.get("def_loss", 0))
+	var def_retreat := int(p.get("def_retreat", 0))
+	if atk_loss > 0 or atk_retreat > 0:
+		parts.append(_loss_phrase("攻方", atk_loss, atk_retreat))
+	if def_loss > 0 or def_retreat > 0:
+		parts.append(_loss_phrase("守方", def_loss, def_retreat))
+	if parts.is_empty():
+		return "无损失"
+	var text := " · ".join(parts)
+	if bool(p.get("alternate", false)):
+		text += "（替代结果）"
+	return text
+
+
+func _loss_phrase(side: String, loss: int, retreat: int) -> String:
 	if loss > 0 and retreat > 0:
 		return "%s翻 %d · 退 %d" % [side, loss, retreat]
 	if loss > 0:
@@ -1370,6 +1391,10 @@ func _show_combat_card(title: String, d: Dictionary) -> void:
 	result_def.text = "%.1f" % def
 	result_crt_head.text = "可能结果 · %s CRT" % str(state.work.get("nameZh", "本作"))
 	result_crt_note.text = "上行 2d6 · 下行对应结果"
+	var alt := bool(d.get("alternate", false))
+	if alt and res.find("d") >= 0:
+		# 城市等带 Alternate Result 的地形：守方只取 d#，表里照印 D#/r# 但结算作废。
+		result_crt_note.text = "上行 2d6 · 守方取 d#（替代结果）"
 	# 战力比不足 1:3 时是自动结算，没有可查的表列，整块网格收起。
 	if col < 0:
 		result_crt_grid.visible = false
@@ -1392,7 +1417,7 @@ func _show_combat_card(title: String, d: Dictionary) -> void:
 	else:
 		result_dice_sum.text = "自动"
 	result_result.text = res if res != "" else "—"
-	result_result_hint.text = _result_hint(res)
+	result_result_hint.text = _result_hint(res, bool(d.get("alternate", false)))
 
 	result_dice.visible = false
 	result_combat.visible = true
@@ -1445,6 +1470,8 @@ func _update_preview_card() -> void:
 	preview_def.text = "%.1f" % float(pv.get("defense", 0.0))
 	preview_crt_head.text = "可能结果 · %s CRT" % str(state.work.get("nameZh", "本作"))
 	preview_crt_note.text = "未投骰 · 2d6 · 挑好目标后按 06 结算"
+	if bool(pv.get("alternate", false)):
+		preview_crt_note.text = "城市地形 · 守方带 d# 取替代结果"
 	if base_col < 0:
 		preview_crt_grid.visible = false
 		preview_crt_head.text = "自动结算 · 战力比不足 1:3"

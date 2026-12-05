@@ -191,6 +191,17 @@ func hex_barrage_mod(terrain_names: Array, tec: Dictionary) -> int:
 	return best
 
 
+## INS APP8：地形的 Combat 栏写着 “Alternate Result” 时（城市），守方只取结果串里的 d#，
+## 忽略 D# 与 r#；攻方结果照常。多地形按“有一处要求替代结果就启用”。
+func alternate_result_applies(terrain_names: Array, tec: Dictionary) -> bool:
+	for name in terrain_names:
+		var rec: Dictionary = InsTables.record(tec, str(name))
+		var combat: Dictionary = rec.get("combat", {})
+		if bool(combat.get("alternate", false)):
+			return true
+	return false
+
+
 func overrun_state(terrain: String, tec: Dictionary) -> int:
 	return InsTables.overrun_state(terrain, tec)
 

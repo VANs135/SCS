@@ -176,6 +176,11 @@ func hex_barrage_mod(terrain_names: Array, tec: Dictionary) -> int:
 	return barrage_mod(str(terrain_names[0]), tec)
 
 
+## SCS 1.8 常备规则没有“替代结果”；作品表里带 d# 时由作品决定何时启用（INS 城市）。
+func alternate_result_applies(_terrain_names: Array, _tec: Dictionary) -> bool:
+	return false
+
+
 func overrun_state(_terrain: String, _tec: Dictionary) -> int:
 	return 1
 

@@ -116,6 +116,33 @@ func _init() -> void:
 	var reg = WorkRegistry.create("it-never-snows")
 	check("registry creates INS profile", reg != null and reg.work_id == "it-never-snows", true)
 
+	# APP8 结果串：一串可带攻守两段；城市替代结果只取 d#，D# 与 r# 作废。
+	var gs := GameState.new()
+	var p1: Dictionary = gs.parse_combat_result("A1D1")
+	check("A1D1 attacker loss", p1["atk_loss"], 1)
+	check("A1D1 defender loss", p1["def_loss"], 1)
+	var p2: Dictionary = gs.parse_combat_result("D1r2d1")
+	check("D1r2d1 defender loss", p2["def_loss"], 1)
+	check("D1r2d1 defender retreat", p2["def_retreat"], 2)
+	var p3: Dictionary = gs.parse_combat_result("D1r2d1", true)
+	check("alt result uses d#", p3["def_loss"], 1)
+	check("alt result drops retreat", p3["def_retreat"], 0)
+	check("alt result flagged", p3["alternate"], true)
+	check("alt D2r6d4 steps", gs.parse_combat_result("D2r6d4", true)["def_loss"], 4)
+	check("rostov plain D1r2", gs.parse_combat_result("D1r2")["def_retreat"], 2)
+	var tec_fake := {"terrains": {
+		"City": {"combat": {"alternate": true}},
+		"Clear": {"combat": {"alternate": false}},
+	}}
+	check("City asks for alternate", p.alternate_result_applies(["City"], tec_fake), true)
+	check("Clear does not", p.alternate_result_applies(["Clear"], tec_fake), false)
+
+	# 接到真实地图上：INS 城市格（Clear+City）走替代结果，纯 Clear 格不走。
+	var ins_gs := GameState.new()
+	check("ins state loads", ins_gs.load_work("it-never-snows"), true)
+	check("map city hex asks alternate", ins_gs.alternate_result("E_Bot.22.15"), true)
+	check("map clear hex does not", ins_gs.alternate_result("E_Top.1.35"), false)
+
 	if fails == 0:
 		print("ALL INS SPECIAL-RULE TESTS PASS")
 		quit(0)
