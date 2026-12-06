@@ -39,10 +39,11 @@ func _run() -> void:
 
 	# ---- 2.1 第 2 回合：德军 5、苏军 12
 	var reinf: Dictionary = app._track_reinf()
-	check("axis reinforcements on turn 2", int(reinf.get(2, {}).get("axis", 0)), 5)
-	check("soviet reinforcements on turn 2", int(reinf.get(2, {}).get("soviet", 0)), 12)
+	check("axis reinforcements on turn 2",
+		(reinf.get(2, {}).get("axis_units", []) as Array).size(), 5)
+	check("soviet reinforcements on turn 2",
+		(reinf.get(2, {}).get("soviet_units", []) as Array).size(), 12)
 	check("turn 1 has no reinforcements", reinf.has(1), false)
-	check("turn 2 names its formations", str(reinf.get(2, {}).get("axis_txt", "")).contains("Geb"), true)
 
 	# ---- 点在格子里能拾到格号
 	app.board.zoom = 3.4

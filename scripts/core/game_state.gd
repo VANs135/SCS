@@ -2209,10 +2209,15 @@ func place_reinforcement_units(index: int, hx: String, uids: Array) -> Dictionar
 				break
 		_place_unit(str(uid), hx, step)
 	var keep: Array = []
+	var gone: Array = b.get("placed_defs", [])
 	for u in b.get("units", []):
-		if not uids.has(str(u.get("unitId", ""))):
-			keep.append(u)
+		if uids.has(str(u.get("unitId", ""))):
+			# 留着原始条目，玩家点灰贴图回手时按原样放回待放入场表。
+			gone.append(u)
+			continue
+		keep.append(u)
 	b["units"] = keep
+	b["placed_defs"] = gone
 	# 窗口里已落子的算子留着置灰，玩家能看出这一组还剩谁。
 	var spent: Array = b.get("placed_uids", [])
 	for uid in uids:
@@ -2235,6 +2240,42 @@ func place_reinforcement_units(index: int, hx: String, uids: Array) -> Dictionar
 		_log("%s 增援到位：%s（%d 个单位全部入场）" % [
 			side_name(side), str(b.get("formation", "")), uids.size()])
 	return {"ok": true, "reason": "", "placed": uids.size()}
+
+
+## 点窗口里的灰贴图回手：这一枚从图上撤下来，回到待放列表，
+## 还能换个格子重放。整组本来 done 的，重新变成未完成。
+func unplace_reinforcement_unit(index: int, uid: String) -> Dictionary:
+	if index < 0 or index >= due_reinforcements.size():
+		return {"ok": false, "reason": "没有这一组"}
+	var b: Dictionary = due_reinforcements[index]
+	if not (b.get("placed_uids", []) as Array).has(uid):
+		return {"ok": false, "reason": "这一枚还没放"}
+	if not unit_state.has(uid):
+		return {"ok": false, "reason": "这一枚不在图上"}
+	unit_state.erase(uid)
+	var spent: Array = []
+	for u in b.get("placed_uids", []):
+		if str(u) != uid:
+			spent.append(str(u))
+	b["placed_uids"] = spent
+	b["entered"] = maxi(int(b.get("entered", 0)) - 1, 0)
+	var defs: Array = []
+	var back: Dictionary = {}
+	for u in b.get("placed_defs", []):
+		if back.is_empty() and str(u.get("unitId", "")) == uid:
+			back = u
+			continue
+		defs.append(u)
+	b["placed_defs"] = defs
+	if not back.is_empty():
+		var units: Array = b.get("units", [])
+		units.append(back)
+		b["units"] = units
+	b["done"] = false
+	due_reinforcements[index] = b
+	invalidate_zoc()
+	_log("%s 增援回手：%s" % [side_name(str(b.get("side", ""))), uid])
+	return {"ok": true, "reason": ""}
 
 
 ## 选中这几枚算子后能落的格：本组入场格里，每一枚都放得下的那些

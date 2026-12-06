@@ -381,6 +381,18 @@ func _run() -> void:
 			(gn.due_reinforcements[idx].get("units", []) as Array).size(), count - 1)
 		check("placing does not close the window by itself",
 			gn.reinforcement_hold_pending, true)
+		# 点灰贴图回手：这一枚从图上收回，回到待放列表，能换格重放。
+		var back: Dictionary = gn.unplace_reinforcement_unit(idx, uids[0])
+		check("a grey counter goes back to hand", bool(back.get("ok", false)), true)
+		check("the counter leaves the map", gn.unit_state.has(str(uids[0])), false)
+		check("the batch takes it back",
+			(gn.due_reinforcements[idx].get("units", []) as Array).size(), count)
+		check("no grey counter stays behind",
+			(gn.due_reinforcements[idx].get("placed_uids", []) as Array).size(), 0)
+		check("a counter that is not placed cannot go back",
+			bool(gn.unplace_reinforcement_unit(idx, str(uids[0])).get("ok", false)), false)
+		var again: Dictionary = gn.place_reinforcement_units(idx, str(legal[0]), [uids[0]])
+		check("it can be placed again after coming back", int(again.get("placed", 0)), 1)
 	# 「确认」收尾：没摆的照常入场，阶段照常往下走。
 	gn.finish_reinforcement_decisions()
 	var alive_after: int = 0

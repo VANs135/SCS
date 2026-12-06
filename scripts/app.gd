@@ -1371,20 +1371,9 @@ func _open_track_window(turn_no: int, data: Dictionary) -> void:
 
 
 func _track_counter(uid: String) -> Control:
-	var cell := PanelContainer.new()
-	cell.custom_minimum_size = Vector2(42, 42)
-	cell.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var cell := _counter_cell(uid, 42.0)
 	cell.add_theme_stylebox_override("panel", _style(
 		Color(0.11, 0.10, 0.08, 1.0), Color(0.30, 0.25, 0.15, 1.0), 4))
-	var tex := _counter_texture(uid)
-	if tex != null:
-		var tr := TextureRect.new()
-		tr.texture = tex
-		tr.custom_minimum_size = Vector2(38, 38)
-		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		cell.add_child(tr)
 	return cell
 
 
@@ -1466,13 +1455,12 @@ func _refresh_reinf_window() -> void:
 			break
 	for c in items:
 		var idx := int(c.get("index", 0))
-		var head := Label.new()
-		var left_n := int(c.get("count", 0))
-		head.text = ("%s · %d 个" % [str(c.get("formation", "")), left_n]) if left_n > 0 \
-			else str(c.get("formation", ""))
-		head.add_theme_font_size_override("font_size", 8)
-		head.add_theme_color_override("font_color", Color(0.93, 0.88, 0.74))
-		reinf_list.add_child(head)
+		# 组头不写字：组与组之间只留一条空白分隔。
+		if reinf_list.get_child_count() > 0:
+			var gap := Control.new()
+			gap.custom_minimum_size = Vector2(0, 3)
+			gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			reinf_list.add_child(gap)
 		var grid := GridContainer.new()
 		grid.columns = 6
 		grid.add_theme_constant_override("h_separation", 3)
@@ -1512,7 +1500,7 @@ func _refresh_reinf_window() -> void:
 	var need := 100.0
 	for c in items:
 		var rows := _reinf_rows(int(c.get("index", -1)), int(c.get("count", 0)))
-		need += 12.0 + float(rows) * 45.0 + 3.0
+		need += 6.0 + float(rows) * 45.0 + 3.0
 		if bool(c.get("shiftable", false)):
 			need += 24.0
 	reinf_window.size = Vector2(306, clampf(need, 150.0, 340.0))
@@ -1547,12 +1535,36 @@ func _reinf_pages() -> Array:
 	return out
 
 
-## 页内算子图面：点一下选中/取消，选中后盘面高亮这一组的入场格。
-## spent = 这一枚已经落在图上，留在原位置灰，不能再点。
-func _reinf_counter(uid: String, index: int, selected: bool, spent: bool = false) -> Control:
+## 算子缩略格：增援窗与轨道窗共用。dim = 已经落位的那一枚，贴图压暗。
+func _counter_cell(uid: String, px: float, dim: bool = false) -> PanelContainer:
 	var cell := PanelContainer.new()
-	cell.custom_minimum_size = Vector2(42, 42)
-	cell.mouse_filter = Control.MOUSE_FILTER_IGNORE if spent else Control.MOUSE_FILTER_STOP
+	cell.custom_minimum_size = Vector2(px, px)
+	cell.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var tex := _counter_texture(uid)
+	if tex != null:
+		var tr := TextureRect.new()
+		tr.texture = tex
+		tr.custom_minimum_size = Vector2(px - 4.0, px - 4.0)
+		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		if dim:
+			tr.modulate = Color(0.42, 0.42, 0.40, 0.55)
+		cell.add_child(tr)
+	else:
+		var l := Label.new()
+		l.text = uid
+		l.add_theme_font_size_override("font_size", 7)
+		l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		cell.add_child(l)
+	return cell
+
+
+## 页内算子图面：点一下选中/取消，选中后盘面高亮这一组的入场格。
+## spent = 这一枚已经落在图上，贴图留着灰；点它就回手，能换格重放。
+func _reinf_counter(uid: String, index: int, selected: bool, spent: bool = false) -> Control:
+	var cell := _counter_cell(uid, 42.0, spent)
+	cell.mouse_filter = Control.MOUSE_FILTER_STOP
 	var sb := _style(
 		Color(0.06, 0.06, 0.05, 1.0) if spent else (
 			Color(0.26, 0.20, 0.10, 1.0) if selected else Color(0.11, 0.10, 0.08, 1.0)),
@@ -1563,30 +1575,31 @@ func _reinf_counter(uid: String, index: int, selected: bool, spent: bool = false
 			sb.set("border_width_" + side, 3)
 	cell.add_theme_stylebox_override("panel", sb)
 	var d: Dictionary = state.unit_defs.get(uid, {})
-	var tex := _counter_texture(uid)
-	if tex != null:
-		var tr := TextureRect.new()
-		tr.texture = tex
-		tr.custom_minimum_size = Vector2(38, 38)
-		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		tr.stretch_mode = TextureRect.STRETCH_SCALE
-		tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		if spent:
-			tr.modulate = Color(0.42, 0.42, 0.40, 0.55)
-		cell.add_child(tr)
-	else:
-		var l := Label.new()
-		l.text = uid
-		l.add_theme_font_size_override("font_size", 7)
-		if spent:
-			l.modulate = Color(0.42, 0.42, 0.40, 0.55)
-		cell.add_child(l)
-	cell.tooltip_text = str(d.get("nameZh", d.get("name", uid)))
-	if not spent:
-		cell.gui_input.connect(func(ev: InputEvent):
-			if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
+	cell.tooltip_text = str(d.get("nameZh", d.get("name", uid))) \
+		+ ("（点一下回手）" if spent else "")
+	cell.gui_input.connect(func(ev: InputEvent):
+		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
+			if spent:
+				_reinf_unplace(index, uid)
+			else:
 				_reinf_toggle_unit(index, uid))
 	return cell
+
+
+## 灰贴图点一下：这一枚从图上收回，回到待放列表。
+func _reinf_unplace(index: int, uid: String) -> void:
+	if state == null:
+		return
+	var r: Dictionary = state.unplace_reinforcement_unit(index, uid)
+	if not bool(r.get("ok", false)):
+		_toast(str(r.get("reason", "收不回来")))
+		return
+	_reinf_sel.clear()
+	_reinf_sel_group = -1
+	_reinf_hexes = []
+	state.reinforcement_choices = state.reinforcement_groups_for(state.active_side)
+	_reinf_sig = ""
+	_refresh()
 
 
 ## 选中的单位只属于一组：换组或换页就清空。
@@ -3789,7 +3802,6 @@ func _track_reinf() -> Dictionary:
 		if units.is_empty():
 			continue
 		var d: Dictionary = out.get(t, {})
-		d[side] = int(d.get(side, 0)) + units.size()
 		var key_u := side + "_units"
 		var arr: Array = d.get(key_u, [])
 		for u in units:
@@ -3799,13 +3811,6 @@ func _track_reinf() -> Dictionary:
 			if uid != "" and not arr.has(uid):
 				arr.append(uid)
 		d[key_u] = arr
-		var part := "%s %d" % [str(r.get("formation", "")), units.size()]
-		var areas := "/".join(r.get("areas", []))
-		if areas != "":
-			part += " → " + areas
-		var key := side + "_txt"
-		var prev := str(d.get(key, ""))
-		d[key] = part if prev == "" else prev + "\n　" + part
 		out[t] = d
 	# 1.7 重建回场的单位按它回来的回合挂到轨道上，和援军一起看。
 	if state.profile != null:
@@ -3825,7 +3830,6 @@ func _track_reinf() -> Dictionary:
 				if not arr.has(uid):
 					arr.append(uid)
 				d[key_u] = arr
-				d[side] = int(d.get(side, 0)) + 1
 				out[t] = d
 	return out
 
