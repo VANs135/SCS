@@ -3529,9 +3529,18 @@ func _on_panel_unit(uid: String) -> void:
 				barrage_picked.pop_front()
 		_refresh()
 		return
+	# 战斗阶段点面板只换“看哪一枚”：堆叠全员都参战，增减在指派窗里做。
+	var all: Array = stack_all if not stack_all.is_empty() else selected_units.duplicate()
+	if state != null and state.phase == GameState.Phase.COMBAT:
+		if not all.has(uid):
+			return
+		selected_unit = uid
+		board.selected_unit = uid
+		board.queue_redraw()
+		_refresh()
+		return
 	# 堆叠窗里点算子 = 从选中里拿掉，再点一次加回来。拿掉的单位在窗里贴图变灰，
 	# 这一阶段也不再参与移动/突击/战斗；最后一枚不让拿掉，否则这格没法操作。
-	var all: Array = stack_all if not stack_all.is_empty() else selected_units.duplicate()
 	if not all.has(uid):
 		return
 	if not selected_units.has(uid):
@@ -3909,6 +3918,7 @@ func _toggle_combat_stack(hx: String, additive := false) -> void:
 		for uid in _own_ids(state.hex_units(str(stack))):
 			union.append(uid)
 	selected_units = union
+	stack_all = union.duplicate()
 	selected_unit = _primary_unit(union, selected_unit)
 	stack_expanded = selected_stacks.size() == 1
 	board.selected_hex = selected_hex
