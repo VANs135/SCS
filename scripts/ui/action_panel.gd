@@ -368,7 +368,7 @@ func _rebuild() -> void:
 		# 这一步只是"圈了哪几处堆叠"，还没点敌格：标题别写成指派窗，
 		# 一处堆叠一行，A/B/C 与点开后的指派窗组号对得上。
 		_header("堆叠", "STACK · %d 处" % stack_groups)
-		_count_row("总战力 %.0f" % _stack_power(), "%d 处" % stack_groups)
+		_count_row("总战力 %.0f" % _stack_power(), "%d 单位" % selected_units.size())
 		_stack_split_rows()
 		reset_size()
 		return
