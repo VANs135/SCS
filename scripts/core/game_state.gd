@@ -83,6 +83,9 @@ var seed_value: int = 0             # the seed this game actually uses (0 before
 var entry_areas: Dictionary = {}     # "A" -> {side, anchors, hexes}
 var pending_reinforcements: Array = []  # batches that could not enter yet
 var due_reinforcements: Array = []      # scenario batches sorted by turn, index cursor
+## 最近一次入场（给 UI 提示用）：{side, count, formation, areas, turn}。
+var last_reinforcement: Dictionary = {}
+var reinforcement_seq: int = 0          # 每次有单位进场 +1，UI 用它判断要不要提示
 
 ## Initial setup (SCS Set Up Notes). The printed `w/i N` groups are a player
 ## choice, not an auto-placement: every counter is picked by double-clicking its
@@ -1671,6 +1674,83 @@ func _auto_skip_reinforcement() -> void:
 
 
 # ---------------------------------------------------------------- reinforcements
+var _ooa_cache: Array = []
+var _ooa_cache_base := ""
+var _ooa_usage: Dictionary = {}
+
+
+## 本剧本这一方从第几回合起走 OOA（印表口径，见 ooa.json 的 usage）；
+## 0 = 这个剧本不用 OOA（例如 5.9–5.12 是剧本自带增援表）。
+func ooa_turn_from(side: String) -> int:
+	if _ooa_cache_base != profile.data_dir or _ooa_cache.is_empty():
+		ooa_reinforcement_batches()
+	var u: Dictionary = _ooa_usage.get(str(scenario.get("scenarioId", "")), {})
+	if not u.has(side):
+		return 0
+	return int(u.get(side, 0))
+
+
+## INS 这类作品把地面增援写在 OOA 表（`data/works/<work>/ooa.json`）里，
+## 剧本顶层 `reinforcements` 只是一段文字。按印表转成批次。
+func ooa_reinforcement_batches() -> Array:
+	if _ooa_cache_base == profile.data_dir and not _ooa_cache.is_empty():
+		return _ooa_cache.duplicate(true)
+	_ooa_cache_base = profile.data_dir
+	_ooa_cache = []
+	var data = _read_json(profile.data_dir + "ooa.json")
+	if not (data is Dictionary):
+		return []
+	_ooa_usage = data.get("usage", {})
+	for side in ["allied", "german"]:
+		for row in data.get(side, []):
+			if not (row is Dictionary):
+				continue
+			var batch := {
+				"turn": int(row.get("turn", 1)),
+				"side": side,
+				"formation": "",
+				"axis": "ooa",
+				"units": [],
+				"areas": [],
+				"hexes": [],
+			}
+			var labels: Array = []
+			for f in row.get("formations", []):
+				if not (f is Dictionary):
+					continue
+				if str(f.get("formation", "")) != "":
+					labels.append(str(f.get("formation", "")))
+				for r in f.get("unit_refs", []):
+					if not (r is Dictionary) or str(r.get("status", "")) != "ok":
+						continue
+					var ref := str(r.get("ref", ""))
+					if ref == "" or not unit_defs.has(ref):
+						continue
+					batch["units"].append({"unitId": ref, "stepLoss": false})
+			batch["formation"] = "、".join(labels)
+			# 入场区印值可能是 "C or D"，也可能是 "w/i 2 A34.07"。
+			var entry := str(row.get("entry_area", "")).strip_edges()
+			if entry.begins_with("w/i"):
+				var parts := entry.split(" ", false)
+				var radius := 2
+				if parts.size() >= 3 and str(parts[1]).is_valid_int():
+					radius = int(parts[1])
+				var anchor := str(parts[parts.size() - 1])
+				if profile != null:
+					anchor = profile.normalize_hex(anchor, hexes)
+				for hx in hexes:
+					if HexGridScript.distance(hx, anchor) <= radius:
+						batch["hexes"].append(hx)
+				batch["hexes"].sort()
+			elif entry != "":
+				for letter in entry.split(" or ", false):
+					batch["areas"].append(str(letter).strip_edges())
+			if (batch["units"] as Array).is_empty():
+				continue
+			_ooa_cache.append(batch)
+	return _ooa_cache.duplicate(true)
+
+
 func _prepare_reinforcements() -> void:
 	due_reinforcements.clear()
 	pending_reinforcements.clear()
@@ -1681,6 +1761,13 @@ func _prepare_reinforcements() -> void:
 		if int(batch.get("turn", 1)) < first:
 			continue
 		due_reinforcements.append(batch)
+	if not due_reinforcements.any(func(b): return not (b.get("units", []) as Array).is_empty()):
+		# 剧本没写批次（INS 只给一句 "Use the Order of Arrival"）→ 拆 OOA。
+		for batch in ooa_reinforcement_batches():
+			var from := ooa_turn_from(str(batch.get("side", "")))
+			if from <= 0 or int(batch.get("turn", 1)) < maxi(first, from):
+				continue
+			due_reinforcements.append(batch)
 	due_reinforcements.sort_custom(func(a, b): return int(a.get("turn", 1)) < int(b.get("turn", 1)))
 
 
@@ -1689,6 +1776,8 @@ func _prepare_reinforcements() -> void:
 func place_due_reinforcements(side: String) -> int:
 	var placed := 0
 	var still_due: Array = []
+	var labels: Array = []
+	var area_labels: Array = []
 	for batch in due_reinforcements:
 		if str(batch.get("side", "")) != side or int(batch.get("turn", 1)) > turn:
 			still_due.append(batch)
@@ -1698,11 +1787,12 @@ func place_due_reinforcements(side: String) -> int:
 		var area_ids: Array = batch.get("areas", []).duplicate()
 		if area_ids.is_empty() and str(batch.get("entry_area", "")) != "":
 			area_ids = [str(batch.get("entry_area", ""))]
+		var extra_hexes: Array = batch.get("hexes", []).duplicate()
 		for u in batch.get("units", []):
 			var uid := str(u.get("unitId", ""))
 			if uid == "" or not unit_defs.has(uid) or unit_state.has(uid):
 				continue
-			var hx := _entry_hex(str(batch.get("formation", "")), side, uid, area_ids)
+			var hx := _entry_hex(str(batch.get("formation", "")), side, uid, area_ids, extra_hexes)
 			if hx == "":
 				left.append(u)
 				continue
@@ -1712,6 +1802,11 @@ func place_due_reinforcements(side: String) -> int:
 		if not landed.is_empty():
 			_log("%s 增援到场：%s（%d 个单位）" % [
 				side_name(side), str(batch.get("formation", "")), landed.size()])
+			if str(batch.get("formation", "")) != "":
+				labels.append(str(batch.get("formation", "")))
+			for a in area_ids:
+				if not area_labels.has(str(a)):
+					area_labels.append(str(a))
 		if not left.is_empty():
 			var rest: Dictionary = batch.duplicate(true)
 			rest["units"] = left
@@ -1721,18 +1816,26 @@ func place_due_reinforcements(side: String) -> int:
 		func(b): return str(b.get("side", "")) == side and int(b.get("turn", 1)) <= turn)
 	if placed > 0:
 		invalidate_zoc()
+		reinforcement_seq += 1
+		last_reinforcement = {
+			"side": side, "count": placed, "turn": turn,
+			"formations": labels, "areas": area_labels,
+		}
 	if not pending_reinforcements.is_empty():
 		_log("%s 有 %d 批增援未能入场（入场区满或不通）" % [side_name(side), pending_reinforcements.size()])
 	return placed
 
 
-func _entry_hex(formation: String, side: String, uid: String, areas: Array) -> String:
+func _entry_hex(formation: String, side: String, uid: String, areas: Array, extra_hexes: Array = []) -> String:
 	var pool: Array = []
 	for letter in areas:
 		var area: Dictionary = entry_areas.get(str(letter), {})
 		for hx in area.get("hexes", []):
 			if hexes.has(hx) and not pool.has(hx):
 				pool.append(hx)
+	for hx in extra_hexes:
+		if hexes.has(hx) and not pool.has(hx):
+			pool.append(hx)
 	if pool.is_empty():
 		return _find_entry_hex(side, uid)
 	pool.sort_custom(func(a, b): return stack_count(a, side) < stack_count(b, side))
@@ -1744,7 +1847,14 @@ func _entry_hex(formation: String, side: String, uid: String, areas: Array) -> S
 		if terrain_mp_for(uid, hx) >= INF:
 			continue
 		return hx
-	# The printed area is full; spill to the nearest hex of the same map edge.
+	# 5.0a 增援放置时可以超堆叠（该阶段内必须拆开）：入场区满了也照样进。
+	for hx in pool:
+		if not enemy_units_at(hx, side).is_empty():
+			continue
+		if terrain_mp_for(uid, hx) >= INF:
+			continue
+		return hx
+	# The printed area is blocked; spill to the nearest hex of the same map edge.
 	return _find_entry_hex(side, uid)
 
 
@@ -3006,7 +3116,29 @@ func _find_entry_hex(side: String, uid: String) -> String:
 		if terrain_mp_for(uid, hx) >= INF:
 			continue
 		return hx
+	# 5.0c：入场格被敌方封死时，沿地图边缘在 10 格内另找一格。
+	for hx in pool:
+		for cand in hexes:
+			if _map_edge_hex(cand) and HexGridScript.distance(cand, hx) <= 10:
+				if not enemy_units_at(cand, side).is_empty():
+					continue
+				if terrain_mp_for(uid, cand) >= INF:
+					continue
+				return cand
 	return ""
+
+
+func _map_edge_hex(hx: String) -> bool:
+	if not hexes.has(hx):
+		return false
+	var h: Dictionary = hexes[hx]
+	if not bool(h.get("on_map", true)):
+		return false
+	var count := 0
+	for nb in HexGridScript.neighbors(hx):
+		if hexes.has(nb):
+			count += 1
+	return count < 6
 
 
 func retreat_group(ids: Array, from_hx: String, steps: int, kind: String = "defense") -> void:

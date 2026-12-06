@@ -1404,6 +1404,19 @@ func _toast(text_value: String) -> void:
 	toast_timer.start()
 
 
+## 3.3 / 5.x：OOA 的地面增援在本方增援阶段自动进场，随手提示一下落哪。
+func _reinf_text() -> String:
+	var r: Dictionary = state.last_reinforcement
+	if r.is_empty():
+		return ""
+	var who := state.side_name(str(r.get("side", "")))
+	var areas: Array = r.get("areas", [])
+	var text_value := "%s 增援到场 %d 个" % [who, int(r.get("count", 0))]
+	if not areas.is_empty():
+		text_value += " → %s 区" % "/".join(areas)
+	return text_value
+
+
 func _tool_button(text_value: String, width: float) -> Button:
 	var b := Button.new()
 	b.text = text_value
@@ -2373,8 +2386,11 @@ func _confirm_setup_side() -> void:
 	selected_units.clear()
 	selected_unit = ""
 	var side := str(state.setup_side)
+	var rseq := state.reinforcement_seq
 	state.setup_confirm_side()
-	if not state.setup_active:
+	if state.reinforcement_seq != rseq:
+		_toast(_reinf_text())
+	elif not state.setup_active:
 		_toast("初设完成，进入第 %d 回合" % state.turn)
 	else:
 		_toast("%s初设已确认，轮到%s" % [state.side_name(side), state.side_name(state.setup_side)])
@@ -2733,7 +2749,10 @@ func _on_action(action: String) -> void:
 			return
 		_end_mode()
 		var before_side := state.active_side
+		var rseq := state.reinforcement_seq
 		state.end_phase()
+		if state.reinforcement_seq != rseq:
+			_toast(_reinf_text())
 		if state.game_over:
 			_show_game_over()
 		elif _is_solo() and state.active_side != before_side:
@@ -2792,7 +2811,10 @@ func _ai_turn() -> void:
 		guard += 1
 		var r: Dictionary = ai.step()
 		if not bool(r.get("acted", false)):
+			var rseq := state.reinforcement_seq
 			state.end_phase()
+			if state.reinforcement_seq != rseq:
+				_toast(_reinf_text())
 		_refresh()
 		if ai_delay > 0.0:
 			await get_tree().create_timer(ai_delay).timeout
