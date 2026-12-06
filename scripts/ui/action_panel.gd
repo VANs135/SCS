@@ -303,8 +303,11 @@ func _row_style(selected: bool) -> StyleBoxFlat:
 
 ## 堆叠卡里只放算子图面：攻防移都印在算子上了，不再另写文字行。
 ## 选中单位在算子右上角打一枚金色 ✓，跟指派窗一致。
-func _unit_row(uid: String, selected: bool, disabled: bool = false, dim := true) -> void:
-	_ensure_inset()
+func _unit_row(uid: String, selected: bool, disabled: bool = false, dim := true,
+		into: GridContainer = null) -> void:
+	if into == null:
+		_ensure_inset()
+		into = rows_box
 	var b := PanelContainer.new()
 	b.name = "行"
 	b.add_theme_stylebox_override("panel", _row_style(selected))
@@ -321,7 +324,7 @@ func _unit_row(uid: String, selected: bool, disabled: bool = false, dim := true)
 		b.gui_input.connect(func(e):
 			if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT and e.pressed:
 				unit_pressed.emit(uid))
-	rows_box.add_child(b)
+	into.add_child(b)
 	var tex := _counter_texture(uid)
 	if tex != null:
 		var pic := TextureRect.new()
@@ -362,8 +365,13 @@ func _rebuild() -> void:
 	if state != null and selected_units.size() > 0:
 		side_name = state.side_name(state.unit_side(str(selected_units[0])))
 	if stack_groups > 1:
-		_header("指派进攻单位", "ASSIGN ATTACKING UNITS · %d 处堆叠" % stack_groups)
-		_count_row("总战力 %.0f" % _stack_power(), "已选 %d/%d" % [stack_groups, stack_groups])
+		# 这一步只是"圈了哪几处堆叠"，还没点敌格：标题别写成指派窗，
+		# 一处堆叠一行，A/B/C 与点开后的指派窗组号对得上。
+		_header("堆叠", "STACK · %d 处" % stack_groups)
+		_count_row("总战力 %.0f" % _stack_power(), "%d 处" % stack_groups)
+		_stack_split_rows()
+		reset_size()
+		return
 	elif state != null and state.setup_active:
 		_header("初设堆叠", "SETUP STACK · %s · %s" % [selected_hex, side_name])
 		_count_row("战力 %.0f" % _stack_power(), "%d 单位" % selected_units.size())
@@ -374,6 +382,35 @@ func _rebuild() -> void:
 		var is_sel: bool = active_units.has(str(uid))
 		_unit_row(uid, is_sel, false)
 	reset_size()
+
+
+## 多堆叠：一处堆叠一行（左侧组号 + 这堆的算子），不把几处混排成一条。
+func _stack_split_rows() -> void:
+	var order: Array = []
+	var by_hex := {}
+	for uid in selected_units:
+		var hx := str(state.unit_state.get(str(uid), {}).get("hex", ""))
+		if not by_hex.has(hx):
+			by_hex[hx] = []
+			order.append(hx)
+		by_hex[hx].append(str(uid))
+	var letters := "ABCDEFGH"
+	for i in order.size():
+		var tag := str(letters[i]) if i < letters.length() else str(i + 1)
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 3)
+		body.add_child(row)
+		var lead := _label(tag, 8, C_AMBER)
+		lead.custom_minimum_size = Vector2(9, 0)
+		lead.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		row.add_child(lead)
+		var grid := GridContainer.new()
+		grid.columns = 4
+		grid.add_theme_constant_override("h_separation", 2)
+		grid.add_theme_constant_override("v_separation", 2)
+		row.add_child(grid)
+		for uid in by_hex[order[i]]:
+			_unit_row(str(uid), active_units.has(str(uid)), false, true, grid)
 
 
 func _rebuild_barrage() -> void:

@@ -150,8 +150,12 @@ func _run() -> void:
 		app._toggle_combat_stack(str(pair[1]), true)
 		check("additive click adds a second stack", app.selected_stacks.size(), 2)
 		check("board rings both stacks", app.board.selected_hexes.size(), 2)
-		# 多堆叠的候选是各处候选的并集：只有一处相邻的敌格也能点开指派窗。
-		check("targets union the picked stacks", app._combat_targets.size() >= single_targets.size(), true)
+		# 多堆叠的候选是交集：两处都能打的敌格才留，配不上的一个都不亮。
+		check("targets stay inside the first stack's list",
+			app._combat_targets.size() <= single_targets.size(), true)
+		for hx in app._combat_targets:
+			check("a shared target is attackable from both stacks",
+				not app._attackers_from_stacks(hx).is_empty(), true)
 		check("common hex survives", app._combat_targets.has(common), true)
 		var attackers: Array = app._attackers_from_stacks(common)
 		check("attackers come from the picked stacks only", attackers.size() > 0, true)

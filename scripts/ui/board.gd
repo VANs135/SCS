@@ -24,6 +24,8 @@ var selection_color := Color(1.0, 0.82, 0.25)
 const MOVE_RANGE_FILL := Color(0.36, 0.80, 0.40, 0.20)
 const MOVE_SELECT_COLOR := Color(0.62, 0.92, 0.36, 0.95)
 var highlights: Dictionary = {}  # hex -> Color
+## 战斗阶段可打的敌格：单独存一份，环压在算子之上，带守军的格子也能一眼看出。
+var combat_hexes: Array = []
 ## INS 2.1: DZ/LZ 标记（格 -> {kind, sel, image}），以及选中标记的历史格提示。
 var dz_marks: Dictionary = {}
 var dz_ghost := ""
@@ -175,12 +177,15 @@ func focus_hex(hx: String) -> void:
 
 
 func set_highlights(d: Dictionary) -> void:
-	highlights = d
+	# 拷贝一份：clear_selection 会就地 clear 这个字典，若与调用方共享引用，
+	# 调用方后填的高亮会被一起清掉（战斗目标格点完就不亮）。
+	highlights = d.duplicate()
 	queue_redraw()
 
 
 func clear_selection_highlights() -> void:
 	highlights.clear()
+	combat_hexes.clear()
 	range_hexes.clear()
 	overrun_hexes.clear()
 	exploit_hexes.clear()
@@ -198,6 +203,7 @@ func clear_selection() -> void:
 	target_hex = ""
 	mode = "normal"
 	highlights.clear()
+	combat_hexes.clear()
 	setup_hexes.clear()
 	range_hexes.clear()
 	overrun_hexes.clear()
@@ -949,6 +955,17 @@ func _draw() -> void:
 		var hs2 = state.hexes[selected_hex]
 		var cs2 := map_to_screen(Vector2(float(hs2["cx"]), float(hs2["cy"])))
 		draw_polyline(HexGrid.hex_polyline(cs2, r), selection_color, 2.4, true)
+
+	# 战斗阶段可打的敌格：填充 + 环都压在算子之上，带守军的格子也能一眼看出。
+	for hx in combat_hexes:
+		var hh2 = state.hexes.get(hx, {})
+		if hh2.is_empty():
+			continue
+		var ch2 := map_to_screen(Vector2(float(hh2["cx"]), float(hh2["cy"])))
+		if not view_rect.has_point(ch2):
+			continue
+		draw_colored_polygon(HexGrid.hex_corners(ch2, r * 0.97), Color(0.96, 0.40, 0.18, 0.16))
+		draw_polyline(HexGrid.hex_polyline(ch2, r * 0.99), Color(0.98, 0.45, 0.18, 0.95), 2.6, true)
 
 	# 行进中的算子：沿剩余路径滑动，原格不再画它。
 	if march_uid != "" and not march_path.is_empty():

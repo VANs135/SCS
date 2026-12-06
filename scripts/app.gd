@@ -3743,6 +3743,7 @@ func _update_action_context() -> void:
 	if state == null or selected_unit == "" \
 			or state.unit_side(selected_unit) != state.active_side:
 		board.set_highlights({})
+		board.combat_hexes = []
 		board.overrun_hexes = []
 		return
 	var highlights := {}
@@ -3757,6 +3758,7 @@ func _update_action_context() -> void:
 		# 手上这枚自己走不了：不拿堆里别人的范围冒充它，也不进移动态。
 		if (f.get("dist", {}) as Dictionary).is_empty():
 			board.set_highlights(highlights)
+			board.combat_hexes = []
 			board.overrun_hexes = []
 			return
 		# 范围只按手上这一枚铺：真要点到整堆一起走，_walk_to 会先试整堆，
@@ -3794,7 +3796,7 @@ func _update_action_context() -> void:
 				if atk.is_empty():
 					continue
 				_combat_targets.append(hx)
-				highlights[hx] = Color(0.80, 0.24, 0.14, 0.50)
+				highlights[hx] = Color(0.96, 0.40, 0.18, 0.45)
 		else:
 			for uid in _selected_ids():
 				for hx in state.combat_targets_for(uid):
@@ -3807,8 +3809,9 @@ func _update_action_context() -> void:
 					if state.preview_combat(hx, atk_single).is_empty():
 						continue
 					_combat_targets.append(hx)
-					highlights[hx] = Color(0.80, 0.24, 0.14, 0.50)
+					highlights[hx] = Color(0.96, 0.40, 0.18, 0.45)
 		mode = "combat"
+	board.combat_hexes = _combat_targets.duplicate() if mode == "combat" else []
 	board.set_highlights(highlights)
 	board.mode = mode
 	board.overrun_hexes = _overrun_targets.duplicate()
@@ -3939,19 +3942,22 @@ func _toggle_combat_stack(hx: String, additive := true) -> void:
 	_refresh()
 
 
-## 与所有选中堆叠共同相邻、且驻有敌军的目标格。
-## 多堆叠一起选时，任一处堆叠相邻的敌格都算候选；点开后只有真正相邻、
-## 能打的那几枚进参战名单，不相邻的堆叠不参加这次战斗。
+## 所有选中堆叠都能进攻的敌格（交集）。点一处堆叠先亮它能打的敌格；再点第二处，
+## 只留两处都能打的那些——共同进攻不了就一个都不亮，玩家一眼能看出这两堆配不上。
+## 参战名单仍只取真正相邻、能打的那几枚。
 func _combat_targets_for_stacks() -> Array:
 	var out: Array = []
 	if selected_stacks.is_empty():
 		return out
-	for stack in selected_stacks:
-		for nb in HexGrid.neighbors(str(stack)):
-			if out.has(nb):
-				continue
-			if state.enemy_units_at(nb, state.active_side).is_empty():
-				continue
+	for nb in HexGrid.neighbors(str(selected_stacks[0])):
+		if state.enemy_units_at(nb, state.active_side).is_empty():
+			continue
+		var shared := true
+		for stack in selected_stacks:
+			if _stack_attackers(str(stack), nb).is_empty():
+				shared = false
+				break
+		if shared:
 			out.append(nb)
 	return out
 
@@ -4261,26 +4267,20 @@ func _assign_group_row(letter: String, uids: Array) -> void:
 	bar.color = Color(0.878, 0.698, 0.353)
 	bar.custom_minimum_size = Vector2(2, 0)
 	row.add_child(bar)
-	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 2)
-	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.add_child(col)
-	var head := HBoxContainer.new()
-	head.add_theme_constant_override("separation", 4)
-	col.add_child(head)
-	head.add_child(_label(letter, 9, Color(0.62, 0.66, 0.72)))
-	var gap := Control.new()
-	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	head.add_child(gap)
+	var tag := VBoxContainer.new()
+	tag.add_theme_constant_override("separation", 0)
+	tag.custom_minimum_size = Vector2(20, 0)
+	row.add_child(tag)
+	tag.add_child(_label(letter, 9, Color(0.62, 0.66, 0.72)))
 	var picked := 0
 	for uid in uids:
 		if _assign_ids.has(str(uid)):
 			picked += 1
-	head.add_child(_label("%d/%d" % [picked, uids.size()], 8, Color(0.95, 0.78, 0.40)))
+	tag.add_child(_label("%d/%d" % [picked, uids.size()], 8, Color(0.95, 0.78, 0.40)))
 	var cells := HBoxContainer.new()
 	cells.add_theme_constant_override("separation", 2)
-	col.add_child(cells)
+	cells.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(cells)
 	for uid in uids:
 		cells.add_child(_assign_cell(str(uid)))
 
