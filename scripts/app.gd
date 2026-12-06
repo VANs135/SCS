@@ -77,8 +77,13 @@ var reinf_window: PanelContainer
 var reinf_list: VBoxContainer
 var reinf_tabs: HBoxContainer
 var reinf_title: Label
+var reinf_hint: Label
 var _reinf_sig := ""
 var _reinf_tab := ""
+## 窗口里选中的算子与所属那组（选中后盘面高亮可入场格）。
+var _reinf_sel: Array = []
+var _reinf_sel_group := -1
+var _reinf_hexes: Array = []
 var counters: Dictionary = {}
 var _air_sig := ""
 var _air_open := true
@@ -1115,8 +1120,13 @@ func _build_reinf_window() -> void:
 	reinf_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	reinf_list.add_theme_constant_override("separation", 3)
 	scroll.add_child(reinf_list)
+	reinf_hint = Label.new()
+	reinf_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	reinf_hint.add_theme_font_size_override("font_size", 8)
+	reinf_hint.add_theme_color_override("font_color", Color(0.74, 0.70, 0.60))
+	box.add_child(reinf_hint)
 	var foot := Button.new()
-	foot.text = "全部入场"
+	foot.text = "确认"
 	foot.focus_mode = Control.FOCUS_NONE
 	foot.add_theme_font_size_override("font_size", 8)
 	foot.add_theme_color_override("font_color", Color(0.94, 0.92, 0.86))
@@ -1127,6 +1137,9 @@ func _build_reinf_window() -> void:
 	foot.pressed.connect(func():
 		if state == null:
 			return
+		_reinf_sel.clear()
+		_reinf_sel_group = -1
+		_reinf_hexes = []
 		var rseq := state.reinforcement_seq
 		state.finish_reinforcement_decisions()
 		if state.reinforcement_seq != rseq:
@@ -1153,7 +1166,7 @@ func _refresh_reinf_window() -> void:
 		return
 	if _reinf_tab == "" or not pages.any(func(p): return str(p.get("key", "")) == _reinf_tab):
 		_reinf_tab = str(pages[0].get("key", ""))
-	var sig := "%d|%s" % [state.turn, _reinf_tab]
+	var sig := "%d|%s|%s" % [state.turn, _reinf_tab, str(_reinf_sel)]
 	for p in pages:
 		sig += "|%s#%d" % [str(p.get("key", "")), (p.get("items", []) as Array).size()]
 		for c in p.get("items", []):
@@ -1182,6 +1195,9 @@ func _refresh_reinf_window() -> void:
 		tb.add_theme_color_override("font_color",
 			Color(1.0, 0.90, 0.62) if active else Color(0.80, 0.77, 0.68))
 		tb.pressed.connect(func():
+			if _reinf_tab != key:
+				_reinf_sel.clear()
+				_reinf_sel_group = -1
 			_reinf_tab = key
 			_reinf_sig = ""
 			_refresh())
@@ -1209,7 +1225,8 @@ func _refresh_reinf_window() -> void:
 		reinf_list.add_child(grid)
 		var batch: Dictionary = state.due_reinforcements[idx] if idx < state.due_reinforcements.size() else {}
 		for u in batch.get("units", []):
-			grid.add_child(_reinf_counter(str(u.get("unitId", ""))))
+			var uid := str(u.get("unitId", ""))
+			grid.add_child(_reinf_counter(uid, idx, _reinf_sel_group == idx and _reinf_sel.has(uid)))
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 3)
 		reinf_list.add_child(row)
@@ -1230,12 +1247,20 @@ func _refresh_reinf_window() -> void:
 		if not ccw.is_empty():
 			b2.pressed.connect(func(): _reinf_decide(idx, "ccw"))
 		row.add_child(b2)
+	reinf_hint.text = "已选 %d / %d" % [_reinf_sel.size(), _reinf_page_total(items)] if not _reinf_sel.is_empty() else ""
 	# 窗口高度跟着这一页的组数走，不留大片空白。
-	var need := 92.0
+	var need := 104.0
 	for c in items:
 		var rows := int(ceil(float(c.get("count", 0)) / 6.0))
 		need += 12.0 + float(rows) * 45.0 + 24.0 + 4.0
-	reinf_window.size = Vector2(306, clampf(need, 150.0, 330.0))
+	reinf_window.size = Vector2(306, clampf(need, 162.0, 340.0))
+
+
+func _reinf_page_total(items: Array) -> int:
+	var n := 0
+	for c in items:
+		n += int(c.get("count", 0))
+	return n
 
 
 ## 按入场区归并待决策的组（同一区可能有好几组，整页一起显示）。
@@ -1252,13 +1277,18 @@ func _reinf_pages() -> Array:
 	return out
 
 
-## 页内算子图面：只显示，不接点击（决定靠下面的按钮）。
-func _reinf_counter(uid: String) -> Control:
+## 页内算子图面：点一下选中/取消，选中后盘面高亮这一组的入场格。
+func _reinf_counter(uid: String, index: int, selected: bool) -> Control:
 	var cell := PanelContainer.new()
 	cell.custom_minimum_size = Vector2(42, 42)
 	cell.mouse_filter = Control.MOUSE_FILTER_STOP
-	cell.add_theme_stylebox_override("panel", _style(
-		Color(0.11, 0.10, 0.08, 1.0), Color(0.30, 0.25, 0.15, 1.0), 4))
+	var sb := _style(
+		Color(0.26, 0.20, 0.10, 1.0) if selected else Color(0.11, 0.10, 0.08, 1.0),
+		Color(1.0, 0.78, 0.28, 1.0) if selected else Color(0.30, 0.25, 0.15, 1.0), 4)
+	if selected:
+		for side in ["left", "right", "top", "bottom"]:
+			sb.set("border_width_" + side, 3)
+	cell.add_theme_stylebox_override("panel", sb)
 	var d: Dictionary = state.unit_defs.get(uid, {})
 	var tex := _counter_texture(uid)
 	if tex != null:
@@ -1275,7 +1305,49 @@ func _reinf_counter(uid: String) -> Control:
 		l.add_theme_font_size_override("font_size", 7)
 		cell.add_child(l)
 	cell.tooltip_text = str(d.get("nameZh", d.get("name", uid)))
+	cell.gui_input.connect(func(ev: InputEvent):
+		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
+			_reinf_toggle_unit(index, uid))
 	return cell
+
+
+## 选中的单位只属于一组：换组或换页就清空。
+func _reinf_toggle_unit(index: int, uid: String) -> void:
+	if _reinf_sel_group != index:
+		_reinf_sel.clear()
+		_reinf_sel_group = index
+	if _reinf_sel.has(uid):
+		_reinf_sel.erase(uid)
+	else:
+		_reinf_sel.append(uid)
+	_reinf_hexes = state.reinforcement_entry_hexes(index) if not _reinf_sel.is_empty() else []
+	_reinf_sig = ""
+	_refresh()
+
+
+## 盘面点击：选中单位后点高亮格就落子（同一组可以分放该区多格）。
+func _on_reinf_pick_hex(hx: String) -> bool:
+	if _reinf_sel_group < 0 or _reinf_sel.is_empty():
+		return false
+	if not _reinf_hexes.has(hx):
+		_toast("点高亮格放置")
+		return true
+	var r: Dictionary = state.place_reinforcement_units(_reinf_sel_group, hx, _reinf_sel.duplicate())
+	if not bool(r.get("ok", false)):
+		_toast(str(r.get("reason", "放不下")))
+		return true
+	_reinf_sel.clear()
+	_reinf_sel_group = -1
+	_reinf_hexes = []
+	state.reinforcement_choices = state.reinforcement_groups_for(state.active_side)
+	if state.reinforcement_choices.is_empty():
+		state.finish_reinforcement_decisions()
+	_toast(_reinf_text())
+	_reinf_sig = ""
+	_refresh()
+	if _is_pve() and not state.game_over and state.active_side == ai_side:
+		_ai_turn()
+	return true
 
 
 func _reinf_button(text: String, bg: Color) -> Button:
@@ -1297,7 +1369,10 @@ func _reinf_decide(index: int, action: String) -> void:
 	var rseq := state.reinforcement_seq
 	if not state.resolve_reinforcement(index, action):
 		return
-	state.reinforcement_choices = state.reinforcement_choices_for(state.active_side)
+	_reinf_sel.clear()
+	_reinf_sel_group = -1
+	_reinf_hexes = []
+	state.reinforcement_choices = state.reinforcement_groups_for(state.active_side)
 	if state.reinforcement_choices.is_empty():
 		state.finish_reinforcement_decisions()
 	if state.reinforcement_seq != rseq:
@@ -2688,6 +2763,9 @@ func _on_hex_clicked(hx: String) -> void:
 	# 滑翔机待定落点期间，盘面只剩“点高亮格”这一种点击。
 	if _on_glider_adjust_hex(hx):
 		return
+	# 3.3：窗口里选好单位后，点盘面高亮格就是放入场格。
+	if _on_reinf_pick_hex(hx):
+		return
 	if _marching:
 		# 行进途中再点一格：这一段走完落位后接着走过去。
 		if hx != _march_dest and _reachable_all.has(hx):
@@ -3868,6 +3946,13 @@ func _refresh() -> void:
 		var dhx := state.airdrop_hex_for(str(state.drop_selected))
 		if dhx != "":
 			board.highlights[dhx] = Color(1.0, 0.70, 0.24, 0.38)
+	# 3.3：窗口里选了单位，盘面把这一组的入场格铺出来（一区多格全亮）。
+	if _reinf_sel_group >= 0 and not _reinf_sel.is_empty():
+		_reinf_hexes = state.reinforcement_entry_hexes(_reinf_sel_group)
+		for hx in _reinf_hexes:
+			board.highlights[hx] = Color(1.0, 0.82, 0.32, 0.26)
+	elif _reinf_sel.is_empty():
+		_reinf_hexes = []
 	# 2.1d 滑翔机修正：散落格 + 六邻格描圈，点哪落哪。
 	var pend: Dictionary = state.airdrop_pending()
 	if not pend.is_empty():

@@ -137,6 +137,82 @@ func _run() -> void:
 	check("点结束即全部入场", gs2.phase != gs2.Phase.REINFORCEMENT, true)
 	check("点结束后德军在场", _german_on_map(gs2) - base2 > 0, true)
 
+	# 玩家自己挑入场格：一区多格全给出来，选中后按格放。
+	var gs4 = _open("5.2")
+	var base4 := _german_on_map(gs4)
+	_german_turn(gs4)
+	var g: Dictionary = {}
+	for c in gs4.reinforcement_groups_for("german"):
+		if "/".join(c.get("areas", [])) == "J":
+			g = c
+	check("找到 J 区那组", not g.is_empty(), true)
+	var jx: Array = gs4.reinforcement_entry_hexes(int(g.get("index", -1)))
+	check("J 区四个入场格", jx.size(), 4)
+	check("J 区含 B25.1", jx.has("B.25.1"), true)
+	var jidx := int(g.get("index", -1))
+	var ids: Array = []
+	for u in gs4.due_reinforcements[jidx].get("units", []):
+		ids.append(str(u.get("unitId", "")))
+	check("J 区五个单位", ids.size(), 5)
+	check("不在本组的单位不能放", bool(gs4.can_place_reinforcement(
+		jidx, "B.25.1", "INS-9999").get("ok", true)), false)
+	check("不在入场区的格不能放", bool(gs4.can_place_reinforcement(
+		jidx, "A.1.1", ids[0]).get("ok", true)), false)
+	check("空选择不放", bool(gs4.place_reinforcement_units(jidx, "B.25.1", []).get("ok", true)), false)
+
+	# 先放两个到 B.25.1，另外三个换一格放：同区多格分开摆。
+	var two: Array = ids.slice(0, 2)
+	var r1: Dictionary = gs4.place_reinforcement_units(jidx, "B.25.1", two)
+	check("先放两个成功", bool(r1.get("ok", false)), true)
+	check("场上多了两个", _german_on_map(gs4) - base4, 2)
+	check("这组还剩三个", (gs4.due_reinforcements[jidx].get("units", []) as Array).size(), 3)
+	check("部分进场计数", int(gs4.due_reinforcements[jidx].get("entered", 0)), 2)
+	check("部分进场后不许再平移", gs4.resolve_reinforcement(jidx, "ccw"), false)
+	var mid: Dictionary = {}
+	for c in gs4.reinforcement_groups_for("german"):
+		if int(c.get("index", -1)) == jidx:
+			mid = c
+	check("部分进场的组仍在窗口里", not mid.is_empty(), true)
+	check("部分进场后不带平移选项", (mid.get("ccw", []) as Array).is_empty(), true)
+	var rest: Array = []
+	for u in gs4.due_reinforcements[jidx].get("units", []):
+		rest.append(str(u.get("unitId", "")))
+	var r2: Dictionary = gs4.place_reinforcement_units(jidx, "B.27.1", rest)
+	check("剩下的换一格也放得下", bool(r2.get("ok", false)), true)
+	check("整组放完就出队", (gs4.reinforcement_groups_for("german").filter(
+		func(c): return "/".join(c.get("areas", [])) == "J").size()), 0)
+
+	# B.25.1 上确认堆叠与格归属。
+	var at_25 := 0
+	for uid in gs4.unit_state:
+		if str(gs4.unit_state[uid].get("hex", "")) == "B.25.1" \
+				and str(gs4.unit_side(uid)) == "german":
+			at_25 += 1
+	check("B.25.1 落了两个", at_25, 2)
+
+	# 只放一半就点确认：剩下的当场补进同一格，阶段照常向前走。
+	var gs5 = _open("5.2")
+	var base5 := _german_on_map(gs5)
+	_german_turn(gs5)
+	var j5 := -1
+	for c in gs5.reinforcement_groups_for("german"):
+		if "/".join(c.get("areas", [])) == "J":
+			j5 = int(c.get("index", -1))
+	var ids5: Array = []
+	for u in gs5.due_reinforcements[j5].get("units", []):
+		ids5.append(str(u.get("unitId", "")))
+	gs5.place_reinforcement_units(j5, "B.31.1", ids5.slice(0, 1))
+	check("半放后仍在决策", gs5.reinforcement_hold_pending, true)
+	gs5.finish_reinforcement_decisions()
+	var j5_left := 0
+	for c in gs5.reinforcement_groups_for("german"):
+		if "/".join(c.get("areas", [])) == "J":
+			j5_left += 1
+	check("确认后 J 组清空", j5_left, 0)
+	check("确认后五个全到", _german_on_map(gs5) - base5 >= 5, true)
+	check("确认后阶段跳走", gs5.phase != gs5.Phase.REINFORCEMENT, true)
+	check("确认后没有外挂", gs5.held_reinforcement_marks().size(), 0)
+
 	# 罗斯托夫没有 3.3：默认实现不提供平移。
 	var gs3 = load("res://scripts/core/game_state.gd").new()
 	gs3.load_work("rostov-41", "2.1", 11)

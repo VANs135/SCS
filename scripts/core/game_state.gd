@@ -2090,6 +2090,9 @@ func _batch_shiftable(batch: Dictionary) -> bool:
 		return false
 	if int(batch.get("turn", 1)) > turn:
 		return false
+	# 已经有一部分进了场，这一组就只能整组进场（3.3 no cherry picking）。
+	if int(batch.get("entered", 0)) > 0:
+		return false
 	# 印表直接点到具体格的组没有「区」可移。
 	if not (batch.get("hexes", []) as Array).is_empty():
 		return false
@@ -2098,30 +2101,127 @@ func _batch_shiftable(batch: Dictionary) -> bool:
 	return int(batch.get("shift", 0)) < profile.reinforcement_shift_max()
 
 
-## 本回合需要玩家决定的组（只列至少一个方向移得动的）。
-func reinforcement_choices_for(side: String) -> Array:
+func _batch_at(index: int) -> Dictionary:
+	if index < 0 or index >= due_reinforcements.size():
+		return {}
+	return due_reinforcements[index]
+
+
+## 本组可入场的格：入场区的全部格（一区多格时都算），加印表点名格。
+func reinforcement_entry_hexes(index: int) -> Array:
+	var b := _batch_at(index)
 	var out: Array = []
+	if b.is_empty():
+		return out
+	for letter in b.get("areas", []):
+		for hx in (entry_areas.get(str(letter), {}) as Dictionary).get("hexes", []):
+			if hexes.has(hx) and not out.has(hx):
+				out.append(hx)
+	for hx in b.get("hexes", []):
+		if hexes.has(hx) and not out.has(hx):
+			out.append(hx)
+	return out
+
+
+func can_place_reinforcement(index: int, hx: String, uid: String) -> Dictionary:
+	var b := _batch_at(index)
+	if b.is_empty():
+		return {"ok": false, "reason": "没有待入场的组"}
+	var in_group := false
+	for u in b.get("units", []):
+		if str(u.get("unitId", "")) == uid:
+			in_group = true
+			break
+	if not in_group:
+		return {"ok": false, "reason": "该单位不在这组"}
+	if not reinforcement_entry_hexes(index).has(hx):
+		return {"ok": false, "reason": "不在本组入场格"}
+	if not hexes.has(hx):
+		return {"ok": false, "reason": "格不在图上"}
+	if not enemy_units_at(hx, str(b.get("side", ""))).is_empty():
+		return {"ok": false, "reason": "格内有敌军"}
+	if terrain_mp_for(uid, hx) >= INF:
+		return {"ok": false, "reason": "地形不可通行"}
+	return {"ok": true, "reason": ""}
+
+
+## 玩家在窗口里选中单位、点地图格，就地放这几个（同一组可以分放该区多格）。
+func place_reinforcement_units(index: int, hx: String, uids: Array) -> Dictionary:
+	if uids.is_empty():
+		return {"ok": false, "reason": "先选单位", "placed": 0}
+	var b := _batch_at(index)
+	if b.is_empty():
+		return {"ok": false, "reason": "没有待入场的组", "placed": 0}
+	for uid in uids:
+		var chk := can_place_reinforcement(index, hx, str(uid))
+		if not bool(chk.get("ok", false)):
+			return {"ok": false, "reason": str(chk.get("reason", "")), "placed": 0}
+	var side := str(b.get("side", ""))
+	for uid in uids:
+		var step := false
+		for u in b.get("units", []):
+			if str(u.get("unitId", "")) == str(uid):
+				step = bool(u.get("stepLoss", false))
+				break
+		_place_unit(str(uid), hx, step)
+	var keep: Array = []
+	for u in b.get("units", []):
+		if not uids.has(str(u.get("unitId", ""))):
+			keep.append(u)
+	b["units"] = keep
+	b["entered"] = int(b.get("entered", 0)) + uids.size()
+	due_reinforcements[index] = b
+	invalidate_zoc()
+	_record_placed(side, uids.size(), [str(b.get("formation", ""))],
+		b.get("areas", []), [hx])
+	if keep.is_empty():
+		due_reinforcements.remove_at(index)
+		_log("%s 增援到位：%s（%d 个单位全部入场）" % [
+			side_name(side), str(b.get("formation", "")), uids.size()])
+	return {"ok": true, "reason": "", "placed": uids.size()}
+
+
+## 本回合要玩家处理的德军增援组（含只进场了一部分的那些）。
+func reinforcement_groups_for(side: String) -> Array:
+	var out: Array = []
+	if profile == null or profile.reinforcement_shift_max() <= 0:
+		return out
 	for i in range(due_reinforcements.size()):
 		var b: Dictionary = due_reinforcements[i]
 		if str(b.get("side", "")) != side or int(b.get("turn", 1)) > turn:
 			continue
-		if not _batch_shiftable(b):
+		if (b.get("units", []) as Array).is_empty():
 			continue
+		var shiftable := _batch_shiftable(b)
 		var areas: Array = b.get("areas", [])
-		# 3.3：一旦移过，只能沿同方向继续移，不能回头也不能原地不动。
 		var dir := str(b.get("dir", ""))
-		var cw := shift_areas(areas, 1) if dir == "" or dir == "cw" else []
-		var ccw := shift_areas(areas, -1) if dir == "" or dir == "ccw" else []
-		if cw.is_empty() and ccw.is_empty():
-			continue
+		var cw: Array = []
+		var ccw: Array = []
+		if shiftable:
+			cw = shift_areas(areas, 1) if dir == "" or dir == "cw" else []
+			ccw = shift_areas(areas, -1) if dir == "" or dir == "ccw" else []
 		out.append({
 			"index": i,
 			"formation": str(b.get("formation", "")),
 			"count": (b.get("units", []) as Array).size(),
 			"areas": areas.duplicate(),
 			"shift": int(b.get("shift", 0)),
+			"entered": int(b.get("entered", 0)),
+			"shiftable": shiftable,
 			"cw": cw, "ccw": ccw,
 		})
+	return out
+
+
+## 本回合需要玩家决定的组（只列至少一个方向移得动的）。
+func reinforcement_choices_for(side: String) -> Array:
+	var out: Array = []
+	for g in reinforcement_groups_for(side):
+		if not bool(g.get("shiftable", false)):
+			continue
+		if (g.get("cw", []) as Array).is_empty() and (g.get("ccw", []) as Array).is_empty():
+			continue
+		out.append(g)
 	return out
 
 
@@ -2197,10 +2297,12 @@ func _open_reinforcement() -> void:
 	reinforcement_choices.clear()
 	reinforcement_hold_pending = false
 	if profile != null and profile.reinforcement_shift_max() > 0:
-		reinforcement_choices = reinforcement_choices_for(active_side)
-		if not reinforcement_choices.is_empty():
+		# 有能移区的组才停下来问；窗口里连移不动的一起列出，好让玩家自己挑入场格。
+		var movable := reinforcement_choices_for(active_side)
+		if not movable.is_empty():
+			reinforcement_choices = reinforcement_groups_for(active_side)
 			reinforcement_hold_pending = true
-			_log("3.3：%s 有 %d 组增援可选择延迟入场" % [
+			_log("3.3：%s 有 %d 组增援待入场" % [
 				side_name(active_side), reinforcement_choices.size()])
 			return
 	place_due_reinforcements(active_side)
