@@ -123,6 +123,8 @@ var dialog_body: RichTextLabel
 var dialog_ok: Button
 var _dialog_exits := false
 var _last_phase := -1
+## 上一次算过移动范围/战斗目标的阶段：换阶段就把旧范围作废。
+var _last_ctx_phase := -1
 
 ## 战斗/炮击结果走盘面上方的小卡片，不再开整屏模态框。
 var result_card: PanelContainer
@@ -3457,6 +3459,11 @@ func _select_barrage_target(hx: String) -> void:
 	_movement_targets.clear()
 	_combat_targets.clear()
 	_overrun_targets.clear()
+	_reachable_all.clear()
+	_reach_field = {}
+	_reach_sig = {}
+	board.range_hexes.clear()
+	board.mode = "normal"
 	board.selected_hex = ""
 	board.selected_units.clear()
 	board.selected_unit = ""
@@ -3691,18 +3698,32 @@ func _update_action_context() -> void:
 		return
 	var highlights := {}
 	if state.phase == GameState.Phase.MOVEMENT or state.phase == GameState.Phase.EXPLOITATION:
-		var ids := _selected_ids()
 		var origin := str(state.unit_state.get(selected_unit, {}).get("hex", ""))
+		# 只有「这一阶段真能走」的单位才参与范围：MA 0、MP 花完、
+		# 进击阶段不带 Exploit 条 / 起始 EZOC / DG 的都不算。
+		var movers: Array = []
+		var fields := {}
+		for u in _selected_ids():
+			var uu := str(u)
+			if state.unit_side(uu) != state.active_side:
+				continue
+			var f: Dictionary = state.walk_field(uu)
+			if (f.get("dist", {}) as Dictionary).is_empty():
+				continue
+			movers.append(uu)
+			fields[uu] = f
+		# 手上这枚自己走不了：不拿堆里别人的范围冒充它，也不进移动态。
+		if not movers.has(selected_unit):
+			board.set_highlights(highlights)
+			board.overrun_hexes = []
+			return
 		var reach: Dictionary
-		if ids.size() > 1:
-			reach = state.reachable_stack(ids)
-			_reach_field = {}
-			_reach_sig = {}
+		if movers.size() > 1:
+			reach = state.reachable_stack(movers)
 		else:
-			var field: Dictionary = state.walk_field(selected_unit)
-			_reach_field = field
-			_reach_sig = _field_sig(selected_unit, origin)
-			reach = field.get("dist", {})
+			reach = (fields[selected_unit].get("dist", {}) as Dictionary).duplicate()
+		_reach_field = fields[selected_unit]
+		_reach_sig = _field_sig(selected_unit, origin)
 		_reachable_all = reach.duplicate()
 		board.range_hexes = reach.duplicate()
 		# 整片可达范围只铺淡绿，不再给相邻格叠色或画黄色外框；选中环也转绿，
@@ -4401,7 +4422,13 @@ func _phase_chip_text() -> String:
 ## Phase entry side effects that do not come from a click: the supply phase is
 ## the only one where the player just reads the trace, so show it for them.
 func _ensure_phase_view() -> void:
-	if state == null or state.phase == _last_phase:
+	if state == null:
+		return
+	# 一换阶段就把上一条移动范围作废：范围只属于能走的阶段。
+	if state.phase != _last_ctx_phase:
+		_last_ctx_phase = state.phase
+		_update_action_context()
+	if state.phase == _last_phase:
 		return
 	_last_phase = state.phase
 	if state.phase == GameState.Phase.SUPPLY and not show_supply:
@@ -5517,6 +5544,13 @@ func _peek_stack(hx: String) -> void:
 	selected_unit = _primary_unit(selected_units, "")
 	stack_expanded = selected_units.size() > 1
 	selected_stacks.clear()
+	# 看别的堆叠只是看：不带着上一条移动范围过来。
+	_reachable_all.clear()
+	_reach_field = {}
+	_reach_sig = {}
+	_movement_targets.clear()
+	board.range_hexes.clear()
+	board.mode = "normal"
 	board.selected_hex = hx
 	board.selected_units = selected_units.duplicate()
 	board.selected_unit = selected_unit
