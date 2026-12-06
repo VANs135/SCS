@@ -1414,7 +1414,24 @@ func _reinf_text() -> String:
 	var text_value := "%s 增援到场 %d 个" % [who, int(r.get("count", 0))]
 	if not areas.is_empty():
 		text_value += " → %s 区" % "/".join(areas)
+	else:
+		var hexes: Array = r.get("hexes", [])
+		if hexes.size() == 1:
+			text_value += " → %s" % _hex_short(str(hexes[0]))
+		elif hexes.size() > 1:
+			text_value += " → %d 处入场" % hexes.size()
 	return text_value
+
+
+## `E_Bot.36.17` → `E36.17`，跟印表写法一致。
+func _hex_short(hx: String) -> String:
+	var s := hx.replace("_Top.", ".").replace("_Bot.", ".")
+	var at := s.find(".")
+	if at <= 0:
+		return s
+	var panel := s.substr(0, at)
+	var rest := s.substr(at + 1)
+	return "%s%s" % [panel, rest]
 
 
 func _tool_button(text_value: String, width: float) -> Button:

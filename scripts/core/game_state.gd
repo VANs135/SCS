@@ -1771,14 +1771,181 @@ func _prepare_reinforcements() -> void:
 		if int(batch.get("turn", 1)) < first:
 			continue
 		due_reinforcements.append(batch)
-	if not due_reinforcements.any(func(b): return not (b.get("units", []) as Array).is_empty()):
-		# 剧本没写批次（INS 只给一句 "Use the Order of Arrival"）→ 拆 OOA。
+	var has_own := due_reinforcements.any(
+		func(b): return not (b.get("units", []) as Array).is_empty())
+	if not has_own:
+		# 5.1–5.4：剧本顶层只有一句 "Use the Order of Arrival"，地面增援在 OOA。
+		var used_ooa := false
 		for batch in ooa_reinforcement_batches():
 			var from := ooa_turn_from(str(batch.get("side", "")))
 			if from <= 0 or int(batch.get("turn", 1)) < maxi(first, from):
 				continue
 			due_reinforcements.append(batch)
+			used_ooa = true
+		if not used_ooa:
+			# 5.5–5.12：剧本自带增援表（reinforcementTable）逐回合到场。
+			for batch in table_reinforcement_batches():
+				if int(batch.get("turn", 1)) < first:
+					continue
+				due_reinforcements.append(batch)
 	due_reinforcements.sort_custom(func(a, b): return int(a.get("turn", 1)) < int(b.get("turn", 1)))
+
+
+# ---------------------------------------------------------------- scenario tables
+var _table_cache: Array = []
+var _table_cache_base := ""
+var _table_cache_sid := ""
+var _table_loaded := false
+
+
+## 5.5–5.12 的增援写在剧本自己的 `reinforcementTable`（含 `unit_refs`）。
+## 这批表是印刷表格的抽取结果，混着三种不该进地面增援的行：
+## 空降到达行（落点是 DZ 格）、Off-map 行、Withdraw 行；这里按行/按算子滤掉。
+func table_reinforcement_batches() -> Array:
+	if profile == null:
+		return []
+	var sid := str(scenario.get("scenarioId", ""))
+	if _table_loaded and _table_cache_base == profile.data_dir and _table_cache_sid == sid:
+		return _table_cache.duplicate(true)
+	_table_loaded = true
+	_table_cache_base = profile.data_dir
+	_table_cache_sid = sid
+	_table_cache = []
+	var rt = scenario.get("reinforcementTable", {})
+	if not (rt is Dictionary) or not bool(rt.get("has_table", false)):
+		return []
+	# 有 DZ 空降的剧本，伞兵/机降算子走空降排程，不能又在增援阶段落到格心。
+	# 按 airdrop.json 判断而不是看运行态：初设前 `_prepare_airdrop()` 还没跑，
+	# 这里缓存下来会漏掉过滤。
+	var air_active := _scenario_has_airdrop()
+	for pair in [["allies", "allied"], ["germans", "german"]]:
+		var key := str(pair[0])
+		var side := str(pair[1])
+		for row in rt.get(key, []):
+			if not (row is Dictionary):
+				continue
+			var entry := str(row.get("entry_area", "")).strip_edges()
+			if entry.to_lower().contains("off-map") or entry.to_lower().contains("off map"):
+				continue
+			if entry.to_lower().contains("withdraw"):
+				continue
+			var parsed := _reinforcement_entry(entry)
+			for group in row.get("groups", []):
+				if not (group is Dictionary):
+					continue
+				var label := str(group.get("formation", ""))
+				var split := _split_entry_prefix(label)
+				var group_entry := str(split.get("entry", ""))
+				var units: Array = []
+				for r in group.get("unit_refs", []):
+					if not (r is Dictionary) or str(r.get("status", "")) != "ok":
+						continue
+					var ref := str(r.get("ref", ""))
+					if ref == "" or not unit_defs.has(ref):
+						continue
+					# 抽取时按数字猜出来的映射（basis=numeric-expand）经常指到别的单位，
+					# 只要阵营对不上就直接丢，宁可少一个也不要放错边。
+					if str(unit_defs[ref].get("side", "")) != side:
+						continue
+					var mode := str(unit_defs[ref].get("airborne_mode", ""))
+					if air_active and (mode == "parachute" or mode == "airlanding"):
+						continue
+					units.append({"unitId": ref, "stepLoss": false})
+				if units.is_empty():
+					continue
+				var batch := {
+					"turn": int(row.get("turn", 1)),
+					"side": side,
+					"formation": str(split.get("name", label)),
+					"axis": "table",
+					"units": units,
+					"areas": [],
+					"hexes": [],
+				}
+				var use: Dictionary = _reinforcement_entry(group_entry) if group_entry != "" else parsed
+				batch["areas"] = (use.get("areas", []) as Array).duplicate()
+				batch["hexes"] = (use.get("hexes", []) as Array).duplicate()
+				_table_cache.append(batch)
+	return _table_cache.duplicate(true)
+
+
+## 本剧本在 airdrop.json 里有没有空降条目（planned/historical/choice 都算）。
+func _scenario_has_airdrop() -> bool:
+	if not airdrop.is_empty():
+		return true
+	if profile == null:
+		return false
+	var path := str(profile.data_dir) + "airdrop.json"
+	if not FileAccess.file_exists(path):
+		return false
+	var data = _read_json(path)
+	if not (data is Dictionary):
+		return false
+	var entry = (data.get("scenarios", {}) as Dictionary).get(str(scenario.get("scenarioId", "")), null)
+	if not (entry is Dictionary):
+		return false
+	var mode := str(entry.get("mode", "none"))
+	return mode == "planned" or mode == "historical" or mode == "choice"
+
+
+## 印表入场写法：单字母入场区（"C or D"）；具体格（"A42.11" / "L, D10.18, or D7.18"）；
+## 半径（"w/i 2 A34.07"）。解析不出来的一律留空，放置时退回按边找格。
+func _reinforcement_entry(text: String) -> Dictionary:
+	var out := {"areas": [], "hexes": []}
+	var t := text.strip_edges()
+	if t == "":
+		return out
+	if t.begins_with("w/i"):
+		var parts := t.split(" ", false)
+		var radius := 2
+		if parts.size() >= 3 and str(parts[1]).is_valid_int():
+			radius = int(parts[1])
+		var anchor := str(parts[parts.size() - 1])
+		anchor = profile.normalize_hex(anchor, hexes)
+		for hx in hexes:
+			if HexGridScript.distance(hx, anchor) <= radius:
+				out["hexes"].append(hx)
+		out["hexes"].sort()
+		return out
+	for raw in t.replace(" or ", ",").replace(" OR ", ",").split(",", false):
+		var tok := str(raw).strip_edges().trim_suffix(".").strip_edges()
+		if tok.length() == 1 and "ABCDEFGHIJKL".contains(tok):
+			out["areas"].append(tok)
+		elif tok.length() >= 4 and tok.contains("."):
+			var hx := profile.normalize_hex(tok, hexes)
+			if hx != "" and hexes.has(hx) and not (out["hexes"] as Array).has(hx):
+				out["hexes"].append(hx)
+	return out
+
+
+## 印刷表换行时把入场区并进了编成名（"L, D10.18, or D7.18 107 Pz Bde"）。
+## 拆出前面的入场串，剩下的才是编成名。
+func _split_entry_prefix(label: String) -> Dictionary:
+	var words := label.split(" ", false)
+	var prefix: Array = []
+	var consumed := 0
+	for w in words:
+		var tok := str(w).strip_edges().trim_suffix(",").trim_suffix(".").strip_edges()
+		var is_area := tok.length() == 1 and "ABCDEFGHIJKL".contains(tok)
+		var is_hex := tok.length() >= 4 and tok.contains(".") and not tok.contains("_")
+		if tok != "or" and not is_area and not is_hex:
+			break
+		if tok != "or":
+			prefix.append(tok)
+		consumed += 1
+	if prefix.size() < 2 or prefix.size() >= words.size():
+		return {"entry": "", "name": label}
+	var rest := ""
+	var pos := 0
+	for i in range(consumed):
+		var at := label.find(str(words[i]), pos)
+		if at < 0:
+			return {"entry": "", "name": label}
+		pos = at + str(words[i]).length()
+	rest = label.substr(pos).strip_edges()
+	if rest == "":
+		return {"entry": "", "name": label}
+	return {"entry": ",".join(prefix), "name": rest}
 
 
 ## Place every batch due this turn for `side`. Batches that do not fit stay in
@@ -1788,12 +1955,14 @@ func place_due_reinforcements(side: String) -> int:
 	var still_due: Array = []
 	var labels: Array = []
 	var area_labels: Array = []
+	var hex_labels: Array = []
 	for batch in due_reinforcements:
 		if str(batch.get("side", "")) != side or int(batch.get("turn", 1)) > turn:
 			still_due.append(batch)
 			continue
 		var left: Array = []
 		var landed: Array = []
+		var first_hex := ""
 		var area_ids: Array = batch.get("areas", []).duplicate()
 		if area_ids.is_empty() and str(batch.get("entry_area", "")) != "":
 			area_ids = [str(batch.get("entry_area", ""))]
@@ -1808,6 +1977,8 @@ func place_due_reinforcements(side: String) -> int:
 				continue
 			_place_unit(uid, hx, bool(u.get("stepLoss", false)))
 			landed.append(uid)
+			if first_hex == "":
+				first_hex = hx
 			placed += 1
 		if not landed.is_empty():
 			_log("%s 增援到场：%s（%d 个单位）" % [
@@ -1817,6 +1988,8 @@ func place_due_reinforcements(side: String) -> int:
 			for a in area_ids:
 				if not area_labels.has(str(a)):
 					area_labels.append(str(a))
+			if first_hex != "" and not hex_labels.has(first_hex):
+				hex_labels.append(first_hex)
 		if not left.is_empty():
 			var rest: Dictionary = batch.duplicate(true)
 			rest["units"] = left
@@ -1829,7 +2002,7 @@ func place_due_reinforcements(side: String) -> int:
 		reinforcement_seq += 1
 		last_reinforcement = {
 			"side": side, "count": placed, "turn": turn,
-			"formations": labels, "areas": area_labels,
+			"formations": labels, "areas": area_labels, "hexes": hex_labels,
 		}
 	if not pending_reinforcements.is_empty():
 		_log("%s 有 %d 批增援未能入场（入场区满或不通）" % [side_name(side), pending_reinforcements.size()])
