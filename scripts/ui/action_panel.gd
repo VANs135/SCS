@@ -282,11 +282,13 @@ func _ensure_inset() -> void:
 
 func _row_style(selected: bool) -> StyleBoxFlat:
 	var s := StyleBoxFlat.new()
-	s.bg_color = Color(0.11, 0.16, 0.21, 0.98) if selected else Color(0.043, 0.071, 0.098, 0.95)
-	s.border_width_left = 1
-	s.border_width_right = 1
-	s.border_width_top = 1
-	s.border_width_bottom = 1
+	s.bg_color = Color(0.16, 0.21, 0.26, 0.98) if selected else Color(0.043, 0.071, 0.098, 0.95)
+	# 选中只用高亮边框表示，不动贴图明暗。
+	var w := 2 if selected else 1
+	s.border_width_left = w
+	s.border_width_right = w
+	s.border_width_top = w
+	s.border_width_bottom = w
 	s.border_color = C_AMBER if selected else C_INSET_LINE
 	s.corner_radius_top_left = 3
 	s.corner_radius_top_right = 3
@@ -389,7 +391,8 @@ func _rebuild_barrage() -> void:
 		body.add_child(_label("没有可用的炮兵", 9, C_RED))
 	else:
 		for uid in barrage_candidates:
-			_unit_row(uid, barrage_picked.has(uid), false)
+			# 候选池里都是本回合还能开火的炮：只用高亮边框标选中，不压暗。
+			_unit_row(uid, barrage_picked.has(uid), false, false)
 	_fire_button(not barrage_picked.is_empty())
 	reset_size()
 

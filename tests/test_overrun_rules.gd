@@ -97,6 +97,27 @@ func _init() -> void:
 		check("an empty pick never advances", s2.hex_units(hole_b).is_empty(), true)
 	else:
 		print("SKIP no two axis counters with holes")
+	# 10.0：炮兵不提供攻击力，不参战，也不随推进（INS 专规明写）。
+	if first != "":
+		var arty := ""
+		for uid in s2.unit_state:
+			if s2.unit_side(uid) == "axis" and s2.is_alive(uid) and s2.is_artillery(uid):
+				arty = str(uid)
+				break
+		var hole_c := ""
+		for nb in HexGrid.neighbors(str(s2.unit_state[first]["hex"])):
+			if s2.hexes.has(nb) and s2.hex_units(nb).is_empty():
+				hole_c = str(nb)
+				break
+		if arty != "" and hole_c != "":
+			var stay2 := str(s2.unit_state[first]["hex"])
+			s2.unit_state[arty]["hex"] = stay2
+			s2.invalidate_zoc()
+			s2.advance_after_combat(hole_c, [arty])
+			check("artillery never advances", s2.unit_state[arty]["hex"], stay2)
+			check("artillery pick leaves the hole empty", s2.hex_units(hole_c).is_empty(), true)
+		else:
+			print("SKIP no artillery / hole for advance test")
 	if fails == 0:
 		print("ALL OVERRUN TESTS PASS")
 		quit(0)

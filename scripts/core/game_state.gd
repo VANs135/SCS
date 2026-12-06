@@ -3931,6 +3931,10 @@ func advance_after_combat(target_hx: String, attacker_ids: Array, retreat_steps:
 	for uid in attacker_ids:
 		if not is_alive(uid):
 			continue
+		# 炮兵攻击力为 0，不参与战斗，也不随推进（INS 专规：artillery cannot
+		# tag along in attacks or advance after combat）。
+		if is_artillery(uid):
+			continue
 		if HexGridScript.distance(str(unit_state[uid]["hex"]), target_hx) == 1:
 			candidates.append(uid)
 	if candidates.is_empty():

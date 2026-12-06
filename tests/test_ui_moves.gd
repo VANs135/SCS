@@ -260,6 +260,29 @@ func _run() -> void:
 				texty += 1
 	check("stack tiles carry no text rows", texty, 0)
 
+	# ---- 炮击候选池：候选池里都是还能开火的炮，不压暗；选中只加高亮边框。
+	app.panel.barrage_target = "46.07"
+	app.panel.barrage_candidates = ["C001"]
+	app.panel.barrage_picked = []
+	app.panel._rebuild()
+	var cand_rows: Array = app.panel.unit_rows()
+	check("barrage candidates are listed", cand_rows.size(), 1)
+	if cand_rows.size() == 1:
+		check("unpicked candidate is not dimmed",
+			cand_rows[0].modulate.is_equal_approx(Color.WHITE), true)
+	app.panel.barrage_picked = ["C001"]
+	app.panel._rebuild()
+	var picked_rows: Array = app.panel.unit_rows()
+	if picked_rows.size() == 1:
+		var sb: StyleBoxFlat = picked_rows[0].get_theme_stylebox("panel")
+		check("picked candidate carries a 2px border", sb.border_width_left, 2)
+		check("picked candidate is not dimmed",
+			picked_rows[0].modulate.is_equal_approx(Color.WHITE), true)
+	app.panel.barrage_target = ""
+	app.panel.barrage_candidates = []
+	app.panel.barrage_picked = []
+	app.panel._rebuild()
+
 	# ---- 网格：缓存用地图坐标，拖动后不能和算子分家
 	var first_hex := str(st.hexes.keys()[0])
 	var c0 := Vector2(float(st.hexes[first_hex]["cx"]), float(st.hexes[first_hex]["cy"]))
