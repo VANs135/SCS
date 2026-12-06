@@ -1353,7 +1353,8 @@ func _open_track_window(turn_no: int, data: Dictionary) -> void:
 		if ids.is_empty():
 			continue
 		var flow := HFlowContainer.new()
-		flow.custom_minimum_size = Vector2(400, 0)
+		# 9 枚一行（42 + 3 × 8 = 402），行数才和下面的高度估算对得上。
+		flow.custom_minimum_size = Vector2(405, 0)
 		flow.add_theme_constant_override("h_separation", 3)
 		flow.add_theme_constant_override("v_separation", 3)
 		track_body.add_child(flow)
@@ -1407,7 +1408,7 @@ func _refresh_reinf_window() -> void:
 				reinf_list.remove_child(c)
 				c.queue_free()
 		reinf_hint.text = ""
-		reinf_window.size = Vector2(232, 104)
+		reinf_window.size = Vector2(306, 104)
 		_reinf_sig = ""
 		return
 	if _reinf_tab == "" or not pages.any(func(p): return str(p.get("key", "")) == _reinf_tab):
@@ -1596,6 +1597,9 @@ func _reinf_toggle_unit(index: int, uid: String) -> void:
 	else:
 		_reinf_sel.append(uid)
 	_reinf_hexes = state.reinforcement_place_hexes(index, _reinf_sel) if not _reinf_sel.is_empty() else []
+	if not _reinf_sel.is_empty() and _reinf_hexes.is_empty():
+		# 多选时取交集：地形不同就可能一个共同落格都没有，直接说清楚。
+		_toast("这几枚没有共同的落格" if _reinf_sel.size() > 1 else "这一枚在入场区没有落格")
 	_reinf_sig = ""
 	_refresh()
 
@@ -1605,9 +1609,9 @@ func _reinf_toggle_unit(index: int, uid: String) -> void:
 func _on_reinf_pick_hex(hx: String) -> bool:
 	if not reinf_window.visible:
 		return false
+	# 没选算子时盘面照常可用（点开堆叠看编成），别把查看也吃掉。
 	if _reinf_sel_group < 0 or _reinf_sel.is_empty():
-		_toast("先点算子，再点地图格")
-		return true
+		return false
 	if not _reinf_hexes.has(hx):
 		_toast("点高亮格放置")
 		return true
