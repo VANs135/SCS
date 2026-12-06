@@ -3025,6 +3025,10 @@ func move_unit(uid: String, to_hx: String, dist: Dictionary = {}) -> bool:
 	var st = unit_state[uid]
 	var cost: float = reach[to_hx]
 	var crossed_ferry := edge_kind(str(st["hex"]), to_hx).to_lower().contains("ferry")
+	# 1.3c: a side also controls every hex it moved through, not only the stop.
+	var path: Array = path_from(_walk_field(uid), to_hx)
+	for i in range(1, path.size() - 1):
+		set_control(str(path[i]), unit_side(uid))
 	st["hex"] = to_hx
 	if crossed_ferry:
 		st["mp_spent"] = effective_ma(uid)  # INS 1.14: no move after a Ferry
@@ -3768,6 +3772,24 @@ func retreat_destinations(ids: Array, from_hx: String, steps: int) -> Array:
 	return out
 
 
+## TEC "P = Prohibited": the only further-out neighbours are behind a hexside
+## the unit may not cross, so the retreat is forced through it and the unit dies.
+func _forced_through_prohibited(cur: String, origin: String, uid: String) -> bool:
+	var base := HexGridScript.distance(cur, origin)
+	for nb in HexGridScript.neighbors(cur):
+		if not hexes.has(nb):
+			continue
+		if HexGridScript.distance(nb, origin) <= base:
+			continue
+		if not enemy_units_at(nb, unit_side(uid)).is_empty():
+			continue
+		if terrain_mp_for(uid, nb) >= INF:
+			continue
+		if edge_cost(cur, nb) >= INF:
+			return true
+	return false
+
+
 func _retreat_one(uid: String, from_hx: String, steps: int, hits = null, dest: String = "") -> void:
 	var cur := str(unit_state[uid]["hex"])
 	var combat_origin := from_hx
@@ -3797,6 +3819,11 @@ func _retreat_one(uid: String, from_hx: String, steps: int, hits = null, dest: S
 				best_score = score
 				best = nb
 		if best == "":
+			# TEC "P": a unit forced to retreat through a prohibited hexside is
+			# destroyed, not merely unable to retreat.
+			if _forced_through_prohibited(cur, combat_origin, uid):
+				eliminate_unit(uid)
+				return
 			if hits == null:
 				apply_loss([uid], 1, "defense")
 			else:

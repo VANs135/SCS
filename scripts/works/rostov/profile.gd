@@ -387,10 +387,14 @@ func compute_vp(state) -> Dictionary:
 		var detail := str(loss.get("detail", ""))
 		if detail != "":
 			details.append(detail)
-	var west := soviet_west_vp_penalty(state) if bool(state.game_over) else 0
-	if west > 0:
-		vp -= west
-		details.append("苏军滞留 Krinka/Mius 河西 -%d" % west)
+	# 2.1: -1 per supplied Soviet west of the rivers; 2.2: a flat -1 if any.
+	if bool(state.game_over):
+		var west_n := soviet_west_vp_penalty(state)
+		var west_model := str(state.scenario.get("victory", {}).get("westPenalty", "perUnit"))
+		var west := west_n if west_model == "perUnit" else (1 if west_n > 0 else 0)
+		if west > 0:
+			vp -= west
+			details.append("苏军滞留 Krinka/Mius 河西 -%d" % west)
 	return {"vp": vp, "details": details}
 
 

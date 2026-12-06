@@ -322,5 +322,50 @@ func _run() -> void:
 	check("R7 bites at game end", int(fin["vp"]), -west_n)
 	check("R7 shows in the details", "Krinka/Mius" in " ".join(fin["details"]), true)
 
+	# ---------------------------------------------------------------- 2.2 west penalty
+	var gv2 = load("res://scripts/core/game_state.gd").new()
+	check("2.2 loads", gv2.load_work("rostov-41", "2.2"), true)
+	gv2.game_over = true
+	var vp2: Dictionary = gv2.compute_vp()
+	check("2.2 charges a flat -1 whatever the pocket holds",
+		int(vp2["vp"]), -1)
+	gv2.game_over = false
+
+	# ---------------------------------------------------------------- 1.3c move through
+	var gm = load("res://scripts/core/game_state.gd").new()
+	gm.load_work("rostov-41", "2.1")
+	var muid := _first_unit(gm, "axis")
+	var mfrom := str(gm.unit_state[muid]["hex"])
+	var mfield: Dictionary = gm.walk_field(muid)
+	var mdist: Dictionary = mfield.get("dist", {})
+	var mto := ""
+	var mmid := ""
+	for hx in mdist:
+		if not is_equal_approx(float(mdist[hx]), 2.0):
+			continue
+		var mp: Array = gm.path_from(mfield, str(hx))
+		if mp.size() == 3 and str(mp[0]) == mfrom:
+			mto = str(hx)
+			mmid = str(mp[1])
+			break
+	check("1.3c finds a two-hex move", mto != "", true)
+	if mto != "":
+		gm.control[mmid] = "soviet"
+		gm.entered["axis"].erase(mmid)
+		check("1.3c start not yet controlled", gm.control_of(mmid), "soviet")
+		gm.move_unit(muid, mto)
+		check("1.3c moved through hex becomes controlled", gm.control_of(mmid), "axis")
+		check("1.3c moved through hex counts as entered",
+			gm.entered["axis"].has(mmid), true)
+
+	# ---------------------------------------------------------------- TEC "P" retreat
+	var gp = load("res://scripts/core/game_state.gd").new()
+	gp.load_work("rostov-41", "2.1")
+	var puid := _first_unit(gp, "axis")
+	gp.unit_state[puid]["hex"] = "29.02"
+	gp.retreat_unit(puid, "29.01", 1)
+	check("TEC P destroys a unit forced to retreat across a major river",
+		gp.is_alive(puid), false)
+
 	print("ALL ROSTOV SPECIAL TESTS PASS" if fails == 0 else "%d FAILURES" % fails)
 	quit()

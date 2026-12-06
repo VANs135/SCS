@@ -869,6 +869,7 @@
     "entryOnly": true
    }
   ],
+  "westPenalty": "any",
   "thresholds": [
    {
     "max": 4,
