@@ -72,11 +72,13 @@ var air_title: Label
 var air_points_label: Label
 var air_tabs: HBoxContainer
 var air_open_button: Button
-## INS 3.3: 德军增援入场区平移（入场 / 顺一区 / 逆一区）。
+## 3.3: 德军增援入场区平移（入场 / 顺一区 / 逆一区）。按入场区分页，页内是算子图面。
 var reinf_window: PanelContainer
 var reinf_list: VBoxContainer
+var reinf_tabs: HBoxContainer
 var reinf_title: Label
 var _reinf_sig := ""
+var _reinf_tab := ""
 var counters: Dictionary = {}
 var _air_sig := ""
 var _air_open := true
@@ -1102,6 +1104,9 @@ func _build_reinf_window() -> void:
 	close.add_theme_font_size_override("font_size", 10)
 	close.pressed.connect(func(): reinf_window.visible = false)
 	head.add_child(close)
+	reinf_tabs = HBoxContainer.new()
+	reinf_tabs.add_theme_constant_override("separation", 3)
+	box.add_child(reinf_tabs)
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -1132,7 +1137,7 @@ func _build_reinf_window() -> void:
 	box.add_child(foot)
 
 
-## 3.3 决策窗：只在轮到人类、且确有可平移的组时出现。
+## 3.3 决策窗：只在轮到人类、且确有可平移的组时出现。按入场区分页。
 func _refresh_reinf_window() -> void:
 	var on := state != null and state.reinforcement_hold_pending \
 		and not state.game_over and not state.setup_active and not state.dz_active \
@@ -1143,25 +1148,68 @@ func _refresh_reinf_window() -> void:
 	if not on:
 		return
 	reinf_title.text = "%s 增援 · 第 %d 回合" % [state.side_name(state.active_side), state.turn]
-	var choices: Array = state.reinforcement_choices
-	var sig := "%d|%d" % [state.turn, choices.size()]
-	for c in choices:
-		sig += "|%s%s" % [str(c.get("formation", "")), str(c.get("areas", []))]
+	var pages := _reinf_pages()
+	if pages.is_empty():
+		return
+	if _reinf_tab == "" or not pages.any(func(p): return str(p.get("key", "")) == _reinf_tab):
+		_reinf_tab = str(pages[0].get("key", ""))
+	var sig := "%d|%s" % [state.turn, _reinf_tab]
+	for p in pages:
+		sig += "|%s#%d" % [str(p.get("key", "")), (p.get("items", []) as Array).size()]
+		for c in p.get("items", []):
+			sig += "*%s%s%s%d" % [str(c.get("formation", "")), str(c.get("areas", [])),
+				str(c.get("cw", [])) + str(c.get("ccw", [])), int(c.get("count", 0))]
 	if sig == _reinf_sig:
 		return
 	_reinf_sig = sig
+	for c in reinf_tabs.get_children():
+		reinf_tabs.remove_child(c)
+		c.queue_free()
+	for p in pages:
+		var key := str(p.get("key", ""))
+		var tb := Button.new()
+		tb.text = key
+		tb.tooltip_text = "%s 区 · %d 组" % [key, (p.get("items", []) as Array).size()]
+		tb.focus_mode = Control.FOCUS_NONE
+		tb.add_theme_font_size_override("font_size", 9)
+		tb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var active := key == _reinf_tab
+		tb.add_theme_stylebox_override("normal", _style(
+			Color(0.22, 0.20, 0.14, 1.0) if active else Color(0.11, 0.10, 0.08, 1.0),
+			Color(0.85, 0.70, 0.34, 1.0) if active else Color(0.26, 0.23, 0.16, 1.0), 4))
+		tb.add_theme_stylebox_override("hover", _style(
+			Color(0.26, 0.22, 0.13, 1.0), Color(0.65, 0.52, 0.26, 1.0), 4))
+		tb.add_theme_color_override("font_color",
+			Color(1.0, 0.90, 0.62) if active else Color(0.80, 0.77, 0.68))
+		tb.pressed.connect(func():
+			_reinf_tab = key
+			_reinf_sig = ""
+			_refresh())
+		reinf_tabs.add_child(tb)
+
 	for c in reinf_list.get_children():
 		reinf_list.remove_child(c)
 		c.queue_free()
-	for i in range(choices.size()):
-		var c: Dictionary = choices[i]
-		var idx := int(c.get("index", i))
+	var items: Array = []
+	for p in pages:
+		if str(p.get("key", "")) == _reinf_tab:
+			items = p.get("items", [])
+			break
+	for c in items:
+		var idx := int(c.get("index", 0))
 		var head := Label.new()
-		head.text = "%s · %s 区 · %d 个" % [str(c.get("formation", "")),
-			"/".join(c.get("areas", [])), int(c.get("count", 0))]
+		head.text = "%s · %d 个" % [str(c.get("formation", "")), int(c.get("count", 0))]
 		head.add_theme_font_size_override("font_size", 8)
 		head.add_theme_color_override("font_color", Color(0.93, 0.88, 0.74))
 		reinf_list.add_child(head)
+		var grid := GridContainer.new()
+		grid.columns = 6
+		grid.add_theme_constant_override("h_separation", 3)
+		grid.add_theme_constant_override("v_separation", 3)
+		reinf_list.add_child(grid)
+		var batch: Dictionary = state.due_reinforcements[idx] if idx < state.due_reinforcements.size() else {}
+		for u in batch.get("units", []):
+			grid.add_child(_reinf_counter(str(u.get("unitId", ""))))
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 3)
 		reinf_list.add_child(row)
@@ -1170,18 +1218,64 @@ func _refresh_reinf_window() -> void:
 		row.add_child(enter)
 		var cw: Array = c.get("cw", [])
 		var ccw: Array = c.get("ccw", [])
-		var b1 := _reinf_button("顺 → %s" % "/".join(cw) if not cw.is_empty() else "顺 ✕",
+		var b1 := _reinf_button("顺 %s" % "/".join(cw) if not cw.is_empty() else "顺 —",
 			Color(0.22, 0.22, 0.26))
 		b1.disabled = cw.is_empty()
 		if not cw.is_empty():
 			b1.pressed.connect(func(): _reinf_decide(idx, "cw"))
 		row.add_child(b1)
-		var b2 := _reinf_button("逆 → %s" % "/".join(ccw) if not ccw.is_empty() else "逆 ✕",
+		var b2 := _reinf_button("逆 %s" % "/".join(ccw) if not ccw.is_empty() else "逆 —",
 			Color(0.22, 0.22, 0.26))
 		b2.disabled = ccw.is_empty()
 		if not ccw.is_empty():
 			b2.pressed.connect(func(): _reinf_decide(idx, "ccw"))
 		row.add_child(b2)
+	# 窗口高度跟着这一页的组数走，不留大片空白。
+	var need := 92.0
+	for c in items:
+		var rows := int(ceil(float(c.get("count", 0)) / 6.0))
+		need += 12.0 + float(rows) * 45.0 + 24.0 + 4.0
+	reinf_window.size = Vector2(306, clampf(need, 150.0, 330.0))
+
+
+## 按入场区归并待决策的组（同一区可能有好几组，整页一起显示）。
+func _reinf_pages() -> Array:
+	var out: Array = []
+	var index := {}
+	for c in state.reinforcement_choices:
+		var key := "/".join(c.get("areas", []))
+		if index.has(key):
+			(out[int(index[key])]["items"] as Array).append(c)
+			continue
+		index[key] = out.size()
+		out.append({"key": key, "items": [c]})
+	return out
+
+
+## 页内算子图面：只显示，不接点击（决定靠下面的按钮）。
+func _reinf_counter(uid: String) -> Control:
+	var cell := PanelContainer.new()
+	cell.custom_minimum_size = Vector2(42, 42)
+	cell.mouse_filter = Control.MOUSE_FILTER_STOP
+	cell.add_theme_stylebox_override("panel", _style(
+		Color(0.11, 0.10, 0.08, 1.0), Color(0.30, 0.25, 0.15, 1.0), 4))
+	var d: Dictionary = state.unit_defs.get(uid, {})
+	var tex := _counter_texture(uid)
+	if tex != null:
+		var tr := TextureRect.new()
+		tr.texture = tex
+		tr.custom_minimum_size = Vector2(38, 38)
+		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tr.stretch_mode = TextureRect.STRETCH_SCALE
+		tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		cell.add_child(tr)
+	else:
+		var l := Label.new()
+		l.text = uid
+		l.add_theme_font_size_override("font_size", 7)
+		cell.add_child(l)
+	cell.tooltip_text = str(d.get("nameZh", d.get("name", uid)))
+	return cell
 
 
 func _reinf_button(text: String, bg: Color) -> Button:
