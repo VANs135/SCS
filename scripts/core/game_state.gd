@@ -79,6 +79,9 @@ var barrage = null                  # WorkBarrageSystem; work special rules
 var overrun_targets: Dictionary = {}  # hex -> true this phase
 var overrun_stacks: Dictionary = {}   # stack key -> true this phase
 var rng := RandomNumberGenerator.new()
+## 1.11 的空袭额度骰：单独一条骰流，免得在增援阶段掷骰把移动/炮击的
+## 既有骰序整体推后（重放与测试都按主骰流对齐）。
+var air_rng := RandomNumberGenerator.new()
 var seed_value: int = 0             # the seed this game actually uses (0 before load)
 var entry_areas: Dictionary = {}     # "A" -> {side, anchors, hexes}
 ## 入场区字母沿地图边缘的顺序（印图 A→L 顺时针），3.3 平移按它走。
@@ -133,6 +136,18 @@ var _supply_cache: Dictionary = {}
 var state_revision: int = 0
 ## 炮兵弹药池：pool key -> 点数；-1 = 无限。作品层在 initial_ammo() 里给池。
 var ammo: Dictionary = {}
+
+# ---------------------------------------------------------------- 3.2 桥梁
+## 本局在场的桥标记：{id, name, hex, roll, image, fullHex, spans, status}。
+## status：prepared（Prepared 面朝上，尚未爆）/ blown（Bridge Blown 面朝上）/ gone（标记已移除）。
+var bridges: Array = []
+## 待德军决定的桥 id 队列（3.2）。非空 = 决策窗要开着。
+var bridge_queue: Array = []
+var bridge_data: Dictionary = {}          # bridges.json 只读缓存
+var bridge_catalog: Dictionary = {}       # id -> 目录条目
+## 1.15d Arnhem 浮桥：盟军工兵到位后铺成，此后当 Full Hex Bridge 用。
+var pontoon_ready := false
+var pontoon_hex := ""
 
 
 func _init() -> void:
@@ -196,9 +211,11 @@ func set_seed(game_seed: int = 0) -> void:
 	if game_seed == 0:
 		rng.randomize()
 		seed_value = int(rng.seed)
+		air_rng.randomize()
 	else:
 		rng.seed = game_seed
 		seed_value = game_seed
+		air_rng.seed = game_seed + 4409
 
 
 func roll_d6() -> int:
@@ -280,6 +297,9 @@ func _capture_state() -> Dictionary:
 		"air_done": air_done.duplicate(),
 		"drop_selected": drop_selected,
 		"air_glider_pending": air_glider_pending.duplicate(true),
+		"bridges": bridges.duplicate(true),
+		"bridge_queue": bridge_queue.duplicate(),
+		"pontoon_ready": pontoon_ready,
 	}
 
 
@@ -308,6 +328,9 @@ func _restore_state(snap: Dictionary) -> void:
 	air_done = (snap.get("air_done", air_done) as Dictionary).duplicate()
 	drop_selected = str(snap.get("drop_selected", drop_selected))
 	air_glider_pending = (snap.get("air_glider_pending", {}) as Dictionary).duplicate(true)
+	bridges = (snap.get("bridges", bridges) as Array).duplicate(true)
+	bridge_queue = (snap.get("bridge_queue", bridge_queue) as Array).duplicate()
+	pontoon_ready = bool(snap.get("pontoon_ready", pontoon_ready))
 	if barrage != null:
 		barrage.restore(snap.get("barrage", {}))
 	_zoc_cache.clear()
@@ -421,6 +444,7 @@ func _reset_to_scenario() -> void:
 		_log("初设 %d 个单位的格号不在图内，未摆放。" % missing_hex)
 	_prepare_setup()
 	_prepare_airdrop()
+	_prepare_bridges()
 	if dz_active:
 		# 2.1b: 盟军先把 DZ 记录完，德军才能初设。先把 setup 按住，DZ 确认后恢复。
 		dz_setup_hold = setup_active
@@ -2378,6 +2402,7 @@ func begin_phase() -> void:
 	_supply_cache.clear()
 	state_revision += 1
 	if phase == Phase.REINFORCEMENT:
+		_roll_air_strikes(active_side)
 		_open_reinforcement()
 	elif phase == Phase.MOVEMENT or phase == Phase.EXPLOITATION:
 		overrun_targets.clear()
@@ -2390,6 +2415,8 @@ func begin_phase() -> void:
 			st["moved"] = false
 			st["attacked"] = false
 			st["start_in_ezoc"] = is_enemy_zoc(st["hex"], active_side)
+		if phase == Phase.MOVEMENT:
+			_bridge_scan_movement_start()
 	elif phase == Phase.COMBAT:
 		# Overruns earlier in the turn do not use up a unit's Combat Phase attack.
 		for uid in unit_state:
@@ -2793,6 +2820,8 @@ func step_cost(uid: String, from_hx: String, to_hx: String) -> float:
 	# `move_unit()` spends the remaining MA.
 	if edge_kind(from_hx, to_hx).to_lower().contains("ferry"):
 		return 0.0
+	if bridge_blocks_move(from_hx, to_hx):
+		return INF
 	var terrain_cost := terrain_mp_for(uid, to_hx)
 	if terrain_cost >= INF:
 		return INF
@@ -2982,6 +3011,8 @@ func move_unit(uid: String, to_hx: String, dist: Dictionary = {}) -> bool:
 	set_control(to_hx, unit_side(uid))
 	invalidate_zoc()
 	_log("%s 移动到 %s（花费 %.1f MP）" % [unit_name(uid), to_hx, cost])
+	_bridge_check_pontoon(uid, to_hx)
+	_bridge_note_enter(uid, to_hx)
 	return true
 
 
@@ -3064,6 +3095,8 @@ func move_stack(ids: Array, to_hx: String, dists: Dictionary = {}) -> bool:
 	set_control(to_hx, side)
 	invalidate_zoc()
 	_log("%s 等 %d 个单位移动到 %s" % [unit_name(str(ids[0])), ids.size(), to_hx])
+	_bridge_check_pontoon(str(ids[0]), to_hx)
+	_bridge_note_enter(str(ids[0]), to_hx)
 	return true
 
 
@@ -3792,6 +3825,7 @@ func advance_after_combat(target_hx: String, attacker_ids: Array, retreat_steps:
 		return
 	invalidate_zoc()
 	_log("%s 战后推进进入 %s" % [unit_name(moved[0]), target_hx])
+	_bridge_note_enter(str(moved[0]), target_hx)
 	# SCS 10.0: only exploiting units may advance more than one hex, and only up
 	# to the number of hexes in the defender's retreat result.
 	if retreat_steps <= 1:
@@ -4122,6 +4156,276 @@ func vp_summary() -> String:
 	if level != "":
 		text += " → " + level
 	return text
+
+
+# ---------------------------------------------------------------- 1.11 air strikes
+## 每方在自己的增援阶段掷骰定本回合空袭次数：盟军 2 骰、德军 1 骰，
+## 上限取计数器上限（10 / 5）。走独立的骰流，不动主骰序。
+func _roll_air_strikes(side: String) -> void:
+	if profile == null or barrage == null:
+		return
+	if not profile.air_strike_rolls_per_turn():
+		return
+	var dice := int(profile.air_strike_dice(side))
+	if dice <= 0:
+		return
+	var total := 0
+	for i in dice:
+		total += air_rng.randi_range(1, 6)
+	var cap := int(profile.air_strike_max(side))
+	if cap > 0:
+		total = mini(total, cap)
+	barrage.air_available[side] = total
+	barrage.air_used[side] = 0
+	_log("1.11：%s 本回合空袭 %d 次（%d 骰，上限 %d）。" % [side_name(side), total, dice, cap])
+	state_revision += 1
+
+
+# ---------------------------------------------------------------- 3.2 桥梁
+## 桥目录与每本剧本的在场清单都在 bridges.json 里；剧本只决定“哪几座在场、
+## 哪几座已毁”，桥位与桥边一律以地图 hexsides 为准（路与水同边即桥）。
+func _prepare_bridges() -> void:
+	bridges.clear()
+	bridge_queue.clear()
+	bridge_catalog.clear()
+	bridge_data = {}
+	pontoon_ready = false
+	pontoon_hex = ""
+	if profile == null:
+		return
+	var bd = _read_json(str(profile.data_dir) + "bridges.json")
+	if bd == null or not (bd is Dictionary):
+		return
+	bridge_data = bd
+	for e in bd.get("catalog", []):
+		if e is Dictionary:
+			bridge_catalog[str(e.get("id", ""))] = e
+	var pon: Dictionary = bd.get("pontoon", {}) if bd.get("pontoon", {}) is Dictionary else {}
+	pontoon_hex = str(pon.get("hex", ""))
+	var sc: Dictionary = bd.get("scenarios", {}) if bd.get("scenarios", {}) is Dictionary else {}
+	var entry = sc.get(str(scenario.get("scenarioId", "")), {})
+	if not (entry is Dictionary):
+		entry = {}
+	for id in entry.get("prepared", []):
+		var b := _bridge_from_catalog(str(id), "prepared")
+		if not b.is_empty():
+			bridges.append(b)
+	for id in entry.get("blown", []):
+		var b := _bridge_from_catalog(str(id), "blown")
+		if not b.is_empty():
+			bridges.append(b)
+
+
+func _bridge_from_catalog(id: String, status: String) -> Dictionary:
+	var e: Dictionary = bridge_catalog.get(id, {})
+	if e.is_empty():
+		return {}
+	var rng_arr: Array = e.get("roll", [4, 6])
+	return {
+		"id": id,
+		"name": str(e.get("name", id)),
+		"hex": str(e.get("hex", "")),
+		"roll": [int(rng_arr[0]), int(rng_arr[-1])],
+		"image": str(e.get("image", "")),
+		"fullHex": bool(e.get("fullHex", false)),
+		"spans": (e.get("spans", []) as Array).duplicate(true),
+		"status": status,
+	}
+
+
+func bridge_by_id(id: String) -> Dictionary:
+	for b in bridges:
+		if str(b.get("id", "")) == id:
+			return b
+	return {}
+
+
+## 印花格上的桥（一座格上只可能有一座）。
+func bridge_at_hex(hx: String) -> Dictionary:
+	for b in bridges:
+		if str(b.get("hex", "")) == hx:
+			return b
+	return {}
+
+
+## 桥的两端格：格边桥取每条 span 的两端，全格桥再加上桥格本身。
+func bridge_ends(b: Dictionary) -> Array:
+	var out: Array = []
+	for pair in b.get("spans", []):
+		for x in pair:
+			if not out.has(str(x)):
+				out.append(str(x))
+	var hx := str(b.get("hex", ""))
+	if hx != "" and not out.has(hx):
+		out.append(hx)
+	return out
+
+
+func _bridge_span_matches(b: Dictionary, a: String, c: String) -> bool:
+	for pair in b.get("spans", []):
+		if (str(pair[0]) == a and str(pair[1]) == c) or (str(pair[0]) == c and str(pair[1]) == a):
+			return true
+	return false
+
+
+## 桥毁之后既不能渡也不能穿越桥格；浮桥铺成后照常通行。
+func bridge_blocks_move(a: String, c: String) -> bool:
+	for b in bridges:
+		if str(b.get("status", "")) != "blown":
+			continue
+		if _bridge_span_matches(b, a, c):
+			return true
+		if bool(b.get("fullHex", false)) and (str(b["hex"]) == a or str(b["hex"]) == c):
+			return true
+	return false
+
+
+## 3.2 的触发：盟军以常规移动 / 扩张移动 / 战后推进进入桥端格的那一刻，
+## 德军必须决定爆不爆。撤退与陆路行军不触发（本函数只被这三条路径调用）。
+func _bridge_note_enter(uid: String, hx: String) -> void:
+	if bridges.is_empty():
+		return
+	if unit_side(uid) != "allied":
+		return
+	if phase != Phase.MOVEMENT and phase != Phase.EXPLOITATION:
+		return
+	for b in bridges:
+		if str(b.get("status", "")) != "prepared":
+			continue
+		if not bridge_ends(b).has(hx):
+			continue
+		var id := str(b["id"])
+		if not bridge_queue.has(id):
+			bridge_queue.append(id)
+			_log("3.2：盟军进入 %s 端，%s（%s）需要德军决定是否爆破。" % [hx, b["name"], id])
+		state_revision += 1
+
+
+## 盟军移动阶段开始时，桥端已经有盟军，也要立刻问一次。
+func _bridge_scan_movement_start() -> void:
+	if active_side != "allied" or bridges.is_empty():
+		return
+	for b in bridges:
+		if str(b.get("status", "")) != "prepared":
+			continue
+		var occupied := ""
+		for end_hx in bridge_ends(b):
+			if not hex_units_side(str(end_hx), "allied").is_empty():
+				occupied = str(end_hx)
+				break
+		if occupied == "":
+			continue
+		var id := str(b["id"])
+		if not bridge_queue.has(id):
+			bridge_queue.append(id)
+			_log("3.2：盟军移动阶段开始时 %s 端已有盟军，%s（%s）需要德军决定。" % [occupied, b["name"], id])
+			state_revision += 1
+
+
+## 当前要德军决断的那座桥；队列里已失效的（已爆/已移除）先剔掉。
+func bridge_pending() -> Dictionary:
+	while not bridge_queue.is_empty():
+		var b := bridge_by_id(str(bridge_queue[0]))
+		if b.is_empty() or str(b.get("status", "")) != "prepared":
+			bridge_queue.pop_front()
+			continue
+		return b
+	return {}
+
+
+func bridge_pending_count() -> int:
+	var n := 0
+	for id in bridge_queue:
+		var b := bridge_by_id(str(id))
+		if not b.is_empty() and str(b.get("status", "")) == "prepared":
+			n += 1
+	return n
+
+
+## 德军做决定：blow=true 掷 1 骰，落在计数器段内桥毁（翻 Blown 面），
+## 否则桥存留、标记移除；blow=false 直接移除标记。两种结果此后再不能爆。
+func resolve_bridge_decision(id: String, blow: bool) -> Dictionary:
+	var b := bridge_by_id(id)
+	if b.is_empty() or str(b.get("status", "")) != "prepared":
+		return {"ok": false, "reason": "no_bridge"}
+	bridge_queue.erase(id)
+	push_undo("爆桥 %s" % str(b["name"]))
+	if not blow:
+		b["status"] = "gone"
+		_log("3.2：德军不爆破 %s（%s），标记移除，此后再不能爆。" % [b["name"], b["hex"]])
+		state_revision += 1
+		return {"ok": true, "decision": "hold", "destroyed": false, "roll": 0, "bridge": b}
+	var roll := roll_d6()
+	var rng_arr: Array = b.get("roll", [4, 6])
+	var lo := int(rng_arr[0])
+	var hi := int(rng_arr[-1])
+	var hit := roll >= lo and roll <= hi
+	if not hit:
+		b["status"] = "gone"
+		_log("3.2：德军爆破 %s，掷 %d 不在 %d-%d 内，桥存留，标记移除。" % [b["name"], roll, lo, hi])
+		state_revision += 1
+		return {"ok": true, "decision": "blow", "destroyed": false, "roll": roll, "bridge": b}
+	b["status"] = "blown"
+	_log("3.2：德军爆破 %s，掷 %d 在 %d-%d 内，桥被炸毁。" % [b["name"], roll, lo, hi])
+	_resolve_blown_bridge(b)
+	state_revision += 1
+	return {"ok": true, "decision": "blow", "destroyed": true, "roll": roll, "bridge": b}
+
+
+## 桥毁当口：桥格上的盟军直接消灭，桥格上的德军退到桥的一端。
+func _resolve_blown_bridge(b: Dictionary) -> void:
+	var hx := str(b.get("hex", ""))
+	if hx == "" or not bool(b.get("fullHex", false)):
+		return
+	for uid in hex_units_side(hx, "allied"):
+		eliminate_unit(uid)
+		_log("3.2：桥上盟军 %s 随桥炸毁被消灭。" % unit_name(uid))
+	var ends := bridge_ends(b)
+	for uid in hex_units_side(hx, "german"):
+		var dest := ""
+		for end in ends:
+			if end == hx:
+				continue
+			if enemy_units_at(end, "german").is_empty() \
+					and stack_count(end, "german") < _stack_limit_at(end, "german"):
+				dest = str(end)
+				break
+		if dest == "":
+			for end in ends:
+				if end != hx:
+					dest = str(end)
+					break
+		if dest != "":
+			unit_state[uid]["hex"] = dest
+			_log("3.2：桥上德军 %s 退到 %s。" % [unit_name(uid), dest])
+	invalidate_zoc()
+
+
+## 1.15d：盟军工兵进入与 Arnhem 浮桥格相邻的公路格，即可把浮桥铺成。
+func _bridge_check_pontoon(uid: String, hx: String) -> void:
+	if pontoon_ready or pontoon_hex == "" or not hexes.has(pontoon_hex):
+		return
+	if unit_side(uid) != "allied":
+		return
+	var caps: Array = unit_def(uid).get("capabilities", [])
+	if not caps.has("pontoon_bridge_complete"):
+		return
+	if HexGridScript.distance(hx, pontoon_hex) != 1:
+		return
+	if not _bridge_end_has_road(hx):
+		return
+	pontoon_ready = true
+	_log("1.15d：%s 进入 %s，Arnhem 浮桥铺成（Pontoon Completed），此后按全格桥使用。" % [
+		unit_name(uid), hx])
+	state_revision += 1
+
+
+func _bridge_end_has_road(hx: String) -> bool:
+	var h: Dictionary = hexes.get(hx, {})
+	for tk in (h.get("hexsides", {}) as Dictionary).values():
+		if str(tk).contains("road") or str(tk).contains("railroad"):
+			return true
+	return false
 
 
 # ---------------------------------------------------------------- log

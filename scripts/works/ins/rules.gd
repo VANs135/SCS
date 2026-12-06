@@ -196,6 +196,13 @@ func air_strike_max(side: String) -> int:
 	return int(air_strike_profile(side).get("max", 10))
 
 
+## 1.11: the number of air strikes is rolled in each player's Reinforcement
+## Phase (2 dice Allied, 1 die German, capped at the counter limit), not read
+## from the scenario file.
+func air_strike_rolls_per_turn() -> bool:
+	return bool(profile_data.get("airStrike", {}).get("rollPerTurn", false))
+
+
 func air_strike_requires_spotter(_side: String = "") -> bool:
 	return bool(profile_data.get("airStrike", {}).get("requiresSpotter", false))
 

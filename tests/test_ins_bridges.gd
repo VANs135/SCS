@@ -1,0 +1,325 @@
+extends SceneTree
+
+## INS 3.2 桥标记：16 座具名桥 + Bridge Blown 背面 + 1.15d 浮桥。
+## 剧本清单按原著 5.1–5.12 抄录；桥边一律以地图 hexsides 为准（路与水同边即桥）。
+
+var fails := 0
+
+
+func check(label: String, got, want) -> void:
+	var ok: bool = got == want
+	if ok:
+		print("PASS  ", label)
+	else:
+		fails += 1
+		print("FAIL  ", label, "  got=", got, " want=", want)
+
+
+func _init() -> void:
+	call_deferred("_run")
+
+
+func _open(sid: String, seed_v: int = 11):
+	var gs = load("res://scripts/core/game_state.gd").new()
+	gs.load_work("it-never-snows", sid, seed_v)
+	return gs
+
+
+func _ids(gs) -> Array:
+	var out: Array = []
+	for b in gs.bridges:
+		out.append(str(b["id"]))
+	return out
+
+
+func _blown_ids(gs) -> Array:
+	var out: Array = []
+	for b in gs.bridges:
+		if str(b["status"]) == "blown":
+			out.append(str(b["id"]))
+	return out
+
+
+func _status(gs, id: String) -> String:
+	var b: Dictionary = gs.bridge_by_id(id)
+	return "" if b.is_empty() else str(b["status"])
+
+
+func _first_unit(gs, side: String, hx: String = "") -> String:
+	for uid in gs.unit_state:
+		if str(gs.unit_side(uid)) != side or not gs.is_alive(uid):
+			continue
+		if hx != "" and str(gs.unit_state[uid]["hex"]) != hx:
+			continue
+		return str(uid)
+	return ""
+
+
+## 5.1 的盟军全在空降批次里，初设时盘上一个也没有；测试直接摆一个上去。
+func _spawn(gs, hx: String, def_id: String = "INS-0359") -> String:
+	gs.unit_state[def_id] = {"hex": hx, "step_loss": false, "dg": false, "oos": false,
+		"mp_spent": 0.0, "moved": false, "attacked": false, "barraged_turn": -1,
+		"start_in_ezoc": false, "eliminated": false}
+	return def_id
+
+
+func _run() -> void:
+	# ---- 目录与贴图
+	var gs1 = _open("5.1")
+	check("5.1 桥数", gs1.bridges.size(), 16)
+	check("5.1 全 Prepared", _blown_ids(gs1).size(), 0)
+	check("5.1 桥序首", str(gs1.bridges[0]["id"]), "A14.02")
+	check("5.1 桥序末", str(gs1.bridges[15]["id"]), "E55.25")
+	check("A14.02 名称", str(gs1.bridge_by_id("A14.02")["name"]), "Honinghutje RR Bridge")
+	check("A14.02 骰段", gs1.bridge_by_id("A14.02")["roll"], [4, 6])
+	check("B23.33 骰段", gs1.bridge_by_id("B23.33")["roll"], [5, 6])
+	check("D1.32 骰段", gs1.bridge_by_id("D1.32")["roll"], [4, 6])
+	check("桥目录 16 条", gs1.bridge_catalog.size(), 16)
+	check("浮桥格", gs1.pontoon_hex, "A.49.7")
+	check("浮桥未铺", gs1.pontoon_ready, false)
+	# 贴图文件必须在 assets 里，否则盘面会掉回色块
+	var missing := ""
+	for b in gs1.bridges:
+		var p := "res://assets/markers/ins/" + str(b["image"])
+		if not FileAccess.file_exists(p):
+			missing += str(b["id"]) + " "
+	check("桥正面贴图齐全", missing, "")
+	check("Blown 背面贴图", FileAccess.file_exists("res://assets/markers/ins/Misc_BridgeBlown.png"), true)
+	check("浮桥完成贴图", FileAccess.file_exists("res://assets/markers/ins/Pont_Comp.png"), true)
+	check("空军 USAir", FileAccess.file_exists("res://assets/markers/ins/USAir.png"), true)
+	check("空军 BritAir", FileAccess.file_exists("res://assets/markers/ins/BritAir.png"), true)
+	check("空军 Axis_Air2", FileAccess.file_exists("res://assets/markers/ins/Axis_Air2.png"), true)
+
+	# ---- 桥边（路 + 水 = 桥）
+	var a48: Dictionary = gs1.bridge_by_id("A48.05")
+	check("A48.05 双向桥边", (a48["spans"] as Array).size(), 2)
+	check("A48.05 是全格桥", bool(a48["fullHex"]), true)
+	check("A48.05 一边到 A.47.6", gs1._bridge_span_matches(a48, "A.48.5", "A.47.6"), true)
+	var son: Dictionary = gs1.bridge_by_id("E55.25")
+	check("Son 用地图真桥边", (son["spans"] as Array).size(), 1)
+	check("Son 桥边落在 55.24-54.24", str((son["spans"][0] as Array)[0]), "E_Top.55.24")
+	check("Son 印花格仍在 E.55.25", str(son["hex"]), "E_Top.55.25")
+	var c16: Dictionary = gs1.bridge_by_id("C16.15")
+	check("C16.15 单边", (c16["spans"] as Array).size(), 1)
+	check("桥两端含印花格", gs1.bridge_ends(c16).has("C.16.15"), true)
+
+	# ---- 12 本剧本的在场清单
+	var gs2 = _open("5.2")
+	check("5.2 沿用 5.1", _ids(gs2).size(), 16)
+	var gs3 = _open("5.3")
+	check("5.3 桥数", gs3.bridges.size(), 11)
+	check("5.3 C61.17 已毁面朝上", _status(gs3, "C61.17"), "blown")
+	check("5.3 A48.05 不在场", gs3.bridge_by_id("A48.05").is_empty(), true)
+	check("5.3 B5.27 不在场", gs3.bridge_by_id("B5.27").is_empty(), true)
+	check("5.3 C15.13 不在场", gs3.bridge_by_id("C15.13").is_empty(), true)
+	var gs4 = _open("5.4")
+	check("5.4 桥数", gs4.bridges.size(), 11)
+	check("5.4 C61.17 已毁", _status(gs4, "C61.17"), "blown")
+	var gs5 = _open("5.5")
+	check("5.5 只有 A44.11", _ids(gs5), ["A44.11"])
+	check("5.5 A44.11 已毁", _status(gs5, "A44.11"), "blown")
+	var gs6 = _open("5.6")
+	check("5.6 无桥标记", gs6.bridges.size(), 0)
+	var gs7 = _open("5.7")
+	check("5.7 只有 B22.34", _ids(gs7), ["B22.34"])
+	var gs8 = _open("5.8")
+	check("5.8 无桥标记", gs8.bridges.size(), 0)
+	var gs9 = _open("5.9")
+	check("5.9 只有 A44.11（公路桥不入场）", _ids(gs9), ["A44.11"])
+	var gs10 = _open("5.10")
+	check("5.10 桥数", gs10.bridges.size(), 9)
+	check("5.10 排除 B23.33", gs10.bridge_by_id("B23.33").is_empty(), true)
+	check("5.10 保留 B22.34", gs10.bridge_by_id("B22.34").is_empty(), false)
+	var gs11 = _open("5.11")
+	check("5.11 桥数", gs11.bridges.size(), 4)
+	check("5.11 含 Son", gs11.bridge_by_id("E55.25").is_empty(), false)
+	var gs12 = _open("5.12")
+	check("5.12 只有 Son", _ids(gs12), ["E55.25"])
+
+	# ---- 空军标记表
+	var mf := FileAccess.open("res://data/works/ins/markers.json", FileAccess.READ)
+	check("markers.json 存在", mf != null, true)
+	var mcfg = JSON.parse_string(mf.get_as_text()) if mf != null else null
+	check("markers.json 可解析", mcfg is Dictionary, true)
+	if mcfg is Dictionary:
+		var air: Dictionary = mcfg.get("air", {})
+		var by: Dictionary = mcfg.get("airByScenario", {})
+		check("德军空军图", str(air.get("german", "")), "Axis_Air2.png")
+		check("盟军默认空军图", str(air.get("allied", "")), "BritAir.png")
+		check("5.9 用 USAir", str(by.get("5.9", "")), "USAir.png")
+		check("5.1 不覆盖", by.has("5.1"), false)
+		check("回合标记贴图目录", str(mcfg.get("airDir", "")), "res://assets/markers/ins/")
+
+	# ---- 桥毁即断路（5.1 未毁可过，5.3 已毁不可过）
+	var some_uid = _spawn(gs1, "C.61.17")
+	check("5.1 C61.17 未毁可过", gs1.step_cost(some_uid, "C.61.17", "C.62.16") < 1000000.0, true)
+	var some_uid3 = _spawn(gs3, "C.61.17")
+	check("5.3 C61.17 已毁不可过", gs3.step_cost(some_uid3, "C.61.17", "C.62.16") >= 1000000.0, true)
+	check("5.3 反向也不可过", gs3.step_cost(some_uid3, "C.62.16", "C.61.17") >= 1000000.0, true)
+	gs3.phase = gs3.Phase.MOVEMENT
+	gs3.active_side = "allied"
+	gs3.begin_phase()
+	check("5.3 移动场里到不了对岸", gs3.reachable(some_uid3).has("C.62.16"), false)
+	gs1.phase = gs1.Phase.MOVEMENT
+	gs1.active_side = "allied"
+	gs1.begin_phase()
+	check("5.1 移动场里能过", gs1.reachable(some_uid).has("C.62.16"), true)
+	check("5.3 Grave 不在场，桥格不受毁桥影响", gs3.bridge_by_id("C60.05").is_empty(), true)
+
+	# ---- 3.2 触发：盟军进入桥端
+	gs1.active_side = "allied"
+	gs1.phase = gs1.Phase.MOVEMENT
+	# 先把刚才摆在 C.61.17（桥端）的测试单位挪开，再清队列，验证“无人在桥端不弹窗”。
+	gs1.unit_state[some_uid]["hex"] = "C.60.6"
+	gs1.bridge_queue.clear()
+	gs1.begin_phase()
+	check("移动阶段开始无敌桥端盟军则不弹窗", gs1.bridge_queue.size(), 0)
+	var uid_a14 = _spawn(gs1, "A.14.2")
+	gs1._bridge_note_enter(uid_a14, "A.14.2")
+	check("进入 A14.02 桥端即排队", gs1.bridge_queue.has("A14.02"), true)
+	check("待决桥可读", str(gs1.bridge_pending().get("id", "")), "A14.02")
+	check("待决桥数", gs1.bridge_pending_count(), 1)
+	# 同一座桥重复进入只排一次
+	gs1._bridge_note_enter(uid_a14, "A.13.3")
+	check("重复进入不重复排队", gs1.bridge_pending_count(), 1)
+	# 德军单位进入不触发
+	var ger_uid = _first_unit(gs1, "german")
+	check("有德军单位", ger_uid != "", true)
+	gs1._bridge_note_enter(ger_uid, "A.15.3")
+	check("德军进入不触发", gs1.bridge_pending_count(), 1)
+
+	# ---- 不爆破 = 标记移除，此后再不能爆
+	var r_hold: Dictionary = gs1.resolve_bridge_decision("A14.02", false)
+	check("不爆破结算成功", bool(r_hold.get("ok", false)), true)
+	check("不爆破后标记移除", _status(gs1, "A14.02"), "gone")
+	check("不爆破不再弹窗", gs1.bridge_queue.size(), 0)
+	var r_again: Dictionary = gs1.resolve_bridge_decision("A14.02", true)
+	check("移除后不能再爆", bool(r_again.get("ok", true)), false)
+
+	# ---- 爆破：骰段内则桥毁、段外则桥存留（两种结果标记都不再在场）
+	var blow_true := 0
+	var blow_false := 0
+	var rolled := {}
+	for s in range(1, 16):
+		var g = _open("5.1", s)
+		g.bridge_queue.append("B23.33")
+		var r: Dictionary = g.resolve_bridge_decision("B23.33", true)
+		rolled[int(r.get("roll", 0))] = true
+		if bool(r.get("destroyed", false)):
+			blow_true += 1
+			check("掷点落 5-6 才毁桥 #%d" % s, int(r["roll"]) >= 5, true)
+			check("毁桥后状态 blown", str(g.bridge_by_id("B23.33")["status"]), "blown")
+		else:
+			blow_false += 1
+			check("掷点不在 5-6 则桥存留 #%d" % s, int(r["roll"]) < 5, true)
+			check("存留后标记移除", str(g.bridge_by_id("B23.33")["status"]), "gone")
+	check("爆破两分支都出现过", blow_true > 0 and blow_false > 0, true)
+	check("掷点都合法", rolled.keys().all(func(x): return x >= 1 and x <= 6), true)
+
+	# ---- 桥毁断路：同一座桥 destroyed 后该桥边不可过
+	var g_done = null
+	for s in range(1, 16):
+		var g = _open("5.1", s)
+		g.bridge_queue.append("B23.33")
+		var r: Dictionary = g.resolve_bridge_decision("B23.33", true)
+		if bool(r.get("destroyed", false)):
+			g_done = g
+			break
+	check("找到一座被炸掉的 B23.33", g_done != null, true)
+	if g_done != null:
+		var u = _spawn(g_done, "B.23.32")
+		check("桥毁后 B23.33-B23.34 不可过", g_done.step_cost(u, "B.23.33", "B.23.34") >= 1000000.0, true)
+		check("桥毁后 B23.33-B22.32 不可过", g_done.step_cost(u, "B.23.33", "B.22.32") >= 1000000.0, true)
+		check("桥毁后桥格本身也不可进", g_done.step_cost(u, "B.23.32", "B.23.33") >= 1000000.0, true)
+
+	# ---- 炸桥当口：桥格上盟军被消灭，德军退到一端
+	var seat = null
+	for s in range(1, 20):
+		var g = _open("5.1", s)
+		var ally = _spawn(g, "C.60.5")
+		g.bridge_queue.append("C60.05")
+		var r: Dictionary = g.resolve_bridge_decision("C60.05", true)
+		if bool(r.get("destroyed", false)):
+			seat = [g, ally, r]
+			break
+	check("找到炸掉 Grave 的种子", seat != null, true)
+	if seat != null:
+		var g2 = seat[0]
+		var ally2 = seat[1]
+		check("桥上盟军被消灭", bool(g2.unit_state[ally2]["eliminated"]), true)
+		check("Grave 已毁", str(g2.bridge_by_id("C60.05")["status"]), "blown")
+		check("Grave 桥格此后再进不去", g2.bridge_blocks_move("C.61.5", "C.60.5"), true)
+
+	# ---- 移动阶段开始时桥端已有盟军：也要问
+	var gm = _open("5.1")
+	var ally_m = _spawn(gm, "B.4.24")
+	gm.active_side = "allied"
+	gm.phase = gm.Phase.MOVEMENT
+	gm.bridge_queue.clear()
+	gm.begin_phase()
+	check("阶段开始桥端有盟军即弹窗", gm.bridge_queue.has("B4.24"), true)
+	gm.active_side = "german"
+	gm.bridge_queue.clear()
+	gm.begin_phase()
+	check("德军移动阶段不弹桥窗", gm.bridge_queue.size(), 0)
+
+	# ---- 已毁面朝上的剧本不再问（5.3 C61.17 直接 blown）
+	var gp = _open("5.3")
+	check("5.3 C61.17 直接是 blown 而非 prepared", str(gp.bridge_by_id("C61.17")["status"]), "blown")
+	gp.bridge_queue.append("C61.17")
+	check("blown 的桥不进待决", gp.bridge_pending().is_empty(), true)
+
+	# ---- 1.15d 浮桥：盟军工兵进入相邻公路格即铺成
+	var ge = _open("5.9")
+	var eng = _spawn(ge, "A.49.6", "INS-0359")
+	ge._bridge_check_pontoon(eng, "A.49.6")
+	check("工兵到位浮桥铺成", ge.pontoon_ready, true)
+	# 德军工兵不算：浮桥是盟军的
+	var ge2 = _open("5.9")
+	var ger_eng = _spawn(ge2, "A.49.6", "INS-0034")
+	ge2._bridge_check_pontoon(ger_eng, "A.49.6")
+	check("德军工兵不铺浮桥", ge2.pontoon_ready, false)
+	# 离浮桥格两格以外不触发
+	var ge3 = _open("5.9")
+	var far_eng = _spawn(ge3, "A.51.7", "INS-0359")
+	ge3._bridge_check_pontoon(far_eng, "A.51.7")
+	check("隔两格不铺浮桥", ge3.pontoon_ready, false)
+
+	# ---- 1.11 空袭额度：每方增援阶段掷骰
+	var ga = _open("5.1", 21)
+	check("盟军空袭骰数", ga.profile.air_strike_dice("allied"), 2)
+	check("德军空袭骰数", ga.profile.air_strike_dice("german"), 1)
+	check("盟军空袭上限", ga.profile.air_strike_max("allied"), 10)
+	check("德军空袭上限", ga.profile.air_strike_max("german"), 5)
+	ga.active_side = "allied"
+	ga.phase = ga.Phase.REINFORCEMENT
+	ga.begin_phase()
+	var air_a: int = ga.air_remaining("allied")
+	check("盟军空袭次数在 2-10", air_a >= 2 and air_a <= 10, true)
+	ga.active_side = "german"
+	ga.begin_phase()
+	var air_g: int = ga.air_remaining("german")
+	check("德军空袭次数在 1-5", air_g >= 1 and air_g <= 5, true)
+	# 同种子可重放；换种子会变
+	var ga2 = _open("5.1", 21)
+	ga2.bridge_queue.clear()
+	ga2.active_side = "allied"
+	ga2.phase = ga2.Phase.REINFORCEMENT
+	ga2.begin_phase()
+	check("同种子空袭次数一致", ga2.air_remaining("allied"), air_a)
+	# 空袭骰走独立骰流：掷完不影响主骰序
+	var diff := 0
+	for s in range(1, 8):
+		var g1 = _open("5.1", s)
+		var g2b = _open("5.1", s)
+		g2b.active_side = "allied"
+		g2b.phase = g2b.Phase.REINFORCEMENT
+		g2b.begin_phase()
+		if g1.roll_d6() != g2b.roll_d6():
+			diff += 1
+	check("增援掷空袭不推后主骰序", diff, 0)
+
+	print("FAILS ", fails)
+	if fails == 0:
+		print("ALL PASS")
+	quit()

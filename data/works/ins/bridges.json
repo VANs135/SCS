@@ -1,0 +1,440 @@
+{
+  "researchOnly": true,
+  "workId": "it-never-snows",
+  "markerDir": "res://assets/markers/ins/",
+  "blownImage": "Misc_BridgeBlown.png",
+  "blownLabel": "Bridge Blown",
+  "pontoon": {
+    "id": "A49.07",
+    "name": "Arnhem Pontoon Bridge",
+    "hex": "A.49.7",
+    "image": "Pont_Comp.png"
+  },
+  "catalog": [
+    {
+      "id": "A14.02",
+      "name": "Honinghutje RR Bridge",
+      "hex": "A.14.2",
+      "roll": [
+        4,
+        6
+      ],
+      "image": "Honing_A14-02.png",
+      "fullHex": false,
+      "spans": [
+        [
+          "A.14.2",
+          "A.13.3"
+        ]
+      ]
+    },
+    {
+      "id": "A15.03",
+      "name": "Honinghutje",
+      "hex": "A.15.3",
+      "roll": [
+        3,
+        6
+      ],
+      "image": "Honing_A15-03.png",
+      "fullHex": false,
+      "spans": [
+        [
+          "A.15.3",
+          "A.14.3"
+        ]
+      ]
+    },
+    {
+      "id": "A44.11",
+      "name": "Arnhem RR Bridge",
+      "hex": "A.44.11",
+      "roll": [
+        4,
+        6
+      ],
+      "image": "Arnhem_A44-11.png",
+      "fullHex": true,
+      "spans": [
+        [
+          "A.44.11",
+          "A.43.11"
+        ]
+      ]
+    },
+    {
+      "id": "A48.05",
+      "name": "Arnhem",
+      "hex": "A.48.5",
+      "roll": [
+        5,
+        6
+      ],
+      "image": "Arnhem_A48-05.png",
+      "fullHex": true,
+      "spans": [
+        [
+          "A.48.5",
+          "A.49.6"
+        ],
+        [
+          "A.48.5",
+          "A.47.6"
+        ]
+      ]
+    },
+    {
+      "id": "B8.29",
+      "name": "Malden",
+      "hex": "B.8.29",
+      "roll": [
+        3,
+        6
+      ],
+      "image": "Malden_B8-29.png",
+      "fullHex": false,
+      "spans": [
+        [
+          "B.8.29",
+          "B.7.30"
+        ]
+      ]
+    },
+    {
+      "id": "B11.34",
+      "name": "Hatert",
+      "hex": "B.11.34",
+      "roll": [
+        3,
+        6
+      ],
+      "image": "Hatert_B11-34.png",
+      "fullHex": false,
+      "spans": [
+        [
+          "B.11.34",
+          "B.10.34"
+        ]
+      ]
+    },
+    {
+      "id": "B5.27",
+      "name": "Heumen",
+      "hex": "B.5.27",
+      "roll": [
+        3,
+        6
+      ],
+      "image": "Heumen_B5-27.png",
+      "fullHex": false,
+      "spans": [
+        [
+          "B.5.27",
+          "B.6.26"
+        ]
+      ]
+    },
+    {
+      "id": "B4.24",
+      "name": "Mook",
+      "hex": "B.4.24",
+      "roll": [
+        4,
+        6
+      ],
+      "image": "Mook_B4-24.png",
+      "fullHex": false,
+      "spans": [
+        [
+          "B.4.24",
+          "B.5.24"
+        ]
+      ]
+    },
+    {
+      "id": "B23.33",
+      "name": "Nijmegen",
+      "hex": "B.23.33",
+      "roll": [
+        5,
+        6
+      ],
+      "image": "Nigmegen_B23-33.png",
+      "fullHex": true,
+      "spans": [
+        [
+          "B.23.33",
+          "B.23.34"
+        ],
+        [
+          "B.23.33",
+          "B.22.32"
+        ]
+      ]
+    },
+    {
+      "id": "B22.34",
+      "name": "Nijmegen RR Bridge",
+      "hex": "B.22.34",
+      "roll": [
+        4,
+        6
+      ],
+      "image": "NijmegenRR_B22-34.png",
+      "fullHex": true,
+      "spans": [
+        [
+          "B.22.34",
+          "B.23.35"
+        ],
+        [
+          "B.22.34",
+          "B.21.34"
+        ]
+      ]
+    },
+    {
+      "id": "C15.13",
+      "name": "Veghel",
+      "hex": "C.15.13",
+      "roll": [
+        5,
+        6
+      ],
+      "image": "Veghel_C15-13.png",
+      "fullHex": false,
+      "spans": [
+        [
+          "C.15.13",
+          "C.16.12"
+        ]
+      ]
+    },
+    {
+      "id": "C16.15",
+      "name": "Veghel RR Bridge",
+      "hex": "C.16.15",
+      "roll": [
+        4,
+        6
+      ],
+      "image": "Veghel_C16-15.png",
+      "fullHex": false,
+      "spans": [
+        [
+          "C.16.15",
+          "C.17.15"
+        ]
+      ]
+    },
+    {
+      "id": "C60.05",
+      "name": "Grave",
+      "hex": "C.60.5",
+      "roll": [
+        5,
+        6
+      ],
+      "image": "Grave_C60-06.png",
+      "fullHex": true,
+      "spans": [
+        [
+          "C.60.5",
+          "C.61.5"
+        ],
+        [
+          "C.60.5",
+          "C.59.6"
+        ]
+      ]
+    },
+    {
+      "id": "C61.17",
+      "name": "Ravenstein RR Bridge",
+      "hex": "C.61.17",
+      "roll": [
+        4,
+        6
+      ],
+      "image": "Rav_C61-17.png",
+      "fullHex": true,
+      "spans": [
+        [
+          "C.61.17",
+          "C.62.16"
+        ],
+        [
+          "C.61.17",
+          "C.60.17"
+        ]
+      ]
+    },
+    {
+      "id": "D1.32",
+      "name": "Lieshout",
+      "hex": "D.1.32",
+      "roll": [
+        4,
+        6
+      ],
+      "image": "Lieshout_D1-32.png",
+      "fullHex": false,
+      "spans": [
+        [
+          "D.1.32",
+          "D.2.33"
+        ]
+      ]
+    },
+    {
+      "id": "E55.25",
+      "name": "Son",
+      "hex": "E_Top.55.25",
+      "roll": [
+        5,
+        6
+      ],
+      "image": "Son_E55-25.png",
+      "fullHex": false,
+      "spans": [
+        [
+          "E_Top.55.24",
+          "E_Top.54.24"
+        ]
+      ]
+    }
+  ],
+  "scenarios": {
+    "5.1": {
+      "prepared": [
+        "A14.02",
+        "A15.03",
+        "A44.11",
+        "A48.05",
+        "B8.29",
+        "B11.34",
+        "B5.27",
+        "B4.24",
+        "B22.34",
+        "B23.33",
+        "C15.13",
+        "C16.15",
+        "C60.05",
+        "C61.17",
+        "D1.32",
+        "E55.25"
+      ],
+      "blown": []
+    },
+    "5.2": {
+      "prepared": [
+        "A14.02",
+        "A15.03",
+        "A44.11",
+        "A48.05",
+        "B8.29",
+        "B11.34",
+        "B5.27",
+        "B4.24",
+        "B22.34",
+        "B23.33",
+        "C15.13",
+        "C16.15",
+        "C60.05",
+        "C61.17",
+        "D1.32",
+        "E55.25"
+      ],
+      "blown": []
+    },
+    "5.3": {
+      "prepared": [
+        "A14.02",
+        "A15.03",
+        "B22.34",
+        "B23.33",
+        "D1.32",
+        "A44.11",
+        "B8.29",
+        "B11.34",
+        "B4.24",
+        "E55.25"
+      ],
+      "blown": [
+        "C61.17"
+      ]
+    },
+    "5.4": {
+      "prepared": [
+        "B22.34",
+        "B23.33",
+        "D1.32",
+        "A44.11",
+        "A14.02",
+        "A15.03",
+        "B8.29",
+        "B11.34",
+        "B4.24",
+        "E55.25"
+      ],
+      "blown": [
+        "C61.17"
+      ]
+    },
+    "5.5": {
+      "prepared": [],
+      "blown": [
+        "A44.11"
+      ]
+    },
+    "5.6": {
+      "prepared": [],
+      "blown": []
+    },
+    "5.7": {
+      "prepared": [
+        "B22.34"
+      ],
+      "blown": []
+    },
+    "5.8": {
+      "prepared": [],
+      "blown": []
+    },
+    "5.9": {
+      "prepared": [
+        "A44.11"
+      ],
+      "blown": []
+    },
+    "5.10": {
+      "prepared": [
+        "A14.02",
+        "A15.03",
+        "B8.29",
+        "B11.34",
+        "B5.27",
+        "B4.24",
+        "B22.34",
+        "C60.05",
+        "C61.17"
+      ],
+      "blown": []
+    },
+    "5.11": {
+      "prepared": [
+        "C15.13",
+        "C16.15",
+        "D1.32",
+        "E55.25"
+      ],
+      "blown": []
+    },
+    "5.12": {
+      "prepared": [
+        "E55.25"
+      ],
+      "blown": []
+    }
+  }
+}

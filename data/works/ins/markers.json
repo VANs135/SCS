@@ -1,0 +1,21 @@
+{
+  "workId": "it-never-snows",
+  "airDir": "res://assets/markers/ins/",
+  "air": {
+    "allied": "BritAir.png",
+    "soviet": "BritAir.png",
+    "german": "Axis_Air2.png",
+    "axis": "Axis_Air2.png"
+  },
+  "airByScenario": {
+    "5.9": "USAir.png",
+    "5.10": "USAir.png",
+    "5.11": "USAir.png",
+    "5.12": "USAir.png"
+  },
+  "turn": {
+    "allied": "Allied_turn.png",
+    "german": "Axis_turn.png"
+  },
+  "note": "1.11：US 与 CW 空袭只有颜色差别、规则效果相同，所以按剧本主要编成挑图——5.1–5.4 混编用 BritAir，5.9–5.12 美军专场用 USAir。"
+}

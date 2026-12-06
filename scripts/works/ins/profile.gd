@@ -291,6 +291,19 @@ func air_strike_rating(side: String) -> int:
 	return rules.air_strike_rating(side) if rules != null else 0
 
 
+## INS-1.11: air strike allowance is rolled each Reinforcement Phase.
+func air_strike_rolls_per_turn() -> bool:
+	return rules.air_strike_rolls_per_turn() if rules != null else false
+
+
+func air_strike_dice(side: String) -> int:
+	return rules.air_strike_dice(side) if rules != null else 0
+
+
+func air_strike_max(side: String) -> int:
+	return rules.air_strike_max(side) if rules != null else 0
+
+
 ## INS-1.10a: modified roll <= barrage rating, or a raw 1, gives DG.
 func barrage_result(_unit_def: Dictionary, rating: int, roll: int, mod: int) -> Dictionary:
 	var modified := roll + mod

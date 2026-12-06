@@ -746,6 +746,46 @@ func _draw() -> void:
 		if bool(info.get("sel", false)):
 			draw_polyline(HexGrid.hex_polyline(cm, r * 0.99), Color(1.0, 0.88, 0.35, 0.98), 2.6, true)
 
+	# 3.2 桥标记：Prepared 面朝上就摆桥计数器，Blown 面朝上换成通用 Bridge Blown 背面。
+	if state != null and not state.bridges.is_empty():
+		for b in state.bridges:
+			var st := str(b.get("status", "prepared"))
+			if st == "gone":
+				continue
+			var hx := str(b.get("hex", ""))
+			if not state.hexes.has(hx):
+				continue
+			var hbr = state.hexes[hx]
+			var cb := map_to_screen(Vector2(float(hbr["cx"]), float(hbr["cy"])))
+			if not view_rect.has_point(cb):
+				continue
+			var bw := maxf(16.0, r * 1.42)
+			var path := ""
+			if st == "blown":
+				path = "res://assets/markers/ins/" + str(state.bridge_data.get("blownImage", "Misc_BridgeBlown.png"))
+			else:
+				path = "res://assets/markers/ins/" + str(b.get("image", ""))
+			var btex := dz_texture(path)
+			if btex != null:
+				draw_texture_rect(btex, Rect2(cb - Vector2(bw, bw) * 0.5, Vector2(bw, bw)), false)
+			else:
+				draw_rect(Rect2(cb - Vector2(bw, bw) * 0.5, Vector2(bw, bw)),
+					Color(0.86, 0.82, 0.70, 0.95), true)
+			if bool(b.get("highlight", false)):
+				draw_polyline(HexGrid.hex_polyline(cb, r * 0.99), Color(0.95, 0.55, 0.30, 0.98), 2.6, true)
+	if state != null and state.pontoon_ready and str(state.pontoon_hex) != "":
+		var pon_hx := str(state.pontoon_hex)
+		if state.hexes.has(pon_hx):
+			var hp = state.hexes[pon_hx]
+			var cp := map_to_screen(Vector2(float(hp["cx"]), float(hp["cy"])))
+			if view_rect.has_point(cp):
+				var pw := maxf(16.0, r * 1.42)
+				var pon_img := "res://assets/markers/ins/" + str(
+					(state.bridge_data.get("pontoon", {}) as Dictionary).get("image", "Pont_Comp.png"))
+				var ptex := dz_texture(pon_img)
+				if ptex != null:
+					draw_texture_rect(ptex, Rect2(cp - Vector2(pw, pw) * 0.5, Vector2(pw, pw)), false)
+
 	# Units: 一次遍历单位生成 hex -> ids 桶，别再对 2044 格逐个 hex_units()。
 	var bucket := {}
 	for uid in state.unit_state:

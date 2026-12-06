@@ -84,6 +84,14 @@ var _reinf_tab := ""
 var _reinf_sel: Array = []
 var _reinf_sel_group := -1
 var _reinf_hexes: Array = []
+## 3.2 爆桥：德军在盟军进入桥端时决定爆不爆，窗口只有桥计数器与两个按钮。
+var bridge_window: PanelContainer
+var bridge_tex: TextureRect
+var bridge_title: Label
+var bridge_hint: Label
+var bridge_blow_button: Button
+var bridge_hold_button: Button
+var bridge_counter_label: Label
 var counters: Dictionary = {}
 var _air_sig := ""
 var _air_open := true
@@ -331,6 +339,7 @@ func _ready() -> void:
 	_build_dz_window()
 	_build_air_window()
 	_build_reinf_window()
+	_build_bridge_window()
 
 	state = GameState.new()
 	if work_id == "":
@@ -348,6 +357,8 @@ func _ready() -> void:
 	var counters_loaded := _load_counters()
 	counters = counters_loaded
 	board.setup(state, map_tex, counters_loaded)
+	_reload_work_markers()
+	board.turn_marker_textures = turn_markers
 	state.unit_air_dropped.connect(_on_unit_air_dropped)
 	board.hex_clicked.connect(_on_hex_clicked)
 	board.hex_double_clicked.connect(_on_hex_double_clicked)
@@ -1075,6 +1086,126 @@ func _refresh_air_window() -> void:
 
 
 ## 3.3：德军增援分组决策窗。左侧一行一组：入场 / 顺一区 / 逆一区。
+func _build_bridge_window() -> void:
+	bridge_window = PanelContainer.new()
+	bridge_window.position = Vector2(10, 52)
+	bridge_window.size = Vector2(196, 156)
+	bridge_window.add_theme_stylebox_override("panel", _style(
+		Color(0.086, 0.070, 0.055, 0.97), Color(0.44, 0.28, 0.18, 1.0), 8))
+	bridge_window.visible = false
+	add_child(bridge_window)
+	var margin := MarginContainer.new()
+	margin.add_theme_constant_override("margin_left", 7)
+	margin.add_theme_constant_override("margin_right", 7)
+	margin.add_theme_constant_override("margin_top", 5)
+	margin.add_theme_constant_override("margin_bottom", 5)
+	bridge_window.add_child(margin)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 4)
+	margin.add_child(box)
+	bridge_title = Label.new()
+	bridge_title.text = "3.2 爆破判定"
+	bridge_title.add_theme_font_size_override("font_size", 10)
+	bridge_title.add_theme_color_override("font_color", Color(0.95, 0.84, 0.58))
+	box.add_child(bridge_title)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 6)
+	box.add_child(row)
+	bridge_tex = TextureRect.new()
+	bridge_tex.custom_minimum_size = Vector2(58, 58)
+	bridge_tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	bridge_tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	bridge_tex.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(bridge_tex)
+	bridge_counter_label = Label.new()
+	bridge_counter_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	bridge_counter_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bridge_counter_label.add_theme_font_size_override("font_size", 8)
+	bridge_counter_label.add_theme_color_override("font_color", Color(0.88, 0.84, 0.74))
+	row.add_child(bridge_counter_label)
+	bridge_hint = Label.new()
+	bridge_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	bridge_hint.add_theme_font_size_override("font_size", 8)
+	bridge_hint.add_theme_color_override("font_color", Color(0.70, 0.66, 0.58))
+	box.add_child(bridge_hint)
+	var foot := HBoxContainer.new()
+	foot.add_theme_constant_override("separation", 4)
+	box.add_child(foot)
+	bridge_blow_button = Button.new()
+	bridge_blow_button.text = "爆破"
+	bridge_blow_button.focus_mode = Control.FOCUS_NONE
+	bridge_blow_button.add_theme_font_size_override("font_size", 9)
+	bridge_blow_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bridge_blow_button.pressed.connect(func(): _on_bridge_decision(true))
+	foot.add_child(bridge_blow_button)
+	bridge_hold_button = Button.new()
+	bridge_hold_button.text = "不爆破"
+	bridge_hold_button.focus_mode = Control.FOCUS_NONE
+	bridge_hold_button.add_theme_font_size_override("font_size", 9)
+	bridge_hold_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bridge_hold_button.pressed.connect(func(): _on_bridge_decision(false))
+	foot.add_child(bridge_hold_button)
+
+
+## 一次爆桥决定：结算后队列里若还有别的桥，窗口自动切到下一座。
+func _on_bridge_decision(blow: bool) -> void:
+	if state == null:
+		return
+	var b: Dictionary = state.bridge_pending()
+	if b.is_empty():
+		bridge_window.visible = false
+		return
+	var r: Dictionary = state.resolve_bridge_decision(str(b["id"]), blow)
+	if not bool(r.get("ok", false)):
+		_refresh()
+		return
+	var res: Dictionary = r.get("bridge", {})
+	if bool(r.get("destroyed", false)):
+		_toast("桥毁：%s" % str(res.get("name", "")))
+	elif str(r.get("decision", "")) == "blow":
+		_toast("掷 %d，桥存留：%s" % [int(r.get("roll", 0)), str(res.get("name", ""))])
+	else:
+		_toast("不爆破：%s" % str(res.get("name", "")))
+	_refresh()
+
+
+## PVE 里德军由 AI 指挥时，爆桥这种即时决断不该弹窗等人：AI 一律炸桥，
+## 断掉盟军的路。玩家指挥德军（PVE 选德军或 P2P）时窗口留给玩家点。
+func _maybe_ai_bridge() -> void:
+	if state == null or not _is_pve():
+		return
+	if _viewer_side() == "german":
+		return
+	while not state.bridge_queue.is_empty():
+		var b: Dictionary = state.bridge_pending()
+		if b.is_empty():
+			break
+		var r: Dictionary = state.resolve_bridge_decision(str(b["id"]), true)
+		if not bool(r.get("ok", false)):
+			break
+		var nm := str((r.get("bridge", {}) as Dictionary).get("name", ""))
+		if bool(r.get("destroyed", false)):
+			_toast("德军炸桥：%s" % nm)
+		else:
+			_toast("德军爆破 %s，掷 %d，桥存留" % [nm, int(r.get("roll", 0))])
+
+
+func _fill_bridge_window() -> void:
+	if state == null:
+		return
+	var b: Dictionary = state.bridge_pending()
+	if b.is_empty():
+		bridge_window.visible = false
+		return
+	bridge_window.visible = true
+	bridge_tex.texture = _load_texture("res://assets/markers/ins/" + str(b.get("image", "")))
+	var rng_arr: Array = b.get("roll", [4, 6])
+	bridge_counter_label.text = "%s\n%s · 骰 %d-%d" % [
+		str(b.get("name", "")), str(b.get("hex", "")), int(rng_arr[0]), int(rng_arr[-1])]
+	var n := state.bridge_pending_count()
+	bridge_hint.text = "盟军进入桥端" if n <= 1 else "盟军进入桥端（还有 %d 处）" % n
+
+
 func _build_reinf_window() -> void:
 	reinf_window = PanelContainer.new()
 	reinf_window.position = Vector2(10, 52)
@@ -2395,21 +2526,79 @@ func _load_texture(path: String, max_dim: int = 0) -> Texture2D:
 
 ## 双方的飞机标记贴图：德军 GR_AIR、苏军 SU_AIR，放在 assets/markers。
 func _load_air_markers() -> Dictionary:
+	# 每部作品的空军标记都从自己的 data/works/<work>/markers.json 取；
+	# 没有这张表（罗斯托夫等早期作品）才退回 assets/markers 里的旧图。
 	var out := {}
-	var gr := _load_texture("res://assets/markers/GR_AIR.png")
-	var su := _load_texture("res://assets/markers/SU_AIR.png")
-	if gr != null:
-		out["axis"] = gr
-		out["german"] = gr
-	if su != null:
-		out["soviet"] = su
-		out["allied"] = su
+	var cfg := {}
+	if state != null and state.profile != null:
+		var f := FileAccess.open(str(state.profile.data_dir) + "markers.json", FileAccess.READ)
+		if f != null:
+			var parsed = JSON.parse_string(f.get_as_text())
+			if parsed is Dictionary:
+				cfg = parsed
+	var dir := str(cfg.get("airDir", ""))
+	var air: Dictionary = cfg.get("air", {}) if cfg.get("air", {}) is Dictionary else {}
+	var by_scen: Dictionary = cfg.get("airByScenario", {}) if cfg.get("airByScenario", {}) is Dictionary else {}
+	for side in ["german", "axis", "allied", "soviet"]:
+		var file := str(air.get(side, ""))
+		if side == "allied" or side == "soviet":
+			var sid := str(state.scenario.get("scenarioId", "")) if state != null else ""
+			file = str(by_scen.get(sid, file))
+		if file == "" or dir == "":
+			continue
+		var tex := _load_texture(dir + file)
+		if tex != null:
+			out[side] = tex
+	if out.has("german"):
+		out["axis"] = out["german"]
+	if out.has("allied"):
+		out["soviet"] = out["allied"]
+	if out.is_empty():
+		var gr := _load_texture("res://assets/markers/GR_AIR.png")
+		var su := _load_texture("res://assets/markers/SU_AIR.png")
+		if gr != null:
+			out["axis"] = gr
+			out["german"] = gr
+		if su != null:
+			out["soviet"] = su
+			out["allied"] = su
 	return out
+
+
+## 换剧本 / 换作品后重挂空军与回合标记；`_ready()` 时 state 还没建，先跳过。
+func _reload_work_markers() -> void:
+	if state == null or state.profile == null:
+		return
+	air_markers = _load_air_markers()
+	turn_markers = _load_turn_markers()
+
 
 
 ## 回合记录轨上的双方回合标记；换手时盘面按 active_side 换成另一面。
 func _load_turn_markers() -> Dictionary:
 	var out := {}
+	var cfg := {}
+	if state != null and state.profile != null:
+		var f := FileAccess.open(str(state.profile.data_dir) + "markers.json", FileAccess.READ)
+		if f != null:
+			var parsed = JSON.parse_string(f.get_as_text())
+			if parsed is Dictionary:
+				cfg = parsed
+	var dir := str(cfg.get("airDir", ""))
+	var turn: Dictionary = cfg.get("turn", {}) if cfg.get("turn", {}) is Dictionary else {}
+	for side in ["german", "axis", "allied", "soviet"]:
+		var file := str(turn.get(side, ""))
+		if file == "" or dir == "":
+			continue
+		var tex := _load_texture(dir + file)
+		if tex != null:
+			out[side] = tex
+	if not out.is_empty():
+		if out.has("german"):
+			out["axis"] = out["german"]
+		if out.has("allied"):
+			out["soviet"] = out["allied"]
+		return out
 	var ge := _load_texture("res://assets/markers/GE_TURN.png")
 	var su := _load_texture("res://assets/markers/SU_TURN.png")
 	if ge != null:
@@ -2765,6 +2954,9 @@ func _on_hex_clicked(hx: String) -> void:
 		return
 	# 3.3：窗口里选好单位后，点盘面高亮格就是放入场格。
 	if _on_reinf_pick_hex(hx):
+		return
+	# 3.2：爆破判定没点完之前，盘面不接受别的点击。
+	if bridge_window != null and bridge_window.visible:
 		return
 	if _marching:
 		# 行进途中再点一格：这一段走完落位后接着走过去。
@@ -3937,6 +4129,9 @@ func _refresh() -> void:
 				"sel": str(m.get("id", "")) == str(state.dz_selected)}
 	board.dz_marks = marks
 	board.dz_ghost = ""
+	# 3.2 爆破判定：德军（或 PVE 里的德军 AI）在盟军进入桥端时决定。
+	_maybe_ai_bridge()
+	_fill_bridge_window()
 	if state.dz_active and str(state.dz_selected) != "":
 		var sm: Dictionary = state.dz_marker(str(state.dz_selected))
 		if str(sm.get("hex", "")) == "":

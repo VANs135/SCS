@@ -207,6 +207,21 @@ func air_strike_requires_spotter(_side: String) -> bool:
 	return false
 
 
+## 1.11 dice count / counter limit for the rolled allowance; 0 = not used.
+func air_strike_dice(_side: String) -> int:
+	return 0
+
+
+func air_strike_max(_side: String) -> int:
+	return 0
+
+
+## True only for works whose air allowance is rolled each Reinforcement Phase
+## (INS 1.11). The base keeps the scenario-file counts used by older works.
+func air_strike_rolls_per_turn() -> bool:
+	return false
+
+
 func air_strike_spotter_radius(_side: String) -> int:
 	return 0
 
