@@ -1677,12 +1677,15 @@ func _auto_skip_reinforcement() -> void:
 var _ooa_cache: Array = []
 var _ooa_cache_base := ""
 var _ooa_usage: Dictionary = {}
+var _ooa_loaded := false
 
 
 ## 本剧本这一方从第几回合起走 OOA（印表口径，见 ooa.json 的 usage）；
 ## 0 = 这个剧本不用 OOA（例如 5.9–5.12 是剧本自带增援表）。
 func ooa_turn_from(side: String) -> int:
-	if _ooa_cache_base != profile.data_dir or _ooa_cache.is_empty():
+	if profile == null:
+		return 0
+	if not _ooa_loaded or _ooa_cache_base != profile.data_dir:
 		ooa_reinforcement_batches()
 	var u: Dictionary = _ooa_usage.get(str(scenario.get("scenarioId", "")), {})
 	if not u.has(side):
@@ -1693,11 +1696,18 @@ func ooa_turn_from(side: String) -> int:
 ## INS 这类作品把地面增援写在 OOA 表（`data/works/<work>/ooa.json`）里，
 ## 剧本顶层 `reinforcements` 只是一段文字。按印表转成批次。
 func ooa_reinforcement_batches() -> Array:
-	if _ooa_cache_base == profile.data_dir and not _ooa_cache.is_empty():
+	if profile == null:
+		return []
+	if _ooa_loaded and _ooa_cache_base == profile.data_dir:
 		return _ooa_cache.duplicate(true)
+	_ooa_loaded = true
 	_ooa_cache_base = profile.data_dir
 	_ooa_cache = []
-	var data = _read_json(profile.data_dir + "ooa.json")
+	_ooa_usage = {}
+	var path: String = profile.data_dir + "ooa.json"
+	if not FileAccess.file_exists(path):
+		return []
+	var data = _read_json(path)
 	if not (data is Dictionary):
 		return []
 	_ooa_usage = data.get("usage", {})
