@@ -108,6 +108,18 @@ func phase_order(_side: String) -> Array:
 		"exploitation", "supply", "cleanup"]
 
 
+# ---------------------------------------------------------------- reinforcement entry
+## 3.3 这类的「延迟入场、沿入场区平移」是作品规则，不是 SCS 1.8 基线。
+## 0 = 本作没有这条规则，增援一律当回合原位入场。
+func reinforcement_shift_max() -> int:
+	return 0
+
+
+## 不允许被平移进去的入场区字母（INS 的 A 区永远是盟军的）。
+func reinforcement_shift_blocked() -> Array:
+	return []
+
+
 func phase_label(id: String) -> String:
 	match id:
 		"reinforcement": return "增援"

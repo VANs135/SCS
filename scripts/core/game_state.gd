@@ -81,6 +81,8 @@ var overrun_stacks: Dictionary = {}   # stack key -> true this phase
 var rng := RandomNumberGenerator.new()
 var seed_value: int = 0             # the seed this game actually uses (0 before load)
 var entry_areas: Dictionary = {}     # "A" -> {side, anchors, hexes}
+## 入场区字母沿地图边缘的顺序（印图 A→L 顺时针），3.3 平移按它走。
+var entry_area_order: Array = []
 var pending_reinforcements: Array = []  # batches that could not enter yet
 var due_reinforcements: Array = []      # scenario batches sorted by turn, index cursor
 ## 最近一次入场（给 UI 提示用）：{side, count, formation, areas, turn}。
@@ -176,6 +178,7 @@ func load_work(work_id: String, scenario_id: String = "", game_seed: int = 0) ->
 	work = work_data
 	scenario = scen_data
 	entry_areas = areas_data.get("areas", {}) if areas_data is Dictionary else {}
+	entry_area_order = areas_data.get("order", []) if areas_data is Dictionary else []
 	if profile != null:
 		profile.entry_areas = entry_areas
 		profile.scenario = scenario
@@ -309,6 +312,9 @@ func _restore_state(snap: Dictionary) -> void:
 		barrage.restore(snap.get("barrage", {}))
 	_zoc_cache.clear()
 	_supply_cache.clear()
+	# 撤回后重开增援阶段：决策重新问一遍，不留上一轮的选择窗。
+	reinforcement_choices.clear()
+	reinforcement_hold_pending = false
 	state_revision += 1
 
 
@@ -1664,8 +1670,11 @@ func _begin_air_drop() -> void:
 
 ## Reinforcements are placed by the engine when the phase opens, so the phase
 ## itself has nothing left for the player to do; skip straight to movement.
+## 3.3：德军这一侧还在等「入场 / 延迟一区」的决定时不能跳过。
 func _auto_skip_reinforcement() -> void:
 	if phase != Phase.REINFORCEMENT:
+		return
+	if reinforcement_hold_pending:
 		return
 	var seq := phase_sequence(active_side)
 	if seq.size() > 1:
@@ -1960,53 +1969,241 @@ func place_due_reinforcements(side: String) -> int:
 		if str(batch.get("side", "")) != side or int(batch.get("turn", 1)) > turn:
 			still_due.append(batch)
 			continue
-		var left: Array = []
-		var landed: Array = []
-		var first_hex := ""
-		var area_ids: Array = batch.get("areas", []).duplicate()
-		if area_ids.is_empty() and str(batch.get("entry_area", "")) != "":
-			area_ids = [str(batch.get("entry_area", ""))]
-		var extra_hexes: Array = batch.get("hexes", []).duplicate()
-		for u in batch.get("units", []):
-			var uid := str(u.get("unitId", ""))
-			if uid == "" or not unit_defs.has(uid) or unit_state.has(uid):
-				continue
-			var hx := _entry_hex(str(batch.get("formation", "")), side, uid, area_ids, extra_hexes)
-			if hx == "":
-				left.append(u)
-				continue
-			_place_unit(uid, hx, bool(u.get("stepLoss", false)))
-			landed.append(uid)
-			if first_hex == "":
-				first_hex = hx
-			placed += 1
-		if not landed.is_empty():
-			_log("%s 增援到场：%s（%d 个单位）" % [
-				side_name(side), str(batch.get("formation", "")), landed.size()])
-			if str(batch.get("formation", "")) != "":
-				labels.append(str(batch.get("formation", "")))
-			for a in area_ids:
-				if not area_labels.has(str(a)):
-					area_labels.append(str(a))
-			if first_hex != "" and not hex_labels.has(first_hex):
-				hex_labels.append(first_hex)
-		if not left.is_empty():
+		var r := _place_batch(batch, side)
+		placed += int(r.get("placed", 0))
+		for f in r.get("labels", []):
+			if not labels.has(str(f)):
+				labels.append(str(f))
+		for a in r.get("areas", []):
+			if not area_labels.has(str(a)):
+				area_labels.append(str(a))
+		for h in r.get("hexes", []):
+			if not hex_labels.has(str(h)):
+				hex_labels.append(str(h))
+		if not (r.get("left", []) as Array).is_empty():
 			var rest: Dictionary = batch.duplicate(true)
-			rest["units"] = left
+			rest["units"] = r["left"]
 			still_due.append(rest)
 	due_reinforcements = still_due
 	pending_reinforcements = still_due.filter(
 		func(b): return str(b.get("side", "")) == side and int(b.get("turn", 1)) <= turn)
 	if placed > 0:
 		invalidate_zoc()
-		reinforcement_seq += 1
-		last_reinforcement = {
-			"side": side, "count": placed, "turn": turn,
-			"formations": labels, "areas": area_labels, "hexes": hex_labels,
-		}
+		_record_placed(side, placed, labels, area_labels, hex_labels)
 	if not pending_reinforcements.is_empty():
 		_log("%s 有 %d 批增援未能入场（入场区满或不通）" % [side_name(side), pending_reinforcements.size()])
 	return placed
+
+
+func _record_placed(side: String, placed: int, labels: Array, areas: Array, hexes: Array) -> void:
+	reinforcement_seq += 1
+	last_reinforcement = {
+		"side": side, "count": placed, "turn": turn,
+		"formations": labels, "areas": areas, "hexes": hexes,
+	}
+
+
+## 一批增援的放置。3.3 里「现在就入场」逐组决定也要走这里，所以单独拆出来。
+func _place_batch(batch: Dictionary, side: String) -> Dictionary:
+	var placed := 0
+	var left: Array = []
+	var landed: Array = []
+	var first_hex := ""
+	var area_ids: Array = batch.get("areas", []).duplicate()
+	if area_ids.is_empty() and str(batch.get("entry_area", "")) != "":
+		area_ids = [str(batch.get("entry_area", ""))]
+	var extra_hexes: Array = batch.get("hexes", []).duplicate()
+	for u in batch.get("units", []):
+		var uid := str(u.get("unitId", ""))
+		if uid == "" or not unit_defs.has(uid) or unit_state.has(uid):
+			continue
+		var hx := _entry_hex(str(batch.get("formation", "")), side, uid, area_ids, extra_hexes)
+		if hx == "":
+			left.append(u)
+			continue
+		_place_unit(uid, hx, bool(u.get("stepLoss", false)))
+		landed.append(uid)
+		if first_hex == "":
+			first_hex = hx
+		placed += 1
+	var labels: Array = []
+	if not landed.is_empty():
+		_log("%s 增援到场：%s（%d 个单位）" % [
+			side_name(side), str(batch.get("formation", "")), landed.size()])
+		if str(batch.get("formation", "")) != "":
+			labels.append(str(batch.get("formation", "")))
+	return {
+		"placed": placed, "left": left, "landed": landed, "labels": labels,
+		"areas": area_ids, "hexes": [first_hex] if first_hex != "" else [],
+	}
+
+
+# ---------------------------------------------------------------- 3.3 entry shift
+## 德军可以把一组增援的入场区按字母平移（每延迟一回合移一区，最多三区，
+## 不能移进 A 区）。决策前该组不落地：玩家选「入场」或「延迟一区」。
+var reinforcement_choices: Array = []
+var reinforcement_hold_pending := false
+
+
+## 入场区沿地图边缘排成一圈：印图 A→L 顺时针（entry_areas.json 的 order）。
+func entry_area_ring() -> Array:
+	if not entry_area_order.is_empty():
+		return entry_area_order.duplicate()
+	var keys: Array = entry_areas.keys()
+	keys.sort()
+	return keys
+
+
+## dir = 1 顺时针、-1 逆时针；移不了（越过禁入区）返回空串。
+func shift_area(area: String, dir: int) -> String:
+	var ring := entry_area_ring()
+	var i := ring.find(area)
+	if i < 0 or ring.size() < 2:
+		return ""
+	var next := str(ring[(i + dir + ring.size()) % ring.size()])
+	if profile != null and (profile.reinforcement_shift_blocked() as Array).has(next):
+		return ""
+	var side := str((entry_areas.get(next, {}) as Dictionary).get("side", ""))
+	if side != "" and side != "german":
+		return ""
+	return next
+
+
+## 一组增援的所有字母一起移（3.3 no cherry picking）；有一个移不了就整组不动。
+func shift_areas(areas: Array, dir: int) -> Array:
+	var out: Array = []
+	for a in areas:
+		var nx := shift_area(str(a), dir)
+		if nx == "":
+			return []
+		if not out.has(nx):
+			out.append(nx)
+	return out
+
+
+func _batch_shiftable(batch: Dictionary) -> bool:
+	if profile == null or profile.reinforcement_shift_max() <= 0:
+		return false
+	if str(batch.get("side", "")) != "german":
+		return false
+	if (batch.get("units", []) as Array).is_empty():
+		return false
+	if int(batch.get("turn", 1)) > turn:
+		return false
+	# 印表直接点到具体格的组没有「区」可移。
+	if not (batch.get("hexes", []) as Array).is_empty():
+		return false
+	if (batch.get("areas", []) as Array).is_empty():
+		return false
+	return int(batch.get("shift", 0)) < profile.reinforcement_shift_max()
+
+
+## 本回合需要玩家决定的组（只列至少一个方向移得动的）。
+func reinforcement_choices_for(side: String) -> Array:
+	var out: Array = []
+	for i in range(due_reinforcements.size()):
+		var b: Dictionary = due_reinforcements[i]
+		if str(b.get("side", "")) != side or int(b.get("turn", 1)) > turn:
+			continue
+		if not _batch_shiftable(b):
+			continue
+		var areas: Array = b.get("areas", [])
+		# 3.3：一旦移过，只能沿同方向继续移，不能回头也不能原地不动。
+		var dir := str(b.get("dir", ""))
+		var cw := shift_areas(areas, 1) if dir == "" or dir == "cw" else []
+		var ccw := shift_areas(areas, -1) if dir == "" or dir == "ccw" else []
+		if cw.is_empty() and ccw.is_empty():
+			continue
+		out.append({
+			"index": i,
+			"formation": str(b.get("formation", "")),
+			"count": (b.get("units", []) as Array).size(),
+			"areas": areas.duplicate(),
+			"shift": int(b.get("shift", 0)),
+			"cw": cw, "ccw": ccw,
+		})
+	return out
+
+
+## "enter" 现在进场；"cw"/"ccw" 延迟一回合、平移一区。
+func resolve_reinforcement(index: int, action: String) -> bool:
+	if index < 0 or index >= due_reinforcements.size():
+		return false
+	var b: Dictionary = due_reinforcements[index]
+	if not _batch_shiftable(b):
+		return false
+	if action == "cw" or action == "ccw":
+		# 移过之后只能沿同方向再移，禁止回头。
+		var prev := str(b.get("dir", ""))
+		if prev != "" and prev != action:
+			return false
+		var shifted := shift_areas(b.get("areas", []), 1 if action == "cw" else -1)
+		if shifted.is_empty():
+			return false
+		b["areas"] = shifted
+		b["hexes"] = []
+		b["shift"] = int(b.get("shift", 0)) + 1
+		b["dir"] = action
+		b["turn"] = turn + 1
+		b["held"] = true
+		due_reinforcements[index] = b
+		_log("%s 增援 %s 延迟一区 → %s 区，第 %d 回合入场" % [
+			side_name(str(b.get("side", ""))), str(b.get("formation", "")),
+			"/".join(shifted), turn + 1])
+		return true
+	var r := _place_batch(b, str(b.get("side", "")))
+	var left: Array = r.get("left", [])
+	if left.is_empty():
+		due_reinforcements.remove_at(index)
+	else:
+		b["units"] = left
+		due_reinforcements[index] = b
+	if int(r.get("placed", 0)) > 0:
+		invalidate_zoc()
+		_record_placed(str(b.get("side", "")), int(r.get("placed", 0)),
+			r.get("labels", []), r.get("areas", []), r.get("hexes", []))
+	return true
+
+
+## 决策收尾（没决定的当场入场），再照常跳到下一阶段。
+func finish_reinforcement_decisions() -> int:
+	reinforcement_hold_pending = false
+	reinforcement_choices.clear()
+	var n := place_due_reinforcements(active_side)
+	_auto_skip_reinforcement()
+	return n
+
+
+## 地图外待入的组：3.3 要求沿外边摆出来，让对面看到潜在入场点。
+func held_reinforcement_marks() -> Array:
+	var out: Array = []
+	for b in due_reinforcements:
+		if not bool(b.get("held", false)):
+			continue
+		var areas: Array = b.get("areas", [])
+		var area: Dictionary = entry_areas.get(str(areas[0]) if not areas.is_empty() else "", {})
+		var ah: Array = area.get("hexes", [])
+		out.append({
+			"hex": str(ah[0]) if not ah.is_empty() else "",
+			"area": "/".join(areas),
+			"label": str(b.get("formation", "")),
+			"count": (b.get("units", []) as Array).size(),
+			"shift": int(b.get("shift", 0)),
+		})
+	return out
+
+
+func _open_reinforcement() -> void:
+	reinforcement_choices.clear()
+	reinforcement_hold_pending = false
+	if profile != null and profile.reinforcement_shift_max() > 0:
+		reinforcement_choices = reinforcement_choices_for(active_side)
+		if not reinforcement_choices.is_empty():
+			reinforcement_hold_pending = true
+			_log("3.3：%s 有 %d 组增援可选择延迟入场" % [
+				side_name(active_side), reinforcement_choices.size()])
+			return
+	place_due_reinforcements(active_side)
 
 
 func _entry_hex(formation: String, side: String, uid: String, areas: Array, extra_hexes: Array = []) -> String:
@@ -2079,7 +2276,7 @@ func begin_phase() -> void:
 	_supply_cache.clear()
 	state_revision += 1
 	if phase == Phase.REINFORCEMENT:
-		place_due_reinforcements(active_side)
+		_open_reinforcement()
 	elif phase == Phase.MOVEMENT or phase == Phase.EXPLOITATION:
 		overrun_targets.clear()
 		overrun_stacks.clear()
@@ -2124,6 +2321,10 @@ func end_phase() -> void:
 	# 滑翔机修正本就是「if desired」：还想不通就直接按散落格落，别卡住阶段。
 	# 先记撤回点再结算，撤回能退回「待选落点」这一步。
 	push_undo("结束阶段")
+	if phase == Phase.REINFORCEMENT and reinforcement_hold_pending:
+		# 玩家直接点结束：按「全部入场」收尾，阶段会自己跳走。
+		finish_reinforcement_decisions()
+		return
 	if not air_glider_pending.is_empty():
 		airdrop_confirm_adjust(str(air_glider_pending.get("hex", "")))
 	var seq := phase_sequence(active_side)

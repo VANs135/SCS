@@ -317,3 +317,10 @@ func victory_condition() -> Dictionary:
 
 func reinforcement_shift_limit() -> int:
 	return int(profile_data.get("reinforcement", {}).get("germanEntryShiftMaxAreas", 3))
+
+
+## 3.3 "but not to Entry Area A, ever"：A 区永远不参与平移。
+func reinforcement_shift_blocked() -> Array:
+	if not bool(profile_data.get("reinforcement", {}).get("germanCannotShiftToAreaA", true)):
+		return []
+	return ["A"]

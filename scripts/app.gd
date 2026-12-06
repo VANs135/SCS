@@ -72,6 +72,11 @@ var air_title: Label
 var air_points_label: Label
 var air_tabs: HBoxContainer
 var air_open_button: Button
+## INS 3.3: 德军增援入场区平移（入场 / 顺一区 / 逆一区）。
+var reinf_window: PanelContainer
+var reinf_list: VBoxContainer
+var reinf_title: Label
+var _reinf_sig := ""
 var counters: Dictionary = {}
 var _air_sig := ""
 var _air_open := true
@@ -318,6 +323,7 @@ func _ready() -> void:
 	_build_result_card()
 	_build_dz_window()
 	_build_air_window()
+	_build_reinf_window()
 
 	state = GameState.new()
 	if work_id == "":
@@ -1059,6 +1065,153 @@ func _refresh_air_window() -> void:
 		hs.add_child(hb)
 		for uid in ids:
 			hb.add_child(_air_counter(str(uid), str(uid) == str(state.drop_selected)))
+
+
+## 3.3：德军增援分组决策窗。左侧一行一组：入场 / 顺一区 / 逆一区。
+func _build_reinf_window() -> void:
+	reinf_window = PanelContainer.new()
+	reinf_window.position = Vector2(10, 52)
+	reinf_window.size = Vector2(272, 240)
+	reinf_window.add_theme_stylebox_override("panel", _style(
+		Color(0.078, 0.076, 0.070, 0.97), Color(0.34, 0.33, 0.30, 1.0), 8))
+	reinf_window.visible = false
+	add_child(reinf_window)
+	var margin := MarginContainer.new()
+	margin.add_theme_constant_override("margin_left", 7)
+	margin.add_theme_constant_override("margin_right", 7)
+	margin.add_theme_constant_override("margin_top", 5)
+	margin.add_theme_constant_override("margin_bottom", 5)
+	reinf_window.add_child(margin)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 4)
+	margin.add_child(box)
+	var head := HBoxContainer.new()
+	box.add_child(head)
+	reinf_title = Label.new()
+	reinf_title.text = "增援入场"
+	reinf_title.add_theme_font_size_override("font_size", 10)
+	reinf_title.add_theme_color_override("font_color", Color(0.86, 0.88, 0.92))
+	head.add_child(reinf_title)
+	var spacer := Control.new()
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(spacer)
+	var close := Button.new()
+	close.text = "✕"
+	close.flat = true
+	close.focus_mode = Control.FOCUS_NONE
+	close.add_theme_font_size_override("font_size", 10)
+	close.pressed.connect(func(): reinf_window.visible = false)
+	head.add_child(close)
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	box.add_child(scroll)
+	reinf_list = VBoxContainer.new()
+	reinf_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	reinf_list.add_theme_constant_override("separation", 3)
+	scroll.add_child(reinf_list)
+	var foot := Button.new()
+	foot.text = "全部入场"
+	foot.focus_mode = Control.FOCUS_NONE
+	foot.add_theme_font_size_override("font_size", 8)
+	foot.add_theme_color_override("font_color", Color(0.94, 0.92, 0.86))
+	foot.add_theme_stylebox_override("normal", _style(
+		Color(0.16, 0.30, 0.17, 1.0), Color(0.35, 0.60, 0.36, 1.0), 5))
+	foot.add_theme_stylebox_override("hover", _style(
+		Color(0.20, 0.38, 0.21, 1.0), Color(0.45, 0.72, 0.45, 1.0), 5))
+	foot.pressed.connect(func():
+		if state == null:
+			return
+		var rseq := state.reinforcement_seq
+		state.finish_reinforcement_decisions()
+		if state.reinforcement_seq != rseq:
+			_toast(_reinf_text())
+		_refresh()
+		if _is_pve() and not state.game_over and state.active_side == ai_side:
+			_ai_turn())
+	box.add_child(foot)
+
+
+## 3.3 决策窗：只在轮到人类、且确有可平移的组时出现。
+func _refresh_reinf_window() -> void:
+	var on := state != null and state.reinforcement_hold_pending \
+		and not state.game_over and not state.setup_active and not state.dz_active \
+		and state.phase == GameState.Phase.REINFORCEMENT
+	if on and _is_pve() and state.active_side == ai_side:
+		on = false
+	reinf_window.visible = on
+	if not on:
+		return
+	reinf_title.text = "%s 增援 · 第 %d 回合" % [state.side_name(state.active_side), state.turn]
+	var choices: Array = state.reinforcement_choices
+	var sig := "%d|%d" % [state.turn, choices.size()]
+	for c in choices:
+		sig += "|%s%s" % [str(c.get("formation", "")), str(c.get("areas", []))]
+	if sig == _reinf_sig:
+		return
+	_reinf_sig = sig
+	for c in reinf_list.get_children():
+		reinf_list.remove_child(c)
+		c.queue_free()
+	for i in range(choices.size()):
+		var c: Dictionary = choices[i]
+		var idx := int(c.get("index", i))
+		var head := Label.new()
+		head.text = "%s · %s 区 · %d 个" % [str(c.get("formation", "")),
+			"/".join(c.get("areas", [])), int(c.get("count", 0))]
+		head.add_theme_font_size_override("font_size", 8)
+		head.add_theme_color_override("font_color", Color(0.93, 0.88, 0.74))
+		reinf_list.add_child(head)
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 3)
+		reinf_list.add_child(row)
+		var enter := _reinf_button("入场", Color(0.20, 0.36, 0.21))
+		enter.pressed.connect(func(): _reinf_decide(idx, "enter"))
+		row.add_child(enter)
+		var cw: Array = c.get("cw", [])
+		var ccw: Array = c.get("ccw", [])
+		var b1 := _reinf_button("顺 → %s" % "/".join(cw) if not cw.is_empty() else "顺 ✕",
+			Color(0.22, 0.22, 0.26))
+		b1.disabled = cw.is_empty()
+		if not cw.is_empty():
+			b1.pressed.connect(func(): _reinf_decide(idx, "cw"))
+		row.add_child(b1)
+		var b2 := _reinf_button("逆 → %s" % "/".join(ccw) if not ccw.is_empty() else "逆 ✕",
+			Color(0.22, 0.22, 0.26))
+		b2.disabled = ccw.is_empty()
+		if not ccw.is_empty():
+			b2.pressed.connect(func(): _reinf_decide(idx, "ccw"))
+		row.add_child(b2)
+
+
+func _reinf_button(text: String, bg: Color) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.focus_mode = Control.FOCUS_NONE
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.add_theme_font_size_override("font_size", 8)
+	b.add_theme_color_override("font_color", Color(0.94, 0.92, 0.86))
+	b.add_theme_color_override("font_disabled_color", Color(0.48, 0.47, 0.44))
+	b.add_theme_stylebox_override("normal", _style(bg, Color(0.42, 0.42, 0.38), 5))
+	b.add_theme_stylebox_override("hover", _style(bg.lightened(0.12), Color(0.62, 0.60, 0.50), 5))
+	return b
+
+
+func _reinf_decide(index: int, action: String) -> void:
+	if state == null:
+		return
+	var rseq := state.reinforcement_seq
+	if not state.resolve_reinforcement(index, action):
+		return
+	state.reinforcement_choices = state.reinforcement_choices_for(state.active_side)
+	if state.reinforcement_choices.is_empty():
+		state.finish_reinforcement_decisions()
+	if state.reinforcement_seq != rseq:
+		_toast(_reinf_text())
+	_reinf_sig = ""
+	_refresh()
+	if _is_pve() and not state.game_over and state.active_side == ai_side:
+		_ai_turn()
 
 
 func _auto_dz_historical() -> void:
@@ -3631,6 +3784,9 @@ func _refresh() -> void:
 		board.dz_adjust_from = ""
 	_refresh_dz_window()
 	_refresh_air_window()
+	_refresh_reinf_window()
+	board.held_reinf = state.held_reinforcement_marks() if state.has_method(
+		"held_reinforcement_marks") else []
 	board.done_units = _phase_done_units()
 	if state.setup_active:
 		if setup_stack_open:
@@ -3673,6 +3829,9 @@ func _refresh() -> void:
 	else:
 		panel.visible = false
 		panel.position = Vector2(10, 52)
+	# 增援决策窗占左侧同一块画面，开窗时让堆叠面板让位。
+	if reinf_window != null and reinf_window.visible:
+		panel.visible = false
 	if _cstage == "assign" and _assign_target != "":
 		_combat_previews = {}
 		var apv: Dictionary = state.preview_combat(_assign_target, _assign_ids)

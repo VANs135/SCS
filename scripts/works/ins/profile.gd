@@ -144,6 +144,16 @@ func exploitation_allowed(_weather_name: String) -> bool:
 	return true
 
 
+# 3.3 Reinforcement Entry：德军可以把一组增援的入场区按字母最多平移三区，
+# 每延迟一回合移一区，但不能移进 A 区。
+func reinforcement_shift_max() -> int:
+	return rules.reinforcement_shift_limit() if rules != null else 0
+
+
+func reinforcement_shift_blocked() -> Array:
+	return rules.reinforcement_shift_blocked() if rules != null else []
+
+
 # APP9 / APP8. The imported TEC keeps the printed text and parsed values.
 func terrain_mp(tec: Dictionary, terrain: String, weather_name: String, motorized: bool = false,
 		unit_def: Dictionary = {}) -> float:

@@ -50,6 +50,8 @@ var advance_hexes: Array = []
 ## 2.1d 滑翔机修正：散落格与它的六邻格（含散落格本身 = 不修正）。
 var dz_adjust_hexes: Array = []
 var dz_adjust_from: String = ""
+## INS 3.3：被玩家延迟的德军增援组，沿地图外缘摆出来给对手看。
+var held_reinf: Array = []
 ## 地图上印刷的回合记录轨：几何（地图像素）、双方回合标记贴图、每格援军数量。
 var turn_track: Dictionary = {}
 var turn_marker_textures: Dictionary = {}
@@ -918,6 +920,7 @@ func _draw() -> void:
 		draw_rect(rmove.grow(1.5), Color(1.0, 0.88, 0.45, 0.95), false, 2.0)
 
 	_draw_turn_track()
+	_draw_held_reinf(_scale(), view_rect)
 
 
 ## DZ/LZ 贴图：先走 res://，编辑器没导入时用 Image.load_from_file 兜底（headless 也能读）。
@@ -1000,6 +1003,71 @@ func _draw_turn_track() -> void:
 		draw_circle(mpos + Vector2(mw * 0.5 + 1.5 * s, mw * 0.5 + 2.0 * s), mw * 0.44,
 			Color(0.0, 0.0, 0.0, 0.22))
 		draw_texture_rect(tex, Rect2(mpos, Vector2(mw, mw)), false)
+
+
+## 3.3：待入场的组挂在对应入场区的地图外侧，标 区号 / 数量。
+## 这是给对面看的提示，用屏幕尺寸而不是地图像素，缩到最小也读得出来。
+func _draw_held_reinf(map_scale: float, view_rect: Rect2) -> void:
+	if held_reinf.is_empty():
+		return
+	var s := clampf(0.55 + map_scale * 1.6, 0.75, 1.2)
+	var ts := _logical_size()
+	var origin := map_to_screen(Vector2.ZERO)
+	var map_rect := Rect2(origin, ts * map_scale)
+	var chip_w := 74.0 * s
+	var chip_h := 17.0 * s
+	var gap := 8.0 * s
+	# 同一外缘可能堆好几组，按数量往下排，避免叠在一起。
+	var slots := {}
+	for m in held_reinf:
+		var hx := str(m.get("hex", ""))
+		var h: Dictionary = state.hexes.get(hx, {})
+		if h.is_empty():
+			continue
+		var c := map_to_screen(Vector2(float(h["cx"]), float(h["cy"])))
+		var d_l := c.x - map_rect.position.x
+		var d_r := map_rect.end.x - c.x
+		var d_t := c.y - map_rect.position.y
+		var d_b := map_rect.end.y - c.y
+		var least: float = minf(minf(d_l, d_r), minf(d_t, d_b))
+		var dir := Vector2.ZERO
+		if least == d_l:
+			dir = Vector2(-1.0, 0.0)
+		elif least == d_r:
+			dir = Vector2(1.0, 0.0)
+		elif least == d_t:
+			dir = Vector2(0.0, -1.0)
+		else:
+			dir = Vector2(0.0, 1.0)
+		var pos := _reinf_chip_at(c, dir, chip_w, chip_h, gap)
+		# 顶栏与底部工具条会压住徽标：挂上去/挂下去要看得到，才反过来挂。
+		var safe := Rect2(Vector2(4.0, 44.0),
+			Vector2(maxf(8.0, size.x - 8.0), maxf(8.0, size.y - 44.0 - 38.0)))
+		if not safe.encloses(Rect2(pos, Vector2(chip_w, chip_h))):
+			pos = _reinf_chip_at(c, -dir, chip_w, chip_h, gap)
+			pos.x = clampf(pos.x, safe.position.x,
+				maxf(safe.position.x, safe.end.x - chip_w))
+			pos.y = clampf(pos.y, safe.position.y,
+				maxf(safe.position.y, safe.end.y - chip_h))
+		var key := "%d,%d" % [int(pos.x / maxf(chip_h, 1.0)), int(pos.y / maxf(chip_h, 1.0))]
+		var k := int(slots.get(key, 0))
+		slots[key] = k + 1
+		pos.y += float(k) * (chip_h + 2.0)
+		var rect := Rect2(pos, Vector2(chip_w, chip_h))
+		if not view_rect.intersects(rect):
+			continue
+		_draw_reinf_chip(rect, "%s 区·%d" % [str(m.get("area", "")), int(m.get("count", 0))],
+			Color(0.56, 0.58, 0.49), s)
+
+
+func _reinf_chip_at(c: Vector2, dir: Vector2, w: float, h: float, gap: float) -> Vector2:
+	if dir.x < 0.0:
+		return Vector2(c.x - w - gap, c.y - h * 0.5)
+	if dir.x > 0.0:
+		return Vector2(c.x + gap, c.y - h * 0.5)
+	if dir.y < 0.0:
+		return Vector2(c.x - w * 0.5, c.y - h - gap)
+	return Vector2(c.x - w * 0.5, c.y + gap)
 
 
 func _draw_reinf_chip(rect: Rect2, text: String, side_col: Color, s: float) -> void:
