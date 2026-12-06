@@ -119,7 +119,10 @@ func _init() -> void:
 	var r_step: Dictionary = r.barrage_result({}, 4, 2, 0)
 	check("rostov barrage DG", [r_dg["dg"], r_dg["step"]], [true, false])
 	check("rostov barrage step", [r_step["dg"], r_step["step"]], [true, true])
-	check("rostov declaration ui pending", r.barrage_declaration_required(), false)
+	# 1.6e 声明门已开，炮击流程改为左侧列表多选 + 确认后逐门结算；
+	# 1.6b 由 app 层用空袭按钮插入，作品层只负责放行。
+	check("rostov declaration gate is open", r.barrage_declaration_required(), true)
+	check("rostov lets the german interrupt", r.air_strike_interrupt(), true)
 
 	var i := InsProfile.new()
 	check("ins sides", i.side_ids(), ["allied", "german"])

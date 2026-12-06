@@ -21,6 +21,10 @@ var _queue_idx := 0
 var _queue_phase := -1
 var _tried := {}
 
+## 有棋盘时由外壳播算子移动动画：AI 只交出这一步的起落，执行完再继续。
+var defer_moves := false
+var pending_move: Dictionary = {}
+
 
 func setup(p_state: GameState, p_side: String) -> void:
 	state = p_state
@@ -37,6 +41,7 @@ func begin_half_turn() -> void:
 	_queue_idx = 0
 	_queue_phase = -1
 	_tried.clear()
+	pending_move = {}
 
 
 ## One atomic decision. "acted" means the caller should refresh and call again;
@@ -129,6 +134,15 @@ func _step_barrage() -> bool:
 		var guns: Array = state.barrage_units_for_target(hx, side)
 		if guns.is_empty():
 			continue
+		# 1.6e：一格的所有炮击要先全部交齐再结算，AI 也走同一道门。
+		if state.profile.barrage_declaration_required():
+			var declared: Array = state.barrage_declared(hx)
+			if not declared.has(str(guns[0])):
+				var cap := int(state.profile.barrage_max_per_target())
+				var take: Array = guns.slice(0, cap) if cap > 0 else guns.duplicate()
+				state.declare_barrage(hx, take)
+				if not state.barrage_declared(hx).has(str(guns[0])):
+					continue
 		var d: Dictionary = state.resolve_barrage(str(guns[0]), hx)
 		if bool(d.get("ok", false)):
 			counts["barrage"] += 1
@@ -214,6 +228,11 @@ func _step_move() -> bool:
 		if pick == "" or pick_d >= goal_d:
 			_queue_idx += 1
 			continue
+		# 有棋盘时把这一步交给外壳：先播逐格动画，再真正落状态。
+		if defer_moves:
+			pending_move = {"uid": uid, "to": pick}
+			counts["move"] += 1
+			return true
 		if state.move_unit(uid, pick):
 			counts["move"] += 1
 			return true

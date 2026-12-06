@@ -3943,6 +3943,18 @@ func declare_barrage(target_hx: String, uids: Array) -> Dictionary:
 	return barrage.declare_barrage(self, target_hx, uids)
 
 
+## 1.6e：这一格在本阶段已经结算过炮击，不再接受新的炮击流程。
+func barrage_spent(target_hx: String) -> bool:
+	return barrage != null and int(barrage.counts.get(target_hx, 0)) > 0
+
+
+## 1.6e：这一格在本阶段已经交齐、可以结算的炮兵名单。
+func barrage_declared(target_hx: String) -> Array:
+	if barrage == null:
+		return []
+	return (barrage.declarations.get(target_hx, []) as Array).duplicate()
+
+
 func resolve_barrage(uid: String, target_hx: String) -> Dictionary:
 	if barrage == null:
 		return {"ok": false, "reason": "无炮击系统"}

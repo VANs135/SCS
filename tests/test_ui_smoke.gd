@@ -144,12 +144,36 @@ func _run() -> void:
 		var shots_before := int(app.state.barrage.counts.get(target, 0))
 		app._on_panel_unit(gun)
 		check("picking a gun does not fire", int(app.state.barrage.counts.get(target, 0)), shots_before)
-		check("picking a gun arms the shot", app.barrage_unit, gun)
+		check("picking a gun arms the shot", app.barrage_picked.has(gun), true)
 		check("fire button enabled after pick", _fire_button(app.panel).disabled, false)
 		app._resolve_barrage()
 		check("fire button resolves the barrage",
 			int(app.state.barrage.counts.get(target, 0)) > shots_before, true)
 		check("fired gun dims in the barrage phase", app.board.done_units.has(gun), true)
+		# 1.6e：这一格本阶段已结算过，再点不该重新进入炮击目标模式。
+		app._select_barrage_target(target)
+		check("a spent hex refuses another barrage", app.barrage_target, "")
+		var multi := ""
+		for hx in app.state.hexes:
+			if str(hx) == target or app.state.barrage_spent(str(hx)):
+				continue
+			if app.state.enemy_units_at(hx, "soviet").is_empty():
+				continue
+			if app.state.barrage_units_for_target(hx, "soviet").size() >= 2:
+				multi = str(hx)
+				break
+		check("a second hex offers two guns", multi != "", true)
+		if multi != "":
+			app._select_barrage_target(multi)
+			var pair: Array = app.barrage_candidates.duplicate()
+			app._on_panel_unit(str(pair[0]))
+			app._on_panel_unit(str(pair[1]))
+			check("two guns stay picked at once", app.barrage_picked.size(), 2)
+			check("confirm button counts the picks", str(_fire_button(app.panel).text).contains("×2"), true)
+			app._on_panel_unit(str(pair[1]))
+			check("clicking a picked gun drops it", app.barrage_picked.size(), 1)
+			app._end_mode()
+			app._refresh()
 
 	app._start_air_mode()
 	check("air chip enters air mode", app._air_mode, true)
@@ -162,6 +186,32 @@ func _run() -> void:
 		check("air result card shown", app.result_card.visible, true)
 		check("air result card is compact", app.result_card.size.x < 420.0, true)
 
+	# 1.6b：苏军阶段里德军还有标记时，空袭入口交给德军，点一下就插进苏军行动。
+	app.state.barrage.air_available["soviet"] = 1
+	app.state.barrage.air_used["soviet"] = 1
+	app.state.barrage.air_available["axis"] = 1
+	app.state.barrage.air_used["axis"] = 0
+	app.state.barrage.air_targets_used.clear()
+	app.state.active_side = "soviet"
+	app.state.phase = GameState.Phase.MOVEMENT
+	app.state.begin_phase()
+	var pick_hex := ""
+	for hx in app.state.hexes:
+		if not app.state.enemy_units_at(str(hx), "soviet").is_empty():
+			pick_hex = str(hx)
+			break
+	app._select_hex(pick_hex, false)
+	var pick_before: int = app.selected_units.size()
+	app._refresh()
+	check("the german owns the air chip in the soviet half", app._air_side(), "axis")
+	check("the chip says the strike interrupts", str(app.air_chip.tooltip_text).contains("插入"), true)
+	app._start_air_mode()
+	check("the interrupting strike opens for the german", app._air_for, "axis")
+	check("the soviet pick is kept for later",
+		int((app._air_resume.get("units", []) as Array).size()), pick_before)
+	app._exit_air_mode()
+	check("an abandoned strike leaves no resume state", app._air_for, "")
+
 	# Floating chrome: no full-width strips, no zoom cluster, tool toggles instead.
 	check("top bar floats", app.top_bar.position, Vector2(8, 8))
 	check("top bar is a pill, not a strip", app.top_bar.size.x < 420.0, true)
@@ -172,7 +222,11 @@ func _run() -> void:
 	check("bottom status strip removed", app.get("status_label"), null)
 	check("no barrage chip in the top bar", app.find_children("*", "Label", true, false).filter(
 		func(l): return str(l.text).begins_with("◎")).size(), 0)
-	check("air chip holds one mark per strike", app.air_marks.get_child_count(), app.state.air_remaining("axis"))
+	var air_holder: String = app._air_side()
+	if air_holder == "":
+		air_holder = str(app.state.active_side)
+	check("air chip holds one mark per strike", app.air_marks.get_child_count(),
+		app.state.air_remaining(air_holder))
 	check("air chip tooltip counts the strikes left", str(app.air_chip.tooltip_text).contains("空袭"), true)
 	check("weather chip uses an original weather texture", app.weather_icon.texture != null, true)
 	check("weather texture is shown instead of a glyph", app.weather_icon.visible, true)
@@ -299,14 +353,16 @@ func _run() -> void:
 	check("pvp passes the turn silently", app.state.active_side, "axis")
 	check("no handover window outside solo", app.dialog.visible, false)
 	app.game_mode = "SOLO"
+	app.state.active_side = "axis"
 	app.state.phase = GameState.Phase.CLEANUP
 	app.dialog.visible = false
 	app._on_action("end")
 	check("solo shows the handover window", app.dialog.visible, true)
-	check("handover names the next side", app.dialog_title.text.contains("苏军"), true)
+	check("handover names the next side", app.dialog_title.text.contains("轮到"), true)
 	check("handover button starts the half-turn", app.dialog_ok.text, "开始")
 	app.dialog.visible = false
 	app.game_mode = ""
+	app.state.active_side = "soviet"
 
 	# Phase rail: the primary button follows the phase, and the supply phase
 	# opens its own view. Every phase can be ended with the same button.

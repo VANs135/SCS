@@ -29,6 +29,7 @@ var player_side := "soviet"
 var ai_side := "axis"
 var ai
 var ai_delay := 0.08
+var ai_march_step := 0.075
 var _ai_running := false
 
 signal exit_to_menu
@@ -233,13 +234,15 @@ var stack_expanded := false
 var setup_stack_open := false
 var barrage_target := ""
 var barrage_candidates: Array = []
-var barrage_unit := ""
+var barrage_picked: Array = []      # 1.6e 多选炮兵，确认后依次结算
 
 var _movement_targets: Array = []
 var _combat_targets: Array = []
 var _overrun_targets: Array = []
 var _air_targets: Array = []
 var _air_mode := false
+var _air_for := ""                  # 进入空袭模式时锁定用谁的标记（1.6b 德军可插入）
+var _air_resume: Dictionary = {}    # 插入式空袭前的选择，打完还回去
 var _combat_previews: Dictionary = {}
 
 
@@ -2949,6 +2952,9 @@ func _maybe_auto_setup_ai() -> void:
 func _on_hex_clicked(hx: String) -> void:
 	if state == null or state.game_over:
 		return
+	# AI 半回合里盘面只归它动；玩家能插手的只有 1.6b 的空袭（走 _air_mode）。
+	if _ai_running and not _air_mode:
+		return
 	# 滑翔机待定落点期间，盘面只剩“点高亮格”这一种点击。
 	if _on_glider_adjust_hex(hx):
 		return
@@ -3020,6 +3026,8 @@ func _on_unit_air_dropped(_uid: String, hx: String) -> void:
 func _on_hex_double_clicked(hx: String) -> void:
 	if state == null or state.game_over:
 		return
+	if _ai_running and not _air_mode:
+		return
 	if state.dz_active or (state.phase == GameState.Phase.AIR_DROP \
 			and str(state.drop_selected) != ""):
 		return
@@ -3077,13 +3085,14 @@ func _has_moved_this_phase() -> bool:
 
 
 ## 空袭次数用标记横排：本回合剩几次就摆几个，打一次少一个。
-func _refresh_air_marks(count: int) -> void:
+func _refresh_air_marks(count: int, side := "") -> void:
 	if air_marks == null:
 		return
 	for c in air_marks.get_children():
 		air_marks.remove_child(c)
 		c.queue_free()
-	var marker: Texture2D = air_markers.get(state.active_side, null)
+	var marker_side := side if side != "" else str(state.active_side)
+	var marker: Texture2D = air_markers.get(marker_side, null)
 	for i in count:
 		if marker != null:
 			var t := TextureRect.new()
@@ -3113,11 +3122,34 @@ func _on_air_chip_input(event: InputEvent) -> void:
 		_start_air_mode()
 
 
+## 1.6b：轮到谁，谁先花自己剩下的标记；若对方是德军且作品允许插入，就把德军
+## 那几枚交给本地操作德军的人，点一下即可打断当前一方的阶段。
+func _air_side() -> String:
+	if state == null or state.game_over or state.profile == null:
+		return ""
+	if state.air_remaining(state.active_side) > 0:
+		return state.active_side
+	var other := str(state.other_side(state.active_side))
+	if other != "axis":
+		return ""
+	if not state.profile.air_strike_interrupt():
+		return ""
+	if not _is_human_side("axis"):
+		return ""
+	if state.air_remaining("axis") <= 0:
+		return ""
+	if not state.profile.air_strike_phases("axis").has(state.phase_key()):
+		return ""
+	return "axis"
+
+
 func _exit_air_mode() -> void:
 	if not _air_mode:
 		return
 	_air_mode = false
 	_air_targets.clear()
+	_air_for = ""
+	_air_resume = {}
 	mode = "normal"
 	board.mode = "normal"
 	board.clear_selection_highlights()
@@ -3125,20 +3157,34 @@ func _exit_air_mode() -> void:
 	_refresh()
 
 
-func _start_air_mode() -> void:
+func _start_air_mode(for_side := "") -> void:
 	if state == null or state.game_over:
 		return
-	var targets: Array = state.air_targets(state.active_side)
+	var use_side := for_side if for_side != "" else _air_side()
+	if use_side == "":
+		_note("无空袭", "本回合没有可用的空袭标记")
+		return
+	var targets: Array = state.air_targets(use_side)
 	if targets.is_empty():
 		_note("无空袭", "没有可打击的目标")
 		return
 	_air_mode = true
+	_air_for = use_side
 	_air_targets = targets
 	mode = "air"
 	_combat_previews.clear()
+	# 插入式空袭（1.6b）：先记下被打断的那一方正选着什么，结算完原样还回去。
+	_air_resume = {}
+	if use_side != str(state.active_side):
+		_air_resume = {
+			"hex": selected_hex,
+			"units": selected_units.duplicate(),
+			"unit": selected_unit,
+			"expand": stack_expanded,
+		}
 	barrage_target = ""
 	barrage_candidates.clear()
-	barrage_unit = ""
+	barrage_picked.clear()
 	selected_hex = ""
 	selected_units.clear()
 	selected_unit = ""
@@ -3155,9 +3201,24 @@ func _start_air_mode() -> void:
 
 
 func _resolve_air_target(hx: String) -> void:
-	var d: Dictionary = state.resolve_air_strike(state.active_side, hx)
+	var use_side := _air_for if _air_for != "" else str(state.active_side)
+	var d: Dictionary = state.resolve_air_strike(use_side, hx)
+	if not bool(d.get("ok", false)):
+		_note("空袭失败", str(d.get("reason", "目标无效")))
+		_exit_air_mode()
+		return
 	_show_result("空袭", d, "barrage")
+	var resume := _air_resume.duplicate()
 	_end_mode()
+	_air_resume = {}
+	if not resume.is_empty():
+		var back := str(resume.get("hex", ""))
+		var keep: Array = resume.get("units", [])
+		if back != "" and not keep.is_empty():
+			_select_hex(back, bool(resume.get("expand", false)), keep)
+			selected_unit = str(resume.get("unit", selected_unit))
+			_refresh()
+		return
 	_select_hex(hx, false)
 
 
@@ -3177,7 +3238,7 @@ func _select_hex(hx: String, expand: bool, only_ids: Array = []) -> void:
 	_combat_previews.clear()
 	barrage_target = ""
 	barrage_candidates.clear()
-	barrage_unit = ""
+	barrage_picked.clear()
 	mode = "normal"
 	selected_stacks.clear()
 	var ids: Array = state.hex_units(hx)
@@ -3212,9 +3273,14 @@ func _select_hex(hx: String, expand: bool, only_ids: Array = []) -> void:
 
 
 func _select_barrage_target(hx: String) -> void:
+	# 1.6e：一格在本阶段结算过一次炮击后就不再接受新的炮击，避免反复点同一格。
+	if state.profile != null and state.profile.barrage_declaration_required() \
+			and state.barrage_spent(hx):
+		_note("该格本阶段已炮击", "%s 本轮的火力已经打过，换目标。" % hx)
+		return
 	barrage_target = hx
 	barrage_candidates = state.barrage_units_for_target(hx, state.active_side)
-	barrage_unit = ""
+	barrage_picked.clear()
 	_combat_previews.clear()
 	selected_hex = hx
 	selected_units.clear()
@@ -3235,6 +3301,16 @@ func _select_barrage_target(hx: String) -> void:
 	_refresh()
 
 
+## 1.6d：一格每阶段最多 3 发炮击，所以一次最多勾 3 门（作品不限则按候选数）。
+func _barrage_pick_cap() -> int:
+	var cap := 3
+	if state != null and state.profile != null:
+		var own := int(state.profile.barrage_max_per_target())
+		if own > 0:
+			cap = own
+	return maxi(1, mini(cap, maxi(1, barrage_candidates.size())))
+
+
 func _on_panel_unit(uid: String) -> void:
 	if state != null and state.setup_active:
 		if not setup_stack_open:
@@ -3247,11 +3323,16 @@ func _on_panel_unit(uid: String) -> void:
 			_refresh()
 		return
 	if barrage_target != "":
-		# Picking an artillery only arms it; the player fires with the button
-		# at the bottom of the panel (multi-artillery targets fire one by one).
+		# 1.6e：炮兵可多选，点一下加进来、再点一下退出去；全部选好再按确认键
+		# 一次性依次结算。
 		if not barrage_candidates.has(uid):
 			return
-		barrage_unit = uid
+		if barrage_picked.has(uid):
+			barrage_picked.erase(uid)
+		else:
+			barrage_picked.append(uid)
+			if barrage_picked.size() > _barrage_pick_cap():
+				barrage_picked.pop_front()
 		_refresh()
 		return
 	if not selected_units.has(uid):
@@ -3283,13 +3364,16 @@ func _on_action(action: String) -> void:
 			return
 		_end_mode()
 		var before_side := state.active_side
+		var before_turn := state.turn
 		var rseq := state.reinforcement_seq
 		state.end_phase()
 		if state.reinforcement_seq != rseq:
 			_toast(_reinf_text())
 		if state.game_over:
 			_show_game_over()
-		elif _is_solo() and state.active_side != before_side:
+		elif _is_solo() and (state.active_side != before_side or state.turn != before_turn):
+			# 1.1 先手每回合重掷：新回合的先手可能还是同一方，那一方也需要
+			# 「第 N 回合开始了」这一下，否则换回合对他没有任何提示。
 			_show_handover()
 		_select_hex("", false)
 		_refresh()
@@ -3337,6 +3421,8 @@ func _ai_turn() -> void:
 	_ai_running = true
 	state.set_undo_enabled(false)
 	ai.begin_half_turn()
+	# 算子逐格走过去，而不是一步跳过去：玩家能看清德军这一手在动什么。
+	ai.defer_moves = true
 	_end_mode()
 	_select_hex("", false)
 	_refresh()
@@ -3344,6 +3430,10 @@ func _ai_turn() -> void:
 	while not state.game_over and state.active_side == ai_side and guard < 600:
 		guard += 1
 		var r: Dictionary = ai.step()
+		var pm: Dictionary = ai.pending_move.duplicate()
+		ai.pending_move = {}
+		if not pm.is_empty():
+			await _ai_walk(str(pm.get("uid", "")), str(pm.get("to", "")))
 		if not bool(r.get("acted", false)):
 			var rseq := state.reinforcement_seq
 			state.end_phase()
@@ -3354,6 +3444,7 @@ func _ai_turn() -> void:
 			await get_tree().create_timer(ai_delay).timeout
 		else:
 			await get_tree().process_frame
+	ai.defer_moves = false
 	_ai_running = false
 	state.set_undo_enabled(true)
 	_refresh()
@@ -3363,6 +3454,25 @@ func _ai_turn() -> void:
 	var rep: String = ai.report()
 	if rep != "":
 		_toast("%s · %s" % [state.side_name(ai_side), rep])
+
+
+## AI 的一步移动：先沿路径逐格播动画，动画结束再真正落状态。
+func _ai_walk(uid: String, to_hx: String) -> void:
+	if state == null or state.game_over or uid == "" or to_hx == "":
+		return
+	if not state.unit_state.has(uid) or not state.is_alive(uid):
+		return
+	var field: Dictionary = state.walk_field(uid)
+	var path: Array = state.path_from(field, to_hx) if not field.is_empty() else []
+	if path.size() < 2:
+		state.move_unit(uid, to_hx)
+		return
+	board.start_march(uid, path, ai_march_step)
+	await board.march_finished
+	if state != null and not state.game_over and state.unit_state.has(uid) \
+			and state.is_alive(uid):
+		state.move_unit(uid, to_hx, field.get("dist", {}))
+	board.queue_redraw()
 
 
 ## 走法场的有效期：单位、起点、已花 MP、阶段、回合、行动方任一变化就作废。
@@ -3944,45 +4054,69 @@ func _resolve_overrun_target(hx: String) -> void:
 	_select_hex(hx, false)
 
 
+## 1.6e：这一格的所有炮击先一次性交齐，再按选中顺序依次结算；这一格本阶段
+## 到此为止，不再留着一门一门补射的口子。
 func _resolve_barrage() -> void:
 	if barrage_target == "":
 		return
-	if barrage_unit == "":
-		_note("未选炮兵", "先在左侧列表选一门炮")
+	if barrage_picked.is_empty():
+		_note("未选炮兵", "先在左侧列表选炮，可多选")
 		return
 	var target := barrage_target
-	var gun := barrage_unit
-	var d: Dictionary = state.resolve_barrage(gun, target)
-	_show_result("炮击", d, "barrage")
-	_end_mode()
-	# A stack can keep shooting the same hex: stay armed on the target while
-	# another gun is still able to fire at it.
-	if _is_barrage_phase() and not state.game_over and _enemy_at(target):
-		var left: Array = state.barrage_units_for_target(target, state.active_side)
-		if not left.is_empty():
-			barrage_target = target
-			barrage_candidates = left
-			barrage_unit = ""
-			selected_hex = ""
-			selected_units.clear()
-			selected_unit = ""
-			stack_expanded = false
-			board.selected_hex = ""
-			board.selected_units.clear()
-			board.selected_unit = ""
-			board.target_hex = target
-			board.selection_color = Color(0.72, 0.26, 0.18)
-			board.queue_redraw()
-			_refresh()
+	var guns := barrage_picked.duplicate()
+	var results: Array = []
+	if state.profile != null and state.profile.barrage_declaration_required():
+		var decl: Dictionary = state.declare_barrage(target, guns)
+		if not bool(decl.get("ok", false)):
+			_note("无法炮击", str(decl.get("reason", "目标无效")))
 			return
-	_select_hex(str(state.unit_state.get(gun, {}).get("hex", "")), false)
+	var last_gun := ""
+	for raw in guns:
+		var gun := str(raw)
+		if not state.is_alive(gun) or not state.barrage_targets(gun).has(target):
+			continue
+		var d: Dictionary = state.resolve_barrage(gun, target)
+		if bool(d.get("ok", false)):
+			results.append(d)
+			last_gun = gun
+		if not _enemy_at(target):
+			break
+	_end_mode()
+	if results.is_empty():
+		_note("无法炮击", "所选炮兵都无法打到该格")
+	else:
+		_show_barrage_card(target, results)
+	_select_hex(str(state.unit_state.get(last_gun, {}).get("hex", "")), false)
 	_refresh()
+
+
+## 多门炮共用一张卡：一门一行，骰条只放主骰（每格每阶段最多 3 发）。
+func _show_barrage_card(target: String, results: Array) -> void:
+	panel.visible = false
+	var lines: Array = []
+	var dice: Array = []
+	for d in results:
+		var rating := int(d.get("rating", 0))
+		var mod := int(d.get("mod", 0))
+		var roll := int(d.get("roll", 0))
+		var outcome := "DG" if bool(d.get("dg", false)) else "—"
+		if bool(d.get("step", false)):
+			outcome += " · 减损"
+		var kill: Dictionary = d.get("kill", {})
+		if not kill.is_empty():
+			outcome += (" · Kill " + (str(kill.get("unit", "")) if bool(kill.get("hit", false)) else "无"))
+		lines.append("射击 %d 骰 %d%+d=%d · %s" % [rating, roll, mod, int(d.get("modified", roll + mod)), outcome])
+		dice.append(roll)
+	var title := "炮击 %s" % target if results.size() == 1 else "炮击 %s ×%d" % [target, results.size()]
+	_show_result_card(title, lines, dice, 2.4 + 0.5 * float(results.size()))
 
 
 func _end_mode() -> void:
 	mode = "normal"
 	_air_mode = false
 	_air_targets.clear()
+	_air_for = ""
+	_air_resume = {}
 	_movement_targets.clear()
 	_reachable_all.clear()
 	_combat_targets.clear()
@@ -3991,7 +4125,7 @@ func _end_mode() -> void:
 	selected_stacks.clear()
 	barrage_target = ""
 	barrage_candidates.clear()
-	barrage_unit = ""
+	barrage_picked.clear()
 	board.mode = "normal"
 	board.target_hex = ""
 	board.selected_hexes.clear()
@@ -4092,17 +4226,22 @@ func _refresh() -> void:
 	phase_chip_label.text = _phase_chip_text()
 	phase_chip.add_theme_stylebox_override("panel", _chip_style(
 		Color(0.486, 0.212, 0.137, 1.0), Color(0.694, 0.329, 0.227, 1.0)))
-	var air_left := state.air_remaining(state.active_side)
-	_refresh_air_marks(air_left)
+	# 1.6b 插入式空袭：轮到苏军时若德军还有标记，顶栏换成德军的标记与飞机。
+	var air_holder := _air_side()
+	if air_holder == "":
+		air_holder = str(state.active_side)
+	var air_left := state.air_remaining(air_holder)
+	_refresh_air_marks(air_left, air_holder)
 	if mode_icon != null:
-		mode_icon.texture = air_markers.get(state.active_side, null)
+		mode_icon.texture = air_markers.get(air_holder, null)
 	if air_chip != null:
 		air_chip.add_theme_stylebox_override("panel", _chip_style(
 			Color(0.141, 0.106, 0.180, 1.0) if _air_mode else Color(0.141, 0.118, 0.090, 1.0),
 			Color(0.478, 0.353, 0.659, 1.0) if _air_mode else Color(0.267, 0.212, 0.133, 1.0)))
 		air_chip.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND \
 			if _air_mode or air_left > 0 else Control.CURSOR_ARROW
-		air_chip.tooltip_text = "本回合可用空袭 %d 次" % air_left
+		air_chip.tooltip_text = ("%s 可插入空袭 %d 次" % [state.side_name(air_holder), air_left]) \
+			if air_holder != str(state.active_side) else ("本回合可用空袭 %d 次" % air_left)
 	if ammo_chip != null:
 		var ammo_txt := state.ammo_text(state.active_side) if state.has_method("ammo_text") else ""
 		ammo_chip.visible = ammo_txt != ""
@@ -4193,7 +4332,7 @@ func _refresh() -> void:
 	elif barrage_target != "":
 		panel.visible = true
 		panel.position = Vector2(10, 52)
-		panel.set_barrage_target(barrage_target, barrage_candidates, barrage_unit)
+		panel.set_barrage_target(barrage_target, barrage_candidates, barrage_picked)
 	elif selected_hex != "" and not selected_units.is_empty() \
 			and (_peek_hex != "" or not _panel_blocked()):
 		panel.visible = true

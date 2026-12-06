@@ -510,6 +510,12 @@ func entry_hexes_immune() -> bool:
 	return false
 
 
+## ROS 1.6b: the German player may call an Air Strike at any time during a
+## Soviet or German Barrage / Movement / Exploitation phase. Off by default.
+func air_strike_interrupt() -> bool:
+	return false
+
+
 ## ROS 1.7: reconstruction returns to A-C (German) / F-G (Soviet). Empty means
 ## "any entry area of that side".
 func reconstruction_areas(_side: String) -> Array:

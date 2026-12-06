@@ -276,11 +276,15 @@ func barrage_requires_spotter(_side: String) -> bool:
 	return true
 
 
-## ROS-1.6e also requires all barrages on a target to be declared before the
-## first resolves. The v0 UI still fires one by one, so keep the gate off until
-## the Rostov barrage-planning flow exists.
+## ROS-1.6e: every barrage aimed at one hex must be committed before the first
+## one is resolved. The shell collects the guns up front, so the gate is on.
 func barrage_declaration_required() -> bool:
-	return false
+	return true
+
+
+## ROS-1.6b: German Air Strikes may interrupt a Soviet phase.
+func air_strike_interrupt() -> bool:
+	return true
 
 
 ## ROS-1.6: the work's barrage table is the SCS-style rating-2 model.

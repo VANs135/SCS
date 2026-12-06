@@ -88,6 +88,11 @@ func _run() -> void:
 	# The end button must not let the player end an AI phase by hand.
 	check("player can end their own phase", app.end_button.disabled, false)
 
+	# 1.6b/移动动画：AI 把起落交回外壳逐格走，半回合收尾后这两处状态都要复位。
+	check("ai stops handing back moves", app.ai.defer_moves, false)
+	check("ai leaves no pending march", app.ai.pending_move.is_empty(), true)
+	check("ai marches at a visible pace", app.ai_march_step > 0.0, true)
+
 	# A second request while the half-turn is over must not replay it.
 	var turn_now: int = app.state.turn
 	app.state.active_side = "soviet"

@@ -146,6 +146,8 @@ func _init() -> void:
 	check("an artillery has a target", arty != "", true)
 	if arty != "":
 		var before := int(s.barrage.counts.get(target, 0))
+		# 1.6e：罗斯托夫要求先交齐声明，再由外层逐门结算。
+		s.declare_barrage(target, [arty])
 		var shot := s.resolve_barrage(arty, target)
 		check("barrage resolves", shot.get("ok", false), true)
 		check("barrage rating", shot.get("rating", 0), int(s.effective_barrage(arty)))

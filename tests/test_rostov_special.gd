@@ -245,5 +245,40 @@ func _run() -> void:
 	check("the drive finishes", game.game_over, true)
 	check("initiative rolls on later turns", rolled_turns.size() > 5, true)
 
+	# ---------------------------------------------------------------- 1.6e declaration gate
+	var gb = load("res://scripts/core/game_state.gd").new()
+	check("1.6e scenario loads", gb.load_work("rostov-41", "2.4"), true)
+	check("1.6e requires a declaration", gb.profile.barrage_declaration_required(), true)
+	check("1.6b lets the german interrupt", gb.profile.air_strike_interrupt(), true)
+	check("1.6b covers the soviet movement phase",
+		gb.profile.air_strike_phases("axis").has("movement"), true)
+	gb.phase = gb.Phase.BARRAGE
+	gb.active_side = "soviet"
+	var tgt := ""
+	var guns: Array = []
+	for hx in gb.hexes:
+		if gb.enemy_units_at(str(hx), "soviet").is_empty():
+			continue
+		var cand: Array = gb.barrage_units_for_target(str(hx), "soviet")
+		if cand.size() >= 2:
+			tgt = str(hx)
+			guns = cand.duplicate()
+			break
+	check("1.6e finds a hex with two guns", tgt != "", true)
+	if tgt != "":
+		check("nothing spent before the first shot", gb.barrage_spent(tgt), false)
+		var decl: Dictionary = gb.declare_barrage(tgt, [guns[0], guns[1]])
+		check("two guns declare at once", bool(decl.get("ok", false)), true)
+		check("both guns sit on the declaration", gb.barrage_declared(tgt).size(), 2)
+		var again: Dictionary = gb.declare_barrage(tgt, [guns[0]])
+		check("re-declaring a gun adds nothing", (again.get("added", []) as Array).is_empty(), true)
+		check("the declaration list is unchanged", gb.barrage_declared(tgt).size(), 2)
+		var first: Dictionary = gb.resolve_barrage(str(guns[0]), tgt)
+		check("the first declared gun fires", bool(first.get("ok", false)), true)
+		check("the hex is spent after the first shot", gb.barrage_spent(tgt), true)
+		var second: Dictionary = gb.resolve_barrage(str(guns[1]), tgt)
+		check("the second declared gun fires in order", bool(second.get("ok", false)), true)
+		check("both shots land on the hex", int(gb.barrage.counts.get(tgt, 0)), 2)
+
 	print("ALL ROSTOV SPECIAL TESTS PASS" if fails == 0 else "%d FAILURES" % fails)
 	quit()

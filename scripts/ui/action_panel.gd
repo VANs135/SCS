@@ -29,7 +29,7 @@ var selected_unit := ""
 var stack_expanded := false
 var barrage_target := ""
 var barrage_candidates: Array = []
-var barrage_unit := ""
+var barrage_picked: Array = []
 var mode := "normal"
 ## 战斗阶段同时圈了几处堆叠；>1 时标题改成「N 处堆叠」。
 var stack_groups := 1
@@ -382,17 +382,18 @@ func _rebuild_barrage() -> void:
 		body.add_child(_label("没有可用的炮兵", 9, C_RED))
 	else:
 		for uid in barrage_candidates:
-			_unit_row(uid, uid == barrage_unit, false)
-	_fire_button(barrage_unit != "")
+			_unit_row(uid, barrage_picked.has(uid), false)
+	_fire_button(not barrage_picked.is_empty())
 	reset_size()
 
 
-## The selected artillery only arms the shot; this button fires it. Keeping the
-## two steps apart lets a stack fire several guns at the same target in a row.
+## 1.6e：选中的炮兵先全部交齐，再按确认键一次性依次结算。按钮上直接写清
+## 这一下会打出几门炮，省掉另写的说明。
 func _fire_button(enabled: bool) -> void:
 	var b := Button.new()
 	b.name = "炮击按钮"
-	b.text = "炮击  →" if enabled else "先选炮兵"
+	var n := barrage_picked.size()
+	b.text = ("确认炮击 ×%d  →" % n) if enabled else "先选炮兵"
 	b.disabled = not enabled
 	b.focus_mode = Control.FOCUS_NONE
 	b.custom_minimum_size = Vector2(0, 22)
@@ -425,14 +426,14 @@ func set_context(hx: String, units: Array, primary: String, expanded: bool, grou
 	stack_groups = maxi(1, groups)
 	barrage_target = ""
 	barrage_candidates.clear()
-	barrage_unit = ""
+	barrage_picked.clear()
 	_rebuild()
 
 
-func set_barrage_target(target_hx: String, candidates: Array, chosen: String) -> void:
+func set_barrage_target(target_hx: String, candidates: Array, chosen: Array) -> void:
 	barrage_target = target_hx
 	barrage_candidates = candidates.duplicate()
-	barrage_unit = chosen
+	barrage_picked = chosen.duplicate()
 	selected_hex = target_hx
 	selected_units.clear()
 	selected_unit = ""
