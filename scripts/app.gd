@@ -3936,25 +3936,23 @@ func _toggle_combat_stack(hx: String, additive := true) -> void:
 	panel.visible = true
 	_update_action_context()
 	if selected_stacks.size() > 1 and _combat_targets.is_empty():
-		_toast("这几处堆叠没有共同相邻的目标格")
+		_toast("这几处堆叠旁边没有能打的敌格")
 	_refresh()
 
 
 ## 与所有选中堆叠共同相邻、且驻有敌军的目标格。
+## 多堆叠一起选时，任一处堆叠相邻的敌格都算候选；点开后只有真正相邻、
+## 能打的那几枚进参战名单，不相邻的堆叠不参加这次战斗。
 func _combat_targets_for_stacks() -> Array:
 	var out: Array = []
 	if selected_stacks.is_empty():
 		return out
-	var first := str(selected_stacks[0])
-	for nb in HexGrid.neighbors(first):
-		if state.enemy_units_at(nb, state.active_side).is_empty():
-			continue
-		var common := true
-		for stack in selected_stacks:
-			if HexGrid.distance(str(stack), nb) != 1:
-				common = false
-				break
-		if common:
+	for stack in selected_stacks:
+		for nb in HexGrid.neighbors(str(stack)):
+			if out.has(nb):
+				continue
+			if state.enemy_units_at(nb, state.active_side).is_empty():
+				continue
 			out.append(nb)
 	return out
 
