@@ -44,6 +44,18 @@ func _run() -> void:
 		return
 
 	var defenders: Array = st.hex_units(target)
+
+	# 选堆叠阶段只亮能打的格，不预判战果；预判要等指派窗打开才出现。
+	st.phase = GameState.Phase.COMBAT
+	app.selected_stacks = [str(st.unit_state[attackers[0]]["hex"])]
+	app.selected_hex = str(st.unit_state[attackers[0]]["hex"])
+	app.selected_units = [str(attackers[0])]
+	app.selected_unit = str(attackers[0])
+	app._update_action_context()
+	check("picking a stack lights its target", app._combat_targets.has(target), true)
+	check("picking a stack shows no preview", app._combat_previews.is_empty(), true)
+	app.selected_stacks.clear()
+
 	var d: Dictionary = st.roll_combat(target, attackers)
 	check("roll returns a result", not d.is_empty(), true)
 	check("roll keeps attacker ids", d.get("attacker_ids", []).size(), attackers.size())
@@ -114,9 +126,16 @@ func _run() -> void:
 	app.selected_unit = str(attackers[0])
 	app._open_assign(target, attackers)
 	app._commit_assign()
-	check("confirm rolls a new combat", bool(app._cd.get("ok", false)), true)
-	check("confirm keeps the assigned force", (app._cd.get("attacker_ids", []) as Array).size(), attackers.size())
+	# 掷骰即出结果：战果卡先单独摆着，玩家看完点它才进损失/撤退/推进。
+	check("confirm keeps a pending choice", app._pending_choice.is_empty(), false)
+	check("choice card stays closed until the roll is read", app.choice_card.visible, false)
 	check("rolling marks the attackers", bool(st.unit_state[str(attackers[0])]["attacked"]), true)
+	check("result card takes clicks before the choice", app.result_card.mouse_filter,
+		Control.MOUSE_FILTER_STOP)
+	app._hide_result_card()
+	check("closing the result card starts the choice", bool(app._cd.get("ok", false)), true)
+	check("closing keeps the assigned force",
+		(app._cd.get("attacker_ids", []) as Array).size(), attackers.size())
 
 	# 结算卡：选择阶段让点击穿透（否则卡下面的格子点不到），高度守住 1/4 屏。
 	await process_frame
@@ -156,6 +175,36 @@ func _run() -> void:
 			if not (a.has(hx) and b.has(hx)):
 				all_common = false
 		check("every common hex is reachable by both", all_common, true)
+
+	# 推进窗只留一个确认键：勾了谁就谁进，一个都不勾直接确认＝不推进。
+	app._cd = d
+	app._cstage = "advance"
+	app._cadv = []
+	app._fill_advance()
+	check("advance drops the all-button", app.choice_alt.visible, false)
+	check("advance confirms with nothing picked", app.choice_ok.disabled, false)
+
+	# 8.0a 并列最强：第一点由玩家点哪支算哪支，程序不再代挑。
+	var by_atk := {}
+	for uid in st.unit_state:
+		if not st.is_alive(uid) or st.unit_side(uid) != st.active_side:
+			continue
+		var v := float(st.printed_attack(uid))
+		by_atk[v] = by_atk.get(v, [])
+		by_atk[v].append(str(uid))
+	var pair: Array = []
+	for v in by_atk:
+		if (by_atk[v] as Array).size() >= 2:
+			pair = by_atk[v]
+			break
+	if pair.size() >= 2:
+		app._cprefix = "atk"
+		app._cd = {"ok": true, "target": target, "atk_loss": 1, "atk_retreat": 0,
+			"def_loss": 0, "def_retreat": 0, "attacker_ids": pair, "defender_ids": []}
+		app._closs = {"def": {}, "atk": {}}
+		app._assign_loss(str(pair[1]))
+		check("a tied strongest unit may take the first hit",
+			int(app._closs["atk"].get(str(pair[1]), 0)), 1)
 
 	# 执行：不撤退、不推进的空计划也能跑通。
 	if not (app._csidx >= app._csides.size() and not app.choice_card.visible):

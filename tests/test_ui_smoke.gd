@@ -79,8 +79,10 @@ func _run() -> void:
 	app.state.phase = GameState.Phase.COMBAT
 	app.state.active_side = "soviet"
 	app._select_hex("46.07", false)
-	check("combat preview has targets", app._combat_previews.size() > 0, true)
-	check("bottom bar shows combat odds", app.odds_label.text.contains("目标胜算"), true)
+	# 选堆叠只亮目标格；战力比与战果列要等点开指派进攻单位窗才出现。
+	check("combat stack lights its targets", app._combat_targets.size() > 0, true)
+	check("no preview before picking a target", app._combat_previews.is_empty(), true)
+	check("bottom bar stays quiet before assigning", app.odds_label.text.contains("目标胜算"), false)
 
 	app.state.phase = GameState.Phase.MOVEMENT
 	app.state.active_side = "soviet"

@@ -140,8 +140,14 @@ func _run() -> void:
 		app._toggle_combat_stack(str(pair[0]))
 		check("one stack selected", app.selected_stacks.size(), 1)
 		var single_targets: Array = app._combat_targets.duplicate()
+		# 点另一处己方堆叠默认改成单选这一处；Shift 才是合击。
 		app._toggle_combat_stack(str(pair[1]))
-		check("two stacks selected", app.selected_stacks.size(), 2)
+		check("plain click replaces the stack", app.selected_stacks.size(), 1)
+		check("replaced stack is the one clicked", app.selected_stacks[0], str(pair[1]))
+		app._toggle_combat_stack(str(pair[0]))
+		check("plain click switches back", app.selected_stacks[0], str(pair[0]))
+		app._toggle_combat_stack(str(pair[1]), true)
+		check("shift adds a second stack", app.selected_stacks.size(), 2)
 		check("board rings both stacks", app.board.selected_hexes.size(), 2)
 		check("targets shrink to the common ones", app._combat_targets.size() <= single_targets.size(), true)
 		check("common hex survives", app._combat_targets.has(common), true)
@@ -176,11 +182,15 @@ func _run() -> void:
 		var all_adj: Array = st.attackers_for(sel_target, "soviet")
 		check("selected stack can attack the target", only.size() > 0, true)
 		check("selected stack is not every neighbour", only.size() < all_adj.size(), true)
+		# 预判不随选堆叠出现；打开指派窗才和参战名单一起给出。
+		check("no preview while just picking", app._combat_previews.is_empty(), true)
+		app._open_assign(sel_target, only)
 		var pv: Dictionary = app._combat_previews.get(sel_target, {})
 		check("preview attack matches the selected stack", float(pv.get("attack", -1.0)),
 			float(st.preview_combat(sel_target, only).get("attack", -2.0)))
 		check("preview attack is below all-adjacent", float(pv.get("attack", 0.0))
 			< float(st.preview_combat(sel_target, all_adj).get("attack", 0.0)), true)
+		app._cancel_assign()
 
 	# ---- 结果小卡
 	app._show_result_card("炮击", ["射击 3 · 地形 +1", "无 DG"], [4])

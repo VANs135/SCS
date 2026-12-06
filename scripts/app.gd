@@ -223,6 +223,8 @@ var _pending_stop := false
 var _assign_target := ""
 var _assign_all: Array = []
 var _assign_ids: Array = []
+## 掷骰已出、战果卡还开着：等玩家看完（点卡）再进损失/撤退/推进。
+var _pending_choice: Dictionary = {}
 
 var mode := "normal"          # normal | move | combat | overrun | air | barrage_target
 var selected_hex := ""
@@ -2328,6 +2330,11 @@ func _hide_result_card() -> void:
 		return
 	result_timer.stop()
 	result_card.visible = false
+	# 战果卡这一关才算“看完战果”，随后才进损失/撤退/推进。
+	if not _pending_choice.is_empty():
+		var d: Dictionary = _pending_choice
+		_pending_choice = {}
+		_start_choice(d)
 
 
 func _place_result_card() -> void:
@@ -2491,7 +2498,18 @@ func _update_preview_card() -> void:
 	preview_combat.visible = true
 	preview_card.visible = true
 	preview_card.reset_size()
-	preview_card.position = Vector2(maxf(10.0, (size.x - preview_card.size.x) * 0.5), COMBAT_CARD_Y)
+	_place_preview_card()
+
+
+## 预判卡默认居中；指派进攻单位时并排贴在指派窗右侧，两张卡不叠。
+func _place_preview_card() -> void:
+	if preview_card == null or not preview_card.visible:
+		return
+	if _cstage == "assign":
+		preview_card.position = Vector2(310, COMBAT_CARD_Y)
+	else:
+		preview_card.position = Vector2(
+			maxf(10.0, (size.x - preview_card.size.x) * 0.5), COMBAT_CARD_Y)
 
 
 ## 鼠标换格：只有压在可打目标上才切预判卡，避免在地图上扫一圈时乱跳。
@@ -3000,7 +3018,7 @@ func _on_hex_clicked(hx: String) -> void:
 	# 战斗阶段点自己的堆叠：加选 / 减选，多个堆叠一起打共同相邻的目标格。
 	if state.phase == GameState.Phase.COMBAT and not _enemy_at(hx) \
 			and not _own_ids(state.hex_units(hx)).is_empty():
-		_toggle_combat_stack(hx)
+		_toggle_combat_stack(hx, Input.is_key_pressed(KEY_SHIFT))
 		return
 	if selected_unit != "" and state.unit_side(selected_unit) == state.active_side:
 		if (state.phase == GameState.Phase.MOVEMENT or state.phase == GameState.Phase.EXPLOITATION) \
@@ -3550,6 +3568,8 @@ func _update_action_context() -> void:
 				highlights[hx] = Color(0.80, 0.24, 0.14, 0.22)
 		mode = "move"
 	elif state.phase == GameState.Phase.COMBAT:
+		# 选堆叠阶段只亮“能打哪些格”，不预判战果：战力比与战果列只在点开
+		# 指派进攻单位窗后才出现，和参战名单一起看。
 		if selected_stacks.size() > 1:
 			for hx in _combat_targets_for_stacks():
 				var atk := _attackers_from_stacks(hx)
@@ -3557,7 +3577,6 @@ func _update_action_context() -> void:
 					continue
 				_combat_targets.append(hx)
 				highlights[hx] = Color(0.80, 0.24, 0.14, 0.50)
-				_combat_previews[hx] = state.preview_combat(hx, atk)
 		else:
 			for uid in _selected_ids():
 				for hx in state.combat_targets_for(uid):
@@ -3567,12 +3586,10 @@ func _update_action_context() -> void:
 					var atk_single := _combat_attackers(hx)
 					if atk_single.is_empty():
 						continue
-					var preview: Dictionary = state.preview_combat(hx, atk_single)
-					if preview.is_empty():
+					if state.preview_combat(hx, atk_single).is_empty():
 						continue
 					_combat_targets.append(hx)
 					highlights[hx] = Color(0.80, 0.24, 0.14, 0.50)
-					_combat_previews[hx] = preview
 		mode = "combat"
 	board.set_highlights(highlights)
 	board.mode = mode
@@ -3655,11 +3672,15 @@ func _exploit_ready_hexes() -> Array:
 
 
 ## 战斗阶段的多堆叠选择：再点一次取消，选中的每处都会在盘上圈出来。
-func _toggle_combat_stack(hx: String) -> void:
+## 点另一处己方堆叠默认改成只打这一处（旧版是悄悄加选，共邻目标一消失就看不出
+## 为什么点不动目标格）；要合击就按住 Shift 再加。
+func _toggle_combat_stack(hx: String, additive := false) -> void:
 	if selected_stacks.has(hx):
 		selected_stacks.erase(hx)
-	else:
+	elif additive:
 		selected_stacks.append(hx)
+	else:
+		selected_stacks = [hx]
 	if selected_stacks.is_empty():
 		selected_hex = ""
 		selected_units.clear()
@@ -3685,6 +3706,8 @@ func _toggle_combat_stack(hx: String) -> void:
 	board.target_hex = ""
 	panel.visible = true
 	_update_action_context()
+	if selected_stacks.size() > 1 and _combat_targets.is_empty():
+		_toast("这几处堆叠没有共同相邻的目标格")
 	_refresh()
 
 
@@ -4026,10 +4049,31 @@ func _commit_assign() -> void:
 	if preview_card != null:
 		preview_card.visible = false
 	choice_card.visible = false
+	# 掷骰即出结果：战果卡先单独摆出来，玩家点它（或点盘面）才进损失/撤退/推进。
+	_set_cstage("")
+	_pending_choice = d
 	_show_result("战斗", d, "combat")
+	if result_timer != null:
+		result_timer.stop()
+	result_crt_note.text = "点击卡片继续 → " + _choice_first_step(d)
+	result_crt_note.visible = true
 	_end_mode()
 	_select_hex(target, false)
-	_start_choice(d)
+
+
+## 战果卡底部那句：下一步先由哪一方承受什么。
+func _choice_first_step(d: Dictionary) -> String:
+	var def_side := state.side_name(state.other_side(state.active_side))
+	var atk_side := state.side_name(state.active_side)
+	var dl := int(d.get("def_loss", 0))
+	var dr := int(d.get("def_retreat", 0))
+	var al := int(d.get("atk_loss", 0))
+	var ar := int(d.get("atk_retreat", 0))
+	if dl > 0 or dr > 0:
+		return def_side + "承受战果"
+	if al > 0 or ar > 0:
+		return atk_side + "承受战果"
+	return "战后推进"
 
 
 func _cancel_assign() -> void:
@@ -4623,6 +4667,7 @@ func _choice_button(b: Button, primary: bool) -> void:
 
 func _start_choice(d: Dictionary) -> void:
 	# 战果窗期间中间的 06 结算卡继续显示战果，只把重复的堆叠窗收起来。
+	_pending_choice = {}
 	_peek_hex = ""
 	panel.visible = false
 	_cd = d
@@ -4836,11 +4881,11 @@ func _assign_loss(uid: String) -> void:
 	for x in alive:
 		if int(taken.get(x, 0)) == 0:
 			zero += 1
-	# 8.0a：还没人吃过时，第一点必须由最强单位承担。
+	# 8.0a：还没人吃过时，第一点必须由最强单位承担；并列最强时由玩家挑谁吃。
 	if zero == alive.size() and alive.size() > 0:
-		var best: String = _strongest(alive, _cprefix)
-		if uid != best:
-			_note("按 8.0a", "第一点须由%s承担" % state.unit_name(best))
+		var best_v := _best_loss_value(alive, _cprefix)
+		if _loss_value(uid, _cprefix) < best_v:
+			_note("按 8.0a", "第一点须由%s承担" % _loss_cap_text(_cprefix))
 			return
 	# 8.0b：所有单位都吃过一点后才允许第二点。
 	if int(taken.get(uid, 0)) > 0 and zero > 0:
@@ -4903,7 +4948,8 @@ func _choice_primary() -> void:
 	elif _cstage == "advance":
 		_cplan["advance_units"] = _cadv.duplicate()
 		_close_choice()
-		state.advance_after_combat(str(_cd["target"]), _cadv, int(_cd.get("def_retreat", 0)))
+		if not _cadv.is_empty():
+			state.advance_after_combat(str(_cd["target"]), _cadv, int(_cd.get("def_retreat", 0)))
 		_after_choice()
 
 
@@ -5147,12 +5193,12 @@ func _fill_advance() -> void:
 		choice_list.add_child(hint)
 	if choice_count != null:
 		choice_count.text = "%d/%d" % [_cadv.size(), near.size()]
-	choice_note.visible = false
-	choice_note.text = ""
-	choice_alt.text = "全部推进"
-	choice_alt.disabled = near.is_empty()
+	# 推进只留一个确认键：勾了谁就谁进，一个都不勾直接确认就是不推进。
+	choice_note.visible = true
+	choice_note.text = "不勾任何单位直接确认 ＝ 不推进"
+	choice_alt.visible = false
 	choice_ok.text = "确认推进"
-	choice_ok.disabled = _cadv.is_empty()
+	choice_ok.disabled = false
 	_place_choice_card()
 
 
@@ -5336,6 +5382,24 @@ func _strongest(ids: Array, prefix: String) -> String:
 			best_v = v
 			best = uid
 	return best
+
+
+## 8.0a 比较的是印刷攻/防。并列最高时不替玩家选：每支并列最强的单位都可点。
+func _loss_value(uid: String, prefix: String) -> float:
+	if prefix == "atk":
+		return float(state.printed_attack(uid))
+	return float(state.printed_defense(uid))
+
+
+func _best_loss_value(ids: Array, prefix: String) -> float:
+	var best := -1.0
+	for uid in ids:
+		best = maxf(best, _loss_value(str(uid), prefix))
+	return best
+
+
+func _loss_cap_text(prefix: String) -> String:
+	return "攻击力最高的单位" if prefix == "atk" else "防御力最高的单位"
 
 
 func _side_label() -> String:
