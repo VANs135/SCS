@@ -380,10 +380,10 @@ func _run() -> void:
 	b.focus_hex("A.49.6")
 	var tl: Vector2 = b.map_to_screen(Vector2.ZERO)
 	var br: Vector2 = b.map_to_screen(b._logical_size())
-	check("camera keeps map under the left edge", tl.x <= 1.0, true)
-	check("camera keeps map under the right edge", br.x >= b.size.x - 1.0, true)
-	check("camera keeps map under the top edge", tl.y <= 1.0, true)
-	check("camera keeps map under the bottom edge", br.y >= b.size.y - 1.0, true)
+	check("camera keeps map under the left edge", tl.x <= b.size.x * 0.5, true)
+	check("camera keeps map under the right edge", br.x >= b.size.x * 0.5, true)
+	check("camera keeps map under the top edge", tl.y <= b.size.y * 0.5, true)
+	check("camera keeps map under the bottom edge", br.y >= b.size.y * 0.5, true)
 
 	# 4.0 is a live trace, not a static road map: with the German blockers
 	# removed it must open, and an airborne unit in Arnhem then scores 1/1.

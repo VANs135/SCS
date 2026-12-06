@@ -511,14 +511,16 @@ func _clamp_view() -> void:
 		return
 	var ts := _logical_size()
 	var half := size * 0.5 / _scale()
+	# 允许把地图边缘一路拖到屏幕中央：边缘格不再被窗框切掉。代价是最多
+	# 半屏留白，中心点仍锁在地图内，不会彻底拖丢。
 	if ts.x <= half.x * 2.0:
 		view_center.x = ts.x * 0.5
 	else:
-		view_center.x = clampf(view_center.x, half.x, ts.x - half.x)
+		view_center.x = clampf(view_center.x, 0.0, ts.x)
 	if ts.y <= half.y * 2.0:
 		view_center.y = ts.y * 0.5
 	else:
-		view_center.y = clampf(view_center.y, half.y, ts.y - half.y)
+		view_center.y = clampf(view_center.y, 0.0, ts.y)
 
 
 ## 点在地图印刷的回合记录轨上时，返回格号 1..N；否则 0。
