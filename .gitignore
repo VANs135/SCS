@@ -8,6 +8,7 @@ _工作文件/
 local_assets/
 *.tmp
 *.log
+*.lnk
 
 # OS
 Thumbs.db

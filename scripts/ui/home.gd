@@ -250,8 +250,8 @@ func _render_main() -> void:
 	_add(page_root, _label("Standard Combat Series · 多作品合集", 9, C_MUTED),
 		Vector2(44, 190), Vector2(340, 16))
 
-	_menu_card(Vector2(556, 118), Vector2(318, 58), "单人游戏", "SOLO / PVE", "▶",
-		func(): _goto("solo"))
+	_menu_card(Vector2(556, 118), Vector2(318, 58), "单人游戏", "作品 → 剧本 → 阵营", "▶",
+		func(): _enter_solo())
 	_menu_card(Vector2(556, 186), Vector2(318, 58), "多人游戏",
 		"单人 PVE / PVP / 多 PVE / 组队 PVP", "⚔",
 		func(): _goto("multi"), C_CARD2)
@@ -380,9 +380,21 @@ func _choose_side(side: String) -> void:
 func _mode_back_page() -> String:
 	if mode_from_room:
 		return "room"
+	# 单人主流程不再经过 SOLO/PVE 与选边页：作品页直接回主菜单。
+	if mode_name == "":
+		return "main"
 	if mode_name.contains("PVE"):
 		return "side"
 	return "solo" if mode_group == "solo" else "multi"
+
+
+## 单人入口：作品 → 剧本（剧本页同页选阵营）→ 开局。
+func _enter_solo() -> void:
+	mode_group = "solo"
+	mode_name = ""
+	mode_from_room = false
+	page = "works"
+	_render()
 
 
 # ------------------------------------------------------------------ works
@@ -480,13 +492,13 @@ func _render_scenarios() -> void:
 		selected_scenario = str((scens[0] as Dictionary).get("id", ""))
 	_hint("%s · %d 个剧本" % [work_name, scens.size()], Vector2(56, 52), 500.0)
 
-	var list_panel := _panel(page_root, Vector2(56, 76), Vector2(268, 272), _style(C_CARD, C_LINE, 7))
+	var list_panel := _panel(page_root, Vector2(56, 66), Vector2(268, 250), _style(C_CARD, C_LINE, 7))
 	if scens.is_empty():
 		_add(list_panel, _label("此作品没有剧本", 9, C_DIM), Vector2(14, 14), Vector2(240, 16))
 	else:
 		var scroll := ScrollContainer.new()
 		scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-		_add(list_panel, scroll, Vector2(8, 8), Vector2(252, 256))
+		_add(list_panel, scroll, Vector2(8, 8), Vector2(252, 234))
 		var list := VBoxContainer.new()
 		list.add_theme_constant_override("separation", 6)
 		list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -495,20 +507,66 @@ func _render_scenarios() -> void:
 			_scenario_row(list, s)
 
 	var pick := _scenario_by_id(scens, selected_scenario)
-	_scenario_brief(Vector2(340, 76), Vector2(500, 272), pick)
+	_scenario_brief(Vector2(340, 66), Vector2(500, 250), pick)
 
 	var bands_text := _bands_text(pick)
 	if bands_text != "":
-		_add(page_root, _label(bands_text, 8, C_MUTED), Vector2(56, 362), Vector2(640, 16))
+		_add(page_root, _label(bands_text, 8, C_MUTED), Vector2(56, 320), Vector2(800, 16))
 
+	# 阵营与开局合并到本页：点哪一方就执哪一方，AI 接手另一边；最后一个按钮是 SOLO。
 	var ready := not pick.is_empty()
-	var go := _panel(page_root, Vector2(716, 356), Vector2(124, 30),
-		_style(C_GREEN if ready else C_INSET, C_GREEN_LINE if ready else C_LINE, 5))
-	var go_label := _label("开始游戏 →", 9.5, Color(0.92, 0.95, 0.89) if ready else C_DIM)
-	go_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_add(go, go_label, Vector2.ZERO, go.size)
+	if mode_from_room:
+		# 从大厅进来：模式与席位已在房间内确定，这里只确认剧本。
+		_add(page_root, _label("阵营已在房间内确定 · 选好剧本即开局", 8, C_DIM),
+			Vector2(56, 348), Vector2(340, 16))
+		_launch_button(Vector2(718, 340), 136, "开始游戏 →", ready,
+			func(): _start_game(work_id, selected_scenario))
+		return
+	_add(page_root, _label("选阵营即开局 · 另一方由 AI 接手" if ready else "先选一个剧本",
+		8, C_DIM), Vector2(56, 348), Vector2(340, 16))
+	var ids: Array = w.get("sides", [])
+	if ids.size() < 2:
+		ids = ["axis", "soviet"]
+	var side_a := str(ids[0])
+	var side_b := str(ids[1])
+	_launch_button(Vector2(430, 340), 136, "我执" + WorkCatalog.side_name(work_id, side_a), ready,
+		func(): _launch_side(side_a))
+	_launch_button(Vector2(574, 340), 136, "我执" + WorkCatalog.side_name(work_id, side_b), ready,
+		func(): _launch_side(side_b))
+	_launch_button(Vector2(718, 340), 136, "双方都我操作", ready,
+		func(): _launch_solo(), false)
+
+
+func _launch_button(pos: Vector2, w: float, text_value: String, ready: bool, cb: Callable,
+		primary := true) -> void:
+	var st := _style(C_INSET, C_LINE, 5)
 	if ready:
-		_hit(go, func(): _start_game(work_id, selected_scenario))
+		st = _style(C_GREEN, C_GREEN_LINE, 5) if primary else _style(C_CARD2, C_AMBER, 5)
+	var b := _panel(page_root, pos, Vector2(w, 34), st)
+	var lb := _label(text_value, 8.5, Color(0.92, 0.95, 0.89) if ready else C_DIM)
+	lb.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_add(b, lb, Vector2.ZERO, b.size)
+	if ready:
+		_hit(b, cb)
+
+
+## 剧本页直接开局：PVE 时玩家执 side，AI 执另一边。
+func _launch_side(side: String) -> void:
+	if selected_scenario == "" or _scenario_by_id(_work_by_id(work_id).get("scenarios", []), selected_scenario).is_empty():
+		return
+	mode_group = "solo"
+	mode_name = "PVE"
+	player_side = side
+	_start_game(work_id, selected_scenario)
+
+
+## SOLO：双方都由玩家操作，不设玩家阵营。
+func _launch_solo() -> void:
+	if selected_scenario == "" or _scenario_by_id(_work_by_id(work_id).get("scenarios", []), selected_scenario).is_empty():
+		return
+	mode_group = "solo"
+	mode_name = "SOLO"
+	_start_game(work_id, selected_scenario)
 
 
 func _scenario_by_id(scens: Array, sid: String) -> Dictionary:
@@ -607,7 +665,7 @@ func _scenario_brief(pos: Vector2, sz: Vector2, s: Dictionary) -> void:
 		vp.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		_add(panel, vp, Vector2(440, y), Vector2(40, row_h))
 		y += row_h
-		if y + row_h > 256.0:
+		if y + row_h > 234.0:
 			break
 
 

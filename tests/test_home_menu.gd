@@ -36,6 +36,12 @@ func _run() -> void:
 	check("ins is playable with the terrain map", ins.get("playable"), true)
 	check("ins ships twelve scenarios", (ins.get("scenarios", []) as Array).size(), 12)
 
+	# 单人主流程：主菜单 → 作品 → 剧本（同页选阵营），不再经过 SOLO/PVE 与选边页。
+	home._enter_solo()
+	check("solo entry lands on the work pick", home.page, "works")
+	check("solo entry clears the mode", home.mode_name, "")
+	check("work pick returns to the main menu", home._mode_back_page(), "main")
+
 	home._goto("solo")
 	check("solo page opens", home.page, "solo")
 	home._choose_mode("solo", "SOLO")
@@ -94,6 +100,30 @@ func _run() -> void:
 	home._render_scenarios()
 	check("scenario page redraws", home.page, "scenarios")
 	check("nothing to start before a scenario is picked", home.can_start(), false)
+
+	# 大厅路径：模式与席位已在房间内确定，剧本页只确认剧本。
+	home.mode_from_room = true
+	home.mode_name = "PVE"
+	home._render_scenarios()
+	check("room path still renders the scenario page", home.page, "scenarios")
+	home.mode_from_room = false
+	home.mode_name = "SOLO"
+
+	# 剧本页选阵营即开局：玩家执所选一方，AI 执另一方。
+	home._launch_side("axis")
+	await process_frame
+	await process_frame
+	var pve_app = home.get_node_or_null("Main")
+	check("side button launches the board", pve_app != null, true)
+	if pve_app != null:
+		check("side button sets the ai mode", pve_app.game_mode, "PVE")
+		check("side button hands the picked side to the player", pve_app.player_side, "axis")
+	home._on_back_to_menu()
+	await process_frame
+	check("back from the board lands on the main menu", home.page, "main")
+	check("back from the board clears the mode", home.mode_name, "")
+	home.mode_name = "SOLO"
+	home.mode_group = "solo"
 
 	home._start_game("rostov-41", "2.4")
 	await process_frame
