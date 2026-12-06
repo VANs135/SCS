@@ -3935,13 +3935,18 @@ func advance_after_combat(target_hx: String, attacker_ids: Array, retreat_steps:
 			candidates.append(uid)
 	if candidates.is_empty():
 		return
-	candidates.sort_custom(func(a, b):
-		if retreat_steps > 1:
-			var ae := bool(unit_def(a).get("exploit", false))
-			var be := bool(unit_def(b).get("exploit", false))
-			if ae != be:
-				return ae
-		return effective_attack(a) > effective_attack(b))
+	if overrun:
+		candidates.sort_custom(func(a, b):
+			if retreat_steps > 1:
+				var ae := bool(unit_def(a).get("exploit", false))
+				var be := bool(unit_def(b).get("exploit", false))
+				if ae != be:
+					return ae
+			return effective_attack(a) > effective_attack(b))
+	else:
+		# 10.0：非 overrun 只推进一支，谁进由玩家在推进窗里点，
+		# 不再替玩家按战力挑（不点就是不推）。
+		candidates = [candidates[0]]
 	var moved: Array = []
 	for uid in candidates:
 		if stack_count(target_hx, unit_side(uid)) >= _stack_limit_at(target_hx, unit_side(uid)):

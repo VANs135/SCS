@@ -60,6 +60,43 @@ func _init() -> void:
 	check("movement ends after overrun", s.unit_state[mover]["mp_spent"], s.effective_ma(mover))
 	if s.hex_units(target).is_empty():
 		check("moved into emptied target", s.unit_state[mover]["hex"], target)
+	# 10.0 非 overrun：谁进由玩家在推进窗里点的那一枚决定；一枚都不点就是不推进。
+	var s2 := GameState.new()
+	s2.load_work("rostov-41", "2.1")
+	var first := ""
+	var second := ""
+	var hole_a := ""
+	var hole_b := ""
+	for uid in s2.unit_state:
+		if s2.unit_side(uid) != "axis" or not s2.is_alive(uid):
+			continue
+		var hx := str(s2.unit_state[uid]["hex"])
+		var holes: Array = []
+		for nb in HexGrid.neighbors(hx):
+			if s2.hexes.has(nb) and s2.hex_units(nb).is_empty():
+				holes.append(nb)
+		if holes.size() < 2:
+			continue
+		first = str(uid)
+		hole_a = str(holes[0])
+		hole_b = str(holes[1])
+		for other in s2.unit_state:
+			if str(other) != first and s2.unit_side(other) == "axis" and s2.is_alive(other):
+				second = str(other)
+				break
+		if second != "":
+			break
+	if first != "" and second != "":
+		s2.unit_state[second]["hex"] = str(s2.unit_state[first]["hex"])
+		s2.invalidate_zoc()
+		var stay: String = str(s2.unit_state[first]["hex"])
+		s2.advance_after_combat(hole_a, [second, first])
+		check("the player's pick advances", s2.unit_state[second]["hex"], hole_a)
+		check("only that one advances", s2.unit_state[first]["hex"], stay)
+		s2.advance_after_combat(hole_b, [])
+		check("an empty pick never advances", s2.hex_units(hole_b).is_empty(), true)
+	else:
+		print("SKIP no two axis counters with holes")
 	if fails == 0:
 		print("ALL OVERRUN TESTS PASS")
 		quit(0)

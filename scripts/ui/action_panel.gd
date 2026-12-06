@@ -25,6 +25,8 @@ var state
 var counter_textures: Dictionary = {}
 var selected_hex := ""
 var selected_units: Array = []
+## 这一格里真正「选中」的单位：其余是玩家剔出或本阶段已行动完的，贴图置灰。
+var active_units: Array = []
 var selected_unit := ""
 var stack_expanded := false
 var barrage_target := ""
@@ -192,7 +194,9 @@ func _stack_power() -> float:
 	var total := 0.0
 	if state == null:
 		return total
-	for uid in selected_units:
+	# 只算真正参与的单位：窗里点掉的那几枚不计战力。
+	var ids: Array = active_units if not active_units.is_empty() else selected_units
+	for uid in ids:
 		total += float(state.printed_attack(str(uid)))
 	return total
 
@@ -297,7 +301,7 @@ func _row_style(selected: bool) -> StyleBoxFlat:
 
 ## 堆叠卡里只放算子图面：攻防移都印在算子上了，不再另写文字行。
 ## 选中单位在算子右上角打一枚金色 ✓，跟指派窗一致。
-func _unit_row(uid: String, selected: bool, disabled: bool = false) -> void:
+func _unit_row(uid: String, selected: bool, disabled: bool = false, dim := true) -> void:
 	_ensure_inset()
 	var b := PanelContainer.new()
 	b.name = "行"
@@ -306,8 +310,11 @@ func _unit_row(uid: String, selected: bool, disabled: bool = false) -> void:
 	b.tooltip_text = state.unit_name(uid)
 	b.mouse_filter = Control.MOUSE_FILTER_STOP
 	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if not disabled else Control.CURSOR_ARROW
-	if state != null and state.has_method("unit_phase_done") and state.unit_phase_done(uid):
-		b.modulate = Color(0.58, 0.58, 0.58, 0.85)
+	var done: bool = state != null and state.has_method("unit_phase_done") \
+		and state.unit_phase_done(uid)
+	# 通用表现：没被选中、或这一阶段已经行动完的单位，贴图压暗。
+	if dim and (done or not selected):
+		b.modulate = Color(0.36, 0.36, 0.36, 0.80)
 	if not disabled:
 		b.gui_input.connect(func(e):
 			if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT and e.pressed:
@@ -360,9 +367,9 @@ func _rebuild() -> void:
 		_count_row("战力 %.0f" % _stack_power(), "%d 单位" % selected_units.size())
 	else:
 		_header("堆叠", "STACK · %s · %s" % [selected_hex, side_name])
-		_count_row("战力 %.0f" % _stack_power(), "已选 %d" % maxi(1, selected_units.size()))
+		_count_row("战力 %.0f" % _stack_power(), "已选 %d" % maxi(0, active_units.size()))
 	for uid in selected_units:
-		var is_sel: bool = state != null and state.setup_active and str(uid) == selected_unit
+		var is_sel: bool = active_units.has(str(uid))
 		_unit_row(uid, is_sel, false)
 	reset_size()
 
@@ -418,9 +425,11 @@ func _target_label() -> String:
 	return "目标"
 
 
-func set_context(hx: String, units: Array, primary: String, expanded: bool, groups := 1) -> void:
+func set_context(hx: String, units: Array, primary: String, expanded: bool, groups := 1,
+		active: Array = []) -> void:
 	selected_hex = hx
 	selected_units = units.duplicate()
+	active_units = active.duplicate() if not active.is_empty() else selected_units.duplicate()
 	selected_unit = primary
 	stack_expanded = expanded
 	stack_groups = maxi(1, groups)

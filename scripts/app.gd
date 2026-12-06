@@ -236,6 +236,8 @@ var _pending_choice: Dictionary = {}
 var mode := "normal"          # normal | move | combat | overrun | air | barrage_target
 var selected_hex := ""
 var selected_units: Array = []
+## 这一格的全部本方单位（窗口要按它摆图面），selected_units 只是其中被选中的那些。
+var stack_all: Array = []
 var selected_unit := ""
 var stack_expanded := false
 ## During setup, double-clicking an anchor stack opens its counters. `true`
@@ -3077,6 +3079,7 @@ func _auto_setup_side() -> void:
 	setup_stack_open = false
 	selected_hex = ""
 	selected_units.clear()
+	stack_all.clear()
 	selected_unit = ""
 	state.setup_clear_unit_selection()
 	var side := str(state.setup_side)
@@ -3097,6 +3100,7 @@ func _confirm_setup_side() -> void:
 	setup_stack_open = false
 	selected_hex = ""
 	selected_units.clear()
+	stack_all.clear()
 	selected_unit = ""
 	var side := str(state.setup_side)
 	var rseq := state.reinforcement_seq
@@ -3369,6 +3373,7 @@ func _start_air_mode(for_side := "") -> void:
 	barrage_picked.clear()
 	selected_hex = ""
 	selected_units.clear()
+	stack_all.clear()
 	selected_unit = ""
 	stack_expanded = false
 	board.clear_selection()
@@ -3435,6 +3440,7 @@ func _select_hex(hx: String, expand: bool, only_ids: Array = []) -> void:
 		shown = shown.filter(func(uid): return keep.has(str(uid)))
 	selected_hex = hx
 	selected_units = shown.duplicate()
+	stack_all = shown.duplicate()
 	var preferred := selected_unit if shown.has(selected_unit) else ""
 	if preferred == "" and not only_ids.is_empty() and shown.has(str(only_ids[0])):
 		preferred = str(only_ids[0])
@@ -3449,7 +3455,7 @@ func _select_hex(hx: String, expand: bool, only_ids: Array = []) -> void:
 	board.target_hex = ""
 	board.clear_selection_highlights()
 	board.queue_redraw()
-	panel.visible = not selected_units.is_empty() and (_peek_hex != "" or not _panel_blocked())
+	panel.visible = not stack_all.is_empty() and (_peek_hex != "" or not _panel_blocked())
 	_update_action_context()
 	_refresh()
 
@@ -3466,6 +3472,7 @@ func _select_barrage_target(hx: String) -> void:
 	_combat_previews.clear()
 	selected_hex = hx
 	selected_units.clear()
+	stack_all.clear()
 	selected_unit = ""
 	stack_expanded = false
 	mode = "barrage_target"
@@ -3522,13 +3529,23 @@ func _on_panel_unit(uid: String) -> void:
 				barrage_picked.pop_front()
 		_refresh()
 		return
-	if not selected_units.has(uid):
+	# 堆叠窗里点算子 = 从选中里拿掉，再点一次加回来。拿掉的单位在窗里贴图变灰，
+	# 这一阶段也不再参与移动/突击/战斗；最后一枚不让拿掉，否则这格没法操作。
+	var all: Array = stack_all if not stack_all.is_empty() else selected_units.duplicate()
+	if not all.has(uid):
 		return
-	selected_units = [uid]
-	selected_unit = uid
-	stack_expanded = true
+	if not selected_units.has(uid):
+		selected_units.append(uid)
+		selected_unit = _primary_unit(selected_units, uid)
+	elif selected_units.size() > 1:
+		selected_units.erase(uid)
+		selected_unit = _primary_unit(selected_units, "")
+	else:
+		_toast("至少留一枚")
+		return
+	stack_expanded = all.size() > 1
 	board.selected_units = selected_units.duplicate()
-	board.selected_unit = uid
+	board.selected_unit = selected_unit
 	board.queue_redraw()
 	_refresh()
 	_update_action_context()
@@ -3572,6 +3589,7 @@ func _on_action(action: String) -> void:
 		setup_stack_open = false
 		selected_hex = ""
 		selected_units.clear()
+		stack_all.clear()
 		selected_unit = ""
 		stack_expanded = false
 		board.clear_selection()
@@ -3590,6 +3608,7 @@ func _undo() -> void:
 	setup_stack_open = false
 	selected_hex = ""
 	selected_units.clear()
+	stack_all.clear()
 	selected_unit = ""
 	stack_expanded = false
 	selected_stacks.clear()
@@ -3876,6 +3895,7 @@ func _toggle_combat_stack(hx: String, additive := false) -> void:
 	if selected_stacks.is_empty():
 		selected_hex = ""
 		selected_units.clear()
+		stack_all.clear()
 		selected_unit = ""
 		stack_expanded = false
 		board.clear_selection()
@@ -4045,6 +4065,7 @@ func _stop_move() -> void:
 		state.finish_move(ids)
 	selected_hex = ""
 	selected_units.clear()
+	stack_all.clear()
 	selected_unit = ""
 	stack_expanded = false
 	selected_stacks.clear()
@@ -4567,7 +4588,8 @@ func _refresh() -> void:
 		if setup_stack_open and selected_hex != "" and not selected_units.is_empty():
 			panel.position = Vector2(10, 52)
 			panel.visible = true
-			panel.set_context(selected_hex, selected_units, selected_unit, true, 1)
+			panel.set_context(selected_hex, selected_units, selected_unit, true, 1,
+				[selected_unit] if selected_unit != "" else [])
 		else:
 			panel.visible = false
 			panel.position = Vector2(10, 52)
@@ -4575,12 +4597,12 @@ func _refresh() -> void:
 		panel.visible = true
 		panel.position = Vector2(10, 52)
 		panel.set_barrage_target(barrage_target, barrage_candidates, barrage_picked)
-	elif selected_hex != "" and not selected_units.is_empty() \
+	elif selected_hex != "" and not stack_all.is_empty() \
 			and (_peek_hex != "" or not _panel_blocked()):
 		panel.visible = true
 		panel.position = Vector2(10, 52)
-		panel.set_context(selected_hex, selected_units, selected_unit, stack_expanded,
-			selected_stacks.size() if selected_stacks.size() > 1 else 1)
+		panel.set_context(selected_hex, stack_all, selected_unit, stack_expanded,
+			selected_stacks.size() if selected_stacks.size() > 1 else 1, selected_units)
 	else:
 		panel.visible = false
 		panel.position = Vector2(10, 52)
@@ -5361,7 +5383,7 @@ func _open_advance() -> void:
 		if HexGrid.distance(str(state.unit_state[uid]["hex"]), target) == 1 \
 				and state.unit_state[uid]["hex"] != "":
 			near.append(uid)
-	_cadv = near.duplicate()
+	_cadv = []
 	_fill_advance()
 
 
@@ -5467,6 +5489,9 @@ func _advance_cell(uid: String) -> VBoxContainer:
 		pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		if not on:
+			# 通用：没被选中的单位贴图压暗，选中才亮起来。
+			pic.modulate = Color(0.36, 0.36, 0.36, 0.80)
 		b.add_child(pic)
 	if on:
 		var mark := Label.new()
@@ -5483,8 +5508,11 @@ func _advance_cell(uid: String) -> VBoxContainer:
 func _toggle_advance(uid: String) -> void:
 	if _cadv.has(uid):
 		_cadv.erase(uid)
-	else:
+	elif bool(_cd.get("overrun", false)):
 		_cadv.append(uid)
+	else:
+		# 非 overrun 只进一支：点别的就把这一枚换成它，再点一次取消。
+		_cadv = [uid]
 	_fill_advance()
 
 
@@ -5545,6 +5573,7 @@ func _peek_stack(hx: String) -> void:
 	_peek_hex = hx
 	selected_hex = hx
 	selected_units = shown.duplicate()
+	stack_all = shown.duplicate()
 	selected_unit = _primary_unit(selected_units, "")
 	stack_expanded = selected_units.size() > 1
 	selected_stacks.clear()
@@ -5561,7 +5590,7 @@ func _peek_stack(hx: String) -> void:
 	board.queue_redraw()
 	panel.visible = true
 	panel.position = Vector2(10, 52)
-	panel.set_context(hx, selected_units, selected_unit, stack_expanded, 1)
+	panel.set_context(hx, stack_all, selected_unit, stack_expanded, 1, selected_units)
 
 
 func _clear_list() -> void:

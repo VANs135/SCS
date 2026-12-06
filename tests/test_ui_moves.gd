@@ -252,8 +252,13 @@ func _run() -> void:
 	app._select_hex("46.07", false)
 	await process_frame
 	check("stack panel keeps one tile per unit", app.panel.unit_rows().size(), app.selected_units.size())
-	check("stack tiles carry no text rows",
-		app.panel.unit_rows()[0].find_children("*", "Label", true, false).size(), 0)
+	# 算子格里只认图面：除了右上角那枚 ✓，不该再写攻防/移动之类的文字行。
+	var texty := 0
+	for row in app.panel.unit_rows():
+		for l in row.find_children("*", "Label", true, false):
+			if str(l.text) != "✓":
+				texty += 1
+	check("stack tiles carry no text rows", texty, 0)
 
 	# ---- 网格：缓存用地图坐标，拖动后不能和算子分家
 	var first_hex := str(st.hexes.keys()[0])
