@@ -284,24 +284,32 @@ func _run() -> void:
 	var gw = load("res://scripts/core/game_state.gd").new()
 	check("2.2 scenario loads", gw.load_work("rostov-41", "2.1"), true)
 	var gprof = gw.profile
+	var river_line: Array = gprof._krinka_mius_line(gw.hexes)
+	check("R7 river runs on hex edges", river_line.size(), 59)
+	check("R7 river starts at the 14.32 north-east corner",
+		river_line[0].distance_to(Vector2(1259.1, 259.5)) < 1.0, true)
+	check("R7 river ends at the 27.10 north-east corner",
+		river_line[river_line.size() - 1].distance_to(Vector2(2423.0, 2586.0)) < 1.0, true)
 	check("R7 ignores the Krinka source row (xx.30 以南才算)",
-		gprof.is_west_of_krinka_mius("14.32"), false)
-	check("R7 puts 16.30 on the west bank", gprof.is_west_of_krinka_mius("16.30"), true)
-	check("R7 puts 17.30 on the east bank", gprof.is_west_of_krinka_mius("17.30"), false)
-	check("R7 puts the Krinka lake west", gprof.is_west_of_krinka_mius("18.25"), true)
-	check("R7 puts Uspenskaya east", gprof.is_west_of_krinka_mius("24.24"), false)
-	check("R7 puts the confluence west", gprof.is_west_of_krinka_mius("27.20"), true)
-	check("R7 puts 28.20 east", gprof.is_west_of_krinka_mius("28.20"), false)
-	check("R7 puts the Mius mouth west", gprof.is_west_of_krinka_mius("27.10"), true)
-	check("R7 puts 28.10 east", gprof.is_west_of_krinka_mius("28.10"), false)
-	check("R7 needs a real hex", gprof.is_west_of_krinka_mius(""), false)
+		gprof.is_west_of_krinka_mius(gw, "14.32"), false)
+	check("R7 puts 15.30 on the west bank", gprof.is_west_of_krinka_mius(gw, "15.30"), true)
+	check("R7 puts 16.30 on the east bank", gprof.is_west_of_krinka_mius(gw, "16.30"), false)
+	check("R7 puts 17.30 on the east bank", gprof.is_west_of_krinka_mius(gw, "17.30"), false)
+	check("R7 keeps the Krinka lake west", gprof.is_west_of_krinka_mius(gw, "18.25"), true)
+	check("R7 puts Uspenskaya east", gprof.is_west_of_krinka_mius(gw, "24.24"), false)
+	check("R7 keeps 26.20 west of the Mius", gprof.is_west_of_krinka_mius(gw, "26.20"), true)
+	check("R7 puts the confluence hex east", gprof.is_west_of_krinka_mius(gw, "27.20"), false)
+	check("R7 puts 28.20 east", gprof.is_west_of_krinka_mius(gw, "28.20"), false)
+	check("R7 puts the Mius mouth east", gprof.is_west_of_krinka_mius(gw, "27.10"), false)
+	check("R7 puts 28.10 east", gprof.is_west_of_krinka_mius(gw, "28.10"), false)
+	check("R7 needs a real hex", gprof.is_west_of_krinka_mius(gw, ""), false)
 	var west_n: int = gprof.soviet_west_vp_penalty(gw)
-	check("R7 counts the nine soviets the 2.1 setup leaves in the pocket", west_n, 9)
+	check("R7 counts the eight soviets the 2.1 setup leaves in the pocket", west_n, 8)
 	check("R7 stays out of the running score", int(gw.compute_vp()["vp"]), 0)
 	var west_uid := ""
 	for uid in gw.unit_state:
 		if gw.is_alive(uid) and gw.unit_side(uid) == "soviet" \
-				and gprof.is_west_of_krinka_mius(str(gw.unit_state[uid]["hex"])):
+				and gprof.is_west_of_krinka_mius(gw, str(gw.unit_state[uid]["hex"])):
 			west_uid = str(uid)
 			break
 	check("R7 finds a west unit", west_uid != "", true)
