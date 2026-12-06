@@ -994,8 +994,9 @@ func _refresh_air_window() -> void:
 		air_window.size = Vector2(312, 362)
 	else:
 		air_window.size = Vector2(312, 252)
-	air_points_label.text = state.airdrop_points_text() + (
-		"　点算子 → 点其落点" if not state.air_no_points else "　点算子 → 点指定落点")
+	var pt := state.airdrop_points_text()
+	air_points_label.text = ("%s　" % pt if pt != "" else "") + (
+		"点算子 → 点其落点" if not state.air_no_points else "点算子 → 点指定落点")
 	var divs := _air_groups()
 	if divs.is_empty():
 		return
@@ -2218,6 +2219,38 @@ func _on_drop_hex(hx: String) -> bool:
 	if not bool(res.get("ok", false)):
 		_toast(str(res.get("reason", "不能空降")))
 		return true
+	# 滑翔机先停在散落格等玩家决定要不要再挪一格。
+	if bool(res.get("pending", false)):
+		_toast("滑翔机可修正一格：点高亮格，点 %s 不动" % str(res.get("hex", "")))
+		_refresh()
+		return true
+	_show_drop_result(uid, res)
+	_refresh()
+	return true
+
+
+## 滑翔机落点确认：点六邻格之一挪过去，点散落格本身表示不修正。
+func _on_glider_adjust_hex(hx: String) -> bool:
+	if state == null or state.phase != GameState.Phase.AIR_DROP:
+		return false
+	var pend: Dictionary = state.airdrop_pending()
+	if pend.is_empty():
+		return false
+	if not (pend.get("options", []) as Array).has(hx):
+		_toast("只能落在高亮格")
+		return true
+	var uid := str(pend.get("uid", ""))
+	var res: Dictionary = state.airdrop_confirm_adjust(hx)
+	if not bool(res.get("ok", false)):
+		_toast(str(res.get("reason", "不能落在这里")))
+		return true
+	_show_drop_result(uid, res)
+	_refresh()
+	return true
+
+
+## 空降判定卡：方向/距离/落点/损失骰。
+func _show_drop_result(uid: String, res: Dictionary) -> void:
 	var lines: Array[String] = []
 	lines.append(state.unit_name(uid))
 	var dir := str(res.get("direction", ""))
@@ -2231,8 +2264,9 @@ func _on_drop_hex(hx: String) -> bool:
 		lines.append("落点不可空降 → 消灭")
 	else:
 		var lv := int(res.get("terrain_level", -1))
-		lines.append("落点 %s · 地形空降等级 %d · 损失骰 %d" % [
-			landing, lv, int(res.get("loss_roll", 0))])
+		lines.append("落点 %s%s · 地形空降等级 %d · 损失骰 %d" % [
+			landing, "（修正一格）" if bool(res.get("adjusted", false)) else "",
+			lv, int(res.get("loss_roll", 0))])
 		var loss_txt := "损失 %d 步" % int(res.get("step_losses", 0))
 		if int(res.get("step_losses", 0)) == 0:
 			loss_txt = "无损失"
@@ -2242,8 +2276,6 @@ func _on_drop_hex(hx: String) -> bool:
 	_show_result_card("空降判定", lines, [
 		int(res.get("dir_roll", 0)), int(res.get("dist_roll", 0)),
 		int(res.get("loss_roll", 0))], 3.0)
-	_refresh()
-	return true
 
 
 func _on_setup_hex(hx: String) -> bool:
@@ -2372,6 +2404,9 @@ func _maybe_auto_setup_ai() -> void:
 
 func _on_hex_clicked(hx: String) -> void:
 	if state == null or state.game_over:
+		return
+	# 滑翔机待定落点期间，盘面只剩“点高亮格”这一种点击。
+	if _on_glider_adjust_hex(hx):
 		return
 	if _marching:
 		# 行进途中再点一格：这一段走完落位后接着走过去。
@@ -3453,9 +3488,10 @@ func _phase_chip_text() -> String:
 	var side := state.side_name(state.active_side)
 	var phase := state.phase_name()
 	if state.phase == GameState.Phase.AIR_DROP and state.airdrop_has_work():
-		return "%s · 空投 %s" % [side, state.airdrop_points_text()]
+		var pt := state.airdrop_points_text()
+		return ("%s · %s" % [side, pt]) if pt != "" else "%s · 空降" % side
 	if state.phase == GameState.Phase.AIR_DROP and state.airdrop_enabled():
-		return "%s · 空投（本回合无批次）" % side
+		return "%s · 空降（本回合无批次）" % side
 	if phase.begins_with(side):
 		return phase
 	return "%s · %s" % [side, phase]
@@ -3546,6 +3582,14 @@ func _refresh() -> void:
 		var dhx := state.airdrop_hex_for(str(state.drop_selected))
 		if dhx != "":
 			board.highlights[dhx] = Color(1.0, 0.70, 0.24, 0.38)
+	# 2.1d 滑翔机修正：散落格 + 六邻格描圈，点哪落哪。
+	var pend: Dictionary = state.airdrop_pending()
+	if not pend.is_empty():
+		board.dz_adjust_hexes = (pend.get("options", []) as Array).duplicate()
+		board.dz_adjust_from = str(pend.get("hex", ""))
+	else:
+		board.dz_adjust_hexes = []
+		board.dz_adjust_from = ""
 	_refresh_dz_window()
 	_refresh_air_window()
 	board.done_units = _phase_done_units()

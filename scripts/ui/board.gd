@@ -47,6 +47,9 @@ var exploit_hexes: Array = []
 ## 战后选择：撤退可选落点（青环）、可推进单位所在格（蓝环）。
 var choice_hexes: Array = []
 var advance_hexes: Array = []
+## 2.1d 滑翔机修正：散落格与它的六邻格（含散落格本身 = 不修正）。
+var dz_adjust_hexes: Array = []
+var dz_adjust_from: String = ""
 ## 地图上印刷的回合记录轨：几何（地图像素）、双方回合标记贴图、每格援军数量。
 var turn_track: Dictionary = {}
 var turn_marker_textures: Dictionary = {}
@@ -181,6 +184,8 @@ func clear_selection_highlights() -> void:
 	exploit_hexes.clear()
 	choice_hexes.clear()
 	advance_hexes.clear()
+	dz_adjust_hexes.clear()
+	dz_adjust_from = ""
 
 
 func clear_selection() -> void:
@@ -197,6 +202,8 @@ func clear_selection() -> void:
 	exploit_hexes.clear()
 	choice_hexes.clear()
 	advance_hexes.clear()
+	dz_adjust_hexes.clear()
+	dz_adjust_from = ""
 	queue_redraw()
 
 
@@ -842,6 +849,19 @@ func _draw() -> void:
 		var co := map_to_screen(Vector2(float(ho["cx"]), float(ho["cy"])))
 		draw_polyline(HexGrid.hex_polyline(co, r * 0.99), Color(0.95, 0.28, 0.16, 0.55), 5.0, true)
 		draw_polyline(HexGrid.hex_polyline(co, r * 0.86), Color(1.0, 0.42, 0.22, 0.95), 2.2, true)
+
+	# 2.1d 滑翔机修正：散落格与六邻格都描一圈，点哪落哪；点散落格 = 不修正。
+	for hx in dz_adjust_hexes:
+		if not state.hexes.has(hx):
+			continue
+		var hj = state.hexes[hx]
+		var cj := map_to_screen(Vector2(float(hj["cx"]), float(hj["cy"])))
+		draw_colored_polygon(HexGrid.hex_corners(cj, r * 0.90), Color(0.30, 0.85, 1.0, 0.16))
+		draw_polyline(HexGrid.hex_polyline(cj, r * 0.96), Color(0.35, 0.90, 1.0, 0.95), 2.6, true)
+	if dz_adjust_from != "" and state.hexes.has(dz_adjust_from):
+		var hf = state.hexes[dz_adjust_from]
+		var cf := map_to_screen(Vector2(float(hf["cx"]), float(hf["cy"])))
+		draw_polyline(HexGrid.hex_polyline(cf, r * 1.02), Color(1.0, 0.88, 0.35, 1.0), 3.2, true)
 
 	# 战后选择：撤退落点青环、可推进单位蓝环。
 	for hx in choice_hexes:

@@ -664,14 +664,11 @@ func _xxx_corps_map(state) -> Dictionary:
 	return out
 
 
-## 2.1d: direction die -> Scatter Diagram compass point, distance die / 2.
-## Off-map, enemy-occupied or prohibited terrain destroys the landing unit.
-func resolve_air_drop(state, uid: String, dz_hex: String, dir_roll: int,
-		dist_roll: int, loss_roll: int, is_glider: bool = false,
-		adjust_dir: String = "") -> Dictionary:
-	if not state.unit_defs.has(uid) or not state.hexes.has(dz_hex):
-		return {"ok": false, "reason": "单位或 DZ 无效"}
-	var side := str(state.unit_side(uid))
+## 2.1d 散落落点：方向骰取 Scatter Diagram 方位，距离骰 /2 取整。
+## 只算落点，不动棋子；滑翔机修正和损失判定由调用方接着做。
+func air_drop_scatter_hex(state, dz_hex: String, dir_roll: int, dist_roll: int) -> Dictionary:
+	if not state.hexes.has(dz_hex):
+		return {"ok": false, "reason": "DZ 无效"}
 	var direction: String = rules.air_drop_direction(dir_roll)
 	var steps: int = int(rules.air_drop_scatter(true, dist_roll))
 	var landing := dz_hex
@@ -682,10 +679,38 @@ func resolve_air_drop(state, uid: String, dz_hex: String, dir_roll: int,
 			off_map = true
 			break
 		landing = nxt
-	if is_glider and adjust_dir != "":
-		var adj: String = HexGridScript.neighbor_key(landing, adjust_dir)
-		if adj != "" and state.hexes.has(adj):
-			landing = adj
+	return {"ok": true, "landing": landing, "off_map": off_map,
+		"direction": direction, "steps": steps}
+
+
+## 2.1d: direction die -> Scatter Diagram compass point, distance die / 2.
+## Off-map, enemy-occupied or prohibited terrain destroys the landing unit.
+## 滑翔机「可以」从散落格再走一格（if desired）：adjust_dir 走方位，adjust_hex 走具体格；
+## 两者都空表示不修正，照散落格落。
+func resolve_air_drop(state, uid: String, dz_hex: String, dir_roll: int,
+		dist_roll: int, loss_roll: int, is_glider: bool = false,
+		adjust_dir: String = "", adjust_hex: String = "") -> Dictionary:
+	if not state.unit_defs.has(uid) or not state.hexes.has(dz_hex):
+		return {"ok": false, "reason": "单位或 DZ 无效"}
+	var side := str(state.unit_side(uid))
+	var sc: Dictionary = air_drop_scatter_hex(state, dz_hex, dir_roll, dist_roll)
+	var direction := str(sc.get("direction", ""))
+	var steps := int(sc.get("steps", 0))
+	var landing := str(sc.get("landing", dz_hex))
+	var off_map := bool(sc.get("off_map", false))
+	var adjusted := false
+	if is_glider:
+		if adjust_hex != "":
+			if adjust_hex == landing:
+				adjusted = false
+			elif HexGridScript.neighbors(landing).has(adjust_hex) and state.hexes.has(adjust_hex):
+				landing = adjust_hex
+				adjusted = true
+		elif adjust_dir != "":
+			var adj: String = HexGridScript.neighbor_key(landing, adjust_dir)
+			if adj != "" and state.hexes.has(adj):
+				landing = adj
+				adjusted = true
 	if off_map:
 		if state.unit_state.has(uid):
 			state.eliminate_unit(uid)
@@ -712,12 +737,14 @@ func resolve_air_drop(state, uid: String, dz_hex: String, dir_roll: int,
 	var losses := int(loss.get("step_losses", 0))
 	if losses > 0:
 		state.apply_loss([uid], losses, "airdrop")
-	state.log_event("空降 %s：%s %d 格落到 %s，损失骰 %d → %s" % [
-		state.unit_name(uid), direction, steps, landing, loss_roll,
+	state.log_event("空降 %s：%s %d 格落到 %s%s，损失骰 %d → %s" % [
+		state.unit_name(uid), direction, steps, landing,
+		"（滑翔机修正）" if adjusted else "", loss_roll,
 		("毁" if bool(loss.get("destroyed", false)) else "%d 步" % losses)])
 	return {"ok": true, "landing": landing, "direction": direction, "steps": steps,
 		"terrain_level": level, "destroyed": bool(loss.get("destroyed", false)),
-		"step_losses": losses, "in_ezoc": in_ezoc, "atop_enemy": atop_enemy}
+		"step_losses": losses, "in_ezoc": in_ezoc, "atop_enemy": atop_enemy,
+		"adjusted": adjusted}
 
 
 ## 4.0: the live XXX Corps trace starts at Entry Area A and must reach

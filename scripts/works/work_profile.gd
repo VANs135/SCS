@@ -438,8 +438,16 @@ func unit_in_supply(_state, _uid: String) -> bool:
 	return false
 
 
+## 空降散落落点（不动棋子）：{ok, landing, off_map, direction, steps}。
+## UI 用它在掷骰后先把落点画出来，滑翔机再决定要不要挪一格。
+func air_drop_scatter_hex(_state, _dz_hex: String, _dir_roll: int,
+		_dist_roll: int) -> Dictionary:
+	return {}
+
+
 ## 空降散落/损失执行。返回空字典表示本作不实现空降。
+## adjust_dir 走方位、adjust_hex 走具体格（滑翔机「可以」再挪一格，见 INS 2.1d）。
 func resolve_air_drop(_state, _uid: String, _dz_hex: String, _dir_roll: int,
 		_dist_roll: int, _loss_roll: int, _is_glider: bool = false,
-		_adjust_dir: String = "") -> Dictionary:
+		_adjust_dir: String = "", _adjust_hex: String = "") -> Dictionary:
 	return {}

@@ -118,6 +118,9 @@ var dz_choice := ""
 var air_no_points := false
 var air_schedule: Array = []
 var _air_phase_skip := false
+## 2.1d 滑翔机「可以」从散落格再挪一格（if desired）：掷骰后先挂起，
+## 等玩家点六邻格之一确认；点散落格本身表示不修正。空字典表示没有待定。
+var air_glider_pending: Dictionary = {}
 
 var _zoc_cache: Dictionary = {}
 var _supply_cache: Dictionary = {}
@@ -270,6 +273,7 @@ func _capture_state() -> Dictionary:
 		"air_spent": air_spent.duplicate(),
 		"air_done": air_done.duplicate(),
 		"drop_selected": drop_selected,
+		"air_glider_pending": air_glider_pending.duplicate(true),
 	}
 
 
@@ -297,6 +301,7 @@ func _restore_state(snap: Dictionary) -> void:
 	air_spent = (snap.get("air_spent", air_spent) as Dictionary).duplicate()
 	air_done = (snap.get("air_done", air_done) as Dictionary).duplicate()
 	drop_selected = str(snap.get("drop_selected", drop_selected))
+	air_glider_pending = (snap.get("air_glider_pending", {}) as Dictionary).duplicate(true)
 	if barrage != null:
 		barrage.restore(snap.get("barrage", {}))
 	_zoc_cache.clear()
@@ -1044,6 +1049,7 @@ func _prepare_airdrop() -> void:
 	air_schedule.clear()
 	air_points = {"airDrop": 0, "glider": 0}
 	air_spent = {"airDrop": 0, "glider": 0}
+	air_glider_pending = {}
 	if profile == null:
 		return
 	var path := str(profile.data_dir) + "airdrop.json"
@@ -1490,6 +1496,8 @@ func airdrop_available_points(kind: String) -> int:
 func airdrop_can_drop(uid: String) -> Dictionary:
 	if not airdrop_enabled():
 		return {"ok": false, "reason": "该剧本没有空降规则"}
+	if not air_glider_pending.is_empty():
+		return {"ok": false, "reason": "先给滑翔机选定落点"}
 	if not unit_defs.has(uid):
 		return {"ok": false, "reason": "未知单位"}
 	if unit_state.has(uid):
@@ -1518,8 +1526,10 @@ func airdrop_select(uid: String) -> bool:
 
 
 ## 2.1d: 先放到 DZ，再掷方向/距离/损失。返回骰点与落点，UI 负责动画。
+## 滑翔机可以（不是必须）从散落格再挪一格：不给 adjust_hex 时先挂起，等玩家点格；
+## 给了 adjust_hex 就一次落完（点散落格本身 = 不修正）。
 func airdrop_drop(uid: String, dir_roll: int = 0, dist_roll: int = 0,
-		loss_roll: int = 0) -> Dictionary:
+		loss_roll: int = 0, adjust_hex: String = "") -> Dictionary:
 	var can := airdrop_can_drop(uid)
 	if not bool(can.get("ok", false)):
 		return {"ok": false, "reason": str(can.get("reason", "不能空降"))}
@@ -1528,7 +1538,64 @@ func airdrop_drop(uid: String, dir_roll: int = 0, dist_roll: int = 0,
 	var dist := dist_roll if dist_roll > 0 else rng.randi_range(1, 6)
 	var loss := loss_roll if loss_roll > 0 else rng.randi_range(1, 6)
 	var glider := bool(can.get("glider", false))
-	var res := resolve_air_drop(uid, str(can.get("hex", "")), dir, dist, loss, glider, "")
+	var dz_hex := str(can.get("hex", ""))
+	if glider and adjust_hex == "":
+		var hold := _air_hold_glider(uid, dz_hex, dir, dist, loss, str(m.get("id", "")))
+		if not hold.is_empty():
+			return hold
+	return _air_drop_finish(uid, dz_hex, dir, dist, loss, glider,
+		adjust_hex, str(m.get("id", "")))
+
+
+## 掷骰后先不落子：把散落格与「散落格 + 六邻格」交给 UI 高亮，等玩家选。
+## 出图的散落没有修正余地（规则：散出地图边即消灭），此时照旧直接结算。
+func _air_hold_glider(uid: String, dz_hex: String, dir: int, dist: int,
+		loss: int, marker: String) -> Dictionary:
+	var sc := airdrop_scatter_hex(dz_hex, dir, dist)
+	if not bool(sc.get("ok", false)):
+		return {}
+	if bool(sc.get("off_map", false)):
+		return {}
+	var hx := str(sc.get("landing", ""))
+	if hx == "":
+		return {}
+	var opts: Array = [hx]
+	for nb in HexGridScript.neighbors(hx):
+		if hexes.has(nb):
+			opts.append(nb)
+	air_glider_pending = {
+		"uid": uid, "dir": dir, "dist": dist, "loss": loss,
+		"dz": dz_hex, "hex": hx, "options": opts, "marker": marker,
+	}
+	drop_selected = ""
+	_log("空降 %s：%s %d 格落到 %s，滑翔机可修正一格。" % [
+		unit_name(uid), str(sc.get("direction", "")), int(sc.get("steps", 0)), hx])
+	return {
+		"ok": true, "pending": true, "glider": true, "marker": marker,
+		"hex": hx, "options": opts, "dir_roll": dir, "dist_roll": dist,
+		"loss_roll": loss, "steps": int(sc.get("steps", 0)),
+		"direction": str(sc.get("direction", "")),
+	}
+
+
+## 滑翔机定落点：hx 必须是散落格或它的相邻格；点散落格表示不修正。
+func airdrop_confirm_adjust(hx: String) -> Dictionary:
+	if air_glider_pending.is_empty():
+		return {"ok": false, "reason": "没有待定的滑翔机落点"}
+	var opts: Array = air_glider_pending.get("options", [])
+	if not opts.has(hx):
+		return {"ok": false, "reason": "只能落在散落格或其相邻格"}
+	var p := air_glider_pending
+	air_glider_pending = {}
+	return _air_drop_finish(str(p.get("uid", "")), str(p.get("dz", "")),
+		int(p.get("dir", 1)), int(p.get("dist", 1)), int(p.get("loss", 1)),
+		true, hx, str(p.get("marker", "")))
+
+
+## 落子 + 扣点 + 记名册，一次落完的公共尾巴。
+func _air_drop_finish(uid: String, dz_hex: String, dir: int, dist: int, loss: int,
+		glider: bool, adjust_hex: String, marker: String) -> Dictionary:
+	var res := resolve_air_drop(uid, dz_hex, dir, dist, loss, glider, "", adjust_hex)
 	if not bool(res.get("ok", false)):
 		return res
 	if not air_no_points:
@@ -1540,15 +1607,28 @@ func airdrop_drop(uid: String, dir_roll: int = 0, dist_roll: int = 0,
 	res["dist_roll"] = dist
 	res["loss_roll"] = loss
 	res["glider"] = glider
-	res["marker"] = str(m.get("id", ""))
+	res["marker"] = marker
+	if adjust_hex != "":
+		res["chosen"] = adjust_hex
 	return res
+
+
+## 散落格预览（UI 用）：只算落点，不落子。
+func airdrop_scatter_hex(dz_hex: String, dir_roll: int, dist_roll: int) -> Dictionary:
+	if profile == null or not profile.has_method("air_drop_scatter_hex"):
+		return {"ok": false}
+	return profile.air_drop_scatter_hex(self, dz_hex, dir_roll, dist_roll)
+
+
+func airdrop_pending() -> Dictionary:
+	return air_glider_pending
 
 
 func airdrop_points_text() -> String:
 	if not airdrop_enabled():
 		return ""
 	if air_no_points:
-		return "无空投点 · 本回合到场 %d 个" % airdrop_roster().size()
+		return ""
 	return "空投 %d/%d · 滑翔 %d/%d" % [
 		airdrop_available_points("airDrop"), int(air_points.get("airDrop", 0)),
 		airdrop_available_points("glider"), int(air_points.get("glider", 0))]
@@ -1558,6 +1638,7 @@ func _begin_air_drop() -> void:
 	if not airdrop_enabled():
 		return
 	drop_selected = ""
+	air_glider_pending = {}
 	if air_no_points:
 		air_points = {"airDrop": 0, "glider": 0}
 		air_spent = {"airDrop": 0, "glider": 0}
@@ -1747,7 +1828,11 @@ func begin_phase() -> void:
 func end_phase() -> void:
 	if game_over:
 		return
+	# 滑翔机修正本就是「if desired」：还想不通就直接按散落格落，别卡住阶段。
+	# 先记撤回点再结算，撤回能退回「待选落点」这一步。
 	push_undo("结束阶段")
+	if not air_glider_pending.is_empty():
+		airdrop_confirm_adjust(str(air_glider_pending.get("hex", "")))
 	var seq := phase_sequence(active_side)
 	var idx := seq.find(phase)
 	if idx < 0 or idx >= seq.size() - 1:
@@ -3255,11 +3340,12 @@ func ammo_text(side: String) -> String:
 
 
 func resolve_air_drop(uid: String, dz_hex: String, dir_roll: int, dist_roll: int,
-		loss_roll: int, is_glider: bool = false, adjust_dir: String = "") -> Dictionary:
+		loss_roll: int, is_glider: bool = false, adjust_dir: String = "",
+		adjust_hex: String = "") -> Dictionary:
 	if profile == null:
 		return {"ok": false, "reason": "无空降规则"}
 	var result: Dictionary = profile.resolve_air_drop(self, uid, dz_hex, dir_roll,
-		dist_roll, loss_roll, is_glider, adjust_dir)
+		dist_roll, loss_roll, is_glider, adjust_dir, adjust_hex)
 	if bool(result.get("ok", false)):
 		var landing := str(result.get("landing", ""))
 		if landing != "" and not bool(result.get("destroyed", false)) and is_alive(uid):
