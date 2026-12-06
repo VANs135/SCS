@@ -120,6 +120,12 @@ func reinforcement_shift_blocked() -> Array:
 	return []
 
 
+## 没有 3.3 平移的作品也可以要求「增援阶段停下来自己放」：
+## true = 本回合有批次就弹增援窗（不占 3.3 的顺/逆按钮）。
+func reinforcement_window() -> bool:
+	return false
+
+
 func phase_label(id: String) -> String:
 	match id:
 		"reinforcement": return "增援"

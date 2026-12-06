@@ -82,12 +82,19 @@ func _run() -> void:
 	check("2.1 reached turn 2", g1.turn, 2)
 	check("2.1 turn 2 begins with the soviet half", g1.active_side, "soviet")
 	var after_soviet := _on_map(g1)
+	# 罗斯托夫把增援摆进窗口：回合开局先停住，玩家确认后才落子。
+	check("2.1 soviet turn-2 reinforcements wait for the window",
+		g1.reinforcement_hold_pending, true)
+	g1.finish_reinforcement_decisions()
+	after_soviet = _on_map(g1)
 	check("2.1 soviet turn-2 reinforcements arrive", after_soviet > before, true)
 	check("2.1 reinforcement log", g1.log_text().contains("增援到场"), true)
 	guard = 0
 	while g1.turn == 2 and g1.active_side == "soviet" and guard < 40:
 		g1.end_phase()
 		guard += 1
+	if g1.reinforcement_hold_pending:
+		g1.finish_reinforcement_decisions()
 	var after_axis := _on_map(g1)
 	check("2.1 axis turn-2 reinforcements arrive", after_axis > after_soviet, true)
 

@@ -183,6 +183,11 @@ func barrage_max_per_target() -> int:
 	return 3
 
 
+## 罗斯托夫没有 3.3 的移区，但增援必须由玩家在阶段里自己摆进入场区。
+func reinforcement_window() -> bool:
+	return true
+
+
 func oos_attack_multiplier() -> float:
 	return 0.5
 

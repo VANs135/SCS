@@ -232,6 +232,150 @@ func _run() -> void:
 		var abc := _area_hexes(gs, ["A", "B", "C"])
 		check("a returning german unit lands in A-C", abc.has(back2), true)
 
+	# ------------------------------------------------ 1.7 消灭 → 掷骰 → 对应回合回场
+	var gr = load("res://scripts/core/game_state.gd").new()
+	check("1.7 probe loads", gr.load_work("rostov-41", "2.1"), true)
+	var turn0: int = int(gr.turn)
+	var returner := ""
+	var due := -1
+	for attempt in 40:
+		var cand := ""
+		for uid in gr.unit_state:
+			if not gr.is_alive(uid):
+				continue
+			if gr.profile.is_reconstructable(gr.unit_def(uid)):
+				cand = str(uid)
+				break
+		if cand == "":
+			break
+		gr.eliminate_unit(cand)
+		if not gr.profile.reconstructions.is_empty():
+			returner = cand
+			due = int(gr.profile.reconstructions[0].get("turn", -1))
+			break
+	check("a 1-3 roll puts the unit on the track", returner != "", true)
+	if returner != "":
+		check("it comes back 1-3 turns later", due > turn0 and due <= turn0 + 3, true)
+		gr.turn = due - 1
+		gr.profile.on_turn_begin(gr)
+		check("it waits one turn early", gr.is_alive(returner), false)
+		gr.turn = due
+		gr.profile.on_turn_begin(gr)
+		check("it returns as a reinforcement", gr.is_alive(returner), true)
+		check("it returns at full strength",
+			bool(gr.unit_state[returner].get("step_loss", true)), false)
+		var back_areas: Array = gr.profile.reconstruction_areas(gr.unit_side(returner))
+		check("it lands in its own entry areas",
+			_area_hexes(gr, back_areas).has(str(gr.unit_state[returner].get("hex", ""))), true)
+	var dead = load("res://scripts/core/game_state.gd").new()
+	check("permanent loss probe loads", dead.load_work("rostov-41", "2.1"), true)
+	dead.profile.on_unit_eliminated(dead, "not-a-real-unit")
+	check("an unknown unit never reaches the track", dead.profile.reconstructions.size(), 0)
+
+	# ------------------------------------------------ 1.6a 每门炮一回合只打一次（跨两个阶段）
+	var gb2 = load("res://scripts/core/game_state.gd").new()
+	check("1.6a probe loads", gb2.load_work("rostov-41", "2.1"), true)
+	gb2.weather = "clear"
+	gb2.active_side = "axis"
+	gb2.phase = gb2.Phase.PRE_BARRAGE
+	gb2.barrage.begin_phase(gb2)
+	var gun := ""
+	var tgt2 := ""
+	for uid in gb2.unit_state:
+		if gb2.unit_side(uid) != "axis" or not gb2.is_artillery(uid) or not gb2.is_alive(uid):
+			continue
+		var ts: Array = gb2.barrage_targets(uid)
+		if not ts.is_empty():
+			gun = str(uid)
+			tgt2 = str(ts[0])
+			break
+	check("1.6a finds a german gun on turn 1", gun != "", true)
+	if gun != "" and tgt2 != "":
+		gb2.declare_barrage(tgt2, [gun])
+		check("1.6a the first shot resolves",
+			bool(gb2.resolve_barrage(gun, tgt2).get("ok", false)), true)
+		gb2.phase = gb2.Phase.MOVEMENT
+		gb2.begin_phase()
+		gb2.phase = gb2.Phase.BARRAGE
+		gb2.begin_phase()
+		check("1.6a the same gun is spent in the second phase",
+			gb2.barrage_targets(gun).is_empty(), true)
+		check("1.6a only one barrage counted", int(gb2.barrage.barrages_turn.get("axis", 0)), 1)
+
+	# ------------------------------------------------ 11.0 进击阶段谁能动
+	var ge = load("res://scripts/core/game_state.gd").new()
+	check("exploitation probe loads", ge.load_work("rostov-41", "2.1"), true)
+	ge.weather = "clear"
+	ge.active_side = "axis"
+	ge.phase = ge.Phase.EXPLOITATION
+	ge.begin_phase()
+	var mover := ""
+	var stuck_in_ezoc := ""
+	var non_exploit := ""
+	for uid in ge.unit_state:
+		if ge.unit_side(uid) != "axis" or not ge.is_alive(uid):
+			continue
+		var far_exploit := bool(ge.unit_def(uid).get("exploit", false))
+		if not far_exploit:
+			if non_exploit == "":
+				non_exploit = str(uid)
+			continue
+		if bool(ge.unit_state[uid].get("start_in_ezoc", false)):
+			if stuck_in_ezoc == "":
+				stuck_in_ezoc = str(uid)
+			continue
+		if mover == "" and not ge.reachable(uid).is_empty():
+			mover = str(uid)
+	check("an exploit unit out of EZOC may move", mover != "", true)
+	check("a non-exploit unit may not",
+		non_exploit == "" or ge.reachable(non_exploit).is_empty(), true)
+	check("a unit starting in an EZOC may not",
+		stuck_in_ezoc == "" or ge.reachable(stuck_in_ezoc).is_empty(), true)
+	if mover != "":
+		ge.unit_state[mover]["dg"] = true
+		check("a DG unit may not exploit", ge.reachable(mover).is_empty(), true)
+		ge.unit_state[mover]["dg"] = false
+	ge.weather = "mud"
+	check("mud closes exploitation for everyone",
+		mover == "" or ge.reachable(mover).is_empty(), true)
+
+	# ------------------------------------------------ 增援阶段停下来自己放（2.2）
+	var gn = load("res://scripts/core/game_state.gd").new()
+	check("reinforcement probe loads", gn.load_work("rostov-41", "2.2"), true)
+	check("rostov asks for the reinforcement window", gn.profile.reinforcement_window(), true)
+	check("rostov has no 3.3 shift", gn.profile.reinforcement_shift_max(), 0)
+	gn.turn = 2
+	gn.active_side = "axis"
+	gn.phase = gn.Phase.REINFORCEMENT
+	gn._open_reinforcement()
+	check("turn 2 holds the german phase", gn.reinforcement_hold_pending, true)
+	check("both axis batches wait", gn.reinforcement_choices.size(), 2)
+	if not gn.reinforcement_choices.is_empty():
+		var first: Dictionary = gn.reinforcement_choices[0]
+		var idx := int(first.get("index", 0))
+		var count := int(first.get("count", 0))
+		check("no shift arrows without 3.3", bool(first.get("shiftable", false)), false)
+		var alive_before: int = 0
+		for uid in gn.unit_state:
+			if gn.is_alive(uid):
+				alive_before += 1
+		check("enter places the batch", gn.resolve_reinforcement(idx, "enter"), true)
+		var alive_after: int = 0
+		for uid in gn.unit_state:
+			if gn.is_alive(uid):
+				alive_after += 1
+		check("the counters land on the map", alive_after - alive_before, count)
+	gn.reinforcement_hold_pending = false
+	gn.phase = gn.Phase.REINFORCEMENT
+	gn._auto_skip_reinforcement()
+	check("the german phase opens the barrage after the window",
+		gn.phase, gn.Phase.PRE_BARRAGE)
+	var gq = load("res://scripts/core/game_state.gd").new()
+	check("2.4 has no reinforcements", gq.load_work("rostov-41", "2.4"), true)
+	gq.phase = gq.Phase.REINFORCEMENT
+	gq._open_reinforcement()
+	check("a turn without batches never holds", gq.reinforcement_hold_pending, false)
+
 	# ---------------------------------------------------------------- full drive keeps rolling
 	var game = load("res://scripts/core/game_state.gd").new()
 	check("drive loads", game.load_work("rostov-41", "2.1"), true)

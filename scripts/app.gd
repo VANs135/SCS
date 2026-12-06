@@ -85,6 +85,11 @@ var _reinf_tab := ""
 var _reinf_sel: Array = []
 var _reinf_sel_group := -1
 var _reinf_hexes: Array = []
+## 回合记录轨：点格子展开该回合的援军算子（不写字，直接看图面）。
+var track_window: PanelContainer
+var track_body: VBoxContainer
+var track_title: Label
+var _track_turn := 0
 ## 3.2 爆桥：德军在盟军进入桥端时决定爆不爆，窗口只有桥计数器与两个按钮。
 var bridge_window: PanelContainer
 var bridge_tex: TextureRect
@@ -344,6 +349,7 @@ func _ready() -> void:
 	_build_dz_window()
 	_build_air_window()
 	_build_reinf_window()
+	_build_track_window()
 	_build_bridge_window()
 
 	state = GameState.new()
@@ -1286,6 +1292,99 @@ func _build_reinf_window() -> void:
 	box.add_child(foot)
 
 
+## 回合记录轨的展开窗：这一回合到场的算子按方分行摆图面，能看贴图就不写字。
+func _build_track_window() -> void:
+	track_window = PanelContainer.new()
+	track_window.size = Vector2(430, 168)
+	track_window.visible = false
+	track_window.add_theme_stylebox_override("panel", _style(
+		Color(0.085, 0.080, 0.066, 0.97), Color(0.52, 0.43, 0.24, 1.0), 6))
+	add_child(track_window)
+	var margin := MarginContainer.new()
+	for side in ["left", "right", "top", "bottom"]:
+		margin.add_theme_constant_override("margin_" + side, 8)
+	track_window.add_child(margin)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 5)
+	margin.add_child(box)
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 6)
+	box.add_child(head)
+	track_title = Label.new()
+	track_title.add_theme_font_size_override("font_size", 10)
+	track_title.add_theme_color_override("font_color", Color(0.90, 0.86, 0.72))
+	track_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(track_title)
+	var close := Button.new()
+	close.text = "×"
+	close.focus_mode = Control.FOCUS_NONE
+	close.custom_minimum_size = Vector2(22, 20)
+	close.add_theme_font_size_override("font_size", 11)
+	close.add_theme_color_override("font_color", Color(0.85, 0.82, 0.74))
+	close.add_theme_stylebox_override("normal", _style(
+		Color(0.16, 0.15, 0.12, 1.0), Color(0.38, 0.33, 0.22), 4))
+	close.add_theme_stylebox_override("hover", _style(
+		Color(0.30, 0.24, 0.14, 1.0), Color(0.62, 0.50, 0.28), 4))
+	close.pressed.connect(func(): track_window.visible = false)
+	head.add_child(close)
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	box.add_child(scroll)
+	track_body = VBoxContainer.new()
+	track_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	track_body.add_theme_constant_override("separation", 4)
+	scroll.add_child(track_body)
+
+
+func _open_track_window(turn_no: int, data: Dictionary) -> void:
+	if data.is_empty():
+		track_window.visible = false
+		_toast("这一回合没有援军")
+		return
+	_track_turn = turn_no
+	track_title.text = "第 %d 回合 · 援军" % turn_no
+	for c in track_body.get_children():
+		track_body.remove_child(c)
+		c.queue_free()
+	var rows := 0
+	for side in ["axis", "soviet"]:
+		var ids: Array = data.get(side + "_units", [])
+		if ids.is_empty():
+			continue
+		var flow := HFlowContainer.new()
+		flow.custom_minimum_size = Vector2(400, 0)
+		flow.add_theme_constant_override("h_separation", 3)
+		flow.add_theme_constant_override("v_separation", 3)
+		track_body.add_child(flow)
+		for uid in ids:
+			flow.add_child(_track_counter(str(uid)))
+		rows += int(ceil(float(ids.size()) / 9.0))
+	track_window.size = Vector2(430, clampf(66.0 + float(rows) * 45.0, 120.0, 316.0))
+	# 靠右上，避开左侧的指派 / 增援窗。
+	track_window.position = Vector2(maxf(6.0, size.x - track_window.size.x - 10.0), 46.0)
+	track_window.visible = true
+	track_window.move_to_front()
+
+
+func _track_counter(uid: String) -> Control:
+	var cell := PanelContainer.new()
+	cell.custom_minimum_size = Vector2(42, 42)
+	cell.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cell.add_theme_stylebox_override("panel", _style(
+		Color(0.11, 0.10, 0.08, 1.0), Color(0.30, 0.25, 0.15, 1.0), 4))
+	var tex := _counter_texture(uid)
+	if tex != null:
+		var tr := TextureRect.new()
+		tr.texture = tex
+		tr.custom_minimum_size = Vector2(38, 38)
+		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		cell.add_child(tr)
+	return cell
+
+
 ## 3.3 决策窗：只在轮到人类、且确有可平移的组时出现。按入场区分页。
 func _refresh_reinf_window() -> void:
 	var on := state != null and state.reinforcement_hold_pending \
@@ -1369,20 +1468,22 @@ func _refresh_reinf_window() -> void:
 		var enter := _reinf_button("入场", Color(0.20, 0.36, 0.21))
 		enter.pressed.connect(func(): _reinf_decide(idx, "enter"))
 		row.add_child(enter)
-		var cw: Array = c.get("cw", [])
-		var ccw: Array = c.get("ccw", [])
-		var b1 := _reinf_button("顺 %s" % "/".join(cw) if not cw.is_empty() else "顺 —",
-			Color(0.22, 0.22, 0.26))
-		b1.disabled = cw.is_empty()
-		if not cw.is_empty():
-			b1.pressed.connect(func(): _reinf_decide(idx, "cw"))
-		row.add_child(b1)
-		var b2 := _reinf_button("逆 %s" % "/".join(ccw) if not ccw.is_empty() else "逆 —",
-			Color(0.22, 0.22, 0.26))
-		b2.disabled = ccw.is_empty()
-		if not ccw.is_empty():
-			b2.pressed.connect(func(): _reinf_decide(idx, "ccw"))
-		row.add_child(b2)
+		# 没有 3.3 移区的作品（罗斯托夫）只留「入场」，不摆两个永远灰着的方向键。
+		if bool(c.get("shiftable", false)):
+			var cw: Array = c.get("cw", [])
+			var ccw: Array = c.get("ccw", [])
+			var b1 := _reinf_button("顺 %s" % "/".join(cw) if not cw.is_empty() else "顺 —",
+				Color(0.22, 0.22, 0.26))
+			b1.disabled = cw.is_empty()
+			if not cw.is_empty():
+				b1.pressed.connect(func(): _reinf_decide(idx, "cw"))
+			row.add_child(b1)
+			var b2 := _reinf_button("逆 %s" % "/".join(ccw) if not ccw.is_empty() else "逆 —",
+				Color(0.22, 0.22, 0.26))
+			b2.disabled = ccw.is_empty()
+			if not ccw.is_empty():
+				b2.pressed.connect(func(): _reinf_decide(idx, "ccw"))
+			row.add_child(b2)
 	reinf_hint.text = "已选 %d / %d" % [_reinf_sel.size(), _reinf_page_total(items)] if not _reinf_sel.is_empty() else ""
 	# 窗口高度跟着这一页的组数走，不留大片空白。
 	var need := 104.0
@@ -3596,7 +3697,7 @@ func _update_action_context() -> void:
 	board.overrun_hexes = _overrun_targets.duplicate()
 
 
-## 当前剧本的援军按回合汇总：格上摆「德 N / 苏 N」，点格看编成与入场区。
+## 当前剧本的援军按回合汇总：轨道格摆算子图面，点格看该回合全部算子。
 func _track_reinf() -> Dictionary:
 	var out := {}
 	if state == null:
@@ -3620,6 +3721,15 @@ func _track_reinf() -> Dictionary:
 			continue
 		var d: Dictionary = out.get(t, {})
 		d[side] = int(d.get(side, 0)) + units.size()
+		var key_u := side + "_units"
+		var arr: Array = d.get(key_u, [])
+		for u in units:
+			if not u is Dictionary:
+				continue
+			var uid := str(u.get("unitId", ""))
+			if uid != "" and not arr.has(uid):
+				arr.append(uid)
+		d[key_u] = arr
 		var part := "%s %d" % [str(r.get("formation", "")), units.size()]
 		var areas := "/".join(r.get("areas", []))
 		if areas != "":
@@ -3628,25 +3738,34 @@ func _track_reinf() -> Dictionary:
 		var prev := str(d.get(key, ""))
 		d[key] = part if prev == "" else prev + "\n　" + part
 		out[t] = d
+	# 1.7 重建回场的单位按它回来的回合挂到轨道上，和援军一起看。
+	if state.profile != null:
+		var recs = state.profile.get("reconstructions")
+		if recs is Array:
+			for r in recs:
+				if not r is Dictionary:
+					continue
+				var t := int(r.get("turn", 0))
+				var side := str(r.get("side", ""))
+				var uid := str(r.get("id", ""))
+				if t <= 0 or uid == "" or (side != "axis" and side != "soviet"):
+					continue
+				var d: Dictionary = out.get(t, {})
+				var key_u := side + "_units"
+				var arr: Array = d.get(key_u, [])
+				if not arr.has(uid):
+					arr.append(uid)
+				d[key_u] = arr
+				d[side] = int(d.get(side, 0)) + 1
+				out[t] = d
 	return out
 
 
-## 点回合记录轨的格子：这张小卡列出该回合双方援军的编成与入场区。
+## 点回合记录轨的格子：这张卡按方摆该回合的算子图面。
 func _on_turn_cell_clicked(turn: int) -> void:
 	if state == null:
 		return
-	var info: Dictionary = _track_reinf().get(turn, {})
-	var lines: Array = []
-	for side in ["axis", "soviet"]:
-		var n := int(info.get(side, 0))
-		if n <= 0:
-			continue
-		lines.append("%s %d" % [state.side_name(side), n])
-		lines.append("　" + str(info.get(side + "_txt", "")))
-	if lines.is_empty():
-		lines.append("这一回合没有援军")
-	result_stats.visible = false
-	_show_result_card("第 %d 回合 · 援军" % turn, lines, [], 8.0)
+	_open_track_window(turn, _track_reinf().get(turn, {}))
 
 
 ## 进击阶段：带黄色 Exploit 条、不在起始 EZOC、也还有 MP 的本方单位才亮小点。

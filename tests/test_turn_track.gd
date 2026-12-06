@@ -54,13 +54,20 @@ func _run() -> void:
 	check("click picks turn 3", app.board.pick_track_turn(point), 3)
 	check("outside the track picks nothing", app.board.pick_track_turn(Vector2(4, 4)), 0)
 
-	# ---- 点格子出一张援军卡
+	# ---- 点格子展开该回合的算子
 	app._on_turn_cell_clicked(2)
 	await process_frame
-	check("track click opens a card", app.result_card.visible, true)
-	check("card names the turn", app.result_title.text.contains("第 2 回合"), true)
-	check("card lists both sides", app.result_body.text.contains("德军") \
-		and app.result_body.text.contains("苏军"), true)
+	check("track click opens the counter window", app.track_window.visible, true)
+	check("window names the turn", app.track_title.text.contains("第 2 回合"), true)
+	var flows = app.track_body.get_child_count()
+	check("window lists both sides", flows, 2)
+	var shown := 0
+	for f in app.track_body.get_children():
+		shown += f.get_child_count()
+	var units: Dictionary = app._track_reinf().get(2, {})
+	check("window holds every counter of the turn", shown,
+		int((units.get("axis_units", []) as Array).size())
+		+ int((units.get("soviet_units", []) as Array).size()))
 
 	# ---- 换回合后当前格跟着走（几何拾取与回合数解耦，这里核对状态源）
 	st.turn = 3

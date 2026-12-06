@@ -1012,24 +1012,13 @@ func _draw_turn_track() -> void:
 		var col := i % cols
 		var row := int(i / cols)
 		var cell := Rect2(origin + Vector2(sx * col, sy * row) * s, cell_size)
-		# 罗斯托夫轨上印着战役级援军图标，要盖掉换成当前剧本的到场数；
+		# 罗斯托夫轨上印着战役级援军图标，要盖掉换成当前剧本的到场算子；
 		# INS 的格子里是日期和天气，没有援军图标，不能盖。
 		if show_band:
-			var band := Rect2(cell.position + Vector2(6.0, chh * 0.557) * s,
-				Vector2(cw - 12.0, chh * 0.142) * s)
+			var band := Rect2(cell.position + Vector2(6.0, chh * 0.50) * s,
+				Vector2(cw - 12.0, chh * 0.46) * s)
 			draw_rect(band, parch)
-			var info: Dictionary = track_reinf.get(i + 1, {})
-			var ax := int(info.get("axis", 0))
-			var sv := int(info.get("soviet", 0))
-			var chip_y := cell.position.y + chh * 0.567 * s
-			var chip_h := chh * 0.121 * s
-			var chip_w := (cw - 18.0) * 0.5 * s
-			if ax > 0:
-				_draw_reinf_chip(Rect2(Vector2(cell.position.x + 6.0 * s, chip_y), Vector2(chip_w, chip_h)),
-					"德 %d" % ax, Color(0.56, 0.58, 0.49), s)
-			if sv > 0:
-				_draw_reinf_chip(Rect2(Vector2(cell.position.x + 88.0 * s, chip_y), Vector2(chip_w, chip_h)),
-					"苏 %d" % sv, Color(0.67, 0.31, 0.24), s)
+			_draw_track_units(band, i + 1, s)
 		if i + 1 == state.turn:
 			draw_rect(cell.grow(-1.0), Color(1.0, 0.82, 0.25, 0.95), false, 2.4)
 	var idx := clampi(state.turn - 1, 0, turns - 1)
@@ -1043,6 +1032,34 @@ func _draw_turn_track() -> void:
 		draw_circle(mpos + Vector2(mw * 0.5 + 1.5 * s, mw * 0.5 + 2.0 * s), mw * 0.44,
 			Color(0.0, 0.0, 0.0, 0.22))
 		draw_texture_rect(tex, Rect2(mpos, Vector2(mw, mw)), false)
+
+
+## 回合格里的援军算子：每方一行、每行最多 4 枚，缩略也认得出兵种与数值。
+func _draw_track_units(band: Rect2, turn_no: int, s: float) -> void:
+	var info: Dictionary = track_reinf.get(turn_no, {})
+	if info.is_empty():
+		return
+	var row_h := band.size.y * 0.5
+	for side in ["axis", "soviet"]:
+		var ids: Array = info.get(side + "_units", [])
+		if ids.is_empty():
+			continue
+		var top := band.position.y + (0.0 if side == "axis" else row_h)
+		var n := mini(ids.size(), 4)
+		var uw := minf(row_h - 1.5 * s, (band.size.x - 4.0 * s) / 4.0)
+		for k in n:
+			var rect := Rect2(
+				Vector2(band.position.x + 2.0 * s + float(k) * (uw + 1.0 * s), top + 0.75 * s),
+				Vector2(uw, uw))
+			var tex := _unit_texture(str(ids[k]))
+			if tex != null:
+				draw_texture_rect(tex, rect, false)
+			else:
+				draw_rect(rect, Color(0.32, 0.30, 0.24))
+		if ids.size() > 4:
+			# 还有没画下的：贴一条窄琥珀边，点开就是整列。
+			draw_rect(Rect2(Vector2(band.end.x - 2.0 * s, top + 0.75 * s),
+				Vector2(2.0 * s, row_h - 1.5 * s)), Color(0.95, 0.72, 0.28, 0.95))
 
 
 ## 3.3：待入场的组挂在对应入场区的地图外侧，标 区号 / 数量。

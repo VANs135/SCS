@@ -2225,10 +2225,17 @@ func place_reinforcement_units(index: int, hx: String, uids: Array) -> Dictionar
 	return {"ok": true, "reason": "", "placed": uids.size()}
 
 
-## 本回合要玩家处理的德军增援组（含只进场了一部分的那些）。
+## 本回合的增援要不要停下来让玩家处理：3.3 的移区，或作品要求的增援窗。
+func reinforcement_needs_window() -> bool:
+	if profile == null:
+		return false
+	return profile.reinforcement_shift_max() > 0 or profile.reinforcement_window()
+
+
+## 本回合要玩家处理的增援组（含只进场了一部分的那些）。
 func reinforcement_groups_for(side: String) -> Array:
 	var out: Array = []
-	if profile == null or profile.reinforcement_shift_max() <= 0:
+	if not reinforcement_needs_window():
 		return out
 	for i in range(due_reinforcements.size()):
 		var b: Dictionary = due_reinforcements[i]
@@ -2274,7 +2281,7 @@ func resolve_reinforcement(index: int, action: String) -> bool:
 	if index < 0 or index >= due_reinforcements.size():
 		return false
 	var b: Dictionary = due_reinforcements[index]
-	if not _batch_shiftable(b):
+	if action != "enter" and not _batch_shiftable(b):
 		return false
 	if action == "cw" or action == "ccw":
 		# 移过之后只能沿同方向再移，禁止回头。
@@ -2340,13 +2347,17 @@ func held_reinforcement_marks() -> Array:
 func _open_reinforcement() -> void:
 	reinforcement_choices.clear()
 	reinforcement_hold_pending = false
-	if profile != null and profile.reinforcement_shift_max() > 0:
-		# 有能移区的组才停下来问；窗口里连移不动的一起列出，好让玩家自己挑入场格。
-		var movable := reinforcement_choices_for(active_side)
-		if not movable.is_empty():
+	if reinforcement_needs_window():
+		# 3.3 只停「还有可移区的组」；没有移区规则的作品，只要本回合有批次就停。
+		var stop := false
+		if profile.reinforcement_shift_max() > 0:
+			stop = not reinforcement_choices_for(active_side).is_empty()
+		else:
+			stop = not reinforcement_groups_for(active_side).is_empty()
+		if stop:
 			reinforcement_choices = reinforcement_groups_for(active_side)
 			reinforcement_hold_pending = true
-			_log("3.3：%s 有 %d 组增援待入场" % [
+			_log("%s 增援 %d 组待入场" % [
 				side_name(active_side), reinforcement_choices.size()])
 			return
 	place_due_reinforcements(active_side)
