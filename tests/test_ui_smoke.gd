@@ -89,8 +89,14 @@ func _run() -> void:
 	app._select_hex("46.07", false)
 	check("movement highlights adjacent steps", app._movement_targets.size() > 0, true)
 	if not app._movement_targets.is_empty():
-		var dest := str(app._movement_targets[0])
 		var moved_ids: Array = app.selected_units.duplicate()
+		# 挑一个真放得下整堆的邻格：堆满的友军格不该再亮，这里也只按容量选。
+		var dest := ""
+		for hx in app._movement_targets:
+			if app.state.stack_room_at(str(hx), "soviet", moved_ids) >= moved_ids.size():
+				dest = str(hx)
+				break
+		check("a full neighbour is not offered as a step", dest != "", true)
 		app._on_hex_clicked(dest)
 		var guard := 0
 		while app.board.is_marching() and guard < 240:
@@ -109,7 +115,7 @@ func _run() -> void:
 				dimmed = true
 		check("a single move does not finish the stack", dimmed, false)
 		check("click keeps stack selected while MP lasts", app.selected_units.size(),
-			3 if mp_left else 0)
+			moved_ids.size() if mp_left else 0)
 		if mp_left:
 			# Desktop/touch double-click may land on the hex the first click
 			# already reached; that must end the move instead of re-selecting.

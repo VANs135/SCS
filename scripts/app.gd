@@ -217,6 +217,7 @@ var _reachable_all := {}
 # 选中那一刻算好的走法场：点击移动直接复用，省掉一次 20 ms 的 Dijkstra。
 var _reach_field: Dictionary = {}
 var _reach_sig: Dictionary = {}
+var _reach_fields: Dictionary = {}   # uid -> walk field of every selected counter
 var _marching := false
 ## Destination of the current march animation. A double-click can arrive while
 ## the first click is still animating; remember the target so the second click
@@ -3200,8 +3201,8 @@ func _on_hex_clicked(hx: String) -> void:
 			_resolve_overrun_target(hx)
 			return
 		if _is_move_phase() and _reachable_all.has(hx) and hx != selected_hex:
-			# 点哪走哪：只要 MP 还没花完，点任意可达格就沿最省路径走过去。
-			_walk_to(hx, false)
+			# 点哪走哪：单击就落位并收队，中间仍逐格走过去。
+			_walk_to(hx, true)
 			return
 		if state.phase == GameState.Phase.COMBAT and _combat_targets.has(hx):
 			_resolve_combat_target(hx)
@@ -3487,6 +3488,7 @@ func _select_barrage_target(hx: String) -> void:
 	_reachable_all.clear()
 	_reach_field = {}
 	_reach_sig = {}
+	_reach_fields = {}
 	board.range_hexes.clear()
 	board.mode = "normal"
 	board.selected_hex = ""
@@ -3734,6 +3736,7 @@ func _update_action_context() -> void:
 	_reachable_all.clear()
 	_reach_field = {}
 	_reach_sig = {}
+	_reach_fields = {}
 	board.range_hexes.clear()
 	mode = "normal"
 	board.mode = "normal"
@@ -3746,30 +3749,26 @@ func _update_action_context() -> void:
 	if state.phase == GameState.Phase.MOVEMENT or state.phase == GameState.Phase.EXPLOITATION \
 			or state.phase == GameState.Phase.ROAD_MARCH:
 		var origin := str(state.unit_state.get(selected_unit, {}).get("hex", ""))
-		# 只有「这一阶段真能走」的单位才参与范围：MA 0、MP 花完、
-		# 进击阶段不带 Exploit 条 / 起始 EZOC / DG 的都不算。
-		var movers: Array = []
-		var fields := {}
-		for u in _selected_ids():
-			var uu := str(u)
-			if state.unit_side(uu) != state.active_side:
-				continue
-			var f: Dictionary = state.walk_field(uu)
-			if (f.get("dist", {}) as Dictionary).is_empty():
-				continue
-			movers.append(uu)
-			fields[uu] = f
+		# 只给手上这一枚算范围：一次 Dijkstra 就够。堆叠里别的算子 MA 不同，
+		# 取交集会让点绿格却没反应；整堆一起走时 _walk_to 再按需给它们算。
+		var f: Dictionary = state.walk_field(selected_unit)
+		var fields := {selected_unit: f}
+		var movers: Array = [selected_unit]
 		# 手上这枚自己走不了：不拿堆里别人的范围冒充它，也不进移动态。
-		if not movers.has(selected_unit):
+		if (f.get("dist", {}) as Dictionary).is_empty():
 			board.set_highlights(highlights)
 			board.overrun_hexes = []
 			return
-		var reach: Dictionary
-		if movers.size() > 1:
-			reach = state.reachable_stack(movers)
-		else:
-			reach = (fields[selected_unit].get("dist", {}) as Dictionary).duplicate()
+		# 范围只按手上这一枚铺：真要点到整堆一起走，_walk_to 会先试整堆，
+		# 进不去再走能进的那几枚。
+		var reach: Dictionary = (fields[selected_unit].get("dist", {}) as Dictionary).duplicate()
+		# 堆叠已满的友军格就算可达也点不进去，别亮。
+		var side_now := state.unit_side(selected_unit)
+		for h in reach.keys():
+			if state.stack_room_at(str(h), side_now, [selected_unit]) <= 0:
+				reach.erase(h)
 		_reach_field = fields[selected_unit]
+		_reach_fields = fields
 		_reach_sig = _field_sig(selected_unit, origin)
 		_reachable_all = reach.duplicate()
 		board.range_hexes = reach.duplicate()
@@ -3999,17 +3998,31 @@ func _combat_attackers(hx: String) -> Array:
 
 ## 双击：沿路径逐格走到落点就停（不再要求停下来继续选着）。
 func _march_to(hx: String) -> void:
-	await _walk_to(hx, true)
+	await _walk_to(hx, true, false)
+
+
+## 目的地跑到屏幕外时把视野带过去，否则人只看到"点了没反应"（单位在屏外走）。
+## 落在安全区内就不动，免得每点一格整张图都跳一下。
+func _ensure_visible(hx: String) -> void:
+	if board == null or state == null or not state.hexes.has(hx):
+		return
+	var h = state.hexes[hx]
+	var p: Vector2 = board.map_to_screen(Vector2(float(h["cx"]), float(h["cy"])))
+	var safe: Rect2 = Rect2(Vector2.ZERO, board.size).grow(-56.0)
+	if not safe.has_point(p):
+		board.focus_hex(hx)
 
 
 ## 逐格行进到 hx。stop_after=false 时走完仍保持选中，MP 没花完可以接着点。
-func _walk_to(hx: String, stop_after: bool) -> void:
+func _walk_to(hx: String, stop_after: bool, keep_selected := true) -> void:
 	if state == null or state.game_over or _marching:
 		return
 	var ids := _selected_ids()
 	if ids.is_empty():
 		return
-	var lead := str(ids[0])
+	# 范围是按 selected_unit 铺的，行进也以它为准；堆叠里别的算子 MA 不同，
+	# 拿别人的场判可达会假失败（点了没反应）。
+	var lead := selected_unit if ids.has(selected_unit) else str(ids[0])
 	var field := _cached_walk_field(lead)
 	if field.is_empty():
 		field = state.walk_field(lead)
@@ -4019,7 +4032,9 @@ func _walk_to(hx: String, stop_after: bool) -> void:
 	_marching = true
 	_march_dest = hx
 	_stop_after_march = stop_after
-	board.start_march(lead, path, 0.10 if stop_after else 0.055, ids)
+	# 逐格行进保留；单击落位这一段走 0.08s/格，长路也不至于让人以为没反应。
+	_ensure_visible(hx)
+	board.start_march(lead, path, 0.08 if stop_after else 0.05, ids)
 	await board.march_finished
 	var end_after := stop_after or _stop_after_march
 	_marching = false
@@ -4030,9 +4045,49 @@ func _walk_to(hx: String, stop_after: bool) -> void:
 	var ok := false
 	var lead_dist: Dictionary = field.get("dist", {})
 	if ids.size() > 1:
-		ok = state.move_stack(ids, hx, {lead: lead_dist})
+		# 范围窗里已经算好的场直接复用，别为堆叠里每枚重跑一遍 Dijkstra。
+		var dists := {}
+		for uid in ids:
+			var f: Dictionary = _reach_fields.get(str(uid), {})
+			var d: Dictionary = f.get("dist", {})
+			if not d.is_empty():
+				dists[str(uid)] = d
+		ok = state.move_stack(ids, hx, dists)
+		if not ok:
+			# 整堆进不去：不是「只走手上这一枚」，而是把真能进的全走，
+			# 按这一格剩下的容量裁。否则点了一整堆，恰好领头那枚进不去，
+			# 看起来就完全没反应。
+			var walking: Array = []
+			var wd := {}
+			for uid in ids:
+				var d: Dictionary = (dists.get(str(uid), {}) as Dictionary).duplicate()
+				if d.is_empty():
+					d = state.reachable(str(uid))
+				if d.has(hx):
+					walking.append(str(uid))
+					wd[str(uid)] = d
+			# 手上这一枚排最前，其次保持原顺序。
+			var lead_at := walking.find(lead)
+			if lead_at > 0:
+				walking.remove_at(lead_at)
+				walking.push_front(lead)
+			var room: int = state.stack_room_at(hx, state.unit_side(lead), ids)
+			if walking.size() > room:
+				walking = walking.slice(0, room)
+			if not walking.is_empty():
+				ok = state.move_stack(walking, hx, wd)
+				if ok:
+					ids = walking
+					lead = str(walking[0])
+					lead_dist = (wd.get(lead, {}) as Dictionary).duplicate()
+			if not ok and not walking.is_empty() and walking.size() == 1:
+				lead = str(walking[0])
+				lead_dist = (wd.get(lead, {}) as Dictionary).duplicate()
+				ok = state.move_unit(lead, hx, lead_dist, field if lead == selected_unit else {})
+				if ok:
+					ids = [lead]
 	elif ids.size() == 1:
-		ok = state.move_unit(lead, hx, lead_dist)
+		ok = state.move_unit(lead, hx, lead_dist, field)
 	if not ok:
 		_pending_hex = ""
 		_pending_stop = false
@@ -4040,14 +4095,20 @@ func _walk_to(hx: String, stop_after: bool) -> void:
 		_select_hex(hx, false)
 		return
 	if end_after:
-		# 双击落位：直接收队，不再先开一次面板与范围再关掉。
+		# 单击落位：走到这一格就停，不再等第二下。
+		# 落位后仍把这枚贴在该格上重铺范围：还有 MA 就接着点下一格，
+		# MA 花完就只剩 overrun 目标亮着，都不必再点一次自己。
 		_pending_hex = ""
 		_pending_stop = false
 		selected_hex = hx
 		selected_units = ids.duplicate()
 		selected_unit = str(ids[0])
 		stack_expanded = false
-		_stop_move()
+		if not keep_selected:
+			# 双击：走完就收队（旧语义，保留给习惯双击的玩家）。
+			_stop_move()
+			return
+		_select_hex(hx, false, ids)
 		return
 	# Keep only the counters that actually moved. If they entered a friendly
 	# stack, selecting that whole stack would make the next step depend on the
@@ -4480,8 +4541,10 @@ func _refresh() -> void:
 	if state == null:
 		return
 	# Every repaint is a fresh read of who still projects control: a barrage that
-	# DG'd a stack, a loss, a move or a supply check all land here first.
-	state.invalidate_zoc()
+	# DG'd a stack, a loss, a move or a supply check all land here first. Only the
+	# ZOC cache is dropped here; bumping the state revision on every repaint would
+	# defeat the VP / AI caches and cost a full map trace per click.
+	state.drop_zoc_cache()
 	if state.setup_active:
 		# Set Up Notes: the board is a placement surface. Keep the setup stack
 		# selection (`selected_hex` / `selected_units`) intact; the setup handlers
@@ -5597,6 +5660,7 @@ func _peek_stack(hx: String) -> void:
 	_reachable_all.clear()
 	_reach_field = {}
 	_reach_sig = {}
+	_reach_fields = {}
 	_movement_targets.clear()
 	board.range_hexes.clear()
 	board.mode = "normal"

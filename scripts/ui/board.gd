@@ -361,7 +361,13 @@ func _gui_input(event: InputEvent) -> void:
 				_suppress_click = true
 				var hx_double := pick_hex(mb.position)
 				if hx_double != "":
-					hex_double_clicked.emit(hx_double)
+					# 双击只在初设阶段有意义（开这一格的堆叠窗）。移动/战斗里
+					# 第二下必须当普通点击走，否则连点两下会被吞掉，看起来像
+					# "点了没反应，得再点一次"。
+					if state != null and state.setup_active:
+						hex_double_clicked.emit(hx_double)
+					else:
+						hex_clicked.emit(hx_double)
 				accept_event()
 			elif mb.pressed:
 				_suppress_click = false
@@ -388,7 +394,7 @@ func _gui_input(event: InputEvent) -> void:
 				hex_long_pressed.emit(hx2)
 	elif event is InputEventMouseMotion and _dragging:
 		var mm := event as InputEventMouseMotion
-		if mm.position.distance_to(_drag_start) > 6.0:
+		if mm.position.distance_to(_drag_start) > 12.0:
 			_moved = true
 		if _moved:
 			view_center -= mm.relative / _scale()
@@ -434,7 +440,12 @@ func _gui_input(event: InputEvent) -> void:
 					if hx3 == _last_tap_hex and now - _last_tap_msec <= 320:
 						_last_tap_hex = ""
 						_last_tap_msec = 0
-						hex_double_clicked.emit(hx3)
+						# 同上：只有初设阶段把这一下当双击开堆叠窗，其它时候
+						# 照常当一次点击，别让连点吞掉第二下。
+						if state != null and state.setup_active:
+							hex_double_clicked.emit(hx3)
+						else:
+							hex_clicked.emit(hx3)
 					else:
 						_last_tap_hex = hx3
 						_last_tap_msec = now
@@ -457,7 +468,7 @@ func _gui_input(event: InputEvent) -> void:
 			accept_event()
 			return
 		if _dragging:
-			if sd.position.distance_to(_drag_start) > 6.0:
+			if sd.position.distance_to(_drag_start) > 12.0:
 				_moved = true
 			if _moved:
 				view_center -= sd.relative / _scale()
@@ -1137,5 +1148,6 @@ func _draw_reinf_chip(rect: Rect2, text: String, side_col: Color, s: float) -> v
 		draw_string(ThemeDB.fallback_font, rect.position + Vector2(10.0 * s, rect.size.y * 0.72),
 			text, HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 12.0 * s, fs,
 			Color(0.97, 0.93, 0.83))
+
 
 

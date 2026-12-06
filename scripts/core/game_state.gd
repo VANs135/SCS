@@ -75,6 +75,8 @@ var entered: Dictionary = {}          # side -> {hex: true}
 var eliminated: Array = []            # {side, id, name, class, steps, artillery, recon}
 var log_lines: Array[String] = []
 var notice: String = ""              # one-shot UI note (cleared after the app shows it)
+var _nb_list: Dictionary = {}        # hex -> [6 neighbours] (built once per map)
+var _dir_of: Dictionary = {}          # hex -> {neighbour: direction}
 
 var barrage = null                  # WorkBarrageSystem; work special rules
 var overrun_targets: Dictionary = {}  # hex -> true this phase
@@ -197,6 +199,7 @@ func load_work(work_id: String, scenario_id: String = "", game_seed: int = 0) ->
 	hexes = map_data["hexes"]
 	map = map_data
 	HexGridScript.configure(map_data)
+	_build_grid_cache()
 	tec = tec_data
 	crt = crt_data
 	work = work_data
@@ -216,6 +219,25 @@ func load_work(work_id: String, scenario_id: String = "", game_seed: int = 0) ->
 	set_seed(game_seed)
 	_reset_to_scenario()
 	return true
+
+
+## Hex geometry is fixed for a map, so resolve every neighbour and hexside
+## direction once instead of rebuilding strings inside the Dijkstra loop.
+func _build_grid_cache() -> void:
+	_nb_list.clear()
+	_dir_of.clear()
+	var dirs: Array = HexGridScript.DIRECTIONS
+	for hx in hexes:
+		var k := str(hx)
+		var nbs: Array = []
+		var dmap := {}
+		for d in dirs:
+			var nk := HexGridScript.neighbor_key(k, str(d))
+			nbs.append(nk)
+			if nk != "":
+				dmap[nk] = str(d)
+		_nb_list[k] = nbs
+		_dir_of[k] = dmap
 
 
 ## 0 means "new random seed"; every game then rolls its own dice instead of
@@ -369,6 +391,19 @@ func _stack_limit() -> int:
 ## Per-hex stacking: INS limits a Full Hex Bridge to one unit and exempts
 ## Allied units in Entry Area A; Rostov has neither and falls back to its
 ## printed limit. The core must ask the work, not hardcode 4/3.
+## 这一格还能再进几枚同阵营算子（`ids` 自己不算占位）。无上限返回 99。
+## 移动范围亮灯与"点哪走哪"都靠它：格子亮着却进不去，玩家只会觉得点了没反应。
+func stack_room_at(hx: String, side: String, ids: Array = []) -> int:
+	var limit := _stack_limit_at(hx, side)
+	if limit <= 0:
+		return 99
+	var existing := 0
+	for uid in hex_units_side(hx, side):
+		if not ids.has(uid):
+			existing += 1
+	return maxi(0, limit - existing)
+
+
 func _stack_limit_at(hx: String, side: String = "") -> int:
 	if profile == null:
 		return DEFAULT_STACK_LIMIT
@@ -2822,6 +2857,12 @@ func invalidate_zoc() -> void:
 	state_revision += 1
 
 
+## 只用于重画：控制区可能变了，但游戏状态没变，别把依赖 revision 的缓存
+## （胜利点、AI 评估）一起作废，否则每次点击都重算一遍全图。
+func drop_zoc_cache() -> void:
+	_zoc_cache.clear()
+
+
 func has_zoc(uid: String) -> bool:
 	var need := series.zoc_requires_printed_attack() if series != null else 1
 	var dg_ok: bool = not is_dg(uid) or profile.dg_has_zoc()
@@ -2871,13 +2912,13 @@ func terrain_mp_for(uid: String, hx: String) -> float:
 	var worst := 0.0
 	var power := is_motorized(uid) if uid != "" else false
 	var udef := unit_def(uid) if uid != "" else {}
-	for name in terrain_names(hx):
+	for name in names:
 		worst = maxf(worst, profile.terrain_mp(tec, str(name), weather, power, udef))
 	return worst
 
 
 func edge_kind(from_hx: String, to_hx: String) -> String:
-	var dir := HexGridScript.direction_between(from_hx, to_hx)
+	var dir := str((_dir_of.get(from_hx, {}) as Dictionary).get(to_hx, ""))
 	if dir == "":
 		return ""
 	var sides: Dictionary = hexes.get(from_hx, {}).get("hexsides", {})
@@ -2906,7 +2947,7 @@ func edge_cost(from_hx: String, to_hx: String, udef: Dictionary = {}) -> float:
 ## A hexside carrying both a road and a railroad is still a road for movement:
 ## 1.3b says railroads are not roads, so the cheaper road rate must be offered.
 func road_kind(from_hx: String, to_hx: String) -> String:
-	var dir := HexGridScript.direction_between(from_hx, to_hx)
+	var dir := str((_dir_of.get(from_hx, {}) as Dictionary).get(to_hx, ""))
 	if dir == "":
 		return ""
 	var opp := str(HexGridScript.OPPOSITE.get(dir, ""))
@@ -3046,7 +3087,7 @@ func _walk_field(uid: String) -> Dictionary:
 		var cur_hex: String = cur[1]
 		if cur_cost > dist.get(cur_hex, INF):
 			continue
-		for nb in HexGridScript.neighbors(cur_hex):
+		for nb in _nb_list.get(cur_hex, []):
 			if not hexes.has(nb):
 				continue
 			if not bool(hexes[nb].get("on_map", true)):
@@ -3121,8 +3162,9 @@ func _heap_pop(heap: Array) -> Array:
 	return root
 
 
-func move_unit(uid: String, to_hx: String, dist: Dictionary = {}) -> bool:
-	var reach: Dictionary = dist if not dist.is_empty() else reachable(uid)
+func move_unit(uid: String, to_hx: String, dist: Dictionary = {}, field: Dictionary = {}) -> bool:
+	var src: Dictionary = field if not field.is_empty() else _walk_field(uid)
+	var reach: Dictionary = dist if not dist.is_empty() else (src.get("dist", {}) as Dictionary)
 	if not reach.has(to_hx):
 		return false
 	if str(unit_state.get(uid, {}).get("hex", "")) == to_hx:
@@ -3132,7 +3174,7 @@ func move_unit(uid: String, to_hx: String, dist: Dictionary = {}) -> bool:
 	var cost: float = reach[to_hx]
 	var crossed_ferry := edge_kind(str(st["hex"]), to_hx).to_lower().contains("ferry")
 	# 1.3c: a side also controls every hex it moved through, not only the stop.
-	var path: Array = path_from(_walk_field(uid), to_hx)
+	var path: Array = path_from(src, to_hx)
 	for i in range(1, path.size() - 1):
 		set_control(str(path[i]), unit_side(uid))
 	st["hex"] = to_hx
