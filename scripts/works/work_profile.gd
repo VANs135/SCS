@@ -478,3 +478,39 @@ func resolve_air_drop(_state, _uid: String, _dz_hex: String, _dir_roll: int,
 		_dist_roll: int, _loss_roll: int, _is_glider: bool = false,
 		_adjust_dir: String = "", _adjust_hex: String = "") -> Dictionary:
 	return {}
+
+
+# ---------------------------------------------------------------- per-turn rolls
+## ROS 1.1: both players roll Initiative every turn; the higher roll moves first
+## and keeps the difference as Air Strike markers. Base SCS has no such roll.
+func rolls_initiative() -> bool:
+	return false
+
+
+func initiative_german_bonus(_weather_name: String) -> int:
+	return 0
+
+
+func initiative_air_max() -> int:
+	return 0
+
+
+## ROS 1.8: weather is rolled on the turns printed on the Turn Record Chart.
+func rolls_weather() -> bool:
+	return false
+
+
+## {turn: {"state": "mud", "min": 4, "max": 6}}. Empty = no weather roll.
+func weather_roll_for(_turn: int) -> Dictionary:
+	return {}
+
+
+## ROS 1.6: Entry hexes may not be targeted by Barrages or Air Strikes.
+func entry_hexes_immune() -> bool:
+	return false
+
+
+## ROS 1.7: reconstruction returns to A-C (German) / F-G (Soviet). Empty means
+## "any entry area of that side".
+func reconstruction_areas(_side: String) -> Array:
+	return []

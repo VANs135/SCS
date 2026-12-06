@@ -129,6 +129,52 @@ func overrun_state(terrain: String, tec: Dictionary) -> int:
 	return RostovTables.overrun_state(terrain, tec)
 
 
+# ---------------------------------------------------------------- ROS 1.1 / 1.8
+## 先手骰：每回合双方各掷 1 骰，晴天德军 +1；高者先动、差额即先手方空袭
+## 标记（上限 3）；平手沿用上回合先手且都不给空袭。
+func rolls_initiative() -> bool:
+	return true
+
+
+func initiative_german_bonus(weather_name: String) -> int:
+	return 1 if weather_name == "clear" else 0
+
+
+func initiative_air_max() -> int:
+	return 3
+
+
+## 天气：印在图下 Turn Record Chart 的格子，只有 4/8/11 回合带括号数字。
+## 掷 1 骰落在段内才切换，否则维持原天气（罗斯托夫 1.8）。
+func rolls_weather() -> bool:
+	return true
+
+
+func weather_roll_for(turn: int) -> Dictionary:
+	match turn:
+		4:
+			return {"state": "mud", "min": 4, "max": 6}
+		8:
+			return {"state": "clear", "min": 4, "max": 6}
+		11:
+			return {"state": "freeze", "min": 4, "max": 6}
+	return {}
+
+
+## ROS 1.6：入场格不得被炮击/空袭瞄准。
+func entry_hexes_immune() -> bool:
+	return true
+
+
+## ROS 1.7：德军回 A–C，苏军回 F–G。
+func reconstruction_areas(side: String) -> Array:
+	if side == "axis":
+		return ["A", "B", "C"]
+	if side == "soviet":
+		return ["F", "G"]
+	return []
+
+
 func air_strike_rating(_side: String) -> int:
 	return AIR_STRIKE_RATING
 
@@ -358,8 +404,20 @@ func vp_loss_adjustment(eliminated: Array) -> Dictionary:
 
 func supply_sources(hexes: Dictionary, side: String) -> Array:
 	var out: Array = []
-	# v0 approximation of printed Entry Areas A-C (west/northwest) and D-H
-	# (east/south). Replace when the map database carries exact entry areas.
+	# ROS 1.5a/1.5b：补给源就是印刷的入场区（德军 A–C，苏军 D–H）。
+	# entry_areas 由 GameState 在读入 entry_areas.json 后灌进来；没有数据时
+	# 才退回按图边几何近似。
+	var have_areas := false
+	for letter in entry_areas:
+		var area: Dictionary = entry_areas.get(letter, {})
+		if str(area.get("side", "")) != side:
+			continue
+		have_areas = true
+		for hx in area.get("hexes", []):
+			if hexes.has(hx) and not out.has(hx):
+				out.append(hx)
+	if have_areas:
+		return out
 	for hx in hexes:
 		var p := HexGridScript.parse_key(hx)
 		if side == "axis" and is_axis_supply_edge(p.x, p.y):
@@ -423,7 +481,7 @@ func on_turn_begin(state) -> void:
 			continue
 		var uid := str(r.get("id", ""))
 		var side := str(r.get("side", ""))
-		var hx: String = state.place_returning_unit(uid, side)
+		var hx: String = state.place_returning_unit(uid, side, reconstruction_areas(side))
 		if hx == "":
 			pending.append(r)
 	reconstructions = pending

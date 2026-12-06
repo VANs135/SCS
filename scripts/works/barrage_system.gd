@@ -16,7 +16,8 @@ var barrages_turn: Dictionary = {}   # side -> barrages fired this turn
 var artillery_cap: Dictionary = {}   # side -> allowed barrages this turn
 var air_available: Dictionary = {}   # side -> scenario air strikes
 var air_used: Dictionary = {}        # side -> air strikes used this turn
-var air_targets_used: Dictionary = {}  # target hex -> true this turn
+var air_targets_used: Dictionary = {}  # target hex -> true in the current air scope
+var air_used_key: String = ""          # turn/side/phase the flags belong to
 
 
 func snapshot() -> Dictionary:
@@ -28,6 +29,7 @@ func snapshot() -> Dictionary:
 		"air_available": air_available.duplicate(),
 		"air_used": air_used.duplicate(),
 		"air_targets_used": air_targets_used.duplicate(),
+		"air_used_key": air_used_key,
 	}
 
 
@@ -41,6 +43,7 @@ func restore(snap: Dictionary) -> void:
 	air_available = (snap.get("air_available", {}) as Dictionary).duplicate()
 	air_used = (snap.get("air_used", {}) as Dictionary).duplicate()
 	air_targets_used = (snap.get("air_targets_used", {}) as Dictionary).duplicate()
+	air_used_key = str(snap.get("air_used_key", ""))
 
 
 func reset_scenario(state) -> void:
@@ -51,6 +54,7 @@ func reset_scenario(state) -> void:
 	air_available.clear()
 	air_used.clear()
 	air_targets_used.clear()
+	air_used_key = ""
 	var air: Dictionary = state.scenario.get("airStrikes", {})
 	for side in state.profile.side_ids():
 		var s := str(side)
@@ -64,6 +68,7 @@ func begin_turn(state) -> void:
 	counts.clear()
 	declarations.clear()
 	air_targets_used.clear()
+	air_used_key = ""
 	for side in state.profile.side_ids():
 		var s := str(side)
 		barrages_turn[s] = 0
@@ -78,6 +83,28 @@ func begin_phase(state) -> void:
 	if str(state.phase_key()) in ["barrage", "preBarrage"]:
 		counts.clear()
 		declarations.clear()
+	# 1.6d 的锁定按“回合/方/阶段”计；换阶段时由 _sync_air_scope 自动放开。
+	_sync_air_scope(state)
+
+
+func _air_scope_key(state) -> String:
+	return "%s/%s/%s" % [str(state.get("turn")), str(state.get("active_side")),
+		str(state.phase_key())]
+
+
+## 1.6：只有声明了入场格免疫的作品才需要问 GameState 哪些格是入场格。
+func _immune_entry(state, hx: String) -> bool:
+	var p = state.profile
+	if p == null or not p.has_method("entry_hexes_immune") or not bool(p.entry_hexes_immune()):
+		return false
+	return state.has_method("is_entry_hex") and state.is_entry_hex(hx)
+
+
+func _sync_air_scope(state) -> void:
+	var key := _air_scope_key(state)
+	if key != air_used_key:
+		air_used_key = key
+		air_targets_used.clear()
 
 
 func artillery_cap_for(side: String) -> int:
@@ -121,6 +148,8 @@ func barrage_targets(state, uid: String) -> Array:
 		if state.enemy_units_at(target, side).is_empty():
 			continue
 		if state.is_enemy_zoc(from, side) and HexGridScript.distance(from, target) > 1:
+			continue
+		if _immune_entry(state, target):
 			continue
 		if state.profile.barrage_requires_spotter(side) \
 				and not _has_friendly_adjacent(state, target, side):
@@ -185,6 +214,7 @@ func resolve_barrage(state, uid: String, target_hx: String) -> Dictionary:
 
 func air_targets(state, side: String) -> Array:
 	var out: Array = []
+	_sync_air_scope(state)
 	if state.profile == null or air_remaining(state, side) <= 0:
 		return out
 	if not state.profile.air_strike_phases(side).has(state.phase_key()):
@@ -194,6 +224,8 @@ func air_targets(state, side: String) -> Array:
 		if air_targets_used.has(target):
 			continue
 		if state.enemy_units_at(target, side).is_empty():
+			continue
+		if _immune_entry(state, target):
 			continue
 		if not state.profile.air_strike_allowed(side, target):
 			continue

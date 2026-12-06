@@ -1,0 +1,249 @@
+extends SceneTree
+
+const HexGridScript = preload("res://scripts/core/hexgrid.gd")
+
+## 罗斯托夫专规回归：1.1 逐回合先手骰、1.8 逐回合天气骰、1.6 入场格免疫、
+## 1.6d 每阶段单目标空袭、1.5 补给源取印刷入场区、1.7 重建回 F–G。
+
+var fails := 0
+
+
+func check(label: String, got, want) -> void:
+	var ok := false
+	if got is float or want is float:
+		ok = is_equal_approx(float(got), float(want))
+	else:
+		ok = got == want
+	if ok:
+		print("PASS  ", label)
+	else:
+		fails += 1
+		print("FAIL  ", label, "  got=", got, " want=", want)
+
+
+func _init() -> void:
+	call_deferred("_run")
+
+
+func _first_unit(gs, side: String) -> String:
+	for uid in gs.unit_state:
+		if gs.unit_side(uid) == side and gs.is_alive(uid):
+			return str(uid)
+	return ""
+
+
+func _area_hexes(gs, letters: Array) -> Array:
+	var out := []
+	for letter in letters:
+		var area: Dictionary = gs.entry_areas.get(letter, {})
+		for hx in area.get("hexes", []):
+			out.append(str(hx))
+	return out
+
+
+func _run() -> void:
+	var gs = load("res://scripts/core/game_state.gd").new()
+	check("rostov loads", gs.load_work("rostov-41", "2.1"), true)
+
+	# ---------------------------------------------------------------- 1.1 profile
+	check("rostov rolls initiative", gs.profile.rolls_initiative(), true)
+	check("clear weather gives the german +1", gs.profile.initiative_german_bonus("clear"), 1)
+	check("mud gives the german nothing", gs.profile.initiative_german_bonus("mud"), 0)
+	check("air strike markers cap at three", gs.profile.initiative_air_max(), 3)
+
+	# ---------------------------------------------------------------- 1.1 rolls
+	gs.weather = "clear"
+	gs.first_side = "soviet"
+	var bad_winner := 0
+	var bad_gap := 0
+	var bad_flag := 0
+	var axis_total := 0
+	var ties := 0
+	var tie_sides_kept := 0
+	var tie_no_air := 0
+	for seed in range(1, 401):
+		gs.first_side = "soviet"
+		gs.initiative_rng.seed = seed
+		gs._roll_initiative()
+		var a := int(gs.last_initiative.get("axis", 0))
+		var s := int(gs.last_initiative.get("soviet", 0))
+		axis_total += a
+		if a < 2:
+			bad_flag += 1
+		if a == s:
+			ties += 1
+			if gs.first_side == "soviet":
+				tie_sides_kept += 1
+			if gs.barrage.air_available.get("axis", 0) == 0 \
+					and gs.barrage.air_available.get("soviet", 0) == 0:
+				tie_no_air += 1
+			continue
+		var winner := "axis" if a > s else "soviet"
+		var gap := absi(a - s)
+		var want_markers := mini(gap, 3)
+		if gs.first_side != winner:
+			bad_winner += 1
+		if int(gs.barrage.air_available.get(winner, 0)) != want_markers:
+			bad_gap += 1
+		if int(gs.barrage.air_available.get(gs.other_side(winner), 0)) != 0:
+			bad_gap += 1
+	check("winner always becomes first side", bad_winner, 0)
+	check("markers equal the capped difference", bad_gap, 0)
+	check("the +1 always lands on the german die", bad_flag, 0)
+	check("german die averages above the soviet one", axis_total / 400.0 > 3.2, true)
+	check("ties happen and keep the previous first side", ties > 0 and tie_sides_kept == ties, true)
+	check("ties hand out no markers", tie_no_air, ties)
+
+	# ---------------------------------------------------------------- 1.8 rolls
+	check("rostov rolls weather", gs.profile.rolls_weather(), true)
+	check("turn 4 rolls mud 4-6", gs.profile.weather_roll_for(4), {"state": "mud", "min": 4, "max": 6})
+	check("turn 8 rolls clear 4-6", gs.profile.weather_roll_for(8), {"state": "clear", "min": 4, "max": 6})
+	check("turn 11 rolls freeze 4-6", gs.profile.weather_roll_for(11), {"state": "freeze", "min": 4, "max": 6})
+	check("turn 3 has no roll", gs.profile.weather_roll_for(3), {})
+
+	gs.weather = "clear"
+	gs.turn = 4
+	var mud := 0
+	for seed in range(1, 201):
+		gs.weather = "clear"
+		gs.weather_rng.seed = seed
+		gs._roll_weather()
+		if gs.weather == "mud":
+			mud += 1
+	check("turn 4 turns muddy half the time", mud > 70 and mud < 130, true)
+
+	gs.weather = "clear"
+	gs.turn = 3
+	for seed in range(1, 201):
+		gs.weather = "clear"
+		gs.weather_rng.seed = seed
+		gs._roll_weather()
+	check("turn 3 never changes the weather", gs.weather, "clear")
+
+	gs.weather = "mud"
+	gs.turn = 8
+	for seed in range(1, 201):
+		gs.weather = "mud"
+		gs.weather_rng.seed = seed
+		gs._roll_weather()
+	check("turn 8 sometimes clears the mud", gs.weather, "clear")
+
+	# ---------------------------------------------------------------- scenario data
+	var s23 = load("res://scripts/core/game_state.gd").new()
+	check("2.3 loads at turn 7", s23.load_work("rostov-41", "2.3"), true)
+	check("2.3 starts muddy", s23.weather, "mud")
+	check("2.3 starts on turn 7", s23.turn, 7)
+
+	var s24 = load("res://scripts/core/game_state.gd").new()
+	check("2.4 loads at turn 11", s24.load_work("rostov-41", "2.4"), true)
+	check("2.4 starts frozen", s24.weather, "freeze")
+	check("2.4 weather is automatic", bool(s24.scenario.get("weatherAutomatic", false)), true)
+	s24.weather = "mud"
+	s24.turn = 11
+	s24._roll_weather()
+	check("automatic weather is never rolled", s24.weather, "mud")
+
+	# ---------------------------------------------------------------- 1.5 supply sources
+	var axis_src: Array = gs.supply_sources("axis")
+	var sov_src: Array = gs.supply_sources("soviet")
+	var axis_areas := _area_hexes(gs, ["A", "B", "C"])
+	var sov_areas := _area_hexes(gs, ["D", "E", "F", "G", "H"])
+	check("axis supply comes from A-C", axis_src.size() > 0 and axis_areas.has(axis_src[0]), true)
+	check("soviet supply comes from D-H", sov_src.size() > 0 and sov_areas.has(sov_src[0]), true)
+	var leak := 0
+	for hx in axis_src:
+		if not axis_areas.has(hx):
+			leak += 1
+	check("axis supply stays inside the printed areas", leak, 0)
+	leak = 0
+	for hx in sov_src:
+		if not sov_areas.has(hx):
+			leak += 1
+	check("soviet supply stays inside the printed areas", leak, 0)
+
+	# ---------------------------------------------------------------- 1.6 entry immunity
+	check("entry immunity is on", gs.profile.entry_hexes_immune(), true)
+	check("A.1.06 is an entry hex", gs.is_entry_hex("1.06"), true)
+	check("38.04 is not an entry hex", gs.is_entry_hex("38.04"), false)
+
+	var axis_uid := _first_unit(gs, "axis")
+	var sov_uid := _first_unit(gs, "soviet")
+	check("both sides have a unit", axis_uid != "" and sov_uid != "", true)
+	if sov_uid != "":
+		# 把苏军单位摆进德军入场格：炮击与空袭都必须跳过该格。
+		gs.unit_state[sov_uid]["hex"] = "1.06"
+		var targets: Array = gs.air_targets("axis")
+		check("no air strike on an entry hex", targets.has("1.06"), false)
+	if axis_uid != "" and sov_uid != "":
+		gs.unit_state[sov_uid]["hex"] = "1.06"
+		gs.unit_state[axis_uid]["hex"] = "1.05"
+		check("artillery cannot shell an entry hex",
+			gs.barrage_targets(axis_uid).has("1.06"), false)
+
+	# ---------------------------------------------------------------- 1.6d per phase air
+	var g2 = load("res://scripts/core/game_state.gd").new()
+	check("fresh game loads", g2.load_work("rostov-41", "2.1"), true)
+	g2.weather = "clear"
+	var au := _first_unit(g2, "axis")
+	var su := _first_unit(g2, "soviet")
+	check("two units for air strike", au != "" and su != "", true)
+	if au != "" and su != "":
+		# 把苏军单位搬到德军单位旁边，当作一个可空袭目标。
+		var target := ""
+		for nb in g2.hexes:
+			if HexGridScript.distance(str(nb), g2.unit_state[au]["hex"]) == 1:
+				target = str(nb)
+				break
+		check("a neighbouring hex exists", target != "", true)
+		if target != "":
+			g2.unit_state[su]["hex"] = target
+			g2.barrage.air_available["axis"] = 3
+			g2.barrage.air_used["axis"] = 0
+			g2.barrage.air_targets_used.clear()
+			g2.active_side = "axis"
+			g2.phase = g2.Phase.BARRAGE
+			g2.begin_phase()
+			check("the target is offered", g2.air_targets("axis").has(target), true)
+			g2.barrage.air_targets_used[target] = true
+			check("the same target is spent within the phase",
+				g2.air_targets("axis").has(target), false)
+			# 换阶段（德军自己的进击阶段）后同一目标再次开放。
+			g2.phase = g2.Phase.EXPLOITATION
+			g2.begin_phase()
+			check("a new phase reopens the target", g2.air_targets("axis").has(target), true)
+			check("the phase lock is scoped by phase", g2.barrage.air_targets_used.is_empty(), true)
+			g2.phase = g2.Phase.BARRAGE
+			g2.begin_phase()
+			check("a new barrage phase reopens the target",
+				g2.air_targets("axis").has(target), true)
+
+	# ---------------------------------------------------------------- 1.7 reconstruction
+	check("german reconstruction areas", gs.profile.reconstruction_areas("axis"), ["A", "B", "C"])
+	check("soviet reconstruction areas", gs.profile.reconstruction_areas("soviet"), ["F", "G"])
+	if sov_uid != "":
+		gs.unit_state[sov_uid]["hex"] = "38.04"
+		var back: String = gs.place_returning_unit(sov_uid, "soviet", ["F", "G"])
+		var fg := _area_hexes(gs, ["F", "G"])
+		check("a returning soviet unit lands in F-G", fg.has(back), true)
+		check("it is no longer in Rostov", gs.unit_state[sov_uid]["hex"] == back, true)
+	if axis_uid != "":
+		gs.unit_state[axis_uid]["hex"] = "38.04"
+		var back2: String = gs.place_returning_unit(axis_uid, "axis", ["A", "B", "C"])
+		var abc := _area_hexes(gs, ["A", "B", "C"])
+		check("a returning german unit lands in A-C", abc.has(back2), true)
+
+	# ---------------------------------------------------------------- full drive keeps rolling
+	var game = load("res://scripts/core/game_state.gd").new()
+	check("drive loads", game.load_work("rostov-41", "2.1"), true)
+	var guard := 0
+	var rolled_turns := {}
+	while not game.game_over and guard < 400:
+		guard += 1
+		if not game.last_initiative.is_empty():
+			rolled_turns[game.turn] = true
+		game.end_phase()
+	check("the drive finishes", game.game_over, true)
+	check("initiative rolls on later turns", rolled_turns.size() > 5, true)
+
+	print("ALL ROSTOV SPECIAL TESTS PASS" if fails == 0 else "%d FAILURES" % fails)
+	quit()

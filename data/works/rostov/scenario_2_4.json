@@ -9,6 +9,7 @@
  "firstTurn": 11,
  "lastTurn": 14,
  "weather": "freeze",
+   "weatherAutomatic": true,
  "initiative": "soviet",
  "airStrikes": {
   "soviet": 1,

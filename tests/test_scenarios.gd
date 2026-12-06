@@ -34,7 +34,8 @@ func _run() -> void:
 			"units": 68, "axis": 36, "soviet": 32, "air": 0, "bands": 7},
 		"2.2": {"turn": 1, "last": 4, "weather": "clear", "init": "soviet",
 			"units": 68, "axis": 36, "soviet": 32, "air": 0, "bands": 2},
-		"2.3": {"turn": 7, "last": 14, "weather": "clear", "init": "axis",
+		# 2.3 从第 7 回合开局，Turn Record Chart 上第 7 回合是 Mud。
+		"2.3": {"turn": 7, "last": 14, "weather": "mud", "init": "axis",
 			"units": 119, "axis": 58, "soviet": 61, "air": 3, "bands": 7},
 		"2.4": {"turn": 11, "last": 14, "weather": "freeze", "init": "soviet",
 			"units": 138, "axis": 61, "soviet": 77, "air": 1, "bands": 7},

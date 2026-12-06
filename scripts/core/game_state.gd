@@ -82,10 +82,18 @@ var rng := RandomNumberGenerator.new()
 ## 1.11 的空袭额度骰：单独一条骰流，免得在增援阶段掷骰把移动/炮击的
 ## 既有骰序整体推后（重放与测试都按主骰流对齐）。
 var air_rng := RandomNumberGenerator.new()
+## 1.1 先手骰与 1.8 天气骰也各走独立骰流：每回合开局的这两掷不能把移动、
+## 炮击的主骰序整体推后，否则既有重放与测试都会错位。
+var initiative_rng := RandomNumberGenerator.new()
+var weather_rng := RandomNumberGenerator.new()
+## 上一条命令：最后一次先手骰的点数（日志/测试用）。
+var last_initiative: Dictionary = {}
 var seed_value: int = 0             # the seed this game actually uses (0 before load)
 var entry_areas: Dictionary = {}     # "A" -> {side, anchors, hexes}
 ## 入场区字母沿地图边缘的顺序（印图 A→L 顺时针），3.3 平移按它走。
 var entry_area_order: Array = []
+## 全部入场格的扁平集合（1.6：入场格免疫炮击/空袭）。
+var entry_hex_set: Dictionary = {}
 var pending_reinforcements: Array = []  # batches that could not enter yet
 var due_reinforcements: Array = []      # scenario batches sorted by turn, index cursor
 ## 最近一次入场（给 UI 提示用）：{side, count, formation, areas, turn}。
@@ -194,6 +202,10 @@ func load_work(work_id: String, scenario_id: String = "", game_seed: int = 0) ->
 	scenario = scen_data
 	entry_areas = areas_data.get("areas", {}) if areas_data is Dictionary else {}
 	entry_area_order = areas_data.get("order", []) if areas_data is Dictionary else []
+	entry_hex_set.clear()
+	for letter in entry_areas:
+		for hx in (entry_areas[letter] as Dictionary).get("hexes", []):
+			entry_hex_set[str(hx)] = true
 	if profile != null:
 		profile.entry_areas = entry_areas
 		profile.scenario = scenario
@@ -212,10 +224,14 @@ func set_seed(game_seed: int = 0) -> void:
 		rng.randomize()
 		seed_value = int(rng.seed)
 		air_rng.randomize()
+		initiative_rng.randomize()
+		weather_rng.randomize()
 	else:
 		rng.seed = game_seed
 		seed_value = game_seed
 		air_rng.seed = game_seed + 4409
+		initiative_rng.seed = game_seed + 4411
+		weather_rng.seed = game_seed + 4413
 
 
 func roll_d6() -> int:
@@ -280,6 +296,8 @@ func _capture_state() -> Dictionary:
 		"phase": phase,
 		"active_side": active_side,
 		"weather": weather,
+		"first_side": first_side,
+		"last_initiative": last_initiative.duplicate(),
 		"game_over": game_over,
 		"unit_state": unit_state.duplicate(true),
 		"control": control.duplicate(),
@@ -310,6 +328,8 @@ func _restore_state(snap: Dictionary) -> void:
 	phase = int(snap.get("phase", phase))
 	active_side = str(snap.get("active_side", active_side))
 	weather = str(snap.get("weather", weather))
+	first_side = str(snap.get("first_side", first_side))
+	last_initiative = (snap.get("last_initiative", last_initiative) as Dictionary).duplicate()
 	game_over = bool(snap.get("game_over", false))
 	unit_state = (snap.get("unit_state", {}) as Dictionary).duplicate(true)
 	control = (snap.get("control", {}) as Dictionary).duplicate()
@@ -2479,6 +2499,9 @@ func _end_player_turn() -> void:
 			game_over = true
 			_log("游戏结束。%s" % vp_summary())
 			return
+		# 换回合：先掷天气与先手（1.8 / 1.1），先手结果决定谁先动。
+		_roll_weather()
+		_roll_initiative()
 		active_side = first_side
 		_begin_turn()
 
@@ -3603,11 +3626,15 @@ func log_event(s: String) -> void:
 	_log(s)
 
 
-func place_returning_unit(uid: String, side: String) -> String:
+func is_entry_hex(hx: String) -> bool:
+	return entry_hex_set.has(hx)
+
+
+func place_returning_unit(uid: String, side: String, areas: Array = []) -> String:
 	## Generic entry-area placement used by a work's reconstruction hook.
 	if not unit_defs.has(uid):
 		return ""
-	var hx := _find_entry_hex(side, uid)
+	var hx := _find_entry_hex(side, uid, areas)
 	if hx == "":
 		return ""
 	_place_unit(uid, hx, false)
@@ -3615,9 +3642,11 @@ func place_returning_unit(uid: String, side: String) -> String:
 	return hx
 
 
-func _find_entry_hex(side: String, uid: String) -> String:
+func _find_entry_hex(side: String, uid: String, areas: Array = []) -> String:
 	var pool: Array = []
 	for letter in entry_areas:
+		if not areas.is_empty() and not areas.has(str(letter)):
+			continue
 		var area: Dictionary = entry_areas.get(letter, {})
 		if str(area.get("side", "")) != side:
 			continue
@@ -4158,6 +4187,62 @@ func vp_summary() -> String:
 	return text
 
 
+# ---------------------------------------------------------------- 1.1 / 1.8 rolls
+## ROS 1.1：双方各掷 1 骰（晴天德军 +1），高者先动；差额就是先手方本回合的空袭
+## 标记数（上限 3）；平手沿用上回合先手、双方都无空袭。
+func _roll_initiative() -> void:
+	if profile == null or not profile.rolls_initiative():
+		return
+	var sides: Array = profile.side_ids()
+	if sides.size() < 2:
+		return
+	var rolls := {}
+	for side in sides:
+		rolls[str(side)] = initiative_rng.randi_range(1, 6) \
+			+ int(profile.initiative_german_bonus(weather))
+	last_initiative = rolls
+	var s1 := str(sides[0])
+	var s2 := str(sides[1])
+	var r1 := int(rolls[s1])
+	var r2 := int(rolls[s2])
+	if barrage != null:
+		for side in sides:
+			barrage.air_available[str(side)] = 0
+	if r1 == r2:
+		_log("先手：%s %d / %s %d 平手，%s 保持先手，双方均无空袭。" % [
+			side_name(s1), r1, side_name(s2), r2, side_name(first_side)])
+		return
+	var winner := s1 if r1 > r2 else s2
+	var diff := absi(r1 - r2)
+	var cap := int(profile.initiative_air_max())
+	if cap > 0:
+		diff = mini(diff, cap)
+	first_side = winner
+	if barrage != null:
+		barrage.air_available[winner] = diff
+	_log("先手：%s %d / %s %d → %s 先动，空袭 %d。" % [
+		side_name(s1), r1, side_name(s2), r2, side_name(winner), diff])
+
+
+## ROS 1.8：只有图上带括号数字的回合要掷天气；落段内才切换，否则维持。
+func _roll_weather() -> void:
+	if profile == null or not profile.rolls_weather():
+		return
+	if bool(scenario.get("weatherAutomatic", false)):
+		return
+	var entry: Dictionary = profile.weather_roll_for(turn)
+	if entry.is_empty():
+		return
+	var roll := weather_rng.randi_range(1, 6)
+	var lo := int(entry.get("min", 1))
+	var hi := int(entry.get("max", 6))
+	if roll >= lo and roll <= hi:
+		weather = str(entry.get("state", weather))
+		_log("1.8 天气：第 %d 回合骰 %d（%d-%d）→ 转为%s" % [turn, roll, lo, hi, weather_name()])
+	else:
+		_log("1.8 天气：第 %d 回合骰 %d（需 %d-%d）→ 维持%s" % [turn, roll, lo, hi, weather_name()])
+
+
 # ---------------------------------------------------------------- 1.11 air strikes
 ## 每方在自己的增援阶段掷骰定本回合空袭次数：盟军 2 骰、德军 1 骰，
 ## 上限取计数器上限（10 / 5）。走独立的骰流，不动主骰序。
@@ -4193,7 +4278,10 @@ func _prepare_bridges() -> void:
 	pontoon_hex = ""
 	if profile == null:
 		return
-	var bd = _read_json(str(profile.data_dir) + "bridges.json")
+	var path := str(profile.data_dir) + "bridges.json"
+	if not FileAccess.file_exists(path):
+		return
+	var bd = _read_json(path)
 	if bd == null or not (bd is Dictionary):
 		return
 	bridge_data = bd
