@@ -2213,16 +2213,45 @@ func place_reinforcement_units(index: int, hx: String, uids: Array) -> Dictionar
 		if not uids.has(str(u.get("unitId", ""))):
 			keep.append(u)
 	b["units"] = keep
+	# 窗口里已落子的算子留着置灰，玩家能看出这一组还剩谁。
+	var spent: Array = b.get("placed_uids", [])
+	for uid in uids:
+		if not spent.has(str(uid)):
+			spent.append(str(uid))
+	b["placed_uids"] = spent
 	b["entered"] = int(b.get("entered", 0)) + uids.size()
 	due_reinforcements[index] = b
 	invalidate_zoc()
 	_record_placed(side, uids.size(), [str(b.get("formation", ""))],
 		b.get("areas", []), [hx])
 	if keep.is_empty():
-		due_reinforcements.remove_at(index)
+		if profile != null and profile.reinforcement_shift_max() > 0:
+			# 3.3 按组决策，一组摆完就出队。
+			due_reinforcements.remove_at(index)
+		else:
+			# 没有移区的作品逐枚摆：空组留在窗口里，算子灰着，等玩家按「确认」。
+			b["done"] = true
+			due_reinforcements[index] = b
 		_log("%s 增援到位：%s（%d 个单位全部入场）" % [
 			side_name(side), str(b.get("formation", "")), uids.size()])
 	return {"ok": true, "reason": "", "placed": uids.size()}
+
+
+## 选中这几枚算子后能落的格：本组入场格里，每一枚都放得下的那些
+## （地形可通行、格内无敌军）。多选就是取交集，点一下整批落下。
+func reinforcement_place_hexes(index: int, uids: Array) -> Array:
+	var out: Array = []
+	if uids.is_empty():
+		return out
+	for hx in reinforcement_entry_hexes(index):
+		var ok := true
+		for uid in uids:
+			if not bool(can_place_reinforcement(index, hx, str(uid)).get("ok", false)):
+				ok = false
+				break
+		if ok:
+			out.append(hx)
+	return out
 
 
 ## 本回合的增援要不要停下来让玩家处理：3.3 的移区，或作品要求的增援窗。
@@ -2241,7 +2270,7 @@ func reinforcement_groups_for(side: String) -> Array:
 		var b: Dictionary = due_reinforcements[i]
 		if str(b.get("side", "")) != side or int(b.get("turn", 1)) > turn:
 			continue
-		if (b.get("units", []) as Array).is_empty():
+		if (b.get("units", []) as Array).is_empty() and not bool(b.get("done", false)):
 			continue
 		var shiftable := _batch_shiftable(b)
 		var areas: Array = b.get("areas", [])

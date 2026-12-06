@@ -350,25 +350,45 @@ func _run() -> void:
 	gn._open_reinforcement()
 	check("turn 2 holds the german phase", gn.reinforcement_hold_pending, true)
 	check("both axis batches wait", gn.reinforcement_choices.size(), 2)
+	var total := 0
+	for g in gn.reinforcement_choices:
+		total += int(g.get("count", 0))
+	var alive_before: int = 0
+	for uid in gn.unit_state:
+		if gn.is_alive(uid):
+			alive_before += 1
 	if not gn.reinforcement_choices.is_empty():
 		var first: Dictionary = gn.reinforcement_choices[0]
 		var idx := int(first.get("index", 0))
 		var count := int(first.get("count", 0))
 		check("no shift arrows without 3.3", bool(first.get("shiftable", false)), false)
-		var alive_before: int = 0
-		for uid in gn.unit_state:
-			if gn.is_alive(uid):
-				alive_before += 1
-		check("enter places the batch", gn.resolve_reinforcement(idx, "enter"), true)
-		var alive_after: int = 0
-		for uid in gn.unit_state:
-			if gn.is_alive(uid):
-				alive_after += 1
-		check("the counters land on the map", alive_after - alive_before, count)
-	gn.reinforcement_hold_pending = false
-	gn.phase = gn.Phase.REINFORCEMENT
-	gn._auto_skip_reinforcement()
-	check("the german phase opens the barrage after the window",
+		var entry: Array = gn.reinforcement_entry_hexes(idx)
+		check("the batch prints its entry hexes", entry.is_empty(), false)
+		var uids: Array = []
+		for u in gn.due_reinforcements[idx].get("units", []):
+			uids.append(str(u.get("unitId", "")))
+		check("nothing lights up before a counter is picked",
+			gn.reinforcement_place_hexes(idx, []).size(), 0)
+		var legal: Array = gn.reinforcement_place_hexes(idx, [uids[0]])
+		check("the picked counter lights its own hexes", legal.is_empty(), false)
+		check("a highlight never leaves the printed entry hexes",
+			legal.size() <= entry.size(), true)
+		var one: Dictionary = gn.place_reinforcement_units(idx, str(legal[0]), [uids[0]])
+		check("one counter enters on a map click", int(one.get("placed", 0)), 1)
+		check("the placed counter greys out in the batch",
+			(gn.due_reinforcements[idx].get("placed_uids", []) as Array).size(), 1)
+		check("the rest of the batch still waits",
+			(gn.due_reinforcements[idx].get("units", []) as Array).size(), count - 1)
+		check("placing does not close the window by itself",
+			gn.reinforcement_hold_pending, true)
+	# 「确认」收尾：没摆的照常入场，阶段照常往下走。
+	gn.finish_reinforcement_decisions()
+	var alive_after: int = 0
+	for uid in gn.unit_state:
+		if gn.is_alive(uid):
+			alive_after += 1
+	check("confirm lands every counter of the turn", alive_after - alive_before, total)
+	check("the german phase opens the barrage after confirm",
 		gn.phase, gn.Phase.PRE_BARRAGE)
 	var gq = load("res://scripts/core/game_state.gd").new()
 	check("2.4 has no reinforcements", gq.load_work("rostov-41", "2.4"), true)
