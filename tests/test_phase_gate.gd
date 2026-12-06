@@ -89,9 +89,10 @@ func _run() -> void:
 	check("COMBAT enemy hex opens no barrage", c["foe_barrage"], false)
 
 	# 其余阶段：只有查看堆叠，没有范围、没有炮击、没有指派
+	# 罗斯托夫没有 roadMarch 阶段（phaseOrder 里没这一项），这里不测它；
+	# INS 的道路行军见 test_road_march.gd。
 	var quiet := [
 		[GameState.Phase.REINFORCEMENT, "REINFORCEMENT"],
-		[GameState.Phase.ROAD_MARCH, "ROAD_MARCH"],
 		[GameState.Phase.AIR_DROP, "AIR_DROP"],
 		[GameState.Phase.SUPPLY, "SUPPLY"],
 		[GameState.Phase.DG_REMOVAL, "DG_REMOVAL"],

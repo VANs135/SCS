@@ -2902,6 +2902,12 @@ func _is_barrage_phase() -> bool:
 	return state != null and (state.phase == GameState.Phase.BARRAGE or state.phase == GameState.Phase.PRE_BARRAGE)
 
 
+func _is_move_phase() -> bool:
+	return state != null and (state.phase == GameState.Phase.MOVEMENT
+		or state.phase == GameState.Phase.EXPLOITATION
+		or state.phase == GameState.Phase.ROAD_MARCH)
+
+
 # ---------------------------------------------------------------- initial setup
 func _on_dz_hex(hx: String) -> bool:
 	if state == null or not state.dz_active:
@@ -3184,17 +3190,16 @@ func _on_hex_clicked(hx: String) -> void:
 		_select_barrage_target(hx)
 		return
 	# 战斗阶段点自己的堆叠：加选 / 减选，多个堆叠一起打共同相邻的目标格。
+	# 战斗阶段点己方堆叠默认累加：再点同一处才取消，不必按 Shift。
 	if state.phase == GameState.Phase.COMBAT and not _enemy_at(hx) \
 			and not _own_ids(state.hex_units(hx)).is_empty():
-		_toggle_combat_stack(hx, Input.is_key_pressed(KEY_SHIFT))
+		_toggle_combat_stack(hx, true)
 		return
 	if selected_unit != "" and state.unit_side(selected_unit) == state.active_side:
-		if (state.phase == GameState.Phase.MOVEMENT or state.phase == GameState.Phase.EXPLOITATION) \
-				and _overrun_targets.has(hx):
+		if _is_move_phase() and _overrun_targets.has(hx):
 			_resolve_overrun_target(hx)
 			return
-		if (state.phase == GameState.Phase.MOVEMENT or state.phase == GameState.Phase.EXPLOITATION) \
-				and _reachable_all.has(hx) and hx != selected_hex:
+		if _is_move_phase() and _reachable_all.has(hx) and hx != selected_hex:
 			# 点哪走哪：只要 MP 还没花完，点任意可达格就沿最省路径走过去。
 			_walk_to(hx, false)
 			return
@@ -3249,7 +3254,7 @@ func _on_hex_double_clicked(hx: String) -> void:
 		return
 	# 移动 / 扩张阶段：双击可达格 → 逐格走过去并结束移动。
 	if selected_unit != "" and state.unit_side(selected_unit) == state.active_side \
-			and (state.phase == GameState.Phase.MOVEMENT or state.phase == GameState.Phase.EXPLOITATION):
+			and _is_move_phase():
 		if hx != selected_hex and _reachable_all.has(hx):
 			_march_to(hx)
 			return
@@ -3738,7 +3743,8 @@ func _update_action_context() -> void:
 		board.overrun_hexes = []
 		return
 	var highlights := {}
-	if state.phase == GameState.Phase.MOVEMENT or state.phase == GameState.Phase.EXPLOITATION:
+	if state.phase == GameState.Phase.MOVEMENT or state.phase == GameState.Phase.EXPLOITATION \
+			or state.phase == GameState.Phase.ROAD_MARCH:
 		var origin := str(state.unit_state.get(selected_unit, {}).get("hex", ""))
 		# 只有「这一阶段真能走」的单位才参与范围：MA 0、MP 花完、
 		# 进击阶段不带 Exploit 条 / 起始 EZOC / DG 的都不算。
@@ -3773,10 +3779,12 @@ func _update_action_context() -> void:
 		for nb in HexGrid.neighbors(origin):
 			if reach.has(nb):
 				_movement_targets.append(nb)
-		for hx in state.overrun_targets_for(selected_unit):
-			if not _overrun_targets.has(hx):
-				_overrun_targets.append(hx)
-				highlights[hx] = Color(0.80, 0.24, 0.14, 0.22)
+		# 道路行军不触发 overrun：1.12b 只沿道路走，冲突另算。
+		if state.phase != GameState.Phase.ROAD_MARCH:
+			for hx in state.overrun_targets_for(selected_unit):
+				if not _overrun_targets.has(hx):
+					_overrun_targets.append(hx)
+					highlights[hx] = Color(0.80, 0.24, 0.14, 0.22)
 		mode = "move"
 	elif state.phase == GameState.Phase.COMBAT:
 		# 选堆叠阶段只亮“能打哪些格”，不预判战果：战力比与战果列只在点开
@@ -3891,10 +3899,9 @@ func _exploit_ready_hexes() -> Array:
 	return out
 
 
-## 战斗阶段的多堆叠选择：再点一次取消，选中的每处都会在盘上圈出来。
-## 点另一处己方堆叠默认改成只打这一处（旧版是悄悄加选，共邻目标一消失就看不出
-## 为什么点不动目标格）；要合击就按住 Shift 再加。
-func _toggle_combat_stack(hx: String, additive := false) -> void:
+## 战斗阶段的多堆叠选择：点第二处己方堆叠默认加选，再点同一处才取消，
+## 选中的每处都会在盘上圈出来；共同相邻的目标格才亮红。
+func _toggle_combat_stack(hx: String, additive := true) -> void:
 	if selected_stacks.has(hx):
 		selected_stacks.erase(hx)
 	elif additive:
@@ -4644,6 +4651,9 @@ func _refresh() -> void:
 		end_button.text = "游戏结束" if state.game_over else (
 			"AI 行动中" if _ai_running else "结束%s  →" % state.phase_name())
 		end_button.disabled = state.game_over or _ai_running
+	if state.notice != "":
+		_toast(state.notice)
+		state.notice = ""
 
 
 ## Counters that finished their current-phase action. The board dims the whole
@@ -5516,13 +5526,11 @@ func _advance_cell(uid: String) -> VBoxContainer:
 
 
 func _toggle_advance(uid: String) -> void:
+	# 10.0：参战单位都能进，能进几支由堆叠上限决定，勾选不限支数。
 	if _cadv.has(uid):
 		_cadv.erase(uid)
-	elif bool(_cd.get("overrun", false)):
-		_cadv.append(uid)
 	else:
-		# 非 overrun 只进一支：点别的就把这一枚换成它，再点一次取消。
-		_cadv = [uid]
+		_cadv.append(uid)
 	_fill_advance()
 
 

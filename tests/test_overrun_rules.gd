@@ -91,8 +91,9 @@ func _init() -> void:
 		s2.invalidate_zoc()
 		var stay: String = str(s2.unit_state[first]["hex"])
 		s2.advance_after_combat(hole_a, [second, first])
-		check("the player's pick advances", s2.unit_state[second]["hex"], hole_a)
-		check("only that one advances", s2.unit_state[first]["hex"], stay)
+		check("first pick advances", s2.unit_state[second]["hex"], hole_a)
+		# 10.0：不分非 overrun/overrun，能进的都进，上限由堆叠规则定。
+		check("second pick advances too", s2.unit_state[first]["hex"], hole_a)
 		s2.advance_after_combat(hole_b, [])
 		check("an empty pick never advances", s2.hex_units(hole_b).is_empty(), true)
 	else:

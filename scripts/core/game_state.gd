@@ -74,6 +74,7 @@ var control: Dictionary = {}          # hex -> side
 var entered: Dictionary = {}          # side -> {hex: true}
 var eliminated: Array = []            # {side, id, name, class, steps, artillery, recon}
 var log_lines: Array[String] = []
+var notice: String = ""              # one-shot UI note (cleared after the app shows it)
 
 var barrage = null                  # WorkBarrageSystem; work special rules
 var overrun_targets: Dictionary = {}  # hex -> true this phase
@@ -2505,6 +2506,11 @@ func begin_phase() -> void:
 	if phase == Phase.REINFORCEMENT:
 		_roll_air_strikes(active_side)
 		_open_reinforcement()
+	elif phase == Phase.ROAD_MARCH:
+		# 1.12: one road march per unit this phase; the normal move still follows.
+		for uid in unit_state:
+			if unit_def(uid)["side"] == active_side:
+				unit_state[uid]["road_marched"] = false
 	elif phase == Phase.MOVEMENT or phase == Phase.EXPLOITATION:
 		overrun_targets.clear()
 		overrun_stacks.clear()
@@ -3003,7 +3009,12 @@ func _walk_field(uid: String) -> Dictionary:
 		if cannot_exploit(uid):
 			return {}  # DG/OOS may lose exploitation by work rule
 	var ma := effective_ma(uid)
-	var remaining := ma - float(st.get("mp_spent", 0.0))
+	# INS 1.12b: a road march has no range limit, but each unit may do it once
+	# per phase and it does not spend MA (the normal move still comes later).
+	var road_march := phase == Phase.ROAD_MARCH
+	if road_march and bool(st.get("road_marched", false)):
+		return {}
+	var remaining := INF if road_march else ma - float(st.get("mp_spent", 0.0))
 	if remaining <= 0.0:
 		return {}
 	var start := str(st["hex"])
@@ -3020,6 +3031,12 @@ func _walk_field(uid: String) -> Dictionary:
 			friendly_count[oh] = int(friendly_count.get(oh, 0)) + 1
 		else:
 			enemy_here[oh] = true
+	if road_march:
+		# 1.12a: must start on a road/track hex and may not start stacked.
+		if not _hex_has_road(start):
+			return {}
+		if int(friendly_count.get(start, 0)) > 1:
+			return {}
 	var dist := {start: 0.0}
 	var prev := {}
 	var open: Array = [[0.0, start]]
@@ -3036,6 +3053,14 @@ func _walk_field(uid: String) -> Dictionary:
 				continue
 			if enemy_here.has(nb):
 				continue
+			if road_march:
+				# 1.12b: only along a continuous road or track (railroad is not),
+				# 1.12c: never into a hex adjacent to the enemy (EZOC not negated).
+				var rk_rm := road_kind(cur_hex, nb)
+				if rk_rm != "Road" and rk_rm != "Track":
+					continue
+				if is_enemy_zoc(nb, side):
+					continue
 			if nb != start and int(friendly_count.get(nb, 0)) >= _stack_limit_at(nb, side):
 				continue
 			var c := step_cost(uid, cur_hex, nb)
@@ -3111,6 +3136,14 @@ func move_unit(uid: String, to_hx: String, dist: Dictionary = {}) -> bool:
 	for i in range(1, path.size() - 1):
 		set_control(str(path[i]), unit_side(uid))
 	st["hex"] = to_hx
+	if phase == Phase.ROAD_MARCH:
+		# 1.12b: a road march costs no MA and does not use up the normal move
+		# that follows in the movement phase; it only flags the unit for this phase.
+		st["road_marched"] = true
+		_log("%s 道路行军到 %s" % [unit_name(uid), to_hx])
+		set_control(to_hx, unit_side(uid))
+		invalidate_zoc()
+		return true
 	if crossed_ferry:
 		st["mp_spent"] = effective_ma(uid)  # INS 1.14: no move after a Ferry
 	else:
@@ -3940,6 +3973,7 @@ func advance_after_combat(target_hx: String, attacker_ids: Array, retreat_steps:
 	if candidates.is_empty():
 		return
 	if overrun:
+		# 10.0d 突袭：全部进攻单位都要进，排序只为堆叠装不下时优先可进击者。
 		candidates.sort_custom(func(a, b):
 			if retreat_steps > 1:
 				var ae := bool(unit_def(a).get("exploit", false))
@@ -3947,19 +3981,15 @@ func advance_after_combat(target_hx: String, attacker_ids: Array, retreat_steps:
 				if ae != be:
 					return ae
 			return effective_attack(a) > effective_attack(b))
-	else:
-		# 10.0：非 overrun 只推进一支，谁进由玩家在推进窗里点，
-		# 不再替玩家按战力挑（不点就是不推）。
-		candidates = [candidates[0]]
 	var moved: Array = []
+	# 10.0：任何参战单位都可以进，能进几支由目标格的堆叠上限决定，
+	# 不替玩家限制成一支。
 	for uid in candidates:
 		if stack_count(target_hx, unit_side(uid)) >= _stack_limit_at(target_hx, unit_side(uid)):
 			break
 		unit_state[uid]["hex"] = target_hx
 		set_control(target_hx, unit_side(uid))
 		moved.append(uid)
-		if not overrun:
-			break  # The attacker may choose one unit; v0 chooses the strongest.
 	if overrun:
 		# SCS 10.0d: all overrunning units must enter an emptied target hex.
 		for uid in candidates:
@@ -4235,9 +4265,15 @@ func clear_dg(side: String) -> void:
 
 
 func cleanup(side: String) -> void:
+	var dg := 0
+	for uid in unit_state:
+		if is_alive(uid) and unit_side(uid) == side and bool(unit_state[uid].get("dg", false)):
+			dg += 1
 	if profile != null:
 		profile.on_cleanup(self, side)
 	apply_overstack(side, "cleanup")
+	if dg > 0:
+		notice = "%s 清理：解除 %d 枚 DG" % [side_name(side), dg]
 	_log("%s 清理：DG 与超堆叠按本作规则处理" % side_name(side))
 
 
