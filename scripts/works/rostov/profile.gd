@@ -387,7 +387,43 @@ func compute_vp(state) -> Dictionary:
 		var detail := str(loss.get("detail", ""))
 		if detail != "":
 			details.append(detail)
+	var west := soviet_west_vp_penalty(state) if bool(state.game_over) else 0
+	if west > 0:
+		vp -= west
+		details.append("苏军滞留 Krinka/Mius 河西 -%d" % west)
 	return {"vp": vp, "details": details}
+
+
+## ROS-2.2/R7：印刷行 -> 该行仍属 Krinka/Mius 河"以西"的最大列。
+## 河道自 14.32 东北的 Krinka 源起，经 16.29/16.28 南下、18.25/19.25 湖、
+## Uspenskaya 东侧到 27.20 三江口（Krinka 在此汇入 Mius），再沿 27 列南下
+## 至 27.10 东北入 Taganrog 湾。逐行取河道所在列，河格本身计入西侧。
+const KRINKA_MIUS_WEST_LIMIT := {
+	30: 16, 29: 16, 28: 16, 27: 17, 26: 18, 25: 19,
+	24: 23, 23: 24, 22: 25, 21: 26,
+}
+
+
+## 规则原文是 "west of the Krinka and Mius rivers (south of xx.30)"：
+## xx.30 以南即 row <= 30；row 21 以下河已并入 Mius，西界固定 27 列。
+func is_west_of_krinka_mius(hx: String) -> bool:
+	var p := HexGridScript.parse_key(hx)
+	if p.y > 30 or p.y < 1:
+		return false
+	return p.x <= int(KRINKA_MIUS_WEST_LIMIT.get(p.y, 27))
+
+
+## 每支在河西且有补给的苏军 -1 VP。
+func soviet_west_vp_penalty(state) -> int:
+	var n := 0
+	for uid in state.unit_state:
+		if not state.is_alive(uid) or state.unit_side(uid) != "soviet":
+			continue
+		if bool(state.unit_state[uid].get("oos", false)):
+			continue
+		if is_west_of_krinka_mius(str(state.unit_state[uid].get("hex", ""))):
+			n += 1
+	return n
 
 
 func vp_loss_adjustment(eliminated: Array) -> Dictionary:

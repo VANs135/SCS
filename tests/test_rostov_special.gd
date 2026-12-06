@@ -280,5 +280,39 @@ func _run() -> void:
 		check("the second declared gun fires in order", bool(second.get("ok", false)), true)
 		check("both shots land on the hex", int(gb.barrage.counts.get(tgt, 0)), 2)
 
+	# ---------------------------------------------------------------- 2.2 / R7 west of the Krinka–Mius
+	var gw = load("res://scripts/core/game_state.gd").new()
+	check("2.2 scenario loads", gw.load_work("rostov-41", "2.1"), true)
+	var gprof = gw.profile
+	check("R7 ignores the Krinka source row (xx.30 以南才算)",
+		gprof.is_west_of_krinka_mius("14.32"), false)
+	check("R7 puts 16.30 on the west bank", gprof.is_west_of_krinka_mius("16.30"), true)
+	check("R7 puts 17.30 on the east bank", gprof.is_west_of_krinka_mius("17.30"), false)
+	check("R7 puts the Krinka lake west", gprof.is_west_of_krinka_mius("18.25"), true)
+	check("R7 puts Uspenskaya east", gprof.is_west_of_krinka_mius("24.24"), false)
+	check("R7 puts the confluence west", gprof.is_west_of_krinka_mius("27.20"), true)
+	check("R7 puts 28.20 east", gprof.is_west_of_krinka_mius("28.20"), false)
+	check("R7 puts the Mius mouth west", gprof.is_west_of_krinka_mius("27.10"), true)
+	check("R7 puts 28.10 east", gprof.is_west_of_krinka_mius("28.10"), false)
+	check("R7 needs a real hex", gprof.is_west_of_krinka_mius(""), false)
+	var west_n: int = gprof.soviet_west_vp_penalty(gw)
+	check("R7 counts the nine soviets the 2.1 setup leaves in the pocket", west_n, 9)
+	check("R7 stays out of the running score", int(gw.compute_vp()["vp"]), 0)
+	var west_uid := ""
+	for uid in gw.unit_state:
+		if gw.is_alive(uid) and gw.unit_side(uid) == "soviet" \
+				and gprof.is_west_of_krinka_mius(str(gw.unit_state[uid]["hex"])):
+			west_uid = str(uid)
+			break
+	check("R7 finds a west unit", west_uid != "", true)
+	if west_uid != "":
+		gw.unit_state[west_uid]["oos"] = true
+		check("R7 skips an unsupplied unit", gprof.soviet_west_vp_penalty(gw), west_n - 1)
+		gw.unit_state[west_uid]["oos"] = false
+	gw.game_over = true
+	var fin: Dictionary = gw.compute_vp()
+	check("R7 bites at game end", int(fin["vp"]), -west_n)
+	check("R7 shows in the details", "Krinka/Mius" in " ".join(fin["details"]), true)
+
 	print("ALL ROSTOV SPECIAL TESTS PASS" if fails == 0 else "%d FAILURES" % fails)
 	quit()
