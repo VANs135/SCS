@@ -15,7 +15,18 @@
 所以 north = hexrow 增、south = hexrow 减、east = row 增、west = row 减。
 5.12 的「Off the South edge of Map E ("0" hexrow, any hex)」也印证 hexrow 0 在南缘。
 
-只写 playAreaSheets 一个字段，不动其它键；幂等，可重复跑。
+只写 playAreaSheets / polderNoMoveFromTurn / airDropEdgeRecovery 三个剧本级字段，
+不动其它键；幂等，可重复跑。
+
+另外两条剧本原文（同在 Additional Scenarios）也在这里落地：
+
+  5.11 / 5.12  On the first turn, Allied airborne units landing on Polder terrain can
+               ignore the restriction on movement when they land (2.1e). Subsequent
+               turns this rule is in effect.
+               → polderNoMoveFromTurn = 2（从第 2 回合起才限制；默认 1 = 一直限制）
+  5.12         If any of the Air Dropped units land off map, place the unit(s) in the
+               hex on the map edge closest to where they “fell off”.
+               → airDropEdgeRecovery = true
 """
 
 from __future__ import annotations
@@ -51,6 +62,12 @@ PLAY_AREA = {
     },
 }
 
+# 剧本级例外（见文件头）：sid -> (polderNoMoveFromTurn, airDropEdgeRecovery)
+SCENARIO_OVERRIDES = {
+    "5.11": (2, False),
+    "5.12": (2, True),
+}
+
 
 def scenario_file(sid: str) -> Path:
     return DATA / f"scenario_{sid.replace('.', '_')}.json"
@@ -71,6 +88,16 @@ def main() -> None:
             data["playAreaSheets"] = PLAY_AREA[sid]
         else:
             data.pop("playAreaSheets", None)
+        if sid in SCENARIO_OVERRIDES:
+            polder_turn, edge = SCENARIO_OVERRIDES[sid]
+            data["polderNoMoveFromTurn"] = polder_turn
+            if edge:
+                data["airDropEdgeRecovery"] = True
+            else:
+                data.pop("airDropEdgeRecovery", None)
+        else:
+            data.pop("polderNoMoveFromTurn", None)
+            data.pop("airDropEdgeRecovery", None)
         out = json.dumps(data, ensure_ascii=False, indent=1) + "\n"
         if out != raw:
             path.write_text(out, encoding="utf-8", newline="\n")

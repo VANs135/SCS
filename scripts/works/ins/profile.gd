@@ -1114,6 +1114,7 @@ func resolve_air_drop(state, uid: String, dz_hex: String, dir_roll: int,
 	var steps := int(sc.get("steps", 0))
 	var landing := str(sc.get("landing", dz_hex))
 	var off_map := bool(sc.get("off_map", false))
+	var edge_recovered := false
 	var adjusted := false
 	if is_glider:
 		if adjust_hex != "":
@@ -1128,11 +1129,20 @@ func resolve_air_drop(state, uid: String, dz_hex: String, dir_roll: int,
 				landing = adj
 				adjusted = true
 	if off_map:
-		if state.unit_state.has(uid):
-			state.eliminate_unit(uid)
-		state.log_event("空降 %s：散落出图，损失" % state.unit_name(uid))
-		return {"ok": true, "landing": "", "off_map": true, "destroyed": true,
-			"direction": direction, "steps": steps}
+		var recover: bool = scenario is Dictionary \
+			and bool(scenario.get("airDropEdgeRecovery", false)) and state.hexes.has(landing)
+		if recover:
+			# 5.12 例外：散落出图的单位不放逐，放到出图一侧的地图边缘格
+			# （`landing` 已是最后一个图内格，即 “where they fell off” 那侧）。
+			edge_recovered = true
+			state.log_event("空降 %s：散落出图，放回边缘格 %s" % [
+				state.unit_name(uid), landing])
+		else:
+			if state.unit_state.has(uid):
+				state.eliminate_unit(uid)
+			state.log_event("空降 %s：散落出图，损失" % state.unit_name(uid))
+			return {"ok": true, "landing": "", "off_map": true, "destroyed": true,
+				"direction": direction, "steps": steps}
 	var cell: Dictionary = state.hexes[landing]
 	var terrain := str(cell.get("terrain", ""))
 	var level := -1
@@ -1160,7 +1170,7 @@ func resolve_air_drop(state, uid: String, dz_hex: String, dir_roll: int,
 	return {"ok": true, "landing": landing, "direction": direction, "steps": steps,
 		"terrain_level": level, "destroyed": bool(loss.get("destroyed", false)),
 		"step_losses": losses, "in_ezoc": in_ezoc, "atop_enemy": atop_enemy,
-		"adjusted": adjusted}
+		"adjusted": adjusted, "edge_recovered": edge_recovered}
 
 
 ## 4.0: the live XXX Corps trace starts at Entry Area A and must reach
@@ -1314,9 +1324,14 @@ func ferry_capacity_per_turn() -> int:
 
 
 ## INS 2.1e: 落进 Polder 的单位当回合不能移动、也不能道路行军。
-func landing_no_move(hex_features: Dictionary) -> bool:
+## 5.11/5.12 另有剧本例外：首回合落地的盟军空降兵可以无视这条，
+## 之后各回合照常生效（数据里 `polderNoMoveFromTurn` = 从第几回合起限制）。
+func landing_no_move(hex_features: Dictionary, turn_no: int = 0) -> bool:
 	if rules == null or not bool(rules.profile_data.get("airDrop", {}).get("polderNoMoveOnLanding", false)):
 		return false
+	if turn_no > 0 and scenario is Dictionary and scenario.has("polderNoMoveFromTurn"):
+		if turn_no < int(scenario.get("polderNoMoveFromTurn", 1)):
+			return false
 	return (hex_features.get("terrains", []) as Array).has("Polder")
 
 

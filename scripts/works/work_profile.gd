@@ -171,7 +171,8 @@ func ferry_capacity_per_turn() -> int:
 
 
 ## 2.1e: a unit dropping into some terrain cannot move or road march this turn.
-func landing_no_move(_hex_features: Dictionary) -> bool:
+## `turn_no` lets a scenario waive the rule on its opening turn (INS 5.11/5.12).
+func landing_no_move(_hex_features: Dictionary, _turn_no: int = 0) -> bool:
 	return false
 
 

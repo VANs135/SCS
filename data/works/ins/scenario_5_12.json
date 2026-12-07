@@ -1008,5 +1008,7 @@
     99
    ]
   }
- }
+ },
+ "polderNoMoveFromTurn": 2,
+ "airDropEdgeRecovery": true
 }

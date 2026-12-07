@@ -4812,7 +4812,7 @@ func resolve_air_drop(uid: String, dz_hex: String, dir_roll: int, dist_roll: int
 			# 1.12b(d)：本回合空投的单位道路行军最多 12 格。
 			unit_state[uid]["air_dropped_turn"] = turn
 			# 2.1e：落在 Polder 的单位当回合不能移动，也不能道路行军。
-			if profile != null and profile.landing_no_move({"terrains": terrain_names(landing)}):
+			if profile != null and profile.landing_no_move({"terrains": terrain_names(landing)}, turn):
 				unit_state[uid]["no_move_turn"] = turn
 				result["landed_no_move"] = true
 			unit_air_dropped.emit(uid, landing)
