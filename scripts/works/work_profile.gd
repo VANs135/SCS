@@ -170,6 +170,11 @@ func ferry_capacity_per_turn() -> int:
 	return 0
 
 
+## 2.1e: a unit dropping into some terrain cannot move or road march this turn.
+func landing_no_move(_hex_features: Dictionary) -> bool:
+	return false
+
+
 func exploitation_allowed(_weather: String) -> bool:
 	return true
 

@@ -920,6 +920,13 @@ func ferry_capacity_per_turn() -> int:
 	return rules.ferry_capacity_per_turn() if rules != null else 0
 
 
+## INS 2.1e: 落进 Polder 的单位当回合不能移动、也不能道路行军。
+func landing_no_move(hex_features: Dictionary) -> bool:
+	if rules == null or not bool(rules.profile_data.get("airDrop", {}).get("polderNoMoveOnLanding", false)):
+		return false
+	return (hex_features.get("terrains", []) as Array).has("Polder")
+
+
 ## INS-1.5: overstack at end of movement is destroyed; after a retreat it is DG.
 ## These are work special rules, not SCS 1.8 defaults.
 func overstack_effect(context: String) -> String:

@@ -410,9 +410,42 @@ func stack_room_at(hx: String, side: String, ids: Array = []) -> int:
 	return maxi(0, limit - existing)
 
 
+## 1.13：整格被海线围住（六边全 sea_line）。
+func is_full_hex_water(hx: String) -> bool:
+	var sides: Dictionary = hexes.get(hx, {}).get("hexsides", {})
+	if sides.size() < 5:
+		return false
+	for kind in sides.values():
+		if not str(kind).to_lower().contains("sea_line"):
+			return false
+	return true
+
+
+## 1.13：Full Hex Bridge 格（地形库标 Full Hex Bridge）；Arnhem 浮桥未建成前不算。
+func is_full_hex_bridge(hx: String) -> bool:
+	if pontoon_hex != "" and hx == pontoon_hex and not pontoon_ready:
+		return false
+	return (hexes.get(hx, {}).get("terrains", []) as Array).has("Full Hex Bridge")
+
+
+## 1.13：Enclosed＝被海线全围且格内没有（已建成的）桥。
+func is_enclosed_hex(hx: String) -> bool:
+	return is_full_hex_water(hx) and not is_full_hex_bridge(hx)
+
+
+func is_dukw(uid: String) -> bool:
+	var d := unit_def(uid)
+	if bool(d.get("dukw_capable", false)):
+		return true
+	return (d.get("capabilities", []) as Array).has("dukw_capable")
+
+
 func _stack_limit_at(hx: String, side: String = "") -> int:
 	if profile == null:
 		return DEFAULT_STACK_LIMIT
+	# 1.5/1.13：Full Hex Bridge 格堆叠上限 1（移动途中也查）。
+	if is_full_hex_bridge(hx):
+		return 1
 	var h: Dictionary = hexes.get(hx, {})
 	var terrains: Array = h.get("terrains", [])
 	var features := {
@@ -498,6 +531,7 @@ func _reset_to_scenario() -> void:
 			"defended": false,
 			"defend_exempt": false,
 			"air_dropped_turn": -1,
+			"no_move_turn": -1,
 			"barraged_turn": -1,
 			"start_in_ezoc": false,
 			"eliminated": false,
@@ -2515,6 +2549,7 @@ func _place_unit(uid: String, hx: String, step_loss: bool) -> void:
 		"hex": hx, "step_loss": step_loss, "dg": false, "oos": false,
 		"mp_spent": 0.0, "moved": false, "attacked": false,
 		"defended": false, "defend_exempt": false, "air_dropped_turn": -1,
+		"no_move_turn": -1,
 		"barraged_turn": -1, "start_in_ezoc": false, "eliminated": false,
 	}
 	set_control(hx, unit_side(uid))
@@ -3002,7 +3037,6 @@ func step_cost(uid: String, from_hx: String, to_hx: String) -> float:
 			return INF
 		if int(ferry_crossings.get(unit_side(uid), 0)) >= _ferry_capacity():
 			return INF
-			return INF
 		return 0.0
 	if bridge_blocks_move(from_hx, to_hx):
 		return INF
@@ -3077,6 +3111,8 @@ func _walk_field(uid: String) -> Dictionary:
 	var st = unit_state.get(uid, {})
 	if st.is_empty() or not is_alive(uid):
 		return {}
+	if int(st.get("no_move_turn", -1)) == turn:
+		return {}  # 2.1e：落进 Polder 的单位当回合不能动
 	if phase == Phase.EXPLOITATION:
 		if not bool(unit_def(uid).get("exploit", false)):
 			return {}
@@ -3138,6 +3174,9 @@ func _walk_field(uid: String) -> Dictionary:
 				continue
 			if enemy_here.has(nb):
 				continue
+			# 1.13：Enclosed 格只有 DUKW 能进水，且不得停在里面（下面把终点抹掉）。
+			if is_enclosed_hex(nb) and not is_dukw(uid):
+				continue
 			if road_march:
 				# 1.12b: only along a continuous road or track (railroad is not),
 				# 1.12c: never into a hex adjacent to the enemy (ZOC or not).
@@ -3172,6 +3211,10 @@ func _walk_field(uid: String) -> Dictionary:
 				if not edge_kind(cur_hex, nb).to_lower().contains("ferry") \
 						and not (road_march and _hex_next_to_sea_bridge(nb)):
 					_heap_push(open, [nc, nb])
+	# 1.13：Enclosed 格只能当过路格，不能作为落点（抹掉终点，路径本身仍可穿过）。
+	for hx in dist.keys():
+		if str(hx) != start and is_enclosed_hex(str(hx)):
+			dist.erase(hx)
 	return {"dist": dist, "prev": prev, "start": start, "hops": hops}
 
 
@@ -3201,6 +3244,8 @@ func road_march_blockers(uid: String) -> Array:
 		out.append("dg")
 	if bool(st.get("oos", false)):
 		out.append("oos")
+	if int(st.get("no_move_turn", -1)) == turn:
+		out.append("landed_polder")
 	if bool(d.get("movement_na", false)) or str(d.get("movement", "")).to_lower() == "na":
 		out.append("ma_na")
 	if stack_count(hx, side) > 1 and not _in_entry_area(side, hx):
@@ -3275,6 +3320,8 @@ func move_unit(uid: String, to_hx: String, dist: Dictionary = {}, field: Diction
 	var reach: Dictionary = dist if not dist.is_empty() else (src.get("dist", {}) as Dictionary)
 	if not reach.has(to_hx):
 		return false
+	if is_enclosed_hex(to_hx):
+		return false  # 1.13：Enclosed 格不能停
 	if str(unit_state.get(uid, {}).get("hex", "")) == to_hx:
 		return false
 	push_undo("移动 %s" % unit_name(uid))
@@ -4138,6 +4185,9 @@ func _retreat_one(uid: String, from_hx: String, steps: int, hits = null, dest: S
 				continue
 			if edge_cost(cur, nb) >= INF:
 				continue
+			# 1.13：Enclosed 格不能进（DUKW 也不能停），撤退绕开。
+			if is_enclosed_hex(nb):
+				continue
 			# 1.14：撤退不能借渡口过河。
 			if edge_kind(cur, nb).to_lower().contains("ferry"):
 				continue
@@ -4440,8 +4490,18 @@ func resolve_air_drop(uid: String, dz_hex: String, dir_roll: int, dist_roll: int
 	if bool(result.get("ok", false)):
 		var landing := str(result.get("landing", ""))
 		if landing != "" and not bool(result.get("destroyed", false)) and is_alive(uid):
+			# 1.13：落进 Enclosed 格的空投单位一律消灭。
+			if is_enclosed_hex(landing):
+				eliminate_unit(uid)
+				result["destroyed"] = true
+				result["reason"] = "落在 Enclosed 格，单位消灭"
+				return result
 			# 1.12b(d)：本回合空投的单位道路行军最多 12 格。
 			unit_state[uid]["air_dropped_turn"] = turn
+			# 2.1e：落在 Polder 的单位当回合不能移动，也不能道路行军。
+			if profile != null and profile.landing_no_move({"terrains": terrain_names(landing)}):
+				unit_state[uid]["no_move_turn"] = turn
+				result["landed_no_move"] = true
 			unit_air_dropped.emit(uid, landing)
 	return result
 
