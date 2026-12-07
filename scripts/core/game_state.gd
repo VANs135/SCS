@@ -3895,10 +3895,12 @@ func parse_combat_result(result: String, alternate: bool = false) -> Dictionary:
 	if result == "" or result == "-":
 		return out
 	var re := RegEx.new()
-	re.compile("([AD])(\\d+)(?:r(\\d+))?(?:d(\\d+))?")
+	# # 步损可为 0 并被省略（罗斯托夫 CRT 印 Ar1 / Dr1：只退一格、不吃步损）。
+	re.compile("([AD])(\\d*)(?:r(\\d+))?(?:d(\\d+))?")
 	for m in re.search_all(result):
 		var who := m.get_string(1)
-		var loss := int(m.get_string(2))
+		var loss_s := m.get_string(2)
+		var loss := int(loss_s) if loss_s != "" else 0
 		var retreat := int(m.get_string(3)) if m.get_string(3) != "" else 0
 		var alt_step := m.get_string(4)
 		if who == "A":
