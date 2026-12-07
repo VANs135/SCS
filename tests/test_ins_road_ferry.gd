@@ -1,0 +1,106 @@
+extends SceneTree
+
+## INS 1.12a / 1.6b / 1.14：
+##  - 道路军资格：断补、DG、MA Na、起点叠堆、距敌 3 格内都走不了；
+##  - MA 为 Na 的单位不投 ZOC，被迫撤退直接消灭；
+##  - 渡口只在常规移动阶段可用、每方每回合 4 个单位、撤退不能借渡口。
+## 运行：godot --headless --path . --script tests/test_ins_road_ferry.gd
+
+var fails := 0
+
+
+func check(label: String, got, want) -> void:
+	if got == want:
+		print("PASS  ", label)
+	else:
+		fails += 1
+		print("FAIL  ", label, "  got=", got, " want=", want)
+
+
+func _init() -> void:
+	call_deferred("_run")
+
+
+func _run() -> void:
+	var s := GameState.new()
+	check("ins state loads", s.load_work("it-never-snows", "5.4"), true)
+	s.phase = GameState.Phase.ROAD_MARCH
+	s.active_side = "allied"
+	s.begin_phase()
+
+	# ---- 1.6b：Na 单位不投 ZOC、撤退即消灭 -----------------------------
+	var na := ""
+	for uid in s.unit_state:
+		if s.is_alive(uid) and s.unit_side(uid) == "allied":
+			na = str(uid)
+			break
+	check("a unit to mark Na exists", na != "", true)
+	if na != "":
+		# 出厂数据里没有 Na 单位在图上，直接把这一枚标成 Na 验规则分支。
+		s.unit_def(na)["movement_na"] = true
+		check("Na unit has no ZOC", s.has_zoc(na), false)
+		var hx := str(s.unit_state[na]["hex"])
+		s._retreat_group_to([na], hx, 1, "defense", {})
+		check("Na unit dies when forced to retreat", s.is_alive(na), false)
+
+	# ---- 1.12a：资格检查 -------------------------------------------------
+	var mover := ""
+	var dist0 := 0
+	for uid in s.unit_state:
+		if not s.is_alive(uid) or s.unit_side(uid) != "allied":
+			continue
+		var d: Dictionary = s.walk_field(uid).get("dist", {})
+		if d.size() > dist0:
+			dist0 = d.size()
+			mover = str(uid)
+	check("some allied unit can road march", mover != "", true)
+	if mover != "":
+		check("road march qualifies", s.road_march_blockers(mover), [])
+		s.unit_state[mover]["dg"] = true
+		check("DG blocks road march", s.road_march_blockers(mover).has("dg"), true)
+		s.unit_state[mover]["dg"] = false
+		s.unit_state[mover]["oos"] = true
+		check("OOS blocks road march", s.road_march_blockers(mover).has("oos"), true)
+		s.unit_state[mover]["oos"] = false
+		# 距敌 3 格：放一个敌军到 3 格内
+		var start := str(s.unit_state[mover]["hex"])
+		var enemy := ""
+		for uid in s.unit_state:
+			if s.is_alive(uid) and s.unit_side(uid) != "allied":
+				enemy = str(uid)
+				break
+		if enemy != "":
+			var old := str(s.unit_state[enemy]["hex"])
+			s.unit_state[enemy]["hex"] = start
+			check("enemy at distance 0 blocks", s.road_march_blockers(mover).has("too_close_to_enemy"), true)
+			s.unit_state[enemy]["hex"] = old
+
+	# ---- 1.14：渡口 -----------------------------------------------------
+	var ferry_from := ""
+	var ferry_to := ""
+	for hx in s.hexes:
+		var hxs := str(hx)
+		for to in (s._dir_of.get(hxs, {}) as Dictionary).keys():
+			var dir := str(s._dir_of[hxs][str(to)])
+			var kind := str((s.hexes[hxs].get("hexsides", {}) as Dictionary).get(dir, "")).to_lower()
+			if kind.contains("ferry"):
+				ferry_from = hxs
+				ferry_to = str(to)
+				break
+		if ferry_from != "":
+			break
+	check("map has a ferry hexside", ferry_from != "" and ferry_to != "", true)
+	if ferry_from != "" and mover != "":
+		var uid := mover
+		s.unit_state[uid]["hex"] = ferry_from
+		s.phase = GameState.Phase.MOVEMENT
+		check("ferry costs no MP", s.step_cost(uid, ferry_from, ferry_to), 0.0)
+		s.phase = GameState.Phase.EXPLOITATION
+		check("ferry is closed in exploitation", s.step_cost(uid, ferry_from, ferry_to), GameState.INF)
+		s.phase = GameState.Phase.MOVEMENT
+		s.ferry_crossings[unit_side_of(s, uid)] = s._ferry_capacity()
+		check("ferry closes at capacity", s.step_cost(uid, ferry_from, ferry_to), GameState.INF)
+
+
+func unit_side_of(s: GameState, uid: String) -> String:
+	return s.unit_side(uid)

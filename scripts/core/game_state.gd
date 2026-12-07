@@ -81,6 +81,12 @@ var _dir_of: Dictionary = {}          # hex -> {neighbour: direction}
 var barrage = null                  # WorkBarrageSystem; work special rules
 var overrun_targets: Dictionary = {}  # hex -> true this phase
 var overrun_stacks: Dictionary = {}   # stack key -> true this phase
+## INS 1.14: 每方每回合最多 4 个单位用渡口过河（双方方向合计）。
+var ferry_crossings: Dictionary = {}  # side -> count this turn
+
+
+func _ferry_capacity() -> int:
+	return profile.ferry_capacity_per_turn() if profile != null else 0
 var rng := RandomNumberGenerator.new()
 ## 1.11 的空袭额度骰：单独一条骰流，免得在增援阶段掷骰把移动/炮击的
 ## 既有骰序整体推后（重放与测试都按主骰流对齐）。
@@ -491,6 +497,7 @@ func _reset_to_scenario() -> void:
 			"attacked": false,
 			"defended": false,
 			"defend_exempt": false,
+			"air_dropped_turn": -1,
 			"barraged_turn": -1,
 			"start_in_ezoc": false,
 			"eliminated": false,
@@ -2507,7 +2514,7 @@ func _place_unit(uid: String, hx: String, step_loss: bool) -> void:
 	unit_state[uid] = {
 		"hex": hx, "step_loss": step_loss, "dg": false, "oos": false,
 		"mp_spent": 0.0, "moved": false, "attacked": false,
-		"defended": false, "defend_exempt": false,
+		"defended": false, "defend_exempt": false, "air_dropped_turn": -1,
 		"barraged_turn": -1, "start_in_ezoc": false, "eliminated": false,
 	}
 	set_control(hx, unit_side(uid))
@@ -2524,6 +2531,7 @@ func _begin_turn() -> void:
 	barrage.begin_turn(self)
 	overrun_targets.clear()
 	overrun_stacks.clear()
+	ferry_crossings.clear()  # 1.14: 渡口每回合重新计 4 个
 	_zoc_cache.clear()
 	_supply_cache.clear()
 	for uid in unit_state:
@@ -2877,6 +2885,8 @@ func has_zoc(uid: String) -> bool:
 	var dg_ok: bool = not is_dg(uid) or profile.dg_has_zoc()
 	var oos_ok: bool = not is_oos(uid) or series.oos_has_zoc()
 	# A unit with MA 0/"Na" cannot project a ZOC even if it has an attack rating.
+	if bool(unit_def(uid).get("movement_na", false)):
+		return false
 	return printed_movement(uid) > 0 and printed_attack(uid) >= need and dg_ok and oos_ok
 
 
@@ -2987,6 +2997,12 @@ func step_cost(uid: String, from_hx: String, to_hx: String) -> float:
 	# bank's terrain or an EZOC on top of it. `_walk_field` stops expansion and
 	# `move_unit()` spends the remaining MA.
 	if edge_kind(from_hx, to_hx).to_lower().contains("ferry"):
+		# 1.14：渡口只在常规移动阶段可用，进击不能渡；每方每回合共 4 个单位。
+		if phase == Phase.EXPLOITATION:
+			return INF
+		if int(ferry_crossings.get(unit_side(uid), 0)) >= _ferry_capacity():
+			return INF
+			return INF
 		return 0.0
 	if bridge_blocks_move(from_hx, to_hx):
 		return INF
@@ -3094,12 +3110,19 @@ func _walk_field(uid: String) -> Dictionary:
 		else:
 			enemy_here[oh] = true
 	if road_march:
-		# 1.12a: must start on a road/track hex and may not start stacked.
+		# 1.12a: 起点有路、非 DG/断补、MA 不是 Na、不叠堆（入场区首回合例外）、
+		# 距敌 4 格以上（3 格内含 3 格都不行）。
 		if not _hex_has_road(start):
 			return {}
-		if int(friendly_count.get(start, 0)) > 1:
+		if not road_march_blockers(uid).is_empty():
 			return {}
+		if int(friendly_count.get(start, 0)) > 1 and not _in_entry_area(side, start):
+			return {}
+	var rm_max := 999
+	if road_march and int(st.get("air_dropped_turn", -1)) == turn:
+		rm_max = 12  # 1.12b(d)：本回合空投的单位最多走 12 格
 	var dist := {start: 0.0}
+	var hops := {start: 0}
 	var prev := {}
 	var open: Array = [[0.0, start]]
 	while not open.is_empty():
@@ -3117,11 +3140,16 @@ func _walk_field(uid: String) -> Dictionary:
 				continue
 			if road_march:
 				# 1.12b: only along a continuous road or track (railroad is not),
-				# 1.12c: never into a hex adjacent to the enemy (EZOC not negated).
+				# 1.12c: never into a hex adjacent to the enemy (ZOC or not).
 				var rk_rm := road_kind(cur_hex, nb)
 				if rk_rm != "Road" and rk_rm != "Track":
 					continue
-				if is_enemy_zoc(nb, side):
+				if _enemy_adjacent(nb, side):
+					continue
+				# 1.12b(c)：路上被友军占着就走不过去，只能在它前面停。
+				if int(friendly_count.get(nb, 0)) > 0:
+					continue
+				if int(hops.get(cur_hex, 0)) + 1 > rm_max:
 					continue
 			if nb != start and int(friendly_count.get(nb, 0)) >= _stack_limit_at(nb, side):
 				continue
@@ -3137,16 +3165,75 @@ func _walk_field(uid: String) -> Dictionary:
 					continue
 			if nc < float(dist.get(nb, INF)):
 				dist[nb] = nc
+				hops[nb] = int(hops.get(cur_hex, 0)) + 1
 				prev[nb] = cur_hex
 				# A Ferry crossing ends movement: the far bank is reachable,
 				# but no hex beyond it may be added to this range.
-				if not edge_kind(cur_hex, nb).to_lower().contains("ferry"):
+				if not edge_kind(cur_hex, nb).to_lower().contains("ferry") \
+						and not (road_march and _hex_next_to_sea_bridge(nb)):
 					_heap_push(open, [nc, nb])
-	return {"dist": dist, "prev": prev, "start": start}
+	return {"dist": dist, "prev": prev, "start": start, "hops": hops}
 
 
 ## Binary min-heap helpers for Dijkstra. The old frontier sort was ~60 ms per
 ## click on the 2044-hex Rostov map; this keeps selection inside a frame budget.
+## 1.12b(b)：这格紧挨着一条「道路跨过」的海线，道路行军到这里必须停。
+func _hex_next_to_sea_bridge(hx: String) -> bool:
+	for kind in (hexes.get(hx, {}).get("hexsides", {}) as Dictionary).values():
+		var k := str(kind).to_lower()
+		if k.contains("sea_line") and k.contains("bridge") and k.contains("road"):
+			return true
+	return false
+
+
+## 1.12a(d)：起点距任一敌军 3 格以内（含 3 格）都不合格。
+func road_march_blockers(uid: String) -> Array:
+	var out: Array = []
+	var st = unit_state.get(uid, {})
+	if st.is_empty():
+		return ["no_unit"]
+	var hx := str(st.get("hex", ""))
+	var d := unit_def(uid)
+	var side := str(d.get("side", ""))
+	if not _hex_has_road(hx):
+		out.append("no_road")
+	if bool(st.get("dg", false)):
+		out.append("dg")
+	if bool(st.get("oos", false)):
+		out.append("oos")
+	if bool(d.get("movement_na", false)) or str(d.get("movement", "")).to_lower() == "na":
+		out.append("ma_na")
+	if stack_count(hx, side) > 1 and not _in_entry_area(side, hx):
+		out.append("stacked")
+	for other in unit_state:
+		if other == uid or not is_alive(other) or unit_side(other) == side:
+			continue
+		if HexGridScript.distance(hx, str(unit_state[other]["hex"])) <= 3:
+			out.append("too_close_to_enemy")
+			break
+	return out
+
+
+func _in_entry_area(side: String, hx: String) -> bool:
+	for letter in entry_areas:
+		var area: Dictionary = entry_areas.get(letter, {})
+		if str(area.get("side", "")) != side:
+			continue
+		if (area.get("hexes", []) as Array).has(hx):
+			return true
+	return false
+
+
+## 1.12c：任何敌邻格都不能进（不看出没出 ZOC）。
+func _enemy_adjacent(hx: String, side: String) -> bool:
+	for other in unit_state:
+		if not is_alive(other) or unit_side(other) == side:
+			continue
+		if HexGridScript.distance(hx, str(unit_state[other]["hex"])) == 1:
+			return true
+	return false
+
+
 func _heap_push(heap: Array, item: Array) -> void:
 	heap.append(item)
 	var i := heap.size() - 1
@@ -3194,6 +3281,9 @@ func move_unit(uid: String, to_hx: String, dist: Dictionary = {}, field: Diction
 	var st = unit_state[uid]
 	var cost: float = reach[to_hx]
 	var crossed_ferry := edge_kind(str(st["hex"]), to_hx).to_lower().contains("ferry")
+	if crossed_ferry:
+		var fs := unit_side(uid)
+		ferry_crossings[fs] = int(ferry_crossings.get(fs, 0)) + 1
 	# 1.3c: a side also controls every hex it moved through, not only the stop.
 	var path: Array = path_from(src, to_hx)
 	for i in range(1, path.size() - 1):
@@ -3956,6 +4046,9 @@ func retreat_next_hexes(uid: String, from_hx: String) -> Array:
 			continue
 		if edge_cost(cur, nb) >= INF:
 			continue
+		# 1.14：渡口不能用来执行战果表上的撤退。
+		if edge_kind(cur, nb).to_lower().contains("ferry"):
+			continue
 		if HexGridScript.distance(nb, from_hx) <= HexGridScript.distance(cur, from_hx):
 			continue
 		out.append(nb)
@@ -4024,6 +4117,11 @@ func _supply_dist(side: String, hx: String) -> int:
 
 
 func _retreat_one(uid: String, from_hx: String, steps: int, hits = null, dest: String = "") -> void:
+	# 1.6b：MA 为 Na 的单位不能移动，被迫撤退时直接消灭。
+	var d := unit_def(uid)
+	if bool(d.get("movement_na", false)) or str(d.get("movement", "")).to_lower() == "na":
+		eliminate_unit(uid)
+		return
 	var cur := str(unit_state[uid]["hex"])
 	var combat_origin := from_hx
 	for i in steps:
@@ -4039,6 +4137,9 @@ func _retreat_one(uid: String, from_hx: String, steps: int, hits = null, dest: S
 			if terrain_mp_for(uid, nb) >= INF:
 				continue
 			if edge_cost(cur, nb) >= INF:
+				continue
+			# 1.14：撤退不能借渡口过河。
+			if edge_kind(cur, nb).to_lower().contains("ferry"):
 				continue
 			if HexGridScript.distance(nb, combat_origin) <= HexGridScript.distance(cur, combat_origin):
 				continue
@@ -4339,6 +4440,8 @@ func resolve_air_drop(uid: String, dz_hex: String, dir_roll: int, dist_roll: int
 	if bool(result.get("ok", false)):
 		var landing := str(result.get("landing", ""))
 		if landing != "" and not bool(result.get("destroyed", false)) and is_alive(uid):
+			# 1.12b(d)：本回合空投的单位道路行军最多 12 格。
+			unit_state[uid]["air_dropped_turn"] = turn
 			unit_air_dropped.emit(uid, landing)
 	return result
 

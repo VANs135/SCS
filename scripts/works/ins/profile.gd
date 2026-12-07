@@ -915,6 +915,11 @@ func overstack_check_phases(_side: String = "") -> Array:
 	return ["movement", "exploitation"]
 
 
+## INS 1.14: four units per turn may cross a ferry (both directions together).
+func ferry_capacity_per_turn() -> int:
+	return rules.ferry_capacity_per_turn() if rules != null else 0
+
+
 ## INS-1.5: overstack at end of movement is destroyed; after a retreat it is DG.
 ## These are work special rules, not SCS 1.8 defaults.
 func overstack_effect(context: String) -> String:

@@ -165,6 +165,11 @@ func overstack_check_phases(_side: String = "") -> Array:
 	return []
 
 
+## INS 1.14: how many units may use a ferry in one turn (0 = work has no ferries).
+func ferry_capacity_per_turn() -> int:
+	return 0
+
+
 func exploitation_allowed(_weather: String) -> bool:
 	return true
 
