@@ -7,7 +7,7 @@ extends RefCounted
 ## 这条规则和普通炮击的差别只有两点：
 ##   1. 射程按“格行号”算：目标必须落在 Map E，且 hexrow ≤ 炮台的 range（E12.xx = 12 格）；
 ##   2. 第 1–2 回合不需要观察员，从第 3 回合起和其它炮击一样要有相邻友军观察。
-## 但作品允许剧本自己改口径（5.5–5.7「全图随便打」、5.9「A51.xx 以南」），
+## 但作品允许剧本自己改口径（5.5–5.7「战场范围内随便打」、5.9「A51.xx 以南」），
 ## 这些差异由 profile 在解析剧本说明时给出 region/alwaysSpotter 两个开关。
 ##
 ## 开火结果表、DG、Kill Roll 都复用作品层和 WorkBarrageSystem，本类只管
@@ -134,7 +134,9 @@ func in_range(state, u: Dictionary, hx: String) -> bool:
 		return false
 	var region := str(u.get("region", "map_e_row"))
 	if region == "any":
-		return true
+		# 5.5–5.7 原文「can fire anywhere in the play area」——是「战场范围内随便打」，
+		# 不是「全图随便打」，所以还要过一遍 play area。
+		return _in_play_area(state, hx)
 	if region == "a_south_51":
 		# 5.9：「any hex south of A51.XX inclusive」→ A 图 hexrow ≤ 51。
 		return hx.begins_with("A.") and hexrow_of(hx) <= 51
@@ -143,6 +145,13 @@ func in_range(state, u: Dictionary, hx: String) -> bool:
 		return false
 	var row := hexrow_of(hx)
 	return row >= 1 and row <= int(u.get("range", 0))
+
+
+func _in_play_area(state, hx: String) -> bool:
+	var p = state.profile
+	if p == null or not p.has_method("in_play_area"):
+		return true
+	return bool(p.in_play_area(hx))
 
 
 func needs_spotter(state, u: Dictionary) -> bool:

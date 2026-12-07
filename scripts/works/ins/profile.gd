@@ -465,7 +465,8 @@ func is_inside_live_unit(state, uid: String) -> bool:
 
 ## 剧本限定的战场范围（Playing Area）。数据来自 scenario 的 `playAreaSheets`：
 ## `{"A": {"hexrow": [lo, hi], "row": [lo, hi]}, ...}`。
-## hex id 第一段是 hexrow（印刷编号前两位，向北递增），第二段是 row（向东递增）。
+## hex id 第一段是 hexrow（印刷编号前两位，向北递增），第二段是 row（向**西**递增，
+## row 0 靠东一侧；见 5.10 四角 A42.17/B42.00 与 A.30.1 的邻格 B.31.35）。
 ## 没写这个字段的剧本整张图都算在范围内。
 func in_play_area(hx: String) -> bool:
 	if not (scenario is Dictionary):

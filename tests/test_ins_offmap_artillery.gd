@@ -114,13 +114,17 @@ func _run() -> void:
 	s._restore_state(snap)
 	check("读档恢复已射", int(s.offmap.fired.get("INS-0463", 0)), 1)
 
-	# 5.5：全图可打、但一直要观察员；德军炮台第 9 回合才到
+	# 5.5：战场范围内可打（原文 "anywhere in the play area"）、但一直要观察员；
+	# 德军炮台第 9 回合才到
 	var s5 := GameState.new()
 	check("5.5 loads", s5.load_work("it-never-snows", "5.5"), true)
 	var a5 = s5.offmap.find("INS-0464")
-	check("5.5 口径=全图", str(a5.get("region", "")), "any")
+	check("5.5 口径=战场范围内", str(a5.get("region", "")), "any")
 	check("5.5 一直要观察员", bool(a5.get("always_spotter", false)), true)
-	check("5.5 全图射程 A.20.10", s5.offmap.in_range(s5, a5, "A.20.10"), true)
+	check("5.5 范围内 A.45.10", s5.offmap.in_range(s5, a5, "A.45.10"), true)
+	check("5.5 范围外 A.20.10", s5.offmap.in_range(s5, a5, "A.20.10"), false)
+	check("5.5 范围外(北) A.52.10", s5.offmap.in_range(s5, a5, "A.52.10"), false)
+	check("5.5 范围外(西) A.45.19", s5.offmap.in_range(s5, a5, "A.45.19"), false)
 	var g5 = s5.offmap.find("INS-0044")
 	check("5.5 德军炮台第 9 回合到", s5.offmap.available_turn(g5), 9)
 	check("5.5 第 1 回合未到场未可用", s5.offmap.is_available(s5, g5), false)

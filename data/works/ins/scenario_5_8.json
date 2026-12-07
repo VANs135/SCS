@@ -1247,5 +1247,17 @@
   "count": 0,
   "counters": [],
   "note": "setup off_map 条目（Map E “0” 行初始炮兵）+ 增援表 Off-Map 行汇总；Turn 15+ 骰点进场（variable_reinforcements）在图内落格，不入此池"
+ },
+ "playAreaSheets": {
+  "C": {
+   "hexrow": [
+    1,
+    40
+   ],
+   "row": [
+    1,
+    35
+   ]
+  }
  }
 }

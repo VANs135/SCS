@@ -1,8 +1,8 @@
 extends SceneTree
 
-## 剧本战场范围（Playing Area，INS 5.9/5.10/5.11/5.12）：
+## 剧本战场范围（Playing Area，INS 5.5–5.12）：
 ##  - 数据在 scenario_*.json 的 playAreaSheets（hexrow / row 区间，按图幅）；
-##  - hex id 第一段是 hexrow（向北增），第二段是 row（向东增）；
+##  - hex id 第一段是 hexrow（向北增），第二段是 row（向西增，row 0 靠东）；
 ##  - 范围外的格 step_cost 返回 INF，move_block_reason 给玩家一句原因；
 ##  - 没写 playAreaSheets 的剧本不设限。
 ## 运行：godot --headless --path . --script tests/test_ins_play_area.gd
@@ -29,6 +29,47 @@ func _load(sid: String):
 
 
 func _run() -> void:
+	# 5.5：A42.xx, A51.xx, Axx.08, Axx.18
+	var s5 = _load("5.5")
+	check("5.5 A.42.8 在内（角点）", s5.profile.in_play_area("A.42.8"), true)
+	check("5.5 A.51.18 在内（角点）", s5.profile.in_play_area("A.51.18"), true)
+	check("5.5 A.41.10 在外（42 以南）", s5.profile.in_play_area("A.41.10"), false)
+	check("5.5 A.52.10 在外（51 以北）", s5.profile.in_play_area("A.52.10"), false)
+	check("5.5 A.45.7 在外（08 以东）", s5.profile.in_play_area("A.45.7"), false)
+	check("5.5 A.45.19 在外（18 以西）", s5.profile.in_play_area("A.45.19"), false)
+	check("5.5 B 图不在战场", s5.profile.in_play_area("B.45.10"), false)
+
+	# 5.6：Axx.15, Axx.03, A46.xx, A54.xx
+	var s6 = _load("5.6")
+	check("5.6 A.46.3 在内（角点）", s6.profile.in_play_area("A.46.3"), true)
+	check("5.6 A.54.15 在内（角点）", s6.profile.in_play_area("A.54.15"), true)
+	check("5.6 A.45.10 在外", s6.profile.in_play_area("A.45.10"), false)
+	check("5.6 A.55.10 在外", s6.profile.in_play_area("A.55.10"), false)
+	check("5.6 A.50.2 在外（03 以东）", s6.profile.in_play_area("A.50.2"), false)
+	check("5.6 A.50.16 在外（15 以西）", s6.profile.in_play_area("A.50.16"), false)
+
+	# 5.7：A & B 17.xx..36.xx；A 图 row 1..10，B 图 row 30..35（Bxx.30 是靠
+	# A 的那条边，A.30.1 的邻格是 B.31.35，所以 B 的接缝侧是 row 35）
+	var s7 = _load("5.7")
+	check("5.7 A.17.1 在内（角点）", s7.profile.in_play_area("A.17.1"), true)
+	check("5.7 A.36.10 在内（角点）", s7.profile.in_play_area("A.36.10"), true)
+	check("5.7 A.16.5 在外（17 以南）", s7.profile.in_play_area("A.16.5"), false)
+	check("5.7 A.37.5 在外（36 以北）", s7.profile.in_play_area("A.37.5"), false)
+	check("5.7 A.30.11 在外（10 以西）", s7.profile.in_play_area("A.30.11"), false)
+	check("5.7 B.17.30 在内", s7.profile.in_play_area("B.17.30"), true)
+	check("5.7 B.36.35 在内", s7.profile.in_play_area("B.36.35"), true)
+	check("5.7 B.17.29 在外（30 以东）", s7.profile.in_play_area("B.17.29"), false)
+	check("5.7 B.17.0 在外（远端）", s7.profile.in_play_area("B.17.0"), false)
+	check("5.7 C 图不在战场", s7.profile.in_play_area("C.30.5"), false)
+
+	# 5.8：C1.xx, C40.xx, Cxx.01, Cxx.35
+	var s8 = _load("5.8")
+	check("5.8 C.1.1 在内（角点）", s8.profile.in_play_area("C.1.1"), true)
+	check("5.8 C.40.35 在内（角点）", s8.profile.in_play_area("C.40.35"), true)
+	check("5.8 C.41.10 在外", s8.profile.in_play_area("C.41.10"), false)
+	check("5.8 C.20.36 在外（35 以西）", s8.profile.in_play_area("C.20.36"), false)
+	check("5.8 A 图不在战场", s8.profile.in_play_area("A.20.10"), false)
+
 	# 5.9：Map A north of 34.xx inclusive
 	var s9 = _load("5.9")
 	check("5.9 A.34 在内（边界含）", s9.profile.in_play_area("A.34.10"), true)

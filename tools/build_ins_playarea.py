@@ -11,6 +11,12 @@
        (四角 C31.35, D31.18, E36.00, E36.35)
   5.12 Map E
 
+  5.5  Playing Area: A42.xx, A51.xx, Axx.08, Axx.18, inclusive
+  5.6  Playing Area: Axx.15, Axx.03, A46.xx, A54.xx, inclusive
+  5.7  Playing Area: Axx.10, A & B 36.xx, A & B17.xx, Bxx.30, inclusive
+  5.8  Playing Area: C1.xx, C40.xx, Cxx.01, Cxx.35, inclusive
+  5.1–5.4 是全图战役（whole campaign），没有 Playing Area 限制。
+
 地图是横向印的（贴图里北朝右）：hex id 第一段（hexrow）增大朝北、第二段（row）增大朝西，
 所以 north = hexrow 增、south = hexrow 减、west = row 增、east = row 减（row 0 是靠东那一侧）。
 5.12 的「Off the South edge of Map E ("0" hexrow, any hex)」印证 hexrow 0 在南缘；
@@ -64,6 +70,20 @@ PLAY_AREA = {
         "E_Top": {"hexrow": [1, BIG], "row": [0, BIG]},
         "E_Bot": {"hexrow": [1, BIG], "row": [0, BIG]},
     },
+    # 5.5–5.8 是战役本体的前四个分战役，Playing Area 写在主规则书 5.x 条目里，
+    # 一直是矩形四边，没有「取哪一侧」的歧义，只有 5.7 的 Bxx.30 要看 B 图的
+    # 接缝在哪一侧：A.30.1 的邻格是 B.31.35 / B.30.34，说明 A 图 row 1 接 B 图
+    # row 35，即 B 图接缝侧是 row 35、B row 0 在远端的东口，
+    # 所以「Bxx.30」= B 图 row 30..35（靠 A 的窄条），不是 0..30。
+    # 初设交叉验证：5.5 全部 A44–A47/row13–15；5.6 全在 A47–A49/row5–8；
+    # 5.7 全在 A20–A34/row1–8，都在下面的框里。
+    "5.5": {"A": {"hexrow": [42, 51], "row": [8, 18]}},
+    "5.6": {"A": {"hexrow": [46, 54], "row": [3, 15]}},
+    "5.7": {
+        "A": {"hexrow": [17, 36], "row": [1, 10]},
+        "B": {"hexrow": [17, 36], "row": [30, 35]},
+    },
+    "5.8": {"C": {"hexrow": [1, 40], "row": [1, 35]}},
 }
 
 # 剧本级例外（见文件头）：sid -> (polderNoMoveFromTurn, airDropEdgeRecovery)
