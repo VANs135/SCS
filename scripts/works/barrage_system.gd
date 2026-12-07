@@ -262,6 +262,21 @@ func resolve_air_strike(state, side: String, target_hx: String) -> Dictionary:
 		"rating": rating, "dg": dg, "step": step, "kill": kill}
 
 
+## 离图炮兵（INS-2.5）沿用同一套 DG / 减损 / Kill Roll，把三步开成公开方法，
+## 免得两处各写一份结果结算。
+func apply_dg(state, hx: String, side: String) -> void:
+	_apply_dg(state, hx, side)
+
+
+func apply_step_loss(state, hx: String, chooser: String = "target",
+		label: String = "炮击", eliminate_last: bool = false) -> String:
+	return _apply_step_loss(state, hx, chooser, label, eliminate_last)
+
+
+func resolve_kill(state, hx: String, rule: Dictionary, label: String) -> Dictionary:
+	return _resolve_kill(state, hx, rule, label)
+
+
 func _has_friendly_adjacent(state, hx: String, side: String) -> bool:
 	for nb in HexGridScript.neighbors(hx):
 		if not state.hex_units_side(nb, side).is_empty():

@@ -3537,6 +3537,10 @@ func _select_barrage_target(hx: String) -> void:
 		return
 	barrage_target = hx
 	barrage_candidates = state.barrage_units_for_target(hx, state.active_side)
+	# 2.5：离图炮兵不在盘上，和盘上炮兵并进同一张候选列表，结算卡也共用。
+	for uid in state.offmap_units_for_target(hx, state.active_side):
+		if not barrage_candidates.has(uid):
+			barrage_candidates.append(uid)
 	barrage_picked.clear()
 	_combat_previews.clear()
 	selected_hex = hx
@@ -4661,17 +4665,31 @@ func _resolve_barrage() -> void:
 	var target := barrage_target
 	var guns := barrage_picked.duplicate()
 	var results: Array = []
-	if state.profile != null and state.profile.barrage_declaration_required():
-		var decl: Dictionary = state.declare_barrage(target, guns)
+	# 2.5 的离图炮不走盘上炮兵那一套：不占“已在盘上”的宣布/次数，直接照 2.5 结算。
+	var onmap: Array = []
+	var offmap: Array = []
+	for raw in guns:
+		var g := str(raw)
+		if state.offmap != null and not state.offmap.find(g).is_empty():
+			offmap.append(g)
+		else:
+			onmap.append(g)
+	if not onmap.is_empty() and state.profile != null \
+			and state.profile.barrage_declaration_required():
+		var decl: Dictionary = state.declare_barrage(target, onmap)
 		if not bool(decl.get("ok", false)):
 			_note("无法炮击", str(decl.get("reason", "目标无效")))
 			return
 	var last_gun := ""
 	for raw in guns:
 		var gun := str(raw)
-		if not state.is_alive(gun) or not state.barrage_targets(gun).has(target):
-			continue
-		var d: Dictionary = state.resolve_barrage(gun, target)
+		var d: Dictionary
+		if offmap.has(gun):
+			d = state.offmap_fire(gun, target)
+		else:
+			if not state.is_alive(gun) or not state.barrage_targets(gun).has(target):
+				continue
+			d = state.resolve_barrage(gun, target)
 		if bool(d.get("ok", false)):
 			results.append(d)
 			last_gun = gun
@@ -4882,6 +4900,10 @@ func _refresh() -> void:
 		if str(sm.get("hex", "")) == "":
 			board.dz_ghost = str(sm.get("historicalHex", ""))
 	board.highlights = {}
+	# 2.5 离图炮兵：炮台不在盘上，所以炮击阶段直接把“打得到的敌格”压一层薄琥珀，
+	# 点格就把能打的离图炮并进候选列表；不进炮击阶段就不画。
+	board.offmap_hexes = state.offmap_coverage(state.active_side) \
+		if (_is_barrage_phase() and not state.setup_active and state.offmap != null) else []
 	if state.phase == GameState.Phase.AIR_DROP and str(state.drop_selected) != "":
 		var dhx := state.airdrop_hex_for(str(state.drop_selected))
 		if dhx != "":

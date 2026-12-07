@@ -326,6 +326,32 @@ def setup_entries(scenario: dict, side: str) -> list[dict]:
     return entries if isinstance(entries, list) else []
 
 
+def normalise_offmap_pool(pool) -> dict:
+    """把数据库的 off_map_artillery_pool 收敛成引擎要用的形状。
+
+    只留引擎真正会用到的字段：id/name/side/source/turn/group。射程、火力、弹药
+    都在单位库里按同一枚 ref 查，不在这里复制，免得两处数据打架。
+    """
+    if not isinstance(pool, dict):
+        return {"count": 0, "counters": []}
+    counters = []
+    for raw in pool.get("counters", []) or []:
+        if not isinstance(raw, dict):
+            continue
+        ref = str(raw.get("ref", "")).strip()
+        if not ref:
+            continue
+        counters.append({
+            "id": ref,
+            "name": str(raw.get("name", "")),
+            "side": str(raw.get("side", "")),
+            "source": str(raw.get("source", "setup")),
+            "turn": as_int(raw.get("turn"), 0),
+            "group": str(raw.get("group", "")),
+        })
+    return {"count": len(counters), "counters": counters, "note": str(pool.get("note", ""))}
+
+
 def normalise_scenario(scenario: dict) -> dict:
     units = []
     pending = []
@@ -444,6 +470,9 @@ def normalise_scenario(scenario: dict) -> dict:
         "specialRules": scenario.get("special_rules", []),
         "supply": scenario.get("supply", []),
         "offMapArtillery": scenario.get("off_map_artillery", []),
+        # INS-2.5 的离图炮兵池：Map E “0” 行/后续 Off-Map 增援。剧本里给的是说明文字，
+        # 真正的炮台清单在 off_map_artillery_pool.counters，之前只带了文字，池被丢掉了。
+        "offMapArtilleryPool": normalise_offmap_pool(scenario.get("off_map_artillery_pool")),
         "artilleryPoints": scenario.get("artillery_points", {}),
         "bridgeMarkers": scenario.get("bridge_markers", []),
         "playingArea": scenario.get("playing_area"),

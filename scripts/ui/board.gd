@@ -45,6 +45,8 @@ var setup_units: Dictionary = {}
 var done_units: Dictionary = {}
 ## 移动范围：可达格整片淡绿填充，不画黄色外轮廓。
 var range_hexes: Dictionary = {}
+## 2.5 离图炮兵覆盖：炮台不在盘上，所以只在能被覆盖的敌格上压一层琥珀。
+var offmap_hexes: Array = []
 ## 移动中可突击的目标格（红环），以及进击阶段还能动的本单位格（琥珀小点）。
 var overrun_hexes: Array = []
 var exploit_hexes: Array = []
@@ -189,6 +191,7 @@ func clear_selection_highlights() -> void:
 	highlights.clear()
 	combat_hexes.clear()
 	range_hexes.clear()
+	offmap_hexes.clear()
 	overrun_hexes.clear()
 	exploit_hexes.clear()
 	choice_hexes.clear()
@@ -214,6 +217,7 @@ func clear_selection() -> void:
 	combat_hexes.clear()
 	setup_hexes.clear()
 	range_hexes.clear()
+	offmap_hexes.clear()
 	overrun_hexes.clear()
 	exploit_hexes.clear()
 	choice_hexes.clear()
@@ -752,6 +756,19 @@ func _draw() -> void:
 			if not view_rect.has_point(rc):
 				continue
 			draw_colored_polygon(HexGrid.hex_corners(rc, r * 0.96), MOVE_RANGE_FILL)
+
+	# 2.5 离图炮：炮台不在盘上，能被覆盖的敌格压一层薄琥珀，点格即可选炮。
+	if not offmap_hexes.is_empty():
+		for ohx in offmap_hexes:
+			var oh = state.hexes.get(ohx, {})
+			if oh.is_empty():
+				continue
+			var oc := map_to_screen(Vector2(float(oh["cx"]), float(oh["cy"])))
+			if not view_rect.has_point(oc):
+				continue
+			draw_colored_polygon(HexGrid.hex_corners(oc, r * 0.96), Color(0.95, 0.72, 0.26, 0.14))
+			draw_polyline(HexGrid.hex_polyline(oc, r * 0.92),
+				Color(0.95, 0.72, 0.26, 0.42), 1.4, true)
 
 	# 可达范围 / 目标格高亮。只遍历 highlights 本身。
 	for hx in highlights:

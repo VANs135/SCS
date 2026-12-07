@@ -17,6 +17,8 @@ const HexGridScript = preload("res://scripts/core/hexgrid.gd")
 const WorkRegistryScript = preload("res://scripts/core/work_registry.gd")
 const SeriesRulesScript = preload("res://scripts/core/series_rules.gd")
 const BarrageSystemScript = preload("res://scripts/works/barrage_system.gd")
+## INS-2.5 离图炮兵；只有声明了 off_map_artillery 的作品才会被装载。
+const OffMapArtilleryScript = preload("res://scripts/works/ins/offmap_artillery.gd")
 const INF := 1.0e9
 const DEFAULT_STACK_LIMIT := 0
 
@@ -79,8 +81,12 @@ var _nb_list: Dictionary = {}        # hex -> [6 neighbours] (built once per map
 var _dir_of: Dictionary = {}          # hex -> {neighbour: direction}
 
 var barrage = null                  # WorkBarrageSystem; work special rules
+var offmap = null                   # InsOffMapArtillery; 2.5 的离图炮兵池（可为空）
 var overrun_targets: Dictionary = {}  # hex -> true this phase
 var overrun_stacks: Dictionary = {}   # stack key -> true this phase
+## SCS 7.2d：每方战斗阶段每格只被攻击一次。记在格上而不是守军身上 ——
+## 守军撤退或被消灭后，后续撤进该格的单位不替它防守，但这一格本身仍然算打过了。
+var defended_hexes: Dictionary = {}   # hex -> true this combat phase
 ## INS 1.14: 每方每回合最多 4 个单位用渡口过河（双方方向合计）。
 var ferry_crossings: Dictionary = {}  # side -> count this turn
 
@@ -344,9 +350,11 @@ func _capture_state() -> Dictionary:
 		"eliminated": eliminated.duplicate(true),
 		"log": log_lines.duplicate(),
 		"barrage": barrage.snapshot() if barrage != null else {},
+		"offmap": offmap.snapshot() if offmap != null else {},
 		"ammo": ammo.duplicate(),
 		"overrun_targets": overrun_targets.duplicate(),
 		"overrun_stacks": overrun_stacks.duplicate(),
+		"defended_hexes": defended_hexes.duplicate(),
 		"pending": pending_reinforcements.duplicate(true),
 		"due": due_reinforcements.duplicate(true),
 		"air_points": air_points.duplicate(),
@@ -382,6 +390,7 @@ func _restore_state(snap: Dictionary) -> void:
 		log_lines.append(str(line))
 	overrun_targets = (snap.get("overrun_targets", {}) as Dictionary).duplicate()
 	overrun_stacks = (snap.get("overrun_stacks", {}) as Dictionary).duplicate()
+	defended_hexes = (snap.get("defended_hexes", {}) as Dictionary).duplicate()
 	ammo = (snap.get("ammo", {}) as Dictionary).duplicate()
 	pending_reinforcements = (snap.get("pending", []) as Array).duplicate(true)
 	due_reinforcements = (snap.get("due", []) as Array).duplicate(true)
@@ -398,6 +407,8 @@ func _restore_state(snap: Dictionary) -> void:
 	engineer_works = (snap.get("engineer_works", engineer_works) as Array).duplicate(true)
 	if barrage != null:
 		barrage.restore(snap.get("barrage", {}))
+	if offmap != null:
+		offmap.restore(snap.get("offmap", {}))
 	_zoc_cache.clear()
 	_supply_cache.clear()
 	# 撤回后重开增援阶段：决策重新问一遍，不留上一轮的选择窗。
@@ -514,8 +525,15 @@ func _reset_to_scenario() -> void:
 	if barrage == null:
 		barrage = BarrageSystemScript.new()
 	barrage.reset_scenario(self)
+	# 2.5 的炮台池跟剧本走：没有池的作品 offmap 保持 null，调用点一律先判空。
+	offmap = null
+	if profile != null and profile.has_method("off_map_artillery") \
+			and not (profile.off_map_artillery() as Array).is_empty():
+		offmap = OffMapArtilleryScript.new()
+		offmap.setup(self)
 	overrun_targets.clear()
 	overrun_stacks.clear()
+	defended_hexes.clear()
 	_prepare_reinforcements()
 	if profile != null:
 		profile.on_scenario_start(self)
@@ -2759,6 +2777,7 @@ func _begin_turn() -> void:
 	barrage.begin_turn(self)
 	overrun_targets.clear()
 	overrun_stacks.clear()
+	defended_hexes.clear()
 	ferry_crossings.clear()  # 1.14: 渡口每回合重新计 4 个
 	_zoc_cache.clear()
 	_supply_cache.clear()
@@ -2769,6 +2788,8 @@ func _begin_turn() -> void:
 		unit_state[uid]["attacked"] = false
 	if profile != null:
 		profile.on_turn_begin(self)
+	if offmap != null:
+		offmap.begin_turn(self)
 	begin_phase()
 	_auto_skip_reinforcement()
 
@@ -2805,6 +2826,7 @@ func begin_phase() -> void:
 			unit_state[uid]["attacked"] = false
 			unit_state[uid]["defended"] = false
 			unit_state[uid]["defend_exempt"] = false
+		defended_hexes.clear()
 	elif phase == Phase.BARRAGE or phase == Phase.PRE_BARRAGE:
 		if barrage != null:
 			barrage.begin_phase(self)
@@ -3764,6 +3786,8 @@ func attack_column(attack: float, defense: float) -> Dictionary:
 ## SCS 7.2d: a hex defends once per combat phase; units that retreated into a
 ## hex after the phase began do not defend in a later combat against it.
 func hex_defended(hx: String) -> bool:
+	if defended_hexes.has(hx):
+		return true
 	for uid in hex_units(hx):
 		if bool(unit_state[uid].get("defended", false)):
 			return true
@@ -4022,6 +4046,7 @@ func roll_combat(target_hx: String, attacker_ids: Array, is_overrun: bool = fals
 	for uid in attacker_ids:
 		unit_state[uid]["attacked"] = true
 	# 7.2d: the target hex is now "attacked" for this combat phase.
+	defended_hexes[target_hx] = true
 	for uid in hex_units(target_hx):
 		unit_state[uid]["defended"] = true
 	var p := parse_combat_result(result, alternate)
@@ -4677,6 +4702,34 @@ func air_remaining(side: String) -> int:
 
 func artillery_cap_for(side: String) -> int:
 	return barrage.artillery_cap_for(side) if barrage != null else 0
+
+
+# ---------------------------------------------------------------- off-map artillery (INS-2.5)
+## 没有离图炮兵池的作品一律返回空，UI 就自然不显示入口。
+func offmap_units(side: String) -> Array:
+	return offmap.list_for(self, side) if offmap != null else []
+
+
+func offmap_targets(uid: String) -> Array:
+	return offmap.targets(self, uid) if offmap != null else []
+
+
+func offmap_fire(uid: String, target_hx: String) -> Dictionary:
+	if offmap == null:
+		return {"ok": false, "reason": "没有离图炮兵"}
+	return offmap.fire(self, uid, target_hx)
+
+
+func offmap_row_of(hx: String) -> int:
+	return offmap.row_of(hx) if offmap != null else -1
+
+
+func offmap_units_for_target(hx: String, side: String) -> Array:
+	return offmap.guns_for(self, hx, side) if offmap != null else []
+
+
+func offmap_coverage(side: String) -> Array:
+	return offmap.coverage(self, side) if offmap != null else []
 
 
 # ---------------------------------------------------------------- ammunition / air drop

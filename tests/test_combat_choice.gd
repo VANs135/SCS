@@ -101,10 +101,12 @@ func _run() -> void:
 
 	# 这一段只测掷骰前的交互；7.2d「一格一阶段只挨一次打」把上面预演那次
 	# 已经记到账上了，这里退回标记，让第二次掷骰仍然合法。
+	# 7.2d 的记账在格上（守军撤走后标记不丢），所以格级标记也要一起退回。
 	for uid in defenders:
 		st.unit_state[uid]["defended"] = false
 	for uid in attackers:
 		st.unit_state[uid]["attacked"] = false
+	st.defended_hexes.erase(target)
 
 	# 掷骰前先指派：增减参战单位时预判卡跟着变，确认后才掷骰。
 	app.selected_stacks.clear()

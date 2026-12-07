@@ -491,6 +491,54 @@ func barrage_declaration_required() -> bool:
 	return true
 
 
+## INS-2.5 离图炮兵：剧本文件里带了炮台池（offMapArtilleryPool），这里把口径解析出来。
+##
+## 默认口径就是规则原文：炮台在 Map E 的 “0” 行，能打 Map E 上 hexrow ≤ range 的格子，
+## 第 1–2 回合免观察员、第 3 回合起要观察员。
+## 剧本说明可以改这两条：5.5/5.6/5.7 写「can fire anywhere in the play area」，
+## 5.9 写「any hex south of A51.XX inclusive」，两者都附了「needs normal spotting」
+## （即从第 1 回合起就要观察员）。
+func off_map_artillery() -> Array:
+	if not (scenario is Dictionary):
+		return []
+	var pool = scenario.get("offMapArtilleryPool", {})
+	if not (pool is Dictionary):
+		return []
+	var notes := ""
+	var raw_notes = scenario.get("offMapArtillery", [])
+	if raw_notes is Array:
+		for raw in raw_notes:
+			notes += " " + str(raw)
+	notes = notes.to_lower()
+	var region := "map_e_row"
+	if notes.contains("anywhere in the play area"):
+		region = "any"
+	elif notes.contains("south of a51"):
+		region = "a_south_51"
+	var always_spotter := notes.contains("normal spotting")
+	var out: Array = []
+	var counters = pool.get("counters", [])
+	if not (counters is Array):
+		return []
+	for raw in counters:
+		if not (raw is Dictionary):
+			continue
+		var uid := str(raw.get("id", ""))
+		if uid == "":
+			continue
+		var arrive = raw.get("turn", 0)
+		out.append({
+			"id": uid,
+			"name": str(raw.get("name", "")),
+			"side": str(raw.get("side", "")),
+			"turn": int(arrive) if arrive != null else 0,
+			"group": str(raw.get("group", "")),
+			"region": region,
+			"always_spotter": always_spotter,
+		})
+	return out
+
+
 func oos_attack_multiplier() -> float:
 	return 0.0
 
