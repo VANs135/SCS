@@ -757,7 +757,8 @@ func _draw() -> void:
 				continue
 			draw_colored_polygon(HexGrid.hex_corners(rc, r * 0.96), MOVE_RANGE_FILL)
 
-	# 2.5 离图炮：炮台不在盘上，能被覆盖的敌格压一层薄琥珀，点格即可选炮。
+	# 2.5 离图炮：炮台不在盘上，能被覆盖的敌格描一圈琥珀细环 —— 只画格边，
+	# 不压整格底色，免得和地图的米黄、草绿糊成一片，也不挡算子图面。
 	if not offmap_hexes.is_empty():
 		for ohx in offmap_hexes:
 			var oh = state.hexes.get(ohx, {})
@@ -766,9 +767,8 @@ func _draw() -> void:
 			var oc := map_to_screen(Vector2(float(oh["cx"]), float(oh["cy"])))
 			if not view_rect.has_point(oc):
 				continue
-			draw_colored_polygon(HexGrid.hex_corners(oc, r * 0.96), Color(0.95, 0.72, 0.26, 0.14))
-			draw_polyline(HexGrid.hex_polyline(oc, r * 0.92),
-				Color(0.95, 0.72, 0.26, 0.42), 1.4, true)
+			draw_polyline(HexGrid.hex_polyline(oc, r * 0.90),
+				Color(0.99, 0.62, 0.16, 0.85), 1.8, true)
 
 	# 可达范围 / 目标格高亮。只遍历 highlights 本身。
 	for hx in highlights:
