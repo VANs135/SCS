@@ -24,6 +24,8 @@ var selection_color := Color(1.0, 0.82, 0.25)
 const MOVE_RANGE_FILL := Color(0.36, 0.80, 0.40, 0.20)
 const MOVE_SELECT_COLOR := Color(0.62, 0.92, 0.36, 0.95)
 var highlights: Dictionary = {}  # hex -> Color
+## 工兵作业的格边标记：每项 {a, b, col}，沿 a、b 两格的共享边画一条粗线。
+var edge_marks: Array = []
 ## 战斗阶段可打的敌格：单独存一份，环压在算子之上，带守军的格子也能一眼看出。
 var combat_hexes: Array = []
 ## INS 2.1: DZ/LZ 标记（格 -> {kind, sel, image}），以及选中标记的历史格提示。
@@ -195,6 +197,12 @@ func clear_selection_highlights() -> void:
 	dz_adjust_from = ""
 
 
+## 格边标记（工兵可选作业边）：只换不叠，每次进/退工兵态整批替换。
+func set_edge_marks(marks: Array) -> void:
+	edge_marks = marks.duplicate(true)
+	queue_redraw()
+
+
 func clear_selection() -> void:
 	selected_hex = ""
 	selected_unit = ""
@@ -212,6 +220,7 @@ func clear_selection() -> void:
 	advance_hexes.clear()
 	dz_adjust_hexes.clear()
 	dz_adjust_from = ""
+	edge_marks.clear()
 	queue_redraw()
 
 
@@ -630,6 +639,78 @@ func _grid_segments(visible: Array) -> PackedVector2Array:
 	return pts
 
 
+## 两格共享格边的两个端点：格心连线的中点，沿垂直方向各取半个边长。
+## 六角格的边心距是 √3/2·r、边长正好 r，所以这样画出来的线段就压在格界上。
+func _edge_segment(a: String, b: String, r: float) -> PackedVector2Array:
+	var ha: Dictionary = state.hexes.get(a, {})
+	var hb: Dictionary = state.hexes.get(b, {})
+	if ha.is_empty() or hb.is_empty():
+		return PackedVector2Array()
+	var ca := map_to_screen(Vector2(float(ha["cx"]), float(ha["cy"])))
+	var cb := map_to_screen(Vector2(float(hb["cx"]), float(hb["cy"])))
+	var dv := cb - ca
+	if dv.length() < 1.0:
+		return PackedVector2Array()
+	var mid := (ca + cb) * 0.5
+	var perp := Vector2(-dv.y, dv.x).normalized() * (r * 0.5)
+	return PackedVector2Array([mid - perp, mid + perp])
+
+
+## 候选作业边：压在格界上的粗线 + 白色亮芯，画在算子之前。
+func _draw_engineer_marks(r: float, view_rect: Rect2) -> void:
+	if state == null:
+		return
+	for m in edge_marks:
+		var seg := _edge_segment(str(m.get("a", "")), str(m.get("b", "")), r)
+		if seg.size() < 2:
+			continue
+		var mid := (seg[0] + seg[1]) * 0.5
+		if not view_rect.has_point(mid):
+			continue
+		var col: Color = m.get("col", Color(0.95, 0.78, 0.28, 0.92))
+		draw_line(seg[0], seg[1], Color(0.04, 0.04, 0.05, col.a), maxf(3.0, r * 0.44), true)
+		draw_line(seg[0], seg[1], col, maxf(2.0, r * 0.26), true)
+		# 亮芯：印刷海线本身就是青色细线，没有一根更亮的芯会和底图糊在一起。
+		var dv0 := seg[1] - seg[0]
+		if dv0.length() > 1.0:
+			var n0 := Vector2(-dv0.y, dv0.x).normalized()
+			draw_line(seg[0] + n0 * maxf(0.5, r * 0.05), seg[1] + n0 * maxf(0.5, r * 0.05),
+				Color(1, 1, 1, 0.9), maxf(1.0, r * 0.08), true)
+## 已成事实的渡口/桥：画在最后（算子和选中环之后），否则选中单位的绿环正好压在格界上把它盖掉。
+## 低倍视图里单条格边只有十几像素，所以边上再加一枚菱形标记，缩到最小也认得出。
+func _draw_engineer_works(r: float, view_rect: Rect2) -> void:
+	if state == null:
+		return
+	for w in state.engineer_works:
+		var is_bridge := str(w.get("kind", "")) == "bridge"
+		var wcol := Color(0.98, 0.94, 0.84, 0.96) if is_bridge else Color(0.86, 0.42, 0.96, 0.96)
+		for sp in w.get("spans", []):
+			if not sp is Array or sp.size() < 2:
+				continue
+			var seg2 := _edge_segment(str(sp[0]), str(sp[1]), r)
+			if seg2.size() < 2:
+				continue
+			var mid2 := (seg2[0] + seg2[1]) * 0.5
+			if not view_rect.has_point(mid2):
+				continue
+			draw_line(seg2[0], seg2[1], Color(0.04, 0.04, 0.05, 0.92), maxf(3.2, r * 0.40), true)
+			draw_line(seg2[0], seg2[1], wcol, maxf(2.6, r * 0.22), true)
+			if is_bridge:
+				var dv := seg2[1] - seg2[0]
+				var off := Vector2(-dv.y, dv.x).normalized() * maxf(1.6, r * 0.10)
+				draw_line(seg2[0] + off, seg2[1] + off, wcol, maxf(1.4, r * 0.07), true)
+			var dm := maxf(4.0, r * 0.16)
+			var dia := PackedVector2Array([
+				mid2 + Vector2(0, -dm), mid2 + Vector2(dm, 0),
+				mid2 + Vector2(0, dm), mid2 + Vector2(-dm, 0)])
+			draw_colored_polygon(dia, Color(0.04, 0.04, 0.05, 0.94))
+			var dm2 := maxf(2.6, dm * 0.62)
+			var dia2 := PackedVector2Array([
+				mid2 + Vector2(0, -dm2), mid2 + Vector2(dm2, 0),
+				mid2 + Vector2(0, dm2), mid2 + Vector2(-dm2, 0)])
+			draw_colored_polygon(dia2, wcol)
+
+
 ## 可达范围只做整片淡绿填充，不画外轮廓。原先的黄色边线会和选中环、
 ## 突击目标环抢视觉层级，也会把范围误读成“当前目标”。
 func _draw() -> void:
@@ -684,6 +765,10 @@ func _draw() -> void:
 		draw_colored_polygon(HexGrid.hex_corners(c, r * 0.98), col)
 		draw_polyline(HexGrid.hex_polyline(c, r * 0.98),
 			Color(col.r, col.g, col.b, clampf(col.a * 2.1, 0.16, 0.92)), 1.5, true)
+
+	# 工兵候选格边：压在算子下面，不挡堆叠。已建成的渡口/桥在最后画。
+	if not edge_marks.is_empty():
+		_draw_engineer_marks(r, view_rect)
 
 	# Player overlays (ZOC / supply) sit under the counters.
 	_draw_wash(overlay_zoc, 0.97, view_rect, true)
@@ -989,6 +1074,7 @@ func _draw() -> void:
 			draw_rect(rmove, Color(0.45, 0.42, 0.35))
 		draw_rect(rmove.grow(1.5), Color(1.0, 0.88, 0.45, 0.95), false, 2.0)
 
+	_draw_engineer_works(r, view_rect)
 	_draw_turn_track()
 	_draw_held_reinf(_scale(), view_rect)
 

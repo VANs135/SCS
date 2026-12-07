@@ -351,6 +351,65 @@ func _unit_row(uid: String, selected: bool, disabled: bool = false, dim := true,
 		b.add_child(tick)
 
 
+## 1.15：选中能耗的工兵/桥接单位时，算子格下面直接给作业按钮；不能作业就不出现。
+## 按钮只发动作名，候选格边与掷骰都交给盘面。
+func _engineer_buttons() -> void:
+	if state == null or selected_unit == "" or state.setup_active:
+		return
+	var uid := selected_unit
+	if state.phase != GameState.Phase.MOVEMENT:
+		return
+	if state.unit_side(uid) != state.active_side:
+		return
+	var st: Dictionary = state.unit_state.get(uid, {})
+	if st.is_empty() or bool(st.get("dg", false)) or bool(st.get("moved", false)):
+		return
+	if float(st.get("mp_spent", 0.0)) > 0.01:
+		return
+	var kinds: Array = []
+	if state.is_bridge_engineer(uid):
+		kinds.append(["engineer_ferry", "渡口"])
+	if state.is_bridging_unit(uid):
+		kinds.append(["engineer_bridge", "桥"])
+	if _own_ferry_at(str(st.get("hex", ""))):
+		kinds.append(["engineer_down", "撤渡"])
+	if kinds.is_empty():
+		return
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 3)
+	body.add_child(row)
+	for k in kinds:
+		var b := Button.new()
+		b.text = str(k[1])
+		b.focus_mode = Control.FOCUS_NONE
+		b.custom_minimum_size = Vector2(0, 20)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.add_theme_font_size_override("font_size", 8)
+		b.add_theme_color_override("font_color", C_TEXT)
+		b.add_theme_stylebox_override("normal", _style(C_PANEL, C_LINE, 5))
+		b.add_theme_stylebox_override("hover", _style(Color(0.16, 0.21, 0.26, 1.0), C_AMBER, 5))
+		b.add_theme_stylebox_override("pressed", _style(Color(0.10, 0.13, 0.17, 1.0), C_AMBER, 5))
+		var act := str(k[0])
+		b.pressed.connect(func(): action_pressed.emit(act))
+		row.add_child(b)
+
+
+## 脚边有没有自己造的临时渡口：有才给「撤渡」。
+func _own_ferry_at(hx: String) -> bool:
+	if state == null or hx == "":
+		return false
+	for w in state.engineer_works:
+		if str(w.get("kind", "")) != "ferry":
+			continue
+		if str(w.get("side", "")) != state.active_side:
+			continue
+		for sp in w.get("spans", []):
+			for x in sp:
+				if str(x) == hx:
+					return true
+	return false
+
+
 func _rebuild() -> void:
 	if content == null:
 		return
@@ -381,6 +440,7 @@ func _rebuild() -> void:
 	for uid in selected_units:
 		var is_sel: bool = active_units.has(str(uid))
 		_unit_row(uid, is_sel, false)
+	_engineer_buttons()
 	reset_size()
 
 

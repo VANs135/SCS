@@ -236,7 +236,12 @@ var _assign_ids: Array = []
 ## 掷骰已出、战果卡还开着：等玩家看完（点卡）再进损失/撤退/推进。
 var _pending_choice: Dictionary = {}
 
-var mode := "normal"          # normal | move | combat | overrun | air | barrage_target
+var mode := "normal"          # normal | move | combat | overrun | air | barrage_target | engineer
+## 1.15 工兵作业态：选中的工兵、干什么（ferry / bridge / ferry_down）、可选格边。
+var _eng_mode := false
+var _eng_uid := ""
+var _eng_kind := ""
+var _eng_cands: Array = []
 var selected_hex := ""
 var selected_units: Array = []
 ## 这一格的全部本方单位（窗口要按它摆图面），selected_units 只是其中被选中的那些。
@@ -1086,11 +1091,30 @@ func _refresh_air_window() -> void:
 		var ids: Array = row.get("units", [])
 		if hx == "" or ids.is_empty():
 			continue
+		var row_head := HBoxContainer.new()
+		row_head.add_theme_constant_override("separation", 4)
+		air_list.add_child(row_head)
 		var head := Label.new()
 		head.text = "%s %s · %d 个" % [str(row.get("kind", "DZ")), hx, ids.size()]
 		head.add_theme_font_size_override("font_size", 8)
 		head.add_theme_color_override("font_color", Color(0.95, 0.80, 0.45))
-		air_list.add_child(head)
+		row_head.add_child(head)
+		# 2.1g：滑翔 LZ/DZ 上可以把这枚滑翔点换成一点弹药，不再落一架滑翔机。
+		if str(row.get("kind", "")) == "LZ/DZ" \
+				and state.airdrop_available_points("glider") > 0:
+			var ammo := Button.new()
+			ammo.text = "＋弹药"
+			ammo.focus_mode = Control.FOCUS_NONE
+			ammo.custom_minimum_size = Vector2(44, 16)
+			ammo.add_theme_font_size_override("font_size", 8)
+			ammo.add_theme_color_override("font_color", Color(0.96, 0.88, 0.62))
+			ammo.add_theme_stylebox_override("normal", _style(
+				Color(0.22, 0.17, 0.09, 1.0), Color(0.55, 0.42, 0.20, 1.0), 4))
+			ammo.add_theme_stylebox_override("hover", _style(
+				Color(0.28, 0.22, 0.11, 1.0), Color(0.85, 0.66, 0.28, 1.0), 4))
+			var mid := str(row.get("marker", ""))
+			ammo.pressed.connect(func(): _drop_ammo_point(mid))
+			row_head.add_child(ammo)
 		var hs := ScrollContainer.new()
 		hs.custom_minimum_size = Vector2(0, 55)
 		hs.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -3015,6 +3039,33 @@ func _show_drop_result(uid: String, res: Dictionary) -> void:
 		int(res.get("loss_roll", 0))], 3.0)
 
 
+## 2.1g：花一枚滑翔点换一点弹药。方向与距离两颗骰定散落位置，落在最近友军
+## 所属的弹药池里；敌方更近、等距输币或没有可归属的师就丢。
+func _drop_ammo_point(marker_id: String) -> void:
+	if state == null or marker_id == "":
+		return
+	var res: Dictionary = state.airdrop_ammo_point("glider", marker_id)
+	if not bool(res.get("ok", false)):
+		_toast(str(res.get("reason", "不能投弹药点")))
+		return
+	var dir := str(res.get("direction", ""))
+	var lines: Array[String] = []
+	lines.append("方向 %d（%s）· 距离 %d" % [int(res.get("dir_roll", 0)), _dir_cn(dir),
+		int(res.get("dist_roll", 0))])
+	lines.append("落点 %s" % str(res.get("landing", "")))
+	if bool(res.get("lost", false)):
+		lines.append("丢失：%s" % str(res.get("reason", "")))
+	else:
+		lines.append("%s +1 · 余 %d" % [str(res.get("pool", "")), int(res.get("total", 0))])
+	var pilots: Array = res.get("pilots", [])
+	if not pilots.is_empty():
+		lines.append("Pilot 到场 ×%d" % pilots.size())
+	_show_result_card("弹药点", lines,
+		[int(res.get("dir_roll", 0)), int(res.get("dist_roll", 0))])
+	_air_sig = ""
+	_refresh()
+
+
 func _on_setup_hex(hx: String) -> bool:
 	if state == null or not state.setup_active:
 		return false
@@ -3186,6 +3237,10 @@ func _on_hex_clicked(hx: String) -> void:
 		return
 	if _on_setup_hex(hx):
 		return
+	# 1.15 工兵作业态：盘面只剩「点高亮格边」这一种点击。
+	if _eng_mode:
+		_engineer_click(hx)
+		return
 	if _air_mode:
 		if _air_targets.has(hx):
 			_resolve_air_target(hx)
@@ -3227,6 +3282,9 @@ func _on_hex_double_clicked(hx: String) -> void:
 		return
 	if state.dz_active or (state.phase == GameState.Phase.AIR_DROP \
 			and str(state.drop_selected) != ""):
+		return
+	if _eng_mode:
+		# 工兵态下双击不走路：格边选择只认单击。
 		return
 	if _marching:
 		# The first click of a double-click already started the march. Mark the
@@ -3605,7 +3663,11 @@ func _on_action(action: String) -> void:
 		if _is_pve() and not state.game_over and state.active_side == ai_side:
 			_ai_turn()
 		return
+	if action.begins_with("engineer_"):
+		_start_engineer(action.substr("engineer_".length()))
+		return
 	if action == "cancel":
+		_end_engineer_silent()
 		_end_mode()
 		setup_stack_open = false
 		selected_hex = ""
@@ -3734,6 +3796,13 @@ func _cached_walk_field(uid: String) -> Dictionary:
 
 
 func _update_action_context() -> void:
+	# 工兵态是独立的一层：选中单位和阶段没变就一直保持，变了就悄悄退掉。
+	if _eng_mode:
+		if state != null and selected_unit == _eng_uid \
+				and state.phase == GameState.Phase.MOVEMENT:
+			_paint_engineer()
+			return
+		_end_engineer_silent()
 	_movement_targets.clear()
 	_combat_targets.clear()
 	_overrun_targets.clear()
@@ -4213,8 +4282,9 @@ func _open_assign(hx: String, attackers: Array) -> void:
 	choice_title.text = "指派进攻单位"
 	choice_sub.visible = false
 	choice_note.visible = false
-	choice_alt.visible = true
-	choice_alt.text = "取消"
+	# S11：点开目标格就等于宣布攻击，此后只有「减单位」这一种改动，
+	# 不给取消按钮，也不能把这次攻击整单撤掉。
+	choice_alt.visible = false
 	choice_ok.text = "确认"
 	_refresh_assign()
 
@@ -4375,6 +4445,8 @@ func _choice_first_step(d: Dictionary) -> String:
 	return "战后推进"
 
 
+## S11 之后攻击宣布即锁定，盘面不再有取消入口；这里只作为内部复位（测试收尾
+## 与换阶段时清干净指派态），不会被任何按钮或按键调到。
 func _cancel_assign() -> void:
 	_assign_target = ""
 	_assign_all = []
@@ -4388,6 +4460,187 @@ func _cancel_assign() -> void:
 	board.choice_hexes.clear()
 	board.queue_redraw()
 	_refresh()
+
+
+# ---------------------------------------------------------------- 1.15 工兵
+## 工兵作业的壳：进工兵态后盘面只剩「点高亮的格边」，掷骰与成败都出卡片。
+func _start_engineer(kind: String) -> void:
+	if state == null or selected_unit == "" or state.game_over:
+		return
+	if state.phase != GameState.Phase.MOVEMENT:
+		_toast("工兵作业只在移动阶段")
+		return
+	var cands := _engineer_candidates(selected_unit, kind)
+	if cands.is_empty():
+		_toast("这里没有可以作业的格边")
+		return
+	_eng_mode = true
+	_eng_uid = selected_unit
+	_eng_kind = kind
+	_eng_cands = cands
+	mode = "engineer"
+	board.mode = "engineer"
+	_paint_engineer()
+
+
+## 可选作业边：渡口/桥都要求贴着的这条边是海线且还没有作业。被海线整格围住的
+## 水面（Enclosed）架桥时按 1.15c 走「一对相对海线」，等于把整格接成 Full Hex Bridge。
+func _engineer_candidates(uid: String, kind: String) -> Array:
+	var out: Array = []
+	var hx := str(state.unit_state.get(uid, {}).get("hex", ""))
+	if hx == "":
+		return out
+	if kind == "ferry_down":
+		for i in state.engineer_works.size():
+			var w: Dictionary = state.engineer_works[i]
+			if str(w.get("kind", "")) != "ferry" or str(w.get("side", "")) != state.active_side:
+				continue
+			var spans: Array = w.get("spans", [])
+			var other := ""
+			for sp in spans:
+				for x in sp:
+					if str(x) != hx:
+						other = str(x)
+			if other == "":
+				continue
+			out.append({"hex": other, "spans": spans.duplicate(true), "index": i})
+		return out
+	for nb in HexGrid.neighbors(hx):
+		var nk := str(nb)
+		if nk == "" or not state.hexes.has(nk):
+			continue
+		var ek := str(state.edge_kind(hx, nk)).to_lower()
+		if not ek.contains("sea_line"):
+			continue
+		if not state.engineer_work_for(hx, nk).is_empty():
+			continue
+		if kind == "ferry":
+			out.append({"hex": nk, "spans": [[hx, nk]]})
+			continue
+		if state.is_full_hex_water(nk):
+			var away := str(HexGrid.direction_between(nk, hx))
+			var opp := str(HexGrid.neighbor_key(nk, str(HexGrid.OPPOSITE.get(away, ""))))
+			if away != "" and opp != "" and state.hexes.has(opp) \
+					and state.engineer_work_for(nk, opp).is_empty():
+				out.append({"hex": nk, "spans": [[nk, hx], [nk, opp]]})
+				continue
+		out.append({"hex": nk, "spans": [[hx, nk]]})
+	return out
+
+
+func _paint_engineer() -> void:
+	var kind := _eng_kind
+	# 候选格边的配色要避开印刷海线（浅蓝）与军分界（亮红）：渡口走紫、桥走暖金、
+	# 撤渡走砖红，三者互不混淆。
+	var fill := Color(0.72, 0.36, 0.92, 0.26)
+	var line := Color(0.86, 0.42, 0.96, 0.95)
+	if kind == "bridge":
+		fill = Color(0.98, 0.86, 0.42, 0.26)
+		line = Color(0.99, 0.88, 0.36, 0.96)
+	elif kind == "ferry_down":
+		fill = Color(0.96, 0.42, 0.34, 0.24)
+		line = Color(0.99, 0.46, 0.36, 0.95)
+	var highlights := {}
+	var marks: Array = []
+	for c in _eng_cands:
+		highlights[str(c.get("hex", ""))] = fill
+		for sp in c.get("spans", []):
+			if sp is Array and sp.size() >= 2:
+				marks.append({"a": str(sp[0]), "b": str(sp[1]), "col": line})
+	board.range_hexes = {}
+	board.set_highlights(highlights)
+	board.set_edge_marks(marks)
+	board.queue_redraw()
+
+
+## 退工兵态只清自己的东西，不动别的模式；随后照常重算一次普通动作上下文。
+func _end_engineer_silent() -> void:
+	_eng_mode = false
+	_eng_uid = ""
+	_eng_kind = ""
+	_eng_cands = []
+	mode = "normal"
+	board.mode = "normal"
+	board.set_edge_marks([])
+
+
+func _exit_engineer() -> void:
+	_end_engineer_silent()
+	_update_action_context()
+
+
+## 工兵态下的盘面点击：点候选格边就作业，点自己所在格退出，点别处只提示。
+func _engineer_click(hx: String) -> void:
+	var here := str(state.unit_state.get(_eng_uid, {}).get("hex", ""))
+	if hx == here:
+		_exit_engineer()
+		_refresh()
+		return
+	var cand: Dictionary = {}
+	for c in _eng_cands:
+		if str(c.get("hex", "")) == hx:
+			cand = c
+			break
+	if cand.is_empty():
+		_toast("点高亮的格边作业")
+		return
+	var uid := _eng_uid
+	var kind := _eng_kind
+	if kind == "ferry_down":
+		if state.take_down_ferry(int(cand.get("index", -1)), here):
+			_toast("渡口已撤，%s 落岸" % here)
+		else:
+			_toast("撤不了这处渡口")
+		_exit_engineer()
+		_refresh()
+		return
+	var spans: Array = cand.get("spans", [])
+	if kind == "ferry":
+		var rf: Dictionary = state.create_ferry(uid, spans)
+		if bool(rf.get("ok", false)):
+			_toast("渡口已建 → %s" % hx)
+		else:
+			_toast(_eng_reason(str(rf.get("reason", ""))))
+		_exit_engineer()
+		_refresh()
+		return
+	# 1.15c：架桥掷一颗骰；成功则单位寄存成桥标，算子从盘面撤下。
+	var rb: Dictionary = state.build_bridge(uid, spans)
+	if not bool(rb.get("ok", false)):
+		_toast(_eng_reason(str(rb.get("reason", ""))))
+		_exit_engineer()
+		_refresh()
+		return
+	var built := bool(rb.get("built", false))
+	var lines: Array[String] = []
+	lines.append(state.unit_name(uid))
+	lines.append("架桥掷骰 %d → %s" % [int(rb.get("roll", 0)), "成功" if built else "失败"])
+	if built:
+		lines.append("桥已建成 → %s" % hx)
+	else:
+		lines.append("下个移动阶段可再试一次")
+	_show_result_card("架桥", lines, [int(rb.get("roll", 0))])
+	_exit_engineer()
+	_refresh()
+
+
+func _eng_reason(code: String) -> String:
+	match code:
+		"not_emplaced":
+			return "工兵要贴在这条边上，且本阶段还没动"
+		"not_sea_line":
+			return "这条边不是海线"
+		"work_exists":
+			return "这条边上已经有渡口或桥"
+		"not_engineer":
+			return "这枚算子不是造渡口的工兵"
+		"not_bridging_unit":
+			return "这枚算子不是桥接单位"
+		"no_ferry_rule", "no_bridge_rule":
+			return "本作没有这项工兵规则"
+		"already_tried":
+			return "这个移动阶段已经试过架桥"
+	return "不能在这里作业"
 
 
 func _resolve_overrun_target(hx: String) -> void:
@@ -4455,6 +4708,8 @@ func _show_barrage_card(target: String, results: Array) -> void:
 
 
 func _end_mode() -> void:
+	if _eng_mode:
+		_end_engineer_silent()
 	mode = "normal"
 	_air_mode = false
 	_air_targets.clear()
@@ -5208,7 +5463,7 @@ func _assign_loss(uid: String) -> void:
 
 func _choice_secondary() -> void:
 	if _cstage == "assign":
-		_cancel_assign()
+		# S11：攻击已宣布，没有「取消」；这里只留一道守卫，防止别的入口误撤单。
 		return
 	if _cstage == "loss":
 		var retreat := int(_cd.get("%s_retreat" % _cprefix, 0))

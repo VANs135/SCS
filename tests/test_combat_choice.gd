@@ -116,6 +116,11 @@ func _run() -> void:
 	check("assign starts with every attacker", app._assign_ids.size(), attackers.size())
 	check("assign hides the stack panel", app.panel.visible, false)
 	check("assign shows the preview card", app.preview_card.visible, true)
+	# S11：点开目标格就等于宣布攻击，此后只能减单位，不能整单撤掉。
+	check("S11: a declared attack has no cancel button", app.choice_alt.visible, false)
+	app._choice_secondary()
+	check("S11: the secondary path cannot withdraw the attack", app._assign_target, target)
+	check("S11: the assign window stays open", app._cstage, "assign")
 	if attackers.size() > 1:
 		var base_atk := float(st.preview_combat(target, app._assign_ids).get("attack", 0.0))
 		app._assign_toggle(str(attackers[0]))
