@@ -175,6 +175,16 @@ func landing_no_move(_hex_features: Dictionary) -> bool:
 	return false
 
 
+## 1.15b: does the work let engineers create temporary ferries?
+func has_engineer_ferries() -> bool:
+	return false
+
+
+## 1.15c: die range for a Bridging unit to complete its bridge (empty = no such units).
+func bridge_build_rolls() -> Array:
+	return []
+
+
 func exploitation_allowed(_weather: String) -> bool:
 	return true
 

@@ -165,6 +165,10 @@ var bridge_catalog: Dictionary = {}       # id -> 目录条目
 ## 1.15d Arnhem 浮桥：盟军工兵到位后铺成，此后当 Full Hex Bridge 用。
 var pontoon_ready := false
 var pontoon_hex := ""
+## 1.15 工兵作业：临时渡口与桥接单位架起的桥。
+## 条目：{kind:"ferry"/"bridge", side, hex, spans:[[a,b],...], turn, unit}
+## `unit` 为桥侧翻面后寄存的单位状态（此时它不算单位、不占堆叠）。
+var engineer_works: Array = []
 
 
 func _init() -> void:
@@ -347,6 +351,7 @@ func _capture_state() -> Dictionary:
 		"bridges": bridges.duplicate(true),
 		"bridge_queue": bridge_queue.duplicate(),
 		"pontoon_ready": pontoon_ready,
+		"engineer_works": engineer_works.duplicate(true),
 	}
 
 
@@ -380,6 +385,7 @@ func _restore_state(snap: Dictionary) -> void:
 	bridges = (snap.get("bridges", bridges) as Array).duplicate(true)
 	bridge_queue = (snap.get("bridge_queue", bridge_queue) as Array).duplicate()
 	pontoon_ready = bool(snap.get("pontoon_ready", pontoon_ready))
+	engineer_works = (snap.get("engineer_works", engineer_works) as Array).duplicate(true)
 	if barrage != null:
 		barrage.restore(snap.get("barrage", {}))
 	_zoc_cache.clear()
@@ -422,9 +428,16 @@ func is_full_hex_water(hx: String) -> bool:
 
 
 ## 1.13：Full Hex Bridge 格（地形库标 Full Hex Bridge）；Arnhem 浮桥未建成前不算。
+## 1.15c：桥接单位跨一对相对海线架成的桥，把 Enclosed 格变成 Full Hex Bridge。
 func is_full_hex_bridge(hx: String) -> bool:
 	if pontoon_hex != "" and hx == pontoon_hex and not pontoon_ready:
 		return false
+	for w in engineer_works:
+		if str(w.get("kind", "")) != "bridge":
+			continue
+		var spans: Array = w.get("spans", [])
+		if spans.size() == 2 and str(spans[0][0]) == hx and str(spans[1][0]) == hx:
+			return true
 	return (hexes.get(hx, {}).get("terrains", []) as Array).has("Full Hex Bridge")
 
 
@@ -3038,6 +3051,17 @@ func step_cost(uid: String, from_hx: String, to_hx: String) -> float:
 		if int(ferry_crossings.get(unit_side(uid), 0)) >= _ferry_capacity():
 			return INF
 		return 0.0
+	# 1.15b/c：工兵渡口（只有本方能用）与桥接单位架成的桥（双方都能走）。
+	var ew := engineer_work_for(from_hx, to_hx)
+	if not ew.is_empty():
+		if str(ew.get("kind", "")) == "ferry":
+			if unit_side(uid) != str(ew.get("side", "")):
+				return INF
+			if phase == Phase.EXPLOITATION:
+				return INF
+			if int(ferry_crossings.get(unit_side(uid), 0)) >= _ferry_capacity():
+				return INF
+		return 0.0
 	if bridge_blocks_move(from_hx, to_hx):
 		return INF
 	var terrain_cost := terrain_mp_for(uid, to_hx)
@@ -3208,7 +3232,11 @@ func _walk_field(uid: String) -> Dictionary:
 				prev[nb] = cur_hex
 				# A Ferry crossing ends movement: the far bank is reachable,
 				# but no hex beyond it may be added to this range.
-				if not edge_kind(cur_hex, nb).to_lower().contains("ferry") \
+				var ends_here := edge_kind(cur_hex, nb).to_lower().contains("ferry")
+				var ew_edge := engineer_work_for(cur_hex, nb)
+				if not ew_edge.is_empty() and str(ew_edge.get("kind", "")) == "ferry":
+					ends_here = true
+				if not ends_here \
 						and not (road_march and _hex_next_to_sea_bridge(nb)):
 					_heap_push(open, [nc, nb])
 	# 1.13：Enclosed 格只能当过路格，不能作为落点（抹掉终点，路径本身仍可穿过）。
@@ -3328,6 +3356,9 @@ func move_unit(uid: String, to_hx: String, dist: Dictionary = {}, field: Diction
 	var st = unit_state[uid]
 	var cost: float = reach[to_hx]
 	var crossed_ferry := edge_kind(str(st["hex"]), to_hx).to_lower().contains("ferry")
+	var ew_move := engineer_work_for(str(st["hex"]), to_hx)
+	if not ew_move.is_empty() and str(ew_move.get("kind", "")) == "ferry":
+		crossed_ferry = true
 	if crossed_ferry:
 		var fs := unit_side(uid)
 		ferry_crossings[fs] = int(ferry_crossings.get(fs, 0)) + 1
@@ -4094,7 +4125,7 @@ func retreat_next_hexes(uid: String, from_hx: String) -> Array:
 		if edge_cost(cur, nb) >= INF:
 			continue
 		# 1.14：渡口不能用来执行战果表上的撤退。
-		if edge_kind(cur, nb).to_lower().contains("ferry"):
+		if _is_ferry_crossing(cur, nb):
 			continue
 		if HexGridScript.distance(nb, from_hx) <= HexGridScript.distance(cur, from_hx):
 			continue
@@ -4189,7 +4220,7 @@ func _retreat_one(uid: String, from_hx: String, steps: int, hits = null, dest: S
 			if is_enclosed_hex(nb):
 				continue
 			# 1.14：撤退不能借渡口过河。
-			if edge_kind(cur, nb).to_lower().contains("ferry"):
+			if _is_ferry_crossing(cur, nb):
 				continue
 			if HexGridScript.distance(nb, combat_origin) <= HexGridScript.distance(cur, combat_origin):
 				continue
@@ -4752,6 +4783,7 @@ func _prepare_bridges() -> void:
 	bridge_queue.clear()
 	bridge_catalog.clear()
 	bridge_data = {}
+	engineer_works.clear()
 	pontoon_ready = false
 	pontoon_hex = ""
 	if profile == null:
@@ -4844,6 +4876,205 @@ func bridge_blocks_move(a: String, c: String) -> bool:
 		if bool(b.get("fullHex", false)) and (str(b["hex"]) == a or str(b["hex"]) == c):
 			return true
 	return false
+
+
+# ---------------------------------------------------------------- 1.15 工兵
+func _caps_of(uid: String) -> Array:
+	var c = unit_def(uid).get("capabilities", [])
+	return c if c is Array else []
+
+
+func is_bridge_engineer(uid: String) -> bool:
+	var c := _caps_of(uid)
+	return c.has("engineer_emplace") or c.has("pioneer_as_engineer")
+
+
+func is_bridging_unit(uid: String) -> bool:
+	return _caps_of(uid).has("bridging_unit")
+
+
+func _span_ends(spans: Array) -> Array:
+	var out: Array = []
+	for sp in spans:
+		for x in sp:
+			if not out.has(str(x)):
+				out.append(str(x))
+	return out
+
+
+## 1.15a：工兵/桥接单位须在移动阶段、贴在该格边的一端、本阶段尚未移动且未 DG。
+func emplace_ok(uid: String, spans: Array) -> bool:
+	if phase != Phase.MOVEMENT or unit_side(uid) != active_side:
+		return false
+	if not is_alive(uid) or spans.is_empty():
+		return false
+	var st: Dictionary = unit_state.get(uid, {})
+	if st.is_empty():
+		return false
+	if bool(st.get("dg", false)):
+		return false  # 1.7：DG 不能执行工兵作业
+	if bool(st.get("moved", false)) or float(st.get("mp_spent", 0.0)) > 0.01:
+		return false
+	return _span_ends(spans).has(str(st.get("hex", "")))
+
+
+## 1.15b/c：单条海线格边，或穿过一个格的一对相对海线。
+func _spans_are_sea_lines(spans: Array) -> bool:
+	if spans.size() < 1 or spans.size() > 2:
+		return false
+	for sp in spans:
+		if not str(edge_kind(str(sp[0]), str(sp[1]))).to_lower().contains("sea_line"):
+			return false
+	if spans.size() == 2:
+		var h := str(spans[0][0])
+		if str(spans[1][0]) != h:
+			return false
+		var d0 := str((_dir_of.get(h, {}) as Dictionary).get(str(spans[0][1]), ""))
+		var d1 := str((_dir_of.get(h, {}) as Dictionary).get(str(spans[1][1]), ""))
+		if d0 == "" or str(HexGridScript.OPPOSITE.get(d0, "")) != d1:
+			return false
+	return true
+
+
+## 该格边上的工兵作业（渡口或桥）。
+func engineer_work_for(a: String, b: String) -> Dictionary:
+	for w in engineer_works:
+		for sp in w.get("spans", []):
+			if (str(sp[0]) == a and str(sp[1]) == b) or (str(sp[0]) == b and str(sp[1]) == a):
+				return w
+	return {}
+
+
+func engineer_work_index(a: String, b: String) -> int:
+	for i in engineer_works.size():
+		var w: Dictionary = engineer_works[i]
+		for sp in w.get("spans", []):
+			if (str(sp[0]) == a and str(sp[1]) == b) or (str(sp[0]) == b and str(sp[1]) == a):
+				return i
+	return -1
+
+
+## 1.15b：工兵造临时渡口；只有本方单位能用。
+func create_ferry(uid: String, spans: Array) -> Dictionary:
+	if not is_bridge_engineer(uid) or is_bridging_unit(uid):
+		return {"ok": false, "reason": "not_engineer"}
+	if profile == null or not profile.has_engineer_ferries():
+		return {"ok": false, "reason": "no_ferry_rule"}
+	if not emplace_ok(uid, spans):
+		return {"ok": false, "reason": "not_emplaced"}
+	if not _spans_are_sea_lines(spans):
+		return {"ok": false, "reason": "not_sea_line"}
+	for sp in spans:
+		if not engineer_work_for(str(sp[0]), str(sp[1])).is_empty():
+			return {"ok": false, "reason": "work_exists"}
+	push_undo("工兵渡口")
+	var anchor := str(spans[0][0])
+	engineer_works.append({
+		"kind": "ferry", "side": unit_side(uid), "hex": anchor,
+		"spans": spans.duplicate(true), "turn": turn, "uid": uid, "unit": {},
+	})
+	_log("1.15b：%s 在 %s 造渡口。" % [unit_name(uid), anchor])
+	state_revision += 1
+	return {"ok": true, "work": engineer_works[-1]}
+
+
+## 1.15b：撤渡口——工兵落回任一侧岸，本阶段不能再动。
+func take_down_ferry(index: int, bank: String) -> bool:
+	if index < 0 or index >= engineer_works.size():
+		return false
+	var w: Dictionary = engineer_works[index]
+	if str(w.get("kind", "")) != "ferry":
+		return false
+	if phase != Phase.MOVEMENT or active_side != str(w.get("side", "")):
+		return false
+	var ends := _span_ends(w.get("spans", []))
+	if not ends.has(bank):
+		return false
+	var uid := str(w.get("uid", ""))
+	if uid == "" or not unit_state.has(uid):
+		return false
+	push_undo("撤渡口")
+	engineer_works.remove_at(index)
+	var st: Dictionary = unit_state[uid]
+	st["hex"] = bank
+	st["mp_spent"] = effective_ma(uid)
+	st["moved"] = true
+	state_revision += 1
+	return true
+
+
+## 1.15c：桥接单位架桥。成功翻桥面，单位寄存为桥标（不占堆叠）。
+func build_bridge(uid: String, spans: Array) -> Dictionary:
+	if not is_bridging_unit(uid):
+		return {"ok": false, "reason": "not_bridging_unit"}
+	if profile == null or profile.bridge_build_rolls().is_empty():
+		return {"ok": false, "reason": "no_bridge_rule"}
+	if not emplace_ok(uid, spans):
+		return {"ok": false, "reason": "not_emplaced"}
+	if not _spans_are_sea_lines(spans):
+		return {"ok": false, "reason": "not_sea_line"}
+	for sp in spans:
+		if not engineer_work_for(str(sp[0]), str(sp[1])).is_empty():
+			return {"ok": false, "reason": "work_exists"}
+	if int(unit_state[uid].get("bridge_try_turn", -1)) == turn:
+		return {"ok": false, "reason": "already_tried"}
+	push_undo("架桥 %s" % unit_name(uid))
+	unit_state[uid]["bridge_try_turn"] = turn
+	var roll := roll_d6()
+	var rolls := profile.bridge_build_rolls()
+	var ok := roll >= int(rolls[0]) and roll <= int(rolls[-1])
+	if not ok:
+		_log("1.15c：%s 架桥掷 %d，失败，下个移动阶段可再试。" % [unit_name(uid), roll])
+		state_revision += 1
+		return {"ok": true, "built": false, "roll": roll}
+	var st: Dictionary = unit_state[uid].duplicate(true)
+	unit_state.erase(uid)
+	invalidate_zoc()
+	engineer_works.append({
+		"kind": "bridge", "side": "", "hex": str(spans[0][0]),
+		"spans": spans.duplicate(true), "turn": turn, "uid": uid, "unit": st,
+	})
+	_log("1.15c：%s 架桥掷 %d，成功，桥已建成。" % [unit_name(uid), roll])
+	state_revision += 1
+	return {"ok": true, "built": true, "roll": roll}
+
+
+## 1.15c：把桥翻回桥接单位，落在任一岸，之后可正常移动。
+func flip_back_bridge(index: int, bank: String) -> bool:
+	if index < 0 or index >= engineer_works.size():
+		return false
+	var w: Dictionary = engineer_works[index]
+	if str(w.get("kind", "")) != "bridge":
+		return false
+	if phase != Phase.MOVEMENT or active_side != "allied":
+		return false
+	if int(w.get("turn", turn)) >= turn:
+		return false
+	if not _span_ends(w.get("spans", [])).has(bank):
+		return false
+	var st: Dictionary = (w.get("unit", {}) as Dictionary).duplicate(true)
+	if st.is_empty():
+		return false
+	var uid := str(w.get("uid", ""))
+	if uid == "":
+		return false
+	push_undo("翻回桥接单位")
+	st["hex"] = bank
+	st["mp_spent"] = 0.0
+	st["moved"] = false
+	unit_state[uid] = st
+	engineer_works.remove_at(index)
+	invalidate_zoc()
+	state_revision += 1
+	return true
+
+
+## 该格边是否是渡口（含工兵造的临时渡口）。1.14：撤退不能借渡口过河。
+func _is_ferry_crossing(a: String, b: String) -> bool:
+	if edge_kind(a, b).to_lower().contains("ferry"):
+		return true
+	var w := engineer_work_for(a, b)
+	return not w.is_empty() and str(w.get("kind", "")) == "ferry"
 
 
 ## 3.2 的触发：盟军以常规移动 / 扩张移动 / 战后推进进入桥端格的那一刻，

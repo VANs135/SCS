@@ -927,6 +927,16 @@ func landing_no_move(hex_features: Dictionary) -> bool:
 	return (hex_features.get("terrains", []) as Array).has("Polder")
 
 
+## INS 1.15b：工兵可以在海线上造临时渡口（只有本方能用）。
+func has_engineer_ferries() -> bool:
+	return true
+
+
+## INS 1.15c：桥接单位掷 4-6 成桥（1-3 下个移动阶段再试）。
+func bridge_build_rolls() -> Array:
+	return rules.profile_data.get("engineers", {}).get("bridgeSuccessRolls", [4, 6])
+
+
 ## INS-1.5: overstack at end of movement is destroyed; after a retreat it is DG.
 ## These are work special rules, not SCS 1.8 defaults.
 func overstack_effect(context: String) -> String:
