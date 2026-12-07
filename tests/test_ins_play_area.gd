@@ -92,6 +92,16 @@ func _run() -> void:
 	check("5.10 C.48.18 在外（17 以西）", s10.profile.in_play_area("C.48.18"), false)
 	check("5.10 D.48.30 在内", s10.profile.in_play_area("D.48.30"), true)
 
+	# 5.10 的官方初设 B43.33 Huissen Flak 落在范围外一格。原文就是这么写的，
+	# 该单位 movement=0（Na）、no_move_no_zoc，摆着不动也走不动，所以按原文保留：
+	# 能正常摆盘、能被打，只是自己出不了这格（目标格在界内时判定照常放行）。
+	check("5.10 B43.33 在范围外（原文如此）", s10.profile.in_play_area("B.43.33"), false)
+	check("5.10 INS-0010 摆盘", str(s10.unit_state.get("INS-0010", {}).get("hex", "")), "B.43.33")
+	check("5.10 INS-0010 存活", s10.is_alive("INS-0010"), true)
+	check("5.10 INS-0010 无移动力", int(s10.unit_def("INS-0010").get("movement", -1)), 0)
+	check("5.10 从 B43.33 进界内不被范围拦",
+		s10.profile.move_block_reason(s10, "INS-0010", "B.42.33"), "")
+
 	# 5.11：Map E hexrow ≥ 36，C/D 图 hexrow ≤ 31，D 图 west of 18 = row ≥ 18
 	var s11 = _load("5.11")
 	check("5.11 E_Top.36 在内（边界含）", s11.profile.in_play_area("E_Top.36.20"), true)
