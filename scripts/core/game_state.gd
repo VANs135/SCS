@@ -4720,8 +4720,13 @@ func offmap_fire(uid: String, target_hx: String) -> Dictionary:
 	return offmap.fire(self, uid, target_hx)
 
 
+func offmap_hexrow_of(hx: String) -> int:
+	return offmap.hexrow_of(hx) if offmap != null else -1
+
+
+## 旧名保留：返回值就是 hex id 第一段（规则书的 hexrow），不是第二段的 row。
 func offmap_row_of(hx: String) -> int:
-	return offmap.row_of(hx) if offmap != null else -1
+	return offmap_hexrow_of(hx)
 
 
 func offmap_units_for_target(hx: String, side: String) -> Array:

@@ -116,7 +116,10 @@ func find(uid: String) -> Dictionary:
 	return {}
 
 
-func row_of(hx: String) -> int:
+## 规则书的 "hexrow" 就是 hex id 的第一段（印刷编号前两位）。
+## 5.12 原文 "Off the South edge of Map E ("0" hexrow, any hex)" 说明 Map E 的
+## 0 号 hexrow 在图的南边缘、图外；这一段递增方向为北（地图横向印，右=北）。
+func hexrow_of(hx: String) -> int:
 	var parts := hx.split(".")
 	if parts.size() < 2:
 		return -1
@@ -125,7 +128,7 @@ func row_of(hx: String) -> int:
 	return int(parts[1])
 
 
-## 2.5 的射程口径：Map E 上 hexrow ≤ range 的格子都在射程内。
+## 2.5 的射程口径：Map E 上 hexrow ≤ range 的格子都在射程内（炮在南边图外）。
 func in_range(state, u: Dictionary, hx: String) -> bool:
 	if not state.hexes.has(hx):
 		return false
@@ -133,11 +136,12 @@ func in_range(state, u: Dictionary, hx: String) -> bool:
 	if region == "any":
 		return true
 	if region == "a_south_51":
-		return hx.begins_with("A.") and row_of(hx) >= 51
+		# 5.9：「any hex south of A51.XX inclusive」→ A 图 hexrow ≤ 51。
+		return hx.begins_with("A.") and hexrow_of(hx) <= 51
 	var sheet := hx.split(".")[0]
 	if sheet != "E_Top" and sheet != "E_Bot":
 		return false
-	var row := row_of(hx)
+	var row := hexrow_of(hx)
 	return row >= 1 and row <= int(u.get("range", 0))
 
 

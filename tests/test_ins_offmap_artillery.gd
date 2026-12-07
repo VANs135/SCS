@@ -77,7 +77,7 @@ func _run() -> void:
 	for hx in t1:
 		check("目标都在 Map E 且 ≤20 行 " + str(hx),
 			(str(hx).begins_with("E_Top.") or str(hx).begins_with("E_Bot."))
-			and s.offmap.row_of(str(hx)) <= 20, true)
+			and s.offmap.hexrow_of(str(hx)) <= 20, true)
 
 	# 第 3 回合起：无观察员打不了，有观察员才能打
 	s.turn = 3
@@ -128,15 +128,17 @@ func _run() -> void:
 	_barrage_phase(s5)
 	check("5.5 第 9 回合可用", s5.offmap.is_available(s5, g5), true)
 
-	# 5.9：只打 A51.xx 以南
+	# 5.9：只打 A51.xx 以南（hexrow ≤ 51，A 图 col 1..62）
 	var s9 := GameState.new()
 	check("5.9 loads", s9.load_work("it-never-snows", "5.9"), true)
 	var u9 = s9.offmap.find("INS-0464")
 	check("5.9 口径=A51 以南", str(u9.get("region", "")), "a_south_51")
-	check("5.9 A.51.10 可打", s9.offmap.in_range(s9, u9, "A.51.10"), true)
-	check("5.9 A.50.10 不可打", s9.offmap.in_range(s9, u9, "A.50.10"), false)
-	check("5.9 A.59.10 可打", s9.offmap.in_range(s9, u9, "A.59.10"), true)
-	check("5.9 B.51.10 不可打", s9.offmap.in_range(s9, u9, "B.51.10"), false)
+	check("5.9 A.51.10 可打（含边界）", s9.offmap.in_range(s9, u9, "A.51.10"), true)
+	check("5.9 A.50.10 可打（南侧）", s9.offmap.in_range(s9, u9, "A.50.10"), true)
+	check("5.9 A.1.10 可打（南缘）", s9.offmap.in_range(s9, u9, "A.1.10"), true)
+	check("5.9 A.52.10 不可打（北侧）", s9.offmap.in_range(s9, u9, "A.52.10"), false)
+	check("5.9 A.59.10 不可打", s9.offmap.in_range(s9, u9, "A.59.10"), false)
+	check("5.9 B.51.10 不可打（非 A 图）", s9.offmap.in_range(s9, u9, "B.51.10"), false)
 
 	# 没有池的作品不装模块，UI 也就不出入口
 	var s3 := GameState.new()
