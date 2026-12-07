@@ -41,6 +41,17 @@ func _run() -> void:
 	check("5.1 XXX 军无限", s1.ammo_points("AMMO-XXX-UNLIM"), -1)
 	check("5.1 允许弹药空投", s1.profile.airdrop_ammo_allowed(), true)
 
+	# 波兰旅没炮兵：它的 DZ 上不能投弹药（1.8b 只补给有空投炮兵的三个空降师）。
+	var pol_m: Dictionary = s1.dz_marker("POL")
+	if not pol_m.is_empty() and str(pol_m.get("hex", "")) == "":
+		pol_m["hex"] = str(pol_m.get("historicalHex", ""))
+	var gl0: int = s1.airdrop_available_points("glider")
+	var pol: Dictionary = s1.airdrop_ammo_point("glider", "POL")
+	check("波兰 DZ 拒绝弹药点", bool(pol.get("ok", true)), false)
+	check("拒绝理由点到波兰旅",
+		str(pol.get("reason", "")).contains("波兰旅没有炮兵"), true)
+	check("拒绝不扣滑翔点", s1.airdrop_available_points("glider"), gl0)
+
 	# 弹药随黄色炮兵落地（INS-0608 = 1AL Arty 1Abn，走 1ABN 池）
 	var art := "INS-0608"
 	check("该单位是要弹药的黄色炮兵", bool(s1.unit_def(art).get("ammo_required", false)), true)
@@ -81,6 +92,8 @@ func _run() -> void:
 	check("5.6 没有 XXX 军池", s6.ammo.has("AMMO-XXX-UNLIM"), false)
 	check("5.6 空降师归到单池",
 		s6.profile.ammo_pool_for_division("1st British Airborne Division"), "AMMO-ALLIED")
+	check("5.6 波兰旅也不并进单池",
+		s6.profile.ammo_pool_for_division("1st Polish Airborne Brigade"), "")
 	s6.turn = 2
 	s6.ammo_replenish_turn = 1
 	s6.profile.on_turn_begin(s6)

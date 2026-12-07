@@ -954,6 +954,16 @@ func _air_tab_label(div: String) -> String:
 	return div
 
 
+## 这一行落点所属编成有没有弹药池（波兰旅没炮兵、没弹药标记，池为空）。
+func _air_row_has_ammo_pool(row: Dictionary) -> bool:
+	if state.profile == null or not state.profile.has_method("ammo_pool_for_division"):
+		return true
+	var div := str(row.get("div", ""))
+	if div == "":
+		div = _air_tab
+	return str(state.profile.ammo_pool_for_division(div)) != ""
+
+
 ## 按空降师归并名册行（行的落点可能是规划 DZ，也可能是增援表指定的历史落点）。
 func _air_groups() -> Array:
 	var out: Array = []
@@ -1100,9 +1110,11 @@ func _refresh_air_window() -> void:
 		head.add_theme_color_override("font_color", Color(0.95, 0.80, 0.45))
 		row_head.add_child(head)
 		# 2.1g：滑翔 LZ/DZ 上可以把这枚滑翔点换成一点弹药，不再落一架滑翔机。
-		# 剧本明写「不用弹药空投」时（5.5/5.6）不给这个口子。
+		# 剧本明写「不用弹药空投」时（5.5/5.6）不给这个口子；没有弹药池的编成
+		# （波兰旅：没炮兵、没标记）也不给。
 		if str(row.get("kind", "")) == "LZ/DZ" \
 				and state.airdrop_available_points("glider") > 0 \
+				and _air_row_has_ammo_pool(row) \
 				and (state.profile == null
 					or not state.profile.has_method("airdrop_ammo_allowed")
 					or state.profile.airdrop_ammo_allowed()):

@@ -1020,12 +1020,13 @@ func air_drop_ammo_scatter(state, dz_hex: String, dir_roll: int, distance: int) 
 ## 一个空降师一池（1 空降师 / 82 / 101），互不共用；5.6 这类剧本把盟军收成一个池。
 ## 波兰旅没有炮兵也没有弹药标记，所以不给池（空投到它头上的弹药点没有去处）。
 func ammo_pool_for_division(division: String) -> String:
+	# 波兰旅没炮兵也没弹药标记，任何剧本口径下都不归池（5.6 合并盟军池也不收）。
+	if division.contains("Polish"):
+		return ""
 	var a = scenario.get("ammo", {}) if scenario is Dictionary else {}
 	if a is Dictionary and str(a.get("alliedModel", "")) == "single_allied_pool":
 		if not division.contains("XXX"):
 			return "AMMO-ALLIED"
-	if division.contains("Polish"):
-		return ""
 	if division.contains("1st British Airborne"):
 		return "AMMO-1ABN"
 	if division.contains("82nd US Airborne"):

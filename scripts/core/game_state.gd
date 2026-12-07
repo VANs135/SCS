@@ -1839,8 +1839,6 @@ func airdrop_ammo_point(kind: String, marker_id: String, dir_roll: int = 0,
 		return {"ok": false, "reason": "该作不支持弹药点"}
 	if profile.has_method("airdrop_ammo_allowed") and not bool(profile.airdrop_ammo_allowed()):
 		return {"ok": false, "reason": "本剧本不用弹药空投"}
-	if airdrop_available_points(kind) <= 0:
-		return {"ok": false, "reason": "本回合点数已用完"}
 	var dz_hex := ""
 	var dz_div := ""
 	var dz_kind := ""
@@ -1852,9 +1850,15 @@ func airdrop_ammo_point(kind: String, marker_id: String, dir_roll: int = 0,
 			break
 	if dz_hex == "" or not hexes.has(dz_hex):
 		return {"ok": false, "reason": "该 DZ/LZ 还没标定"}
+	# 1.8b：弹药点只补给有空投炮兵的三个空降师。波兰旅没有炮兵、没有弹药标记，
+	# 它的 DZ 上不给投弹药（投出去也没有池子收）。
+	if profile.ammo_pool_for_division(dz_div) == "":
+		return {"ok": false, "reason": "%s没有炮兵，不能在这里空投弹药" % _side_division_label(dz_div)}
 	# 2.1f：弹药点只能投在本师那个滑翔 DZ/LZ 上（师直属单位用的那一个）。
 	if dz_kind != "LZ/DZ":
 		return {"ok": false, "reason": "弹药点只能投在本师的滑翔 DZ/LZ"}
+	if airdrop_available_points(kind) <= 0:
+		return {"ok": false, "reason": "本回合点数已用完"}
 	var dir := dir_roll if dir_roll > 0 else rng.randi_range(1, 6)
 	var da := dist_a if dist_a > 0 else rng.randi_range(1, 6)
 	var db := dist_b if dist_b > 0 else rng.randi_range(1, 6)
@@ -1868,12 +1872,14 @@ func airdrop_ammo_point(kind: String, marker_id: String, dir_roll: int = 0,
 		"dir_roll": dir, "dist_roll": distance, "marker": marker_id,
 		"lost": false, "pool": "", "reason": "", "total": 0,
 	}
+	var near_div := ""
 	if bool(sc.get("off_map", false)):
 		res["lost"] = true
 		res["reason"] = "散落出图"
 	else:
 		var mine := _nearest_side_distance(landing, "allied")
 		var foe := _nearest_side_distance(landing, "german")
+		near_div = str(mine.get("division", ""))
 		var to_friend := int(mine.get("dist", 999999))
 		var to_enemy := int(foe.get("dist", 999999))
 		if to_friend >= 999999 and to_enemy >= 999999:
@@ -1888,12 +1894,15 @@ func airdrop_ammo_point(kind: String, marker_id: String, dir_roll: int = 0,
 				res["lost"] = true
 				res["reason"] = "等距掷币判给敌方"
 			else:
-				res["pool"] = profile.ammo_pool_for_division(str(mine.get("division", "")))
+				res["pool"] = profile.ammo_pool_for_division(near_div)
 		else:
-			res["pool"] = profile.ammo_pool_for_division(str(mine.get("division", "")))
+			res["pool"] = profile.ammo_pool_for_division(near_div)
 	if not bool(res["lost"]) and str(res["pool"]) == "":
 		res["lost"] = true
-		res["reason"] = "最近友军不属任何有空投补给的师"
+		if near_div != "":
+			res["reason"] = "最近的友军是%s，没有炮兵，弹药点作废" % _side_division_label(near_div)
+		else:
+			res["reason"] = "最近友军不属任何有空投补给的师"
 	if not air_no_points:
 		air_spent[kind] = int(air_spent.get(kind, 0)) + 1
 	if not bool(res["lost"]):
@@ -4834,6 +4843,18 @@ func consume_ammo(uid: String) -> bool:
 		return false
 	ammo[pool] = left - 1
 	return true
+
+
+## 师/旅名给提示语用（弹药点、空投提示）。
+func _side_division_label(division: String) -> String:
+	match division:
+		"1st British Airborne Division": return "1 空降师"
+		"82nd US Airborne Division": return "82 空降师"
+		"101st US Airborne Division": return "101 空降师"
+		"1st Polish Airborne Brigade": return "波兰旅"
+	if division == "":
+		return "该编成"
+	return division
 
 
 ## Top-bar readout: German one pool; Allied three division pools (XXX is ∞).

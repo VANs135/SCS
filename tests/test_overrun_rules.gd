@@ -57,8 +57,12 @@ func _init() -> void:
 	check("target eligible", targets.has(target), true)
 	var detail := s.resolve_overrun(mover, target)
 	check("overrun resolved", bool(detail.get("ok", false)), true)
-	check("movement ends after overrun", s.unit_state[mover]["mp_spent"], s.effective_ma(mover))
-	if s.hex_units(target).is_empty():
+	if s.is_alive(mover):
+		check("movement ends after overrun", s.unit_state[mover]["mp_spent"], s.effective_ma(mover))
+	else:
+		# 突袭有骰：这个设置下突袭方有小概率被打掉，此时移动点数无意义。
+		print("SKIP  movement ends after overrun（该单位在突袭中被打掉）")
+	if s.hex_units(target).is_empty() and s.is_alive(mover):
 		check("moved into emptied target", s.unit_state[mover]["hex"], target)
 	# 10.0 非 overrun：谁进由玩家在推进窗里点的那一枚决定；一枚都不点就是不推进。
 	var s2 := GameState.new()
