@@ -180,6 +180,21 @@ func _init() -> void:
 		check("series has no stacking default", series.has("stacking_default"), false)
 		check("series has no DG effects", series.get("effects", {}).has("dg"), false)
 
+	# 结构层：core 不得直接装载某个作品的模块，也不得写死作品编成名。
+	var core_text := FileAccess.get_file_as_string("res://scripts/core/game_state.gd")
+	var app_text := FileAccess.get_file_as_string("res://scripts/app.gd")
+	check("core does not preload ins module", core_text.contains("res://scripts/works/ins/"), false)
+	check("core does not preload rostov module", core_text.contains("res://scripts/works/rostov/"), false)
+	check("core has no INS division names", core_text.contains("1st British Airborne Division"), false)
+	check("core has no INS ammo pools", core_text.contains("AMMO-1ABN"), false)
+	check("app has no INS division names", app_text.contains("1st British Airborne Division"), false)
+	check("base has no ammo pools", base.ammo_pools("allied"), [])
+	check("base has no airdrop module", base.make_airdrop(null), null)
+	check("base has no bridge module", base.make_bridges(null), null)
+	check("base has no offmap module", base.make_offmap(null), null)
+	check("base has no division label", base.division_label("x"), "")
+	check("base has no division order", base.division_order(), [])
+
 	if fails == 0:
 		print("ALL 通规/专规 BOUNDARY TESTS PASS")
 		quit(0)

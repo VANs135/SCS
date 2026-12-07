@@ -603,3 +603,34 @@ func air_strike_interrupt() -> bool:
 ## "any entry area of that side".
 func reconstruction_areas(_side: String) -> Array:
 	return []
+
+
+## 2.1-2.4 空降 / DZ-LZ / 投送点：作品自己返回流程对象；没有空降的作品返回 null。
+## 状态容器仍在 GameState，流程与判定不留在 core。
+func make_airdrop(_state):
+	return null
+
+
+## 1.15 / 3.2 桥标记：作品自己返回桥流程对象；没有桥标记的作品返回 null。
+func make_bridges(_state):
+	return null
+
+
+## 2.5 离图炮兵：作品自己返回炮台池对象；没有离图炮的作品返回 null。
+func make_offmap(_state):
+	return null
+
+
+## 空降编成的显示名：返回空串表示"按原名显示"。
+func division_label(_division: String) -> String:
+	return ""
+
+
+## 空降名册的编成顺序：返回空数组表示"不排序"。
+func division_order() -> Array:
+	return []
+
+
+## 1.8b 弹药池：作品给池名与显示顺序；core 只做点数记账。空数表示该方没有弹药池。
+func ammo_pools(_side: String) -> Array:
+	return []

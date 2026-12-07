@@ -17,8 +17,6 @@ const HexGridScript = preload("res://scripts/core/hexgrid.gd")
 const WorkRegistryScript = preload("res://scripts/core/work_registry.gd")
 const SeriesRulesScript = preload("res://scripts/core/series_rules.gd")
 const BarrageSystemScript = preload("res://scripts/works/barrage_system.gd")
-## INS-2.5 离图炮兵；只有声明了 off_map_artillery 的作品才会被装载。
-const OffMapArtilleryScript = preload("res://scripts/works/ins/offmap_artillery.gd")
 const INF := 1.0e9
 const DEFAULT_STACK_LIMIT := 0
 
@@ -82,6 +80,8 @@ var _dir_of: Dictionary = {}          # hex -> {neighbour: direction}
 
 var barrage = null                  # WorkBarrageSystem; work special rules
 var offmap = null                   # InsOffMapArtillery; 2.5 的离图炮兵池（可为空）
+var airdrop_mod = null              # 2.1-2.4 空降流程；作品层给，core 只做代理
+var bridges_mod = null              # 1.15 / 3.2 桥标记与架桥；作品层给
 var overrun_targets: Dictionary = {}  # hex -> true this phase
 var overrun_stacks: Dictionary = {}   # stack key -> true this phase
 ## SCS 7.2d：每方战斗阶段每格只被攻击一次。记在格上而不是守军身上 ——
@@ -547,12 +547,8 @@ func _reset_to_scenario() -> void:
 	if barrage == null:
 		barrage = BarrageSystemScript.new()
 	barrage.reset_scenario(self)
-	# 2.5 的炮台池跟剧本走：没有池的作品 offmap 保持 null，调用点一律先判空。
-	offmap = null
-	if profile != null and profile.has_method("off_map_artillery") \
-			and not (profile.off_map_artillery() as Array).is_empty():
-		offmap = OffMapArtilleryScript.new()
-		offmap.setup(self)
+	# 2.5 的炮台池跟剧本走：由作品层给对象；没有池的作品返回 null，调用点一律先判空。
+	offmap = profile.make_offmap(self) if profile != null else null
 	overrun_targets.clear()
 	overrun_stacks.clear()
 	defended_hexes.clear()
@@ -1228,811 +1224,215 @@ func _entered_for(side: String) -> Dictionary:
 
 
 # ---------------------------------------------------------------- 2.1 air drop
-## 读 `airdrop.json`。只有声明了 mode 的剧本才有 DZ/空降阶段；其余本保持原样。
 func _prepare_airdrop() -> void:
-	airdrop = {}
-	dz_markers.clear()
-	dz_active = false
-	dz_side = ""
-	dz_mode = ""
-	dz_selected = ""
-	drop_selected = ""
-	air_done = {}
-	released_divisions.clear()
-	pilots_released.clear()
-	dz_setup_hold = false
-	dz_choice = ""
-	air_no_points = false
-	air_schedule.clear()
-	air_points = {"airDrop": 0, "glider": 0}
-	air_spent = {"airDrop": 0, "glider": 0}
-	air_glider_pending = {}
-	if profile == null:
-		return
-	var path := str(profile.data_dir) + "airdrop.json"
-	if not FileAccess.file_exists(path):
-		return
-	var data = _read_json(path)
-	if not data is Dictionary:
-		return
-	var sid := str(scenario.get("scenarioId", ""))
-	var entry = (data.get("scenarios", {}) as Dictionary).get(sid, null)
-	if not entry is Dictionary:
-		return
-	airdrop = entry
-	var catalog: Dictionary = data.get("markers", {})
-	var mdir := str(data.get("markerDir", "res://assets/markers/ins/"))
-	for mid in entry.get("markers", []):
-		var src = catalog.get(str(mid), null)
-		if not src is Dictionary:
-			continue
-		var hist := str(src.get("historicalHex", ""))
-		if hist != "":
-			hist = profile.normalize_hex(hist, hexes)
-		var alts: Array = []
-		for alt in src.get("historicalAlt", []):
-			var a := profile.normalize_hex(str(alt), hexes)
-			if a != "" and hexes.has(a):
-				alts.append(a)
-		var img := str(src.get("image", ""))
-		dz_markers.append({
-			"id": str(mid),
-			"name": str(src.get("name", "")),
-			"nameZh": str(src.get("nameZh", "")),
-			"kind": str(src.get("kind", "DZ")),
-			"division": str(src.get("division", "")),
-			"match": (src.get("match", []) as Array).duplicate(),
-			"historicalHex": hist if hexes.has(hist) else "",
-			"historicalAlt": alts,
-			"image": mdir + img if img != "" else "",
-			"hex": "",
-		})
-	air_no_points = not bool(entry.get("points", true))
-	var mode := str(entry.get("mode", "none"))
-	if mode == "historical":
-		dz_mode = "historical"
-		dz_place_historical()
-		_build_air_schedule()
-		_log("DZ/LZ：本剧本不做 2.1b 标定，按历史格放 %d 个标记；无空投点，空降按增援表抵达。"
-			% dz_placed_count())
-	elif mode == "choice":
-		dz_mode = "choice"
-		dz_choice = ""
-		dz_active = true
-		dz_side = "allied" if profile.side_ids().has("allied") else str(profile.default_side())
-		_log("空降：%s 需选择 1) 自由初设或 2) 历史初设。" % side_name(dz_side))
-	elif mode == "planned":
-		dz_mode = "planned"
-		dz_active = true
-		dz_side = "allied" if profile.side_ids().has("allied") else str(profile.default_side())
-		_log("初设：2.1b 先由%s标定 DZ/LZ 标记，%d 个标记待定。" % [
-			side_name(dz_side), dz_markers.size()])
+	airdrop_mod = profile.make_airdrop(self) if profile != null else null
+	if airdrop_mod != null:
+		airdrop_mod._prepare_airdrop()
 
 
-## 5.9/5.10/5.11 二选一。free = 2.1b 自由标定；historical = 按历史格 + 免点数。
 func dz_choose(kind: String) -> bool:
-	if dz_mode != "choice" or dz_choice != "":
+	if airdrop_mod == null:
 		return false
-	if kind != "free" and kind != "historical":
-		return false
-	dz_choice = kind
-	if kind == "historical":
-		dz_place_historical()
-		_build_air_schedule()
-		air_no_points = true
-		_log("空降初设：选历史方案，按历史格放 %d 个标记，无空投点。" % dz_placed_count())
-		dz_active = false
-		dz_selected = ""
-		_resume_after_dz()
-	else:
-		dz_mode = "planned"
-		_log("空降初设：选自由方案，先标定 %d 个 DZ/LZ。" % dz_markers.size())
-	return true
+	return airdrop_mod.dz_choose(kind)
 
 
-## points=false 的剧本：从增援表取「回合 + 抵达格 + 单位」。
-## 表中出现的历史落点（如 5.2 的 C58.05 / C20.25）也是空投点，照原样使用。
 func _build_air_schedule() -> void:
-	air_schedule.clear()
-	var first_turn := int(scenario.get("firstTurn", 1))
-	var table = (scenario.get("reinforcementTable", {}) as Dictionary).get("allies", [])
-	# 5.3/5.4/5.12 规则原文写「空降单位用 5.2 的」，本剧本的增援表里没有空降批次，
-	# 于是从 airdrop.json 的 scheduleFrom 指定的兄弟剧本借表。
-	if (table as Array).is_empty():
-		var from := str(airdrop.get("scheduleFrom", ""))
-		if from != "" and profile != null:
-			var sib_path := str(profile.data_dir) + "scenario_" + from.replace(".", "_") + ".json"
-			if FileAccess.file_exists(sib_path):
-				var sib = _read_json(sib_path)
-				if sib is Dictionary:
-					table = (sib.get("reinforcementTable", {}) as Dictionary).get("allies", [])
-	var covered := {}
-	# 落点格 -> 印表里最早提到它的回合：表里点名的组解析不出来时，用它决定补投回合，
-	# 免得把本该后几回合才到的算子一股脑堆到剧本首回合。
-	var marker_first_turn := {}
-	for row in table:
-		if not row is Dictionary:
-			continue
-		var hx := _schedule_hex(str(row.get("entry_area", "")))
-		if hx == "":
-			continue
-		var t := int(row.get("turn", 1))
-		if not marker_first_turn.has(hx) or t < int(marker_first_turn[hx]):
-			marker_first_turn[hx] = t
-		for group in row.get("groups", []):
-			if not group is Dictionary:
-				continue
-			var got := 0
-			for ref in group.get("unit_refs", []):
-				if not ref is Dictionary:
-					continue
-				if str(ref.get("status", "ok")) != "ok":
-					continue
-				var uid := str(ref.get("ref", ""))
-				if uid == "" or not unit_defs.has(uid) or covered.has(uid):
-					continue
-				covered[uid] = true
-				got += 1
-				# 开局之前的那一批已经落地（其单位要么在图上、要么没赶上），不再补投。
-				if t < first_turn:
-					continue
-				air_schedule.append({"turn": t, "hex": hx, "uid": uid})
-			# 像「4 CW Para Bde (all)」这种组，解析不出具体算子：按这一批的落点所属
-			# DZ 把还没排上的算子补进来，保证每个算子只出现一次，落点/回合仍跟印表走。
-			# 只对印着 (all) 的组这么做；印了具体小队名的组解析失败时不猜，留给下面的兜底。
-			var is_all := (group.get("units", []) as Array).has("all") \
-				or str(group.get("units_raw", "")).contains("(all)")
-			if got == 0 and is_all:
-				for uid2 in _airborne_at_marker(hx, covered):
-					covered[uid2] = true
-					if t < first_turn:
-						continue
-					air_schedule.append({"turn": t, "hex": hx, "uid": uid2})
-	# 增援表没列到的空降算子（表里点名到组、但解析不出算子）：按印表里该 DZ 落点
-	# 最早出现的回合抵达；表里根本没提这个落点时，才退回剧本首回合。
-	for uid in unit_defs:
-		if covered.has(uid):
-			continue
-		var am := str(unit_defs[uid].get("airborne_mode", ""))
-		if am != "parachute" and am != "airlanding":
-			continue
-		var m := airdrop_marker_for(str(uid))
-		if m.is_empty():
-			continue
-		var hx2 := str(m.get("hex", ""))
-		if hx2 == "":
-			hx2 = str(m.get("historicalHex", ""))
-		if hx2 == "":
-			continue
-		var t2 := int(marker_first_turn.get(hx2, first_turn))
-		air_schedule.append({"turn": t2, "hex": hx2, "uid": str(uid)})
-	air_schedule.sort_custom(func(a, b):
-		if int(a.get("turn", 1)) != int(b.get("turn", 1)):
-			return int(a.get("turn", 1)) < int(b.get("turn", 1))
-		return str(a.get("hex", "")) < str(b.get("hex", "")))
+	if airdrop_mod != null:
+		airdrop_mod._build_air_schedule()
 
 
-## 「（all）」批次展开：落到哪一格，就把该格 DZ 标记名下、还没排上的空降算子都算进去。
-## 印表用的是「4 CW Para Bde (all)」这种写法，而 units.json 只到师一级编成，
-## 靠 DZ 归属比靠编成名更靠得住。
 func _airborne_at_marker(hx: String, covered: Dictionary) -> Array:
-	var out: Array = []
-	var ids: Array = []
-	for m in dz_markers:
-		var mhx := str(m.get("hex", ""))
-		if mhx == "":
-			mhx = str(m.get("historicalHex", ""))
-		if mhx == hx:
-			ids.append(str(m.get("id", "")))
-	if ids.is_empty():
-		return out
-	for uid in unit_defs:
-		if covered.has(uid):
-			continue
-		var am := str(unit_defs[uid].get("airborne_mode", ""))
-		if am != "parachute" and am != "airlanding":
-			continue
-		var m := airdrop_marker_for(str(uid))
-		if m.is_empty():
-			continue
-		if ids.has(str(m.get("id", ""))):
-			out.append(str(uid))
-	return out
+	if airdrop_mod == null:
+		return []
+	return airdrop_mod._airborne_at_marker(hx, covered)
 
 
 func _schedule_hex(raw: String) -> String:
-	if raw == "" or raw == "Off-Map" or raw == "Withdraw":
+	if airdrop_mod == null:
 		return ""
-	if profile == null:
-		return ""
-	var hx := profile.normalize_hex(raw, hexes)
-	if hx != "" and hexes.has(hx):
-		return hx
-	var first := raw.split(" or ")[0].strip_edges()
-	hx = profile.normalize_hex(first, hexes)
-	if hx != "" and hexes.has(hx):
-		return hx
-	return ""
+	return airdrop_mod._schedule_hex(raw)
 
 
 func dz_marker(id: String) -> Dictionary:
-	for m in dz_markers:
-		if str(m.get("id", "")) == id:
-			return m
-	return {}
+	if airdrop_mod == null:
+		return {}
+	return airdrop_mod.dz_marker(id)
 
 
 func dz_placed_count() -> int:
-	var n := 0
-	for m in dz_markers:
-		if str(m.get("hex", "")) != "":
-			n += 1
-	return n
+	if airdrop_mod == null:
+		return 0
+	return airdrop_mod.dz_placed_count()
 
 
 func dz_ready() -> bool:
-	if dz_markers.is_empty():
+	if airdrop_mod == null:
 		return false
-	for m in dz_markers:
-		if str(m.get("hex", "")) == "":
-			return false
-	return true
+	return airdrop_mod.dz_ready()
 
 
 func dz_select(id: String) -> bool:
-	if not dz_active:
+	if airdrop_mod == null:
 		return false
-	if dz_marker(id).is_empty():
-		return false
-	dz_selected = id
-	return true
+	return airdrop_mod.dz_select(id)
 
 
-## 2.1b 两条约束：同师标记都在任一共同格 20 格内；任意两个标记不同格、不相邻。
 func dz_place(id: String, hx: String) -> Dictionary:
-	if not dz_active:
-		return {"ok": false, "reason": "当前不是 DZ 标定阶段"}
-	var marker := dz_marker(id)
-	if marker.is_empty():
-		return {"ok": false, "reason": "未知标记"}
-	if str(marker.get("hex", "")) != "":
-		return {"ok": false, "reason": "该标记已标定"}
-	if profile != null:
-		hx = profile.normalize_hex(hx, hexes)
-	if not hexes.has(hx):
-		return {"ok": false, "reason": "格号不在图内"}
-	var same_div: Array = [hx]
-	for m in dz_markers:
-		if str(m.get("id", "")) == id:
-			continue
-		var mhx := str(m.get("hex", ""))
-		if mhx == "":
-			continue
-		if mhx == hx:
-			return {"ok": false, "reason": "该格已有其它 DZ 标记"}
-		if HexGridScript.neighbors(mhx).has(hx):
-			return {"ok": false, "reason": "DZ 标记不能相邻"}
-		if str(m.get("division", "")) == str(marker.get("division", "")):
-			same_div.append(mhx)
-	if same_div.size() > 1:
-		var fits := false
-		for center in same_div:
-			var all_in := true
-			for other in same_div:
-				if HexGridScript.distance(str(center), str(other)) > 20:
-					all_in = false
-					break
-			if all_in:
-				fits = true
-				break
-		if not fits:
-			return {"ok": false, "reason": "同师 DZ 必须都在任一共同格 20 格内"}
-	marker["hex"] = hx
-	_log("DZ 标定：%s（%s）→ %s。" % [str(marker.get("nameZh", marker.get("name", ""))),
-		str(marker.get("kind", "DZ")), hx])
-	return {"ok": true, "hex": hx}
+	if airdrop_mod == null:
+		return {}
+	return airdrop_mod.dz_place(id, hx)
 
 
 func dz_place_historical() -> int:
-	var n := 0
-	for m in dz_markers:
-		var hx := str(m.get("historicalHex", ""))
-		if hx == "" and not (m.get("historicalAlt", []) as Array).is_empty():
-			hx = str((m.get("historicalAlt", []) as Array)[0])
-		if hx == "" or not hexes.has(hx):
-			continue
-		m["hex"] = hx
-		n += 1
-	if n > 0:
-		_log("DZ 标定：按历史格放置 %d 个标记。" % n)
-	return n
+	if airdrop_mod == null:
+		return 0
+	return airdrop_mod.dz_place_historical()
 
 
 func dz_confirm() -> bool:
-	if not dz_active:
+	if airdrop_mod == null:
 		return false
-	if dz_mode == "choice":
-		return false
-	if not dz_ready():
-		return false
-	dz_active = false
-	dz_selected = ""
-	_resume_after_dz()
-	return true
+	return airdrop_mod.dz_confirm()
 
 
-## DZ 阶段收尾：先回到被挂起的初设，再开局或跳到下一个阶段。
 func _resume_after_dz() -> void:
-	if dz_setup_hold:
-		setup_active = true
-		for s in _setup_side_order():
-			if not _setup_groups_for_side(str(s)).is_empty():
-				setup_side = str(s)
-				break
-		_setup_select_next()
-		_log("DZ/LZ 标定完成，进入%s初设。" % side_name(setup_side))
-	else:
-		_begin_turn()
-		_auto_skip_reinforcement()
+	if airdrop_mod != null:
+		airdrop_mod._resume_after_dz()
 
 
 func airdrop_enabled() -> bool:
-	return not dz_markers.is_empty()
+	if airdrop_mod == null:
+		return false
+	return airdrop_mod.airdrop_enabled()
 
 
-## 本回合是否真的有算子要投（免点数剧本在增援表没列到的回合就没活干）。
 func airdrop_has_work() -> bool:
-	return airdrop_enabled() and not airdrop_roster().is_empty()
+	if airdrop_mod == null:
+		return false
+	return airdrop_mod.airdrop_has_work()
 
 
-## 2.1a: 每个团/旅一个 DZ，师滑翔/直属一个 LZ/DZ。按单位名后缀归到标记。
 func airdrop_marker_for(uid: String) -> Dictionary:
-	if not unit_defs.has(uid):
+	if airdrop_mod == null:
 		return {}
-	var d: Dictionary = unit_defs[uid]
-	var div := str(d.get("division", ""))
-	var name := str(d.get("name", ""))
-	for m in dz_markers:
-		if str(m.get("division", "")) != div:
-			continue
-		var hits: Array = m.get("match", [])
-		if hits.is_empty():
-			continue
-		for tok in hits:
-			if name.contains(str(tok)):
-				return m
-	for m in dz_markers:
-		if str(m.get("division", "")) == div \
-				and (m.get("match", []) as Array).is_empty():
-			return m
-	return {}
+	return airdrop_mod.airdrop_marker_for(uid)
 
 
 func airdrop_roster() -> Array:
-	var out: Array = []
-	if not airdrop_enabled():
-		return out
-	if air_no_points:
-		for row in air_schedule:
-			var uid := str(row.get("uid", ""))
-			if int(row.get("turn", 1)) > turn:
-				continue
-			if uid == "" or unit_state.has(uid) or air_done.has(uid):
-				continue
-			var hx := str(row.get("hex", ""))
-			if hx == "" or not hexes.has(hx):
-				continue
-			var m2 := airdrop_marker_for(uid)
-			out.append({"uid": uid, "marker": str(m2.get("id", "")),
-				"hex": hx, "turn": int(row.get("turn", 1))})
-		return out
-	for uid in unit_defs:
-		var d: Dictionary = unit_defs[uid]
-		var mode := str(d.get("airborne_mode", ""))
-		if mode != "parachute" and mode != "airlanding":
-			continue
-		# 2.1h：Pilot 不花点数，随滑翔点自动到场，不进点名册。
-		if (d.get("capabilities", []) as Array).has("pilot_free_arrival"):
-			continue
-		if unit_state.has(uid) or air_done.has(uid):
-			continue
-		var m := airdrop_marker_for(str(uid))
-		if m.is_empty():
-			continue
-		out.append({"uid": str(uid), "marker": str(m.get("id", "")),
-			"hex": str(m.get("hex", ""))})
-	return out
+	if airdrop_mod == null:
+		return []
+	return airdrop_mod.airdrop_roster()
 
 
-## 名册按「抵达格」分行，同一格一排算子；UI 再按师分选项卡。
 func airdrop_rows() -> Array:
-	var rows: Array = []
-	var index := {}
-	for row in airdrop_roster():
-		var hx := str(row.get("hex", ""))
-		if not index.has(hx):
-			var uid := str(row.get("uid", ""))
-			var m := airdrop_marker_for(uid)
-			index[hx] = rows.size()
-			rows.append({
-				"hex": hx,
-				"div": str(unit_defs.get(uid, {}).get("division", "")),
-				"marker": str(row.get("marker", "")),
-				"kind": str(m.get("kind", "DZ")) if str(m.get("hex", "")) == hx else "DZ",
-				"units": [],
-			})
-		(rows[int(index[hx])]["units"] as Array).append(str(row.get("uid", "")))
-	return rows
+	if airdrop_mod == null:
+		return []
+	return airdrop_mod.airdrop_rows()
 
 
 func airdrop_units(marker_id: String) -> Array:
-	var out: Array = []
-	for row in airdrop_roster():
-		if str(row.get("marker", "")) == marker_id:
-			out.append(str(row.get("uid", "")))
-	return out
+	if airdrop_mod == null:
+		return []
+	return airdrop_mod.airdrop_units(marker_id)
 
 
-## 空投放点：有点数的剧本用标定/规划的 DZ；免点数的剧本用增援表指定的格。
 func airdrop_hex_for(uid: String) -> String:
-	if air_no_points:
-		for row in air_schedule:
-			if str(row.get("uid", "")) == uid:
-				return str(row.get("hex", ""))
+	if airdrop_mod == null:
 		return ""
-	return str(airdrop_marker_for(uid).get("hex", ""))
+	return airdrop_mod.airdrop_hex_for(uid)
 
 
 func airdrop_is_glider(uid: String) -> bool:
-	return str(unit_defs.get(uid, {}).get("airborne_mode", "")) == "airlanding"
+	if airdrop_mod == null:
+		return false
+	return airdrop_mod.airdrop_is_glider(uid)
 
 
 func airdrop_available_points(kind: String) -> int:
-	return maxi(0, int(air_points.get(kind, 0)) - int(air_spent.get(kind, 0)))
+	if airdrop_mod == null:
+		return 0
+	return airdrop_mod.airdrop_available_points(kind)
 
 
-## 2.1c: 一个点落一个算子；滑翔机算子只能花滑翔点。
-## 免点数剧本（5.2/5.3/5.4/5.12）：单位按增援表抵达，不花点。
 func airdrop_can_drop(uid: String) -> Dictionary:
-	if not airdrop_enabled():
-		return {"ok": false, "reason": "该剧本没有空降规则"}
-	if not air_glider_pending.is_empty():
-		return {"ok": false, "reason": "先给滑翔机选定落点"}
-	if not unit_defs.has(uid):
-		return {"ok": false, "reason": "未知单位"}
-	if unit_state.has(uid):
-		return {"ok": false, "reason": "该单位已在图上"}
-	var m := airdrop_marker_for(uid)
-	if m.is_empty() and not air_no_points:
-		return {"ok": false, "reason": "该单位没有对应 DZ"}
-	var hx := airdrop_hex_for(uid)
-	if hx == "":
-		return {"ok": false, "reason": "所属 DZ 尚未标定" if not air_no_points else "本回合该单位还不该到场"}
-	var glider := airdrop_is_glider(uid)
-	if air_no_points:
-		return {"ok": true, "glider": glider, "marker": str(m.get("id", "")), "hex": hx}
-	var kind := "glider" if glider else "airDrop"
-	if airdrop_available_points(kind) <= 0:
-		return {"ok": false, "reason": "本回合%s点已用完" % ("滑翔" if glider else "空投")}
-	return {"ok": true, "glider": glider, "marker": str(m.get("id", "")), "hex": hx}
+	if airdrop_mod == null:
+		return {}
+	return airdrop_mod.airdrop_can_drop(uid)
 
 
 func airdrop_select(uid: String) -> bool:
-	var can := airdrop_can_drop(uid)
-	if not bool(can.get("ok", false)):
+	if airdrop_mod == null:
 		return false
-	drop_selected = uid
-	return true
+	return airdrop_mod.airdrop_select(uid)
 
 
-## 2.1d: 先放到 DZ，再掷方向/距离/损失。返回骰点与落点，UI 负责动画。
-## 滑翔机可以（不是必须）从散落格再挪一格：不给 adjust_hex 时先挂起，等玩家点格；
-## 给了 adjust_hex 就一次落完（点散落格本身 = 不修正）。
 func airdrop_drop(uid: String, dir_roll: int = 0, dist_roll: int = 0,
 		loss_roll: int = 0, adjust_hex: String = "") -> Dictionary:
-	var can := airdrop_can_drop(uid)
-	if not bool(can.get("ok", false)):
-		return {"ok": false, "reason": str(can.get("reason", "不能空降"))}
-	var m := airdrop_marker_for(uid)
-	var dir := dir_roll if dir_roll > 0 else rng.randi_range(1, 6)
-	var dist := dist_roll if dist_roll > 0 else rng.randi_range(1, 6)
-	var loss := loss_roll if loss_roll > 0 else rng.randi_range(1, 6)
-	var glider := bool(can.get("glider", false))
-	var dz_hex := str(can.get("hex", ""))
-	if glider and adjust_hex == "":
-		var hold := _air_hold_glider(uid, dz_hex, dir, dist, loss, str(m.get("id", "")))
-		if not hold.is_empty():
-			return hold
-	return _air_drop_finish(uid, dz_hex, dir, dist, loss, glider,
-		adjust_hex, str(m.get("id", "")))
+	if airdrop_mod == null:
+		return {}
+	return airdrop_mod.airdrop_drop(uid, dir_roll, dist_roll, loss_roll, adjust_hex)
 
 
-## 掷骰后先不落子：把散落格与「散落格 + 六邻格」交给 UI 高亮，等玩家选。
-## 出图的散落没有修正余地（规则：散出地图边即消灭），此时照旧直接结算。
 func _air_hold_glider(uid: String, dz_hex: String, dir: int, dist: int,
 		loss: int, marker: String) -> Dictionary:
-	var sc := airdrop_scatter_hex(dz_hex, dir, dist)
-	if not bool(sc.get("ok", false)):
+	if airdrop_mod == null:
 		return {}
-	if bool(sc.get("off_map", false)):
-		return {}
-	var hx := str(sc.get("landing", ""))
-	if hx == "":
-		return {}
-	var opts: Array = [hx]
-	for nb in HexGridScript.neighbors(hx):
-		if hexes.has(nb):
-			opts.append(nb)
-	air_glider_pending = {
-		"uid": uid, "dir": dir, "dist": dist, "loss": loss,
-		"dz": dz_hex, "hex": hx, "options": opts, "marker": marker,
-	}
-	drop_selected = ""
-	_log("空降 %s：%s %d 格落到 %s，滑翔机可修正一格。" % [
-		unit_name(uid), str(sc.get("direction", "")), int(sc.get("steps", 0)), hx])
-	return {
-		"ok": true, "pending": true, "glider": true, "marker": marker,
-		"hex": hx, "options": opts, "dir_roll": dir, "dist_roll": dist,
-		"loss_roll": loss, "steps": int(sc.get("steps", 0)),
-		"direction": str(sc.get("direction", "")),
-	}
+	return airdrop_mod._air_hold_glider(uid, dz_hex, dir, dist, loss, marker)
 
 
-## 滑翔机定落点：hx 必须是散落格或它的相邻格；点散落格表示不修正。
 func airdrop_confirm_adjust(hx: String) -> Dictionary:
-	if air_glider_pending.is_empty():
-		return {"ok": false, "reason": "没有待定的滑翔机落点"}
-	var opts: Array = air_glider_pending.get("options", [])
-	if not opts.has(hx):
-		return {"ok": false, "reason": "只能落在散落格或其相邻格"}
-	var p := air_glider_pending
-	air_glider_pending = {}
-	return _air_drop_finish(str(p.get("uid", "")), str(p.get("dz", "")),
-		int(p.get("dir", 1)), int(p.get("dist", 1)), int(p.get("loss", 1)),
-		true, hx, str(p.get("marker", "")))
+	if airdrop_mod == null:
+		return {}
+	return airdrop_mod.airdrop_confirm_adjust(hx)
 
 
-## 落子 + 扣点 + 记名册，一次落完的公共尾巴。
 func _air_drop_finish(uid: String, dz_hex: String, dir: int, dist: int, loss: int,
 		glider: bool, adjust_hex: String, marker: String) -> Dictionary:
-	var res := resolve_air_drop(uid, dz_hex, dir, dist, loss, glider, "", adjust_hex)
-	if not bool(res.get("ok", false)):
-		return res
-	if not air_no_points:
-		var kind := "glider" if glider else "airDrop"
-		air_spent[kind] = int(air_spent.get(kind, 0)) + 1
-	air_done[uid] = true
-	drop_selected = ""
-	res["dir_roll"] = dir
-	res["dist_roll"] = dist
-	res["loss_roll"] = loss
-	res["glider"] = glider
-	res["marker"] = marker
-	if adjust_hex != "":
-		res["chosen"] = adjust_hex
-	# 2.1h：1ABN 第一次动用滑翔点时，Pilot 免费到场（作品层决定，未实现的国家无副作用）。
-	if glider and profile != null:
-		var extra := profile.on_glider_landed(self, marker)
-		if not extra.is_empty():
-			res["pilots"] = extra.get("pilots", [])
-			res["pilot_hex"] = extra.get("hex", "")
-	return res
+	if airdrop_mod == null:
+		return {}
+	return airdrop_mod._air_drop_finish(uid, dz_hex, dir, dist, loss, glider, adjust_hex, marker)
 
 
-## 散落格预览（UI 用）：只算落点，不落子。
 func airdrop_scatter_hex(dz_hex: String, dir_roll: int, dist_roll: int) -> Dictionary:
-	if profile == null or not profile.has_method("air_drop_scatter_hex"):
-		return {"ok": false}
-	return profile.air_drop_scatter_hex(self, dz_hex, dir_roll, dist_roll)
+	if airdrop_mod == null:
+		return {}
+	return airdrop_mod.airdrop_scatter_hex(dz_hex, dir_roll, dist_roll)
 
 
 func airdrop_pending() -> Dictionary:
-	return air_glider_pending
+	if airdrop_mod == null:
+		return {}
+	return airdrop_mod.airdrop_pending()
 
 
-## 2.1g：拿 1 个空投/滑翔点换 1 点炮兵弹药。距离掷 2d6 求和当格数（不是单位散落的
-## 「距离骰/2」），也不掷空投损失骰。落点按「正常移动能不能走到」比远近：
-## 友军更近 → 归该师的弹药池；敌军更近 → 丢；等距掷币。点数不论成败都扣。
 func airdrop_ammo_point(kind: String, marker_id: String, dir_roll: int = 0,
 		dist_a: int = 0, dist_b: int = 0) -> Dictionary:
-	if not airdrop_enabled():
-		return {"ok": false, "reason": "该剧本没有空降"}
-	if air_no_points:
-		return {"ok": false, "reason": "该剧本用固定空投表，没有点数"}
-	if kind != "airDrop" and kind != "glider":
-		return {"ok": false, "reason": "点数类型无效"}
-	if profile == null or not profile.has_method("air_drop_ammo_scatter"):
-		return {"ok": false, "reason": "该作不支持弹药点"}
-	if profile.has_method("airdrop_ammo_allowed") and not bool(profile.airdrop_ammo_allowed()):
-		return {"ok": false, "reason": "本剧本不用弹药空投"}
-	var dz_hex := ""
-	var dz_div := ""
-	var dz_kind := ""
-	for m in dz_markers:
-		if str(m.get("id", "")) == marker_id:
-			dz_hex = str(m.get("hex", ""))
-			dz_div = str(m.get("division", ""))
-			dz_kind = str(m.get("kind", ""))
-			break
-	if dz_hex == "" or not hexes.has(dz_hex):
-		return {"ok": false, "reason": "该 DZ/LZ 还没标定"}
-	# 1.8b：弹药点只补给有空投炮兵的三个空降师。波兰旅没有炮兵、没有弹药标记，
-	# 它的 DZ 上不给投弹药（投出去也没有池子收）。
-	if profile.ammo_pool_for_division(dz_div) == "":
-		return {"ok": false, "reason": "%s没有炮兵，不能在这里空投弹药" % _side_division_label(dz_div)}
-	# 2.1f：弹药点只能投在本师那个滑翔 DZ/LZ 上（师直属单位用的那一个）。
-	if dz_kind != "LZ/DZ":
-		return {"ok": false, "reason": "弹药点只能投在本师的滑翔 DZ/LZ"}
-	if airdrop_available_points(kind) <= 0:
-		return {"ok": false, "reason": "本回合点数已用完"}
-	var dir := dir_roll if dir_roll > 0 else rng.randi_range(1, 6)
-	var da := dist_a if dist_a > 0 else rng.randi_range(1, 6)
-	var db := dist_b if dist_b > 0 else rng.randi_range(1, 6)
-	var distance := da + db
-	var sc := profile.air_drop_ammo_scatter(self, dz_hex, dir, distance)
-	if not bool(sc.get("ok", false)):
-		return {"ok": false, "reason": str(sc.get("reason", "散落无效"))}
-	var landing := str(sc.get("landing", dz_hex))
-	var res := {
-		"ok": true, "landing": landing, "direction": str(sc.get("direction", "")),
-		"dir_roll": dir, "dist_roll": distance, "marker": marker_id,
-		"lost": false, "pool": "", "reason": "", "total": 0,
-	}
-	var near_div := ""
-	if bool(sc.get("off_map", false)):
-		res["lost"] = true
-		res["reason"] = "散落出图"
-	else:
-		var mine := _nearest_side_distance(landing, "allied")
-		var foe := _nearest_side_distance(landing, "german")
-		near_div = str(mine.get("division", ""))
-		var to_friend := int(mine.get("dist", 999999))
-		var to_enemy := int(foe.get("dist", 999999))
-		if to_friend >= 999999 and to_enemy >= 999999:
-			res["lost"] = true
-			res["reason"] = "附近没有能走到该格的单位"
-		elif to_enemy < to_friend:
-			res["lost"] = true
-			res["reason"] = "敌方更近"
-		elif to_friend == to_enemy:
-			# 规则：等距掷币决定归属。
-			if rng.randi_range(1, 2) == 2:
-				res["lost"] = true
-				res["reason"] = "等距掷币判给敌方"
-			else:
-				res["pool"] = profile.ammo_pool_for_division(near_div)
-		else:
-			res["pool"] = profile.ammo_pool_for_division(near_div)
-	if not bool(res["lost"]) and str(res["pool"]) == "":
-		res["lost"] = true
-		if near_div != "":
-			res["reason"] = "最近的友军是%s，没有炮兵，弹药点作废" % _side_division_label(near_div)
-		else:
-			res["reason"] = "最近友军不属任何有空投补给的师"
-	if not air_no_points:
-		air_spent[kind] = int(air_spent.get(kind, 0)) + 1
-	if not bool(res["lost"]):
-		var pool := str(res["pool"])
-		var cur := int(ammo.get(pool, 0))
-		if ammo.has(pool) and cur < 0:
-			pass  # 无限池不加数
-		else:
-			ammo[pool] = cur + 1
-		res["total"] = ammo_points(pool)
-	# 2.1h：1ABN 的滑翔点用在弹药点上，同样算「动用滑翔点」，Pilot 跟着到场。
-	if kind == "glider" and profile != null:
-		var extra := profile.on_glider_landed(self, marker_id)
-		if not extra.is_empty():
-			res["pilots"] = extra.get("pilots", [])
-	return res
+	if airdrop_mod == null:
+		return {}
+	return airdrop_mod.airdrop_ammo_point(kind, marker_id, dir_roll, dist_a, dist_b)
 
 
-## 2.1g 用：按「正常移动能不能走到」算到某方最近单位的格数。
-## 逐个候选单位跑一次逐格 BFS（用该单位自己的 step_cost），因此受该单位的地形
-## 禁入、Enclosed、单位类别限制；敌占格绕开。只算格数，不算 MP 消耗。
-## 返回 {dist, uid, division}；走不到给 999999。
 func _nearest_side_distance(hx: String, side: String) -> Dictionary:
-	var best := {"dist": 999999, "uid": "", "division": ""}
-	if not hexes.has(hx):
-		return best
-	var cands: Array = []
-	for uid in unit_state:
-		if not is_alive(uid) or unit_side(uid) != side:
-			continue
-		var uh := str(unit_state[uid].get("hex", ""))
-		if uh == "" or not hexes.has(uh):
-			continue
-		var d0 := int(HexGridScript.distance(uh, hx))
-		# 40 格是够用的上界（INS 图 62×36）：更远的单位不会影响「谁更近」，
-		# 逐单位 BFS 也不至于跑满全场。
-		if d0 < 40:
-			cands.append([d0, str(uid)])
-	cands.sort()
-	for pair in cands:
-		if int(pair[0]) >= int(best["dist"]):
-			break
-		var uid := str(pair[1])
-		var dd := _unit_hex_distance(uid, hx, int(best["dist"]))
-		if dd < int(best["dist"]):
-			best = {"dist": dd, "uid": uid,
-				"division": str(unit_def(uid).get("division", ""))}
-	return best
+	if airdrop_mod == null:
+		return {}
+	return airdrop_mod._nearest_side_distance(hx, side)
 
 
-## 单枚单位到目标格的格数（BFS，按该单位可走的格边）；走不到给 999999。
-## cutoff 只用来剪枝：比它远的距离没人关心。
 func _unit_hex_distance(uid: String, target_hx: String, cutoff: int) -> int:
-	var src := str(unit_state.get(uid, {}).get("hex", ""))
-	if src == "" or not hexes.has(src) or not hexes.has(target_hx):
-		return 999999
-	if src == target_hx:
+	if airdrop_mod == null:
 		return 0
-	var side := unit_side(uid)
-	var blocked := {}
-	for other in unit_state:
-		if not is_alive(other) or unit_side(other) == side:
-			continue
-		var oh := str(unit_state[other].get("hex", ""))
-		if oh != "":
-			blocked[oh] = true
-	var seen := {src: 0}
-	var queue: Array = [src]
-	while not queue.is_empty():
-		var cur := str(queue.pop_front())
-		var d := int(seen[cur])
-		if d + 1 >= cutoff:
-			continue
-		for nb in _nb_list.get(cur, []):
-			if seen.has(nb) or not hexes.has(nb):
-				continue
-			if not bool(hexes[nb].get("on_map", true)):
-				continue
-			if blocked.has(nb):
-				continue
-			if is_enclosed_hex(nb) and not is_dukw(uid):
-				continue
-			if step_cost(uid, cur, nb) >= INF:
-				continue
-			seen[nb] = d + 1
-			if nb == target_hx:
-				return d + 1
-			queue.append(nb)
-	return 999999
+	return airdrop_mod._unit_hex_distance(uid, target_hx, cutoff)
 
 
 func airdrop_points_text() -> String:
-	if not airdrop_enabled():
+	if airdrop_mod == null:
 		return ""
-	if air_no_points:
-		return ""
-	return "空投 %d/%d · 滑翔 %d/%d" % [
-		airdrop_available_points("airDrop"), int(air_points.get("airDrop", 0)),
-		airdrop_available_points("glider"), int(air_points.get("glider", 0))]
+	return airdrop_mod.airdrop_points_text()
 
 
 func _begin_air_drop() -> void:
-	if not airdrop_enabled():
-		return
-	drop_selected = ""
-	air_glider_pending = {}
-	if air_no_points:
-		air_points = {"airDrop": 0, "glider": 0}
-		air_spent = {"airDrop": 0, "glider": 0}
-		_log("空降：第 %d 回合按增援表抵达 %d 个单位（无空投点）。" % [
-			turn, airdrop_roster().size()])
-		return
-	var die := 0
-	if turn >= 4:
-		die = rng.randi_range(1, 6)
-	var rules = profile.get("rules") if profile != null else null
-	if rules == null:
-		return
-	var p: Dictionary = rules.air_drop_points(turn, turn % 2 == 1, die)
-	air_points = {"airDrop": int(p.get("airDrop", 0)), "glider": int(p.get("glider", 0))}
-	air_spent = {"airDrop": 0, "glider": 0}
-	_log("空投点：第 %d 回合 空投 %d / 滑翔 %d%s。" % [
-		turn, int(air_points["airDrop"]), int(air_points["glider"]),
-		"" if die == 0 else "（掷 %d）" % die])
+	if airdrop_mod != null:
+		airdrop_mod._begin_air_drop()
 
 
 ## Reinforcements are placed by the engine when the phase opens, so the phase
@@ -4897,56 +4297,39 @@ func consume_ammo(uid: String) -> bool:
 
 ## 师/旅名给提示语用（弹药点、空投提示）。
 func _side_division_label(division: String) -> String:
-	match division:
-		"1st British Airborne Division": return "1 空降师"
-		"82nd US Airborne Division": return "82 空降师"
-		"101st US Airborne Division": return "101 空降师"
-		"1st Polish Airborne Brigade": return "波兰旅"
+	if profile != null:
+		var lab := str(profile.division_label(division))
+		if lab != "":
+			return lab
 	if division == "":
 		return "该编成"
 	return division
 
 
-## Top-bar readout: German one pool; Allied three division pools (XXX is ∞).
+## Top-bar readout: 池名与顺序由作品给；core 只把点数读出来。
 func ammo_text(side: String) -> String:
-	if side == "german" and ammo.has("AMMO-GER"):
-		var g := ammo_points("AMMO-GER")
-		return "∞" if g < 0 else str(g)
-	if side == "allied":
-		var parts: Array = []
-		for pool in ["AMMO-ALLIED", "AMMO-1ABN", "AMMO-82", "AMMO-101", "AMMO-XXX-UNLIM"]:
-			if not ammo.has(pool):
-				continue
-			var n := ammo_points(pool)
-			parts.append("∞" if n < 0 else str(n))
-		return "/".join(parts) if not parts.is_empty() else "–"
-	return ""
+	if profile == null:
+		return ""
+	var pools: Array = profile.ammo_pools(side)
+	if pools.is_empty():
+		return ""
+	var parts: Array = []
+	for key in pools:
+		var pool := str(key)
+		if not ammo.has(pool):
+			continue
+		var n := ammo_points(pool)
+		parts.append("∞" if n < 0 else str(n))
+	return "/".join(parts) if not parts.is_empty() else "–"
 
 
 func resolve_air_drop(uid: String, dz_hex: String, dir_roll: int, dist_roll: int,
 		loss_roll: int, is_glider: bool = false, adjust_dir: String = "",
 		adjust_hex: String = "") -> Dictionary:
-	if profile == null:
+	if airdrop_mod == null:
 		return {"ok": false, "reason": "无空降规则"}
-	var result: Dictionary = profile.resolve_air_drop(self, uid, dz_hex, dir_roll,
-		dist_roll, loss_roll, is_glider, adjust_dir, adjust_hex)
-	if bool(result.get("ok", false)):
-		var landing := str(result.get("landing", ""))
-		if landing != "" and not bool(result.get("destroyed", false)) and is_alive(uid):
-			# 1.13：落进 Enclosed 格的空投单位一律消灭。
-			if is_enclosed_hex(landing):
-				eliminate_unit(uid)
-				result["destroyed"] = true
-				result["reason"] = "落在 Enclosed 格，单位消灭"
-				return result
-			# 1.12b(d)：本回合空投的单位道路行军最多 12 格。
-			unit_state[uid]["air_dropped_turn"] = turn
-			# 2.1e：落在 Polder 的单位当回合不能移动，也不能道路行军。
-			if profile != null and profile.landing_no_move({"terrains": terrain_names(landing)}, turn):
-				unit_state[uid]["no_move_turn"] = turn
-				result["landed_no_move"] = true
-			unit_air_dropped.emit(uid, landing)
-	return result
+	return airdrop_mod.resolve_air_drop(uid, dz_hex, dir_roll, dist_roll,
+		loss_roll, is_glider, adjust_dir, adjust_hex)
 
 
 # ---------------------------------------------------------------- supply / cleanup
@@ -5201,119 +4584,52 @@ func _roll_air_strikes(side: String) -> void:
 
 
 # ---------------------------------------------------------------- 3.2 桥梁
-## 桥目录与每本剧本的在场清单都在 bridges.json 里；剧本只决定“哪几座在场、
-## 哪几座已毁”，桥位与桥边一律以地图 hexsides 为准（路与水同边即桥）。
 func _prepare_bridges() -> void:
-	bridges.clear()
-	bridge_queue.clear()
-	bridge_catalog.clear()
-	bridge_data = {}
-	engineer_works.clear()
-	pontoon_ready = false
-	pontoon_hex = ""
-	if profile == null:
-		return
-	var path := str(profile.data_dir) + "bridges.json"
-	if not FileAccess.file_exists(path):
-		return
-	var bd = _read_json(path)
-	if bd == null or not (bd is Dictionary):
-		return
-	bridge_data = bd
-	for e in bd.get("catalog", []):
-		if e is Dictionary:
-			bridge_catalog[str(e.get("id", ""))] = e
-	var pon: Dictionary = bd.get("pontoon", {}) if bd.get("pontoon", {}) is Dictionary else {}
-	pontoon_hex = str(pon.get("hex", ""))
-	var sc: Dictionary = bd.get("scenarios", {}) if bd.get("scenarios", {}) is Dictionary else {}
-	var entry = sc.get(str(scenario.get("scenarioId", "")), {})
-	if not (entry is Dictionary):
-		entry = {}
-	for id in entry.get("prepared", []):
-		var b := _bridge_from_catalog(str(id), "prepared")
-		if not b.is_empty():
-			bridges.append(b)
-	for id in entry.get("blown", []):
-		var b := _bridge_from_catalog(str(id), "blown")
-		if not b.is_empty():
-			bridges.append(b)
+	bridges_mod = profile.make_bridges(self) if profile != null else null
+	if bridges_mod != null:
+		bridges_mod._prepare_bridges()
 
 
 func _bridge_from_catalog(id: String, status: String) -> Dictionary:
-	var e: Dictionary = bridge_catalog.get(id, {})
-	if e.is_empty():
+	if bridges_mod == null:
 		return {}
-	var rng_arr: Array = e.get("roll", [4, 6])
-	return {
-		"id": id,
-		"name": str(e.get("name", id)),
-		"hex": str(e.get("hex", "")),
-		"roll": [int(rng_arr[0]), int(rng_arr[-1])],
-		"image": str(e.get("image", "")),
-		"fullHex": bool(e.get("fullHex", false)),
-		"spans": (e.get("spans", []) as Array).duplicate(true),
-		"status": status,
-	}
+	return bridges_mod._bridge_from_catalog(id, status)
 
 
 func bridge_by_id(id: String) -> Dictionary:
-	for b in bridges:
-		if str(b.get("id", "")) == id:
-			return b
-	return {}
+	if bridges_mod == null:
+		return {}
+	return bridges_mod.bridge_by_id(id)
 
 
-## 印花格上的桥（一座格上只可能有一座）。
 func bridge_at_hex(hx: String) -> Dictionary:
-	for b in bridges:
-		if str(b.get("hex", "")) == hx:
-			return b
-	return {}
+	if bridges_mod == null:
+		return {}
+	return bridges_mod.bridge_at_hex(hx)
 
 
-## 桥的两端格：格边桥取每条 span 的两端，全格桥再加上桥格本身。
 func bridge_ends(b: Dictionary) -> Array:
-	var out: Array = []
-	for pair in b.get("spans", []):
-		for x in pair:
-			if not out.has(str(x)):
-				out.append(str(x))
-	var hx := str(b.get("hex", ""))
-	if hx != "" and not out.has(hx):
-		out.append(hx)
-	return out
+	if bridges_mod == null:
+		return []
+	return bridges_mod.bridge_ends(b)
 
 
 func _bridge_span_matches(b: Dictionary, a: String, c: String) -> bool:
-	for pair in b.get("spans", []):
-		if (str(pair[0]) == a and str(pair[1]) == c) or (str(pair[0]) == c and str(pair[1]) == a):
-			return true
-	return false
+	if bridges_mod == null:
+		return false
+	return bridges_mod._bridge_span_matches(b, a, c)
 
 
-## 桥毁之后既不能渡也不能穿越桥格；浮桥铺成后照常通行。
 func bridge_blocks_move(a: String, c: String) -> bool:
-	for b in bridges:
-		if str(b.get("status", "")) != "blown":
-			continue
-		if _bridge_span_matches(b, a, c):
-			return true
-		if bool(b.get("fullHex", false)) and (str(b["hex"]) == a or str(b["hex"]) == c):
-			return true
-	return false
+	if bridges_mod == null:
+		return false
+	return bridges_mod.bridge_blocks_move(a, c)
 
 
-## 1.8a / 1.12c / 1.16：还在 Prepared 面（未爆、未成桥）的桥跨的格边。
-## 补给的指定路线不能跨它，道路行军也不能穿它。
 func prepared_bridge_at_edge(a: String, c: String) -> bool:
-	for b in bridges:
-		if str(b.get("status", "")) != "prepared":
-			continue
-		if _bridge_span_matches(b, a, c):
-			return true
-		if bool(b.get("fullHex", false)) and (str(b["hex"]) == a or str(b["hex"]) == c):
-			return true
-	return false
+	if bridges_mod == null:
+		return false
+	return bridges_mod.prepared_bridge_at_edge(a, c)
 
 
 # ---------------------------------------------------------------- 1.15 工兵
@@ -5323,8 +4639,9 @@ func _caps_of(uid: String) -> Array:
 
 
 func is_bridge_engineer(uid: String) -> bool:
-	var c := _caps_of(uid)
-	return c.has("engineer_emplace") or c.has("pioneer_as_engineer")
+	if bridges_mod == null:
+		return false
+	return bridges_mod.is_bridge_engineer(uid)
 
 
 func is_bridging_unit(uid: String) -> bool:
@@ -5441,70 +4758,16 @@ func take_down_ferry(index: int, bank: String) -> bool:
 	return true
 
 
-## 1.15c：桥接单位架桥。成功翻桥面，单位寄存为桥标（不占堆叠）。
 func build_bridge(uid: String, spans: Array) -> Dictionary:
-	if not is_bridging_unit(uid):
-		return {"ok": false, "reason": "not_bridging_unit"}
-	if profile == null or profile.bridge_build_rolls().is_empty():
-		return {"ok": false, "reason": "no_bridge_rule"}
-	if not emplace_ok(uid, spans):
-		return {"ok": false, "reason": "not_emplaced"}
-	if not _spans_are_sea_lines(spans):
-		return {"ok": false, "reason": "not_sea_line"}
-	for sp in spans:
-		if not engineer_work_for(str(sp[0]), str(sp[1])).is_empty():
-			return {"ok": false, "reason": "work_exists"}
-	if int(unit_state[uid].get("bridge_try_turn", -1)) == turn:
-		return {"ok": false, "reason": "already_tried"}
-	push_undo("架桥 %s" % unit_name(uid))
-	unit_state[uid]["bridge_try_turn"] = turn
-	var roll := roll_d6()
-	var rolls := profile.bridge_build_rolls()
-	var ok := roll >= int(rolls[0]) and roll <= int(rolls[-1])
-	if not ok:
-		_log("1.15c：%s 架桥掷 %d，失败，下个移动阶段可再试。" % [unit_name(uid), roll])
-		state_revision += 1
-		return {"ok": true, "built": false, "roll": roll}
-	var st: Dictionary = unit_state[uid].duplicate(true)
-	unit_state.erase(uid)
-	invalidate_zoc()
-	engineer_works.append({
-		"kind": "bridge", "side": "", "hex": str(spans[0][0]),
-		"spans": spans.duplicate(true), "turn": turn, "uid": uid, "unit": st,
-	})
-	_log("1.15c：%s 架桥掷 %d，成功，桥已建成。" % [unit_name(uid), roll])
-	state_revision += 1
-	return {"ok": true, "built": true, "roll": roll}
+	if bridges_mod == null:
+		return {}
+	return bridges_mod.build_bridge(uid, spans)
 
 
-## 1.15c：把桥翻回桥接单位，落在任一岸，之后可正常移动。
 func flip_back_bridge(index: int, bank: String) -> bool:
-	if index < 0 or index >= engineer_works.size():
+	if bridges_mod == null:
 		return false
-	var w: Dictionary = engineer_works[index]
-	if str(w.get("kind", "")) != "bridge":
-		return false
-	if phase != Phase.MOVEMENT or active_side != "allied":
-		return false
-	if int(w.get("turn", turn)) >= turn:
-		return false
-	if not _span_ends(w.get("spans", [])).has(bank):
-		return false
-	var st: Dictionary = (w.get("unit", {}) as Dictionary).duplicate(true)
-	if st.is_empty():
-		return false
-	var uid := str(w.get("uid", ""))
-	if uid == "":
-		return false
-	push_undo("翻回桥接单位")
-	st["hex"] = bank
-	st["mp_spent"] = 0.0
-	st["moved"] = false
-	unit_state[uid] = st
-	engineer_works.remove_at(index)
-	invalidate_zoc()
-	state_revision += 1
-	return true
+	return bridges_mod.flip_back_bridge(index, bank)
 
 
 ## 该格边是否是渡口（含工兵造的临时渡口）。1.14：撤退不能借渡口过河。
@@ -5515,152 +4778,48 @@ func _is_ferry_crossing(a: String, b: String) -> bool:
 	return not w.is_empty() and str(w.get("kind", "")) == "ferry"
 
 
-## 3.2 的触发：盟军以常规移动 / 扩张移动 / 战后推进进入桥端格的那一刻，
-## 德军必须决定爆不爆。撤退与陆路行军不触发（本函数只被这三条路径调用）。
 func _bridge_note_enter(uid: String, hx: String) -> void:
-	if bridges.is_empty():
-		return
-	if unit_side(uid) != "allied":
-		return
-	if phase != Phase.MOVEMENT and phase != Phase.EXPLOITATION:
-		return
-	for b in bridges:
-		if str(b.get("status", "")) != "prepared":
-			continue
-		if not bridge_ends(b).has(hx):
-			continue
-		var id := str(b["id"])
-		if not bridge_queue.has(id):
-			bridge_queue.append(id)
-			_log("3.2：盟军进入 %s 端，%s（%s）需要德军决定是否爆破。" % [hx, b["name"], id])
-		state_revision += 1
+	if bridges_mod != null:
+		bridges_mod._bridge_note_enter(uid, hx)
 
 
-## 盟军移动阶段开始时，桥端已经有盟军，也要立刻问一次。
 func _bridge_scan_movement_start() -> void:
-	if active_side != "allied" or bridges.is_empty():
-		return
-	for b in bridges:
-		if str(b.get("status", "")) != "prepared":
-			continue
-		var occupied := ""
-		for end_hx in bridge_ends(b):
-			if not hex_units_side(str(end_hx), "allied").is_empty():
-				occupied = str(end_hx)
-				break
-		if occupied == "":
-			continue
-		var id := str(b["id"])
-		if not bridge_queue.has(id):
-			bridge_queue.append(id)
-			_log("3.2：盟军移动阶段开始时 %s 端已有盟军，%s（%s）需要德军决定。" % [occupied, b["name"], id])
-			state_revision += 1
+	if bridges_mod != null:
+		bridges_mod._bridge_scan_movement_start()
 
 
-## 当前要德军决断的那座桥；队列里已失效的（已爆/已移除）先剔掉。
 func bridge_pending() -> Dictionary:
-	while not bridge_queue.is_empty():
-		var b := bridge_by_id(str(bridge_queue[0]))
-		if b.is_empty() or str(b.get("status", "")) != "prepared":
-			bridge_queue.pop_front()
-			continue
-		return b
-	return {}
+	if bridges_mod == null:
+		return {}
+	return bridges_mod.bridge_pending()
 
 
 func bridge_pending_count() -> int:
-	var n := 0
-	for id in bridge_queue:
-		var b := bridge_by_id(str(id))
-		if not b.is_empty() and str(b.get("status", "")) == "prepared":
-			n += 1
-	return n
+	if bridges_mod == null:
+		return 0
+	return bridges_mod.bridge_pending_count()
 
 
-## 德军做决定：blow=true 掷 1 骰，落在计数器段内桥毁（翻 Blown 面），
-## 否则桥存留、标记移除；blow=false 直接移除标记。两种结果此后再不能爆。
 func resolve_bridge_decision(id: String, blow: bool) -> Dictionary:
-	var b := bridge_by_id(id)
-	if b.is_empty() or str(b.get("status", "")) != "prepared":
-		return {"ok": false, "reason": "no_bridge"}
-	bridge_queue.erase(id)
-	push_undo("爆桥 %s" % str(b["name"]))
-	if not blow:
-		b["status"] = "gone"
-		_log("3.2：德军不爆破 %s（%s），标记移除，此后再不能爆。" % [b["name"], b["hex"]])
-		state_revision += 1
-		return {"ok": true, "decision": "hold", "destroyed": false, "roll": 0, "bridge": b}
-	var roll := roll_d6()
-	var rng_arr: Array = b.get("roll", [4, 6])
-	var lo := int(rng_arr[0])
-	var hi := int(rng_arr[-1])
-	var hit := roll >= lo and roll <= hi
-	if not hit:
-		b["status"] = "gone"
-		_log("3.2：德军爆破 %s，掷 %d 不在 %d-%d 内，桥存留，标记移除。" % [b["name"], roll, lo, hi])
-		state_revision += 1
-		return {"ok": true, "decision": "blow", "destroyed": false, "roll": roll, "bridge": b}
-	b["status"] = "blown"
-	_log("3.2：德军爆破 %s，掷 %d 在 %d-%d 内，桥被炸毁。" % [b["name"], roll, lo, hi])
-	_resolve_blown_bridge(b)
-	state_revision += 1
-	return {"ok": true, "decision": "blow", "destroyed": true, "roll": roll, "bridge": b}
+	if bridges_mod == null:
+		return {}
+	return bridges_mod.resolve_bridge_decision(id, blow)
 
 
-## 桥毁当口：桥格上的盟军直接消灭，桥格上的德军退到桥的一端。
 func _resolve_blown_bridge(b: Dictionary) -> void:
-	var hx := str(b.get("hex", ""))
-	if hx == "" or not bool(b.get("fullHex", false)):
-		return
-	for uid in hex_units_side(hx, "allied"):
-		eliminate_unit(uid)
-		_log("3.2：桥上盟军 %s 随桥炸毁被消灭。" % unit_name(uid))
-	var ends := bridge_ends(b)
-	for uid in hex_units_side(hx, "german"):
-		var dest := ""
-		for end in ends:
-			if end == hx:
-				continue
-			if enemy_units_at(end, "german").is_empty() \
-					and stack_count(end, "german") < _stack_limit_at(end, "german"):
-				dest = str(end)
-				break
-		if dest == "":
-			for end in ends:
-				if end != hx:
-					dest = str(end)
-					break
-		if dest != "":
-			unit_state[uid]["hex"] = dest
-			_log("3.2：桥上德军 %s 退到 %s。" % [unit_name(uid), dest])
-	invalidate_zoc()
+	if bridges_mod != null:
+		bridges_mod._resolve_blown_bridge(b)
 
 
-## 1.15d：盟军工兵进入与 Arnhem 浮桥格相邻的公路格，即可把浮桥铺成。
 func _bridge_check_pontoon(uid: String, hx: String) -> void:
-	if pontoon_ready or pontoon_hex == "" or not hexes.has(pontoon_hex):
-		return
-	if unit_side(uid) != "allied":
-		return
-	var caps: Array = unit_def(uid).get("capabilities", [])
-	if not caps.has("pontoon_bridge_complete"):
-		return
-	if HexGridScript.distance(hx, pontoon_hex) != 1:
-		return
-	if not _bridge_end_has_road(hx):
-		return
-	pontoon_ready = true
-	_log("1.15d：%s 进入 %s，Arnhem 浮桥铺成（Pontoon Completed），此后按全格桥使用。" % [
-		unit_name(uid), hx])
-	state_revision += 1
+	if bridges_mod != null:
+		bridges_mod._bridge_check_pontoon(uid, hx)
 
 
 func _bridge_end_has_road(hx: String) -> bool:
-	var h: Dictionary = hexes.get(hx, {})
-	for tk in (h.get("hexsides", {}) as Dictionary).values():
-		if str(tk).contains("road") or str(tk).contains("railroad"):
-			return true
-	return false
+	if bridges_mod == null:
+		return false
+	return bridges_mod._bridge_end_has_road(hx)
 
 
 # ---------------------------------------------------------------- log

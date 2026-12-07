@@ -957,11 +957,10 @@ func _refresh_dz_window() -> void:
 
 
 func _air_tab_label(div: String) -> String:
-	match div:
-		"1st British Airborne Division": return "1 空降师"
-		"82nd US Airborne Division": return "82 空降师"
-		"101st US Airborne Division": return "101 空降师"
-		"1st Polish Airborne Brigade": return "波兰旅"
+	if state != null and state.profile != null:
+		var lab := str(state.profile.division_label(div))
+		if lab != "":
+			return lab
 	if div == "":
 		return "其它"
 	return div
@@ -988,12 +987,11 @@ func _air_groups() -> Array:
 			continue
 		index[div] = out.size()
 		out.append({"div": div, "label": _air_tab_label(div), "rows": [row]})
-	var order := {
-		"1st British Airborne Division": 0,
-		"82nd US Airborne Division": 1,
-		"101st US Airborne Division": 2,
-		"1st Polish Airborne Brigade": 3,
-	}
+	var order := {}
+	if state != null and state.profile != null:
+		var seq: Array = state.profile.division_order()
+		for i in range(seq.size()):
+			order[str(seq[i])] = i
 	out.sort_custom(func(a, b): return int(order.get(str(a.get("div", "")), 9)) \
 		< int(order.get(str(b.get("div", "")), 9)))
 	return out

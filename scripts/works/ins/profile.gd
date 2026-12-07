@@ -9,6 +9,9 @@ extends WorkProfile
 
 const WORK_ID := "it-never-snows"
 const RULES_SCRIPT = preload("res://scripts/works/ins/rules.gd")
+const AIRDROP_SCRIPT = preload("res://scripts/works/ins/airdrop.gd")
+const BRIDGE_SCRIPT = preload("res://scripts/works/ins/bridge.gd")
+const OFFMAP_SCRIPT = preload("res://scripts/works/ins/offmap_artillery.gd")
 const HexGridScript = preload("res://scripts/core/hexgrid.gd")
 ## 河道分岸数据：只存两河「北岸」的格 id，其余格（含水面）算南岸。
 const RIVER_REGIONS_FILE := "river_regions.json"
@@ -1522,3 +1525,51 @@ func turn_track() -> Dictionary:
 ## INS-1.7: the DG Removal phase removes DG; cleanup also clears as a fallback.
 func on_cleanup(state, side: String) -> void:
 	state.clear_dg(side)
+
+
+## INS 2.1-2.4：空降 / DZ-LZ / 投送点流程。
+func make_airdrop(state):
+	return AIRDROP_SCRIPT.new(state)
+
+
+## INS 1.15 / 3.2：桥标记与架桥流程。
+func make_bridges(state):
+	return BRIDGE_SCRIPT.new(state)
+
+
+## INS 2.5：离图炮兵池（没有声明 off_map_artillery 的剧本返回 null）。
+func make_offmap(state):
+	if off_map_artillery().is_empty():
+		return null
+	var m = OFFMAP_SCRIPT.new()
+	m.setup(state)
+	return m
+
+
+## 空降编成显示名（2.1a 的四个师/旅）。
+func division_label(division: String) -> String:
+	match division:
+		"1st British Airborne Division": return "1 空降师"
+		"82nd US Airborne Division": return "82 空降师"
+		"101st US Airborne Division": return "101 空降师"
+		"1st Polish Airborne Brigade": return "波兰旅"
+	return ""
+
+
+## 空降名册顺序：1ABN → 82 → 101 → 波兰旅。
+func division_order() -> Array:
+	return [
+		"1st British Airborne Division",
+		"82nd US Airborne Division",
+		"101st US Airborne Division",
+		"1st Polish Airborne Brigade",
+	]
+
+
+## 1.8b/2.1g 弹药池：德军一池；盟军按剧本口径单池或空降师分池。
+func ammo_pools(side: String) -> Array:
+	if side == "german":
+		return ["AMMO-GER"]
+	if side == "allied":
+		return ["AMMO-ALLIED", "AMMO-1ABN", "AMMO-82", "AMMO-101", "AMMO-XXX-UNLIM"]
+	return []
