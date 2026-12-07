@@ -396,6 +396,7 @@ const AIRBORNE_DIVISIONS := [
 	"101st US Airborne Division",
 ]
 const POLISH_AIRBORNE_DIVISION := "1st Polish Airborne Brigade"
+const AB_DIV := "1st British Airborne Division"
 
 
 func _is_airborne(def: Dictionary) -> bool:
@@ -704,6 +705,169 @@ func air_drop_scatter_hex(state, dz_hex: String, dir_roll: int, dist_roll: int) 
 		landing = nxt
 	return {"ok": true, "landing": landing, "off_map": off_map,
 		"direction": direction, "steps": steps}
+
+
+## 2.1g：弹药点散落。距离是 2d6 求和，直接当格数（不是单位散落的距离骰 /2）。
+func air_drop_ammo_scatter(state, dz_hex: String, dir_roll: int, distance: int) -> Dictionary:
+	if not state.hexes.has(dz_hex):
+		return {"ok": false, "reason": "DZ 无效"}
+	var direction: String = rules.air_drop_direction(dir_roll)
+	var landing := dz_hex
+	var off_map := false
+	for _i in max(distance, 0):
+		var nxt := HexGridScript.neighbor_key(landing, direction)
+		if nxt == "" or not state.hexes.has(nxt):
+			off_map = true
+			break
+		landing = nxt
+	return {"ok": true, "landing": landing, "off_map": off_map,
+		"direction": direction, "steps": distance}
+
+
+## 2.1g：弹药点归哪个师的池子（按落点最近友军所属师）。
+func ammo_pool_for_division(division: String) -> String:
+	if division.contains("1st British Airborne"):
+		return "AMMO-1ABN"
+	if division.contains("82nd US Airborne"):
+		return "AMMO-82"
+	if division.contains("101st US Airborne"):
+		return "AMMO-101"
+	if division.contains("XXX"):
+		return "AMMO-XXX-UNLIM"
+	return ""
+
+
+## 2.1h：1ABN 的滑翔点第一次动用时，全师 Pilot 免费到场（只给一次）。
+## 落在 1ABN 的滑翔 DZ/LZ 或其邻格，按堆叠上限贪心放。
+func on_glider_landed(state, uid: String, _marker_id: String) -> Dictionary:
+	var div := str(state.unit_def(uid).get("division", ""))
+	if div != AB_DIV:
+		return {}
+	if state.pilots_released.has(div):
+		return {}
+	var pilots: Array = []
+	for x in state.unit_defs:
+		var d: Dictionary = state.unit_defs[x]
+		if not (d.get("capabilities", []) as Array).has("pilot_free_arrival"):
+			continue
+		if str(d.get("division", "")) != AB_DIV:
+			continue
+		if state.is_alive(x) or state.air_done.has(x):
+			continue
+		pilots.append(x)
+	if pilots.is_empty():
+		return {}
+	var dz := _ab_dz_hex(state)
+	if dz == "":
+		return {}
+	state.pilots_released[div] = true
+	var spots: Array = [dz]
+	for nb in HexGridScript.neighbors(dz):
+		if state.hexes.has(nb):
+			spots.append(nb)
+	var placed: Array = []
+	for x in pilots:
+		for hx in spots:
+			if not state.hex_units_side(hx, "german").is_empty():
+				continue
+			if state.stack_count(hx, "allied") >= state._stack_limit_at(hx, "allied"):
+				continue
+			state._place_unit(x, hx, false)
+			state.air_done[x] = true
+			placed.append(x)
+			break
+	if placed.is_empty():
+		state.pilots_released.erase(div)
+		return {}
+	return {"pilots": placed, "hex": dz}
+
+
+## 2.3：配属美空降师的 3 个装甲营，解放前不能攻击/突袭。
+func unit_may_attack(state, uid: String) -> bool:
+	var d: Dictionary = state.unit_def(uid)
+	if not (d.get("capabilities", []) as Array).has("assigned_to_us_airborne"):
+		return true
+	return state.released_divisions.has(str(d.get("division", "")))
+
+
+## 2.3：解放后的装甲营须在自家空降师 10 格内，否则只能朝最近的本师空降单位移动。
+func move_block_reason(state, uid: String, hx: String) -> String:
+	var d: Dictionary = state.unit_def(uid)
+	if not (d.get("capabilities", []) as Array).has("assigned_to_us_airborne"):
+		return ""
+	var div := str(d.get("division", ""))
+	if not state.released_divisions.has(div):
+		return ""
+	var nxt := _nearest_airborne_dist(state, div, hx)
+	if nxt >= 9999:
+		return ""  # 本师已无空降单位在图上，10 格拴绳无从谈起
+	if nxt <= 10:
+		return ""
+	var st: Dictionary = state.unit_state.get(uid, {})
+	var cur := _nearest_airborne_dist(state, div, str(st.get("hex", "")))
+	if nxt < cur:
+		return ""
+	return "配属装甲营须在本师空降单位 10 格内"
+
+
+## 2.3：装甲营任一单位移动经过本师任一 DZ/LZ 格，即解放该营（全营 3 枚都解放）。
+func on_unit_path_entered(state, uid: String, path: Array) -> void:
+	var d: Dictionary = state.unit_def(uid)
+	if not (d.get("capabilities", []) as Array).has("assigned_to_us_airborne"):
+		return
+	var div := str(d.get("division", ""))
+	if state.released_divisions.has(div):
+		return
+	var dz := _division_dz_hexes(state, div)
+	if dz.is_empty():
+		return
+	for hx in path:
+		if dz.has(str(hx)):
+			state.released_divisions[div] = true
+			return
+
+
+## 该装甲营所属空降师的 DZ/LZ 格集（装甲营 division 是「attached to ...」写法）。
+func _division_dz_hexes(state, division: String) -> Dictionary:
+	var out := {}
+	for m in state.dz_markers:
+		var md := str(m.get("division", ""))
+		var hx := str(m.get("hex", ""))
+		if md == "" or hx == "" or not division.contains(md):
+			continue
+		out[hx] = true
+	return out
+
+
+func _ab_dz_hex(state) -> String:
+	for m in state.dz_markers:
+		if str(m.get("division", "")) != AB_DIV:
+			continue
+		var hx := str(m.get("hex", ""))
+		if hx != "" and state.hexes.has(hx):
+			return hx
+	return ""
+
+
+## 到本师最近空降单位的格数；没有就给 9999。
+func _nearest_airborne_dist(state, division: String, hx: String) -> int:
+	if not state.hexes.has(hx):
+		return 9999
+	var best := 9999
+	for x in state.unit_state:
+		if not state.is_alive(x):
+			continue
+		var ud: Dictionary = state.unit_def(x)
+		var m := str(ud.get("airborne_mode", ""))
+		if m != "parachute" and m != "airlanding":
+			continue
+		var udiv := str(ud.get("division", ""))
+		if udiv == "" or not division.contains(udiv):
+			continue
+		var dd := int(HexGridScript.distance(hx, str(state.unit_state[x].get("hex", ""))))
+		if dd < best:
+			best = dd
+	return best
 
 
 ## 2.1d: direction die -> Scatter Diagram compass point, distance die / 2.

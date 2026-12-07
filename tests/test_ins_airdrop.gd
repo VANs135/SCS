@@ -34,7 +34,8 @@ func _run() -> void:
 	check("5.1 有 12 个 DZ/LZ", st.dz_markers.size(), 12)
 	check("DZ 窗打开", app.dz_window.visible, true)
 	check("阶段条写 DZ 标定", app.phase_chip_label.text.begins_with("DZ 标定 · 盟军"), true)
-	check("空降名册 164 个算子", st.airdrop_roster().size(), 164)
+	# 2.1h：7 枚 Pilot 随滑翔点免费到场，不进点名册（164 - 7 = 157）。
+	check("空降名册 157 个算子", st.airdrop_roster().size(), 157)
 	check("82 师 505 团归 505 DZ", st.airdrop_units("82-505").size(), 9)
 	check("101 师 506 团归 506 DZ", st.airdrop_units("101-506").size(), 9)
 

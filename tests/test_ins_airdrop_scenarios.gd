@@ -64,7 +64,8 @@ func _run() -> void:
 	gs.dz_place_historical()
 	check("5.1 放满 12", gs.dz_placed_count(), 12)
 	gs.dz_confirm()
-	check("5.1 名册 164", gs.airdrop_roster().size(), 164)
+	# 2.1h：7 枚 Pilot 不进点名册（164 - 7 = 157）。
+	check("5.1 名册 157", gs.airdrop_roster().size(), 157)
 	check("5.1 没有免点数", gs.air_no_points, false)
 
 	# 5.2：历史 DZ、免点数、按增援表排批次。

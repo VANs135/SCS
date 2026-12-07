@@ -513,6 +513,37 @@ func resolve_air_drop(_state, _uid: String, _dz_hex: String, _dir_roll: int,
 	return {}
 
 
+## 2.1g：弹药点散落。距离是 2d6 求和（不是单位散落的距离骰/2）。
+func air_drop_ammo_scatter(_state, _dz_hex: String, _dir_roll: int, _distance: int) -> Dictionary:
+	return {}
+
+
+## 2.1h：1ABN 的滑翔点第一次动用时，Pilot 免费到场。返回空字典＝本作无此规则。
+func on_glider_landed(_state, _uid: String, _marker_id: String) -> Dictionary:
+	return {}
+
+
+## 2.1g：弹药点归属哪个师的弹药池（按最近友军所属师）。
+func ammo_pool_for_division(_division: String) -> String:
+	return ""
+
+
+## 作品层可禁止单位攻击/突袭（INS 2.3：装甲营解放前不能打）。基类放行。
+func unit_may_attack(_state, _uid: String) -> bool:
+	return true
+
+
+## 作品层可限制单位落点（INS 2.3：解放后须留在空降师 10 格内）。
+## 返回空串表示允许；否则返回给玩家看的原因。
+func move_block_reason(_state, _uid: String, _hx: String) -> String:
+	return ""
+
+
+## 单位沿路径经过若干格之后的通知（INS 2.3：装甲营经过 DZ 即解放）。
+func on_unit_path_entered(_state, _uid: String, _path: Array) -> void:
+	pass
+
+
 # ---------------------------------------------------------------- per-turn rolls
 ## ROS 1.1: both players roll Initiative every turn; the higher roll moves first
 ## and keeps the difference as Air Strike markers. Base SCS has no such roll.

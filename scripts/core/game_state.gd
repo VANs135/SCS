@@ -135,6 +135,10 @@ var air_spent := {"airDrop": 0, "glider": 0}
 var drop_selected := ""
 ## 已投过（落图或消灭）的算子；避免从名册里重复出现。
 var air_done: Dictionary = {}
+## 2.3：已经解放的装甲营所属空降师（按 division 记，离图算子也算）。
+var released_divisions: Dictionary = {}
+## 2.1h：已经免费放过的 Pilot 批次（按空降师记，只给一次）。
+var pilots_released: Dictionary = {}
 ## 5.9/5.10/5.11：free=自由初设，historical=历史初设；空串表示本剧本不需要选。
 var dz_choice := ""
 ## points=false 的剧本（5.2/5.3/5.4/5.12）：没有空投点，空降单位按增援表
@@ -1188,6 +1192,8 @@ func _prepare_airdrop() -> void:
 	dz_selected = ""
 	drop_selected = ""
 	air_done = {}
+	released_divisions.clear()
+	pilots_released.clear()
 	dz_setup_hold = false
 	dz_choice = ""
 	air_no_points = false
@@ -1579,6 +1585,9 @@ func airdrop_roster() -> Array:
 		var mode := str(d.get("airborne_mode", ""))
 		if mode != "parachute" and mode != "airlanding":
 			continue
+		# 2.1h：Pilot 不花点数，随滑翔点自动到场，不进点名册。
+		if (d.get("capabilities", []) as Array).has("pilot_free_arrival"):
+			continue
 		if unit_state.has(uid) or air_done.has(uid):
 			continue
 		var m := airdrop_marker_for(str(uid))
@@ -1755,6 +1764,12 @@ func _air_drop_finish(uid: String, dz_hex: String, dir: int, dist: int, loss: in
 	res["marker"] = marker
 	if adjust_hex != "":
 		res["chosen"] = adjust_hex
+	# 2.1h：1ABN 第一次动用滑翔点时，Pilot 免费到场（作品层决定，未实现的国家无副作用）。
+	if glider and profile != null:
+		var extra := profile.on_glider_landed(self, uid, marker)
+		if not extra.is_empty():
+			res["pilots"] = extra.get("pilots", [])
+			res["pilot_hex"] = extra.get("hex", "")
 	return res
 
 
@@ -1767,6 +1782,118 @@ func airdrop_scatter_hex(dz_hex: String, dir_roll: int, dist_roll: int) -> Dicti
 
 func airdrop_pending() -> Dictionary:
 	return air_glider_pending
+
+
+## 2.1g：拿 1 个空投/滑翔点换 1 点炮兵弹药。距离掷 2d6 求和当格数（不是单位散落的
+## 「距离骰/2」），也不掷空投损失骰。落点按「正常移动能不能走到」比远近：
+## 友军更近 → 归该师的弹药池；敌军更近 → 丢；等距掷币。点数不论成败都扣。
+func airdrop_ammo_point(kind: String, marker_id: String, dir_roll: int = 0,
+		dist_a: int = 0, dist_b: int = 0) -> Dictionary:
+	if not airdrop_enabled():
+		return {"ok": false, "reason": "该剧本没有空降"}
+	if air_no_points:
+		return {"ok": false, "reason": "该剧本用固定空投表，没有点数"}
+	if kind != "airDrop" and kind != "glider":
+		return {"ok": false, "reason": "点数类型无效"}
+	if profile == null or not profile.has_method("air_drop_ammo_scatter"):
+		return {"ok": false, "reason": "该作不支持弹药点"}
+	if airdrop_available_points(kind) <= 0:
+		return {"ok": false, "reason": "本回合点数已用完"}
+	var dz_hex := ""
+	for m in dz_markers:
+		if str(m.get("id", "")) == marker_id:
+			dz_hex = str(m.get("hex", ""))
+			break
+	if dz_hex == "" or not hexes.has(dz_hex):
+		return {"ok": false, "reason": "该 DZ/LZ 还没标定"}
+	var dir := dir_roll if dir_roll > 0 else rng.randi_range(1, 6)
+	var da := dist_a if dist_a > 0 else rng.randi_range(1, 6)
+	var db := dist_b if dist_b > 0 else rng.randi_range(1, 6)
+	var distance := da + db
+	var sc := profile.air_drop_ammo_scatter(self, dz_hex, dir, distance)
+	if not bool(sc.get("ok", false)):
+		return {"ok": false, "reason": str(sc.get("reason", "散落无效"))}
+	var landing := str(sc.get("landing", dz_hex))
+	var res := {
+		"ok": true, "landing": landing, "direction": str(sc.get("direction", "")),
+		"dir_roll": dir, "dist_roll": distance, "marker": marker_id,
+		"lost": false, "pool": "", "reason": "", "total": 0,
+	}
+	if bool(sc.get("off_map", false)):
+		res["lost"] = true
+		res["reason"] = "散落出图"
+	else:
+		var mine := _nearest_side_distance(landing, "allied")
+		var foe := _nearest_side_distance(landing, "german")
+		var to_friend := int(mine.get("dist", 999999))
+		var to_enemy := int(foe.get("dist", 999999))
+		if to_friend >= 999999 and to_enemy >= 999999:
+			res["lost"] = true
+			res["reason"] = "附近没有能走到该格的单位"
+		elif to_enemy < to_friend:
+			res["lost"] = true
+			res["reason"] = "敌方更近"
+		elif to_friend == to_enemy:
+			# 规则：等距掷币决定归属。
+			if rng.randi_range(1, 2) == 2:
+				res["lost"] = true
+				res["reason"] = "等距掷币判给敌方"
+			else:
+				res["pool"] = profile.ammo_pool_for_division(str(mine.get("division", "")))
+		else:
+			res["pool"] = profile.ammo_pool_for_division(str(mine.get("division", "")))
+	if not bool(res["lost"]) and str(res["pool"]) == "":
+		res["lost"] = true
+		res["reason"] = "最近友军不属任何有空投补给的师"
+	if not air_no_points:
+		air_spent[kind] = int(air_spent.get(kind, 0)) + 1
+	if not bool(res["lost"]):
+		var pool := str(res["pool"])
+		var cur := int(ammo.get(pool, 0))
+		if ammo.has(pool) and cur < 0:
+			pass  # 无限池不加数
+		else:
+			ammo[pool] = cur + 1
+		res["total"] = ammo_points(pool)
+	return res
+
+
+## 2.1g 用：按「正常移动能不能走到」算到某方最近单位的格数。敌占格绕开，
+## 不算 EZOC 和阶段限制。返回 {dist, uid, division}；走不到给 999999。
+func _nearest_side_distance(hx: String, side: String) -> Dictionary:
+	var best := {"dist": 999999, "uid": "", "division": ""}
+	if not hexes.has(hx):
+		return best
+	var units: Array = []
+	for uid in unit_state:
+		if is_alive(uid) and unit_side(uid) == side:
+			units.append(uid)
+	if units.is_empty():
+		return best
+	var other := "german" if side == "allied" else "allied"
+	var dist := {hx: 0}
+	var queue: Array = [hx]
+	while not queue.is_empty():
+		var cur := str(queue.pop_front())
+		var d := int(dist[cur])
+		if d >= 40:
+			continue
+		for nb in HexGridScript.neighbors(cur):
+			if dist.has(nb) or not hexes.has(nb):
+				continue
+			if terrain_mp(nb) >= INF or edge_cost(cur, nb) >= INF:
+				continue
+			if not hex_units_side(nb, other).is_empty():
+				continue
+			dist[nb] = d + 1
+			queue.append(nb)
+	for uid in units:
+		var uh := str(unit_state[uid].get("hex", ""))
+		var dd := int(dist.get(uh, 999999))
+		if dd < int(best["dist"]):
+			best = {"dist": dd, "uid": str(uid),
+				"division": str(unit_def(uid).get("division", ""))}
+	return best
 
 
 func airdrop_points_text() -> String:
@@ -3243,6 +3370,11 @@ func _walk_field(uid: String) -> Dictionary:
 	for hx in dist.keys():
 		if str(hx) != start and is_enclosed_hex(str(hx)):
 			dist.erase(hx)
+	# 作品层落点限制（INS 2.3：解放后的装甲营须留在空降师 10 格内）。
+	if profile != null:
+		for hx in dist.keys():
+			if str(hx) != start and profile.move_block_reason(self, uid, str(hx)) != "":
+				dist.erase(hx)
 	return {"dist": dist, "prev": prev, "start": start, "hops": hops}
 
 
@@ -3350,6 +3482,11 @@ func move_unit(uid: String, to_hx: String, dist: Dictionary = {}, field: Diction
 		return false
 	if is_enclosed_hex(to_hx):
 		return false  # 1.13：Enclosed 格不能停
+	if profile != null:
+		var blocked_reason := profile.move_block_reason(self, uid, to_hx)
+		if blocked_reason != "":
+			notice = blocked_reason
+			return false
 	if str(unit_state.get(uid, {}).get("hex", "")) == to_hx:
 		return false
 	push_undo("移动 %s" % unit_name(uid))
@@ -3366,6 +3503,9 @@ func move_unit(uid: String, to_hx: String, dist: Dictionary = {}, field: Diction
 	var path: Array = path_from(src, to_hx)
 	for i in range(1, path.size() - 1):
 		set_control(str(path[i]), unit_side(uid))
+	# 2.3：经过本师任一 DZ/LZ 即解放该师的装甲营。
+	if profile != null:
+		profile.on_unit_path_entered(self, uid, path)
 	st["hex"] = to_hx
 	if phase == Phase.ROAD_MARCH:
 		# 1.12b: a road march costs no MA and does not use up the normal move
@@ -3588,6 +3728,9 @@ func attackers_for(hx: String, side: String) -> Array:
 				continue
 			if is_artillery(uid):
 				continue
+			# 2.3：装甲营解放前不能参战。
+			if profile != null and not profile.unit_may_attack(self, uid):
+				continue
 			var pa := printed_attack(uid)
 			if pa > 0:
 				has_printed = true
@@ -3599,6 +3742,9 @@ func attackers_for(hx: String, side: String) -> Array:
 
 func can_attack_from(uid: String, target_hx: String) -> bool:
 	if is_artillery(uid):
+		return false
+	# 2.3：装甲营解放前不能攻击。
+	if profile != null and not profile.unit_may_attack(self, uid):
 		return false
 	var from := str(unit_state[uid]["hex"])
 	if HexGridScript.distance(from, target_hx) != 1:
@@ -3666,6 +3812,9 @@ func overrun_total_cost(uid: String, target_hx: String) -> float:
 func overrun_targets_for(uid: String) -> Array:
 	var out: Array = []
 	if not is_alive(uid) or unit_side(uid) != active_side:
+		return out
+	# 2.3：装甲营解放前不能突袭。
+	if profile != null and not profile.unit_may_attack(self, uid):
 		return out
 	if phase != Phase.MOVEMENT and phase != Phase.EXPLOITATION:
 		return out
@@ -4369,6 +4518,8 @@ func _advance_ok(uid: String, cur: String, to_hx: String) -> bool:
 
 
 func resolve_overrun(uid: String, target_hx: String) -> Dictionary:
+	if profile != null and not profile.unit_may_attack(self, uid):
+		return {"ok": false, "reason": "该单位尚未解放，不能突袭"}
 	if not overrun_targets_for(uid).has(target_hx):
 		return {"ok": false, "reason": "该目标不能突袭"}
 	var st = unit_state[uid]
