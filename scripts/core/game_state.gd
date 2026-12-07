@@ -3243,6 +3243,9 @@ func road_kind(from_hx: String, to_hx: String) -> String:
 
 func step_cost(uid: String, from_hx: String, to_hx: String) -> float:
 	var udef := unit_def(uid)
+	# 剧本 Playing Area：范围外不能进入（5.9/5.10/5.11）。
+	if profile != null and profile.has_method("in_play_area") and not profile.in_play_area(to_hx):
+		return INF
 	# A Ferry crossing costs no MP and ends movement; do not charge the far
 	# bank's terrain or an EZOC on top of it. `_walk_field` stops expansion and
 	# `move_unit()` spends the remaining MA.

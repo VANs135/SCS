@@ -540,6 +540,12 @@ func move_block_reason(_state, _uid: String, _hx: String) -> String:
 	return ""
 
 
+## 剧本限定的战场范围（INS 5.9/5.10/5.11 的 Playing Area）。
+## 默认整张图都在范围内；作品层按需覆盖。
+func in_play_area(_hx: String) -> bool:
+	return true
+
+
 ## 单位沿路径经过若干格之后的通知（INS 2.3：装甲营经过 DZ 即解放）。
 func on_unit_path_entered(_state, _uid: String, _path: Array) -> void:
 	pass

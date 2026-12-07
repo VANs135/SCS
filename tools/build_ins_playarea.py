@@ -1,0 +1,97 @@
+"""把剧本的 Playing Area 写进 data/works/ins/scenario_*.json 的 playAreaSheets。
+
+来源是 `It_Never_Snows/文档/INS_Additional_Scenarios.pdf`（It Continues to Snow）原文：
+
+  5.9  Playing Area: Map A north of 34.xx inclusive
+  5.10 Maps A and B south of 42.xx inclusive, Maps C and D north of 48.xx inclusive.
+       On Maps A and C east of xx.17 inclusive
+       (四角 A42.17, B42.00, C48.17, D48.00)
+  5.11 Map E north of 36.xx inclusive, Maps C and D south of 31.xx inclusive,
+       and Map D west of xx.18 inclusive
+       (四角 C31.35, D31.18, E36.00, E36.35)
+  5.12 Map E
+
+地图是横向印的：hex id 第一段（hexrow）增大朝北，第二段（row）增大朝东。
+所以 north = hexrow 增、south = hexrow 减、east = row 增、west = row 减。
+5.12 的「Off the South edge of Map E ("0" hexrow, any hex)」也印证 hexrow 0 在南缘。
+
+只写 playAreaSheets 一个字段，不动其它键；幂等，可重复跑。
+"""
+
+from __future__ import annotations
+
+import json
+from collections import OrderedDict
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+DATA = ROOT / "data" / "works" / "ins"
+
+BIG = 99  # 不设限
+E_SHEETS = ("E_Top", "E_Bot")
+
+# sheet -> {"hexrow": [lo, hi], "row": [lo, hi]}
+PLAY_AREA = {
+    "5.9": {"A": {"hexrow": [34, BIG], "row": [0, BIG]}},
+    "5.10": {
+        "A": {"hexrow": [1, 42], "row": [17, BIG]},
+        "B": {"hexrow": [1, 42], "row": [0, BIG]},
+        "C": {"hexrow": [48, BIG], "row": [17, BIG]},
+        "D": {"hexrow": [48, BIG], "row": [0, BIG]},
+    },
+    "5.11": {
+        "E_Top": {"hexrow": [36, BIG], "row": [0, BIG]},
+        "E_Bot": {"hexrow": [36, BIG], "row": [0, BIG]},
+        "C": {"hexrow": [1, 31], "row": [0, BIG]},
+        "D": {"hexrow": [1, 31], "row": [0, 18]},
+    },
+    "5.12": {
+        "E_Top": {"hexrow": [1, BIG], "row": [0, BIG]},
+        "E_Bot": {"hexrow": [1, BIG], "row": [0, BIG]},
+    },
+}
+
+
+def scenario_file(sid: str) -> Path:
+    return DATA / f"scenario_{sid.replace('.', '_')}.json"
+
+
+def main() -> None:
+    hexes = json.loads((DATA / "map.json").read_text(encoding="utf-8"))["hexes"]
+
+    for idx in range(1, 13):
+        sid = f"5.{idx}"
+        path = scenario_file(sid)
+        if not path.exists():
+            print(f"skip {sid}: no file")
+            continue
+        raw = path.read_text(encoding="utf-8")
+        data = json.loads(raw, object_pairs_hook=OrderedDict)
+        if sid in PLAY_AREA:
+            data["playAreaSheets"] = PLAY_AREA[sid]
+        else:
+            data.pop("playAreaSheets", None)
+        out = json.dumps(data, ensure_ascii=False, indent=1) + "\n"
+        if out != raw:
+            path.write_text(out, encoding="utf-8", newline="\n")
+
+    # 覆盖格数校验：按 sheet 计数，和四角口径对得上再交付。
+    for sid, sheets in PLAY_AREA.items():
+        total = 0
+        per = []
+        for sheet, box in sheets.items():
+            n = 0
+            for hx in hexes:
+                p = hx.split(".")
+                if p[0] != sheet or len(p) < 3:
+                    continue
+                hr, r = int(p[1]), int(p[2])
+                if box["hexrow"][0] <= hr <= box["hexrow"][1] and box["row"][0] <= r <= box["row"][1]:
+                    n += 1
+            per.append(f"{sheet}={n}")
+            total += n
+        print(f"{sid}: {total} 格  ({', '.join(per)})")
+
+
+if __name__ == "__main__":
+    main()

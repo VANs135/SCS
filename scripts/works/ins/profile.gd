@@ -463,6 +463,31 @@ func is_inside_live_unit(state, uid: String) -> bool:
 	return not st.is_empty() and not bool(st.get("eliminated", false)) and str(st.get("hex", "")) != ""
 
 
+## 剧本限定的战场范围（Playing Area）。数据来自 scenario 的 `playAreaSheets`：
+## `{"A": {"hexrow": [lo, hi], "row": [lo, hi]}, ...}`。
+## hex id 第一段是 hexrow（印刷编号前两位，向北递增），第二段是 row（向东递增）。
+## 没写这个字段的剧本整张图都算在范围内。
+func in_play_area(hx: String) -> bool:
+	if not (scenario is Dictionary):
+		return true
+	var sheets = scenario.get("playAreaSheets", null)
+	if not (sheets is Dictionary) or sheets.is_empty():
+		return true
+	var parts := hx.split(".")
+	if parts.size() < 3:
+		return true
+	var box = sheets.get(str(parts[0]), null)
+	if not (box is Dictionary):
+		return false  # 有范围限定时，未列出的图幅不属于战场
+	var hr := int(parts[1])
+	var r := int(parts[2])
+	var hrr = box.get("hexrow", [0, 99])
+	var rr = box.get("row", [0, 99])
+	if not (hrr is Array) or hrr.size() < 2 or not (rr is Array) or rr.size() < 2:
+		return true
+	return hr >= int(hrr[0]) and hr <= int(hrr[1]) and r >= int(rr[0]) and r <= int(rr[1])
+
+
 ## INS-1.11: Allied air strikes only south of the Waal, German ones only north.
 ## The side of the river comes from `river_regions.json` (see `hex_north_of_waal`).
 func air_strike_allowed(side: String, hx: String) -> bool:
@@ -979,6 +1004,8 @@ func unit_may_attack(state, uid: String) -> bool:
 ## 2.2：第 30 军单位（含未解放的配属装甲）不得移动出界；线格与马斯河以北合法。
 ## 2.3：解放后的装甲营须在自家空降师 10 格内，否则只能朝最近的本师空降单位移动。
 func move_block_reason(state, uid: String, hx: String) -> String:
+	if not in_play_area(hx):
+		return "超出本剧本战场范围"
 	if unit_bound_by_xxx_boundary(state, uid) and not hex_within_xxx_boundary(hx):
 		return "第 30 军不得越出 XXX Corps 边界"
 	var d: Dictionary = state.unit_def(uid)
