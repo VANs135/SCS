@@ -1,0 +1,200 @@
+extends SceneTree
+
+## INS 2.2 The XXX Corps Boundary（格级要素）
+##  - 数据：map.json 的 border=="military" 251 格 → 两条 marked line → 环内走廊
+##    boundary_inside.json（corridor 2038 / lines 251）。
+##  - 界内 = 两线之间（含线格）+ 马斯河以北（river_regions.json 的 north_of_maas）。
+##  - 第 30 军单位（含 2.3 未解放的配属装甲）不得移动/攻击/突袭出界；
+##    空降师单位与解放后的配属装甲不受约束；被迫撤退出界只记账、不判罚。
+## 运行：godot --headless --path . --script tests/test_ins_xxx_boundary.gd
+
+const HexGridScript = preload("res://scripts/core/hexgrid.gd")
+
+var fails := 0
+
+
+func check(label: String, got, want) -> void:
+	if got == want:
+		print("PASS  ", label)
+	else:
+		fails += 1
+		print("FAIL  ", label, "  got=", got, " want=", want)
+
+
+func _init() -> void:
+	call_deferred("_run")
+
+
+func _unit_ids(pred: Callable) -> String:
+	var f := FileAccess.open("res://data/works/ins/units.json", FileAccess.READ)
+	var data = JSON.parse_string(f.get_as_text())
+	var pool: Array = data["units"] if data is Dictionary and data.get("units") is Array else data
+	for d in pool:
+		if not d is Dictionary:
+			continue
+		if pred.call(d):
+			return str(d.get("id", ""))
+	return ""
+
+
+func _run() -> void:
+	var s := GameState.new()
+	check("ins 5.1 loads", s.load_work("it-never-snows", "5.1"), true)
+	s.active_side = "allied"
+	s.phase = GameState.Phase.MOVEMENT
+
+	# ---------------- 数据 ----------------
+	var data = JSON.parse_string(FileAccess.open(
+		"res://data/works/ins/boundary_inside.json", FileAccess.READ).get_as_text())
+	check("boundary data loads", data is Dictionary, true)
+	var corridor: Array = data.get("corridor", [])
+	var lines: Array = data.get("lines", [])
+	check("corridor 2038", corridor.size(), 2038)
+	check("marks 251", lines.size(), 251)
+	check("endpoints line A", str(data["endpoints"]["line_a"][0]), "E_Bot.1.16")
+	check("endpoints line A east", str(data["endpoints"]["line_a"][1]), "C.59.15")
+	check("endpoints line B", str(data["endpoints"]["line_b"][0]), "E_Bot.1.11")
+	check("endpoints line B east", str(data["endpoints"]["line_b"][1]), "D.58.34")
+	check("gap filled 2", (data.get("gap_filled", []) as Array).size(), 2)
+	check("noise dropped 2", (data.get("dropped_noise", []) as Array).size(), 2)
+
+	var line_set := {}
+	for hx in lines:
+		line_set[str(hx)] = true
+	var not_in_corridor := 0
+	for hx in line_set.keys():
+		if not (corridor as Array).has(hx):
+			not_in_corridor += 1
+	check("every marked hex is inside the corridor", not_in_corridor, 0)
+
+	# 走廊与马斯河北不重叠，界内 = 2038 + 4027
+	var overlap := 0
+	for hx in corridor:
+		if s.profile.hex_north_of_maas(str(hx)):
+			overlap += 1
+	check("corridor and north of Maas do not overlap", overlap, 0)
+	var inside_n := 0
+	for hx in s.hexes.keys():
+		if s.profile.hex_within_xxx_boundary(str(hx)):
+			inside_n += 1
+	check("inside total 6065", inside_n, 6065)
+
+	check("Entry Area A is inside", s.profile.hex_within_xxx_boundary("E_Bot.1.13"), true)
+	check("a marked hex is inside", s.profile.hex_within_xxx_boundary(str(lines[0])), true)
+	check("marked hex reports as line", s.profile.is_xxx_boundary_line(str(lines[0])), true)
+	check("Entry Area A is not a line hex", s.profile.is_xxx_boundary_line("E_Bot.1.13"), false)
+	# 马斯河以北（Nijmegen 一侧）算界内
+	var north_hx := ""
+	for hx in s.hexes.keys():
+		if s.profile.hex_north_of_maas(str(hx)) and s.hexes[hx].get("playable"):
+			north_hx = str(hx)
+			break
+	check("north of Maas is inside", s.profile.hex_within_xxx_boundary(north_hx), true)
+
+	# ---------------- 找一对「界内 ↔ 界外」相邻空格 ----------------
+	var in_hex := ""
+	var out_hex := ""
+	for hx in corridor:
+		var h := str(hx)
+		if not s.hexes.has(h) or not s.hexes[h].get("playable"):
+			continue
+		if not s.hex_units(h).is_empty():
+			continue
+		for nb in s._nb_list.get(h, []):
+			var n := str(nb)
+			if not s.hexes.has(n) or not s.hexes[n].get("playable"):
+				continue
+			if s.profile.hex_within_xxx_boundary(n):
+				continue
+			if not s.hex_units(n).is_empty():
+				continue
+			in_hex = h
+			out_hex = n
+			break
+		if in_hex != "":
+			break
+	check("found an inside/outside hex pair", in_hex != "" and out_hex != "", true)
+
+	# ---------------- 2.2：移动门禁 ----------------
+	var xxx_uid := _unit_ids(func(d): return (d.get("capabilities", []) as Array).has("xxx_corps_boundary") \
+		and not str(d.get("division", "")).begins_with("attached to") \
+		and not (d.get("capabilities", []) as Array).has("assigned_to_us_airborne") \
+		and not str(d.get("formation", "")).contains("Abn"))
+	check("a XXX Corps unit is available", xxx_uid != "", true)
+	if xxx_uid != "" and in_hex != "":
+		s._place_unit(xxx_uid, in_hex, false)
+		s.unit_state[xxx_uid]["hex"] = in_hex
+		s.unit_state[xxx_uid]["mp_spent"] = 0.0
+		check("the placed unit is bound", s.profile.unit_bound_by_xxx_boundary(s, xxx_uid), true)
+		var df: Dictionary = s.walk_field(xxx_uid).get("dist", {})
+		check("XXX Corps reaches its own inside hex", df.has(in_hex), true)
+		check("XXX Corps cannot step outside", df.has(out_hex), false)
+		check("move reason names the boundary",
+			s.profile.move_block_reason(s, xxx_uid, out_hex) != "", true)
+		check("move inside is allowed",
+			s.profile.move_block_reason(s, xxx_uid, in_hex), "")
+
+	# ---------------- 2.2：空降师单位不受约束 ----------------
+	var abn_uid := _unit_ids(func(d): return str(d.get("division", "")) == "82nd US Airborne Division")
+	check("a US airborne unit is available", abn_uid != "", true)
+	if abn_uid != "" and in_hex != "":
+		s._place_unit(abn_uid, in_hex, false)
+		s.unit_state[abn_uid]["hex"] = in_hex
+		s.unit_state[abn_uid]["mp_spent"] = 0.0
+		check("airborne is not bound", s.profile.unit_bound_by_xxx_boundary(s, abn_uid), false)
+		check("airborne may cross the boundary",
+			s.profile.move_block_reason(s, abn_uid, out_hex), "")
+
+	# ---------------- 2.3 配属装甲：解放前受约束，解放后豁免 ----------------
+	var armor_uid := _unit_ids(func(d):
+		return (d.get("capabilities", []) as Array).has("assigned_to_us_airborne"))
+	check("an assigned armour battalion is available", armor_uid != "", true)
+	if armor_uid != "":
+		s._place_unit(armor_uid, in_hex, false)
+		var div := str(s.unit_def(armor_uid).get("division", ""))
+		check("assigned armour is bound before release",
+			s.profile.unit_bound_by_xxx_boundary(s, armor_uid), true)
+		s.released_divisions[div] = true
+		check("assigned armour is free after release",
+			s.profile.unit_bound_by_xxx_boundary(s, armor_uid), false)
+		s.released_divisions.erase(div)
+
+	# ---------------- 2.2：攻击/突袭门禁 ----------------
+	var ger_uid := _unit_ids(func(d): return str(d.get("side", "")) == "german")
+	check("a German unit is available", ger_uid != "", true)
+	if xxx_uid != "" and ger_uid != "" and out_hex != "":
+		s._place_unit(ger_uid, out_hex, false)
+		s.unit_state[ger_uid]["hex"] = out_hex
+		s.phase = GameState.Phase.COMBAT
+		s.unit_state[xxx_uid]["hex"] = in_hex
+		s.unit_state[xxx_uid]["mp_spent"] = 0.0
+		check("XXX Corps may not attack outside",
+			s.can_attack_from(xxx_uid, out_hex), false)
+		check("attack reason names the boundary",
+			s.profile.attack_block_reason(s, xxx_uid, out_hex) != "", true)
+		if abn_uid != "":
+			s.unit_state[abn_uid]["hex"] = in_hex
+			check("airborne may attack outside", s.can_attack_from(abn_uid, out_hex), true)
+		check("overrun outside is rejected",
+			str(s.resolve_overrun(xxx_uid, out_hex).get("reason", "")).contains("边界"), true)
+
+	# ---------------- 2.2：撤退出界只记账 ----------------
+		check("nothing stranded before the retreat",
+			s.profile.boundary_stranded_units(s).size(), 0)
+		s.unit_state[xxx_uid]["hex"] = out_hex
+		s.profile.on_unit_retreated(s, xxx_uid)
+		check("retreat outside is recorded", s.boundary_stranded.has(xxx_uid), true)
+		check("stranded list has the unit", s.profile.boundary_stranded_units(s).size(), 1)
+		check("retreat is not punished", s.is_alive(xxx_uid), true)
+		s.unit_state[xxx_uid]["hex"] = in_hex
+		s.profile.on_unit_path_entered(s, xxx_uid, [in_hex])
+		check("moving back inside clears the record",
+			s.boundary_stranded.has(xxx_uid), false)
+		if abn_uid != "":
+			s.unit_state[abn_uid]["hex"] = out_hex
+			s.profile.on_unit_retreated(s, abn_uid)
+			check("airborne retreat outside is not recorded",
+				s.boundary_stranded.has(abn_uid), false)
+
+	print("FAILS=", fails)
+	quit(1 if fails > 0 else 0)

@@ -72,6 +72,17 @@ func _run() -> void:
 	check("map has a non-DUKW unit", foot != "", true)
 
 	if enc != "" and dukw != "" and foot != "":
+		# 1.13 是「全格水 + 只有 DUKW 能过」的水文规则，与 2.2 的军分界无关。
+		# 这张图上每个 Enclosed 格都恰好骑在 XXX Corps 边界上（对岸有一半在界外），
+		# 而测试里挑到的 DUKW 是第 30 军单位，会被 2.2 拦在岸边。所以这里先临时
+		# 摘掉两支测试单位的 xxx_corps_boundary 能力，验完 1.13 再装回去；
+		# 2.2 本身的门禁由 tests/test_ins_xxx_boundary.gd 单独断言。
+		var caps_dukw: Array = s.unit_def(dukw).get("capabilities", [])
+		var caps_foot: Array = s.unit_def(foot).get("capabilities", [])
+		var had_dukw := caps_dukw.has("xxx_corps_boundary")
+		var had_foot := caps_foot.has("xxx_corps_boundary")
+		caps_dukw.erase("xxx_corps_boundary")
+		caps_foot.erase("xxx_corps_boundary")
 		var shore := ""
 		for nb in s._nb_list.get(enc, []):
 			if s.hexes.has(nb) and bool(s.hexes[nb].get("on_map", true)) and not s.is_full_hex_water(str(nb)):
@@ -98,6 +109,10 @@ func _run() -> void:
 			check("dukw reaches the far side", beyond, true)
 			check("dukw cannot stop in enclosed",
 				s.move_unit(dukw, enc, dd.get("dist", {}), dd), false)
+		if had_dukw:
+			caps_dukw.append("xxx_corps_boundary")
+		if had_foot:
+			caps_foot.append("xxx_corps_boundary")
 
 	# ---- 2.1e：落进 Polder 的单位当回合不能动 ------------------------------
 	check("profile: polder landing blocks move", s.profile.landing_no_move({"terrains": ["Polder"]}), true)

@@ -12,12 +12,17 @@ const RULES_SCRIPT = preload("res://scripts/works/ins/rules.gd")
 const HexGridScript = preload("res://scripts/core/hexgrid.gd")
 ## 河道分岸数据：只存两河「北岸」的格 id，其余格（含水面）算南岸。
 const RIVER_REGIONS_FILE := "river_regions.json"
+## 2.2 军分界（格级）：map.json 的 border=="military" 格 → 两线之间走廊。
+const BOUNDARY_FILE := "boundary_inside.json"
 
 var rules: InsRules
 var _vp_key := ""
 var _vp_cache: Dictionary = {}
 var _river_loaded := false
 var _river_north: Dictionary = {}
+var _bnd_loaded := false
+var _bnd_corridor: Dictionary = {}
+var _bnd_lines: Dictionary = {}
 
 
 func _init() -> void:
@@ -379,6 +384,81 @@ func hex_north_of_maas(hx: String) -> bool:
 func hex_north_of_waal(hx: String) -> bool:
 	_ensure_river_regions()
 	return (_river_north.get("waal", {}) as Dictionary).has(hx)
+
+
+## INS-2.2：界内 = 两条 marked line 之间（含线格）+ 马斯河以北全部。
+func _ensure_xxx_boundary() -> void:
+	if _bnd_loaded:
+		return
+	_bnd_loaded = true
+	var data := _read_json(data_dir + BOUNDARY_FILE)
+	_bnd_corridor = _hex_set(data.get("corridor", []))
+	_bnd_lines = _hex_set(data.get("lines", []))
+
+
+func hex_within_xxx_boundary(hx: String) -> bool:
+	_ensure_xxx_boundary()
+	if _bnd_corridor.has(hx):
+		return true
+	return hex_north_of_maas(hx)
+
+
+func is_xxx_boundary_line(hx: String) -> bool:
+	_ensure_xxx_boundary()
+	return _bnd_lines.has(hx)
+
+
+## 2.2 约束对象：从 Entry Area A 进场、带 xxx_corps_boundary 能力的单位。
+## 三类不受约束：三个空降师的单位（含 2.3 会师后配属的装甲营）、XXX Corps 补给线
+## （走 _xxx_trace_to，不经这里）、一切炮击（炮兵不参战，见 is_artillery）。
+func unit_bound_by_xxx_boundary(state, uid: String) -> bool:
+	var d: Dictionary = state.unit_def(uid)
+	if not (d.get("capabilities", []) as Array).has("xxx_corps_boundary"):
+		return false
+	if _is_airborne(d):
+		return false
+	if (d.get("capabilities", []) as Array).has("assigned_to_us_airborne"):
+		# 2.2 的重帽（含 2.3 配属装甲）只在 "after link up" 豁免，未解放仍算第 30 军。
+		return not state.released_divisions.has(str(d.get("division", "")))
+	return true
+
+
+## 2.2：攻击/突袭的目标格同样须在界内。
+func attack_block_reason(state, uid: String, hx: String) -> String:
+	if not unit_bound_by_xxx_boundary(state, uid):
+		return ""
+	if hex_within_xxx_boundary(hx):
+		return ""
+	return "第 30 军不得攻击 XXX Corps 边界之外"
+
+
+## 2.2：被迫撤退到界外不受罚，但须在下一个己方移动阶段回到界内（只记账不判罚）。
+func on_unit_retreated(state, uid: String) -> void:
+	if not is_inside_live_unit(state, uid):
+		return
+	if hex_within_xxx_boundary(str(state.unit_state[uid]["hex"])):
+		state.boundary_stranded.erase(uid)
+		return
+	if not unit_bound_by_xxx_boundary(state, uid):
+		return
+	state.boundary_stranded[uid] = int(state.turn)
+
+
+## 已站在界外、按 2.2 须回界内的单位（只读，供 UI/日志核对）。
+func boundary_stranded_units(state) -> Array:
+	var out: Array = []
+	for uid in state.boundary_stranded.keys():
+		if not is_inside_live_unit(state, uid):
+			continue
+		if hex_within_xxx_boundary(str(state.unit_state[uid]["hex"])):
+			continue
+		out.append(uid)
+	return out
+
+
+func is_inside_live_unit(state, uid: String) -> bool:
+	var st: Dictionary = state.unit_state.get(uid, {})
+	return not st.is_empty() and not bool(st.get("eliminated", false)) and str(st.get("hex", "")) != ""
 
 
 ## INS-1.11: Allied air strikes only south of the Waal, German ones only north.
@@ -846,8 +926,11 @@ func unit_may_attack(state, uid: String) -> bool:
 	return state.released_divisions.has(str(d.get("division", "")))
 
 
+## 2.2：第 30 军单位（含未解放的配属装甲）不得移动出界；线格与马斯河以北合法。
 ## 2.3：解放后的装甲营须在自家空降师 10 格内，否则只能朝最近的本师空降单位移动。
 func move_block_reason(state, uid: String, hx: String) -> String:
+	if unit_bound_by_xxx_boundary(state, uid) and not hex_within_xxx_boundary(hx):
+		return "第 30 军不得越出 XXX Corps 边界"
 	var d: Dictionary = state.unit_def(uid)
 	if not (d.get("capabilities", []) as Array).has("assigned_to_us_airborne"):
 		return ""
@@ -868,6 +951,15 @@ func move_block_reason(state, uid: String, hx: String) -> String:
 
 ## 2.3：装甲营任一单位移动经过本师任一 DZ/LZ 格，即解放该营（全营 3 枚都解放）。
 func on_unit_path_entered(state, uid: String, path: Array) -> void:
+	# 2.2：回到界内即销账。
+	if state.boundary_stranded.has(uid):
+		var landed := ""
+		if not path.is_empty():
+			landed = str(path[path.size() - 1])
+		elif state.unit_state.has(uid):
+			landed = str(state.unit_state[uid].get("hex", ""))
+		if hex_within_xxx_boundary(landed):
+			state.boundary_stranded.erase(uid)
 	var d: Dictionary = state.unit_def(uid)
 	if not (d.get("capabilities", []) as Array).has("assigned_to_us_airborne"):
 		return

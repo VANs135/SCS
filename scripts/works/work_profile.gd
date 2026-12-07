@@ -545,6 +545,17 @@ func on_unit_path_entered(_state, _uid: String, _path: Array) -> void:
 	pass
 
 
+## 作品层可按目标格禁止攻击/突袭（INS 2.2：第 30 军不得打界外格）。
+## 返回空串表示允许；否则返回原因。基类放行。
+func attack_block_reason(_state, _uid: String, _hx: String) -> String:
+	return ""
+
+
+## 单位被迫撤退落定后的通知（INS 2.2：记下撤到界外的单位）。
+func on_unit_retreated(_state, _uid: String) -> void:
+	pass
+
+
 # ---------------------------------------------------------------- per-turn rolls
 ## ROS 1.1: both players roll Initiative every turn; the higher roll moves first
 ## and keeps the difference as Air Strike markers. Base SCS has no such roll.

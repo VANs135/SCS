@@ -139,6 +139,8 @@ var air_done: Dictionary = {}
 var released_divisions: Dictionary = {}
 ## 2.1h：已经免费放过的 Pilot 批次（按空降师记，只给一次）。
 var pilots_released: Dictionary = {}
+## 2.2：被迫撤到 XXX Corps 边界之外的单位（uid → 当时的 turn），回到界内即销账。
+var boundary_stranded: Dictionary = {}
 ## 5.9/5.10/5.11：free=自由初设，historical=历史初设；空串表示本剧本不需要选。
 var dz_choice := ""
 ## points=false 的剧本（5.2/5.3/5.4/5.12）：没有空投点，空降单位按增援表
@@ -3797,6 +3799,9 @@ func can_attack_from(uid: String, target_hx: String) -> bool:
 	# 2.3：装甲营解放前不能攻击。
 	if profile != null and not profile.unit_may_attack(self, uid):
 		return false
+	# 2.2：第 30 军不得打界外目标格。
+	if profile != null and profile.attack_block_reason(self, uid, target_hx) != "":
+		return false
 	var from := str(unit_state[uid]["hex"])
 	if HexGridScript.distance(from, target_hx) != 1:
 		return false
@@ -3890,6 +3895,9 @@ func overrun_targets_for(uid: String) -> Array:
 			return out
 	for nb in HexGridScript.neighbors(str(st["hex"])):
 		if enemy_units_at(nb, active_side).is_empty():
+			continue
+		# 2.2：第 30 军不得突袭界外格。
+		if profile != null and profile.attack_block_reason(self, uid, nb) != "":
 			continue
 		if not overrun_allowed_hx(nb):
 			continue
@@ -4467,6 +4475,9 @@ func _retreat_one(uid: String, from_hx: String, steps: int, hits = null, dest: S
 			else:
 				hits["ezoc"][cur] = true
 	_log("%s 撤退到 %s" % [unit_name(uid), cur])
+	# 2.2：被迫退到 XXX Corps 边界之外不受罚，但要记下来（须下一移动阶段回界内）。
+	if profile != null:
+		profile.on_unit_retreated(self, uid)
 
 
 func advance_after_combat(target_hx: String, attacker_ids: Array, retreat_steps: int = 1, overrun: bool = false, advance_paths: Dictionary = {}) -> void:
@@ -4574,6 +4585,9 @@ func _advance_ok(uid: String, cur: String, to_hx: String) -> bool:
 func resolve_overrun(uid: String, target_hx: String) -> Dictionary:
 	if profile != null and not profile.unit_may_attack(self, uid):
 		return {"ok": false, "reason": "该单位尚未解放，不能突袭"}
+	var bnd := profile.attack_block_reason(self, uid, target_hx) if profile != null else ""
+	if bnd != "":
+		return {"ok": false, "reason": bnd}
 	if not overrun_targets_for(uid).has(target_hx):
 		return {"ok": false, "reason": "该目标不能突袭"}
 	var st = unit_state[uid]
