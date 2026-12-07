@@ -211,6 +211,8 @@ var _csteps := 0              # 本侧实际撤退格数
 var _cactive := ""            # 撤退面板里正在选落点的单位
 var _csel: Array = []         # 撤退时勾选的单位（多选取共同落点交集）
 var _cadv: Array = []
+## 10.0：多格推进时玩家点出来的落点序列（从目标格往外数）。
+var _cpath: Array = []
 ## 战果结算期间临时“看一眼”的堆叠格：只有它能让左侧堆叠窗在结算流程中重新出现。
 var _peek_hex := ""
 var _reachable_all := {}
@@ -3170,6 +3172,9 @@ func _on_hex_clicked(hx: String) -> void:
 	if choice_card.visible:
 		if _cstage == "assign":
 			return
+		if _cstage == "advance" and int(_cd.get("def_retreat", 0)) > 1 and not _cadv.is_empty():
+			_toggle_advance_path(hx)
+			return
 		_peek_stack(hx)
 		return
 	# 提示用的结算卡不该挡住盘面操作：点地图即视为收起它。
@@ -5253,9 +5258,15 @@ func _choice_primary() -> void:
 		_next_after_side()
 	elif _cstage == "advance":
 		_cplan["advance_units"] = _cadv.duplicate()
+		var paths := {}
+		if not _cpath.is_empty():
+			for uid in _cadv:
+				paths[str(uid)] = _cpath.duplicate()
 		_close_choice()
 		if not _cadv.is_empty():
-			state.advance_after_combat(str(_cd["target"]), _cadv, int(_cd.get("def_retreat", 0)))
+			state.advance_after_combat(str(_cd["target"]), _cadv,
+				int(_cd.get("def_retreat", 0)), false, paths)
+		_cpath = []
 		_after_choice()
 
 
@@ -5470,6 +5481,8 @@ func _open_advance() -> void:
 				and state.unit_state[uid]["hex"] != "":
 			near.append(uid)
 	_cadv = []
+	_cpath = []
+	board.choice_hexes.clear()
 	_fill_advance()
 
 
@@ -5501,7 +5514,7 @@ func _fill_advance() -> void:
 		choice_count.text = "%d/%d" % [_cadv.size(), near.size()]
 	# 推进只留一个确认键：勾了谁就谁进，一个都不勾直接确认就是不推进。
 	choice_note.visible = true
-	choice_note.text = "不勾任何单位直接确认 ＝ 不推进"
+	_fill_advance_note()
 	choice_alt.visible = false
 	choice_ok.text = "确认推进"
 	choice_ok.disabled = false
@@ -5595,9 +5608,38 @@ func _toggle_advance(uid: String) -> void:
 	# 10.0：参战单位都能进，能进几支由堆叠上限决定，勾选不限支数。
 	if _cadv.has(uid):
 		_cadv.erase(uid)
+		_cpath = []
 	else:
 		_cadv.append(uid)
 	_fill_advance()
+
+
+## 10.0：多格推进的落点由玩家点盘面决定。再点一次最后一步就是退回上一步。
+func _toggle_advance_path(hx: String) -> void:
+	var steps := int(_cd.get("def_retreat", 0))
+	var target := str(_cd.get("target", ""))
+	var anchor := str(_cadv[0])
+	if not _cpath.is_empty() and _cpath.back() == hx:
+		_cpath.pop_back()
+	else:
+		if _cpath.size() >= steps - 1:
+			return
+		var from := target if _cpath.is_empty() else str(_cpath.back())
+		if not state._advance_ok(anchor, from, hx):
+			return
+		_cpath.append(hx)
+	board.choice_hexes = _cpath.duplicate()
+	board.queue_redraw()
+	_fill_advance_note()
+
+
+func _fill_advance_note() -> void:
+	choice_note.visible = true
+	if int(_cd.get("def_retreat", 0)) > 1:
+		choice_note.text = "多格推进：点盘面依次选落点（%d/%d），再点已选格退回" % [
+			_cpath.size(), int(_cd.get("def_retreat", 0)) - 1]
+	else:
+		choice_note.text = "不勾任何单位直接确认 ＝ 不推进"
 
 
 func _commit_choice() -> void:
