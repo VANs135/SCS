@@ -1,0 +1,126 @@
+extends SceneTree
+
+## 1.8b 炮兵弹药池的库存口径：
+##  - 德军全军一池；盟军每个空降编成各一池（1 空降师 / 82 / 101 / 波兰旅）；
+##    XXX 军补给线内无限；
+##  - 起始库存按剧本 5.x 原文（scenario json 的 ammo 字段），不是常量；
+##  - 每回合补点：德军掷 APP3（5.9–5.12 再 ÷3 向下取整），5.5/5.6 是按回合数的固定加点；
+##  - 「弹药随黄色炮兵落地」：空降落地就把它所属编成的那份加进池，摔毁也照给；
+##  - 剧本明写「不用弹药空投」时（5.5/5.6）空投补给口子关掉。
+## 运行：godot --headless --path . --script tests/test_ins_ammo_stocks.gd
+
+var fails := 0
+
+
+func check(label: String, got, want) -> void:
+	if got == want:
+		print("PASS  ", label)
+	else:
+		fails += 1
+		print("FAIL  ", label, "  got=", got, " want=", want)
+
+
+func _init() -> void:
+	call_deferred("_run")
+
+
+func _load(sid: String):
+	var s = GameState.new()
+	s.load_work("it-never-snows", sid)
+	return s
+
+
+func _run() -> void:
+	# ---- 5.1：空降 0 起、德军 25 起；每落地 1 个黄色炮兵 +4 ----
+	var s1 = _load("5.1")
+	check("5.1 德军 25", s1.ammo_points("AMMO-GER"), 25)
+	check("5.1 1 空降师 0", s1.ammo_points("AMMO-1ABN"), 0)
+	check("5.1 82 空降师 0", s1.ammo_points("AMMO-82"), 0)
+	check("5.1 101 空降师 0", s1.ammo_points("AMMO-101"), 0)
+	check("5.1 波兰旅 0", s1.ammo_points("AMMO-POL"), 0)
+	check("5.1 XXX 军无限", s1.ammo_points("AMMO-XXX-UNLIM"), -1)
+	check("5.1 允许弹药空投", s1.profile.airdrop_ammo_allowed(), true)
+
+	# 弹药随黄色炮兵落地（INS-0608 = 1AL Arty 1Abn，走 1ABN 池）
+	var art := "INS-0608"
+	check("该单位是要弹药的黄色炮兵", bool(s1.unit_def(art).get("ammo_required", false)), true)
+	check("落地前 1ABN 池 0", s1.ammo_points("AMMO-1ABN"), 0)
+	s1.profile._ammo_with_landed_unit(s1, art)
+	check("黄色炮兵落地 +4", s1.ammo_points("AMMO-1ABN"), 4)
+	# 普通步兵落地不加
+	var inf := "INS-0671"
+	s1.profile._ammo_with_landed_unit(s1, inf)
+	check("非黄色单位落地不加", s1.ammo_points("AMMO-1ABN"), 4)
+
+	# ---- 5.3：8 per division ----
+	var s3 = _load("5.3")
+	check("5.3 1 空降师 8", s3.ammo_points("AMMO-1ABN"), 8)
+	check("5.3 82 空降师 8", s3.ammo_points("AMMO-82"), 8)
+	check("5.3 101 空降师 8", s3.ammo_points("AMMO-101"), 8)
+	check("5.3 波兰旅 0", s3.ammo_points("AMMO-POL"), 0)
+	check("5.3 德军 25", s3.ammo_points("AMMO-GER"), 25)
+
+	# ---- 5.5：只在场的 1 空降师拿 9；德军 0 起、第 9 回合起每回合 2；不用弹药空投 ----
+	var s5 = _load("5.5")
+	check("5.5 1 空降师 9", s5.ammo_points("AMMO-1ABN"), 9)
+	check("5.5 82 空降师 0", s5.ammo_points("AMMO-82"), 0)
+	check("5.5 德军 0", s5.ammo_points("AMMO-GER"), 0)
+	check("5.5 不接受弹药空投", s5.profile.airdrop_ammo_allowed(), false)
+	s5.turn = 8
+	s5.ammo_replenish_turn = 7
+	s5.profile.on_turn_begin(s5)
+	check("5.5 第 8 回合不加", s5.ammo_points("AMMO-GER"), 0)
+	s5.turn = 9
+	s5.profile.on_turn_begin(s5)
+	check("5.5 第 9 回合 +2", s5.ammo_points("AMMO-GER"), 2)
+
+	# ---- 5.6：盟军一个池，1 起、每回合 +1 ----
+	var s6 = _load("5.6")
+	check("5.6 盟军单池 1", s6.ammo_points("AMMO-ALLIED"), 1)
+	check("5.6 没有 XXX 军池", s6.ammo.has("AMMO-XXX-UNLIM"), false)
+	check("5.6 空降师归到单池",
+		s6.profile.ammo_pool_for_division("1st British Airborne Division"), "AMMO-ALLIED")
+	s6.turn = 2
+	s6.ammo_replenish_turn = 1
+	s6.profile.on_turn_begin(s6)
+	check("5.6 第 2 回合 +1", s6.ammo_points("AMMO-ALLIED"), 2)
+
+	# ---- 5.7/5.8：空降与德军都无限 ----
+	var s7 = _load("5.7")
+	check("5.7 1 空降师无限", s7.ammo_points("AMMO-1ABN"), -1)
+	check("5.7 德军无限", s7.ammo_points("AMMO-GER"), -1)
+
+	# ---- 5.9：德军 2 起，APP3 ÷3 向下取整 ----
+	var s9 = _load("5.9")
+	check("5.9 德军 2", s9.ammo_points("AMMO-GER"), 2)
+	s9.turn = 2
+	s9.ammo_replenish_turn = 1
+	s9.profile.on_turn_begin(s9)
+	var grew := s9.ammo_points("AMMO-GER") - 2
+	check("5.9 APP3 三分之一下取整（1..2 点）", grew >= 1 and grew <= 2, true)
+
+	# 幂等：同一回合再调一次不再加点
+	var after := s9.ammo_points("AMMO-GER")
+	s9.profile.on_turn_begin(s9)
+	check("同一回合不重复加", s9.ammo_points("AMMO-GER"), after)
+
+	# ---- APP3 表 ----
+	var p = s1.profile
+	check("APP3 2d6=2 → 3", p.app3_points(2), 3)
+	check("APP3 2d6=4 → 3", p.app3_points(4), 3)
+	check("APP3 2d6=5 → 4", p.app3_points(5), 4)
+	check("APP3 2d6=7 → 5", p.app3_points(7), 5)
+	check("APP3 2d6=9 → 6", p.app3_points(9), 6)
+	check("APP3 2d6=11 → 7", p.app3_points(11), 7)
+	check("APP3 2d6=12 → 8", p.app3_points(12), 8)
+
+	# ---- 5.1 每回合德军按 APP3 加点（3..8） ----
+	s1.turn = 2
+	s1.ammo_replenish_turn = 1
+	s1.profile.on_turn_begin(s1)
+	var g_grew := s1.ammo_points("AMMO-GER") - 25
+	check("5.1 德军每回合 +3..8", g_grew >= 3 and g_grew <= 8, true)
+
+	print("")
+	print("AMMO STOCKS  ", "PASS" if fails == 0 else "FAIL", "  fails=", fails)
+	quit(1 if fails > 0 else 0)

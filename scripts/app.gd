@@ -1100,8 +1100,12 @@ func _refresh_air_window() -> void:
 		head.add_theme_color_override("font_color", Color(0.95, 0.80, 0.45))
 		row_head.add_child(head)
 		# 2.1g：滑翔 LZ/DZ 上可以把这枚滑翔点换成一点弹药，不再落一架滑翔机。
+		# 剧本明写「不用弹药空投」时（5.5/5.6）不给这个口子。
 		if str(row.get("kind", "")) == "LZ/DZ" \
-				and state.airdrop_available_points("glider") > 0:
+				and state.airdrop_available_points("glider") > 0 \
+				and (state.profile == null
+					or not state.profile.has_method("airdrop_ammo_allowed")
+					or state.profile.airdrop_ammo_allowed()):
 			var ammo := Button.new()
 			ammo.text = "＋弹药"
 			ammo.focus_mode = Control.FOCUS_NONE

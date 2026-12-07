@@ -129,6 +129,8 @@ func _run() -> void:
 	check("5.5 德军炮台第 9 回合到", s5.offmap.available_turn(g5), 9)
 	check("5.5 第 1 回合未到场未可用", s5.offmap.is_available(s5, g5), false)
 	s5.turn = 9
+	# 5.5 德军弹药 0 起，第 9 回合起每回合 +2（剧本原文）；补上这 2 点才打得响。
+	s5.add_ammo("AMMO-GER", 2)
 	_barrage_phase(s5)
 	check("5.5 第 9 回合可用", s5.offmap.is_available(s5, g5), true)
 

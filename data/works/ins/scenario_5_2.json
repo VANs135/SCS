@@ -1210,6 +1210,23 @@
    }
   ]
  },
+ "ammo": {
+  "alliedModel": "three_airborne_pools",
+  "airborneStartPerDivision": 0,
+  "airborneStartTotal": null,
+  "airborneStartTotalPool": null,
+  "airborneUnlimited": false,
+  "perYellowUnitLanded": 4,
+  "airdropAmmoAllowed": true,
+  "alliedStart": null,
+  "alliedPerTurn": null,
+  "xxxUnlimited": true,
+  "germanStart": 25,
+  "germanPerTurn": {
+   "table": "APP3",
+   "fromTurn": 2
+  }
+ },
  "bridgeMarkers": [
   "Same as Scenario 5.1"
  ],

@@ -986,6 +986,23 @@
    }
   ]
  },
+ "ammo": {
+  "alliedModel": "three_airborne_pools",
+  "airborneStartPerDivision": 0,
+  "airborneStartTotal": null,
+  "airborneStartTotalPool": null,
+  "airborneUnlimited": false,
+  "perYellowUnitLanded": 4,
+  "airdropAmmoAllowed": true,
+  "alliedStart": null,
+  "alliedPerTurn": null,
+  "xxxUnlimited": true,
+  "germanStart": 25,
+  "germanPerTurn": {
+   "table": "APP3",
+   "fromTurn": 2
+  }
+ },
  "bridgeMarkers": [
   "A14.02 Honinghutje RR Bridge A15.03 Honinghutje A44.11 Arnhem RR Bridge A48.05 Arnhem B8.29 Malden B11.34 Hatert B5.27 Heumen B4.24 Mook B22.34 Nijmegen RR Bridge B23.33 Nijmegen C15.13 Veghel C16.15 Veghel RR Bridge C60.05 Grave C61.17 Ravenstein RR Bridge D1.32 Lieshout E55.25 Son"
  ],

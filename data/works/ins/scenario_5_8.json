@@ -1217,6 +1217,20 @@
    }
   ]
  },
+ "ammo": {
+  "alliedModel": "three_airborne_pools",
+  "airborneStartPerDivision": null,
+  "airborneStartTotal": null,
+  "airborneStartTotalPool": null,
+  "airborneUnlimited": true,
+  "perYellowUnitLanded": null,
+  "airdropAmmoAllowed": true,
+  "alliedStart": null,
+  "alliedPerTurn": null,
+  "xxxUnlimited": true,
+  "germanStart": -1,
+  "germanPerTurn": null
+ },
  "bridgeMarkers": [
   "Not used in this scenario"
  ],

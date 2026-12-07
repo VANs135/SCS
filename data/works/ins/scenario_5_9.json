@@ -1988,6 +1988,24 @@
    }
   ]
  },
+ "ammo": {
+  "alliedModel": "three_airborne_pools",
+  "airborneStartPerDivision": 0,
+  "airborneStartTotal": null,
+  "airborneStartTotalPool": null,
+  "airborneUnlimited": false,
+  "perYellowUnitLanded": 4,
+  "airdropAmmoAllowed": true,
+  "alliedStart": null,
+  "alliedPerTurn": null,
+  "xxxUnlimited": true,
+  "germanStart": 2,
+  "germanPerTurn": {
+   "table": "APP3",
+   "fromTurn": 2,
+   "divisor": 3
+  }
+ },
  "bridgeMarkers": [
   "A44.11 Arnhem RR Bridge",
   "Note that the Arnhem Road Bridge Marker is not in play but the Arnhem Pontoon Bridge is in play!",

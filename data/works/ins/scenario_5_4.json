@@ -5157,6 +5157,23 @@
    }
   ]
  },
+ "ammo": {
+  "alliedModel": "three_airborne_pools",
+  "airborneStartPerDivision": 8,
+  "airborneStartTotal": null,
+  "airborneStartTotalPool": null,
+  "airborneUnlimited": false,
+  "perYellowUnitLanded": null,
+  "airdropAmmoAllowed": true,
+  "alliedStart": null,
+  "alliedPerTurn": null,
+  "xxxUnlimited": true,
+  "germanStart": 30,
+  "germanPerTurn": {
+   "table": "APP3",
+   "fromTurn": 2
+  }
+ },
  "bridgeMarkers": [
   "(Prepared Side Up)",
   "B22.34 Nijmegen RR Bridge",

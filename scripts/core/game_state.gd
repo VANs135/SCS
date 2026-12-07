@@ -101,6 +101,11 @@ var air_rng := RandomNumberGenerator.new()
 ## 炮击的主骰序整体推后，否则既有重放与测试都会错位。
 var initiative_rng := RandomNumberGenerator.new()
 var weather_rng := RandomNumberGenerator.new()
+## 1.1 德军炮兵弹药骰（APP3）也单列一条骰流：每回合开局这一掷不能把移动/
+## 炮击的主骰序推后。
+var ammo_rng := RandomNumberGenerator.new()
+## 上一次按剧本给弹药补点是在第几回合（避免读档/重入时重复补）。
+var ammo_replenish_turn: int = 0
 ## 上一条命令：最后一次先手骰的点数（日志/测试用）。
 var last_initiative: Dictionary = {}
 var seed_value: int = 0             # the seed this game actually uses (0 before load)
@@ -271,12 +276,14 @@ func set_seed(game_seed: int = 0) -> void:
 		air_rng.randomize()
 		initiative_rng.randomize()
 		weather_rng.randomize()
+		ammo_rng.randomize()
 	else:
 		rng.seed = game_seed
 		seed_value = game_seed
 		air_rng.seed = game_seed + 4409
 		initiative_rng.seed = game_seed + 4411
 		weather_rng.seed = game_seed + 4413
+		ammo_rng.seed = game_seed + 4415
 
 
 func roll_d6() -> int:
@@ -287,6 +294,11 @@ func roll_d6() -> int:
 
 func roll_2d6() -> int:
 	return roll_d6() + roll_d6()
+
+
+## 1.1 的德军弹药骰走独立流，不封撤回栈、也不推后主骰序。
+func roll_ammo_2d6() -> int:
+	return ammo_rng.randi_range(1, 6) + ammo_rng.randi_range(1, 6)
 
 
 # ---------------------------------------------------------------- undo
@@ -352,6 +364,7 @@ func _capture_state() -> Dictionary:
 		"barrage": barrage.snapshot() if barrage != null else {},
 		"offmap": offmap.snapshot() if offmap != null else {},
 		"ammo": ammo.duplicate(),
+		"ammo_replenish_turn": ammo_replenish_turn,
 		"overrun_targets": overrun_targets.duplicate(),
 		"overrun_stacks": overrun_stacks.duplicate(),
 		"defended_hexes": defended_hexes.duplicate(),
@@ -392,6 +405,7 @@ func _restore_state(snap: Dictionary) -> void:
 	overrun_stacks = (snap.get("overrun_stacks", {}) as Dictionary).duplicate()
 	defended_hexes = (snap.get("defended_hexes", {}) as Dictionary).duplicate()
 	ammo = (snap.get("ammo", {}) as Dictionary).duplicate()
+	ammo_replenish_turn = int(snap.get("ammo_replenish_turn", ammo_replenish_turn))
 	pending_reinforcements = (snap.get("pending", []) as Array).duplicate(true)
 	due_reinforcements = (snap.get("due", []) as Array).duplicate(true)
 	air_points = (snap.get("air_points", air_points) as Dictionary).duplicate()
@@ -514,6 +528,8 @@ func _reset_to_scenario() -> void:
 	weather = str(scenario.get("weather", profile.default_weather()))
 	game_over = false
 	ammo = profile.initial_ammo(scenario) if profile != null else {}
+	# 剧本给的就是开局那一回合的库存，所以第一回合不再掷 APP3 补点。
+	ammo_replenish_turn = turn
 	control.clear()
 	entered.clear()
 	for side in sides:
@@ -1821,6 +1837,8 @@ func airdrop_ammo_point(kind: String, marker_id: String, dir_roll: int = 0,
 		return {"ok": false, "reason": "点数类型无效"}
 	if profile == null or not profile.has_method("air_drop_ammo_scatter"):
 		return {"ok": false, "reason": "该作不支持弹药点"}
+	if profile.has_method("airdrop_ammo_allowed") and not bool(profile.airdrop_ammo_allowed()):
+		return {"ok": false, "reason": "本剧本不用弹药空投"}
 	if airdrop_available_points(kind) <= 0:
 		return {"ok": false, "reason": "本回合点数已用完"}
 	var dz_hex := ""
@@ -4778,6 +4796,17 @@ func ammo_points(pool: String) -> int:
 	return int(ammo.get(pool, -1))
 
 
+## 往池里加点（剧本补弹、黄色炮兵随落地到弹都用它）；无限池不加数，返回 0。
+func add_ammo(pool: String, n: int) -> int:
+	if pool == "" or n == 0:
+		return 0
+	var cur := int(ammo.get(pool, 0))
+	if cur < 0:
+		return 0
+	ammo[pool] = cur + n
+	return n
+
+
 func ammo_is_unlimited(pool: String) -> bool:
 	return ammo_points(pool) < 0
 
@@ -4814,7 +4843,7 @@ func ammo_text(side: String) -> String:
 		return "∞" if g < 0 else str(g)
 	if side == "allied":
 		var parts: Array = []
-		for pool in ["AMMO-1ABN", "AMMO-82", "AMMO-101", "AMMO-POL", "AMMO-XXX-UNLIM"]:
+		for pool in ["AMMO-ALLIED", "AMMO-1ABN", "AMMO-82", "AMMO-101", "AMMO-POL", "AMMO-XXX-UNLIM"]:
 			if not ammo.has(pool):
 				continue
 			var n := ammo_points(pool)

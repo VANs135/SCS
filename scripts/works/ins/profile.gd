@@ -653,19 +653,108 @@ func _airborne_dzs() -> Array:
 	return out
 
 
+## 1.8b：德军一整池；盟军**每个空降编成各一池**（1 空降师、82 空降师、101 空降师、
+## 波兰伞兵旅各有自己的弹药标记，互不共用）；XXX 军补给线内无限。
+## 起始库存与每回合补点按剧本 5.x 原文（scenario json 的 `ammo` 字段，由
+## tools/build_ins_ammo.py 从源库 units_ammo.json 的 scenario_stocks 生成）。
 func initial_ammo(scenario_data: Dictionary) -> Dictionary:
-	## 1.8b: German one pool (30), each Airborne division 8, XXX Corps unlimited.
-	## The printed "1 Abn Div Glider & Div Troops LZ/DZ captured" removes the
-	## landing zone, not the division's starting artillery ammunition.
-	## 波兰旅有自己的弹药标记，单独一个池（开局 0，靠空投点补）。
-	return {
-		"AMMO-GER": 30,
-		"AMMO-1ABN": 8,
-		"AMMO-82": 8,
-		"AMMO-101": 8,
-		"AMMO-POL": 0,
-		"AMMO-XXX-UNLIM": -1,
-	}
+	var out := {}
+	var a = scenario_data.get("ammo", {})
+	if not (a is Dictionary) or a.is_empty():
+		# 老数据没有 ammo 字段时退回 1.8b 的通用口径（本作 5.x 均已带该字段）。
+		return {
+			"AMMO-GER": 30,
+			"AMMO-1ABN": 8, "AMMO-82": 8, "AMMO-101": 8, "AMMO-POL": 0,
+			"AMMO-XXX-UNLIM": -1,
+		}
+	var gs = a.get("germanStart", 0)
+	out["AMMO-GER"] = -1 if gs == null else int(gs)
+	if str(a.get("alliedModel", "")) == "single_allied_pool":
+		# 5.6：盟军（含场上的伞兵）共用一个池，按回合加点。
+		var st = a.get("alliedStart", 0)
+		out["AMMO-ALLIED"] = 0 if st == null else int(st)
+		return out
+	if bool(a.get("xxxUnlimited", true)):
+		out["AMMO-XXX-UNLIM"] = -1
+	var airborne := ["AMMO-1ABN", "AMMO-82", "AMMO-101"]
+	if bool(a.get("airborneUnlimited", false)):
+		for pool in airborne:
+			out[pool] = -1
+		out["AMMO-POL"] = -1
+		return out
+	var total = a.get("airborneStartTotal", null)
+	if total != null:
+		var tpool := str(a.get("airborneStartTotalPool", ""))
+		for pool in airborne:
+			out[pool] = 0
+		out["AMMO-POL"] = 0
+		if tpool != "":
+			out[tpool] = int(total)
+		return out
+	var per = int(a.get("airborneStartPerDivision", 0) if a.get("airborneStartPerDivision") != null else 0)
+	for pool in airborne:
+		out[pool] = per
+	# 波兰旅的标记独立，但本作编成里没有黄色炮兵消耗它，起步就是 0。
+	out["AMMO-POL"] = 0
+	return out
+
+
+## 1.1/1.8b：每回合开局按剧本给弹药补点（德军掷 APP3、5.6 的盟军固定 +1）。
+## `ammo_replenish_turn` 记在 state 上，读档/重入不会重复给。
+func on_turn_begin(state) -> void:
+	var a = scenario.get("ammo", {}) if scenario is Dictionary else {}
+	if not (a is Dictionary) or a.is_empty():
+		return
+	var t := int(state.turn)
+	if t <= int(state.ammo_replenish_turn):
+		return
+	state.ammo_replenish_turn = t
+	var gp = a.get("germanPerTurn", null)
+	if gp is Dictionary and t >= int(gp.get("fromTurn", 2)):
+		var gpts := _turn_points(state, gp)
+		if gpts > 0 and int(state.add_ammo("AMMO-GER", gpts)) > 0:
+			state.log_event("德军弹药 +%d（APP3，第 %d 回合）" % [gpts, t])
+	var ap = a.get("alliedPerTurn", null)
+	if ap is Dictionary and t >= int(ap.get("fromTurn", 2)):
+		var apts := _turn_points(state, ap)
+		var apool := "AMMO-ALLIED" if str(a.get("alliedModel", "")) == "single_allied_pool" \
+			else "AMMO-1ABN"
+		if apts > 0 and int(state.add_ammo(apool, apts)) > 0:
+			state.log_event("盟军弹药 +%d（%s）" % [apts, apool])
+
+
+func _turn_points(state, spec: Dictionary) -> int:
+	if str(spec.get("table", "")) == "APP3":
+		var pts := app3_points(int(state.roll_ammo_2d6()))
+		var div := int(spec.get("divisor", 1))
+		if div > 1:
+			pts = int(floor(float(pts) / float(div)))
+		return pts
+	return int(spec.get("fixed", 0))
+
+
+## APP3 German Artillery Ammunition Table（2d6）：4 以下 3、5–6 4、7–8 5、
+## 9–10 6、11 7、12 8。
+func app3_points(total: int) -> int:
+	if total <= 4:
+		return 3
+	if total <= 6:
+		return 4
+	if total <= 8:
+		return 5
+	if total <= 10:
+		return 6
+	if total == 11:
+		return 7
+	return 8
+
+
+## 剧本明写「不用弹药空投」时，空投名册不再给「＋弹药」（5.5/5.6）。
+func airdrop_ammo_allowed() -> bool:
+	var a = scenario.get("ammo", {}) if scenario is Dictionary else {}
+	if not (a is Dictionary) or a.is_empty():
+		return true
+	return bool(a.get("airdropAmmoAllowed", true))
 
 
 ## INS-1.8a: Germans trace to any Entry Area hex on the west, north or east
@@ -930,8 +1019,13 @@ func air_drop_ammo_scatter(state, dz_hex: String, dir_roll: int, distance: int) 
 
 
 ## 2.1g：弹药点归哪个池子（按落点最近友军所属部队）。
-## 波兰旅有自己的弹药标记（独立一池），不并进 1ABN。
+## 每个空降编成各一池（1 空降师 / 82 / 101 / 波兰旅），互不共用；
+## 5.6 这类剧本把盟军收成一个池（`alliedModel: single_allied_pool`）。
 func ammo_pool_for_division(division: String) -> String:
+	var a = scenario.get("ammo", {}) if scenario is Dictionary else {}
+	if a is Dictionary and str(a.get("alliedModel", "")) == "single_allied_pool":
+		if not division.contains("XXX"):
+			return "AMMO-ALLIED"
 	if division.contains("Polish"):
 		return "AMMO-POL"
 	if division.contains("1st British Airborne"):
@@ -1163,6 +1257,9 @@ func resolve_air_drop(state, uid: String, dz_hex: String, dir_roll: int,
 	else:
 		state._place_unit(uid, landing, false)
 	state.set_control(landing, side)
+	# 剧本口径：弹药随黄色炮兵一起落地（不需要额外空投点），
+	# 且「the ammo arrives safely」——炮兵本子摔毁也照给，所以放在损失结算之前。
+	_ammo_with_landed_unit(state, uid)
 	state.invalidate_zoc()
 	var losses := int(loss.get("step_losses", 0))
 	if losses > 0:
@@ -1175,6 +1272,29 @@ func resolve_air_drop(state, uid: String, dz_hex: String, dir_roll: int,
 		"terrain_level": level, "destroyed": bool(loss.get("destroyed", false)),
 		"step_losses": losses, "in_ezoc": in_ezoc, "atop_enemy": atop_enemy,
 		"adjusted": adjusted, "edge_recovered": edge_recovered}
+
+
+## 剧本「4 Artillery Ammo Points arrive with each yellow coded artillery unit landed」：
+## 黄色（要弹药）炮兵空降落地就把它所属编成的那份弹药加进对应池，不额外耗空投点。
+func _ammo_with_landed_unit(state, uid: String) -> void:
+	var a = scenario.get("ammo", {}) if scenario is Dictionary else {}
+	if not (a is Dictionary):
+		return
+	var per = a.get("perYellowUnitLanded", null)
+	if per == null or int(per) <= 0:
+		return
+	var def: Dictionary = state.unit_def(uid)
+	if def.get("ammo_required", false) != true:
+		return
+	var pool := str(def.get("ammo_pool", ""))
+	if pool == "":
+		pool = ammo_pool_for_division(str(def.get("division", "")))
+	if pool == "":
+		return
+	var got := int(state.add_ammo(pool, int(per)))
+	if got > 0:
+		state.log_event("%s 落地：弹药 +%d（%s）" % [
+			state.unit_name(uid), got, pool])
 
 
 ## 4.0: the live XXX Corps trace starts at Entry Area A and must reach

@@ -1132,6 +1132,23 @@
    }
   ]
  },
+ "ammo": {
+  "alliedModel": "three_airborne_pools",
+  "airborneStartPerDivision": null,
+  "airborneStartTotal": 9,
+  "airborneStartTotalPool": "AMMO-1ABN",
+  "airborneUnlimited": false,
+  "perYellowUnitLanded": null,
+  "airdropAmmoAllowed": false,
+  "alliedStart": null,
+  "alliedPerTurn": null,
+  "xxxUnlimited": true,
+  "germanStart": 0,
+  "germanPerTurn": {
+   "fixed": 2,
+   "fromTurn": 9
+  }
+ },
  "bridgeMarkers": [
   "(Bridge Blown side up) A44.11 Arnhem RR Bridge"
  ],
