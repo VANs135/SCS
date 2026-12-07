@@ -432,7 +432,9 @@ func attack_block_reason(state, uid: String, hx: String) -> String:
 	return "第 30 军不得攻击 XXX Corps 边界之外"
 
 
-## 2.2：被迫撤退到界外不受罚，但须在下一个己方移动阶段回到界内（只记账不判罚）。
+## 2.2：被迫撤退到界外不受罚，但须在下一个己方移动阶段回到界内。
+## 规则没写「不回」的后果，按玩家口径**不判罚**（这是既定口径，不是漏实现）：
+## 只把 uid→turn 记进 state.boundary_stranded 供界面/日志核对，靠玩家自觉。
 func on_unit_retreated(state, uid: String) -> void:
 	if not is_inside_live_unit(state, uid):
 		return
