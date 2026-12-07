@@ -41,7 +41,11 @@ func _run() -> void:
 		s.unit_state[suid]["hex"] = "99.99"  # 图外格，四邻都不在图内
 		var hits := {"ezoc": {}, "blocked": {}}
 		s._retreat_one(suid, "99.99", 3, hits)
-		check("every uncompleted retreat hex counts", int(hits.get("blocked_n", 0)), 3)
+		# 9.0b 按「被挡的格 → 未完成格数」记，单单位时就是 3。
+		var lack := 0
+		for hx in hits.get("blocked_at", {}):
+			lack += int(hits["blocked_at"][hx])
+		check("every uncompleted retreat hex counts", lack, 3)
 		s.unit_state[suid]["hex"] = keep
 
 	# ---- 7.2d：同一格一阶段只挨一次打 -----------------------------------

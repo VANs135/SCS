@@ -4383,7 +4383,7 @@ func retreat_group(ids: Array, from_hx: String, steps: int, kind: String = "defe
 ## 9.0e/9.1a：撤退路径由拥有者选；dests 是 {uid: 落点}，缺省自动选点。
 func _retreat_group_to(ids: Array, from_hx: String, steps: int, kind: String,
 		dests: Dictionary) -> void:
-	var hits := {"ezoc": {}, "blocked": {}}
+	var hits := {"ezoc": {}, "blocked": {}, "blocked_at": {}}
 	for uid in ids:
 		if is_alive(uid):
 			_retreat_one(uid, from_hx, steps, hits, str(dests.get(uid, "")))
@@ -4392,7 +4392,10 @@ func _retreat_group_to(ids: Array, from_hx: String, steps: int, kind: String,
 	# on that side's strongest unit - printed attack for attackers, defense for
 	# defenders - so the caller passes the side it is retreating.
 	var per_zoc := series.retreat_loss_per_zoc_hex() if series != null else 1
-	var losses := int(hits["ezoc"].size()) * per_zoc + int(hits.get("blocked_n", 0))
+	var blocked := 0
+	for hx in hits.get("blocked_at", {}):
+		blocked += int(hits["blocked_at"][hx])
+	var losses := int(hits["ezoc"].size()) * per_zoc + blocked
 	if losses > 0:
 		apply_loss(ids, losses, kind)
 	# 4.0a: a hex that becomes overstacked by retreating units is not destroyed on
@@ -4541,7 +4544,13 @@ func _retreat_one(uid: String, from_hx: String, steps: int, hits = null, dest: S
 				# 9.0b: one step per uncompleted retreat hex, not one per stop.
 				apply_loss([uid], steps - i, "defense")
 				return
-			hits["blocked_n"] = int(hits.get("blocked_n", 0)) + (steps - i)
+			# 9.0b: 一个堆叠每有一个不能完成的撤退格数只损 1 点。同一堆叠的
+			# 单位会被挡在同一个格上，按「格 → 未完成格数」取最大值，不能逐单位相加。
+			if not hits.has("blocked_at"):
+				hits["blocked_at"] = {}
+			var blocked_at: Dictionary = hits["blocked_at"]
+			var lack := steps - i
+			blocked_at[cur] = maxi(int(blocked_at.get(cur, 0)), lack)
 			hits["blocked"][cur] = true
 			return
 		cur = best
