@@ -5536,6 +5536,8 @@ func _choice_primary() -> void:
 			for i in int(taken[uid]):
 				units.append(uid)
 		_cplan["%s_loss_units" % _cprefix] = units
+		# 8.0c：同一批指定单位也作为撤退折损（退不动/进 EZOC）的优先承担者。
+		_cplan["%s_retreat_loss_units" % _cprefix] = units
 		var steps := int(_cd.get("%s_retreat" % _cprefix, 0)) - int(_cconv.get(_cprefix, 0))
 		_cplan["%s_steps" % _cprefix] = steps
 		# 损失先落定：这一步把该侧打光，就没有撤退可选，直接轮下一侧或推进。

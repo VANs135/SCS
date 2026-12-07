@@ -4176,7 +4176,9 @@ func _apply_side_result(d: Dictionary, ids: Array, kind: String, prefix: String,
 	_loss_on(ids, loss + extra, kind, chosen)
 	var dests: Dictionary = plan.get("%s_dests" % prefix, {})
 	if steps > 0:
-		_retreat_group_to(ids, str(d.get("target", "")), steps, kind, dests)
+		# 8.0c：玩家在战果窗里指定的承担者同样优先承担撤退折损（退不动/进 EZOC）。
+		var pref: Array = plan.get("%s_retreat_loss_units" % prefix, chosen)
+		_retreat_group_to(ids, str(d.get("target", "")), steps, kind, dests, pref)
 	d["%s_steps_used" % prefix] = steps
 
 
@@ -4214,7 +4216,9 @@ func apply_loss(ids: Array, count: int, kind: String) -> void:
 	_loss_on(ids, count, kind, [])
 
 
-## 玩家指定承担单位时（8.0c）先按指定单位各吃一步，剩下的再按 8.0a/b 自动补。
+## 8.0a/b/c：第一点军力损失固定落在该方最强单位（攻击方看印刷攻击力、防守方看
+## 印刷防御力）；其余按拥有者在战果窗里指定的顺序派，再按强度降序补齐。每一轮
+## 每人各吃一点之后才轮到第二点（8.0b），已完成减损的单位排在最后一轮再动。
 func _loss_on(ids: Array, count: int, kind: String, chosen: Array) -> void:
 	if count <= 0:
 		return
@@ -4224,43 +4228,46 @@ func _loss_on(ids: Array, count: int, kind: String, chosen: Array) -> void:
 			alive.append(uid)
 	if alive.is_empty():
 		return
-	var picked := 0
+	var order: Array = []
+	var strongest := ""
+	for uid in alive:
+		if strongest == "" or _loss_rank(uid, kind) > _loss_rank(strongest, kind):
+			strongest = uid
+	order.append(strongest)
 	for uid in chosen:
-		if picked >= count:
-			break
-		if alive.has(uid):
-			_step_loss_unit(uid)
-			picked += 1
-	alive = []
-	for uid in ids:
-		if is_alive(uid):
-			alive.append(uid)
-	var remaining := count - picked
-	if remaining <= 0 or alive.is_empty():
-		return
-	alive.sort_custom(func(a, b):
-		var av := printed_attack(a) if kind == "attack" else printed_defense(a)
-		var bv := printed_attack(b) if kind == "attack" else printed_defense(b)
-		return av > bv)
-	var taken := {}
-	while remaining > 0 and not alive.is_empty():
-		var pick := ""
-		for uid in alive:
-			if int(taken.get(uid, 0)) == 0:
-				pick = uid
+		if alive.has(uid) and not order.has(uid):
+			order.append(uid)
+	var rest: Array = []
+	for uid in alive:
+		if not order.has(uid):
+			rest.append(uid)
+	rest.sort_custom(func(a, b): return _loss_rank(a, kind) > _loss_rank(b, kind))
+	order.append_array(rest)
+	var remaining := count
+	var fresh: Array = []
+	for uid in order:
+		if is_alive(uid) and not bool(unit_state[uid].get("step_loss", false)):
+			fresh.append(uid)
+	var rounds := 0
+	while remaining > 0 and rounds < 64:
+		rounds += 1
+		# 8.0b：本轮先给「还没掉过步」的单位各一点；都掉过了才轮到第二点。
+		var list: Array = order if rounds > 1 or fresh.is_empty() else fresh
+		var applied := false
+		for uid in list:
+			if remaining <= 0:
 				break
-		if pick == "":
-			for uid in alive:
-				if unit_steps(uid) > 1 and not bool(unit_state[uid].get("step_loss", false)):
-					pick = uid
-					break
-		if pick == "":
-			pick = alive[0]
-		taken[pick] = int(taken.get(pick, 0)) + 1
-		remaining -= 1
-		_step_loss_unit(pick)
-		if not is_alive(pick):
-			alive.erase(pick)
+			if not is_alive(uid):
+				continue
+			_step_loss_unit(uid)
+			remaining -= 1
+			applied = true
+		if not applied:
+			break
+
+
+func _loss_rank(uid: String, kind: String) -> int:
+	return printed_attack(uid) if kind == "attack" else printed_defense(uid)
 
 
 func _step_loss_unit(uid: String) -> void:
@@ -4376,13 +4383,16 @@ func _map_edge_hex(hx: String) -> bool:
 	return count < 6
 
 
-func retreat_group(ids: Array, from_hx: String, steps: int, kind: String = "defense") -> void:
-	_retreat_group_to(ids, from_hx, steps, kind, {})
+func retreat_group(ids: Array, from_hx: String, steps: int, kind: String = "defense",
+		dests: Dictionary = {}, preferred_loss_units: Array = []) -> void:
+	_retreat_group_to(ids, from_hx, steps, kind, dests, preferred_loss_units)
 
 
 ## 9.0e/9.1a：撤退路径由拥有者选；dests 是 {uid: 落点}，缺省自动选点。
+## preferred_loss_units 是 8.0c 允许的「拥有者指定承担者」：先按这个顺序各吃一步，
+## 不够再按 8.0a/8.0b 自动补（最强先损、全员各一步后才第二步）。
 func _retreat_group_to(ids: Array, from_hx: String, steps: int, kind: String,
-		dests: Dictionary) -> void:
+		dests: Dictionary, preferred_loss_units: Array = []) -> void:
 	var hits := {"ezoc": {}, "blocked": {}, "blocked_at": {}}
 	for uid in ids:
 		if is_alive(uid):
@@ -4397,7 +4407,13 @@ func _retreat_group_to(ids: Array, from_hx: String, steps: int, kind: String,
 		blocked += int(hits["blocked_at"][hx])
 	var losses := int(hits["ezoc"].size()) * per_zoc + blocked
 	if losses > 0:
-		apply_loss(ids, losses, kind)
+		if preferred_loss_units.is_empty():
+			apply_loss(ids, losses, kind)
+		else:
+			_loss_on(ids, losses, kind, preferred_loss_units)
+		_log("%s 撤退折损 %d 点（进 EZOC %d 格、退不动 %d 格）" % [
+			side_name(unit_side(ids[0])), losses,
+			int(hits["ezoc"].size()), blocked])
 	# 4.0a: a hex that becomes overstacked by retreating units is not destroyed on
 	# the spot - the work decides (Rostov DG now, INS 1.5 DG after retreat).
 	var side := unit_side(ids[0]) if not ids.is_empty() else ""

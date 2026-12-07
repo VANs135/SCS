@@ -130,5 +130,75 @@ func _run() -> void:
 			moved_into_open += 1
 	check("整堆撤到同一个格", moved_into_open, 3)
 
+	# ---------- C：8.0c 拥有者指定承担者，撤退折损不再由程序挑最强 ----------
+	var s3 = GameState.new()
+	s3.load_work("it-never-snows", "5.3")
+	var allied3: Array = []
+	var german3: Array = []
+	for uid in s3.unit_state:
+		if not s3.is_alive(uid) or s3.unit_steps(uid) < 2:
+			continue
+		if s3.unit_side(uid) == "allied":
+			allied3.append(uid)
+		elif s3.unit_side(uid) == "german":
+			german3.append(uid)
+	var hx_c := ""
+	var nb_c: Array = []
+	for h in s3.hexes:
+		var c3: Array = []
+		for nb in HexGrid.neighbors(str(h)):
+			if s3.hexes.has(nb):
+				c3.append(nb)
+		if c3.size() == 6:
+			hx_c = str(h)
+			nb_c = c3
+			break
+	if hx_c == "":
+		print("SKIP  找不到六邻格齐全的格")
+		quit(0)
+		return
+	var ids_c := _setup(s3, hx_c, allied3, german3, nb_c)
+	var weak := str(ids_c[0])
+	var strongest := str(ids_c[0])
+	for uid in ids_c:
+		if s3.printed_defense(str(uid)) < s3.printed_defense(weak):
+			weak = str(uid)
+		if s3.printed_defense(str(uid)) > s3.printed_defense(strongest):
+			strongest = str(uid)
+	if s3.printed_defense(weak) == s3.printed_defense(strongest):
+		# 三枚防御力相同就换一组不同防御力的三单位堆叠。
+		var pick: Array = []
+		var seen := {}
+		for uid in allied3:
+			var dv := s3.printed_defense(str(uid))
+			if seen.has(dv):
+				continue
+			seen[dv] = true
+			pick.append(str(uid))
+			if pick.size() == 3:
+				break
+		if pick.size() < 3:
+			print("SKIP  找不到防御力互不相同的三枚单位")
+			quit(0)
+			return
+		ids_c = _setup(s3, hx_c, pick, german3, nb_c)
+		weak = str(ids_c[0])
+		strongest = str(ids_c[0])
+		for uid in ids_c:
+			if s3.printed_defense(str(uid)) < s3.printed_defense(weak):
+				weak = str(uid)
+			if s3.printed_defense(str(uid)) > s3.printed_defense(strongest):
+				strongest = str(uid)
+	# 退 2 格、一格都退不动 → 整堆 2 点：8.0a 第一点归最强，8.0c 第二点由指定
+	# 的弱单位承担，第三枚不动。
+	s3.retreat_group(ids_c, hx_c, 2, "defense", {}, [weak])
+	var middle := ""
+	for uid in ids_c:
+		if str(uid) != weak and str(uid) != strongest:
+			middle = str(uid)
+	check("8.0a 第一点损失落在最强单位", s3.is_step_lost(strongest) or not s3.is_alive(strongest), true)
+	check("8.0c 第二点按拥有者指定", s3.is_step_lost(weak) or not s3.is_alive(weak), true)
+	check("8.0b 还有单位没吃损失时不会给第二点之外的单位", s3.is_step_lost(middle) or not s3.is_alive(middle), false)
+
 	print("RETREAT STACK LOSS  ", "PASS" if fails == 0 else "FAIL", "  fails=", fails)
 	quit(0 if fails == 0 else 1)
