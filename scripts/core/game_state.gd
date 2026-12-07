@@ -4071,6 +4071,10 @@ func roll_combat(target_hx: String, attacker_ids: Array, is_overrun: bool = fals
 		return {"ok": false, "reason": "该格本阶段已被攻击过"}
 	if attacker_ids.is_empty():
 		return {"ok": false, "reason": "没有攻击单位"}
+	# 2.1c / 7.2a：只能打自己 ZOC 内（常规移动可进入）的格，跨禁入格边不能参战。
+	for uid in attacker_ids:
+		if not can_attack_from(str(uid), target_hx):
+			return {"ok": false, "reason": "该单位不能攻击此格"}
 	# SCS 4.0a：堆叠只在阶段结束、突袭瞬间和战后推进结束时查，普通战斗瞬间不查。
 	# ROS 1.2a 把“任何战斗或突袭瞬间”都算进来（整堆 DG）；INS 1.5 只在移动/进击
 	# 结束查。突袭的发起格是否超堆叠已在 6.1e / overrun_targets_for 里拦掉，
