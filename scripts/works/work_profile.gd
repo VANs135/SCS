@@ -518,8 +518,9 @@ func air_drop_ammo_scatter(_state, _dz_hex: String, _dir_roll: int, _distance: i
 	return {}
 
 
-## 2.1h：1ABN 的滑翔点第一次动用时，Pilot 免费到场。返回空字典＝本作无此规则。
-func on_glider_landed(_state, _uid: String, _marker_id: String) -> Dictionary:
+## 2.1h：1ABN 的滑翔点第一次动用时（含投弹药点），Pilot 免费到场。
+## 按标记 id 判归属；返回空字典＝本作无此规则。
+func on_glider_landed(_state, _marker_id: String) -> Dictionary:
 	return {}
 
 

@@ -350,6 +350,8 @@ func _capture_state() -> Dictionary:
 		"air_points": air_points.duplicate(),
 		"air_spent": air_spent.duplicate(),
 		"air_done": air_done.duplicate(),
+		"released_divisions": released_divisions.duplicate(),
+		"pilots_released": pilots_released.duplicate(),
 		"drop_selected": drop_selected,
 		"air_glider_pending": air_glider_pending.duplicate(true),
 		"bridges": bridges.duplicate(true),
@@ -384,6 +386,8 @@ func _restore_state(snap: Dictionary) -> void:
 	air_points = (snap.get("air_points", air_points) as Dictionary).duplicate()
 	air_spent = (snap.get("air_spent", air_spent) as Dictionary).duplicate()
 	air_done = (snap.get("air_done", air_done) as Dictionary).duplicate()
+	released_divisions = (snap.get("released_divisions", released_divisions) as Dictionary).duplicate()
+	pilots_released = (snap.get("pilots_released", pilots_released) as Dictionary).duplicate()
 	drop_selected = str(snap.get("drop_selected", drop_selected))
 	air_glider_pending = (snap.get("air_glider_pending", {}) as Dictionary).duplicate(true)
 	bridges = (snap.get("bridges", bridges) as Array).duplicate(true)
@@ -1766,7 +1770,7 @@ func _air_drop_finish(uid: String, dz_hex: String, dir: int, dist: int, loss: in
 		res["chosen"] = adjust_hex
 	# 2.1h：1ABN 第一次动用滑翔点时，Pilot 免费到场（作品层决定，未实现的国家无副作用）。
 	if glider and profile != null:
-		var extra := profile.on_glider_landed(self, uid, marker)
+		var extra := profile.on_glider_landed(self, marker)
 		if not extra.is_empty():
 			res["pilots"] = extra.get("pilots", [])
 			res["pilot_hex"] = extra.get("hex", "")
@@ -1800,12 +1804,19 @@ func airdrop_ammo_point(kind: String, marker_id: String, dir_roll: int = 0,
 	if airdrop_available_points(kind) <= 0:
 		return {"ok": false, "reason": "本回合点数已用完"}
 	var dz_hex := ""
+	var dz_div := ""
+	var dz_kind := ""
 	for m in dz_markers:
 		if str(m.get("id", "")) == marker_id:
 			dz_hex = str(m.get("hex", ""))
+			dz_div = str(m.get("division", ""))
+			dz_kind = str(m.get("kind", ""))
 			break
 	if dz_hex == "" or not hexes.has(dz_hex):
 		return {"ok": false, "reason": "该 DZ/LZ 还没标定"}
+	# 2.1f：弹药点只能投在本师那个滑翔 DZ/LZ 上（师直属单位用的那一个）。
+	if dz_kind != "LZ/DZ":
+		return {"ok": false, "reason": "弹药点只能投在本师的滑翔 DZ/LZ"}
 	var dir := dir_roll if dir_roll > 0 else rng.randi_range(1, 6)
 	var da := dist_a if dist_a > 0 else rng.randi_range(1, 6)
 	var db := dist_b if dist_b > 0 else rng.randi_range(1, 6)
@@ -1855,45 +1866,83 @@ func airdrop_ammo_point(kind: String, marker_id: String, dir_roll: int = 0,
 		else:
 			ammo[pool] = cur + 1
 		res["total"] = ammo_points(pool)
+	# 2.1h：1ABN 的滑翔点用在弹药点上，同样算「动用滑翔点」，Pilot 跟着到场。
+	if kind == "glider" and profile != null:
+		var extra := profile.on_glider_landed(self, marker_id)
+		if not extra.is_empty():
+			res["pilots"] = extra.get("pilots", [])
 	return res
 
 
-## 2.1g 用：按「正常移动能不能走到」算到某方最近单位的格数。敌占格绕开，
-## 不算 EZOC 和阶段限制。返回 {dist, uid, division}；走不到给 999999。
+## 2.1g 用：按「正常移动能不能走到」算到某方最近单位的格数。
+## 逐个候选单位跑一次逐格 BFS（用该单位自己的 step_cost），因此受该单位的地形
+## 禁入、Enclosed、单位类别限制；敌占格绕开。只算格数，不算 MP 消耗。
+## 返回 {dist, uid, division}；走不到给 999999。
 func _nearest_side_distance(hx: String, side: String) -> Dictionary:
 	var best := {"dist": 999999, "uid": "", "division": ""}
 	if not hexes.has(hx):
 		return best
-	var units: Array = []
+	var cands: Array = []
 	for uid in unit_state:
-		if is_alive(uid) and unit_side(uid) == side:
-			units.append(uid)
-	if units.is_empty():
-		return best
-	var other := "german" if side == "allied" else "allied"
-	var dist := {hx: 0}
-	var queue: Array = [hx]
-	while not queue.is_empty():
-		var cur := str(queue.pop_front())
-		var d := int(dist[cur])
-		if d >= 40:
+		if not is_alive(uid) or unit_side(uid) != side:
 			continue
-		for nb in HexGridScript.neighbors(cur):
-			if dist.has(nb) or not hexes.has(nb):
-				continue
-			if terrain_mp(nb) >= INF or edge_cost(cur, nb) >= INF:
-				continue
-			if not hex_units_side(nb, other).is_empty():
-				continue
-			dist[nb] = d + 1
-			queue.append(nb)
-	for uid in units:
 		var uh := str(unit_state[uid].get("hex", ""))
-		var dd := int(dist.get(uh, 999999))
+		if uh == "" or not hexes.has(uh):
+			continue
+		var d0 := int(HexGridScript.distance(uh, hx))
+		if d0 < 30:
+			cands.append([d0, str(uid)])
+	cands.sort()
+	for pair in cands:
+		if int(pair[0]) >= int(best["dist"]):
+			break
+		var uid := str(pair[1])
+		var dd := _unit_hex_distance(uid, hx, int(best["dist"]))
 		if dd < int(best["dist"]):
-			best = {"dist": dd, "uid": str(uid),
+			best = {"dist": dd, "uid": uid,
 				"division": str(unit_def(uid).get("division", ""))}
 	return best
+
+
+## 单枚单位到目标格的格数（BFS，按该单位可走的格边）；走不到给 999999。
+## cutoff 只用来剪枝：比它远的距离没人关心。
+func _unit_hex_distance(uid: String, target_hx: String, cutoff: int) -> int:
+	var src := str(unit_state.get(uid, {}).get("hex", ""))
+	if src == "" or not hexes.has(src) or not hexes.has(target_hx):
+		return 999999
+	if src == target_hx:
+		return 0
+	var side := unit_side(uid)
+	var blocked := {}
+	for other in unit_state:
+		if not is_alive(other) or unit_side(other) == side:
+			continue
+		var oh := str(unit_state[other].get("hex", ""))
+		if oh != "":
+			blocked[oh] = true
+	var seen := {src: 0}
+	var queue: Array = [src]
+	while not queue.is_empty():
+		var cur := str(queue.pop_front())
+		var d := int(seen[cur])
+		if d + 1 >= cutoff:
+			continue
+		for nb in _nb_list.get(cur, []):
+			if seen.has(nb) or not hexes.has(nb):
+				continue
+			if not bool(hexes[nb].get("on_map", true)):
+				continue
+			if blocked.has(nb):
+				continue
+			if is_enclosed_hex(nb) and not is_dukw(uid):
+				continue
+			if step_cost(uid, cur, nb) >= INF:
+				continue
+			seen[nb] = d + 1
+			if nb == target_hx:
+				return d + 1
+			queue.append(nb)
+	return 999999
 
 
 func airdrop_points_text() -> String:

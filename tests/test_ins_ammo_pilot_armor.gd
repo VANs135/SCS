@@ -127,6 +127,10 @@ func _run() -> void:
 	else:
 		print("SKIP  enemy-near case (scatter went off map)")
 
+	# ---------------- 2.1f：弹药点只能投在本师滑翔 DZ/LZ ----------------
+	var bad := s.airdrop_ammo_point("airDrop", "1ABN-1PARA", 1, 1, 1)
+	check("ammo point rejected on a para DZ", bool(bad.get("ok", true)), false)
+
 	# ---------------- 2.1h：Pilot 不进点名册 ----------------
 	var roster := s.airdrop_roster()
 	var pilots_in_roster := 0
@@ -135,32 +139,32 @@ func _run() -> void:
 			pilots_in_roster += 1
 	check("pilots are not in the drop roster", pilots_in_roster, 0)
 
-	# ---------------- 2.1h：第一次滑翔点 -> 7 枚 Pilot 免费到场 ----------------
-	var glider_uid := ""
-	for uid in s.unit_defs:
-		var d: Dictionary = s.unit_def(uid)
-		if str(d.get("division", "")) == "1st British Airborne Division" \
-				and str(d.get("airborne_mode", "")) == "airlanding" \
-				and not (d.get("capabilities", []) as Array).has("pilot_free_arrival"):
-			glider_uid = str(uid)
-			break
-	check("found a 1ABN glider unit", glider_uid != "", true)
-	var pilot_res: Dictionary = s.profile.on_glider_landed(s, glider_uid, "1ABN-DIV")
-	check("pilot release fires", (pilot_res.get("pilots", []) as Array).size(), 7)
+	# ---------------- 2.1h：滑翔点用在弹药点上也算动用，Pilot 免费到场 ----------------
+	var s2 := GameState.new()
+	check("ins 5.1 loads (second state)", s2.load_work("it-never-snows", "5.1"), true)
+	s2.dz_place_historical()
+	s2.air_points = {"airDrop": 4, "glider": 4}
+	s2.air_spent = {"airDrop": 0, "glider": 0}
+	var ammo_res := s2.airdrop_ammo_point("glider", "1ABN-DIV", 1, 1, 1)
+	check("glider ammo drop ok", bool(ammo_res.get("ok", false)), true)
+	check("glider ammo drop brings the 7 pilots",
+		(ammo_res.get("pilots", []) as Array).size(), 7)
+	check("pilot freebie is once per scenario",
+		(s2.profile.on_glider_landed(s2, "1ABN-DIV") as Dictionary).size(), 0)
 	var alive_pilots := 0
-	var near_dz := 0
-	for uid in s.unit_defs:
-		if not (s.unit_def(str(uid)).get("capabilities", []) as Array).has("pilot_free_arrival"):
+	var lz := ""
+	for mk in s2.dz_markers:
+		if str(mk.get("id", "")) == "1ABN-DIV":
+			lz = str(mk.get("hex", ""))
+	for uid in s2.unit_defs:
+		if not (s2.unit_def(str(uid)).get("capabilities", []) as Array).has("pilot_free_arrival"):
 			continue
-		if not s.is_alive(uid):
+		if not s2.is_alive(uid):
 			continue
 		alive_pilots += 1
-		if HexGridScript.distance(dz, str(s.unit_state[uid]["hex"])) <= 1:
-			near_dz += 1
+		check("pilot %s lands on the LZ or beside it" % str(uid),
+			HexGridScript.distance(lz, str(s2.unit_state[uid]["hex"])) <= 1, true)
 	check("7 pilots on map", alive_pilots, 7)
-	check("pilots land on the DZ or beside it", near_dz, 7)
-	check("pilot release only happens once",
-		(s.profile.on_glider_landed(s, glider_uid, "1ABN-DIV") as Dictionary).size(), 0)
 
 	# ---------------- 2.3：装甲营解放前不能打 ----------------
 	var armor := _find_def("assigned_to_us_airborne")

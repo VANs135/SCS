@@ -737,10 +737,17 @@ func ammo_pool_for_division(division: String) -> String:
 	return ""
 
 
-## 2.1h：1ABN 的滑翔点第一次动用时，全师 Pilot 免费到场（只给一次）。
-## 落在 1ABN 的滑翔 DZ/LZ 或其邻格，按堆叠上限贪心放。
-func on_glider_landed(state, uid: String, _marker_id: String) -> Dictionary:
-	var div := str(state.unit_def(uid).get("division", ""))
+## 2.1h：1ABN 的滑翔点第一次动用时（单位落地或投弹药点都算），全师 Pilot 免费到场
+## （只给一次）。落在 1ABN 的滑翔 DZ/LZ 或其邻格，按堆叠上限贪心放。
+func on_glider_landed(state, marker_id: String) -> Dictionary:
+	var mark := {}
+	for m in state.dz_markers:
+		if str(m.get("id", "")) == marker_id:
+			mark = m
+			break
+	if mark.is_empty():
+		return {}
+	var div := str(mark.get("division", ""))
 	if div != AB_DIV:
 		return {}
 	if state.pilots_released.has(div):
@@ -839,9 +846,12 @@ func _division_dz_hexes(state, division: String) -> Dictionary:
 	return out
 
 
+## 1ABN 的滑翔 DZ/LZ 格（kind = LZ/DZ 那一个，不是伞兵 DZ）。
 func _ab_dz_hex(state) -> String:
 	for m in state.dz_markers:
 		if str(m.get("division", "")) != AB_DIV:
+			continue
+		if str(m.get("kind", "")) != "LZ/DZ":
 			continue
 		var hx := str(m.get("hex", ""))
 		if hx != "" and state.hexes.has(hx):
