@@ -40,5 +40,41 @@ func _init() -> void:
 		s.clear_dg("soviet")
 		check("clear_dg is side-scoped", s.is_dg(axis), true)
 
+	# SCS 4.0a：堆叠在阶段末查，不是只在 cleanup 查。罗斯托夫是整堆 DG、不消灭。
+	var spot := ""
+	for hx in s.hexes:
+		if s.hex_units_side(str(hx), "soviet").is_empty():
+			continue
+		if not s.hex_units_side(str(hx), "axis").is_empty():
+			continue
+		spot = str(hx)
+		break
+	var limit: int = s._stack_limit_at(spot, "soviet")
+	check("rostov stack limit is 3", limit, 3)
+	var pool: Array = []
+	for x in s.unit_state:
+		if s.unit_side(x) == "soviet" and s.is_alive(x):
+			pool.append(str(x))
+		if pool.size() >= limit + 1:
+			break
+	check("enough soviet units for an overstack", pool.size() >= limit + 1, true)
+	if spot != "" and pool.size() >= limit + 1:
+		for x in pool:
+			s.unit_state[x]["hex"] = spot
+			s.unit_state[x]["dg"] = false
+		s.clear_dg("axis")
+		s.phase = GameState.Phase.REINFORCEMENT
+		s.active_side = "soviet"
+		s.end_phase()
+		var alive := 0
+		var dg := 0
+		for x in pool:
+			if s.is_alive(x):
+				alive += 1
+				if s.is_dg(x):
+					dg += 1
+		check("phase end does not destroy the overstack", alive, pool.size())
+		check("rostov phase end DGs the whole stack", dg, pool.size())
+
 	print("ALL DG-CLEANUP TESTS PASS" if fails == 0 else "%d FAILURES" % fails)
 	quit(1 if fails > 0 else 0)

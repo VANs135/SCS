@@ -489,6 +489,8 @@ func _reset_to_scenario() -> void:
 			"mp_spent": 0.0,
 			"moved": false,
 			"attacked": false,
+			"defended": false,
+			"defend_exempt": false,
 			"barraged_turn": -1,
 			"start_in_ezoc": false,
 			"eliminated": false,
@@ -2505,6 +2507,7 @@ func _place_unit(uid: String, hx: String, step_loss: bool) -> void:
 	unit_state[uid] = {
 		"hex": hx, "step_loss": step_loss, "dg": false, "oos": false,
 		"mp_spent": 0.0, "moved": false, "attacked": false,
+		"defended": false, "defend_exempt": false,
 		"barraged_turn": -1, "start_in_ezoc": false, "eliminated": false,
 	}
 	set_control(hx, unit_side(uid))
@@ -2561,9 +2564,11 @@ func begin_phase() -> void:
 			_bridge_scan_movement_start()
 	elif phase == Phase.COMBAT:
 		# Overruns earlier in the turn do not use up a unit's Combat Phase attack.
+		# SCS 7.2d: one attack per unit and one defence per hex per combat phase.
 		for uid in unit_state:
-			if unit_def(uid)["side"] == active_side:
-				unit_state[uid]["attacked"] = false
+			unit_state[uid]["attacked"] = false
+			unit_state[uid]["defended"] = false
+			unit_state[uid]["defend_exempt"] = false
 	elif phase == Phase.BARRAGE or phase == Phase.PRE_BARRAGE:
 		if barrage != null:
 			barrage.begin_phase(self)
@@ -2598,6 +2603,10 @@ func end_phase() -> void:
 		return
 	if not air_glider_pending.is_empty():
 		airdrop_confirm_adjust(str(air_glider_pending.get("hex", "")))
+	# SCS 4.0a: stacking is checked at phase end, not only at cleanup/turn end.
+	var check_phases: Array = profile.overstack_check_phases(active_side) if profile != null else []
+	if check_phases.is_empty() or check_phases.has(phase_key()):
+		apply_overstack(active_side, "phase")
 	var seq := phase_sequence(active_side)
 	var idx := seq.find(phase)
 	if idx < 0 or idx >= seq.size() - 1:
@@ -2878,9 +2887,17 @@ func zoc_hexes(side: String) -> Dictionary:
 	for uid in unit_state:
 		if not is_alive(uid) or unit_side(uid) != side or not has_zoc(uid):
 			continue
-		for nb in HexGridScript.neighbors(str(unit_state[uid]["hex"])):
-			if hexes.has(nb):
-				out[nb] = true
+		var from := str(unit_state[uid]["hex"])
+		# SCS 2.0b: the ZOC is only the hexes this unit could enter with regular
+		# movement, so prohibited terrain and impassable hexsides do not project.
+		for nb in HexGridScript.neighbors(from):
+			if not hexes.has(nb):
+				continue
+			if terrain_mp_for(uid, nb) >= INF:
+				continue
+			if edge_cost(from, nb, unit_def(uid)) >= INF:
+				continue
+			out[nb] = true
 	_zoc_cache[side] = out
 	return out
 
@@ -2974,17 +2991,21 @@ func step_cost(uid: String, from_hx: String, to_hx: String) -> float:
 	if bridge_blocks_move(from_hx, to_hx):
 		return INF
 	var terrain_cost := terrain_mp_for(uid, to_hx)
-	if terrain_cost >= INF:
-		return INF
 	var edge := edge_cost(from_hx, to_hx, udef)
+	# 3.2c: a hexside the road cannot offset still costs extra / stays impassable.
 	if edge >= INF:
 		return INF
-	var best := terrain_cost + edge
+	var best := INF
+	if terrain_cost < INF:
+		best = terrain_cost + edge
 	var rk := road_kind(from_hx, to_hx)
 	if rk != "":
 		var road := profile.road_mp(tec, rk, weather, is_motorized(uid))
-		# A road cancels the hex terrain cost, but not an uncancelled river hexside.
+		# 3.2b/3.2d: a road cancels the hex terrain cost (even terrain that is
+		# otherwise impassable), but not an uncancelled river hexside.
 		best = minf(best, road + edge)
+	if best >= INF:
+		return INF
 	var cost := maxf(best, 0.0)
 	if is_enemy_zoc(to_hx, unit_side(uid)):
 		cost += series.zoc_mp_cost()
@@ -3379,9 +3400,20 @@ func attack_column(attack: float, defense: float) -> Dictionary:
 		return {"index": idx2, "auto": false, "odds": ("1:%d" % n if n <= 3 else "1:3")}
 
 
+## SCS 7.2d: a hex defends once per combat phase; units that retreated into a
+## hex after the phase began do not defend in a later combat against it.
+func hex_defended(hx: String) -> bool:
+	for uid in hex_units(hx):
+		if bool(unit_state[uid].get("defended", false)):
+			return true
+	return false
+
+
 func attackers_for(hx: String, side: String) -> Array:
 	var out: Array = []
 	var has_printed := false
+	if hex_defended(hx):
+		return out
 	for nb in HexGridScript.neighbors(hx):
 		for uid in hex_units_side(nb, side):
 			if bool(unit_state[uid].get("attacked", false)):
@@ -3417,6 +3449,8 @@ func combat_targets_for(uid: String) -> Array:
 		return out
 	for nb in HexGridScript.neighbors(str(unit_state[uid]["hex"])):
 		if enemy_units_at(nb, active_side).is_empty():
+			continue
+		if hex_defended(nb):
 			continue
 		if not can_attack_from(uid, nb):
 			continue
@@ -3525,7 +3559,16 @@ func attack_strength(uid: String, target_hx: String) -> float:
 
 func defense_strength(hx: String) -> float:
 	var v := 0.0
+	var has_original := false
 	for uid in hex_units(hx):
+		if not bool(unit_state[uid].get("defend_exempt", false)):
+			has_original = true
+			break
+	for uid in hex_units(hx):
+		# 7.2d: units that retreated into this hex do not defend it, but they still
+		# count if they are the only ones left (nothing else to defend with).
+		if has_original and bool(unit_state[uid].get("defend_exempt", false)):
+			continue
 		v += effective_defense(uid)
 	return v
 
@@ -3563,6 +3606,9 @@ func resolve_combat(target_hx: String, attacker_ids: Array, is_overrun: bool = f
 ## 掷骰并给出战果，但不执行。UI 按 7.1 让守方先、攻方后决定损失与撤退，再交给
 ## apply_combat()；AI 和测试仍可直接调 resolve_combat() 走自动分配。
 func roll_combat(target_hx: String, attacker_ids: Array, is_overrun: bool = false) -> Dictionary:
+	# SCS 7.2d: one attack per hex per combat phase.
+	if hex_defended(target_hx):
+		return {"ok": false, "reason": "该格本阶段已被攻击过"}
 	if attacker_ids.is_empty():
 		return {"ok": false, "reason": "没有攻击单位"}
 	# SCS 4.0a：堆叠只在阶段结束、突袭瞬间和战后推进结束时查，普通战斗瞬间不查。
@@ -3599,6 +3645,9 @@ func roll_combat(target_hx: String, attacker_ids: Array, is_overrun: bool = fals
 		result = str(row[crt["columns"][index + 1]])
 	for uid in attacker_ids:
 		unit_state[uid]["attacked"] = true
+	# 7.2d: the target hex is now "attacked" for this combat phase.
+	for uid in hex_units(target_hx):
+		unit_state[uid]["defended"] = true
 	var p := parse_combat_result(result, alternate)
 	var def_loss := int(p["def_loss"])
 	var def_retreat := int(p["def_retreat"])
@@ -3832,6 +3881,21 @@ func _find_entry_hex(side: String, uid: String, areas: Array = []) -> String:
 					continue
 				if terrain_mp_for(uid, cand) >= INF:
 					continue
+				if stack_count(cand, side) >= _stack_limit_at(cand, side):
+					continue
+				return cand
+	# 5.0c：内陆入场格被封时，从该指定格起 5 格内任意格入场。
+	for hx in pool:
+		if _map_edge_hex(hx):
+			continue
+		for cand in hexes:
+			if HexGridScript.distance(cand, hx) <= 5:
+				if not enemy_units_at(cand, side).is_empty():
+					continue
+				if terrain_mp_for(uid, cand) >= INF:
+					continue
+				if stack_count(cand, side) >= _stack_limit_at(cand, side):
+					continue
 				return cand
 	return ""
 
@@ -3865,9 +3929,14 @@ func _retreat_group_to(ids: Array, from_hx: String, steps: int, kind: String,
 	# on that side's strongest unit - printed attack for attackers, defense for
 	# defenders - so the caller passes the side it is retreating.
 	var per_zoc := series.retreat_loss_per_zoc_hex() if series != null else 1
-	var losses := int(hits["ezoc"].size()) * per_zoc + int(hits["blocked"].size())
+	var losses := int(hits["ezoc"].size()) * per_zoc + int(hits.get("blocked_n", 0))
 	if losses > 0:
 		apply_loss(ids, losses, kind)
+	# 4.0a: a hex that becomes overstacked by retreating units is not destroyed on
+	# the spot - the work decides (Rostov DG now, INS 1.5 DG after retreat).
+	var side := unit_side(ids[0]) if not ids.is_empty() else ""
+	if side != "":
+		apply_overstack(side, "retreat")
 
 
 ## 某单位下一步可撤入的格（9.0b：移动可进入；9.1b：离原始格更远）。
@@ -3946,6 +4015,14 @@ func _forced_through_prohibited(cur: String, origin: String, uid: String) -> boo
 	return false
 
 
+## 9.1c：撤退时到最近补给源的距离（没有补给源时返回 0，不影响评分）。
+func _supply_dist(side: String, hx: String) -> int:
+	var best := 999
+	for src in supply_sources(side):
+		best = mini(best, HexGridScript.distance(str(src), hx))
+	return 0 if best == 999 else best
+
+
 func _retreat_one(uid: String, from_hx: String, steps: int, hits = null, dest: String = "") -> void:
 	var cur := str(unit_state[uid]["hex"])
 	var combat_origin := from_hx
@@ -3966,6 +4043,9 @@ func _retreat_one(uid: String, from_hx: String, steps: int, hits = null, dest: S
 			if HexGridScript.distance(nb, combat_origin) <= HexGridScript.distance(cur, combat_origin):
 				continue
 			var score := float(HexGridScript.distance(nb, combat_origin)) * 10.0
+			# 9.1c：如有可能必须靠近一个补给源；9.1d 允许为避 EZOC 违背它。
+			var src_gain := _supply_dist(unit_side(uid), cur) - _supply_dist(unit_side(uid), nb)
+			score += src_gain * 8.0
 			if is_enemy_zoc(nb, unit_side(uid)):
 				score -= 50.0
 			if dest != "":
@@ -3981,12 +4061,18 @@ func _retreat_one(uid: String, from_hx: String, steps: int, hits = null, dest: S
 				eliminate_unit(uid)
 				return
 			if hits == null:
-				apply_loss([uid], 1, "defense")
-			else:
-				hits["blocked"][cur] = true
+				# 9.0b: one step per uncompleted retreat hex, not one per stop.
+				apply_loss([uid], steps - i, "defense")
+				return
+			hits["blocked_n"] = int(hits.get("blocked_n", 0)) + (steps - i)
+			hits["blocked"][cur] = true
 			return
 		cur = best
 		unit_state[uid]["hex"] = cur
+		# 7.2d: a unit that retreats into a hex during the combat phase does not
+		# defend in a later combat against that hex this phase.
+		if phase == Phase.COMBAT:
+			unit_state[uid]["defend_exempt"] = true
 		set_control(cur, unit_side(uid))
 		invalidate_zoc()
 		if is_enemy_zoc(cur, unit_side(uid)):
@@ -3999,7 +4085,7 @@ func _retreat_one(uid: String, from_hx: String, steps: int, hits = null, dest: S
 	_log("%s 撤退到 %s" % [unit_name(uid), cur])
 
 
-func advance_after_combat(target_hx: String, attacker_ids: Array, retreat_steps: int = 1, overrun: bool = false) -> void:
+func advance_after_combat(target_hx: String, attacker_ids: Array, retreat_steps: int = 1, overrun: bool = false, advance_paths: Dictionary = {}) -> void:
 	if not hex_units(target_hx).is_empty():
 		return
 	var candidates: Array = []
@@ -4052,28 +4138,50 @@ func advance_after_combat(target_hx: String, attacker_ids: Array, retreat_steps:
 		if not is_alive(uid) or not bool(unit_def(uid).get("exploit", false)):
 			continue
 		var cur := target_hx
+		var want: Array = advance_paths.get(uid, [])
 		for i in range(1, retreat_steps):
 			var nxt := ""
 			var best := -INF
-			for nb in HexGridScript.neighbors(cur):
-				if not hexes.has(nb):
-					continue
-				if not enemy_units_at(nb, unit_side(uid)).is_empty():
-					continue
-				if stack_count(nb, unit_side(uid)) >= _stack_limit_at(nb, unit_side(uid)):
-					continue
-				if terrain_mp_for(uid, nb) >= INF or edge_cost(cur, nb) >= INF:
-					continue
-				var score := float(HexGridScript.distance(nb, target_hx))
-				if score > best:
-					best = score
-					nxt = nb
+			# 10.0：多格推进由攻击方玩家决定落点，玩家点的那条路径合法就照走。
+			if i - 1 < want.size():
+				var pick := str(want[i - 1])
+				if _advance_ok(uid, cur, pick):
+					nxt = pick
+			if nxt == "":
+				for nb in HexGridScript.neighbors(cur):
+					if not hexes.has(nb):
+						continue
+					if not enemy_units_at(nb, unit_side(uid)).is_empty():
+						continue
+					if stack_count(nb, unit_side(uid)) >= _stack_limit_at(nb, unit_side(uid)):
+						continue
+					if terrain_mp_for(uid, nb) >= INF or edge_cost(cur, nb) >= INF:
+						continue
+					var score := float(HexGridScript.distance(nb, target_hx))
+					if score > best:
+						best = score
+						nxt = nb
 			if nxt == "" or nxt == cur:
 				break
 			unit_state[uid]["hex"] = nxt
 			set_control(nxt, unit_side(uid))
 			invalidate_zoc()
 			cur = nxt
+
+
+## 10.0：玩家指定的推进落点是否合法（相邻、可进、不超堆叠、无敌军）。
+func _advance_ok(uid: String, cur: String, to_hx: String) -> bool:
+	if not hexes.has(to_hx):
+		return false
+	if HexGridScript.distance(cur, to_hx) != 1:
+		return false
+	if not enemy_units_at(to_hx, unit_side(uid)).is_empty():
+		return false
+	if stack_count(to_hx, unit_side(uid)) >= _stack_limit_at(to_hx, unit_side(uid)):
+		return false
+	if terrain_mp_for(uid, to_hx) >= INF or edge_cost(cur, to_hx) >= INF:
+		return false
+	return true
 
 
 func resolve_overrun(uid: String, target_hx: String) -> Dictionary:
@@ -4313,7 +4421,7 @@ func cleanup(side: String) -> void:
 			dg += 1
 	if profile != null:
 		profile.on_cleanup(self, side)
-	apply_overstack(side, "cleanup")
+	# Overstack is resolved at phase end (SCS 4.0a); cleanup only handles DG here.
 	if dg > 0:
 		notice = "%s 清理：解除 %d 枚 DG" % [side_name(side), dg]
 	_log("%s 清理：DG 与超堆叠按本作规则处理" % side_name(side))

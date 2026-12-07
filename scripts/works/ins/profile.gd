@@ -910,6 +910,11 @@ func overrun_from_overstack_allowed() -> bool:
 	return rules.overrun_from_overstack_allowed() if rules != null else false
 
 
+## INS 1.5: stacking is only enforced at the end of Movement and Exploitation.
+func overstack_check_phases(_side: String = "") -> Array:
+	return ["movement", "exploitation"]
+
+
 ## INS-1.5: overstack at end of movement is destroyed; after a retreat it is DG.
 ## These are work special rules, not SCS 1.8 defaults.
 func overstack_effect(context: String) -> String:

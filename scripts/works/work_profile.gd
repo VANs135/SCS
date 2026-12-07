@@ -158,6 +158,13 @@ func stacking_limit_for(_hex_features: Dictionary, _side: String) -> int:
 	return stacking_limit()
 
 
+## SCS 4.0a: stacking is checked at the end of every phase. A work that only
+## checks after Movement/Exploitation (INS 1.5) returns the phase ids it wants;
+## an empty list means "every phase".
+func overstack_check_phases(_side: String = "") -> Array:
+	return []
+
+
 func exploitation_allowed(_weather: String) -> bool:
 	return true
 

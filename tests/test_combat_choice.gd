@@ -99,6 +99,13 @@ func _run() -> void:
 	check("one survivor still retreats", app._survivors_after_loss(), true)
 	app._closs = {"def": {}, "atk": {}}
 
+	# 这一段只测掷骰前的交互；7.2d「一格一阶段只挨一次打」把上面预演那次
+	# 已经记到账上了，这里退回标记，让第二次掷骰仍然合法。
+	for uid in defenders:
+		st.unit_state[uid]["defended"] = false
+	for uid in attackers:
+		st.unit_state[uid]["attacked"] = false
+
 	# 掷骰前先指派：增减参战单位时预判卡跟着变，确认后才掷骰。
 	app.selected_stacks.clear()
 	app.selected_hex = str(st.unit_state[attackers[0]]["hex"])

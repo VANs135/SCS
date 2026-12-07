@@ -3972,20 +3972,25 @@ func _attackers_from_stacks(hx: String) -> Array:
 
 
 ## 一格里能打 hx 的单位：炮兵与已攻击过的不算。
+## 7.2e：印刷攻击力 0 的单位可以跟着同格的非 0 单位一起进攻，只分摊损失、
+## 不提供攻击力；整堆都没有非 0 单位时不能进攻。
 func _stack_attackers(stack: String, hx: String) -> Array:
 	var out: Array = []
 	if not state.hexes.has(stack):
 		return out
+	var has_printed := false
 	for uid in _own_ids(state.hex_units(stack)):
 		if state.is_artillery(uid):
 			continue
 		if bool(state.unit_state[uid].get("attacked", false)):
 			continue
-		if state.printed_attack(uid) <= 0:
-			continue
 		if not state.can_attack_from(uid, hx):
 			continue
+		if state.printed_attack(uid) > 0:
+			has_printed = true
 		out.append(uid)
+	if not has_printed:
+		return []
 	return out
 
 

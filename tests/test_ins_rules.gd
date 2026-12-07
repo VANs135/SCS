@@ -150,6 +150,11 @@ func _init() -> void:
 	check("INS skips combat-time overstack", ins_gs.profile.checks_overstack_at_combat(), false)
 	check("SCS base skips combat-time overstack", WorkProfile.new().checks_overstack_at_combat(), false)
 	check("Rostov checks any combat instant", WorkRegistry.create("rostov-41").checks_overstack_at_combat(), true)
+	check("INS checks stack only after movement/exploitation",
+		ins_gs.profile.overstack_check_phases("allied"), ["movement", "exploitation"])
+	check("SCS base checks every phase", WorkProfile.new().overstack_check_phases("x").is_empty(), true)
+	check("Rostov checks every phase",
+		WorkRegistry.create("rostov-41").overstack_check_phases("x").is_empty(), true)
 
 	if fails == 0:
 		print("ALL INS SPECIAL-RULE TESTS PASS")
