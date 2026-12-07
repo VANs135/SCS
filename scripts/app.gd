@@ -211,6 +211,9 @@ var _csteps := 0              # 本侧实际撤退格数
 var _cactive := ""            # 撤退面板里正在选落点的单位
 var _csel: Array = []         # 撤退时勾选的单位（多选取共同落点交集）
 var _cadv: Array = []
+var _oss_queue: Array = []    # 4.0a 待处理的超堆叠格 [{hex, ids, excess}]
+var _oss_pick: Array = []     # 玩家点选要消灭的单位
+var _oss_after: Dictionary = {}
 ## 10.0：多格推进时玩家点出来的落点序列（从目标格往外数）。
 var _cpath: Array = []
 ## 战果结算期间临时“看一眼”的堆叠格：只有它能让左侧堆叠窗在结算流程中重新出现。
@@ -3666,6 +3669,14 @@ func _on_action(action: String) -> void:
 			_confirm_setup_side()
 			return
 		_end_mode()
+		# SCS 4.0a：阶段结束要消灭哪几个超额单位由拥有者自己选，不能由程序挑。
+		var pending := _pending_overstack()
+		if not pending.is_empty():
+			_oss_after = {"side": state.active_side, "turn": state.turn,
+				"rseq": state.reinforcement_seq}
+			_oss_queue = pending
+			_open_overstack_next()
+			return
 		var before_side := state.active_side
 		var before_turn := state.turn
 		var rseq := state.reinforcement_seq
@@ -5500,6 +5511,11 @@ func _assign_loss(uid: String) -> void:
 
 
 func _choice_secondary() -> void:
+	if _cstage == "overstack":
+		# 不点也行：按 4.0c 的堆叠顺序（最上面攻击力最高的留到最后）。
+		_oss_pick = []
+		_commit_overstack()
+		return
 	if _cstage == "assign":
 		# S11：攻击已宣布，没有「取消」；这里只留一道守卫，防止别的入口误撤单。
 		return
@@ -5526,6 +5542,9 @@ func _choice_secondary() -> void:
 
 
 func _choice_primary() -> void:
+	if _cstage == "overstack":
+		_commit_overstack()
+		return
 	if _cstage == "assign":
 		_commit_assign()
 		return
@@ -5570,6 +5589,150 @@ func _next_after_side() -> void:
 	board.queue_redraw()
 	_csidx += 1
 	_begin_choice_side()
+
+
+## 4.0a：本阶段结束会消灭超额单位时，把要消灭哪几个交给拥有者点选。
+## 只有 destroy 结果需要这一步（整堆 DG 的本作不需要）。
+func _pending_overstack() -> Array:
+	var out: Array = []
+	if state == null or state.profile == null:
+		return out
+	if state.profile.overstack_effect("phase") != "destroy":
+		return out
+	var by_hex := {}
+	for uid in state.unit_state:
+		if not state.is_alive(uid) or state.unit_side(uid) != state.active_side:
+			continue
+		var hx := str(state.unit_state[uid]["hex"])
+		if not by_hex.has(hx):
+			by_hex[hx] = []
+		by_hex[hx].append(str(uid))
+	for hx in by_hex:
+		var ids: Array = by_hex[hx]
+		var limit: int = state._stack_limit_at(hx, state.active_side)
+		if ids.size() > limit:
+			out.append({"hex": hx, "ids": ids, "excess": ids.size() - limit})
+	return out
+
+
+func _open_overstack_next() -> void:
+	if _oss_queue.is_empty():
+		_finish_overstack_end()
+		return
+	var e: Dictionary = _oss_queue[0]
+	_oss_pick = []
+	_hide_result_card()
+	_peek_hex = ""
+	panel.visible = false
+	_set_cstage("overstack")
+	_frame_choice_target(str(e["hex"]))
+	board.choice_hexes = [str(e["hex"])]
+	board.queue_redraw()
+	choice_card.visible = true
+	_place_choice_card()
+	choice_title.text = "超堆叠 · %s" % str(e["hex"])
+	choice_sub.visible = true
+	choice_sub.text = "消灭 %d 个超额单位" % int(e["excess"])
+	choice_alt.disabled = false
+	choice_alt.text = "按堆叠顺序"
+	choice_ok.text = "消灭"
+	_refresh_overstack()
+
+
+func _refresh_overstack() -> void:
+	if _oss_queue.is_empty():
+		return
+	_clear_list()
+	var e: Dictionary = _oss_queue[0]
+	var cells := HBoxContainer.new()
+	cells.add_theme_constant_override("separation", 3)
+	choice_list.add_child(cells)
+	for uid in e["ids"]:
+		cells.add_child(_oss_cell(str(uid)))
+	if choice_count != null:
+		choice_count.text = "%d/%d" % [_oss_pick.size(), int(e["excess"])]
+	choice_ok.disabled = _oss_pick.size() != int(e["excess"])
+	_place_choice_card()
+
+
+func _oss_cell(uid: String) -> VBoxContainer:
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 1)
+	var on := _oss_pick.has(uid)
+	var b := PanelContainer.new()
+	b.custom_minimum_size = Vector2(44, 44)
+	var bs := _style(Color(0.04, 0.06, 0.08, 0.98),
+		Color(0.82, 0.36, 0.30) if on else Color(0.145, 0.20, 0.26), 3)
+	bs.content_margin_left = 1
+	bs.content_margin_right = 1
+	bs.content_margin_top = 1
+	bs.content_margin_bottom = 1
+	b.add_theme_stylebox_override("panel", bs)
+	b.mouse_filter = Control.MOUSE_FILTER_STOP
+	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	b.tooltip_text = state.unit_name(uid)
+	b.gui_input.connect(func(e):
+		if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT and e.pressed:
+			_pick_overstack(uid))
+	v.add_child(b)
+	var tex: Texture2D = panel._counter_texture(uid) if panel != null else null
+	if tex != null:
+		var pic := TextureRect.new()
+		pic.texture = tex
+		pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.add_child(pic)
+	var tag := Label.new()
+	tag.text = "✕" if on else ""
+	tag.add_theme_font_size_override("font_size", 8)
+	tag.add_theme_color_override("font_color", Color(0.95, 0.62, 0.52))
+	tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(tag)
+	return v
+
+
+func _pick_overstack(uid: String) -> void:
+	if _oss_queue.is_empty():
+		return
+	var excess := int(_oss_queue[0]["excess"])
+	if _oss_pick.has(uid):
+		_oss_pick.erase(uid)
+	elif _oss_pick.size() < excess:
+		_oss_pick.append(uid)
+	_refresh_overstack()
+
+
+func _commit_overstack() -> void:
+	if _oss_queue.is_empty():
+		return
+	var e: Dictionary = _oss_queue.pop_front()
+	state._apply_overstack_ids(state.active_side, e["ids"], "phase", _oss_pick)
+	_oss_pick = []
+	board.choice_hexes.clear()
+	board.queue_redraw()
+	_open_overstack_next()
+
+
+func _finish_overstack_end() -> void:
+	var before_side := str(_oss_after.get("side", state.active_side))
+	var before_turn := int(_oss_after.get("turn", state.turn))
+	var rseq = _oss_after.get("rseq")
+	_oss_after = {}
+	_close_choice()
+	_set_cstage("")
+	state.end_phase()
+	if state.reinforcement_seq != rseq:
+		_toast(_reinf_text())
+	if state.game_over:
+		_show_game_over()
+	elif _is_solo() and (state.active_side != before_side or state.turn != before_turn):
+		_show_handover()
+	_select_hex("", false)
+	_refresh()
+	if _is_pve() and not state.game_over and state.active_side == ai_side:
+		_ai_turn()
 
 
 func _open_retreat(steps: int) -> void:

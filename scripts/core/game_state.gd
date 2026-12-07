@@ -5018,7 +5018,7 @@ func apply_overstack_at(hx: String) -> void:
 		_apply_overstack_ids(str(side), ids, "combat")
 
 
-func apply_overstack(side: String, context: String) -> void:
+func apply_overstack(side: String, context: String, chosen: Array = []) -> void:
 	# Only occupied hexes can overstack. Scanning all 11k INS hexes once per
 	# side per phase made a full game take minutes instead of seconds.
 	var by_hex := {}
@@ -5030,10 +5030,13 @@ func apply_overstack(side: String, context: String) -> void:
 			by_hex[hx] = []
 		by_hex[hx].append(uid)
 	for hx in by_hex:
-		_apply_overstack_ids(side, by_hex[hx], context)
+		_apply_overstack_ids(side, by_hex[hx], context, chosen)
 
 
-func _apply_overstack_ids(side: String, ids: Array, context: String) -> void:
+## 4.0a：超出堆叠上限要消灭哪几个由拥有者玩家自己选；chosen 是他点的单位，
+## 不够再从堆叠底部补（按 4.0c 的堆叠顺序，最上面的攻击力最高、留到最后）。
+func _apply_overstack_ids(side: String, ids: Array, context: String,
+		chosen: Array = []) -> void:
 	if ids.is_empty():
 		return
 	var hx := str(unit_state[ids[0]]["hex"])
@@ -5049,7 +5052,17 @@ func _apply_overstack_ids(side: String, ids: Array, context: String) -> void:
 		return
 	if effect == "destroy":
 		var excess := ids.size() - limit
-		var doomed: Array = ids.slice(limit)
+		var doomed: Array = []
+		for uid in chosen:
+			if doomed.size() >= excess:
+				break
+			if ids.has(str(uid)) and is_alive(str(uid)):
+				doomed.append(str(uid))
+		for uid in ids:
+			if doomed.size() >= excess:
+				break
+			if not doomed.has(uid):
+				doomed.append(uid)
 		for uid in doomed:
 			eliminate_unit(uid)
 		_log("%s 在 %s 超堆叠（%d），消灭 %d 个超额单位" % [
