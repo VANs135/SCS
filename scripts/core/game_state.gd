@@ -4843,7 +4843,7 @@ func ammo_text(side: String) -> String:
 		return "∞" if g < 0 else str(g)
 	if side == "allied":
 		var parts: Array = []
-		for pool in ["AMMO-ALLIED", "AMMO-1ABN", "AMMO-82", "AMMO-101", "AMMO-POL", "AMMO-XXX-UNLIM"]:
+		for pool in ["AMMO-ALLIED", "AMMO-1ABN", "AMMO-82", "AMMO-101", "AMMO-XXX-UNLIM"]:
 			if not ammo.has(pool):
 				continue
 			var n := ammo_points(pool)

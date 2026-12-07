@@ -37,7 +37,7 @@ func _run() -> void:
 	check("5.1 1 空降师 0", s1.ammo_points("AMMO-1ABN"), 0)
 	check("5.1 82 空降师 0", s1.ammo_points("AMMO-82"), 0)
 	check("5.1 101 空降师 0", s1.ammo_points("AMMO-101"), 0)
-	check("5.1 波兰旅 0", s1.ammo_points("AMMO-POL"), 0)
+	check("5.1 只有三个空降师池", s1.ammo.has("AMMO-POL"), false)
 	check("5.1 XXX 军无限", s1.ammo_points("AMMO-XXX-UNLIM"), -1)
 	check("5.1 允许弹药空投", s1.profile.airdrop_ammo_allowed(), true)
 
@@ -57,8 +57,9 @@ func _run() -> void:
 	check("5.3 1 空降师 8", s3.ammo_points("AMMO-1ABN"), 8)
 	check("5.3 82 空降师 8", s3.ammo_points("AMMO-82"), 8)
 	check("5.3 101 空降师 8", s3.ammo_points("AMMO-101"), 8)
-	check("5.3 波兰旅 0", s3.ammo_points("AMMO-POL"), 0)
 	check("5.3 德军 25", s3.ammo_points("AMMO-GER"), 25)
+	check("波兰旅没有弹药池",
+		s3.profile.ammo_pool_for_division("1st Polish Airborne Brigade"), "")
 
 	# ---- 5.5：只在场的 1 空降师拿 9；德军 0 起、第 9 回合起每回合 2；不用弹药空投 ----
 	var s5 = _load("5.5")

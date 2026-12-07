@@ -653,8 +653,10 @@ func _airborne_dzs() -> Array:
 	return out
 
 
-## 1.8b：德军一整池；盟军**每个空降编成各一池**（1 空降师、82 空降师、101 空降师、
-## 波兰伞兵旅各有自己的弹药标记，互不共用）；XXX 军补给线内无限。
+## 1.8b：德军一整池；盟军每个空降师各一池（1 空降师、82 空降师、101 空降师），
+## 互不共用；XXX 军补给线内无限。
+## 波兰伞兵旅在本作编成里没有任何炮兵（13 个算子全是步兵/反坦克/工兵），
+## 计数表里也没有波兰弹药标记，所以不建波兰池——有炮才有池。
 ## 起始库存与每回合补点按剧本 5.x 原文（scenario json 的 `ammo` 字段，由
 ## tools/build_ins_ammo.py 从源库 units_ammo.json 的 scenario_stocks 生成）。
 func initial_ammo(scenario_data: Dictionary) -> Dictionary:
@@ -664,7 +666,7 @@ func initial_ammo(scenario_data: Dictionary) -> Dictionary:
 		# 老数据没有 ammo 字段时退回 1.8b 的通用口径（本作 5.x 均已带该字段）。
 		return {
 			"AMMO-GER": 30,
-			"AMMO-1ABN": 8, "AMMO-82": 8, "AMMO-101": 8, "AMMO-POL": 0,
+			"AMMO-1ABN": 8, "AMMO-82": 8, "AMMO-101": 8,
 			"AMMO-XXX-UNLIM": -1,
 		}
 	var gs = a.get("germanStart", 0)
@@ -680,22 +682,18 @@ func initial_ammo(scenario_data: Dictionary) -> Dictionary:
 	if bool(a.get("airborneUnlimited", false)):
 		for pool in airborne:
 			out[pool] = -1
-		out["AMMO-POL"] = -1
 		return out
 	var total = a.get("airborneStartTotal", null)
 	if total != null:
 		var tpool := str(a.get("airborneStartTotalPool", ""))
 		for pool in airborne:
 			out[pool] = 0
-		out["AMMO-POL"] = 0
 		if tpool != "":
 			out[tpool] = int(total)
 		return out
 	var per = int(a.get("airborneStartPerDivision", 0) if a.get("airborneStartPerDivision") != null else 0)
 	for pool in airborne:
 		out[pool] = per
-	# 波兰旅的标记独立，但本作编成里没有黄色炮兵消耗它，起步就是 0。
-	out["AMMO-POL"] = 0
 	return out
 
 
@@ -1019,15 +1017,15 @@ func air_drop_ammo_scatter(state, dz_hex: String, dir_roll: int, distance: int) 
 
 
 ## 2.1g：弹药点归哪个池子（按落点最近友军所属部队）。
-## 每个空降编成各一池（1 空降师 / 82 / 101 / 波兰旅），互不共用；
-## 5.6 这类剧本把盟军收成一个池（`alliedModel: single_allied_pool`）。
+## 一个空降师一池（1 空降师 / 82 / 101），互不共用；5.6 这类剧本把盟军收成一个池。
+## 波兰旅没有炮兵也没有弹药标记，所以不给池（空投到它头上的弹药点没有去处）。
 func ammo_pool_for_division(division: String) -> String:
 	var a = scenario.get("ammo", {}) if scenario is Dictionary else {}
 	if a is Dictionary and str(a.get("alliedModel", "")) == "single_allied_pool":
 		if not division.contains("XXX"):
 			return "AMMO-ALLIED"
 	if division.contains("Polish"):
-		return "AMMO-POL"
+		return ""
 	if division.contains("1st British Airborne"):
 		return "AMMO-1ABN"
 	if division.contains("82nd US Airborne"):
