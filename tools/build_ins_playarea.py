@@ -11,9 +11,10 @@
        (四角 C31.35, D31.18, E36.00, E36.35)
   5.12 Map E
 
-地图是横向印的：hex id 第一段（hexrow）增大朝北，第二段（row）增大朝东。
-所以 north = hexrow 增、south = hexrow 减、east = row 增、west = row 减。
-5.12 的「Off the South edge of Map E ("0" hexrow, any hex)」也印证 hexrow 0 在南缘。
+地图是横向印的（贴图里北朝右）：hex id 第一段（hexrow）增大朝北、第二段（row）增大朝西，
+所以 north = hexrow 增、south = hexrow 减、west = row 增、east = row 减（row 0 是靠东那一侧）。
+5.12 的「Off the South edge of Map E ("0" hexrow, any hex)」印证 hexrow 0 在南缘；
+5.10 的德军初设 A26.05 / A24.01 / C58.04 都在 row 5 以内，也印证 east 是 row 减小一侧。
 
 只写 playAreaSheets / polderNoMoveFromTurn / airDropEdgeRecovery 三个剧本级字段，
 不动其它键；幂等，可重复跑。
@@ -42,19 +43,22 @@ BIG = 99  # 不设限
 E_SHEETS = ("E_Top", "E_Bot")
 
 # sheet -> {"hexrow": [lo, hi], "row": [lo, hi]}
+# 5.10 四角 A42.17 / B42.00 / C48.17 / D48.00：A、C 只取东侧 row 1..17，
+# B、D 全幅（row 0 就是靠东那一侧，所以角点写 00）。
+# 5.11 「Map D west of xx.18」= D 图 row 18..35。
 PLAY_AREA = {
     "5.9": {"A": {"hexrow": [34, BIG], "row": [0, BIG]}},
     "5.10": {
-        "A": {"hexrow": [1, 42], "row": [17, BIG]},
+        "A": {"hexrow": [1, 42], "row": [1, 17]},
         "B": {"hexrow": [1, 42], "row": [0, BIG]},
-        "C": {"hexrow": [48, BIG], "row": [17, BIG]},
+        "C": {"hexrow": [48, BIG], "row": [1, 17]},
         "D": {"hexrow": [48, BIG], "row": [0, BIG]},
     },
     "5.11": {
         "E_Top": {"hexrow": [36, BIG], "row": [0, BIG]},
         "E_Bot": {"hexrow": [36, BIG], "row": [0, BIG]},
         "C": {"hexrow": [1, 31], "row": [0, BIG]},
-        "D": {"hexrow": [1, 31], "row": [0, 18]},
+        "D": {"hexrow": [1, 31], "row": [18, BIG]},
     },
     "5.12": {
         "E_Top": {"hexrow": [1, BIG], "row": [0, BIG]},

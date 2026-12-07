@@ -36,19 +36,22 @@ func _run() -> void:
 	check("5.9 A.62 在内", s9.profile.in_play_area("A.62.10"), true)
 	check("5.9 B 图不在战场", s9.profile.in_play_area("B.34.10"), false)
 
-	# 5.10：A/B 图 hexrow ≤ 42，C/D 图 hexrow ≥ 48；A、C 图 row ≥ 17（东半）
+	# 5.10：A/B 图 hexrow ≤ 42，C/D 图 hexrow ≥ 48；A、C 图 row ≤ 17（东半，
+	# 贴图里北朝右，row 增大朝西）
 	var s10 = _load("5.10")
 	check("5.10 A.42.17 在内（角点）", s10.profile.in_play_area("A.42.17"), true)
-	check("5.10 A.42.16 在外（西南角外）", s10.profile.in_play_area("A.42.16"), false)
+	check("5.10 A.42.16 在内（东侧）", s10.profile.in_play_area("A.42.16"), true)
+	check("5.10 A.42.18 在外（17 以西）", s10.profile.in_play_area("A.42.18"), false)
 	check("5.10 A.43.17 在外（42 以北）", s10.profile.in_play_area("A.43.17"), false)
 	check("5.10 B.42.0 在内（角点）", s10.profile.in_play_area("B.42.0"), true)
+	check("5.10 B.42.30 在内（B 图全幅）", s10.profile.in_play_area("B.42.30"), true)
 	check("5.10 B.43.0 在外", s10.profile.in_play_area("B.43.0"), false)
 	check("5.10 C.48.17 在内（角点）", s10.profile.in_play_area("C.48.17"), true)
 	check("5.10 C.47.17 在外", s10.profile.in_play_area("C.47.17"), false)
-	check("5.10 C.48.16 在外（西半）", s10.profile.in_play_area("C.48.16"), false)
+	check("5.10 C.48.18 在外（17 以西）", s10.profile.in_play_area("C.48.18"), false)
 	check("5.10 D.48.30 在内", s10.profile.in_play_area("D.48.30"), true)
 
-	# 5.11：Map E hexrow ≥ 36，C/D 图 hexrow ≤ 31，D 图 row ≤ 18（西半）
+	# 5.11：Map E hexrow ≥ 36，C/D 图 hexrow ≤ 31，D 图 west of 18 = row ≥ 18
 	var s11 = _load("5.11")
 	check("5.11 E_Top.36 在内（边界含）", s11.profile.in_play_area("E_Top.36.20"), true)
 	check("5.11 E_Top.35 在外", s11.profile.in_play_area("E_Top.35.20"), false)
@@ -57,7 +60,8 @@ func _run() -> void:
 	check("5.11 C.31.35 在内（角点）", s11.profile.in_play_area("C.31.35"), true)
 	check("5.11 C.32 在外", s11.profile.in_play_area("C.32.10"), false)
 	check("5.11 D.31.18 在内（角点）", s11.profile.in_play_area("D.31.18"), true)
-	check("5.11 D.31.19 在外（18 以东）", s11.profile.in_play_area("D.31.19"), false)
+	check("5.11 D.31.20 在内（18 以西）", s11.profile.in_play_area("D.31.20"), true)
+	check("5.11 D.31.17 在外（18 以东）", s11.profile.in_play_area("D.31.17"), false)
 	check("5.11 A 图不在战场", s11.profile.in_play_area("A.40.10"), false)
 
 	# 5.12：整张 Map E
