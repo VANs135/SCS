@@ -101,6 +101,9 @@ func _run() -> void:
 		s.ferry_crossings[unit_side_of(s, uid)] = s._ferry_capacity()
 		check("ferry closes at capacity", s.step_cost(uid, ferry_from, ferry_to), GameState.INF)
 
+	print("FAILS=", fails)
+	quit(1 if fails > 0 else 0)
+
 
 func unit_side_of(s: GameState, uid: String) -> String:
 	return s.unit_side(uid)
