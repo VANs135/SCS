@@ -903,10 +903,21 @@ func _airborne_map_for(state, dzs: Array) -> Dictionary:
 	return map
 
 
+## 1.8a / 1.14 / 1.16：XXX Corps 指定补给路线不能跨 Prepared Bridge，不能走
+## 轻桥（light bridge），也不能用渡口（ferry）。普通格边上的桥梁标记不算。
+func _xxx_supply_edge_blocked(state, a: String, b: String) -> bool:
+	var edge := str(state.edge_kind(a, b)).to_lower()
+	if edge.contains("ferry") or edge.contains("light_bridge"):
+		return true
+	if state.has_method("prepared_bridge_at_edge") and state.prepared_bridge_at_edge(a, b):
+		return true
+	return false
+
+
 ## 1.8a XXX Corps: from Entry Area A, a path of <=5 hexes (any terrain,
 ## including prohibited) to a road that follows road hexes back to A. No light
-## bridges or ferries; Prepared Bridges are excluded by the printed bridge
-## markers, which are not modelled as a separate state here.
+## bridges or ferries; Prepared Bridges are excluded too (see
+## `_xxx_supply_edge_blocked`, which reads the live bridge marker state).
 func _xxx_corps_map(state) -> Dictionary:
 	var cache = state.get("_supply_cache")
 	if cache is Dictionary and cache.has("ins_xxx"):
@@ -955,6 +966,8 @@ func _xxx_corps_map(state) -> Dictionary:
 			var edge: String = state.edge_kind(cur, nb)
 			if edge.contains("river") and not edge.contains("bridge"):
 				continue
+			if _xxx_supply_edge_blocked(state, cur, nb):
+				continue
 			road_component[nb] = true
 			queue.append(nb)
 	var out := road_component.duplicate()
@@ -974,6 +987,8 @@ func _xxx_corps_map(state) -> Dictionary:
 					continue
 				var edge: String = state.edge_kind(cur, nb)
 				if edge.contains("river") and not edge.contains("bridge"):
+					continue
+				if _xxx_supply_edge_blocked(state, cur, nb):
 					continue
 				seen[nb] = true
 				out[nb] = true
@@ -1356,6 +1371,8 @@ func _xxx_trace_to(state, target: String) -> bool:
 			var edge: String = state.edge_kind(cur, nb)
 			if edge.contains("river") and not edge.contains("bridge"):
 				continue
+			if _xxx_supply_edge_blocked(state, cur, nb):
+				continue
 			road_component[nb] = true
 			queue.append(nb)
 	# Then allow the unit's own off-road leg to the road.
@@ -1371,6 +1388,8 @@ func _xxx_trace_to(state, target: String) -> bool:
 					continue
 				var edge: String = state.edge_kind(cur, nb)
 				if edge.contains("river") and not edge.contains("bridge"):
+					continue
+				if _xxx_supply_edge_blocked(state, cur, nb):
 					continue
 				seen[nb] = true
 				nxt.append(nb)

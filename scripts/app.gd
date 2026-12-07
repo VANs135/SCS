@@ -214,6 +214,16 @@ var _cadv: Array = []
 var _oss_queue: Array = []    # 4.0a 待处理的超堆叠格 [{hex, ids, excess}]
 var _oss_pick: Array = []     # 玩家点选要消灭的单位
 var _oss_after: Dictionary = {}
+## 1.10a：炮击/空袭的 Kill Roll 落在多单位格时，等玩家点选减损单位再续算。
+var _br_target := ""
+var _br_left: Array = []
+var _br_results: Array = []
+var _br_last := ""
+var _br_choices: Array = []   # [{slot:"kill"|"step", pending:{...}, holder:{...}, target:""}]
+var _sl_pick := ""
+var _sl_choice: Dictionary = {}
+var _sl_then := "barrage"   # 点选结束后回到哪条流程：barrage / air
+var _air_step_after: Dictionary = {}
 ## 10.0：多格推进时玩家点出来的落点序列（从目标格往外数）。
 var _cpath: Array = []
 ## 战果结算期间临时“看一眼”的堆叠格：只有它能让左侧堆叠窗在结算流程中重新出现。
@@ -3482,6 +3492,22 @@ func _resolve_air_target(hx: String) -> void:
 		_note("空袭失败", str(d.get("reason", "目标无效")))
 		_exit_air_mode()
 		return
+	# 1.10a：多单位格先让玩家点选减损单位，点完再出结果卡。
+	var kill: Dictionary = d.get("kill", {})
+	var kill_choice: Dictionary = kill.get("choice", {}) if kill is Dictionary else {}
+	var step_choice: Dictionary = d.get("step_choice", {}) if d.get("step_choice", {}) is Dictionary else {}
+	if not kill_choice.is_empty() or not step_choice.is_empty():
+		_br_choices = []
+		if not kill_choice.is_empty():
+			_br_choices.append({"slot": "kill", "pending": kill_choice, "holder": d, "target": hx})
+		if not step_choice.is_empty():
+			_br_choices.append({"slot": "step", "pending": step_choice, "holder": d, "target": hx})
+		_air_step_after = {"hx": hx, "d": d, "use_side": use_side,
+			"resume": _air_resume.duplicate()}
+		_air_resume = {}
+		_sl_then = "air"
+		_open_step_loss_choice()
+		return
 	_show_result("空袭", d, "barrage")
 	var resume := _air_resume.duplicate()
 	_end_mode()
@@ -3495,6 +3521,29 @@ func _resolve_air_target(hx: String) -> void:
 			_refresh()
 		return
 	_select_hex(hx, false)
+
+
+## 空袭的减损点选落定后，回到原来的出卡与空袭态恢复。
+func _air_after_choice() -> void:
+	var a := _air_step_after
+	_air_step_after = {}
+	_sl_then = "barrage"
+	if a.is_empty():
+		return
+	var d: Dictionary = a["d"]
+	_show_result("空袭", d, "barrage")
+	var resume: Dictionary = a.get("resume", {})
+	_end_mode()
+	_air_resume = {}
+	if not resume.is_empty():
+		var back := str(resume.get("hex", ""))
+		var keep: Array = resume.get("units", [])
+		if back != "" and not keep.is_empty():
+			_select_hex(back, bool(resume.get("expand", false)), keep)
+			selected_unit = str(resume.get("unit", selected_unit))
+			_refresh()
+		return
+	_select_hex(str(a.get("hx", "")), false)
 
 
 func _primary_unit(ids: Array, preferred: String = "") -> String:
@@ -4691,15 +4740,11 @@ func _resolve_barrage() -> void:
 		return
 	var target := barrage_target
 	var guns := barrage_picked.duplicate()
-	var results: Array = []
 	# 2.5 的离图炮不走盘上炮兵那一套：不占“已在盘上”的宣布/次数，直接照 2.5 结算。
 	var onmap: Array = []
-	var offmap: Array = []
 	for raw in guns:
 		var g := str(raw)
-		if state.offmap != null and not state.offmap.find(g).is_empty():
-			offmap.append(g)
-		else:
+		if state.offmap == null or state.offmap.find(g).is_empty():
 			onmap.append(g)
 	if not onmap.is_empty() and state.profile != null \
 			and state.profile.barrage_declaration_required():
@@ -4707,21 +4752,61 @@ func _resolve_barrage() -> void:
 		if not bool(decl.get("ok", false)):
 			_note("无法炮击", str(decl.get("reason", "目标无效")))
 			return
-	var last_gun := ""
-	for raw in guns:
-		var gun := str(raw)
+	_br_target = target
+	_br_left = guns.duplicate()
+	_br_results = []
+	_br_last = ""
+	_br_choices = []
+	_barrage_pump()
+
+
+## 1.10a：一发一发地结算；某格有 2 枚以上可减损单位时先停住，等玩家点选再续算。
+func _barrage_pump() -> void:
+	while not _br_left.is_empty():
+		var gun := str(_br_left.pop_front())
 		var d: Dictionary
-		if offmap.has(gun):
-			d = state.offmap_fire(gun, target)
+		if state.offmap != null and not state.offmap.find(gun).is_empty():
+			d = state.offmap_fire(gun, _br_target)
 		else:
-			if not state.is_alive(gun) or not state.barrage_targets(gun).has(target):
+			if not state.is_alive(gun) or not state.barrage_targets(gun).has(_br_target):
 				continue
-			d = state.resolve_barrage(gun, target)
+			d = state.resolve_barrage(gun, _br_target)
 		if bool(d.get("ok", false)):
-			results.append(d)
-			last_gun = gun
-		if not _enemy_at(target):
+			_br_results.append(d)
+			_br_last = gun
+		if _collect_step_loss_choices(d):
+			_sl_then = "barrage"
+			_open_step_loss_choice()
+			return
+		if not _enemy_at(_br_target):
 			break
+	_barrage_finish()
+
+
+func _collect_step_loss_choices(d: Dictionary) -> bool:
+	var kill: Dictionary = d.get("kill", {})
+	if kill is Dictionary and kill.get("choice", {}) is Dictionary \
+			and not (kill.get("choice", {}) as Dictionary).is_empty():
+		_br_choices.append({"slot": "kill", "pending": kill["choice"],
+			"holder": d, "target": _br_target})
+	var step_choice: Variant = d.get("step_choice", null)
+	if step_choice is Dictionary and not (step_choice as Dictionary).is_empty():
+		_br_choices.append({"slot": "step", "pending": step_choice,
+			"holder": d, "target": _br_target})
+	return not _br_choices.is_empty()
+
+
+func _barrage_finish() -> void:
+	var target := _br_target
+	var last_gun := _br_last
+	var results := _br_results
+	_br_target = ""
+	_br_left = []
+	_br_results = []
+	_br_last = ""
+	_br_choices = []
+	_sl_pick = ""
+	_sl_choice = {}
 	_end_mode()
 	if results.is_empty():
 		_note("无法炮击", "所选炮兵都无法打到该格")
@@ -5511,6 +5596,9 @@ func _assign_loss(uid: String) -> void:
 
 
 func _choice_secondary() -> void:
+	if _cstage == "steploss":
+		_commit_steploss("")
+		return
 	if _cstage == "overstack":
 		# 不点也行：按 4.0c 的堆叠顺序（最上面攻击力最高的留到最后）。
 		_oss_pick = []
@@ -5542,6 +5630,10 @@ func _choice_secondary() -> void:
 
 
 func _choice_primary() -> void:
+	if _cstage == "steploss":
+		if _sl_pick != "":
+			_commit_steploss(_sl_pick)
+		return
 	if _cstage == "overstack":
 		_commit_overstack()
 		return
@@ -5733,6 +5825,127 @@ func _finish_overstack_end() -> void:
 	_refresh()
 	if _is_pve() and not state.game_over and state.active_side == ai_side:
 		_ai_turn()
+
+
+## 1.10a：炮击/空袭 Kill Roll 落在多单位格，玩家点谁吃这一步。
+## 目标是敌方单位，所以由「目标方玩家」选；3.1 的 75/88 炮由射击方选。
+func _open_step_loss_choice() -> void:
+	if _br_choices.is_empty():
+		return
+	var e: Dictionary = _br_choices[0]
+	_sl_choice = e["pending"]
+	_sl_pick = ""
+	_hide_result_card()
+	_peek_hex = ""
+	panel.visible = false
+	_set_cstage("steploss")
+	var hx := str(_sl_choice.get("hx", ""))
+	_frame_choice_target(hx)
+	board.choice_hexes = [hx]
+	board.queue_redraw()
+	choice_card.visible = true
+	_place_choice_card()
+	var label := str(_sl_choice.get("label", "炮击"))
+	var firing := str(_sl_choice.get("chooser", "target")) == "firing"
+	choice_title.text = "%s · %s" % [label, "射击方选" if firing else "目标方选"]
+	choice_sub.visible = true
+	choice_sub.text = "同格多单位，点一枚吃这一步"
+	choice_alt.disabled = false
+	choice_alt.text = "按堆叠顺序"
+	choice_ok.text = "减损"
+	_refresh_steploss()
+
+
+func _refresh_steploss() -> void:
+	_clear_list()
+	var cells := HBoxContainer.new()
+	cells.add_theme_constant_override("separation", 3)
+	choice_list.add_child(cells)
+	for uid in _sl_choice.get("candidates", []):
+		cells.add_child(_sl_cell(str(uid)))
+	choice_count.text = ""
+	choice_ok.disabled = _sl_pick == ""
+	_place_choice_card()
+
+
+func _sl_cell(uid: String) -> VBoxContainer:
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 1)
+	var on := _sl_pick == uid
+	var b := PanelContainer.new()
+	b.custom_minimum_size = Vector2(44, 44)
+	var bs := _style(Color(0.04, 0.06, 0.08, 0.98),
+		Color(0.82, 0.36, 0.30) if on else Color(0.145, 0.20, 0.26), 3)
+	bs.content_margin_left = 1
+	bs.content_margin_right = 1
+	bs.content_margin_top = 1
+	bs.content_margin_bottom = 1
+	b.add_theme_stylebox_override("panel", bs)
+	b.mouse_filter = Control.MOUSE_FILTER_STOP
+	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	b.tooltip_text = state.unit_name(uid)
+	b.gui_input.connect(func(e):
+		if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT and e.pressed:
+			_pick_steploss(uid))
+	v.add_child(b)
+	var tex: Texture2D = panel._counter_texture(uid) if panel != null else null
+	if tex != null:
+		var pic := TextureRect.new()
+		pic.texture = tex
+		pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.add_child(pic)
+	var tag := Label.new()
+	tag.text = "▼" if on else ""
+	tag.add_theme_font_size_override("font_size", 8)
+	tag.add_theme_color_override("font_color", Color(0.95, 0.62, 0.52))
+	tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(tag)
+	return v
+
+
+func _pick_steploss(uid: String) -> void:
+	_sl_pick = uid
+	_refresh_steploss()
+
+
+func _commit_steploss(uid: String) -> void:
+	if _sl_choice.is_empty():
+		return
+	if uid == "":
+		var cands: Array = _sl_choice.get("candidates", [])
+		uid = str(cands[0]) if not cands.is_empty() else ""
+	var e: Dictionary = _br_choices[0] if not _br_choices.is_empty() else {}
+	if e.is_empty():
+		return
+	var applied := state.finish_step_loss(_sl_choice, uid)
+	if applied == "":
+		return
+	if str(e.get("slot", "")) == "kill":
+		var holder: Dictionary = e["holder"]
+		var kill: Dictionary = holder.get("kill", {})
+		kill["unit"] = applied
+		holder["kill"] = kill
+	else:
+		(e["holder"] as Dictionary)["step_unit"] = applied
+		(e["holder"] as Dictionary).erase("step_choice")
+	_br_choices.pop_front()
+	_sl_choice = {}
+	_sl_pick = ""
+	_close_choice()
+	_set_cstage("")
+	board.choice_hexes.clear()
+	board.queue_redraw()
+	if not _br_choices.is_empty():
+		_sl_then = "barrage"
+		_open_step_loss_choice()
+		return
+	if _sl_then == "air":
+		_air_after_choice()
+		return
+	_barrage_pump()
 
 
 func _open_retreat(steps: int) -> void:

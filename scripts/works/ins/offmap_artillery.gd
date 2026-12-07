@@ -257,12 +257,16 @@ func fire(state, uid: String, target: String) -> Dictionary:
 	var dg := bool(result.get("dg", false))
 	var step := bool(result.get("step", false))
 	var kill: Dictionary = {}
+	var step_choice: Dictionary = {}
 	if dg:
 		state.barrage.apply_dg(state, target, str(u["side"]))
 		kill = state.barrage.resolve_kill(
 			state, target, state.profile.barrage_kill_rule(state.unit_def(uid)), "炮击")
 	if step:
-		state.barrage.apply_step_loss(state, target)
+		var sr: Dictionary = state.barrage.begin_step_loss(state, target, "target", "炮击",
+			state.profile.barrage_can_eliminate_last_step())
+		if sr.has("pending"):
+			step_choice = sr["pending"]
 	fired[uid] = int(state.turn)
 	state.barrage.counts[target] = int(state.barrage.counts.get(target, 0)) + 1
 	var side := str(u["side"])
@@ -270,5 +274,8 @@ func fire(state, uid: String, target: String) -> Dictionary:
 	state.log_event("离图炮击 %s：%s 射 %d，骰 %d+%d=%d → %s%s" % [
 		target, state.unit_name(uid), rating, roll, mod, modified,
 		("DG" if dg else "无效果"), (" + 减损" if step else "")])
-	return {"ok": true, "roll": roll, "mod": mod, "modified": modified,
+	var out := {"ok": true, "roll": roll, "mod": mod, "modified": modified,
 		"rating": rating, "dg": dg, "step": step, "kill": kill, "offmap": true}
+	if not step_choice.is_empty():
+		out["step_choice"] = step_choice
+	return out

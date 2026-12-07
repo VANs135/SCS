@@ -199,19 +199,26 @@ func resolve_barrage(state, uid: String, target_hx: String) -> Dictionary:
 	var dg := bool(result.get("dg", false))
 	var step := bool(result.get("step", false))
 	var kill: Dictionary = {}
+	var step_choice: Dictionary = {}
 	if dg:
 		_apply_dg(state, target_hx, side)
 		kill = _resolve_kill(state, target_hx, state.profile.barrage_kill_rule(state.unit_def(uid)), "炮击")
 	if step:
-		_apply_step_loss(state, target_hx)
+		var sr := begin_step_loss(state, target_hx, "target", "炮击",
+			state.profile.barrage_can_eliminate_last_step())
+		if sr.has("pending"):
+			step_choice = sr["pending"]
 	state.unit_state[uid]["barraged_turn"] = int(state.turn)
 	counts[target_hx] = int(counts.get(target_hx, 0)) + 1
 	barrages_turn[side] = int(barrages_turn.get(side, 0)) + 1
 	state.log_event("炮击 %s：%s 射 %d，骰 %d+%d=%d → %s%s" % [
 		target_hx, state.unit_name(uid), rating, roll, mod, modified,
 		("DG" if dg else "无效果"), (" + 减损" if step else "")])
-	return {"ok": true, "roll": roll, "mod": mod, "modified": modified,
+	var out := {"ok": true, "roll": roll, "mod": mod, "modified": modified,
 		"rating": rating, "dg": dg, "step": step, "kill": kill}
+	if not step_choice.is_empty():
+		out["step_choice"] = step_choice
+	return out
 
 
 func air_targets(state, side: String) -> Array:
@@ -250,18 +257,25 @@ func resolve_air_strike(state, side: String, target_hx: String) -> Dictionary:
 	var dg := bool(result.get("dg", false))
 	var step := bool(result.get("step", false))
 	var kill: Dictionary = {}
+	var step_choice: Dictionary = {}
 	if dg:
 		_apply_dg(state, target_hx, side)
 		kill = _resolve_kill(state, target_hx, state.profile.air_strike_kill_rule(side), "空袭")
 	if step:
-		_apply_step_loss(state, target_hx, "target", "空袭")
+		var sr := begin_step_loss(state, target_hx, "target", "空袭",
+			state.profile.barrage_can_eliminate_last_step())
+		if sr.has("pending"):
+			step_choice = sr["pending"]
 	air_used[side] = int(air_used.get(side, 0)) + 1
 	air_targets_used[target_hx] = true
 	state.log_event("空袭 %s：骰 %d+%d=%d → %s%s" % [
 		target_hx, roll, mod, modified,
 		("DG" if dg else "无效果"), (" + 减损" if step else "")])
-	return {"ok": true, "roll": roll, "mod": mod, "modified": modified,
+	var out := {"ok": true, "roll": roll, "mod": mod, "modified": modified,
 		"rating": rating, "dg": dg, "step": step, "kill": kill}
+	if not step_choice.is_empty():
+		out["step_choice"] = step_choice
+	return out
 
 
 ## 离图炮兵（INS-2.5）沿用同一套 DG / 减损 / Kill Roll，把三步开成公开方法，
@@ -324,33 +338,82 @@ func _resolve_kill(state, hx: String, rule: Dictionary, label: String) -> Dictio
 		if int(value) == roll:
 			hit = true
 			break
-	var killed := ""
+	var out := {"roll": roll, "hit": hit, "chooser": chooser, "unit": ""}
 	if hit:
-		killed = _apply_step_loss(state, hx, chooser, label,
+		var r := begin_step_loss(state, hx, chooser, label,
 			state.profile.barrage_can_eliminate_last_step())
-	return {"roll": roll, "hit": hit, "chooser": chooser, "unit": killed}
+		if r.has("pending"):
+			# 1.10a：两枚以上候选 → 不替玩家选，挂起等点选。
+			out["choice"] = r["pending"]
+		else:
+			out["unit"] = str(r.get("unit", ""))
+	return out
 
 
-func _apply_step_loss(state, hx: String, chooser: String = "target",
-		label: String = "炮击", eliminate_last: bool = false) -> String:
+## 1.10a：同一格有两枚以上可减损单位时，由「owning player」选谁吃这一步
+## （3.1 的 75/88 炮例外，由 firing player 选）。这一步拆成 begin/finish 两半：
+## 单候选直接落定，多候选返回 pending，交给盘面点选后再落。
+func begin_step_loss(state, hx: String, chooser: String = "target",
+		label: String = "炮击", eliminate_last: bool = false) -> Dictionary:
+	var candidates := _step_loss_candidates(state, hx, eliminate_last)
+	if candidates.is_empty():
+		return {}
+	if candidates.size() == 1:
+		return {"unit": _take_step_loss(state, str(candidates[0]), label)}
+	return {"pending": {
+		"hx": hx,
+		"chooser": chooser,
+		"label": label,
+		"candidates": candidates.duplicate(),
+	}}
+
+
+func finish_step_loss(state, pending: Dictionary, uid: String) -> String:
+	if bool(pending.get("done", false)):
+		return ""
+	var candidates: Array = pending.get("candidates", [])
+	if not candidates.has(uid) or not state.is_alive(uid):
+		return ""
+	pending["done"] = true
+	return _take_step_loss(state, uid, str(pending.get("label", "炮击")))
+
+
+func _step_loss_candidates(state, hx: String, eliminate_last: bool) -> Array:
 	var candidates: Array = []
 	for uid in state.hex_units(hx):
 		if eliminate_last or (state.unit_steps(uid) > 1 \
 				and not bool(state.unit_state[uid].get("step_loss", false))):
 			candidates.append(uid)
-	if candidates.is_empty():
+	return candidates
+
+
+func _take_step_loss(state, uid: String, label: String) -> String:
+	if state.has_method("is_alive") and not state.is_alive(uid):
 		return ""
-	var pick := str(candidates[0])
+	if state.unit_steps(uid) <= 1 or bool(state.unit_state[uid].get("step_loss", false)):
+		state.eliminate_unit(uid)
+	else:
+		state.unit_state[uid]["step_loss"] = true
+		state.log_event("%s使 %s 减损" % [label, state.unit_name(uid)])
+	return uid
+
+
+## 无盘面时的自动口径（按堆叠顺序；chooser=firing 时取防御最高），只给
+## 直接调用方与测试用；正常对局走 begin/finish 由玩家点选。
+func _apply_step_loss(state, hx: String, chooser: String = "target",
+		label: String = "炮击", eliminate_last: bool = false) -> String:
+	var r := begin_step_loss(state, hx, chooser, label, eliminate_last)
+	if r.has("unit"):
+		return str(r.get("unit", ""))
+	var pending: Dictionary = r.get("pending", {})
+	if pending.is_empty():
+		return ""
+	var pick := str((pending.get("candidates", []) as Array)[0])
 	if chooser == "firing":
 		var best := -1.0
-		for uid in candidates:
+		for uid in pending.get("candidates", []):
 			var defense := float(state.printed_defense(str(uid)))
 			if defense > best:
 				best = defense
 				pick = str(uid)
-	if state.unit_steps(pick) <= 1 or bool(state.unit_state[pick].get("step_loss", false)):
-		state.eliminate_unit(pick)
-	else:
-		state.unit_state[pick]["step_loss"] = true
-		state.log_event("%s使 %s 减损" % [label, state.unit_name(pick)])
-	return pick
+	return finish_step_loss(state, pending, pick)

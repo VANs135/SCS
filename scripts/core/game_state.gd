@@ -3476,9 +3476,12 @@ func _walk_field(uid: String) -> Dictionary:
 				continue
 			if road_march:
 				# 1.12b: only along a continuous road or track (railroad is not),
-				# 1.12c: never into a hex adjacent to the enemy (ZOC or not).
+				# 1.12c: never into a hex adjacent to the enemy (ZOC or not), and
+				# never across a Prepared Bridge.
 				var rk_rm := road_kind(cur_hex, nb)
 				if rk_rm != "Road" and rk_rm != "Track":
+					continue
+				if prepared_bridge_at_edge(cur_hex, nb):
 					continue
 				if _enemy_adjacent(nb, side):
 					continue
@@ -4786,6 +4789,13 @@ func resolve_barrage(uid: String, target_hx: String) -> Dictionary:
 	return barrage.resolve_barrage(self, uid, target_hx)
 
 
+## 1.10a：多单位同格时减损单位由玩家点选；这一步把点选结果落成减损/消灭。
+func finish_step_loss(pending: Dictionary, uid: String) -> String:
+	if barrage == null:
+		return ""
+	return barrage.finish_step_loss(self, pending, uid)
+
+
 func air_targets(side: String) -> Array:
 	return barrage.air_targets(self, side) if barrage != null else []
 
@@ -5285,6 +5295,19 @@ func _bridge_span_matches(b: Dictionary, a: String, c: String) -> bool:
 func bridge_blocks_move(a: String, c: String) -> bool:
 	for b in bridges:
 		if str(b.get("status", "")) != "blown":
+			continue
+		if _bridge_span_matches(b, a, c):
+			return true
+		if bool(b.get("fullHex", false)) and (str(b["hex"]) == a or str(b["hex"]) == c):
+			return true
+	return false
+
+
+## 1.8a / 1.12c / 1.16：还在 Prepared 面（未爆、未成桥）的桥跨的格边。
+## 补给的指定路线不能跨它，道路行军也不能穿它。
+func prepared_bridge_at_edge(a: String, c: String) -> bool:
+	for b in bridges:
+		if str(b.get("status", "")) != "prepared":
 			continue
 		if _bridge_span_matches(b, a, c):
 			return true

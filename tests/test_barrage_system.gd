@@ -93,6 +93,8 @@ class FakeState:
 		return str(uid)
 	func eliminate_unit(uid: String) -> void:
 		unit_state[uid]["eliminated"] = true
+	func is_alive(uid: String) -> bool:
+		return not bool(unit_state.get(uid, {}).get("eliminated", false))
 	func terrain_barrage_mod(_hx: String) -> int:
 		return 0
 	func log_event(_text: String) -> void:
@@ -176,8 +178,9 @@ func _init() -> void:
 	check("barrage DG", shot.get("dg", false), true)
 	check("kill roll made", shot.get("kill", {}).get("roll", 0), 4)
 	check("kill roll hit", shot.get("kill", {}).get("hit", false), true)
-	check("firing side picks target", shot.get("kill", {}).get("unit", ""), "def")
-	check("step loss applied", fake.unit_state["def"].get("step_loss", false), true)
+	# 单候选（本格只有 def）：不挂窗，直接落步。
+	check("single candidate auto-picks", shot.get("kill", {}).get("unit", ""), "def")
+	check("picked unit takes the step", fake.unit_state["def"].get("step_loss", false), true)
 	check("cannot add declaration after first shot",
 		wb.declare_barrage(fake, "1.02", ["arty"]).get("ok", true), false)
 	fake.def_steps = 1

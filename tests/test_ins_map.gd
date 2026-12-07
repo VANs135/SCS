@@ -391,7 +391,12 @@ func _run() -> void:
 		if st.unit_side(uid) == "german":
 			st.unit_state[uid]["hex"] = ""
 	st.invalidate_zoc()
-	check("XXX Corps trace opens when the route clears",
+	# 1.8a：桥还摆在 Prepared 面时，XXX 的指定路线不能跨它 —— 德军清空也不通。
+	check("XXX trace still blocked by a prepared bridge",
+		st.profile._xxx_trace_to(st, "A.49.6"), false)
+	# 把 Prepared 标记拿掉（模拟桥上没有 Prepared 面可跨），同一条路线应当恢复。
+	st.bridges.clear()
+	check("XXX Corps trace opens when no prepared bridge sits on it",
 		st.profile._xxx_trace_to(st, "A.49.6"), true)
 	check("Arnhem objective scores when supplied",
 		int(st.compute_vp().get("vp", 0)), 1)
