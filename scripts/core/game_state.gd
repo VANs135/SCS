@@ -481,11 +481,17 @@ func is_enclosed_hex(hx: String) -> bool:
 	return is_full_hex_water(hx) and not is_full_hex_bridge(hx)
 
 
+## INS 2.4 + G2 勘误：黄鸭是逐面印的，引擎按当前朝上那一面读 `dukw_front/back`。
+## 数据没给逐面值时，回落到整单位级的 `dukw_capable`。
 func is_dukw(uid: String) -> bool:
 	var d := unit_def(uid)
+	var key := "dukw_back" if is_step_lost(uid) else "dukw_front"
+	if d.has(key):
+		return bool(d[key])
 	if bool(d.get("dukw_capable", false)):
 		return true
-	return (d.get("capabilities", []) as Array).has("dukw_capable")
+	var caps = d.get("capabilities", [])
+	return caps is Array and caps.has("dukw_capable")
 
 
 func _stack_limit_at(hx: String, side: String = "") -> int:
@@ -3212,7 +3218,7 @@ func zoc_hexes(side: String) -> Dictionary:
 				continue
 			if terrain_mp_for(uid, nb) >= INF:
 				continue
-			if edge_cost(from, nb, unit_def(uid)) >= INF:
+			if edge_cost(from, nb, unit_def(uid), uid) >= INF:
 				continue
 			out[nb] = true
 	_zoc_cache[side] = out
@@ -3259,9 +3265,14 @@ func edge_kind(from_hx: String, to_hx: String) -> String:
 	return str(sides.get(dir, ""))
 
 
-func edge_cost(from_hx: String, to_hx: String, udef: Dictionary = {}) -> float:
+func edge_cost(from_hx: String, to_hx: String, udef: Dictionary = {}, uid: String = "") -> float:
 	var kind := edge_kind(from_hx, to_hx)
 	if profile != null:
+		if uid != "":
+			# 2.4/G2：黄鸭按当前面生效，把面状态带给作品层，避免用整单位近似。
+			var eff := udef.duplicate()
+			eff["_dukw_face"] = is_dukw(uid)
+			return profile.edge_cost(kind, weather, eff)
 		return profile.edge_cost(kind, weather, udef)
 	if kind == "":
 		return 0.0
@@ -3327,7 +3338,7 @@ func step_cost(uid: String, from_hx: String, to_hx: String) -> float:
 	if bridge_blocks_move(from_hx, to_hx):
 		return INF
 	var terrain_cost := terrain_mp_for(uid, to_hx)
-	var edge := edge_cost(from_hx, to_hx, udef)
+	var edge := edge_cost(from_hx, to_hx, udef, uid)
 	# 3.2c: a hexside the road cannot offset still costs extra / stays impassable.
 	if edge >= INF:
 		return INF
@@ -3937,7 +3948,7 @@ func overrun_entry_cost(uid: String, target_hx: String) -> float:
 	var terrain_cost := terrain_mp_for(uid, target_hx)
 	if terrain_cost >= INF:
 		return INF
-	var edge := edge_cost(from, target_hx, unit_def(uid))
+	var edge := edge_cost(from, target_hx, unit_def(uid), uid)
 	if edge >= INF:
 		return INF
 	return terrain_cost + edge

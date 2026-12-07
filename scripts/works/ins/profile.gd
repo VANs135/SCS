@@ -256,6 +256,10 @@ func edge_cost(kind: String, _weather_name: String, unit_def: Dictionary = {}) -
 
 
 func _has_dukw(unit_def: Dictionary) -> bool:
+	# 2.4 + G2：routine callers pass the face-resolved flag; bare unit defs fall
+	# back to the whole-unit capability (front face).
+	if unit_def.has("_dukw_face"):
+		return bool(unit_def["_dukw_face"])
 	if bool(unit_def.get("dukw_capable", false)):
 		return true
 	var caps = unit_def.get("capabilities", [])
