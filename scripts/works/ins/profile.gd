@@ -10,10 +10,14 @@ extends WorkProfile
 const WORK_ID := "it-never-snows"
 const RULES_SCRIPT = preload("res://scripts/works/ins/rules.gd")
 const HexGridScript = preload("res://scripts/core/hexgrid.gd")
+## 河道分岸数据：只存两河「北岸」的格 id，其余格（含水面）算南岸。
+const RIVER_REGIONS_FILE := "river_regions.json"
 
 var rules: InsRules
 var _vp_key := ""
 var _vp_cache: Dictionary = {}
+var _river_loaded := false
+var _river_north: Dictionary = {}
 
 
 func _init() -> void:
@@ -344,7 +348,50 @@ func air_strike_limit(side: String, _weather_name: String) -> int:
 	return rules.air_strike_max(side) if rules != null else 0
 
 
-func air_strike_allowed(_side: String, _hx: String) -> bool:
+## INS-1.11 / INS-2.2: which bank of the Maas and the Waal a hex sits on.
+## `river_regions.json` only lists the hexes on the north bank of each river, so
+## every other hex (water included) reads as the south bank.
+func _ensure_river_regions() -> void:
+	if _river_loaded:
+		return
+	_river_loaded = true
+	var data := _read_json(data_dir + RIVER_REGIONS_FILE)
+	_river_north = {
+		"maas": _hex_set(data.get("north_of_maas", [])),
+		"waal": _hex_set(data.get("north_of_waal", [])),
+	}
+
+
+func _hex_set(ids: Array) -> Dictionary:
+	var out := {}
+	for hx in ids:
+		out[str(hx)] = true
+	return out
+
+
+## INS-2.2: "All hexes north of the Maas are 'within' the XXX Corps Boundary."
+func hex_north_of_maas(hx: String) -> bool:
+	_ensure_river_regions()
+	return (_river_north.get("maas", {}) as Dictionary).has(hx)
+
+
+## INS-1.11: the Waal is the line the two air forces may not cross.
+func hex_north_of_waal(hx: String) -> bool:
+	_ensure_river_regions()
+	return (_river_north.get("waal", {}) as Dictionary).has(hx)
+
+
+## INS-1.11: Allied air strikes only south of the Waal, German ones only north.
+## The side of the river comes from `river_regions.json` (see `hex_north_of_waal`).
+func air_strike_allowed(side: String, hx: String) -> bool:
+	var region := ""
+	if rules != null:
+		region = str(rules.air_strike_profile(side).get("region", ""))
+	match region:
+		"south_of_waal":
+			return not hex_north_of_waal(hx)
+		"north_of_waal":
+			return hex_north_of_waal(hx)
 	return true
 
 
