@@ -1890,7 +1890,9 @@ func _nearest_side_distance(hx: String, side: String) -> Dictionary:
 		if uh == "" or not hexes.has(uh):
 			continue
 		var d0 := int(HexGridScript.distance(uh, hx))
-		if d0 < 30:
+		# 40 格是够用的上界（INS 图 62×36）：更远的单位不会影响「谁更近」，
+		# 逐单位 BFS 也不至于跑满全场。
+		if d0 < 40:
 			cands.append([d0, str(uid)])
 	cands.sort()
 	for pair in cands:
@@ -4479,6 +4481,9 @@ func advance_after_combat(target_hx: String, attacker_ids: Array, retreat_steps:
 		if is_artillery(uid):
 			continue
 		if HexGridScript.distance(str(unit_state[uid]["hex"]), target_hx) == 1:
+			# 2.3：解放后的装甲营进击也不得离开本师空降单位 10 格。
+			if profile != null and profile.move_block_reason(self, uid, target_hx) != "":
+				continue
 			candidates.append(uid)
 	if candidates.is_empty():
 		return

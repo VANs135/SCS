@@ -725,8 +725,10 @@ func air_drop_ammo_scatter(state, dz_hex: String, dir_roll: int, distance: int) 
 
 
 ## 2.1g：弹药点归哪个师的池子（按落点最近友军所属师）。
+## 波兰旅没有自己的弹药池，补给走空降师的 DZ（见 _airborne_dzs_for），
+## 所以归 1ABN 的池。
 func ammo_pool_for_division(division: String) -> String:
-	if division.contains("1st British Airborne"):
+	if division.contains("1st British Airborne") or division.contains("Polish"):
 		return "AMMO-1ABN"
 	if division.contains("82nd US Airborne"):
 		return "AMMO-82"
@@ -860,19 +862,20 @@ func _ab_dz_hex(state) -> String:
 
 
 ## 到本师最近空降单位的格数；没有就给 9999。
+## 「本师空降单位」用本作自己的 _is_airborne 口径：师属地面配属（炮兵/工兵）
+## 与 2.3 的配属装甲营都不算锚点。
 func _nearest_airborne_dist(state, division: String, hx: String) -> int:
 	if not state.hexes.has(hx):
 		return 9999
+	var air_div := division.replace("attached to ", "")
 	var best := 9999
 	for x in state.unit_state:
 		if not state.is_alive(x):
 			continue
 		var ud: Dictionary = state.unit_def(x)
-		var m := str(ud.get("airborne_mode", ""))
-		if m != "parachute" and m != "airlanding":
+		if not _is_airborne(ud):
 			continue
-		var udiv := str(ud.get("division", ""))
-		if udiv == "" or not division.contains(udiv):
+		if str(ud.get("division", "")) != air_div:
 			continue
 		var dd := int(HexGridScript.distance(hx, str(state.unit_state[x].get("hex", ""))))
 		if dd < best:

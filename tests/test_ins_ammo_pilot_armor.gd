@@ -227,5 +227,43 @@ func _run() -> void:
 	check("leash allows moving closer", s.profile.move_block_reason(s, a_uid, mid12), "")
 	check("leash allows inside 10 hexes", s.profile.move_block_reason(s, a_uid, near8), "")
 
+	# 2.3「their division's airborne units」：锚点按 _is_airborne 口径取，
+	# 配属装甲营自己不算锚点（否则 10 格拴绳永远成立）。
+	check("armor is not its own anchor", s.profile._is_airborne(armor), false)
+	var para_uid := ""
+	for uid in s.unit_defs:
+		var d3: Dictionary = s.unit_def(uid)
+		if str(d3.get("division", "")) == "82nd US Airborne Division":
+			para_uid = str(uid)
+			break
+	check("found an 82nd unit", para_uid != "", true)
+	check("division unit counts as an airborne anchor",
+		s.profile._is_airborne(s.unit_def(para_uid)), true)
+
+	# 2.1g：波兰旅没有自己的弹药池，按补给口径并入 1ABN 池。
+	check("Polish ammo goes to the 1ABN pool",
+		s.profile.ammo_pool_for_division("1st Polish Airborne Brigade"), "AMMO-1ABN")
+
+	# ---------------- 2.3：进击也受 10 格拴绳 ----------------
+	var tgt_far := ""
+	for nb in HexGridScript.neighbors(far20):
+		if s.hex_units(nb).is_empty() \
+				and HexGridScript.distance(anchor, nb) > HexGridScript.distance(anchor, far20):
+			tgt_far = nb
+			break
+	check("found an adjacent hex further from the anchor", tgt_far != "", true)
+	var before_hex := str(s.unit_state[a_uid]["hex"])
+	s.advance_after_combat(tgt_far, [a_uid], 1, false, {})
+	check("advance blocked by the 10-hex leash", str(s.unit_state[a_uid]["hex"]), before_hex)
+	s._place_unit(a_uid, mid12, false)
+	var tgt_ok := ""
+	for nb in HexGridScript.neighbors(mid12):
+		if s.hex_units(nb).is_empty() and HexGridScript.distance(anchor, nb) < 12:
+			tgt_ok = nb
+			break
+	check("found an adjacent hex closer to the anchor", tgt_ok != "", true)
+	s.advance_after_combat(tgt_ok, [a_uid], 1, false, {})
+	check("advance allowed when moving closer", str(s.unit_state[a_uid]["hex"]), tgt_ok)
+
 	print("TOTAL FAIL=", fails)
 	quit(1 if fails > 0 else 0)
