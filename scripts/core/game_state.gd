@@ -2974,20 +2974,50 @@ func is_recon(uid: String) -> bool:
 	return bool(unit_def(uid).get("recon", false))
 
 
+## 减损后的印值：算子背面就是这一步之后的那一面，攻/防/炮击/射程/移动都看背面
+## （不是只换贴图）。没掉步、或该单位没有真背面（一血单位）时用正面。
+func is_step_lost(uid: String) -> bool:
+	return bool(unit_state.get(uid, {}).get("step_loss", false))
+
+
 func printed_attack(uid: String) -> int:
-	return int(unit_def(uid).get("attack", 0))
+	var d := unit_def(uid)
+	var back = d.get("back_attack", null)
+	if is_step_lost(uid) and back != null:
+		return int(back)
+	return int(d.get("attack", 0))
 
 
 func printed_defense(uid: String) -> int:
-	return int(unit_def(uid).get("defense", 0))
+	var d := unit_def(uid)
+	var back = d.get("back_defense", null)
+	if is_step_lost(uid) and back != null:
+		return int(back)
+	return int(d.get("defense", 0))
 
 
 func printed_movement(uid: String) -> int:
-	return int(unit_def(uid).get("movement", 0))
+	var d := unit_def(uid)
+	var back = d.get("back_movement", null)
+	if is_step_lost(uid) and back != null:
+		return int(back)
+	return int(d.get("movement", 0))
+
+
+func printed_range(uid: String) -> int:
+	var d := unit_def(uid)
+	var back = d.get("back_range", null)
+	if is_step_lost(uid) and back != null:
+		return int(back)
+	return int(d.get("range", 0))
 
 
 func base_barrage(uid: String) -> int:
-	var b = unit_def(uid).get("barrage", 0)
+	var d := unit_def(uid)
+	var back = d.get("back_barrage", null)
+	if is_step_lost(uid) and back != null:
+		return int(back)
+	var b = d.get("barrage", 0)
 	return int(b) if b != null else 0
 
 
@@ -4784,7 +4814,7 @@ func ammo_text(side: String) -> String:
 		return "∞" if g < 0 else str(g)
 	if side == "allied":
 		var parts: Array = []
-		for pool in ["AMMO-1ABN", "AMMO-82", "AMMO-101", "AMMO-XXX-UNLIM"]:
+		for pool in ["AMMO-1ABN", "AMMO-82", "AMMO-101", "AMMO-POL", "AMMO-XXX-UNLIM"]:
 			if not ammo.has(pool):
 				continue
 			var n := ammo_points(pool)

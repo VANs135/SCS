@@ -657,11 +657,13 @@ func initial_ammo(scenario_data: Dictionary) -> Dictionary:
 	## 1.8b: German one pool (30), each Airborne division 8, XXX Corps unlimited.
 	## The printed "1 Abn Div Glider & Div Troops LZ/DZ captured" removes the
 	## landing zone, not the division's starting artillery ammunition.
+	## 波兰旅有自己的弹药标记，单独一个池（开局 0，靠空投点补）。
 	return {
 		"AMMO-GER": 30,
 		"AMMO-1ABN": 8,
 		"AMMO-82": 8,
 		"AMMO-101": 8,
+		"AMMO-POL": 0,
 		"AMMO-XXX-UNLIM": -1,
 	}
 
@@ -927,11 +929,12 @@ func air_drop_ammo_scatter(state, dz_hex: String, dir_roll: int, distance: int) 
 		"direction": direction, "steps": distance}
 
 
-## 2.1g：弹药点归哪个师的池子（按落点最近友军所属师）。
-## 波兰旅没有自己的弹药池，补给走空降师的 DZ（见 _airborne_dzs_for），
-## 所以归 1ABN 的池。
+## 2.1g：弹药点归哪个池子（按落点最近友军所属部队）。
+## 波兰旅有自己的弹药标记（独立一池），不并进 1ABN。
 func ammo_pool_for_division(division: String) -> String:
-	if division.contains("1st British Airborne") or division.contains("Polish"):
+	if division.contains("Polish"):
+		return "AMMO-POL"
+	if division.contains("1st British Airborne"):
 		return "AMMO-1ABN"
 	if division.contains("82nd US Airborne"):
 		return "AMMO-82"

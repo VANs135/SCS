@@ -138,6 +138,8 @@ func barrage_targets(state, uid: String) -> Array:
 		return out
 	var from := str(st.get("hex", ""))
 	var range_hexes := int(state.unit_def(uid).get("range", 0))
+	if state.has_method("printed_range"):
+		range_hexes = int(state.printed_range(uid))
 	var max_per_target := int(state.profile.barrage_max_per_target())
 	for hx in state.hexes:
 		var target := str(hx)

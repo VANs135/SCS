@@ -240,9 +240,11 @@ func _run() -> void:
 	check("division unit counts as an airborne anchor",
 		s.profile._is_airborne(s.unit_def(para_uid)), true)
 
-	# 2.1g：波兰旅没有自己的弹药池，按补给口径并入 1ABN 池。
-	check("Polish ammo goes to the 1ABN pool",
-		s.profile.ammo_pool_for_division("1st Polish Airborne Brigade"), "AMMO-1ABN")
+	# 波兰旅有自己的弹药标记，单独一池，不并进 1ABN。
+	check("Polish ammo has its own pool",
+		s.profile.ammo_pool_for_division("1st Polish Airborne Brigade"), "AMMO-POL")
+	check("Polish pool starts at 0",
+		int(s.profile.initial_ammo({}).get("AMMO-POL", -99)), 0)
 
 	# ---------------- 2.3：进击也受 10 格拴绳 ----------------
 	var tgt_far := ""
