@@ -2786,7 +2786,11 @@ func _load_air_markers() -> Dictionary:
 	var by_scen: Dictionary = cfg.get("airByScenario", {}) if cfg.get("airByScenario", {}) is Dictionary else {}
 	var sid := str(state.scenario.get("scenarioId", "")) if state != null else ""
 	var over: Dictionary = by_scen.get(sid, {}) if by_scen.get(sid, {}) is Dictionary else {}
+	var ids: Array = state.profile.side_ids() if state != null and state.profile != null else []
 	for side in air:
+		# 只认作品声明的侧别 id：表里残留的 axis/soviet 这类别名键直接忽略。
+		if not ids.has(str(side)):
+			continue
 		var file := str(over.get(side, str(air.get(side, ""))))
 		if file == "" or dir == "":
 			continue
@@ -2795,7 +2799,6 @@ func _load_air_markers() -> Dictionary:
 			out[str(side)] = tex
 	if out.is_empty() and state != null and state.profile != null:
 		# 老素材只有德军/苏军两张：按作品侧别顺序配（第一方红、第二方蓝）。
-		var ids: Array = state.profile.side_ids()
 		var gr := _load_texture("res://assets/markers/GR_AIR.png")
 		var su := _load_texture("res://assets/markers/SU_AIR.png")
 		if gr != null and ids.size() > 0:
@@ -2826,7 +2829,10 @@ func _load_turn_markers() -> Dictionary:
 				cfg = parsed
 	var dir := str(cfg.get("airDir", ""))
 	var turn: Dictionary = cfg.get("turn", {}) if cfg.get("turn", {}) is Dictionary else {}
+	var ids: Array = state.profile.side_ids() if state != null and state.profile != null else []
 	for side in turn:
+		if not ids.has(str(side)):
+			continue
 		var file := str(turn.get(side, ""))
 		if file == "" or dir == "":
 			continue
@@ -2837,7 +2843,6 @@ func _load_turn_markers() -> Dictionary:
 		return out
 	if state == null or state.profile == null:
 		return out
-	var ids: Array = state.profile.side_ids()
 	var ge := _load_texture("res://assets/markers/GE_TURN.png")
 	var su := _load_texture("res://assets/markers/SU_TURN.png")
 	if ge != null and ids.size() > 0:
@@ -5187,10 +5192,10 @@ func _zoc_layers() -> Dictionary:
 		return none
 	var a := {}
 	for hx in state.zoc_hexes(str(sides[0])):
-		a[str(hx)] = _zoc_color(str(sides[0]), 0)
+		a[str(hx)] = _zoc_color(str(sides[0]))
 	var b := {}
 	for hx in state.zoc_hexes(str(sides[1])):
-		b[str(hx)] = _zoc_color(str(sides[1]), 1)
+		b[str(hx)] = _zoc_color(str(sides[1]))
 	return {"a": a, "b": b}
 
 
@@ -5201,12 +5206,13 @@ func _side_order() -> Array:
 	return []
 
 
-func _zoc_color(side: String, idx: int) -> Color:
-	if side == "axis" or side == "german":
-		return Color(0.90, 0.34, 0.20, 0.11)
-	if side == "soviet" or side == "allied":
-		return Color(0.26, 0.55, 0.95, 0.11)
-	return Color(0.90, 0.34, 0.20, 0.11) if idx == 0 else Color(0.26, 0.55, 0.95, 0.11)
+## ZOC 叠层用作品侧别色提亮一档再压到低透明度：既区分两侧，又不盖住地形。
+func _zoc_color(side: String) -> Color:
+	var c := Color(0.55, 0.55, 0.55)
+	if state != null and state.profile != null:
+		c = state.profile.side_color(side)
+	c = c.lightened(0.28)
+	return Color(c.r, c.g, c.b, 0.11)
 
 
 ## Supply view: a light green wash over the traced supply net, green for the

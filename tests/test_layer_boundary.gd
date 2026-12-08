@@ -129,6 +129,11 @@ func _init() -> void:
 	check("rostov has no bridge blast rule", r.bridge_blast_side(), "")
 	check("rostov pve defaults to the soviets", r.default_player_side(), "soviet")
 	check("rostov has no road march gate", r.road_march_enemy_distance(), -1)
+	check("rostov side colors", [
+		r.side_color("axis"), r.side_color("soviet"), r.side_color("german"),
+	], [
+		Color(0.42, 0.44, 0.35), Color(0.63, 0.29, 0.22), Color(0.55, 0.55, 0.55),
+	])
 
 	var i := InsProfile.new()
 	check("ins sides", i.side_ids(), ["allied", "german"])
@@ -137,6 +142,11 @@ func _init() -> void:
 	check("ins bridge blast side", i.bridge_blast_side(), "german")
 	check("ins road march enemy distance", i.road_march_enemy_distance(), 3)
 	check("ins air dropped road march cap", i.road_march_air_dropped_max_hexes(), 12)
+	check("ins side colors", [
+		i.side_color("allied"), i.side_color("german"), i.side_color("soviet"),
+	], [
+		Color(0.30, 0.45, 0.62), Color(0.42, 0.44, 0.35), Color(0.55, 0.55, 0.55),
+	])
 	check("ins phase label", i.phase_label("airDrop"), "空降")
 	check("ins default weather", i.default_weather(), "clear")
 	check("ins barrage phase", i.barrage_phases("allied"), ["barrage"])

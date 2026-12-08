@@ -109,6 +109,14 @@ func side_name(side: String) -> String:
 	return side
 
 
+func side_color(side: String) -> Color:
+	if side == "allied":
+		return Color(0.30, 0.45, 0.62)
+	if side == "german":
+		return Color(0.42, 0.44, 0.35)
+	return super.side_color(side)
+
+
 ## INS Set Up Notes: German units set up first, then the Allied player places
 ## the airborne/ground units in their printed `w/i N` areas.
 func setup_side_order() -> Array:

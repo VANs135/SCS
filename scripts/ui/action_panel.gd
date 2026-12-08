@@ -18,8 +18,6 @@ const C_MUTED := Color(0.49, 0.545, 0.60, 1.0)
 const C_DIM := Color(0.35, 0.40, 0.45, 1.0)
 const C_AMBER := Color(0.878, 0.698, 0.353, 1.0)
 const C_RED := Color(0.718, 0.263, 0.180, 1.0)
-const C_SOVIET := Color(0.63, 0.29, 0.22, 1.0)
-const C_AXIS := Color(0.42, 0.44, 0.35, 1.0)
 
 var state
 var counter_textures: Dictionary = {}
@@ -224,7 +222,10 @@ func _add_counter_thumb(h: HBoxContainer, uid: String, side: String, selected: b
 		badge.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		badge.add_theme_font_size_override("font_size", 9)
 		badge.add_theme_color_override("font_color", Color(0.97, 0.91, 0.80))
-		var bs := _style(C_SOVIET if side == "soviet" or side == "allied" else C_AXIS, Color(0.72, 0.56, 0.35), 3)
+		var side_col := Color(0.55, 0.55, 0.55)
+		if state != null and state.profile != null:
+			side_col = state.profile.side_color(side)
+		var bs := _style(side_col, Color(0.72, 0.56, 0.35), 3)
 		bs.content_margin_left = 2
 		bs.content_margin_right = 2
 		badge.add_theme_stylebox_override("normal", bs)

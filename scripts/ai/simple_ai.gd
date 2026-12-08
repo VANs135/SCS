@@ -7,7 +7,8 @@ extends RefCounted
 ## rules layer. Anything it cannot decide simply ends the phase.
 
 var state: GameState
-var side := "axis"
+## 侧别由外壳 setup() 传入，这里不预置任何作品 id。
+var side := ""
 var rng := RandomNumberGenerator.new()
 
 ## What the half-turn actually did, for the one-line report.

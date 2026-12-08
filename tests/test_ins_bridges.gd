@@ -149,6 +149,13 @@ func _run() -> void:
 		check("5.9 用 USAir", str((by.get("5.9", {}) as Dictionary).get("allied", "")), "USAir.png")
 		check("5.1 不覆盖", by.has("5.1"), false)
 		check("回合标记贴图目录", str(mcfg.get("airDir", "")), "res://assets/markers/ins/")
+		# 侧别 id 是作品数据：表里不许再出现 axis/soviet 这类别名键。
+		var air_keys: Array = air.keys()
+		air_keys.sort()
+		check("空军图只登记作品侧别", air_keys, ["allied", "german"])
+		var turn_keys: Array = (mcfg.get("turn", {}) as Dictionary).keys()
+		turn_keys.sort()
+		check("回合图只登记作品侧别", turn_keys, ["allied", "german"])
 
 	# ---- 桥毁即断路（5.1 未毁可过，5.3 已毁不可过）
 	var some_uid = _spawn(gs1, "C.61.17")

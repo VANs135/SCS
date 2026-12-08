@@ -31,6 +31,14 @@ func default_player_side() -> String:
 	return "soviet"
 
 
+func side_color(side: String) -> Color:
+	if side == "axis":
+		return Color(0.42, 0.44, 0.35)
+	if side == "soviet":
+		return Color(0.63, 0.29, 0.22)
+	return super.side_color(side)
+
+
 func side_ids() -> Array:
 	return ["axis", "soviet"]
 

@@ -3,9 +3,7 @@
   "airDir": "res://assets/markers/ins/",
   "air": {
     "allied": "BritAir.png",
-    "soviet": "BritAir.png",
-    "german": "Axis_Air2.png",
-    "axis": "Axis_Air2.png"
+    "german": "Axis_Air2.png"
   },
   "airByScenario": {
     "5.9": {

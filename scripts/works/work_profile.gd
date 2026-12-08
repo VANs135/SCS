@@ -649,6 +649,12 @@ func default_player_side() -> String:
 	return ""
 
 
+## 侧别身份配色（单位条、面板徽标、ZOC 叠层）。外壳只认作品侧别 id，
+## 颜色由作品回答；基类给中性灰，作品按自己的 id 覆写。
+func side_color(_side: String) -> Color:
+	return Color(0.55, 0.55, 0.55)
+
+
 ## 1.12a(d)：道路行军起点距敌几格以内不合格。通规集没有道路行军，
 ## 基类 -1 = 本作没有这道门槛。
 func road_march_enemy_distance() -> int:

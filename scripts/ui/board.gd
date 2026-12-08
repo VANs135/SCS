@@ -104,9 +104,6 @@ var _hover_hex := ""
 
 const BOARD_BG := Color(0.043, 0.035, 0.027)
 const GRID_COLOR := Color(0.08, 0.07, 0.05, 0.20)
-const AXIS_COLOR := Color(0.42, 0.44, 0.35)
-const SOVIET_COLOR := Color(0.63, 0.29, 0.22)
-const ALLIED_COLOR := Color(0.30, 0.45, 0.62)
 const TARGET_COLOR := Color(0.72, 0.26, 0.18)
 
 
@@ -605,11 +602,9 @@ func _draw_wash(hexes: Dictionary, ratio: float, view_rect: Rect2, ring: bool) -
 
 # ---------------------------------------------------------------- draw
 func _side_color(side: String) -> Color:
-	if side == "german" or side == "axis":
-		return AXIS_COLOR
-	if side == "allied":
-		return ALLIED_COLOR
-	return SOVIET_COLOR
+	if state != null and state.profile != null:
+		return state.profile.side_color(side)
+	return Color(0.55, 0.55, 0.55)
 
 
 func _unit_texture(uid: String) -> Texture2D:
