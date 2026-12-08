@@ -1,23 +1,82 @@
 {
- "version": "1.8",
- "note": "条款登记表：每条通规值都带出处与可覆盖层。overridableAt 为空 = 通规固定值，作品不得改。",
- "values": {
-  "zoc.mpCost": {"value": 2, "rule": "SCS 1.8 §2.1a", "overridableAt": []},
-  "zoc.requiresPrintedAttackAtLeast": {"value": 1, "rule": "SCS 1.8 §2.0a", "overridableAt": []},
-  "zoc.blocksSupply": {"value": true, "rule": "SCS 1.8 §2.1f", "overridableAt": []},
-  "zoc.retreatLossPerHex": {"value": 1, "rule": "SCS 1.8 §2.1d", "overridableAt": []},
-  "zoc.prohibitsOverrunAtStart": {"value": true, "rule": "SCS 1.8 §2.1b", "overridableAt": []},
-  "overrun.mpCost": {"value": 2, "rule": "SCS 1.8 §6.0", "overridableAt": []},
-  "overrun.maxTargetTerrainCost": {"value": 2, "rule": "SCS 1.8 §6.0c", "overridableAt": []},
-  "rounding.mode": {"value": "half_up", "rule": "SCS 1.8 §7.4 标准取整", "overridableAt": []},
-  "combat.retreatLossPerUnfinishedHex": {"value": 1, "rule": "SCS 1.8 §9.0b", "overridableAt": []},
-  "effects.oos.attack": {"value": 0.5, "rule": "SCS 1.8 §12.2（效果由作品规定）", "overridableAt": ["work"]},
-  "effects.oos.defense": {"value": 0.5, "rule": "SCS 1.8 §12.2（效果由作品规定）", "overridableAt": ["work"]},
-  "effects.oos.movement": {"value": 0.5, "rule": "SCS 1.8 §12.2（效果由作品规定）", "overridableAt": ["work"]},
-  "effects.oos.barrage": {"value": false, "rule": "SCS 1.8 §12.2（效果由作品规定）", "overridableAt": ["work"]},
-  "effects.oos.zoc": {"value": false, "rule": "SCS 1.8 §12.2（效果由作品规定）", "overridableAt": ["work"]},
-  "effects.oos.exploit": {"value": false, "rule": "SCS 1.8 §12.2（效果由作品规定）", "overridableAt": ["work"]},
-  "phases.standard": {"value": ["reinforcement", "movement", "combat", "exploitation", "supply", "cleanup"], "rule": "SCS 1.8 §1.0", "overridableAt": []},
-  "resultKinds": {"value": ["A", "D", "r", "d"], "rule": "SCS 1.8 §7.1", "overridableAt": []}
- }
+  "version": "1.8",
+  "note": "条款登记表：每条通规值都带出处与可覆盖层。overridableAt 为空 = 通规固定值，作品不得改。",
+  "values": {
+    "zoc.mpCost": {
+      "value": 2,
+      "rule": "SCS 1.8 §2.1a",
+      "overridableAt": []
+    },
+    "zoc.requiresPrintedAttackAtLeast": {
+      "value": 1,
+      "rule": "SCS 1.8 §2.0a",
+      "overridableAt": []
+    },
+    "zoc.blocksSupply": {
+      "value": true,
+      "rule": "SCS 1.8 §2.1f",
+      "overridableAt": []
+    },
+    "zoc.retreatLossPerHex": {
+      "value": 1,
+      "rule": "SCS 1.8 §2.1d",
+      "overridableAt": []
+    },
+    "zoc.prohibitsOverrunAtStart": {
+      "value": true,
+      "rule": "SCS 1.8 §2.1b",
+      "overridableAt": []
+    },
+    "overrun.mpCost": {
+      "value": 2,
+      "rule": "SCS 1.8 §6.0",
+      "overridableAt": []
+    },
+    "overrun.maxTargetTerrainCost": {
+      "value": 2,
+      "rule": "SCS 1.8 §6.0c",
+      "overridableAt": []
+    },
+    "rounding.mode": {
+      "value": "half_up",
+      "rule": "SCS 1.8 §7.4 标准取整",
+      "overridableAt": []
+    },
+    "combat.retreatLossPerUnfinishedHex": {
+      "value": 1,
+      "rule": "SCS 1.8 §9.0b",
+      "overridableAt": []
+    },
+    "phases.standard": {
+      "value": [
+        "movement",
+        "combat",
+        "exploitation",
+        "supply"
+      ],
+      "rule": "SCS 1.8 §1.0（原文四段；增援放在移动阶段开头）",
+      "overridableAt": []
+    }
+  },
+  "provenance": {
+    "kind": "series-rulebook",
+    "sourceDb": "../It_Never_Snows/数据库/通规/SCS_Series_v1.8_CN.json",
+    "sourceDbSha256": "d0340a99bf1969e24689938e72def7a81126405115b4531402d464b385df4577",
+    "sourceClauseCount": 95,
+    "sourcePdf": "SCS_Rules_v18_CN.pdf",
+    "sourcePdfSha256": "1c6e3c5b40db023f55c08791332009636c798921fdd360584e979b8896846602",
+    "ruleIds": {
+      "zoc.mpCost": "SCS-2.1a",
+      "zoc.requiresPrintedAttackAtLeast": "SCS-2.0a",
+      "zoc.blocksSupply": "SCS-2.1f",
+      "zoc.retreatLossPerHex": "SCS-2.1d",
+      "zoc.prohibitsOverrunAtStart": "SCS-2.1b",
+      "overrun.mpCost": "SCS-6.0",
+      "overrun.maxTargetTerrainCost": "SCS-6.0c",
+      "rounding.mode": "SCS-7.4",
+      "combat.retreatLossPerUnfinishedHex": "SCS-9.0b",
+                                          "phases.standard": "SCS-1.0"
+    },
+    "note": "本表只抽出内核要读的数值；条款原文不复制，只在 ruleIds 里指回源库条目。sourceDbSha256 变了就说明源库被改过（含勘误），要逐条复核 10 个值。"
+  }
 }

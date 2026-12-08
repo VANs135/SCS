@@ -101,11 +101,11 @@ func setup_side_order() -> Array:
 	return side_ids()
 
 
-## SCS 1.0 baseline only. Works insert their own special phases (barrage,
-## air drop, road march, DG removal, ...) by overriding this.
+## 通规集（SCS 1.8 §1.0）给的是基础四段：移动/战斗/进击/补给，增援在移动阶段
+## 开头放。基类不重复这份表，返回空 = 用通规集；作品要加炮击/空降/清理这类
+## 专规阶段，自己在 profile 里覆写。
 func phase_order(_side: String) -> Array:
-	return ["reinforcement", "movement", "combat",
-		"exploitation", "supply", "cleanup"]
+	return []
 
 
 # ---------------------------------------------------------------- reinforcement entry
@@ -113,6 +113,17 @@ func phase_order(_side: String) -> Array:
 ## 0 = 本作没有这条规则，增援一律当回合原位入场。
 func reinforcement_shift_max() -> int:
 	return 0
+
+
+## 3.3 平移只对哪一方成立。空串＝没有这一方（内核因此不放行任何平移）。
+func reinforcement_shift_side() -> String:
+	return ""
+
+
+## 剧本 `reinforcementTable` 的顶层键名（印表的 "allies"/"germans"）→ 侧别 id。
+## 空字典＝本作没有印表增援。键名是数据形状，属于作品，不进内核。
+func reinforcement_table_sides() -> Dictionary:
+	return {}
 
 
 ## 不允许被平移进去的入场区字母（INS 的 A 区永远是盟军的）。
@@ -430,12 +441,15 @@ func overrun_ignores_target_terrain_cost() -> bool:
 	return false
 
 
+## 6.0 突袭固定花 2MP、目标格地形花费上限 2MP 是通规数值，由通规集
+## `data/series/scs-1.8.json` 提供。基类返回 -1 = 本作没有专规改写，
+## 内核就按通规集回答；作品有例外（如 INS 6.0a）才覆写成实数值。
 func overrun_cost_mp() -> float:
-	return 2.0
+	return -1.0
 
 
 func overrun_max_target_terrain_mp() -> float:
-	return 2.0
+	return -1.0
 
 
 func overrun_allowed_in_weather(_weather_name: String) -> bool:

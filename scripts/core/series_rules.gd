@@ -117,7 +117,10 @@ func _apply_overlay(overlay: Dictionary, layer: String) -> void:
 			_fail("ruleset:rule-prefix", key, "覆盖的条款出处须带 %s 前缀" % prefix)
 			continue
 		if not _values.has(key):
-			if not adding:
+			# 通规集没登记的键，只有作品层能用「本作条款前缀」自证出处后新增
+			# （12.2 断补效果、作品自定口径就属于这一类）；其它一律报未知键。
+			var work_defined := adding or (layer == "work" and prefix != "" and rule.begins_with(prefix))
+			if not work_defined:
 				_fail("ruleset:unknown-key", key, "覆盖了未登记的通规值")
 				continue
 			_values[key] = {"value": e.get("value"), "layer": layer, "rule": rule, "added": true}
@@ -162,6 +165,11 @@ func overrun_mp_cost() -> float:
 	return float(value_of("overrun.mpCost", 0))
 
 
+## 6.0c：目标格地形花费超过这个数就不能突袭进去。
+func overrun_max_target_terrain_mp() -> float:
+	return float(value_of("overrun.maxTargetTerrainCost", 0))
+
+
 func rounding() -> String:
 	return str(value_of("rounding.mode", "half_up"))
 
@@ -182,40 +190,43 @@ func retreat_loss_per_zoc_hex() -> int:
 	return int(value_of("zoc.retreatLossPerHex", 1))
 
 
+## 9.0b：撤退经过一个「费用没走完」的格，损失几点。
+func retreat_loss_per_unfinished_hex() -> int:
+	return int(value_of("combat.retreatLossPerUnfinishedHex", 1))
+
+
 func overrun_prohibited_from_zoc() -> bool:
 	return bool(value_of("zoc.prohibitsOverrunAtStart", true))
 
 
-func result_kinds() -> Array:
-	return value_of("resultKinds", []) as Array
-
-
-func oos_effect(key: String, fallback = 0.5):
+## 12.2 只写「游戏规则会特殊说明断补的效果」：断补口径属专规，通规集不供值。
+## 作品没声明就按「无断补效果」的中性值，不替作品发明惩罚。
+func oos_effect(key: String, fallback):
 	return value_of("effects.oos." + key, fallback)
 
 
 func oos_attack_multiplier() -> float:
-	return float(oos_effect("attack", 0.5))
+	return float(oos_effect("attack", 1.0))
 
 
 func oos_defense_multiplier() -> float:
-	return float(oos_effect("defense", 0.5))
+	return float(oos_effect("defense", 1.0))
 
 
 func oos_movement_multiplier() -> float:
-	return float(oos_effect("movement", 0.5))
+	return float(oos_effect("movement", 1.0))
 
 
 func oos_barrage_allowed() -> bool:
-	return bool(oos_effect("barrage", false))
+	return bool(oos_effect("barrage", true))
 
 
 func oos_has_zoc() -> bool:
-	return bool(oos_effect("zoc", false))
+	return bool(oos_effect("zoc", true))
 
 
 func oos_can_exploit() -> bool:
-	return bool(oos_effect("exploit", false))
+	return bool(oos_effect("exploit", true))
 
 
 ## SCS 7.4 标准取整：0.01–0.49 下取，0.50–0.99 上取。

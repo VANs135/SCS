@@ -55,7 +55,7 @@ func _init() -> void:
 
 	check("DG attack", r.dg_effect("attack"), 0.5)
 	check("DG engineering", r.dg_effect("engineering"), false)
-	check("OOS defense", r.oos_defense_multiplier(), 0.5)
+	# 1.8a 断补口径只在 rules_overlay() 一处，由下面的 ins_gs 断言核对。
 
 	check("barrage declaration", r.barrage_declaration_required(), true)
 	check("barrage target limit", r.barrage_max_per_target(), 999)
@@ -158,6 +158,11 @@ func _init() -> void:
 	check("INS OOS attack origin is work",
 		str(ins_gs.series.origin("effects.oos.attack").get("layer", "")), "work")
 	check("INS OOS defense stays half", ins_gs.series.oos_defense_multiplier(), 0.5)
+	# 一份口径只留一处：profile.json 不再抄 oos 块，InsRules 不再有平行 getter。
+	check("INS profile.json has no oos block",
+		FileAccess.get_file_as_string("res://data/works/ins/profile.json").contains("\"oos\""), false)
+	check("INS rules has no parallel oos getter",
+		ins_gs.profile.rules.has_method("oos_defense_multiplier"), false)
 
 	if fails == 0:
 		print("ALL INS SPECIAL-RULE TESTS PASS")

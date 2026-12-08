@@ -1,7 +1,8 @@
 extends SceneTree
 
 ## SCS 4.0a + INS 1.5：阶段结束出现超堆叠时，界面必须先问拥有者要消灭哪几个，
-## 选完才推进阶段。INS 5.3 开局本身就有若干超堆叠格（空降堆必须在该阶段拆开）。
+## 选完才推进阶段。INS 1.5 把通规的"每阶段末"收窄成"移动/进击阶段末"，
+## 所以空降阶段末不开窗，5.3 开局那几处初设超堆叠要到移动阶段末才拆。
 ## 运行：godot --headless --path . --script tests/test_ui_overstack.gd
 
 var fails := 0
@@ -36,6 +37,15 @@ func _run() -> void:
 	app.game_mode = "SOLO"
 	var phase_before: int = s.phase
 	var turn_before: int = s.turn
+	# 空降阶段末不查堆叠（INS 1.5 只认移动/进击阶段末）。
+	app._on_action("end")
+	check("1.5 空降阶段末不开窗", app._cstage, "")
+	var guard_phase := 0
+	while s.phase_key() != "movement" and app._cstage == "" and guard_phase < 6:
+		guard_phase += 1
+		app._on_action("end")
+	check("1.5 走到移动阶段", s.phase_key(), "movement")
+	# 移动阶段末才要拥有者选。
 	app._on_action("end")
 	check("4.0a 阶段结束先开选择窗", app._cstage, "overstack")
 	check("4.0a 有待处理的超堆叠格", app._oss_queue.size() > 0, true)

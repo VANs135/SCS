@@ -49,14 +49,15 @@ func _init() -> void:
 	check("every value cites SCS 1.8", missing_rule, 0)
 	check("every value declares overridableAt", missing_cap, 0)
 	check("fixed value has empty overridableAt", s.overridable_at("zoc.mpCost"), [])
-	check("oos is work-overridable", s.overridable_at("effects.oos.attack"), ["work"])
+	# 12.2 断补效果归作品，通规集不登记这条键。
+	check("OOS is not a series value", s.registry().has("effects.oos.attack"), false)
 	check("origin starts at series", s.origin("zoc.mpCost").get("layer"), "series")
 
-	# 作品覆盖：允许的键通过，且出处记到 work 层。
+	# 作品自定键：带本作条款前缀即可新增（断补效果就是这一类），出处记到 work 层。
 	var ok := s.compile([work_overlay({
 		"effects.oos.attack": {"value": 0.75, "rule": "INS 1.8a"},
 	})])
-	check("work overlay accepted", ok, true)
+	check("work-defined key accepted", ok, true)
 	check("overlay value in effect", s.oos_attack_multiplier(), 0.75)
 	check("overlay origin is work", s.origin("effects.oos.attack").get("layer"), "work")
 	check("untouched value stays series", s.origin("zoc.mpCost").get("layer"), "series")
@@ -66,13 +67,13 @@ func _init() -> void:
 	check("fixed value rejected", ok, false)
 	check("reject code", s.errors[0].get("code"), "ruleset:not-overridable")
 
-	# 未登记键：必须显式 add。
-	ok = s.compile([work_overlay({"house.rule": {"value": 1, "rule": "INS 9.9"}})])
-	check("unknown key rejected", ok, false)
+	# 未登记键：带本作条款前缀＝专规自定键，直接收；没有本作前缀就报未知键。
+	ok = s.compile([work_overlay({"house.rule": {"value": 1, "rule": "INS 9.9"}}, "")])
+	check("unknown key without work prefix rejected", ok, false)
 	check("unknown code", s.errors[0].get("code"), "ruleset:unknown-key")
-	ok = s.compile([work_overlay({"house.rule": {"value": 1, "rule": "INS 9.9"}}, "INS", true)])
-	check("unknown key with add accepted", ok, true)
-	check("added value is marked", s.origin("house.rule").get("added"), true)
+	ok = s.compile([work_overlay({"house.rule": {"value": 1, "rule": "INS 9.9"}})])
+	check("work-defined key needs no add", ok, true)
+	check("work-defined value is marked", s.origin("house.rule").get("added"), true)
 
 	# 前缀：作品的覆盖必须带自己的出处前缀。
 	ok = s.compile([work_overlay({"effects.oos.defense": {"value": 0.5, "rule": "SCS 1.8 §12.2"}})])
@@ -104,7 +105,8 @@ func _init() -> void:
 	origin_copy["value"] = 9
 	check("origin is a copy", s.zoc_mp_cost(), 2.0)
 	check("phases registered", s.overridable_at("phases.standard"), [])
-	check("resultKinds registered", s.overridable_at("resultKinds"), [])
+	# 7.1 战果写法只是解析语法，不作数值登记。
+	check("resultKinds not a series value", s.registry().has("resultKinds"), false)
 
 	if fails == 0:
 		print("ALL 通规登记与覆盖编译 TESTS PASS")

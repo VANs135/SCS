@@ -34,9 +34,12 @@ func _init() -> void:
 	check("base has no side default", base.side_ids(), [])
 	check("base has no objective side", base.objective_side(), "")
 	check("base has no weather default", base.default_weather(), "")
-	check("base phase is SCS 1.0", base.phase_order("x"), [
-		"reinforcement", "movement", "combat", "exploitation", "supply", "cleanup",
-	])
+	# 基类不持有阶段表：通规 §1.0 的四段住在通规集（见 test_series_rules），
+	# 专规阶段由具体作品覆写。基类返回空即「按通规集」。
+	check("base phase default is empty", base.phase_order("x"), [])
+	# 6.0/6.0c 的 2MP 是通规数值，基类不复制一份，-1 = 按通规集回答。
+	check("base has no overrun cost default", base.overrun_cost_mp(), -1.0)
+	check("base has no overrun terrain cap default", base.overrun_max_target_terrain_mp(), -1.0)
 	check("base has no barrage phase", base.barrage_phases("x"), [])
 	check("base has no air phase", base.air_strike_phases("x"), [])
 	check("base has no air rating", base.air_strike_rating("x"), 0)
@@ -175,7 +178,7 @@ func _init() -> void:
 	if series is Dictionary:
 		var reg: Dictionary = series.get("values", {}) if series.get("values", null) is Dictionary else {}
 		check("series has no barrage phase", (reg.get("phases.standard", {}) as Dictionary).get("value", []), [
-			"reinforcement", "movement", "combat", "exploitation", "supply", "cleanup",
+			"movement", "combat", "exploitation", "supply",
 		])
 		check("series has no german extra barrage", series.has("phases"), false)
 		check("series has no stacking default", series.has("stacking_default"), false)
@@ -198,6 +201,9 @@ func _init() -> void:
 	check("core does not preload rostov module", core_text.contains("res://scripts/works/rostov/"), false)
 	check("core has no INS division names", core_text.contains("1st British Airborne Division"), false)
 	check("core has no INS ammo pools", core_text.contains("AMMO-1ABN"), false)
+	# 侧别 id 属于作品：内核不许出现作品侧别字面量（2026-12-08 清理后应保持 0 处）。
+	for literal in ["\"allied\"", "\"german\"", "\"axis\"", "\"soviet\"", "\"allies\"", "\"germans\""]:
+		check("core has no side literal " + literal, core_text.contains(literal), false)
 	check("app has no INS division names", app_text.contains("1st British Airborne Division"), false)
 	check("base has no ammo pools", base.ammo_pools("allied"), [])
 	check("base overrides no series value", base.rules_overlay(), {})
@@ -206,6 +212,12 @@ func _init() -> void:
 	check("base has no offmap module", base.make_offmap(null), null)
 	check("base has no division label", base.division_label("x"), "")
 	check("base has no division order", base.division_order(), [])
+	check("base has no shift side", base.reinforcement_shift_side(), "")
+	check("base has no table side keys", base.reinforcement_table_sides().is_empty(), true)
+	check("ins shift side is german", i.reinforcement_shift_side(), "german")
+	check("ins table keys", i.reinforcement_table_sides(), {"allies": "allied", "germans": "german"})
+	check("rostov has no shift side", r.reinforcement_shift_side(), "")
+	check("rostov has no table side keys", r.reinforcement_table_sides().is_empty(), true)
 
 	if fails == 0:
 		print("ALL 通规/专规 BOUNDARY TESTS PASS")

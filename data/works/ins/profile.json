@@ -59,15 +59,6 @@
     "roadMarch": false,
     "engineering": false
   },
-  "oos": {
-    "attack": 0.0,
-    "defense": 0.5,
-    "movement": 0.5,
-    "barrage": "ammo_only",
-    "zoc": false,
-    "exploit": false,
-    "roadMarch": false
-  },
   "barrage": {
     "onePerUnitPerTurn": true,
     "declareAllTargetsBeforeResolve": true,

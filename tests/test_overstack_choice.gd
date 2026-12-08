@@ -115,5 +115,57 @@ func _run() -> void:
 	s.end_phase()
 	check("选后阶段可推进", s.phase != phase_before, true)
 
+	# 4.0a 时点由作品声明：INS 只在移动/进击末查，战斗末不扫也不弹窗。
+	var hx4 := ""
+	for h in s.hexes:
+		if h != hx and h != hx2 and s.hex_units(str(h)).is_empty():
+			hx4 = str(h)
+			break
+	var ids4: Array = []
+	for uid in s.unit_state:
+		if s.unit_side(uid) != "allied" or not s.is_alive(uid):
+			continue
+		ids4.append(str(uid))
+		if ids4.size() >= limit + 1:
+			break
+	if hx4 != "" and ids4.size() >= limit + 1:
+		for uid in ids4:
+			s.unit_state[uid]["hex"] = hx4
+		s.invalidate_zoc()
+		s.active_side = "allied"
+		s.phase = GameState.Phase.MOVEMENT
+		check("作品声明的移动末会扫超堆叠", s.overstack_owner_picks("allied").size() > 0, true)
+		s.phase = GameState.Phase.COMBAT
+		check("战斗末不在作品时点，不扫", s.overstack_owner_picks("allied").size(), 0)
+		s.phase = GameState.Phase.SUPPLY
+		check("补给末不在作品时点，不扫", s.overstack_owner_picks("allied").size(), 0)
+	else:
+		print("SKIP  第四格或单位不足，跳过时点用例")
+
+	# 换剧本：待选是上一本的运行态，重开时不能留着闸住新剧本的 end_phase。
+	var hx3 := ""
+	for h in s.hexes:
+		if h != hx and h != hx2 and s.hex_units(str(h)).is_empty():
+			hx3 = str(h)
+			break
+	var ids3: Array = []
+	for uid in s.unit_state:
+		if s.unit_side(uid) != "allied" or not s.is_alive(uid):
+			continue
+		ids3.append(str(uid))
+		if ids3.size() >= limit + 1:
+			break
+	if hx3 != "" and ids3.size() >= limit + 1:
+		for uid in ids3:
+			s.unit_state[uid]["hex"] = hx3
+		s.invalidate_zoc()
+		s.apply_overstack("allied", "phase")
+		check("重开前留下待选", s.has_overstack_pending("allied"), true)
+		check("重开剧本", s.load_work("it-never-snows", "5.3"), true)
+		check("重开后不继承上一本的待选", s.has_overstack_pending("allied"), false)
+		check("重开后待选条目为空", s.overstack_entries("allied").size(), 0)
+	else:
+		print("SKIP  第三格或单位不足，跳过换剧本用例")
+
 	print("OVERSTACK CHOICE  ", "PASS" if fails == 0 else "FAIL", "  fails=", fails)
 	quit(0 if fails == 0 else 1)

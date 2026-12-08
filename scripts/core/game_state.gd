@@ -512,15 +512,16 @@ func is_dukw(uid: String) -> bool:
 func _stack_limit_at(hx: String, side: String = "") -> int:
 	if profile == null:
 		return DEFAULT_STACK_LIMIT
-	# 1.5/1.13：Full Hex Bridge 格堆叠上限 1（移动途中也查）。
-	if is_full_hex_bridge(hx):
-		return 1
+	# 特征照实报给作品层，上限多少由 profile 回答（INS 1.5/1.13 的桥格 1 与 A 区
+	# 豁免都在作品侧，内核不再按侧别 id 特判）。
 	var h: Dictionary = hexes.get(hx, {})
 	var terrains: Array = h.get("terrains", [])
+	# 印制的全格桥格（含尚未建成的 Arnhem 浮桥，见 test_ins_map）与工兵架成的桥
+	# 都算桥格；上限多少仍由作品回答。
 	var features := {
-		"full_hex_bridge": bool(h.get("full_hex_bridge", false)) or terrains.has("Full Hex Bridge"),
+		"full_hex_bridge": is_full_hex_bridge(hx) or terrains.has("Full Hex Bridge"),
 	}
-	if side == "allied":
+	if not entry_areas.is_empty():
 		var area: Dictionary = entry_areas.get("A", {})
 		var ah: Array = area.get("hexes", [])
 		features["entry_area_a"] = ah.has(hx)
@@ -567,6 +568,8 @@ func _reset_to_scenario() -> void:
 	overrun_targets.clear()
 	overrun_stacks.clear()
 	defended_hexes.clear()
+	# 4.0a 的待选属于上一本剧本的运行态：不跟着新剧本走，否则 end_phase 会被旧待选闸住。
+	overstack_pending.clear()
 	_prepare_reinforcements()
 	if profile != null:
 		profile.on_scenario_start(self)
@@ -825,8 +828,6 @@ func _setup_side_order() -> Array:
 	var order: Array = profile.setup_side_order() if profile != null else []
 	if order.is_empty() and profile != null:
 		order = profile.side_ids()
-	if order.is_empty():
-		order = ["german", "allied"]
 	return order
 
 
@@ -1502,7 +1503,8 @@ func ooa_reinforcement_batches() -> Array:
 	if not (data is Dictionary):
 		return []
 	_ooa_usage = data.get("usage", {})
-	for side in ["allied", "german"]:
+	# OOA 按剧本写的是作品自己的侧别 id，遍历 profile 声明的侧别，不认死两个名字。
+	for side in (profile.side_ids() if profile != null else []):
 		for row in data.get(side, []):
 			if not (row is Dictionary):
 				continue
@@ -1510,7 +1512,7 @@ func ooa_reinforcement_batches() -> Array:
 				"turn": int(row.get("turn", 1)),
 				"side": side,
 				"formation": "",
-				"axis": "ooa",
+				"source": "ooa",
 				"units": [],
 				"areas": [],
 				"hexes": [],
@@ -1609,10 +1611,12 @@ func table_reinforcement_batches() -> Array:
 	# 按 airdrop.json 判断而不是看运行态：初设前 `_prepare_airdrop()` 还没跑，
 	# 这里缓存下来会漏掉过滤。
 	var air_active := _scenario_has_airdrop()
-	for pair in [["allies", "allied"], ["germans", "german"]]:
-		var key := str(pair[0])
-		var side := str(pair[1])
-		for row in rt.get(key, []):
+	# 印表顶层键名（allies/germans…）属于作品的数据形状：由 profile 给出映射，
+	# 内核不再写死。没声明的作品就是“没有印表增援”。
+	var table_sides: Dictionary = profile.reinforcement_table_sides()
+	for key in table_sides:
+		var side := str(table_sides[key])
+		for row in rt.get(str(key), []):
 			if not (row is Dictionary):
 				continue
 			var entry := str(row.get("entry_area", "")).strip_edges()
@@ -1648,7 +1652,7 @@ func table_reinforcement_batches() -> Array:
 					"turn": int(row.get("turn", 1)),
 					"side": side,
 					"formation": str(split.get("name", label)),
-					"axis": "table",
+					"source": "table",
 					"units": units,
 					"areas": [],
 					"hexes": [],
@@ -1846,7 +1850,9 @@ func shift_area(area: String, dir: int) -> String:
 	if profile != null and (profile.reinforcement_shift_blocked() as Array).has(next):
 		return ""
 	var side := str((entry_areas.get(next, {}) as Dictionary).get("side", ""))
-	if side != "" and side != "german":
+	# 3.3 只允许某一方的入场区平移，是哪一方由作品声明（INS=德军）。
+	var shift_side := profile.reinforcement_shift_side() if profile != null else ""
+	if side != "" and (shift_side == "" or side != shift_side):
 		return ""
 	return next
 
@@ -1866,7 +1872,7 @@ func shift_areas(areas: Array, dir: int) -> Array:
 func _batch_shiftable(batch: Dictionary) -> bool:
 	if profile == null or profile.reinforcement_shift_max() <= 0:
 		return false
-	if str(batch.get("side", "")) != "german":
+	if str(batch.get("side", "")) != profile.reinforcement_shift_side():
 		return false
 	if (batch.get("units", []) as Array).is_empty():
 		return false
@@ -2218,7 +2224,7 @@ func _place_unit(uid: String, hx: String, step_loss: bool) -> void:
 
 
 func _begin_turn() -> void:
-	phase = Phase.REINFORCEMENT
+	phase = first_phase(active_side)
 	if barrage == null:
 		barrage = BarrageSystemScript.new()
 		barrage.reset_scenario(self)
@@ -2266,6 +2272,10 @@ func begin_phase() -> void:
 			st["attacked"] = false
 			st["start_in_ezoc"] = is_enemy_zoc(st["hex"], active_side)
 		if phase == Phase.MOVEMENT:
+			# 1.0：没有独立增援阶段的作品，增援在移动阶段开头放到入场区。
+			if not phase_sequence(active_side).has(Phase.REINFORCEMENT):
+				_roll_air_strikes(active_side)
+				_open_reinforcement()
 			_bridge_scan_movement_start()
 	elif phase == Phase.COMBAT:
 		# Overruns earlier in the turn do not use up a unit's Combat Phase attack.
@@ -2306,10 +2316,12 @@ func end_phase() -> void:
 	# 滑翔机修正本就是「if desired」：还想不通就直接按散落格落，别卡住阶段。
 	# 先记撤回点再结算，撤回能退回「待选落点」这一步。
 	push_undo("结束阶段")
-	if phase == Phase.REINFORCEMENT and reinforcement_hold_pending:
-		# 玩家直接点结束：按「全部入场」收尾，阶段会自己跳走。
+	if reinforcement_hold_pending:
+		# 玩家直接点结束：按「全部入场」收尾。增援阶段会自己跳走；
+		# 若 1.0 把增援放在移动阶段开头，收完就继续走正常结束流程。
 		finish_reinforcement_decisions()
-		return
+		if phase == Phase.REINFORCEMENT:
+			return
 	if not air_glider_pending.is_empty():
 		airdrop_confirm_adjust(str(air_glider_pending.get("hex", "")))
 	# SCS 4.0a: stacking is checked at phase end, not only at cleanup/turn end.
@@ -2337,7 +2349,7 @@ func _end_player_turn() -> void:
 		return
 	if active_side == first_side:
 		active_side = other_side(active_side)
-		phase = Phase.REINFORCEMENT
+		phase = first_phase(active_side)
 		begin_phase()
 		_auto_skip_reinforcement()
 	else:
@@ -2366,12 +2378,18 @@ func phase_sequence(side: String) -> Array:
 			if p >= 0:
 				seq.append(p)
 	if seq.is_empty():
-		# Last-resort SCS 1.0 baseline if the series file is missing.
-		seq = [Phase.REINFORCEMENT, Phase.MOVEMENT, Phase.COMBAT,
-			Phase.EXPLOITATION, Phase.SUPPLY, Phase.CLEANUP]
+		# Last-resort SCS 1.0 baseline: 原文只有 移动/战斗/进击/补给 四段。
+		seq = [Phase.MOVEMENT, Phase.COMBAT, Phase.EXPLOITATION, Phase.SUPPLY]
 	if profile != null and not profile.exploitation_allowed(weather):
 		seq.erase(Phase.EXPLOITATION)
 	return seq
+
+
+## 1.0：每方玩家回合从它自己流程的第一段开始。有增援阶段的作品从增援起，
+## 只有通规四段的作品从移动起——这里不写死 REINFORCEMENT。
+func first_phase(side: String) -> int:
+	var seq := phase_sequence(side)
+	return int(seq[0]) if not seq.is_empty() else Phase.REINFORCEMENT
 
 
 func phase_key() -> String:
@@ -3370,9 +3388,26 @@ func overrun_allowed_hx(hx: String) -> bool:
 	return true
 
 
+## 6.0 的固定 2MP 由通规集供数；作品覆写（如 INS 6.0a）才改口径，
+## 基类返回 -1 表示「没有专规差异」。
+func overrun_cost() -> float:
+	var declared := profile.overrun_cost_mp() if profile != null else -1.0
+	if declared < 0.0 and series != null:
+		return series.overrun_mp_cost()
+	return declared
+
+
+## 6.0c 的目标格地形花费上限，取数口径同上。
+func overrun_max_target_terrain() -> float:
+	var declared := profile.overrun_max_target_terrain_mp() if profile != null else -1.0
+	if declared < 0.0 and series != null:
+		return series.overrun_max_target_terrain_mp()
+	return declared
+
+
 func overrun_entry_cost(uid: String, target_hx: String) -> float:
 	if profile.overrun_ignores_target_terrain_cost():
-		return profile.overrun_cost_mp()
+		return overrun_cost()
 	var from := str(unit_state[uid]["hex"])
 	var terrain_cost := terrain_mp_for(uid, target_hx)
 	if terrain_cost >= INF:
@@ -3385,8 +3420,17 @@ func overrun_entry_cost(uid: String, target_hx: String) -> float:
 
 func overrun_total_cost(uid: String, target_hx: String) -> float:
 	if profile.overrun_ignores_target_terrain_cost():
-		return profile.overrun_cost_mp()
-	return overrun_entry_cost(uid, target_hx) + profile.overrun_cost_mp()
+		return overrun_cost()
+	return overrun_entry_cost(uid, target_hx) + overrun_cost()
+
+
+## SCS 6.0b：突袭的目标格只有单独一个单位时，突袭只能由发起格中的一个单位执行。
+## 目标格本身是堆叠时，才允许发起格的整叠一起突袭（6.0：多个单位必须在开始时
+## 就已堆叠）。返回真正参战、也要付突袭花费的单位。
+func overrun_attackers(uid: String, target_hx: String) -> Array:
+	if hex_units(target_hx).size() <= 1:
+		return [uid]
+	return hex_units_side(str(unit_state[uid]["hex"]), unit_side(uid))
 
 
 func overrun_targets_for(uid: String) -> Array:
@@ -3414,9 +3458,10 @@ func overrun_targets_for(uid: String) -> Array:
 		return out
 	if stack_count(str(st["hex"]), unit_side(uid)) > _stack_limit_at(str(st["hex"]), unit_side(uid)):
 		return out
-	for x in hex_units_side(str(st["hex"]), unit_side(uid)):
-		if effective_ma(x) - float(unit_state[x].get("mp_spent", 0.0)) < profile.overrun_cost_mp():
-			return out
+	# 6.0：发起突袭的单位自己要付得起 2MP；同格的其他单位只有真的参战
+	# （目标格是堆叠、见 6.0b）才要求，所以逐个目标再判。
+	if effective_ma(uid) - float(st.get("mp_spent", 0.0)) < overrun_cost():
+		return out
 	for nb in HexGridScript.neighbors(str(st["hex"])):
 		if enemy_units_at(nb, active_side).is_empty():
 			continue
@@ -3429,11 +3474,11 @@ func overrun_targets_for(uid: String) -> Array:
 		if entry >= INF:
 			continue
 		if not profile.overrun_ignores_target_terrain_cost() \
-				and terrain_mp_for(uid, nb) > profile.overrun_max_target_terrain_mp():
+				and terrain_mp_for(uid, nb) > overrun_max_target_terrain():
 			continue  # SCS 6.0c: only the target-hex terrain cost counts, not EZOC/roads
 		var total := overrun_total_cost(uid, nb)
 		var stack_ok := true
-		for x in hex_units_side(str(st["hex"]), unit_side(uid)):
+		for x in overrun_attackers(uid, nb):
 			if effective_ma(x) - float(unit_state[x].get("mp_spent", 0.0)) < total:
 				stack_ok = false
 				break
@@ -3849,10 +3894,11 @@ func _retreat_group_to(ids: Array, from_hx: String, steps: int, kind: String,
 	# on that side's strongest unit - printed attack for attackers, defense for
 	# defenders - so the caller passes the side it is retreating.
 	var per_zoc := series.retreat_loss_per_zoc_hex() if series != null else 1
+	var per_blocked := series.retreat_loss_per_unfinished_hex() if series != null else 1
 	var blocked := 0
 	for hx in hits.get("blocked_at", {}):
 		blocked += int(hits["blocked_at"][hx])
-	var losses := int(hits["ezoc"].size()) * per_zoc + blocked
+	var losses := int(hits["ezoc"].size()) * per_zoc + blocked * per_blocked
 	if losses > 0:
 		if preferred_loss_units.is_empty():
 			apply_loss(ids, losses, kind)
@@ -4005,7 +4051,8 @@ func _retreat_one(uid: String, from_hx: String, steps: int, hits = null, dest: S
 				return
 			if hits == null:
 				# 9.0b: one step per uncompleted retreat hex, not one per stop.
-				apply_loss([uid], steps - i, "defense")
+				var per := series.retreat_loss_per_unfinished_hex() if series != null else 1
+				apply_loss([uid], (steps - i) * per, "defense")
 				return
 			# 9.0b: 一个堆叠每有一个不能完成的撤退格数只损 1 点。同一堆叠的
 			# 单位会被挡在同一个格上，按「格 → 未完成格数」取最大值，不能逐单位相加。
@@ -4147,19 +4194,16 @@ func resolve_overrun(uid: String, target_hx: String) -> Dictionary:
 		return {"ok": false, "reason": bnd}
 	if not overrun_targets_for(uid).has(target_hx):
 		return {"ok": false, "reason": "该目标不能突袭"}
-	var st = unit_state[uid]
 	var stack_key := overrun_stack_key(uid)
-	var stack := hex_units(str(st["hex"]))
-	var attackers: Array = []
-	for x in stack:
-		if unit_side(x) == unit_side(uid):
-			attackers.append(x)
+	# SCS 6.0b：单目标只出一个单位；目标格是堆叠才整叠上。参战名单与
+	# 付 MP 的名单是同一份（6.0：不参战的单位不花 MP）。
+	var attackers: Array = overrun_attackers(uid, target_hx)
 	var entry := overrun_entry_cost(uid, target_hx)
 	if entry >= INF:
 		return {"ok": false, "reason": "目标格禁入"}
 	var detail := resolve_combat(target_hx, attackers, true)
 	# SCS 6.0/6.2a: pay the target-hex terrain cost plus 2 MP; overrun ends the
-	# stack's regular movement regardless of the result.
+	# attacking units' regular movement regardless of the result.
 	for x in attackers:
 		if is_alive(x):
 			unit_state[x]["mp_spent"] = effective_ma(x)
@@ -4468,6 +4512,37 @@ func apply_overstack(side: String, context: String, chosen: Array = []) -> Dicti
 		if bool(r.get("pending", false)):
 			out["ok"] = false
 			(out["pending_hexes"] as Array).append(str(hx))
+	return out
+
+
+## 4.0a：外壳点“结束阶段”前用它决定要不要开选择窗。只读——不消灭、不登记。
+## 查不查这一阶段、效果是不是 destroy，都由作品声明决定（`overstack_check_phases`
+## 与 `overstack_effect`），外壳不再自己判。
+func overstack_owner_picks(side: String, context: String = "phase") -> Array:
+	var out: Array = []
+	if profile == null:
+		return out
+	if context == "phase":
+		var phases: Array = profile.overstack_check_phases(side)
+		if not phases.is_empty() and not phases.has(phase_key()):
+			return out
+	if str(profile.overstack_effect(context)) != "destroy":
+		return out
+	var by_hex := {}
+	for uid in unit_state:
+		if not is_alive(uid) or unit_side(uid) != side:
+			continue
+		var hx := str(unit_state[uid]["hex"])
+		if not by_hex.has(hx):
+			by_hex[hx] = []
+		by_hex[hx].append(uid)
+	for hx in by_hex:
+		var ids: Array = by_hex[hx]
+		var limit := _stack_limit_at(hx, side)
+		if ids.size() > limit:
+			out.append({"side": side, "hex": hx, "ids": ids,
+				"excess": ids.size() - limit, "context": context})
+	out.sort_custom(func(a, b): return str(a["hex"]) < str(b["hex"]))
 	return out
 
 

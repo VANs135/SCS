@@ -126,17 +126,13 @@ func overrun_max_per_target_per_phase() -> int:
 	return int(profile_data.get("overrun", {}).get("maxPerTargetPerPhase", 1))
 
 
-# ---------------------------------------------------------------- 1.7 DG / 1.8 OOS
+# ---------------------------------------------------------------- 1.7 DG
 func dg_effect(key: String):
 	return profile_data.get("dg", {}).get(key, null)
 
 
-func oos_effect(key: String):
-	return profile_data.get("oos", {}).get(key, null)
-
-
-func oos_defense_multiplier() -> float:
-	return float(profile_data.get("oos", {}).get("defense", 0.5))
+# 1.8a 的断补口径只住在 InsProfile.rules_overlay() 的 effects.oos.*，
+# 不再从 profile.json 另抄一份。
 
 
 # ---------------------------------------------------------------- 1.10 barrage

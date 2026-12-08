@@ -163,6 +163,15 @@ func reinforcement_shift_max() -> int:
 	return rules.reinforcement_shift_limit() if rules != null else 0
 
 
+func reinforcement_shift_side() -> String:
+	return "german"
+
+
+## 印表的顶层键是 "allies"/"germans"，剧本里是 "allied"/"german"。
+func reinforcement_table_sides() -> Dictionary:
+	return {"allies": "allied", "germans": "german"}
+
+
 func reinforcement_shift_blocked() -> Array:
 	return rules.reinforcement_shift_blocked() if rules != null else []
 

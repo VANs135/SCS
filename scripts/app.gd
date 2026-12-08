@@ -5701,27 +5701,12 @@ func _next_after_side() -> void:
 
 
 ## 4.0a：本阶段结束会消灭超额单位时，把要消灭哪几个交给拥有者点选。
-## 只有 destroy 结果需要这一步（整堆 DG 的本作不需要）。
+## 查不查这一阶段、效果是不是 destroy，都由 core 按作品声明回答（见
+## `GameState.overstack_owner_picks`），外壳不再自己扫堆叠。
 func _pending_overstack() -> Array:
-	var out: Array = []
-	if state == null or state.profile == null:
-		return out
-	if state.profile.overstack_effect("phase") != "destroy":
-		return out
-	var by_hex := {}
-	for uid in state.unit_state:
-		if not state.is_alive(uid) or state.unit_side(uid) != state.active_side:
-			continue
-		var hx := str(state.unit_state[uid]["hex"])
-		if not by_hex.has(hx):
-			by_hex[hx] = []
-		by_hex[hx].append(str(uid))
-	for hx in by_hex:
-		var ids: Array = by_hex[hx]
-		var limit: int = state._stack_limit_at(hx, state.active_side)
-		if ids.size() > limit:
-			out.append({"hex": hx, "ids": ids, "excess": ids.size() - limit})
-	return out
+	if state == null:
+		return []
+	return state.overstack_owner_picks(state.active_side)
 
 
 func _open_overstack_next() -> void:

@@ -123,6 +123,64 @@ func _init() -> void:
 			check("artillery pick leaves the hole empty", s2.hex_units(hole_c).is_empty(), true)
 		else:
 			print("SKIP no artillery / hole for advance test")
+	# SCS 6.0b：目标格只有一个单位时只出一个攻击单位；目标格本身就是堆叠时
+	# 才允许整叠一起突袭（6.0：多个单位必须在开始时就已堆叠）。
+	var s4 := GameState.new()
+	s4.load_all()
+	s4.phase = GameState.Phase.MOVEMENT
+	var atk := ""
+	var tgt := ""
+	for uid in s4.unit_state:
+		if s4.unit_side(uid) != "soviet" or not s4.is_alive(uid) or s4.is_artillery(uid):
+			continue
+		if s4.effective_ma(uid) < 2.0:
+			continue
+		s4.unit_state[uid]["start_in_ezoc"] = false
+		for nb in HexGrid.neighbors(str(s4.unit_state[uid]["hex"])):
+			if not s4.hexes.has(nb) or s4.hex_units(nb).size() != 1:
+				continue
+			if s4.unit_side(str(s4.hex_units(nb)[0])) == "soviet":
+				continue
+			if s4.terrain_mp_for(uid, nb) > 2.0:
+				continue
+			atk = str(uid)
+			tgt = str(nb)
+			break
+		if atk != "":
+			break
+	check("6.0b found a lone defender", atk != "", true)
+	if atk == "":
+		quit(1)
+		return
+	var buddy := ""
+	for uid in s4.unit_state:
+		if str(uid) != atk and s4.unit_side(uid) == "soviet" and s4.is_alive(uid) and not s4.is_artillery(uid):
+			buddy = str(uid)
+			break
+	check("6.0b found a stackmate", buddy != "", true)
+	if buddy != "":
+		s4.unit_state[buddy]["hex"] = str(s4.unit_state[atk]["hex"])
+		s4.unit_state[buddy]["mp_spent"] = 0.0
+		s4.unit_state[buddy]["start_in_ezoc"] = false
+		s4.invalidate_zoc()
+		check("6.0b lone defender accepts the target", s4.overrun_targets_for(atk).has(tgt), true)
+		check("6.0b only the moving unit attacks", s4.overrun_attackers(atk, tgt).size(), 1)
+		var detail2 := s4.resolve_overrun(atk, tgt)
+		check("6.0b overrun resolved", bool(detail2.get("ok", false)), true)
+		check("6.0b single attacker recorded", (detail2.get("attacker_ids", []) as Array).size(), 1)
+		check("6.0b idle stackmate keeps its MP", float(s4.unit_state[buddy]["mp_spent"]), 0.0)
+		var def2 := ""
+		for uid in s4.unit_state:
+			if s4.unit_side(uid) == "axis" and s4.is_alive(uid) and str(s4.unit_state[uid]["hex"]) != tgt:
+				def2 = str(uid)
+				break
+		if def2 != "":
+			s4.unit_state[def2]["hex"] = tgt
+			var stack_n := s4.hex_units_side(str(s4.unit_state[atk]["hex"]), "soviet").size()
+			check("6.0b stacked defender allows the stack",
+				s4.overrun_attackers(atk, tgt).size(), stack_n)
+		else:
+			print("SKIP no second axis counter for stacked-defender check")
 	if fails == 0:
 		print("ALL OVERRUN TESTS PASS")
 		quit(0)
