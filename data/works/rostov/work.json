@@ -16,5 +16,11 @@
  "terrainDBStatus": "terrain_measured（P5 建库完成，P6 契约通过，P7 目检待用户按格号确认）",
  "mapHexCount": 2044,
  "mapPlayableCount": 2026,
- "mapDecoCount": 18
+ "mapDecoCount": 18,
+ "default": true,
+ "defaultScenario": "2.4",
+ "modules": {
+  "profile": "res://scripts/works/rostov/profile.gd",
+  "tables": "res://scripts/works/rostov/tables.gd"
+ }
 }

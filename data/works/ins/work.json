@@ -29,5 +29,11 @@
  "rulesReady": true,
  "entryAreasReady": true,
  "reinforcementsReady": true,
- "supplyReady": true
+ "supplyReady": true,
+ "defaultScenario": "5.4",
+ "modules": {
+  "profile": "res://scripts/works/ins/profile.gd",
+  "rules": "res://scripts/works/ins/rules.gd",
+  "tables": "res://scripts/works/ins/tables.gd"
+ }
 }

@@ -15,8 +15,11 @@ var reconstructions: Array = []   # ROS-1.7: {id, side, turn}
 func _init() -> void:
 	work_id = WORK_ID
 	data_dir = "res://data/works/rostov/"
-	default_scenario_id = "2.4"
 	map_image = "res://assets/map/rostov.png"
+	load_work(data_dir)
+	# 默认可开局剧本由 work.json 的 defaultScenario 给出：L2 不留剧本号。
+	default_scenario_id = str(work_data.get("defaultScenario", "")) \
+			if FileAccess.file_exists(data_dir + "map.json") else ""
 
 
 func stacking_limit() -> int:

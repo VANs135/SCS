@@ -31,13 +31,14 @@ var _bnd_lines: Dictionary = {}
 func _init() -> void:
 	work_id = WORK_ID
 	data_dir = "res://data/works/ins/"
-	# 5.1 is the campaign opening but its airborne drop still lives in
-	# pendingSetup; 5.4 is the first scenario with both sides placed on the map.
-	default_scenario_id = "5.4" if FileAccess.file_exists(data_dir + "map.json") else ""
 	map_image = "res://assets/map/ins.png"
 	rules = RULES_SCRIPT.new()
 	rules.load_all()
 	load_work(data_dir)
+	# 默认可开局剧本由 work.json 的 defaultScenario 给出：L2 不留剧本号。
+	# 地图没接进来时保持空，外壳据此拒绝开局。
+	default_scenario_id = str(work_data.get("defaultScenario", "")) \
+			if FileAccess.file_exists(data_dir + "map.json") else ""
 
 
 ## INS scenario files print hexes as `A47.14` / `E20.17`, while the terrain DB
