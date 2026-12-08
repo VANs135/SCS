@@ -188,9 +188,8 @@ func reinforcement_window() -> bool:
 	return true
 
 
-## ROS-1.5: OOS is x1/2 attack, defense, movement with no barrage/exploit/ZOC.
-func oos_attack_multiplier() -> float:
-	return 0.5
+## ROS-1.5: OOS is x1/2 attack, defense, movement with no barrage/exploit/ZOC。
+## 数值登记在下面的 rules_overlay 里，运行时从编译后的规则集读。
 
 
 ## ROS-1.2a: 堆叠只在「玩家回合结束」和「任何战斗/突袭瞬间」查。移动、
@@ -653,7 +652,7 @@ func turn_track() -> Dictionary:
 	return {"x": 12.0, "y": 3299.0, "cell_w": 173.2, "cell_h": 282.0, "turns": 14}
 
 ## ROS-1.5 断补效果（SCS 1.8 §12.2 由作品规定）：×1/2 攻防移、无炮击/无
-## Exploit/无 ZOC。数值与上面的 oos_attack_multiplier 一致，登记只为带出处。
+## Exploit/无 ZOC。数值只登记在这里，运行时从编译后的规则集读。
 func rules_overlay() -> Dictionary:
 	return {
 		"layer": "work",

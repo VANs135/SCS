@@ -572,10 +572,6 @@ func off_map_artillery() -> Array:
 	return out
 
 
-func oos_attack_multiplier() -> float:
-	return 0.0
-
-
 ## INS-1.7: DG halves attack, defense, movement and barrage; no ZOC/exploit.
 func dg_attack_multiplier() -> float:
 	return float(rules.dg_effect("attack")) if rules != null else 0.5
@@ -1580,7 +1576,7 @@ func ammo_pools(side: String) -> Array:
 
 ## INS-1.8a 断补效果由作品规定（SCS 1.8 §12.2）：登记进编译后的规则集，
 ## 让「攻击 0 / 防守半 / 移动半 / 无 ZOC / 无 Exploit / 有弹药的炮兵照常射击」
-## 带着条款出处，运行时仍走上面的 oos_* accessor。
+## 带着条款出处；运行时从编译后的规则集读，值只有这一份。
 func rules_overlay() -> Dictionary:
 	return {
 		"layer": "work",

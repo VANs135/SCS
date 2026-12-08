@@ -276,8 +276,8 @@ func barrage_declaration_required() -> bool:
 	return false
 
 
-func oos_attack_multiplier() -> float:
-	return 0.5
+## 断补攻击值不在这里：SCS 1.8 §12.2 把效果交给作品，值只有一份，走
+## series_rules 的 effects.oos.*（作品层用 rules_overlay 声明）。
 
 
 ## DG is a work special rule. The base is neutral because a work without DG

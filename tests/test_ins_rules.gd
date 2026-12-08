@@ -55,7 +55,6 @@ func _init() -> void:
 
 	check("DG attack", r.dg_effect("attack"), 0.5)
 	check("DG engineering", r.dg_effect("engineering"), false)
-	check("OOS attack", r.oos_attack_multiplier(), 0.0)
 	check("OOS defense", r.oos_defense_multiplier(), 0.5)
 
 	check("barrage declaration", r.barrage_declaration_required(), true)
@@ -107,7 +106,6 @@ func _init() -> void:
 	check("profile air allied", p.air_strike_rating("allied"), 4)
 	check("profile air german", p.air_strike_rating("german"), 2)
 	check("profile no spotter", p.air_strike_requires_spotter("allied"), false)
-	check("profile OOS attack", p.oos_attack_multiplier(), 0.0)
 	check("profile overrun exploit", p.overrun_requires_exploit(), true)
 	check("profile overrun cost", p.overrun_cost_mp(), 2)
 	check("profile supply pending without areas", p.supply_sources({}, "german"), [])

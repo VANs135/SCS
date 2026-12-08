@@ -2551,7 +2551,8 @@ func effective_attack(uid: String) -> float:
 	if is_dg(uid):
 		v *= profile.dg_attack_multiplier()
 	if is_oos(uid):
-		v *= profile.oos_attack_multiplier()
+		# 1.8 §12.2：断补效果由作品规定，值只有一份——编译后的规则集（作品层覆盖）。
+		v *= series.oos_attack_multiplier()
 	v *= profile.attack_multiplier(unit_def(uid), unit_side(uid), weather)
 	return v
 

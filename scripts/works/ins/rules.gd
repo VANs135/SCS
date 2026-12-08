@@ -135,10 +135,6 @@ func oos_effect(key: String):
 	return profile_data.get("oos", {}).get(key, null)
 
 
-func oos_attack_multiplier() -> float:
-	return float(profile_data.get("oos", {}).get("attack", 0.0))
-
-
 func oos_defense_multiplier() -> float:
 	return float(profile_data.get("oos", {}).get("defense", 0.5))
 
