@@ -89,6 +89,9 @@ var overrun_stacks: Dictionary = {}   # stack key -> true this phase
 var defended_hexes: Dictionary = {}   # hex -> true this combat phase
 ## INS 1.14: 每方每回合最多 4 个单位用渡口过河（双方方向合计）。
 var ferry_crossings: Dictionary = {}  # side -> count this turn
+## SCS 4.0a：超堆叠要消灭哪几个由拥有者自选。没有拿到选择时只登记待选，
+## 不按堆叠顺序替玩家消灭；阶段推进也停在这里，等拥有者决定。
+var overstack_pending: Array = []    # {side, hex, ids, excess, context}
 
 
 func _ferry_capacity() -> int:
@@ -391,6 +394,7 @@ func _capture_state() -> Dictionary:
 		"bridge_queue": bridge_queue.duplicate(),
 		"pontoon_ready": pontoon_ready,
 		"engineer_works": engineer_works.duplicate(true),
+		"overstack_pending": overstack_pending.duplicate(true),
 	}
 
 
@@ -429,6 +433,7 @@ func _restore_state(snap: Dictionary) -> void:
 	bridge_queue = (snap.get("bridge_queue", bridge_queue) as Array).duplicate()
 	pontoon_ready = bool(snap.get("pontoon_ready", pontoon_ready))
 	engineer_works = (snap.get("engineer_works", engineer_works) as Array).duplicate(true)
+	overstack_pending = (snap.get("overstack_pending", overstack_pending) as Array).duplicate(true)
 	if barrage != null:
 		barrage.restore(snap.get("barrage", {}))
 	if offmap != null:
@@ -2311,6 +2316,10 @@ func end_phase() -> void:
 	var check_phases: Array = profile.overstack_check_phases(active_side) if profile != null else []
 	if check_phases.is_empty() or check_phases.has(phase_key()):
 		apply_overstack(active_side, "phase")
+	# SCS 4.0a：消灭哪些单位由拥有者选。待选未清就停在这一阶段，不替玩家决定。
+	if has_overstack_pending(active_side):
+		_log("超堆叠待拥有者选择，阶段暂停")
+		return
 	var seq := phase_sequence(active_side)
 	var idx := seq.find(phase)
 	if idx < 0 or idx >= seq.size() - 1:
@@ -2323,6 +2332,9 @@ func end_phase() -> void:
 func _end_player_turn() -> void:
 	# 换手不封存：对面还没掷骰之前，上一阶段仍然可以收回来（见 _undo()）。
 	apply_overstack(active_side, "end")
+	if has_overstack_pending(active_side):
+		_log("超堆叠待拥有者选择，玩家回合不结束")
+		return
 	if active_side == first_side:
 		active_side = other_side(active_side)
 		phase = Phase.REINFORCEMENT
@@ -4439,7 +4451,7 @@ func apply_overstack_at(hx: String) -> void:
 		_apply_overstack_ids(str(side), ids, "combat")
 
 
-func apply_overstack(side: String, context: String, chosen: Array = []) -> void:
+func apply_overstack(side: String, context: String, chosen: Array = []) -> Dictionary:
 	# Only occupied hexes can overstack. Scanning all 11k INS hexes once per
 	# side per phase made a full game take minutes instead of seconds.
 	var by_hex := {}
@@ -4450,27 +4462,34 @@ func apply_overstack(side: String, context: String, chosen: Array = []) -> void:
 		if not by_hex.has(hx):
 			by_hex[hx] = []
 		by_hex[hx].append(uid)
+	var out := {"ok": true, "pending_hexes": []}
 	for hx in by_hex:
-		_apply_overstack_ids(side, by_hex[hx], context, chosen)
+		var r := _apply_overstack_ids(side, by_hex[hx], context, chosen)
+		if bool(r.get("pending", false)):
+			out["ok"] = false
+			(out["pending_hexes"] as Array).append(str(hx))
+	return out
 
 
-## 4.0a：超出堆叠上限要消灭哪几个由拥有者玩家自己选；chosen 是他点的单位，
-## 不够再从堆叠底部补（按 4.0c 的堆叠顺序，最上面的攻击力最高、留到最后）。
+## 4.0a：超出堆叠上限要消灭哪几个由拥有者玩家自己选。chosen 必须是拥有者
+## 点的单位；没给够就只登记待选并停住阶段，不按堆叠顺序替玩家消灭。
 func _apply_overstack_ids(side: String, ids: Array, context: String,
-		chosen: Array = []) -> void:
+		chosen: Array = [], resolving: bool = false) -> Dictionary:
 	if ids.is_empty():
-		return
+		return {}
 	var hx := str(unit_state[ids[0]]["hex"])
 	var limit := _stack_limit_at(hx, side)
 	if ids.size() <= limit:
-		return
+		_drop_overstack_pending(hx, side)
+		return {"ok": true, "eliminated": []}
 	var effect := profile.overstack_effect(context)
 	if effect == "dg":
 		for uid in ids:
 			unit_state[uid]["dg"] = true
 		invalidate_zoc()
+		_drop_overstack_pending(hx, side)
 		_log("%s 在 %s 超堆叠（%d），整堆 DG" % [side_name(side), hx, ids.size()])
-		return
+		return {"ok": true, "dg": true}
 	if effect == "destroy":
 		var excess := ids.size() - limit
 		var doomed: Array = []
@@ -4479,17 +4498,74 @@ func _apply_overstack_ids(side: String, ids: Array, context: String,
 				break
 			if ids.has(str(uid)) and is_alive(str(uid)):
 				doomed.append(str(uid))
-		for uid in ids:
-			if doomed.size() >= excess:
-				break
-			if not doomed.has(uid):
-				doomed.append(uid)
+		if doomed.size() < excess:
+			if resolving:
+				return {"ok": false, "reason": "需要正好选出 %d 个超额单位" % excess}
+			_queue_overstack_choice(side, hx, ids, excess, context)
+			_log("%s 在 %s 超堆叠（%d），等拥有者选择消灭 %d 个" % [
+				side_name(side), hx, ids.size(), excess])
+			return {"ok": false, "pending": true, "hex": hx}
 		for uid in doomed:
 			eliminate_unit(uid)
+		_drop_overstack_pending(hx, side)
 		_log("%s 在 %s 超堆叠（%d），消灭 %d 个超额单位" % [
 			side_name(side), hx, ids.size(), excess])
-		return
+		return {"ok": true, "eliminated": doomed}
 	push_error("Unknown overstack effect: " + effect)
+	return {"ok": false, "reason": "未知超堆叠效果"}
+
+
+## 把待选登记进队列；同一格重复检查只更新，不叠加。
+func _queue_overstack_choice(side: String, hx: String, ids: Array,
+		excess: int, context: String) -> void:
+	for e in overstack_pending:
+		if str(e.get("side", "")) == side and str(e.get("hex", "")) == hx:
+			e["ids"] = ids.duplicate()
+			e["excess"] = excess
+			e["context"] = context
+			return
+	overstack_pending.append({"side": side, "hex": hx, "ids": ids.duplicate(),
+		"excess": excess, "context": context})
+
+
+func _drop_overstack_pending(hx: String, side: String) -> void:
+	var keep: Array = []
+	for e in overstack_pending:
+		if str(e.get("side", "")) == side and str(e.get("hex", "")) == hx:
+			continue
+		keep.append(e)
+	overstack_pending = keep
+
+
+## 拥有者选完之后调这里：只处理这一格的待选。
+func resolve_overstack_choice(hx: String, side: String, chosen: Array) -> Dictionary:
+	var entry: Dictionary = {}
+	for e in overstack_pending:
+		if str(e.get("side", "")) == side and str(e.get("hex", "")) == hx:
+			entry = e
+			break
+	if entry.is_empty():
+		return {"ok": false, "reason": "没有待选的超堆叠格"}
+	var r := _apply_overstack_ids(side, entry.get("ids", []),
+		str(entry.get("context", "phase")), chosen, true)
+	return r
+
+
+func has_overstack_pending(side: String = "") -> bool:
+	if side == "":
+		return not overstack_pending.is_empty()
+	for e in overstack_pending:
+		if str(e.get("side", "")) == side:
+			return true
+	return false
+
+
+func overstack_entries(side: String) -> Array:
+	var out: Array = []
+	for e in overstack_pending:
+		if str(e.get("side", "")) == side:
+			out.append(e)
+	return out
 
 
 # ---------------------------------------------------------------- VP

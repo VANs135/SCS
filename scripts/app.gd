@@ -3796,6 +3796,7 @@ func _ai_turn() -> void:
 	var guard := 0
 	while not state.game_over and state.active_side == ai_side and guard < 600:
 		guard += 1
+		_ai_clear_overstack()
 		var r: Dictionary = ai.step()
 		var pm: Dictionary = ai.pending_move.duplicate()
 		ai.pending_move = {}
@@ -3823,7 +3824,25 @@ func _ai_turn() -> void:
 		_toast("%s · %s" % [state.side_name(ai_side), rep])
 
 
-## AI 的一步移动：先沿路径逐格播动画，动画结束再真正落状态。
+## SCS 4.0a：AI 也是拥有者，超堆叠要消灭谁由它自己挑（取最弱的一批），
+## 不能留给 core 按堆叠顺序替它决定。
+func _ai_clear_overstack() -> void:
+	var entries: Array = state.overstack_entries(ai_side)
+	if entries.is_empty():
+		return
+	for e in entries:
+		var ids: Array = (e.get("ids", []) as Array).duplicate()
+		ids.sort_custom(func(a, b):
+			return state.printed_attack(str(a)) < state.printed_attack(str(b)))
+		var picks: Array = []
+		for i in int(e.get("excess", 0)):
+			if i >= ids.size():
+				break
+			picks.append(str(ids[i]))
+		state.resolve_overstack_choice(str(e.get("hex", "")), ai_side, picks)
+
+
+
 func _ai_walk(uid: String, to_hx: String) -> void:
 	if state == null or state.game_over or uid == "" or to_hx == "":
 		return
@@ -5798,7 +5817,8 @@ func _commit_overstack() -> void:
 	if _oss_queue.is_empty():
 		return
 	var e: Dictionary = _oss_queue.pop_front()
-	state._apply_overstack_ids(state.active_side, e["ids"], "phase", _oss_pick)
+	state._apply_overstack_ids(str(e.get("side", state.active_side)), e["ids"],
+		str(e.get("context", "phase")), _oss_pick)
 	_oss_pick = []
 	board.choice_hexes.clear()
 	board.queue_redraw()
@@ -5813,6 +5833,14 @@ func _finish_overstack_end() -> void:
 	_close_choice()
 	_set_cstage("")
 	state.end_phase()
+	# core 在“拥有者没给选择”时只登记待选、不推进阶段：这里接回同一张选择窗。
+	var pend: Array = state.overstack_entries(state.active_side)
+	if not pend.is_empty():
+		_oss_after = {"side": state.active_side, "turn": state.turn,
+			"rseq": state.reinforcement_seq}
+		_oss_queue = pend
+		_open_overstack_next()
+		return
 	if state.reinforcement_seq != rseq:
 		_toast(_reinf_text())
 	if state.game_over:
