@@ -16,22 +16,8 @@
   "effects.oos.movement": {"value": 0.5, "rule": "SCS 1.8 §12.2（效果由作品规定）", "overridableAt": ["work"]},
   "effects.oos.barrage": {"value": false, "rule": "SCS 1.8 §12.2（效果由作品规定）", "overridableAt": ["work"]},
   "effects.oos.zoc": {"value": false, "rule": "SCS 1.8 §12.2（效果由作品规定）", "overridableAt": ["work"]},
-  "effects.oos.exploit": {"value": false, "rule": "SCS 1.8 §12.2（效果由作品规定）", "overridableAt": ["work"]}
- },
- "resultKinds": [
-  "A",
-  "D",
-  "r",
-  "d"
- ],
- "phases": {
-  "standard": [
-   "reinforcement",
-   "movement",
-   "combat",
-   "exploitation",
-   "supply",
-   "cleanup"
-  ]
+  "effects.oos.exploit": {"value": false, "rule": "SCS 1.8 §12.2（效果由作品规定）", "overridableAt": ["work"]},
+  "phases.standard": {"value": ["reinforcement", "movement", "combat", "exploitation", "supply", "cleanup"], "rule": "SCS 1.8 §1.0", "overridableAt": []},
+  "resultKinds": {"value": ["A", "D", "r", "d"], "rule": "SCS 1.8 §7.1", "overridableAt": []}
  }
 }

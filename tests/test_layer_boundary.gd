@@ -173,12 +173,13 @@ func _init() -> void:
 	var series = JSON.parse_string(FileAccess.get_file_as_string("res://data/series/scs-1.8.json"))
 	check("series data parses", typeof(series) == TYPE_DICTIONARY, true)
 	if series is Dictionary:
-		check("series has no barrage phase", series.get("phases", {}).get("standard", []), [
+		var reg: Dictionary = series.get("values", {}) if series.get("values", null) is Dictionary else {}
+		check("series has no barrage phase", (reg.get("phases.standard", {}) as Dictionary).get("value", []), [
 			"reinforcement", "movement", "combat", "exploitation", "supply", "cleanup",
 		])
-		check("series has no german extra barrage", series.get("phases", {}).has("german_extra_barrage"), false)
+		check("series has no german extra barrage", series.has("phases"), false)
 		check("series has no stacking default", series.has("stacking_default"), false)
-		check("series has no DG effects", series.get("effects", {}).has("dg"), false)
+		check("series has no DG effects", series.has("effects"), false)
 
 	# 条款登记表：值只能住在 values 里，旧扁平键不得回流（否则会出现两份真值）。
 	var values: Variant = series.get("values", null)
@@ -188,6 +189,7 @@ func _init() -> void:
 	check("no legacy rounding", series.has("rounding"), false)
 	check("no legacy zoc block", series.has("zoc"), false)
 	check("no legacy effects block", series.has("effects"), false)
+	check("no legacy resultKinds", series.has("resultKinds"), false)
 
 	# 结构层：core 不得直接装载某个作品的模块，也不得写死作品编成名。
 	var core_text := FileAccess.get_file_as_string("res://scripts/core/game_state.gd")

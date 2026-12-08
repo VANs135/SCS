@@ -85,6 +85,21 @@ func _init() -> void:
 	check("series overlay rejected", ok, false)
 	check("series layer code", s.errors[0].get("code"), "ruleset:layer-order")
 
+	# 空登记表不得静默通过：缺 values 的文件必须当场失败。
+	var empty = SeriesRulesScript.new()
+	empty.data = {"version": "1.8", "zoc_mp_cost": 2}
+	var ok_empty := empty.compile([])
+	check("empty registry rejected", ok_empty, false)
+	check("empty registry code", empty.errors[0].get("code"), "series:empty-registry")
+
+	# 冻结：origin 给副本，改副本不影响生效值。
+	s.compile([])
+	var origin_copy := s.origin("zoc.mpCost")
+	origin_copy["value"] = 9
+	check("origin is a copy", s.zoc_mp_cost(), 2.0)
+	check("phases registered", s.overridable_at("phases.standard"), [])
+	check("resultKinds registered", s.overridable_at("resultKinds"), [])
+
 	if fails == 0:
 		print("ALL 通规登记与覆盖编译 TESTS PASS")
 		quit(0)

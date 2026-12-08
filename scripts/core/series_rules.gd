@@ -21,8 +21,9 @@ const LAYER_ORDER := {"series": 0, "work": 1, "scenario": 2}
 
 var data: Dictionary = {}
 var loaded := false
-## 生效值：key -> {value, layer, rule, added}
-var values: Dictionary = {}
+## 生效值：key -> {value, layer, rule, added}。只能经 value_of / origin 读，
+## origin 返回副本，外部改不到已编译的值。
+var _values: Dictionary = {}
 var errors: Array = []
 var frozen := false
 
@@ -33,8 +34,7 @@ func load_all(path: String = DEFAULT_PATH) -> bool:
 	if not loaded:
 		push_error("SCS series data missing: " + path)
 		return false
-	compile([])
-	return true
+	return compile([])
 
 
 func _read_json(path: String) -> Dictionary:
@@ -71,14 +71,18 @@ func overridable_at(key: String) -> Array:
 ## 把作品/剧本覆盖编译进生效值。失败返回 false，errors 里有 {code, key, message}。
 func compile(overlays: Array) -> bool:
 	errors = []
-	values = {}
+	_values = {}
+	if registry().is_empty():
+		_fail("series:empty-registry", "", "通规登记表为空：文件缺 values 或格式不对")
+		frozen = true
+		return false
 	for key: String in registry():
 		var e: Dictionary = registry()[key]
 		var rule := str(e.get("rule", ""))
 		if not rule.begins_with("SCS 1.8"):
 			_fail("series:rule-prefix", key, "通规值缺 SCS 1.8 条款出处")
 			continue
-		values[key] = {"value": e.get("value"), "layer": "series", "rule": rule, "added": false}
+		_values[key] = {"value": e.get("value"), "layer": "series", "rule": rule, "added": false}
 	var previous := "series"
 	for overlay_value: Variant in overlays:
 		if not overlay_value is Dictionary:
@@ -111,16 +115,16 @@ func _apply_overlay(overlay: Dictionary, layer: String) -> void:
 		if prefix != "" and not rule.begins_with(prefix):
 			_fail("ruleset:rule-prefix", key, "覆盖的条款出处须带 %s 前缀" % prefix)
 			continue
-		if not values.has(key):
+		if not _values.has(key):
 			if not adding:
 				_fail("ruleset:unknown-key", key, "覆盖了未登记的通规值")
 				continue
-			values[key] = {"value": e.get("value"), "layer": layer, "rule": rule, "added": true}
+			_values[key] = {"value": e.get("value"), "layer": layer, "rule": rule, "added": true}
 			continue
 		if not overridable_at(key).has(layer):
 			_fail("ruleset:not-overridable", key, "%s 层无权覆盖该通规值" % layer)
 			continue
-		values[key] = {"value": e.get("value"), "layer": layer, "rule": rule, "added": false}
+		_values[key] = {"value": e.get("value"), "layer": layer, "rule": rule, "added": false}
 
 
 func _fail(code: String, key: String, message: String) -> void:
@@ -129,16 +133,22 @@ func _fail(code: String, key: String, message: String) -> void:
 
 ## 生效值（编译后）；未登记返回 fallback。
 func value_of(key: String, fallback = null):
-	if values.has(key):
-		return values[key].get("value")
+	if _values.has(key):
+		return _values[key].get("value")
 	if registry().has(key):
 		return registry()[key].get("value")
 	return fallback
 
 
-## 该值的出处与层；给 UI/调试看，判定不看它。
+## 该值的出处与层（副本）；给 UI/调试看，判定不看它。
 func origin(key: String) -> Dictionary:
-	return values.get(key, {})
+	var e: Dictionary = _values.get(key, {})
+	return e.duplicate(true)
+
+
+## 全部生效值（副本）。
+func all_values() -> Dictionary:
+	return _values.duplicate(true)
 
 
 # ---------------------------------------------------------------- 通规读数
@@ -156,7 +166,7 @@ func rounding() -> String:
 
 
 func standard_phases() -> Array:
-	return data.get("phases", {}).get("standard", [])
+	return value_of("phases.standard", []) as Array
 
 
 func zoc_requires_printed_attack() -> int:
@@ -176,7 +186,7 @@ func overrun_prohibited_from_zoc() -> bool:
 
 
 func result_kinds() -> Array:
-	return data.get("resultKinds", [])
+	return value_of("resultKinds", []) as Array
 
 
 func oos_effect(key: String, fallback = 0.5):

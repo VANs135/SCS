@@ -8,7 +8,8 @@ param(
 #      scripts/works/barrage_system.gd）——它们对任何作品一视同仁，不含作品名。
 #   L2 作品：scripts/works/<work>/**
 #   D 数据：data/**
-#   X 外壳：scripts/app.gd、scripts/board.gd、scripts/menu*.gd
+#   X 外壳：scripts/app.gd、scripts/board.gd、scripts/menu*.gd、scripts/ai/**
+#     （AI 是规则消费者，只能读 state；扫它只为把它的 preload 边纳入统计）
 #
 # 依赖方向单向：L2 -> L1 允许；L1 不得引用任何 L2；L2 不得引用别的 L2。
 # 唯一豁免：scripts/core/work_registry.gd 是装配根（工厂必须知道有哪些作品），
@@ -40,6 +41,7 @@ function GetLayer([string]$rel) {
     }
     if ($rel -like 'data/*') { return 'D' }
     if ($rel -like 'scripts/app.gd' -or $rel -like 'scripts/board.gd' -or $rel -like 'scripts/menu*.gd') { return 'X' }
+    if ($rel -like 'scripts/ai/*') { return 'X' }
     if ($rel -like 'tests/*') { return 'T' }
     return 'O'
 }

@@ -465,31 +465,7 @@ def main():
     write_json(OUT / "units.json", build_units(scenario))
     write_json(OUT / "scenario_2_4.json", build_scenario(scenario_list))
     write_json(OUT / "map.json", build_map())
-    write_json(ROOT / "data" / "series" / "scs-1.8.json", {
-        "version": "1.8",
-        "zoc_mp_cost": 2,
-        "overrun_mp_cost": 2,
-        "stacking_default": 3,
-        "rounding": "half_up",
-        "resultKinds": ["A", "D", "r", "d"],
-        "phases": {
-            "standard": ["reinforcement", "movement", "barrage", "combat",
-                          "exploitation", "supply", "cleanup"],
-            "german_extra_barrage": "pre-movement barrage only; each artillery once per turn",
-        },
-        "zoc": {
-            "requires_printed_attack_at_least": 1,
-            "blocks_supply": True,
-            "retreat_loss_per_zoc_hex": 1,
-            "overrun_prohibited_if_start_in_zoc": True,
-        },
-        "effects": {
-            "dg": {"attack": 0.5, "defense": 0.5, "movement": 0.5,
-                   "barrage": 0.5, "zoc": False, "exploit": False},
-            "oos": {"attack": 0.5, "defense": 0.5, "movement": 0.5,
-                    "barrage": False, "zoc": False, "exploit": False},
-        },
-    })
+    # data/series/scs-1.8.json 是通规条款登记表，归系列层所有；作品导入器不得写它。
     write_json(OUT / "work.json", {
         "workId": "rostov-41",
         "name": "Rostov '41",
