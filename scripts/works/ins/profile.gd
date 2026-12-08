@@ -1112,8 +1112,12 @@ func on_glider_landed(state, marker_id: String) -> Dictionary:
 	return {"pilots": placed, "hex": dz}
 
 
-## 2.3：配属美空降师的 3 个装甲营，解放前不能攻击/突袭。
+## 1.8a + 2.3：断补单位不能发起攻击（原文是禁止，不是攻击力减半，靠
+## 攻击力 0 落到「低于最左列」会变成攻击方白丢一步）；配属美空降师的
+## 3 个装甲营，解放前也不能攻击/突袭。
 func unit_may_attack(state, uid: String) -> bool:
+	if state.is_oos(uid):
+		return false
 	var d: Dictionary = state.unit_def(uid)
 	if not (d.get("capabilities", []) as Array).has("assigned_to_us_airborne"):
 		return true
@@ -1573,3 +1577,21 @@ func ammo_pools(side: String) -> Array:
 	if side == "allied":
 		return ["AMMO-ALLIED", "AMMO-1ABN", "AMMO-82", "AMMO-101", "AMMO-XXX-UNLIM"]
 	return []
+
+## INS-1.8a 断补效果由作品规定（SCS 1.8 §12.2）：登记进编译后的规则集，
+## 让「攻击 0 / 防守半 / 移动半 / 无 ZOC / 无 Exploit / 有弹药的炮兵照常射击」
+## 带着条款出处，运行时仍走上面的 oos_* accessor。
+func rules_overlay() -> Dictionary:
+	return {
+		"layer": "work",
+		"id": "ins",
+		"rulePrefix": "INS",
+		"constants": {
+			"effects.oos.attack": {"value": 0.0, "rule": "INS 1.8a Out of Supply Effects: cannot attack"},
+			"effects.oos.defense": {"value": 0.5, "rule": "INS 1.8a defend at half strength"},
+			"effects.oos.movement": {"value": 0.5, "rule": "INS 1.8a move at half MA"},
+			"effects.oos.zoc": {"value": false, "rule": "INS 1.8a have no ZOC"},
+			"effects.oos.exploit": {"value": false, "rule": "INS 1.8a lose Exploitation"},
+			"effects.oos.barrage": {"value": true, "rule": "INS 1.8a OOS artillery with ammo fires normally"},
+		},
+	}

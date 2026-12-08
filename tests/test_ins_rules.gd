@@ -153,8 +153,13 @@ func _init() -> void:
 	check("INS checks stack only after movement/exploitation",
 		ins_gs.profile.overstack_check_phases("allied"), ["movement", "exploitation"])
 	check("SCS base checks every phase", WorkProfile.new().overstack_check_phases("x").is_empty(), true)
-	check("Rostov checks every phase",
-		WorkRegistry.create("rostov-41").overstack_check_phases("x").is_empty(), true)
+	check("Rostov checks stack only at turn end (ROS 1.2a)",
+		WorkRegistry.create("rostov-41").overstack_check_phases("x"), ["cleanup"])
+	# INS-1.8a：断补不能攻击，值是作品层覆盖，编译后出处应落 work。
+	check("INS OOS attack is 0", ins_gs.series.value_of("effects.oos.attack"), 0.0)
+	check("INS OOS attack origin is work",
+		str(ins_gs.series.origin("effects.oos.attack").get("layer", "")), "work")
+	check("INS OOS defense stays half", ins_gs.series.oos_defense_multiplier(), 0.5)
 
 	if fails == 0:
 		print("ALL INS SPECIAL-RULE TESTS PASS")

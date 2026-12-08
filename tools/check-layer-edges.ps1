@@ -77,16 +77,20 @@ if (-not $Quiet) {
     }
 }
 
-# 表归属：通规表只能住在 data/series；印刷表不得在作品目录里各存一份。
+# 系列文件归属：只住在 data/series，只能由人维护。
+#   1) 登记表必须在位；
+#   2) 通规表副本不得出现在别处；
+#   3) 导入脚本不得写 data/series（作品导入器只产出 data/works/<work>）。
 $seriesDir = Join-Path $root 'data\series'
-$strayTables = @()
-if (Test-Path $seriesDir) {
-    foreach ($id in @('crt', 'barrage')) {
-        $hit = Get-ChildItem -Recurse -File -Filter "scs-1.8-$id.json" -ErrorAction SilentlyContinue | Where-Object { $_.FullName -notlike "$seriesDir*" }
-        if ($hit) { $strayTables += $hit }
-    }
+if (-not (Test-Path (Join-Path $seriesDir 'scs-1.8.json'))) {
+    $violations.Add('缺系列登记表：data/series/scs-1.8.json')
 }
-foreach ($t in $strayTables) { $violations.Add("通规表不在 data/series：$($t.FullName)") }
+Get-ChildItem -Recurse -File -Filter 'scs-1.8-*.json' -ErrorAction SilentlyContinue |
+    Where-Object { $_.FullName -notlike "$seriesDir*" } |
+    ForEach-Object { $violations.Add("通规表不在 data/series：$($_.FullName)") }
+Get-ChildItem (Join-Path $root 'tools') -Recurse -File -Filter *.py -ErrorAction SilentlyContinue |
+    Select-String -Pattern 'write_json\([^)]*series' |
+    ForEach-Object { $violations.Add("导入脚本不得写系列文件：$($_.Filename):$($_.LineNumber)") }
 
 # 豁免清单：docs/gate-whitelist.txt，一行一个源文件，只能减不能增。
 # 未命中的豁免按违规报出来（过期豁免等于藏了一条真违规）。
@@ -115,7 +119,7 @@ foreach ($w in $whitelist) {
 
 if ($kept.Count -eq 0) {
     $note = if ($used.Count -gt 0) { "（豁免 $($used.Count) 处）" } else { '' }
-    Write-Host "层界检查通过：L1 不引用 L2，作品之间不互引，通规表只在 data/series$note"
+    Write-Host "层界检查通过：L1 不引用 L2，作品之间不互引，系列文件只在 data/series 且无导入脚本写它$note"
     exit 0
 } else {
     Write-Host ("层界违规 {0} 条：" -f $kept.Count)

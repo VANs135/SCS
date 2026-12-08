@@ -79,11 +79,17 @@ func _init() -> void:
 	check("wrong prefix rejected", ok, false)
 	check("prefix code", s.errors[0].get("code"), "ruleset:rule-prefix")
 
-	# 层序：只能递增。
-	var series_over: Dictionary = {"layer": "series", "constants": {}}
-	ok = s.compile([series_over])
-	check("series overlay rejected", ok, false)
-	check("series layer code", s.errors[0].get("code"), "ruleset:layer-order")
+	# 层序：同层可叠加，但不得倒退。
+	ok = s.compile([
+		work_overlay({"effects.oos.defense": {"value": 0.6, "rule": "INS 1.8a"}}),
+		work_overlay({"effects.oos.movement": {"value": 0.4, "rule": "INS 1.8a"}}),
+	])
+	check("same layer composes", ok, true)
+	check("later overlay wins", s.oos_movement_multiplier(), 0.4)
+	ok = s.compile([work_overlay({"effects.oos.attack": {"value": 0.5, "rule": "INS 1.8a"}}),
+		{"layer": "series", "constants": {}}])
+	check("layer cannot go backwards", ok, false)
+	check("backwards code", s.errors[0].get("code"), "ruleset:layer-order")
 
 	# 空登记表不得静默通过：缺 values 的文件必须当场失败。
 	var empty = SeriesRulesScript.new()

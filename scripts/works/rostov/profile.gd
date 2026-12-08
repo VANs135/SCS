@@ -188,8 +188,15 @@ func reinforcement_window() -> bool:
 	return true
 
 
+## ROS-1.5: OOS is x1/2 attack, defense, movement with no barrage/exploit/ZOC.
 func oos_attack_multiplier() -> float:
 	return 0.5
+
+
+## ROS-1.2a: 堆叠只在「玩家回合结束」和「任何战斗/突袭瞬间」查。移动、
+## 进击等阶段末不查，否则本可在下一阶段拆开的堆会被提前 DG 并丢 Exploit。
+func overstack_check_phases(_side: String = "") -> Array:
+	return ["cleanup"]
 
 
 ## ROS-1.8: Deep Freeze opens major rivers at +2 MP; Mud makes minor rivers
@@ -644,3 +651,20 @@ func on_turn_begin(state) -> void:
 ## 只写几何，回合数/援军由盘面按当前剧本填。
 func turn_track() -> Dictionary:
 	return {"x": 12.0, "y": 3299.0, "cell_w": 173.2, "cell_h": 282.0, "turns": 14}
+
+## ROS-1.5 断补效果（SCS 1.8 §12.2 由作品规定）：×1/2 攻防移、无炮击/无
+## Exploit/无 ZOC。数值与上面的 oos_attack_multiplier 一致，登记只为带出处。
+func rules_overlay() -> Dictionary:
+	return {
+		"layer": "work",
+		"id": "rostov",
+		"rulePrefix": "ROS",
+		"constants": {
+			"effects.oos.attack": {"value": 0.5, "rule": "ROS 1.5 x1/2 Attack Strength"},
+			"effects.oos.defense": {"value": 0.5, "rule": "ROS 1.5 x1/2 Defense Strength"},
+			"effects.oos.movement": {"value": 0.5, "rule": "ROS 1.5 x1/2 Movement Allowance"},
+			"effects.oos.zoc": {"value": false, "rule": "ROS 1.5 no ZOC"},
+			"effects.oos.exploit": {"value": false, "rule": "ROS 1.5 no Exploit capability"},
+			"effects.oos.barrage": {"value": false, "rule": "ROS 1.5 no Barrage capability"},
+		},
+	}

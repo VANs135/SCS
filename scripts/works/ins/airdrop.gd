@@ -657,6 +657,13 @@ func airdrop_ammo_point(kind: String, marker_id: String, dir_roll: int = 0,
 	if not bool(sc.get("ok", false)):
 		return {"ok": false, "reason": str(sc.get("reason", "散落无效"))}
 	var landing = str(sc.get("landing", dz_hex))
+	# 1.13：落在 Enclosed 格的空投（单位或弹药点）一律销毁，不结算归属。
+	if g.is_enclosed_hex(landing):
+		return {
+			"ok": true, "landing": landing, "direction": str(sc.get("direction", "")),
+			"dir_roll": dir, "dist_roll": distance, "marker": marker_id,
+			"lost": true, "pool": "", "reason": "落在 Enclosed 格，弹药点销毁", "total": 0,
+		}
 	var res = {
 		"ok": true, "landing": landing, "direction": str(sc.get("direction", "")),
 		"dir_roll": dir, "dist_roll": distance, "marker": marker_id,

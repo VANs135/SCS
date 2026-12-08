@@ -8,7 +8,6 @@ Outputs:
   data/works/rostov/{tec,crt,units,map,work}.json
   data/works/rostov/scenario_2_4.json
   data/catalog/works.json
-  data/series/scs-1.8.json
   assets/map/rostov.png
   assets/counters/*.png
 

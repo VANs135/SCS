@@ -8,7 +8,8 @@ extends RefCounted
 ## 空数组 = 通规固定值，任何作品都不得改）。
 ##
 ## 编译口径照 OCS v4.3 的 compiled_ruleset：
-##   1) 层的顺序只能是 series(0) → work(1) → scenario(2)，且必须递增；
+##   1) 层的顺序只能是 series(0) → work(1) → scenario(2)，不得倒退；
+##      同一层可出现多次，按出现顺序叠加（后写的覆盖先写的）；
 ##   2) 覆盖只能落在已登记键上，未登记键必须显式 `add`；
 ##   3) 覆盖的 `rule` 必须带该层自己的前缀（作品如 "INS"、"Rostov"）；
 ##   4) 编译即冻结，之后只读，没有运行期兜底。
@@ -93,8 +94,8 @@ func compile(overlays: Array) -> bool:
 		if not LAYER_ORDER.has(layer):
 			_fail("ruleset:layer", layer, "未知的覆盖层")
 			continue
-		if LAYER_ORDER[layer] <= LAYER_ORDER[previous]:
-			_fail("ruleset:layer-order", layer, "覆盖层顺序必须递增")
+		if LAYER_ORDER[layer] < LAYER_ORDER[previous]:
+			_fail("ruleset:layer-order", layer, "覆盖层不得倒退")
 			continue
 		previous = layer
 		_apply_overlay(overlay, layer)

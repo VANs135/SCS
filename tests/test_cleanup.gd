@@ -74,7 +74,15 @@ func _init() -> void:
 				if s.is_dg(x):
 					dg += 1
 		check("phase end does not destroy the overstack", alive, pool.size())
-		check("rostov phase end DGs the whole stack", dg, pool.size())
+		# ROS-1.2a：只在回合结束与战斗/突袭瞬间查，阶段末不查。
+		check("rostov reinforcement phase end leaves the stack alone", dg, 0)
+		s.phase = GameState.Phase.CLEANUP
+		s.end_phase()
+		var dg2 := 0
+		for x in pool:
+			if s.is_alive(x) and s.is_dg(x):
+				dg2 += 1
+		check("rostov turn end DGs the whole stack", dg2, pool.size())
 
 	print("ALL DG-CLEANUP TESTS PASS" if fails == 0 else "%d FAILURES" % fails)
 	quit(1 if fails > 0 else 0)

@@ -60,6 +60,11 @@ func _init() -> void:
 	check("load all", state.load_all(), true)
 	check("loaded work", state.profile.work_id, "rostov-41")
 	check("loaded series still 1.8", state.series.version(), "1.8")
+	# ROS-1.5 的断补值是作品层覆盖，编译后出处应落 work。
+	check("rostov OOS attack stays 0.5", state.series.value_of("effects.oos.attack"), 0.5)
+	check("rostov OOS attack origin is work",
+		str(state.series.origin("effects.oos.attack").get("layer", "")), "work")
+	check("rostov OOS barrage off", state.series.oos_barrage_allowed(), false)
 
 	if fails == 0:
 		print("ALL SCS 1.8 SERIES TESTS PASS")
