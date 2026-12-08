@@ -1,0 +1,93 @@
+extends SceneTree
+
+## 通规条款登记表与覆盖编译的契约检查。
+##
+## 照 OCS v4.3 compiled_ruleset 的口径：登记 → 层序 → 前缀 → 可覆盖性 → 冻结。
+## 这里只测编译器本身，不看任何作品文件。
+
+const SeriesRulesScript = preload("res://scripts/core/series_rules.gd")
+
+var fails := 0
+
+
+func check(label: String, got, want) -> void:
+	var ok := false
+	if got is Array and want is Array:
+		if got.size() == want.size():
+			ok = true
+			for i in range(got.size()):
+				if str(got[i]) != str(want[i]):
+					ok = false
+					break
+	else:
+		ok = str(got) == str(want)
+	if ok:
+		print("PASS  ", label)
+	else:
+		fails += 1
+		print("FAIL  ", label, "  got=", got, " want=", want)
+
+
+func work_overlay(constants: Dictionary, prefix := "INS", add := false) -> Dictionary:
+	return {"layer": "work", "id": "probe", "rulePrefix": prefix, "constants": constants, "add": add}
+
+
+func _init() -> void:
+	var s = SeriesRulesScript.new()
+	s.load_all()
+
+	var reg: Dictionary = s.registry()
+	check("registry not empty", reg.size() >= 10, true)
+	var missing_rule := 0
+	var missing_cap := 0
+	for key in reg:
+		var e: Dictionary = reg[key]
+		if not str(e.get("rule", "")).begins_with("SCS 1.8"):
+			missing_rule += 1
+		if not e.get("overridableAt", null) is Array:
+			missing_cap += 1
+	check("every value cites SCS 1.8", missing_rule, 0)
+	check("every value declares overridableAt", missing_cap, 0)
+	check("fixed value has empty overridableAt", s.overridable_at("zoc.mpCost"), [])
+	check("oos is work-overridable", s.overridable_at("effects.oos.attack"), ["work"])
+	check("origin starts at series", s.origin("zoc.mpCost").get("layer"), "series")
+
+	# 作品覆盖：允许的键通过，且出处记到 work 层。
+	var ok := s.compile([work_overlay({
+		"effects.oos.attack": {"value": 0.75, "rule": "INS 1.8a"},
+	})])
+	check("work overlay accepted", ok, true)
+	check("overlay value in effect", s.oos_attack_multiplier(), 0.75)
+	check("overlay origin is work", s.origin("effects.oos.attack").get("layer"), "work")
+	check("untouched value stays series", s.origin("zoc.mpCost").get("layer"), "series")
+
+	# 通规固定值：作品无权覆盖。
+	ok = s.compile([work_overlay({"zoc.mpCost": {"value": 3, "rule": "INS 2.1a"}})])
+	check("fixed value rejected", ok, false)
+	check("reject code", s.errors[0].get("code"), "ruleset:not-overridable")
+
+	# 未登记键：必须显式 add。
+	ok = s.compile([work_overlay({"house.rule": {"value": 1, "rule": "INS 9.9"}})])
+	check("unknown key rejected", ok, false)
+	check("unknown code", s.errors[0].get("code"), "ruleset:unknown-key")
+	ok = s.compile([work_overlay({"house.rule": {"value": 1, "rule": "INS 9.9"}}, "INS", true)])
+	check("unknown key with add accepted", ok, true)
+	check("added value is marked", s.origin("house.rule").get("added"), true)
+
+	# 前缀：作品的覆盖必须带自己的出处前缀。
+	ok = s.compile([work_overlay({"effects.oos.defense": {"value": 0.5, "rule": "SCS 1.8 §12.2"}})])
+	check("wrong prefix rejected", ok, false)
+	check("prefix code", s.errors[0].get("code"), "ruleset:rule-prefix")
+
+	# 层序：只能递增。
+	var series_over: Dictionary = {"layer": "series", "constants": {}}
+	ok = s.compile([series_over])
+	check("series overlay rejected", ok, false)
+	check("series layer code", s.errors[0].get("code"), "ruleset:layer-order")
+
+	if fails == 0:
+		print("ALL 通规登记与覆盖编译 TESTS PASS")
+		quit(0)
+	else:
+		print("FAILURES: ", fails)
+		quit(1)

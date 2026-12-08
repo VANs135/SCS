@@ -207,6 +207,16 @@ func load_work(work_id: String, scenario_id: String = "", game_seed: int = 0) ->
 	if not profile.load_work(profile.data_dir):
 		push_error("Work manifest failed to load: " + work_id)
 		return false
+	# 通规值一次编译就冻结：作品只能改登记过且允许 work 层覆盖的键。
+	var overlays: Array = []
+	var work_overlay: Dictionary = profile.rules_overlay()
+	if not work_overlay.is_empty():
+		overlays.append(work_overlay)
+	if not series.compile(overlays):
+		for e in series.errors:
+			push_error("Ruleset overlay rejected: %s %s %s"
+				% [e.get("code", ""), e.get("key", ""), e.get("message", "")])
+		return false
 	var base := profile.data_dir
 	var sid := scenario_id if scenario_id != "" else profile.default_scenario_id
 	var scenario_file := profile.scenario_path(sid)

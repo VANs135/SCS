@@ -1,8 +1,23 @@
 {
  "version": "1.8",
- "zoc_mp_cost": 2,
- "overrun_mp_cost": 2,
- "rounding": "half_up",
+ "note": "条款登记表：每条通规值都带出处与可覆盖层。overridableAt 为空 = 通规固定值，作品不得改。",
+ "values": {
+  "zoc.mpCost": {"value": 2, "rule": "SCS 1.8 §2.1a", "overridableAt": []},
+  "zoc.requiresPrintedAttackAtLeast": {"value": 1, "rule": "SCS 1.8 §2.0a", "overridableAt": []},
+  "zoc.blocksSupply": {"value": true, "rule": "SCS 1.8 §2.1f", "overridableAt": []},
+  "zoc.retreatLossPerHex": {"value": 1, "rule": "SCS 1.8 §2.1d", "overridableAt": []},
+  "zoc.prohibitsOverrunAtStart": {"value": true, "rule": "SCS 1.8 §2.1b", "overridableAt": []},
+  "overrun.mpCost": {"value": 2, "rule": "SCS 1.8 §6.0", "overridableAt": []},
+  "overrun.maxTargetTerrainCost": {"value": 2, "rule": "SCS 1.8 §6.0c", "overridableAt": []},
+  "rounding.mode": {"value": "half_up", "rule": "SCS 1.8 §7.4 标准取整", "overridableAt": []},
+  "combat.retreatLossPerUnfinishedHex": {"value": 1, "rule": "SCS 1.8 §9.0b", "overridableAt": []},
+  "effects.oos.attack": {"value": 0.5, "rule": "SCS 1.8 §12.2（效果由作品规定）", "overridableAt": ["work"]},
+  "effects.oos.defense": {"value": 0.5, "rule": "SCS 1.8 §12.2（效果由作品规定）", "overridableAt": ["work"]},
+  "effects.oos.movement": {"value": 0.5, "rule": "SCS 1.8 §12.2（效果由作品规定）", "overridableAt": ["work"]},
+  "effects.oos.barrage": {"value": false, "rule": "SCS 1.8 §12.2（效果由作品规定）", "overridableAt": ["work"]},
+  "effects.oos.zoc": {"value": false, "rule": "SCS 1.8 §12.2（效果由作品规定）", "overridableAt": ["work"]},
+  "effects.oos.exploit": {"value": false, "rule": "SCS 1.8 §12.2（效果由作品规定）", "overridableAt": ["work"]}
+ },
  "resultKinds": [
   "A",
   "D",
@@ -18,21 +33,5 @@
    "supply",
    "cleanup"
   ]
- },
- "zoc": {
-  "requires_printed_attack_at_least": 1,
-  "blocks_supply": true,
-  "retreat_loss_per_zoc_hex": 1,
-  "overrun_prohibited_if_start_in_zoc": true
- },
- "effects": {
-  "oos": {
-   "attack": 0.5,
-   "defense": 0.5,
-   "movement": 0.5,
-   "barrage": false,
-   "zoc": false,
-   "exploit": false
-  }
  }
 }

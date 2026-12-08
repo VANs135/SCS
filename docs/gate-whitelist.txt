@@ -1,0 +1,4 @@
+# 层界门禁豁免（tools/check-layer-edges.ps1 读取）
+# 一行一个源文件，只能减不能增；未命中的豁免会被当成违规报出来。
+# 每一条都要写清为什么必须留、以及消掉它的办法。
+scripts/core/work_registry.gd

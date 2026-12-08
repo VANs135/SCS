@@ -1,18 +1,30 @@
 class_name SeriesRules
 extends RefCounted
 
-## SCS 1.8 series constants (通规集).
+## SCS 1.8 通规集：条款登记表 + 一次性覆盖编译。
 ##
-## This object is data, not a work profile. It only answers questions that the
-## printed SCS series rules answer for every work: ZOC cost, overrun cost,
-## rounding, the standard phase skeleton and the series ZOC switches.
-## Work-specific values (stacking, TEC, CRT, weather, barrage, air, DG, VP)
-## stay in scripts/works/<work>.
+## 登记表（data/series/scs-1.8.json 的 `values`）是唯一的数值来源：
+## 每条都有 `rule`（通规条款号）与 `overridableAt`（允许覆盖到哪一层，
+## 空数组 = 通规固定值，任何作品都不得改）。
+##
+## 编译口径照 OCS v4.3 的 compiled_ruleset：
+##   1) 层的顺序只能是 series(0) → work(1) → scenario(2)，且必须递增；
+##   2) 覆盖只能落在已登记键上，未登记键必须显式 `add`；
+##   3) 覆盖的 `rule` 必须带该层自己的前缀（作品如 "INS"、"Rostov"）；
+##   4) 编译即冻结，之后只读，没有运行期兜底。
+##
+## 这个对象只答"任何 SCS 作品都相同"的问题。作品的表（CRT、TEC、天气、
+## 炮击、空降…）仍在 scripts/works/<work>。
 
 const DEFAULT_PATH := "res://data/series/scs-1.8.json"
+const LAYER_ORDER := {"series": 0, "work": 1, "scenario": 2}
 
 var data: Dictionary = {}
 var loaded := false
+## 生效值：key -> {value, layer, rule, added}
+var values: Dictionary = {}
+var errors: Array = []
+var frozen := false
 
 
 func load_all(path: String = DEFAULT_PATH) -> bool:
@@ -20,7 +32,9 @@ func load_all(path: String = DEFAULT_PATH) -> bool:
 	loaded = not data.is_empty()
 	if not loaded:
 		push_error("SCS series data missing: " + path)
-	return loaded
+		return false
+	compile([])
+	return true
 
 
 func _read_json(path: String) -> Dictionary:
@@ -35,16 +49,110 @@ func version() -> String:
 	return str(data.get("version", ""))
 
 
+# ---------------------------------------------------------------- 登记表与编译
+
+func registry() -> Dictionary:
+	return data.get("values", {})
+
+
+func has_key(key: String) -> bool:
+	return registry().has(key)
+
+
+## 某条登记项：{value, rule, overridableAt}。
+func entry(key: String) -> Dictionary:
+	return registry().get(key, {})
+
+
+func overridable_at(key: String) -> Array:
+	return entry(key).get("overridableAt", [])
+
+
+## 把作品/剧本覆盖编译进生效值。失败返回 false，errors 里有 {code, key, message}。
+func compile(overlays: Array) -> bool:
+	errors = []
+	values = {}
+	for key: String in registry():
+		var e: Dictionary = registry()[key]
+		var rule := str(e.get("rule", ""))
+		if not rule.begins_with("SCS 1.8"):
+			_fail("series:rule-prefix", key, "通规值缺 SCS 1.8 条款出处")
+			continue
+		values[key] = {"value": e.get("value"), "layer": "series", "rule": rule, "added": false}
+	var previous := "series"
+	for overlay_value: Variant in overlays:
+		if not overlay_value is Dictionary:
+			_fail("ruleset:layer", "", "覆盖层必须是对象")
+			continue
+		var overlay: Dictionary = overlay_value
+		var layer := str(overlay.get("layer", ""))
+		if not LAYER_ORDER.has(layer):
+			_fail("ruleset:layer", layer, "未知的覆盖层")
+			continue
+		if LAYER_ORDER[layer] <= LAYER_ORDER[previous]:
+			_fail("ruleset:layer-order", layer, "覆盖层顺序必须递增")
+			continue
+		previous = layer
+		_apply_overlay(overlay, layer)
+	frozen = true
+	return errors.is_empty()
+
+
+func _apply_overlay(overlay: Dictionary, layer: String) -> void:
+	var prefix := str(overlay.get("rulePrefix", ""))
+	var constants: Dictionary = overlay.get("constants", {})
+	var adding := bool(overlay.get("add", false))
+	for key: String in constants:
+		var e: Variant = constants[key]
+		if not e is Dictionary:
+			_fail("ruleset:value", key, "覆盖项必须是对象")
+			continue
+		var rule := str(e.get("rule", ""))
+		if prefix != "" and not rule.begins_with(prefix):
+			_fail("ruleset:rule-prefix", key, "覆盖的条款出处须带 %s 前缀" % prefix)
+			continue
+		if not values.has(key):
+			if not adding:
+				_fail("ruleset:unknown-key", key, "覆盖了未登记的通规值")
+				continue
+			values[key] = {"value": e.get("value"), "layer": layer, "rule": rule, "added": true}
+			continue
+		if not overridable_at(key).has(layer):
+			_fail("ruleset:not-overridable", key, "%s 层无权覆盖该通规值" % layer)
+			continue
+		values[key] = {"value": e.get("value"), "layer": layer, "rule": rule, "added": false}
+
+
+func _fail(code: String, key: String, message: String) -> void:
+	errors.append({"code": code, "key": key, "message": message})
+
+
+## 生效值（编译后）；未登记返回 fallback。
+func value_of(key: String, fallback = null):
+	if values.has(key):
+		return values[key].get("value")
+	if registry().has(key):
+		return registry()[key].get("value")
+	return fallback
+
+
+## 该值的出处与层；给 UI/调试看，判定不看它。
+func origin(key: String) -> Dictionary:
+	return values.get(key, {})
+
+
+# ---------------------------------------------------------------- 通规读数
+
 func zoc_mp_cost() -> float:
-	return float(data.get("zoc_mp_cost", 0))
+	return float(value_of("zoc.mpCost", 0))
 
 
 func overrun_mp_cost() -> float:
-	return float(data.get("overrun_mp_cost", 0))
+	return float(value_of("overrun.mpCost", 0))
 
 
 func rounding() -> String:
-	return str(data.get("rounding", "half_up"))
+	return str(value_of("rounding.mode", "half_up"))
 
 
 func standard_phases() -> Array:
@@ -52,19 +160,19 @@ func standard_phases() -> Array:
 
 
 func zoc_requires_printed_attack() -> int:
-	return int(data.get("zoc", {}).get("requires_printed_attack_at_least", 1))
+	return int(value_of("zoc.requiresPrintedAttackAtLeast", 1))
 
 
 func zoc_blocks_supply() -> bool:
-	return bool(data.get("zoc", {}).get("blocks_supply", true))
+	return bool(value_of("zoc.blocksSupply", true))
 
 
 func retreat_loss_per_zoc_hex() -> int:
-	return int(data.get("zoc", {}).get("retreat_loss_per_zoc_hex", 1))
+	return int(value_of("zoc.retreatLossPerHex", 1))
 
 
 func overrun_prohibited_from_zoc() -> bool:
-	return bool(data.get("zoc", {}).get("overrun_prohibited_if_start_in_zoc", true))
+	return bool(value_of("zoc.prohibitsOverrunAtStart", true))
 
 
 func result_kinds() -> Array:
@@ -72,7 +180,7 @@ func result_kinds() -> Array:
 
 
 func oos_effect(key: String, fallback = 0.5):
-	return data.get("effects", {}).get("oos", {}).get(key, fallback)
+	return value_of("effects.oos." + key, fallback)
 
 
 func oos_attack_multiplier() -> float:
@@ -99,8 +207,8 @@ func oos_can_exploit() -> bool:
 	return bool(oos_effect("exploit", false))
 
 
-## SCS 7.4 standard rounding. The series file names the mode; unknown modes
-## fall back to half-up rather than silently changing a combat odds column.
+## SCS 7.4 标准取整：0.01–0.49 下取，0.50–0.99 上取。
+## 表名未知时按 half-up，不静默改战斗列。
 func round_ratio(value: float) -> int:
 	match rounding():
 		"floor", "down":

@@ -634,3 +634,9 @@ func division_order() -> Array:
 ## 1.8b 弹药池：作品给池名与显示顺序；core 只做点数记账。空数表示该方没有弹药池。
 func ammo_pools(_side: String) -> Array:
 	return []
+
+
+## 通规条款覆盖层：{layer:"work", id, rulePrefix, constants:{key:{value, rule}}, add?}。
+## 只能覆盖 series 登记表里 overridableAt 含 "work" 的键；默认不改任何通规值。
+func rules_overlay() -> Dictionary:
+	return {}

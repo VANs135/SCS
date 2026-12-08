@@ -180,6 +180,15 @@ func _init() -> void:
 		check("series has no stacking default", series.has("stacking_default"), false)
 		check("series has no DG effects", series.get("effects", {}).has("dg"), false)
 
+	# 条款登记表：值只能住在 values 里，旧扁平键不得回流（否则会出现两份真值）。
+	var values: Variant = series.get("values", null)
+	check("series has values registry", values is Dictionary and not (values as Dictionary).is_empty(), true)
+	check("no legacy zoc_mp_cost", series.has("zoc_mp_cost"), false)
+	check("no legacy overrun_mp_cost", series.has("overrun_mp_cost"), false)
+	check("no legacy rounding", series.has("rounding"), false)
+	check("no legacy zoc block", series.has("zoc"), false)
+	check("no legacy effects block", series.has("effects"), false)
+
 	# 结构层：core 不得直接装载某个作品的模块，也不得写死作品编成名。
 	var core_text := FileAccess.get_file_as_string("res://scripts/core/game_state.gd")
 	var app_text := FileAccess.get_file_as_string("res://scripts/app.gd")
@@ -189,6 +198,7 @@ func _init() -> void:
 	check("core has no INS ammo pools", core_text.contains("AMMO-1ABN"), false)
 	check("app has no INS division names", app_text.contains("1st British Airborne Division"), false)
 	check("base has no ammo pools", base.ammo_pools("allied"), [])
+	check("base overrides no series value", base.rules_overlay(), {})
 	check("base has no airdrop module", base.make_airdrop(null), null)
 	check("base has no bridge module", base.make_bridges(null), null)
 	check("base has no offmap module", base.make_offmap(null), null)
