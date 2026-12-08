@@ -588,6 +588,16 @@ func weather_roll_for(_turn: int) -> Dictionary:
 	return {}
 
 
+## 看攻击方构成才决定得出来的战斗位移（如 INS APP9 note c 的全格桥位移）。
+func combat_shift_for(_state, _attacker_ids: Array, _defender_hx: String) -> int:
+	return 0
+
+
+## 阶段开始钩子：作品在这里取「阶段开始那一刻」的快照（INS 1.8 会师用）。
+func on_phase_begin(_state, _side: String, _phase_id: String) -> void:
+	pass
+
+
 ## ROS 1.6: Entry hexes may not be targeted by Barrages or Air Strikes.
 func entry_hexes_immune() -> bool:
 	return false

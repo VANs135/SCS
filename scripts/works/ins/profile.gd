@@ -200,6 +200,47 @@ func hex_combat_shift(terrain_names: Array, tec: Dictionary) -> int:
 	return best
 
 
+## APP9 note (c)：全格桥的战斗位移只在这里补，地形表那行是 "(c)"（无固定值）。
+##  - 攻方全在全格桥格里打出去：Left 2；
+##  - 与守方同侧（陆邻）的部队合击：Left 1；
+##  - 守方在全格桥格里、攻方都不在桥格且沿路打进去：Right 1。
+func combat_shift_for(state, attacker_ids: Array, defender_hx: String) -> int:
+	var atk_hexes := {}
+	for uid in attacker_ids:
+		atk_hexes[str(state.unit_state[uid].get("hex", ""))] = true
+	if state.is_full_hex_bridge(defender_hx):
+		var all_road := true
+		for hx in atk_hexes:
+			if not _road_between(state, str(hx), defender_hx):
+				all_road = false
+				break
+		return 1 if all_road else 0
+	var from_bridge := 0
+	var from_land := 0
+	for hx in atk_hexes:
+		if state.is_full_hex_bridge(str(hx)):
+			from_bridge += 1
+		elif _land_adjacent(state, str(hx), defender_hx):
+			from_land += 1
+	if from_bridge == 0:
+		return 0
+	return -1 if from_land > 0 else -2
+
+
+func _road_between(state, a: String, b: String) -> bool:
+	return (state.hexes.get(a, {}).get("road_nb", []) as Array).has(b) \
+			or (state.hexes.get(b, {}).get("road_nb", []) as Array).has(a)
+
+
+## 陆邻 = 相邻且格边不是水线/河/渡口（桥也算跨水），即“守方这一岸”。
+func _land_adjacent(state, a: String, b: String) -> bool:
+	if HexGridScript.distance(a, b) != 1:
+		return false
+	var k: String = str(state.edge_kind(a, b)).to_lower()
+	return not k.contains("sea") and not k.contains("river") \
+			and not k.contains("ferry")
+
+
 func hex_barrage_mod(terrain_names: Array, tec: Dictionary) -> int:
 	var best := 0
 	var found := false
@@ -823,6 +864,38 @@ func _german_map(state) -> Dictionary:
 ## Core calls this per unit when a work distinguishes airborne DZ trace from
 ## the XXX Corps road trace. A supplied XXX unit within 3 hexes of an airborne
 ## unit opens the XXX trace to that division (1.8a link-up).
+var _linked_divisions: Dictionary = {}
+
+
+## 1.8：XXX 军突破到某空降师后，该师「as well」改按 XXX 线追溯补给。判定
+## 时点是「任一有补给的 XXX 军单位开始移动阶段时，与该师任一单位相距 ≤3 格」，
+## 成立一次即长期有效（原文 Once … must then begin to follow）。
+func on_phase_begin(state, side: String, phase_id: String) -> void:
+	if side != "allied" or phase_id != "movement":
+		return
+	var xxx := _xxx_corps_map(state)
+	var xxx_hexes: Array = []
+	var airborne: Array = []
+	for uid in state.unit_state:
+		if not state.is_alive(uid) or state.unit_side(uid) != "allied":
+			continue
+		var d: Dictionary = state.unit_def(uid)
+		var hx := str(state.unit_state[uid].get("hex", ""))
+		if not (d.get("capabilities", []) as Array).has("xxx_corps_boundary"):
+			if _is_airborne(d):
+				airborne.append([str(d.get("division", "")), hx])
+			continue
+		if xxx.has(hx):
+			xxx_hexes.append(hx)
+	for xhx in xxx_hexes:
+		for pair in airborne:
+			var div := str(pair[0])
+			if div == "" or _linked_divisions.has(div):
+				continue
+			if HexGridScript.distance(str(xhx), str(pair[1])) <= 3:
+				_linked_divisions[div] = true
+
+
 func unit_in_supply(state, uid: String) -> bool:
 	if not state.unit_state.has(uid) or not state.unit_defs.has(uid):
 		return false
@@ -835,9 +908,10 @@ func unit_in_supply(state, uid: String) -> bool:
 		var own_dzs := _airborne_dzs_for(state.unit_def(uid))
 		if not own_dzs.is_empty() and _airborne_map_for(state, own_dzs).has(hx):
 			return true
-		# No usable DZ (1st Airborne's is German-held) or the DZ trace is cut:
-		# the XXX Corps trace into Arnhem supplies the city's airborne units.
-		return _xxx_corps_map(state).has(hx)
+		# 1.8：只有 XXX 军真的突破到该师（见 on_phase_begin 的快照），
+		# 这个师才「as well」改按 XXX 线追溯；突破之前只能吃自家 DZ/LZ。
+		return _linked_divisions.has(str(state.unit_def(uid).get("division", ""))) \
+				and _xxx_corps_map(state).has(hx)
 	return _xxx_corps_map(state).has(hx)
 
 

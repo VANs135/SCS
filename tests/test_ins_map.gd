@@ -322,14 +322,20 @@ func _run() -> void:
 	check("INS Allied supply is calibrated", st.profile.supply_rules_ready("allied"), true)
 	st.compute_supply("allied")
 	var oos_1abn := 0
+	var oos_other_air := 0
 	var oos_wrong := 0
 	for uid in st.unit_state:
 		if st.unit_side(uid) == "allied" and st.is_oos(uid):
 			if str(st.unit_def(uid).get("division", "")) == "1st British Airborne Division":
 				oos_1abn += 1
+			elif st.profile._is_airborne(st.unit_def(uid)):
+				oos_other_air += 1
 			else:
 				oos_wrong += 1
-	check("only 1st Airborne is cut off at setup", oos_wrong, 0)
+	# 1.8：会师前空降师只能吃自家 DZ/LZ，所以被隔在 DZ 迹线之外的空降单位
+	# 也该断补（5.4 开局是 82nd 那枚 A.22.1，马斯河以北、DZ 迹线被桥断着）。
+	check("no non-airborne allied unit is out of supply at setup", oos_wrong, 0)
+	check("only one extra airborne unit is cut off (82nd at A.22.1)", oos_other_air, 1)
 	check("1st Airborne starts out of supply", oos_1abn > 0, true)
 	check("Polish DZ supply reaches Arnhem", st.profile._airborne_map_for(st, ["A.45.5"]).has("A.49.6"), true)
 	check("XXX Corps starts short of Arnhem", st.profile._xxx_corps_map(st).has("A.49.6"), false)

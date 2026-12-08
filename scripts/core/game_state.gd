@@ -2279,6 +2279,9 @@ func begin_phase() -> void:
 		compute_supply(active_side)
 	elif phase == Phase.DG_REMOVAL or phase == Phase.CLEANUP:
 		cleanup(active_side)
+	# 作品层的「阶段开始」钩子：INS 1.8 的 XXX 军会师判定要在移动到开始那一刻取快照。
+	if profile != null and profile.has_method("on_phase_begin"):
+		profile.on_phase_begin(self, active_side, phase_key())
 	_log("— %s：%s 阶段" % [side_name(active_side), phase_name()])
 	# 空投阶段没活干就跳过：没有空降规则的剧本（5.5–5.8），以及免点数剧本里
 	# 本回合没有批次到场的情况，不逼玩家为一个空阶段点结束。
@@ -3517,6 +3520,9 @@ func roll_combat(target_hx: String, attacker_ids: Array, is_overrun: bool = fals
 	var def := defense_strength(target_hx)
 	var col := attack_column(atk, def)
 	var shift := defender_shift(target_hx)
+	# APP9 note (c) 这类“看攻击方构成”的位移由作品补；作品不管时返回 0。
+	if profile != null and profile.has_method("combat_shift_for"):
+		shift += int(profile.combat_shift_for(self, attacker_ids, target_hx))
 	var index := int(col["index"])
 	var auto := bool(col["auto"])
 	if not auto:

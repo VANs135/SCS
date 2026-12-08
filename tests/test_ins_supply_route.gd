@@ -120,5 +120,47 @@ func _run() -> void:
 		s.bridges.append(b)
 	check("without the prepared marker the far bank is reachable", dist2.has(c), true)
 
+	# ---- 1.8：XXX 军突破前，空降师只能吃自家 DZ/LZ ---------------------
+	var air_uid := ""
+	for uid in s.unit_state:
+		if s.is_alive(uid) and s.unit_side(uid) == "allied" \
+				and s.profile._is_airborne(s.unit_def(uid)) \
+				and str(s.unit_def(uid).get("division", "")) != "":
+			air_uid = str(uid)
+			break
+	check("map has an airborne unit", air_uid != "", true)
+	if air_uid != "":
+		var adiv := str(s.unit_def(air_uid).get("division", ""))
+		var dz_map: Dictionary = s.profile._airborne_map_for(
+			s, s.profile._airborne_dzs_for(s.unit_def(air_uid)))
+		var xxx_map: Dictionary = s.profile._xxx_corps_map(s)
+		var off_dz := ""
+		for hx in xxx_map:
+			if not dz_map.has(str(hx)):
+				off_dz = str(hx)
+				break
+		check("XXX line reaches a hex outside the division's DZ trace", off_dz != "", true)
+		if off_dz != "":
+			var home := str(s.unit_state[air_uid]["hex"])
+			s.unit_state[air_uid]["hex"] = off_dz
+			check("before link-up an airborne unit traces only to DZ/LZ",
+				s.profile.unit_in_supply(s, air_uid), false)
+			var xxx_uid := ""
+			for uid in s.unit_state:
+				if s.is_alive(uid) and s.unit_side(uid) == "allied" \
+						and (s.unit_def(uid).get("capabilities", []) as Array).has("xxx_corps_boundary"):
+					xxx_uid = str(uid)
+					break
+			if xxx_uid != "":
+				var xxx_home := str(s.unit_state[xxx_uid]["hex"])
+				s.unit_state[xxx_uid]["hex"] = off_dz
+				s.profile.on_phase_begin(s, "allied", "movement")
+				check("link-up recorded at movement phase start",
+					s.profile._linked_divisions.has(adiv), true)
+				check("after link-up the division traces along the XXX line",
+					s.profile.unit_in_supply(s, air_uid), true)
+				s.unit_state[xxx_uid]["hex"] = xxx_home
+			s.unit_state[air_uid]["hex"] = home
+
 	print("FAILS=", fails)
 	quit(1 if fails > 0 else 0)
