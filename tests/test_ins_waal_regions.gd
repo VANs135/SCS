@@ -39,7 +39,7 @@ func _run() -> void:
 	var north_maas: Array = data.get("north_of_maas", [])
 	var north_waal: Array = data.get("north_of_waal", [])
 	check("north of Maas hex count", north_maas.size(), 4034)
-	check("north of Waal hex count", north_waal.size(), 2249)
+	check("north of Waal hex count", north_waal.size(), 2247)
 	check("endpoints recorded", data.get("endpoints", {}).get("waal", []), ["A.12.35", "B.39.0"])
 	check("rhine course recorded", data.get("rhine_course", []), ["A.24.35", "B.38.18"])
 
@@ -79,16 +79,33 @@ func _run() -> void:
 	check("A.13.35 is water (Waal mouth)", p.hex_north_of_waal("A.13.35"), false)
 	check("river hex is not north of Waal", p.hex_north_of_waal("D.50.1"), false)
 
-	# ---------------- 全格桥格：两河都算北岸（拥有者裁决） ----------------
-	for hx in ["A.44.11", "A.48.5", "A.49.7", "B.22.34", "B.23.33", "C.60.5", "C.61.17"]:
-		check("%s bridge hex north of Maas" % hx, p.hex_north_of_maas(hx), true)
-		check("%s bridge hex north of Waal" % hx, p.hex_north_of_waal(hx), true)
+	# ---------------- 全格桥格：只算它所跨那条河的北岸（拥有者裁决） ----------------
+	# 马斯河桥：以北马斯河、仍以瓦尔河以南
+	for hx in ["C.60.5", "C.61.17"]:
+		check("%s Maas bridge north of Maas" % hx, p.hex_north_of_maas(hx), true)
+		check("%s Maas bridge south of Waal" % hx, p.hex_north_of_waal(hx), false)
+	# 瓦尔河桥：瓦尔河以北
+	for hx in ["B.22.34", "B.23.33"]:
+		check("%s Waal bridge north of Waal" % hx, p.hex_north_of_waal(hx), true)
+	# 莱茵河桥（Arnhem）：不跨前两条河，按位置判，两河以北
+	for hx in ["A.44.11", "A.48.5", "A.49.7"]:
+		check("%s Rhine bridge north of Maas" % hx, p.hex_north_of_maas(hx), true)
+		check("%s Rhine bridge north of Waal" % hx, p.hex_north_of_waal(hx), true)
+	check("bridge_rivers recorded", data.get("bridge_rivers", {}).get("C.60.5", ""), "maas")
 
 	# ---------------- 1.11 空袭分岸 ----------------
 	check("allied strike allowed south of Waal", p.air_strike_allowed("allied", "A.8.16"), true)
 	check("allied strike refused north of Waal", p.air_strike_allowed("allied", "A.32.11"), false)
 	check("german strike allowed north of Waal", p.air_strike_allowed("german", "A.32.11"), true)
 	check("german strike refused south of Waal", p.air_strike_allowed("german", "A.8.16"), false)
+
+	# 1.11 + 桥格裁决：马斯河桥在瓦尔河以南 → 盟军可炸、德军不可；奈梅亨桥在瓦尔河上算北岸 → 反之
+	check("allied strike allowed on Grave bridge", p.air_strike_allowed("allied", "C.60.5"), true)
+	check("german strike refused on Grave bridge", p.air_strike_allowed("german", "C.60.5"), false)
+	check("allied strike allowed on Ravenstein bridge", p.air_strike_allowed("allied", "C.61.17"), true)
+	check("german strike refused on Ravenstein bridge", p.air_strike_allowed("german", "C.61.17"), false)
+	check("allied strike refused on Nijmegen bridge", p.air_strike_allowed("allied", "B.22.34"), false)
+	check("german strike allowed on Nijmegen bridge", p.air_strike_allowed("german", "B.22.34"), true)
 
 	# 水面格不算北岸：盟军按「南岸」放行、德军按「北岸」拒绝（水面本来也放不了算子）
 	check("water hex reads as south bank for allied", p.air_strike_allowed("allied", "A.13.35"), true)

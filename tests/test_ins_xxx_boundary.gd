@@ -67,7 +67,8 @@ func _run() -> void:
 			not_in_corridor += 1
 	check("every marked hex is inside the corridor", not_in_corridor, 0)
 
-	# 走廊与马斯河北不重叠，界内 = 2038 + 4034（多出的 7 个是全格桥格，按拥有者裁决算北岸）
+	# 走廊与马斯河北不重叠，界内 = 2038 + 4034（多出的 7 个全格桥格各自按所跨河判岸，
+	# 7 座都落在马斯河北岸，其中 5 座不跨马斯河是靠位置判北）
 	var overlap := 0
 	for hx in corridor:
 		if s.profile.hex_north_of_maas(str(hx)):

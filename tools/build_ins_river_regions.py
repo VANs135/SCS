@@ -20,7 +20,9 @@ River runs (hexes where each river crosses the edge of a map sheet):
 at the far -x side), so `cross < 0` means "north of that river".
 
 Output: data/works/ins/river_regions.json (only the north bank of each river;
-every other hex, water included, reads as the south bank).
+every other hex, water included, reads as the south bank). Printed full-hex
+bridges are north of the river they span; for the other rivers they follow
+their own position against that river's course line.
 """
 
 from __future__ import annotations
@@ -103,15 +105,49 @@ def main() -> None:
                         if bank["waal"][i] == "north" for hx in r)
 
     # Printed full-hex bridges sit inside the water band, so the water filter drops
-    # them from every bank set. Rule them north of every river instead of leaving
-    # them unclassified (owner ruling, 2026-12-08).
-    banked = [north_maas, north_waal]
-    for hx, h in hexes.items():
-        if hx in water and "full hex bridge" in " ".join(h.get("terrains") or []).lower():
-            for lst in banked:
-                if hx not in lst:
-                    lst.append(hx)
-    for lst in banked:
+    # them from every bank set. Owner ruling (2026-12-08): a bridge hex counts as
+    # the NORTH bank of the river it actually spans, and for the other rivers it
+    # follows its own position relative to their course lines. So a Maas bridge is
+    # north of the Maas but stays south of the Waal, and Arnhem's Rhine bridges
+    # stay north of both (they are north of the Waal by position, not by span).
+    bridge_hexes = [hx for hx, h in hexes.items()
+                    if hx in water and "full hex bridge" in " ".join(h.get("terrains") or []).lower()]
+    bridge_river: dict = {}
+    for hx in bridge_hexes:
+        h = hexes[hx]
+        dists = {}
+        for name, (start, end) in RIVER_RUNS.items():
+            a, b = hexes[start], hexes[end]
+            dx, dy = b["cx"] - a["cx"], b["cy"] - a["cy"]
+            span = dx * dx + dy * dy
+            t = ((h["cx"] - a["cx"]) * dx + (h["cy"] - a["cy"]) * dy) / span if span else 0.0
+            t = max(0.0, min(1.0, t))
+            qx, qy = a["cx"] + t * dx, a["cy"] + t * dy
+            dists[name] = ((h["cx"] - qx) ** 2 + (h["cy"] - qy) ** 2) ** 0.5
+        near = min(dists, key=dists.get)
+        second = sorted(dists.values())[1]
+        # A bridge five hexes away from any run means the runs no longer describe
+        # this stretch of map; fail loudly instead of guessing a bank.
+        if near != 0.0 and dists[near] > 0.8 * second:
+            raise SystemExit("bridge %s too far from a unique river: %s" % (hx, dists))
+        bridge_river[hx] = near
+
+    banks = {"maas": north_maas, "waal": north_waal}
+    for hx in bridge_hexes:
+        h = hexes[hx]
+        crossed = bridge_river[hx]
+        for name, (start, end) in RIVER_RUNS.items():
+            if name not in banks:
+                continue
+            if name == crossed:
+                north = True
+            else:
+                a, b = hexes[start], hexes[end]
+                cross = (b["cx"] - a["cx"]) * (h["cy"] - a["cy"]) - (b["cy"] - a["cy"]) * (h["cx"] - a["cx"])
+                north = cross < 0
+            if north and hx not in banks[name]:
+                banks[name].append(hx)
+    for lst in banks.values():
         lst.sort()
 
     payload = {
@@ -121,12 +157,16 @@ def main() -> None:
         "endpoints": {k: list(v) for k, v in RIVER_RUNS.items()},
         "method": ("map.json 中带 >=2 条 sea_line 边的格判为水面，其余按六向邻接分块得陆区；"
                    "以端点连线判每片陆区落在河的哪一侧，整区归属。"
-                   "水格默认两边都不属，但印制的全格桥格一律算北岸。"),
+                   "水格默认两边都不属；印制的全格桥格按『它实际所跨那条河的北岸』归岸，"
+                   "对其余河仍按格心相对河线的位置判。"),
         "note": ("北=拼接全图 +x 方向（Entry Area A 在南缘 = -x）。north_of_waal 为瓦尔河以北，"
                  "north_of_maas 为马斯河以北（INS-2.2 的『北岸全算界内』）。水面格两边都不属，"
-                 "全格桥格算北岸。下莱茵河走向（A.24.35→B.38.18 与瓦尔河汇合）只记录在 "
+                 "全格桥格只算它所跨那条河的北岸（马斯河桥 C.60.5/C.61.17、瓦尔河桥 "
+                 "B.22.34/B.23.33、莱茵河桥 A.44.11/A.48.5/A.49.7）。下莱茵河走向"
+                 "（A.24.35→B.38.18 与瓦尔河汇合）只记录在 "
                  "`rhine_course`：该河横穿单一陆区、跨图幅弦线不可靠，故不生成河岸集合；"
                  "APP9(c) 判岸按格边（river/sea_line/bridge）逐对判，已精确。"),
+        "bridge_rivers": bridge_river,
         "rhine_course": list(RIVER_RUNS["rhine"]),
         "region_count": len(regions),
         "north_of_maas": north_maas,
