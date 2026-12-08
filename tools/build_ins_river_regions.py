@@ -38,6 +38,8 @@ DIRS = ["N", "NE", "SE", "S", "SW", "NW"]
 RIVER_RUNS = {
     "maas": ("C.51.35", "D.50.1"),
     "waal": ("A.12.35", "B.39.0"),
+    # Nederrijn / Lower Rhine: runs A.24.35 -> B.38.18, where it joins the Waal.
+    "rhine": ("A.24.35", "B.38.18"),
 }
 
 
@@ -100,15 +102,32 @@ def main() -> None:
     north_waal = sorted(hx for i, r in enumerate(regions)
                         if bank["waal"][i] == "north" for hx in r)
 
+    # Printed full-hex bridges sit inside the water band, so the water filter drops
+    # them from every bank set. Rule them north of every river instead of leaving
+    # them unclassified (owner ruling, 2026-12-08).
+    banked = [north_maas, north_waal]
+    for hx, h in hexes.items():
+        if hx in water and "full hex bridge" in " ".join(h.get("terrains") or []).lower():
+            for lst in banked:
+                if hx not in lst:
+                    lst.append(hx)
+    for lst in banked:
+        lst.sort()
+
     payload = {
         "schemaVersion": 1,
         "workId": "it-never-snows",
-        "derived": "2026-12-07",
+        "derived": "2026-12-08",
         "endpoints": {k: list(v) for k, v in RIVER_RUNS.items()},
         "method": ("map.json 中带 >=2 条 sea_line 边的格判为水面，其余按六向邻接分块得陆区；"
-                   "以端点连线判每片陆区落在河的哪一侧，整区归属（无陆区横跨河道）。"),
+                   "以端点连线判每片陆区落在河的哪一侧，整区归属。"
+                   "水格默认两边都不属，但印制的全格桥格一律算北岸。"),
         "note": ("北=拼接全图 +x 方向（Entry Area A 在南缘 = -x）。north_of_waal 为瓦尔河以北，"
-                 "north_of_maas 为马斯河以北（INS-2.2 的『北岸全算界内』）。水面格两边都不属。"),
+                 "north_of_maas 为马斯河以北（INS-2.2 的『北岸全算界内』）。水面格两边都不属，"
+                 "全格桥格算北岸。下莱茵河走向（A.24.35→B.38.18 与瓦尔河汇合）只记录在 "
+                 "`rhine_course`：该河横穿单一陆区、跨图幅弦线不可靠，故不生成河岸集合；"
+                 "APP9(c) 判岸按格边（river/sea_line/bridge）逐对判，已精确。"),
+        "rhine_course": list(RIVER_RUNS["rhine"]),
         "region_count": len(regions),
         "north_of_maas": north_maas,
         "north_of_waal": north_waal,

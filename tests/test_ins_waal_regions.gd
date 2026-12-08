@@ -38,9 +38,10 @@ func _run() -> void:
 	check("river_regions parses", data is Dictionary, true)
 	var north_maas: Array = data.get("north_of_maas", [])
 	var north_waal: Array = data.get("north_of_waal", [])
-	check("north of Maas hex count", north_maas.size(), 4027)
-	check("north of Waal hex count", north_waal.size(), 2242)
+	check("north of Maas hex count", north_maas.size(), 4034)
+	check("north of Waal hex count", north_waal.size(), 2249)
 	check("endpoints recorded", data.get("endpoints", {}).get("waal", []), ["A.12.35", "B.39.0"])
+	check("rhine course recorded", data.get("rhine_course", []), ["A.24.35", "B.38.18"])
 
 	# 瓦尔河以北是马斯河以北的子集（瓦尔河在马斯河更北）
 	var maas_set := {}
@@ -77,6 +78,11 @@ func _run() -> void:
 	check("D.50.1 is water (Maas mouth)", p.hex_north_of_maas("D.50.1"), false)
 	check("A.13.35 is water (Waal mouth)", p.hex_north_of_waal("A.13.35"), false)
 	check("river hex is not north of Waal", p.hex_north_of_waal("D.50.1"), false)
+
+	# ---------------- 全格桥格：两河都算北岸（拥有者裁决） ----------------
+	for hx in ["A.44.11", "A.48.5", "A.49.7", "B.22.34", "B.23.33", "C.60.5", "C.61.17"]:
+		check("%s bridge hex north of Maas" % hx, p.hex_north_of_maas(hx), true)
+		check("%s bridge hex north of Waal" % hx, p.hex_north_of_waal(hx), true)
 
 	# ---------------- 1.11 空袭分岸 ----------------
 	check("allied strike allowed south of Waal", p.air_strike_allowed("allied", "A.8.16"), true)

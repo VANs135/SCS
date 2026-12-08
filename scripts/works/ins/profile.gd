@@ -403,7 +403,9 @@ func air_strike_limit(side: String, _weather_name: String) -> int:
 
 ## INS-1.11 / INS-2.2: which bank of the Maas and the Waal a hex sits on.
 ## `river_regions.json` only lists the hexes on the north bank of each river, so
-## every other hex (water included) reads as the south bank.
+## every other hex (water included) reads as the south bank. Printed full-hex
+## bridges are listed as north of both rivers (owner ruling), since they sit in
+## the water band and would otherwise belong to neither bank.
 func _ensure_river_regions() -> void:
 	if _river_loaded:
 		return
