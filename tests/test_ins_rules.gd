@@ -34,10 +34,6 @@ func _init() -> void:
 	var r := InsRules.new()
 	check("rules load", r.load_all(), true)
 	check("clause count >= 50", r.clause_count() >= 50, true)
-	check("scenario 5.x excluded", r.clause("INS-5.1").is_empty(), true)
-	check("1.5 text", r.rule_text("INS-1.5").contains("four units"), true)
-	check("1.17 text", r.rule_text("INS-1.17").contains("2 MPs"), true)
-	check("errata for 1.11", r.errata_for("INS-1.11").size(), 1)
 
 	check("allied phase count", r.phase_order("allied").size(), 9)
 	check("german phase count", r.phase_order("german").size(), 8)
@@ -45,16 +41,16 @@ func _init() -> void:
 
 	check("stacking default", r.stacking_limit(), 4)
 	check("full hex bridge", r.stacking_limit_for({"full_hex_bridge": true}, "allied"), 1)
-	check("entry area A exempt", r.stacking_limit_for({"entry_area_a": true}, "allied"), 999)
-	check("emplaced bridge does not stack", r.counts_for_stacking({"bridging": true}, true), false)
+	check("entry area A exempt", r.stacking_limit_for({"entry_areas": ["A"]}, "allied"), 999)
+	check("entry area B not exempt", r.stacking_limit_for({"entry_areas": ["B"]}, "allied"), 4)
 
 	check("exploit overrun only", r.overrun_requires_exploit(), true)
-	check("overrun cost", r.overrun_cost_mp(), 2)
 	check("overrun ignores terrain", r.overrun_ignores_target_terrain_cost(), true)
+	check("overrun cost is series value", r.has_method("overrun_cost_mp"), false)
 	check("overrun from overstack", r.overrun_from_overstack_allowed(), false)
 
 	check("DG attack", r.dg_effect("attack"), 0.5)
-	check("DG engineering", r.dg_effect("engineering"), false)
+	# 1.7 的“DG 不能执行工兵作业”由 emplace_ok 拦，不再单独存一份 dg.engineering 值。
 	# 1.8a 断补口径只在 rules_overlay() 一处，由下面的 ins_gs 断言核对。
 
 	check("barrage declaration", r.barrage_declaration_required(), true)
@@ -86,18 +82,11 @@ func _init() -> void:
 	check("drop EZOC extra", r.air_drop_loss(0, 1, true)["step_losses"], 1)
 	check("drop enemy destroyed", r.air_drop_loss(0, 1, false, false, true)["destroyed"], true)
 
-	check("road march max", r.road_march_max_hexes(true), 12)
-	check("road march qualified", r.road_march_qualifies({"movement": 6}, true, 4, false)["ok"], true)
-	check("road march stacked", r.road_march_qualifies({"movement": 6}, true, 4, true)["ok"], false)
-	check("road march MA Na", r.road_march_qualifies({"movement": "Na"}, true, 4, false)["ok"], false)
 	check("ferry capacity", r.ferry_capacity_per_turn(), 4)
-	check("bridge 4 succeeds", r.engineer_bridge_success(4), true)
-	check("bridge 3 fails", r.engineer_bridge_success(3), false)
+	check("bridge rolls", r.bridge_build_rolls(), [4, 5, 6])
 
-	check("German supply areas", r.supply_source_areas("axis"), ["west", "north", "east"])
 	check("XXX Corps trace", r.xxx_corps_max_hexes_to_road(), 5)
 	check("reinforcement shift", r.reinforcement_shift_limit(), 3)
-	check("victory fallback", r.victory_condition()["otherwise"], "german")
 
 	var p := InsProfile.new()
 	check("profile work id", p.work_id, "it-never-snows")
@@ -107,7 +96,7 @@ func _init() -> void:
 	check("profile air german", p.air_strike_rating("german"), 2)
 	check("profile no spotter", p.air_strike_requires_spotter("allied"), false)
 	check("profile overrun exploit", p.overrun_requires_exploit(), true)
-	check("profile overrun cost", p.overrun_cost_mp(), 2)
+	check("profile has no overrun cost override", p.overrun_cost_mp(), -1.0)
 	check("profile supply pending without areas", p.supply_sources({}, "german"), [])
 	check("profile German supply gate closed without areas", p.supply_rules_ready("german"), false)
 	check("registry lists INS", WorkRegistry.ids().has("it-never-snows"), true)
@@ -145,6 +134,13 @@ func _init() -> void:
 	check("ins state loads", ins_gs.load_work("it-never-snows"), true)
 	check("map city hex asks alternate", ins_gs.alternate_result("E_Bot.22.15"), true)
 	check("map clear hex does not", ins_gs.alternate_result("E_Top.1.35"), false)
+	check("INS overrun cost comes from series", ins_gs.overrun_cost(), 2.0)
+	check("INS Polder overrun halves attackers",
+		ins_gs.profile.overrun_attack_multiplier(["Polder"], ins_gs.tec), 0.5)
+	check("INS Clear overrun is not halved",
+		ins_gs.profile.overrun_attack_multiplier(["Clear"], ins_gs.tec), 1.0)
+	check("INS full hex bridge is a terrain name",
+		ins_gs.profile.is_full_hex_bridge_hex("A.48.5", ins_gs.hexes["A.48.5"]), true)
 	check("INS skips combat-time overstack", ins_gs.profile.checks_overstack_at_combat(), false)
 	check("SCS base skips combat-time overstack", WorkProfile.new().checks_overstack_at_combat(), false)
 	check("Rostov checks any combat instant", WorkRegistry.create("rostov-41").checks_overstack_at_combat(), true)

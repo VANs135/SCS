@@ -153,6 +153,12 @@ func stacking_limit_for(hex_features: Dictionary, side: String) -> int:
 	return rules.stacking_limit_for(hex_features, side) if rules != null else stacking_limit()
 
 
+## INS 1.13：印在图上的“Full Hex Bridge”地形格（Arnhem 浮桥建成前不算，
+## 见 is_full_hex_bridge 的浮桥分支）。内核不认这个地形名。
+func is_full_hex_bridge_hex(_hx: String, hex_data: Dictionary) -> bool:
+	return (hex_data.get("terrains", []) as Array).has("Full Hex Bridge")
+
+
 func exploitation_allowed(_weather_name: String) -> bool:
 	return true
 
@@ -280,8 +286,13 @@ func overrun_state(terrain: String, tec: Dictionary) -> int:
 
 
 ## INS APP9 note f: Polder is overrun-capable but the attacker is halved.
-func overrun_attacker_half(terrain: String, tec: Dictionary) -> bool:
-	return InsTables.attacker_half(terrain, tec)
+## 目标格任一张地形表标了 attacker_half，这一掷的攻方战力就乘 0.5；
+## 位移仍由 TEC 的 shift（Left 1）走 defender_shift，两者叠加。
+func overrun_attack_multiplier(terrain_names: Array, tec: Dictionary) -> float:
+	for t in terrain_names:
+		if InsTables.attacker_half(str(t), tec):
+			return 0.5
+	return 1.0
 
 
 ## INS TEC: River +2 MP (+1 with DUKW); Sea Line is prohibited without a
@@ -1532,12 +1543,12 @@ func overrun_ignores_target_terrain_cost() -> bool:
 	return rules.overrun_ignores_target_terrain_cost() if rules != null else true
 
 
-func overrun_cost_mp() -> float:
-	return rules.overrun_cost_mp() if rules != null else 2.0
+## INS 1.17 让突袭“2MP 全包、不看目标格地形”，所以本作关掉 6.0c 的 2MP 上限。
+const OVERRUN_NO_TERRAIN_CAP := 999.0
 
 
 func overrun_max_target_terrain_mp() -> float:
-	return 999.0
+	return OVERRUN_NO_TERRAIN_CAP
 
 
 func overrun_allowed_in_weather(_weather_name: String) -> bool:
@@ -1577,7 +1588,7 @@ func has_engineer_ferries() -> bool:
 
 ## INS 1.15c：桥接单位掷 4-6 成桥（1-3 下个移动阶段再试）。
 func bridge_build_rolls() -> Array:
-	return rules.profile_data.get("engineers", {}).get("bridgeSuccessRolls", [4, 6])
+	return rules.bridge_build_rolls() if rules != null else []
 
 
 ## INS-1.5: overstack at end of movement is destroyed; after a retreat it is DG.

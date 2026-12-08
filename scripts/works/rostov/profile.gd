@@ -597,8 +597,9 @@ func is_soviet_supply_edge(col: int, row: int) -> bool:
 	return (col >= 61 and row <= 20) or (row <= 2 and col >= 40)
 
 
+## ROS 没有改写 6.0c 的 2MP 上限：-1 = 读通规集，不在作品层抄第二个 2.0。
 func overrun_max_target_terrain_mp() -> float:
-	return 2.0
+	return -1.0
 
 
 func overrun_allowed_in_weather(weather_name: String) -> bool:

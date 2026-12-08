@@ -135,6 +135,11 @@ func _init() -> void:
 			continue
 		if s4.effective_ma(uid) < 2.0:
 			continue
+		# 6.0：同格整叠在开始时就已堆叠；本段还要再塞一个同伴，发起格必须还有空位，
+		# 否则加进去就是超堆叠（4.0 另有惩罚）。
+		if s4.stack_count(str(s4.unit_state[uid]["hex"]), "soviet") \
+				>= s4._stack_limit_at(str(s4.unit_state[uid]["hex"]), "soviet"):
+			continue
 		s4.unit_state[uid]["start_in_ezoc"] = false
 		for nb in HexGrid.neighbors(str(s4.unit_state[uid]["hex"])):
 			if not s4.hexes.has(nb) or s4.hex_units(nb).size() != 1:
@@ -143,12 +148,39 @@ func _init() -> void:
 				continue
 			if s4.terrain_mp_for(uid, nb) > 2.0:
 				continue
+			# 目标格若在别的敌人 ZOC 里，6.0 还要再付进入 ZOC 的 2MP；
+			# 本段只验 6.0b 的“只出一个攻击单位”，挑个不在 EZOC 的目标。
+			if s4.is_enemy_zoc(nb, "soviet"):
+				continue
 			atk = str(uid)
 			tgt = str(nb)
 			break
 		if atk != "":
 			break
 	check("6.0b found a lone defender", atk != "", true)
+	# SCS 6.0：突袭成本＝地形 + 进入 EZOC（若有）+ 2MP，6.0c 只封顶地形那一段。
+	var zoc_pair := ["", ""]
+	for uid in s4.unit_state:
+		if s4.unit_side(uid) != "soviet" or not s4.is_alive(uid) or s4.is_artillery(uid):
+			continue
+		for nb in HexGrid.neighbors(str(s4.unit_state[uid]["hex"])):
+			if not s4.hexes.has(nb) or s4.hex_units(nb).is_empty():
+				continue
+			if s4.unit_side(str(s4.hex_units(nb)[0])) == "soviet":
+				continue
+			if s4.is_enemy_zoc(nb, "soviet"):
+				zoc_pair = [str(uid), str(nb)]
+				break
+		if zoc_pair[0] != "":
+			break
+	if zoc_pair[0] != "":
+		var c := s4.overrun_entry_cost(zoc_pair[0], zoc_pair[1])
+		var no_zoc := s4.terrain_mp_for(zoc_pair[0], zoc_pair[1]) \
+			+ s4.edge_cost(str(s4.unit_state[zoc_pair[0]]["hex"]), zoc_pair[1], \
+				s4.unit_def(zoc_pair[0]), zoc_pair[0])
+		check("6.0 overrun cost adds entering EZOC", c - no_zoc, 2.0)
+	else:
+		print("SKIP no EZOC target for 6.0 cost check")
 	if atk == "":
 		quit(1)
 		return

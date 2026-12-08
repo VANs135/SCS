@@ -13,11 +13,10 @@ extends RefCounted
 const RULES_PATH := "res://data/works/ins/rules.json"
 const PROFILE_PATH := "res://data/works/ins/profile.json"
 
-var clauses: Dictionary = {}       # id -> clause
-var errata: Array = []
+## 条款原文只留在 data/works/ins/rules.json；这里只拿它核对“规则数据加载完整”，
+## 不再提供 clause/rule_text/errata 查询入口（规则看文档，程序内不查询）。
+var clauses: Dictionary = {}
 var profile_data: Dictionary = {}
-
-var _errata_by_clause: Dictionary = {}
 
 
 func load_all() -> bool:
@@ -31,16 +30,6 @@ func load_all() -> bool:
 	for raw in rules.get("clauses", []):
 		if raw is Dictionary:
 			clauses[str(raw.get("id", ""))] = raw
-	errata = rules.get("errata", [])
-	_errata_by_clause.clear()
-	for item in errata:
-		if not item is Dictionary:
-			continue
-		for cid in item.get("affected_clause_ids", []):
-			var key := str(cid)
-			if not _errata_by_clause.has(key):
-				_errata_by_clause[key] = []
-			_errata_by_clause[key].append(item)
 	return not clauses.is_empty()
 
 
@@ -52,20 +41,8 @@ func _read_json(path: String) -> Dictionary:
 	return parsed if parsed is Dictionary else {}
 
 
-func clause(id: String) -> Dictionary:
-	return clauses.get(id, {})
-
-
-func rule_text(id: String) -> String:
-	return str(clause(id).get("text", ""))
-
-
 func clause_count() -> int:
 	return clauses.size()
-
-
-func errata_for(id: String) -> Array:
-	return _errata_by_clause.get(id, [])
 
 
 func phase_order(side: String) -> Array:
@@ -81,16 +58,10 @@ func stacking_limit() -> int:
 func stacking_limit_for(hex_features: Dictionary = {}, side: String = "") -> int:
 	if bool(hex_features.get("full_hex_bridge", false)):
 		return int(profile_data.get("stacking", {}).get("fullHexBridge", 1))
-	if side == "allied" and bool(hex_features.get("entry_area_a", false)):
+	if side == "allied" and (hex_features.get("entry_areas", []) as Array).has("A"):
 		if bool(profile_data.get("stacking", {}).get("entryAreaAExempt", true)):
 			return 999
 	return stacking_limit()
-
-
-func counts_for_stacking(unit: Dictionary, emplaced: bool = false) -> bool:
-	if emplaced and bool(unit.get("bridging", false)):
-		return not bool(profile_data.get("stacking", {}).get("emplacedBridgingExempt", true))
-	return true
 
 
 func overstack_at_end_of_phase() -> String:
@@ -106,24 +77,12 @@ func overrun_requires_exploit() -> bool:
 	return bool(profile_data.get("overrun", {}).get("requiresExploitCapable", true))
 
 
-func overrun_cost_mp() -> float:
-	return float(profile_data.get("overrun", {}).get("costMp", 2))
-
-
 func overrun_ignores_target_terrain_cost() -> bool:
 	return bool(profile_data.get("overrun", {}).get("ignoreTargetTerrainCost", true))
 
 
 func overrun_from_overstack_allowed() -> bool:
 	return bool(profile_data.get("stacking", {}).get("overrunFromOverstack", false))
-
-
-func overrun_max_per_stack_per_phase() -> int:
-	return int(profile_data.get("overrun", {}).get("maxPerStackPerPhase", 1))
-
-
-func overrun_max_per_target_per_phase() -> int:
-	return int(profile_data.get("overrun", {}).get("maxPerTargetPerPhase", 1))
 
 
 # ---------------------------------------------------------------- 1.7 DG
@@ -248,70 +207,20 @@ func air_drop_loss(terrain_level: int, roll: int, in_ezoc: bool = false,
 	return {"destroyed": false, "step_losses": losses, "reason": ""}
 
 
-func road_march_max_hexes(air_dropped: bool) -> int:
-	if air_dropped:
-		return int(profile_data.get("airDrop", {}).get("roadMarchMaxHexes", 12))
-	return 999
-
-
-# ---------------------------------------------------------------- 1.12 road march
-func road_march_qualifies(unit: Dictionary, hex_has_road: bool, distance_to_enemy: int,
-		stacked: bool, in_entry_area: bool = false) -> Dictionary:
-	var reasons: Array = []
-	if not hex_has_road:
-		reasons.append("no_road")
-	if bool(unit.get("dg", false)):
-		reasons.append("dg")
-	if bool(unit.get("oos", false)):
-		reasons.append("oos")
-	var ma = unit.get("movement", 0)
-	if bool(unit.get("movement_na", false)) \
-			or (typeof(ma) == TYPE_STRING and str(ma).to_lower() == "na"):
-		reasons.append("ma_na")
-	if stacked and not in_entry_area:
-		reasons.append("stacked")
-	if distance_to_enemy <= int(profile_data.get("roadMarch", {}).get("minEnemyDistanceHexes", 3)):
-		reasons.append("too_close_to_enemy")
-	return {"ok": reasons.is_empty(), "reasons": reasons}
-
-
 # ---------------------------------------------------------------- 1.13-1.16 engineers
 func ferry_capacity_per_turn() -> int:
 	return int(profile_data.get("engineers", {}).get("ferryCapacityPerTurn", 4))
 
 
-func engineer_bridge_success(roll: int) -> bool:
-	var success = profile_data.get("engineers", {}).get("bridgeSuccessRolls", [4, 5, 6])
-	if not success is Array:
-		return false
-	for value in success:
-		if int(value) == roll:
-			return true
-	return false
-
-
-func engineer_must_be_emplaced() -> bool:
-	return bool(profile_data.get("engineers", {}).get("mustBeginMovementPhaseAdjacent", true))
+## 1.15c：桥接单位成桥的点数区间（bridge.gd 只按首尾判区间）。
+func bridge_build_rolls() -> Array:
+	var rolls = profile_data.get("engineers", {}).get("bridgeSuccessRolls", [])
+	return rolls.duplicate() if rolls is Array else []
 
 
 # ---------------------------------------------------------------- 1.8 supply / 4.0 victory
-func supply_source_areas(side: String) -> Array:
-	if side == "axis" or side == "german":
-		var areas = profile_data.get("supply", {}).get("germanAreas", [])
-		return areas.duplicate() if areas is Array else []
-	return []
-
-
 func xxx_corps_max_hexes_to_road() -> int:
 	return int(profile_data.get("supply", {}).get("xxxCorpsMaxHexesToRoad", 5))
-
-
-func airborne_can_use_ferry() -> bool:
-	return bool(profile_data.get("supply", {}).get("airborneCanUseFerry", true))
-
-
-func victory_condition() -> Dictionary:
-	return profile_data.get("victory", {}).duplicate()
 
 
 func reinforcement_shift_limit() -> int:

@@ -210,6 +210,10 @@ func load_work(work_id: String, scenario_id: String = "", game_seed: int = 0) ->
 	if not profile.load_work(profile.data_dir):
 		push_error("Work manifest failed to load: " + work_id)
 		return false
+	# SCS 4.0 的堆叠上限是作品印值；0 是基类哨兵，不是可玩值。
+	if profile.stacking_limit() <= 0:
+		push_error("Work declares no stacking limit: " + work_id)
+		return false
 	# 通规值一次编译就冻结：作品只能改登记过且允许 work 层覆盖的键。
 	var overlays: Array = []
 	var work_overlay: Dictionary = profile.rules_overlay()
@@ -488,7 +492,11 @@ func is_full_hex_bridge(hx: String) -> bool:
 		var spans: Array = w.get("spans", [])
 		if spans.size() == 2 and str(spans[0][0]) == hx and str(spans[1][0]) == hx:
 			return true
-	return (hexes.get(hx, {}).get("terrains", []) as Array).has("Full Hex Bridge")
+	# INS 1.13 这类“印在图上的全格桥”是作品地形名；内核只认工兵架成的桥，
+	# 地形名由作品通过 is_full_hex_bridge_hex(hx, 格数据) 回答。
+	if profile != null:
+		return profile.is_full_hex_bridge_hex(hx, hexes.get(hx, {}))
+	return false
 
 
 ## 1.13：Enclosed＝被海线全围且格内没有（已建成的）桥。
@@ -514,17 +522,23 @@ func _stack_limit_at(hx: String, side: String = "") -> int:
 		return DEFAULT_STACK_LIMIT
 	# 特征照实报给作品层，上限多少由 profile 回答（INS 1.5/1.13 的桥格 1 与 A 区
 	# 豁免都在作品侧，内核不再按侧别 id 特判）。
-	var h: Dictionary = hexes.get(hx, {})
-	var terrains: Array = h.get("terrains", [])
 	# 印制的全格桥格（含尚未建成的 Arnhem 浮桥，见 test_ins_map）与工兵架成的桥
 	# 都算桥格；上限多少仍由作品回答。
+	# 堆叠看的是“印面/已建成”的桥格本身，不受 Arnhem 浮桥未建成的影响，
+	# 所以这里直接问作品的印制桥；is_full_hex_bridge() 另含浮桥时点。
+	var printed_bridge := profile.is_full_hex_bridge_hex(hx, hexes.get(hx, {}))
 	var features := {
-		"full_hex_bridge": is_full_hex_bridge(hx) or terrains.has("Full Hex Bridge"),
+		"full_hex_bridge": is_full_hex_bridge(hx) or printed_bridge,
 	}
 	if not entry_areas.is_empty():
-		var area: Dictionary = entry_areas.get("A", {})
-		var ah: Array = area.get("hexes", [])
-		features["entry_area_a"] = ah.has(hx)
+		# 入场区是地图级数据，字母本身没有规则含义：内核照实报“这格在哪些区里”，
+		# 哪个字母豁免堆叠由作品回答（INS 1.5 的 A 区）。
+		var areas: Array = []
+		for letter in entry_areas:
+			var aff: Dictionary = entry_areas.get(letter, {})
+			if (aff.get("hexes", []) as Array).has(hx):
+				areas.append(str(letter))
+		features["entry_areas"] = areas
 	return profile.stacking_limit_for(features, side)
 
 
@@ -1037,8 +1051,8 @@ func setup_candidates(index: int = -1, unit_id: String = "") -> Array:
 
 func _is_full_hex_bridge(hx: String) -> bool:
 	var h: Dictionary = hexes.get(hx, {})
-	var terrains: Array = h.get("terrains", [])
-	return bool(h.get("full_hex_bridge", false)) or terrains.has("Full Hex Bridge")
+	return bool(h.get("full_hex_bridge", false)) \
+		or (profile != null and profile.is_full_hex_bridge_hex(hx, h))
 
 
 ## Printed `on road` setup entries must stay on a hex the road actually enters.
@@ -2998,7 +3012,7 @@ func road_march_blockers(uid: String) -> Array:
 	if bool(st.get("oos", false)):
 		out.append("oos")
 	if int(st.get("no_move_turn", -1)) == turn:
-		out.append("landed_polder")
+		out.append("landed_no_move")
 	if bool(d.get("movement_na", false)) or str(d.get("movement", "")).to_lower() == "na":
 		out.append("ma_na")
 	if stack_count(hx, side) > 1 and not _in_entry_area(side, hx):
@@ -3415,7 +3429,12 @@ func overrun_entry_cost(uid: String, target_hx: String) -> float:
 	var edge := edge_cost(from, target_hx, unit_def(uid), uid)
 	if edge >= INF:
 		return INF
-	return terrain_cost + edge
+	# SCS 6.0：“付出进入该格的地形花费和进入EZOC 的花费，然后再花 2MP”。
+	# 6.0c 只限制“目标格地形花费”，不豁免这道 ZOC 花费。
+	var zoc := 0.0
+	if series != null and is_enemy_zoc(target_hx, unit_side(uid)):
+		zoc = series.zoc_mp_cost()
+	return terrain_cost + edge + zoc
 
 
 func overrun_total_cost(uid: String, target_hx: String) -> float:
@@ -3518,7 +3537,7 @@ func defense_strength(hx: String) -> float:
 	return v
 
 
-func preview_combat(target_hx: String, attacker_ids: Array) -> Dictionary:
+func preview_combat(target_hx: String, attacker_ids: Array, is_overrun: bool = false) -> Dictionary:
 	## Non-mutating preflight for UI: same attack/defense/odds inputs as
 	## resolve_combat, without consuming attacks or rolling dice.
 	if attacker_ids.is_empty() or not hexes.has(target_hx):
@@ -3528,6 +3547,8 @@ func preview_combat(target_hx: String, attacker_ids: Array) -> Dictionary:
 		if not unit_state.has(uid):
 			continue
 		atk += attack_strength(uid, target_hx)
+	if is_overrun and profile != null:
+		atk *= profile.overrun_attack_multiplier(terrain_names(target_hx), tec)
 	var def := defense_strength(target_hx)
 	var col := attack_column(atk, def)
 	return {
@@ -3574,6 +3595,9 @@ func roll_combat(target_hx: String, attacker_ids: Array, is_overrun: bool = fals
 	var atk := 0.0
 	for uid in attacker_ids:
 		atk += attack_strength(uid, target_hx)
+	# APP9 注(f) 这类“突袭进某地形攻击力再减半”是作品规则，基类不发明惩罚。
+	if is_overrun and profile != null:
+		atk *= profile.overrun_attack_multiplier(terrain_names(target_hx), tec)
 	var def := defense_strength(target_hx)
 	var col := attack_column(atk, def)
 	var shift := defender_shift(target_hx)

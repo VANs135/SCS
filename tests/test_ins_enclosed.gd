@@ -121,7 +121,7 @@ func _run() -> void:
 		var hx := str(s.unit_state[foot]["hex"])
 		s.unit_state[foot]["no_move_turn"] = s.turn
 		check("polder landing unit cannot move", s.walk_field(foot).get("dist", {}).size(), 0)
-		check("polder landing unit cannot road march", s.road_march_blockers(foot).has("landed_polder"), true)
+		check("polder landing unit cannot road march", s.road_march_blockers(foot).has("landed_no_move"), true)
 		s.unit_state[foot]["no_move_turn"] = -1
 		s.unit_state[foot]["hex"] = hx
 		check("next turn it moves again", s.walk_field(foot).get("dist", {}).size() > 0, true)

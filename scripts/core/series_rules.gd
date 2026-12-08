@@ -12,7 +12,8 @@ extends RefCounted
 ##      同一层可出现多次，按出现顺序叠加（后写的覆盖先写的）；
 ##   2) 覆盖只能落在已登记键上，未登记键必须显式 `add`；
 ##   3) 覆盖的 `rule` 必须带该层自己的前缀（作品如 "INS"、"Rostov"）；
-##   4) 编译即冻结，之后只读，没有运行期兜底。
+##   4) 编译即冻结，之后只读：`compile()` 已把登记表的每个键写进 `_values`，
+##      运行期 getter 只读 `_values`，缺键就是编译失败，不再另带一套兜底常量。
 ##
 ## 这个对象只答"任何 SCS 作品都相同"的问题。作品的表（CRT、TEC、天气、
 ## 炮击、空降…）仍在 scripts/works/<work>。
@@ -54,10 +55,6 @@ func version() -> String:
 
 func registry() -> Dictionary:
 	return data.get("values", {})
-
-
-func has_key(key: String) -> bool:
-	return registry().has(key)
 
 
 ## 某条登记项：{value, rule, overridableAt}。
@@ -135,13 +132,38 @@ func _fail(code: String, key: String, message: String) -> void:
 	errors.append({"code": code, "key": key, "message": message})
 
 
-## 生效值（编译后）；未登记返回 fallback。
+## 生效值（编译后）；未登记返回 fallback（只给 12.2 那种“作品可选键”用）。
 func value_of(key: String, fallback = null):
 	if _values.has(key):
 		return _values[key].get("value")
-	if registry().has(key):
-		return registry()[key].get("value")
 	return fallback
+
+
+func _required(key: String):
+	if _values.has(key):
+		return _values[key].get("value")
+	push_error("SCS 通规集缺键（compile() 本应拒绝开局）: " + key)
+	return null
+
+
+func _num(key: String) -> float:
+	var v = _required(key)
+	return 0.0 if v == null else float(v)
+
+
+func _flag(key: String) -> bool:
+	var v = _required(key)
+	return false if v == null else bool(v)
+
+
+func _text(key: String, empty: String = "") -> String:
+	var v = _required(key)
+	return empty if v == null else str(v)
+
+
+func _list(key: String) -> Array:
+	var v = _required(key)
+	return [] if not (v is Array) else v
 
 
 ## 该值的出处与层（副本）；给 UI/调试看，判定不看它。
@@ -150,53 +172,48 @@ func origin(key: String) -> Dictionary:
 	return e.duplicate(true)
 
 
-## 全部生效值（副本）。
-func all_values() -> Dictionary:
-	return _values.duplicate(true)
-
-
 # ---------------------------------------------------------------- 通规读数
 
 func zoc_mp_cost() -> float:
-	return float(value_of("zoc.mpCost", 0))
+	return _num("zoc.mpCost")
 
 
 func overrun_mp_cost() -> float:
-	return float(value_of("overrun.mpCost", 0))
+	return _num("overrun.mpCost")
 
 
 ## 6.0c：目标格地形花费超过这个数就不能突袭进去。
 func overrun_max_target_terrain_mp() -> float:
-	return float(value_of("overrun.maxTargetTerrainCost", 0))
+	return _num("overrun.maxTargetTerrainCost")
 
 
 func rounding() -> String:
-	return str(value_of("rounding.mode", "half_up"))
+	return _text("rounding.mode", "half_up")
 
 
 func standard_phases() -> Array:
-	return value_of("phases.standard", []) as Array
+	return _list("phases.standard")
 
 
 func zoc_requires_printed_attack() -> int:
-	return int(value_of("zoc.requiresPrintedAttackAtLeast", 1))
+	return int(_num("zoc.requiresPrintedAttackAtLeast"))
 
 
 func zoc_blocks_supply() -> bool:
-	return bool(value_of("zoc.blocksSupply", true))
+	return _flag("zoc.blocksSupply")
 
 
 func retreat_loss_per_zoc_hex() -> int:
-	return int(value_of("zoc.retreatLossPerHex", 1))
+	return int(_num("zoc.retreatLossPerHex"))
 
 
 ## 9.0b：撤退经过一个「费用没走完」的格，损失几点。
 func retreat_loss_per_unfinished_hex() -> int:
-	return int(value_of("combat.retreatLossPerUnfinishedHex", 1))
+	return int(_num("combat.retreatLossPerUnfinishedHex"))
 
 
 func overrun_prohibited_from_zoc() -> bool:
-	return bool(value_of("zoc.prohibitsOverrunAtStart", true))
+	return _flag("zoc.prohibitsOverrunAtStart")
 
 
 ## 12.2 只写「游戏规则会特殊说明断补的效果」：断补口径属专规，通规集不供值。

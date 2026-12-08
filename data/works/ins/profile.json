@@ -6,7 +6,6 @@
   "series": "SCS",
   "seriesVersion": "1.8",
   "rulesVersion": "1.1",
-  "scope": "special-rules-only",
   "phaseOrder": {
     "allied": [
       "reinforcement",
@@ -34,20 +33,13 @@
     "default": 4,
     "fullHexBridge": 1,
     "entryAreaAExempt": true,
-    "emplacedBridgingExempt": true,
     "overstackAtEndOfMovement": "destroy",
-    "overstackAtEndOfExploitation": "destroy",
     "overstackAfterRetreat": "dg",
     "overrunFromOverstack": false
   },
   "overrun": {
     "requiresExploitCapable": true,
-    "costMp": 2,
-    "ignoreTargetTerrainCost": true,
-    "applyTerrainCombatEffect": true,
-    "polderAttackerHalf": true,
-    "maxPerStackPerPhase": 1,
-    "maxPerTargetPerPhase": 1
+    "ignoreTargetTerrainCost": true
   },
   "dg": {
     "attack": 0.5,
@@ -55,18 +47,12 @@
     "movement": 0.5,
     "barrage": 0.5,
     "zoc": false,
-    "exploit": false,
-    "roadMarch": false,
-    "engineering": false
+    "exploit": false
   },
   "barrage": {
-    "onePerUnitPerTurn": true,
     "declareAllTargetsBeforeResolve": true,
     "maxPerTarget": null,
     "rawOneAlwaysDg": true,
-    "artilleryHasZoc": false,
-    "artilleryCanAttack": false,
-    "yellowAmmoRequired": true,
     "kill": {
       "yellowOrAir": {
         "success": [
@@ -109,62 +95,21 @@
     "rollPerTurn": true
   },
   "airDrop": {
-    "turns": "1_and_am",
-    "unitScatter": "1d6_div_2_floor",
-    "gliderAdjustHex": 1,
-    "ammoScatter": "2d6",
-    "polderNoMoveOnLanding": true,
-    "roadMarchMaxHexes": 12,
-    "lossRoll": "1d6_le_terrain_level"
-  },
-  "roadMarch": {
-    "requiresRoad": true,
-    "excludeRailroad": true,
-    "noDg": true,
-    "noOos": true,
-    "mustStartUnstacked": true,
-    "entryAreaStackException": true,
-    "minEnemyDistanceHexes": 3,
-    "cannotEnterAdjacentEnemy": true,
-    "cannotCrossPreparedBridge": true,
-    "cannotTestBridge": true,
-    "maxHexesIfAirDropped": 12,
-    "stopAdjacentSeaLine": true
+    "polderNoMoveOnLanding": true
   },
   "engineers": {
-    "mustBeginMovementPhaseAdjacent": true,
-    "mustNotDg": true,
     "ferryCapacityPerTurn": 4,
     "bridgeSuccessRolls": [
       4,
       5,
       6
-    ],
-    "bridgeFailureRolls": [
-      1,
-      2,
-      3
     ]
   },
   "supply": {
-    "germanAreas": [
-      "west",
-      "north",
-      "east"
-    ],
-    "alliedAirborne": "division_dz_lz",
-    "xxxCorpsMaxHexesToRoad": 5,
-    "xxxCorpsNoLightBridge": true,
-    "xxxCorpsNoFerry": true,
-    "xxxCorpsNoPreparedBridge": true,
-    "airborneCanUseFerry": true
+    "xxxCorpsMaxHexesToRoad": 5
   },
   "reinforcement": {
     "germanEntryShiftMaxAreas": 3,
     "germanCannotShiftToAreaA": true
-  },
-  "victory": {
-    "allied": "xxx_corps_supply_trace_to_arnhem_last_allied_supply_phase",
-    "otherwise": "german"
   }
 }

@@ -159,14 +159,22 @@ func air_strike_phases(_side: String) -> Array:
 
 
 # ---------------------------------------------------------------- common SCS 1.8 / neutral defaults
-## Stacking is printed by each work (SCS 4.0), not by the series. A real work
-## must override this; 0 makes a missing override visible instead of inventing 3.
+## Stacking is printed by each work (SCS 4.0), not by the series. 0 is a
+## sentinel, not a playable value: `GameState.load_work()` refuses to start a
+## work whose stacking limit is <= 0, so a missing override fails loudly at load
+## instead of quietly destroying every stack at the end of movement.
 func stacking_limit() -> int:
 	return 0
 
 
 func stacking_limit_for(_hex_features: Dictionary, _side: String) -> int:
 	return stacking_limit()
+
+
+## INS 1.13: a printed "Full Hex Bridge" is the work's terrain name. The core
+## only knows the bridges engineers build; the work answers the printed ones.
+func is_full_hex_bridge_hex(_hx: String, _hex_data: Dictionary) -> bool:
+	return false
 
 
 ## SCS 4.0a: stacking is checked at the end of every phase. A work that only
@@ -321,10 +329,11 @@ func supply_sources(_hexes: Dictionary, _side: String) -> Array:
 	return []
 
 
-## A work with no calibrated entry areas/DZ cannot answer trace supply yet.
-## The core uses this to avoid marking every unit Out of Supply by accident.
-## A side can be ready while the other is not (INS: German edge entry areas
-## are calibrated, Allied DZ/LZ are not).
+## Can the core judge trace supply for this side yet? true = yes, judge normally;
+## false = treat every unit as supplied (use it while a work has no calibrated
+## entry areas/DZ, so a half-built data set does not mark the whole army OOS).
+## A side can be ready while the other is not (INS: German edge entry areas are
+## calibrated, Allied DZ/LZ are not).
 func supply_rules_ready(_side: String = "") -> bool:
 	return true
 
@@ -450,6 +459,12 @@ func overrun_cost_mp() -> float:
 
 func overrun_max_target_terrain_mp() -> float:
 	return -1.0
+
+
+## APP9 note (f) 这类“突袭进某地形时攻击力再减半”是作品地形规则，通规集没有。
+## 基类 1.0 = 不额外减半；作品按目标格地形名回答。
+func overrun_attack_multiplier(_terrain_names: Array, _tec: Dictionary) -> float:
+	return 1.0
 
 
 func overrun_allowed_in_weather(_weather_name: String) -> bool:
