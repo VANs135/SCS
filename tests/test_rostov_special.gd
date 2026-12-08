@@ -425,7 +425,7 @@ func _run() -> void:
 	var gb = load("res://scripts/core/game_state.gd").new()
 	check("1.6e scenario loads", gb.load_work("rostov-41", "2.4"), true)
 	check("1.6e requires a declaration", gb.profile.barrage_declaration_required(), true)
-	check("1.6b lets the german interrupt", gb.profile.air_strike_interrupt(), true)
+	check("1.6b lets the german interrupt", gb.profile.air_strike_interrupt_side(), "axis")
 	check("1.6b covers the soviet movement phase",
 		gb.profile.air_strike_phases("axis").has("movement"), true)
 	gb.phase = gb.Phase.BARRAGE

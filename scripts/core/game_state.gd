@@ -2909,9 +2909,12 @@ func _walk_field(uid: String) -> Dictionary:
 			return {}
 		if int(friendly_count.get(start, 0)) > 1 and not _in_entry_area(side, start):
 			return {}
+	# 1.12b(d) 的“空投当回合最多走几格”是作品值；999 = 本作不限。
 	var rm_max := 999
-	if road_march and int(st.get("air_dropped_turn", -1)) == turn:
-		rm_max = 12  # 1.12b(d)：本回合空投的单位最多走 12 格
+	if road_march and int(st.get("air_dropped_turn", -1)) == turn and profile != null:
+		var rm_cap := profile.road_march_air_dropped_max_hexes()
+		if rm_cap > 0:
+			rm_max = rm_cap
 	var dist := {start: 0.0}
 	var hops := {start: 0}
 	var prev := {}
@@ -2996,7 +2999,7 @@ func _hex_next_to_sea_bridge(hx: String) -> bool:
 	return false
 
 
-## 1.12a(d)：起点距任一敌军 3 格以内（含 3 格）都不合格。
+## 1.12a(d)：起点距任一敌军 N 格以内（含 N 格）都不合格；N 由作品回答。
 func road_march_blockers(uid: String) -> Array:
 	var out: Array = []
 	var st = unit_state.get(uid, {})
@@ -3017,12 +3020,14 @@ func road_march_blockers(uid: String) -> Array:
 		out.append("ma_na")
 	if stack_count(hx, side) > 1 and not _in_entry_area(side, hx):
 		out.append("stacked")
-	for other in unit_state:
-		if other == uid or not is_alive(other) or unit_side(other) == side:
-			continue
-		if HexGridScript.distance(hx, str(unit_state[other]["hex"])) <= 3:
-			out.append("too_close_to_enemy")
-			break
+	var too_close := profile.road_march_enemy_distance() if profile != null else -1
+	if too_close > 0:
+		for other in unit_state:
+			if other == uid or not is_alive(other) or unit_side(other) == side:
+				continue
+			if HexGridScript.distance(hx, str(unit_state[other]["hex"])) <= too_close:
+				out.append("too_close_to_enemy")
+				break
 	return out
 
 

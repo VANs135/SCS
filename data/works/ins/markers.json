@@ -8,10 +8,18 @@
     "axis": "Axis_Air2.png"
   },
   "airByScenario": {
-    "5.9": "USAir.png",
-    "5.10": "USAir.png",
-    "5.11": "USAir.png",
-    "5.12": "USAir.png"
+    "5.9": {
+      "allied": "USAir.png"
+    },
+    "5.10": {
+      "allied": "USAir.png"
+    },
+    "5.11": {
+      "allied": "USAir.png"
+    },
+    "5.12": {
+      "allied": "USAir.png"
+    }
   },
   "turn": {
     "allied": "Allied_turn.png",

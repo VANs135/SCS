@@ -26,6 +26,11 @@ func stacking_limit() -> int:
 	return STACK_LIMIT
 
 
+## 本作 PVE 一直默认玩家指挥苏军（轴心交给 AI）；INS 没有这个偏好。
+func default_player_side() -> String:
+	return "soviet"
+
+
 func side_ids() -> Array:
 	return ["axis", "soviet"]
 
@@ -297,8 +302,8 @@ func barrage_declaration_required() -> bool:
 
 
 ## ROS-1.6b: German Air Strikes may interrupt a Soviet phase.
-func air_strike_interrupt() -> bool:
-	return true
+func air_strike_interrupt_side() -> String:
+	return "axis"
 
 
 ## ROS-1.6: the work's barrage table is the SCS-style rating-2 model.

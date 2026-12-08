@@ -632,10 +632,32 @@ func entry_hexes_immune() -> bool:
 	return false
 
 
-## ROS 1.6b: the German player may call an Air Strike at any time during a
-## Soviet or German Barrage / Movement / Exploitation phase. Off by default.
-func air_strike_interrupt() -> bool:
-	return false
+## 1.6b: 哪一方可以在对方阶段用空袭打断。"" = 本作没有打断方（基类）。
+## 侧别 id 是作品数据，所以这里返回 id 而不是布尔；ROS 返回 "axis"。
+func air_strike_interrupt_side() -> String:
+	return ""
+
+
+## 3.2 这类“某一方可以在回合中即时决定爆桥”的规则住在作品里；"" = 本作没有。
+## 外壳只按这个 id 判断该把决定交给玩家还是让 AI 代打。
+func bridge_blast_side() -> String:
+	return ""
+
+
+## PVE 没手选侧别时，玩家默认指挥哪一方；"" = 作品没偏好，外壳取 side_ids()[0]。
+func default_player_side() -> String:
+	return ""
+
+
+## 1.12a(d)：道路行军起点距敌几格以内不合格。通规集没有道路行军，
+## 基类 -1 = 本作没有这道门槛。
+func road_march_enemy_distance() -> int:
+	return -1
+
+
+## 1.12b(d)：本回合空投的单位道路行军最多走几格。-1 = 不限。
+func road_march_air_dropped_max_hexes() -> int:
+	return -1
 
 
 ## ROS 1.7: reconstruction returns to A-C (German) / F-G (Soviet). Empty means

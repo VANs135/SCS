@@ -61,7 +61,7 @@ var held_reinf: Array = []
 ## 地图上印刷的回合记录轨：几何（地图像素）、双方回合标记贴图、每格援军数量。
 var turn_track: Dictionary = {}
 var turn_marker_textures: Dictionary = {}
-var track_reinf: Dictionary = {}  # 回合数 -> {"axis": n, "soviet": n}
+var track_reinf: Dictionary = {}  # 回合数 -> {"<side>_units": [uid...]}，键是作品侧别
 var mode: String = "normal"
 
 ## 逐格行进：把一个算子沿路径插值画出来，走完再发信号让外壳落子。
@@ -1173,11 +1173,13 @@ func _draw_track_units(band: Rect2, turn_no: int, s: float) -> void:
 	if info.is_empty():
 		return
 	var row_h := band.size.y * 0.5
-	for side in ["axis", "soviet"]:
+	var sides: Array = state.profile.side_ids() if state != null and state.profile != null else []
+	for idx in sides.size():
+		var side := str(sides[idx])
 		var ids: Array = info.get(side + "_units", [])
 		if ids.is_empty():
 			continue
-		var top := band.position.y + (0.0 if side == "axis" else row_h)
+		var top := band.position.y + (0.0 if idx == 0 else row_h)
 		var n := mini(ids.size(), 4)
 		var uw := minf(row_h - 1.5 * s, (band.size.x - 4.0 * s) / 4.0)
 		for k in n:

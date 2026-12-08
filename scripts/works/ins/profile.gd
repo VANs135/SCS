@@ -153,6 +153,21 @@ func stacking_limit_for(hex_features: Dictionary, side: String) -> int:
 	return rules.stacking_limit_for(hex_features, side) if rules != null else stacking_limit()
 
 
+## INS 1.12a(d)：起点距任一敌军 3 格以内（含 3 格）不能道路行军。
+func road_march_enemy_distance() -> int:
+	return 3
+
+
+## INS 1.12b(d)：本回合空投的单位道路行军最多 12 格。
+func road_march_air_dropped_max_hexes() -> int:
+	return 12
+
+
+## INS 3.2：爆桥的即时决定由德军做，盟军玩家在 PVE 里由 AI 代打。
+func bridge_blast_side() -> String:
+	return "german"
+
+
 ## INS 1.13：印在图上的“Full Hex Bridge”地形格（Arnhem 浮桥建成前不算，
 ## 见 is_full_hex_bridge 的浮桥分支）。内核不认这个地形名。
 func is_full_hex_bridge_hex(_hx: String, hex_data: Dictionary) -> bool:

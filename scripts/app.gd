@@ -25,8 +25,9 @@ const SimpleAIScript = preload("res://scripts/ai/simple_ai.gd")
 const COMBAT_CARD_W := 272.0
 const COMBAT_CARD_Y := 38.0
 
-var player_side := "soviet"
-var ai_side := "axis"
+# 侧别 id 属于作品数据；这里只存“人类选了哪一边”，开局时按 profile 补齐。
+var player_side := ""
+var ai_side := ""
 var ai
 var ai_delay := 0.08
 var ai_march_step := 0.075
@@ -415,13 +416,14 @@ func _ready() -> void:
 			_select_hex(start, false)
 			board.focus_hex(start)
 	ai = SimpleAIScript.new()
-	var sides: Array = state.profile.side_ids() if state.profile != null else ["axis", "soviet"]
+	var sides: Array = state.profile.side_ids() if state.profile != null else []
 	if sides.is_empty():
-		sides = ["axis", "soviet"]
+		push_error("作品没有登记侧别: %s" % str(state.profile.work_id if state.profile != null else "?"))
+		return
 	if not sides.has(player_side):
-		player_side = str(sides[0])
-	ai_side = str(state.profile.opponent(player_side)) if state.profile != null else \
-		("axis" if player_side == "soviet" else "soviet")
+		var pref := str(state.profile.default_player_side()) if state.profile != null else ""
+		player_side = pref if sides.has(pref) else str(sides[0])
+	ai_side = str(state.profile.opponent(player_side))
 	ai.setup(state, ai_side)
 	_maybe_auto_setup_ai()
 	if state.setup_active:
@@ -1243,7 +1245,9 @@ func _on_bridge_decision(blow: bool) -> void:
 func _maybe_ai_bridge() -> void:
 	if state == null or not _is_pve():
 		return
-	if _viewer_side() == "german":
+	# 3.2：爆桥决定方由作品回答（INS 是德军）；玩家指挥该方时窗口留给他。
+	var blast_side := str(state.profile.bridge_blast_side()) if state.profile != null else ""
+	if blast_side == "" or _viewer_side() == blast_side:
 		return
 	while not state.bridge_queue.is_empty():
 		var b: Dictionary = state.bridge_pending()
@@ -1406,8 +1410,8 @@ func _open_track_window(turn_no: int, data: Dictionary) -> void:
 		track_body.remove_child(c)
 		c.queue_free()
 	var rows := 0
-	for side in ["axis", "soviet"]:
-		var ids: Array = data.get(side + "_units", [])
+	for side in _side_order():
+		var ids: Array = data.get(str(side) + "_units", [])
 		if ids.is_empty():
 			continue
 		var flow := HFlowContainer.new()
@@ -2780,29 +2784,24 @@ func _load_air_markers() -> Dictionary:
 	var dir := str(cfg.get("airDir", ""))
 	var air: Dictionary = cfg.get("air", {}) if cfg.get("air", {}) is Dictionary else {}
 	var by_scen: Dictionary = cfg.get("airByScenario", {}) if cfg.get("airByScenario", {}) is Dictionary else {}
-	for side in ["german", "axis", "allied", "soviet"]:
-		var file := str(air.get(side, ""))
-		if side == "allied" or side == "soviet":
-			var sid := str(state.scenario.get("scenarioId", "")) if state != null else ""
-			file = str(by_scen.get(sid, file))
+	var sid := str(state.scenario.get("scenarioId", "")) if state != null else ""
+	var over: Dictionary = by_scen.get(sid, {}) if by_scen.get(sid, {}) is Dictionary else {}
+	for side in air:
+		var file := str(over.get(side, str(air.get(side, ""))))
 		if file == "" or dir == "":
 			continue
 		var tex := _load_texture(dir + file)
 		if tex != null:
-			out[side] = tex
-	if out.has("german"):
-		out["axis"] = out["german"]
-	if out.has("allied"):
-		out["soviet"] = out["allied"]
-	if out.is_empty():
+			out[str(side)] = tex
+	if out.is_empty() and state != null and state.profile != null:
+		# 老素材只有德军/苏军两张：按作品侧别顺序配（第一方红、第二方蓝）。
+		var ids: Array = state.profile.side_ids()
 		var gr := _load_texture("res://assets/markers/GR_AIR.png")
 		var su := _load_texture("res://assets/markers/SU_AIR.png")
-		if gr != null:
-			out["axis"] = gr
-			out["german"] = gr
-		if su != null:
-			out["soviet"] = su
-			out["allied"] = su
+		if gr != null and ids.size() > 0:
+			out[str(ids[0])] = gr
+		if su != null and ids.size() > 1:
+			out[str(ids[1])] = su
 	return out
 
 
@@ -2827,27 +2826,24 @@ func _load_turn_markers() -> Dictionary:
 				cfg = parsed
 	var dir := str(cfg.get("airDir", ""))
 	var turn: Dictionary = cfg.get("turn", {}) if cfg.get("turn", {}) is Dictionary else {}
-	for side in ["german", "axis", "allied", "soviet"]:
+	for side in turn:
 		var file := str(turn.get(side, ""))
 		if file == "" or dir == "":
 			continue
 		var tex := _load_texture(dir + file)
 		if tex != null:
-			out[side] = tex
+			out[str(side)] = tex
 	if not out.is_empty():
-		if out.has("german"):
-			out["axis"] = out["german"]
-		if out.has("allied"):
-			out["soviet"] = out["allied"]
 		return out
+	if state == null or state.profile == null:
+		return out
+	var ids: Array = state.profile.side_ids()
 	var ge := _load_texture("res://assets/markers/GE_TURN.png")
 	var su := _load_texture("res://assets/markers/SU_TURN.png")
-	if ge != null:
-		out["axis"] = ge
-		out["german"] = ge
-	if su != null:
-		out["soviet"] = su
-		out["allied"] = su
+	if ge != null and ids.size() > 0:
+		out[str(ids[0])] = ge
+	if su != null and ids.size() > 1:
+		out[str(ids[1])] = su
 	return out
 
 
@@ -3412,17 +3408,16 @@ func _air_side() -> String:
 	if state.air_remaining(state.active_side) > 0:
 		return state.active_side
 	var other := str(state.other_side(state.active_side))
-	if other != "axis":
+	var interrupt_side: String = str(state.profile.air_strike_interrupt_side())
+	if interrupt_side == "" or other != interrupt_side:
 		return ""
-	if not state.profile.air_strike_interrupt():
+	if not _is_human_side(interrupt_side):
 		return ""
-	if not _is_human_side("axis"):
+	if state.air_remaining(interrupt_side) <= 0:
 		return ""
-	if state.air_remaining("axis") <= 0:
+	if not state.profile.air_strike_phases(interrupt_side).has(state.phase_key()):
 		return ""
-	if not state.profile.air_strike_phases("axis").has(state.phase_key()):
-		return ""
-	return "axis"
+	return interrupt_side
 
 
 func _exit_air_mode() -> void:
@@ -3996,16 +3991,13 @@ func _track_reinf() -> Dictionary:
 	var batches = state.scenario.get("reinforcements", [])
 	if not batches is Array:
 		return out
+	var sides: Array = state.profile.side_ids() if state.profile != null else []
 	for r in batches:
 		if not r is Dictionary:
 			continue
 		var t := int(r.get("turn", 0))
 		var side := str(r.get("side", ""))
-		if side == "german":
-			side = "axis"
-		elif side == "allied":
-			side = "soviet"
-		if (side != "axis" and side != "soviet") or t <= 0:
+		if not sides.has(side) or t <= 0:
 			continue
 		var units: Array = r.get("units", [])
 		if units.is_empty():
@@ -4031,7 +4023,7 @@ func _track_reinf() -> Dictionary:
 				var t := int(r.get("turn", 0))
 				var side := str(r.get("side", ""))
 				var uid := str(r.get("id", ""))
-				if t <= 0 or uid == "" or (side != "axis" and side != "soviet"):
+				if t <= 0 or uid == "" or not sides.has(side):
 					continue
 				var d: Dictionary = out.get(t, {})
 				var key_u := side + "_units"
@@ -5190,11 +5182,9 @@ func _zoc_layers() -> Dictionary:
 	var none := {"a": {}, "b": {}}
 	if not show_zoc or state == null:
 		return none
-	var sides: Array = ["axis", "soviet"]
-	if state.profile != null:
-		var ids: Array = state.profile.side_ids()
-		if ids.size() >= 2:
-			sides = ids
+	var sides: Array = state.profile.side_ids() if state.profile != null else []
+	if sides.size() < 2:
+		return none
 	var a := {}
 	for hx in state.zoc_hexes(str(sides[0])):
 		a[str(hx)] = _zoc_color(str(sides[0]), 0)
@@ -5202,6 +5192,13 @@ func _zoc_layers() -> Dictionary:
 	for hx in state.zoc_hexes(str(sides[1])):
 		b[str(hx)] = _zoc_color(str(sides[1]), 1)
 	return {"a": a, "b": b}
+
+
+## 当前作品的侧别顺序（第一方 / 第二方）；外壳不再自带默认侧别名。
+func _side_order() -> Array:
+	if state != null and state.profile != null:
+		return state.profile.side_ids()
+	return []
 
 
 func _zoc_color(side: String, idx: int) -> Color:

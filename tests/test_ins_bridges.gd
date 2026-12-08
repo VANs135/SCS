@@ -146,7 +146,7 @@ func _run() -> void:
 		var by: Dictionary = mcfg.get("airByScenario", {})
 		check("德军空军图", str(air.get("german", "")), "Axis_Air2.png")
 		check("盟军默认空军图", str(air.get("allied", "")), "BritAir.png")
-		check("5.9 用 USAir", str(by.get("5.9", "")), "USAir.png")
+		check("5.9 用 USAir", str((by.get("5.9", {}) as Dictionary).get("allied", "")), "USAir.png")
 		check("5.1 不覆盖", by.has("5.1"), false)
 		check("回合标记贴图目录", str(mcfg.get("airDir", "")), "res://assets/markers/ins/")
 
