@@ -38,7 +38,7 @@ static func entry(work_id: String) -> Dictionary:
 		"nameZh": str(wd.get("nameZh", "")),
 		"series": str(wd.get("series", "")),
 		"seriesVersion": str(wd.get("seriesVersion", "")),
-		"hexCount": int(wd.get("mapHexCount", 0)) if has_map else 0,
+		"hexCount": _hex_count(wd, dir) if has_map else 0,
 		"has_map": has_map,
 		"playable": has_map and not scenarios.is_empty(),
 		"map_image": profile.map_image,
@@ -47,6 +47,20 @@ static func entry(work_id: String) -> Dictionary:
 		"scenario_ids": names,
 		"scenarios": scenarios,
 	}
+
+
+## work.json 的 mapHexCount 不是每部作品都写；缺了就回读 map.json 的 meta.hex_count。
+static func _hex_count(wd: Dictionary, dir: String) -> int:
+	if wd.has("mapHexCount"):
+		return int(wd.get("mapHexCount", 0))
+	var f := FileAccess.open(dir + "map.json", FileAccess.READ)
+	if f == null:
+		return 0
+	var parsed = JSON.parse_string(f.get_as_text())
+	if not parsed is Dictionary:
+		return 0
+	var meta: Dictionary = (parsed as Dictionary).get("meta", {})
+	return int(meta.get("hex_count", 0)) if meta.get("hex_count", 0) != null else 0
 
 
 static func scenario(profile: WorkProfile, sid: String) -> Dictionary:

@@ -1,5 +1,7 @@
 extends SceneTree
 
+const MenuIconScript = preload("res://scripts/ui/menu_icon.gd")
+
 ## Front-menu flow: main menu -> mode -> work -> scenario -> board, plus the
 ## settings round-trip and the "map missing" gate for It Never Snows.
 
@@ -13,6 +15,13 @@ func check(label: String, got, want) -> void:
 	else:
 		fails += 1
 		print("FAIL  ", label, "  got=", got, " want=", want)
+
+
+func _collect_icons(node: Node, out: Array) -> void:
+	if node.get_script() == MenuIconScript:
+		out.append(node)
+	for c in node.get_children():
+		_collect_icons(c, out)
 
 
 func _init() -> void:
@@ -29,12 +38,30 @@ func _run() -> void:
 	check("menu opens on the main page", home.page, "main")
 	check("menu lists two works", home._works.size(), 2)
 
+	# 图标错位回归：主菜单三个按钮各有一个矢量图标，而且都画在自己的小方框里、
+	# 方框不越出卡片（旧版「设置」卡固定 12,12 会把 34px 方框顶出 44px 卡片下沿）。
+	var icons: Array = []
+	_collect_icons(home.page_root, icons)
+	check("main menu draws three card icons", icons.size(), 3)
+	var placed := true
+	for ic in icons:
+		var box: Control = ic.get_parent()
+		var card: Control = box.get_parent()
+		if not box.get_global_rect().encloses(ic.get_global_rect()):
+			placed = false
+		if not card.get_global_rect().encloses(box.get_global_rect()):
+			placed = false
+	check("card icons stay inside their box and the card", placed, true)
+
 	var rostov: Dictionary = home._work_by_id("rostov-41")
 	check("rostov is playable", rostov.get("playable"), true)
 	check("rostov ships four scenarios", (rostov.get("scenarios", []) as Array).size(), 4)
 	var ins: Dictionary = home._work_by_id("it-never-snows")
 	check("ins is playable with the terrain map", ins.get("playable"), true)
 	check("ins ships twelve scenarios", (ins.get("scenarios", []) as Array).size(), 12)
+	# work.json 没写 mapHexCount，格数要从 map.json 的 meta.hex_count 回读，
+	# 否则作品卡会显示「0 格」。
+	check("ins hex count falls back to the map meta", int(ins.get("hexCount", 0)), 11006)
 
 	# 单人主流程：主菜单 → 作品 → 剧本（同页选阵营），不再经过 SOLO/PVE 与选边页。
 	home._enter_solo()

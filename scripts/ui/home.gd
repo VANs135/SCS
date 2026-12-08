@@ -8,6 +8,8 @@ const MENU_BG_MAP := "res://assets/map/rostov.png"
 const GAME_SCENE := preload("res://main.tscn")
 ## headless 下 class_name 缓存不一定已经刷新，房间类和盘面脚本一样走 preload。
 const LobbyRoomData = preload("res://scripts/net/lobby.gd")
+## 菜单图标：字体缺字形会落到 emoji 字体、位置不可控，统一改成矢量画。
+const MenuIconScript = preload("res://scripts/ui/menu_icon.gd")
 
 const C_BG := Color(0.043, 0.035, 0.027)
 const C_CARD := Color(0.098, 0.082, 0.063, 0.98)
@@ -103,6 +105,12 @@ func _add(parent: Control, ctrl: Control, pos: Vector2, sz: Vector2) -> Control:
 	ctrl.size = sz
 	parent.add_child(ctrl)
 	return ctrl
+
+
+## 把一个矢量图标铺满它的小方框；居中由 MenuIcon 自己按矩形算。
+func _icon(parent: Control, kind: String, color := Color(0.96, 0.91, 0.82)) -> Control:
+	var ic = MenuIconScript.new(kind, color)
+	return _add(parent, ic, Vector2.ZERO, parent.size)
 
 
 func _panel(parent: Control, pos: Vector2, sz: Vector2, style: StyleBoxFlat,
@@ -217,17 +225,18 @@ func _hint(text_value: String, pos := Vector2(10, 46), width := 420.0) -> void:
 	_add(page_root, _label(text_value, 8.5, C_MUTED), pos, Vector2(width, 16))
 
 
-func _menu_card(pos: Vector2, sz: Vector2, title: String, sub: String, icon: String,
+func _menu_card(pos: Vector2, sz: Vector2, title: String, sub: String, icon_kind: String,
 		cb: Callable, icon_bg: Color = C_RED) -> void:
 	var normal := _style(C_CARD, C_LINE, 6)
 	var hover := _style(C_CARD2, C_AMBER, 6)
 	var card := _panel(page_root, pos, sz, normal)
 	_hit(card, cb, normal, hover)
-	var ib := _panel(card, Vector2(12, 12), Vector2(34, 34),
+	# 图标方框跟着卡片高度居中：矮卡片（设置）不能再用固定 12,12 顶出下沿。
+	var box := 34.0 if sz.y >= 50.0 else sz.y - 12.0
+	var ib := _panel(card, Vector2(12.0 + (34.0 - box) * 0.5, (sz.y - box) * 0.5),
+		Vector2(box, box),
 		_style(icon_bg, C_RED_LINE if icon_bg == C_RED else C_LINE, 5))
-	var ic := _label(icon, 13, Color(0.96, 0.91, 0.82))
-	ic.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_add(ib, ic, Vector2.ZERO, ib.size)
+	_icon(ib, icon_kind)
 	if sub == "":
 		_add(card, _label(title, 11, C_TEXT), Vector2(58, 0), Vector2(sz.x - 92, sz.y))
 	else:
@@ -250,12 +259,12 @@ func _render_main() -> void:
 	_add(page_root, _label("Standard Combat Series · 多作品合集", 9, C_MUTED),
 		Vector2(44, 190), Vector2(340, 16))
 
-	_menu_card(Vector2(556, 118), Vector2(318, 58), "单人游戏", "作品 → 剧本 → 阵营", "▶",
+	_menu_card(Vector2(556, 118), Vector2(318, 58), "单人游戏", "作品 → 剧本 → 阵营", "play",
 		func(): _enter_solo())
 	_menu_card(Vector2(556, 186), Vector2(318, 58), "多人游戏",
-		"单人 PVE / PVP / 多 PVE / 组队 PVP", "⚔",
+		"单人 PVE / PVP / 多 PVE / 组队 PVP", "swords",
 		func(): _goto("multi"), C_CARD2)
-	_menu_card(Vector2(556, 254), Vector2(318, 44), "设置", "", "⚙",
+	_menu_card(Vector2(556, 254), Vector2(318, 44), "设置", "", "gear",
 		func(): _goto("settings"), C_CARD2)
 
 	var names: Array = []
@@ -276,18 +285,18 @@ func _render_modes() -> void:
 
 	if solo:
 		_mode_card(Vector2(56, 92), "SOLO", "独自掌控双方",
-			"同时操作苏德两军，适合练规则与推演", "◎", "SOLO", true)
+			"同时操作苏德两军，适合练规则与推演", "circle", "SOLO", true)
 		_mode_card(Vector2(456, 92), "PVE", "你对 AI",
-			"选一方自己指挥，AI 执另一方：它会自己炮击、推进、进攻并结束阶段", "⚑", "PVE", false)
+			"选一方自己指挥，AI 执另一方：它会自己炮击、推进、进攻并结束阶段", "flag", "PVE", false)
 		_add(page_root, _label("选好模式后进入作品与剧本选择", 8, C_DIM),
 			Vector2(10, 392), Vector2(400, 14))
 		return
 
 	_menu_card(Vector2(56, 92), Vector2(784, 84), "联机大厅",
-		"建房、占席位、准备与开局都在房间里完成", "⌁",
+		"建房、占席位、准备与开局都在房间里完成", "home",
 		func(): _goto("lobby"), C_RED)
 	_menu_card(Vector2(56, 186), Vector2(784, 84), "PVP 同机",
-		"两位玩家共用一台设备，按阶段交替操作", "⚔",
+		"两位玩家共用一台设备，按阶段交替操作", "swords",
 		func(): _choose_mode("multi", "PVP"), C_CARD2)
 	_add(page_root, _label("联机传输未接入：大厅里的空席位由 AI 或本机第二位玩家补位", 8, C_DIM),
 		Vector2(56, 288), Vector2(768, 16))
@@ -300,9 +309,7 @@ func _mode_card(pos: Vector2, title: String, sub: String, desc: String, icon: St
 	var card := _panel(page_root, pos, Vector2(368, 186), normal)
 	_hit(card, func(): _choose_mode("solo", mode), normal, hover)
 	var ib := _panel(card, Vector2(20, 20), Vector2(44, 44), _style(C_RED, C_RED_LINE, 6))
-	var ic := _label(icon, 18, Color(0.96, 0.91, 0.82))
-	ic.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_add(ib, ic, Vector2.ZERO, ib.size)
+	_icon(ib, icon)
 	_add(card, _label(title, 20, C_TEXT), Vector2(20, 76), Vector2(240, 32))
 	_add(card, _label(sub, 10.5, C_AMBER), Vector2(20, 110), Vector2(300, 20))
 	var body := _label(desc, 8.5, C_MUTED)
@@ -319,9 +326,7 @@ func _multi_card(pos: Vector2, title: String, sub: String) -> void:
 	var card := _panel(page_root, pos, Vector2(368, 84), normal)
 	_hit(card, func(): _choose_mode("multi", title), normal, hover)
 	var ib := _panel(card, Vector2(14, 14), Vector2(34, 34), _style(C_CARD2, C_LINE, 5))
-	var ic := _label("⚔", 12, C_AMBER)
-	ic.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_add(ib, ic, Vector2.ZERO, ib.size)
+	_icon(ib, "swords", C_AMBER)
 	_add(card, _label(title, 11.5, C_TEXT), Vector2(58, 14), Vector2(230, 20))
 	_add(card, _label(sub, 8.5, C_MUTED), Vector2(58, 36), Vector2(250, 16))
 	var arrow := _label("→", 13, C_AMBER)
@@ -344,8 +349,8 @@ func _choose_mode(group: String, mode: String) -> void:
 func _render_side() -> void:
 	_header("选择阵营", "solo" if mode_group == "solo" else "multi")
 	_hint("你执一方，AI 执另一方")
-	_side_card(Vector2(56, 92), "盟军 / 苏军", "你指挥盟军（罗斯托夫为苏军），AI 打德军", "★", "soviet", false)
-	_side_card(Vector2(456, 92), "德军 / 轴心", "你指挥德军，AI 打盟军（罗斯托夫为苏军）", "✚", "axis", false)
+	_side_card(Vector2(56, 92), "盟军 / 苏军", "你指挥盟军（罗斯托夫为苏军），AI 打德军", "star", "soviet", false)
+	_side_card(Vector2(456, 92), "德军 / 轴心", "你指挥德军，AI 打盟军（罗斯托夫为苏军）", "cross", "axis", false)
 	_add(page_root, _label("选好阵营后进入作品与剧本选择", 8, C_DIM),
 		Vector2(10, 392), Vector2(400, 14))
 
@@ -357,9 +362,7 @@ func _side_card(pos: Vector2, title: String, desc: String, icon: String, side: S
 	var card := _panel(page_root, pos, Vector2(368, 186), normal)
 	_hit(card, func(): _choose_side(side), normal, hover)
 	var ib := _panel(card, Vector2(20, 20), Vector2(44, 44), _style(C_RED, C_RED_LINE, 6))
-	var ic := _label(icon, 18, Color(0.96, 0.91, 0.82))
-	ic.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_add(ib, ic, Vector2.ZERO, ib.size)
+	_icon(ib, icon)
 	_add(card, _label(title, 20, C_TEXT), Vector2(20, 76), Vector2(240, 32))
 	_add(card, _label("你的阵营", 10.5, C_AMBER), Vector2(20, 110), Vector2(300, 20))
 	var body := _label(desc, 8.5, C_MUTED)
