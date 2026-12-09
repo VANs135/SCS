@@ -84,10 +84,6 @@ var overlay_zoc: Dictionary = {}
 var overlay_zoc_alt: Dictionary = {}
 var overlay_supply: Dictionary = {}
 var show_vp: bool = true
-## 候选桥（印刷图上像桥、但源库未判实的边）只做查看看层：默认关，虚线琥珀。
-## 它不写 bridge token，也不参与 edge_cost / bridge_nb。
-var show_bridge_candidates: bool = false
-var bridge_candidate_edges: Array = []
 
 var zoom: float = 3.2
 var view_center := Vector2(2805.0, 1815.0)
@@ -120,44 +116,7 @@ func setup(game_state, texture: Texture2D, counters: Dictionary) -> void:
 	counter_textures = counters
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	clip_contents = true
-	rebuild_bridge_candidates()
 	_recalc_fit()
-
-
-## 候选桥是双向各写一条记录，盘面只画一条共享边；按无向 pair 去重。
-func rebuild_bridge_candidates() -> void:
-	bridge_candidate_edges.clear()
-	if state == null:
-		return
-	var seen := {}
-	for hx in state.hexes:
-		var h: Dictionary = state.hexes[hx]
-		for c in (h.get("bridge_candidates", []) as Array):
-			if not c is Dictionary:
-				continue
-			var to := str(c.get("to", ""))
-			if to == "" or not state.hexes.has(to):
-				continue
-			# 1.13：六边全海线且不是印制全桥格的 Enclosed 格不存在桥，候选也不画。
-			if _candidate_edge_hits_enclosed(str(hx)) or _candidate_edge_hits_enclosed(to):
-				continue
-			var key: String = hx + "|" + to if str(hx) < to else to + "|" + str(hx)
-			if seen.has(key):
-				continue
-			seen[key] = true
-			bridge_candidate_edges.append({
-				"a": str(hx),
-				"b": to,
-				"route": str(c.get("route", "")),
-				"bridge_type": str(c.get("bridge_type", "")),
-			})
-
-
-func _candidate_edge_hits_enclosed(hx: String) -> bool:
-	if not state.is_full_hex_water(hx):
-		return false
-	var bh: Dictionary = state.hexes.get(hx, {}).get("bridge_hex", {})
-	return not bool(bh.get("full_hex", false))
 
 
 func zoom_in() -> void:
@@ -719,33 +678,6 @@ func _draw_engineer_marks(r: float, view_rect: Rect2) -> void:
 			var n0 := Vector2(-dv0.y, dv0.x).normalized()
 			draw_line(seg[0] + n0 * maxf(0.5, r * 0.05), seg[1] + n0 * maxf(0.5, r * 0.05),
 				Color(1, 1, 1, 0.9), maxf(1.0, r * 0.08), true)
-## 候选桥：沿共享格边画琥珀虚线，中点加空心菱形。它是查阅层，不是已建成桥；
-## 默认由工具栏「候选桥」开关控制，绝不写 bridge token 或改变通行判定。
-func _draw_bridge_candidates(r: float, view_rect: Rect2) -> void:
-	if not show_bridge_candidates or bridge_candidate_edges.is_empty():
-		return
-	for e in bridge_candidate_edges:
-		var seg := _edge_segment(str(e.get("a", "")), str(e.get("b", "")), r)
-		if seg.size() < 2:
-			continue
-		var mid := (seg[0] + seg[1]) * 0.5
-		if not view_rect.has_point(mid):
-			continue
-		var col := Color(0.96, 0.66, 0.20, 0.84)
-		if str(e.get("route", "")) == "rail":
-			col = Color(0.92, 0.52, 0.22, 0.84)
-		var dash := maxf(4.0, r * 0.34)
-		draw_dashed_line(seg[0], seg[1], Color(0.03, 0.03, 0.04, 0.62),
-			maxf(2.4, r * 0.22), dash, true, true)
-		draw_dashed_line(seg[0], seg[1], col, maxf(1.2, r * 0.12), dash, true, true)
-		var dm := maxf(3.2, r * 0.14)
-		var diamond := PackedVector2Array([
-			mid + Vector2(0, -dm), mid + Vector2(dm, 0),
-			mid + Vector2(0, dm), mid + Vector2(-dm, 0), mid + Vector2(0, -dm)])
-		draw_polyline(diamond, col, maxf(1.0, r * 0.05), true)
-		draw_circle(mid, maxf(0.7, r * 0.022), col)
-
-
 ## 已成事实的渡口/桥：画在最后（算子和选中环之后），否则选中单位的绿环正好压在格界上把它盖掉。
 ## 低倍视图里单条格边只有十几像素，所以边上再加一枚菱形标记，缩到最小也认得出。
 func _draw_engineer_works(r: float, view_rect: Rect2) -> void:
@@ -964,10 +896,6 @@ func _draw() -> void:
 				maxi(8, int(r * 0.42)), Color(col.r, col.g, col.b, 0.95))
 		if bool(info.get("sel", false)):
 			draw_polyline(HexGrid.hex_polyline(cm, r * 0.99), Color(1.0, 0.88, 0.35, 0.98), 2.6, true)
-
-	# 候选桥查阅层：压在算子与实桥标记下面，避免看起来像可通行的桥。
-	if show_bridge_candidates:
-		_draw_bridge_candidates(r, view_rect)
 
 	# 3.2 桥标记：Prepared 面朝上就摆桥计数器，Blown 面朝上换成通用 Bridge Blown 背面。
 	if state != null and not state.bridges.is_empty():

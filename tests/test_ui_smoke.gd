@@ -308,14 +308,7 @@ func _run() -> void:
 	app._toggle_overlay("supply")
 	check("supply toggle clears", app.board.overlay_supply.is_empty(), true)
 
-	check("candidate bridge layer starts hidden", app.board.show_bridge_candidates, false)
-	check("non-INS work has no candidate bridge capability",
-		app._can_show_bridge_candidates(), false)
-	check("candidate bridge toggle hidden outside INS",
-		app.toggle_bridge_candidates.visible, false)
-	app._toggle_overlay("bridge_candidates")
-	check("candidate bridge toggle inert outside INS",
-		app.board.show_bridge_candidates, false)
+	check("no candidate bridge toggle", app.get("toggle_bridge_candidates") == null, true)
 
 	# Phone gestures: two fingers pinch, the zoom cluster is gone.
 	var zoom_before: float = app.board.zoom

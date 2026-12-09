@@ -59,7 +59,6 @@ var odds_label: Label
 var toggle_zone: Button
 var toggle_vp: Button
 var toggle_supply: Button
-var toggle_bridge_candidates: Button
 var undo_button: Button
 var end_button: Button
 var setup_auto_button: Button
@@ -118,8 +117,6 @@ var toast_timer: Timer
 var show_zoc := false
 var show_vp := true
 var show_supply := false
-## 候选桥是查看看层，默认关；只有 INS 地图有 bridge_candidates 数据。
-var show_bridge_candidates := false
 
 var dialog: PanelContainer
 var dialog_title: Label
@@ -2025,11 +2022,6 @@ func _build_tools() -> void:
 	toggle_supply.pressed.connect(func(): _toggle_overlay("supply"))
 	h.add_child(toggle_supply)
 
-	toggle_bridge_candidates = _tool_button("候选桥", 62)
-	toggle_bridge_candidates.tooltip_text = "显示未决候选桥；仅查阅，不改变通行判定"
-	toggle_bridge_candidates.pressed.connect(func(): _toggle_overlay("bridge_candidates"))
-	h.add_child(toggle_bridge_candidates)
-
 	# 撤回常驻右上角右二位置（菜单左侧），底栏只留阶段与图层开关。
 	undo_button = _tool_button("撤回", 50)
 	undo_button.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
@@ -2151,19 +2143,8 @@ func _refresh_toggles() -> void:
 		_paint_toggle(toggle_zone, show_zoc)
 		_paint_toggle(toggle_vp, show_vp)
 		_paint_toggle(toggle_supply, show_supply)
-		var can_show_candidates := _can_show_bridge_candidates()
-		toggle_bridge_candidates.visible = can_show_candidates
-		if not can_show_candidates:
-			show_bridge_candidates = false
-		_paint_toggle(toggle_bridge_candidates, show_bridge_candidates)
 	if undo_button != null:
 		undo_button.disabled = state == null or not state.can_undo()
-
-
-func _can_show_bridge_candidates() -> bool:
-	return state != null and state.profile != null \
-		and state.profile.has_method("has_bridge_candidate_layer") \
-		and state.profile.has_bridge_candidate_layer()
 
 
 func _toggle_overlay(kind: String) -> void:
@@ -2174,10 +2155,6 @@ func _toggle_overlay(kind: String) -> void:
 			show_vp = not show_vp
 		"supply":
 			show_supply = not show_supply
-		"bridge_candidates":
-			if not _can_show_bridge_candidates():
-				return
-			show_bridge_candidates = not show_bridge_candidates
 	_refresh_toggles()
 	_refresh()
 
@@ -5061,7 +5038,6 @@ func _refresh() -> void:
 	if mode_banner != null:
 		mode_banner.visible = _air_mode
 	board.show_vp = show_vp
-	board.show_bridge_candidates = show_bridge_candidates
 	board.overlay_zoc = {} if state.setup_active else _zoc_overlay()
 	board.overlay_zoc_alt = {} if state.setup_active else _zoc_overlay_alt()
 	board.overlay_supply = {} if state.setup_active else _supply_overlay()

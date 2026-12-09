@@ -1,8 +1,7 @@
 extends SceneTree
 
-## INS 桥型数据补全（docs/INS-桥型数据补全需求.md）验收：
-## 198 条实桥 / 17 条轻桥 / 30 条未决候选 / 7 个整格桥（含 A.49.7 浮桥）。
-## 数据源：res://data/works/ins/map.json 与 bridges.json。
+## INS 桥型数据补全验收：198 条实桥 / 17 条轻桥 / 7 个整格桥（含 A.49.7 浮桥）。
+## 桥只有“存在 / 不存在”两种状态；不设候选桥层，工兵架桥另算。
 
 var fails := 0
 
@@ -19,21 +18,10 @@ func _init() -> void:
 	call_deferred("_run")
 
 
-func _pair_key(a: String, b: String) -> String:
-	return a + "|" + b if a < b else b + "|" + a
-
-
 func _bridge_rec(gs, hx: String, to: String) -> Dictionary:
 	for b in (gs.hexes.get(hx, {}).get("bridges", []) as Array):
 		if str(b.get("to", "")) == to:
 			return b
-	return {}
-
-
-func _cand_rec(gs, hx: String, to: String) -> Dictionary:
-	for c in (gs.hexes.get(hx, {}).get("bridge_candidates", []) as Array):
-		if str(c.get("to", "")) == to:
-			return c
 	return {}
 
 
@@ -134,58 +122,21 @@ func _run() -> void:
 	check("AC-8 C.42.35 hexsides 含 road_primary",
 		str((gs.hexes["C.42.35"].get("hexsides", {}) as Dictionary).get("SW", "")).contains("road_primary"), true)
 
-	# ---- AC-9：B.23.33 ↔ B.23.34 候选剔除、实桥保留
-	check("AC-9 B.23.33 无该候选", _cand_rec(gs, "B.23.33", "B.23.34").is_empty(), true)
-	check("AC-9 B.23.34 无该候选", _cand_rec(gs, "B.23.34", "B.23.33").is_empty(), true)
+	# ---- AC-9：B.23.33 ↔ B.23.34 是实桥；不存在候选桥层
 	check("AC-9 B.23.33 实桥在", _bridge_rec(gs, "B.23.33", "B.23.34").is_empty(), false)
 	check("AC-9 B.23.34 实桥在", _bridge_rec(gs, "B.23.34", "B.23.33").is_empty(), false)
-
-	# ---- AC-10：未决候选 30 条，按走线 9 / 18 / 3
-	var cand_records := 0
-	var cand_pairs := {}
-	var cand_routes := {}
+	var candidate_hexes := 0
 	for hx in gs.hexes:
-		for c in (gs.hexes[hx].get("bridge_candidates", []) as Array):
-			cand_records += 1
-			var key := _pair_key(str(hx), str(c.get("to", "")))
-			cand_pairs[key] = true
-			var r := str(c.get("route", ""))
-			cand_routes[r] = int(cand_routes.get(r, 0)) + 1
-	check("AC-10 候选数组记录 60 条", cand_records, 60)
-	check("AC-10 未决候选 30 条", cand_pairs.size(), 30)
-	check("AC-10 候选 primary 18 定向", int(cand_routes.get("primary", 0)), 18)
-	check("AC-10 候选 secondary 36 定向", int(cand_routes.get("secondary", 0)), 36)
-	check("AC-10 候选 rail 6 定向", int(cand_routes.get("rail", 0)), 6)
-	check("AC-10 bridge_db 候选数 30", int(bdb.get("candidates", 0)), 30)
-	var cbr: Dictionary = bdb.get("candidate_by_route", {})
-	check("AC-10 bridge_db 候选 primary 9", int(cbr.get("primary", 0)), 9)
-	check("AC-10 bridge_db 候选 secondary 18", int(cbr.get("secondary", 0)), 18)
-	check("AC-10 bridge_db 候选 rail 3", int(cbr.get("rail", 0)), 3)
+		if not (gs.hexes[hx].get("bridge_candidates", []) as Array).is_empty():
+			candidate_hexes += 1
+	check("AC-9 地图不存在 bridge_candidates", candidate_hexes, 0)
+	check("AC-9 bridge_db 无候选计数", bdb.has("candidates"), false)
+	check("AC-9 bridge_db 无候选走线计数", bdb.has("candidate_by_route"), false)
 
-	# ---- AC-11：候选不通行、不进 bridge_nb、不写 bridge token
-	var cand_bad_nb := 0
-	var cand_bad_token := 0
-	var cand_bad_type := 0
-	for hx in gs.hexes:
-		for c in (gs.hexes[hx].get("bridge_candidates", []) as Array):
-			var to := str(c.get("to", ""))
-			if (gs.hexes[hx].get("bridge_nb", []) as Array).has(to):
-				cand_bad_nb += 1
-			if (gs.hexes.get(to, {}).get("bridge_nb", []) as Array).has(hx):
-				cand_bad_nb += 1
-			var side := str(c.get("side", ""))
-			var k := str((gs.hexes[hx].get("hexsides", {}) as Dictionary).get(side, ""))
-			if k.contains("bridge"):
-				cand_bad_token += 1
-			if not str(c.get("bridge_type", "")).begins_with("candidate_"):
-				cand_bad_type += 1
-	check("AC-11 候选不进 bridge_nb", cand_bad_nb, 0)
-	check("AC-11 候选不写 bridge token", cand_bad_token, 0)
-	check("AC-11 候选 bridge_type 只落 candidate_*", cand_bad_type, 0)
-	# 一条明确压 Sea Line 的候选：不得变成 0 MP 可通行
+	# ---- AC-10：无候选后，压 Sea Line 的格边仍不可通行
 	var sea_kind: String = str(gs.edge_kind("D.10.33", "D.11.32"))
-	check("AC-11 D.10.33-D.11.32 仍是 sea_line", sea_kind, "sea_line")
-	check("AC-11 候选海线不返回可通行",
+	check("AC-10 D.10.33-D.11.32 仍是 sea_line", sea_kind, "sea_line")
+	check("AC-10 海线不返回可通行",
 		gs.profile.edge_cost(sea_kind, "clear") > 1000.0, true)
 
 	# ---- AC-12：bridges.json 16 catalog + 1 pontoon 全部有桥型与绑定
@@ -220,21 +171,9 @@ func _run() -> void:
 	check("AC-13 场景桥 spans 21 条", spans, 21)
 	check("AC-13 spans 全部匹配", matched, 21)
 
-	# ---- AC-14：盘面候选桥查看看层按无向 pair 去重，数量/走线与数据层一致
-	check("AC-14 INS 才有候选桥图层", gs.profile.has_bridge_candidate_layer(), true)
-	var board = load("res://scripts/ui/board.gd").new()
-	board.state = gs
-	board.rebuild_bridge_candidates()
-	check("AC-14 盘面候选边 26 条（剔除 4 条 Enclosed 边）", board.bridge_candidate_edges.size(), 26)
-	var board_routes := {"primary": 0, "secondary": 0, "rail": 0}
-	for e in board.bridge_candidate_edges:
-		var r := str(e.get("route", ""))
-		if board_routes.has(r):
-			board_routes[r] += 1
-	check("AC-14 盘面候选 primary 7", int(board_routes.get("primary", 0)), 7)
-	check("AC-14 盘面候选 secondary 16", int(board_routes.get("secondary", 0)), 16)
-	check("AC-14 盘面候选 rail 3", int(board_routes.get("rail", 0)), 3)
-	board.free()
+	# ---- AC-14：桥层只有实桥，没有候选桥查看看层
+	check("AC-14 INS 没有候选桥能力", gs.profile.has_method("has_bridge_candidate_layer"), false)
+	check("AC-14 地图无 bridge_candidates 字段", candidate_hexes, 0)
 
 	print("INS BRIDGE TYPES ", "ALL PASS" if fails == 0 else "%d FAIL" % fails)
 	quit()

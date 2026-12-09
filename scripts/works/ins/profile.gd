@@ -202,10 +202,6 @@ func is_full_hex_water_hex(_hx: String, hex_data: Dictionary) -> bool:
 	return true
 
 
-func has_bridge_candidate_layer() -> bool:
-	return true
-
-
 func exploitation_allowed(_weather_name: String) -> bool:
 	return true
 

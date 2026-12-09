@@ -2,7 +2,7 @@
 
 2026-12-09 · 工程 `E:\Project_SCS\SCS` · 数据源 `E:\Project_SCS\It_Never_Snows\图片素材\map\_数据库`
 
-状态：已实现（2026-12-09）
+状态：实桥部分已实现；**候选桥部分已于 2026-12-09 晚撤销**。桥只有“存在 / 不存在”两种状态，工兵架桥另算；下文涉及 `bridge_candidate` / `bridge_candidates` / 候选层的段落仅作历史记录，不再实施。
 范围：INS 地图数据层与场景桥目录，不改通规/专规判定
 
 ## 1. 背景
@@ -197,9 +197,9 @@ SCS 当前的 `data/works/ins/map.json` 已经在用 `bridge`、`light_bridge`�
 - 浮桥未建成前仍按现有 `pontoon_ready` 状态不可当全格桥使用；本需求不改变时点。
 - `Full Hex Bridge` 格不计入 198 条格边桥的桥型数量。
 
-### FR-6 候选桥独立层
+### FR-6 候选桥独立层（已撤销，不实施）
 
-**优先级：P0**
+**状态：2026-12-09 晚撤销。** 桥只有实桥与工兵临时桥；不再保留“候选桥”数据或 UI。以下内容仅作历史记录。
 
 在每个候选桥格新增 `bridge_candidates` 数组；每条候选边一条记录，双向各写一条：
 
@@ -351,7 +351,7 @@ SCS 当前的 `data/works/ins/map.json` 已经在用 `bridge`、`light_bridge`�
 满足以下全部条件才算完成：
 
 - `map.json` 中 198 条实桥都有 `bridge_kind`、`route`、`bridge_type`，17 条轻桥 `notank=true`。
-- 30 条未决候选桥有独立候选层，且不可通行、不进入 `bridge_nb`。
+- 实桥 198 条全部可通行；候选桥层已撤销，`map.json` 不再有候选记录，桥只有存在/不存在，工兵架桥另算。
 - 7 个整格桥有 `bridge_hex`，`A.49.7` 正确标成 `full_hex_pontoon`。
 - `bridges.json` 16 座 catalog + pontoon 全部有桥型和地图绑定，21 条 spans 全匹配。
 - 构建校验、`test_ins_bridge_types`、全量回归、三条门禁、启动冒烟全部通过。
@@ -359,18 +359,18 @@ SCS 当前的 `data/works/ins/map.json` 已经在用 `bridge`、`light_bridge`�
 
 ## 11. 实现记录（2026-12-09）
 
-- `_工作文件/build_ins_map.py`：读取 `bridge_kind` / `bridge_route` / `road_class` / `rail_present` / `notank` / `bridge_candidate` / `full_bridge_*`，写 `bridges` / `bridge_candidates` / `bridge_hex` / `meta.bridge_db`；写盘前执行第 9 节 8 项校验，失败非零退出。
-- `data/works/ins/map.json`：11006 格；实桥 198（normal 181 / light 17，双向明细 396 条）；未决候选 30（双向 60 条）；整格桥 7（6 `full_hex` + 1 `full_hex_pontoon`）。`meta.bridge_db.by_type` = 38/114/29/1/15/1，`by_route` = 39/129/30，与第 4 节表一致。
+- `_工作文件/build_ins_map.py`：读取 `bridge_kind` / `bridge_route` / `road_class` / `rail_present` / `notank` / `full_bridge_*`，写 `bridges` / `bridge_hex` / `meta.bridge_db`；不写 `bridge_candidates`。写盘前执行第 9 节校验，失败非零退出。
+- `data/works/ins/map.json`：11006 格；实桥 198（normal 181 / light 17，双向明细 396 条）；整格桥 7（6 `full_hex` + 1 `full_hex_pontoon`）。`meta.bridge_db.by_type` = 38/114/29/1/15/1，`by_route` = 39/129/30，与第 4 节表一致。
 - `data/works/ins/bridges.json`：16 座 catalog + 1 座 pontoon 全部补 `bridge_kind` / `bridge_type` / `route` / `notank` / `map_bridge_id` / `catalog_id`；21 条 spans 21/21 匹配地图桥边。
-- `tests/test_ins_bridge_types.gd`：AC-1~AC-14 全部通过；加 AC-14 盘面候选边去重/走线后 73 项 PASS。
-- P2 候选桥盘面图层：`scripts/ui/board.gd` 新增 `rebuild_bridge_candidates()` / `_draw_bridge_candidates()`，按无向 pair 去重后沿共享格边画琥珀虚线 + 空心菱形；`scripts/app.gd` 底栏新增「候选桥」查看开关（默认关）。该层只读 `bridge_candidates`，不写 `bridge` token、不进 `bridge_nb`、不改变 `edge_cost`。
-- 回归：`test_ins_bridge_types`、`test_ins_map`、`test_ins_rules`、`test_ins_bridges`、`test_ins_road_ferry`、`test_ui_moves`、`test_ui_smoke` 全过；全量无 AI 回归 `PASS=2757 FAIL=0 ERR=0`；三条门禁通过；`--headless --path . --quit-after 60` 无 SCRIPT ERROR。
+- `tests/test_ins_bridge_types.gd`：AC-1~AC-14 全部通过；候选层移除后 59 项 PASS。
+- 候选桥盘面图层已移除：`scripts/ui/board.gd` 不再有 `rebuild_bridge_candidates()` / `_draw_bridge_candidates()`，`scripts/app.gd` 不再有「候选桥」开关；盘面只画实桥与工兵桥。
+- 回归：`test_ins_bridge_types`、`test_ins_map`、`test_ins_rules`、`test_ins_bridges`、`test_ins_road_ferry`、`test_ui_moves`、`test_ui_smoke` 全过；全量无 AI 回归 `PASS=2740 FAIL=0 ERR=0`；三条门禁通过；`--headless --path . --quit-after 60` 无 SCRIPT ERROR。
 - `说明.md` 的 24/31/55 旧口径已改为 198 实桥 + 30 未决候选 + 7 整格桥，并补 v2 字段说明；`docs/INS-专规接入.md` 已补桥型数据段。
 
-## 12. 2026-12-09 口径修正：桥按格边判，候选只是 QA
+## 12. 2026-12-09 口径修正：桥按格边判，候选层已撤销
 
 - 桥不是独立格级属性：同一格边同时有 `river` 与 `road` / `rail` 时，按该走线自动判为同等级桥；`light_bridge` / `notank` / `manual` 等由“特别规定”覆盖。
 - `is_full_hex_bridge_hex` 只回答印制 Full Hex Bridge；普通格仍可在单条格边有桥，不能因为不是整格桥就判无桥。
-- Enclosed 为格边全部 `sea_line` 且不是印制全桥格（地图外缘缺边按封锁边处理）；该格不允许存在桥，实桥与候选都不画。`InsProfile.is_full_hex_water_hex()` 实现，默认 Profile / 罗斯托夫返回 false。
-- 候选层只作 INS 桥端像素 QA，不自动升为桥；盘面剔除 Enclosed 格上的候选（30 条中 4 条：`B.22.33` 2 条、`A.36.23` 1 条、`B.41.21` 1 条），显示 26 条。非 INS 作品不显示候选桥开关。
-- `tests/test_ins_enclosed.gd` 增加“五条海线 + 一条陆地边不算全水”断言；`test_ins_bridge_types.gd` AC-14 改为盘面 26 条 / primary 7 / secondary 16 / rail 3；`test_ui_smoke.gd` 验证非 INS 无候选桥入口。
+- Enclosed 为格边全部 `sea_line` 且不是印制全桥格（地图外缘缺边按封锁边处理）；该格不允许存在桥。`InsProfile.is_full_hex_water_hex()` 实现，默认 Profile / 罗斯托夫返回 false。
+- **候选桥层已撤销**：`map.json` 删除全部 `bridge_candidates` 与 `meta.bridge_db.candidates` / `candidate_by_route`；盘面删除「候选桥」开关、虚线层和 `has_bridge_candidate_layer()`。桥只保留实桥，工兵架桥走 `engineer_works` 单独绘制。
+- `tests/test_ins_enclosed.gd` 增加“五条海线 + 一条陆地边不算全水”断言；`test_ins_bridge_types.gd` 断言不存在候选能力与候选字段；`test_ui_smoke.gd` 断言不存在候选桥开关。
