@@ -3812,10 +3812,22 @@ func defense_strength(hx: String) -> float:
 	return v
 
 
+## 7.2e：印刷攻击力为 0 的单位只能参与其他非 0 单位的攻击；没有印刷攻击力
+## （炮兵、纯防御/补给单位）不能参与。返回 true 表示名单里至少有一个非 0。
+func _has_printed_attacker(ids: Array) -> bool:
+	for uid in ids:
+		if printed_attack(str(uid)) > 0:
+			return true
+	return false
+
+
 func preview_combat(target_hx: String, attacker_ids: Array, is_overrun: bool = false) -> Dictionary:
 	## Non-mutating preflight for UI: same attack/defense/odds inputs as
 	## resolve_combat, without consuming attacks or rolling dice.
 	if attacker_ids.is_empty() or not hexes.has(target_hx):
+		return {}
+	# 7.2e：印刷攻击力 0 的单位只能跟着非 0 单位参战，不能单独构成攻击。
+	if not _has_printed_attacker(attacker_ids):
 		return {}
 	var atk := 0.0
 	for uid in attacker_ids:
@@ -3854,6 +3866,9 @@ func roll_combat(target_hx: String, attacker_ids: Array, is_overrun: bool = fals
 		return {"ok": false, "reason": "该格本阶段已被攻击过"}
 	if attacker_ids.is_empty():
 		return {"ok": false, "reason": "没有攻击单位"}
+	# 7.2e：0 印刷攻击力单位可以随攻，但整份名单至少要有 1 个非 0 单位。
+	if not _has_printed_attacker(attacker_ids):
+		return {"ok": false, "reason": "7.2e：0 攻击力单位不能单独进攻"}
 	# 2.1c / 7.2a：只能打自己 ZOC 内（常规移动可进入）的格，跨禁入格边不能参战。
 	for uid in attacker_ids:
 		if not can_attack_from(str(uid), target_hx):
