@@ -884,6 +884,7 @@
       "2.",
       "Minor victory: Allies control all hexes within 1 hex of E41.20 and exit off the north edge of the map the Irish Guards and Grenadier Guards (minus destroyed units) by the end of the scenario"
     ],
+    "defaultWinner": "german",
     "objectives": [
       {
         "id": "ring_e41_20",
@@ -902,6 +903,10 @@
         ],
         "require_all": true,
         "win": true,
+        "requires": [
+          "ring_e41_20",
+          "loss_cap"
+        ],
         "label": "大胜：北缘撤出全部 Guards（减已消灭）"
       },
       {
@@ -917,6 +922,10 @@
         ],
         "require_all": true,
         "win": true,
+        "requires": [
+          "ring_e41_20",
+          "loss_cap"
+        ],
         "label": "小胜：北缘撤出 Irish Guards 与 Grenadier Guards（减已消灭）"
       },
       {

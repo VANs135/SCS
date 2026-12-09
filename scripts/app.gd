@@ -59,6 +59,7 @@ var odds_label: Label
 var toggle_zone: Button
 var toggle_vp: Button
 var toggle_supply: Button
+var toggle_bridge_candidates: Button
 var undo_button: Button
 var end_button: Button
 var setup_auto_button: Button
@@ -117,6 +118,8 @@ var toast_timer: Timer
 var show_zoc := false
 var show_vp := true
 var show_supply := false
+## 候选桥是查看看层，默认关；只有 INS 地图有 bridge_candidates 数据。
+var show_bridge_candidates := false
 
 var dialog: PanelContainer
 var dialog_title: Label
@@ -1999,7 +2002,7 @@ func _tool_style() -> StyleBoxFlat:
 func _build_tools() -> void:
 	tool_bar = PanelContainer.new()
 	tool_bar.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
-	tool_bar.offset_left = -292
+	tool_bar.offset_left = -362
 	tool_bar.offset_top = -28
 	tool_bar.offset_right = -8
 	tool_bar.offset_bottom = 0
@@ -2021,6 +2024,11 @@ func _build_tools() -> void:
 	toggle_supply = _tool_button("补给范围", 74)
 	toggle_supply.pressed.connect(func(): _toggle_overlay("supply"))
 	h.add_child(toggle_supply)
+
+	toggle_bridge_candidates = _tool_button("候选桥", 62)
+	toggle_bridge_candidates.tooltip_text = "显示未决候选桥；仅查阅，不改变通行判定"
+	toggle_bridge_candidates.pressed.connect(func(): _toggle_overlay("bridge_candidates"))
+	h.add_child(toggle_bridge_candidates)
 
 	# 撤回常驻右上角右二位置（菜单左侧），底栏只留阶段与图层开关。
 	undo_button = _tool_button("撤回", 50)
@@ -2143,6 +2151,7 @@ func _refresh_toggles() -> void:
 		_paint_toggle(toggle_zone, show_zoc)
 		_paint_toggle(toggle_vp, show_vp)
 		_paint_toggle(toggle_supply, show_supply)
+		_paint_toggle(toggle_bridge_candidates, show_bridge_candidates)
 	if undo_button != null:
 		undo_button.disabled = state == null or not state.can_undo()
 
@@ -2155,6 +2164,8 @@ func _toggle_overlay(kind: String) -> void:
 			show_vp = not show_vp
 		"supply":
 			show_supply = not show_supply
+		"bridge_candidates":
+			show_bridge_candidates = not show_bridge_candidates
 	_refresh_toggles()
 	_refresh()
 
@@ -3285,6 +3296,16 @@ func _on_hex_clicked(hx: String) -> void:
 		_toggle_combat_stack(hx, true)
 		return
 	if selected_unit != "" and state.unit_side(selected_unit) == state.active_side:
+		if _is_move_phase() and hx == selected_hex and _has_moved_this_phase():
+			# 走完一格后仍保持选中；再点这枚/这堆自己就是“到此为止”，
+			# 把剩余 MP 记满并收队（SCS 3.0 当前单位/堆叠的移动必须完成）。
+			_stop_move()
+			return
+		if _is_move_phase() and _select_would_abandon_move(hx):
+			# SCS 3.0：在下一个单位或堆叠移动之前，必须完成当前单位或堆叠的移动。
+			# 只拦“换选别的单位/堆叠”；继续点可达格仍由下面走当前这一枚。
+			_note("先结束当前移动", "SCS 3.0：在下一个单位或堆叠移动之前，必须完成当前单位或堆叠的移动。")
+			return
 		if _is_move_phase() and _overrun_targets.has(hx):
 			_resolve_overrun_target(hx)
 			return
@@ -3357,6 +3378,9 @@ func _on_hex_double_clicked(hx: String) -> void:
 		if hx == selected_hex and _has_moved_this_phase():
 			_stop_move()
 			return
+		if _select_would_abandon_move(hx):
+			_note("先结束当前移动", "SCS 3.0：在下一个单位或堆叠移动之前，必须完成当前单位或堆叠的移动。")
+			return
 	_select_hex(hx, true)
 
 
@@ -3365,6 +3389,31 @@ func _has_moved_this_phase() -> bool:
 		if float(state.unit_state.get(uid, {}).get("mp_spent", 0.0)) > 0.01:
 			return true
 	return false
+
+
+## 当前选中的单位/堆叠已经开始走、但还有 MP 没花完，就是 SCS 3.0 里
+## “当前单位或堆叠的移动还没完成”。此时不能再换选别的单位/堆叠。
+func _selected_move_unfinished() -> bool:
+	if state == null or not _is_move_phase():
+		return false
+	for uid in _selected_ids():
+		var st: Dictionary = state.unit_state.get(str(uid), {})
+		var spent := float(st.get("mp_spent", 0.0))
+		if spent > 0.01 and spent < state.effective_ma(str(uid)) - 0.001:
+			return true
+	return false
+
+
+func _select_would_abandon_move(hx: String) -> bool:
+	if not _selected_move_unfinished():
+		return false
+	if hx == selected_hex:
+		return false
+	if _reachable_all.has(hx):
+		return false
+	if _overrun_targets.has(hx):
+		return false
+	return true
 
 
 ## 空袭次数用标记横排：本回合剩几次就摆几个，打一次少一个。
@@ -3679,6 +3728,13 @@ func _on_panel_unit(uid: String) -> void:
 		board.queue_redraw()
 		_refresh()
 		return
+	# 移动中（已经起步的堆叠）：点堆叠栏里的某枚就是把它“放下”，
+	# 该枚停在当前格并结束移动，余下的继续走。未起步时仍保留原来的勾选增减。
+	if state != null and _is_move_phase() \
+			and _has_moved_this_phase() and selected_units.size() > 1 \
+			and selected_units.has(uid):
+		_drop_unit_from_stack(uid)
+		return
 	# 堆叠窗里点算子 = 从选中里拿掉，再点一次加回来。拿掉的单位在窗里贴图变灰，
 	# 这一阶段也不再参与移动/突击/战斗；最后一枚不让拿掉，否则这格没法操作。
 	if not all.has(uid):
@@ -3698,6 +3754,27 @@ func _on_panel_unit(uid: String) -> void:
 	board.queue_redraw()
 	_refresh()
 	_update_action_context()
+
+
+func _drop_unit_from_stack(uid: String) -> void:
+	if state == null or uid == "":
+		return
+	var ids := _selected_ids()
+	if not ids.has(uid):
+		return
+	if ids.size() <= 1:
+		_toast("至少留一枚")
+		return
+	# 放下的单位当场结束移动：MP 记满，之后不再随这堆走。
+	state.finish_move([uid])
+	selected_units.erase(uid)
+	if selected_unit == uid:
+		selected_unit = _primary_unit(selected_units, "")
+	_toast("已放下 %s，停止移动" % state.unit_name(uid))
+	if selected_units.is_empty():
+		_stop_move()
+		return
+	_select_hex(selected_hex, false, selected_units.duplicate())
 
 
 func _selected_ids() -> Array:
@@ -3925,21 +4002,15 @@ func _update_action_context() -> void:
 		# 取交集会让点绿格却没反应；整堆一起走时 _walk_to 再按需给它们算。
 		var f: Dictionary = state.walk_field(selected_unit)
 		var fields := {selected_unit: f}
-		var movers: Array = [selected_unit]
 		# 手上这枚自己走不了：不拿堆里别人的范围冒充它，也不进移动态。
 		if (f.get("dist", {}) as Dictionary).is_empty():
 			board.set_highlights(highlights)
 			board.combat_hexes = []
 			board.overrun_hexes = []
 			return
-		# 范围只按手上这一枚铺：真要点到整堆一起走，_walk_to 会先试整堆，
-		# 进不去再走能进的那几枚。
+		# 范围只按手上这一枚铺；整堆进入时不再预判容量。满堆叠格可以路过，
+		# 也可以停下，进入后的超堆叠由阶段末结算。
 		var reach: Dictionary = (fields[selected_unit].get("dist", {}) as Dictionary).duplicate()
-		# 堆叠已满的友军格就算可达也点不进去，别亮。
-		var side_now := state.unit_side(selected_unit)
-		for h in reach.keys():
-			if state.stack_room_at(str(h), side_now, [selected_unit]) <= 0:
-				reach.erase(h)
 		_reach_field = fields[selected_unit]
 		_reach_fields = fields
 		_reach_sig = _field_sig(selected_unit, origin)
@@ -4208,6 +4279,23 @@ func _walk_to(hx: String, stop_after: bool, keep_selected := true) -> void:
 	var path: Array = state.path_from(field, hx)
 	if path.size() < 2:
 		return
+	var lead_dist: Dictionary = field.get("dist", {})
+	var dists := {}
+	if ids.size() > 1:
+		# 整堆必须一起进：先确认每枚都走得到。容量不在这里预判——满堆叠格可以停，
+		# 进入后的超堆叠由移动/进击阶段末结算。
+		for uid in ids:
+			var f: Dictionary = _reach_fields.get(str(uid), {})
+			var d: Dictionary = f.get("dist", {})
+			if d.is_empty():
+				d = state.reachable(str(uid))
+			if not d.has(hx):
+				_pending_hex = ""
+				_pending_stop = false
+				_note("无法整堆进入", "%s 走不到 %s；先在堆叠栏放下它，或换目标。"
+					% [state.unit_name(str(uid)), hx])
+				return
+			dists[str(uid)] = d
 	_marching = true
 	_march_dest = hx
 	_stop_after_march = stop_after
@@ -4222,56 +4310,14 @@ func _walk_to(hx: String, stop_after: bool, keep_selected := true) -> void:
 	if state == null or state.game_over:
 		return
 	var ok := false
-	var lead_dist: Dictionary = field.get("dist", {})
 	if ids.size() > 1:
-		# 范围窗里已经算好的场直接复用，别为堆叠里每枚重跑一遍 Dijkstra。
-		var dists := {}
-		for uid in ids:
-			var f: Dictionary = _reach_fields.get(str(uid), {})
-			var d: Dictionary = f.get("dist", {})
-			if not d.is_empty():
-				dists[str(uid)] = d
 		ok = state.move_stack(ids, hx, dists)
-		if not ok:
-			# 整堆进不去：不是「只走手上这一枚」，而是把真能进的全走，
-			# 按这一格剩下的容量裁。否则点了一整堆，恰好领头那枚进不去，
-			# 看起来就完全没反应。
-			var walking: Array = []
-			var wd := {}
-			for uid in ids:
-				var d: Dictionary = (dists.get(str(uid), {}) as Dictionary).duplicate()
-				if d.is_empty():
-					d = state.reachable(str(uid))
-				if d.has(hx):
-					walking.append(str(uid))
-					wd[str(uid)] = d
-			# 手上这一枚排最前，其次保持原顺序。
-			var lead_at := walking.find(lead)
-			if lead_at > 0:
-				walking.remove_at(lead_at)
-				walking.push_front(lead)
-			var room: int = state.stack_room_at(hx, state.unit_side(lead), ids)
-			if walking.size() > room:
-				walking = walking.slice(0, room)
-			if not walking.is_empty():
-				ok = state.move_stack(walking, hx, wd)
-				if ok:
-					ids = walking
-					lead = str(walking[0])
-					lead_dist = (wd.get(lead, {}) as Dictionary).duplicate()
-			if not ok and not walking.is_empty() and walking.size() == 1:
-				lead = str(walking[0])
-				lead_dist = (wd.get(lead, {}) as Dictionary).duplicate()
-				ok = state.move_unit(lead, hx, lead_dist, field if lead == selected_unit else {})
-				if ok:
-					ids = [lead]
 	elif ids.size() == 1:
 		ok = state.move_unit(lead, hx, lead_dist, field)
 	if not ok:
 		_pending_hex = ""
 		_pending_stop = false
-		_note("无法移动", "该格进不去")
-		_select_hex(hx, false)
+		_note("无法移动", "整堆进不去；确认堆里每一枚都走得到目标，或先在堆叠栏放下走不到的那一枚。")
 		return
 	if end_after:
 		# 单击落位：走到这一格就停，不再等第二下。
@@ -5003,6 +5049,7 @@ func _refresh() -> void:
 	if mode_banner != null:
 		mode_banner.visible = _air_mode
 	board.show_vp = show_vp
+	board.show_bridge_candidates = show_bridge_candidates
 	board.overlay_zoc = {} if state.setup_active else _zoc_overlay()
 	board.overlay_zoc_alt = {} if state.setup_active else _zoc_overlay_alt()
 	board.overlay_supply = {} if state.setup_active else _supply_overlay()
@@ -6348,7 +6395,12 @@ func _commit_choice() -> void:
 func _after_choice() -> void:
 	_peek_hex = ""
 	_refresh()
-	_show_result("战斗", _cd, "combat")
+	# 战果已经由 `_commit_assign` 的结算卡展示并进入损失/撤退/推进流程；
+	# 这里再贴一次同一张战斗卡就是重复显示。应用战果后只刷新盘面，不再弹回结算卡。
+	if result_card != null:
+		result_card.visible = false
+	if result_timer != null:
+		result_timer.stop()
 
 
 func _close_choice() -> void:

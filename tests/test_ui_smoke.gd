@@ -90,7 +90,7 @@ func _run() -> void:
 	check("movement highlights adjacent steps", app._movement_targets.size() > 0, true)
 	if not app._movement_targets.is_empty():
 		var moved_ids: Array = app.selected_units.duplicate()
-		# 挑一个真放得下整堆的邻格：堆满的友军格不该再亮，这里也只按容量选。
+		# 挑一个能容纳整堆的邻格；满堆叠格也允许落点，这里仍选空位避免后续步骤超堆叠。
 		var dest := ""
 		for hx in app._movement_targets:
 			if app.state.stack_room_at(str(hx), "soviet", moved_ids) >= moved_ids.size():
@@ -307,6 +307,12 @@ func _run() -> void:
 	check("supply toggle keeps state", app.show_supply, true)
 	app._toggle_overlay("supply")
 	check("supply toggle clears", app.board.overlay_supply.is_empty(), true)
+
+	check("candidate bridge layer starts hidden", app.board.show_bridge_candidates, false)
+	app._toggle_overlay("bridge_candidates")
+	check("candidate bridge toggle shows the layer", app.board.show_bridge_candidates, true)
+	app._toggle_overlay("bridge_candidates")
+	check("candidate bridge toggle hides the layer", app.board.show_bridge_candidates, false)
 
 	# Phone gestures: two fingers pinch, the zoom cluster is gone.
 	var zoom_before: float = app.board.zoom

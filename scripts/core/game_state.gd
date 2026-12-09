@@ -98,6 +98,10 @@ var exit_hexes: Dictionary = {}      # hex id -> true
 var exit_rule: Dictionary = {}       # 剧本 exit 配置原文
 var exit_log: Array = []             # {uid, name, side, division, steps, turn, hex}
 var exit_steps: Dictionary = {}      # side -> 已出图步数
+## 作品层动态胜利记账：key -> VP，随存档保存（5.11 的逐回合补给 VP 等）。
+var vp_ledger: Dictionary = {}
+## 增援入场日志：{side, turn, count, groups}，给「第 N 回合起按组 forfeit」这类胜利条件用。
+var reinforcement_log: Array = []
 
 
 func _ferry_capacity() -> int:
@@ -507,6 +511,8 @@ func _capture_state() -> Dictionary:
 		"overstack_pending": overstack_pending.duplicate(true),
 		"exit_log": exit_log.duplicate(true),
 		"exit_steps": exit_steps.duplicate(),
+		"vp_ledger": vp_ledger.duplicate(true),
+		"reinforcement_log": reinforcement_log.duplicate(true),
 	}
 
 
@@ -548,6 +554,8 @@ func _restore_state(snap: Dictionary) -> void:
 	overstack_pending = (snap.get("overstack_pending", overstack_pending) as Array).duplicate(true)
 	exit_log = (snap.get("exit_log", exit_log) as Array).duplicate(true)
 	exit_steps = (snap.get("exit_steps", exit_steps) as Dictionary).duplicate()
+	vp_ledger = (snap.get("vp_ledger", vp_ledger) as Dictionary).duplicate(true)
+	reinforcement_log = (snap.get("reinforcement_log", reinforcement_log) as Array).duplicate(true)
 	if barrage != null:
 		barrage.restore(snap.get("barrage", {}))
 	if offmap != null:
@@ -694,6 +702,9 @@ func _reset_to_scenario() -> void:
 	defended_hexes.clear()
 	# 4.0a 的待选属于上一本剧本的运行态：不跟着新剧本走，否则 end_phase 会被旧待选闸住。
 	overstack_pending.clear()
+	# 动态胜利记账和增援日志跟剧本走，不能跨剧本残留。
+	vp_ledger.clear()
+	reinforcement_log.clear()
 	_prepare_reinforcements()
 	if profile != null:
 		profile.on_scenario_start(self)
@@ -1911,6 +1922,12 @@ func _record_placed(side: String, placed: int, labels: Array, areas: Array, hexe
 		"side": side, "count": placed, "turn": turn,
 		"formations": labels, "areas": areas, "hexes": hexes,
 	}
+	# 5.11 的「第 13 回合起每带来一组增援 forfeit 2VP」需要逐次留账，
+	# last_reinforcement 只记最近一次，不能用于累计。
+	reinforcement_log.append({
+		"side": side, "turn": turn, "count": placed,
+		"groups": maxi(1, labels.size()) if placed > 0 else 0,
+	})
 
 
 ## 一批增援的放置。3.3 里「现在就入场」逐组决定也要走这里，所以单独拆出来。
@@ -3082,8 +3099,8 @@ func _walk_field(uid: String) -> Dictionary:
 					continue
 				if int(hops.get(cur_hex, 0)) + 1 > rm_max:
 					continue
-			if nb != start and int(friendly_count.get(nb, 0)) >= _stack_limit_at(nb, side):
-				continue
+			# 普通移动：满堆叠友军格既可路过也可停下，停在格内由阶段末超堆叠
+			# 结算处理。道路行军仍按上面的 1.12b(c) 友军占格检查挡掉。
 			var c := step_cost(uid, cur_hex, nb)
 			if c >= INF:
 				continue
@@ -3108,8 +3125,12 @@ func _walk_field(uid: String) -> Dictionary:
 						and not (road_march and _hex_next_to_sea_bridge(nb)):
 					_heap_push(open, [nc, nb])
 	# 1.13：Enclosed 格只能当过路格，不能作为落点（抹掉终点，路径本身仍可穿过）。
+	# 满堆叠友军格不再从落点里抹掉：可以路过，也可以停下，超堆叠由
+	# 移动/进击阶段结束时的超堆叠结算处理。
 	for hx in dist.keys():
-		if str(hx) != start and is_enclosed_hex(str(hx)):
+		if str(hx) == start:
+			continue
+		if is_enclosed_hex(str(hx)):
 			dist.erase(hx)
 	# 作品层落点限制（INS 2.3：解放后的装甲营须留在空降师 10 格内）。
 	if profile != null:
@@ -3252,6 +3273,8 @@ func move_unit(uid: String, to_hx: String, dist: Dictionary = {}, field: Diction
 		if exit_side == "" or unit_side(uid) == exit_side:
 			push_undo("出图 %s" % unit_name(uid))
 			return _exit_unit(uid, to_hx, float(reach[to_hx]))
+	# 满堆叠格可以停下：进入后造成的超堆叠由移动/进击阶段末的拥有者选择结算，
+	# 不在移动入口提前拦截。
 	if profile != null:
 		var blocked_reason := profile.move_block_reason(self, uid, to_hx)
 		if blocked_reason != "":
@@ -3313,17 +3336,6 @@ func reachable_stack(ids: Array) -> Dictionary:
 		for hx in out.keys():
 			if not r.has(hx):
 				out.erase(hx)
-	var side := unit_side(first)
-	for hx in out.keys():
-		var limit := _stack_limit_at(hx, side)
-		if limit <= 0:
-			continue
-		var existing := 0
-		for uid in hex_units_side(hx, side):
-			if not ids.has(uid):
-				existing += 1
-		if existing + ids.size() > limit:
-			out.erase(hx)
 	return out
 
 
@@ -3357,13 +3369,7 @@ func move_stack(ids: Array, to_hx: String, dists: Dictionary = {}) -> bool:
 			if not _exit_unit(str(uid), to_hx, float((by_unit[str(uid)] as Dictionary)[to_hx])):
 				all_ok = false
 		return all_ok
-	var limit := _stack_limit_at(to_hx, side)
-	var existing := 0
-	for uid in hex_units_side(to_hx, side):
-		if not ids.has(uid):
-			existing += 1
-	if limit > 0 and existing + ids.size() > limit:
-		return false
+	# 满堆叠格可以整堆停下；进入后的超堆叠由阶段末结算，不在移动入口拦。
 	# 1.14：整堆里每个单位各占一个渡口额度；额度不够就整堆不动（不做半堆）。
 	# 渡口可能落在路径中间，所以按每个单位自己的路径判，而不是只看起止格边。
 	var paths := {}

@@ -8,7 +8,13 @@
     "id": "A49.07",
     "name": "Arnhem Pontoon Bridge",
     "hex": "A.49.7",
-    "image": "Pont_Comp.png"
+    "image": "Pont_Comp.png",
+    "catalog_id": "A49.07",
+    "bridge_kind": null,
+    "bridge_type": "full_hex_pontoon",
+    "route": null,
+    "notank": false,
+    "map_bridge_id": "H:A.49.7"
   },
   "catalog": [
     {
@@ -26,7 +32,13 @@
           "A.14.2",
           "A.13.3"
         ]
-      ]
+      ],
+      "catalog_id": "A14.02",
+      "route": "rail",
+      "bridge_kind": "normal",
+      "bridge_type": "rail",
+      "notank": false,
+      "map_bridge_id": "E:A.13.3|A.14.2"
     },
     {
       "id": "A15.03",
@@ -43,7 +55,13 @@
           "A.15.3",
           "A.14.3"
         ]
-      ]
+      ],
+      "catalog_id": "A15.03",
+      "route": "primary",
+      "bridge_kind": "normal",
+      "bridge_type": "road_primary",
+      "notank": false,
+      "map_bridge_id": "E:A.14.3|A.15.3"
     },
     {
       "id": "A44.11",
@@ -60,7 +78,13 @@
           "A.44.11",
           "A.43.11"
         ]
-      ]
+      ],
+      "catalog_id": "A44.11",
+      "route": "rail",
+      "bridge_kind": null,
+      "bridge_type": "full_hex",
+      "notank": false,
+      "map_bridge_id": "H:A.44.11"
     },
     {
       "id": "A48.05",
@@ -81,7 +105,13 @@
           "A.48.5",
           "A.47.6"
         ]
-      ]
+      ],
+      "catalog_id": "A48.05",
+      "route": "primary",
+      "bridge_kind": null,
+      "bridge_type": "full_hex",
+      "notank": false,
+      "map_bridge_id": "H:A.48.5"
     },
     {
       "id": "B8.29",
@@ -98,7 +128,13 @@
           "B.8.29",
           "B.7.30"
         ]
-      ]
+      ],
+      "catalog_id": "B8.29",
+      "route": "secondary",
+      "bridge_kind": "normal",
+      "bridge_type": "road_secondary",
+      "notank": false,
+      "map_bridge_id": "E:B.7.30|B.8.29"
     },
     {
       "id": "B11.34",
@@ -115,7 +151,13 @@
           "B.11.34",
           "B.10.34"
         ]
-      ]
+      ],
+      "catalog_id": "B11.34",
+      "route": "secondary",
+      "bridge_kind": "normal",
+      "bridge_type": "road_secondary",
+      "notank": false,
+      "map_bridge_id": "E:B.10.34|B.11.34"
     },
     {
       "id": "B5.27",
@@ -132,7 +174,13 @@
           "B.5.27",
           "B.6.26"
         ]
-      ]
+      ],
+      "catalog_id": "B5.27",
+      "route": "secondary",
+      "bridge_kind": "normal",
+      "bridge_type": "road_secondary",
+      "notank": false,
+      "map_bridge_id": "E:B.5.27|B.6.26"
     },
     {
       "id": "B4.24",
@@ -149,7 +197,13 @@
           "B.4.24",
           "B.5.24"
         ]
-      ]
+      ],
+      "catalog_id": "B4.24",
+      "route": "rail",
+      "bridge_kind": "normal",
+      "bridge_type": "rail",
+      "notank": false,
+      "map_bridge_id": "E:B.4.24|B.5.24"
     },
     {
       "id": "B23.33",
@@ -170,7 +224,13 @@
           "B.23.33",
           "B.22.32"
         ]
-      ]
+      ],
+      "catalog_id": "B23.33",
+      "route": "primary",
+      "bridge_kind": null,
+      "bridge_type": "full_hex",
+      "notank": false,
+      "map_bridge_id": "H:B.23.33"
     },
     {
       "id": "B22.34",
@@ -191,7 +251,13 @@
           "B.22.34",
           "B.21.34"
         ]
-      ]
+      ],
+      "catalog_id": "B22.34",
+      "route": "rail",
+      "bridge_kind": null,
+      "bridge_type": "full_hex",
+      "notank": false,
+      "map_bridge_id": "H:B.22.34"
     },
     {
       "id": "C15.13",
@@ -208,7 +274,13 @@
           "C.15.13",
           "C.16.12"
         ]
-      ]
+      ],
+      "catalog_id": "C15.13",
+      "route": "primary",
+      "bridge_kind": "normal",
+      "bridge_type": "road_primary",
+      "notank": false,
+      "map_bridge_id": "E:C.15.13|C.16.12"
     },
     {
       "id": "C16.15",
@@ -225,7 +297,13 @@
           "C.16.15",
           "C.17.15"
         ]
-      ]
+      ],
+      "catalog_id": "C16.15",
+      "route": "rail",
+      "bridge_kind": "normal",
+      "bridge_type": "rail",
+      "notank": false,
+      "map_bridge_id": "E:C.16.15|C.17.15"
     },
     {
       "id": "C60.05",
@@ -246,7 +324,13 @@
           "C.60.5",
           "C.59.6"
         ]
-      ]
+      ],
+      "catalog_id": "C60.05",
+      "route": "primary",
+      "bridge_kind": null,
+      "bridge_type": "full_hex",
+      "notank": false,
+      "map_bridge_id": "H:C.60.5"
     },
     {
       "id": "C61.17",
@@ -267,7 +351,13 @@
           "C.61.17",
           "C.60.17"
         ]
-      ]
+      ],
+      "catalog_id": "C61.17",
+      "route": "rail",
+      "bridge_kind": null,
+      "bridge_type": "full_hex",
+      "notank": false,
+      "map_bridge_id": "H:C.61.17"
     },
     {
       "id": "D1.32",
@@ -284,7 +374,13 @@
           "D.1.32",
           "D.2.33"
         ]
-      ]
+      ],
+      "catalog_id": "D1.32",
+      "route": "primary",
+      "bridge_kind": "light",
+      "bridge_type": "light_road_primary",
+      "notank": true,
+      "map_bridge_id": "E:D.1.32|D.2.33"
     },
     {
       "id": "E55.25",
@@ -301,7 +397,13 @@
           "E_Top.55.24",
           "E_Top.54.24"
         ]
-      ]
+      ],
+      "catalog_id": "E55.25",
+      "route": "secondary",
+      "bridge_kind": "normal",
+      "bridge_type": "road_secondary",
+      "notank": false,
+      "map_bridge_id": "E:E_Top.54.24|E_Top.55.24"
     }
   ],
   "scenarios": {

@@ -2767,6 +2767,7 @@
     "text": [
       "Allies win if they exit 10 steps of armor from either Guards Armoured or 43rd Infantry Division at A42.07 by the end of the scenario and there is a supply trace between C48.07 and A42.07 for XXX Corps as per 1.8 at the end of the scenario."
     ],
+    "defaultWinner": "german",
     "objectives": [
       {
         "id": "exit_armor",
@@ -2779,6 +2780,9 @@
           "43rd (Wessex) Infantry Division"
         ],
         "win": true,
+        "requires": [
+          "trace"
+        ],
         "label": "从 A.42.7 出图 10 步装甲（Guards Armoured 或 43rd Inf）"
       },
       {

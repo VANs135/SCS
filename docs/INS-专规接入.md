@@ -69,6 +69,8 @@ Rostov 的这些钩子仍由 `RostovProfile` 实现；15 个 headless 测试、I
 
 `InsProfile` 现在把 TEC/CRT 查询交给 `InsTables`：地形 MP、道路 MP、战斗地形左移、炮击修正、突袭允许、空降等级都从 `data/works/ins/tec.json` 读取；河流格边 +2MP、Sea Line 禁行、桥梁免费。地图库已把 `water_class=sea_line` 的 2672 条定向边写回 `sea_line`，并写入 4 处渡口与 34 条限重桥：`GameState.step_cost()` 对渡口收 0MP、过河后结束移动；`InsProfile.edge_cost()` 对 DUKW 收 1/3MP、限重桥禁装甲；跨水线攻击按 TEC 判禁攻或攻方 x1/2。`_工作文件/build_ins_map.py` 同时保留 `road_nb`/`rail_nb`/`bridge_nb`/`river_nb` 邻接缓存。
 
+2026-12-09 起 `map.json` 增加桥型明细：`hexes[hx].bridges`（198 条实桥，双向 396 条）、`bridge_candidates`（30 条未决候选，双向 60 条）、`bridge_hex`（7 个印制整格桥，`A.49.7` 标 `full_hex_pontoon`），`meta.bridge_db` 汇总 normal 181 / light 17、按 route 39/129/30、候选 9/18/3。规则层仍只读 `hexsides` token（`bridge`/`light_bridge`/`road_*`/`railroad`）：`light_bridge` 只由 `bridge_kind=light` 写入，`bridge_nb` 不含候选，候选层不写 bridge token；`C.41.35 ↔ C.42.35` 按 `road=primary` 回填并补 `road_primary` token。`bridges.json` 的 16 座 catalog + 1 座 pontoon 已补 `bridge_kind`/`bridge_type`/`route`/`notank`/`map_bridge_id`/`catalog_id`，21 条 spans 全部绑定地图桥边。盘面底栏另有「候选桥」查看开关（默认关）：开启后候选边按共享格边画琥珀虚线 + 空心菱形，只做查阅层，不改变通行判定。
+
 INS-1.10a 的炮击已接执行层：`WorkBarrageSystem.declare_barrage()` 在目标首次结算前登记全部射击单位，首发烧结后拒绝追加；`InsProfile.barrage_result()` 按“修正骰 ≤ rating 或原始 1”判 DG，`barrage_kill_rule()` 提供黄标 4–6、75/88 5–6（射手选目标）、其他 6 的无修正 Kill Roll，INS 允许 Kill Roll 消灭最后一步。没有 UI 选择器时，`firing` 按最高印刷防御自动选，`target` 按堆叠顺序自动选；正式选择器待地图/UI。
 
 单位库导入时有两个刻意的归一化：远程单位的首值按 Barrage Rating 存入 `barrage`，`attack` 置 0（INS-1.9 炮兵不能参加地面攻击）；无 MA 的 13 个单位保留 `movement_raw: "Na"` 并置 `movement: 0`，同时写 `movement_na: true`。剧本里 `within` 半径、off-map、未解析单位片段全部保留在 `pendingSetup`，不在导入时强行落在锚点格；进入游戏后 `w/i N` 组先按印刷锚格逐单位起堆，初设阶段把本方所有可改放算子用青柠描边，玩家双击堆叠选择具体单位、再点青柠格改放；顶栏右侧「自动初设」可一键散开本方。

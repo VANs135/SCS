@@ -832,6 +832,20 @@ func initial_ammo(scenario_data: Dictionary) -> Dictionary:
 ## 5.4 的 1 Abn Glider & Div Troops LZ/DZ 开局就被德军占领，这里把它记成
 ## 德军控制；盟军夺回后 1.8a 的条件不再成立，补给自动恢复。
 func on_scenario_start(state) -> void:
+	# 剧本声明的开局控制权（如 5.6 阿纳姆路桥桥格 A.48.5 开局德军控制）。
+	# 这里在单位初设之前落控制；若随后有单位初设在同一格，单位侧别会按常规覆盖。
+	for item in scenario.get("initialControl", []):
+		if not (item is Dictionary):
+			continue
+		var ihx := str(item.get("hex", ""))
+		var iside := str(item.get("side", ""))
+		if ihx == "" or iside == "" or not state.hexes.has(ihx):
+			continue
+		if state.control_of(ihx) == "":
+			state.set_control(ihx, iside)
+	# 其他胜利点也不能留中立：control_hexes / control_ring 开局统一落到德军，
+	# 之后由盘面单位/夺取改写。
+	_seed_victory_control(state)
 	var supply = scenario.get("supply", {})
 	if not (supply is Dictionary):
 		return
@@ -1746,6 +1760,40 @@ func _scenario_objectives() -> Array:
 	return objectives if objectives is Array else []
 
 
+## 地图上的胜利点：把 control_hexes / control_ring 的格子摊平成一张表，
+## 供盘面 VP 图层按当前控制方上色。没有 locations 的 INS 剧本也能量出来。
+func vp_map_hexes(state) -> Array:
+	var out: Array = []
+	var seen := {}
+	for o in _scenario_objectives():
+		if not (o is Dictionary):
+			continue
+		var kind := str(o.get("type", ""))
+		var hexes: Array = []
+		if kind == "control_hexes":
+			hexes = (o.get("hexes", []) as Array).duplicate()
+		elif kind == "control_ring":
+			hexes = _ring_of(state, str(o.get("hex", "")), int(o.get("radius", 1)))
+		else:
+			continue
+		for hx in hexes:
+			var h := str(hx)
+			if h == "" or seen.has(h) or not state.hexes.has(h):
+				continue
+			seen[h] = true
+			out.append(h)
+	return out
+
+
+## 胜利点不允许“中立”：开局未写控制方的目标格先按剧本默认归德军
+## （INS 各剧本开局目标均由德军据守；随后有盟军初设单位落格会覆盖）。
+func _seed_victory_control(state) -> void:
+	var owner := str(scenario.get("vpInitialOwner", "german"))
+	for hx in vp_map_hexes(state):
+		if state.control_of(hx) == "":
+			state.set_control(hx, owner)
+
+
 func _controlled_by(state, hx: String, side: String) -> bool:
 	if not state.hexes.has(hx):
 		return false
@@ -1811,6 +1859,31 @@ func _eval_objective(state, o: Dictionary) -> Dictionary:
 				return {"met": false,
 					"reason": "%s 起追溯到不了 %s" % [from_hx, ", ".join(missing)]}
 			return {"met": ok, "reason": "" if ok else "%s 到 %s 无 XXX 补给线" % [from_hx, to_hx]}
+		"supply_trace_per_turn":
+			# 5.11：第 3 回合起每回合结束时若 E36.17→C31.09 有 XXX 补给线，
+			# 记 1VP。逐回合的判定已经由 on_cleanup 写入 state.vp_ledger；
+			# 这里只汇总，不能在结算时用当前补给状态倒推历史。
+			var ledger_key := "ins_supply:%s:" % str(o.get("id", ""))
+			var per_turn_vp := 0
+			for k in state.vp_ledger:
+				if str(k).begins_with(ledger_key):
+					per_turn_vp += int(state.vp_ledger[k])
+			return {"met": per_turn_vp > 0, "vps": per_turn_vp,
+				"reason": "已累计 %d VP（逐回合记账）" % per_turn_vp}
+		"reinforcement_forfeit":
+			# 5.11：第 13 回合起每带来一组增援 forfeit 2VP。增援日志由内核
+			# 在 _record_placed 里累计，这里只按 side/turn 汇总。
+			var from_turn := int(o.get("fromTurn", 13))
+			var per_group := int(o.get("pointsPerGroup", 2))
+			var groups := 0
+			for e in state.reinforcement_log:
+				if not (e is Dictionary):
+					continue
+				if str(e.get("side", "")) != side or int(e.get("turn", 0)) < from_turn:
+					continue
+				groups += int(e.get("groups", 0))
+			return {"penalty": true, "vps": -per_group * groups,
+				"reason": "第 %d 回合起带来 %d 组增援" % [from_turn, groups]}
 		"clear_play_area":
 			# 5.5「clear out north of Rhine」：剧本战场（Oosterbeek 袋形阵地）本身
 			# 就在下莱茵河北岸，所以判「战场范围内没有敌方单位」。
@@ -1864,25 +1937,21 @@ func _eval_objective(state, o: Dictionary) -> Dictionary:
 			return {"met": got >= need_steps,
 				"reason": "已出图 %d/%d 步" % [got, need_steps]}
 		"exit_units":
-			# 5.11/5.12：按「师别 + 名称关键词」圈定必须撤出的单位。
-			# 已被消灭的单位不在图上了，原文本就写 excluding eliminated /
-			# minus destroyed，所以只要求存活单位全部出图。
+			# 5.11/5.12 的 Guards/Irish/HHC 是增援，开局不在 unit_state。只遍历
+			# 在场单位会把“尚未到场”当成“已经撤出”，也会让先到的少量单位
+			# 提前触发全撤。这里按作品单位定义取完整编成池，再从运行态排除
+			# 已消灭单位（原文 excluding eliminated / minus destroyed）。
 			var divs2: Array = o.get("divisions", [])
 			var names: Array = o.get("name_match", [])
 			var need_all := bool(o.get("require_all", true))
+			var pool := _exit_unit_pool(state, side, divs2, names)
+			var total := pool.size()
 			var done := 0
-			var total := 0
 			var latest_turn := 0
 			var still_on := []
-			for uid in state.unit_state:
-				var ud: Dictionary = state.unit_def(str(uid))
-				if not _exit_unit_matches(ud, divs2, names):
-					continue
-				if not state.is_alive(str(uid)):
-					continue
-				total += 1
-				var st: Dictionary = state.unit_state[str(uid)]
-				if not bool(st.get("exited", false)):
+			for uid in pool:
+				var st: Dictionary = state.unit_state.get(str(uid), {})
+				if st.is_empty() or not bool(st.get("exited", false)):
 					still_on.append(str(uid))
 					continue
 				done += 1
@@ -1892,6 +1961,9 @@ func _eval_objective(state, o: Dictionary) -> Dictionary:
 						et = int(e2.get("turn", 0))
 				if et > latest_turn:
 					latest_turn = et
+			if total == 0:
+				return {"met": false,
+					"reason": "编成池没有匹配单位（师别/名称条件为空或单位定义缺失）"}
 			var cap := int(o.get("max_losses", 0))
 			if cap > 0:
 				# 5.11 的作废条件是「Irish Guards 与 HHC 各自」损失不超过 2，
@@ -1946,6 +2018,29 @@ func _exit_unit_matches(ud: Dictionary, divisions: Array, names: Array) -> bool:
 	return true
 
 
+## 撤出单位的完整池：单位定义（含增援/未入场）按师别+名称圈定，已消灭的
+## 运行态单位按原文 excluding eliminated / minus destroyed 排除。不能只看
+## unit_state，否则未到场单位会被当成已撤出。
+func _exit_unit_pool(state, side: String, divisions: Array, names: Array) -> Dictionary:
+	var pool := {}
+	var destroyed := {}
+	for e in state.eliminated:
+		if e is Dictionary:
+			destroyed[str(e.get("id", ""))] = true
+	for uid in state.unit_defs:
+		var ud: Dictionary = state.unit_def(str(uid))
+		if str(ud.get("side", "")) != side:
+			continue
+		if not _exit_unit_matches(ud, divisions, names):
+			continue
+		if destroyed.has(str(uid)):
+			continue
+		if state.unit_state.has(str(uid)) and not state.is_alive(str(uid)):
+			continue
+		pool[str(uid)] = true
+	return pool
+
+
 func _exit_group_losses(state, divisions: Array, names: Array) -> int:
 	var lost := 0
 	for e in state.eliminated:
@@ -1965,50 +2060,97 @@ func _scenario_victory_vp(state) -> Dictionary:
 	var manual_count := 0
 	var allied_win := false
 	var german_win := false
+	var results := {}
 	for o in objectives:
 		if not (o is Dictionary):
 			continue
+		var oid := str(o.get("id", ""))
 		var res := _eval_objective(state, o)
+		results[oid] = res
 		var label := str(o.get("label", o.get("id", "胜利条件")))
 		var pts := int(o.get("vps", 0))
-		max += pts
+		max += int(o.get("maxVps", pts))
 		if bool(res.get("manual", false)):
 			manual_count += 1
 			details.append("人工判定：%s（%s）" % [label, str(res.get("reason", ""))])
+			continue
+		if bool(res.get("penalty", false)):
+			var pen := int(res.get("vps", 0))
+			vp += pen
+			details.append("扣分：%s（%+d）" % [label, pen])
 			continue
 		if bool(res.get("met", false)):
 			var got := int(res.get("vps", pts))
 			vp += got
 			details.append("已达成：%s（%+d）" % [label, got])
-			if bool(o.get("win", false)):
-				if str(o.get("side", "allied")) == "allied":
-					allied_win = true
-				else:
-					german_win = true
 		else:
 			details.append("未达成：%s（%s）" % [label, str(res.get("reason", ""))])
+	# `win:true` 不能逐条取或：5.10 的 exit 必须同时有 trace，5.12 的 exit
+	# 必须同时控制 E41.20 周边并满足损失上限。requires 里的 objective 都达成
+	# 才允许该条 win 生效。
+	for o in objectives:
+		if not (o is Dictionary) or not bool(o.get("win", false)):
+			continue
+		var own_res: Dictionary = results.get(str(o.get("id", "")), {})
+		# 人工判定的 objective 不能自动置胜；它只计入 provisional，留给裁判/玩家。
+		if bool(own_res.get("manual", false)):
+			continue
+		# win 条件自身也必须达成；requires 只是额外前置。
+		if not bool(own_res.get("met", false)):
+			continue
+		var reqs: Array = o.get("requires", [])
+		var ok_req := true
+		for rid in reqs:
+			var rr: Dictionary = results.get(str(rid), {})
+			if bool(rr.get("manual", false)) or not bool(rr.get("met", false)):
+				ok_req = false
+				break
+		if not ok_req:
+			continue
+		if str(o.get("side", "allied")) == "allied":
+			allied_win = true
+		else:
+			german_win = true
 	var win_at := int(scenario.get("victory", {}).get("winAtVp", 0)) \
 		if scenario.get("victory", {}) is Dictionary else 0
 	if win_at > 0:
 		allied_win = vp >= win_at
-	elif not allied_win and not german_win:
-		var default_winner := str(scenario.get("victory", {}).get("defaultWinner", "")) \
-			if scenario.get("victory", {}) is Dictionary else ""
-		if default_winner == "allied" and manual_count == 0:
-			allied_win = true
-		elif default_winner == "german" and manual_count == 0:
-			german_win = true
+		german_win = not allied_win
+	else:
+		if not allied_win and not german_win:
+			var default_winner := str(scenario.get("victory", {}).get("defaultWinner", "")) \
+				if scenario.get("victory", {}) is Dictionary else ""
+			# 5.8 的 defaultWinner 是「Any other result is an Allied win」，不能
+			# 被两个未实现的 manual objective 永久压住；manual 只置 provisional，
+			# 由裁判/玩家在结算时覆盖。
+			if default_winner == "allied":
+				allied_win = true
+				german_win = false
+			elif default_winner == "german":
+				german_win = true
+				allied_win = false
 	return {"vp": vp, "max": max, "details": details, "allied_win": allied_win,
 		"german_win": german_win, "provisional": manual_count > 0,
 		"manual": manual_count}
 
 
+## 胜利只在剧本结束时生效：进行中算 VP 与目标明细，但不把任何一方标成胜者。
+## 结束以后（GameState._end_player_turn 置 game_over）才放行 allied_win/german_win。
+func _gate_victory(state, out: Dictionary) -> void:
+	out["final"] = bool(state.game_over)
+	if not state.game_over:
+		out["allied_win"] = false
+		out["german_win"] = false
+
+
 func compute_vp(state) -> Dictionary:
-	var key := "%d/%d/%d" % [int(state.turn), int(state.phase), int(state.state_revision)]
+	var key := "%d/%d/%d/%d" % [int(state.turn), int(state.phase),
+		int(state.state_revision), int(bool(state.game_over))]
 	if key == _vp_key and not _vp_cache.is_empty():
 		return _vp_cache
 	if not _scenario_objectives().is_empty():
 		var out3 := _scenario_victory_vp(state)
+		_gate_victory(state, out3)
 		_vp_key = key
 		_vp_cache = out3
 		return out3
@@ -2043,6 +2185,7 @@ func compute_vp(state) -> Dictionary:
 		details.append("XXX Corps 补给未通到阿纳姆城区")
 	var out := {"vp": 1 if win else 0, "max": 1, "details": details,
 		"allied_win": win, "arnhem_supplied": supplied}
+	_gate_victory(state, out)
 	_vp_key = key
 	_vp_cache = out
 	return out
@@ -2144,6 +2287,37 @@ func turn_track() -> Dictionary:
 ## INS-1.7: the DG Removal phase removes DG; cleanup also clears as a fallback.
 func on_cleanup(state, side: String) -> void:
 	state.clear_dg(side)
+	_record_dynamic_victory(state, side)
+
+
+## 5.11 的逐回合补给 VP：必须在补给阶段之后的 DG Removal 结束时记一次，
+## 不能用结算时的当前补给状态倒推历史。记账落在 state.vp_ledger，随存档走。
+func _record_dynamic_victory(state, side: String) -> void:
+	if str(state.phase_key()) != "dgRemoval":
+		return
+	for o in _scenario_objectives():
+		if not (o is Dictionary):
+			continue
+		if str(o.get("type", "")) != "supply_trace_per_turn":
+			continue
+		if str(o.get("side", "allied")) != side:
+			continue
+		var from_turn := int(o.get("fromTurn", 1))
+		if int(state.turn) < from_turn:
+			continue
+		var from_hx := str(o.get("from", ""))
+		var to_hx := str(o.get("to", ""))
+		if from_hx == "" or to_hx == "":
+			continue
+		from_hx = normalize_hex(from_hx, state.hexes)
+		to_hx = normalize_hex(to_hx, state.hexes)
+		var key := "ins_supply:%s:%d" % [str(o.get("id", "")), int(state.turn)]
+		if state.vp_ledger.has(key):
+			continue
+		var ok := _xxx_trace_to(state, to_hx, [from_hx])
+		state.vp_ledger[key] = int(o.get("vpsPerTurn", 1)) if ok else 0
+		_vp_cache.clear()
+		_vp_key = ""
 
 
 ## INS 2.1-2.4：空降 / DZ-LZ / 投送点流程。

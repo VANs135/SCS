@@ -1712,18 +1712,25 @@
       {
         "id": "supply_per_turn",
         "side": "allied",
-        "type": "manual",
+        "type": "supply_trace_per_turn",
+        "from": "E.36.17",
+        "to": "C.31.9",
+        "fromTurn": 3,
+        "vpsPerTurn": 1,
+        "maxVps": 15,
         "vps": 0,
         "label": "第 3 回合起每回合 E.36.17→C.31.9 有 XXX 补给线（每回合 1VP）",
-        "reason": "需要逐回合记录：源 E.1.14，C.31.9 与 E.36.17 两点都在网内"
+        "reason": "逐回合在 DG Removal 阶段记账：源 E.1.14，C.31.9 与 E.36.17 两点都在网内"
       },
       {
         "id": "forfeit",
         "side": "allied",
-        "type": "manual",
+        "type": "reinforcement_forfeit",
+        "fromTurn": 13,
+        "pointsPerGroup": 2,
         "vps": 0,
         "label": "第 13 回合起每带来一组增援 forfeit 2VP",
-        "reason": "需要按回合记录增援到场，内核未建"
+        "reason": "按内核 reinforcement_log 的到场组数逐条扣分"
       }
     ],
     "levels": [

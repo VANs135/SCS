@@ -84,6 +84,10 @@ var overlay_zoc: Dictionary = {}
 var overlay_zoc_alt: Dictionary = {}
 var overlay_supply: Dictionary = {}
 var show_vp: bool = true
+## 候选桥（印刷图上像桥、但源库未判实的边）只做查看看层：默认关，虚线琥珀。
+## 它不写 bridge token，也不参与 edge_cost / bridge_nb。
+var show_bridge_candidates: bool = false
+var bridge_candidate_edges: Array = []
 
 var zoom: float = 3.2
 var view_center := Vector2(2805.0, 1815.0)
@@ -116,7 +120,34 @@ func setup(game_state, texture: Texture2D, counters: Dictionary) -> void:
 	counter_textures = counters
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	clip_contents = true
+	rebuild_bridge_candidates()
 	_recalc_fit()
+
+
+## 候选桥是双向各写一条记录，盘面只画一条共享边；按无向 pair 去重。
+func rebuild_bridge_candidates() -> void:
+	bridge_candidate_edges.clear()
+	if state == null:
+		return
+	var seen := {}
+	for hx in state.hexes:
+		var h: Dictionary = state.hexes[hx]
+		for c in (h.get("bridge_candidates", []) as Array):
+			if not c is Dictionary:
+				continue
+			var to := str(c.get("to", ""))
+			if to == "" or not state.hexes.has(to):
+				continue
+			var key: String = hx + "|" + to if str(hx) < to else to + "|" + str(hx)
+			if seen.has(key):
+				continue
+			seen[key] = true
+			bridge_candidate_edges.append({
+				"a": str(hx),
+				"b": to,
+				"route": str(c.get("route", "")),
+				"bridge_type": str(c.get("bridge_type", "")),
+			})
 
 
 func zoom_in() -> void:
@@ -678,6 +709,33 @@ func _draw_engineer_marks(r: float, view_rect: Rect2) -> void:
 			var n0 := Vector2(-dv0.y, dv0.x).normalized()
 			draw_line(seg[0] + n0 * maxf(0.5, r * 0.05), seg[1] + n0 * maxf(0.5, r * 0.05),
 				Color(1, 1, 1, 0.9), maxf(1.0, r * 0.08), true)
+## 候选桥：沿共享格边画琥珀虚线，中点加空心菱形。它是查阅层，不是已建成桥；
+## 默认由工具栏「候选桥」开关控制，绝不写 bridge token 或改变通行判定。
+func _draw_bridge_candidates(r: float, view_rect: Rect2) -> void:
+	if not show_bridge_candidates or bridge_candidate_edges.is_empty():
+		return
+	for e in bridge_candidate_edges:
+		var seg := _edge_segment(str(e.get("a", "")), str(e.get("b", "")), r)
+		if seg.size() < 2:
+			continue
+		var mid := (seg[0] + seg[1]) * 0.5
+		if not view_rect.has_point(mid):
+			continue
+		var col := Color(0.96, 0.66, 0.20, 0.84)
+		if str(e.get("route", "")) == "rail":
+			col = Color(0.92, 0.52, 0.22, 0.84)
+		var dash := maxf(4.0, r * 0.34)
+		draw_dashed_line(seg[0], seg[1], Color(0.03, 0.03, 0.04, 0.62),
+			maxf(2.4, r * 0.22), dash, true, true)
+		draw_dashed_line(seg[0], seg[1], col, maxf(1.2, r * 0.12), dash, true, true)
+		var dm := maxf(3.2, r * 0.14)
+		var diamond := PackedVector2Array([
+			mid + Vector2(0, -dm), mid + Vector2(dm, 0),
+			mid + Vector2(0, dm), mid + Vector2(-dm, 0), mid + Vector2(0, -dm)])
+		draw_polyline(diamond, col, maxf(1.0, r * 0.05), true)
+		draw_circle(mid, maxf(0.7, r * 0.022), col)
+
+
 ## 已成事实的渡口/桥：画在最后（算子和选中环之后），否则选中单位的绿环正好压在格界上把它盖掉。
 ## 低倍视图里单条格边只有十几像素，所以边上再加一枚菱形标记，缩到最小也认得出。
 func _draw_engineer_works(r: float, view_rect: Rect2) -> void:
@@ -828,27 +886,44 @@ func _draw() -> void:
 			draw_polyline(ring, Color(0.72, 0.96, 0.40, 0.95), 2.0, true)
 			draw_circle(cs, maxf(1.5, r * 0.045), Color(0.78, 0.98, 0.44, 0.85))
 
-	# VP markers.
+	# VP markers. 有 locations 的剧本照旧用 locations；INS 没有 locations，
+	# 从 victory.objectives 的 control_hexes / control_ring 反推目标格。
 	if show_vp:
 		var victory = state.scenario.get("victory", {})
+		var vp_hexes: Array = []
 		var vp_locs: Array = victory.get("locations", []) if victory is Dictionary else []
-		for loc in vp_locs:
-			if not loc is Dictionary:
-				continue
-			if bool(loc.get("entryOnly", false)):
-				continue
-			for hx in loc.get("hexes", []):
-				if not state.hexes.has(hx):
+		if not vp_locs.is_empty():
+			for loc in vp_locs:
+				if not loc is Dictionary:
 					continue
-				var h2 = state.hexes[hx]
-				var c2 := map_to_screen(Vector2(float(h2["cx"]), float(h2["cy"])))
-				if not view_rect.has_point(c2):
+				if bool(loc.get("entryOnly", false)):
 					continue
-				var r2 := r
-				draw_circle(c2, maxf(3.0, r2 * 0.16), Color(0.95, 0.78, 0.2, 0.85))
-				if s > 0.14:
-					draw_string(ThemeDB.fallback_font, c2 + Vector2(-r2 * 0.22, r2 * 0.08), "VP",
-						HORIZONTAL_ALIGNMENT_LEFT, -1, maxi(8, int(r2 * 0.26)), Color(0.1, 0.1, 0.1))
+				for hx in loc.get("hexes", []):
+					vp_hexes.append(str(hx))
+		elif state.profile != null and state.profile.has_method("vp_map_hexes"):
+			for hx in state.profile.vp_map_hexes(state):
+				vp_hexes.append(str(hx))
+		var vp_seen := {}
+		for hx in vp_hexes:
+			if vp_seen.has(hx) or not state.hexes.has(hx):
+				continue
+			vp_seen[hx] = true
+			var h2 = state.hexes[hx]
+			var c2 := map_to_screen(Vector2(float(h2["cx"]), float(h2["cy"])))
+			if not view_rect.has_point(c2):
+				continue
+			# 胜利点不能显示成中立：控制方为空时按德军底色兜底。
+			var vp_side: String = str(state.control_of(hx))
+			if vp_side == "":
+				vp_side = "german"
+			var vc := _side_color(vp_side)
+			var r2 := r
+			draw_circle(c2, maxf(3.0, r2 * 0.16), Color(vc.r, vc.g, vc.b, 0.88))
+			draw_polyline(HexGrid.hex_polyline(c2, maxf(3.0, r2 * 0.16)),
+				Color(1.0, 1.0, 1.0, 0.55), 1.3, true)
+			if s > 0.14:
+				draw_string(ThemeDB.fallback_font, c2 + Vector2(-r2 * 0.22, r2 * 0.08), "VP",
+					HORIZONTAL_ALIGNMENT_LEFT, -1, maxi(8, int(r2 * 0.26)), Color(1, 1, 1, 0.95))
 
 	# DZ/LZ 标记：用原版标记贴图（75×75）贴到格心，选中加黄环；历史格给一圈细环。
 	if dz_ghost != "" and state.hexes.has(dz_ghost):
@@ -879,6 +954,10 @@ func _draw() -> void:
 				maxi(8, int(r * 0.42)), Color(col.r, col.g, col.b, 0.95))
 		if bool(info.get("sel", false)):
 			draw_polyline(HexGrid.hex_polyline(cm, r * 0.99), Color(1.0, 0.88, 0.35, 0.98), 2.6, true)
+
+	# 候选桥查阅层：压在算子与实桥标记下面，避免看起来像可通行的桥。
+	if show_bridge_candidates:
+		_draw_bridge_candidates(r, view_rect)
 
 	# 3.2 桥标记：Prepared 面朝上就摆桥计数器，Blown 面朝上换成通用 Bridge Blown 背面。
 	if state != null and not state.bridges.is_empty():

@@ -70,7 +70,11 @@ func _run() -> void:
 		app.choice_card.visible, app._csidx == 0 or app._csidx == 1)
 	# 结算卡/战果窗占屏时，左侧堆叠窗不该跟着一直显示；
 	# 只有玩家主动点别的堆叠才把它叫出来看一眼。
-	check("stack panel hides when choice begins", app.panel.visible, false)
+	if app.choice_card.visible:
+		check("stack panel hides when choice begins", app.panel.visible, false)
+	else:
+		# 双方都无战损/撤退时 _start_choice 会直接结算，没有战果窗可占屏。
+		check("no choice window leaves the stack panel usable", app.panel.visible, true)
 	var own_hx := ""
 	for uid in st.unit_state:
 		if st.unit_side(uid) == st.active_side and st.is_alive(uid):
@@ -150,6 +154,10 @@ func _run() -> void:
 	check("closing the result card starts the choice", bool(app._cd.get("ok", false)), true)
 	check("closing keeps the assigned force",
 		(app._cd.get("attacker_ids", []) as Array).size(), attackers.size())
+	# 结算完成后不能把同一张战斗卡再弹一次；否则战果窗/结算卡会重复。
+	app._after_choice()
+	check("after resolving combat the result card stays closed",
+		app.result_card.visible, false)
 
 	# 结算卡：选择阶段让点击穿透（否则卡下面的格子点不到），高度守住 1/4 屏。
 	await process_frame

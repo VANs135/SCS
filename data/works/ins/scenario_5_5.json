@@ -1097,6 +1097,7 @@
     "text": [
       "Germans win if they clear out north of Rhine before end of scenario."
     ],
+    "defaultWinner": "allied",
     "objectives": [
       {
         "id": "g_clear",

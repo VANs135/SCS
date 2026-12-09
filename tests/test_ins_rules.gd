@@ -132,7 +132,7 @@ func _init() -> void:
 	# 接到真实地图上：INS 城市格（Clear+City）走替代结果，纯 Clear 格不走。
 	var ins_gs := GameState.new()
 	check("ins state loads", ins_gs.load_work("it-never-snows"), true)
-	check("map city hex asks alternate", ins_gs.alternate_result("E_Bot.22.15"), true)
+	check("map city hex asks alternate", ins_gs.alternate_result("A.49.6"), true)
 	check("map clear hex does not", ins_gs.alternate_result("E_Top.1.35"), false)
 	check("INS overrun cost comes from series", ins_gs.overrun_cost(), 2.0)
 	check("INS Polder overrun halves attackers",

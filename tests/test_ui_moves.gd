@@ -39,6 +39,54 @@ func _run() -> void:
 	check("range fed to the board", app.board.range_hexes.size(), st.reachable(uid).size())
 	check("single click still only steps adjacent", app._movement_targets.size() <= 6, true)
 
+	# ---- 点自己停止：走一格后仍选中；再点这枚/这堆自己就结束移动
+	var step := ""
+	var reach: Dictionary = st.reachable(uid)
+	for hx in reach:
+		if str(hx) == origin:
+			continue
+		var c := float(reach[hx])
+		if c > 0.0 and c < st.effective_ma(uid) - 0.001:
+			step = str(hx)
+			break
+	if step != "":
+		app._select_hex(origin, false)
+		app._on_hex_clicked(step)
+		var sguard := 0
+		while app.board.is_marching() and sguard < 240:
+			sguard += 1
+			await process_frame
+		await process_frame
+		check("a single click lands on the chosen hex",
+			str(st.unit_state[uid]["hex"]), step)
+		check("after landing the counter stays selected", app.selected_hex, step)
+		check("the landing click leaves MP to continue",
+			float(st.unit_state[uid]["mp_spent"]) < st.effective_ma(uid) - 0.001, true)
+		# SCS 3.0：当前单位/堆叠没走完时，不能换选另一个单位/堆叠。
+		var other_hex := ""
+		for u in st.unit_state:
+			if str(u) == uid or st.unit_side(u) != st.active_side:
+				continue
+			var uh := str(st.unit_state[u].get("hex", ""))
+			if uh != "" and uh != step and not app._reachable_all.has(uh):
+				other_hex = uh
+				break
+		if other_hex != "":
+			app._on_hex_clicked(other_hex)
+			check("cannot switch to another stack mid-move", app.selected_hex, step)
+			check("the moved counter is still the selection", app.selected_unit, uid)
+			app._on_hex_double_clicked(other_hex)
+			check("double click cannot switch mid-move", app.selected_hex, step)
+		# 点当前格自己 = 结束移动：剩余 MP 记满，面板收起。
+		app._on_hex_clicked(step)
+		check("clicking the moved counter ends movement", app.selected_hex, "")
+		check("ending spends the remaining MP",
+			float(st.unit_state[uid]["mp_spent"]) >= st.effective_ma(uid) - 0.001, true)
+		if other_hex != "":
+			app._on_hex_clicked(other_hex)
+			check("another stack can be selected after the move ends",
+				app.selected_hex, other_hex)
+
 	# ---- 逐格路径：每一步都相邻，终点对得上
 	var far := ""
 	for hx in st.reachable(uid):
@@ -288,6 +336,151 @@ func _run() -> void:
 	app.panel.barrage_candidates = []
 	app.panel.barrage_picked = []
 	app.panel._rebuild()
+
+	# ---- 移动中堆叠栏放下 + 满堆叠格可路过、可停下
+	st.phase = GameState.Phase.MOVEMENT
+	st.active_side = "axis"
+	st.begin_phase()
+	var lead_u := ""
+	var origin2 := ""
+	var target2 := ""
+	for u in st.unit_state:
+		if str(u) == "" or st.unit_side(u) != st.active_side or not st.is_alive(u):
+			continue
+		var uh := str(st.unit_state[u].get("hex", ""))
+		if uh == "":
+			continue
+		for nb in HexGrid.neighbors(uh):
+			var hx := str(nb)
+			if hx == uh or not st.hexes.has(hx) or st.is_exit_hex(hx):
+				continue
+			if st.terrain_mp_for(u, hx) >= st.effective_ma(u) - 0.02:
+				continue
+			lead_u = str(u)
+			origin2 = uh
+			target2 = hx
+			break
+		if target2 != "":
+			break
+	if target2 != "":
+		# 把目标格原有单位临时挪走，保证放下前是“3 个友军占格”的干净场景。
+		var dump := ""
+		for hx in st.hexes:
+			var h := str(hx)
+			if h == origin2 or h == target2 or st.is_exit_hex(h):
+				continue
+			if st.hex_units(h).is_empty() and st.stack_room_at(h, st.active_side, []) >= 4:
+				dump = h
+				break
+		if dump != "":
+			for tu in st.unit_state:
+				if str(st.unit_state[tu].get("hex", "")) == target2:
+					st.unit_state[tu]["hex"] = dump
+		var movers: Array = []
+		for u in st.unit_state:
+			if str(u) == lead_u or st.unit_side(u) != st.active_side or not st.is_alive(u):
+				continue
+			var uh := str(st.unit_state[u].get("hex", ""))
+			if uh == origin2 or uh == target2:
+				continue
+			movers.append(str(u))
+			if movers.size() == 2:
+				break
+		var target_cap: int = st.stack_room_at(target2, st.active_side, [])
+		var need_blockers := target_cap
+		var blockers: Array = []
+		if need_blockers > 0:
+			for u in st.unit_state:
+				if str(u) == lead_u or st.unit_side(u) != st.active_side or not st.is_alive(u):
+					continue
+				if movers.has(str(u)):
+					continue
+				var uh := str(st.unit_state[u].get("hex", ""))
+				if uh == origin2 or uh == target2:
+					continue
+				blockers.append(str(u))
+				if blockers.size() >= need_blockers:
+					break
+		for muid in movers:
+			st.unit_state[muid]["hex"] = origin2
+		for buid in blockers:
+			st.unit_state[buid]["hex"] = target2
+		app._select_hex(origin2, false)
+		var tri: Array = app.selected_units.duplicate()
+		for tuid in tri:
+			st.unit_state[tuid]["mp_spent"] = 0.02
+			st.unit_state[tuid]["moved"] = true
+		app._update_action_context()
+		check("a three-counter stack sees the full destination as a legal stop",
+			app._reachable_all.has(target2), true)
+		var f_transit: Dictionary = st.walk_field(lead_u)
+		check("the full stack destination stays in the walk field",
+			(f_transit.get("dist", {}) as Dictionary).has(target2), true)
+		check("stack range keeps the full destination",
+			st.reachable_stack(tri).has(target2), true)
+		var through_far := false
+		var far2 := ""
+		for nb in HexGrid.neighbors(target2):
+			var nh := str(nb)
+			if nh == origin2 or not st.hexes.has(nh) or st.is_exit_hex(nh):
+				continue
+			if not st.hex_units(nh).is_empty():
+				continue
+			if (f_transit.get("dist", {}) as Dictionary).has(nh) \
+					and str((f_transit.get("prev", {}) as Dictionary).get(nh, "")) == target2:
+				through_far = true
+				far2 = nh
+				break
+		check("a farther hex still routes through the full stack", through_far, true)
+		if far2 != "":
+			app._on_hex_clicked(far2)
+			var guard3 := 0
+			while app.board.is_marching() and guard3 < 240:
+				guard3 += 1
+				await process_frame
+			await process_frame
+			var passed := true
+			for suid in tri:
+				if str(st.unit_state[suid]["hex"]) != far2:
+					passed = false
+			check("the stack passes through the full hex to a farther stop", passed, true)
+			for tuid in tri:
+				st.unit_state[tuid]["hex"] = origin2
+				st.unit_state[tuid]["mp_spent"] = 0.02
+				st.unit_state[tuid]["moved"] = true
+			app._select_hex(origin2, false)
+			app._update_action_context()
+		# 满格直接停下：不再要求先腾空位，也不自动拆堆。
+		app._on_hex_clicked(target2)
+		var guard2 := 0
+		while app.board.is_marching() and guard2 < 240:
+			guard2 += 1
+			await process_frame
+		await process_frame
+		var stopped := true
+		for suid in tri:
+			if str(st.unit_state[suid]["hex"]) != target2:
+				stopped = false
+		check("the stack stops in the full hex", stopped, true)
+		check("the full hex is overstacked after stopping",
+			st.hex_units_side(target2, st.active_side).size() > target_cap, true)
+
+		# 复位：验证堆叠栏放下的旧功能仍然保留。
+		for tuid in tri:
+			st.unit_state[tuid]["hex"] = origin2
+			st.unit_state[tuid]["mp_spent"] = 0.02
+			st.unit_state[tuid]["moved"] = true
+		app._select_hex(origin2, false)
+		app._update_action_context()
+		var count_before: int = app.selected_units.size()
+		var victim := str(app.selected_units[0])
+		app._on_panel_unit(victim)
+		check("stack-panel clicks still drop a counter",
+			app.selected_units.size(), count_before - 1)
+		check("dropped counter stops at the current hex",
+			str(st.unit_state[victim]["hex"]), origin2)
+		check("dropped counter spends the rest of its MA",
+			float(st.unit_state[victim]["mp_spent"]) >= st.effective_ma(victim) - 0.001, true)
 
 	# ---- 网格：缓存用地图坐标，拖动后不能和算子分家
 	var first_hex := str(st.hexes.keys()[0])

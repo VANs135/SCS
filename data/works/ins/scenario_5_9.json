@@ -1955,6 +1955,7 @@
       "2.",
       "Minor victory: Has units in at least two adjacent hexes north of the Rhine"
     ],
+    "defaultWinner": "german",
     "objectives": [
       {
         "id": "decisive_bridge",
