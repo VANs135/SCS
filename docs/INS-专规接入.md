@@ -4,7 +4,7 @@
 
 ## 这次接了什么
 
-专规规则层 + 单位/剧本/表格数据层。地图仍未接入，因此还不是可开局状态。
+专规规则层 + 单位/剧本/表格数据层 + 地图。当前 5.4 等剧本可开局；训练/教学模式仍按既有入口单独处理。
 
 | 内容 | 位置 | 状态 |
 |---|---|---|
@@ -25,12 +25,11 @@
 | 作品层 Profile 契约 | `scripts/works/work_profile.gd` | 已实现（不是通规基类） |
 | 回归测试 | `tests/test_ins_rules.gd`、`tests/test_ins_data.gd` | 通过 |
 
-仍未入库：**地图 `map.json`**、Entry Area A–L / DZ/LZ 精确格、部分 `within` 半径初设的落点。
-因此当前工程**不能把 INS 当作可玩剧本启动**；`InsProfile` 在 `map.json` 不存在时不设默认剧本，避免假装能开局。
+仍未精确入库：DZ/LZ 的逐格清单、部分 `within` 半径初设的落点。地图 `map.json` 已接入，11,006 格与桥型明细可用；Entry Area A–L 已入 `entry_areas.json`。
 
 ## 已结构化的专规
 
-- **1.1 回合顺序**：盟军有 Air Drop；双方有 Road March、Barrage、Movement、Combat、Exploitation、Supply、DG Removal。阶段序已能映射到核心 `Phase`（`airDrop`/`roadMarch`/`dgRemoval` 都有枚举），但空降与道路行军的具体执行流程仍待地图/单位数据。
+- **1.1 回合顺序**：盟军有 Air Drop；双方有 Road March、Barrage、Movement、Combat、Exploitation、Supply、DG Removal。阶段序已映射到核心 `Phase`（`airDrop`/`roadMarch`/`dgRemoval` 都有枚举）；空降、道路行军和入场区流程均已接地图与单位数据。
 - **1.3b 铁路**：铁路不算道路。
 - **1.5 堆叠**：默认 4；Full Hex Bridge 1；Entry Area A 豁免；已架桥的舟桥单位不计堆叠；移动/进击阶段结束超堆叠消灭，撤退后超堆叠 DG；超堆叠不得突袭。
 - **1.6a 突袭资格**：仅黄色 Exploit 单位可突袭。
@@ -43,7 +42,7 @@
 - **1.10 炮击**：每炮每回合一次；同一目标必须先声明全部炮击单位再结算；DG 后逐次 Kill Roll；黄标 4–6、75/88 5–6 且射击方选目标、其他 6。
 - **1.11 空袭**：盟军 2d6 上限 10、德军 1d6 上限 5；盟军只能瓦耳河以南、德军只能以北；空袭视为 Barrage Rating 4/2，不需观察员、不耗弹药。
 - **1.12 道路行军**：需在道路格、非 DG/OOS、不叠堆（入场区例外）、距敌至少 3 格；不能进入敌邻格、不能跨预制桥、不能测试桥梁；空降当回合最多 12 格。
-- **1.13–1.16 桥/渡口/工兵**：Full Hex Bridge 堆叠 1；Enclosed hex 仅 DUKW 可过；渡口每回合 4 个单位、仅移动阶段；工兵需在移动阶段开始时相邻且非 DG；舟桥 4–6 成功；轻桥禁止装甲。
+- **1.13–1.16 桥/渡口/工兵**：Full Hex Bridge 堆叠 1；Enclosed hex 仅 DUKW 可过且不得停在里面，落入该格的空投单位/弹药点消灭；渡口每回合 4 个单位、仅移动阶段；工兵需在移动阶段开始时相邻且非 DG；舟桥 4–6 成功；轻桥禁止装甲。
 - **1.17 突袭**：固定付 2MP，忽略目标格地形花费；仍按 TEC 判定是否允许突袭。
 - **2.1 空降**：DZ/LZ、空降点/滑翔点、散落、损失、Polder 着陆当回合不能移动/道路行军、弹药空投。
 - **2.2–2.5**：XXX Corps 边界、配属装甲释放、43 师 DUKW、离图炮兵前两回合免观察。
@@ -71,7 +70,7 @@ Rostov 的这些钩子仍由 `RostovProfile` 实现；15 个 headless 测试、I
 
 2026-12-09 起 `map.json` 增加桥型明细：`hexes[hx].bridges`（198 条实桥，双向 396 条）、`bridge_candidates`（30 条未决候选，双向 60 条）、`bridge_hex`（7 个印制整格桥，`A.49.7` 标 `full_hex_pontoon`），`meta.bridge_db` 汇总 normal 181 / light 17、按 route 39/129/30、候选 9/18/3。规则层仍只读 `hexsides` token（`bridge`/`light_bridge`/`road_*`/`railroad`）：`light_bridge` 只由 `bridge_kind=light` 写入，`bridge_nb` 不含候选，候选层不写 bridge token；`C.41.35 ↔ C.42.35` 按 `road=primary` 回填并补 `road_primary` token。`bridges.json` 的 16 座 catalog + 1 座 pontoon 已补 `bridge_kind`/`bridge_type`/`route`/`notank`/`map_bridge_id`/`catalog_id`，21 条 spans 全部绑定地图桥边。盘面底栏另有「候选桥」查看开关（默认关）：开启后候选边按共享格边画琥珀虚线 + 空心菱形，只做查阅层，不改变通行判定。
 
-2026-12-09 口径修正：桥按格边判，同一条格边同时有 `river` 与 `road` / `rail` 时自动视为同等级桥，`light_bridge`/`notank`/`manual` 例外；普通格单边有桥不要求整格桥。Enclosed 严格为六条格边全 `sea_line` 且不是印制全桥格，该格不允许桥；候选记录不参与桥判定。实现下沉到 `InsProfile.is_full_hex_water_hex()`，默认 `WorkProfile` / 罗斯托夫返回 false。候选桥只作 INS QA 层：盘面剔除 `B.22.33`、`A.36.23`、`B.41.21` 三个 Enclosed 格上的 4 条边，显示 26 条；非 INS 作品不显示候选桥开关。
+2026-12-09 口径修正：桥按格边判，同一条格边同时有 `river` 与 `road` / `rail` 时自动视为同等级桥，`light_bridge`/`notank`/`manual` 例外；普通格单边有桥不要求整格桥。Enclosed 为格边全部 `sea_line` 且不是印制全桥格（地图外缘缺边按封锁边处理），该格不允许桥；候选记录不参与桥判定。实现下沉到 `InsProfile.is_full_hex_water_hex()`，默认 `WorkProfile` / 罗斯托夫返回 false。候选桥只作 INS QA 层：盘面剔除 `B.22.33`、`A.36.23`、`B.41.21` 三个 Enclosed 格上的 4 条边，显示 26 条；非 INS 作品不显示候选桥开关。
 
 INS-1.10a 的炮击已接执行层：`WorkBarrageSystem.declare_barrage()` 在目标首次结算前登记全部射击单位，首发烧结后拒绝追加；`InsProfile.barrage_result()` 按“修正骰 ≤ rating 或原始 1”判 DG，`barrage_kill_rule()` 提供黄标 4–6、75/88 5–6（射手选目标）、其他 6 的无修正 Kill Roll，INS 允许 Kill Roll 消灭最后一步。没有 UI 选择器时，`firing` 按最高印刷防御自动选，`target` 按堆叠顺序自动选；正式选择器待地图/UI。
 

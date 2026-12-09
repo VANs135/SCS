@@ -182,12 +182,20 @@ func is_full_hex_bridge_hex(_hx: String, hex_data: Dictionary) -> bool:
 	return (hex_data.get("terrains", []) as Array).has("Full Hex Bridge")
 
 
-## INS 1.13：只有六条格边全部存在且都是 sea_line 才算整格被海线封锁。
-## 五条海线 + 一条普通陆地边不是 Enclosed。
+## INS 1.13：格边必须全部是 sea_line；五条海线 + 一条普通陆地边不是 Enclosed。
+## 地图外缘没有邻格的那条边，按封锁边处理（不上陆），不因缺 hexsides 键漏判。
 func is_full_hex_water_hex(_hx: String, hex_data: Dictionary) -> bool:
 	var sides: Dictionary = hex_data.get("hexsides", {})
-	if sides.size() != 6:
+	if sides.size() < 5:
 		return false
+	var dirs := ["N", "NE", "SE", "S", "SW", "NW"]
+	var nb: Array = hex_data.get("nb", [])
+	for i in dirs.size():
+		var d: String = dirs[i]
+		if sides.has(d):
+			continue
+		if i < nb.size() and str(nb[i]) != "":
+			return false
 	for kind in sides.values():
 		if not str(kind).to_lower().contains("sea_line"):
 			return false

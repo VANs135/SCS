@@ -37,6 +37,8 @@ func _run() -> void:
 	check("five sea-line sides + one land side is not full-hex water",
 		s.is_full_hex_water("A.19.4"), false)
 	check("A19.4 is not enclosed", s.is_enclosed_hex("A.19.4"), false)
+	check("five sea-line sides + off-map edge is still full-hex water",
+		s.is_full_hex_water("B.62.27"), true)
 	check("ordinary clear hex is not full-hex water", s.is_full_hex_water("A.47.14"), false)
 	check("ordinary hex keeps normal stacking", s._stack_limit_at("A.47.14", "allied"), 4)
 
