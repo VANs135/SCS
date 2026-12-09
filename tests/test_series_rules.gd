@@ -32,6 +32,8 @@ func _init() -> void:
 	var s = SeriesRulesScript.new()
 	check("series loads", s.load_all(), true)
 	check("series version", s.version(), "1.8")
+	# 生效值只由 compile() 落地；这里不带覆盖，等价于纯通规集。
+	check("series compiles", s.compile([]), true)
 	check("zoc mp cost", s.zoc_mp_cost(), 2.0)
 	check("overrun mp cost", s.overrun_mp_cost(), 2.0)
 	check("overrun target terrain cap", s.overrun_max_target_terrain_mp(), 2.0)

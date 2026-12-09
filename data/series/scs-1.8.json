@@ -75,7 +75,7 @@
       "overrun.maxTargetTerrainCost": "SCS-6.0c",
       "rounding.mode": "SCS-7.4",
       "combat.retreatLossPerUnfinishedHex": "SCS-9.0b",
-                                          "phases.standard": "SCS-1.0"
+      "phases.standard": "SCS-1.0"
     },
     "note": "本表只抽出内核要读的数值；条款原文不复制，只在 ruleIds 里指回源库条目。sourceDbSha256 变了就说明源库被改过（含勘误），要逐条复核 10 个值。"
   }

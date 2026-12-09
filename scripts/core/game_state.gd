@@ -203,6 +203,9 @@ func load_all() -> bool:
 ## `game_seed` 0 = roll a fresh seed for this game (the normal case).
 ## Any other value replays that exact dice sequence (tests, replays, training).
 func load_work(work_id: String, scenario_id: String = "", game_seed: int = 0) -> bool:
+	# 通规值编译即冻结；换本/换局一律重建规则集，不复用上一局的生效值。
+	series = SeriesRulesScript.new()
+	series.load_all()
 	profile = WorkRegistryScript.create(work_id)
 	if profile == null:
 		push_error("Unknown work: " + work_id)

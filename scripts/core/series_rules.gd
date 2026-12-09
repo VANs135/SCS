@@ -10,7 +10,8 @@ extends RefCounted
 ## 编译口径照 OCS v4.3 的 compiled_ruleset：
 ##   1) 层的顺序只能是 series(0) → work(1) → scenario(2)，不得倒退；
 ##      同一层可出现多次，按出现顺序叠加（后写的覆盖先写的）；
-##   2) 覆盖只能落在已登记键上，未登记键必须显式 `add`；
+##   2) 登记键不可改值（10 条的 overridableAt 皆空）；未登记键只能由作品层
+##      带本作条款前缀新增（`add: true` 是显式例外，不是唯一入口）；
 ##   3) 覆盖的 `rule` 必须带该层自己的前缀（作品如 "INS"、"Rostov"）；
 ##   4) 编译即冻结，之后只读：`compile()` 已把登记表的每个键写进 `_values`，
 ##      运行期 getter 只读 `_values`，缺键就是编译失败，不再另带一套兜底常量。
@@ -30,13 +31,15 @@ var errors: Array = []
 var frozen := false
 
 
+## 只读文件、填登记表，不编译：生效值由 `compile()` 一次落地（同一实例只能编译一次）。
 func load_all(path: String = DEFAULT_PATH) -> bool:
 	data = _read_json(path)
 	loaded = not data.is_empty()
+	frozen = false
 	if not loaded:
 		push_error("SCS series data missing: " + path)
 		return false
-	return compile([])
+	return true
 
 
 func _read_json(path: String) -> Dictionary:
@@ -67,7 +70,12 @@ func overridable_at(key: String) -> Array:
 
 
 ## 把作品/剧本覆盖编译进生效值。失败返回 false，errors 里有 {code, key, message}。
+## 同一实例只能编译一次：冻结后再调直接报 `ruleset:frozen`，换局由 `load_work()` 重建。
 func compile(overlays: Array) -> bool:
+	if frozen:
+		errors = []
+		_fail("ruleset:frozen", "", "通规值已编译冻结，换局/换本需重建 SeriesRules")
+		return false
 	errors = []
 	_values = {}
 	if registry().is_empty():
@@ -188,7 +196,8 @@ func overrun_max_target_terrain_mp() -> float:
 
 
 func rounding() -> String:
-	return _text("rounding.mode", "half_up")
+	# 不再给 "half_up" 兜底：登记键缺了就是 compile() 该拒开局，getter 只报错。
+	return _text("rounding.mode")
 
 
 func standard_phases() -> Array:
