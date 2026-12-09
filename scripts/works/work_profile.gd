@@ -481,6 +481,12 @@ func on_scenario_start(_state) -> void:
 	pass
 
 
+## 1.3c 控制权刚落到某方时（含移动经过、占格、初设摆位）。作品要记"曾经
+## 同时控制"这类胜利条件历史时在这里记账；基类不维护任何历史。
+func on_control_changed(_state, _hx: String, _side: String) -> void:
+	pass
+
+
 func on_turn_begin(_state) -> void:
 	pass
 
@@ -599,7 +605,8 @@ func rolls_initiative() -> bool:
 	return false
 
 
-func initiative_german_bonus(_weather_name: String) -> int:
+## 先手骰的德军加成；`side` 为空时按"德军"处理（兼容旧调用）。
+func initiative_german_bonus(_weather_name: String, _side: String = "") -> int:
 	return 0
 
 

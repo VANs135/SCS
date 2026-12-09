@@ -543,5 +543,88 @@ func _run() -> void:
 	check("TEC P destroys a unit forced to retreat across a major river",
 		gp.is_alive(puid), false)
 
+	# ------------------------------------------- 审查修正：标记面值 / 重建 / 天气 / 先手
+	var ga = load("res://scripts/core/game_state.gd").new()
+	ga.load_work("rostov-41", "2.1")
+	check("air strike rating: German 4", ga.profile.air_strike_rating("axis"), 4)
+	check("air strike rating: Soviet 3", ga.profile.air_strike_rating("soviet"), 3)
+	check("default weather is Clear (2.4 overrides via scenario)",
+		ga.profile.default_weather(), "clear")
+	check("clear gives German initiative +1",
+		ga.profile.initiative_german_bonus("clear", "axis"), 1)
+	check("clear gives Soviet no initiative bonus",
+		ga.profile.initiative_german_bonus("clear", "soviet"), 0)
+	check("mud gives nobody a bonus",
+		ga.profile.initiative_german_bonus("mud", "axis"), 0)
+	check("Pio Btn (60) has no infantry cross: never reconstructs",
+		ga.profile.is_reconstructable(ga.unit_def("C063")), false)
+	check("AT Btn (521) has no infantry cross: never reconstructs",
+		ga.profile.is_reconstructable(ga.unit_def("C145")), false)
+	var rifle := ""
+	for uid2 in ga.unit_state:
+		var def2: Dictionary = ga.unit_def(uid2)
+		if str(def2.get("type", "")) == "infantry" and not bool(def2.get("motorized", false)) \
+				and int(def2.get("movement", 0)) == 4:
+			rifle = str(uid2)
+			break
+	check("a leg rifle regiment does reconstruct", rifle != "" and ga.profile.is_reconstructable(ga.unit_def(rifle)), true)
+
+	# ② DG 半值按 half-up：3 级炮掉 DG 是 2，不是 1。
+	var gun3 := ""
+	for uid3 in ga.unit_state:
+		if ga.base_barrage(uid3) == 3 and ga.is_alive(uid3):
+			gun3 = str(uid3)
+			break
+	check("found a 3-barrage artillery", gun3 != "", true)
+	if gun3 != "":
+		ga.unit_state[gun3]["dg"] = true
+		check("DG halves a 3-barrage gun up to 2", ga.effective_barrage(gun3), 2)
+
+	# ⑧ 带 road+railroad 的格边仍按公路价。
+	check("road+railroad counts as road", ga._has_road_token("road+railroad"), true)
+	check("railroad alone is not road", ga._has_road_token("railroad"), false)
+
+	# ④ 2.2 不罚德军装甲/炮兵损失。
+	gv2.game_over = true
+	var vp2b: Dictionary = gv2.compute_vp()
+	gv2.eliminated.append({"side": "axis", "class": "armor", "steps": 2,
+		"recon": false, "artillery": false})
+	check("2.2 has no German loss penalty",
+		int(gv2.compute_vp()["vp"]), int(vp2b["vp"]))
+	gv2.game_over = false
+
+	# ⑦ 2.2 的河西罚不看补给，2.1 看。
+	var gwest = load("res://scripts/core/game_state.gd").new()
+	gwest.load_work("rostov-41", "2.2")
+	var suid2 := ""
+	for uid4 in gwest.unit_state:
+		if gwest.is_alive(uid4) and gwest.unit_side(uid4) == "soviet" \
+				and not gwest.profile.is_west_of_krinka_mius(gwest, str(gwest.unit_state[uid4]["hex"])):
+			suid2 = str(uid4)
+			break
+	check("found a Soviet unit east of the rivers", suid2 != "", true)
+	if suid2 != "":
+		var any0: int = gwest.profile.soviet_west_vp_penalty(gwest, false)
+		var sup0: int = gwest.profile.soviet_west_vp_penalty(gwest, true)
+		gwest.unit_state[suid2]["hex"] = "7.29"
+		gwest.unit_state[suid2]["oos"] = true
+		check("2.2 counts an OOS Soviet west of the rivers",
+			gwest.profile.soviet_west_vp_penalty(gwest, false), any0 + 1)
+		check("2.1 model ignores an OOS Soviet west of the rivers",
+			gwest.profile.soviet_west_vp_penalty(gwest, true), sup0)
+
+	# ⑥ (B) 值：必须"同时控制"整座多格地点，单纯曾进入不算。
+	ga.profile._coheld.clear()
+	for hx5 in ["45.08", "45.09", "46.08", "46.09", "47.09"]:
+		ga.set_control(hx5, "axis")
+	check("2.1 (B) records holding all five Rostov hexes at once",
+		bool(ga.profile._coheld.get("axis", {}).get("Rostov", false)), true)
+	ga.set_control("47.09", "soviet")
+	ga.game_over = false
+	var vpc: Dictionary = ga.compute_vp()
+	check("2.1 pays the (B) value after losing one Rostov hex",
+		int(vpc["vp"]), 5 + 3)
+	check("2.1 detail shows Rostov +5", "，".join(vpc["details"]).contains("Rostov +5"), true)
+
 	print("ALL ROSTOV SPECIAL TESTS PASS" if fails == 0 else "%d FAILURES" % fails)
 	quit()

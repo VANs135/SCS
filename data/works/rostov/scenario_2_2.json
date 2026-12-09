@@ -870,6 +870,7 @@
    }
   ],
   "westPenalty": "any",
+  "lossPenalty": false,
   "thresholds": [
    {
     "max": 4,

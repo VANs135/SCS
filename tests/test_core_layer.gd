@@ -41,7 +41,7 @@ func _init() -> void:
 	check("rostov pre-barrage label", r.phase_label("preBarrage"), "德军炮击")
 	check("rostov barrage phases axis", r.barrage_phases("axis"), ["preBarrage", "barrage"])
 	check("rostov air phases soviet", r.air_strike_phases("soviet"), ["barrage"])
-	check("rostov default weather", r.default_weather(), "freeze")
+	check("rostov default weather", r.default_weather(), "clear")
 
 	var armor := {"class": "armor", "motorized": true}
 	check("rostov freeze axis armor", r.attack_multiplier(armor, "axis", "freeze"), 0.5)

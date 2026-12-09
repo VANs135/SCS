@@ -2571,6 +2571,8 @@ func set_control(hx: String, side: String) -> void:
 		return
 	control[hx] = side
 	_entered_for(side)[hx] = true
+	if profile != null and profile.has_method("on_control_changed"):
+		profile.on_control_changed(self, hx, side)
 
 
 func control_of(hx: String) -> String:
@@ -2634,7 +2636,8 @@ func effective_barrage(uid: String) -> int:
 	if v <= 0:
 		return 0
 	if is_dg(uid):
-		v = int(floor(v * profile.dg_barrage_multiplier()))
+		# 1.4 的 ×1/2 按通规 7.4 的 half-up（3 级炮 → 2，不落到 1）。
+		v = int(series.round_ratio(float(v) * profile.dg_barrage_multiplier()))
 	if is_oos(uid) and not series.oos_barrage_allowed():
 		return 0
 	return v
@@ -2759,8 +2762,10 @@ func road_kind(from_hx: String, to_hx: String) -> String:
 	var opp := str(HexGridScript.OPPOSITE.get(dir, ""))
 	var a := str(hexes.get(from_hx, {}).get("hexsides", {}).get(dir, "")).to_lower()
 	var b := str(hexes.get(to_hx, {}).get("hexsides", {}).get(opp, "")).to_lower()
-	var a_road := a == "road" or a.contains("road_")
-	var b_road := b == "road" or b.contains("road_")
+	# 一格边可同时带多种线（如 "road+railroad"），按 + 拆开逐项判：只要有一项是
+	# 公路就按公路价（3.2b；铁路本身不是公路，但不是"没有公路"）。
+	var a_road := _has_road_token(a)
+	var b_road := _has_road_token(b)
 	if a_road and b_road:
 		return "Road"
 	if a.contains("track") and b.contains("track"):
@@ -2768,6 +2773,14 @@ func road_kind(from_hx: String, to_hx: String) -> String:
 	if a.contains("railroad") and b.contains("railroad"):
 		return "Railroad"
 	return ""
+
+
+func _has_road_token(kind: String) -> bool:
+	for token in kind.split("+"):
+		var t := str(token).strip_edges()
+		if t == "road" or t.begins_with("road_"):
+			return true
+	return false
 
 
 func step_cost(uid: String, from_hx: String, to_hx: String) -> float:
@@ -4716,7 +4729,7 @@ func _roll_initiative() -> void:
 	var rolls := {}
 	for side in sides:
 		rolls[str(side)] = initiative_rng.randi_range(1, 6) \
-			+ int(profile.initiative_german_bonus(weather))
+			+ int(profile.initiative_german_bonus(weather, str(side)))
 	last_initiative = rolls
 	var s1 := str(sides[0])
 	var s2 := str(sides[1])

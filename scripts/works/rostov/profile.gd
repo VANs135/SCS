@@ -6,10 +6,13 @@ extends WorkProfile
 
 const WORK_ID := "rostov-41"
 const STACK_LIMIT := 3
-const AIR_STRIKE_RATING := 4
+const AIR_STRIKE_RATING_AXIS := 4
+const AIR_STRIKE_RATING_SOVIET := 3
 const HexGridScript = preload("res://scripts/core/hexgrid.gd")
 
 var reconstructions: Array = []   # ROS-1.7: {id, side, turn}
+## ROS-2.1 (B) 值：某方曾经"同时控制"过的多格地点（name -> true）。
+var _coheld: Dictionary = {}      # side -> {location_name: true}
 
 
 func _init() -> void:
@@ -56,7 +59,8 @@ func objective_side() -> String:
 
 
 func default_weather() -> String:
-	return "freeze"
+	# ROS 1.8：开局是 Clear（全年 Clear→Mud→Clear→Freeze）；2.4 的自动 Freeze 由剧本数据给。
+	return "clear"
 
 
 func phase_order(side: String) -> Array:
@@ -152,7 +156,10 @@ func rolls_initiative() -> bool:
 	return true
 
 
-func initiative_german_bonus(weather_name: String) -> int:
+## ROS 1.1/1.8：晴天只有德军先手骰 +1；苏军不加。
+func initiative_german_bonus(weather_name: String, side: String = "") -> int:
+	if side != "" and side != "axis":
+		return 0
 	return 1 if weather_name == "clear" else 0
 
 
@@ -191,8 +198,9 @@ func reconstruction_areas(side: String) -> Array:
 	return []
 
 
-func air_strike_rating(_side: String) -> int:
-	return AIR_STRIKE_RATING
+## ROS 1.6 标记印值：德军空袭 4、苏军 3（ROSM-010 / ROSM-011）。
+func air_strike_rating(side: String) -> int:
+	return AIR_STRIKE_RATING_AXIS if side == "axis" else AIR_STRIKE_RATING_SOVIET
 
 
 func barrage_max_per_target() -> int:
@@ -372,8 +380,9 @@ func checks_overstack_at_combat() -> bool:
 func compute_vp(state) -> Dictionary:
 	var vp := 0
 	var details: Array = []
+	var victory_cfg: Dictionary = state.scenario.get("victory", {})
 	var objective := objective_side()
-	var locs = state.scenario.get("victory", {}).get("locations", [])
+	var locs: Array = victory_cfg.get("locations", [])
 	for loc in locs:
 		var side := str(loc.get("side", objective))
 		var side_entered: Dictionary = state.entered.get(side, {})
@@ -388,37 +397,33 @@ func compute_vp(state) -> Dictionary:
 					break
 			continue
 		var held := true
-		var entered_all := true
-		var entered_any := false
 		for hx in loc.get("hexes", []):
 			if state.control_of(hx) != side:
 				held = false
-			if not side_entered.has(hx):
-				entered_all = false
-			else:
-				entered_any = true
 		var award := 0
 		if held:
 			award = int(loc.get("vp", 0))
-		elif entered_all:
+		elif bool(_coheld.get(side, {}).get(str(loc.get("name", "")), false)):
+			# (B)：控制过即算，但多格地点必须"同时"控制过全部格（1.3c + 2.1 注）。
 			award = int(loc.get("enterVp", 0))
-		if int(loc.get("enterOnlyVp", 0)) > 0 and entered_any:
-			award += int(loc.get("enterOnlyVp", 0))
 		if award != 0:
 			details.append("%s +%d" % [loc.get("name", "?"), award])
 			vp += award
-	var loss: Dictionary = vp_loss_adjustment(state.eliminated)
-	var loss_vp := int(loss.get("vp", 0))
-	if loss_vp != 0:
-		vp += loss_vp
-		var detail := str(loss.get("detail", ""))
-		if detail != "":
-			details.append(detail)
-	# 2.1: -1 per supplied Soviet west of the rivers; 2.2: a flat -1 if any.
+	# 2.1/2.3/2.4 罚德军装甲/炮兵损失；2.2 没有这条（剧本数据 lossPenalty=false）。
+	if bool(victory_cfg.get("lossPenalty", true)):
+		var loss: Dictionary = vp_loss_adjustment(state.eliminated)
+		var loss_vp := int(loss.get("vp", 0))
+		if loss_vp != 0:
+			vp += loss_vp
+			var detail := str(loss.get("detail", ""))
+			if detail != "":
+				details.append(detail)
+	# 2.1: -1 per supplied Soviet west of the rivers; 2.2: a flat -1 if any (不分补给)。
 	if bool(state.game_over):
-		var west_n := soviet_west_vp_penalty(state)
-		var west_model := str(state.scenario.get("victory", {}).get("westPenalty", "perUnit"))
-		var west := west_n if west_model == "perUnit" else (1 if west_n > 0 else 0)
+		var west_model := str(victory_cfg.get("westPenalty", "perUnit"))
+		var supplied_only := west_model == "perUnit"
+		var west_n := soviet_west_vp_penalty(state, supplied_only)
+		var west := west_n if supplied_only else (1 if west_n > 0 else 0)
 		if west > 0:
 			vp -= west
 			details.append("苏军滞留 Krinka/Mius 河西 -%d" % west)
@@ -533,10 +538,14 @@ func _krinka_mius_line(hexes: Dictionary) -> Array:
 
 
 ## 规则原文 "west of the Krinka and Mius rivers (south of xx.30)"：
-## xx.30 以南即 row <= 30；河沿格边，按格心落在河道折线哪一侧判定，不跨格连线。
+## 边界就是河道折线本身（按格心判侧，不跨格直连）；xx.30 是地图印的横线，
+## 本图行号越大越靠北，所以"南 of xx.30" = row 1..30（WEST_BOUNDARY_ROW）。
+const WEST_BOUNDARY_ROW := 30
+
+
 func is_west_of_krinka_mius(state, hx: String) -> bool:
 	var p := HexGridScript.parse_key(hx)
-	if p.y > 30 or p.y < 1:
+	if p.y > WEST_BOUNDARY_ROW or p.y < 1:
 		return false
 	if _krinka_west_cache.has(hx):
 		return bool(_krinka_west_cache[hx])
@@ -564,13 +573,14 @@ func is_west_of_krinka_mius(state, hx: String) -> bool:
 	return west
 
 
-## 每支在河西且有补给的苏军 -1 VP。
-func soviet_west_vp_penalty(state) -> int:
+## 河西滞留罚：2.1/2.3/2.4 是“每支有补给的苏军 -1”，2.2 是“只要有苏军就 -1”
+## （原文 2.2 不带 supplied 限定）。supplied_only=false 用于 2.2。
+func soviet_west_vp_penalty(state, supplied_only: bool = true) -> int:
 	var n := 0
 	for uid in state.unit_state:
 		if not state.is_alive(uid) or state.unit_side(uid) != "soviet":
 			continue
-		if bool(state.unit_state[uid].get("oos", false)):
+		if supplied_only and bool(state.unit_state[uid].get("oos", false)):
 			continue
 		if is_west_of_krinka_mius(state, str(state.unit_state[uid].get("hex", ""))):
 			n += 1
@@ -620,7 +630,14 @@ func overrun_allowed_in_weather(weather_name: String) -> bool:
 
 
 func is_reconstructable(unit_def: Dictionary) -> bool:
-	# ROS-1.7: non-motorized Infantry with an infantry cross and MA <= 5.
+	# ROS-1.7：只有"框里有步兵十字"、MA <= 5 的非摩托化步兵能重建。
+	# 工兵(Pio)、反坦克炮(AT Btn)、机枪(MG Bn) 都没有步兵十字，不算。
+	var kind := str(unit_def.get("type", "")).to_lower()
+	var label := str(unit_def.get("name", "")).to_lower()
+	if kind == "pio" or kind.begins_with("at") or kind.begins_with("mg"):
+		return false
+	if label.contains("pio") or label.contains("at btn") or label.contains("mg bn"):
+		return false
 	return str(unit_def.get("class", "")) == "infantry" \
 		and not bool(unit_def.get("motorized", false)) \
 		and int(unit_def.get("movement", 0)) <= 5 \
@@ -630,6 +647,30 @@ func is_reconstructable(unit_def: Dictionary) -> bool:
 
 func on_scenario_start(_state) -> void:
 	reconstructions.clear()
+	_coheld.clear()
+
+
+## 1.3c 控制变化时记一笔：某方是否曾"同时"控制整座多格地点（2.1 的 (B) 值）。
+func on_control_changed(state, hx: String, side: String) -> void:
+	if side == "" or state == null:
+		return
+	var locs: Array = state.scenario.get("victory", {}).get("locations", [])
+	for loc in locs:
+		if bool(loc.get("entryOnly", false)):
+			continue
+		var hexes: Array = loc.get("hexes", [])
+		if not hexes.has(hx):
+			continue
+		var all := true
+		for h in hexes:
+			if state.control_of(str(h)) != side:
+				all = false
+				break
+		if not all:
+			continue
+		var bucket: Dictionary = _coheld.get(side, {})
+		bucket[str(loc.get("name", ""))] = true
+		_coheld[side] = bucket
 
 
 func on_unit_eliminated(state, uid: String) -> void:

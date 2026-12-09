@@ -80,7 +80,8 @@ func _init() -> void:
 	check("rostov air is work rule", r.air_strike_phases("axis"), [
 		"preBarrage", "barrage", "movement", "exploitation",
 	])
-	check("rostov air rating", r.air_strike_rating("soviet"), 4)
+	check("rostov air rating soviet", r.air_strike_rating("soviet"), 3)
+	check("rostov air rating axis", r.air_strike_rating("axis"), 4)
 	check("rostov air spotter", r.air_strike_requires_spotter("soviet"), true)
 	check("rostov air spotter radius", r.air_strike_spotter_radius("soviet"), 3)
 	check("rostov barrage cap", r.barrage_max_per_target(), 3)
