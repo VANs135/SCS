@@ -2405,6 +2405,12 @@ func begin_phase() -> void:
 	elif phase == Phase.MOVEMENT or phase == Phase.EXPLOITATION:
 		overrun_targets.clear()
 		overrun_stacks.clear()
+		# 7.2d 的“本阶段已被攻击/已防御”只在战斗阶段内有效；进入移动或
+		# 进击阶段后，新的突袭不能沿用上一阶段留下的 defended 标记。
+		defended_hexes.clear()
+		for uid in unit_state:
+			unit_state[uid]["defended"] = false
+			unit_state[uid]["defend_exempt"] = false
 		for uid in unit_state:
 			if unit_def(uid)["side"] != active_side:
 				continue
@@ -3836,8 +3842,10 @@ func resolve_combat(target_hx: String, attacker_ids: Array, is_overrun: bool = f
 ## 掷骰并给出战果，但不执行。UI 按 7.1 让守方先、攻方后决定损失与撤退，再交给
 ## apply_combat()；AI 和测试仍可直接调 resolve_combat() 走自动分配。
 func roll_combat(target_hx: String, attacker_ids: Array, is_overrun: bool = false) -> Dictionary:
-	# SCS 7.2d: one attack per hex per combat phase.
-	if hex_defended(target_hx):
+	# SCS 7.2d 只限制“战斗阶段”。突袭发生在移动/进击阶段，6.1b 允许同一单位
+	# 一回合在移动突袭、战斗攻击、进击突袭中最多攻击三次，不能沿用战斗阶段的
+	# defended 标记把进击突袭锁死。
+	if not is_overrun and hex_defended(target_hx):
 		return {"ok": false, "reason": "该格本阶段已被攻击过"}
 	if attacker_ids.is_empty():
 		return {"ok": false, "reason": "没有攻击单位"}
