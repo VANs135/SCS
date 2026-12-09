@@ -61,8 +61,8 @@ func _run() -> void:
 	var v11: Dictionary = a11.compute_vp()
 	check("5.11 keeps four objectives",
 		(a11.scenario["victory"].get("objectives", []) as Array).size(), 4)
-	check("5.11 ring starts unmet", int(v11.get("vp", -1)), 0)
-	check("5.11 marks three objectives manual", int(v11.get("manual", -1)), 3)
+	check("5.11 ring is already held at setup", int(v11.get("vp", -1)), 2)
+	check("5.11 marks two objectives manual", int(v11.get("manual", -1)), 2)
 	check("5.11 win line is 13 VP", int(a11.scenario["victory"].get("winAtVp", -1)), 13)
 	var ring: Array = a11.profile._ring_of(a11, "E_Top.41.20", 1)
 	check("5.11 ring is seven hexes", ring.size(), 7)
@@ -71,7 +71,7 @@ func _run() -> void:
 	var v10: Dictionary = a10.compute_vp()
 	check("5.10 keeps two objectives",
 		(a10.scenario["victory"].get("objectives", []) as Array).size(), 2)
-	check("5.10 exit steps is manual", int(v10.get("manual", -1)), 1)
+	check("5.10 exit steps is automated", int(v10.get("manual", -1)), 0)
 	var trace_ok := false
 	for line in v10.get("details", []):
 		if "C.48.7" in str(line) and "A.42.7" in str(line):

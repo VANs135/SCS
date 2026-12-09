@@ -894,19 +894,40 @@
         "radius": 1
       },
       {
-        "id": "exit_guards",
+        "id": "exit_guards_major",
         "side": "allied",
-        "type": "manual",
+        "type": "exit_units",
+        "divisions": [
+          "Guards Armoured Division"
+        ],
+        "require_all": true,
         "win": true,
-        "label": "从北缘撤出全部 Guards（大胜）/ Irish+Grenadier（小胜）",
-        "reason": "内核没有“出图计步”机制"
+        "label": "大胜：北缘撤出全部 Guards（减已消灭）"
+      },
+      {
+        "id": "exit_guards_minor",
+        "side": "allied",
+        "type": "exit_units",
+        "divisions": [
+          "Guards Armoured Division"
+        ],
+        "name_match": [
+          "Irish",
+          "Gren"
+        ],
+        "require_all": true,
+        "win": true,
+        "label": "小胜：北缘撤出 Irish Guards 与 Grenadier Guards（减已消灭）"
       },
       {
         "id": "loss_cap",
         "side": "allied",
-        "type": "manual",
-        "label": "Guards 任一单位损失不超过 3",
-        "reason": "需要按部队统计损失，内核只在 eliminated 里记单位"
+        "type": "loss_cap",
+        "divisions": [
+          "Guards Armoured Division"
+        ],
+        "max": 3,
+        "label": "Guards 被消灭不超过 3 个"
       }
     ]
   },
@@ -1061,5 +1082,12 @@
     }
   },
   "polderNoMoveFromTurn": 2,
-  "airDropEdgeRecovery": true
+  "airDropEdgeRecovery": true,
+  "exit": {
+    "northEdge": {
+      "panel": "E_Top"
+    },
+    "note": "5.12 原文 exit off the north edge of the map：北缘外一排虚拟六角格。",
+    "side": "allied"
+  }
 }

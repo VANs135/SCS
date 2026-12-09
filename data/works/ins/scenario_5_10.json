@@ -2771,10 +2771,15 @@
       {
         "id": "exit_armor",
         "side": "allied",
-        "type": "manual",
+        "type": "exit_steps",
+        "min": 10,
+        "armor_only": true,
+        "divisions": [
+          "Guards Armoured Division",
+          "43rd (Wessex) Infantry Division"
+        ],
         "win": true,
-        "label": "从 A.42.7 出图 10 步装甲（Guards Armoured 或 43rd Inf）",
-        "reason": "内核没有“出图计步”机制"
+        "label": "从 A.42.7 出图 10 步装甲（Guards Armoured 或 43rd Inf）"
       },
       {
         "id": "trace",
@@ -2923,5 +2928,12 @@
         99
       ]
     }
+  },
+  "exit": {
+    "hexes": [
+      "A.42.7"
+    ],
+    "note": "5.10 原文 exit … at A42.07：进入该格即出图，不再停在格上。",
+    "side": "allied"
   }
 }

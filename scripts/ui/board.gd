@@ -104,6 +104,9 @@ var _hover_hex := ""
 
 const BOARD_BG := Color(0.043, 0.035, 0.027)
 const GRID_COLOR := Color(0.08, 0.07, 0.05, 0.20)
+const EXIT_FILL := Color(0.30, 0.52, 0.86, 0.30)
+const EXIT_EDGE := Color(0.62, 0.80, 1.00, 0.95)
+const EXIT_TEXT := Color(0.90, 0.95, 1.00, 0.95)
 const TARGET_COLOR := Color(0.72, 0.26, 0.18)
 
 
@@ -724,6 +727,21 @@ func _draw() -> void:
 
 	var view_rect := Rect2(Vector2.ZERO, size).grow(40.0)
 	var r := _hex_r() * s
+
+	# 出图格：剧本声明的那一排（5.10 是 A.42.7 单格，5.11/5.12 是 E_Top
+	# 北缘外补的一排）。始终画淡蓝底与 EXIT 字样，不依赖"显示网格"开关。
+	if not state.exit_hexes.is_empty():
+		for ehx in state.exit_hexes:
+			var eh = state.hexes.get(ehx, {})
+			if eh.is_empty():
+				continue
+			var ec := map_to_screen(Vector2(float(eh["cx"]), float(eh["cy"])))
+			if not view_rect.has_point(ec):
+				continue
+			draw_colored_polygon(HexGrid.hex_corners(ec, r * 0.96), EXIT_FILL)
+			draw_polyline(HexGrid.hex_polyline(ec, r * 0.96), EXIT_EDGE, 2.0)
+			draw_string(ThemeDB.fallback_font, ec + Vector2(-r * 0.55, r * 0.12),
+				"EXIT", HORIZONTAL_ALIGNMENT_LEFT, -1, maxf(9.0, r * 0.34), EXIT_TEXT)
 
 	# 网格默认关闭：扫描图已印网格。只有显式开启时才筛可见格并画叠加层。
 	var visible: Array = []

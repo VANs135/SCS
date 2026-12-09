@@ -92,6 +92,12 @@ var ferry_crossings: Dictionary = {}  # side -> count this turn
 ## SCS 4.0a：超堆叠要消灭哪几个由拥有者自选。没有拿到选择时只登记待选，
 ## 不按堆叠顺序替玩家消灭；阶段推进也停在这里，等拥有者决定。
 var overstack_pending: Array = []    # {side, hex, ids, excess, context}
+## 出图格：剧本用 `exit.hexes`（地图既有格，进入即出图）或 `exit.northEdge`
+## （在北缘外沿补一排虚拟格）声明。进入这些格不落子，直接把单位记进出图账。
+var exit_hexes: Dictionary = {}      # hex id -> true
+var exit_rule: Dictionary = {}       # 剧本 exit 配置原文
+var exit_log: Array = []             # {uid, name, side, division, steps, turn, hex}
+var exit_steps: Dictionary = {}      # side -> 已出图步数
 
 
 func _ferry_capacity() -> int:
@@ -253,6 +259,7 @@ func load_work(work_id: String, scenario_id: String = "", game_seed: int = 0) ->
 	scenario = scen_data
 	entry_areas = areas_data.get("areas", {}) if areas_data is Dictionary else {}
 	entry_area_order = areas_data.get("order", []) if areas_data is Dictionary else []
+	_build_exit_hexes()
 	entry_hex_set.clear()
 	for letter in entry_areas:
 		for hx in (entry_areas[letter] as Dictionary).get("hexes", []):
@@ -285,6 +292,102 @@ func _build_grid_cache() -> void:
 				dmap[nk] = str(d)
 		_nb_list[k] = nbs
 		_dir_of[k] = dmap
+
+
+## 出图机制只挂在剧本层：规则书没有 exit 条款，只有 5.10/5.11/5.12 的胜利
+## 文本提到 "exit … at A42.07" / "exit off the north edge"。所以这里读剧本
+## 的 `exit` 配置，不往通规里塞开关。
+## - `hexes`: 地图上本来就有的格（5.10 的 A.42.7）；进入即出图。
+## - `northEdge`: 图幅北缘。北邻为空的边缘格，在其外沿补一排虚拟格，
+##   进入虚拟格即出图；虚拟格只连回母格，不再接别的邻格。
+func _build_exit_hexes() -> void:
+	exit_hexes.clear()
+	exit_rule = {}
+	exit_log.clear()
+	exit_steps.clear()
+	if scenario == null:
+		return
+	var cfg = scenario.get("exit", {})
+	if not (cfg is Dictionary) or cfg.is_empty():
+		return
+	exit_rule = cfg
+	for hx in cfg.get("hexes", []):
+		var k := str(hx)
+		if hexes.has(k):
+			exit_hexes[k] = true
+	var edge = cfg.get("northEdge", {})
+	if not (edge is Dictionary) or edge.is_empty():
+		return
+	var panel := str(edge.get("panel", ""))
+	var dy := float((map.get("meta", {}) as Dictionary).get("dy", 103.44))
+	var added := 0
+	for k in hexes.keys():
+		var rec = hexes[k]
+		if not (rec is Dictionary):
+			continue
+		if panel != "" and str(rec.get("panel", "")) != panel:
+			continue
+		var nbs = rec.get("nb")
+		if not (nbs is Array and nbs.size() == 6):
+			continue
+		var north := str(nbs[0])
+		if north != "" and hexes.has(north):
+			continue  # 北边还有真格，不是最北的边缘
+		var vid := "EXIT.%s.%s.%s" % [panel, str(rec.get("col", 0)), str(rec.get("row", 0))]
+		if hexes.has(vid):
+			continue
+		hexes[vid] = {
+			"panel": "EXIT",
+			"col": int(rec.get("col", 0)),
+			"row": int(rec.get("row", 0)),
+			"cx": float(rec.get("cx", 0.0)),
+			"cy": float(rec.get("cy", 0.0)) - dy,
+			"terrain": "Clear",
+			"terrains": ["Clear"],
+			"hexsides": {},
+			"exit": true,
+			"nb": ["", "", "", str(k), "", ""],
+		}
+		nbs[0] = vid
+		exit_hexes[vid] = true
+		added += 1
+	if added > 0:
+		# nb 表改了，HexGrid 的静态缓存和逐格方位表都要重建。
+		HexGridScript.configure(map)
+		_build_grid_cache()
+
+
+func is_exit_hex(hx: String) -> bool:
+	return exit_hexes.has(hx)
+
+
+## 进入出图格不落子：单位记进出图账，格上不留算子，也不改控制权
+## （虚拟格不属于地图）。5.10 的"10 步装甲"、5.11 的"第 5 回合前撤出"
+## 都靠 exit_log 里的回合/兵种/师别回算。
+func _exit_unit(uid: String, hx: String, cost: float) -> bool:
+	var st = unit_state.get(uid, {})
+	if st.is_empty():
+		return false
+	var d := unit_def(uid)
+	var side := unit_side(uid)
+	var steps := unit_steps(uid)
+	exit_log.append({
+		"uid": uid,
+		"name": unit_name(uid),
+		"side": side,
+		"division": str(d.get("division", "")),
+		"steps": steps,
+		"turn": turn,
+		"hex": hx,
+	})
+	exit_steps[side] = int(exit_steps.get(side, 0)) + steps
+	st["hex"] = ""
+	st["exited"] = true
+	st["moved"] = true
+	st["mp_spent"] = float(st.get("mp_spent", 0.0)) + cost
+	_log("%s 出图（%s，%d 步）" % [unit_name(uid), hx, steps])
+	invalidate_zoc()  # 出图改变了在场单位，VP/控制缓存要重算
+	return true
 
 
 ## 0 means "new random seed"; every game then rolls its own dice instead of
@@ -402,6 +505,8 @@ func _capture_state() -> Dictionary:
 		"pontoon_ready": pontoon_ready,
 		"engineer_works": engineer_works.duplicate(true),
 		"overstack_pending": overstack_pending.duplicate(true),
+		"exit_log": exit_log.duplicate(true),
+		"exit_steps": exit_steps.duplicate(),
 	}
 
 
@@ -441,6 +546,8 @@ func _restore_state(snap: Dictionary) -> void:
 	pontoon_ready = bool(snap.get("pontoon_ready", pontoon_ready))
 	engineer_works = (snap.get("engineer_works", engineer_works) as Array).duplicate(true)
 	overstack_pending = (snap.get("overstack_pending", overstack_pending) as Array).duplicate(true)
+	exit_log = (snap.get("exit_log", exit_log) as Array).duplicate(true)
+	exit_steps = (snap.get("exit_steps", exit_steps) as Dictionary).duplicate()
 	if barrage != null:
 		barrage.restore(snap.get("barrage", {}))
 	if offmap != null:
@@ -2791,8 +2898,10 @@ func _has_road_token(kind: String) -> bool:
 
 func step_cost(uid: String, from_hx: String, to_hx: String) -> float:
 	var udef := unit_def(uid)
-	# 剧本 Playing Area：范围外不能进入（5.9/5.10/5.11）。
-	if profile != null and profile.has_method("in_play_area") and not profile.in_play_area(to_hx):
+	# 剧本 Playing Area：范围外不能进入（5.9/5.10/5.11）。出图格是例外：
+	# 它按剧本声明的出图位置故意落在战场范围外。
+	if profile != null and profile.has_method("in_play_area") \
+			and not profile.in_play_area(to_hx) and not is_exit_hex(to_hx):
 		return INF
 	# A Ferry crossing costs no MP and ends movement; do not charge the far
 	# bank's terrain or an EZOC on top of it. `_walk_field` stops expansion and
@@ -3005,7 +3114,9 @@ func _walk_field(uid: String) -> Dictionary:
 	# 作品层落点限制（INS 2.3：解放后的装甲营须留在空降师 10 格内）。
 	if profile != null:
 		for hx in dist.keys():
-			if str(hx) != start and profile.move_block_reason(self, uid, str(hx)) != "":
+			if str(hx) == start or is_exit_hex(str(hx)):
+				continue
+			if profile.move_block_reason(self, uid, str(hx)) != "":
 				dist.erase(hx)
 	return {"dist": dist, "prev": prev, "start": start, "hops": hops}
 
@@ -3132,13 +3243,20 @@ func move_unit(uid: String, to_hx: String, dist: Dictionary = {}, field: Diction
 		return false
 	if is_enclosed_hex(to_hx):
 		return false  # 1.13：Enclosed 格不能停
+	if str(unit_state.get(uid, {}).get("hex", "")) == to_hx:
+		return false
+	# 出图格在剧本战场范围外（5.10/5.11/5.12），先于战场范围判定放行。
+	# 只有剧本指定的一方出图；另一方若走到虚拟格，照常按战场范围拦下。
+	if is_exit_hex(to_hx):
+		var exit_side := str(exit_rule.get("side", ""))
+		if exit_side == "" or unit_side(uid) == exit_side:
+			push_undo("出图 %s" % unit_name(uid))
+			return _exit_unit(uid, to_hx, float(reach[to_hx]))
 	if profile != null:
 		var blocked_reason := profile.move_block_reason(self, uid, to_hx)
 		if blocked_reason != "":
 			notice = blocked_reason
 			return false
-	if str(unit_state.get(uid, {}).get("hex", "")) == to_hx:
-		return false
 	push_undo("移动 %s" % unit_name(uid))
 	var st = unit_state[uid]
 	var cost: float = reach[to_hx]
@@ -3231,6 +3349,14 @@ func move_stack(ids: Array, to_hx: String, dists: Dictionary = {}) -> bool:
 		by_unit[str(uid)] = d
 		if not d.has(to_hx):
 			return false
+	# 出图格不在图上，没有堆叠与渡口额度：整堆逐个记进出图账。
+	if is_exit_hex(to_hx) and str(exit_rule.get("side", "")) in ["", side]:
+		push_undo("出图 %s 等 %d 个单位" % [unit_name(str(ids[0])), ids.size()])
+		var all_ok := true
+		for uid in ids:
+			if not _exit_unit(str(uid), to_hx, float((by_unit[str(uid)] as Dictionary)[to_hx])):
+				all_ok = false
+		return all_ok
 	var limit := _stack_limit_at(to_hx, side)
 	var existing := 0
 	for uid in hex_units_side(to_hx, side):

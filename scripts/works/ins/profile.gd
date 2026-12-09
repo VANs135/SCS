@@ -1841,9 +1841,120 @@ func _eval_objective(state, o: Dictionary) -> Dictionary:
 				if adj >= need - 1:
 					return {"met": true}
 			return {"met": false, "reason": "战场内没有相邻的 %d 个占领格" % need}
+		"exit_steps":
+			# 5.10：从 A42.07 出图的装甲步数（Guards Armoured / 43rd Inf）。
+			# 只认 10 点里写明的两个师，且只数 type=armor 的算子。
+			var need_steps := int(o.get("min", 1))
+			var divs: Array = o.get("divisions", [])
+			var armor_only := bool(o.get("armor_only", false))
+			var got := 0
+			for e in state.exit_log:
+				if not (e is Dictionary):
+					continue
+				if str(e.get("side", "")) != side:
+					continue
+				var ediv := str(e.get("division", ""))
+				if not divs.is_empty() and not divs.has(ediv):
+					continue
+				if armor_only:
+					var ed: Dictionary = state.unit_def(str(e.get("uid", "")))
+					if str(ed.get("type", "")) != "armor":
+						continue
+				got += int(e.get("steps", 0))
+			return {"met": got >= need_steps,
+				"reason": "已出图 %d/%d 步" % [got, need_steps]}
+		"exit_units":
+			# 5.11/5.12：按「师别 + 名称关键词」圈定必须撤出的单位。
+			# 已被消灭的单位不在图上了，原文本就写 excluding eliminated /
+			# minus destroyed，所以只要求存活单位全部出图。
+			var divs2: Array = o.get("divisions", [])
+			var names: Array = o.get("name_match", [])
+			var need_all := bool(o.get("require_all", true))
+			var done := 0
+			var total := 0
+			var latest_turn := 0
+			var still_on := []
+			for uid in state.unit_state:
+				var ud: Dictionary = state.unit_def(str(uid))
+				if not _exit_unit_matches(ud, divs2, names):
+					continue
+				if not state.is_alive(str(uid)):
+					continue
+				total += 1
+				var st: Dictionary = state.unit_state[str(uid)]
+				if not bool(st.get("exited", false)):
+					still_on.append(str(uid))
+					continue
+				done += 1
+				var et := 0
+				for e2 in state.exit_log:
+					if str(e2.get("uid", "")) == str(uid):
+						et = int(e2.get("turn", 0))
+				if et > latest_turn:
+					latest_turn = et
+			var cap := int(o.get("max_losses", 0))
+			if cap > 0:
+				# 5.11 的作废条件是「Irish Guards 与 HHC 各自」损失不超过 2，
+				# 所以按每个名称关键词分别计数，而不是合在一起算。
+				var per: Array = names if not names.is_empty() else [""]
+				for n in per:
+					var lost_n := _exit_group_losses(state, divs2, [] if str(n) == "" else [str(n)])
+					if lost_n > cap:
+						return {"met": false,
+							"reason": "%s 损失 %d 个，超过上限 %d，胜利点作废" % [str(n), lost_n, cap]}
+			if not need_all:
+				return {"met": done >= int(o.get("min", 1)), "reason": "已撤出 %d" % done}
+			if not still_on.is_empty():
+				return {"met": false,
+					"reason": "还有 %d 个单位未撤出（%s）" % [still_on.size(),
+						", ".join(still_on.slice(0, 3))]}
+			# grade_by_turn：按最晚一个单位的撤出回合给分（5.11 第 5 回合 2VP，
+			# 第 6/7 回合 1VP）。
+			var grades = o.get("grade_by_turn", {})
+			if grades is Dictionary and not grades.is_empty():
+				var best := 0
+				for k in grades:
+					if latest_turn <= int(k) and int(grades[k]) > best:
+						best = int(grades[k])
+				return {"met": best > 0, "vps": best,
+					"reason": "最晚撤出回合 %d，得 %d VP" % [latest_turn, best]}
+			return {"met": true, "reason": "全部撤出（最晚第 %d 回合）" % latest_turn}
+		"loss_cap":
+			# 5.12 前置条件：Guards 被消灭的算子不超过 3 个。
+			var lost_cap := _exit_group_losses(state,
+				o.get("divisions", []), o.get("name_match", []))
+			var cap_l := int(o.get("max", 3))
+			return {"met": lost_cap <= cap_l,
+				"reason": "Guards 已损失 %d/%d" % [lost_cap, cap_l]}
 		"manual":
 			return {"manual": true, "reason": str(o.get("reason", "需人工判定"))}
 	return {"manual": true, "reason": "未知 objective 类型 %s" % str(o.get("type", ""))}
+
+
+func _exit_unit_matches(ud: Dictionary, divisions: Array, names: Array) -> bool:
+	if not divisions.is_empty() and not divisions.has(str(ud.get("division", ""))):
+		return false
+	if not names.is_empty():
+		var nm := str(ud.get("name", ""))
+		var hit := false
+		for n in names:
+			if nm.find(str(n)) >= 0:
+				hit = true
+				break
+		if not hit:
+			return false
+	return true
+
+
+func _exit_group_losses(state, divisions: Array, names: Array) -> int:
+	var lost := 0
+	for e in state.eliminated:
+		if not (e is Dictionary):
+			continue
+		var ud: Dictionary = state.unit_def(str(e.get("id", "")))
+		if _exit_unit_matches(ud, divisions, names):
+			lost += 1
+	return lost
 
 
 func _scenario_victory_vp(state) -> Dictionary:
@@ -1866,8 +1977,9 @@ func _scenario_victory_vp(state) -> Dictionary:
 			details.append("人工判定：%s（%s）" % [label, str(res.get("reason", ""))])
 			continue
 		if bool(res.get("met", false)):
-			vp += pts
-			details.append("已达成：%s（%+d）" % [label, pts])
+			var got := int(res.get("vps", pts))
+			vp += got
+			details.append("已达成：%s（%+d）" % [label, got])
 			if bool(o.get("win", false)):
 				if str(o.get("side", "allied")) == "allied":
 					allied_win = true

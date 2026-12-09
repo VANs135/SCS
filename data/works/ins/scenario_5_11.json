@@ -1691,10 +1691,23 @@
       {
         "id": "exit_guards",
         "side": "allied",
-        "type": "manual",
+        "type": "exit_units",
+        "divisions": [
+          "Guards Armoured Division"
+        ],
+        "name_match": [
+          "Irish",
+          "HHC"
+        ],
+        "require_all": true,
+        "max_losses": 2,
+        "grade_by_turn": {
+          "5": 2,
+          "6": 1,
+          "7": 1
+        },
         "vps": 2,
-        "label": "第 5 回合前撤出 Irish Guards 与 HHC（第 6/7 回合各 1VP）",
-        "reason": "内核没有“出图计步”，也没有按回合的撤出记录"
+        "label": "第 5 回合前撤出 Irish Guards 与 HHC（第 6/7 回合各 1VP）"
       },
       {
         "id": "supply_per_turn",
@@ -1865,5 +1878,12 @@
       ]
     }
   },
-  "polderNoMoveFromTurn": 2
+  "polderNoMoveFromTurn": 2,
+  "exit": {
+    "northEdge": {
+      "panel": "E_Top"
+    },
+    "note": "5.11 原文 exit … by turn 5：北缘外一排虚拟六角格，进入即出图。",
+    "side": "allied"
+  }
 }
