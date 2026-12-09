@@ -717,7 +717,7 @@ func _is_airborne(def: Dictionary) -> bool:
 ## brigade may use any division's DZ/LZ (1.8a). 1st Airborne's LZ/DZ is
 ## German-held at the start of 5.4 (data marks it `captured`); 1.8a's wording is
 ## "currently occupied", so it comes back online if the Allies take the hex.
-func _airborne_dzs_for(def: Dictionary) -> Array:
+func _airborne_dzs_for(def: Dictionary, state = null) -> Array:
 	var division := str(def.get("division", ""))
 	if division == "82nd US Airborne Division" or division == "101st US Airborne Division":
 		var needle := "82" if division.begins_with("82") else "101"
@@ -729,6 +729,13 @@ func _airborne_dzs_for(def: Dictionary) -> Array:
 					var hx := str(item.get("hex", ""))
 					if hx != "":
 						out.append(hx)
+		if out.is_empty() and state != null:
+			# 5.1/5.9/5.10/5.11 的 DZ 是玩家在盘上摆的，剧本数据里没有静态清单。
+			for m in state.dz_markers:
+				if str(m.get("division", "")) == division:
+					var mhx := str(m.get("hex", ""))
+					if mhx != "":
+						out.append(mhx)
 		return out
 	if division == AB_DIV:
 		# 1 空降师只认自己的 Glider & Div Troops LZ/DZ（1.8a）。5.4 这个点在开局
@@ -744,24 +751,36 @@ func _airborne_dzs_for(def: Dictionary) -> Array:
 					var hx := str(item.get("hex", ""))
 					if hx != "":
 						out.append(hx)
+		if out.is_empty() and state != null:
+			for m in state.dz_markers:
+				if str(m.get("division", "")) == division \
+						and str(m.get("kind", "")) == "LZ/DZ":
+					var mhx := str(m.get("hex", ""))
+					if mhx != "":
+						out.append(mhx)
 		return out
 	if division == POLISH_AIRBORNE_DIVISION:
-		return _airborne_dzs()
+		return _airborne_dzs(state)
 	return []
 
 
 ## 5.4 的固定 DZ/LZ。空降师补给只认自己的 Glider & Div Troops DZ/LZ；
-## 波兰旅可认任意师属 DZ/LZ（1.8a）。
-func _airborne_dzs() -> Array:
+## 波兰旅可认任意师属 DZ/LZ（1.8a）。5.1/5.9/5.10/5.11 的 DZ 由玩家在盘上摆，
+## 剧本数据里没有静态清单，改读 `state.dz_markers`。
+func _airborne_dzs(state = null) -> Array:
 	var out: Array = []
 	var supply = scenario.get("supply", {})
-	if not supply is Dictionary:
-		return out
-	for item in supply.get("airborne_dz", []):
-		if item is Dictionary:
-			var hx := str(item.get("hex", ""))
-			if hx != "" and not out.has(hx):
-				out.append(hx)
+	if supply is Dictionary:
+		for item in supply.get("airborne_dz", []):
+			if item is Dictionary:
+				var hx := str(item.get("hex", ""))
+				if hx != "" and not out.has(hx):
+					out.append(hx)
+	if out.is_empty() and state != null:
+		for m in state.dz_markers:
+			var mhx := str(m.get("hex", ""))
+			if mhx != "" and not out.has(mhx):
+				out.append(mhx)
 	return out
 
 
@@ -988,7 +1007,7 @@ func unit_in_supply(state, uid: String) -> bool:
 		return _german_map(state).has(hx)
 	var airborne := _is_airborne(state.unit_def(uid))
 	if airborne:
-		var own_dzs := _airborne_dzs_for(state.unit_def(uid))
+		var own_dzs := _airborne_dzs_for(state.unit_def(uid), state)
 		if not own_dzs.is_empty() and _airborne_map_for(state, own_dzs).has(hx):
 			return true
 		# 1.8：只有 XXX 军真的突破到该师（见 on_phase_begin 的快照），
@@ -1050,7 +1069,7 @@ func _airborne_map(state) -> Dictionary:
 	var cache = state.get("_supply_cache")
 	if cache is Dictionary and cache.has("ins_air"):
 		return cache["ins_air"]
-	var map := _bfs_supply(state, "allied", _airborne_dzs())
+	var map := _bfs_supply(state, "allied", _airborne_dzs(state))
 	if cache is Dictionary:
 		cache["ins_air"] = map
 	return map
@@ -1105,12 +1124,32 @@ func _road_nbs(state, hx: String) -> Array:
 	return out
 
 
+## 剧本自带的 XXX 补给起点：5.5–5.11 给的是具体格（A42.14 / C48.07 / E36.17 /
+## 5.9 的 34.xx 沿路格），不是入场区 A。数据里写成 `supply.xxx_corps_sources`；
+## 没有时退回入场区 A（5.4 口径）。
+func _xxx_seed_hexes(state) -> Array:
+	var out: Array = []
+	var supply = scenario.get("supply", {})
+	if not (supply is Dictionary):
+		return out
+	var sources = supply.get("xxx_corps_sources", [])
+	if sources is Array:
+		for hx in sources:
+			if state.hexes.has(str(hx)):
+				out.append(str(hx))
+	if not out.is_empty():
+		return out
+	var entry := str(supply.get("xxx_corps_entry", "A"))
+	for hx in (entry_areas.get(entry, {}) as Dictionary).get("hexes", []):
+		if state.hexes.has(str(hx)):
+			out.append(str(hx))
+	return out
+
+
 func _xxx_corps_map(state) -> Dictionary:
 	var cache = state.get("_supply_cache")
 	if cache is Dictionary and cache.has("ins_xxx"):
 		return cache["ins_xxx"]
-	var entry := str(scenario.get("supply", {}).get("xxx_corps_entry", "A")) \
-		if scenario.get("supply", {}) is Dictionary else "A"
 	var max_offroad := int(scenario.get("supply", {}).get(
 		"xxx_corps_max_hexes_to_road", rules.xxx_corps_max_hexes_to_road())) \
 		if scenario.get("supply", {}) is Dictionary else rules.xxx_corps_max_hexes_to_road()
@@ -1125,10 +1164,9 @@ func _xxx_corps_map(state) -> Dictionary:
 		else:
 			blocked[uhx] = true
 	var ezoc: Dictionary = state.zoc_hexes("german")
-	var area: Dictionary = entry_areas.get(entry, {})
 	var road_component := {}
 	var queue: Array = []
-	for hx in area.get("hexes", []):
+	for hx in _xxx_seed_hexes(state):
 		if not state.hexes.has(hx) or blocked.has(hx):
 			continue
 		# Seed the road network from A and from roads immediately adjacent to A.
@@ -1564,16 +1602,10 @@ func _ammo_with_landed_unit(state, uid: String) -> void:
 ## lets a river be crossed at a bridge. It therefore starts false and can only
 ## turn true after the bridgehead is actually opened.
 func _xxx_trace_to(state, target: String) -> bool:
-	var entry := str(scenario.get("supply", {}).get("xxx_corps_entry", "A")) \
-		if scenario.get("supply", {}) is Dictionary else "A"
 	var max_offroad := int(scenario.get("supply", {}).get(
 		"xxx_corps_max_hexes_to_road", rules.xxx_corps_max_hexes_to_road())) \
 		if scenario.get("supply", {}) is Dictionary else rules.xxx_corps_max_hexes_to_road()
-	var starts: Array = []
-	var area: Dictionary = state.entry_areas.get(entry, {})
-	for hx in area.get("hexes", []):
-		if state.hexes.has(hx):
-			starts.append(hx)
+	var starts: Array = _xxx_seed_hexes(state)
 	if starts.is_empty() or not state.hexes.has(target):
 		return false
 	var blocked := {}

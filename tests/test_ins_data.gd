@@ -86,6 +86,24 @@ func _init() -> void:
 	check("5.4 XXX Corps road reach is five hexes", int(scenarios["5.4"].get("supply", {}).get("xxx_corps_max_hexes_to_road", 0)), 5)
 	check("5.4 reinforcement batches", scenarios["5.4"].get("reinforcements", []).size(), 21)
 	check("5.4 reinforcement batches all dated", scenarios["5.4"].get("reinforcements", []).all(func(r): return int(r.get("turn", 0)) >= 6), true)
+	# 第 5 条：5.5–5.11 的 XXX 补给起点是剧本写死的具体格（不再是文本数组，
+	# 也不再让 `xxx_corps_entry` 回落成入场区 A）。
+	check("5.5 XXX source is A42.14",
+		scenarios["5.5"]["supply"].get("xxx_corps_sources", []), ["A.42.14"])
+	check("5.6 XXX source is A46.15",
+		scenarios["5.6"]["supply"].get("xxx_corps_sources", []), ["A.46.15"])
+	check("5.8 XXX source is C1.13",
+		scenarios["5.8"]["supply"].get("xxx_corps_sources", []), ["C.1.13"])
+	check("5.10 XXX source is C48.07",
+		scenarios["5.10"]["supply"].get("xxx_corps_sources", []), ["C.48.7"])
+	check("5.11 XXX source is E36.17",
+		scenarios["5.11"]["supply"].get("xxx_corps_sources", []), ["E_Bot.36.17"])
+	var s59: Array = scenarios["5.9"]["supply"].get("xxx_corps_sources", [])
+	check("5.9 XXX sources are the row-34 road hexes", s59.size(), 21)
+	check("5.9 sources all sit on hexrow 34",
+		s59.all(func(h): return int(str(h).split(".")[1]) == 34), true)
+	check("5.7 XXX sources are the south edge row",
+		scenarios["5.7"]["supply"].get("xxx_corps_sources", []).size(), 70)
 	check("scenario turns ordered", scenarios.values().all(func(s): return int(s.get("firstTurn", 0)) <= int(s.get("lastTurn", 0))), true)
 
 	var tec := _read_json("res://data/works/ins/tec.json")
