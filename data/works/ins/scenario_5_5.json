@@ -1101,10 +1101,9 @@
       {
         "id": "g_clear",
         "side": "german",
-        "type": "manual",
+        "type": "clear_play_area",
         "win": true,
-        "label": "莱茵河以北清空盟军",
-        "reason": "“north of Rhine”没有定义具体格集（地图数据无河区/地名）"
+        "label": "下莱茵河以北（本剧本战场）清空盟军"
       }
     ]
   },
@@ -1125,9 +1124,9 @@
       }
     ],
     "xxx_corps_sources": [
-      "A.42.14"
+      "E_Bot.1.14"
     ],
-    "note": "XXX Corps 补给起点按剧本原文取具体格，不再回落到入场区 A（1.8a）。"
+    "note": "口径：全剧本 30 军补给源统一 E1.14（E_Bot.1.14）；剧本原文只作展示。"
   },
   "offMapArtillery": [
     "The “off map” artillery can fire anywhere in the play area, but needs normal spotting."

@@ -78,5 +78,26 @@ func _run() -> void:
 			trace_ok = true
 	check("5.10 evaluates the C48.07→A42.07 trace", trace_ok, true)
 
+	# 5.5：战场就是下莱茵河北岸的袋形阵地，判「战场内清空盟军」。
+	var a5 = await _boot("5.5")
+	check("5.5 uses the clear-play-area objective",
+		str(a5.scenario["victory"]["objectives"][0].get("type", "")), "clear_play_area")
+	var v5: Dictionary = a5.compute_vp()
+	check("5.5 starts with Germans not winning", bool(v5.get("german_win", true)), false)
+	check("5.5 has nothing left for manual judging", int(v5.get("manual", -1)), 0)
+	# 5.7：五个地名格全部可自动判。
+	var a7 = await _boot("5.7")
+	var v7: Dictionary = a7.compute_vp()
+	check("5.7 five places unmet at start", bool(v7.get("allied_win", true)), false)
+	check("5.7 has nothing left for manual judging", int(v7.get("manual", -1)), 0)
+	# 5.9：安恒全桥格 + 河北相邻两格。
+	var a9 = await _boot("5.9")
+	var v9: Dictionary = a9.compute_vp()
+	check("5.9 has two objectives",
+		(a9.scenario["victory"].get("objectives", []) as Array).size(), 2)
+	check("5.9 has nothing left for manual judging", int(v9.get("manual", -1)), 0)
+	check("5.9 bridge hex is A.48.5",
+		a9.scenario["victory"]["objectives"][0].get("hexes", []), ["A.48.5"])
+
 	print("INS VICTORY ", "ALL PASS" if fails == 0 else "FAILS=%d" % fails)
 	quit(0 if fails == 0 else 1)

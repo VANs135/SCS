@@ -1802,7 +1802,45 @@ func _eval_objective(state, o: Dictionary) -> Dictionary:
 			if from_hx == "" or to_hx == "":
 				return {"manual": true, "reason": "objective 没写 from/to"}
 			var ok: bool = _xxx_trace_to(state, to_hx, [from_hx])
+			var pts: Array = o.get("also", [])
+			var missing: Array = []
+			for extra in pts:
+				if not _xxx_trace_to(state, str(extra), [from_hx]):
+					missing.append(str(extra))
+			if not missing.is_empty():
+				return {"met": false,
+					"reason": "%s 起追溯到不了 %s" % [from_hx, ", ".join(missing)]}
 			return {"met": ok, "reason": "" if ok else "%s 到 %s 无 XXX 补给线" % [from_hx, to_hx]}
+		"clear_play_area":
+			# 5.5「clear out north of Rhine」：剧本战场（Oosterbeek 袋形阵地）本身
+			# 就在下莱茵河北岸，所以判「战场范围内没有敌方单位」。
+			for uid in state.unit_state:
+				if not state.is_alive(uid):
+					continue
+				if state.unit_side(uid) == side:
+					continue
+				var uhx := str(state.unit_state[uid].get("hex", ""))
+				if uhx != "" and in_play_area(uhx):
+					return {"met": false, "reason": "%s 仍有敌军 %s" % [uhx, state.unit_name(uid)]}
+			return {"met": true}
+		"adjacent_occupied":
+			# 5.9 次要胜利：下莱茵河以北（=本剧本战场）至少两个相邻格有我军。
+			var need := int(o.get("count", 2))
+			var held := {}
+			for uid in state.unit_state:
+				if not state.is_alive(uid) or state.unit_side(uid) != side:
+					continue
+				var uhx2 := str(state.unit_state[uid].get("hex", ""))
+				if uhx2 != "" and in_play_area(uhx2):
+					held[uhx2] = true
+			for hx in held:
+				var adj := 0
+				for nb in (state.hexes[hx].get("nb") as Array):
+					if held.has(str(nb)) and in_play_area(str(nb)):
+						adj += 1
+				if adj >= need - 1:
+					return {"met": true}
+			return {"met": false, "reason": "战场内没有相邻的 %d 个占领格" % need}
 		"manual":
 			return {"manual": true, "reason": str(o.get("reason", "需人工判定"))}
 	return {"manual": true, "reason": "未知 objective 类型 %s" % str(o.get("type", ""))}

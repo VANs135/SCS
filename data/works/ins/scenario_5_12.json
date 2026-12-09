@@ -913,16 +913,22 @@
   "specialRules": [
     "There is no Planning and Placement of DZ Markers (2.1b). The allied units to air drop have been pre-determined. There are some deviations from the game rules for air drops. The historical DZ hexes are listed below. Note that while most correlate directly to the usual game DZ hexes listed, there is additional historical detail shown that is beyond the player’s normal abilities to plan his drops. This additional freedom is not accorded to the player to avoid micro-management issues. Air Drops scatter from these hexes normally. If any of the Air Dropped units land off map, place the unit(s) in the hex on the map edge closest to where they “fell off”. On the first turn, Allied airborne units landing in Polder terrain can ignore the restriction on movement when they land (2.1e). Subsequent turns this rule is in effect (i.e. Units that drop into Polder hexes cannot move on the turn of landing.)"
   ],
-  "supply": [
-    {
-      "label": "Supply Sources:",
-      "text": "Allies: Trace as per 1.8a"
-    },
-    {
-      "label": "Germans:",
-      "text": "Trace as per 1.8a"
-    }
-  ],
+  "supply": {
+    "textLines": [
+      {
+        "label": "Supply Sources:",
+        "text": "Allies: Trace as per 1.8a"
+      },
+      {
+        "label": "Germans:",
+        "text": "Trace as per 1.8a"
+      }
+    ],
+    "xxx_corps_sources": [
+      "E_Bot.1.14"
+    ],
+    "note": "口径：全剧本 30 军补给源统一 E1.14（E_Bot.1.14）。"
+  },
   "offMapArtillery": [],
   "artilleryPoints": {
     "allied": [
