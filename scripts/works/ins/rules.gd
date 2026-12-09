@@ -159,6 +159,18 @@ func air_strike_requires_spotter(_side: String = "") -> bool:
 
 
 # ---------------------------------------------------------------- 2.1 air drop
+## INS-1.2：一回合半天。剧本起算与日期反推（5.3「Sept 18」= 第 2 回合、5.4
+## 「Sept 20」= 第 6、5.8「22 September」= 第 10）都是**偶数回合为上午**；
+## APP5 的 "AM Turns 4 and later" 也正好落在 4/6/8…，所以奇数回合是下午。
+func is_am_turn(turn: int) -> bool:
+	return turn % 2 == 0
+
+
+## INS-1.1：空降阶段只出现在「第 1 回合与 AM 回合」。
+func air_drop_phase_allowed(turn: int) -> bool:
+	return turn == 1 or is_am_turn(turn)
+
+
 func air_drop_points(turn: int, is_am: bool, die: int) -> Dictionary:
 	if turn == 1:
 		return {"airDrop": 70, "glider": 18}

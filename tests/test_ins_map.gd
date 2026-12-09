@@ -362,6 +362,19 @@ func _run() -> void:
 	check("air drop resolves", drop.get("ok", false) == true, true)
 	check("air drop scatters one hex", int(drop.get("steps", -1)), 1)
 	check("air drop lands on the map", st.hexes.has(str(drop.get("landing", ""))), true)
+	# 1.3a：空降取「Terrain Level 最差」的那一层。A.49.6 是 Clear+City（0 与 2），
+	# 按旧逻辑读 cell["terrain"]="Clear" 就漏掉了城区的 2。
+	drop = st.resolve_air_drop("INS-0670", "A.49.6", 1, 0, 1)
+	check("city hex air drop uses the worst terrain level (2)",
+		int(drop.get("terrain_level", -1)), 2)
+	check("worst terrain level costs a step on a roll of 1",
+		int(drop.get("step_losses", -1)), 2)  # 城区 1 步 + 开局 EZOC 1 步
+	# 1.13：Enclosed 格（阿纳姆浮桥建成前的 A.49.7）里的空投单位直接消灭。
+	if st.is_enclosed_hex("A.49.7"):
+		drop = st.resolve_air_drop("INS-0670", "A.49.7", 1, 0, 6)
+		check("air drop into an enclosed hex is destroyed",
+			bool(drop.get("destroyed", false)), true)
+		check("the enclosed drop unit is gone", st.is_alive("INS-0670"), false)
 	check("full hex bridge stacks one", st._stack_limit_at("A.49.7", "german"), 1)
 	check("normal hex stacks four", st._stack_limit_at("A.49.6", "german"), 4)
 	check("Entry Area A exempts Allied stacking", st._stack_limit_at("E_Bot.1.13", "allied"), 999)
@@ -406,6 +419,29 @@ func _run() -> void:
 		st.profile._xxx_trace_to(st, "A.49.6"), true)
 	check("Arnhem objective scores when supplied",
 		int(st.compute_vp().get("vp", 0)), 1)
+
+	# 4.0 说的是「city of Arnhem」，城是 A.49.6 起沿城格连成的一片：空降单位站在
+	# A.49.8 也算；全部撤出城区（A.50.6 以外的非城格）就不算。
+	var arn_city: Array = st.profile._arnhem_city_hexes(st)
+	check("Arnhem city is a multi-hex block", arn_city.size() >= 7, true)
+	check("A.49.8 is inside Arnhem city", arn_city.has("A.49.8"), true)
+	var arn_air := ""
+	for uid in st.hex_units_side("A.49.6", "allied"):
+		if st.profile._is_airborne(st.unit_def(uid)):
+			arn_air = uid
+			break
+	if arn_air != "":
+		st.unit_state[arn_air]["hex"] = "A.49.8"
+		st.state_revision += 1
+		check("an airborne unit elsewhere in Arnhem city still scores",
+			int(st.compute_vp().get("vp", 0)), 1)
+		for hx in arn_city:
+			for uid in st.hex_units_side(str(hx), "allied"):
+				if st.profile._is_airborne(st.unit_def(uid)):
+					st.unit_state[uid]["hex"] = "A.54.20"
+		st.state_revision += 1
+		check("no airborne unit left in Arnhem city => no score",
+			int(st.compute_vp().get("vp", 0)), 0)
 
 	# INS 1.14: a Ferry crossing is free but the unit may not move again that
 	# phase. The far bank is reachable, and `move_unit()` spends the remaining MA.

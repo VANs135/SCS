@@ -85,6 +85,22 @@ func _run() -> void:
 			gained += 1
 	check("prepared bridge actually narrows the XXX supply map", gained > 0, true)
 
+	# ---- 1.8a：空降师 DZ/LZ 迹线同样不能跨 Prepared Bridge ----------------
+	var pb_a := str(spans[0][0])
+	var pb_c := str(spans[0][1])
+	var air_blocked: Dictionary = s.profile._bfs_supply(s, "allied", [pb_a])
+	check("airborne supply BFS refuses a prepared bridge", air_blocked.has(pb_c), false)
+	var saved2: Array = []
+	for b in s.bridges:
+		if str(b.get("status", "")) == "prepared" and str(b.get("id", "")) == str(spans[0][2]):
+			saved2.append(b)
+			s.bridges.erase(b)
+			break
+	var air_open: Dictionary = s.profile._bfs_supply(s, "allied", [pb_a])
+	check("without the prepared marker the airborne trace crosses", air_open.has(pb_c), true)
+	for b in saved2:
+		s.bridges.append(b)
+
 	# ---- 1.12c：道路行军不得跨 prepared bridge ---------------------------
 	# Lieshout D.1.32→D.2.33：近岸连着一大片路网，远岸只能过桥。
 	var a := "D.1.32"

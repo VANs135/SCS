@@ -366,7 +366,13 @@ func airdrop_enabled() -> bool:
 
 ## 本回合是否真的有算子要投（免点数剧本在增援表没列到的回合就没活干）。
 func airdrop_has_work() -> bool:
-	return airdrop_enabled() and not airdrop_roster().is_empty()
+	if not airdrop_enabled() or airdrop_roster().is_empty():
+		return false
+	# 1.1：空降只发生在第 1 回合与 AM 回合；PM 回合没有空降阶段。
+	var rules = g.profile.get("rules") if g.profile != null else null
+	if rules != null and rules.has_method("air_drop_phase_allowed"):
+		return bool(rules.air_drop_phase_allowed(g.turn))
+	return true
 
 
 ## 2.1a: 每个团/旅一个 DZ，师滑翔/直属一个 LZ/DZ。按单位名后缀归到标记。
@@ -745,7 +751,7 @@ func _begin_air_drop() -> void:
 	var rules = g.profile.get("rules") if g.profile != null else null
 	if rules == null:
 		return
-	var p: Dictionary = rules.air_drop_points(g.turn, g.turn % 2 == 1, die)
+	var p: Dictionary = rules.air_drop_points(g.turn, rules.is_am_turn(g.turn), die)
 	g.air_points = {"airDrop": int(p.get("airDrop", 0)), "glider": int(p.get("glider", 0))}
 	g.air_spent = {"airDrop": 0, "glider": 0}
 	g._log("空投点：第 %d 回合 空投 %d / 滑翔 %d%s。" % [

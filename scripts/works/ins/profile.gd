@@ -1031,6 +1031,10 @@ func _bfs_supply(state, side: String, sources: Array) -> Dictionary:
 				continue
 			if state.edge_cost(cur, nb) >= IMPASSABLE:
 				continue
+			# 1.8a：空降师的 DZ/LZ 迹线（和 XXX 线一样）不能跨 Prepared Bridge。
+			if state.has_method("prepared_bridge_at_edge") \
+					and state.prepared_bridge_at_edge(cur, nb):
+				continue
 			reachable[nb] = true
 			queue.append(nb)
 	return reachable
@@ -1400,6 +1404,27 @@ func _nearest_airborne_dist(state, division: String, hx: String) -> int:
 	return best
 
 
+## 1.3a「for Air Drop：Use the terrain in the hex with the worst Terrain Level」。
+## TEC 里 `ot`（路/河/海线/边界/入场区/渡口）记成 -1，表示「看格里其他地形」，
+## 所以只在有定义（≥0）的地形里取最大值；一层定义都没有（纯海线等）＝不许空降。
+func _air_drop_levels(state, hx: String) -> Dictionary:
+	var level := -1
+	var defined := false
+	for t in state.terrain_names(hx):
+		var tec: Dictionary = state.tec.get("terrains", {}).get(str(t), {})
+		var ad = tec.get("air_drop", {})
+		if not (ad is Dictionary):
+			continue
+		var lv := int(ad.get("level", -1))
+		if lv < 0:
+			continue
+		defined = true
+		level = max(level, lv)
+	if not defined:
+		return {"level": -1, "prohibited": true}
+	return {"level": level, "prohibited": false}
+
+
 ## 2.1d: direction die -> Scatter Diagram compass point, distance die / 2.
 ## Off-map, enemy-occupied or prohibited terrain destroys the landing unit.
 ## 滑翔机「可以」从散落格再走一格（if desired）：adjust_dir 走方位，adjust_hex 走具体格；
@@ -1444,15 +1469,21 @@ func resolve_air_drop(state, uid: String, dz_hex: String, dir_roll: int,
 			state.log_event("空降 %s：散落出图，损失" % state.unit_name(uid))
 			return {"ok": true, "landing": "", "off_map": true, "destroyed": true,
 				"direction": direction, "steps": steps}
-	var cell: Dictionary = state.hexes[landing]
-	var terrain := str(cell.get("terrain", ""))
-	var level := -1
-	var tec_terrain: Dictionary = state.tec.get("terrains", {}).get(terrain, {})
-	var air_drop = tec_terrain.get("air_drop", {})
-	if air_drop is Dictionary:
-		level = int(air_drop.get("level", -1))
+	# 1.13：Enclosed 格（海线全围且没有桥）里的空投单位一律消灭。
+	if state.has_method("is_enclosed_hex") and state.is_enclosed_hex(landing):
+		if state.unit_state.has(uid):
+			state.unit_state[uid]["hex"] = landing
+		else:
+			state._place_unit(uid, landing, false)
+		state.eliminate_unit(uid)
+		state.log_event("空降 %s：落在 Enclosed 格 %s，消灭" % [state.unit_name(uid), landing])
+		return {"ok": true, "landing": landing, "destroyed": true, "direction": direction,
+			"steps": steps, "reason": "落在 Enclosed 格，单位消灭"}
+	# 1.3a：多地形格按「空降等级最差」的那一层算（村/城/全格桥都是 2）。
+	var levels := _air_drop_levels(state, landing)
+	var level := int(levels.get("level", -1))
+	var prohibited := bool(levels.get("prohibited", false))
 	var atop_enemy: bool = not state.enemy_units_at(landing, side).is_empty()
-	var prohibited := level < 0
 	var in_ezoc: bool = state.is_enemy_zoc(landing, side)
 	var loss: Dictionary = rules.air_drop_loss(level, loss_roll, in_ezoc, prohibited, atop_enemy)
 	if state.unit_state.has(uid):
@@ -1585,25 +1616,63 @@ func _xxx_trace_to(state, target: String) -> bool:
 ## Main 4.0 victory: Allies win only if the XXX Corps supply trace reaches
 ## Arnhem and an airborne unit in the city can use it in the last Supply Phase.
 ## During play this is a 0/1 objective, not an invented score.
+## 4.0「city of Arnhem」：从印刷的阿纳姆格 A.49.6 出发，沿 city_hex 邻接
+## 取整个城区连通块（浮桥格 A.49.7 也算城里）。
+const ARNHEM_CITY_HEX := "A.49.6"
+
+
+func _arnhem_city_hexes(state) -> Array:
+	var out: Array = []
+	if not state.hexes.has(ARNHEM_CITY_HEX):
+		return out
+	var seen := {ARNHEM_CITY_HEX: true}
+	var queue: Array = [ARNHEM_CITY_HEX]
+	while not queue.is_empty():
+		var hx: String = queue.pop_front()
+		out.append(hx)
+		for nb in HexGridScript.neighbors(hx):
+			if seen.has(nb) or not state.hexes.has(nb):
+				continue
+			if not bool((state.hexes[nb] as Dictionary).get("city_hex", false)):
+				continue
+			seen[nb] = true
+			queue.append(nb)
+	return out
+
+
 func compute_vp(state) -> Dictionary:
 	var key := "%d/%d/%d" % [int(state.turn), int(state.phase), int(state.state_revision)]
 	if key == _vp_key and not _vp_cache.is_empty():
 		return _vp_cache
-	const ARNHEM_HEX := "A.49.6"
-	var supplied: bool = _xxx_trace_to(state, ARNHEM_HEX) and state.enemy_units_at(ARNHEM_HEX, "allied").is_empty()
+	var supplied := false
 	var occupied := false
-	for uid in state.hex_units_side(ARNHEM_HEX, "allied"):
-		if _is_airborne(state.unit_def(uid)):
-			occupied = true
+	# 4.0 原文是「Airborne units in the city of Arnhem」——阿纳姆城区是连成一片的
+	# 城格（A.49.4–A.49.10 一带，含 A.49.7 浮桥格），不是单格 A.49.6；
+	# 也不能拿所有 city_hex 顶替（A 图上还有别的城镇）。所以从印刷的阿纳姆格
+	# 出发，沿 city_hex 邻接取整个城区连通块。
+	var city_hexes: Array = _arnhem_city_hexes(state)
+	for hx in city_hexes:
+		var airborne_here := false
+		for uid in state.hex_units_side(str(hx), "allied"):
+			if not state.is_alive(uid):
+				continue
+			if _is_airborne(state.unit_def(uid)):
+				airborne_here = true
+				break
+		if not airborne_here:
+			continue
+		occupied = true
+		if state.enemy_units_at(str(hx), "allied").is_empty() and _xxx_trace_to(state, str(hx)):
+			supplied = true
 			break
 	var win: bool = supplied and occupied
 	var details: Array = []
 	if win:
-		details.append("XXX Corps 补给已通到阿纳姆")
+		details.append("XXX Corps 补给已通到阿纳姆城区")
 	elif not occupied:
-		details.append("阿纳姆无盟军空降单位")
+		details.append("阿纳姆城内无盟军空降单位")
 	else:
-		details.append("XXX Corps 补给未通到阿纳姆")
+		details.append("XXX Corps 补给未通到阿纳姆城区")
 	var out := {"vp": 1 if win else 0, "max": 1, "details": details,
 		"allied_win": win, "arnhem_supplied": supplied}
 	_vp_key = key
