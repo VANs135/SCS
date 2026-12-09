@@ -4439,12 +4439,22 @@ func ammo_is_free_for(uid: String) -> bool:
 	return bool(profile.ammo_unlimited_for(self, uid))
 
 
+## 作品层可覆写「这一门炮此刻禁止开火」（INS：会师后的空降炮兵一旦脱离 XXX
+## 补给线，就不能再回头用 DZ 弹药池）。没有该钩子时一律不禁止。
+func ammo_forbidden_for(uid: String) -> bool:
+	if profile == null or not profile.has_method("ammo_forbidden_for"):
+		return false
+	return bool(profile.ammo_forbidden_for(self, uid))
+
+
 func ammo_can_fire(uid: String) -> bool:
 	if not unit_defs.has(uid):
 		return false
 	var d: Dictionary = unit_def(uid)
 	if d.get("ammo_required", false) != true:
 		return true
+	if ammo_forbidden_for(uid):
+		return false
 	if ammo_is_free_for(uid):
 		return true
 	var pool := str(d.get("ammo_pool", ""))

@@ -1019,13 +1019,18 @@ func unit_in_supply(state, uid: String) -> bool:
 		return _german_map(state).has(hx)
 	var airborne := _is_airborne(state.unit_def(uid))
 	if airborne:
+		var div := str(state.unit_def(uid).get("division", ""))
+		# 口径（2026-12-09）：会师那一刻起这个师就「不再接 DZ 补给」。
+		# 之后哪怕 XXX 线断了，也不能回头吃 DZ/LZ —— 只能按 XXX 线判，
+		# 断了就是 OOS。
+		if _linked_divisions.has(div):
+			return _xxx_corps_map(state).has(hx)
 		var own_dzs := _airborne_dzs_for(state.unit_def(uid), state)
 		if not own_dzs.is_empty() and _airborne_map_for(state, own_dzs).has(hx):
 			return true
 		# 1.8：只有 XXX 军真的突破到该师（见 on_phase_begin 的快照），
 		# 这个师才「as well」改按 XXX 线追溯；突破之前只能吃自家 DZ/LZ。
-		return _linked_divisions.has(str(state.unit_def(uid).get("division", ""))) \
-				and _xxx_corps_map(state).has(hx)
+		return false
 	return _xxx_corps_map(state).has(hx)
 
 
@@ -1292,6 +1297,25 @@ func ammo_pool_for_division(division: String) -> String:
 	if division.contains("XXX"):
 		return "AMMO-XXX-UNLIM"
 	return ""
+
+
+## 口径（2026-12-09）：空降兵会师后不再接 DZ 补给——补给断了也不能用 DZ
+## 的弹药。会师后的空降炮兵只有一条合法弹药来源：自己沿 XXX 线追溯（那时
+## `ammo_unlimited_for` 为真、不扣点）；追溯不到就禁止开火，DZ 池不再兜底。
+func ammo_forbidden_for(state, uid: String) -> bool:
+	if not state.unit_state.has(uid) or not state.unit_defs.has(uid):
+		return false
+	if str(state.unit_side(uid)) != "allied":
+		return false
+	var d: Dictionary = state.unit_def(uid)
+	if d.get("ammo_required", false) != true:
+		return false
+	if not _is_airborne(d):
+		return false
+	if not _linked_divisions.has(str(d.get("division", ""))):
+		return false
+	var hx := str(state.unit_state[uid].get("hex", ""))
+	return hx == "" or not _xxx_corps_map(state).has(hx)
 
 
 ## 1.8b：「Artillery that can trace using the XXX Corps Supply Trace have an

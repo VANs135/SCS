@@ -571,6 +571,11 @@ func ammo_pool_for_division(_division: String) -> String:
 	return ""
 
 
+## 1.8a/b：这一门炮当前是否被禁止开火（INS：会师后的空降炮兵脱离 XXX 线即禁）。
+func ammo_forbidden_for(_state, _uid: String) -> bool:
+	return false
+
+
 ## 作品层可禁止单位攻击/突袭（INS 2.3：装甲营解放前不能打）。基类放行。
 func unit_may_attack(_state, _uid: String) -> bool:
 	return true
