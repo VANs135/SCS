@@ -162,5 +162,24 @@ func _run() -> void:
 				s.unit_state[xxx_uid]["hex"] = xxx_home
 			s.unit_state[air_uid]["hex"] = home
 
+	# ---- 1.8a：被德军控制的 1ABN LZ/DZ 不能当补给源，夺回后恢复 ----------
+	var ab_uid := ""
+	for uid in s.unit_state:
+		if s.is_alive(uid) and s.unit_side(uid) == "allied" \
+				and str(s.unit_def(uid).get("division", "")) == "1st British Airborne Division":
+			ab_uid = str(uid)
+			break
+	check("5.4 has a 1ABN unit", ab_uid != "", true)
+	check("1ABN LZ/DZ starts German-held", s.control_of("A.48.22"), "german")
+	if ab_uid != "":
+		var dzs: Array = s.profile._airborne_dzs_for(s.unit_def(ab_uid))
+		check("1ABN traces to its own LZ/DZ", dzs.has("A.48.22"), true)
+		check("captured DZ is not a supply source",
+			s.profile._airborne_map_for(s, dzs).has("A.48.22"), false)
+		s.set_control("A.48.22", "allied")
+		check("retaken DZ comes back online",
+			s.profile._airborne_map_for(s, dzs).has("A.48.22"), true)
+		s.set_control("A.48.22", "german")
+
 	print("FAILS=", fails)
 	quit(1 if fails > 0 else 0)

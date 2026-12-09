@@ -708,8 +708,9 @@ func _is_airborne(def: Dictionary) -> bool:
 
 
 ## A division may only trace to its own Glider & Div Troops DZ/LZ; the Polish
-## brigade may use any division's DZ/LZ (1.8a). 1st Airborne's LZ/DZ is captured
-## in 5.4, so its units have no DZ source and must wait for XXX Corps.
+## brigade may use any division's DZ/LZ (1.8a). 1st Airborne's LZ/DZ is
+## German-held at the start of 5.4 (data marks it `captured`); 1.8a's wording is
+## "currently occupied", so it comes back online if the Allies take the hex.
 func _airborne_dzs_for(def: Dictionary) -> Array:
 	var division := str(def.get("division", ""))
 	if division == "82nd US Airborne Division" or division == "101st US Airborne Division":
@@ -719,6 +720,21 @@ func _airborne_dzs_for(def: Dictionary) -> Array:
 		if supply is Dictionary:
 			for item in supply.get("airborne_dz", []):
 				if item is Dictionary and str(item.get("formation", "")).contains(needle):
+					var hx := str(item.get("hex", ""))
+					if hx != "":
+						out.append(hx)
+		return out
+	if division == AB_DIV:
+		# 1 空降师只认自己的 Glider & Div Troops LZ/DZ（1.8a）。5.4 这个点在开局
+		# 被德军控制，见 on_scenario_start；夺回后按同一份数据自动恢复。
+		var out: Array = []
+		var supply = scenario.get("supply", {})
+		if supply is Dictionary:
+			for item in supply.get("airborne_dz", []):
+				if not (item is Dictionary):
+					continue
+				if str(item.get("formation", "")).contains("1 Abn") \
+						and str(item.get("kind", "")) == "LZ/DZ":
 					var hx := str(item.get("hex", ""))
 					if hx != "":
 						out.append(hx)
@@ -785,6 +801,21 @@ func initial_ammo(scenario_data: Dictionary) -> Dictionary:
 	for pool in airborne:
 		out[pool] = per
 	return out
+
+
+## 1.8a：DZ/LZ「被德军占领时不能当补给源」是动态条件，不是剧本里删掉就完事。
+## 5.4 的 1 Abn Glider & Div Troops LZ/DZ 开局就被德军占领，这里把它记成
+## 德军控制；盟军夺回后 1.8a 的条件不再成立，补给自动恢复。
+func on_scenario_start(state) -> void:
+	var supply = scenario.get("supply", {})
+	if not (supply is Dictionary):
+		return
+	for item in supply.get("airborne_dz", []):
+		if not (item is Dictionary) or not bool(item.get("captured", false)):
+			continue
+		var hx := str(item.get("hex", ""))
+		if hx != "" and state.hexes.has(hx) and state.control_of(hx) == "":
+			state.set_control(hx, "german")
 
 
 ## 1.1/1.8b：每回合开局按剧本给弹药补点（德军掷 APP3、5.6 的盟军固定 +1）。
@@ -978,9 +1009,15 @@ func _bfs_supply(state, side: String, sources: Array) -> Dictionary:
 		else:
 			blocked[uhx] = true
 	for s in sources:
-		if state.hexes.has(s) and not blocked.has(s):
-			reachable[s] = true
-			queue.append(s)
+		if not state.hexes.has(s) or blocked.has(s):
+			continue
+		# 1.8a：DZ/LZ 被德军占领时不能作补给源。「占领」用控制权表示（有德军
+		# 单位时上面已按 blocked 拦掉），盟军夺回后这一格会自动恢复。
+		var ctl := str(state.control.get(s, ""))
+		if ctl != "" and ctl != side:
+			continue
+		reachable[s] = true
+		queue.append(s)
 	while not queue.is_empty():
 		var cur: String = queue.pop_front()
 		for nb in HexGridScript.neighbors(cur):
@@ -1174,6 +1211,26 @@ func ammo_pool_for_division(division: String) -> String:
 	if division.contains("XXX"):
 		return "AMMO-XXX-UNLIM"
 	return ""
+
+
+## 1.8b：「Artillery that can trace using the XXX Corps Supply Trace have an
+## unlimited amount of ammo」——这类炮兵开火不扣池子点数，池子 0 也能打。
+## 空降师的炮兵要先与 XXX 军会师（1.8）才改按 XXX 线追溯，所以仍查会师标记。
+func ammo_unlimited_for(state, uid: String) -> bool:
+	# 离图炮兵/未上场的单位可能不在 unit_state 里，一律按池子算。
+	if not state.unit_state.has(uid) or not state.unit_defs.has(uid):
+		return false
+	if str(state.unit_side(uid)) != "allied":
+		return false
+	var d: Dictionary = state.unit_def(uid)
+	if d.get("ammo_required", false) != true:
+		return false
+	var hx := str(state.unit_state[uid].get("hex", ""))
+	if hx == "" or not _xxx_corps_map(state).has(hx):
+		return false
+	if _is_airborne(d):
+		return _linked_divisions.has(str(d.get("division", "")))
+	return true
 
 
 ## 2.1h：1ABN 的滑翔点第一次动用时（单位落地或投弹药点都算），全师 Pilot 免费到场

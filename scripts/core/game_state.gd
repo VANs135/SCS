@@ -2571,6 +2571,7 @@ func set_control(hx: String, side: String) -> void:
 		return
 	control[hx] = side
 	_entered_for(side)[hx] = true
+	_supply_cache.clear()
 	if profile != null and profile.has_method("on_control_changed"):
 		profile.on_control_changed(self, hx, side)
 
@@ -4388,11 +4389,21 @@ func ammo_is_unlimited(pool: String) -> bool:
 	return ammo_points(pool) < 0
 
 
+## 作品层可覆写「这一门炮当前不计弹药」（INS 1.8b：能用 XXX 军补给线追溯的
+## 炮兵弹药无限，开火不扣点）。没有该钩子时照旧按池子算。
+func ammo_is_free_for(uid: String) -> bool:
+	if profile == null or not profile.has_method("ammo_unlimited_for"):
+		return false
+	return bool(profile.ammo_unlimited_for(self, uid))
+
+
 func ammo_can_fire(uid: String) -> bool:
 	if not unit_defs.has(uid):
 		return false
 	var d: Dictionary = unit_def(uid)
 	if d.get("ammo_required", false) != true:
+		return true
+	if ammo_is_free_for(uid):
 		return true
 	var pool := str(d.get("ammo_pool", ""))
 	return pool == "" or ammo_points(pool) != 0
@@ -4401,6 +4412,8 @@ func ammo_can_fire(uid: String) -> bool:
 func consume_ammo(uid: String) -> bool:
 	if not ammo_can_fire(uid):
 		return false
+	if ammo_is_free_for(uid):
+		return true
 	var pool := str(unit_def(uid).get("ammo_pool", ""))
 	if pool == "":
 		return true

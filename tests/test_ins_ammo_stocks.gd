@@ -63,6 +63,36 @@ func _run() -> void:
 	s1.profile._ammo_with_landed_unit(s1, inf)
 	check("非黄色单位落地不加", s1.ammo_points("AMMO-1ABN"), 4)
 
+	# ---- 1.8b：能沿 XXX 军补给线追溯的炮兵，弹药无限（池 0 也能打、不扣点） ----
+	var s4 = _load("5.4")
+	var art4 := "INS-0608"
+	check("5.4 该炮走 1ABN 池", str(s4.unit_def(art4).get("ammo_pool", "")), "AMMO-1ABN")
+	var xxx_map4: Dictionary = s4.profile._xxx_corps_map(s4)
+	var on_line := ""
+	for hx in xxx_map4:
+		on_line = str(hx)
+		break
+	check("XXX line has reachable hexes", on_line != "", true)
+	var art_home := str(s4.unit_state[art4]["hex"])
+	if on_line != "":
+		s4.unit_state[art4]["hex"] = on_line
+		s4.ammo["AMMO-1ABN"] = 0
+		s4.profile._linked_divisions["1st British Airborne Division"] = true
+		check("沿 XXX 线：池 0 也能开火", s4.ammo_can_fire(art4), true)
+		check("沿 XXX 线：开火不扣点", s4.consume_ammo(art4), true)
+		check("沿 XXX 线：池子仍是 0", s4.ammo_points("AMMO-1ABN"), 0)
+		# 离开 XXX 线（阿纳姆桥北，XXX 线还没打通）仍按池子
+		s4.unit_state[art4]["hex"] = "A.48.22"
+		check("离开 XXX 线：池 0 不能开火", s4.ammo_can_fire(art4), false)
+		# 会师标记撤销后，空降师炮兵的「无限」也随之失效
+		s4.unit_state[art4]["hex"] = on_line
+		s4.profile._linked_divisions.erase("1st British Airborne Division")
+		check("未会师：池 0 不能开火", s4.ammo_can_fire(art4), false)
+		s4.ammo["AMMO-1ABN"] = 4
+		s4.consume_ammo(art4)
+		check("未会师：池 4 打一发剩 3", s4.ammo_points("AMMO-1ABN"), 3)
+		s4.unit_state[art4]["hex"] = art_home
+
 	# ---- 5.3：8 per division ----
 	var s3 = _load("5.3")
 	check("5.3 1 空降师 8", s3.ammo_points("AMMO-1ABN"), 8)

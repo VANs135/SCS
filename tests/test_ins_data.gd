@@ -79,7 +79,9 @@ func _init() -> void:
 	check("5.8 first player german", scenarios["5.8"].get("initiative", ""), "german")
 	check("5.4 duplicate refs flagged", scenarios["5.4"].get("duplicateSetupRefs", []).size() > 0, true)
 	check("all scenarios rules-complete", scenarios.values().all(func(s): return str(s.get("status", "")) == "map-ready-rules-complete"), true)
-	check("5.4 fixed airborne DZ count", scenarios["5.4"].get("supply", {}).get("airborne_dz", []).size(), 3)
+	# 4 项：1ABN 的 Glider & Div Troops LZ/DZ（A48.22，开局德军控制，1.8a 是
+	# "currently occupied" 才不能用，夺回后恢复）、波兰旅、82、101。
+	check("5.4 fixed airborne DZ count", scenarios["5.4"].get("supply", {}).get("airborne_dz", []).size(), 4)
 	check("5.4 XXX Corps entry is A", str(scenarios["5.4"].get("supply", {}).get("xxx_corps_entry", "")), "A")
 	check("5.4 XXX Corps road reach is five hexes", int(scenarios["5.4"].get("supply", {}).get("xxx_corps_max_hexes_to_road", 0)), 5)
 	check("5.4 reinforcement batches", scenarios["5.4"].get("reinforcements", []).size(), 21)
