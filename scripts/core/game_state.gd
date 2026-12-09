@@ -3660,12 +3660,11 @@ func combat_targets_for(uid: String) -> Array:
 	return out
 
 
-func overrun_stack_key(uid: String) -> String:
-	var ids: Array = []
-	for x in hex_units_side(str(unit_state[uid]["hex"]), unit_side(uid)):
-		ids.append(x)
-	ids.sort()
-	return "|".join(ids)
+func overrun_stack_key(uid: String, ids: Array = []) -> String:
+	var use: Array = ids.duplicate() if not ids.is_empty() else hex_units_side(
+		str(unit_state[uid]["hex"]), unit_side(uid))
+	use.sort()
+	return "|".join(use)
 
 
 func overrun_allowed_hx(hx: String) -> bool:
@@ -3720,16 +3719,37 @@ func overrun_total_cost(uid: String, target_hx: String) -> float:
 
 ## SCS 6.0b：突袭的目标格只有单独一个单位时，突袭只能由发起格中的一个单位执行。
 ## 目标格本身是堆叠时，才允许发起格的整叠一起突袭（6.0：多个单位必须在开始时
-## 就已堆叠）。返回真正参战、也要付突袭花费的单位。
+## 就已堆叠）。无法参加突袭的单位（炮兵、当前不能攻击、进击阶段无进击资格、
+## 付不起这次突袭花费）留在发起格，不跟着进去，也不能让整次突袭失败。
 func overrun_attackers(uid: String, target_hx: String) -> Array:
+	var total := overrun_total_cost(uid, target_hx)
+	if not _may_join_overrun(uid, total):
+		return []
 	if hex_units(target_hx).size() <= 1:
 		return [uid]
-	return hex_units_side(str(unit_state[uid]["hex"]), unit_side(uid))
+	var out: Array = []
+	for x in hex_units_side(str(unit_state[uid]["hex"]), unit_side(uid)):
+		if _may_join_overrun(str(x), total):
+			out.append(str(x))
+	return out
+
+
+func _may_join_overrun(uid: String, total_mp: float) -> bool:
+	if not is_alive(uid) or is_artillery(uid):
+		return false
+	if profile != null and not profile.unit_may_attack(self, uid):
+		return false
+	if phase == Phase.EXPLOITATION:
+		if not bool(unit_def(uid).get("exploit", false)) or cannot_exploit(uid):
+			return false
+	if effective_ma(uid) - float(unit_state[uid].get("mp_spent", 0.0)) < total_mp:
+		return false
+	return true
 
 
 func overrun_targets_for(uid: String) -> Array:
 	var out: Array = []
-	if not is_alive(uid) or unit_side(uid) != active_side:
+	if not is_alive(uid) or unit_side(uid) != active_side or is_artillery(uid):
 		return out
 	# 2.3：装甲营解放前不能突袭。
 	if profile != null and not profile.unit_may_attack(self, uid):
@@ -3747,8 +3767,6 @@ func overrun_targets_for(uid: String) -> Array:
 		return out
 	var st = unit_state[uid]
 	if bool(st.get("start_in_ezoc", false)) and (series == null or series.overrun_prohibited_from_zoc()):
-		return out
-	if overrun_stacks.has(overrun_stack_key(uid)):
 		return out
 	if stack_count(str(st["hex"]), unit_side(uid)) > _stack_limit_at(str(st["hex"]), unit_side(uid)):
 		return out
@@ -3771,8 +3789,15 @@ func overrun_targets_for(uid: String) -> Array:
 				and terrain_mp_for(uid, nb) > overrun_max_target_terrain():
 			continue  # SCS 6.0c: only the target-hex terrain cost counts, not EZOC/roads
 		var total := overrun_total_cost(uid, nb)
+		var attackers := overrun_attackers(uid, nb)
+		if attackers.is_empty():
+			continue
+		# 6.1b：一个实际参战的堆叠在一个阶段中最多突袭一次；留在发起格的
+		# 单位没有参战，不能被这次突袭一并锁死。
+		if overrun_stacks.has(overrun_stack_key(uid, attackers)):
+			continue
 		var stack_ok := true
-		for x in overrun_attackers(uid, nb):
+		for x in attackers:
 			if effective_ma(x) - float(unit_state[x].get("mp_spent", 0.0)) < total:
 				stack_ok = false
 				break
@@ -4603,9 +4628,12 @@ func resolve_overrun(uid: String, target_hx: String) -> Dictionary:
 	if not overrun_targets_for(uid).has(target_hx):
 		return {"ok": false, "reason": "该目标不能突袭"}
 	var stack_key := overrun_stack_key(uid)
-	# SCS 6.0b：单目标只出一个单位；目标格是堆叠才整叠上。参战名单与
-	# 付 MP 的名单是同一份（6.0：不参战的单位不花 MP）。
+	# SCS 6.0b：单目标只出一个单位；目标格是堆叠才整叠上。无法参战的单位
+	# 留在发起格，不付突袭花费，也不随推进（6.1b 只锁真正参战的堆叠）。
 	var attackers: Array = overrun_attackers(uid, target_hx)
+	if attackers.is_empty():
+		return {"ok": false, "reason": "没有能参加突袭的单位"}
+	stack_key = overrun_stack_key(uid, attackers)
 	var entry := overrun_entry_cost(uid, target_hx)
 	if entry >= INF:
 		return {"ok": false, "reason": "目标格禁入"}

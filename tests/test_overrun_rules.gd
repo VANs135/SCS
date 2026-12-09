@@ -202,18 +202,88 @@ func _init() -> void:
 		check("6.0b overrun resolved", bool(detail2.get("ok", false)), true)
 		check("6.0b single attacker recorded", (detail2.get("attacker_ids", []) as Array).size(), 1)
 		check("6.0b idle stackmate keeps its MP", float(s4.unit_state[buddy]["mp_spent"]), 0.0)
-		var def2 := ""
-		for uid in s4.unit_state:
-			if s4.unit_side(uid) == "axis" and s4.is_alive(uid) and str(s4.unit_state[uid]["hex"]) != tgt:
-				def2 = str(uid)
+	# 混编堆叠：目标格是堆叠时整叠突袭，但炮兵/不能攻击的单位不参战，
+	# 必须留在发起格；只锁真正参战的单位（6.0b / 6.1b / 7.2e）。
+	var s5 := GameState.new()
+	s5.load_all()
+	s5.phase = GameState.Phase.MOVEMENT
+	var mi := ""
+	var mt := ""
+	for uid in s5.unit_state:
+		if s5.unit_side(uid) != "soviet" or not s5.is_alive(uid) or s5.is_artillery(uid):
+			continue
+		var hx := str(s5.unit_state[uid]["hex"])
+		if s5._stack_limit_at(hx, "soviet") < 3:
+			continue
+		if s5.stack_count(hx, "soviet") + 2 > s5._stack_limit_at(hx, "soviet"):
+			continue
+		if s5.effective_ma(uid) < 4.0:
+			continue
+		for nb in HexGrid.neighbors(hx):
+			if not s5.hexes.has(nb):
+				continue
+			if s5.enemy_units_at(nb, "soviet").size() != 1:
+				continue
+			if s5.terrain_mp_for(uid, nb) > 2.0:
+				continue
+			if s5._stack_limit_at(nb, "axis") < 2:
+				continue
+			if s5.effective_ma(uid) < s5.overrun_total_cost(uid, nb):
+				continue
+			mi = str(uid)
+			mt = str(nb)
+			break
+		if mi != "":
+			break
+	if mi != "":
+		var origin := str(s5.unit_state[mi]["hex"])
+		var buddy5 := ""
+		for uid in s5.unit_state:
+			if str(uid) == mi or s5.unit_side(uid) != "soviet" or not s5.is_alive(uid):
+				continue
+			if s5.is_artillery(uid):
+				continue
+			if s5.effective_ma(uid) >= s5.overrun_total_cost(mi, mt):
+				buddy5 = str(uid)
 				break
-		if def2 != "":
-			s4.unit_state[def2]["hex"] = tgt
-			var stack_n := s4.hex_units_side(str(s4.unit_state[atk]["hex"]), "soviet").size()
-			check("6.0b stacked defender allows the stack",
-				s4.overrun_attackers(atk, tgt).size(), stack_n)
+		var arty5 := ""
+		for uid in s5.unit_state:
+			if s5.unit_side(uid) == "soviet" and s5.is_alive(uid) and s5.is_artillery(uid):
+				arty5 = str(uid)
+				break
+		var ax2 := ""
+		if buddy5 != "" and arty5 != "":
+			for uid in s5.unit_state:
+				if s5.unit_side(uid) == "axis" and s5.is_alive(uid) \
+						and str(s5.unit_state[uid]["hex"]) != mt:
+					ax2 = str(uid)
+					break
+		if buddy5 != "" and arty5 != "" and ax2 != "":
+			s5.unit_state[buddy5]["hex"] = origin
+			s5.unit_state[arty5]["hex"] = origin
+			s5.unit_state[ax2]["hex"] = mt
+			for x in [mi, buddy5, arty5]:
+				s5.unit_state[x]["mp_spent"] = 0.0
+				s5.unit_state[x]["start_in_ezoc"] = false
+			s5.invalidate_zoc()
+			check("mixed stack accepts stacked target", s5.overrun_targets_for(mi).has(mt), true)
+			var atk_ids := s5.overrun_attackers(mi, mt)
+			check("mixed stack attackers", atk_ids.size(), 2)
+			check("mixed stack excludes artillery", atk_ids.has(arty5), false)
+			var detail3 := s5.resolve_overrun(mi, mt)
+			check("mixed stack overrun resolved", bool(detail3.get("ok", false)), true)
+			check("mixed stack recorded attackers",
+				(detail3.get("attacker_ids", []) as Array).has(arty5), false)
+			check("artillery stays in launch hex", s5.unit_state[arty5]["hex"], origin)
+			check("artillery pays no overrun MP", float(s5.unit_state[arty5]["mp_spent"]), 0.0)
+			check("only participants are locked",
+				s5.overrun_stacks.has(s5.overrun_stack_key(mi, [mi, buddy5])), true)
+			check("artillery is not locked",
+				s5.overrun_stacks.has(s5.overrun_stack_key(mi, [mi, buddy5, arty5])), false)
 		else:
-			print("SKIP no second axis counter for stacked-defender check")
+			print("SKIP mixed stack setup")
+	else:
+		print("SKIP no mixed-stack overrun setup")
 	if fails == 0:
 		print("ALL OVERRUN TESTS PASS")
 		quit(0)
