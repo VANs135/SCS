@@ -206,6 +206,36 @@ func _run() -> void:
 	check("advance drops the all-button", app.choice_alt.visible, false)
 	check("advance confirms with nothing picked", app.choice_ok.disabled, false)
 
+	# 蓝圈画的是可推进的落点（目标格/后续格），不是攻击单位原格。
+	var adv_uid := ""
+	var adv_target := ""
+	for uid in st.unit_state:
+		if st.unit_side(str(uid)) != st.active_side or not st.is_alive(str(uid)):
+			continue
+		if not bool(st.unit_def(str(uid)).get("exploit", false)):
+			continue
+		var ahx := str(st.unit_state[str(uid)]["hex"])
+		for nb in HexGrid.neighbors(ahx):
+			var nh := str(nb)
+			if st.hexes.has(nh) and st.hex_units(nh).is_empty():
+				adv_uid = str(uid)
+				adv_target = nh
+				break
+		if adv_uid != "":
+			break
+	if adv_uid != "":
+		app._cd = {"ok": true, "target": adv_target, "def_retreat": 1,
+			"attacker_ids": [adv_uid], "defender_ids": []}
+		app._cadv = [adv_uid]
+		app._cpath = []
+		app._refresh_advance_range()
+		check("advance range contains the target hex", app.board.advance_hexes.has(adv_target), true)
+		check("advance range does not ring the attacker origin",
+			app.board.advance_hexes.has(str(st.unit_state[adv_uid]["hex"])), false)
+		app._cd = d
+		app._cadv = []
+		app._cpath = []
+
 	# 8.0a 并列最强：第一点由玩家点哪支算哪支，程序不再代挑。
 	var by_atk := {}
 	for uid in st.unit_state:

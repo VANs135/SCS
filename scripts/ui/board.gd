@@ -1056,7 +1056,7 @@ func _draw() -> void:
 		var cf := map_to_screen(Vector2(float(hf["cx"]), float(hf["cy"])))
 		draw_polyline(HexGrid.hex_polyline(cf, r * 1.02), Color(1.0, 0.88, 0.35, 1.0), 3.2, true)
 
-	# 战后选择：撤退落点青环、可推进单位蓝环。
+	# 战后选择：撤退落点青环、可推进落点蓝圈。
 	for hx in choice_hexes:
 		if not state.hexes.has(hx):
 			continue
@@ -1069,6 +1069,7 @@ func _draw() -> void:
 			continue
 		var ha = state.hexes[hx]
 		var ca := map_to_screen(Vector2(float(ha["cx"]), float(ha["cy"])))
+		draw_colored_polygon(HexGrid.hex_corners(ca, r * 0.94), Color(0.45, 0.62, 1.0, 0.16))
 		draw_polyline(HexGrid.hex_polyline(ca, r * 1.01), Color(0.45, 0.62, 1.0, 0.95), 3.0, true)
 
 	# 多堆叠选择：每处圈一道琥珀环，和单格选择区分开。

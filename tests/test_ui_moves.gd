@@ -39,6 +39,41 @@ func _run() -> void:
 	check("range fed to the board", app.board.range_hexes.size(), st.reachable(uid).size())
 	check("single click still only steps adjacent", app._movement_targets.size() <= 6, true)
 
+	# ---- 混编 MA 堆叠：绿格必须按整堆共同可达铺，不能只按领头一枚
+	#（否则点绿格后 move_stack 会拒绝，表现为“点了没反应”）。
+	var mixed_hx := ""
+	var mixed_ids: Array = []
+	for u in st.unit_state:
+		if st.unit_side(u) != st.active_side or not st.is_alive(u):
+			continue
+		var uh := str(st.unit_state[u].get("hex", ""))
+		if uh == "":
+			continue
+		var ids_at: Array = st.hex_units(uh)
+		if ids_at.size() < 2:
+			continue
+		var r_lead: Dictionary = st.reachable(str(ids_at[0]))
+		var r_stack: Dictionary = st.reachable_stack(ids_at)
+		if r_stack.size() < r_lead.size():
+			mixed_hx = uh
+			mixed_ids = ids_at
+			break
+	if mixed_hx != "":
+		app._select_hex(mixed_hx, false)
+		check("mixed-MA stack uses the common range", app._reachable_all.size(),
+			st.reachable_stack(mixed_ids).size())
+		check("mixed-MA stack range is fed to the board", app.board.range_hexes.size(),
+			st.reachable_stack(mixed_ids).size())
+		var lead_only := ""
+		var lead_r: Dictionary = st.reachable(str(mixed_ids[0]))
+		for hx2 in lead_r:
+			if not st.reachable_stack(mixed_ids).has(hx2):
+				lead_only = str(hx2)
+				break
+		if lead_only != "":
+			check("lead-only hex is not painted green", app._reachable_all.has(lead_only), false)
+		app._select_hex(origin, false)
+
 	# ---- 点自己停止：走一格后仍选中；再点这枚/这堆自己就结束移动
 	var step := ""
 	var reach: Dictionary = st.reachable(uid)

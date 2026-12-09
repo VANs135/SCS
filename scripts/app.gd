@@ -3251,9 +3251,17 @@ func _on_hex_clicked(hx: String) -> void:
 	if choice_card.visible:
 		if _cstage == "assign":
 			return
-		if _cstage == "advance" and int(_cd.get("def_retreat", 0)) > 1 and not _cadv.is_empty():
-			_toggle_advance_path(hx)
-			return
+		if _cstage == "advance":
+			var adv_target := str(_cd.get("target", ""))
+			if hx == adv_target:
+				_toast("先勾选推进单位" if _cadv.is_empty() else "目标格固定为推进第一步")
+				return
+			if int(_cd.get("def_retreat", 0)) > 1:
+				if _cadv.is_empty():
+					_toast("先勾选推进单位")
+					return
+				_toggle_advance_path(hx)
+				return
 		_peek_stack(hx)
 		return
 	# 提示用的结算卡不该挡住盘面操作：点地图即视为收起它。
@@ -3987,20 +3995,34 @@ func _update_action_context() -> void:
 	if state.phase == GameState.Phase.MOVEMENT or state.phase == GameState.Phase.EXPLOITATION \
 			or state.phase == GameState.Phase.ROAD_MARCH:
 		var origin := str(state.unit_state.get(selected_unit, {}).get("hex", ""))
-		# 只给手上这一枚算范围：一次 Dijkstra 就够。堆叠里别的算子 MA 不同，
-		# 取交集会让点绿格却没反应；整堆一起走时 _walk_to 再按需给它们算。
-		var f: Dictionary = state.walk_field(selected_unit)
-		var fields := {selected_unit: f}
-		# 手上这枚自己走不了：不拿堆里别人的范围冒充它，也不进移动态。
-		if (f.get("dist", {}) as Dictionary).is_empty():
+		# 整堆按共同可达格铺范围。只按领头算子铺会出现“绿格点下去没反应”：
+		# 堆里 MA 小的那一枚到不了，move_stack 的整堆校验就会拒绝。
+		# 单枚时这就是它自己的完整范围，不受影响。
+		var ids := _selected_ids()
+		var fields := {}
+		var reach := {}
+		var first := true
+		for uid in ids:
+			var uf: Dictionary = state.walk_field(str(uid))
+			fields[str(uid)] = uf
+			var d: Dictionary = uf.get("dist", {}) as Dictionary
+			if d.is_empty():
+				reach = {}
+				break
+			if first:
+				reach = d.duplicate()
+				first = false
+			else:
+				for h in reach.keys():
+					if not d.has(h):
+						reach.erase(h)
+		# 堆里只要有一枚这阶段动不了，就整堆不铺范围；玩家可在堆叠栏放下它再走。
+		if reach.is_empty():
 			board.set_highlights(highlights)
 			board.combat_hexes = []
 			board.overrun_hexes = []
 			return
-		# 范围只按手上这一枚铺；整堆进入时不再预判容量。满堆叠格可以路过，
-		# 也可以停下，进入后的超堆叠由阶段末结算。
-		var reach: Dictionary = (fields[selected_unit].get("dist", {}) as Dictionary).duplicate()
-		_reach_field = fields[selected_unit]
+		_reach_field = fields.get(selected_unit, {})
 		_reach_fields = fields
 		_reach_sig = _field_sig(selected_unit, origin)
 		_reachable_all = reach.duplicate()
@@ -4267,6 +4289,7 @@ func _walk_to(hx: String, stop_after: bool, keep_selected := true) -> void:
 		field = state.walk_field(lead)
 	var path: Array = state.path_from(field, hx)
 	if path.size() < 2:
+		_note("无法移动", "该格不在当前可达范围；移动范围已按整堆共同可达格重铺。")
 		return
 	var lead_dist: Dictionary = field.get("dist", {})
 	var dists := {}
@@ -5425,6 +5448,8 @@ func _start_choice(d: Dictionary) -> void:
 	_pending_choice = {}
 	_peek_hex = ""
 	panel.visible = false
+	board.choice_hexes.clear()
+	board.advance_hexes.clear()
 	_cd = d
 	_cplan = {}
 	_closs = {"def": {}, "atk": {}}
@@ -5733,6 +5758,7 @@ func _choice_primary() -> void:
 
 func _next_after_side() -> void:
 	board.choice_hexes.clear()
+	board.advance_hexes.clear()
 	board.queue_redraw()
 	_csidx += 1
 	_begin_choice_side()
@@ -6003,6 +6029,9 @@ func _open_retreat(steps: int) -> void:
 	panel.visible = false
 	_frame_choice_target(str(_cd.get("target", "")))
 	_set_cstage("retreat")
+	# 撤退阶段只画青环；不要留下上一场战斗的推进蓝圈。
+	board.advance_hexes.clear()
+	board.queue_redraw()
 	_csteps = steps
 	_csel = []
 	var ids := _side_ids()
@@ -6187,19 +6216,10 @@ func _open_advance() -> void:
 	_set_cstage("advance")
 	var target := str(_cd["target"])
 	board.advance_hexes = []
-	for uid in _alive_ids(_cd.get("attacker_ids", [])):
-		if HexGrid.distance(str(state.unit_state[uid]["hex"]), target) == 1:
-			board.advance_hexes.append(str(state.unit_state[uid]["hex"]))
-	board.queue_redraw()
 	choice_card.visible = true
 	_place_choice_card()
 	choice_title.text = "战后推进 · %s" % state.side_name(state.active_side)
 	choice_sub.visible = false
-	var near: Array = []
-	for uid in _alive_ids(_cd.get("attacker_ids", [])):
-		if HexGrid.distance(str(state.unit_state[uid]["hex"]), target) == 1 \
-				and state.unit_state[uid]["hex"] != "":
-			near.append(uid)
 	_cadv = []
 	_cpath = []
 	board.choice_hexes.clear()
@@ -6239,6 +6259,50 @@ func _fill_advance() -> void:
 	choice_ok.text = "确认推进"
 	choice_ok.disabled = false
 	_place_choice_card()
+	_refresh_advance_range()
+
+
+func _advance_anchor() -> String:
+	var fallback := ""
+	for uid in _cadv:
+		if not state.is_alive(str(uid)):
+			continue
+		var s := str(uid)
+		if fallback == "":
+			fallback = s
+		if bool(state.unit_def(s).get("exploit", false)):
+			return s
+	return fallback
+
+
+func _advance_can_multi() -> bool:
+	for uid in _cadv:
+		if state.is_alive(str(uid)) and bool(state.unit_def(str(uid)).get("exploit", false)):
+			return true
+	return false
+
+
+## 蓝圈是“还能推进到的格”：目标格固定为第一步，之后只给可继续推进的邻格。
+## 没有勾选单位时只亮目标格，提示先选单位；不代表点目标格就能自动推进。
+func _refresh_advance_range() -> void:
+	var out: Array = []
+	var target := str(_cd.get("target", ""))
+	if target != "" and state != null and state.hex_units(target).is_empty():
+		out.append(target)
+	var steps := int(_cd.get("def_retreat", 0))
+	var anchor := _advance_anchor()
+	# 10.0：只有带进击能力的单位能推进超过一格。
+	if anchor != "" and steps > 1 and _advance_can_multi() \
+			and _cpath.size() < steps - 1:
+		var start := target if _cpath.is_empty() else str(_cpath.back())
+		for nb in HexGrid.neighbors(start):
+			var nh := str(nb)
+			if out.has(nh) or _cpath.has(nh):
+				continue
+			if state._advance_ok(anchor, start, nh):
+				out.append(nh)
+	board.advance_hexes = out
+	board.queue_redraw()
 
 
 func _advance_group_row(letter: String, uids: Array) -> void:
@@ -6338,28 +6402,42 @@ func _toggle_advance(uid: String) -> void:
 func _toggle_advance_path(hx: String) -> void:
 	var steps := int(_cd.get("def_retreat", 0))
 	var target := str(_cd.get("target", ""))
-	var anchor := str(_cadv[0])
+	var anchor := _advance_anchor()
+	if anchor == "":
+		_toast("先勾选推进单位")
+		return
+	if hx == target and _cpath.is_empty():
+		_toast("目标格固定为推进第一步")
+		return
 	if not _cpath.is_empty() and _cpath.back() == hx:
 		_cpath.pop_back()
 	else:
 		if _cpath.size() >= steps - 1:
+			_toast("推进格数已用完")
 			return
 		var from := target if _cpath.is_empty() else str(_cpath.back())
 		if not state._advance_ok(anchor, from, hx):
+			_toast("该格不能继续推进")
 			return
 		_cpath.append(hx)
 	board.choice_hexes = _cpath.duplicate()
 	board.queue_redraw()
+	_refresh_advance_range()
 	_fill_advance_note()
 
 
 func _fill_advance_note() -> void:
 	choice_note.visible = true
 	if int(_cd.get("def_retreat", 0)) > 1:
-		choice_note.text = "多格推进：点盘面依次选落点（%d/%d），再点已选格退回" % [
-			_cpath.size(), int(_cd.get("def_retreat", 0)) - 1]
+		if _cadv.is_empty():
+			choice_note.text = "先勾选推进单位；目标格固定为第一步"
+		elif not _advance_can_multi():
+			choice_note.text = "所选单位无进击能力：只能推进到目标格"
+		else:
+			choice_note.text = "点蓝圈选下一步（%d/%d），再点青色已选格退回" % [
+				_cpath.size(), int(_cd.get("def_retreat", 0)) - 1]
 	else:
-		choice_note.text = "不勾任何单位直接确认 ＝ 不推进"
+		choice_note.text = "勾选要推进的单位；不勾任何单位直接确认 ＝ 不推进"
 
 
 func _commit_choice() -> void:
