@@ -4406,6 +4406,11 @@ func ammo_can_fire(uid: String) -> bool:
 	if ammo_is_free_for(uid):
 		return true
 	var pool := str(d.get("ammo_pool", ""))
+	# INS 1.8a：断补的炮兵只有在「要弹药、并且还有弹药」时才能正常开火；
+	# 不耗弹药（池子无限/走补给线）的那一门，断补时反而不能打。
+	var oos := bool((unit_state.get(uid, {}) as Dictionary).get("oos", false))
+	if oos and pool != "" and ammo_points(pool) < 0:
+		return false
 	return pool == "" or ammo_points(pool) != 0
 
 

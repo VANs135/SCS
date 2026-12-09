@@ -84,6 +84,10 @@ func _run() -> void:
 		# 离开 XXX 线（阿纳姆桥北，XXX 线还没打通）仍按池子
 		s4.unit_state[art4]["hex"] = "A.48.22"
 		check("离开 XXX 线：池 0 不能开火", s4.ammo_can_fire(art4), false)
+		# 会师后只要「有补给」就无限：DZ 恢复（盟军夺回）即开火，不看 XXX 线本身
+		s4.set_control("A.48.22", "allied")
+		check("会师后有供给：池 0 也能开火（吃 DZ 补给）", s4.ammo_can_fire(art4), true)
+		s4.set_control("A.48.22", "german")
 		# 会师标记撤销后，空降师炮兵的「无限」也随之失效
 		s4.unit_state[art4]["hex"] = on_line
 		s4.profile._linked_divisions.erase("1st British Airborne Division")
@@ -92,6 +96,18 @@ func _run() -> void:
 		s4.consume_ammo(art4)
 		check("未会师：池 4 打一发剩 3", s4.ammo_points("AMMO-1ABN"), 3)
 		s4.unit_state[art4]["hex"] = art_home
+
+	# ---- 1.8a：断补时「不耗弹药的炮兵」不能开火 ----
+	# 5.7 场上没有黄色炮兵，把一个在场单位按黄色炮参数跑核心判定。
+	var s7 = _load("5.7")
+	var art7 := "INS-0380"
+	s7.unit_defs[art7]["ammo_required"] = true
+	s7.unit_defs[art7]["ammo_pool"] = "AMMO-1ABN"
+	check("5.7 该单位池子无限", s7.ammo_points("AMMO-1ABN"), -1)
+	s7.unit_state[art7]["oos"] = true
+	check("断补 + 无限弹药：不能开火", s7.ammo_can_fire(art7), false)
+	s7.unit_state[art7]["oos"] = false
+	check("有补给 + 无限弹药：能开火", s7.ammo_can_fire(art7), true)
 
 	# ---- 5.3：8 per division ----
 	var s3 = _load("5.3")
@@ -130,9 +146,9 @@ func _run() -> void:
 	check("5.6 第 2 回合 +1", s6.ammo_points("AMMO-ALLIED"), 2)
 
 	# ---- 5.7/5.8：空降与德军都无限 ----
-	var s7 = _load("5.7")
-	check("5.7 1 空降师无限", s7.ammo_points("AMMO-1ABN"), -1)
-	check("5.7 德军无限", s7.ammo_points("AMMO-GER"), -1)
+	var s7b = _load("5.7")
+	check("5.7 1 空降师无限", s7b.ammo_points("AMMO-1ABN"), -1)
+	check("5.7 德军无限", s7b.ammo_points("AMMO-GER"), -1)
 
 	# ---- 5.9：德军 2 起，APP3 ÷3 向下取整 ----
 	var s9 = _load("5.9")
