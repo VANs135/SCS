@@ -420,6 +420,13 @@ func _run() -> void:
 	check("Arnhem objective scores when supplied",
 		int(st.compute_vp().get("vp", 0)), 1)
 
+	# APP9 注 (b)：Woods 的 -1 只给炮兵弹幕，空袭不扣；村/城的正修正照用。
+	check("woods penalise artillery barrages", st.terrain_barrage_mod("A.52.13"), -1)
+	check("air strikes ignore the woods -1",
+		int(st.profile.air_strike_barrage_mod("A.52.13", -1)), 0)
+	check("air strikes keep the city +2",
+		int(st.profile.air_strike_barrage_mod("A.49.6", 2)), 2)
+
 	# 4.0 说的是「city of Arnhem」，城是 A.49.6 起沿城格连成的一片：空降单位站在
 	# A.49.8 也算；全部撤出城区（A.50.6 以外的非城格）就不算。
 	var arn_city: Array = st.profile._arnhem_city_hexes(st)

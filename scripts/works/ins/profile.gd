@@ -392,6 +392,12 @@ func air_strike_rating(side: String) -> int:
 	return rules.air_strike_rating(side) if rules != null else 0
 
 
+## APP9 注 (b)：Woods 的 -1「Do not apply to Air Strikes, only Artillery
+## Barrages」；村/城的 +1/+2 仍然照用，所以只把负修正压回 0。
+func air_strike_barrage_mod(_target_hx: String, mod: int) -> int:
+	return max(mod, 0)
+
+
 ## INS-1.11: air strike allowance is rolled each Reinforcement Phase.
 func air_strike_rolls_per_turn() -> bool:
 	return rules.air_strike_rolls_per_turn() if rules != null else false
@@ -1078,6 +1084,27 @@ func _xxx_supply_edge_blocked(state, a: String, b: String) -> bool:
 ## including prohibited) to a road that follows road hexes back to A. No light
 ## bridges or ferries; Prepared Bridges are excluded too (see
 ## `_xxx_supply_edge_blocked`, which reads the live bridge marker state).
+## 1.15c：工兵桥「Such a bridge is assumed to connect the roads on both banks」，
+## 并且「qualify for XXX Corps Supply Trace purposes」。地图数据里的 road_nb 是死的，
+## 所以把建成的工兵桥（engineer_works 里的 bridge）当一条额外的路，接两端的路网。
+func _road_nbs(state, hx: String) -> Array:
+	var out: Array = []
+	var base: Array = (state.hexes.get(hx, {}) as Dictionary).get("road_nb", [])
+	for nb in base:
+		out.append(str(nb))
+	for w in state.engineer_works:
+		if str(w.get("kind", "")) != "bridge":
+			continue
+		for sp in (w.get("spans", []) as Array):
+			var a := str(sp[0])
+			var b := str(sp[1])
+			if a == hx and not out.has(b):
+				out.append(b)
+			elif b == hx and not out.has(a):
+				out.append(a)
+	return out
+
+
 func _xxx_corps_map(state) -> Dictionary:
 	var cache = state.get("_supply_cache")
 	if cache is Dictionary and cache.has("ins_xxx"):
@@ -1105,13 +1132,13 @@ func _xxx_corps_map(state) -> Dictionary:
 		if not state.hexes.has(hx) or blocked.has(hx):
 			continue
 		# Seed the road network from A and from roads immediately adjacent to A.
-		if not (state.hexes[hx].get("road_nb", []) as Array).is_empty():
+		if not _road_nbs(state, str(hx)).is_empty():
 			road_component[hx] = true
 			queue.append(hx)
 		else:
 			for nb in HexGridScript.neighbors(hx):
 				if state.hexes.has(nb) and not blocked.has(nb) \
-						and not (state.hexes[nb].get("road_nb", []) as Array).is_empty():
+						and not _road_nbs(state, str(nb)).is_empty():
 					road_component[nb] = true
 					queue.append(nb)
 	while not queue.is_empty():
@@ -1568,18 +1595,18 @@ func _xxx_trace_to(state, target: String) -> bool:
 	for hx in starts:
 		if blocked.has(hx):
 			continue
-		if not (state.hexes[hx].get("road_nb", []) as Array).is_empty():
+		if not _road_nbs(state, str(hx)).is_empty():
 			road_component[hx] = true
 			queue.append(hx)
 		else:
 			for nb in HexGridScript.neighbors(hx):
 				if state.hexes.has(nb) and not blocked.has(nb) \
-						and not (state.hexes[nb].get("road_nb", []) as Array).is_empty():
+						and not _road_nbs(state, str(nb)).is_empty():
 					road_component[nb] = true
 					queue.append(nb)
 	while not queue.is_empty():
 		var cur: String = queue.pop_front()
-		for nb in state.hexes[cur].get("road_nb", []):
+		for nb in _road_nbs(state, cur):
 			if road_component.has(nb) or not state.hexes.has(nb) or blocked.has(nb):
 				continue
 			if ezoc.has(nb) and not friendly.has(nb):

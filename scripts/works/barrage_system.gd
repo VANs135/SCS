@@ -252,6 +252,8 @@ func resolve_air_strike(state, side: String, target_hx: String) -> Dictionary:
 	var rating := int(state.profile.air_strike_rating(side))
 	var roll: int = state.roll_d6()
 	var mod := int(state.terrain_barrage_mod(target_hx))
+	if state.profile != null and state.profile.has_method("air_strike_barrage_mod"):
+		mod = int(state.profile.air_strike_barrage_mod(target_hx, mod))
 	var result: Dictionary = state.profile.air_strike_result(side, rating, roll, mod)
 	var modified := int(result.get("modified", roll + mod))
 	var dg := bool(result.get("dg", false))

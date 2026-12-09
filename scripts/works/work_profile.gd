@@ -256,6 +256,12 @@ func air_strike_rating(_side: String) -> int:
 	return 0
 
 
+## 1.11：空袭按「yellow coded artillery barrage」结算，但作品可排除某些地形修正
+## （INS APP9 注 b：Woods 的 -1 只给炮击，空袭不扣）。
+func air_strike_barrage_mod(_target_hx: String, mod: int) -> int:
+	return mod
+
+
 func air_strike_requires_spotter(_side: String) -> bool:
 	return false
 

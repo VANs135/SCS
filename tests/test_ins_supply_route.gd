@@ -101,6 +101,33 @@ func _run() -> void:
 	for b in saved2:
 		s.bridges.append(b)
 
+	# ---- 1.15c：工兵桥「connect the roads on both banks」，也 qualify XXX 追溯
+	var rb_a := ""
+	var rb_b := ""
+	for hx in s.hexes:
+		for nb in s._nb_list.get(str(hx), []):
+			var ek := s.edge_kind(str(hx), str(nb)).to_lower()
+			if not ek.contains("sea_line") or ek.contains("bridge"):
+				continue
+			if not s._hex_has_road(str(hx)) or not s._hex_has_road(str(nb)):
+				continue
+			rb_a = str(hx)
+			rb_b = str(nb)
+			break
+		if rb_a != "":
+			break
+	check("map has a road-to-road sea line edge without a bridge",
+		rb_a != "" and rb_b != "", true)
+	if rb_a != "":
+		check("that edge is not a road yet", s.road_kind(rb_a, rb_b), "")
+		s.engineer_works.append({"kind": "bridge", "spans": [[rb_a, rb_b]],
+			"uid": "TEST-BRIDGE", "turn": 1})
+		check("engineer bridge edge counts as a road", s.road_kind(rb_a, rb_b), "Road")
+		check("engineer bridge joins the far bank to the road net",
+			s.profile._road_nbs(s, rb_a).has(rb_b), true)
+		s.engineer_works.pop_back()
+		check("without the bridge the edge is no road", s.road_kind(rb_a, rb_b), "")
+
 	# ---- 1.12c：道路行军不得跨 prepared bridge ---------------------------
 	# Lieshout D.1.32→D.2.33：近岸连着一大片路网，远岸只能过桥。
 	var a := "D.1.32"
@@ -196,6 +223,48 @@ func _run() -> void:
 		check("retaken DZ comes back online",
 			s.profile._airborne_map_for(s, dzs).has("A.48.22"), true)
 		s.set_control("A.48.22", "german")
+
+	# ---- 2.3：整堆移动（move_stack）也要触发「经过 DZ 解放装甲营」 ---------
+	# 旧实现只在单算子 move_unit 里调 on_unit_path_entered，整堆走完全漏掉。
+	var pair: Array = []
+	var pair_div := ""
+	var pair_dz: Array = []
+	for uid in s.unit_state:
+		if not s.is_alive(uid) or s.unit_side(uid) != "allied":
+			continue
+		var d: Dictionary = s.unit_def(uid)
+		if not (d.get("capabilities", []) as Array).has("assigned_to_us_airborne"):
+			continue
+		var div := str(d.get("division", ""))
+		var dz: Array = s.profile._division_dz_hexes(s, div).keys()
+		if dz.is_empty():
+			continue
+		if pair.is_empty():
+			pair = [str(uid)]
+			pair_div = div
+			pair_dz = dz
+		elif div == pair_div:
+			pair.append(str(uid))
+			break
+	if pair.size() == 2:
+		var dz_hex := str(pair_dz[0])
+		var dz_nb := ""
+		for nb in s._nb_list.get(dz_hex, []):
+			if s.hexes.has(nb) and not s.is_enclosed_hex(nb):
+				dz_nb = str(nb)
+				break
+		check("the DZ has an enterable neighbour", dz_nb != "", true)
+		if dz_nb != "":
+			s.phase = GameState.Phase.MOVEMENT
+			s.released_divisions.erase(pair_div)
+			for uid in pair:
+				s.unit_state[uid]["hex"] = dz_nb
+				s.unit_state[uid]["mp_spent"] = 0.0
+				s.unit_state[uid]["moved"] = false
+			var moved := s.move_stack(pair, dz_hex)
+			check("stack move onto the DZ resolves", moved, true)
+			check("stack move fires the 2.3 release hook",
+				s.released_divisions.has(pair_div), true)
 
 	print("FAILS=", fails)
 	quit(1 if fails > 0 else 0)

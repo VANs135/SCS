@@ -100,6 +100,32 @@ func _run() -> void:
 		s.phase = GameState.Phase.MOVEMENT
 		s.ferry_crossings[unit_side_of(s, uid)] = s._ferry_capacity()
 		check("ferry closes at capacity", s.step_cost(uid, ferry_from, ferry_to), GameState.INF)
+		# 1.14：整堆过河要按每个单位各占一个额度算，并且额度不够时整堆不走。
+		var two: Array = []
+		for other in s.unit_state:
+			if two.size() >= 2:
+				break
+			if s.is_alive(other) and s.unit_side(other) == "allied" \
+					and float(s.printed_movement(other)) > 0:
+				two.append(str(other))
+		if two.size() == 2:
+			var side2 := unit_side_of(s, two[0])
+			s.ferry_crossings[side2] = s._ferry_capacity() - 1
+			for u in two:
+				s.unit_state[u]["hex"] = ferry_from
+				s.unit_state[u]["mp_spent"] = 0.0
+				s.unit_state[u]["moved"] = false
+			check("stack of two cannot share one leftover ferry slot",
+				s.move_stack(two.duplicate(), ferry_to), false)
+			check("a refused stack does not burn the ferry slot",
+				int(s.ferry_crossings.get(side2, 0)), s._ferry_capacity() - 1)
+			check("one unit can still use the last slot",
+				s.move_stack([two[0]], ferry_to), true)
+			check("the crossing is counted", int(s.ferry_crossings.get(side2, 0)),
+				s._ferry_capacity())
+			check("after a ferry a unit cannot move again",
+				float(s.unit_state[two[0]].get("mp_spent", 0.0)),
+				float(s.effective_ma(two[0])))
 
 	print("FAILS=", fails)
 	quit(1 if fails > 0 else 0)

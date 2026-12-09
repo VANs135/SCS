@@ -200,12 +200,14 @@ func flip_back_bridge(index: int, bank: String) -> bool:
 
 ## 3.2 的触发：盟军以常规移动 / 扩张移动 / 战后推进进入桥端格的那一刻，
 ## 德军必须决定爆不爆。撤退与陆路行军不触发（本函数只被这三条路径调用）。
+## 战后推进发生在 COMBAT 阶段，所以这里要放行 COMBAT，不能只认移动/扩张。
 func _bridge_note_enter(uid: String, hx: String) -> void:
 	if g.bridges.is_empty():
 		return
 	if g.unit_side(uid) != "allied":
 		return
-	if g.phase != GameState.Phase.MOVEMENT and g.phase != GameState.Phase.EXPLOITATION:
+	if g.phase != GameState.Phase.MOVEMENT and g.phase != GameState.Phase.EXPLOITATION \
+			and g.phase != GameState.Phase.COMBAT:
 		return
 	for b in g.bridges:
 		if str(b.get("status", "")) != "prepared":

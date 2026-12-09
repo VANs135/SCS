@@ -2773,6 +2773,11 @@ func road_kind(from_hx: String, to_hx: String) -> String:
 		return "Track"
 	if a.contains("railroad") and b.contains("railroad"):
 		return "Railroad"
+	# 1.15c：工兵桥「connect the roads on both banks」，两端的路因此算连成一条路。
+	var w := engineer_work_for(from_hx, to_hx)
+	if not w.is_empty() and str(w.get("kind", "")) == "bridge" \
+			and _hex_has_road(from_hx) and _hex_has_road(to_hx):
+		return "Road"
 	return ""
 
 
@@ -3104,6 +3109,22 @@ func _heap_pop(heap: Array) -> Array:
 	return root
 
 
+## 1.14：一次移动只要途中过了一次渡口就算「本回合用掉一个渡口额度」，
+## 且过完不能再走（不论渡口是地图印的、还是工兵造的）。
+func _path_crosses_ferry(path: Array) -> bool:
+	for i in range(0, path.size() - 1):
+		if _edge_is_ferry(str(path[i]), str(path[i + 1])):
+			return true
+	return false
+
+
+func _edge_is_ferry(a: String, b: String) -> bool:
+	if edge_kind(a, b).to_lower().contains("ferry"):
+		return true
+	var w := engineer_work_for(a, b)
+	return not w.is_empty() and str(w.get("kind", "")) == "ferry"
+
+
 func move_unit(uid: String, to_hx: String, dist: Dictionary = {}, field: Dictionary = {}) -> bool:
 	var src: Dictionary = field if not field.is_empty() else _walk_field(uid)
 	var reach: Dictionary = dist if not dist.is_empty() else (src.get("dist", {}) as Dictionary)
@@ -3121,15 +3142,12 @@ func move_unit(uid: String, to_hx: String, dist: Dictionary = {}, field: Diction
 	push_undo("移动 %s" % unit_name(uid))
 	var st = unit_state[uid]
 	var cost: float = reach[to_hx]
-	var crossed_ferry := edge_kind(str(st["hex"]), to_hx).to_lower().contains("ferry")
-	var ew_move := engineer_work_for(str(st["hex"]), to_hx)
-	if not ew_move.is_empty() and str(ew_move.get("kind", "")) == "ferry":
-		crossed_ferry = true
+	# 1.3c: a side also controls every hex it moved through, not only the stop.
+	var path: Array = path_from(src, to_hx)
+	var crossed_ferry := _path_crosses_ferry(path)
 	if crossed_ferry:
 		var fs := unit_side(uid)
 		ferry_crossings[fs] = int(ferry_crossings.get(fs, 0)) + 1
-	# 1.3c: a side also controls every hex it moved through, not only the stop.
-	var path: Array = path_from(src, to_hx)
 	for i in range(1, path.size() - 1):
 		set_control(str(path[i]), unit_side(uid))
 	# 2.3：经过本师任一 DZ/LZ 即解放该师的装甲营。
@@ -3220,19 +3238,43 @@ func move_stack(ids: Array, to_hx: String, dists: Dictionary = {}) -> bool:
 			existing += 1
 	if limit > 0 and existing + ids.size() > limit:
 		return false
+	# 1.14：整堆里每个单位各占一个渡口额度；额度不够就整堆不动（不做半堆）。
+	# 渡口可能落在路径中间，所以按每个单位自己的路径判，而不是只看起止格边。
+	var paths := {}
+	var ferry_units := 0
+	for uid in ids:
+		var p: Array = path_from(_walk_field(str(uid)), to_hx)
+		if p.is_empty():
+			p = [origin, to_hx]
+		paths[str(uid)] = p
+		if _path_crosses_ferry(p):
+			ferry_units += 1
+	if ferry_units > 0:
+		var cap := _ferry_capacity()
+		if int(ferry_crossings.get(side, 0)) + ferry_units > cap:
+			notice = "渡口额度已满（每回合 %d 个）" % cap
+			return false
 	push_undo("移动 %s 等 %d 个单位" % [unit_name(str(ids[0])), ids.size()])
 	var costs := {}
 	for uid in ids:
 		costs[uid] = float((by_unit[str(uid)] as Dictionary)[to_hx])
-	var crossed_ferry := edge_kind(origin, to_hx).to_lower().contains("ferry")
 	for uid in ids:
 		var st = unit_state[uid]
+		var path: Array = paths.get(str(uid), [])
+		# 1.3c：走过的每一格都归本方控制。
+		for i in range(1, path.size() - 1):
+			set_control(str(path[i]), side)
+		# 2.3：经过本师任一 DZ/LZ 即解放该师的装甲营。
+		if profile != null:
+			profile.on_unit_path_entered(self, str(uid), path)
 		st["hex"] = to_hx
-		if crossed_ferry:
+		if _path_crosses_ferry(path):
 			st["mp_spent"] = effective_ma(uid)  # INS 1.14: no move after a Ferry
 		else:
 			st["mp_spent"] = float(st.get("mp_spent", 0.0)) + float(costs[uid])
 		st["moved"] = true
+	if ferry_units > 0:
+		ferry_crossings[side] = int(ferry_crossings.get(side, 0)) + ferry_units
 	set_control(to_hx, side)
 	invalidate_zoc()
 	_log("%s 等 %d 个单位移动到 %s" % [unit_name(str(ids[0])), ids.size(), to_hx])

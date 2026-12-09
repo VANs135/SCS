@@ -186,6 +186,18 @@ func _run() -> void:
 	check("进入 A14.02 桥端即排队", gs1.bridge_queue.has("A14.02"), true)
 	check("待决桥可读", str(gs1.bridge_pending().get("id", "")), "A14.02")
 	check("待决桥数", gs1.bridge_pending_count(), 1)
+	# 3.2 原文：Advance After Combat 也触发（那发生在 COMBAT 阶段，旧实现只认
+	# MOVEMENT/EXPLOITATION，把战后推进进来的那一格漏掉了）。
+	gs1.phase = gs1.Phase.COMBAT
+	gs1.bridge_queue.clear()
+	gs1._bridge_note_enter(uid_a14, "A.14.2")
+	check("战后推进进入桥端也排队", gs1.bridge_queue.has("A14.02"), true)
+	# 道路行军不触发。
+	gs1.phase = gs1.Phase.ROAD_MARCH
+	gs1.bridge_queue.clear()
+	gs1._bridge_note_enter(uid_a14, "A.14.2")
+	check("道路行军进入桥端不触发 3.2", gs1.bridge_queue.has("A14.02"), false)
+	gs1.phase = gs1.Phase.MOVEMENT
 	# 同一座桥重复进入只排一次
 	gs1._bridge_note_enter(uid_a14, "A.13.3")
 	check("重复进入不重复排队", gs1.bridge_pending_count(), 1)
