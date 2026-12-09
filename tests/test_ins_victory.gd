@@ -85,6 +85,14 @@ func _run() -> void:
 	var v5: Dictionary = a5.compute_vp()
 	check("5.5 starts with Germans not winning", bool(v5.get("german_win", true)), false)
 	check("5.5 has nothing left for manual judging", int(v5.get("manual", -1)), 0)
+	# 5.6：“路桥北段”= 桥格 A.48.5 的北半，按控制桥格判。
+	var a6 = await _boot("5.6")
+	check("5.6 bridge north uses control_hexes",
+		str(a6.scenario["victory"]["objectives"][0].get("type", "")), "control_hexes")
+	check("5.6 bridge north hex is A.48.5",
+		a6.scenario["victory"]["objectives"][0].get("hexes", []), ["A.48.5"])
+	var v6: Dictionary = a6.compute_vp()
+	check("5.6 has nothing left for manual judging", int(v6.get("manual", -1)), 0)
 	# 5.7：五个地名格全部可自动判。
 	var a7 = await _boot("5.7")
 	var v7: Dictionary = a7.compute_vp()
