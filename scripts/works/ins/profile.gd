@@ -1215,9 +1215,8 @@ func ammo_pool_for_division(division: String) -> String:
 
 ## 1.8b：「Artillery that can trace using the XXX Corps Supply Trace have an
 ## unlimited amount of ammo and do not need to expend Ammo Points」——会师后
-## 空降师的炮和 XXX 军的炮一样，退出弹药池：只要有补给就无限，没补给才回
-## 到库存弹（1.8a「OOS artillery that needs, and has, ammo fires normally」；
-## 不耗弹药的炮兵在断补时根本不能开火，见 core `ammo_can_fire`）。
+## 空降师的炮接上 XXX 线就等于接进了那个无限池：只要这一格真的能沿 XXX 线
+## 追溯，就不扣点；没接上（或断补）才回落到库存弹。
 func ammo_unlimited_for(state, uid: String) -> bool:
 	# 离图炮兵/未上场的单位可能不在 unit_state 里，一律按池子算。
 	if not state.unit_state.has(uid) or not state.unit_defs.has(uid):
@@ -1227,12 +1226,15 @@ func ammo_unlimited_for(state, uid: String) -> bool:
 	var d: Dictionary = state.unit_def(uid)
 	if d.get("ammo_required", false) != true:
 		return false
-	if not unit_in_supply(state, uid):
+	# 1.8a：断补标记还在时，不耗弹药的炮兵不能开火。
+	if bool(state.unit_state[uid].get("oos", false)):
 		return false
 	var hx := str(state.unit_state[uid].get("hex", ""))
 	if _is_airborne(d):
-		# 会师之前只能吃自家 DZ/LZ，仍按师属池子；会师（1.8）之后按有补给即无限。
-		return _linked_divisions.has(str(d.get("division", "")))
+		# 会师之前只能吃自家 DZ/LZ，仍按师属池子；会师（1.8）之后这一门炮
+		# 必须自己能沿 XXX 线追溯，才算连上无限池。
+		if not _linked_divisions.has(str(d.get("division", ""))):
+			return false
 	return hx != "" and _xxx_corps_map(state).has(hx)
 
 

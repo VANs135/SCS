@@ -84,13 +84,18 @@ func _run() -> void:
 		# 离开 XXX 线（阿纳姆桥北，XXX 线还没打通）仍按池子
 		s4.unit_state[art4]["hex"] = "A.48.22"
 		check("离开 XXX 线：池 0 不能开火", s4.ammo_can_fire(art4), false)
-		# 会师后只要「有补给」就无限：DZ 恢复（盟军夺回）即开火，不看 XXX 线本身
+		# 会师后「无限」来自 XXX 的无限池，前提是这一门炮真能沿 XXX 线追溯；
+		# 只在 DZ 补给圈里、没接上 XXX 线时仍旧扣师属池。
 		s4.set_control("A.48.22", "allied")
-		check("会师后有供给：池 0 也能开火（吃 DZ 补给）", s4.ammo_can_fire(art4), true)
+		check("会师但没接上 XXX 线：池 0 不能开火", s4.ammo_can_fire(art4), false)
+		s4.ammo["AMMO-1ABN"] = 2
+		s4.consume_ammo(art4)
+		check("会师但没接上 XXX 线：仍扣师属池", s4.ammo_points("AMMO-1ABN"), 1)
 		s4.set_control("A.48.22", "german")
 		# 会师标记撤销后，空降师炮兵的「无限」也随之失效
 		s4.unit_state[art4]["hex"] = on_line
 		s4.profile._linked_divisions.erase("1st British Airborne Division")
+		s4.ammo["AMMO-1ABN"] = 0
 		check("未会师：池 0 不能开火", s4.ammo_can_fire(art4), false)
 		s4.ammo["AMMO-1ABN"] = 4
 		s4.consume_ammo(art4)
