@@ -189,6 +189,10 @@ var choice_alt: Button
 var _cd: Dictionary = {}
 var _cplan: Dictionary = {}
 var _cstage := ""
+## 9.0b/9.0d：撤退折损等待玩家指定承担单位。
+var _retloss_pick: Dictionary = {}
+var _retloss_will_advance := false
+var _retloss_target := ""
 
 
 ## 结算流程阶段一开，结算卡就不能再吞点击：撤退/推进要点卡下面的格子。
@@ -5748,11 +5752,232 @@ func _update_loss_count(need: int) -> void:
 		choice_count.text = "%d/%d" % [taken, need]
 	if choice_note != null:
 		choice_note.text = ""
+	# 8.0c：除 8.0a 的首点、8.0b 的轮次限制外，剩余损失由拥有者自己派；
+	# 没派满不许确认，绝不能在 apply 时按强度顺序补派（8.0c 的“超出承受
+	# 能力的损失忽略”仍允许：要求数按全方实际可承受的总步数封顶）。
+	var required := mini(need, _loss_capacity())
+	if choice_ok != null:
+		choice_ok.disabled = taken < required
+
+
+## 该侧还能承受的损失总点数（用于 8.0c 超出承受能力忽略）。
+func _loss_capacity() -> int:
+	var cap := 0
+	for uid in _alive_ids(_side_ids()):
+		cap += maxi(0, _unit_hp(str(uid)))
+	return cap
 
 
 func _unit_hp(uid: String) -> int:
 	var steps := state.unit_steps(uid)
 	return steps - 1 if bool(state.unit_state[uid].get("step_loss", false)) else steps
+
+
+## 9.0b/9.0d：撤退折损不是战损（没有 8.0b 的轮次限制），但 8.0a 的首点
+## 仍落在该方最强单位上；其余由拥有者在窗口里逐个指派。
+func _open_retreat_loss() -> void:
+	if state.retreat_loss_pending.is_empty():
+		_finish_retreat_loss()
+		return
+	var e: Dictionary = state.retreat_loss_pending[0]
+	var ids: Array = _alive_ids(e.get("ids", []))
+	var kind := str(e.get("kind", "defense"))
+	var need := mini(int(e.get("count", 0)), _retloss_capacity(ids))
+	_set_cstage("retloss")
+	choice_card.visible = true
+	_place_choice_card()
+	choice_title.text = "指派撤退折损"
+	choice_sub.visible = true
+	choice_sub.text = "9.0b/9.0d：退不动或进入 EZOC 的每一格由拥有者指定承担单位"
+	choice_note.visible = true
+	choice_note.text = "%s：每格 1 点，先由最强单位承担首点" % (
+		"守方" if kind == "defense" else "攻方")
+	_clear_list()
+	_retloss_fill_groups(ids, kind)
+	choice_alt.visible = false
+	choice_ok.text = "确认"
+	choice_ok.disabled = false
+	_update_retloss_count(need)
+
+
+func _retloss_fill_groups(ids: Array, _kind: String) -> void:
+	var order: Array = []
+	var by_hex := {}
+	for uid in ids:
+		var hx := str(state.unit_state[str(uid)]["hex"])
+		if not by_hex.has(hx):
+			by_hex[hx] = []
+			order.append(hx)
+		by_hex[hx].append(str(uid))
+	var letters := "ABCDEFGH"
+	for i in order.size():
+		var label := str(letters[i]) if i < letters.length() else str(i + 1)
+		_retloss_group_row(label, by_hex[order[i]])
+	_place_choice_card()
+
+
+func _retloss_group_row(letter: String, uids: Array) -> void:
+	var row_box := PanelContainer.new()
+	var rs := _style(Color(0.09, 0.11, 0.14, 0.95), Color(0.20, 0.26, 0.33, 1.0), 5)
+	rs.content_margin_left = 4
+	rs.content_margin_right = 4
+	rs.content_margin_top = 2
+	rs.content_margin_bottom = 2
+	row_box.add_theme_stylebox_override("panel", rs)
+	choice_list.add_child(row_box)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 5)
+	row_box.add_child(row)
+	var bar := ColorRect.new()
+	bar.color = Color(0.878, 0.698, 0.353)
+	bar.custom_minimum_size = Vector2(2, 0)
+	row.add_child(bar)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 2)
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(col)
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 4)
+	col.add_child(head)
+	head.add_child(_label(letter, 9, Color(0.62, 0.66, 0.72)))
+	var gap := Control.new()
+	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	head.add_child(gap)
+	var taken := 0
+	var cap := 0
+	for uid in uids:
+		taken += int(_retloss_pick.get(uid, 0))
+		cap += maxi(1, _unit_hp(str(uid)))
+	head.add_child(_label("%d/%d" % [taken, cap], 8, Color(0.95, 0.78, 0.40)))
+	var cells := HBoxContainer.new()
+	cells.add_theme_constant_override("separation", 2)
+	col.add_child(cells)
+	for uid in uids:
+		cells.add_child(_retloss_cell(str(uid)))
+
+
+func _retloss_cell(uid: String) -> VBoxContainer:
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 1)
+	var b := PanelContainer.new()
+	b.custom_minimum_size = Vector2(44, 44)
+	var taken := int(_retloss_pick.get(uid, 0))
+	var bs := _style(Color(0.04, 0.06, 0.08, 0.98),
+		Color(0.95, 0.72, 0.36) if taken > 0 else Color(0.145, 0.20, 0.26), 3)
+	bs.content_margin_left = 1
+	bs.content_margin_right = 1
+	bs.content_margin_top = 1
+	bs.content_margin_bottom = 1
+	b.add_theme_stylebox_override("panel", bs)
+	b.mouse_filter = Control.MOUSE_FILTER_STOP
+	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	b.tooltip_text = state.unit_name(uid)
+	b.gui_input.connect(func(e):
+		if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT and e.pressed:
+			_retloss_add(uid))
+	v.add_child(b)
+	var tex: Texture2D = panel._counter_texture(uid) if panel != null else null
+	if tex != null:
+		var pic := TextureRect.new()
+		pic.texture = tex
+		pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.add_child(pic)
+	else:
+		var badge := Label.new()
+		badge.text = "%d-%d" % [state.printed_attack(uid), state.printed_defense(uid)]
+		badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		badge.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		badge.add_theme_font_size_override("font_size", 8)
+		badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.add_child(badge)
+	var pips := HBoxContainer.new()
+	pips.add_theme_constant_override("separation", 1)
+	for k in maxi(1, _unit_hp(uid)):
+		var pip := ColorRect.new()
+		pip.custom_minimum_size = Vector2(4, 3)
+		pip.color = Color(0.78, 0.26, 0.18) if k < taken else Color(0.22, 0.27, 0.33)
+		pips.add_child(pip)
+	v.add_child(pips)
+	return v
+
+
+func _retloss_capacity(ids: Array) -> int:
+	var cap := 0
+	for uid in ids:
+		cap += maxi(0, _unit_hp(str(uid)))
+	return cap
+
+
+func _retloss_add(uid: String) -> void:
+	if state.retreat_loss_pending.is_empty():
+		return
+	var e: Dictionary = state.retreat_loss_pending[0]
+	var ids: Array = _alive_ids(e.get("ids", []))
+	var kind := str(e.get("kind", "defense"))
+	var prefix := "atk" if kind == "attack" else "def"
+	var need := mini(int(e.get("count", 0)), _retloss_capacity(ids))
+	var total := 0
+	for v in _retloss_pick.values():
+		total += int(v)
+	if total >= need:
+		return
+	if total == 0:
+		# 8.0a：首点固定给该方最强单位（并列最强时玩家自己挑）。
+		var best := -INF
+		for x in ids:
+			best = maxf(best, _loss_value(str(x), prefix))
+		if _loss_value(uid, prefix) < best:
+			_toast("8.0a：首点须由最强单位承担")
+			return
+	_retloss_pick[uid] = int(_retloss_pick.get(uid, 0)) + 1
+	_open_retreat_loss()
+
+
+func _update_retloss_count(need: int) -> void:
+	var total := 0
+	for v in _retloss_pick.values():
+		total += int(v)
+	if choice_count != null:
+		choice_count.text = "%d/%d" % [total, need]
+	if choice_ok != null:
+		choice_ok.disabled = total < need
+
+
+func _commit_retloss() -> void:
+	if state.retreat_loss_pending.is_empty():
+		_finish_retreat_loss()
+		return
+	var e: Dictionary = state.retreat_loss_pending[0]
+	var ids: Array = _alive_ids(e.get("ids", []))
+	var need := mini(int(e.get("count", 0)), _retloss_capacity(ids))
+	var total := 0
+	var order: Array = []
+	for uid in _retloss_pick:
+		for i in int(_retloss_pick[uid]):
+			order.append(uid)
+			total += 1
+	if total < need:
+		_toast("还有 %d 点撤退折损未指派" % (need - total))
+		return
+	state.apply_retreat_loss(order)
+	_retloss_pick = {}
+	if state.retreat_loss_pending.is_empty():
+		_finish_retreat_loss()
+	else:
+		_open_retreat_loss()
+
+
+func _finish_retreat_loss() -> void:
+	_retloss_pick = {}
+	_set_cstage("")
+	if _retloss_will_advance and state.hex_units(_retloss_target).is_empty():
+		_open_advance()
+	else:
+		_close_choice()
+		_after_choice()
 
 
 ## 损失派完还活着的单位：全灭就没得撤，直接结束这一侧。
@@ -5792,6 +6017,8 @@ func _assign_loss(uid: String) -> void:
 
 
 func _choice_secondary() -> void:
+	if _cstage == "retloss":
+		return
 	if _cstage == "steploss":
 		_commit_steploss("")
 		return
@@ -5822,6 +6049,9 @@ func _choice_secondary() -> void:
 
 
 func _choice_primary() -> void:
+	if _cstage == "retloss":
+		_commit_retloss()
+		return
 	if _cstage == "steploss":
 		if _sl_pick != "":
 			_commit_steploss(_sl_pick)
@@ -5833,6 +6063,14 @@ func _choice_primary() -> void:
 		_commit_assign()
 		return
 	if _cstage == "loss":
+		var need_loss := mini(int(_cd.get("%s_loss" % _cprefix, 0))
+			+ int(_cconv.get(_cprefix, 0)), _loss_capacity())
+		var taken_loss := 0
+		for v in _closs[_cprefix].values():
+			taken_loss += int(v)
+		if taken_loss < need_loss:
+			_toast("还有 %d 点损失未指派" % (need_loss - taken_loss))
+			return
 		var units: Array = []
 		var taken: Dictionary = _closs[_cprefix]
 		for uid in taken:
@@ -6155,7 +6393,7 @@ func _open_retreat(steps: int) -> void:
 	_csel = []
 	var ids := _side_ids()
 	var target := str(_cd["target"])
-	var dests := state.retreat_destinations(ids, target, steps)
+	var dests := state.retreat_reachable(ids, target, steps)
 	if dests.is_empty():
 		# 9.0b：退不动，每格改成一点损失。
 		_cplan["%s_steps" % _cprefix] = 0
@@ -6190,14 +6428,14 @@ func _refresh_retreat() -> void:
 				continue
 			if fallback == "":
 				fallback = suid
-			if not state.retreat_destinations([suid], target, _csteps).is_empty():
+			if not state.retreat_reachable([suid], target, _csteps).is_empty():
 				_csel = [suid]
 				break
 		if _csel.is_empty() and fallback != "":
 			_csel = [fallback]
 	var hl: Array = []
 	if _csel.size() == 1 and state.is_alive(str(_csel[0])):
-		hl = state.retreat_destinations([str(_csel[0])], target, _csteps)
+		hl = state.retreat_reachable([str(_csel[0])], target, _csteps)
 	board.choice_hexes = hl
 	board.queue_redraw()
 	_clear_list()
@@ -6244,7 +6482,7 @@ func _retreat_missing() -> Array:
 		var suid := str(uid)
 		if str(_cdests[_cprefix].get(suid, "")) != "":
 			continue
-		if state.retreat_destinations([suid], target, _csteps).is_empty():
+		if state.retreat_reachable([suid], target, _csteps).is_empty():
 			continue
 		out.append(suid)
 	return out
@@ -6621,7 +6859,15 @@ func _commit_choice() -> void:
 	var will_advance := not bool(_cd.get("overrun", false)) and atk_steps == 0
 	if attacker_human:
 		_cplan["skip_advance"] = true
+		# 9.0b/9.0d：人类玩家的撤退折损必须在窗口里指派，内核不许自动补派。
+		_cplan["retreat_loss_choice"] = true
 	state.apply_combat(_cd, _cplan)
+	if not state.retreat_loss_pending.is_empty():
+		_retloss_pick = {}
+		_retloss_will_advance = will_advance and state.hex_units(target).is_empty()
+		_retloss_target = target
+		_open_retreat_loss()
+		return
 	board.choice_hexes.clear()
 	board.advance_hexes.clear()
 	board.queue_redraw()

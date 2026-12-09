@@ -290,6 +290,18 @@ func _run() -> void:
 		app._assign_loss(str(pair[1]))
 		check("a tied strongest unit may take the first hit",
 			int(app._closs["atk"].get(str(pair[1]), 0)), 1)
+		# 8.0c：两点损失只派一点时不能确认，禁止 apply 阶段自动补派。
+		app._cd = {"ok": true, "target": target, "atk_loss": 2, "atk_retreat": 0,
+			"def_loss": 0, "def_retreat": 0, "attacker_ids": pair, "defender_ids": []}
+		app._closs = {"def": {}, "atk": {str(pair[1]): 1}}
+		app._cconv = {"def": 0, "atk": 0}
+		app._cprefix = "atk"
+		app._open_loss()
+		check("loss confirm is disabled until every point is assigned",
+			app.choice_ok.disabled, true)
+		app._choice_primary()
+		check("loss window stays open while a point is unassigned",
+			app._cstage, "loss")
 
 	# 执行：不撤退、不推进的空计划也能跑通。
 	if not (app._csidx >= app._csides.size() and not app.choice_card.visible):

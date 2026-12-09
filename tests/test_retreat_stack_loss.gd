@@ -200,5 +200,42 @@ func _run() -> void:
 	check("8.0c 第二点按拥有者指定", s3.is_step_lost(weak) or not s3.is_alive(weak), true)
 	check("8.0b 还有单位没吃损失时不会给第二点之外的单位", s3.is_step_lost(middle) or not s3.is_alive(middle), false)
 
+	# ---------- D：人类玩家撤退折损不能由内核自动补派，先挂起再按指定落账 ----------
+	var s4 = GameState.new()
+	s4.load_work("it-never-snows", "5.3")
+	var allied4: Array = []
+	var german4: Array = []
+	for uid in s4.unit_state:
+		if not s4.is_alive(uid) or s4.unit_steps(uid) < 2:
+			continue
+		if s4.unit_side(uid) == "allied":
+			allied4.append(uid)
+		elif s4.unit_side(uid) == "german":
+			german4.append(uid)
+	var hx_d := hx_c
+	var nb_d: Array = []
+	for nb in HexGrid.neighbors(hx_d):
+		if s4.hexes.has(str(nb)):
+			nb_d.append(str(nb))
+	var ids_d := _setup(s4, hx_d, allied4, german4, nb_d)
+	var weak_d := str(ids_d[0])
+	var strongest_d := str(ids_d[0])
+	for uid in ids_d:
+		if s4.printed_defense(str(uid)) < s4.printed_defense(weak_d):
+			weak_d = str(uid)
+		if s4.printed_defense(str(uid)) > s4.printed_defense(strongest_d):
+			strongest_d = str(uid)
+	s4._retreat_group_to(ids_d, hx_d, 2, "defense", {}, [], true)
+	check("9.0b 人类玩家折损先挂起，不自动落账", s4.retreat_loss_pending.size(), 1)
+	var pending_count := int(s4.retreat_loss_pending[0].get("count", 0)) if not s4.retreat_loss_pending.is_empty() else 0
+	check("9.0b 挂起的是 2 点整堆折损", pending_count, 2)
+	check("9.0b 挂起时还没有单位吃损失",
+		s4.is_step_lost(weak_d) or s4.is_step_lost(strongest_d), false)
+	if not s4.retreat_loss_pending.is_empty():
+		s4.apply_retreat_loss([weak_d])
+	check("8.0a 指定后首点仍归最强单位", s4.is_step_lost(strongest_d) or not s4.is_alive(strongest_d), true)
+	check("9.0b 指定后第二点归玩家选的弱单位", s4.is_step_lost(weak_d) or not s4.is_alive(weak_d), true)
+	check("9.0b 指定后挂起清空", s4.retreat_loss_pending.size(), 0)
+
 	print("RETREAT STACK LOSS  ", "PASS" if fails == 0 else "FAIL", "  fails=", fails)
 	quit(0 if fails == 0 else 1)

@@ -385,6 +385,12 @@ func artillery_cap(_side: String, _weather: String, _roll: int) -> int:
 	return 0
 
 
+## 通规 7.2e/10.0：印刷攻击力为 0 的参战单位可以随推进；只有作品专规
+## 明写“炮兵不随推进”时才排除。缺省不排除，避免把 INS 的限制套到所有作品。
+func advance_excludes_artillery() -> bool:
+	return false
+
+
 func artillery_cap_roll_needed(_side: String, _weather: String) -> bool:
 	return false
 

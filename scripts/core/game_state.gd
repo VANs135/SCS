@@ -94,6 +94,8 @@ var ferry_crossings: Dictionary = {}  # side -> count this turn
 ## SCS 4.0a：超堆叠要消灭哪几个由拥有者自选。没有拿到选择时只登记待选，
 ## 不按堆叠顺序替玩家消灭；阶段推进也停在这里，等拥有者决定。
 var overstack_pending: Array = []    # {side, hex, ids, excess, context}
+## 9.0b/9.0d：界面还没指定承担单位的撤退折损 {ids, count, kind, side}。
+var retreat_loss_pending: Array = []
 ## 出图格：剧本用 `exit.hexes`（地图既有格，进入即出图）或 `exit.northEdge`
 ## （在北缘外沿补一排虚拟格）声明。进入这些格不落子，直接把单位记进出图账。
 var exit_hexes: Dictionary = {}      # hex id -> true
@@ -511,6 +513,7 @@ func _capture_state() -> Dictionary:
 		"pontoon_ready": pontoon_ready,
 		"engineer_works": engineer_works.duplicate(true),
 		"overstack_pending": overstack_pending.duplicate(true),
+		"retreat_loss_pending": retreat_loss_pending.duplicate(true),
 		"exit_log": exit_log.duplicate(true),
 		"exit_steps": exit_steps.duplicate(),
 		"vp_ledger": vp_ledger.duplicate(true),
@@ -554,6 +557,7 @@ func _restore_state(snap: Dictionary) -> void:
 	pontoon_ready = bool(snap.get("pontoon_ready", pontoon_ready))
 	engineer_works = (snap.get("engineer_works", engineer_works) as Array).duplicate(true)
 	overstack_pending = (snap.get("overstack_pending", overstack_pending) as Array).duplicate(true)
+	retreat_loss_pending = (snap.get("retreat_loss_pending", retreat_loss_pending) as Array).duplicate(true)
 	exit_log = (snap.get("exit_log", exit_log) as Array).duplicate(true)
 	exit_steps = (snap.get("exit_steps", exit_steps) as Dictionary).duplicate()
 	vp_ledger = (snap.get("vp_ledger", vp_ledger) as Dictionary).duplicate(true)
@@ -701,6 +705,7 @@ func _reset_to_scenario() -> void:
 	defended_hexes.clear()
 	# 4.0a 的待选属于上一本剧本的运行态：不跟着新剧本走，否则 end_phase 会被旧待选闸住。
 	overstack_pending.clear()
+	retreat_loss_pending.clear()
 	# 动态胜利记账和增援日志跟剧本走，不能跨剧本残留。
 	vp_ledger.clear()
 	reinforcement_log.clear()
@@ -3946,6 +3951,9 @@ func apply_combat(d: Dictionary, plan: Dictionary = {}) -> void:
 	_apply_side_result(d, attacker_ids, "attack", "atk", plan)
 	if bool(plan.get("skip_advance", false)):
 		return
+	if not retreat_loss_pending.is_empty():
+		# 9.0b/9.0d：折损还没由拥有者派完，推进必须等折损落账后再做。
+		return
 	if not bool(d.get("overrun", false)) and int(d.get("atk_steps_used", 0)) == 0 \
 			and hex_units(target_hx).is_empty():
 		var adv: Array = plan.get("advance_units", attacker_ids)
@@ -3966,7 +3974,8 @@ func _apply_side_result(d: Dictionary, ids: Array, kind: String, prefix: String,
 	if steps > 0:
 		# 8.0c：玩家在战果窗里指定的承担者同样优先承担撤退折损（退不动/进 EZOC）。
 		var pref: Array = plan.get("%s_retreat_loss_units" % prefix, chosen)
-		_retreat_group_to(ids, str(d.get("target", "")), steps, kind, dests, pref)
+		_retreat_group_to(ids, str(d.get("target", "")), steps, kind, dests, pref,
+			bool(plan.get("retreat_loss_choice", false)))
 	d["%s_steps_used" % prefix] = steps
 
 
@@ -4179,9 +4188,12 @@ func retreat_group(ids: Array, from_hx: String, steps: int, kind: String = "defe
 ## 9.0e/9.1a：撤退路径由拥有者选；dests 是 {uid: 落点}，缺省自动选点。
 ## preferred_loss_units 是 8.0c 允许的「拥有者指定承担者」：先按这个顺序各吃一步，
 ## 不够再按 8.0a/8.0b 自动补（最强先损、全员各一步后才第二步）。
+## 9.0b/9.0d：撤退折损由拥有者指定承担单位。`defer_loss` 为真且调用方
+## 没给 `preferred_loss_units` 时，不在这里自动按强度补派，而是登记
+## `retreat_loss_pending`，交给界面选完再落账。
 func _retreat_group_to(ids: Array, from_hx: String, steps: int, kind: String,
-		dests: Dictionary, preferred_loss_units: Array = []) -> void:
-	var hits := {"ezoc": {}, "blocked": {}, "blocked_at": {}}
+		dests: Dictionary, preferred_loss_units: Array = [], defer_loss: bool = false) -> void:
+	var hits := {"ezoc": {}, "blocked": {}, "blocked_at": {}, "short_at": {}}
 	for uid in ids:
 		if is_alive(uid):
 			_retreat_one(uid, from_hx, steps, hits, str(dests.get(uid, "")))
@@ -4194,20 +4206,50 @@ func _retreat_group_to(ids: Array, from_hx: String, steps: int, kind: String,
 	var blocked := 0
 	for hx in hits.get("blocked_at", {}):
 		blocked += int(hits["blocked_at"][hx])
-	var losses := int(hits["ezoc"].size()) * per_zoc + blocked * per_blocked
+	var short := 0
+	for hx in hits.get("short_at", {}):
+		short += int(hits["short_at"][hx])
+	var losses := int(hits["ezoc"].size()) * per_zoc + (blocked + short) * per_blocked
 	if losses > 0:
+		if defer_loss:
+			retreat_loss_pending.append({
+				"ids": ids.duplicate(),
+				"count": losses,
+				"kind": kind,
+				"side": unit_side(ids[0]) if not ids.is_empty() else "",
+			})
+			_log("%s 撤退折损 %d 点，等待拥有者指定承担单位" % [
+				side_name(unit_side(ids[0])), losses])
+			return
 		if preferred_loss_units.is_empty():
 			apply_loss(ids, losses, kind)
 		else:
 			_loss_on(ids, losses, kind, preferred_loss_units)
-		_log("%s 撤退折损 %d 点（进 EZOC %d 格、退不动 %d 格）" % [
+		_log("%s 撤退折损 %d 点（进 EZOC %d 格、退不动 %d 格、未走满 %d 格）" % [
 			side_name(unit_side(ids[0])), losses,
-			int(hits["ezoc"].size()), blocked])
+			int(hits["ezoc"].size()), blocked, short])
 	# 4.0a: a hex that becomes overstacked by retreating units is not destroyed on
 	# the spot - the work decides (Rostov DG now, INS 1.5 DG after retreat).
 	var side := unit_side(ids[0]) if not ids.is_empty() else ""
 	if side != "":
 		apply_overstack(side, "retreat")
+
+
+## 9.0b/9.0d：界面选好承担单位后落账。order 可重复同一单位（多吃一点），
+## 但 8.0a 的首点仍由 _loss_on 压在该方最强单位上。
+func apply_retreat_loss(order: Array) -> void:
+	if retreat_loss_pending.is_empty():
+		return
+	var e: Dictionary = retreat_loss_pending[0]
+	var ids: Array = (e.get("ids", []) as Array)
+	var count := int(e.get("count", 0))
+	if count <= 0 or ids.is_empty():
+		retreat_loss_pending.remove_at(0)
+		return
+	_loss_on(ids, count, str(e.get("kind", "defense")), order)
+	_log("%s 撤退折损 %d 点已由拥有者指定承担" % [
+		side_name(str(e.get("side", ""))), count])
+	retreat_loss_pending.remove_at(0)
 
 
 ## 某单位下一步可撤入的格（9.0b：移动可进入；9.1b：离原始格更远）。
@@ -4268,6 +4310,40 @@ func retreat_destinations(ids: Array, from_hx: String, steps: int) -> Array:
 				nxt[nb] = true
 		frontier = nxt
 	var out: Array = frontier.keys()
+	# 9.1c：如有可能必须靠近一个补给源；若存在比出发格更近的落点，
+	# 就把远离补给源的落点剔掉（9.1d 仍允许为避 EZOC 违背，见评分）。
+	var origin_supply := _supply_dist(side, from_hx)
+	if origin_supply > 0:
+		var closer: Array = []
+		for hx in out:
+			if _supply_dist(side, str(hx)) < origin_supply:
+				closer.append(hx)
+		# 9.1d：若靠近补给源只能进 EZOC，保留不靠近但避开 EZOC 的选择。
+		var closer_safe: Array = []
+		for hx in closer:
+			if not is_enemy_zoc(str(hx), side):
+				closer_safe.append(hx)
+		if not closer_safe.is_empty():
+			out = closer_safe
+		elif not closer.is_empty():
+			out = closer
+	return out
+
+
+## 9.1a/9.0b：撤退单位走不满全部格数时，也必须由玩家选择实际停下的格；
+## 返回 1..max_steps 步内所有合法中途落点（含走满的落点）。
+func retreat_reachable(ids: Array, from_hx: String, max_steps: int) -> Array:
+	if max_steps <= 0:
+		return []
+	var out: Array = []
+	var seen := {}
+	for k in range(1, max_steps + 1):
+		for hx in retreat_destinations(ids, from_hx, k):
+			var shx := str(hx)
+			if seen.has(shx):
+				continue
+			seen[shx] = true
+			out.append(shx)
 	return out
 
 
@@ -4374,6 +4450,20 @@ func _retreat_one(uid: String, from_hx: String, steps: int, hits = null, dest: S
 					return
 			else:
 				hits["ezoc"][cur] = true
+		# 9.1a：玩家选中的中途落点就是停止点；剩余撤退格数按 9.0b 折算。
+		if dest != "" and cur == dest:
+			var short_lack := steps - i - 1
+			if short_lack > 0:
+				if hits == null:
+					var short_per := series.retreat_loss_per_unfinished_hex() if series != null else 1
+					apply_loss([uid], short_lack * short_per, "defense")
+					if not is_alive(uid):
+						return
+				else:
+					if not hits.has("short_at"):
+						hits["short_at"] = {}
+					hits["short_at"][cur] = maxi(int(hits["short_at"].get(cur, 0)), short_lack)
+			break
 	_log("%s 撤退到 %s" % [unit_name(uid), cur])
 	# 2.2：被迫退到 XXX Corps 边界之外不受罚，但要记下来（须下一移动阶段回界内）。
 	if profile != null:
@@ -4387,9 +4477,9 @@ func advance_after_combat(target_hx: String, attacker_ids: Array, retreat_steps:
 	for uid in attacker_ids:
 		if not is_alive(uid):
 			continue
-		# 炮兵攻击力为 0，不参与战斗，也不随推进（INS 专规：artillery cannot
-		# tag along in attacks or advance after combat）。
-		if is_artillery(uid):
+		# 7.2e/10.0：0 攻击力单位可参战、可随推进。只有作品专规声明排除
+		# 炮兵时才跳过（INS：artillery cannot tag along in attacks/advance）。
+		if is_artillery(uid) and profile != null and profile.advance_excludes_artillery():
 			continue
 		if HexGridScript.distance(str(unit_state[uid]["hex"]), target_hx) == 1:
 			# 2.3：解放后的装甲营进击也不得离开本师空降单位 10 格。
