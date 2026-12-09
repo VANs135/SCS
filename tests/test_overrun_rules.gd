@@ -102,8 +102,8 @@ func _init() -> void:
 		check("an empty pick never advances", s2.hex_units(hole_b).is_empty(), true)
 	else:
 		print("SKIP no two axis counters with holes")
-	# 7.2e/10.0：印刷攻击力为 0 的单位可以随推进。罗斯托夫没有专规排除炮兵，
-	# 所以炮兵也应进入；只有 INS 的 profile 额外声明“炮兵不随推进”。
+	# 7.2e：炮兵没有印刷攻击力，不能参战，也就不能随推进；这条通规对
+	# 罗斯托夫和 INS 同样成立，不需要按作品另设开关。
 	if first != "":
 		var arty := ""
 		for uid in s2.unit_state:
@@ -120,8 +120,8 @@ func _init() -> void:
 			s2.unit_state[arty]["hex"] = stay2
 			s2.invalidate_zoc()
 			s2.advance_after_combat(hole_c, [arty])
-			check("Rostov artillery advances under 7.2e/10.0", s2.unit_state[arty]["hex"], hole_c)
-			check("artillery pick fills the hole", s2.hex_units(hole_c).is_empty(), false)
+			check("artillery never advances", s2.unit_state[arty]["hex"], stay2)
+			check("artillery pick leaves the hole empty", s2.hex_units(hole_c).is_empty(), true)
 		else:
 			print("SKIP no artillery / hole for advance test")
 	# SCS 6.0b：目标格只有一个单位时只出一个攻击单位；目标格本身就是堆叠时

@@ -2220,11 +2220,6 @@ func artillery_cap(_side: String, _weather_name: String, _roll: int) -> int:
 	return 999
 
 
-func advance_excludes_artillery() -> bool:
-	# INS 专规：炮兵不参战，也不随推进。
-	return true
-
-
 func overrun_requires_exploit() -> bool:
 	return rules.overrun_requires_exploit() if rules != null else true
 

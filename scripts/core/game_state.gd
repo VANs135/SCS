@@ -4492,9 +4492,9 @@ func advance_after_combat(target_hx: String, attacker_ids: Array, retreat_steps:
 	for uid in attacker_ids:
 		if not is_alive(uid):
 			continue
-		# 7.2e/10.0：0 攻击力单位可参战、可随推进。只有作品专规声明排除
-		# 炮兵时才跳过（INS：artillery cannot tag along in attacks/advance）。
-		if is_artillery(uid) and profile != null and profile.advance_excludes_artillery():
+		# 7.2e：炮兵没有印刷攻击力，不能参战，也就没有“随推进”的资格。
+		# 这是通规对所有作品一致的结论，不需要按作品另设开关。
+		if is_artillery(uid):
 			continue
 		if HexGridScript.distance(str(unit_state[uid]["hex"]), target_hx) == 1:
 			# 2.3：解放后的装甲营进击也不得离开本师空降单位 10 格。
