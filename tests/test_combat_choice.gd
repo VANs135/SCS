@@ -25,6 +25,21 @@ func _run() -> void:
 	for i in 8:
 		await process_frame
 	var st = app.state
+	check("settings menu has two items", app.menu_popup.get_item_count(), 2)
+	check("settings menu item 0 is download", app.menu_popup.get_item_text(0), "下载记录")
+	check("settings menu item 1 is main menu", app.menu_popup.get_item_text(1), "回主菜单")
+	check("log export has a header", app._log_export_text().contains("SCS 战报日志"), true)
+	check("log export filename ends in .log", app._log_filename().ends_with(".log"), true)
+	var export_path := "user://scs_log_export_test.log"
+	app._write_log_file(export_path)
+	var export_file := FileAccess.open(export_path, FileAccess.READ)
+	check("download writes a log file", export_file != null, true)
+	if export_file != null:
+		var exported := export_file.get_as_text()
+		export_file.close()
+		check("exported log keeps the header", exported.contains("SCS 战报日志"), true)
+		check("exported log keeps turn markers", exported.contains("回合开始"), true)
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(export_path))
 	var target := ""
 	var attackers: Array = []
 	for uid in st.unit_state:

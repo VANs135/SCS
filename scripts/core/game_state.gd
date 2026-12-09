@@ -74,6 +74,8 @@ var control: Dictionary = {}          # hex -> side
 var entered: Dictionary = {}          # side -> {hex: true}
 var eliminated: Array = []            # {side, id, name, class, steps, artillery, recon}
 var log_lines: Array[String] = []
+## 完整日志：界面只保留最近 200 行，下载记录时要拿到整局全过程。
+var all_log_lines: Array[String] = []
 var notice: String = ""              # one-shot UI note (cleared after the app shows it)
 var _nb_list: Dictionary = {}        # hex -> [6 neighbours] (built once per map)
 var _dir_of: Dictionary = {}          # hex -> {neighbour: direction}
@@ -686,6 +688,7 @@ func _reset_to_scenario() -> void:
 		entered[side] = {}
 	eliminated.clear()
 	log_lines.clear()
+	all_log_lines.clear()
 	undo_stack.clear()
 	unit_state.clear()
 	if barrage == null:
@@ -2361,6 +2364,8 @@ func _place_unit(uid: String, hx: String, step_loss: bool) -> void:
 
 
 func _begin_turn() -> void:
+	_log("========== 第 %d 回合开始 · %s先手 · 天气 %s ==========" % [
+		turn, side_name(active_side), weather_name()])
 	phase = first_phase(active_side)
 	if barrage == null:
 		barrage = BarrageSystemScript.new()
@@ -5311,11 +5316,13 @@ func _bridge_end_has_road(hx: String) -> bool:
 
 # ---------------------------------------------------------------- log
 func _log(s: String) -> void:
-	log_lines.append("T%d %s" % [turn, s])
+	var line := "T%d %s" % [turn, s]
+	log_lines.append(line)
+	all_log_lines.append(line)
 	if log_lines.size() > 200:
 		log_lines.pop_front()
 
 
-func log_text() -> String:
-	return "\n".join(log_lines)
+func log_text(full: bool = false) -> String:
+	return "\n".join(all_log_lines if full else log_lines)
 

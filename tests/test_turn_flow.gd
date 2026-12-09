@@ -166,6 +166,10 @@ func _run() -> void:
 		seen.has("soviet/supply") and seen.has("axis/cleanup"), true)
 	check("all four turns are played", [turns_seen.has(11), turns_seen.has(14)], [true, true])
 	check("the scenario ends with a verdict", game.vp_summary().begins_with("VP"), true)
+	check("turn start is in the full log", game.log_text(true).contains("第 11 回合开始"), true)
+	check("last turn start is in the full log", game.log_text(true).contains("第 14 回合开始"), true)
+	check("full log outlives the 200-line display",
+		game.all_log_lines.size() >= game.log_lines.size(), true)
 
 	print("ALL TURN-FLOW TESTS PASS" if fails == 0 else "%d FAILURES" % fails)
 	quit()

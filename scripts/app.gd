@@ -37,6 +37,8 @@ signal exit_to_menu
 
 var top_bar: PanelContainer
 var menu_chip: PanelContainer
+var menu_popup: PopupMenu
+var log_dialog: FileDialog
 var tool_bar: PanelContainer
 var weather_chip: PanelContainer
 var weather_label: Label
@@ -706,8 +708,104 @@ func _build_menu_chip() -> void:
 	b.flat = true
 	b.add_theme_font_size_override("font_size", 15)
 	b.add_theme_color_override("font_color", Color(0.93, 0.89, 0.82))
-	b.pressed.connect(func(): exit_to_menu.emit())
+	b.tooltip_text = "设置：下载记录 / 回主菜单"
+	b.pressed.connect(_open_menu)
 	menu_chip.add_child(b)
+
+	# 右上角设置菜单：不再点一下就直接退出，先给玩家“下载记录 / 回主菜单”两个选择。
+	menu_popup = PopupMenu.new()
+	menu_popup.name = "设置菜单"
+	menu_popup.add_item("下载记录", 0)
+	menu_popup.add_item("回主菜单", 1)
+	menu_popup.add_theme_font_size_override("font_size", 10)
+	menu_popup.add_theme_color_override("font_color", Color(0.93, 0.89, 0.82))
+	menu_popup.add_theme_color_override("font_hover_color", Color(1.0, 0.96, 0.88))
+	menu_popup.add_theme_stylebox_override("panel", _top_style())
+	menu_popup.id_pressed.connect(_on_menu_id)
+	add_child(menu_popup)
+
+
+func _open_menu() -> void:
+	if menu_popup == null:
+		return
+	menu_popup.min_size = Vector2i(136, 0)
+	menu_popup.reset_size()
+	var r := menu_chip.get_global_rect()
+	var sz := menu_popup.size
+	menu_popup.position = Vector2i(int(r.end.x - sz.x), int(r.end.y + 4))
+	menu_popup.popup()
+
+
+func _on_menu_id(id: int) -> void:
+	if id == 0:
+		_open_log_download()
+	elif id == 1:
+		exit_to_menu.emit()
+
+
+func _open_log_download() -> void:
+	if state == null:
+		_toast("还没有可导出的对局")
+		return
+	var dlg := _ensure_log_dialog()
+	var downloads := OS.get_system_dir(OS.SYSTEM_DIR_DOWNLOADS)
+	if downloads != "":
+		dlg.current_dir = downloads
+	dlg.current_file = _log_filename()
+	dlg.popup_centered_ratio(0.62)
+
+
+func _ensure_log_dialog() -> FileDialog:
+	if log_dialog != null:
+		return log_dialog
+	log_dialog = FileDialog.new()
+	log_dialog.name = "日志下载"
+	log_dialog.title = "下载记录"
+	log_dialog.file_mode = FileDialog.FILE_MODE_SAVE_FILE
+	log_dialog.access = FileDialog.ACCESS_FILESYSTEM
+	log_dialog.filters = PackedStringArray(["*.log", "*.txt"])
+	log_dialog.file_selected.connect(_write_log_file)
+	add_child(log_dialog)
+	return log_dialog
+
+
+func _log_filename() -> String:
+	var stamp := Time.get_datetime_string_from_system(false, true)
+	stamp = stamp.replace(":", "-").replace("T", "_")
+	var clean_work := work_id.replace("/", "_").replace("\\", "_")
+	if clean_work == "":
+		clean_work = "scs"
+	var turn_no := int(state.turn) if state != null else 0
+	return "SCS_%s_T%d_%s.log" % [clean_work, turn_no, stamp]
+
+
+func _log_export_text() -> String:
+	if state == null:
+		return "SCS 战报日志\n（还没有对局）"
+	var title := str(state.scenario.get("nameZh", ""))
+	if title == "":
+		title = str(state.scenario.get("name", ""))
+	var lines: Array[String] = [
+		"SCS 战报日志",
+		"作品：%s" % work_id,
+		"剧本：%s" % title,
+		"导出：第 %d 回合 · %s · %s" % [state.turn, state.side_name(state.active_side),
+			state.phase_name()],
+		"时间：%s" % Time.get_datetime_string_from_system(false, true),
+		"",
+	]
+	lines.append(state.log_text(true))
+	return "\n".join(lines)
+
+
+func _write_log_file(path: String) -> void:
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	if f == null:
+		_toast("日志保存失败：%s" % error_string(FileAccess.get_open_error()))
+		return
+	f.store_string(_log_export_text())
+	f.close()
+	_toast("日志已保存：%s" % path)
 
 
 ## Initial setup no longer owns a left-hand panel: the board itself is the
