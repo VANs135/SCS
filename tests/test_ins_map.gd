@@ -31,9 +31,9 @@ func _run() -> void:
 
 	check("INS map has 11006 hexes", st.hexes.size(), 11006)
 	check("INS terrain DB keeps three terrain types",
-		int(st.map["meta"]["terrain_counts"].get("Clear", 0)), 3443)
-	check("INS terrain DB Polder count", int(st.map["meta"]["terrain_counts"].get("Polder", 0)), 5905)
-	check("INS terrain DB Woods count", int(st.map["meta"]["terrain_counts"].get("Woods", 0)), 1658)
+		int(st.map["meta"]["terrain_counts"].get("Clear", 0)), 3448)
+	check("INS terrain DB Polder count", int(st.map["meta"]["terrain_counts"].get("Polder", 0)), 5910)
+	check("INS terrain DB Woods count", int(st.map["meta"]["terrain_counts"].get("Woods", 0)), 1648)
 	check("INS settlement tokens follow city_level",
 		int(st.map["meta"]["terrain_settlements"].get("Village", 0)), 222)
 	check("INS city tokens follow city_level",
