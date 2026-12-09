@@ -1201,9 +1201,21 @@
     ],
     "has_table": true
   },
-  "victory": [
-    "Allies win if they take the Road Bridge, Lent, Oosterhout, Bemmel, and Elst."
-  ],
+  "victory": {
+    "text": [
+      "Allies win if they take the Road Bridge, Lent, Oosterhout, Bemmel, and Elst."
+    ],
+    "objectives": [
+      {
+        "id": "five_places",
+        "side": "allied",
+        "type": "manual",
+        "win": true,
+        "label": "夺取路桥、Lent、Oosterhout、Bemmel、Elst",
+        "reason": "地图数据没有地名，五个地名无法定位到格"
+      }
+    ]
+  },
   "specialRules": [],
   "supply": {
     "textLines": [

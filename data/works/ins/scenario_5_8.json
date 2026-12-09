@@ -1176,13 +1176,49 @@
     ],
     "has_table": true
   },
-  "victory": [
-    "The German player wins if he can control the following for the length of time specified:",
-    "1. Decisive victory: Control the railroad bridge (16.15/17.15), the highway bridge (15.13/16.12), Uden (31.09) and Schijendel (12.23) at the end of the scenario.",
-    "2. Marginal victory: Block Allied attempts to supply Uden per normal trace supply at the end of the scenario.",
-    "3. Minor victory: Block Allied attempts to supply Uden per normal trace supply at the end of 4 consecutive turns.",
-    "Any other result is an Allied win."
-  ],
+  "victory": {
+    "text": [
+      "The German player wins if he can control the following for the length of time specified:",
+      "1. Decisive victory: Control the railroad bridge (16.15/17.15), the highway bridge (15.13/16.12), Uden (31.09) and Schijendel (12.23) at the end of the scenario.",
+      "2. Marginal victory: Block Allied attempts to supply Uden per normal trace supply at the end of the scenario.",
+      "3. Minor victory: Block Allied attempts to supply Uden per normal trace supply at the end of 4 consecutive turns.",
+      "Any other result is an Allied win."
+    ],
+    "defaultWinner": "allied",
+    "objectives": [
+      {
+        "id": "decisive",
+        "side": "german",
+        "type": "control_hexes",
+        "win": true,
+        "label": "决定性胜利：控制铁路桥、公路桥、Uden、Schijendel",
+        "hexes": [
+          "C.16.15",
+          "C.17.15",
+          "C.15.13",
+          "C.16.12",
+          "C.31.9",
+          "C.12.23"
+        ]
+      },
+      {
+        "id": "marginal",
+        "side": "german",
+        "type": "manual",
+        "win": true,
+        "label": "阻断 Uden 补给（剧本结束时）",
+        "reason": "“阻断 Uden per normal trace supply”需要德军侧阻断判定，内核未建"
+      },
+      {
+        "id": "minor",
+        "side": "german",
+        "type": "manual",
+        "win": true,
+        "label": "连续 4 回合阻断 Uden 补给",
+        "reason": "需要逐回合记录补给阻断状态，内核未建"
+      }
+    ]
+  },
   "specialRules": [],
   "supply": {
     "textLines": [

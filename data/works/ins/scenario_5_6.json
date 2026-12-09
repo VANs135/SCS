@@ -910,9 +910,21 @@
     ],
     "has_table": true
   },
-  "victory": [
-    "Winner is whoever controls the northern part of the Arnhem Road Bridge."
-  ],
+  "victory": {
+    "text": [
+      "Winner is whoever controls the northern part of the Arnhem Road Bridge."
+    ],
+    "objectives": [
+      {
+        "id": "bridge_north",
+        "side": "allied",
+        "type": "manual",
+        "win": true,
+        "label": "控制阿纳姆路桥北段",
+        "reason": "“northern part”没有定义具体格（路桥 A.48.5↔A.49.6 的南北端无数据）"
+      }
+    ]
+  },
   "specialRules": [],
   "supply": {
     "textLines": [

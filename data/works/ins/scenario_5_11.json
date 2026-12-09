@@ -1669,13 +1669,69 @@
     ],
     "has_table": true
   },
-  "victory": [
-    "Victory is determined by the total number of Victory Points (VPs) the Allied player accrues by the end of the game.",
-    "1) 2 VP is given to the Allies if they control all hexes within 1 hex of E41.20 at the end of the scenario. 2) 2 VP’s are given to the Allies if they exit the Irish Guards and HHC each by turn 5 (excluding eliminated) or 1 VP in turn 6 or 7. Neither of these units can lose more than 2 units each, which nullifies their VP. 3) In addition, the Allies must maintain a supply trace for XXX Corps. At the end of each turn starting on turn 3, award the Allied player 1 VP if there is a supply trace between E36.17 and C31.09 for XXX Corps as per 1.8. No VPs are awarded on turns 1 and 2. 4) The Allied player forfeits 2 VPs for each reinforcement group brought on the map starting on turn 13 (see Allied Reinforcements)",
-    "VP Levels",
-    "VPs",
-    "Victory Level 18 or more Major Allied Victory 17-13 Minor Allied Victory 12-9 Minor German Victory 8 or less Major German Victory"
-  ],
+  "victory": {
+    "text": [
+      "Victory is determined by the total number of Victory Points (VPs) the Allied player accrues by the end of the game.",
+      "1) 2 VP is given to the Allies if they control all hexes within 1 hex of E41.20 at the end of the scenario. 2) 2 VP’s are given to the Allies if they exit the Irish Guards and HHC each by turn 5 (excluding eliminated) or 1 VP in turn 6 or 7. Neither of these units can lose more than 2 units each, which nullifies their VP. 3) In addition, the Allies must maintain a supply trace for XXX Corps. At the end of each turn starting on turn 3, award the Allied player 1 VP if there is a supply trace between E36.17 and C31.09 for XXX Corps as per 1.8. No VPs are awarded on turns 1 and 2. 4) The Allied player forfeits 2 VPs for each reinforcement group brought on the map starting on turn 13 (see Allied Reinforcements)",
+      "VP Levels",
+      "VPs",
+      "Victory Level 18 or more Major Allied Victory 17-13 Minor Allied Victory 12-9 Minor German Victory 8 or less Major German Victory"
+    ],
+    "winAtVp": 13,
+    "objectives": [
+      {
+        "id": "ring_e41_20",
+        "side": "allied",
+        "type": "control_ring",
+        "vps": 2,
+        "label": "控制 E.41.20 周边 1 格",
+        "hex": "E_Top.41.20",
+        "radius": 1
+      },
+      {
+        "id": "exit_guards",
+        "side": "allied",
+        "type": "manual",
+        "vps": 2,
+        "label": "第 5 回合前撤出 Irish Guards 与 HHC（第 6/7 回合各 1VP）",
+        "reason": "内核没有“出图计步”，也没有按回合的撤出记录"
+      },
+      {
+        "id": "supply_per_turn",
+        "side": "allied",
+        "type": "manual",
+        "vps": 0,
+        "label": "第 3 回合起每回合 E.36.17→C.31.9 有 XXX 补给线（每回合 1VP）",
+        "reason": "需要逐回合记录补给线，内核未建"
+      },
+      {
+        "id": "forfeit",
+        "side": "allied",
+        "type": "manual",
+        "vps": 0,
+        "label": "第 13 回合起每带来一组增援 forfeit 2VP",
+        "reason": "需要按回合记录增援到场，内核未建"
+      }
+    ],
+    "levels": [
+      {
+        "max": 8,
+        "text": "Major German Victory"
+      },
+      {
+        "max": 12,
+        "text": "Minor German Victory"
+      },
+      {
+        "max": 17,
+        "text": "Minor Allied Victory"
+      },
+      {
+        "max": 999,
+        "text": "Major Allied Victory"
+      }
+    ]
+  },
   "specialRules": [
     "The Allied player either chooses 1) Free set up and reinforcements for the airborne or 2) Historical set up and reinforcements for the airborne. Once the player chooses either 1) or 2), he must use the setup and reinforcements corresponding to that choice and cannot swap choices. The XXX Corps reinforcements are set and cannot be changed. For the 2) Historical set up: There is no Planning and Placement of DZ Markers (2.1b). The allied units to air drop have been pre-determined. There are some deviations from the game rules for air drops. The historical DZ hexes are listed below. Note that while most correlate directly to the usual game DZ hexes listed, there is additional historical detail shown that is beyond the player’s normal abilities to plan his drops. This additional freedom is not accorded to the player to avoid micro-management issues. Air Drops scatter from these hexes normally. Units land on the turn designated. No Air Drop & Glider Point rolls are needed except for Turn 4 and after and only for ammo supply. On the first turn, Allied airborne units landing on Polder terrain can ignore the restriction on movement when they land (2.1e). Subsequent turns this rule is in effect (i.e. Units that drop into Polder hexes cannot move on the turn of landing.)"
   ],

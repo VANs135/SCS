@@ -2763,9 +2763,29 @@
     ],
     "has_table": true
   },
-  "victory": [
-    "Allies win if they exit 10 steps of armor from either Guards Armoured or 43rd Infantry Division at A42.07 by the end of the scenario and there is a supply trace between C48.07 and A42.07 for XXX Corps as per 1.8 at the end of the scenario."
-  ],
+  "victory": {
+    "text": [
+      "Allies win if they exit 10 steps of armor from either Guards Armoured or 43rd Infantry Division at A42.07 by the end of the scenario and there is a supply trace between C48.07 and A42.07 for XXX Corps as per 1.8 at the end of the scenario."
+    ],
+    "objectives": [
+      {
+        "id": "exit_armor",
+        "side": "allied",
+        "type": "manual",
+        "win": true,
+        "label": "从 A.42.7 出图 10 步装甲（Guards Armoured 或 43rd Inf）",
+        "reason": "内核没有“出图计步”机制"
+      },
+      {
+        "id": "trace",
+        "side": "allied",
+        "type": "supply_trace",
+        "label": "C.48.7 到 A.42.7 有 XXX 补给线",
+        "from": "C.48.7",
+        "to": "A.42.7"
+      }
+    ]
+  },
   "specialRules": [
     "The Allied player either chooses 1) Free set up and reinforcements for the airborne or 2) Historical set up and reinforcements for the airborne. Once the player chooses either 1) or 2), he must use the setup and reinforcements corresponding to that choice and cannot swap choices. The XXX Corps reinforcements are set and cannot be changed. For the 2) Historical set up: There is no Planning and Placement of DZ Markers (2.1b). The allied units to air drop have been pre-determined. There are some deviations from the game rules for air drops. The historical DZ hexes are listed below. Note that while most correlate directly to the usual game DZ hexes listed, there is additional historical detail shown that is beyond the player’s normal abilities to plan his drops. This additional freedom is not accorded to the player to avoid micro-management issues. Air Drops scatter from these hexes normally. Units land on the turn designated. No Air Drop & Glider Point rolls are needed except for Turn 4 and after and only for ammo supply."
   ],

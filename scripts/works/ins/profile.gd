@@ -845,6 +845,18 @@ func on_scenario_start(state) -> void:
 
 ## 1.1/1.8b：每回合开局按剧本给弹药补点（德军掷 APP3、5.6 的盟军固定 +1）。
 ## `ammo_replenish_turn` 记在 state 上，读档/重入不会重复给。
+## 控制权/部队损失都会改变胜利条件判定，缓存必须当场作废
+## （回合/阶段号不一定变，不能只靠 compute_vp 的 key）。
+func on_control_changed(_state, _hx: String, _side: String) -> void:
+	_vp_cache.clear()
+	_vp_key = ""
+
+
+func on_unit_eliminated(_state, _uid: String) -> void:
+	_vp_cache.clear()
+	_vp_key = ""
+
+
 func on_turn_begin(state) -> void:
 	var a = scenario.get("ammo", {}) if scenario is Dictionary else {}
 	if not (a is Dictionary) or a.is_empty():
@@ -1601,11 +1613,11 @@ func _ammo_with_landed_unit(state, uid: String) -> void:
 ## supply), this BFS respects the units currently blocking the route and only
 ## lets a river be crossed at a bridge. It therefore starts false and can only
 ## turn true after the bridgehead is actually opened.
-func _xxx_trace_to(state, target: String) -> bool:
+func _xxx_trace_to(state, target: String, starts_override = null) -> bool:
 	var max_offroad := int(scenario.get("supply", {}).get(
 		"xxx_corps_max_hexes_to_road", rules.xxx_corps_max_hexes_to_road())) \
 		if scenario.get("supply", {}) is Dictionary else rules.xxx_corps_max_hexes_to_road()
-	var starts: Array = _xxx_seed_hexes(state)
+	var starts: Array = _xxx_seed_hexes(state) if starts_override == null else starts_override
 	if starts.is_empty() or not state.hexes.has(target):
 		return false
 	var blocked := {}
@@ -1699,10 +1711,133 @@ func _arnhem_city_hexes(state) -> Array:
 	return out
 
 
+## 5.5–5.12 的胜利条件不再是「一段没人读的文本」：每条拆成 objective，
+## 能自动判的（控制格 / 控制环 / XXX 补给线）由这里判，判不了的明确写
+## `type:"manual"` 与原因，绝不静默当成已满足。
+func _scenario_objectives() -> Array:
+	var victory = scenario.get("victory", {})
+	if not (victory is Dictionary):
+		return []
+	var objectives = victory.get("objectives", [])
+	return objectives if objectives is Array else []
+
+
+func _controlled_by(state, hx: String, side: String) -> bool:
+	if not state.hexes.has(hx):
+		return false
+	if state.control_of(hx) != side:
+		return false
+	return state.enemy_units_at(hx, side).is_empty()
+
+
+func _ring_of(state, center: String, radius: int) -> Array:
+	var out: Array = []
+	if not state.hexes.has(center):
+		return out
+	out.append(center)
+	if radius <= 0:
+		return out
+	var frontier: Array = [center]
+	var seen := {center: true}
+	for _depth in radius:
+		var nxt: Array = []
+		for cur in frontier:
+			for nb in HexGridScript.neighbors(str(cur)):
+				if seen.has(nb) or not state.hexes.has(nb):
+					continue
+				seen[nb] = true
+				out.append(nb)
+				nxt.append(nb)
+		frontier = nxt
+	return out
+
+
+func _eval_objective(state, o: Dictionary) -> Dictionary:
+	var side := str(o.get("side", "allied"))
+	match str(o.get("type", "manual")):
+		"control_hexes":
+			var hexes: Array = o.get("hexes", [])
+			if hexes.is_empty():
+				return {"manual": true, "reason": "objective 没写 hexes"}
+			for hx in hexes:
+				if not _controlled_by(state, str(hx), side):
+					return {"met": false, "reason": "未控制 %s" % str(hx)}
+			return {"met": true}
+		"control_ring":
+			var center := str(o.get("hex", ""))
+			var ring: Array = _ring_of(state, center, int(o.get("radius", 1)))
+			if ring.is_empty():
+				return {"manual": true, "reason": "中心格 %s 不在图上" % center}
+			for hx in ring:
+				if not _controlled_by(state, str(hx), side):
+					return {"met": false, "reason": "未控制 %s" % str(hx)}
+			return {"met": true}
+		"supply_trace":
+			var from_hx := str(o.get("from", ""))
+			var to_hx := str(o.get("to", ""))
+			if from_hx == "" or to_hx == "":
+				return {"manual": true, "reason": "objective 没写 from/to"}
+			var ok: bool = _xxx_trace_to(state, to_hx, [from_hx])
+			return {"met": ok, "reason": "" if ok else "%s 到 %s 无 XXX 补给线" % [from_hx, to_hx]}
+		"manual":
+			return {"manual": true, "reason": str(o.get("reason", "需人工判定"))}
+	return {"manual": true, "reason": "未知 objective 类型 %s" % str(o.get("type", ""))}
+
+
+func _scenario_victory_vp(state) -> Dictionary:
+	var objectives := _scenario_objectives()
+	var vp := 0
+	var max := 0
+	var details: Array = []
+	var manual_count := 0
+	var allied_win := false
+	var german_win := false
+	for o in objectives:
+		if not (o is Dictionary):
+			continue
+		var res := _eval_objective(state, o)
+		var label := str(o.get("label", o.get("id", "胜利条件")))
+		var pts := int(o.get("vps", 0))
+		max += pts
+		if bool(res.get("manual", false)):
+			manual_count += 1
+			details.append("人工判定：%s（%s）" % [label, str(res.get("reason", ""))])
+			continue
+		if bool(res.get("met", false)):
+			vp += pts
+			details.append("已达成：%s（%+d）" % [label, pts])
+			if bool(o.get("win", false)):
+				if str(o.get("side", "allied")) == "allied":
+					allied_win = true
+				else:
+					german_win = true
+		else:
+			details.append("未达成：%s（%s）" % [label, str(res.get("reason", ""))])
+	var win_at := int(scenario.get("victory", {}).get("winAtVp", 0)) \
+		if scenario.get("victory", {}) is Dictionary else 0
+	if win_at > 0:
+		allied_win = vp >= win_at
+	elif not allied_win and not german_win:
+		var default_winner := str(scenario.get("victory", {}).get("defaultWinner", "")) \
+			if scenario.get("victory", {}) is Dictionary else ""
+		if default_winner == "allied" and manual_count == 0:
+			allied_win = true
+		elif default_winner == "german" and manual_count == 0:
+			german_win = true
+	return {"vp": vp, "max": max, "details": details, "allied_win": allied_win,
+		"german_win": german_win, "provisional": manual_count > 0,
+		"manual": manual_count}
+
+
 func compute_vp(state) -> Dictionary:
 	var key := "%d/%d/%d" % [int(state.turn), int(state.phase), int(state.state_revision)]
 	if key == _vp_key and not _vp_cache.is_empty():
 		return _vp_cache
+	if not _scenario_objectives().is_empty():
+		var out3 := _scenario_victory_vp(state)
+		_vp_key = key
+		_vp_cache = out3
+		return out3
 	var supplied := false
 	var occupied := false
 	# 4.0 原文是「Airborne units in the city of Arnhem」——阿纳姆城区是连成一片的

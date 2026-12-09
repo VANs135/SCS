@@ -1093,9 +1093,21 @@
     ],
     "has_table": true
   },
-  "victory": [
-    "Germans win if they clear out north of Rhine before end of scenario."
-  ],
+  "victory": {
+    "text": [
+      "Germans win if they clear out north of Rhine before end of scenario."
+    ],
+    "objectives": [
+      {
+        "id": "g_clear",
+        "side": "german",
+        "type": "manual",
+        "win": true,
+        "label": "莱茵河以北清空盟军",
+        "reason": "“north of Rhine”没有定义具体格集（地图数据无河区/地名）"
+      }
+    ]
+  },
   "specialRules": [],
   "supply": {
     "textLines": [

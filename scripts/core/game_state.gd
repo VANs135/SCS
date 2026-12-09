@@ -4763,6 +4763,8 @@ func vp_summary() -> String:
 	var level := ""
 	var victory = scenario.get("victory", {})
 	var thresholds: Array = victory.get("thresholds", []) if victory is Dictionary else []
+	if thresholds.is_empty() and victory is Dictionary:
+		thresholds = victory.get("levels", [])
 	for t in thresholds:
 		if not t is Dictionary:
 			continue
