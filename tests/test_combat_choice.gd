@@ -217,11 +217,22 @@ func _run() -> void:
 			check("the next unassigned unit becomes focus", app._csel.size(), 1)
 			check("the next focus is not the assigned unit",
 				str(app._csel[0]) != two[0], true)
+			if not app._retreat_missing().is_empty():
+				check("retreat confirm is disabled until every unit is picked",
+					app.choice_ok.disabled, true)
+				var side_before: int = int(app._csidx)
+				app._choice_primary()
+				check("retreat stays open while a unit is unpicked",
+					app._cstage, "retreat")
+				check("retreat side did not advance", app._csidx, side_before)
 
 	# 推进窗只留一个确认键：勾了谁就谁进，一个都不勾直接确认＝不推进。
 	app._cd = d
 	app._cstage = "advance"
 	app._cadv = []
+	app._cpaths = {}
+	app._choice_secondary()
+	check("advance secondary does not auto-pick units", app._cadv.size(), 0)
 	app._fill_advance()
 	check("advance drops the all-button", app.choice_alt.visible, false)
 	check("advance confirms with nothing picked", app.choice_ok.disabled, false)

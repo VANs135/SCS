@@ -5817,16 +5817,8 @@ func _choice_secondary() -> void:
 		_cdests[_cprefix] = {}
 		_next_after_side()
 	elif _cstage == "advance":
-		var target := str(_cd["target"])
-		_cadv = []
-		_cpaths = {}
-		_cadv_focus = ""
-		for uid in _alive_ids(_cd.get("attacker_ids", [])):
-			if HexGrid.distance(str(state.unit_state[uid]["hex"]), target) == 1:
-				_cadv.append(uid)
-				_cpaths[str(uid)] = []
-		_cadv_focus = _advance_pick_focus()
-		_fill_advance()
+		# 10.0：推进单位也必须由玩家自己逐个勾选，不提供“自动全选”。
+		return
 
 
 func _choice_primary() -> void:
@@ -5859,7 +5851,14 @@ func _choice_primary() -> void:
 				_cplan["%s_steps" % _cprefix] = 0
 			_next_after_side()
 	elif _cstage == "retreat":
-		# 未选落点的单位留空，执行时按 9.1a 自动选点。
+		# 9.1a：每一枚撤退单位都必须由玩家自己选落点；没有合法落点的单位
+		# 才按规则折算损失，绝不能替玩家自动挑一个格。
+		var missing := _retreat_missing()
+		if not missing.is_empty():
+			_csel = [str(missing[0])]
+			_refresh_retreat()
+			_toast("还有 %d 个单位未选撤退落点" % missing.size())
+			return
 		_cplan["%s_dests" % _cprefix] = _cdests[_cprefix].duplicate()
 		_next_after_side()
 	elif _cstage == "advance":
@@ -6182,10 +6181,20 @@ func _refresh_retreat() -> void:
 	if _csel.size() == 1 and not state.is_alive(str(_csel[0])):
 		_csel.clear()
 	if _csel.is_empty():
+		# 优先聚焦到“还没选、且有合法落点”的单位；没有合法落点的单位
+		# 只能作为最后兜底，不能被程序自动挑格。
+		var fallback := ""
 		for uid in alive:
-			if not _cdests[_cprefix].has(str(uid)) and state.is_alive(str(uid)):
-				_csel = [str(uid)]
+			var suid := str(uid)
+			if _cdests[_cprefix].has(suid):
+				continue
+			if fallback == "":
+				fallback = suid
+			if not state.retreat_destinations([suid], target, _csteps).is_empty():
+				_csel = [suid]
 				break
+		if _csel.is_empty() and fallback != "":
+			_csel = [fallback]
 	var hl: Array = []
 	if _csel.size() == 1 and state.is_alive(str(_csel[0])):
 		hl = state.retreat_destinations([str(_csel[0])], target, _csteps)
@@ -6208,19 +6217,37 @@ func _refresh_retreat() -> void:
 	for uid in alive:
 		if str(_cdests[_cprefix].get(str(uid), "")) != "":
 			assigned += 1
+	var missing := _retreat_missing()
 	if choice_count != null:
 		choice_count.text = "%d/%d" % [assigned, alive.size()]
 	choice_note.visible = true
 	if alive.is_empty():
 		choice_note.text = "没有可撤退单位"
+	elif not hl.is_empty():
+		choice_note.text = "点青环给当前单位选落点；还需 %d 个单位" % missing.size()
 	elif _csel.is_empty():
 		choice_note.text = "全部单位已选落点，可确认"
-	elif hl.is_empty():
-		choice_note.text = "当前单位没有合法落点；可直接确认，按 9.1a 处理"
 	else:
-		choice_note.text = "点青环给当前单位选落点；再点算子切换单位"
-	choice_ok.disabled = false
+		choice_note.text = "当前单位没有合法落点；可直接确认，按 9.1a 折算损失" \
+			if missing.is_empty() else "当前单位没有合法落点；点算子切换单位"
+	choice_ok.disabled = not missing.is_empty()
 	_place_choice_card()
+
+
+## 还差哪些有合法落点、但玩家尚未指定落点的单位。
+func _retreat_missing() -> Array:
+	var out: Array = []
+	if state == null or not _cdests.has(_cprefix):
+		return out
+	var target := str(_cd.get("target", ""))
+	for uid in _alive_ids(_side_ids()):
+		var suid := str(uid)
+		if str(_cdests[_cprefix].get(suid, "")) != "":
+			continue
+		if state.retreat_destinations([suid], target, _csteps).is_empty():
+			continue
+		out.append(suid)
+	return out
 
 
 func _retreat_group_row(letter: String, uids: Array) -> void:
