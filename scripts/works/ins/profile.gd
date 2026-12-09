@@ -182,6 +182,22 @@ func is_full_hex_bridge_hex(_hx: String, hex_data: Dictionary) -> bool:
 	return (hex_data.get("terrains", []) as Array).has("Full Hex Bridge")
 
 
+## INS 1.13：只有六条格边全部存在且都是 sea_line 才算整格被海线封锁。
+## 五条海线 + 一条普通陆地边不是 Enclosed。
+func is_full_hex_water_hex(_hx: String, hex_data: Dictionary) -> bool:
+	var sides: Dictionary = hex_data.get("hexsides", {})
+	if sides.size() != 6:
+		return false
+	for kind in sides.values():
+		if not str(kind).to_lower().contains("sea_line"):
+			return false
+	return true
+
+
+func has_bridge_candidate_layer() -> bool:
+	return true
+
+
 func exploitation_allowed(_weather_name: String) -> bool:
 	return true
 

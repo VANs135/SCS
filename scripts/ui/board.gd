@@ -138,6 +138,9 @@ func rebuild_bridge_candidates() -> void:
 			var to := str(c.get("to", ""))
 			if to == "" or not state.hexes.has(to):
 				continue
+			# 1.13：六边全海线且不是印制全桥格的 Enclosed 格不存在桥，候选也不画。
+			if _candidate_edge_hits_enclosed(str(hx)) or _candidate_edge_hits_enclosed(to):
+				continue
 			var key: String = hx + "|" + to if str(hx) < to else to + "|" + str(hx)
 			if seen.has(key):
 				continue
@@ -148,6 +151,13 @@ func rebuild_bridge_candidates() -> void:
 				"route": str(c.get("route", "")),
 				"bridge_type": str(c.get("bridge_type", "")),
 			})
+
+
+func _candidate_edge_hits_enclosed(hx: String) -> bool:
+	if not state.is_full_hex_water(hx):
+		return false
+	var bh: Dictionary = state.hexes.get(hx, {}).get("bridge_hex", {})
+	return not bool(bh.get("full_hex", false))
 
 
 func zoom_in() -> void:

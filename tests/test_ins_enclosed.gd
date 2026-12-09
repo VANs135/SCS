@@ -34,6 +34,9 @@ func _run() -> void:
 	check("A48.5 has a bridge -> full hex bridge", s.is_full_hex_bridge("A.48.5"), true)
 	check("A48.5 is not enclosed", s.is_enclosed_hex("A.48.5"), false)
 	check("A48.5 stacks only one", s._stack_limit_at("A.48.5", "allied"), 1)
+	check("five sea-line sides + one land side is not full-hex water",
+		s.is_full_hex_water("A.19.4"), false)
+	check("A19.4 is not enclosed", s.is_enclosed_hex("A.19.4"), false)
 	check("ordinary clear hex is not full-hex water", s.is_full_hex_water("A.47.14"), false)
 	check("ordinary hex keeps normal stacking", s._stack_limit_at("A.47.14", "allied"), 4)
 

@@ -177,6 +177,18 @@ func is_full_hex_bridge_hex(_hx: String, _hex_data: Dictionary) -> bool:
 	return false
 
 
+## INS 1.13: whether a hex is enclosed by six sea-line hexsides. This is a
+## work-specific terrain rule, not a series-wide default; works without it
+## (e.g. Rostov) return false.
+func is_full_hex_water_hex(_hx: String, _hex_data: Dictionary) -> bool:
+	return false
+
+
+## INS-only data/QA layer. Non-INS works must not expose a candidate-bridge UI.
+func has_bridge_candidate_layer() -> bool:
+	return false
+
+
 ## SCS 4.0a: stacking is checked at the end of every phase. A work that only
 ## checks after Movement/Exploitation (INS 1.5) returns the phase ids it wants;
 ## an empty list means "every phase".

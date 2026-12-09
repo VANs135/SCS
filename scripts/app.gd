@@ -2151,9 +2151,19 @@ func _refresh_toggles() -> void:
 		_paint_toggle(toggle_zone, show_zoc)
 		_paint_toggle(toggle_vp, show_vp)
 		_paint_toggle(toggle_supply, show_supply)
+		var can_show_candidates := _can_show_bridge_candidates()
+		toggle_bridge_candidates.visible = can_show_candidates
+		if not can_show_candidates:
+			show_bridge_candidates = false
 		_paint_toggle(toggle_bridge_candidates, show_bridge_candidates)
 	if undo_button != null:
 		undo_button.disabled = state == null or not state.can_undo()
+
+
+func _can_show_bridge_candidates() -> bool:
+	return state != null and state.profile != null \
+		and state.profile.has_method("has_bridge_candidate_layer") \
+		and state.profile.has_bridge_candidate_layer()
 
 
 func _toggle_overlay(kind: String) -> void:
@@ -2165,6 +2175,8 @@ func _toggle_overlay(kind: String) -> void:
 		"supply":
 			show_supply = not show_supply
 		"bridge_candidates":
+			if not _can_show_bridge_candidates():
+				return
 			show_bridge_candidates = not show_bridge_candidates
 	_refresh_toggles()
 	_refresh()

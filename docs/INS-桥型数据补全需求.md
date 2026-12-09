@@ -366,3 +366,11 @@ SCS 当前的 `data/works/ins/map.json` 已经在用 `bridge`、`light_bridge`�
 - P2 候选桥盘面图层：`scripts/ui/board.gd` 新增 `rebuild_bridge_candidates()` / `_draw_bridge_candidates()`，按无向 pair 去重后沿共享格边画琥珀虚线 + 空心菱形；`scripts/app.gd` 底栏新增「候选桥」查看开关（默认关）。该层只读 `bridge_candidates`，不写 `bridge` token、不进 `bridge_nb`、不改变 `edge_cost`。
 - 回归：`test_ins_bridge_types`、`test_ins_map`、`test_ins_rules`、`test_ins_bridges`、`test_ins_road_ferry`、`test_ui_moves`、`test_ui_smoke` 全过；全量无 AI 回归 `PASS=2752 FAIL=0 ERR=0`；三条门禁通过；`--headless --path . --quit-after 60` 无 SCRIPT ERROR。
 - `说明.md` 的 24/31/55 旧口径已改为 198 实桥 + 30 未决候选 + 7 整格桥，并补 v2 字段说明；`docs/INS-专规接入.md` 已补桥型数据段。
+
+## 12. 2026-12-09 口径修正：桥按格边判，候选只是 QA
+
+- 桥不是独立格级属性：同一格边同时有 `river` 与 `road` / `rail` 时，按该走线自动判为同等级桥；`light_bridge` / `notank` / `manual` 等由“特别规定”覆盖。
+- `is_full_hex_bridge_hex` 只回答印制 Full Hex Bridge；普通格仍可在单条格边有桥，不能因为不是整格桥就判无桥。
+- Enclosed 严格按六条格边全部为 `sea_line` 且不是印制全桥格；该格不允许存在桥，实桥与候选都不画。`InsProfile.is_full_hex_water_hex()` 实现，默认 Profile / 罗斯托夫返回 false。
+- 候选层只作 INS 桥端像素 QA，不自动升为桥；盘面剔除 Enclosed 格上的候选（30 条中 4 条：`B.22.33` 2 条、`A.36.23` 1 条、`B.41.21` 1 条），显示 26 条。非 INS 作品不显示候选桥开关。
+- `tests/test_ins_enclosed.gd` 增加“五条海线 + 一条陆地边不算全水”断言；`test_ins_bridge_types.gd` AC-14 改为盘面 26 条 / primary 7 / secondary 16 / rail 3；`test_ui_smoke.gd` 验证非 INS 无候选桥入口。

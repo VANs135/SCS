@@ -221,17 +221,18 @@ func _run() -> void:
 	check("AC-13 spans 全部匹配", matched, 21)
 
 	# ---- AC-14：盘面候选桥查看看层按无向 pair 去重，数量/走线与数据层一致
+	check("AC-14 INS 才有候选桥图层", gs.profile.has_bridge_candidate_layer(), true)
 	var board = load("res://scripts/ui/board.gd").new()
 	board.state = gs
 	board.rebuild_bridge_candidates()
-	check("AC-14 盘面候选边 30 条", board.bridge_candidate_edges.size(), 30)
+	check("AC-14 盘面候选边 26 条（剔除 4 条 Enclosed 边）", board.bridge_candidate_edges.size(), 26)
 	var board_routes := {"primary": 0, "secondary": 0, "rail": 0}
 	for e in board.bridge_candidate_edges:
 		var r := str(e.get("route", ""))
 		if board_routes.has(r):
 			board_routes[r] += 1
-	check("AC-14 盘面候选 primary 9", int(board_routes.get("primary", 0)), 9)
-	check("AC-14 盘面候选 secondary 18", int(board_routes.get("secondary", 0)), 18)
+	check("AC-14 盘面候选 primary 7", int(board_routes.get("primary", 0)), 7)
+	check("AC-14 盘面候选 secondary 16", int(board_routes.get("secondary", 0)), 16)
 	check("AC-14 盘面候选 rail 3", int(board_routes.get("rail", 0)), 3)
 	board.free()
 

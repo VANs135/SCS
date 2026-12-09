@@ -588,15 +588,11 @@ func stack_room_at(hx: String, side: String, ids: Array = []) -> int:
 	return maxi(0, limit - existing)
 
 
-## 1.13：整格被海线围住（六边全 sea_line）。
+## 1.13：整格被海线围住（六边全 sea_line）；这是 INS 专规，由作品回答。
 func is_full_hex_water(hx: String) -> bool:
-	var sides: Dictionary = hexes.get(hx, {}).get("hexsides", {})
-	if sides.size() < 5:
-		return false
-	for kind in sides.values():
-		if not str(kind).to_lower().contains("sea_line"):
-			return false
-	return true
+	if profile != null:
+		return profile.is_full_hex_water_hex(hx, hexes.get(hx, {}))
+	return false
 
 
 ## 1.13：Full Hex Bridge 格（地形库标 Full Hex Bridge）；Arnhem 浮桥未建成前不算。
