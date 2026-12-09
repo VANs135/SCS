@@ -517,6 +517,17 @@ func _run() -> void:
 		check("dropped counter spends the rest of its MA",
 			float(st.unit_state[victim]["mp_spent"]) >= st.effective_ma(victim) - 0.001, true)
 
+	# ---- 进击黄点：天气禁止进击时不能亮，否则会“有黄点、无绿范围”
+	st.active_side = "axis"
+	st.phase = GameState.Phase.EXPLOITATION
+	st.weather = "mud"
+	st.begin_phase()
+	app._update_action_context()
+	check("mud hides the exploitation-ready dots", app._exploit_ready_hexes().is_empty(), true)
+	st.weather = "clear"
+	st.begin_phase()
+	app._update_action_context()
+
 	# ---- 网格：缓存用地图坐标，拖动后不能和算子分家
 	var first_hex := str(st.hexes.keys()[0])
 	var c0 := Vector2(float(st.hexes[first_hex]["cx"]), float(st.hexes[first_hex]["cy"]))

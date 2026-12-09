@@ -2801,9 +2801,9 @@ func zoc_hexes(side: String) -> Dictionary:
 		for nb in HexGridScript.neighbors(from):
 			if not hexes.has(nb):
 				continue
-			if terrain_mp_for(uid, nb) >= INF:
-				continue
-			if edge_cost(from, nb, unit_def(uid), uid) >= INF:
+			# 2.0b：ZOC 只看“常规移动可进入”，不能只看格内地形原值；
+			# 3.2b 的道路会抵消格内地形（包括沼泽），3.2d 是唯一例外。
+			if not can_enter_for_zoc(uid, from, nb):
 				continue
 			out[nb] = true
 	_zoc_cache[side] = out
@@ -2962,6 +2962,40 @@ func step_cost(uid: String, from_hx: String, to_hx: String) -> float:
 	# so two road hexes can be entered with one MP. SCS 3.1e's "always one hex"
 	# is handled by the first-step clamp in `_walk_field`, not by this floor.
 	return cost
+
+
+## 2.0b 的“常规移动可进入”判定，不带 MP 预算、EZOC 加价或渡口配额。
+## 攻击和 ZOC 只关心“能不能进”，所以不能直接拿 terrain_mp_for() 判死：
+## 3.2b 的道路可以抵消格内地形（包括沼泽），3.2d 是不能被抵消的例外。
+func can_enter_for_zoc(uid: String, from_hx: String, to_hx: String) -> bool:
+	if not hexes.has(to_hx):
+		return false
+	if profile != null and profile.has_method("in_play_area") \
+			and not profile.in_play_area(to_hx) and not is_exit_hex(to_hx):
+		return false
+	var kind := edge_kind(from_hx, to_hx).to_lower()
+	if kind.contains("ferry"):
+		return true
+	var ew := engineer_work_for(from_hx, to_hx)
+	if not ew.is_empty():
+		if str(ew.get("kind", "")) == "ferry" \
+				and unit_side(uid) != str(ew.get("side", "")):
+			return false
+		return true
+	if bridge_blocks_move(from_hx, to_hx):
+		return false
+	var edge := edge_cost(from_hx, to_hx, unit_def(uid), uid)
+	if edge >= INF:
+		return false
+	if terrain_mp_for(uid, to_hx) < INF:
+		return true
+	var rk := road_kind(from_hx, to_hx)
+	if rk != "":
+		var road := 0.25
+		if profile != null:
+			road = profile.road_mp(tec, rk, weather, is_motorized(uid))
+		return road < INF
+	return false
 
 
 func reachable(uid: String) -> Dictionary:
@@ -3553,12 +3587,45 @@ func can_attack_from(uid: String, target_hx: String) -> bool:
 	var from := str(unit_state[uid]["hex"])
 	if HexGridScript.distance(from, target_hx) != 1:
 		return false
-	if terrain_mp_for(uid, target_hx) >= INF:
+	# 2.1c / 2.0b：目标必须在攻击者的 ZOC 内，也就是常规移动能进入。
+	# 不能拿 terrain_mp_for() 单独判死：有道路的沼泽/禁入格可被道路抵消。
+	if not can_enter_for_zoc(uid, from, target_hx):
 		return false
 	var kind := edge_kind(from, target_hx)
 	if profile != null:
 		return profile.can_attack_across_edge(kind, weather)
 	return true
+
+
+## UI 点敌格时的可读拦截原因；空字符串表示 can_attack_from() 允许。
+## 7.2d 的“目标格/单位本阶段已攻击”不在 can_attack_from() 里，
+## 这里一并给出，避免玩家只看到“点了没反应”。
+func attack_block_reason(uid: String, target_hx: String) -> String:
+	if is_artillery(uid):
+		return "炮兵不能参加地面战斗"
+	if profile != null and not profile.unit_may_attack(self, uid):
+		return "该单位当前不能攻击"
+	if profile != null:
+		var scenario_reason := profile.attack_block_reason(self, uid, target_hx)
+		if scenario_reason != "":
+			return scenario_reason
+	var from := str(unit_state[uid]["hex"])
+	if HexGridScript.distance(from, target_hx) != 1:
+		return "目标不相邻"
+	if hex_defended(target_hx):
+		return "该目标格本阶段已被攻击过（7.2d）"
+	if bool(unit_state[uid].get("attacked", false)):
+		return "该单位本阶段已攻击过（7.2d）"
+	if not can_enter_for_zoc(uid, from, target_hx):
+		if terrain_mp_for(uid, target_hx) >= INF:
+			if is_motorized(uid) and weather != "freeze":
+				return "目标格是摩托化单位在非深冻天气不能进入的沼泽/地形，不在该单位 ZOC 内（2.1c）"
+			return "目标格地形不可进入，不在该单位 ZOC 内（2.1c）"
+		return "目标格边不可通过，无法攻击"
+	var kind := edge_kind(from, target_hx)
+	if profile != null and not profile.can_attack_across_edge(kind, weather):
+		return "该格边禁止攻击（大河/海）"
+	return ""
 
 
 func combat_targets_for(uid: String) -> Array:

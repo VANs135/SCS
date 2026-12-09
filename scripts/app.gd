@@ -3292,6 +3292,15 @@ func _on_hex_clicked(hx: String) -> void:
 			and not _own_ids(state.hex_units(hx)).is_empty():
 		_toggle_combat_stack(hx, true)
 		return
+	# 点相邻敌格但没进可选目标：给出可读原因，避免“点了没反应”。
+	if state.phase == GameState.Phase.COMBAT and selected_unit != "" \
+			and state.unit_side(selected_unit) == state.active_side \
+			and _enemy_at(hx) and not _combat_targets.has(hx) \
+			and HexGrid.distance(str(state.unit_state[selected_unit]["hex"]), hx) == 1:
+		var block_reason := state.attack_block_reason(selected_unit, hx)
+		if block_reason != "":
+			_toast(block_reason)
+			return
 	if selected_unit != "" and state.unit_side(selected_unit) == state.active_side:
 		if _is_move_phase() and hx == selected_hex and _has_moved_this_phase():
 			# 走完一格后仍保持选中；再点这枚/这堆自己就是“到此为止”，
@@ -4134,6 +4143,9 @@ func _exploit_ready_hexes() -> Array:
 	var out: Array = []
 	if state == null or state.phase != GameState.Phase.EXPLOITATION:
 		return out
+	# ROS 1.8 / 通规：天气禁止进击时，整阶段没有绿范围，也不该亮黄点。
+	if state.profile != null and not state.profile.exploitation_allowed(state.weather):
+		return out
 	for uid in state.unit_state:
 		if not state.is_alive(uid) or state.unit_side(uid) != state.active_side:
 			continue
@@ -4142,6 +4154,8 @@ func _exploit_ready_hexes() -> Array:
 		if state.cannot_exploit(uid):
 			continue
 		if bool(state.unit_state[uid].get("start_in_ezoc", false)):
+			continue
+		if int(state.unit_state[uid].get("no_move_turn", -1)) == state.turn:
 			continue
 		if state.effective_ma(uid) - float(state.unit_state[uid].get("mp_spent", 0.0)) <= 0.0:
 			continue

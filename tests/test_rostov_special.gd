@@ -626,5 +626,58 @@ func _run() -> void:
 		int(vpc["vp"]), 5 + 3)
 	check("2.1 detail shows Rostov +5", "，".join(vpc["details"]).contains("Rostov +5"), true)
 
+	# ---------------------------------------------------------------- 沼泽 ZOC / 攻击
+	# 2.0b/2.1c：沼泽本身不是“不能打”。摩托化单位在非 Freeze 天气不能进入，
+	# 因此沼泽不在其 ZOC 内，也不能攻击；Freeze 可进入，就能攻击。
+	# 3.2b：有道路的沼泽可以沿路进入，ZOC/攻击判定必须和 step_cost 一样认道路。
+	var gz = load("res://scripts/core/game_state.gd").new()
+	gz.load_work("rostov-41", "2.1")
+	gz.weather = "clear"
+	gz.invalidate_zoc()
+	var mot := "C001"
+	check("swamp target has a Soviet defender", not gz.enemy_units_at("28.10", "axis").is_empty(), true)
+	check("motorized cannot enter a roadless swamp in Clear",
+		gz.step_cost(mot, "27.10", "28.10") >= gz.INF, true)
+	check("motorized alone cannot enter a roadless swamp in Clear",
+		gz.can_enter_for_zoc(mot, "27.10", "28.10"), false)
+	check("motorized cannot attack a roadless swamp in Clear",
+		gz.can_attack_from(mot, "28.10"), false)
+	check("blocked attack explains the swamp",
+		gz.attack_block_reason(mot, "28.10").contains("沼泽"), true)
+	check("the bridge/track-side stack can attack the same swamp",
+		gz.can_attack_from("C003", "28.10"), true)
+	check("allowed attack has no block reason",
+		gz.attack_block_reason("C003", "28.10"), "")
+
+	gz.weather = "freeze"
+	gz.invalidate_zoc()
+	check("motorized can enter a roadless swamp in Deep Freeze",
+		gz.step_cost(mot, "27.10", "28.10") < gz.INF, true)
+	check("motorized projects ZOC into a roadless swamp in Deep Freeze",
+		gz.zoc_hexes("axis").has("28.10"), true)
+	check("motorized can attack a roadless swamp in Deep Freeze",
+		gz.can_attack_from(mot, "28.10"), true)
+
+	gz.weather = "clear"
+	gz.invalidate_zoc()
+	gz.unit_state[mot]["hex"] = "15.06"
+	gz.invalidate_zoc()
+	check("motorized can enter a road swamp along the road",
+		gz.step_cost(mot, "15.06", "14.05") < gz.INF, true)
+	check("road swamp is inside the motorized ZOC",
+		gz.zoc_hexes("axis").has("14.05"), true)
+	check("road swamp can be attacked from the road side",
+		gz.can_attack_from(mot, "14.05"), true)
+
+	# 非摩托化单位可以进入沼泽：左移 1 列，且不能突击。
+	gz.unit_state["C123"]["hex"] = "27.10"
+	gz.unit_state[mot]["hex"] = "28.10"
+	check("leg infantry can attack into a swamp",
+		gz.can_attack_from("C123", "28.10"), true)
+	check("swamp gives the defender a left shift",
+		gz.defender_shift("28.10"), -1)
+	check("swamp cannot be overrun",
+		gz.overrun_allowed_hx("28.10"), false)
+
 	print("ALL ROSTOV SPECIAL TESTS PASS" if fails == 0 else "%d FAILURES" % fails)
 	quit()
