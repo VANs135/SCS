@@ -210,8 +210,10 @@ var _cconv: Dictionary = {}   # prefix -> 改判成损失的格数
 var _cdests := {}             # prefix -> {uid: 落点}
 var _csteps := 0              # 本侧实际撤退格数
 var _cactive := ""            # 撤退面板里正在选落点的单位
-var _csel: Array = []         # 撤退时勾选的单位（多选取共同落点交集）
+var _csel: Array = []         # 撤退时当前选中的一枚；同堆可逐个选不同落点
 var _cadv: Array = []
+var _cadv_focus := ""         # 推进面板里正在编辑路径的单位
+var _cpaths: Dictionary = {}  # 10.0：uid -> 目标格之后的独立推进路径
 var _oss_queue: Array = []    # 4.0a 待处理的超堆叠格 [{hex, ids, excess}]
 var _oss_pick: Array = []     # 玩家点选要消灭的单位
 var _oss_after: Dictionary = {}
@@ -225,8 +227,7 @@ var _sl_pick := ""
 var _sl_choice: Dictionary = {}
 var _sl_then := "barrage"   # 点选结束后回到哪条流程：barrage / air
 var _air_step_after: Dictionary = {}
-## 10.0：多格推进时玩家点出来的落点序列（从目标格往外数）。
-var _cpath: Array = []
+## 10.0：多格推进时每个单位各自从目标格往外的落点序列。
 ## 战果结算期间临时“看一眼”的堆叠格：只有它能让左侧堆叠窗在结算流程中重新出现。
 var _peek_hex := ""
 var _reachable_all := {}
@@ -5469,7 +5470,10 @@ func _start_choice(d: Dictionary) -> void:
 	_closs = {"def": {}, "atk": {}}
 	_cconv = {"def": 0, "atk": 0}
 	_cdests = {"def": {}, "atk": {}}
+	_csel = []
 	_cadv = []
+	_cadv_focus = ""
+	_cpaths = {}
 	_csides = [state.other_side(state.active_side), state.active_side]
 	_csidx = 0
 	_place_choice_card()
@@ -5717,9 +5721,13 @@ func _choice_secondary() -> void:
 	elif _cstage == "advance":
 		var target := str(_cd["target"])
 		_cadv = []
+		_cpaths = {}
+		_cadv_focus = ""
 		for uid in _alive_ids(_cd.get("attacker_ids", [])):
 			if HexGrid.distance(str(state.unit_state[uid]["hex"]), target) == 1:
 				_cadv.append(uid)
+				_cpaths[str(uid)] = []
+		_cadv_focus = _advance_pick_focus()
 		_fill_advance()
 
 
@@ -5757,16 +5765,16 @@ func _choice_primary() -> void:
 		_cplan["%s_dests" % _cprefix] = _cdests[_cprefix].duplicate()
 		_next_after_side()
 	elif _cstage == "advance":
-		_cplan["advance_units"] = _cadv.duplicate()
+		var adv_units := _cadv.duplicate()
+		_cplan["advance_units"] = adv_units.duplicate()
 		var paths := {}
-		if not _cpath.is_empty():
-			for uid in _cadv:
-				paths[str(uid)] = _cpath.duplicate()
+		for uid in adv_units:
+			# 显式给每个单位一条路径；空数组表示只进目标格，不再向后推进。
+			paths[str(uid)] = _advance_path_for(str(uid))
 		_close_choice()
-		if not _cadv.is_empty():
-			state.advance_after_combat(str(_cd["target"]), _cadv,
+		if not adv_units.is_empty():
+			state.advance_after_combat(str(_cd["target"]), adv_units,
 				int(_cd.get("def_retreat", 0)), false, paths)
-		_cpath = []
 		_after_choice()
 
 
@@ -6068,16 +6076,21 @@ func _open_retreat(steps: int) -> void:
 	_refresh_retreat()
 
 
-## 撤退也在这个战果结算窗里做：点算子选单位，青环画这些单位都能进的共同落点（交集，
-## 和进攻时多堆叠取共同目标格一致）。
+## 9.0e/9.1a：撤退按当前选中的一枚单位选落点；同一堆叠可以各自撤往不同格。
+## 青环只画当前这一枚的合法落点，不取整堆共同交集。
 func _refresh_retreat() -> void:
 	var target := str(_cd["target"])
 	var alive := _alive_ids(_side_ids())
+	if _csel.size() == 1 and not state.is_alive(str(_csel[0])):
+		_csel.clear()
 	if _csel.is_empty():
 		for uid in alive:
-			if str(_cdests[_cprefix].get(uid, "")) == "":
-				_csel.append(uid)
-	var hl := _common_retreat_hexes(_csel, target)
+			if not _cdests[_cprefix].has(str(uid)) and state.is_alive(str(uid)):
+				_csel = [str(uid)]
+				break
+	var hl: Array = []
+	if _csel.size() == 1 and state.is_alive(str(_csel[0])):
+		hl = state.retreat_destinations([str(_csel[0])], target, _csteps)
 	board.choice_hexes = hl
 	board.queue_redraw()
 	_clear_list()
@@ -6093,10 +6106,21 @@ func _refresh_retreat() -> void:
 	for i in order.size():
 		var letter := str(letters[i]) if i < letters.length() else str(i + 1)
 		_retreat_group_row(letter, by_hex[order[i]])
+	var assigned := 0
+	for uid in alive:
+		if str(_cdests[_cprefix].get(str(uid), "")) != "":
+			assigned += 1
 	if choice_count != null:
-		choice_count.text = "%d/%d" % [_csel.size(), alive.size()]
-	choice_note.visible = _csel.size() > 1 and hl.is_empty()
-	choice_note.text = "没有共同落点" if choice_note.visible else ""
+		choice_count.text = "%d/%d" % [assigned, alive.size()]
+	choice_note.visible = true
+	if alive.is_empty():
+		choice_note.text = "没有可撤退单位"
+	elif _csel.is_empty():
+		choice_note.text = "全部单位已选落点，可确认"
+	elif hl.is_empty():
+		choice_note.text = "当前单位没有合法落点；可直接确认，按 9.1a 处理"
+	else:
+		choice_note.text = "点青环给当前单位选落点；再点算子切换单位"
 	choice_ok.disabled = false
 	_place_choice_card()
 
@@ -6131,7 +6155,7 @@ func _retreat_group_row(letter: String, uids: Array) -> void:
 	head.add_child(gap)
 	var picked := 0
 	for uid in uids:
-		if _csel.has(str(uid)):
+		if str(_cdests[_cprefix].get(str(uid), "")) != "":
 			picked += 1
 	head.add_child(_label("%d/%d" % [picked, uids.size()], 8, Color(0.55, 0.82, 0.88)))
 	var cells := HBoxContainer.new()
@@ -6145,10 +6169,12 @@ func _retreat_cell(uid: String) -> VBoxContainer:
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 1)
 	var on := _csel.has(uid)
+	var dest := str(_cdests[_cprefix].get(uid, ""))
 	var b := PanelContainer.new()
 	b.custom_minimum_size = Vector2(44, 44)
-	var bs := _style(Color(0.04, 0.06, 0.08, 0.98),
-		Color(0.55, 0.82, 0.88) if on else Color(0.145, 0.20, 0.26), 3)
+	var line := Color(0.55, 0.82, 0.88) if on \
+		else (Color(0.42, 0.72, 0.52) if dest != "" else Color(0.145, 0.20, 0.26))
+	var bs := _style(Color(0.04, 0.06, 0.08, 0.98), line, 3)
 	bs.content_margin_left = 1
 	bs.content_margin_right = 1
 	bs.content_margin_top = 1
@@ -6169,9 +6195,8 @@ func _retreat_cell(uid: String) -> VBoxContainer:
 		pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		b.add_child(pic)
-	var dest := str(_cdests[_cprefix].get(uid, ""))
 	var tag := Label.new()
-	tag.text = "→" + dest if dest != "" else ("✓" if on else "")
+	tag.text = "→" + dest if dest != "" else ("选" if on else "")
 	tag.add_theme_font_size_override("font_size", 7)
 	tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -6179,27 +6204,11 @@ func _retreat_cell(uid: String) -> VBoxContainer:
 	return v
 
 
-func _common_retreat_hexes(units: Array, target: String) -> Array:
-	var counts := {}
-	var n := 0
-	for uid in units:
-		if not state.is_alive(uid):
-			continue
-		n += 1
-		for hx in state.retreat_destinations([uid], target, _csteps):
-			counts[hx] = int(counts.get(hx, 0)) + 1
-	var out: Array = []
-	for hx in counts:
-		if int(counts[hx]) == n:
-			out.append(hx)
-	return out
-
-
 func _pick_retreat(uid: String) -> void:
-	if _csel.has(uid):
-		_csel.erase(uid)
-	else:
-		_csel.append(uid)
+	if not state.is_alive(uid):
+		return
+	# 单枚聚焦：点哪枚就只给哪枚选落点，避免整堆被同一个落点绑死。
+	_csel = [uid]
 	_refresh_retreat()
 
 
@@ -6210,13 +6219,11 @@ func _on_choice_hex(hx: String) -> bool:
 		return false
 	if not board.choice_hexes.has(hx):
 		return false
-	var units: Array = _csel.duplicate()
-	if units.is_empty():
-		for uid in _alive_ids(_side_ids()):
-			if str(_cdests[_cprefix].get(uid, "")) == "":
-				units.append(uid)
-	for uid in units:
-		_cdests[_cprefix][uid] = hx
+	if _csel.is_empty() or not state.is_alive(str(_csel[0])):
+		return false
+	var uid := str(_csel[0])
+	_cdests[_cprefix][uid] = hx
+	# 选完这一枚后自动跳到下一枚未分配单位；同堆可以继续选另一个落点。
 	_csel.clear()
 	_refresh_retreat()
 	return true
@@ -6235,7 +6242,8 @@ func _open_advance() -> void:
 	choice_title.text = "战后推进 · %s" % state.side_name(state.active_side)
 	choice_sub.visible = false
 	_cadv = []
-	_cpath = []
+	_cpaths = {}
+	_cadv_focus = ""
 	board.choice_hexes.clear()
 	_fill_advance()
 
@@ -6276,27 +6284,32 @@ func _fill_advance() -> void:
 	_refresh_advance_range()
 
 
-func _advance_anchor() -> String:
-	var fallback := ""
+func _advance_pick_focus() -> String:
 	for uid in _cadv:
-		if not state.is_alive(str(uid)):
-			continue
-		var s := str(uid)
-		if fallback == "":
-			fallback = s
-		if bool(state.unit_def(s).get("exploit", false)):
-			return s
-	return fallback
+		if state.is_alive(str(uid)) and bool(state.unit_def(str(uid)).get("exploit", false)):
+			return str(uid)
+	for uid in _cadv:
+		if state.is_alive(str(uid)):
+			return str(uid)
+	return ""
+
+
+func _advance_path_for(uid: String) -> Array:
+	return (_cpaths.get(uid, []) as Array).duplicate()
+
+
+func _advance_anchor() -> String:
+	if _cadv_focus != "" and _cadv.has(_cadv_focus) and state.is_alive(_cadv_focus):
+		return _cadv_focus
+	return _advance_pick_focus()
 
 
 func _advance_can_multi() -> bool:
-	for uid in _cadv:
-		if state.is_alive(str(uid)) and bool(state.unit_def(str(uid)).get("exploit", false)):
-			return true
-	return false
+	var uid := _advance_anchor()
+	return uid != "" and state.is_alive(uid) and bool(state.unit_def(uid).get("exploit", false))
 
 
-## 蓝圈是“还能推进到的格”：目标格固定为第一步，之后只给可继续推进的邻格。
+## 蓝圈是“当前聚焦单位还能推进到的格”：目标格固定为第一步，之后只给它自己的路径继续点。
 ## 没有勾选单位时只亮目标格，提示先选单位；不代表点目标格就能自动推进。
 func _refresh_advance_range() -> void:
 	var out: Array = []
@@ -6305,17 +6318,19 @@ func _refresh_advance_range() -> void:
 		out.append(target)
 	var steps := int(_cd.get("def_retreat", 0))
 	var anchor := _advance_anchor()
-	# 10.0：只有带进击能力的单位能推进超过一格。
+	var path := _advance_path_for(anchor) if anchor != "" else []
+	# 10.0：只有带进击能力的单位能推进超过一格；路径按当前单位单独维护。
 	if anchor != "" and steps > 1 and _advance_can_multi() \
-			and _cpath.size() < steps - 1:
-		var start := target if _cpath.is_empty() else str(_cpath.back())
+			and path.size() < steps - 1:
+		var start := target if path.is_empty() else str(path.back())
 		for nb in HexGrid.neighbors(start):
 			var nh := str(nb)
-			if out.has(nh) or _cpath.has(nh):
+			if out.has(nh) or path.has(nh):
 				continue
 			if state._advance_ok(anchor, start, nh):
 				out.append(nh)
 	board.advance_hexes = out
+	board.choice_hexes = path.duplicate()
 	board.queue_redraw()
 
 
@@ -6399,16 +6414,32 @@ func _advance_cell(uid: String) -> VBoxContainer:
 		mark.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
 		mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		b.add_child(mark)
+		var path := _advance_path_for(uid)
+		var tag := Label.new()
+		tag.text = "目标格" if path.is_empty() else "→" + str(path.back())
+		tag.add_theme_font_size_override("font_size", 7)
+		tag.add_theme_color_override("font_color", Color(0.62, 0.82, 0.98))
+		tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		v.add_child(tag)
 	return v
 
 
 func _toggle_advance(uid: String) -> void:
-	# 10.0：参战单位都能进，能进几支由堆叠上限决定，勾选不限支数。
+	# 10.0：参战单位都能进；每个单位各自保留一条推进路径。
 	if _cadv.has(uid):
-		_cadv.erase(uid)
-		_cpath = []
+		if _cadv_focus == uid:
+			_cadv.erase(uid)
+			_cpaths.erase(uid)
+			_cadv_focus = _advance_pick_focus()
+		else:
+			# 已勾选但不是当前聚焦：点它切到它的路径，不取消勾选。
+			_cadv_focus = uid
 	else:
 		_cadv.append(uid)
+		if not _cpaths.has(uid):
+			_cpaths[uid] = []
+		_cadv_focus = uid
 	_fill_advance()
 
 
@@ -6420,36 +6451,40 @@ func _toggle_advance_path(hx: String) -> void:
 	if anchor == "":
 		_toast("先勾选推进单位")
 		return
-	if hx == target and _cpath.is_empty():
+	var path := _advance_path_for(anchor)
+	if hx == target and path.is_empty():
 		_toast("目标格固定为推进第一步")
 		return
-	if not _cpath.is_empty() and _cpath.back() == hx:
-		_cpath.pop_back()
+	if not path.is_empty() and path.back() == hx:
+		path.pop_back()
 	else:
-		if _cpath.size() >= steps - 1:
+		if path.size() >= steps - 1:
 			_toast("推进格数已用完")
 			return
-		var from := target if _cpath.is_empty() else str(_cpath.back())
+		var from := target if path.is_empty() else str(path.back())
 		if not state._advance_ok(anchor, from, hx):
 			_toast("该格不能继续推进")
 			return
-		_cpath.append(hx)
-	board.choice_hexes = _cpath.duplicate()
-	board.queue_redraw()
-	_refresh_advance_range()
-	_fill_advance_note()
+		path.append(hx)
+	_cpaths[anchor] = path
+	board.choice_hexes = path.duplicate()
+	_fill_advance()
 
 
 func _fill_advance_note() -> void:
 	choice_note.visible = true
 	if int(_cd.get("def_retreat", 0)) > 1:
+		var focus := _advance_anchor()
+		var path := _advance_path_for(focus) if focus != "" else []
 		if _cadv.is_empty():
 			choice_note.text = "先勾选推进单位；目标格固定为第一步"
+		elif focus == "":
+			choice_note.text = "先勾选推进单位；目标格固定为第一步"
 		elif not _advance_can_multi():
-			choice_note.text = "所选单位无进击能力：只能推进到目标格"
+			choice_note.text = "当前单位无进击能力：只能推进到目标格"
 		else:
-			choice_note.text = "点蓝圈选下一步（%d/%d），再点青色已选格退回" % [
-				_cpath.size(), int(_cd.get("def_retreat", 0)) - 1]
+			choice_note.text = "当前单位：点蓝圈选下一步（%d/%d），再点青色已选格退回；切换算子可分别设路径" % [
+				path.size(), int(_cd.get("def_retreat", 0)) - 1]
 	else:
 		choice_note.text = "勾选要推进的单位；不勾任何单位直接确认 ＝ 不推进"
 
@@ -6487,6 +6522,10 @@ func _close_choice() -> void:
 	choice_card.visible = false
 	_peek_hex = ""
 	panel.visible = false
+	_csel = []
+	_cadv = []
+	_cadv_focus = ""
+	_cpaths = {}
 	board.choice_hexes.clear()
 	board.advance_hexes.clear()
 	board.queue_redraw()

@@ -4423,16 +4423,23 @@ func advance_after_combat(target_hx: String, attacker_ids: Array, retreat_steps:
 		if not is_alive(uid) or not bool(unit_def(uid).get("exploit", false)):
 			continue
 		var cur := target_hx
+		var has_path := advance_paths.has(uid)
 		var want: Array = advance_paths.get(uid, [])
 		for i in range(1, retreat_steps):
 			var nxt := ""
 			var best := -INF
-			# 10.0：多格推进由攻击方玩家决定落点，玩家点的那条路径合法就照走。
-			if i - 1 < want.size():
+			# 10.0：多格推进由攻击方玩家决定落点。调用方显式传了路径时，
+			# 路径就是玩家的选择：空数组＝只进目标格，路径走完就停，不自动补格。
+			if has_path:
+				if i - 1 >= want.size():
+					break
 				var pick := str(want[i - 1])
 				if _advance_ok(uid, cur, pick):
 					nxt = pick
-			if nxt == "":
+				if nxt == "":
+					break
+			else:
+				# 未传路径（AI/旧调用）沿用自动选最远可达格。
 				for nb in HexGridScript.neighbors(cur):
 					if not hexes.has(nb):
 						continue

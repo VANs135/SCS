@@ -175,28 +175,33 @@ func _run() -> void:
 			all_farther = false
 	check("retreat destinations stay farther", all_farther, true)
 
-	# 多单位撤退取共同落点：交集必须同时属于两个单位各自的落点集合。
+	# 9.0e：撤退按当前选中单位单独选落点；同一堆叠不再强制取共同交集。
 	var two: Array = []
 	for uid in st.unit_state:
 		if st.unit_side(uid) == st.other_side(st.active_side) and st.is_alive(uid):
 			two.append(str(uid))
 			if two.size() == 2:
 				break
-	if two.size() == 2 and app.has_method("_common_retreat_hexes"):
+	if two.size() == 2:
 		app._csteps = 1
-		var got: Array = app._common_retreat_hexes(two, target)
-		var a: Array = st.retreat_destinations([two[0]], target, 1)
-		var b: Array = st.retreat_destinations([two[1]], target, 1)
-		var want: Array = []
-		for hx in a:
-			if b.has(hx):
-				want.append(hx)
-		check("stack retreat takes the common hex set", got.size(), want.size())
-		var all_common := true
-		for hx in got:
-			if not (a.has(hx) and b.has(hx)):
-				all_common = false
-		check("every common hex is reachable by both", all_common, true)
+		app._cprefix = "def"
+		app._cd = d
+		app._cdests = {"def": {}, "atk": {}}
+		app._csel = [two[0]]
+		app._cstage = "retreat"
+		app.choice_card.visible = true
+		app._refresh_retreat()
+		check("retreat focus keeps one unit", app._csel.size(), 1)
+		var own: Array = st.retreat_destinations([two[0]], target, 1)
+		check("retreat ring is the focused unit's own set",
+			app.board.choice_hexes.size(), own.size())
+		if not app.board.choice_hexes.is_empty():
+			app._on_choice_hex(str(app.board.choice_hexes[0]))
+			check("only the focused unit takes the picked hex",
+				app._cdests["def"].size(), 1)
+			check("the next unassigned unit becomes focus", app._csel.size(), 1)
+			check("the next focus is not the assigned unit",
+				str(app._csel[0]) != two[0], true)
 
 	# 推进窗只留一个确认键：勾了谁就谁进，一个都不勾直接确认＝不推进。
 	app._cd = d
@@ -227,14 +232,16 @@ func _run() -> void:
 		app._cd = {"ok": true, "target": adv_target, "def_retreat": 1,
 			"attacker_ids": [adv_uid], "defender_ids": []}
 		app._cadv = [adv_uid]
-		app._cpath = []
+		app._cpaths = {adv_uid: []}
+		app._cadv_focus = adv_uid
 		app._refresh_advance_range()
 		check("advance range contains the target hex", app.board.advance_hexes.has(adv_target), true)
 		check("advance range does not ring the attacker origin",
 			app.board.advance_hexes.has(str(st.unit_state[adv_uid]["hex"])), false)
 		app._cd = d
 		app._cadv = []
-		app._cpath = []
+		app._cpaths = {}
+		app._cadv_focus = ""
 
 	# 8.0a 并列最强：第一点由玩家点哪支算哪支，程序不再代挑。
 	var by_atk := {}

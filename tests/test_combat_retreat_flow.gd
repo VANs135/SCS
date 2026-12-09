@@ -103,12 +103,14 @@ func _run() -> void:
 	var pick := ""
 	if not app.board.choice_hexes.is_empty():
 		pick = str(app.board.choice_hexes[0])
+		var focus := str(app._csel[0]) if app._csel.size() == 1 else ""
 		check("clicking a ring hex is taken", app._on_choice_hex(pick), true)
 		var assigned := 0
 		for uid in app._cdests["def"]:
 			if str(app._cdests["def"][uid]) == pick:
 				assigned += 1
-		check("the whole stack takes the picked hex", assigned, app._alive_ids(defenders).size())
+		check("only the focused unit takes the picked hex", assigned, 1)
+		check("the focused unit was the selected one", str(app._cdests["def"].keys()[0]), focus)
 
 	app._choice_primary()
 	# 攻方这一侧没有战果，应当直接跳到执行。
