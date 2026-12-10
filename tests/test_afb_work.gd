@@ -42,6 +42,27 @@ func _run() -> void:
 	check("no separate road-march phase",
 		(gs.profile.phase_order("axis") as Array).has("roadMarch"), false)
 
+	# --- German reinforcements enter through the printed entry areas ---------
+	var batch: Dictionary = gs.due_reinforcements[0] if not gs.due_reinforcements.is_empty() else {}
+	var areas: Array = batch.get("areas", [])
+	check("first German batch has an entry area", areas.size(), 1)
+	var area_id := str(areas[0]) if not areas.is_empty() else ""
+	var area_hexes: Array = (gs.entry_areas.get(area_id, {}) as Dictionary).get("hexes", [])
+	check("entry area %s has map hexes" % area_id, area_hexes.size() > 0, true)
+	var first_id := ""
+	var units: Array = batch.get("units", [])
+	if not units.is_empty():
+		first_id = str((units[0] as Dictionary).get("unitId", ""))
+	check("batch lists a unit", first_id != "", true)
+	check("unit may be placed in its own entry area",
+		bool(gs.can_place_reinforcement(0, str(area_hexes[0]), first_id).get("ok", false)), true)
+	check("unit may not be placed outside the entry area",
+		bool(gs.can_place_reinforcement(0, "A.20.20", first_id).get("ok", true)), false)
+	check("placing the unit succeeds",
+		bool(gs.place_reinforcement_units(0, str(area_hexes[0]), [first_id]).get("ok", false)), true)
+	check("placed unit sits on the entry hex",
+		str(gs.unit_state[first_id].get("hex", "")), str(area_hexes[0]))
+
 	# --- TEC: the printed per-side movement costs ---------------------------
 	check_near("Open MP (German)", gs.profile.terrain_mp(gs.tec, "Open", "clear", false,
 		{"side": "axis"}), 1.0)
