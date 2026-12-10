@@ -1,0 +1,1979 @@
+{
+  "scenarioId": "5.0",
+  "sourceId": "AFB-S1",
+  "name": "Autumn for Barbarossa（唯一剧本）",
+  "nameZh": "巴巴罗萨之秋",
+  "firstTurn": 1,
+  "lastTurn": 10,
+  "weather": "clear",
+  "initiative": "axis",
+  "notes": "德军永远先手；无天气；无独立炮击/道路行军阶段。",
+  "units": [
+    {
+      "unitId": "C071",
+      "side": "axis",
+      "hex": "A.8.1",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C030",
+      "side": "axis",
+      "hex": "A.10.7",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C029",
+      "side": "axis",
+      "hex": "A.11.10",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C069",
+      "side": "axis",
+      "hex": "A.8.13",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C070",
+      "side": "axis",
+      "hex": "A.5.21",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C035",
+      "side": "axis",
+      "hex": "A.3.26",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C014",
+      "side": "axis",
+      "hex": "A.3.26",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C031",
+      "side": "axis",
+      "hex": "A.11.10",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C112",
+      "side": "soviet",
+      "hex": "A.9.1",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C119",
+      "side": "soviet",
+      "hex": "A.10.1",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C083",
+      "side": "soviet",
+      "hex": "A.10.2",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C194",
+      "side": "soviet",
+      "hex": "A.9.4",
+      "stepLoss": true
+    },
+    {
+      "unitId": "C089",
+      "side": "soviet",
+      "hex": "A.10.4",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C125",
+      "side": "soviet",
+      "hex": "A.10.5",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C107",
+      "side": "soviet",
+      "hex": "A.11.6",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C120",
+      "side": "soviet",
+      "hex": "A.11.7",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C088",
+      "side": "soviet",
+      "hex": "A.11.8",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C092",
+      "side": "soviet",
+      "hex": "A.12.8",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C093",
+      "side": "soviet",
+      "hex": "A.12.1",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C162",
+      "side": "soviet",
+      "hex": "A.15.1",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C109",
+      "side": "soviet",
+      "hex": "A.15.2",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C160",
+      "side": "soviet",
+      "hex": "A.15.3",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C152",
+      "side": "soviet",
+      "hex": "A.15.4",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C100",
+      "side": "soviet",
+      "hex": "A.20.3",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C082",
+      "side": "soviet",
+      "hex": "A.18.2",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C103",
+      "side": "soviet",
+      "hex": "A.17.7",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C081",
+      "side": "soviet",
+      "hex": "A.13.11",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C115",
+      "side": "soviet",
+      "hex": "A.19.12",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C116",
+      "side": "soviet",
+      "hex": "A.9.14",
+      "stepLoss": true
+    },
+    {
+      "unitId": "C075",
+      "side": "soviet",
+      "hex": "A.11.15",
+      "stepLoss": true
+    },
+    {
+      "unitId": "C155",
+      "side": "soviet",
+      "hex": "A.12.12",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C091",
+      "side": "soviet",
+      "hex": "A.12.13",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C084",
+      "side": "soviet",
+      "hex": "A.12.14",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C076",
+      "side": "soviet",
+      "hex": "A.13.13",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C149",
+      "side": "soviet",
+      "hex": "A.13.14",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C131",
+      "side": "soviet",
+      "hex": "A.13.15",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C085",
+      "side": "soviet",
+      "hex": "A.14.14",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C157",
+      "side": "soviet",
+      "hex": "A.14.15",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C130",
+      "side": "soviet",
+      "hex": "A.14.16",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C105",
+      "side": "soviet",
+      "hex": "A.17.15",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C079",
+      "side": "soviet",
+      "hex": "A.24.14",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C110",
+      "side": "soviet",
+      "hex": "A.25.14",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C099",
+      "side": "soviet",
+      "hex": "A.25.13",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C163",
+      "side": "soviet",
+      "hex": "A.26.13",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C113",
+      "side": "soviet",
+      "hex": "A.28.4",
+      "stepLoss": true
+    },
+    {
+      "unitId": "C096",
+      "side": "soviet",
+      "hex": "A.34.9",
+      "stepLoss": true
+    },
+    {
+      "unitId": "C104",
+      "side": "soviet",
+      "hex": "A.34.13",
+      "stepLoss": true
+    },
+    {
+      "unitId": "C080",
+      "side": "soviet",
+      "hex": "A.22.21",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C078",
+      "side": "soviet",
+      "hex": "A.18.16",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C098",
+      "side": "soviet",
+      "hex": "A.18.17",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C114",
+      "side": "soviet",
+      "hex": "A.18.18",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C159",
+      "side": "soviet",
+      "hex": "A.18.21",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C153",
+      "side": "soviet",
+      "hex": "A.15.20",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C111",
+      "side": "soviet",
+      "hex": "A.14.18",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C158",
+      "side": "soviet",
+      "hex": "A.14.19",
+      "stepLoss": true
+    },
+    {
+      "unitId": "C102",
+      "side": "soviet",
+      "hex": "A.14.20",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C117",
+      "side": "soviet",
+      "hex": "A.14.21",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C123",
+      "side": "soviet",
+      "hex": "A.15.26",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C156",
+      "side": "soviet",
+      "hex": "A.13.20",
+      "stepLoss": true
+    },
+    {
+      "unitId": "C127",
+      "side": "soviet",
+      "hex": "A.13.21",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C124",
+      "side": "soviet",
+      "hex": "A.8.23",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C121",
+      "side": "soviet",
+      "hex": "A.6.25",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C097",
+      "side": "soviet",
+      "hex": "A.5.26",
+      "stepLoss": false
+    }
+  ],
+  "pendingSetup": [
+    {
+      "side": "axis",
+      "reason": "within_radius",
+      "anchorHex": "A.7.6",
+      "within": 1,
+      "raw": "3 Pz Div (all)",
+      "groups": [
+        {
+          "formation": "3 Pz Div",
+          "unit_refs": [
+            {
+              "ref": "C042",
+              "status": "ok",
+              "step_minus_1": false
+            },
+            {
+              "ref": "C043",
+              "status": "ok",
+              "step_minus_1": false
+            },
+            {
+              "ref": "C044",
+              "status": "ok",
+              "step_minus_1": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "side": "axis",
+      "reason": "within_radius",
+      "anchorHex": "A.8.5",
+      "within": 1,
+      "raw": "4 Pz Div (all)",
+      "groups": [
+        {
+          "formation": "4 Pz Div",
+          "unit_refs": [
+            {
+              "ref": "C045",
+              "status": "ok",
+              "step_minus_1": false
+            },
+            {
+              "ref": "C046",
+              "status": "ok",
+              "step_minus_1": false
+            },
+            {
+              "ref": "C047",
+              "status": "ok",
+              "step_minus_1": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "side": "axis",
+      "reason": "within_radius",
+      "anchorHex": "A.9.6",
+      "within": 1,
+      "raw": "10 Mot Div (all)",
+      "groups": [
+        {
+          "formation": "10 Mot Div",
+          "unit_refs": [
+            {
+              "ref": "C032",
+              "status": "ok",
+              "step_minus_1": false
+            },
+            {
+              "ref": "C033",
+              "status": "ok",
+              "step_minus_1": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "side": "axis",
+      "reason": "within_radius",
+      "anchorHex": "A.11.9",
+      "within": 1,
+      "raw": "10 Pz Div (all)",
+      "groups": [
+        {
+          "formation": "10 Pz Div",
+          "unit_refs": [
+            {
+              "ref": "C051",
+              "status": "ok",
+              "step_minus_1": false
+            },
+            {
+              "ref": "C052",
+              "status": "ok",
+              "step_minus_1": false
+            },
+            {
+              "ref": "C053",
+              "status": "ok",
+              "step_minus_1": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "side": "axis",
+      "reason": "within_radius",
+      "anchorHex": "A.11.11",
+      "within": 1,
+      "raw": "18 Pz Div (all)",
+      "groups": [
+        {
+          "formation": "18 Pz Div",
+          "unit_refs": [
+            {
+              "ref": "C060",
+              "status": "ok",
+              "step_minus_1": false
+            },
+            {
+              "ref": "C061",
+              "status": "ok",
+              "step_minus_1": false
+            },
+            {
+              "ref": "C062",
+              "status": "ok",
+              "step_minus_1": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "side": "axis",
+      "reason": "within_radius",
+      "anchorHex": "A.12.10",
+      "within": 1,
+      "raw": "29 Mot Div (all)",
+      "groups": [
+        {
+          "formation": "29 Mot Div",
+          "unit_refs": [
+            {
+              "ref": "C040",
+              "status": "ok",
+              "step_minus_1": false
+            },
+            {
+              "ref": "C041",
+              "status": "ok",
+              "step_minus_1": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "side": "axis",
+      "reason": "within_radius",
+      "anchorHex": "A.9.16",
+      "within": 1,
+      "raw": "12 Pz Div (all)",
+      "groups": [
+        {
+          "formation": "12 Pz Div",
+          "unit_refs": [
+            {
+              "ref": "C054",
+              "status": "ok",
+              "step_minus_1": false
+            },
+            {
+              "ref": "C055",
+              "status": "ok",
+              "step_minus_1": false
+            },
+            {
+              "ref": "C056",
+              "status": "ok",
+              "step_minus_1": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "side": "axis",
+      "reason": "within_radius",
+      "anchorHex": "A.11.17",
+      "within": 1,
+      "raw": "17 Pz Div (all)",
+      "groups": [
+        {
+          "formation": "17 Pz Div",
+          "unit_refs": [
+            {
+              "ref": "C057",
+              "status": "ok",
+              "step_minus_1": false
+            },
+            {
+              "ref": "C058",
+              "status": "ok",
+              "step_minus_1": false
+            },
+            {
+              "ref": "C059",
+              "status": "ok",
+              "step_minus_1": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "side": "axis",
+      "reason": "within_radius",
+      "anchorHex": "A.9.20",
+      "within": 1,
+      "raw": "7 Pz Div (all)",
+      "groups": [
+        {
+          "formation": "7 Pz Div",
+          "unit_refs": [
+            {
+              "ref": "C048",
+              "status": "ok",
+              "step_minus_1": false
+            },
+            {
+              "ref": "C049",
+              "status": "ok",
+              "step_minus_1": false
+            },
+            {
+              "ref": "C050",
+              "status": "ok",
+              "step_minus_1": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "side": "axis",
+      "reason": "within_radius",
+      "anchorHex": "A.10.20",
+      "within": 1,
+      "raw": "20 Mot Div (all)",
+      "groups": [
+        {
+          "formation": "20 Mot Div",
+          "unit_refs": [
+            {
+              "ref": "C038",
+              "status": "ok",
+              "step_minus_1": false
+            },
+            {
+              "ref": "C039",
+              "status": "ok",
+              "step_minus_1": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "side": "axis",
+      "reason": "within_radius",
+      "anchorHex": "A.11.20",
+      "within": 1,
+      "raw": "20 Pz Div (all)",
+      "groups": [
+        {
+          "formation": "20 Pz Div",
+          "unit_refs": [
+            {
+              "ref": "C066",
+              "status": "ok",
+              "step_minus_1": false
+            },
+            {
+              "ref": "C067",
+              "status": "ok",
+              "step_minus_1": false
+            },
+            {
+              "ref": "C068",
+              "status": "ok",
+              "step_minus_1": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "side": "axis",
+      "reason": "within_radius",
+      "anchorHex": "A.7.23",
+      "within": 1,
+      "raw": "18 Mot Div (all)",
+      "groups": [
+        {
+          "formation": "18 Mot Div",
+          "unit_refs": [
+            {
+              "ref": "C036",
+              "status": "ok",
+              "step_minus_1": false
+            },
+            {
+              "ref": "C037",
+              "status": "ok",
+              "step_minus_1": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "side": "axis",
+      "reason": "within_radius",
+      "anchorHex": "A.4.25",
+      "within": 1,
+      "raw": "206 Inf Div",
+      "groups": [
+        {
+          "formation": "206 Inf Div",
+          "unit_refs": [
+            {
+              "ref": "C022",
+              "status": "ok",
+              "step_minus_1": false
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "reinforcements": [
+    {
+      "turn": 1,
+      "side": "axis",
+      "formation": "255 Inf Div",
+      "units": [
+        {
+          "unitId": "C024",
+          "status": "ok"
+        }
+      ],
+      "areas": [
+        "G"
+      ],
+      "hexes": [],
+      "source": "scenario"
+    },
+    {
+      "turn": 1,
+      "side": "axis",
+      "formation": "17, 31 Inf Div",
+      "units": [
+        {
+          "unitId": "C010",
+          "status": "ok"
+        },
+        {
+          "unitId": "C006",
+          "status": "ok"
+        }
+      ],
+      "areas": [
+        "H"
+      ],
+      "hexes": [],
+      "source": "scenario"
+    },
+    {
+      "turn": 1,
+      "side": "axis",
+      "formation": "34, 263 Inf Div",
+      "units": [
+        {
+          "unitId": "C026",
+          "status": "ok"
+        },
+        {
+          "unitId": "C011",
+          "status": "ok"
+        }
+      ],
+      "areas": [
+        "I"
+      ],
+      "hexes": [],
+      "source": "scenario"
+    },
+    {
+      "turn": 1,
+      "side": "axis",
+      "formation": "137, 292 Inf Div",
+      "units": [
+        {
+          "unitId": "C028",
+          "status": "ok"
+        },
+        {
+          "unitId": "C018",
+          "status": "ok"
+        }
+      ],
+      "areas": [
+        "J"
+      ],
+      "hexes": [],
+      "source": "scenario"
+    },
+    {
+      "turn": 1,
+      "side": "axis",
+      "formation": "5, 6, 26, 35 Inf Div",
+      "units": [
+        {
+          "unitId": "C012",
+          "status": "ok"
+        },
+        {
+          "unitId": "C001",
+          "status": "ok"
+        },
+        {
+          "unitId": "C002",
+          "status": "ok"
+        },
+        {
+          "unitId": "C008",
+          "status": "ok"
+        }
+      ],
+      "areas": [
+        "K"
+      ],
+      "hexes": [],
+      "source": "scenario"
+    },
+    {
+      "turn": 2,
+      "side": "axis",
+      "formation": "78 Inf Div",
+      "units": [
+        {
+          "unitId": "C013",
+          "status": "ok"
+        }
+      ],
+      "areas": [
+        "I"
+      ],
+      "hexes": [],
+      "source": "scenario"
+    },
+    {
+      "turn": 2,
+      "side": "axis",
+      "formation": "7, 23, 258, 268 Inf Div",
+      "units": [
+        {
+          "unitId": "C027",
+          "status": "ok"
+        },
+        {
+          "unitId": "C003",
+          "status": "ok"
+        },
+        {
+          "unitId": "C007",
+          "status": "ok"
+        },
+        {
+          "unitId": "C025",
+          "status": "ok"
+        }
+      ],
+      "areas": [
+        "J"
+      ],
+      "hexes": [],
+      "source": "scenario"
+    },
+    {
+      "turn": 2,
+      "side": "axis",
+      "formation": "129 Inf Div",
+      "units": [
+        {
+          "unitId": "C017",
+          "status": "ok"
+        }
+      ],
+      "areas": [
+        "K"
+      ],
+      "hexes": [],
+      "source": "scenario"
+    },
+    {
+      "turn": 3,
+      "side": "axis",
+      "formation": "197 Inf Div",
+      "units": [
+        {
+          "unitId": "C021",
+          "status": "ok"
+        }
+      ],
+      "areas": [
+        "G"
+      ],
+      "hexes": [],
+      "source": "scenario"
+    },
+    {
+      "turn": 3,
+      "side": "axis",
+      "formation": "15 Inf Div",
+      "units": [
+        {
+          "unitId": "C005",
+          "status": "ok"
+        }
+      ],
+      "areas": [
+        "I"
+      ],
+      "hexes": [],
+      "source": "scenario"
+    },
+    {
+      "turn": 3,
+      "side": "axis",
+      "formation": "8, 28 Inf Div",
+      "units": [
+        {
+          "unitId": "C009",
+          "status": "ok"
+        },
+        {
+          "unitId": "C004",
+          "status": "ok"
+        }
+      ],
+      "areas": [
+        "J"
+      ],
+      "hexes": [],
+      "source": "scenario"
+    },
+    {
+      "turn": 3,
+      "side": "axis",
+      "formation": "106 Inf Div",
+      "units": [
+        {
+          "unitId": "C016",
+          "status": "ok"
+        }
+      ],
+      "areas": [
+        "K"
+      ],
+      "hexes": [],
+      "source": "scenario"
+    },
+    {
+      "turn": 3,
+      "side": "axis",
+      "formation": "19 Pz Div (all), 11 Inf (14 Mot Div)",
+      "units": [
+        {
+          "unitId": "C063",
+          "status": "ok"
+        },
+        {
+          "unitId": "C064",
+          "status": "ok"
+        },
+        {
+          "unitId": "C065",
+          "status": "ok"
+        },
+        {
+          "unitId": "C034",
+          "status": "ok"
+        }
+      ],
+      "areas": [
+        "L"
+      ],
+      "hexes": [],
+      "source": "scenario"
+    },
+    {
+      "turn": 4,
+      "side": "axis",
+      "formation": "286 Sec Div",
+      "units": [
+        {
+          "unitId": "C073",
+          "status": "ok"
+        }
+      ],
+      "areas": [
+        "J"
+      ],
+      "hexes": [],
+      "source": "scenario"
+    },
+    {
+      "turn": 5,
+      "side": "axis",
+      "formation": "221 Sec Div",
+      "units": [
+        {
+          "unitId": "C072",
+          "status": "ok"
+        }
+      ],
+      "areas": [
+        "G"
+      ],
+      "hexes": [],
+      "source": "scenario"
+    },
+    {
+      "turn": 5,
+      "side": "axis",
+      "formation": "161 Inf Div",
+      "units": [
+        {
+          "unitId": "C019",
+          "status": "ok"
+        }
+      ],
+      "areas": [
+        "J"
+      ],
+      "hexes": [],
+      "source": "scenario"
+    },
+    {
+      "turn": 8,
+      "side": "axis",
+      "formation": "252 Inf Div",
+      "units": [
+        {
+          "unitId": "C023",
+          "status": "ok"
+        }
+      ],
+      "areas": [
+        "G"
+      ],
+      "hexes": [],
+      "source": "scenario"
+    },
+    {
+      "turn": 8,
+      "side": "axis",
+      "formation": "403 Sec Div",
+      "units": [
+        {
+          "unitId": "C074",
+          "status": "ok"
+        }
+      ],
+      "areas": [
+        "J"
+      ],
+      "hexes": [],
+      "source": "scenario"
+    },
+    {
+      "turn": 9,
+      "side": "axis",
+      "formation": "162 Inf Div",
+      "units": [
+        {
+          "unitId": "C020",
+          "status": "ok"
+        }
+      ],
+      "areas": [
+        "G"
+      ],
+      "hexes": [],
+      "source": "scenario"
+    },
+    {
+      "turn": 9,
+      "side": "axis",
+      "formation": "87 Inf Div",
+      "units": [
+        {
+          "unitId": "C015",
+          "status": "ok"
+        }
+      ],
+      "areas": [
+        "J"
+      ],
+      "hexes": [],
+      "source": "scenario"
+    },
+    {
+      "turn": 2,
+      "side": "soviet",
+      "formation": "102 Tk Div, 106 Mot Div, 19, 91, 107, 133, 166, 178, 248 Inf Div, 4, 6 Mil Div",
+      "units": [
+        {
+          "unitId": "C165",
+          "status": "ok"
+        },
+        {
+          "unitId": "C151",
+          "status": "ok"
+        },
+        {
+          "unitId": "C137",
+          "status": "ok"
+        },
+        {
+          "unitId": "C077",
+          "status": "ok"
+        },
+        {
+          "unitId": "C087",
+          "status": "ok"
+        },
+        {
+          "unitId": "C090",
+          "status": "ok"
+        },
+        {
+          "unitId": "C101",
+          "status": "ok"
+        },
+        {
+          "unitId": "C118",
+          "status": "ok"
+        },
+        {
+          "unitId": "C122",
+          "status": "ok"
+        },
+        {
+          "unitId": "C185",
+          "status": "ok"
+        },
+        {
+          "unitId": "C183",
+          "status": "ok"
+        }
+      ],
+      "areas": [],
+      "hexes": [
+        "A.42.15"
+      ],
+      "source": "scenario"
+    },
+    {
+      "turn": 2,
+      "side": "soviet",
+      "formation": "104 Tk Div, 221 Mot Div, 89, 120, 149, 145, 217, 222 Inf Div",
+      "units": [
+        {
+          "unitId": "C166",
+          "status": "ok"
+        },
+        {
+          "unitId": "C154",
+          "status": "ok"
+        },
+        {
+          "unitId": "C129",
+          "status": "ok"
+        },
+        {
+          "unitId": "C086",
+          "status": "ok"
+        },
+        {
+          "unitId": "C095",
+          "status": "ok"
+        },
+        {
+          "unitId": "C108",
+          "status": "ok"
+        },
+        {
+          "unitId": "C106",
+          "status": "ok"
+        },
+        {
+          "unitId": "C128",
+          "status": "ok"
+        }
+      ],
+      "areas": [],
+      "hexes": [
+        "A.39.7"
+      ],
+      "source": "scenario"
+    },
+    {
+      "turn": 2,
+      "side": "soviet",
+      "formation": "243 Inf Div, 50, 53 Cav Div",
+      "units": [
+        {
+          "unitId": "C133",
+          "status": "ok"
+        },
+        {
+          "unitId": "C180",
+          "status": "ok"
+        },
+        {
+          "unitId": "C178",
+          "status": "ok"
+        }
+      ],
+      "areas": [],
+      "hexes": [
+        "A.39.26"
+      ],
+      "source": "scenario"
+    },
+    {
+      "turn": 2,
+      "side": "soviet",
+      "formation": "51, 101 Tk Div, 242, 250, 251 Inf Div",
+      "units": [
+        {
+          "unitId": "C164",
+          "status": "ok"
+        },
+        {
+          "unitId": "C161",
+          "status": "ok"
+        },
+        {
+          "unitId": "C140",
+          "status": "ok"
+        },
+        {
+          "unitId": "C132",
+          "status": "ok"
+        },
+        {
+          "unitId": "C139",
+          "status": "ok"
+        }
+      ],
+      "areas": [],
+      "hexes": [
+        "A.44.25"
+      ],
+      "source": "scenario"
+    },
+    {
+      "turn": 3,
+      "side": "soviet",
+      "formation": "110 Tk Div, 119, 244, 246, 247, 249 Inf Div",
+      "units": [
+        {
+          "unitId": "C171",
+          "status": "ok"
+        },
+        {
+          "unitId": "C138",
+          "status": "ok"
+        },
+        {
+          "unitId": "C094",
+          "status": "ok"
+        },
+        {
+          "unitId": "C134",
+          "status": "ok"
+        },
+        {
+          "unitId": "C135",
+          "status": "ok"
+        },
+        {
+          "unitId": "C136",
+          "status": "ok"
+        }
+      ],
+      "areas": [
+        "A"
+      ],
+      "hexes": [],
+      "source": "scenario"
+    },
+    {
+      "turn": 3,
+      "side": "soviet",
+      "formation": "107, 108, 109 Tk Div",
+      "units": [
+        {
+          "unitId": "C170",
+          "status": "ok"
+        },
+        {
+          "unitId": "C168",
+          "status": "ok"
+        },
+        {
+          "unitId": "C169",
+          "status": "ok"
+        }
+      ],
+      "areas": [
+        "B"
+      ],
+      "hexes": [],
+      "source": "scenario"
+    },
+    {
+      "turn": 3,
+      "side": "soviet",
+      "formation": "32, 43, 47, 52 Cav Div, 21 Mnt Cav Div",
+      "units": [
+        {
+          "unitId": "C179",
+          "status": "ok"
+        },
+        {
+          "unitId": "C174",
+          "status": "ok"
+        },
+        {
+          "unitId": "C175",
+          "status": "ok"
+        },
+        {
+          "unitId": "C177",
+          "status": "ok"
+        },
+        {
+          "unitId": "C173",
+          "status": "ok"
+        }
+      ],
+      "areas": [
+        "E"
+      ],
+      "hexes": [],
+      "source": "scenario"
+    },
+    {
+      "turn": 4,
+      "side": "soviet",
+      "formation": "103 Mot Div",
+      "units": [
+        {
+          "unitId": "C150",
+          "status": "ok"
+        }
+      ],
+      "areas": [
+        "C"
+      ],
+      "hexes": [],
+      "source": "scenario"
+    },
+    {
+      "turn": 4,
+      "side": "soviet",
+      "formation": "105 Tk Div",
+      "units": [
+        {
+          "unitId": "C167",
+          "status": "ok"
+        }
+      ],
+      "areas": [
+        "D"
+      ],
+      "hexes": [],
+      "source": "scenario"
+    },
+    {
+      "turn": 5,
+      "side": "soviet",
+      "formation": "45 Cav Div",
+      "units": [
+        {
+          "unitId": "C176",
+          "status": "ok"
+        }
+      ],
+      "areas": [
+        "A"
+      ],
+      "hexes": [],
+      "source": "scenario"
+    },
+    {
+      "turn": 5,
+      "side": "soviet",
+      "formation": "194 Mnt Div, 309 Inf Div, 2, 7, 8, 13, 18 Mil Div",
+      "units": [
+        {
+          "unitId": "C193",
+          "status": "ok"
+        },
+        {
+          "unitId": "C148",
+          "status": "ok"
+        },
+        {
+          "unitId": "C191",
+          "status": "ok"
+        },
+        {
+          "unitId": "C182",
+          "status": "ok"
+        },
+        {
+          "unitId": "C186",
+          "status": "ok"
+        },
+        {
+          "unitId": "C187",
+          "status": "ok"
+        },
+        {
+          "unitId": "C189",
+          "status": "ok"
+        }
+      ],
+      "areas": [
+        "B"
+      ],
+      "hexes": [],
+      "source": "scenario"
+    },
+    {
+      "turn": 5,
+      "side": "soviet",
+      "formation": "269, 280, 282 Inf Div, 1, 5, 9, 17, 21 Mil Div",
+      "units": [
+        {
+          "unitId": "C145",
+          "status": "ok"
+        },
+        {
+          "unitId": "C141",
+          "status": "ok"
+        },
+        {
+          "unitId": "C144",
+          "status": "ok"
+        },
+        {
+          "unitId": "C192",
+          "status": "ok"
+        },
+        {
+          "unitId": "C181",
+          "status": "ok"
+        },
+        {
+          "unitId": "C184",
+          "status": "ok"
+        },
+        {
+          "unitId": "C188",
+          "status": "ok"
+        },
+        {
+          "unitId": "C190",
+          "status": "ok"
+        }
+      ],
+      "areas": [
+        "D"
+      ],
+      "hexes": [],
+      "source": "scenario"
+    },
+    {
+      "turn": 5,
+      "side": "soviet",
+      "formation": "4 Cav Div",
+      "units": [
+        {
+          "unitId": "C172",
+          "status": "ok"
+        }
+      ],
+      "areas": [
+        "E"
+      ],
+      "hexes": [],
+      "source": "scenario"
+    },
+    {
+      "turn": 7,
+      "side": "soviet",
+      "formation": "303 Inf Div",
+      "units": [
+        {
+          "unitId": "C147",
+          "status": "ok"
+        }
+      ],
+      "areas": [
+        "A"
+      ],
+      "hexes": [],
+      "source": "scenario"
+    },
+    {
+      "turn": 7,
+      "side": "soviet",
+      "formation": "211, 278, 279, 287 Inf Div",
+      "units": [
+        {
+          "unitId": "C146",
+          "status": "ok"
+        },
+        {
+          "unitId": "C126",
+          "status": "ok"
+        },
+        {
+          "unitId": "C142",
+          "status": "ok"
+        },
+        {
+          "unitId": "C143",
+          "status": "ok"
+        }
+      ],
+      "areas": [
+        "E"
+      ],
+      "hexes": [],
+      "source": "scenario"
+    }
+  ],
+  "turns": [
+    {
+      "turn": 1,
+      "air": {
+        "axis": "Two Dice",
+        "soviet": "None"
+      },
+      "replacements": {
+        "axis": 0,
+        "soviet": 0
+      },
+      "hitler": {}
+    },
+    {
+      "turn": 2,
+      "air": {
+        "axis": "Two Dice",
+        "soviet": "None"
+      },
+      "replacements": {
+        "axis": 1,
+        "soviet": 3
+      },
+      "hitler": {}
+    },
+    {
+      "turn": 3,
+      "air": {
+        "axis": "Two Dice",
+        "soviet": "None"
+      },
+      "replacements": {
+        "axis": 1,
+        "soviet": 3
+      },
+      "hitler": {}
+    },
+    {
+      "turn": 4,
+      "air": {
+        "axis": "Two Dice",
+        "soviet": "None"
+      },
+      "replacements": {
+        "axis": 1,
+        "soviet": 3
+      },
+      "hitler": {}
+    },
+    {
+      "turn": 5,
+      "air": {
+        "axis": "Two Dice",
+        "soviet": "One Die"
+      },
+      "replacements": {
+        "axis": 1,
+        "soviet": 4
+      },
+      "hitler": {}
+    },
+    {
+      "turn": 6,
+      "air": {
+        "axis": "Two Dice",
+        "soviet": "One Die"
+      },
+      "replacements": {
+        "axis": 1,
+        "soviet": 4
+      },
+      "hitler": {
+        "axis": {
+          "turn": 6,
+          "trigger": "1d6 ≤ 2",
+          "phase": "German Reinforcements",
+          "rule": "AFB-2.1 / 2.1a / 2.1b，时点依勘误 5-20/3",
+          "once": "只发生一次；发生过之后不再掷骰。",
+          "remove": "撤走场上全部德军可进击单位（不看位置与状态）。",
+          "return": [
+            {
+              "what": "Pz Rgt",
+              "stats": "9-5-10",
+              "count": 2
+            },
+            {
+              "what": "Mtr Inf Rgt",
+              "stats": "2-5-10",
+              "count": 3
+            },
+            {
+              "what": "Mtr Inf Rgt",
+              "stats": "3-5-10",
+              "count": 3
+            }
+          ],
+          "return_total": 8,
+          "place": "撤编后仍在场德军单位相邻的任意格，满编；该格可在 EZOC、无需补给。",
+          "dead_cup": "死杯中的可进击单位留在杯里，之后抽到仍可正常进场（2.1b）。"
+        }
+      }
+    },
+    {
+      "turn": 7,
+      "air": {
+        "axis": "One Die",
+        "soviet": "One Die"
+      },
+      "replacements": {
+        "axis": 1,
+        "soviet": 3
+      },
+      "hitler": {
+        "axis": {
+          "turn": 7,
+          "trigger": "1d6 ≤ 4",
+          "phase": "German Reinforcements",
+          "rule": "AFB-2.1 / 2.1a / 2.1b，时点依勘误 5-20/3",
+          "once": "只发生一次；发生过之后不再掷骰。",
+          "remove": "撤走场上全部德军可进击单位（不看位置与状态）。",
+          "return": [
+            {
+              "what": "Pz Rgt",
+              "stats": "9-5-10",
+              "count": 2
+            },
+            {
+              "what": "Mtr Inf Rgt",
+              "stats": "2-5-10",
+              "count": 3
+            },
+            {
+              "what": "Mtr Inf Rgt",
+              "stats": "3-5-10",
+              "count": 3
+            }
+          ],
+          "return_total": 8,
+          "place": "撤编后仍在场德军单位相邻的任意格，满编；该格可在 EZOC、无需补给。",
+          "dead_cup": "死杯中的可进击单位留在杯里，之后抽到仍可正常进场（2.1b）。"
+        }
+      }
+    },
+    {
+      "turn": 8,
+      "air": {
+        "axis": "One Die",
+        "soviet": "One Die"
+      },
+      "replacements": {
+        "axis": 1,
+        "soviet": 3
+      },
+      "hitler": {
+        "axis": {
+          "turn": 8,
+          "trigger": "自动（不掷骰）",
+          "phase": "German Reinforcements",
+          "rule": "AFB-2.1 / 2.1a / 2.1b，时点依勘误 5-20/3",
+          "once": "只发生一次；发生过之后不再掷骰。",
+          "remove": "撤走场上全部德军可进击单位（不看位置与状态）。",
+          "return": [
+            {
+              "what": "Pz Rgt",
+              "stats": "9-5-10",
+              "count": 2
+            },
+            {
+              "what": "Mtr Inf Rgt",
+              "stats": "2-5-10",
+              "count": 3
+            },
+            {
+              "what": "Mtr Inf Rgt",
+              "stats": "3-5-10",
+              "count": 3
+            }
+          ],
+          "return_total": 8,
+          "place": "撤编后仍在场德军单位相邻的任意格，满编；该格可在 EZOC、无需补给。",
+          "dead_cup": "死杯中的可进击单位留在杯里，之后抽到仍可正常进场（2.1b）。"
+        }
+      }
+    },
+    {
+      "turn": 9,
+      "air": {
+        "axis": "One Die",
+        "soviet": "One Die"
+      },
+      "replacements": {
+        "axis": 1,
+        "soviet": 3
+      },
+      "hitler": {}
+    },
+    {
+      "turn": 10,
+      "air": {
+        "axis": "One Die",
+        "soviet": "One Die"
+      },
+      "replacements": {
+        "axis": 1,
+        "soviet": 3
+      },
+      "hitler": {}
+    }
+  ],
+  "victory": {
+    "side": "soviet",
+    "locations": [
+      {
+        "hex": "A.14.21",
+        "name": "Vitebsk",
+        "vp": 2
+      },
+      {
+        "hex": "A.13.14",
+        "name": "Orsha",
+        "vp": 2
+      },
+      {
+        "hex": "A.11.7",
+        "name": "Mogilev",
+        "vp": 2
+      },
+      {
+        "hex": "A.20.3",
+        "name": "Krichev",
+        "vp": 1
+      },
+      {
+        "hex": "A.28.4",
+        "name": "Roslavl",
+        "vp": 2
+      },
+      {
+        "hex": "A.33.3",
+        "name": "Snopot",
+        "vp": 1
+      },
+      {
+        "hex": "A.26.9",
+        "name": "Pochinok",
+        "vp": 1
+      },
+      {
+        "hex": "A.32.10",
+        "name": "Yeln’ya",
+        "vp": 2
+      },
+      {
+        "hex": "A.34.13",
+        "name": "Dorogobyzh",
+        "vp": 1
+      },
+      {
+        "hex": "A.25.13",
+        "name": "Smolensk",
+        "vp": 1
+      },
+      {
+        "hex": "A.25.14",
+        "name": "Smolensk",
+        "vp": 2
+      },
+      {
+        "hex": "A.30.15",
+        "name": "Yartsevo",
+        "vp": 2
+      },
+      {
+        "hex": "A.34.15",
+        "name": "Safonovo",
+        "vp": 1
+      },
+      {
+        "hex": "A.36.15",
+        "name": "Izdeshkovo",
+        "vp": 1
+      },
+      {
+        "hex": "A.27.18",
+        "name": "Dukhovshchina",
+        "vp": 1
+      },
+      {
+        "hex": "A.36.19",
+        "name": "Pusii",
+        "vp": 1
+      },
+      {
+        "hex": "A.24.19",
+        "name": "Demidov",
+        "vp": 1
+      },
+      {
+        "hex": "A.22.21",
+        "name": "Velizh",
+        "vp": 1
+      },
+      {
+        "hex": "A.35.22",
+        "name": "Bel’yy",
+        "vp": 1
+      },
+      {
+        "hex": "A.30.23",
+        "name": "Zharkovskyy",
+        "vp": 1
+      },
+      {
+        "hex": "A.39.26",
+        "name": "Olenino",
+        "vp": 1
+      },
+      {
+        "hex": "A.44.25",
+        "name": "Rzhev",
+        "vp": 2
+      },
+      {
+        "hex": "A.43.20",
+        "name": "Sychevka",
+        "vp": 1
+      },
+      {
+        "hex": "A.42.15",
+        "name": "Vyazma",
+        "vp": 2
+      },
+      {
+        "hex": "A.46.9",
+        "name": "Yukhnov",
+        "vp": 1
+      },
+      {
+        "hex": "A.39.7",
+        "name": "Spas Demyansk",
+        "vp": 2
+      },
+      {
+        "hex": "A.39.4",
+        "name": "Kirov",
+        "vp": 1
+      },
+      {
+        "hex": "A.39.2",
+        "name": "Lyudinovo",
+        "vp": 1
+      },
+      {
+        "hex": "A.42.0",
+        "name": "Zhizda",
+        "vp": 1
+      },
+      {
+        "hex": "A.45.3",
+        "name": "Sukhinichi",
+        "vp": 1
+      }
+    ],
+    "thresholds": [
+      {
+        "min": 30,
+        "max": 999,
+        "text": "苏军决定性胜利"
+      },
+      {
+        "min": 27,
+        "max": 29,
+        "text": "苏军重大胜利"
+      },
+      {
+        "min": 23,
+        "max": 26,
+        "text": "苏军小胜"
+      },
+      {
+        "min": 22,
+        "max": 22,
+        "text": "历史结局（平局）"
+      },
+      {
+        "min": 18,
+        "max": 21,
+        "text": "德军小胜"
+      },
+      {
+        "min": 15,
+        "max": 17,
+        "text": "德军重大胜利"
+      },
+      {
+        "min": -999,
+        "max": 14,
+        "text": "德军决定性胜利"
+      }
+    ],
+    "total": 40,
+    "rule": "AFB 4.0/4.1：统计苏军控制的 VP；控制=最后进入或穿过该格的玩家；Kirov 39.04 按勘误计 1 VP。"
+  },
+  "air": {
+    "axis": {
+      "rating": 4,
+      "breakdown": 2,
+      "max_breakdown": 6
+    },
+    "soviet": {
+      "rating": 3,
+      "breakdown": 1,
+      "max_breakdown": 4
+    },
+    "kill": [
+      5,
+      6
+    ],
+    "terrain_mod": {
+      "City": 1,
+      "Heavy Woods": 1
+    }
+  },
+  "reinforcementWindow": true,
+  "entryAreasReady": true
+}

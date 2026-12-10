@@ -1,0 +1,122 @@
+{
+  "meta": {
+    "title": "Autumn for Barbarossa TEC",
+    "title_zh": "地形效果表",
+    "schema": "scs-tec/1",
+    "source": "AFB_TEC.json",
+    "columns": [
+      "terrain",
+      "mp_soviet",
+      "mp_german",
+      "combat",
+      "barrage",
+      "overrun"
+    ]
+  },
+  "rows": [
+    {
+      "terrain": "Open",
+      "mp_soviet": "1",
+      "mp_german": "1",
+      "combat": "-",
+      "barrage": "-",
+      "overrun": "Yes"
+    },
+    {
+      "terrain": "Road",
+      "mp_soviet": "¼",
+      "mp_german": "¼",
+      "combat": "ot",
+      "barrage": "-",
+      "overrun": "ot"
+    },
+    {
+      "terrain": "Track",
+      "mp_soviet": "½",
+      "mp_german": "½",
+      "combat": "ot",
+      "barrage": "-",
+      "overrun": "ot"
+    },
+    {
+      "terrain": "Railroad",
+      "mp_soviet": "½",
+      "mp_german": "½",
+      "combat": "ot",
+      "barrage": "-",
+      "overrun": "ot"
+    },
+    {
+      "terrain": "Village",
+      "mp_soviet": "ot",
+      "mp_german": "ot",
+      "combat": "Left 1 Shift",
+      "barrage": "-",
+      "overrun": "Yes"
+    },
+    {
+      "terrain": "City",
+      "mp_soviet": "ot",
+      "mp_german": "ot",
+      "combat": "Left 2 Shift",
+      "barrage": "+1",
+      "overrun": "No"
+    },
+    {
+      "terrain": "Light Woods",
+      "mp_soviet": "2",
+      "mp_german": "3",
+      "combat": "Left 1 Shift",
+      "barrage": "-",
+      "overrun": "Yes"
+    },
+    {
+      "terrain": "Heavy Woods",
+      "mp_soviet": "3",
+      "mp_german": "4",
+      "combat": "Left 2 Shift",
+      "barrage": "+1",
+      "overrun": "No"
+    },
+    {
+      "terrain": "Swamp",
+      "mp_soviet": "4",
+      "mp_german": "All",
+      "combat": "Left 2 Shift",
+      "barrage": "-",
+      "overrun": "No"
+    },
+    {
+      "terrain": "Minor River",
+      "mp_soviet": "+1",
+      "mp_german": "+2",
+      "combat": "A x ½",
+      "barrage": "-",
+      "overrun": "No"
+    },
+    {
+      "terrain": "Major River",
+      "mp_soviet": "+2",
+      "mp_german": "+3",
+      "combat": "A x ½",
+      "barrage": "-",
+      "overrun": "No"
+    },
+    {
+      "terrain": "Lake Hexside",
+      "mp_soviet": "P",
+      "mp_german": "P",
+      "combat": "P",
+      "barrage": "-",
+      "overrun": "No"
+    },
+    {
+      "terrain": "Entry Area",
+      "mp_soviet": "ot",
+      "mp_german": "ot",
+      "combat": "ot",
+      "barrage": "-",
+      "overrun": "ot"
+    }
+  ]
+}

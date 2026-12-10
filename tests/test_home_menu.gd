@@ -36,7 +36,7 @@ func _run() -> void:
 	root.add_child(home)
 	await process_frame
 	check("menu opens on the main page", home.page, "main")
-	check("menu lists two works", home._works.size(), 2)
+	check("menu lists every registered work", home._works.size(), WorkRegistry.ids().size())
 
 	# 图标错位回归：主菜单三个按钮各有一个矢量图标，而且都画在自己的小方框里、
 	# 方框不越出卡片（旧版「设置」卡固定 12,12 会把 34px 方框顶出 44px 卡片下沿）。

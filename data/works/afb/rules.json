@@ -1,0 +1,917 @@
+{
+  "meta": {
+    "title": "Autumn for Barbarossa",
+    "title_en": "Standard Combat Series #20: Autumn for Barbarossa",
+    "version": "v2.04（VASSAL 模块）/ 2017 印刷版",
+    "designer": "Hans Kishel",
+    "series_designer": "Dean Essig",
+    "research": "Carl Fung",
+    "vassal_module": "Jim Pyle",
+    "playtesting": [
+      "Rob Arrieta",
+      "Dave Demko",
+      "Dean Essig"
+    ],
+    "publisher": "The Gamers, Inc. / Multi-Man Publishing, Inc.",
+    "copyright": "©2017",
+    "scope": "本作专属规则，需与 SCS 系列通规 v1.8 合并使用；冲突时以本作规则为准",
+    "includes": "1.0–1.11、2.0–2.1b、3.0–3.1、4.0–4.1、5.0；页 8 三张表与 4.1 VP 表结构化于 图表/",
+    "source_pdf": "AFB_Rules.pdf",
+    "sha256": "aa42f21b40b0d4054d7e1052ab21e893677cd0100788f29841e9369d9fd0e782",
+    "clause_count": 28,
+    "text_chars": 10330,
+    "extract_note": "正文取自 PDF 文本层，按条号切分并还原折行；未改写原文。纯表条款（4.1/5.0 清单/页 8 图表）结构化到 图表/ 与 剧本/。",
+    "front_lines": [
+      "Multi-Man Publishing, Inc. 403 Headquarters Drive, Suite 8, Millersville MD 21108",
+      "© 2017 All Rights Reserved.",
+      "SCS #20",
+      "Game Designer: Hans Kishel",
+      "Series Designer: Dean Essig",
+      "Research: Carl Fung",
+      "VASSAL Module: Jim Pyle",
+      "Playtesting: Rob Arrieta, Dave Demko, Dean Essig"
+    ],
+    "appendices": [
+      {
+        "id": "AFB-A-OOA",
+        "title": "Orders of Arrival（页 6–7 原文）",
+        "text": "Orders of Arrival\nFormat is: Entry Area—Units\nGerman Reinforcements\nTurn 1\nAir Strike Roll: Two Dice\nG: 255 Inf Div\nH: 17, 31 Inf Div\nI: 34, 263 Inf Div\nJ: 137, 292 Inf Div\nK: 5, 6, 26, 35 Inf Div\nTurn 2\nAir Strike Roll: Two Dice\n1x Replacement\nI: 78 Inf Div\nJ: 7, 23, 258, 268 Inf Div\nK: 129 Inf Div\nTurn 3\nAir Strike Roll: Two Dice\n1x Replacement\nG: 197 Inf Div\nI: 15 Inf Div\nJ: 8, 28 Inf Div\nK: 106 Inf Div\nL**: 19 Pz Div (all), 11 Inf (14 Mot Div)\n** If Entry Area L is German controlled—If not, Check\nevery turn for German control, and these units arrive on\nthe first turn in which this Entry Area is controlled by\nthe Germans. Do not have them enter until it is.\nTurn 4\nAir Strike Roll: Two Dice\n1x Replacement\nJ: 286 Sec Div\nTurn 5\nAir Strike Roll: Two Dice\n1x Replacement\nG: 221 Sec Div\nJ: 161 Inf Div\n\nTurn 6\nAir Strike Roll: Two Dice\nHitler Withdrawal (1d6): Withdrawal on a 1-2.\n1x Replacement\nTurn 7\nAir Strike Roll: One Die\nHitler Withdrawal (1d6): Withdrawal on a 1-4.\n1x Replacement\nTurn 8\nAir Strike Roll: One Die\nHitler Withdrawal: Withdrawal is automatic.\n1x Replacement\nG: 252 Inf Div\nJ: 403 Sec Div\nTurn 9\nAir Strike Roll: One Die\n1x Replacement\nG: 162 Inf Div\nJ: 87 Inf Div\nTurn 10\nAir Strike Roll: One Die\n1x Replacement\nSoviet Reinforcements\nTurn 1\nAir Strike Roll: None\nTurn 2\nAir Strike Roll: None\n3x Replacements\nVyazma (42.15): 102 Tk Div, 106 Mot Div, 19, 91, 107,\n133, 166, 178, 248 Inf Div, 4, 6 Mil Div\nSpas Demansk (39.07): 104 Tk Div, 221 Mot Div, 89,\n120, 149, 145, 217, 222 Inf Div\nOlenino (39.26): 243 Inf Div, 50, 53 Cav Div\nRzhev (44.25): 51, 101 Tk Div, 242, 250, 251 Inf Div\nTurn 3\nAir Strike Roll: None\n3x Replacements\nA: 110 Tk Div, 119, 244, 246, 247, 249 Inf Div\nB: 107, 108, 109 Tk Div\nE: 32, 43, 47, 52 Cav Div, 21 Mnt Cav Div\nTurn 4\nAir Strike Roll: None\n3x Replacements\nC: 103 Mot Div\nD: 105 Tk Div\nTurn 5\nAir Strike Roll: One Die\n4x Replacements\nA: 45 Cav Div\nB: 194 Mnt Div, 309 Inf Div, 2, 7, 8, 13, 18 Mil Div\nD: 269, 280, 282 Inf Div, 1, 5, 9, 17, 21 Mil Div\nE: 4 Cav Div\nTurn 6\nAir Strike Roll: One Die\n4x Replacements\nTurn 7\nAir Strike Roll: One Die\n3x Replacements\nA: 303 Inf Div\nE: 211, 278, 279, 287 Inf Div\nTurn 8\nAir Strike Roll: One Die\n3x Replacements\nTurn 9\nAir Strike Roll: One Die\n3x Replacements\nTurn 10\nAir Strike Roll: One Die\n3x Replacements\n\nSoviet Terrain Effects\nEffects on\nOverrun\nTerrain Type\nMP Cost\nCombat\nBarrage\nAllowed?\nOpen\n1\n-\n-\nYes\nRoad\n¼\not\n-\not\nTrack\n½\not\n-\not\nRailroad\n½\not\n-\not\nVillage\not\nLeft 1 Shift\n-\nYes\nCity\not\nLeft 2 Shift\n+1\nNo\nLight Woods\n2\nLeft 1 Shift\n-\nYes\nHeavy Woods\n3\nLeft 2 Shift\n+1\nNo\nSwamp\n4\nLeft 2 Shift\n-\nNo\nMinor River\n+1\nA x ½\n-\nNo\nMajor River\n+2\nA x ½\n-\nNo\nLake Hexside\nP\nP\n-\nNo\nEntry Area\not\not\n-\not\not = Use the other terrain in the hex to determine this\n- = No Effect\nP = Prohibited. Units cannot cross such a hexside and are destroyed if forced to retreat through one.\nA x ½ means the attacker’s combat strength is halved.\nCombat Table\n1:3\n1:2\n1:1\n2:1\n3:1\n4:1\n5:1\n6:1+\n2\nA3\nA3\nA3\nA3D1\nA2D1\nA1D1\nA1D1\nA1D1\n2\n3\nA3\nA2\nA2\nA2D1\nA1D1\nA1D1\nD1r1\nD2r2\n3\n4\nA3\nA2\nA2D1\nA1D1\nA1D1\nD1r1\nD1r1\nD2r2\n4\n5\nA2\nA2\nA1D1\nA1D1\nD1r1\nD1r1\nD2r2\nD3r3\n5\n6\nA2\nA1D1\nA1D1\nD1r1\nD1r1\nD2r2\nD2r2\nD3r3\n6\n7\nA1D1\nA1D1\nA1D1\nD1r1\nD2r2\nD2r2\nD3r3\nD3r4\n7\n8\nA1D1\nA1D1\nD1r1\nD2r1\nD2r2\nD3r2\nD3r3\nD3r4\n8\n9\nA1D1\nA1D1\nD2r1\nD2r2\nD3r2\nD3r3\nD3r4\nD4r5\n9\n10\nA1D1\nD2r1\nD2r2\nD3r2\nD3r3\nD3r3\nD4r5\nD4r6\n10\n11\nD1r1\nD2r1\nD3r2\nD3r2\nD4r3\nD4r3\nD4r5\nD4r6\n11\n12\nD2r2\nD3r2\nD3r2\nD4r3\nD4r3\nD4r4\nD4r6\nD5r6\n12\nA = Attacker Result\nD = Defender Result\n# = Number of Steps lost\nr# = Retreat hexes required\nAir Strike DG Roll\nRoll one die for each Air Strike used, add any Barrage Terrain Effect. If the result is less than or equal to the Air Strike’s Rating (possibly modified by\nTerrain Effects), the target stack is DG and a Kill Roll is made against each unit in it.\nKill Rolls: For each successful DG result against the hex, roll one die separately for each unit in that hex. If the roll is 5 or 6, the unit takes a step loss.\nThere is no effect on rolls of 1 through 4.\nGerman Terrain Effects\nEffects on\nOverrun\nTerrain Type\nMP Cost\nCombat\nBarrage\nAllowed?\nOpen\n1\n-\n-\nYes\nRoad\n¼\not\n-\not\nTrack\n½\not\n-\not\nRailroad\n½\not\n-\not\nVillage\not\nLeft 1 Shift\n-\nYes\nCity\not\nLeft 2 Shift\n+1\nNo\nLight Woods\n3\nLeft 1 Shift\n-\nYes\nHeavy Woods\n4\nLeft 2 Shift\n+1\nNo\nSwamp\nAll\nLeft 2 Shift\n-\nNo\nMinor River\n+2\nA x ½\n-\nNo\nMajor River\n+3\nA x ½\n-\nNo\nLake Hexside\nP\nP\n-\nNo\nEntry Area\not\not\n-\not",
+        "data_ref": "剧本/AFB_Scenarios.json"
+      },
+      {
+        "id": "AFB-A-TEC",
+        "title": "Terrain Effects Charts（页 8）",
+        "data_ref": "图表/AFB_TEC.json"
+      },
+      {
+        "id": "AFB-A-CRT",
+        "title": "Combat Results Table（页 8）",
+        "data_ref": "图表/AFB_CombatTable.json"
+      },
+      {
+        "id": "AFB-A-AIR",
+        "title": "Air Strike DG Roll（页 8）",
+        "data_ref": "图表/AFB_AirStrike.json"
+      }
+    ],
+    "setup_text": {
+      "notes": "• The player is free to set up units either by their given\nhistorical designation OR using any unit of the given type.\nSoviet Infantry Divisions should be drawn from a cup\n(since they vary in effectiveness), but all other units do not\nrequire this process as their values are identical. The same\nshort-hand can be used for the Orders of Arrival.",
+      "soviet": "9.01\n154 Inf Div\n10.01\n167 Inf Div\n10.02\n61 Inf Div\n9.04\n4 Abn Div (Reduced)\n10.04\n102 Inf Div\n10.05\n187 Inf Div\n11.06\n148 Inf Div\n11.07\n172 Inf Div\n11.08\n100 Inf Div\n12.08\n110 Inf Div\n12.01\n117 Inf Div\n15.01\n55 Tk Div\n15.02\n151 Inf Div\n15.03\n50 Tk Div\n15.04\n219 Mot Div\n20.03\n132 Inf Div\n18.02\n55 Inf Div\n\n17.07\n137 Inf Div\n13.11\n53 Inf Div\n19.12\n160 Inf Div\n9.14\n161 Inf Div (Reduced)\n11.15\n17 Inf Div (Reduced)\n12.12\n13 Tk Div\n12.13\n108 Inf Div\n12.14\n64 Inf Div\n13.13\n18 Inf Div\n13.14\n1 Mot Div\n13.15\n233 Inf Div\n14.14\n73 Inf Div\n14.15\n17 Tk Div\n14.16\n229 Inf Div\n17.15\n144 Inf Div\n24.14\n46 Inf Div\n25.14\n152 Inf Div\n25.13\n129 Inf Div\n26.13\n57 Tk Div\n28.04:\n155 Inf Div (Reduced)\n34.09:\n121 Inf Div (Reduced)\n34.13:\n143 Inf Div (Reduced)\n22.21\n50 Inf Div\n18.16\n38 Inf Div\n18.17\n127 Inf Div\n18.18\n158 Inf Div\n18.21\n48 Tk Div\n15.20\n220 Mot Div\n14.18\n153 Inf Div\n14.19\n18 Tk Div (Reduced)\n14.20\n134 Inf Div\n14.21\n162 Inf Div\n15.26\n179 Inf Div\n13.20\n14 Tk Div (Reduced)\n13.21\n214 Inf Div\n8.23\n186 Inf Div\n6.25\n174 Inf Div\n5.26\n126 Inf Div",
+      "german": "8.01\n1 Cav Div\nw/i 1 7.06\n3 Pz Div (all)\nw/i 1 8.05\n4 Pz Div (all)\nw/i 1 9.06\n10 Mot Div (all)\n10.07\nFuher Inf Rgt (SS-R Div)\n\nw/i 1 11.09\n10 Pz Div (all)\n11.10\nDeutld Inf Rgt (SS-R Div)\nw/i 1 11.11\n18 Pz Div (all)\nw/i 1 12.10\n29 Mot Div (all)\n8.13\nGD Inf Rgt\nw/i 1 9.16\n12 Pz Div (all)\nw/i 1 11.17\n17 Pz Div (all)\n5.21\n900 Inf Bde\nw/i 1 9.20\n7 Pz Div (all)\nw/i 1 10.20\n20 Mot Div (all)\nw/i 1 11.20\n20 Pz Div (all)\nw/i 1 7.23\n18 Mot Div (all)\nw/i 1 4.25\n206 Inf Div\n3.26\n53 Inf Rgt (14 Mot Div)\n86 Inf Div",
+      "ooa": "Orders of Arrival\nFormat is: Entry Area—Units\nGerman Reinforcements\nTurn 1\nAir Strike Roll: Two Dice\nG: 255 Inf Div\nH: 17, 31 Inf Div\nI: 34, 263 Inf Div\nJ: 137, 292 Inf Div\nK: 5, 6, 26, 35 Inf Div\nTurn 2\nAir Strike Roll: Two Dice\n1x Replacement\nI: 78 Inf Div\nJ: 7, 23, 258, 268 Inf Div\nK: 129 Inf Div\nTurn 3\nAir Strike Roll: Two Dice\n1x Replacement\nG: 197 Inf Div\nI: 15 Inf Div\nJ: 8, 28 Inf Div\nK: 106 Inf Div\nL**: 19 Pz Div (all), 11 Inf (14 Mot Div)\n** If Entry Area L is German controlled—If not, Check\nevery turn for German control, and these units arrive on\nthe first turn in which this Entry Area is controlled by\nthe Germans. Do not have them enter until it is.\nTurn 4\nAir Strike Roll: Two Dice\n1x Replacement\nJ: 286 Sec Div\nTurn 5\nAir Strike Roll: Two Dice\n1x Replacement\nG: 221 Sec Div\nJ: 161 Inf Div\n\nTurn 6\nAir Strike Roll: Two Dice\nHitler Withdrawal (1d6): Withdrawal on a 1-2.\n1x Replacement\nTurn 7\nAir Strike Roll: One Die\nHitler Withdrawal (1d6): Withdrawal on a 1-4.\n1x Replacement\nTurn 8\nAir Strike Roll: One Die\nHitler Withdrawal: Withdrawal is automatic.\n1x Replacement\nG: 252 Inf Div\nJ: 403 Sec Div\nTurn 9\nAir Strike Roll: One Die\n1x Replacement\nG: 162 Inf Div\nJ: 87 Inf Div\nTurn 10\nAir Strike Roll: One Die\n1x Replacement\nSoviet Reinforcements\nTurn 1\nAir Strike Roll: None\nTurn 2\nAir Strike Roll: None\n3x Replacements\nVyazma (42.15): 102 Tk Div, 106 Mot Div, 19, 91, 107,\n133, 166, 178, 248 Inf Div, 4, 6 Mil Div\nSpas Demansk (39.07): 104 Tk Div, 221 Mot Div, 89,\n120, 149, 145, 217, 222 Inf Div\nOlenino (39.26): 243 Inf Div, 50, 53 Cav Div\nRzhev (44.25): 51, 101 Tk Div, 242, 250, 251 Inf Div\nTurn 3\nAir Strike Roll: None\n3x Replacements\nA: 110 Tk Div, 119, 244, 246, 247, 249 Inf Div\nB: 107, 108, 109 Tk Div\nE: 32, 43, 47, 52 Cav Div, 21 Mnt Cav Div\nTurn 4\nAir Strike Roll: None\n3x Replacements\nC: 103 Mot Div\nD: 105 Tk Div\nTurn 5\nAir Strike Roll: One Die\n4x Replacements\nA: 45 Cav Div\nB: 194 Mnt Div, 309 Inf Div, 2, 7, 8, 13, 18 Mil Div\nD: 269, 280, 282 Inf Div, 1, 5, 9, 17, 21 Mil Div\nE: 4 Cav Div\nTurn 6\nAir Strike Roll: One Die\n4x Replacements\nTurn 7\nAir Strike Roll: One Die\n3x Replacements\nA: 303 Inf Div\nE: 211, 278, 279, 287 Inf Div\nTurn 8\nAir Strike Roll: One Die\n3x Replacements\nTurn 9\nAir Strike Roll: One Die\n3x Replacements\nTurn 10\nAir Strike Roll: One Die\n3x Replacements\n\nSoviet Terrain Effects\nEffects on\nOverrun\nTerrain Type\nMP Cost\nCombat\nBarrage\nAllowed?\nOpen\n1\n-\n-\nYes\nRoad\n¼\not\n-\not\nTrack\n½\not\n-\not\nRailroad\n½\not\n-\not\nVillage\not\nLeft 1 Shift\n-\nYes\nCity\not\nLeft 2 Shift\n+1\nNo\nLight Woods\n2\nLeft 1 Shift\n-\nYes\nHeavy Woods\n3\nLeft 2 Shift\n+1\nNo\nSwamp\n4\nLeft 2 Shift\n-\nNo\nMinor River\n+1\nA x ½\n-\nNo\nMajor River\n+2\nA x ½\n-\nNo\nLake Hexside\nP\nP\n-\nNo\nEntry Area\not\not\n-\not\not = Use the other terrain in the hex to determine this\n- = No Effect\nP = Prohibited. Units cannot cross such a hexside and are destroyed if forced to retreat through one.\nA x ½ means the attacker’s combat strength is halved.\nCombat Table\n1:3\n1:2\n1:1\n2:1\n3:1\n4:1\n5:1\n6:1+\n2\nA3\nA3\nA3\nA3D1\nA2D1\nA1D1\nA1D1\nA1D1\n2\n3\nA3\nA2\nA2\nA2D1\nA1D1\nA1D1\nD1r1\nD2r2\n3\n4\nA3\nA2\nA2D1\nA1D1\nA1D1\nD1r1\nD1r1\nD2r2\n4\n5\nA2\nA2\nA1D1\nA1D1\nD1r1\nD1r1\nD2r2\nD3r3\n5\n6\nA2\nA1D1\nA1D1\nD1r1\nD1r1\nD2r2\nD2r2\nD3r3\n6\n7\nA1D1\nA1D1\nA1D1\nD1r1\nD2r2\nD2r2\nD3r3\nD3r4\n7\n8\nA1D1\nA1D1\nD1r1\nD2r1\nD2r2\nD3r2\nD3r3\nD3r4\n8\n9\nA1D1\nA1D1\nD2r1\nD2r2\nD3r2\nD3r3\nD3r4\nD4r5\n9\n10\nA1D1\nD2r1\nD2r2\nD3r2\nD3r3\nD3r3\nD4r5\nD4r6\n10\n11\nD1r1\nD2r1\nD3r2\nD3r2\nD4r3\nD4r3\nD4r5\nD4r6\n11\n12\nD2r2\nD3r2\nD3r2\nD4r3\nD4r3\nD4r4\nD4r6\nD5r6\n12\nA = Attacker Result\nD = Defender Result\n# = Number of Steps lost\nr# = Retreat hexes required\nAir Strike DG Roll\nRoll one die for each Air Strike used, add any Barrage Terrain Effect. If the result is less than or equal to the Air Strike’s Rating (possibly modified by\nTerrain Effects), the target stack is DG and a Kill Roll is made against each unit in it.\nKill Rolls: For each successful DG result against the hex, roll one die separately for each unit in that hex. If the roll is 5 or 6, the unit takes a step loss.\nThere is no effect on rolls of 1 through 4.\nGerman Terrain Effects\nEffects on\nOverrun\nTerrain Type\nMP Cost\nCombat\nBarrage\nAllowed?\nOpen\n1\n-\n-\nYes\nRoad\n¼\not\n-\not\nTrack\n½\not\n-\not\nRailroad\n½\not\n-\not\nVillage\not\nLeft 1 Shift\n-\nYes\nCity\not\nLeft 2 Shift\n+1\nNo\nLight Woods\n3\nLeft 1 Shift\n-\nYes\nHeavy Woods\n4\nLeft 2 Shift\n+1\nNo\nSwamp\nAll\nLeft 2 Shift\n-\nNo\nMinor River\n+2\nA x ½\n-\nNo\nMajor River\n+3\nA x ½\n-\nNo\nLake Hexside\nP\nP\n-\nNo\nEntry Area\not\not\n-\not"
+    },
+    "series_overrides": [
+      {
+        "series_clause": "SCS-6.0c",
+        "status": "superseded",
+        "replaced_by": [
+          "AFB-1.3a",
+          "图表/AFB_TEC.json #/overrun_allowed"
+        ],
+        "basis": "勘误 5-20/1",
+        "note": "本作 Overrun 是否可行只读 TEC 的 Overrun 列；通规按“消耗 2 MP 以上不可 Overrun”的判定不再适用。德军 Light Woods 为 3 MP 但仍可 Overrun，就是这条的直接体现。"
+      }
+    ],
+    "errata_application": {
+      "schema": "afb-errata-application/1",
+      "principle": "text 保留印刷原文；effective.text 为可直接照打的合成文本（原文 + 勘误注入 + 必要说明）。",
+      "items": [
+        {
+          "no": "5-20/1",
+          "status": "applied",
+          "clauses": [
+            "AFB-1.3a"
+          ],
+          "charts": [
+            "图表/AFB_TEC.json"
+          ],
+          "scenario": []
+        },
+        {
+          "no": "5-20/2",
+          "status": "applied",
+          "clauses": [
+            "AFB-5.0"
+          ],
+          "charts": [
+            "图表/AFB_Counters.json 11 SS 入册"
+          ],
+          "scenario": [
+            "剧本/AFB_Scenarios.json 初设 11.10（status=errata）"
+          ]
+        },
+        {
+          "no": "5-20/3",
+          "status": "applied",
+          "clauses": [
+            "AFB-2.1",
+            "AFB-2.1a"
+          ],
+          "charts": [],
+          "scenario": [
+            "剧本/AFB_Scenarios.json T6–T8 hitler_detail"
+          ]
+        },
+        {
+          "no": "5-20/4",
+          "status": "applied",
+          "clauses": [
+            "AFB-4.1"
+          ],
+          "charts": [
+            "图表/AFB_Victory.json"
+          ],
+          "scenario": []
+        },
+        {
+          "no": "5-20D/1",
+          "status": "applied",
+          "clauses": [
+            "AFB-1.9b"
+          ],
+          "charts": [
+            "图表/AFB_AirStrike.json"
+          ],
+          "scenario": []
+        }
+      ],
+      "unapplied": []
+    }
+  },
+  "doc": "AFB",
+  "clauses": [
+    {
+      "id": "AFB-1.0",
+      "kind": "rule",
+      "no": "1.0",
+      "level": 1,
+      "parent": null,
+      "chapter": "1.0",
+      "title": "General Rules",
+      "title_en": "",
+      "page_first": 1,
+      "page_last": 1,
+      "text": "",
+      "paragraphs": [],
+      "cross_refs": [],
+      "note": "本条为章标题，正文由下级条款构成"
+    },
+    {
+      "id": "AFB-1.1",
+      "kind": "rule",
+      "no": "1.1",
+      "level": 2,
+      "parent": "1.0",
+      "chapter": "1.0",
+      "title": "Turn Sequence",
+      "title_en": "",
+      "page_first": 1,
+      "page_last": 1,
+      "text": "German Player Turn\n\n• Reinforcements\n\n-Roll for Air Strikes, as per the Order of Arrival\n\n• Movement & Air Strikes\n\n• Combat\n\n• Exploitation & Air Strikes\n\n-Remove any unused Air Strikes when done.\n\n• Supply\n\n• German DG Removal\n\nSoviet Player Turn\n\n• Reinforcements\n\n-Roll for Air Strikes, as per the Order of Arrival\n\n• Movement & Air Strikes\n\n-Remove any unused Air Strikes when done.\n\n• Combat\n\n• Exploitation (NO Air Strikes Allowed)\n\n• Supply\n\n• Soviet DG Removal",
+      "paragraphs": [
+        "German Player Turn",
+        "• Reinforcements",
+        "-Roll for Air Strikes, as per the Order of Arrival",
+        "• Movement & Air Strikes",
+        "• Combat",
+        "• Exploitation & Air Strikes",
+        "-Remove any unused Air Strikes when done.",
+        "• Supply",
+        "• German DG Removal",
+        "Soviet Player Turn",
+        "• Reinforcements",
+        "-Roll for Air Strikes, as per the Order of Arrival",
+        "• Movement & Air Strikes",
+        "-Remove any unused Air Strikes when done.",
+        "• Combat",
+        "• Exploitation (NO Air Strikes Allowed)",
+        "• Supply",
+        "• Soviet DG Removal"
+      ],
+      "cross_refs": [],
+      "effective": {
+        "text": "German Player Turn\n\n• Reinforcements\n\n-Roll for Air Strikes, as per the Order of Arrival\n\n• Movement & Air Strikes\n\n• Combat\n\n• Exploitation & Air Strikes\n\n-Remove any unused Air Strikes when done.\n\n• Supply\n\n• German DG Removal\n\nSoviet Player Turn\n\n• Reinforcements\n\n-Roll for Air Strikes, as per the Order of Arrival\n\n• Movement & Air Strikes\n\n-Remove any unused Air Strikes when done.\n\n• Combat\n\n• Exploitation (NO Air Strikes Allowed)\n\n• Supply\n\n• Soviet DG Removal\n\n【说明】德军回合的 Reinforcements 阶段除补充、增援进场外，还包含希特勒撤编的掷骰与执行（2.1 / 2.1a）。",
+        "amendments": [],
+        "clarifications": [
+          {
+            "text": "德军回合的 Reinforcements 阶段除补充、增援进场外，还包含希特勒撤编的掷骰与执行（2.1 / 2.1a）。",
+            "basis": [
+              "AFB-2.1",
+              "AFB-2.1a",
+              "勘误 5-20/3"
+            ]
+          }
+        ],
+        "errata_applied": []
+      }
+    },
+    {
+      "id": "AFB-1.2",
+      "kind": "rule",
+      "no": "1.2",
+      "level": 2,
+      "parent": "1.0",
+      "chapter": "1.0",
+      "title": "Scale",
+      "title_en": "",
+      "page_first": 1,
+      "page_last": 1,
+      "text": "Each turn is 6 Days. Each hex is approximately 7 miles.\n\nGround units represent regiments through divisions.",
+      "paragraphs": [
+        "Each turn is 6 Days. Each hex is approximately 7 miles.",
+        "Ground units represent regiments through divisions."
+      ],
+      "cross_refs": []
+    },
+    {
+      "id": "AFB-1.3",
+      "kind": "rule",
+      "no": "1.3",
+      "level": 2,
+      "parent": "1.0",
+      "chapter": "1.0",
+      "title": "Terrain",
+      "title_en": "",
+      "page_first": 1,
+      "page_last": 1,
+      "text": "",
+      "paragraphs": [],
+      "cross_refs": [],
+      "note": "本条为章标题，正文由下级条款构成"
+    },
+    {
+      "id": "AFB-1.3a",
+      "kind": "rule",
+      "no": "1.3a",
+      "level": 3,
+      "parent": "1.3",
+      "chapter": "1.0",
+      "title": "Side-Based Terrain Effects Charts.",
+      "title_en": "There are separate",
+      "page_first": 1,
+      "page_last": 1,
+      "text": "There are separate Terrain Effect Charts (TECs) for the German player and the Soviet player. These are identical except for the MP cost of the “denser” terrain type (Light and Heavy Woods, Swamps, and the River types). This reflects the narrow vehicle tracks and more road-bound nature of the German military.\n\nNote that the German MP cost for Light Woods is 3 MPs yet the TEC shows it as allowing Overruns, this is an exception to SCS Rule 6.0c.",
+      "paragraphs": [
+        "There are separate Terrain Effect Charts (TECs) for the German player and the Soviet player. These are identical except for the MP cost of the “denser” terrain type (Light and Heavy Woods, Swamps, and the River types). This reflects the narrow vehicle tracks and more road-bound nature of the German military.",
+        "Note that the German MP cost for Light Woods is 3 MPs yet the TEC shows it as allowing Overruns, this is an exception to SCS Rule 6.0c."
+      ],
+      "cross_refs": [
+        "6.0c"
+      ],
+      "errata": [
+        {
+          "no": "5-20/1",
+          "effect": "Overrun 是否可行一律看 TEC 该列，不再套用通规“2 MP 以内”判定"
+        }
+      ],
+      "effective": {
+        "text": "There are separate Terrain Effect Charts (TECs) for the German player and the Soviet player. These are identical except for the MP cost of the “denser” terrain type (Light and Heavy Woods, Swamps, and the River types). This reflects the narrow vehicle tracks and more road-bound nature of the German military.\n\nNote that the German MP cost for Light Woods is 3 MPs yet the TEC shows it as allowing Overruns, this is an exception to SCS Rule 6.0c.\n\n【勘误 5-20/1 生效】允许 Overrun 的地形一律以 TEC 的 Overrun 列为准：Open / Road / Track / Railroad / Village / Light Woods 为 Yes，City / Heavy Woods / Swamp / Minor River / Major River / Lake Hexside 为 No。通规 6.0c 的“2 MP 上限”判定在本作不再适用。",
+        "amendments": [
+          {
+            "errata_no": "5-20/1",
+            "inject": "【勘误 5-20/1 生效】允许 Overrun 的地形一律以 TEC 的 Overrun 列为准：Open / Road / Track / Railroad / Village / Light Woods 为 Yes，City / Heavy Woods / Swamp / Minor River / Major River / Lake Hexside 为 No。通规 6.0c 的“2 MP 上限”判定在本作不再适用。"
+          }
+        ],
+        "clarifications": [],
+        "errata_applied": [
+          "5-20/1"
+        ]
+      }
+    },
+    {
+      "id": "AFB-1.3b",
+      "kind": "rule",
+      "no": "1.3b",
+      "level": 3,
+      "parent": "1.3",
+      "chapter": "1.0",
+      "title": "Multiple Terrain Types.",
+      "title_en": "Some hexes have more than",
+      "page_first": 1,
+      "page_last": 1,
+      "text": "Some hexes have more than one terrain type within them. In those cases…\n\n…(for Movement) Use the type with the highest MP cost, but remember roads and railroads negate other terrain features for units using them.\n\n…(for Combat) Use the single terrain most advantageous to the defender. If both hex and hexside features apply to a Combat, their effects are cumulative.\n\n…(for Air Strikes) Use the modifier that is best for the target.",
+      "paragraphs": [
+        "Some hexes have more than one terrain type within them. In those cases…",
+        "…(for Movement) Use the type with the highest MP cost, but remember roads and railroads negate other terrain features for units using them.",
+        "…(for Combat) Use the single terrain most advantageous to the defender. If both hex and hexside features apply to a Combat, their effects are cumulative.",
+        "…(for Air Strikes) Use the modifier that is best for the target."
+      ],
+      "cross_refs": [],
+      "effective": {
+        "text": "Some hexes have more than one terrain type within them. In those cases…\n\n…(for Movement) Use the type with the highest MP cost, but remember roads and railroads negate other terrain features for units using them.\n\n…(for Combat) Use the single terrain most advantageous to the defender. If both hex and hexside features apply to a Combat, their effects are cumulative.\n\n…(for Air Strikes) Use the modifier that is best for the target.\n\n【说明】Air Strike 使用的地形修正是 TEC 的 Barrage 列，不是 Combat 列；本作只有 City 与 Heavy Woods 为 +1，其余为“-”。多地形格仍按“对目标最有利”取一个。",
+        "amendments": [],
+        "clarifications": [
+          {
+            "text": "Air Strike 使用的地形修正是 TEC 的 Barrage 列，不是 Combat 列；本作只有 City 与 Heavy Woods 为 +1，其余为“-”。多地形格仍按“对目标最有利”取一个。",
+            "basis": [
+              "AFB-1.9a",
+              "图表/AFB_TEC.json",
+              "图表/AFB_AirStrike.json"
+            ]
+          }
+        ],
+        "errata_applied": []
+      }
+    },
+    {
+      "id": "AFB-1.3c",
+      "kind": "rule",
+      "no": "1.3c",
+      "level": 3,
+      "parent": "1.3",
+      "chapter": "1.0",
+      "title": "Railroads.",
+      "title_en": "For all purposes, Railroads are considered",
+      "page_first": 1,
+      "page_last": 1,
+      "text": "For all purposes, Railroads are considered to be “roads” for uses that prescribe needing “roads.”",
+      "paragraphs": [
+        "For all purposes, Railroads are considered to be “roads” for uses that prescribe needing “roads.”"
+      ],
+      "cross_refs": []
+    },
+    {
+      "id": "AFB-1.4",
+      "kind": "rule",
+      "no": "1.4",
+      "level": 2,
+      "parent": "1.0",
+      "chapter": "1.0",
+      "title": "Counter Colors",
+      "title_en": "",
+      "page_first": 1,
+      "page_last": 1,
+      "text": "German units are: Grey: Wehrmacht, and Black: SS Soviet units are: Brown: Red Army.\n\nReduced units have a light colored boundary around the counter to help identify them as such.",
+      "paragraphs": [
+        "German units are: Grey: Wehrmacht, and Black: SS Soviet units are: Brown: Red Army.",
+        "Reduced units have a light colored boundary around the counter to help identify them as such."
+      ],
+      "cross_refs": []
+    },
+    {
+      "id": "AFB-1.5",
+      "kind": "rule",
+      "no": "1.5",
+      "level": 2,
+      "parent": "1.0",
+      "chapter": "1.0",
+      "title": "Stacking",
+      "title_en": "",
+      "page_first": 2,
+      "page_last": 2,
+      "text": "The stacking limit is three units.\n\nAt the end of a player’s Movement or Exploitation Phase, destroy friendly units that exceed the stacking limit. The owning player determines which units in the overstacked hex are to be eliminated. Units can overstack on placement as Reinforcements.\n\nA hex that becomes overstacked at the end of a retreat is immediately Disorganized. (1.7)\n\nOverruns cannot not be made from an overstacked hex.",
+      "paragraphs": [
+        "The stacking limit is three units.",
+        "At the end of a player’s Movement or Exploitation Phase, destroy friendly units that exceed the stacking limit. The owning player determines which units in the overstacked hex are to be eliminated. Units can overstack on placement as Reinforcements.",
+        "A hex that becomes overstacked at the end of a retreat is immediately Disorganized. (1.7)",
+        "Overruns cannot not be made from an overstacked hex."
+      ],
+      "cross_refs": [
+        "1.7"
+      ]
+    },
+    {
+      "id": "AFB-1.6",
+      "kind": "rule",
+      "no": "1.6",
+      "level": 2,
+      "parent": "1.0",
+      "chapter": "1.0",
+      "title": "Special Unit Rules",
+      "title_en": "",
+      "page_first": 2,
+      "page_last": 2,
+      "text": "",
+      "paragraphs": [],
+      "cross_refs": [],
+      "note": "本条为章标题，正文由下级条款构成"
+    },
+    {
+      "id": "AFB-1.6a",
+      "kind": "rule",
+      "no": "1.6a",
+      "level": 3,
+      "parent": "1.6",
+      "chapter": "1.0",
+      "title": "Exploit-Capable Units.",
+      "title_en": "Yellow coded units are Exploit",
+      "page_first": 2,
+      "page_last": 2,
+      "text": "Yellow coded units are Exploit Capable. Only Exploit Capable units can overrun.",
+      "paragraphs": [
+        "Yellow coded units are Exploit Capable. Only Exploit Capable units can overrun."
+      ],
+      "cross_refs": [],
+      "effective": {
+        "text": "Yellow coded units are Exploit Capable. Only Exploit Capable units can overrun.\n\n【说明】判据看印面：数值行下方的黄色底块（本作不是细黄条）。除可进击单位外任何单位不得发动 Overrun；地形是否放行看 1.3a 与 TEC 的 Overrun 列。",
+        "amendments": [],
+        "clarifications": [
+          {
+            "text": "判据看印面：数值行下方的黄色底块（本作不是细黄条）。除可进击单位外任何单位不得发动 Overrun；地形是否放行看 1.3a 与 TEC 的 Overrun 列。",
+            "basis": [
+              "图表/AFB_Counters.json",
+              "AFB-1.3a",
+              "勘误 5-20/1"
+            ]
+          }
+        ],
+        "errata_applied": []
+      }
+    },
+    {
+      "id": "AFB-1.7",
+      "kind": "rule",
+      "no": "1.7",
+      "level": 2,
+      "parent": "1.0",
+      "chapter": "1.0",
+      "title": "Disorganized Units (DG)",
+      "title_en": "",
+      "page_first": 2,
+      "page_last": 2,
+      "text": "Units can become DG because of Air Strikes or as a result of an overstack at the end of a retreat. DG units suffer the following penalties:\n\n•\t Their attack, defense and movement ratings are halved.\n\n•\t They lose Exploit Capability.\n\n•\t They have no ZOC.\n\nDG markers are removed from friendly stacks during a player’s DG Removal Phase.",
+      "paragraphs": [
+        "Units can become DG because of Air Strikes or as a result of an overstack at the end of a retreat. DG units suffer the following penalties:",
+        "•\t Their attack, defense and movement ratings are halved.",
+        "•\t They lose Exploit Capability.",
+        "•\t They have no ZOC.",
+        "DG markers are removed from friendly stacks during a player’s DG Removal Phase."
+      ],
+      "cross_refs": []
+    },
+    {
+      "id": "AFB-1.8",
+      "kind": "rule",
+      "no": "1.8",
+      "level": 2,
+      "parent": "1.0",
+      "chapter": "1.0",
+      "title": "Supply",
+      "title_en": "",
+      "page_first": 2,
+      "page_last": 2,
+      "text": "",
+      "paragraphs": [],
+      "cross_refs": [],
+      "note": "本条为章标题，正文由下级条款构成"
+    },
+    {
+      "id": "AFB-1.8a",
+      "kind": "rule",
+      "no": "1.8a",
+      "level": 3,
+      "parent": "1.8",
+      "chapter": "1.0",
+      "title": "Trace Supply.",
+      "title_en": "Each unit must trace (as per SCS rule",
+      "page_first": 2,
+      "page_last": 2,
+      "text": "Each unit must trace (as per SCS rule 12.1) to be “in supply.” Units that cannot trace supply in the player’s Supply Phase are marked Out of Supply. Units previously marked Out of Supply have their markers removed only in the Supply Phase if found to be able to trace supply again. The marker’s effects remain until the marker itself is removed, even if trace supply seems to have been re-established earlier than that.\n\nOut of Supply Effects. Out of Supply units…\n\n•\t cannot attack\n\n•\t defend at half strength\n\n•\t have no ZOC.\n\n•\t move at half MA (rounded normally).\n\n•\t lose their Exploitation Capability.\n\nGermans. The Germans trace supply to any hex marked as a German Supply Source.\n\nSoviets. The Soviets trace supply to any hex marked as a Soviet Supply Source. Note that any Soviet Supply Source ceases to function when a German unit enters its hex (there is no need to continually occupy the hex nor is there a way of turning the hex ‘back on’ by retaking it).",
+      "paragraphs": [
+        "Each unit must trace (as per SCS rule 12.1) to be “in supply.” Units that cannot trace supply in the player’s Supply Phase are marked Out of Supply. Units previously marked Out of Supply have their markers removed only in the Supply Phase if found to be able to trace supply again. The marker’s effects remain until the marker itself is removed, even if trace supply seems to have been re-established earlier than that.",
+        "Out of Supply Effects. Out of Supply units…",
+        "•\t cannot attack",
+        "•\t defend at half strength",
+        "•\t have no ZOC.",
+        "•\t move at half MA (rounded normally).",
+        "•\t lose their Exploitation Capability.",
+        "Germans. The Germans trace supply to any hex marked as a German Supply Source.",
+        "Soviets. The Soviets trace supply to any hex marked as a Soviet Supply Source. Note that any Soviet Supply Source ceases to function when a German unit enters its hex (there is no need to continually occupy the hex nor is there a way of turning the hex ‘back on’ by retaking it)."
+      ],
+      "cross_refs": []
+    },
+    {
+      "id": "AFB-1.9",
+      "kind": "rule",
+      "no": "1.9",
+      "level": 2,
+      "parent": "1.0",
+      "chapter": "1.0",
+      "title": "Air Strikes",
+      "title_en": "",
+      "page_first": 2,
+      "page_last": 2,
+      "text": "Each player may be allowed to roll one or two dice, the number rolled determines the total number of Air Strikes he is allowed in his coming turn. Each Air Strike can only be used once and in one location (given the ability in 1.9b).\n\nAir Strikes have an Air Strike Rating on their counter. An Air Strike can only be used once in a Game Turn; the Germans can use them in either their Movement and Exploitation Phases; the Soviets can only do so in their Movement Phase. Unused Air Strikes cannot be saved from turn to turn. A given target hex can be hit by any number of Air Strikes (see also 1.9b), but all must be identified before resolving the first of them against it. A given hex can be hit by Air Strikes no more than once per phase.",
+      "paragraphs": [
+        "Each player may be allowed to roll one or two dice, the number rolled determines the total number of Air Strikes he is allowed in his coming turn. Each Air Strike can only be used once and in one location (given the ability in 1.9b).",
+        "Air Strikes have an Air Strike Rating on their counter. An Air Strike can only be used once in a Game Turn; the Germans can use them in either their Movement and Exploitation Phases; the Soviets can only do so in their Movement Phase. Unused Air Strikes cannot be saved from turn to turn. A given target hex can be hit by any number of Air Strikes (see also 1.9b), but all must be identified before resolving the first of them against it. A given hex can be hit by Air Strikes no more than once per phase."
+      ],
+      "cross_refs": [
+        "1.9b"
+      ]
+    },
+    {
+      "id": "AFB-1.9a",
+      "kind": "rule",
+      "no": "1.9a",
+      "level": 3,
+      "parent": "1.9",
+      "chapter": "1.0",
+      "title": "Procedure.",
+      "title_en": "Resolve Air Strikes as follows:",
+      "page_first": 2,
+      "page_last": 2,
+      "text": "Resolve Air Strikes as follows:\n\n•\t Each Air Strike rolls for the target hex independently.\n\nDo not add their ratings together.\n\n•\t Roll one die for each Air Strike vs. each target hex.\n\nModify this roll for terrain. If the modified roll is less than or equal to the Air Strike’s Rating, all units in the target hex are DG. Additional DGs have no greater effect on a target but could generate Step Losses if there are additional Kill Rolls.\n\n•\t If a roll successfully creates a DG (or would have if the hex has already obtained a DG result), roll one die as a Kill Roll against each unit in the hex. On a 5 or 6, take one step loss against that unit. There is no effect on a roll of 1-4. Roll for each unit in the hex separately for every successful DG result made in a given Air Strike.",
+      "paragraphs": [
+        "Resolve Air Strikes as follows:",
+        "•\t Each Air Strike rolls for the target hex independently.",
+        "Do not add their ratings together.",
+        "•\t Roll one die for each Air Strike vs. each target hex.",
+        "Modify this roll for terrain. If the modified roll is less than or equal to the Air Strike’s Rating, all units in the target hex are DG. Additional DGs have no greater effect on a target but could generate Step Losses if there are additional Kill Rolls.",
+        "•\t If a roll successfully creates a DG (or would have if the hex has already obtained a DG result), roll one die as a Kill Roll against each unit in the hex. On a 5 or 6, take one step loss against that unit. There is no effect on a roll of 1-4. Roll for each unit in the hex separately for every successful DG result made in a given Air Strike."
+      ],
+      "cross_refs": [],
+      "effective": {
+        "text": "Resolve Air Strikes as follows:\n\n•\t Each Air Strike rolls for the target hex independently.\n\nDo not add their ratings together.\n\n•\t Roll one die for each Air Strike vs. each target hex.\n\nModify this roll for terrain. If the modified roll is less than or equal to the Air Strike’s Rating, all units in the target hex are DG. Additional DGs have no greater effect on a target but could generate Step Losses if there are additional Kill Rolls.\n\n•\t If a roll successfully creates a DG (or would have if the hex has already obtained a DG result), roll one die as a Kill Roll against each unit in the hex. On a 5 or 6, take one step loss against that unit. There is no effect on a roll of 1-4. Roll for each unit in the hex separately for every successful DG result made in a given Air Strike.\n\n【说明】DG 掷骰 = 1d6 + 目标格 Barrage 地形修正（City / Heavy Woods +1），结果 ≤ 该空袭评值则整叠 DG，并对格内每枚各掷一次 Kill Roll（5–6 掉一步）。各空袭独立掷骰，评值不相加。",
+        "amendments": [],
+        "clarifications": [
+          {
+            "text": "DG 掷骰 = 1d6 + 目标格 Barrage 地形修正（City / Heavy Woods +1），结果 ≤ 该空袭评值则整叠 DG，并对格内每枚各掷一次 Kill Roll（5–6 掉一步）。各空袭独立掷骰，评值不相加。",
+            "basis": [
+              "图表/AFB_AirStrike.json",
+              "图表/AFB_TEC.json"
+            ]
+          }
+        ],
+        "errata_applied": []
+      }
+    },
+    {
+      "id": "AFB-1.9b",
+      "kind": "rule",
+      "no": "1.9b",
+      "level": 3,
+      "parent": "1.9",
+      "chapter": "1.0",
+      "title": "Air Strike Breakdowns.",
+      "title_en": "Each player can split up a",
+      "page_first": 2,
+      "page_last": 2,
+      "text": "Each player can split up a number of his available Air Strikes into Air Strike Breakdowns. Each side is limited to the number of Air Strike Breakdowns they can create per turn (6 for the Germans and 4 for the Soviets).\n\nAt the moment the player rolls for his Air Strikes, he can opt to break down any of them up to the number of available Air Strike Breakdowns. Each regular Air Strike breaks down into two Air Strike Breakdowns.\n\nThe only purpose of Air Strike Breakdowns is to be able to strike more target hexes than the regular Air Strikes available. Therefore, Air Strike Breakdowns cannot be used in hexes being hit by any other Air Strikes (regular or Breakdown)—they can only be used individually.\n\nThe procedure for using Air Strike Breakdowns is identical to regular Air Strikes; they merely have a less effective Air Strike Rating.",
+      "paragraphs": [
+        "Each player can split up a number of his available Air Strikes into Air Strike Breakdowns. Each side is limited to the number of Air Strike Breakdowns they can create per turn (6 for the Germans and 4 for the Soviets).",
+        "At the moment the player rolls for his Air Strikes, he can opt to break down any of them up to the number of available Air Strike Breakdowns. Each regular Air Strike breaks down into two Air Strike Breakdowns.",
+        "The only purpose of Air Strike Breakdowns is to be able to strike more target hexes than the regular Air Strikes available. Therefore, Air Strike Breakdowns cannot be used in hexes being hit by any other Air Strikes (regular or Breakdown)—they can only be used individually.",
+        "The procedure for using Air Strike Breakdowns is identical to regular Air Strikes; they merely have a less effective Air Strike Rating."
+      ],
+      "cross_refs": [],
+      "errata": [
+        {
+          "no": "5-20D/1",
+          "effect": "不存在 4 值的 Air Strike Breakdown；德军拆分为 2"
+        }
+      ],
+      "effective": {
+        "text": "Each player can split up a number of his available Air Strikes into Air Strike Breakdowns. Each side is limited to the number of Air Strike Breakdowns they can create per turn (6 for the Germans and 4 for the Soviets).\n\nAt the moment the player rolls for his Air Strikes, he can opt to break down any of them up to the number of available Air Strike Breakdowns. Each regular Air Strike breaks down into two Air Strike Breakdowns.\n\nThe only purpose of Air Strike Breakdowns is to be able to strike more target hexes than the regular Air Strikes available. Therefore, Air Strike Breakdowns cannot be used in hexes being hit by any other Air Strikes (regular or Breakdown)—they can only be used individually.\n\nThe procedure for using Air Strike Breakdowns is identical to regular Air Strikes; they merely have a less effective Air Strike Rating.\n\n【勘误 5-20D/1 生效】所有 Air Strike Breakdown 的评值一律为 2，不存在值为 4 的拆分；印“4”的那枚为误印，按 2 使用。本组件德军拆分子印 2（与勘误一致），苏军拆分子印 1（正常印值，勘误未涉及）。",
+        "amendments": [
+          {
+            "errata_no": "5-20D/1",
+            "inject": "【勘误 5-20D/1 生效】所有 Air Strike Breakdown 的评值一律为 2，不存在值为 4 的拆分；印“4”的那枚为误印，按 2 使用。本组件德军拆分子印 2（与勘误一致），苏军拆分子印 1（正常印值，勘误未涉及）。"
+          }
+        ],
+        "clarifications": [],
+        "errata_applied": [
+          "5-20D/1"
+        ]
+      }
+    },
+    {
+      "id": "AFB-1.10",
+      "kind": "rule",
+      "no": "1.10",
+      "level": 2,
+      "parent": "1.0",
+      "chapter": "1.0",
+      "title": "Garrison Units",
+      "title_en": "",
+      "page_first": 3,
+      "page_last": 3,
+      "text": "Each player can create one or more Garrison units (up to the limit in the counter mix’s 10 Garrison units per side) in his Movement Phase. To do so, merely eliminate one step of any non-Garrison unit in the desired hex and place a 2-step 0-2-0 Garrison unit in that hex in exchange. A given unit can produce more than one Garrison unit at once, at the cost of one step for each. If a unit gives up its last step in this process, place it in the player’s Rebuild Cup. Note a unit can eliminate a step and produce a Garrison unit anywhere in its movement and can continue to move after doing so.\n\nThe unit providing a step to create a Garrison unit in its hex can move before or after doing so normally and the Garrison unit created also applies any DG or OOS marking of the parent unit.\n\nGarrison units can be created in EZOCs and in hexes that cannot currently Trace Supply.\n\nGarrison units cannot move or attack. If attacked they defend and are allowed to Retreat normally, but cannot be rebuilt using Repls. Destroyed Garrison units are again available to the player for detachment.\n\nThese units are designed to allow the player to detach strength from his combat units to hold VP or other key hexes without having to leave real combat units (which can take on Repls to go back to full strength) to do this work.",
+      "paragraphs": [
+        "Each player can create one or more Garrison units (up to the limit in the counter mix’s 10 Garrison units per side) in his Movement Phase. To do so, merely eliminate one step of any non-Garrison unit in the desired hex and place a 2-step 0-2-0 Garrison unit in that hex in exchange. A given unit can produce more than one Garrison unit at once, at the cost of one step for each. If a unit gives up its last step in this process, place it in the player’s Rebuild Cup. Note a unit can eliminate a step and produce a Garrison unit anywhere in its movement and can continue to move after doing so.",
+        "The unit providing a step to create a Garrison unit in its hex can move before or after doing so normally and the Garrison unit created also applies any DG or OOS marking of the parent unit.",
+        "Garrison units can be created in EZOCs and in hexes that cannot currently Trace Supply.",
+        "Garrison units cannot move or attack. If attacked they defend and are allowed to Retreat normally, but cannot be rebuilt using Repls. Destroyed Garrison units are again available to the player for detachment.",
+        "These units are designed to allow the player to detach strength from his combat units to hold VP or other key hexes without having to leave real combat units (which can take on Repls to go back to full strength) to do this work."
+      ],
+      "cross_refs": [],
+      "effective": {
+        "text": "Each player can create one or more Garrison units (up to the limit in the counter mix’s 10 Garrison units per side) in his Movement Phase. To do so, merely eliminate one step of any non-Garrison unit in the desired hex and place a 2-step 0-2-0 Garrison unit in that hex in exchange. A given unit can produce more than one Garrison unit at once, at the cost of one step for each. If a unit gives up its last step in this process, place it in the player’s Rebuild Cup. Note a unit can eliminate a step and produce a Garrison unit anywhere in its movement and can continue to move after doing so.\n\nThe unit providing a step to create a Garrison unit in its hex can move before or after doing so normally and the Garrison unit created also applies any DG or OOS marking of the parent unit.\n\nGarrison units can be created in EZOCs and in hexes that cannot currently Trace Supply.\n\nGarrison units cannot move or attack. If attacked they defend and are allowed to Retreat normally, but cannot be rebuilt using Repls. Destroyed Garrison units are again available to the player for detachment.\n\nThese units are designed to allow the player to detach strength from his combat units to hold VP or other key hexes without having to leave real combat units (which can take on Repls to go back to full strength) to do this work.\n\n【说明】守备队是 0-2-0 两步单位（受损面 0-1-0），每方上限 10 枚；不可移动、不可进攻，被消灭后回到本方可用池，不能用补充重建；它的 DG / OOS 状态跟随母单位。",
+        "amendments": [],
+        "clarifications": [
+          {
+            "text": "守备队是 0-2-0 两步单位（受损面 0-1-0），每方上限 10 枚；不可移动、不可进攻，被消灭后回到本方可用池，不能用补充重建；它的 DG / OOS 状态跟随母单位。",
+            "basis": [
+              "图表/AFB_Markers.json"
+            ]
+          }
+        ],
+        "errata_applied": []
+      }
+    },
+    {
+      "id": "AFB-1.11",
+      "kind": "rule",
+      "no": "1.11",
+      "level": 2,
+      "parent": "1.0",
+      "chapter": "1.0",
+      "title": "Replacements",
+      "title_en": "",
+      "page_first": 3,
+      "page_last": 3,
+      "text": "Each player is given one or more Replacements on his Orders of Arrival. Each Replacement is used to return one unit from the Dead Pile (and it returns at Full Strength, if it has two steps) OR he can chose a unit on the map to flip from Reduced to Full Strength. Place returning units in any hex containing or adjacent to any friendly unit in play (which did not just get Replaced!) provided the selected hex is in Trace Supply and is NOT in an EZOC. Likewise, any unit chosen on the map to recover from Reduced must be in Trace Supply (but CAN be in a hex containing an EZOC).\n\nPlace all units destroyed in play into a cup by side. Apply Replacements by randomly drawing the needed number of units from the cup.\n\nIf the number of Replacements is greater than the number of dead units in the cup and there are no Reduced units in play, the excess can be saved for a future turn—but note that the player cannot choose to save Replacements for the future, if they can be used; they must be used.",
+      "paragraphs": [
+        "Each player is given one or more Replacements on his Orders of Arrival. Each Replacement is used to return one unit from the Dead Pile (and it returns at Full Strength, if it has two steps) OR he can chose a unit on the map to flip from Reduced to Full Strength. Place returning units in any hex containing or adjacent to any friendly unit in play (which did not just get Replaced!) provided the selected hex is in Trace Supply and is NOT in an EZOC. Likewise, any unit chosen on the map to recover from Reduced must be in Trace Supply (but CAN be in a hex containing an EZOC).",
+        "Place all units destroyed in play into a cup by side. Apply Replacements by randomly drawing the needed number of units from the cup.",
+        "If the number of Replacements is greater than the number of dead units in the cup and there are no Reduced units in play, the excess can be saved for a future turn—but note that the player cannot choose to save Replacements for the future, if they can be used; they must be used."
+      ],
+      "cross_refs": []
+    },
+    {
+      "id": "AFB-2.0",
+      "kind": "rule",
+      "no": "2.0",
+      "level": 1,
+      "parent": null,
+      "chapter": "2.0",
+      "title": "German Special Rules",
+      "title_en": "",
+      "page_first": 3,
+      "page_last": 3,
+      "text": "",
+      "paragraphs": [],
+      "cross_refs": [],
+      "note": "本条为章标题，正文由下级条款构成"
+    },
+    {
+      "id": "AFB-2.1",
+      "kind": "rule",
+      "no": "2.1",
+      "level": 2,
+      "parent": "2.0",
+      "chapter": "2.0",
+      "title": "The Hitler Withdrawal",
+      "title_en": "",
+      "page_first": 3,
+      "page_last": 3,
+      "text": "Starting on Turn 6, the German player rolls one die to determine if the Hitler Withdrawal occurs. If it does, follow the procedure below. If the roll is outside the given range, the Hitler Withdrawal does not occur that turn. If the Hitler Withdrawal occurred on an earlier turn, then there is no need to roll in the future. On Turn 8, the Hitler Withdrawal is automatic (no roll is needed) if it has not already occurred.",
+      "paragraphs": [
+        "Starting on Turn 6, the German player rolls one die to determine if the Hitler Withdrawal occurs. If it does, follow the procedure below. If the roll is outside the given range, the Hitler Withdrawal does not occur that turn. If the Hitler Withdrawal occurred on an earlier turn, then there is no need to roll in the future. On Turn 8, the Hitler Withdrawal is automatic (no roll is needed) if it has not already occurred."
+      ],
+      "cross_refs": [],
+      "errata": [
+        {
+          "no": "5-20/3",
+          "effect": "掷骰与效果执行都在德军玩家回合的 Reinforcements 阶段"
+        }
+      ],
+      "effective": {
+        "text": "Starting on Turn 6, the German player rolls one die to determine if the Hitler Withdrawal occurs. If it does, follow the procedure below. If the roll is outside the given range, the Hitler Withdrawal does not occur that turn. If the Hitler Withdrawal occurred on an earlier turn, then there is no need to roll in the future. On Turn 8, the Hitler Withdrawal is automatic (no roll is needed) if it has not already occurred.\n\n【勘误 5-20/3 生效】本条的掷骰（以及效果的实际执行）发生在德军玩家回合的 Reinforcements 阶段，即 1.1 回合序列德军侧的第 1 项，而不是回合末。",
+        "amendments": [
+          {
+            "errata_no": "5-20/3",
+            "inject": "【勘误 5-20/3 生效】本条的掷骰（以及效果的实际执行）发生在德军玩家回合的 Reinforcements 阶段，即 1.1 回合序列德军侧的第 1 项，而不是回合末。"
+          }
+        ],
+        "clarifications": [],
+        "errata_applied": [
+          "5-20/3"
+        ]
+      }
+    },
+    {
+      "id": "AFB-2.1a",
+      "kind": "rule",
+      "no": "2.1a",
+      "level": 3,
+      "parent": "2.1",
+      "chapter": "2.0",
+      "title": "Procedure.",
+      "title_en": "Remove all Exploit Capable German units",
+      "page_first": 3,
+      "page_last": 3,
+      "text": "Remove all Exploit Capable German units from the map, regardless of their current location or situation. Return the following, at full strength, to any hex adjacent to a German unit still on the map after these units are removed. The hex chosen can be in an EZOC and need not be in Trace Supply.\n\n2x 9-5-10 Pz Rgt\n\n3x 2-5-10 Mtr Inf Rgt\n\n3x 3-5-10 Mtr Inf Rgt",
+      "paragraphs": [
+        "Remove all Exploit Capable German units from the map, regardless of their current location or situation. Return the following, at full strength, to any hex adjacent to a German unit still on the map after these units are removed. The hex chosen can be in an EZOC and need not be in Trace Supply.",
+        "2x 9-5-10 Pz Rgt",
+        "3x 2-5-10 Mtr Inf Rgt",
+        "3x 3-5-10 Mtr Inf Rgt"
+      ],
+      "cross_refs": [],
+      "errata": [
+        {
+          "no": "5-20/3",
+          "effect": "撤编执行时点为德军玩家回合的 Reinforcements 阶段"
+        }
+      ],
+      "effective": {
+        "text": "Remove all Exploit Capable German units from the map, regardless of their current location or situation. Return the following, at full strength, to any hex adjacent to a German unit still on the map after these units are removed. The hex chosen can be in an EZOC and need not be in Trace Supply.\n\n2x 9-5-10 Pz Rgt\n\n3x 2-5-10 Mtr Inf Rgt\n\n3x 3-5-10 Mtr Inf Rgt\n\n【勘误 5-20/3 生效】“撤走全部可进击单位”与“返回 8 枚”同在这一个 Reinforcements 阶段内一次做完，不拆到其他阶段。\n\n【说明】“返回”的 8 枚为 2× 9-5-10 装甲团、3× 2-5-10 摩步团、3× 3-5-10 摩步团，一律满编，放置在与撤编后仍在场的德军单位相邻的任意格（可在 EZOC、无需补给）。具体取哪一枚由玩家自选，同值互等。",
+        "amendments": [
+          {
+            "errata_no": "5-20/3",
+            "inject": "【勘误 5-20/3 生效】“撤走全部可进击单位”与“返回 8 枚”同在这一个 Reinforcements 阶段内一次做完，不拆到其他阶段。"
+          }
+        ],
+        "clarifications": [
+          {
+            "text": "“返回”的 8 枚为 2× 9-5-10 装甲团、3× 2-5-10 摩步团、3× 3-5-10 摩步团，一律满编，放置在与撤编后仍在场的德军单位相邻的任意格（可在 EZOC、无需补给）。具体取哪一枚由玩家自选，同值互等。",
+            "basis": [
+              "剧本/AFB_Scenarios.json",
+              "2.1b"
+            ]
+          }
+        ],
+        "errata_applied": [
+          "5-20/3"
+        ]
+      }
+    },
+    {
+      "id": "AFB-2.1b",
+      "kind": "rule",
+      "no": "2.1b",
+      "level": 3,
+      "parent": "2.1",
+      "chapter": "2.0",
+      "title": "But, What about the Exploit units in the Dead Cup?",
+      "title_en": "",
+      "page_first": 3,
+      "page_last": 3,
+      "text": "Leave them there. Any that get drawn out for the rest of the game (including one the turn 2.1a occurs) remain in play.\n\nThey are baked into the ‘keepers’ above.",
+      "paragraphs": [
+        "Leave them there. Any that get drawn out for the rest of the game (including one the turn 2.1a occurs) remain in play.",
+        "They are baked into the ‘keepers’ above."
+      ],
+      "cross_refs": [
+        "2.1a"
+      ]
+    },
+    {
+      "id": "AFB-3.0",
+      "kind": "rule",
+      "no": "3.0",
+      "level": 1,
+      "parent": null,
+      "chapter": "3.0",
+      "title": "Soviet Special Rules",
+      "title_en": "",
+      "page_first": 3,
+      "page_last": 3,
+      "text": "No real Soviet Special Rules, but just for fun…",
+      "paragraphs": [
+        "No real Soviet Special Rules, but just for fun…"
+      ],
+      "cross_refs": []
+    },
+    {
+      "id": "AFB-3.1",
+      "kind": "joke",
+      "no": "3.1",
+      "level": 2,
+      "parent": "3.0",
+      "chapter": "3.0",
+      "title": "Russian Accent Play",
+      "title_en": "",
+      "page_first": 3,
+      "page_last": 3,
+      "text": "The Soviet player obtains one (1) VP if he manages to play the entire game while using a comic-book Russian accent during all Soviet Player Turns. Bonus: Track how many times you and your opponent (combined) earn this extra VP, when the total reaches 10, let Hans know at hanskishel@gmail.com and you will get a personal call from him to talk about the game.",
+      "paragraphs": [
+        "The Soviet player obtains one (1) VP if he manages to play the entire game while using a comic-book Russian accent during all Soviet Player Turns. Bonus: Track how many times you and your opponent (combined) earn this extra VP, when the total reaches 10, let Hans know at hanskishel@gmail.com and you will get a personal call from him to talk about the game."
+      ],
+      "cross_refs": [],
+      "non_rule": true,
+      "note": "设计师玩笑条目（漫画式俄语口音换 1 VP，并留了作者邮箱彩蛋）。按本库口径不作规则使用：不计 VP、不进胜负判定，仅在原文层保留以便对照规则书。"
+    },
+    {
+      "id": "AFB-4.0",
+      "kind": "rule",
+      "no": "4.0",
+      "level": 1,
+      "parent": null,
+      "chapter": "4.0",
+      "title": "Victory",
+      "title_en": "",
+      "page_first": 3,
+      "page_last": 3,
+      "text": "Total the number of Victory Points the Soviet player controls at the end of play. Control being defined as the last to enter or move through the hex.\n\n30 or more Massive Soviet Victory\n\n29 to 27 Major Soviet Victory\n\n26 to 23 Minor Soviet Victory\n\n22 Historic Outcome (Draw)\n\n21 to 18 Minor German Victory\n\n17 to 15 Major German Victory\n\n14 or less Massive German Victory",
+      "paragraphs": [
+        "Total the number of Victory Points the Soviet player controls at the end of play. Control being defined as the last to enter or move through the hex.",
+        "30 or more Massive Soviet Victory",
+        "29 to 27 Major Soviet Victory",
+        "26 to 23 Minor Soviet Victory",
+        "22 Historic Outcome (Draw)",
+        "21 to 18 Minor German Victory",
+        "17 to 15 Major German Victory",
+        "14 or less Massive German Victory"
+      ],
+      "cross_refs": [],
+      "victory_levels": [
+        {
+          "range": "30 or more",
+          "label": "Massive Soviet Victory"
+        },
+        {
+          "range": "29 to 27",
+          "label": "Major Soviet Victory"
+        },
+        {
+          "range": "26 to 23",
+          "label": "Minor Soviet Victory"
+        },
+        {
+          "range": "22",
+          "label": "Historic Outcome (Draw)"
+        },
+        {
+          "range": "21 to 18",
+          "label": "Minor German Victory"
+        },
+        {
+          "range": "17 to 15",
+          "label": "Major German Victory"
+        },
+        {
+          "range": "14 or less",
+          "label": "Massive German Victory"
+        }
+      ]
+    },
+    {
+      "id": "AFB-4.1",
+      "kind": "rule",
+      "no": "4.1",
+      "level": 2,
+      "parent": "4.0",
+      "chapter": "4.0",
+      "title": "Victory Points on the Map",
+      "title_en": "",
+      "page_first": 4,
+      "page_last": 4,
+      "text": "（4.1 为纯表格条款：30 个带 VP 值的地点，见 图表/AFB_Victory.json）",
+      "paragraphs": [],
+      "cross_refs": [
+        "4.0"
+      ],
+      "table_ref": "图表/AFB_Victory.json",
+      "errata": [
+        {
+          "no": "5-20/4",
+          "effect": "Kirov（39.04）计 1 VP，地图该格未印 VP 标记"
+        }
+      ],
+      "effective": {
+        "text": "（4.1 为纯表格条款：30 个带 VP 值的地点，见 图表/AFB_Victory.json）\n\n【勘误 5-20/4 生效】Kirov（39.04）计 1 VP，地图该格未印 VP 标记；计入后地图 VP 合计 40。",
+        "amendments": [
+          {
+            "errata_no": "5-20/4",
+            "inject": "【勘误 5-20/4 生效】Kirov（39.04）计 1 VP，地图该格未印 VP 标记；计入后地图 VP 合计 40。"
+          }
+        ],
+        "clarifications": [],
+        "errata_applied": [
+          "5-20/4"
+        ]
+      }
+    },
+    {
+      "id": "AFB-5.0",
+      "kind": "rule",
+      "no": "5.0",
+      "level": 1,
+      "parent": null,
+      "chapter": "5.0",
+      "title": "Scenario",
+      "title_en": "",
+      "page_first": 4,
+      "page_last": 6,
+      "text": "• The player is free to set up units either by their given historical designation OR using any unit of the given type.\n\nSoviet Infantry Divisions should be drawn from a cup (since they vary in effectiveness), but all other units do not require this process as their values are identical. The same short-hand can be used for the Orders of Arrival.",
+      "paragraphs": [
+        "• The player is free to set up units either by their given historical designation OR using any unit of the given type.",
+        "Soviet Infantry Divisions should be drawn from a cup (since they vary in effectiveness), but all other units do not require this process as their values are identical. The same short-hand can be used for the Orders of Arrival."
+      ],
+      "cross_refs": [],
+      "data_ref": "剧本/AFB_Scenarios.json",
+      "note": "双方初设清单、入场编组与 OOA 见 剧本/AFB_Scenarios.json；本条只保留设置通则。",
+      "errata": [
+        {
+          "no": "5-20/2",
+          "effect": "SS-R 补第三团 11 SS（3-5-10 / 1-4-10），初设格 11.10"
+        }
+      ],
+      "effective": {
+        "text": "• The player is free to set up units either by their given historical designation OR using any unit of the given type.\n\nSoviet Infantry Divisions should be drawn from a cup (since they vary in effectiveness), but all other units do not require this process as their values are identical. The same short-hand can be used for the Orders of Arrival.\n\n【勘误 5-20/2 生效】SS-R 摩托化师补第三个摩步团 11 SS，数值与另两团相同（3-5-10 / 1-4-10），初设格 11.10。计入后德军初设 41 枚、双方合计 194 枚。",
+        "amendments": [
+          {
+            "errata_no": "5-20/2",
+            "inject": "【勘误 5-20/2 生效】SS-R 摩托化师补第三个摩步团 11 SS，数值与另两团相同（3-5-10 / 1-4-10），初设格 11.10。计入后德军初设 41 枚、双方合计 194 枚。"
+          }
+        ],
+        "clarifications": [],
+        "errata_applied": [
+          "5-20/2"
+        ]
+      }
+    }
+  ]
+}

@@ -284,7 +284,11 @@ func resolve_air_strike(state, side: String, target_hx: String) -> Dictionary:
 	var step_choice: Dictionary = {}
 	if dg:
 		_apply_dg(state, target_hx, side)
-		kill = _resolve_kill(state, target_hx, state.profile.air_strike_kill_rule(side), "空袭")
+		var rule: Dictionary = state.profile.air_strike_kill_rule(side)
+		if bool(rule.get("per_unit", false)):
+			kill = _resolve_air_kill_per_unit(state, target_hx, rule, "空袭")
+		else:
+			kill = _resolve_kill(state, target_hx, rule, "空袭")
 	if step:
 		var sr := begin_step_loss(state, target_hx, state.profile.air_step_loss_chooser(), "空袭",
 			state.profile.barrage_can_eliminate_last_step())
@@ -372,6 +376,30 @@ func _resolve_kill(state, hx: String, rule: Dictionary, label: String) -> Dictio
 		else:
 			out["unit"] = str(r.get("unit", ""))
 	return out
+
+
+## AFB 1.9a: after a successful DG, each unit in the target hex rolls its own
+## Kill Roll.  A hit costs that specific unit one step; one-step units are
+## eliminated.  No owner-selection is involved because the rolling unit is fixed.
+func _resolve_air_kill_per_unit(state, hx: String, rule: Dictionary, label: String) -> Dictionary:
+	var success: Array = rule.get("success", [])
+	var rolls: Array = []
+	var hits: Array = []
+	for uid in state.enemy_units_at(hx, ""):
+		if not state.is_alive(uid):
+			continue
+		var roll: int = state.roll_d6()
+		var hit := false
+		for value in success:
+			if int(value) == roll:
+				hit = true
+				break
+		var row := {"unit": str(uid), "roll": roll, "hit": hit}
+		rolls.append(row)
+		if hit:
+			_take_step_loss(state, str(uid), label)
+			hits.append(str(uid))
+	return {"per_unit": true, "rolls": rolls, "hits": hits}
 
 
 ## 1.10a：同一格有两枚以上可减损单位时，由「owning player」选谁吃这一步

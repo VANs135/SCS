@@ -1,0 +1,61 @@
+{
+  "workId": "autumn-for-barbarossa",
+  "stacking": 3,
+  "dg": {
+    "attack": 0.5,
+    "defense": 0.5,
+    "movement": 0.5,
+    "zoc": 0,
+    "exploit": false
+  },
+  "oos": {
+    "attack": 0.0,
+    "defense": 0.5,
+    "movement": 0.5,
+    "zoc": 0,
+    "exploit": false
+  },
+  "air": {
+    "axis": {
+      "rating": 4,
+      "breakdown": 2,
+      "dice": {
+        "1": 2,
+        "2": 2,
+        "3": 2,
+        "4": 2,
+        "5": 2,
+        "6": 2,
+        "7": 1,
+        "8": 1,
+        "9": 1,
+        "10": 1
+      }
+    },
+    "soviet": {
+      "rating": 3,
+      "breakdown": 1,
+      "dice": {
+        "5": 1,
+        "6": 1,
+        "7": 1,
+        "8": 1,
+        "9": 1,
+        "10": 1
+      }
+    },
+    "kill": [
+      5,
+      6
+    ],
+    "per_unit": true
+  },
+  "overrun": {
+    "requires_exploit": true,
+    "from_overstack": false,
+    "max_target_terrain_mp": 99
+  },
+  "supply": {
+    "permanent_loss_on_enemy_entry": true
+  }
+}

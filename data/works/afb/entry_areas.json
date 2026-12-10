@@ -1,0 +1,90 @@
+{
+  "areas": {
+    "A": {
+      "side": "soviet",
+      "hexes": [
+        "A.46.24",
+        "A.46.25",
+        "A.46.26"
+      ]
+    },
+    "B": {
+      "side": "soviet",
+      "hexes": [
+        "A.46.16",
+        "A.46.17"
+      ]
+    },
+    "C": {
+      "side": "soviet",
+      "hexes": [
+        "A.46.9"
+      ]
+    },
+    "D": {
+      "side": "soviet",
+      "hexes": [
+        "A.46.2",
+        "A.46.3"
+      ]
+    },
+    "E": {
+      "side": "soviet",
+      "hexes": [
+        "A.31.1",
+        "A.32.0",
+        "A.33.1"
+      ]
+    },
+    "G": {
+      "side": "axis",
+      "hexes": [
+        "A.1.2",
+        "A.1.3"
+      ]
+    },
+    "H": {
+      "side": "axis",
+      "hexes": [
+        "A.1.5"
+      ]
+    },
+    "I": {
+      "side": "axis",
+      "hexes": [
+        "A.1.9"
+      ]
+    },
+    "J": {
+      "side": "axis",
+      "hexes": [
+        "A.1.14"
+      ]
+    },
+    "K": {
+      "side": "axis",
+      "hexes": [
+        "A.1.19"
+      ]
+    },
+    "L": {
+      "side": "axis",
+      "hexes": [
+        "A.15.26"
+      ]
+    }
+  },
+  "order": [
+    "A",
+    "B",
+    "C",
+    "D",
+    "E",
+    "G",
+    "H",
+    "I",
+    "J",
+    "K",
+    "L"
+  ]
+}

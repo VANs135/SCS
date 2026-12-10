@@ -1,0 +1,197 @@
+{
+  "meta": {
+    "title": "Victory Points",
+    "source": "AFB_Victory.json / errata 4"
+  },
+  "locations": [
+    {
+      "hex": "A.14.21",
+      "name": "Vitebsk",
+      "vp": 2
+    },
+    {
+      "hex": "A.13.14",
+      "name": "Orsha",
+      "vp": 2
+    },
+    {
+      "hex": "A.11.7",
+      "name": "Mogilev",
+      "vp": 2
+    },
+    {
+      "hex": "A.20.3",
+      "name": "Krichev",
+      "vp": 1
+    },
+    {
+      "hex": "A.28.4",
+      "name": "Roslavl",
+      "vp": 2
+    },
+    {
+      "hex": "A.33.3",
+      "name": "Snopot",
+      "vp": 1
+    },
+    {
+      "hex": "A.26.9",
+      "name": "Pochinok",
+      "vp": 1
+    },
+    {
+      "hex": "A.32.10",
+      "name": "Yeln’ya",
+      "vp": 2
+    },
+    {
+      "hex": "A.34.13",
+      "name": "Dorogobyzh",
+      "vp": 1
+    },
+    {
+      "hex": "A.25.13",
+      "name": "Smolensk",
+      "vp": 1
+    },
+    {
+      "hex": "A.25.14",
+      "name": "Smolensk",
+      "vp": 2
+    },
+    {
+      "hex": "A.30.15",
+      "name": "Yartsevo",
+      "vp": 2
+    },
+    {
+      "hex": "A.34.15",
+      "name": "Safonovo",
+      "vp": 1
+    },
+    {
+      "hex": "A.36.15",
+      "name": "Izdeshkovo",
+      "vp": 1
+    },
+    {
+      "hex": "A.27.18",
+      "name": "Dukhovshchina",
+      "vp": 1
+    },
+    {
+      "hex": "A.36.19",
+      "name": "Pusii",
+      "vp": 1
+    },
+    {
+      "hex": "A.24.19",
+      "name": "Demidov",
+      "vp": 1
+    },
+    {
+      "hex": "A.22.21",
+      "name": "Velizh",
+      "vp": 1
+    },
+    {
+      "hex": "A.35.22",
+      "name": "Bel’yy",
+      "vp": 1
+    },
+    {
+      "hex": "A.30.23",
+      "name": "Zharkovskyy",
+      "vp": 1
+    },
+    {
+      "hex": "A.39.26",
+      "name": "Olenino",
+      "vp": 1
+    },
+    {
+      "hex": "A.44.25",
+      "name": "Rzhev",
+      "vp": 2
+    },
+    {
+      "hex": "A.43.20",
+      "name": "Sychevka",
+      "vp": 1
+    },
+    {
+      "hex": "A.42.15",
+      "name": "Vyazma",
+      "vp": 2
+    },
+    {
+      "hex": "A.46.9",
+      "name": "Yukhnov",
+      "vp": 1
+    },
+    {
+      "hex": "A.39.7",
+      "name": "Spas Demyansk",
+      "vp": 2
+    },
+    {
+      "hex": "A.39.4",
+      "name": "Kirov",
+      "vp": 1
+    },
+    {
+      "hex": "A.39.2",
+      "name": "Lyudinovo",
+      "vp": 1
+    },
+    {
+      "hex": "A.42.0",
+      "name": "Zhizda",
+      "vp": 1
+    },
+    {
+      "hex": "A.45.3",
+      "name": "Sukhinichi",
+      "vp": 1
+    }
+  ],
+  "total_vp": 40,
+  "soviet_win_min": 23,
+  "levels": [
+    {
+      "min": 30,
+      "max": 999,
+      "text": "苏军决定性胜利"
+    },
+    {
+      "min": 27,
+      "max": 29,
+      "text": "苏军重大胜利"
+    },
+    {
+      "min": 23,
+      "max": 26,
+      "text": "苏军小胜"
+    },
+    {
+      "min": 22,
+      "max": 22,
+      "text": "历史结局（平局）"
+    },
+    {
+      "min": 18,
+      "max": 21,
+      "text": "德军小胜"
+    },
+    {
+      "min": 15,
+      "max": 17,
+      "text": "德军重大胜利"
+    },
+    {
+      "min": -999,
+      "max": 14,
+      "text": "德军决定性胜利"
+    }
+  ]
+}

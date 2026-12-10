@@ -3621,11 +3621,15 @@ func _result_span(from_roll: int, to_roll: int, res: String) -> String:
 
 
 func attack_column(attack: float, defense: float) -> Dictionary:
-	# Returns index 0..6 for 1:3,1:2,1:1,2:1,3:1,4:1,5:1+.
+	# Returns 0..N-1 for the table columns after "die". Base SCS has 1:3..5:1+;
+	# AFB prints an extra 6:1+ column, so the last column is read from the data.
+	var max_idx: int = 6
+	if not crt.is_empty():
+		max_idx = maxi(0, (crt.get("columns", []) as Array).size() - 2)
 	if attack <= 0.0:
 		return {"index": -1, "auto": true, "odds": "自动 A1"}
 	if defense <= 0.0:
-		return {"index": 6, "auto": false, "odds": "5:1+"}
+		return {"index": max_idx, "auto": false, "odds": column_name(max_idx)}
 	var ratio := attack / defense
 	if ratio < 1.0 / 3.0:
 		return {"index": -1, "auto": true, "odds": "小于 1:3"}
@@ -3640,8 +3644,15 @@ func attack_column(attack: float, defense: float) -> Dictionary:
 		if n == 2: idx = 3
 		elif n == 3: idx = 4
 		elif n == 4: idx = 5
-		elif n >= 5: idx = 6
-		return {"index": idx, "auto": false, "odds": ("%d:1" % n if n <= 4 else "5:1+")}
+		elif n >= 7: idx = max_idx
+		elif n >= 5:
+			# 5:1 is its own column when the table prints one; 6:1+ is the cap.
+			idx = 6
+			if n >= 6 and max_idx >= 7:
+				idx = 7
+			elif n >= 6:
+				idx = max_idx
+		return {"index": idx, "auto": false, "odds": column_name(idx)}
 	else:
 		var idx2 := 2
 		if n == 2: idx2 = 1
@@ -4026,7 +4037,7 @@ func roll_combat(target_hx: String, attacker_ids: Array, is_overrun: bool = fals
 	var index := int(col["index"])
 	var auto := bool(col["auto"])
 	if not auto:
-		index = clampi(index + shift, -1, 6)
+		index = clampi(index + shift, -1, maxi(0, (crt.get("columns", []) as Array).size() - 2))
 		if index < 0:
 			auto = true
 	var result := "A1"
@@ -5141,7 +5152,11 @@ func vp_summary() -> String:
 	for t in thresholds:
 		if not t is Dictionary:
 			continue
-		if int(r["vp"]) <= int(t.get("max", 999)):
+		if t.has("min"):
+			if int(r["vp"]) >= int(t.get("min", -999)) and int(r["vp"]) <= int(t.get("max", 999)):
+				level = str(t.get("text", ""))
+				break
+		elif int(r["vp"]) <= int(t.get("max", 999)):
 			level = str(t.get("text", ""))
 			break
 	if level == "" and profile != null:

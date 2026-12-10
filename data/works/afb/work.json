@@ -1,0 +1,27 @@
+{
+  "workId": "autumn-for-barbarossa",
+  "title": "Autumn for Barbarossa",
+  "titleZh": "巴巴罗萨之秋",
+  "series": "SCS 1.8",
+  "year": 1941,
+  "designer": "Masahiro Yamazaki",
+  "publisher": "Multi-Man Publishing",
+  "modules": {
+    "profile": "res://scripts/works/afb/profile.gd",
+    "tables": "res://scripts/works/afb/tables.gd",
+    "rules": "res://scripts/works/afb/rules.gd"
+  },
+  "scenarios": [
+    "5.0"
+  ],
+  "defaultScenario": "5.0",
+  "map": "afb.png",
+  "mapWidth": 4661,
+  "mapHeight": 2743,
+  "stacking": 3,
+  "unitCount": 194,
+  "scenarioCount": 1,
+  "entryAreasReady": true,
+  "supplyReady": true,
+  "rulesReady": true
+}

@@ -1,0 +1,43 @@
+{
+  "meta": {
+    "title": "Air Strike Table",
+    "title_zh": "空袭判定表",
+    "source_pdf": "AFB_Rules.pdf",
+    "page": 8,
+    "schema": "afb-chart-db/1",
+    "rule_refs": [
+      "AFB-1.9",
+      "AFB-1.9a",
+      "AFB-1.9b"
+    ]
+  },
+  "dg_roll": "Roll one die for each Air Strike used, add any Barrage Terrain Effect. If the result is less than or equal to the Air Strike’s Rating (possibly modified by Terrain Effects), the target stack is DG and a Kill Roll is made against each unit in it.",
+  "kill_roll": "For each successful DG result against the hex, roll one die separately for each unit in that hex. If the roll is 5 or 6, the unit takes a step loss. There is no effect on rolls of 1 through 4.",
+  "ratings": {
+    "axis": {
+      "air_strike": 4,
+      "breakdown": 2
+    },
+    "soviet": {
+      "air_strike": 3,
+      "breakdown": 1
+    }
+  },
+  "breakdown_limit_per_turn": {
+    "axis": 6,
+    "soviet": 4
+  },
+  "note": "印值以算子图为准：德 空袭 4 / 拆分 2，苏 空袭 3 / 拆分 1。勘误 5-20D/1 针对的是误印为 4 的德军拆分子，本组件德军拆分为 2，与勘误一致；苏军拆分 1 为正常印值，勘误未涉及，不存在待定冲突。",
+  "terrain_modifier": {
+    "City": 1,
+    "Heavy Woods": 1
+  },
+  "terrain_modifier_default": 0,
+  "terrain_modifier_note": "取自 TEC 的 Barrage 列（AFB-1.9a：add any Barrage Terrain Effect）：City / Heavy Woods 为 +1，其余地形为 0。修正加到 DG 掷骰上，不是加到评值上。",
+  "errata": [
+    {
+      "no": "5-20D/1",
+      "effect": "所有拆分子评值为 2；印 4 者为误印。本组件德 2 / 苏 1，苏 1 属正常印值。"
+    }
+  ]
+}
