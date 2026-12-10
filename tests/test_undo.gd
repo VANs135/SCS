@@ -49,6 +49,19 @@ func _run() -> void:
 	check("found a unit that can move", uid != "", true)
 	var origin := str(gs.unit_state[uid]["hex"])
 	var dest := _step_dest(gs, uid, origin)
+	var dist: Dictionary = gs.reachable(uid)
+	var legal_side: String = gs.active_side
+	gs.active_side = gs.other_side(legal_side)
+	check("3.3b refuses an enemy move even with a cached route", gs.move_unit(uid, dest, dist), false)
+	gs.active_side = legal_side
+	var legal_phase: int = gs.phase
+	gs.phase = GameState.Phase.COMBAT
+	check("3.3b refuses movement during combat", gs.move_unit(uid, dest, dist), false)
+	gs.phase = legal_phase
+	var spent: float = float(gs.unit_state[uid]["mp_spent"])
+	gs.unit_state[uid]["mp_spent"] = gs.effective_ma(uid)
+	check("a spent unit cannot reuse its cached route", gs.move_unit(uid, dest, dist), false)
+	gs.unit_state[uid]["mp_spent"] = spent
 	var moved: bool = gs.move_unit(uid, dest)
 	check("unit moved", moved, true)
 	check("it stands on the new hex", str(gs.unit_state[uid]["hex"]), dest)

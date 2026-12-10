@@ -149,6 +149,22 @@ func overrun_state(terrain: String, tec: Dictionary) -> int:
 	return RostovTables.overrun_state(terrain, tec)
 
 
+func overrun_approach_allowed(state, from_hx: String, target_hx: String) -> bool:
+	var kind: String = state.edge_kind(from_hx, target_hx)
+	for pair in [["major_river", "Major River"], ["minor_river", "Minor River"], ["sea", "Sea Hexside"]]:
+		if kind.contains(pair[0]):
+			return overrun_state(pair[1], state.tec) != 0
+	return true
+
+
+## TEC 的 P 图例只规定被迫穿越禁入格边时消灭。
+func retreat_eliminates_unit(state, uid: String, hx: String, outward: Array) -> bool:
+	for nb in outward:
+		if state.edge_cost(hx, nb, state.unit_def(uid), uid) >= IMPASSABLE:
+			return true
+	return false
+
+
 # ---------------------------------------------------------------- ROS 1.1 / 1.8
 ## 先手骰：每回合双方各掷 1 骰，晴天德军 +1；高者先动、差额即先手方空袭
 ## 标记（上限 3）；平手沿用上回合先手且都不给空袭。
@@ -338,6 +354,10 @@ func barrage_result(_unit_def: Dictionary, rating: int, roll: int, mod: int) -> 
 
 func air_strike_result(_side: String, rating: int, roll: int, mod: int) -> Dictionary:
 	return _rating_minus_two(rating, roll, mod)
+
+
+func air_step_loss_chooser() -> String:
+	return "firing"  # 1.6e
 
 
 func attack_multiplier(unit_def: Dictionary, side: String, weather_name: String) -> float:

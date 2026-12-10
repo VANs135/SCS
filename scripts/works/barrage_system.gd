@@ -12,6 +12,7 @@ const HexGridScript = preload("res://scripts/core/hexgrid.gd")
 
 var counts: Dictionary = {}          # target hex -> barrages resolved this phase
 var declarations: Dictionary = {}   # target hex -> declared firing unit ids
+var declared_air: Dictionary = {}   # target hex -> side committing an air strike
 var barrages_turn: Dictionary = {}   # side -> barrages fired this turn
 var artillery_cap: Dictionary = {}   # side -> allowed barrages this turn
 var air_available: Dictionary = {}   # side -> scenario air strikes
@@ -24,6 +25,7 @@ func snapshot() -> Dictionary:
 	return {
 		"counts": counts.duplicate(),
 		"declarations": declarations.duplicate(true),
+		"declared_air": declared_air.duplicate(),
 		"barrages_turn": barrages_turn.duplicate(),
 		"artillery_cap": artillery_cap.duplicate(),
 		"air_available": air_available.duplicate(),
@@ -38,6 +40,7 @@ func restore(snap: Dictionary) -> void:
 		return
 	counts = (snap.get("counts", {}) as Dictionary).duplicate()
 	declarations = (snap.get("declarations", {}) as Dictionary).duplicate(true)
+	declared_air = (snap.get("declared_air", {}) as Dictionary).duplicate()
 	barrages_turn = (snap.get("barrages_turn", {}) as Dictionary).duplicate()
 	artillery_cap = (snap.get("artillery_cap", {}) as Dictionary).duplicate()
 	air_available = (snap.get("air_available", {}) as Dictionary).duplicate()
@@ -49,6 +52,7 @@ func restore(snap: Dictionary) -> void:
 func reset_scenario(state) -> void:
 	counts.clear()
 	declarations.clear()
+	declared_air.clear()
 	barrages_turn.clear()
 	artillery_cap.clear()
 	air_available.clear()
@@ -67,6 +71,7 @@ func reset_scenario(state) -> void:
 func begin_turn(state) -> void:
 	counts.clear()
 	declarations.clear()
+	declared_air.clear()
 	air_targets_used.clear()
 	air_used_key = ""
 	for side in state.profile.side_ids():
@@ -83,6 +88,7 @@ func begin_phase(state) -> void:
 	if str(state.phase_key()) in ["barrage", "preBarrage"]:
 		counts.clear()
 		declarations.clear()
+		declared_air.clear()
 	# 1.6d 的锁定按“回合/方/阶段”计；换阶段时由 _sync_air_scope 自动放开。
 	_sync_air_scope(state)
 
@@ -120,7 +126,7 @@ func air_remaining(state, side: String) -> int:
 
 func barrage_targets(state, uid: String) -> Array:
 	var out: Array = []
-	if state.profile == null or not state.is_artillery(uid) or state.is_oos(uid):
+	if state.profile == null or not state.is_alive(uid) or not state.is_artillery(uid):
 		return out
 	if state.effective_barrage(uid) <= 0:
 		return out
@@ -141,9 +147,13 @@ func barrage_targets(state, uid: String) -> Array:
 	if state.has_method("printed_range"):
 		range_hexes = int(state.printed_range(uid))
 	var max_per_target := int(state.profile.barrage_max_per_target())
+	_sync_air_scope(state)
 	for hx in state.hexes:
 		var target := str(hx)
 		if int(counts.get(target, 0)) >= max_per_target:
+			continue
+		if state.profile.barrage_declaration_required() and air_targets_used.has(target) \
+				and not declarations.get(target, []).has(uid):
 			continue
 		if HexGridScript.distance(from, target) > range_hexes:
 			continue
@@ -160,11 +170,15 @@ func barrage_targets(state, uid: String) -> Array:
 	return out
 
 
-func declare_barrage(state, target_hx: String, uids: Array) -> Dictionary:
+func declare_barrage(state, target_hx: String, uids: Array, air_side: String = "") -> Dictionary:
 	if state.profile == null or not state.profile.barrage_declaration_required():
 		return {"ok": true, "required": false, "uids": uids.duplicate()}
-	if int(counts.get(target_hx, 0)) > 0:
+	_sync_air_scope(state)
+	if int(counts.get(target_hx, 0)) > 0 or air_targets_used.has(target_hx):
 		return {"ok": false, "reason": "目标已开始结算，不能再声明"}
+	if air_side != "" and (not state.profile.barrage_phases(air_side).has(state.phase_key()) \
+			or not air_targets(state, air_side).has(target_hx)):
+		return {"ok": false, "reason": "空袭无法加入此炮击"}
 	var declared: Array = declarations.get(target_hx, []).duplicate()
 	var added: Array = []
 	for raw_uid in uids:
@@ -178,7 +192,11 @@ func declare_barrage(state, target_hx: String, uids: Array) -> Dictionary:
 			return {"ok": false, "reason": "单位无法炮击该目标"}
 		declared.append(uid)
 		added.append(uid)
+	if declared.size() > int(state.profile.barrage_max_per_target()):
+		return {"ok": false, "reason": "超出每目标炮击上限"}
 	declarations[target_hx] = declared
+	if air_side != "":
+		declared_air[target_hx] = air_side
 	return {"ok": true, "required": true, "uids": declared, "added": added}
 
 
@@ -232,6 +250,10 @@ func air_targets(state, side: String) -> Array:
 		var target := str(hx)
 		if air_targets_used.has(target):
 			continue
+		if state.profile.barrage_declaration_required() \
+				and state.profile.barrage_phases(side).has(state.phase_key()) \
+				and int(counts.get(target, 0)) > 0 and declared_air.get(target, "") != side:
+			continue
 		if state.enemy_units_at(target, side).is_empty():
 			continue
 		if _immune_entry(state, target):
@@ -264,7 +286,7 @@ func resolve_air_strike(state, side: String, target_hx: String) -> Dictionary:
 		_apply_dg(state, target_hx, side)
 		kill = _resolve_kill(state, target_hx, state.profile.air_strike_kill_rule(side), "空袭")
 	if step:
-		var sr := begin_step_loss(state, target_hx, "target", "空袭",
+		var sr := begin_step_loss(state, target_hx, state.profile.air_step_loss_chooser(), "空袭",
 			state.profile.barrage_can_eliminate_last_step())
 		if sr.has("pending"):
 			step_choice = sr["pending"]

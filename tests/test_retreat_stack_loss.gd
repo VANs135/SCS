@@ -189,16 +189,10 @@ func _run() -> void:
 				weak = str(uid)
 			if s3.printed_defense(str(uid)) > s3.printed_defense(strongest):
 				strongest = str(uid)
-	# 退 2 格、一格都退不动 → 整堆 2 点：8.0a 第一点归最强，8.0c 第二点由指定
-	# 的弱单位承担，第三枚不动。
-	s3.retreat_group(ids_c, hx_c, 2, "defense", {}, [weak])
-	var middle := ""
-	for uid in ids_c:
-		if str(uid) != weak and str(uid) != strongest:
-			middle = str(uid)
-	check("8.0a 第一点损失落在最强单位", s3.is_step_lost(strongest) or not s3.is_alive(strongest), true)
-	check("8.0c 第二点按拥有者指定", s3.is_step_lost(weak) or not s3.is_alive(weak), true)
-	check("8.0b 还有单位没吃损失时不会给第二点之外的单位", s3.is_step_lost(middle) or not s3.is_alive(middle), false)
+	# 9.0b：两点均可指派给同一个有两步的单位。
+	s3.retreat_group(ids_c, hx_c, 2, "defense", {}, [weak, weak])
+	check("9.0b 可由指定单位承担两点撤退折损", s3.is_alive(weak), false)
+	check("9.0b 不强制由最强单位承担首点", s3.is_step_lost(strongest), false)
 
 	# ---------- D：人类玩家撤退折损不能由内核自动补派，先挂起再按指定落账 ----------
 	var s4 = GameState.new()
@@ -225,17 +219,56 @@ func _run() -> void:
 			weak_d = str(uid)
 		if s4.printed_defense(str(uid)) > s4.printed_defense(strongest_d):
 			strongest_d = str(uid)
-	s4._retreat_group_to(ids_d, hx_d, 2, "defense", {}, [], true)
+	if weak_d == strongest_d:
+		weak_d = str(ids_d[1])
+	s4._retreat_group_to(ids_d, hx_d, 2, {}, [], true)
 	check("9.0b 人类玩家折损先挂起，不自动落账", s4.retreat_loss_pending.size(), 1)
 	var pending_count := int(s4.retreat_loss_pending[0].get("count", 0)) if not s4.retreat_loss_pending.is_empty() else 0
 	check("9.0b 挂起的是 2 点整堆折损", pending_count, 2)
 	check("9.0b 挂起时还没有单位吃损失",
 		s4.is_step_lost(weak_d) or s4.is_step_lost(strongest_d), false)
-	if not s4.retreat_loss_pending.is_empty():
-		s4.apply_retreat_loss([weak_d])
-	check("8.0a 指定后首点仍归最强单位", s4.is_step_lost(strongest_d) or not s4.is_alive(strongest_d), true)
-	check("9.0b 指定后第二点归玩家选的弱单位", s4.is_step_lost(weak_d) or not s4.is_alive(weak_d), true)
+	check("9.0b 未派满时不能确认", s4.apply_retreat_loss([weak_d]), false)
+	check("9.0b 可按拥有者指定结算", s4.apply_retreat_loss([weak_d, weak_d]), true)
+	check("9.0b 指定的弱单位损两步", s4.is_alive(weak_d), false)
+	check("9.0b 最强单位未被改派折损", s4.is_step_lost(strongest_d), false)
 	check("9.0b 指定后挂起清空", s4.retreat_loss_pending.size(), 0)
 
+	_check_ezoc_stops_retreat()
 	print("RETREAT STACK LOSS  ", "PASS" if fails == 0 else "FAIL", "  fails=", fails)
 	quit(0 if fails == 0 else 1)
+
+
+func _check_ezoc_stops_retreat() -> void:
+	var s := GameState.new()
+	s.load_work("rostov-41", "2.1")
+	s.phase = GameState.Phase.COMBAT
+	var defender := "C067"
+	var enemy := "C001"
+	var origin := "30.01"
+	var ezoc := "31.02"
+	var last := "32.02"
+	s.unit_state.clear()
+	s._place_unit(defender, origin, false)
+	s._place_unit(enemy, "31.01", false)
+	s.entered["soviet"].erase(last)
+	s.invalidate_zoc()
+	check("9.0d 第一格在 EZOC，第二格在 EZOC 外",
+		[s.is_enemy_zoc(ezoc, "soviet"), s.is_enemy_zoc(last, "soviet")], [true, false])
+	s._retreat_group_to([defender], origin, 2, {defender: [ezoc, last]}, [], true)
+	check("9.0d 等待指派时停在第一格", s.unit_state[defender]["hex"], ezoc)
+	check("9.0d 确认第一格折损", s.apply_retreat_loss([defender]), true)
+	check("9.0d 一步单位在第一格消灭", s.is_alive(defender), false)
+	check("9.0d 被消灭的单位未控制第二格", s.entered["soviet"].has(last), false)
+	s.unit_defs[defender]["steps"] = 2
+	s._place_unit(defender, origin, false)
+	s._retreat_group_to([defender], origin, 2, {defender: [ezoc, last]}, [], true)
+	check("9.0d 两步单位也要先确认折损", s.unit_state[defender]["hex"], ezoc)
+	check("9.0d 两步单位折损后可继续已选路径", s.apply_retreat_loss([defender]), true)
+	check("9.0d 幸存单位继续撤到第二格", s.unit_state[defender]["hex"], last)
+	s._place_unit(defender, origin, false)
+	s._retreat_group_to([defender], origin, 2, {defender: [ezoc]}, [], true)
+	check("9.0d 下一步需要重新选路时先结算首格折损", s.apply_retreat_loss([defender]), true)
+	check("9.1a 幸存单位在有合法下一步时等待玩家补选",
+		[s.retreat_path_pending, s.retreat_remaining_steps()], [[defender], 1])
+	s.resume_retreat({defender: [last]})
+	check("9.1a 补选路径从暂停格继续", s.unit_state[defender]["hex"], last)

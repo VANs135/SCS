@@ -40,7 +40,7 @@ func _run() -> void:
 		s.unit_def(na)["movement_na"] = true
 		check("Na unit has no ZOC", s.has_zoc(na), false)
 		var hx := str(s.unit_state[na]["hex"])
-		s._retreat_group_to([na], hx, 1, "defense", {})
+		s._retreat_group_to([na], hx, 1, {})
 		check("Na unit dies when forced to retreat", s.is_alive(na), false)
 
 	# ---- 1.12a：资格检查 -------------------------------------------------

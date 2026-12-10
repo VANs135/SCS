@@ -37,16 +37,13 @@ func _run() -> void:
 			break
 	check("a soviet unit exists", suid != "", true)
 	if suid != "":
-		var keep := str(s.unit_state[suid]["hex"])
+		var before_retreat := s._capture_state()
 		s.unit_state[suid]["hex"] = "99.99"  # 图外格，四邻都不在图内
-		var hits := {"ezoc": {}, "blocked": {}}
-		s._retreat_one(suid, "99.99", 3, hits)
-		# 9.0b 按「被挡的格 → 未完成格数」记，单单位时就是 3。
-		var lack := 0
-		for hx in hits.get("blocked_at", {}):
-			lack += int(hits["blocked_at"][hx])
-		check("every uncompleted retreat hex counts", lack, 3)
-		s.unit_state[suid]["hex"] = keep
+		s._retreat_group_to([suid], "99.99", 3, {suid: []}, [], true)
+		check("every uncompleted retreat hex counts", int(s.retreat_loss_pending[0]["count"]), 3)
+		check("the pending retreat blocks another combat",
+			s.roll_combat("", []).get("reason"), "须先完成待决的撤退或爆桥")
+		s._restore_state(before_retreat)
 
 	# ---- 7.2d：同一格一阶段只挨一次打 -----------------------------------
 	s.phase = GameState.Phase.COMBAT

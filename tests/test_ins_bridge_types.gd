@@ -82,6 +82,18 @@ func _run() -> void:
 	check("AC-4 bridge_kind=light", str(ac4.get("bridge_kind", "")), "light")
 	check("AC-4 hexsides 含 light_bridge",
 		str((gs.hexes["E_Top.37.25"].get("hexsides", {}) as Dictionary).get("SE", "")).contains("light_bridge"), true)
+	var armor := ""
+	for uid in gs.unit_state:
+		if gs.is_alive(uid) and str(gs.unit_def(uid).get("class", "")) == "armor" \
+				and gs.unit_side(uid) == "german":
+			armor = str(uid)
+			break
+	check("1.16 测试装甲在场", armor != "", true)
+	if armor != "":
+		gs.unit_state[armor]["hex"] = "E_Top.37.25"
+		gs.unit_state[armor]["oos"] = false
+		check("1.16 装甲可以沿轻桥攻击", gs.can_attack_from(armor, "E_Top.38.25"), true)
+		check("1.16 装甲不能沿轻桥移动", gs.can_enter_for_zoc(armor, "E_Top.37.25", "E_Top.38.25"), false)
 
 	# ---- AC-5：E_Top.47.32 的 NE 边
 	var ac5 := _bridge_rec(gs, "E_Top.47.32", "E_Top.48.33")
@@ -96,6 +108,32 @@ func _run() -> void:
 	check("AC-6 A.48.5 是整格桥", str(ac6.get("bridge_type", "")), "full_hex")
 	check("AC-6 A.48.5 full_hex=true", bool(ac6.get("full_hex", false)), true)
 	check("AC-6 A.48.5 pontoon=false", bool(ac6.get("pontoon", true)), false)
+	if armor != "":
+		gs.active_side = "german"
+		gs.phase = GameState.Phase.MOVEMENT
+		var start := ""
+		for nb in HexGrid.neighbors("A.48.5"):
+			if gs.hex_units(nb).is_empty() and gs.can_enter_for_zoc(armor, nb, "A.48.5"):
+				start = nb
+				break
+		var follower := ""
+		for uid in gs.unit_state:
+			if uid != armor and gs.is_alive(uid) and gs.unit_side(uid) == "german" \
+					and gs.effective_ma(uid) > 0.0:
+				follower = uid
+				break
+		check("1.13 找到全格桥入口及两枚测试单位", start != "" and follower != "", true)
+		if start != "" and follower != "":
+			gs._place_unit(armor, start, false)
+			gs._place_unit(follower, start, false)
+			for uid in gs.hex_units("A.48.5"):
+				gs.unit_state[uid]["hex"] = ""
+			gs.invalidate_zoc()
+			check("1.13 两枚不能整堆上全格桥",
+				gs.move_stack([armor, follower], "A.48.5"), false)
+			check("1.13 单枚可以上空桥", gs.move_unit(armor, "A.48.5"), true)
+			check("1.13 已占桥格不允许第二枚进入",
+				gs.reachable(follower).has("A.48.5"), false)
 
 	# ---- AC-7：A.49.7 浮桥
 	var ac7: Dictionary = gs.hexes["A.49.7"].get("bridge_hex", {})

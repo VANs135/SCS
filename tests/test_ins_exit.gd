@@ -89,6 +89,8 @@ func _run() -> void:
 	if gu != "" and vid != "":
 		check("exit cell is outside play area",
 			st.profile.in_play_area(vid), false)
+		st.active_side = st.unit_side(gu)
+		st.phase = GameState.Phase.MOVEMENT
 		st.unit_state[gu]["hex"] = back
 		var reach: Dictionary = st.reachable(gu)
 		check("exit cell reachable from edge", reach.has(vid), true)

@@ -77,7 +77,7 @@ func _init() -> void:
 		var hx := str(s2.unit_state[uid]["hex"])
 		var holes: Array = []
 		for nb in HexGrid.neighbors(hx):
-			if s2.hexes.has(nb) and s2.hex_units(nb).is_empty():
+			if s2.hexes.has(nb) and s2.hex_units(nb).is_empty() and s2._advance_ok(uid, hx, nb):
 				holes.append(nb)
 		if holes.size() < 2:
 			continue
@@ -85,7 +85,8 @@ func _init() -> void:
 		hole_a = str(holes[0])
 		hole_b = str(holes[1])
 		for other in s2.unit_state:
-			if str(other) != first and s2.unit_side(other) == "axis" and s2.is_alive(other):
+			if str(other) != first and s2.unit_side(other) == "axis" and s2.is_alive(other) \
+					and not s2.is_artillery(other) and s2.can_enter_for_zoc(other, hx, hole_a):
 				second = str(other)
 				break
 		if second != "":

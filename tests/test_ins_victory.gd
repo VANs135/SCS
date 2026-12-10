@@ -46,36 +46,60 @@ func _run() -> void:
 	check("5.8 VP hexes are never neutral", neutral58, 0)
 	var vp: Dictionary = st.compute_vp()
 	check("5.8 scores nothing at the start", int(vp.get("vp", -1)), 0)
-	check("5.8 marks the two streak objectives manual", int(vp.get("manual", -1)), 2)
+	check("5.8 evaluates all three objectives", int(vp.get("manual", -1)), 0)
 	check("5.8 objective count in details", (vp.get("details", []) as Array).size(), 3)
-	check("5.8 is provisional while manual objectives remain", bool(vp.get("provisional", false)), true)
+	check("5.8 outcome is computed without manual objectives", bool(vp.get("provisional", true)), false)
 	check("5.8 no winner before the scenario ends", bool(vp.get("allied_win", true)), false)
 	check("5.8 no German winner before the scenario ends", bool(vp.get("german_win", true)), false)
-	# 胜利闸门：进行中只算 VP/明细，结束时才放行胜者。
+	check("5.8 Turn 10 starts with the Germans", st.active_side, "german")
+	check("5.8 Allied source is C1.13", st.supply_sources("allied"), ["C.1.13"])
+	check("5.8 German supply includes C18.01", st.supply_sources("german").has("C.18.1"), true)
+	var opening_turn: int = st.turn
+	st._end_player_turn()
+	check("5.8 skips the Allied half of Turn 10", st.turn, opening_turn + 1)
+	check("5.8 Allies act first on Turn 11", st.active_side, "allied")
+
+	# Isolate the route from setup occupancy and unbuilt bridges.
+	for uid in st.unit_state:
+		st.unit_state[uid]["hex"] = ""
+	st.bridges.clear()
+	st.invalidate_zoc()
+	check("5.8 the clear route can supply Uden", st.supply_map("allied").has("C.31.9"), true)
 	st.game_over = true
-	st.profile._vp_cache.clear()
-	st.profile._vp_key = ""
 	var vp_end: Dictionary = st.compute_vp()
-	check("5.8 any other result is an Allied win at the end",
-		bool(vp_end.get("allied_win", false)), true)
-	check("5.8 default is not pre-empted by manual at the end",
-		bool(vp_end.get("german_win", true)), false)
+	check("5.8 any other result is an Allied win at the end", vp_end["allied_win"], true)
+	check("5.8 final summary names the Allied winner", st.vp_summary().contains("盟军胜利"), true)
+	var german := ""
+	for uid in st.unit_defs:
+		if str(st.unit_def(uid).get("side", "")) == "german":
+			german = uid
+			break
+	check("5.8 finds a German unit to cut the trace", german != "", true)
+	if german != "":
+		st._place_unit(german, "C.1.13", false)
+		st.invalidate_zoc()
+		check("5.8 cutting the trace on the last turn gives the German win",
+			st.compute_vp()["german_win"], true)
+		check("5.8 final summary names the German winner", st.vp_summary().contains("德军胜利"), true)
+		st.vp_ledger.clear()
+		for k in range(11, 15):
+			st.turn = k
+			st.profile.on_player_turn_end(st, "german")
+		st.unit_state[german]["hex"] = ""
+		st.invalidate_zoc()
+		check("5.8 four consecutive cuts still win after supply is restored",
+			st.compute_vp()["german_win"], true)
+		st.vp_ledger.erase("ins_blocked_supply:minor:12")
+		st.invalidate_zoc()
+		check("5.8 a break in the streak prevents the minor win",
+			st.compute_vp()["german_win"], false)
+
 	for hx in ["C.16.15", "C.17.15", "C.15.13", "C.16.12", "C.31.9", "C.12.23"]:
-		# 控制格要求格内没有敌方单位：先把守桥的盟军清掉，再判德军控制。
-		for uid in st.hex_units_side(hx, "allied"):
-			st.eliminate_unit(uid)
 		st.set_control(hx, "german")
 	var vp2: Dictionary = st.compute_vp()
-	check("5.8 German decisive fires on the four printed places",
-		bool(vp2.get("german_win", false)), true)
-	check("5.8 decisive overrides the Allied default",
-		bool(vp2.get("allied_win", true)), false)
-	for hx in ["C.31.9"]:
-		st.set_control(hx, "allied")
-	var vp3: Dictionary = st.compute_vp()
-	print("5.8 after retake control C31.9=", st.control_of("C.31.9"), " vp=", vp3)
-	check("5.8 losing one place cancels the decisive win",
-		bool(vp3.get("german_win", false)), false)
+	check("5.8 German decisive fires on the four printed places", vp2["german_win"], true)
+	st.set_control("C.31.9", "allied")
+	check("5.8 losing one place cancels the decisive win", st.compute_vp()["german_win"], false)
 
 	var a11 = await _boot("5.11")
 	var v11: Dictionary = a11.compute_vp()
@@ -94,6 +118,7 @@ func _run() -> void:
 		if not ["german", "allied"].has(str(a11.control_of(hx))):
 			neutral511 += 1
 	check("5.11 VP hexes are never neutral", neutral511, 0)
+	_check_end_turn_supply_vp()
 	# 5.11 逐回合补给/forfeit 账本：3 个补给回合 + 第 13 回合 2 组 forfeit。
 	for t in [3, 4, 5]:
 		a11.vp_ledger["ins_supply:supply_per_turn:%d" % t] = 1
@@ -226,3 +251,34 @@ func _run() -> void:
 
 	print("INS VICTORY ", "ALL PASS" if fails == 0 else "FAILS=%d" % fails)
 	quit(0 if fails == 0 else 1)
+
+
+func _check_end_turn_supply_vp() -> void:
+	var s := GameState.new()
+	s.load_work("it-never-snows", "5.11")
+	s.turn = 3
+	s.phase = GameState.Phase.DG_REMOVAL
+	s.active_side = "allied"
+	s.unit_state.clear()
+	s.bridges.clear()
+	s.invalidate_zoc()
+	var source := "E_Bot.36.17"
+	var key := "ins_supply:supply_per_turn:3"
+	check("5.11 printed source connects to Uden on a clear board",
+		s.profile._xxx_trace_to(s, "C.31.9", [source]), true)
+	s.cleanup("allied")
+	s._end_player_turn()
+	check("5.11 no VP is booked in the Allied player turn", s.vp_ledger.has(key), false)
+	for uid in s.unit_defs:
+		if s.unit_side(uid) == "german":
+			s._place_unit(uid, source, false)
+			break
+	s.invalidate_zoc()
+	s._end_player_turn()
+	check("5.11 a cut on the German player turn prevents the VP", s.vp_ledger.get(key), 0)
+	s.unit_state.clear()
+	s.active_side = "german"
+	s.invalidate_zoc()
+	s._end_player_turn()
+	check("5.11 an open route scores at the end of the full turn",
+		s.vp_ledger.get("ins_supply:supply_per_turn:4"), 1)

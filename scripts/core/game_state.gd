@@ -96,6 +96,9 @@ var ferry_crossings: Dictionary = {}  # side -> count this turn
 var overstack_pending: Array = []    # {side, hex, ids, excess, context}
 ## 9.0b/9.0d：界面还没指定承担单位的撤退折损 {ids, count, kind, side}。
 var retreat_loss_pending: Array = []
+var _retreat_resolution: Dictionary = {}
+var retreat_path_pending: Array = []
+var _advance_resolution: Array = []
 ## 出图格：剧本用 `exit.hexes`（地图既有格，进入即出图）或 `exit.northEdge`
 ## （在北缘外沿补一排虚拟格）声明。进入这些格不落子，直接把单位记进出图账。
 var exit_hexes: Dictionary = {}      # hex id -> true
@@ -514,6 +517,9 @@ func _capture_state() -> Dictionary:
 		"engineer_works": engineer_works.duplicate(true),
 		"overstack_pending": overstack_pending.duplicate(true),
 		"retreat_loss_pending": retreat_loss_pending.duplicate(true),
+		"retreat_resolution": _retreat_resolution.duplicate(true),
+		"retreat_path_pending": retreat_path_pending.duplicate(),
+		"advance_resolution": _advance_resolution.duplicate(true),
 		"exit_log": exit_log.duplicate(true),
 		"exit_steps": exit_steps.duplicate(),
 		"vp_ledger": vp_ledger.duplicate(true),
@@ -557,7 +563,10 @@ func _restore_state(snap: Dictionary) -> void:
 	pontoon_ready = bool(snap.get("pontoon_ready", pontoon_ready))
 	engineer_works = (snap.get("engineer_works", engineer_works) as Array).duplicate(true)
 	overstack_pending = (snap.get("overstack_pending", overstack_pending) as Array).duplicate(true)
-	retreat_loss_pending = (snap.get("retreat_loss_pending", retreat_loss_pending) as Array).duplicate(true)
+	retreat_loss_pending = (snap.get("retreat_loss_pending", []) as Array).duplicate(true)
+	_retreat_resolution = (snap.get("retreat_resolution", {}) as Dictionary).duplicate(true)
+	retreat_path_pending = (snap.get("retreat_path_pending", []) as Array).duplicate()
+	_advance_resolution = (snap.get("advance_resolution", []) as Array).duplicate(true)
 	exit_log = (snap.get("exit_log", exit_log) as Array).duplicate(true)
 	exit_steps = (snap.get("exit_steps", exit_steps) as Dictionary).duplicate()
 	vp_ledger = (snap.get("vp_ledger", vp_ledger) as Dictionary).duplicate(true)
@@ -680,7 +689,9 @@ func _reset_to_scenario() -> void:
 	first_side = str(scenario.get("initiative", profile.default_side()))
 	if not sides.has(first_side):
 		first_side = profile.default_side()
-	active_side = first_side
+	active_side = str(scenario.get("initialActiveSide", first_side))
+	if not sides.has(active_side):
+		active_side = first_side
 	weather = str(scenario.get("weather", profile.default_weather()))
 	game_over = false
 	ammo = profile.initial_ammo(scenario) if profile != null else {}
@@ -706,6 +717,9 @@ func _reset_to_scenario() -> void:
 	# 4.0a 的待选属于上一本剧本的运行态：不跟着新剧本走，否则 end_phase 会被旧待选闸住。
 	overstack_pending.clear()
 	retreat_loss_pending.clear()
+	_retreat_resolution.clear()
+	retreat_path_pending.clear()
+	_advance_resolution.clear()
 	# 动态胜利记账和增援日志跟剧本走，不能跨剧本残留。
 	vp_ledger.clear()
 	reinforcement_log.clear()
@@ -2464,7 +2478,7 @@ func begin_phase() -> void:
 
 
 func end_phase() -> void:
-	if game_over:
+	if game_over or not _retreat_resolution.is_empty() or not bridge_pending().is_empty():
 		return
 	# 滑翔机修正本就是「if desired」：还想不通就直接按散落格落，别卡住阶段。
 	# 先记撤回点再结算，撤回能退回「待选落点」这一步。
@@ -2500,6 +2514,8 @@ func _end_player_turn() -> void:
 	if has_overstack_pending(active_side):
 		_log("超堆叠待拥有者选择，玩家回合不结束")
 		return
+	if profile != null:
+		profile.on_player_turn_end(self, active_side)
 	if active_side == first_side:
 		active_side = other_side(active_side)
 		phase = first_phase(active_side)
@@ -2785,6 +2801,7 @@ func effective_barrage(uid: String) -> int:
 ## Anything that touches a unit's hex, steps, DG or OOS must drop the cache.
 func invalidate_zoc() -> void:
 	_zoc_cache.clear()
+	_supply_cache.clear()
 	state_revision += 1
 
 
@@ -2937,7 +2954,7 @@ func step_cost(uid: String, from_hx: String, to_hx: String) -> float:
 	# `move_unit()` spends the remaining MA.
 	if edge_kind(from_hx, to_hx).to_lower().contains("ferry"):
 		# 1.14：渡口只在常规移动阶段可用，进击不能渡；每方每回合共 4 个单位。
-		if phase == Phase.EXPLOITATION:
+		if phase != Phase.MOVEMENT:
 			return INF
 		if int(ferry_crossings.get(unit_side(uid), 0)) >= _ferry_capacity():
 			return INF
@@ -2948,7 +2965,7 @@ func step_cost(uid: String, from_hx: String, to_hx: String) -> float:
 		if str(ew.get("kind", "")) == "ferry":
 			if unit_side(uid) != str(ew.get("side", "")):
 				return INF
-			if phase == Phase.EXPLOITATION:
+			if phase != Phase.MOVEMENT:
 				return INF
 			if int(ferry_crossings.get(unit_side(uid), 0)) >= _ferry_capacity():
 				return INF
@@ -2983,7 +3000,7 @@ func step_cost(uid: String, from_hx: String, to_hx: String) -> float:
 ## 2.0b 的“常规移动可进入”判定，不带 MP 预算、EZOC 加价或渡口配额。
 ## 攻击和 ZOC 只关心“能不能进”，所以不能直接拿 terrain_mp_for() 判死：
 ## 3.2b 的道路可以抵消格内地形（包括沼泽），3.2d 是不能被抵消的例外。
-func can_enter_for_zoc(uid: String, from_hx: String, to_hx: String) -> bool:
+func can_enter_for_zoc(uid: String, from_hx: String, to_hx: String, side_override: String = "") -> bool:
 	if not hexes.has(to_hx):
 		return false
 	if profile != null and profile.has_method("in_play_area") \
@@ -2994,8 +3011,9 @@ func can_enter_for_zoc(uid: String, from_hx: String, to_hx: String) -> bool:
 		return true
 	var ew := engineer_work_for(from_hx, to_hx)
 	if not ew.is_empty():
+		var use_side := side_override if side_override != "" else unit_side(uid)
 		if str(ew.get("kind", "")) == "ferry" \
-				and unit_side(uid) != str(ew.get("side", "")):
+				and use_side != str(ew.get("side", "")):
 			return false
 		return true
 	if bridge_blocks_move(from_hx, to_hx):
@@ -3027,8 +3045,8 @@ func move_path(uid: String, to_hx: String, field: Dictionary = {}) -> Array:
 
 
 ## 公开的走法场：一次 Dijkstra 同时给出 dist 与 prev，移动范围和动画路径共用。
-func walk_field(uid: String) -> Dictionary:
-	return _walk_field(uid)
+func walk_field(uid: String, moving_count: int = 1) -> Dictionary:
+	return _walk_field(uid, moving_count)
 
 
 ## 从已算好的场里回溯出到 to_hx 的路径（含起点）；走不到返回空。
@@ -3056,7 +3074,7 @@ func path_from(field: Dictionary, to_hx: String) -> Array:
 
 ## Dijkstra over the walkable hexes, shared by `reachable()` and `move_path()` so
 ## the animation path is always the same route the move itself is allowed to take.
-func _walk_field(uid: String) -> Dictionary:
+func _walk_field(uid: String, moving_count: int = 1) -> Dictionary:
 	var st = unit_state.get(uid, {})
 	if st.is_empty() or not is_alive(uid):
 		return {}
@@ -3082,6 +3100,7 @@ func _walk_field(uid: String) -> Dictionary:
 		return {}
 	var start := str(st["hex"])
 	var side := unit_side(uid)
+	var bridge_stops := _bridge_stops_for(side)
 	var friendly_count := {}
 	var enemy_here := {}
 	for other in unit_state:
@@ -3126,6 +3145,9 @@ func _walk_field(uid: String) -> Dictionary:
 				continue
 			if enemy_here.has(nb):
 				continue
+			var resulting_stack := int(friendly_count.get(nb, 0)) + moving_count
+			if resulting_stack > 1 and not _movement_stack_fits(nb, resulting_stack):
+				continue
 			# 1.13：Enclosed 格只有 DUKW 能进水，且不得停在里面（下面把终点抹掉）。
 			if is_enclosed_hex(nb) and not is_dukw(uid):
 				continue
@@ -3150,6 +3172,12 @@ func _walk_field(uid: String) -> Dictionary:
 			var c := step_cost(uid, cur_hex, nb)
 			if c >= INF:
 				continue
+			if profile != null and not profile.move_step_allowed(self, uid, cur_hex, nb):
+				continue
+			var ends_here := _is_ferry_crossing(cur_hex, nb)
+			if ends_here and (resulting_stack > _stack_limit_at(nb, side)
+					or int(ferry_crossings.get(side, 0)) + moving_count > _ferry_capacity()):
+				continue
 			var nc := cur_cost + c
 			var first_step := cur_hex == start and float(st.get("mp_spent", 0.0)) <= 0.01
 			if nc > remaining:
@@ -3163,11 +3191,7 @@ func _walk_field(uid: String) -> Dictionary:
 				prev[nb] = cur_hex
 				# A Ferry crossing ends movement: the far bank is reachable,
 				# but no hex beyond it may be added to this range.
-				var ends_here := edge_kind(cur_hex, nb).to_lower().contains("ferry")
-				var ew_edge := engineer_work_for(cur_hex, nb)
-				if not ew_edge.is_empty() and str(ew_edge.get("kind", "")) == "ferry":
-					ends_here = true
-				if not ends_here \
+				if not ends_here and not bridge_stops.has(nb) \
 						and not (road_march and _hex_next_to_sea_bridge(nb)):
 					_heap_push(open, [nc, nb])
 	# 1.13：Enclosed 格只能当过路格，不能作为落点（抹掉终点，路径本身仍可穿过）。
@@ -3186,6 +3210,19 @@ func _walk_field(uid: String) -> Dictionary:
 			if profile.move_block_reason(self, uid, str(hx)) != "":
 				dist.erase(hx)
 	return {"dist": dist, "prev": prev, "start": start, "hops": hops}
+
+
+func _may_move_now(uid: String) -> bool:
+	if not is_alive(uid) or unit_side(uid) != active_side or not bridge_pending().is_empty():
+		return false
+	if phase == Phase.ROAD_MARCH:
+		return not bool(unit_state[uid].get("road_marched", false))
+	return phase in [Phase.MOVEMENT, Phase.EXPLOITATION] and not unit_phase_done(uid)
+
+
+func _movement_stack_fits(hx: String, resulting_stack: int) -> bool:
+	var limit := profile.movement_stack_limit(self, hx) if profile != null else -1
+	return limit < 0 or resulting_stack <= limit
 
 
 ## Binary min-heap helpers for Dijkstra. The old frontier sort was ~60 ms per
@@ -3304,14 +3341,22 @@ func _edge_is_ferry(a: String, b: String) -> bool:
 
 
 func move_unit(uid: String, to_hx: String, dist: Dictionary = {}, field: Dictionary = {}) -> bool:
+	if not _may_move_now(uid):
+		return false
 	var src: Dictionary = field if not field.is_empty() else _walk_field(uid)
 	var reach: Dictionary = dist if not dist.is_empty() else (src.get("dist", {}) as Dictionary)
 	if not reach.has(to_hx):
 		return false
 	if is_enclosed_hex(to_hx):
 		return false  # 1.13：Enclosed 格不能停
-	if str(unit_state.get(uid, {}).get("hex", "")) == to_hx:
+	var path := path_from(src, to_hx)
+	if path.is_empty() or path.front() != unit_state[uid]["hex"]:
 		return false
+	var side := unit_side(uid)
+	var bridge_stops := _bridge_stops_for(side)
+	for hx in path.slice(1, -1):
+		if bridge_stops.has(hx):
+			return false
 	# 出图格在剧本战场范围外（5.10/5.11/5.12），先于战场范围判定放行。
 	# 只有剧本指定的一方出图；另一方若走到虚拟格，照常按战场范围拦下。
 	if is_exit_hex(to_hx):
@@ -3326,12 +3371,16 @@ func move_unit(uid: String, to_hx: String, dist: Dictionary = {}, field: Diction
 		if blocked_reason != "":
 			notice = blocked_reason
 			return false
+	# 1.3c: a side also controls every hex it moved through, not only the stop.
+	for hx in path.slice(1):
+		if not _movement_stack_fits(hx, stack_count(hx, side) + 1):
+			return false
+	var crossed_ferry := _path_crosses_ferry(path)
+	if crossed_ferry and stack_count(to_hx, side) >= _stack_limit_at(to_hx, side):
+		return false
 	push_undo("移动 %s" % unit_name(uid))
 	var st = unit_state[uid]
 	var cost: float = reach[to_hx]
-	# 1.3c: a side also controls every hex it moved through, not only the stop.
-	var path: Array = path_from(src, to_hx)
-	var crossed_ferry := _path_crosses_ferry(path)
 	if crossed_ferry:
 		var fs := unit_side(uid)
 		ferry_crossings[fs] = int(ferry_crossings.get(fs, 0)) + 1
@@ -3374,11 +3423,11 @@ func reachable_stack(ids: Array) -> Dictionary:
 	for uid in ids:
 		if str(unit_state.get(uid, {}).get("hex", "")) != origin:
 			return {}
-	var out := reachable(first)
+	var out: Dictionary = _walk_field(first, ids.size()).get("dist", {})
 	if out.is_empty():
 		return {}
 	for i in range(1, ids.size()):
-		var r := reachable(str(ids[i]))
+		var r: Dictionary = _walk_field(str(ids[i]), ids.size()).get("dist", {})
 		for hx in out.keys():
 			if not r.has(hx):
 				out.erase(hx)
@@ -3391,22 +3440,26 @@ func move_stack(ids: Array, to_hx: String, dists: Dictionary = {}) -> bool:
 	if ids.is_empty():
 		return false
 	var origin := str(unit_state.get(str(ids[0]), {}).get("hex", ""))
-	if origin == "":
+	if origin == "" or origin == to_hx:
 		return false
 	var side := unit_side(str(ids[0]))
 	# 每个单位只跑一次 Dijkstra：校验与计费共用同一份 dist。
 	var by_unit := {}
+	var paths := {}
 	for uid in ids:
-		if not is_alive(uid) or unit_side(uid) != side:
+		if not _may_move_now(uid) or unit_side(uid) != side:
 			return false
 		if str(unit_state[uid].get("hex", "")) != origin:
 			return false
-		var d: Dictionary = dists.get(str(uid), {})
-		if d.is_empty():
-			d = reachable(str(uid))
+		var field := _walk_field(str(uid), ids.size())
+		var d: Dictionary = field.get("dist", {})
+		var displayed: Dictionary = dists.get(str(uid), {})
+		if not displayed.is_empty() and not displayed.has(to_hx):
+			return false
 		by_unit[str(uid)] = d
 		if not d.has(to_hx):
 			return false
+		paths[str(uid)] = path_from(field, to_hx)
 	# 出图格不在图上，没有堆叠与渡口额度：整堆逐个记进出图账。
 	if is_exit_hex(to_hx) and str(exit_rule.get("side", "")) in ["", side]:
 		push_undo("出图 %s 等 %d 个单位" % [unit_name(str(ids[0])), ids.size()])
@@ -3418,13 +3471,9 @@ func move_stack(ids: Array, to_hx: String, dists: Dictionary = {}) -> bool:
 	# 满堆叠格可以整堆停下；进入后的超堆叠由阶段末结算，不在移动入口拦。
 	# 1.14：整堆里每个单位各占一个渡口额度；额度不够就整堆不动（不做半堆）。
 	# 渡口可能落在路径中间，所以按每个单位自己的路径判，而不是只看起止格边。
-	var paths := {}
 	var ferry_units := 0
 	for uid in ids:
-		var p: Array = path_from(_walk_field(str(uid)), to_hx)
-		if p.is_empty():
-			p = [origin, to_hx]
-		paths[str(uid)] = p
+		var p: Array = paths[str(uid)]
 		if _path_crosses_ferry(p):
 			ferry_units += 1
 	if ferry_units > 0:
@@ -3605,7 +3654,7 @@ func can_attack_from(uid: String, target_hx: String) -> bool:
 		return false
 	# 2.1c / 2.0b：目标必须在攻击者的 ZOC 内，也就是常规移动能进入。
 	# 不能拿 terrain_mp_for() 单独判死：有道路的沼泽/禁入格可被道路抵消。
-	if not can_enter_for_zoc(uid, from, target_hx):
+	if not profile.attack_entry_allowed(self, uid, from, target_hx):
 		return false
 	var kind := edge_kind(from, target_hx)
 	if profile != null:
@@ -3632,7 +3681,7 @@ func attack_block_reason(uid: String, target_hx: String) -> String:
 		return "该目标格本阶段已被攻击过（7.2d）"
 	if bool(unit_state[uid].get("attacked", false)):
 		return "该单位本阶段已攻击过（7.2d）"
-	if not can_enter_for_zoc(uid, from, target_hx):
+	if not profile.attack_entry_allowed(self, uid, from, target_hx):
 		if terrain_mp_for(uid, target_hx) >= INF:
 			if is_motorized(uid) and weather != "freeze":
 				return "目标格是摩托化单位在非深冻天气不能进入的沼泽/地形，不在该单位 ZOC 内（2.1c）"
@@ -3722,27 +3771,31 @@ func overrun_total_cost(uid: String, target_hx: String) -> float:
 ## 就已堆叠）。无法参加突袭的单位（炮兵、当前不能攻击、进击阶段无进击资格、
 ## 付不起这次突袭花费）留在发起格，不跟着进去，也不能让整次突袭失败。
 func overrun_attackers(uid: String, target_hx: String) -> Array:
-	var total := overrun_total_cost(uid, target_hx)
-	if not _may_join_overrun(uid, total):
+	if not _may_join_overrun(uid, target_hx):
 		return []
 	if hex_units(target_hx).size() <= 1:
 		return [uid]
 	var out: Array = []
 	for x in hex_units_side(str(unit_state[uid]["hex"]), unit_side(uid)):
-		if _may_join_overrun(str(x), total):
+		if _may_join_overrun(str(x), target_hx):
 			out.append(str(x))
 	return out
 
 
-func _may_join_overrun(uid: String, total_mp: float) -> bool:
+func _may_join_overrun(uid: String, target_hx: String) -> bool:
 	if not is_alive(uid) or is_artillery(uid):
 		return false
-	if profile != null and not profile.unit_may_attack(self, uid):
+	var origin := str(unit_state[uid]["hex"])
+	if not can_attack_from(uid, target_hx) or not can_enter_for_zoc(uid, origin, target_hx) \
+			or not profile.overrun_approach_allowed(self, origin, target_hx):
 		return false
-	if phase == Phase.EXPLOITATION:
+	if phase == Phase.EXPLOITATION or profile.overrun_requires_exploit():
 		if not bool(unit_def(uid).get("exploit", false)) or cannot_exploit(uid):
 			return false
-	if effective_ma(uid) - float(unit_state[uid].get("mp_spent", 0.0)) < total_mp:
+	if not profile.overrun_ignores_target_terrain_cost() \
+			and terrain_mp_for(uid, target_hx) > overrun_max_target_terrain():
+		return false
+	if effective_ma(uid) - float(unit_state[uid].get("mp_spent", 0.0)) < overrun_total_cost(uid, target_hx):
 		return false
 	return true
 
@@ -3800,20 +3853,12 @@ func overrun_targets_for(uid: String) -> Array:
 		if not profile.overrun_ignores_target_terrain_cost() \
 				and terrain_mp_for(uid, nb) > overrun_max_target_terrain():
 			continue  # SCS 6.0c: only the target-hex terrain cost counts, not EZOC/roads
-		var total := overrun_total_cost(uid, nb)
 		var attackers := overrun_attackers(uid, nb)
 		if attackers.is_empty():
 			continue
 		# 6.1b：一个实际参战的堆叠在一个阶段中最多突袭一次；留在发起格的
 		# 单位没有参战，不能被这次突袭一并锁死。
 		if overrun_stacks.has(overrun_stack_key(uid, attackers)):
-			continue
-		var stack_ok := true
-		for x in attackers:
-			if effective_ma(x) - float(unit_state[x].get("mp_spent", 0.0)) < total:
-				stack_ok = false
-				break
-		if not stack_ok:
 			continue
 		if overrun_targets.has(nb):
 			continue
@@ -3896,6 +3941,8 @@ func resolve_combat(target_hx: String, attacker_ids: Array, is_overrun: bool = f
 ## 掷骰并给出战果，但不执行。UI 按 7.1 让守方先、攻方后决定损失与撤退，再交给
 ## apply_combat()；AI 和测试仍可直接调 resolve_combat() 走自动分配。
 func roll_combat(target_hx: String, attacker_ids: Array, is_overrun: bool = false) -> Dictionary:
+	if not _retreat_resolution.is_empty() or not bridge_pending().is_empty():
+		return {"ok": false, "reason": "须先完成待决的撤退或爆桥"}
 	# SCS 7.2d 只限制“战斗阶段”。突袭发生在移动/进击阶段，6.1b 允许同一单位
 	# 一回合在移动突袭、战斗攻击、进击突袭中最多攻击三次，不能沿用战斗阶段的
 	# defended 标记把进击突袭锁死。
@@ -3990,45 +4037,60 @@ func roll_combat(target_hx: String, attacker_ids: Array, is_overrun: bool = fals
 ## 按玩家决定执行战果。plan 可含：
 ##   def_/atk_loss_units：承担每一步损失的己方单位（缺省按 8.0a/b 自动挑）
 ##   def_/atk_steps：实际撤退格数（玩家可用 9.2 把部分格改判成损失）
-##   def_/atk_dests：{uid: 落点}，缺省自动选点
+##   def_/atk_paths：{uid: 逐格路径}（AI/模拟入口可省略）
 ##   advance_units：进入守方空出格的部队
 func apply_combat(d: Dictionary, plan: Dictionary = {}) -> void:
 	if not bool(d.get("ok", false)):
 		return
-	var target_hx := str(d.get("target", ""))
-	var attacker_ids: Array = (d.get("attacker_ids", []) as Array).duplicate()
-	var defenders: Array = (d.get("defender_ids", []) as Array).duplicate()
 	# 7.1：永远由防御方先结算其战果，攻方后结算。
-	_apply_side_result(d, defenders, "defense", "def", plan)
-	_apply_side_result(d, attacker_ids, "attack", "atk", plan)
+	apply_combat_side(d, "def", plan)
+	if not _retreat_resolution.is_empty():
+		return
+	apply_combat_side(d, "atk", plan)
 	if bool(plan.get("skip_advance", false)):
 		return
 	if not retreat_loss_pending.is_empty():
 		# 9.0b/9.0d：折损还没由拥有者派完，推进必须等折损落账后再做。
 		return
-	if not bool(d.get("overrun", false)) and int(d.get("atk_steps_used", 0)) == 0 \
-			and hex_units(target_hx).is_empty():
-		var adv: Array = plan.get("advance_units", attacker_ids)
-		# 10.0：推进格数按原始撤退战果，改判损失不影响推进距离。
-		advance_after_combat(target_hx, adv, int(d.get("def_retreat", 0)))
+	finish_combat_advance(d, plan.get("advance_units", d["attacker_ids"]))
 
 
-func _apply_side_result(d: Dictionary, ids: Array, kind: String, prefix: String,
-		plan: Dictionary) -> void:
+func apply_combat_side(d: Dictionary, prefix: String, plan: Dictionary) -> void:
+	if d.has("%s_steps_used" % prefix) or not _retreat_resolution.is_empty():
+		return
+	var ids: Array = d.get("defender_ids" if prefix == "def" else "attacker_ids", [])
+	apply_combat_losses(d, prefix, plan)
+	var retreat := int(d.get("%s_retreat" % prefix, 0))
+	var steps := clampi(int(plan.get("%s_steps" % prefix, retreat)), 0, retreat)
+	if steps > 0:
+		var paths: Dictionary = plan.get("%s_paths" % prefix, {})
+		var retreat_choice := bool(plan.get("%s_retreat_choice" % prefix,
+			plan.get("retreat_loss_choice", false)))
+		_retreat_group_to(ids, str(d.get("target", "")), steps, paths, [], retreat_choice)
+	d["%s_steps_used" % prefix] = steps
+
+
+func apply_combat_losses(d: Dictionary, prefix: String, plan: Dictionary) -> void:
+	var marker := "%s_losses_applied" % prefix
+	if bool(d.get(marker, false)):
+		return
 	var loss := int(d.get("%s_loss" % prefix, 0))
 	var retreat := int(d.get("%s_retreat" % prefix, 0))
-	var steps := int(plan.get("%s_steps" % prefix, retreat)) if plan.has("%s_steps" % prefix) else retreat
-	steps = clampi(steps, 0, retreat)
-	var extra := retreat - steps  # 9.2：少退一格改吃一点损失
-	var chosen: Array = plan.get("%s_loss_units" % prefix, [])
-	_loss_on(ids, loss + extra, kind, chosen)
-	var dests: Dictionary = plan.get("%s_dests" % prefix, {})
-	if steps > 0:
-		# 8.0c：玩家在战果窗里指定的承担者同样优先承担撤退折损（退不动/进 EZOC）。
-		var pref: Array = plan.get("%s_retreat_loss_units" % prefix, chosen)
-		_retreat_group_to(ids, str(d.get("target", "")), steps, kind, dests, pref,
-			bool(plan.get("retreat_loss_choice", false)))
-	d["%s_steps_used" % prefix] = steps
+	var steps := clampi(int(plan.get("%s_steps" % prefix, retreat)), 0, retreat)
+	var ids: Array = d.get("defender_ids" if prefix == "def" else "attacker_ids", [])
+	_loss_on(ids, loss + retreat - steps, "defense" if prefix == "def" else "attack",
+		plan.get("%s_loss_units" % prefix, []))
+	d[marker] = true
+
+
+func finish_combat_advance(d: Dictionary, ids: Array) -> void:
+	var target := str(d.get("target", ""))
+	if not hex_units(target).is_empty() or not _retreat_resolution.is_empty():
+		return
+	if bool(d.get("overrun", false)):
+		advance_after_combat(target, d["attacker_ids"], 1, true)
+	elif int(d.get("atk_steps_used", 0)) == 0:
+		advance_after_combat(target, ids, int(d.get("def_retreat", 0)))
 
 
 ## 结果串解析：A#/D# 丢步、r# 退格、d# 替代结果（INS 城市）。同一串可带攻守两段，
@@ -4065,54 +4127,51 @@ func apply_loss(ids: Array, count: int, kind: String) -> void:
 	_loss_on(ids, count, kind, [])
 
 
-## 8.0a/b/c：第一点军力损失固定落在该方最强单位（攻击方看印刷攻击力、防守方看
-## 印刷防御力）；其余按拥有者在战果窗里指定的顺序派，再按强度降序补齐。每一轮
-## 每人各吃一点之后才轮到第二点（8.0b），已完成减损的单位排在最后一轮再动。
-func _loss_on(ids: Array, count: int, kind: String, chosen: Array) -> void:
-	if count <= 0:
-		return
-	var alive: Array = []
+func loss_capacity(uid: String) -> int:
+	if not is_alive(uid):
+		return 0
+	return maxi(0, unit_steps(uid) - int(bool(unit_state[uid].get("step_loss", false))))
+
+
+## 8.0a/b/c：首点选印刷战力最高者；已经在本场损过的单位等其余单位各损一点。
+func loss_candidates(ids: Array, kind: String, assigned: Dictionary) -> Array:
+	var available: Array = []
+	var first_pass: Array = []
 	for uid in ids:
-		if is_alive(uid):
-			alive.append(uid)
-	if alive.is_empty():
-		return
+		var taken := int(assigned.get(uid, 0))
+		if taken >= loss_capacity(uid):
+			continue
+		available.append(uid)
+		if taken == 0:
+			first_pass.append(uid)
+	if assigned.is_empty() and not available.is_empty():
+		var strongest := -1
+		for uid in available:
+			strongest = maxi(strongest, _loss_rank(uid, kind))
+		return available.filter(func(uid): return _loss_rank(uid, kind) == strongest)
+	return first_pass if not first_pass.is_empty() else available
+
+
+func _loss_on(ids: Array, count: int, kind: String, chosen: Array) -> void:
+	var assigned := {}
+	var remaining := chosen.duplicate()
 	var order: Array = []
-	var strongest := ""
-	for uid in alive:
-		if strongest == "" or _loss_rank(uid, kind) > _loss_rank(strongest, kind):
-			strongest = uid
-	order.append(strongest)
-	for uid in chosen:
-		if alive.has(uid) and not order.has(uid):
-			order.append(uid)
-	var rest: Array = []
-	for uid in alive:
-		if not order.has(uid):
-			rest.append(uid)
-	rest.sort_custom(func(a, b): return _loss_rank(a, kind) > _loss_rank(b, kind))
-	order.append_array(rest)
-	var remaining := count
-	var fresh: Array = []
-	for uid in order:
-		if is_alive(uid) and not bool(unit_state[uid].get("step_loss", false)):
-			fresh.append(uid)
-	var rounds := 0
-	while remaining > 0 and rounds < 64:
-		rounds += 1
-		# 8.0b：本轮先给「还没掉过步」的单位各一点；都掉过了才轮到第二点。
-		var list: Array = order if rounds > 1 or fresh.is_empty() else fresh
-		var applied := false
-		for uid in list:
-			if remaining <= 0:
-				break
-			if not is_alive(uid):
-				continue
-			_step_loss_unit(uid)
-			remaining -= 1
-			applied = true
-		if not applied:
+	for i in count:
+		var legal := loss_candidates(ids, kind, assigned)
+		if legal.is_empty():
 			break
+		var uid = legal[0]
+		var picked := remaining.find_custom(func(candidate): return legal.has(candidate))
+		if picked >= 0:
+			uid = remaining.pop_at(picked)
+		else:
+			for candidate in legal:
+				if _loss_rank(candidate, kind) > _loss_rank(uid, kind):
+					uid = candidate
+		assigned[uid] = int(assigned.get(uid, 0)) + 1
+		order.append(uid)
+	for uid in order:
+		_step_loss_unit(uid)
 
 
 func _loss_rank(uid: String, kind: String) -> int:
@@ -4232,192 +4291,231 @@ func _map_edge_hex(hx: String) -> bool:
 	return count < 6
 
 
-func retreat_group(ids: Array, from_hx: String, steps: int, kind: String = "defense",
-		dests: Dictionary = {}, preferred_loss_units: Array = []) -> void:
-	_retreat_group_to(ids, from_hx, steps, kind, dests, preferred_loss_units)
+func retreat_group(ids: Array, from_hx: String, steps: int, _kind: String = "defense",
+		paths: Dictionary = {}, preferred_loss_units: Array = []) -> void:
+	_retreat_group_to(ids, from_hx, steps, paths, preferred_loss_units)
 
 
-## 9.0e/9.1a：撤退路径由拥有者选；dests 是 {uid: 落点}，缺省自动选点。
-## preferred_loss_units 是 8.0c 允许的「拥有者指定承担者」：先按这个顺序各吃一步，
-## 不够再按 8.0a/8.0b 自动补（最强先损、全员各一步后才第二步）。
-## 9.0b/9.0d：撤退折损由拥有者指定承担单位。`defer_loss` 为真且调用方
-## 没给 `preferred_loss_units` 时，不在这里自动按强度补派，而是登记
-## `retreat_loss_pending`，交给界面选完再落账。
-func _retreat_group_to(ids: Array, from_hx: String, steps: int, kind: String,
-		dests: Dictionary, preferred_loss_units: Array = [], defer_loss: bool = false) -> void:
-	var hits := {"ezoc": {}, "blocked": {}, "blocked_at": {}, "short_at": {}}
-	for uid in ids:
-		if is_alive(uid):
-			_retreat_one(uid, from_hx, steps, hits, str(dests.get(uid, "")))
-	# SCS 9.0b/9.0d: one step per uncompleted retreat hex or EZOC hex for the
-	# whole stack, not one step per unit per hex. SCS 8.0a: the first loss falls
-	# on that side's strongest unit - printed attack for attackers, defense for
-	# defenders - so the caller passes the side it is retreating.
-	var per_zoc := series.retreat_loss_per_zoc_hex() if series != null else 1
-	var per_blocked := series.retreat_loss_per_unfinished_hex() if series != null else 1
-	var blocked := 0
-	for hx in hits.get("blocked_at", {}):
-		blocked += int(hits["blocked_at"][hx])
-	var short := 0
-	for hx in hits.get("short_at", {}):
-		short += int(hits["short_at"][hx])
-	var losses := int(hits["ezoc"].size()) * per_zoc + (blocked + short) * per_blocked
-	if losses > 0:
-		if defer_loss:
-			retreat_loss_pending.append({
-				"ids": ids.duplicate(),
-				"count": losses,
-				"kind": kind,
-				"side": unit_side(ids[0]) if not ids.is_empty() else "",
-			})
-			_log("%s 撤退折损 %d 点，等待拥有者指定承担单位" % [
-				side_name(unit_side(ids[0])), losses])
+## 9.0b/d：同一步沿同一格边一起撤退的单位共担该步 EZOC 折损。
+func _retreat_group_to(ids: Array, from_hx: String, steps: int,
+		paths: Dictionary, preferred_loss_units: Array = [], defer_loss: bool = false) -> void:
+	if ids.is_empty() or steps <= 0 or not _retreat_resolution.is_empty():
+		return
+	_retreat_resolution = {
+		"ids": ids.duplicate(), "paths": paths.duplicate(true),
+		"origin": from_hx, "steps": steps, "step": 0, "side": unit_side(ids[0]),
+		"preferred": preferred_loss_units.duplicate(), "defer": defer_loss,
+	}
+	_continue_retreat()
+
+
+func retreat_remaining_steps() -> int:
+	return int(_retreat_resolution.get("steps", 0)) - int(_retreat_resolution.get("step", 0))
+
+
+## 减损翻面可能让原路径失效。拥有者补选从当前位置开始的剩余路径。
+func resume_retreat(paths: Dictionary) -> void:
+	if retreat_path_pending.is_empty():
+		return
+	var step := int(_retreat_resolution["step"])
+	for uid in retreat_path_pending:
+		var original: Array = _retreat_resolution["paths"].get(uid, [])
+		var replacement: Array = paths.get(uid, [])
+		_retreat_resolution["paths"][uid] = original.slice(0, step) + replacement
+	retreat_path_pending.clear()
+	_continue_retreat()
+
+
+func _continue_retreat() -> void:
+	if _retreat_resolution.is_empty() or not retreat_loss_pending.is_empty():
+		return
+	var side := str(_retreat_resolution["side"])
+	var origin := str(_retreat_resolution["origin"])
+	var ids: Array = _retreat_resolution["ids"]
+	var paths: Dictionary = _retreat_resolution["paths"]
+	var defer := bool(_retreat_resolution["defer"])
+	while retreat_remaining_steps() > 0 and not ids.is_empty():
+		var step := int(_retreat_resolution["step"])
+		var hops := {}
+		var blocked := {}
+		for uid in ids:
+			if not is_alive(uid):
+				continue
+			var cur := str(unit_state[uid]["hex"])
+			var options := retreat_next_hexes(uid, origin, cur)
+			if options.is_empty():
+				if not blocked.has(cur):
+					blocked[cur] = []
+				blocked[cur].append(uid)
+				continue
+			var route: Array = paths.get(uid, [])
+			if step < route.size() and options.has(route[step]):
+				hops[uid] = route[step]
+			elif defer:
+				retreat_path_pending.append(uid)
+			else:
+				hops[uid] = options[0]
+				for nb in options:
+					if not is_enemy_zoc(nb, side):
+						hops[uid] = nb
+						break
+		if not retreat_path_pending.is_empty():
 			return
-		if preferred_loss_units.is_empty():
-			apply_loss(ids, losses, kind)
-		else:
-			_loss_on(ids, losses, kind, preferred_loss_units)
-		_log("%s 撤退折损 %d 点（进 EZOC %d 格、退不动 %d 格、未走满 %d 格）" % [
-			side_name(unit_side(ids[0])), losses,
-			int(hits["ezoc"].size()), blocked, short])
-	# 4.0a: a hex that becomes overstacked by retreating units is not destroyed on
-	# the spot - the work decides (Rostov DG now, INS 1.5 DG after retreat).
-	var side := unit_side(ids[0]) if not ids.is_empty() else ""
-	if side != "":
-		apply_overstack(side, "retreat")
+		var ezoc := {}
+		for uid in hops:
+			var hop := str(hops[uid])
+			var crossing := "%s>%s" % [unit_state[uid]["hex"], hop]
+			unit_state[uid]["hex"] = hop
+			if phase == Phase.COMBAT:
+				unit_state[uid]["defend_exempt"] = true
+			set_control(hop, side)
+			invalidate_zoc()
+			_log("%s 撤退到 %s" % [unit_name(uid), hop])
+			if profile != null:
+				profile.on_unit_retreated(self, uid)
+			if is_enemy_zoc(hop, side):
+				if not ezoc.has(crossing):
+					ezoc[crossing] = []
+				ezoc[crossing].append(uid)
+		var per_zoc := series.retreat_loss_per_zoc_hex() if series != null else 1
+		for group in ezoc.values():
+			_queue_retreat_loss(group, per_zoc)
+		var per_blocked := series.retreat_loss_per_unfinished_hex() if series != null else 1
+		for cur in blocked:
+			var group: Array = []
+			for uid in blocked[cur]:
+				ids.erase(uid)
+				if profile != null and profile.retreat_eliminates_unit(self, uid, cur,
+						_retreat_outward_hexes(uid, cur, origin)):
+					eliminate_unit(uid)
+				else:
+					group.append(uid)
+			_queue_retreat_loss(group, retreat_remaining_steps() * per_blocked)
+		_retreat_resolution["step"] = step + 1
+		if not retreat_loss_pending.is_empty():
+			return
+	_retreat_resolution.clear()
+	apply_overstack(side, "retreat")
 
 
-## 9.0b/9.0d：界面选好承担单位后落账。order 可重复同一单位（多吃一点），
-## 但 8.0a 的首点仍由 _loss_on 压在该方最强单位上。
-func apply_retreat_loss(order: Array) -> void:
-	if retreat_loss_pending.is_empty():
-		return
-	var e: Dictionary = retreat_loss_pending[0]
-	var ids: Array = (e.get("ids", []) as Array)
-	var count := int(e.get("count", 0))
+func _queue_retreat_loss(ids: Array, count: int) -> void:
 	if count <= 0 or ids.is_empty():
-		retreat_loss_pending.remove_at(0)
 		return
-	_loss_on(ids, count, str(e.get("kind", "defense")), order)
-	_log("%s 撤退折损 %d 点已由拥有者指定承担" % [
-		side_name(str(e.get("side", ""))), count])
+	if bool(_retreat_resolution["defer"]):
+		retreat_loss_pending.append({"ids": ids, "count": count, "side": _retreat_resolution["side"]})
+		return
+	var order: Array = []
+	for uid in _retreat_resolution["preferred"]:
+		if ids.has(uid):
+			order.append(uid)
+	for uid in ids:
+		for i in loss_capacity(uid):
+			order.append(uid)
+	_apply_retreat_loss_points(ids, count, order)
+
+
+func _apply_retreat_loss_points(ids: Array, count: int, order: Array) -> int:
+	for uid in order:
+		if count <= 0:
+			break
+		if ids.has(uid) and is_alive(uid):
+			_step_loss_unit(uid)
+			count -= 1
+	return count
+
+
+## 9.0b/d：撤退折损由拥有者自由指定承担单位。
+func apply_retreat_loss(order: Array) -> bool:
+	if retreat_loss_pending.is_empty():
+		return false
+	var e: Dictionary = retreat_loss_pending[0]
+	var ids: Array = e["ids"]
+	var available := {}
+	var required := 0
+	for uid in ids:
+		available[uid] = loss_capacity(uid)
+		required += int(available[uid])
+	required = mini(required, int(e["count"]))
+	if order.size() != required:
+		return false
+	for uid in order:
+		if int(available.get(uid, 0)) <= 0:
+			return false
+		available[uid] -= 1
+	_apply_retreat_loss_points(ids, required, order)
 	retreat_loss_pending.remove_at(0)
+	_continue_retreat()
+	return true
 
 
-## 某单位下一步可撤入的格（9.0b：移动可进入；9.1b：离原始格更远）。
-func retreat_next_hexes(uid: String, from_hx: String) -> Array:
+func _retreat_outward_hexes(uid: String, cur: String, origin: String) -> Array:
 	var out: Array = []
-	if not is_alive(uid):
-		return out
-	var cur := str(unit_state[uid]["hex"])
+	var distance := HexGridScript.distance(cur, origin)
 	for nb in HexGridScript.neighbors(cur):
-		if not hexes.has(nb):
+		if not hexes.has(nb) or is_exit_hex(nb):
+			continue
+		if HexGridScript.distance(nb, origin) <= distance:
 			continue
 		if not enemy_units_at(nb, unit_side(uid)).is_empty():
-			continue
-		if stack_count(nb, unit_side(uid)) >= _stack_limit_at(nb, unit_side(uid)):
-			continue
-		if terrain_mp_for(uid, nb) >= INF:
-			continue
-		if edge_cost(cur, nb) >= INF:
-			continue
-		# 1.14：渡口不能用来执行战果表上的撤退。
-		if _is_ferry_crossing(cur, nb):
-			continue
-		if HexGridScript.distance(nb, from_hx) <= HexGridScript.distance(cur, from_hx):
 			continue
 		out.append(nb)
 	return out
 
 
+## 9.0b/9.1：下一格须按正常移动可进入，每步远离原格。可为避开 EZOC 放宽补给方向。
+func retreat_next_hexes(uid: String, origin: String, at: String = "") -> Array:
+	if not is_alive(uid) or not _retreat_mobile(uid):
+		return []
+	var cur := str(unit_state[uid]["hex"]) if at == "" else at
+	var side := unit_side(uid)
+	var legal: Array = []
+	var closer: Array = []
+	var safe_closer := false
+	var original_distance := _supply_dist(side, cur)
+	for nb in _retreat_outward_hexes(uid, cur, origin):
+		if is_enclosed_hex(nb) or _is_ferry_crossing(cur, nb) or not can_enter_for_zoc(uid, cur, nb):
+			continue
+		legal.append(nb)
+		if original_distance > 0 and _supply_dist(side, nb) < original_distance:
+			closer.append(nb)
+			safe_closer = safe_closer or not is_enemy_zoc(nb, side)
+	if closer.is_empty():
+		return legal
+	if not safe_closer:
+		for nb in legal:
+			if not closer.has(nb) and not is_enemy_zoc(nb, side):
+				closer.append(nb)
+	return closer
+
+
+func _retreat_mobile(uid: String) -> bool:
+	var d := unit_def(uid)
+	return not bool(d.get("movement_na", false)) and str(d.get("movement", "")).to_lower() != "na"
+
+
 func retreat_unit(uid: String, from_hx: String, steps: int) -> void:
-	_retreat_one(uid, from_hx, steps, null)
+	retreat_group([uid], from_hx, steps)
 
 
-## 整叠走满 steps 格后的合法落点（9.1b 每步都必须离原始格更远）。
 func retreat_destinations(ids: Array, from_hx: String, steps: int) -> Array:
-	if ids.is_empty() or steps <= 0:
+	if steps <= 0:
 		return []
-	var side := unit_side(ids[0])
-	var frontier := {}
+	var out := {}
 	for uid in ids:
-		if is_alive(uid):
-			frontier[str(unit_state[uid]["hex"])] = true
-	for i in steps:
-		var nxt := {}
-		for hx in frontier:
-			for nb in HexGridScript.neighbors(hx):
-				if not hexes.has(nb):
-					continue
-				if not enemy_units_at(nb, side).is_empty():
-					continue
-				if stack_count(nb, side) >= _stack_limit_at(nb, side):
-					continue
-				if terrain_mp_for(ids[0], nb) >= INF:
-					continue
-				if edge_cost(hx, nb) >= INF:
-					continue
-				if HexGridScript.distance(nb, from_hx) <= HexGridScript.distance(hx, from_hx):
-					continue
-				nxt[nb] = true
-		frontier = nxt
-	var out: Array = frontier.keys()
-	# 9.1c：如有可能必须靠近一个补给源；若存在比出发格更近的落点，
-	# 就把远离补给源的落点剔掉（9.1d 仍允许为避 EZOC 违背，见评分）。
-	var origin_supply := _supply_dist(side, from_hx)
-	if origin_supply > 0:
-		var closer: Array = []
-		for hx in out:
-			if _supply_dist(side, str(hx)) < origin_supply:
-				closer.append(hx)
-		# 9.1d：若靠近补给源只能进 EZOC，保留不靠近但避开 EZOC 的选择。
-		var closer_safe: Array = []
-		for hx in closer:
-			if not is_enemy_zoc(str(hx), side):
-				closer_safe.append(hx)
-		if not closer_safe.is_empty():
-			out = closer_safe
-		elif not closer.is_empty():
-			out = closer
-	return out
-
-
-## 9.1a/9.0b：撤退单位走不满全部格数时，也必须由玩家选择实际停下的格；
-## 返回 1..max_steps 步内所有合法中途落点（含走满的落点）。
-func retreat_reachable(ids: Array, from_hx: String, max_steps: int) -> Array:
-	if max_steps <= 0:
-		return []
-	var out: Array = []
-	var seen := {}
-	for k in range(1, max_steps + 1):
-		for hx in retreat_destinations(ids, from_hx, k):
-			var shx := str(hx)
-			if seen.has(shx):
-				continue
-			seen[shx] = true
-			out.append(shx)
-	return out
-
-
-## TEC "P = Prohibited": the only further-out neighbours are behind a hexside
-## the unit may not cross, so the retreat is forced through it and the unit dies.
-func _forced_through_prohibited(cur: String, origin: String, uid: String) -> bool:
-	var base := HexGridScript.distance(cur, origin)
-	for nb in HexGridScript.neighbors(cur):
-		if not hexes.has(nb):
+		if not is_alive(uid):
 			continue
-		if HexGridScript.distance(nb, origin) <= base:
-			continue
-		if not enemy_units_at(nb, unit_side(uid)).is_empty():
-			continue
-		if terrain_mp_for(uid, nb) >= INF:
-			continue
-		if edge_cost(cur, nb) >= INF:
-			return true
-	return false
+		var origin := str(unit_state[uid]["hex"])
+		var frontier := {origin: true}
+		for i in steps:
+			var next := {}
+			for hx in frontier:
+				for nb in retreat_next_hexes(uid, from_hx, hx):
+					next[nb] = true
+			frontier = next
+		out.merge(frontier)
+	return out.keys()
 
 
-## 9.1c：撤退时到最近补给源的距离（没有补给源时返回 0，不影响评分）。
 func _supply_dist(side: String, hx: String) -> int:
 	var best := 999
 	for src in supply_sources(side):
@@ -4425,195 +4523,50 @@ func _supply_dist(side: String, hx: String) -> int:
 	return 0 if best == 999 else best
 
 
-func _retreat_one(uid: String, from_hx: String, steps: int, hits = null, dest: String = "") -> void:
-	# 1.6b：MA 为 Na 的单位不能移动，被迫撤退时直接消灭。
-	var d := unit_def(uid)
-	if bool(d.get("movement_na", false)) or str(d.get("movement", "")).to_lower() == "na":
-		eliminate_unit(uid)
-		return
-	var cur := str(unit_state[uid]["hex"])
-	var combat_origin := from_hx
-	for i in steps:
-		var best := ""
-		var best_score := -INF
-		for nb in HexGridScript.neighbors(cur):
-			if not hexes.has(nb):
-				continue
-			if not enemy_units_at(nb, unit_side(uid)).is_empty():
-				continue
-			if stack_count(nb, unit_side(uid)) >= _stack_limit_at(nb, unit_side(uid)):
-				continue
-			if terrain_mp_for(uid, nb) >= INF:
-				continue
-			if edge_cost(cur, nb) >= INF:
-				continue
-			# 1.13：Enclosed 格不能进（DUKW 也不能停），撤退绕开。
-			if is_enclosed_hex(nb):
-				continue
-			# 1.14：撤退不能借渡口过河。
-			if _is_ferry_crossing(cur, nb):
-				continue
-			if HexGridScript.distance(nb, combat_origin) <= HexGridScript.distance(cur, combat_origin):
-				continue
-			var score := float(HexGridScript.distance(nb, combat_origin)) * 10.0
-			# 9.1c：如有可能必须靠近一个补给源；9.1d 允许为避 EZOC 违背它。
-			var src_gain := _supply_dist(unit_side(uid), cur) - _supply_dist(unit_side(uid), nb)
-			score += src_gain * 8.0
-			if is_enemy_zoc(nb, unit_side(uid)):
-				score -= 50.0
-			if dest != "":
-				# 玩家选了落点：每一步都朝落点靠，仍保持离原始格更远。
-				score -= float(HexGridScript.distance(nb, dest)) * 20.0
-			if score > best_score:
-				best_score = score
-				best = nb
-		if best == "":
-			# TEC "P": a unit forced to retreat through a prohibited hexside is
-			# destroyed, not merely unable to retreat.
-			if _forced_through_prohibited(cur, combat_origin, uid):
-				eliminate_unit(uid)
-				return
-			if hits == null:
-				# 9.0b: one step per uncompleted retreat hex, not one per stop.
-				var per := series.retreat_loss_per_unfinished_hex() if series != null else 1
-				apply_loss([uid], (steps - i) * per, "defense")
-				return
-			# 9.0b: 一个堆叠每有一个不能完成的撤退格数只损 1 点。同一堆叠的
-			# 单位会被挡在同一个格上，按「格 → 未完成格数」取最大值，不能逐单位相加。
-			if not hits.has("blocked_at"):
-				hits["blocked_at"] = {}
-			var blocked_at: Dictionary = hits["blocked_at"]
-			var lack := steps - i
-			blocked_at[cur] = maxi(int(blocked_at.get(cur, 0)), lack)
-			hits["blocked"][cur] = true
-			return
-		cur = best
-		unit_state[uid]["hex"] = cur
-		# 7.2d: a unit that retreats into a hex during the combat phase does not
-		# defend in a later combat against that hex this phase.
-		if phase == Phase.COMBAT:
-			unit_state[uid]["defend_exempt"] = true
-		set_control(cur, unit_side(uid))
-		invalidate_zoc()
-		if is_enemy_zoc(cur, unit_side(uid)):
-			if hits == null:
-				apply_loss([uid], 1, "defense")
-				if not is_alive(uid):
-					return
-			else:
-				hits["ezoc"][cur] = true
-		# 9.1a：玩家选中的中途落点就是停止点；剩余撤退格数按 9.0b 折算。
-		if dest != "" and cur == dest:
-			var short_lack := steps - i - 1
-			if short_lack > 0:
-				if hits == null:
-					var short_per := series.retreat_loss_per_unfinished_hex() if series != null else 1
-					apply_loss([uid], short_lack * short_per, "defense")
-					if not is_alive(uid):
-						return
-				else:
-					if not hits.has("short_at"):
-						hits["short_at"] = {}
-					hits["short_at"][cur] = maxi(int(hits["short_at"].get(cur, 0)), short_lack)
-			break
-	_log("%s 撤退到 %s" % [unit_name(uid), cur])
-	# 2.2：被迫退到 XXX Corps 边界之外不受罚，但要记下来（须下一移动阶段回界内）。
-	if profile != null:
-		profile.on_unit_retreated(self, uid)
-
-
 func advance_after_combat(target_hx: String, attacker_ids: Array, retreat_steps: int = 1, overrun: bool = false, advance_paths: Dictionary = {}) -> void:
-	if not hex_units(target_hx).is_empty():
+	if not _advance_resolution.is_empty() or not hex_units(target_hx).is_empty():
 		return
 	var candidates: Array = []
 	for uid in attacker_ids:
-		if not is_alive(uid):
+		if not is_alive(uid) or is_artillery(uid):
 			continue
-		# 7.2e：炮兵没有印刷攻击力，不能参战，也就没有“随推进”的资格。
-		# 这是通规对所有作品一致的结论，不需要按作品另设开关。
-		if is_artillery(uid):
-			continue
-		if HexGridScript.distance(str(unit_state[uid]["hex"]), target_hx) == 1:
-			# 2.3：解放后的装甲营进击也不得离开本师空降单位 10 格。
-			if profile != null and profile.move_block_reason(self, uid, target_hx) != "":
-				continue
+		if _advance_ok(uid, str(unit_state[uid]["hex"]), target_hx):
 			candidates.append(uid)
-	if candidates.is_empty():
-		return
 	if overrun:
-		# 10.0d 突袭：全部进攻单位都要进，排序只为堆叠装不下时优先可进击者。
-		candidates.sort_custom(func(a, b):
-			if retreat_steps > 1:
-				var ae := bool(unit_def(a).get("exploit", false))
-				var be := bool(unit_def(b).get("exploit", false))
-				if ae != be:
-					return ae
-			return effective_attack(a) > effective_attack(b))
-	var moved: Array = []
-	# 10.0：任何参战单位都可以进，能进几支由目标格的堆叠上限决定，
-	# 不替玩家限制成一支。
+		candidates.sort_custom(func(a, b): return effective_attack(a) > effective_attack(b))
 	for uid in candidates:
-		if stack_count(target_hx, unit_side(uid)) >= _stack_limit_at(target_hx, unit_side(uid)):
-			break
-		unit_state[uid]["hex"] = target_hx
-		set_control(target_hx, unit_side(uid))
-		moved.append(uid)
-	if overrun:
-		# SCS 10.0d: all overrunning units must enter an emptied target hex.
-		for uid in candidates:
-			if is_alive(uid) and str(unit_state[uid]["hex"]) != target_hx:
-				if stack_count(target_hx, unit_side(uid)) < _stack_limit_at(target_hx, unit_side(uid)):
-					unit_state[uid]["hex"] = target_hx
-					set_control(target_hx, unit_side(uid))
-	if moved.is_empty():
-		return
-	invalidate_zoc()
-	_log("%s 战后推进进入 %s" % [unit_name(moved[0]), target_hx])
-	_bridge_note_enter(str(moved[0]), target_hx)
-	# SCS 10.0: only exploiting units may advance more than one hex, and only up
-	# to the number of hexes in the defender's retreat result.
-	if retreat_steps <= 1:
-		return
-	for uid in moved:
-		if not is_alive(uid) or not bool(unit_def(uid).get("exploit", false)):
+		var path: Array = [target_hx]
+		if retreat_steps > 1 and can_advance_multiple(uid):
+			var chosen: Array = advance_paths.get(uid, [])
+			path.append_array(chosen.slice(0, retreat_steps - 1))
+		_advance_resolution.append({"uid": uid, "path": path})
+	_continue_combat_advance()
+
+
+## INS 3.2：一进待炸桥的端格就停。爆破决断后再校验并继续剩余的已选步骤。
+func _continue_combat_advance() -> void:
+	while not _advance_resolution.is_empty() and bridge_pending().is_empty():
+		var advance: Dictionary = _advance_resolution[0]
+		var uid := str(advance["uid"])
+		var path: Array = advance["path"]
+		if not is_alive(uid) or path.is_empty():
+			_advance_resolution.pop_front()
 			continue
-		var cur := target_hx
-		var has_path := advance_paths.has(uid)
-		var want: Array = advance_paths.get(uid, [])
-		for i in range(1, retreat_steps):
-			var nxt := ""
-			var best := -INF
-			# 10.0：多格推进由攻击方玩家决定落点。调用方显式传了路径时，
-			# 路径就是玩家的选择：空数组＝只进目标格，路径走完就停，不自动补格。
-			if has_path:
-				if i - 1 >= want.size():
-					break
-				var pick := str(want[i - 1])
-				if _advance_ok(uid, cur, pick):
-					nxt = pick
-				if nxt == "":
-					break
-			else:
-				# 未传路径（AI/旧调用）沿用自动选最远可达格。
-				for nb in HexGridScript.neighbors(cur):
-					if not hexes.has(nb):
-						continue
-					if not enemy_units_at(nb, unit_side(uid)).is_empty():
-						continue
-					if stack_count(nb, unit_side(uid)) >= _stack_limit_at(nb, unit_side(uid)):
-						continue
-					if terrain_mp_for(uid, nb) >= INF or edge_cost(cur, nb) >= INF:
-						continue
-					var score := float(HexGridScript.distance(nb, target_hx))
-					if score > best:
-						best = score
-						nxt = nb
-			if nxt == "" or nxt == cur:
-				break
-			unit_state[uid]["hex"] = nxt
-			set_control(nxt, unit_side(uid))
-			invalidate_zoc()
-			cur = nxt
+		var cur := str(unit_state[uid]["hex"])
+		var hx := str(path.pop_front())
+		if not _advance_ok(uid, cur, hx):
+			_advance_resolution.pop_front()
+			continue
+		unit_state[uid]["hex"] = hx
+		set_control(hx, unit_side(uid))
+		invalidate_zoc()
+		_log("%s 战后推进进入 %s" % [unit_name(uid), hx])
+		_bridge_note_enter(uid, hx)
+
+
+func can_advance_multiple(uid: String) -> bool:
+	return is_alive(uid) and bool(unit_def(uid).get("exploit", false)) \
+		and not cannot_exploit(uid) and (profile == null or profile.exploitation_allowed(weather))
 
 
 ## 10.0：玩家指定的推进落点是否合法（相邻、可进、不超堆叠、无敌军）。
@@ -4626,12 +4579,14 @@ func _advance_ok(uid: String, cur: String, to_hx: String) -> bool:
 		return false
 	if stack_count(to_hx, unit_side(uid)) >= _stack_limit_at(to_hx, unit_side(uid)):
 		return false
-	if terrain_mp_for(uid, to_hx) >= INF or edge_cost(cur, to_hx) >= INF:
+	if is_enclosed_hex(to_hx) or _is_ferry_crossing(cur, to_hx) \
+			or not can_enter_for_zoc(uid, cur, to_hx):
 		return false
-	return true
+	return profile == null or (profile.move_step_allowed(self, uid, cur, to_hx)
+		and profile.move_block_reason(self, uid, to_hx) == "")
 
 
-func resolve_overrun(uid: String, target_hx: String) -> Dictionary:
+func resolve_overrun(uid: String, target_hx: String, defer_combat: bool = false) -> Dictionary:
 	if profile != null and not profile.unit_may_attack(self, uid):
 		return {"ok": false, "reason": "该单位不能发起攻击/突袭（未解放或断补）"}
 	var bnd := profile.attack_block_reason(self, uid, target_hx) if profile != null else ""
@@ -4649,7 +4604,9 @@ func resolve_overrun(uid: String, target_hx: String) -> Dictionary:
 	var entry := overrun_entry_cost(uid, target_hx)
 	if entry >= INF:
 		return {"ok": false, "reason": "目标格禁入"}
-	var detail := resolve_combat(target_hx, attackers, true)
+	var detail := roll_combat(target_hx, attackers, true)
+	if not bool(detail.get("ok", false)):
+		return detail
 	# SCS 6.0/6.2a: pay the target-hex terrain cost plus 2 MP; overrun ends the
 	# attacking units' regular movement regardless of the result.
 	for x in attackers:
@@ -4658,8 +4615,8 @@ func resolve_overrun(uid: String, target_hx: String) -> Dictionary:
 			unit_state[x]["moved"] = true
 	overrun_targets[target_hx] = true
 	overrun_stacks[stack_key] = true
-	if bool(detail.get("ok", false)) and hex_units(target_hx).is_empty():
-		advance_after_combat(target_hx, attackers, 1, true)
+	if not defer_combat:
+		apply_combat(detail)
 	detail["entry_cost"] = entry
 	return detail
 
@@ -4686,10 +4643,10 @@ func barrage_units_for_target(target_hx: String, side: String) -> Array:
 	return out
 
 
-func declare_barrage(target_hx: String, uids: Array) -> Dictionary:
+func declare_barrage(target_hx: String, uids: Array, air_side: String = "") -> Dictionary:
 	if barrage == null:
 		return {"ok": false, "reason": "无炮击系统"}
-	return barrage.declare_barrage(self, target_hx, uids)
+	return barrage.declare_barrage(self, target_hx, uids, air_side)
 
 
 ## 1.6e：这一格在本阶段已经结算过炮击，不再接受新的炮击流程。
@@ -4811,18 +4768,16 @@ func ammo_can_fire(uid: String) -> bool:
 	if not unit_defs.has(uid):
 		return false
 	var d: Dictionary = unit_def(uid)
-	if d.get("ammo_required", false) != true:
-		return true
 	if ammo_forbidden_for(uid):
 		return false
+	var pool := str(d.get("ammo_pool", ""))
+	if is_oos(uid):
+		return bool(d.get("ammo_required", false)) and not ammo_is_free_for(uid) \
+			and pool != "" and ammo_points(pool) > 0
+	if not bool(d.get("ammo_required", false)):
+		return true
 	if ammo_is_free_for(uid):
 		return true
-	var pool := str(d.get("ammo_pool", ""))
-	# INS 1.8a：断补的炮兵只有在「要弹药、并且还有弹药」时才能正常开火；
-	# 不耗弹药（池子无限/走补给线）的那一门，断补时反而不能打。
-	var oos := bool((unit_state.get(uid, {}) as Dictionary).get("oos", false))
-	if oos and pool != "" and ammo_points(pool) < 0:
-		return false
 	return pool == "" or ammo_points(pool) != 0
 
 
@@ -4890,7 +4845,7 @@ func supply_sources(side: String) -> Array:
 func supply_map(side: String) -> Dictionary:
 	if profile != null:
 		var custom: Dictionary = profile.supply_map_for(self, side)
-		if not custom.is_empty():
+		if not custom.is_empty() or profile.has_unit_supply_override():
 			return custom
 	var sources := supply_sources(side)
 	var enemy := other_side(side)
@@ -4899,7 +4854,8 @@ func supply_map(side: String) -> Dictionary:
 	var reachable := {}
 	var queue: Array = []
 	for s in sources:
-		if hexes.has(s) and enemy_units_at(s, side).is_empty():
+		if hexes.has(s) and enemy_units_at(s, side).is_empty() \
+				and (not zoc_blocks or not ezoc.has(s) or not hex_units_side(s, side).is_empty()):
 			reachable[s] = true
 			queue.append(s)
 	while not queue.is_empty():
@@ -4911,9 +4867,7 @@ func supply_map(side: String) -> Dictionary:
 				continue
 			if zoc_blocks and ezoc.has(nb) and hex_units_side(nb, side).is_empty():
 				continue
-			if terrain_mp(nb) >= INF:
-				continue
-			if edge_cost(cur, nb) >= INF:
+			if not can_enter_for_zoc("", cur, nb, side):
 				continue
 			reachable[nb] = true
 			queue.append(nb)
@@ -5141,6 +5095,11 @@ func vp_summary() -> String:
 		if int(r["vp"]) <= int(t.get("max", 999)):
 			level = str(t.get("text", ""))
 			break
+	if level == "" and profile != null:
+		if bool(r.get("allied_win", false)):
+			level = side_name(profile.objective_side()) + "胜利"
+		elif bool(r.get("german_win", false)):
+			level = side_name(other_side(profile.objective_side())) + "胜利"
 	var text := "VP %d" % r["vp"]
 	if not r["details"].is_empty():
 		text += "（%s）" % "，".join(r["details"])
@@ -5428,6 +5387,10 @@ func _bridge_note_enter(uid: String, hx: String) -> void:
 		bridges_mod._bridge_note_enter(uid, hx)
 
 
+func _bridge_stops_for(side: String) -> Dictionary:
+	return {} if bridges_mod == null else bridges_mod.prepared_ends_for(side)
+
+
 func _bridge_scan_movement_start() -> void:
 	if bridges_mod != null:
 		bridges_mod._bridge_scan_movement_start()
@@ -5448,7 +5411,10 @@ func bridge_pending_count() -> int:
 func resolve_bridge_decision(id: String, blow: bool) -> Dictionary:
 	if bridges_mod == null:
 		return {}
-	return bridges_mod.resolve_bridge_decision(id, blow)
+	var result: Dictionary = bridges_mod.resolve_bridge_decision(id, blow)
+	if bool(result.get("ok", false)):
+		_continue_combat_advance()
+	return result
 
 
 func _resolve_blown_bridge(b: Dictionary) -> void:

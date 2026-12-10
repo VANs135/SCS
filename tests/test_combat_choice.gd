@@ -200,8 +200,9 @@ func _run() -> void:
 	if two.size() == 2:
 		app._csteps = 1
 		app._cprefix = "def"
-		app._cd = d
-		app._cdests = {"def": {}, "atk": {}}
+		app._cd = d.duplicate()
+		app._cd["defender_ids"] = two
+		app._cretreat_paths = {"def": {}, "atk": {}}
 		app._csel = [two[0]]
 		app._cstage = "retreat"
 		app.choice_card.visible = true
@@ -213,7 +214,7 @@ func _run() -> void:
 		if not app.board.choice_hexes.is_empty():
 			app._on_choice_hex(str(app.board.choice_hexes[0]))
 			check("only the focused unit takes the picked hex",
-				app._cdests["def"].size(), 1)
+				app._cretreat_paths["def"].size(), 1)
 			check("the next unassigned unit becomes focus", app._csel.size(), 1)
 			check("the next focus is not the assigned unit",
 				str(app._csel[0]) != two[0], true)

@@ -430,10 +430,12 @@ func _run() -> void:
 		gb.profile.air_strike_phases("axis").has("movement"), true)
 	gb.phase = gb.Phase.BARRAGE
 	gb.active_side = "soviet"
+	gb.barrage.air_available["soviet"] = 2
+	var air_hexes: Array = gb.air_targets("soviet")
 	var tgt := ""
 	var guns: Array = []
 	for hx in gb.hexes:
-		if gb.enemy_units_at(str(hx), "soviet").is_empty():
+		if not air_hexes.has(hx):
 			continue
 		var cand: Array = gb.barrage_units_for_target(str(hx), "soviet")
 		if cand.size() >= 2:
@@ -443,8 +445,8 @@ func _run() -> void:
 	check("1.6e finds a hex with two guns", tgt != "", true)
 	if tgt != "":
 		check("nothing spent before the first shot", gb.barrage_spent(tgt), false)
-		var decl: Dictionary = gb.declare_barrage(tgt, [guns[0], guns[1]])
-		check("two guns declare at once", bool(decl.get("ok", false)), true)
+		var decl: Dictionary = gb.declare_barrage(tgt, [guns[0], guns[1]], "soviet")
+		check("two guns and one air strike declare at once", bool(decl.get("ok", false)), true)
 		check("both guns sit on the declaration", gb.barrage_declared(tgt).size(), 2)
 		var again: Dictionary = gb.declare_barrage(tgt, [guns[0]])
 		check("re-declaring a gun adds nothing", (again.get("added", []) as Array).is_empty(), true)
@@ -452,9 +454,16 @@ func _run() -> void:
 		var first: Dictionary = gb.resolve_barrage(str(guns[0]), tgt)
 		check("the first declared gun fires", bool(first.get("ok", false)), true)
 		check("the hex is spent after the first shot", gb.barrage_spent(tgt), true)
+		check("fresh declarations are locked once firing starts",
+			bool(gb.declare_barrage(tgt, [], "soviet").get("ok", true)), false)
+		check("the declared air strike may resolve between guns",
+			bool(gb.resolve_air_strike("soviet", tgt).get("ok", false)), true)
 		var second: Dictionary = gb.resolve_barrage(str(guns[1]), tgt)
 		check("the second declared gun fires in order", bool(second.get("ok", false)), true)
 		check("both shots land on the hex", int(gb.barrage.counts.get(tgt, 0)), 2)
+		check("air strikes use their own limit", int(gb.barrage.air_used["soviet"]), 1)
+		check("1.6e lets the firing side choose air strike losses",
+			gb.profile.air_step_loss_chooser(), "firing")
 
 	# ---------------------------------------------------------------- 2.2 / R7 west of the Krinka–Mius
 	var gw = load("res://scripts/core/game_state.gd").new()
@@ -510,6 +519,8 @@ func _run() -> void:
 	# ---------------------------------------------------------------- 1.3c move through
 	var gm = load("res://scripts/core/game_state.gd").new()
 	gm.load_work("rostov-41", "2.1")
+	gm.active_side = "axis"
+	gm.phase = gm.Phase.MOVEMENT
 	var muid := _first_unit(gm, "axis")
 	var mfrom := str(gm.unit_state[muid]["hex"])
 	var mfield: Dictionary = gm.walk_field(muid)

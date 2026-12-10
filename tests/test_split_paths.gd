@@ -57,14 +57,25 @@ func _run() -> void:
 	check("empty path stops a on the target", str(gs.unit_state[a]["hex"]), target)
 	check("empty path stops b on the target", str(gs.unit_state[b]["hex"]), target)
 
-	# 未传路径（旧调用/AI）仍按原逻辑自动选最远可走格，避免改坏非 UI 调用。
+	# 未传后续路径时，推进停在守方原格。
 	gs.unit_state[a]["hex"] = str(starts[0])
 	gs.unit_state[b]["hex"] = str(starts[1])
 	gs.advance_after_combat(target, [a, b], 2, false, {})
-	check("legacy call still advances a beyond the target",
-		str(gs.unit_state[a]["hex"]) != target, true)
-	check("legacy call still advances b beyond the target",
-		str(gs.unit_state[b]["hex"]) != target, true)
+	check("omitted path stops a on the target", str(gs.unit_state[a]["hex"]), target)
+	check("omitted path stops b on the target", str(gs.unit_state[b]["hex"]), target)
+	gs.unit_state[a]["hex"] = str(starts[0])
+	gs.unit_state[b]["hex"] = str(starts[1])
+	gs.unit_state[a]["dg"] = true
+	gs.unit_state[b]["oos"] = true
+	gs.advance_after_combat(target, [a, b], 2, false, {a: [steps[0]], b: [steps[1]]})
+	check("DG unit may only advance into the defender hex", str(gs.unit_state[a]["hex"]), target)
+	check("OOS unit may only advance into the defender hex", str(gs.unit_state[b]["hex"]), target)
+	gs.unit_state[a]["dg"] = false
+	gs.unit_state[a]["hex"] = str(starts[0])
+	gs.unit_state[b]["hex"] = str(starts[1])
+	gs.weather = "mud"
+	gs.advance_after_combat(target, [a], 2, false, {a: [steps[0]]})
+	check("the work's weather restriction caps advance at one hex", str(gs.unit_state[a]["hex"]), target)
 
 	# 9.0e：同一堆叠的两个人可以撤到不同格。
 	var gs2 := GameState.new()
@@ -116,12 +127,44 @@ func _run() -> void:
 		check("there are two distinct retreat destinations", false, true)
 		quit(1)
 		return
-	gs2.retreat_group([d1, d2], rtarget, 1, "defense", {d1: dest1, d2: dest2})
+	gs2.retreat_group([d1, d2], rtarget, 1, "defense", {d1: [dest1], d2: [dest2]})
 	check("d1 retreats to its own hex", str(gs2.unit_state[d1]["hex"]), dest1)
 	check("d2 retreats to a different hex", str(gs2.unit_state[d2]["hex"]), dest2)
 	check("the retreat target is empty", gs2.hex_units(rtarget).is_empty(), true)
 
+	_test_road_passability(gs2, d1)
 	quit(1 if fails > 0 else 0)
+
+
+func _test_road_passability(gs: GameState, uid: String) -> void:
+	var start := ""
+	var next := ""
+	for hx in gs.hexes:
+		for nb in HexGrid.neighbors(hx):
+			if gs.road_kind(hx, nb) == "Road" and gs.edge_cost(hx, nb) < GameState.INF:
+				start = hx
+				next = nb
+				break
+		if start != "":
+			break
+	check("found a road between adjacent hexes", next != "", true)
+	if next == "":
+		return
+	gs.hexes = {start: gs.hexes[start], next: gs.hexes[next]}
+	gs.hexes[next]["terrains"] = ["Sea Hexside"]
+	gs.unit_state = {uid: gs.unit_state[uid]}
+	gs.unit_state[uid]["hex"] = start
+	var side := gs.unit_side(uid)
+	gs.profile.entry_areas = {"test": {"side": side, "hexes": [start]}}
+	gs.invalidate_zoc()
+	check("the underlying terrain is prohibited", gs.terrain_mp(next) >= GameState.INF, true)
+	check("9.0b can retreat by road", gs.retreat_next_hexes(uid, start), [next])
+	check("12.1a can trace supply by road", gs.supply_map(side).has(next), true)
+	var dir := str(gs._dir_of[start][next])
+	gs.hexes[start]["hexsides"].erase(dir)
+	gs.hexes[next]["hexsides"].erase(HexGrid.OPPOSITE[dir])
+	check("9.0b blocks retreat without the road", gs.retreat_next_hexes(uid, start), [])
+	check("12.1a blocks supply without the road", gs.supply_map(side).has(next), false)
 
 
 func _pick_units(gs, side: String, count: int, need_exploit: bool = true) -> Array:

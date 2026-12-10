@@ -266,6 +266,32 @@ func _run() -> void:
 	check("found an adjacent hex closer to the anchor", tgt_ok != "", true)
 	s.advance_after_combat(tgt_ok, [a_uid], 1, false, {})
 	check("advance allowed when moving closer", str(s.unit_state[a_uid]["hex"]), tgt_ok)
+	var route := []
+	for target in s.hexes:
+		if HexGridScript.distance(anchor, target) != 10 or not s.hex_units(target).is_empty():
+			continue
+		for last in HexGridScript.neighbors(target):
+			if HexGridScript.distance(anchor, last) != 11 or not s.hex_units(last).is_empty():
+				continue
+			if not s.can_enter_for_zoc(a_uid, target, last):
+				continue
+			for origin in HexGridScript.neighbors(target):
+				if HexGridScript.distance(anchor, origin) == 9 and s.hex_units(origin).is_empty() \
+						and s.can_enter_for_zoc(a_uid, origin, target):
+					route = [origin, target, last]
+					break
+			if not route.is_empty():
+				break
+		if not route.is_empty():
+			break
+	check("found a route across the 10-hex boundary", route.size(), 3)
+	if route.size() == 3:
+		s.unit_defs[a_uid]["exploit"] = true
+		s._place_unit(a_uid, route[0], false)
+		check("the armor can normally advance multiple hexes", s.can_advance_multiple(a_uid), true)
+		s.advance_after_combat(route[1], [a_uid], 2, false, {a_uid: [route[2]]})
+		check("the second advance step cannot leave the 10-hex boundary",
+			str(s.unit_state[a_uid]["hex"]), route[1])
 
 	print("TOTAL FAIL=", fails)
 	quit(1 if fails > 0 else 0)

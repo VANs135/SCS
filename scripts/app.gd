@@ -21,6 +21,7 @@ var game_seed := 0
 ## PVE: the human runs player_side, the responder runs ai_side. The AI plays its
 ## half-turns by itself once the player's half-turn is over.
 const SimpleAIScript = preload("res://scripts/ai/simple_ai.gd")
+const BARRAGE_AIR := "air_strike"
 # 06/08 两张战斗卡共用：中上、同宽，左边留给战果/撤退/推进窗。
 const COMBAT_CARD_W := 272.0
 const COMBAT_CARD_Y := 38.0
@@ -195,8 +196,6 @@ var _orp_ids: Array = []
 var _orp_pick := ""
 ## 9.0b/9.0d：撤退折损等待玩家指定承担单位。
 var _retloss_pick: Dictionary = {}
-var _retloss_will_advance := false
-var _retloss_target := ""
 
 
 ## 结算流程阶段一开，结算卡就不能再吞点击：撤退/推进要点卡下面的格子。
@@ -217,7 +216,7 @@ var _csides: Array = []
 var _csidx := 0
 var _closs: Dictionary = {}   # prefix -> {uid: 已承担步数}
 var _cconv: Dictionary = {}   # prefix -> 改判成损失的格数
-var _cdests := {}             # prefix -> {uid: 落点}
+var _cretreat_paths := {}             # prefix -> {uid: 逐格撤退路径}
 var _csteps := 0              # 本侧实际撤退格数
 var _cactive := ""            # 撤退面板里正在选落点的单位
 var _csel: Array = []         # 撤退时当前选中的一枚；同堆可逐个选不同落点
@@ -419,6 +418,7 @@ func _ready() -> void:
 	panel.action_pressed.connect(_on_action)
 	panel.unit_pressed.connect(_on_panel_unit)
 	panel.fire_pressed.connect(_resolve_barrage)
+	panel.barrage_air_pressed.connect(func(): _on_panel_unit(BARRAGE_AIR))
 	var start := _start_hex()
 	if start != "":
 		if state.setup_active:
@@ -3334,7 +3334,7 @@ func _on_hex_clicked(hx: String) -> void:
 	if state == null or state.game_over:
 		return
 	# AI 半回合里盘面只归它动；玩家能插手的只有 1.6b 的空袭（走 _air_mode）。
-	if _ai_running and not _air_mode:
+	if _ai_running and not _air_mode and not choice_card.visible and _pending_choice.is_empty():
 		return
 	# 滑翔机待定落点期间，盘面只剩“点高亮格”这一种点击。
 	if _on_glider_adjust_hex(hx):
@@ -3824,14 +3824,15 @@ func _on_panel_unit(uid: String) -> void:
 	if barrage_target != "":
 		# 1.6e：炮兵可多选，点一下加进来、再点一下退出去；全部选好再按确认键
 		# 一次性依次结算。
-		if not barrage_candidates.has(uid):
+		if uid != BARRAGE_AIR and not barrage_candidates.has(uid):
 			return
 		if barrage_picked.has(uid):
 			barrage_picked.erase(uid)
 		else:
 			barrage_picked.append(uid)
-			if barrage_picked.size() > _barrage_pick_cap():
-				barrage_picked.pop_front()
+			var guns := barrage_picked.filter(func(pick): return pick != BARRAGE_AIR)
+			if guns.size() > _barrage_pick_cap():
+				barrage_picked.erase(guns[0])
 		_refresh()
 		return
 	# 战斗阶段点面板只换“看哪一枚”：堆叠全员都参战，增减在指派窗里做。
@@ -3988,9 +3989,18 @@ func _ai_turn() -> void:
 	_refresh()
 	var guard := 0
 	while not state.game_over and state.active_side == ai_side and guard < 600:
+		if not state.bridge_pending().is_empty():
+			await get_tree().process_frame
+			continue
 		guard += 1
 		_ai_clear_overstack()
 		var r: Dictionary = ai.step()
+		if not ai.pending_combat.is_empty():
+			var combat: Dictionary = ai.pending_combat
+			ai.pending_combat = {}
+			_present_combat_choice("突击" if bool(combat.get("overrun", false)) else "战斗", combat)
+			while not _pending_choice.is_empty() or choice_card.visible:
+				await get_tree().process_frame
 		var pm: Dictionary = ai.pending_move.duplicate()
 		ai.pending_move = {}
 		if not pm.is_empty():
@@ -4122,7 +4132,7 @@ func _update_action_context() -> void:
 		var reach := {}
 		var first := true
 		for uid in ids:
-			var uf: Dictionary = state.walk_field(str(uid))
+			var uf: Dictionary = state.walk_field(str(uid), ids.size())
 			fields[str(uid)] = uf
 			var d: Dictionary = uf.get("dist", {}) as Dictionary
 			if d.is_empty():
@@ -4410,7 +4420,7 @@ func _walk_to(hx: String, stop_after: bool, keep_selected := true) -> void:
 	var lead := selected_unit if ids.has(selected_unit) else str(ids[0])
 	var field := _cached_walk_field(lead)
 	if field.is_empty():
-		field = state.walk_field(lead)
+		field = state.walk_field(lead, ids.size())
 	var path: Array = state.path_from(field, hx)
 	if path.size() < 2:
 		_note("无法移动", "该格不在当前可达范围；移动范围已按整堆共同可达格重铺。")
@@ -4424,7 +4434,7 @@ func _walk_to(hx: String, stop_after: bool, keep_selected := true) -> void:
 			var f: Dictionary = _reach_fields.get(str(uid), {})
 			var d: Dictionary = f.get("dist", {})
 			if d.is_empty():
-				d = state.reachable(str(uid))
+				d = state.walk_field(str(uid), ids.size()).get("dist", {})
 			if not d.has(hx):
 				_pending_hex = ""
 				_pending_stop = false
@@ -4695,15 +4705,19 @@ func _commit_assign() -> void:
 		preview_card.visible = false
 	choice_card.visible = false
 	# 掷骰即出结果：战果卡先单独摆出来，玩家点它（或点盘面）才进损失/撤退/推进。
+	_end_mode()
+	_select_hex(target, false)
+	_present_combat_choice("战斗", d)
+
+
+func _present_combat_choice(title: String, d: Dictionary) -> void:
 	_set_cstage("")
 	_pending_choice = d
-	_show_result("战斗", d, "combat")
+	_show_result(title, d, "combat")
 	if result_timer != null:
 		result_timer.stop()
 	result_crt_note.text = "点击卡片继续 → " + _choice_first_step(d)
 	result_crt_note.visible = true
-	_end_mode()
-	_select_hex(target, false)
 
 
 ## 战果卡底部那句：下一步先由哪一方承受什么。
@@ -5025,10 +5039,13 @@ func _commit_overrun_pick() -> void:
 
 
 func _run_overrun(uid: String, hx: String) -> void:
-	var d: Dictionary = state.resolve_overrun(uid, hx)
-	_show_result("突击", d, "combat")
+	var d: Dictionary = state.resolve_overrun(uid, hx, true)
+	if not bool(d.get("ok", false)):
+		_note("无法突袭", str(d.get("reason", "")))
+		return
 	_end_mode()
 	_select_hex(hx, false)
+	_present_combat_choice("突击", d)
 
 
 ## 1.6e：这一格的所有炮击先一次性交齐，再按选中顺序依次结算；这一格本阶段
@@ -5045,11 +5062,12 @@ func _resolve_barrage() -> void:
 	var onmap: Array = []
 	for raw in guns:
 		var g := str(raw)
-		if state.offmap == null or state.offmap.find(g).is_empty():
+		if g != BARRAGE_AIR and (state.offmap == null or state.offmap.find(g).is_empty()):
 			onmap.append(g)
-	if not onmap.is_empty() and state.profile != null \
+	var air_side := state.active_side if guns.has(BARRAGE_AIR) else ""
+	if (not onmap.is_empty() or air_side != "") and state.profile != null \
 			and state.profile.barrage_declaration_required():
-		var decl: Dictionary = state.declare_barrage(target, onmap)
+		var decl: Dictionary = state.declare_barrage(target, onmap, air_side)
 		if not bool(decl.get("ok", false)):
 			_note("无法炮击", str(decl.get("reason", "目标无效")))
 			return
@@ -5066,7 +5084,10 @@ func _barrage_pump() -> void:
 	while not _br_left.is_empty():
 		var gun := str(_br_left.pop_front())
 		var d: Dictionary
-		if state.offmap != null and not state.offmap.find(gun).is_empty():
+		if gun == BARRAGE_AIR:
+			d = state.resolve_air_strike(state.active_side, _br_target)
+			d["air"] = true
+		elif state.offmap != null and not state.offmap.find(gun).is_empty():
 			d = state.offmap_fire(gun, _br_target)
 		else:
 			if not state.is_alive(gun) or not state.barrage_targets(gun).has(_br_target):
@@ -5113,7 +5134,7 @@ func _barrage_finish() -> void:
 		_note("无法炮击", "所选炮兵都无法打到该格")
 	else:
 		_show_barrage_card(target, results)
-	_select_hex(str(state.unit_state.get(last_gun, {}).get("hex", "")), false)
+	_select_hex(str(state.unit_state.get(last_gun, {}).get("hex", target)), false)
 	_refresh()
 
 
@@ -5132,7 +5153,9 @@ func _show_barrage_card(target: String, results: Array) -> void:
 		var kill: Dictionary = d.get("kill", {})
 		if not kill.is_empty():
 			outcome += (" · Kill " + (str(kill.get("unit", "")) if bool(kill.get("hit", false)) else "无"))
-		lines.append("射击 %d 骰 %d%+d=%d · %s" % [rating, roll, mod, int(d.get("modified", roll + mod)), outcome])
+		lines.append("%s %d 骰 %d%+d=%d · %s" % [
+			"空袭" if bool(d.get("air", false)) else "射击", rating, roll, mod,
+			int(d.get("modified", roll + mod)), outcome])
 		dice.append(roll)
 	var title := "炮击 %s" % target if results.size() == 1 else "炮击 %s ×%d" % [target, results.size()]
 	_show_result_card(title, lines, dice, 2.4 + 0.5 * float(results.size()))
@@ -5374,7 +5397,10 @@ func _refresh() -> void:
 	elif barrage_target != "":
 		panel.visible = true
 		panel.position = Vector2(10, 52)
-		panel.set_barrage_target(barrage_target, barrage_candidates, barrage_picked)
+		var can_add_air := state.profile.barrage_declaration_required() \
+			and state.air_targets(state.active_side).has(barrage_target)
+		panel.set_barrage_target(barrage_target, barrage_candidates, barrage_picked,
+			can_add_air, barrage_picked.has(BARRAGE_AIR))
 	elif selected_hex != "" and not stack_all.is_empty() \
 			and (_peek_hex != "" or not _panel_blocked()):
 		panel.visible = true
@@ -5683,7 +5709,7 @@ func _start_choice(d: Dictionary) -> void:
 	_cplan = {}
 	_closs = {"def": {}, "atk": {}}
 	_cconv = {"def": 0, "atk": 0}
-	_cdests = {"def": {}, "atk": {}}
+	_cretreat_paths = {"def": {}, "atk": {}}
 	_csel = []
 	_cadv = []
 	_cadv_focus = ""
@@ -5702,8 +5728,7 @@ func _begin_choice_side() -> void:
 	_cprefix = "def" if _csidx == 0 else "atk"
 	board.clear_selection_highlights()
 	if not _is_human_side(_cside):
-		_csidx += 1
-		_begin_choice_side()
+		_next_after_side()
 		return
 	_set_cstage("loss")
 	_open_loss()
@@ -5881,19 +5906,16 @@ func _loss_capacity() -> int:
 
 
 func _unit_hp(uid: String) -> int:
-	var steps := state.unit_steps(uid)
-	return steps - 1 if bool(state.unit_state[uid].get("step_loss", false)) else steps
+	return state.loss_capacity(uid)
 
 
-## 9.0b/9.0d：撤退折损不是战损（没有 8.0b 的轮次限制），但 8.0a 的首点
-## 仍落在该方最强单位上；其余由拥有者在窗口里逐个指派。
+## 9.0b/9.0d：由拥有者指派撤退折损。
 func _open_retreat_loss() -> void:
 	if state.retreat_loss_pending.is_empty():
 		_finish_retreat_loss()
 		return
 	var e: Dictionary = state.retreat_loss_pending[0]
 	var ids: Array = _alive_ids(e.get("ids", []))
-	var kind := str(e.get("kind", "defense"))
 	var need := mini(int(e.get("count", 0)), _retloss_capacity(ids))
 	_set_cstage("retloss")
 	choice_card.visible = true
@@ -5902,17 +5924,16 @@ func _open_retreat_loss() -> void:
 	choice_sub.visible = true
 	choice_sub.text = "9.0b/9.0d：退不动或进入 EZOC 的每一格由拥有者指定承担单位"
 	choice_note.visible = true
-	choice_note.text = "%s：每格 1 点，先由最强单位承担首点" % (
-		"守方" if kind == "defense" else "攻方")
+	choice_note.text = "%s · 每格 1 点" % state.side_name(str(e["side"]))
 	_clear_list()
-	_retloss_fill_groups(ids, kind)
+	_retloss_fill_groups(ids)
 	choice_alt.visible = false
 	choice_ok.text = "确认"
 	choice_ok.disabled = false
 	_update_retloss_count(need)
 
 
-func _retloss_fill_groups(ids: Array, _kind: String) -> void:
+func _retloss_fill_groups(ids: Array) -> void:
 	var order: Array = []
 	var by_hex := {}
 	for uid in ids:
@@ -6028,22 +6049,12 @@ func _retloss_add(uid: String) -> void:
 		return
 	var e: Dictionary = state.retreat_loss_pending[0]
 	var ids: Array = _alive_ids(e.get("ids", []))
-	var kind := str(e.get("kind", "defense"))
-	var prefix := "atk" if kind == "attack" else "def"
 	var need := mini(int(e.get("count", 0)), _retloss_capacity(ids))
 	var total := 0
 	for v in _retloss_pick.values():
 		total += int(v)
-	if total >= need:
+	if total >= need or not ids.has(uid) or int(_retloss_pick.get(uid, 0)) >= _unit_hp(uid):
 		return
-	if total == 0:
-		# 8.0a：首点固定给该方最强单位（并列最强时玩家自己挑）。
-		var best := -INF
-		for x in ids:
-			best = maxf(best, _loss_value(str(x), prefix))
-		if _loss_value(uid, prefix) < best:
-			_toast("8.0a：首点须由最强单位承担")
-			return
 	_retloss_pick[uid] = int(_retloss_pick.get(uid, 0)) + 1
 	_open_retreat_loss()
 
@@ -6074,7 +6085,8 @@ func _commit_retloss() -> void:
 	if total < need:
 		_toast("还有 %d 点撤退折损未指派" % (need - total))
 		return
-	state.apply_retreat_loss(order)
+	if not state.apply_retreat_loss(order):
+		return
 	_retloss_pick = {}
 	if state.retreat_loss_pending.is_empty():
 		_finish_retreat_loss()
@@ -6084,12 +6096,12 @@ func _commit_retloss() -> void:
 
 func _finish_retreat_loss() -> void:
 	_retloss_pick = {}
+	if not state.retreat_path_pending.is_empty():
+		_cretreat_paths[_cprefix] = {}
+		_open_retreat(state.retreat_remaining_steps())
+		return
 	_set_cstage("")
-	if _retloss_will_advance and state.hex_units(_retloss_target).is_empty():
-		_open_advance()
-	else:
-		_close_choice()
-		_after_choice()
+	_begin_choice_side()
 
 
 ## 损失派完还活着的单位：全灭就没得撤，直接结束这一侧。
@@ -6109,20 +6121,14 @@ func _assign_loss(uid: String) -> void:
 		total += int(v)
 	if total >= base:
 		return
-	var alive := _alive_ids(_side_ids())
-	var zero := 0
-	for x in alive:
-		if int(taken.get(x, 0)) == 0:
-			zero += 1
-	# 8.0a：还没人吃过时，第一点必须由最强单位承担；并列最强时由玩家挑谁吃。
-	if zero == alive.size() and alive.size() > 0:
-		var best_v := _best_loss_value(alive, _cprefix)
-		if _loss_value(uid, _cprefix) < best_v:
-			_note("按 8.0a", "第一点须由%s承担" % _loss_cap_text(_cprefix))
+	var kind := "attack" if _cprefix == "atk" else "defense"
+	if not state.loss_candidates(_side_ids(), kind, taken).has(uid):
+		if _unit_hp(uid) <= int(taken.get(uid, 0)):
 			return
-	# 8.0b：所有单位都吃过一点后才允许第二点。
-	if int(taken.get(uid, 0)) > 0 and zero > 0:
-		_note("按 8.0b", "先让每个单位各吃一点")
+		if taken.is_empty():
+			_note("按 8.0a", "第一点须由%s承担" % _loss_cap_text(_cprefix))
+		else:
+			_note("按 8.0b", "先让每个单位各吃一点")
 		return
 	taken[uid] = int(taken.get(uid, 0)) + 1
 	_open_loss()
@@ -6134,7 +6140,6 @@ func _choice_secondary() -> void:
 	if _cstage == "retloss":
 		return
 	if _cstage == "steploss":
-		_commit_steploss("")
 		return
 	if _cstage == "overstack":
 		# 不点也行：按 4.0c 的堆叠顺序（最上面攻击力最高的留到最后）。
@@ -6153,10 +6158,12 @@ func _choice_secondary() -> void:
 			_closs[_cprefix] = {}
 			_open_loss()
 	elif _cstage == "retreat":
-		# SCS 9.2：不撤退，每少退一格吃 1 点损失。
-		_cplan["%s_steps" % _cprefix] = 0
-		_cdests[_cprefix] = {}
-		_next_after_side()
+		if not state.retreat_path_pending.is_empty():
+			return
+		# 9.2：少退一格，先由拥有者指派新增的损失。
+		_cconv[_cprefix] = int(_cconv.get(_cprefix, 0)) + 1
+		_cretreat_paths[_cprefix] = {}
+		_open_loss()
 	elif _cstage == "advance":
 		# 10.0：推进单位也必须由玩家自己逐个勾选，不提供“自动全选”。
 		return
@@ -6194,28 +6201,24 @@ func _choice_primary() -> void:
 			for i in int(taken[uid]):
 				units.append(uid)
 		_cplan["%s_loss_units" % _cprefix] = units
-		# 8.0c：同一批指定单位也作为撤退折损（退不动/进 EZOC）的优先承担者。
-		_cplan["%s_retreat_loss_units" % _cprefix] = units
 		var steps := int(_cd.get("%s_retreat" % _cprefix, 0)) - int(_cconv.get(_cprefix, 0))
 		_cplan["%s_steps" % _cprefix] = steps
+		state.apply_combat_losses(_cd, _cprefix, _cplan)
 		# 损失先落定：这一步把该侧打光，就没有撤退可选，直接轮下一侧或推进。
-		if steps > 0 and _survivors_after_loss():
+		if steps > 0 and not _alive_ids(_side_ids()).is_empty():
 			_open_retreat(steps)
 		else:
 			if steps > 0:
 				_cplan["%s_steps" % _cprefix] = 0
 			_next_after_side()
 	elif _cstage == "retreat":
-		# 9.1a：每一枚撤退单位都必须由玩家自己选落点；没有合法落点的单位
-		# 才按规则折算损失，绝不能替玩家自动挑一个格。
 		var missing := _retreat_missing()
 		if not missing.is_empty():
 			_csel = [str(missing[0])]
 			_refresh_retreat()
-			_toast("还有 %d 个单位未选撤退落点" % missing.size())
+			_toast("还有 %d 个单位未走完撤退路径" % missing.size())
 			return
-		_cplan["%s_dests" % _cprefix] = _cdests[_cprefix].duplicate()
-		_next_after_side()
+		_confirm_retreat_paths()
 	elif _cstage == "advance":
 		var adv_units := _cadv.duplicate()
 		_cplan["advance_units"] = adv_units.duplicate()
@@ -6234,8 +6237,14 @@ func _next_after_side() -> void:
 	board.choice_hexes.clear()
 	board.advance_hexes.clear()
 	board.queue_redraw()
+	_cplan["%s_retreat_choice" % _cprefix] = _is_human_side(_cside)
+	state.apply_combat_side(_cd, _cprefix, _cplan)
 	_csidx += 1
-	_begin_choice_side()
+	if not state.retreat_loss_pending.is_empty():
+		_retloss_pick = {}
+		_open_retreat_loss()
+		return
+	_finish_retreat_loss()
 
 
 ## 4.0a：本阶段结束会消灭超额单位时，把要消灭哪几个交给拥有者点选。
@@ -6399,8 +6408,7 @@ func _open_step_loss_choice() -> void:
 	choice_title.text = "%s · %s" % [label, "射击方选" if firing else "目标方选"]
 	choice_sub.visible = true
 	choice_sub.text = "同格多单位，点一枚吃这一步"
-	choice_alt.disabled = false
-	choice_alt.text = "按堆叠顺序"
+	choice_alt.visible = false
 	choice_ok.text = "减损"
 	_refresh_steploss()
 
@@ -6461,11 +6469,8 @@ func _pick_steploss(uid: String) -> void:
 
 
 func _commit_steploss(uid: String) -> void:
-	if _sl_choice.is_empty():
+	if _sl_choice.is_empty() or uid == "":
 		return
-	if uid == "":
-		var cands: Array = _sl_choice.get("candidates", [])
-		uid = str(cands[0]) if not cands.is_empty() else ""
 	var e: Dictionary = _br_choices[0] if not _br_choices.is_empty() else {}
 	if e.is_empty():
 		return
@@ -6508,101 +6513,92 @@ func _open_retreat(steps: int) -> void:
 	board.queue_redraw()
 	_csteps = steps
 	_csel = []
-	var ids := _side_ids()
-	var target := str(_cd["target"])
-	var dests := state.retreat_reachable(ids, target, steps)
-	if dests.is_empty():
-		# 9.0b：退不动，每格改成一点损失。
-		_cplan["%s_steps" % _cprefix] = 0
-		_next_after_side()
+	if _retreat_missing().is_empty():
+		_confirm_retreat_paths()
 		return
 	choice_card.visible = true
 	_place_choice_card()
-	choice_title.text = "选择撤退 · %s" % _side_label()
-
+	var revising := not state.retreat_path_pending.is_empty()
+	choice_title.text = "%s · %s" % ["重新选择撤退" if revising else "选择撤退", _side_label()]
 	choice_sub.visible = true
 	choice_sub.text = "撤退 %d 格" % steps
-	choice_alt.text = "不撤退"
+	choice_alt.visible = not revising and not bool(_cd.get("%s_losses_applied" % _cprefix, false))
+	choice_alt.text = "少退一格"
 	choice_alt.disabled = false
 	choice_ok.text = "确认撤退"
 	_refresh_retreat()
 
 
-## 9.0e/9.1a：撤退按当前选中的一枚单位选落点；同一堆叠可以各自撤往不同格。
-## 青环只画当前这一枚的合法落点，不取整堆共同交集。
+func _retreat_ids() -> Array:
+	if not state.retreat_path_pending.is_empty():
+		return _alive_ids(state.retreat_path_pending)
+	return _alive_ids(_side_ids())
+
+
+func _retreat_path(uid: String) -> Array:
+	return _cretreat_paths[_cprefix].get(uid, [])
+
+
+func _retreat_options(uid: String) -> Array:
+	var path := _retreat_path(uid)
+	if path.size() >= _csteps:
+		return []
+	var at := "" if path.is_empty() else str(path.back())
+	return state.retreat_next_hexes(uid, str(_cd["target"]), at)
+
+
+func _confirm_retreat_paths() -> void:
+	var paths := {}
+	for uid in _retreat_ids():
+		paths[uid] = _retreat_path(uid).duplicate()
+	if not state.retreat_path_pending.is_empty():
+		state.resume_retreat(paths)
+		if state.retreat_loss_pending.is_empty():
+			_finish_retreat_loss()
+		else:
+			_open_retreat_loss()
+		return
+	_cplan["%s_paths" % _cprefix] = paths
+	_next_after_side()
+
+
 func _refresh_retreat() -> void:
-	var target := str(_cd["target"])
-	var alive := _alive_ids(_side_ids())
-	if _csel.size() == 1 and not state.is_alive(str(_csel[0])):
-		_csel.clear()
-	if _csel.is_empty():
-		# 优先聚焦到“还没选、且有合法落点”的单位；没有合法落点的单位
-		# 只能作为最后兜底，不能被程序自动挑格。
-		var fallback := ""
-		for uid in alive:
-			var suid := str(uid)
-			if _cdests[_cprefix].has(suid):
-				continue
-			if fallback == "":
-				fallback = suid
-			if not state.retreat_reachable([suid], target, _csteps).is_empty():
-				_csel = [suid]
-				break
-		if _csel.is_empty() and fallback != "":
-			_csel = [fallback]
-	var hl: Array = []
-	if _csel.size() == 1 and state.is_alive(str(_csel[0])):
-		hl = state.retreat_reachable([str(_csel[0])], target, _csteps)
-	board.choice_hexes = hl
+	var alive := _retreat_ids()
+	var missing := _retreat_missing()
+	if _csel.is_empty() and not missing.is_empty():
+		_csel = [missing[0]]
+	var focus := str(_csel[0]) if not _csel.is_empty() else ""
+	var path := _retreat_path(focus)
+	board.choice_hexes = _retreat_options(focus) if focus != "" else []
+	if not path.is_empty():
+		board.choice_hexes.append(path.back())
 	board.queue_redraw()
 	_clear_list()
 	var order: Array = []
 	var by_hex := {}
 	for uid in alive:
-		var hx := str(state.unit_state[str(uid)]["hex"])
+		var hx := str(state.unit_state[uid]["hex"])
 		if not by_hex.has(hx):
 			by_hex[hx] = []
 			order.append(hx)
-		by_hex[hx].append(str(uid))
+		by_hex[hx].append(uid)
 	var letters := "ABCDEFGH"
 	for i in order.size():
 		var letter := str(letters[i]) if i < letters.length() else str(i + 1)
 		_retreat_group_row(letter, by_hex[order[i]])
-	var assigned := 0
-	for uid in alive:
-		if str(_cdests[_cprefix].get(str(uid), "")) != "":
-			assigned += 1
-	var missing := _retreat_missing()
 	if choice_count != null:
-		choice_count.text = "%d/%d" % [assigned, alive.size()]
+		choice_count.text = "%d/%d" % [alive.size() - missing.size(), alive.size()]
 	choice_note.visible = true
-	if alive.is_empty():
-		choice_note.text = "没有可撤退单位"
-	elif not hl.is_empty():
-		choice_note.text = "点青环给当前单位选落点；还需 %d 个单位" % missing.size()
-	elif _csel.is_empty():
-		choice_note.text = "全部单位已选落点，可确认"
+	if missing.is_empty():
+		choice_note.text = "路径已选，可确认。无法继续的格数按 9.0b 结算。"
 	else:
-		choice_note.text = "当前单位没有合法落点；可直接确认，按 9.1a 折算损失" \
-			if missing.is_empty() else "当前单位没有合法落点；点算子切换单位"
+		choice_note.text = "点青环选择下一格；再点路径末格撤销。还需完成 %d 枚。" % missing.size()
 	choice_ok.disabled = not missing.is_empty()
 	_place_choice_card()
 
 
-## 还差哪些有合法落点、但玩家尚未指定落点的单位。
 func _retreat_missing() -> Array:
-	var out: Array = []
-	if state == null or not _cdests.has(_cprefix):
-		return out
-	var target := str(_cd.get("target", ""))
-	for uid in _alive_ids(_side_ids()):
-		var suid := str(uid)
-		if str(_cdests[_cprefix].get(suid, "")) != "":
-			continue
-		if state.retreat_reachable([suid], target, _csteps).is_empty():
-			continue
-		out.append(suid)
-	return out
+	return _retreat_ids().filter(func(uid): return not _retreat_options(uid).is_empty())
 
 
 func _retreat_group_row(letter: String, uids: Array) -> void:
@@ -6635,7 +6631,7 @@ func _retreat_group_row(letter: String, uids: Array) -> void:
 	head.add_child(gap)
 	var picked := 0
 	for uid in uids:
-		if str(_cdests[_cprefix].get(str(uid), "")) != "":
+		if _retreat_options(str(uid)).is_empty():
 			picked += 1
 	head.add_child(_label("%d/%d" % [picked, uids.size()], 8, Color(0.55, 0.82, 0.88)))
 	var cells := HBoxContainer.new()
@@ -6649,7 +6645,8 @@ func _retreat_cell(uid: String) -> VBoxContainer:
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 1)
 	var on := _csel.has(uid)
-	var dest := str(_cdests[_cprefix].get(uid, ""))
+	var path := _retreat_path(uid)
+	var dest := "" if path.is_empty() else str(path.back())
 	var b := PanelContainer.new()
 	b.custom_minimum_size = Vector2(44, 44)
 	var line := Color(0.55, 0.82, 0.88) if on \
@@ -6685,9 +6682,8 @@ func _retreat_cell(uid: String) -> VBoxContainer:
 
 
 func _pick_retreat(uid: String) -> void:
-	if not state.is_alive(uid):
+	if not _retreat_ids().has(uid):
 		return
-	# 单枚聚焦：点哪枚就只给哪枚选落点，避免整堆被同一个落点绑死。
 	_csel = [uid]
 	_refresh_retreat()
 
@@ -6702,9 +6698,14 @@ func _on_choice_hex(hx: String) -> bool:
 	if _csel.is_empty() or not state.is_alive(str(_csel[0])):
 		return false
 	var uid := str(_csel[0])
-	_cdests[_cprefix][uid] = hx
-	# 选完这一枚后自动跳到下一枚未分配单位；同堆可以继续选另一个落点。
-	_csel.clear()
+	var path := _retreat_path(uid)
+	if not path.is_empty() and path.back() == hx:
+		path.pop_back()
+	else:
+		path.append(hx)
+	_cretreat_paths[_cprefix][uid] = path
+	if _retreat_options(uid).is_empty():
+		_csel.clear()
 	_refresh_retreat()
 	return true
 
@@ -6734,8 +6735,8 @@ func _fill_advance() -> void:
 	var attackers := _alive_ids(_cd.get("attacker_ids", []))
 	var near: Array = []
 	for uid in attackers:
-		if _cadv.has(uid) or HexGrid.distance(str(state.unit_state[uid]["hex"]),
-				str(_cd["target"])) == 1:
+		if not state.is_artillery(uid) and state._advance_ok(uid,
+				str(state.unit_state[uid]["hex"]), str(_cd["target"])):
 			near.append(uid)
 	var order: Array = []
 	var by_hex := {}
@@ -6786,7 +6787,7 @@ func _advance_anchor() -> String:
 
 func _advance_can_multi() -> bool:
 	var uid := _advance_anchor()
-	return uid != "" and state.is_alive(uid) and bool(state.unit_def(uid).get("exploit", false))
+	return uid != "" and state.can_advance_multiple(uid)
 
 
 ## 蓝圈是“当前聚焦单位还能推进到的格”：目标格固定为第一步，之后只给它自己的路径继续点。
@@ -6938,8 +6939,8 @@ func _toggle_advance_path(hx: String) -> void:
 	if not path.is_empty() and path.back() == hx:
 		path.pop_back()
 	else:
-		if path.size() >= steps - 1:
-			_toast("推进格数已用完")
+		if not state.can_advance_multiple(anchor) or path.size() >= steps - 1:
+			_toast("不能再推进")
 			return
 		var from := target if path.is_empty() else str(path.back())
 		if not state._advance_ok(anchor, from, hx):
@@ -6971,28 +6972,14 @@ func _fill_advance_note() -> void:
 
 func _commit_choice() -> void:
 	var target := str(_cd["target"])
-	var attacker_human := _is_human_side(state.active_side)
-	var atk_steps := int(_cplan.get("atk_steps", _cd.get("atk_retreat", 0)))
-	var will_advance := not bool(_cd.get("overrun", false)) and atk_steps == 0
-	if attacker_human:
-		_cplan["skip_advance"] = true
-		# 9.0b/9.0d：人类玩家的撤退折损必须在窗口里指派，内核不许自动补派。
-		_cplan["retreat_loss_choice"] = true
-	state.apply_combat(_cd, _cplan)
-	if not state.retreat_loss_pending.is_empty():
-		_retloss_pick = {}
-		_retloss_will_advance = will_advance and state.hex_units(target).is_empty()
-		_retloss_target = target
-		_open_retreat_loss()
-		return
-	board.choice_hexes.clear()
-	board.advance_hexes.clear()
-	board.queue_redraw()
-	if attacker_human and will_advance and state.hex_units(target).is_empty():
+	var overrun := bool(_cd.get("overrun", false))
+	if not overrun and _is_human_side(state.active_side) \
+			and int(_cd.get("atk_steps_used", 0)) == 0 and state.hex_units(target).is_empty():
 		_open_advance()
-	else:
-		_close_choice()
-		_after_choice()
+		return
+	state.finish_combat_advance(_cd, _cd.get("attacker_ids", []))
+	_close_choice()
+	_after_choice()
 
 
 func _after_choice() -> void:

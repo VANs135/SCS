@@ -4,6 +4,7 @@ extends PanelContainer
 signal action_pressed(action: String)
 signal unit_pressed(uid: String)
 signal fire_pressed
+signal barrage_air_pressed
 
 ## 左侧单位窗：按 Pixso 指派窗的深蓝底 + 星标标题 + 算子格 + 勾选角标。
 ## 只做单位显示与点选，功能入口仍由盘面与底部按钮承担。
@@ -30,6 +31,8 @@ var stack_expanded := false
 var barrage_target := ""
 var barrage_candidates: Array = []
 var barrage_picked: Array = []
+var barrage_can_add_air := false
+var barrage_air_selected := false
 var mode := "normal"
 ## 战斗阶段同时圈了几处堆叠；>1 时标题改成「N 处堆叠」。
 var stack_groups := 1
@@ -491,6 +494,12 @@ func _rebuild_barrage() -> void:
 		for uid in barrage_candidates:
 			# 候选池里都是本回合还能开火的炮：只用高亮边框标选中，不压暗。
 			_unit_row(uid, barrage_picked.has(uid), false, false)
+	if barrage_can_add_air:
+		var air := CheckButton.new()
+		air.text = "加入空袭"
+		air.set_pressed_no_signal(barrage_air_selected)
+		air.toggled.connect(func(_on): barrage_air_pressed.emit())
+		body.add_child(air)
 	_fire_button(not barrage_picked.is_empty())
 	reset_size()
 
@@ -540,10 +549,13 @@ func set_context(hx: String, units: Array, primary: String, expanded: bool, grou
 	_rebuild()
 
 
-func set_barrage_target(target_hx: String, candidates: Array, chosen: Array) -> void:
+func set_barrage_target(target_hx: String, candidates: Array, chosen: Array,
+		can_add_air: bool = false, air_selected: bool = false) -> void:
 	barrage_target = target_hx
 	barrage_candidates = candidates.duplicate()
 	barrage_picked = chosen.duplicate()
+	barrage_can_add_air = can_add_air
+	barrage_air_selected = air_selected
 	selected_hex = target_hx
 	selected_units.clear()
 	selected_unit = ""

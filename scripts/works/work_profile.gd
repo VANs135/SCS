@@ -426,6 +426,10 @@ func air_strike_kill_rule(_side: String) -> Dictionary:
 	return {}
 
 
+func air_step_loss_chooser() -> String:
+	return "target"
+
+
 ## A barrage Kill Roll that can remove the last step. SCS 1.8 has no barrage;
 ## Rostov keeps the last step, INS 1.10a has no such exception.
 func barrage_can_eliminate_last_step() -> bool:
@@ -594,6 +598,18 @@ func move_block_reason(_state, _uid: String, _hx: String) -> String:
 	return ""
 
 
+func move_step_allowed(_state, _uid: String, _from_hx: String, _to_hx: String) -> bool:
+	return true
+
+
+func movement_stack_limit(_state, _hx: String) -> int:
+	return -1
+
+
+func on_player_turn_end(_state, _side: String) -> void:
+	pass
+
+
 ## 剧本限定的战场范围（INS 5.9/5.10/5.11 的 Playing Area）。
 ## 默认整张图都在范围内；作品层按需覆盖。
 func in_play_area(_hx: String) -> bool:
@@ -612,6 +628,18 @@ func attack_block_reason(_state, _uid: String, _hx: String) -> String:
 
 
 ## 单位被迫撤退落定后的通知（INS 2.2：记下撤到界外的单位）。
+func overrun_approach_allowed(_state, _from_hx: String, _target_hx: String) -> bool:
+	return true
+
+
+func attack_entry_allowed(state, uid: String, from_hx: String, target_hx: String) -> bool:
+	return state.can_enter_for_zoc(uid, from_hx, target_hx)
+
+
+func retreat_eliminates_unit(_state, _uid: String, _hex: String, _outward: Array) -> bool:
+	return false
+
+
 func on_unit_retreated(_state, _uid: String) -> void:
 	pass
 

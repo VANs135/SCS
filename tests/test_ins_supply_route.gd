@@ -64,6 +64,31 @@ func _run() -> void:
 		check("supply trace refuses a ferry",
 			s.profile._xxx_supply_edge_blocked(s, ferry_edge[0], ferry_edge[1]), true)
 
+	# 12.1a：无桥河流不是可通行格边，不能当补给路径。
+	var river_edge := []
+	for hx in s.hexes:
+		for nb in s._nb_list.get(hx, []):
+			var rk := s.edge_kind(str(hx), str(nb)).to_lower()
+			if rk.contains("river") and not rk.contains("bridge") \
+					and not rk.contains("ferry") and not rk.contains("sea"):
+				river_edge = [str(hx), str(nb)]
+				break
+		if river_edge.size() == 2:
+			break
+	check("map has a river edge without a bridge", river_edge.size(), 2)
+	if river_edge.size() == 2:
+		check("supply trace refuses an unbridged river",
+			s.profile._xxx_supply_edge_blocked(s, river_edge[0], river_edge[1]), true)
+		# 1.15b：友军自建渡口可以用于 Supply Trace；补给 BFS 没有具体单位，
+		# 必须显式传入侧别，不能靠空 uid 猜。
+		s.engineer_works.append({"kind": "ferry", "side": "allied",
+			"spans": [[river_edge[0], river_edge[1]]], "uid": "TEST-FERRY", "turn": 1})
+		check("friendly engineer ferry is open to the Allied supply trace",
+			s.can_enter_for_zoc("", river_edge[0], river_edge[1], "allied"), true)
+		check("the same engineer ferry stays closed to the German supply trace",
+			s.can_enter_for_zoc("", river_edge[0], river_edge[1], "german"), false)
+		s.engineer_works.pop_back()
+
 	# ---- 补给 BFS 真的用上了这条排除 -------------------------------------
 	var before: Dictionary = s.profile._xxx_corps_map(s).duplicate()
 	var saved: Array = []
@@ -174,8 +199,13 @@ func _run() -> void:
 	check("map has an airborne unit", air_uid != "", true)
 	if air_uid != "":
 		var adiv := str(s.unit_def(air_uid).get("division", ""))
+		var sources: Array = s.profile._airborne_dzs_for(s.unit_def(air_uid))
+		var previous := {}
+		for hx in sources:
+			previous[hx] = s.control_of(hx)
+			s.set_control(hx, "german")
 		var dz_map: Dictionary = s.profile._airborne_map_for(
-			s, s.profile._airborne_dzs_for(s.unit_def(air_uid)))
+			s, sources)
 		var xxx_map: Dictionary = s.profile._xxx_corps_map(s)
 		var off_dz := ""
 		for hx in xxx_map:
@@ -204,6 +234,8 @@ func _run() -> void:
 					s.profile.unit_in_supply(s, air_uid), true)
 				s.unit_state[xxx_uid]["hex"] = xxx_home
 			s.unit_state[air_uid]["hex"] = home
+		for hx in previous:
+			s.set_control(hx, previous[hx])
 
 	# ---- 1.8a：被德军控制的 1ABN LZ/DZ 不能当补给源，夺回后恢复 ----------
 	var ab_uid := ""
@@ -219,10 +251,15 @@ func _run() -> void:
 		check("1ABN traces to its own LZ/DZ", dzs.has("A.48.22"), true)
 		check("captured DZ is not a supply source",
 			s.profile._airborne_map_for(s, dzs).has("A.48.22"), false)
+		var home := str(s.unit_state[ab_uid]["hex"])
+		s.unit_state[ab_uid]["hex"] = "A.48.22"
 		s.set_control("A.48.22", "allied")
+		s.invalidate_zoc()
 		check("retaken DZ comes back online",
 			s.profile._airborne_map_for(s, dzs).has("A.48.22"), true)
+		s.unit_state[ab_uid]["hex"] = home
 		s.set_control("A.48.22", "german")
+		s.invalidate_zoc()
 
 	# ---- 2.3：整堆移动（move_stack）也要触发「经过 DZ 解放装甲营」 ---------
 	# 旧实现只在单算子 move_unit 里调 on_unit_path_entered，整堆走完全漏掉。
@@ -266,5 +303,46 @@ func _run() -> void:
 			check("stack move fires the 2.3 release hook",
 				s.released_divisions.has(pair_div), true)
 
+	_check_scenario_supply_sources()
 	print("FAILS=", fails)
 	quit(1 if fails > 0 else 0)
+
+
+func _check_scenario_supply_sources() -> void:
+	var s := GameState.new()
+	s.load_work("it-never-snows", "5.5")
+	s.unit_state.clear()
+	var airborne := "INS-0359"
+	s._place_unit(airborne, "A.42.14", false)
+	s.compute_supply("allied")
+	check("5.5 Airborne is OOS even at the XXX Corps source", s.is_oos(airborne), true)
+	check("5.5 the printed XXX Corps source is supplied", s.supply_map("allied").has("A.42.14"), true)
+	check("5.5 Germans use their printed sources",
+		s.supply_sources("german"), ["A.44.18", "A.51.13", "A.49.8"])
+	s.load_work("it-never-snows", "5.6")
+	s.unit_state.clear()
+	s._place_unit(airborne, "A.46.15", false)
+	s.compute_supply("allied")
+	check("5.6 the Allied unit traces to A46.15", s.is_oos(airborne), false)
+	check("5.6 the Allied source list matches the printed rule",
+		s.supply_sources("allied"), ["A.46.15"])
+	s.load_work("it-never-snows", "5.12")
+	check("5.12 supply rules are ready with Entry Area A",
+		s.profile.supply_rules_ready("allied"), true)
+	var seeds: Array = s.profile._xxx_seed_hexes(s.hexes)
+	check("5.12 sources are the Entry Area A hexes",
+		seeds, s.entry_areas["A"]["hexes"])
+	# 5.12 只有 `xxx_corps_entry`，没有静态 airdrop/DZ；ready 判定修好后，
+	# 地图外的单位必须真的被算成 OOS，而不是被“未就绪”分支整方放行。
+	# 保留初设德军，让 E_Top.1.35 仍被敌军/ZOC 挡在 XXX 线外。
+	var ground := ""
+	for uid in s.unit_defs:
+		if s.unit_side(str(uid)) == "allied" \
+				and not s.profile._is_airborne(s.unit_defs[uid]):
+			ground = str(uid)
+			break
+	check("5.12 has a ground unit to test the trace", ground != "", true)
+	s._place_unit(ground, "E_Top.1.35", false)
+	s.compute_supply("allied")
+	check("5.12 a ground unit outside the XXX trace is OOS",
+		s.is_oos(ground), true)

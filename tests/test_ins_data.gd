@@ -76,7 +76,8 @@ func _init() -> void:
 	check("5.1 loads", not scenarios["5.1"].is_empty(), true)
 	check("5.1 exact units", scenarios["5.1"].get("units", []).size(), 12)
 	check("5.1 pending setup kept", scenarios["5.1"].get("pendingSetup", []).size(), 23)
-	check("5.8 first player german", scenarios["5.8"].get("initiative", ""), "german")
+	check("5.8 first half-turn German", scenarios["5.8"].get("initialActiveSide", ""), "german")
+	check("5.8 subsequent turns start Allied", scenarios["5.8"].get("initiative", ""), "allied")
 	check("5.4 duplicate refs flagged", scenarios["5.4"].get("duplicateSetupRefs", []).size() > 0, true)
 	check("all scenarios rules-complete", scenarios.values().all(func(s): return str(s.get("status", "")) == "map-ready-rules-complete"), true)
 	# 4 项：1ABN 的 Glider & Div Troops LZ/DZ（A48.22，开局德军控制，1.8a 是
@@ -86,11 +87,24 @@ func _init() -> void:
 	check("5.4 XXX Corps road reach is five hexes", int(scenarios["5.4"].get("supply", {}).get("xxx_corps_max_hexes_to_road", 0)), 5)
 	check("5.4 reinforcement batches", scenarios["5.4"].get("reinforcements", []).size(), 21)
 	check("5.4 reinforcement batches all dated", scenarios["5.4"].get("reinforcements", []).all(func(r): return int(r.get("turn", 0)) >= 6), true)
-	# 口径：全剧本 30 军补给源统一 E1.14（E_Bot.1.14）；剧本原文的
-	# “traces from …” 只作展示，不再各自当源头。
-	for sid in ["5.5", "5.6", "5.7", "5.8", "5.9", "5.10", "5.11", "5.12"]:
-		check("%s XXX source is E1.14" % sid,
-			scenarios[sid]["supply"].get("xxx_corps_sources", []), ["E_Bot.1.14"])
+	check("5.8 trace source is the printed C1.13",
+		scenarios["5.8"]["supply"].get("xxx_corps_sources", []), ["C.1.13"])
+	check("5.5 XXX Corps uses A42.14", scenarios["5.5"]["supply"]["xxx_corps_sources"], ["A.42.14"])
+	check("5.5 Airborne starts and remains out of supply",
+		scenarios["5.5"]["supply"]["airborne_out_of_supply"], true)
+	check("5.6 Allied trace uses A46.15", scenarios["5.6"]["supply"]["allied_sources"], ["A.46.15"])
+	check("5.6 German trace uses the four printed hexes",
+		scenarios["5.6"]["supply"]["german_sources"], ["A.54.10", "A.54.7", "A.54.3", "A.51.3"])
+	check("5.7 Allied trace uses the south edge",
+		scenarios["5.7"]["supply"]["xxx_corps_sources"].all(func(hx): return str(hx).split(".")[1] == "17"), true)
+	check("5.7 German trace uses the north edge",
+		scenarios["5.7"]["supply"]["german_sources"].all(func(hx): return str(hx).split(".")[1] == "36"), true)
+	check("5.9 XXX Corps uses roads on A34.xx",
+		scenarios["5.9"]["supply"]["xxx_corps_sources"].all(func(hx): return str(hx).begins_with("A.34.")), true)
+	check("5.10 XXX Corps uses C48.07", scenarios["5.10"]["supply"]["xxx_corps_sources"], ["C.48.7"])
+	check("5.11 XXX Corps uses E36.17 on the stitched map",
+		scenarios["5.11"]["supply"]["xxx_corps_sources"], ["E_Bot.36.17"])
+	check("5.12 XXX Corps uses Entry Area A", scenarios["5.12"]["supply"]["xxx_corps_entry"], "A")
 	# 5.7 的五个地名格与 5.6/5.9 的安恒全桥格已写进胜利条件，不再是纯文本。
 	check("5.7 five named places are control hexes",
 		scenarios["5.7"]["victory"]["objectives"][0].get("hexes", []),

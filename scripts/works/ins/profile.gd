@@ -161,6 +161,10 @@ func stacking_limit_for(hex_features: Dictionary, side: String) -> int:
 	return rules.stacking_limit_for(hex_features, side) if rules != null else stacking_limit()
 
 
+func movement_stack_limit(state, hx: String) -> int:
+	return 1 if state.is_full_hex_bridge(hx) else -1
+
+
 ## INS 1.12a(d)：起点距任一敌军 3 格以内（含 3 格）不能道路行军。
 func road_march_enemy_distance() -> int:
 	return 3
@@ -283,7 +287,9 @@ func combat_shift_for(state, attacker_ids: Array, defender_hx: String) -> int:
 			from_land += 1
 	if from_bridge == 0:
 		return 0
-	return -1 if from_land > 0 else -2
+	if from_land > 0:
+		return -1
+	return -2 if from_bridge == atk_hexes.size() else 0
 
 
 func _road_between(state, a: String, b: String) -> bool:
@@ -302,14 +308,11 @@ func _land_adjacent(state, a: String, b: String) -> bool:
 
 func hex_barrage_mod(terrain_names: Array, tec: Dictionary) -> int:
 	var best := 0
-	var found := false
 	for name in terrain_names:
 		var mod := barrage_mod(str(name), tec)
-		if not found:
+		# 1.3a：无修正的地形不能抵消 Woods 的负修正。
+		if mod != 0 and (best == 0 or mod > best):
 			best = mod
-			found = true
-		else:
-			best = maxi(best, mod)
 	return best
 
 
@@ -390,6 +393,15 @@ func can_attack_across_edge(kind: String, _weather_name: String) -> bool:
 			and not k.contains("road") and not k.contains("railroad"):
 		return false
 	return true
+
+
+## 1.16：装甲可以利用轻桥跨海线攻击，但仍不能沿桥移动或推进。
+func attack_entry_allowed(state, uid: String, from_hx: String, target_hx: String) -> bool:
+	var kind: String = state.edge_kind(from_hx, target_hx).to_lower()
+	if kind.contains("light_bridge") and _is_armor(state.unit_def(uid)):
+		return in_play_area(target_hx) and not state.bridge_blocks_move(from_hx, target_hx) \
+			and not state.is_enclosed_hex(target_hx)
+	return super.attack_entry_allowed(state, uid, from_hx, target_hx)
 
 
 func attack_across_edge_multiplier(kind: String, _weather_name: String) -> float:
@@ -555,6 +567,32 @@ func attack_block_reason(state, uid: String, hx: String) -> String:
 ## 2.2：被迫撤退到界外不受罚，但须在下一个己方移动阶段回到界内。
 ## 规则没写「不回」的后果，按玩家口径**不判罚**（这是既定口径，不是漏实现）：
 ## 只把 uid→turn 记进 state.boundary_stranded 供界面/日志核对，靠玩家自觉。
+func retreat_eliminates_unit(state, uid: String, hx: String, outward: Array) -> bool:
+	var unit: Dictionary = state.unit_def(uid)
+	if bool(unit.get("movement_na", false)) or str(unit.get("movement", "")).to_lower() == "na":
+		return true  # 1.6b
+	# APP9 的 P 图例：被迫走入无道路的禁入地形。
+	for nb in outward:
+		if state.road_kind(hx, nb) != "" or not in_play_area(nb):
+			continue
+		var edge: String = state.edge_kind(hx, nb).to_lower()
+		if state.terrain_mp_for(uid, nb) >= IMPASSABLE \
+				or (edge.contains("sea") and state.edge_cost(hx, nb, unit, uid) >= IMPASSABLE):
+			return true
+	return false
+
+
+func overrun_approach_allowed(state, from_hx: String, target_hx: String) -> bool:
+	if state.is_full_hex_bridge(target_hx) and overrun_state("Full Hex Bridge", state.tec) == 0:
+		return false
+	var kind: String = state.edge_kind(from_hx, target_hx)
+	if kind.contains("sea"):
+		return overrun_state("Sea Line", state.tec) != 0
+	if kind.contains("river"):
+		return overrun_state("River", state.tec) != 0
+	return true
+
+
 func on_unit_retreated(state, uid: String) -> void:
 	if not is_inside_live_unit(state, uid):
 		return
@@ -947,39 +985,60 @@ func airdrop_ammo_allowed() -> bool:
 	return bool(a.get("airdropAmmoAllowed", true))
 
 
+func _supply_config() -> Dictionary:
+	var config = scenario.get("supply", {})
+	return config if config is Dictionary else {}
+
+
 ## INS-1.8a: Germans trace to any Entry Area hex on the west, north or east
 ## map edge; A is the Allied south edge. Allied airborne trace to DZ/LZ and
 ## XXX Corps uses Entry Area A plus the 5-hex road trace.
 func supply_sources(hexes: Dictionary, side: String) -> Array:
-	var out: Array = []
+	var supply := _supply_config()
 	if side == "german":
+		var out: Array = []
+		var named_areas: Array = supply.get("german_entry_areas", [])
+		for hx in supply.get("german_sources", []):
+			if hexes.has(hx):
+				out.append(hx)
+		if supply.has("german_sources") and named_areas.is_empty():
+			return out
 		for letter in entry_areas:
+			if not named_areas.is_empty() and not named_areas.has(letter):
+				continue
 			var area: Dictionary = entry_areas[letter]
 			if str(area.get("side", "")) != "german":
 				continue
 			for hx in area.get("hexes", []):
-				var key := str(hx)
-				if hexes.has(key) and not out.has(key):
-					out.append(key)
+				if hexes.has(hx) and not out.has(hx):
+					out.append(hx)
 		return out
-	if side == "allied":
+	if side != "allied":
+		return []
+	if supply.has("allied_sources"):
+		return supply["allied_sources"].duplicate()
+	var out := _xxx_seed_hexes(hexes)
+	if not bool(supply.get("allied_uses_xxx_trace", false)) \
+			and not bool(supply.get("airborne_out_of_supply", false)) \
+			and not bool(supply.get("airborne_uses_xxx_sources", false)):
 		for hx in _airborne_dzs():
 			if hexes.has(hx) and not out.has(hx):
 				out.append(hx)
-		var entry := str(scenario.get("supply", {}).get("xxx_corps_entry", "A")) \
-			if scenario.get("supply", {}) is Dictionary else "A"
-		var area: Dictionary = entry_areas.get(entry, {})
-		for hx in area.get("hexes", []):
-			var key := str(hx)
-			if hexes.has(key) and not out.has(key):
-				out.append(key)
 	return out
 
 
 func supply_rules_ready(side: String = "") -> bool:
+	var supply := _supply_config()
 	if side == "german":
-		return not entry_areas.is_empty()
+		return supply.has("german_sources") or not entry_areas.is_empty()
 	if side == "allied":
+		if supply.has("allied_sources") or supply.has("xxx_corps_sources"):
+			return true
+		# 5.12 这类剧本只给 `xxx_corps_entry`，补给源由入场区展开；不能只看
+		# 静态 `airdrop` 的 DZ，否则整本剧本会被当成“尚未标定”而全员有补给。
+		if entry_areas.has("A") \
+				and not (entry_areas["A"].get("hexes", []) as Array).is_empty():
+			return true
 		return not _airborne_dzs().is_empty() and entry_areas.has("A")
 	return false
 
@@ -993,9 +1052,17 @@ func supply_map_for(state, side: String) -> Dictionary:
 		return _german_map(state)
 	if side != "allied":
 		return {}
-	var out := _airborne_map(state).duplicate()
-	for hx in _xxx_corps_map(state):
-		out[hx] = true
+	var supply := _supply_config()
+	if supply.has("allied_sources"):
+		return _allied_trace_map(state, supply["allied_sources"], false)
+	var out := _xxx_corps_map(state).duplicate()
+	if bool(supply.get("allied_uses_xxx_trace", false)) \
+			or bool(supply.get("airborne_out_of_supply", false)):
+		return out
+	var airborne_map := _airborne_map(state)
+	if bool(supply.get("airborne_uses_xxx_sources", false)):
+		airborne_map = _allied_trace_map(state, _xxx_seed_hexes(state.hexes), false)
+	out.merge(airborne_map)
 	return out
 
 
@@ -1051,8 +1118,17 @@ func unit_in_supply(state, uid: String) -> bool:
 	var side := str(state.unit_side(uid))
 	if side != "allied":
 		return _german_map(state).has(hx)
+	var supply := _supply_config()
+	if supply.has("allied_sources"):
+		return _allied_trace_map(state, supply["allied_sources"], false).has(hx)
+	if bool(supply.get("allied_uses_xxx_trace", false)):
+		return _xxx_corps_map(state).has(hx)
 	var airborne := _is_airborne(state.unit_def(uid))
 	if airborne:
+		if bool(supply.get("airborne_out_of_supply", false)):
+			return false
+		if bool(supply.get("airborne_uses_xxx_sources", false)):
+			return _allied_trace_map(state, _xxx_seed_hexes(state.hexes), false).has(hx)
 		var div := str(state.unit_def(uid).get("division", ""))
 		# 口径（2026-12-09）：会师那一刻起这个师就「不再接 DZ 补给」。
 		# 之后哪怕 XXX 线断了，也不能回头吃 DZ/LZ —— 只能按 XXX 线判，
@@ -1068,7 +1144,7 @@ func unit_in_supply(state, uid: String) -> bool:
 	return _xxx_corps_map(state).has(hx)
 
 
-func _bfs_supply(state, side: String, sources: Array) -> Dictionary:
+func _bfs_supply(state, side: String, sources: Array, dz_sources: bool = false) -> Dictionary:
 	var reachable := {}
 	var queue: Array = []
 	var enemy: String = state.other_side(side)
@@ -1087,10 +1163,12 @@ func _bfs_supply(state, side: String, sources: Array) -> Dictionary:
 	for s in sources:
 		if not state.hexes.has(s) or blocked.has(s):
 			continue
+		if not in_play_area(s) or (zoc_blocks and ezoc.has(s) and not friendly.has(s)):
+			continue
 		# 1.8a：DZ/LZ 被德军占领时不能作补给源。「占领」用控制权表示（有德军
 		# 单位时上面已按 blocked 拦掉），盟军夺回后这一格会自动恢复。
 		var ctl := str(state.control.get(s, ""))
-		if ctl != "" and ctl != side:
+		if dz_sources and ctl != "" and ctl != side:
 			continue
 		reachable[s] = true
 		queue.append(s)
@@ -1103,13 +1181,10 @@ func _bfs_supply(state, side: String, sources: Array) -> Dictionary:
 				continue
 			if zoc_blocks and ezoc.has(nb) and not friendly.has(nb):
 				continue
-			if state.terrain_mp(nb) >= IMPASSABLE:
-				continue
-			if state.edge_cost(cur, nb) >= IMPASSABLE:
+			if not state.can_enter_for_zoc("", cur, nb, side):
 				continue
 			# 1.8a：空降师的 DZ/LZ 迹线（和 XXX 线一样）不能跨 Prepared Bridge。
-			if state.has_method("prepared_bridge_at_edge") \
-					and state.prepared_bridge_at_edge(cur, nb):
+			if side == "allied" and state.prepared_bridge_at_edge(cur, nb):
 				continue
 			reachable[nb] = true
 			queue.append(nb)
@@ -1120,7 +1195,7 @@ func _airborne_map(state) -> Dictionary:
 	var cache = state.get("_supply_cache")
 	if cache is Dictionary and cache.has("ins_air"):
 		return cache["ins_air"]
-	var map := _bfs_supply(state, "allied", _airborne_dzs(state))
+	var map := _bfs_supply(state, "allied", _airborne_dzs(state), true)
 	if cache is Dictionary:
 		cache["ins_air"] = map
 	return map
@@ -1129,11 +1204,15 @@ func _airborne_map(state) -> Dictionary:
 ## Per-division DZ map: 82/101 may not use each other's landing zones, and
 ## 1st Airborne has none in 5.4 (its LZ/DZ is German-held).
 func _airborne_map_for(state, dzs: Array) -> Dictionary:
-	var key := "ins_air_" + "_".join(dzs)
+	return _allied_trace_map(state, dzs, true)
+
+
+func _allied_trace_map(state, sources: Array, dz_sources: bool) -> Dictionary:
+	var key := "ins_allied_%s_%s" % [str(dz_sources), "_".join(sources)]
 	var cache = state.get("_supply_cache")
 	if cache is Dictionary and cache.has(key):
 		return cache[key]
-	var map := _bfs_supply(state, "allied", dzs)
+	var map := _bfs_supply(state, "allied", sources, dz_sources)
 	if cache is Dictionary:
 		cache[key] = map
 	return map
@@ -1142,12 +1221,19 @@ func _airborne_map_for(state, dzs: Array) -> Dictionary:
 ## 1.8a / 1.14 / 1.16：XXX Corps 指定补给路线不能跨 Prepared Bridge，不能走
 ## 轻桥（light bridge），也不能用渡口（ferry）。普通格边上的桥梁标记不算。
 func _xxx_supply_edge_blocked(state, a: String, b: String) -> bool:
-	var edge := str(state.edge_kind(a, b)).to_lower()
+	var work: Dictionary = state.engineer_work_for(a, b)
+	if not work.is_empty():
+		return str(work.get("kind", "")) != "bridge"
+	var edge: String = state.edge_kind(a, b).to_lower()
 	if edge.contains("ferry") or edge.contains("light_bridge"):
 		return true
-	if state.has_method("prepared_bridge_at_edge") and state.prepared_bridge_at_edge(a, b):
+	if state.prepared_bridge_at_edge(a, b) or state.bridge_blocks_move(a, b):
 		return true
-	return false
+	# 12.1a：无桥河流格边不可作为连续补给路径；有桥的 river_bridge 仍可通行。
+	if edge.contains("river") and not edge.contains("bridge"):
+		return true
+	return edge.contains("sea") and not edge.contains("bridge") \
+		and state.road_kind(a, b) not in ["Road", "Track"]
 
 
 ## 1.8a XXX Corps: from Entry Area A, a path of <=5 hexes (any terrain,
@@ -1178,32 +1264,23 @@ func _road_nbs(state, hx: String) -> Array:
 ## 剧本自带的 XXX 补给起点：5.5–5.11 给的是具体格（A42.14 / C48.07 / E36.17 /
 ## 5.9 的 34.xx 沿路格），不是入场区 A。数据里写成 `supply.xxx_corps_sources`；
 ## 没有时退回入场区 A（5.4 口径）。
-func _xxx_seed_hexes(state) -> Array:
-	var out: Array = []
-	var supply = scenario.get("supply", {})
-	if not (supply is Dictionary):
-		return out
-	var sources = supply.get("xxx_corps_sources", [])
-	if sources is Array:
-		for hx in sources:
-			if state.hexes.has(str(hx)):
-				out.append(str(hx))
-	if not out.is_empty():
-		return out
+func _xxx_seed_hexes(hexes: Dictionary) -> Array:
+	var supply := _supply_config()
+	if supply.has("xxx_corps_sources"):
+		return (supply["xxx_corps_sources"] as Array).filter(func(hx): return hexes.has(hx))
 	var entry := str(supply.get("xxx_corps_entry", "A"))
-	for hx in (entry_areas.get(entry, {}) as Dictionary).get("hexes", []):
-		if state.hexes.has(str(hx)):
-			out.append(str(hx))
-	return out
+	var area: Dictionary = entry_areas.get(entry, {})
+	return (area.get("hexes", []) as Array).filter(func(hx): return hexes.has(hx))
 
 
-func _xxx_corps_map(state) -> Dictionary:
+func _xxx_corps_map(state, starts_override = null) -> Dictionary:
 	var cache = state.get("_supply_cache")
-	if cache is Dictionary and cache.has("ins_xxx"):
+	if starts_override == null and cache is Dictionary and cache.has("ins_xxx"):
 		return cache["ins_xxx"]
 	var max_offroad := int(scenario.get("supply", {}).get(
 		"xxx_corps_max_hexes_to_road", rules.xxx_corps_max_hexes_to_road())) \
 		if scenario.get("supply", {}) is Dictionary else rules.xxx_corps_max_hexes_to_road()
+	var within_play_area := scenario.get("playAreaSheets", {}) is Dictionary
 	var blocked := {}
 	var friendly := {}
 	for uid in state.unit_state:
@@ -1216,37 +1293,41 @@ func _xxx_corps_map(state) -> Dictionary:
 			blocked[uhx] = true
 	var ezoc: Dictionary = state.zoc_hexes("german")
 	var road_component := {}
+	var sources := {}
 	var queue: Array = []
-	for hx in _xxx_seed_hexes(state):
-		if not state.hexes.has(hx) or blocked.has(hx):
+	var starts: Array = _xxx_seed_hexes(state.hexes) if starts_override == null else starts_override
+	for hx in starts:
+		if not state.hexes.has(hx) or (within_play_area and not in_play_area(hx)) or blocked.has(hx) \
+				or (ezoc.has(hx) and not friendly.has(hx)):
 			continue
+		sources[hx] = true
 		# Seed the road network from A and from roads immediately adjacent to A.
 		if not _road_nbs(state, str(hx)).is_empty():
 			road_component[hx] = true
 			queue.append(hx)
 		else:
 			for nb in HexGridScript.neighbors(hx):
-				if state.hexes.has(nb) and not blocked.has(nb) \
+				if state.hexes.has(nb) and (not within_play_area or in_play_area(nb)) and not blocked.has(nb) \
+						and (not ezoc.has(nb) or friendly.has(nb)) \
+						and not _xxx_supply_edge_blocked(state, hx, nb) \
 						and not _road_nbs(state, str(nb)).is_empty():
 					road_component[nb] = true
 					queue.append(nb)
 	while not queue.is_empty():
 		var cur: String = queue.pop_front()
-		for nb in state.hexes[cur].get("road_nb", []):
-			if road_component.has(nb) or not state.hexes.has(nb):
+		for nb in _road_nbs(state, cur):
+			if road_component.has(nb) or not state.hexes.has(nb) or (within_play_area and not in_play_area(nb)):
 				continue
 			if blocked.has(nb):
 				continue
 			if ezoc.has(nb) and not friendly.has(nb):
-				continue
-			var edge: String = state.edge_kind(cur, nb)
-			if edge.contains("river") and not edge.contains("bridge"):
 				continue
 			if _xxx_supply_edge_blocked(state, cur, nb):
 				continue
 			road_component[nb] = true
 			queue.append(nb)
 	var out := road_component.duplicate()
+	out.merge(sources)
 	# Every road hex in the A-connected component is a legal railhead; a unit
 	# may trace up to five hexes through any terrain to one of them.
 	var frontier: Array = road_component.keys()
@@ -1255,14 +1336,11 @@ func _xxx_corps_map(state) -> Dictionary:
 		var nxt: Array = []
 		for cur in frontier:
 			for nb in HexGridScript.neighbors(cur):
-				if seen.has(nb) or not state.hexes.has(nb):
+				if seen.has(nb) or not state.hexes.has(nb) or (within_play_area and not in_play_area(nb)):
 					continue
 				if blocked.has(nb):
 					continue
 				if ezoc.has(nb) and not friendly.has(nb):
-					continue
-				var edge: String = state.edge_kind(cur, nb)
-				if edge.contains("river") and not edge.contains("bridge"):
 					continue
 				if _xxx_supply_edge_blocked(state, cur, nb):
 					continue
@@ -1270,7 +1348,7 @@ func _xxx_corps_map(state) -> Dictionary:
 				out[nb] = true
 				nxt.append(nb)
 		frontier = nxt
-	if cache is Dictionary:
+	if starts_override == null and cache is Dictionary:
 		cache["ins_xxx"] = out
 	return out
 
@@ -1448,22 +1526,21 @@ func move_block_reason(state, uid: String, hx: String) -> String:
 		return "超出本剧本战场范围"
 	if unit_bound_by_xxx_boundary(state, uid) and not hex_within_xxx_boundary(hx):
 		return "第 30 军不得越出 XXX Corps 边界"
+	var origin := str(state.unit_state.get(uid, {}).get("hex", ""))
+	if not move_step_allowed(state, uid, origin, hx):
+		return "配属装甲营须在本师空降单位 10 格内"
+	return ""
+
+
+func move_step_allowed(state, uid: String, from_hx: String, to_hx: String) -> bool:
 	var d: Dictionary = state.unit_def(uid)
 	if not (d.get("capabilities", []) as Array).has("assigned_to_us_airborne"):
-		return ""
+		return true
 	var div := str(d.get("division", ""))
 	if not state.released_divisions.has(div):
-		return ""
-	var nxt := _nearest_airborne_dist(state, div, hx)
-	if nxt >= 9999:
-		return ""  # 本师已无空降单位在图上，10 格拴绳无从谈起
-	if nxt <= 10:
-		return ""
-	var st: Dictionary = state.unit_state.get(uid, {})
-	var cur := _nearest_airborne_dist(state, div, str(st.get("hex", "")))
-	if nxt < cur:
-		return ""
-	return "配属装甲营须在本师空降单位 10 格内"
+		return true
+	var nxt := _nearest_airborne_dist(state, div, to_hx)
+	return nxt <= 10 or nxt >= 9999 or nxt < _nearest_airborne_dist(state, div, from_hx)
 
 
 ## 2.3：装甲营任一单位移动经过本师任一 DZ/LZ 格，即解放该营（全营 3 枚都解放）。
@@ -1672,74 +1749,8 @@ func _ammo_with_landed_unit(state, uid: String) -> void:
 ## lets a river be crossed at a bridge. It therefore starts false and can only
 ## turn true after the bridgehead is actually opened.
 func _xxx_trace_to(state, target: String, starts_override = null) -> bool:
-	var max_offroad := int(scenario.get("supply", {}).get(
-		"xxx_corps_max_hexes_to_road", rules.xxx_corps_max_hexes_to_road())) \
-		if scenario.get("supply", {}) is Dictionary else rules.xxx_corps_max_hexes_to_road()
-	var starts: Array = _xxx_seed_hexes(state) if starts_override == null else starts_override
-	if starts.is_empty() or not state.hexes.has(target):
-		return false
-	var blocked := {}
-	var friendly := {}
-	for uid in state.unit_state:
-		if not state.is_alive(uid):
-			continue
-		var uhx := str(state.unit_state[uid]["hex"])
-		if state.unit_side(uid) == "allied":
-			friendly[uhx] = true
-		else:
-			blocked[uhx] = true
-	var ezoc: Dictionary = state.zoc_hexes("german")
-	# 1.8a: first reach a road (at most max_offroad hexes), then follow the
-	# road network back to Entry Area A. The component below is the live road
-	# component; it is rebuilt here so VP is not fooled by a stale cache.
-	var road_component := {}
-	var queue: Array = []
-	for hx in starts:
-		if blocked.has(hx):
-			continue
-		if not _road_nbs(state, str(hx)).is_empty():
-			road_component[hx] = true
-			queue.append(hx)
-		else:
-			for nb in HexGridScript.neighbors(hx):
-				if state.hexes.has(nb) and not blocked.has(nb) \
-						and not _road_nbs(state, str(nb)).is_empty():
-					road_component[nb] = true
-					queue.append(nb)
-	while not queue.is_empty():
-		var cur: String = queue.pop_front()
-		for nb in _road_nbs(state, cur):
-			if road_component.has(nb) or not state.hexes.has(nb) or blocked.has(nb):
-				continue
-			if ezoc.has(nb) and not friendly.has(nb):
-				continue
-			var edge: String = state.edge_kind(cur, nb)
-			if edge.contains("river") and not edge.contains("bridge"):
-				continue
-			if _xxx_supply_edge_blocked(state, cur, nb):
-				continue
-			road_component[nb] = true
-			queue.append(nb)
-	# Then allow the unit's own off-road leg to the road.
-	var seen := road_component.duplicate()
-	var frontier: Array = road_component.keys()
-	for _depth in max_offroad:
-		var nxt: Array = []
-		for cur in frontier:
-			for nb in HexGridScript.neighbors(cur):
-				if seen.has(nb) or not state.hexes.has(nb) or blocked.has(nb):
-					continue
-				if ezoc.has(nb) and not friendly.has(nb):
-					continue
-				var edge: String = state.edge_kind(cur, nb)
-				if edge.contains("river") and not edge.contains("bridge"):
-					continue
-				if _xxx_supply_edge_blocked(state, cur, nb):
-					continue
-				seen[nb] = true
-				nxt.append(nb)
-		frontier = nxt
-	return seen.has(target)
+	var starts: Array = _xxx_seed_hexes(state.hexes) if starts_override == null else starts_override
+	return _xxx_corps_map(state, starts).has(target)
 
 
 ## Main 4.0 victory: Allies win only if the XXX Corps supply trace reaches
@@ -1881,7 +1892,7 @@ func _eval_objective(state, o: Dictionary) -> Dictionary:
 			return {"met": ok, "reason": "" if ok else "%s 到 %s 无 XXX 补给线" % [from_hx, to_hx]}
 		"supply_trace_per_turn":
 			# 5.11：第 3 回合起每回合结束时若 E36.17→C31.09 有 XXX 补给线，
-			# 记 1VP。逐回合的判定已经由 on_cleanup 写入 state.vp_ledger；
+			# 记 1VP。逐回合的判定已经由 on_player_turn_end 写入 state.vp_ledger；
 			# 这里只汇总，不能在结算时用当前补给状态倒推历史。
 			var ledger_key := "ins_supply:%s:" % str(o.get("id", ""))
 			var per_turn_vp := 0
@@ -1890,6 +1901,20 @@ func _eval_objective(state, o: Dictionary) -> Dictionary:
 					per_turn_vp += int(state.vp_ledger[k])
 			return {"met": per_turn_vp > 0, "vps": per_turn_vp,
 				"reason": "已累计 %d VP（逐回合记账）" % per_turn_vp}
+		"blocked_supply":
+			var hx := normalize_hex(str(o.get("to", "")), state.hexes)
+			var cut := not _xxx_corps_map(state).has(hx)
+			var reason := ("%s 补给已被切断" % hx) if cut else ("%s 仍可追溯补给" % hx)
+			return {"met": cut, "reason": reason}
+		"blocked_supply_streak":
+			var best := 0
+			var streak := 0
+			for turn_number in range(int(scenario.get("firstTurn", 1)), int(state.turn) + 1):
+				var key := "ins_blocked_supply:%s:%d" % [str(o.get("id", "")), turn_number]
+				streak = streak + 1 if bool(state.vp_ledger.get(key, false)) else 0
+				best = maxi(best, streak)
+			return {"met": best >= int(o.get("turns", 1)),
+				"reason": "最长连续阻断 %d 回合" % best}
 		"reinforcement_forfeit":
 			# 5.11：第 13 回合起每带来一组增援 forfeit 2VP。增援日志由内核
 			# 在 _record_placed 里累计，这里只按 side/turn 汇总。
@@ -2140,9 +2165,6 @@ func _scenario_victory_vp(state) -> Dictionary:
 		if not allied_win and not german_win:
 			var default_winner := str(scenario.get("victory", {}).get("defaultWinner", "")) \
 				if scenario.get("victory", {}) is Dictionary else ""
-			# 5.8 的 defaultWinner 是「Any other result is an Allied win」，不能
-			# 被两个未实现的 manual objective 永久压住；manual 只置 provisional，
-			# 由裁判/玩家在结算时覆盖。
 			if default_winner == "allied":
 				allied_win = true
 				german_win = false
@@ -2304,40 +2326,31 @@ func turn_track() -> Dictionary:
 	}
 
 
-## INS-1.7: the DG Removal phase removes DG; cleanup also clears as a fallback.
+## INS 1.7：友军在 DG Removal 清除混乱。
 func on_cleanup(state, side: String) -> void:
 	state.clear_dg(side)
-	_record_dynamic_victory(state, side)
 
 
-## 5.11 的逐回合补给 VP：必须在补给阶段之后的 DG Removal 结束时记一次，
-## 不能用结算时的当前补给状态倒推历史。记账落在 state.vp_ledger，随存档走。
-func _record_dynamic_victory(state, side: String) -> void:
-	if str(state.phase_key()) != "dgRemoval":
+## 5.8、5.11 的补给目标均在双方完成各自的玩家回合后记账。
+func on_player_turn_end(state, side: String) -> void:
+	if side == state.first_side:
 		return
 	for o in _scenario_objectives():
-		if not (o is Dictionary):
-			continue
-		if str(o.get("type", "")) != "supply_trace_per_turn":
-			continue
-		if str(o.get("side", "allied")) != side:
-			continue
-		var from_turn := int(o.get("fromTurn", 1))
-		if int(state.turn) < from_turn:
-			continue
-		var from_hx := str(o.get("from", ""))
-		var to_hx := str(o.get("to", ""))
-		if from_hx == "" or to_hx == "":
-			continue
-		from_hx = normalize_hex(from_hx, state.hexes)
-		to_hx = normalize_hex(to_hx, state.hexes)
-		var key := "ins_supply:%s:%d" % [str(o.get("id", "")), int(state.turn)]
-		if state.vp_ledger.has(key):
-			continue
-		var ok := _xxx_trace_to(state, to_hx, [from_hx])
-		state.vp_ledger[key] = int(o.get("vpsPerTurn", 1)) if ok else 0
-		_vp_cache.clear()
-		_vp_key = ""
+		var target := normalize_hex(str(o.get("to", "")), state.hexes)
+		var id := str(o.get("id", ""))
+		match str(o.get("type", "")):
+			"blocked_supply_streak":
+				var key := "ins_blocked_supply:%s:%d" % [id, int(state.turn)]
+				state.vp_ledger[key] = not _xxx_corps_map(state).has(target)
+				_vp_key = ""
+			"supply_trace_per_turn":
+				if int(state.turn) < int(o.get("fromTurn", 1)):
+					continue
+				var source := normalize_hex(str(o.get("from", "")), state.hexes)
+				var key := "ins_supply:%s:%d" % [id, int(state.turn)]
+				var supplied := _xxx_trace_to(state, target, [source])
+				state.vp_ledger[key] = int(o.get("vpsPerTurn", 1)) if supplied else 0
+				_vp_key = ""
 
 
 ## INS 2.1-2.4：空降 / DZ-LZ / 投送点流程。

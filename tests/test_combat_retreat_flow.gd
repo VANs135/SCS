@@ -104,15 +104,25 @@ func _run() -> void:
 	if not app.board.choice_hexes.is_empty():
 		pick = str(app.board.choice_hexes[0])
 		var focus := str(app._csel[0]) if app._csel.size() == 1 else ""
+		for hx in app.board.choice_hexes:
+			if not st.is_enemy_zoc(hx, st.unit_side(focus)):
+				pick = hx
+				break
 		check("clicking a ring hex is taken", app._on_choice_hex(pick), true)
 		var assigned := 0
-		for uid in app._cdests["def"]:
-			if str(app._cdests["def"][uid]) == pick:
+		for uid in app._cretreat_paths["def"]:
+			if app._cretreat_paths["def"][uid] == [pick]:
 				assigned += 1
 		check("only the focused unit takes the picked hex", assigned, 1)
-		check("the focused unit was the selected one", str(app._cdests["def"].keys()[0]), focus)
+		check("the focused unit was the selected one", str(app._cretreat_paths["def"].keys()[0]), focus)
 
 	app._choice_primary()
+	while app._cstage == "retloss":
+		var event: Dictionary = st.retreat_loss_pending[0]
+		for uid in event["ids"]:
+			for i in st.loss_capacity(uid):
+				app._retloss_add(uid)
+		app._choice_primary()
 	# 攻方这一侧没有战果，应当直接跳到执行。
 	check("attack side has nothing to do", app._csidx >= app._csides.size(), true)
 	check("retreat executed one step", int(d.get("def_steps_used", 0)), 1)
@@ -127,7 +137,8 @@ func _run() -> void:
 			check("retreat hex is farther from the target",
 				HexGrid.distance(now, target) > HexGrid.distance(str(def_hx_before[str(uid)]), target),
 				true)
-	check("the defender actually left the hex", moved > 0, true)
+	check("the defender entered the chosen hex before any EZOC loss",
+		moved > 0 or (pick != "" and st.control_of(pick) == st.unit_side(defenders[0])), true)
 	check("the target hex is empty after retreat", st.hex_units(target).is_empty(), true)
 
 	# Ar1：攻方退一格、不吃步损。

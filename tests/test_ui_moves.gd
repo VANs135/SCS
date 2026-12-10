@@ -164,25 +164,23 @@ func _run() -> void:
 			continue
 		if bool(st.unit_state[u].get("start_in_ezoc", false)):
 			continue
-		var ma: float = st.effective_ma(u)
 		var r: Dictionary = st.reachable(u)
+		var start := str(st.unit_state[u]["hex"])
+		var spent: float = float(st.unit_state[u]["mp_spent"])
 		for hx in r:
-			if str(hx) == str(st.unit_state[u]["hex"]):
+			if str(hx) == start:
 				continue
-			var remain: float = ma - float(r[hx])
-			for nb in HexGrid.neighbors(str(hx)):
-				if st.enemy_units_at(nb, "axis").is_empty():
-					continue
-				if not st.overrun_allowed_hx(nb):
-					continue
-				if st.terrain_mp_for(u, nb) > 2.0:
-					continue
-				if remain >= st.overrun_total_cost(u, nb):
-					ou = str(u)
-					oorigin = str(st.unit_state[u]["hex"])
-					odest = str(hx)
-					break
-			if odest != "":
+			st.unit_state[u]["hex"] = hx
+			st.unit_state[u]["mp_spent"] = spent + float(r[hx])
+			st.invalidate_zoc()
+			var has_target: bool = not st.overrun_targets_for(u).is_empty()
+			st.unit_state[u]["hex"] = start
+			st.unit_state[u]["mp_spent"] = spent
+			st.invalidate_zoc()
+			if has_target:
+				ou = str(u)
+				oorigin = start
+				odest = str(hx)
 				break
 		if odest != "":
 			break

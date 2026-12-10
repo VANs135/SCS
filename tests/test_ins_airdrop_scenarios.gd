@@ -116,7 +116,7 @@ func _run() -> void:
 		gs = load_scenario(sid)
 		check(sid + " 无空降数据", gs.dz_markers.size(), 0)
 		check(sid + " 空降阶段无活可干", gs.airdrop_has_work(), false)
-		if gs.first_side == "allied":
+		if gs.active_side == "allied":
 			gs.setup_active = false
 			gs.phase = gs.Phase.AIR_DROP
 			gs.begin_phase()

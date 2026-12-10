@@ -341,4 +341,48 @@ func _run() -> void:
 	print("FAILS ", fails)
 	if fails == 0:
 		print("ALL PASS")
-	quit()
+	_check_bridge_interruption()
+	quit(0 if fails == 0 else 1)
+
+
+func _check_bridge_interruption() -> void:
+	var g: GameState = _open("5.4")
+	g.phase = GameState.Phase.MOVEMENT
+	g.active_side = "allied"
+	g.unit_state.clear()
+	g.bridge_queue.clear()
+	var marker: Dictionary = g.bridge_by_id("D1.32")
+	g.bridges = [marker]
+	var uid := _spawn(g, "D.1.33", "INS-0622")
+	g.invalidate_zoc()
+	var field := g.walk_field(uid)
+	var beyond := g.path_from(field, "D.3.33")
+	check("3.2 路径不能通过未决的 D.2.33",
+		beyond.slice(1, -1).has("D.2.33"), false)
+	check("3.2 盟军可以进入桥端", g.move_unit(uid, "D.2.33"), true)
+	check("3.2 进入桥端立即要求德军决定", g.bridge_pending().get("id"), "D1.32")
+	check("3.2 决定前不能继续移动", g.move_unit(uid, "D.3.33"), false)
+	g.resolve_bridge_decision("D1.32", false)
+	check("3.2 不爆桥后可以继续移动", g.move_unit(uid, "D.3.33"), true)
+
+	marker["status"] = "prepared"
+	g.phase = GameState.Phase.COMBAT
+	_spawn(g, "D.1.34", uid)
+	g.unit_defs[uid]["exploit"] = true
+	g.invalidate_zoc()
+	g.advance_after_combat("D.1.33", [uid], 3, false, {uid: ["D.2.33", "D.3.33"]})
+	check("3.2 多格推进在第二步桥端暂停", g.unit_state[uid]["hex"], "D.2.33")
+	check("3.2 第二步同样要求爆桥决定", g.bridge_pending().get("id"), "D1.32")
+	g.resolve_bridge_decision("D1.32", false)
+	check("3.2 不爆桥后继续已选的第三步", g.unit_state[uid]["hex"], "D.3.33")
+
+	marker["status"] = "prepared"
+	marker["roll"] = [1, 6]
+	_spawn(g, "D.1.33", uid)
+	g.invalidate_zoc()
+	check("3.2 爆破前确有一条跨桥推进路线", g._advance_ok(uid, "D.2.33", "D.1.32"), true)
+	g.advance_after_combat("D.2.33", [uid], 2, false, {uid: ["D.1.32"]})
+	check("3.2 跨桥推进前在近岸暂停", g.unit_state[uid]["hex"], "D.2.33")
+	var blast := g.resolve_bridge_decision("D1.32", true)
+	check("3.2 测试桥成功炸毁", bool(blast.get("destroyed", false)), true)
+	check("3.2 炸毁后不能执行已经选好的跨桥步骤", g.unit_state[uid]["hex"], "D.2.33")

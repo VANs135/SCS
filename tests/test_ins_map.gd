@@ -428,6 +428,10 @@ func _run() -> void:
 
 	# APP9 注 (b)：Woods 的 -1 只给炮兵弹幕，空袭不扣；村/城的正修正照用。
 	check("woods penalise artillery barrages", st.terrain_barrage_mod("A.52.13"), -1)
+	check("1.3a neutral terrain does not override woods",
+		st.profile.hex_barrage_mod(["Clear", "Woods", "Railroad"], st.tec), -1)
+	check("1.3a village takes precedence over woods",
+		st.profile.hex_barrage_mod(["Woods", "Village or Fort"], st.tec), 1)
 	check("air strikes ignore the woods -1",
 		int(st.profile.air_strike_barrage_mod("A.52.13", -1)), 0)
 	check("air strikes keep the city +2",

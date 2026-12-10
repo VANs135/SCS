@@ -1240,10 +1240,41 @@
         "text": "Trace from north of playing area"
       }
     ],
+    "airborne_uses_xxx_sources": true,
     "xxx_corps_sources": [
-      "E_Bot.1.14"
+      "A.17.2",
+      "A.17.3",
+      "A.17.4",
+      "A.17.5",
+      "A.17.6",
+      "A.17.7",
+      "A.17.8",
+      "A.17.9",
+      "A.17.10",
+      "B.17.30",
+      "B.17.31",
+      "B.17.32",
+      "B.17.33",
+      "B.17.34",
+      "B.17.35"
     ],
-    "note": "口径：全剧本 30 军补给源统一 E1.14（E_Bot.1.14）；剧本原文只作展示。"
+    "german_sources": [
+      "A.36.1",
+      "A.36.2",
+      "A.36.3",
+      "A.36.4",
+      "A.36.5",
+      "A.36.6",
+      "A.36.7",
+      "A.36.8",
+      "A.36.9",
+      "A.36.10",
+      "B.36.30",
+      "B.36.31",
+      "B.36.32",
+      "B.36.33",
+      "B.36.34"
+    ]
   },
   "offMapArtillery": [
     "The “off map” artillery can fire anywhere in the play area, but needs normal spotting."

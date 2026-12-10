@@ -201,19 +201,24 @@ func flip_back_bridge(index: int, bank: String) -> bool:
 ## 3.2 的触发：盟军以常规移动 / 扩张移动 / 战后推进进入桥端格的那一刻，
 ## 德军必须决定爆不爆。撤退与陆路行军不触发（本函数只被这三条路径调用）。
 ## 战后推进发生在 COMBAT 阶段，所以这里要放行 COMBAT，不能只认移动/扩张。
-func _bridge_note_enter(uid: String, hx: String) -> void:
-	if g.bridges.is_empty():
-		return
-	if g.unit_side(uid) != "allied":
-		return
+func prepared_ends_for(side: String) -> Dictionary:
+	var ends := {}
+	if side != "allied":
+		return ends
 	if g.phase != GameState.Phase.MOVEMENT and g.phase != GameState.Phase.EXPLOITATION \
 			and g.phase != GameState.Phase.COMBAT:
-		return
+		return ends
 	for b in g.bridges:
-		if str(b.get("status", "")) != "prepared":
-			continue
-		if not bridge_ends(b).has(hx):
-			continue
+		if str(b.get("status", "")) == "prepared":
+			for hx in bridge_ends(b):
+				if not ends.has(hx):
+					ends[hx] = []
+				ends[hx].append(b)
+	return ends
+
+
+func _bridge_note_enter(uid: String, hx: String) -> void:
+	for b in prepared_ends_for(g.unit_side(uid)).get(hx, []):
 		var id = str(b["id"])
 		if not g.bridge_queue.has(id):
 			g.bridge_queue.append(id)
@@ -268,12 +273,12 @@ func resolve_bridge_decision(id: String, blow: bool) -> Dictionary:
 	var b = bridge_by_id(id)
 	if b.is_empty() or str(b.get("status", "")) != "prepared":
 		return {"ok": false, "reason": "no_bridge"}
-	g.bridge_queue.erase(id)
 	g.push_undo("爆桥 %s" % str(b["name"]))
+	g.bridge_queue.erase(id)
 	if not blow:
 		b["status"] = "gone"
 		g._log("3.2：德军不爆破 %s（%s），标记移除，此后再不能爆。" % [b["name"], b["hex"]])
-		g.state_revision += 1
+		g.invalidate_zoc()
 		return {"ok": true, "decision": "hold", "destroyed": false, "roll": 0, "bridge": b}
 	var roll = g.roll_d6()
 	var rng_arr: Array = b.get("roll", [4, 6])
@@ -283,12 +288,12 @@ func resolve_bridge_decision(id: String, blow: bool) -> Dictionary:
 	if not hit:
 		b["status"] = "gone"
 		g._log("3.2：德军爆破 %s，掷 %d 不在 %d-%d 内，桥存留，标记移除。" % [b["name"], roll, lo, hi])
-		g.state_revision += 1
+		g.invalidate_zoc()
 		return {"ok": true, "decision": "blow", "destroyed": false, "roll": roll, "bridge": b}
 	b["status"] = "blown"
 	g._log("3.2：德军爆破 %s，掷 %d 在 %d-%d 内，桥被炸毁。" % [b["name"], roll, lo, hi])
 	_resolve_blown_bridge(b)
-	g.state_revision += 1
+	g.invalidate_zoc()
 	return {"ok": true, "decision": "blow", "destroyed": true, "roll": roll, "bridge": b}
 
 

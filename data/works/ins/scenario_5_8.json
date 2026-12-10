@@ -11,7 +11,8 @@
   "firstTurn": 10,
   "lastTurn": 17,
   "weather": "clear",
-  "initiative": "german",
+  "initiative": "allied",
+  "initialActiveSide": "german",
   "airStrikes": {
     "allied": 0,
     "german": 0
@@ -1204,18 +1205,19 @@
       {
         "id": "marginal",
         "side": "german",
-        "type": "manual",
+        "type": "blocked_supply",
         "win": true,
         "label": "阻断 Uden 补给（剧本结束时）",
-        "reason": "“阻断 Uden per normal trace supply”需要德军侧阻断判定，内核未建"
+        "to": "C.31.9"
       },
       {
         "id": "minor",
         "side": "german",
-        "type": "manual",
+        "type": "blocked_supply_streak",
         "win": true,
         "label": "连续 4 回合阻断 Uden 补给",
-        "reason": "需要逐回合记录补给阻断状态，内核未建"
+        "to": "C.31.9",
+        "turns": 4
       }
     ]
   },
@@ -1235,10 +1237,10 @@
         "text": "Trace from Entry Hex C or D or C18.01 or C22.01"
       }
     ],
-    "xxx_corps_sources": [
-      "E_Bot.1.14"
-    ],
-    "note": "口径：全剧本 30 军补给源统一 E1.14（E_Bot.1.14）；剧本原文只作展示。"
+    "allied_uses_xxx_trace": true,
+    "xxx_corps_sources": ["C.1.13"],
+    "german_entry_areas": ["C", "D"],
+    "german_sources": ["C.18.1", "C.22.1"]
   },
   "offMapArtillery": [],
   "artilleryPoints": {

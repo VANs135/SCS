@@ -25,6 +25,7 @@ var _tried := {}
 ## 有棋盘时由外壳播算子移动动画：AI 只交出这一步的起落，执行完再继续。
 var defer_moves := false
 var pending_move: Dictionary = {}
+var pending_combat: Dictionary = {}
 
 
 func setup(p_state: GameState, p_side: String) -> void:
@@ -43,6 +44,7 @@ func begin_half_turn() -> void:
 	_queue_phase = -1
 	_tried.clear()
 	pending_move = {}
+	pending_combat = {}
 
 
 ## One atomic decision. "acted" means the caller should refresh and call again;
@@ -50,6 +52,11 @@ func begin_half_turn() -> void:
 func step() -> Dictionary:
 	if state == null or state.game_over or state.active_side != side:
 		return {"acted": false}
+	if not defer_moves:
+		var bridge := state.bridge_pending()
+		if not bridge.is_empty():
+			var result := state.resolve_bridge_decision(str(bridge["id"]), true)
+			return {"acted": bool(result.get("ok", false))}
 	var ph := state.phase
 	if ph == GameState.Phase.PRE_BARRAGE or ph == GameState.Phase.BARRAGE:
 		if _step_air():
@@ -267,8 +274,11 @@ func _step_combat() -> bool:
 	if best == "":
 		return false
 	_tried["combat:" + best] = true
-	var d: Dictionary = state.resolve_combat(best, best_ids)
+	var d: Dictionary = state.roll_combat(best, best_ids) if defer_moves \
+		else state.resolve_combat(best, best_ids)
 	if bool(d.get("ok", false)):
+		if defer_moves:
+			pending_combat = d
 		counts["combat"] += 1
 		log_lines.append("战斗 %s %s" % [best, str(d.get("result", ""))])
 		return true
@@ -291,8 +301,10 @@ func _step_overrun() -> bool:
 			if p.is_empty() or int(p.get("column", -1)) + int(p.get("shift", 0)) < 4:
 				continue
 			_tried[key] = true
-			var d: Dictionary = state.resolve_overrun(u, h)
+			var d: Dictionary = state.resolve_overrun(u, h, defer_moves)
 			if bool(d.get("ok", false)):
+				if defer_moves:
+					pending_combat = d
 				counts["overrun"] += 1
 				log_lines.append("突击 %s" % h)
 				return true
