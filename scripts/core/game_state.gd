@@ -4256,8 +4256,7 @@ func is_entry_hex(hx: String) -> bool:
 	return entry_hex_set.has(hx)
 
 
-## 指定字母入场区（INS 印图 A–L）是否包含该格。入场单位窗口只给 A 入口用，
-## B–L 的德军入口仍按普通堆叠窗口选。
+## 指定字母入场区（INS 印图 A–L）是否包含该格。
 func entry_area_has_hex(area_id: String, hx: String) -> bool:
 	var area: Dictionary = entry_areas.get(area_id, {})
 	return (area.get("hexes", []) as Array).has(hx)

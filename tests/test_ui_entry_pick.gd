@@ -1,7 +1,8 @@
 extends SceneTree
 
-## 入场区道路行军：点入场区堆叠时开“入场单位窗口”，默认不选；
-## 一次只选一枚，不把整批当普通堆叠一起走。
+## 字母入场区道路行军：点入场区堆叠时开“入场单位窗口”，默认不选；
+## 玩家可以单选或多选，入场是挑单位，不是普通堆叠的全选后逐个去掉。
+## 地图上的普通堆叠窗保持原样。
 
 var fails := 0
 
@@ -62,14 +63,17 @@ func _run() -> void:
 			app.state._walk_field(uid).size() > 0, true)
 
 	app._on_panel_unit(ids[0])
-	check("picking one entry unit selects only it", app.selected_units, [ids[0]])
+	check("picking one entry unit selects it", app.selected_units, [ids[0]])
 	check("picked entry unit becomes primary", app.selected_unit, ids[0])
 	app._on_panel_unit(ids[1])
-	check("picking another entry unit replaces the pick", app.selected_units, [ids[1]])
+	check("picking a second entry unit adds it", app.selected_units, [ids[0], ids[1]])
+	check("last picked entry unit is primary", app.selected_unit, ids[1])
+	app._on_panel_unit(ids[0])
+	check("clicking a picked unit removes only it", app.selected_units, [ids[1]])
 	app._on_panel_unit(ids[1])
-	check("clicking the picked unit clears it again", app.selected_units.size(), 0)
+	check("clicking the last picked unit clears the window", app.selected_units.size(), 0)
 
-	# 只有 A 入口是入场单位窗口；德军 B–L 入口仍按普通堆叠选中。
+	# C 是德军字母入口，同样开入场单位窗口；不再按普通堆叠全选。
 	var gids: Array = []
 	for uid in app.state.unit_state:
 		if app.state.unit_side(str(uid)) != "german" or not app.state.is_alive(str(uid)):
@@ -77,7 +81,7 @@ func _run() -> void:
 		gids.append(str(uid))
 		if gids.size() >= 2:
 			break
-	check("C is a German entry area", app.state.entry_area_has_hex("C", "C.10.35"), true)
+	check("C is a German entry area", app.state.is_entry_hex("C.10.35"), true)
 	if gids.size() >= 2:
 		for uid in gids:
 			app.state.unit_state[uid]["hex"] = "C.10.35"
@@ -88,12 +92,14 @@ func _run() -> void:
 			app.state.unit_state[uid]["oos"] = false
 		app.state.active_side = "german"
 		app._select_hex("C.10.35", false)
-		check("non-A entry stays a normal stack window", app.entry_pick_open, false)
-		check("non-A entry selects the whole stack",
-			app.selected_units.has(gids[0]) and app.selected_units.has(gids[1]), true)
-		check("non-A entry panel is not entry mode", app.panel.entry_mode, false)
-		# 德军入口仍能道路行军入场，但 1.12a 要求逐枚离开：先确认整堆走被拦，
-		# 再在普通堆叠窗里只留一枚，验证它能正常起步。
+		check("German entry also opens the entry window", app.entry_pick_open, true)
+		check("German entry starts with none selected", app.selected_units.size(), 0)
+		check("German entry panel is entry mode", app.panel.entry_mode, true)
+		check("German entry lists the whole batch", app.stack_all.size() >= 2, true)
+		app._on_panel_unit(gids[0])
+		app._on_panel_unit(gids[1])
+		check("German entry supports multi-select", app.selected_units.size(), 2)
+		check("German entry keeps the last pick primary", app.selected_unit, gids[1])
 		var fields: Dictionary = {}
 		var gdest := ""
 		for uid in gids:
@@ -111,13 +117,37 @@ func _run() -> void:
 		}
 		check("German entry stack cannot road march as a stack",
 			app.state.move_stack(gids, gdest, dists), false)
-		app._on_panel_unit(gids[1])
-		check("dropping one leaves a single entry unit", app.selected_units.size(), 1)
 		if gdest != "":
-			check("German entry unit can road march",
-				app.state.move_unit(gids[0], gdest, fields[gids[0]], app.state._walk_field(gids[0])), true)
-			check("German entry unit is marked road-marched",
-				bool(app.state.unit_state[gids[0]]["road_marched"]), true)
+			await app._walk_to(gdest, true)
+			check("entry queue moves only the primary unit",
+				str(app.state.unit_state[gids[1]]["hex"]), gdest)
+			check("entry queue leaves the other unit in the entry area",
+				str(app.state.unit_state[gids[0]]["hex"]), "C.10.35")
+			check("entry queue keeps the remaining unit selected",
+				app.selected_units, [gids[0]])
+			check("entry queue keeps the entry window open", app.entry_pick_open, true)
+			check("entry queue flags the moved unit as road-marched",
+				bool(app.state.unit_state[gids[1]]["road_marched"]), true)
+
+	# 地图上的普通堆叠仍全选，不因入场窗改动而变化。
+	app.state.active_side = "german"
+	app.state.phase = GameState.Phase.ROAD_MARCH
+	var map_stack := ""
+	for uid in app.state.unit_state:
+		if app.state.unit_side(str(uid)) != "german" or not app.state.is_alive(str(uid)):
+			continue
+		var hx := str(app.state.unit_state[uid]["hex"])
+		if not app.state.is_entry_hex(hx) and app.state.hex_units_side(hx, "german").size() >= 2:
+			map_stack = hx
+			break
+	check("a normal German map stack exists", map_stack != "", true)
+	if map_stack != "":
+		app._select_hex(map_stack, false)
+		check("normal map stack does not open the entry window", app.entry_pick_open, false)
+		check("normal map stack still selects the whole stack",
+			app.selected_units.size(), app.state.hex_units_side(map_stack, "german").size())
+		check("normal map stack panel is not entry mode", app.panel.entry_mode, false)
+
 	app.state.phase = GameState.Phase.COMBAT
 	app._refresh()
 	check("entry window closes when road march ends", app.entry_pick_open, false)
