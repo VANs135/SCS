@@ -4452,6 +4452,11 @@ func _walk_to(hx: String, stop_after: bool, keep_selected := true) -> void:
 	var ids := _selected_ids()
 	if ids.is_empty():
 		return
+	# 1.12a：道路行军不能整堆执行。B–L 德军入口仍是普通堆叠窗，点地图前要
+	# 在堆叠栏里只留一枚；这里挡一下，避免整堆按普通移动把 MP 花掉。
+	if state.phase == GameState.Phase.ROAD_MARCH and ids.size() > 1:
+		_note("道路行军逐枚", "道路行军不能整堆走：在左侧堆叠窗里只留一枚，再点道路格。")
+		return
 	# 范围是按 selected_unit 铺的，行进也以它为准；堆叠里别的算子 MA 不同，
 	# 拿别人的场判可达会假失败（点了没反应）。
 	var lead := selected_unit if ids.has(selected_unit) else str(ids[0])

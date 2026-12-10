@@ -3473,6 +3473,11 @@ func reachable_stack(ids: Array) -> Dictionary:
 func move_stack(ids: Array, to_hx: String, dists: Dictionary = {}) -> bool:
 	if ids.is_empty():
 		return false
+	# INS 1.12a：道路行军“不能以堆叠执行，也不能以堆叠结束”，入场区豁免只允许
+	# 逐枚离开。整堆走只能走普通移动，不能借道路行军实现。
+	if phase == Phase.ROAD_MARCH:
+		notice = "道路行军必须逐枚离开，不能整堆移动"
+		return false
 	var origin := str(unit_state.get(str(ids[0]), {}).get("hex", ""))
 	if origin == "" or origin == to_hx:
 		return false

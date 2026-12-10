@@ -92,6 +92,32 @@ func _run() -> void:
 		check("non-A entry selects the whole stack",
 			app.selected_units.has(gids[0]) and app.selected_units.has(gids[1]), true)
 		check("non-A entry panel is not entry mode", app.panel.entry_mode, false)
+		# 德军入口仍能道路行军入场，但 1.12a 要求逐枚离开：先确认整堆走被拦，
+		# 再在普通堆叠窗里只留一枚，验证它能正常起步。
+		var fields: Dictionary = {}
+		var gdest := ""
+		for uid in gids:
+			var f: Dictionary = app.state._walk_field(str(uid))
+			fields[str(uid)] = f.get("dist", {})
+			if gdest == "":
+				for hx in (f.get("dist", {}) as Dictionary):
+					if str(hx) != "C.10.35":
+						gdest = str(hx)
+						break
+		check("German entry units have a road-march field", gdest != "", true)
+		var dists := {
+			gids[0]: fields[gids[0]],
+			gids[1]: fields[gids[1]],
+		}
+		check("German entry stack cannot road march as a stack",
+			app.state.move_stack(gids, gdest, dists), false)
+		app._on_panel_unit(gids[1])
+		check("dropping one leaves a single entry unit", app.selected_units.size(), 1)
+		if gdest != "":
+			check("German entry unit can road march",
+				app.state.move_unit(gids[0], gdest, fields[gids[0]], app.state._walk_field(gids[0])), true)
+			check("German entry unit is marked road-marched",
+				bool(app.state.unit_state[gids[0]]["road_marched"]), true)
 	app.state.phase = GameState.Phase.COMBAT
 	app._refresh()
 	check("entry window closes when road march ends", app.entry_pick_open, false)
