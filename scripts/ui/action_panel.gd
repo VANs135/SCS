@@ -28,6 +28,9 @@ var selected_units: Array = []
 var active_units: Array = []
 var selected_unit := ""
 var stack_expanded := false
+## 入场区不是普通堆叠：标题写“入场单位”，active_units 可为空，让玩家
+## 先看到整批、默认不勾选，自己挑一枚道路行军。
+var entry_mode := false
 var barrage_target := ""
 var barrage_candidates: Array = []
 var barrage_picked: Array = []
@@ -435,6 +438,9 @@ func _rebuild() -> void:
 		_stack_split_rows()
 		reset_size()
 		return
+	elif entry_mode:
+		_header("入场单位", "ENTRY · %s · %s" % [selected_hex, side_name])
+		_count_row("战力 %.0f" % _stack_power(), "已选 %d" % maxi(0, active_units.size()))
 	elif state != null and state.setup_active:
 		_header("初设堆叠", "SETUP STACK · %s · %s" % [selected_hex, side_name])
 		_count_row("战力 %.0f" % _stack_power(), "%d 单位" % selected_units.size())
@@ -536,10 +542,11 @@ func _target_label() -> String:
 
 
 func set_context(hx: String, units: Array, primary: String, expanded: bool, groups := 1,
-		active: Array = []) -> void:
+		active: Array = [], entry_window: bool = false) -> void:
 	selected_hex = hx
 	selected_units = units.duplicate()
-	active_units = active.duplicate() if not active.is_empty() else selected_units.duplicate()
+	entry_mode = entry_window
+	active_units = active.duplicate() if (not active.is_empty() or entry_mode) else selected_units.duplicate()
 	selected_unit = primary
 	stack_expanded = expanded
 	stack_groups = maxi(1, groups)

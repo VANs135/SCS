@@ -83,6 +83,8 @@ var _unit_bucket := {}
 var overlay_zoc: Dictionary = {}
 var overlay_zoc_alt: Dictionary = {}
 var overlay_supply: Dictionary = {}
+## INS 1.12a(d): enemy 3-hex road-march exclusion, shown only while air-dropping.
+var airdrop_warn: Dictionary = {}
 var show_vp: bool = true
 
 var zoom: float = 3.2
@@ -811,6 +813,11 @@ func _draw() -> void:
 		if not view_rect.has_point(csu):
 			continue
 		draw_colored_polygon(HexGrid.hex_corners(csu, r * 0.97), overlay_supply[hx])
+
+	# 空降阶段：德军 3 格警戒圈（1.12a(d) 道路行军起点限制）。只提示落点
+	# 后续会受什么影响，不把该格判成不可空投。
+	if not airdrop_warn.is_empty():
+		_draw_wash(airdrop_warn, 0.94, view_rect, false)
 
 	# Initial setup: the selected group's legal `w/i N` hexes. This is a live
 	# choice set, so it sits above the terrain overlays and below the counters.

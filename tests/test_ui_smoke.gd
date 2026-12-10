@@ -278,16 +278,20 @@ func _run() -> void:
 	# 控制区是算出来的：DG 的单位不再投送控制区，撤掉 DG 又回来。
 	var axis_before: int = app.state.zoc_hexes("axis").size()
 	var axis_dged: Array = []
+	var axis_dg_before: Dictionary = {}
 	for uid in app.state.unit_state:
 		if app.state.unit_side(str(uid)) == "axis" and app.state.is_alive(str(uid)):
+			axis_dg_before[uid] = bool(app.state.unit_state[uid].get("dg", false))
 			app.state.unit_state[uid]["dg"] = true
 			axis_dged.append(uid)
 	app._refresh()
 	var axis_after: int = app.state.zoc_hexes("axis").size()
 	check("DG strips the axis control area", axis_after < axis_before, true)
 	check("DG redraws the axis layer", app.board.overlay_zoc.size() < axis_before, true)
+	# 前面的炮击/空袭可能已经给某单位挂过 DG；这里恢复原值，不能一律清零，
+	# 否则会把既有 DG 也“治好”，控制区比 axis_before 多一格。
 	for uid in axis_dged:
-		app.state.unit_state[uid]["dg"] = false
+		app.state.unit_state[uid]["dg"] = bool(axis_dg_before.get(uid, false))
 	app._refresh()
 	check("clearing DG gives the control area back",
 		app.state.zoc_hexes("axis").size(), axis_before)

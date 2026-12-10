@@ -3268,6 +3268,40 @@ func road_march_blockers(uid: String) -> Array:
 	return out
 
 
+## 1.12a(d): hexes from which this side's unit would start too close to an
+## enemy to road march. Used by the air-drop overlay so a landed unit's later
+## road-march restriction is visible before it is placed. Terrain is ignored.
+func enemy_road_march_warning_hexes(side: String, radius: int) -> Dictionary:
+	var out: Dictionary = {}
+	if radius <= 0:
+		return out
+	for other in unit_state:
+		if not is_alive(other) or unit_side(other) == side:
+			continue
+		var origin := str(unit_state[other].get("hex", ""))
+		if origin == "" or not hexes.has(origin):
+			continue
+		var frontier: Array = [[origin, 0]]
+		out[origin] = true
+		var seen: Dictionary = {origin: true}
+		var i := 0
+		while i < frontier.size():
+			var cur: Array = frontier[i]
+			i += 1
+			var d := int(cur[1])
+			if d >= radius:
+				continue
+			for nb in _nb_list.get(str(cur[0]), []):
+				if not hexes.has(nb) or seen.has(nb):
+					continue
+				if not bool(hexes[nb].get("on_map", true)):
+					continue
+				seen[nb] = true
+				out[nb] = true
+				frontier.append([str(nb), d + 1])
+	return out
+
+
 func _in_entry_area(side: String, hx: String) -> bool:
 	for letter in entry_areas:
 		var area: Dictionary = entry_areas.get(letter, {})

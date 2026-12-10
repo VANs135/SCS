@@ -1,5 +1,7 @@
 extends SceneTree
 
+const HexGridScript = preload("res://scripts/core/hexgrid.gd")
+
 ## INS 1.12 道路行军：任意距离、只沿道路/土路、不进敌相邻格、起点不许堆叠、
 ## 不花 MA 且不占用随后的常规移动；DG 清理要有一次性提示。
 
@@ -95,6 +97,30 @@ func _run() -> void:
 	if enemy_bad > 0:
 		enemy_blocked = false
 	check("road march never enters enemy ZOC", enemy_blocked, true)
+
+	# 空降阶段警戒圈：以敌军格为中心，半径 3 含原点与 3 格，4 格不含。
+	var enemy_hx := ""
+	for uid in s.unit_state:
+		if s.unit_side(uid) != "allied" and s.is_alive(uid):
+			enemy_hx = str(s.unit_state[uid]["hex"])
+			break
+	var warn := s.enemy_road_march_warning_hexes("allied", 3)
+	check("warning zone includes enemy hex", warn.has(enemy_hx), true)
+	var far_hx := ""
+	for hx in s.hexes:
+		if HexGridScript.distance(str(hx), enemy_hx) != 4:
+			continue
+		var clear := true
+		for other in s.unit_state:
+			if s.unit_side(other) == "allied" or not s.is_alive(other):
+				continue
+			if HexGridScript.distance(str(hx), str(s.unit_state[other]["hex"])) <= 3:
+				clear = false
+				break
+		if clear:
+			far_hx = str(hx)
+			break
+	check("warning zone stops outside 3 hexes", warn.has(far_hx), false)
 
 	# DG 清理给一次性提示
 	var dg_unit := ""

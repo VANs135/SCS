@@ -272,6 +272,9 @@ var selected_units: Array = []
 var stack_all: Array = []
 var selected_unit := ""
 var stack_expanded := false
+## 道路行军时点入场区堆叠：这里不是普通堆叠，左侧按“入场单位窗口”列全堆，
+## 默认一个都不选，玩家挑一枚再点道路格，避免整堆一起走。
+var entry_pick_open := false
 ## During setup, double-clicking an anchor stack opens its counters. `true`
 ## means the floating stack panel is showing the setup stack at `selected_hex`.
 var setup_stack_open := false
@@ -1174,6 +1177,10 @@ func _refresh_air_window() -> void:
 	var pt := state.airdrop_points_text()
 	air_points_label.text = ("%s　" % pt if pt != "" else "") + (
 		"点算子 → 点其落点" if not state.air_no_points else "点算子 → 点指定落点")
+	if state.profile != null:
+		var warn_n := int(state.profile.road_march_enemy_distance())
+		if warn_n > 0:
+			air_points_label.text += "\n红晕 = 德军 %d 格警戒：落此本回合不能道路行军" % warn_n
 	var divs := _air_groups()
 	if divs.is_empty():
 		return
@@ -3739,13 +3746,22 @@ func _select_hex(hx: String, expand: bool, only_ids: Array = []) -> void:
 			keep[str(uid)] = true
 		shown = shown.filter(func(uid): return keep.has(str(uid)))
 	selected_hex = hx
-	selected_units = shown.duplicate()
+	# 入场区不是普通堆叠：道路行军时先列全堆，默认一个不选，让玩家逐枚
+	# 挑出来走。整堆一起选中会挡住“场外单位一枚枚道路行军入场”的规则。
+	entry_pick_open = state != null and state.phase == GameState.Phase.ROAD_MARCH \
+		and state.is_entry_hex(hx) and shown.size() > 1 and only_ids.is_empty()
+	if entry_pick_open:
+		selected_units = []
+		selected_unit = ""
+		stack_expanded = true
+	else:
+		selected_units = shown.duplicate()
+		var preferred := selected_unit if shown.has(selected_unit) else ""
+		if preferred == "" and not only_ids.is_empty() and shown.has(str(only_ids[0])):
+			preferred = str(only_ids[0])
+		selected_unit = _primary_unit(selected_units, preferred)
+		stack_expanded = expand and selected_units.size() > 1
 	stack_all = shown.duplicate()
-	var preferred := selected_unit if shown.has(selected_unit) else ""
-	if preferred == "" and not only_ids.is_empty() and shown.has(str(only_ids[0])):
-		preferred = str(only_ids[0])
-	selected_unit = _primary_unit(selected_units, preferred)
-	stack_expanded = expand and selected_units.size() > 1
 	board.selected_hex = hx
 	board.selected_hexes.clear()
 	board.selected_units = selected_units.duplicate()
@@ -3834,6 +3850,26 @@ func _on_panel_unit(uid: String) -> void:
 			if guns.size() > _barrage_pick_cap():
 				barrage_picked.erase(guns[0])
 		_refresh()
+		return
+	# 入场区窗口：默认一个都不选；点一枚就只选它，再点一次收回，
+	# 这样每次只提交一枚道路行军，不把整批当普通堆叠一起走。
+	if entry_pick_open:
+		if not stack_all.has(uid):
+			return
+		if selected_units.has(uid):
+			selected_units.erase(uid)
+			if selected_unit == uid:
+				selected_unit = ""
+		else:
+			# 入场区一次只让一枚上路；点另一枚就换选中，不叠成整堆。
+			selected_units = [uid]
+			selected_unit = uid
+		stack_expanded = true
+		board.selected_units = selected_units.duplicate()
+		board.selected_unit = selected_unit
+		board.queue_redraw()
+		_refresh()
+		_update_action_context()
 		return
 	# 战斗阶段点面板只换“看哪一枚”：堆叠全员都参战，增减在指派窗里做。
 	var all: Array = stack_all if not stack_all.is_empty() else selected_units.duplicate()
@@ -5259,6 +5295,9 @@ func _ensure_phase_view() -> void:
 func _refresh() -> void:
 	if state == null:
 		return
+	# 入场窗口只属于道路行军；阶段一结束就收掉，避免下一阶段还挂着“入场单位”。
+	if state.phase != GameState.Phase.ROAD_MARCH:
+		entry_pick_open = false
 	# Every repaint is a fresh read of who still projects control: a barrage that
 	# DG'd a stack, a loss, a move or a supply check all land here first. Only the
 	# ZOC cache is dropped here; bumping the state revision on every repaint would
@@ -5316,6 +5355,7 @@ func _refresh() -> void:
 	board.overlay_zoc = {} if state.setup_active else _zoc_overlay()
 	board.overlay_zoc_alt = {} if state.setup_active else _zoc_overlay_alt()
 	board.overlay_supply = {} if state.setup_active else _supply_overlay()
+	board.airdrop_warn = _airdrop_warn_overlay()
 	board.setup_hexes = _setup_candidate_overlay() if state.setup_active else {}
 	board.setup_units = _setup_unit_highlight() if state.setup_active else {}
 	# DZ/LZ 标记与空降落点高亮（INS 2.1）。
@@ -5406,7 +5446,8 @@ func _refresh() -> void:
 		panel.visible = true
 		panel.position = Vector2(10, 52)
 		panel.set_context(selected_hex, stack_all, selected_unit, stack_expanded,
-			selected_stacks.size() if selected_stacks.size() > 1 else 1, selected_units)
+			selected_stacks.size() if selected_stacks.size() > 1 else 1, selected_units,
+			entry_pick_open)
 	else:
 		panel.visible = false
 		panel.position = Vector2(10, 52)
@@ -5526,6 +5567,20 @@ func _zoc_color(side: String) -> Color:
 		c = state.profile.side_color(side)
 	c = c.lightened(0.28)
 	return Color(c.r, c.g, c.b, 0.11)
+
+
+## 空降阶段给德军 1.12a(d) 的 3 格警戒圈压一层暗红：落在这里的单位当回合
+## 仍能落地，但后续道路行军会被起点距敌限制拦下。只做提示，不改落点判定。
+func _airdrop_warn_overlay() -> Dictionary:
+	var out := {}
+	if state == null or state.phase != GameState.Phase.AIR_DROP or state.profile == null:
+		return out
+	var radius := int(state.profile.road_march_enemy_distance())
+	if radius <= 0:
+		return out
+	for hx in state.enemy_road_march_warning_hexes(state.active_side, radius):
+		out[str(hx)] = Color(0.86, 0.24, 0.14, 0.12)
+	return out
 
 
 ## Supply view: a light green wash over the traced supply net, green for the
