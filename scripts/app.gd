@@ -272,8 +272,9 @@ var selected_units: Array = []
 var stack_all: Array = []
 var selected_unit := ""
 var stack_expanded := false
-## 道路行军时点入场区堆叠：这里不是普通堆叠，左侧按“入场单位窗口”列全堆，
-## 默认一个都不选，玩家挑一枚再点道路格，避免整堆一起走。
+## 道路行军时点 A 入口（盟军南缘入场区）堆叠：这里不是普通堆叠，左侧按
+## “入场单位窗口”列全堆，默认一个都不选，玩家挑一枚再点道路格，避免整堆
+## 一起走。B–L 的德军入口仍按普通堆叠窗口处理。
 var entry_pick_open := false
 ## During setup, double-clicking an anchor stack opens its counters. `true`
 ## means the floating stack panel is showing the setup stack at `selected_hex`.
@@ -3746,10 +3747,10 @@ func _select_hex(hx: String, expand: bool, only_ids: Array = []) -> void:
 			keep[str(uid)] = true
 		shown = shown.filter(func(uid): return keep.has(str(uid)))
 	selected_hex = hx
-	# 入场区不是普通堆叠：道路行军时先列全堆，默认一个不选，让玩家逐枚
-	# 挑出来走。整堆一起选中会挡住“场外单位一枚枚道路行军入场”的规则。
+	# 只有 A 入口（盟军南缘入场区）在道路行军时开“入场单位窗口”：列全堆、
+	# 默认不选、逐枚上路。B–L 的德军入口仍按普通堆叠窗口处理。
 	entry_pick_open = state != null and state.phase == GameState.Phase.ROAD_MARCH \
-		and state.is_entry_hex(hx) and shown.size() > 1 and only_ids.is_empty()
+		and state.entry_area_has_hex("A", hx) and shown.size() > 1 and only_ids.is_empty()
 	if entry_pick_open:
 		selected_units = []
 		selected_unit = ""

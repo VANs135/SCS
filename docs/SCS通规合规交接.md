@@ -314,5 +314,5 @@ pwsh -File _工作文件\run_all_no_ai.ps1
 ## 12. 空降警戒与入场单位窗（2026-12-10）
 
 - **空降警戒圈**：`GameState.enemy_road_march_warning_hexes(side, radius)` 按 `road_march_enemy_distance()` 生成敌军 `radius` 格内的格集合，忽略地形；`app._airdrop_warn_overlay()` 仅在 `AIR_DROP` 阶段把它压成暗红半透明罩，空降名册同时提示“落此本回合不能道路行军”。只做提示，不改变 `can_drop` / 落点判定。
-- **入场区不按普通堆叠选**：`ROAD_MARCH` 阶段点入场区且堆叠超过 1 枚时，`app._select_hex()` 进入 `entry_pick_open`，`selected_units` 默认空；左侧标题改为“入场单位”，点一枚只选一枚、再点一次收回，点另一枚直接换选中，避免整批一起提交道路行军。`GameState._in_entry_area()` 的 1.12a(c) 豁免仍保留。
+- **入场区不按普通堆叠选（仅 A 入口）**：`ROAD_MARCH` 阶段点 A 入口（`entry_areas.json` 的 `A`，盟军南缘 `E_Bot.1.13`）且堆叠超过 1 枚时，`app._select_hex()` 进入 `entry_pick_open`，`selected_units` 默认空；左侧标题改为“入场单位”，点一枚只选一枚、再点一次收回，点另一枚直接换选中，避免整批一起提交道路行军。B–L 的德军入口仍走普通堆叠窗口，不改选中行为。`GameState._in_entry_area()` 的 1.12a(c) 豁免仍保留。
 - 回归：`tests/test_road_march.gd` 新增警戒圈半径断言；新增 `tests/test_ui_entry_pick.gd` 验证入场窗默认不选、单枚替换、再次点击收回。视觉截图 `_工作文件/airdrop_warn.png`。

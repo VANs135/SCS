@@ -68,6 +68,30 @@ func _run() -> void:
 	check("picking another entry unit replaces the pick", app.selected_units, [ids[1]])
 	app._on_panel_unit(ids[1])
 	check("clicking the picked unit clears it again", app.selected_units.size(), 0)
+
+	# 只有 A 入口是入场单位窗口；德军 B–L 入口仍按普通堆叠选中。
+	var gids: Array = []
+	for uid in app.state.unit_state:
+		if app.state.unit_side(str(uid)) != "german" or not app.state.is_alive(str(uid)):
+			continue
+		gids.append(str(uid))
+		if gids.size() >= 2:
+			break
+	check("C is a German entry area", app.state.entry_area_has_hex("C", "C.10.35"), true)
+	if gids.size() >= 2:
+		for uid in gids:
+			app.state.unit_state[uid]["hex"] = "C.10.35"
+			app.state.unit_state[uid]["mp_spent"] = 0.0
+			app.state.unit_state[uid]["road_marched"] = false
+			app.state.unit_state[uid]["no_move_turn"] = -1
+			app.state.unit_state[uid]["dg"] = false
+			app.state.unit_state[uid]["oos"] = false
+		app.state.active_side = "german"
+		app._select_hex("C.10.35", false)
+		check("non-A entry stays a normal stack window", app.entry_pick_open, false)
+		check("non-A entry selects the whole stack",
+			app.selected_units.has(gids[0]) and app.selected_units.has(gids[1]), true)
+		check("non-A entry panel is not entry mode", app.panel.entry_mode, false)
 	app.state.phase = GameState.Phase.COMBAT
 	app._refresh()
 	check("entry window closes when road march ends", app.entry_pick_open, false)
