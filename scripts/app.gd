@@ -189,6 +189,10 @@ var choice_alt: Button
 var _cd: Dictionary = {}
 var _cplan: Dictionary = {}
 var _cstage := ""
+## 6.0b：单个目标只能出一枚，突袭单位由玩家在候选里指定。
+var _orp_target := ""
+var _orp_ids: Array = []
+var _orp_pick := ""
 ## 9.0b/9.0d：撤退折损等待玩家指定承担单位。
 var _retloss_pick: Dictionary = {}
 var _retloss_will_advance := false
@@ -3354,6 +3358,9 @@ func _on_hex_clicked(hx: String) -> void:
 	if choice_card.visible:
 		if _cstage == "assign":
 			return
+		if _cstage == "overrun_pick":
+			_toast("先在左侧选择执行突袭的单位")
+			return
 		if _cstage == "advance":
 			var adv_target := str(_cd.get("target", ""))
 			if hx == adv_target:
@@ -4913,7 +4920,112 @@ func _eng_reason(code: String) -> String:
 
 
 func _resolve_overrun_target(hx: String) -> void:
-	var d: Dictionary = state.resolve_overrun(selected_unit, hx)
+	# 6.0b：目标格只有单个守军时，只能由发起格中的一枚单位突袭；多枚
+	# 可突袭时让玩家指定，不能按“主单位/最强”自动代选。
+	if state.hex_units(hx).size() == 1:
+		var cands: Array = state.overrun_single_candidates(selected_hex, hx)
+		if cands.is_empty():
+			_toast("发起格里没有能突袭该目标的单位")
+			return
+		if cands.size() > 1:
+			_open_overrun_pick(hx, cands)
+			return
+		_run_overrun(str(cands[0]), hx)
+		return
+	_run_overrun(selected_unit, hx)
+
+
+func _open_overrun_pick(hx: String, cands: Array) -> void:
+	_orp_target = hx
+	_orp_ids = cands.duplicate()
+	_orp_pick = ""
+	_hide_result_card()
+	_peek_hex = ""
+	panel.visible = false
+	_set_cstage("overrun_pick")
+	_frame_choice_target(hx)
+	board.choice_hexes = [hx]
+	board.queue_redraw()
+	choice_card.visible = true
+	choice_title.text = "选择突袭单位"
+	choice_sub.visible = true
+	choice_sub.text = "6.0b：目标只有单个守军，只能出一枚"
+	choice_note.visible = true
+	choice_note.text = "点一枚算子，再由它执行这次突袭"
+	choice_alt.visible = false
+	choice_ok.text = "突袭"
+	_refresh_overrun_pick()
+
+
+func _refresh_overrun_pick() -> void:
+	_clear_list()
+	if choice_count != null:
+		choice_count.text = "1/1" if _orp_pick != "" else "0/1"
+	var cells := HBoxContainer.new()
+	cells.add_theme_constant_override("separation", 3)
+	choice_list.add_child(cells)
+	for uid in _orp_ids:
+		cells.add_child(_orp_cell(str(uid)))
+	if choice_ok != null:
+		choice_ok.disabled = _orp_pick == ""
+	_place_choice_card()
+
+
+func _orp_cell(uid: String) -> VBoxContainer:
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 1)
+	var on := _orp_pick == uid
+	var b := PanelContainer.new()
+	b.custom_minimum_size = Vector2(44, 44)
+	var bs := _style(Color(0.04, 0.06, 0.08, 0.98),
+		Color(0.95, 0.72, 0.36) if on else Color(0.145, 0.20, 0.26), 3)
+	bs.content_margin_left = 1
+	bs.content_margin_right = 1
+	bs.content_margin_top = 1
+	bs.content_margin_bottom = 1
+	b.add_theme_stylebox_override("panel", bs)
+	b.mouse_filter = Control.MOUSE_FILTER_STOP
+	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	b.tooltip_text = state.unit_name(uid)
+	b.gui_input.connect(func(e):
+		if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT and e.pressed:
+			_orp_pick = uid
+			_refresh_overrun_pick())
+	v.add_child(b)
+	var tex: Texture2D = panel._counter_texture(uid) if panel != null else null
+	if tex != null:
+		var pic := TextureRect.new()
+		pic.texture = tex
+		pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.add_child(pic)
+	var name_lbl := Label.new()
+	name_lbl.text = state.unit_name(uid)
+	name_lbl.add_theme_font_size_override("font_size", 7)
+	name_lbl.add_theme_color_override("font_color",
+		Color(0.95, 0.82, 0.58) if on else Color(0.66, 0.70, 0.76))
+	name_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	name_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(name_lbl)
+	return v
+
+
+func _commit_overrun_pick() -> void:
+	if _orp_pick == "":
+		return
+	var uid := _orp_pick
+	var hx := _orp_target
+	_orp_target = ""
+	_orp_ids = []
+	_orp_pick = ""
+	_close_choice()
+	_set_cstage("")
+	_run_overrun(uid, hx)
+
+
+func _run_overrun(uid: String, hx: String) -> void:
+	var d: Dictionary = state.resolve_overrun(uid, hx)
 	_show_result("突击", d, "combat")
 	_end_mode()
 	_select_hex(hx, false)
@@ -6017,6 +6129,8 @@ func _assign_loss(uid: String) -> void:
 
 
 func _choice_secondary() -> void:
+	if _cstage == "overrun_pick":
+		return
 	if _cstage == "retloss":
 		return
 	if _cstage == "steploss":
@@ -6049,6 +6163,9 @@ func _choice_secondary() -> void:
 
 
 func _choice_primary() -> void:
+	if _cstage == "overrun_pick":
+		_commit_overrun_pick()
+		return
 	if _cstage == "retloss":
 		_commit_retloss()
 		return
@@ -6897,6 +7014,9 @@ func _close_choice() -> void:
 	_cadv = []
 	_cadv_focus = ""
 	_cpaths = {}
+	_orp_target = ""
+	_orp_ids = []
+	_orp_pick = ""
 	board.choice_hexes.clear()
 	board.advance_hexes.clear()
 	board.queue_redraw()

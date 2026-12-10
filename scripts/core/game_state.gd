@@ -3747,6 +3747,18 @@ func _may_join_overrun(uid: String, total_mp: float) -> bool:
 	return true
 
 
+## 6.0b：目标格只有单个单位时，发起格里的每一枚可突袭单位都是候选，
+## 由玩家指定其中一枚；不能由程序按“最强/第一枚”代选。
+func overrun_single_candidates(origin_hx: String, target_hx: String) -> Array:
+	var out: Array = []
+	if hex_units(target_hx).size() != 1:
+		return out
+	for uid in hex_units_side(origin_hx, active_side):
+		if overrun_targets_for(str(uid)).has(target_hx):
+			out.append(str(uid))
+	return out
+
+
 func overrun_targets_for(uid: String) -> Array:
 	var out: Array = []
 	if not is_alive(uid) or unit_side(uid) != active_side or is_artillery(uid):
