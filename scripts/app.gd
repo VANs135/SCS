@@ -273,7 +273,7 @@ var stack_all: Array = []
 var selected_unit := ""
 var stack_expanded := false
 ## 道路行军时点字母入场区（INS 印图 A–L）的堆叠：这里不是普通堆叠，
-## 左侧按“入场单位窗口”列全堆，默认一个都不选，玩家自己挑一枚或多枚；
+## 左侧按“入场单位窗口”列全堆，默认一个都不选，玩家一次只挑一枚；
 ## 入场是挑选单位，不是整堆全选后逐个去掉。地图上的普通堆叠窗不变。
 var entry_pick_open := false
 ## During setup, double-clicking an anchor stack opens its counters. `true`
@@ -3727,7 +3727,7 @@ func _primary_unit(ids: Array, preferred: String = "") -> String:
 	return str(sorted[0])
 
 
-func _select_hex(hx: String, expand: bool, only_ids: Array = [], entry_keep: Array = []) -> void:
+func _select_hex(hx: String, expand: bool, only_ids: Array = []) -> void:
 	_air_mode = false
 	_air_targets.clear()
 	_combat_previews.clear()
@@ -3748,16 +3748,12 @@ func _select_hex(hx: String, expand: bool, only_ids: Array = [], entry_keep: Arr
 		shown = shown.filter(func(uid): return keep.has(str(uid)))
 	selected_hex = hx
 	# 字母入场区（印图 A–L）在道路行军时开“入场单位窗口”：列全堆、默认不选，
-	# 玩家自己挑一枚或多枚。地图上的普通堆叠窗不受影响。
+	# 玩家一次只挑一枚。道路行军必须逐枚离开；移动阶段才按普通堆叠多选整堆走。
 	entry_pick_open = state != null and state.phase == GameState.Phase.ROAD_MARCH \
 		and state.is_entry_hex(hx) and not shown.is_empty() and only_ids.is_empty()
 	if entry_pick_open:
 		selected_units = []
-		for uid in entry_keep:
-			if shown.has(str(uid)):
-				selected_units.append(str(uid))
-		var entry_preferred := selected_unit if selected_units.has(selected_unit) else ""
-		selected_unit = _primary_unit(selected_units, entry_preferred)
+		selected_unit = ""
 		stack_expanded = true
 	else:
 		selected_units = shown.duplicate()
@@ -3856,17 +3852,16 @@ func _on_panel_unit(uid: String) -> void:
 				barrage_picked.erase(guns[0])
 		_refresh()
 		return
-	# 入场区窗口：默认一个都不选；点一枚加进来、再点一次收回。入场是玩家
-	# 自己挑单位，可以单选也可以多选，不和地图堆叠的全选后逐个去掉共用一个逻辑。
+	# 入场区窗口：默认一个都不选；点一枚就只选这一枚，再点同一枚收回。
+	# 道路行军必须逐枚离开，不能在这里多选；移动阶段的普通堆叠才多选整堆走。
 	if entry_pick_open:
 		if not stack_all.has(uid):
 			return
 		if selected_units.has(uid):
-			selected_units.erase(uid)
-			if selected_unit == uid:
-				selected_unit = _primary_unit(selected_units, "")
+			selected_units.clear()
+			selected_unit = ""
 		else:
-			selected_units.append(uid)
+			selected_units = [uid]
 			selected_unit = uid
 		stack_expanded = true
 		board.selected_units = selected_units.duplicate()
@@ -4167,7 +4162,14 @@ func _update_action_context() -> void:
 		# 整堆按共同可达格铺范围。只按领头算子铺会出现“绿格点下去没反应”：
 		# 堆里 MA 小的那一枚到不了，move_stack 的整堆校验就会拒绝。
 		# 单枚时这就是它自己的完整范围，不受影响。
-		var ids := [selected_unit] if entry_pick_open else _selected_ids()
+		var ids := _selected_ids()
+		# 1.12a：道路行军只能一枚一枚走。多选时既不铺道路行军范围，也不执行；
+		# 玩家要动哪一枚，就在堆叠栏里只留那一枚（入场窗本身一次只选一枚）。
+		if state.phase == GameState.Phase.ROAD_MARCH and ids.size() > 1:
+			board.set_highlights(highlights)
+			board.combat_hexes = []
+			board.overrun_hexes = []
+			return
 		var fields := {}
 		var reach := {}
 		var first := true
@@ -4461,17 +4463,11 @@ func _walk_to(hx: String, stop_after: bool, keep_selected := true) -> void:
 	var ids := _selected_ids()
 	if ids.is_empty():
 		return
-	# 1.12a：道路行军不能整堆执行。字母入场区的多选是“挑选入场单位”，
-	# 点一次地图只让当前主选那一枚先上路，余下的仍在入场窗里等下一次点击。
+	# 1.12a：道路行军不能整堆执行。入场窗一次只选一枚；地图堆叠也必须
+	# 先在堆叠栏留下要动的那一枚，否则不铺/不执行道路行军。
 	var lead := selected_unit if ids.has(selected_unit) else str(ids[0])
-	var entry_batch := entry_pick_open and ids.size() > 1
-	var entry_origin := str(state.unit_state.get(lead, {}).get("hex", ""))
-	var entry_remaining: Array = selected_units.duplicate()
-	if entry_batch:
-		entry_remaining.erase(lead)
-		ids = [lead]
-	elif state.phase == GameState.Phase.ROAD_MARCH and ids.size() > 1:
-		_note("道路行军逐枚", "道路行军不能整堆走：进场单位窗里选好的会逐枚上路。")
+	if state.phase == GameState.Phase.ROAD_MARCH and ids.size() > 1:
+		_note("道路行军逐枚", "道路行军只能一枚一枚走：在堆叠栏只留要动的那一枚。")
 		return
 	# 范围是按 selected_unit 铺的，行进也以它为准；堆叠里别的算子 MA 不同，
 	# 拿别人的场判可达会假失败（点了没反应）。
@@ -4521,13 +4517,6 @@ func _walk_to(hx: String, stop_after: bool, keep_selected := true) -> void:
 		_pending_hex = ""
 		_pending_stop = false
 		_note("无法移动", "整堆进不去；确认堆里每一枚都走得到目标，或先在堆叠栏放下走不到的那一枚。")
-		return
-	if entry_batch:
-		# 多选只表示“这些都要进场”，不等于整堆同格移动：这一枚先走，
-		# 其余仍选在入场窗里，下一击再送下一枚。1.12a 仍然逐枚离开。
-		_pending_hex = ""
-		_pending_stop = false
-		_select_hex(entry_origin, false, [], entry_remaining)
 		return
 	if end_after:
 		# 单击落位：走到这一格就停，不再等第二下。

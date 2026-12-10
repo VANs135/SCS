@@ -311,9 +311,9 @@ pwsh -File _工作文件\run_all_no_ai.ps1
 
 验证：`tests/test_ins_supply_route.gd` 全过；全量非 AI 回归 `_工作文件\r99_all_tests.log` 为 `TOTAL PASS=2914 FAIL=0 ERR=0`（新增 8 条断言）。本轮未运行 `ai-selfplay`，也未提交/推送。
 
-## 12. 空降警戒与入场单位窗（2026-12-10）
+## 12. 空降警戒与入场单位窗（2026-12-11 修正）
 
 - **空降警戒圈**：`GameState.enemy_road_march_warning_hexes(side, radius)` 按 `road_march_enemy_distance()` 生成敌军 `radius` 格内的格集合，忽略地形；`app._airdrop_warn_overlay()` 仅在 `AIR_DROP` 阶段把它压成暗红半透明罩，空降名册同时提示“落此本回合不能道路行军”。只做提示，不改变 `can_drop` / 落点判定。
-- **字母入场区不按普通堆叠选（A–L 全部）**：`ROAD_MARCH` 阶段点任一字母入场区（`entry_areas.json` 的 A–L，A 为盟军南缘 `E_Bot.1.13`，B–L 为德军入口）时，`app._select_hex()` 进入 `entry_pick_open`，`selected_units` 默认空；左侧标题改为“入场单位”，玩家可以单选，也可以点第二枚加选成多选，再点一次收回。地图上的普通堆叠窗仍全选，不受影响。`GameState._in_entry_area()` 的 1.12a(c) 豁免仍保留。
-- **入场多选是逐枚队列，不是整堆移动**：`GameState.move_stack()` 在 `ROAD_MARCH` 阶段直接拒绝并提示“道路行军必须逐枚离开，不能整堆移动”；`app._walk_to()` 在入场窗多选时只让当前主选那一枚先上路，其余仍留在入场窗里并保持选中，下一击再送下一枚，避免把多选变成同格整堆道路行军。`GameState.move_unit()` 同时拒绝在道路行军阶段进入已有友军的终点，防止逐枚走同一格后仍以堆叠结束；`app._update_action_context()` 也不再把这些已占格铺进绿色道路行军范围。
-- 回归：`tests/test_road_march.gd` 新增警戒圈半径断言；`tests/test_ui_entry_pick.gd` 验证 A/C 字母入口默认不选、单选、多选、取消、多选队列逐枚上路（主选先走、余枚仍选中）、第二枚不能在同一目标叠堆、已占格不再出现在绿色范围、普通地图堆叠仍全选且不进 entry 模式。视觉截图 `_工作文件/airdrop_warn.png`、`_工作文件/entry_pick_multi.png`。
+- **字母入场区不按普通堆叠选（A–L 全部）**：`ROAD_MARCH` 阶段点任一字母入场区（`entry_areas.json` 的 A–L，A 为盟军南缘 `E_Bot.1.13`，B–L 为德军入口）时，`app._select_hex()` 进入 `entry_pick_open`，`selected_units` 默认空；左侧标题改为“入场单位”。**入场窗一次只选一枚**：点一枚只选这一枚，点另一枚替换，再点同一枚收回；不再支持多选。地图上的普通堆叠窗仍全选，不受影响。`GameState._in_entry_area()` 的 1.12a(c) 豁免仍保留。
+- **道路行军 vs 移动阶段**：`GameState.move_stack()` 在 `ROAD_MARCH` 阶段直接拒绝并提示“道路行军必须逐枚离开，不能整堆移动”；`app._walk_to()` 在多选时也不再执行道路行军（提示“道路行军只能一枚一枚走：在堆叠栏只留要动的那一枚”），`app._update_action_context()` 在多选道路行军时不铺绿色范围。移动阶段才恢复普通堆叠多选，按 `move_stack()` 整堆移动。`GameState.move_unit()` 仍拒绝在道路行军阶段进入已有友军的终点，防止逐枚走同一格后以堆叠结束。
+- 回归：`tests/test_road_march.gd` 覆盖 1.12a 与警戒圈半径；`tests/test_ui_entry_pick.gd` 验证 A/C 字母入口默认不选、单选替换/收回、单枚道路行军、道路行军拒绝多选且不铺范围、已占终点不进范围、普通地图堆叠仍全选、进阶段后入场窗关闭。视觉截图 `_工作文件/airdrop_warn.png`。
