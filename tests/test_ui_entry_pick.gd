@@ -107,7 +107,8 @@ func _run() -> void:
 			fields[str(uid)] = f.get("dist", {})
 			if gdest == "":
 				for hx in (f.get("dist", {}) as Dictionary):
-					if str(hx) != "C.10.35":
+					if str(hx) != "C.10.35" \
+							and app.state.hex_units_side(str(hx), "german").is_empty():
 						gdest = str(hx)
 						break
 		check("German entry units have a road-march field", gdest != "", true)
@@ -126,8 +127,17 @@ func _run() -> void:
 			check("entry queue keeps the remaining unit selected",
 				app.selected_units, [gids[0]])
 			check("entry queue keeps the entry window open", app.entry_pick_open, true)
+			check("occupied road march target is not offered",
+				app.board.range_hexes.has(gdest), false)
 			check("entry queue flags the moved unit as road-marched",
 				bool(app.state.unit_state[gids[1]]["road_marched"]), true)
+			# 1.12a 末句：不能以堆叠结束道路行军。同一目标再送第二枚应被拒绝。
+			await app._walk_to(gdest, true)
+			check("road march refuses to end on a friendly stack",
+				str(app.state.unit_state[gids[0]]["hex"]), "C.10.35")
+			check("refused second unit does not overstack the target",
+				app.state.hex_units_side(gdest, "german").size(), 1)
+			check("refused second unit stays selected", app.selected_units, [gids[0]])
 
 	# 地图上的普通堆叠仍全选，不因入场窗改动而变化。
 	app.state.active_side = "german"
@@ -142,6 +152,9 @@ func _run() -> void:
 			break
 	check("a normal German map stack exists", map_stack != "", true)
 	if map_stack != "":
+		if app.result_card != null:
+			app.result_card.visible = false
+		app._refresh()
 		app._select_hex(map_stack, false)
 		check("normal map stack does not open the entry window", app.entry_pick_open, false)
 		check("normal map stack still selects the whole stack",

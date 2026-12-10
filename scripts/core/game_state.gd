@@ -3399,7 +3399,11 @@ func move_unit(uid: String, to_hx: String, dist: Dictionary = {}, field: Diction
 			push_undo("出图 %s" % unit_name(uid))
 			return _exit_unit(uid, to_hx, float(reach[to_hx]))
 	# 满堆叠格可以停下：进入后造成的超堆叠由移动/进击阶段末的拥有者选择结算，
-	# 不在移动入口提前拦截。
+	# 不在移动入口提前拦截。但道路行军 1.12a 明确不能以堆叠结束，终点已有友军
+	# 就不能再进，否则连续逐枚走同一格仍会叠成堆。
+	if phase == Phase.ROAD_MARCH and stack_count(to_hx, side) > 0:
+		notice = "道路行军不能以堆叠结束"
+		return false
 	if profile != null:
 		var blocked_reason := profile.move_block_reason(self, uid, to_hx)
 		if blocked_reason != "":

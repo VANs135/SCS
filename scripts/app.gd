@@ -4191,6 +4191,12 @@ func _update_action_context() -> void:
 			board.combat_hexes = []
 			board.overrun_hexes = []
 			return
+		# 1.12a：道路行军不能以堆叠结束。终点已有友军的格不再铺进绿色范围，
+		# 免得玩家点上去才收到“不能叠堆”的提示；经过这些格去更远点仍然可以。
+		if state.phase == GameState.Phase.ROAD_MARCH:
+			for hx in reach.keys():
+				if str(hx) != origin and state.stack_count(str(hx), state.active_side) > 0:
+					reach.erase(hx)
 		_reach_field = fields.get(selected_unit, {})
 		_reach_fields = fields
 		_reach_sig = _field_sig(selected_unit, origin)
