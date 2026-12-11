@@ -1,0 +1,680 @@
+extends RefCounted
+## FJ 1.8 and 2.3–2.7. The ledger is part of GameState's undo snapshot.
+
+const SIDE := "axis"
+const PARA := "paradrop"
+const LAND := "air_landing"
+const SEA := "seaplane"
+const LEDGER := "airlift"
+const MODES := {PARA: "伞降", LAND: "空运", SEA: "水上飞机"}
+
+var _state_ref: WeakRef
+var g:
+	get:
+		return _state_ref.get_ref()
+var rules
+var data: Dictionary
+var scenario: Dictionary
+var reserve: Dictionary = {}
+var heads: Dictionary = {}
+var fields: Dictionary = {}
+
+
+func _init(state, config: Dictionary, helpers) -> void:
+	_state_ref = weakref(state)
+	data = config
+	rules = helpers
+
+
+func _prepare_airdrop() -> void:
+	scenario = data.get("scenarios", {}).get(str(g.scenario.get("scenarioId", "")), {})
+	g.airdrop = scenario
+	g.dz_active = false
+	g.dz_markers.clear()
+	g.dz_selected = ""
+	g.drop_selected = ""
+	g.air_glider_pending.clear()
+	g.air_points = {"airDrop": 0, "glider": 0}
+	g.air_spent = {"airDrop": 0, "glider": 0}
+	g.air_done.clear()
+	g.vp_ledger[LEDGER] = {
+		"turn": 0, "remaining": 0, "lost": 0, "wrecks": {}, "heads": {},
+		"damage": {}, "attempted": {}, "orders": {}, "pending": {}, "stage": "closed",
+	}
+	for field in data.get("airfields", []):
+		fields[field["hex"]] = field
+	for key in [PARA, "paradropSupport", LAND, SEA]:
+		for entry in scenario.get(key, []):
+			var item: Dictionary = entry.duplicate()
+			item["mode"] = PARA if key == "paradropSupport" else key
+			reserve[entry["unitId"]] = item
+	for head in scenario.get("supplyHeads", []):
+		heads[head["id"]] = head
+
+
+func _ledger() -> Dictionary:
+	return g.vp_ledger[LEDGER]
+
+
+func _begin_air_drop() -> void:
+	if not airdrop_enabled() or g.active_side != SIDE:
+		return
+	var l := _ledger()
+	if int(l["turn"]) == g.turn:
+		return
+	if g.turn != int(data.get("ju52", {}).get("firstTurnCarryover", 2)):
+		l["remaining"] = maxi(0, int(scenario["startingJu52"]) - int(l["lost"]))
+	l["turn"] = g.turn
+	l["attempted"] = {}
+	l["orders"] = {}
+	l["pending"] = {}
+	l["stage"] = "planning"
+	g.drop_selected = ""
+	_unlock_conditional()
+
+
+func airdrop_enabled() -> bool:
+	return not scenario.is_empty()
+
+
+func airdrop_has_work() -> bool:
+	if not airdrop_enabled() or g.active_side != SIDE or is_night(g.turn):
+		return false
+	if str(_ledger()["stage"]) != "planning":
+		return true
+	return not airdrop_roster().is_empty()
+
+
+func is_night(turn: int) -> bool:
+	return data.get("nightTurns", []).any(func(n): return int(n) == turn)
+
+
+func airdrop_available_points(kind: String) -> int:
+	if kind != "airDrop":
+		return 0
+	var l := _ledger()
+	var points := int(l["remaining"])
+	for order in l["orders"].values():
+		points -= int(order["cost"])
+	return maxi(0, points)
+
+
+func airdrop_points_text() -> String:
+	var l := _ledger()
+	return "Ju-52 剩余 %d · 累计损失 %d" % [airdrop_available_points("airDrop"), l["lost"]]
+
+
+func controls() -> Dictionary:
+	var l := _ledger()
+	return {
+		"planned": l["orders"].duplicate(true),
+		"planning": l["stage"] == "planning",
+		"historical": l["stage"] == "planning" and g.turn == 1,
+		"pending": l["pending"],
+	}
+
+
+func end_phase_block() -> String:
+	var l := _ledger()
+	if not l["pending"].is_empty():
+		return "请先完成防空或散射选择。"
+	if l["stage"] == "planning" and not l["orders"].is_empty():
+		return "请先结算已安排的空运与空降。"
+	return ""
+
+
+func _unlock_conditional() -> void:
+	var condition: Dictionary = scenario.get("conditionalAirLanding", {})
+	if condition.is_empty() or _ledger().get("conditionalUnlocked", false):
+		return
+	if not field_controlled(str(condition["airfield"])):
+		return
+	for uid in reserve:
+		if g.unit_def(uid).is_empty() or not g.unit_state.has(uid):
+			return
+	_ledger()["conditionalUnlocked"] = true
+
+
+func _unit_entry(uid: String) -> Dictionary:
+	if reserve.has(uid):
+		return reserve[uid]
+	if heads.has(uid):
+		return heads[uid]
+	if _ledger().get("conditionalUnlocked", false):
+		for entry in scenario.get("conditionalAirLanding", {}).get("units", []):
+			if entry["unitId"] == uid:
+				return {"unitId": uid, "mode": LAND}
+	return {}
+
+
+func airdrop_choices(uid: String) -> Dictionary:
+	var item := _unit_entry(uid)
+	if item.is_empty():
+		return {}
+	var mode := str(item["mode"])
+	var choices := {mode: MODES[mode]}
+	if mode == PARA and _first_airfield() != "" and not heads.has(uid):
+		choices[LAND] = MODES[LAND]
+	if heads.has(uid):
+		var costs: Array = item["cost"]
+		return {mode: "%s（%d 点）" % [MODES[mode], costs[0]],
+			mode + "_reduced": "%s减编（%d 点）" % [MODES[mode], costs[1]]}
+	return choices
+
+
+func _first_airfield() -> String:
+	for hx in fields:
+		if g.profile.in_play_area(hx):
+			return hx
+	return ""
+
+
+func _cost(uid: String, reduced: bool) -> int:
+	var entry := _unit_entry(uid)
+	if heads.has(uid):
+		return int(entry["cost"][int(reduced)])
+	return int(entry.get("cost", 1))
+
+
+func _display_name(uid: String) -> String:
+	return str(heads[uid]["name"]) if heads.has(uid) else g.unit_name(uid)
+
+
+func airdrop_rows() -> Array:
+	var rows: Array = []
+	var groups: Dictionary = {}
+	for uid in airdrop_roster():
+		var mode: String = _unit_entry(uid)["mode"]
+		if not groups.has(mode):
+			groups[mode] = []
+		groups[mode].append(uid)
+	for mode in groups:
+		rows.append({"div": MODES[mode], "label": MODES[mode], "ids": groups[mode],
+			"units": groups[mode], "marker": {}})
+	return rows
+
+
+func airdrop_roster() -> Array:
+	var out: Array = []
+	var ids := reserve.keys() + heads.keys()
+	if _ledger().get("conditionalUnlocked", false):
+		for entry in scenario.get("conditionalAirLanding", {}).get("units", []):
+			ids.append(entry["unitId"])
+	for uid in ids:
+		if _available(str(uid)):
+			out.append(uid)
+	return out
+
+
+func _available(uid: String) -> bool:
+	var l := _ledger()
+	var entry := _unit_entry(uid)
+	if entry.is_empty() or l["attempted"].has(uid) or l["heads"].has(uid):
+		return false
+	if g.unit_state.has(uid):
+		return false
+	return entry["mode"] != SEA or g.turn == 1
+
+
+func reserve_image(uid: String) -> String:
+	return "res://assets/markers/fj/" + str(heads[uid]["image"][0]) if heads.has(uid) else ""
+
+
+func airdrop_can_drop(uid: String) -> Dictionary:
+	if g.phase != g.Phase.AIR_DROP or g.active_side != SIDE or is_night(g.turn):
+		return _reject("当前不能空运或空降")
+	if _ledger()["stage"] != "planning" or not _available(uid):
+		return _reject("该算子本回合不可安排")
+	var reserved := int(_ledger()["orders"].get(uid, {}).get("cost", 0))
+	if _cost(uid, heads.has(uid)) > airdrop_available_points("airDrop") + reserved:
+		return _reject("Ju-52 点数不足")
+	return {"ok": true}
+
+
+func airdrop_select(uid: String) -> bool:
+	if not airdrop_can_drop(uid)["ok"]:
+		return false
+	g.drop_selected = uid
+	return true
+
+
+func airdrop_hex_for(uid: String) -> String:
+	return str(_ledger()["orders"].get(uid, {}).get("hex", ""))
+
+
+func queue_order(uid: String, hx: String, choice: String) -> Dictionary:
+	var result := airdrop_can_drop(uid)
+	if not result["ok"]:
+		return result
+	if not airdrop_choices(uid).has(choice):
+		return _reject("该算子不能采用这种入场方式")
+	var reduced := choice.ends_with("_reduced")
+	var mode := choice.trim_suffix("_reduced")
+	var validate := placement(uid, hx, mode, reduced)
+	if not validate["ok"]:
+		return validate
+	g.push_undo("安排空中入场")
+	_ledger()["orders"][uid] = {"uid": uid, "hex": hx, "mode": mode,
+		"cost": _cost(uid, reduced), "reduced": reduced, "special": validate["special"]}
+	g.drop_selected = ""
+	return {"ok": true}
+
+
+func cancel_order(uid: String) -> bool:
+	var l := _ledger()
+	if l["stage"] != "planning" or not l["orders"].has(uid):
+		return false
+	g.push_undo("取消空中入场")
+	l["orders"].erase(uid)
+	return true
+
+
+func queue_historical() -> int:
+	if g.turn != 1:
+		return 0
+	var count := 0
+	for uid in reserve:
+		var item: Dictionary = reserve[uid]
+		var hx := str(item.get("historicalHex", ""))
+		if hx != "" and not _ledger()["orders"].has(uid) and queue_order(uid, hx, item["mode"])["ok"]:
+			count += 1
+	return count
+
+
+func placement(uid: String, hx: String, mode: String, reduced := false) -> Dictionary:
+	if not _on_map(hx):
+		return _reject("落点不在剧本范围")
+	var map_hex: Dictionary = g.hexes[hx]
+	var orders: Dictionary = _ledger()["orders"]
+	var cost := _cost(uid, reduced)
+	if cost > airdrop_available_points("airDrop") + int(orders.get(uid, {}).get("cost", 0)):
+		return _reject("Ju-52 点数不足")
+	var special := ""
+	if mode == LAND:
+		if not fields.has(hx) or _enemy_here(hx):
+			return _reject("空运需要没有敌军的机场")
+		if heads.has(uid) and str(heads[uid]["hex"]) != hx:
+			return _reject("该空运补给站只能在本机场着陆")
+		if cost + _assigned_load(hx, LAND, uid) > int(fields[hx]["max"]):
+			return _reject("超过机场 Max")
+	elif mode == SEA:
+		if bool(map_hex.get("water", false)) or not bool(map_hex.get("partial_water", false)):
+			return _reject("水上飞机需要部分海／大河格")
+		if _enemy_here(hx):
+			return _reject("落点有敌军")
+	else:
+		var names: Array = g.terrain_names(hx)
+		if g.turn == 1 and hx == str(scenario.get("stadium", "")) and _is_para_company(uid):
+			special = "stadium"
+		elif g.turn == 1 and int(scenario.get("villageJumpers", 0)) > 0 \
+				and "Village" in names and "Woods" not in names and _is_para_company(uid):
+			special = "village"
+		if special != "" and orders.values().any(
+				func(o): return o["uid"] != uid and o["special"] == special):
+			return _reject("本回合已安排该特殊空降")
+		if special == "" and (bool(map_hex.get("water", false)) or bool(map_hex.get("full_hex_bridge", false))
+				or names.is_empty() or not names.all(func(n): return rules.paradrop_legal(str(n)))):
+			return _reject("预定伞降地形须为开阔地、果园或沙丘")
+		var steps := 0 if heads.has(uid) else _remaining_steps(uid)
+		if not rules.paradrop_stack_ok(_assigned_load(hx, PARA, uid), steps):
+			return _reject("同一预定伞降格最多 4 步")
+	return {"ok": true, "special": special}
+
+
+func _is_para_company(uid: String) -> bool:
+	return int(_unit_entry(uid).get("printedPlatoons", 0)) > 0 and g.unit_def(uid).get("type") == "fj"
+
+
+func _remaining_steps(uid: String) -> int:
+	return g.unit_steps(uid) - int(_ledger()["damage"].get(uid, 0))
+
+
+func _assigned_load(hx: String, mode: String, except_uid: String) -> int:
+	var total := 0
+	for uid in _ledger()["orders"]:
+		var order: Dictionary = _ledger()["orders"][uid]
+		if uid == except_uid or order["hex"] != hx or order["mode"] != mode:
+			continue
+		if mode == LAND:
+			total += int(order["cost"])
+		elif not heads.has(uid):
+			total += _remaining_steps(uid)
+	return total
+
+
+func _on_map(hx: String) -> bool:
+	return g.hexes.has(hx) and bool(g.hexes[hx].get("on_map", true)) and g.profile.in_play_area(hx)
+
+
+func _enemy_here(hx: String) -> bool:
+	return not g.enemy_units_at(hx, SIDE).is_empty()
+
+
+func _reject(reason: String) -> Dictionary:
+	return {"ok": false, "reason": reason}
+
+
+func resolve_orders() -> bool:
+	var l := _ledger()
+	if g.phase != g.Phase.AIR_DROP or g.active_side != SIDE or l["stage"] != "planning" \
+			or l["orders"].is_empty() or is_night(g.turn):
+		return false
+	g.push_undo("结算空中入场")
+	l["queue"] = l["orders"].values()
+	l["fieldLoad"] = {}
+	l["aa"] = {}
+	l["index"] = 0
+	for order in l["queue"]:
+		l["remaining"] = int(l["remaining"]) - int(order["cost"])
+		l["attempted"][order["uid"]] = true
+		if order["mode"] == LAND:
+			var hx: String = order["hex"]
+			order["capacityHex"] = hx
+			l["fieldLoad"][hx] = int(l["fieldLoad"].get(hx, 0)) + int(order["cost"])
+	l["orders"] = {}
+	g.drop_selected = ""
+	l["stage"] = "initial" if g.turn >= 3 else "allocate"
+	_process()
+	return true
+
+
+func _process() -> void:
+	var l := _ledger()
+	while l["pending"].is_empty():
+		var orders: Array = l["queue"]
+		match str(l["stage"]):
+			"initial":
+				if int(l["index"]) == orders.size():
+					l["index"] = 0
+					l["stage"] = "allocate"
+					continue
+				var order: Dictionary = orders[l["index"]]
+				l["index"] += 1
+				if order["mode"] == PARA and not heads.has(order["uid"]):
+					_queue_scatter(order, "initial")
+			"allocate":
+				l["guns"] = _aa_units()
+				l["gunIndex"] = 0
+				l["stage"] = "aa"
+			"aa":
+				if int(l["gunIndex"]) == l["guns"].size():
+					l["stage"] = "landing"
+					continue
+				var gun: String = l["guns"][l["gunIndex"]]
+				l["gunIndex"] += 1
+				var targets := _aa_targets(gun, orders)
+				if not targets.is_empty():
+					l["pending"] = {"type": "aa", "uid": gun, "options": targets,
+						"title": "%s 防空：选择射击格或放弃" % _display_name(gun)}
+			"landing":
+				if int(l["index"]) == orders.size():
+					l["stage"] = "closed"
+					break
+				var order: Dictionary = orders[l["index"]]
+				l["index"] += 1
+				if not bool(order.get("aborted", false)):
+					_resolve_order(order)
+			_:
+				break
+
+
+func _aa_units(include_disorganized := false) -> Array:
+	var out: Array = []
+	for uid in g.unit_state:
+		if g.is_alive(uid) and g.unit_side(uid) != SIDE and (include_disorganized or not g.is_dg(uid)) \
+				and g.unit_def(uid).get("aa") is Dictionary:
+			out.append(uid)
+	return out
+
+
+func _aa_targets(gun: String, orders: Array) -> Array:
+	var aa: Dictionary = g.unit_def(gun)["aa"]
+	var from: String = g.unit_state[gun]["hex"]
+	var aa_by_hex: Dictionary = _ledger()["aa"]
+	var out: Array = []
+	for order in orders:
+		var hx: String = order["hex"]
+		if bool(order.get("aborted", false)) or order["mode"] == SEA or order["special"] != "":
+			continue
+		if not out.has(hx) and int(aa_by_hex.get(hx, 0)) < 4 \
+				and _on_map(hx) and HexGrid.distance(from, hx) <= int(aa["range"]):
+			out.append(hx)
+	return out
+
+
+func aa_rating(hx: String) -> int:
+	return int(_ledger().get("aa", {}).get(hx, 0))
+
+
+func field_controlled(hx: String) -> bool:
+	if g.control_of(hx) != SIDE:
+		return false
+	for uid in _aa_units(true):
+		var aa: Dictionary = g.unit_def(uid)["aa"]
+		if HexGrid.distance(g.unit_state[uid]["hex"], hx) <= int(aa["range"]):
+			return false
+	return true
+
+
+func _queue_scatter(order: Dictionary, kind: String) -> void:
+	var center: String = order["hex"]
+	var dir: String = HexGrid.DIRECTIONS[g.roll_d6() - 1]
+	var distance: int = g.roll_d6() + g.roll_d6()
+	for i in distance:
+		center = HexGrid.neighbor_key(center, dir)
+	var options: Array = []
+	for hx in g.hexes:
+		if _on_map(hx) and HexGrid.distance(center, hx) <= 3:
+			options.append(hx)
+	_ledger()["pending"] = {"type": "scatter", "kind": kind, "uid": order["uid"],
+		"hex": center, "options": options, "index": int(_ledger()["index"]) - 1,
+		"title": "%s 散射至 %s：调整至 3 格内或中止" % [_display_name(order["uid"]), center]}
+
+
+func confirm_choice(hx: String) -> Dictionary:
+	var l := _ledger()
+	var pending: Dictionary = l["pending"]
+	if pending.is_empty() or (hx != "" and not pending["options"].has(hx)):
+		return _reject("请选择高亮格或放弃")
+	g.push_undo("确认空中入场选择")
+	l["pending"] = {}
+	if pending["type"] == "aa":
+		if hx != "":
+			var gun: String = pending["uid"]
+			var aa: Dictionary = g.unit_def(gun)["aa"]
+			l["aa"][hx] = rules.aa_points_capped(aa_rating(hx) + int(aa["rating"]))
+	else:
+		var order: Dictionary = l["queue"][pending["index"]]
+		if hx == "":
+			_abort(order)
+		else:
+			order["hex"] = hx
+			order["scattered"] = true
+			if pending["kind"] != "initial":
+				_resolve_landing(order)
+	_process()
+	return {"ok": true}
+
+
+func _resolve_order(order: Dictionary) -> void:
+	var uid: String = order["uid"]
+	var hx: String = order["hex"]
+	var rating := aa_rating(hx)
+	if order["mode"] != SEA and order["special"] == "" and rating > 0:
+		var hit_roll: int = g.roll_d6()
+		if hit_roll <= rating:
+			var hit: Dictionary = rules.aa_result(rating, hit_roll, g.roll_d6())
+			_lose_ju52(int(hit["ju52_loss"]), uid)
+			if _take_losses(order, int(hit["step_loss"])):
+				return
+			if heads.has(uid) and order["mode"] == LAND:
+				_abort(order)
+			else:
+				_queue_scatter(order, "aa")
+			return
+	_resolve_landing(order)
+
+
+func _resolve_landing(order: Dictionary) -> void:
+	var hx: String = order["hex"]
+	var uid: String = order["uid"]
+	if not _on_map(hx) or _enemy_here(hx):
+		_abort(order)
+		return
+	var rec: Dictionary = g.hexes[hx]
+	if order["mode"] == LAND:
+		_resolve_air_landing(order)
+		return
+	if order["mode"] == PARA and order["special"] == "":
+		if bool(rec.get("water", false)) or bool(rec.get("full_hex_bridge", false)):
+			_abort(order)
+			return
+		var losses := 0
+		for terrain in g.terrain_names(hx):
+			losses = maxi(losses, rules.scatter_step_loss(str(terrain)))
+		if _take_losses(order, losses):
+			return
+	_land(order, uid, hx)
+
+
+func air_landing_modifier(hx: String) -> int:
+	var l := _ledger()
+	var rec: Dictionary = g.hexes.get(hx, {})
+	var names: Array = g.terrain_names(hx)
+	if rec.is_empty() or bool(rec.get("water", false)) or bool(rec.get("full_hex_bridge", false)):
+		return -99
+	if names.any(func(n): return str(n) in ["Orchard", "Marsh", "Woods", "City", "Village"]):
+		return -99
+	var mod := -1 if g.is_enemy_zoc(hx, SIDE) else 0
+	if fields.has(hx):
+		if l["wrecks"].has(hx):
+			mod -= 1
+		if int(l.get("fieldLoad", {}).get(hx, 0)) > int(fields[hx]["cap"]):
+			mod -= 2
+	else:
+		var road := (rec.get("hexsides", {}) as Dictionary).values().any(
+			func(edge): return "road" in str(edge).split("+") or "highway" in str(edge).split("+"))
+		mod -= 1 if road or "Dunes" in names else 2
+	if g.barrage != null and g.barrage.has_method("has_standing_barrage") \
+			and g.barrage.has_standing_barrage(hx):
+		mod -= 2
+	return mod
+
+
+func _resolve_air_landing(order: Dictionary) -> void:
+	var hx: String = order["hex"]
+	var uid: String = order["uid"]
+	var field_load: Dictionary = _ledger()["fieldLoad"]
+	if fields.has(hx) and order["capacityHex"] != hx:
+		var diverted_load := int(field_load.get(hx, 0)) + int(order["cost"])
+		if diverted_load > int(fields[hx]["max"]):
+			_abort(order)
+			return
+		field_load[hx] = diverted_load
+		order["capacityHex"] = hx
+	var mod := air_landing_modifier(hx)
+	if mod == -99:
+		_abort(order)
+		return
+	var result: Dictionary = rules.air_landing_result(g.roll_d6(), mod)
+	_lose_ju52(int(result["ju52_loss"]), uid)
+	if result["scatter"]:
+		if fields.has(hx):
+			_ledger()["wrecks"][hx] = true
+		if heads.has(uid):
+			_abort(order)
+		else:
+			_queue_scatter(order, "landing")
+		return
+	_land(order, uid, hx)
+
+
+func _lose_ju52(count: int, uid: String) -> void:
+	if count <= 0:
+		return
+	var l := _ledger()
+	l["lost"] = int(l["lost"]) + count
+	g.log_event("%s：损失 %d 个 Ju-52 点" % [_display_name(uid), count])
+
+
+func _take_losses(order: Dictionary, losses: int) -> bool:
+	if losses == 0:
+		return false
+	var uid: String = order["uid"]
+	var l := _ledger()
+	if heads.has(uid):
+		if bool(order["reduced"]):
+			g.log_event("%s 被摧毁" % _display_name(uid))
+			return true
+		order["reduced"] = true
+		return false
+	var old_damage := int(l["damage"].get(uid, 0))
+	if losses >= g.unit_steps(uid) - old_damage:
+		# Record an off-board loss without claiming the intended hex.
+		g.unit_state[uid] = {"hex": "", "eliminated": false, "step_loss": old_damage > 0}
+		g.eliminate_unit(uid)
+		l["damage"].erase(uid)
+		return true
+	l["damage"][uid] = old_damage + losses
+	return false
+
+
+func _abort(order: Dictionary) -> void:
+	order["aborted"] = true
+	g.log_event("%s 在 %s 中止入场，本回合不可再尝试" % [_display_name(order["uid"]), order["hex"]])
+
+
+func _land(order: Dictionary, uid: String, hx: String) -> void:
+	var l := _ledger()
+	if heads.has(uid):
+		l["heads"][uid] = {"hex": hx, "reduced": order["reduced"]}
+		g.invalidate_zoc()
+	else:
+		g._place_unit(uid, hx, int(l["damage"].get(uid, 0)) > 0)
+		l["damage"].erase(uid)
+		g.air_done[uid] = true
+		if order["mode"] == PARA:
+			var st: Dictionary = g.unit_state[uid]
+			st["air_dropped_turn"] = g.turn
+			st["air_moves"] = 0
+			st["stadium_jumper"] = order["special"] == "stadium"
+		g.invalidate_zoc()
+		g.unit_air_dropped.emit(uid, hx)
+	g.log_event("%s 抵达 %s" % [_display_name(uid), hx])
+	_unlock_conditional()
+
+
+func active_heads() -> Dictionary:
+	return _ledger()["heads"]
+
+
+func head_range(uid: String, reduced: bool) -> int:
+	return int(heads[uid]["range"][int(reduced)])
+
+
+func remove_heads(hx: String = "") -> void:
+	var active := active_heads()
+	for uid in active.keys():
+		if hx == "" or active[uid]["hex"] == hx:
+			active.erase(uid)
+
+
+func map_markers() -> Array:
+	var l := _ledger()
+	var out: Array = []
+	for hx in l["wrecks"]:
+		out.append({"hex": hx, "image": "res://assets/markers/fj/misc_wreck_f.png"})
+	for uid in l["heads"]:
+		var placed: Dictionary = l["heads"][uid]
+		out.append({"hex": placed["hex"],
+			"image": "res://assets/markers/fj/" + str(heads[uid]["image"][int(placed["reduced"])])})
+	return out
+
+
+func airdrop_pending() -> Dictionary:
+	# This work exposes decisions through confirm_choice(), not the glider API.
+	return {}
+
+
+func airdrop_is_glider(_uid: String) -> bool:
+	return false

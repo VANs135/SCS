@@ -1,0 +1,703 @@
+{
+  "meta": {
+    "count": 68,
+    "source": "FJ_Markers.json"
+  },
+  "markers": [
+    {
+      "id": "FJM001",
+      "name": "Fred",
+      "kind": "misc",
+      "side": "allied",
+      "image": null,
+      "back_image": null,
+      "text": null,
+      "capabilities": null
+    },
+    {
+      "id": "FJM002",
+      "name": "Scenario Boundary (angle)",
+      "kind": "scenario",
+      "side": "none",
+      "image": null,
+      "back_image": null,
+      "text": null,
+      "capabilities": null
+    },
+    {
+      "id": "FJM003",
+      "name": "Scenario Boundary (straight)",
+      "kind": "scenario",
+      "side": "none",
+      "image": null,
+      "back_image": null,
+      "text": null,
+      "capabilities": null
+    },
+    {
+      "id": "FJM004",
+      "name": "AA Fired",
+      "kind": "misc",
+      "side": "allied",
+      "image": null,
+      "back_image": null,
+      "text": null,
+      "capabilities": null
+    },
+    {
+      "id": "FJM005",
+      "name": "Blenheim",
+      "kind": "air",
+      "side": "allied",
+      "image": null,
+      "back_image": null,
+      "text": null,
+      "capabilities": null
+    },
+    {
+      "id": "FJM006",
+      "name": "Fokker C-V",
+      "kind": "air",
+      "side": "allied",
+      "image": null,
+      "back_image": null,
+      "text": null,
+      "capabilities": null
+    },
+    {
+      "id": "FJM007",
+      "name": "Fokker C-X",
+      "kind": "air",
+      "side": "allied",
+      "image": null,
+      "back_image": null,
+      "text": null,
+      "capabilities": null
+    },
+    {
+      "id": "FJM008",
+      "name": "Fokker D-XXI",
+      "kind": "air",
+      "side": "allied",
+      "image": null,
+      "back_image": null,
+      "text": null,
+      "capabilities": null
+    },
+    {
+      "id": "FJM009",
+      "name": "Fokker T-V",
+      "kind": "air",
+      "side": "allied",
+      "image": null,
+      "back_image": null,
+      "text": null,
+      "capabilities": null
+    },
+    {
+      "id": "FJM010",
+      "name": "Gold Reserve",
+      "kind": "misc",
+      "side": "allied",
+      "image": null,
+      "back_image": null,
+      "text": null,
+      "capabilities": null
+    },
+    {
+      "id": "FJM011",
+      "name": "Dutch VPs x10",
+      "kind": "vp",
+      "side": "allied",
+      "image": null,
+      "back_image": null,
+      "text": null,
+      "capabilities": null
+    },
+    {
+      "id": "FJM012",
+      "name": "Dutch VPs x1",
+      "kind": "vp",
+      "side": "allied",
+      "image": null,
+      "back_image": null,
+      "text": null,
+      "capabilities": null
+    },
+    {
+      "id": "FJM013",
+      "name": "1/1/10 RA",
+      "kind": "barrage",
+      "side": "allied",
+      "image": null,
+      "back_image": null,
+      "text": null,
+      "capabilities": null
+    },
+    {
+      "id": "FJM014",
+      "name": "1/1/11 RA",
+      "kind": "barrage",
+      "side": "allied",
+      "image": null,
+      "back_image": null,
+      "text": null,
+      "capabilities": null
+    },
+    {
+      "id": "FJM015",
+      "name": "1/1/22 RA",
+      "kind": "barrage",
+      "side": "allied",
+      "image": null,
+      "back_image": null,
+      "text": null,
+      "capabilities": null
+    },
+    {
+      "id": "FJM016",
+      "name": "1/1/2 RA",
+      "kind": "barrage",
+      "side": "allied",
+      "image": null,
+      "back_image": null,
+      "text": null,
+      "capabilities": null
+    },
+    {
+      "id": "FJM017",
+      "name": "1/1/KRA",
+      "kind": "barrage",
+      "side": "allied",
+      "image": null,
+      "back_image": null,
+      "text": null,
+      "capabilities": null
+    },
+    {
+      "id": "FJM018",
+      "name": "1/2/2 RA",
+      "kind": "barrage",
+      "side": "allied",
+      "image": null,
+      "back_image": null,
+      "text": null,
+      "capabilities": null
+    },
+    {
+      "id": "FJM019",
+      "name": "1/3/2 RA",
+      "kind": "barrage",
+      "side": "allied",
+      "image": null,
+      "back_image": null,
+      "text": null,
+      "capabilities": null
+    },
+    {
+      "id": "FJM020",
+      "name": "1/Pol-NB",
+      "kind": "barrage",
+      "side": "allied",
+      "image": null,
+      "back_image": null,
+      "text": null,
+      "capabilities": null
+    },
+    {
+      "id": "FJM021",
+      "name": "2/1/10 RA",
+      "kind": "barrage",
+      "side": "allied",
+      "image": null,
+      "back_image": null,
+      "text": null,
+      "capabilities": null
+    },
+    {
+      "id": "FJM022",
+      "name": "2/1/11 RA",
+      "kind": "barrage",
+      "side": "allied",
+      "image": null,
+      "back_image": null,
+      "text": null,
+      "capabilities": null
+    },
+    {
+      "id": "FJM023",
+      "name": "2/1/22 RA",
+      "kind": "barrage",
+      "side": "allied",
+      "image": null,
+      "back_image": null,
+      "text": null,
+      "capabilities": null
+    },
+    {
+      "id": "FJM024",
+      "name": "2/1/2 RA",
+      "kind": "barrage",
+      "side": "allied",
+      "image": null,
+      "back_image": null,
+      "text": null,
+      "capabilities": null
+    },
+    {
+      "id": "FJM025",
+      "name": "2/1/KRA",
+      "kind": "barrage",
+      "side": "allied",
+      "image": null,
+      "back_image": null,
+      "text": null,
+      "capabilities": null
+    },
+    {
+      "id": "FJM026",
+      "name": "2/2/2 RA",
+      "kind": "barrage",
+      "side": "allied",
+      "image": null,
+      "back_image": null,
+      "text": null,
+      "capabilities": null
+    },
+    {
+      "id": "FJM027",
+      "name": "2/3/2 RA",
+      "kind": "barrage",
+      "side": "allied",
+      "image": null,
+      "back_image": null,
+      "text": null,
+      "capabilities": null
+    },
+    {
+      "id": "FJM028",
+      "name": "3/1/10 RA",
+      "kind": "barrage",
+      "side": "allied",
+      "image": null,
+      "back_image": null,
+      "text": null,
+      "capabilities": null
+    },
+    {
+      "id": "FJM029",
+      "name": "3/1/11 RA",
+      "kind": "barrage",
+      "side": "allied",
+      "image": null,
+      "back_image": null,
+      "text": null,
+      "capabilities": null
+    },
+    {
+      "id": "FJM030",
+      "name": "3/1/22 RA",
+      "kind": "barrage",
+      "side": "allied",
+      "image": null,
+      "back_image": null,
+      "text": null,
+      "capabilities": null
+    },
+    {
+      "id": "FJM031",
+      "name": "3/1/2 RA",
+      "kind": "barrage",
+      "side": "allied",
+      "image": null,
+      "back_image": null,
+      "text": null,
+      "capabilities": null
+    },
+    {
+      "id": "FJM032",
+      "name": "3/2/KRA",
+      "kind": "barrage",
+      "side": "allied",
+      "image": null,
+      "back_image": null,
+      "text": null,
+      "capabilities": null
+    },
+    {
+      "id": "FJM033",
+      "name": "4/2/KRA",
+      "kind": "barrage",
+      "side": "allied",
+      "image": null,
+      "back_image": null,
+      "text": null,
+      "capabilities": null
+    },
+    {
+      "id": "FJM034",
+      "name": "HvH",
+      "kind": "barrage",
+      "side": "allied",
+      "image": null,
+      "back_image": null,
+      "text": null,
+      "capabilities": null
+    },
+    {
+      "id": "FJM035",
+      "name": "Roz",
+      "kind": "barrage",
+      "side": "allied",
+      "image": null,
+      "back_image": null,
+      "text": null,
+      "capabilities": null
+    },
+    {
+      "id": "FJM036",
+      "name": "He-59",
+      "kind": "air",
+      "side": "axis",
+      "image": null,
+      "back_image": null,
+      "text": null,
+      "capabilities": null
+    },
+    {
+      "id": "FJM037",
+      "name": "He-111h",
+      "kind": "air",
+      "side": "axis",
+      "image": null,
+      "back_image": null,
+      "text": null,
+      "capabilities": null
+    },
+    {
+      "id": "FJM038",
+      "name": "Ju-87b",
+      "kind": "air",
+      "side": "axis",
+      "image": null,
+      "back_image": null,
+      "text": null,
+      "capabilities": null
+    },
+    {
+      "id": "FJM039",
+      "name": "Ju-88a",
+      "kind": "air",
+      "side": "axis",
+      "image": null,
+      "back_image": null,
+      "text": null,
+      "capabilities": null
+    },
+    {
+      "id": "FJM040",
+      "name": "Ockenburg (reduced)",
+      "kind": "airfield",
+      "side": "axis",
+      "image": null,
+      "back_image": null,
+      "text": null,
+      "capabilities": null
+    },
+    {
+      "id": "FJM041",
+      "name": "Ockenburg",
+      "kind": "airfield",
+      "side": "axis",
+      "image": null,
+      "back_image": null,
+      "text": null,
+      "capabilities": null
+    },
+    {
+      "id": "FJM042",
+      "name": "Paradrop Air Supply Head",
+      "kind": "air",
+      "side": "axis",
+      "image": null,
+      "back_image": null,
+      "text": null,
+      "capabilities": null
+    },
+    {
+      "id": "FJM043",
+      "name": "Paradrop Air Supply Head (reduced)",
+      "kind": "air",
+      "side": "axis",
+      "image": null,
+      "back_image": null,
+      "text": null,
+      "capabilities": null
+    },
+    {
+      "id": "FJM044",
+      "name": "Parachute side marker",
+      "kind": "air",
+      "side": "axis",
+      "image": null,
+      "back_image": null,
+      "text": null,
+      "capabilities": null
+    },
+    {
+      "id": "FJM045",
+      "name": "Valkenburg (reduced)",
+      "kind": "airfield",
+      "side": "axis",
+      "image": null,
+      "back_image": null,
+      "text": null,
+      "capabilities": null
+    },
+    {
+      "id": "FJM046",
+      "name": "Valkenburg",
+      "kind": "airfield",
+      "side": "axis",
+      "image": null,
+      "back_image": null,
+      "text": null,
+      "capabilities": null
+    },
+    {
+      "id": "FJM047",
+      "name": "Waalhaven (reduced)",
+      "kind": "airfield",
+      "side": "axis",
+      "image": null,
+      "back_image": null,
+      "text": null,
+      "capabilities": null
+    },
+    {
+      "id": "FJM048",
+      "name": "Waalhaven",
+      "kind": "airfield",
+      "side": "axis",
+      "image": null,
+      "back_image": null,
+      "text": null,
+      "capabilities": null
+    },
+    {
+      "id": "FJM049",
+      "name": "Ypenburg (reduced)",
+      "kind": "airfield",
+      "side": "axis",
+      "image": null,
+      "back_image": null,
+      "text": null,
+      "capabilities": null
+    },
+    {
+      "id": "FJM050",
+      "name": "Ypenburg",
+      "kind": "airfield",
+      "side": "axis",
+      "image": null,
+      "back_image": null,
+      "text": null,
+      "capabilities": null
+    },
+    {
+      "id": "FJM051",
+      "name": "Bridge (construction side)",
+      "kind": "bridge",
+      "side": "axis",
+      "image": null,
+      "back_image": null,
+      "text": null,
+      "capabilities": null
+    },
+    {
+      "id": "FJM052",
+      "name": "Bridge",
+      "kind": "bridge",
+      "side": "axis",
+      "image": null,
+      "back_image": null,
+      "text": null,
+      "capabilities": null
+    },
+    {
+      "id": "FJM053",
+      "name": "German VPs x1",
+      "kind": "vp",
+      "side": "axis",
+      "image": null,
+      "back_image": null,
+      "text": null,
+      "capabilities": null
+    },
+    {
+      "id": "FJM054",
+      "name": "German VPs x10",
+      "kind": "vp",
+      "side": "axis",
+      "image": null,
+      "back_image": null,
+      "text": null,
+      "capabilities": null
+    },
+    {
+      "id": "FJM055",
+      "name": "DG (German)",
+      "kind": "dg",
+      "side": "axis",
+      "image": null,
+      "back_image": null,
+      "text": null,
+      "capabilities": null
+    },
+    {
+      "id": "FJM056",
+      "name": "DG (Dutch)",
+      "kind": "dg",
+      "side": "allied",
+      "image": null,
+      "back_image": null,
+      "text": null,
+      "capabilities": null
+    },
+    {
+      "id": "FJM057",
+      "name": "Turn marker (German)",
+      "kind": "turn",
+      "side": "axis",
+      "image": null,
+      "back_image": null,
+      "text": null,
+      "capabilities": null
+    },
+    {
+      "id": "FJM058",
+      "name": "Turn marker (Dutch)",
+      "kind": "turn",
+      "side": "allied",
+      "image": null,
+      "back_image": null,
+      "text": null,
+      "capabilities": null
+    },
+    {
+      "id": "FJM059",
+      "name": "Out of Supply (Dutch)",
+      "kind": "oos",
+      "side": "allied",
+      "image": null,
+      "back_image": null,
+      "text": null,
+      "capabilities": null
+    },
+    {
+      "id": "FJM060",
+      "name": "Out of Supply (German)",
+      "kind": "oos",
+      "side": "axis",
+      "image": null,
+      "back_image": null,
+      "text": null,
+      "capabilities": null
+    },
+    {
+      "id": "FJM061",
+      "name": "Destroyed Ju-52 x1",
+      "kind": "air",
+      "side": "axis",
+      "image": null,
+      "back_image": null,
+      "text": null,
+      "capabilities": null
+    },
+    {
+      "id": "FJM062",
+      "name": "Destroyed Ju-52 x10",
+      "kind": "air",
+      "side": "axis",
+      "image": null,
+      "back_image": null,
+      "text": null,
+      "capabilities": null
+    },
+    {
+      "id": "FJM063",
+      "name": "Destroyed installation",
+      "kind": "air",
+      "side": "axis",
+      "image": null,
+      "back_image": null,
+      "text": null,
+      "capabilities": null
+    },
+    {
+      "id": "FJM064",
+      "name": "Flown x1",
+      "kind": "air",
+      "side": "axis",
+      "image": null,
+      "back_image": null,
+      "text": null,
+      "capabilities": null
+    },
+    {
+      "id": "FJM065",
+      "name": "Flown x10",
+      "kind": "air",
+      "side": "axis",
+      "image": null,
+      "back_image": null,
+      "text": null,
+      "capabilities": null
+    },
+    {
+      "id": "FJM066",
+      "name": "Total x1",
+      "kind": "air",
+      "side": "axis",
+      "image": null,
+      "back_image": null,
+      "text": null,
+      "capabilities": null
+    },
+    {
+      "id": "FJM067",
+      "name": "Total x10",
+      "kind": "air",
+      "side": "axis",
+      "image": null,
+      "back_image": null,
+      "text": null,
+      "capabilities": null
+    },
+    {
+      "id": "FJM068",
+      "name": "Ju-52 Wreck",
+      "kind": "airfield",
+      "side": "axis",
+      "image": null,
+      "back_image": null,
+      "text": null,
+      "capabilities": null
+    }
+  ],
+  "airDir": "res://assets/markers/fj/",
+  "turn": {
+    "axis": "misc_German.png",
+    "allied": "misc_dutch-turn_f.png"
+  },
+  "status": {
+    "axis": {
+      "dg": "misc_DG_Germ.png",
+      "oos": "misc_OoS-German.png"
+    },
+    "allied": {
+      "dg": "misc_DG_dutch.png",
+      "oos": "misc_OoS-Ductch.png"
+    }
+  }
+}

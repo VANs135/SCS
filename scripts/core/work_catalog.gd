@@ -1,9 +1,7 @@
 class_name WorkCatalog
 extends RefCounted
 
-## Read-only view of the installed works for the front menu. It never decides
-## whether a scenario can be played beyond "the work ships a map and a scenario
-## the loader can reach" - GameState stays the authority on loading.
+## Read-only view of installed works and their release status for the front menu.
 
 static func entries() -> Array:
 	var out: Array = []
@@ -40,7 +38,8 @@ static func entry(work_id: String) -> Dictionary:
 		"seriesVersion": str(wd.get("seriesVersion", "")),
 		"hexCount": _hex_count(wd, dir) if has_map else 0,
 		"has_map": has_map,
-		"playable": has_map and not scenarios.is_empty(),
+		"playable": has_map and not scenarios.is_empty() and bool(wd.get("playable", true)),
+		"preview": has_map and not scenarios.is_empty() and bool(wd.get("preview", false)),
 		"map_image": profile.map_image,
 		"defaultScenario": profile.default_scenario_id,
 		"sides": profile.side_ids(),

@@ -1,0 +1,194 @@
+{
+  "meta": {
+    "title": "Fallschirmjäger TEC",
+    "schema": "scs-tec/1",
+    "source": "FJ_TEC.json",
+    "rules_sha256": "1dce3ea9028466f5b6f7cbf7d8241affeeb286d4190a35c91bebfd82398c9149"
+  },
+  "rows": [
+    {
+      "terrain": "Open",
+      "mp": "1",
+      "mp_note": null,
+      "combat": "ne",
+      "combat_note": null,
+      "barrage": null
+    },
+    {
+      "terrain": "Orchard",
+      "mp": "1",
+      "mp_note": null,
+      "combat": "ne",
+      "combat_note": null,
+      "barrage": null
+    },
+    {
+      "terrain": "Woods",
+      "mp": "2",
+      "mp_note": null,
+      "combat": "Dx2",
+      "combat_note": null,
+      "barrage": "+1 DRM"
+    },
+    {
+      "terrain": "Marsh",
+      "mp": "3",
+      "mp_note": "P for Armor",
+      "combat": "Dx2",
+      "combat_note": null,
+      "barrage": "+1 DRM"
+    },
+    {
+      "terrain": "Dunes",
+      "mp": "1",
+      "mp_note": null,
+      "combat": "ne",
+      "combat_note": null,
+      "barrage": null
+    },
+    {
+      "terrain": "City",
+      "mp": "1",
+      "mp_note": null,
+      "combat": "Dx4",
+      "combat_note": null,
+      "barrage": "+2 DRM"
+    },
+    {
+      "terrain": "Village",
+      "mp": "1",
+      "mp_note": null,
+      "combat": "Dx3",
+      "combat_note": null,
+      "barrage": "+1 DRM"
+    },
+    {
+      "terrain": "Major River/Sea",
+      "mp": "P",
+      "mp_note": null,
+      "combat": "Ax1/4",
+      "combat_note": "No Overruns",
+      "barrage": null
+    },
+    {
+      "terrain": "River",
+      "mp": "P",
+      "mp_note": null,
+      "combat": "Ax1/2",
+      "combat_note": "No Overruns",
+      "barrage": null
+    },
+    {
+      "terrain": "Canal",
+      "mp": "+1",
+      "mp_note": "P for Armor",
+      "combat": "Ax1/2",
+      "combat_note": "in Overrun",
+      "barrage": null
+    },
+    {
+      "terrain": "Highway",
+      "mp": "1/3",
+      "mp_note": null,
+      "combat": "ot",
+      "combat_note": null,
+      "barrage": null
+    },
+    {
+      "terrain": "Road",
+      "mp": "1/2",
+      "mp_note": null,
+      "combat": "ot",
+      "combat_note": null,
+      "barrage": null
+    },
+    {
+      "terrain": "Railroad",
+      "mp": "1",
+      "mp_note": null,
+      "combat": "ot",
+      "combat_note": null,
+      "barrage": null
+    },
+    {
+      "terrain": "Full-Hex Bridge",
+      "mp": "ot",
+      "mp_note": null,
+      "combat": "x1/4",
+      "combat_note": "Dx1/4 when the defender is in the hex; Ax1/4 when the attacker attacks from the hex",
+      "barrage": "-2 DRM"
+    },
+    {
+      "terrain": "Hexside Bridge",
+      "mp": "ot",
+      "mp_note": null,
+      "combat": "ot",
+      "combat_note": null,
+      "barrage": null
+    },
+    {
+      "terrain": "River Ferry",
+      "mp": "as printed",
+      "mp_note": "P for Armor",
+      "combat": "ot",
+      "combat_note": null,
+      "barrage": null
+    },
+    {
+      "terrain": "other Ferry",
+      "mp": "+1",
+      "mp_note": "P for Armor",
+      "combat": "ot",
+      "combat_note": null,
+      "barrage": null
+    },
+    {
+      "terrain": "Field Works",
+      "mp": "ot",
+      "mp_note": null,
+      "combat": "Dx2",
+      "combat_note": null,
+      "barrage": null
+    },
+    {
+      "terrain": "Fort",
+      "mp": "ot",
+      "mp_note": null,
+      "combat": "Dx3",
+      "combat_note": null,
+      "barrage": null
+    },
+    {
+      "terrain": "Prohib. Hexside",
+      "mp": "P",
+      "mp_note": null,
+      "combat": "Ax1/4",
+      "combat_note": "No Overruns",
+      "barrage": null
+    },
+    {
+      "terrain": "Dutch Supply",
+      "mp": "ot",
+      "mp_note": null,
+      "combat": "ot",
+      "combat_note": null,
+      "barrage": null
+    },
+    {
+      "terrain": "Piers, Buildings",
+      "mp": "ot",
+      "mp_note": null,
+      "combat": "ot",
+      "combat_note": null,
+      "barrage": null
+    },
+    {
+      "terrain": "Airfield",
+      "mp": "ot",
+      "mp_note": null,
+      "combat": "ot",
+      "combat_note": null,
+      "barrage": null
+    }
+  ]
+}

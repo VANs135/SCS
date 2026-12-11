@@ -1,0 +1,640 @@
+extends WorkProfile
+## Fallschirmjäger (SCS 1.8, Fortress Holland) — work-layer profile.
+## Work differences only; the series engine stays untouched.
+
+var tables: RefCounted
+var rules: RefCounted
+var air_data: Dictionary = {}
+var _tec: Dictionary = {}
+var _crt: Dictionary = {}
+var _scenario: Dictionary = {}
+var _turn_track: Dictionary = {}
+
+
+func _init() -> void:
+	data_dir = "res://data/works/fj/"
+	var wd := _read_json(data_dir + "work.json")
+	default_scenario_id = str(wd.get("defaultScenario", ""))
+
+
+func load_work(dir: String) -> bool:
+	if not super.load_work(dir):
+		return false
+	map_image = "res://assets/map/fj.png"
+	default_scenario_id = str(work_data.get("defaultScenario", ""))
+	_tec = _read_json(data_dir + "tec.json")
+	_crt = _read_json(data_dir + "crt.json")
+	air_data = _read_json(data_dir + "airdrop.json")
+	tables = load("res://scripts/works/fj/tables.gd").new()
+	tables.configure(_tec, _crt)
+	rules = load("res://scripts/works/fj/rules.gd").new()
+	return true
+
+
+func side_ids() -> Array:
+	return ["axis", "allied"]
+
+
+func side_name(side: String) -> String:
+	if side == "axis":
+		return "德军"
+	if side == "allied":
+		return "荷兰与盟军"
+	return side
+
+
+func side_color(side: String) -> Color:
+	return Color("#6b7f5a") if side == "axis" else Color("#d08a2e")
+
+
+func objective_side() -> String:
+	return "axis"
+
+
+func default_side() -> String:
+	return "axis"
+
+
+func default_player_side() -> String:
+	return "axis"
+
+
+func default_weather() -> String:
+	return "clear"
+
+
+func setup_side_order() -> Array:
+	return ["allied", "axis"]
+
+
+func phase_order(side: String) -> Array:
+	var phases := ["reinforcement", "preBarrage"]
+	if side == "axis":
+		phases.append("airDrop")
+	phases.append_array(["movement", "barrage", "combat", "exploitation", "supply", "dgRemoval"])
+	return phases
+
+
+func phase_enabled(state, _side: String, id: String) -> bool:
+	if id == "supply":
+		return not rules.german_supply_forbidden(state.turn)
+	return true
+
+
+func air_strike_phases(_side: String) -> Array:
+	return ["preBarrage"]
+
+
+func barrage_phases(_side: String) -> Array:
+	return ["barrage"]
+
+
+func artillery_cap(_side: String, _weather: String, _roll: int) -> int:
+	return int(work_data["unitCount"])
+
+
+func barrage_max_per_target() -> int:
+	return int(work_data["unitCount"])
+
+
+func barrage_unit_allowed(state, uid: String) -> bool:
+	return not state.is_enemy_zoc(str(state.unit_state[uid]["hex"]), state.unit_side(uid))
+
+
+func air_strike_requires_spotter(_side: String) -> bool:
+	return false
+
+
+func air_strike_rating(_side: String) -> int:
+	return 4
+
+
+func air_strike_limit(_side: String, _weather: String) -> int:
+	return 15
+
+
+func air_strike_result(_side: String, rating: int, roll: int, mod: int) -> Dictionary:
+	return barrage_result({}, rating, roll, mod)
+
+
+func barrage_result(_unit: Dictionary, rating: int, roll: int, mod: int) -> Dictionary:
+	return {"modified": roll + mod, "dg": roll + mod <= rating, "step": false}
+
+
+func air_strike_kill_rule(_side: String) -> Dictionary:
+	return barrage_kill_rule({})
+
+
+func barrage_kill_rule(_unit: Dictionary) -> Dictionary:
+	return {"per_unit": true, "success": [5, 6], "chooser": "target"}
+
+
+func barrage_can_eliminate_last_step() -> bool:
+	return true
+
+
+func reinforcement_window() -> bool:
+	return true
+
+
+func phase_label(id: String) -> String:
+	match id:
+		"airDrop": return "空降 / 空运"
+		"preBarrage": return "空中弹幕"
+		"barrage": return "地面炮击"
+		"dgRemoval": return "解除 DG"
+	return ""
+
+
+func stacking_limit() -> int:
+	return 4
+
+
+func stacking_limit_for(_hex_features: Dictionary, _side: String) -> int:
+	return 4
+
+
+func overstack_check_phases(_side: String = "") -> Array:
+	return ["movement", "combat"]
+
+
+func overstack_effect(_context: String) -> String:
+	return "destroy"
+
+
+func counts_for_stacking(unit: Dictionary) -> bool:
+	return str(unit.get("class", "")) not in ["transport", "leader", "marker", "ship"]
+
+
+func terrain_mp(_tec: Dictionary, terrain: String, _weather: String, motorized: bool = false,
+		unit: Dictionary = {}) -> float:
+	if terrain == "Water" and unit.get("class") == "ship":
+		return 1.0
+	return tables.terrain_mp(terrain, unit.get("class") == "armor" if not unit.is_empty() else motorized)
+
+
+func road_mp(_tec: Dictionary, kind: String, _weather: String, _motorized: bool = false) -> float:
+	return tables.road_mp(kind)
+
+
+func edge_cost(kind: String, _weather: String, unit_def: Dictionary = {}) -> float:
+	if kind == "":
+		return 0.0
+	if kind.contains("prohibited"):
+		return IMPASSABLE
+	if kind.contains("bridge") or kind.contains("ferry"):
+		return 0.0
+	if kind.contains("major_river"):
+		return IMPASSABLE
+	if kind.contains("river"):
+		return IMPASSABLE
+	if kind.contains("canal"):
+		return 1.0 if unit_def.get("class") != "armor" else IMPASSABLE
+	return 0.0
+
+
+func attack_entry_allowed(state, _uid: String, _from: String, hx: String) -> bool:
+	return in_play_area(hx) and state.hexes.has(hx) and (not state.hexes[hx].get("water", false) \
+		or state.hexes[hx].get("full_hex_bridge", false))
+
+
+func attack_across_edge_multiplier(kind: String, _weather: String) -> float:
+	if kind.contains("bridge") or kind.contains("ferry"):
+		return 1.0
+	if kind.contains("major_river") or kind.contains("prohibited"):
+		return 0.25
+	if kind.contains("river") or kind.contains("canal"):
+		return 0.5
+	return 1.0
+
+
+func attack_from_multiplier(state, uid: String) -> float:
+	var hx: String = state.unit_state[uid]["hex"]
+	var names: Array = state.terrain_names(hx)
+	return 0.25 if "Full-Hex Bridge" in names and "City" not in names else 1.0
+
+
+func defense_in_multiplier(state, hx: String) -> float:
+	var names: Array = state.terrain_names(hx)
+	if "Full-Hex Bridge" in names:
+		return 1.0 if "City" in names else 0.25
+	var multiplier := 1.0
+	for terrain in names:
+		multiplier = maxf(multiplier, tables.defense_multiplier(str(terrain)))
+	return multiplier
+
+
+func combat_roll_modifier(state, ids: Array, overrun: bool) -> int:
+	return 2 if overrun and ids.all(func(uid): return state.unit_def(uid).get("assault", false)) else 0
+
+
+func projects_zoc_into(state, uid: String, from: String, to: String) -> bool:
+	return attack_entry_allowed(state, uid, from, to)
+
+
+func hex_barrage_mod(terrain_names: Array, tec: Dictionary) -> int:
+	if "Full-Hex Bridge" in terrain_names:
+		return 0 if "City" in terrain_names else -2
+	return tables.hex_barrage_mod(terrain_names, tec)
+
+
+func barrage_mod(terrain: String, _tec: Dictionary) -> int:
+	return tables.barrage_mod(terrain)
+
+
+func overrun_state(terrain: String, tec: Dictionary) -> int:
+	return tables.overrun_state(terrain)
+
+
+func dg_attack_multiplier() -> float:
+	return 0.0
+
+
+func dg_defense_multiplier() -> float:
+	return 0.5
+
+
+func dg_movement_multiplier() -> float:
+	return 0.0
+
+
+func dg_barrage_multiplier() -> float:
+	return 0.0
+
+
+func dg_has_zoc() -> bool:
+	return false
+
+
+func dg_can_exploit() -> bool:
+	return false
+
+
+func supply_rules_ready(side: String = "") -> bool:
+	return side == "" or side == "axis" or side == "allied"
+
+
+## 2.1a: the first two game turns have no German supply at all.
+func unit_in_supply(state, uid: String) -> bool:
+	if state == null:
+		return true
+	if int(state.turn) <= 2 and state.unit_side(uid) == "axis":
+		return false
+	return unit_supply_exempt(state, uid) or supply_map_for(state, state.unit_side(uid)).has(
+		str(state.unit_state.get(uid, {}).get("hex", "")))
+
+
+func unit_supply_exempt(state, uid: String) -> bool:
+	return state.unit_class(uid) == "leader"
+
+
+func supply_map_for(state, side: String) -> Dictionary:
+	if int(state.turn) <= 2:
+		return {}
+	var sources: Array = []
+	if side == "allied":
+		sources = state.map["meta"]["supplySources"]["allied"].filter(
+			func(hx): return state.control_of(hx) == side)
+	elif int(state.turn) >= 10 and state.control_of("1.28") == side:
+		sources = ["1.28"]
+	var reachable := _supply_trace(state, side, sources)
+	if side == "axis" and state.airdrop_mod != null:
+		var heads: Dictionary = state.airdrop_mod.active_heads()
+		for uid in heads:
+			var head: Dictionary = heads[uid]
+			var limit: int = state.airdrop_mod.head_range(uid, bool(head["reduced"]))
+			reachable.merge(_supply_trace(state, side, [head["hex"]], limit))
+	return reachable
+
+
+func _supply_trace(state, side: String, sources: Array, limit := -1) -> Dictionary:
+	var costs := {}
+	var queue: Array = []
+	var enemy_zoc: Dictionary = state.zoc_hexes(state.other_side(side))
+	var friendly := {}
+	var enemy := {}
+	for uid in state.unit_state:
+		if state.is_alive(uid):
+			var occupied: String = state.unit_state[uid]["hex"]
+			var units := friendly if state.unit_side(uid) == side else enemy
+			units[occupied] = true
+	for hx in sources:
+		if in_play_area(hx) and not enemy.has(hx) \
+				and (limit >= 0 or not enemy_zoc.has(hx) or friendly.has(hx)):
+			queue.append(hx)
+			costs[hx] = 0.0
+	var i := 0
+	while i < queue.size():
+		var from: String = queue[i]
+		i += 1
+		for to in HexGrid.neighbors(from):
+			if enemy.has(to) or not state.can_enter_for_zoc("", from, to, side):
+				continue
+			var zoc := enemy_zoc.has(to) and not friendly.has(to)
+			if limit < 0:
+				if not costs.has(to) and not zoc:
+					costs[to] = 0.0
+					queue.append(to)
+				continue
+			var cost := float(costs[from])
+			var edge: String = state.edge_kind(from, to)
+			var road: String = state.road_kind(from, to)
+			cost += minf(state.terrain_mp(to), tables.road_mp(road)) + edge_cost(edge, "")
+			if zoc:
+				cost += state.series.zoc_mp_cost()
+			if cost <= limit and cost < float(costs.get(to, INF)):
+				costs[to] = cost
+				queue.append(to)
+	return costs
+
+
+func in_play_area(hx: String) -> bool:
+	var a: Dictionary = _scenario.get("playingArea", {})
+	if a.is_empty():
+		return true
+	var c := int(str(hx).split(".")[0])
+	return c >= int(a.get("col_min", 1)) and c <= int(a.get("col_max", 61))
+
+
+func on_scenario_start(state) -> void:
+	_scenario = state.scenario if state != null else {}
+	_turn_track = state.map["meta"].get("turnTrack", {}) if state != null else {}
+
+
+func turn_track() -> Dictionary:
+	return _turn_track
+
+
+func make_airdrop(state):
+	var path := str(work_data.get("modules", {}).get("airdrop", ""))
+	return load(path).new(state, air_data, rules)
+
+
+func on_phase_begin(state, side: String, id: String) -> void:
+	if id == "preBarrage" and state.barrage != null:
+		var count := _air_support_count(state, side)
+		state.barrage.air_available[side] = count
+		state.barrage.air_used[side] = 0
+	if side == "allied" and id == "reinforcement" and state.turn == 5:
+		var destroyed: Array = []
+		for hx in ["36.28", "37.28"]:
+			if in_play_area(hx) and state.hex_units_side(hx, "axis").is_empty():
+				destroyed.append(hx)
+		state.vp_ledger["destroyedRefinery"] = destroyed
+
+
+func _air_support_count(state, side: String) -> int:
+	var setup: Dictionary = _scenario.get("airSupport", {})
+	if setup.has("fixed"):
+		return int(setup["fixed"].get(side, 0))
+	var chart: Dictionary = air_data.get("airSupport", {})
+	var counts: Array = chart.get(side, [])
+	if counts.is_empty():
+		return 0
+	var roll: int = state.air_rng.randi_range(1, 6)
+	var offset := 1
+	if side == "axis":
+		roll += state.air_rng.randi_range(1, 6)
+		offset = 2
+	var count := int(counts[roll - offset])
+	if side == "allied" and state.turn == int(chart.get("britishTurn", 7)):
+		var british: Array = chart["british"]
+		count += int(british[state.air_rng.randi_range(0, 5)])
+	return ceili(count / 2.0) if setup.get("half", false) else count
+
+
+func on_cleanup(state, side: String) -> void:
+	state.clear_dg(side)
+	if side == "allied" and state.airdrop_mod.is_night(state.turn):
+		state.airdrop_mod.remove_heads()
+
+
+func on_player_turn_end(state, side: String) -> void:
+	if side == "axis" and state.turn == 15:
+		state.game_over = true
+
+
+func on_control_changed(state, hx: String, side: String) -> void:
+	if side == "allied" and state.airdrop_mod != null:
+		state.airdrop_mod.remove_heads(hx)
+
+
+func movement_allowance(state, uid: String, allowance: float) -> float:
+	if state.turn <= 2 and state.unit_side(uid) == "allied" and state.unit_class(uid) != "ship" \
+			and allowance >= 2.0:
+		return allowance / 2.0
+	return allowance
+
+
+func unit_exploitation_allowed(state, uid: String) -> bool:
+	return not _dropped_this_turn(state, uid)
+
+
+func movement_hex_limit(state, uid: String) -> int:
+	if not _dropped_this_turn(state, uid) or state.phase != state.Phase.MOVEMENT:
+		return -1
+	var st: Dictionary = state.unit_state[uid]
+	return maxi(0, (3 if bool(st.get("stadium_jumper", false)) else 1) - int(st.get("air_moves", 0)))
+
+
+func _dropped_this_turn(state, uid: String) -> bool:
+	return int(state.unit_state.get(uid, {}).get("air_dropped_turn", -1)) == state.turn
+
+
+func ignore_movement_zoc(state, uid: String) -> bool:
+	return _dropped_this_turn(state, uid) and bool(state.unit_state[uid].get("stadium_jumper", false))
+
+
+func move_step_allowed(state, uid: String, _from: String, to: String) -> bool:
+	if state.unit_class(uid) == "ship":
+		var water: Dictionary = state.hexes.get(to, {})
+		return water.get("water", false) or water.get("partial_water", false)
+	if state.phase == state.Phase.MOVEMENT and ignore_movement_zoc(state, uid):
+		var names: Array = state.terrain_names(to)
+		return "City" in names or "Village" in names
+	return true
+
+
+func unit_may_attack(state, uid: String) -> bool:
+	return not state.is_dg(uid) and bool(state.unit_def(uid).get("abilities", {}).get("ground_combat", true))
+
+
+func unit_overrun_allowed(state, uid: String) -> bool:
+	if not unit_may_attack(state, uid) or not bool(state.unit_def(uid).get("abilities", {}).get("overrun", false)):
+		return false
+	if _dropped_this_turn(state, uid):
+		return movement_hex_limit(state, uid) > 0 and not ignore_movement_zoc(state, uid)
+	return true
+
+
+func overrun_from_zoc_allowed(state, uid: String) -> bool:
+	return _dropped_this_turn(state, uid) and unit_overrun_allowed(state, uid)
+
+
+func on_unit_path_entered(state, uid: String, path: Array) -> void:
+	if state.phase == state.Phase.MOVEMENT and _dropped_this_turn(state, uid):
+		var st: Dictionary = state.unit_state[uid]
+		st["air_moves"] = int(st.get("air_moves", 0)) + maxi(0, path.size() - 1)
+	var victory: Dictionary = _scenario.get("victory", {})
+	for bridge in victory.get("bridges", []):
+		var route: Array = bridge["path"]
+		for i in range(1, path.size()):
+			var a: int = route.find(path[i - 1])
+			var b: int = route.find(path[i])
+			if a >= 0 and b >= 0 and absi(a - b) == 1:
+				var crossing: Dictionary = state.vp_ledger.get_or_add("bridgeCrossing", {})
+				var ends := [str(route[mini(a, b)]), str(route[maxi(a, b)])]
+				crossing["|".join(ends)] = state.unit_side(uid)
+
+
+func on_unit_advanced(state, uid: String, from: String, to: String) -> void:
+	on_unit_path_entered(state, uid, [from, to])
+
+
+func can_evacuate(state, uid: String) -> bool:
+	var victory: Dictionary = _scenario.get("victory", {})
+	var item: Dictionary = victory.get("captures", {}).get(uid, {})
+	var st: Dictionary = state.unit_state.get(uid, {})
+	return state.phase == state.Phase.MOVEMENT and state.active_side == "allied" \
+		and state.is_alive(uid) and bool(item.get("evacuation", false)) \
+		and victory.get("evacuationPorts", []).has(st.get("hex", ""))
+
+
+func evacuate(state, uid: String) -> bool:
+	if not can_evacuate(state, uid):
+		return false
+	state.push_undo("撤离")
+	return state._exit_unit(uid, state.unit_state[uid]["hex"], 0.0)
+
+
+func compute_vp(state) -> Dictionary:
+	var victory: Dictionary = _scenario.get("victory", {})
+	var details: Array[String] = []
+	var bridges := 0
+	var axis := 0
+	var allied := 0
+	for bridge in victory.get("bridges", []):
+		if _bridge_controlled(state, bridge["path"]):
+			bridges += int(bridge["vp"])
+			details.append("%s +%d" % [bridge["name"], bridge["vp"]])
+	axis += bridges
+	var controlled_fields := 0
+	for field in air_data.get("airfields", []):
+		if in_play_area(field["hex"]) and state.airdrop_mod.field_controlled(field["hex"]):
+			controlled_fields += 1
+			axis += int(field["vp"])
+			details.append("%s +%d" % [field["name"], field["vp"]])
+	if in_play_area("31.19") and state.control_of("31.19") == "axis":
+		axis += 5
+		details.append("鹿特丹桥梁 +5")
+	if in_play_area("36.28") and state.vp_ledger.get("destroyedRefinery", []).is_empty():
+		axis += 1
+		details.append("炼油厂 +1")
+	var communications: Array = victory.get("communications", [])
+	if state.game_over and not communications.is_empty():
+		var length := _cleared_communications(state, communications)
+		var points := mini(10, roundi(length / 6.0))
+		axis += points
+		details.append("交通线 %d 格 +%d" % [length, points])
+	for cost in victory.get("reinforcementCosts", []):
+		if cost["units"].any(func(uid): return state.unit_state.has(uid)):
+			axis += int(cost["vp"])
+			details.append("%s +%d" % [cost["name"], cost["vp"]])
+	var captures: Dictionary = victory.get("captures", {})
+	var evacuations := {}
+	for departure in state.exit_log:
+		evacuations[departure["uid"]] = int(departure["turn"])
+	var leaders_captured := 0
+	for uid in captures:
+		var item: Dictionary = captures[uid]
+		if evacuations.has(uid) and bool(item.get("timing", false)):
+			var exit_turn: int = evacuations[uid]
+			var points := 2 if exit_turn <= 5 else (1 if exit_turn <= 11 else 0)
+			axis += points
+			details.append("%s撤离 +%d" % [item["name"], points])
+		elif not evacuations.has(uid) and (state.vp_ledger.get("pow", {}).has(uid) \
+				or (state.game_over and bool(item.get("evacuation", false)))):
+			var points := int(item["vp"])
+			if state.unit_side(uid) == "allied":
+				axis += points
+				leaders_captured += int(bool(item.get("evacuation", false)))
+			else:
+				allied += points
+			details.append("%s +%d" % [item["name"], points])
+	var para_losses := 0
+	for loss in state.eliminated:
+		var uid := str(loss["id"])
+		var unit: Dictionary = state.unit_def(uid)
+		if unit.get("type") == "fj" and str(unit.get("formation", "")) in ["1FJR", "2FJR"]:
+			para_losses += 3
+	var air_losses := int(state.vp_ledger.get("airlift", {}).get("lost", 0))
+	var fraction := 0.5 if state.game_over else 0.0
+	var loss_points := floori(para_losses / 10.0 + fraction) + floori(air_losses / 5.0 + fraction)
+	allied += loss_points
+	if loss_points > 0:
+		details.append("荷军损失分 %d（伞兵排 %d、Ju-52 %d）" % [loss_points, para_losses, air_losses])
+	var result := {"vp": axis - allied, "axis": axis, "allied": allied, "details": details}
+	match str(victory.get("mode", "")):
+		"bridges":
+			result["result"] = "德军胜利" if bridges == 4 else "荷军胜利"
+		"den_haag":
+			result["result"] = "德军胜利" if controlled_fields >= 2 or leaders_captured >= 2 else "荷军胜利"
+	return result
+
+
+func _cleared_communications(state, route: Array) -> int:
+	var blocked := {}
+	for uid in state.unit_state:
+		if not state.is_alive(uid) or state.unit_side(uid) != "allied":
+			continue
+		var hx: String = state.unit_state[uid]["hex"]
+		if not state.hexes.has(hx):
+			continue
+		blocked[hx] = true
+		for nearby in HexGrid.neighbors(hx):
+			blocked[nearby] = true
+	for i in route.size():
+		if blocked.has(route[i]):
+			return i + 1
+	return route.size()
+
+
+func _bridge_controlled(state, path: Array) -> bool:
+	var progress: Dictionary = state.vp_ledger.get("bridgeCrossing", {})
+	for i in range(1, path.size()):
+		var a: String = path[i - 1]
+		var b: String = path[i]
+		if not in_play_area(a) or not in_play_area(b) or progress.get(a + "|" + b) != "axis":
+			return false
+		if not state.hex_units_side(a, "allied").is_empty() or not state.hex_units_side(b, "allied").is_empty():
+			return false
+	return true
+
+
+func make_bridges(_state):
+	return null
+
+
+func rules_overlay() -> Dictionary:
+	return {
+		"layer": "work",
+		"work": "fallschirmjaeger",
+		"phases": ["airDrop"],
+		"stacking": 4,
+		"rulePrefix": "FJ",
+		"constants": {
+			"effects.oos.attack": {"value": 0.5, "rule": "FJ 1.5"},
+			"effects.oos.defense": {"value": 0.5, "rule": "FJ 1.5"},
+			"effects.oos.barrage": {"value": false, "rule": "FJ 1.5"},
+		},
+		"notes": [
+			"1.3 堆叠 4；卡车/领袖/金库/桥/空/海军不计。",
+			"1.4 DG：不能移动/攻击/AA/弹幕，无 ZOC，防御 1/2。",
+			"1.5 OOS：攻防 1/2，炮兵不能弹幕。",
+			"1.7 弹幕：战斗力即弹幕值，每单位每回合 1 次，EZOC 内不能弹幕。",
+			"1.8 AA：每格合计最多 4 点，每单位每回合 1 次。",
+			"2.1 双方前两回合无补给阶段；第 2 回合仅用上一回合剩余 Ju-52 点。",
+			"2.5a 空降只落 Open/Orchard/Dunes，单格 ≤4 步。",
+			"2.6 空运只在昼间且机场无荷军时进行。",
+		],
+	}

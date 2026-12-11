@@ -61,6 +61,7 @@ var held_reinf: Array = []
 ## 地图上印刷的回合记录轨：几何（地图像素）、双方回合标记贴图、每格援军数量。
 var turn_track: Dictionary = {}
 var turn_marker_textures: Dictionary = {}
+var status_marker_textures: Dictionary = {}
 var track_reinf: Dictionary = {}  # 回合数 -> {"<side>_units": [uid...]}，键是作品侧别
 var mode: String = "normal"
 
@@ -85,6 +86,7 @@ var overlay_zoc_alt: Dictionary = {}
 var overlay_supply: Dictionary = {}
 ## INS 1.12a(d): enemy 3-hex road-march exclusion, shown only while air-dropping.
 var airdrop_warn: Dictionary = {}
+var work_markers: Array = []
 var show_vp: bool = true
 
 var zoom: float = 3.2
@@ -904,6 +906,21 @@ func _draw() -> void:
 		if bool(info.get("sel", false)):
 			draw_polyline(HexGrid.hex_polyline(cm, r * 0.99), Color(1.0, 0.88, 0.35, 0.98), 2.6, true)
 
+	var marker_counts := {}
+	for marker in work_markers:
+		var hx: String = marker["hex"]
+		var h: Dictionary = state.hexes.get(hx, {})
+		if h.is_empty():
+			continue
+		var center := map_to_screen(Vector2(float(h["cx"]), float(h["cy"])))
+		if not view_rect.has_point(center):
+			continue
+		var index := int(marker_counts.get(hx, 0))
+		var size := maxf(11.0, r * 0.53)
+		var offset := Vector2(r * 0.69 - size * (index + 1), -r * 0.72)
+		draw_texture_rect(marker["texture"], Rect2(center + offset, Vector2.ONE * size), false)
+		marker_counts[hx] = index + 1
+
 	# 3.2 桥标记：Prepared 面朝上就摆桥计数器，Blown 面朝上换成通用 Bridge Blown 背面。
 	if state != null and not state.bridges.is_empty():
 		for b in state.bridges:
@@ -1023,7 +1040,8 @@ func _draw() -> void:
 		if top == selected_unit or selected_units.has(top):
 			draw_rect(rect.grow(maxf(1.5, r * 0.08)), selection_color, false, maxf(1.5, r * 0.08))
 		if state.is_dg(top):
-			draw_rect(rect, Color(0.95, 0.2, 0.15, 0.55 * fade), true)
+			if not _draw_status_marker(top, "dg", rect.position, draw_w):
+				draw_rect(rect, Color(0.95, 0.2, 0.15, 0.55 * fade), true)
 		if exploit_hexes.has(hx):
 			# 进击阶段还能行动的单位：算子顶上、格子里点一颗小琥珀珠，
 			# 不压算子图面（右下角是移动力数值）。
@@ -1038,8 +1056,9 @@ func _draw() -> void:
 				str(ids.size()), HORIZONTAL_ALIGNMENT_LEFT, -1, maxi(8, int(r * 0.24)),
 				Color(1, 1, 1, fade))
 		if state.is_oos(top) and s > 0.12:
-			draw_string(ThemeDB.fallback_font, draw_c + Vector2(-draw_w * 0.5, draw_w * 0.65), "OOS",
-				HORIZONTAL_ALIGNMENT_LEFT, -1, maxi(7, int(r * 0.22)), Color(1.0, 0.55, 0.2, fade))
+			if not _draw_status_marker(top, "oos", Vector2(rect.position.x, rect.end.y - draw_w * 0.35), draw_w):
+				draw_string(ThemeDB.fallback_font, draw_c + Vector2(-draw_w * 0.5, draw_w * 0.65), "OOS",
+					HORIZONTAL_ALIGNMENT_LEFT, -1, maxi(7, int(r * 0.22)), Color(1.0, 0.55, 0.2, fade))
 
 	# 移动中的突击目标：红环画在算子外面，和普通战斗目标区分开。
 	for hx in overrun_hexes:
@@ -1155,6 +1174,14 @@ func dz_texture(path: String) -> Texture2D:
 
 ## 地图左下角印刷的回合记录轨：当前回合格描琥珀框，双方回合标记按活动方翻面，
 ## 每格把当前剧本的援军到场数摆在印刷的「Reinforcements」图标位置。
+func _draw_status_marker(uid: String, tag: String, pos: Vector2, width: float) -> bool:
+	var texture: Texture2D = status_marker_textures.get(state.unit_side(uid), {}).get(tag, null)
+	if texture == null:
+		return false
+	draw_texture_rect(texture, Rect2(pos, Vector2.ONE * width * 0.35), false)
+	return true
+
+
 func _draw_turn_track() -> void:
 	if turn_track.is_empty() or state == null:
 		return

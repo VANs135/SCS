@@ -266,6 +266,8 @@ func barrage_targets(state, uid: String) -> Array:
 	var st: Dictionary = state.unit_state[uid]
 	if int(st.get("barraged_turn", -1)) == int(state.turn):
 		return out
+	if state.profile.has_method("barrage_unit_allowed") and not state.profile.barrage_unit_allowed(state, uid):
+		return out
 	var side := str(state.unit_side(uid))
 	if not state.profile.barrage_phases(side).has(state.phase_key()):
 		return out

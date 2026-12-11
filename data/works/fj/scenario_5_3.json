@@ -1,0 +1,1983 @@
+{
+  "scenarioId": "5.3",
+  "sourceScenarioId": "FJ-5.3",
+  "workId": "fallschirmjaeger",
+  "name": "Air Assault on Fortress Holland",
+  "nameZh": "Air Assault on Fortress Holland",
+  "firstTurn": 1,
+  "lastTurn": 15,
+  "weather": "clear",
+  "initiative": "axis",
+  "units": [
+    {
+      "unitId": "C180",
+      "side": "allied",
+      "hex": "2.26",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C208",
+      "side": "allied",
+      "hex": "3.28",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C045",
+      "side": "allied",
+      "hex": "4.26",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C006",
+      "side": "allied",
+      "hex": "5.26",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C013",
+      "side": "allied",
+      "hex": "5.28",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C010",
+      "side": "allied",
+      "hex": "7.26",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C115",
+      "side": "allied",
+      "hex": "9.29",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C143",
+      "side": "allied",
+      "hex": "9.29",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C168",
+      "side": "allied",
+      "hex": "9.29",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C088",
+      "side": "allied",
+      "hex": "10.17",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C092",
+      "side": "allied",
+      "hex": "10.17",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C107",
+      "side": "allied",
+      "hex": "12.22",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C136",
+      "side": "allied",
+      "hex": "12.22",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C162",
+      "side": "allied",
+      "hex": "12.22",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C097",
+      "side": "allied",
+      "hex": "13.17",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C095",
+      "side": "allied",
+      "hex": "13.18",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C040",
+      "side": "allied",
+      "hex": "13.28",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C048",
+      "side": "allied",
+      "hex": "13.28",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C055",
+      "side": "allied",
+      "hex": "13.28",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C001",
+      "side": "allied",
+      "hex": "14.19",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C175",
+      "side": "allied",
+      "hex": "16.35",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C100",
+      "side": "allied",
+      "hex": "16.35",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C101",
+      "side": "allied",
+      "hex": "16.35",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C108",
+      "side": "allied",
+      "hex": "17.35",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C003",
+      "side": "allied",
+      "hex": "17.35",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C116",
+      "side": "allied",
+      "hex": "20.27",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C121",
+      "side": "allied",
+      "hex": "21.32",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C099",
+      "side": "allied",
+      "hex": "27.21",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C005",
+      "side": "allied",
+      "hex": "27.24",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C102",
+      "side": "allied",
+      "hex": "28.29",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C148",
+      "side": "allied",
+      "hex": "29.20",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C177",
+      "side": "allied",
+      "hex": "30.23",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C009",
+      "side": "allied",
+      "hex": "30.23",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C152",
+      "side": "allied",
+      "hex": "30.24",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C204",
+      "side": "allied",
+      "hex": "30.24",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C036",
+      "side": "allied",
+      "hex": "30.24",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C144",
+      "side": "allied",
+      "hex": "30.33",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C093",
+      "side": "allied",
+      "hex": "31.18",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C173",
+      "side": "allied",
+      "hex": "31.20",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C201",
+      "side": "allied",
+      "hex": "31.20",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C098",
+      "side": "allied",
+      "hex": "31.22",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C181",
+      "side": "allied",
+      "hex": "32.18",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C185",
+      "side": "allied",
+      "hex": "32.18",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C085",
+      "side": "allied",
+      "hex": "32.18",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C090",
+      "side": "allied",
+      "hex": "32.19",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C214",
+      "side": "allied",
+      "hex": "32.21",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C215",
+      "side": "allied",
+      "hex": "32.21",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C014",
+      "side": "allied",
+      "hex": "32.23",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C086",
+      "side": "allied",
+      "hex": "33.18",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C091",
+      "side": "allied",
+      "hex": "33.18",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C087",
+      "side": "allied",
+      "hex": "33.20",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C128",
+      "side": "allied",
+      "hex": "33.22",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C157",
+      "side": "allied",
+      "hex": "33.22",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C028",
+      "side": "allied",
+      "hex": "33.22",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C123",
+      "side": "allied",
+      "hex": "33.25",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C038",
+      "side": "allied",
+      "hex": "35.16",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C046",
+      "side": "allied",
+      "hex": "35.16",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C053",
+      "side": "allied",
+      "hex": "35.16",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C032",
+      "side": "allied",
+      "hex": "34.20",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C031",
+      "side": "allied",
+      "hex": "34.20",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C030",
+      "side": "allied",
+      "hex": "34.20",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C094",
+      "side": "allied",
+      "hex": "34.22",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C216",
+      "side": "allied",
+      "hex": "34.23",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C027",
+      "side": "allied",
+      "hex": "34.23",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C150",
+      "side": "allied",
+      "hex": "34.31",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C184",
+      "side": "allied",
+      "hex": "36.28",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C096",
+      "side": "allied",
+      "hex": "37.26",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C007",
+      "side": "allied",
+      "hex": "37.27",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C004",
+      "side": "allied",
+      "hex": "38.25",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C008",
+      "side": "allied",
+      "hex": "39.27",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C186",
+      "side": "allied",
+      "hex": "46.18",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C002",
+      "side": "allied",
+      "hex": "47.18",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C126",
+      "side": "allied",
+      "hex": "47.19",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C155",
+      "side": "allied",
+      "hex": "47.19",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C012",
+      "side": "allied",
+      "hex": "49.15",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C122",
+      "side": "allied",
+      "hex": "49.16",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C203",
+      "side": "allied",
+      "hex": "49.16",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C035",
+      "side": "allied",
+      "hex": "49.16",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C011",
+      "side": "allied",
+      "hex": "49.17",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C151",
+      "side": "allied",
+      "hex": "49.18",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C111",
+      "side": "allied",
+      "hex": "51.15",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C176",
+      "side": "allied",
+      "hex": "51.16",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C089",
+      "side": "allied",
+      "hex": "52.02",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C129",
+      "side": "allied",
+      "hex": "54.01",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C131",
+      "side": "allied",
+      "hex": "54.01",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C130",
+      "side": "allied",
+      "hex": "54.02",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C140",
+      "side": "allied",
+      "hex": "54.02",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C149",
+      "side": "allied",
+      "hex": "59.03",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C174",
+      "side": "allied",
+      "hex": "59.03",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C202",
+      "side": "allied",
+      "hex": "59.03",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C120",
+      "side": "allied",
+      "hex": "60.02",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C187",
+      "side": "allied",
+      "hex": "56.07",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C207",
+      "side": "allied",
+      "hex": "56.07",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C017",
+      "side": "allied",
+      "hex": "56.07",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C210",
+      "side": "allied",
+      "hex": "56.07",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C029",
+      "side": "allied",
+      "hex": "54.13",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C117",
+      "side": "allied",
+      "hex": "57.14",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C145",
+      "side": "allied",
+      "hex": "57.14",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C103",
+      "side": "allied",
+      "hex": "57.14",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C198",
+      "side": "allied",
+      "hex": "57.14",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C219",
+      "side": "allied",
+      "hex": "57.14",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C137",
+      "side": "allied",
+      "hex": "58.14",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C024",
+      "side": "allied",
+      "hex": "55.16",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C023",
+      "side": "allied",
+      "hex": "55.16",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C156",
+      "side": "allied",
+      "hex": "55.17",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C163",
+      "side": "allied",
+      "hex": "55.17",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C109",
+      "side": "allied",
+      "hex": "56.17",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C138",
+      "side": "allied",
+      "hex": "56.17",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C104",
+      "side": "allied",
+      "hex": "56.17",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C194",
+      "side": "allied",
+      "hex": "56.17",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C218",
+      "side": "allied",
+      "hex": "56.17",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C019",
+      "side": "allied",
+      "hex": "56.20",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C212",
+      "side": "allied",
+      "hex": "56.20",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C043",
+      "side": "allied",
+      "hex": "56.20",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C169",
+      "side": "allied",
+      "hex": "58.22",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C041",
+      "side": "allied",
+      "hex": "55.24",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C044",
+      "side": "allied",
+      "hex": "55.24",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C049",
+      "side": "allied",
+      "hex": "55.24",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C110",
+      "side": "allied",
+      "hex": "57.27",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C139",
+      "side": "allied",
+      "hex": "57.27",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C105",
+      "side": "allied",
+      "hex": "57.27",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C195",
+      "side": "allied",
+      "hex": "57.27",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C118",
+      "side": "allied",
+      "hex": "56.28",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C146",
+      "side": "allied",
+      "hex": "56.28",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C106",
+      "side": "allied",
+      "hex": "56.28",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C199",
+      "side": "allied",
+      "hex": "56.28",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C059",
+      "side": "allied",
+      "hex": "56.32",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C182",
+      "side": "allied",
+      "hex": "55.32",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C183",
+      "side": "allied",
+      "hex": "55.32",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C034",
+      "side": "allied",
+      "hex": "55.32",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C025",
+      "side": "allied",
+      "hex": "55.32",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C026",
+      "side": "allied",
+      "hex": "55.32",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C127",
+      "side": "allied",
+      "hex": "56.32",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C051",
+      "side": "allied",
+      "hex": "56.32",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C213",
+      "side": "allied",
+      "hex": "56.32",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C020",
+      "side": "allied",
+      "hex": "56.31",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C112",
+      "side": "allied",
+      "hex": "54.33",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C060",
+      "side": "allied",
+      "hex": "56.34",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C189",
+      "side": "allied",
+      "hex": "56.20",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C015",
+      "side": "allied",
+      "hex": "48.15",
+      "stepLoss": false
+    }
+  ],
+  "pendingSetup": [],
+  "duplicateSetupRefs": [],
+  "reinforcements": [
+    {
+      "turn": 3,
+      "side": "allied",
+      "entry_area": "A",
+      "units": [
+        {
+          "unitId": "C068"
+        },
+        {
+          "unitId": "C077"
+        },
+        {
+          "unitId": "C084"
+        }
+      ],
+      "formation": "荷兰与盟军增援",
+      "areas": [
+        "A"
+      ]
+    },
+    {
+      "turn": 4,
+      "side": "allied",
+      "entry_area": "D",
+      "units": [
+        {
+          "unitId": "C160"
+        },
+        {
+          "unitId": "C166"
+        },
+        {
+          "unitId": "C192"
+        },
+        {
+          "unitId": "C196"
+        },
+        {
+          "unitId": "C018"
+        },
+        {
+          "unitId": "C211"
+        },
+        {
+          "unitId": "C052"
+        },
+        {
+          "unitId": "C056"
+        }
+      ],
+      "formation": "荷兰与盟军增援",
+      "areas": [
+        "D"
+      ],
+      "optional": true,
+      "vpCost": 2
+    },
+    {
+      "turn": 5,
+      "side": "allied",
+      "entry_area": "F",
+      "units": [
+        {
+          "unitId": "C067"
+        },
+        {
+          "unitId": "C076"
+        }
+      ],
+      "formation": "荷兰与盟军增援",
+      "areas": [
+        "F"
+      ]
+    },
+    {
+      "turn": 5,
+      "side": "allied",
+      "entry_area": "C",
+      "units": [
+        {
+          "unitId": "C069"
+        }
+      ],
+      "formation": "荷兰与盟军增援",
+      "areas": [
+        "C"
+      ]
+    },
+    {
+      "turn": 5,
+      "side": "allied",
+      "units": [
+        {
+          "unitId": "C033"
+        },
+        {
+          "unitId": "C222"
+        }
+      ],
+      "formation": "荷兰与盟军增援",
+      "hexes": [
+        "1.20",
+        "2.17",
+        "2.18",
+        "3.21",
+        "3.22",
+        "4.24",
+        "5.21",
+        "5.23",
+        "5.24",
+        "5.25",
+        "6.14",
+        "6.15",
+        "6.24",
+        "6.27",
+        "6.28",
+        "6.29",
+        "6.30",
+        "7.26",
+        "7.27",
+        "7.28",
+        "7.29",
+        "7.30",
+        "7.31",
+        "8.30",
+        "8.31",
+        "8.32",
+        "9.31",
+        "9.32",
+        "9.33",
+        "10.33",
+        "11.34",
+        "11.35",
+        "12.34",
+        "12.35",
+        "13.35",
+        "14.35",
+        "28.18",
+        "31.20",
+        "31.21",
+        "31.24",
+        "32.16",
+        "32.22",
+        "32.23",
+        "33.23",
+        "34.24",
+        "38.29",
+        "42.30",
+        "43.31",
+        "45.31",
+        "47.31",
+        "50.31",
+        "51.32",
+        "51.35",
+        "53.32",
+        "54.32",
+        "57.35",
+        "58.28",
+        "59.26",
+        "60.15",
+        "60.16",
+        "60.17",
+        "60.18",
+        "61.07",
+        "61.08",
+        "61.09",
+        "61.10",
+        "61.11",
+        "61.12",
+        "61.16",
+        "61.17",
+        "61.18"
+      ]
+    },
+    {
+      "turn": 5,
+      "side": "allied",
+      "entry_area": "D",
+      "units": [
+        {
+          "unitId": "C113"
+        },
+        {
+          "unitId": "C114"
+        },
+        {
+          "unitId": "C135"
+        },
+        {
+          "unitId": "C161"
+        },
+        {
+          "unitId": "C119"
+        },
+        {
+          "unitId": "C124"
+        },
+        {
+          "unitId": "C193"
+        },
+        {
+          "unitId": "C191"
+        },
+        {
+          "unitId": "C220"
+        },
+        {
+          "unitId": "C221"
+        }
+      ],
+      "formation": "荷兰与盟军增援",
+      "areas": [
+        "D"
+      ],
+      "optional": true,
+      "vpCost": 2
+    },
+    {
+      "turn": 6,
+      "side": "allied",
+      "entry_area": "B",
+      "units": [
+        {
+          "unitId": "C061"
+        },
+        {
+          "unitId": "C063"
+        },
+        {
+          "unitId": "C070"
+        },
+        {
+          "unitId": "C072"
+        },
+        {
+          "unitId": "C065"
+        },
+        {
+          "unitId": "C078"
+        },
+        {
+          "unitId": "C074"
+        },
+        {
+          "unitId": "C080"
+        },
+        {
+          "unitId": "C082"
+        },
+        {
+          "unitId": "C062"
+        },
+        {
+          "unitId": "C064"
+        },
+        {
+          "unitId": "C071"
+        },
+        {
+          "unitId": "C066"
+        },
+        {
+          "unitId": "C079"
+        },
+        {
+          "unitId": "C073"
+        },
+        {
+          "unitId": "C075"
+        },
+        {
+          "unitId": "C081"
+        },
+        {
+          "unitId": "C083"
+        }
+      ],
+      "formation": "荷兰与盟军增援",
+      "areas": [
+        "B"
+      ]
+    },
+    {
+      "turn": 6,
+      "side": "allied",
+      "entry_area": "D",
+      "units": [
+        {
+          "unitId": "C188"
+        }
+      ],
+      "formation": "荷兰与盟军增援",
+      "areas": [
+        "D"
+      ],
+      "optional": true,
+      "vpCost": 1
+    },
+    {
+      "turn": 6,
+      "side": "allied",
+      "entry_area": "C",
+      "units": [
+        {
+          "unitId": "C125"
+        },
+        {
+          "unitId": "C153"
+        },
+        {
+          "unitId": "C178"
+        },
+        {
+          "unitId": "C132"
+        },
+        {
+          "unitId": "C133"
+        },
+        {
+          "unitId": "C158"
+        },
+        {
+          "unitId": "C134"
+        },
+        {
+          "unitId": "C154"
+        },
+        {
+          "unitId": "C179"
+        },
+        {
+          "unitId": "C141"
+        },
+        {
+          "unitId": "C147"
+        },
+        {
+          "unitId": "C172"
+        },
+        {
+          "unitId": "C205"
+        },
+        {
+          "unitId": "C190"
+        },
+        {
+          "unitId": "C206"
+        },
+        {
+          "unitId": "C200"
+        },
+        {
+          "unitId": "C209"
+        },
+        {
+          "unitId": "C016"
+        }
+      ],
+      "formation": "荷兰与盟军增援",
+      "areas": [
+        "C"
+      ],
+      "optional": true,
+      "vpCost": 3
+    },
+    {
+      "turn": 6,
+      "side": "allied",
+      "entry_area": "D",
+      "units": [
+        {
+          "unitId": "C142"
+        },
+        {
+          "unitId": "C167"
+        },
+        {
+          "unitId": "C159"
+        },
+        {
+          "unitId": "C197"
+        },
+        {
+          "unitId": "C037"
+        }
+      ],
+      "formation": "荷兰与盟军增援",
+      "areas": [
+        "D"
+      ],
+      "optional": true,
+      "vpCost": 1
+    },
+    {
+      "turn": 7,
+      "side": "allied",
+      "entry_area": "B",
+      "units": [
+        {
+          "unitId": "C042"
+        },
+        {
+          "unitId": "C050"
+        },
+        {
+          "unitId": "C057"
+        },
+        {
+          "unitId": "C058"
+        }
+      ],
+      "formation": "荷兰与盟军增援",
+      "areas": [
+        "B"
+      ]
+    },
+    {
+      "turn": 7,
+      "side": "allied",
+      "entry_area": "A",
+      "units": [
+        {
+          "unitId": "C225"
+        },
+        {
+          "unitId": "C226"
+        },
+        {
+          "unitId": "C227"
+        }
+      ],
+      "formation": "荷兰与盟军增援",
+      "areas": [
+        "A"
+      ]
+    },
+    {
+      "turn": 8,
+      "side": "allied",
+      "entry_area": "A",
+      "units": [
+        {
+          "unitId": "C228"
+        }
+      ],
+      "formation": "荷兰与盟军增援",
+      "areas": [
+        "A"
+      ]
+    },
+    {
+      "turn": 9,
+      "side": "allied",
+      "entry_area": "E",
+      "units": [
+        {
+          "unitId": "C358"
+        }
+      ],
+      "formation": "荷兰与盟军增援",
+      "areas": [
+        "E"
+      ]
+    },
+    {
+      "turn": 9,
+      "side": "allied",
+      "units": [
+        {
+          "unitId": "C022"
+        },
+        {
+          "unitId": "C021"
+        }
+      ],
+      "formation": "荷兰与盟军增援",
+      "hexes": [
+        "1.20",
+        "2.17",
+        "2.18",
+        "3.21",
+        "3.22",
+        "4.24",
+        "5.21",
+        "5.23",
+        "5.24",
+        "5.25",
+        "6.14",
+        "6.15",
+        "6.24",
+        "6.27",
+        "6.28",
+        "6.29",
+        "6.30",
+        "7.26",
+        "7.27",
+        "7.28",
+        "7.29",
+        "7.30",
+        "7.31",
+        "8.30",
+        "8.31",
+        "8.32",
+        "9.31",
+        "9.32",
+        "9.33",
+        "10.33",
+        "11.34",
+        "11.35",
+        "12.34",
+        "12.35",
+        "13.35",
+        "14.35",
+        "28.18",
+        "31.20",
+        "31.21",
+        "31.24",
+        "32.16",
+        "32.22",
+        "32.23",
+        "33.23",
+        "34.24",
+        "38.29",
+        "42.30",
+        "43.31",
+        "45.31",
+        "47.31",
+        "50.31",
+        "51.32",
+        "51.35",
+        "53.32",
+        "54.32",
+        "57.35",
+        "58.28",
+        "59.26",
+        "60.15",
+        "60.16",
+        "60.17",
+        "60.18",
+        "61.07",
+        "61.08",
+        "61.09",
+        "61.10",
+        "61.11",
+        "61.12",
+        "61.16",
+        "61.17",
+        "61.18"
+      ]
+    },
+    {
+      "turn": 10,
+      "side": "allied",
+      "entry_area": "B",
+      "units": [
+        {
+          "unitId": "C039"
+        },
+        {
+          "unitId": "C047"
+        },
+        {
+          "unitId": "C054"
+        }
+      ],
+      "formation": "荷兰与盟军增援",
+      "areas": [
+        "B"
+      ],
+      "optional": true,
+      "vpCost": 1
+    },
+    {
+      "turn": 11,
+      "side": "allied",
+      "entry_area": "E",
+      "units": [
+        {
+          "unitId": "C354"
+        },
+        {
+          "unitId": "C355"
+        },
+        {
+          "unitId": "C356"
+        },
+        {
+          "unitId": "C357"
+        }
+      ],
+      "formation": "荷兰与盟军增援",
+      "areas": [
+        "E"
+      ]
+    },
+    {
+      "turn": 10,
+      "side": "axis",
+      "entry_area": "A",
+      "formation": "德军地面增援",
+      "units": [
+        {
+          "unitId": "C336"
+        },
+        {
+          "unitId": "C334"
+        },
+        {
+          "unitId": "C261"
+        },
+        {
+          "unitId": "C256"
+        },
+        {
+          "unitId": "C234"
+        }
+      ],
+      "areas": [
+        "A"
+      ]
+    },
+    {
+      "turn": 11,
+      "side": "axis",
+      "entry_area": "A",
+      "formation": "德军地面增援",
+      "units": [
+        {
+          "unitId": "C318"
+        },
+        {
+          "unitId": "C323"
+        },
+        {
+          "unitId": "C328"
+        },
+        {
+          "unitId": "C353"
+        },
+        {
+          "unitId": "C257"
+        },
+        {
+          "unitId": "C245"
+        },
+        {
+          "unitId": "C231"
+        },
+        {
+          "unitId": "C238"
+        },
+        {
+          "unitId": "C236"
+        },
+        {
+          "unitId": "C237"
+        }
+      ],
+      "areas": [
+        "A"
+      ]
+    },
+    {
+      "turn": 12,
+      "side": "axis",
+      "entry_area": "A",
+      "formation": "德军地面增援",
+      "units": [
+        {
+          "unitId": "C290"
+        },
+        {
+          "unitId": "C344"
+        },
+        {
+          "unitId": "C258"
+        },
+        {
+          "unitId": "C254"
+        },
+        {
+          "unitId": "C233"
+        },
+        {
+          "unitId": "C239"
+        },
+        {
+          "unitId": "C240"
+        },
+        {
+          "unitId": "C244"
+        },
+        {
+          "unitId": "C250"
+        },
+        {
+          "unitId": "C251"
+        },
+        {
+          "unitId": "C235"
+        },
+        {
+          "unitId": "C304"
+        },
+        {
+          "unitId": "C309"
+        }
+      ],
+      "areas": [
+        "A"
+      ]
+    },
+    {
+      "turn": 13,
+      "side": "axis",
+      "entry_area": "A",
+      "formation": "德军地面增援",
+      "units": [
+        {
+          "unitId": "C242"
+        },
+        {
+          "unitId": "C260"
+        },
+        {
+          "unitId": "C259"
+        },
+        {
+          "unitId": "C338"
+        },
+        {
+          "unitId": "C252"
+        },
+        {
+          "unitId": "C253"
+        },
+        {
+          "unitId": "C255"
+        },
+        {
+          "unitId": "C241"
+        }
+      ],
+      "areas": [
+        "A"
+      ]
+    },
+    {
+      "turn": 14,
+      "side": "axis",
+      "entry_area": "A",
+      "formation": "德军地面增援",
+      "units": [
+        {
+          "unitId": "C243"
+        },
+        {
+          "unitId": "C335"
+        },
+        {
+          "unitId": "C337"
+        },
+        {
+          "unitId": "C343"
+        },
+        {
+          "unitId": "C342"
+        },
+        {
+          "unitId": "C232"
+        }
+      ],
+      "areas": [
+        "A"
+      ]
+    }
+  ],
+  "reinforcementTable": {
+    "has_table": false
+  },
+  "victory": {
+    "text": "German Major Victory: +25 or more VP German Minor Victory: +10 to +24 VP Draw: +6 to +9 VP Dutch Minor Victory: +1 to +5 VP Dutch Major Victory: +0 or less VP",
+    "levels": [
+      {
+        "text": "German Major Victory: +25 or more VP"
+      },
+      {
+        "text": "German Minor Victory: +10 to +24 VP"
+      },
+      {
+        "text": "Draw: +6 to +9 VP"
+      },
+      {
+        "text": "Dutch Minor Victory: +1 to +5 VP"
+      },
+      {
+        "text": "Dutch Major Victory: +0 or less VP"
+      }
+    ],
+    "rule": "FJ 4.0：按 4.0a–4.0f 记双方 VP，德方总分减荷方总分后按本剧本阈值判胜。",
+    "mode": "points",
+    "bridges": [
+      {
+        "name": "多德雷赫特公路／铁路桥",
+        "vp": 2,
+        "path": [
+          "13.19",
+          "14.19"
+        ]
+      },
+      {
+        "name": "穆尔代克铁路桥",
+        "vp": 1,
+        "path": [
+          "5.26",
+          "6.25",
+          "7.25"
+        ]
+      },
+      {
+        "name": "穆尔代克公路桥",
+        "vp": 1,
+        "path": [
+          "5.27",
+          "6.26",
+          "7.26"
+        ]
+      }
+    ],
+    "locations": [
+      {
+        "name": "多德雷赫特公路／铁路桥",
+        "hexes": [
+          "13.19",
+          "14.19"
+        ],
+        "vp": 2
+      },
+      {
+        "name": "穆尔代克铁路桥",
+        "hexes": [
+          "5.26",
+          "6.25",
+          "7.25"
+        ],
+        "vp": 1
+      },
+      {
+        "name": "穆尔代克公路桥",
+        "hexes": [
+          "5.27",
+          "6.26",
+          "7.26"
+        ],
+        "vp": 1
+      },
+      {
+        "name": "Waalhaven",
+        "hexes": [
+          "30.24"
+        ],
+        "vp": 5
+      },
+      {
+        "name": "Ypenburg",
+        "hexes": [
+          "49.16"
+        ],
+        "vp": 8
+      },
+      {
+        "name": "Valkenburg",
+        "hexes": [
+          "57.04"
+        ],
+        "vp": 3
+      },
+      {
+        "name": "Ockenburg",
+        "hexes": [
+          "58.21"
+        ],
+        "vp": 1
+      },
+      {
+        "name": "鹿特丹桥梁",
+        "hexes": [
+          "31.19"
+        ],
+        "vp": 5
+      }
+    ],
+    "thresholds": [
+      {
+        "min": -999,
+        "max": 0,
+        "text": "荷军大胜"
+      },
+      {
+        "min": 1,
+        "max": 5,
+        "text": "荷军小胜"
+      },
+      {
+        "min": 6,
+        "max": 9,
+        "text": "平局"
+      },
+      {
+        "min": 10,
+        "max": 24,
+        "text": "德军小胜"
+      },
+      {
+        "min": 25,
+        "max": 999,
+        "text": "德军大胜"
+      }
+    ],
+    "evacuationPorts": [
+      "56.32",
+      "59.17"
+    ],
+    "captures": {
+      "C029": {
+        "name": "威廉明娜女王",
+        "vp": 3,
+        "evacuation": true,
+        "timing": true
+      },
+      "C023": {
+        "name": "荷兰政府",
+        "vp": 2,
+        "evacuation": true,
+        "timing": true
+      },
+      "C024": {
+        "name": "温克尔曼将军",
+        "vp": 1
+      },
+      "C229": {
+        "name": "施波内克将军",
+        "vp": 1
+      },
+      "C230": {
+        "name": "施图登特将军",
+        "vp": 2
+      }
+    },
+    "communications": [
+      "1.28",
+      "2.27",
+      "3.27",
+      "4.26",
+      "5.26",
+      "6.25",
+      "7.25",
+      "8.24",
+      "9.24",
+      "9.23",
+      "10.22",
+      "11.22",
+      "11.21",
+      "12.20",
+      "13.20",
+      "13.19",
+      "14.19",
+      "15.20",
+      "16.19",
+      "17.20",
+      "18.19",
+      "19.19",
+      "20.18",
+      "21.18",
+      "22.18",
+      "23.18",
+      "24.18",
+      "25.18",
+      "26.17",
+      "27.18",
+      "27.19",
+      "28.19",
+      "29.19",
+      "30.18",
+      "31.19",
+      "32.18",
+      "33.19",
+      "33.20",
+      "34.20",
+      "34.21",
+      "35.21",
+      "36.20",
+      "37.21",
+      "38.20",
+      "39.20",
+      "40.20",
+      "41.20",
+      "42.19",
+      "43.19",
+      "44.19",
+      "45.19",
+      "46.18",
+      "47.18",
+      "48.17",
+      "49.17",
+      "50.16",
+      "51.16",
+      "52.16",
+      "53.16"
+    ],
+    "reinforcementCosts": [
+      {
+        "units": [
+          "C160",
+          "C166",
+          "C192",
+          "C196",
+          "C018",
+          "C211",
+          "C052",
+          "C056"
+        ],
+        "vp": 2,
+        "name": "4 回合 D 区增援"
+      },
+      {
+        "units": [
+          "C113",
+          "C114",
+          "C135",
+          "C161",
+          "C119",
+          "C124",
+          "C193",
+          "C191",
+          "C220",
+          "C221"
+        ],
+        "vp": 2,
+        "name": "5 回合 D 区增援"
+      },
+      {
+        "units": [
+          "C188"
+        ],
+        "vp": 1,
+        "name": "6 回合 D 区增援"
+      },
+      {
+        "units": [
+          "C125",
+          "C153",
+          "C178",
+          "C132",
+          "C133",
+          "C158",
+          "C134",
+          "C154",
+          "C179",
+          "C141",
+          "C147",
+          "C172",
+          "C205",
+          "C190",
+          "C206",
+          "C200",
+          "C209",
+          "C016"
+        ],
+        "vp": 3,
+        "name": "6 回合 C 区增援"
+      },
+      {
+        "units": [
+          "C142",
+          "C167",
+          "C159",
+          "C197",
+          "C037"
+        ],
+        "vp": 1,
+        "name": "6 回合 D 区增援"
+      },
+      {
+        "units": [
+          "C039",
+          "C047",
+          "C054"
+        ],
+        "vp": 1,
+        "name": "10 回合 B 区增援"
+      }
+    ]
+  },
+  "specialRules": [],
+  "playingArea": {
+    "col_min": 1,
+    "col_max": 61,
+    "row_min": 0,
+    "row_max": 35
+  },
+  "airStrikes": {
+    "axis": 0,
+    "allied": 0
+  },
+  "source": {
+    "rules_sha256": "1dce3ea9028466f5b6f7cbf7d8241affeeb286d4190a35c91bebfd82398c9149",
+    "scenario_json": "FJ_Scenarios.json"
+  },
+  "setupGaps": [
+    {
+      "hex": "55.32",
+      "reason": "missing 2-6 marine company (HvH); the coastal artillery belongs at 56.32"
+    },
+    {
+      "hex": "32.18",
+      "reason": "Gold Reserve marker requires dedicated transport and evacuation handling"
+    },
+    {
+      "turn": 4,
+      "zone": "D",
+      "reason": "only 2 unused rifle counters of 4 Inf were available for the six printed units"
+    }
+  ],
+  "airSupport": {
+    "half": false
+  }
+}

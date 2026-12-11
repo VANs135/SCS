@@ -1908,6 +1908,9 @@ func place_due_reinforcements(side: String) -> int:
 		if str(batch.get("side", "")) != side or int(batch.get("turn", 1)) > turn:
 			still_due.append(batch)
 			continue
+		if bool(batch.get("optional", false)) and int(batch.get("entered", 0)) == 0:
+			_log("%s 放弃增援 %s" % [side_name(side), str(batch.get("formation", ""))])
+			continue
 		var r := _place_batch(batch, side)
 		placed += int(r.get("placed", 0))
 		for f in r.get("labels", []):
@@ -2231,6 +2234,8 @@ func reinforcement_groups_for(side: String) -> Array:
 			"areas": areas.duplicate(),
 			"shift": int(b.get("shift", 0)),
 			"entered": int(b.get("entered", 0)),
+			"optional": bool(b.get("optional", false)),
+			"vpCost": int(b.get("vpCost", 0)),
 			"shiftable": shiftable,
 			"cw": cw, "ccw": ccw,
 		})
@@ -2254,6 +2259,14 @@ func resolve_reinforcement(index: int, action: String) -> bool:
 	if index < 0 or index >= due_reinforcements.size():
 		return false
 	var b: Dictionary = due_reinforcements[index]
+	if action == "decline":
+		if not bool(b.get("optional", false)) or int(b.get("entered", 0)) != 0 \
+				or int(b.get("turn", 1)) != turn or str(b.get("side", "")) != active_side:
+			return false
+		push_undo("放弃增援")
+		due_reinforcements.remove_at(index)
+		_log("%s 放弃增援 %s" % [side_name(active_side), str(b.get("formation", ""))])
+		return true
 	if action != "enter" and not _batch_shiftable(b):
 		return false
 	if action == "cw" or action == "ccw":
@@ -2275,12 +2288,17 @@ func resolve_reinforcement(index: int, action: String) -> bool:
 			side_name(str(b.get("side", ""))), str(b.get("formation", "")),
 			"/".join(shifted), turn + 1])
 		return true
+	if bool(b.get("optional", false)):
+		if int(b.get("turn", 1)) != turn or str(b.get("side", "")) != active_side:
+			return false
+		push_undo("接受增援")
 	var r := _place_batch(b, str(b.get("side", "")))
 	var left: Array = r.get("left", [])
 	if left.is_empty():
 		due_reinforcements.remove_at(index)
 	else:
 		b["units"] = left
+		b["entered"] = int(b.get("entered", 0)) + int(r.get("placed", 0))
 		due_reinforcements[index] = b
 	if int(r.get("placed", 0)) > 0:
 		invalidate_zoc()
@@ -2480,6 +2498,10 @@ func begin_phase() -> void:
 func end_phase() -> void:
 	if game_over or not _retreat_resolution.is_empty() or not bridge_pending().is_empty():
 		return
+	if phase == Phase.AIR_DROP and airdrop_mod != null and airdrop_mod.has_method("end_phase_block"):
+		notice = airdrop_mod.end_phase_block()
+		if notice != "":
+			return
 	# 滑翔机修正本就是「if desired」：还想不通就直接按散落格落，别卡住阶段。
 	# 先记撤回点再结算，撤回能退回「待选落点」这一步。
 	push_undo("结束阶段")
@@ -2516,6 +2538,9 @@ func _end_player_turn() -> void:
 		return
 	if profile != null:
 		profile.on_player_turn_end(self, active_side)
+		if game_over:
+			_log("游戏结束。%s" % vp_summary())
+			return
 	if active_side == first_side:
 		active_side = other_side(active_side)
 		phase = first_phase(active_side)
@@ -2538,6 +2563,8 @@ func phase_sequence(side: String) -> Array:
 	var seq: Array = []
 	var order: Array = profile.phase_order(side) if profile != null else []
 	for id in order:
+		if profile.has_method("phase_enabled") and not profile.phase_enabled(self, side, str(id)):
+			continue
 		var p: int = int(PHASE_BY_ID.get(str(id), -1))
 		if p >= 0:
 			seq.append(p)
@@ -2715,7 +2742,13 @@ func enemy_units_at(hx: String, side: String) -> Array:
 
 
 func stack_count(hx: String, side: String) -> int:
-	return hex_units_side(hx, side).size()
+	return _stacking_units(hex_units_side(hx, side)).size()
+
+
+func _stacking_units(ids: Array) -> Array:
+	if profile == null or not profile.has_method("counts_for_stacking"):
+		return ids
+	return ids.filter(func(uid): return profile.counts_for_stacking(unit_def(str(uid))))
 
 
 func set_control(hx: String, side: String) -> void:
@@ -2742,6 +2775,9 @@ func is_oos(uid: String) -> bool:
 
 
 func cannot_exploit(uid: String) -> bool:
+	if profile != null and profile.has_method("unit_exploitation_allowed") \
+			and not profile.unit_exploitation_allowed(self, uid):
+		return true
 	if is_dg(uid) and not profile.dg_can_exploit():
 		return true
 	if is_oos(uid) and not series.oos_can_exploit():
@@ -2781,6 +2817,8 @@ func effective_ma(uid: String) -> float:
 		# INS 1.8a: OOS movement is half MA, rounded normally. Do this once
 		# after DG/OOS multipliers so a 5-MA unit gets 3, not 2.5.
 		v = roundf(v)
+	if profile != null and profile.has_method("movement_allowance"):
+		return profile.movement_allowance(self, uid, v)
 	return v
 
 
@@ -2836,7 +2874,10 @@ func zoc_hexes(side: String) -> Dictionary:
 				continue
 			# 2.0b：ZOC 只看“常规移动可进入”，不能只看格内地形原值；
 			# 3.2b 的道路会抵消格内地形（包括沼泽），3.2d 是唯一例外。
-			if not can_enter_for_zoc(uid, from, nb):
+			var projects := can_enter_for_zoc(uid, from, nb)
+			if profile.has_method("projects_zoc_into"):
+				projects = profile.projects_zoc_into(self, uid, from, nb)
+			if not projects:
 				continue
 			out[nb] = true
 	_zoc_cache[side] = out
@@ -2989,7 +3030,8 @@ func step_cost(uid: String, from_hx: String, to_hx: String) -> float:
 	if best >= INF:
 		return INF
 	var cost := maxf(best, 0.0)
-	if is_enemy_zoc(to_hx, unit_side(uid)):
+	if is_enemy_zoc(to_hx, unit_side(uid)) and (not profile.has_method("ignore_movement_zoc") \
+			or not profile.ignore_movement_zoc(self, uid)):
 		cost += series.zoc_mp_cost()
 	# Do not floor every hex at 1 MP: a primary/secondary road costs 1/2 MP,
 	# so two road hexes can be entered with one MP. SCS 3.1e's "always one hex"
@@ -3128,6 +3170,9 @@ func _walk_field(uid: String, moving_count: int = 1) -> Dictionary:
 		var rm_cap := profile.road_march_air_dropped_max_hexes()
 		if rm_cap > 0:
 			rm_max = rm_cap
+	var move_max := -1
+	if profile != null and profile.has_method("movement_hex_limit"):
+		move_max = int(profile.movement_hex_limit(self, uid))
 	var dist := {start: 0.0}
 	var hops := {start: 0}
 	var prev := {}
@@ -3144,6 +3189,8 @@ func _walk_field(uid: String, moving_count: int = 1) -> Dictionary:
 			if not bool(hexes[nb].get("on_map", true)):
 				continue
 			if enemy_here.has(nb):
+				continue
+			if move_max >= 0 and int(hops.get(cur_hex, 0)) >= move_max:
 				continue
 			var resulting_stack := int(friendly_count.get(nb, 0)) + moving_count
 			if resulting_stack > 1 and not _movement_stack_fits(nb, resulting_stack):
@@ -3839,6 +3886,8 @@ func overrun_attackers(uid: String, target_hx: String) -> Array:
 func _may_join_overrun(uid: String, target_hx: String) -> bool:
 	if not is_alive(uid) or is_artillery(uid):
 		return false
+	if profile.has_method("unit_overrun_allowed") and not profile.unit_overrun_allowed(self, uid):
+		return false
 	var origin := str(unit_state[uid]["hex"])
 	if not can_attack_from(uid, target_hx) or not can_enter_for_zoc(uid, origin, target_hx) \
 			or not profile.overrun_approach_allowed(self, origin, target_hx):
@@ -3873,6 +3922,8 @@ func overrun_targets_for(uid: String) -> Array:
 	# 2.3：装甲营解放前不能突袭。
 	if profile != null and not profile.unit_may_attack(self, uid):
 		return out
+	if profile.has_method("unit_overrun_allowed") and not profile.unit_overrun_allowed(self, uid):
+		return out
 	if phase != Phase.MOVEMENT and phase != Phase.EXPLOITATION:
 		return out
 	if profile.overrun_requires_exploit():
@@ -3885,7 +3936,10 @@ func overrun_targets_for(uid: String) -> Array:
 	if not profile.overrun_allowed_in_weather(weather):
 		return out
 	var st = unit_state[uid]
-	if bool(st.get("start_in_ezoc", false)) and (series == null or series.overrun_prohibited_from_zoc()):
+	var zoc_exception: bool = profile.has_method("overrun_from_zoc_allowed") \
+		and profile.overrun_from_zoc_allowed(self, uid)
+	if bool(st.get("start_in_ezoc", false)) and not zoc_exception \
+			and (series == null or series.overrun_prohibited_from_zoc()):
 		return out
 	if stack_count(str(st["hex"]), unit_side(uid)) > _stack_limit_at(str(st["hex"]), unit_side(uid)):
 		return out
@@ -3927,6 +3981,8 @@ func attack_strength(uid: String, target_hx: String) -> float:
 	var kind := edge_kind(str(unit_state[uid]["hex"]), target_hx)
 	if profile != null:
 		v *= profile.attack_across_edge_multiplier(kind, weather)
+		if profile.has_method("attack_from_multiplier"):
+			v *= profile.attack_from_multiplier(self, uid)
 	elif kind.contains("major_river") and not kind.contains("bridge"):
 		return 0.0
 	return maxf(v, 0.0)
@@ -3945,6 +4001,8 @@ func defense_strength(hx: String) -> float:
 		if has_original and bool(unit_state[uid].get("defend_exempt", false)):
 			continue
 		v += effective_defense(uid)
+	if profile != null and profile.has_method("defense_in_multiplier"):
+		v *= profile.defense_in_multiplier(self, hx)
 	return v
 
 
@@ -4047,7 +4105,10 @@ func roll_combat(target_hx: String, attacker_ids: Array, is_overrun: bool = fals
 		result = "A1"
 	else:
 		roll = roll_2d6()
-		var row = crt["rows"][roll - 2]
+		var row_index := roll - 2
+		if profile != null and profile.has_method("combat_roll_modifier"):
+			row_index += int(profile.combat_roll_modifier(self, attacker_ids, is_overrun))
+		var row = crt["rows"][clampi(row_index, 0, crt["rows"].size() - 1)]
 		result = str(row[crt["columns"][index + 1]])
 	for uid in attacker_ids:
 		unit_state[uid]["attacked"] = true
@@ -4618,6 +4679,8 @@ func _continue_combat_advance() -> void:
 			_advance_resolution.pop_front()
 			continue
 		unit_state[uid]["hex"] = hx
+		if profile != null and profile.has_method("on_unit_advanced"):
+			profile.on_unit_advanced(self, uid, cur, hx)
 		set_control(hx, unit_side(uid))
 		invalidate_zoc()
 		_log("%s 战后推进进入 %s" % [unit_name(uid), hx])
@@ -4999,6 +5062,8 @@ func compute_supply(side: String) -> void:
 		var ok := reachable.has(str(unit_state[uid]["hex"]))
 		if profile != null and profile.has_unit_supply_override():
 			ok = profile.unit_in_supply(self, uid)
+		if profile != null and profile.has_method("unit_supply_exempt") and profile.unit_supply_exempt(self, uid):
+			ok = true
 		unit_state[uid]["oos"] = not ok
 		if not ok:
 			oos += 1
@@ -5075,7 +5140,7 @@ func overstack_owner_picks(side: String, context: String = "phase") -> Array:
 			by_hex[hx] = []
 		by_hex[hx].append(uid)
 	for hx in by_hex:
-		var ids: Array = by_hex[hx]
+		var ids := _stacking_units(by_hex[hx])
 		var limit := _stack_limit_at(hx, side)
 		if ids.size() > limit:
 			out.append({"side": side, "hex": hx, "ids": ids,
@@ -5091,6 +5156,7 @@ func _apply_overstack_ids(side: String, ids: Array, context: String,
 	if ids.is_empty():
 		return {}
 	var hx := str(unit_state[ids[0]]["hex"])
+	ids = _stacking_units(ids)
 	var limit := _stack_limit_at(hx, side)
 	if ids.size() <= limit:
 		_drop_overstack_pending(hx, side)
@@ -5193,7 +5259,7 @@ func vp_summary() -> String:
 	if not game_over:
 		return "进行中"
 	var r := compute_vp()
-	var level := ""
+	var level := str(r.get("result", ""))
 	var victory = scenario.get("victory", {})
 	var thresholds: Array = victory.get("thresholds", []) if victory is Dictionary else []
 	if thresholds.is_empty() and victory is Dictionary:

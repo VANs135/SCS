@@ -75,6 +75,12 @@ var air_window: PanelContainer
 var air_list: VBoxContainer
 var air_title: Label
 var air_points_label: Label
+var air_plan_mode: OptionButton
+var air_plan_actions: HBoxContainer
+var air_plan_resolve: Button
+var air_plan_history: Button
+var air_plan_pass: Button
+var evacuate_button: Button
 var air_tabs: HBoxContainer
 var air_open_button: Button
 ## 3.3: 德军增援入场区平移（入场 / 顺一区 / 逆一区）。按入场区分页，页内是算子图面。
@@ -978,6 +984,30 @@ func _build_air_window() -> void:
 	air_points_label.add_theme_font_size_override("font_size", 8)
 	air_points_label.add_theme_color_override("font_color", Color(0.74, 0.70, 0.60))
 	box.add_child(air_points_label)
+	air_plan_mode = OptionButton.new()
+	air_plan_mode.hide()
+	box.add_child(air_plan_mode)
+	air_plan_actions = HBoxContainer.new()
+	air_plan_actions.hide()
+	box.add_child(air_plan_actions)
+	air_plan_resolve = Button.new()
+	air_plan_resolve.text = "结算入场"
+	air_plan_resolve.pressed.connect(func():
+		state.airdrop_mod.resolve_orders()
+		_refresh())
+	air_plan_actions.add_child(air_plan_resolve)
+	air_plan_history = Button.new()
+	air_plan_history.text = "历史落点"
+	air_plan_history.pressed.connect(func():
+		var count: int = state.airdrop_mod.queue_historical()
+		_toast("已安排 %d 枚算子" % count)
+		_refresh())
+	air_plan_actions.add_child(air_plan_history)
+	air_plan_pass = Button.new()
+	air_plan_pass.pressed.connect(func():
+		state.airdrop_mod.confirm_choice("")
+		_refresh())
+	air_plan_actions.add_child(air_plan_pass)
 	air_tabs = HBoxContainer.new()
 	air_tabs.add_theme_constant_override("separation", 3)
 	box.add_child(air_tabs)
@@ -998,6 +1028,19 @@ func _build_air_window() -> void:
 	air_open_button.offset_right = -52
 	air_open_button.offset_bottom = 78
 	air_open_button.focus_mode = Control.FOCUS_NONE
+	evacuate_button = Button.new()
+	evacuate_button.text = "撤离选中算子"
+	evacuate_button.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	evacuate_button.offset_left = -164
+	evacuate_button.offset_top = 44
+	evacuate_button.offset_right = -52
+	evacuate_button.offset_bottom = 78
+	evacuate_button.focus_mode = Control.FOCUS_NONE
+	evacuate_button.hide()
+	evacuate_button.pressed.connect(func():
+		if state.profile.evacuate(state, selected_unit):
+			_stop_move())
+	add_child(evacuate_button)
 	air_open_button.add_theme_font_size_override("font_size", 9)
 	air_open_button.add_theme_color_override("font_color", Color(0.93, 0.89, 0.82))
 	air_open_button.add_theme_stylebox_override("normal", _style(
@@ -1338,6 +1381,10 @@ func _air_counter(uid: String, selected: bool) -> Control:
 	var d: Dictionary = state.unit_defs.get(uid, {})
 	var nm := str(d.get("nameZh", d.get("name", uid)))
 	var tex := _counter_texture(uid)
+	if tex == null and state.airdrop_mod.has_method("reserve_image"):
+		var marker_path: String = state.airdrop_mod.reserve_image(uid)
+		if marker_path != "":
+			tex = _load_texture(marker_path)
 	if tex != null:
 		var tr := TextureRect.new()
 		tr.texture = tex
@@ -1364,6 +1411,8 @@ func _air_counter(uid: String, selected: bool) -> Control:
 
 
 func _refresh_air_window() -> void:
+	evacuate_button.visible = state != null and state.profile != null \
+		and state.profile.has_method("can_evacuate") and state.profile.can_evacuate(state, selected_unit)
 	var on := state != null and state.airdrop_has_work() \
 		and state.phase == GameState.Phase.AIR_DROP \
 		and not state.setup_active and not state.dz_active
@@ -1371,6 +1420,12 @@ func _refresh_air_window() -> void:
 	air_window.visible = on and _air_open
 	if not on or not _air_open:
 		return
+	if state.airdrop_mod.has_method("controls"):
+		_refresh_air_planning()
+		return
+	air_plan_mode.hide()
+	air_plan_actions.hide()
+	air_tabs.show()
 	air_title.text = "空降 · 第 %d 回合" % state.turn
 	# 2.1c: 第 1 回合整批进场，名册最长；后续回合点数少，窗口收紧。
 	if state.turn == 1:
@@ -1471,6 +1526,72 @@ func _refresh_air_window() -> void:
 		hs.add_child(hb)
 		for uid in ids:
 			hb.add_child(_air_counter(str(uid), str(uid) == str(state.drop_selected)))
+
+
+func _refresh_air_planning() -> void:
+	var mod = state.airdrop_mod
+	var info: Dictionary = mod.controls()
+	var pending: Dictionary = info["pending"]
+	var planned: Dictionary = info["planned"]
+	var selected: String = state.drop_selected
+	var choices: Dictionary = mod.airdrop_choices(selected) if selected != "" else {}
+	var current := _air_plan_choice()
+	air_plan_mode.clear()
+	for mode in choices:
+		var index := air_plan_mode.item_count
+		air_plan_mode.add_item(str(choices[mode]))
+		air_plan_mode.set_item_metadata(index, mode)
+		if str(mode) == current:
+			air_plan_mode.select(index)
+	if not choices.is_empty() and air_plan_mode.selected < 0:
+		air_plan_mode.select(0)
+	air_plan_mode.visible = not choices.is_empty()
+	air_title.text = "空中入场 · 第 %d 回合" % state.turn
+	air_window.size = Vector2(340, 376)
+	air_tabs.hide()
+	air_plan_actions.visible = info["planning"] or not pending.is_empty()
+	air_plan_resolve.visible = info["planning"]
+	air_plan_resolve.disabled = planned.is_empty()
+	air_plan_history.visible = info["historical"]
+	air_plan_pass.visible = not pending.is_empty()
+	air_plan_pass.text = "放弃射击" if pending.get("type") == "aa" else "中止入场"
+	var message := str(pending.get("title", ""))
+	if message == "":
+		message = "选择算子、入场方式和地图落点" if info["planning"] else "空中入场结算完毕"
+	air_points_label.text = "%s\n%s" % [state.airdrop_points_text(), message]
+	var sig := str([state.turn, selected, info, state.airdrop_points_text(), state.air_done.size()])
+	if sig == _air_sig:
+		return
+	_air_sig = sig
+	for child in air_list.get_children():
+		air_list.remove_child(child)
+		child.queue_free()
+	if not info["planning"]:
+		return
+	for uid in planned:
+		var cancel := Button.new()
+		var marker: String = mod.reserve_image(uid)
+		var label: String = state.unit_name(uid) if marker == "" else uid
+		cancel.text = "撤销 %s · %s" % [label, planned[uid]["hex"]]
+		cancel.pressed.connect(func():
+			mod.cancel_order(uid)
+			_refresh())
+		air_list.add_child(cancel)
+	for row in state.airdrop_rows():
+		var label := Label.new()
+		label.text = str(row["label"])
+		air_list.add_child(label)
+		var grid := GridContainer.new()
+		grid.columns = 6
+		air_list.add_child(grid)
+		for uid in row["units"]:
+			if not planned.has(uid):
+				grid.add_child(_air_counter(uid, uid == selected))
+
+
+func _air_plan_choice() -> String:
+	var index := air_plan_mode.selected
+	return str(air_plan_mode.get_item_metadata(index)) if index >= 0 else ""
 
 
 ## 3.3：德军增援分组决策窗。左侧一行一组：入场 / 顺一区 / 逆一区。
@@ -1997,6 +2118,16 @@ func _refresh_reinf_window() -> void:
 		for u in batch.get("units", []):
 			var uid := str(u.get("unitId", ""))
 			grid.add_child(_reinf_counter(uid, idx, _reinf_sel_group == idx and _reinf_sel.has(uid)))
+		if bool(c.get("optional", false)) and int(c.get("entered", 0)) == 0:
+			var optional_row := HBoxContainer.new()
+			reinf_list.add_child(optional_row)
+			var enter_optional := _reinf_button("入场 · 德军 +%d VP" % int(c["vpCost"]),
+				Color(0.20, 0.36, 0.21))
+			enter_optional.pressed.connect(func(): _reinf_decide(idx, "enter"))
+			optional_row.add_child(enter_optional)
+			var decline := _reinf_button("放弃", Color(0.22, 0.22, 0.26))
+			decline.pressed.connect(func(): _reinf_decide(idx, "decline"))
+			optional_row.add_child(decline)
 		# 有 3.3 移区规则的作品才在「现在就入场 / 延迟一区」之间选；
 		# 没有移区的作品一律自己点算子、点地图格放，最后按「确认」。
 		if bool(c.get("shiftable", false)):
@@ -3279,6 +3410,8 @@ func _reload_work_markers() -> void:
 		return
 	air_markers = _load_air_markers()
 	turn_markers = _load_turn_markers()
+	if board != null:
+		board.status_marker_textures = _load_status_markers()
 
 
 
@@ -3315,6 +3448,26 @@ func _load_turn_markers() -> Dictionary:
 	if su != null and ids.size() > 1:
 		out[str(ids[1])] = su
 	return out
+
+
+func _load_status_markers() -> Dictionary:
+	if state == null or state.profile == null:
+		return {}
+	var f := FileAccess.open(state.profile.data_dir + "markers.json", FileAccess.READ)
+	if f == null:
+		return {}
+	var cfg = JSON.parse_string(f.get_as_text())
+	var textures := {}
+	if not cfg is Dictionary or not cfg.get("status", {}) is Dictionary:
+		return textures
+	var dir := str(cfg.get("airDir", ""))
+	for side in cfg.get("status", {}):
+		textures[side] = {}
+		for tag in cfg["status"][side]:
+			var texture := _load_texture(dir + str(cfg["status"][side][tag]))
+			if texture != null:
+				textures[side][tag] = texture
+	return textures
 
 
 ## 天气 chip 的原版标记图：Rostov 素材里的 Clear / Freeze / Mud（75×75）。
@@ -3465,6 +3618,11 @@ func _on_drop_hex(hx: String) -> bool:
 			or str(state.drop_selected) == "":
 		return false
 	var uid := str(state.drop_selected)
+	if state.airdrop_mod.has_method("queue_order"):
+		var planned: Dictionary = state.airdrop_mod.queue_order(uid, hx, _air_plan_choice())
+		_toast("已安排 %s → %s" % [state.unit_name(uid), hx] if planned["ok"] else str(planned["reason"]))
+		_refresh()
+		return true
 	var dhx := state.airdrop_hex_for(uid)
 	if dhx != hx:
 		_toast("只能投到该算子指定的落点（%s）" % dhx)
@@ -3487,6 +3645,13 @@ func _on_drop_hex(hx: String) -> bool:
 func _on_glider_adjust_hex(hx: String) -> bool:
 	if state == null or state.phase != GameState.Phase.AIR_DROP:
 		return false
+	if state.airdrop_mod != null and state.airdrop_mod.has_method("controls") \
+			and not state.airdrop_mod.controls()["pending"].is_empty():
+		var choice: Dictionary = state.airdrop_mod.confirm_choice(hx)
+		if not choice["ok"]:
+			_toast(str(choice["reason"]))
+		_refresh()
+		return true
 	var pend: Dictionary = state.airdrop_pending()
 	if pend.is_empty():
 		return false
@@ -5789,6 +5954,19 @@ func _refresh() -> void:
 		var dhx := state.airdrop_hex_for(str(state.drop_selected))
 		if dhx != "":
 			board.highlights[dhx] = Color(1.0, 0.70, 0.24, 0.38)
+	if state.phase == GameState.Phase.AIR_DROP and state.airdrop_mod != null \
+			and state.airdrop_mod.has_method("controls"):
+		var air: Dictionary = state.airdrop_mod.controls()
+		for order in air["planned"].values():
+			board.highlights[order["hex"]] = Color(1.0, 0.70, 0.24, 0.30)
+		for hx in air["pending"].get("options", []):
+			board.highlights[hx] = Color(0.56, 0.80, 1.0, 0.32)
+	board.work_markers = []
+	if state.airdrop_mod != null and state.airdrop_mod.has_method("map_markers"):
+		for marker in state.airdrop_mod.map_markers():
+			var texture := _load_texture(str(marker["image"]))
+			if texture != null:
+				board.work_markers.append({"hex": marker["hex"], "texture": texture})
 	# 增援窗：选中算子才铺它自己的可放格（地形不通、有敌军的格不亮）。
 	if _reinf_sel_group >= 0 and not _reinf_sel.is_empty():
 		_reinf_hexes = state.reinforcement_place_hexes(_reinf_sel_group, _reinf_sel)

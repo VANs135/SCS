@@ -412,13 +412,15 @@ func _render_works() -> void:
 
 func _work_card(w: Dictionary, pos: Vector2) -> void:
 	var playable := bool(w.get("playable", false))
-	var normal := _style(C_CARD if playable else C_INSET, C_AMBER if playable else C_LINE, 7)
-	var card := _panel(page_root, pos, Vector2(380, 206), normal, playable)
-	if playable:
+	var preview := bool(w.get("preview", false))
+	var available := playable or preview
+	var normal := _style(C_CARD if available else C_INSET, C_AMBER if available else C_LINE, 7)
+	var card := _panel(page_root, pos, Vector2(380, 206), normal, available)
+	if available:
 		_hit(card, func(): _select_work(str(w.get("id", ""))),
 			normal, _style(C_CARD2, C_AMBER, 7))
 	var strip_path := str(w.get("map_image", ""))
-	if playable and strip_path != "":
+	if bool(w.get("has_map", false)) and strip_path != "":
 		var strip := TextureRect.new()
 		strip.texture = _cover_texture(strip_path, 900)
 		strip.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -447,25 +449,26 @@ func _work_card(w: Dictionary, pos: Vector2) -> void:
 
 	var scens := int((w.get("scenarios", []) as Array).size())
 	var meta := "%d 个剧本 · %d 格" % [scens, int(w.get("hexCount", 0))]
-	if not playable:
+	if not bool(w.get("has_map", false)):
 		meta = "%d 个剧本 · 地图缺失 · 不可开局" % scens
 	_add(card, _label(meta, 8.5, C_MUTED if playable else C_DIM),
 		Vector2(12, 158), Vector2(330, 16))
 
 	var badge_style := _style(C_GREEN, C_GREEN_LINE, 5) if playable else _style(C_CARD2, C_LINE, 5)
 	var badge := _panel(card, Vector2(284, 108), Vector2(84, 22), badge_style)
-	var badge_label := _label("可开局" if playable else "待完成", 8.5,
+	var status := "可开局" if playable else ("本地预览" if preview else "待完成")
+	var badge_label := _label(status, 8.5,
 		Color(0.92, 0.95, 0.89) if playable else C_MUTED)
 	badge_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_add(badge, badge_label, Vector2.ZERO, badge.size)
 
-	_add(card, _label("点击进入剧本选择" if playable else "仅可查看剧本名称，开局会被拦住",
+	_add(card, _label("点击进入剧本选择" if available else "仅可查看剧本名称，开局会被拦住",
 		8, C_DIM), Vector2(12, 180), Vector2(340, 14))
 
 
 func _select_work(id: String) -> void:
 	var w := _work_by_id(id)
-	if w.is_empty() or not bool(w.get("playable", false)):
+	if w.is_empty() or not (bool(w.get("playable", false)) or bool(w.get("preview", false))):
 		return
 	work_id = id
 	var scens: Array = w.get("scenarios", [])
@@ -518,6 +521,11 @@ func _render_scenarios() -> void:
 
 	# 阵营与开局合并到本页：点哪一方就执哪一方，AI 接手另一边；最后一个按钮是 SOLO。
 	var ready := not pick.is_empty()
+	if bool(w.get("preview", false)):
+		_add(page_root, _label("部分专规待完成 · 双方由同一玩家操作", 8, C_DIM),
+			Vector2(56, 348), Vector2(350, 16))
+		_launch_button(Vector2(718, 340), 136, "本地预览 →", ready, _launch_solo)
+		return
 	if mode_from_room:
 		# 从大厅进来：模式与席位已在房间内确定，这里只确认剧本。
 		_add(page_root, _label("阵营已在房间内确定 · 选好剧本即开局", 8, C_DIM),
@@ -954,8 +962,10 @@ func _leave_room(r) -> void:
 
 # ------------------------------------------------------------------ launch
 func _start_game(work: String, sid: String) -> void:
-	if not _work_by_id(work).is_empty() and not bool(_work_by_id(work).get("playable", false)):
-		return
+	var entry := _work_by_id(work)
+	if not entry.is_empty() and not bool(entry.get("playable", false)):
+		if not bool(entry.get("preview", false)) or mode_name != "SOLO":
+			return
 	work_id = work
 	scenario_id = sid
 	var app: Variant = GAME_SCENE.instantiate()

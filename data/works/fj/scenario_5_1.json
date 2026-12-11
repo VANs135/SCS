@@ -1,0 +1,283 @@
+{
+  "scenarioId": "5.1",
+  "sourceScenarioId": "FJ-5.1",
+  "workId": "fallschirmjaeger",
+  "name": "Bridges at Moerdijk & Dordrecht",
+  "nameZh": "Bridges at Moerdijk & Dordrecht",
+  "firstTurn": 1,
+  "lastTurn": 3,
+  "weather": "clear",
+  "initiative": "axis",
+  "units": [
+    {
+      "unitId": "C180",
+      "side": "allied",
+      "hex": "2.26",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C208",
+      "side": "allied",
+      "hex": "3.28",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C045",
+      "side": "allied",
+      "hex": "4.26",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C006",
+      "side": "allied",
+      "hex": "5.26",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C013",
+      "side": "allied",
+      "hex": "5.28",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C010",
+      "side": "allied",
+      "hex": "7.26",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C115",
+      "side": "allied",
+      "hex": "9.29",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C143",
+      "side": "allied",
+      "hex": "9.29",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C168",
+      "side": "allied",
+      "hex": "9.29",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C088",
+      "side": "allied",
+      "hex": "10.17",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C092",
+      "side": "allied",
+      "hex": "10.17",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C107",
+      "side": "allied",
+      "hex": "12.22",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C136",
+      "side": "allied",
+      "hex": "12.22",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C162",
+      "side": "allied",
+      "hex": "12.22",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C097",
+      "side": "allied",
+      "hex": "13.17",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C095",
+      "side": "allied",
+      "hex": "13.18",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C040",
+      "side": "allied",
+      "hex": "13.28",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C048",
+      "side": "allied",
+      "hex": "13.28",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C055",
+      "side": "allied",
+      "hex": "13.28",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C001",
+      "side": "allied",
+      "hex": "14.19",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C121",
+      "side": "allied",
+      "hex": "19.19",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C150",
+      "side": "allied",
+      "hex": "19.19",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C175",
+      "side": "allied",
+      "hex": "19.19",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C108",
+      "side": "allied",
+      "hex": "17.35",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C003",
+      "side": "allied",
+      "hex": "17.35",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C116",
+      "side": "allied",
+      "hex": "20.27",
+      "stepLoss": false
+    }
+  ],
+  "pendingSetup": [],
+  "duplicateSetupRefs": [],
+  "reinforcements": [
+    {
+      "turn": 3,
+      "side": "allied",
+      "entry_area": "A",
+      "units": [
+        {
+          "unitId": "C068"
+        },
+        {
+          "unitId": "C077"
+        },
+        {
+          "unitId": "C084"
+        }
+      ],
+      "formation": "荷兰与盟军增援",
+      "areas": [
+        "A"
+      ]
+    }
+  ],
+  "reinforcementTable": {
+    "has_table": false
+  },
+  "victory": {
+    "text": "The German Player wins if he controls all four bridges with VP amounts. The Dutch player wins otherwise.",
+    "levels": [],
+    "rule": "FJ 4.0：按 4.0a–4.0f 记双方 VP，德方总分减荷方总分后按本剧本阈值判胜。",
+    "mode": "bridges",
+    "bridges": [
+      {
+        "name": "多德雷赫特公路／铁路桥",
+        "vp": 2,
+        "path": [
+          "13.19",
+          "14.19"
+        ]
+      },
+      {
+        "name": "穆尔代克铁路桥",
+        "vp": 1,
+        "path": [
+          "5.26",
+          "6.25",
+          "7.25"
+        ]
+      },
+      {
+        "name": "穆尔代克公路桥",
+        "vp": 1,
+        "path": [
+          "5.27",
+          "6.26",
+          "7.26"
+        ]
+      }
+    ],
+    "locations": [
+      {
+        "name": "多德雷赫特公路／铁路桥",
+        "hexes": [
+          "13.19",
+          "14.19"
+        ],
+        "vp": 2
+      },
+      {
+        "name": "穆尔代克铁路桥",
+        "hexes": [
+          "5.26",
+          "6.25",
+          "7.25"
+        ],
+        "vp": 1
+      },
+      {
+        "name": "穆尔代克公路桥",
+        "hexes": [
+          "5.27",
+          "6.26",
+          "7.26"
+        ],
+        "vp": 1
+      }
+    ],
+    "reinforcementCosts": []
+  },
+  "specialRules": [
+    "Do not roll for Air Support for either side. The Germans get 2x Ju-87b each turn."
+  ],
+  "playingArea": {
+    "col_min": 1,
+    "col_max": 20,
+    "row_min": 0,
+    "row_max": 35
+  },
+  "airStrikes": {
+    "axis": 2,
+    "allied": 0
+  },
+  "source": {
+    "rules_sha256": "1dce3ea9028466f5b6f7cbf7d8241affeeb286d4190a35c91bebfd82398c9149",
+    "scenario_json": "FJ_Scenarios.json"
+  },
+  "setupGaps": [],
+  "airSupport": {
+    "fixed": {
+      "axis": 2,
+      "allied": 0
+    }
+  }
+}

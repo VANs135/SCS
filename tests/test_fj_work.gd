@@ -1,0 +1,325 @@
+extends SceneTree
+
+var failures := 0
+
+
+func _init() -> void:
+	call_deferred("_run")
+
+
+func check(label: String, actual: Variant, expected: Variant) -> void:
+	if actual == expected:
+		print("PASS ", label)
+	else:
+		failures += 1
+		print("FAIL ", label, ": got ", actual, ", expected ", expected)
+
+
+func _match(sid: String) -> GameState:
+	var state := GameState.new()
+	check(sid + " loads", state.load_work("fallschirmjaeger", sid, 3401), true)
+	return state
+
+
+func _advance_air(state: GameState) -> bool:
+	for i in 3:
+		if state.phase == GameState.Phase.AIR_DROP:
+			return true
+		state.end_phase()
+	return state.phase == GameState.Phase.AIR_DROP
+
+
+func _choose_all(state: GameState, shoot: bool) -> int:
+	var air = state.airdrop_mod
+	var decisions := 0
+	while decisions < 100:
+		var pending: Dictionary = air.controls()["pending"]
+		if pending.is_empty():
+			break
+		var hex := ""
+		if pending["type"] == "aa" and shoot:
+			hex = str(pending["options"][0])
+		check("air choice accepted", air.confirm_choice(hex)["ok"], true)
+		decisions += 1
+	return decisions
+
+
+func _run() -> void:
+	var catalog := WorkCatalog.entry("fallschirmjaeger")
+	check("FJ stays in local preview", [catalog["preview"], catalog["playable"]], [true, false])
+	check("registry default remains Rostov", WorkRegistry.default_id(), "rostov-41")
+	var counts := {"5.1": [8, 24], "5.2": [6, 36], "5.3": [20, 72]}
+	for sid in counts:
+		var state := _match(sid)
+		check(sid + " uses all 358 definitions", state.unit_defs.size(), 358)
+		check(sid + " has 1916 playable map records", state.hexes.size(), 1916)
+		check(sid + " unit setup resolves", state.unit_state.size(), state.scenario["units"].size())
+		var air = state.airdrop_mod
+		var seen := {}
+		var loaded := true
+		var refs: Array = state.scenario["units"].duplicate()
+		for batch in state.scenario["reinforcements"]:
+			refs.append_array(batch["units"])
+		for row in refs:
+			var uid: String = row["unitId"]
+			loaded = loaded and state.unit_defs.has(uid) and not seen.has(uid)
+			seen[uid] = true
+		for key in ["paradrop", "paradropSupport", "air_landing", "seaplane"]:
+			for row in air.scenario[key]:
+				var uid: String = row["unitId"]
+				var unit := state.unit_def(uid)
+				if seen.has(uid) or unit.get("nation") != "ge":
+					loaded = false
+				if key == "paradrop" and unit.get("type") != "fj":
+					loaded = false
+				seen[uid] = true
+		for row in air.scenario.get("conditionalAirLanding", {}).get("units", []):
+			var uid: String = row["unitId"]
+			loaded = loaded and state.unit_def(uid).get("nation") == "ge" and not seen.has(uid)
+			seen[uid] = true
+		check(sid + " setup, reinforcements and German air reserves use unique counters", loaded, true)
+		check(sid + " company pool size", air.scenario["paradrop"].size(), counts[sid][0])
+		check(sid + " scenario turns omit supply at start",
+			state.phase_sequence("axis").has(GameState.Phase.SUPPLY), false)
+		check(sid + " Dutch turn omits air insertion",
+			state.phase_sequence("allied").has(GameState.Phase.AIR_DROP), false)
+		check(sid + " reaches air insertion from air barrage", _advance_air(state), true)
+		check(sid + " uses printed opening transport allocation",
+			state.airdrop_available_points("airDrop"), counts[sid][1])
+
+	var state := _match("5.1")
+	var air = state.airdrop_mod
+	check("German units are out of supply before turn three",
+		state.profile.unit_in_supply(state, "C272"), false)
+	_advance_air(state)
+	var ids: Array = air.scenario["paradrop"]
+	var one: String = ids[0]["unitId"]
+	check("ordinary city drop rejected", air.queue_order(one, "13.18", "paradrop")["ok"], false)
+	check("full-hex bridge rejected", air.queue_order(one, "6.25", "paradrop")["ok"], false)
+	for i in 4:
+		check("step within landing limit", air.queue_order(ids[i]["unitId"], "9.20", "paradrop")["ok"], true)
+	check("fifth step rejected", air.queue_order(ids[4]["unitId"], "9.20", "paradrop")["ok"], false)
+	for i in 4:
+		air.cancel_order(ids[i]["unitId"])
+	check("cancelling all orders releases transport capacity", air.airdrop_available_points("airDrop"), 24)
+	check("historical setup queues eight companies", air.queue_historical(), 8)
+	check("historical setup allocates 24 printed transport points", air.airdrop_available_points("airDrop"), 0)
+	state.end_phase()
+	check("unresolved orders hold the phase", state.phase, GameState.Phase.AIR_DROP)
+	check("batch can be resolved", air.resolve_orders(), true)
+	check("Dutch AA may choose its targets", _choose_all(state, false) > 0, true)
+	check("all eight companies placed when AA is waived", state.air_done.size(), 8)
+	check("repeated batch resolution rejected", air.resolve_orders(), false)
+	state.end_phase()
+	check("5.1 can enter movement", state.phase, GameState.Phase.MOVEMENT)
+	var start: String = state.unit_state[one]["hex"]
+	var reachable := state.reachable(one)
+	check("jumpers have a one-hex move", reachable.size() > 1 and
+		reachable.keys().all(func(hx): return HexGrid.distance(start, hx) <= 1), true)
+	for hx in reachable:
+		if hx != start:
+			check("jumpers can move once", state.move_unit(one, hx), true)
+			break
+	check("jumpers have no second move", state.profile.movement_hex_limit(state, one), 0)
+	check("jumpers cannot exploit", state.cannot_exploit(one), true)
+	check("stacked AA cap", state.profile.rules.aa_points_capped(8), 4)
+	check("miss is decided by the hit roll",
+		state.profile.rules.aa_result(4, 5, 6)["scatter"], false)
+	var aa: Dictionary = state.profile.rules.aa_result(4, 4, 6)
+	check("loss uses its own roll", [aa["scatter"], aa["ju52_loss"], aa["step_loss"]], [true, 1, 1])
+	check("city and village scatter losses are distinct",
+		[state.profile.rules.scatter_step_loss("City"), state.profile.rules.scatter_step_loss("Village")], [2, 1])
+	state.turn = 2
+	state.phase = GameState.Phase.AIR_DROP
+	state.begin_phase()
+	check("turn two only uses leftover transport", air.airdrop_available_points("airDrop"), 0)
+	state.turn = 3
+	state.phase = GameState.Phase.AIR_DROP
+	state.begin_phase()
+	check("turn three restores the available transport fleet", air.airdrop_available_points("airDrop"), 24)
+	check("turn three restores supply phase", state.phase_sequence("axis").has(GameState.Phase.SUPPLY), true)
+	check("early landing restrictions expire", state.cannot_exploit(one), false)
+
+	state = _match("5.3")
+	air = state.airdrop_mod
+	check("combined scenario reaches air stage", _advance_air(state), true)
+	check("seaplanes land in partial water",
+		air.queue_order("C299", "31.19", "seaplane")["ok"], true)
+	check("seaplanes do not use the transport pool", air.airdrop_available_points("airDrop"), 72)
+	check("full water hex is not an airport",
+		air.queue_order("C292", "6.25", "air_landing")["ok"], false)
+	var field := "58.21"
+	var transports: Array = air.scenario["air_landing"]
+	var blocked_uid := ""
+	for uid in state.unit_defs:
+		if not state.unit_state.has(uid) and state.unit_side(uid) == "allied":
+			blocked_uid = uid
+			break
+	state._place_unit(blocked_uid, field, false)
+	check("airport occupied by Allied units rejected",
+		air.queue_order(transports[0]["unitId"], field, "air_landing")["ok"], false)
+	state.unit_state.erase(blocked_uid)
+	state.invalidate_zoc()
+	for i in 8:
+		check("accept load within Ockenburg Max",
+			air.queue_order(transports[i]["unitId"], field, "air_landing")["ok"], true)
+	check("reaching Max is allowed even if above normal CAP", air.airdrop_available_points("airDrop"), 64)
+	check("airport Max is a hard cap",
+		air.queue_order(transports[8]["unitId"], field, "air_landing")["ok"], false)
+	check("combined batch starts resolution", air.resolve_orders(), true)
+	check("over-CAP airport has a penalty", air.air_landing_modifier(field) <= -2, true)
+	_choose_all(state, true)
+	check("AA allocation and scatter complete", air.controls()["pending"].is_empty(), true)
+	check("seaplanes join the land battle", state.is_alive("C299"), true)
+	check("seaplane infantry can move normally", state.profile.movement_hex_limit(state, "C299"), -1)
+	state.turn = 5
+	state.phase = GameState.Phase.AIR_DROP
+	state.begin_phase()
+	check("night skips air activity", state.phase, GameState.Phase.MOVEMENT)
+
+	state = _match("5.2")
+	_advance_air(state)
+	air = state.airdrop_mod
+	state.turn = 3
+	state.phase = GameState.Phase.AIR_DROP
+	state.begin_phase()
+	check("turn-three jumper scheduled",
+		air.queue_order("C273", "50.16", "paradrop")["ok"], true)
+	air.resolve_orders()
+	var pending: Dictionary = air.controls()["pending"]
+	check("daytime late-wave scatter precedes AA", pending.get("kind"), "initial")
+	check("late-wave abort is allowed", air.confirm_choice("")["ok"], true)
+	check("abort returns unit to reserve", not state.unit_state.has("C273"), true)
+	check("abort disallows retry this turn", not air.airdrop_roster().has("C273"), true)
+	state.turn = 4
+	state.phase = GameState.Phase.AIR_DROP
+	state.begin_phase()
+	check("aborted jumper returns on next day turn", air.airdrop_roster().has("C273"), true)
+
+	_check_landing_losses()
+	state = _match("5.3")
+	state.turn = 4
+	state.active_side = "allied"
+	state.phase = GameState.Phase.REINFORCEMENT
+	state.begin_phase()
+	var groups := state.reinforcement_groups_for("allied")
+	var paid: Dictionary = groups.filter(func(group): return group["optional"])[0]
+	var before := int(state.compute_vp()["axis"])
+	check("allied player can take optional reinforcements",
+		state.resolve_reinforcement(paid["index"], "enter"), true)
+	check("taking one optional group awards its cost once",
+		int(state.compute_vp()["axis"]) - before, 2)
+	state.turn = 5
+	state.phase = GameState.Phase.REINFORCEMENT
+	state.begin_phase()
+	groups = state.reinforcement_groups_for("allied")
+	paid = groups.filter(func(group): return group["optional"])[0]
+	before = int(state.compute_vp()["axis"])
+	check("allied player can decline an optional group",
+		state.resolve_reinforcement(paid["index"], "decline"), true)
+	check("declining a group costs no VP", int(state.compute_vp()["axis"]), before)
+	state.turn = 6
+	state.phase = GameState.Phase.MOVEMENT
+	state.unit_state["C029"]["hex"] = "56.32"
+	check("Queen can evacuate from a printed port", state.profile.evacuate(state, "C029"), true)
+	check("May 11 evacuation is worth one German VP", int(state.compute_vp()["axis"]) - before, 1)
+	check("scenario tracks all five victory bands", state.scenario["victory"]["thresholds"].size(), 5)
+	state.turn = 15
+	state.active_side = "axis"
+	state.phase = GameState.Phase.DG_REMOVAL
+	state.end_phase()
+	check("no Dutch player turn on turn 15", state.game_over, true)
+
+	await _check_preview_ui()
+	print("FJ WORK fails=", failures)
+	quit(1 if failures else 0)
+
+
+func _check_landing_losses() -> void:
+	var state := _match("5.3")
+	_advance_air(state)
+	state.unit_state.clear()
+	state.control.clear()
+	state.invalidate_zoc()
+	var air = state.airdrop_mod
+	var probe := RandomNumberGenerator.new()
+	for seed in range(1, 100):
+		probe.seed = seed
+		if probe.randi_range(1, 6) == 1:
+			state.rng.seed = seed
+			break
+	check("isolated airfield accepts the transport",
+		air.queue_order("C292", "30.24", "air_landing")["ok"], true)
+	air.resolve_orders()
+	var ledger: Dictionary = state.vp_ledger["airlift"]
+	check("Air Landing Table records a transport loss", ledger["lost"], 1)
+	check("unsuccessful roll on an airport places a wreck", ledger["wrecks"].has("30.24"), true)
+	check("wreck affects the next airport landing roll", air.air_landing_modifier("30.24"), -1)
+	check("table-driven repeat scatter is offered", air.controls()["pending"].get("kind"), "landing")
+	check("player can abort a diverting transport", air.confirm_choice("")["ok"], true)
+	check("Air Landing Table itself causes no troop losses", state.unit_state.has("C292"), false)
+
+	state = _match("5.1")
+	_advance_air(state)
+	state.unit_state.clear()
+	state.control.clear()
+	state._place_unit("C004", "9.22", false)
+	state._place_unit("C008", "9.22", false)
+	state.invalidate_zoc()
+	air = state.airdrop_mod
+	for seed in range(1, 100):
+		probe.seed = seed
+		if probe.randi_range(1, 6) <= 4 and probe.randi_range(1, 6) >= 5:
+			state.rng.seed = seed
+			break
+	check("AA test jumper can target an adjacent landing hex",
+		air.queue_order("C272", "9.20", "paradrop")["ok"], true)
+	air.resolve_orders()
+	check("first gun allocates to the landing hex", air.confirm_choice("9.20")["ok"], true)
+	check("second gun allocates to the same hex", air.confirm_choice("9.20")["ok"], true)
+	check("two guns stack up to four points on the hex", air.aa_rating("9.20"), 4)
+	check("successful AA records the transport loss", state.vp_ledger["airlift"]["lost"], 1)
+	check("successful AA can eliminate the jumper before placement", not state.is_alive("C272"), true)
+	state.active_side = "allied"
+	state.phase = GameState.Phase.BARRAGE
+	state.begin_phase()
+	state._place_unit("C044", "10.18", false)
+	state._place_unit("C274", "10.21", false)
+	state.invalidate_zoc()
+	check("FJ ranged artillery can fire in the ground barrage phase",
+		state.barrage_targets("C044").has("10.21"), true)
+
+
+func _check_preview_ui() -> void:
+	var home = load("res://home.tscn").instantiate()
+	root.add_child(home)
+	await process_frame
+	home._select_work("fallschirmjaeger")
+	check("preview is selectable in the home menu", home.selected_scenario, "5.1")
+	home._launch_solo()
+	await process_frame
+	var app = home.get_node_or_null("Main")
+	check("local preview launches from the menu", app != null, true)
+	if app == null:
+		return
+	check("the printed FJ turn-marker assets load", app.board.turn_marker_textures.size(), 2)
+	check("FJ UI can enter air operations normally", _advance_air(app.state), true)
+	app._air_open = true
+	app._refresh()
+	check("air planning window is visible", app.air_window.visible, true)
+	app.state.airdrop_select("C272")
+	app._refresh()
+	check("air method is available for map selection", app._air_plan_choice(), "paradrop")
+	app._on_hex_clicked("9.20")
+	check("clicking a hex records the planned landing",
+		app.state.airdrop_mod.airdrop_hex_for("C272"), "9.20")
+	app.air_plan_history.pressed.emit()
+	app.air_plan_resolve.pressed.emit()
+	for i in 20:
+		if app.state.airdrop_mod.controls()["pending"].is_empty():
+			break
+		app.air_plan_pass.pressed.emit()
+	check("the UI resolves all eight counters", app.state.air_done.size(), 8)
+	home.queue_free()
+	await process_frame
+	await process_frame
