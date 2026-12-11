@@ -4,7 +4,7 @@
   "titleZh": "巴巴罗萨之秋",
   "series": "SCS 1.8",
   "year": 1941,
-  "designer": "Masahiro Yamazaki",
+  "designer": "Hans Kishel",
   "publisher": "Multi-Man Publishing",
   "modules": {
     "profile": "res://scripts/works/afb/profile.gd",

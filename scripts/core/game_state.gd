@@ -4768,19 +4768,33 @@ func air_pending_hexes() -> Array:
 	return barrage.air_pending_hexes() if barrage != null else []
 
 
-## 1.9b: how many breakdown halves this side may still create this turn.
+## 1.9b: at the air-strike roll the player names how many regular strikes become
+## breakdown counters (each split strike yields two breakdowns).
+func declare_air_split(side: String, count: int) -> Dictionary:
+	if barrage == null:
+		return {"ok": false, "reason": "无空袭系统"}
+	return barrage.declare_air_split(self, side, count)
+
+
+func air_split_max(side: String) -> int:
+	return barrage.air_split_max(self, side) if barrage != null else 0
+
+
+func air_split_of(side: String) -> int:
+	return barrage.air_split_of(side) if barrage != null else 0
+
+
+func air_regular_left(side: String) -> int:
+	return barrage.air_regular_left(self, side) if barrage != null else 0
+
+
+func air_breakdown_left(side: String) -> int:
+	return barrage.air_breakdown_left(self, side) if barrage != null else 0
+
+
+## 1.9b: breakdown counters still available this turn (0 when the work has none).
 func air_breakdown_remaining(side: String) -> int:
 	return barrage.air_breakdown_remaining(self, side) if barrage != null else 0
-
-
-## Halves still unspent this turn (a full strike = 2, a breakdown = 1).
-func air_halves_remaining(side: String) -> int:
-	return barrage.air_halves_left(self, side) if barrage != null else 0
-
-
-## Halves already reserved by strikes that were named but not yet resolved.
-func air_halves_pending() -> int:
-	return barrage.air_pending_cost() if barrage != null else 0
 
 
 func artillery_cap_for(side: String) -> int:

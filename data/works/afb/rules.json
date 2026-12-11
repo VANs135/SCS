@@ -562,11 +562,11 @@
         }
       ],
       "effective": {
-        "text": "Each player can split up a number of his available Air Strikes into Air Strike Breakdowns. Each side is limited to the number of Air Strike Breakdowns they can create per turn (6 for the Germans and 4 for the Soviets).\n\nAt the moment the player rolls for his Air Strikes, he can opt to break down any of them up to the number of available Air Strike Breakdowns. Each regular Air Strike breaks down into two Air Strike Breakdowns.\n\nThe only purpose of Air Strike Breakdowns is to be able to strike more target hexes than the regular Air Strikes available. Therefore, Air Strike Breakdowns cannot be used in hexes being hit by any other Air Strikes (regular or Breakdown)—they can only be used individually.\n\nThe procedure for using Air Strike Breakdowns is identical to regular Air Strikes; they merely have a less effective Air Strike Rating.\n\n【勘误 5-20D/1 生效】所有 Air Strike Breakdown 的评值一律为 2，不存在值为 4 的拆分；印“4”的那枚为误印，按 2 使用。本组件德军拆分子印 2（与勘误一致），苏军拆分子印 1（正常印值，勘误未涉及）。",
+        "text": "Each player can split up a number of his available Air Strikes into Air Strike Breakdowns. Each side is limited to the number of Air Strike Breakdowns they can create per turn (6 for the Germans and 4 for the Soviets).\n\nAt the moment the player rolls for his Air Strikes, he can opt to break down any of them up to the number of available Air Strike Breakdowns. Each regular Air Strike breaks down into two Air Strike Breakdowns.\n\nThe only purpose of Air Strike Breakdowns is to be able to strike more target hexes than the regular Air Strikes available. Therefore, Air Strike Breakdowns cannot be used in hexes being hit by any other Air Strikes (regular or Breakdown)—they can only be used individually.\n\nThe procedure for using Air Strike Breakdowns is identical to regular Air Strikes; they merely have a less effective Air Strike Rating.\n\n【勘误 5-20D/1 生效】德军本应印 4 的拆分子为误印，按 2 使用；苏军拆分子印 1，勘误未涉及，仍按 1 使用。本组件德军拆分子印 2（与勘误一致），苏军拆分子印 1（正常印值）。",
         "amendments": [
           {
             "errata_no": "5-20D/1",
-            "inject": "【勘误 5-20D/1 生效】所有 Air Strike Breakdown 的评值一律为 2，不存在值为 4 的拆分；印“4”的那枚为误印，按 2 使用。本组件德军拆分子印 2（与勘误一致），苏军拆分子印 1（正常印值，勘误未涉及）。"
+            "inject": "【勘误 5-20D/1 生效】德军本应印 4 的拆分子为误印，按 2 使用；苏军拆分子印 1，勘误未涉及，仍按 1 使用。本组件德军拆分子印 2（与勘误一致），苏军拆分子印 1（正常印值）。"
           }
         ],
         "clarifications": [],

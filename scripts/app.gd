@@ -295,6 +295,10 @@ var _air_pick_side := ""
 var air_pick_window: PanelContainer
 var air_pick_title: Label
 var air_pick_list: VBoxContainer
+var air_split_window: PanelContainer
+var air_split_title: Label
+var air_split_list: VBoxContainer
+var _air_split_closed: Dictionary = {}   # "turn/side" -> 本轮已经点过“不拆”
 var repl_window: PanelContainer
 var repl_title: Label
 var repl_list: VBoxContainer
@@ -400,12 +404,14 @@ func _ready() -> void:
 	_build_dz_window()
 	_build_air_window()
 	_build_air_pick()
+	_build_air_split()
 	_build_reinf_window()
 	_build_repl_window()
 	_build_track_window()
 	_build_bridge_window()
 
 	state = GameState.new()
+	_air_split_closed.clear()
 	if work_id == "":
 		work_id = WorkRegistry.default_id()
 	if not state.load_work(work_id, scenario_id, game_seed):
@@ -1048,6 +1054,93 @@ func _build_air_pick() -> void:
 	scroll.add_child(air_pick_list)
 
 
+## 1.9b：拆分必须在掷空袭骰的增援阶段决定，所以单独给一个小窗，不塞进点名窗。
+func _build_air_split() -> void:
+	air_split_window = PanelContainer.new()
+	air_split_window.position = Vector2(10, 210)
+	air_split_window.add_theme_stylebox_override("panel", _style(
+		Color(0.10, 0.08, 0.14, 0.97), Color(0.52, 0.40, 0.78, 1.0), 7))
+	air_split_window.visible = false
+	add_child(air_split_window)
+	var margin := MarginContainer.new()
+	for side in ["left", "right", "top", "bottom"]:
+		margin.add_theme_constant_override("margin_" + side, 6)
+	air_split_window.add_child(margin)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 4)
+	margin.add_child(box)
+	air_split_title = Label.new()
+	air_split_title.add_theme_font_size_override("font_size", 10)
+	air_split_title.add_theme_color_override("font_color", Color(0.88, 0.84, 0.98))
+	box.add_child(air_split_title)
+	var hint := Label.new()
+	hint.text = "每拆 1 枚正牌 = 2 枚拆分子；拆分子只能单独打格、评值更低（1.9b）"
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hint.custom_minimum_size = Vector2(226, 0)
+	hint.add_theme_font_size_override("font_size", 8)
+	hint.add_theme_color_override("font_color", Color(0.74, 0.70, 0.60))
+	box.add_child(hint)
+	air_split_list = VBoxContainer.new()
+	air_split_list.add_theme_constant_override("separation", 2)
+	box.add_child(air_split_list)
+
+
+func _refresh_air_split_window() -> void:
+	if air_split_window == null or state == null:
+		return
+	var p = state.profile
+	var on := p != null and p.has_method("air_breakdown_limit") \
+		and state.phase_key() == "reinforcement" and not state.setup_active \
+		and int(state.air_remaining(str(state.active_side))) > 0
+	var side := str(state.active_side)
+	var key := "%d/%s" % [int(state.turn), side]
+	if not on or _air_split_closed.has(key):
+		air_split_window.visible = false
+		return
+	if not _is_human_side(side):
+		# AI 不拆，保持简单；玩家侧才需要这个窗口。
+		state.declare_air_split(side, 0)
+		_air_split_closed[key] = true
+		air_split_window.visible = false
+		return
+	if int(state.air_split_of(side)) > 0:
+		air_split_window.visible = false
+		return
+	var top := int(state.air_split_max(side))
+	if top <= 0:
+		state.declare_air_split(side, 0)
+		_air_split_closed[key] = true
+		air_split_window.visible = false
+		return
+	air_split_title.text = "%s 空袭拆分 · 第 %d 回合" % [state.side_name(side), state.turn]
+	for c in air_split_list.get_children():
+		air_split_list.remove_child(c)
+		c.queue_free()
+	var zero := _window_row("不拆分（全部按正牌用）", false)
+	zero.custom_minimum_size = Vector2(0, 22)
+	zero.pressed.connect(func(): _pick_air_split(0))
+	air_split_list.add_child(zero)
+	for k in range(1, top + 1):
+		var row := _window_row("拆 %d 枚正牌 → %d 枚拆分子" % [k, 2 * k], false)
+		row.custom_minimum_size = Vector2(0, 22)
+		row.pressed.connect(func(): _pick_air_split(k))
+		air_split_list.add_child(row)
+	air_split_window.reset_size()
+	air_split_window.visible = true
+	air_split_window.move_to_front()
+
+
+func _pick_air_split(count: int) -> void:
+	var side := str(state.active_side)
+	var r: Dictionary = state.declare_air_split(side, count)
+	if not bool(r.get("ok", false)):
+		_note("空袭拆分", str(r.get("reason", "无法拆分")))
+		return
+	_air_split_closed["%d/%s" % [int(state.turn), side]] = true
+	air_split_window.visible = false
+	_refresh()
+
+
 func _close_air_pick() -> void:
 	if air_pick_window != null:
 		air_pick_window.visible = false
@@ -1064,8 +1157,7 @@ func _open_air_pick(side: String, hx: String) -> void:
 	for c in air_pick_list.get_children():
 		air_pick_list.remove_child(c)
 		c.queue_free()
-	var halves := state.air_halves_remaining(side) - state.air_halves_pending()
-	var full := mini(state.air_remaining(side), int(halves / 2))
+	var full := state.air_regular_left(side)
 	for n in range(1, full + 1):
 		var row := _window_row("投入 %d 枚" % n, false)
 		row.custom_minimum_size = Vector2(0, 22)
@@ -1074,7 +1166,7 @@ func _open_air_pick(side: String, hx: String) -> void:
 	var bd_rating := 0
 	if state.profile != null and state.profile.has_method("air_strike_breakdown_rating"):
 		bd_rating = int(state.profile.air_strike_breakdown_rating(side))
-	if bd_rating > 0 and halves >= 1 and state.air_breakdown_remaining(side) > 0:
+	if bd_rating > 0 and state.air_breakdown_left(side) > 0:
 		var bd := _window_row("拆分子 1 枚（评值 %d）" % bd_rating, false)
 		bd.custom_minimum_size = Vector2(0, 22)
 		bd.pressed.connect(func(): _declare_air_pick(1, true))
@@ -1653,12 +1745,14 @@ func _refresh_repl_window() -> void:
 	repl_title.text = "%s 补充兵 · 第 %d 回合" % [state.side_name(side), state.turn]
 	var left := int(p.replacement_left(state, side))
 	var choices: Dictionary = p.replacement_choices(state, side)
+	var carry := int(choices.get("carry", 0))
+	var carry_txt := ("，其中 %d 枚为前回合留存" % carry) if carry > 0 else ""
 	for c in repl_list.get_children():
 		repl_list.remove_child(c)
 		c.queue_free()
 	if _repl_mode == "place":
 		_repl_hexes = (choices.get("hexes", []) as Array).duplicate()
-		repl_hint.text = "点盘面高亮格放置（剩余 %d 枚）" % left
+		repl_hint.text = "点盘面高亮格放置（剩余 %d 枚%s）" % [left, carry_txt]
 		var back := _window_row("← 返回：改翻减损", false)
 		back.custom_minimum_size = Vector2(0, 21)
 		back.pressed.connect(func():
@@ -1674,7 +1768,7 @@ func _refresh_repl_window() -> void:
 		repl_window.reset_size()
 		return
 	_repl_hexes = []
-	repl_hint.text = "每个补充兵：抽死杯返回 或 翻一枚减损（剩余 %d 枚）" % left
+	repl_hint.text = "每个补充兵：抽死杯返回 或 翻一枚减损（剩余 %d 枚%s）" % [left, carry_txt]
 	if not (choices.get("dead", []) as Array).is_empty():
 		var cup := _window_row("抽死杯（随机返回，落点自选）", false)
 		cup.custom_minimum_size = Vector2(0, 23)
@@ -3842,7 +3936,7 @@ func _on_air_chip_input(event: InputEvent) -> void:
 func _air_side() -> String:
 	if state == null or state.game_over or state.profile == null:
 		return ""
-	if state.air_halves_remaining(state.active_side) > 0:
+	if state.air_remaining(state.active_side) > 0:
 		return state.active_side
 	var other := str(state.other_side(state.active_side))
 	var interrupt_side: String = str(state.profile.air_strike_interrupt_side())
@@ -3850,7 +3944,7 @@ func _air_side() -> String:
 		return ""
 	if not _is_human_side(interrupt_side):
 		return ""
-	if state.air_halves_remaining(interrupt_side) <= 0:
+	if state.air_remaining(interrupt_side) <= 0:
 		return ""
 	if not state.profile.air_strike_phases(interrupt_side).has(state.phase_key()):
 		return ""
@@ -5641,9 +5735,6 @@ func _refresh() -> void:
 	if air_holder == "":
 		air_holder = str(state.active_side)
 	var air_left := state.air_remaining(air_holder)
-	# 只剩拆分子（半枚空袭）时也要留住入口，否则 1.9b 的拆分根本点不到。
-	if air_left <= 0 and state.air_halves_remaining(air_holder) > 0:
-		air_left = 1
 	_refresh_air_marks(air_left, air_holder)
 	if mode_icon != null:
 		mode_icon.texture = air_markers.get(air_holder, null)
@@ -5718,6 +5809,7 @@ func _refresh() -> void:
 		board.dz_adjust_hexes = []
 		board.dz_adjust_from = ""
 	_refresh_dz_window()
+	_refresh_air_split_window()
 	_refresh_air_window()
 	_refresh_reinf_window()
 	_refresh_repl_window()

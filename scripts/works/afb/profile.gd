@@ -278,6 +278,8 @@ func on_scenario_start(state) -> void:
 	_repl_turn = -1
 	_repl_left.clear()
 	_repl_fresh.clear()
+	_repl_saved.clear()
+	_repl_carry.clear()
 
 
 func on_turn_begin(state) -> void:
@@ -298,6 +300,13 @@ func on_unit_path_entered(state, _uid: String, path: Array) -> void:
 
 
 func on_player_turn_end(state, side: String) -> void:
+	# 1.11：只有在死杯与场上减损都用不上时，剩余补充兵才允许留到以后回合。
+	# 能用却没用的情况已被“结束增援阶段”的门禁挡住，所以这里剩下的就是留存额。
+	if _repl_turn == int(state.turn) and int(_repl_left.get(side, 0)) > 0:
+		var rest := int(_repl_left.get(side, 0))
+		_repl_saved[side] = int(_repl_saved.get(side, 0)) + rest
+		_repl_left[side] = 0
+		state.log_event("补充兵：%d 枚本回合用不上，留待以后回合（1.11）" % rest)
 	# AFB has no cleanup phase; DG Removal is the last box of each player turn.
 	state.clear_dg(side)
 
@@ -433,12 +442,15 @@ func on_phase_begin(state, side: String, phase_id: String) -> void:
 ## player picked; `apply_replacements` keeps the automatic path for AI turns.
 var _repl_left: Dictionary = {}    # side -> replacements still to place this turn
 var _repl_fresh: Dictionary = {}   # uid -> true for units just returned this turn
+var _repl_saved: Dictionary = {}   # side -> replacements carried into a later turn
+var _repl_carry: Dictionary = {}   # side -> part of this turn's quota that is carried
 var _repl_turn := -1
 
 
 func _reset_replacements(state) -> void:
 	_repl_left.clear()
 	_repl_fresh.clear()
+	_repl_carry.clear()
 	_repl_turn = int(state.turn)
 
 
@@ -446,7 +458,12 @@ func begin_replacements(state, side: String) -> void:
 	if _repl_turn != int(state.turn):
 		_reset_replacements(state)
 	if not _repl_left.has(side):
-		_repl_left[side] = replacements_for_turn(side)
+		# 1.11：存下来的补充兵在下一次本方可用的回合里并入额度；不能用时
+		# 才允许留存，所以这里直接把余额全部兑出来，不做二次保留。
+		var carry := int(_repl_saved.get(side, 0))
+		_repl_saved[side] = 0
+		_repl_carry[side] = carry
+		_repl_left[side] = replacements_for_turn(side) + carry
 
 
 func replacement_left(state, side: String) -> int:
@@ -464,8 +481,10 @@ func replacement_choices(state, side: String) -> Dictionary:
 	for uid in _reduced_in_supply(state, side):
 		reduced.append({"id": uid, "name": state.unit_name(uid),
 			"hex": str(state.unit_state[uid].get("hex", ""))})
+	var carry := int(_repl_carry.get(side, 0)) if _repl_turn == int(state.turn) else 0
 	return {
 		"left": replacement_left(state, side),
+		"carry": carry,
 		"dead": dead,
 		"reduced": reduced,
 		"hexes": replacement_hexes(state, side),

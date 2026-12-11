@@ -214,19 +214,38 @@ func _run() -> void:
 			int(ga.barrage.air_used.get("axis", 0)) - used_before, 2)
 		check("the hex is spent for this phase", ga.air_targets("axis").has(air_hex), false)
 
-	# 1.9b: a breakdown is a single half, has its own rating, and never shares a hex.
+	# 1.9b: the split is decided at the air-strike roll; each split strike makes
+	# two breakdown counters with their own rating, each striking alone.
 	var gb = GameState.new()
 	gb.load_work(WORK_ID, "5.0", 3031)
 	gb.setup_active = false
 	gb.active_side = "axis"
+	gb.phase = GameState.Phase.MOVEMENT
+	gb.begin_phase()
+	var gx = GameState.new()
+	gx.load_work(WORK_ID, "5.0", 3031)
+	gx.setup_active = false
+	gx.active_side = "axis"
+	gx.phase = GameState.Phase.MOVEMENT
+	gx.begin_phase()
+	var gx_tg: Array = gx.air_targets("axis")
+	if not gx_tg.is_empty():
+		check("without a split no breakdown counter exists",
+			bool(gx.declare_air_strike("axis", str(gx_tg[0]), 1, true).get("ok", true)), false)
 	gb.phase = GameState.Phase.REINFORCEMENT
 	gb.begin_phase()
+	var split: Dictionary = gb.declare_air_split("axis", 1)
+	check("one regular strike can be split at the roll", bool(split.get("ok", false)), true)
+	check("one split strike makes two breakdown counters",
+		gb.air_breakdown_remaining("axis"), 2)
+	check("splitting more than the cap is refused",
+		bool(gb.declare_air_split("axis", 99).get("ok", true)), false)
 	gb.phase = GameState.Phase.MOVEMENT
 	gb.begin_phase()
 	var bd_tg: Array = gb.air_targets("axis")
 	if not bd_tg.is_empty():
 		var bd_hex := str(bd_tg[0])
-		var halves_before := gb.air_halves_remaining("axis")
+		var reg_before := gb.air_regular_left("axis")
 		var bd_decl: Dictionary = gb.declare_air_strike("axis", bd_hex, 1, true)
 		check("a breakdown can be named alone", bool(bd_decl.get("ok", false)), true)
 		check("the breakdown is flagged on the hex", gb.air_committed_breakdown(bd_hex), true)
@@ -235,8 +254,9 @@ func _run() -> void:
 		var bd_res: Dictionary = gb.resolve_air_strike("axis", bd_hex)
 		check("breakdown strike resolves", bool(bd_res.get("ok", false)), true)
 		check("breakdown rating is the printed 2", int(bd_res.get("rating", 0)), 2)
-		check("one breakdown was spent", gb.air_breakdown_remaining("axis"), 5)
-		check("a breakdown costs one half", gb.air_halves_remaining("axis"), halves_before - 1)
+		check("one breakdown counter was spent", gb.air_breakdown_remaining("axis"), 1)
+		check("a breakdown does not touch the regular counters",
+			gb.air_regular_left("axis"), reg_before)
 
 	# --- 1.11 Replacements: the owner picks where and how ---------------------
 	var gp = GameState.new()
@@ -263,6 +283,24 @@ func _run() -> void:
 	check("the allowance is used up", gp.profile.replacement_left(gp, "axis"), 0)
 	check("no more prompts once the allowance is empty",
 		gp.profile.replacement_need_choice(gp, "axis"), false)
+
+	# 1.11: unused Replacements are banked only when nothing can take them.
+	var gsaved = GameState.new()
+	gsaved.load_work(WORK_ID, "5.0", 707)
+	gsaved.turn = 2
+	gsaved.profile.on_turn_begin(gsaved)
+	gsaved.profile.begin_replacements(gsaved, "axis")
+	gsaved.profile._repl_left["axis"] = 2   # 模拟本回合没有可用的死杯/减损
+	gsaved.profile.on_player_turn_end(gsaved, "axis")
+	check("unusable replacements are banked", int(gsaved.profile._repl_saved.get("axis", 0)), 2)
+	gsaved.turn = 3
+	gsaved.profile.on_turn_begin(gsaved)
+	gsaved.profile.begin_replacements(gsaved, "axis")
+	check("banked replacements join the next quota",
+		int(gsaved.profile.replacement_left(gsaved, "axis")),
+		2 + int(gsaved.profile.replacements_for_turn("axis")))
+	check("the carry is shown to the player",
+		int(gsaved.profile.replacement_choices(gsaved, "axis").get("carry", 0)), 2)
 
 	# A Reduced unit on the map can be flipped instead; it needs supply only.
 	var gf = GameState.new()
