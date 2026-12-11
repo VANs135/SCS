@@ -193,6 +193,15 @@ func air_pending_cost() -> int:
 	return _air_pending_cost()
 
 
+func _air_pending_breakdowns() -> int:
+	var n := 0
+	for hx in air_committed:
+		var e: Dictionary = air_committed[hx]
+		if int(e.get("left", 0)) > 0 and bool(e.get("breakdown", false)):
+			n += 1
+	return n
+
+
 func barrage_targets(state, uid: String) -> Array:
 	var out: Array = []
 	if state.profile == null or not state.is_alive(uid) or not state.is_artillery(uid):
@@ -366,7 +375,7 @@ func declare_air_strike(state, side: String, target_hx: String, count: int,
 	if not _air_target_ok(state, side, target_hx):
 		return {"ok": false, "reason": "目标无效"}
 	var cost := 1 if as_breakdown else 2 * count
-	if as_breakdown and air_breakdown_remaining(state, side) <= 0:
+	if as_breakdown and air_breakdown_remaining(state, side) - _air_pending_breakdowns() <= 0:
 		return {"ok": false, "reason": "本回合拆分子已用完"}
 	if air_halves_left(state, side) - _air_pending_cost() < cost:
 		return {"ok": false, "reason": "本回合空袭不足"}
