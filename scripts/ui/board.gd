@@ -616,9 +616,10 @@ func _side_color(side: String) -> Color:
 
 func _unit_texture(uid: String) -> Texture2D:
 	var tex: Texture2D = counter_textures.get(uid, null)
-	var img := str(state.unit_def(uid).get("image", "")).get_basename()
-	if bool(state.unit_state.get(uid, {}).get("step_loss", false)):
-		var back := str(state.unit_def(uid).get("back_image", "")).get_basename()
+	var img := str(state.unit_def(uid).get("image", "")).get_file().get_basename()
+	var face: Dictionary = state.unit_state.get(uid, {})
+	if bool(face.get("step_loss", false)) or bool(face.get("face_back", false)):
+		var back := str(state.unit_def(uid).get("back_image", "")).get_file().get_basename()
 		if back != "" and counter_textures.has(back):
 			return counter_textures[back] as Texture2D
 	if img != "" and counter_textures.has(img):

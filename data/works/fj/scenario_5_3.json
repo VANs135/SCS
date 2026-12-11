@@ -848,6 +848,12 @@
       "side": "allied",
       "hex": "48.15",
       "stepLoss": false
+    },
+    {
+      "unitId": "fj-gold",
+      "side": "allied",
+      "hex": "32.18",
+      "stepLoss": false
     }
   ],
   "pendingSetup": [],
@@ -1468,6 +1474,12 @@
         },
         {
           "unitId": "C234"
+        },
+        {
+          "unitId": "C336-2"
+        },
+        {
+          "unitId": "C336-3"
         }
       ],
       "areas": [
@@ -1559,6 +1571,9 @@
         },
         {
           "unitId": "C309"
+        },
+        {
+          "unitId": "C239-2"
         }
       ],
       "areas": [
@@ -1594,6 +1609,15 @@
         },
         {
           "unitId": "C241"
+        },
+        {
+          "unitId": "C241-2"
+        },
+        {
+          "unitId": "C338-2"
+        },
+        {
+          "unitId": "C338-3"
         }
       ],
       "areas": [
@@ -1800,6 +1824,11 @@
       "C230": {
         "name": "施图登特将军",
         "vp": 2
+      },
+      "fj-gold": {
+        "name": "荷兰黄金储备",
+        "vp": 1,
+        "evacuation": true
       }
     },
     "communications": [
@@ -1968,10 +1997,6 @@
       "reason": "missing 2-6 marine company (HvH); the coastal artillery belongs at 56.32"
     },
     {
-      "hex": "32.18",
-      "reason": "Gold Reserve marker requires dedicated transport and evacuation handling"
-    },
-    {
       "turn": 4,
       "zone": "D",
       "reason": "only 2 unused rifle counters of 4 Inf were available for the six printed units"
@@ -1979,5 +2004,25 @@
   ],
   "airSupport": {
     "half": false
+  },
+  "engineerBridges": {
+    "arrivals": {
+      "10": 1,
+      "11": 1,
+      "12": 1,
+      "13": 2
+    },
+    "engineers": [
+      "C261"
+    ],
+    "source": "FJR2026 Rules §2.9 and 5.3 German Reinforcements; 9 Aufk engineer platoon"
+  },
+  "resupplyShip": {
+    "uid": "C022",
+    "ports": [
+      "8.28",
+      "15.35"
+    ],
+    "unloadTurn": 10
   }
 }

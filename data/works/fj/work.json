@@ -10,7 +10,11 @@
     "profile": "res://scripts/works/fj/profile.gd",
     "tables": "res://scripts/works/fj/tables.gd",
     "rules": "res://scripts/works/fj/rules.gd",
-    "airdrop": "res://scripts/works/fj/airdrop.gd"
+    "airdrop": "res://scripts/works/fj/airdrop.gd",
+    "fireSupport": "res://scripts/works/fj/fire_support.gd",
+    "airSupport": "res://scripts/works/fj/air_support.gd",
+    "specialUnits": "res://scripts/works/fj/special_units.gd",
+    "engineers": "res://scripts/works/fj/engineers.gd"
   },
   "scenarios": [
     "5.1",
@@ -22,7 +26,7 @@
   "mapWidth": 6800,
   "mapHeight": 4400,
   "stacking": 4,
-  "unitCount": 358,
+  "unitCount": 416,
   "scenarioCount": 3,
   "entryAreasReady": true,
   "supplyReady": true,

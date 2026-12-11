@@ -81,6 +81,8 @@ var air_plan_resolve: Button
 var air_plan_history: Button
 var air_plan_pass: Button
 var evacuate_button: Button
+var work_rule_menu: MenuButton
+var _work_rule_actions: Array = []
 var air_tabs: HBoxContainer
 var air_open_button: Button
 ## 3.3: 德军增援入场区平移（入场 / 顺一区 / 逆一区）。按入场区分页，页内是算子图面。
@@ -214,7 +216,7 @@ func _set_cstage(value: String) -> void:
 func _sync_result_card_mouse() -> void:
 	if result_card == null:
 		return
-	result_card.mouse_filter = Control.MOUSE_FILTER_STOP if _cstage == "" \
+	result_card.mouse_filter = Control.MOUSE_FILTER_STOP if _cstage == "" and result_card.visible \
 		else Control.MOUSE_FILTER_IGNORE
 var _cside := ""
 var _cprefix := ""
@@ -993,19 +995,19 @@ func _build_air_window() -> void:
 	air_plan_resolve = Button.new()
 	air_plan_resolve.text = "结算入场"
 	air_plan_resolve.pressed.connect(func():
-		state.airdrop_mod.resolve_orders()
+		_planned_air_controller().resolve_orders()
 		_refresh())
 	air_plan_actions.add_child(air_plan_resolve)
 	air_plan_history = Button.new()
 	air_plan_history.text = "历史落点"
 	air_plan_history.pressed.connect(func():
-		var count: int = state.airdrop_mod.queue_historical()
+		var count: int = _planned_air_controller().queue_historical()
 		_toast("已安排 %d 枚算子" % count)
 		_refresh())
 	air_plan_actions.add_child(air_plan_history)
 	air_plan_pass = Button.new()
 	air_plan_pass.pressed.connect(func():
-		state.airdrop_mod.confirm_choice("")
+		_planned_air_controller().confirm_choice("")
 		_refresh())
 	air_plan_actions.add_child(air_plan_pass)
 	air_tabs = HBoxContainer.new()
@@ -1041,6 +1043,21 @@ func _build_air_window() -> void:
 		if state.profile.evacuate(state, selected_unit):
 			_stop_move())
 	add_child(evacuate_button)
+	work_rule_menu = MenuButton.new()
+	work_rule_menu.text = "专规行动"
+	work_rule_menu.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	work_rule_menu.offset_left = -274
+	work_rule_menu.offset_top = 44
+	work_rule_menu.offset_right = -169
+	work_rule_menu.offset_bottom = 78
+	work_rule_menu.focus_mode = Control.FOCUS_NONE
+	work_rule_menu.hide()
+	work_rule_menu.get_popup().id_pressed.connect(func(id: int):
+		if id >= 0 and id < _work_rule_actions.size():
+			if not state.profile.apply_rule_action(state, _work_rule_actions[id]):
+				_toast("该专规行动当前不可用")
+			_refresh())
+	add_child(work_rule_menu)
 	air_open_button.add_theme_font_size_override("font_size", 9)
 	air_open_button.add_theme_color_override("font_color", Color(0.93, 0.89, 0.82))
 	air_open_button.add_theme_stylebox_override("normal", _style(
@@ -1357,7 +1374,7 @@ func _air_groups() -> Array:
 
 func _counter_texture(uid: String) -> Texture2D:
 	var d: Dictionary = state.unit_defs.get(uid, {})
-	var img := str(d.get("image", "")).get_basename()
+	var img := str(d.get("image", "")).get_file().get_basename()
 	if img != "" and counters.has(img):
 		return counters[img] as Texture2D
 	return null
@@ -1365,7 +1382,8 @@ func _counter_texture(uid: String) -> Texture2D:
 
 ## 算子图面按钮：选中时加琥珀边，点数不够时压暗。
 func _air_counter(uid: String, selected: bool) -> Control:
-	var can: Dictionary = state.airdrop_can_drop(uid)
+	var planner = _planned_air_controller()
+	var can: Dictionary = planner.airdrop_can_drop(uid) if planner != null else state.airdrop_can_drop(uid)
 	var enabled := bool(can.get("ok", false))
 	var cell := PanelContainer.new()
 	cell.custom_minimum_size = Vector2(46, 46)
@@ -1381,8 +1399,8 @@ func _air_counter(uid: String, selected: bool) -> Control:
 	var d: Dictionary = state.unit_defs.get(uid, {})
 	var nm := str(d.get("nameZh", d.get("name", uid)))
 	var tex := _counter_texture(uid)
-	if tex == null and state.airdrop_mod.has_method("reserve_image"):
-		var marker_path: String = state.airdrop_mod.reserve_image(uid)
+	if tex == null and planner != null:
+		var marker_path: String = planner.reserve_image(uid)
 		if marker_path != "":
 			tex = _load_texture(marker_path)
 	if tex != null:
@@ -1405,7 +1423,10 @@ func _air_counter(uid: String, selected: bool) -> Control:
 		cell.gui_input.connect(func(ev: InputEvent):
 			if ev is InputEventMouseButton and ev.pressed \
 					and ev.button_index == MOUSE_BUTTON_LEFT:
-				state.airdrop_select(uid)
+				if planner != null:
+					planner.airdrop_select(uid)
+				else:
+					state.airdrop_select(uid)
 				_refresh())
 	return cell
 
@@ -1413,15 +1434,19 @@ func _air_counter(uid: String, selected: bool) -> Control:
 func _refresh_air_window() -> void:
 	evacuate_button.visible = state != null and state.profile != null \
 		and state.profile.has_method("can_evacuate") and state.profile.can_evacuate(state, selected_unit)
+	var planner = _planned_air_controller()
 	var on := state != null and state.airdrop_has_work() \
 		and state.phase == GameState.Phase.AIR_DROP \
 		and not state.setup_active and not state.dz_active
+	if planner != null and state.phase == GameState.Phase.PRE_BARRAGE:
+		on = planner.has_work()
+	air_open_button.text = "空军名册" if state != null and state.phase == GameState.Phase.PRE_BARRAGE else "空降名册"
 	air_open_button.visible = on and not _air_open
 	air_window.visible = on and _air_open
 	if not on or not _air_open:
 		return
-	if state.airdrop_mod.has_method("controls"):
-		_refresh_air_planning()
+	if planner != null:
+		_refresh_air_planning(planner)
 		return
 	air_plan_mode.hide()
 	air_plan_actions.hide()
@@ -1528,8 +1553,27 @@ func _refresh_air_window() -> void:
 			hb.add_child(_air_counter(str(uid), str(uid) == str(state.drop_selected)))
 
 
-func _refresh_air_planning() -> void:
-	var mod = state.airdrop_mod
+func _planned_air_controller():
+	if state != null and state.profile != null and state.profile.has_method("air_planner"):
+		return state.profile.air_planner(state)
+	return null
+
+
+func _refresh_work_rule_menu() -> void:
+	var actions: Array = []
+	if state.profile != null and state.profile.has_method("unit_rule_actions") \
+			and not state.game_over and not state.setup_active and not _ai_running:
+		actions = state.profile.unit_rule_actions(state, selected_unit, barrage_target, barrage_picked)
+	if actions != _work_rule_actions:
+		_work_rule_actions = actions
+		var popup := work_rule_menu.get_popup()
+		popup.clear()
+		for index in actions.size():
+			popup.add_item(str(actions[index]["label"]), index)
+	work_rule_menu.visible = not actions.is_empty()
+
+
+func _refresh_air_planning(mod) -> void:
 	var info: Dictionary = mod.controls()
 	var pending: Dictionary = info["pending"]
 	var planned: Dictionary = info["planned"]
@@ -1546,26 +1590,37 @@ func _refresh_air_planning() -> void:
 	if not choices.is_empty() and air_plan_mode.selected < 0:
 		air_plan_mode.select(0)
 	air_plan_mode.visible = not choices.is_empty()
-	air_title.text = "空中入场 · 第 %d 回合" % state.turn
+	air_title.text = "%s · 第 %d 回合" % [str(info.get("title", "空中入场")), state.turn]
 	air_window.size = Vector2(340, 376)
 	air_tabs.hide()
 	air_plan_actions.visible = info["planning"] or not pending.is_empty()
 	air_plan_resolve.visible = info["planning"]
+	air_plan_resolve.text = str(info.get("resolveLabel", "结算入场"))
 	air_plan_resolve.disabled = planned.is_empty()
 	air_plan_history.visible = info["historical"]
-	air_plan_pass.visible = not pending.is_empty()
+	air_plan_pass.visible = not pending.is_empty() and pending["type"] != "terrainLoss"
 	air_plan_pass.text = "放弃射击" if pending.get("type") == "aa" else "中止入场"
 	var message := str(pending.get("title", ""))
 	if message == "":
-		message = "选择算子、入场方式和地图落点" if info["planning"] else "空中入场结算完毕"
-	air_points_label.text = "%s\n%s" % [state.airdrop_points_text(), message]
-	var sig := str([state.turn, selected, info, state.airdrop_points_text(), state.air_done.size()])
+		message = str(info.get("chooseLabel", "选择算子、入场方式和地图落点")) if info["planning"] else "结算完毕"
+	var points: String = mod.airdrop_points_text()
+	air_points_label.text = "%s\n%s" % [points, message]
+	var sig := str([state.turn, state.phase, selected, info, points, state.air_done.size()])
 	if sig == _air_sig:
 		return
 	_air_sig = sig
 	for child in air_list.get_children():
 		air_list.remove_child(child)
 		child.queue_free()
+	if pending.get("type") == "terrainLoss":
+		for uid in pending["units"]:
+			var loss := Button.new()
+			loss.text = state.unit_name(uid)
+			loss.pressed.connect(func():
+				mod.confirm_choice(uid)
+				_refresh())
+			air_list.add_child(loss)
+		return
 	if not info["planning"]:
 		return
 	for uid in planned:
@@ -1577,7 +1632,7 @@ func _refresh_air_planning() -> void:
 			mod.cancel_order(uid)
 			_refresh())
 		air_list.add_child(cancel)
-	for row in state.airdrop_rows():
+	for row in mod.airdrop_rows():
 		var label := Label.new()
 		label.text = str(row["label"])
 		air_list.add_child(label)
@@ -3150,6 +3205,7 @@ func _hide_result_card() -> void:
 		return
 	result_timer.stop()
 	result_card.visible = false
+	_sync_result_card_mouse()
 	# 战果卡这一关才算“看完战果”，随后才进损失/撤退/推进。
 	if not _pending_choice.is_empty():
 		var d: Dictionary = _pending_choice
@@ -3514,13 +3570,22 @@ func _load_counters() -> Dictionary:
 	if state == null:
 		return out
 	var need := {}
+	var explicit := {}
 	for uid in state.unit_defs:
 		var def: Dictionary = state.unit_defs[uid]
 		for key in ["image", "back_image"]:
-			var f := str(def.get(key, "")).get_file()
+			var source := str(def.get(key, ""))
+			var f := source.get_file()
+			if source.begins_with("res://"):
+				explicit[f] = source
+				continue
 			if f != "":
 				need[f] = true
 	_scan_counters("res://assets/counters", need, out)
+	for f in explicit:
+		var tex := _load_texture(explicit[f])
+		if tex != null:
+			out[f.get_basename()] = tex
 	return out
 
 
@@ -3614,15 +3679,17 @@ func _dir_cn(dir: String) -> String:
 
 ## 2.1d: 选中算子后点它所属的 DZ 格，系统掷方向/距离/损失三颗骰。
 func _on_drop_hex(hx: String) -> bool:
-	if state == null or state.phase != GameState.Phase.AIR_DROP \
-			or str(state.drop_selected) == "":
+	if state == null or str(state.drop_selected) == "":
 		return false
 	var uid := str(state.drop_selected)
-	if state.airdrop_mod.has_method("queue_order"):
-		var planned: Dictionary = state.airdrop_mod.queue_order(uid, hx, _air_plan_choice())
+	var planner = _planned_air_controller()
+	if planner != null:
+		var planned: Dictionary = planner.queue_order(uid, hx, _air_plan_choice())
 		_toast("已安排 %s → %s" % [state.unit_name(uid), hx] if planned["ok"] else str(planned["reason"]))
 		_refresh()
 		return true
+	if state.phase != GameState.Phase.AIR_DROP:
+		return false
 	var dhx := state.airdrop_hex_for(uid)
 	if dhx != hx:
 		_toast("只能投到该算子指定的落点（%s）" % dhx)
@@ -3643,15 +3710,15 @@ func _on_drop_hex(hx: String) -> bool:
 
 ## 滑翔机落点确认：点六邻格之一挪过去，点散落格本身表示不修正。
 func _on_glider_adjust_hex(hx: String) -> bool:
-	if state == null or state.phase != GameState.Phase.AIR_DROP:
-		return false
-	if state.airdrop_mod != null and state.airdrop_mod.has_method("controls") \
-			and not state.airdrop_mod.controls()["pending"].is_empty():
-		var choice: Dictionary = state.airdrop_mod.confirm_choice(hx)
+	var planner = _planned_air_controller()
+	if planner != null and not planner.controls()["pending"].is_empty():
+		var choice: Dictionary = planner.confirm_choice(hx)
 		if not choice["ok"]:
 			_toast(str(choice["reason"]))
 		_refresh()
 		return true
+	if state == null or state.phase != GameState.Phase.AIR_DROP:
+		return false
 	var pend: Dictionary = state.airdrop_pending()
 	if pend.is_empty():
 		return false
@@ -5954,9 +6021,9 @@ func _refresh() -> void:
 		var dhx := state.airdrop_hex_for(str(state.drop_selected))
 		if dhx != "":
 			board.highlights[dhx] = Color(1.0, 0.70, 0.24, 0.38)
-	if state.phase == GameState.Phase.AIR_DROP and state.airdrop_mod != null \
-			and state.airdrop_mod.has_method("controls"):
-		var air: Dictionary = state.airdrop_mod.controls()
+	var air_planner = _planned_air_controller()
+	if air_planner != null:
+		var air: Dictionary = air_planner.controls()
 		for order in air["planned"].values():
 			board.highlights[order["hex"]] = Color(1.0, 0.70, 0.24, 0.30)
 		for hx in air["pending"].get("options", []):
@@ -5989,6 +6056,7 @@ func _refresh() -> void:
 	_refresh_dz_window()
 	_refresh_air_split_window()
 	_refresh_air_window()
+	_refresh_work_rule_menu()
 	_refresh_reinf_window()
 	_refresh_repl_window()
 	board.held_reinf = state.held_reinforcement_marks() if state.has_method(
@@ -7379,7 +7447,7 @@ func _fill_advance() -> void:
 	var attackers := _alive_ids(_cd.get("attacker_ids", []))
 	var near: Array = []
 	for uid in attackers:
-		if not state.is_artillery(uid) and state._advance_ok(uid,
+		if state.regular_combat_unit(uid) and state._advance_ok(uid,
 				str(state.unit_state[uid]["hex"]), str(_cd["target"])):
 			near.append(uid)
 	var order: Array = []
@@ -7618,7 +7686,8 @@ func _commit_choice() -> void:
 	var target := str(_cd["target"])
 	var overrun := bool(_cd.get("overrun", false))
 	if not overrun and _is_human_side(state.active_side) \
-			and int(_cd.get("atk_steps_used", 0)) == 0 and state.hex_units(target).is_empty():
+			and int(_cd.get("atk_steps_used", 0)) == 0 \
+			and state.combat_allows_advance(target, _cd.get("attacker_ids", [])):
 		_open_advance()
 		return
 	state.finish_combat_advance(_cd, _cd.get("attacker_ids", []))

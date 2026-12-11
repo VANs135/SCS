@@ -21,7 +21,7 @@ const INF := 1.0e9
 const DEFAULT_STACK_LIMIT := 0
 
 enum Phase { REINFORCEMENT, PRE_BARRAGE, ROAD_MARCH, AIR_DROP, MOVEMENT,
-	BARRAGE, COMBAT, EXPLOITATION, SUPPLY, DG_REMOVAL, CLEANUP }
+	BARRAGE, COMBAT, EXPLOITATION, SUPPLY, DG_REMOVAL, CLEANUP, REORGANIZATION }
 
 const PHASE_BY_ID := {
 	"reinforcement": Phase.REINFORCEMENT,
@@ -36,6 +36,7 @@ const PHASE_BY_ID := {
 	"supply": Phase.SUPPLY,
 	"dgRemoval": Phase.DG_REMOVAL,
 	"cleanup": Phase.CLEANUP,
+	"reorganization": Phase.REORGANIZATION,
 }
 const PHASE_TO_ID := {
 	Phase.REINFORCEMENT: "reinforcement",
@@ -49,6 +50,7 @@ const PHASE_TO_ID := {
 	Phase.SUPPLY: "supply",
 	Phase.DG_REMOVAL: "dgRemoval",
 	Phase.CLEANUP: "cleanup",
+	Phase.REORGANIZATION: "reorganization",
 }
 
 var profile: WorkProfile
@@ -2498,6 +2500,10 @@ func begin_phase() -> void:
 func end_phase() -> void:
 	if game_over or not _retreat_resolution.is_empty() or not bridge_pending().is_empty():
 		return
+	if profile != null and profile.has_method("phase_end_block"):
+		notice = profile.phase_end_block(self)
+		if notice != "":
+			return
 	if phase == Phase.AIR_DROP and airdrop_mod != null and airdrop_mod.has_method("end_phase_block"):
 		notice = airdrop_mod.end_phase_block()
 		if notice != "":
@@ -2623,7 +2629,7 @@ func unit_name(uid: String) -> String:
 
 
 func unit_side(uid: String) -> String:
-	return str(unit_def(uid).get("side", ""))
+	return str(unit_state.get(uid, {}).get("controller", unit_def(uid).get("side", "")))
 
 
 func unit_class(uid: String) -> String:
@@ -2799,6 +2805,8 @@ func effective_attack(uid: String) -> float:
 
 
 func effective_defense(uid: String) -> float:
+	if profile != null and profile.has_method("unit_defends") and not profile.unit_defends(self, uid):
+		return 0.0
 	var v := float(printed_defense(uid))
 	if is_dg(uid):
 		v *= profile.dg_defense_multiplier()
@@ -2990,6 +2998,10 @@ func step_cost(uid: String, from_hx: String, to_hx: String) -> float:
 	if profile != null and profile.has_method("in_play_area") \
 			and not profile.in_play_area(to_hx) and not is_exit_hex(to_hx):
 		return INF
+	if profile != null and profile.has_method("movement_step_cost"):
+		var custom: Variant = profile.movement_step_cost(self, uid, from_hx, to_hx)
+		if custom != null:
+			return float(custom)
 	# A Ferry crossing costs no MP and ends movement; do not charge the far
 	# bank's terrain or an EZOC on top of it. `_walk_field` stops expansion and
 	# `move_unit()` spends the remaining MA.
@@ -3048,6 +3060,10 @@ func can_enter_for_zoc(uid: String, from_hx: String, to_hx: String, side_overrid
 	if profile != null and profile.has_method("in_play_area") \
 			and not profile.in_play_area(to_hx) and not is_exit_hex(to_hx):
 		return false
+	if profile != null and profile.has_method("connection_override"):
+		var custom: Variant = profile.connection_override(self, uid, from_hx, to_hx)
+		if custom != null:
+			return bool(custom)
 	var kind := edge_kind(from_hx, to_hx).to_lower()
 	if kind.contains("ferry"):
 		return true
@@ -3153,7 +3169,8 @@ func _walk_field(uid: String, moving_count: int = 1) -> Dictionary:
 			continue
 		if unit_side(other) == side:
 			friendly_count[oh] = int(friendly_count.get(oh, 0)) + 1
-		else:
+		elif unit_blocks_movement(other) and (not profile.has_method("movement_ignores_enemy") \
+				or not profile.movement_ignores_enemy(self, uid, other)):
 			enemy_here[oh] = true
 	if road_march:
 		# 1.12a: 起点有路、非 DG/断补、MA 不是 Na、不叠堆（入场区首回合例外）、
@@ -3236,9 +3253,11 @@ func _walk_field(uid: String, moving_count: int = 1) -> Dictionary:
 				dist[nb] = nc
 				hops[nb] = int(hops.get(cur_hex, 0)) + 1
 				prev[nb] = cur_hex
+				var stop_for_work: bool = profile != null and profile.has_method("movement_stops_at") \
+					and profile.movement_stops_at(self, uid, nb)
 				# A Ferry crossing ends movement: the far bank is reachable,
 				# but no hex beyond it may be added to this range.
-				if not ends_here and not bridge_stops.has(nb) \
+				if not ends_here and not stop_for_work and not bridge_stops.has(nb) \
 						and not (road_march and _hex_next_to_sea_bridge(nb)):
 					_heap_push(open, [nc, nb])
 	# 1.13：Enclosed 格只能当过路格，不能作为落点（抹掉终点，路径本身仍可穿过）。
@@ -3265,6 +3284,11 @@ func _may_move_now(uid: String) -> bool:
 	if phase == Phase.ROAD_MARCH:
 		return not bool(unit_state[uid].get("road_marched", false))
 	return phase in [Phase.MOVEMENT, Phase.EXPLOITATION] and not unit_phase_done(uid)
+
+
+func unit_blocks_movement(uid: String) -> bool:
+	return profile == null or not profile.has_method("unit_blocks_movement") \
+		or profile.unit_blocks_movement(self, uid)
 
 
 func _movement_stack_fits(hx: String, resulting_stack: int) -> bool:
@@ -3493,6 +3517,8 @@ func move_unit(uid: String, to_hx: String, dist: Dictionary = {}, field: Diction
 	_log("%s 移动到 %s（花费 %.1f MP）" % [unit_name(uid), to_hx, cost])
 	_bridge_check_pontoon(uid, to_hx)
 	_bridge_note_enter(uid, to_hx)
+	if profile != null and profile.has_method("on_unit_arrived"):
+		profile.on_unit_arrived(self, uid, to_hx)
 	return true
 
 
@@ -3597,6 +3623,9 @@ func move_stack(ids: Array, to_hx: String, dists: Dictionary = {}) -> bool:
 	_log("%s 等 %d 个单位移动到 %s" % [unit_name(str(ids[0])), ids.size(), to_hx])
 	_bridge_check_pontoon(str(ids[0]), to_hx)
 	_bridge_note_enter(str(ids[0]), to_hx)
+	if profile != null and profile.has_method("on_unit_arrived"):
+		for uid in ids:
+			profile.on_unit_arrived(self, str(uid), to_hx)
 	return true
 
 
@@ -3727,7 +3756,7 @@ func attackers_for(hx: String, side: String) -> Array:
 		for uid in hex_units_side(nb, side):
 			if bool(unit_state[uid].get("attacked", false)):
 				continue
-			if is_artillery(uid):
+			if not regular_combat_unit(uid):
 				continue
 			# 2.3：装甲营解放前不能参战。
 			if profile != null and not profile.unit_may_attack(self, uid):
@@ -3741,8 +3770,13 @@ func attackers_for(hx: String, side: String) -> Array:
 	return out
 
 
+func regular_combat_unit(uid: String) -> bool:
+	return not is_artillery(uid) or (profile != null and profile.has_method("artillery_is_combat_unit") \
+		and profile.artillery_is_combat_unit(self, uid))
+
+
 func can_attack_from(uid: String, target_hx: String) -> bool:
-	if is_artillery(uid):
+	if not regular_combat_unit(uid):
 		return false
 	# 2.3：装甲营解放前不能攻击。
 	if profile != null and not profile.unit_may_attack(self, uid):
@@ -3767,7 +3801,7 @@ func can_attack_from(uid: String, target_hx: String) -> bool:
 ## 7.2d 的“目标格/单位本阶段已攻击”不在 can_attack_from() 里，
 ## 这里一并给出，避免玩家只看到“点了没反应”。
 func attack_block_reason(uid: String, target_hx: String) -> String:
-	if is_artillery(uid):
+	if not regular_combat_unit(uid):
 		return "炮兵不能参加地面战斗"
 	if profile != null and not profile.unit_may_attack(self, uid):
 		return "该单位当前不能攻击"
@@ -3846,6 +3880,10 @@ func overrun_max_target_terrain() -> float:
 func overrun_entry_cost(uid: String, target_hx: String) -> float:
 	if profile.overrun_ignores_target_terrain_cost():
 		return overrun_cost()
+	if profile.has_method("overrun_special_entry"):
+		var custom: Variant = profile.overrun_special_entry(self, uid, target_hx)
+		if custom != null:
+			return float(custom)
 	var from := str(unit_state[uid]["hex"])
 	var terrain_cost := terrain_mp_for(uid, target_hx)
 	if terrain_cost >= INF:
@@ -3895,8 +3933,7 @@ func _may_join_overrun(uid: String, target_hx: String) -> bool:
 	if phase == Phase.EXPLOITATION or profile.overrun_requires_exploit():
 		if not bool(unit_def(uid).get("exploit", false)) or cannot_exploit(uid):
 			return false
-	if not profile.overrun_ignores_target_terrain_cost() \
-			and terrain_mp_for(uid, target_hx) > overrun_max_target_terrain():
+	if not _overrun_terrain_permits(uid, target_hx):
 		return false
 	if effective_ma(uid) - float(unit_state[uid].get("mp_spent", 0.0)) < overrun_total_cost(uid, target_hx):
 		return false
@@ -3958,15 +3995,15 @@ func overrun_targets_for(uid: String) -> Array:
 		var entry := overrun_entry_cost(uid, nb)
 		if entry >= INF:
 			continue
-		if not profile.overrun_ignores_target_terrain_cost() \
-				and terrain_mp_for(uid, nb) > overrun_max_target_terrain():
+		if not _overrun_terrain_permits(uid, nb):
 			continue  # SCS 6.0c: only the target-hex terrain cost counts, not EZOC/roads
 		var attackers := overrun_attackers(uid, nb)
 		if attackers.is_empty():
 			continue
 		# 6.1b：一个实际参战的堆叠在一个阶段中最多突袭一次；留在发起格的
 		# 单位没有参战，不能被这次突袭一并锁死。
-		if overrun_stacks.has(overrun_stack_key(uid, attackers)):
+		var can_repeat: bool = profile.has_method("repeat_overrun_unit") and profile.repeat_overrun_unit(self, uid)
+		if overrun_stacks.has(overrun_stack_key(uid, attackers)) and not can_repeat:
 			continue
 		if overrun_targets.has(nb):
 			continue
@@ -3974,7 +4011,17 @@ func overrun_targets_for(uid: String) -> Array:
 	return out
 
 
-func attack_strength(uid: String, target_hx: String) -> float:
+func _overrun_terrain_permits(uid: String, target_hx: String) -> bool:
+	if profile.overrun_ignores_target_terrain_cost():
+		return true
+	if profile.has_method("overrun_special_entry"):
+		var custom: Variant = profile.overrun_special_entry(self, uid, target_hx)
+		if custom != null:
+			return float(custom) < INF
+	return terrain_mp_for(uid, target_hx) <= overrun_max_target_terrain()
+
+
+func attack_strength(uid: String, target_hx: String, overrun: bool = false) -> float:
 	var v := effective_attack(uid)
 	if v <= 0.0:
 		return 0.0
@@ -3983,6 +4030,10 @@ func attack_strength(uid: String, target_hx: String) -> float:
 		v *= profile.attack_across_edge_multiplier(kind, weather)
 		if profile.has_method("attack_from_multiplier"):
 			v *= profile.attack_from_multiplier(self, uid)
+		if overrun and profile.has_method("overrun_unit_multiplier"):
+			v *= profile.overrun_unit_multiplier(unit_def(uid))
+		if overrun and profile.has_method("overrun_edge_multiplier"):
+			v *= profile.overrun_edge_multiplier(kind)
 	elif kind.contains("major_river") and not kind.contains("bridge"):
 		return 0.0
 	return maxf(v, 0.0)
@@ -4027,7 +4078,7 @@ func preview_combat(target_hx: String, attacker_ids: Array, is_overrun: bool = f
 	for uid in attacker_ids:
 		if not unit_state.has(uid):
 			continue
-		atk += attack_strength(uid, target_hx)
+		atk += attack_strength(uid, target_hx, is_overrun)
 	if is_overrun and profile != null:
 		atk *= profile.overrun_attack_multiplier(terrain_names(target_hx), tec)
 	var def := defense_strength(target_hx)
@@ -4069,6 +4120,8 @@ func roll_combat(target_hx: String, attacker_ids: Array, is_overrun: bool = fals
 	for uid in attacker_ids:
 		if not can_attack_from(str(uid), target_hx):
 			return {"ok": false, "reason": "该单位不能攻击此格"}
+		if is_overrun and is_artillery(str(uid)):
+			return {"ok": false, "reason": "炮兵不能参加突袭"}
 	# SCS 4.0a：堆叠只在阶段结束、突袭瞬间和战后推进结束时查，普通战斗瞬间不查。
 	# ROS 1.2a 把“任何战斗或突袭瞬间”都算进来（整堆 DG）；INS 1.5 只在移动/进击
 	# 结束查。突袭的发起格是否超堆叠已在 6.1e / overrun_targets_for 里拦掉，
@@ -4082,7 +4135,7 @@ func roll_combat(target_hx: String, attacker_ids: Array, is_overrun: bool = fals
 			apply_overstack_at(hx)
 	var atk := 0.0
 	for uid in attacker_ids:
-		atk += attack_strength(uid, target_hx)
+		atk += attack_strength(uid, target_hx, is_overrun)
 	# APP9 注(f) 这类“突袭进某地形攻击力再减半”是作品规则，基类不发明惩罚。
 	if is_overrun and profile != null:
 		atk *= profile.overrun_attack_multiplier(terrain_names(target_hx), tec)
@@ -4121,6 +4174,9 @@ func roll_combat(target_hx: String, attacker_ids: Array, is_overrun: bool = fals
 	var def_retreat := int(p["def_retreat"])
 	var atk_loss := int(p["atk_loss"])
 	var atk_retreat := int(p["atk_retreat"])
+	if profile != null and profile.has_method("defenders_retreat") \
+			and not profile.defenders_retreat(self, hex_units(target_hx)):
+		def_retreat = 0
 	def_retreat = profile.retreat_steps(weather, def_retreat) if def_retreat > 0 else 0
 	atk_retreat = profile.retreat_steps(weather, atk_retreat) if atk_retreat > 0 else 0
 	var detail := {
@@ -4200,7 +4256,7 @@ func apply_combat_losses(d: Dictionary, prefix: String, plan: Dictionary) -> voi
 
 func finish_combat_advance(d: Dictionary, ids: Array) -> void:
 	var target := str(d.get("target", ""))
-	if not hex_units(target).is_empty() or not _retreat_resolution.is_empty():
+	if not combat_allows_advance(target, d["attacker_ids"]) or not _retreat_resolution.is_empty():
 		return
 	if bool(d.get("overrun", false)):
 		advance_after_combat(target, d["attacker_ids"], 1, true)
@@ -4244,6 +4300,9 @@ func apply_loss(ids: Array, count: int, kind: String) -> void:
 
 func loss_capacity(uid: String) -> int:
 	if not is_alive(uid):
+		return 0
+	if profile != null and profile.has_method("protected_from_combat_loss") \
+			and profile.protected_from_combat_loss(self, uid):
 		return 0
 	return maxi(0, unit_steps(uid) - int(bool(unit_state[uid].get("step_loss", false))))
 
@@ -4422,6 +4481,10 @@ func _retreat_group_to(ids: Array, from_hx: String, steps: int,
 		paths: Dictionary, preferred_loss_units: Array = [], defer_loss: bool = false) -> void:
 	if ids.is_empty() or steps <= 0 or not _retreat_resolution.is_empty():
 		return
+	if profile != null and profile.has_method("retreating_units"):
+		ids = profile.retreating_units(self, ids)
+		if ids.is_empty():
+			return
 	_retreat_resolution = {
 		"ids": ids.duplicate(), "paths": paths.duplicate(true),
 		"origin": from_hx, "steps": steps, "step": 0, "side": unit_side(ids[0]),
@@ -4645,11 +4708,11 @@ func _supply_dist(side: String, hx: String) -> int:
 
 
 func advance_after_combat(target_hx: String, attacker_ids: Array, retreat_steps: int = 1, overrun: bool = false, advance_paths: Dictionary = {}) -> void:
-	if not _advance_resolution.is_empty() or not hex_units(target_hx).is_empty():
+	if not _advance_resolution.is_empty() or not combat_allows_advance(target_hx, attacker_ids):
 		return
 	var candidates: Array = []
 	for uid in attacker_ids:
-		if not is_alive(uid) or is_artillery(uid):
+		if not is_alive(uid) or not regular_combat_unit(uid):
 			continue
 		if _advance_ok(uid, str(unit_state[uid]["hex"]), target_hx):
 			candidates.append(uid)
@@ -4692,13 +4755,22 @@ func can_advance_multiple(uid: String) -> bool:
 		and not cannot_exploit(uid) and (profile == null or profile.exploitation_allowed(weather))
 
 
+func combat_allows_advance(hx: String, attackers: Array) -> bool:
+	if hex_units(hx).is_empty():
+		return true
+	return profile != null and profile.has_method("may_advance_onto_defender") \
+		and attackers.any(func(uid): return profile.may_advance_onto_defender(self, uid, hx))
+
+
 ## 10.0：玩家指定的推进落点是否合法（相邻、可进、不超堆叠、无敌军）。
 func _advance_ok(uid: String, cur: String, to_hx: String) -> bool:
 	if not hexes.has(to_hx):
 		return false
 	if HexGridScript.distance(cur, to_hx) != 1:
 		return false
-	if not enemy_units_at(to_hx, unit_side(uid)).is_empty():
+	if enemy_units_at(to_hx, unit_side(uid)).any(unit_blocks_movement) \
+			and (not profile.has_method("may_advance_onto_defender") \
+				or not profile.may_advance_onto_defender(self, uid, to_hx)):
 		return false
 	if stack_count(to_hx, unit_side(uid)) >= _stack_limit_at(to_hx, unit_side(uid)):
 		return false
@@ -4733,6 +4805,12 @@ func resolve_overrun(uid: String, target_hx: String, defer_combat: bool = false)
 	# SCS 6.0/6.2a: pay the target-hex terrain cost plus 2 MP; overrun ends the
 	# attacking units' regular movement regardless of the result.
 	for x in attackers:
+		if profile.has_method("repeat_overrun_unit") and profile.repeat_overrun_unit(self, x):
+			var st: Dictionary = unit_state[x]
+			st["mp_spent"] = float(st["mp_spent"]) + overrun_total_cost(x, target_hx)
+			st["moved"] = true
+			profile.record_repeated_overrun(self, x)
+			continue
 		if is_alive(x):
 			unit_state[x]["mp_spent"] = effective_ma(x)
 			unit_state[x]["moved"] = true

@@ -37,7 +37,9 @@ func _choose_all(state: GameState, shoot: bool) -> int:
 		if pending.is_empty():
 			break
 		var hex := ""
-		if pending["type"] == "aa" and shoot:
+		if pending["type"] == "terrainLoss":
+			hex = str(pending["units"][0])
+		elif pending["type"] == "aa" and shoot:
 			hex = str(pending["options"][0])
 		check("air choice accepted", air.confirm_choice(hex)["ok"], true)
 		decisions += 1
@@ -48,10 +50,10 @@ func _run() -> void:
 	var catalog := WorkCatalog.entry("fallschirmjaeger")
 	check("FJ stays in local preview", [catalog["preview"], catalog["playable"]], [true, false])
 	check("registry default remains Rostov", WorkRegistry.default_id(), "rostov-41")
-	var counts := {"5.1": [8, 24], "5.2": [6, 36], "5.3": [20, 72]}
+	var counts := {"5.1": [24, 24], "5.2": [18, 36], "5.3": [60, 72]}
 	for sid in counts:
 		var state := _match(sid)
-		check(sid + " uses all 358 definitions", state.unit_defs.size(), 358)
+		check(sid + " retains the original definitions and their printed copies", state.unit_defs.size(), 416)
 		check(sid + " has 1916 playable map records", state.hexes.size(), 1916)
 		check(sid + " unit setup resolves", state.unit_state.size(), state.scenario["units"].size())
 		var air = state.airdrop_mod
@@ -78,7 +80,7 @@ func _run() -> void:
 			loaded = loaded and state.unit_def(uid).get("nation") == "ge" and not seen.has(uid)
 			seen[uid] = true
 		check(sid + " setup, reinforcements and German air reserves use unique counters", loaded, true)
-		check(sid + " company pool size", air.scenario["paradrop"].size(), counts[sid][0])
+		check(sid + " printed platoon pool size", air.scenario["paradrop"].size(), counts[sid][0])
 		check(sid + " scenario turns omit supply at start",
 			state.phase_sequence("axis").has(GameState.Phase.SUPPLY), false)
 		check(sid + " Dutch turn omits air insertion",
@@ -102,13 +104,16 @@ func _run() -> void:
 	for i in 4:
 		air.cancel_order(ids[i]["unitId"])
 	check("cancelling all orders releases transport capacity", air.airdrop_available_points("airDrop"), 24)
-	check("historical setup queues eight companies", air.queue_historical(), 8)
+	check("historical setup queues 24 separate platoons", air.queue_historical(), 24)
+	check("first two Village platoons go to Dordrecht",
+		[air.airdrop_hex_for("C276"), air.airdrop_hex_for("C276-2")], ["12.18", "12.18"])
+	check("third platoon uses its separate historical hex", air.airdrop_hex_for("C276-3"), "15.20")
 	check("historical setup allocates 24 printed transport points", air.airdrop_available_points("airDrop"), 0)
 	state.end_phase()
 	check("unresolved orders hold the phase", state.phase, GameState.Phase.AIR_DROP)
 	check("batch can be resolved", air.resolve_orders(), true)
 	check("Dutch AA may choose its targets", _choose_all(state, false) > 0, true)
-	check("all eight companies placed when AA is waived", state.air_done.size(), 8)
+	check("all 24 historical platoons placed when AA is waived", state.air_done.size(), 24)
 	check("repeated batch resolution rejected", air.resolve_orders(), false)
 	state.end_phase()
 	check("5.1 can enter movement", state.phase, GameState.Phase.MOVEMENT)
@@ -227,6 +232,7 @@ func _run() -> void:
 	state.turn = 15
 	state.active_side = "axis"
 	state.phase = GameState.Phase.DG_REMOVAL
+	state.reinforcement_hold_pending = false
 	state.end_phase()
 	check("no Dutch player turn on turn 15", state.game_over, true)
 
@@ -303,6 +309,24 @@ func _check_preview_ui() -> void:
 	if app == null:
 		return
 	check("the printed FJ turn-marker assets load", app.board.turn_marker_textures.size(), 2)
+	app.state.end_phase()
+	check("reorganization precedes the air-support phase",
+		app.state.phase, GameState.Phase.PRE_BARRAGE)
+	app._air_open = true
+	app._refresh()
+	check("air-support counters use the air roster window", app.air_window.visible, true)
+	app.state.profile.air_support.airdrop_select("Ju-87b 1")
+	app._refresh()
+	app._on_hex_clicked("4.26")
+	check("an aircraft can be assigned to a map target through the UI",
+		app.state.profile.air_support.controls()["planned"].get("Ju-87b 1", {}).get("hex"), "4.26")
+	app.air_plan_resolve.pressed.emit()
+	for i in 20:
+		if app.state.profile.air_support.controls()["pending"].is_empty():
+			break
+		app.air_plan_pass.pressed.emit()
+	check("air-support orders are resolved before transport",
+		app.state.profile.air_support.end_phase_block(), "")
 	check("FJ UI can enter air operations normally", _advance_air(app.state), true)
 	app._air_open = true
 	app._refresh()
@@ -319,7 +343,7 @@ func _check_preview_ui() -> void:
 		if app.state.airdrop_mod.controls()["pending"].is_empty():
 			break
 		app.air_plan_pass.pressed.emit()
-	check("the UI resolves all eight counters", app.state.air_done.size(), 8)
+	check("the UI resolves all 24 counters", app.state.air_done.size(), 24)
 	home.queue_free()
 	await process_frame
 	await process_frame

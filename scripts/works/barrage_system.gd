@@ -343,6 +343,9 @@ func resolve_barrage(state, uid: String, target_hx: String) -> Dictionary:
 		return {"ok": false, "reason": "弹药耗尽，黄色炮兵不能射击"}
 	var side := str(state.unit_side(uid))
 	var rating := int(state.effective_barrage(uid))
+	if state.profile.has_method("resolve_individual_barrage"):
+		_spend_ground_barrage(state, uid, target_hx, side)
+		return state.profile.resolve_individual_barrage(state, uid, target_hx, rating)
 	var roll: int = state.roll_d6()
 	var mod := int(state.terrain_barrage_mod(target_hx))
 	var result: Dictionary = state.profile.barrage_result(state.unit_def(uid), rating, roll, mod)
@@ -359,9 +362,7 @@ func resolve_barrage(state, uid: String, target_hx: String) -> Dictionary:
 			state.profile.barrage_can_eliminate_last_step())
 		if sr.has("pending"):
 			step_choice = sr["pending"]
-	state.unit_state[uid]["barraged_turn"] = int(state.turn)
-	counts[target_hx] = int(counts.get(target_hx, 0)) + 1
-	barrages_turn[side] = int(barrages_turn.get(side, 0)) + 1
+	_spend_ground_barrage(state, uid, target_hx, side)
 	state.log_event("炮击 %s：%s 射 %d，骰 %d+%d=%d → %s%s" % [
 		target_hx, state.unit_name(uid), rating, roll, mod, modified,
 		("DG" if dg else "无效果"), (" + 减损" if step else "")])
@@ -370,6 +371,12 @@ func resolve_barrage(state, uid: String, target_hx: String) -> Dictionary:
 	if not step_choice.is_empty():
 		out["step_choice"] = step_choice
 	return out
+
+
+func _spend_ground_barrage(state, uid: String, target: String, side: String) -> void:
+	state.unit_state[uid]["barraged_turn"] = int(state.turn)
+	counts[target] = int(counts.get(target, 0)) + 1
+	barrages_turn[side] = int(barrages_turn.get(side, 0)) + 1
 
 
 ## 1.9: a hex can take any number of Air Strikes, but every one of them has to be

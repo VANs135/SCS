@@ -4,6 +4,10 @@ extends WorkProfile
 
 var tables: RefCounted
 var rules: RefCounted
+var fire_support: RefCounted
+var air_support: RefCounted
+var special_units: RefCounted
+var engineers: RefCounted
 var air_data: Dictionary = {}
 var _tec: Dictionary = {}
 var _crt: Dictionary = {}
@@ -68,7 +72,7 @@ func setup_side_order() -> Array:
 
 
 func phase_order(side: String) -> Array:
-	var phases := ["reinforcement", "preBarrage"]
+	var phases := ["reorganization", "preBarrage"]
 	if side == "axis":
 		phases.append("airDrop")
 	phases.append_array(["movement", "barrage", "combat", "exploitation", "supply", "dgRemoval"])
@@ -79,10 +83,6 @@ func phase_enabled(state, _side: String, id: String) -> bool:
 	if id == "supply":
 		return not rules.german_supply_forbidden(state.turn)
 	return true
-
-
-func air_strike_phases(_side: String) -> Array:
-	return ["preBarrage"]
 
 
 func barrage_phases(_side: String) -> Array:
@@ -98,39 +98,12 @@ func barrage_max_per_target() -> int:
 
 
 func barrage_unit_allowed(state, uid: String) -> bool:
-	return not state.is_enemy_zoc(str(state.unit_state[uid]["hex"]), state.unit_side(uid))
+	return not fire_support.busy(uid) \
+		and not state.is_enemy_zoc(str(state.unit_state[uid]["hex"]), state.unit_side(uid))
 
 
-func air_strike_requires_spotter(_side: String) -> bool:
-	return false
-
-
-func air_strike_rating(_side: String) -> int:
-	return 4
-
-
-func air_strike_limit(_side: String, _weather: String) -> int:
-	return 15
-
-
-func air_strike_result(_side: String, rating: int, roll: int, mod: int) -> Dictionary:
-	return barrage_result({}, rating, roll, mod)
-
-
-func barrage_result(_unit: Dictionary, rating: int, roll: int, mod: int) -> Dictionary:
-	return {"modified": roll + mod, "dg": roll + mod <= rating, "step": false}
-
-
-func air_strike_kill_rule(_side: String) -> Dictionary:
-	return barrage_kill_rule({})
-
-
-func barrage_kill_rule(_unit: Dictionary) -> Dictionary:
-	return {"per_unit": true, "success": [5, 6], "chooser": "target"}
-
-
-func barrage_can_eliminate_last_step() -> bool:
-	return true
+func resolve_individual_barrage(state, uid: String, hx: String, rating: int) -> Dictionary:
+	return fire_support.barrage_hex(state.unit_side(uid), rating, hx)
 
 
 func reinforcement_window() -> bool:
@@ -139,6 +112,7 @@ func reinforcement_window() -> bool:
 
 func phase_label(id: String) -> String:
 	match id:
+		"reorganization": return "重整部队"
 		"airDrop": return "空降 / 空运"
 		"preBarrage": return "空中弹幕"
 		"barrage": return "地面炮击"
@@ -163,7 +137,7 @@ func overstack_effect(_context: String) -> String:
 
 
 func counts_for_stacking(unit: Dictionary) -> bool:
-	return str(unit.get("class", "")) not in ["transport", "leader", "marker", "ship"]
+	return str(unit.get("class", "")) not in ["transport", "leader", "marker", "ship", "train"]
 
 
 func terrain_mp(_tec: Dictionary, terrain: String, _weather: String, motorized: bool = false,
@@ -203,9 +177,13 @@ func attack_across_edge_multiplier(kind: String, _weather: String) -> float:
 		return 1.0
 	if kind.contains("major_river") or kind.contains("prohibited"):
 		return 0.25
-	if kind.contains("river") or kind.contains("canal"):
+	if kind.contains("river"):
 		return 0.5
 	return 1.0
+
+
+func overrun_edge_multiplier(kind: String) -> float:
+	return 0.5 if kind.contains("canal") and not kind.contains("bridge") else 1.0
 
 
 func attack_from_multiplier(state, uid: String) -> float:
@@ -228,8 +206,19 @@ func combat_roll_modifier(state, ids: Array, overrun: bool) -> int:
 	return 2 if overrun and ids.all(func(uid): return state.unit_def(uid).get("assault", false)) else 0
 
 
+func overrun_unit_multiplier(unit: Dictionary) -> float:
+	return 2.0 if unit.get("assault", false) else 1.0
+
+
 func projects_zoc_into(state, uid: String, from: String, to: String) -> bool:
-	return attack_entry_allowed(state, uid, from, to)
+	return state.unit_class(uid) != "ship" and attack_entry_allowed(state, uid, from, to)
+
+
+func attack_block_reason(state, uid: String, hx: String) -> String:
+	var defending: Array = state.enemy_units_at(hx, state.unit_side(uid))
+	if not defending.is_empty() and defending.all(func(other): return state.unit_class(other) == "ship"):
+		return "舰船只能被空中弹幕攻击"
+	return ""
 
 
 func hex_barrage_mod(terrain_names: Array, tec: Dictionary) -> int:
@@ -285,7 +274,7 @@ func unit_in_supply(state, uid: String) -> bool:
 
 
 func unit_supply_exempt(state, uid: String) -> bool:
-	return state.unit_class(uid) == "leader"
+	return state.unit_class(uid) in ["leader", "ship"]
 
 
 func supply_map_for(state, side: String) -> Dictionary:
@@ -359,6 +348,10 @@ func in_play_area(hx: String) -> bool:
 func on_scenario_start(state) -> void:
 	_scenario = state.scenario if state != null else {}
 	_turn_track = state.map["meta"].get("turnTrack", {}) if state != null else {}
+	fire_support = preload("res://scripts/works/fj/fire_support.gd").new(state)
+	air_support = preload("res://scripts/works/fj/air_support.gd").new(state, fire_support, air_data)
+	special_units = preload("res://scripts/works/fj/special_units.gd").new(state)
+	engineers = preload("res://scripts/works/fj/engineers.gd").new(state)
 
 
 func turn_track() -> Dictionary:
@@ -371,11 +364,19 @@ func make_airdrop(state):
 
 
 func on_phase_begin(state, side: String, id: String) -> void:
-	if id == "preBarrage" and state.barrage != null:
-		var count := _air_support_count(state, side)
-		state.barrage.air_available[side] = count
-		state.barrage.air_used[side] = 0
-	if side == "allied" and id == "reinforcement" and state.turn == 5:
+	if side == "allied" and id in ["movement", "exploitation"]:
+		special_units.begin_truck_phase()
+		special_units.destroy_exposed_trucks()
+	if id == "reorganization" and side == "allied":
+		special_units.ship_withdrawals()
+		special_units.unload_resupply_ship()
+	if id == "preBarrage":
+		air_support.begin(side, _scenario.get("airSupport", {}))
+	if id == "movement" and side == "axis":
+		engineers.begin_movement()
+	if id == "supply" and side == "allied":
+		_finish_resupply(state)
+	if side == "allied" and id == "reorganization" and state.turn == 5:
 		var destroyed: Array = []
 		for hx in ["36.28", "37.28"]:
 			if in_play_area(hx) and state.hex_units_side(hx, "axis").is_empty():
@@ -383,33 +384,28 @@ func on_phase_begin(state, side: String, id: String) -> void:
 		state.vp_ledger["destroyedRefinery"] = destroyed
 
 
-func _air_support_count(state, side: String) -> int:
-	var setup: Dictionary = _scenario.get("airSupport", {})
-	if setup.has("fixed"):
-		return int(setup["fixed"].get(side, 0))
-	var chart: Dictionary = air_data.get("airSupport", {})
-	var counts: Array = chart.get(side, [])
-	if counts.is_empty():
-		return 0
-	var roll: int = state.air_rng.randi_range(1, 6)
-	var offset := 1
-	if side == "axis":
-		roll += state.air_rng.randi_range(1, 6)
-		offset = 2
-	var count := int(counts[roll - offset])
-	if side == "allied" and state.turn == int(chart.get("britishTurn", 7)):
-		var british: Array = chart["british"]
-		count += int(british[state.air_rng.randi_range(0, 5)])
-	return ceili(count / 2.0) if setup.get("half", false) else count
+func air_planner(state):
+	match state.phase:
+		state.Phase.PRE_BARRAGE: return air_support
+		state.Phase.AIR_DROP: return state.airdrop_mod
+	return null
+
+
+func phase_end_block(state) -> String:
+	return air_support.end_phase_block() if state.phase == state.Phase.PRE_BARRAGE else ""
 
 
 func on_cleanup(state, side: String) -> void:
+	fire_support.prune()
 	state.clear_dg(side)
 	if side == "allied" and state.airdrop_mod.is_night(state.turn):
 		state.airdrop_mod.remove_heads()
 
 
 func on_player_turn_end(state, side: String) -> void:
+	special_units.end_player_turn(side)
+	if side == "allied":
+		special_units.remove_resupply_ship()
 	if side == "axis" and state.turn == 15:
 		state.game_over = true
 
@@ -420,6 +416,10 @@ func on_control_changed(state, hx: String, side: String) -> void:
 
 
 func movement_allowance(state, uid: String, allowance: float) -> float:
+	if state.unit_class(uid) == "train":
+		return 0.0 if state.is_dg(uid) else float(state.hexes.size())
+	if state.unit_class(uid) == "ship":
+		return float(state.hexes.size()) if state.phase == state.Phase.MOVEMENT else 0.0
 	if state.turn <= 2 and state.unit_side(uid) == "allied" and state.unit_class(uid) != "ship" \
 			and allowance >= 2.0:
 		return allowance / 2.0
@@ -446,20 +446,90 @@ func ignore_movement_zoc(state, uid: String) -> bool:
 
 
 func move_step_allowed(state, uid: String, _from: String, to: String) -> bool:
+	if state.unit_def(uid).get("nation") == "uk" and HexGrid.distance("55.32", to) > 3:
+		return false
 	if state.unit_class(uid) == "ship":
 		var water: Dictionary = state.hexes.get(to, {})
 		return water.get("water", false) or water.get("partial_water", false)
+	if state.unit_class(uid) == "transport" and (special_units.moves_gold(uid) \
+			or not special_units.truck_load(uid).is_empty()):
+		for neighbor in HexGrid.neighbors(to):
+			if not state.enemy_units_at(neighbor, state.unit_side(uid)).is_empty():
+				return false
 	if state.phase == state.Phase.MOVEMENT and ignore_movement_zoc(state, uid):
 		var names: Array = state.terrain_names(to)
 		return "City" in names or "Village" in names
 	return true
 
 
+func movement_step_cost(state, uid: String, from: String, to: String) -> Variant:
+	if state.unit_class(uid) == "train":
+		return 1.0 if _has_rail(state, from, to) else IMPASSABLE
+	if state.unit_class(uid) == "ship":
+		return 1.0 if move_step_allowed(state, uid, from, to) else IMPASSABLE
+	if state.engineer_work_for(from, to).get("kind") == "bridge":
+		var terrain: float = state.terrain_mp_for(uid, to)
+		var road := road_mp(state.tec, state.road_kind(from, to), state.weather)
+		var extra: float = state.series.zoc_mp_cost() if state.is_enemy_zoc(to, state.unit_side(uid)) else 0.0
+		return minf(terrain, road) + extra
+	return null
+
+
+func connection_override(state, uid: String, from: String, to: String) -> Variant:
+	return _has_rail(state, from, to) if state.unit_class(uid) == "train" else null
+
+
+func _has_rail(state, from: String, to: String) -> bool:
+	return "railroad" in str(state.edge_kind(from, to)).split("+")
+
+
+func overrun_special_entry(state, uid: String, hx: String) -> Variant:
+	if state.unit_class(uid) != "train":
+		return null
+	return 1.0 if _has_rail(state, state.unit_state[uid]["hex"], hx) else IMPASSABLE
+
+
+func repeat_overrun_unit(state, uid: String) -> bool:
+	return state.unit_class(uid) == "train"
+
+
+func record_repeated_overrun(state, uid: String) -> void:
+	var st: Dictionary = state.unit_state[uid]
+	st["trainOverrunCount"] = _train_overruns(state, uid) + 1
+	st["trainOverrunTurn"] = state.turn
+
+
+func _train_overruns(state, uid: String) -> int:
+	var st: Dictionary = state.unit_state[uid]
+	return int(st.get("trainOverrunCount", 0)) if st.get("trainOverrunTurn") == state.turn else 0
+
+
+func retreat_eliminates_unit(state, uid: String, _hx: String, _outward: Array) -> bool:
+	return state.unit_class(uid) == "train"
+
+
+func movement_ignores_enemy(state, uid: String, other: String) -> bool:
+	return state.unit_class(uid) == "ship" or state.unit_class(other) == "ship"
+
+
 func unit_may_attack(state, uid: String) -> bool:
-	return not state.is_dg(uid) and bool(state.unit_def(uid).get("abilities", {}).get("ground_combat", true))
+	var definition: Dictionary = state.unit_def(uid)
+	return not state.is_dg(uid) and (bool(definition.get("abilities", {}).get("ground_combat", true)) \
+		or artillery_is_combat_unit(state, uid))
+
+
+func artillery_is_combat_unit(state, uid: String) -> bool:
+	return state.is_artillery(uid) and state.printed_attack(uid) > 0 \
+		and state.unit_class(uid) != "ship" \
+		and int(state.unit_state.get(uid, {}).get("barraged_turn", -1)) != state.turn
 
 
 func unit_overrun_allowed(state, uid: String) -> bool:
+	if state.unit_class(uid) == "train":
+		return unit_may_attack(state, uid) and _train_overruns(state, uid) < 4
+	if state.unit_class(uid) == "transport" and (special_units.moves_gold(uid) \
+			or not special_units.truck_load(uid).is_empty()):
+		return false
 	if not unit_may_attack(state, uid) or not bool(state.unit_def(uid).get("abilities", {}).get("overrun", false)):
 		return false
 	if _dropped_this_turn(state, uid):
@@ -472,6 +542,10 @@ func overrun_from_zoc_allowed(state, uid: String) -> bool:
 
 
 func on_unit_path_entered(state, uid: String, path: Array) -> void:
+	if not path.is_empty():
+		engineers.moving(uid, path.back())
+	fire_support.path_entered(uid, path)
+	special_units.transport_prisoners(uid, path)
 	if state.phase == state.Phase.MOVEMENT and _dropped_this_turn(state, uid):
 		var st: Dictionary = state.unit_state[uid]
 		st["air_moves"] = int(st.get("air_moves", 0)) + maxi(0, path.size() - 1)
@@ -488,7 +562,74 @@ func on_unit_path_entered(state, uid: String, path: Array) -> void:
 
 
 func on_unit_advanced(state, uid: String, from: String, to: String) -> void:
+	special_units.capture_in_advance(uid, to)
 	on_unit_path_entered(state, uid, [from, to])
+	on_unit_arrived(state, uid, to)
+
+
+func on_unit_arrived(_state, uid: String, hx: String) -> void:
+	fire_support.enter_standing(uid, hx)
+	special_units.on_arrival(uid, hx)
+
+
+func on_unit_retreated(state, uid: String) -> void:
+	var hx: String = state.unit_state[uid]["hex"]
+	engineers.moving(uid, hx)
+	if state.unit_def(uid).get("nation") == "uk" and HexGrid.distance("55.32", hx) > 3:
+		state.eliminate_unit(uid)
+	else:
+		on_unit_arrived(state, uid, hx)
+
+
+func on_unit_eliminated(_state, uid: String) -> void:
+	engineers.moving(uid, "")
+
+
+func has_standing_barrage(hx: String) -> bool:
+	return fire_support.has_standing(hx)
+
+
+func movement_stops_at(state, uid: String, hx: String) -> bool:
+	if state.unit_side(uid) == "allied" and state.is_alive("fj-gold") \
+			and state.unit_state["fj-gold"]["hex"] == hx and not special_units.moves_gold(uid):
+		return true
+	return state.unit_side(uid) == "axis" and has_standing_barrage(hx)
+
+
+func move_block_reason(state, uid: String, _hx: String) -> String:
+	if special_units.is_pow(uid) or uid == "fj-gold":
+		return "该算子只能由护卫或运输单位随行"
+	if state.phase in [state.Phase.MOVEMENT, state.Phase.EXPLOITATION] and special_units.cargo_move_blocked(uid):
+		return "卡车乘员在本阶段不能自行移动"
+	return "DG 单位不能移动或推进" if state.is_dg(uid) and state.unit_class(uid) != "ship" else ""
+
+
+func unit_blocks_movement(state, uid: String) -> bool:
+	return uid != "fj-gold" and state.unit_class(uid) != "transport"
+
+
+func unit_defends(_state, uid: String) -> bool:
+	return not special_units.is_pow(uid)
+
+
+func protected_from_combat_loss(state, uid: String) -> bool:
+	return state.unit_class(uid) in ["leader", "transport", "marker"]
+
+
+func may_advance_onto_defender(_state, uid: String, hx: String) -> bool:
+	return special_units.can_take_leaders(uid, hx)
+
+
+func defenders_retreat(state, ids: Array) -> bool:
+	return ids.any(func(uid): return not protected_from_combat_loss(state, uid))
+
+
+func retreating_units(state, ids: Array) -> Array:
+	var alive := ids.filter(func(uid): return state.is_alive(uid))
+	if not defenders_retreat(state, alive):
+		return []
+	return alive.filter(func(uid): return not special_units.is_pow(uid) \
+		and state.unit_class(uid) not in ["transport", "marker"])
 
 
 func can_evacuate(state, uid: String) -> bool:
@@ -496,7 +637,7 @@ func can_evacuate(state, uid: String) -> bool:
 	var item: Dictionary = victory.get("captures", {}).get(uid, {})
 	var st: Dictionary = state.unit_state.get(uid, {})
 	return state.phase == state.Phase.MOVEMENT and state.active_side == "allied" \
-		and state.is_alive(uid) and bool(item.get("evacuation", false)) \
+		and state.is_alive(uid) and state.unit_side(uid) == "allied" and bool(item.get("evacuation", false)) \
 		and victory.get("evacuationPorts", []).has(st.get("hex", ""))
 
 
@@ -543,7 +684,8 @@ func compute_vp(state) -> Dictionary:
 	var captures: Dictionary = victory.get("captures", {})
 	var evacuations := {}
 	for departure in state.exit_log:
-		evacuations[departure["uid"]] = int(departure["turn"])
+		if departure["side"] == special_units.loyal_side(departure["uid"]):
+			evacuations[departure["uid"]] = int(departure["turn"])
 	var leaders_captured := 0
 	for uid in captures:
 		var item: Dictionary = captures[uid]
@@ -555,7 +697,7 @@ func compute_vp(state) -> Dictionary:
 		elif not evacuations.has(uid) and (state.vp_ledger.get("pow", {}).has(uid) \
 				or (state.game_over and bool(item.get("evacuation", false)))):
 			var points := int(item["vp"])
-			if state.unit_side(uid) == "allied":
+			if special_units.loyal_side(uid) == "allied":
 				axis += points
 				leaders_captured += int(bool(item.get("evacuation", false)))
 			else:
@@ -566,7 +708,7 @@ func compute_vp(state) -> Dictionary:
 		var uid := str(loss["id"])
 		var unit: Dictionary = state.unit_def(uid)
 		if unit.get("type") == "fj" and str(unit.get("formation", "")) in ["1FJR", "2FJR"]:
-			para_losses += 3
+			para_losses += 1
 	var air_losses := int(state.vp_ledger.get("airlift", {}).get("lost", 0))
 	var fraction := 0.5 if state.game_over else 0.0
 	var loss_points := floori(para_losses / 10.0 + fraction) + floori(air_losses / 5.0 + fraction)
@@ -580,6 +722,56 @@ func compute_vp(state) -> Dictionary:
 		"den_haag":
 			result["result"] = "德军胜利" if controlled_fields >= 2 or leaders_captured >= 2 else "荷军胜利"
 	return result
+
+
+func unit_rule_actions(state, uid: String, target: String, guns: Array) -> Array:
+	var out: Array = []
+	out.append_array(special_units.reorganization_actions(uid))
+	out.append_array(special_units.truck_actions(uid))
+	for hex in engineers.canal_options(uid):
+		out.append({"id": "emplaceCanal", "uid": uid, "item": hex, "label": "架桥至 " + hex})
+	for prisoner in special_units.colocated_prisoners(uid):
+		out.append({"id": "guard", "uid": uid, "item": prisoner,
+			"label": "护送 " + state.unit_name(prisoner)})
+	if special_units.can_handle_gold(uid):
+		out.append({"id": "gold", "uid": uid,
+			"label": "卸下黄金储备" if special_units.moves_gold(uid) else "装载黄金储备"})
+	if special_units.can_handle_gold(uid) and special_units.moves_gold(uid) \
+			and can_evacuate(state, "fj-gold"):
+		out.append({"id": "evacuate", "uid": "fj-gold", "label": "撤离黄金储备"})
+	if fire_support.can_remove_standing(uid):
+		out.append({"id": "removeStanding", "uid": uid, "label": "撤掉持续炮击"})
+	if guns.size() == 1 and fire_support.can_place_standing(str(guns[0]), target):
+		out.append({"id": "placeStanding", "uid": guns[0], "item": target, "label": "布设持续炮击"})
+	return out
+
+
+func apply_rule_action(state, action: Dictionary) -> bool:
+	var uid := str(action["uid"])
+	match str(action["id"]):
+		"guard": return special_units.assign_guard(uid, action["item"])
+		"gold": return special_units.toggle_gold_carrier(uid)
+		"evacuate": return evacuate(state, uid)
+		"removeStanding": return fire_support.remove_standing(uid)
+		"placeStanding": return fire_support.place_standing(uid, action["item"])["ok"]
+		"emplaceCanal": return engineers.start(uid, action["item"])
+		"reorganize", "adHoc", "adHocSplit": return special_units.reorganize(action)
+		"truckIn", "truckOut": return special_units.change_truck_load(action)
+	return false
+
+
+func _finish_resupply(state) -> void:
+	var resupply: Dictionary = _scenario.get("resupplyShip", {})
+	if resupply.is_empty() or state.turn != int(resupply["unloadTurn"]):
+		return
+	var port := str(state.vp_ledger.get("unloadedMunitions", ""))
+	var linked := _supply_trace(state, "allied", [port]) if port != "" else {}
+	for uid in state.unit_state:
+		var definition: Dictionary = state.unit_def(uid)
+		if state.is_alive(uid) and definition.get("nation") == "du" and definition.get("type") == "art":
+			var hx: String = state.unit_state[uid]["hex"]
+			if not linked.has(hx):
+				state._exit_unit(uid, hx, 0.0)
 
 
 func _cleared_communications(state, route: Array) -> int:

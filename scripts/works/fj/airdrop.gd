@@ -39,7 +39,7 @@ func _prepare_airdrop() -> void:
 	g.air_done.clear()
 	g.vp_ledger[LEDGER] = {
 		"turn": 0, "remaining": 0, "lost": 0, "wrecks": {}, "heads": {},
-		"damage": {}, "attempted": {}, "orders": {}, "pending": {}, "stage": "closed",
+		"destroyedHeads": {}, "damage": {}, "attempted": {}, "orders": {}, "pending": {}, "stage": "closed",
 	}
 	for field in data.get("airfields", []):
 		fields[field["hex"]] = field
@@ -209,7 +209,7 @@ func airdrop_roster() -> Array:
 func _available(uid: String) -> bool:
 	var l := _ledger()
 	var entry := _unit_entry(uid)
-	if entry.is_empty() or l["attempted"].has(uid) or l["heads"].has(uid):
+	if entry.is_empty() or l["attempted"].has(uid) or l["heads"].has(uid) or l["destroyedHeads"].has(uid):
 		return false
 	if g.unit_state.has(uid):
 		return false
@@ -304,14 +304,16 @@ func placement(uid: String, hx: String, mode: String, reduced := false) -> Dicti
 			return _reject("落点有敌军")
 	else:
 		var names: Array = g.terrain_names(hx)
-		if g.turn == 1 and hx == str(scenario.get("stadium", "")) and _is_para_company(uid):
+		if g.turn == 1 and hx == str(scenario.get("stadium", "")) and _is_para_platoon(uid):
 			special = "stadium"
 		elif g.turn == 1 and int(scenario.get("villageJumpers", 0)) > 0 \
-				and "Village" in names and "Woods" not in names and _is_para_company(uid):
+				and "Village" in names and "Woods" not in names and _is_para_platoon(uid):
 			special = "village"
-		if special != "" and orders.values().any(
-				func(o): return o["uid"] != uid and o["special"] == special):
-			return _reject("本回合已安排该特殊空降")
+		if special != "":
+			var used := orders.values().filter(func(o): return o["uid"] != uid and o["special"] == special)
+			var limit := 1 if special == "stadium" else int(scenario["villageJumpers"])
+			if used.size() >= limit:
+				return _reject("该特殊空降已达 %d 个排" % limit)
 		if special == "" and (bool(map_hex.get("water", false)) or bool(map_hex.get("full_hex_bridge", false))
 				or names.is_empty() or not names.all(func(n): return rules.paradrop_legal(str(n)))):
 			return _reject("预定伞降地形须为开阔地、果园或沙丘")
@@ -321,8 +323,8 @@ func placement(uid: String, hx: String, mode: String, reduced := false) -> Dicti
 	return {"ok": true, "special": special}
 
 
-func _is_para_company(uid: String) -> bool:
-	return int(_unit_entry(uid).get("printedPlatoons", 0)) > 0 and g.unit_def(uid).get("type") == "fj"
+func _is_para_platoon(uid: String) -> bool:
+	return _unit_entry(uid).has("platoon")
 
 
 func _remaining_steps(uid: String) -> int:
@@ -363,6 +365,8 @@ func resolve_orders() -> bool:
 	l["queue"] = l["orders"].values()
 	l["fieldLoad"] = {}
 	l["aa"] = {}
+	for order in l["queue"]:
+		l["aa"][order["hex"]] = g.profile.fire_support.allocated_aa(g.other_side(SIDE), order["hex"])
 	l["index"] = 0
 	for order in l["queue"]:
 		l["remaining"] = int(l["remaining"]) - int(order["cost"])
@@ -393,7 +397,8 @@ func _process() -> void:
 				if order["mode"] == PARA and not heads.has(order["uid"]):
 					_queue_scatter(order, "initial")
 			"allocate":
-				l["guns"] = _aa_units()
+				var defender: String = g.other_side(SIDE)
+				l["guns"] = _aa_units().filter(func(uid): return not g.profile.fire_support.aa_fired(defender, uid))
 				l["gunIndex"] = 0
 				l["stage"] = "aa"
 			"aa":
@@ -408,42 +413,38 @@ func _process() -> void:
 						"title": "%s 防空：选择射击格或放弃" % _display_name(gun)}
 			"landing":
 				if int(l["index"]) == orders.size():
-					l["stage"] = "closed"
-					break
+					_prepare_para_touchdowns()
+					continue
 				var order: Dictionary = orders[l["index"]]
 				l["index"] += 1
 				if not bool(order.get("aborted", false)):
 					_resolve_order(order)
+			"paraTouchdowns":
+				_finish_para_touchdown()
 			_:
 				break
 
 
 func _aa_units(include_disorganized := false) -> Array:
-	var out: Array = []
-	for uid in g.unit_state:
-		if g.is_alive(uid) and g.unit_side(uid) != SIDE and (include_disorganized or not g.is_dg(uid)) \
-				and g.unit_def(uid).get("aa") is Dictionary:
-			out.append(uid)
-	return out
+	return g.profile.fire_support.aa_units(g.other_side(SIDE), include_disorganized)
 
 
 func _aa_targets(gun: String, orders: Array) -> Array:
 	var aa: Dictionary = g.unit_def(gun)["aa"]
 	var from: String = g.unit_state[gun]["hex"]
-	var aa_by_hex: Dictionary = _ledger()["aa"]
 	var out: Array = []
 	for order in orders:
 		var hx: String = order["hex"]
 		if bool(order.get("aborted", false)) or order["mode"] == SEA or order["special"] != "":
 			continue
-		if not out.has(hx) and int(aa_by_hex.get(hx, 0)) < 4 \
+		if not out.has(hx) and aa_rating(hx) < 4 \
 				and _on_map(hx) and HexGrid.distance(from, hx) <= int(aa["range"]):
 			out.append(hx)
 	return out
 
 
 func aa_rating(hx: String) -> int:
-	return int(_ledger().get("aa", {}).get(hx, 0))
+	return g.profile.fire_support.allocated_aa(g.other_side(SIDE), hx)
 
 
 func field_controlled(hx: String) -> bool:
@@ -471,27 +472,35 @@ func _queue_scatter(order: Dictionary, kind: String) -> void:
 		"title": "%s 散射至 %s：调整至 3 格内或中止" % [_display_name(order["uid"]), center]}
 
 
-func confirm_choice(hx: String) -> Dictionary:
+func confirm_choice(choice: String) -> Dictionary:
 	var l := _ledger()
 	var pending: Dictionary = l["pending"]
-	if pending.is_empty() or (hx != "" and not pending["options"].has(hx)):
+	if pending.is_empty():
+		return _reject("当前没有待结算的选择")
+	if pending["type"] == "terrainLoss":
+		if not pending["units"].has(choice):
+			return _reject("请选择在该格承担损失的算子")
+		g.push_undo("分配伞降地形损失")
+		l["pending"] = {}
+		_apply_para_terrain_loss(l["touchdowns"][0], choice)
+	elif choice != "" and not pending["options"].has(choice):
 		return _reject("请选择高亮格或放弃")
-	g.push_undo("确认空中入场选择")
-	l["pending"] = {}
-	if pending["type"] == "aa":
-		if hx != "":
-			var gun: String = pending["uid"]
-			var aa: Dictionary = g.unit_def(gun)["aa"]
-			l["aa"][hx] = rules.aa_points_capped(aa_rating(hx) + int(aa["rating"]))
 	else:
-		var order: Dictionary = l["queue"][pending["index"]]
-		if hx == "":
-			_abort(order)
+		g.push_undo("确认空中入场选择")
+		l["pending"] = {}
+		if pending["type"] == "aa":
+			if choice != "":
+				var gun: String = pending["uid"]
+				g.profile.fire_support.commit_aa(g.other_side(SIDE), gun, choice)
+				l["aa"][choice] = aa_rating(choice)
 		else:
-			order["hex"] = hx
-			order["scattered"] = true
-			if pending["kind"] != "initial":
-				_resolve_landing(order)
+			var order: Dictionary = l["queue"][pending["index"]]
+			if choice == "":
+				_abort(order)
+			else:
+				order["hex"] = choice
+				if pending["kind"] != "initial":
+					_resolve_landing(order)
 	_process()
 	return {"ok": true}
 
@@ -529,12 +538,65 @@ func _resolve_landing(order: Dictionary) -> void:
 		if bool(rec.get("water", false)) or bool(rec.get("full_hex_bridge", false)):
 			_abort(order)
 			return
-		var losses := 0
-		for terrain in g.terrain_names(hx):
-			losses = maxi(losses, rules.scatter_step_loss(str(terrain)))
-		if _take_losses(order, losses):
-			return
+		order["paraTouchdown"] = true
+		return
 	_land(order, uid, hx)
+
+
+## §2.5b: the landing-hex loss is shared by the arriving stack.
+func _prepare_para_touchdowns() -> void:
+	var l := _ledger()
+	var by_hex := {}
+	for index in l["queue"].size():
+		var order: Dictionary = l["queue"][index]
+		if order.get("paraTouchdown", false):
+			var hx: String = order["hex"]
+			if not by_hex.has(hx):
+				var losses := 0
+				for terrain in g.terrain_names(hx):
+					losses = maxi(losses, rules.scatter_step_loss(str(terrain)))
+				by_hex[hx] = {"hex": hx, "remaining": losses, "orders": []}
+			by_hex[hx]["orders"].append(index)
+	l["touchdowns"] = by_hex.values()
+	l["stage"] = "paraTouchdowns"
+
+
+func _finish_para_touchdown() -> void:
+	var l := _ledger()
+	if l["touchdowns"].is_empty():
+		l["stage"] = "closed"
+		return
+	var group: Dictionary = l["touchdowns"][0]
+	var candidates: Array = []
+	if int(group["remaining"]) > 0:
+		for index in group["orders"]:
+			var order: Dictionary = l["queue"][index]
+			if not order.get("terrainAssessed", false):
+				candidates.append(order["uid"])
+	if candidates.size() > 1:
+		l["pending"] = {"type": "terrainLoss", "units": candidates, "options": [],
+			"title": "%s 的伞降部队还需承担 %d 步地形损失" % [group["hex"], group["remaining"]]}
+		return
+	if candidates.size() == 1:
+		_apply_para_terrain_loss(group, candidates[0])
+		return
+	for index in group["orders"]:
+		var order: Dictionary = l["queue"][index]
+		_land(order, order["uid"], group["hex"])
+	l["touchdowns"].pop_front()
+
+
+func _apply_para_terrain_loss(group: Dictionary, uid: String) -> void:
+	var queue: Array = _ledger()["queue"]
+	for index in group["orders"]:
+		var order: Dictionary = queue[index]
+		if order["uid"] == uid:
+			if _take_losses(order, 1):
+				group["orders"].erase(index)
+			elif heads.has(uid):
+				order["terrainAssessed"] = true
+			group["remaining"] = int(group["remaining"]) - 1
+			break
 
 
 func air_landing_modifier(hx: String) -> int:
@@ -555,8 +617,7 @@ func air_landing_modifier(hx: String) -> int:
 		var road := (rec.get("hexsides", {}) as Dictionary).values().any(
 			func(edge): return "road" in str(edge).split("+") or "highway" in str(edge).split("+"))
 		mod -= 1 if road or "Dunes" in names else 2
-	if g.barrage != null and g.barrage.has_method("has_standing_barrage") \
-			and g.barrage.has_standing_barrage(hx):
+	if g.profile.has_standing_barrage(hx):
 		mod -= 2
 	return mod
 
@@ -604,6 +665,7 @@ func _take_losses(order: Dictionary, losses: int) -> bool:
 	var l := _ledger()
 	if heads.has(uid):
 		if bool(order["reduced"]):
+			l["destroyedHeads"][uid] = true
 			g.log_event("%s 被摧毁" % _display_name(uid))
 			return true
 		order["reduced"] = true
@@ -639,7 +701,10 @@ func _land(order: Dictionary, uid: String, hx: String) -> void:
 			st["air_moves"] = 0
 			st["stadium_jumper"] = order["special"] == "stadium"
 		g.invalidate_zoc()
-		g.unit_air_dropped.emit(uid, hx)
+		if order["mode"] == LAND:
+			g.profile.on_unit_arrived(g, uid, hx)
+		if g.is_alive(uid):
+			g.unit_air_dropped.emit(uid, hx)
 	g.log_event("%s 抵达 %s" % [_display_name(uid), hx])
 	_unlock_conditional()
 
@@ -668,6 +733,8 @@ func map_markers() -> Array:
 		var placed: Dictionary = l["heads"][uid]
 		out.append({"hex": placed["hex"],
 			"image": "res://assets/markers/fj/" + str(heads[uid]["image"][int(placed["reduced"])])})
+	out.append_array(g.profile.fire_support.map_markers())
+	out.append_array(g.profile.engineers.markers())
 	return out
 
 

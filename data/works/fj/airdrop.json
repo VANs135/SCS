@@ -1,5 +1,5 @@
 {
-  "source": "FJR2026 Rules §§1.8, 2.1, 2.3–2.7, 5.1–5.3; printed map (airfield capacities, starting totals, night turns, scatter directions)",
+  "source": "FJR2026 Rules §§1.8, 2.1, 2.3–2.7 and 5.1–5.3; separate printed platoons share company artwork. Map supplies airfield capacities, starting totals, night turns and scatter directions.",
   "side": "axis",
   "ju52": {
     "trackMax": 9,
@@ -48,63 +48,152 @@
         {
           "unitId": "C272",
           "formation": "1/I/1",
-          "printedPlatoons": 3,
-          "cost": 3,
+          "platoon": 1,
+          "historicalHex": "9.20"
+        },
+        {
+          "unitId": "C272-2",
+          "formation": "1/I/1",
+          "platoon": 2,
+          "historicalHex": "9.20"
+        },
+        {
+          "unitId": "C272-3",
+          "formation": "1/I/1",
+          "platoon": 3,
           "historicalHex": "9.20"
         },
         {
           "unitId": "C274",
           "formation": "2/I/1",
-          "printedPlatoons": 3,
-          "cost": 3,
+          "platoon": 1,
+          "historicalHex": "9.21"
+        },
+        {
+          "unitId": "C274-2",
+          "formation": "2/I/1",
+          "platoon": 2,
+          "historicalHex": "9.21"
+        },
+        {
+          "unitId": "C274-3",
+          "formation": "2/I/1",
+          "platoon": 3,
           "historicalHex": "9.21"
         },
         {
           "unitId": "C276",
           "formation": "3/I/1",
-          "printedPlatoons": 3,
-          "cost": 3,
+          "platoon": 1,
           "historicalHex": "12.18"
+        },
+        {
+          "unitId": "C276-2",
+          "formation": "3/I/1",
+          "platoon": 2,
+          "historicalHex": "12.18"
+        },
+        {
+          "unitId": "C276-3",
+          "formation": "3/I/1",
+          "platoon": 3,
+          "historicalHex": "15.20"
         },
         {
           "unitId": "C278",
           "formation": "4/I/1",
-          "printedPlatoons": 3,
-          "cost": 3,
+          "platoon": 1,
+          "historicalHex": "10.22"
+        },
+        {
+          "unitId": "C278-2",
+          "formation": "4/I/1",
+          "platoon": 2,
+          "historicalHex": "10.22"
+        },
+        {
+          "unitId": "C278-3",
+          "formation": "4/I/1",
+          "platoon": 3,
           "historicalHex": "10.22"
         },
         {
           "unitId": "C280",
           "formation": "5/II/1",
-          "printedPlatoons": 3,
-          "cost": 3,
+          "platoon": 1,
+          "historicalHex": "8.23"
+        },
+        {
+          "unitId": "C280-2",
+          "formation": "5/II/1",
+          "platoon": 2,
+          "historicalHex": "8.23"
+        },
+        {
+          "unitId": "C280-3",
+          "formation": "5/II/1",
+          "platoon": 3,
           "historicalHex": "8.23"
         },
         {
           "unitId": "C282",
           "formation": "6/II/1",
-          "printedPlatoons": 3,
-          "cost": 3,
+          "platoon": 1,
+          "historicalHex": "8.24"
+        },
+        {
+          "unitId": "C282-2",
+          "formation": "6/II/1",
+          "platoon": 2,
+          "historicalHex": "8.24"
+        },
+        {
+          "unitId": "C282-3",
+          "formation": "6/II/1",
+          "platoon": 3,
           "historicalHex": "8.24"
         },
         {
           "unitId": "C284",
           "formation": "7/II/1",
-          "printedPlatoons": 3,
-          "cost": 3,
+          "platoon": 1,
+          "historicalHex": "4.25"
+        },
+        {
+          "unitId": "C284-2",
+          "formation": "7/II/1",
+          "platoon": 2,
+          "historicalHex": "4.25"
+        },
+        {
+          "unitId": "C284-3",
+          "formation": "7/II/1",
+          "platoon": 3,
           "historicalHex": "4.25"
         },
         {
           "unitId": "C286",
           "formation": "8/II/1",
-          "printedPlatoons": 3,
-          "cost": 3,
+          "platoon": 1,
+          "historicalHex": "5.27"
+        },
+        {
+          "unitId": "C286-2",
+          "formation": "8/II/1",
+          "platoon": 2,
+          "historicalHex": "5.27"
+        },
+        {
+          "unitId": "C286-3",
+          "formation": "8/II/1",
+          "platoon": 3,
           "historicalHex": "5.27"
         }
       ],
       "paradropCounts": {
         "printedPlatoons": 24,
-        "companyCounters": 8
+        "platoonCounters": 24,
+        "companyArtworks": 8
       },
       "paradropSupport": [],
       "air_landing": [],
@@ -164,9 +253,7 @@
       ],
       "villageJumpers": 2,
       "stadium": "",
-      "counterGaps": [
-        "3/I/1: the printed two Village Jumpers at 12.18 and single platoon at 15.20 share one company counter. The bundled placement uses 12.18."
-      ]
+      "counterGaps": []
     },
     "5.2": {
       "startingJu52": 36,
@@ -174,49 +261,116 @@
         {
           "unitId": "C273",
           "formation": "1/I/2",
-          "printedPlatoons": 3,
-          "cost": 3,
+          "platoon": 1,
+          "historicalHex": "48.16"
+        },
+        {
+          "unitId": "C273-2",
+          "formation": "1/I/2",
+          "platoon": 2,
+          "historicalHex": "48.16"
+        },
+        {
+          "unitId": "C273-3",
+          "formation": "1/I/2",
+          "platoon": 3,
           "historicalHex": "48.16"
         },
         {
           "unitId": "C275",
           "formation": "2/I/2",
-          "printedPlatoons": 3,
-          "cost": 3,
+          "platoon": 1,
+          "historicalHex": "48.16"
+        },
+        {
+          "unitId": "C275-2",
+          "formation": "2/I/2",
+          "platoon": 2,
+          "historicalHex": "49.14"
+        },
+        {
+          "unitId": "C275-3",
+          "formation": "2/I/2",
+          "platoon": 3,
           "historicalHex": "49.14"
         },
         {
           "unitId": "C277",
           "formation": "3/I/2",
-          "printedPlatoons": 3,
-          "cost": 3,
+          "platoon": 1,
+          "historicalHex": "49.14"
+        },
+        {
+          "unitId": "C277-2",
+          "formation": "3/I/2",
+          "platoon": 2,
+          "historicalHex": "49.14"
+        },
+        {
+          "unitId": "C277-3",
+          "formation": "3/I/2",
+          "platoon": 3,
           "historicalHex": "50.16"
         },
         {
           "unitId": "C279",
           "formation": "4/I/2",
-          "printedPlatoons": 3,
-          "cost": 3,
+          "platoon": 1,
+          "historicalHex": "50.16"
+        },
+        {
+          "unitId": "C279-2",
+          "formation": "4/I/2",
+          "platoon": 2,
+          "historicalHex": "50.16"
+        },
+        {
+          "unitId": "C279-3",
+          "formation": "4/I/2",
+          "platoon": 3,
           "historicalHex": "50.16"
         },
         {
           "unitId": "C281",
           "formation": "5/II/2",
-          "printedPlatoons": 3,
-          "cost": 3,
+          "platoon": 1,
+          "historicalHex": "50.15"
+        },
+        {
+          "unitId": "C281-2",
+          "formation": "5/II/2",
+          "platoon": 2,
+          "historicalHex": "50.15"
+        },
+        {
+          "unitId": "C281-3",
+          "formation": "5/II/2",
+          "platoon": 3,
           "historicalHex": "50.15"
         },
         {
           "unitId": "C283",
           "formation": "6/II/2",
-          "printedPlatoons": 3,
-          "cost": 3,
+          "platoon": 1,
           "historicalHex": "57.04"
+        },
+        {
+          "unitId": "C283-2",
+          "formation": "6/II/2",
+          "platoon": 2,
+          "historicalHex": "57.04"
+        },
+        {
+          "unitId": "C283-3",
+          "formation": "6/II/2",
+          "platoon": 3,
+          "historicalHex": "58.21"
         }
       ],
       "paradropCounts": {
         "printedPlatoons": 18,
-        "companyCounters": 6
+        "platoonCounters": 18,
+        "companyArtworks": 6
       },
       "paradropSupport": [],
       "air_landing": [
@@ -309,6 +463,15 @@
         },
         {
           "unitId": "C351"
+        },
+        {
+          "unitId": "C333-2"
+        },
+        {
+          "unitId": "C333-3"
+        },
+        {
+          "unitId": "C263-2"
         }
       ],
       "seaplane": [],
@@ -404,10 +567,7 @@
       ],
       "villageJumpers": 0,
       "stadium": "",
-      "counterGaps": [
-        "22 LL: only one Aufk infantry and one Pio-7 counter are present (printed: three infantry and two Pio-7).",
-        "6/II/2: the historical 57.04 / 58.21 split shares one company counter."
-      ],
+      "counterGaps": [],
       "conditionalAirLanding": {
         "airfield": "49.16",
         "units": [
@@ -451,7 +611,10 @@
             "unitId": "C352"
           }
         ]
-      }
+      },
+      "historicalNotes": [
+        "I/2 FJR: the printed history gives three hexes without assigning the twelve platoons individually. The preset distributes four per hex."
+      ]
     },
     "5.3": {
       "startingJu52": 72,
@@ -459,147 +622,368 @@
         {
           "unitId": "C272",
           "formation": "1/I/1",
-          "printedPlatoons": 3,
-          "cost": 3,
+          "platoon": 1,
+          "historicalHex": "9.20"
+        },
+        {
+          "unitId": "C272-2",
+          "formation": "1/I/1",
+          "platoon": 2,
+          "historicalHex": "9.20"
+        },
+        {
+          "unitId": "C272-3",
+          "formation": "1/I/1",
+          "platoon": 3,
           "historicalHex": "9.20"
         },
         {
           "unitId": "C274",
           "formation": "2/I/1",
-          "printedPlatoons": 3,
-          "cost": 3,
+          "platoon": 1,
+          "historicalHex": "9.21"
+        },
+        {
+          "unitId": "C274-2",
+          "formation": "2/I/1",
+          "platoon": 2,
+          "historicalHex": "9.21"
+        },
+        {
+          "unitId": "C274-3",
+          "formation": "2/I/1",
+          "platoon": 3,
           "historicalHex": "9.21"
         },
         {
           "unitId": "C276",
           "formation": "3/I/1",
-          "printedPlatoons": 3,
-          "cost": 3,
+          "platoon": 1,
           "historicalHex": "12.18"
+        },
+        {
+          "unitId": "C276-2",
+          "formation": "3/I/1",
+          "platoon": 2,
+          "historicalHex": "12.18"
+        },
+        {
+          "unitId": "C276-3",
+          "formation": "3/I/1",
+          "platoon": 3,
+          "historicalHex": "15.20"
         },
         {
           "unitId": "C278",
           "formation": "4/I/1",
-          "printedPlatoons": 3,
-          "cost": 3,
+          "platoon": 1,
+          "historicalHex": "10.22"
+        },
+        {
+          "unitId": "C278-2",
+          "formation": "4/I/1",
+          "platoon": 2,
+          "historicalHex": "10.22"
+        },
+        {
+          "unitId": "C278-3",
+          "formation": "4/I/1",
+          "platoon": 3,
           "historicalHex": "10.22"
         },
         {
           "unitId": "C280",
           "formation": "5/II/1",
-          "printedPlatoons": 3,
-          "cost": 3,
+          "platoon": 1,
+          "historicalHex": "8.23"
+        },
+        {
+          "unitId": "C280-2",
+          "formation": "5/II/1",
+          "platoon": 2,
+          "historicalHex": "8.23"
+        },
+        {
+          "unitId": "C280-3",
+          "formation": "5/II/1",
+          "platoon": 3,
           "historicalHex": "8.23"
         },
         {
           "unitId": "C282",
           "formation": "6/II/1",
-          "printedPlatoons": 3,
-          "cost": 3,
+          "platoon": 1,
+          "historicalHex": "8.24"
+        },
+        {
+          "unitId": "C282-2",
+          "formation": "6/II/1",
+          "platoon": 2,
+          "historicalHex": "8.24"
+        },
+        {
+          "unitId": "C282-3",
+          "formation": "6/II/1",
+          "platoon": 3,
           "historicalHex": "8.24"
         },
         {
           "unitId": "C284",
           "formation": "7/II/1",
-          "printedPlatoons": 3,
-          "cost": 3,
+          "platoon": 1,
+          "historicalHex": "4.25"
+        },
+        {
+          "unitId": "C284-2",
+          "formation": "7/II/1",
+          "platoon": 2,
+          "historicalHex": "4.25"
+        },
+        {
+          "unitId": "C284-3",
+          "formation": "7/II/1",
+          "platoon": 3,
           "historicalHex": "4.25"
         },
         {
           "unitId": "C286",
           "formation": "8/II/1",
-          "printedPlatoons": 3,
-          "cost": 3,
+          "platoon": 1,
+          "historicalHex": "5.27"
+        },
+        {
+          "unitId": "C286-2",
+          "formation": "8/II/1",
+          "platoon": 2,
+          "historicalHex": "5.27"
+        },
+        {
+          "unitId": "C286-3",
+          "formation": "8/II/1",
+          "platoon": 3,
           "historicalHex": "5.27"
         },
         {
           "unitId": "C288",
           "formation": "9/III/1",
-          "printedPlatoons": 3,
-          "cost": 3,
+          "platoon": 1,
+          "historicalHex": "29.24"
+        },
+        {
+          "unitId": "C288-2",
+          "formation": "9/III/1",
+          "platoon": 2,
+          "historicalHex": "29.24"
+        },
+        {
+          "unitId": "C288-3",
+          "formation": "9/III/1",
+          "platoon": 3,
           "historicalHex": "29.24"
         },
         {
           "unitId": "C269",
           "formation": "10/III/1",
-          "printedPlatoons": 3,
-          "cost": 3,
+          "platoon": 1,
+          "historicalHex": "29.23"
+        },
+        {
+          "unitId": "C269-2",
+          "formation": "10/III/1",
+          "platoon": 2,
+          "historicalHex": "29.23"
+        },
+        {
+          "unitId": "C269-3",
+          "formation": "10/III/1",
+          "platoon": 3,
           "historicalHex": "29.23"
         },
         {
           "unitId": "C270",
           "formation": "11/III/1",
-          "printedPlatoons": 3,
-          "cost": 3,
+          "platoon": 1,
           "historicalHex": "28.19"
+        },
+        {
+          "unitId": "C270-2",
+          "formation": "11/III/1",
+          "platoon": 2,
+          "historicalHex": "32.25"
+        },
+        {
+          "unitId": "C270-3",
+          "formation": "11/III/1",
+          "platoon": 3,
+          "historicalHex": "32.25"
         },
         {
           "unitId": "C271",
           "formation": "12/III/1",
-          "printedPlatoons": 3,
-          "cost": 3,
+          "platoon": 1,
+          "historicalHex": "31.25"
+        },
+        {
+          "unitId": "C271-2",
+          "formation": "12/III/1",
+          "platoon": 2,
+          "historicalHex": "31.25"
+        },
+        {
+          "unitId": "C271-3",
+          "formation": "12/III/1",
+          "platoon": 3,
           "historicalHex": "31.25"
         },
         {
           "unitId": "C273",
           "formation": "1/I/2",
-          "printedPlatoons": 3,
-          "cost": 3,
+          "platoon": 1,
+          "historicalHex": "48.16"
+        },
+        {
+          "unitId": "C273-2",
+          "formation": "1/I/2",
+          "platoon": 2,
+          "historicalHex": "48.16"
+        },
+        {
+          "unitId": "C273-3",
+          "formation": "1/I/2",
+          "platoon": 3,
           "historicalHex": "48.16"
         },
         {
           "unitId": "C275",
           "formation": "2/I/2",
-          "printedPlatoons": 3,
-          "cost": 3,
+          "platoon": 1,
+          "historicalHex": "48.16"
+        },
+        {
+          "unitId": "C275-2",
+          "formation": "2/I/2",
+          "platoon": 2,
+          "historicalHex": "49.14"
+        },
+        {
+          "unitId": "C275-3",
+          "formation": "2/I/2",
+          "platoon": 3,
           "historicalHex": "49.14"
         },
         {
           "unitId": "C277",
           "formation": "3/I/2",
-          "printedPlatoons": 3,
-          "cost": 3,
+          "platoon": 1,
+          "historicalHex": "49.14"
+        },
+        {
+          "unitId": "C277-2",
+          "formation": "3/I/2",
+          "platoon": 2,
+          "historicalHex": "49.14"
+        },
+        {
+          "unitId": "C277-3",
+          "formation": "3/I/2",
+          "platoon": 3,
           "historicalHex": "50.16"
         },
         {
           "unitId": "C279",
           "formation": "4/I/2",
-          "printedPlatoons": 3,
-          "cost": 3,
+          "platoon": 1,
+          "historicalHex": "50.16"
+        },
+        {
+          "unitId": "C279-2",
+          "formation": "4/I/2",
+          "platoon": 2,
+          "historicalHex": "50.16"
+        },
+        {
+          "unitId": "C279-3",
+          "formation": "4/I/2",
+          "platoon": 3,
           "historicalHex": "50.16"
         },
         {
           "unitId": "C281",
           "formation": "5/II/2",
-          "printedPlatoons": 3,
-          "cost": 3,
+          "platoon": 1,
+          "historicalHex": "50.15"
+        },
+        {
+          "unitId": "C281-2",
+          "formation": "5/II/2",
+          "platoon": 2,
+          "historicalHex": "50.15"
+        },
+        {
+          "unitId": "C281-3",
+          "formation": "5/II/2",
+          "platoon": 3,
           "historicalHex": "50.15"
         },
         {
           "unitId": "C283",
           "formation": "6/II/2",
-          "printedPlatoons": 3,
-          "cost": 3,
+          "platoon": 1,
           "historicalHex": "57.04"
+        },
+        {
+          "unitId": "C283-2",
+          "formation": "6/II/2",
+          "platoon": 2,
+          "historicalHex": "57.04"
+        },
+        {
+          "unitId": "C283-3",
+          "formation": "6/II/2",
+          "platoon": 3,
+          "historicalHex": "58.21"
         },
         {
           "unitId": "C285",
           "formation": "7/II/2",
-          "printedPlatoons": 3,
-          "cost": 3,
+          "platoon": 1,
+          "historicalHex": ""
+        },
+        {
+          "unitId": "C285-2",
+          "formation": "7/II/2",
+          "platoon": 2,
+          "historicalHex": ""
+        },
+        {
+          "unitId": "C285-3",
+          "formation": "7/II/2",
+          "platoon": 3,
           "historicalHex": ""
         },
         {
           "unitId": "C287",
           "formation": "8/II/2",
-          "printedPlatoons": 3,
-          "cost": 3,
+          "platoon": 1,
+          "historicalHex": ""
+        },
+        {
+          "unitId": "C287-2",
+          "formation": "8/II/2",
+          "platoon": 2,
+          "historicalHex": ""
+        },
+        {
+          "unitId": "C287-3",
+          "formation": "8/II/2",
+          "platoon": 3,
           "historicalHex": ""
         }
       ],
       "paradropCounts": {
         "printedPlatoons": 60,
-        "companyCounters": 20
+        "platoonCounters": 60,
+        "companyArtworks": 20
       },
       "paradropSupport": [
         {
@@ -786,13 +1170,31 @@
         },
         {
           "unitId": "C230"
+        },
+        {
+          "unitId": "C333-2"
+        },
+        {
+          "unitId": "C333-3"
+        },
+        {
+          "unitId": "C263-2"
         }
       ],
       "seaplane": [
         {
           "unitId": "C299",
           "historicalHex": "31.19",
-          "printedPlatoons": 3,
+          "cost": 0
+        },
+        {
+          "unitId": "C299-2",
+          "historicalHex": "31.19",
+          "cost": 0
+        },
+        {
+          "unitId": "C299-3",
+          "historicalHex": "31.19",
           "cost": 0
         }
       ],
@@ -974,35 +1376,106 @@
       ],
       "villageJumpers": 2,
       "stadium": "28.19",
-      "counterGaps": [
-        "22 LL: only 37 regular infantry counters including Aufk, and one Pio-7 counter (printed: 38 infantry and two Pio-7).",
-        "11/III/16: only one He-59 counter for the three printed platoons.",
-        "Historical split drops of 3/I/1, 11/III/1 and 6/II/2 share one company counter each.",
-        "Turn 10: one rather than three 9 Aufk motorcycle counters. Turn 12: one of two 3-10 5/II/33 platoons present. Turn 13: one rather than three 701 sIG counters. Five engineer bridge markers require the bridge construction rule."
+      "counterGaps": [],
+      "historicalNotes": [
+        "I/2 FJR: the printed history gives three hexes without assigning the twelve platoons individually. The preset distributes four per hex."
+      ],
+      "adHocCompanies": [
+        "C289",
+        "C289-2",
+        "C289-3",
+        "C289-4",
+        "C289-5",
+        "C289-6",
+        "C289-7"
       ]
     }
   },
   "airSupport": {
     "axis": [
-      1,
-      2,
-      4,
-      4,
-      7,
-      7,
-      8,
-      9,
-      10,
-      14,
-      15
+      [
+        1,
+        0,
+        0
+      ],
+      [
+        1,
+        0,
+        1
+      ],
+      [
+        2,
+        1,
+        1
+      ],
+      [
+        2,
+        1,
+        1
+      ],
+      [
+        3,
+        2,
+        2
+      ],
+      [
+        3,
+        2,
+        2
+      ],
+      [
+        3,
+        3,
+        2
+      ],
+      [
+        4,
+        3,
+        2
+      ],
+      [
+        4,
+        4,
+        2
+      ],
+      [
+        6,
+        5,
+        3
+      ],
+      [
+        6,
+        6,
+        3
+      ]
     ],
     "allied": [
-      1,
-      1,
-      2,
-      2,
-      4,
-      4
+      [
+        "C-V"
+      ],
+      [
+        "T-V"
+      ],
+      [
+        "C-V",
+        "C-X"
+      ],
+      [
+        "C-V",
+        "C-X"
+      ],
+      [
+        "T-V",
+        "C-X",
+        "C-V",
+        "D-XXI"
+      ],
+      [
+        "T-V",
+        "C-X",
+        "C-V",
+        "D-XXI"
+      ]
     ],
     "britishTurn": 7,
     "british": [
@@ -1012,6 +1485,41 @@
       3,
       3,
       3
-    ]
+    ],
+    "aircraft": {
+      "Ju-87b": {
+        "rating": 4,
+        "adjacent": 2,
+        "image": "ge_Ju-87b_f.png"
+      },
+      "Ju-88a": {
+        "rating": 5,
+        "image": "ge_Ju-88a_f.png"
+      },
+      "He-111h": {
+        "rating": 5,
+        "image": "ge_He111h_f.png"
+      },
+      "C-V": {
+        "rating": 2,
+        "image": "du_FokkerC-V_f.png"
+      },
+      "C-X": {
+        "rating": 2,
+        "image": "du_FokkerC-X_f.png"
+      },
+      "D-XXI": {
+        "rating": 2,
+        "image": "du_FokkerD-XXI_f.png"
+      },
+      "T-V": {
+        "rating": 3,
+        "image": "du_FokkerT-V_f.png"
+      },
+      "Blenheim": {
+        "rating": 4,
+        "image": "du_Blenheim_f.png"
+      }
+    }
   }
 }
