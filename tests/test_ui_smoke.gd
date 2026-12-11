@@ -188,8 +188,13 @@ func _run() -> void:
 	check("air mode banner visible", app.mode_banner.visible, true)
 	check("air targets available", app._air_targets.size() > 0, true)
 	if not app._air_targets.is_empty():
-		app._on_hex_clicked(str(app._air_targets[0]))
-		check("air strike resolves without button", app._air_mode, false)
+		var air_hex := str(app._air_targets[0])
+		# 1.9：点目标格先点名，点数窗口出现，掷骰要等点名之后。
+		app._on_hex_clicked(air_hex)
+		check("air pick window opens before rolling", app.air_pick_window.visible, true)
+		check("air pick names the target hex", str(app.air_pick_title.text).contains(air_hex), true)
+		app._declare_air_pick(1, false)
+		check("air strike resolves after naming", app._air_mode, false)
 		check("air mode banner hides", app.mode_banner.visible, false)
 		check("air result card shown", app.result_card.visible, true)
 		check("air result card is compact", app.result_card.size.x < 420.0, true)

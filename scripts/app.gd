@@ -290,6 +290,17 @@ var _air_targets: Array = []
 var _air_mode := false
 var _air_for := ""                  # 进入空袭模式时锁定用谁的标记（1.6b 德军可插入）
 var _air_resume: Dictionary = {}    # 插入式空袭前的选择，打完还回去
+var _air_pick_hex := ""             # 1.9 点名窗当前格
+var _air_pick_side := ""
+var air_pick_window: PanelContainer
+var air_pick_title: Label
+var air_pick_list: VBoxContainer
+var repl_window: PanelContainer
+var repl_title: Label
+var repl_list: VBoxContainer
+var repl_hint: Label
+var _repl_mode := ""                # "" / "place"
+var _repl_hexes: Array = []
 var _combat_previews: Dictionary = {}
 
 
@@ -388,7 +399,9 @@ func _ready() -> void:
 	_build_result_card()
 	_build_dz_window()
 	_build_air_window()
+	_build_air_pick()
 	_build_reinf_window()
+	_build_repl_window()
 	_build_track_window()
 	_build_bridge_window()
 
@@ -992,6 +1005,103 @@ func _build_air_window() -> void:
 	add_child(air_open_button)
 
 
+## 1.9：一格可以挨任意多枚空袭，但每一枚都必须在第一枚结算前点名。点目标格先
+## 开这个小窗选枚数；拆分子按 1.9b 单独盖章（只能一枚、单独打格、评值更低）。
+func _build_air_pick() -> void:
+	air_pick_window = PanelContainer.new()
+	air_pick_window.position = Vector2(10, 52)
+	air_pick_window.add_theme_stylebox_override("panel", _style(
+		Color(0.10, 0.08, 0.14, 0.97), Color(0.52, 0.40, 0.78, 1.0), 7))
+	air_pick_window.visible = false
+	add_child(air_pick_window)
+	var margin := MarginContainer.new()
+	for side in ["left", "right", "top", "bottom"]:
+		margin.add_theme_constant_override("margin_" + side, 6)
+	air_pick_window.add_child(margin)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 4)
+	margin.add_child(box)
+	var head := HBoxContainer.new()
+	box.add_child(head)
+	air_pick_title = Label.new()
+	air_pick_title.add_theme_font_size_override("font_size", 10)
+	air_pick_title.add_theme_color_override("font_color", Color(0.88, 0.84, 0.98))
+	head.add_child(air_pick_title)
+	var spacer := Control.new()
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(spacer)
+	var close := Button.new()
+	close.text = "✕"
+	close.flat = true
+	close.focus_mode = Control.FOCUS_NONE
+	close.add_theme_font_size_override("font_size", 10)
+	close.pressed.connect(_close_air_pick)
+	head.add_child(close)
+	var scroll := ScrollContainer.new()
+	scroll.custom_minimum_size = Vector2(226, 0)
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	box.add_child(scroll)
+	air_pick_list = VBoxContainer.new()
+	air_pick_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	air_pick_list.add_theme_constant_override("separation", 2)
+	scroll.add_child(air_pick_list)
+
+
+func _close_air_pick() -> void:
+	if air_pick_window != null:
+		air_pick_window.visible = false
+	_air_pick_hex = ""
+	_air_pick_side = ""
+
+
+func _open_air_pick(side: String, hx: String) -> void:
+	if air_pick_window == null or state == null:
+		return
+	_air_pick_hex = hx
+	_air_pick_side = side
+	air_pick_title.text = "空袭点名 · %s" % hx
+	for c in air_pick_list.get_children():
+		air_pick_list.remove_child(c)
+		c.queue_free()
+	var halves := state.air_halves_remaining(side) - state.air_halves_pending()
+	var full := mini(state.air_remaining(side), int(halves / 2))
+	for n in range(1, full + 1):
+		var row := _window_row("投入 %d 枚" % n, false)
+		row.custom_minimum_size = Vector2(0, 22)
+		row.pressed.connect(func(): _declare_air_pick(n, false))
+		air_pick_list.add_child(row)
+	var bd_rating := 0
+	if state.profile != null and state.profile.has_method("air_strike_breakdown_rating"):
+		bd_rating = int(state.profile.air_strike_breakdown_rating(side))
+	if bd_rating > 0 and halves >= 1 and state.air_breakdown_remaining(side) > 0:
+		var bd := _window_row("拆分子 1 枚（评值 %d）" % bd_rating, false)
+		bd.custom_minimum_size = Vector2(0, 22)
+		bd.pressed.connect(func(): _declare_air_pick(1, true))
+		air_pick_list.add_child(bd)
+	if air_pick_list.get_child_count() == 0:
+		_close_air_pick()
+		_note("空袭", "本回合没有可投入的空袭")
+		return
+	air_pick_window.reset_size()
+	air_pick_window.size.y = minf(air_pick_window.size.y, 240.0)
+	air_pick_window.visible = true
+	air_pick_window.move_to_front()
+
+
+func _declare_air_pick(count: int, as_breakdown: bool) -> void:
+	var hx := _air_pick_hex
+	var side := _air_pick_side
+	_close_air_pick()
+	if hx == "" or side == "":
+		return
+	var r: Dictionary = state.declare_air_strike(side, hx, count, as_breakdown)
+	if not bool(r.get("ok", false)):
+		_note("空袭", str(r.get("reason", "无法点名")))
+		return
+	_resolve_air_target(hx)
+
+
 func _window_row(text: String, selected: bool) -> Button:
 	var b := Button.new()
 	b.text = ("▸ " + text) if selected else text
@@ -1467,6 +1577,152 @@ func _build_reinf_window() -> void:
 		if _is_pve() and not state.game_over and state.active_side == ai_side:
 			_ai_turn())
 	box.add_child(foot)
+
+
+## 1.11 补充兵：每枚 Repl 要么从死杯随机抽一枚返回（落点由玩家选），要么把场上
+## 一枚减损单位翻回满编。窗口只列合法选项；抽死杯的落点在盘面点高亮格。
+func _build_repl_window() -> void:
+	repl_window = PanelContainer.new()
+	repl_window.position = Vector2(10, 52)
+	repl_window.size = Vector2(268, 210)
+	repl_window.add_theme_stylebox_override("panel", _style(
+		Color(0.070, 0.078, 0.086, 0.97), Color(0.30, 0.36, 0.42, 1.0), 8))
+	repl_window.visible = false
+	add_child(repl_window)
+	var margin := MarginContainer.new()
+	for side in ["left", "right", "top", "bottom"]:
+		margin.add_theme_constant_override("margin_" + side, 6)
+	repl_window.add_child(margin)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 4)
+	margin.add_child(box)
+	var head := HBoxContainer.new()
+	box.add_child(head)
+	repl_title = Label.new()
+	repl_title.add_theme_font_size_override("font_size", 10)
+	repl_title.add_theme_color_override("font_color", Color(0.84, 0.90, 0.96))
+	head.add_child(repl_title)
+	var spacer := Control.new()
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(spacer)
+	var close := Button.new()
+	close.text = "✕"
+	close.flat = true
+	close.focus_mode = Control.FOCUS_NONE
+	close.add_theme_font_size_override("font_size", 10)
+	close.pressed.connect(func(): repl_window.visible = false)
+	head.add_child(close)
+	var scroll := ScrollContainer.new()
+	scroll.custom_minimum_size = Vector2(256, 0)
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	box.add_child(scroll)
+	repl_list = VBoxContainer.new()
+	repl_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	repl_list.add_theme_constant_override("separation", 2)
+	scroll.add_child(repl_list)
+	repl_hint = Label.new()
+	repl_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	repl_hint.add_theme_font_size_override("font_size", 8)
+	repl_hint.add_theme_color_override("font_color", Color(0.72, 0.76, 0.80))
+	box.add_child(repl_hint)
+
+
+## 只轮到人类这一方、且还有用得掉的补充兵才弹窗；AI 侧走 profile 的自动口径。
+func _refresh_repl_window() -> void:
+	var p = state.profile if state != null else null
+	var on := state != null and state.phase == GameState.Phase.REINFORCEMENT \
+		and not state.setup_active and not state.dz_active \
+		and p != null and p.has_method("replacement_need_choice")
+	if on and not _is_human_side(str(state.active_side)):
+		if bool(p.replacement_need_choice(state, str(state.active_side))):
+			p.apply_replacements(state, str(state.active_side))
+		on = false
+	if not on:
+		repl_window.visible = false
+		_repl_mode = ""
+		_repl_hexes = []
+		return
+	var side := str(state.active_side)
+	if not bool(p.replacement_need_choice(state, side)):
+		repl_window.visible = false
+		_repl_mode = ""
+		_repl_hexes = []
+		return
+	repl_window.visible = true
+	repl_title.text = "%s 补充兵 · 第 %d 回合" % [state.side_name(side), state.turn]
+	var left := int(p.replacement_left(state, side))
+	var choices: Dictionary = p.replacement_choices(state, side)
+	for c in repl_list.get_children():
+		repl_list.remove_child(c)
+		c.queue_free()
+	if _repl_mode == "place":
+		_repl_hexes = (choices.get("hexes", []) as Array).duplicate()
+		repl_hint.text = "点盘面高亮格放置（剩余 %d 枚）" % left
+		var back := _window_row("← 返回：改翻减损", false)
+		back.custom_minimum_size = Vector2(0, 21)
+		back.pressed.connect(func():
+			_repl_mode = ""
+			_repl_hexes = []
+			_refresh())
+		repl_list.add_child(back)
+		for hx in _repl_hexes:
+			var row := _window_row(str(hx), false)
+			row.custom_minimum_size = Vector2(0, 19)
+			row.pressed.connect(func(): _repl_place(str(hx)))
+			repl_list.add_child(row)
+		repl_window.reset_size()
+		return
+	_repl_hexes = []
+	repl_hint.text = "每个补充兵：抽死杯返回 或 翻一枚减损（剩余 %d 枚）" % left
+	if not (choices.get("dead", []) as Array).is_empty():
+		var cup := _window_row("抽死杯（随机返回，落点自选）", false)
+		cup.custom_minimum_size = Vector2(0, 23)
+		cup.pressed.connect(func():
+			_repl_mode = "place"
+			_refresh())
+		repl_list.add_child(cup)
+	for rec in choices.get("reduced", []):
+		var row2 := _window_row("翻减损 · %s（%s）" % [
+			str((rec as Dictionary).get("name", "")), str((rec as Dictionary).get("hex", ""))], false)
+		row2.custom_minimum_size = Vector2(0, 21)
+		var uid := str((rec as Dictionary).get("id", ""))
+		row2.pressed.connect(func(): _repl_flip(uid))
+		repl_list.add_child(row2)
+	repl_window.reset_size()
+
+
+func _repl_place(hx: String) -> void:
+	var p = state.profile if state != null else null
+	if p == null:
+		return
+	var r: Dictionary = p.replacement_draw(state, str(state.active_side), hx)
+	if not bool(r.get("ok", false)):
+		_toast(str(r.get("reason", "不能放在这里")))
+		return
+	_repl_mode = ""
+	_repl_hexes = []
+	_refresh()
+
+
+func _repl_flip(uid: String) -> void:
+	var p = state.profile if state != null else null
+	if p == null:
+		return
+	var r: Dictionary = p.replacement_flip(state, str(state.active_side), uid)
+	if not bool(r.get("ok", false)):
+		_toast(str(r.get("reason", "不能补满")))
+		return
+	_refresh()
+
+
+func _on_repl_pick_hex(hx: String) -> bool:
+	if repl_window == null or not repl_window.visible or _repl_mode != "place":
+		return false
+	if not _repl_hexes.has(hx):
+		return false
+	_repl_place(hx)
+	return true
 
 
 ## 回合记录轨的展开窗：这一回合到场的算子按方分行摆图面，能看贴图就不写字。
@@ -3350,6 +3606,9 @@ func _on_hex_clicked(hx: String) -> void:
 	# 3.3：窗口里选好单位后，点盘面高亮格就是放入场格。
 	if _on_reinf_pick_hex(hx):
 		return
+	# 1.11：抽死杯后，点盘面高亮格就是返回单位的落点。
+	if _on_repl_pick_hex(hx):
+		return
 	# 3.2：爆破判定没点完之前，盘面不接受别的点击。
 	if bridge_window != null and bridge_window.visible:
 		return
@@ -3583,7 +3842,7 @@ func _on_air_chip_input(event: InputEvent) -> void:
 func _air_side() -> String:
 	if state == null or state.game_over or state.profile == null:
 		return ""
-	if state.air_remaining(state.active_side) > 0:
+	if state.air_halves_remaining(state.active_side) > 0:
 		return state.active_side
 	var other := str(state.other_side(state.active_side))
 	var interrupt_side: String = str(state.profile.air_strike_interrupt_side())
@@ -3591,7 +3850,7 @@ func _air_side() -> String:
 		return ""
 	if not _is_human_side(interrupt_side):
 		return ""
-	if state.air_remaining(interrupt_side) <= 0:
+	if state.air_halves_remaining(interrupt_side) <= 0:
 		return ""
 	if not state.profile.air_strike_phases(interrupt_side).has(state.phase_key()):
 		return ""
@@ -3605,6 +3864,7 @@ func _exit_air_mode() -> void:
 	_air_targets.clear()
 	_air_for = ""
 	_air_resume = {}
+	_close_air_pick()
 	mode = "normal"
 	board.mode = "normal"
 	board.clear_selection_highlights()
@@ -3620,6 +3880,10 @@ func _start_air_mode(for_side := "") -> void:
 		_note("无空袭", "本回合没有可用的空袭标记")
 		return
 	var targets: Array = state.air_targets(use_side)
+	# 1.9: already-named strikes on a hex stay clickable until the batch runs out.
+	for hx in state.air_pending_hexes():
+		if not targets.has(hx):
+			targets.append(hx)
 	if targets.is_empty():
 		_note("无空袭", "没有可打击的目标")
 		return
@@ -3658,6 +3922,10 @@ func _start_air_mode(for_side := "") -> void:
 
 func _resolve_air_target(hx: String) -> void:
 	var use_side := _air_for if _air_for != "" else str(state.active_side)
+	# 1.9 点名：这一格还没定下要挨几枚，先问枚数再掷第一枚。
+	if state.air_committed_left(hx) <= 0:
+		_open_air_pick(use_side, hx)
+		return
 	var d: Dictionary = state.resolve_air_strike(use_side, hx)
 	if not bool(d.get("ok", false)):
 		_note("空袭失败", str(d.get("reason", "目标无效")))
@@ -5365,6 +5633,9 @@ func _refresh() -> void:
 	if air_holder == "":
 		air_holder = str(state.active_side)
 	var air_left := state.air_remaining(air_holder)
+	# 只剩拆分子（半枚空袭）时也要留住入口，否则 1.9b 的拆分根本点不到。
+	if air_left <= 0 and state.air_halves_remaining(air_holder) > 0:
+		air_left = 1
 	_refresh_air_marks(air_left, air_holder)
 	if mode_icon != null:
 		mode_icon.texture = air_markers.get(air_holder, null)
@@ -5426,6 +5697,10 @@ func _refresh() -> void:
 		_reinf_hexes = []
 	for hx in _reinf_hexes:
 		board.highlights[hx] = Color(1.0, 0.82, 0.32, 0.26)
+	# 1.11 补充兵：抽死杯后落点由玩家点，合法格压一层冷色高亮。
+	if repl_window != null and repl_window.visible and _repl_mode == "place":
+		for hx in _repl_hexes:
+			board.highlights[hx] = Color(0.56, 0.80, 1.0, 0.28)
 	# 2.1d 滑翔机修正：散落格 + 六邻格描圈，点哪落哪。
 	var pend: Dictionary = state.airdrop_pending()
 	if not pend.is_empty():
@@ -5437,6 +5712,7 @@ func _refresh() -> void:
 	_refresh_dz_window()
 	_refresh_air_window()
 	_refresh_reinf_window()
+	_refresh_repl_window()
 	board.held_reinf = state.held_reinforcement_marks() if state.has_method(
 		"held_reinforcement_marks") else []
 	board.done_units = _phase_done_units()

@@ -1,0 +1,13 @@
+{
+  "workId": "autumn-for-barbarossa",
+  "airDir": "res://assets/markers/afb/",
+  "air": {
+    "axis": "GE_AIR.png",
+    "soviet": "SU_AIR.png"
+  },
+  "turn": {
+    "axis": "GE_TURN.png",
+    "soviet": "SU_TURN.png"
+  },
+  "note": "1.9/1.9b：空军标记与拆分标记取自本作品算子图；同一张飞机图既代表可用空袭，也代表拆分子，枚数由顶栏计数显示。"
+}

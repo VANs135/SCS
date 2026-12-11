@@ -16,8 +16,10 @@ var declared_air: Dictionary = {}   # target hex -> side committing an air strik
 var barrages_turn: Dictionary = {}   # side -> barrages fired this turn
 var artillery_cap: Dictionary = {}   # side -> allowed barrages this turn
 var air_available: Dictionary = {}   # side -> scenario air strikes
-var air_used: Dictionary = {}        # side -> air strikes used this turn
+var air_used: Dictionary = {}        # side -> full air strikes used this turn
+var air_breakdown_used: Dictionary = {}  # side -> breakdown halves used this turn
 var air_targets_used: Dictionary = {}  # target hex -> true in the current air scope
+var air_committed: Dictionary = {}     # target hex -> {left, breakdown, side}
 var air_used_key: String = ""          # turn/side/phase the flags belong to
 
 
@@ -30,7 +32,9 @@ func snapshot() -> Dictionary:
 		"artillery_cap": artillery_cap.duplicate(),
 		"air_available": air_available.duplicate(),
 		"air_used": air_used.duplicate(),
+		"air_breakdown_used": air_breakdown_used.duplicate(),
 		"air_targets_used": air_targets_used.duplicate(),
+		"air_committed": air_committed.duplicate(true),
 		"air_used_key": air_used_key,
 	}
 
@@ -45,7 +49,9 @@ func restore(snap: Dictionary) -> void:
 	artillery_cap = (snap.get("artillery_cap", {}) as Dictionary).duplicate()
 	air_available = (snap.get("air_available", {}) as Dictionary).duplicate()
 	air_used = (snap.get("air_used", {}) as Dictionary).duplicate()
+	air_breakdown_used = (snap.get("air_breakdown_used", {}) as Dictionary).duplicate()
 	air_targets_used = (snap.get("air_targets_used", {}) as Dictionary).duplicate()
+	air_committed = (snap.get("air_committed", {}) as Dictionary).duplicate(true)
 	air_used_key = str(snap.get("air_used_key", ""))
 
 
@@ -57,7 +63,9 @@ func reset_scenario(state) -> void:
 	artillery_cap.clear()
 	air_available.clear()
 	air_used.clear()
+	air_breakdown_used.clear()
 	air_targets_used.clear()
+	air_committed.clear()
 	air_used_key = ""
 	var air: Dictionary = state.scenario.get("airStrikes", {})
 	for side in state.profile.side_ids():
@@ -73,11 +81,13 @@ func begin_turn(state) -> void:
 	declarations.clear()
 	declared_air.clear()
 	air_targets_used.clear()
+	air_committed.clear()
 	air_used_key = ""
 	for side in state.profile.side_ids():
 		var s := str(side)
 		barrages_turn[s] = 0
 		air_used[s] = 0
+		air_breakdown_used[s] = 0
 		var roll := 0
 		if state.profile.artillery_cap_roll_needed(s, state.weather):
 			roll = state.roll_d6()
@@ -111,6 +121,7 @@ func _sync_air_scope(state) -> void:
 	if key != air_used_key:
 		air_used_key = key
 		air_targets_used.clear()
+		air_committed.clear()
 
 
 func artillery_cap_for(side: String) -> int:
@@ -122,6 +133,64 @@ func air_remaining(state, side: String) -> int:
 	var limit := int(state.profile.air_strike_limit(side, state.weather))
 	var cap := mini(available, limit)
 	return maxi(0, cap - int(air_used.get(side, 0)))
+
+
+## 1.9b breakdowns: a work declares how many breakdown halves it may create per
+## turn (AFB: 6 German / 4 Soviet).  Base 0 = the work has no breakdowns.
+func air_breakdown_limit(state, side: String) -> int:
+	var p = state.profile
+	if p == null or not p.has_method("air_breakdown_limit"):
+		return 0
+	return int(p.air_breakdown_limit(side))
+
+
+func air_breakdown_remaining(state, side: String) -> int:
+	return maxi(0, air_breakdown_limit(state, side) - int(air_breakdown_used.get(side, 0)))
+
+
+## A regular Air Strike is worth two halves, a breakdown one half (1.9b).
+## `air_used` already counts every strike including breakdowns, so a breakdown
+## refunds the half it did not spend.
+func air_halves_left(state, side: String) -> int:
+	var available := int(air_available.get(side, 0))
+	var limit := int(state.profile.air_strike_limit(side, state.weather))
+	var cap := mini(available, limit)
+	return maxi(0, 2 * cap - 2 * int(air_used.get(side, 0)) \
+		+ int(air_breakdown_used.get(side, 0)))
+
+
+func air_committed_left(hx: String) -> int:
+	var e = air_committed.get(hx, {})
+	return int((e as Dictionary).get("left", 0)) if e is Dictionary else 0
+
+
+func air_committed_breakdown(hx: String) -> bool:
+	var e = air_committed.get(hx, {})
+	return bool((e as Dictionary).get("breakdown", false)) if e is Dictionary else false
+
+
+func air_pending_hexes() -> Array:
+	var out: Array = []
+	for hx in air_committed:
+		if int((air_committed[hx] as Dictionary).get("left", 0)) > 0:
+			out.append(str(hx))
+	out.sort()
+	return out
+
+
+## Halves already reserved by strikes that were named but not yet resolved.
+func _air_pending_cost() -> int:
+	var cost := 0
+	for hx in air_committed:
+		var e: Dictionary = air_committed[hx]
+		if int(e.get("left", 0)) <= 0:
+			continue
+		cost += 1 if bool(e.get("breakdown", false)) else 2 * int(e.get("left", 0))
+	return cost
+
+
+func air_pending_cost() -> int:
+	return _air_pending_cost()
 
 
 func barrage_targets(state, uid: String) -> Array:
@@ -239,39 +308,90 @@ func resolve_barrage(state, uid: String, target_hx: String) -> Dictionary:
 	return out
 
 
+## 1.9: a hex can take any number of Air Strikes, but every one of them has to be
+## named before the first is resolved, so a hex that already has strikes committed
+## is not offered again; the board keeps asking to resolve what is still pending.
 func air_targets(state, side: String) -> Array:
 	var out: Array = []
 	_sync_air_scope(state)
-	if state.profile == null or air_remaining(state, side) <= 0:
+	if state.profile == null:
+		return out
+	# 1.9：点名后未结算的空袭已经占住额度，额度不够就不该再点名。
+	if air_halves_left(state, side) - _air_pending_cost() <= 0:
 		return out
 	if not state.profile.air_strike_phases(side).has(state.phase_key()):
 		return out
 	for hx in state.hexes:
 		var target := str(hx)
-		if air_targets_used.has(target):
+		if air_targets_used.has(target) or air_committed.has(target):
 			continue
-		if state.profile.barrage_declaration_required() \
-				and state.profile.barrage_phases(side).has(state.phase_key()) \
-				and int(counts.get(target, 0)) > 0 and declared_air.get(target, "") != side:
-			continue
-		if state.enemy_units_at(target, side).is_empty():
-			continue
-		if _immune_entry(state, target):
-			continue
-		if not state.profile.air_strike_allowed(side, target):
-			continue
-		if state.profile.air_strike_requires_spotter(side) \
-				and not _friendly_within(state, target, side,
-					state.profile.air_strike_spotter_radius(side)):
-			continue
-		out.append(target)
+		if _air_target_ok(state, side, target):
+			out.append(target)
 	return out
 
 
-func resolve_air_strike(state, side: String, target_hx: String) -> Dictionary:
-	if not air_targets(state, side).has(target_hx):
+func _air_target_ok(state, side: String, target: String) -> bool:
+	if state.profile == null or not state.hexes.has(target):
+		return false
+	if not state.profile.air_strike_phases(side).has(state.phase_key()):
+		return false
+	if state.profile.barrage_declaration_required() \
+			and state.profile.barrage_phases(side).has(state.phase_key()) \
+			and int(counts.get(target, 0)) > 0 and declared_air.get(target, "") != side:
+		return false
+	if state.enemy_units_at(target, side).is_empty():
+		return false
+	if _immune_entry(state, target):
+		return false
+	if not state.profile.air_strike_allowed(side, target):
+		return false
+	if state.profile.air_strike_requires_spotter(side) \
+			and not _friendly_within(state, target, side,
+				state.profile.air_strike_spotter_radius(side)):
+		return false
+	return true
+
+
+## 1.9 declaration.  A batch of regular strikes on one hex, or a single breakdown
+## strike (1.9b: breakdowns may not share a hex with any other Air Strike).
+func declare_air_strike(state, side: String, target_hx: String, count: int,
+		as_breakdown: bool = false) -> Dictionary:
+	_sync_air_scope(state)
+	if air_committed.has(target_hx) or air_targets_used.has(target_hx):
+		return {"ok": false, "reason": "该格本阶段已经点名过空袭"}
+	if count < 1:
+		return {"ok": false, "reason": "至少要投入 1 枚"}
+	if as_breakdown and count != 1:
+		return {"ok": false, "reason": "拆分子只能单独使用（1.9b）"}
+	if not _air_target_ok(state, side, target_hx):
 		return {"ok": false, "reason": "目标无效"}
+	var cost := 1 if as_breakdown else 2 * count
+	if as_breakdown and air_breakdown_remaining(state, side) <= 0:
+		return {"ok": false, "reason": "本回合拆分子已用完"}
+	if air_halves_left(state, side) - _air_pending_cost() < cost:
+		return {"ok": false, "reason": "本回合空袭不足"}
+	air_committed[target_hx] = {"left": count, "breakdown": as_breakdown, "side": side}
+	return {"ok": true, "left": count, "breakdown": as_breakdown}
+
+
+func resolve_air_strike(state, side: String, target_hx: String) -> Dictionary:
+	_sync_air_scope(state)
+	var entry = air_committed.get(target_hx, {})
+	var committed := entry is Dictionary and not (entry as Dictionary).is_empty()
+	if committed:
+		if str((entry as Dictionary).get("side", side)) != side:
+			return {"ok": false, "reason": "该格空袭属于另一方"}
+		if int((entry as Dictionary).get("left", 0)) <= 0:
+			return {"ok": false, "reason": "该格空袭已结算完毕"}
+	elif not _air_target_ok(state, side, target_hx):
+		return {"ok": false, "reason": "目标无效"}
+	var as_breakdown := bool((entry as Dictionary).get("breakdown", false)) if committed else false
+	var cost := 1 if as_breakdown else 2
+	if air_halves_left(state, side) < cost:
+		return {"ok": false, "reason": "本回合空袭不足"}
 	var rating := int(state.profile.air_strike_rating(side))
+	if as_breakdown:
+		rating = int(state.profile.air_strike_breakdown_rating(side))
 	var roll: int = state.roll_d6()
 	var mod := int(state.terrain_barrage_mod(target_hx))
 	if state.profile != null and state.profile.has_method("air_strike_barrage_mod"):
@@ -295,7 +415,16 @@ func resolve_air_strike(state, side: String, target_hx: String) -> Dictionary:
 		if sr.has("pending"):
 			step_choice = sr["pending"]
 	air_used[side] = int(air_used.get(side, 0)) + 1
-	air_targets_used[target_hx] = true
+	if as_breakdown:
+		air_breakdown_used[side] = int(air_breakdown_used.get(side, 0)) + 1
+	var left := int((entry as Dictionary).get("left", 0)) if committed else 1
+	left -= 1
+	if left > 0 and committed:
+		(entry as Dictionary)["left"] = left
+		air_committed[target_hx] = entry
+	else:
+		air_committed.erase(target_hx)
+		air_targets_used[target_hx] = true
 	state.log_event("空袭 %s：骰 %d+%d=%d → %s%s" % [
 		target_hx, roll, mod, modified,
 		("DG" if dg else "无效果"), (" + 减损" if step else "")])

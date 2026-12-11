@@ -175,6 +175,123 @@ func _run() -> void:
 	check("dead unit returns at full strength", gr.is_alive(dead_id), true)
 	check("returning unit is not reduced", bool(gr.unit_state[dead_id].get("step_loss", true)), false)
 
+	# --- 1.9 Air Strikes: name the whole batch before the first roll ----------
+	var ga = GameState.new()
+	ga.load_work(WORK_ID, "5.0", 2024)
+	ga.setup_active = false
+	ga.active_side = "axis"
+	# 1.9 的空袭额度在自己的增援阶段掷骰，所以先走一遍增援阶段再进移动。
+	ga.phase = GameState.Phase.REINFORCEMENT
+	ga.begin_phase()
+	ga.phase = GameState.Phase.MOVEMENT
+	ga.begin_phase()
+	check("air limit is not pinned at zero",
+		int(ga.profile.air_strike_limit("axis", ga.weather)) > 0, true)
+	check("turn 1 gives the Germans air", ga.air_remaining("axis") > 0, true)
+	check("breakdown rating is the printed 2",
+		int(ga.profile.air_strike_breakdown_rating("axis")), 2)
+	check("breakdown cap is the printed 6",
+		int(ga.profile.air_breakdown_limit("axis")), 6)
+	var air_tg: Array = ga.air_targets("axis")
+	check("air targets exist", air_tg.size() > 0, true)
+	if not air_tg.is_empty():
+		var air_hex := str(air_tg[0])
+		var used_before := int(ga.barrage.air_used.get("axis", 0))
+		var decl: Dictionary = ga.declare_air_strike("axis", air_hex, 2)
+		check("two strikes can be named on one hex", bool(decl.get("ok", false)), true)
+		check("both strikes are held for the hex", ga.air_committed_left(air_hex), 2)
+		check("a named hex is no longer offered again", ga.air_targets("axis").has(air_hex), false)
+		check("naming twice is refused",
+			bool(ga.declare_air_strike("axis", air_hex, 1).get("ok", true)), false)
+		var first: Dictionary = ga.resolve_air_strike("axis", air_hex)
+		check("first named strike resolves", bool(first.get("ok", false)), true)
+		check("one strike still pending after the first", ga.air_committed_left(air_hex), 1)
+		var second: Dictionary = ga.resolve_air_strike("axis", air_hex)
+		check("second named strike resolves or the hex is empty",
+			bool(second.get("ok", false)) or str(second.get("reason", "")) == "目标无效", true)
+		check("batch is closed out", ga.air_committed_left(air_hex), 0)
+		check("both strikes came out of the allowance",
+			int(ga.barrage.air_used.get("axis", 0)) - used_before, 2)
+		check("the hex is spent for this phase", ga.air_targets("axis").has(air_hex), false)
+
+	# 1.9b: a breakdown is a single half, has its own rating, and never shares a hex.
+	var gb = GameState.new()
+	gb.load_work(WORK_ID, "5.0", 3031)
+	gb.setup_active = false
+	gb.active_side = "axis"
+	gb.phase = GameState.Phase.REINFORCEMENT
+	gb.begin_phase()
+	gb.phase = GameState.Phase.MOVEMENT
+	gb.begin_phase()
+	var bd_tg: Array = gb.air_targets("axis")
+	if not bd_tg.is_empty():
+		var bd_hex := str(bd_tg[0])
+		var halves_before := gb.air_halves_remaining("axis")
+		var bd_decl: Dictionary = gb.declare_air_strike("axis", bd_hex, 1, true)
+		check("a breakdown can be named alone", bool(bd_decl.get("ok", false)), true)
+		check("the breakdown is flagged on the hex", gb.air_committed_breakdown(bd_hex), true)
+		check("naming two breakdowns at once is refused",
+			bool(gb.declare_air_strike("axis", bd_hex, 2, true).get("ok", true)), false)
+		var bd_res: Dictionary = gb.resolve_air_strike("axis", bd_hex)
+		check("breakdown strike resolves", bool(bd_res.get("ok", false)), true)
+		check("breakdown rating is the printed 2", int(bd_res.get("rating", 0)), 2)
+		check("one breakdown was spent", gb.air_breakdown_remaining("axis"), 5)
+		check("a breakdown costs one half", gb.air_halves_remaining("axis"), halves_before - 1)
+
+	# --- 1.11 Replacements: the owner picks where and how ---------------------
+	var gp = GameState.new()
+	gp.load_work(WORK_ID, "5.0", 909)
+	gp.turn = 2
+	gp.profile.on_turn_begin(gp)
+	gp.profile.begin_replacements(gp, "axis")
+	gp.eliminate_unit("C071")
+	check("T2 German replacement is waiting", gp.profile.replacement_left(gp, "axis"), 1)
+	check("the player is asked before anything is placed",
+		gp.profile.replacement_need_choice(gp, "axis"), true)
+	var opts: Dictionary = gp.profile.replacement_choices(gp, "axis")
+	check("the dead pile offers a draw", (opts.get("dead", []) as Array).size(), 1)
+	check("legal landing hexes are offered", (opts.get("hexes", []) as Array).size() > 0, true)
+	check("an illegal hex is refused",
+		bool(gp.profile.replacement_draw(gp, "axis", "A.99.99").get("ok", true)), false)
+	var land := str((opts.get("hexes", []) as Array)[0])
+	var draw: Dictionary = gp.profile.replacement_draw(gp, "axis", land)
+	check("drawing the cup lands on the chosen hex", bool(draw.get("ok", false)), true)
+	check("the drawn unit is back at full strength",
+		(gp.is_alive("C071") and not bool(gp.unit_state["C071"].get("step_loss", true))), true)
+	check("the hex chosen by the player is the landing hex",
+		str(gp.unit_state["C071"].get("hex", "")), land)
+	check("the allowance is used up", gp.profile.replacement_left(gp, "axis"), 0)
+	check("no more prompts once the allowance is empty",
+		gp.profile.replacement_need_choice(gp, "axis"), false)
+
+	# A Reduced unit on the map can be flipped instead; it needs supply only.
+	var gf = GameState.new()
+	gf.load_work(WORK_ID, "5.0", 611)
+	gf.turn = 3
+	gf.profile.on_turn_begin(gf)
+	gf.profile.begin_replacements(gf, "axis")
+	var supply_axis: Dictionary = gf.supply_map("axis")
+	var flip_id := ""
+	for uid in gf.unit_state:
+		if not gf.is_alive(str(uid)) or gf.unit_side(str(uid)) != "axis":
+			continue
+		if gf.unit_steps(str(uid)) < 2:
+			continue
+		var hx := str(gf.unit_state[uid].get("hex", ""))
+		if hx != "" and supply_axis.has(hx):
+			flip_id = str(uid)
+			break
+	if flip_id == "":
+		check("a reduced unit can be found for the flip test", false, true)
+	else:
+		gf.unit_state[flip_id]["step_loss"] = true
+		check("a reduced unit is offered for the flip",
+			(gf.profile.replacement_choices(gf, "axis").get("reduced", []) as Array).size() > 0, true)
+		var flip: Dictionary = gf.profile.replacement_flip(gf, "axis", flip_id)
+		check("flipping a reduced unit works", bool(flip.get("ok", false)), true)
+		check("the flipped unit is back at full strength",
+			bool(gf.unit_state[flip_id].get("step_loss", true)), false)
+
 	# --- 2.1 Hitler Withdrawal ------------------------------------------------
 	var gh = GameState.new()
 	gh.load_work("autumn-for-barbarossa", "5.0")

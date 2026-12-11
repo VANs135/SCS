@@ -405,6 +405,17 @@ func air_strike_limit(_side: String, _weather: String) -> int:
 	return 0
 
 
+## SCS 1.8 has no Air Strike Breakdowns (AFB 1.9b does).  Works that split air
+## strikes answer with the printed breakdown rating and the per-turn split cap;
+## 0 means "this work has no breakdown counters".
+func air_strike_breakdown_rating(_side: String) -> int:
+	return 0
+
+
+func air_breakdown_limit(_side: String) -> int:
+	return 0
+
+
 ## SCS 1.8 has no barrage table. A work with barrage rules must override this;
 ## the neutral result deliberately does nothing instead of borrowing Ros-1.6.
 func barrage_result(_unit_def: Dictionary, rating: int, roll: int, mod: int) -> Dictionary:

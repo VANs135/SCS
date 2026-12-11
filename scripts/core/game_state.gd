@@ -4748,6 +4748,41 @@ func air_remaining(side: String) -> int:
 	return barrage.air_remaining(self, side) if barrage != null else 0
 
 
+## 1.9: name every Air Strike that will hit this hex before resolving the first.
+func declare_air_strike(side: String, target_hx: String, count: int,
+		as_breakdown: bool = false) -> Dictionary:
+	if barrage == null:
+		return {"ok": false, "reason": "无空袭系统"}
+	return barrage.declare_air_strike(self, side, target_hx, count, as_breakdown)
+
+
+func air_committed_left(hx: String) -> int:
+	return barrage.air_committed_left(hx) if barrage != null else 0
+
+
+func air_committed_breakdown(hx: String) -> bool:
+	return barrage.air_committed_breakdown(hx) if barrage != null else false
+
+
+func air_pending_hexes() -> Array:
+	return barrage.air_pending_hexes() if barrage != null else []
+
+
+## 1.9b: how many breakdown halves this side may still create this turn.
+func air_breakdown_remaining(side: String) -> int:
+	return barrage.air_breakdown_remaining(self, side) if barrage != null else 0
+
+
+## Halves still unspent this turn (a full strike = 2, a breakdown = 1).
+func air_halves_remaining(side: String) -> int:
+	return barrage.air_halves_left(self, side) if barrage != null else 0
+
+
+## Halves already reserved by strikes that were named but not yet resolved.
+func air_halves_pending() -> int:
+	return barrage.air_pending_cost() if barrage != null else 0
+
+
 func artillery_cap_for(side: String) -> int:
 	return barrage.artillery_cap_for(side) if barrage != null else 0
 

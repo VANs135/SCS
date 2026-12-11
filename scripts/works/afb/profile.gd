@@ -275,6 +275,9 @@ func on_scenario_start(state) -> void:
 	_initialized = true
 	_dead_supply.clear()
 	_hitler_done = false
+	_repl_turn = -1
+	_repl_left.clear()
+	_repl_fresh.clear()
 
 
 func on_turn_begin(state) -> void:
@@ -415,7 +418,9 @@ func on_phase_begin(state, side: String, phase_id: String) -> void:
 		return
 	if side == "axis":
 		apply_hitler_if_due(state)
-	apply_replacements(state, side)
+	# 1.11: prepare the allowance and let the owning player choose how to spend
+	# it.  AI turns go through apply_replacements (see the shell).
+	begin_replacements(state, side)
 
 
 ## 1.11: each Replacement returns a unit from the Dead Pile at full strength, or
@@ -424,45 +429,162 @@ func on_phase_begin(state, side: String, phase_id: String) -> void:
 ## Supply and outside an EZOC; a Reduced unit flipped on the map only needs supply
 ## (an EZOC is allowed there).  Draws are random by rule, and Replacements that can
 ## be used must be used.
+## The human flow asks this profile for the legal choices and applies the one the
+## player picked; `apply_replacements` keeps the automatic path for AI turns.
+var _repl_left: Dictionary = {}    # side -> replacements still to place this turn
+var _repl_fresh: Dictionary = {}   # uid -> true for units just returned this turn
+var _repl_turn := -1
+
+
+func _reset_replacements(state) -> void:
+	_repl_left.clear()
+	_repl_fresh.clear()
+	_repl_turn = int(state.turn)
+
+
+func begin_replacements(state, side: String) -> void:
+	if _repl_turn != int(state.turn):
+		_reset_replacements(state)
+	if not _repl_left.has(side):
+		_repl_left[side] = replacements_for_turn(side)
+
+
+func replacement_left(state, side: String) -> int:
+	if _repl_turn != int(state.turn):
+		begin_replacements(state, side)
+	return int(_repl_left.get(side, 0))
+
+
+func replacement_choices(state, side: String) -> Dictionary:
+	var dead: Array = []
+	for rec in _dead_cup(state, side):
+		var uid := str(rec.get("id", ""))
+		dead.append({"id": uid, "name": state.unit_name(uid)})
+	var reduced: Array = []
+	for uid in _reduced_in_supply(state, side):
+		reduced.append({"id": uid, "name": state.unit_name(uid),
+			"hex": str(state.unit_state[uid].get("hex", ""))})
+	return {
+		"left": replacement_left(state, side),
+		"dead": dead,
+		"reduced": reduced,
+		"hexes": replacement_hexes(state, side),
+	}
+
+
+## True while the player still has a legal Replacement to place, so the shell
+## knows to open the choice window instead of quietly skipping 1.11.
+func replacement_need_choice(state, side: String) -> bool:
+	if replacement_left(state, side) <= 0:
+		return false
+	if not _dead_cup(state, side).is_empty():
+		return not replacement_hexes(state, side).is_empty()
+	return not _reduced_in_supply(state, side).is_empty()
+
+
+## Legal landing hexes: holds/neighbours a friendly unit that was not just
+## returned, is in Trace Supply, is outside an EZOC and has stacking room.
+func replacement_hexes(state, side: String) -> Array:
+	var supply: Dictionary = state.supply_map(side)
+	var anchors: Array = []
+	for uid in state.unit_state:
+		if not state.is_alive(str(uid)):
+			continue
+		if state.unit_side(str(uid)) != side:
+			continue
+		if _repl_fresh.has(str(uid)):
+			continue
+		var hx := str(state.unit_state[uid].get("hex", ""))
+		if hx != "" and not anchors.has(hx):
+			anchors.append(hx)
+	var pool: Array = []
+	for hx in anchors:
+		_add_replacement_hex(state, side, supply, hx, pool)
+		for nb in HexGridScript.neighbors(hx):
+			_add_replacement_hex(state, side, supply, nb, pool)
+	pool.sort()
+	return pool
+
+
+func _add_replacement_hex(state, side: String, supply: Dictionary, hx: String,
+		pool: Array) -> void:
+	if not state.hexes.has(hx) or pool.has(hx):
+		return
+	if not supply.has(hx) or state.is_enemy_zoc(hx, side):
+		return
+	if state.stack_count(hx, side) >= state._stack_limit_at(hx, side):
+		return
+	pool.append(hx)
+
+
+## Draw one unit from the Dead Pile at random and put it on the chosen hex.
+func replacement_draw(state, side: String, hx: String) -> Dictionary:
+	if replacement_left(state, side) <= 0:
+		return {"ok": false, "reason": "本回合没有剩余的补充兵"}
+	if not replacement_hexes(state, side).has(hx):
+		return {"ok": false, "reason": "1.11：该格不在补给、在 EZOC 或没有友军可依托"}
+	var dead := _dead_cup(state, side)
+	if dead.is_empty():
+		return {"ok": false, "reason": "死杯里没有可返回的单位"}
+	var pick: Dictionary = dead[state.rng.randi_range(0, dead.size() - 1)]
+	var uid := str(pick.get("id", ""))
+	state.push_undo("补充兵")
+	state._place_unit(uid, hx, false)
+	_repl_fresh[uid] = true
+	_repl_left[side] = int(_repl_left.get(side, 1)) - 1
+	state.log_event("补充兵：%s 从死杯回到 %s（1.11）" % [state.unit_name(uid), hx])
+	state.invalidate_zoc()
+	return {"ok": true, "unit": uid, "hex": hx, "left": int(_repl_left.get(side, 0))}
+
+
+## Flip one Reduced unit on the map back to full strength; it must trace supply
+## but may sit in an EZOC (1.11).
+func replacement_flip(state, side: String, uid: String) -> Dictionary:
+	if replacement_left(state, side) <= 0:
+		return {"ok": false, "reason": "本回合没有剩余的补充兵"}
+	if not _reduced_in_supply(state, side).has(uid):
+		return {"ok": false, "reason": "1.11：该单位不在补给或没有减损"}
+	state.push_undo("补充兵")
+	state.unit_state[uid]["step_loss"] = false
+	_repl_fresh[uid] = true
+	_repl_left[side] = int(_repl_left.get(side, 1)) - 1
+	state.log_event("补充兵：%s 在 %s 补满（1.11）" % [
+		state.unit_name(uid), str(state.unit_state[uid].get("hex", ""))])
+	state.invalidate_zoc()
+	return {"ok": true, "unit": uid, "left": int(_repl_left.get(side, 0))}
+
+
+## Automatic path (AI side, or a headless game): random cup draw, else a random
+## Reduced unit.  Same legality checks as the player flow.
 func apply_replacements(state, side: String) -> Dictionary:
-	var count := replacements_for_turn(side)
-	if count <= 0:
-		return {"ok": true, "used": 0, "left": 0}
+	begin_replacements(state, side)
 	var used := 0
 	var placed: Array = []
 	var flipped: Array = []
-	var fresh: Dictionary = {}
-	var left := count
-	while left > 0:
+	while replacement_left(state, side) > 0:
 		var dead := _dead_cup(state, side)
 		if not dead.is_empty():
-			var pick: Dictionary = dead[state.rng.randi_range(0, dead.size() - 1)]
-			var hx := _replacement_hex(state, side, fresh)
-			if hx == "":
+			var pool := replacement_hexes(state, side)
+			if pool.is_empty():
 				break
-			state.push_undo("补充兵")
-			var uid := str(pick.get("id", ""))
-			state._place_unit(uid, hx, false)
-			fresh[uid] = true
-			placed.append(uid)
-			state.log_event("补充兵：%s 从死杯回到 %s（1.11）" % [state.unit_name(uid), hx])
+			var hx := str(pool[state.rng.randi_range(0, pool.size() - 1)])
+			var r := replacement_draw(state, side, hx)
+			if not bool(r.get("ok", false)):
+				break
+			placed.append(str(r.get("unit", "")))
 			used += 1
-			left -= 1
 			continue
 		var reduced := _reduced_in_supply(state, side)
 		if reduced.is_empty():
 			break
-		var pick2: String = reduced[state.rng.randi_range(0, reduced.size() - 1)]
-		state.push_undo("补充兵")
-		state.unit_state[pick2]["step_loss"] = false
-		state.log_event("补充兵：%s 在 %s 补满（1.11）" % [
-			state.unit_name(pick2), state.unit_state[pick2].get("hex", "")])
-		flipped.append(pick2)
+		var pick: String = reduced[state.rng.randi_range(0, reduced.size() - 1)]
+		var r2 := replacement_flip(state, side, pick)
+		if not bool(r2.get("ok", false)):
+			break
+		flipped.append(pick)
 		used += 1
-		left -= 1
-	if used > 0:
-		state.invalidate_zoc()
-	return {"ok": true, "used": used, "left": left, "placed": placed, "flipped": flipped}
+	return {"ok": true, "used": used, "left": replacement_left(state, side),
+		"placed": placed, "flipped": flipped}
 
 
 func _dead_cup(state, side: String) -> Array:
@@ -496,42 +618,6 @@ func _reduced_in_supply(state, side: String) -> Array:
 			out.append(str(uid))
 	out.sort()
 	return out
-
-
-## Landing hex: holds or neighbours a friendly unit on the map, is in Trace Supply
-## and is not in an enemy ZOC.  Units already used for a Replacement this turn are
-## not offered again as the anchor.
-func _replacement_hex(state, side: String, fresh: Dictionary) -> String:
-	var supply: Dictionary = state.supply_map(side)
-	var anchors: Array = []
-	for uid in state.unit_state:
-		if not state.is_alive(str(uid)):
-			continue
-		if state.unit_side(str(uid)) != side:
-			continue
-		if fresh.has(str(uid)):
-			continue
-		var hx := str(state.unit_state[uid].get("hex", ""))
-		if hx != "" and not anchors.has(hx):
-			anchors.append(hx)
-	var pool: Array = []
-	for hx in anchors:
-		if not pool.has(hx) and state.stack_count(hx, side) < state._stack_limit_at(hx, side):
-			pool.append(hx)
-		for nb in HexGridScript.neighbors(hx):
-			if not state.hexes.has(nb):
-				continue
-			if pool.has(nb):
-				continue
-			if not supply.has(nb) or state.is_enemy_zoc(nb, side):
-				continue
-			if state.stack_count(nb, side) >= state._stack_limit_at(nb, side):
-				continue
-			pool.append(nb)
-	pool.sort()
-	if pool.is_empty():
-		return ""
-	return str(pool[state.rng.randi_range(0, pool.size() - 1)])
 
 
 # ---------------------------------------------------------------- Hitler withdrawal (2.1)
@@ -708,6 +794,25 @@ func hitler_trigger(side: String) -> Dictionary:
 
 func air_strike_max(_side: String) -> int:
 	return 12
+
+
+## The rolled allowance is the real cap: 1.9 lets a side roll one or two dice and
+## that total is everything it gets for the turn, so 12 is only a hard ceiling.
+func air_strike_limit(_side: String, _weather: String) -> int:
+	return air_strike_max(_side)
+
+
+## 1.9b: breakdown halves have their own printed rating (German 2 / Soviet 1).
+func air_strike_breakdown_rating(side: String) -> int:
+	var ratings: Dictionary = tables.air.get("ratings", {})
+	var row: Dictionary = ratings.get(side, {})
+	return int(row.get("breakdown", 0))
+
+
+## 1.9b: at most 6 German / 4 Soviet breakdowns per turn (Air Strike Table).
+func air_breakdown_limit(side: String) -> int:
+	var row: Dictionary = tables.air.get("breakdown_limit_per_turn", {})
+	return int(row.get(side, 0))
 
 
 func air_strike_rolls_per_turn() -> bool:
