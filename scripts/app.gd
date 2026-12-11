@@ -3973,6 +3973,9 @@ func _on_action(action: String) -> void:
 	if action.begins_with("engineer_"):
 		_start_engineer(action.substr("engineer_".length()))
 		return
+	if action == "garrison":
+		_make_garrison()
+		return
 	if action == "cancel":
 		_end_engineer_silent()
 		_end_mode()
@@ -4803,6 +4806,21 @@ func _cancel_assign() -> void:
 	board.choice_hexes.clear()
 	board.queue_redraw()
 	_refresh()
+
+
+# ---------------------------------------------------------------- 1.10 守备队
+## 把选中算子的一步换成同格一枚守备队；判定与落子都在作品层。
+func _make_garrison() -> void:
+	if state == null or selected_unit == "" or state.game_over:
+		return
+	if state.profile == null or not state.profile.has_method("create_garrison"):
+		return
+	var res: Dictionary = state.profile.create_garrison(state, selected_unit)
+	if not bool(res.get("ok", false)):
+		_toast(str(res.get("reason", "不能组建守备队")))
+		return
+	_refresh()
+	_toast("已组建守备队（%s）" % str(res.get("hex", "")))
 
 
 # ---------------------------------------------------------------- 1.15 工兵

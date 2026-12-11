@@ -140,6 +140,59 @@ func _run() -> void:
 	# --- Victory ------------------------------------------------------------
 	check("Soviet-controlled VP at start", int(gs.compute_vp().get("vp", -1)), 40)
 
+	# --- 1.10 Garrison units ------------------------------------------------
+	var gg = GameState.new()
+	gg.load_work("autumn-for-barbarossa", "5.0")
+	gg.phase = GameState.Phase.MOVEMENT
+	var gparent := "C071"
+	check("garrison pool starts with ten per side", gg.profile.garrison_ids(gg, "axis").size(), 10)
+	var gchk: Dictionary = gg.profile.can_create_garrison(gg, gparent)
+	check("a two-step unit may detach a step", bool(gchk.get("ok", false)), true)
+	var gres: Dictionary = gg.profile.create_garrison(gg, gparent)
+	check("garrison is created", bool(gres.get("ok", false)), true)
+	check("parent lost one step", bool(gg.unit_state[gparent].get("step_loss", false)), true)
+	var gid := str(gres.get("garrison", ""))
+	check("garrison sits in the parent hex",
+		str(gg.unit_state[gid].get("hex", "")), str(gg.unit_state[gparent].get("hex", "")))
+	check("garrison cannot attack", gg.profile.unit_may_attack(gg, gid), false)
+	check("garrison cannot move", gg.profile.move_block_reason(gg, gid, "A.8.2") != "", true)
+	gg.eliminate_unit(gid)
+	check("destroyed garrison leaves the cup", gg.eliminated.size(), 0)
+	check("destroyed garrison is reusable",
+		gg.profile.available_garrison_id(gg, "axis"), gid)
+	check("garrison phase gate", bool(gg.profile.can_create_garrison(gg, gparent).get("ok", true)),
+		true)
+
+	# --- 1.11 Replacements ---------------------------------------------------
+	var gr = GameState.new()
+	gr.load_work("autumn-for-barbarossa", "5.0")
+	gr.turn = 2
+	gr.profile.on_turn_begin(gr)
+	var dead_id := "C071"
+	gr.eliminate_unit(dead_id)
+	var rres: Dictionary = gr.profile.apply_replacements(gr, "axis")
+	check("T2 German replacement is used", int(rres.get("used", 0)), 1)
+	check("dead unit returns at full strength", gr.is_alive(dead_id), true)
+	check("returning unit is not reduced", bool(gr.unit_state[dead_id].get("step_loss", true)), false)
+
+	# --- 2.1 Hitler Withdrawal ------------------------------------------------
+	var gh = GameState.new()
+	gh.load_work("autumn-for-barbarossa", "5.0")
+	gh.turn = 8
+	gh.profile.on_turn_begin(gh)
+	var hres: Dictionary = gh.profile.apply_hitler_if_due(gh)
+	check("withdrawal fires automatically on turn 8", bool(hres.get("fired", false)), true)
+	check("all Exploit units are pulled off the map",
+		(hres.get("removed", []) as Array).size() > 0, true)
+	check("eight keepers come back", (hres.get("returned", []) as Array).size(), 8)
+	check("no second withdrawal", bool(gh.profile.apply_hitler_if_due(gh).get("fired", true)), false)
+	var keep_exploit := 0
+	for uid in gh.unit_state:
+		if gh.is_alive(str(uid)) and gh.unit_side(str(uid)) == "axis" \
+				and bool(gh.unit_def(str(uid)).get("exploit", false)):
+			keep_exploit += 1
+	check("only the eight keepers still exploit", keep_exploit, 8)
+
 	if fails == 0:
 		print("AFB WORK  PASS")
 	else:

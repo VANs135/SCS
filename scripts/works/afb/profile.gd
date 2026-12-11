@@ -11,12 +11,14 @@ extends WorkProfile
 const WORK_ID := "autumn-for-barbarossa"
 const RULES_SCRIPT = preload("res://scripts/works/afb/rules.gd")
 const TABLES_SCRIPT = preload("res://scripts/works/afb/tables.gd")
+const HexGridScript = preload("res://scripts/core/hexgrid.gd")
 
 var rules: AfbRules
 var tables: AfbTables
 var _state = null
 var _turn := 1
 var _dead_supply: Dictionary = {}
+var _hitler_done := false
 var _initialized := false
 
 
@@ -272,6 +274,7 @@ func on_scenario_start(state) -> void:
 	_turn = int(state.turn)
 	_initialized = true
 	_dead_supply.clear()
+	_hitler_done = false
 
 
 func on_turn_begin(state) -> void:
@@ -294,6 +297,355 @@ func on_unit_path_entered(state, _uid: String, path: Array) -> void:
 func on_player_turn_end(state, side: String) -> void:
 	# AFB has no cleanup phase; DG Removal is the last box of each player turn.
 	state.clear_dg(side)
+
+
+func on_unit_eliminated(state, uid: String) -> void:
+	# 1.10: destroyed Garrison units are again available for detachment, so they
+	# must not stay in the Rebuild Cup (which 1.10 also bars them from using).
+	var def: Dictionary = state.unit_def(uid)
+	if str(def.get("type", "")) != "garrison":
+		return
+	for i in range(state.eliminated.size() - 1, -1, -1):
+		if str((state.eliminated[i] as Dictionary).get("id", "")) == uid:
+			state.eliminated.remove_at(i)
+	state.log_event("%s 被消灭，回到守备队可用池（1.10）" % state.unit_name(uid))
+
+
+# ---------------------------------------------------------------- garrison (1.10)
+func garrison_limit() -> int:
+	var g = scenario.get("garrison", {})
+	return int((g as Dictionary).get("per_side", 10)) if g is Dictionary else 10
+
+
+func garrison_ids(state, side: String) -> Array:
+	var out: Array = []
+	for uid in state.unit_defs:
+		var def: Dictionary = state.unit_defs[uid]
+		if str(def.get("side", "")) != side:
+			continue
+		if str(def.get("type", "")) != "garrison":
+			continue
+		out.append(str(uid))
+	out.sort()
+	return out
+
+
+## A Garrison counter is available when it is not currently on the map. Destroyed
+## Garrisons are pulled back out of the cup by on_unit_eliminated, so they count as
+## available again.
+func available_garrison_id(state, side: String) -> String:
+	for gid in garrison_ids(state, side):
+		if not state.is_alive(gid):
+			return str(gid)
+	return ""
+
+
+func garrisons_in_play(state, side: String) -> int:
+	var n := 0
+	for gid in garrison_ids(state, side):
+		if state.is_alive(gid):
+			n += 1
+	return n
+
+
+func can_create_garrison(state, uid: String) -> Dictionary:
+	if state == null or not state.unit_state.has(uid):
+		return {"ok": false, "reason": "没有选中单位"}
+	if state.phase != GameState.Phase.MOVEMENT:
+		return {"ok": false, "reason": "1.10：只能在移动阶段组建守备队"}
+	var side: String = state.unit_side(uid)
+	if side != state.active_side:
+		return {"ok": false, "reason": "不是当前行动方的单位"}
+	var def: Dictionary = state.unit_def(uid)
+	if str(def.get("type", "")) == "garrison":
+		return {"ok": false, "reason": "守备队不能再拆出守备队"}
+	var hx := str(state.unit_state[uid].get("hex", ""))
+	if hx == "":
+		return {"ok": false, "reason": "单位不在图上"}
+	if garrisons_in_play(state, side) >= garrison_limit():
+		return {"ok": false, "reason": "1.10：本方 10 枚守备队已全部在场"}
+	var gid := available_garrison_id(state, side)
+	if gid == "":
+		return {"ok": false, "reason": "1.10：本方已无可用守备队算子"}
+	if state.stack_count(hx, side) >= state._stack_limit_at(hx, side):
+		return {"ok": false, "reason": "该格已达堆叠上限，放不下守备队"}
+	return {"ok": true, "garrison": gid, "hex": hx}
+
+
+## Spend one step of the selected unit and put a 2-step 0-2-0 Garrison in its hex.
+## The parent may keep moving afterwards; DG/OOS markings carry over (1.10).
+func create_garrison(state, uid: String) -> Dictionary:
+	var chk := can_create_garrison(state, uid)
+	if not bool(chk.get("ok", false)):
+		return chk
+	state.push_undo("组建守备队")
+	var gid := str(chk["garrison"])
+	var hx := str(chk["hex"])
+	var dg := bool(state.unit_state.get(uid, {}).get("dg", false))
+	var oos := bool(state.unit_state.get(uid, {}).get("oos", false))
+	state._place_unit(gid, hx, false)
+	state.unit_state[gid]["dg"] = dg
+	state.unit_state[gid]["oos"] = oos
+	state._step_loss_unit(uid)
+	state.log_event("%s 在 %s 拆出一步，组建 %s（1.10）" % [
+		state.unit_name(uid), hx, state.unit_name(gid)])
+	return {"ok": true, "garrison": gid, "hex": hx}
+
+
+func unit_may_attack(state, uid: String) -> bool:
+	if str(state.unit_def(uid).get("type", "")) == "garrison":
+		return false
+	return true
+
+
+func move_block_reason(state, uid: String, _hx: String) -> String:
+	if str(state.unit_def(uid).get("type", "")) == "garrison":
+		return "1.10：守备队不可移动"
+	return ""
+
+
+func is_reconstructable(unit_def: Dictionary) -> bool:
+	# 1.10: Garrison units cannot be rebuilt with Replacements.
+	return str(unit_def.get("type", "")) != "garrison"
+
+
+# ---------------------------------------------------------------- replacements (1.11)
+func on_phase_begin(state, side: String, phase_id: String) -> void:
+	if phase_id != "reinforcement":
+		return
+	if side == "axis":
+		apply_hitler_if_due(state)
+	apply_replacements(state, side)
+
+
+## 1.11: each Replacement returns a unit from the Dead Pile at full strength, or
+## flips a Reduced unit on the map back to full.  Returning units must land in a
+## hex holding or adjacent to a friendly unit that was not just replaced, in Trace
+## Supply and outside an EZOC; a Reduced unit flipped on the map only needs supply
+## (an EZOC is allowed there).  Draws are random by rule, and Replacements that can
+## be used must be used.
+func apply_replacements(state, side: String) -> Dictionary:
+	var count := replacements_for_turn(side)
+	if count <= 0:
+		return {"ok": true, "used": 0, "left": 0}
+	var used := 0
+	var placed: Array = []
+	var flipped: Array = []
+	var fresh: Dictionary = {}
+	var left := count
+	while left > 0:
+		var dead := _dead_cup(state, side)
+		if not dead.is_empty():
+			var pick: Dictionary = dead[state.rng.randi_range(0, dead.size() - 1)]
+			var hx := _replacement_hex(state, side, fresh)
+			if hx == "":
+				break
+			state.push_undo("补充兵")
+			var uid := str(pick.get("id", ""))
+			state._place_unit(uid, hx, false)
+			fresh[uid] = true
+			placed.append(uid)
+			state.log_event("补充兵：%s 从死杯回到 %s（1.11）" % [state.unit_name(uid), hx])
+			used += 1
+			left -= 1
+			continue
+		var reduced := _reduced_in_supply(state, side)
+		if reduced.is_empty():
+			break
+		var pick2: String = reduced[state.rng.randi_range(0, reduced.size() - 1)]
+		state.push_undo("补充兵")
+		state.unit_state[pick2]["step_loss"] = false
+		state.log_event("补充兵：%s 在 %s 补满（1.11）" % [
+			state.unit_name(pick2), state.unit_state[pick2].get("hex", "")])
+		flipped.append(pick2)
+		used += 1
+		left -= 1
+	if used > 0:
+		state.invalidate_zoc()
+	return {"ok": true, "used": used, "left": left, "placed": placed, "flipped": flipped}
+
+
+func _dead_cup(state, side: String) -> Array:
+	var out: Array = []
+	for rec in state.eliminated:
+		if str((rec as Dictionary).get("side", "")) != side:
+			continue
+		var uid := str(rec.get("id", ""))
+		if uid == "" or str(state.unit_def(uid).get("type", "")) == "garrison":
+			continue
+		if state.unit_state.has(uid) and state.is_alive(uid):
+			continue
+		out.append(rec)
+	return out
+
+
+func _reduced_in_supply(state, side: String) -> Array:
+	var supply: Dictionary = state.supply_map(side)
+	var out: Array = []
+	for uid in state.unit_state:
+		if not state.is_alive(str(uid)):
+			continue
+		if state.unit_side(str(uid)) != side:
+			continue
+		if str(state.unit_def(str(uid)).get("type", "")) == "garrison":
+			continue
+		if not bool(state.unit_state[uid].get("step_loss", false)):
+			continue
+		var hx := str(state.unit_state[uid].get("hex", ""))
+		if hx != "" and supply.has(hx):
+			out.append(str(uid))
+	out.sort()
+	return out
+
+
+## Landing hex: holds or neighbours a friendly unit on the map, is in Trace Supply
+## and is not in an enemy ZOC.  Units already used for a Replacement this turn are
+## not offered again as the anchor.
+func _replacement_hex(state, side: String, fresh: Dictionary) -> String:
+	var supply: Dictionary = state.supply_map(side)
+	var anchors: Array = []
+	for uid in state.unit_state:
+		if not state.is_alive(str(uid)):
+			continue
+		if state.unit_side(str(uid)) != side:
+			continue
+		if fresh.has(str(uid)):
+			continue
+		var hx := str(state.unit_state[uid].get("hex", ""))
+		if hx != "" and not anchors.has(hx):
+			anchors.append(hx)
+	var pool: Array = []
+	for hx in anchors:
+		if not pool.has(hx) and state.stack_count(hx, side) < state._stack_limit_at(hx, side):
+			pool.append(hx)
+		for nb in HexGridScript.neighbors(hx):
+			if not state.hexes.has(nb):
+				continue
+			if pool.has(nb):
+				continue
+			if not supply.has(nb) or state.is_enemy_zoc(nb, side):
+				continue
+			if state.stack_count(nb, side) >= state._stack_limit_at(nb, side):
+				continue
+			pool.append(nb)
+	pool.sort()
+	if pool.is_empty():
+		return ""
+	return str(pool[state.rng.randi_range(0, pool.size() - 1)])
+
+
+# ---------------------------------------------------------------- Hitler withdrawal (2.1)
+## 2.1 with errata 5-20/3: the roll belongs to the German Reinforcements phase,
+## starting on turn 6, and turn 8 is automatic.  When it fires, every Exploit
+## capable German unit leaves the map; eight keepers (2x 9-5-10, 3x 2-5-10,
+## 3x 3-5-10) come back at full strength onto hexes adjacent to a German unit
+## that is still on the map.  The landing hex may be in an EZOC and need not
+## trace supply.  Exploit units left in the Dead Cup stay there (2.1b).
+const HITLER_KEEPERS := [["9-5-10", 2], ["2-5-10", 3], ["3-5-10", 3]]
+
+
+func apply_hitler_if_due(state) -> Dictionary:
+	if _hitler_done:
+		return {"ok": true, "fired": false, "reason": "已发生过"}
+	var detail := hitler_trigger("axis")
+	if detail.is_empty():
+		return {"ok": true, "fired": false, "reason": "本回合不掷骰"}
+	var trigger := str(detail.get("trigger", ""))
+	var fires := false
+	if trigger.begins_with("自动"):
+		fires = true
+		state.log_event("希特勒撤编：第 %d 回合自动发生（2.1）" % state.turn)
+	else:
+		var need := _hitler_need(trigger)
+		var roll: int = state.roll_d6()
+		fires = need > 0 and roll <= need
+		state.log_event("希特勒撤编：掷 %d，需 ≤ %d → %s（2.1）" % [
+			roll, need, "发生" if fires else "不发生"])
+	if not fires:
+		return {"ok": true, "fired": false, "reason": trigger}
+	return apply_hitler_withdrawal(state)
+
+
+func _hitler_need(trigger: String) -> int:
+	var re := RegEx.create_from_string("1d6\\s*≤\\s*(\\d)")
+	var m: RegExMatch = re.search(trigger)
+	return int(m.get_string(1)) if m != null else 0
+
+
+func apply_hitler_withdrawal(state) -> Dictionary:
+	if _hitler_done:
+		return {"ok": true, "fired": false, "reason": "已发生过"}
+	_hitler_done = true
+	state.push_undo("希特勒撤编")
+	var removed: Array = []
+	for uid in state.unit_state:
+		if not state.is_alive(str(uid)):
+			continue
+		if state.unit_side(str(uid)) != "axis":
+			continue
+		if not bool(state.unit_def(str(uid)).get("exploit", false)):
+			continue
+		removed.append(str(uid))
+	for uid in removed:
+		state.eliminate_unit(uid)
+	var returned: Array = []
+	for row in HITLER_KEEPERS:
+		var stats := str(row[0])
+		var need := int(row[1])
+		while need > 0:
+			var pick := _keeper_from_cup(state, stats)
+			if pick == "":
+				break
+			var hx := _keeper_hex(state)
+			if hx == "":
+				break
+			state._place_unit(pick, hx, false)
+			returned.append(pick)
+			need -= 1
+	state.log_event("希特勒撤编：撤走 %d 个可进击单位，返回 %d 个满编单位（2.1a）" % [
+		removed.size(), returned.size()])
+	state.invalidate_zoc()
+	# The withdrawal is a one-time, game-shaping event; do not allow it to be
+	# rolled back halfway through the replay stack.
+	state.lock_undo()
+	return {"ok": true, "fired": true, "removed": removed, "returned": returned}
+
+
+func _keeper_from_cup(state, stats: String) -> String:
+	var pool: Array = []
+	for rec in state.eliminated:
+		if str((rec as Dictionary).get("side", "")) != "axis":
+			continue
+		var uid := str(rec.get("id", ""))
+		if uid == "" or not state.unit_defs.has(uid):
+			continue
+		var d: Dictionary = state.unit_def(uid)
+		if "%d-%d-%d" % [int(d.get("attack", 0)), int(d.get("defense", 0)),
+				int(d.get("movement", 0))] != stats:
+			continue
+		pool.append(uid)
+	if pool.is_empty():
+		return ""
+	return str(pool[state.rng.randi_range(0, pool.size() - 1)])
+
+
+## Any hex adjacent to a German unit still on the map after the removal; EZOC and
+## supply are both irrelevant here, stacking is not.
+func _keeper_hex(state) -> String:
+	var pool: Array = []
+	for uid in state.unit_state:
+		if not state.is_alive(str(uid)) or state.unit_side(str(uid)) != "axis":
+			continue
+		for nb in HexGridScript.neighbors(str(state.unit_state[uid].get("hex", ""))):
+			if not state.hexes.has(nb) or pool.has(nb):
+				continue
+			if state.stack_count(nb, "axis") >= state._stack_limit_at(nb, "axis"):
+				continue
+			pool.append(nb)
+	if pool.is_empty():
+		return ""
+	pool.sort()
+	return str(pool[state.rng.randi_range(0, pool.size() - 1)])
 
 
 # ---------------------------------------------------------------- air strike

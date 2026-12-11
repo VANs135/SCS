@@ -1975,5 +1975,12 @@
     }
   },
   "reinforcementWindow": true,
-  "entryAreasReady": true
+  "entryAreasReady": true,
+  "garrison": {
+    "axis": 10,
+    "soviet": 10,
+    "stats": "0-2-0",
+    "reduced": "0-1-0",
+    "rule": "AFB 1.10：每方最多 10 枚；在移动阶段用任意非守备队单位的 1 步换 1 枚，可同格多次；守备队不可移动不可攻击、不能被补充兵重建、被消灭后回到可用池。"
+  }
 }

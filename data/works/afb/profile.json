@@ -57,5 +57,10 @@
   },
   "supply": {
     "permanent_loss_on_enemy_entry": true
+  },
+  "garrison": {
+    "per_side": 10,
+    "stats": "0-2-0",
+    "reduced": "0-1-0"
   }
 }

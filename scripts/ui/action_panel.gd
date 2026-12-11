@@ -401,6 +401,33 @@ func _engineer_buttons() -> void:
 		row.add_child(b)
 
 
+## 1.10：选中可拆步的算子时给「守备队」按钮；能不能拆由作品层判定。
+func _garrison_button() -> void:
+	if state == null or selected_unit == "" or state.setup_active:
+		return
+	if state.profile == null or not state.profile.has_method("can_create_garrison"):
+		return
+	var chk: Dictionary = state.profile.can_create_garrison(state, selected_unit)
+	if not bool(chk.get("ok", false)):
+		return
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 3)
+	body.add_child(row)
+	var b := Button.new()
+	b.text = "守备队"
+	b.tooltip_text = "拆掉一步，在本格放一枚 2 步 0-2-0 守备队"
+	b.focus_mode = Control.FOCUS_NONE
+	b.custom_minimum_size = Vector2(0, 20)
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.add_theme_font_size_override("font_size", 8)
+	b.add_theme_color_override("font_color", C_TEXT)
+	b.add_theme_stylebox_override("normal", _style(C_PANEL, C_LINE, 5))
+	b.add_theme_stylebox_override("hover", _style(Color(0.16, 0.21, 0.26, 1.0), C_AMBER, 5))
+	b.add_theme_stylebox_override("pressed", _style(Color(0.10, 0.13, 0.17, 1.0), C_AMBER, 5))
+	b.pressed.connect(func(): action_pressed.emit("garrison"))
+	row.add_child(b)
+
+
 ## 脚边有没有自己造的临时渡口：有才给「撤渡」。
 func _own_ferry_at(hx: String) -> bool:
 	if state == null or hx == "":
@@ -451,6 +478,7 @@ func _rebuild() -> void:
 		var is_sel: bool = active_units.has(str(uid))
 		_unit_row(uid, is_sel, false)
 	_engineer_buttons()
+	_garrison_button()
 	reset_size()
 
 
