@@ -4212,6 +4212,14 @@ func _on_action(action: String) -> void:
 		if state.setup_active:
 			_confirm_setup_side()
 			return
+		# 1.11：只要还有能用的补充兵，就不能跳过增援阶段。
+		if state.phase == GameState.Phase.REINFORCEMENT and not state.setup_active \
+				and state.profile != null \
+				and state.profile.has_method("replacement_need_choice") \
+				and bool(state.profile.replacement_need_choice(state, str(state.active_side))):
+			_toast("本回合还有补充兵没有用（1.11）")
+			_refresh()
+			return
 		_end_mode()
 		# SCS 4.0a：阶段结束要消灭哪几个超额单位由拥有者自己选，不能由程序挑。
 		var pending := _pending_overstack()
