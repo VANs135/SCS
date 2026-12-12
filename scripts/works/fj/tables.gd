@@ -1,7 +1,7 @@
 extends RefCounted
 ## TEC / CRT lookups for Fallschirmjäger. Data comes from the work package.
 
-const IMPASSABLE := INF
+const IMPASSABLE := WorkProfile.IMPASSABLE
 
 var _rows: Dictionary = {}
 var _crt: Dictionary = {}
@@ -21,40 +21,64 @@ func row(terrain: String) -> Dictionary:
 	return _rows.get(terrain.to_lower(), {})
 
 
-func terrain_mp(terrain: String, motorized: bool) -> float:
+func terrain_mp(terrain: String, armor: bool) -> float:
 	if terrain == "Water":
 		return IMPASSABLE
 	var r := row(terrain)
-	if r.is_empty():
-		return 1.0
 	var mp := str(r.get("mp", "1")).strip_edges().to_lower()
-	if mp == "p":
+	if mp == "p" or (armor and str(r.get("mp_note", "")).to_lower().contains("p for armor")):
 		return IMPASSABLE
-	if mp == "ot" or mp == "as printed":
-		return 1.0
-	if mp.begins_with("+"):
-		return 1.0 + float(mp.substr(1))
 	if mp.contains("/"):
-		# "1/3" is the printed road/highway rate, handled by road_mp.
-		return float(mp.split("/")[0])
-	if motorized and str(r.get("mp_note", "")).to_lower().contains("p for armor"):
-		return IMPASSABLE
+		var parts := mp.split("/")
+		return float(parts[0]) / float(parts[1])
+	if mp.begins_with("+"):
+		# Additional edge MP, separate from the destination hex.
+		return float(mp.substr(1))
 	return float(mp) if mp.is_valid_float() else 1.0
 
 
 func road_mp(kind: String) -> float:
-	var k := kind.to_lower()
-	if k.contains("highway"):
-		return 1.0 / 3.0
-	if k.contains("road"):
-		return 0.5
-	if k.contains("railroad") or k.contains("rail"):
-		return 1.0
+	match kind.to_lower():
+		"highway", "road_highway":
+			return terrain_mp("Highway", false)
+		"road":
+			return terrain_mp("Road", false)
+		"railroad", "rail":
+			return terrain_mp("Railroad", false)
 	return IMPASSABLE
+
+
+func edge_terrain(kind: String) -> String:
+	if "prohibited" in kind:
+		return "Prohib. Hexside"
+	if "bridge" in kind:
+		return ""
+	if "major_river" in kind or "sea" in kind:
+		return "Major River/Sea"
+	if "river" in kind:
+		return "River"
+	if "canal" in kind:
+		return "Canal"
+	return ""
+
+
+func attack_multiplier(terrain: String, overrun_only := false) -> float:
+	var r := row(terrain)
+	var raw := str(r.get("combat", "")).to_lower()
+	var restricted := "in overrun" in str(r.get("combat_note", "")).to_lower()
+	if restricted != overrun_only:
+		return 1.0
+	if "x1/4" in raw:
+		return 0.25
+	if "ax1/2" in raw:
+		return 0.5
+	return 1.0
 
 
 func defense_multiplier(terrain: String) -> float:
 	var raw := str(row(terrain).get("combat", "ne")).to_lower()
+	if raw == "x1/4":
+		return 0.25
 	if raw.contains("dx4"):
 		return 4.0
 	if raw.contains("dx3"):
@@ -82,7 +106,7 @@ func hex_barrage_mod(names: Array, _tec: Dictionary) -> int:
 	return best
 
 
-## 0 = overrun prohibited; 1 = normal; 2 = bridge/ferry/road (use other terrain).
+## The three prohibited edges carry No Overruns in the TEC.
 func overrun_state(terrain: String) -> int:
 	var raw := str(row(terrain).get("combat_note", "")).to_lower()
 	if raw.contains("no overrun"):

@@ -16,6 +16,7 @@ var _turn_track: Dictionary = {}
 var _panel_data: Dictionary = {}
 var _marker_paths: Dictionary = {}
 var _track_bindings: Array = []
+var _victory_rules: Dictionary = {}
 var _map_features: Dictionary = {}
 var _places: Dictionary = {}
 var _ferry_records: Array = []
@@ -37,11 +38,15 @@ func load_work(dir: String) -> bool:
 	_tec = _read_json(data_dir + "tec.json")
 	_crt = _read_json(data_dir + "crt.json")
 	air_data = _read_json(data_dir + "airdrop.json")
+	_victory_rules = _read_json(data_dir + "victory.json")
+	if not _victory_rules.has_all(["locations", "captures", "losses", "refineryVP", "communications", "reinforcements", "evacuation"]):
+		push_error("FJ §4.0 胜利条件数据不完整")
+		return false
 	_map_features = _read_json(data_dir + "map_features.json")
 	_places = _map_features.get("places", {})
 	var crossings := _read_json(data_dir + "map_ferries.json")
 	_ferry_records = crossings.get("items", [])
-	if _places.is_empty() or not _map_features.has("routes") or not _map_features.has("northSea") \
+	if _places.is_empty() or not _map_features.has("northSea") \
 			or int(crossings.get("count", -1)) != _ferry_records.size():
 		push_error("FJ 地图要素或渡口数据不完整")
 		return false
@@ -168,19 +173,8 @@ func road_mp(_tec: Dictionary, kind: String, _weather: String, _motorized: bool 
 
 
 func edge_cost(kind: String, _weather: String, unit_def: Dictionary = {}) -> float:
-	if kind == "":
-		return 0.0
-	if kind.contains("prohibited"):
-		return IMPASSABLE
-	if kind.contains("bridge") or kind.contains("ferry"):
-		return 0.0
-	if kind.contains("major_river"):
-		return IMPASSABLE
-	if kind.contains("river"):
-		return IMPASSABLE
-	if kind.contains("canal"):
-		return 1.0 if unit_def.get("class") != "armor" else IMPASSABLE
-	return 0.0
+	var terrain: String = tables.edge_terrain(kind)
+	return 0.0 if terrain == "" else tables.terrain_mp(terrain, unit_def.get("class") == "armor")
 
 
 func attack_entry_allowed(state, _uid: String, from: String, hx: String) -> bool:
@@ -190,41 +184,53 @@ func attack_entry_allowed(state, _uid: String, from: String, hx: String) -> bool
 	if not terrain.get("water", false) or terrain.get("full_hex_bridge", false):
 		return true
 	var edge: String = state.edge_kind(from, hx)
-	return bool(terrain.get("bridge_approach", false)) and ("bridge" in edge or "road" in edge)
+	return bool(terrain.get("bridge_approach", false)) and ("bridge" in edge or state._has_road_token(edge))
+
+
+## §1.1i. A prohibited crossing still permits regular combat and ZOC.
+## The destination must pass attack_entry_allowed. Movement and advance
+## retain their separate edge cost check.
+func can_attack_across_edge(_kind: String, _weather: String) -> bool:
+	return true
+
+
+func overrun_approach_allowed(state, from: String, to: String) -> bool:
+	var kind: String = state.edge_kind(from, to)
+	return tables.overrun_state(tables.edge_terrain(kind)) != 0
 
 
 func attack_across_edge_multiplier(kind: String, _weather: String) -> float:
-	if kind.contains("bridge") or kind.contains("ferry"):
-		return 1.0
-	if kind.contains("major_river") or kind.contains("prohibited"):
-		return 0.25
-	if kind.contains("river"):
-		return 0.5
-	return 1.0
+	return tables.attack_multiplier(tables.edge_terrain(kind))
 
 
 func overrun_edge_multiplier(kind: String) -> float:
-	return 0.5 if kind.contains("canal") and not kind.contains("bridge") else 1.0
+	return tables.attack_multiplier(tables.edge_terrain(kind), true)
 
 
 func attack_from_multiplier(state, uid: String) -> float:
-	var hx: String = state.unit_state[uid]["hex"]
-	var names: Array = state.terrain_names(hx)
-	return 0.25 if "Full-Hex Bridge" in names and "City" not in names else 1.0
+	var names: Array = state.terrain_names(state.unit_state[uid]["hex"])
+	if "Full-Hex Bridge" in names and "City" not in names:
+		return tables.attack_multiplier("Full-Hex Bridge")
+	return 1.0
 
 
 func defense_in_multiplier(state, hx: String) -> float:
 	var names: Array = state.terrain_names(hx)
 	if "Full-Hex Bridge" in names:
-		return 1.0 if "City" in names else 0.25
-	var multiplier := 1.0
+		return 1.0 if "City" in names else tables.defense_multiplier("Full-Hex Bridge")
+	var multiplier: float = tables.defense_multiplier("Fort") if state.hexes[hx].get("fort", false) else 1.0
 	for terrain in names:
 		multiplier = maxf(multiplier, tables.defense_multiplier(str(terrain)))
 	return multiplier
 
 
+func defense_across_edge_multiplier(kind: String) -> float:
+	return tables.defense_multiplier("Field Works") if "field_works" in kind else 1.0
+
+
 func combat_roll_modifier(state, ids: Array, overrun: bool) -> int:
-	return 2 if overrun and ids.all(func(uid): return state.unit_def(uid).get("assault", false)) else 0
+	return 2 if overrun and not ids.is_empty() and ids.all(func(uid):
+		return state.unit_side(uid) == "axis" and state.unit_def(uid).get("assault", false)) else 0
 
 
 func overrun_unit_multiplier(unit: Dictionary) -> float:
@@ -244,7 +250,7 @@ func attack_block_reason(state, uid: String, hx: String) -> String:
 
 func hex_barrage_mod(terrain_names: Array, tec: Dictionary) -> int:
 	if "Full-Hex Bridge" in terrain_names:
-		return 0 if "City" in terrain_names else -2
+		return 0 if "City" in terrain_names else tables.barrage_mod("Full-Hex Bridge")
 	return tables.hex_barrage_mod(terrain_names, tec)
 
 
@@ -404,13 +410,36 @@ func _editor_hex(raw: String) -> String:
 	return "%d.%02d" % [int(parts[0]), int(parts[1])]
 
 
+## Resolve the same §4.0 schedule for the front menu and the game.
+func scenario_victory(spec: Dictionary) -> Dictionary:
+	var victory := spec.duplicate()
+	var locations := []
+	var bridges := []
+	var airfields := []
+	for id in spec["locationIds"]:
+		var site: Dictionary = _victory_rules["locations"][id].duplicate(true)
+		locations.append(site)
+		if site["kind"] == "bridge":
+			site["path"] = site.get("path", site["hexes"])
+			bridges.append(site)
+		else:
+			airfields.append(site)
+	victory["locations"] = locations
+	victory["bridges"] = bridges
+	victory["airfields"] = airfields
+	victory["captures"] = {}
+	for uid in spec.get("captureIds", []):
+		victory["captures"][uid] = _victory_rules["captures"][uid].duplicate()
+	victory["reinforcementCosts"] = []
+	for id in spec["reinforcementIds"]:
+		victory["reinforcementCosts"].append(_victory_rules["reinforcements"][id].duplicate(true))
+	if spec.get("scoreCommunications", false):
+		victory["communications"] = _victory_rules["communications"]["route"].duplicate()
+	return victory
+
+
 func _bind_map_features(state) -> void:
-	var routes: Dictionary = _map_features["routes"]
 	var victory: Dictionary = _scenario["victory"]
-	for bridge in victory.get("bridges", []):
-		bridge["path"] = routes[bridge["route"]]
-	if victory.has("communicationsRoute"):
-		victory["communications"] = routes[victory["communicationsRoute"]]
 	if victory.has("evacuationPortGroup"):
 		victory["evacuationPorts"] = _places[victory["evacuationPortGroup"]]
 	if _scenario.has("resupplyShip"):
@@ -436,7 +465,8 @@ func _ship_water(state, hx: String) -> bool:
 
 
 func on_scenario_start(state) -> void:
-	_scenario = state.scenario if state != null else {}
+	_scenario = state.scenario
+	_scenario["victory"] = scenario_victory(_scenario["victory"])
 	_panel_data = _read_json(data_dir + "map_panels.json")
 	_turn_track = state.map["meta"].get("turnTrack", {}).duplicate()
 	_turn_track["cards"] = _panel_data["cards"]
@@ -481,7 +511,7 @@ func marker_path(id: String) -> String:
 
 
 func printed_tracks(state) -> Dictionary:
-	return {"tracks": _panel_data["tracks"], "boxes": _panel_data["boxes"],
+	return {"tracks": _panel_data["tracks"], "boxes": _panel_data["boxes"], "cards": _panel_data["cards"],
 		"startBox": state.airdrop_mod.scenario["startBox"], "bindings": _track_bindings,
 		"markers": _marker_paths, "caption": "Ju-52"}
 
@@ -646,8 +676,7 @@ func _printed_ferry(from: String, to: String) -> Dictionary:
 
 
 func _ferry_mp(state, uid: String, to: String, ferry: Dictionary) -> float:
-	if ferry["kind"] == "river":
-		return float(ferry["mp"])
+	# TEC ** adds even a printed River Ferry cost to the destination MP.
 	return float(state.terrain_mp_for(uid, to)) + float(ferry["mp"])
 
 
@@ -823,16 +852,14 @@ func may_advance_onto_defender(_state, uid: String, hx: String) -> bool:
 	return special_units.can_take_leaders(uid, hx)
 
 
-func defenders_retreat(state, ids: Array) -> bool:
-	return ids.any(func(uid): return not protected_from_combat_loss(state, uid))
-
-
 func retreating_units(state, ids: Array) -> Array:
-	var alive := ids.filter(func(uid): return state.is_alive(uid))
-	if not defenders_retreat(state, alive):
+	# CRT note applies to both sides, separately for each attacking origin.
+	var eligible := ids.filter(func(uid): return state.is_alive(uid) \
+		and "City" not in state.terrain_names(state.unit_state[uid]["hex"]) \
+		and not special_units.is_pow(uid) and state.unit_class(uid) not in ["transport", "marker"])
+	if not eligible.any(func(uid): return not protected_from_combat_loss(state, uid)):
 		return []
-	return alive.filter(func(uid): return not special_units.is_pow(uid) \
-		and state.unit_class(uid) not in ["transport", "marker"])
+	return eligible
 
 
 func can_evacuate(state, uid: String) -> bool:
@@ -857,21 +884,23 @@ func compute_vp(state) -> Dictionary:
 	var victory: Dictionary = _scenario.get("victory", {})
 	var details: Array[String] = []
 	var bridges := 0
+	var bridge_goal := 0
 	var axis := 0
 	var allied := 0
 	var owners := {}
 	for bridge in victory.get("bridges", []):
+		bridge_goal += int(bridge["count"])
 		var path: Array = bridge["path"]
 		var owner := _bridge_owner(state, path)
 		for hx in path:
 			owners[hx] = owner
 		if owner == "axis":
-			bridges += int(bridge["vp"])
+			bridges += int(bridge["count"])
+			axis += int(bridge["vp"])
 			details.append("%s +%d" % [bridge["name"], bridge["vp"]])
-	axis += bridges
 	var controlled_fields := 0
-	for field in air_data.get("airfields", []):
-		var hx: String = field["hex"]
+	for field in victory["airfields"]:
+		var hx: String = field["hexes"][0]
 		if not in_play_area(hx):
 			continue
 		owners[hx] = "allied" if state.control_of(hx) == "allied" else ""
@@ -881,12 +910,13 @@ func compute_vp(state) -> Dictionary:
 			axis += int(field["vp"])
 			details.append("%s +%d" % [field["name"], field["vp"]])
 	if _places["refinery"].any(in_play_area) and state.vp_ledger.get("destroyedRefinery", []).is_empty():
-		axis += 1
-		details.append("炼油厂 +1")
+		axis += int(_victory_rules["refineryVP"])
+		details.append("炼油厂 +%d" % _victory_rules["refineryVP"])
 	var communications: Array = victory.get("communications", [])
 	if state.game_over and not communications.is_empty():
 		var length := _cleared_communications(state, communications)
-		var points := mini(10, roundi(length / 6.0))
+		var line: Dictionary = _victory_rules["communications"]
+		var points := mini(int(line["max"]), roundi(length / float(line["hexesPerPoint"])))
 		axis += points
 		details.append("交通线 %d 格 +%d" % [length, points])
 	for cost in victory.get("reinforcementCosts", []):
@@ -903,7 +933,11 @@ func compute_vp(state) -> Dictionary:
 		var item: Dictionary = captures[uid]
 		if evacuations.has(uid) and bool(item.get("timing", false)):
 			var exit_turn: int = evacuations[uid]
-			var points := 2 if exit_turn <= 5 else (1 if exit_turn <= 11 else 0)
+			var points := 0
+			for award in _victory_rules["evacuation"]:
+				if exit_turn <= int(award["throughTurn"]):
+					points = int(award["vp"])
+					break
 			axis += points
 			details.append("%s撤离 +%d" % [item["name"], points])
 		elif state.game_over and not evacuations.has(uid) and (bool(item.get("evacuation", false)) \
@@ -924,7 +958,9 @@ func compute_vp(state) -> Dictionary:
 			para_losses += 1
 	var air_losses := int(state.vp_ledger.get("airlift", {}).get("lost", 0))
 	var fraction := 0.5 if state.game_over else 0.0
-	var loss_points := floori(para_losses / 10.0 + fraction) + floori(air_losses / 5.0 + fraction)
+	var losses: Dictionary = _victory_rules["losses"]
+	var loss_points := floori(para_losses / float(losses["paratroopersPerPoint"]) + fraction) \
+		+ floori(air_losses / float(losses["ju52PerPoint"]) + fraction)
 	allied += loss_points
 	if loss_points > 0:
 		details.append("荷军损失分 %d（伞兵排 %d、Ju-52 %d）" % [loss_points, para_losses, air_losses])
@@ -939,9 +975,9 @@ func compute_vp(state) -> Dictionary:
 				lines.append("终局结算俘虏、未撤离目标和交通线，损失分届时四舍五入。")
 			result["hint"] = "\n".join(lines)
 		"bridges":
-			result["result"] = "德军胜利" if bridges == 4 else "荷军胜利"
+			result["result"] = "德军胜利" if bridges == bridge_goal else "荷军胜利"
 			result["bridges"] = bridges
-			result["bridgeGoal"] = 4
+			result["bridgeGoal"] = bridge_goal
 		"den_haag":
 			result["result"] = "德军胜利" if controlled_fields >= 2 or leaders_captured >= 2 else "荷军胜利"
 			result["airfields"] = controlled_fields

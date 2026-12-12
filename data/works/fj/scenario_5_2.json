@@ -693,129 +693,26 @@
     "levels": [],
     "rule": "FJ 5.2、4.0a、3.7：终局德控至少两座机场，或同时俘获女王与政府，德军获胜。否则荷军获胜。",
     "mode": "den_haag",
-    "bridges": [],
-    "locations": [
-      {
-        "name": "Ypenburg",
-        "hexes": [
-          "49.16"
-        ],
-        "vp": 8
-      },
-      {
-        "name": "Valkenburg",
-        "hexes": [
-          "57.04"
-        ],
-        "vp": 3
-      },
-      {
-        "name": "Ockenburg",
-        "hexes": [
-          "58.21"
-        ],
-        "vp": 1
-      }
-    ],
-    "captures": {
-      "C029": {
-        "name": "威廉明娜女王",
-        "vp": 3,
-        "evacuation": true,
-        "timing": true
-      },
-      "C023": {
-        "name": "荷兰政府",
-        "vp": 2,
-        "evacuation": true,
-        "timing": true
-      },
-      "C024": {
-        "name": "温克尔曼将军",
-        "vp": 1
-      },
-      "C229": {
-        "name": "施波内克将军",
-        "vp": 1
-      },
-      "C230": {
-        "name": "施图登特将军",
-        "vp": 2
-      }
-    },
-    "reinforcementCosts": [
-      {
-        "units": [
-          "C105",
-          "C113",
-          "C134",
-          "C141",
-          "C160",
-          "C166",
-          "C192",
-          "C196",
-          "C018",
-          "C211",
-          "C044",
-          "C052"
-        ],
-        "vp": 2,
-        "name": "4 回合 D 区增援"
-      },
-      {
-        "units": [
-          "C104",
-          "C133",
-          "C159",
-          "C106",
-          "C135",
-          "C161",
-          "C193",
-          "C191",
-          "C220",
-          "C221"
-        ],
-        "vp": 2,
-        "name": "5 回合 D 区增援"
-      },
-      {
-        "units": [
-          "C124",
-          "C153",
-          "C178",
-          "C119",
-          "C132",
-          "C158",
-          "C125",
-          "C154",
-          "C179",
-          "C103",
-          "C147",
-          "C172",
-          "C205",
-          "C190",
-          "C206",
-          "C200",
-          "C209",
-          "C016"
-        ],
-        "vp": 3,
-        "name": "6 回合 C 区增援"
-      },
-      {
-        "units": [
-          "C114",
-          "C142",
-          "C167",
-          "C197",
-          "C037"
-        ],
-        "vp": 1,
-        "name": "6 回合 D 区增援"
-      }
-    ],
     "briefing": "第 10 回合结束时，德军控制至少两座机场，或同时俘获女王和政府，即获胜。敌方防空射程内的机场不算控制。未撤离者视为被俘。荷军可在移动阶段从 59.17 或 56.32 撤离。",
-    "evacuationPortGroup": "evacuation"
+    "evacuationPortGroup": "evacuation",
+    "locationIds": [
+      "ypenburg",
+      "valkenburg",
+      "ockenburg"
+    ],
+    "captureIds": [
+      "C029",
+      "C023",
+      "C024",
+      "C229",
+      "C230"
+    ],
+    "reinforcementIds": [
+      "turn4D",
+      "turn5D",
+      "turn6C",
+      "turn6D"
+    ]
   },
   "specialRules": [
     "Both players roll for Air Support normally,",

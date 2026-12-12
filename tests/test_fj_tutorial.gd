@@ -95,17 +95,21 @@ func _play_on_board(app, seed: int, verdict: String, bridges: int) -> void:
 	await _move(app, "C010", "8.25")
 	if not _advance_to(app, 2, "axis", "movement"):
 		return
-	await _move(app, "C284", "7.25")
+	# Railroad costs 1 MP per hex. Finish the crossing next turn.
+	await _move(app, "C284", "6.25")
 	await _move(app, "C286", "7.26")
 	if bridges == 4:
 		await _move(app, "C276", "14.19")
-	check(verdict + " has the right bridge count on the board", app.vp_label.text,
-		"德控桥 %d/4" % bridges)
-	check("holding all the bridges early does not end the scenario", state.game_over, false)
 	if not _advance_to(app, 3, "axis", "airDrop"):
 		return
 	if bridges == 4:
 		_drop_supply_head(app)
+	if not _advance_to(app, 3, "axis", "movement"):
+		return
+	await _move(app, "C284", "7.25")
+	check(verdict + " has the right bridge count on the board", app.vp_label.text,
+		"德控桥 %d/4" % bridges)
+	check("holding all the bridges early does not end the scenario", state.game_over, false)
 	if not _advance_to(app, 3, "axis", "supply"):
 		return
 	if bridges == 4:
@@ -190,8 +194,9 @@ func _place_bicycles(app) -> void:
 
 func _resolve_railway_battle(app) -> void:
 	var state: GameState = app.state
-	check("a unit without a legal attack route is omitted from the list",
-		state.attackers_for("5.26", "axis").has("C286"), false)
+	check("ordinary attack across the unbridged major river is legal at reduced strength",
+		state.attackers_for("5.26", "axis").has("C286") and
+		is_equal_approx(state.attack_strength("C286", "5.26"), state.effective_attack("C286") / 16.0), true)
 	for uid in ["C286-2", "C284"]:
 		app._on_hex_clicked(state.unit_state[uid]["hex"])
 	app._on_hex_clicked("5.26")
@@ -258,15 +263,15 @@ func _check_printed_routes() -> void:
 	state.phase = GameState.Phase.MOVEMENT
 	state._place_unit("C068", "5.28", false)
 	state.begin_phase()
-	check("two- and three-point ferries use the printed fixed costs",
+	check("TEC ** adds river ferry cost to destination terrain",
 		[state.step_cost("C068", "13.18", "13.16"), state.step_cost("C068", "5.28", "8.28")],
-		[2.0, 3.0])
+		[3.0, 4.0])
 	check("other ferries add one point to the destination terrain",
 		state.step_cost("C068", "8.25", "8.26"), state.terrain_mp_for("C068", "8.26") + 1.0)
 	check("the Moerdijk ferry links only its printed endpoints",
 		state.move_path("C068", "8.28"), ["5.28", "8.28"])
 	check("the return ferry crossing is available",
-		state.step_cost("C068", "8.28", "5.28"), 3.0)
+		state.step_cost("C068", "8.28", "5.28"), 4.0)
 	state._place_unit("C284", "8.28", false)
 	state.invalidate_zoc()
 	check("an occupied far bank blocks the ferry", state.step_cost("C068", "5.28", "8.28"), GameState.INF)

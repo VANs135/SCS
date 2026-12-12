@@ -108,6 +108,8 @@ static func scenario(profile: WorkProfile, sid: String) -> Dictionary:
 				seen_units[rid] = true
 				per_side[psd] = int(per_side.get(psd, 0)) + 1
 	var victory: Dictionary = d.get("victory", {}) if d.get("victory", {}) is Dictionary else {}
+	if profile.has_method("scenario_victory"):
+		victory = profile.scenario_victory(victory)
 	var targets: Array = []
 	var vp_total := 0
 	for loc in victory.get("locations", []):

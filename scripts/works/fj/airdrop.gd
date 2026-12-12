@@ -635,7 +635,7 @@ func air_landing_modifier(hx: String) -> int:
 			mod -= 2
 	else:
 		var road := (rec.get("hexsides", {}) as Dictionary).values().any(
-			func(edge): return "road" in str(edge).split("+") or "highway" in str(edge).split("+"))
+			func(edge): return g._has_road_token(str(edge)) or "highway" in str(edge).split("+"))
 		mod -= 1 if road or "Dunes" in names else 2
 	if g.profile.has_standing_barrage(hx):
 		mod -= 2

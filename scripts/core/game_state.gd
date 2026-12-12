@@ -3707,22 +3707,25 @@ func combat_outcome_runs(index: int) -> Array:
 
 
 ## 同 combat_outcome_runs，但保留骰段起止，UI 的「上行骰点 / 下行结果」两行表要用。
-func combat_outcome_spans(index: int) -> Array:
+func combat_outcome_spans(index: int, modifier: int = 0) -> Array:
 	var cname := column_name(index)
 	var rows: Array = crt.get("rows", [])
 	if cname == "" or rows.is_empty():
 		return [{"from": 2, "to": 12, "result": "A1"}]
 	var parts: Array = []
-	var run_start := 2
-	var prev := str((rows[0] as Dictionary).get(cname, "-"))
-	for i in range(1, rows.size()):
+	# Only the rows reachable by this attack's modified 2d6 belong on its card.
+	var first := clampi(modifier, 0, rows.size() - 1)
+	var last := clampi(10 + modifier, first, rows.size() - 1)
+	var run_start := first + 2
+	var prev := str((rows[first] as Dictionary).get(cname, "-"))
+	for i in range(first + 1, last + 1):
 		var roll := i + 2
 		var res := str((rows[i] as Dictionary).get(cname, "-"))
 		if res != prev:
 			parts.append({"from": run_start, "to": roll - 1, "result": prev})
 			run_start = roll
 			prev = res
-	parts.append({"from": run_start, "to": rows.size() + 1, "result": prev})
+	parts.append({"from": run_start, "to": last + 2, "result": prev})
 	return parts
 
 
@@ -4103,6 +4106,33 @@ func _has_printed_attacker(ids: Array) -> bool:
 	return false
 
 
+## SCS 7.3. A hexside can modify only the forces fighting across that edge.
+## Show the common defense factor on D. For mixed approaches, normalize
+## only the affected attackers against that common defense.
+func _combat_strengths(target: String, ids: Array, overrun: bool) -> Dictionary:
+	var by_edge := profile != null and profile.has_method("defense_across_edge_multiplier")
+	var common := INF
+	var attack := 0.0
+	for uid in ids:
+		if not unit_state.has(uid):
+			continue
+		var factor := 1.0
+		if by_edge:
+			var edge := edge_kind(unit_state[uid]["hex"], target)
+			factor = profile.defense_across_edge_multiplier(edge)
+		common = minf(common, factor)
+		attack += attack_strength(uid, target, overrun) / factor
+	if common == INF:
+		common = 1.0
+	attack *= common
+	if overrun and profile != null:
+		attack *= profile.overrun_attack_multiplier(terrain_names(target), tec)
+	var modifier := 0
+	if profile != null and profile.has_method("combat_roll_modifier"):
+		modifier = int(profile.combat_roll_modifier(self, ids, overrun))
+	return {"attack": attack, "defense": defense_strength(target) * common, "modifier": modifier}
+
+
 func preview_combat(target_hx: String, attacker_ids: Array, is_overrun: bool = false) -> Dictionary:
 	## Non-mutating preflight for UI: same attack/defense/odds inputs as
 	## resolve_combat, without consuming attacks or rolling dice.
@@ -4111,14 +4141,9 @@ func preview_combat(target_hx: String, attacker_ids: Array, is_overrun: bool = f
 	# 7.2e：印刷攻击力 0 的单位只能跟着非 0 单位参战，不能单独构成攻击。
 	if not _has_printed_attacker(attacker_ids):
 		return {}
-	var atk := 0.0
-	for uid in attacker_ids:
-		if not unit_state.has(uid):
-			continue
-		atk += attack_strength(uid, target_hx, is_overrun)
-	if is_overrun and profile != null:
-		atk *= profile.overrun_attack_multiplier(terrain_names(target_hx), tec)
-	var def := defense_strength(target_hx)
+	var strengths := _combat_strengths(target_hx, attacker_ids, is_overrun)
+	var atk := float(strengths.attack)
+	var def := float(strengths.defense)
 	var col := attack_column(atk, def)
 	return {
 		"attack": atk,
@@ -4126,6 +4151,7 @@ func preview_combat(target_hx: String, attacker_ids: Array, is_overrun: bool = f
 		"odds": str(col["odds"]),
 		"column": int(col["index"]),
 		"shift": defender_shift(target_hx),
+		"roll_modifier": strengths.modifier,
 		"auto": bool(col["auto"]),
 		"alternate": alternate_result(target_hx),
 	}
@@ -4159,6 +4185,8 @@ func roll_combat(target_hx: String, attacker_ids: Array, is_overrun: bool = fals
 			return {"ok": false, "reason": "该单位不能攻击此格"}
 		if is_overrun and is_artillery(str(uid)):
 			return {"ok": false, "reason": "炮兵不能参加突袭"}
+		if is_overrun and not profile.overrun_approach_allowed(self, unit_state[uid]["hex"], target_hx):
+			return {"ok": false, "reason": "不能从这一格边突袭"}
 	# SCS 4.0a：堆叠只在阶段结束、突袭瞬间和战后推进结束时查，普通战斗瞬间不查。
 	# ROS 1.2a 把“任何战斗或突袭瞬间”都算进来（整堆 DG）；INS 1.5 只在移动/进击
 	# 结束查。突袭的发起格是否超堆叠已在 6.1e / overrun_targets_for 里拦掉，
@@ -4170,13 +4198,9 @@ func roll_combat(target_hx: String, attacker_ids: Array, is_overrun: bool = fals
 			atk_hexes[str(unit_state[uid]["hex"])] = true
 		for hx in atk_hexes:
 			apply_overstack_at(hx)
-	var atk := 0.0
-	for uid in attacker_ids:
-		atk += attack_strength(uid, target_hx, is_overrun)
-	# APP9 注(f) 这类“突袭进某地形攻击力再减半”是作品规则，基类不发明惩罚。
-	if is_overrun and profile != null:
-		atk *= profile.overrun_attack_multiplier(terrain_names(target_hx), tec)
-	var def := defense_strength(target_hx)
+	var strengths := _combat_strengths(target_hx, attacker_ids, is_overrun)
+	var atk := float(strengths.attack)
+	var def := float(strengths.defense)
 	var col := attack_column(atk, def)
 	var shift := defender_shift(target_hx)
 	# APP9 note (c) 这类“看攻击方构成”的位移由作品补；作品不管时返回 0。
@@ -4195,9 +4219,7 @@ func roll_combat(target_hx: String, attacker_ids: Array, is_overrun: bool = fals
 		result = "A1"
 	else:
 		roll = roll_2d6()
-		var row_index := roll - 2
-		if profile != null and profile.has_method("combat_roll_modifier"):
-			row_index += int(profile.combat_roll_modifier(self, attacker_ids, is_overrun))
+		var row_index := roll - 2 + int(strengths.modifier)
 		var row = crt["rows"][clampi(row_index, 0, crt["rows"].size() - 1)]
 		result = str(row[crt["columns"][index + 1]])
 	for uid in attacker_ids:
@@ -4211,9 +4233,10 @@ func roll_combat(target_hx: String, attacker_ids: Array, is_overrun: bool = fals
 	var def_retreat := int(p["def_retreat"])
 	var atk_loss := int(p["atk_loss"])
 	var atk_retreat := int(p["atk_retreat"])
-	if profile != null and profile.has_method("defenders_retreat") \
-			and not profile.defenders_retreat(self, hex_units(target_hx)):
+	if def_retreat > 0 and combat_retreat_units(hex_units(target_hx)).is_empty():
 		def_retreat = 0
+	if atk_retreat > 0 and combat_retreat_units(attacker_ids).is_empty():
+		atk_retreat = 0
 	def_retreat = profile.retreat_steps(weather, def_retreat) if def_retreat > 0 else 0
 	atk_retreat = profile.retreat_steps(weather, atk_retreat) if atk_retreat > 0 else 0
 	var detail := {
@@ -4224,6 +4247,7 @@ func roll_combat(target_hx: String, attacker_ids: Array, is_overrun: bool = fals
 		"column": index,
 		"shift": shift,
 		"roll": roll,
+		"roll_modifier": 0 if auto else strengths.modifier,
 		"result": result,
 		"target": target_hx,
 		"overrun": is_overrun,
@@ -4238,7 +4262,7 @@ func roll_combat(target_hx: String, attacker_ids: Array, is_overrun: bool = fals
 	_log("战斗 %s：攻 %.1f vs 防 %.1f，%s%s，骰 %s → %s" % [
 		target_hx, atk, def, str(col["odds"]),
 		("（地形左移%d）" % shift if shift != 0 else ""),
-		("自动" if auto else str(roll)), result])
+		("自动" if auto else (str(roll) if strengths.modifier == 0 else "%d%+d" % [roll, strengths.modifier])), result])
 	return detail
 
 
@@ -4513,15 +4537,20 @@ func retreat_group(ids: Array, from_hx: String, steps: int, _kind: String = "def
 	_retreat_group_to(ids, from_hx, steps, paths, preferred_loss_units)
 
 
+func combat_retreat_units(ids: Array) -> Array:
+	if profile != null and profile.has_method("retreating_units"):
+		return profile.retreating_units(self, ids)
+	return ids
+
+
 ## 9.0b/d：同一步沿同一格边一起撤退的单位共担该步 EZOC 折损。
 func _retreat_group_to(ids: Array, from_hx: String, steps: int,
 		paths: Dictionary, preferred_loss_units: Array = [], defer_loss: bool = false) -> void:
 	if ids.is_empty() or steps <= 0 or not _retreat_resolution.is_empty():
 		return
-	if profile != null and profile.has_method("retreating_units"):
-		ids = profile.retreating_units(self, ids)
-		if ids.is_empty():
-			return
+	ids = combat_retreat_units(ids)
+	if ids.is_empty():
+		return
 	_retreat_resolution = {
 		"ids": ids.duplicate(), "paths": paths.duplicate(true),
 		"origin": from_hx, "steps": steps, "step": 0, "side": unit_side(ids[0]),

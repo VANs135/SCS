@@ -53,8 +53,11 @@ var mode_banner_label: Label
 var turn_label: Label
 var vp_label: Label
 var _lift_label: Label
-var _track_back: Button
 var _track_hint: Label
+var _track_timer: Timer
+var _track_key := ""
+var _track_anchor := Vector2.ZERO
+var _hint_turn := 0
 var phase_chip: PanelContainer
 var phase_chip_label: Label
 var air_chip: PanelContainer
@@ -749,52 +752,79 @@ func _build_track_links() -> void:
 	var lift := _chip("", 65, Color("#b7d5ec"), 26.0)
 	_lift_label = lift["label"]
 	row.add_child(lift["panel"])
-	_track_back = Button.new()
-	_choice_button(_track_back, true)
-	_track_back.custom_minimum_size.x = 61
-	_track_back.text = "返回棋盘"
-	_track_back.add_theme_font_size_override("font_size", 10)
-	_track_back.focus_mode = Control.FOCUS_NONE
-	_track_back.pressed.connect(_inspect_track.bind(""))
-	row.add_child(_track_back)
-	_track_back.hide()
+	board.track_info_clicked.connect(_show_track_info)
 	for link in [[turn_label, "turn"], [vp_label, "score"], [_lift_label, "airlift"]]:
 		var chip: Control = link[0].get_parent()
 		chip.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-		chip.gui_input.connect(_track_input.bind(link[1]))
-	turn_label.get_parent().tooltip_text = "点击定位当前回合卡，再次点击返回"
-	_track_hint = _label("", 10, Color("#ffe1a3"))
-	_track_hint.add_theme_stylebox_override("normal", _top_style())
+		chip.gui_input.connect(_track_input.bind(link[1], chip))
+	_track_hint = _label("", 10, Color("#ffe6b2"))
+	var style := _top_style()
+	style.bg_color.a = 0.90
+	style.content_margin_top = 3
+	style.content_margin_bottom = 3
+	style.set_corner_radius_all(5)
+	_track_hint.add_theme_stylebox_override("normal", style)
 	_track_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_track_hint.z_index = 10
 	add_child(_track_hint)
 	_track_hint.hide()
+	_track_timer = Timer.new()
+	_track_timer.one_shot = true
+	_track_timer.timeout.connect(_track_hint.hide)
+	add_child(_track_timer)
 
 
-func _track_input(event: InputEvent, group: String) -> void:
+func _track_input(event: InputEvent, group: String, chip: Control) -> void:
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
-		_inspect_track(group)
-		get_viewport().set_input_as_handled()
+		var rect := chip.get_global_rect()
+		var anchor := Vector2(rect.get_center().x, rect.end.y)
+		_show_track_info(group, get_global_transform().affine_inverse() * anchor)
+		chip.accept_event()
 
 
-func _inspect_track(group: String) -> void:
-	var margin := 0.0
-	for window in [air_window, reinf_window, panel]:
-		if window.visible and window.position.x < size.x * 0.5:
-			margin = maxf(margin, window.get_rect().end.x)
-	board.inspect_track(group, minf(margin, size.x * 0.55))
+func _show_track_info(key: String, anchor: Vector2, turn: int = 0) -> void:
+	if _track_hint.visible and key == _track_key and turn == _hint_turn and anchor.distance_to(_track_anchor) < 5:
+		_track_hint.hide()
+		return
+	_track_key = key
+	_track_anchor = anchor
+	_hint_turn = turn
+	_track_hint.show()
 	_refresh_track_hint()
+	_track_timer.start(3.5)
 
 
 func _refresh_track_hint() -> void:
-	var group: String = board.inspecting
-	_track_back.visible = group != ""
-	_track_hint.visible = group != ""
-	if group == "":
+	if not _track_hint.visible:
 		return
-	_track_hint.text = board.printed_tracks.captions.get(group, turn_label.text + " · " + state.side_name(state.active_side))
+	var info: String = board.printed_tracks.captions.get(_track_key, _track_key)
+	if _track_key == "turn":
+		var turn: int = _hint_turn if _hint_turn > 0 else state.turn
+		info = "第 %d 回合" % turn
+		for card in board.turn_track.get("cards", []):
+			if int(card["turn"]) == turn:
+				info = card["name"]
+				break
+		if turn == state.turn:
+			info += "  ·  " + state.side_name(state.active_side)
+		var wave: Dictionary = board.track_reinf.get(turn, {})
+		for side in state.profile.side_ids():
+			var count: int = wave.get(side + "_units", []).size()
+			if count > 0:
+				info += "  ·  %s增援 %d" % [state.side_name(side), count]
+	elif _track_key == "score":
+		info += "  ·  " + vp_label.text
+	_track_hint.text = info
 	_track_hint.reset_size()
-	var left := air_window.get_rect().end.x if air_window.visible else 0.0
-	_track_hint.position = Vector2((size.x + left - _track_hint.size.x) * 0.5, 37)
+	var extent := _track_hint.size
+	var pos := _track_anchor + Vector2(-extent.x * 0.5, 5)
+	if toast.visible and toast.get_rect().intersects(Rect2(pos, extent)):
+		pos.x = toast.position.x - extent.x - 4
+		if pos.x < 4:
+			pos = Vector2(_track_anchor.x - extent.x * 0.5, toast.get_rect().end.y + 4)
+	if pos.y + extent.y > size.y - 4:
+		pos.y = _track_anchor.y - extent.y - 5
+	_track_hint.position = pos.clamp(Vector2(4, 4), size - extent - Vector2(4, 4))
 
 
 func _top_style() -> StyleBoxFlat:
@@ -2890,6 +2920,8 @@ func _toast(text_value: String) -> void:
 	toast.reset_size()
 	# 落在浮动顶栏下面，别压住阶段芯片和天气卡。
 	toast.position = Vector2((896.0 - toast.size.x) * 0.5, 42)
+	if _track_hint != null and _track_hint.visible:
+		_refresh_track_hint()
 	toast_timer.start()
 
 
@@ -3431,6 +3463,7 @@ func _show_combat_card(title: String, d: Dictionary) -> void:
 	var shift := int(d.get("shift", 0))
 	var col := int(d.get("column", -1))
 	var roll := int(d.get("roll", 0))
+	var modifier := int(d.get("roll_modifier", 0))
 	var res := str(d.get("result", ""))
 	result_title.text = "突击结算" if title == "突击" else "战斗结算"
 	# 回合在顶栏、目标格在左下胜算条，卡里不再重复，整行省掉。
@@ -3452,7 +3485,7 @@ func _show_combat_card(title: String, d: Dictionary) -> void:
 		result_crt_head.text = "自动结算"
 	else:
 		result_crt_grid.visible = true
-		_fill_crt(result_crt_grid, state.combat_outcome_spans(col), roll)
+		_fill_crt(result_crt_grid, state.combat_outcome_spans(col, modifier), roll + modifier)
 	# 只写着「CRT」的表头没有信息量，网格自己会说话；自动结算时才保留那句。
 	result_crt_head.visible = result_crt_head.text != "CRT"
 	for c in result_combat_dice.get_children():
@@ -3460,7 +3493,7 @@ func _show_combat_card(title: String, d: Dictionary) -> void:
 		c.queue_free()
 	if roll > 0:
 		var rolled := _split_2d6(roll)
-		result_dice_sum.text = "= %d" % roll
+		result_dice_sum.text = "= %d" % roll if modifier == 0 else "%+d = %d" % [modifier, roll + modifier]
 		for i in rolled.size():
 			var die := DieFace.new(16.0)
 			result_combat_dice.add_child(die)
@@ -3469,6 +3502,10 @@ func _show_combat_card(title: String, d: Dictionary) -> void:
 		result_dice_sum.text = "自动"
 	result_result.text = res if res != "" else "—"
 	result_result_hint.text = ""
+	var printed := state.parse_combat_result(res, bool(d.get("alternate", false)))
+	for side in ["atk_retreat", "def_retreat"]:
+		if int(printed[side]) > 0 and int(d.get(side, printed[side])) == 0:
+			result_result_hint.text = "免退却"
 
 	result_dice.visible = false
 	result_combat.visible = true
@@ -3521,7 +3558,10 @@ func _update_preview_card() -> void:
 	preview_def_cap.text = "守 %s" % state.side_name(state.other_side(atk_side))
 	preview_def.text = "%.1f" % float(pv.get("defense", 0.0))
 	preview_crt_head.text = "可能结果 · %s CRT" % str(state.work.get("nameZh", "本作"))
+	var modifier := int(pv.get("roll_modifier", 0))
 	preview_crt_note.text = "未投骰 · 2d6 · 挑好目标后按 06 结算"
+	if modifier != 0:
+		preview_crt_note.text = "未投骰 · 2d6%+d · 表内显示修正后点数" % modifier
 	if bool(pv.get("alternate", false)):
 		preview_crt_note.text = "城市地形 · 守方带 d# 取替代结果"
 	if auto_col:
@@ -3530,7 +3570,7 @@ func _update_preview_card() -> void:
 		preview_crt_note.text = "按规则直接结算：攻方 A1"
 	else:
 		preview_crt_grid.visible = true
-		_fill_crt(preview_crt_grid, state.combat_outcome_spans(eff_col), 0)
+		_fill_crt(preview_crt_grid, state.combat_outcome_spans(eff_col, modifier), 0)
 	preview_crt_note.visible = preview_crt_note.text != ""
 	preview_combat.visible = true
 	preview_card.visible = true
@@ -6129,9 +6169,7 @@ func _refresh() -> void:
 		var tracks = board.printed_tracks
 		tracks.sync(state.profile.printed_track_values(state, vp_result))
 		_lift_label.text = "%s %d" % [tracks.air_title, tracks.values["remaining"]]
-		_lift_label.get_parent().tooltip_text = tracks.captions["airlift"] + "\n点击定位空运轨道"
-		vp_label.get_parent().tooltip_text += "\n点击定位双方 VP 轨道"
-		_refresh_track_hint()
+		vp_label.get_parent().tooltip_text = ""
 	toggle_vp.text = "目标" if vp_result.has("objective") or vp_result.has("bridgeGoal") else "VP"
 	if vp_result.has("objective"):
 		vp_label.text = str(vp_result["objective"])
@@ -6262,6 +6300,8 @@ func _refresh() -> void:
 	board.overrun_hexes = _overrun_targets.duplicate()
 	board.exploit_hexes = _exploit_ready_hexes()
 	board.track_reinf = _track_reinf()
+	if board.printed_tracks != null:
+		_refresh_track_hint()
 	board.queue_redraw()
 	if state.setup_active:
 		if setup_stack_open and selected_hex != "" and not selected_units.is_empty():
@@ -7420,7 +7460,7 @@ func _open_retreat(steps: int) -> void:
 func _retreat_ids() -> Array:
 	if not state.retreat_path_pending.is_empty():
 		return _alive_ids(state.retreat_path_pending)
-	return _alive_ids(_side_ids())
+	return state.combat_retreat_units(_alive_ids(_side_ids()))
 
 
 func _retreat_path(uid: String) -> Array:

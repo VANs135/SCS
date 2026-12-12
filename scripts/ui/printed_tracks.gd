@@ -4,11 +4,11 @@ extends RefCounted
 
 var values := {}
 var markers: Array = []
-var groups := {}
 var captions := {}
 var start_box := Rect2()
 var start_hint := ""
 var air_title := ""
+var _card_area := Rect2()
 var _boxes := {}
 var _tracks := {}
 var _bindings: Array = []
@@ -20,6 +20,9 @@ static func box(bounds: Array) -> Rect2:
 
 func _init(layout: Dictionary, texture_loader: Callable) -> void:
 	air_title = layout["caption"]
+	for card in layout["cards"]:
+		var area := box(card["rect"])
+		_card_area = _card_area.merge(area) if _card_area.has_area() else area
 	for track in layout["tracks"]:
 		var cells := {}
 		for i in track["values"].size():
@@ -30,8 +33,6 @@ func _init(layout: Dictionary, texture_loader: Callable) -> void:
 		var spec: Dictionary = binding.duplicate()
 		var group: String = spec["group"]
 		_tracks[spec["track"]]["group"] = group
-		var bounds: Rect2 = _tracks[spec["track"]]["bounds"]
-		groups[group] = groups[group].merge(bounds) if groups.has(group) else bounds
 		for place in ["ones", "tens"]:
 			var path: String = layout["markers"][spec[place]]
 			spec[place] = texture_loader.call(path)
@@ -41,7 +42,6 @@ func _init(layout: Dictionary, texture_loader: Callable) -> void:
 		if item["id"] == layout.get("startBox"):
 			start_box = box(item["rect"])
 			start_hint = item["name"]
-			groups["airlift"] = groups["airlift"].merge(start_box)
 
 
 func sync(next: Dictionary) -> void:
@@ -95,14 +95,18 @@ func _arrange(cell: Rect2, tokens: Array) -> void:
 		markers.append(token)
 
 
-func hint_at(mp: Vector2) -> String:
+func in_card_area(mp: Vector2) -> bool:
+	return _card_area.has_point(mp)
+
+
+func key_at(mp: Vector2) -> String:
 	for rect in _boxes:
 		if rect.has_point(mp):
 			return _boxes[rect]
 	for id in _tracks:
 		var track: Dictionary = _tracks[id]
 		if track["bounds"].has_point(mp):
-			return captions.get(track["group"], "")
+			return track["group"]
 	return ""
 
 

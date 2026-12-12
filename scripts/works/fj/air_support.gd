@@ -166,7 +166,7 @@ func resolve_orders() -> bool:
 
 func _aa_rating(hx: String) -> int:
 	var l := _ledger()
-	return mini(4, int(l["mandatory"].get(hx, 0)) + fire.allocated_aa(l["defender"], hx))
+	return g.profile.rules.aa_points_capped(int(l["mandatory"].get(hx, 0)) + fire.allocated_aa(l["defender"], hx))
 
 
 func _next_gun() -> void:

@@ -48,27 +48,14 @@ func air_landing_result(roll: int, modifier: int) -> Dictionary:
 	return {"ju52_loss": int(adjusted <= 2), "scatter": adjusted <= 1}
 
 
-## FJ 1.7a: rating is the unit's combat strength. A DG unit hit again on 5-6
-## loses a step.
-func barrage_result(rating: int, roll: int, mod: int, already_dg: bool = false) -> Dictionary:
-	var total := roll + mod
-	if already_dg:
-		return {"dg": true, "step_loss": 1 if roll >= 5 else 0}
-	if total <= rating:
-		return {"dg": true, "step_loss": 0}
-	return {"dg": false, "step_loss": 0}
+## §1.7a and §1.9b. The second roll is independent and never receives
+## the terrain modifier. An adjacent Ju-87b barrage has no second roll.
+func barrage_hits(rating: int, roll: int, mod: int) -> bool:
+	return roll + mod <= rating
 
 
-## FJ 1.9 Stuka table is printed on the player aid; these are the row values
-## used by the work (kept here so the UI does not hard-code the numbers).
-func stuka_result(roll: int) -> Dictionary:
-	if roll <= 2:
-		return {"dg": true, "step_loss": 1}
-	if roll <= 4:
-		return {"dg": true, "step_loss": 0}
-	if roll == 5:
-		return {"dg": false, "step_loss": 1}
-	return {"dg": false, "step_loss": 0}
+func barrage_step_loss(loss_roll: int) -> bool:
+	return loss_roll >= 5
 
 
 ## FJ 3.3 Dutch trucks: a truck may carry one leader (1.10b).

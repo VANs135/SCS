@@ -56,7 +56,7 @@ func commit_aa(side: String, uid: String, hx: String) -> void:
 	var scope := _aa_scope(side)
 	if not scope["guns"].has(uid):
 		scope["guns"][uid] = hx
-		scope["ratings"][hx] = mini(4, allocated_aa(side, hx) + aa_unit_rating(uid))
+		scope["ratings"][hx] = g.profile.rules.aa_points_capped(allocated_aa(side, hx) + aa_unit_rating(uid))
 
 
 func barrage_hex(side: String, rating: int, hx: String, air := false, adjacent := false,
@@ -71,7 +71,7 @@ func barrage_hex(side: String, rating: int, hx: String, air := false, adjacent :
 			continue
 		var mod: int = 0 if ship else g.terrain_barrage_mod(hx)
 		var roll: int = g.roll_d6()
-		var dg := roll + mod <= rating
+		var dg: bool = g.profile.rules.barrage_hits(rating, roll, mod)
 		var loss_roll := 0
 		var lost := false
 		if dg:
@@ -79,7 +79,7 @@ func barrage_hex(side: String, rating: int, hx: String, air := false, adjacent :
 			_standing().erase(uid)
 			if not adjacent:
 				loss_roll = g.roll_d6()
-				if loss_roll >= 5:
+				if g.profile.rules.barrage_step_loss(loss_roll):
 					g._step_loss_unit(uid)
 					hit_units.append(uid)
 					lost = true

@@ -1,0 +1,275 @@
+{
+  "source": "FJR2026 §4.0a–f, p.9. Errata 18–19. Victory rules only.",
+  "routeNote": "FJR2026 §§4.0a–b, 4.0e. Rotterdam banks and intermediate communications hexes are pending map review. Scoring only, no terrain overrides.",
+  "locations": {
+    "dordrecht": {
+      "name": "多德雷赫特公路／铁路桥",
+      "hexes": [
+        "13.19",
+        "14.19"
+      ],
+      "vp": 2,
+      "kind": "bridge",
+      "count": 2
+    },
+    "moerdijkRail": {
+      "name": "穆尔代克铁路桥",
+      "hexes": [
+        "5.26",
+        "6.25",
+        "7.25"
+      ],
+      "vp": 1,
+      "kind": "bridge",
+      "count": 1
+    },
+    "moerdijkRoad": {
+      "name": "穆尔代克公路桥",
+      "hexes": [
+        "5.27",
+        "6.26",
+        "7.26"
+      ],
+      "vp": 1,
+      "kind": "bridge",
+      "count": 1
+    },
+    "waalhaven": {
+      "name": "Waalhaven",
+      "hexes": [
+        "30.24"
+      ],
+      "vp": 5,
+      "kind": "airfield"
+    },
+    "ypenburg": {
+      "name": "Ypenburg",
+      "hexes": [
+        "49.16"
+      ],
+      "vp": 8,
+      "kind": "airfield"
+    },
+    "valkenburg": {
+      "name": "Valkenburg",
+      "hexes": [
+        "57.04"
+      ],
+      "vp": 3,
+      "kind": "airfield"
+    },
+    "ockenburg": {
+      "name": "Ockenburg",
+      "hexes": [
+        "58.21"
+      ],
+      "vp": 1,
+      "kind": "airfield"
+    },
+    "rotterdam": {
+      "name": "鹿特丹桥梁",
+      "hexes": [
+        "31.19"
+      ],
+      "vp": 5,
+      "kind": "bridge",
+      "count": 1,
+      "path": [
+        "30.18",
+        "31.19",
+        "32.18"
+      ]
+    }
+  },
+  "losses": {
+    "paratroopersPerPoint": 10,
+    "ju52PerPoint": 5
+  },
+  "captures": {
+    "C029": {
+      "name": "威廉明娜女王",
+      "vp": 3,
+      "evacuation": true,
+      "timing": true
+    },
+    "C023": {
+      "name": "荷兰政府",
+      "vp": 2,
+      "evacuation": true,
+      "timing": true
+    },
+    "C024": {
+      "name": "温克尔曼将军",
+      "vp": 1
+    },
+    "C229": {
+      "name": "施波内克将军",
+      "vp": 1
+    },
+    "C230": {
+      "name": "施图登特将军",
+      "vp": 2
+    },
+    "fj-gold": {
+      "name": "荷兰黄金储备",
+      "vp": 1,
+      "evacuation": true
+    }
+  },
+  "refineryVP": 1,
+  "communications": {
+    "route": [
+      "1.28",
+      "2.27",
+      "3.27",
+      "4.26",
+      "5.26",
+      "6.25",
+      "7.25",
+      "8.24",
+      "9.24",
+      "9.23",
+      "10.22",
+      "11.22",
+      "11.21",
+      "12.20",
+      "13.20",
+      "13.19",
+      "14.19",
+      "15.20",
+      "16.19",
+      "17.20",
+      "18.19",
+      "19.19",
+      "20.18",
+      "21.18",
+      "22.18",
+      "23.18",
+      "24.18",
+      "25.18",
+      "26.17",
+      "27.18",
+      "27.19",
+      "28.19",
+      "29.19",
+      "30.18",
+      "31.19",
+      "32.18",
+      "33.19",
+      "33.20",
+      "34.20",
+      "34.21",
+      "35.21",
+      "36.20",
+      "37.21",
+      "38.20",
+      "39.20",
+      "40.20",
+      "41.20",
+      "42.19",
+      "43.19",
+      "44.19",
+      "45.19",
+      "46.18",
+      "47.18",
+      "48.17",
+      "49.17",
+      "50.16",
+      "51.16",
+      "52.16",
+      "53.16"
+    ],
+    "hexesPerPoint": 6,
+    "max": 10
+  },
+  "reinforcements": {
+    "turn4D": {
+      "units": [
+        "C105",
+        "C113",
+        "C134",
+        "C141",
+        "C160",
+        "C166",
+        "C192",
+        "C196",
+        "C018",
+        "C211",
+        "C044",
+        "C052"
+      ],
+      "vp": 2,
+      "name": "4 回合 D 区增援"
+    },
+    "turn5D": {
+      "units": [
+        "C104",
+        "C133",
+        "C159",
+        "C106",
+        "C135",
+        "C161",
+        "C193",
+        "C191",
+        "C220",
+        "C221"
+      ],
+      "vp": 2,
+      "name": "5 回合 D 区增援"
+    },
+    "turn6C": {
+      "units": [
+        "C124",
+        "C153",
+        "C178",
+        "C119",
+        "C132",
+        "C158",
+        "C125",
+        "C154",
+        "C179",
+        "C103",
+        "C147",
+        "C172",
+        "C205",
+        "C190",
+        "C206",
+        "C200",
+        "C209",
+        "C016"
+      ],
+      "vp": 3,
+      "name": "6 回合 C 区增援"
+    },
+    "turn6D": {
+      "units": [
+        "C114",
+        "C142",
+        "C167",
+        "C197",
+        "C037"
+      ],
+      "vp": 1,
+      "name": "6 回合 D 区增援"
+    },
+    "turn10B": {
+      "units": [
+        "C039",
+        "C047",
+        "C054"
+      ],
+      "vp": 1,
+      "name": "10 回合 B 区增援"
+    }
+  },
+  "evacuation": [
+    {
+      "throughTurn": 5,
+      "vp": 2
+    },
+    {
+      "throughTurn": 11,
+      "vp": 1
+    }
+  ]
+}

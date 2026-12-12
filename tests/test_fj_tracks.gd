@@ -35,7 +35,7 @@ func _run() -> void:
 			tracks.markers.all(func(m): return m["texture"] is Texture2D), true)
 		check(sid + " marker geometry", _separated(b), true)
 		if sid == "5.3":
-			_navigation(app)
+			_track_clicks(app)
 			_air(app)
 			_score(app)
 			_hex_markers(app)
@@ -76,35 +76,34 @@ func _click(label: Label) -> void:
 	label.get_parent().gui_input.emit(click)
 
 
-func _navigation(app) -> void:
+func _track_clicks(app) -> void:
 	var board: BoardView = app.board
 	var old := [board.view_center, board.zoom, app.selected_hex]
-	_click(app.vp_label)
-	check("score inspector opens", [board.inspecting, app._track_back.visible], ["score", true])
-	var area := Rect2(Vector2.ZERO, board.size)
+	var tracks = board.printed_tracks
+	for link in [[app.vp_label, "score"], [app._lift_label, "airlift"], [app.turn_label, "turn"]]:
+		_click(link[0])
+		check(link[1] + " compact info", app._track_hint.visible and app._track_key == link[1]
+			and app._track_hint.size.y < 30 and app._track_hint.mouse_filter == Control.MOUSE_FILTER_IGNORE, true)
+		check(link[1] + " camera and selection unchanged", [board.view_center, board.zoom, app.selected_hex], old)
+		_click(link[0])
+		check(link[1] + " click again closes", app._track_hint.visible, false)
 	for group in ["score", "airlift"]:
-		if group == "airlift":
-			_click(app._lift_label)
-		var bounds: Rect2 = board.printed_tracks.groups[group]
-		check(group + " entirely in view", area.has_point(board.map_to_screen(bounds.position)) and
-			area.has_point(board.map_to_screen(bounds.end)), true)
-		var valid := true
-		for token in board.printed_tracks.markers:
-			if token["group"] == group:
-				var center: Vector2 = board.map_to_screen(token["rect"].get_center())
-				valid = valid and board.pick_hex(center) == "" and board._get_tooltip(center) != ""
-		check(group + " inspection cannot click through to a map hex", valid, true)
-	_click(app.turn_label)
+		var token = tracks.markers.filter(func(m): return m["group"] == group)[0]
+		var center: Vector2 = board.map_to_screen(token["rect"].get_center())
+		check(group + " track consumes click", board._click_track(center) and board.pick_hex(center) == "", true)
+		check(group + " track shows current values", app._track_hint.text.contains(tracks.captions[group]), true)
 	var cards: Array = board.turn_track["cards"]
 	var correct := cards.size() == 15
 	for card in cards:
 		var cell := BoardView.PrintedTracks.box(card["rect"])
-		correct = correct and board.pick_track_turn(board.map_to_screen(cell.get_center())) == int(card["turn"])
-	check("all fifteen calibrated turn cards pick correctly", correct, true)
+		correct = correct and board._click_track(board.map_to_screen(cell.get_center())) and app._track_hint.text.contains(card["name"])
+	check("all fifteen calibrated turn cards show their own information", correct, true)
 	check("both player-turn faces loaded", board.turn_marker_textures.size(), 2)
-	app._track_back.pressed.emit()
-	check("switching tracks and returning restores exact view and selection",
-		[board.view_center, board.zoom, app.selected_hex], old)
+	board._click_track(board.map_to_screen(tracks.start_box.get_center()))
+	check("scenario start box", app._track_hint.text, tracks.start_hint)
+	check("track taps preserve exact view and selection", [board.view_center, board.zoom, app.selected_hex], old)
+	app._track_timer.timeout.emit()
+	check("info fades without a return button", app._track_hint.visible, false)
 
 
 func _air(app) -> void:

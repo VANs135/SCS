@@ -7,6 +7,7 @@ signal hex_long_pressed(hex_key: String)
 signal hex_hovered(hex_key: String)
 signal march_finished
 signal turn_cell_clicked(turn: int)
+signal track_info_clicked(key: String, anchor: Vector2, turn: int)
 
 var state
 var map_texture: Texture2D
@@ -64,9 +65,6 @@ var held_reinf: Array = []
 var turn_track: Dictionary = {}
 const PrintedTracks = preload("res://scripts/ui/printed_tracks.gd")
 var printed_tracks: PrintedTracks
-var inspecting := ""
-var _saved_center := Vector2.ZERO
-var _saved_zoom := 1.0
 var turn_marker_textures: Dictionary = {}
 var status_marker_textures: Dictionary = {}
 var track_reinf: Dictionary = {}  # 回合数 -> {"<side>_units": [uid...]}，键是作品侧别
@@ -142,7 +140,6 @@ func setup(game_state, texture: Texture2D, counters: Dictionary) -> void:
 		_pick_cells.get_or_add(cell, []).append(hx)
 	counter_textures = counters
 	printed_tracks = null
-	inspecting = ""
 	if state.profile != null and state.profile.has_method("printed_tracks"):
 		printed_tracks = PrintedTracks.new(state.profile.printed_tracks(state), dz_texture)
 	mouse_filter = Control.MOUSE_FILTER_STOP
@@ -205,44 +202,17 @@ func focus_hex(hx: String) -> void:
 	queue_redraw()
 
 
-func inspect_track(group: String, left_margin: float) -> void:
-	if printed_tracks == null:
-		return
-	if group == "" or inspecting == group:
-		if inspecting != "":
-			view_center = _saved_center
-			zoom = _saved_zoom
-			inspecting = ""
-			queue_redraw()
-		return
-	var bounds: Rect2 = printed_tracks.groups.get(group, Rect2())
-	if group == "turn":
-		for card in turn_track.get("cards", []):
-			if int(card["turn"]) == state.turn:
-				bounds = PrintedTracks.box(card["rect"])
-				break
-	if not bounds.has_area() or _fit_scale <= 0.0:
-		return
-	if inspecting == "":
-		_saved_center = view_center
-		_saved_zoom = zoom
-	inspecting = group
-	var space := Rect2(Vector2(left_margin + 16.0, 66.0), Vector2(size.x - left_margin - 32.0, size.y - 104.0))
-	var scale_fit := minf(space.size.x / bounds.size.x, space.size.y / bounds.size.y)
-	zoom = clampf(scale_fit / _fit_scale, 0.8, 8.0)
-	view_center = bounds.get_center() - (space.get_center() - size * 0.5) / _scale()
-	# Keep a track printed at an edge visible without centering empty margins.
-	# The bottom action row still needs a narrow strip below the last cell.
-	var corner := _logical_size() - (size * 0.5 - Vector2(0, 30)) / _scale()
-	view_center = view_center.min(corner)
-	_clamp_view()
-	queue_redraw()
-
-
-func _get_tooltip(at_position: Vector2) -> String:
-	if printed_tracks != null and _scale() > 0.0:
-		return printed_tracks.hint_at(screen_to_map(at_position))
-	return tooltip_text
+func _click_track(pos: Vector2) -> bool:
+	var turn := pick_track_turn(pos)
+	if printed_tracks != null:
+		var key := "turn" if turn > 0 else printed_tracks.key_at(screen_to_map(pos))
+		if key != "":
+			track_info_clicked.emit(key, position + pos, turn)
+			return true
+	elif turn > 0:
+		turn_cell_clicked.emit(turn)
+		return true
+	return false
 
 
 func set_highlights(d: Dictionary) -> void:
@@ -462,10 +432,7 @@ func _gui_input(event: InputEvent) -> void:
 				_press_time = 0.0
 			else:
 				if _dragging and not _moved and not _suppress_click:
-					var tt := pick_track_turn(mb.position)
-					if tt > 0:
-						turn_cell_clicked.emit(tt)
-					else:
+					if not _click_track(mb.position):
 						var hx := pick_hex(mb.position)
 						if hx != "":
 							hex_clicked.emit(hx)
@@ -510,9 +477,7 @@ func _gui_input(event: InputEvent) -> void:
 			if _touches.size() < 2:
 				_pinch_dist = 0.0
 			if _touches.size() == 0 and _dragging and not _moved:
-				var tt3 := pick_track_turn(st.position)
-				if tt3 > 0:
-					turn_cell_clicked.emit(tt3)
+				if _click_track(st.position):
 					_last_tap_hex = ""
 					_last_tap_msec = 0
 					_dragging = false
@@ -605,7 +570,10 @@ func _clamp_view() -> void:
 func pick_track_turn(pos: Vector2) -> int:
 	if turn_track.is_empty() or state == null:
 		return 0
-	return track_turn_at(turn_track, screen_to_map(pos))
+	var mp := screen_to_map(pos)
+	if printed_tracks != null and not printed_tracks.in_card_area(mp):
+		return 0
+	return track_turn_at(turn_track, mp)
 
 
 ## 单行轨（罗斯托夫）与双行轨（INS：1–9 在上、10–17 在下）共用。
@@ -643,7 +611,8 @@ func pick_hex(pos: Vector2) -> String:
 	if state == null:
 		return ""
 	var mp := screen_to_map(pos)
-	if printed_tracks != null and printed_tracks.hint_at(mp) != "":
+	if printed_tracks != null and (printed_tracks.key_at(mp) != "" \
+			or (printed_tracks.in_card_area(mp) and track_turn_at(turn_track, mp) > 0)):
 		return ""
 	var best := ""
 	var radius := _hex_r()

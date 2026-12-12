@@ -1566,91 +1566,6 @@
     ],
     "rule": "FJ 4.0：按 4.0a–4.0f 记双方 VP，德方总分减荷方总分后按本剧本阈值判胜。",
     "mode": "points",
-    "bridges": [
-      {
-        "name": "多德雷赫特公路／铁路桥",
-        "vp": 2,
-        "route": "dordrecht"
-      },
-      {
-        "name": "穆尔代克铁路桥",
-        "vp": 1,
-        "route": "moerdijkRail"
-      },
-      {
-        "name": "穆尔代克公路桥",
-        "vp": 1,
-        "route": "moerdijkRoad"
-      },
-      {
-        "name": "鹿特丹桥梁",
-        "vp": 5,
-        "route": "rotterdam"
-      }
-    ],
-    "locations": [
-      {
-        "name": "多德雷赫特公路／铁路桥",
-        "hexes": [
-          "13.19",
-          "14.19"
-        ],
-        "vp": 2
-      },
-      {
-        "name": "穆尔代克铁路桥",
-        "hexes": [
-          "5.26",
-          "6.25",
-          "7.25"
-        ],
-        "vp": 1
-      },
-      {
-        "name": "穆尔代克公路桥",
-        "hexes": [
-          "5.27",
-          "6.26",
-          "7.26"
-        ],
-        "vp": 1
-      },
-      {
-        "name": "Waalhaven",
-        "hexes": [
-          "30.24"
-        ],
-        "vp": 5
-      },
-      {
-        "name": "Ypenburg",
-        "hexes": [
-          "49.16"
-        ],
-        "vp": 8
-      },
-      {
-        "name": "Valkenburg",
-        "hexes": [
-          "57.04"
-        ],
-        "vp": 3
-      },
-      {
-        "name": "Ockenburg",
-        "hexes": [
-          "58.21"
-        ],
-        "vp": 1
-      },
-      {
-        "name": "鹿特丹桥梁",
-        "hexes": [
-          "31.19"
-        ],
-        "vp": 5
-      }
-    ],
     "thresholds": [
       {
         "min": -999,
@@ -1678,119 +1593,33 @@
         "text": "德军大胜"
       }
     ],
-    "captures": {
-      "C029": {
-        "name": "威廉明娜女王",
-        "vp": 3,
-        "evacuation": true,
-        "timing": true
-      },
-      "C023": {
-        "name": "荷兰政府",
-        "vp": 2,
-        "evacuation": true,
-        "timing": true
-      },
-      "C024": {
-        "name": "温克尔曼将军",
-        "vp": 1
-      },
-      "C229": {
-        "name": "施波内克将军",
-        "vp": 1
-      },
-      "C230": {
-        "name": "施图登特将军",
-        "vp": 2
-      },
-      "fj-gold": {
-        "name": "荷兰黄金储备",
-        "vp": 1,
-        "evacuation": true
-      }
-    },
-    "reinforcementCosts": [
-      {
-        "units": [
-          "C105",
-          "C113",
-          "C134",
-          "C141",
-          "C160",
-          "C166",
-          "C192",
-          "C196",
-          "C018",
-          "C211",
-          "C044",
-          "C052"
-        ],
-        "vp": 2,
-        "name": "4 回合 D 区增援"
-      },
-      {
-        "units": [
-          "C104",
-          "C133",
-          "C159",
-          "C106",
-          "C135",
-          "C161",
-          "C193",
-          "C191",
-          "C220",
-          "C221"
-        ],
-        "vp": 2,
-        "name": "5 回合 D 区增援"
-      },
-      {
-        "units": [
-          "C124",
-          "C153",
-          "C178",
-          "C119",
-          "C132",
-          "C158",
-          "C125",
-          "C154",
-          "C179",
-          "C103",
-          "C147",
-          "C172",
-          "C205",
-          "C190",
-          "C206",
-          "C200",
-          "C209",
-          "C016"
-        ],
-        "vp": 3,
-        "name": "6 回合 C 区增援"
-      },
-      {
-        "units": [
-          "C114",
-          "C142",
-          "C167",
-          "C197",
-          "C037"
-        ],
-        "vp": 1,
-        "name": "6 回合 D 区增援"
-      },
-      {
-        "units": [
-          "C039",
-          "C047",
-          "C054"
-        ],
-        "vp": 1,
-        "name": "10 回合 B 区增援"
-      }
+    "evacuationPortGroup": "evacuation",
+    "locationIds": [
+      "dordrecht",
+      "moerdijkRail",
+      "moerdijkRoad",
+      "waalhaven",
+      "ypenburg",
+      "valkenburg",
+      "ockenburg",
+      "rotterdam"
     ],
-    "communicationsRoute": "communications",
-    "evacuationPortGroup": "evacuation"
+    "captureIds": [
+      "C029",
+      "C023",
+      "C024",
+      "C229",
+      "C230",
+      "fj-gold"
+    ],
+    "reinforcementIds": [
+      "turn4D",
+      "turn5D",
+      "turn6C",
+      "turn6D",
+      "turn10B"
+    ],
+    "scoreCommunications": true
   },
   "specialRules": [],
   "playingArea": {

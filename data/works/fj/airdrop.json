@@ -16,29 +16,25 @@
       "hex": "30.24",
       "name": "Waalhaven",
       "cap": 12,
-      "max": 16,
-      "vp": 5
+      "max": 16
     },
     {
       "hex": "49.16",
       "name": "Ypenburg",
       "cap": 12,
-      "max": 16,
-      "vp": 8
+      "max": 16
     },
     {
       "hex": "57.04",
       "name": "Valkenburg",
       "cap": 8,
-      "max": 12,
-      "vp": 3
+      "max": 12
     },
     {
       "hex": "58.21",
       "name": "Ockenburg",
       "cap": 6,
-      "max": 8,
-      "vp": 1
+      "max": 8
     }
   ],
   "scenarios": {
