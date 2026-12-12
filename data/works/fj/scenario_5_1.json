@@ -205,28 +205,17 @@
       {
         "name": "多德雷赫特公路／铁路桥",
         "vp": 2,
-        "path": [
-          "13.19",
-          "14.19"
-        ]
+        "route": "dordrecht"
       },
       {
         "name": "穆尔代克铁路桥",
         "vp": 1,
-        "path": [
-          "5.26",
-          "6.25",
-          "7.25"
-        ]
+        "route": "moerdijkRail"
       },
       {
         "name": "穆尔代克公路桥",
         "vp": 1,
-        "path": [
-          "5.27",
-          "6.26",
-          "7.26"
-        ]
+        "route": "moerdijkRoad"
       }
     ],
     "locations": [

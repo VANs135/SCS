@@ -47,6 +47,7 @@ func _choose_all(state: GameState, shoot: bool) -> int:
 
 
 func _run() -> void:
+	_check_map_sources()
 	var catalog := WorkCatalog.entry("fallschirmjaeger")
 	check("FJ offers three local scenarios", [catalog["preview"], catalog["playable"],
 		catalog["scenarios"].size()], [false, true, 3])
@@ -298,6 +299,36 @@ func _check_landing_losses() -> void:
 	state.invalidate_zoc()
 	check("FJ ranged artillery can fire in the ground barrage phase",
 		state.barrage_targets("C044").has("10.21"), true)
+
+
+func _check_map_sources() -> void:
+	for sid in ["5.1", "5.2", "5.3"]:
+		var g := _match(sid)
+		var profile = g.profile
+		var seen := {}
+		for a in profile._ferries:
+			for b in profile._ferries[a]:
+				var crossing: Dictionary = profile._ferries[a][b]
+				seen[crossing["ferry_id"]] = profile._ferries[b][a] == crossing
+		check(sid + " filters both ends of the same editor export",
+			[seen.size(), seen.values().has(false)], [{"5.1": 13, "5.2": 11, "5.3": 37}[sid], false])
+		if sid != "5.3":
+			continue
+		check("editor coordinates normalize the row without changing ferry cost",
+			profile._printed_ferry("27.03", "28.03").get("mp"), 1)
+		check("old scenario ferry overrides are absent", g.scenario.has("additionalFerries"), false)
+		var train: Dictionary = g.due_reinforcements.filter(func(b): return b.has("railEntryArea"))[0]
+		var ship: Dictionary = g.due_reinforcements.filter(func(b): return b.has("entryZone"))[0]
+		check("rail entry uses the A zone and its railroad edges", train["hexes"],
+			["1.27", "1.28", "1.29", "1.30", "1.31", "1.32", "1.33"])
+		check("shared North Sea entry zone", ship["hexes"].size(), 79)
+		# Change only this game's in-memory input. Neither scenario data nor an
+		# old map subset may restore an entry that its source no longer allows.
+		g.entry_areas["A"]["hexes"] = ["1.23", "1.30"]
+		profile._map_features["northSea"] = ["61.07", "1.28"]
+		profile._bind_map_features(g)
+		check("zone and terrain filters apply to pending reinforcements",
+			[train["hexes"], ship["hexes"]], [["1.30"], ["61.07"]])
 
 
 func _check_preview_ui() -> void:

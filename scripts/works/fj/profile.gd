@@ -13,6 +13,9 @@ var _tec: Dictionary = {}
 var _crt: Dictionary = {}
 var _scenario: Dictionary = {}
 var _turn_track: Dictionary = {}
+var _map_features: Dictionary = {}
+var _places: Dictionary = {}
+var _ferry_records: Array = []
 var _ferries: Dictionary = {}
 var _sea_links: Dictionary = {}
 
@@ -31,6 +34,14 @@ func load_work(dir: String) -> bool:
 	_tec = _read_json(data_dir + "tec.json")
 	_crt = _read_json(data_dir + "crt.json")
 	air_data = _read_json(data_dir + "airdrop.json")
+	_map_features = _read_json(data_dir + "map_features.json")
+	_places = _map_features.get("places", {})
+	var crossings := _read_json(data_dir + "map_ferries.json")
+	_ferry_records = crossings.get("items", [])
+	if _places.is_empty() or not _map_features.has("routes") or not _map_features.has("northSea") \
+			or int(crossings.get("count", -1)) != _ferry_records.size():
+		push_error("FJ 地图要素或渡口数据不完整")
+		return false
 	tables = load("res://scripts/works/fj/tables.gd").new()
 	tables.configure(_tec, _crt)
 	rules = load("res://scripts/works/fj/rules.gd").new()
@@ -299,16 +310,17 @@ func supply_map_for(state, side: String) -> Dictionary:
 		return state._supply_cache[key]
 	var sources: Array = []
 	var owner := side
+	var supply_hex: String = _places["germanSupply"]
 	if side == "uk":
 		# 3.2b: British forces trace only to Hoek van Holland.
 		owner = "allied"
-		if state.control_of("55.32") == owner:
-			sources = ["55.32"]
+		if state.control_of(_places["britishBase"]) == owner:
+			sources = [_places["britishBase"]]
 	elif side == "allied":
 		sources = state.map["meta"]["supplySources"]["allied"].filter(
 			func(hx): return in_play_area(hx) and state.control_of(hx) == side)
-	elif int(state.turn) >= 10 and in_play_area("1.28") and state.control_of("1.28") == side:
-		sources = ["1.28"]
+	elif int(state.turn) >= 10 and in_play_area(supply_hex) and state.control_of(supply_hex) == side:
+		sources = [supply_hex]
 	var reachable := _supply_trace(state, owner, sources)
 	if side == "axis" and state.airdrop_mod != null:
 		var heads: Dictionary = state.airdrop_mod.active_heads()
@@ -380,7 +392,44 @@ func in_play_area(hx: String) -> bool:
 	if a.is_empty():
 		return true
 	var c := int(str(hx).split(".")[0])
-	return c >= int(a.get("col_min", 1)) and c <= int(a.get("col_max", 61))
+	return c >= int(a.get("col_min", c)) and c <= int(a.get("col_max", c))
+
+
+func _editor_hex(raw: String) -> String:
+	# The editor stores unpadded rows. Grid keys use two digits.
+	var parts := raw.split(".")
+	return "%d.%02d" % [int(parts[0]), int(parts[1])]
+
+
+func _bind_map_features(state) -> void:
+	var routes: Dictionary = _map_features["routes"]
+	var victory: Dictionary = _scenario["victory"]
+	for bridge in victory.get("bridges", []):
+		bridge["path"] = routes[bridge["route"]]
+	if victory.has("communicationsRoute"):
+		victory["communications"] = routes[victory["communicationsRoute"]]
+	if victory.has("evacuationPortGroup"):
+		victory["evacuationPorts"] = _places[victory["evacuationPortGroup"]]
+	if _scenario.has("resupplyShip"):
+		var ship: Dictionary = _scenario["resupplyShip"]
+		ship["ports"] = _places[ship["portGroup"]]
+	# These are entry options, never overrides of terrain or edge data.
+	for batch in _scenario.get("reinforcements", []):
+		if batch.has("railEntryArea"):
+			var area: Dictionary = state.entry_areas[batch["railEntryArea"]]
+			batch["hexes"] = area["hexes"].filter(func(hx):
+				for nb in state._nb_list.get(hx, []):
+					if in_play_area(nb) and _has_rail(state, hx, nb):
+						return true
+				return false)
+		elif batch.has("entryZone"):
+			batch["hexes"] = _map_features[batch["entryZone"]].filter(func(hx):
+				return state.hexes.has(hx) and in_play_area(hx) and _ship_water(state, hx))
+
+
+func _ship_water(state, hx: String) -> bool:
+	var record: Dictionary = state.hexes.get(hx, {})
+	return record.get("water", false) or record.get("partial_water", false)
 
 
 func on_scenario_start(state) -> void:
@@ -392,18 +441,18 @@ func on_scenario_start(state) -> void:
 	for hx in state.entry_hex_set.keys():
 		if not in_play_area(hx):
 			state.entry_hex_set.erase(hx)
+	_bind_map_features(state)
 	# 3.3b: river mouths along the upper edge connect via the North Sea.
 	_sea_links.clear()
 	var exits: Array = state.map["meta"].get("shipEdgeLinks", []).filter(in_play_area)
 	for hx in exits:
 		_sea_links[hx] = exits.filter(func(other): return other != hx)
 	_ferries.clear()
-	# 1.1h: use the editor's fixed endpoints without altering the shared map.
-	var ferries: Array = state.map["meta"].get("printedFerries", []) + _scenario.get("additionalFerries", [])
-	for ferry in ferries:
-		var from: String = ferry["from"]
-		var to: String = ferry["to"]
-		if in_play_area(from) and in_play_area(to):
+	# 1.1h: one editor export for every scenario. Do not merge older subsets.
+	for ferry in _ferry_records:
+		var from := _editor_hex(ferry["hex_a"])
+		var to := _editor_hex(ferry["hex_b"])
+		if state.hexes.has(from) and state.hexes.has(to) and in_play_area(from) and in_play_area(to):
 			(_ferries.get_or_add(from, {}) as Dictionary)[to] = ferry
 			(_ferries.get_or_add(to, {}) as Dictionary)[from] = ferry
 	fire_support = preload("res://scripts/works/fj/fire_support.gd").new(state)
@@ -436,7 +485,7 @@ func on_phase_begin(state, side: String, id: String) -> void:
 		_finish_resupply(state)
 	if side == "allied" and id == "reorganization" and state.turn == 5:
 		var destroyed: Array = []
-		for hx in ["36.28", "37.28"]:
+		for hx in _places["refinery"]:
 			if in_play_area(hx) and state.hex_units_side(hx, "axis").is_empty():
 				destroyed.append(hx)
 		state.vp_ledger["destroyedRefinery"] = destroyed
@@ -509,11 +558,10 @@ func ignore_movement_zoc(state, uid: String) -> bool:
 
 
 func move_step_allowed(state, uid: String, _from: String, to: String) -> bool:
-	if state.unit_def(uid).get("nation") == "uk" and HexGrid.distance("55.32", to) > 3:
+	if state.unit_def(uid).get("nation") == "uk" and HexGrid.distance(_places["britishBase"], to) > 3:
 		return false
 	if state.unit_class(uid) == "ship":
-		var water: Dictionary = state.hexes.get(to, {})
-		return water.get("water", false) or water.get("partial_water", false)
+		return _ship_water(state, to)
 	if state.unit_class(uid) == "transport" and (special_units.moves_gold(uid) \
 			or not special_units.truck_load(uid).is_empty()):
 		for neighbor in HexGrid.neighbors(to):
@@ -700,7 +748,7 @@ func on_unit_arrived(_state, uid: String, hx: String) -> void:
 func on_unit_retreated(state, uid: String) -> void:
 	var hx: String = state.unit_state[uid]["hex"]
 	engineers.moving(uid, hx)
-	if state.unit_def(uid).get("nation") == "uk" and HexGrid.distance("55.32", hx) > 3:
+	if state.unit_def(uid).get("nation") == "uk" and HexGrid.distance(_places["britishBase"], hx) > 3:
 		state.eliminate_unit(uid)
 	else:
 		on_unit_arrived(state, uid, hx)
@@ -803,7 +851,7 @@ func compute_vp(state) -> Dictionary:
 			controlled_fields += 1
 			axis += int(field["vp"])
 			details.append("%s +%d" % [field["name"], field["vp"]])
-	if in_play_area("36.28") and state.vp_ledger.get("destroyedRefinery", []).is_empty():
+	if _places["refinery"].any(in_play_area) and state.vp_ledger.get("destroyedRefinery", []).is_empty():
 		axis += 1
 		details.append("炼油厂 +1")
 	var communications: Array = victory.get("communications", [])
