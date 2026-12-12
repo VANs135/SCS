@@ -729,6 +729,9 @@ func _bands_text(s: Dictionary) -> String:
 		var bd: Dictionary = b
 		var mx := int(bd.get("max", 0))
 		var head := "其余" if mx >= 999 else "≤%d" % mx
+		if bd.has("min") and int(bd["min"]) > -999:
+			var mn := int(bd["min"])
+			head = "≥%d" % mn if mx >= 999 else ("%d" % mn if mn == mx else "%d–%d" % [mn, mx])
 		parts.append("%s %s" % [head, str(bd.get("text", ""))])
 	return "VP 阈值：" + " · ".join(parts)
 

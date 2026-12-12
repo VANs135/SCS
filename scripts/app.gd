@@ -510,6 +510,22 @@ func _start_hex() -> String:
 			best = str(hx)
 	if best != "":
 		return best
+	# A side entering entirely from off-map has no friendly stack to frame.
+	# Prefer a central objective over the first defender in file order.
+	var victory = state.scenario.get("victory", {})
+	if victory is Dictionary:
+		for location in victory.get("locations", []):
+			if not location is Dictionary:
+				continue
+			for hx in location.get("hexes", []):
+				if not state.hexes.has(hx):
+					continue
+				var dist := _hex_point(hx).distance_squared_to(centre)
+				if dist < best_dist:
+					best_dist = dist
+					best = hx
+	if best != "":
+		return best
 	for uid in state.unit_state:
 		var hx2 := str(state.unit_state[uid].get("hex", ""))
 		if hx2 != "":
@@ -992,6 +1008,9 @@ func _build_air_window() -> void:
 		_refresh())
 	head.add_child(close)
 	air_points_label = Label.new()
+	# Give the wrapping label a real width before its first layout. Otherwise
+	# one character per line can push the roster beyond the bottom of the app.
+	air_points_label.custom_minimum_size.x = 284
 	air_points_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	air_points_label.add_theme_font_size_override("font_size", 8)
 	air_points_label.add_theme_color_override("font_color", Color(0.74, 0.70, 0.60))
@@ -1616,7 +1635,8 @@ func _refresh_air_planning(mod) -> void:
 		air_plan_mode.select(0)
 	air_plan_mode.visible = not choices.is_empty()
 	air_title.text = "%s · 第 %d 回合" % [str(info.get("title", "空中入场")), state.turn]
-	var height := clampf(get_viewport_rect().size.y - air_window.position.y - 32, 210, 376)
+	# The app can be scaled inside the viewport. Size the roster in local units.
+	var height := clampf(size.y - air_window.position.y - 32, 210, 376)
 	if not pending.is_empty():
 		var rows := ceili(pending.get("options", []).size() / 5.0)
 		if pending.get("type") == "terrainLoss":

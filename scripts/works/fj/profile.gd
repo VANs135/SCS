@@ -398,7 +398,9 @@ func on_scenario_start(state) -> void:
 	for hx in exits:
 		_sea_links[hx] = exits.filter(func(other): return other != hx)
 	_ferries.clear()
-	for ferry in state.map["meta"].get("printedFerries", []):
+	# 1.1h: use the editor's fixed endpoints without altering the shared map.
+	var ferries: Array = state.map["meta"].get("printedFerries", []) + _scenario.get("additionalFerries", [])
+	for ferry in ferries:
 		var from: String = ferry["from"]
 		var to: String = ferry["to"]
 		if in_play_area(from) and in_play_area(to):
@@ -454,7 +456,8 @@ func phase_end_block(state) -> String:
 func on_cleanup(state, side: String) -> void:
 	fire_support.prune()
 	state.clear_dg(side)
-	if side == "allied" and state.airdrop_mod.is_night(state.turn):
+	# The printed sequence puts night removal after German DG removal.
+	if side == "axis" and state.airdrop_mod.is_night(state.turn):
 		state.airdrop_mod.remove_heads()
 
 
@@ -477,6 +480,8 @@ func movement_allowance(state, uid: String, allowance: float) -> float:
 	if state.unit_class(uid) == "train":
 		return 0.0 if state.is_dg(uid) else float(state.hexes.size())
 	if state.unit_class(uid) == "ship":
+		if uid == _scenario.get("resupplyShip", {}).get("uid", "") and state.vp_ledger.has("unloadedMunitions"):
+			return 0.0
 		return float(state.hexes.size()) if state.phase == state.Phase.MOVEMENT else 0.0
 	if state.turn <= 2 and state.unit_side(uid) == "allied" and state.unit_class(uid) != "ship" \
 			and allowance >= 2.0:
@@ -766,6 +771,8 @@ func evacuate(state, uid: String) -> bool:
 	if not can_evacuate(state, uid):
 		return false
 	state.push_undo("撤离")
+	if uid == special_units.GOLD:
+		state.vp_ledger.erase(special_units.GOLD_LEDGER)
 	return state._exit_unit(uid, state.unit_state[uid]["hex"], 0.0)
 
 
@@ -775,26 +782,27 @@ func compute_vp(state) -> Dictionary:
 	var bridges := 0
 	var axis := 0
 	var allied := 0
+	var owners := {}
 	for bridge in victory.get("bridges", []):
-		if _bridge_controlled(state, bridge["path"]):
+		var path: Array = bridge["path"]
+		var owner := _bridge_owner(state, path)
+		for hx in path:
+			owners[hx] = owner
+		if owner == "axis":
 			bridges += int(bridge["vp"])
 			details.append("%s +%d" % [bridge["name"], bridge["vp"]])
 	axis += bridges
 	var controlled_fields := 0
-	var airfield_owners := {}
 	for field in air_data.get("airfields", []):
 		var hx: String = field["hex"]
 		if not in_play_area(hx):
 			continue
-		airfield_owners[hx] = "allied" if state.control_of(hx) == "allied" else ""
+		owners[hx] = "allied" if state.control_of(hx) == "allied" else ""
 		if state.airdrop_mod.field_controlled(hx):
-			airfield_owners[hx] = "axis"
+			owners[hx] = "axis"
 			controlled_fields += 1
 			axis += int(field["vp"])
 			details.append("%s +%d" % [field["name"], field["vp"]])
-	if in_play_area("31.19") and state.control_of("31.19") == "axis":
-		axis += 5
-		details.append("鹿特丹桥梁 +5")
 	if in_play_area("36.28") and state.vp_ledger.get("destroyedRefinery", []).is_empty():
 		axis += 1
 		details.append("炼油厂 +1")
@@ -821,8 +829,9 @@ func compute_vp(state) -> Dictionary:
 			var points := 2 if exit_turn <= 5 else (1 if exit_turn <= 11 else 0)
 			axis += points
 			details.append("%s撤离 +%d" % [item["name"], points])
-		elif not evacuations.has(uid) and (state.vp_ledger.get("pow", {}).has(uid) \
-				or (state.game_over and bool(item.get("evacuation", false)))):
+		elif state.game_over and not evacuations.has(uid) and (bool(item.get("evacuation", false)) \
+				or state.vp_ledger.get("pow", {}).has(uid) \
+				or (state.unit_state.has(uid) and state.unit_side(uid) != special_units.loyal_side(uid))):
 			var points := int(item["vp"])
 			if special_units.loyal_side(uid) == "allied":
 				axis += points
@@ -842,8 +851,16 @@ func compute_vp(state) -> Dictionary:
 	allied += loss_points
 	if loss_points > 0:
 		details.append("荷军损失分 %d（伞兵排 %d、Ju-52 %d）" % [loss_points, para_losses, air_losses])
-	var result := {"vp": axis - allied, "axis": axis, "allied": allied, "details": details}
+	var result := {"vp": axis - allied, "axis": axis, "allied": allied, "details": details,
+		"objectiveSides": owners}
 	match str(victory.get("mode", "")):
+		"points":
+			result["objective"] = "净分 %+d" % (axis - allied)
+			var lines: Array[String] = ["德军 %d VP  −  荷军 %d VP" % [axis, allied]]
+			lines.append_array(details)
+			if not state.game_over:
+				lines.append("终局结算俘虏、未撤离目标和交通线，损失分届时四舍五入。")
+			result["hint"] = "\n".join(lines)
 		"bridges":
 			result["result"] = "德军胜利" if bridges == 4 else "荷军胜利"
 			result["bridges"] = bridges
@@ -851,7 +868,6 @@ func compute_vp(state) -> Dictionary:
 		"den_haag":
 			result["result"] = "德军胜利" if controlled_fields >= 2 or leaders_captured >= 2 else "荷军胜利"
 			result["airfields"] = controlled_fields
-			result["objectiveSides"] = airfield_owners
 			result["captured"] = leaders_captured
 			result["objective"] = "德控机场 %d/3" % controlled_fields
 			var status: Array[String] = []
@@ -912,14 +928,14 @@ func _finish_resupply(state) -> void:
 		var definition: Dictionary = state.unit_def(uid)
 		if state.is_alive(uid) and definition.get("nation") == "du" and definition.get("type") == "art":
 			var hx: String = state.unit_state[uid]["hex"]
-			if not linked.has(hx):
+			if hx != "" and not linked.has(hx):
 				state._exit_unit(uid, hx, 0.0)
 
 
 func _cleared_communications(state, route: Array) -> int:
 	var blocked := {}
 	for uid in state.unit_state:
-		if not state.is_alive(uid) or state.unit_side(uid) != "allied":
+		if not state.is_alive(uid) or state.unit_side(uid) != "allied" or state.unit_def(uid).get("nation") != "du":
 			continue
 		var hx: String = state.unit_state[uid]["hex"]
 		if not state.hexes.has(hx):
@@ -933,19 +949,20 @@ func _cleared_communications(state, route: Array) -> int:
 	return route.size()
 
 
-func _bridge_controlled(state, path: Array) -> bool:
+func _bridge_owner(state, path: Array) -> String:
 	var control: Dictionary = state.vp_ledger.get("bridgeControl", {})
-	if control.get("|".join(path)) != "axis" or not path.all(func(hx): return in_play_area(hx)):
-		return false
+	var owner := str(control.get("|".join(path), ""))
+	if owner == "" or not path.all(func(hx): return in_play_area(hx)):
+		return ""
 	# 4.0a suspends a hexside bridge's VP only when opponents occupy opposite banks.
 	if path.size() == 2:
 		var a: String = path[0]
 		var b: String = path[1]
 		if not state.hex_units_side(a, "axis").is_empty() and not state.hex_units_side(b, "allied").is_empty():
-			return false
+			return ""
 		if not state.hex_units_side(b, "axis").is_empty() and not state.hex_units_side(a, "allied").is_empty():
-			return false
-	return true
+			return ""
+	return owner
 
 
 func make_bridges(_state):

@@ -48,11 +48,11 @@ func _choose_all(state: GameState, shoot: bool) -> int:
 
 func _run() -> void:
 	var catalog := WorkCatalog.entry("fallschirmjaeger")
-	check("FJ offers two local scenarios and one preview", [catalog["preview"], catalog["playable"]], [true, true])
+	check("FJ offers three local scenarios", [catalog["preview"], catalog["playable"],
+		catalog["scenarios"].size()], [false, true, 3])
 	for scenario in catalog["scenarios"]:
-		var released: bool = scenario["id"] in ["5.1", "5.2"]
 		check(scenario["id"] + " has the correct release flags",
-			[scenario["preview"], scenario["playable"], scenario["localOnly"]], [not released, released, released])
+			[scenario["preview"], scenario["playable"], scenario["localOnly"]], [false, true, true])
 	check("registry default remains Rostov", WorkRegistry.default_id(), "rostov-41")
 	var counts := {"5.1": [24, 24], "5.2": [18, 36], "5.3": [60, 72]}
 	for sid in counts:

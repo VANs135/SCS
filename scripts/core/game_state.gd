@@ -1963,15 +1963,32 @@ func _place_batch(batch: Dictionary, side: String) -> Dictionary:
 	if area_ids.is_empty() and str(batch.get("entry_area", "")) != "":
 		area_ids = [str(batch.get("entry_area", ""))]
 	var extra_hexes: Array = batch.get("hexes", []).duplicate()
+	# Occupancy changes only by our own placements during this batch. Keep the
+	# snapshot local so undo, movement and subsequent batches see fresh stacks.
+	var pool := _entry_pool(area_ids, extra_hexes)
+	var counts := {}
+	var blocked := {}
+	for hx in pool:
+		counts[hx] = 0
+	for other in unit_state:
+		var pos: String = unit_state[other]["hex"]
+		if not counts.has(pos) or not is_alive(other):
+			continue
+		if unit_side(other) != side:
+			blocked[pos] = true
+		else:
+			counts[pos] += _stacking_units([other]).size()
 	for u in batch.get("units", []):
 		var uid := str(u.get("unitId", ""))
 		if uid == "" or not unit_defs.has(uid) or unit_state.has(uid):
 			continue
-		var hx := _entry_hex(str(batch.get("formation", "")), side, uid, area_ids, extra_hexes)
+		var hx := _entry_hex(side, uid, pool, counts, blocked)
 		if hx == "":
 			left.append(u)
 			continue
 		_place_unit(uid, hx, bool(u.get("stepLoss", false)))
+		if counts.has(hx):
+			counts[hx] += _stacking_units([uid]).size()
 		landed.append(uid)
 		if first_hex == "":
 			first_hex = hx
@@ -2356,7 +2373,7 @@ func _open_reinforcement() -> void:
 	place_due_reinforcements(active_side)
 
 
-func _entry_hex(formation: String, side: String, uid: String, areas: Array, extra_hexes: Array = []) -> String:
+func _entry_pool(areas: Array, extra_hexes: Array) -> Array:
 	var pool: Array = []
 	for letter in areas:
 		var area: Dictionary = entry_areas.get(str(letter), {})
@@ -2366,16 +2383,15 @@ func _entry_hex(formation: String, side: String, uid: String, areas: Array, extr
 	for hx in extra_hexes:
 		if hexes.has(hx) and not pool.has(hx):
 			pool.append(hx)
-	if pool.is_empty():
-		return _find_entry_hex(side, uid)
-	# Preserve the ordering of equal candidates without rescanning all units
-	# on each comparison.
-	var counts := {}
-	for hx in pool:
-		counts[hx] = stack_count(hx, side)
+	return pool
+
+
+func _entry_hex(side: String, uid: String, candidates: Array, counts: Dictionary, blocked: Dictionary) -> String:
+	# Always start from printed order so ties resolve as before.
+	var pool := candidates.duplicate()
 	pool.sort_custom(func(a, b): return counts[a] < counts[b])
 	for hx in pool:
-		if not enemy_units_at(hx, side).is_empty():
+		if blocked.has(hx):
 			continue
 		if counts[hx] >= _stack_limit_at(hx, side):
 			continue
@@ -2384,7 +2400,7 @@ func _entry_hex(formation: String, side: String, uid: String, areas: Array, extr
 		return hx
 	# 5.0a 增援放置时可以超堆叠（该阶段内必须拆开）：入场区满了也照样进。
 	for hx in pool:
-		if not enemy_units_at(hx, side).is_empty():
+		if blocked.has(hx):
 			continue
 		if terrain_mp_for(uid, hx) >= INF:
 			continue
@@ -2730,6 +2746,8 @@ func is_alive(uid: String) -> bool:
 
 func hex_units(hx: String) -> Array:
 	var out: Array = []
+	if hx == "":
+		return out
 	for uid in unit_state:
 		if is_alive(uid) and str(unit_state[uid]["hex"]) == hx:
 			out.append(uid)
@@ -5198,17 +5216,21 @@ func apply_overstack_at(hx: String) -> void:
 		_apply_overstack_ids(str(side), ids, "combat")
 
 
-func apply_overstack(side: String, context: String, chosen: Array = []) -> Dictionary:
-	# Only occupied hexes can overstack. Scanning all 11k INS hexes once per
-	# side per phase made a full game take minutes instead of seconds.
+## Evacuated and withdrawn counters retain their state for scoring. Their
+## empty position is not a hex, including at the final stacking check.
+func _occupied_stacks(side: String) -> Dictionary:
 	var by_hex := {}
 	for uid in unit_state:
 		if not is_alive(uid) or unit_side(uid) != side:
 			continue
 		var hx := str(unit_state[uid]["hex"])
-		if not by_hex.has(hx):
-			by_hex[hx] = []
-		by_hex[hx].append(uid)
+		if hx != "":
+			by_hex.get_or_add(hx, []).append(uid)
+	return by_hex
+
+
+func apply_overstack(side: String, context: String, chosen: Array = []) -> Dictionary:
+	var by_hex := _occupied_stacks(side)
 	var out := {"ok": true, "pending_hexes": []}
 	for hx in by_hex:
 		var r := _apply_overstack_ids(side, by_hex[hx], context, chosen)
@@ -5231,14 +5253,7 @@ func overstack_owner_picks(side: String, context: String = "phase") -> Array:
 			return out
 	if str(profile.overstack_effect(context)) != "destroy":
 		return out
-	var by_hex := {}
-	for uid in unit_state:
-		if not is_alive(uid) or unit_side(uid) != side:
-			continue
-		var hx := str(unit_state[uid]["hex"])
-		if not by_hex.has(hx):
-			by_hex[hx] = []
-		by_hex[hx].append(uid)
+	var by_hex := _occupied_stacks(side)
 	for hx in by_hex:
 		var ids := _stacking_units(by_hex[hx])
 		var limit := _stack_limit_at(hx, side)

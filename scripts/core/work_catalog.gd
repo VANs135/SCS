@@ -123,7 +123,10 @@ static func scenario(profile: WorkProfile, sid: String) -> Dictionary:
 	var bands: Array = []
 	for t in victory.get("thresholds", []):
 		if t is Dictionary:
-			bands.append({"max": int(t.get("max", 0)), "text": str(t.get("text", ""))})
+			var band := {"max": int(t.get("max", 0)), "text": str(t.get("text", ""))}
+			if t.has("min"):
+				band["min"] = int(t["min"])
+			bands.append(band)
 	var air: Dictionary = d.get("airStrikes", {}) if d.get("airStrikes", {}) is Dictionary else {}
 	var reinf_batches := 0
 	for b in d.get("reinforcements", []):

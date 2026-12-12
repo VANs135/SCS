@@ -2464,7 +2464,7 @@
     },
     {
       "id": "C021",
-      "name": "C021",
+      "name": "Christian Cornelis",
       "desig": "",
       "formation": "Christian-Cornelis",
       "side": "allied",
@@ -2588,7 +2588,7 @@
     },
     {
       "id": "C022",
-      "name": "C022",
+      "name": "De Twee Gezusters（弹药船）",
       "desig": "",
       "formation": "De-Twee-Gezusters",
       "side": "allied",
@@ -2711,7 +2711,7 @@
     },
     {
       "id": "C023",
-      "name": "C023",
+      "name": "荷兰政府",
       "desig": "",
       "formation": "Dutch-Gov",
       "side": "allied",
@@ -2831,7 +2831,7 @@
     },
     {
       "id": "C024",
-      "name": "C024",
+      "name": "温克尔曼将军",
       "desig": "",
       "formation": "Gen-Winkelmann",
       "side": "allied",
@@ -2951,7 +2951,7 @@
     },
     {
       "id": "C025",
-      "name": "C025",
+      "name": "Gp 1",
       "desig": "",
       "formation": "Gp-1",
       "side": "allied",
@@ -3080,7 +3080,7 @@
     },
     {
       "id": "C026",
-      "name": "C026",
+      "name": "Gp 2",
       "desig": "",
       "formation": "Gp-2",
       "side": "allied",
@@ -3209,7 +3209,7 @@
     },
     {
       "id": "C027",
-      "name": "C027",
+      "name": "MTB-51",
       "desig": "",
       "formation": "MTB-51",
       "side": "allied",
@@ -3333,7 +3333,7 @@
     },
     {
       "id": "C028",
-      "name": "C028",
+      "name": "O23 / O24",
       "desig": "",
       "formation": "O23-O24",
       "side": "allied",
@@ -3457,7 +3457,7 @@
     },
     {
       "id": "C029",
-      "name": "C029",
+      "name": "威廉明娜女王",
       "desig": "",
       "formation": "Queen-Wilhelmina",
       "side": "allied",
@@ -3937,7 +3937,7 @@
     },
     {
       "id": "C033",
-      "name": "C033",
+      "name": "Wild Swan",
       "desig": "",
       "formation": "Wild-Swan",
       "side": "allied",
@@ -4070,7 +4070,7 @@
     },
     {
       "id": "C034",
-      "name": "C034",
+      "name": "Z-5",
       "desig": "",
       "formation": "Z-5",
       "side": "allied",
@@ -26726,7 +26726,7 @@
     },
     {
       "id": "C222",
-      "name": "C222",
+      "name": "van Galen",
       "desig": "",
       "formation": "van-Galen",
       "side": "allied",
@@ -27562,7 +27562,7 @@
     },
     {
       "id": "C229",
-      "name": "C229",
+      "name": "施波内克将军",
       "desig": "",
       "formation": "22LLDiv-Gen-Spon",
       "side": "axis",
@@ -27682,7 +27682,7 @@
     },
     {
       "id": "C230",
-      "name": "C230",
+      "name": "施图登特将军",
       "desig": "",
       "formation": "7FliegDiv-Gen-Studtent",
       "side": "axis",
@@ -28266,7 +28266,7 @@
     },
     {
       "id": "C235",
-      "name": "C235",
+      "name": "装甲列车",
       "desig": "",
       "formation": "arm-train",
       "side": "axis",

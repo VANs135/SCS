@@ -123,7 +123,7 @@ func can_handle_gold(uid: String) -> bool:
 			or g.phase != g.Phase.MOVEMENT:
 		return false
 	var st: Dictionary = g.unit_state[uid]
-	if st["hex"] != g.unit_state[GOLD]["hex"] or g.unit_side(uid) != g.unit_side(GOLD):
+	if st["hex"] == "" or st["hex"] != g.unit_state[GOLD]["hex"] or g.unit_side(uid) != g.unit_side(GOLD):
 		return false
 	var unit: Dictionary = g.unit_def(uid)
 	if bool(st.get("step_loss", false)) or g.is_dg(uid):
@@ -146,7 +146,7 @@ func toggle_gold_carrier(uid: String) -> bool:
 
 
 func moves_gold(uid: String) -> bool:
-	return g.is_alive(GOLD) and g.vp_ledger.get(GOLD_LEDGER) == uid
+	return g.is_alive(GOLD) and g.unit_state[GOLD]["hex"] != "" and g.vp_ledger.get(GOLD_LEDGER) == uid
 
 
 func on_arrival(uid: String, hx: String) -> void:
@@ -270,7 +270,7 @@ func remove_resupply_ship() -> void:
 	var cfg: Dictionary = g.scenario.get("resupplyShip", {})
 	if not cfg.is_empty() and g.turn == int(cfg["unloadTurn"]) and g.vp_ledger.has("unloadedMunitions"):
 		var uid: String = cfg["uid"]
-		if g.is_alive(uid):
+		if g.is_alive(uid) and g.unit_state[uid]["hex"] != "":
 			g._exit_unit(uid, g.unit_state[uid]["hex"], 0.0)
 
 

@@ -34,7 +34,7 @@
   "name": "Fallschirmjäger",
   "nameZh": "空降猎兵",
   "seriesVersion": "1.8",
-  "playable": false,
-  "preview": true,
+  "playable": true,
+  "preview": false,
   "mapHexCount": 1916
 }

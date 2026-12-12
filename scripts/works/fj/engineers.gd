@@ -37,7 +37,7 @@ func canal_options(uid: String) -> Array:
 		return []
 	var st: Dictionary = g.unit_state[uid]
 	var hx: String = st["hex"]
-	if st.get("moved", false) or float(st["mp_spent"]) > 0.0 or st.get("start_in_ezoc", false) \
+	if _status().get("starts", {}).get(uid) != hx or st.get("moved", false) or float(st["mp_spent"]) > 0.0 \
 			or not _engineer_ready(uid, hx):
 		return []
 	return Array(HexGrid.neighbors(hx)).filter(func(nb):
@@ -66,6 +66,13 @@ func moving(uid: String, to: String) -> void:
 
 
 func begin_movement() -> void:
+	# 2.9b requires eligibility at the start, before new arrivals are placed.
+	var starts := {}
+	for uid in g.scenario.get("engineerBridges", {}).get("engineers", []):
+		var hx := str(g.unit_state.get(uid, {}).get("hex", ""))
+		if hx != "" and _engineer_ready(uid, hx):
+			starts[uid] = hx
+	_status()["starts"] = starts
 	var pending: Dictionary = _status()["pending"]
 	for uid in pending.keys():
 		var work: Dictionary = pending[uid]
