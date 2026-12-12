@@ -13,6 +13,9 @@ var _tec: Dictionary = {}
 var _crt: Dictionary = {}
 var _scenario: Dictionary = {}
 var _turn_track: Dictionary = {}
+var _panel_data: Dictionary = {}
+var _marker_paths: Dictionary = {}
+var _track_bindings: Array = []
 var _map_features: Dictionary = {}
 var _places: Dictionary = {}
 var _ferry_records: Array = []
@@ -434,7 +437,15 @@ func _ship_water(state, hx: String) -> bool:
 
 func on_scenario_start(state) -> void:
 	_scenario = state.scenario if state != null else {}
-	_turn_track = state.map["meta"].get("turnTrack", {}) if state != null else {}
+	_panel_data = _read_json(data_dir + "map_panels.json")
+	_turn_track = state.map["meta"].get("turnTrack", {}).duplicate()
+	_turn_track["cards"] = _panel_data["cards"]
+	var markers := _read_json(data_dir + "markers.json")
+	_track_bindings = markers["mapTracks"]
+	_marker_paths.clear()
+	for item in markers["markers"]:
+		if item.get("image"):
+			_marker_paths[item["id"]] = markers["airDir"] + item["image"]
 	# Printed entry zones can extend past a scenario boundary.
 	for area in state.entry_areas.values():
 		area["hexes"] = area["hexes"].filter(in_play_area)
@@ -463,6 +474,24 @@ func on_scenario_start(state) -> void:
 
 func turn_track() -> Dictionary:
 	return _turn_track
+
+
+func marker_path(id: String) -> String:
+	return _marker_paths.get(id, "")
+
+
+func printed_tracks(state) -> Dictionary:
+	return {"tracks": _panel_data["tracks"], "boxes": _panel_data["boxes"],
+		"startBox": state.airdrop_mod.scenario["startBox"], "bindings": _track_bindings,
+		"markers": _marker_paths, "caption": "Ju-52"}
+
+
+func printed_track_values(state, score: Dictionary) -> Dictionary:
+	var values: Dictionary = state.airdrop_mod.track_totals()
+	values["allied"] = int(score["allied"])
+	values["axis"] = int(score["axis"])
+	values["night"] = state.airdrop_mod.is_night(state.turn)
+	return values
 
 
 func make_airdrop(state):

@@ -38,7 +38,8 @@ func _prepare_airdrop() -> void:
 	g.air_spent = {"airDrop": 0, "glider": 0}
 	g.air_done.clear()
 	g.vp_ledger[LEDGER] = {
-		"turn": 0, "remaining": 0, "lost": 0, "wrecks": {}, "heads": {},
+		"turn": 0, "remaining": int(scenario.get("startingJu52", 0)), "flown": 0, "lost": 0,
+		"wrecks": {}, "heads": {},
 		"destroyedHeads": {}, "damage": {}, "attempted": {}, "orders": {}, "pending": {}, "stage": "closed",
 	}
 	for field in data.get("airfields", []):
@@ -62,8 +63,8 @@ func _begin_air_drop() -> void:
 	var l := _ledger()
 	if int(l["turn"]) == g.turn:
 		return
-	if g.turn != int(data.get("ju52", {}).get("firstTurnCarryover", 2)):
-		l["remaining"] = maxi(0, int(scenario["startingJu52"]) - int(l["lost"]))
+	l["remaining"] = _turn_allowance()
+	l["flown"] = 0
 	l["turn"] = g.turn
 	l["attempted"] = {}
 	l["orders"] = {}
@@ -87,6 +88,24 @@ func airdrop_has_work() -> bool:
 
 func is_night(turn: int) -> bool:
 	return data.get("nightTurns", []).any(func(n): return int(n) == turn)
+
+
+func _turn_allowance() -> int:
+	var l := _ledger()
+	if g.turn == int(data.get("ju52", {}).get("firstTurnCarryover", 2)):
+		return int(l["remaining"])
+	return maxi(0, int(scenario["startingJu52"]) - int(l["lost"]))
+
+
+## 2.1b / 2.3a. Before the air phase, show the new allowance without advancing
+## the ledger. A planned lift reserves points but has not flown yet.
+func track_totals() -> Dictionary:
+	var l := _ledger()
+	var current: bool = int(l["turn"]) == g.turn
+	var remaining := airdrop_available_points("airDrop") if current else _turn_allowance()
+	return {"remaining": remaining, "lost": int(l["lost"]),
+		"flown": int(l.get("flown", 0)) if current else 0,
+		"reserved": int(l["remaining"]) - remaining if current else 0}
 
 
 func airdrop_available_points(kind: String) -> int:
@@ -370,6 +389,7 @@ func resolve_orders() -> bool:
 	l["index"] = 0
 	for order in l["queue"]:
 		l["remaining"] = int(l["remaining"]) - int(order["cost"])
+		l["flown"] = int(l.get("flown", 0)) + int(order["cost"])
 		l["attempted"][order["uid"]] = true
 		if order["mode"] == LAND:
 			var hx: String = order["hex"]
@@ -736,6 +756,8 @@ func map_markers() -> Array:
 			"image": "res://assets/markers/fj/" + str(heads[uid]["image"][int(placed["reduced"])])})
 	out.append_array(g.profile.fire_support.map_markers())
 	out.append_array(g.profile.engineers.markers())
+	for hx in g.vp_ledger.get("destroyedRefinery", []):
+		out.append({"hex": hx, "image": g.profile.marker_path("FJM063")})
 	return out
 
 

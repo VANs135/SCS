@@ -39,7 +39,7 @@
       "name": "AA Fired",
       "kind": "misc",
       "side": "allied",
-      "image": null,
+      "image": "du_AA-Fired_b.png",
       "back_image": null,
       "text": null,
       "capabilities": null
@@ -109,7 +109,7 @@
       "name": "Dutch VPs x10",
       "kind": "vp",
       "side": "allied",
-      "image": null,
+      "image": "du_VPx10_f.png",
       "back_image": null,
       "text": null,
       "capabilities": null
@@ -119,7 +119,7 @@
       "name": "Dutch VPs x1",
       "kind": "vp",
       "side": "allied",
-      "image": null,
+      "image": "du_VPx1_f.png",
       "back_image": null,
       "text": null,
       "capabilities": null
@@ -529,7 +529,7 @@
       "name": "German VPs x1",
       "kind": "vp",
       "side": "axis",
-      "image": null,
+      "image": "ge_VPx1_b.png",
       "back_image": null,
       "text": null,
       "capabilities": null
@@ -539,7 +539,7 @@
       "name": "German VPs x10",
       "kind": "vp",
       "side": "axis",
-      "image": null,
+      "image": "ge_VPx10_b.png",
       "back_image": null,
       "text": null,
       "capabilities": null
@@ -609,7 +609,7 @@
       "name": "Destroyed Ju-52 x1",
       "kind": "air",
       "side": "axis",
-      "image": null,
+      "image": "misc_dest-x1_f.png",
       "back_image": null,
       "text": null,
       "capabilities": null
@@ -619,7 +619,7 @@
       "name": "Destroyed Ju-52 x10",
       "kind": "air",
       "side": "axis",
-      "image": null,
+      "image": "misc_destl-x10_f.png",
       "back_image": null,
       "text": null,
       "capabilities": null
@@ -629,7 +629,7 @@
       "name": "Destroyed installation",
       "kind": "air",
       "side": "axis",
-      "image": null,
+      "image": "misc_destroyed_f.png",
       "back_image": null,
       "text": null,
       "capabilities": null
@@ -639,7 +639,7 @@
       "name": "Flown x1",
       "kind": "air",
       "side": "axis",
-      "image": null,
+      "image": "misc_flown-x1_f.png",
       "back_image": null,
       "text": null,
       "capabilities": null
@@ -649,7 +649,7 @@
       "name": "Flown x10",
       "kind": "air",
       "side": "axis",
-      "image": null,
+      "image": "misc_flown-x10_f.png",
       "back_image": null,
       "text": null,
       "capabilities": null
@@ -659,7 +659,7 @@
       "name": "Total x1",
       "kind": "air",
       "side": "axis",
-      "image": null,
+      "image": "misc_total-x1_f.png",
       "back_image": null,
       "text": null,
       "capabilities": null
@@ -669,7 +669,7 @@
       "name": "Total x10",
       "kind": "air",
       "side": "axis",
-      "image": null,
+      "image": "misc_total-x10_f.png",
       "back_image": null,
       "text": null,
       "capabilities": null
@@ -699,5 +699,47 @@
       "dg": "misc_DG_dutch.png",
       "oos": "misc_OoS-Ductch.png"
     }
-  }
+  },
+  "mapTracks": [
+    {
+      "track": "track.vp_dutch",
+      "group": "score",
+      "metric": "allied",
+      "label": "荷军 VP",
+      "ones": "FJM012",
+      "tens": "FJM011"
+    },
+    {
+      "track": "track.vp_german",
+      "group": "score",
+      "metric": "axis",
+      "label": "德军 VP",
+      "ones": "FJM053",
+      "tens": "FJM054"
+    },
+    {
+      "track": "track.ju52",
+      "group": "airlift",
+      "metric": "remaining",
+      "label": "剩余",
+      "ones": "FJM066",
+      "tens": "FJM067"
+    },
+    {
+      "track": "track.ju52",
+      "group": "airlift",
+      "metric": "flown",
+      "label": "已飞",
+      "ones": "FJM064",
+      "tens": "FJM065"
+    },
+    {
+      "track": "track.ju52",
+      "group": "airlift",
+      "metric": "lost",
+      "label": "累计损失",
+      "ones": "FJM061",
+      "tens": "FJM062"
+    }
+  ]
 }

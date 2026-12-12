@@ -62,6 +62,11 @@ var dz_adjust_from: String = ""
 var held_reinf: Array = []
 ## 地图上印刷的回合记录轨：几何（地图像素）、双方回合标记贴图、每格援军数量。
 var turn_track: Dictionary = {}
+const PrintedTracks = preload("res://scripts/ui/printed_tracks.gd")
+var printed_tracks: PrintedTracks
+var inspecting := ""
+var _saved_center := Vector2.ZERO
+var _saved_zoom := 1.0
 var turn_marker_textures: Dictionary = {}
 var status_marker_textures: Dictionary = {}
 var track_reinf: Dictionary = {}  # 回合数 -> {"<side>_units": [uid...]}，键是作品侧别
@@ -136,6 +141,10 @@ func setup(game_state, texture: Texture2D, counters: Dictionary) -> void:
 		var cell := Vector2i((center / span).floor())
 		_pick_cells.get_or_add(cell, []).append(hx)
 	counter_textures = counters
+	printed_tracks = null
+	inspecting = ""
+	if state.profile != null and state.profile.has_method("printed_tracks"):
+		printed_tracks = PrintedTracks.new(state.profile.printed_tracks(state), dz_texture)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	clip_contents = true
 	_recalc_fit()
@@ -194,6 +203,46 @@ func focus_hex(hx: String) -> void:
 	view_center = Vector2(float(h["cx"]), float(h["cy"]))
 	_clamp_view()
 	queue_redraw()
+
+
+func inspect_track(group: String, left_margin: float) -> void:
+	if printed_tracks == null:
+		return
+	if group == "" or inspecting == group:
+		if inspecting != "":
+			view_center = _saved_center
+			zoom = _saved_zoom
+			inspecting = ""
+			queue_redraw()
+		return
+	var bounds: Rect2 = printed_tracks.groups.get(group, Rect2())
+	if group == "turn":
+		for card in turn_track.get("cards", []):
+			if int(card["turn"]) == state.turn:
+				bounds = PrintedTracks.box(card["rect"])
+				break
+	if not bounds.has_area() or _fit_scale <= 0.0:
+		return
+	if inspecting == "":
+		_saved_center = view_center
+		_saved_zoom = zoom
+	inspecting = group
+	var space := Rect2(Vector2(left_margin + 16.0, 66.0), Vector2(size.x - left_margin - 32.0, size.y - 104.0))
+	var scale_fit := minf(space.size.x / bounds.size.x, space.size.y / bounds.size.y)
+	zoom = clampf(scale_fit / _fit_scale, 0.8, 8.0)
+	view_center = bounds.get_center() - (space.get_center() - size * 0.5) / _scale()
+	# Keep a track printed at an edge visible without centering empty margins.
+	# The bottom action row still needs a narrow strip below the last cell.
+	var corner := _logical_size() - (size * 0.5 - Vector2(0, 30)) / _scale()
+	view_center = view_center.min(corner)
+	_clamp_view()
+	queue_redraw()
+
+
+func _get_tooltip(at_position: Vector2) -> String:
+	if printed_tracks != null and _scale() > 0.0:
+		return printed_tracks.hint_at(screen_to_map(at_position))
+	return tooltip_text
 
 
 func set_highlights(d: Dictionary) -> void:
@@ -562,6 +611,11 @@ func pick_track_turn(pos: Vector2) -> int:
 ## 单行轨（罗斯托夫）与双行轨（INS：1–9 在上、10–17 在下）共用。
 ## `step_x/step_y` 是格距，含格间印刷缝隙；`cols/rows` 缺省为单行。
 static func track_turn_at(track: Dictionary, mp: Vector2) -> int:
+	if track.has("cards"):
+		for card in track["cards"]:
+			if PrintedTracks.box(card["rect"]).has_point(mp):
+				return int(card["turn"])
+		return 0
 	var x0 := float(track.get("x", 12.0))
 	var y0 := float(track.get("y", 3299.0))
 	var cw := float(track.get("cell_w", 173.2))
@@ -589,6 +643,8 @@ func pick_hex(pos: Vector2) -> String:
 	if state == null:
 		return ""
 	var mp := screen_to_map(pos)
+	if printed_tracks != null and printed_tracks.hint_at(mp) != "":
+		return ""
 	var best := ""
 	var radius := _hex_r()
 	var best_d := radius * radius
@@ -1173,6 +1229,8 @@ func _draw() -> void:
 		draw_rect(rmove.grow(1.5), Color(1.0, 0.88, 0.45, 0.95), false, 2.0)
 
 	_draw_engineer_works(r, view_rect)
+	if printed_tracks != null:
+		printed_tracks.draw_on(self, view_rect)
 	_draw_turn_track()
 	_draw_held_reinf(_scale(), view_rect)
 
@@ -1212,6 +1270,16 @@ func _draw_turn_track() -> void:
 	var s := _scale()
 	if s <= 0.0001:
 		return
+	if turn_track.has("cards"):
+		for card in turn_track["cards"]:
+			if int(card["turn"]) == state.turn:
+				var area := PrintedTracks.box(card["rect"])
+				var screen := Rect2(map_to_screen(area.position), area.size * s)
+				if screen.intersects(Rect2(Vector2.ZERO, size)):
+					draw_rect(screen.grow(-1.0), Color(1.0, 0.82, 0.25, 0.95), false, 2.4)
+					_draw_turn_face(screen, s)
+				break
+		return
 	var x0 := float(turn_track.get("x", 12.0))
 	var y0 := float(turn_track.get("y", 3299.0))
 	var cw := float(turn_track.get("cell_w", 173.2))
@@ -1247,6 +1315,10 @@ func _draw_turn_track() -> void:
 	var mrow := int(idx / cols)
 	var mcol := idx % cols
 	var mcell := Rect2(origin + Vector2(sx * mcol, sy * mrow) * s, cell_size)
+	_draw_turn_face(mcell, s)
+
+
+func _draw_turn_face(mcell: Rect2, s: float) -> void:
 	var tex: Texture2D = turn_marker_textures.get(state.active_side, null)
 	if tex != null:
 		var mw := float(turn_track.get("marker_size", 38.0)) * s

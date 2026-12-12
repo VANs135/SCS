@@ -181,6 +181,14 @@ func enter_standing(uid: String, hx: String) -> void:
 
 func map_markers() -> Array:
 	var markers: Array = []
+	# The printed AA Fired face is recovered at the end of air activities.
+	if g.phase in [g.Phase.PRE_BARRAGE, g.Phase.AIR_DROP]:
+		var side: String = g.other_side(g.active_side)
+		var scope: Dictionary = g.vp_ledger[LEDGER]["aa"].get(side, {})
+		if scope.get("turn") == g.turn:
+			for uid in scope["guns"]:
+				if g.is_alive(uid) and g.unit_state[uid]["hex"] != "":
+					markers.append({"hex": g.unit_state[uid]["hex"], "image": g.profile.marker_path("FJM004")})
 	for gun in _standing():
 		if _mission_intact(gun):
 			var file := str(g.unit_def(gun).get("image", "")).replace("du_art_", "du_bar_")

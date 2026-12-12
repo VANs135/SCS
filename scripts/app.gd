@@ -52,6 +52,9 @@ var mode_banner: PanelContainer
 var mode_banner_label: Label
 var turn_label: Label
 var vp_label: Label
+var _lift_label: Label
+var _track_back: Button
+var _track_hint: Label
 var phase_chip: PanelContainer
 var phase_chip_label: Label
 var air_chip: PanelContainer
@@ -449,6 +452,8 @@ func _ready() -> void:
 	board.mouse_exited.connect(func(): _on_hex_hovered(""))
 	board.turn_cell_clicked.connect(_on_turn_cell_clicked)
 	board.turn_track = state.profile.turn_track() if state.profile != null else {}
+	if board.printed_tracks != null:
+		_build_track_links()
 	board.turn_marker_textures = turn_markers
 	panel.setup(state, counters_loaded)
 	panel.action_pressed.connect(_on_action)
@@ -737,6 +742,59 @@ func _build_top_bar() -> void:
 	ammo_chip_label = _label("弹 0", 9, Color(0.78, 0.70, 0.52))
 	ammo_chip_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	ammo_chip.add_child(ammo_chip_label)
+
+
+func _build_track_links() -> void:
+	var row := top_bar.get_child(0)
+	var lift := _chip("", 65, Color("#b7d5ec"), 26.0)
+	_lift_label = lift["label"]
+	row.add_child(lift["panel"])
+	_track_back = Button.new()
+	_choice_button(_track_back, true)
+	_track_back.custom_minimum_size.x = 61
+	_track_back.text = "返回棋盘"
+	_track_back.add_theme_font_size_override("font_size", 10)
+	_track_back.focus_mode = Control.FOCUS_NONE
+	_track_back.pressed.connect(_inspect_track.bind(""))
+	row.add_child(_track_back)
+	_track_back.hide()
+	for link in [[turn_label, "turn"], [vp_label, "score"], [_lift_label, "airlift"]]:
+		var chip: Control = link[0].get_parent()
+		chip.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		chip.gui_input.connect(_track_input.bind(link[1]))
+	turn_label.get_parent().tooltip_text = "点击定位当前回合卡，再次点击返回"
+	_track_hint = _label("", 10, Color("#ffe1a3"))
+	_track_hint.add_theme_stylebox_override("normal", _top_style())
+	_track_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_track_hint)
+	_track_hint.hide()
+
+
+func _track_input(event: InputEvent, group: String) -> void:
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
+		_inspect_track(group)
+		get_viewport().set_input_as_handled()
+
+
+func _inspect_track(group: String) -> void:
+	var margin := 0.0
+	for window in [air_window, reinf_window, panel]:
+		if window.visible and window.position.x < size.x * 0.5:
+			margin = maxf(margin, window.get_rect().end.x)
+	board.inspect_track(group, minf(margin, size.x * 0.55))
+	_refresh_track_hint()
+
+
+func _refresh_track_hint() -> void:
+	var group: String = board.inspecting
+	_track_back.visible = group != ""
+	_track_hint.visible = group != ""
+	if group == "":
+		return
+	_track_hint.text = board.printed_tracks.captions.get(group, turn_label.text + " · " + state.side_name(state.active_side))
+	_track_hint.reset_size()
+	var left := air_window.get_rect().end.x if air_window.visible else 0.0
+	_track_hint.position = Vector2((size.x + left - _track_hint.size.x) * 0.5, 37)
 
 
 func _top_style() -> StyleBoxFlat:
@@ -6067,6 +6125,13 @@ func _refresh() -> void:
 	var vp_result: Dictionary = state.compute_vp()
 	var vp_max := int(vp_result.get("max", 0))
 	vp_label.get_parent().tooltip_text = str(vp_result.get("hint", ""))
+	if board.printed_tracks != null:
+		var tracks = board.printed_tracks
+		tracks.sync(state.profile.printed_track_values(state, vp_result))
+		_lift_label.text = "%s %d" % [tracks.air_title, tracks.values["remaining"]]
+		_lift_label.get_parent().tooltip_text = tracks.captions["airlift"] + "\n点击定位空运轨道"
+		vp_label.get_parent().tooltip_text += "\n点击定位双方 VP 轨道"
+		_refresh_track_hint()
 	toggle_vp.text = "目标" if vp_result.has("objective") or vp_result.has("bridgeGoal") else "VP"
 	if vp_result.has("objective"):
 		vp_label.text = str(vp_result["objective"])

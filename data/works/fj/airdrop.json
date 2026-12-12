@@ -253,7 +253,8 @@
       ],
       "villageJumpers": 2,
       "stadium": "",
-      "counterGaps": []
+      "counterGaps": [],
+      "startBox": "box.scen51"
     },
     "5.2": {
       "startingJu52": 36,
@@ -614,7 +615,8 @@
       },
       "historicalNotes": [
         "I/2 FJR: the printed history gives three hexes without assigning the twelve platoons individually. The preset distributes four per hex."
-      ]
+      ],
+      "startBox": "box.scen52"
     },
     "5.3": {
       "startingJu52": 72,
@@ -1388,7 +1390,8 @@
         "C289-5",
         "C289-6",
         "C289-7"
-      ]
+      ],
+      "startBox": "box.scen53"
     }
   },
   "airSupport": {
