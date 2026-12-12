@@ -178,7 +178,7 @@ func _next_gun() -> void:
 			func(hx): return _aa_rating(hx) < 4 and fire.aa_reaches(gun, hx))
 		if not options.is_empty():
 			l["pending"] = {"type": "aa", "uid": gun, "options": options,
-				"title": "%s 防空：选择射击格或放弃" % g.unit_name(gun)}
+				"title": "%s 防空：点盘面高亮格或放弃" % g.unit_name(gun)}
 			return
 	_resolve_barrages()
 

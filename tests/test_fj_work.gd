@@ -366,10 +366,20 @@ func _check_preview_ui() -> void:
 	check("an aircraft can be assigned to a map target through the UI",
 		app.state.profile.air_support.controls()["planned"].get("Ju-87b 1", {}).get("hex"), "4.26")
 	app.air_plan_resolve.pressed.emit()
+	var pending_clicked := false
 	for i in 20:
-		if app.state.profile.air_support.controls()["pending"].is_empty():
+		var pending: Dictionary = app.state.profile.air_support.controls()["pending"]
+		if pending.is_empty():
 			break
-		app.air_plan_pass.pressed.emit()
+		var options: Array = pending.get("options", [])
+		if not pending_clicked and not options.is_empty():
+			var before := pending.duplicate(true)
+			app._on_hex_clicked(str(options[0]))
+			pending_clicked = true
+			check("air-support pending accepts a board click",
+				app.state.profile.air_support.controls()["pending"] != before, true)
+		else:
+			app.air_plan_pass.pressed.emit()
 	check("air-support orders are resolved before transport",
 		app.state.profile.air_support.end_phase_block(), "")
 	check("FJ UI can enter air operations normally", _advance_air(app.state), true)
@@ -384,10 +394,23 @@ func _check_preview_ui() -> void:
 		app.state.airdrop_mod.airdrop_hex_for("C272"), "9.20")
 	app.air_plan_history.pressed.emit()
 	app.air_plan_resolve.pressed.emit()
+	var drop_clicked := false
 	for i in 20:
-		if app.state.airdrop_mod.controls()["pending"].is_empty():
+		var pending: Dictionary = app.state.airdrop_mod.controls()["pending"]
+		if pending.is_empty():
 			break
-		app.air_plan_pass.pressed.emit()
+		if pending["type"] == "terrainLoss":
+			app.air_list.get_child(0).pressed.emit()
+			continue
+		var options: Array = pending.get("options", [])
+		if not drop_clicked and pending["type"] == "scatter" and not options.is_empty():
+			var before := pending.duplicate(true)
+			app._on_hex_clicked(str(options[0]))
+			drop_clicked = true
+			check("airdrop pending accepts a board click",
+				app.state.airdrop_mod.controls()["pending"] != before, true)
+		else:
+			app.air_plan_pass.pressed.emit()
 	check("the UI resolves all 24 counters", app.state.air_done.size(), 24)
 	home.queue_free()
 	await process_frame

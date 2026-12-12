@@ -433,7 +433,7 @@ func _process() -> void:
 				var targets := _aa_targets(gun, orders)
 				if not targets.is_empty():
 					l["pending"] = {"type": "aa", "uid": gun, "options": targets,
-						"title": "%s 防空：选择射击格或放弃" % _display_name(gun)}
+						"title": "%s 防空：点盘面高亮格或放弃" % _display_name(gun)}
 			"landing":
 				if int(l["index"]) == orders.size():
 					_prepare_para_touchdowns()
@@ -492,7 +492,7 @@ func _queue_scatter(order: Dictionary, kind: String) -> void:
 			options.append(hx)
 	_ledger()["pending"] = {"type": "scatter", "kind": kind, "uid": order["uid"],
 		"hex": center, "options": options, "index": int(_ledger()["index"]) - 1,
-		"title": "%s 散射至 %s：调整至 3 格内或中止" % [_display_name(order["uid"]), center]}
+		"title": "%s 散射：点 3 格内高亮格，或中止" % _display_name(order["uid"])}
 
 
 func confirm_choice(choice: String) -> Dictionary:
@@ -598,7 +598,7 @@ func _finish_para_touchdown() -> void:
 				candidates.append(order["uid"])
 	if candidates.size() > 1:
 		l["pending"] = {"type": "terrainLoss", "units": candidates, "options": [],
-			"title": "%s 的伞降部队还需承担 %d 步地形损失" % [group["hex"], group["remaining"]]}
+			"title": "伞降部队还需承担 %d 步地形损失" % group["remaining"]}
 		return
 	if candidates.size() == 1:
 		_apply_para_terrain_loss(group, candidates[0])

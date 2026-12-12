@@ -1878,6 +1878,9 @@ func _refresh_air_planning(mod) -> void:
 	var message := str(pending.get("title", ""))
 	if message == "":
 		message = str(info.get("chooseLabel", "选择算子、入场方式和地图落点")) if info["planning"] else "结算完毕"
+	if not pending.is_empty() and not (pending.get("options", []) as Array).is_empty():
+		# 空降/防空的目标格已经在盘面上描了蓝框；窗口只给“点盘面”，不再列格号按钮。
+		message += "\n点盘面蓝色高亮格选择。"
 	var points: String = mod.airdrop_points_text()
 	air_points_label.text = "%s\n%s" % [points, message]
 	var sig := str([state.turn, state.active_side, state.phase, info, points,
@@ -1913,20 +1916,7 @@ func _refresh_air_planning(mod) -> void:
 			air_list.add_child(loss)
 		return
 	if not pending.is_empty():
-		var targets := GridContainer.new()
-		targets.columns = 5
-		air_list.add_child(targets)
-		for hx in pending.get("options", []):
-			var target := Button.new()
-			target.text = hx
-			_choice_button(target, false)
-			target.custom_minimum_size = Vector2(55, 24)
-			target.add_theme_font_size_override("font_size", 11)
-			target.pressed.connect(func():
-				board.focus_hex(hx)
-				mod.confirm_choice(hx)
-				_refresh())
-			targets.add_child(target)
+		# 目标格/散射格只从盘面点；窗口不再生成带格号的按钮。
 		return
 	if not info["planning"]:
 		return
@@ -1937,7 +1927,7 @@ func _refresh_air_planning(mod) -> void:
 			cancel.custom_minimum_size.y = 24
 			var marker: String = mod.reserve_image(uid)
 			var label: String = state.unit_name(uid) if marker == "" else uid
-			cancel.text = "撤销 %s · %s" % [label, planned[uid]["hex"]]
+			cancel.text = "撤销 %s" % label
 			cancel.add_theme_font_size_override("font_size", 11)
 			cancel.pressed.connect(func():
 				mod.cancel_order(uid)
@@ -4048,7 +4038,7 @@ func _on_drop_hex(hx: String) -> bool:
 	return true
 
 
-## 滑翔机落点确认：点六邻格之一挪过去，点散落格本身表示不修正。
+## 空军/空降待定：盘面点高亮格即提交；滑翔机修正落点也走这条。
 func _on_glider_adjust_hex(hx: String) -> bool:
 	var planner = _planned_air_controller()
 	if planner != null and not planner.controls()["pending"].is_empty():

@@ -151,8 +151,15 @@ func _historical_drop(app) -> void:
 		if pending["type"] == "terrainLoss":
 			app.air_list.get_child(0).pressed.emit()
 		else:
-			check("each legal hex is also a button", app.air_list.get_child(0).get_child_count(),
-				pending["options"].size())
+			var options: Array = pending["options"]
+			check("pending hex choices are not listed as buttons", app.air_list.get_child_count(), 0)
+			check("every pending hex choice is highlighted on the board",
+				options.all(func(hx): return app.board.highlights.has(hx)), true)
+			check("pending prompt points the player at the board",
+				app.air_points_label.text.contains("点盘面蓝色高亮格"), true)
+			check("no hex-number button remains in any FJ window",
+				app.find_children("*", "Button", true, false).filter(
+					func(b): return _is_hex_label(str(b.text))), [])
 			app.air_plan_pass.pressed.emit()
 	check("all historical drops resolved", [s.air_done.size(), app.vp_label.text], [18, "德控机场 2/3"])
 	check("map shows the three actual owners", app.board.objective_sides,
@@ -222,3 +229,9 @@ func _check_rules() -> void:
 		s._place_unit(uid, "49.16", false)
 	air._unlock_conditional()
 	check("72nd released after all original troops arrive", air.airdrop_roster().has("C249"), true)
+
+
+func _is_hex_label(text: String) -> bool:
+	var s := text.strip_edges()
+	var dot := s.find(".")
+	return dot > 0 and s.substr(0, dot).is_valid_int() and s.substr(dot + 1).is_valid_int()
