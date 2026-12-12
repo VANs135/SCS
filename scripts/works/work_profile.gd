@@ -278,6 +278,17 @@ func air_strike_dice(_side: String) -> int:
 	return 0
 
 
+## Scenario-specific divisor applied to the 1.11 roll (e.g. "divide by 2").
+## 1 = no scenario override.
+func air_strike_divisor(_side: String) -> int:
+	return 1
+
+
+## Scenario-specific side restriction ("only the German/Allied player can roll").
+func air_strike_side_allowed(_side: String) -> bool:
+	return true
+
+
 func air_strike_max(_side: String) -> int:
 	return 0
 

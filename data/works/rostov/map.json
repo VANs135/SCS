@@ -19,8 +19,8 @@
   ],
   "terrain_source": "terrain_db_v2",
   "terrain_counts": {
-   "Open": 1734,
-   "Sea": 77,
+   "Open": 1735,
+   "Sea": 76,
    "Swamp": 52,
    "Hills": 163
   },
@@ -29,8 +29,8 @@
   "playable_count": 2026,
   "deco_count": 18,
   "terrain_counts_all": {
-   "Open": 1751,
-   "Sea": 78,
+   "Open": 1752,
+   "Sea": 77,
    "Swamp": 52,
    "Hills": 163
   },
@@ -42,13 +42,13 @@
    "source": "Rostov_41/图片素材/map/_数据库/map_hexes.json",
    "edges": "Rostov_41/图片素材/map/_数据库/map_edges_v2.json",
    "source_status": "terrain_measured（P5 建库完成，P6 契约通过，P7 目检待用户按格号确认）",
-   "edge_count": 3045,
+   "edge_count": 3054,
    "river_count": 1158,
    "major_river_count": 151,
    "minor_river_count": 1007,
-   "sea_hexside_count": 550,
-   "road_count": 1029,
-   "rail_count": 343,
+   "sea_hexside_count": 613,
+   "road_count": 1030,
+   "rail_count": 344,
    "bridge_count": 68
   }
  },
@@ -1289,7 +1289,8 @@
    "terrain_confidence_label": "medium",
    "terrain_basis": "patch:hills=0.048,swamp=0.002,open=0.483,water=0.000",
    "hexsides": {
-    "N": "road"
+    "N": "road",
+    "S": "road"
    },
    "edge_traffic": {
     "N": {
@@ -1311,7 +1312,16 @@
      "code": "."
     },
     "S": {
-     "code": "."
+     "code": "R",
+     "river": null,
+     "sea_hexside": false,
+     "road": true,
+     "road_class": "road",
+     "rail": false,
+     "bridge": false,
+     "width_px": null,
+     "coverage": null,
+     "edge_terrain": "none"
     },
     "SW": {
      "code": "."
@@ -2380,23 +2390,25 @@
    "terrain_confidence_label": "medium",
    "terrain_basis": "patch:sea=1.000(landfill=0.000)",
    "hexsides": {
+    "N": "sea_hexside",
     "NE": "sea_hexside",
     "SE": "sea_hexside",
     "S": "sea_hexside",
-    "SW": "sea_hexside"
+    "SW": "sea_hexside",
+    "NW": "sea_hexside"
    },
    "edge_traffic": {
     "N": {
-     "code": ".",
+     "code": "S",
      "river": null,
-     "sea_hexside": false,
+     "sea_hexside": true,
      "road": false,
      "road_class": null,
      "rail": false,
      "bridge": false,
      "width_px": 17.0,
      "coverage": 1.0,
-     "edge_terrain": "none"
+     "edge_terrain": "sea_hexside"
     },
     "NE": {
      "code": "S",
@@ -2447,16 +2459,16 @@
      "edge_terrain": "sea_hexside"
     },
     "NW": {
-     "code": ".",
+     "code": "S",
      "river": null,
-     "sea_hexside": false,
+     "sea_hexside": true,
      "road": false,
      "road_class": null,
      "rail": false,
      "bridge": false,
      "width_px": 17.0,
      "coverage": 1.0,
-     "edge_terrain": "none"
+     "edge_terrain": "sea_hexside"
     }
    },
    "features": [],
@@ -4459,7 +4471,8 @@
    "terrain_basis": "patch:sea=0.850(landfill=0.071)",
    "hexsides": {
     "N": "sea_hexside",
-    "NE": "sea_hexside"
+    "NE": "sea_hexside",
+    "SE": "sea_hexside"
    },
    "edge_traffic": {
     "N": {
@@ -4487,16 +4500,16 @@
      "edge_terrain": "sea_hexside"
     },
     "SE": {
-     "code": ".",
+     "code": "S",
      "river": null,
-     "sea_hexside": false,
+     "sea_hexside": true,
      "road": false,
      "road_class": null,
      "rail": false,
      "bridge": false,
      "width_px": 17.0,
      "coverage": 1.0,
-     "edge_terrain": "none"
+     "edge_terrain": "sea_hexside"
     },
     "S": {
      "code": "."
@@ -4549,22 +4562,25 @@
    "terrain_confidence_label": "medium",
    "terrain_basis": "patch:sea=1.000(landfill=0.000)",
    "hexsides": {
+    "N": "sea_hexside",
     "NE": "sea_hexside",
+    "SE": "sea_hexside",
     "S": "sea_hexside",
-    "SW": "sea_hexside"
+    "SW": "sea_hexside",
+    "NW": "sea_hexside"
    },
    "edge_traffic": {
     "N": {
-     "code": ".",
+     "code": "S",
      "river": null,
-     "sea_hexside": false,
+     "sea_hexside": true,
      "road": false,
      "road_class": null,
      "rail": false,
      "bridge": false,
      "width_px": 16.0,
      "coverage": 1.0,
-     "edge_terrain": "none"
+     "edge_terrain": "sea_hexside"
     },
     "NE": {
      "code": "S",
@@ -4579,16 +4595,16 @@
      "edge_terrain": "sea_hexside"
     },
     "SE": {
-     "code": ".",
+     "code": "S",
      "river": null,
-     "sea_hexside": false,
+     "sea_hexside": true,
      "road": false,
      "road_class": null,
      "rail": false,
      "bridge": false,
      "width_px": 17.0,
      "coverage": 1.0,
-     "edge_terrain": "none"
+     "edge_terrain": "sea_hexside"
     },
     "S": {
      "code": "S",
@@ -4615,16 +4631,16 @@
      "edge_terrain": "sea_hexside"
     },
     "NW": {
-     "code": ".",
+     "code": "S",
      "river": null,
-     "sea_hexside": false,
+     "sea_hexside": true,
      "road": false,
      "road_class": null,
      "rail": false,
      "bridge": false,
      "width_px": 17.0,
      "coverage": 1.0,
-     "edge_terrain": "none"
+     "edge_terrain": "sea_hexside"
     }
    },
    "features": [],
@@ -4661,7 +4677,10 @@
    "hexsides": {
     "N": "sea_hexside",
     "NE": "sea_hexside",
-    "SW": "sea_hexside"
+    "SE": "sea_hexside",
+    "S": "sea_hexside",
+    "SW": "sea_hexside",
+    "NW": "sea_hexside"
    },
    "edge_traffic": {
     "N": {
@@ -4689,28 +4708,28 @@
      "edge_terrain": "sea_hexside"
     },
     "SE": {
-     "code": ".",
+     "code": "S",
      "river": null,
-     "sea_hexside": false,
+     "sea_hexside": true,
      "road": false,
      "road_class": null,
      "rail": false,
      "bridge": false,
      "width_px": 17.0,
      "coverage": 1.0,
-     "edge_terrain": "none"
+     "edge_terrain": "sea_hexside"
     },
     "S": {
-     "code": ".",
+     "code": "S",
      "river": null,
-     "sea_hexside": false,
+     "sea_hexside": true,
      "road": false,
      "road_class": null,
      "rail": false,
      "bridge": false,
      "width_px": 17.0,
      "coverage": 1.0,
-     "edge_terrain": "none"
+     "edge_terrain": "sea_hexside"
     },
     "SW": {
      "code": "S",
@@ -4725,16 +4744,16 @@
      "edge_terrain": "sea_hexside"
     },
     "NW": {
-     "code": ".",
+     "code": "S",
      "river": null,
-     "sea_hexside": false,
+     "sea_hexside": true,
      "road": false,
      "road_class": null,
      "rail": false,
      "bridge": false,
      "width_px": 15.0,
      "coverage": 1.0,
-     "edge_terrain": "none"
+     "edge_terrain": "sea_hexside"
     }
    },
    "features": [],
@@ -4769,23 +4788,25 @@
    "terrain_confidence_label": "medium",
    "terrain_basis": "patch:sea=1.000(landfill=0.000)",
    "hexsides": {
+    "N": "sea_hexside",
     "NE": "sea_hexside",
     "SE": "sea_hexside",
     "S": "sea_hexside",
-    "SW": "sea_hexside"
+    "SW": "sea_hexside",
+    "NW": "sea_hexside"
    },
    "edge_traffic": {
     "N": {
-     "code": ".",
+     "code": "S",
      "river": null,
-     "sea_hexside": false,
+     "sea_hexside": true,
      "road": false,
      "road_class": null,
      "rail": false,
      "bridge": false,
      "width_px": 16.0,
      "coverage": 1.0,
-     "edge_terrain": "none"
+     "edge_terrain": "sea_hexside"
     },
     "NE": {
      "code": "S",
@@ -4836,16 +4857,16 @@
      "edge_terrain": "sea_hexside"
     },
     "NW": {
-     "code": ".",
+     "code": "S",
      "river": null,
-     "sea_hexside": false,
+     "sea_hexside": true,
      "road": false,
      "road_class": null,
      "rail": false,
      "bridge": false,
      "width_px": 17.0,
      "coverage": 1.0,
-     "edge_terrain": "none"
+     "edge_terrain": "sea_hexside"
     }
    },
    "features": [],
@@ -7054,7 +7075,8 @@
    "terrain_basis": "patch:hills=0.004,swamp=0.008,open=0.074,water=0.686",
    "hexsides": {
     "N": "sea_hexside",
-    "NE": "sea_hexside"
+    "NE": "sea_hexside",
+    "NW": "sea_hexside"
    },
    "edge_traffic": {
     "N": {
@@ -7091,7 +7113,16 @@
      "code": "."
     },
     "NW": {
-     "code": "."
+     "code": "S",
+     "river": null,
+     "sea_hexside": true,
+     "road": false,
+     "road_class": null,
+     "rail": false,
+     "bridge": false,
+     "width_px": null,
+     "coverage": null,
+     "edge_terrain": "sea_hexside"
     }
    },
    "features": [],
@@ -8518,6 +8549,7 @@
    "terrain_basis": "patch:sea=0.880(landfill=0.048)",
    "hexsides": {
     "N": "sea_hexside",
+    "NE": "sea_hexside",
     "SW": "sea_hexside",
     "NW": "sea_hexside"
    },
@@ -8535,16 +8567,16 @@
      "edge_terrain": "sea_hexside"
     },
     "NE": {
-     "code": ".",
+     "code": "S",
      "river": null,
-     "sea_hexside": false,
+     "sea_hexside": true,
      "road": false,
      "road_class": null,
      "rail": false,
      "bridge": false,
      "width_px": 17.0,
      "coverage": 1.0,
-     "edge_terrain": "none"
+     "edge_terrain": "sea_hexside"
     },
     "SE": {
      "code": ".",
@@ -8620,7 +8652,10 @@
    "terrain_basis": "patch:hills=0.000,swamp=0.004,open=0.000,water=0.708",
    "hexsides": {
     "N": "sea_hexside",
+    "NE": "sea_hexside",
+    "SE": "sea_hexside",
     "S": "sea_hexside",
+    "SW": "sea_hexside",
     "NW": "sea_hexside"
    },
    "edge_traffic": {
@@ -8637,28 +8672,28 @@
      "edge_terrain": "sea_hexside"
     },
     "NE": {
-     "code": ".",
+     "code": "S",
      "river": null,
-     "sea_hexside": false,
+     "sea_hexside": true,
      "road": false,
      "road_class": null,
      "rail": false,
      "bridge": false,
      "width_px": 16.0,
      "coverage": 1.0,
-     "edge_terrain": "none"
+     "edge_terrain": "sea_hexside"
     },
     "SE": {
-     "code": ".",
+     "code": "S",
      "river": null,
-     "sea_hexside": false,
+     "sea_hexside": true,
      "road": false,
      "road_class": null,
      "rail": false,
      "bridge": false,
      "width_px": 20.0,
      "coverage": 1.0,
-     "edge_terrain": "none"
+     "edge_terrain": "sea_hexside"
     },
     "S": {
      "code": "S",
@@ -8673,16 +8708,16 @@
      "edge_terrain": "sea_hexside"
     },
     "SW": {
-     "code": ".",
+     "code": "S",
      "river": null,
-     "sea_hexside": false,
+     "sea_hexside": true,
      "road": false,
      "road_class": null,
      "rail": false,
      "bridge": false,
      "width_px": 17.0,
      "coverage": 1.0,
-     "edge_terrain": "none"
+     "edge_terrain": "sea_hexside"
     },
     "NW": {
      "code": "S",
@@ -8730,7 +8765,9 @@
    "terrain_basis": "patch:sea=0.872(landfill=0.048)",
    "hexsides": {
     "N": "sea_hexside",
-    "SW": "sea_hexside"
+    "NE": "sea_hexside",
+    "SW": "sea_hexside",
+    "NW": "sea_hexside"
    },
    "edge_traffic": {
     "N": {
@@ -8746,16 +8783,16 @@
      "edge_terrain": "sea_hexside"
     },
     "NE": {
-     "code": ".",
+     "code": "S",
      "river": null,
-     "sea_hexside": false,
+     "sea_hexside": true,
      "road": false,
      "road_class": null,
      "rail": false,
      "bridge": false,
      "width_px": 15.0,
      "coverage": 1.0,
-     "edge_terrain": "none"
+     "edge_terrain": "sea_hexside"
     },
     "SE": {
      "code": ".",
@@ -8785,16 +8822,16 @@
      "edge_terrain": "sea_hexside"
     },
     "NW": {
-     "code": ".",
+     "code": "S",
      "river": null,
-     "sea_hexside": false,
+     "sea_hexside": true,
      "road": false,
      "road_class": null,
      "rail": false,
      "bridge": false,
      "width_px": 20.0,
      "coverage": 1.0,
-     "edge_terrain": "none"
+     "edge_terrain": "sea_hexside"
     }
    },
    "features": [],
@@ -8831,7 +8868,10 @@
    "terrain_basis": "patch:hills=0.000,swamp=0.005,open=0.000,water=0.732",
    "hexsides": {
     "N": "sea_hexside",
+    "NE": "sea_hexside",
+    "SE": "sea_hexside",
     "S": "sea_hexside",
+    "SW": "sea_hexside",
     "NW": "sea_hexside"
    },
    "edge_traffic": {
@@ -8848,28 +8888,28 @@
      "edge_terrain": "sea_hexside"
     },
     "NE": {
-     "code": ".",
+     "code": "S",
      "river": null,
-     "sea_hexside": false,
+     "sea_hexside": true,
      "road": false,
      "road_class": null,
      "rail": false,
      "bridge": false,
      "width_px": 15.0,
      "coverage": 1.0,
-     "edge_terrain": "none"
+     "edge_terrain": "sea_hexside"
     },
     "SE": {
-     "code": ".",
+     "code": "S",
      "river": null,
-     "sea_hexside": false,
+     "sea_hexside": true,
      "road": false,
      "road_class": null,
      "rail": false,
      "bridge": false,
      "width_px": 23.0,
      "coverage": 1.0,
-     "edge_terrain": "none"
+     "edge_terrain": "sea_hexside"
     },
     "S": {
      "code": "S",
@@ -8884,16 +8924,16 @@
      "edge_terrain": "sea_hexside"
     },
     "SW": {
-     "code": ".",
+     "code": "S",
      "river": null,
-     "sea_hexside": false,
+     "sea_hexside": true,
      "road": false,
      "road_class": null,
      "rail": false,
      "bridge": false,
      "width_px": 15.0,
      "coverage": 1.0,
-     "edge_terrain": "none"
+     "edge_terrain": "sea_hexside"
     },
     "NW": {
      "code": "S",
@@ -8941,7 +8981,9 @@
    "terrain_basis": "patch:sea=0.861(landfill=0.048)",
    "hexsides": {
     "N": "sea_hexside",
-    "SW": "sea_hexside"
+    "NE": "sea_hexside",
+    "SW": "sea_hexside",
+    "NW": "sea_hexside"
    },
    "edge_traffic": {
     "N": {
@@ -8957,16 +8999,16 @@
      "edge_terrain": "sea_hexside"
     },
     "NE": {
-     "code": ".",
+     "code": "S",
      "river": null,
-     "sea_hexside": false,
+     "sea_hexside": true,
      "road": false,
      "road_class": null,
      "rail": false,
      "bridge": false,
      "width_px": 22.0,
      "coverage": 1.0,
-     "edge_terrain": "none"
+     "edge_terrain": "sea_hexside"
     },
     "SE": {
      "code": ".",
@@ -8996,16 +9038,16 @@
      "edge_terrain": "sea_hexside"
     },
     "NW": {
-     "code": ".",
+     "code": "S",
      "river": null,
-     "sea_hexside": false,
+     "sea_hexside": true,
      "road": false,
      "road_class": null,
      "rail": false,
      "bridge": false,
      "width_px": 23.0,
      "coverage": 1.0,
-     "edge_terrain": "none"
+     "edge_terrain": "sea_hexside"
     }
    },
    "features": [],
@@ -9045,6 +9087,7 @@
     "NE": "sea_hexside",
     "SE": "sea_hexside",
     "S": "sea_hexside",
+    "SW": "sea_hexside",
     "NW": "sea_hexside"
    },
    "edge_traffic": {
@@ -9097,16 +9140,16 @@
      "edge_terrain": "sea_hexside"
     },
     "SW": {
-     "code": ".",
+     "code": "S",
      "river": null,
-     "sea_hexside": false,
+     "sea_hexside": true,
      "road": false,
      "road_class": null,
      "rail": false,
      "bridge": false,
      "width_px": 22.0,
      "coverage": 1.0,
-     "edge_terrain": "none"
+     "edge_terrain": "sea_hexside"
     },
     "NW": {
      "code": "S",
@@ -9256,6 +9299,7 @@
    "terrain_basis": "patch:sea=1.000(landfill=0.000)",
    "hexsides": {
     "N": "sea_hexside",
+    "NE": "sea_hexside",
     "SE": "sea_hexside",
     "S": "sea_hexside",
     "SW": "sea_hexside",
@@ -9275,16 +9319,16 @@
      "edge_terrain": "sea_hexside"
     },
     "NE": {
-     "code": ".",
+     "code": "S",
      "river": null,
-     "sea_hexside": false,
+     "sea_hexside": true,
      "road": false,
      "road_class": null,
      "rail": false,
      "bridge": false,
      "width_px": 16.0,
      "coverage": 1.0,
-     "edge_terrain": "none"
+     "edge_terrain": "sea_hexside"
     },
     "SE": {
      "code": "S",
@@ -9992,22 +10036,25 @@
    "terrain_confidence_label": "medium",
    "terrain_basis": "patch:sea=1.000(landfill=0.000)",
    "hexsides": {
+    "N": "sea_hexside",
     "NE": "sea_hexside",
+    "SE": "sea_hexside",
+    "S": "sea_hexside",
     "SW": "sea_hexside",
     "NW": "sea_hexside"
    },
    "edge_traffic": {
     "N": {
-     "code": ".",
+     "code": "S",
      "river": null,
-     "sea_hexside": false,
+     "sea_hexside": true,
      "road": false,
      "road_class": null,
      "rail": false,
      "bridge": false,
      "width_px": 21.0,
      "coverage": 1.0,
-     "edge_terrain": "none"
+     "edge_terrain": "sea_hexside"
     },
     "NE": {
      "code": "S",
@@ -10022,28 +10069,28 @@
      "edge_terrain": "sea_hexside"
     },
     "SE": {
-     "code": ".",
+     "code": "S",
      "river": null,
-     "sea_hexside": false,
+     "sea_hexside": true,
      "road": false,
      "road_class": null,
      "rail": false,
      "bridge": false,
      "width_px": 15.0,
      "coverage": 1.0,
-     "edge_terrain": "none"
+     "edge_terrain": "sea_hexside"
     },
     "S": {
-     "code": ".",
+     "code": "S",
      "river": null,
-     "sea_hexside": false,
+     "sea_hexside": true,
      "road": false,
      "road_class": null,
      "rail": false,
      "bridge": false,
      "width_px": 16.0,
      "coverage": 1.0,
-     "edge_terrain": "none"
+     "edge_terrain": "sea_hexside"
     },
     "SW": {
      "code": "S",
@@ -10185,23 +10232,25 @@
    "terrain_confidence_label": "medium",
    "terrain_basis": "patch:sea=1.000(landfill=0.000)",
    "hexsides": {
+    "N": "sea_hexside",
     "NE": "sea_hexside",
     "SE": "sea_hexside",
+    "S": "sea_hexside",
     "SW": "sea_hexside",
     "NW": "sea_hexside"
    },
    "edge_traffic": {
     "N": {
-     "code": ".",
+     "code": "S",
      "river": null,
-     "sea_hexside": false,
+     "sea_hexside": true,
      "road": false,
      "road_class": null,
      "rail": false,
      "bridge": false,
      "width_px": 21.0,
      "coverage": 1.0,
-     "edge_terrain": "none"
+     "edge_terrain": "sea_hexside"
     },
     "NE": {
      "code": "S",
@@ -10228,16 +10277,16 @@
      "edge_terrain": "sea_hexside"
     },
     "S": {
-     "code": ".",
+     "code": "S",
      "river": null,
-     "sea_hexside": false,
+     "sea_hexside": true,
      "road": false,
      "road_class": null,
      "rail": false,
      "bridge": false,
      "width_px": 16.0,
      "coverage": 1.0,
-     "edge_terrain": "none"
+     "edge_terrain": "sea_hexside"
     },
     "SW": {
      "code": "S",
@@ -10298,8 +10347,7 @@
    "hexsides": {
     "SE": "sea_hexside",
     "S": "sea_hexside",
-    "SW": "sea_hexside",
-    "NW": "sea_hexside"
+    "SW": "sea_hexside"
    },
    "edge_traffic": {
     "N": {
@@ -10345,16 +10393,16 @@
      "edge_terrain": "sea_hexside"
     },
     "NW": {
-     "code": "S",
+     "code": ".",
      "river": null,
-     "sea_hexside": true,
+     "sea_hexside": false,
      "road": false,
      "road_class": null,
      "rail": false,
      "bridge": false,
      "width_px": 8.5,
      "coverage": 0.75,
-     "edge_terrain": "sea_hexside"
+     "edge_terrain": "none"
     }
    },
    "features": [],
@@ -10389,6 +10437,8 @@
    "terrain_confidence_label": "medium",
    "terrain_basis": "patch:sea=1.000(landfill=0.000)",
    "hexsides": {
+    "N": "sea_hexside",
+    "NE": "sea_hexside",
     "SE": "sea_hexside",
     "S": "sea_hexside",
     "SW": "sea_hexside",
@@ -10396,28 +10446,28 @@
    },
    "edge_traffic": {
     "N": {
-     "code": ".",
+     "code": "S",
      "river": null,
-     "sea_hexside": false,
+     "sea_hexside": true,
      "road": false,
      "road_class": null,
      "rail": false,
      "bridge": false,
      "width_px": 21.0,
      "coverage": 1.0,
-     "edge_terrain": "none"
+     "edge_terrain": "sea_hexside"
     },
     "NE": {
-     "code": ".",
+     "code": "S",
      "river": null,
-     "sea_hexside": false,
+     "sea_hexside": true,
      "road": false,
      "road_class": null,
      "rail": false,
      "bridge": false,
      "width_px": 15.0,
      "coverage": 1.0,
-     "edge_terrain": "none"
+     "edge_terrain": "sea_hexside"
     },
     "SE": {
      "code": "S",
@@ -10501,7 +10551,8 @@
    "terrain_basis": "patch:hills=0.000,swamp=0.000,open=0.000,water=0.587",
    "hexsides": {
     "SE": "sea_hexside",
-    "S": "sea_hexside"
+    "S": "sea_hexside",
+    "SW": "sea_hexside"
    },
    "edge_traffic": {
     "N": {
@@ -10535,16 +10586,16 @@
      "edge_terrain": "sea_hexside"
     },
     "SW": {
-     "code": ".",
+     "code": "S",
      "river": null,
-     "sea_hexside": false,
+     "sea_hexside": true,
      "road": false,
      "road_class": null,
      "rail": false,
      "bridge": false,
      "width_px": 15.0,
      "coverage": 1.0,
-     "edge_terrain": "none"
+     "edge_terrain": "sea_hexside"
     },
     "NW": {
      "code": "."
@@ -10583,6 +10634,7 @@
    "terrain_basis": "patch:sea=1.000(landfill=0.000)",
    "hexsides": {
     "N": "sea_hexside",
+    "NE": "sea_hexside",
     "SE": "sea_hexside",
     "S": "sea_hexside",
     "SW": "sea_hexside",
@@ -10602,16 +10654,16 @@
      "edge_terrain": "sea_hexside"
     },
     "NE": {
-     "code": ".",
+     "code": "S",
      "river": null,
-     "sea_hexside": false,
+     "sea_hexside": true,
      "road": false,
      "road_class": null,
      "rail": false,
      "bridge": false,
      "width_px": 15.0,
      "coverage": 1.0,
-     "edge_terrain": "none"
+     "edge_terrain": "sea_hexside"
     },
     "SE": {
      "code": "S",
@@ -10698,6 +10750,7 @@
     "NE": "sea_hexside",
     "SE": "sea_hexside",
     "S": "sea_hexside",
+    "SW": "sea_hexside",
     "NW": "sea_hexside"
    },
    "edge_traffic": {
@@ -10750,16 +10803,16 @@
      "edge_terrain": "sea_hexside"
     },
     "SW": {
-     "code": ".",
+     "code": "S",
      "river": null,
-     "sea_hexside": false,
+     "sea_hexside": true,
      "road": false,
      "road_class": null,
      "rail": false,
      "bridge": false,
      "width_px": 15.0,
      "coverage": 1.0,
-     "edge_terrain": "none"
+     "edge_terrain": "sea_hexside"
     },
     "NW": {
      "code": "S",
@@ -12475,6 +12528,7 @@
     "NE": "minor_river",
     "SE": "sea_hexside",
     "S": "sea_hexside",
+    "SW": "railroad",
     "NW": "railroad"
    },
    "edge_traffic": {
@@ -12527,7 +12581,16 @@
      "edge_terrain": "sea_hexside"
     },
     "SW": {
-     "code": "."
+     "code": "L",
+     "river": null,
+     "sea_hexside": false,
+     "road": false,
+     "road_class": null,
+     "rail": true,
+     "bridge": false,
+     "width_px": null,
+     "coverage": null,
+     "edge_terrain": "none"
     },
     "NW": {
      "code": "L",
@@ -14060,6 +14123,7 @@
     "NE": "sea_hexside",
     "SE": "sea_hexside",
     "S": "sea_hexside",
+    "SW": "sea_hexside",
     "NW": "sea_hexside"
    },
    "edge_traffic": {
@@ -14112,16 +14176,16 @@
      "edge_terrain": "sea_hexside"
     },
     "SW": {
-     "code": ".",
+     "code": "S",
      "river": null,
-     "sea_hexside": false,
+     "sea_hexside": true,
      "road": false,
      "road_class": null,
      "rail": false,
      "bridge": false,
      "width_px": 16.0,
      "coverage": 1.0,
-     "edge_terrain": "none"
+     "edge_terrain": "sea_hexside"
     },
     "NW": {
      "code": "S",
@@ -14281,23 +14345,25 @@
    "terrain_confidence_label": "medium",
    "terrain_basis": "patch:sea=0.846(landfill=0.000)",
    "hexsides": {
+    "N": "sea_hexside",
     "NE": "sea_hexside",
     "SE": "sea_hexside",
     "S": "sea_hexside",
+    "SW": "sea_hexside",
     "NW": "sea_hexside"
    },
    "edge_traffic": {
     "N": {
-     "code": ".",
+     "code": "S",
      "river": null,
-     "sea_hexside": false,
+     "sea_hexside": true,
      "road": false,
      "road_class": null,
      "rail": false,
      "bridge": false,
      "width_px": 18.0,
      "coverage": 1.0,
-     "edge_terrain": "none"
+     "edge_terrain": "sea_hexside"
     },
     "NE": {
      "code": "S",
@@ -14336,16 +14402,16 @@
      "edge_terrain": "sea_hexside"
     },
     "SW": {
-     "code": ".",
+     "code": "S",
      "river": null,
-     "sea_hexside": false,
+     "sea_hexside": true,
      "road": false,
      "road_class": null,
      "rail": false,
      "bridge": false,
      "width_px": 15.0,
      "coverage": 1.0,
-     "edge_terrain": "none"
+     "edge_terrain": "sea_hexside"
     },
     "NW": {
      "code": "S",
@@ -14392,6 +14458,7 @@
    "terrain_confidence_label": "medium",
    "terrain_basis": "patch:sea=0.955(landfill=0.000)",
    "hexsides": {
+    "N": "sea_hexside",
     "NE": "sea_hexside",
     "SE": "sea_hexside",
     "S": "sea_hexside",
@@ -14400,16 +14467,16 @@
    },
    "edge_traffic": {
     "N": {
-     "code": ".",
+     "code": "S",
      "river": null,
-     "sea_hexside": false,
+     "sea_hexside": true,
      "road": false,
      "road_class": null,
      "rail": false,
      "bridge": false,
      "width_px": 16.0,
      "coverage": 1.0,
-     "edge_terrain": "none"
+     "edge_terrain": "sea_hexside"
     },
     "NE": {
      "code": "S",
@@ -14719,23 +14786,25 @@
    "terrain_confidence_label": "medium",
    "terrain_basis": "patch:sea=0.952(landfill=0.000)",
    "hexsides": {
+    "N": "sea_hexside",
     "NE": "sea_hexside",
     "SE": "sea_hexside",
     "S": "sea_hexside",
+    "SW": "sea_hexside",
     "NW": "sea_hexside"
    },
    "edge_traffic": {
     "N": {
-     "code": ".",
+     "code": "S",
      "river": null,
-     "sea_hexside": false,
+     "sea_hexside": true,
      "road": false,
      "road_class": null,
      "rail": false,
      "bridge": false,
      "width_px": 19.0,
      "coverage": 1.0,
-     "edge_terrain": "none"
+     "edge_terrain": "sea_hexside"
     },
     "NE": {
      "code": "S",
@@ -14774,16 +14843,16 @@
      "edge_terrain": "sea_hexside"
     },
     "SW": {
-     "code": ".",
+     "code": "S",
      "river": null,
-     "sea_hexside": false,
+     "sea_hexside": true,
      "road": false,
      "road_class": null,
      "rail": false,
      "bridge": false,
      "width_px": 16.0,
      "coverage": 1.0,
-     "edge_terrain": "none"
+     "edge_terrain": "sea_hexside"
     },
     "NW": {
      "code": "S",
@@ -14943,6 +15012,7 @@
    "terrain_confidence_label": "medium",
    "terrain_basis": "patch:sea=0.948(landfill=0.000)",
    "hexsides": {
+    "N": "sea_hexside",
     "NE": "sea_hexside",
     "SE": "sea_hexside",
     "S": "sea_hexside",
@@ -14951,16 +15021,16 @@
    },
    "edge_traffic": {
     "N": {
-     "code": ".",
+     "code": "S",
      "river": null,
-     "sea_hexside": false,
+     "sea_hexside": true,
      "road": false,
      "road_class": null,
      "rail": false,
      "bridge": false,
      "width_px": 21.0,
      "coverage": 1.0,
-     "edge_terrain": "none"
+     "edge_terrain": "sea_hexside"
     },
     "NE": {
      "code": "S",
@@ -15057,6 +15127,7 @@
    "hexsides": {
     "N": "sea_hexside",
     "NE": "sea_hexside",
+    "SE": "sea_hexside",
     "S": "sea_hexside",
     "SW": "sea_hexside",
     "NW": "sea_hexside"
@@ -15087,16 +15158,16 @@
      "edge_terrain": "sea_hexside"
     },
     "SE": {
-     "code": ".",
+     "code": "S",
      "river": null,
-     "sea_hexside": false,
+     "sea_hexside": true,
      "road": false,
      "road_class": null,
      "rail": false,
      "bridge": false,
      "width_px": 17.0,
      "coverage": 1.0,
-     "edge_terrain": "none"
+     "edge_terrain": "sea_hexside"
     },
     "S": {
      "code": "S",
@@ -15167,23 +15238,25 @@
    "terrain_confidence_label": "medium",
    "terrain_basis": "patch:sea=0.956(landfill=0.000)",
    "hexsides": {
+    "N": "sea_hexside",
     "NE": "sea_hexside",
     "SE": "sea_hexside",
     "S": "sea_hexside",
-    "SW": "sea_hexside"
+    "SW": "sea_hexside",
+    "NW": "sea_hexside"
    },
    "edge_traffic": {
     "N": {
-     "code": ".",
+     "code": "S",
      "river": null,
-     "sea_hexside": false,
+     "sea_hexside": true,
      "road": false,
      "road_class": null,
      "rail": false,
      "bridge": false,
      "width_px": 19.0,
      "coverage": 1.0,
-     "edge_terrain": "none"
+     "edge_terrain": "sea_hexside"
     },
     "NE": {
      "code": "S",
@@ -15234,16 +15307,16 @@
      "edge_terrain": "sea_hexside"
     },
     "NW": {
-     "code": ".",
+     "code": "S",
      "river": null,
-     "sea_hexside": false,
+     "sea_hexside": true,
      "road": false,
      "road_class": null,
      "rail": false,
      "bridge": false,
      "width_px": 17.0,
      "coverage": 1.0,
-     "edge_terrain": "none"
+     "edge_terrain": "sea_hexside"
     }
    },
    "features": [],
@@ -15278,7 +15351,8 @@
    "terrain_confidence_label": "medium",
    "terrain_basis": "patch:hills=0.000,swamp=0.000,open=0.012,water=0.481",
    "hexsides": {
-    "SW": "sea_hexside"
+    "SW": "sea_hexside",
+    "NW": "sea_hexside"
    },
    "edge_traffic": {
     "N": {
@@ -15306,16 +15380,16 @@
      "edge_terrain": "sea_hexside"
     },
     "NW": {
-     "code": ".",
+     "code": "S",
      "river": null,
-     "sea_hexside": false,
+     "sea_hexside": true,
      "road": false,
      "road_class": null,
      "rail": false,
      "bridge": false,
      "width_px": 17.0,
      "coverage": 1.0,
-     "edge_terrain": "none"
+     "edge_terrain": "sea_hexside"
     }
    },
    "features": [],
@@ -15349,7 +15423,9 @@
    "terrain_confidence": 1.0,
    "terrain_confidence_label": "medium",
    "terrain_basis": "patch:hills=0.000,swamp=0.000,open=0.000,water=0.000",
-   "hexsides": {},
+   "hexsides": {
+    "S": "sea_hexside"
+   },
    "edge_traffic": {
     "N": {
      "code": "."
@@ -15361,16 +15437,16 @@
      "code": "."
     },
     "S": {
-     "code": ".",
+     "code": "S",
      "river": null,
-     "sea_hexside": false,
+     "sea_hexside": true,
      "road": false,
      "road_class": null,
      "rail": false,
      "bridge": false,
      "width_px": 21.0,
      "coverage": 1.0,
-     "edge_terrain": "none"
+     "edge_terrain": "sea_hexside"
     },
     "SW": {
      "code": "."
@@ -15463,7 +15539,7 @@
    "terrain_confidence_label": "medium",
    "terrain_basis": "patch:hills=0.000,swamp=0.005,open=0.000,water=0.050",
    "hexsides": {
-    "SE": "sea_hexside"
+    "S": "sea_hexside"
    },
    "edge_traffic": {
     "N": {
@@ -15473,18 +15549,6 @@
      "code": "."
     },
     "SE": {
-     "code": "S",
-     "river": null,
-     "sea_hexside": true,
-     "road": false,
-     "road_class": null,
-     "rail": false,
-     "bridge": false,
-     "width_px": 8.5,
-     "coverage": 0.75,
-     "edge_terrain": "sea_hexside"
-    },
-    "S": {
      "code": ".",
      "river": null,
      "sea_hexside": false,
@@ -15492,9 +15556,21 @@
      "road_class": null,
      "rail": false,
      "bridge": false,
+     "width_px": 8.5,
+     "coverage": 0.75,
+     "edge_terrain": "none"
+    },
+    "S": {
+     "code": "S",
+     "river": null,
+     "sea_hexside": true,
+     "road": false,
+     "road_class": null,
+     "rail": false,
+     "bridge": false,
      "width_px": 21.0,
      "coverage": 1.0,
-     "edge_terrain": "none"
+     "edge_terrain": "sea_hexside"
     },
     "SW": {
      "code": "."
@@ -15586,7 +15662,9 @@
    "terrain_confidence": 1.0,
    "terrain_confidence_label": "medium",
    "terrain_basis": "patch:hills=0.000,swamp=0.000,open=0.000,water=0.000",
-   "hexsides": {},
+   "hexsides": {
+    "S": "sea_hexside"
+   },
    "edge_traffic": {
     "N": {
      "code": "."
@@ -15598,16 +15676,16 @@
      "code": "."
     },
     "S": {
-     "code": ".",
+     "code": "S",
      "river": null,
-     "sea_hexside": false,
+     "sea_hexside": true,
      "road": false,
      "road_class": null,
      "rail": false,
      "bridge": false,
      "width_px": 21.0,
      "coverage": 1.0,
-     "edge_terrain": "none"
+     "edge_terrain": "sea_hexside"
     },
     "SW": {
      "code": "."
@@ -15787,7 +15865,8 @@
     "NE": "sea_hexside",
     "SE": "sea_hexside",
     "S": "sea_hexside",
-    "SW": "sea_hexside"
+    "SW": "sea_hexside",
+    "NW": "sea_hexside"
    },
    "edge_traffic": {
     "N": {
@@ -15851,16 +15930,16 @@
      "edge_terrain": "sea_hexside"
     },
     "NW": {
-     "code": ".",
+     "code": "S",
      "river": null,
-     "sea_hexside": false,
+     "sea_hexside": true,
      "road": false,
      "road_class": null,
      "rail": false,
      "bridge": false,
      "width_px": 17.0,
      "coverage": 1.0,
-     "edge_terrain": "none"
+     "edge_terrain": "sea_hexside"
     }
    },
    "features": [],
@@ -19256,6 +19335,7 @@
     "N": "sea_hexside",
     "NE": "sea_hexside",
     "SE": "sea_hexside",
+    "S": "sea_hexside",
     "SW": "sea_hexside",
     "NW": "sea_hexside"
    },
@@ -19297,16 +19377,16 @@
      "edge_terrain": "sea_hexside"
     },
     "S": {
-     "code": ".",
+     "code": "S",
      "river": null,
-     "sea_hexside": false,
+     "sea_hexside": true,
      "road": false,
      "road_class": null,
      "rail": false,
      "bridge": false,
      "width_px": 18.0,
      "coverage": 1.0,
-     "edge_terrain": "none"
+     "edge_terrain": "sea_hexside"
     },
     "SW": {
      "code": "S",
@@ -19367,6 +19447,7 @@
    "hexsides": {
     "NE": "sea_hexside",
     "SE": "sea_hexside",
+    "S": "sea_hexside",
     "SW": "sea_hexside"
    },
    "edge_traffic": {
@@ -19398,16 +19479,16 @@
      "edge_terrain": "sea_hexside"
     },
     "S": {
-     "code": ".",
+     "code": "S",
      "river": null,
-     "sea_hexside": false,
+     "sea_hexside": true,
      "road": false,
      "road_class": null,
      "rail": false,
      "bridge": false,
      "width_px": 16.0,
      "coverage": 1.0,
-     "edge_terrain": "none"
+     "edge_terrain": "sea_hexside"
     },
     "SW": {
      "code": "S",
@@ -19615,6 +19696,7 @@
     "N": "sea_hexside",
     "NE": "sea_hexside",
     "SE": "sea_hexside",
+    "S": "sea_hexside",
     "SW": "sea_hexside",
     "NW": "sea_hexside"
    },
@@ -19656,16 +19738,16 @@
      "edge_terrain": "sea_hexside"
     },
     "S": {
-     "code": ".",
+     "code": "S",
      "river": null,
-     "sea_hexside": false,
+     "sea_hexside": true,
      "road": false,
      "road_class": null,
      "rail": false,
      "bridge": false,
      "width_px": 19.0,
      "coverage": 1.0,
-     "edge_terrain": "none"
+     "edge_terrain": "sea_hexside"
     },
     "SW": {
      "code": "S",
@@ -19810,6 +19892,7 @@
     "N": "sea_hexside",
     "NE": "sea_hexside",
     "SE": "sea_hexside",
+    "S": "sea_hexside",
     "SW": "sea_hexside",
     "NW": "sea_hexside"
    },
@@ -19851,16 +19934,16 @@
      "edge_terrain": "sea_hexside"
     },
     "S": {
-     "code": ".",
+     "code": "S",
      "river": null,
-     "sea_hexside": false,
+     "sea_hexside": true,
      "road": false,
      "road_class": null,
      "rail": false,
      "bridge": false,
      "width_px": 21.0,
      "coverage": 1.0,
-     "edge_terrain": "none"
+     "edge_terrain": "sea_hexside"
     },
     "SW": {
      "code": "S",
@@ -20034,6 +20117,8 @@
    "hexsides": {
     "N": "sea_hexside",
     "NE": "sea_hexside",
+    "SE": "sea_hexside",
+    "S": "sea_hexside",
     "SW": "sea_hexside",
     "NW": "sea_hexside"
    },
@@ -20063,28 +20148,28 @@
      "edge_terrain": "sea_hexside"
     },
     "SE": {
-     "code": ".",
+     "code": "S",
      "river": null,
-     "sea_hexside": false,
+     "sea_hexside": true,
      "road": false,
      "road_class": null,
      "rail": false,
      "bridge": false,
      "width_px": 17.0,
      "coverage": 1.0,
-     "edge_terrain": "none"
+     "edge_terrain": "sea_hexside"
     },
     "S": {
-     "code": ".",
+     "code": "S",
      "river": null,
-     "sea_hexside": false,
+     "sea_hexside": true,
      "road": false,
      "road_class": null,
      "rail": false,
      "bridge": false,
      "width_px": 19.0,
      "coverage": 1.0,
-     "edge_terrain": "none"
+     "edge_terrain": "sea_hexside"
     },
     "SW": {
      "code": "S",
@@ -20236,10 +20321,21 @@
    "terrain_confidence": 1.0,
    "terrain_confidence_label": "medium",
    "terrain_basis": "patch:hills=0.000,swamp=0.008,open=0.004,water=0.031",
-   "hexsides": {},
+   "hexsides": {
+    "N": "sea_hexside"
+   },
    "edge_traffic": {
     "N": {
-     "code": "."
+     "code": "S",
+     "river": null,
+     "sea_hexside": true,
+     "road": false,
+     "road_class": null,
+     "rail": false,
+     "bridge": false,
+     "width_px": null,
+     "coverage": null,
+     "edge_terrain": "sea_hexside"
     },
     "NE": {
      "code": "."
@@ -20371,10 +20467,21 @@
    "terrain_confidence": 1.0,
    "terrain_confidence_label": "medium",
    "terrain_basis": "patch:hills=0.000,swamp=0.013,open=0.015,water=0.081",
-   "hexsides": {},
+   "hexsides": {
+    "N": "sea_hexside"
+   },
    "edge_traffic": {
     "N": {
-     "code": "."
+     "code": "S",
+     "river": null,
+     "sea_hexside": true,
+     "road": false,
+     "road_class": null,
+     "rail": false,
+     "bridge": false,
+     "width_px": null,
+     "coverage": null,
+     "edge_terrain": "sea_hexside"
     },
     "NE": {
      "code": "."
@@ -20506,10 +20613,21 @@
    "terrain_confidence": 1.0,
    "terrain_confidence_label": "medium",
    "terrain_basis": "patch:hills=0.000,swamp=0.008,open=0.008,water=0.031",
-   "hexsides": {},
+   "hexsides": {
+    "N": "sea_hexside"
+   },
    "edge_traffic": {
     "N": {
-     "code": "."
+     "code": "S",
+     "river": null,
+     "sea_hexside": true,
+     "road": false,
+     "road_class": null,
+     "rail": false,
+     "bridge": false,
+     "width_px": null,
+     "coverage": null,
+     "edge_terrain": "sea_hexside"
     },
     "NE": {
      "code": "."
@@ -20642,20 +20760,22 @@
    "terrain_confidence_label": "medium",
    "terrain_basis": "patch:hills=0.000,swamp=0.004,open=0.004,water=0.546",
    "hexsides": {
-    "NE": "sea_hexside"
+    "N": "sea_hexside",
+    "NE": "sea_hexside",
+    "SE": "sea_hexside"
    },
    "edge_traffic": {
     "N": {
-     "code": ".",
+     "code": "S",
      "river": null,
-     "sea_hexside": false,
+     "sea_hexside": true,
      "road": false,
      "road_class": null,
      "rail": false,
      "bridge": false,
      "width_px": 16.0,
      "coverage": 1.0,
-     "edge_terrain": "none"
+     "edge_terrain": "sea_hexside"
     },
     "NE": {
      "code": "S",
@@ -20670,16 +20790,16 @@
      "edge_terrain": "sea_hexside"
     },
     "SE": {
-     "code": ".",
+     "code": "S",
      "river": null,
-     "sea_hexside": false,
+     "sea_hexside": true,
      "road": false,
      "road_class": null,
      "rail": false,
      "bridge": false,
      "width_px": 17.0,
      "coverage": 1.0,
-     "edge_terrain": "none"
+     "edge_terrain": "sea_hexside"
     },
     "S": {
      "code": "."
@@ -24704,6 +24824,7 @@
     "N": "sea_hexside",
     "NE": "sea_hexside",
     "SE": "sea_hexside",
+    "S": "sea_hexside",
     "SW": "sea_hexside",
     "NW": "sea_hexside"
    },
@@ -24745,7 +24866,16 @@
      "edge_terrain": "sea_hexside"
     },
     "S": {
-     "code": "."
+     "code": "S",
+     "river": null,
+     "sea_hexside": true,
+     "road": false,
+     "road_class": null,
+     "rail": false,
+     "bridge": false,
+     "width_px": null,
+     "coverage": null,
+     "edge_terrain": "sea_hexside"
     },
     "SW": {
      "code": "S",
@@ -24920,6 +25050,7 @@
     "N": "sea_hexside",
     "NE": "sea_hexside",
     "SE": "sea_hexside",
+    "S": "sea_hexside",
     "SW": "sea_hexside",
     "NW": "sea_hexside"
    },
@@ -24961,7 +25092,16 @@
      "edge_terrain": "sea_hexside"
     },
     "S": {
-     "code": "."
+     "code": "S",
+     "river": null,
+     "sea_hexside": true,
+     "road": false,
+     "road_class": null,
+     "rail": false,
+     "bridge": false,
+     "width_px": null,
+     "coverage": null,
+     "edge_terrain": "sea_hexside"
     },
     "SW": {
      "code": "S",
@@ -25137,6 +25277,7 @@
     "N": "sea_hexside",
     "NE": "sea_hexside",
     "SE": "sea_hexside",
+    "S": "sea_hexside",
     "SW": "sea_hexside",
     "NW": "sea_hexside"
    },
@@ -25178,7 +25319,16 @@
      "edge_terrain": "sea_hexside"
     },
     "S": {
-     "code": "."
+     "code": "S",
+     "river": null,
+     "sea_hexside": true,
+     "road": false,
+     "road_class": null,
+     "rail": false,
+     "bridge": false,
+     "width_px": null,
+     "coverage": null,
+     "edge_terrain": "sea_hexside"
     },
     "SW": {
      "code": "S",
@@ -25353,6 +25503,7 @@
     "N": "sea_hexside",
     "NE": "sea_hexside",
     "SE": "sea_hexside",
+    "S": "sea_hexside",
     "SW": "sea_hexside",
     "NW": "sea_hexside"
    },
@@ -25394,16 +25545,16 @@
      "edge_terrain": "sea_hexside"
     },
     "S": {
-     "code": ".",
+     "code": "S",
      "river": null,
-     "sea_hexside": false,
+     "sea_hexside": true,
      "road": false,
      "road_class": null,
      "rail": false,
      "bridge": false,
      "width_px": 16.0,
      "coverage": 1.0,
-     "edge_terrain": "none"
+     "edge_terrain": "sea_hexside"
     },
     "SW": {
      "code": "S",
@@ -34321,13 +34472,13 @@
    "status": "play",
    "playable": true,
    "state": "full",
-   "terrain": "Sea",
+   "terrain": "Open",
    "terrains": [
-    "Sea"
+    "Open"
    ],
-   "movement_terrain": "Sea",
+   "movement_terrain": "Open",
    "terrain_source": "terrain_db_v2",
-   "terrain_status": "pending_visual",
+   "terrain_status": "manual",
    "terrain_confidence": 1.0,
    "terrain_confidence_label": "medium",
    "terrain_basis": "patch:sea=0.898(landfill=0.076)",

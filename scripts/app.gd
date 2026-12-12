@@ -1409,6 +1409,29 @@ func _refresh_dz_window() -> void:
 	for c in dz_list.get_children():
 		dz_list.remove_child(c)
 		c.queue_free()
+	# 5.2/5.3/5.9 历史 DZ 原文「A45.05 or A39.11」：不自动选主格，给玩家点高亮的两格。
+	if str(state.dz_alt_marker) != "":
+		dz_hint.text = "%s：原文可选 %s。点盘面高亮格，选完自动确认。" % [
+			str(state.dz_marker(str(state.dz_alt_marker)).get("nameZh", "DZ")),
+			" 或 ".join(state.dz_alt_options)]
+		dz_hist_button.visible = false
+		dz_ok_button.visible = false
+		for hx in state.dz_alt_options:
+			var choice_hex := str(hx)
+			var row := _window_row("DZ → %s" % choice_hex, false)
+			row.custom_minimum_size = Vector2(0, 26)
+			row.pressed.connect(func():
+				var res: Dictionary = state.dz_place(str(state.dz_alt_marker), choice_hex)
+				if bool(res.get("ok", false)):
+					_toast("历史 DZ → %s" % choice_hex)
+				else:
+					_toast(str(res.get("reason", "不能放在这里")))
+				if state.setup_active:
+					_setup_focus_current()
+				_maybe_auto_setup_ai()
+				_refresh())
+			dz_list.add_child(row)
+		return
 	# 5.9/5.10/5.11：盟军先二选一（自由初设 / 历史初设），选定后不能改。
 	if state.dz_mode == "choice":
 		dz_hint.text = "空降初设二选一，选定后不能换。历史方案：按历史格放 DZ、无空投点、按增援表抵达。"
@@ -1591,7 +1614,8 @@ func _refresh_air_window() -> void:
 		air_window.size = Vector2(312, 252)
 	var pt := state.airdrop_points_text()
 	air_points_label.text = ("%s　" % pt if pt != "" else "") + (
-		"点算子 → 点其落点" if not state.air_no_points else "点算子 → 点指定落点")
+		"点 ＋弹药 → 掷落点" if state.airdrop_ammo_only_window()
+		else ("点算子 → 点其落点" if not state.air_no_points else "点算子 → 点指定落点"))
 	if state.profile != null:
 		var warn_n := int(state.profile.road_march_enemy_distance())
 		if warn_n > 0:
@@ -1641,21 +1665,26 @@ func _refresh_air_window() -> void:
 	for row in active_rows:
 		var hx := str(row.get("hex", ""))
 		var ids: Array = row.get("units", [])
-		if hx == "" or ids.is_empty():
+		var ammo_only := bool(row.get("ammoOnly", false))
+		if hx == "" or (ids.is_empty() and not ammo_only):
 			continue
 		var row_head := HBoxContainer.new()
 		row_head.add_theme_constant_override("separation", 4)
 		air_list.add_child(row_head)
 		var head := Label.new()
-		head.text = "%s %s · %d 个" % [str(row.get("kind", "DZ")), hx, ids.size()]
+		head.text = "%s %s · %s" % [str(row.get("kind", "DZ")), hx,
+			"仅弹药" if ammo_only else "%d 个" % ids.size()]
 		head.add_theme_font_size_override("font_size", 8)
 		head.add_theme_color_override("font_color", Color(0.95, 0.80, 0.45))
 		row_head.add_child(head)
 		# 2.1g：滑翔 LZ/DZ 上可以把这枚滑翔点换成一点弹药，不再落一架滑翔机。
 		# 剧本明写「不用弹药空投」时（5.5/5.6）不给这个口子；没有弹药池的编成
-		# （波兰旅：没炮兵、没标记）也不给。
+		# （波兰旅：没炮兵、没标记）也不给。5.9/5.10/5.11 历史方案在 T4+ 只留
+		# 弹药窗口时，U 也用同一条按钮，不再要求名册里还有算子。
+		var has_ammo_points := state.airdrop_available_points("airDrop") > 0 \
+			or state.airdrop_available_points("glider") > 0
 		if str(row.get("kind", "")) == "LZ/DZ" \
-				and state.airdrop_available_points("glider") > 0 \
+				and has_ammo_points \
 				and _air_row_has_ammo_pool(row) \
 				and (state.profile == null
 					or not state.profile.has_method("airdrop_ammo_allowed")
@@ -1673,6 +1702,8 @@ func _refresh_air_window() -> void:
 			var mid := str(row.get("marker", ""))
 			ammo.pressed.connect(func(): _drop_ammo_point(mid))
 			row_head.add_child(ammo)
+		if ids.is_empty():
+			continue
 		var hs := ScrollContainer.new()
 		hs.custom_minimum_size = Vector2(0, 55)
 		hs.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -3856,6 +3887,13 @@ func _on_dz_hex(hx: String) -> bool:
 		return true
 	var res: Dictionary = state.dz_place(str(state.dz_selected), hx)
 	if bool(res.get("ok", false)):
+		if bool(res.get("confirmed", false)):
+			_toast("历史 DZ → %s，已确认" % hx)
+			if state.setup_active:
+				_setup_focus_current()
+			_maybe_auto_setup_ai()
+			_refresh()
+			return true
 		for m in state.dz_markers:
 			if str(m.get("hex", "")) == "":
 				state.dz_select(str(m.get("id", "")))
@@ -3970,7 +4008,9 @@ func _show_drop_result(uid: String, res: Dictionary) -> void:
 func _drop_ammo_point(marker_id: String) -> void:
 	if state == null or marker_id == "":
 		return
-	var res: Dictionary = state.airdrop_ammo_point("glider", marker_id)
+	# 2.1g：空投点或滑翔点都可换 1 点炮兵弹药；有滑翔点时沿用旧口径。
+	var kind := "glider" if state.airdrop_available_points("glider") > 0 else "airDrop"
+	var res: Dictionary = state.airdrop_ammo_point(kind, marker_id)
 	if not bool(res.get("ok", false)):
 		_toast(str(res.get("reason", "不能投弹药点")))
 		return
@@ -6091,6 +6131,10 @@ func _chip_style(bg: Color, border: Color) -> StyleBoxFlat:
 ## "苏军 · 补给", but "德军炮击" already names its side, so do not repeat it.
 func _phase_chip_text() -> String:
 	if state.dz_active:
+		if str(state.dz_alt_marker) != "":
+			return "历史 DZ · %s 待选 %s" % [
+				str(state.dz_marker(str(state.dz_alt_marker)).get("nameZh", "波兰旅")),
+				" / ".join(state.dz_alt_options)]
 		if state.dz_mode == "choice":
 			return "空降初设 · %s 待选方案" % state.side_name(state.dz_side)
 		return "DZ 标定 · %s 已标 %d/%d" % [state.side_name(state.dz_side),
@@ -6224,10 +6268,13 @@ func _refresh() -> void:
 				"sel": str(m.get("id", "")) == str(state.dz_selected)}
 	board.dz_marks = marks
 	board.dz_ghost = ""
+	board.dz_choices = []
+	if str(state.dz_alt_marker) != "":
+		board.dz_choices = (state.dz_alt_options as Array).duplicate()
 	# 3.2 爆破判定：德军（或 PVE 里的德军 AI）在盟军进入桥端时决定。
 	_maybe_ai_bridge()
 	_fill_bridge_window()
-	if state.dz_active and str(state.dz_selected) != "":
+	if state.dz_active and str(state.dz_selected) != "" and str(state.dz_alt_marker) == "":
 		var sm: Dictionary = state.dz_marker(str(state.dz_selected))
 		if str(sm.get("hex", "")) == "":
 			board.dz_ghost = str(sm.get("historicalHex", ""))

@@ -214,12 +214,11 @@ def build_entry_areas(map_data: dict) -> dict:
             anchors.setdefault(str(letter), []).append(key)
     areas = OrderedDict()
     for letter in sorted(anchors):
-        pool = []
-        for key, h in hexes.items():
-            if not h.get("playable"):
-                continue
-            if any(hex_distance(key, a) <= 2 for a in anchors[letter]):
-                pool.append(key)
+        # 5.0：增援放进“指定入场区域内的六角格”。印图只在字母圆标所在格
+        # 标一个字母，没有外扩邻域；同字母多枚圆标（F/G/H）才是同区多格。
+        # 5.0c 的 10 格/5 格外溢只在入场格被封锁时才由内核处理，不能预先
+        # 把邻域并进入场区，否则非入场格会开入场窗、并获得炮击/空袭豁免。
+        pool = [k for k in anchors[letter] if hexes.get(k, {}).get("playable")]
         pool.sort(key=lambda k: (int(k.split(".")[0]), int(k.split(".")[1])))
         side = "axis" if letter in ("A", "B", "C") else "soviet"
         areas[letter] = OrderedDict([
@@ -229,9 +228,9 @@ def build_entry_areas(map_data: dict) -> dict:
         ])
     return OrderedDict([
         ("schemaVersion", 1),
-        ("note", "入场区按印刷字母锚点（map.json entry_letter，13 枚视觉读标）向外 2 格展开，"
-                 "同一字母多锚点取并集，仅保留 playable 格。锚点是标定读数，未逐箭头数字化整条边，"
-                 "换图或发现锚点偏移时重跑 tools/build_scenarios.py 即可。"),
+        ("note", "入场区按印刷字母锚点（map.json entry_letter，13 枚视觉读标）取格，"
+                 "同一字母多锚点取并集，仅保留 playable 格。锚点即入场格，不再向外扩邻域；"
+                 "5.0c 的封锁外溢由内核按 10 格/5 格判定。换图或发现锚点偏移时重跑 tools/build_scenarios.py。"),
         ("areas", areas),
     ])
 

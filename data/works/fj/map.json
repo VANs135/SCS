@@ -3275,9 +3275,9 @@
       "row": 27,
       "cx": 623.4,
       "cy": 1004.9,
-      "terrain": "Water",
+      "terrain": "Open",
       "terrains": [
-        "Water"
+        "Open"
       ],
       "on_map": true,
       "nb": [
@@ -3297,7 +3297,7 @@
       "city_level": null,
       "village_no_woods": false,
       "airfield": false,
-      "water": true
+      "partial_water": true
     },
     "6.28": {
       "col": 6,

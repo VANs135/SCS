@@ -68,13 +68,22 @@ func _run() -> void:
 	check("5.1 名册 157", gs.airdrop_roster().size(), 157)
 	check("5.1 没有免点数", gs.air_no_points, false)
 
-	# 5.2：历史 DZ、免点数、按增援表排批次。
+	# 5.2：历史 DZ、免点数、按增援表排批次；波兰旅 DZ 原文「A45.05 or A39.11」待玩家选。
 	gs = load_scenario("5.2")
 	check("5.2 dz_mode=historical", gs.dz_mode, "historical")
-	check("5.2 标定窗不弹", gs.dz_active, false)
+	check("5.2 波兰旅 DZ 待选", gs.dz_alt_marker, "POL")
+	check("5.2 两个可选格", gs.dz_alt_options.size(), 2)
+	check("5.2 标定窗弹出", gs.dz_active, true)
+	check("5.2 11 个已定 + 波兰旅待选", gs.dz_placed_count(), 11)
+	var choose45: Dictionary = gs.dz_place("POL", "A45.05")
+	check("5.2 选 A45.05", bool(choose45.get("ok", false)), true)
+	check("5.2 选后自动确认", bool(choose45.get("confirmed", false)), true)
 	check("5.2 12 个历史标记", gs.dz_placed_count(), 12)
+	check("5.2 选后关门", gs.dz_active, false)
 	check("5.2 免点数", gs.air_no_points, true)
 	check("5.2 批次 164", gs.air_schedule.size(), 164)
+	check("5.2 波兰旅落 A45.05", gs.airdrop_hex_for("INS-0671"),
+		gs.profile.normalize_hex("A45.05", gs.hexes))
 	check("5.2 第 1 回合有待投", gs.airdrop_has_work(), true)
 	gs.airdrop_drop(gs.airdrop_roster()[0]["uid"], 0, 0, 0)
 	check("5.2 免费投送不扣点", int(gs.air_spent.get("airDrop", 0)), 0)
@@ -83,7 +92,9 @@ func _run() -> void:
 	gs = load_scenario("5.3", 2)
 	check("5.3 借 5.2 批次表", gs.air_schedule.size() > 0, true)
 	check("5.3 免点数", gs.air_no_points, true)
-	check("5.3 6 个历史标记", gs.dz_placed_count(), 6)
+	check("5.3 6 个历史标记，波兰旅待选", gs.dz_placed_count(), 5)
+	check("5.3 选波兰旅 A45.05", bool(gs.dz_place("POL", "A45.05").get("ok", false)), true)
+	check("5.3 选后 6 个", gs.dz_placed_count(), 6)
 	gs = load_scenario("5.4", 6)
 	check("5.4 有批次", gs.air_schedule.size() > 0, true)
 	check("5.4 3 个历史标记", gs.dz_placed_count(), 3)
@@ -101,7 +112,13 @@ func _run() -> void:
 		check(sid + " 待选方案时 dz_active", gs.dz_active, true)
 		check(sid + " 选前不标定", gs.dz_placed_count(), 0)
 		gs.dz_choose("historical")
-		check(sid + " 选后落满 4 个", gs.dz_placed_count(), 4)
+		if sid == "5.9":
+			check(sid + " 选后 3 个已定 + 波兰旅待选", gs.dz_placed_count(), 3)
+			check(sid + " 波兰旅 DZ 待选", gs.dz_alt_marker, "POL")
+			check(sid + " 选波兰旅 A45.05", bool(gs.dz_place("POL", "A45.05").get("ok", false)), true)
+			check(sid + " 选后落满 4 个", gs.dz_placed_count(), 4)
+		else:
+			check(sid + " 选后落满 4 个", gs.dz_placed_count(), 4)
 		check(sid + " 选后免点数", gs.air_no_points, true)
 
 	# 二选一的另一半：自由方案回到 2.1b 手动标定，照常算空投点。

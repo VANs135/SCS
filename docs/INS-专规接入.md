@@ -23,9 +23,9 @@
 | 作品 Profile | `scripts/works/ins/profile.gd` | 已实现 |
 | 作品注册 | `scripts/core/work_registry.gd` | 已实现 |
 | 作品层 Profile 契约 | `scripts/works/work_profile.gd` | 已实现（不是通规基类） |
-| 回归测试 | `tests/test_ins_rules.gd`、`tests/test_ins_data.gd` | 通过 |
+| 回归测试 | `tests/test_ins_rules.gd`、`tests/test_ins_data.gd`、`tests/test_ins_fixes.gd`、`tests/test_ins_polish_history.gd` | 通过 |
 
-仍未精确入库：DZ/LZ 的逐格清单、部分 `within` 半径初设的落点。地图 `map.json` 已接入，11,006 格与桥型明细可用；Entry Area A–L 已入 `entry_areas.json`。
+已接入 `airdrop.json`：5.1 按原文只有 2.1b 的自由标定（12 个标记，首回合可投波兰旅），没有“自由/历史二选一”；历史空投是 5.2 的整场历史方案，5.1 不另造历史分支。5.2 的波兰旅按历史表分批：第 4 回合仅 `AT Pol AT Co`（INS-0670）到 A49.18，第 8 回合 10 个主力连（INS-0671–INS-0680）到 A45.05/A39.11；首回合名册不含波兰旅。**原文写 `A45.05 or A39.11` 的波兰旅 DZ 不自动选主格**：5.2/5.3/5.9 历史方案开局把两格压金色，玩家点其中一格后才落标记并自动确认，T8 主力随所选格落点；5.4 固定 A45.05，不弹二选一。5.3/5.4/5.12 为历史固定格并按增援表批次抵达；5.9/5.10/5.11 为自由/历史二选一，历史方案第 4 回合起只保留弹药空投点。`within` 半径初设仍由玩家在初设窗口落点，不再把它当作未入库的 DZ/LZ 缺口。地图 `map.json` 已接入，11,006 格与桥型明细可用；Entry Area A–L 已入 `entry_areas.json`。
 
 ## 已结构化的专规
 
@@ -40,9 +40,9 @@
 - **1.8b 炮兵弹药**：德军一个池、盟军三个空降师池；黄色炮兵每炮消耗 1 点；能走 XXX Corps 补给的炮兵无限弹药。
 - **1.9 间接射击**：炮兵无 ZOC、不能参加地面攻击；射程按格数；无 LOS。
 - **1.10 炮击**：每炮每回合一次；同一目标必须先声明全部炮击单位再结算；DG 后逐次 Kill Roll；黄标 4–6、75/88 5–6 且射击方选目标、其他 6。
-- **1.11 空袭**：盟军 2d6 上限 10、德军 1d6 上限 5；盟军只能瓦耳河以南、德军只能以北；空袭视为 Barrage Rating 4/2，不需观察员、不耗弹药。
-- **1.12 道路行军**：需在道路格、非 DG/OOS、不叠堆（入场区例外）、距敌至少 3 格；不能进入敌邻格、不能跨预制桥、不能测试桥梁；空降当回合最多 12 格。
-- **1.13–1.16 桥/渡口/工兵**：Full Hex Bridge 堆叠 1；Enclosed hex 仅 DUKW 可过且不得停在里面，落入该格的空投单位/弹药点消灭；渡口每回合 4 个单位、仅移动阶段；工兵需在移动阶段开始时相邻且非 DG；舟桥 4–6 成功；轻桥禁止装甲。
+- **1.11 空袭**：盟军 2d6 上限 10、德军 1d6 上限 5；盟军只能瓦耳河以南、德军只能以北；空袭视为 Barrage Rating 4/2，不需观察员、不耗弹药。5.5–5.12 的 `airStrikeRule` 会改骰数（一/两骰）、除数（2/3）或只允许单方掷骰。
+- **1.12 道路行军**：需在道路格、非 DG/OOS、不叠堆（入场区仅限入场当回合例外）、距敌至少 3 格；不能进入敌邻格、不能跨预制桥、不能测试桥梁；空降当回合最多 12 格。
+- **1.13–1.16 桥/渡口/工兵**：Full Hex Bridge 堆叠 1；Enclosed hex 仅 DUKW 可过且不得停在里面，落入该格的空投单位/弹药点消灭；13 条渡口为两格中心连线，每方每回合 4 个单位、仅移动阶段、过河后本阶段不能再动；工兵需在移动阶段开始时相邻且非 DG；舟桥 4–6 成功；轻桥禁止装甲。
 - **1.17 突袭**：固定付 2MP，忽略目标格地形花费；仍按 TEC 判定是否允许突袭。
 - **2.1 空降**：DZ/LZ、空降点/滑翔点、散落、损失、Polder 着陆当回合不能移动/道路行军、弹药空投。
 - **2.2–2.5**：XXX Corps 边界、配属装甲释放、43 师 DUKW、离图炮兵前两回合免观察。
@@ -66,7 +66,7 @@
 
 Rostov 的这些钩子仍由 `RostovProfile` 实现；15 个 headless 测试、INS 专规测试、通规/作品边界测试和 `test_layer_boundary` 均通过。
 
-`InsProfile` 现在把 TEC/CRT 查询交给 `InsTables`：地形 MP、道路 MP、战斗地形左移、炮击修正、突袭允许、空降等级都从 `data/works/ins/tec.json` 读取；河流格边 +2MP、Sea Line 禁行、桥梁免费。地图库已把 `water_class=sea_line` 的 2672 条定向边写回 `sea_line`，并写入 4 处渡口与 34 条限重桥：`GameState.step_cost()` 对渡口收 0MP、过河后结束移动；`InsProfile.edge_cost()` 对 DUKW 收 1/3MP、限重桥禁装甲；跨水线攻击按 TEC 判禁攻或攻方 x1/2。`_工作文件/build_ins_map.py` 同时保留 `road_nb`/`rail_nb`/`bridge_nb`/`river_nb` 邻接缓存。
+`InsProfile` 现在把 TEC/CRT 查询交给 `InsTables`：地形 MP、道路 MP、战斗地形左移、炮击修正、突袭允许、空降等级都从 `data/works/ins/tec.json` 读取；河流格边 +2MP、Sea Line 禁行、桥梁免费。地图库已把 `water_class=sea_line` 的 2672 条定向边写回 `sea_line`，并写入 34 条限重桥。渡口改为 `data/works/ins/map_ferries.json` 的 13 条两格中心连线（格边不再写 `ferry` token），其中 9 条跨两格、端点不相邻；`InsProfile.extra_movement_links()` 只在常规移动阶段把它们作为直连移动边，`movement_step_cost()` 收 0MP，内核按路径结算每方每回合 4 个单位额度并在过河后结束移动。`InsProfile.edge_cost()` 对 DUKW 收 1/3MP、限重桥禁装甲；跨水线攻击按 TEC 判禁攻或攻方 x1/2。`_工作文件/build_ins_map.py` 同时写出并校验渡口表，保留 `road_nb`/`rail_nb`/`bridge_nb`/`river_nb` 邻接缓存。
 
 2026-12-09 起 `map.json` 增加桥型明细：`hexes[hx].bridges`（198 条实桥，双向 396 条）、`bridge_hex`（7 个印制整格桥，`A.49.7` 标 `full_hex_pontoon`），`meta.bridge_db` 汇总 normal 181 / light 17、按 route 39/129/30。规则层仍只读 `hexsides` token（`bridge`/`light_bridge`/`road_*`/`railroad`）：`light_bridge` 只由 `bridge_kind=light` 写入，`bridge_nb` 只统计实桥；`C.41.35 ↔ C.42.35` 按 `road=primary` 回填并补 `road_primary` token。`bridges.json` 的 16 座 catalog + 1 座 pontoon 已补 `bridge_kind`/`bridge_type`/`route`/`notank`/`map_bridge_id`/`catalog_id`，21 条 spans 全部绑定地图桥边。桥只有“存在 / 不存在”两种状态；盘面只画实桥，工兵架桥走 `engineer_works` 单独绘制。
 
@@ -97,6 +97,8 @@ python E:\Project_SCS\SCS\tools\import_ins_rules.py
 python E:\Project_SCS\SCS\tools\import_ins_data.py
 E:\godot\Godot_v4.7.2-stable_win64_console.exe --headless --path E:\Project_SCS\SCS --script res://tests/test_ins_rules.gd
 E:\godot\Godot_v4.7.2-stable_win64_console.exe --headless --path E:\Project_SCS\SCS --script res://tests/test_ins_data.gd
+E:\godot\Godot_v4.7.2-stable_win64_console.exe --headless --path E:\Project_SCS\SCS --script res://tests/test_ins_fixes.gd
+E:\godot\Godot_v4.7.2-stable_win64_console.exe --headless --path E:\Project_SCS\SCS --script res://tests/test_ins_polish_history.gd
 ```
 
-测试覆盖：条款筛选、勘误、堆叠、突袭、DG/OOS、炮击 Kill 规则、空袭、空降点数/散落/损失、道路行军、渡口/架桥、补给区、增援偏移、胜利条件、`InsProfile` 钩子；单位计数/侧别/远程单位攻击归零/Na MA、12 个剧本与 pending 初设、TEC 地形值、CRT 行列、OoA 计数。
+测试覆盖：条款筛选、勘误、堆叠、突袭、DG/OOS、炮击 Kill 规则、空袭、空降点数/散落/损失、道路行军、渡口/架桥、补给区、增援偏移、胜利条件、`InsProfile` 钩子；5.5–5.12 剧本空袭骰数/除数/单方限制、5.9–5.11 历史方案 T4+ 仅弹药空投、5.2 波兰旅 T4/T8 历史批次、波兰旅 DZ `A45.05/A39.11` 盘面二选一与选后批次重排、入场区入场当回合道路行军豁免；单位计数/侧别/远程单位攻击归零/Na MA、12 个剧本与 pending 初设、TEC 地形值、CRT 行列、OoA 计数。

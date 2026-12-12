@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "workId": "it-never-snows",
-  "notes": "2.1a/2.1b：markers 是 12 个标记的目录，scenarios[*].markers 只列本剧本用到的 id。mode=planned 时盟军初设前自由标定（可选历史格）；mode=historical 时开局直接落历史格，不再标定；mode=choice 时由盟军选 1) 自由初设或 2) 历史初设。points=false 的剧本（5.2/5.3/5.4/5.12）没有空投点，空降单位按增援表的回合在指定格抵达并正常飘散。",
+  "notes": "2.1a/2.1b：markers 是 12 个标记的目录，scenarios[*].markers 只列本剧本用到的 id。mode=planned 时盟军初设前自由标定（可选历史格）；mode=historical 时开局直接落历史格，不再标定；mode=choice 时由盟军选 1) 自由初设或 2) 历史初设。historicalAltChoice 列出原文写「A45.05 or A39.11」的标记：开局不自动选主格，盘面高亮两格等玩家点选。points=false 的剧本（5.2/5.3/5.4/5.12）没有空投点，空降单位按增援表的回合在指定格抵达并正常飘散。historicalAmmoOnlyFromTurn=4 只用于 5.9/5.10/5.11 历史方案：第 4 回合起只为空投弹药掷点，不再为空投单位/滑翔机掷点。",
   "markerDir": "res://assets/markers/ins/",
   "markers": {
     "1ABN-DIV": {"name": "1 Abn Div Glider & Div Troops", "nameZh": "1 空降师 滑翔/直属", "kind": "LZ/DZ", "division": "1st British Airborne Division", "match": ["1AL", "1Abn", "Pilot"], "historicalHex": "A48.22", "image": "BrGliderDZ.png"},
@@ -29,6 +29,7 @@
     "5.2": {
       "mode": "historical",
       "points": false,
+      "historicalAltChoice": ["POL"],
       "markers": ["1ABN-DIV", "1ABN-1PARA", "1ABN-4PARA", "POL",
         "82-DIV", "82-505", "82-504", "82-508",
         "101-DIV", "101-501", "101-502", "101-506"]
@@ -37,6 +38,7 @@
       "mode": "historical",
       "points": false,
       "scheduleFrom": "5.2",
+      "historicalAltChoice": ["POL"],
       "markers": ["1ABN-DIV", "1ABN-4PARA", "POL", "82-DIV", "82-505", "101-DIV"]
     },
     "5.4": {
@@ -48,16 +50,20 @@
     "5.9": {
       "mode": "choice",
       "points": true,
+      "historicalAmmoOnlyFromTurn": 4,
+      "historicalAltChoice": ["POL"],
       "markers": ["1ABN-DIV", "1ABN-1PARA", "1ABN-4PARA", "POL"]
     },
     "5.10": {
       "mode": "choice",
       "points": true,
+      "historicalAmmoOnlyFromTurn": 4,
       "markers": ["82-DIV", "82-505", "82-504", "82-508"]
     },
     "5.11": {
       "mode": "choice",
       "points": true,
+      "historicalAmmoOnlyFromTurn": 4,
       "markers": ["101-DIV", "101-501", "101-502", "101-506"]
     },
     "5.12": {

@@ -34,6 +34,8 @@ var combat_hexes: Array = []
 ## INS 2.1: DZ/LZ 标记（格 -> {kind, sel, image}），以及选中标记的历史格提示。
 var dz_marks: Dictionary = {}
 var dz_ghost := ""
+## 历史 DZ 原文有「A or B」两格时，把可选的格都压一层金色，点哪格选哪格。
+var dz_choices: Array = []
 ## DZ/LZ 原版标记贴图缓存：res 路径 -> Texture2D。
 var dz_mark_textures: Dictionary = {}
 ## Initial setup: legal hexes for the selected `w/i N` group. Lime wash + ring,
@@ -233,6 +235,7 @@ func clear_selection_highlights() -> void:
 	advance_hexes.clear()
 	dz_adjust_hexes.clear()
 	dz_adjust_from = ""
+	dz_choices.clear()
 
 
 ## 格边标记（工兵可选作业边）：只换不叠，每次进/退工兵态整批替换。
@@ -259,6 +262,7 @@ func clear_selection() -> void:
 	advance_hexes.clear()
 	dz_adjust_hexes.clear()
 	dz_adjust_from = ""
+	dz_choices.clear()
 	edge_marks.clear()
 	queue_redraw()
 
@@ -931,6 +935,18 @@ func _draw() -> void:
 		var cg := map_to_screen(Vector2(float(hg["cx"]), float(hg["cy"])))
 		if view_rect.has_point(cg):
 			draw_polyline(HexGrid.hex_polyline(cg, r * 0.96), Color(0.55, 0.62, 0.78, 0.55), 1.2, true)
+	# 历史 DZ 的「A or B」：两格都给金色底 + 粗边，玩家点其中一格即选定。
+	for hx in dz_choices:
+		if not state.hexes.has(hx):
+			continue
+		var hc = state.hexes[hx]
+		var cc := map_to_screen(Vector2(float(hc["cx"]), float(hc["cy"])))
+		if not view_rect.has_point(cc):
+			continue
+		draw_colored_polygon(HexGrid.hex_corners(cc, r * 0.90), Color(1.0, 0.82, 0.30, 0.22))
+		draw_polyline(HexGrid.hex_polyline(cc, r * 0.96), Color(1.0, 0.84, 0.38, 0.95), 2.8, true)
+		draw_string(ThemeDB.fallback_font, cc + Vector2(-r * 0.30, r * 0.08), "DZ",
+			HORIZONTAL_ALIGNMENT_LEFT, -1, maxi(8, int(r * 0.26)), Color(1, 0.92, 0.70, 0.95))
 	for hx in dz_marks:
 		if not state.hexes.has(hx):
 			continue

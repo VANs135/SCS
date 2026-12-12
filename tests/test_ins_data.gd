@@ -156,7 +156,8 @@ func _init() -> void:
 	check("entry areas A-L", areas.size(), 12)
 	check("entry area B inferred", bool(areas.get("B", {}).get("inferred", false)), true)
 	var map: Dictionary = _read_json("res://data/works/ins/map.json")
-	check("map road adjacency", int(map.get("meta", {}).get("road_nb", 0)), 3557)
+	# 2026-12-13 user map-db update: B.12.27 no longer a road hex.
+	check("map road adjacency", int(map.get("meta", {}).get("road_nb", 0)), 3556)
 	check("map bridge hexes", int(map.get("meta", {}).get("bridge_nb", 0)), 367)
 
 	print("INS DATA: %d units, %d scenarios, %d terrains, %d CRT rows" % [

@@ -8,6 +8,11 @@ const TEC_PATH := "res://data/works/afb/tec.json"
 const CRT_PATH := "res://data/works/afb/crt.json"
 const AIR_PATH := "res://data/works/afb/air.json"
 const VICTORY_PATH := "res://data/works/afb/victory.json"
+## TEC 的 "All" 是“进入后剩余 MA 归零”，不是 "P" 的禁入。内核只吃数值，
+## 这里给一个小于禁入哨兵的相对值；真正的“用尽当前剩余 MA”由 AFB profile
+## 的 movement_step_cost 按 1.3a/TEC 原文折算。
+const ALL_MP := 999.0
+const PROHIBITED_MP := 1.0e9
 
 var tec: Dictionary = {}
 var crt: Dictionary = {}
@@ -43,20 +48,26 @@ func tec_row(terrain: String) -> Dictionary:
 ## TEC movement values are fractions/words printed per side column.
 ## "ot" means "use the other terrain in the hex"; every AFB "ot" row sits on
 ## open ground, so it resolves to the Open column for that side.
-func terrain_mp(terrain: String, side: String) -> float:
+func raw_mp(terrain: String, side: String) -> String:
 	var row := tec_row(terrain)
 	if row.is_empty():
-		if terrain == "Open":
-			return 1.0
-		return terrain_mp("Open", side)
-	var raw := str(row.get("mp_soviet" if side == "soviet" else "mp_german", "ot")).strip_edges()
+		return "ot"
+	return str(row.get("mp_soviet" if side == "soviet" else "mp_german", "ot")).strip_edges()
+
+
+func is_all_mp(terrain: String, side: String) -> bool:
+	return raw_mp(terrain, side).to_lower() == "all"
+
+
+func terrain_mp(terrain: String, side: String) -> float:
+	var raw := raw_mp(terrain, side)
 	match raw.to_lower():
 		"", "ot":
 			return terrain_mp("Open", side) if terrain != "Open" else 1.0
 		"all":
-			return 1.0e9
+			return ALL_MP
 		"p":
-			return 1.0e9
+			return PROHIBITED_MP
 		"¼", "1/4":
 			return 0.25
 		"½", "1/2":

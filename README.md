@@ -90,6 +90,7 @@ scripts/app.gd               # 外壳：接 work/scenario/mode 启动参数，�
 - `data/series/scs-1.8.json`：只放通规常量（ZOC +2MP、突袭 2MP、标准取整、阶段骨架、结果种类、OOS 效果），由 `SeriesRules` 读取；`GameState` 的 EZOC 花费、战斗比取整、ZOC 门槛、撤退 EZOC 损失、补给阻断、突袭 ZOC 禁令和 OOS 防御/移动/炮击/ZOC/进击都走这里；OOS 攻击仍由作品 `oos_attack_multiplier()` 决定（INS 为 0）。
 - `data/works/rostov/`：单位、地图、TEC、CRT、剧本、作品元数据。**表格归作品**，core 不写列名/地形名/表值。
 - `data/works/ins/`：`work.json`、`profile.json`、`rules.json`、`units.json`（686 单位）、`scenario_5_1`–`5_12.json`、`tec.json`、`crt.json`、`ooa.json`、`map.json`（11006 格 / 66036 条定向格边，含 road/rail/bridge 邻接）、`entry_areas.json`（A–L 共 12 区；B 为补定 `E_Top.1.35`，标 `inferred`）。
+- Autumn for Barbarossa 的作品条款、官方勘误、图表索引与源数据校勘可在专规集中查阅。 [Autumn for Barbarossa 专规集](data/works/AFB-专规集.md)
 - 源数据库：`E:\Project_SCS\Rostov_41\数据库`、`E:\Project_SCS\It_Never_Snows\图片素材\map\_数据库`；导入脚本 `tools/import_ros.py`、`tools/import_ins_rules.py`、`tools/import_ins_data.py`；INS 地图按 `_数据库/map_hexes.json` + `map_edges_v2.json` 生成 `map.json`，贴图由 `_stitched/INS_map_full.png` 缩到 4096 宽。
 
 ## 不下雪专规与数据接入（地形已接）
@@ -136,7 +137,7 @@ scripts/app.gd               # 外壳：接 work/scenario/mode 启动参数，�
 - **战斗/炮击提交**：ROS-1.6e 与 INS-1.10 都要求同一目标格的全部炮击单位在首发结算前声明。`WorkBarrageSystem.declare_barrage()` 已实现该门禁并在 INS 启用；Rostov v0 仍逐次结算，声明 UI 待补。INS 的正式声明 UI 也待地图到位。
 - **道路行军**：INS 1.12 的资格/12 格上限只有规则查询和阶段位，尚无独立道路行军交互与自动路径；当前该阶段直接结束，不替代普通移动。
 - **突袭/战斗的堆叠选择**：v0 自动用相邻全部可攻击单位；堆叠内单位不能分别攻击不同目标。
-- **增援入场区是字母锚点的 2 格邻域**：`map.json` 的 `entry_letter` 只有 13 枚印刷标定，`entry_areas.json` 按「锚点外扩 2 格、同字母并集、只留 playable」展开 A–H；不是逐箭头的整条边。换图或发现锚点偏移时重跑 `tools/build_scenarios.py`。增援到场自动放置（同格优先 3 堆叠、满了换格），未放下的批次挂到下一回合再试并进日志。
+- **增援入场区取印刷字母所在格**：`map.json` 的 `entry_letter` 有 13 枚印刷标定，`entry_areas.json` 直接以这些格为入场格（同字母多枚圆标取并集），不再向外扩邻域。通规 5.0c 的沿边缘 10 格 / 内陆 5 格外溢只在入场格被封锁时由内核触发。换图或发现锚点偏移时重跑 `tools/build_scenarios.py`。增援到场自动放置（同格优先 3 堆叠、满了换格），未放下的批次挂到下一回合再试并进日志。
 - **罗斯托夫 2.2 的「苏军在西 Krinka/Mius 河以西每单位 -1 VP」未实现**：需要河线连通区判定，当前只在剧本 JSON 的 `victory.rulesText` 里保留原文，未进算分。
 
 ## 数据再生成

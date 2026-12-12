@@ -26,6 +26,87 @@ func check_near(label: String, got: float, want: float) -> void:
 		print("FAIL  ", label, "  got=", got, " want=", want)
 
 
+func _has_unit_at(gs, hx: String) -> bool:
+	for uid in gs.unit_state:
+		if gs.is_alive(str(uid)) and str(gs.unit_state[uid].get("hex", "")) == hx:
+			return true
+	return false
+
+
+func _find_roadless_swamp_pair(gs) -> Array:
+	for hx in gs.hexes:
+		if not "Swamp" in gs.terrain_names(str(hx)):
+			continue
+		if not bool((gs.hexes[hx] as Dictionary).get("on_map", true)):
+			continue
+		if gs.profile.has_method("in_play_area") and not gs.profile.in_play_area(str(hx)):
+			continue
+		if _has_unit_at(gs, str(hx)):
+			continue
+		for nb in gs._nb_list.get(hx, []):
+			if nb == "" or not gs.hexes.has(nb):
+				continue
+			if not bool((gs.hexes[nb] as Dictionary).get("on_map", true)):
+				continue
+			if gs.profile.has_method("in_play_area") and not gs.profile.in_play_area(str(nb)):
+				continue
+			if _has_unit_at(gs, str(nb)):
+				continue
+			if gs.road_kind(str(nb), str(hx)) != "" or gs.road_kind(str(hx), str(nb)) != "":
+				continue
+			var edge: String = gs.edge_kind(str(nb), str(hx))
+			if edge.contains("river") or edge.contains("lake") or edge.contains("sea") \
+					or edge.contains("bridge") or edge.contains("ferry"):
+				continue
+			return [str(nb), str(hx)]
+	return []
+
+
+func _find_bridge_lake_track_edge(gs) -> Array:
+	for hx in gs.hexes:
+		for nb in gs._nb_list.get(hx, []):
+			if nb == "" or not gs.hexes.has(nb):
+				continue
+			var edge: String = gs.edge_kind(str(hx), str(nb))
+			if edge.contains("bridge") and edge.contains("lake") and edge.contains("track"):
+				return [str(hx), str(nb), edge]
+	return []
+
+
+func _find_road_swamp_pair(gs) -> Array:
+	for hx in gs.hexes:
+		if not "Swamp" in gs.terrain_names(str(hx)):
+			continue
+		if not bool((gs.hexes[hx] as Dictionary).get("on_map", true)):
+			continue
+		if gs.profile.has_method("in_play_area") and not gs.profile.in_play_area(str(hx)):
+			continue
+		if _has_unit_at(gs, str(hx)):
+			continue
+		for nb in gs._nb_list.get(hx, []):
+			if nb == "" or not gs.hexes.has(nb):
+				continue
+			if _has_unit_at(gs, str(nb)):
+				continue
+			var rk: String = gs.road_kind(str(nb), str(hx))
+			if rk == "":
+				continue
+			var edge: String = gs.edge_kind(str(nb), str(hx))
+			if edge.contains("river") or edge.contains("lake") or edge.contains("bridge") \
+					or edge.contains("ferry"):
+				continue
+			return [str(nb), str(hx), rk]
+	return []
+
+
+func _first_axis_unit(gs) -> String:
+	for uid in gs.unit_state:
+		if gs.is_alive(str(uid)) and gs.unit_side(str(uid)) == "axis" \
+				and gs.effective_ma(str(uid)) >= 2.0:
+			return str(uid)
+	return ""
+
+
 func _init() -> void:
 	call_deferred("_run")
 
@@ -74,11 +155,80 @@ func _run() -> void:
 		"clear", false, {"side": "axis"}), 4.0)
 	check_near("Village MP falls back to Open", gs.profile.terrain_mp(gs.tec, "Village",
 		"clear", false, {"side": "axis"}), 1.0)
-	check("Swamp is all MP for the Germans", gs.profile.terrain_mp(gs.tec, "Swamp",
-		"clear", false, {"side": "axis"}) >= 1.0e8, true)
+	check("Swamp is enterable for the Germans, not P",
+		gs.profile.terrain_mp(gs.tec, "Swamp", "clear", false, {"side": "axis"}) < 1.0e8, true)
+	check("Swamp uses the All sentinel, not another printed number",
+		gs.profile.terrain_mp(gs.tec, "Swamp", "clear", false, {"side": "axis"}), 999.0)
+	# 1.3a/TEC: the two river costs are per side, not a single printed value.
+	check_near("Minor River MP (German)", gs.profile.edge_cost("minor_river", "clear",
+		{"side": "axis"}), 2.0)
+	check_near("Minor River MP (Soviet)", gs.profile.edge_cost("minor_river", "clear",
+		{"side": "soviet"}), 1.0)
+	check_near("Major River MP (German)", gs.profile.edge_cost("major_river", "clear",
+		{"side": "axis"}), 3.0)
+	check_near("Major River MP (Soviet)", gs.profile.edge_cost("major_river", "clear",
+		{"side": "soviet"}), 2.0)
+	check_near("Bridge over lake is crossable", gs.profile.edge_cost("bridge+lake+track",
+		"clear", {"side": "axis"}), 0.0)
+	check("Bridge over lake allows attack across", gs.profile.can_attack_across_edge(
+		"bridge+lake+track", "clear"), true)
+	check_near("A lake without a bridge stays impassable", gs.profile.edge_cost("lake",
+		"clear", {"side": "axis"}), 1.0e9)
+	check("A lake without a bridge forbids attack across", gs.profile.can_attack_across_edge(
+		"lake", "clear"), false)
 	check("Overrun allowed on Light Woods", gs.profile.overrun_state("Light Woods", gs.tec), 1)
 	check("Overrun forbidden in Heavy Woods", gs.profile.overrun_state("Heavy Woods", gs.tec), 0)
 	check("Overrun allowed on Open", gs.profile.overrun_state("Open", gs.tec), 1)
+
+	# --- Real map: German "All" Swamp and bridge-over-lake egress -----------
+	var swamp_pair := _find_roadless_swamp_pair(gs)
+	check("map has a roadless Swamp with an empty neighbouring hex", swamp_pair.size(), 2)
+	if swamp_pair.size() == 2:
+		var uid := _first_axis_unit(gs)
+		check("a German unit exists for the Swamp test", uid != "", true)
+		if uid != "":
+			var old_hex := str(gs.unit_state[uid].get("hex", ""))
+			var old_spent := float(gs.unit_state[uid].get("mp_spent", 0.0))
+			gs.unit_state[uid]["hex"] = swamp_pair[0]
+			gs.unit_state[uid]["mp_spent"] = 0.0
+			var ma: float = gs.effective_ma(uid)
+			var cost: float = gs.step_cost(uid, str(swamp_pair[0]), str(swamp_pair[1]))
+			check_near("German roadless Swamp spends all remaining MA", cost, ma)
+			check("German roadless Swamp is in reachable()", gs.reachable(uid).has(swamp_pair[1]), true)
+			gs.unit_state[uid]["hex"] = old_hex
+			gs.unit_state[uid]["mp_spent"] = old_spent
+
+	var road_swamp := _find_road_swamp_pair(gs)
+	check("map has a Swamp entered along a road/track", road_swamp.size(), 3)
+	if road_swamp.size() == 3:
+		var uid2 := _first_axis_unit(gs)
+		check("a German unit exists for the road Swamp test", uid2 != "", true)
+		if uid2 != "":
+			var old_hex2 := str(gs.unit_state[uid2].get("hex", ""))
+			var old_spent2 := float(gs.unit_state[uid2].get("mp_spent", 0.0))
+			gs.unit_state[uid2]["hex"] = road_swamp[0]
+			gs.unit_state[uid2]["mp_spent"] = 0.0
+			var road_cost: float = gs.profile.road_mp(gs.tec, str(road_swamp[2]),
+				gs.weather, gs.is_motorized(uid2))
+			var want: float = road_cost
+			if gs.is_enemy_zoc(str(road_swamp[1]), gs.unit_side(uid2)):
+				want += gs.series.zoc_mp_cost()
+			check_near("German enters road Swamp at road cost, not All",
+				gs.step_cost(uid2, str(road_swamp[0]), str(road_swamp[1])), want)
+			gs.unit_state[uid2]["hex"] = old_hex2
+			gs.unit_state[uid2]["mp_spent"] = old_spent2
+
+	var bridge_lake := _find_bridge_lake_track_edge(gs)
+	check("map has a bridge+lake+track hexside", bridge_lake.size(), 3)
+	if bridge_lake.size() == 3:
+		var edge: String = str(bridge_lake[2])
+		check("found edge is bridge+lake+track", edge.contains("bridge") \
+			and edge.contains("lake") and edge.contains("track"), true)
+		check_near("bridge+lake+track is crossable", gs.edge_cost(str(bridge_lake[0]),
+			str(bridge_lake[1]), {"side": "axis"}), 0.0)
+		check("attack is allowed across bridge+lake+track",
+			gs.profile.can_attack_across_edge(edge, "clear"), true)
+
 
 	# --- CRT: AFB prints 6:1+ as the top column -----------------------------
 	var col: Dictionary = gs.attack_column(12.0, 2.0)

@@ -131,8 +131,10 @@ func _run() -> void:
 	# ---------------------------------------------------------------- scenario data
 	var s23 = load("res://scripts/core/game_state.gd").new()
 	check("2.3 loads at turn 7", s23.load_work("rostov-41", "2.3"), true)
-	check("2.3 starts muddy", s23.weather, "mud")
 	check("2.3 starts on turn 7", s23.turn, 7)
+	check("2.3 starts muddy per Turn Record Chart cell 7", s23.weather, "mud")
+	var v21: Dictionary = gs.scenario.get("victory", {})
+	check("2.1 keeps all six printed victory notes", (v21.get("rulesText", []) as Array).size(), 6)
 
 	var s24 = load("res://scripts/core/game_state.gd").new()
 	check("2.4 loads at turn 11", s24.load_work("rostov-41", "2.4"), true)

@@ -1,0 +1,130 @@
+{
+ "collection": "map_ferries",
+ "version": "ins-ferries-1.0",
+ "game": "It Never Snows",
+ "image": {
+  "w": 8477,
+  "h": 3697
+ },
+ "note": "INS 唯一一种渡口：两格中心连线（跨河），由地图编辑器两点标定；旧格边 ferry/整格 ferry_full 已清空。",
+ "count": 13,
+ "items": [
+  {
+   "ferry_id": "ferry.user.1",
+   "kind": "ferry",
+   "hex_a": "A.18.21",
+   "hex_b": "A.20.22",
+   "via": [],
+   "status": "user",
+   "source": "editor"
+  },
+  {
+   "ferry_id": "ferry.user.2",
+   "kind": "ferry",
+   "hex_a": "A.14.30",
+   "hex_b": "A.16.31",
+   "via": [],
+   "status": "user",
+   "source": "editor"
+  },
+  {
+   "ferry_id": "ferry.user.3",
+   "kind": "ferry",
+   "hex_a": "C.57.29",
+   "hex_b": "C.58.30",
+   "via": [],
+   "status": "user",
+   "source": "editor"
+  },
+  {
+   "ferry_id": "ferry.user.4",
+   "kind": "ferry",
+   "hex_a": "C.59.28",
+   "hex_b": "C.61.29",
+   "via": [],
+   "status": "user",
+   "source": "editor"
+  },
+  {
+   "ferry_id": "ferry.user.5",
+   "kind": "ferry",
+   "hex_a": "B.42.20",
+   "hex_b": "B.40.21",
+   "via": [],
+   "status": "user",
+   "source": "editor"
+  },
+  {
+   "ferry_id": "ferry.user.6",
+   "kind": "ferry",
+   "hex_a": "D.61.21",
+   "hex_b": "D.62.21",
+   "via": [],
+   "status": "user",
+   "source": "editor"
+  },
+  {
+   "ferry_id": "ferry.user.7",
+   "kind": "ferry",
+   "hex_a": "B.2.27",
+   "hex_b": "B.3.28",
+   "via": [],
+   "status": "user",
+   "source": "editor"
+  },
+  {
+   "ferry_id": "ferry.user.8",
+   "kind": "ferry",
+   "hex_a": "C.61.16",
+   "hex_b": "C.60.16",
+   "via": [],
+   "status": "user",
+   "source": "editor"
+  },
+  {
+   "ferry_id": "ferry.user.9",
+   "kind": "ferry",
+   "hex_a": "A.1.21",
+   "hex_b": "A.2.21",
+   "via": [],
+   "status": "user",
+   "source": "editor"
+  },
+  {
+   "ferry_id": "ferry.user.10",
+   "kind": "ferry",
+   "hex_a": "A.43.13",
+   "hex_b": "A.45.14",
+   "via": [],
+   "status": "user",
+   "source": "editor"
+  },
+  {
+   "ferry_id": "ferry.user.11",
+   "kind": "ferry",
+   "hex_a": "A.35.23",
+   "hex_b": "A.37.24",
+   "via": [],
+   "status": "user",
+   "source": "editor"
+  },
+  {
+   "ferry_id": "ferry.user.12",
+   "kind": "ferry",
+   "hex_a": "A.31.27",
+   "hex_b": "A.33.28",
+   "via": [],
+   "status": "user",
+   "source": "editor"
+  },
+  {
+   "ferry_id": "ferry.user.13",
+   "kind": "ferry",
+   "hex_a": "A.23.33",
+   "hex_b": "A.25.33",
+   "via": [],
+   "status": "user",
+   "source": "editor"
+  }
+ ]
+}

@@ -75,25 +75,20 @@ func _run() -> void:
 			check("enemy at distance 0 blocks", s.road_march_blockers(mover).has("too_close_to_enemy"), true)
 			s.unit_state[enemy]["hex"] = old
 
-	# ---- 1.14：渡口 -----------------------------------------------------
-	var ferry_from := ""
-	var ferry_to := ""
-	for hx in s.hexes:
-		var hxs := str(hx)
-		for to in (s._dir_of.get(hxs, {}) as Dictionary).keys():
-			var dir := str(s._dir_of[hxs][str(to)])
-			var kind := str((s.hexes[hxs].get("hexsides", {}) as Dictionary).get(dir, "")).to_lower()
-			if kind.contains("ferry"):
-				ferry_from = hxs
-				ferry_to = str(to)
-				break
-		if ferry_from != "":
-			break
-	check("map has a ferry hexside", ferry_from != "" and ferry_to != "", true)
+	# ---- 1.14：渡口（新地图库为两格中心连线，不写格边 ferry） ----------
+	var ferry_from := "A.18.21"
+	var ferry_to := "A.20.22"
+	check("ferry endpoints are two hexes apart, not adjacent",
+		(s.hexes[ferry_from].get("nb", []) as Array).has(ferry_to), false)
+	check("map ferry table has 13 links", s.profile._ferry_records.size(), 13)
+	check("the non-adjacent pair is a ferry link",
+		s.profile.is_ferry_crossing(s, ferry_from, ferry_to), true)
 	if ferry_from != "" and mover != "":
+		s.phase = GameState.Phase.MOVEMENT
+		check("the non-adjacent ferry is an extra movement link",
+			s.profile.extra_movement_links(s, mover, ferry_from).has(ferry_to), true)
 		var uid := mover
 		s.unit_state[uid]["hex"] = ferry_from
-		s.phase = GameState.Phase.MOVEMENT
 		check("ferry costs no MP", s.step_cost(uid, ferry_from, ferry_to), 0.0)
 		s.phase = GameState.Phase.EXPLOITATION
 		check("ferry is closed in exploitation", s.step_cost(uid, ferry_from, ferry_to), GameState.INF)

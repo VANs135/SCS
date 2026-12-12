@@ -141,21 +141,58 @@ func road_mp(_tec: Dictionary, kind: String, _weather: String, _motorized: bool 
 	return 1.0e9
 
 
-func edge_cost(kind: String, _weather: String, _unit_def: Dictionary = {}) -> float:
+## 1.3a / German TEC: Swamp is "All" for the Germans, i.e. entering it uses up
+## the unit's remaining MA. The printed TEC is still a value table, so the
+## conversion to "remaining MA" belongs here in the work profile, not in core.
+## A road/track/railroad hexside is handled by the base rule 1.3b first.
+func movement_step_cost(state, uid: String, from: String, to: String) -> Variant:
+	if state.unit_side(uid) != "axis":
+		return null
+	if state.road_kind(from, to) != "":
+		return null
+	# Do not bypass the base ferry/engineer/bridge/river checks. "All" only
+	# replaces the hex-terrain component on a plain roadless Swamp entering.
+	var edge: String = state.edge_kind(from, to).to_lower()
+	if edge.contains("river") or edge.contains("lake") or edge.contains("ferry") \
+			or edge.contains("bridge") or edge.contains("sea"):
+		return null
+	if not state.engineer_work_for(from, to).is_empty():
+		return null
+	if state.bridge_blocks_move(from, to):
+		return null
+	for terrain in state.terrain_names(to):
+		if tables.is_all_mp(str(terrain), "axis"):
+			var ma: float = state.effective_ma(uid)
+			var spent := float((state.unit_state.get(uid, {}) as Dictionary).get("mp_spent", 0.0))
+			var cost := maxf(0.0, ma - spent)
+			if state.is_enemy_zoc(to, state.unit_side(uid)) \
+					and (not state.profile.has_method("ignore_movement_zoc") \
+					or not state.profile.ignore_movement_zoc(state, uid)):
+				cost += state.series.zoc_mp_cost()
+			return cost
+	return null
+
+
+func edge_cost(kind: String, _weather: String, unit_def: Dictionary = {}) -> float:
 	if kind == "":
+		return 0.0
+	# The bridge is the usable crossing; the lake is underneath it. A lake
+	# hexside with no bridge stays P per the TEC.
+	if kind.contains("bridge"):
 		return 0.0
 	if kind.contains("lake"):
 		return IMPASSABLE
-	if kind.contains("bridge"):
-		return 0.0
+	var side := str(unit_def.get("side", "soviet"))
 	if kind.contains("major_river"):
-		return 2.0
+		return 3.0 if side == "axis" else 2.0
 	if kind.contains("minor_river"):
-		return 1.0
+		return 2.0 if side == "axis" else 1.0
 	return 0.0
 
 
 func can_attack_across_edge(kind: String, _weather: String) -> bool:
+	if kind.contains("bridge"):
+		return true
 	return not kind.contains("lake")
 
 

@@ -26,6 +26,10 @@ var _river_north: Dictionary = {}
 var _bnd_loaded := false
 var _bnd_corridor: Dictionary = {}
 var _bnd_lines: Dictionary = {}
+## 1.14 渡口：新地图库把渡口存成“两格中心连线”，不再写格边 ferry。
+var _ferry_records: Array = []
+var _ferries: Dictionary = {}
+var _ferries_bound := false
 
 
 func _init() -> void:
@@ -39,6 +43,81 @@ func _init() -> void:
 	# 地图没接进来时保持空，外壳据此拒绝开局。
 	default_scenario_id = str(work_data.get("defaultScenario", "")) \
 			if FileAccess.file_exists(data_dir + "map.json") else ""
+
+
+func load_work(dir: String) -> bool:
+	var ok: bool = super.load_work(dir)
+	if ok:
+		_load_ferry_records()
+	else:
+		_ferry_records.clear()
+		_ferries.clear()
+		_ferries_bound = false
+	return ok
+
+
+## 读取作品数据包里的 13 条渡口连线；地图库改动后只需替换这个文件。
+func _load_ferry_records() -> void:
+	_ferry_records.clear()
+	_ferries.clear()
+	_ferries_bound = false
+	var path := data_dir + "map_ferries.json"
+	if not FileAccess.file_exists(path):
+		return
+	var raw = JSON.parse_string(FileAccess.get_file_as_string(path))
+	if raw is Dictionary:
+		for rec in (raw.get("items", []) as Array):
+			if rec is Dictionary and str(rec.get("kind", "ferry")) == "ferry":
+				_ferry_records.append(rec)
+
+
+## 端点 id 用地图的实际 hex 键归一化（剧本里的 A47.14 与库里的 A.47.14 是同一格）。
+func _bind_ferries(state) -> void:
+	if _ferries_bound or state == null:
+		return
+	_ferries_bound = true
+	_ferries.clear()
+	for rec in _ferry_records:
+		var a := normalize_hex(str(rec.get("hex_a", "")), state.hexes)
+		var b := normalize_hex(str(rec.get("hex_b", "")), state.hexes)
+		if a == "" or b == "" or a == b:
+			continue
+		if not state.hexes.has(a) or not state.hexes.has(b):
+			continue
+		if not _ferries.has(a):
+			_ferries[a] = {}
+		if not _ferries.has(b):
+			_ferries[b] = {}
+		_ferries[a][b] = true
+		_ferries[b][a] = true
+
+
+## 是否是作品层标注的渡口连线（可跨 1–2 格，不要求端点相邻）。
+func is_ferry_crossing(state, a: String, b: String) -> bool:
+	if a == b:
+		return false
+	_bind_ferries(state)
+	return _ferries.has(a) and bool((_ferries[a] as Dictionary).has(b))
+
+
+## 1.14：渡口只在常规移动阶段可用，每次过河不花 MP；由内核按路径结算额度。
+func extra_movement_links(state, uid: String, from_hx: String) -> Array:
+	if state.phase != GameState.Phase.MOVEMENT:
+		return []
+	_bind_ferries(state)
+	if not _ferries.has(from_hx):
+		return []
+	return (_ferries[from_hx] as Dictionary).keys()
+
+
+func movement_step_cost(state, uid: String, from_hx: String, to_hx: String) -> Variant:
+	if not is_ferry_crossing(state, from_hx, to_hx):
+		return null
+	if state.phase != GameState.Phase.MOVEMENT:
+		return GameState.INF
+	if int(state.ferry_crossings.get(state.unit_side(uid), 0)) >= state._ferry_capacity():
+		return GameState.INF
+	return 0.0
 
 
 ## INS scenario files print hexes as `A47.14` / `E20.17`, while the terrain DB
@@ -436,7 +515,44 @@ func air_strike_rolls_per_turn() -> bool:
 
 
 func air_strike_dice(side: String) -> int:
+	var scenario_dice := int(_scenario_air_strike_rule().get("dice", 0))
+	if scenario_dice > 0:
+		return scenario_dice
 	return rules.air_strike_dice(side) if rules != null else 0
+
+
+## 5.5–5.12 的 air_strike 原文单独写在剧本里；这里只解析已经被原文明确的
+## 骰数、除数和单方限制，不在 L2 复制剧本号。
+func _scenario_air_strike_rule() -> Dictionary:
+	var text := str(scenario.get("airStrikeRule", "")).strip_edges()
+	if text == "":
+		return {}
+	var low := text.to_lower()
+	var dice := 0
+	if low.contains("roll one die") or low.contains("roll 1 die"):
+		dice = 1
+	elif low.contains("roll two dice") or low.contains("roll 2 dice"):
+		dice = 2
+	var divisor := 1
+	for n in [2, 3, 4]:
+		if low.contains("divide by %d" % n):
+			divisor = n
+			break
+	var sides: Array = []
+	if low.contains("only the german player"):
+		sides = ["german"]
+	elif low.contains("only the allied player"):
+		sides = ["allied"]
+	return {"dice": dice, "divisor": divisor, "sides": sides}
+
+
+func air_strike_divisor(_side: String) -> int:
+	return int(_scenario_air_strike_rule().get("divisor", 1))
+
+
+func air_strike_side_allowed(side: String) -> bool:
+	var sides: Array = _scenario_air_strike_rule().get("sides", [])
+	return sides.is_empty() or sides.has(side)
 
 
 func air_strike_max(side: String) -> int:
@@ -1221,6 +1337,8 @@ func _allied_trace_map(state, sources: Array, dz_sources: bool) -> Dictionary:
 ## 1.8a / 1.14 / 1.16：XXX Corps 指定补给路线不能跨 Prepared Bridge，不能走
 ## 轻桥（light bridge），也不能用渡口（ferry）。普通格边上的桥梁标记不算。
 func _xxx_supply_edge_blocked(state, a: String, b: String) -> bool:
+	if is_ferry_crossing(state, a, b):
+		return true
 	var work: Dictionary = state.engineer_work_for(a, b)
 	if not work.is_empty():
 		return str(work.get("kind", "")) != "bridge"

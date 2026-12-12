@@ -48,20 +48,21 @@ func _run() -> void:
 		s.profile._xxx_supply_edge_blocked(s, spans[0][0], spans[0][1]), true)
 	var light_edge := []
 	var ferry_edge := []
+	if not s.profile._ferry_records.is_empty():
+		var fr: Dictionary = s.profile._ferry_records[0]
+		ferry_edge = [str(fr.get("hex_a", "")), str(fr.get("hex_b", ""))]
 	for hx in s.hexes:
 		for nb in s._nb_list.get(hx, []):
 			var k := s.edge_kind(str(hx), str(nb)).to_lower()
 			if k.contains("light_bridge") and light_edge.is_empty():
 				light_edge = [str(hx), str(nb)]
-			if k.contains("ferry") and ferry_edge.is_empty():
-				ferry_edge = [str(hx), str(nb)]
 	check("map has a light bridge", light_edge.size(), 2)
-	check("map has a ferry", ferry_edge.size(), 2)
+	check("work data has a ferry link", ferry_edge.size(), 2)
 	if light_edge.size() == 2:
 		check("supply trace refuses a light bridge",
 			s.profile._xxx_supply_edge_blocked(s, light_edge[0], light_edge[1]), true)
 	if ferry_edge.size() == 2:
-		check("supply trace refuses a ferry",
+		check("supply trace refuses a ferry link",
 			s.profile._xxx_supply_edge_blocked(s, ferry_edge[0], ferry_edge[1]), true)
 
 	# 12.1a：无桥河流不是可通行格边，不能当补给路径。

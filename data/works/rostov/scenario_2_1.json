@@ -1471,7 +1471,8 @@
    "Where multiple hexes are listed, the German player must control (or have controlled) all of them at once to obtain the VP award.",
    "The German player loses VPs for the following at game end: Each supplied Soviet unit west of the Krinka and Mius rivers (south of xx.30): -1 VPs -1 VP for each German full Armor unit (not Recon, for example) and every 2 Artillery units (round UP) eliminated.",
    "Germans must occupy or be last to pass through all hexes of a feature to score points for it.",
-   "Points awarded for entering Rostov are in addition to points for controlling it."
+   "Points awarded for entering Rostov are in addition to points for controlling it.",
+   "For Rostov, Bataysk and Novocherkassk, the second, higher point value is awarded if the Germans control the feature at the game’s end."
   ]
  }
 }

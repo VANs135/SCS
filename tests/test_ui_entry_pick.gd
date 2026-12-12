@@ -27,6 +27,8 @@ func _place(app, ids: Array, hx: String) -> void:
 		app.state.unit_state[uid]["no_move_turn"] = -1
 		app.state.unit_state[uid]["dg"] = false
 		app.state.unit_state[uid]["oos"] = false
+		# 手动搬到字母入场区等同于本回合刚入场；1.12a 只豁免入场当回合。
+		app.state.unit_state[uid]["entry_turn"] = app.state.turn
 
 func _road_dest(app, uid: String, origin: String, side: String, forbidden: Array = []) -> String:
 	var f: Dictionary = app.state._walk_field(uid)

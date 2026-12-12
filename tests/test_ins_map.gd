@@ -37,7 +37,16 @@ func _run() -> void:
 	check("INS settlement tokens follow city_level",
 		int(st.map["meta"]["terrain_settlements"].get("Village", 0)), 222)
 	check("INS city tokens follow city_level",
-		int(st.map["meta"]["terrain_settlements"].get("City", 0)), 77)
+		int(st.map["meta"]["terrain_settlements"].get("City", 0)), 78)
+	# 2026-12-13 user map-db update: B.22.33 is the added city hex.
+	check("B.22.33 is City", str(st.hexes["B.22.33"].get("city_level", "")), "City")
+	var b1227: Dictionary = st.hexes["B.12.27"].get("hexsides", {})
+	var b1226: Dictionary = st.hexes["B.12.26"].get("hexsides", {})
+	var b1327: Dictionary = st.hexes["B.13.27"].get("hexsides", {})
+	check("B.12.27 has no road/rail sides", b1227.is_empty(), true)
+	check("B.12.26 NE is road+rail", str(b1226.get("NE", "")), "road_secondary+railroad")
+	check("B.13.27 SW is road+rail", str(b1327.get("SW", "")), "road_secondary+railroad")
+	check("B.13.27 NW road removed", b1327.has("NW"), false)
 	check("INS map records its edge contract",
 		int(st.map["meta"]["terrain_db"].get("missing_directed_edges", -1)), 0)
 	check("INS scenario starts on turn 6", st.turn, 6)
@@ -247,8 +256,20 @@ func _run() -> void:
 					light_bridges += 1
 	check("map keeps sea-line hexsides", sea_edges > 0, true)
 	check("map keeps bridges over sea lines", sea_bridges > 0, true)
-	check("map keeps ferries over sea lines", sea_ferries > 0, true)
+	check("hexsides carry no ferry token", sea_ferries, 0)
 	check("map keeps light bridges over sea lines", light_bridges > 0, true)
+	check("the work data pack carries 13 ferry links",
+		st.profile._ferry_records.size(), 13)
+	var ferry_probe := str(st.unit_state.keys()[0])
+	var old_phase: int = st.phase
+	st.phase = GameState.Phase.MOVEMENT
+	check("a two-hex-centre ferry link is recognised",
+		st.profile.is_ferry_crossing(st, "A.18.21", "A.20.22"), true)
+	check("a non-adjacent ferry crossing costs no MP",
+		st.step_cost(ferry_probe, "A.18.21", "A.20.22"), 0.0)
+	check("a non-adjacent ferry is offered as a movement link",
+		st.profile.extra_movement_links(st, ferry_probe, "A.18.21").has("A.20.22"), true)
+	st.phase = old_phase
 	check("Polder costs a low-MA unit two MP",
 		st.profile.terrain_mp(st.tec, "Polder", "clear", false, {"movement": 6}), 2.0)
 	check("Polder costs a high-MA non-DUKW unit five MP",

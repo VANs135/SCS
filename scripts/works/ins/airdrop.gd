@@ -20,6 +20,8 @@ func _prepare_airdrop() -> void:
 	g.dz_side = ""
 	g.dz_mode = ""
 	g.dz_selected = ""
+	g.dz_alt_marker = ""
+	g.dz_alt_options = []
 	g.drop_selected = ""
 	g.air_done = {}
 	g.released_divisions.clear()
@@ -101,9 +103,16 @@ func dz_choose(kind: String) -> bool:
 		return false
 	g.dz_choice = kind
 	if kind == "historical":
+		g.dz_mode = "historical"
 		dz_place_historical()
 		_build_air_schedule()
 		g.air_no_points = true
+		if g.dz_alt_marker != "":
+			# 原文写「A45.05 or A39.11」：保留标定窗，等玩家点高亮格，选完自动确认。
+			g.dz_active = true
+			g._log("空降初设：选历史方案；%s 的 DZ 仍在两格中待选。" %
+				str(g.dz_marker(g.dz_alt_marker).get("nameZh", "波兰旅")))
+			return true
 		g._log("空降初设：选历史方案，按历史格放 %d 个标记，无空投点。" % dz_placed_count())
 		g.dz_active = false
 		g.dz_selected = ""
@@ -229,14 +238,19 @@ func _schedule_hex(raw: String) -> String:
 		return ""
 	if g.profile == null:
 		return ""
-	var hx = g.profile.normalize_hex(raw, g.hexes)
-	if hx != "" and g.hexes.has(hx):
-		return hx
-	var first = raw.split(" or ")[0].strip_edges()
-	hx = g.profile.normalize_hex(first, g.hexes)
-	if hx != "" and g.hexes.has(hx):
-		return hx
-	return ""
+	var parts := raw.split(" or ")
+	var first := ""
+	for part in parts:
+		var hx = g.profile.normalize_hex(str(part).strip_edges(), g.hexes)
+		if hx == "" or not g.hexes.has(hx):
+			continue
+		if first == "":
+			first = hx
+		# 「A45.05 or A39.11」两格都可作为历史 DZ：选了哪格，批次就落哪格。
+		for m in g.dz_markers:
+			if str(m.get("hex", "")) == hx:
+				return hx
+	return first
 
 
 func dz_marker(id: String) -> Dictionary:
@@ -281,8 +295,11 @@ func dz_place(id: String, hx: String) -> Dictionary:
 		return {"ok": false, "reason": "未知标记"}
 	if str(marker.get("hex", "")) != "":
 		return {"ok": false, "reason": "该标记已标定"}
+	var alt_pending := str(g.dz_alt_marker) == id
 	if g.profile != null:
 		hx = g.profile.normalize_hex(hx, g.hexes)
+	if alt_pending and not (g.dz_alt_options as Array).has(hx):
+		return {"ok": false, "reason": "该标记只能选 %s" % " / ".join(g.dz_alt_options)}
 	if not g.hexes.has(hx):
 		return {"ok": false, "reason": "格号不在图内"}
 	var same_div: Array = [hx]
@@ -314,20 +331,58 @@ func dz_place(id: String, hx: String) -> Dictionary:
 	marker["hex"] = hx
 	g._log("DZ 标定：%s（%s）→ %s。" % [str(marker.get("nameZh", marker.get("name", ""))),
 		str(marker.get("kind", "DZ")), hx])
+	if alt_pending:
+		g.dz_alt_marker = ""
+		g.dz_alt_options = []
+		if g.dz_mode == "historical":
+			_build_air_schedule()
+		if g.dz_mode == "historical" and g.dz_ready():
+			g.dz_selected = ""
+			dz_confirm()
+			return {"ok": true, "hex": hx, "confirmed": true}
 	return {"ok": true, "hex": hx}
 
 
 func dz_place_historical() -> int:
 	var n = 0
+	var alt_ids = (g.airdrop.get("historicalAltChoice", []) as Array)
+	var pending := ""
+	var pending_opts: Array = []
 	for m in g.dz_markers:
-		var hx = str(m.get("historicalHex", ""))
-		if hx == "" and not (m.get("historicalAlt", []) as Array).is_empty():
-			hx = str((m.get("historicalAlt", []) as Array)[0])
-		if hx == "" or not g.hexes.has(hx):
+		var mid := str(m.get("id", ""))
+		var opts: Array = []
+		var hx := str(m.get("historicalHex", ""))
+		if hx != "" and g.hexes.has(hx):
+			opts.append(hx)
+		for alt in (m.get("historicalAlt", []) as Array):
+			var a := str(alt)
+			if a != "" and g.hexes.has(a) and not opts.has(a):
+				opts.append(a)
+		# 5.2/5.3/5.9 原文写「A45.05 or A39.11」：不替玩家选主格，交给盘面高亮二选一。
+		if g.dz_mode == "historical" and alt_ids.has(mid) and opts.size() > 1:
+			if pending == "":
+				pending = mid
+				pending_opts = opts
 			continue
-		m["hex"] = hx
+		var pick := ""
+		for o in opts:
+			if g.hexes.has(str(o)):
+				pick = str(o)
+				break
+		if pick == "":
+			continue
+		m["hex"] = pick
 		n += 1
-	if n > 0:
+	if pending != "":
+		g.dz_active = true
+		g.dz_side = "allied" if g.profile.side_ids().has("allied") else str(g.profile.default_side())
+		g.dz_selected = pending
+		g.dz_alt_marker = pending
+		g.dz_alt_options = pending_opts
+		g._log("DZ 标定：%s 原文可选 %s，等玩家点高亮格。" % [
+			str(g.dz_marker(pending).get("nameZh", pending)),
+			" / ".join(pending_opts)])
+	elif n > 0:
 		g._log("DZ 标定：按历史格放置 %d 个标记。" % n)
 	return n
 
@@ -364,15 +419,33 @@ func airdrop_enabled() -> bool:
 	return not g.dz_markers.is_empty()
 
 
-## 本回合是否真的有算子要投（免点数剧本在增援表没列到的回合就没活干）。
-func airdrop_has_work() -> bool:
-	if not airdrop_enabled() or airdrop_roster().is_empty():
+## 5.9/5.10/5.11 历史方案：原文允许 Turn 4 及以后只为弹药补给掷点。
+## 只对声明了 historicalAmmoOnlyFromTurn 的历史方案生效，其它免点数剧本仍无点。
+func airdrop_ammo_only_window() -> bool:
+	if not g.air_no_points:
 		return false
-	# 1.1：空降只发生在第 1 回合与 AM 回合；PM 回合没有空降阶段。
+	var from_turn := int(g.airdrop.get("historicalAmmoOnlyFromTurn", -1))
+	if from_turn < 0 or g.turn < from_turn:
+		return false
 	var rules = g.profile.get("rules") if g.profile != null else null
 	if rules != null and rules.has_method("air_drop_phase_allowed"):
 		return bool(rules.air_drop_phase_allowed(g.turn))
 	return true
+
+
+## 本回合是否真的有算子要投（免点数剧本在增援表没列到的回合就没活干）。
+func airdrop_has_work() -> bool:
+	if not airdrop_enabled():
+		return false
+	# 1.1：空降只发生在第 1 回合与 AM 回合；PM 回合没有空降阶段。
+	var rules = g.profile.get("rules") if g.profile != null else null
+	if rules != null and rules.has_method("air_drop_phase_allowed") \
+			and not bool(rules.air_drop_phase_allowed(g.turn)):
+		return false
+	if not airdrop_roster().is_empty():
+		return true
+	# 名册空了，但历史方案在 T4+ 仍有“仅弹药”的点数窗口。
+	return airdrop_ammo_only_window()
 
 
 ## 2.1a: 每个团/旅一个 DZ，师滑翔/直属一个 LZ/DZ。按单位名后缀归到标记。
@@ -452,6 +525,29 @@ func airdrop_rows() -> Array:
 				"units": [],
 			})
 		(rows[int(index[hx])]["units"] as Array).append(str(row.get("uid", "")))
+	# 5.9/5.10/5.11 历史方案：名册已经投完时，T4+ 仍要有一条可见的
+	# LZ/DZ 行让玩家把点数换成弹药；这些行没有算子，不是地图堆叠窗口。
+	if airdrop_ammo_only_window():
+		var seen_markers := {}
+		for row in rows:
+			seen_markers[str(row.get("marker", ""))] = true
+		for m in g.dz_markers:
+			if str(m.get("kind", "")) != "LZ/DZ":
+				continue
+			var mid := str(m.get("id", ""))
+			if mid == "" or seen_markers.has(mid):
+				continue
+			var div := str(m.get("division", ""))
+			if g.profile == null or not g.profile.has_method("ammo_pool_for_division") \
+					or str(g.profile.ammo_pool_for_division(div)) == "":
+				continue
+			var hx := str(m.get("hex", ""))
+			if hx == "" or not g.hexes.has(hx):
+				continue
+			rows.append({
+				"hex": hx, "div": div, "marker": mid, "kind": "LZ/DZ",
+				"units": [], "ammoOnly": true,
+			})
 	return rows
 
 
@@ -627,7 +723,7 @@ func airdrop_ammo_point(kind: String, marker_id: String, dir_roll: int = 0,
 		dist_a: int = 0, dist_b: int = 0) -> Dictionary:
 	if not airdrop_enabled():
 		return {"ok": false, "reason": "该剧本没有空降"}
-	if g.air_no_points:
+	if g.air_no_points and not airdrop_ammo_only_window():
 		return {"ok": false, "reason": "该剧本用固定空投表，没有点数"}
 	if kind != "airDrop" and kind != "glider":
 		return {"ok": false, "reason": "点数类型无效"}
@@ -706,7 +802,7 @@ func airdrop_ammo_point(kind: String, marker_id: String, dir_roll: int = 0,
 			res["reason"] = "最近的友军是%s，没有炮兵，弹药点作废" % g._side_division_label(near_div)
 		else:
 			res["reason"] = "最近友军不属任何有空投补给的师"
-	if not g.air_no_points:
+	if not g.air_no_points or airdrop_ammo_only_window():
 		g.air_spent[kind] = int(g.air_spent.get(kind, 0)) + 1
 	if not bool(res["lost"]):
 		var pool = str(res["pool"])
@@ -728,7 +824,11 @@ func airdrop_points_text() -> String:
 	if not airdrop_enabled():
 		return ""
 	if g.air_no_points:
-		return ""
+		if not airdrop_ammo_only_window():
+			return ""
+		return "仅弹药：空投 %d/%d · 滑翔 %d/%d" % [
+			airdrop_available_points("airDrop"), int(g.air_points.get("airDrop", 0)),
+			airdrop_available_points("glider"), int(g.air_points.get("glider", 0))]
 	return "空投 %d/%d · 滑翔 %d/%d" % [
 		airdrop_available_points("airDrop"), int(g.air_points.get("airDrop", 0)),
 		airdrop_available_points("glider"), int(g.air_points.get("glider", 0))]
@@ -742,6 +842,18 @@ func _begin_air_drop() -> void:
 	if g.air_no_points:
 		g.air_points = {"airDrop": 0, "glider": 0}
 		g.air_spent = {"airDrop": 0, "glider": 0}
+		if airdrop_ammo_only_window():
+			var rules = g.profile.get("rules") if g.profile != null else null
+			if rules != null:
+				var die: int = g.rng.randi_range(1, 6)
+				var p: Dictionary = rules.air_drop_points(g.turn, rules.is_am_turn(g.turn), die)
+				g.air_points = {
+					"airDrop": int(p.get("airDrop", 0)),
+					"glider": int(p.get("glider", 0)),
+				}
+				g._log("空降：第 %d 回合历史方案仅弹药空投点 %d/%d（掷 %d）。" % [
+					g.turn, int(g.air_points["airDrop"]), int(g.air_points["glider"]), die])
+				return
 		g._log("空降：第 %d 回合按增援表抵达 %d 个单位（无空投点）。" % [
 			g.turn, airdrop_roster().size()])
 		return

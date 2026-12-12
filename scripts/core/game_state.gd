@@ -163,6 +163,9 @@ var dz_side := ""
 var dz_mode := ""
 var dz_selected := ""
 var dz_setup_hold := false
+## 历史 DZ 原文写「A45.05 or A39.11」的标记：开局不自动选主格，等玩家点高亮格。
+var dz_alt_marker := ""
+var dz_alt_options: Array = []
 var air_points := {"airDrop": 0, "glider": 0}
 var air_spent := {"airDrop": 0, "glider": 0}
 var drop_selected := ""
@@ -177,8 +180,8 @@ var boundary_stranded: Dictionary = {}
 ## 5.9/5.10/5.11：free=自由初设，historical=历史初设；空串表示本剧本不需要选。
 var dz_choice := ""
 ## points=false 的剧本（5.2/5.3/5.4/5.12）：没有空投点，空降单位按增援表
-## 在指定格抵达后正常飘散。air_schedule 由 scenario.reinforcementTable 生成：
-## [{turn, hex, uid}]。
+## 在指定格抵达后正常飘散。5.9/5.10/5.11 历史方案另有 T4+ 仅弹药窗口。
+## air_schedule 由 scenario.reinforcementTable 生成：[{turn, hex, uid}]。
 var air_no_points := false
 var air_schedule: Array = []
 var _air_phase_skip := false
@@ -1477,6 +1480,12 @@ func airdrop_enabled() -> bool:
 	return airdrop_mod.airdrop_enabled()
 
 
+func airdrop_ammo_only_window() -> bool:
+	if airdrop_mod == null or not airdrop_mod.has_method("airdrop_ammo_only_window"):
+		return false
+	return airdrop_mod.airdrop_ammo_only_window()
+
+
 func airdrop_has_work() -> bool:
 	if airdrop_mod == null:
 		return false
@@ -1987,6 +1996,7 @@ func _place_batch(batch: Dictionary, side: String) -> Dictionary:
 			left.append(u)
 			continue
 		_place_unit(uid, hx, bool(u.get("stepLoss", false)))
+		_mark_entry_area_arrival(uid, hx)
 		if counts.has(hx):
 			counts[hx] += _stacking_units([uid]).size()
 		landed.append(uid)
@@ -2133,6 +2143,7 @@ func place_reinforcement_units(index: int, hx: String, uids: Array) -> Dictionar
 				step = bool(u.get("stepLoss", false))
 				break
 		_place_unit(str(uid), hx, step)
+		_mark_entry_area_arrival(str(uid), hx)
 	var keep: Array = []
 	var gone: Array = b.get("placed_defs", [])
 	for u in b.get("units", []):
@@ -2406,7 +2417,9 @@ func _entry_hex(side: String, uid: String, candidates: Array, counts: Dictionary
 			continue
 		return hx
 	# The printed area is blocked; spill to the nearest hex of the same map edge.
-	return _find_entry_hex(side, uid)
+	# Pass the original entry hexes so 5.0c measures from the printed entry area,
+	# not from some other entry area of the same side.
+	return _find_entry_hex(side, uid, [], pool)
 
 
 func _place_unit(uid: String, hx: String, step_loss: bool) -> void:
@@ -2414,7 +2427,7 @@ func _place_unit(uid: String, hx: String, step_loss: bool) -> void:
 		"hex": hx, "step_loss": step_loss, "dg": false, "oos": false,
 		"mp_spent": 0.0, "moved": false, "attacked": false,
 		"defended": false, "defend_exempt": false, "air_dropped_turn": -1,
-		"no_move_turn": -1,
+		"entry_turn": -1, "no_move_turn": -1,
 		"barraged_turn": -1, "start_in_ezoc": false, "eliminated": false,
 	}
 	set_control(hx, unit_side(uid))
@@ -3205,7 +3218,8 @@ func _walk_field(uid: String, moving_count: int = 1) -> Dictionary:
 			return {}
 		if not road_march_blockers(uid).is_empty():
 			return {}
-		if int(friendly_count.get(start, 0)) > 1 and not _in_entry_area(side, start):
+		if int(friendly_count.get(start, 0)) > 1 \
+				and not _entry_area_road_march_exception(side, start, st):
 			return {}
 	# 1.12b(d) 的“空投当回合最多走几格”是作品值；999 = 本作不限。
 	var rm_max := 999
@@ -3366,7 +3380,8 @@ func road_march_blockers(uid: String) -> Array:
 		out.append("landed_no_move")
 	if bool(d.get("movement_na", false)) or str(d.get("movement", "")).to_lower() == "na":
 		out.append("ma_na")
-	if stack_count(hx, side) > 1 and not _in_entry_area(side, hx):
+	if stack_count(hx, side) > 1 \
+			and not _entry_area_road_march_exception(side, hx, st):
 		out.append("stacked")
 	var too_close := profile.road_march_enemy_distance() if profile != null else -1
 	if too_close > 0:
@@ -3421,6 +3436,18 @@ func _in_entry_area(side: String, hx: String) -> bool:
 		if (area.get("hexes", []) as Array).has(hx):
 			return true
 	return false
+
+
+## 1.12a Exception：只有“入场当回合”在入场区堆叠里的单位才可逐个道路行军。
+func _mark_entry_area_arrival(uid: String, hx: String) -> void:
+	if not unit_state.has(uid):
+		return
+	if _in_entry_area(unit_side(uid), hx):
+		unit_state[uid]["entry_turn"] = turn
+
+
+func _entry_area_road_march_exception(side: String, hx: String, st: Dictionary) -> bool:
+	return _in_entry_area(side, hx) and int(st.get("entry_turn", -1)) == turn
 
 
 ## 1.12c：任何敌邻格都不能进（不看出没出 ZOC）。
@@ -3480,6 +3507,10 @@ func _path_crosses_ferry(path: Array) -> bool:
 
 func _edge_is_ferry(a: String, b: String) -> bool:
 	if edge_kind(a, b).to_lower().contains("ferry"):
+		return true
+	# 作品层渡口连线（INS 1.14）：端点可以不相邻，不能靠格边 token 识别。
+	if profile != null and profile.has_method("is_ferry_crossing") \
+			and profile.is_ferry_crossing(self, a, b):
 		return true
 	var w := engineer_work_for(a, b)
 	return not w.is_empty() and str(w.get("kind", "")) == "ferry"
@@ -4470,17 +4501,22 @@ func place_returning_unit(uid: String, side: String, areas: Array = []) -> Strin
 	return hx
 
 
-func _find_entry_hex(side: String, uid: String, areas: Array = []) -> String:
+func _find_entry_hex(side: String, uid: String, areas: Array = [], from_hexes: Array = []) -> String:
 	var pool: Array = []
-	for letter in entry_areas:
-		if not areas.is_empty() and not areas.has(str(letter)):
-			continue
-		var area: Dictionary = entry_areas.get(letter, {})
-		if str(area.get("side", "")) != side:
-			continue
-		for hx in area.get("hexes", []):
+	if not from_hexes.is_empty():
+		for hx in from_hexes:
 			if hexes.has(hx) and not pool.has(hx):
 				pool.append(hx)
+	else:
+		for letter in entry_areas:
+			if not areas.is_empty() and not areas.has(str(letter)):
+				continue
+			var area: Dictionary = entry_areas.get(letter, {})
+			if str(area.get("side", "")) != side:
+				continue
+			for hx in area.get("hexes", []):
+				if hexes.has(hx) and not pool.has(hx):
+					pool.append(hx)
 	# Older scenarios without entry-area sides still fall back to supply sources.
 	if pool.is_empty():
 		pool = supply_sources(side)
@@ -5491,24 +5527,34 @@ func _roll_weather() -> void:
 
 # ---------------------------------------------------------------- 1.11 air strikes
 ## 每方在自己的增援阶段掷骰定本回合空袭次数：盟军 2 骰、德军 1 骰，
-## 上限取计数器上限（10 / 5）。走独立的骰流，不动主骰序。
+## 上限取计数器上限（10 / 5）。剧本可改骰数或除以 2/3，也可只允许一方掷骰；
+## 走独立的骰流，不动主骰序。
 func _roll_air_strikes(side: String) -> void:
 	if profile == null or barrage == null:
 		return
 	if not profile.air_strike_rolls_per_turn():
 		return
+	if not profile.air_strike_side_allowed(side):
+		barrage.air_available[side] = 0
+		barrage.air_used[side] = 0
+		_log("1.11：%s 本剧本不允许掷空袭骰，本回合空袭 0 次。" % side_name(side))
+		state_revision += 1
+		return
 	var dice := int(profile.air_strike_dice(side))
 	if dice <= 0:
 		return
-	var total := 0
+	var raw_total := 0
 	for i in dice:
-		total += air_rng.randi_range(1, 6)
+		raw_total += air_rng.randi_range(1, 6)
+	var divisor := maxi(1, int(profile.air_strike_divisor(side)))
+	var total := int(floor(float(raw_total) / float(divisor)))
 	var cap := int(profile.air_strike_max(side))
 	if cap > 0:
 		total = mini(total, cap)
 	barrage.air_available[side] = total
 	barrage.air_used[side] = 0
-	_log("1.11：%s 本回合空袭 %d 次（%d 骰，上限 %d）。" % [side_name(side), total, dice, cap])
+	_log("1.11：%s 本回合空袭 %d 次（%d 骰 = %d，除以 %d，上限 %d）。" % [
+		side_name(side), total, dice, raw_total, divisor, cap])
 	state_revision += 1
 
 
@@ -5702,6 +5748,10 @@ func flip_back_bridge(index: int, bank: String) -> bool:
 ## 该格边是否是渡口（含工兵造的临时渡口）。1.14：撤退不能借渡口过河。
 func _is_ferry_crossing(a: String, b: String) -> bool:
 	if edge_kind(a, b).to_lower().contains("ferry"):
+		return true
+	# 作品层渡口连线（INS 1.14）：端点可以不相邻。
+	if profile != null and profile.has_method("is_ferry_crossing") \
+			and profile.is_ferry_crossing(self, a, b):
 		return true
 	var w := engineer_work_for(a, b)
 	return not w.is_empty() and str(w.get("kind", "")) == "ferry"
