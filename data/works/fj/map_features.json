@@ -1,7 +1,7 @@
 {
   "sources": {
     "northSea": "Existing sea entry list from the local scenarios. Review against the printed coast. Water eligibility comes from map.json.",
-    "places": "FJR2026 §§2.7a, 3.2b, 3.4, 3.7, 3.8a–b."
+    "places": "Fallschirmjager.pdf (The Gamers, 2001) §§2.7a, 3.2b, 3.4, 3.7, 3.8a–b."
   },
   "northSea": [
     "57.35",

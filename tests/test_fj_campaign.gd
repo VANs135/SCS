@@ -1,5 +1,5 @@
 extends SceneTree
-## FJR2026 pp. 9, 11–13. Both routes start from the launcher and use the phase UI.
+## 5-08 (2001) pp. 9, 11–13. Both routes start from the launcher and use the phase UI.
 
 var failures := 0
 

@@ -1,6 +1,6 @@
 {
-  "source": "FJR2026 §4.0a–f, p.9. Errata 18–19. Victory rules only.",
-  "routeNote": "FJR2026 §§4.0a–b, 4.0e. Rotterdam banks and intermediate communications hexes are pending map review. Scoring only, no terrain overrides.",
+  "source": "Fallschirmjager.pdf (The Gamers, 2001) §4.0a–f, p.9. 5-08 errata 18–19. Victory rules only.",
+  "routeNote": "§§4.0a–b, 4.0e. Rotterdam approaches and intermediate communications hexes follow the 5-08 map for scoring only. No terrain overrides.",
   "locations": {
     "dordrecht": {
       "name": "多德雷赫特公路／铁路桥",

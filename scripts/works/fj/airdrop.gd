@@ -42,8 +42,11 @@ func _prepare_airdrop() -> void:
 		"wrecks": {}, "heads": {},
 		"destroyedHeads": {}, "damage": {}, "attempted": {}, "orders": {}, "pending": {}, "stage": "closed",
 	}
+	# The capacity table describes operations. Only the map supplies the airfield symbol.
+	fields.clear()
 	for field in data.get("airfields", []):
-		fields[field["hex"]] = field
+		if g.hexes.get(field["hex"], {}).get("airfield", false):
+			fields[field["hex"]] = field
 	for key in [PARA, "paradropSupport", LAND, SEA]:
 		for entry in scenario.get(key, []):
 			var item: Dictionary = entry.duplicate()

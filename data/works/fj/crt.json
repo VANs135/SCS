@@ -4,7 +4,8 @@
     "schema": "scs-crt/1",
     "source": "FJ_CombatTable.json",
     "note": "2d6 之和；A/D/r# 原样保留",
-    "rules_sha256": "1dce3ea9028466f5b6f7cbf7d8241affeeb286d4190a35c91bebfd82398c9149"
+    "checked_against": "Fallschirmjager.pdf (The Gamers, 2001) p.16 and SCS-FJ_v1_35/images/CRT.gif",
+    "rules_sha256": "6e292751d3f210d693b3e795956e9d68e3a491014e5312867b959bbb155f67f5"
   },
   "columns": [
     "die",

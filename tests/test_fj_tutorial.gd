@@ -261,25 +261,40 @@ func _check_printed_routes() -> void:
 	state.turn = 3
 	state.active_side = "allied"
 	state.phase = GameState.Phase.MOVEMENT
-	state._place_unit("C068", "5.28", false)
+	# Private fixtures. The editor can add, remove or relabel any printed crossing.
+	state.hexes = state.hexes.duplicate()
+	for hx in ["9.20", "9.21", "9.25", "9.26", "9.27"]:
+		state.hexes[hx] = {"terrains": ["Open"], "hexsides": {}}
+	state.hexes["9.20"]["hexsides"]["N"] = "bridge+major_river"
+	state.hexes["9.21"]["hexsides"]["S"] = "bridge+major_river"
+	state.profile._bind_ferries(state, [
+		{"hex_a": "9.20", "hex_b": "9.25", "kind": "river", "mp": 3, "ferry_id": "x"},
+		{"hex_a": "9.20", "hex_b": "9.26", "kind": "river", "mp": 2, "ferry_id": "x"},
+		{"hex_a": "9.20", "hex_b": "9.27", "kind": "other", "mp": 1},
+		{"hex_a": "9.20", "hex_b": "9.21", "kind": "river", "mp": 2},
+	])
+	state._place_unit("C068", "9.20", false)
 	state.begin_phase()
+	check("editor rows normalize without altering crossing cost", state.profile._editor_hex("9.3"), "9.03")
 	check("TEC ** adds river ferry cost to destination terrain",
-		[state.step_cost("C068", "13.18", "13.16"), state.step_cost("C068", "5.28", "8.28")],
-		[3.0, 4.0])
+		[state.step_cost("C068", "9.20", "9.26"), state.step_cost("C068", "9.20", "9.25")], [3.0, 4.0])
 	check("other ferries add one point to the destination terrain",
-		state.step_cost("C068", "8.25", "8.26"), state.terrain_mp_for("C068", "8.26") + 1.0)
-	check("the Moerdijk ferry links only its printed endpoints",
-		state.move_path("C068", "8.28"), ["5.28", "8.28"])
-	check("the return ferry crossing is available",
-		state.step_cost("C068", "8.28", "5.28"), 4.0)
-	state._place_unit("C284", "8.28", false)
+		state.step_cost("C068", "9.20", "9.27"), 2.0)
+	check("a bridge beside a ferry carries movement and supply at the ordinary cost",
+		[state.step_cost("C068", "9.20", "9.21"),
+		state.profile._supply_trace(state, "allied", ["9.20"], 1).get("9.21")], [1.0, 1.0])
+	check("ferry links only its endpoints", state.move_path("C068", "9.25"), ["9.20", "9.25"])
+	check("the return ferry crossing is available", state.step_cost("C068", "9.25", "9.20"), 4.0)
+	state._place_unit("C284", "9.25", false)
 	state.invalidate_zoc()
-	check("an occupied far bank blocks the ferry", state.step_cost("C068", "5.28", "8.28"), GameState.INF)
+	check("an occupied far bank blocks the ferry", state.step_cost("C068", "9.20", "9.25"), GameState.INF)
 	state.unit_state.erase("C284")
 	state.turn = 1
 	state.unit_defs["C068"]["movement"] = 4
 	state.begin_phase()
-	check("2 MP cannot use a 3 MP ferry as a free first move", state.reachable("C068").has("8.28"), false)
+	check("2 MP cannot use a 3 MP ferry as a free first move", state.reachable("C068").has("9.25"), false)
+	state.profile._bind_ferries(state, [])
+	check("an empty export clears both directions", state.profile._ferries.is_empty(), true)
 
 
 func _check_bridge_control() -> void:

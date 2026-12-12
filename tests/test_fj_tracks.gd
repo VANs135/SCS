@@ -1,5 +1,5 @@
 extends SceneTree
-## Printed panels, counters and the three local scenarios. FJR2026 2.1b, 2.3a, 4.0.
+## Printed panels, counters and the three local scenarios. 5-08 (2001) 2.1b, 2.3a, 4.0.
 
 var failures := 0
 

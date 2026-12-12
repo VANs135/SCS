@@ -1,5 +1,5 @@
 extends SceneTree
-## FJR2026 pp. 2–4, 9, 16 and both sides of FJ_PlayerAid.
+## 5-08 (2001) pp. 2–4, 9, 16 and both sides of FJ_PlayerAid.
 ## Use private fixtures for terrain. No assertion prescribes the editor's map.
 
 const SOURCE := "9.21"
@@ -23,6 +23,10 @@ func _init() -> void:
 
 func _run() -> void:
 	check("load FJ campaign", g.load_work("fallschirmjaeger", "5.3", 1), true)
+	var edition: Dictionary = g.profile.work_data["rulesEdition"]
+	check("5-08 combat, terrain and scenario use the same game-specific rules",
+		[edition["game"], g.profile._tec.meta.rules_sha256, g.profile._crt.meta.rules_sha256,
+		g.scenario.source.rules_sha256], ["5-08", edition.rules_sha256, edition.rules_sha256, edition.rules_sha256])
 	# Isolate the three test records from the loaded map.
 	g.hexes = g.hexes.duplicate()
 	g.phase = GameState.Phase.COMBAT
@@ -161,6 +165,15 @@ func _air() -> void:
 	for adjusted in [0, 1, 2, 3]:
 		var landing: Dictionary = rules.air_landing_result(adjusted + 1, -1)
 		check("modified landing " + str(adjusted), [landing.ju52_loss, landing.scatter], [int(adjusted <= 2), adjusted <= 1])
+	var air = g.airdrop_mod
+	air.data = air.data.duplicate(true)
+	air.data.airfields = [{"hex": TARGET, "cap": 3, "max": 4}]
+	g.hexes[TARGET] = {"terrains": ["Open"], "airfield": true}
+	air._prepare_airdrop()
+	check("an airfield symbol enables its capacity", air.fields[TARGET]["cap"], 3)
+	g.hexes[TARGET]["airfield"] = false
+	air._prepare_airdrop()
+	check("capacity data cannot restore an absent airfield", air.fields.has(TARGET), false)
 
 
 func _victory() -> void:

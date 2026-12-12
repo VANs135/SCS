@@ -1,5 +1,5 @@
 extends SceneTree
-## FJR2026 pp. 10–11. Exercise the local game without AI or scripted phase changes.
+## 5-08 (2001) pp. 10–11. Exercise the local game without AI or scripted phase changes.
 
 var failures := 0
 

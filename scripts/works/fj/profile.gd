@@ -177,14 +177,11 @@ func edge_cost(kind: String, _weather: String, unit_def: Dictionary = {}) -> flo
 	return 0.0 if terrain == "" else tables.terrain_mp(terrain, unit_def.get("class") == "armor")
 
 
-func attack_entry_allowed(state, _uid: String, from: String, hx: String) -> bool:
+func attack_entry_allowed(state, _uid: String, _from: String, hx: String) -> bool:
 	if not in_play_area(hx) or not state.hexes.has(hx):
 		return false
 	var terrain: Dictionary = state.hexes[hx]
-	if not terrain.get("water", false) or terrain.get("full_hex_bridge", false):
-		return true
-	var edge: String = state.edge_kind(from, hx)
-	return bool(terrain.get("bridge_approach", false)) and ("bridge" in edge or state._has_road_token(edge))
+	return not terrain.get("water", false) or terrain.get("full_hex_bridge", false)
 
 
 ## §1.1i. A prohibited crossing still permits regular combat and ZOC.
@@ -384,7 +381,8 @@ func _supply_trace(state, side: String, sources: Array, limit := -1) -> Dictiona
 			var edge: String = state.edge_kind(from, to)
 			var road: String = state.road_kind(from, to)
 			var ferry := _printed_ferry(from, to)
-			if not ferry.is_empty():
+			# A printed bridge also carries supply without the optional ferry surcharge.
+			if not ferry.is_empty() and "bridge" not in edge:
 				cost += _ferry_mp(state, "", to, ferry)
 			else:
 				cost += minf(state.terrain_mp(to), tables.road_mp(road)) + edge_cost(edge, "")
@@ -488,18 +486,22 @@ func on_scenario_start(state) -> void:
 	var exits: Array = state.map["meta"].get("shipEdgeLinks", []).filter(in_play_area)
 	for hx in exits:
 		_sea_links[hx] = exits.filter(func(other): return other != hx)
+	_bind_ferries(state, _ferry_records)
+	fire_support = preload("res://scripts/works/fj/fire_support.gd").new(state)
+	air_support = preload("res://scripts/works/fj/air_support.gd").new(state, fire_support, air_data)
+	special_units = preload("res://scripts/works/fj/special_units.gd").new(state)
+	engineers = preload("res://scripts/works/fj/engineers.gd").new(state)
+
+
+# §1.1h. Rebuild both directions from the current export, including an empty one.
+func _bind_ferries(state, records: Array) -> void:
 	_ferries.clear()
-	# 1.1h: one editor export for every scenario. Do not merge older subsets.
-	for ferry in _ferry_records:
+	for ferry in records:
 		var from := _editor_hex(ferry["hex_a"])
 		var to := _editor_hex(ferry["hex_b"])
 		if state.hexes.has(from) and state.hexes.has(to) and in_play_area(from) and in_play_area(to):
 			(_ferries.get_or_add(from, {}) as Dictionary)[to] = ferry
 			(_ferries.get_or_add(to, {}) as Dictionary)[from] = ferry
-	fire_support = preload("res://scripts/works/fj/fire_support.gd").new(state)
-	air_support = preload("res://scripts/works/fj/air_support.gd").new(state, fire_support, air_data)
-	special_units = preload("res://scripts/works/fj/special_units.gd").new(state)
-	engineers = preload("res://scripts/works/fj/engineers.gd").new(state)
 
 
 func turn_track() -> Dictionary:

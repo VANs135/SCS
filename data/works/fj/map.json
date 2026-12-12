@@ -3,7 +3,7 @@
     "title": "Fallschirmjäger — Fortress Holland, May 1940",
     "title_zh": "空降猎兵 — 1940 年 5 月荷兰要塞",
     "panel": "A",
-    "cols": 61,
+    "cols": 62,
     "rows": 35,
     "dx": 108.45,
     "dy": 125.3,
@@ -17,7 +17,7 @@
     "image_h": 4400,
     "hex_count": 1916,
     "schema": "scs-map/1",
-    "source": "map_hexes.json / map_edges.json (working _terr, 2026-12-09)",
+    "source": "FJ editor: map_hexes.json / map_edges.json / map_ferries.json",
     "entryAreas": {
       "A": {
         "side": "allied",
@@ -55,6 +55,7 @@
       "F": {
         "side": "allied",
         "hexes": [
+          "16.35",
           "17.35",
           "18.35",
           "19.35",
@@ -147,153 +148,6 @@
       "reinf_band": false,
       "marker_size": 75
     },
-    "printedFerries": [
-      {
-        "from": "17.08",
-        "to": "18.08",
-        "kind": "other",
-        "mp": 1
-      },
-      {
-        "from": "20.11",
-        "to": "19.12",
-        "kind": "other",
-        "mp": 1
-      },
-      {
-        "from": "19.13",
-        "to": "18.13",
-        "kind": "other",
-        "mp": 1
-      },
-      {
-        "from": "20.15",
-        "to": "19.16",
-        "kind": "other",
-        "mp": 1
-      },
-      {
-        "from": "13.18",
-        "to": "14.18",
-        "kind": "other",
-        "mp": 1
-      },
-      {
-        "from": "13.18",
-        "to": "13.16",
-        "kind": "river",
-        "mp": 2
-      },
-      {
-        "from": "5.29",
-        "to": "8.28",
-        "kind": "river",
-        "mp": 3
-      },
-      {
-        "from": "5.28",
-        "to": "8.28",
-        "kind": "river",
-        "mp": 3
-      },
-      {
-        "from": "19.25",
-        "to": "18.25",
-        "kind": "other",
-        "mp": 1
-      },
-      {
-        "from": "17.23",
-        "to": "17.22",
-        "kind": "other",
-        "mp": 1
-      },
-      {
-        "from": "12.21",
-        "to": "12.22",
-        "kind": "other",
-        "mp": 1
-      },
-      {
-        "from": "20.21",
-        "to": "20.22",
-        "kind": "other",
-        "mp": 1
-      },
-      {
-        "from": "8.25",
-        "to": "8.26",
-        "kind": "other",
-        "mp": 1
-      },
-      {
-        "from": "37.10",
-        "to": "36.09",
-        "kind": "other",
-        "mp": 1
-      },
-      {
-        "from": "46.34",
-        "to": "46.33",
-        "kind": "river",
-        "mp": 2
-      },
-      {
-        "from": "42.34",
-        "to": "41.33",
-        "kind": "river",
-        "mp": 2
-      },
-      {
-        "from": "44.31",
-        "to": "44.30",
-        "kind": "river",
-        "mp": 2
-      },
-      {
-        "from": "55.33",
-        "to": "55.32",
-        "kind": "river",
-        "mp": 2
-      },
-      {
-        "from": "52.04",
-        "to": "51.05",
-        "kind": "other",
-        "mp": 1
-      },
-      {
-        "from": "51.06",
-        "to": "52.06",
-        "kind": "other",
-        "mp": 1
-      },
-      {
-        "from": "51.08",
-        "to": "50.08",
-        "kind": "other",
-        "mp": 1
-      },
-      {
-        "from": "40.20",
-        "to": "40.21",
-        "kind": "other",
-        "mp": 1
-      },
-      {
-        "from": "42.24",
-        "to": "42.25",
-        "kind": "other",
-        "mp": 1
-      },
-      {
-        "from": "59.17",
-        "to": "58.17",
-        "kind": "other",
-        "mp": 1
-      }
-    ],
-    "printedFerrySource": "FJR2026 Rules 1.1h and the printed map / TEC; endpoints from reviewed map_ferries.json in the 5.1 and 5.2 playing areas.",
     "shipEdgeLinks": [
       "10.35",
       "11.35",
@@ -309,7 +163,7 @@
       "58.28",
       "61.07"
     ],
-    "shipSource": "FJR2026 3.3a–b, 5.2 turn 5 and printed map. Major river mouths at the upper edge connect to both North Sea sections separated by printed charts."
+    "shipSource": "Fallschirmjager.pdf (The Gamers, 2001) 3.3a–b, 5.2 turn 5 and printed map. Major river mouths at the upper edge connect to both North Sea sections separated by printed charts."
   },
   "hexes": {
     "1.16": {
@@ -464,6 +318,7 @@
         "0.21"
       ],
       "hexsides": {
+        "N": "prohibited",
         "NE": "major_river",
         "SE": "major_river"
       },
@@ -490,7 +345,9 @@
         "0.21",
         "0.22"
       ],
-      "hexsides": {},
+      "hexsides": {
+        "S": "prohibited"
+      },
       "city_level": null,
       "village_no_woods": false,
       "airfield": false
@@ -2449,12 +2306,13 @@
         "4.16"
       ],
       "hexsides": {
-        "NE": "river",
+        "NE": "major_river",
         "SE": "prohibited"
       },
       "city_level": null,
       "village_no_woods": false,
-      "airfield": false
+      "airfield": false,
+      "partial_water": true
     },
     "5.17": {
       "col": 5,
@@ -2767,7 +2625,7 @@
       ],
       "hexsides": {
         "SW": "road",
-        "SE": "bridge+road_highway+major_river"
+        "SE": "bridge+road+major_river"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -2822,7 +2680,7 @@
       "hexsides": {
         "NW": "field_works",
         "N": "bridge+field_works+canal",
-        "NE": "bridge+major_river",
+        "NE": "major_river",
         "SE": "major_river"
       },
       "city_level": null,
@@ -2995,7 +2853,7 @@
         "5.12"
       ],
       "hexsides": {
-        "SE": "bridge+river"
+        "SE": "river"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -3085,9 +2943,9 @@
       "row": 15,
       "cx": 623.4,
       "cy": 2508.5,
-      "terrain": "Water",
+      "terrain": "Open",
       "terrains": [
-        "Water"
+        "Open"
       ],
       "on_map": true,
       "nb": [
@@ -3105,7 +2963,7 @@
       "city_level": null,
       "village_no_woods": false,
       "airfield": false,
-      "water": true
+      "partial_water": true
     },
     "6.16": {
       "col": 6,
@@ -3127,7 +2985,7 @@
         "5.17"
       ],
       "hexsides": {
-        "SW": "river",
+        "SW": "major_river",
         "NW": "major_river"
       },
       "city_level": null,
@@ -3400,11 +3258,11 @@
       ],
       "hexsides": {
         "SW": "major_river",
-        "NW": "bridge+road_highway+major_river",
+        "NW": "bridge+road+major_river",
         "S": "major_river",
         "N": "major_river",
         "NE": "major_river",
-        "SE": "bridge+road_highway+major_river"
+        "SE": "bridge+road+major_river"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -3491,7 +3349,7 @@
         "5.30"
       ],
       "hexsides": {
-        "SW": "bridge+major_river",
+        "SW": "major_river",
         "NW": "major_river",
         "S": "major_river",
         "N": "major_river",
@@ -3670,7 +3528,7 @@
         "6.11"
       ],
       "hexsides": {
-        "NW": "bridge+river",
+        "NW": "river",
         "N": "river",
         "NE": "road"
       },
@@ -4059,9 +3917,9 @@
       "row": 26,
       "cx": 731.9,
       "cy": 1192.9,
-      "terrain": "Water",
+      "terrain": "Open",
       "terrains": [
-        "Water"
+        "Open"
       ],
       "on_map": true,
       "nb": [
@@ -4074,16 +3932,15 @@
       ],
       "hexsides": {
         "SW": "major_river",
-        "NW": "bridge+road_highway+major_river",
+        "NW": "bridge+road+major_river",
         "N": "major_river",
         "NE": "major_river",
-        "SE": "road_highway"
+        "SE": "road"
       },
       "city_level": null,
       "village_no_woods": false,
       "airfield": false,
-      "water": true,
-      "bridge_approach": true
+      "partial_water": true
     },
     "7.27": {
       "col": 7,
@@ -4762,7 +4619,7 @@
         "7.26"
       ],
       "hexsides": {
-        "NW": "road_highway",
+        "NW": "road",
         "S": "road",
         "N": "river",
         "NE": "river",
@@ -7172,6 +7029,7 @@
         "11.09"
       ],
       "hexsides": {
+        "N": "road",
         "NE": "canal",
         "SE": "canal"
       },
@@ -7198,7 +7056,9 @@
         "11.10"
       ],
       "hexsides": {
-        "SE": "canal"
+        "S": "road",
+        "N": "road",
+        "SE": "bridge+canal"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -7223,7 +7083,8 @@
         "11.11"
       ],
       "hexsides": {
-        "NW": "road"
+        "NW": "road",
+        "S": "road"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -7350,6 +7211,7 @@
         "SW": "river",
         "NW": "river",
         "S": "road",
+        "N": "river",
         "NE": "road"
       },
       "city_level": null,
@@ -7376,8 +7238,9 @@
       ],
       "hexsides": {
         "NW": "river",
+        "S": "river",
         "N": "river",
-        "SE": "canal"
+        "SE": "river"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -7920,7 +7783,7 @@
       ],
       "hexsides": {
         "SW": "canal",
-        "NW": "canal",
+        "NW": "bridge+canal",
         "N": "canal"
       },
       "city_level": "Village",
@@ -7946,8 +7809,8 @@
         "12.10"
       ],
       "hexsides": {
-        "NE": "canal",
         "S": "canal",
+        "NE": "canal",
         "SE": "canal"
       },
       "city_level": null,
@@ -8095,7 +7958,7 @@
       ],
       "hexsides": {
         "SW": "road",
-        "NW": "canal",
+        "NW": "river",
         "N": "river",
         "NE": "road"
       },
@@ -8158,7 +8021,7 @@
         "S": "river",
         "N": "bridge+canal",
         "NE": "river",
-        "SE": "bridge+river"
+        "SE": "river"
       },
       "city_level": "City",
       "village_no_woods": false,
@@ -8186,8 +8049,8 @@
       "hexsides": {
         "SW": "railroad",
         "S": "bridge+canal",
-        "N": "road_highway",
-        "NE": "bridge+road_highway+river",
+        "N": "road",
+        "NE": "bridge+road+river",
         "SE": "bridge+railroad+road+river"
       },
       "city_level": "City",
@@ -8215,7 +8078,7 @@
       ],
       "hexsides": {
         "NW": "road",
-        "S": "road_highway",
+        "S": "road",
         "N": "river",
         "NE": "river",
         "SE": "river"
@@ -8629,7 +8492,7 @@
       ],
       "hexsides": {
         "NE": "canal",
-        "SE": "canal"
+        "SE": "bridge+canal"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -8890,7 +8753,7 @@
       ],
       "hexsides": {
         "SW": "road+river",
-        "NW": "bridge+river",
+        "NW": "river",
         "S": "bridge+road+river",
         "N": "road",
         "SE": "road"
@@ -8949,7 +8812,7 @@
         "13.20"
       ],
       "hexsides": {
-        "SW": "bridge+road_highway+river",
+        "SW": "bridge+road+river",
         "NW": "river",
         "NE": "road"
       },
@@ -9374,7 +9237,7 @@
         "14.07"
       ],
       "hexsides": {
-        "NW": "canal"
+        "NW": "bridge+canal"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -9454,7 +9317,7 @@
       ],
       "hexsides": {
         "NE": "canal",
-        "SE": "canal"
+        "SE": "bridge+canal"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -10189,7 +10052,7 @@
       ],
       "hexsides": {
         "SW": "canal",
-        "NW": "canal"
+        "NW": "bridge+canal"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -10885,6 +10748,7 @@
         "16.07"
       ],
       "hexsides": {
+        "N": "road",
         "NE": "river",
         "SE": "river"
       },
@@ -10912,6 +10776,8 @@
         "16.08"
       ],
       "hexsides": {
+        "S": "road",
+        "N": "road",
         "NE": "river",
         "SE": "river"
       },
@@ -10938,6 +10804,8 @@
         "16.09"
       ],
       "hexsides": {
+        "S": "road",
+        "N": "road",
         "NE": "river",
         "SE": "river"
       },
@@ -10964,6 +10832,7 @@
         "16.10"
       ],
       "hexsides": {
+        "S": "road",
         "NE": "road",
         "SE": "river"
       },
@@ -11635,7 +11504,8 @@
         "17.07"
       ],
       "hexsides": {
-        "NW": "river"
+        "NW": "river",
+        "N": "road"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -11661,7 +11531,9 @@
       ],
       "hexsides": {
         "SW": "river",
-        "NW": "river"
+        "NW": "river",
+        "S": "road",
+        "N": "road"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -11687,7 +11559,9 @@
       ],
       "hexsides": {
         "SW": "river",
-        "NW": "river"
+        "NW": "river",
+        "S": "road",
+        "N": "road"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -11714,7 +11588,9 @@
       "hexsides": {
         "SW": "river",
         "NW": "river",
-        "N": "river"
+        "S": "road",
+        "N": "river",
+        "NE": "road"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -11740,9 +11616,9 @@
       ],
       "hexsides": {
         "SW": "road",
+        "S": "river",
         "NE": "road",
-        "SE": "river",
-        "S": "river"
+        "SE": "river"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -12411,7 +12287,9 @@
         "18.04",
         "18.05"
       ],
-      "hexsides": {},
+      "hexsides": {
+        "N": "road"
+      },
       "city_level": null,
       "village_no_woods": false,
       "airfield": false
@@ -12434,7 +12312,9 @@
         "18.05",
         "18.06"
       ],
-      "hexsides": {},
+      "hexsides": {
+        "S": "road"
+      },
       "city_level": null,
       "village_no_woods": false,
       "airfield": false
@@ -12527,6 +12407,7 @@
         "18.10"
       ],
       "hexsides": {
+        "SW": "road",
         "NW": "river",
         "N": "river",
         "NE": "road"
@@ -13510,8 +13391,9 @@
       "row": 16,
       "cx": 2141.7,
       "cy": 2383.2,
-      "terrain": "Open",
+      "terrain": "Woods",
       "terrains": [
+        "Woods",
         "Open"
       ],
       "on_map": true,
@@ -14836,7 +14718,8 @@
         "20.35"
       ],
       "hexsides": {
-        "NW": "road"
+        "NW": "road",
+        "NE": "road"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -15630,7 +15513,9 @@
         "21.35",
         "21.36"
       ],
-      "hexsides": {},
+      "hexsides": {
+        "SW": "road"
+      },
       "city_level": null,
       "village_no_woods": false,
       "airfield": false
@@ -18103,7 +17988,9 @@
         "25.09"
       ],
       "hexsides": {
-        "NE": "river"
+        "N": "road",
+        "NE": "river",
+        "SE": "road"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -18128,6 +18015,8 @@
         "25.10"
       ],
       "hexsides": {
+        "S": "road",
+        "N": "road",
         "NE": "river",
         "SE": "river"
       },
@@ -18155,6 +18044,7 @@
         "25.11"
       ],
       "hexsides": {
+        "S": "road",
         "N": "road",
         "NE": "river",
         "SE": "river"
@@ -18827,6 +18717,8 @@
         "26.04"
       ],
       "hexsides": {
+        "S": "road",
+        "NE": "road",
         "SE": "river"
       },
       "city_level": null,
@@ -18875,7 +18767,9 @@
         "26.06"
       ],
       "hexsides": {
-        "NE": "river"
+        "N": "road",
+        "NE": "river",
+        "SE": "road"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -18900,6 +18794,8 @@
         "26.07"
       ],
       "hexsides": {
+        "S": "road",
+        "NE": "road",
         "SE": "river"
       },
       "city_level": null,
@@ -18925,7 +18821,9 @@
         "26.08"
       ],
       "hexsides": {
-        "N": "river"
+        "NW": "road",
+        "N": "river",
+        "NE": "road"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -18953,6 +18851,8 @@
         "SW": "river",
         "NW": "river",
         "S": "river",
+        "N": "road",
+        "NE": "road",
         "SE": "river"
       },
       "city_level": null,
@@ -18978,9 +18878,10 @@
         "26.10"
       ],
       "hexsides": {
+        "SW": "river",
         "NW": "river",
-        "N": "road",
-        "SW": "river"
+        "S": "road",
+        "N": "road"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -19667,7 +19568,9 @@
         "27.05"
       ],
       "hexsides": {
+        "SW": "road",
         "S": "river",
+        "N": "road",
         "NE": "river",
         "SE": "river"
       },
@@ -19695,6 +19598,8 @@
         "27.06"
       ],
       "hexsides": {
+        "NW": "road",
+        "S": "road",
         "N": "river",
         "NE": "river",
         "SE": "river"
@@ -19725,7 +19630,9 @@
         "SW": "river",
         "NW": "river",
         "S": "river",
-        "N": "river"
+        "N": "river",
+        "NE": "road",
+        "SE": "road"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -19750,7 +19657,9 @@
         "27.08"
       ],
       "hexsides": {
+        "SW": "road",
         "S": "river",
+        "N": "road",
         "NE": "river",
         "SE": "river"
       },
@@ -19777,7 +19686,9 @@
         "27.09"
       ],
       "hexsides": {
+        "SW": "road",
         "NW": "river",
+        "S": "road",
         "N": "river",
         "NE": "river",
         "SE": "river"
@@ -19805,8 +19716,9 @@
         "27.10"
       ],
       "hexsides": {
+        "SW": "road",
         "S": "river",
-        "SE": "canal"
+        "SE": "bridge+road+canal"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -20032,9 +19944,9 @@
       "row": 18,
       "cx": 3009.3,
       "cy": 2132.6,
-      "terrain": "Water",
+      "terrain": "Open",
       "terrains": [
-        "Water"
+        "Open"
       ],
       "on_map": true,
       "nb": [
@@ -20056,7 +19968,7 @@
       "city_level": null,
       "village_no_woods": false,
       "airfield": false,
-      "water": true
+      "partial_water": true
     },
     "28.19": {
       "col": 28,
@@ -20519,7 +20431,10 @@
         "28.04"
       ],
       "hexsides": {
-        "NW": "river"
+        "SW": "road",
+        "NW": "river",
+        "N": "road",
+        "SE": "road"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -20545,7 +20460,9 @@
       ],
       "hexsides": {
         "SW": "river",
-        "NW": "river"
+        "NW": "river",
+        "S": "road",
+        "N": "road"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -20571,7 +20488,9 @@
         "28.06"
       ],
       "hexsides": {
-        "SW": "river"
+        "SW": "river",
+        "NW": "road",
+        "S": "road"
       },
       "city_level": "Village",
       "village_no_woods": true,
@@ -20596,7 +20515,9 @@
         "28.07"
       ],
       "hexsides": {
-        "NW": "river"
+        "SW": "road",
+        "NW": "river",
+        "N": "road"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -20622,7 +20543,9 @@
       ],
       "hexsides": {
         "SW": "river",
-        "NW": "river"
+        "NW": "river",
+        "S": "road",
+        "N": "road"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -20649,8 +20572,10 @@
       ],
       "hexsides": {
         "SW": "river",
-        "NW": "canal",
-        "N": "canal"
+        "NW": "bridge+road+canal",
+        "S": "road",
+        "N": "bridge+railroad+road+canal",
+        "SE": "railroad"
       },
       "city_level": "Village",
       "village_no_woods": true,
@@ -20676,7 +20601,7 @@
       ],
       "hexsides": {
         "NW": "railroad+road",
-        "S": "canal",
+        "S": "bridge+railroad+road+canal",
         "SE": "canal"
       },
       "city_level": null,
@@ -21345,7 +21270,10 @@
         "29.04",
         "29.05"
       ],
-      "hexsides": {},
+      "hexsides": {
+        "S": "road",
+        "NE": "road"
+      },
       "city_level": null,
       "village_no_woods": false,
       "airfield": false
@@ -21368,7 +21296,10 @@
         "29.05",
         "29.06"
       ],
-      "hexsides": {},
+      "hexsides": {
+        "N": "railroad",
+        "SE": "railroad"
+      },
       "city_level": null,
       "village_no_woods": false,
       "airfield": false
@@ -21391,7 +21322,10 @@
         "29.06",
         "29.07"
       ],
-      "hexsides": {},
+      "hexsides": {
+        "S": "railroad",
+        "N": "railroad"
+      },
       "city_level": null,
       "village_no_woods": false,
       "airfield": false
@@ -21414,7 +21348,10 @@
         "29.07",
         "29.08"
       ],
-      "hexsides": {},
+      "hexsides": {
+        "S": "railroad",
+        "N": "railroad"
+      },
       "city_level": null,
       "village_no_woods": false,
       "airfield": false
@@ -21437,7 +21374,10 @@
         "29.08",
         "29.09"
       ],
-      "hexsides": {},
+      "hexsides": {
+        "NW": "railroad",
+        "S": "railroad"
+      },
       "city_level": null,
       "village_no_woods": false,
       "airfield": false
@@ -21462,8 +21402,9 @@
       ],
       "hexsides": {
         "NW": "canal",
-        "N": "canal",
-        "NE": "canal"
+        "N": "bridge+road+canal",
+        "NE": "canal",
+        "SE": "road"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -21488,8 +21429,8 @@
         "29.11"
       ],
       "hexsides": {
-        "N": "road",
-        "S": "canal"
+        "S": "bridge+road+canal",
+        "N": "road"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -22179,7 +22120,11 @@
         "30.03",
         "30.04"
       ],
-      "hexsides": {},
+      "hexsides": {
+        "S": "railroad",
+        "N": "railroad+road",
+        "SE": "road"
+      },
       "city_level": null,
       "village_no_woods": false,
       "airfield": false
@@ -22202,7 +22147,13 @@
         "30.04",
         "30.05"
       ],
-      "hexsides": {},
+      "hexsides": {
+        "SW": "road",
+        "NW": "railroad",
+        "S": "railroad+road",
+        "N": "road",
+        "NE": "railroad"
+      },
       "city_level": null,
       "village_no_woods": false,
       "airfield": false
@@ -22225,7 +22176,11 @@
         "30.05",
         "30.06"
       ],
-      "hexsides": {},
+      "hexsides": {
+        "S": "road",
+        "N": "road",
+        "SE": "road"
+      },
       "city_level": null,
       "village_no_woods": false,
       "airfield": false
@@ -22248,7 +22203,10 @@
         "30.06",
         "30.07"
       ],
-      "hexsides": {},
+      "hexsides": {
+        "S": "road",
+        "N": "road"
+      },
       "city_level": null,
       "village_no_woods": false,
       "airfield": false
@@ -22271,7 +22229,10 @@
         "30.07",
         "30.08"
       ],
-      "hexsides": {},
+      "hexsides": {
+        "S": "road",
+        "N": "road"
+      },
       "city_level": null,
       "village_no_woods": false,
       "airfield": false
@@ -22295,8 +22256,11 @@
         "30.09"
       ],
       "hexsides": {
+        "NW": "road",
+        "S": "road",
         "N": "canal",
-        "NE": "canal"
+        "NE": "canal",
+        "SE": "road"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -22578,9 +22542,9 @@
       "row": 20,
       "cx": 3334.7,
       "cy": 1944.7,
-      "terrain": "Water",
+      "terrain": "Open",
       "terrains": [
-        "Water"
+        "Open"
       ],
       "on_map": true,
       "nb": [
@@ -22600,16 +22564,16 @@
       "city_level": null,
       "village_no_woods": false,
       "airfield": false,
-      "water": true
+      "partial_water": true
     },
     "31.21": {
       "col": 31,
       "row": 21,
       "cx": 3334.7,
       "cy": 1819.4,
-      "terrain": "Water",
+      "terrain": "Open",
       "terrains": [
-        "Water"
+        "Open"
       ],
       "on_map": true,
       "nb": [
@@ -22630,7 +22594,7 @@
       "city_level": null,
       "village_no_woods": false,
       "airfield": false,
-      "water": true
+      "partial_water": true
     },
     "31.22": {
       "col": 31,
@@ -23014,7 +22978,10 @@
         "31.04",
         "31.05"
       ],
-      "hexsides": {},
+      "hexsides": {
+        "S": "road_highway",
+        "NE": "road_highway"
+      },
       "city_level": null,
       "village_no_woods": false,
       "airfield": false
@@ -23037,7 +23004,11 @@
         "31.05",
         "31.06"
       ],
-      "hexsides": {},
+      "hexsides": {
+        "SW": "railroad",
+        "NW": "road",
+        "NE": "railroad+road"
+      },
       "city_level": null,
       "village_no_woods": false,
       "airfield": false
@@ -23107,8 +23078,9 @@
         "31.09"
       ],
       "hexsides": {
+        "NW": "road",
         "N": "canal",
-        "NE": "canal"
+        "NE": "bridge+road+canal"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -23849,7 +23821,10 @@
         "32.04",
         "32.05"
       ],
-      "hexsides": {},
+      "hexsides": {
+        "SW": "road_highway",
+        "NE": "road_highway"
+      },
       "city_level": null,
       "village_no_woods": false,
       "airfield": false
@@ -23872,7 +23847,11 @@
         "32.05",
         "32.06"
       ],
-      "hexsides": {},
+      "hexsides": {
+        "SW": "railroad+road",
+        "NE": "railroad",
+        "SE": "road"
+      },
       "city_level": null,
       "village_no_woods": false,
       "airfield": false
@@ -23945,8 +23924,9 @@
         "32.09"
       ],
       "hexsides": {
-        "SW": "canal",
-        "S": "canal"
+        "SW": "bridge+road+canal",
+        "S": "canal",
+        "SE": "road"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -24666,7 +24646,11 @@
         "33.05",
         "33.06"
       ],
-      "hexsides": {},
+      "hexsides": {
+        "SW": "road_highway",
+        "NW": "road",
+        "NE": "road_highway"
+      },
       "city_level": null,
       "village_no_woods": false,
       "airfield": false
@@ -24689,7 +24673,10 @@
         "33.06",
         "33.07"
       ],
-      "hexsides": {},
+      "hexsides": {
+        "SW": "railroad",
+        "NE": "railroad"
+      },
       "city_level": null,
       "village_no_woods": false,
       "airfield": false
@@ -24740,7 +24727,9 @@
       ],
       "hexsides": {
         "SW": "canal",
-        "S": "canal"
+        "NW": "road",
+        "S": "canal",
+        "SE": "road"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -25525,7 +25514,11 @@
         "34.05",
         "34.06"
       ],
-      "hexsides": {},
+      "hexsides": {
+        "SW": "road_highway",
+        "NE": "road_highway",
+        "SE": "road"
+      },
       "city_level": null,
       "village_no_woods": false,
       "airfield": false
@@ -25549,8 +25542,10 @@
         "34.07"
       ],
       "hexsides": {
-        "N": "canal",
-        "NE": "canal"
+        "SW": "railroad",
+        "N": "bridge+canal",
+        "NE": "canal",
+        "SE": "railroad"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -25577,9 +25572,10 @@
       ],
       "hexsides": {
         "SW": "canal",
-        "S": "canal",
+        "NW": "road",
+        "S": "bridge+canal",
         "NE": "canal",
-        "SE": "canal"
+        "SE": "bridge+road+canal"
       },
       "city_level": "Village",
       "village_no_woods": true,
@@ -26335,7 +26331,10 @@
         "35.05",
         "35.06"
       ],
-      "hexsides": {},
+      "hexsides": {
+        "NW": "road",
+        "NE": "road"
+      },
       "city_level": null,
       "village_no_woods": false,
       "airfield": false
@@ -26359,8 +26358,10 @@
         "35.07"
       ],
       "hexsides": {
+        "SW": "road_highway",
+        "NW": "railroad",
         "N": "canal",
-        "NE": "canal"
+        "NE": "railroad+road_highway+canal"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -26386,8 +26387,9 @@
       ],
       "hexsides": {
         "SW": "canal",
-        "NW": "canal",
-        "S": "canal"
+        "NW": "bridge+road+canal",
+        "S": "canal",
+        "SE": "road"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -27198,8 +27200,10 @@
         "36.06"
       ],
       "hexsides": {
+        "SW": "road",
         "N": "canal",
-        "NE": "canal"
+        "NE": "canal",
+        "SE": "road"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -27224,8 +27228,11 @@
         "36.07"
       ],
       "hexsides": {
-        "SW": "canal",
-        "S": "canal"
+        "SW": "railroad+road_highway+canal",
+        "NW": "road",
+        "S": "canal",
+        "NE": "railroad+road_highway",
+        "SE": "road"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -28010,7 +28017,8 @@
         "37.06"
       ],
       "hexsides": {
-        "N": "canal"
+        "NW": "road",
+        "N": "bridge+road+canal"
       },
       "city_level": "Village",
       "village_no_woods": true,
@@ -28036,8 +28044,9 @@
       ],
       "hexsides": {
         "SW": "canal",
-        "S": "canal",
-        "NE": "canal",
+        "NW": "road",
+        "S": "bridge+road+canal",
+        "NE": "bridge+road+canal",
         "SE": "canal"
       },
       "city_level": null,
@@ -28063,8 +28072,9 @@
         "37.08"
       ],
       "hexsides": {
+        "SW": "railroad+road_highway",
         "N": "river",
-        "NE": "river",
+        "NE": "bridge+railroad+road_highway+river",
         "SE": "river"
       },
       "city_level": null,
@@ -28115,7 +28125,10 @@
         "37.09",
         "37.10"
       ],
-      "hexsides": {},
+      "hexsides": {
+        "N": "road",
+        "SE": "road"
+      },
       "city_level": null,
       "village_no_woods": false,
       "airfield": false
@@ -28140,7 +28153,8 @@
         "37.11"
       ],
       "hexsides": {
-        "NW": "road"
+        "NW": "road",
+        "S": "road"
       },
       "city_level": "Village",
       "village_no_woods": true,
@@ -28394,7 +28408,7 @@
         "S": "bridge+road+river",
         "N": "canal",
         "NE": "canal",
-        "SE": "road"
+        "SE": "road_highway"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -28893,10 +28907,11 @@
         "38.07"
       ],
       "hexsides": {
-        "SW": "canal",
+        "SW": "bridge+road+canal",
         "NW": "river",
         "S": "canal",
-        "N": "canal"
+        "N": "canal",
+        "NE": "road"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -28921,9 +28936,11 @@
         "38.08"
       ],
       "hexsides": {
-        "SW": "river",
+        "SW": "bridge+railroad+road_highway+river",
         "S": "canal",
-        "SE": "canal"
+        "N": "road",
+        "NE": "railroad+road_highway",
+        "SE": "bridge+road+canal"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -28947,7 +28964,10 @@
         "38.08",
         "38.09"
       ],
-      "hexsides": {},
+      "hexsides": {
+        "NW": "road",
+        "S": "road"
+      },
       "city_level": null,
       "village_no_woods": false,
       "airfield": false
@@ -29215,10 +29235,10 @@
         "38.20"
       ],
       "hexsides": {
-        "NW": "road",
+        "NW": "road_highway",
         "N": "canal",
         "NE": "road",
-        "SE": "road"
+        "SE": "road_highway"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -29702,7 +29722,9 @@
       ],
       "hexsides": {
         "SW": "canal",
-        "S": "canal"
+        "S": "canal",
+        "N": "road",
+        "SE": "road"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -29727,8 +29749,11 @@
         "39.08"
       ],
       "hexsides": {
-        "NW": "canal",
-        "N": "canal"
+        "SW": "road",
+        "NW": "bridge+road+canal",
+        "S": "road",
+        "N": "canal",
+        "NE": "road"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -29753,7 +29778,9 @@
         "39.09"
       ],
       "hexsides": {
-        "S": "canal"
+        "SW": "railroad+road_highway",
+        "S": "canal",
+        "NE": "railroad+road_highway"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -30023,9 +30050,9 @@
         "39.20"
       ],
       "hexsides": {
-        "NW": "road",
+        "NW": "road_highway",
         "NE": "canal",
-        "SE": "road+canal"
+        "SE": "road_highway+canal"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -30498,7 +30525,8 @@
       ],
       "hexsides": {
         "NW": "canal",
-        "N": "canal"
+        "N": "bridge+road+canal",
+        "SE": "road"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -30524,7 +30552,8 @@
       ],
       "hexsides": {
         "SW": "canal",
-        "S": "canal",
+        "NW": "road",
+        "S": "bridge+road+canal",
         "SE": "canal"
       },
       "city_level": null,
@@ -30572,7 +30601,10 @@
         "40.07",
         "40.08"
       ],
-      "hexsides": {},
+      "hexsides": {
+        "SW": "road",
+        "NE": "road"
+      },
       "city_level": null,
       "village_no_woods": false,
       "airfield": false
@@ -30595,7 +30627,10 @@
         "40.08",
         "40.09"
       ],
-      "hexsides": {},
+      "hexsides": {
+        "SW": "railroad+road_highway",
+        "NE": "railroad+road_highway"
+      },
       "city_level": null,
       "village_no_woods": false,
       "airfield": false
@@ -30841,8 +30876,8 @@
       ],
       "hexsides": {
         "SW": "canal",
-        "NW": "road+canal",
-        "SE": "road"
+        "NW": "road_highway+canal",
+        "SE": "road_highway"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -31284,7 +31319,10 @@
         "41.01",
         "41.02"
       ],
-      "hexsides": {},
+      "hexsides": {
+        "NW": "road",
+        "SE": "road"
+      },
       "city_level": "Village",
       "village_no_woods": true,
       "airfield": false
@@ -31330,7 +31368,10 @@
         "41.03",
         "41.04"
       ],
-      "hexsides": {},
+      "hexsides": {
+        "SW": "road",
+        "N": "road"
+      },
       "city_level": null,
       "village_no_woods": false,
       "airfield": false
@@ -31353,7 +31394,11 @@
         "41.04",
         "41.05"
       ],
-      "hexsides": {},
+      "hexsides": {
+        "NW": "road",
+        "S": "road",
+        "NE": "road"
+      },
       "city_level": null,
       "village_no_woods": false,
       "airfield": false
@@ -31450,7 +31495,11 @@
         "41.08",
         "41.09"
       ],
-      "hexsides": {},
+      "hexsides": {
+        "SW": "road",
+        "NE": "road",
+        "SE": "road"
+      },
       "city_level": null,
       "village_no_woods": false,
       "airfield": false
@@ -31473,7 +31522,10 @@
         "41.09",
         "41.10"
       ],
-      "hexsides": {},
+      "hexsides": {
+        "SW": "railroad+road_highway",
+        "NE": "railroad+road_highway"
+      },
       "city_level": null,
       "village_no_woods": false,
       "airfield": false
@@ -31687,8 +31739,8 @@
         "41.19"
       ],
       "hexsides": {
-        "NW": "road",
-        "SE": "road"
+        "NW": "road_highway",
+        "SE": "road_highway"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -31984,9 +32036,9 @@
       "row": 30,
       "cx": 4527.6,
       "cy": 629.0,
-      "terrain": "Water",
+      "terrain": "Open",
       "terrains": [
-        "Water"
+        "Open"
       ],
       "on_map": true,
       "nb": [
@@ -32007,7 +32059,7 @@
       "city_level": null,
       "village_no_woods": false,
       "airfield": false,
-      "water": true
+      "partial_water": true
     },
     "42.31": {
       "col": 42,
@@ -32156,7 +32208,10 @@
         "42.00",
         "42.01"
       ],
-      "hexsides": {},
+      "hexsides": {
+        "NW": "road",
+        "SE": "road"
+      },
       "city_level": null,
       "village_no_woods": false,
       "airfield": false
@@ -32251,6 +32306,8 @@
         "42.05"
       ],
       "hexsides": {
+        "SW": "road",
+        "N": "road",
         "SE": "canal"
       },
       "city_level": "Village",
@@ -32275,7 +32332,10 @@
         "42.05",
         "42.06"
       ],
-      "hexsides": {},
+      "hexsides": {
+        "S": "road",
+        "N": "road"
+      },
       "city_level": null,
       "village_no_woods": false,
       "airfield": false
@@ -32298,7 +32358,10 @@
         "42.06",
         "42.07"
       ],
-      "hexsides": {},
+      "hexsides": {
+        "S": "road",
+        "N": "road"
+      },
       "city_level": null,
       "village_no_woods": false,
       "airfield": false
@@ -32321,7 +32384,10 @@
         "42.07",
         "42.08"
       ],
-      "hexsides": {},
+      "hexsides": {
+        "NW": "road",
+        "S": "road"
+      },
       "city_level": null,
       "village_no_woods": false,
       "airfield": false
@@ -32345,7 +32411,11 @@
         "42.08",
         "42.09"
       ],
-      "hexsides": {},
+      "hexsides": {
+        "SW": "road",
+        "N": "road",
+        "NE": "road"
+      },
       "city_level": "Village",
       "village_no_woods": true,
       "airfield": false
@@ -32369,8 +32439,10 @@
         "42.10"
       ],
       "hexsides": {
+        "SW": "railroad+road_highway",
+        "S": "road",
         "N": "road",
-        "NE": "railroad+road"
+        "NE": "railroad+road_highway"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -32572,8 +32644,8 @@
         "42.18"
       ],
       "hexsides": {
-        "NW": "road",
-        "SE": "road"
+        "NW": "road_highway",
+        "SE": "road_highway"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -33209,7 +33281,10 @@
         "43.08",
         "43.09"
       ],
-      "hexsides": {},
+      "hexsides": {
+        "N": "road",
+        "SE": "road"
+      },
       "city_level": "Village",
       "village_no_woods": true,
       "airfield": false
@@ -33233,7 +33308,11 @@
         "43.09",
         "43.10"
       ],
-      "hexsides": {},
+      "hexsides": {
+        "SW": "road",
+        "S": "road",
+        "NE": "road"
+      },
       "city_level": "Village",
       "village_no_woods": true,
       "airfield": false
@@ -33257,8 +33336,8 @@
         "43.11"
       ],
       "hexsides": {
-        "SW": "railroad+road",
-        "NE": "railroad+road"
+        "SW": "railroad+road_highway",
+        "NE": "railroad+road_highway"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -33439,8 +33518,8 @@
         "43.18"
       ],
       "hexsides": {
-        "NW": "road",
-        "NE": "road"
+        "NW": "road_highway",
+        "NE": "road_highway"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -33772,7 +33851,7 @@
         "SW": "bridge+railroad+road+canal",
         "NW": "major_river",
         "S": "canal",
-        "N": "bridge+major_river",
+        "N": "major_river",
         "SE": "railroad+road"
       },
       "city_level": "Village",
@@ -33799,7 +33878,7 @@
         "43.32"
       ],
       "hexsides": {
-        "S": "bridge+major_river",
+        "S": "major_river",
         "N": "road",
         "SE": "major_river"
       },
@@ -34025,7 +34104,7 @@
       ],
       "hexsides": {
         "NW": "canal",
-        "N": "canal"
+        "N": "bridge+canal"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -34050,7 +34129,7 @@
         "44.06"
       ],
       "hexsides": {
-        "S": "canal",
+        "S": "bridge+canal",
         "SE": "canal"
       },
       "city_level": null,
@@ -34098,7 +34177,10 @@
         "44.07",
         "44.08"
       ],
-      "hexsides": {},
+      "hexsides": {
+        "NW": "road",
+        "NE": "road"
+      },
       "city_level": null,
       "village_no_woods": false,
       "airfield": false
@@ -34145,6 +34227,7 @@
         "44.10"
       ],
       "hexsides": {
+        "SW": "road",
         "NE": "road"
       },
       "city_level": null,
@@ -34170,8 +34253,8 @@
         "44.11"
       ],
       "hexsides": {
-        "SW": "railroad+road",
-        "NE": "railroad+road"
+        "SW": "railroad+road_highway",
+        "NE": "railroad+road_highway"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -34351,10 +34434,10 @@
         "44.18"
       ],
       "hexsides": {
-        "SW": "road",
+        "SW": "road_highway",
         "S": "road",
         "NE": "bridge+canal",
-        "SE": "road"
+        "SE": "road_highway"
       },
       "city_level": "City",
       "village_no_woods": false,
@@ -34877,7 +34960,7 @@
         "45.04"
       ],
       "hexsides": {
-        "NE": "canal"
+        "NE": "bridge+canal"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -34931,7 +35014,7 @@
         "NW": "canal",
         "N": "river",
         "NE": "river",
-        "SE": "canal"
+        "SE": "bridge+canal"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -35003,7 +35086,10 @@
         "45.08",
         "45.09"
       ],
-      "hexsides": {},
+      "hexsides": {
+        "SW": "road",
+        "SE": "road"
+      },
       "city_level": null,
       "village_no_woods": false,
       "airfield": false
@@ -35076,10 +35162,10 @@
         "45.12"
       ],
       "hexsides": {
-        "SW": "railroad+road",
+        "SW": "railroad+road_highway",
         "NW": "prohibited",
         "N": "railroad",
-        "NE": "road"
+        "NE": "road_highway"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -35235,9 +35321,9 @@
         "45.18"
       ],
       "hexsides": {
-        "NW": "road",
+        "NW": "road_highway",
         "N": "bridge+canal",
-        "NE": "road+canal",
+        "NE": "road_highway+canal",
         "SE": "canal"
       },
       "city_level": null,
@@ -35779,7 +35865,7 @@
       ],
       "hexsides": {
         "N": "canal",
-        "NE": "canal",
+        "NE": "bridge+canal",
         "SE": "canal"
       },
       "city_level": "Village",
@@ -35805,7 +35891,7 @@
         "46.04"
       ],
       "hexsides": {
-        "SW": "canal",
+        "SW": "bridge+canal",
         "NW": "canal",
         "S": "canal"
       },
@@ -35833,7 +35919,7 @@
       ],
       "hexsides": {
         "SW": "canal",
-        "NW": "canal"
+        "NW": "bridge+canal"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -35905,7 +35991,10 @@
         "46.07",
         "46.08"
       ],
-      "hexsides": {},
+      "hexsides": {
+        "NW": "road",
+        "SE": "road"
+      },
       "city_level": null,
       "village_no_woods": false,
       "airfield": false
@@ -36001,8 +36090,8 @@
         "46.12"
       ],
       "hexsides": {
-        "SW": "road",
-        "N": "road"
+        "SW": "road_highway",
+        "N": "road_highway"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -36029,8 +36118,8 @@
       "hexsides": {
         "SW": "railroad",
         "NW": "railroad+road",
-        "S": "road",
-        "NE": "bridge+railroad+road+canal",
+        "S": "road_highway",
+        "NE": "bridge+railroad+road_highway+canal",
         "SE": "bridge+railroad+canal"
       },
       "city_level": null,
@@ -36165,11 +36254,11 @@
         "46.18"
       ],
       "hexsides": {
-        "SW": "road+canal",
+        "SW": "road_highway+canal",
         "NW": "bridge+canal",
         "N": "bridge+canal",
         "NE": "canal",
-        "SE": "road"
+        "SE": "road_highway"
       },
       "city_level": "City",
       "village_no_woods": false,
@@ -36688,7 +36777,7 @@
         "47.04"
       ],
       "hexsides": {
-        "SW": "canal"
+        "SW": "bridge+canal"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -36712,7 +36801,10 @@
         "47.04",
         "47.05"
       ],
-      "hexsides": {},
+      "hexsides": {
+        "N": "road",
+        "SE": "road"
+      },
       "city_level": null,
       "village_no_woods": false,
       "airfield": false
@@ -36735,7 +36827,10 @@
         "47.05",
         "47.06"
       ],
-      "hexsides": {},
+      "hexsides": {
+        "S": "road",
+        "N": "road"
+      },
       "city_level": null,
       "village_no_woods": false,
       "airfield": false
@@ -36758,7 +36853,10 @@
         "47.06",
         "47.07"
       ],
-      "hexsides": {},
+      "hexsides": {
+        "S": "road",
+        "N": "road"
+      },
       "city_level": null,
       "village_no_woods": false,
       "airfield": false
@@ -36782,7 +36880,10 @@
         "47.07",
         "47.08"
       ],
-      "hexsides": {},
+      "hexsides": {
+        "NW": "road",
+        "S": "road"
+      },
       "city_level": "Village",
       "village_no_woods": true,
       "airfield": false
@@ -36927,9 +37028,9 @@
         "47.14"
       ],
       "hexsides": {
-        "SW": "bridge+railroad+road+canal",
+        "SW": "bridge+railroad+road_highway+canal",
         "NW": "canal",
-        "NE": "railroad+road"
+        "NE": "railroad+road_highway"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -37030,10 +37131,10 @@
         "47.18"
       ],
       "hexsides": {
-        "NW": "road",
+        "NW": "road_highway",
         "N": "canal",
         "NE": "canal",
-        "SE": "road"
+        "SE": "road_highway"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -37605,7 +37706,10 @@
         "48.03",
         "48.04"
       ],
-      "hexsides": {},
+      "hexsides": {
+        "NW": "road",
+        "SE": "road"
+      },
       "city_level": "Village",
       "village_no_woods": true,
       "airfield": false
@@ -37845,9 +37949,9 @@
         "48.14"
       ],
       "hexsides": {
-        "SW": "railroad+road",
+        "SW": "railroad+road_highway",
         "N": "canal",
-        "NE": "bridge+railroad+road+canal"
+        "NE": "bridge+railroad+road_highway+canal"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -37925,10 +38029,10 @@
         "48.17"
       ],
       "hexsides": {
-        "NW": "road",
+        "NW": "road_highway",
         "N": "canal",
         "NE": "canal",
-        "SE": "road"
+        "SE": "road_highway"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -38425,7 +38529,7 @@
         "49.02"
       ],
       "hexsides": {
-        "S": "canal",
+        "S": "bridge+canal",
         "NE": "canal",
         "SE": "canal"
       },
@@ -38452,7 +38556,7 @@
         "49.03"
       ],
       "hexsides": {
-        "SE": "canal"
+        "SE": "bridge+canal"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -38476,7 +38580,10 @@
         "49.03",
         "49.04"
       ],
-      "hexsides": {},
+      "hexsides": {
+        "NW": "road",
+        "SE": "road"
+      },
       "city_level": null,
       "village_no_woods": false,
       "airfield": false
@@ -38754,10 +38861,10 @@
         "49.15"
       ],
       "hexsides": {
-        "SW": "bridge+railroad+road+canal",
+        "SW": "bridge+railroad+road_highway+canal",
         "S": "canal",
         "NE": "bridge+railroad+canal",
-        "SE": "road+canal"
+        "SE": "road_highway+canal"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -38808,10 +38915,10 @@
         "49.17"
       ],
       "hexsides": {
-        "NW": "road",
+        "NW": "road_highway",
         "N": "canal",
         "NE": "canal",
-        "SE": "road+canal"
+        "SE": "road_highway+canal"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -39193,9 +39300,9 @@
       "row": 31,
       "cx": 5395.2,
       "cy": 503.8,
-      "terrain": "Water",
+      "terrain": "Open",
       "terrains": [
-        "Water"
+        "Open"
       ],
       "on_map": true,
       "nb": [
@@ -39216,7 +39323,7 @@
       "city_level": null,
       "village_no_woods": false,
       "airfield": false,
-      "water": true
+      "partial_water": true
     },
     "50.32": {
       "col": 50,
@@ -39379,9 +39486,9 @@
       ],
       "hexsides": {
         "SW": "canal",
-        "NW": "canal",
+        "NW": "bridge+canal",
         "N": "canal",
-        "SE": "canal"
+        "SE": "bridge+canal"
       },
       "city_level": "Village",
       "village_no_woods": true,
@@ -39406,8 +39513,9 @@
         "50.03"
       ],
       "hexsides": {
+        "NW": "road",
         "S": "canal",
-        "NE": "canal",
+        "NE": "bridge+canal",
         "SE": "canal"
       },
       "city_level": null,
@@ -39540,7 +39648,9 @@
       "hexsides": {
         "SW": "canal",
         "NW": "canal",
-        "S": "canal"
+        "S": "canal",
+        "N": "road",
+        "SE": "road"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -39566,7 +39676,9 @@
       ],
       "hexsides": {
         "SW": "canal",
-        "NW": "canal"
+        "NW": "canal",
+        "S": "road",
+        "N": "road"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -39591,9 +39703,10 @@
         "50.10"
       ],
       "hexsides": {
+        "SW": "canal",
         "NW": "canal",
-        "N": "road",
-        "SW": "canal"
+        "S": "road",
+        "N": "road"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -39707,7 +39820,7 @@
       ],
       "hexsides": {
         "SW": "canal",
-        "NW": "road+canal",
+        "NW": "road_highway+canal",
         "S": "road",
         "N": "road"
       },
@@ -39766,7 +39879,7 @@
       ],
       "hexsides": {
         "SW": "canal",
-        "NW": "road+canal",
+        "NW": "road_highway+canal",
         "S": "bridge+road+canal",
         "N": "road",
         "NE": "road",
@@ -40175,9 +40288,9 @@
       "row": 32,
       "cx": 5503.6,
       "cy": 441.1,
-      "terrain": "Water",
+      "terrain": "Open",
       "terrains": [
-        "Water"
+        "Open"
       ],
       "on_map": true,
       "nb": [
@@ -40198,7 +40311,7 @@
       "city_level": null,
       "village_no_woods": false,
       "airfield": false,
-      "water": true
+      "partial_water": true
     },
     "51.33": {
       "col": 51,
@@ -40308,10 +40421,10 @@
       ],
       "hexsides": {
         "SW": "canal",
-        "NW": "canal",
-        "S": "canal",
+        "NW": "bridge+canal",
+        "S": "bridge+canal",
         "N": "canal",
-        "SE": "canal"
+        "SE": "bridge+canal"
       },
       "city_level": "City",
       "village_no_woods": false,
@@ -40339,7 +40452,7 @@
       "hexsides": {
         "NW": "canal",
         "S": "canal",
-        "SE": "canal"
+        "SE": "bridge+canal"
       },
       "city_level": "City",
       "village_no_woods": false,
@@ -40364,7 +40477,7 @@
         "51.04"
       ],
       "hexsides": {
-        "SW": "canal",
+        "SW": "bridge+canal",
         "NW": "canal"
       },
       "city_level": null,
@@ -40391,7 +40504,9 @@
       ],
       "hexsides": {
         "SW": "canal",
-        "NW": "canal"
+        "NW": "canal",
+        "N": "road",
+        "SE": "road"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -40417,7 +40532,9 @@
       ],
       "hexsides": {
         "SW": "canal",
-        "NW": "canal"
+        "NW": "canal",
+        "S": "road",
+        "N": "road"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -40444,7 +40561,10 @@
       ],
       "hexsides": {
         "SW": "canal",
-        "NW": "canal"
+        "NW": "canal",
+        "S": "road",
+        "N": "road",
+        "NE": "road"
       },
       "city_level": "Village",
       "village_no_woods": true,
@@ -40469,7 +40589,9 @@
         "51.08"
       ],
       "hexsides": {
-        "SW": "canal"
+        "SW": "canal",
+        "NW": "road",
+        "S": "road"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -40493,7 +40615,10 @@
         "51.08",
         "51.09"
       ],
-      "hexsides": {},
+      "hexsides": {
+        "N": "railroad",
+        "SE": "railroad"
+      },
       "city_level": null,
       "village_no_woods": false,
       "airfield": false
@@ -40516,7 +40641,10 @@
         "51.09",
         "51.10"
       ],
-      "hexsides": {},
+      "hexsides": {
+        "S": "railroad",
+        "N": "railroad"
+      },
       "city_level": null,
       "village_no_woods": false,
       "airfield": false
@@ -40540,6 +40668,7 @@
         "51.11"
       ],
       "hexsides": {
+        "S": "railroad",
         "NE": "railroad"
       },
       "city_level": null,
@@ -41228,8 +41357,8 @@
         "52.01"
       ],
       "hexsides": {
-        "NW": "canal",
-        "N": "canal",
+        "NW": "bridge+canal",
+        "N": "bridge+canal",
         "NE": "canal"
       },
       "city_level": "City",
@@ -41256,10 +41385,10 @@
         "52.02"
       ],
       "hexsides": {
-        "NW": "canal",
-        "S": "canal",
-        "N": "canal",
-        "NE": "canal",
+        "NW": "bridge+canal",
+        "S": "bridge+canal",
+        "N": "bridge+canal",
+        "NE": "bridge+canal",
         "SE": "canal"
       },
       "city_level": "City",
@@ -41286,9 +41415,9 @@
         "52.03"
       ],
       "hexsides": {
-        "S": "canal",
+        "S": "bridge+canal",
         "NE": "canal",
-        "SE": "canal"
+        "SE": "bridge+railroad+canal"
       },
       "city_level": "Village",
       "village_no_woods": true,
@@ -41313,7 +41442,9 @@
         "52.04"
       ],
       "hexsides": {
-        "SE": "canal"
+        "NW": "road",
+        "N": "railroad",
+        "SE": "bridge+railroad+road+canal"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -41337,7 +41468,10 @@
         "52.04",
         "52.05"
       ],
-      "hexsides": {},
+      "hexsides": {
+        "S": "railroad",
+        "N": "railroad"
+      },
       "city_level": null,
       "village_no_woods": false,
       "airfield": false
@@ -41360,7 +41494,10 @@
         "52.05",
         "52.06"
       ],
-      "hexsides": {},
+      "hexsides": {
+        "S": "railroad",
+        "N": "railroad"
+      },
       "city_level": null,
       "village_no_woods": false,
       "airfield": false
@@ -41383,7 +41520,12 @@
         "52.06",
         "52.07"
       ],
-      "hexsides": {},
+      "hexsides": {
+        "SW": "road",
+        "S": "railroad",
+        "N": "railroad",
+        "SE": "road"
+      },
       "city_level": null,
       "village_no_woods": false,
       "airfield": false
@@ -41407,7 +41549,10 @@
         "52.07",
         "52.08"
       ],
-      "hexsides": {},
+      "hexsides": {
+        "NW": "railroad",
+        "S": "railroad"
+      },
       "city_level": null,
       "village_no_woods": false,
       "airfield": false
@@ -42017,9 +42162,9 @@
       "row": 32,
       "cx": 5720.6,
       "cy": 441.1,
-      "terrain": "Water",
+      "terrain": "Open",
       "terrains": [
-        "Water"
+        "Open"
       ],
       "on_map": true,
       "nb": [
@@ -42040,7 +42185,7 @@
       "city_level": null,
       "village_no_woods": false,
       "airfield": false,
-      "water": true
+      "partial_water": true
     },
     "53.33": {
       "col": 53,
@@ -42136,7 +42281,9 @@
       "hexsides": {
         "SW": "canal",
         "NW": "canal",
-        "S": "canal"
+        "S": "bridge+railroad+canal",
+        "N": "railroad",
+        "NE": "road"
       },
       "city_level": "Village",
       "village_no_woods": true,
@@ -42162,8 +42309,10 @@
         "53.03"
       ],
       "hexsides": {
-        "SW": "canal",
-        "NW": "canal"
+        "SW": "bridge+canal",
+        "NW": "bridge+railroad+canal",
+        "S": "railroad",
+        "N": "railroad"
       },
       "city_level": "Village",
       "village_no_woods": true,
@@ -42190,9 +42339,11 @@
       ],
       "hexsides": {
         "SW": "canal",
-        "NW": "canal",
+        "NW": "bridge+railroad+road+canal",
+        "S": "railroad",
         "N": "canal",
-        "NE": "canal"
+        "NE": "canal",
+        "SE": "road"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -42264,7 +42415,10 @@
         "53.06",
         "53.07"
       ],
-      "hexsides": {},
+      "hexsides": {
+        "NW": "road",
+        "NE": "road"
+      },
       "city_level": null,
       "village_no_woods": false,
       "airfield": false
@@ -42545,7 +42699,7 @@
       "hexsides": {
         "NW": "bridge+canal",
         "N": "canal",
-        "SE": "canal"
+        "SE": "bridge+canal"
       },
       "city_level": "City",
       "village_no_woods": false,
@@ -43050,7 +43204,10 @@
         "54.01",
         "54.02"
       ],
-      "hexsides": {},
+      "hexsides": {
+        "SW": "road",
+        "SE": "road"
+      },
       "city_level": "Village",
       "village_no_woods": true,
       "airfield": false
@@ -43074,8 +43231,10 @@
         "54.03"
       ],
       "hexsides": {
-        "N": "canal",
-        "NE": "canal"
+        "NW": "road",
+        "N": "bridge+road+canal",
+        "NE": "canal",
+        "SE": "road"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -43101,7 +43260,9 @@
       ],
       "hexsides": {
         "SW": "canal",
-        "S": "canal"
+        "S": "bridge+road+canal",
+        "N": "road",
+        "SE": "road"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -43125,7 +43286,10 @@
         "54.04",
         "54.05"
       ],
-      "hexsides": {},
+      "hexsides": {
+        "S": "road",
+        "N": "road"
+      },
       "city_level": null,
       "village_no_woods": false,
       "airfield": false
@@ -43148,7 +43312,10 @@
         "54.05",
         "54.06"
       ],
-      "hexsides": {},
+      "hexsides": {
+        "S": "road",
+        "N": "road"
+      },
       "city_level": null,
       "village_no_woods": false,
       "airfield": false
@@ -43171,7 +43338,12 @@
         "54.06",
         "54.07"
       ],
-      "hexsides": {},
+      "hexsides": {
+        "SW": "road",
+        "S": "road",
+        "N": "road",
+        "NE": "road"
+      },
       "city_level": null,
       "village_no_woods": false,
       "airfield": false
@@ -43195,7 +43367,10 @@
         "54.07",
         "54.08"
       ],
-      "hexsides": {},
+      "hexsides": {
+        "S": "road",
+        "N": "road"
+      },
       "city_level": null,
       "village_no_woods": false,
       "airfield": false
@@ -43218,7 +43393,10 @@
         "54.08",
         "54.09"
       ],
-      "hexsides": {},
+      "hexsides": {
+        "S": "road",
+        "N": "road"
+      },
       "city_level": null,
       "village_no_woods": false,
       "airfield": false
@@ -43242,6 +43420,7 @@
         "54.10"
       ],
       "hexsides": {
+        "S": "road",
         "N": "road"
       },
       "city_level": null,
@@ -43433,7 +43612,7 @@
       ],
       "hexsides": {
         "SW": "bridge+canal",
-        "NW": "canal",
+        "NW": "bridge+canal",
         "N": "canal",
         "NE": "canal",
         "SE": "bridge+canal"
@@ -43923,7 +44102,12 @@
         "55.01",
         "55.02"
       ],
-      "hexsides": {},
+      "hexsides": {
+        "NW": "road",
+        "N": "road",
+        "NE": "road",
+        "SE": "road"
+      },
       "city_level": "City",
       "village_no_woods": false,
       "airfield": false
@@ -43947,6 +44131,8 @@
         "55.03"
       ],
       "hexsides": {
+        "NW": "road",
+        "S": "road",
         "N": "canal",
         "NE": "canal"
       },
@@ -43974,7 +44160,9 @@
       ],
       "hexsides": {
         "SW": "canal",
-        "S": "canal"
+        "NW": "road",
+        "S": "canal",
+        "SE": "road"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -44068,7 +44256,11 @@
         "55.07",
         "55.08"
       ],
-      "hexsides": {},
+      "hexsides": {
+        "SW": "road",
+        "N": "road",
+        "SE": "road"
+      },
       "city_level": "Village",
       "village_no_woods": true,
       "airfield": false
@@ -44091,7 +44283,10 @@
         "55.08",
         "55.09"
       ],
-      "hexsides": {},
+      "hexsides": {
+        "S": "road",
+        "N": "road"
+      },
       "city_level": null,
       "village_no_woods": false,
       "airfield": false
@@ -44114,7 +44309,10 @@
         "55.09",
         "55.10"
       ],
-      "hexsides": {},
+      "hexsides": {
+        "S": "road",
+        "N": "road"
+      },
       "city_level": null,
       "village_no_woods": false,
       "airfield": false
@@ -44139,6 +44337,7 @@
       ],
       "hexsides": {
         "NW": "road",
+        "S": "road",
         "NE": "road"
       },
       "city_level": null,
@@ -44771,8 +44970,7 @@
         "55.35"
       ],
       "hexsides": {
-        "NE": "major_river",
-        "SE": "major_river"
+        "NE": "major_river"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -44826,6 +45024,7 @@
         "56.01"
       ],
       "hexsides": {
+        "NW": "road",
         "SE": "canal"
       },
       "city_level": "Village",
@@ -44851,7 +45050,9 @@
         "56.02"
       ],
       "hexsides": {
-        "N": "canal"
+        "SW": "road",
+        "N": "canal",
+        "SE": "road"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -44878,7 +45079,9 @@
       ],
       "hexsides": {
         "SW": "canal",
+        "NW": "road",
         "S": "canal",
+        "NE": "road",
         "SE": "canal"
       },
       "city_level": "Village",
@@ -44973,7 +45176,11 @@
         "56.06",
         "56.07"
       ],
-      "hexsides": {},
+      "hexsides": {
+        "NW": "road",
+        "NE": "road",
+        "SE": "road"
+      },
       "city_level": "Village",
       "village_no_woods": true,
       "airfield": false
@@ -45522,11 +45729,12 @@
         "56.29"
       ],
       "hexsides": {
-        "NE": "river"
+        "NE": "major_river"
       },
       "city_level": null,
       "village_no_woods": false,
-      "airfield": false
+      "airfield": false,
+      "partial_water": true
     },
     "57.30": {
       "col": 57,
@@ -45661,10 +45869,9 @@
         "56.34"
       ],
       "hexsides": {
-        "NW": "major_river",
         "S": "major_river",
         "N": "major_river",
-        "SE": "river"
+        "SE": "major_river"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -45719,8 +45926,10 @@
         "57.02"
       ],
       "hexsides": {
+        "NW": "road",
         "S": "canal",
-        "SE": "canal"
+        "N": "road",
+        "SE": "bridge+road+canal"
       },
       "city_level": "Village",
       "village_no_woods": true,
@@ -45747,8 +45956,9 @@
       ],
       "hexsides": {
         "NW": "canal",
+        "S": "road",
         "N": "canal",
-        "NE": "canal"
+        "NE": "bridge+road+canal"
       },
       "city_level": "Village",
       "village_no_woods": true,
@@ -45773,7 +45983,9 @@
         "57.04"
       ],
       "hexsides": {
-        "S": "canal"
+        "SW": "road",
+        "S": "canal",
+        "SE": "road"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -45820,7 +46032,10 @@
         "57.05",
         "57.06"
       ],
-      "hexsides": {},
+      "hexsides": {
+        "N": "road",
+        "SE": "road"
+      },
       "city_level": null,
       "village_no_woods": false,
       "airfield": false
@@ -45844,7 +46059,10 @@
         "57.06",
         "57.07"
       ],
-      "hexsides": {},
+      "hexsides": {
+        "NW": "road",
+        "S": "road"
+      },
       "city_level": null,
       "village_no_woods": false,
       "airfield": false
@@ -45867,7 +46085,10 @@
         "57.07",
         "57.08"
       ],
-      "hexsides": {},
+      "hexsides": {
+        "SW": "road",
+        "NE": "road"
+      },
       "city_level": null,
       "village_no_woods": false,
       "airfield": false
@@ -46439,8 +46660,9 @@
         "58.01"
       ],
       "hexsides": {
-        "NW": "canal",
-        "N": "canal"
+        "NW": "bridge+road+canal",
+        "N": "canal",
+        "SE": "road"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -46494,8 +46716,11 @@
         "58.03"
       ],
       "hexsides": {
-        "SW": "canal",
-        "S": "canal"
+        "SW": "bridge+road+canal",
+        "NW": "road",
+        "S": "canal",
+        "N": "road",
+        "SE": "road"
       },
       "city_level": "Village",
       "village_no_woods": true,
@@ -46520,7 +46745,10 @@
         "58.03",
         "58.04"
       ],
-      "hexsides": {},
+      "hexsides": {
+        "S": "road",
+        "N": "road"
+      },
       "city_level": null,
       "village_no_woods": false,
       "airfield": false
@@ -46543,7 +46771,10 @@
         "58.04",
         "58.05"
       ],
-      "hexsides": {},
+      "hexsides": {
+        "NW": "road",
+        "S": "road"
+      },
       "city_level": null,
       "village_no_woods": false,
       "airfield": false
@@ -46612,7 +46843,10 @@
         "58.07",
         "58.08"
       ],
-      "hexsides": {},
+      "hexsides": {
+        "SW": "road",
+        "NE": "road"
+      },
       "city_level": null,
       "village_no_woods": false,
       "airfield": false
@@ -47020,7 +47254,8 @@
       ],
       "hexsides": {
         "NW": "canal",
-        "N": "canal"
+        "S": "road",
+        "N": "bridge+road+canal"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -47047,7 +47282,9 @@
       ],
       "hexsides": {
         "SW": "canal",
-        "S": "canal",
+        "NW": "road",
+        "S": "bridge+road+canal",
+        "NE": "road",
         "SE": "canal"
       },
       "city_level": "Village",
@@ -47191,6 +47428,7 @@
         "59.09"
       ],
       "hexsides": {
+        "SW": "road",
         "NE": "major_river",
         "SE": "major_river"
       },
@@ -47389,9 +47627,9 @@
         "SW": "major_river",
         "NW": "major_river",
         "S": "major_river",
-        "N": "river",
+        "N": "major_river",
         "NE": "major_river",
-        "SE": "river"
+        "SE": "major_river"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -47419,7 +47657,7 @@
       "hexsides": {
         "SW": "major_river",
         "NW": "major_river",
-        "S": "river",
+        "S": "major_river",
         "N": "major_river",
         "NE": "major_river",
         "SE": "major_river"
@@ -47510,7 +47748,8 @@
       "hexsides": {
         "SW": "major_river",
         "NW": "major_river",
-        "S": "major_river"
+        "S": "major_river",
+        "SE": "major_river"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -47560,7 +47799,7 @@
       ],
       "hexsides": {
         "NW": "canal",
-        "N": "canal",
+        "N": "bridge+canal",
         "NE": "canal"
       },
       "city_level": null,
@@ -47587,7 +47826,8 @@
         "60.03"
       ],
       "hexsides": {
-        "S": "canal"
+        "SW": "road",
+        "S": "bridge+canal"
       },
       "city_level": "City",
       "village_no_woods": false,
@@ -47679,9 +47919,10 @@
       "row": 7,
       "cx": 6588.1,
       "cy": 3573.6,
-      "terrain": "Water",
+      "terrain": "Dunes",
       "terrains": [
-        "Water"
+        "Dunes",
+        "Open"
       ],
       "on_map": true,
       "nb": [
@@ -47700,7 +47941,7 @@
       "city_level": null,
       "village_no_woods": false,
       "airfield": false,
-      "water": true
+      "partial_water": true
     },
     "61.08": {
       "col": 61,
@@ -47783,11 +48024,11 @@
         "60.10"
       ],
       "hexsides": {
+        "SW": "major_river",
         "NW": "major_river",
+        "S": "major_river",
         "N": "major_river",
         "NE": "major_river",
-        "SW": "major_river",
-        "S": "major_river",
         "SE": "major_river"
       },
       "city_level": null,
@@ -47817,7 +48058,9 @@
         "SW": "major_river",
         "NW": "major_river",
         "S": "major_river",
-        "N": "major_river"
+        "N": "major_river",
+        "NE": "major_river",
+        "SE": "major_river"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -47846,6 +48089,7 @@
         "SW": "major_river",
         "NW": "major_river",
         "S": "major_river",
+        "N": "major_river",
         "SE": "major_river"
       },
       "city_level": null,
@@ -47873,7 +48117,9 @@
       ],
       "hexsides": {
         "SW": "major_river",
-        "NW": "major_river"
+        "NW": "major_river",
+        "S": "major_river",
+        "N": "major_river"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -47900,7 +48146,9 @@
       ],
       "hexsides": {
         "SW": "major_river",
-        "NW": "major_river"
+        "NW": "major_river",
+        "S": "major_river",
+        "N": "major_river"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -47927,7 +48175,9 @@
       ],
       "hexsides": {
         "SW": "major_river",
-        "NW": "river"
+        "NW": "major_river",
+        "S": "major_river",
+        "N": "major_river"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -47954,7 +48204,9 @@
       ],
       "hexsides": {
         "SW": "major_river",
-        "NW": "major_river"
+        "NW": "major_river",
+        "S": "major_river",
+        "N": "major_river"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -47981,7 +48233,9 @@
       ],
       "hexsides": {
         "SW": "major_river",
-        "NW": "major_river"
+        "NW": "major_river",
+        "S": "major_river",
+        "N": "major_river"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -48009,6 +48263,7 @@
       "hexsides": {
         "SW": "major_river",
         "NW": "major_river",
+        "S": "major_river",
         "N": "major_river"
       },
       "city_level": null,
@@ -48036,6 +48291,7 @@
       ],
       "hexsides": {
         "SW": "major_river",
+        "NW": "major_river",
         "S": "major_river"
       },
       "city_level": null,
@@ -48109,7 +48365,9 @@
         "43.00",
         "43.01"
       ],
-      "hexsides": {},
+      "hexsides": {
+        "NW": "road"
+      },
       "city_level": null,
       "village_no_woods": false,
       "airfield": false,
@@ -48184,7 +48442,7 @@
       ],
       "hexsides": {
         "NW": "canal",
-        "N": "canal",
+        "N": "bridge+canal",
         "NE": "canal"
       },
       "city_level": "Village",
@@ -48212,7 +48470,7 @@
       ],
       "hexsides": {
         "NW": "canal",
-        "N": "canal"
+        "N": "bridge+canal"
       },
       "city_level": "City",
       "village_no_woods": false,
@@ -48237,7 +48495,7 @@
         "53.01"
       ],
       "hexsides": {
-        "N": "canal",
+        "N": "bridge+railroad+canal",
         "NE": "canal"
       },
       "city_level": null,
@@ -48311,7 +48569,10 @@
         "59.00",
         "59.01"
       ],
-      "hexsides": {},
+      "hexsides": {
+        "NW": "road",
+        "N": "road"
+      },
       "city_level": null,
       "village_no_woods": false,
       "airfield": false,
@@ -48434,7 +48695,8 @@
         "27.03"
       ],
       "hexsides": {
-        "NW": "river"
+        "NW": "river",
+        "N": "road"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -48462,7 +48724,7 @@
       "hexsides": {
         "NW": "canal",
         "N": "canal",
-        "NE": "canal"
+        "NE": "bridge+railroad+canal"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -48488,7 +48750,7 @@
       ],
       "hexsides": {
         "NW": "canal",
-        "N": "canal",
+        "N": "road_highway+canal",
         "NE": "canal"
       },
       "city_level": null,
@@ -48587,7 +48849,9 @@
         "39.02",
         "39.03"
       ],
-      "hexsides": {},
+      "hexsides": {
+        "NE": "road"
+      },
       "city_level": null,
       "village_no_woods": false,
       "airfield": false
@@ -48611,7 +48875,9 @@
         "40.02"
       ],
       "hexsides": {
-        "S": "canal"
+        "S": "canal",
+        "N": "road",
+        "SE": "road"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -48751,6 +49017,7 @@
         "26.03"
       ],
       "hexsides": {
+        "N": "road",
         "NE": "river",
         "SE": "river"
       },
@@ -48779,7 +49046,9 @@
       "hexsides": {
         "SW": "river",
         "NW": "river",
-        "N": "river"
+        "S": "road",
+        "N": "river",
+        "NE": "road"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -48829,7 +49098,9 @@
         "29.04"
       ],
       "hexsides": {
-        "S": "canal"
+        "NW": "road",
+        "S": "canal",
+        "N": "road"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -48854,7 +49125,8 @@
         "30.03"
       ],
       "hexsides": {
-        "SW": "canal",
+        "SW": "bridge+railroad+canal",
+        "N": "railroad",
         "SE": "canal"
       },
       "city_level": null,
@@ -48880,7 +49152,9 @@
         "31.04"
       ],
       "hexsides": {
-        "S": "canal"
+        "NW": "road",
+        "S": "road_highway+canal",
+        "N": "road_highway"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -49108,7 +49382,11 @@
         "40.02",
         "40.03"
       ],
-      "hexsides": {},
+      "hexsides": {
+        "SW": "road",
+        "S": "road",
+        "NE": "road"
+      },
       "city_level": null,
       "village_no_woods": false,
       "airfield": false
@@ -49186,7 +49464,7 @@
         "61.02"
       ],
       "hexsides": {
-        "N": "canal"
+        "N": "bridge+canal"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -49214,7 +49492,7 @@
       ],
       "hexsides": {
         "SW": "canal",
-        "S": "canal"
+        "S": "bridge+canal"
       },
       "city_level": "City",
       "village_no_woods": false,
@@ -49357,7 +49635,7 @@
         "SW": "major_river",
         "NW": "major_river",
         "S": "major_river",
-        "N": "river"
+        "N": "major_river"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -49385,7 +49663,7 @@
       "hexsides": {
         "SW": "major_river",
         "NW": "major_river",
-        "S": "river",
+        "S": "major_river",
         "N": "major_river"
       },
       "city_level": null,
@@ -49442,7 +49720,9 @@
       ],
       "hexsides": {
         "SW": "major_river",
-        "S": "major_river"
+        "NW": "major_river",
+        "S": "major_river",
+        "N": "major_river"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -49468,7 +49748,9 @@
         "61.12"
       ],
       "hexsides": {
-        "NW": "major_river"
+        "SW": "major_river",
+        "NW": "major_river",
+        "S": "major_river"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -49494,7 +49776,7 @@
         "57.30"
       ],
       "hexsides": {
-        "SW": "river",
+        "SW": "major_river",
         "NW": "major_river",
         "S": "major_river",
         "N": "major_river"
@@ -49526,7 +49808,7 @@
         "SW": "major_river",
         "NW": "major_river",
         "S": "major_river",
-        "N": "river",
+        "N": "major_river",
         "NE": "major_river"
       },
       "city_level": null,
@@ -49553,7 +49835,7 @@
         "61.31"
       ],
       "hexsides": {
-        "NW": "river",
+        "NW": "major_river",
         "N": "major_river"
       },
       "city_level": null,
@@ -49582,10 +49864,10 @@
       "hexsides": {
         "SW": "major_river",
         "NW": "major_river",
-        "S": "river",
+        "S": "major_river",
         "N": "major_river",
-        "NE": "river",
-        "SE": "river"
+        "NE": "major_river",
+        "SE": "major_river"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -49612,7 +49894,7 @@
       ],
       "hexsides": {
         "SW": "major_river",
-        "NW": "river",
+        "NW": "major_river",
         "N": "major_river",
         "NE": "major_river",
         "SE": "major_river"
@@ -49642,9 +49924,9 @@
       ],
       "hexsides": {
         "SW": "major_river",
-        "NW": "river",
+        "NW": "major_river",
         "S": "major_river",
-        "N": "river",
+        "N": "major_river",
         "NE": "major_river",
         "SE": "major_river"
       },
@@ -49676,7 +49958,7 @@
         "NW": "major_river",
         "N": "major_river",
         "NE": "major_river",
-        "SE": "river"
+        "SE": "major_river"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -49705,7 +49987,7 @@
         "SW": "major_river",
         "NW": "major_river",
         "S": "major_river",
-        "N": "river"
+        "N": "major_river"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -49762,12 +50044,12 @@
         "58.32"
       ],
       "hexsides": {
-        "SW": "river",
+        "SW": "major_river",
         "NW": "major_river",
         "S": "major_river",
         "N": "major_river",
-        "NE": "river",
-        "SE": "river"
+        "NE": "major_river",
+        "SE": "major_river"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -49793,12 +50075,12 @@
         "59.33"
       ],
       "hexsides": {
-        "SW": "river",
+        "SW": "major_river",
         "NW": "major_river",
-        "S": "river",
+        "S": "major_river",
         "N": "major_river",
-        "NE": "river",
-        "SE": "river"
+        "NE": "major_river",
+        "SE": "major_river"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -49825,10 +50107,10 @@
       ],
       "hexsides": {
         "SW": "major_river",
-        "NW": "river",
+        "NW": "major_river",
         "S": "major_river",
         "N": "major_river",
-        "NE": "river",
+        "NE": "major_river",
         "SE": "major_river"
       },
       "city_level": null,
@@ -49855,9 +50137,9 @@
         "61.33"
       ],
       "hexsides": {
-        "SW": "river",
-        "NW": "river",
-        "S": "river"
+        "SW": "major_river",
+        "NW": "major_river",
+        "S": "major_river"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -49884,7 +50166,7 @@
       ],
       "hexsides": {
         "SW": "major_river",
-        "NW": "river",
+        "NW": "major_river",
         "S": "major_river",
         "SE": "major_river"
       },
@@ -49943,7 +50225,8 @@
       ],
       "hexsides": {
         "SW": "major_river",
-        "S": "major_river"
+        "S": "major_river",
+        "SE": "major_river"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -49969,9 +50252,10 @@
         "60.33"
       ],
       "hexsides": {
-        "SW": "river",
+        "SW": "major_river",
+        "NW": "major_river",
         "S": "major_river",
-        "SE": "river"
+        "SE": "major_river"
       },
       "city_level": null,
       "village_no_woods": false,

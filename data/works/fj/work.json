@@ -5,7 +5,16 @@
   "series": "SCS",
   "year": 1940,
   "designer": "Alan R. Wambold",
-  "publisher": "Multi-Man Publishing",
+  "publisher": "The Gamers, Inc.",
+  "rulesEdition": {
+    "game": "5-08",
+    "year": 2001,
+    "rulebook": "Fallschirmjager.pdf",
+    "rules_sha256": "6e292751d3f210d693b3e795956e9d68e3a491014e5312867b959bbb155f67f5",
+    "errata": "fjerrata.pdf",
+    "playerAid": "FJ_PlayerAid.pdf",
+    "module": "SCS-FJ_v1_35"
+  },
   "modules": {
     "profile": "res://scripts/works/fj/profile.gd",
     "tables": "res://scripts/works/fj/tables.gd",
