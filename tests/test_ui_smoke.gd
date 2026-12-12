@@ -153,10 +153,13 @@ func _run() -> void:
 		app._on_panel_unit(gun)
 		check("picking a gun does not fire", int(app.state.barrage.counts.get(target, 0)), shots_before)
 		check("picking a gun arms the shot", app.barrage_picked.has(gun), true)
+		check("picking a gun focuses its stack", app.board.choice_focus_hex,
+			str(app.state.unit_state.get(gun, {}).get("hex", "")))
 		check("fire button enabled after pick", _fire_button(app.panel).disabled, false)
 		app._resolve_barrage()
 		check("fire button resolves the barrage",
 			int(app.state.barrage.counts.get(target, 0)) > shots_before, true)
+		check("barrage fire clears the stack focus", app.board.choice_focus_hex, "")
 		check("fired gun dims in the barrage phase", app.board.done_units.has(gun), true)
 		# 1.6e：这一格本阶段已结算过，再点不该重新进入炮击目标模式。
 		app._select_barrage_target(target)

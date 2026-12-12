@@ -137,6 +137,19 @@ func _run() -> void:
 	check("assign starts with every attacker", app._assign_ids.size(), attackers.size())
 	check("assign hides the stack panel", app.panel.visible, false)
 	check("assign shows the preview card", app.preview_card.visible, true)
+	check("assign starts without a stack focus", app.board.choice_focus_hex, "")
+	app._choice_focus(str(attackers[0]))
+	check("assign maps a picked unit to its stack",
+		app.board.choice_focus_hex, str(st.unit_state[str(attackers[0])]["hex"]))
+	# 六处堆叠的指派窗必须仍把确认键留在 414 高的屏内；旧 44px 算子格会顶出屏底。
+	app._clear_list()
+	for i in 6:
+		app._assign_group_row("ABCDEF"[i], [attackers[0]])
+	app.choice_card.reset_size()
+	check("six-stack assign window stays compact", app.choice_card.size.y <= 340.0, true)
+	check("six-stack assign keeps its confirm inside the 414px screen",
+		app.choice_card.position.y + app.choice_card.size.y <= 414.0, true)
+	app._refresh_assign()
 	# S11：点开目标格就等于宣布攻击，此后只能减单位，不能整单撤掉。
 	check("S11: a declared attack has no cancel button", app.choice_alt.visible, false)
 	app._choice_secondary()
@@ -146,6 +159,8 @@ func _run() -> void:
 		var base_atk := float(st.preview_combat(target, app._assign_ids).get("attack", 0.0))
 		app._assign_toggle(str(attackers[0]))
 		check("unchecking drops one attacker", app._assign_ids.size(), attackers.size() - 1)
+		check("assign focus follows the picked unit's stack",
+			app.board.choice_focus_hex, str(st.unit_state[str(attackers[0])]["hex"]))
 		var light_atk := float(st.preview_combat(target, app._assign_ids).get("attack", 0.0))
 		check("preview follows the lighter force", light_atk <= base_atk, true)
 		check("preview stays on the target", app._preview_hex, target)
@@ -153,6 +168,7 @@ func _run() -> void:
 		check("rechecking restores the force", app._assign_ids.size(), attackers.size())
 	app._cancel_assign()
 	check("cancel closes the assign window", app.choice_card.visible, false)
+	check("cancel clears the stack focus", app.board.choice_focus_hex, "")
 	app.selected_stacks.clear()
 	app.selected_hex = str(st.unit_state[attackers[0]]["hex"])
 	app.selected_units = attackers.duplicate()
@@ -208,6 +224,8 @@ func _run() -> void:
 		app.choice_card.visible = true
 		app._refresh_retreat()
 		check("retreat focus keeps one unit", app._csel.size(), 1)
+		check("retreat focuses the selected stack",
+			app.board.choice_focus_hex, str(st.unit_state[two[0]]["hex"]))
 		var own: Array = st.retreat_destinations([two[0]], target, 1)
 		check("retreat ring is the focused unit's own set",
 			app.board.choice_hexes.size(), own.size())
@@ -218,6 +236,8 @@ func _run() -> void:
 			check("the next unassigned unit becomes focus", app._csel.size(), 1)
 			check("the next focus is not the assigned unit",
 				str(app._csel[0]) != two[0], true)
+			check("retreat focus follows the next stack",
+				app.board.choice_focus_hex, str(st.unit_state[str(app._csel[0])]["hex"]))
 			if not app._retreat_missing().is_empty():
 				check("retreat confirm is disabled until every unit is picked",
 					app.choice_ok.disabled, true)
@@ -265,10 +285,14 @@ func _run() -> void:
 		check("advance range contains the target hex", app.board.advance_hexes.has(adv_target), true)
 		check("advance range does not ring the attacker origin",
 			app.board.advance_hexes.has(str(st.unit_state[adv_uid]["hex"])), false)
+		check("advance focuses the selected unit's stack",
+			app.board.choice_focus_hex, str(st.unit_state[adv_uid]["hex"]))
 		app._cd = d
 		app._cadv = []
 		app._cpaths = {}
 		app._cadv_focus = ""
+		app._refresh_advance_range()
+		check("advance clears focus with no picked unit", app.board.choice_focus_hex, "")
 
 	# 8.0a 并列最强：第一点由玩家点哪支算哪支，程序不再代挑。
 	var by_atk := {}
@@ -291,6 +315,8 @@ func _run() -> void:
 		app._assign_loss(str(pair[1]))
 		check("a tied strongest unit may take the first hit",
 			int(app._closs["atk"].get(str(pair[1]), 0)), 1)
+		check("loss focus follows the picked unit's stack",
+			app.board.choice_focus_hex, str(st.unit_state[str(pair[1])]["hex"]))
 		# 8.0c：两点损失只派一点时不能确认，禁止 apply 阶段自动补派。
 		app._cd = {"ok": true, "target": target, "atk_loss": 2, "atk_retreat": 0,
 			"def_loss": 0, "def_retreat": 0, "attacker_ids": pair, "defender_ids": []}

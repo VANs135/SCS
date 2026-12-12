@@ -25,6 +25,8 @@ const BARRAGE_AIR := "air_strike"
 # 06/08 两张战斗卡共用：中上、同宽，左边留给战果/撤退/推进窗。
 const COMBAT_CARD_W := 272.0
 const COMBAT_CARD_Y := 38.0
+## 战后选择窗的算子格统一压到 36px，六处堆叠也能把确认键留在屏内。
+const CHOICE_CELL := Vector2(36, 36)
 
 # 侧别 id 属于作品数据；这里只存“人类选了哪一边”，开局时按 profile 补齐。
 var player_side := ""
@@ -4785,6 +4787,11 @@ func _on_panel_unit(uid: String) -> void:
 			if guns.size() > _barrage_pick_cap():
 				barrage_picked.erase(guns[0])
 		_refresh()
+		if uid != BARRAGE_AIR and barrage_picked.has(uid):
+			_choice_focus(uid)
+		else:
+			var remain := barrage_picked.filter(func(pick): return pick != BARRAGE_AIR)
+			_choice_focus(str(remain[0]) if not remain.is_empty() else "")
 		return
 	# 入场区窗口：默认一个都不选；点一枚就只选这一枚，再点同一枚收回。
 	# 道路行军必须逐枚离开，不能在这里多选；移动阶段的普通堆叠才多选整堆走。
@@ -5555,6 +5562,7 @@ func _open_assign(hx: String, attackers: Array) -> void:
 	_assign_target = hx
 	_assign_all = attackers.duplicate()
 	_assign_ids = attackers.duplicate()
+	_choice_focus("")
 	_set_cstage("assign")
 	_peek_hex = ""
 	panel.visible = false
@@ -5580,6 +5588,19 @@ func _assign_toggle(uid: String) -> void:
 	else:
 		_assign_ids.append(uid)
 	_refresh_assign()
+	if choice_card.visible:
+		_choice_focus(uid)
+
+
+## 战后选择窗：把当前点到的单位所在堆叠圈出来；空 uid 或单位不在图上就清掉。
+func _choice_focus(uid: String) -> void:
+	if board == null:
+		return
+	var hx := ""
+	if state != null and uid != "":
+		hx = str((state.unit_state.get(uid, {}) as Dictionary).get("hex", ""))
+	board.choice_focus_hex = hx
+	board.queue_redraw()
 
 
 func _refresh_assign() -> void:
@@ -5616,15 +5637,15 @@ func _refresh_assign() -> void:
 
 func _assign_group_row(letter: String, uids: Array) -> void:
 	var row_box := PanelContainer.new()
-	var rs := _style(Color(0.09, 0.11, 0.14, 0.95), Color(0.20, 0.26, 0.33, 1.0), 5)
-	rs.content_margin_left = 4
-	rs.content_margin_right = 4
-	rs.content_margin_top = 2
-	rs.content_margin_bottom = 2
+	var rs := _style(Color(0.09, 0.11, 0.14, 0.95), Color(0.20, 0.26, 0.33, 1.0), 4)
+	rs.content_margin_left = 3
+	rs.content_margin_right = 3
+	rs.content_margin_top = 1
+	rs.content_margin_bottom = 1
 	row_box.add_theme_stylebox_override("panel", rs)
 	choice_list.add_child(row_box)
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 5)
+	row.add_theme_constant_override("separation", 3)
 	row_box.add_child(row)
 	var bar := ColorRect.new()
 	bar.color = Color(0.878, 0.698, 0.353)
@@ -5632,7 +5653,7 @@ func _assign_group_row(letter: String, uids: Array) -> void:
 	row.add_child(bar)
 	var tag := VBoxContainer.new()
 	tag.add_theme_constant_override("separation", 0)
-	tag.custom_minimum_size = Vector2(20, 0)
+	tag.custom_minimum_size = Vector2(18, 0)
 	row.add_child(tag)
 	tag.add_child(_label(letter, 9, Color(0.62, 0.66, 0.72)))
 	var picked := 0
@@ -5652,7 +5673,7 @@ func _assign_group_row(letter: String, uids: Array) -> void:
 func _assign_cell(uid: String) -> Control:
 	var on := _assign_ids.has(uid)
 	var b := PanelContainer.new()
-	b.custom_minimum_size = Vector2(44, 44)
+	b.custom_minimum_size = CHOICE_CELL
 	var bs := _style(Color(0.04, 0.06, 0.08, 0.98),
 		Color(0.95, 0.72, 0.36) if on else Color(0.145, 0.20, 0.26), 3)
 	bs.content_margin_left = 1
@@ -5701,6 +5722,7 @@ func _commit_assign() -> void:
 	if preview_card != null:
 		preview_card.visible = false
 	choice_card.visible = false
+	_choice_focus("")
 	# 掷骰即出结果：战果卡先单独摆出来，玩家点它（或点盘面）才进损失/撤退/推进。
 	_end_mode()
 	_select_hex(target, false)
@@ -5744,6 +5766,7 @@ func _cancel_assign() -> void:
 	if preview_card != null:
 		preview_card.visible = false
 	choice_card.visible = false
+	_choice_focus("")
 	board.choice_hexes.clear()
 	board.queue_redraw()
 	_refresh()
@@ -5984,6 +6007,7 @@ func _open_overrun_pick(hx: String, cands: Array) -> void:
 	_hide_result_card()
 	_peek_hex = ""
 	panel.visible = false
+	_choice_focus("")
 	_set_cstage("overrun_pick")
 	_frame_choice_target(hx)
 	board.choice_hexes = [hx]
@@ -6018,7 +6042,7 @@ func _orp_cell(uid: String) -> VBoxContainer:
 	v.add_theme_constant_override("separation", 1)
 	var on := _orp_pick == uid
 	var b := PanelContainer.new()
-	b.custom_minimum_size = Vector2(44, 44)
+	b.custom_minimum_size = CHOICE_CELL
 	var bs := _style(Color(0.04, 0.06, 0.08, 0.98),
 		Color(0.95, 0.72, 0.36) if on else Color(0.145, 0.20, 0.26), 3)
 	bs.content_margin_left = 1
@@ -6032,7 +6056,8 @@ func _orp_cell(uid: String) -> VBoxContainer:
 	b.gui_input.connect(func(e):
 		if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT and e.pressed:
 			_orp_pick = uid
-			_refresh_overrun_pick())
+			_refresh_overrun_pick()
+			_choice_focus(uid))
 	v.add_child(b)
 	var tex: Texture2D = panel._counter_texture(uid) if panel != null else null
 	if tex != null:
@@ -6719,16 +6744,16 @@ func _build_choice_card() -> void:
 	choice_card = PanelContainer.new()
 	choice_card.custom_minimum_size = Vector2(292, 0)
 	var cs := _style(Color(0.07, 0.08, 0.10, 0.97), Color(1.0, 0.82, 0.25, 0.55), 10)
-	cs.content_margin_left = 9
-	cs.content_margin_right = 9
-	cs.content_margin_top = 6
-	cs.content_margin_bottom = 7
+	cs.content_margin_left = 7
+	cs.content_margin_right = 7
+	cs.content_margin_top = 4
+	cs.content_margin_bottom = 5
 	choice_card.add_theme_stylebox_override("panel", cs)
 	choice_card.mouse_filter = Control.MOUSE_FILTER_STOP
 	choice_card.visible = false
 	add_child(choice_card)
 	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 2)
+	box.add_theme_constant_override("separation", 1)
 	choice_card.add_child(box)
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 5)
@@ -6747,24 +6772,24 @@ func _build_choice_card() -> void:
 	choice_sub = _label("", 8, Color(0.70, 0.74, 0.80))
 	box.add_child(choice_sub)
 	choice_list = VBoxContainer.new()
-	choice_list.add_theme_constant_override("separation", 2)
+	choice_list.add_theme_constant_override("separation", 1)
 	box.add_child(choice_list)
 	choice_note = _label("", 8, Color(0.74, 0.68, 0.52))
 	choice_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	choice_note.custom_minimum_size = Vector2(272, 0)
 	box.add_child(choice_note)
 	var footer := HBoxContainer.new()
-	footer.add_theme_constant_override("separation", 4)
+	footer.add_theme_constant_override("separation", 3)
 	box.add_child(footer)
 	choice_alt = Button.new()
 	choice_alt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	choice_alt.custom_minimum_size = Vector2(0, 22)
+	choice_alt.custom_minimum_size = Vector2(0, 21)
 	choice_alt.add_theme_font_size_override("font_size", 10)
 	choice_alt.pressed.connect(_choice_secondary)
 	footer.add_child(choice_alt)
 	choice_ok = Button.new()
 	choice_ok.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	choice_ok.custom_minimum_size = Vector2(0, 22)
+	choice_ok.custom_minimum_size = Vector2(0, 21)
 	choice_ok.add_theme_font_size_override("font_size", 10)
 	choice_ok.pressed.connect(_choice_primary)
 	footer.add_child(choice_ok)
@@ -6793,6 +6818,7 @@ func _start_choice(d: Dictionary) -> void:
 	_pending_choice = {}
 	_peek_hex = ""
 	panel.visible = false
+	_choice_focus("")
 	board.choice_hexes.clear()
 	board.advance_hexes.clear()
 	_cd = d
@@ -6843,6 +6869,7 @@ func _open_loss() -> void:
 		return
 	var need := base + conv
 	_set_cstage("loss")
+	_choice_focus("")
 	choice_card.visible = true
 	_place_choice_card()
 	choice_title.text = "指派%s损失" % ("守方" if _cprefix == "def" else "攻方")
@@ -6883,22 +6910,22 @@ func _fill_loss_groups() -> void:
 
 func _loss_group_row(letter: String, uids: Array) -> void:
 	var row_box := PanelContainer.new()
-	var rs := _style(Color(0.09, 0.11, 0.14, 0.95), Color(0.20, 0.26, 0.33, 1.0), 5)
-	rs.content_margin_left = 4
-	rs.content_margin_right = 4
-	rs.content_margin_top = 2
-	rs.content_margin_bottom = 2
+	var rs := _style(Color(0.09, 0.11, 0.14, 0.95), Color(0.20, 0.26, 0.33, 1.0), 4)
+	rs.content_margin_left = 3
+	rs.content_margin_right = 3
+	rs.content_margin_top = 1
+	rs.content_margin_bottom = 1
 	row_box.add_theme_stylebox_override("panel", rs)
 	choice_list.add_child(row_box)
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 5)
+	row.add_theme_constant_override("separation", 3)
 	row_box.add_child(row)
 	var bar := ColorRect.new()
 	bar.color = Color(0.878, 0.698, 0.353)
 	bar.custom_minimum_size = Vector2(2, 0)
 	row.add_child(bar)
 	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 2)
+	col.add_theme_constant_override("separation", 1)
 	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(col)
 	var head := HBoxContainer.new()
@@ -6926,9 +6953,9 @@ func _loss_group_row(letter: String, uids: Array) -> void:
 ## 算子底下的小方片是该单位已经承担的步数。
 func _loss_cell(uid: String) -> VBoxContainer:
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 1)
+	v.add_theme_constant_override("separation", 0)
 	var b := PanelContainer.new()
-	b.custom_minimum_size = Vector2(44, 44)
+	b.custom_minimum_size = CHOICE_CELL
 	var taken := int(_closs[_cprefix].get(uid, 0))
 	var bs := _style(Color(0.04, 0.06, 0.08, 0.98),
 		Color(0.95, 0.72, 0.36) if taken > 0 else Color(0.145, 0.20, 0.26), 3)
@@ -7008,6 +7035,7 @@ func _open_retreat_loss() -> void:
 	var ids: Array = _alive_ids(e.get("ids", []))
 	var need := mini(int(e.get("count", 0)), _retloss_capacity(ids))
 	_set_cstage("retloss")
+	_choice_focus("")
 	choice_card.visible = true
 	_place_choice_card()
 	choice_title.text = "指派撤退折损"
@@ -7041,22 +7069,22 @@ func _retloss_fill_groups(ids: Array) -> void:
 
 func _retloss_group_row(letter: String, uids: Array) -> void:
 	var row_box := PanelContainer.new()
-	var rs := _style(Color(0.09, 0.11, 0.14, 0.95), Color(0.20, 0.26, 0.33, 1.0), 5)
-	rs.content_margin_left = 4
-	rs.content_margin_right = 4
-	rs.content_margin_top = 2
-	rs.content_margin_bottom = 2
+	var rs := _style(Color(0.09, 0.11, 0.14, 0.95), Color(0.20, 0.26, 0.33, 1.0), 4)
+	rs.content_margin_left = 3
+	rs.content_margin_right = 3
+	rs.content_margin_top = 1
+	rs.content_margin_bottom = 1
 	row_box.add_theme_stylebox_override("panel", rs)
 	choice_list.add_child(row_box)
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 5)
+	row.add_theme_constant_override("separation", 3)
 	row_box.add_child(row)
 	var bar := ColorRect.new()
 	bar.color = Color(0.878, 0.698, 0.353)
 	bar.custom_minimum_size = Vector2(2, 0)
 	row.add_child(bar)
 	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 2)
+	col.add_theme_constant_override("separation", 1)
 	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(col)
 	var head := HBoxContainer.new()
@@ -7082,9 +7110,9 @@ func _retloss_group_row(letter: String, uids: Array) -> void:
 
 func _retloss_cell(uid: String) -> VBoxContainer:
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 1)
+	v.add_theme_constant_override("separation", 0)
 	var b := PanelContainer.new()
-	b.custom_minimum_size = Vector2(44, 44)
+	b.custom_minimum_size = CHOICE_CELL
 	var taken := int(_retloss_pick.get(uid, 0))
 	var bs := _style(Color(0.04, 0.06, 0.08, 0.98),
 		Color(0.95, 0.72, 0.36) if taken > 0 else Color(0.145, 0.20, 0.26), 3)
@@ -7147,6 +7175,8 @@ func _retloss_add(uid: String) -> void:
 		return
 	_retloss_pick[uid] = int(_retloss_pick.get(uid, 0)) + 1
 	_open_retreat_loss()
+	if choice_card.visible:
+		_choice_focus(uid)
 
 
 func _update_retloss_count(need: int) -> void:
@@ -7222,6 +7252,8 @@ func _assign_loss(uid: String) -> void:
 		return
 	taken[uid] = int(taken.get(uid, 0)) + 1
 	_open_loss()
+	if choice_card.visible:
+		_choice_focus(uid)
 
 
 func _choice_secondary() -> void:
@@ -7355,6 +7387,7 @@ func _open_overstack_next() -> void:
 	_hide_result_card()
 	_peek_hex = ""
 	panel.visible = false
+	_choice_focus("")
 	_set_cstage("overstack")
 	_frame_choice_target(str(e["hex"]))
 	board.choice_hexes = [str(e["hex"])]
@@ -7391,7 +7424,7 @@ func _oss_cell(uid: String) -> VBoxContainer:
 	v.add_theme_constant_override("separation", 1)
 	var on := _oss_pick.has(uid)
 	var b := PanelContainer.new()
-	b.custom_minimum_size = Vector2(44, 44)
+	b.custom_minimum_size = CHOICE_CELL
 	var bs := _style(Color(0.04, 0.06, 0.08, 0.98),
 		Color(0.82, 0.36, 0.30) if on else Color(0.145, 0.20, 0.26), 3)
 	bs.content_margin_left = 1
@@ -7433,6 +7466,7 @@ func _pick_overstack(uid: String) -> void:
 	elif _oss_pick.size() < excess:
 		_oss_pick.append(uid)
 	_refresh_overstack()
+	_choice_focus(uid)
 
 
 func _commit_overstack() -> void:
@@ -7486,6 +7520,7 @@ func _open_step_loss_choice() -> void:
 	_hide_result_card()
 	_peek_hex = ""
 	panel.visible = false
+	_choice_focus("")
 	_set_cstage("steploss")
 	var hx := str(_sl_choice.get("hx", ""))
 	_frame_choice_target(hx)
@@ -7520,7 +7555,7 @@ func _sl_cell(uid: String) -> VBoxContainer:
 	v.add_theme_constant_override("separation", 1)
 	var on := _sl_pick == uid
 	var b := PanelContainer.new()
-	b.custom_minimum_size = Vector2(44, 44)
+	b.custom_minimum_size = CHOICE_CELL
 	var bs := _style(Color(0.04, 0.06, 0.08, 0.98),
 		Color(0.82, 0.36, 0.30) if on else Color(0.145, 0.20, 0.26), 3)
 	bs.content_margin_left = 1
@@ -7556,6 +7591,7 @@ func _sl_cell(uid: String) -> VBoxContainer:
 func _pick_steploss(uid: String) -> void:
 	_sl_pick = uid
 	_refresh_steploss()
+	_choice_focus(uid)
 
 
 func _commit_steploss(uid: String) -> void:
@@ -7600,6 +7636,7 @@ func _open_retreat(steps: int) -> void:
 	_set_cstage("retreat")
 	# 撤退阶段只画青环；不要留下上一场战斗的推进蓝圈。
 	board.advance_hexes.clear()
+	_choice_focus("")
 	board.queue_redraw()
 	_csteps = steps
 	_csel = []
@@ -7662,6 +7699,7 @@ func _refresh_retreat() -> void:
 	board.choice_hexes = _retreat_options(focus) if focus != "" else []
 	if not path.is_empty():
 		board.choice_hexes.append(path.back())
+	_choice_focus(focus)
 	board.queue_redraw()
 	_clear_list()
 	var order: Array = []
@@ -7693,22 +7731,22 @@ func _retreat_missing() -> Array:
 
 func _retreat_group_row(letter: String, uids: Array) -> void:
 	var row_box := PanelContainer.new()
-	var rs := _style(Color(0.09, 0.11, 0.14, 0.95), Color(0.20, 0.26, 0.33, 1.0), 5)
-	rs.content_margin_left = 4
-	rs.content_margin_right = 4
-	rs.content_margin_top = 2
-	rs.content_margin_bottom = 2
+	var rs := _style(Color(0.09, 0.11, 0.14, 0.95), Color(0.20, 0.26, 0.33, 1.0), 4)
+	rs.content_margin_left = 3
+	rs.content_margin_right = 3
+	rs.content_margin_top = 1
+	rs.content_margin_bottom = 1
 	row_box.add_theme_stylebox_override("panel", rs)
 	choice_list.add_child(row_box)
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 5)
+	row.add_theme_constant_override("separation", 3)
 	row_box.add_child(row)
 	var bar := ColorRect.new()
 	bar.color = Color(0.35, 0.72, 0.80)
 	bar.custom_minimum_size = Vector2(2, 0)
 	row.add_child(bar)
 	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 2)
+	col.add_theme_constant_override("separation", 1)
 	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(col)
 	var head := HBoxContainer.new()
@@ -7733,12 +7771,12 @@ func _retreat_group_row(letter: String, uids: Array) -> void:
 
 func _retreat_cell(uid: String) -> VBoxContainer:
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 1)
+	v.add_theme_constant_override("separation", 0)
 	var on := _csel.has(uid)
 	var path := _retreat_path(uid)
 	var dest := "" if path.is_empty() else str(path.back())
 	var b := PanelContainer.new()
-	b.custom_minimum_size = Vector2(44, 44)
+	b.custom_minimum_size = CHOICE_CELL
 	var line := Color(0.55, 0.82, 0.88) if on \
 		else (Color(0.42, 0.72, 0.52) if dest != "" else Color(0.145, 0.20, 0.26))
 	var bs := _style(Color(0.04, 0.06, 0.08, 0.98), line, 3)
@@ -7808,6 +7846,7 @@ func _open_advance() -> void:
 	_set_cstage("advance")
 	var target := str(_cd["target"])
 	board.advance_hexes = []
+	_choice_focus("")
 	choice_card.visible = true
 	_place_choice_card()
 	choice_title.text = "战后推进 · %s" % state.side_name(state.active_side)
@@ -7902,27 +7941,28 @@ func _refresh_advance_range() -> void:
 				out.append(nh)
 	board.advance_hexes = out
 	board.choice_hexes = path.duplicate()
+	_choice_focus(anchor)
 	board.queue_redraw()
 
 
 func _advance_group_row(letter: String, uids: Array) -> void:
 	var row_box := PanelContainer.new()
-	var rs := _style(Color(0.09, 0.11, 0.14, 0.95), Color(0.20, 0.26, 0.33, 1.0), 5)
-	rs.content_margin_left = 4
-	rs.content_margin_right = 4
-	rs.content_margin_top = 2
-	rs.content_margin_bottom = 2
+	var rs := _style(Color(0.09, 0.11, 0.14, 0.95), Color(0.20, 0.26, 0.33, 1.0), 4)
+	rs.content_margin_left = 3
+	rs.content_margin_right = 3
+	rs.content_margin_top = 1
+	rs.content_margin_bottom = 1
 	row_box.add_theme_stylebox_override("panel", rs)
 	choice_list.add_child(row_box)
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 5)
+	row.add_theme_constant_override("separation", 3)
 	row_box.add_child(row)
 	var bar := ColorRect.new()
 	bar.color = Color(0.42, 0.62, 0.92)
 	bar.custom_minimum_size = Vector2(2, 0)
 	row.add_child(bar)
 	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 2)
+	col.add_theme_constant_override("separation", 1)
 	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(col)
 	var head := HBoxContainer.new()
@@ -7947,10 +7987,10 @@ func _advance_group_row(letter: String, uids: Array) -> void:
 
 func _advance_cell(uid: String) -> VBoxContainer:
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 1)
+	v.add_theme_constant_override("separation", 0)
 	var on := _cadv.has(uid)
 	var b := PanelContainer.new()
-	b.custom_minimum_size = Vector2(44, 44)
+	b.custom_minimum_size = CHOICE_CELL
 	var bs := _style(Color(0.04, 0.06, 0.08, 0.98),
 		Color(0.42, 0.62, 0.92) if on else Color(0.145, 0.20, 0.26), 3)
 	bs.content_margin_left = 1
@@ -8095,6 +8135,7 @@ func _close_choice() -> void:
 	_orp_target = ""
 	_orp_ids = []
 	_orp_pick = ""
+	_choice_focus("")
 	board.choice_hexes.clear()
 	board.advance_hexes.clear()
 	board.queue_redraw()

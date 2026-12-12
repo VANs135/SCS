@@ -59,6 +59,8 @@ var exploit_hexes: Array = []
 ## 战后选择：撤退可选落点（青环）、可推进单位所在格（蓝环）。
 var choice_hexes: Array = []
 var advance_hexes: Array = []
+## 战后选择窗里当前点选/聚焦的那处堆叠：只在窗口未确认时亮一圈亮金环。
+var choice_focus_hex: String = ""
 ## 2.1d 滑翔机修正：散落格与它的六邻格（含散落格本身 = 不修正）。
 var dz_adjust_hexes: Array = []
 var dz_adjust_from: String = ""
@@ -236,6 +238,7 @@ func clear_selection_highlights() -> void:
 	exploit_hexes.clear()
 	choice_hexes.clear()
 	advance_hexes.clear()
+	choice_focus_hex = ""
 	dz_adjust_hexes.clear()
 	dz_adjust_from = ""
 	dz_choices.clear()
@@ -263,6 +266,7 @@ func clear_selection() -> void:
 	exploit_hexes.clear()
 	choice_hexes.clear()
 	advance_hexes.clear()
+	choice_focus_hex = ""
 	dz_adjust_hexes.clear()
 	dz_adjust_from = ""
 	dz_choices.clear()
@@ -1207,6 +1211,14 @@ func _draw() -> void:
 		var hs2 = state.hexes[selected_hex]
 		var cs2 := map_to_screen(Vector2(float(hs2["cx"]), float(hs2["cy"])))
 		draw_polyline(HexGrid.hex_polyline(cs2, r), selection_color, 2.4, true)
+
+	# 战后选择窗当前点到的堆叠：亮金双环，和“多堆叠参战”的普通琥珀环区分。
+	if choice_focus_hex != "" and state.hexes.has(choice_focus_hex):
+		var hf2 = state.hexes[choice_focus_hex]
+		var cf2 := map_to_screen(Vector2(float(hf2["cx"]), float(hf2["cy"])))
+		draw_colored_polygon(HexGrid.hex_corners(cf2, r * 0.96), Color(1.0, 0.93, 0.58, 0.10))
+		draw_polyline(HexGrid.hex_polyline(cf2, r * 1.03), Color(1.0, 0.93, 0.58, 1.0), 4.0, true)
+		draw_polyline(HexGrid.hex_polyline(cf2, r * 0.91), Color(1.0, 0.86, 0.42, 0.95), 1.8, true)
 
 	# 战斗阶段可打的敌格：填充 + 环都压在算子之上，带守军的格子也能一眼看出。
 	for hx in combat_hexes:
