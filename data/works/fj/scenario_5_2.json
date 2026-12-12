@@ -3,7 +3,9 @@
   "sourceScenarioId": "FJ-5.2",
   "workId": "fallschirmjaeger",
   "name": "Assault on Den Haag",
-  "nameZh": "Assault on Den Haag",
+  "nameZh": "突袭海牙",
+  "playable": true,
+  "localOnly": true,
   "firstTurn": 1,
   "lastTurn": 10,
   "weather": "clear",
@@ -64,7 +66,7 @@
       "stepLoss": false
     },
     {
-      "unitId": "C001",
+      "unitId": "C011",
       "side": "allied",
       "hex": "49.17",
       "stepLoss": false
@@ -184,7 +186,7 @@
       "stepLoss": false
     },
     {
-      "unitId": "C103",
+      "unitId": "C170",
       "side": "allied",
       "hex": "57.14",
       "stepLoss": false
@@ -244,7 +246,7 @@
       "stepLoss": false
     },
     {
-      "unitId": "C104",
+      "unitId": "C164",
       "side": "allied",
       "hex": "56.17",
       "stepLoss": false
@@ -298,13 +300,13 @@
       "stepLoss": false
     },
     {
-      "unitId": "C044",
+      "unitId": "C049",
       "side": "allied",
       "hex": "55.24",
       "stepLoss": false
     },
     {
-      "unitId": "C045",
+      "unitId": "C056",
       "side": "allied",
       "hex": "55.24",
       "stepLoss": false
@@ -361,6 +363,12 @@
       "unitId": "C059",
       "side": "allied",
       "hex": "56.32",
+      "stepLoss": false
+    },
+    {
+      "unitId": "C217",
+      "side": "allied",
+      "hex": "55.32",
       "stepLoss": false
     },
     {
@@ -439,6 +447,12 @@
       "entry_area": "D",
       "units": [
         {
+          "unitId": "C105"
+        },
+        {
+          "unitId": "C113"
+        },
+        {
           "unitId": "C134"
         },
         {
@@ -463,13 +477,13 @@
           "unitId": "C211"
         },
         {
-          "unitId": "C049"
+          "unitId": "C044"
         },
         {
-          "unitId": "C056"
+          "unitId": "C052"
         }
       ],
-      "formation": "荷兰与盟军增援",
+      "formation": "第 4 团及第 2 炮兵团",
       "areas": [
         "D"
       ],
@@ -485,7 +499,7 @@
           "unitId": "C069"
         }
       ],
-      "formation": "荷兰与盟军增援",
+      "formation": "自行车连",
       "areas": [
         "C"
       ]
@@ -501,18 +515,8 @@
           "unitId": "C222"
         }
       ],
-      "formation": "荷兰与盟军增援",
+      "formation": "北海舰艇",
       "hexes": [
-        "38.29",
-        "42.30",
-        "43.31",
-        "45.31",
-        "47.31",
-        "50.31",
-        "51.32",
-        "51.35",
-        "53.32",
-        "54.32",
         "57.35",
         "58.28",
         "59.26",
@@ -528,7 +532,70 @@
         "61.12",
         "61.16",
         "61.17",
-        "61.18"
+        "61.18",
+        "57.30",
+        "57.31",
+        "57.32",
+        "57.33",
+        "57.34",
+        "58.24",
+        "58.25",
+        "58.26",
+        "58.27",
+        "58.29",
+        "58.30",
+        "58.31",
+        "58.32",
+        "58.33",
+        "59.15",
+        "59.16",
+        "59.17",
+        "59.18",
+        "59.19",
+        "59.20",
+        "59.21",
+        "59.22",
+        "59.31",
+        "59.32",
+        "59.33",
+        "60.07",
+        "60.08",
+        "60.09",
+        "60.10",
+        "60.11",
+        "60.12",
+        "60.13",
+        "60.14",
+        "60.19",
+        "60.30",
+        "60.31",
+        "60.32",
+        "60.33",
+        "61.04",
+        "61.05",
+        "61.06",
+        "61.13",
+        "61.14",
+        "61.15",
+        "61.19",
+        "61.31",
+        "61.32",
+        "61.33",
+        "62.00",
+        "62.01",
+        "62.02",
+        "62.03",
+        "62.04",
+        "62.05",
+        "62.06",
+        "62.07",
+        "62.08",
+        "62.09",
+        "62.10",
+        "62.11",
+        "62.30",
+        "62.31",
+        "62.32"
       ]
     },
     {
@@ -537,22 +604,22 @@
       "entry_area": "D",
       "units": [
         {
-          "unitId": "C106"
+          "unitId": "C104"
         },
         {
-          "unitId": "C114"
+          "unitId": "C133"
+        },
+        {
+          "unitId": "C159"
+        },
+        {
+          "unitId": "C106"
         },
         {
           "unitId": "C135"
         },
         {
           "unitId": "C161"
-        },
-        {
-          "unitId": "C105"
-        },
-        {
-          "unitId": "C113"
         },
         {
           "unitId": "C193"
@@ -567,7 +634,7 @@
           "unitId": "C221"
         }
       ],
-      "formation": "荷兰与盟军增援",
+      "formation": "第 1、9 团及卡车",
       "areas": [
         "D"
       ],
@@ -583,12 +650,10 @@
           "unitId": "C188"
         }
       ],
-      "formation": "荷兰与盟军增援",
+      "formation": "第 3 轻骑兵团摩托车连",
       "areas": [
         "D"
-      ],
-      "optional": true,
-      "vpCost": 1
+      ]
     },
     {
       "turn": 6,
@@ -623,7 +688,7 @@
           "unitId": "C179"
         },
         {
-          "unitId": "C123"
+          "unitId": "C103"
         },
         {
           "unitId": "C147"
@@ -650,7 +715,7 @@
           "unitId": "C016"
         }
       ],
-      "formation": "荷兰与盟军增援",
+      "formation": "第 10、11、15、21 团",
       "areas": [
         "C"
       ],
@@ -663,13 +728,13 @@
       "entry_area": "D",
       "units": [
         {
+          "unitId": "C114"
+        },
+        {
           "unitId": "C142"
         },
         {
           "unitId": "C167"
-        },
-        {
-          "unitId": "C133"
         },
         {
           "unitId": "C197"
@@ -678,7 +743,7 @@
           "unitId": "C037"
         }
       ],
-      "formation": "荷兰与盟军增援",
+      "formation": "第 9 团及装甲车",
       "areas": [
         "D"
       ],
@@ -694,7 +759,7 @@
           "unitId": "C358"
         }
       ],
-      "formation": "荷兰与盟军增援",
+      "formation": "英国海军陆战连",
       "areas": [
         "E"
       ]
@@ -706,7 +771,7 @@
   "victory": {
     "text": "The German player wins if he captures and holds at the end of the game any two of the three airfields OR has captured the Queen and the Government. The Dutch player wins if the German player fails to meet either one of his conditions.",
     "levels": [],
-    "rule": "FJ 4.0：按 4.0a–4.0f 记双方 VP，德方总分减荷方总分后按本剧本阈值判胜。",
+    "rule": "FJ 5.2、4.0a、3.7：终局德控至少两座机场，或同时俘获女王与政府，德军获胜。否则荷军获胜。",
     "mode": "den_haag",
     "bridges": [],
     "locations": [
@@ -765,6 +830,8 @@
     "reinforcementCosts": [
       {
         "units": [
+          "C105",
+          "C113",
           "C134",
           "C141",
           "C160",
@@ -773,20 +840,20 @@
           "C196",
           "C018",
           "C211",
-          "C049",
-          "C056"
+          "C044",
+          "C052"
         ],
         "vp": 2,
         "name": "4 回合 D 区增援"
       },
       {
         "units": [
+          "C104",
+          "C133",
+          "C159",
           "C106",
-          "C114",
           "C135",
           "C161",
-          "C105",
-          "C113",
           "C193",
           "C191",
           "C220",
@@ -794,13 +861,6 @@
         ],
         "vp": 2,
         "name": "5 回合 D 区增援"
-      },
-      {
-        "units": [
-          "C188"
-        ],
-        "vp": 1,
-        "name": "6 回合 D 区增援"
       },
       {
         "units": [
@@ -813,7 +873,7 @@
           "C125",
           "C154",
           "C179",
-          "C123",
+          "C103",
           "C147",
           "C172",
           "C205",
@@ -828,16 +888,17 @@
       },
       {
         "units": [
+          "C114",
           "C142",
           "C167",
-          "C133",
           "C197",
           "C037"
         ],
         "vp": 1,
         "name": "6 回合 D 区增援"
       }
-    ]
+    ],
+    "briefing": "第 10 回合结束时，德军控制至少两座机场，或同时俘获女王和政府，即获胜。敌方防空射程内的机场不算控制。未撤离者视为被俘。荷军可在移动阶段从 59.17 或 56.32 撤离。"
   },
   "specialRules": [
     "Both players roll for Air Support normally,",
@@ -846,7 +907,7 @@
   ],
   "playingArea": {
     "col_min": 36,
-    "col_max": 61,
+    "col_max": 62,
     "row_min": 0,
     "row_max": 35
   },
@@ -858,18 +919,9 @@
     "rules_sha256": "1dce3ea9028466f5b6f7cbf7d8241affeeb286d4190a35c91bebfd82398c9149",
     "scenario_json": "FJ_Scenarios.json"
   },
-  "setupGaps": [
-    {
-      "hex": "55.32",
-      "reason": "missing 2-6 marine company (HvH); the coastal artillery belongs at 56.32"
-    },
-    {
-      "turn": 4,
-      "zone": "D",
-      "reason": "only 4 unused rifle counters of 4 Inf were available for the six printed units"
-    }
-  ],
+  "setupGaps": [],
   "airSupport": {
+    "briefing": "双方掷骰后减半，向上取整",
     "half": true
   }
 }

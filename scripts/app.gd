@@ -80,6 +80,10 @@ var air_plan_actions: HBoxContainer
 var air_plan_resolve: Button
 var air_plan_history: Button
 var air_plan_pass: Button
+var air_plan_review: Button
+var _air_cells := {}
+var _air_selected := ""
+var _air_list_page := ""
 var evacuate_button: Button
 var work_rule_menu: MenuButton
 var _work_rule_actions: Array = []
@@ -128,6 +132,7 @@ var toast_timer: Timer
 var show_zoc := false
 var show_vp := true
 var show_supply := false
+var _auto_supply := false
 
 var dialog: PanelContainer
 var dialog_title: Label
@@ -428,7 +433,7 @@ func _ready() -> void:
 	var map_path := ""
 	if state.profile != null:
 		map_path = state.profile.map_image
-	var map_tex := _load_texture(map_path, 4096) if map_path != "" else null
+	var map_tex := _load_texture(map_path) if map_path != "" else null
 	if map_tex == null:
 		_show_message("地图缺失", "该作品还没有地图，无法开局。")
 		return
@@ -639,6 +644,9 @@ func _build_top_bar() -> void:
 
 	var vp := _chip("★ 0", 40, Color(0.85, 0.64, 0.29), 26.0)
 	vp_label = vp["label"]
+	var vp_style: StyleBoxFlat = vp["panel"].get_theme_stylebox("panel")
+	vp_style.content_margin_left = 7
+	vp_style.content_margin_right = 7
 	h.add_child(vp["panel"])
 
 	phase_chip = PanelContainer.new()
@@ -654,6 +662,8 @@ func _build_top_bar() -> void:
 	ps.corner_radius_top_right = 7
 	ps.corner_radius_bottom_left = 7
 	ps.corner_radius_bottom_right = 7
+	ps.content_margin_left = 7
+	ps.content_margin_right = 7
 	phase_chip.add_theme_stylebox_override("panel", ps)
 	h.add_child(phase_chip)
 	phase_chip_label = _label("★ 移动阶段", 9, Color(0.96, 0.91, 0.82))
@@ -1010,6 +1020,15 @@ func _build_air_window() -> void:
 		_planned_air_controller().confirm_choice("")
 		_refresh())
 	air_plan_actions.add_child(air_plan_pass)
+	air_plan_review = Button.new()
+	air_plan_review.toggle_mode = true
+	air_plan_review.pressed.connect(_refresh)
+	air_plan_actions.add_child(air_plan_review)
+	for button in [air_plan_history, air_plan_resolve, air_plan_pass, air_plan_review, air_plan_mode]:
+		_choice_button(button, button == air_plan_resolve)
+		button.add_theme_font_size_override("font_size", 11)
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		button.custom_minimum_size.y = 24
 	air_tabs = HBoxContainer.new()
 	air_tabs.add_theme_constant_override("separation", 3)
 	box.add_child(air_tabs)
@@ -1381,13 +1400,7 @@ func _counter_texture(uid: String) -> Texture2D:
 
 
 ## 算子图面按钮：选中时加琥珀边，点数不够时压暗。
-func _air_counter(uid: String, selected: bool) -> Control:
-	var planner = _planned_air_controller()
-	var can: Dictionary = planner.airdrop_can_drop(uid) if planner != null else state.airdrop_can_drop(uid)
-	var enabled := bool(can.get("ok", false))
-	var cell := PanelContainer.new()
-	cell.custom_minimum_size = Vector2(46, 46)
-	cell.mouse_filter = Control.MOUSE_FILTER_STOP
+func _style_air_counter(cell: PanelContainer, selected: bool) -> void:
 	var sb := _style(
 		Color(0.26, 0.20, 0.10, 1.0) if selected else Color(0.11, 0.10, 0.08, 1.0),
 		Color(1.0, 0.78, 0.28, 1.0) if selected else Color(0.30, 0.25, 0.15, 1.0),
@@ -1396,6 +1409,18 @@ func _air_counter(uid: String, selected: bool) -> Control:
 		for side in ["left", "right", "top", "bottom"]:
 			sb.set("border_width_" + side, 3)
 	cell.add_theme_stylebox_override("panel", sb)
+
+
+func _air_counter(uid: String, selected: bool) -> Control:
+	var planner = _planned_air_controller()
+	var can: Dictionary = planner.airdrop_can_drop(uid) if planner != null else state.airdrop_can_drop(uid)
+	var enabled := bool(can.get("ok", false))
+	var cell := PanelContainer.new()
+	cell.custom_minimum_size = Vector2(46, 46)
+	cell.mouse_filter = Control.MOUSE_FILTER_STOP
+	_style_air_counter(cell, selected)
+	if planner != null:
+		_air_cells[uid] = cell
 	var d: Dictionary = state.unit_defs.get(uid, {})
 	var nm := str(d.get("nameZh", d.get("name", uid)))
 	var tex := _counter_texture(uid)
@@ -1591,13 +1616,23 @@ func _refresh_air_planning(mod) -> void:
 		air_plan_mode.select(0)
 	air_plan_mode.visible = not choices.is_empty()
 	air_title.text = "%s · 第 %d 回合" % [str(info.get("title", "空中入场")), state.turn]
-	air_window.size = Vector2(340, 376)
+	var height := clampf(get_viewport_rect().size.y - air_window.position.y - 32, 210, 376)
+	if not pending.is_empty():
+		var rows := ceili(pending.get("options", []).size() / 5.0)
+		if pending.get("type") == "terrainLoss":
+			rows = pending["units"].size()
+		height = minf(height, 112.0 + 28.0 * rows)
+	air_window.size = Vector2(340, height)
 	air_tabs.hide()
 	air_plan_actions.visible = info["planning"] or not pending.is_empty()
 	air_plan_resolve.visible = info["planning"]
 	air_plan_resolve.text = str(info.get("resolveLabel", "结算入场"))
 	air_plan_resolve.disabled = planned.is_empty()
 	air_plan_history.visible = info["historical"]
+	air_plan_review.visible = info["planning"] and not planned.is_empty()
+	if not air_plan_review.visible:
+		air_plan_review.button_pressed = false
+	air_plan_review.text = "返回待命" if air_plan_review.button_pressed else "已安排 %d" % planned.size()
 	air_plan_pass.visible = not pending.is_empty() and pending["type"] != "terrainLoss"
 	air_plan_pass.text = "放弃射击" if pending.get("type") == "aa" else "中止入场"
 	var message := str(pending.get("title", ""))
@@ -1605,43 +1640,84 @@ func _refresh_air_planning(mod) -> void:
 		message = str(info.get("chooseLabel", "选择算子、入场方式和地图落点")) if info["planning"] else "结算完毕"
 	var points: String = mod.airdrop_points_text()
 	air_points_label.text = "%s\n%s" % [points, message]
-	var sig := str([state.turn, state.phase, selected, info, points, state.air_done.size()])
+	var sig := str([state.turn, state.active_side, state.phase, info, points,
+		state.air_done.size(), air_plan_review.button_pressed])
 	if sig == _air_sig:
+		if selected != _air_selected:
+			if _air_cells.has(_air_selected):
+				_style_air_counter(_air_cells[_air_selected], false)
+			if _air_cells.has(selected):
+				_style_air_counter(_air_cells[selected], true)
+			_air_selected = selected
 		return
 	_air_sig = sig
+	_air_cells.clear()
+	_air_selected = selected
+	var list_page := str([state.turn, state.active_side, state.phase, pending.get("type", ""), air_plan_review.button_pressed])
+	if list_page != _air_list_page:
+		(air_list.get_parent() as ScrollContainer).scroll_vertical = 0
+		_air_list_page = list_page
 	for child in air_list.get_children():
 		air_list.remove_child(child)
 		child.queue_free()
 	if pending.get("type") == "terrainLoss":
 		for uid in pending["units"]:
 			var loss := Button.new()
+			_choice_button(loss, false)
+			loss.custom_minimum_size.y = 24
+			loss.add_theme_font_size_override("font_size", 11)
 			loss.text = state.unit_name(uid)
 			loss.pressed.connect(func():
 				mod.confirm_choice(uid)
 				_refresh())
 			air_list.add_child(loss)
 		return
+	if not pending.is_empty():
+		var targets := GridContainer.new()
+		targets.columns = 5
+		air_list.add_child(targets)
+		for hx in pending.get("options", []):
+			var target := Button.new()
+			target.text = hx
+			_choice_button(target, false)
+			target.custom_minimum_size = Vector2(55, 24)
+			target.add_theme_font_size_override("font_size", 11)
+			target.pressed.connect(func():
+				board.focus_hex(hx)
+				mod.confirm_choice(hx)
+				_refresh())
+			targets.add_child(target)
+		return
 	if not info["planning"]:
 		return
-	for uid in planned:
-		var cancel := Button.new()
-		var marker: String = mod.reserve_image(uid)
-		var label: String = state.unit_name(uid) if marker == "" else uid
-		cancel.text = "撤销 %s · %s" % [label, planned[uid]["hex"]]
-		cancel.pressed.connect(func():
-			mod.cancel_order(uid)
-			_refresh())
-		air_list.add_child(cancel)
+	if air_plan_review.button_pressed:
+		for uid in planned:
+			var cancel := Button.new()
+			_choice_button(cancel, false)
+			cancel.custom_minimum_size.y = 24
+			var marker: String = mod.reserve_image(uid)
+			var label: String = state.unit_name(uid) if marker == "" else uid
+			cancel.text = "撤销 %s · %s" % [label, planned[uid]["hex"]]
+			cancel.add_theme_font_size_override("font_size", 11)
+			cancel.pressed.connect(func():
+				mod.cancel_order(uid)
+				_refresh())
+			air_list.add_child(cancel)
+		return
 	for row in mod.airdrop_rows():
+		var available: Array = row["units"].filter(func(uid): return not planned.has(uid))
+		if available.is_empty():
+			continue
 		var label := Label.new()
-		label.text = str(row["label"])
+		label.text = "%s · %d" % [row["label"], available.size()]
+		label.add_theme_font_size_override("font_size", 11)
+		label.add_theme_color_override("font_color", Color(0.95, 0.84, 0.58))
 		air_list.add_child(label)
 		var grid := GridContainer.new()
 		grid.columns = 6
 		air_list.add_child(grid)
-		for uid in row["units"]:
-			if not planned.has(uid):
-				grid.add_child(_air_counter(uid, uid == selected))
+		for uid in available:
+			grid.add_child(_air_counter(uid, uid == selected))
 
 
 func _air_plan_choice() -> String:
@@ -2238,6 +2314,8 @@ func _reinf_pages() -> Array:
 	var index := {}
 	for c in state.reinforcement_choices:
 		var key := "/".join(c.get("areas", []))
+		if key == "":
+			key = str(c.get("formation", "指定格"))
 		if index.has(key):
 			(out[int(index[key])]["items"] as Array).append(c)
 			continue
@@ -2805,6 +2883,7 @@ func _toggle_overlay(kind: String) -> void:
 		"vp":
 			show_vp = not show_vp
 		"supply":
+			_auto_supply = false
 			show_supply = not show_supply
 	_refresh_toggles()
 	_refresh()
@@ -2974,13 +3053,17 @@ func _make_combat_card(width: float, with_dice: bool, click_hide: bool) -> Dicti
 	for b in [atk_box, odds_box, def_box]:
 		stats.add_child(b["node"])
 
-	var combat_dice := HBoxContainer.new()
-	combat_dice.add_theme_constant_override("separation", 3)
-	combat_dice.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var dice_sum := _label("", 8, Color(0.90, 0.86, 0.78))
-	var result := _label("", 12, Color(0.95, 0.72, 0.36))
-	var result_hint := _label("", 6, Color(0.60, 0.56, 0.50))
+	var combat_dice: HBoxContainer
+	var dice_sum: Label
+	var result: Label
+	var result_hint: Label
 	if with_dice:
+		combat_dice = HBoxContainer.new()
+		combat_dice.add_theme_constant_override("separation", 3)
+		combat_dice.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		dice_sum = _label("", 8, Color(0.90, 0.86, 0.78))
+		result = _label("", 12, Color(0.95, 0.72, 0.36))
+		result_hint = _label("", 6, Color(0.60, 0.56, 0.50))
 		var strip := PanelContainer.new()
 		strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var ss := _style(Color(0.125, 0.114, 0.102, 1.0), Color(0.216, 0.192, 0.157, 1.0), 5)
@@ -4568,7 +4651,6 @@ func _on_action(action: String) -> void:
 			# 「第 N 回合开始了」这一下，否则换回合对他没有任何提示。
 			_show_handover()
 		_select_hex("", false)
-		_refresh()
 		if _is_pve() and not state.game_over and state.active_side == ai_side:
 			_ai_turn()
 		return
@@ -5903,6 +5985,8 @@ func _phase_chip_text() -> String:
 	var side := state.side_name(state.active_side)
 	var phase := state.phase_name()
 	if state.phase == GameState.Phase.AIR_DROP and state.airdrop_has_work():
+		if _air_open and _planned_air_controller() != null:
+			return "%s · 空中入场" % side
 		var pt := state.airdrop_points_text()
 		return ("%s · %s" % [side, pt]) if pt != "" else "%s · 空降" % side
 	if state.phase == GameState.Phase.AIR_DROP and state.airdrop_enabled():
@@ -5925,7 +6009,12 @@ func _ensure_phase_view() -> void:
 		return
 	_last_phase = state.phase
 	if state.phase == GameState.Phase.SUPPLY and not show_supply:
+		_auto_supply = true
 		show_supply = true
+		_refresh_toggles()
+	elif _auto_supply and state.phase != GameState.Phase.SUPPLY:
+		_auto_supply = false
+		show_supply = false
 		_refresh_toggles()
 
 
@@ -5957,14 +6046,16 @@ func _refresh() -> void:
 	turn_label.text = "第 %d / %d 回合" % [state.turn, int(state.scenario.get("lastTurn", 14))]
 	var vp_result: Dictionary = state.compute_vp()
 	var vp_max := int(vp_result.get("max", 0))
-	if vp_result.has("bridgeGoal"):
+	vp_label.get_parent().tooltip_text = str(vp_result.get("hint", ""))
+	toggle_vp.text = "目标" if vp_result.has("objective") or vp_result.has("bridgeGoal") else "VP"
+	if vp_result.has("objective"):
+		vp_label.text = str(vp_result["objective"])
+	elif vp_result.has("bridgeGoal"):
 		vp_label.text = "德控桥 %d/%d" % [vp_result["bridges"], vp_result["bridgeGoal"]]
 	else:
 		vp_label.text = ("★ %d/%d" % [int(vp_result.get("vp", 0)), vp_max]) if vp_max > 0 \
 			else "★ %d" % int(vp_result.get("vp", 0))
 	phase_chip_label.text = _phase_chip_text()
-	phase_chip.add_theme_stylebox_override("panel", _chip_style(
-		Color(0.486, 0.212, 0.137, 1.0), Color(0.694, 0.329, 0.227, 1.0)))
 	# 1.6b 插入式空袭：轮到苏军时若德军还有标记，顶栏换成德军的标记与飞机。
 	var air_holder := _air_side()
 	if air_holder == "":
@@ -5992,8 +6083,10 @@ func _refresh() -> void:
 	if mode_banner != null:
 		mode_banner.visible = _air_mode
 	board.show_vp = show_vp
-	board.overlay_zoc = {} if state.setup_active else _zoc_overlay()
-	board.overlay_zoc_alt = {} if state.setup_active else _zoc_overlay_alt()
+	board.objective_sides = vp_result.get("objectiveSides", {})
+	var layers := {"a": {}, "b": {}} if state.setup_active else _zoc_layers()
+	board.overlay_zoc = layers["a"]
+	board.overlay_zoc_alt = layers["b"]
 	board.overlay_supply = {} if state.setup_active else _supply_overlay()
 	board.airdrop_warn = _airdrop_warn_overlay()
 	board.setup_hexes = _setup_candidate_overlay() if state.setup_active else {}
@@ -6187,14 +6280,6 @@ func _setup_candidate_overlay() -> Dictionary:
 ## Both control areas at once: each side's ZOC gets its own wash so you can see
 ## where they meet. A DG / OOS / step-loss drops a unit out of `zoc_hexes()`, so
 ## the same view shows the hole it leaves.
-func _zoc_overlay() -> Dictionary:
-	return _zoc_layers()["a"]
-
-
-func _zoc_overlay_alt() -> Dictionary:
-	return _zoc_layers()["b"]
-
-
 ## One wash per side, coloured by who owns the hex. Axis/German keep the warm
 ## red, Soviet/Allied the blue; anything else falls back to first/second side.
 func _zoc_layers() -> Dictionary:
@@ -6324,8 +6409,11 @@ func _show_message(title: String, body: String) -> void:
 ## SOLO only: one person runs both sides, so the half-turn handover gets its own
 ## window. In every other mode the next side's own UI is the cue.
 func _show_handover() -> void:
-	_show_message("轮到%s" % state.side_name(state.active_side),
-		"第 %d 回合 · %s" % [state.turn, state.phase_name()])
+	var message := "第 %d 回合 · %s" % [state.turn, state.phase_name()]
+	var summary := str(state.compute_vp().get("summary", ""))
+	if summary != "":
+		message += "\n\n" + summary
+	_show_message("轮到%s" % state.side_name(state.active_side), message)
 	if dialog_ok != null:
 		dialog_ok.text = "开始"
 

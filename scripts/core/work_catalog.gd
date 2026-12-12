@@ -29,11 +29,15 @@ static func entry(work_id: String) -> Dictionary:
 	var names: Array = []
 	for s in scenarios:
 		names.append(str(s["id"]))
+	var sides := profile.side_ids()
+	var side_names := {}
+	for side in sides:
+		side_names[side] = profile.side_name(side)
 	return {
 		"id": work_id,
 		"dir": dir,
-		"name": str(wd.get("name", work_id)),
-		"nameZh": str(wd.get("nameZh", "")),
+		"name": str(wd.get("name", wd.get("title", work_id))),
+		"nameZh": str(wd.get("nameZh", wd.get("titleZh", ""))),
 		"series": str(wd.get("series", "")),
 		"seriesVersion": str(wd.get("seriesVersion", "")),
 		"hexCount": _hex_count(wd, dir) if has_map else 0,
@@ -42,7 +46,8 @@ static func entry(work_id: String) -> Dictionary:
 		"preview": has_map and scenarios.any(func(s): return s["preview"]),
 		"map_image": profile.map_image,
 		"defaultScenario": profile.default_scenario_id,
-		"sides": profile.side_ids(),
+		"sides": sides,
+		"sideNames": side_names,
 		"scenario_ids": names,
 		"scenarios": scenarios,
 	}
@@ -145,6 +150,7 @@ static func scenario(profile: WorkProfile, sid: String) -> Dictionary:
 		"vpTotal": vp_total,
 		"bands": bands,
 		"victorySummary": str(victory.get("briefing", "")),
+		"airSummary": str(d.get("airSupport", {}).get("briefing", "")),
 		"air": air,
 	}
 

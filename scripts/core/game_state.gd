@@ -2368,11 +2368,16 @@ func _entry_hex(formation: String, side: String, uid: String, areas: Array, extr
 			pool.append(hx)
 	if pool.is_empty():
 		return _find_entry_hex(side, uid)
-	pool.sort_custom(func(a, b): return stack_count(a, side) < stack_count(b, side))
+	# Preserve the ordering of equal candidates without rescanning all units
+	# on each comparison.
+	var counts := {}
+	for hx in pool:
+		counts[hx] = stack_count(hx, side)
+	pool.sort_custom(func(a, b): return counts[a] < counts[b])
 	for hx in pool:
 		if not enemy_units_at(hx, side).is_empty():
 			continue
-		if stack_count(hx, side) >= _stack_limit_at(hx, side):
+		if counts[hx] >= _stack_limit_at(hx, side):
 			continue
 		if terrain_mp_for(uid, hx) >= INF:
 			continue
@@ -2871,23 +2876,24 @@ func zoc_hexes(side: String) -> Dictionary:
 	if _zoc_cache.has(side):
 		return _zoc_cache[side]
 	var out := {}
+	var custom_projection := profile.has_method("projects_zoc_into")
 	for uid in unit_state:
 		if not is_alive(uid) or unit_side(uid) != side or not has_zoc(uid):
 			continue
 		var from := str(unit_state[uid]["hex"])
 		# SCS 2.0b: the ZOC is only the hexes this unit could enter with regular
 		# movement, so prohibited terrain and impassable hexsides do not project.
-		for nb in HexGridScript.neighbors(from):
-			if not hexes.has(nb):
+		var neighbors: Array = _nb_list[from] if _nb_list.has(from) else HexGridScript.neighbors(from)
+		for nb in neighbors:
+			if out.has(nb) or not hexes.has(nb):
 				continue
 			# 2.0b：ZOC 只看“常规移动可进入”，不能只看格内地形原值；
 			# 3.2b 的道路会抵消格内地形（包括沼泽），3.2d 是唯一例外。
-			var projects := can_enter_for_zoc(uid, from, nb)
-			if profile.has_method("projects_zoc_into"):
-				projects = profile.projects_zoc_into(self, uid, from, nb)
-			if not projects:
-				continue
-			out[nb] = true
+			if custom_projection:
+				if profile.projects_zoc_into(self, uid, from, nb):
+					out[nb] = true
+			elif can_enter_for_zoc(uid, from, nb):
+				out[nb] = true
 	_zoc_cache[side] = out
 	return out
 
@@ -3202,6 +3208,8 @@ func _walk_field(uid: String, moving_count: int = 1) -> Dictionary:
 		var cur_hex: String = cur[1]
 		if cur_cost > dist.get(cur_hex, INF):
 			continue
+		if move_max >= 0 and int(hops.get(cur_hex, 0)) >= move_max:
+			continue
 		var neighbors: Array = _nb_list.get(cur_hex, [])
 		if profile != null and profile.has_method("extra_movement_links"):
 			var links: Array = profile.extra_movement_links(self, uid, cur_hex)
@@ -3217,7 +3225,9 @@ func _walk_field(uid: String, moving_count: int = 1) -> Dictionary:
 				continue
 			if enemy_here.has(nb):
 				continue
-			if move_max >= 0 and int(hops.get(cur_hex, 0)) >= move_max:
+			# All step costs are non-negative, even free crossings. A route
+			# that already costs this much cannot improve the recorded path.
+			if float(dist.get(nb, INF)) <= cur_cost:
 				continue
 			var resulting_stack := int(friendly_count.get(nb, 0)) + moving_count
 			if resulting_stack > 1 and not _movement_stack_fits(nb, resulting_stack):
@@ -5350,6 +5360,8 @@ func vp_summary() -> String:
 		return "进行中"
 	var r := compute_vp()
 	var level := str(r.get("result", ""))
+	if r.has("summary"):
+		return str(r["summary"]) + (" → " + level if level != "" else "")
 	var victory = scenario.get("victory", {})
 	var thresholds: Array = victory.get("thresholds", []) if victory is Dictionary else []
 	if thresholds.is_empty() and victory is Dictionary:

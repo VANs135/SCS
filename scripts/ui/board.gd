@@ -11,6 +11,8 @@ signal turn_cell_clicked(turn: int)
 var state
 var map_texture: Texture2D
 var counter_textures: Dictionary = {}
+var _pick_cells := {}
+var _map_size := Vector2.ZERO
 
 var selected_hex: String = ""
 var selected_unit: String = ""
@@ -88,6 +90,7 @@ var overlay_supply: Dictionary = {}
 var airdrop_warn: Dictionary = {}
 var work_markers: Array = []
 var show_vp: bool = true
+var objective_sides: Dictionary = {}
 
 var zoom: float = 3.2
 var view_center := Vector2(2805.0, 1815.0)
@@ -117,6 +120,21 @@ const TARGET_COLOR := Color(0.72, 0.26, 0.18)
 func setup(game_state, texture: Texture2D, counters: Dictionary) -> void:
 	state = game_state
 	map_texture = texture
+	# 算子、轨道和格心使用同一套原图坐标，贴图可用任意分辨率。
+	var meta: Dictionary = state.map.get("meta", {})
+	var wh: Array = meta.get("image_wh", [])
+	_map_size = texture.get_size() if texture != null else Vector2.ZERO
+	if wh.size() == 2:
+		_map_size = Vector2(wh[0], wh[1])
+	elif meta.has("image_w") and meta.has("image_h"):
+		_map_size = Vector2(meta["image_w"], meta["image_h"])
+	_pick_cells.clear()
+	var span := _hex_r() * 2.0
+	for hx in state.hexes:
+		var h: Dictionary = state.hexes[hx]
+		var center := Vector2(h["cx"], h["cy"])
+		var cell := Vector2i((center / span).floor())
+		_pick_cells.get_or_add(cell, []).append(hx)
 	counter_textures = counters
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	clip_contents = true
@@ -138,13 +156,7 @@ func _hex_r() -> float:
 
 
 func _logical_size() -> Vector2:
-	if state != null:
-		var wh = state.map.get("meta", {}).get("image_wh", [])
-		if wh is Array and wh.size() == 2:
-			return Vector2(float(wh[0]), float(wh[1]))
-	if map_texture != null:
-		return map_texture.get_size()
-	return Vector2.ZERO
+	return _map_size
 
 
 func _recalc_fit() -> void:
@@ -578,18 +590,21 @@ func pick_hex(pos: Vector2) -> String:
 		return ""
 	var mp := screen_to_map(pos)
 	var best := ""
-	var best_d := INF
-	for hx in state.hexes:
-		var h = state.hexes[hx]
-		var d := mp.distance_squared_to(Vector2(float(h["cx"]), float(h["cy"])))
-		if d < best_d:
-			best_d = d
-			best = hx
-	var radius := float(state.hexes.get(best, {}).get("terrain_confidence", 1.0))
-	var limit := 60.0 * _scale()
-	if best_d <= limit * limit:
-		return best
-	return ""
+	var radius := _hex_r()
+	var best_d := radius * radius
+	# 命中半径与格心均按地图像素计算。只查鼠标周围的空间索引。
+	var span := 2.0 * radius
+	var first := Vector2i(((mp - Vector2.ONE * radius) / span).floor())
+	var last := Vector2i(((mp + Vector2.ONE * radius) / span).floor())
+	for x in range(first.x, last.x + 1):
+		for y in range(first.y, last.y + 1):
+			for hx in _pick_cells.get(Vector2i(x, y), []):
+				var h: Dictionary = state.hexes[hx]
+				var d := mp.distance_squared_to(Vector2(h["cx"], h["cy"]))
+				if d <= best_d:
+					best_d = d
+					best = hx
+	return best
 
 
 func _draw_wash(hexes: Dictionary, ratio: float, view_rect: Rect2, ring: bool) -> void:
@@ -863,6 +878,14 @@ func _draw() -> void:
 			var h2 = state.hexes[hx]
 			var c2 := map_to_screen(Vector2(float(h2["cx"]), float(h2["cy"])))
 			if not view_rect.has_point(c2):
+				continue
+			# Some objectives need more than last occupation. Draw a rim so
+			# the rule-derived status remains visible under a stack.
+			if objective_sides.has(hx):
+				var owner: String = objective_sides[hx]
+				var rim := _side_color(owner) if owner != "" else Color("#51545a")
+				draw_polyline(HexGrid.hex_polyline(c2, r * 0.96), Color(1, 1, 1, 0.9), 3.4, true)
+				draw_polyline(HexGrid.hex_polyline(c2, r * 0.96), rim, 2.0, true)
 				continue
 			# 胜利点不能显示成中立：控制方为空时按德军底色兜底。
 			var vp_side: String = str(state.control_of(hx))

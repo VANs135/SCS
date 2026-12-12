@@ -7,6 +7,7 @@
  "rulesVersion": "1.1",
  "dataVersion": "2026-12-05-rules-complete",
  "status": "map-ready-rules-complete",
+ "mapHexCount": 11006,
  "scenarios": [
   "5.1",
   "5.2",

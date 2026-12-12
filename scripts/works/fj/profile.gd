@@ -14,6 +14,7 @@ var _crt: Dictionary = {}
 var _scenario: Dictionary = {}
 var _turn_track: Dictionary = {}
 var _ferries: Dictionary = {}
+var _sea_links: Dictionary = {}
 
 
 func _init() -> void:
@@ -269,14 +270,21 @@ func supply_rules_ready(side: String = "") -> bool:
 	return side == "" or side == "axis" or side == "allied"
 
 
+## An empty German trace is conclusive. Never substitute the series edge sources.
+func has_unit_supply_override() -> bool:
+	return true
+
+
 ## 2.1a: the first two game turns have no German supply at all.
 func unit_in_supply(state, uid: String) -> bool:
 	if state == null:
 		return true
 	if int(state.turn) <= 2 and state.unit_side(uid) == "axis":
 		return false
-	return unit_supply_exempt(state, uid) or supply_map_for(state, state.unit_side(uid)).has(
-		str(state.unit_state.get(uid, {}).get("hex", "")))
+	if unit_supply_exempt(state, uid):
+		return true
+	var group: String = "uk" if state.unit_def(uid).get("nation") == "uk" else state.unit_side(uid)
+	return supply_map_for(state, group).has(str(state.unit_state.get(uid, {}).get("hex", "")))
 
 
 func unit_supply_exempt(state, uid: String) -> bool:
@@ -286,23 +294,35 @@ func unit_supply_exempt(state, uid: String) -> bool:
 func supply_map_for(state, side: String) -> Dictionary:
 	if int(state.turn) <= 2:
 		return {}
+	var key := "fj:%s:%d" % [side, state.turn]
+	if state._supply_cache.has(key):
+		return state._supply_cache[key]
 	var sources: Array = []
-	if side == "allied":
+	var owner := side
+	if side == "uk":
+		# 3.2b: British forces trace only to Hoek van Holland.
+		owner = "allied"
+		if state.control_of("55.32") == owner:
+			sources = ["55.32"]
+	elif side == "allied":
 		sources = state.map["meta"]["supplySources"]["allied"].filter(
-			func(hx): return state.control_of(hx) == side)
-	elif int(state.turn) >= 10 and state.control_of("1.28") == side:
+			func(hx): return in_play_area(hx) and state.control_of(hx) == side)
+	elif int(state.turn) >= 10 and in_play_area("1.28") and state.control_of("1.28") == side:
 		sources = ["1.28"]
-	var reachable := _supply_trace(state, side, sources)
+	var reachable := _supply_trace(state, owner, sources)
 	if side == "axis" and state.airdrop_mod != null:
 		var heads: Dictionary = state.airdrop_mod.active_heads()
 		for uid in heads:
 			var head: Dictionary = heads[uid]
 			var limit: int = state.airdrop_mod.head_range(uid, bool(head["reduced"]))
 			reachable.merge(_supply_trace(state, side, [head["hex"]], limit))
+	state._supply_cache[key] = reachable
 	return reachable
 
 
 func _supply_trace(state, side: String, sources: Array, limit := -1) -> Dictionary:
+	if sources.is_empty():
+		return {}
 	var costs := {}
 	var queue: Array = []
 	var enemy_zoc: Dictionary = state.zoc_hexes(state.other_side(side))
@@ -322,16 +342,20 @@ func _supply_trace(state, side: String, sources: Array, limit := -1) -> Dictiona
 	while i < queue.size():
 		var from: String = queue[i]
 		i += 1
-		var neighbors := Array(HexGrid.neighbors(from))
-		for to in _ferries.get(from, {}):
-			if not neighbors.has(to):
-				neighbors.append(to)
+		var neighbors: Array = state._nb_list.get(from, [])
+		if _ferries.has(from):
+			neighbors = neighbors.duplicate()
+			for to in _ferries[from]:
+				if not neighbors.has(to):
+					neighbors.append(to)
 		for to in neighbors:
+			if limit < 0 and costs.has(to):
+				continue
 			if enemy.has(to) or not state.can_enter_for_zoc("", from, to, side):
 				continue
 			var zoc := enemy_zoc.has(to) and not friendly.has(to)
 			if limit < 0:
-				if not costs.has(to) and not zoc:
+				if not zoc:
 					costs[to] = 0.0
 					queue.append(to)
 				continue
@@ -362,6 +386,17 @@ func in_play_area(hx: String) -> bool:
 func on_scenario_start(state) -> void:
 	_scenario = state.scenario if state != null else {}
 	_turn_track = state.map["meta"].get("turnTrack", {}) if state != null else {}
+	# Printed entry zones can extend past a scenario boundary.
+	for area in state.entry_areas.values():
+		area["hexes"] = area["hexes"].filter(in_play_area)
+	for hx in state.entry_hex_set.keys():
+		if not in_play_area(hx):
+			state.entry_hex_set.erase(hx)
+	# 3.3b: river mouths along the upper edge connect via the North Sea.
+	_sea_links.clear()
+	var exits: Array = state.map["meta"].get("shipEdgeLinks", []).filter(in_play_area)
+	for hx in exits:
+		_sea_links[hx] = exits.filter(func(other): return other != hx)
 	_ferries.clear()
 	for ferry in state.map["meta"].get("printedFerries", []):
 		var from: String = ferry["from"]
@@ -512,7 +547,9 @@ func connection_override(state, uid: String, from: String, to: String) -> Varian
 	return null
 
 
-func extra_movement_links(_state, _uid: String, from: String) -> Array:
+func extra_movement_links(state, uid: String, from: String) -> Array:
+	if state.unit_class(uid) == "ship":
+		return _sea_links.get(from, [])
 	return _ferries.get(from, {}).keys()
 
 
@@ -744,8 +781,14 @@ func compute_vp(state) -> Dictionary:
 			details.append("%s +%d" % [bridge["name"], bridge["vp"]])
 	axis += bridges
 	var controlled_fields := 0
+	var airfield_owners := {}
 	for field in air_data.get("airfields", []):
-		if in_play_area(field["hex"]) and state.airdrop_mod.field_controlled(field["hex"]):
+		var hx: String = field["hex"]
+		if not in_play_area(hx):
+			continue
+		airfield_owners[hx] = "allied" if state.control_of(hx) == "allied" else ""
+		if state.airdrop_mod.field_controlled(hx):
+			airfield_owners[hx] = "axis"
 			controlled_fields += 1
 			axis += int(field["vp"])
 			details.append("%s +%d" % [field["name"], field["vp"]])
@@ -807,6 +850,19 @@ func compute_vp(state) -> Dictionary:
 			result["bridgeGoal"] = 4
 		"den_haag":
 			result["result"] = "德军胜利" if controlled_fields >= 2 or leaders_captured >= 2 else "荷军胜利"
+			result["airfields"] = controlled_fields
+			result["objectiveSides"] = airfield_owners
+			result["captured"] = leaders_captured
+			result["objective"] = "德控机场 %d/3" % controlled_fields
+			var status: Array[String] = []
+			for uid in captures:
+				if not captures[uid].get("evacuation", false):
+					continue
+				var captured: bool = state.game_over or state.vp_ledger.get("pow", {}).has(uid)
+				var label := "已撤离" if evacuations.has(uid) else ("被俘" if captured else "未撤离")
+				status.append(str(captures[uid]["name"]) + label)
+			result["summary"] = "%s，%s" % [result["objective"], "，".join(status)]
+			result["hint"] = result["summary"] + "\n" + str(victory.get("briefing", ""))
 	return result
 
 

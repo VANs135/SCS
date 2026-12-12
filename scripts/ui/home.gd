@@ -40,6 +40,8 @@ var mode_from_room := false
 var room_name_input := "罗斯托夫 · 对战"
 
 var _works: Array = []
+var _loading_covers := {}
+var _selected_map: Texture2D
 var _bg: TextureRect
 var _dim: ColorRect
 var page_root: Control
@@ -52,7 +54,7 @@ func _ready() -> void:
 	_works = WorkCatalog.entries()
 
 	_bg = TextureRect.new()
-	_bg.texture = _cover_texture(MENU_BG_MAP, 1400)
+	_request_cover(_bg, MENU_BG_MAP)
 	_bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	_bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -137,20 +139,27 @@ func _hit(c: Control, cb: Callable, normal: StyleBoxFlat = null,
 			cb.call_deferred())
 
 
-func _cover_texture(path: String, max_dim: int) -> Texture2D:
-	var res = load(path)
-	if res is Texture2D:
-		var tex: Texture2D = res
-		var img := tex.get_image()
-		if img != null:
-			var longest := maxi(img.get_width(), img.get_height())
-			if longest > max_dim:
-				var ratio := float(max_dim) / float(longest)
-				img.resize(maxi(1, int(img.get_width() * ratio)),
-					maxi(1, int(img.get_height() * ratio)), Image.INTERPOLATE_LANCZOS)
-				return ImageTexture.create_from_image(img)
-		return tex
-	return null
+## 地图由资源加载线程解码。切页时可能还有旧卡片在等同一张图。
+func _request_cover(target: TextureRect, path: String) -> void:
+	if _loading_covers.has(path):
+		_loading_covers[path].append(target)
+	elif ResourceLoader.load_threaded_request(path, "Texture2D") == OK:
+		_loading_covers[path] = [target]
+		set_process(true)
+
+
+func _process(_delta: float) -> void:
+	for path in _loading_covers.keys():
+		if ResourceLoader.load_threaded_get_status(path) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+			continue
+		var texture := ResourceLoader.load_threaded_get(path) as Texture2D
+		for target in _loading_covers[path]:
+			if is_instance_valid(target):
+				target.texture = texture
+		if page == "scenarios" and _work_by_id(work_id).get("map_image") == path:
+			_selected_map = texture
+		_loading_covers.erase(path)
+	set_process(not _loading_covers.is_empty())
 
 
 func _goto(next: String) -> void:
@@ -185,6 +194,8 @@ func can_start() -> bool:
 
 
 func _render() -> void:
+	if page != "scenarios":
+		_selected_map = null
 	for c in page_root.get_children():
 		page_root.remove_child(c)
 		c.queue_free()
@@ -403,67 +414,63 @@ func _enter_solo() -> void:
 # ------------------------------------------------------------------ works
 func _render_works() -> void:
 	_header("选择作品", _mode_back_page(), mode_name)
-	_hint("SCS 1.8 · 数据完整度决定能否开局", Vector2(10, 46), 500.0)
-	var x := 56.0
-	for w in _works:
-		_work_card(w, Vector2(x, 88))
-		x += 404.0
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_add(page_root, scroll, Vector2(50, 51), Vector2(814, 349))
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 16)
+	grid.add_theme_constant_override("v_separation", 14)
+	scroll.add_child(grid)
+	for work in _works:
+		_work_card(grid, work)
 
 
-func _work_card(w: Dictionary, pos: Vector2) -> void:
-	var playable := bool(w.get("playable", false))
-	var preview := bool(w.get("preview", false))
-	var available := playable or preview
-	var normal := _style(C_CARD if available else C_INSET, C_AMBER if available else C_LINE, 7)
-	var card := _panel(page_root, pos, Vector2(380, 206), normal, available)
+func _work_card(parent: Control, work: Dictionary) -> void:
+	var scenarios: Array = work["scenarios"]
+	var ready := scenarios.filter(func(s): return s["playable"]).size()
+	var available := bool(work["playable"]) or bool(work["preview"])
+	var card := Panel.new()
+	card.custom_minimum_size = Vector2(388, 161)
+	card.clip_contents = true
+	var normal := _style(C_CARD if available else C_INSET, C_LINE, 7)
+	card.add_theme_stylebox_override("panel", normal)
+	parent.add_child(card)
 	if available:
-		_hit(card, func(): _select_work(str(w.get("id", ""))),
-			normal, _style(C_CARD2, C_AMBER, 7))
-	var strip_path := str(w.get("map_image", ""))
-	if bool(w.get("has_map", false)) and strip_path != "":
+		_hit(card, func(): _select_work(work["id"]), normal, _style(C_CARD2, C_AMBER, 7))
+
+	var path := str(work.get("map_image", ""))
+	if work["has_map"] and path != "":
 		var strip := TextureRect.new()
-		strip.texture = _cover_texture(strip_path, 900)
 		strip.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		strip.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 		strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_add(card, strip, Vector2.ZERO, Vector2(380, 56))
+		_add(card, strip, Vector2.ONE, Vector2(386, 66))
+		_request_cover(strip, path)
 		var shade := ColorRect.new()
-		shade.color = Color(C_BG.r, C_BG.g, C_BG.b, 0.35)
+		shade.color = Color(C_BG, 0.26)
 		shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_add(card, shade, Vector2.ZERO, Vector2(380, 56))
-	else:
-		var placeholder := _label("地图未导入", 12, C_DIM)
-		placeholder.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		_add(card, placeholder, Vector2(0, 0), Vector2(380, 56))
+		_add(card, shade, Vector2.ONE, Vector2(386, 66))
 
-	var series := str(w.get("series", "")) + " " + str(w.get("seriesVersion", ""))
-	var series_chip := _panel(card, Vector2(10, 8), Vector2(72, 18),
-		_style(Color(C_INSET.r, C_INSET.g, C_INSET.b, 0.86), C_LINE, 4))
-	var series_label := _label(series.strip_edges(), 7.5, C_AMBER if playable else C_DIM)
-	series_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_add(series_chip, series_label, Vector2.ZERO, series_chip.size)
-	_add(card, _label(str(w.get("name", "")), 16, C_TEXT if playable else Color(0.54, 0.49, 0.42)),
-		Vector2(12, 108), Vector2(300, 24))
-	_add(card, _label(str(w.get("nameZh", "")), 9.5, C_AMBER if playable else C_DIM),
-		Vector2(12, 134), Vector2(300, 18))
-
-	var scens := int((w.get("scenarios", []) as Array).size())
-	var meta := "%d 个剧本 · %d 格" % [scens, int(w.get("hexCount", 0))]
-	if not bool(w.get("has_map", false)):
-		meta = "%d 个剧本 · 地图缺失 · 不可开局" % scens
-	_add(card, _label(meta, 8.5, C_MUTED if playable else C_DIM),
-		Vector2(12, 158), Vector2(330, 16))
-
-	var badge_style := _style(C_GREEN, C_GREEN_LINE, 5) if playable else _style(C_CARD2, C_LINE, 5)
-	var badge := _panel(card, Vector2(284, 108), Vector2(84, 22), badge_style)
-	var status := "部分可玩" if playable and preview else ("可开局" if playable else ("本地预览" if preview else "待完成"))
-	var badge_label := _label(status, 8.5,
-		Color(0.92, 0.95, 0.89) if playable else C_MUTED)
+	var status := "待完成"
+	if work["playable"]:
+		status = "%d 个可玩" % ready if work["preview"] else "可开局"
+	elif work["preview"]:
+		status = "本地预览"
+	var badge_style := _style(C_GREEN, C_GREEN_LINE, 5) if work["playable"] else _style(C_CARD2, C_LINE, 5)
+	var badge := _panel(card, Vector2(293, 78), Vector2(80, 22), badge_style)
+	var badge_label := _label(status, 9, C_TEXT)
 	badge_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_add(badge, badge_label, Vector2.ZERO, badge.size)
-
-	_add(card, _label("点击进入剧本选择" if available else "仅可查看剧本名称，开局会被拦住",
-		8, C_DIM), Vector2(12, 180), Vector2(340, 14))
+	_add(card, _label(work["nameZh"], 15, C_TEXT), Vector2(14, 76), Vector2(274, 23))
+	_add(card, _label(work["name"], 10, C_AMBER), Vector2(14, 102), Vector2(355, 17))
+	var meta := "%s %s    ·    %d 个剧本    ·    %d 格" % [
+		work["series"], work["seriesVersion"], scenarios.size(), work["hexCount"]]
+	if not work["has_map"]:
+		meta = "%d 个剧本    ·    地图待导入" % scenarios.size()
+	_add(card, _label(meta, 9, C_MUTED), Vector2(14, 128), Vector2(340, 18))
+	if available:
+		_add(card, _label("→", 14, C_AMBER), Vector2(354, 128), Vector2(22, 18))
 
 
 func _select_work(id: String) -> void:
@@ -471,6 +478,8 @@ func _select_work(id: String) -> void:
 	if w.is_empty() or not (bool(w.get("playable", false)) or bool(w.get("preview", false))):
 		return
 	work_id = id
+	# 剧本选择期间保留这一张贴图，开局时可复用已解码的资源。
+	_selected_map = ResourceLoader.get_cached_ref(w["map_image"]) as Texture2D
 	var scens: Array = w.get("scenarios", [])
 	selected_scenario = str(w.get("defaultScenario", ""))
 	if selected_scenario == "" and not scens.is_empty():
@@ -496,7 +505,7 @@ func _render_scenarios() -> void:
 	var scens: Array = w.get("scenarios", [])
 	if selected_scenario == "" and not scens.is_empty():
 		selected_scenario = str((scens[0] as Dictionary).get("id", ""))
-	_hint("%s · %d 个剧本" % [work_name, scens.size()], Vector2(56, 52), 500.0)
+	_hint("%s · %d 个剧本" % [work_name, scens.size()], Vector2(56, 44), 500.0)
 
 	var list_panel := _panel(page_root, Vector2(56, 66), Vector2(268, 250), _style(C_CARD, C_LINE, 7))
 	if scens.is_empty():
@@ -516,7 +525,7 @@ func _render_scenarios() -> void:
 	_scenario_brief(Vector2(340, 66), Vector2(500, 250), pick)
 
 	var bands_text := _bands_text(pick)
-	if bands_text != "":
+	if bands_text != "" and pick.get("victorySummary", "") == "":
 		_add(page_root, _label(bands_text, 8, C_MUTED), Vector2(56, 320), Vector2(800, 16))
 
 	# 阵营与开局合并到本页：点哪一方就执哪一方，AI 接手另一边；最后一个按钮是 SOLO。
@@ -546,9 +555,9 @@ func _render_scenarios() -> void:
 		ids = ["axis", "soviet"]
 	var side_a := str(ids[0])
 	var side_b := str(ids[1])
-	_launch_button(Vector2(430, 340), 136, "我执" + WorkCatalog.side_name(work_id, side_a), ready,
+	_launch_button(Vector2(430, 340), 136, "我执" + _side_name(side_a), ready,
 		func(): _launch_side(side_a))
-	_launch_button(Vector2(574, 340), 136, "我执" + WorkCatalog.side_name(work_id, side_b), ready,
+	_launch_button(Vector2(574, 340), 136, "我执" + _side_name(side_b), ready,
 		func(): _launch_side(side_b))
 	_launch_button(Vector2(718, 340), 136, "双方都我操作", ready,
 		func(): _launch_solo(), false)
@@ -619,7 +628,8 @@ func _scenario_row(parent: Control, s: Dictionary) -> void:
 		badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		_add(card, badge, Vector2(145, 6), Vector2(85, 14))
 	_add(card, _label(str(s.get("name", "")), 9, C_TEXT), Vector2(12, 22), Vector2(218, 14))
-	_add(card, _label(str(s.get("nameZh", "")), 8, C_MUTED), Vector2(12, 38), Vector2(150, 14))
+	if s.get("nameZh", "") != s.get("name", ""):
+		_add(card, _label(str(s.get("nameZh", "")), 8, C_MUTED), Vector2(12, 38), Vector2(150, 14))
 	var turn_text := "%d–%d" % [int(s.get("firstTurn", 1)), int(s.get("lastTurn", 1))]
 	var turns := _label(turn_text, 7.5, C_DIM)
 	turns.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -627,6 +637,10 @@ func _scenario_row(parent: Control, s: Dictionary) -> void:
 	_hit(card, func():
 		selected_scenario = sid
 		_render())
+
+
+func _side_name(side: String) -> String:
+	return str(_work_by_id(work_id).get("sideNames", {}).get(side, side))
 
 
 func _scenario_brief(pos: Vector2, sz: Vector2, s: Dictionary) -> void:
@@ -642,7 +656,7 @@ func _scenario_brief(pos: Vector2, sz: Vector2, s: Dictionary) -> void:
 		int(s.get("firstTurn", 1)), int(s.get("lastTurn", 1)),
 		maxi(1, int(s.get("lastTurn", 1)) - int(s.get("firstTurn", 1)) + 1),
 		WorkCatalog.weather_name(str(s.get("weather", ""))),
-		WorkCatalog.side_name(work_id, str(s.get("initiative", "")))]
+		_side_name(str(s.get("initiative", "")))]
 	_add(panel, _label(meta, 8.5, C_MUTED), Vector2(18, 52), Vector2(440, 14))
 
 	var rule := ColorRect.new()
@@ -652,28 +666,39 @@ func _scenario_brief(pos: Vector2, sz: Vector2, s: Dictionary) -> void:
 	_add(panel, rule, Vector2(18, 72), Vector2(464, 1))
 
 	var by: Dictionary = s.get("unitsBySide", {})
-	var sides_list: Array = []
-	var bp = WorkRegistry.create(work_id)
-	if bp != null:
-		sides_list = bp.side_ids()
+	var sides_list: Array = _work_by_id(work_id).get("sides", [])
 	if sides_list.size() < 2:
 		sides_list = ["axis", "soviet"]
 	var side_a := str(sides_list[0])
 	var side_b := str(sides_list[1])
-	_add(panel, _label("兵力", 8, C_MUTED), Vector2(18, 82), Vector2(60, 12))
-	_add(panel, _label("%s %d" % [WorkCatalog.side_name(work_id, side_a), int(by.get(side_a, 0))], 10, C_TEXT),
+	_add(panel, _label("开局在图兵力", 8, C_MUTED), Vector2(18, 82), Vector2(100, 12))
+	_add(panel, _label("%s %d" % [_side_name(side_a), int(by.get(side_a, 0))], 10, C_TEXT),
 		Vector2(18, 96), Vector2(120, 16))
-	_add(panel, _label("%s %d" % [WorkCatalog.side_name(work_id, side_b), int(by.get(side_b, 0))], 10, C_TEXT),
+	_add(panel, _label("%s %d" % [_side_name(side_b), int(by.get(side_b, 0))], 10, C_TEXT),
 		Vector2(18, 114), Vector2(120, 16))
 	var reinf := int(s.get("reinforcements", 0))
 	_add(panel, _label("增援 %d 批" % reinf if reinf > 0 else "无增援", 8, C_DIM),
 		Vector2(18, 134), Vector2(140, 14))
 	var air: Dictionary = s.get("air", {})
-	_add(panel, _label("空袭", 8, C_MUTED), Vector2(18, 156), Vector2(60, 12))
-	_add(panel, _label("%s %d · %s %d" % [
-		WorkCatalog.side_name(work_id, side_a), int(air.get(side_a, 0)),
-		WorkCatalog.side_name(work_id, side_b), int(air.get(side_b, 0))],
-		8.5, C_TEXT), Vector2(18, 170), Vector2(150, 14))
+	_add(panel, _label("空中支援", 8, C_MUTED), Vector2(18, 156), Vector2(60, 12))
+	var support := str(s.get("airSummary", ""))
+	if support == "":
+		support = "%s %d · %s %d" % [_side_name(side_a), int(air.get(side_a, 0)),
+			_side_name(side_b), int(air.get(side_b, 0))]
+	_add(panel, _label(support, 9, C_TEXT), Vector2(18, 170), Vector2(165, 14))
+	var summary := str(s.get("victorySummary", ""))
+	if summary != "":
+		_add(panel, _label("胜利条件", 11, C_AMBER), Vector2(186, 81), Vector2(280, 16))
+		var brief := _label(summary, 10, C_TEXT)
+		brief.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		brief.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+		_add(panel, brief, Vector2(186, 103), Vector2(293, 72))
+		var line := 178
+		for target in s.get("targets", []):
+			var caption := "%s   %s" % [target["name"], " / ".join(target["hexes"])]
+			_add(panel, _label(caption, 9, C_MUTED), Vector2(186, line), Vector2(293, 14))
+			line += 15
+		return
 	_add(panel, _label("VP 目标", 8, C_MUTED), Vector2(18, 192), Vector2(70, 12))
 	_add(panel, _label("%d 处 · 合计 %d VP" % [
 		(s.get("targets", []) as Array).size(), int(s.get("vpTotal", 0))], 8.5, C_AMBER),

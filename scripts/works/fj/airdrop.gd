@@ -722,6 +722,7 @@ func remove_heads(hx: String = "") -> void:
 	for uid in active.keys():
 		if hx == "" or active[uid]["hex"] == hx:
 			active.erase(uid)
+			g.invalidate_zoc()
 
 
 func map_markers() -> Array:

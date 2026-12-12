@@ -225,9 +225,91 @@
         "to": "8.26",
         "kind": "other",
         "mp": 1
+      },
+      {
+        "from": "37.10",
+        "to": "36.09",
+        "kind": "other",
+        "mp": 1
+      },
+      {
+        "from": "46.34",
+        "to": "46.33",
+        "kind": "river",
+        "mp": 2
+      },
+      {
+        "from": "42.34",
+        "to": "41.33",
+        "kind": "river",
+        "mp": 2
+      },
+      {
+        "from": "44.31",
+        "to": "44.30",
+        "kind": "river",
+        "mp": 2
+      },
+      {
+        "from": "55.33",
+        "to": "55.32",
+        "kind": "river",
+        "mp": 2
+      },
+      {
+        "from": "52.04",
+        "to": "51.05",
+        "kind": "other",
+        "mp": 1
+      },
+      {
+        "from": "51.06",
+        "to": "52.06",
+        "kind": "other",
+        "mp": 1
+      },
+      {
+        "from": "51.08",
+        "to": "50.08",
+        "kind": "other",
+        "mp": 1
+      },
+      {
+        "from": "40.20",
+        "to": "40.21",
+        "kind": "other",
+        "mp": 1
+      },
+      {
+        "from": "42.24",
+        "to": "42.25",
+        "kind": "other",
+        "mp": 1
+      },
+      {
+        "from": "59.17",
+        "to": "58.17",
+        "kind": "other",
+        "mp": 1
       }
     ],
-    "printedFerrySource": "FJR2026 Rules 1.1h and the printed map / TEC; endpoints from reviewed map_ferries.json in the 5.1 playing area."
+    "printedFerrySource": "FJR2026 Rules 1.1h and the printed map / TEC; endpoints from reviewed map_ferries.json in the 5.1 and 5.2 playing areas.",
+    "shipEdgeLinks": [
+      "10.35",
+      "11.35",
+      "12.35",
+      "13.35",
+      "14.35",
+      "15.35",
+      "47.35",
+      "51.35",
+      "52.35",
+      "56.35",
+      "57.35",
+      "58.28",
+      "61.07"
+    ],
+    "shipSource": "FJR2026 3.3a–b, 5.2 turn 5 and printed map. Major river mouths at the upper edge connect to both North Sea sections separated by printed charts."
   },
   "hexes": {
     "1.16": {
