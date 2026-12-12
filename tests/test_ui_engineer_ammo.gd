@@ -103,6 +103,17 @@ func _run() -> void:
 	app.selected_hex = sea_a
 	app.selected_units = ["T-ENG"]
 	app.selected_unit = "T-ENG"
+	app._refresh_work_rule_menu()
+	var rule_labels: Array = []
+	for a in app._work_rule_actions:
+		rule_labels.append(str(a.get("label", "")))
+	check("right-click menu offers the ferry", rule_labels.has("造渡口"), true)
+	check("acceptance: action panel no longer repeats the engineer buttons",
+		_find_button(app.panel, "渡口"), null)
+	app._on_hex_long_pressed(sea_a, Vector2(40, 40))
+	check("right-click / long press opens the action menu", app.rule_popup.visible, true)
+	check("the menu carries the ferry action", app.rule_popup.item_count, 1)
+	app.rule_popup.hide()
 	app._start_engineer("ferry")
 	check("engineer mode opens", app._eng_mode, true)
 	check("engineer mode drives the board", app.board.mode, "engineer")

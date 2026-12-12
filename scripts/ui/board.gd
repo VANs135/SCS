@@ -3,7 +3,8 @@ extends Control
 
 signal hex_clicked(hex_key: String)
 signal hex_double_clicked(hex_key: String)
-signal hex_long_pressed(hex_key: String)
+## 右键或触摸长按：补充当前堆叠的上下文菜单。at 是视口坐标，供弹出菜单定位。
+signal hex_long_pressed(hex_key: String, at: Vector2)
 signal hex_hovered(hex_key: String)
 signal march_finished
 signal turn_cell_clicked(turn: int)
@@ -111,6 +112,8 @@ var _last_tap_hex := ""
 var _touches: Dictionary = {}       # touch index -> position, for pinch zoom
 var _pinch_dist := 0.0
 var _last_touch_at := 0            # ms; keeps emulated mouse from double-handling
+## 触摸长按 550 ms 后弹上下文菜单；用递增 token 取消已经松手/开始拖动的等待。
+var _long_press_seq := 0
 ## 鼠标当前压在哪个格上；预判卡跟着它走，触屏没有悬停时由调用方退回首目标。
 var _hover_hex := ""
 
@@ -446,7 +449,7 @@ func _gui_input(event: InputEvent) -> void:
 		elif mb.button_index == MOUSE_BUTTON_RIGHT and mb.pressed:
 			var hx2 := pick_hex(mb.position)
 			if hx2 != "":
-				hex_long_pressed.emit(hx2)
+				hex_long_pressed.emit(hx2, get_viewport().get_mouse_position())
 	elif event is InputEventMouseMotion and _dragging:
 		var mm := event as InputEventMouseMotion
 		if mm.position.distance_to(_drag_start) > 12.0:
@@ -467,6 +470,7 @@ func _gui_input(event: InputEvent) -> void:
 		if st.pressed:
 			_touches[st.index] = st.position
 			if _touches.size() >= 2:
+				_long_press_seq += 1
 				_dragging = false
 				_moved = true
 				_pinch_dist = _touch_distance()
@@ -476,7 +480,11 @@ func _gui_input(event: InputEvent) -> void:
 			_drag_last = st.position
 			_dragging = true
 			_moved = false
+			_suppress_click = false
+			_long_press_seq += 1
+			_schedule_long_press(st.position, _long_press_seq)
 		else:
+			_long_press_seq += 1
 			_touches.erase(st.index)
 			if _touches.size() < 2:
 				_pinch_dist = 0.0
@@ -511,6 +519,7 @@ func _gui_input(event: InputEvent) -> void:
 		_last_touch_at = Time.get_ticks_msec()
 		_touches[sd.index] = sd.position
 		if _touches.size() >= 2:
+			_long_press_seq += 1
 			# Two fingers: pinch zoom around the midpoint, no panning.
 			var d := _touch_distance()
 			if _pinch_dist > 1.0 and d > 1.0:
@@ -523,11 +532,28 @@ func _gui_input(event: InputEvent) -> void:
 		if _dragging:
 			if sd.position.distance_to(_drag_start) > 12.0:
 				_moved = true
+				_long_press_seq += 1
 			if _moved:
 				view_center -= sd.relative / _scale()
 				_clamp_view()
 				queue_redraw()
 				accept_event()
+
+
+func _schedule_long_press(local_pos: Vector2, token: int) -> void:
+	await get_tree().create_timer(0.55).timeout
+	if not is_inside_tree() or state == null or token != _long_press_seq:
+		return
+	if _touches.size() != 1 or _moved:
+		return
+	var hx := pick_hex(local_pos)
+	if hx == "":
+		return
+	# 长按已经弹出上下文菜单：抬手时不要再补一次左键单击。
+	_suppress_click = true
+	_dragging = false
+	_touches.clear()
+	hex_long_pressed.emit(hx, get_global_transform_with_canvas() * local_pos)
 
 
 func _touch_mid() -> Vector2:

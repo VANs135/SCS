@@ -243,6 +243,14 @@ func _special_units() -> void:
 	check("bridge pool is cumulative", p.engineers.available(), 3)
 	s.turn = 13
 	check("last two bridge counters", p.engineers.available(), 5)
+	var acts: Array = p.unit_rule_actions(s, "C261", "", [])
+	var canal_acts: Array = acts.filter(func(a): return str(a.get("id", "")) == "engineerCanal")
+	check("canal bridge is one right-click action", canal_acts.size(), 1)
+	check("the action does not list target hexes", str(canal_acts[0].get("label", "")), "运河架桥")
+	var cands: Array = p.engineer_candidates(s, "C261", "canal_bridge")
+	check("canal bridge highlights the map edge", cands.has({"hex": "2.32", "spans": [["2.31", "2.32"]]}), true)
+	var res: Dictionary = p.engineer_apply(s, "C261", cands[0]["spans"], "canal_bridge")
+	check("canal bridge action reaches the local rule", [bool(res.get("handled", false)), bool(res.get("ok", false))], [true, true])
 	s = _isolated()
 	p = s.profile
 	s.turn = 10

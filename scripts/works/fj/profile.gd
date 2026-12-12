@@ -1001,17 +1001,15 @@ func unit_rule_actions(state, uid: String, target: String, guns: Array) -> Array
 	var out: Array = []
 	out.append_array(special_units.reorganization_actions(uid))
 	out.append_array(special_units.truck_actions(uid))
-	for hex in engineers.canal_options(uid):
-		out.append({"id": "emplaceCanal", "uid": uid, "item": hex, "label": "架桥至 " + hex})
+	if not engineers.canal_options(uid).is_empty():
+		out.append({"id": "engineerCanal", "uid": uid, "label": "运河架桥",
+			"engineerKind": "canal_bridge"})
 	for prisoner in special_units.colocated_prisoners(uid):
 		out.append({"id": "guard", "uid": uid, "item": prisoner,
 			"label": "护送 " + state.unit_name(prisoner)})
 	if special_units.can_handle_gold(uid):
 		out.append({"id": "gold", "uid": uid,
 			"label": "卸下黄金储备" if special_units.moves_gold(uid) else "装载黄金储备"})
-	if special_units.can_handle_gold(uid) and special_units.moves_gold(uid) \
-			and can_evacuate(state, "fj-gold"):
-		out.append({"id": "evacuate", "uid": "fj-gold", "label": "撤离黄金储备"})
 	if fire_support.can_remove_standing(uid):
 		out.append({"id": "removeStanding", "uid": uid, "label": "撤掉持续炮击"})
 	if guns.size() == 1 and fire_support.can_place_standing(str(guns[0]), target):
@@ -1027,7 +1025,6 @@ func apply_rule_action(state, action: Dictionary) -> bool:
 		"evacuate": return evacuate(state, uid)
 		"removeStanding": return fire_support.remove_standing(uid)
 		"placeStanding": return fire_support.place_standing(uid, action["item"])["ok"]
-		"emplaceCanal": return engineers.start(uid, action["item"])
 		"reorganize", "adHoc", "adHocSplit": return special_units.reorganize(action)
 		"truckIn", "truckOut": return special_units.change_truck_load(action)
 	return false
@@ -1082,6 +1079,30 @@ func _bridge_owner(state, path: Array) -> String:
 
 func make_bridges(_state):
 	return null
+
+
+## 2.9 运河架桥：动作从右键菜单进入工兵态，候选格边仍由盘面高亮后点选，
+## 不在菜单里列格号。内核只负责“点边 → 让作品层执行”，规则仍留在这里。
+func engineer_candidates(state, uid: String, kind: String) -> Array:
+	if kind != "canal_bridge":
+		return []
+	var here := str(state.unit_state.get(uid, {}).get("hex", ""))
+	var out: Array = []
+	for to in engineers.canal_options(uid):
+		out.append({"hex": str(to), "spans": [[here, str(to)]]})
+	return out
+
+
+func engineer_apply(state, uid: String, spans: Array, kind: String) -> Dictionary:
+	if kind != "canal_bridge" or spans.is_empty():
+		return {}
+	var span: Array = spans[0]
+	if span.size() < 2:
+		return {"handled": true, "ok": false, "reason": "这里没有可以作业的运河格边"}
+	var ok: bool = engineers.start(uid, str(span[1]))
+	return {"handled": true, "ok": ok,
+		"reason": "" if ok else "架桥队本阶段已经动过，或这条边不能架桥"}
+
 
 
 func rules_overlay() -> Dictionary:

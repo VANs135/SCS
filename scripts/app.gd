@@ -91,8 +91,9 @@ var _air_cells := {}
 var _air_selected := ""
 var _air_list_page := ""
 var evacuate_button: Button
-var work_rule_menu: MenuButton
 var _work_rule_actions: Array = []
+## 盘面右键 / 触摸长按弹出的作品专规动作菜单。只保留这一处入口。
+var rule_popup: PopupMenu
 var air_tabs: HBoxContainer
 var air_open_button: Button
 ## 3.3: 德军增援入场区平移（入场 / 顺一区 / 逆一区）。按入场区分页，页内是算子图面。
@@ -451,6 +452,7 @@ func _ready() -> void:
 	state.unit_air_dropped.connect(_on_unit_air_dropped)
 	board.hex_clicked.connect(_on_hex_clicked)
 	board.hex_double_clicked.connect(_on_hex_double_clicked)
+	board.hex_long_pressed.connect(_on_hex_long_pressed)
 	board.hex_hovered.connect(_on_hex_hovered)
 	board.mouse_exited.connect(func(): _on_hex_hovered(""))
 	board.turn_cell_clicked.connect(_on_turn_cell_clicked)
@@ -1156,6 +1158,7 @@ func _build_air_window() -> void:
 	air_open_button.offset_right = -52
 	air_open_button.offset_bottom = 78
 	air_open_button.focus_mode = Control.FOCUS_NONE
+	# 撤离是选中单位的单步主操作，保留右上按钮，不塞进右键补充分菜单。
 	evacuate_button = Button.new()
 	evacuate_button.text = "撤离选中算子"
 	evacuate_button.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
@@ -1169,21 +1172,15 @@ func _build_air_window() -> void:
 		if state.profile.evacuate(state, selected_unit):
 			_stop_move())
 	add_child(evacuate_button)
-	work_rule_menu = MenuButton.new()
-	work_rule_menu.text = "专规行动"
-	work_rule_menu.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-	work_rule_menu.offset_left = -274
-	work_rule_menu.offset_top = 44
-	work_rule_menu.offset_right = -169
-	work_rule_menu.offset_bottom = 78
-	work_rule_menu.focus_mode = Control.FOCUS_NONE
-	work_rule_menu.hide()
-	work_rule_menu.get_popup().id_pressed.connect(func(id: int):
-		if id >= 0 and id < _work_rule_actions.size():
-			if not state.profile.apply_rule_action(state, _work_rule_actions[id]):
-				_toast("该专规行动当前不可用")
-			_refresh())
-	add_child(work_rule_menu)
+	# 作品专规动作只在盘面右键 / 长按出现。右上角不再放第二个常驻入口。
+	rule_popup = PopupMenu.new()
+	rule_popup.name = "专规动作"
+	rule_popup.add_theme_font_size_override("font_size", 10)
+	rule_popup.add_theme_color_override("font_color", Color(0.93, 0.89, 0.82))
+	rule_popup.add_theme_color_override("font_hover_color", Color(1.0, 0.96, 0.88))
+	rule_popup.add_theme_stylebox_override("panel", _top_style())
+	rule_popup.id_pressed.connect(_on_rule_action)
+	add_child(rule_popup)
 	air_open_button.add_theme_font_size_override("font_size", 9)
 	air_open_button.add_theme_color_override("font_color", Color(0.93, 0.89, 0.82))
 	air_open_button.add_theme_stylebox_override("normal", _style(
@@ -1724,16 +1721,118 @@ func _planned_air_controller():
 
 func _refresh_work_rule_menu() -> void:
 	var actions: Array = []
-	if state.profile != null and state.profile.has_method("unit_rule_actions") \
-			and not state.game_over and not state.setup_active and not _ai_running:
-		actions = state.profile.unit_rule_actions(state, selected_unit, barrage_target, barrage_picked)
-	if actions != _work_rule_actions:
-		_work_rule_actions = actions
-		var popup := work_rule_menu.get_popup()
-		popup.clear()
-		for index in actions.size():
-			popup.add_item(str(actions[index]["label"]), index)
-	work_rule_menu.visible = not actions.is_empty()
+	if state == null or state.profile == null:
+		_work_rule_actions = []
+		if rule_popup != null and rule_popup.visible:
+			rule_popup.hide()
+		return
+	if not state.game_over and not state.setup_active and not _ai_running \
+			and selected_unit != "":
+		# SCS 1.15 的工兵作业是通规动作，不再在操作面板放第二套按钮；
+		# 盘面右键 / 长按菜单是它唯一的入口。
+		actions = _core_rule_actions()
+		if state.profile.has_method("unit_rule_actions"):
+			actions.append_array(state.profile.unit_rule_actions(
+				state, selected_unit, barrage_target, barrage_picked))
+	if actions == _work_rule_actions:
+		return
+	_work_rule_actions = actions
+	# 菜单只在右键/长按时现开；选中单位后动作变了就把旧菜单收起，避免点到过期项。
+	if rule_popup != null and rule_popup.visible:
+		rule_popup.hide()
+
+
+## 通规 1.15：造渡口、架桥、撤本方渡口。作品层有专属工兵动作时再追加。
+func _core_rule_actions() -> Array:
+	var out: Array = []
+	if state == null or selected_unit == "" or state.phase != GameState.Phase.MOVEMENT:
+		return out
+	if state.unit_side(selected_unit) != state.active_side:
+		return out
+	if not _engineer_ready(selected_unit):
+		return out
+	if state.is_bridge_engineer(selected_unit) and not state.is_bridging_unit(selected_unit):
+		out.append({"id": "engineerFerry", "engineerKind": "ferry",
+			"label": "造渡口"})
+	if state.is_bridging_unit(selected_unit):
+		out.append({"id": "engineerBridge", "engineerKind": "bridge",
+			"label": "架桥"})
+	var here := str(state.unit_state.get(selected_unit, {}).get("hex", ""))
+	if here != "" and state.is_bridge_engineer(selected_unit) and _own_ferry_at(here):
+		out.append({"id": "engineerDown", "engineerKind": "ferry_down",
+			"label": "撤本方渡口"})
+	return out
+
+
+## 1.15：作业前该单位本阶段还没动、不在 DG、没有已花 MP。
+func _engineer_ready(uid: String) -> bool:
+	var st: Dictionary = state.unit_state.get(uid, {})
+	if st.is_empty() or bool(st.get("dg", false)) or bool(st.get("moved", false)):
+		return false
+	return float(st.get("mp_spent", 0.0)) <= 0.01
+
+
+func _own_ferry_at(hx: String) -> bool:
+	for w in state.engineer_works:
+		if str(w.get("kind", "")) != "ferry" \
+				or str(w.get("side", "")) != state.active_side:
+			continue
+		for sp in (w.get("spans", []) as Array):
+			for x in (sp as Array):
+				if str(x) == hx:
+					return true
+	return false
+
+
+func _open_rule_popup(at: Vector2) -> void:
+	if rule_popup == null or _work_rule_actions.is_empty():
+		return
+	rule_popup.clear()
+	for index in _work_rule_actions.size():
+		rule_popup.add_item(str(_work_rule_actions[index].get("label", "")), index)
+	rule_popup.min_size = Vector2i(156, 0)
+	rule_popup.reset_size()
+	var sz := rule_popup.size
+	var x := clampf(at.x, 8.0, maxf(8.0, size.x - float(sz.x) - 8.0))
+	var y := clampf(at.y + 6.0, 8.0, maxf(8.0, size.y - float(sz.y) - 8.0))
+	rule_popup.position = Vector2i(int(x), int(y))
+	rule_popup.popup()
+
+
+func _on_rule_action(id: int) -> void:
+	if id < 0 or id >= _work_rule_actions.size():
+		return
+	var action: Dictionary = _work_rule_actions[id]
+	if action.has("engineerKind"):
+		_start_engineer(str(action["engineerKind"]))
+		return
+	if not state.profile.apply_rule_action(state, action):
+		_toast("该专规行动当前不可用")
+	_refresh()
+
+
+## 右键 / 触摸长按只做“选中之后的补充动作”，不改移动、战斗、炮击的主流程。
+## 点到别的堆叠时先按普通选堆处理；正在走的一堆未结束就拒绝换选（SCS 3.0）。
+func _on_hex_long_pressed(hx: String, at: Vector2) -> void:
+	if state == null or state.game_over or _ai_running:
+		return
+	if _marching or choice_card.visible or bridge_window.visible or _eng_mode or _air_mode \
+			or state.setup_active or state.dz_active or _pending_choice != {}:
+		return
+	var own := _own_ids(state.hex_units(hx))
+	if own.is_empty():
+		return
+	if hx != selected_hex or selected_unit == "" or not own.has(selected_unit):
+		if _select_would_abandon_move(hx):
+			_note("先结束当前移动", "SCS 3.0：在下一个单位或堆叠移动之前，必须完成当前单位或堆叠的移动。")
+			return
+		_select_hex(hx, true)
+	if selected_unit == "":
+		return
+	# _select_hex 已经刷新过动作表；这里再取一次，防止同一次事件里状态还没刷新。
+	_refresh_work_rule_menu()
+	_open_rule_popup(at)
+
 
 
 func _refresh_air_planning(mod) -> void:
@@ -5689,6 +5788,11 @@ func _start_engineer(kind: String) -> void:
 ## 可选作业边：渡口/桥都要求贴着的这条边是海线且还没有作业。被海线整格围住的
 ## 水面（Enclosed）架桥时按 1.15c 走「一对相对海线」，等于把整格接成 Full Hex Bridge。
 func _engineer_candidates(uid: String, kind: String) -> Array:
+	# 作品层可以先给候选格边（FJ 2.9 运河桥）；没有就退回 SCS 1.15 海线桥/渡口。
+	if state.profile != null and state.profile.has_method("engineer_candidates"):
+		var work_cands: Array = state.profile.engineer_candidates(state, uid, kind)
+		if not work_cands.is_empty():
+			return work_cands
 	var out: Array = []
 	var hx := str(state.unit_state.get(uid, {}).get("hex", ""))
 	if hx == "":
@@ -5737,7 +5841,7 @@ func _paint_engineer() -> void:
 	# 撤渡走砖红，三者互不混淆。
 	var fill := Color(0.72, 0.36, 0.92, 0.26)
 	var line := Color(0.86, 0.42, 0.96, 0.95)
-	if kind == "bridge":
+	if kind == "bridge" or kind == "canal_bridge":
 		fill = Color(0.98, 0.86, 0.42, 0.26)
 		line = Color(0.99, 0.88, 0.36, 0.96)
 	elif kind == "ferry_down":
@@ -5798,6 +5902,17 @@ func _engineer_click(hx: String) -> void:
 		_refresh()
 		return
 	var spans: Array = cand.get("spans", [])
+	# 作品层自己的工兵作业（FJ 2.9 运河桥）先执行；没接管才走通规 1.15。
+	if state.profile != null and state.profile.has_method("engineer_apply"):
+		var work_result: Dictionary = state.profile.engineer_apply(state, uid, spans, kind)
+		if bool(work_result.get("handled", false)):
+			if bool(work_result.get("ok", false)):
+				_toast("已开始架桥 → %s" % hx)
+			else:
+				_toast(str(work_result.get("reason", "不能在这里作业")))
+			_exit_engineer()
+			_refresh()
+			return
 	if kind == "ferry":
 		var rf: Dictionary = state.create_ferry(uid, spans)
 		if bool(rf.get("ok", false)):
