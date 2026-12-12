@@ -2080,9 +2080,9 @@ func _track_counter(uid: String) -> Control:
 
 ## 3.3 决策窗：只在轮到人类、且确有可平移的组时出现。按入场区分页。
 func _refresh_reinf_window() -> void:
+	# 增援可以在独立阶段处理，也可以在移动阶段开头处理。
 	var on := state != null and state.reinforcement_hold_pending \
-		and not state.game_over and not state.setup_active and not state.dz_active \
-		and state.phase == GameState.Phase.REINFORCEMENT
+		and not state.game_over and not state.setup_active and not state.dz_active
 	if on and _is_pve() and state.active_side == ai_side:
 		on = false
 	reinf_window.visible = on
@@ -5957,8 +5957,11 @@ func _refresh() -> void:
 	turn_label.text = "第 %d / %d 回合" % [state.turn, int(state.scenario.get("lastTurn", 14))]
 	var vp_result: Dictionary = state.compute_vp()
 	var vp_max := int(vp_result.get("max", 0))
-	vp_label.text = ("★ %d/%d" % [int(vp_result.get("vp", 0)), vp_max]) if vp_max > 0 \
-		else "★ %d" % int(vp_result.get("vp", 0))
+	if vp_result.has("bridgeGoal"):
+		vp_label.text = "德控桥 %d/%d" % [vp_result["bridges"], vp_result["bridgeGoal"]]
+	else:
+		vp_label.text = ("★ %d/%d" % [int(vp_result.get("vp", 0)), vp_max]) if vp_max > 0 \
+			else "★ %d" % int(vp_result.get("vp", 0))
 	phase_chip_label.text = _phase_chip_text()
 	phase_chip.add_theme_stylebox_override("panel", _chip_style(
 		Color(0.486, 0.212, 0.137, 1.0), Color(0.694, 0.329, 0.227, 1.0)))

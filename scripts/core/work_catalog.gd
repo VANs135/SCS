@@ -38,8 +38,8 @@ static func entry(work_id: String) -> Dictionary:
 		"seriesVersion": str(wd.get("seriesVersion", "")),
 		"hexCount": _hex_count(wd, dir) if has_map else 0,
 		"has_map": has_map,
-		"playable": has_map and not scenarios.is_empty() and bool(wd.get("playable", true)),
-		"preview": has_map and not scenarios.is_empty() and bool(wd.get("preview", false)),
+		"playable": has_map and scenarios.any(func(s): return s["playable"]),
+		"preview": has_map and scenarios.any(func(s): return s["preview"]),
 		"map_image": profile.map_image,
 		"defaultScenario": profile.default_scenario_id,
 		"sides": profile.side_ids(),
@@ -124,12 +124,17 @@ static func scenario(profile: WorkProfile, sid: String) -> Dictionary:
 	for b in d.get("reinforcements", []):
 		if b is Dictionary and b.has("turn"):
 			reinf_batches += 1
+	var playable := bool(d.get("playable", profile.work_data.get("playable", true)))
+	var preview := not playable and bool(d.get("preview", profile.work_data.get("preview", false)))
 	return {
 		"id": str(d.get("scenarioId", sid)),
 		"name": str(d.get("name", "")),
 		"nameZh": str(d.get("nameZh", "")),
 		"firstTurn": int(d.get("firstTurn", 1)),
 		"lastTurn": int(d.get("lastTurn", 1)),
+		"playable": playable,
+		"preview": preview,
+		"localOnly": bool(d.get("localOnly", false)),
 		"weather": str(d.get("weather", "")),
 		"initiative": str(d.get("initiative", "")),
 		# Briefing: what the picker shows before you start.
@@ -139,6 +144,7 @@ static func scenario(profile: WorkProfile, sid: String) -> Dictionary:
 		"targets": targets,
 		"vpTotal": vp_total,
 		"bands": bands,
+		"victorySummary": str(victory.get("briefing", "")),
 		"air": air,
 	}
 

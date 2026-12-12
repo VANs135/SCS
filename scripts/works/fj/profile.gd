@@ -13,6 +13,7 @@ var _tec: Dictionary = {}
 var _crt: Dictionary = {}
 var _scenario: Dictionary = {}
 var _turn_track: Dictionary = {}
+var _ferries: Dictionary = {}
 
 
 func _init() -> void:
@@ -117,7 +118,7 @@ func phase_label(id: String) -> String:
 		"preBarrage": return "空中弹幕"
 		"barrage": return "地面炮击"
 		"dgRemoval": return "解除 DG"
-	return ""
+	return super.phase_label(id)
 
 
 func stacking_limit() -> int:
@@ -167,9 +168,14 @@ func edge_cost(kind: String, _weather: String, unit_def: Dictionary = {}) -> flo
 	return 0.0
 
 
-func attack_entry_allowed(state, _uid: String, _from: String, hx: String) -> bool:
-	return in_play_area(hx) and state.hexes.has(hx) and (not state.hexes[hx].get("water", false) \
-		or state.hexes[hx].get("full_hex_bridge", false))
+func attack_entry_allowed(state, _uid: String, from: String, hx: String) -> bool:
+	if not in_play_area(hx) or not state.hexes.has(hx):
+		return false
+	var terrain: Dictionary = state.hexes[hx]
+	if not terrain.get("water", false) or terrain.get("full_hex_bridge", false):
+		return true
+	var edge: String = state.edge_kind(from, hx)
+	return bool(terrain.get("bridge_approach", false)) and ("bridge" in edge or "road" in edge)
 
 
 func attack_across_edge_multiplier(kind: String, _weather: String) -> float:
@@ -316,7 +322,11 @@ func _supply_trace(state, side: String, sources: Array, limit := -1) -> Dictiona
 	while i < queue.size():
 		var from: String = queue[i]
 		i += 1
-		for to in HexGrid.neighbors(from):
+		var neighbors := Array(HexGrid.neighbors(from))
+		for to in _ferries.get(from, {}):
+			if not neighbors.has(to):
+				neighbors.append(to)
+		for to in neighbors:
 			if enemy.has(to) or not state.can_enter_for_zoc("", from, to, side):
 				continue
 			var zoc := enemy_zoc.has(to) and not friendly.has(to)
@@ -328,7 +338,11 @@ func _supply_trace(state, side: String, sources: Array, limit := -1) -> Dictiona
 			var cost := float(costs[from])
 			var edge: String = state.edge_kind(from, to)
 			var road: String = state.road_kind(from, to)
-			cost += minf(state.terrain_mp(to), tables.road_mp(road)) + edge_cost(edge, "")
+			var ferry := _printed_ferry(from, to)
+			if not ferry.is_empty():
+				cost += _ferry_mp(state, "", to, ferry)
+			else:
+				cost += minf(state.terrain_mp(to), tables.road_mp(road)) + edge_cost(edge, "")
 			if zoc:
 				cost += state.series.zoc_mp_cost()
 			if cost <= limit and cost < float(costs.get(to, INF)):
@@ -348,6 +362,13 @@ func in_play_area(hx: String) -> bool:
 func on_scenario_start(state) -> void:
 	_scenario = state.scenario if state != null else {}
 	_turn_track = state.map["meta"].get("turnTrack", {}) if state != null else {}
+	_ferries.clear()
+	for ferry in state.map["meta"].get("printedFerries", []):
+		var from: String = ferry["from"]
+		var to: String = ferry["to"]
+		if in_play_area(from) and in_play_area(to):
+			(_ferries.get_or_add(from, {}) as Dictionary)[to] = ferry
+			(_ferries.get_or_add(to, {}) as Dictionary)[from] = ferry
 	fire_support = preload("res://scripts/works/fj/fire_support.gd").new(state)
 	air_support = preload("res://scripts/works/fj/air_support.gd").new(state, fire_support, air_data)
 	special_units = preload("res://scripts/works/fj/special_units.gd").new(state)
@@ -408,6 +429,8 @@ func on_player_turn_end(state, side: String) -> void:
 		special_units.remove_resupply_ship()
 	if side == "axis" and state.turn == 15:
 		state.game_over = true
+	elif side == "allied" and state.turn >= int(_scenario.get("lastTurn", 0)):
+		state.game_over = true
 
 
 func on_control_changed(state, hx: String, side: String) -> void:
@@ -467,6 +490,12 @@ func movement_step_cost(state, uid: String, from: String, to: String) -> Variant
 		return 1.0 if _has_rail(state, from, to) else IMPASSABLE
 	if state.unit_class(uid) == "ship":
 		return 1.0 if move_step_allowed(state, uid, from, to) else IMPASSABLE
+	var ferry := _printed_ferry(from, to)
+	if not ferry.is_empty() and not str(state.edge_kind(from, to)).contains("bridge"):
+		if state.is_armor(uid) or not state.enemy_units_at(to, state.unit_side(uid)).is_empty():
+			return IMPASSABLE
+		var zoc: float = state.series.zoc_mp_cost() if state.is_enemy_zoc(to, state.unit_side(uid)) else 0.0
+		return _ferry_mp(state, uid, to, ferry) + zoc
 	if state.engineer_work_for(from, to).get("kind") == "bridge":
 		var terrain: float = state.terrain_mp_for(uid, to)
 		var road := road_mp(state.tec, state.road_kind(from, to), state.weather)
@@ -476,7 +505,31 @@ func movement_step_cost(state, uid: String, from: String, to: String) -> Variant
 
 
 func connection_override(state, uid: String, from: String, to: String) -> Variant:
-	return _has_rail(state, from, to) if state.unit_class(uid) == "train" else null
+	if state.unit_class(uid) == "train":
+		return _has_rail(state, from, to)
+	if not _printed_ferry(from, to).is_empty() and not str(state.edge_kind(from, to)).contains("bridge"):
+		return not state.is_armor(uid) and state.unit_class(uid) != "ship"
+	return null
+
+
+func extra_movement_links(_state, _uid: String, from: String) -> Array:
+	return _ferries.get(from, {}).keys()
+
+
+func step_requires_full_cost(state, _uid: String, from: String, to: String) -> bool:
+	var ferry := _printed_ferry(from, to)
+	return ferry.get("kind") == "river" and int(ferry.get("mp", 0)) > 1 \
+		and not str(state.edge_kind(from, to)).contains("bridge")
+
+
+func _printed_ferry(from: String, to: String) -> Dictionary:
+	return _ferries.get(from, {}).get(to, {})
+
+
+func _ferry_mp(state, uid: String, to: String, ferry: Dictionary) -> float:
+	if ferry["kind"] == "river":
+		return float(ferry["mp"])
+	return float(state.terrain_mp_for(uid, to)) + float(ferry["mp"])
 
 
 func _has_rail(state, from: String, to: String) -> bool:
@@ -484,9 +537,12 @@ func _has_rail(state, from: String, to: String) -> bool:
 
 
 func overrun_special_entry(state, uid: String, hx: String) -> Variant:
+	var from: String = state.unit_state[uid]["hex"]
 	if state.unit_class(uid) != "train":
+		if not _printed_ferry(from, hx).is_empty() and not str(state.edge_kind(from, hx)).contains("bridge"):
+			return IMPASSABLE
 		return null
-	return 1.0 if _has_rail(state, state.unit_state[uid]["hex"], hx) else IMPASSABLE
+	return 1.0 if _has_rail(state, from, hx) else IMPASSABLE
 
 
 func repeat_overrun_unit(state, uid: String) -> bool:
@@ -549,16 +605,43 @@ func on_unit_path_entered(state, uid: String, path: Array) -> void:
 	if state.phase == state.Phase.MOVEMENT and _dropped_this_turn(state, uid):
 		var st: Dictionary = state.unit_state[uid]
 		st["air_moves"] = int(st.get("air_moves", 0)) + maxi(0, path.size() - 1)
-	var victory: Dictionary = _scenario.get("victory", {})
-	for bridge in victory.get("bridges", []):
+	_record_bridge_crossings(state, uid, path)
+
+
+func on_retreat_hop(state, uid: String, from: String, to: String) -> void:
+	_record_bridge_crossings(state, uid, [from, to])
+
+
+## FJ 4.0a: a full-hex bridge changes hands only after one unit crosses both spans.
+func _record_bridge_crossings(state, uid: String, path: Array) -> void:
+	if state.unit_class(uid) in ["ship", "leader", "marker"] or path.size() < 2:
+		return
+	var bridges: Array = _scenario.get("victory", {}).get("bridges", [])
+	if bridges.is_empty():
+		return
+	var control: Dictionary = state.vp_ledger.get_or_add("bridgeControl", {})
+	var approaches: Dictionary = state.vp_ledger.get_or_add("bridgeApproaches", {})
+	var unit_approaches: Dictionary = approaches.get_or_add(uid, {})
+	for bridge in bridges:
 		var route: Array = bridge["path"]
+		var key := "|".join(route)
+		var end := route.size() - 1
 		for i in range(1, path.size()):
 			var a: int = route.find(path[i - 1])
 			var b: int = route.find(path[i])
-			if a >= 0 and b >= 0 and absi(a - b) == 1:
-				var crossing: Dictionary = state.vp_ledger.get_or_add("bridgeCrossing", {})
-				var ends := [str(route[mini(a, b)]), str(route[maxi(a, b)])]
-				crossing["|".join(ends)] = state.unit_side(uid)
+			if a < 0 or b < 0 or absi(a - b) != 1:
+				unit_approaches.erase(key)
+				continue
+			if end == 1:
+				control[key] = state.unit_side(uid)
+			elif a == 0 or a == end:
+				unit_approaches[key] = a
+			elif b == 0 or b == end:
+				if unit_approaches.has(key) and int(unit_approaches[key]) != b:
+					control[key] = state.unit_side(uid)
+				unit_approaches.erase(key)
+	if unit_approaches.is_empty():
+		approaches.erase(uid)
 
 
 func on_unit_advanced(state, uid: String, from: String, to: String) -> void:
@@ -581,8 +664,9 @@ func on_unit_retreated(state, uid: String) -> void:
 		on_unit_arrived(state, uid, hx)
 
 
-func on_unit_eliminated(_state, uid: String) -> void:
+func on_unit_eliminated(state, uid: String) -> void:
 	engineers.moving(uid, "")
+	(state.vp_ledger.get("bridgeApproaches", {}) as Dictionary).erase(uid)
 
 
 func has_standing_barrage(hx: String) -> bool:
@@ -719,6 +803,8 @@ func compute_vp(state) -> Dictionary:
 	match str(victory.get("mode", "")):
 		"bridges":
 			result["result"] = "德军胜利" if bridges == 4 else "荷军胜利"
+			result["bridges"] = bridges
+			result["bridgeGoal"] = 4
 		"den_haag":
 			result["result"] = "德军胜利" if controlled_fields >= 2 or leaders_captured >= 2 else "荷军胜利"
 	return result
@@ -792,13 +878,16 @@ func _cleared_communications(state, route: Array) -> int:
 
 
 func _bridge_controlled(state, path: Array) -> bool:
-	var progress: Dictionary = state.vp_ledger.get("bridgeCrossing", {})
-	for i in range(1, path.size()):
-		var a: String = path[i - 1]
-		var b: String = path[i]
-		if not in_play_area(a) or not in_play_area(b) or progress.get(a + "|" + b) != "axis":
+	var control: Dictionary = state.vp_ledger.get("bridgeControl", {})
+	if control.get("|".join(path)) != "axis" or not path.all(func(hx): return in_play_area(hx)):
+		return false
+	# 4.0a suspends a hexside bridge's VP only when opponents occupy opposite banks.
+	if path.size() == 2:
+		var a: String = path[0]
+		var b: String = path[1]
+		if not state.hex_units_side(a, "axis").is_empty() and not state.hex_units_side(b, "allied").is_empty():
 			return false
-		if not state.hex_units_side(a, "allied").is_empty() or not state.hex_units_side(b, "allied").is_empty():
+		if not state.hex_units_side(b, "axis").is_empty() and not state.hex_units_side(a, "allied").is_empty():
 			return false
 	return true
 

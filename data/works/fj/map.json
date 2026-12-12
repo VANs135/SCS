@@ -146,7 +146,88 @@
       "step_x": 158.36,
       "reinf_band": false,
       "marker_size": 75
-    }
+    },
+    "printedFerries": [
+      {
+        "from": "17.08",
+        "to": "18.08",
+        "kind": "other",
+        "mp": 1
+      },
+      {
+        "from": "20.11",
+        "to": "19.12",
+        "kind": "other",
+        "mp": 1
+      },
+      {
+        "from": "19.13",
+        "to": "18.13",
+        "kind": "other",
+        "mp": 1
+      },
+      {
+        "from": "20.15",
+        "to": "19.16",
+        "kind": "other",
+        "mp": 1
+      },
+      {
+        "from": "13.18",
+        "to": "14.18",
+        "kind": "other",
+        "mp": 1
+      },
+      {
+        "from": "13.18",
+        "to": "13.16",
+        "kind": "river",
+        "mp": 2
+      },
+      {
+        "from": "5.29",
+        "to": "8.28",
+        "kind": "river",
+        "mp": 3
+      },
+      {
+        "from": "5.28",
+        "to": "8.28",
+        "kind": "river",
+        "mp": 3
+      },
+      {
+        "from": "19.25",
+        "to": "18.25",
+        "kind": "other",
+        "mp": 1
+      },
+      {
+        "from": "17.23",
+        "to": "17.22",
+        "kind": "other",
+        "mp": 1
+      },
+      {
+        "from": "12.21",
+        "to": "12.22",
+        "kind": "other",
+        "mp": 1
+      },
+      {
+        "from": "20.21",
+        "to": "20.22",
+        "kind": "other",
+        "mp": 1
+      },
+      {
+        "from": "8.25",
+        "to": "8.26",
+        "kind": "other",
+        "mp": 1
+      }
+    ],
+    "printedFerrySource": "FJR2026 Rules 1.1h and the printed map / TEC; endpoints from reviewed map_ferries.json in the 5.1 playing area."
   },
   "hexes": {
     "1.16": {
@@ -2604,7 +2685,7 @@
       ],
       "hexsides": {
         "SW": "road",
-        "SE": "bridge+road+major_river"
+        "SE": "bridge+road_highway+major_river"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -3237,11 +3318,11 @@
       ],
       "hexsides": {
         "SW": "major_river",
-        "NW": "bridge+road+major_river",
+        "NW": "bridge+road_highway+major_river",
         "S": "major_river",
         "N": "major_river",
         "NE": "major_river",
-        "SE": "bridge+road+major_river"
+        "SE": "bridge+road_highway+major_river"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -3911,15 +3992,16 @@
       ],
       "hexsides": {
         "SW": "major_river",
-        "NW": "bridge+road+major_river",
+        "NW": "bridge+road_highway+major_river",
         "N": "major_river",
         "NE": "major_river",
-        "SE": "road"
+        "SE": "road_highway"
       },
       "city_level": null,
       "village_no_woods": false,
       "airfield": false,
-      "water": true
+      "water": true,
+      "bridge_approach": true
     },
     "7.27": {
       "col": 7,
@@ -4598,7 +4680,7 @@
         "7.26"
       ],
       "hexsides": {
-        "NW": "road",
+        "NW": "road_highway",
         "S": "road",
         "N": "river",
         "NE": "river",
@@ -8022,8 +8104,8 @@
       "hexsides": {
         "SW": "railroad",
         "S": "bridge+canal",
-        "N": "road",
-        "NE": "bridge+road+river",
+        "N": "road_highway",
+        "NE": "bridge+road_highway+river",
         "SE": "bridge+railroad+road+river"
       },
       "city_level": "City",
@@ -8051,7 +8133,7 @@
       ],
       "hexsides": {
         "NW": "road",
-        "S": "road",
+        "S": "road_highway",
         "N": "river",
         "NE": "river",
         "SE": "river"
@@ -8785,7 +8867,7 @@
         "13.20"
       ],
       "hexsides": {
-        "SW": "bridge+road+river",
+        "SW": "bridge+road_highway+river",
         "NW": "river",
         "NE": "road"
       },

@@ -456,7 +456,7 @@ func _work_card(w: Dictionary, pos: Vector2) -> void:
 
 	var badge_style := _style(C_GREEN, C_GREEN_LINE, 5) if playable else _style(C_CARD2, C_LINE, 5)
 	var badge := _panel(card, Vector2(284, 108), Vector2(84, 22), badge_style)
-	var status := "可开局" if playable else ("本地预览" if preview else "待完成")
+	var status := "部分可玩" if playable and preview else ("可开局" if playable else ("本地预览" if preview else "待完成"))
 	var badge_label := _label(status, 8.5,
 		Color(0.92, 0.95, 0.89) if playable else C_MUTED)
 	badge_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -521,10 +521,16 @@ func _render_scenarios() -> void:
 
 	# 阵营与开局合并到本页：点哪一方就执哪一方，AI 接手另一边；最后一个按钮是 SOLO。
 	var ready := not pick.is_empty()
-	if bool(w.get("preview", false)):
+	if bool(pick.get("preview", false)):
 		_add(page_root, _label("部分专规待完成 · 双方由同一玩家操作", 8, C_DIM),
 			Vector2(56, 348), Vector2(350, 16))
 		_launch_button(Vector2(718, 340), 136, "本地预览 →", ready, _launch_solo)
+		return
+	ready = ready and bool(pick.get("playable", false))
+	if bool(pick.get("localOnly", false)):
+		_add(page_root, _label("本地双边对局 · 双方由同一玩家操作", 8, C_DIM),
+			Vector2(56, 348), Vector2(350, 16))
+		_launch_button(Vector2(718, 340), 136, "本地开局 →", ready, _launch_solo)
 		return
 	if mode_from_room:
 		# 从大厅进来：模式与席位已在房间内确定，这里只确认剧本。
@@ -603,6 +609,15 @@ func _scenario_row(parent: Control, s: Dictionary) -> void:
 	_add(card, accent, Vector2.ZERO, Vector2(3, 58))
 
 	_add(card, _label(sid, 9.5, C_AMBER if on else C_MUTED), Vector2(12, 6), Vector2(40, 14))
+	var status := ""
+	if bool(s.get("localOnly", false)) and bool(s.get("playable", false)):
+		status = "本地可玩"
+	elif bool(s.get("preview", false)):
+		status = "预览"
+	if status != "":
+		var badge := _label(status, 7.5, C_MUTED)
+		badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		_add(card, badge, Vector2(145, 6), Vector2(85, 14))
 	_add(card, _label(str(s.get("name", "")), 9, C_TEXT), Vector2(12, 22), Vector2(218, 14))
 	_add(card, _label(str(s.get("nameZh", "")), 8, C_MUTED), Vector2(12, 38), Vector2(150, 14))
 	var turn_text := "%d–%d" % [int(s.get("firstTurn", 1)), int(s.get("lastTurn", 1))]
@@ -683,7 +698,7 @@ func _scenario_brief(pos: Vector2, sz: Vector2, s: Dictionary) -> void:
 func _bands_text(s: Dictionary) -> String:
 	var bands: Array = s.get("bands", [])
 	if bands.is_empty():
-		return ""
+		return str(s.get("victorySummary", ""))
 	var parts: Array[String] = []
 	for b in bands:
 		var bd: Dictionary = b
@@ -963,8 +978,13 @@ func _leave_room(r) -> void:
 # ------------------------------------------------------------------ launch
 func _start_game(work: String, sid: String) -> void:
 	var entry := _work_by_id(work)
-	if not entry.is_empty() and not bool(entry.get("playable", false)):
-		if not bool(entry.get("preview", false)) or mode_name != "SOLO":
+	if not entry.is_empty():
+		var pick := _scenario_by_id(entry.get("scenarios", []), sid)
+		if not bool(entry.get("has_map", false)) or pick.is_empty():
+			return
+		if not bool(pick.get("playable", false)) and not bool(pick.get("preview", false)):
+			return
+		if (bool(pick.get("localOnly", false)) or bool(pick.get("preview", false))) and mode_name != "SOLO":
 			return
 	work_id = work
 	scenario_id = sid

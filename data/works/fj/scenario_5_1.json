@@ -3,7 +3,9 @@
   "sourceScenarioId": "FJ-5.1",
   "workId": "fallschirmjaeger",
   "name": "Bridges at Moerdijk & Dordrecht",
-  "nameZh": "Bridges at Moerdijk & Dordrecht",
+  "nameZh": "穆尔代克与多德雷赫特桥梁",
+  "playable": true,
+  "localOnly": true,
   "firstTurn": 1,
   "lastTurn": 3,
   "weather": "clear",
@@ -196,7 +198,8 @@
   "victory": {
     "text": "The German Player wins if he controls all four bridges with VP amounts. The Dutch player wins otherwise.",
     "levels": [],
-    "rule": "FJ 4.0：按 4.0a–4.0f 记双方 VP，德方总分减荷方总分后按本剧本阈值判胜。",
+    "briefing": "第 3 回合结束时，德军须控制四座计分桥才能获胜。其余结果均为荷军获胜。",
+    "rule": "按 FJ 4.0a–b 判定桥梁控制，按 5.1 的胜利条件判胜。",
     "mode": "bridges",
     "bridges": [
       {

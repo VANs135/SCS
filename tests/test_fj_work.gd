@@ -48,7 +48,11 @@ func _choose_all(state: GameState, shoot: bool) -> int:
 
 func _run() -> void:
 	var catalog := WorkCatalog.entry("fallschirmjaeger")
-	check("FJ stays in local preview", [catalog["preview"], catalog["playable"]], [true, false])
+	check("FJ offers one released scenario and two previews", [catalog["preview"], catalog["playable"]], [true, true])
+	for scenario in catalog["scenarios"]:
+		var released: bool = scenario["id"] == "5.1"
+		check(scenario["id"] + " has the correct release flags",
+			[scenario["preview"], scenario["playable"], scenario["localOnly"]], [not released, released, released])
 	check("registry default remains Rostov", WorkRegistry.default_id(), "rostov-41")
 	var counts := {"5.1": [24, 24], "5.2": [18, 36], "5.3": [60, 72]}
 	for sid in counts:
@@ -301,11 +305,11 @@ func _check_preview_ui() -> void:
 	root.add_child(home)
 	await process_frame
 	home._select_work("fallschirmjaeger")
-	check("preview is selectable in the home menu", home.selected_scenario, "5.1")
+	check("the tutorial is preselected in the home menu", home.selected_scenario, "5.1")
 	home._launch_solo()
 	await process_frame
 	var app = home.get_node_or_null("Main")
-	check("local preview launches from the menu", app != null, true)
+	check("the local tutorial launches from the menu", app != null, true)
 	if app == null:
 		return
 	check("the printed FJ turn-marker assets load", app.board.turn_marker_textures.size(), 2)

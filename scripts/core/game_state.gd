@@ -2970,6 +2970,8 @@ func road_kind(from_hx: String, to_hx: String) -> String:
 	var a_road := _has_road_token(a)
 	var b_road := _has_road_token(b)
 	if a_road and b_road:
+		if "road_highway" in a.split("+") and "road_highway" in b.split("+"):
+			return "Highway"
 		return "Road"
 	if a.contains("track") and b.contains("track"):
 		return "Track"
@@ -3200,7 +3202,15 @@ func _walk_field(uid: String, moving_count: int = 1) -> Dictionary:
 		var cur_hex: String = cur[1]
 		if cur_cost > dist.get(cur_hex, INF):
 			continue
-		for nb in _nb_list.get(cur_hex, []):
+		var neighbors: Array = _nb_list.get(cur_hex, [])
+		if profile != null and profile.has_method("extra_movement_links"):
+			var links: Array = profile.extra_movement_links(self, uid, cur_hex)
+			if not links.is_empty():
+				neighbors = neighbors.duplicate()
+				for destination in links:
+					if not neighbors.has(destination):
+						neighbors.append(destination)
+		for nb in neighbors:
 			if not hexes.has(nb):
 				continue
 			if not bool(hexes[nb].get("on_map", true)):
@@ -3245,7 +3255,9 @@ func _walk_field(uid: String, moving_count: int = 1) -> Dictionary:
 			var nc := cur_cost + c
 			var first_step := cur_hex == start and float(st.get("mp_spent", 0.0)) <= 0.01
 			if nc > remaining:
-				if first_step and remaining > 0.0:
+				var full_cost: bool = profile != null and profile.has_method("step_requires_full_cost") \
+					and profile.step_requires_full_cost(self, uid, cur_hex, nb)
+				if first_step and remaining > 0.0 and not full_cost:
 					nc = remaining  # SCS 3.1e: always one hex if MA > 0
 				else:
 					continue
@@ -3756,10 +3768,7 @@ func attackers_for(hx: String, side: String) -> Array:
 		for uid in hex_units_side(nb, side):
 			if bool(unit_state[uid].get("attacked", false)):
 				continue
-			if not regular_combat_unit(uid):
-				continue
-			# 2.3：装甲营解放前不能参战。
-			if profile != null and not profile.unit_may_attack(self, uid):
+			if not can_attack_from(uid, hx):
 				continue
 			var pa := printed_attack(uid)
 			if pa > 0:
@@ -4548,7 +4557,8 @@ func _continue_retreat() -> void:
 		var ezoc := {}
 		for uid in hops:
 			var hop := str(hops[uid])
-			var crossing := "%s>%s" % [unit_state[uid]["hex"], hop]
+			var from := str(unit_state[uid]["hex"])
+			var crossing := "%s>%s" % [from, hop]
 			unit_state[uid]["hex"] = hop
 			if phase == Phase.COMBAT:
 				unit_state[uid]["defend_exempt"] = true
@@ -4556,6 +4566,8 @@ func _continue_retreat() -> void:
 			invalidate_zoc()
 			_log("%s 撤退到 %s" % [unit_name(uid), hop])
 			if profile != null:
+				if profile.has_method("on_retreat_hop"):
+					profile.on_retreat_hop(self, uid, from, hop)
 				profile.on_unit_retreated(self, uid)
 			if is_enemy_zoc(hop, side):
 				if not ezoc.has(crossing):
