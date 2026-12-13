@@ -79,6 +79,20 @@ func side_seat(side: String) -> String:
 	return ""
 
 
+## 空袭是否可以由非当前行动方出手：交给作品 profile 的阶段表判断，
+## 而不是把 1.6b 的打断方写死在协议层。
+func _air_phase_allows(side: String) -> bool:
+	if state == null or state.profile == null:
+		return false
+	if not state.profile.has_method("air_strike_phases"):
+		return false
+	if not state.profile.has_method("air_strike_interrupt_side"):
+		return false
+	if str(state.profile.air_strike_interrupt_side()) != side:
+		return false
+	return state.profile.air_strike_phases(side).has(state.phase_key())
+
+
 ## 入口：客户端发来的任意消息。返回
 ## {ok, code, seq, messages:{seat: msg}, duplicate?}
 ## messages 由传输层按席位下发；裁判不直接把别人的视图塞给本席。
@@ -126,7 +140,9 @@ func _handle_command(msg: Dictionary, seat: String) -> Dictionary:
 	if not bool(check.get("ok", false)):
 		return _fail(str(check.get("error", Proto.ERR_BAD_PAYLOAD)))
 	if kind not in ["setup_place", "setup_confirm"] and side != str(state.active_side):
-		return _fail(Proto.ERR_WRONG_SEAT)
+		# 1.6b：作品允许的打断方在自己的空袭阶段也能出手，不能只看 active_side。
+		if kind != "air_strike" or not _air_phase_allows(side):
+			return _fail(Proto.ERR_WRONG_SEAT)
 	var before := snapshot()
 	var apply := _apply_command(kind, side, payload)
 	if not bool(apply.get("ok", false)):
@@ -210,6 +226,8 @@ func _apply_command(kind: String, side: String, payload: Dictionary) -> Dictiona
 			return _do_combat(side, payload)
 		"barrage":
 			return _do_barrage(side, payload)
+		"air_strike":
+			return _do_air_strike(side, payload)
 		"end_phase":
 			return _do_end_phase(side)
 	return {"ok": false, "error": Proto.ERR_UNKNOWN_KIND}
@@ -281,25 +299,68 @@ func _do_barrage(side: String, payload: Dictionary) -> Dictionary:
 		return {"ok": false, "error": Proto.ERR_ILLEGAL, "detail": "当前不是炮击阶段"}
 	var target := str(payload.get("target", ""))
 	var units: Array = payload.get("units", [])
-	var declared: Dictionary = state.declare_barrage(target, units)
+	var onmap: Array = []
+	var has_air := false
+	for raw in units:
+		if str(raw) == "air_strike":
+			has_air = true
+		else:
+			onmap.append(str(raw))
+	if onmap.is_empty() and not has_air:
+		return {"ok": false, "error": Proto.ERR_ILLEGAL, "detail": "没有可结算的炮兵"}
+	if has_air and state.air_committed_left(target) <= 0 \
+			and not state.air_targets(side).has(target):
+		return {"ok": false, "error": Proto.ERR_ILLEGAL, "detail": "空袭无法加入此炮击"}
+	var declared: Dictionary = state.declare_barrage(target, onmap,
+		side if has_air else "")
 	if declared.is_empty() or not bool(declared.get("ok", false)):
 		return {"ok": false, "error": Proto.ERR_ILLEGAL,
 			"detail": str(declared.get("reason", ""))}
 	var resolved := 0
-	for raw in declared.get("uids", units):
+	for raw in declared.get("uids", onmap):
 		var uid := str(raw)
 		var r: Dictionary = state.resolve_barrage(uid, target)
 		if r.is_empty() or not bool(r.get("ok", false)):
 			continue
 		resolved += 1
-		var kill: Dictionary = r.get("kill", {})
-		if kill is Dictionary and kill.get("choice", {}) is Dictionary \
-				and not (kill.get("choice", {}) as Dictionary).is_empty():
-			_queue_step_pending({"slot": "kill", "pending": kill["choice"], "target": target})
-		var step_choice = r.get("step_choice", null)
-		if step_choice is Dictionary and not (step_choice as Dictionary).is_empty():
-			_queue_step_pending({"slot": "step", "pending": step_choice, "target": target})
+		_queue_shot_choices(r, target)
+	if has_air:
+		var air: Dictionary = state.resolve_air_strike(side, target)
+		if air.is_empty() or not bool(air.get("ok", false)):
+			return {"ok": false, "error": Proto.ERR_ILLEGAL,
+				"detail": str(air.get("reason", ""))}
+		resolved += 1
+		_queue_shot_choices(air, target)
 	return {"ok": resolved > 0, "error": Proto.ERR_ILLEGAL if resolved == 0 else ""}
+
+
+## 空袭独立入口：1.9 先点名整批，再逐枚结算。客户端把枚数和拆分子标记一并
+## 交来；已有点名批次时只需 target，由裁判继续结算剩余枚数。
+func _do_air_strike(side: String, payload: Dictionary) -> Dictionary:
+	var target := str(payload.get("target", ""))
+	var count := int(payload.get("count", 1))
+	var breakdown := bool(payload.get("breakdown", false))
+	if state.air_committed_left(target) <= 0:
+		var declared: Dictionary = state.declare_air_strike(side, target, count, breakdown)
+		if declared.is_empty() or not bool(declared.get("ok", false)):
+			return {"ok": false, "error": Proto.ERR_ILLEGAL,
+				"detail": str(declared.get("reason", ""))}
+	var air: Dictionary = state.resolve_air_strike(side, target)
+	if air.is_empty() or not bool(air.get("ok", false)):
+		return {"ok": false, "error": Proto.ERR_ILLEGAL,
+			"detail": str(air.get("reason", ""))}
+	_queue_shot_choices(air, target)
+	return {"ok": true}
+
+
+func _queue_shot_choices(r: Dictionary, target: String) -> void:
+	var kill: Dictionary = r.get("kill", {})
+	if kill is Dictionary and kill.get("choice", {}) is Dictionary \
+			and not (kill.get("choice", {}) as Dictionary).is_empty():
+		_queue_step_pending({"slot": "kill", "pending": kill["choice"], "target": target})
+	var step_choice = r.get("step_choice", null)
+	if step_choice is Dictionary and not (step_choice as Dictionary).is_empty():
+		_queue_step_pending({"slot": "step", "pending": step_choice, "target": target})
 
 
 func _queue_step_pending(entry: Dictionary) -> void:

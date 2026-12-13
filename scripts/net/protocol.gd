@@ -33,7 +33,7 @@ const TYPES := ["hello", "welcome", "command", "committed", "rejected", "resync"
 
 ## 客户端可提交的动作；`answer` 单独走答复通道。
 const COMMAND_KINDS := ["setup_place", "setup_confirm", "move", "finish_move",
-	"combat", "barrage", "end_phase"]
+	"combat", "barrage", "air_strike", "end_phase"]
 const ANSWER_KINDS := ["combat_loss", "retreat_hop", "retreat_loss", "advance",
 	"overstack", "bridge", "reinforcement", "step_loss", "setup"]
 
@@ -63,6 +63,7 @@ const _PAYLOAD_KEYS := {
 	"finish_move": ["unitIds"],
 	"combat": ["target", "attackers"],
 	"barrage": ["target", "units"],
+	"air_strike": ["target", "count", "breakdown"],
 	"end_phase": [],
 }
 
@@ -208,6 +209,16 @@ static func validate_payload(kind: String, payload) -> Dictionary:
 			if not _is_hex(str(payload.get("target", ""))):
 				return {"ok": false, "error": ERR_BAD_PAYLOAD}
 			if not _is_id_list(payload.get("units", []), 1):
+				return {"ok": false, "error": ERR_BAD_PAYLOAD}
+		"air_strike":
+			if not _is_hex(str(payload.get("target", ""))):
+				return {"ok": false, "error": ERR_BAD_PAYLOAD}
+			var count = payload.get("count", 1)
+			if not (count is int or count is float):
+				return {"ok": false, "error": ERR_BAD_PAYLOAD}
+			if int(count) < 0 or int(count) > 12:
+				return {"ok": false, "error": ERR_BAD_PAYLOAD}
+			if payload.has("breakdown") and not (payload.get("breakdown") is bool):
 				return {"ok": false, "error": ERR_BAD_PAYLOAD}
 	return {"ok": true}
 

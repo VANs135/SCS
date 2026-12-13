@@ -25,14 +25,14 @@
 | 移动 | `move_unit` | `move` | 已接入 | 裁判自己算 `reachable`，不接受客户端 `dist/field` |
 | 结束单次移动 | `finish_move` | `finish_move` | 已接入 | 清移动标记、进入下一单位 |
 | 增援取舍/入场 | `resolve_reinforcement` | 答复 `reinforcement`（`enter`/`cw`/`ccw`） | 已接入 | 2.2 无独立增援阶段，在移动阶段开头开窗 |
-| 炮击宣告 | `declare_barrage` | `barrage` | 已接入 | ROS 1.6e 同一格多炮必须先宣告、后逐门结算 |
-| 炮击结算 | `resolve_barrage` | 裁判内部 | 已接入 | 产生 `kill`/`step` 两类减损待选，走 `step_loss` 答复 |
+| 炮击宣告 | `declare_barrage` | `barrage` | 已接入 | ROS 1.6e 同一格多炮必须先宣告、后逐门结算；`units` 里的 `air_strike` 标表示同格加入空袭 |
+| 炮击结算 | `resolve_barrage` | 裁判内部 | 已接入 | 产生 `kill`/`step` 两类减损待选，走 `step_loss` 答复；同批空袭也在裁判内逐枚结算 |
 | 战斗掷骰 | `roll_combat` | `combat` | 已接入 | 只掷一次；`D1r2` 等战果立即入存档 |
 | 战斗减损/撤退/推进 | `apply_combat_side`、`finish_combat_advance` | 答复 `combat_loss`/`retreat_hop`/`retreat_loss`/`advance` | 已接入 | 联机双方都是真人，逐格撤退由该方选；`advance` 只由攻方答 |
 | 超堆叠处理 | `resolve_overstack_choice` | 答复 `overstack` | 已接入 | ROS 结果是整堆 DG，不是 4.0a 的消灭 |
 | 爆桥 | `resolve_bridge_decision` | 答复 `bridge` | 已接入（通用） | 罗斯托夫 2.2 无爆桥剧本数据，保留给其他作品 |
 | 阶段推进/回合切换 | `end_phase` | `end_phase` | 已接入 | 会触发天气、先手、重建、清理 DG |
-| 德军空袭 | `resolve_air_strike`、`air_*` | 尚无 | **待接入** | 2.2 首回合空袭为 0；第 2 回合起可能出现，M2 前必须补命令与待选 |
+| 德军空袭 | `declare_air_strike`、`resolve_air_strike`、`air_*` | `air_strike`（`target`、`count`、`breakdown`） | 已接入 | 1.9 先点名整批再逐枚结算；已有批次时只传 `target`；1.6b 打断方按作品 `air_strike_interrupt_side()` 放行 |
 | 空降/DZ | `resolve_air_drop`、`airdrop_*` | 尚无 | 不适用 | 罗斯托夫 2.2 无空降 |
 | 离图炮击 | `offmap_artillery` | 尚无 | 不适用 | INS 专有 |
 | 单位消灭后的重建骰 | `on_unit_eliminated` → `roll_d6` | 裁判内部 | 已接入 | 消耗主 `rng`；重建立即在回合开始摆回入场区，无玩家选择 |
@@ -94,8 +94,8 @@
 
 ## 7. M0 结论与缺口
 
-- **已覆盖**：初设、移动、增援、炮击、战斗、撤退、推进、超堆叠、爆桥、阶段推进。M1 验收样本（种子 23，苏军第 1 回合 `28.11`，攻 `C121/C122/C123` 打守 `C004`，掷出 `D1r2`）已跑通“提交→掷骰→守方断线→原席恢复→选损失→退两格→推进”。
-- **M2 前必须补**：德军空袭命令与待选（`resolve_air_strike` 目前无协议入口）、初设阶段的两席并发门禁（现在按 `setup_side` 串行）、四回合全程回归（当前只覆盖第 1 回合一次战斗）。
+- **已覆盖**：初设、移动、增援、炮击、空袭、战斗、撤退、推进、超堆叠、爆桥、阶段推进。M1 验收样本（种子 23，苏军第 1 回合 `28.11`，攻 `C121/C122/C123` 打守 `C004`，掷出 `D1r2`）已跑通“提交→掷骰→守方断线→原席恢复→选损失→退两格→推进”。
+- **仍待补**：初设阶段的两席并发门禁（现在按 `setup_side` 串行）；四回合全程回归里的真实初设/移动/炮击/战斗操作；空袭盘面待选窗的真实点击回归。
 - **暂不适用**：空降/DZ、离图炮击、工兵/渡口等 INS/FJ 专有入口；接入其他作品时按作品模块声明，不往 `MatchSession` 里塞作品判断。
 - **测试入口**：`tests/test_net_match_flow.gd`（裁判层）、`tests/test_net_clients.gd`（双客户端层）。跑法：
   `Godot_v4.7.2-stable_win64_console.exe --headless --path E:\Project_SCS\SCS --script res://tests/test_net_clients.gd`

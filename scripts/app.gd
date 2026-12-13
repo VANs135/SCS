@@ -1504,6 +1504,12 @@ func _declare_air_pick(count: int, as_breakdown: bool) -> void:
 	_close_air_pick()
 	if hx == "" or side == "":
 		return
+	if _is_net():
+		# 联机时点名与首枚结算都由裁判落盘；本机不先改 barrage 状态。
+		_net_submit("air_strike", {"target": hx, "count": count,
+			"breakdown": as_breakdown})
+		_exit_air_mode()
+		return
 	var r: Dictionary = state.declare_air_strike(side, hx, count, as_breakdown)
 	if not bool(r.get("ok", false)):
 		_note("空袭", str(r.get("reason", "无法点名")))
@@ -5032,6 +5038,11 @@ func _resolve_air_target(hx: String) -> void:
 	# 1.9 点名：这一格还没定下要挨几枚，先问枚数再掷第一枚。
 	if state.air_committed_left(hx) <= 0:
 		_open_air_pick(use_side, hx)
+		return
+	if _is_net():
+		# 已点名批次的后续枚数也交给裁判结算，避免本机空袭骰与裁判分叉。
+		_net_submit("air_strike", {"target": hx})
+		_exit_air_mode()
 		return
 	var d: Dictionary = state.resolve_air_strike(use_side, hx)
 	if not bool(d.get("ok", false)):

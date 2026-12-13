@@ -19,6 +19,7 @@
 | 房主重启后原席回来 | `direct_match.resume_host()` 从检查点恢复并重发邀请 | `test_net_direct_facade.gd` 19 PASS |
 | 本席盘面视图镜像 | `scripts/net/view_mirror.gd`，同步回合/阶段/天气/控制区/单位/初设/公开战斗 | `test_net_board.gd` 19 PASS |
 | 盘面命令入口 | `app.gd` 把初设、移动、战斗、炮击、结束阶段与待选答复改为 `Command/Answer` | 同上 + `test_net_board_move.gd` 9 PASS |
+| 空袭命令入口 | `protocol.gd` 的 `air_strike`；`MatchSession._do_air_strike()` 点名后逐枚结算；`barrage` 批次识别 `air_strike` 标；盘面空袭点名/续算改走 `_net_submit` | `test_net_air_strike.gd` 28 PASS |
 | 通用待选窗 | 盘面覆盖损失、撤退逐格、撤退折损、推进、超堆叠、爆桥、增援、炮击减损 | `test_net_board.gd` 覆盖战损窗与答复 |
 
 ### 关键修正
@@ -74,12 +75,13 @@ godot --headless --path E:\Project_SCS\SCS --script res://server/lobby_main.gd -
 | 私房邀请入席后仍可复用 | 私房成功入席即清空 `inviteToken`，房主可重新签发 | 服务测试覆盖“重启后房主可重发私房邀请” |
 | 增援待选答复后仍列旧组 | `DecisionFlow._apply_reinforcement()` 在 `resolve_reinforcement()` 后重算 `reinforcement_choices`，已入场/移区/放弃的组不再重复出现，全部答完才收尾 | `test_net_full_scenario.gd` 111 PASS |
 | 同一轮拒绝被后续 committed 清空 | `ClientSession._apply_committed()` 不再清 `last_error`；只有 `T_WELCOME` 清旧错误，异步拒绝保留到 UI 提示 | `test_net_error_feedback.gd` 4 PASS |
+| 空袭绕开裁判 | 新增 `air_strike` 命令；`_do_air_strike()` 点名+结算，`_do_barrage()` 识别 `air_strike` 标并把空袭并入同格炮击；盘面空袭点名/续算改走 `_net_submit`，不再本机直接掷骰 | `test_net_air_strike.gd` 28 PASS |
 | 租约/大厅重启回退后仍显示客席在线 | `_reset_to_waiting(..., clear_online=true)` 把两席置离线；`LobbyNet` 按连接绑定席位并在断线时置离线；等待室收到离线状态后自动 `lobby_online(true)` | `test_net_lobby_service.gd` 69 PASS、`test_net_lobby.gd` 42 PASS、`test_net_server_ui.gd` 19 PASS |
 
 ## 回归汇总
 
 ```text
-test_net_match_flow      62 PASS（含截尾恢复与视图字段）
+test_net_match_flow      65 PASS（含截尾恢复与视图字段）
 test_net_clients         35 PASS
 test_net_wss             22 PASS
 test_net_direct_facade   19 PASS（含过期邀请、续局凭证）
@@ -94,6 +96,7 @@ test_net_server_ui       19 PASS（两套菜单连大厅、建房入席准备、
 test_net_lobby_match     13 PASS（大厅回调真实裁判、双端进盘面）
 test_net_board           19 PASS（盘面命令、战斗待选与答复）
 test_net_board_move       9 PASS（盘面移动与客机镜像）
+test_net_air_strike      28 PASS（空袭命令、点名/续算、回执去重与越席拒绝）
 test_net_full_scenario  111 PASS（罗斯托夫 2.2 全四回合、增援窗、终局存档）
 test_net_lobby_multi     14 PASS（同厅两房开局与邀请隔离）
 test_home_menu           88 PASS（本地大厅与单人流程未回归）
@@ -117,8 +120,7 @@ test_home_menu           88 PASS（本地大厅与单人流程未回归）
 4. **大厅重启后的旧局邀请**：`matchInvites` 不落盘（避免明文凭证），大厅进程重启后旧局无法自动给各席重发邀请；需要裁判侧租约/重发接口或加密托管。
 5. **裁判进程租约/崩溃恢复**：基础巡检已做（`matchPid` 失效即回等待室并保留席位），尚未做自动重启裁判、跨大厅重启接管旧进程和存档索引租约。
 6. **弱网与并发**：同厅两房同时开局的隔离已由 `test_net_lobby_multi.gd` 覆盖；150ms 往返、短断线、重复提交尚未压测；单局阶段检查点仍只在开局写 seq0。
-7. **空袭协议入口**：`resolve_air_strike` 仍未进命令白名单。
 
 ## 提交边界
 
-本轮联机收尾的租约巡检、增援待选修正、全四回合回归，以及拒绝提示/回退在线状态修复已落地；`scripts/app.gd` 以及其他 UI 线独占改动仍留在工作区，未混入联机提交。`scripts/ui/home.gd` 本轮只改等待室离线重报和开局在线条件，未混入其他 UI 线改动。`_工作文件/` 探针与日志按约定不入库。
+本轮联机收尾的租约巡检、增援待选修正、全四回合回归，以及拒绝提示/回退在线状态修复已落地；本轮空袭命令入口只改 `scripts/app.gd` 的空袭点名/续算两处 `_net_submit` 分支，未混入其他 UI 线改动；`_工作文件/` 探针与日志按约定不入库。
