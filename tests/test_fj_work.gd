@@ -326,7 +326,7 @@ func _check_map_sources() -> void:
 		# Test the input contract on a private map, independent of any particular export.
 		g.hexes = g.hexes.duplicate()
 		g.hexes["9.20"] = {"hexsides": {"N": "railroad"}}
-		g.hexes["9.21"] = {"hexsides": {"S": "railroad"}, "partial_water": true}
+		g.hexes["9.21"] = {"hexsides": {"S": "railroad", "W": "major_river"}, "partial_water": true}
 		g.hexes["9.22"] = {"hexsides": {"N": "canal"}, "water": true}
 		g.hexes["9.23"] = {"hexsides": {"S": "canal"}}
 		g.entry_areas[train["railEntryArea"]]["hexes"] = ["9.20", "9.23"]

@@ -459,7 +459,23 @@ func _bind_map_features(state) -> void:
 
 func _ship_water(state, hx: String) -> bool:
 	var record: Dictionary = state.hexes.get(hx, {})
-	return record.get("water", false) or record.get("partial_water", false)
+	# §3.3a：舰艇只能进入整水，或带 Sea / Major River 格边的部分水域。
+	# 普通河流和运河只画水，不能作为舰艇航路；不能只看 partial_water 标记。
+	if record.get("water", false):
+		return true
+	for side in (record.get("hexsides", {}) as Dictionary).values():
+		for token in str(side).split("+"):
+			if token in ["major_river", "sea"]:
+				return true
+	return false
+
+
+func _ship_side(state, hx: String, side: String) -> bool:
+	var sides: Dictionary = state.hexes.get(hx, {}).get("hexsides", {})
+	for token in str(sides.get(side, "")).split("+"):
+		if token in ["major_river", "sea"]:
+			return true
+	return false
 
 
 func on_scenario_start(state) -> void:
@@ -626,11 +642,25 @@ func ignore_movement_zoc(state, uid: String) -> bool:
 	return _dropped_this_turn(state, uid) and bool(state.unit_state[uid].get("stadium_jumper", false))
 
 
-func move_step_allowed(state, uid: String, _from: String, to: String) -> bool:
+func move_step_allowed(state, uid: String, from_hx: String, to: String) -> bool:
 	if state.unit_def(uid).get("nation") == "uk" and HexGrid.distance(_places["britishBase"], to) > 3:
 		return false
 	if state.unit_class(uid) == "ship":
-		return _ship_water(state, to)
+		# §3.3a：舰艇沿水格边航行，不能跨过两格之间的陆边。
+		if not _ship_water(state, to):
+			return false
+		# 33.22 这类印刷停泊格本身没有水边，允许离港驶向相邻水域，但不能反向驶入。
+		if not _ship_water(state, from_hx):
+			return true
+		var direction := HexGrid.direction_between(from_hx, to)
+		if direction == "":
+			return true  # §3.3b 地图上缘大河口的跨图海路
+		if _ship_side(state, from_hx, direction) \
+				or _ship_side(state, to, str(HexGrid.OPPOSITE.get(direction, ""))):
+			return true
+		# 两格都是整水时，开阔水面的格边不标河名，仍可通行。
+		return bool(state.hexes.get(from_hx, {}).get("water", false)) \
+			and bool(state.hexes.get(to, {}).get("water", false))
 	if state.unit_class(uid) == "transport" and (special_units.moves_gold(uid) \
 			or not special_units.truck_load(uid).is_empty()):
 		for neighbor in HexGrid.neighbors(to):

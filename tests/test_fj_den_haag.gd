@@ -209,6 +209,18 @@ func _check_rules() -> void:
 		s.end_phase()
 	check("3.3b a ship can reach the far side of the printed charts", s.move_unit("C034", "61.07"), true)
 	check("3.3b sea and river connection works both ways", s.reachable("C034").has("55.32"), true)
+	check("3.3a partial water without a Sea or Major River side is not navigable",
+		[s.profile._ship_water(s, "31.21"), s.profile._ship_water(s, "62.01")], [false, false])
+	check("3.3a a canal edge is not a ship route",
+		s.profile.move_step_allowed(s, "C028", "32.22", "33.22"), false)
+	check("3.3a a ship can leave a printed canal-side mooring toward the major river",
+		s.profile.move_step_allowed(s, "C028", "33.22", "32.22"), true)
+	check("3.3a a ship follows the navigable shared hexside",
+		s.profile.move_step_allowed(s, "C034", "55.32", "55.33"), true)
+	check("3.3a a ship cannot cross a land hexside between two river-bank hexes",
+		s.profile.move_step_allowed(s, "C034", "55.32", "56.32"), false)
+	check("3.3a the river mouth opens into full water",
+		s.profile.move_step_allowed(s, "C034", "55.32", "54.32"), true)
 	s.turn = 3
 	check("Germany has no substitute edge supply", s.supply_map("axis").is_empty(), true)
 	s._place_unit("C358", "56.32", false)

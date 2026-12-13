@@ -161,6 +161,8 @@ func _shore_combat() -> void:
 	for hx in ["9.20", "9.21", "9.22"]:
 		g.hexes[hx] = g.hexes[hx].duplicate()
 		g.hexes[hx].merge({"terrains": ["Open"], "hexsides": {}, "partial_water": true}, true)
+	g.hexes["9.21"].merge({"hexsides": {"N": "major_river"}}, true)
+	g.hexes["9.22"].merge({"hexsides": {"S": "major_river"}}, true)
 	g.active_side = "axis"
 	g.phase = GameState.Phase.COMBAT
 	g._place_unit("C290", "9.20", false)
