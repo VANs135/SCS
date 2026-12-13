@@ -127,7 +127,8 @@ func _run() -> void:
 	app._on_hex_clicked(target)
 	await process_frame
 	check("assign window opens", app.choice_card.visible, true)
-	check("assign title", app.choice_title.text, "指派进攻单位")
+	check("assign title names the acting side", app.choice_title.text,
+		"%s · 指派进攻单位" % s.side_name(s.active_side))
 	var rows := 0
 	for n in app.choice_list.get_children():
 		if n is PanelContainer:

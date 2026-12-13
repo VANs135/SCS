@@ -92,7 +92,7 @@ var air_aa_window: PanelContainer
 var air_aa_title: Label
 var air_aa_text: Label
 var air_aa_pass: Button
-## 防空 pending 期间，进攻方的撤回与结束阶段按钮先挂起，热座不把进攻方操作交给防守方。
+## 防空 pending 期间，进攻方的撤回与结束阶段按钮先挂起，不把进攻方操作交给防守方。
 var _air_aa_hold := false
 var _air_aa_hold_side := ""
 var air_plan_mode: OptionButton
@@ -1223,7 +1223,7 @@ func _build_air_window() -> void:
 
 
 ## 防空是防守方的窗口，和进攻方的空袭窗口分开。这里不放空袭架次、名册或
-## 结算按钮，避免热座时把两方的选择混在同一张面板上。
+## 结算按钮，避免两方的选择混在同一张面板上。
 func _build_air_aa_window() -> void:
 	air_aa_window = PanelContainer.new()
 	air_aa_window.position = Vector2(10, 52)
@@ -1410,7 +1410,7 @@ func _open_air_pick(side: String, hx: String) -> void:
 		return
 	_air_pick_hex = hx
 	_air_pick_side = side
-	air_pick_title.text = "空袭点名 · %s" % hx
+	air_pick_title.text = "%s · 空袭点名 · %s" % [state.side_name(side), hx]
 	for c in air_pick_list.get_children():
 		air_pick_list.remove_child(c)
 		c.queue_free()
@@ -1683,7 +1683,7 @@ func _refresh_air_window() -> void:
 		_air_cells.clear()
 		_air_selected = ""
 		_air_sig = ""
-		# 上一步是进攻方安排；热座交到防守方时不要把这条消息留在屏幕上。
+		# 上一步是进攻方安排；交到防守方时不要把这条消息留在屏幕上。
 		if toast != null:
 			toast.visible = false
 			toast_timer.stop()
@@ -1691,7 +1691,7 @@ func _refresh_air_window() -> void:
 		_air_aa_hold_side = str(pending.get("side", ""))
 		if _air_aa_hold_side == "":
 			_air_aa_hold_side = state.unit_side(str(pending.get("uid", "")))
-		# 热座交接：进攻方的撤回和结束阶段控件在防守方作答期间整个收起。
+		# 两方交接：进攻方的撤回和结束阶段控件在防守方作答期间整个收起。
 		if end_button != null:
 			end_button.visible = false
 		if undo_button != null:
@@ -1721,7 +1721,7 @@ func _refresh_air_window() -> void:
 	air_pending_label.visible = false
 	air_pending_label.text = ""
 	air_tabs.show()
-	air_title.text = "空降 · 第 %d 回合" % state.turn
+	air_title.text = "%s · 空降 · 第 %d 回合" % [state.side_name(state.active_side), state.turn]
 	# 2.1c: 第 1 回合整批进场，名册最长；后续回合点数少，窗口收紧。
 	if state.turn == 1:
 		air_window.size = Vector2(312, 362)
@@ -2278,6 +2278,10 @@ func _fill_bridge_window() -> void:
 		bridge_window.visible = false
 		return
 	bridge_window.visible = true
+	var blast_side := str(state.profile.bridge_blast_side()) if state.profile != null \
+		and state.profile.has_method("bridge_blast_side") else ""
+	bridge_title.text = "3.2 爆破判定" if blast_side == "" \
+		else "%s · 3.2 爆破判定" % state.side_name(blast_side)
 	bridge_tex.texture = _load_texture("res://assets/markers/ins/" + str(b.get("image", "")))
 	var rng_arr: Array = b.get("roll", [4, 6])
 	bridge_counter_label.text = "%s\n%s · 骰 %d-%d" % [
@@ -5818,7 +5822,7 @@ func _open_assign(hx: String, attackers: Array) -> void:
 	board.choice_hexes = [hx]
 	board.queue_redraw()
 	choice_card.visible = true
-	choice_title.text = "指派进攻单位"
+	choice_title.text = "%s · 指派进攻单位" % state.side_name(state.active_side)
 	choice_sub.visible = false
 	choice_note.visible = false
 	# S11：点开目标格就等于宣布攻击，此后只有「减单位」这一种改动，
@@ -6261,7 +6265,7 @@ func _open_overrun_pick(hx: String, cands: Array) -> void:
 	board.choice_hexes = [hx]
 	board.queue_redraw()
 	choice_card.visible = true
-	choice_title.text = "选择突袭单位"
+	choice_title.text = "%s · 选择突袭单位" % state.side_name(state.active_side)
 	choice_sub.visible = true
 	choice_sub.text = "6.0b：目标只有单个守军，只能出一枚"
 	choice_note.visible = true
@@ -7140,7 +7144,8 @@ func _open_loss() -> void:
 	_choice_focus("")
 	choice_card.visible = true
 	_place_choice_card()
-	choice_title.text = "指派%s损失" % ("守方" if _cprefix == "def" else "攻方")
+	choice_title.text = "%s · 指派%s损失" % [
+		state.side_name(_cside), "守方" if _cprefix == "def" else "攻方"]
 	choice_sub.visible = false
 	choice_note.visible = false
 	choice_note.text = ""
@@ -7306,11 +7311,12 @@ func _open_retreat_loss() -> void:
 	_choice_focus("")
 	choice_card.visible = true
 	_place_choice_card()
-	choice_title.text = "指派撤退折损"
+	var ret_side := str(e.get("side", _cside))
+	choice_title.text = "%s · 指派撤退折损" % state.side_name(ret_side)
 	choice_sub.visible = true
 	choice_sub.text = "9.0b/9.0d：退不动或进入 EZOC 的每一格由拥有者指定承担单位"
 	choice_note.visible = true
-	choice_note.text = "%s · 每格 1 点" % state.side_name(str(e["side"]))
+	choice_note.text = "%s · 每格 1 点" % state.side_name(ret_side)
 	_clear_list()
 	_retloss_fill_groups(ids)
 	choice_alt.visible = false
@@ -7662,7 +7668,8 @@ func _open_overstack_next() -> void:
 	board.queue_redraw()
 	choice_card.visible = true
 	_place_choice_card()
-	choice_title.text = "超堆叠 · %s" % str(e["hex"])
+	var oss_side := str(_oss_after.get("side", state.active_side))
+	choice_title.text = "%s · 超堆叠 · %s" % [state.side_name(oss_side), str(e["hex"])]
 	choice_sub.visible = true
 	choice_sub.text = "消灭 %d 个超额单位" % int(e["excess"])
 	choice_alt.disabled = false
@@ -7798,7 +7805,13 @@ func _open_step_loss_choice() -> void:
 	_place_choice_card()
 	var label := str(_sl_choice.get("label", "炮击"))
 	var firing := str(_sl_choice.get("chooser", "target")) == "firing"
-	choice_title.text = "%s · %s" % [label, "射击方选" if firing else "目标方选"]
+	var sl_side := state.active_side
+	if not firing:
+		var cands: Array = _sl_choice.get("candidates", [])
+		if not cands.is_empty():
+			sl_side = state.unit_side(str(cands[0]))
+	choice_title.text = "%s · %s · %s" % [
+		state.side_name(sl_side), label, "射击方选" if firing else "目标方选"]
 	choice_sub.visible = true
 	choice_sub.text = "同格多单位，点一枚吃这一步"
 	choice_alt.visible = false

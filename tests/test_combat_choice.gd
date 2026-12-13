@@ -323,7 +323,10 @@ func _run() -> void:
 		app._closs = {"def": {}, "atk": {str(pair[1]): 1}}
 		app._cconv = {"def": 0, "atk": 0}
 		app._cprefix = "atk"
+		app._cside = st.unit_side(str(pair[0]))
 		app._open_loss()
+		check("loss title names the owning side", app.choice_title.text,
+			"%s · 指派攻方损失" % st.side_name(app._cside))
 		check("loss confirm is disabled until every point is assigned",
 			app.choice_ok.disabled, true)
 		app._choice_primary()
