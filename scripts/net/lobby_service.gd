@@ -22,6 +22,7 @@ var rooms := {}            # roomId -> Dictionary
 var by_code := {}          # code -> roomId
 var seq := 0
 var now_fn: Callable = Callable()
+var is_pid_alive_fn: Callable = Callable()
 
 
 func _init() -> void:
@@ -62,6 +63,9 @@ func create_room(player: String, work_id: String, scenario_id: String,
 		"matchId": "",
 		"matchPort": 0,
 		"matchInvites": {},
+		"matchPid": 0,
+		"matchStartedAt": 0,
+		"matchError": "",
 		"createdAt": _now(),
 		"updatedAt": _now(),
 		"seats": {
@@ -157,6 +161,9 @@ func start_match(seat_token: String) -> Dictionary:
 	seq += 1
 	room.matchId = "m_%d_%d" % [_now(), seq]
 	room.state = ST_PLAYING
+	room.matchPid = 0
+	room.matchStartedAt = 0
+	room.matchError = ""
 	room.updatedAt = _now()
 	return {"ok": true, "matchId": str(room.matchId), "room": _public_room(room),
 		"duplicate": false, "workId": str(room.workId), "scenarioId": str(room.scenarioId),
@@ -177,17 +184,50 @@ func abort_start(seat_token: String, match_id: String) -> Dictionary:
 		return _fail("NOT_PLAYING", "房间还没有锁定开局")
 	if match_id != "" and str(room.matchId) != match_id:
 		return _fail("STALE_MATCH", "对局编号不一致")
+	_reset_to_waiting(room, "")
+	return {"ok": true, "room": _public_room(room)}
+
+
+## 裁判租约巡检：大厅只做存活检查，不在大厅进程里装配棋局。
+## 裁判异常退出时把房间放回等待室，保留双方席位与准备状态，房主可直接重开。
+func refresh_leases() -> Dictionary:
+	var changed: Array = []
+	for room_id in rooms.keys():
+		var room: Dictionary = rooms[room_id]
+		if str(room.state) != ST_PLAYING:
+			continue
+		var pid := int(room.get("matchPid", 0))
+		if pid <= 0:
+			continue
+		if _pid_alive(pid):
+			continue
+		_reset_to_waiting(room, "裁判进程已退出，请重新开局")
+		changed.append(_public_room(room))
+	return {"ok": true, "changed": changed}
+
+
+func _pid_alive(pid: int) -> bool:
+	if is_pid_alive_fn.is_valid():
+		return bool(is_pid_alive_fn.call(pid))
+	return OS.is_process_running(pid)
+
+
+func _reset_to_waiting(room: Dictionary, reason: String) -> void:
 	room.state = ST_WAITING
 	room.matchId = ""
 	room.matchPort = 0
 	room.matchInvites = {}
+	room.matchPid = 0
+	room.matchStartedAt = 0
+	room.matchError = reason
 	room.updatedAt = _now()
-	return {"ok": true, "room": _public_room(room)}
+
 
 
 ## 大厅拉起裁判后，把该局每个席位自己的直连邀请挂到房间上。
 ## 只有房主能挂；邀请原文只随本席 lobby_match 返回，不进入公开房间字段与落盘账本。
-func attach_match(seat_token: String, match_id: String, invites: Dictionary, port: int = 0) -> Dictionary:
+func attach_match(seat_token: String, match_id: String, invites: Dictionary,
+		port: int = 0, pid: int = 0) -> Dictionary:
 	var found := _find_by_token(seat_token)
 	if found.is_empty():
 		return _fail("NOT_JOINED", "席位凭证无效")
@@ -205,6 +245,9 @@ func attach_match(seat_token: String, match_id: String, invites: Dictionary, por
 		return _fail("NO_INVITE", "裁判没有生成邀请")
 	room["matchInvites"] = clean
 	room["matchPort"] = int(port)
+	room["matchPid"] = int(pid)
+	room["matchStartedAt"] = _now()
+	room["matchError"] = ""
 	room.updatedAt = _now()
 	return {"ok": true}
 
@@ -320,6 +363,14 @@ func import_state(data: Dictionary) -> bool:
 	rooms = (data.rooms as Dictionary).duplicate(true)
 	by_code = (data.get("byCode", {}) as Dictionary).duplicate(true)
 	seq = int(data.get("seq", 0))
+	# 旧账本没有租约 pid；重启后不能把它当成仍在进行的对局，
+	# 否则 start_match() 会走 duplicate 分支却拿不出邀请，房间永久卡住。
+	for room_id in rooms.keys():
+		var room: Dictionary = rooms[room_id]
+		if str(room.get("state", "")) != ST_PLAYING:
+			continue
+		if int(room.get("matchPid", 0)) <= 0:
+			_reset_to_waiting(room, "大厅重启：没有裁判租约，请重新开局")
 	return true
 
 
@@ -393,6 +444,7 @@ func _public_room(room: Dictionary) -> Dictionary:
 		"hostSeat": str(room.hostSeat), "hostSide": str(room.hostSide),
 		"guestSide": str(room.guestSide), "rev": int(room.rev),
 		"state": str(room.state), "matchId": str(room.matchId),
+		"matchError": str(room.get("matchError", "")),
 		"seats": seats,
 	}
 

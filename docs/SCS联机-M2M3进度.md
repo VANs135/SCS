@@ -45,6 +45,9 @@
 | 开局后邀请按席下发 | `lobby_service.attach_match()`、`match_for_seat()`；只返回本席邀请 | `test_net_lobby_service.gd` 50 PASS |
 | 服务器大厅 UI | `home.gd` 连接、公开房、房号/私房加入、创建、等待室、双方准备、房主开局、最近对局 | `test_net_server_ui.gd` 14 PASS |
 | 大厅真实裁判进盘面 | `lobby_net.lobby_start` 拉起 `DirectHost`，两席各取 `SCS1:` 邀请进盘面 | `test_net_lobby_match.gd` 13 PASS |
+| 裁判租约巡检 | `LobbyService.refresh_leases()` 按 `matchPid` 检查裁判；退出即回等待室，保留席位和准备状态，`LobbyNet` 每 2 秒巡检 | `test_net_lobby_service.gd` 61 PASS |
+| 大厅重启旧局兜底 | `import_state()` 对没有 `matchPid` 的 `playing` 房回等待室并给 `matchError`，避免 `start_match()` 走 duplicate 分支后永久卡住 | 同上 |
+| 罗斯托夫 2.2 全四回合 | 逐半回合结束、自动完成增援窗，推进到 `lastTurn` 终局并恢复终局存档 | `test_net_full_scenario.gd` 111 PASS |
 
 ### 大厅启动
 
@@ -53,7 +56,7 @@ godot --headless --path E:\Project_SCS\SCS --script res://server/lobby_main.gd -
 ```
 
 配置字段：`port`、`infoPath`、`saveDir`、`indexPath`、`inviteHost`、`enginePath`、`projectPath`、`matchPortBase`。
-`enginePath` 为空时只写裁判配置不拉起进程，适合本地联调；填 Godot 可执行文件后，开局会拉起 `server/match_main.gd`，并把邀请文件回给两席。
+`enginePath` 为空时没有可启动的裁判，`lobby_start` 会明确返回失败并回滚房间；不再伪造空邀请。填 Godot 可执行文件后，开局会拉起 `server/match_main.gd`，并把邀请文件回给两席。
 
 ## 审查修正（本轮已落地）
 
@@ -67,6 +70,7 @@ godot --headless --path E:\Project_SCS\SCS --script res://server/lobby_main.gd -
 | 客机收不到入席拒绝 | `GuestSeat.poll()` 读取 `ClientSession.last_error`，界面进入 `error` | `test_net_direct_facade.gd` 18 PASS，新增过期邀请用例 |
 | 大厅账本明文席位凭证 | `export_state()` 只导出 `token/resumeToken/inviteToken` 的 sha256 摘要；导入后原凭证仍可验 | `test_net_lobby_service.gd` 50 PASS；索引文件不再含原凭证 |
 | 私房邀请入席后仍可复用 | 私房成功入席即清空 `inviteToken`，房主可重新签发 | 服务测试覆盖“重启后房主可重发私房邀请” |
+| 增援待选答复后仍列旧组 | `DecisionFlow._apply_reinforcement()` 在 `resolve_reinforcement()` 后重算 `reinforcement_choices`，已入场/移区/放弃的组不再重复出现，全部答完才收尾 | `test_net_full_scenario.gd` 111 PASS |
 
 ## 回归汇总
 
@@ -74,17 +78,18 @@ godot --headless --path E:\Project_SCS\SCS --script res://server/lobby_main.gd -
 test_net_match_flow      62 PASS（含截尾恢复与视图字段）
 test_net_clients         35 PASS
 test_net_wss             22 PASS
-test_net_direct_facade   18 PASS（含过期邀请）
+test_net_direct_facade   19 PASS（含过期邀请、续局凭证）
 test_net_heartbeat       11 PASS
 test_net_manifest         9 PASS
-test_net_lobby_service   50 PASS（含开局邀请按席下发）
-test_net_lobby           25 PASS（含重复开局门禁）
+test_net_lobby_service   61 PASS（含开局邀请按席下发、租约巡检、重启兜底）
+test_net_lobby           40 PASS（含重复开局门禁、失败/空邀请回滚）
 test_net_launcher        10 PASS
 test_net_home_direct     13 PASS（好友直连准备室→盘面）
 test_net_server_ui       14 PASS（两套菜单连大厅、建房入席准备）
 test_net_lobby_match     13 PASS（大厅回调真实裁判、双端进盘面）
 test_net_board           19 PASS（盘面命令、战斗待选与答复）
 test_net_board_move       9 PASS（盘面移动与客机镜像）
+test_net_full_scenario  111 PASS（罗斯托夫 2.2 全四回合、增援窗、终局存档）
 test_home_menu           88 PASS（本地大厅与单人流程未回归）
 ```
 
@@ -101,13 +106,13 @@ test_home_menu           88 PASS（本地大厅与单人流程未回归）
 ## 尚未完成
 
 1. **盘面所有待选窗的真实点击回归**：移动、战斗指派、战损待选已由 `test_net_board*` 覆盖；初设落位/确认、炮击、撤退逐格、撤退折损、推进、超堆叠、爆桥、增援、炮击减损仍只有构建路径/间接覆盖，需要逐窗真实点击。
-2. **罗斯托夫 2.2 全四回合端到端**：M1 只覆盖第 1 回合战斗与断线续选；尚未从初设开始连续打到终局 VP 与胜负。
+2. **罗斯托夫 2.2 带战斗的全剧本**：阶段流程、增援窗、终局判定与终局存档已由 `test_net_full_scenario.gd` 打通；仍需把初设落位、移动、炮击和战斗选择串进同一条四回合脚本，核对最终 VP 阈值。
 3. **M3 多服务器档案与延迟显示**：当前只连一组 host/port/cert，未存多档案、未显示 RTT/连接状态质量；等待室房主改剧本/换边也未做。
 4. **大厅重启后的旧局邀请**：`matchInvites` 不落盘（避免明文凭证），大厅进程重启后旧局无法自动给各席重发邀请；需要裁判侧租约/重发接口或加密托管。
-5. **裁判进程租约/崩溃恢复**：大厅拉起裁判后不跟踪存活；单局崩溃需要重新开局或手工恢复，未做自动重启与租约心跳。
+5. **裁判进程租约/崩溃恢复**：基础巡检已做（`matchPid` 失效即回等待室并保留席位），尚未做自动重启裁判、跨大厅重启接管旧进程和存档索引租约。
 6. **弱网与并发**：两盘交替、150ms 往返、短断线、重复提交尚未压测；单局阶段检查点仍只在开局写 seq0。
 7. **空袭协议入口**：`resolve_air_strike` 仍未进命令白名单。
 
 ## 提交边界
 
-本轮新增/修改的联机文件均未提交；`scripts/app.gd` 以及其他 UI 线独占改动仍留在工作区，未混入联机提交。`scripts/ui/home.gd` 现在同时含 UI 线改动与本轮好友直连准备室，提交时要按块挑出或与 UI 线合并审阅。`_工作文件/` 探针与日志按约定不入库。
+本轮联机收尾的租约巡检、增援待选修正和全四回合回归已落地；`scripts/app.gd` 以及其他 UI 线独占改动仍留在工作区，未混入联机提交。`scripts/ui/home.gd` 同时含 UI 线改动与好友直连/大厅改动，提交时仍按块挑出或与 UI 线合并审阅。`_工作文件/` 探针与日志按约定不入库。

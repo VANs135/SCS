@@ -1612,6 +1612,9 @@ func _render_net_wait() -> void:
 
 
 func _lobby_wait_text() -> String:
+	var match_error := str(lobby_room_data.get("matchError", ""))
+	if match_error != "":
+		return "裁判：" + match_error
 	if net_guest != null:
 		match str(net_guest.status):
 			"connecting": return "裁判：连接中…"
@@ -1728,6 +1731,13 @@ func _lobby_on_result(msg: Dictionary) -> void:
 	lobby_req.erase(req_id)
 	if not bool(msg.get("ok", false)):
 		lobby_server_status = "大厅：" + str(msg.get("error", msg.get("code", "请求失败")))
+		if action == "start":
+			var failed_room = msg.get("room", {})
+			if failed_room is Dictionary and not (failed_room as Dictionary).is_empty():
+				lobby_room_data = (failed_room as Dictionary).duplicate(true)
+			lobby_match_requested = false
+			if page == "net_wait":
+				call_deferred("_render")
 		if action == "match":
 			lobby_match_requested = false
 		if action == "ready" and str(msg.get("code", "")) == "REV_MISMATCH":

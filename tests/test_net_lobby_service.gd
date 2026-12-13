@@ -109,6 +109,33 @@ func _init() -> void:
 	check("空房未开局可离开", bool(svc.leave_room(str(empty_room.get("token", ""))).get("kept", true)), false)
 	check("空房关闭后查不到", svc.get_room(str(empty_room.room.roomId)).state, "closed")
 
+	# 裁判租约：存活时保持 playing，进程消失后回等待室且保留席位与准备。
+	var lease_host: Dictionary = svc.create_room("壬", "rostov-41", "2.2", "digest-A",
+		"axis", "租约", true, 31)
+	var lease_room: Dictionary = lease_host.room
+	var lease_join: Dictionary = svc.join_room(str(lease_room.code), "癸", "", "digest-A")
+	var lease_rev := int((lease_join.get("room", {}) as Dictionary).get("rev", 0))
+	svc.set_ready(str(lease_host.get("token", "")), true, lease_rev)
+	svc.set_ready(str(lease_join.get("token", "")), true, lease_rev)
+	var lease_start: Dictionary = svc.start_match(str(lease_host.get("token", "")))
+	var lease_attached: Dictionary = svc.attach_match(str(lease_host.get("token", "")),
+		str(lease_start.get("matchId", "")),
+		{"a": "SCS1:LEASE-A", "b": "SCS1:LEASE-B"}, 7901, 4242)
+	check("租约登记成功", bool(lease_attached.get("ok", false)), true)
+	check("公开房间不暴露 pid", svc.get_room(str(lease_room.roomId)).has("matchPid"), false)
+	svc.is_pid_alive_fn = func(pid): return int(pid) == 4242
+	var alive_scan: Dictionary = svc.refresh_leases()
+	check("租约存活不改状态", int((alive_scan.get("changed", []) as Array).size()), 0)
+	check("存活仍为 playing", str(svc.get_room(str(lease_room.roomId)).state), "playing")
+	svc.is_pid_alive_fn = func(_pid): return false
+	var dead_scan: Dictionary = svc.refresh_leases()
+	check("租约失效产生变化", int((dead_scan.get("changed", []) as Array).size()), 1)
+	var dead_room: Dictionary = svc.get_room(str(lease_room.roomId))
+	check("租约失效回等待", str(dead_room.state), "waiting")
+	check("租约失效有提示", str(dead_room.matchError) != "", true)
+	check("租约失效清对局号", str(dead_room.matchId), "")
+	check("租约失效保留席位准备", bool((dead_room.seats["a"] as Dictionary).get("ready", false)), true)
+
 	# 大厅重启：账本导出/导入后房号、席位凭证仍可继续用。
 	var idx := "user://net_tests/lobby_index.json"
 	check("账本落盘", svc.save_to(idx), true)
@@ -122,6 +149,10 @@ func _init() -> void:
 	var svc2 = ServiceScript.new()
 	svc2.import_state(loaded_rooms)
 	check("重启后房号可查", str(svc2.get_by_code(str(host_room.code)).get("code", "")), str(host_room.code))
+	check("重启后无租约旧局回等待",
+		str(svc2.get_by_code(str(host_room.code)).get("state", "")), "waiting")
+	check("重启旧局带提示",
+		str(svc2.get_by_code(str(host_room.code)).get("matchError", "")) != "", true)
 	var priv_rev := int((svc.get_by_code(str(priv_room.code)) as Dictionary).rev)
 	check("重启后原席位凭证可用",
 		bool(svc2.set_ready(str(pj.get("token", "")), true, priv_rev).get("ok", false)), true)

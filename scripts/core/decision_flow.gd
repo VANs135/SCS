@@ -494,6 +494,9 @@ static func _apply_reinforcement(state, options: Dictionary, choice: Dictionary)
 		return {"ok": false, "error": Proto.ERR_BAD_DECISION}
 	if not state.resolve_reinforcement(index, action):
 		return {"ok": false, "error": Proto.ERR_ILLEGAL}
+	# 已答复的组（入场、移区或放弃）必须从待选集合里消失；否则下一次
+	# 决策仍会拿同一索引重复列出，房主/客机点完一组后还会看到旧组。
+	state.reinforcement_choices = state.reinforcement_groups_for(str(state.active_side))
 	if state.reinforcement_choices.is_empty():
 		state.finish_reinforcement_decisions()
 	return {"ok": true}

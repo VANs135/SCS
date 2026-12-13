@@ -26,6 +26,8 @@ var last_error := ""
 var stopped := false
 var started_at := 0
 var starter: Callable = Callable()   # 开局后由大厅主进程拉起裁判；参数为 start 结果
+var lease_interval_ms := 2000
+var _next_lease_ms := 0
 
 
 func start(service_ref = null, listen_port: int = 7788) -> Dictionary:
@@ -41,6 +43,7 @@ func start(service_ref = null, listen_port: int = 7788) -> Dictionary:
 	port = server.get_local_port()
 	stopped = false
 	started_at = Time.get_ticks_msec()
+	_next_lease_ms = started_at + lease_interval_ms
 	return {"ok": true, "port": port, "certPem": cert_pem, "commonName": COMMON_NAME}
 
 
@@ -76,6 +79,9 @@ func poll() -> void:
 	for c in peers.duplicate():
 		if now - int(c.get("last_seen", now)) > 30000:
 			_drop(c)
+	if service != null and service.has_method("refresh_leases") and now >= _next_lease_ms:
+		_next_lease_ms = now + lease_interval_ms
+		service.refresh_leases()
 
 
 func _poll_conn(c: Dictionary) -> void:
@@ -193,7 +199,8 @@ func _dispatch(type: String, req: Dictionary) -> Dictionary:
 				return _start_failed(str(req.get("token", "")), started,
 					"裁判没有生成本局邀请")
 			var attached: Dictionary = service.attach_match(str(req.get("token", "")),
-				str(started.get("matchId", "")), invites, int(extra.get("port", 0)))
+				str(started.get("matchId", "")), invites, int(extra.get("port", 0)),
+				int(extra.get("pid", 0)))
 			if not bool(attached.get("ok", false)):
 				var attach_error := str(attached.get("error", ""))
 				if attach_error == "":
