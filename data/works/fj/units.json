@@ -31836,15 +31836,16 @@
             "ref": "SCS-2.0"
           },
           "overrun": {
-            "value": false,
-            "basis": "本地约定",
-            "ref": "FJ-专规集.md#德军空中入场单位"
+            "value": true,
+            "basis": "通规",
+            "ref": "SCS-6.0",
+            "qualifier": "按 SCS 6.1a、11.0 在进击阶段也可普通突袭，不享受 FJ 突击加成。"
           },
           "exploit": {
             "value": true,
             "basis": "印面",
             "ref": "SCS-11.0a",
-            "qualifier": "黄条逐枚判"
+            "qualifier": "Krad / 7Flg 的标识为进击。按 FJ §2.5b，伞降当回合暂停进击。"
           },
           "ranged_fire": {
             "value": false,
@@ -31870,7 +31871,7 @@
             "value": false,
             "basis": "印面",
             "ref": "FJ-2.2",
-            "qualifier": "战斗值左侧白箭头逐枚判（模板匹配 IoU≥0.75）"
+            "qualifier": "Krad / 7Flg 是伞兵摩托车排，进击标识不赋予突击加成。"
           },
           "transport": {
             "value": false,
@@ -31892,7 +31893,7 @@
       "abilities": {
         "ground_combat": true,
         "zoc": true,
-        "overrun": false,
+        "overrun": true,
         "barrage": false,
         "aa_fire": false,
         "assault_bonus": false,

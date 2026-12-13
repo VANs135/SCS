@@ -37,6 +37,7 @@ func _run() -> void:
 	_combat()
 	_air()
 	_victory()
+	_para_motorcycle()
 	print("FJ TABLES fails=", fails)
 	quit(int(fails > 0))
 
@@ -114,18 +115,22 @@ func _airborne_overruns() -> void:
 	# 本地约定按番号和兵种核对全部实例，不依赖算子贴图或本回合选的入场方式。
 	var invalid: Array = []
 	var platoons := 0
+	var ordinary: Array = []
 	for uid in g.airdrop_mod.reserve:
 		var u := g.unit_def(uid)
 		var para: bool = u.side == "axis" and str(u.formation).ends_with("FJR") \
 			and u["class"] == "infantry" and u.type == "fj"
 		if para:
 			platoons += 1
+		var overrun: bool = para or u.exploit
+		if overrun and not para:
+			ordinary.append(uid)
 		var rules: Dictionary = u.capabilities.rules
 		if [u.assault, u.abilities.assault_bonus, u.abilities.overrun,
-				rules.assault_bonus.value, rules.overrun.value] != [para, para, para, para, para]:
+				rules.assault_bonus.value, rules.overrun.value] != [para, para, overrun, para, overrun]:
 			invalid.append(uid)
-	check("only FJR infantry in the air reserve can overrun and get assault bonuses",
-		[g.airdrop_mod.reserve.size(), platoons, invalid], [127, 60, []])
+	check("air reserve distinguishes ordinary overruns from FJR assault bonuses",
+		[g.airdrop_mod.reserve.size(), platoons, ordinary, invalid], [127, 60, ["C264"], []])
 	_fixture()
 	g.phase = GameState.Phase.MOVEMENT
 	g._place_unit("C291", SOURCE, false)
@@ -141,6 +146,50 @@ func _airborne_overruns() -> void:
 	check("air-landing and support counters do not double", ["C267", "C265", "C266", "C299", "C291"].all(
 		func(id): return g.profile.overrun_unit_multiplier(g.unit_def(id)) == 1.0), true)
 	g.phase = GameState.Phase.COMBAT
+
+
+func _para_motorcycle() -> void:
+	# C264 的进击资格与 FJR 突击资格分开。用实际落地逻辑验证 §2.5b 与 §2.6c。
+	const KRAD := "C264"
+	var unit := g.unit_def(KRAD)
+	check("Krad / 7Flg can exploit and overrun without assault bonuses", [unit.desig, unit.formation, unit.exploit,
+		unit.abilities.overrun, unit.assault, unit.abilities.assault_bonus],
+		["Krad", "7Flg", true, true, false, false])
+	_fixture()
+	g.phase = GameState.Phase.MOVEMENT
+	g._place_unit(KRAD, SOURCE, false)
+	g._place_unit("C101", TARGET, false)
+	g.invalidate_zoc()
+	var attackers := g.overrun_attackers(KRAD, TARGET)
+	var mixed := g.preview_combat(TARGET, attackers, true)
+	check("mixed overrun doubles only FJR and loses the all-assault +2",
+		[attackers.size(), mixed.get("attack"), mixed.get("roll_modifier")], [2, 8.0, 0])
+	for mode in ["paradrop", "air_landing"]:
+		_fixture()
+		g.unit_state.clear()
+		g.overrun_targets.clear()
+		g.overrun_stacks.clear()
+		g.phase = GameState.Phase.AIR_DROP
+		g.airdrop_mod._land({"mode": mode, "special": ""}, KRAD, SOURCE)
+		if mode == "paradrop":
+			g._place_unit("C100", TARGET, false)
+			g.invalidate_zoc()
+			g.phase = GameState.Phase.MOVEMENT
+			check("Krad can use its one hex for a movement overrun", g.overrun_targets_for(KRAD).has(TARGET), true)
+			g.phase = GameState.Phase.EXPLOITATION
+			check("the drop turn blocks both exploitation movement and its overrun",
+				[g.reachable(KRAD).is_empty(), g.overrun_targets_for(KRAD).is_empty()], [true, true])
+			g.unit_state.erase("C100")
+			g.invalidate_zoc()
+			g.turn += 1
+		g.phase = GameState.Phase.EXPLOITATION
+		check("Krad can move normally in exploitation after " + mode, g.move_unit(KRAD, TARGET), true)
+		g._place_unit("C100", SOURCE, false)
+		g.invalidate_zoc()
+		var roll := g.resolve_overrun(KRAD, SOURCE, true)
+		check("Krad can overrun at printed strength in exploitation after " + mode,
+			[roll.get("ok"), roll.get("attack"), roll.get("roll_modifier")], [true, 2.0, 0])
+		g.air_done.erase(KRAD)
 
 
 func _combat() -> void:
