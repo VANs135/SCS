@@ -1526,11 +1526,7 @@ func _air_groups() -> Array:
 
 
 func _counter_texture(uid: String) -> Texture2D:
-	var d: Dictionary = state.unit_defs.get(uid, {})
-	var img := str(d.get("image", "")).get_file().get_basename()
-	if img != "" and counters.has(img):
-		return counters[img] as Texture2D
-	return null
+	return panel._counter_texture(uid)
 
 
 ## 算子图面按钮：选中时加琥珀边，点数不够时压暗。
@@ -1822,6 +1818,10 @@ func _on_rule_action(id: int) -> void:
 		return
 	if not state.profile.apply_rule_action(state, action):
 		_toast("该专规行动当前不可用")
+	elif action.get("focusCarrier", false):
+		selected_unit = action["uid"]
+		selected_units = [selected_unit]
+		_update_action_context()
 	_refresh()
 
 
@@ -4710,6 +4710,13 @@ func _primary_unit(ids: Array, preferred: String = "") -> String:
 	return str(sorted[0])
 
 
+## 窗口仍列出整个堆叠。作品可让不同移动方式的单位分组选取。
+func _movement_group(uid: String) -> String:
+	if uid == "" or not _is_move_phase() or not state.profile.has_method("movement_group"):
+		return ""
+	return state.profile.movement_group(state, uid)
+
+
 func _select_hex(hx: String, expand: bool, only_ids: Array = []) -> void:
 	_air_mode = false
 	_air_targets.clear()
@@ -4744,7 +4751,13 @@ func _select_hex(hx: String, expand: bool, only_ids: Array = []) -> void:
 		if preferred == "" and not only_ids.is_empty() and shown.has(str(only_ids[0])):
 			preferred = str(only_ids[0])
 		selected_unit = _primary_unit(selected_units, preferred)
-		stack_expanded = expand and selected_units.size() > 1
+		if only_ids.is_empty() and shown.size() > 1 and _movement_group(selected_unit) != "":
+			var own := shown.filter(func(id): return state.unit_side(id) == state.active_side)
+			if not own.is_empty():
+				selected_unit = _primary_unit(own, preferred)
+			var group := _movement_group(selected_unit)
+			selected_units = shown.filter(func(id): return _movement_group(id) == group)
+		stack_expanded = expand and shown.size() > 1
 	stack_all = shown.duplicate()
 	board.selected_hex = hx
 	board.selected_hexes.clear()
@@ -4880,6 +4893,11 @@ func _on_panel_unit(uid: String) -> void:
 	if not all.has(uid):
 		return
 	if not selected_units.has(uid):
+		if _movement_group(uid) != _movement_group(selected_unit):
+			if _selected_move_unfinished():
+				_toast("请先结束当前移动")
+				return
+			selected_units.clear()
 		selected_units.append(uid)
 		selected_unit = _primary_unit(selected_units, uid)
 	elif selected_units.size() > 1:

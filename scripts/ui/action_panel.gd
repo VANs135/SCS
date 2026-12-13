@@ -209,11 +209,13 @@ func _counter_texture(uid: String) -> Texture2D:
 	if state == null or state.unit_def(uid).is_empty():
 		return null
 	var def: Dictionary = state.unit_def(uid)
-	if bool(state.unit_state.get(uid, {}).get("step_loss", false)):
-		var back := str(def.get("back_image", "")).get_basename()
+	var face: Dictionary = state.unit_state.get(uid, {})
+	# 战俘和卸货船翻面不损步。标记也可能直接给出 res:// 路径。
+	if face.get("face_back", false) or face.get("step_loss", false):
+		var back := str(def.get("back_image", "")).get_file().get_basename()
 		if back != "" and counter_textures.has(back):
 			return counter_textures[back] as Texture2D
-	var front := str(def.get("image", "")).get_basename()
+	var front := str(def.get("image", "")).get_file().get_basename()
 	return counter_textures.get(front, null) as Texture2D
 
 

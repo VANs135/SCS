@@ -55,7 +55,9 @@ func can_take_leaders(uid: String, hx: String) -> bool:
 	if not g.hex_defended(hx) or not is_guard(uid):
 		return false
 	var opponents: Array = g.enemy_units_at(hx, g.unit_side(uid))
-	return not opponents.is_empty() and opponents.all(func(other): return is_leader(other) or other == GOLD)
+	# §3.3：地面守军离开后，留在同格的舰艇不阻止推进或俘获。
+	return not opponents.is_empty() and opponents.all(func(other):
+		return is_leader(other) or other == GOLD or g.unit_class(other) == "ship")
 
 
 func _release(uid: String) -> void:

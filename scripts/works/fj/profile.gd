@@ -586,6 +586,14 @@ func on_control_changed(state, hx: String, side: String) -> void:
 		state.airdrop_mod.remove_heads(hx)
 
 
+## §1.10、§3.3、§3.6：舰艇单独航行。战俘、黄金和车上乘员随护卫或载具走，
+## 仍可单独点选以查看背面或办理撤离。
+func movement_group(state, uid: String) -> String:
+	if uid == special_units.GOLD or special_units.is_pow(uid) or special_units.cargo_move_blocked(uid):
+		return uid
+	return state.unit_side(uid) + ("/ship" if state.unit_class(uid) == "ship" else "/land")
+
+
 func movement_allowance(state, uid: String, allowance: float) -> float:
 	if state.unit_class(uid) == "train":
 		return 0.0 if state.is_dg(uid) else float(state.hexes.size())
@@ -824,6 +832,8 @@ func has_standing_barrage(hx: String) -> bool:
 
 
 func movement_stops_at(state, uid: String, hx: String) -> bool:
+	if state.unit_class(uid) == "ship":
+		return false
 	if state.unit_side(uid) == "allied" and state.is_alive("fj-gold") \
 			and state.unit_state["fj-gold"]["hex"] == hx and not special_units.moves_gold(uid):
 		return true
@@ -839,15 +849,15 @@ func move_block_reason(state, uid: String, _hx: String) -> String:
 
 
 func unit_blocks_movement(state, uid: String) -> bool:
-	return uid != "fj-gold" and state.unit_class(uid) != "transport"
+	return uid != "fj-gold" and state.unit_class(uid) not in ["transport", "ship"]
 
 
-func unit_defends(_state, uid: String) -> bool:
-	return not special_units.is_pow(uid)
+func unit_defends(state, uid: String) -> bool:
+	return state.unit_class(uid) != "ship" and not special_units.is_pow(uid)
 
 
 func protected_from_combat_loss(state, uid: String) -> bool:
-	return state.unit_class(uid) in ["leader", "transport", "marker"]
+	return state.unit_class(uid) in ["leader", "transport", "marker", "ship"]
 
 
 func may_advance_onto_defender(_state, uid: String, hx: String) -> bool:
@@ -858,7 +868,7 @@ func retreating_units(state, ids: Array) -> Array:
 	# CRT note applies to both sides, separately for each attacking origin.
 	var eligible := ids.filter(func(uid): return state.is_alive(uid) \
 		and "City" not in state.terrain_names(state.unit_state[uid]["hex"]) \
-		and not special_units.is_pow(uid) and state.unit_class(uid) not in ["transport", "marker"])
+		and not special_units.is_pow(uid) and state.unit_class(uid) not in ["transport", "marker", "ship"])
 	if not eligible.any(func(uid): return not protected_from_combat_loss(state, uid)):
 		return []
 	return eligible
@@ -1008,7 +1018,7 @@ func unit_rule_actions(state, uid: String, target: String, guns: Array) -> Array
 		out.append({"id": "guard", "uid": uid, "item": prisoner,
 			"label": "护送 " + state.unit_name(prisoner)})
 	if special_units.can_handle_gold(uid):
-		out.append({"id": "gold", "uid": uid,
+		out.append({"id": "gold", "uid": uid, "focusCarrier": true,
 			"label": "卸下黄金储备" if special_units.moves_gold(uid) else "装载黄金储备"})
 	if fire_support.can_remove_standing(uid):
 		out.append({"id": "removeStanding", "uid": uid, "label": "撤掉持续炮击"})
