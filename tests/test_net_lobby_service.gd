@@ -135,6 +135,14 @@ func _init() -> void:
 	check("租约失效有提示", str(dead_room.matchError) != "", true)
 	check("租约失效清对局号", str(dead_room.matchId), "")
 	check("租约失效保留席位准备", bool((dead_room.seats["a"] as Dictionary).get("ready", false)), true)
+	check("租约失效房主离线", bool((dead_room.seats["a"] as Dictionary).get("online", true)), false)
+	check("租约失效客席离线", bool((dead_room.seats["b"] as Dictionary).get("online", true)), false)
+	check("租约失效不能直接重开", str(svc.start_match(str(lease_host.get("token", ""))).get("code", "")),
+		"OFFLINE")
+	svc.set_online(str(lease_host.get("token", "")), true)
+	svc.set_online(str(lease_join.get("token", "")), true)
+	var lease_retry: Dictionary = svc.start_match(str(lease_host.get("token", "")))
+	check("两席重新在线后可重开", bool(lease_retry.get("ok", false)), true)
 
 	# 大厅重启：账本导出/导入后房号、席位凭证仍可继续用。
 	var idx := "user://net_tests/lobby_index.json"
@@ -153,6 +161,15 @@ func _init() -> void:
 		str(svc2.get_by_code(str(host_room.code)).get("state", "")), "waiting")
 	check("重启旧局带提示",
 		str(svc2.get_by_code(str(host_room.code)).get("matchError", "")) != "", true)
+	var imported_room: Dictionary = svc2.get_by_code(str(host_room.code))
+	check("重启后房主离线", bool((imported_room.seats["a"] as Dictionary).get("online", true)), false)
+	check("重启后客席离线", bool((imported_room.seats["b"] as Dictionary).get("online", true)), false)
+	check("重启旧局不能直接开局",
+		str(svc2.start_match(host_token).get("code", "")), "OFFLINE")
+	svc2.set_online(host_token, true)
+	svc2.set_online(guest_token, true)
+	check("重启后重新在线可开局",
+		bool(svc2.start_match(host_token).get("ok", false)), true)
 	var priv_rev := int((svc.get_by_code(str(priv_room.code)) as Dictionary).rev)
 	check("重启后原席位凭证可用",
 		bool(svc2.set_ready(str(pj.get("token", "")), true, priv_rev).get("ok", false)), true)

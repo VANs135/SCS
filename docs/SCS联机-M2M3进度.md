@@ -10,13 +10,13 @@
 |---|---|---|
 | 自签证书 + TLS 固定信任 + WSS | `scripts/net/direct_host.gd`、`wss_client.gd` | `test_net_wss.gd` 22 PASS |
 | 邀请一次凭证 / 原席续局凭证 | `direct_host.gd` 的 `tokens_<matchId>.json` | 凭证错误、重连、房主重启 |
-| 房主本机席位也经裁判 | `direct_match.gd` 的 `HostSeat/HostLocalLink` | 门面 18 PASS |
+| 房主本机席位也经裁判 | `direct_match.gd` 的 `HostSeat/HostLocalLink` | 门面 19 PASS |
 | 阻断本机抢远端席 | `direct_host.local_attach()` 只允许一个本机席 | 心跳测试 |
 | 心跳探活 10s / 30s 掉线 | `direct_host._heartbeat()` | `test_net_heartbeat.gd` 11 PASS |
 | 掉线暂停 | 任一席位不在线时，命令/答复返回 `PAUSED` | 同上 |
 | 作品内容清单 | `scripts/net/content_manifest.gd`，开局写入存档，邀请带摘要 | `test_net_manifest.gd` 9 PASS |
 | 续局校验同版 | `match_session.resume()` 比对清单，差异报 `PACK_MISMATCH` | 清单测试 + 重启续开 |
-| 房主重启后原席回来 | `direct_match.resume_host()` 从检查点恢复并重发邀请 | `test_net_direct_facade.gd` 18 PASS |
+| 房主重启后原席回来 | `direct_match.resume_host()` 从检查点恢复并重发邀请 | `test_net_direct_facade.gd` 19 PASS |
 | 本席盘面视图镜像 | `scripts/net/view_mirror.gd`，同步回合/阶段/天气/控制区/单位/初设/公开战斗 | `test_net_board.gd` 19 PASS |
 | 盘面命令入口 | `app.gd` 把初设、移动、战斗、炮击、结束阶段与待选答复改为 `Command/Answer` | 同上 + `test_net_board_move.gd` 9 PASS |
 | 通用待选窗 | 盘面覆盖损失、撤退逐格、撤退折损、推进、超堆叠、爆桥、增援、炮击减损 | `test_net_board.gd` 覆盖战损窗与答复 |
@@ -33,20 +33,21 @@
 
 | 能力 | 落点 | 验证 |
 |---|---|---|
-| 六位房号、公开/私房、两席占座、rev、准备、开局编号 | `scripts/net/lobby_service.gd` | `test_net_lobby_service.gd` 50 PASS |
+| 六位房号、公开/私房、两席占座、rev、准备、开局编号 | `scripts/net/lobby_service.gd` | `test_net_lobby_service.gd` 69 PASS |
 | 房主离开关闭空房；开局后保留席位 | 同上 | 同上 |
 | 私房整条不进公开列表 | 同上 | 同上 |
 | 大厅账本导出/导入 | `lobby_service.export_state/import_state/save_to` | 重启后房号可查 |
-| TLS/WSS 大厅入口 | `scripts/net/lobby_net.gd` | `test_net_lobby.gd` 25 PASS |
+| 大厅开局失败回滚 | 启动器失败/空邀请/邀请挂载失败时 `abort_start()` 立即回等待室，房主可直接重试；`enginePath` 为空不再伪造空邀请 | `test_net_lobby.gd` 42 PASS |
+| TLS/WSS 大厅入口 | `scripts/net/lobby_net.gd` | `test_net_lobby.gd` 42 PASS |
 | 大厅客户端请求/响应配对 | `scripts/net/lobby_client.gd` | 同上 |
 | 裁判配置、端口、进程启动 | `scripts/net/match_launcher.gd` | `test_net_launcher.gd` 10 PASS |
 | 无界面大厅 | `server/lobby_main.gd`，支持 `--config=`、2s 账本落盘、恢复 | 跨进程探针 8 PASS |
 | 大厅建房→开局→拉起裁判→双端入席 | `lobby_main._launch_match()` 等邀请文件回包 | 跨进程全链路 16 PASS |
-| 开局后邀请按席下发 | `lobby_service.attach_match()`、`match_for_seat()`；只返回本席邀请 | `test_net_lobby_service.gd` 50 PASS |
-| 服务器大厅 UI | `home.gd` 连接、公开房、房号/私房加入、创建、等待室、双方准备、房主开局、最近对局 | `test_net_server_ui.gd` 14 PASS |
+| 开局后邀请按席下发 | `lobby_service.attach_match()`、`match_for_seat()`；只返回本席邀请 | `test_net_lobby_service.gd` 69 PASS |
+| 服务器大厅 UI | `home.gd` 连接、公开房、房号/私房加入、创建、等待室、双方准备、房主开局、最近对局 | `test_net_server_ui.gd` 19 PASS |
 | 大厅真实裁判进盘面 | `lobby_net.lobby_start` 拉起 `DirectHost`，两席各取 `SCS1:` 邀请进盘面 | `test_net_lobby_match.gd` 13 PASS |
-| 裁判租约巡检 | `LobbyService.refresh_leases()` 按 `matchPid` 检查裁判；退出即回等待室，保留席位和准备状态，`LobbyNet` 每 2 秒巡检 | `test_net_lobby_service.gd` 61 PASS |
-| 大厅重启旧局兜底 | `import_state()` 对没有 `matchPid` 的 `playing` 房回等待室并给 `matchError`，避免 `start_match()` 走 duplicate 分支后永久卡住 | 同上 |
+| 裁判租约巡检 | `LobbyService.refresh_leases()` 按 `matchPid` 检查裁判；退出即回等待室，保留席位和准备状态，两席先置离线，回到等待室后重新 `lobby_online(true)`；`LobbyNet` 每 2 秒巡检 | `test_net_lobby_service.gd` 69 PASS、`test_net_server_ui.gd` 19 PASS |
+| 大厅重启旧局兜底 | `import_state()` 对没有 `matchPid` 的 `playing` 房回等待室并给 `matchError`；大厅重启后所有旧 WSS 连接的在线标记清空，重新进房/准备时恢复 | 同上 |
 | 罗斯托夫 2.2 全四回合 | 逐半回合结束、自动完成增援窗，推进到 `lastTurn` 终局并恢复终局存档 | `test_net_full_scenario.gd` 111 PASS |
 | 多房隔离 | 同一大厅进程两间房同时准备/开局，房号、端口、matchId、席位邀请逐房隔离 | `test_net_lobby_multi.gd` 14 PASS |
 
@@ -68,10 +69,12 @@ godot --headless --path E:\Project_SCS\SCS --script res://server/lobby_main.gd -
 | 裁判进程重启覆盖存档 | `server/match_main.gd` 先 `load_latest()`/`MatchSession.resume()`；没有检查点但日志非空时报“存档不完整”，不再从 seq 0 盖写 | 同一局启动两次均输出 `seq=1`，存档仍从原检查点续上 |
 | WS 半开连接永久占用 | `direct_host._poll_conn()` 以 WS 真正 OPEN 为界计时；12 秒未完成升级即回收，并限制 pending 上限 | `test_net_wss.gd` 22 PASS；心跳回归通过 |
 | 多门炮击待选互相覆盖 | `match_session` 增加 `step_queue`，当前 `stepPending` 答完再取下一项；快照一并保存 | 代码路径修正；M1 回归通过 |
-| 客机收不到入席拒绝 | `GuestSeat.poll()` 读取 `ClientSession.last_error`，界面进入 `error` | `test_net_direct_facade.gd` 18 PASS，新增过期邀请用例 |
-| 大厅账本明文席位凭证 | `export_state()` 只导出 `token/resumeToken/inviteToken` 的 sha256 摘要；导入后原凭证仍可验 | `test_net_lobby_service.gd` 50 PASS；索引文件不再含原凭证 |
+| 客机收不到入席拒绝 | `GuestSeat.poll()` 读取 `ClientSession.last_error`，界面进入 `error` | `test_net_direct_facade.gd` 19 PASS，新增过期邀请用例 |
+| 大厅账本明文席位凭证 | `export_state()` 只导出 `token/resumeToken/inviteToken` 的 sha256 摘要；导入后原凭证仍可验 | `test_net_lobby_service.gd` 69 PASS；索引文件不再含原凭证 |
 | 私房邀请入席后仍可复用 | 私房成功入席即清空 `inviteToken`，房主可重新签发 | 服务测试覆盖“重启后房主可重发私房邀请” |
 | 增援待选答复后仍列旧组 | `DecisionFlow._apply_reinforcement()` 在 `resolve_reinforcement()` 后重算 `reinforcement_choices`，已入场/移区/放弃的组不再重复出现，全部答完才收尾 | `test_net_full_scenario.gd` 111 PASS |
+| 同一轮拒绝被后续 committed 清空 | `ClientSession._apply_committed()` 不再清 `last_error`；只有 `T_WELCOME` 清旧错误，异步拒绝保留到 UI 提示 | `test_net_error_feedback.gd` 4 PASS |
+| 租约/大厅重启回退后仍显示客席在线 | `_reset_to_waiting(..., clear_online=true)` 把两席置离线；`LobbyNet` 按连接绑定席位并在断线时置离线；等待室收到离线状态后自动 `lobby_online(true)` | `test_net_lobby_service.gd` 69 PASS、`test_net_lobby.gd` 42 PASS、`test_net_server_ui.gd` 19 PASS |
 
 ## 回归汇总
 
@@ -82,11 +85,12 @@ test_net_wss             22 PASS
 test_net_direct_facade   19 PASS（含过期邀请、续局凭证）
 test_net_heartbeat       11 PASS
 test_net_manifest         9 PASS
-test_net_lobby_service   61 PASS（含开局邀请按席下发、租约巡检、重启兜底）
-test_net_lobby           40 PASS（含重复开局门禁、失败/空邀请回滚）
+test_net_lobby_service   69 PASS（含开局邀请按席下发、租约巡检、回退离线/重启兜底）
+test_net_lobby           42 PASS（含重复开局门禁、失败/空邀请回滚、大厅断线置离线）
+test_net_error_feedback    4 PASS（拒绝后紧接 committed 仍保留可提示错误）
 test_net_launcher        10 PASS
 test_net_home_direct     13 PASS（好友直连准备室→盘面）
-test_net_server_ui       14 PASS（两套菜单连大厅、建房入席准备）
+test_net_server_ui       19 PASS（两套菜单连大厅、建房入席准备、租约回退后自动恢复在线）
 test_net_lobby_match     13 PASS（大厅回调真实裁判、双端进盘面）
 test_net_board           19 PASS（盘面命令、战斗待选与答复）
 test_net_board_move       9 PASS（盘面移动与客机镜像）
@@ -117,4 +121,4 @@ test_home_menu           88 PASS（本地大厅与单人流程未回归）
 
 ## 提交边界
 
-本轮联机收尾的租约巡检、增援待选修正和全四回合回归已落地；`scripts/app.gd` 以及其他 UI 线独占改动仍留在工作区，未混入联机提交。`scripts/ui/home.gd` 同时含 UI 线改动与好友直连/大厅改动，提交时仍按块挑出或与 UI 线合并审阅。`_工作文件/` 探针与日志按约定不入库。
+本轮联机收尾的租约巡检、增援待选修正、全四回合回归，以及拒绝提示/回退在线状态修复已落地；`scripts/app.gd` 以及其他 UI 线独占改动仍留在工作区，未混入联机提交。`scripts/ui/home.gd` 本轮只改等待室离线重报和开局在线条件，未混入其他 UI 线改动。`_工作文件/` 探针与日志按约定不入库。

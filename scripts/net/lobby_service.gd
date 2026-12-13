@@ -201,7 +201,7 @@ func refresh_leases() -> Dictionary:
 			continue
 		if _pid_alive(pid):
 			continue
-		_reset_to_waiting(room, "裁判进程已退出，请重新开局")
+		_reset_to_waiting(room, "裁判进程已退出，请重新开局", true)
 		changed.append(_public_room(room))
 	return {"ok": true, "changed": changed}
 
@@ -212,7 +212,7 @@ func _pid_alive(pid: int) -> bool:
 	return OS.is_process_running(pid)
 
 
-func _reset_to_waiting(room: Dictionary, reason: String) -> void:
+func _reset_to_waiting(room: Dictionary, reason: String, clear_online: bool = false) -> void:
 	room.state = ST_WAITING
 	room.matchId = ""
 	room.matchPort = 0
@@ -220,7 +220,21 @@ func _reset_to_waiting(room: Dictionary, reason: String) -> void:
 	room.matchPid = 0
 	room.matchStartedAt = 0
 	room.matchError = reason
+	# 裁判退出/大厅重启后，旧连接不一定还活着；先置离线，由客户端回到
+	# 等待室后重新 lobby_online(true)，避免房主对着已离开的客席开局。
+	if clear_online:
+		_set_seats_online(room, false)
 	room.updatedAt = _now()
+
+
+func _set_seats_online(room: Dictionary, online: bool) -> void:
+	var seats = room.get("seats", {})
+	if not seats is Dictionary:
+		return
+	for seat_id in (seats as Dictionary).keys():
+		var seat = (seats as Dictionary)[seat_id]
+		if seat is Dictionary and not (seat as Dictionary).is_empty():
+			seat["online"] = online
 
 
 
@@ -363,14 +377,15 @@ func import_state(data: Dictionary) -> bool:
 	rooms = (data.rooms as Dictionary).duplicate(true)
 	by_code = (data.get("byCode", {}) as Dictionary).duplicate(true)
 	seq = int(data.get("seq", 0))
-	# 旧账本没有租约 pid；重启后不能把它当成仍在进行的对局，
-	# 否则 start_match() 会走 duplicate 分支却拿不出邀请，房间永久卡住。
+	# 大厅重启后所有旧 WSS 连接都已断开，在线标记不能从旧账本继承；
+	# 各席重新进房/准备/取邀请时会再次置为在线。
 	for room_id in rooms.keys():
 		var room: Dictionary = rooms[room_id]
+		_set_seats_online(room, false)
 		if str(room.get("state", "")) != ST_PLAYING:
 			continue
 		if int(room.get("matchPid", 0)) <= 0:
-			_reset_to_waiting(room, "大厅重启：没有裁判租约，请重新开局")
+			_reset_to_waiting(room, "大厅重启：没有裁判租约，请重新开局", true)
 	return true
 
 

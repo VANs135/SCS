@@ -86,6 +86,7 @@ var lobby_pending_req := ""
 var lobby_ready_on := false
 var lobby_ready_wanted := false
 var lobby_room_poll_ms := 0
+var lobby_online_ms := 0
 var lobby_last_match := {}
 var lobby_match_requested := false
 var lobby_start_error := ""
@@ -1563,10 +1564,12 @@ func _render_net_wait() -> void:
 		var can_start: bool = str(rd.get("state", "")) == "waiting" \
 			and not (rd.get("seats", {}) as Dictionary).get("b", {}).is_empty() \
 			and bool((rd.get("seats", {}) as Dictionary).get("a", {}).get("ready", false)) \
-			and bool((rd.get("seats", {}) as Dictionary).get("b", {}).get("ready", false))
+			and bool((rd.get("seats", {}) as Dictionary).get("b", {}).get("ready", false)) \
+			and bool((rd.get("seats", {}) as Dictionary).get("a", {}).get("online", false)) \
+			and bool((rd.get("seats", {}) as Dictionary).get("b", {}).get("online", false))
 		var start := _panel(actions, Vector2(14, 50), Vector2(240, 30),
 			_style(C_GREEN if can_start else C_INSET, C_GREEN_LINE if can_start else C_LINE, 5))
-		var sl := _label("开局并启动裁判" if can_start else "双方准备后开局", 9.5,
+		var sl := _label("开局并启动裁判" if can_start else "双方在线且准备后开局", 9.5,
 			Color(0.92, 0.95, 0.89) if can_start else C_MUTED)
 		sl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		_add(start, sl, Vector2.ZERO, start.size)
@@ -1678,6 +1681,7 @@ func _lobby_disconnect() -> void:
 	lobby_token = ""
 	lobby_match_seat = ""
 	lobby_match_requested = false
+	lobby_online_ms = 0
 	lobby_pending_action = ""
 	lobby_pending_req = ""
 	lobby_server_status = "已断开大厅"
@@ -1710,6 +1714,15 @@ func _lobby_poll() -> void:
 		if code != "" and now - lobby_room_poll_ms > 1000:
 			lobby_room_poll_ms = now
 			_lobby_track(lobby_client.room_info(code), "room")
+		# 裁判租约失效或大厅重启后，服务端会先把两席置离线；仍在本页的
+		# 客户端必须重新声明在线，否则房主会被 OFFLINE 挡住或对着空席开局。
+		if str(lobby_room_data.get("state", "")) == "waiting" and lobby_token != "" \
+				and now - lobby_online_ms > 1500:
+			var seats_data: Dictionary = lobby_room_data.get("seats", {})
+			var mine: Dictionary = seats_data.get(lobby_match_seat, {})
+			if not bool(mine.get("online", true)):
+				lobby_online_ms = now
+				_lobby_track(lobby_client.set_online(lobby_token, true), "online")
 		if str(lobby_room_data.get("state", "")) == "playing" and not lobby_match_requested:
 			lobby_match_requested = true
 			_lobby_track(lobby_client.match_info(lobby_token), "match")
@@ -1759,6 +1772,7 @@ func _lobby_on_result(msg: Dictionary) -> void:
 			lobby_token = str(msg.get("token", ""))
 			lobby_match_seat = str(msg.get("seat", "a"))
 			lobby_match_requested = false
+			lobby_online_ms = Time.get_ticks_msec()
 			lobby_host_invite = ""
 			lobby_ready_wanted = false
 			lobby_server_status = "已进入房间 " + str(lobby_room_data.get("code", ""))
@@ -1773,6 +1787,14 @@ func _lobby_on_result(msg: Dictionary) -> void:
 		"ready":
 			lobby_room_data = (msg.get("room", {}) as Dictionary).duplicate(true)
 			lobby_server_status = "准备状态已更新"
+			if page == "net_wait":
+				call_deferred("_render")
+		"online":
+			var seats_data: Dictionary = lobby_room_data.get("seats", {})
+			var mine: Dictionary = seats_data.get(lobby_match_seat, {})
+			if not mine.is_empty():
+				mine["online"] = true
+			lobby_online_ms = Time.get_ticks_msec()
 			if page == "net_wait":
 				call_deferred("_render")
 		"room":
@@ -1817,6 +1839,7 @@ func _lobby_on_result(msg: Dictionary) -> void:
 			lobby_host_invite = ""
 			lobby_ready_wanted = false
 			lobby_match_requested = false
+			lobby_online_ms = 0
 			_goto("net_server")
 	if action == "hello" and page == "net_server":
 		_lobby_track(lobby_client.list_rooms(""), "list")

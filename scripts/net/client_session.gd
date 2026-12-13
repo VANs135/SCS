@@ -154,7 +154,8 @@ func _apply_committed(d: Dictionary) -> void:
 		request_resync()
 		return
 	seq = new_seq
-	last_error = ""
+	# 成功提交不能抹掉同一轮里先到的拒绝：拒绝可能来自另一席推进前
+	# 本席刚发出的非法命令，必须留给 UI 消费，直到下一次 welcome 或新错误。
 	var ev = d.get("events", [])
 	if ev is Array:
 		events = (ev as Array).duplicate()

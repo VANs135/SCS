@@ -142,6 +142,41 @@ func _run() -> void:
 		bool((b.lobby_room_data.get("seats", {}) as Dictionary).get("a", {}).get("ready", false)), true)
 	check("准备不改房号", str(b.lobby_room_data.get("code", "")), code)
 
+	# 裁判租约失效：服务端回等待室并把两席置离线；仍在等待室的两个 Home
+	# 必须在收到 room 刷新后自动 lobby_online(true)，否则房主会对着空席开局。
+	var ui_started: Dictionary = svc.start_match(a.lobby_token)
+	check("UI 测试房可开局", bool(ui_started.get("ok", false)), true)
+	svc.attach_match(a.lobby_token, str(ui_started.get("matchId", "")),
+		{"a": "SCS1:UI-A", "b": "SCS1:UI-B"}, 1, 4242)
+	svc.is_pid_alive_fn = func(_pid): return false
+	svc.refresh_leases()
+	check("租约失效后房主离线",
+		bool((svc.get_by_code(code).get("seats", {}) as Dictionary).get("a", {}).get("online", true)),
+		false)
+	check("租约失效后客席离线",
+		bool((svc.get_by_code(code).get("seats", {}) as Dictionary).get("b", {}).get("online", true)),
+		false)
+	a.lobby_online_ms = 0
+	b.lobby_online_ms = 0
+	if a.lobby_client != null:
+		a._lobby_track(a.lobby_client.room_info(code), "room")
+	if b.lobby_client != null:
+		b._lobby_track(b.lobby_client.room_info(code), "room")
+	for i in 180:
+		_pump(a, net)
+		_pump(b, net)
+		await process_frame
+		var seats_now: Dictionary = svc.get_by_code(code).get("seats", {})
+		if bool((seats_now.get("a", {}) as Dictionary).get("online", false)) \
+				and bool((seats_now.get("b", {}) as Dictionary).get("online", false)):
+			break
+	check("租约回退后房主自动恢复在线",
+		bool((svc.get_by_code(code).get("seats", {}) as Dictionary).get("a", {}).get("online", false)),
+		true)
+	check("租约回退后客席自动恢复在线",
+		bool((svc.get_by_code(code).get("seats", {}) as Dictionary).get("b", {}).get("online", false)),
+		true)
+
 	a._lobby_disconnect()
 	b._lobby_disconnect()
 	net.stop()

@@ -142,14 +142,14 @@ func _on_packet(c: Dictionary, text: String) -> void:
 		_send(c, {"protocol": Proto.VERSION, "type": "lobby_pong", "reqId": req_id,
 			"t": int(Time.get_ticks_msec())})
 		return
-	var r: Dictionary = _dispatch(type, req)
+	var r: Dictionary = _dispatch(type, req, c)
 	r["protocol"] = Proto.VERSION
 	r["type"] = "lobby_result"
 	r["reqId"] = req_id
 	_send(c, r)
 
 
-func _dispatch(type: String, req: Dictionary) -> Dictionary:
+func _dispatch(type: String, req: Dictionary, c: Dictionary = {}) -> Dictionary:
 	if service == null:
 		return {"ok": false, "code": "NO_SERVICE", "error": "大厅还没启动"}
 	match type:
@@ -164,20 +164,30 @@ func _dispatch(type: String, req: Dictionary) -> Dictionary:
 				return {"ok": false, "code": "NO_ROOM", "error": "房号不存在"}
 			return {"ok": true, "room": by_code}
 		"lobby_create":
-			return service.create_room(str(req.get("player", "")),
+			var created: Dictionary = service.create_room(str(req.get("player", "")),
 				str(req.get("workId", "")), str(req.get("scenarioId", "")),
 				str(req.get("contentDigest", "")), str(req.get("side", "")),
 				str(req.get("name", "")), bool(req.get("public", false)),
 				int(req.get("seed", 0)))
+			if bool(created.get("ok", false)):
+				_bind_seat_token(c, str(created.get("token", "")))
+			return created
 		"lobby_join":
-			return service.join_room(str(req.get("code", "")), str(req.get("player", "")),
-				str(req.get("inviteToken", "")), str(req.get("contentDigest", "")))
+			var joined: Dictionary = service.join_room(str(req.get("code", "")),
+				str(req.get("player", "")), str(req.get("inviteToken", "")),
+				str(req.get("contentDigest", "")))
+			if bool(joined.get("ok", false)):
+				_bind_seat_token(c, str(joined.get("token", "")))
+			return joined
 		"lobby_ready":
+			_bind_seat_token(c, str(req.get("token", "")))
 			return service.set_ready(str(req.get("token", "")),
 				bool(req.get("ready", false)), int(req.get("rev", -1)))
 		"lobby_match":
+			_bind_seat_token(c, str(req.get("token", "")))
 			return service.match_for_seat(str(req.get("token", "")))
 		"lobby_start":
+			_bind_seat_token(c, str(req.get("token", "")))
 			var started: Dictionary = service.start_match(str(req.get("token", "")))
 			# 重复开局只返回同一编号；已经开始的那一席不能再拉起第二个裁判进程。
 			if not bool(started.get("ok", false)) or bool(started.get("duplicate", false)):
@@ -209,12 +219,29 @@ func _dispatch(type: String, req: Dictionary) -> Dictionary:
 			started.merge(extra, true)
 			return started
 		"lobby_leave":
-			return service.leave_room(str(req.get("token", "")))
+			var left: Dictionary = service.leave_room(str(req.get("token", "")))
+			if bool(left.get("ok", false)) and not c.is_empty():
+				c["seatToken"] = ""
+			return left
 		"lobby_online":
-			return service.set_online(str(req.get("token", "")), bool(req.get("online", true)))
+			var token := str(req.get("token", ""))
+			var online := bool(req.get("online", true))
+			_bind_seat_token(c, token, online)
+			return service.set_online(token, online)
 		"lobby_invite":
+			_bind_seat_token(c, str(req.get("token", "")))
 			return service.invite_for_host(str(req.get("token", "")))
 	return {"ok": false, "code": Proto.ERR_UNKNOWN_TYPE, "error": "大厅不认识这个消息"}
+
+
+## 把一条已建立的大厅连接绑定到席位凭证。之后该连接断开时，才能把席位
+## 从“在线”改成离线；创建/入席成功也会在这里绑定。
+func _bind_seat_token(c: Dictionary, token: String, mark_online: bool = true) -> void:
+	if c.is_empty() or token == "":
+		return
+	c["seatToken"] = token
+	if mark_online and service != null and service.has_method("set_online"):
+		service.set_online(token, true)
 
 
 func _start_failed(seat_token: String, started: Dictionary, error: String) -> Dictionary:
@@ -237,6 +264,17 @@ func _send(c: Dictionary, msg: Dictionary) -> void:
 
 
 func _drop(c: Dictionary) -> void:
+	var token := str(c.get("seatToken", ""))
+	if token != "" and service != null and service.has_method("set_online"):
+		var still_bound := false
+		for p in peers:
+			if p == c:
+				continue
+			if str((p as Dictionary).get("seatToken", "")) == token:
+				still_bound = true
+				break
+		if not still_bound:
+			service.set_online(token, false)
 	var ws: WebSocketPeer = c.get("ws")
 	if ws != null and ws.get_ready_state() != WebSocketPeer.STATE_CLOSED:
 		ws.close(1000, "bye")

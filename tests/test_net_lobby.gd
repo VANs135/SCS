@@ -169,6 +169,19 @@ func _run() -> void:
 	await _until(func(): return not _find(got_b, noinv).is_empty())
 	check("私房无邀请被拒", str(_find(got_b, noinv).get("code", "")), "NEED_INVITE")
 
+	# 大厅连接断开必须同步席位离线；否则房主会在客机离开后仍看到在线。
+	var guest_peer = null
+	for peer in net.peers:
+		if str((peer as Dictionary).get("seatToken", "")) == guest_token:
+			guest_peer = peer
+	check("大厅连接绑定客席", guest_peer != null, true)
+	if guest_peer != null:
+		net._drop(guest_peer)
+		await _drive(2)
+		check("客席大厅断线后离线",
+			bool((svc.get_by_code(code).get("seats", {}) as Dictionary).get("b", {}).get("online", true)),
+			false)
+
 	print("\n%d passed, %d failed" % [pass_n, fail_n])
 	if net != null:
 		net.stop()
