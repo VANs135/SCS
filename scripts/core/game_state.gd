@@ -776,7 +776,12 @@ func _reset_to_scenario() -> void:
 
 	# 剧本可以给地点级开局归属：多格胜利点必须整组同属一方，不能只靠
 	# 初设单位占住的个别格，否则盘面会出现半红半蓝的中立点。
-	for loc in scenario.get("victory", {}).get("locations", []):
+	# 直接列出胜利条件的数组没有地点表，继续按初设单位定归属。
+	var victory = scenario.get("victory", {})
+	var locations: Array = victory.get("locations", []) if victory is Dictionary else []
+	for loc in locations:
+		if not loc is Dictionary:
+			continue
 		var owner := str(loc.get("initialOwner", ""))
 		if owner == "" or not sides.has(owner):
 			continue
