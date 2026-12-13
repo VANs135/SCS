@@ -51,6 +51,7 @@ func guest_label() -> String:
 	match guest_kind:
 		"ai": return "AI"
 		"local": return "本机玩家"
+		"remote", "net": return "远端玩家"
 	return "等待对手"
 
 
