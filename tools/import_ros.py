@@ -246,7 +246,7 @@ VICTORY = {
         {"name": "Bolshekrepinskaya", "hexes": ["39.18"], "vp": 2, "enterVp": 0},
         {"name": "Krasny Luch", "hexes": ["30.32"], "vp": 2, "enterVp": 0},
         {"name": "Shakhty", "hexes": ["56.21", "57.21"], "vp": 5, "enterVp": 2},
-        {"name": "Novoshakhtinsk", "hexes": ["51.22"], "vp": 2, "enterVp": 0},
+        {"name": "Novoshakhtinsk", "hexes": ["51.23"], "vp": 2, "enterVp": 0},
         {"name": "Sverdlovsk", "hexes": ["44.31"], "vp": 2, "enterVp": 0},
     ],
     "thresholds": [
