@@ -393,12 +393,24 @@ func _check_preview_ui() -> void:
 	app._on_hex_clicked("4.26")
 	check("an aircraft can be assigned to a map target through the UI",
 		app.state.profile.air_support.controls()["planned"].get("Ju-87b 1", {}).get("hex"), "4.26")
+	check("planned aircraft sprite sits in its target hex",
+		app.board.air_orders.any(func(e): return str(e.get("hex", "")) == "4.26" \
+			and e.get("texture", null) != null), true)
+	check("air planning window is labelled as an air strike",
+		app.air_points_label.text.begins_with("空袭"), true)
 	app.air_plan_resolve.pressed.emit()
 	var pending_clicked := false
 	for i in 20:
 		var pending: Dictionary = app.state.profile.air_support.controls()["pending"]
 		if pending.is_empty():
 			break
+		if pending.get("type") == "aa":
+			check("defender AA replaces the air-support window",
+				[app.air_window.visible, app.air_aa_window.visible], [false, true])
+			check("AA window is labelled for the defending side",
+				app.air_aa_title.text.contains("防空"), true)
+			check("AA window does not repeat the air sortie budget",
+				app.air_aa_text.text.contains("可派") or app.air_aa_text.text.contains("已安排"), false)
 		var options: Array = pending.get("options", [])
 		if not pending_clicked and not options.is_empty():
 			var before := pending.duplicate(true)
@@ -406,6 +418,8 @@ func _check_preview_ui() -> void:
 			pending_clicked = true
 			check("air-support pending accepts a board click",
 				app.state.profile.air_support.controls()["pending"] != before, true)
+		elif pending.get("type") == "aa":
+			app.air_aa_pass.pressed.emit()
 		else:
 			app.air_plan_pass.pressed.emit()
 	check("air-support orders are resolved before transport",

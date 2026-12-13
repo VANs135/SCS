@@ -432,7 +432,12 @@ func _process() -> void:
 				l["gunIndex"] += 1
 				var targets := _aa_targets(gun, orders)
 				if not targets.is_empty():
+					var points := {}
+					for hx in targets:
+						points[hx] = aa_rating(hx)
 					l["pending"] = {"type": "aa", "uid": gun, "options": targets,
+						"rating": int(g.unit_def(gun)["aa"]["rating"]), "points": points,
+						"side": g.other_side(SIDE),
 						"title": "%s 防空：点盘面高亮格或放弃" % _display_name(gun)}
 			"landing":
 				if int(l["index"]) == orders.size():

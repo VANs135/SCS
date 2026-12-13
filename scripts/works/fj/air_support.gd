@@ -58,7 +58,8 @@ func begin(side: String, setup: Dictionary) -> void:
 
 func has_work() -> bool:
 	var l := _ledger()
-	return l.get("side") == g.active_side and not l.get("reserve", {}).is_empty()
+	return l.get("side") == g.active_side and str(l.get("stage", "closed")) != "closed" \
+		and not l.get("reserve", {}).is_empty()
 
 
 func controls() -> Dictionary:
@@ -177,7 +178,12 @@ func _next_gun() -> void:
 		var options: Array = l["targets"].keys().filter(
 			func(hx): return _aa_rating(hx) < 4 and fire.aa_reaches(gun, hx))
 		if not options.is_empty():
+			var points := {}
+			for hx in options:
+				points[hx] = _aa_rating(hx)
 			l["pending"] = {"type": "aa", "uid": gun, "options": options,
+				"rating": fire.aa_unit_rating(gun), "points": points,
+				"side": l["defender"],
 				"title": "%s 防空：点盘面高亮格或放弃" % g.unit_name(gun)}
 			return
 	_resolve_barrages()

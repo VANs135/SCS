@@ -55,6 +55,8 @@ var mode_banner_label: Label
 var turn_label: Label
 var vp_label: Label
 var _lift_label: Label
+## 顶栏的空运点数芯片；防空交接时和进攻方控件一起收起。
+var _lift_chip: Control
 var _track_hint: Label
 var _track_timer: Timer
 var _track_key := ""
@@ -83,6 +85,16 @@ var air_window: PanelContainer
 var air_list: VBoxContainer
 var air_title: Label
 var air_points_label: Label
+## 散射/地形损失等本方盘面选格的补充文字，不和空袭安排混在同一段。
+var air_pending_label: Label
+## 防空属于防守方，单独一张窗口；不能和进攻方空袭窗口共用。
+var air_aa_window: PanelContainer
+var air_aa_title: Label
+var air_aa_text: Label
+var air_aa_pass: Button
+## 防空 pending 期间，进攻方的撤回与结束阶段按钮先挂起，热座不把进攻方操作交给防守方。
+var _air_aa_hold := false
+var _air_aa_hold_side := ""
 var air_plan_mode: OptionButton
 var air_plan_actions: HBoxContainer
 var air_plan_resolve: Button
@@ -428,6 +440,7 @@ func _ready() -> void:
 	_build_result_card()
 	_build_dz_window()
 	_build_air_window()
+	_build_air_aa_window()
 	_build_air_pick()
 	_build_air_split()
 	_build_reinf_window()
@@ -758,6 +771,7 @@ func _build_track_links() -> void:
 	var row := top_bar.get_child(0)
 	var lift := _chip("", 65, Color("#b7d5ec"), 26.0)
 	_lift_label = lift["label"]
+	_lift_chip = lift["panel"]
 	row.add_child(lift["panel"])
 	board.track_info_clicked.connect(_show_track_info)
 	for link in [[turn_label, "turn"], [vp_label, "score"], [_lift_label, "airlift"]]:
@@ -1108,8 +1122,15 @@ func _build_air_window() -> void:
 	air_points_label.custom_minimum_size.x = 284
 	air_points_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	air_points_label.add_theme_font_size_override("font_size", 8)
-	air_points_label.add_theme_color_override("font_color", Color(0.74, 0.70, 0.60))
+	air_points_label.add_theme_color_override("font_color", Color(0.90, 0.80, 0.58))
 	box.add_child(air_points_label)
+	air_pending_label = Label.new()
+	air_pending_label.custom_minimum_size.x = 284
+	air_pending_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	air_pending_label.add_theme_font_size_override("font_size", 9)
+	air_pending_label.add_theme_color_override("font_color", Color(0.74, 0.70, 0.60))
+	air_pending_label.visible = false
+	box.add_child(air_pending_label)
 	air_plan_mode = OptionButton.new()
 	air_plan_mode.hide()
 	box.add_child(air_plan_mode)
@@ -1199,6 +1220,52 @@ func _build_air_window() -> void:
 		_air_open = true
 		_refresh())
 	add_child(air_open_button)
+
+
+## 防空是防守方的窗口，和进攻方的空袭窗口分开。这里不放空袭架次、名册或
+## 结算按钮，避免热座时把两方的选择混在同一张面板上。
+func _build_air_aa_window() -> void:
+	air_aa_window = PanelContainer.new()
+	air_aa_window.position = Vector2(10, 52)
+	air_aa_window.size = Vector2(340, 146)
+	air_aa_window.add_theme_stylebox_override("panel", _style(
+		Color(0.085, 0.062, 0.056, 0.97), Color(0.56, 0.26, 0.20, 1.0), 8))
+	air_aa_window.visible = false
+	add_child(air_aa_window)
+	var margin := MarginContainer.new()
+	margin.add_theme_constant_override("margin_left", 7)
+	margin.add_theme_constant_override("margin_right", 7)
+	margin.add_theme_constant_override("margin_top", 5)
+	margin.add_theme_constant_override("margin_bottom", 5)
+	air_aa_window.add_child(margin)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 5)
+	margin.add_child(box)
+	var head := HBoxContainer.new()
+	box.add_child(head)
+	air_aa_title = Label.new()
+	air_aa_title.add_theme_font_size_override("font_size", 10)
+	air_aa_title.add_theme_color_override("font_color", Color(1.0, 0.78, 0.66))
+	head.add_child(air_aa_title)
+	var spacer := Control.new()
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(spacer)
+	air_aa_text = Label.new()
+	air_aa_text.custom_minimum_size.x = 300
+	air_aa_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	air_aa_text.add_theme_font_size_override("font_size", 9)
+	air_aa_text.add_theme_color_override("font_color", Color(1.0, 0.82, 0.72))
+	box.add_child(air_aa_text)
+	air_aa_pass = Button.new()
+	air_aa_pass.text = "放弃防空"
+	air_aa_pass.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	air_aa_pass.custom_minimum_size.y = 24
+	air_aa_pass.pressed.connect(func():
+		_planned_air_controller().confirm_choice("")
+		_refresh())
+	_choice_button(air_aa_pass, false)
+	air_aa_pass.add_theme_font_size_override("font_size", 11)
+	box.add_child(air_aa_pass)
 
 
 ## 1.9：一格可以挨任意多枚空袭，但每一枚都必须在第一枚结算前点名。点目标格先
@@ -1587,18 +1654,63 @@ func _air_counter(uid: String, selected: bool, px := 46) -> Control:
 
 
 func _refresh_air_window() -> void:
+	air_aa_window.visible = false
+	_air_aa_hold = false
+	_air_aa_hold_side = ""
+	if end_button != null:
+		end_button.visible = true
+	if undo_button != null:
+		undo_button.visible = true
+	if _lift_chip != null:
+		_lift_chip.visible = true
+	if state == null:
+		air_window.visible = false
+		return
 	evacuate_button.visible = state != null and state.profile != null \
 		and state.profile.has_method("can_evacuate") and state.profile.can_evacuate(state, selected_unit)
 	var planner = _planned_air_controller()
+	var pending: Dictionary = planner.controls().get("pending", {}) if planner != null else {}
+	# 防空由防守方操作：只开防空窗口，进攻方的空袭窗口整张收起。
+	if pending.get("type", "") == "aa" \
+			and (state.phase == GameState.Phase.PRE_BARRAGE or state.phase == GameState.Phase.AIR_DROP):
+		air_window.visible = false
+		air_open_button.visible = false
+		air_close_button.visible = false
+		# 不把进攻方的名册留在屏下：防空窗关闭后再刷新时重新建。
+		for c in air_list.get_children():
+			air_list.remove_child(c)
+			c.queue_free()
+		_air_cells.clear()
+		_air_selected = ""
+		_air_sig = ""
+		# 上一步是进攻方安排；热座交到防守方时不要把这条消息留在屏幕上。
+		if toast != null:
+			toast.visible = false
+			toast_timer.stop()
+		_air_aa_hold = true
+		_air_aa_hold_side = str(pending.get("side", ""))
+		if _air_aa_hold_side == "":
+			_air_aa_hold_side = state.unit_side(str(pending.get("uid", "")))
+		# 热座交接：进攻方的撤回和结束阶段控件在防守方作答期间整个收起。
+		if end_button != null:
+			end_button.visible = false
+		if undo_button != null:
+			undo_button.visible = false
+		if _lift_chip != null:
+			_lift_chip.visible = false
+		air_aa_window.visible = true
+		_refresh_air_aa_window(pending)
+		return
 	var on := state != null and state.phase == GameState.Phase.AIR_DROP \
 		and not state.setup_active and not state.dz_active and state.airdrop_has_work()
 	# 空中弹幕在本阶段常驻，不受上一次收起空降名册的影响。
 	var pinned := planner != null and state.phase == GameState.Phase.PRE_BARRAGE
 	if pinned:
 		on = planner.has_work() and not state.setup_active and not state.dz_active
-	air_close_button.visible = not pinned
-	air_open_button.visible = on and not pinned and not _air_open
-	air_window.visible = on and (pinned or _air_open)
+	var must_answer := not pending.is_empty()
+	air_close_button.visible = not pinned and not must_answer
+	air_open_button.visible = on and not pinned and not _air_open and not must_answer
+	air_window.visible = on and (pinned or _air_open or must_answer)
 	if not air_window.visible:
 		return
 	if planner != null:
@@ -1606,6 +1718,8 @@ func _refresh_air_window() -> void:
 		return
 	air_plan_mode.hide()
 	air_plan_actions.hide()
+	air_pending_label.visible = false
+	air_pending_label.text = ""
 	air_tabs.show()
 	air_title.text = "空降 · 第 %d 回合" % state.turn
 	# 2.1c: 第 1 回合整批进场，名册最长；后续回合点数少，窗口收紧。
@@ -1849,6 +1963,37 @@ func _on_hex_long_pressed(hx: String, at: Vector2) -> void:
 
 
 
+func _aa_points_line(pending: Dictionary) -> String:
+	if str(pending.get("type", "")) != "aa":
+		return ""
+	var rating := int(pending.get("rating", 0))
+	var points: Dictionary = pending.get("points", {})
+	var parts: Array = []
+	for hx in pending.get("options", []):
+		var current := int(points.get(hx, 0))
+		parts.append("%s %d/4 +%d→%d/4" % [hx, current, rating, mini(4, current + rating)])
+	if parts.is_empty():
+		return ""
+	return "防空点数（可相加，每格最多4）：" + "；".join(parts)
+
+
+## 防守方的独立窗口：只写当前防空炮、红色选格提示和点数，不夹带空袭架次。
+func _refresh_air_aa_window(pending: Dictionary) -> void:
+	var side := str(pending.get("side", ""))
+	if side == "":
+		side = str(state.unit_side(str(pending.get("uid", ""))))
+	air_aa_title.text = "%s 防空 · 第 %d 回合" % [state.side_name(side), state.turn]
+	var lines: Array = [
+		"%s 防空" % state.unit_name(str(pending.get("uid", ""))),
+		"点盘面红色高亮格选择，或放弃。",
+	]
+	var aa_line := _aa_points_line(pending)
+	if aa_line != "":
+		lines.append(aa_line)
+	air_aa_text.text = "\n".join(lines)
+	air_aa_window.size = Vector2(340, 146)
+
+
 func _refresh_air_planning(mod) -> void:
 	var info: Dictionary = mod.controls()
 	var pending: Dictionary = info["pending"]
@@ -1866,9 +2011,10 @@ func _refresh_air_planning(mod) -> void:
 	if not choices.is_empty() and air_plan_mode.selected < 0:
 		air_plan_mode.select(0)
 	air_plan_mode.visible = choices.size() > 1
-	air_title.text = "%s · 第 %d 回合" % [str(info.get("title", "空中入场")), state.turn]
+	air_title.text = "%s %s · 第 %d 回合" % [
+		state.side_name(state.active_side), str(info.get("title", "空中入场")), state.turn]
 	var compact := state.phase == GameState.Phase.PRE_BARRAGE
-	air_plan_actions.visible = info["planning"] or not pending.is_empty()
+	air_plan_actions.visible = info["planning"] or pending.get("type", "") == "scatter"
 	air_plan_resolve.visible = info["planning"]
 	air_plan_resolve.text = str(info.get("resolveLabel", "结算入场"))
 	air_plan_resolve.disabled = planned.is_empty()
@@ -1877,18 +2023,35 @@ func _refresh_air_planning(mod) -> void:
 	if not air_plan_review.visible:
 		air_plan_review.button_pressed = false
 	air_plan_review.text = "返回待命" if air_plan_review.button_pressed else "已安排 %d" % planned.size()
-	air_plan_pass.visible = not pending.is_empty() and pending["type"] != "terrainLoss"
-	air_plan_pass.text = "放弃射击" if pending.get("type") == "aa" else "中止入场"
+	# 防空走独立的防守方窗口；这里只剩散射/地形损失这类本方待选。
+	air_plan_pass.visible = pending.get("type", "") == "scatter"
+	air_plan_pass.text = "中止入场"
+	var points: String = mod.airdrop_points_text()
 	var message := str(pending.get("title", ""))
 	if message == "":
 		message = str(info.get("chooseLabel", "选择算子、入场方式和地图落点")) if info["planning"] else "结算完毕"
 	if not pending.is_empty() and not (pending.get("options", []) as Array).is_empty():
-		# 空降/防空的目标格已经在盘面上描了蓝框；窗口只给“点盘面”，不再列格号按钮。
+		# 待选格已经在盘面上高亮；窗口只给“点盘面”，不再列格号按钮。
 		message += "\n点盘面蓝色高亮格选择。"
-	var points: String = mod.airdrop_points_text()
-	air_points_label.text = "%s\n%s" % [points, message]
+	# 空袭窗口只写进攻方安排和本方待选；防空属于防守方，不在这里出现。
+	var air_head := "空袭" if str(info.get("title", "")) == "空中弹幕" else "空降"
+	var summary := "%s\n%s" % [air_head, points]
+	if pending.is_empty() and info["planning"]:
+		var choose := str(info.get("chooseLabel", ""))
+		if choose != "":
+			summary += "\n" + choose
+	air_points_label.text = summary
+	air_points_label.add_theme_color_override("font_color", Color(0.90, 0.80, 0.58))
+	var pending_text := ""
+	if not pending.is_empty():
+		var pending_head := "散射" if pending.get("type") == "scatter" else (
+			"地形损失" if pending.get("type") == "terrainLoss" else "待选")
+		pending_text = "\n%s\n%s" % [pending_head, message]
+	air_pending_label.text = pending_text
+	air_pending_label.visible = pending_text != ""
+	air_pending_label.add_theme_color_override("font_color", Color(0.72, 0.82, 1.0))
 	_refresh_planned_air_list(mod, info, points, compact)
-	# 高度以当前页计。防空和散射点盘面，不按地图上的备选格数留空。
+	# 高度以当前页计。散射和地形损失点盘面，不按地图上的备选格数留空。
 	var scroll := air_list.get_parent() as ScrollContainer
 	var limit := clampf(size.y - air_window.position.y - 32, 210, 376)
 	var height := 0.0
@@ -3162,7 +3325,7 @@ func _refresh_toggles() -> void:
 		_paint_toggle(toggle_vp, show_vp)
 		_paint_toggle(toggle_supply, show_supply)
 	if undo_button != null:
-		undo_button.disabled = state == null or not state.can_undo()
+		undo_button.disabled = state == null or not state.can_undo() or _air_aa_hold
 
 
 func _toggle_overlay(kind: String) -> void:
@@ -6369,6 +6532,9 @@ func _phase_chip_text() -> String:
 		var total := state.setup_unit_count(state.setup_side)
 		var moved := state.setup_moved_units(state.setup_side)
 		return "初设 · %s 已调 %d/%d 单位" % [side, moved, total]
+	# 防空是防守方的作答窗口；顶栏也交给防守方，不把“德军 · 空中弹幕”留给荷军玩家。
+	if _air_aa_hold:
+		return "%s · 防空" % state.side_name(_air_aa_hold_side)
 	var side := state.side_name(state.active_side)
 	var phase := state.phase_name()
 	if state.phase == GameState.Phase.AIR_DROP and state.airdrop_has_work():
@@ -6424,7 +6590,7 @@ func _refresh() -> void:
 		barrage_target = ""
 		board.clear_selection()
 	if undo_button != null:
-		undo_button.disabled = not state.can_undo() or state.setup_active
+		undo_button.disabled = not state.can_undo() or state.setup_active or _air_aa_hold
 	if setup_auto_button != null:
 		setup_auto_button.visible = state.setup_active
 		setup_auto_button.disabled = state.setup_active \
@@ -6513,12 +6679,21 @@ func _refresh() -> void:
 		if dhx != "":
 			board.highlights[dhx] = Color(1.0, 0.70, 0.24, 0.38)
 	var air_planner = _planned_air_controller()
+	board.air_orders = []
 	if air_planner != null:
 		var air: Dictionary = air_planner.controls()
 		for order in air["planned"].values():
 			board.highlights[order["hex"]] = Color(1.0, 0.70, 0.24, 0.30)
+			# 空袭安排好后把机种贴图压进目标格，玩家不必只凭琥珀框推断是哪架飞机。
+			if state.phase == GameState.Phase.PRE_BARRAGE:
+				var order_tex := _load_texture(air_planner.reserve_image(str(order.get("uid", ""))))
+				if order_tex != null:
+					board.air_orders.append({"hex": str(order["hex"]), "texture": order_tex})
+		# 防空选格用醒目的红底红环；散射仍用冷蓝。空袭/散射目标不应和防空共用颜色。
+		var choice_color := Color(0.94, 0.16, 0.13, 0.55) if air["pending"].get("type") == "aa" \
+			else Color(0.56, 0.80, 1.0, 0.32)
 		for hx in air["pending"].get("options", []):
-			board.highlights[hx] = Color(0.56, 0.80, 1.0, 0.32)
+			board.highlights[hx] = choice_color
 	board.work_markers = []
 	if state.airdrop_mod != null and state.airdrop_mod.has_method("map_markers"):
 		for marker in state.airdrop_mod.map_markers():
@@ -6547,6 +6722,10 @@ func _refresh() -> void:
 	_refresh_dz_window()
 	_refresh_air_split_window()
 	_refresh_air_window()
+	# 防空 pending 会挂起进攻方的撤回键，并把顶栏交给防守方；放在空气窗之后统一刷新。
+	_refresh_toggles()
+	if phase_chip_label != null:
+		phase_chip_label.text = _phase_chip_text()
 	_refresh_work_rule_menu()
 	_refresh_reinf_window()
 	_refresh_repl_window()
@@ -6629,6 +6808,10 @@ func _refresh() -> void:
 		end_button.text = "游戏结束" if state.game_over else (
 			"AI 行动中" if _ai_running else "结束%s  →" % state.phase_name())
 		end_button.disabled = state.game_over or _ai_running
+		# 防空是防守方的选择；这段空档里进攻方既不能撤回，也不能提前结束阶段。
+		if _air_aa_hold:
+			end_button.text = "等待%s防空" % state.side_name(_air_aa_hold_side)
+			end_button.disabled = true
 	if state.notice != "":
 		_toast(state.notice)
 		state.notice = ""

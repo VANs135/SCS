@@ -56,6 +56,9 @@ func _air_barrage_and_shared_aa() -> void:
 	check("air support with queued missions cannot be skipped", g.phase, GameState.Phase.PRE_BARRAGE)
 	check("air support proceeds to AA allocation", air.resolve_orders(), true)
 	check("AA can shoot at planned Stuka", air.controls()["pending"]["options"].has("9.20"), true)
+	var aa_pending: Dictionary = air.controls()["pending"]
+	check("AA choice carries its rating and current points",
+		[aa_pending.get("rating"), aa_pending.get("points", {}).get("9.20")], [3, 0])
 	air.confirm_choice("9.20")
 	check("voluntary air AA is spent for the whole turn", g.profile.fire_support.aa_fired("allied", "C004"), true)
 	g.end_phase()

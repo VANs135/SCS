@@ -125,6 +125,9 @@ func _check_board(board: BoardView) -> void:
 
 func _historical_drop(app) -> void:
 	var s: GameState = app.state
+	check("AA points text adds and caps at four",
+		app._aa_points_line({"type": "aa", "options": ["9.20"], "rating": 2, "points": {"9.20": 3}}),
+		"防空点数（可相加，每格最多4）：9.20 3/4 +2→4/4")
 	var air = s.airdrop_mod
 	check("opening reserve and Ju-52", [air.reserve.size(), air.heads.size(),
 		air.airdrop_available_points("airDrop")], [51, 5, 36])
@@ -155,12 +158,42 @@ func _historical_drop(app) -> void:
 			check("pending hex choices are not listed as buttons", app.air_list.get_child_count(), 0)
 			check("every pending hex choice is highlighted on the board",
 				options.all(func(hx): return app.board.highlights.has(hx)), true)
-			check("pending prompt points the player at the board",
-				app.air_points_label.text.contains("点盘面蓝色高亮格"), true)
+			var color_word := "红色" if pending["type"] == "aa" else "蓝色"
+			if pending["type"] == "aa":
+				check("air window yields to the defender's AA window",
+					[app.air_window.visible, app.air_aa_window.visible], [false, true])
+				check("AA window names the defending side and the action",
+					app.air_aa_title.text.begins_with(s.side_name(str(pending.get("side", "")))) \
+					and app.air_aa_title.text.contains("防空"), true)
+				check("AA window points at red board hexes",
+					app.air_aa_text.text.contains("点盘面红色高亮格"), true)
+				check("AA window does not leak the air sortie budget",
+					app.air_aa_text.text.contains("可派") or app.air_aa_text.text.contains("已安排"), false)
+				check("AA board choices are red", app.board.highlights[options[0]],
+					Color(0.94, 0.16, 0.13, 0.55))
+				check("AA window lists current points and the four-point cap",
+					app.air_aa_text.text.contains("防空点数") \
+					and app.air_aa_text.text.contains("/4"), true)
+				check("AA takeover clears the attacker's last toast", app.toast.visible, false)
+				check("attacker phase button is removed while the defender answers AA",
+					app.end_button.visible, false)
+				check("attacker undo is removed while the defender answers AA",
+					app.undo_button.visible, false)
+				check("attacker airlift chip is removed while the defender answers AA",
+					app._lift_chip.visible, false)
+				check("phase chip hands the top bar to the defender",
+					app._phase_chip_text().begins_with(s.side_name(str(pending.get("side", "")))) \
+					and app._phase_chip_text().contains("防空"), true)
+			else:
+				check("pending prompt points the player at the blue board hexes",
+					app.air_pending_label.text.contains("点盘面%s高亮格" % color_word), true)
 			check("no hex-number button remains in any FJ window",
 				app.find_children("*", "Button", true, false).filter(
 					func(b): return _is_hex_label(str(b.text))), [])
-			app.air_plan_pass.pressed.emit()
+			if pending["type"] == "aa":
+				app.air_aa_pass.pressed.emit()
+			else:
+				app.air_plan_pass.pressed.emit()
 	check("all historical drops resolved", [s.air_done.size(), app.vp_label.text], [18, "德控机场 2/3"])
 	check("map shows the three actual owners", app.board.objective_sides,
 		{"49.16": "allied", "57.04": "axis", "58.21": "axis"})

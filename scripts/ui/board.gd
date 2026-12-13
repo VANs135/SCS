@@ -97,6 +97,8 @@ var overlay_supply: Dictionary = {}
 ## INS 1.12a(d): enemy 3-hex road-march exclusion, shown only while air-dropping.
 var airdrop_warn: Dictionary = {}
 var work_markers: Array = []
+## 空中弹幕已安排的飞机：{hex, texture}。贴在目标格下沿，避免只剩琥珀框看不出机种。
+var air_orders: Array = []
 var show_vp: bool = true
 var objective_sides: Dictionary = {}
 
@@ -1256,6 +1258,48 @@ func _draw() -> void:
 		else:
 			draw_rect(rmove, Color(0.45, 0.42, 0.35))
 		draw_rect(rmove.grow(1.5), Color(1.0, 0.88, 0.45, 0.95), false, 2.0)
+
+	# 空中弹幕：已安排的飞机把机种贴图贴在目标格下沿，上半仍露出算子战力。
+	# 同格多架横向排开；超过 4 架只画前四架并补一个数字，避免图标挤出格边。
+	var air_by_hex := {}
+	for entry in air_orders:
+		var ahx := str(entry.get("hex", ""))
+		var atex = entry.get("texture", null)
+		if ahx == "" or atex == null or not state.hexes.has(ahx):
+			continue
+		if not air_by_hex.has(ahx):
+			air_by_hex[ahx] = []
+		air_by_hex[ahx].append(atex)
+	for ahx in air_by_hex:
+		var hah = state.hexes[ahx]
+		var cah := map_to_screen(Vector2(float(hah["cx"]), float(hah["cy"])))
+		if not view_rect.has_point(cah):
+			continue
+		var texs: Array = air_by_hex[ahx]
+		var shown := mini(texs.size(), 4)
+		var iw := r * 0.92
+		if shown >= 2:
+			iw = r * 0.78
+		if shown >= 3:
+			iw = r * 0.68
+		if shown >= 4:
+			iw = r * 0.60
+		iw = maxf(15.0, iw)
+		var gap := iw * 0.52
+		var start_x := -gap * float(shown - 1) * 0.5
+		var icon_y := cah.y + r * 0.42
+		for i in shown:
+			var icx := cah.x + start_x + gap * i
+			var irect := Rect2(Vector2(icx, icon_y) - Vector2(iw, iw) * 0.5, Vector2(iw, iw))
+			draw_rect(irect.grow(2.0), Color(0.05, 0.04, 0.03, 0.82), true)
+			draw_texture_rect(texs[i], irect, false)
+			draw_rect(irect, Color(1.0, 0.82, 0.30, 0.95), false, maxf(1.0, r * 0.04))
+		if texs.size() > shown:
+			var more := "+%d" % (texs.size() - shown)
+			draw_string(ThemeDB.fallback_font,
+				Vector2(cah.x + start_x + gap * shown - iw * 0.22, icon_y + iw * 0.55),
+				more, HORIZONTAL_ALIGNMENT_LEFT, -1, maxi(7, int(r * 0.22)),
+				Color(1.0, 0.92, 0.65, 1.0))
 
 	_draw_engineer_works(r, view_rect)
 	if printed_tracks != null:
