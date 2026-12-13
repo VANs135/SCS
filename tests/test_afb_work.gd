@@ -99,12 +99,37 @@ func _find_road_swamp_pair(gs) -> Array:
 	return []
 
 
+func _advance_phase(gs, side: String) -> void:
+	var before := str(gs.phase_key())
+	for i in range(40):
+		_clear_overstack(gs, side)
+		gs.end_phase()
+		if str(gs.phase_key()) != before:
+			return
+
+
 func _first_axis_unit(gs) -> String:
 	for uid in gs.unit_state:
 		if gs.is_alive(str(uid)) and gs.unit_side(str(uid)) == "axis" \
 				and gs.effective_ma(str(uid)) >= 2.0:
 			return str(uid)
 	return ""
+
+
+func _clear_overstack(gs, side: String) -> void:
+	# 验收脚本直接把 5.0 初设压成“已落位”，个别入场格会暂时超过 3 枚；
+	# 先按拥有者口径清掉超出的单位，让阶段能继续推进。
+	var guard := 0
+	while gs.has_overstack_pending(side) and guard < 30:
+		guard += 1
+		var entries: Array = gs.overstack_entries(side)
+		if entries.is_empty():
+			break
+		var e: Dictionary = entries[0]
+		var ids: Array = e.get("ids", [])
+		var excess := int(e.get("excess", 0))
+		var chosen: Array = ids.slice(0, excess)
+		gs.resolve_overstack_choice(str(e.get("hex", "")), side, chosen)
 
 
 func _init() -> void:
@@ -363,6 +388,58 @@ func _run() -> void:
 		check("both strikes came out of the allowance",
 			int(ga.barrage.air_used.get("axis", 0)) - used_before, 2)
 		check("the hex is spent for this phase", ga.air_targets("axis").has(air_hex), false)
+
+	# --- 1.9 phase windows: German Movement+Exploitation, Soviet Movement only -----
+	var gph = GameState.new()
+	gph.load_work(WORK_ID, "5.0", 2024)
+	gph.setup_active = false
+	gph.turn = 1
+	gph.active_side = "axis"
+	gph.phase = GameState.Phase.REINFORCEMENT
+	gph.begin_phase()
+	check("German air is rolled in Reinforcement, not used there",
+		gph.air_targets("axis").size(), 0)
+	check("German has air after the roll", gph.air_remaining("axis") > 0, true)
+	_clear_overstack(gph, "axis")
+	_advance_phase(gph, "axis")
+	check("German air opens in Movement", gph.phase_key(), "movement")
+	check("German can strike in Movement", gph.air_targets("axis").size() > 0, true)
+	_clear_overstack(gph, "axis")
+	_advance_phase(gph, "axis")
+	check("German reaches Combat", gph.phase_key(), "combat")
+	check("German cannot strike in Combat", gph.air_targets("axis").size(), 0)
+	check("German keeps air for Exploitation", gph.air_remaining("axis") > 0, true)
+	_clear_overstack(gph, "axis")
+	_advance_phase(gph, "axis")
+	check("German reaches Exploitation", gph.phase_key(), "exploitation")
+	check("German can strike in Exploitation", gph.air_targets("axis").size() > 0, true)
+	_clear_overstack(gph, "axis")
+	_advance_phase(gph, "axis")
+	check("German unused air is removed after Exploitation", gph.air_remaining("axis"), 0)
+
+	var sph = GameState.new()
+	sph.load_work(WORK_ID, "5.0", 2024)
+	sph.setup_active = false
+	sph.turn = 5
+	sph.profile.on_turn_begin(sph)
+	sph.active_side = "soviet"
+	sph.phase = GameState.Phase.REINFORCEMENT
+	sph.begin_phase()
+	check("Soviet air is rolled in Reinforcement", sph.air_remaining("soviet") > 0, true)
+	check("Soviet cannot use air in Reinforcement", sph.air_targets("soviet").size(), 0)
+	_clear_overstack(sph, "soviet")
+	_advance_phase(sph, "soviet")
+	check("Soviet air opens in Movement", sph.phase_key(), "movement")
+	check("Soviet can strike in Movement", sph.air_targets("soviet").size() > 0, true)
+	_clear_overstack(sph, "soviet")
+	_advance_phase(sph, "soviet")
+	check("Soviet reaches Combat", sph.phase_key(), "combat")
+	check("Soviet air is removed after Movement", sph.air_remaining("soviet"), 0)
+	check("Soviet cannot strike in Combat", sph.air_targets("soviet").size(), 0)
+	_clear_overstack(sph, "soviet")
+	_advance_phase(sph, "soviet")
+	check("Soviet reaches Exploitation", sph.phase_key(), "exploitation")
+	check("Soviet cannot strike in Exploitation", sph.air_targets("soviet").size(), 0)
 
 	# 1.9b: the split is decided at the air-strike roll; each split strike makes
 	# two breakdown counters with their own rating, each striking alone.

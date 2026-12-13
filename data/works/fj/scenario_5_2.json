@@ -5,7 +5,7 @@
   "name": "Assault on Den Haag",
   "nameZh": "突袭海牙",
   "playable": true,
-  "localOnly": true,
+  "localOnly": false,
   "firstTurn": 1,
   "lastTurn": 10,
   "weather": "clear",

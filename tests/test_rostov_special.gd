@@ -430,6 +430,38 @@ func _run() -> void:
 	check("1.6b lets the german interrupt", gb.profile.air_strike_interrupt_side(), "axis")
 	check("1.6b covers the soviet movement phase",
 		gb.profile.air_strike_phases("axis").has("movement"), true)
+
+	# 1.6b：德军空袭可跨到苏军的炮击/移动/进击阶段，所以不能在自己的
+	# 进击阶段结束时作废；到苏军进击阶段结束才作废。苏军自己的空袭只在
+	# 共同炮击阶段，炮击一结束就作废。
+	var gexp = load("res://scripts/core/game_state.gd").new()
+	gexp.load_work("rostov-41", "2.1")
+	gexp.setup_active = false
+	gexp.weather = "clear"
+	gexp.active_side = "axis"
+	gexp.phase = gexp.Phase.EXPLOITATION
+	gexp.begin_phase()
+	gexp.barrage.air_available["axis"] = 2
+	gexp.barrage.air_used["axis"] = 0
+	gexp._expire_air_if_closed()
+	check("German air survives his own Exploitation", gexp.air_remaining("axis") > 0, true)
+	gexp.active_side = "soviet"
+	gexp.phase = gexp.Phase.BARRAGE
+	gexp.begin_phase()
+	gexp.barrage.air_available["soviet"] = 2
+	gexp.barrage.air_used["soviet"] = 0
+	gexp._expire_air_if_closed()
+	check("German air survives the Soviet Barrage", gexp.air_remaining("axis") > 0, true)
+	check("Soviet air is lost after the common Barrage", gexp.air_remaining("soviet"), 0)
+	gexp.phase = gexp.Phase.MOVEMENT
+	gexp.begin_phase()
+	gexp._expire_air_if_closed()
+	check("German air survives Soviet Movement", gexp.air_remaining("axis") > 0, true)
+	gexp.phase = gexp.Phase.EXPLOITATION
+	gexp.begin_phase()
+	gexp._expire_air_if_closed()
+	check("German air is lost after Soviet Exploitation", gexp.air_remaining("axis"), 0)
+
 	gb.phase = gb.Phase.BARRAGE
 	gb.active_side = "soviet"
 	gb.barrage.air_available["soviet"] = 2

@@ -150,6 +150,9 @@ var setup_side := ""
 var setup_groups: Array = []
 var setup_selected := -1
 var setup_selected_unit := ""
+## 初设堆叠窗里可以一次勾多枚，然后一起落到同一格。显示与落位仍以
+## setup_selected_unit 为主单位，多选数组是这次要一起搬走的整批。
+var setup_selected_units: Array = []
 var setup_placed_units := 0
 var setup_total_units := 0
 var setup_side_confirmed: Dictionary = {}
@@ -592,6 +595,11 @@ func _stack_limit() -> int:
 	return profile.stacking_limit() if profile != null else DEFAULT_STACK_LIMIT
 
 
+## 面板标题用：本作品声明的普通堆叠上限。
+func stacking_limit() -> int:
+	return _stack_limit()
+
+
 ## Per-hex stacking: INS limits a Full Hex Bridge to one unit and exempts
 ## Allied units in Entry Area A; Rostov has neither and falls back to its
 ## printed limit. The core must ask the work, not hardcode 4/3.
@@ -832,6 +840,7 @@ func _prepare_setup() -> void:
 	setup_groups.clear()
 	setup_selected = -1
 	setup_selected_unit = ""
+	setup_selected_units.clear()
 	setup_placed_units = 0
 	setup_total_units = 0
 	setup_side_confirmed.clear()
@@ -1085,6 +1094,7 @@ func setup_group_moved_units(group: Dictionary) -> int:
 func _setup_select_next() -> void:
 	setup_selected = -1
 	setup_selected_unit = ""
+	setup_selected_units.clear()
 	for group in setup_groups:
 		if str(group.get("side", "")) == setup_side:
 			setup_selected = int(group.get("index", -1))
@@ -1101,6 +1111,7 @@ func setup_select(index: int) -> bool:
 		return false
 	setup_selected = index
 	setup_selected_unit = ""
+	setup_selected_units.clear()
 	return true
 
 
@@ -1120,6 +1131,7 @@ func setup_group_index_for_unit(uid: String) -> int:
 ## keeps all eligible counters outlined; only the lime radius goes away.
 func setup_clear_unit_selection() -> void:
 	setup_selected_unit = ""
+	setup_selected_units.clear()
 
 
 ## Select one counter inside the current side's setup group. This is the unit
@@ -1134,8 +1146,34 @@ func setup_select_unit(uid: String) -> bool:
 			continue
 		setup_selected = int(group.get("index", -1))
 		setup_selected_unit = uid
+		setup_selected_units = [uid]
 		return true
 	return false
+
+
+## 初设堆叠窗的多选：同一枚再点一次取消，其他枚继续累加。整批共用
+## setup_selected_units，点一个绿格就把这些枚一起搬过去。
+func setup_toggle_unit(uid: String) -> bool:
+	if not setup_active or uid == "":
+		return false
+	var group_index := setup_group_index_for_unit(uid)
+	if group_index < 0:
+		return false
+	setup_selected = group_index
+	if setup_selected_units.has(uid):
+		setup_selected_units.erase(uid)
+	else:
+		setup_selected_units.append(uid)
+	setup_selected_unit = str(setup_selected_units.back()) if not setup_selected_units.is_empty() else ""
+	return true
+
+
+func setup_selected_unit_ids() -> Array:
+	if not setup_selected_units.is_empty():
+		return setup_selected_units.duplicate()
+	if setup_selected_unit != "":
+		return [setup_selected_unit]
+	return []
 
 
 func setup_selected_group() -> Dictionary:
@@ -1209,6 +1247,26 @@ func setup_candidates(index: int = -1, unit_id: String = "") -> Array:
 	return out
 
 
+## 多选时盘面只亮整批共同能落的绿格；有一个单位进不去，这一格就不亮。
+func setup_selected_candidates() -> Array:
+	var ids := setup_selected_unit_ids()
+	if ids.is_empty():
+		return []
+	var common: Array = []
+	var first := true
+	for uid in ids:
+		var idx := setup_group_index_for_unit(str(uid))
+		if idx < 0:
+			return []
+		var one := setup_candidates(idx, str(uid))
+		if first:
+			common = one
+			first = false
+		else:
+			common = common.filter(func(hx): return one.has(hx))
+	return common
+
+
 func _is_full_hex_bridge(hx: String) -> bool:
 	var h: Dictionary = hexes.get(hx, {})
 	return bool(h.get("full_hex_bridge", false)) \
@@ -1264,16 +1322,59 @@ func finish_move(ids: Array) -> void:
 	state_revision += 1
 
 
-## Move the selected counter to `hx`. A setup group never moves as a block:
-## every counter has its own hex inside the printed `w/i N` radius.
+## Move the selected counter(s) to `hx`. A setup group never moves as a block:
+## every counter has its own hex inside the printed `w/i N` radius. The setup
+## stack window may hand over several counters at once; they only move when the
+## whole batch shares `hx` as a legal candidate.
 func setup_place_selected(hx: String) -> Dictionary:
 	if not setup_active:
 		return {"ok": false, "reason": "初设已结束"}
-	if setup_selected_unit == "":
+	var ids := setup_selected_unit_ids()
+	if ids.is_empty():
 		return {"ok": false, "reason": "请先双击地图上的初设堆叠，选择要改放的单位"}
-	if setup_selected_group().is_empty():
-		return {"ok": false, "reason": "该单位不在当前初设组"}
-	return setup_place_unit(setup_selected_unit, hx)
+	var common := setup_selected_candidates()
+	if not common.has(hx):
+		return {"ok": false, "reason": "该格不在所选单位的共同初设范围或不可放置"}
+	var moved: Array = []
+	var from_hexes: Dictionary = {}
+	var groups: Array = []
+	var group_indices: Array = []
+	for raw_uid in ids:
+		var uid := str(raw_uid)
+		var idx := setup_group_index_for_unit(uid)
+		if idx < 0:
+			return {"ok": false, "reason": "该单位不属于当前初设方"}
+		var from := str(unit_state.get(uid, {}).get("hex", ""))
+		if from == hx:
+			continue
+		moved.append(uid)
+		from_hexes[uid] = from
+		if not group_indices.has(idx):
+			group_indices.append(idx)
+			groups.append(setup_groups[idx])
+	if moved.is_empty():
+		return {"ok": false, "reason": "所选单位已在此格"}
+	for uid in moved:
+		unit_state[uid]["hex"] = hx
+	var side := str(setup_side)
+	_entered_for(side)[hx] = true
+	for group in groups:
+		group["moved"] = setup_group_moved_units(group) > 0
+		group["at_anchor"] = not bool(group["moved"])
+	var first := str(moved[0])
+	if moved.size() == 1:
+		_log("初设调整：%s「%s」%s：%s → %s。" % [
+			side_name(side), str(groups[0].get("formation", "")), unit_name(first),
+			str(from_hexes.get(first, "")), hx])
+	else:
+		_log("初设调整：%s 一次改放 %d 个单位 → %s。" % [
+			side_name(side), moved.size(), hx])
+	return {
+		"ok": true, "hex": hx, "unit": first, "unit_name": unit_name(first),
+		"from": str(from_hexes.get(first, "")), "placed": moved.size(),
+		"count": moved.size(), "units": moved.duplicate(),
+		"moved": true, "group": groups[0] if not groups.is_empty() else {},
+	}
 
 
 func setup_place_unit(uid: String, hx: String) -> Dictionary:
@@ -1383,6 +1484,7 @@ func _finish_setup() -> void:
 	setup_active = false
 	setup_selected = -1
 	setup_selected_unit = ""
+	setup_selected_units.clear()
 	setup_side = ""
 	_begin_turn()
 	_log("初设完成：%d 个单位落图，开始第 %d 回合。" % [unit_state.size(), turn])
@@ -2577,6 +2679,7 @@ func end_phase() -> void:
 	if has_overstack_pending(active_side):
 		_log("超堆叠待拥有者选择，阶段暂停")
 		return
+	_expire_air_if_closed()
 	var seq := phase_sequence(active_side)
 	var idx := seq.find(phase)
 	if idx < 0 or idx >= seq.size() - 1:
@@ -2584,6 +2687,38 @@ func end_phase() -> void:
 	else:
 		phase = seq[idx + 1]
 		begin_phase()
+
+
+func _expire_air_if_closed() -> void:
+	if profile == null or barrage == null:
+		return
+	var side := str(active_side)
+	var phase_id := phase_key()
+	var seq := phase_sequence(side)
+	var interrupt := str(profile.air_strike_interrupt_side())
+	# 本方的空袭：在自己的最后一个可空袭阶段结束时作废。若本方能插入
+	# 对手回合（ROS 1.6b 德军），则保留到对手那一段打完再作废。
+	if profile.air_strike_phases(side).has(phase_id) and _air_phase_closes(side, seq):
+		if interrupt == "" or interrupt != side:
+			barrage.expire_air(self, side)
+	# 插入方（德军）的空袭窗口跨到对手回合：只在该对手阶段序列里再没有
+	# 德军可空袭的阶段时作废。
+	if interrupt != "" and interrupt != side \
+			and profile.air_strike_phases(interrupt).has(phase_id) \
+			and _air_phase_closes(interrupt, seq):
+		barrage.expire_air(self, interrupt)
+
+
+## 当前阶段之后，该方在本阶段序列里还有没有可空袭阶段。
+func _air_phase_closes(air_side: String, seq: Array) -> bool:
+	var idx := seq.find(phase)
+	if idx < 0:
+		return false
+	for i in range(idx + 1, seq.size()):
+		var later_id := str(PHASE_TO_ID.get(int(seq[i]), ""))
+		if profile.air_strike_phases(air_side).has(later_id):
+			return false
+	return true
 
 
 func _end_player_turn() -> void:

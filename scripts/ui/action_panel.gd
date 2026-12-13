@@ -28,6 +28,8 @@ var selected_units: Array = []
 var active_units: Array = []
 var selected_unit := ""
 var stack_expanded := false
+## 堆叠窗右上角的作品堆叠上限；入场单位窗口不写，A 区可豁免。
+var stack_limit_text := ""
 ## 入场区不是普通堆叠：标题写“入场单位”，active_units 可为空，让玩家
 ## 先看到整批、默认不勾选，自己挑一枚道路行军。
 var entry_mode := false
@@ -126,7 +128,7 @@ func _label(text_value: String, size: int, color: Color, weight: String = "") ->
 	return l
 
 
-func _header(title: String, _subtitle: String = "") -> void:
+func _header(title: String, _subtitle: String = "", limit_text: String = "") -> void:
 	var bar := PanelContainer.new()
 	bar.name = "标题栏"
 	var bs := StyleBoxFlat.new()
@@ -153,6 +155,12 @@ func _header(title: String, _subtitle: String = "") -> void:
 	row.add_child(titles)
 	titles.add_child(_label(title, 10, C_TEXT, "bold"))
 	# 副标（堆叠格号/方名）不再显示：盘面高亮与算子本身已经给了。
+	# 右上角补本作品的堆叠上限，超堆叠结算前看一眼就能想起上限。
+	if limit_text != "":
+		var lim := _label(limit_text, 9, C_AMBER, "bold")
+		lim.size_flags_horizontal = Control.SIZE_SHRINK_END
+		lim.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		row.add_child(lim)
 	var close := Button.new()
 	close.text = "✕"
 	close.focus_mode = Control.FOCUS_NONE
@@ -387,6 +395,15 @@ func _garrison_button() -> void:
 	row.add_child(b)
 
 
+func _work_stack_limit_text() -> String:
+	if state == null or not state.has_method("stacking_limit"):
+		return ""
+	var n := int(state.stacking_limit())
+	if n <= 0:
+		return ""
+	return "上限 %d" % n
+
+
 func _rebuild() -> void:
 	if content == null:
 		return
@@ -403,19 +420,25 @@ func _rebuild() -> void:
 	if stack_groups > 1:
 		# 这一步只是"圈了哪几处堆叠"，还没点敌格：标题别写成指派窗，
 		# 一处堆叠一行，A/B/C 与点开后的指派窗组号对得上。
-		_header("堆叠", "STACK · %d 处" % stack_groups)
+		stack_limit_text = _work_stack_limit_text()
+		_header("堆叠", "STACK · %d 处" % stack_groups, stack_limit_text)
 		_count_row("总战力 %.0f" % _stack_power(), "%d 单位" % selected_units.size())
 		_stack_split_rows()
 		reset_size()
 		return
 	elif entry_mode:
+		stack_limit_text = ""
 		_header("入场单位", "ENTRY · %s · %s" % [selected_hex, side_name])
 		_count_row("战力 %.0f" % _stack_power(), "已选 %d" % maxi(0, active_units.size()))
 	elif state != null and state.setup_active:
-		_header("初设堆叠", "SETUP STACK · %s · %s" % [selected_hex, side_name])
-		_count_row("战力 %.0f" % _stack_power(), "%d 单位" % selected_units.size())
+		stack_limit_text = _work_stack_limit_text()
+		_header("初设堆叠", "SETUP STACK · %s · %s" % [selected_hex, side_name],
+			stack_limit_text)
+		_count_row("战力 %.0f" % _stack_power(),
+			"已选 %d/%d" % [active_units.size(), selected_units.size()])
 	else:
-		_header("堆叠", "STACK · %s · %s" % [selected_hex, side_name])
+		stack_limit_text = _work_stack_limit_text()
+		_header("堆叠", "STACK · %s · %s" % [selected_hex, side_name], stack_limit_text)
 		_count_row("战力 %.0f" % _stack_power(), "已选 %d" % maxi(0, active_units.size()))
 	for uid in selected_units:
 		var is_sel: bool = active_units.has(str(uid))
@@ -516,7 +539,13 @@ func set_context(hx: String, units: Array, primary: String, expanded: bool, grou
 	selected_hex = hx
 	selected_units = units.duplicate()
 	entry_mode = entry_window
-	active_units = active.duplicate() if (not active.is_empty() or entry_mode) else selected_units.duplicate()
+	if state != null and state.setup_active:
+		# 初设窗允许 active 为空：打开堆叠时一个都不勾，玩家自己挑多枚。
+		active_units = active.duplicate()
+	elif not active.is_empty() or entry_mode:
+		active_units = active.duplicate()
+	else:
+		active_units = selected_units.duplicate()
 	selected_unit = primary
 	stack_expanded = expanded
 	stack_groups = maxi(1, groups)

@@ -53,7 +53,7 @@ func _run() -> void:
 		catalog["scenarios"].size()], [false, true, 3])
 	for scenario in catalog["scenarios"]:
 		check(scenario["id"] + " has the correct release flags",
-			[scenario["preview"], scenario["playable"], scenario["localOnly"]], [false, true, true])
+			[scenario["preview"], scenario["playable"], scenario["localOnly"]], [false, true, false])
 	check("registry default remains Rostov", WorkRegistry.default_id(), "rostov-41")
 	var counts := {"5.1": [24, 24], "5.2": [18, 36], "5.3": [60, 72]}
 	for sid in counts:

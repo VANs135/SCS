@@ -95,6 +95,8 @@ var air_aa_pass: Button
 ## 防空 pending 期间，进攻方的撤回与结束阶段按钮先挂起，不把进攻方操作交给防守方。
 var _air_aa_hold := false
 var _air_aa_hold_side := ""
+## PVE：防空属于 AI 时，由它自己决定，不把防守方的窗口交给玩家。
+var _ai_aa_queued := false
 var air_plan_mode: OptionButton
 var air_plan_actions: HBoxContainer
 var air_plan_resolve: Button
@@ -325,6 +327,7 @@ var _combat_targets: Array = []
 var _overrun_targets: Array = []
 var _air_targets: Array = []
 var _air_mode := false
+var _air_chip_clickable := false
 var _air_for := ""                  # 进入空袭模式时锁定用谁的标记（1.6b 德军可插入）
 var _air_resume: Dictionary = {}    # 插入式空袭前的选择，打完还回去
 var _air_pick_hex := ""             # 1.9 点名窗当前格
@@ -1698,8 +1701,12 @@ func _refresh_air_window() -> void:
 			undo_button.visible = false
 		if _lift_chip != null:
 			_lift_chip.visible = false
-		air_aa_window.visible = true
+		air_aa_window.visible = not (_is_pve() and _air_aa_hold_side == ai_side)
 		_refresh_air_aa_window(pending)
+		# PVE 里防空若是 AI 自己的，玩家不给它点盘面；下一帧由 AI 作答，
+		# 也不把 AI 的防空窗口闪给玩家。
+		if _is_pve() and _air_aa_hold_side == ai_side and not _ai_running:
+			_queue_ai_aa_answer()
 		return
 	var on := state != null and state.phase == GameState.Phase.AIR_DROP \
 		and not state.setup_active and not state.dz_active and state.airdrop_has_work()
@@ -1961,6 +1968,42 @@ func _on_hex_long_pressed(hx: String, at: Vector2) -> void:
 	_refresh_work_rule_menu()
 	_open_rule_popup(at)
 
+
+
+## PVE：防空由 AI 操作时，AI 按“把点数堆到已有防空最多的一格”作答。
+func _queue_ai_aa_answer() -> void:
+	if _ai_aa_queued:
+		return
+	_ai_aa_queued = true
+	call_deferred("_answer_ai_aa")
+
+
+func _answer_ai_aa() -> void:
+	_ai_aa_queued = false
+	if state == null or not _is_pve():
+		return
+	var planner = _planned_air_controller()
+	if planner == null:
+		return
+	var pending: Dictionary = planner.controls().get("pending", {})
+	if str(pending.get("type", "")) != "aa":
+		return
+	var side := str(pending.get("side", ""))
+	if side != ai_side:
+		return
+	var options: Array = pending.get("options", [])
+	var points: Dictionary = pending.get("points", {})
+	var pick := ""
+	var best := -1
+	for hx in options:
+		var p := int(points.get(hx, 0))
+		if p > best:
+			best = p
+			pick = str(hx)
+	var res: Dictionary = planner.confirm_choice(pick)
+	if not bool(res.get("ok", false)) and pick != "":
+		res = planner.confirm_choice("")
+	_refresh()
 
 
 func _aa_points_line(pending: Dictionary) -> String:
@@ -4350,24 +4393,26 @@ func _drop_ammo_point(marker_id: String) -> void:
 func _on_setup_hex(hx: String) -> bool:
 	if state == null or not state.setup_active:
 		return false
-	if str(state.setup_selected_unit) == "":
-		_toast("先双击地图上的初设堆叠，选择要改放的单位")
-		return true
-	var group: Dictionary = state.setup_selected_group()
-	if group.is_empty():
-		_toast("该单位不属于当前初设组")
+	if state.setup_selected_unit_ids().is_empty():
+		_toast("先双击地图上的初设堆叠，选择一个或多个要改放的单位")
 		return true
 	var result: Dictionary = state.setup_place_selected(hx)
 	if bool(result.get("ok", false)):
-		# The stack panel has served its purpose; keep the counter selected so
+		# The stack panel has served its purpose; keep the batch selected so
 		# another lime hex can be clicked immediately for a free reposition.
 		setup_stack_open = false
-		selected_hex = state.setup_selected_unit_hex()
-		selected_units = [str(state.setup_selected_unit)]
+		var picked: Array = state.setup_selected_unit_ids()
+		selected_hex = hx
+		selected_units = picked.duplicate()
 		selected_unit = str(state.setup_selected_unit)
-		_toast("初设调整：%s「%s」%s → %s" % [
-			str(group.get("formation", "")), str(result.get("unit_name", "")),
-			str(result.get("from", "")), hx])
+		var count := int(result.get("count", picked.size()))
+		if count > 1:
+			_toast("初设调整：%d 个单位 → %s" % [count, hx])
+		else:
+			var group: Dictionary = state.setup_selected_group()
+			_toast("初设调整：%s「%s」%s → %s" % [
+				str(group.get("formation", "")), str(result.get("unit_name", "")),
+				str(result.get("from", "")), hx])
 		_setup_focus_current()
 		_maybe_auto_setup_ai()
 		_refresh()
@@ -4480,7 +4525,8 @@ func _on_hex_clicked(hx: String) -> void:
 	if state == null or state.game_over:
 		return
 	# AI 半回合里盘面只归它动；玩家能插手的只有 1.6b 的空袭（走 _air_mode）。
-	if _ai_running and not _air_mode and not choice_card.visible and _pending_choice.is_empty():
+	if _ai_running and not _air_mode and not choice_card.visible \
+			and _pending_choice.is_empty() and not air_aa_window.visible:
 		return
 	# 滑翔机待定落点期间，盘面只剩“点高亮格”这一种点击。
 	if _on_glider_adjust_hex(hx):
@@ -4716,6 +4762,9 @@ func _on_air_chip_input(event: InputEvent) -> void:
 		if _air_mode:
 			_exit_air_mode()
 			return
+		# 顶栏仍可显示本回合还剩几枚，但只有当前阶段允许空袭时才点得开。
+		if not _air_chip_clickable:
+			return
 		_start_air_mode()
 
 
@@ -4724,9 +4773,10 @@ func _on_air_chip_input(event: InputEvent) -> void:
 func _air_side() -> String:
 	if state == null or state.game_over or state.profile == null:
 		return ""
-	if state.air_remaining(state.active_side) > 0:
-		return state.active_side
-	var other := str(state.other_side(state.active_side))
+	var active := str(state.active_side)
+	if state.air_remaining(active) > 0 and _air_phase_allows(active):
+		return active
+	var other := str(state.other_side(active))
 	var interrupt_side: String = str(state.profile.air_strike_interrupt_side())
 	if interrupt_side == "" or other != interrupt_side:
 		return ""
@@ -4734,9 +4784,24 @@ func _air_side() -> String:
 		return ""
 	if state.air_remaining(interrupt_side) <= 0:
 		return ""
-	if not state.profile.air_strike_phases(interrupt_side).has(state.phase_key()):
+	if not _air_phase_allows(interrupt_side):
 		return ""
 	return interrupt_side
+
+
+func _air_phase_allows(side: String) -> bool:
+	if state == null or state.profile == null:
+		return false
+	return state.profile.air_strike_phases(side).has(state.phase_key())
+
+
+func _air_phase_hint(side: String) -> String:
+	if state == null or state.profile == null:
+		return ""
+	var names: Array = []
+	for id in state.profile.air_strike_phases(side):
+		names.append(state.profile.phase_label(str(id)))
+	return "/".join(names)
 
 
 func _exit_air_mode() -> void:
@@ -4994,10 +5059,10 @@ func _on_panel_unit(uid: String) -> void:
 	if state != null and state.setup_active:
 		if not setup_stack_open:
 			return
-		if state.setup_select_unit(uid):
-			selected_unit = uid
-			board.selected_units = selected_units.duplicate()
-			board.selected_unit = uid
+		if state.setup_toggle_unit(uid):
+			selected_unit = str(state.setup_selected_unit)
+			board.selected_units = state.setup_selected_units.duplicate()
+			board.selected_unit = selected_unit
 			board.queue_redraw()
 			_refresh()
 		return
@@ -5210,9 +5275,14 @@ func _ai_turn() -> void:
 		if not state.bridge_pending().is_empty():
 			await get_tree().process_frame
 			continue
-		guard += 1
 		_ai_clear_overstack()
 		var r: Dictionary = ai.step()
+		# 防空待玩家作答时 AI 停在这一步等，不结束阶段也不重复结算。
+		if bool(r.get("waiting", false)):
+			_refresh()
+			await get_tree().process_frame
+			continue
+		guard += 1
 		if not ai.pending_combat.is_empty():
 			var combat: Dictionary = ai.pending_combat
 			ai.pending_combat = {}
@@ -6620,9 +6690,14 @@ func _refresh() -> void:
 	phase_chip_label.text = _phase_chip_text()
 	# 1.6b 插入式空袭：轮到苏军时若德军还有标记，顶栏换成德军的标记与飞机。
 	var air_holder := _air_side()
-	if air_holder == "":
+	var air_clickable := air_holder != ""
+	var air_left := 0
+	if air_clickable:
+		air_left = state.air_remaining(air_holder)
+	else:
 		air_holder = str(state.active_side)
-	var air_left := state.air_remaining(air_holder)
+		air_left = state.air_remaining(air_holder)
+	_air_chip_clickable = air_clickable
 	_refresh_air_marks(air_left, air_holder)
 	if mode_icon != null:
 		mode_icon.texture = air_markers.get(air_holder, null)
@@ -6631,9 +6706,14 @@ func _refresh() -> void:
 			Color(0.141, 0.106, 0.180, 1.0) if _air_mode else Color(0.141, 0.118, 0.090, 1.0),
 			Color(0.478, 0.353, 0.659, 1.0) if _air_mode else Color(0.267, 0.212, 0.133, 1.0)))
 		air_chip.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND \
-			if _air_mode or air_left > 0 else Control.CURSOR_ARROW
-		air_chip.tooltip_text = ("%s 可插入空袭 %d 次" % [state.side_name(air_holder), air_left]) \
-			if air_holder != str(state.active_side) else ("本回合可用空袭 %d 次" % air_left)
+			if _air_mode or air_clickable else Control.CURSOR_ARROW
+		if air_clickable:
+			air_chip.tooltip_text = ("%s 可插入空袭 %d 次" % [state.side_name(air_holder), air_left]) \
+				if air_holder != str(state.active_side) else ("本回合可用空袭 %d 次" % air_left)
+		else:
+			var hint := _air_phase_hint(air_holder)
+			air_chip.tooltip_text = ("空袭只能在%s阶段使用" % hint) if hint != "" \
+				else "本回合空袭已用完"
 	if ammo_chip != null:
 		var ammo_txt := state.ammo_text(state.active_side) if state.has_method("ammo_text") else ""
 		ammo_chip.visible = ammo_txt != ""
@@ -6737,14 +6817,15 @@ func _refresh() -> void:
 		"held_reinforcement_marks") else []
 	board.done_units = _phase_done_units()
 	if state.setup_active:
+		var setup_picked: Array = state.setup_selected_units.duplicate()
 		if setup_stack_open:
 			board.selected_hex = selected_hex
-			board.selected_units = selected_units.duplicate()
-			board.selected_unit = selected_unit
+			board.selected_units = setup_picked
+			board.selected_unit = str(state.setup_selected_unit)
 		else:
 			var setup_uid := str(state.setup_selected_unit)
 			board.selected_hex = state.setup_selected_unit_hex() if setup_uid != "" else ""
-			board.selected_units = [setup_uid] if setup_uid != "" else []
+			board.selected_units = setup_picked
 			board.selected_unit = setup_uid
 	else:
 		board.selected_hex = "" if barrage_target != "" else selected_hex
@@ -6763,7 +6844,7 @@ func _refresh() -> void:
 			panel.position = Vector2(10, 52)
 			panel.visible = true
 			panel.set_context(selected_hex, selected_units, selected_unit, true, 1,
-				[selected_unit] if selected_unit != "" else [])
+				state.setup_selected_units.duplicate())
 		else:
 			panel.visible = false
 			panel.position = Vector2(10, 52)
@@ -6853,10 +6934,10 @@ func _setup_candidate_overlay() -> Dictionary:
 	var out := {}
 	if state == null or not state.setup_active:
 		return out
-	var uid := str(state.setup_selected_unit)
-	if uid == "":
+	var ids: Array = state.setup_selected_unit_ids()
+	if ids.is_empty():
 		return out
-	for hx in state.setup_candidates(-1, uid):
+	for hx in state.setup_selected_candidates():
 		out[str(hx)] = Color(0.58, 0.90, 0.32, 0.20)
 	return out
 

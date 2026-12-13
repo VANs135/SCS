@@ -12,7 +12,7 @@ var side := ""
 var rng := RandomNumberGenerator.new()
 
 ## What the half-turn actually did, for the one-line report.
-var counts := {"barrage": 0, "air": 0, "combat": 0, "overrun": 0, "move": 0}
+var counts := {"barrage": 0, "air": 0, "reinforcement": 0, "combat": 0, "overrun": 0, "move": 0}
 var log_lines: Array[String] = []
 
 var _plan: Array = []
@@ -35,7 +35,7 @@ func setup(p_state: GameState, p_side: String) -> void:
 
 
 func begin_half_turn() -> void:
-	counts = {"barrage": 0, "air": 0, "combat": 0, "overrun": 0, "move": 0}
+	counts = {"barrage": 0, "air": 0, "reinforcement": 0, "combat": 0, "overrun": 0, "move": 0}
 	log_lines.clear()
 	_plan.clear()
 	_plan_phase = -1
@@ -58,11 +58,26 @@ func step() -> Dictionary:
 			var result := state.resolve_bridge_decision(str(bridge["id"]), true)
 			return {"acted": bool(result.get("ok", false))}
 	var ph := state.phase
+	if ph == GameState.Phase.REINFORCEMENT:
+		var reinf := _step_reinforcement()
+		if not reinf.is_empty():
+			return reinf
 	if ph == GameState.Phase.PRE_BARRAGE or ph == GameState.Phase.BARRAGE:
+		var planned := _step_planned_air()
+		if not planned.is_empty():
+			return planned
+		# 作品自己接管了空中弹幕阶段，就不再叠加通用的 airStrikes。
+		if _air_phase_owned():
+			return {"acted": false}
 		if _step_air():
 			return {"acted": true}
 		if _step_barrage():
 			return {"acted": true}
+		return {"acted": false}
+	if ph == GameState.Phase.AIR_DROP:
+		var dropped := _step_airdrop()
+		if not dropped.is_empty():
+			return dropped
 		return {"acted": false}
 	if ph == GameState.Phase.MOVEMENT or ph == GameState.Phase.EXPLOITATION:
 		if _step_overrun():
@@ -79,7 +94,7 @@ func step() -> Dictionary:
 
 func report() -> String:
 	var parts: Array[String] = []
-	for key in ["barrage", "air", "combat", "overrun", "move"]:
+	for key in ["barrage", "air", "reinforcement", "combat", "overrun", "move"]:
 		if int(counts.get(key, 0)) > 0:
 			parts.append("%s %d" % [_label(key), int(counts[key])])
 	return " · ".join(parts)
@@ -89,13 +104,41 @@ func _label(key: String) -> String:
 	match key:
 		"barrage": return "炮击"
 		"air": return "空袭"
+		"reinforcement": return "增援"
 		"combat": return "战斗"
 		"overrun": return "突击"
 		"move": return "移动"
 	return key
 
 
-# ------------------------------------------------------------------ air + guns
+# ------------------------------------------------------------------ reinforcement
+## 增援窗只属于当前方。AI 自己这一方有 3.3 的移区选择时一律选“现在入场”；
+## 没有移区选择就把本回合所有批次交给 core 自动落格。
+func _step_reinforcement() -> Dictionary:
+	if not state.reinforcement_hold_pending:
+		return {}
+	var choices: Array = state.reinforcement_choices_for(side)
+	if not choices.is_empty():
+		var idx := int(choices[0].get("index", -1))
+		if idx >= 0 and state.resolve_reinforcement(idx, "enter"):
+			_reinf_note(1)
+			return {"acted": true}
+		return {}
+	var seq := int(state.reinforcement_seq)
+	var placed := int(state.finish_reinforcement_decisions())
+	if state.reinforcement_seq != seq or placed > 0:
+		_reinf_note(placed)
+		return {"acted": true}
+	# 入场区被占满时 core 会把这批留到下回合；此时仍要放行阶段，
+	# 否则 AI 会卡在增援窗里反复重试。
+	return {"acted": true}
+
+
+func _reinf_note(n: int) -> void:
+	counts["reinforcement"] += 1
+	log_lines.append("增援 %d" % maxi(1, n))
+
+
 func _step_air() -> bool:
 	if state.air_remaining(side) <= 0:
 		return false
@@ -115,6 +158,155 @@ func _step_air() -> bool:
 		log_lines.append("空袭 %s" % hx)
 		return true
 	return false
+
+
+## 作品自己的空中策划器（FJ 的空中弹幕 / 空降）。没有这种阶段时返回 null。
+func _air_planner():
+	if state == null or state.profile == null:
+		return null
+	if not state.profile.has_method("air_planner"):
+		return null
+	return state.profile.air_planner(state)
+
+
+func _air_phase_owned() -> bool:
+	var mod = _air_planner()
+	if mod == null:
+		return false
+	return mod.controls().has("planning")
+
+
+## 空中弹幕：AI 把所有还能出动的飞机压到敌情最重的一格，然后走作品自己的
+## 防空/结算流程。防空归防守方；防守方是玩家时停在这里等玩家点盘面。
+func _step_planned_air() -> Dictionary:
+	if state.phase != GameState.Phase.PRE_BARRAGE:
+		return {}
+	var mod = _air_planner()
+	if mod == null:
+		return {}
+	var info: Dictionary = mod.controls()
+	if not info.has("planning"):
+		return {}
+	var pending: Dictionary = info.get("pending", {})
+	if not pending.is_empty():
+		return _answer_air_pending(pending, mod)
+	if not bool(info.get("planning", false)):
+		return {}
+	var planned: Dictionary = info.get("planned", {})
+	if planned.is_empty():
+		var hx := _air_target_hex()
+		if hx == "":
+			return {}
+		var queued := 0
+		for row in mod.airdrop_rows():
+			for uid in row.get("units", []):
+				if not bool(mod.airdrop_can_drop(str(uid)).get("ok", false)):
+					continue
+				if bool(mod.queue_order(str(uid), hx, "barrage").get("ok", false)):
+					queued += 1
+		if queued == 0:
+			return {}
+		counts["air"] += 1
+		log_lines.append("空中弹幕 %s ×%d" % [hx, queued])
+		return {"acted": true}
+	if bool(mod.resolve_orders()):
+		counts["air"] += 1
+		log_lines.append("空中弹幕结算")
+		return {"acted": true}
+	return {}
+
+
+## 空降：按剧本自带的历史方案整批安排，再逐条结算。散射和地形损失由
+## 进攻方选，AI 自己答；防空属于防守方，玩家防守时返回 waiting，交给盘面。
+func _step_airdrop() -> Dictionary:
+	var mod = _air_planner()
+	if mod == null:
+		return {}
+	var info: Dictionary = mod.controls()
+	if not info.has("pending"):
+		return {}
+	var pending: Dictionary = info.get("pending", {})
+	if not pending.is_empty():
+		return _answer_air_pending(pending, mod)
+	if not bool(info.get("planning", false)):
+		return {}
+	var planned: Dictionary = info.get("planned", {})
+	if planned.is_empty():
+		var made := int(mod.queue_historical())
+		if made == 0:
+			# 没有历史方案时退回逐格：每个还能出动的算子去它自己的落点。
+			for row in mod.airdrop_rows():
+				for uid in row.get("units", []):
+					if not bool(mod.airdrop_can_drop(str(uid)).get("ok", false)):
+						continue
+					var hx := str(mod.airdrop_hex_for(str(uid)))
+					if hx == "":
+						continue
+					var choices: Dictionary = mod.airdrop_choices(str(uid))
+					var mode := str(choices.keys()[0]) if not choices.is_empty() else "paradrop"
+					if bool(mod.queue_order(str(uid), hx, mode).get("ok", false)):
+						made += 1
+		if made == 0:
+			return {}
+		counts["air"] += 1
+		log_lines.append("空降安排 %d" % made)
+		return {"acted": true}
+	if bool(mod.resolve_orders()):
+		counts["air"] += 1
+		log_lines.append("空降结算")
+		return {"acted": true}
+	return {}
+
+
+func _answer_air_pending(pending: Dictionary, mod) -> Dictionary:
+	var owner := str(pending.get("side", ""))
+	if owner != "" and owner != side:
+		return {"acted": false, "waiting": true}
+	var pick := ""
+	match str(pending.get("type", "")):
+		"aa":
+			pick = _pick_aa_hex(pending)
+		"terrainLoss":
+			var units: Array = pending.get("units", [])
+			pick = str(units[0]) if not units.is_empty() else ""
+		"scatter":
+			var options: Array = pending.get("options", [])
+			pick = str(options[0]) if not options.is_empty() else ""
+	var r: Dictionary = mod.confirm_choice(pick)
+	if not bool(r.get("ok", false)) and pick != "":
+		r = mod.confirm_choice("")
+	if not bool(r.get("ok", false)):
+		return {"acted": false, "waiting": true}
+	counts["air"] += 1
+	return {"acted": true}
+
+
+## 防空只打一炮：优先压到已经积累点数最多的一格，尽量把 4 点堆满。
+func _pick_aa_hex(pending: Dictionary) -> String:
+	var options: Array = pending.get("options", [])
+	var points: Dictionary = pending.get("points", {})
+	var best := ""
+	var best_points := -1
+	for hx in options:
+		var p := int(points.get(hx, 0))
+		if p > best_points:
+			best_points = p
+			best = str(hx)
+	return best
+
+
+func _air_target_hex() -> String:
+	var best := ""
+	var best_def := -1.0
+	for hx in state.hexes:
+		var h := str(hx)
+		if state.enemy_units_at(h, side).is_empty():
+			continue
+		var d := state.defense_strength(h)
+		if d > best_def:
+			best_def = d
+			best = h
+	return best
 
 
 ## Targets worth shelling, strongest defence first; each step re-reads the legal

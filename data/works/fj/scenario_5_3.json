@@ -5,7 +5,7 @@
   "name": "Air Assault on Fortress Holland",
   "nameZh": "空袭荷兰要塞",
   "playable": true,
-  "localOnly": true,
+  "localOnly": false,
   "firstTurn": 1,
   "lastTurn": 15,
   "weather": "clear",

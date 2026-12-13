@@ -213,6 +213,22 @@ func air_remaining(state, side: String) -> int:
 	return _air_regular_base(state, side) + _air_breakdown_base(state, side)
 
 
+## 1.9: “Unused Air Strikes cannot be saved from turn to turn.”  When the last
+## air-strike phase of this player turn closes, all counters still on hand go
+## away; a German keeps them from Movement into Exploitation, not beyond.
+func expire_air(state, side: String) -> void:
+	_sync_air_scope(state)
+	var available := int(air_available.get(side, 0))
+	var split := air_split_of(side)
+	var used_regular := int(air_used.get(side, 0)) - int(air_breakdown_used.get(side, 0))
+	# Leave exactly the split/regular counters already consumed; every unused
+	# regular counter and every unused breakdown half disappears.
+	air_available[side] = mini(available, split + used_regular)
+	air_breakdown_used[side] = air_breakdowns_made(state, side)
+	air_targets_used.clear()
+	air_committed.clear()
+
+
 ## Kept for the shell's counter display: breakdown counters still available.
 func air_breakdown_remaining(state, side: String) -> int:
 	return air_breakdown_left(state, side)

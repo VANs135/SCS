@@ -29,10 +29,6 @@ func _play_tutorial(seed: int, verdict: String, bridges: int) -> void:
 	var home = load("res://home.tscn").instantiate()
 	root.add_child(home)
 	await process_frame
-	# Even a direct start from a room or side selector must respect release mode.
-	home.mode_name = "PVE"
-	home._start_game("fallschirmjaeger", "5.1")
-	check("5.1 refuses a PVE start", home.get_node_or_null("Main"), null)
 	home._enter_solo()
 	home._select_work("fallschirmjaeger")
 	home._launch_solo()

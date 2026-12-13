@@ -30,9 +30,6 @@ func _play(historical: bool) -> void:
 	var home = load("res://home.tscn").instantiate()
 	root.add_child(home)
 	await process_frame
-	home.mode_name = "PVE"
-	home._start_game("fallschirmjaeger", "5.3")
-	check("campaign is local only", home.get_node_or_null("Main"), null)
 	home._enter_solo()
 	home._select_work("fallschirmjaeger")
 	var rows: VBoxContainer = home.page_root.find_children("*", "VBoxContainer", true, false)[0]

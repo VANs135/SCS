@@ -30,9 +30,6 @@ func _play(drop: bool, evacuate: bool, verdict: String) -> void:
 	var home = load("res://home.tscn").instantiate()
 	root.add_child(home)
 	await process_frame
-	home.mode_name = "PVE"
-	home._start_game("fallschirmjaeger", "5.2")
-	check("5.2 remains local only", home.get_node_or_null("Main"), null)
 	home._enter_solo()
 	await process_frame
 	var grid: GridContainer = home.page_root.find_children("*", "GridContainer", true, false)[0]

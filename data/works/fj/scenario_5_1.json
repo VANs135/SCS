@@ -5,7 +5,7 @@
   "name": "Bridges at Moerdijk & Dordrecht",
   "nameZh": "穆尔代克与多德雷赫特桥梁",
   "playable": true,
-  "localOnly": true,
+  "localOnly": false,
   "firstTurn": 1,
   "lastTurn": 3,
   "weather": "clear",

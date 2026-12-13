@@ -41,5 +41,22 @@ func _run() -> void:
 		app.air_split_window.visible, false)
 	app._pick_air_split(2)
 	check("a second decision is refused", int(app.state.air_split_of("axis")), 1)
+
+	# 1.9：空袭只能在移动/进击阶段用。弹药数在顶栏一直显示，但非空袭阶段
+	# 的顶栏不能点开空袭模式，否则玩家会点进一个没有目标的窗口。
+	app._refresh()
+	check("air chip is not clickable in Reinforcement",
+		app._air_chip_clickable, false)
+	app.state.phase = GameState.Phase.MOVEMENT
+	app.state.begin_phase()
+	app._refresh()
+	check("air chip opens in Movement", app._air_chip_clickable, true)
+	app.state.phase = GameState.Phase.COMBAT
+	app.state.begin_phase()
+	app._refresh()
+	check("air chip is dead in Combat", app._air_chip_clickable, false)
+	check("combat tooltip names the legal phases",
+		"移动/进击" in app.air_chip.tooltip_text, true)
+
 	print("UI AFB air split FAILS=", fails)
 	quit(1 if fails > 0 else 0)

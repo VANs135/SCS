@@ -75,6 +75,8 @@ func _run() -> void:
 	check("no action buttons in stack panel", _has_action_button(app.panel), false)
 	check("stack panel lists all units", _unit_rows(app.panel), 3)
 	check("stack rows show counter art", _counter_thumbs(app.panel), 3)
+	check("stack title shows the work limit", app.panel.stack_limit_text,
+		"上限 %d" % app.state.stacking_limit())
 
 	app.state.phase = GameState.Phase.COMBAT
 	app.state.active_side = "soviet"
