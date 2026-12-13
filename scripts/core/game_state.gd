@@ -3233,6 +3233,9 @@ func _walk_field(uid: String, moving_count: int = 1) -> Dictionary:
 	var dist := {start: 0.0}
 	var hops := {start: 0}
 	var prev := {}
+	# 堆叠移动时每个邻格都要问一次作品的 movement_stack_limit；同一格在一次
+	# Dijkstra 里答案不会变，缓存下来，避免整堆选格时逐边重算作品规则。
+	var movement_limits := {}
 	var open: Array = [[0.0, start]]
 	while not open.is_empty():
 		var cur := _heap_pop(open)
@@ -3262,8 +3265,15 @@ func _walk_field(uid: String, moving_count: int = 1) -> Dictionary:
 			if float(dist.get(nb, INF)) <= cur_cost:
 				continue
 			var resulting_stack := int(friendly_count.get(nb, 0)) + moving_count
-			if resulting_stack > 1 and not _movement_stack_fits(nb, resulting_stack):
-				continue
+			if resulting_stack > 1:
+				var limit: int
+				if movement_limits.has(nb):
+					limit = int(movement_limits[nb])
+				else:
+					limit = profile.movement_stack_limit(self, nb) if profile != null else -1
+					movement_limits[nb] = limit
+				if limit >= 0 and resulting_stack > limit:
+					continue
 			# 1.13：Enclosed 格只有 DUKW 能进水，且不得停在里面（下面把终点抹掉）。
 			if is_enclosed_hex(nb) and not is_dukw(uid):
 				continue
@@ -5202,6 +5212,13 @@ func supply_map(side: String) -> Dictionary:
 		var custom: Dictionary = profile.supply_map_for(self, side)
 		if not custom.is_empty() or profile.has_unit_supply_override():
 			return custom
+	# 补给网一次 BFS 在 11k 格地图上要几百毫秒；同一个状态版本里补给阶段、
+	# 补给图层和逐单位判定会反复问同一答案，缓存起来。版本号兜底，任何
+	# 状态变化都不会拿到旧图。
+	var cache_key := "core_supply:%s:%d" % [side, state_revision]
+	if _supply_cache.has(cache_key):
+		var cached: Dictionary = _supply_cache[cache_key]
+		return cached
 	var sources := supply_sources(side)
 	var enemy := other_side(side)
 	var ezoc := zoc_hexes(enemy)
@@ -5215,7 +5232,7 @@ func supply_map(side: String) -> Dictionary:
 			queue.append(s)
 	while not queue.is_empty():
 		var cur: String = queue.pop_front()
-		for nb in HexGridScript.neighbors(cur):
+		for nb in _nb_list.get(cur, []):
 			if reachable.has(nb) or not hexes.has(nb):
 				continue
 			if not enemy_units_at(nb, side).is_empty():
@@ -5226,6 +5243,7 @@ func supply_map(side: String) -> Dictionary:
 				continue
 			reachable[nb] = true
 			queue.append(nb)
+	_supply_cache[cache_key] = reachable
 	return reachable
 
 

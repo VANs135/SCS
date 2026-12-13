@@ -266,6 +266,8 @@ var _reachable_all := {}
 var _reach_field: Dictionary = {}
 var _reach_sig: Dictionary = {}
 var _reach_fields: Dictionary = {}   # uid -> walk field of every selected counter
+## uid -> {sig, count, field}：选同一堆叠、状态没变时复用 Dijkstra 结果。
+var _walk_field_cache: Dictionary = {}
 var _marching := false
 ## Destination of the current march animation. A double-click can arrive while
 ## the first click is still animating; remember the target so the second click
@@ -5071,6 +5073,26 @@ func _cached_walk_field(uid: String) -> Dictionary:
 	return _reach_field
 
 
+## 单枚/整堆走法场的短缓存：同一堆叠被反复选中、重绘时不再重跑 Dijkstra。
+## 状态版本、阶段、回合、行动方、起点、已花 MP、整堆枚数任一变化就作废。
+func _walk_field_cached(uid: String, count: int) -> Dictionary:
+	if state == null:
+		return {}
+	var st: Dictionary = state.unit_state.get(uid, {})
+	var sig := _field_sig(uid, str(st.get("hex", "")))
+	sig["rev"] = int(state.state_revision)
+	sig["count"] = count
+	sig["dg"] = bool(st.get("dg", false))
+	sig["oos"] = bool(st.get("oos", false))
+	var entry: Dictionary = _walk_field_cache.get(uid, {})
+	if not entry.is_empty() and (entry.get("sig", {}) as Dictionary) == sig:
+		var cached: Dictionary = entry.get("field", {})
+		return cached
+	var field: Dictionary = state.walk_field(uid, count)
+	_walk_field_cache[uid] = {"sig": sig, "field": field}
+	return field
+
+
 func _update_action_context() -> void:
 	# 工兵态是独立的一层：选中单位和阶段没变就一直保持，变了就悄悄退掉。
 	if _eng_mode:
@@ -5115,7 +5137,7 @@ func _update_action_context() -> void:
 		var reach := {}
 		var first := true
 		for uid in ids:
-			var uf: Dictionary = state.walk_field(str(uid), ids.size())
+			var uf: Dictionary = _walk_field_cached(str(uid), ids.size())
 			fields[str(uid)] = uf
 			var d: Dictionary = uf.get("dist", {}) as Dictionary
 			if d.is_empty():

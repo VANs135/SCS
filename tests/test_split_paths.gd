@@ -163,6 +163,7 @@ func _test_road_passability(gs: GameState, uid: String) -> void:
 	var dir := str(gs._dir_of[start][next])
 	gs.hexes[start]["hexsides"].erase(dir)
 	gs.hexes[next]["hexsides"].erase(HexGrid.OPPOSITE[dir])
+	gs.invalidate_zoc()  # raw map edit: drop ZOC/supply caches bound to the old edge
 	check("9.0b blocks retreat without the road", gs.retreat_next_hexes(uid, start), [])
 	check("12.1a blocks supply without the road", gs.supply_map(side).has(next), false)
 
