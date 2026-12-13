@@ -98,6 +98,7 @@ var _work_rule_actions: Array = []
 var rule_popup: PopupMenu
 var air_tabs: HBoxContainer
 var air_open_button: Button
+var air_close_button: Button
 ## 3.3: 德军增援入场区平移（入场 / 顺一区 / 逆一区）。按入场区分页，页内是算子图面。
 var reinf_window: PanelContainer
 var reinf_list: VBoxContainer
@@ -1091,16 +1092,16 @@ func _build_air_window() -> void:
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(spacer)
-	var close := Button.new()
-	close.text = "✕"
-	close.flat = true
-	close.focus_mode = Control.FOCUS_NONE
-	close.add_theme_font_size_override("font_size", 10)
-	close.pressed.connect(func():
+	air_close_button = Button.new()
+	air_close_button.text = "✕"
+	air_close_button.flat = true
+	air_close_button.focus_mode = Control.FOCUS_NONE
+	air_close_button.add_theme_font_size_override("font_size", 10)
+	air_close_button.pressed.connect(func():
 		air_window.visible = false
 		_air_open = false
 		_refresh())
-	head.add_child(close)
+	head.add_child(air_close_button)
 	air_points_label = Label.new()
 	# Give the wrapping label a real width before its first layout. Otherwise
 	# one character per line can push the roster beyond the bottom of the app.
@@ -1135,7 +1136,9 @@ func _build_air_window() -> void:
 	air_plan_actions.add_child(air_plan_pass)
 	air_plan_review = Button.new()
 	air_plan_review.toggle_mode = true
-	air_plan_review.pressed.connect(_refresh)
+	air_plan_review.pressed.connect(func():
+		state.drop_selected = ""
+		_refresh())
 	air_plan_actions.add_child(air_plan_review)
 	for button in [air_plan_history, air_plan_resolve, air_plan_pass, air_plan_review, air_plan_mode]:
 		_choice_button(button, button == air_plan_resolve)
@@ -1542,12 +1545,12 @@ func _style_air_counter(cell: PanelContainer, selected: bool) -> void:
 	cell.add_theme_stylebox_override("panel", sb)
 
 
-func _air_counter(uid: String, selected: bool) -> Control:
+func _air_counter(uid: String, selected: bool, px := 46) -> Control:
 	var planner = _planned_air_controller()
 	var can: Dictionary = planner.airdrop_can_drop(uid) if planner != null else state.airdrop_can_drop(uid)
 	var enabled := bool(can.get("ok", false))
 	var cell := PanelContainer.new()
-	cell.custom_minimum_size = Vector2(46, 46)
+	cell.custom_minimum_size = Vector2(px, px)
 	cell.mouse_filter = Control.MOUSE_FILTER_STOP
 	_style_air_counter(cell, selected)
 	if planner != null:
@@ -1562,7 +1565,7 @@ func _air_counter(uid: String, selected: bool) -> Control:
 	if tex != null:
 		var tr := TextureRect.new()
 		tr.texture = tex
-		tr.custom_minimum_size = Vector2(42, 42)
+		# 图面填入固定尺寸的格，选中边框向内占位，避免整排被撑高。
 		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		tr.stretch_mode = TextureRect.STRETCH_SCALE
 		tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1591,15 +1594,16 @@ func _refresh_air_window() -> void:
 	evacuate_button.visible = state != null and state.profile != null \
 		and state.profile.has_method("can_evacuate") and state.profile.can_evacuate(state, selected_unit)
 	var planner = _planned_air_controller()
-	var on := state != null and state.airdrop_has_work() \
-		and state.phase == GameState.Phase.AIR_DROP \
-		and not state.setup_active and not state.dz_active
-	if planner != null and state.phase == GameState.Phase.PRE_BARRAGE:
-		on = planner.has_work()
-	air_open_button.text = "空军名册" if state != null and state.phase == GameState.Phase.PRE_BARRAGE else "空降名册"
-	air_open_button.visible = on and not _air_open
-	air_window.visible = on and _air_open
-	if not on or not _air_open:
+	var on := state != null and state.phase == GameState.Phase.AIR_DROP \
+		and not state.setup_active and not state.dz_active and state.airdrop_has_work()
+	# 空中弹幕在本阶段常驻，不受上一次收起空降名册的影响。
+	var pinned := planner != null and state.phase == GameState.Phase.PRE_BARRAGE
+	if pinned:
+		on = planner.has_work() and not state.setup_active and not state.dz_active
+	air_close_button.visible = not pinned
+	air_open_button.visible = on and not pinned and not _air_open
+	air_window.visible = on and (pinned or _air_open)
+	if not air_window.visible:
 		return
 	if planner != null:
 		_refresh_air_planning(planner)
@@ -1631,29 +1635,7 @@ func _refresh_air_window() -> void:
 	if sig == _air_sig:
 		return
 	_air_sig = sig
-	for c in air_tabs.get_children():
-		air_tabs.remove_child(c)
-		c.queue_free()
-	for d in divs:
-		var tb := Button.new()
-		tb.text = str(d.get("label", ""))
-		tb.focus_mode = Control.FOCUS_NONE
-		tb.add_theme_font_size_override("font_size", 8)
-		tb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var active := str(d.get("div", "")) == _air_tab
-		tb.add_theme_stylebox_override("normal", _style(
-			Color(0.22, 0.17, 0.09, 1.0) if active else Color(0.11, 0.10, 0.08, 1.0),
-			Color(0.85, 0.66, 0.28, 1.0) if active else Color(0.26, 0.22, 0.14, 1.0), 4))
-		tb.add_theme_stylebox_override("hover", _style(
-			Color(0.26, 0.20, 0.10, 1.0), Color(0.65, 0.50, 0.24, 1.0), 4))
-		tb.add_theme_color_override("font_color",
-			Color(1.0, 0.90, 0.62) if active else Color(0.80, 0.76, 0.66))
-		var div_key := str(d.get("div", ""))
-		tb.pressed.connect(func():
-			_air_tab = div_key
-			_air_sig = ""
-			_refresh())
-		air_tabs.add_child(tb)
+	_build_air_tabs(divs)
 
 	for c in air_list.get_children():
 		air_list.remove_child(c)
@@ -1715,6 +1697,34 @@ func _refresh_air_window() -> void:
 		hs.add_child(hb)
 		for uid in ids:
 			hb.add_child(_air_counter(str(uid), str(uid) == str(state.drop_selected)))
+
+
+func _build_air_tabs(divs: Array) -> void:
+	for c in air_tabs.get_children():
+		air_tabs.remove_child(c)
+		c.queue_free()
+	for d in divs:
+		var tb := Button.new()
+		tb.text = str(d.get("label", ""))
+		tb.focus_mode = Control.FOCUS_NONE
+		tb.add_theme_font_size_override("font_size", 10 if d.has("units") else 8)
+		tb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var active := str(d.get("div", "")) == _air_tab
+		tb.add_theme_stylebox_override("normal", _style(
+			Color(0.22, 0.17, 0.09, 1.0) if active else Color(0.11, 0.10, 0.08, 1.0),
+			Color(0.85, 0.66, 0.28, 1.0) if active else Color(0.26, 0.22, 0.14, 1.0), 4))
+		tb.add_theme_stylebox_override("hover", _style(
+			Color(0.26, 0.20, 0.10, 1.0), Color(0.65, 0.50, 0.24, 1.0), 4))
+		tb.add_theme_color_override("font_color",
+			Color(1.0, 0.90, 0.62) if active else Color(0.80, 0.76, 0.66))
+		var div_key := str(d.get("div", ""))
+		tb.pressed.connect(func():
+			if div_key != _air_tab and _planned_air_controller() != null:
+				state.drop_selected = ""
+			_air_tab = div_key
+			_air_sig = ""
+			_refresh())
+		air_tabs.add_child(tb)
 
 
 func _planned_air_controller():
@@ -1845,7 +1855,7 @@ func _refresh_air_planning(mod) -> void:
 	var planned: Dictionary = info["planned"]
 	var selected: String = state.drop_selected
 	var choices: Dictionary = mod.airdrop_choices(selected) if selected != "" else {}
-	var current := _air_plan_choice()
+	var current := _air_plan_choice() if selected == _air_selected else ""
 	air_plan_mode.clear()
 	for mode in choices:
 		var index := air_plan_mode.item_count
@@ -1855,17 +1865,9 @@ func _refresh_air_planning(mod) -> void:
 			air_plan_mode.select(index)
 	if not choices.is_empty() and air_plan_mode.selected < 0:
 		air_plan_mode.select(0)
-	air_plan_mode.visible = not choices.is_empty()
+	air_plan_mode.visible = choices.size() > 1
 	air_title.text = "%s · 第 %d 回合" % [str(info.get("title", "空中入场")), state.turn]
-	# The app can be scaled inside the viewport. Size the roster in local units.
-	var height := clampf(size.y - air_window.position.y - 32, 210, 376)
-	if not pending.is_empty():
-		var rows := ceili(pending.get("options", []).size() / 5.0)
-		if pending.get("type") == "terrainLoss":
-			rows = pending["units"].size()
-		height = minf(height, 112.0 + 28.0 * rows)
-	air_window.size = Vector2(340, height)
-	air_tabs.hide()
+	var compact := state.phase == GameState.Phase.PRE_BARRAGE
 	air_plan_actions.visible = info["planning"] or not pending.is_empty()
 	air_plan_resolve.visible = info["planning"]
 	air_plan_resolve.text = str(info.get("resolveLabel", "结算入场"))
@@ -1885,9 +1887,31 @@ func _refresh_air_planning(mod) -> void:
 		message += "\n点盘面蓝色高亮格选择。"
 	var points: String = mod.airdrop_points_text()
 	air_points_label.text = "%s\n%s" % [points, message]
+	_refresh_planned_air_list(mod, info, points, compact)
+	# 高度以当前页计。防空和散射点盘面，不按地图上的备选格数留空。
+	var scroll := air_list.get_parent() as ScrollContainer
+	var limit := clampf(size.y - air_window.position.y - 32, 210, 376)
+	var height := 0.0
+	if pending.get("type") == "terrainLoss":
+		height = 112.0 + 28.0 * pending["units"].size()
+	elif info["planning"] and not compact:
+		if air_plan_review.button_pressed:
+			height = 96.0 + 28.0 * planned.size()
+		else:
+			var rows := ceili(_air_cells.size() / 6.0)
+			height = 120.0 + 49.0 * rows + (28.0 if air_plan_mode.visible else 0.0)
+	# 8 列 × 2 行足以容纳 15 架飞机，其他控件按实际最小尺寸排布。
+	scroll.custom_minimum_size.y = 2 * 36 + 3 if compact and info["planning"] else 0
+	air_window.size = Vector2(340, minf(height, limit))
+
+
+func _refresh_planned_air_list(mod, info: Dictionary, points: String, compact: bool) -> void:
+	var selected: String = state.drop_selected
+	var planned: Dictionary = info["planned"]
+	var pending: Dictionary = info["pending"]
 	var sig := str([state.turn, state.active_side, state.phase, info, points,
 		state.air_done.size(), air_plan_review.button_pressed])
-	if sig == _air_sig:
+	if sig == _air_sig and (selected.is_empty() or _air_cells.has(selected)):
 		if selected != _air_selected:
 			if _air_cells.has(_air_selected):
 				_style_air_counter(_air_cells[_air_selected], false)
@@ -1898,7 +1922,31 @@ func _refresh_air_planning(mod) -> void:
 	_air_sig = sig
 	_air_cells.clear()
 	_air_selected = selected
-	var list_page := str([state.turn, state.active_side, state.phase, pending.get("type", ""), air_plan_review.button_pressed])
+	var pages: Array = []
+	var available: Array = []
+	if info["planning"] and not air_plan_review.button_pressed:
+		for row in mod.airdrop_rows():
+			var units: Array = row["units"].filter(func(uid): return not planned.has(uid))
+			if units.is_empty():
+				continue
+			if compact:
+				available.append_array(units)
+				continue
+			var key := str(row["div"])
+			pages.append({"div": key, "label": "%s · %d" % [row["label"], units.size()], "units": units})
+			if selected in units:
+				_air_tab = key
+	if not pages.is_empty():
+		if not pages.any(func(page): return page.div == _air_tab):
+			_air_tab = pages[0].div
+		for page in pages:
+			if page.div == _air_tab:
+				available = page.units
+				break
+	air_tabs.visible = not pages.is_empty()
+	_build_air_tabs(pages)
+	var list_page := str([state.turn, state.active_side, state.phase, pending.get("type", ""),
+		air_plan_review.button_pressed, _air_tab])
 	if list_page != _air_list_page:
 		(air_list.get_parent() as ScrollContainer).scroll_vertical = 0
 		_air_list_page = list_page
@@ -1936,20 +1984,15 @@ func _refresh_air_planning(mod) -> void:
 				_refresh())
 			air_list.add_child(cancel)
 		return
-	for row in mod.airdrop_rows():
-		var available: Array = row["units"].filter(func(uid): return not planned.has(uid))
-		if available.is_empty():
-			continue
-		var label := Label.new()
-		label.text = "%s · %d" % [row["label"], available.size()]
-		label.add_theme_font_size_override("font_size", 11)
-		label.add_theme_color_override("font_color", Color(0.95, 0.84, 0.58))
-		air_list.add_child(label)
-		var grid := GridContainer.new()
-		grid.columns = 6
-		air_list.add_child(grid)
-		for uid in available:
-			grid.add_child(_air_counter(uid, uid == selected))
+	if available.is_empty():
+		return
+	var grid := GridContainer.new()
+	grid.columns = 8 if compact else 6
+	grid.add_theme_constant_override("h_separation", 3)
+	grid.add_theme_constant_override("v_separation", 3)
+	air_list.add_child(grid)
+	for uid in available:
+		grid.add_child(_air_counter(uid, uid == selected, 36 if compact else 46))
 
 
 func _air_plan_choice() -> String:
@@ -2411,8 +2454,9 @@ func _refresh_reinf_window() -> void:
 		reinf_window.size = Vector2(306, 104)
 		_reinf_sig = ""
 		return
-	if _reinf_tab == "" or not pages.any(func(p): return str(p.get("key", "")) == _reinf_tab):
-		_reinf_tab = str(pages[0].get("key", ""))
+	if not pages.any(func(p): return p.id == _reinf_tab):
+		_reinf_tab = pages[0].id
+		(reinf_list.get_parent() as ScrollContainer).scroll_vertical = 0
 	var sig := "%d|%s|%s" % [state.turn, _reinf_tab, str(_reinf_sel)]
 	for p in pages:
 		sig += "|%s#%d" % [str(p.get("key", "")), (p.get("items", []) as Array).size()]
@@ -2430,10 +2474,10 @@ func _refresh_reinf_window() -> void:
 		reinf_tabs.remove_child(c)
 		c.queue_free()
 	for p in pages:
-		var key := str(p.get("key", ""))
+		var key := str(p.id)
 		var tb := Button.new()
-		tb.text = key
-		tb.tooltip_text = "%s 区 · %d 组" % [key, (p.get("items", []) as Array).size()]
+		tb.text = p.key
+		tb.tooltip_text = "%s · %d 组 · 待入场 %d" % [p.key, p.items.size(), _reinf_page_total(p.items)]
 		tb.focus_mode = Control.FOCUS_NONE
 		tb.add_theme_font_size_override("font_size", 9)
 		tb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -2449,6 +2493,7 @@ func _refresh_reinf_window() -> void:
 			if _reinf_tab != key:
 				_reinf_sel.clear()
 				_reinf_sel_group = -1
+				(reinf_list.get_parent() as ScrollContainer).scroll_vertical = 0
 			_reinf_tab = key
 			_reinf_sig = ""
 			_refresh())
@@ -2459,7 +2504,7 @@ func _refresh_reinf_window() -> void:
 		c.queue_free()
 	var items: Array = []
 	for p in pages:
-		if str(p.get("key", "")) == _reinf_tab:
+		if p.id == _reinf_tab:
 			items = p.get("items", [])
 			break
 	for c in items:
@@ -2520,7 +2565,7 @@ func _refresh_reinf_window() -> void:
 	for c in items:
 		var rows := _reinf_rows(int(c.get("index", -1)), int(c.get("count", 0)))
 		need += 6.0 + float(rows) * 45.0 + 3.0
-		if bool(c.get("shiftable", false)):
+		if bool(c.get("shiftable", false)) or (c.get("optional", false) and int(c.get("entered", 0)) == 0):
 			need += 24.0
 	reinf_window.size = Vector2(306, clampf(need, 150.0, 340.0))
 
@@ -2540,19 +2585,29 @@ func _reinf_page_total(items: Array) -> int:
 	return n
 
 
-## 按入场区归并待决策的组（同一区可能有好几组，整页一起显示）。
+## 同一批可选进场格只占一页，各组仍单独放置、计费。能移区的组保留原区与方向。
 func _reinf_pages() -> Array:
 	var out: Array = []
 	var index := {}
 	for c in state.reinforcement_choices:
-		var key := "/".join(c.get("areas", []))
-		if key == "":
-			key = str(c.get("formation", "指定格"))
-		if index.has(key):
-			(out[int(index[key])]["items"] as Array).append(c)
+		var label := "/".join(c.get("areas", []))
+		var id := label
+		if not c.get("shiftable", false):
+			var entries := state.reinforcement_entry_hexes(c["index"])
+			if not entries.is_empty():
+				entries.sort()
+				id = str(entries)
+				if label.is_empty() and entries.size() == 1:
+					label = entries[0]
+		if label.is_empty():
+			label = str(c.get("formation", "指定格"))
+		if id.is_empty():
+			id = label
+		if index.has(id):
+			(out[int(index[id])]["items"] as Array).append(c)
 			continue
-		index[key] = out.size()
-		out.append({"key": key, "items": [c]})
+		index[id] = out.size()
+		out.append({"id": id, "key": label, "items": [c]})
 	return out
 
 

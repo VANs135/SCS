@@ -357,11 +357,39 @@ func _check_preview_ui() -> void:
 	app.state.end_phase()
 	check("reorganization precedes the air-support phase",
 		app.state.phase, GameState.Phase.PRE_BARRAGE)
-	app._air_open = true
+	app._air_open = false
 	app._refresh()
-	check("air-support counters use the air roster window", app.air_window.visible, true)
+	await process_frame
+	await process_frame
+	check("air support is pinned even after a previous roster was closed",
+		[app.air_window.visible, app.air_open_button.visible, app.air_close_button.visible], [true, false, false])
+	check("compact support leaves space for two rows", [app.air_list.get_child(0).columns,
+		app.air_list.get_parent().size.y >= 75, app.air_window.size.y < 190], [8, true, true])
+	# 临时用满额机群检查第二行的选中框，随即恢复教学剧本的两架飞机。
+	var ledger: Dictionary = app.state.profile.air_support._ledger()
+	var reserve: Dictionary = ledger.reserve
+	var budget: int = ledger.budget
+	ledger.reserve = {}
+	ledger.budget = 15
+	for group in [["Ju-87b", 6], ["Ju-88a", 6], ["He-111h", 3]]:
+		for i in group[1]:
+			ledger.reserve["%s %d" % [group[0], i + 1]] = group[0]
+	app._refresh()
+	await process_frame
+	await process_frame
+	var compact_size: Vector2 = app.air_window.size
+	app.state.profile.air_support.airdrop_select("He-111h 3")
+	app._refresh()
+	await process_frame
+	await process_frame
+	check("15 aircraft fit without a scrollbar when the last one is selected",
+		[app._air_cells.size(), app.air_list.get_parent().get_v_scroll_bar().visible, app.air_window.size],
+		[15, false, compact_size])
+	ledger.reserve = reserve
+	ledger.budget = budget
 	app.state.profile.air_support.airdrop_select("Ju-87b 1")
 	app._refresh()
+	check("targeting a plane needs no method dropdown", app.air_plan_mode.visible, false)
 	app._on_hex_clicked("4.26")
 	check("an aircraft can be assigned to a map target through the UI",
 		app.state.profile.air_support.controls()["planned"].get("Ju-87b 1", {}).get("hex"), "4.26")
@@ -385,7 +413,7 @@ func _check_preview_ui() -> void:
 	check("FJ UI can enter air operations normally", _advance_air(app.state), true)
 	app._air_open = true
 	app._refresh()
-	check("air planning window is visible", app.air_window.visible, true)
+	check("air planning window is visible", [app.air_window.visible, app.air_close_button.visible], [true, true])
 	app.state.airdrop_select("C272")
 	app._refresh()
 	check("air method is available for map selection", app._air_plan_choice(), "paradrop")

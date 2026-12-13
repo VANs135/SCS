@@ -4002,10 +4002,16 @@ func overrun_attackers(uid: String, target_hx: String) -> Array:
 	return out
 
 
+## 找目标、编组、预览和直接掷骰必须采用同一份作品资格限制。
+func _unit_overrun_allowed(uid: String) -> bool:
+	return profile == null or not profile.has_method("unit_overrun_allowed") \
+		or profile.unit_overrun_allowed(self, uid)
+
+
 func _may_join_overrun(uid: String, target_hx: String) -> bool:
 	if not is_alive(uid) or is_artillery(uid):
 		return false
-	if profile.has_method("unit_overrun_allowed") and not profile.unit_overrun_allowed(self, uid):
+	if not _unit_overrun_allowed(uid):
 		return false
 	var origin := str(unit_state[uid]["hex"])
 	if not can_attack_from(uid, target_hx) or not can_enter_for_zoc(uid, origin, target_hx) \
@@ -4040,7 +4046,7 @@ func overrun_targets_for(uid: String) -> Array:
 	# 2.3：装甲营解放前不能突袭。
 	if profile != null and not profile.unit_may_attack(self, uid):
 		return out
-	if profile.has_method("unit_overrun_allowed") and not profile.unit_overrun_allowed(self, uid):
+	if not _unit_overrun_allowed(uid):
 		return out
 	if phase != Phase.MOVEMENT and phase != Phase.EXPLOITATION:
 		return out
@@ -4182,6 +4188,10 @@ func preview_combat(target_hx: String, attacker_ids: Array, is_overrun: bool = f
 	# 7.2e：印刷攻击力 0 的单位只能跟着非 0 单位参战，不能单独构成攻击。
 	if not _has_printed_attacker(attacker_ids):
 		return {}
+	if is_overrun:
+		for uid in attacker_ids:
+			if not _unit_overrun_allowed(uid):
+				return {}
 	var strengths := _combat_strengths(target_hx, attacker_ids, is_overrun)
 	var atk := float(strengths.attack)
 	var def := float(strengths.defense)
@@ -4226,6 +4236,8 @@ func roll_combat(target_hx: String, attacker_ids: Array, is_overrun: bool = fals
 			return {"ok": false, "reason": "该单位不能攻击此格"}
 		if is_overrun and is_artillery(str(uid)):
 			return {"ok": false, "reason": "炮兵不能参加突袭"}
+		if is_overrun and not _unit_overrun_allowed(uid):
+			return {"ok": false, "reason": "%s 不能参加突袭" % unit_name(uid)}
 		if is_overrun and not profile.overrun_approach_allowed(self, unit_state[uid]["hex"], target_hx):
 			return {"ok": false, "reason": "不能从这一格边突袭"}
 	# SCS 4.0a：堆叠只在阶段结束、突袭瞬间和战后推进结束时查，普通战斗瞬间不查。

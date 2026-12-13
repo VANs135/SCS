@@ -125,6 +125,22 @@ func _board(app, historical: bool) -> void:
 func _arrivals(app, accept: bool) -> int:
 	var s: GameState = app.state
 	var paid := 0
+	if s.turn == 6 and s.active_side == "allied":
+		var pages: Array = app._reinf_pages()
+		check("both D batches share a tab and keep separate decisions",
+			pages.map(func(p): return [p.key, p.items.size()]), [["B", 1], ["D", 2], ["C", 1]])
+		app.reinf_tabs.get_child(1).pressed.emit()
+		check("D tab shows the two separate grids", app.reinf_list.get_children().filter(
+			func(c): return c is GridContainer).size(), 2)
+		var batches := s.due_reinforcements
+		var groups := s.reinforcement_choices
+		s.due_reinforcements = [{"hexes": ["31.19"]}, {"hexes": ["31.19"]}, {"hexes": ["31.20"]}]
+		s.reinforcement_choices = [{"index": 0, "formation": "a"}, {"index": 1, "formation": "b"},
+			{"index": 2, "formation": "b"}]
+		check("specific entry hex takes priority over the formation name",
+			app._reinf_pages().map(func(p): return [p.key, p.items.size()]), [["31.19", 2], ["31.20", 1]])
+		s.due_reinforcements = batches
+		s.reinforcement_choices = groups
 	for i in 8:
 		if s.reinforcement_choices.is_empty():
 			break
@@ -153,7 +169,22 @@ func _evacuate(app, uid: String) -> void:
 func _drop(app) -> void:
 	var s: GameState = app.state
 	var air = s.airdrop_mod
+	check("one tab per entry method", app.air_tabs.get_children().map(
+		func(tab): return tab.text.get_slice(" · ", 0)), ["伞降", "空运", "水上飞机"])
+	check("parachute page includes support but no air landing infantry",
+		[app._air_cells.has("C267"), app._air_cells.has("C291")], [true, false])
+	s.airdrop_select("C272")
+	app._refresh()
+	app.air_tabs.get_child(1).pressed.emit()
+	check("changing tabs clears the map selection and replaces the visible counters",
+		[s.drop_selected, app._air_cells.has("C272"), app._air_cells.has("C291")], ["", false, true])
+	app.air_tabs.get_child(2).pressed.emit()
+	check("the one-row seaplane page shrinks", app.air_window.size.y < 200, true)
+	check("all three seaplane counters share their own page", app._air_cells.keys(),
+		["C299", "C299-2", "C299-3"])
 	app.air_plan_history.pressed.emit()
+	check("an exhausted page falls back to a populated tab", [app.air_tabs.get_child_count(),
+		app._air_cells.is_empty(), app._air_cells.has("C299")], [2, false, false])
 	var plan: Dictionary = air.controls()["planned"]
 	check("54 parachute platoons and 3 seaplane platoons", [plan.size(),
 		plan.values().filter(func(o): return o["hex"] == "31.19").size(),

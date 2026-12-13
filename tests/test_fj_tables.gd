@@ -33,6 +33,7 @@ func _run() -> void:
 	g.active_side = "axis"
 	g.turn = 3
 	_terrain()
+	_airborne_overruns()
 	_combat()
 	_air()
 	_victory()
@@ -107,6 +108,39 @@ func _terrain() -> void:
 	check("fort terrain flag confers Dx3", g.defense_strength(TARGET), 9.0)
 	g.hexes[TARGET]["terrains"] = ["City"]
 	check("city and fort use best defense, once", [g.defense_strength(TARGET), g.terrain_barrage_mod(TARGET)], [12.0, 2])
+
+
+func _airborne_overruns() -> void:
+	# 本地约定按番号和兵种核对全部实例，不依赖算子贴图或本回合选的入场方式。
+	var invalid: Array = []
+	var platoons := 0
+	for uid in g.airdrop_mod.reserve:
+		var u := g.unit_def(uid)
+		var para: bool = u.side == "axis" and str(u.formation).ends_with("FJR") \
+			and u["class"] == "infantry" and u.type == "fj"
+		if para:
+			platoons += 1
+		var rules: Dictionary = u.capabilities.rules
+		if [u.assault, u.abilities.assault_bonus, u.abilities.overrun,
+				rules.assault_bonus.value, rules.overrun.value] != [para, para, para, para, para]:
+			invalid.append(uid)
+	check("only FJR infantry in the air reserve can overrun and get assault bonuses",
+		[g.airdrop_mod.reserve.size(), platoons, invalid], [127, 60, []])
+	_fixture()
+	g.phase = GameState.Phase.MOVEMENT
+	g._place_unit("C291", SOURCE, false)
+	g._place_unit("C101", TARGET, false)
+	g.unit_state["C284"]["air_dropped_turn"] = g.turn
+	g.invalidate_zoc()
+	check("only the paratrooper joins the stack overrun", g.overrun_attackers("C284", TARGET), ["C284"])
+	check("the air-landed infantry cannot initiate an overrun", g.overrun_attackers("C291", TARGET), [])
+	check("a mixed list cannot bypass eligibility through preview or roll",
+		[g.preview_combat(TARGET, ["C284", "C291"], true), g.roll_combat(TARGET, ["C291"], true).ok],
+		[{}, false])
+	check("ordinary attack still available to air-landed infantry", g.can_attack_from("C291", TARGET), true)
+	check("air-landing and support counters do not double", ["C267", "C265", "C266", "C299", "C291"].all(
+		func(id): return g.profile.overrun_unit_multiplier(g.unit_def(id)) == 1.0), true)
+	g.phase = GameState.Phase.COMBAT
 
 
 func _combat() -> void:
