@@ -466,6 +466,11 @@ func view_for(seat: String) -> Dictionary:
 		},
 		"combat": _public_combat(),
 		"decision": _public_decision(seat),
+		# 客机仍用本地 GameState 做面板预判；弹药、炮击计数、增援批次和
+		# 空袭余量都是裁判会推进的公开动态层，不能只靠客户端初始局面。
+		"ammo": state.ammo.duplicate(true),
+		"barrage": state.barrage.snapshot() if state.barrage != null else {},
+		"reinfDue": state.due_reinforcements.duplicate(true),
 		"vp": vp,
 	}
 

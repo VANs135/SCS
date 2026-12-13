@@ -104,6 +104,7 @@ func _apply(msg) -> void:
 			view = (d.get("view", {}) as Dictionary).duplicate(true)
 			decision = (d.get("decision", {}) as Dictionary).duplicate(true)
 			connected = true
+			last_error = ""
 			match_id = str(d.get("matchId", match_id))
 			var resume := str(d.get("resumeToken", ""))
 			if resume != "":
@@ -153,6 +154,7 @@ func _apply_committed(d: Dictionary) -> void:
 		request_resync()
 		return
 	seq = new_seq
+	last_error = ""
 	var ev = d.get("events", [])
 	if ev is Array:
 		events = (ev as Array).duplicate()

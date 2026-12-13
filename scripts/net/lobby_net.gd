@@ -174,16 +174,32 @@ func _dispatch(type: String, req: Dictionary) -> Dictionary:
 		"lobby_start":
 			var started: Dictionary = service.start_match(str(req.get("token", "")))
 			# 重复开局只返回同一编号；已经开始的那一席不能再拉起第二个裁判进程。
-			if bool(started.get("ok", false)) and not bool(started.get("duplicate", false)) \
-					and starter.is_valid():
-				var extra = starter.call(started)
-				if extra is Dictionary:
-					(started as Dictionary).merge(extra, true)
-					var invites = extra.get("invites", {})
-					if invites is Dictionary and not (invites as Dictionary).is_empty():
-						service.attach_match(str(req.get("token", "")),
-							str(started.get("matchId", "")), invites,
-							int(extra.get("port", 0)))
+			if not bool(started.get("ok", false)) or bool(started.get("duplicate", false)):
+				return started
+			if not starter.is_valid():
+				return _start_failed(str(req.get("token", "")), started,
+					"裁判启动器不可用")
+			var extra = starter.call(started)
+			if not extra is Dictionary:
+				return _start_failed(str(req.get("token", "")), started,
+					"裁判启动器返回无效结果")
+			if not bool((extra as Dictionary).get("ok", true)):
+				var starter_error := str((extra as Dictionary).get("error", ""))
+				if starter_error == "":
+					starter_error = "裁判启动失败"
+				return _start_failed(str(req.get("token", "")), started, starter_error)
+			var invites = (extra as Dictionary).get("invites", {})
+			if not invites is Dictionary or (invites as Dictionary).is_empty():
+				return _start_failed(str(req.get("token", "")), started,
+					"裁判没有生成本局邀请")
+			var attached: Dictionary = service.attach_match(str(req.get("token", "")),
+				str(started.get("matchId", "")), invites, int(extra.get("port", 0)))
+			if not bool(attached.get("ok", false)):
+				var attach_error := str(attached.get("error", ""))
+				if attach_error == "":
+					attach_error = str(attached.get("code", "邀请挂载失败"))
+				return _start_failed(str(req.get("token", "")), started, attach_error)
+			started.merge(extra, true)
 			return started
 		"lobby_leave":
 			return service.leave_room(str(req.get("token", "")))
@@ -192,6 +208,18 @@ func _dispatch(type: String, req: Dictionary) -> Dictionary:
 		"lobby_invite":
 			return service.invite_for_host(str(req.get("token", "")))
 	return {"ok": false, "code": Proto.ERR_UNKNOWN_TYPE, "error": "大厅不认识这个消息"}
+
+
+func _start_failed(seat_token: String, started: Dictionary, error: String) -> Dictionary:
+	var match_id := str(started.get("matchId", ""))
+	var aborted: Dictionary = service.abort_start(seat_token, match_id)
+	var out := {"ok": false, "code": "START_FAILED", "error": error,
+		"matchId": match_id}
+	if bool(aborted.get("ok", false)):
+		out["room"] = aborted.get("room", {})
+	else:
+		out["rollbackError"] = str(aborted.get("error", aborted.get("code", "")))
+	return out
 
 
 func _send(c: Dictionary, msg: Dictionary) -> void:

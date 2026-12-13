@@ -164,6 +164,27 @@ func start_match(seat_token: String) -> Dictionary:
 		"seats": {"a": str(room.seats["a"].side), "b": str(room.seats["b"].side)}}
 
 
+## 开局回滚：裁判进程未起或邀请没生成时，把已锁定的房间放回等待室。
+## 只允许房主对同一 matchId 回滚；席位和准备状态保留，方便直接重试。
+func abort_start(seat_token: String, match_id: String) -> Dictionary:
+	var found := _find_by_token(seat_token)
+	if found.is_empty():
+		return _fail("NOT_JOINED", "席位凭证无效")
+	if str(found.seat) != "a":
+		return _fail("NOT_HOST", "只有房主能回滚开局")
+	var room: Dictionary = rooms[str(found.roomId)]
+	if str(room.state) != ST_PLAYING:
+		return _fail("NOT_PLAYING", "房间还没有锁定开局")
+	if match_id != "" and str(room.matchId) != match_id:
+		return _fail("STALE_MATCH", "对局编号不一致")
+	room.state = ST_WAITING
+	room.matchId = ""
+	room.matchPort = 0
+	room.matchInvites = {}
+	room.updatedAt = _now()
+	return {"ok": true, "room": _public_room(room)}
+
+
 ## 大厅拉起裁判后，把该局每个席位自己的直连邀请挂到房间上。
 ## 只有房主能挂；邀请原文只随本席 lobby_match 返回，不进入公开房间字段与落盘账本。
 func attach_match(seat_token: String, match_id: String, invites: Dictionary, port: int = 0) -> Dictionary:

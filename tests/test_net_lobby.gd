@@ -15,6 +15,7 @@ var b = null
 var got_a: Array = []
 var got_b: Array = []
 var starter_calls := 0
+var starter_mode := "success"
 
 
 func _init() -> void:
@@ -64,7 +65,11 @@ func _run() -> void:
 	net = NetScript.new()
 	net.starter = func(_started):
 		starter_calls += 1
-		return {}
+		if starter_mode == "fail":
+			return {"ok": false, "error": "模拟裁判进程未起"}
+		if starter_mode == "empty":
+			return {"port": 1, "invites": {}}
+		return {"port": 1, "invites": {"a": "invite-a", "b": "invite-b"}}
 	var hr: Dictionary = net.start(svc, 0)
 	check("大厅监听", bool(hr.get("ok", false)), true)
 	check("大厅证书", str(net.cert_pem).begins_with("-----BEGIN CERTIFICATE-----"), true)
@@ -121,6 +126,37 @@ func _run() -> void:
 	check("重复开局同编号", str(sres2.get("matchId", "")), str(sres.get("matchId", "")))
 	check("重复开局标记", bool(sres2.get("duplicate", false)), true)
 	check("重复开局不再拉起裁判", starter_calls, 1)
+
+	# 裁判启动失败/无邀请时必须能回滚到等待室并重试。
+	var aborted: Dictionary = svc.abort_start(host_token, str(sres.get("matchId", "")))
+	check("开局可回滚", bool(aborted.get("ok", false)), true)
+	check("回滚后房间回到等待", str((aborted.get("room", {}) as Dictionary).get("state", "")), "waiting")
+	starter_mode = "fail"
+	var fail_req: String = a.start_match(host_token)
+	check("失败开局有回包", await _until(func(): return not _find(got_a, fail_req).is_empty()), true)
+	var fres := _find(got_a, fail_req)
+	check("失败开局不报成功", bool(fres.get("ok", false)), false)
+	check("失败开局错误码", str(fres.get("code", "")), "START_FAILED")
+	check("失败开局回滚房间", str((fres.get("room", {}) as Dictionary).get("state", "")), "waiting")
+	starter_mode = "success"
+	var retry_req: String = a.start_match(host_token)
+	check("回滚后可重试开局", await _until(func(): return not _find(got_a, retry_req).is_empty()), true)
+	var retry_res := _find(got_a, retry_req)
+	check("重试重新拉起裁判", starter_calls, 3)
+	check("重试产生新对局编号", bool(retry_res.get("ok", false)), true)
+	check("重试编号不同于首局", str(retry_res.get("matchId", "")) != str(sres.get("matchId", "")), true)
+
+	# 启动器返回空邀请也必须有明确失败，而不是把房间卡在 playing。
+	var aborted2: Dictionary = svc.abort_start(host_token, str(retry_res.get("matchId", "")))
+	check("第二局可回滚", bool(aborted2.get("ok", false)), true)
+	starter_mode = "empty"
+	var empty_req: String = a.start_match(host_token)
+	check("空邀请有回包", await _until(func(): return not _find(got_a, empty_req).is_empty()), true)
+	var eres := _find(got_a, empty_req)
+	check("空邀请开局失败", bool(eres.get("ok", false)), false)
+	check("空邀请错误码", str(eres.get("code", "")), "START_FAILED")
+	check("空邀请回滚房间", str((eres.get("room", {}) as Dictionary).get("state", "")), "waiting")
+	starter_mode = "success"
 
 	var private_room: String = a.create_room("甲", "rostov-41", "2.3", "digest-A", "axis", "私房", false)
 	await _until(func(): return not _find(got_a, private_room).is_empty())

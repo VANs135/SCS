@@ -78,10 +78,12 @@ class GuestSeat:
 	var link = null
 	var client = null
 	var invite := {}
+	var resume_token := ""
 	var status := "idle"       # idle / connecting / joining / ready / error
 	var error := ""
 
-	func begin(invite_data: Dictionary, seat_override: String = "") -> Dictionary:
+	func begin(invite_data: Dictionary, seat_override: String = "",
+			initial_resume: String = "") -> Dictionary:
 		if invite_data.is_empty() or str(invite_data.get("kind", "")) != "scs-direct-invite":
 			status = "error"
 			error = "邀请内容无法识别"
@@ -101,6 +103,7 @@ class GuestSeat:
 				error = "作品版本不同：本机与房主的作品/剧本/规则文件不一致"
 				return {"ok": false, "error": error, "code": Proto.ERR_PACK_MISMATCH}
 		invite = invite_data
+		resume_token = initial_resume
 		link = WssScript.new()
 		client = ClientScript.new(link, seat)
 		var r: Dictionary = link.connect_invite(invite, seat)
@@ -117,15 +120,24 @@ class GuestSeat:
 		client.pump()
 		if status == "connecting" and link != null and link.is_open():
 			status = "joining"
-			client.join({"token": str(invite.get("token", "")),
-				"matchId": str(invite.get("matchId", ""))})
+			var token := resume_token if resume_token != "" else str(invite.get("token", ""))
+			client.join({"token": token, "matchId": str(invite.get("matchId", ""))})
 		if status == "joining" and int(client.seq) >= 0:
 			status = "ready"
+			var auth_token := str(client.auth.get("token", ""))
+			if auth_token != "":
+				resume_token = auth_token
+			error = ""
 		# 服务端拒绝（过期/已用邀请、席位不符）会落在 ClientSession 上，
 		# 不能只盯 WSS 传输层错误，否则界面会永远停在 joining。
 		if status != "ready" and client.last_error != "":
 			status = "error"
 			error = client.last_error
+			return
+		if status == "ready" and (link == null or not link.is_open()):
+			status = "error"
+			error = link.last_error if link != null and link.last_error != "" \
+				else "连接已断开，请从最近对局重新入席"
 			return
 		if link != null and link.last_error != "" and status != "ready":
 			status = "error"
@@ -161,12 +173,13 @@ static func decode_invite(text: String) -> Dictionary:
 
 
 ## 粘邀请直接开客机：解码 + 建连接，返回 GuestSeat；UI 每帧调 guest.poll()。
-static func join_text(text: String, seat_override: String = "") -> Dictionary:
+static func join_text(text: String, seat_override: String = "",
+		resume_token: String = "") -> Dictionary:
 	var inv := parse_text(text)
 	if inv.is_empty():
 		return {"ok": false, "error": "邀请内容无法识别"}
 	var guest := GuestSeat.new()
-	var r: Dictionary = guest.begin(inv, seat_override)
+	var r: Dictionary = guest.begin(inv, seat_override, resume_token)
 	if not bool(r.get("ok", false)):
 		return r
 	return {"ok": true, "guest": guest, "seat": str(r.get("seat", ""))}

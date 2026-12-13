@@ -1446,7 +1446,32 @@ func _lobby_reconnect(record: Dictionary) -> void:
 	lobby_room_data = {"code": str(record.get("code", "")),
 		"workId": str(record.get("workId", "")), "scenarioId": str(record.get("scenarioId", "")),
 		"matchId": str(record.get("matchId", "")), "seats": {}, "state": "playing"}
-	_lobby_begin_match(invite, record)
+	_lobby_begin_match(invite, record, str(record.get("resume", "")))
+
+
+func _lobby_sync_resume() -> void:
+	if net_guest == null or net_guest.client == null:
+		return
+	var token := str(net_guest.client.auth.get("token", ""))
+	if token == "":
+		return
+	var mid := str(net_guest.invite.get("matchId", ""))
+	var changed := false
+	for raw in lobby_matches:
+		if raw is Dictionary and str((raw as Dictionary).get("matchId", "")) == mid:
+			if str((raw as Dictionary).get("resume", "")) != token:
+				(raw as Dictionary)["resume"] = token
+				changed = true
+	if changed:
+		_lobby_write_matches()
+
+
+func _lobby_write_matches() -> void:
+	DirAccess.make_dir_recursive_absolute("user://net_lobby_client")
+	var f := FileAccess.open("user://net_lobby_client/matches.json", FileAccess.WRITE)
+	if f != null:
+		f.store_string(JSON.stringify(lobby_matches, "  "))
+		f.close()
 
 
 func _lobby_load_matches() -> void:
@@ -1467,10 +1492,13 @@ func _lobby_record_match(match_data: Dictionary, invite: String) -> void:
 	var mid := str(match_data.get("matchId", ""))
 	var seat := str(match_data.get("seat", lobby_match_seat))
 	var code := str((lobby_room_data.get("code", "")))
+	var resume := str(match_data.get("resume", ""))
+	if resume == "" and net_guest != null:
+		resume = str(net_guest.resume_token)
 	var rec := {"matchId": mid, "code": code,
 		"workId": str(match_data.get("workId", lobby_room_data.get("workId", ""))),
 		"scenarioId": str(match_data.get("scenarioId", lobby_room_data.get("scenarioId", ""))),
-		"seat": seat, "invite": invite,
+		"seat": seat, "invite": invite, "resume": resume,
 		"at": int(Time.get_unix_time_from_system())}
 	var next: Array = []
 	for raw in lobby_matches:
@@ -1478,11 +1506,7 @@ func _lobby_record_match(match_data: Dictionary, invite: String) -> void:
 			next.append(raw)
 	next.push_front(rec)
 	lobby_matches = next.slice(0, 8)
-	DirAccess.make_dir_recursive_absolute("user://net_lobby_client")
-	var f := FileAccess.open("user://net_lobby_client/matches.json", FileAccess.WRITE)
-	if f != null:
-		f.store_string(JSON.stringify(lobby_matches, "  "))
-		f.close()
+	_lobby_write_matches()
 
 
 func _render_net_wait() -> void:
@@ -1670,10 +1694,13 @@ func _lobby_poll() -> void:
 	if not lobby_server_welcomed:
 		lobby_server_welcomed = true
 		_lobby_track(lobby_client.hello(""), "hello")
-	if net_guest != null and net_guest.status == "ready" and page == "net_wait" \
-			and get_node_or_null("Main") == null:
-		_start_net_game()
-		return
+	if net_guest != null and net_guest.status == "ready":
+		# 欢迎消息里的续局凭证只在入席后产生，必须落到“最近对局”记录；
+		# 否则下一次只能拿已被消耗的一次性邀请去重连。
+		_lobby_sync_resume()
+		if page == "net_wait" and get_node_or_null("Main") == null:
+			_start_net_game()
+			return
 	var now := Time.get_ticks_msec()
 	if page == "net_wait" and not lobby_room_data.is_empty():
 		var code := str(lobby_room_data.get("code", ""))
@@ -1854,11 +1881,12 @@ func _lobby_leave_room() -> void:
 	_render()
 
 
-func _lobby_begin_match(invite_text: String, match_data: Dictionary) -> void:
+func _lobby_begin_match(invite_text: String, match_data: Dictionary,
+		resume_token: String = "") -> void:
 	if net_guest != null:
 		net_guest.stop()
 	net_host = null
-	var res: Dictionary = DirectMatchScript.join_text(invite_text)
+	var res: Dictionary = DirectMatchScript.join_text(invite_text, "", resume_token)
 	if not bool(res.get("ok", false)):
 		lobby_server_status = "裁判邀请无法加入：" + str(res.get("error", ""))
 		lobby_match_requested = false

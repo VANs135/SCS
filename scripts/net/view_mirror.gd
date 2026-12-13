@@ -16,6 +16,12 @@ static func apply(state, view: Dictionary) -> bool:
 	state.weather = str(view.get("weather", state.weather))
 	state.game_over = bool(view.get("gameOver", state.game_over))
 	state.control = (view.get("control", {}) as Dictionary).duplicate(true)
+	if view.has("ammo"):
+		state.ammo = (view.get("ammo", {}) as Dictionary).duplicate(true)
+	if view.has("barrage") and state.barrage != null:
+		state.barrage.restore(view.get("barrage", {}) as Dictionary)
+	if view.has("reinfDue"):
+		state.due_reinforcements = (view.get("reinfDue", []) as Array).duplicate(true)
 
 	var seen := {}
 	var units: Dictionary = view.get("units", {})

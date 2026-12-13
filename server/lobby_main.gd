@@ -37,21 +37,27 @@ func _launch_match(start: Dictionary) -> Dictionary:
 	var project := str(cfg.get("projectPath", ""))
 	var pid := 0
 	var invites := {}
-	if engine != "":
-		pid = Launcher.spawn(engine, project, cfg_path)
-		if pid <= 0:
-			return {"ok": false, "error": "裁判进程启动失败"}
-		# 裁判进程先把邀请文件写出来，再开放监听；这里等它落盘后随开局回包发给两席。
-		for i in 60:
-			if FileAccess.file_exists(invite_path):
-				break
-			OS.delay_msec(50)
-		var f := FileAccess.open(invite_path, FileAccess.READ)
-		if f != null:
-			var parsed = JSON.parse_string(f.get_as_text())
-			f.close()
-			if parsed is Dictionary:
-				invites = parsed
+	if engine == "":
+		return {"ok": false, "error": "未配置 enginePath，裁判进程未启动"}
+	pid = Launcher.spawn(engine, project, cfg_path)
+	if pid <= 0:
+		return {"ok": false, "error": "裁判进程启动失败"}
+	# 裁判进程先把邀请文件写出来，再开放监听；这里等它落盘后随开局回包发给两席。
+	for i in 60:
+		if FileAccess.file_exists(invite_path):
+			break
+		OS.delay_msec(50)
+	var f := FileAccess.open(invite_path, FileAccess.READ)
+	if f != null:
+		var parsed = JSON.parse_string(f.get_as_text())
+		f.close()
+		if parsed is Dictionary:
+			invites = parsed
+	if invites.is_empty() or not invites.has("a") or not invites.has("b"):
+		# 裁判已起但没交出可用的两席邀请时不能把子进程留在后台。
+		if pid > 0:
+			OS.kill(pid)
+		return {"ok": false, "error": "裁判邀请未生成或缺少席位"}
 	return {"port": port, "configPath": cfg_path, "invitePath": invite_path,
 		"pid": pid, "saveDir": Launcher.save_dir(base), "invites": invites}
 

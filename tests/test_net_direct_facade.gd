@@ -68,6 +68,7 @@ func _run() -> void:
 	check("客机就绪", ready, true)
 	check("客机席位", str(guest.client.side), "axis")
 	check("客机序号", int(guest.client.seq), 0)
+	check("欢迎下发续局凭证", guest.resume_token != "", true)
 
 	# 同一张一次性邀请再用一次：服务端拒绝，客机门面必须把错误暴露给界面。
 	var stale_join: Dictionary = DirectScript.join_text(text)

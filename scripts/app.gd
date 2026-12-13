@@ -41,6 +41,7 @@ var net_host = null
 var net_guest = null
 var net_seat := ""
 var _net_last_seq := -1
+var _net_last_error := ""
 var _net_last_decision_id := ""
 var _net_last_combat_sig := ""
 var _net_status_label: Label
@@ -8934,6 +8935,14 @@ func _net_poll() -> void:
 		return
 	if is_instance_valid(_net_status_label):
 		_net_refresh_status()
+	if c.last_error != "" and c.last_error != _net_last_error:
+		_net_last_error = c.last_error
+		# 客机的拒绝是异步回包，_net_submit() 返回时还没到；必须在这里转成
+		# 可见提示，否则服务端拒绝后界面表现为“点了没反应”。
+		if net_guest != null:
+			_toast("联机：" + c.last_error)
+	elif c.last_error == "" and _net_last_error != "":
+		_net_last_error = ""
 	if int(c.seq) < 0:
 		return
 	if int(c.seq) != _net_last_seq:

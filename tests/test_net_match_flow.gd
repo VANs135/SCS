@@ -46,6 +46,9 @@ func _run() -> void:
 	check("开局序号", s.seq, 0)
 	check("第 1 回合苏军先手", str(s.state.active_side), "soviet")
 	check("视图带初设快照字段", s.view_for("a").has("setup"), true)
+	check("视图带弹药动态", s.view_for("a").has("ammo"), true)
+	check("视图带炮击动态", s.view_for("a").has("barrage"), true)
+	check("视图带增援批次", s.view_for("a").has("reinfDue"), true)
 
 	# ---- 推进到苏军战斗阶段 -------------------------------------------------
 	var guard := 0

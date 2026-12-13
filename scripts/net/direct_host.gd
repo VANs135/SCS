@@ -100,13 +100,16 @@ func local_send(seat: String, msg) -> Dictionary:
 		return {"ok": false, "code": Proto.ERR_PAUSED}
 	var r: Dictionary = session.submit(msg)
 	if bool(r.get("ok", false)):
-		var messages: Dictionary = r.get("messages", {})
-		for target in messages.keys():
-			var t := str(target)
-			if not _send_seat(t, messages[target]) and local_boxes.has(t):
-				local_boxes[t].append(messages[target])
+		_dispatch_messages(r.get("messages", {}) as Dictionary)
 		return {"ok": true, "seq": int(r.get("seq", session.seq))}
 	return _local_reject(seat, str(r.get("code", Proto.ERR_ILLEGAL)))
+
+
+func _dispatch_messages(messages: Dictionary) -> void:
+	for target in messages.keys():
+		var t := str(target)
+		if not _send_seat(t, messages[target]) and local_boxes.has(t):
+			local_boxes[t].append(messages[target])
 
 
 func _local_reject(seat: String, code: String, detail: String = "") -> Dictionary:
@@ -174,6 +177,10 @@ func poll() -> void:
 		pending.append({"tcp": tcp, "tls": tls, "ws": null, "seat": "",
 			"authed": false, "born": Time.get_ticks_msec()})
 	for c in pending.duplicate():
+		_poll_conn(c)
+	# 完成入席的连接会从 pending 移到 peers；两处都要泵，避免已建立连接
+	# 只靠 pending 存活，连接池被累计连接耗尽。
+	for c in peers.duplicate().values():
 		_poll_conn(c)
 	_heartbeat(Time.get_ticks_msec())
 
@@ -294,10 +301,8 @@ func _on_packet(c: Dictionary, text: String) -> void:
 		return
 	var r: Dictionary = session.submit(msg)
 	if bool(r.get("ok", false)):
-		var messages: Dictionary = r.get("messages", {})
-		for seat in messages.keys():
-			_send_seat(str(seat), messages[seat])
-		if not messages.has(str(c.get("seat", ""))):
+		_dispatch_messages(r.get("messages", {}) as Dictionary)
+		if not (r.get("messages", {}) as Dictionary).has(str(c.get("seat", ""))):
 			_send_conn(c, _welcome(str(c.get("seat", ""))), false)
 		return
 	var rej = r.get("message", {})
@@ -336,6 +341,8 @@ func _hello(c: Dictionary, msg: Dictionary) -> void:
 	c["authed"] = true
 	c["last_seen"] = Time.get_ticks_msec()
 	peers[seat] = c
+	# 已认证连接不再占握手池；后续由 poll() 的 peers 循环继续泵。
+	pending.erase(c)
 	var w := _welcome(seat)
 	_send_conn(c, w)
 	c["last_seq"] = int(session.seq)
