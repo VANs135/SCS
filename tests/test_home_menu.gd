@@ -24,6 +24,16 @@ func _collect_icons(node: Node, out: Array) -> void:
 		_collect_icons(c, out)
 
 
+func _find_scroll(node: Node) -> ScrollContainer:
+	if node is ScrollContainer:
+		return node
+	for c in node.get_children():
+		var found := _find_scroll(c)
+		if found != null:
+			return found
+	return null
+
+
 func _init() -> void:
 	call_deferred("_run")
 
@@ -98,6 +108,28 @@ func _run() -> void:
 		home._resolve_player_side("it-never-snows", "soviet"), "allied")
 	check("INS maps the Axis seat to german",
 		home._resolve_player_side("it-never-snows", "axis"), "german")
+
+	# INS 有 12 本剧本，列表需要滚动。点下面一本时不能把滚动条弹回顶端。
+	await process_frame
+	await process_frame
+	var list_scroll := _find_scroll(home.page_root)
+	check("scenario picker has a scroll", list_scroll != null, true)
+	if list_scroll != null:
+		list_scroll.scroll_vertical = 140
+		await process_frame
+		check("scenario list can scroll", list_scroll.scroll_vertical, 140)
+		var list := list_scroll.get_child(0)
+		var row := list.get_child(5)
+		var click := InputEventMouseButton.new()
+		click.button_index = MOUSE_BUTTON_LEFT
+		click.pressed = true
+		row.emit_signal("gui_input", click)
+		await process_frame
+		await process_frame
+		await process_frame
+		var after := _find_scroll(home.page_root)
+		check("selecting a scenario keeps the list scroll",
+			after.scroll_vertical if after != null else -1, 140)
 	check("Rostov keeps the Axis seat",
 		home._resolve_player_side("rostov-41", "axis"), "axis")
 

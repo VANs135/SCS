@@ -31,6 +31,8 @@ var mode_name := ""
 var work_id := ""
 var scenario_id := ""
 var selected_scenario := ""   # 剧本页里高亮的那一个，开局才写进 scenario_id
+## 剧本页列表的滚动位置。点剧本会整页重绘，重绘后要回到原来的位置。
+var scenario_scroll := 0.0
 ## PVE：玩家执的一方，AI 自动执另一方。
 var player_side := "soviet"
 ## 联机大厅：当前所在房间、建房时选的席位、是否从房间进入剧本流程。
@@ -478,6 +480,7 @@ func _select_work(id: String) -> void:
 	if w.is_empty() or not (bool(w.get("playable", false)) or bool(w.get("preview", false))):
 		return
 	work_id = id
+	scenario_scroll = 0.0
 	# 剧本选择期间保留这一张贴图，开局时可复用已解码的资源。
 	_selected_map = ResourceLoader.get_cached_ref(w["map_image"]) as Texture2D
 	var scens: Array = w.get("scenarios", [])
@@ -519,7 +522,8 @@ func _render_scenarios() -> void:
 		list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		scroll.add_child(list)
 		for s in scens:
-			_scenario_row(list, s)
+			_scenario_row(list, s, scroll)
+		_restore_scenario_scroll(scroll)
 
 	var pick := _scenario_by_id(scens, selected_scenario)
 	_scenario_brief(Vector2(340, 66), Vector2(500, 250), pick)
@@ -602,7 +606,7 @@ func _scenario_by_id(scens: Array, sid: String) -> Dictionary:
 	return {}
 
 
-func _scenario_row(parent: Control, s: Dictionary) -> void:
+func _scenario_row(parent: Control, s: Dictionary, scroll: ScrollContainer) -> void:
 	var sid := str(s.get("id", ""))
 	var on: bool = sid == selected_scenario
 	var card := Panel.new()
@@ -635,8 +639,21 @@ func _scenario_row(parent: Control, s: Dictionary) -> void:
 	turns.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_add(card, turns, Vector2(160, 38), Vector2(70, 14))
 	_hit(card, func():
+		# 点击后整页重绘；先记下当前滚动位置，重绘后再恢复，避免列表跳回顶端。
+		scenario_scroll = float(scroll.scroll_vertical)
 		selected_scenario = sid
 		_render())
+
+
+func _restore_scenario_scroll(scroll: ScrollContainer) -> void:
+	if scenario_scroll <= 0.0:
+		return
+	var target := int(scenario_scroll)
+	# 新列表刚挂上树时内容高度还没算完，直接写会被夹回 0；等布局落定再恢复。
+	await get_tree().process_frame
+	await get_tree().process_frame
+	if is_instance_valid(scroll):
+		scroll.scroll_vertical = target
 
 
 func _side_name(side: String) -> String:
