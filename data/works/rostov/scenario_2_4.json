@@ -9,7 +9,7 @@
  "firstTurn": 11,
  "lastTurn": 14,
  "weather": "freeze",
-   "weatherAutomatic": true,
+ "weatherAutomatic": true,
  "initiative": "soviet",
  "airStrikes": {
   "soviet": 1,
@@ -1158,7 +1158,8 @@
      "47.09"
     ],
     "vp": 15,
-    "enterVp": 5
+    "enterVp": 5,
+    "initialOwner": "axis"
    },
    {
     "name": "Bataysk",
@@ -1167,7 +1168,8 @@
      "47.07"
     ],
     "vp": 5,
-    "enterVp": 2
+    "enterVp": 2,
+    "initialOwner": "soviet"
    },
    {
     "name": "Novocherkassk",
@@ -1175,7 +1177,8 @@
      "54.13"
     ],
     "vp": 5,
-    "enterVp": 2
+    "enterVp": 2,
+    "initialOwner": "axis"
    },
    {
     "name": "Taganrog",
@@ -1185,7 +1188,8 @@
      "30.08"
     ],
     "vp": 3,
-    "enterVp": 0
+    "enterVp": 0,
+    "initialOwner": "axis"
    },
    {
     "name": "Stalino",
@@ -1194,7 +1198,8 @@
      "7.30"
     ],
     "vp": 3,
-    "enterVp": 0
+    "enterVp": 0,
+    "initialOwner": "axis"
    },
    {
     "name": "Malochistyakovo",
@@ -1202,7 +1207,8 @@
      "24.29"
     ],
     "vp": 2,
-    "enterVp": 0
+    "enterVp": 0,
+    "initialOwner": "axis"
    },
    {
     "name": "Kuybyschevo",
@@ -1210,7 +1216,8 @@
      "29.24"
     ],
     "vp": 2,
-    "enterVp": 0
+    "enterVp": 0,
+    "initialOwner": "axis"
    },
    {
     "name": "Uspenskaya",
@@ -1218,7 +1225,8 @@
      "25.22"
     ],
     "vp": 2,
-    "enterVp": 0
+    "enterVp": 0,
+    "initialOwner": "axis"
    },
    {
     "name": "Bolshekrepinskaya",
@@ -1226,7 +1234,8 @@
      "39.18"
     ],
     "vp": 2,
-    "enterVp": 0
+    "enterVp": 0,
+    "initialOwner": "axis"
    },
    {
     "name": "Krasny Luch",
@@ -1234,7 +1243,8 @@
      "30.32"
     ],
     "vp": 2,
-    "enterVp": 0
+    "enterVp": 0,
+    "initialOwner": "soviet"
    },
    {
     "name": "Shakhty",
@@ -1243,7 +1253,8 @@
      "57.21"
     ],
     "vp": 5,
-    "enterVp": 2
+    "enterVp": 2,
+    "initialOwner": "axis"
    },
    {
     "name": "Novoshakhtinsk",
@@ -1251,7 +1262,8 @@
      "51.23"
     ],
     "vp": 2,
-    "enterVp": 0
+    "enterVp": 0,
+    "initialOwner": "axis"
    },
    {
     "name": "Sverdlovsk",
@@ -1259,7 +1271,8 @@
      "44.31"
     ],
     "vp": 2,
-    "enterVp": 0
+    "enterVp": 0,
+    "initialOwner": "axis"
    },
    {
     "name": "进入罗斯托夫",

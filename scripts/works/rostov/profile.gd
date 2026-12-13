@@ -42,6 +42,15 @@ func side_color(side: String) -> Color:
 	return super.side_color(side)
 
 
+## 盘面胜利点用红/蓝识别：苏军红、德军蓝；不走单位条的低对比身份色。
+func vp_color(side: String) -> Color:
+	if side == "soviet":
+		return Color(0.78, 0.16, 0.16)
+	if side == "axis":
+		return Color(0.12, 0.36, 0.78)
+	return super.vp_color(side)
+
+
 func side_ids() -> Array:
 	return ["axis", "soviet"]
 

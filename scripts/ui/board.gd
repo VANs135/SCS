@@ -688,6 +688,12 @@ func _side_color(side: String) -> Color:
 	return Color(0.55, 0.55, 0.55)
 
 
+func _vp_color(side: String) -> Color:
+	if state != null and state.profile != null and state.profile.has_method("vp_color"):
+		return state.profile.vp_color(side)
+	return _side_color(side)
+
+
 func _unit_texture(uid: String) -> Texture2D:
 	var tex: Texture2D = counter_textures.get(uid, null)
 	var img := str(state.unit_def(uid).get("image", "")).get_file().get_basename()
@@ -950,7 +956,7 @@ func _draw() -> void:
 			var vp_side: String = str(state.control_of(hx))
 			if vp_side == "":
 				vp_side = "german"
-			var vc := _side_color(vp_side)
+			var vc := _vp_color(vp_side)
 			var r2 := r
 			draw_circle(c2, maxf(3.0, r2 * 0.16), Color(vc.r, vc.g, vc.b, 0.88))
 			draw_polyline(HexGrid.hex_polyline(c2, maxf(3.0, r2 * 0.16)),

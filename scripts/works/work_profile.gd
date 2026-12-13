@@ -730,6 +730,11 @@ func side_color(_side: String) -> Color:
 	return Color(0.55, 0.55, 0.55)
 
 
+## 盘面胜利点圆点的颜色。默认跟侧别身份色；作品可单独指定敌我识别色。
+func vp_color(side: String) -> Color:
+	return side_color(side)
+
+
 ## 1.12a(d)：道路行军起点距敌几格以内不合格。通规集没有道路行军，
 ## 基类 -1 = 本作没有这道门槛。
 func road_march_enemy_distance() -> int:

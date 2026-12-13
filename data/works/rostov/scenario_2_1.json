@@ -1319,7 +1319,8 @@
      "47.09"
     ],
     "vp": 15,
-    "enterVp": 5
+    "enterVp": 5,
+    "initialOwner": "soviet"
    },
    {
     "name": "Bataysk",
@@ -1328,7 +1329,8 @@
      "47.07"
     ],
     "vp": 5,
-    "enterVp": 2
+    "enterVp": 2,
+    "initialOwner": "soviet"
    },
    {
     "name": "Novocherkassk",
@@ -1336,7 +1338,8 @@
      "54.13"
     ],
     "vp": 5,
-    "enterVp": 2
+    "enterVp": 2,
+    "initialOwner": "soviet"
    },
    {
     "name": "Taganrog",
@@ -1346,7 +1349,8 @@
      "30.08"
     ],
     "vp": 3,
-    "enterVp": 0
+    "enterVp": 0,
+    "initialOwner": "soviet"
    },
    {
     "name": "Stalino",
@@ -1355,7 +1359,8 @@
      "7.30"
     ],
     "vp": 3,
-    "enterVp": 0
+    "enterVp": 0,
+    "initialOwner": "soviet"
    },
    {
     "name": "Malochistyakovo",
@@ -1363,7 +1368,8 @@
      "24.29"
     ],
     "vp": 2,
-    "enterVp": 0
+    "enterVp": 0,
+    "initialOwner": "soviet"
    },
    {
     "name": "Kuybyschevo",
@@ -1371,7 +1377,8 @@
      "29.24"
     ],
     "vp": 2,
-    "enterVp": 0
+    "enterVp": 0,
+    "initialOwner": "soviet"
    },
    {
     "name": "Uspenskaya",
@@ -1379,7 +1386,8 @@
      "25.22"
     ],
     "vp": 2,
-    "enterVp": 0
+    "enterVp": 0,
+    "initialOwner": "soviet"
    },
    {
     "name": "Bolshekrepinskaya",
@@ -1387,7 +1395,8 @@
      "39.18"
     ],
     "vp": 2,
-    "enterVp": 0
+    "enterVp": 0,
+    "initialOwner": "soviet"
    },
    {
     "name": "Krasny Luch",
@@ -1395,7 +1404,8 @@
      "30.32"
     ],
     "vp": 2,
-    "enterVp": 0
+    "enterVp": 0,
+    "initialOwner": "soviet"
    },
    {
     "name": "Shakhty",
@@ -1404,7 +1414,8 @@
      "57.21"
     ],
     "vp": 5,
-    "enterVp": 2
+    "enterVp": 2,
+    "initialOwner": "soviet"
    },
    {
     "name": "Novoshakhtinsk",
@@ -1412,7 +1423,8 @@
      "51.23"
     ],
     "vp": 2,
-    "enterVp": 0
+    "enterVp": 0,
+    "initialOwner": "soviet"
    },
    {
     "name": "Sverdlovsk",
@@ -1420,7 +1432,8 @@
      "44.31"
     ],
     "vp": 2,
-    "enterVp": 0
+    "enterVp": 0,
+    "initialOwner": "soviet"
    },
    {
     "name": "进入罗斯托夫",

@@ -774,6 +774,17 @@ func _reset_to_scenario() -> void:
 		control[hx] = side
 		_entered_for(side)[hx] = true
 
+	# 剧本可以给地点级开局归属：多格胜利点必须整组同属一方，不能只靠
+	# 初设单位占住的个别格，否则盘面会出现半红半蓝的中立点。
+	for loc in scenario.get("victory", {}).get("locations", []):
+		var owner := str(loc.get("initialOwner", ""))
+		if owner == "" or not sides.has(owner):
+			continue
+		for hx_raw in loc.get("hexes", []):
+			var hx := str(hx_raw)
+			if hexes.has(hx):
+				control[hx] = owner
+
 	if missing_hex > 0:
 		_log("初设 %d 个单位的格号不在图内，未摆放。" % missing_hex)
 	_prepare_setup()

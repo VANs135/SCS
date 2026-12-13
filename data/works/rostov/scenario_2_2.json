@@ -812,7 +812,8 @@
      "30.08"
     ],
     "vp": 1,
-    "enterVp": 0
+    "enterVp": 0,
+    "initialOwner": "soviet"
    },
    {
     "name": "Krym",
@@ -820,7 +821,8 @@
      "42.10"
     ],
     "vp": 1,
-    "enterVp": 0
+    "enterVp": 0,
+    "initialOwner": "soviet"
    },
    {
     "name": "Novocherkassk",
@@ -828,7 +830,8 @@
      "54.13"
     ],
     "vp": 1,
-    "enterVp": 0
+    "enterVp": 0,
+    "initialOwner": "soviet"
    },
    {
     "name": "Kuybyschevo",
@@ -836,7 +839,8 @@
      "29.24"
     ],
     "vp": 1,
-    "enterVp": 0
+    "enterVp": 0,
+    "initialOwner": "soviet"
    },
    {
     "name": "Malochistyakovo",
@@ -844,7 +848,8 @@
      "24.29"
     ],
     "vp": 1,
-    "enterVp": 0
+    "enterVp": 0,
+    "initialOwner": "soviet"
    },
    {
     "name": "Stalino",
@@ -853,7 +858,8 @@
      "7.30"
     ],
     "vp": 1,
-    "enterVp": 0
+    "enterVp": 0,
+    "initialOwner": "soviet"
    },
    {
     "name": "进入罗斯托夫",
