@@ -48,6 +48,7 @@
 | 裁判租约巡检 | `LobbyService.refresh_leases()` 按 `matchPid` 检查裁判；退出即回等待室，保留席位和准备状态，`LobbyNet` 每 2 秒巡检 | `test_net_lobby_service.gd` 61 PASS |
 | 大厅重启旧局兜底 | `import_state()` 对没有 `matchPid` 的 `playing` 房回等待室并给 `matchError`，避免 `start_match()` 走 duplicate 分支后永久卡住 | 同上 |
 | 罗斯托夫 2.2 全四回合 | 逐半回合结束、自动完成增援窗，推进到 `lastTurn` 终局并恢复终局存档 | `test_net_full_scenario.gd` 111 PASS |
+| 多房隔离 | 同一大厅进程两间房同时准备/开局，房号、端口、matchId、席位邀请逐房隔离 | `test_net_lobby_multi.gd` 14 PASS |
 
 ### 大厅启动
 
@@ -90,6 +91,7 @@ test_net_lobby_match     13 PASS（大厅回调真实裁判、双端进盘面）
 test_net_board           19 PASS（盘面命令、战斗待选与答复）
 test_net_board_move       9 PASS（盘面移动与客机镜像）
 test_net_full_scenario  111 PASS（罗斯托夫 2.2 全四回合、增援窗、终局存档）
+test_net_lobby_multi     14 PASS（同厅两房开局与邀请隔离）
 test_home_menu           88 PASS（本地大厅与单人流程未回归）
 ```
 
@@ -110,7 +112,7 @@ test_home_menu           88 PASS（本地大厅与单人流程未回归）
 3. **M3 多服务器档案与延迟显示**：当前只连一组 host/port/cert，未存多档案、未显示 RTT/连接状态质量；等待室房主改剧本/换边也未做。
 4. **大厅重启后的旧局邀请**：`matchInvites` 不落盘（避免明文凭证），大厅进程重启后旧局无法自动给各席重发邀请；需要裁判侧租约/重发接口或加密托管。
 5. **裁判进程租约/崩溃恢复**：基础巡检已做（`matchPid` 失效即回等待室并保留席位），尚未做自动重启裁判、跨大厅重启接管旧进程和存档索引租约。
-6. **弱网与并发**：两盘交替、150ms 往返、短断线、重复提交尚未压测；单局阶段检查点仍只在开局写 seq0。
+6. **弱网与并发**：同厅两房同时开局的隔离已由 `test_net_lobby_multi.gd` 覆盖；150ms 往返、短断线、重复提交尚未压测；单局阶段检查点仍只在开局写 seq0。
 7. **空袭协议入口**：`resolve_air_strike` 仍未进命令白名单。
 
 ## 提交边界
