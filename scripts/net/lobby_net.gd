@@ -1,0 +1,246 @@
+extends RefCounted
+
+## M3 大厅网络入口：TLS + WebSocket，把请求转给 NetLobbyService。
+##
+## 与 DirectHost 用同一套证书与 WS 口径；大厅不持有棋局，只认房间与席位凭证。
+## 所有请求都带 reqId；响应同 reqId 原样返回，客户端可按请求配对。
+
+const ServiceScript = preload("res://scripts/net/lobby_service.gd")
+const Proto = preload("res://scripts/net/protocol.gd")
+
+const CERT_DIR := "user://net_lobby"
+const KEY_PATH := "user://net_lobby/lobby_key.pem"
+const CERT_PATH := "user://net_lobby/lobby_cert.pem"
+const COMMON_NAME := "SCS Lobby"
+const MAX_FRAME := 65536
+
+var service = null
+var server: TCPServer = null
+var port := 0
+var key: CryptoKey = null
+var cert: X509Certificate = null
+var cert_pem := ""
+var pending: Array = []
+var peers: Array = []
+var last_error := ""
+var stopped := false
+var started_at := 0
+var starter: Callable = Callable()   # 开局后由大厅主进程拉起裁判；参数为 start 结果
+
+
+func start(service_ref = null, listen_port: int = 7788) -> Dictionary:
+	service = service_ref if service_ref != null else ServiceScript.new()
+	if not _load_or_make_cert():
+		return {"ok": false, "error": last_error}
+	server = TCPServer.new()
+	var err := server.listen(listen_port, "0.0.0.0")
+	if err != OK:
+		last_error = "大厅端口 %d 无法监听（%s）" % [listen_port, error_string(err)]
+		server = null
+		return {"ok": false, "error": last_error, "code": "PORT_BUSY"}
+	port = server.get_local_port()
+	stopped = false
+	started_at = Time.get_ticks_msec()
+	return {"ok": true, "port": port, "certPem": cert_pem, "commonName": COMMON_NAME}
+
+
+func stop() -> void:
+	stopped = true
+	for c in peers + pending:
+		_close_conn(c)
+	peers.clear()
+	pending.clear()
+	if server != null:
+		server.stop()
+		server = null
+
+
+func poll() -> void:
+	if stopped or server == null:
+		return
+	while server.is_connection_available():
+		var tcp: StreamPeerTCP = server.take_connection()
+		if tcp == null:
+			continue
+		var tls := StreamPeerTLS.new()
+		if tls.accept_stream(tcp, TLSOptions.server(key, cert)) != OK:
+			tcp.disconnect_from_host()
+			continue
+		var c := {"tcp": tcp, "tls": tls, "ws": null, "born": Time.get_ticks_msec()}
+		pending.append(c)
+	for c in pending.duplicate():
+		_poll_conn(c)
+	for c in peers.duplicate():
+		_poll_conn(c)
+	var now := Time.get_ticks_msec()
+	for c in peers.duplicate():
+		if now - int(c.get("last_seen", now)) > 30000:
+			_drop(c)
+
+
+func _poll_conn(c: Dictionary) -> void:
+	var now := Time.get_ticks_msec()
+	if not c.has("established") and now - int(c.get("born", now)) > 10000:
+		_drop(c)
+		return
+	var tls: StreamPeerTLS = c.get("tls")
+	var status := tls.get_status()
+	if status == StreamPeerTLS.STATUS_DISCONNECTED or status == StreamPeerTLS.STATUS_ERROR \
+			or status == StreamPeerTLS.STATUS_ERROR_HOSTNAME_MISMATCH:
+		_drop(c)
+		return
+	if status == StreamPeerTLS.STATUS_HANDSHAKING:
+		tls.poll()
+		status = tls.get_status()
+	if status != StreamPeerTLS.STATUS_CONNECTED:
+		return
+	var ws: WebSocketPeer = c.get("ws")
+	if ws == null:
+		ws = WebSocketPeer.new()
+		ws.set_inbound_buffer_size(1 << 20)
+		ws.set_outbound_buffer_size(1 << 20)
+		if ws.accept_stream(tls) != OK:
+			_drop(c)
+			return
+		c["ws"] = ws
+		c["last_seen"] = Time.get_ticks_msec()
+		c["established"] = true
+		peers.append(c)
+		pending.erase(c)
+	ws.poll()
+	var state := ws.get_ready_state()
+	if state == WebSocketPeer.STATE_CLOSED:
+		_drop(c)
+		return
+	if state != WebSocketPeer.STATE_OPEN:
+		return
+	while ws.get_available_packet_count() > 0:
+		_on_packet(c, ws.get_packet().get_string_from_utf8())
+
+
+func _on_packet(c: Dictionary, text: String) -> void:
+	c["last_seen"] = Time.get_ticks_msec()
+	if text.length() > MAX_FRAME:
+		_send(c, {"protocol": Proto.VERSION, "type": "lobby_result", "ok": false,
+			"code": Proto.ERR_BAD_ENVELOPE, "error": "消息过长"})
+		return
+	var parsed = JSON.parse_string(text)
+	if not parsed is Dictionary:
+		_send(c, {"protocol": Proto.VERSION, "type": "lobby_result", "ok": false,
+			"code": Proto.ERR_BAD_ENVELOPE, "error": "消息不是对象"})
+		return
+	var req: Dictionary = parsed
+	var type := str(req.get("type", ""))
+	var req_id := str(req.get("reqId", ""))
+	if type == "lobby_ping":
+		_send(c, {"protocol": Proto.VERSION, "type": "lobby_pong", "reqId": req_id,
+			"t": int(Time.get_ticks_msec())})
+		return
+	var r: Dictionary = _dispatch(type, req)
+	r["protocol"] = Proto.VERSION
+	r["type"] = "lobby_result"
+	r["reqId"] = req_id
+	_send(c, r)
+
+
+func _dispatch(type: String, req: Dictionary) -> Dictionary:
+	if service == null:
+		return {"ok": false, "code": "NO_SERVICE", "error": "大厅还没启动"}
+	match type:
+		"lobby_hello":
+			return {"ok": true, "name": "SCS Lobby", "protocol": Proto.VERSION,
+				"rooms": service.list_rooms(str(req.get("workFilter", "")))}
+		"lobby_list":
+			return {"ok": true, "rooms": service.list_rooms(str(req.get("workFilter", "")))}
+		"lobby_room":
+			var by_code: Dictionary = service.get_by_code(str(req.get("code", "")))
+			if by_code.is_empty():
+				return {"ok": false, "code": "NO_ROOM", "error": "房号不存在"}
+			return {"ok": true, "room": by_code}
+		"lobby_create":
+			return service.create_room(str(req.get("player", "")),
+				str(req.get("workId", "")), str(req.get("scenarioId", "")),
+				str(req.get("contentDigest", "")), str(req.get("side", "")),
+				str(req.get("name", "")), bool(req.get("public", false)),
+				int(req.get("seed", 0)))
+		"lobby_join":
+			return service.join_room(str(req.get("code", "")), str(req.get("player", "")),
+				str(req.get("inviteToken", "")), str(req.get("contentDigest", "")))
+		"lobby_ready":
+			return service.set_ready(str(req.get("token", "")),
+				bool(req.get("ready", false)), int(req.get("rev", -1)))
+		"lobby_match":
+			return service.match_for_seat(str(req.get("token", "")))
+		"lobby_start":
+			var started: Dictionary = service.start_match(str(req.get("token", "")))
+			# 重复开局只返回同一编号；已经开始的那一席不能再拉起第二个裁判进程。
+			if bool(started.get("ok", false)) and not bool(started.get("duplicate", false)) \
+					and starter.is_valid():
+				var extra = starter.call(started)
+				if extra is Dictionary:
+					(started as Dictionary).merge(extra, true)
+					var invites = extra.get("invites", {})
+					if invites is Dictionary and not (invites as Dictionary).is_empty():
+						service.attach_match(str(req.get("token", "")),
+							str(started.get("matchId", "")), invites,
+							int(extra.get("port", 0)))
+			return started
+		"lobby_leave":
+			return service.leave_room(str(req.get("token", "")))
+		"lobby_online":
+			return service.set_online(str(req.get("token", "")), bool(req.get("online", true)))
+		"lobby_invite":
+			return service.invite_for_host(str(req.get("token", "")))
+	return {"ok": false, "code": Proto.ERR_UNKNOWN_TYPE, "error": "大厅不认识这个消息"}
+
+
+func _send(c: Dictionary, msg: Dictionary) -> void:
+	var ws: WebSocketPeer = c.get("ws")
+	if ws == null or ws.get_ready_state() != WebSocketPeer.STATE_OPEN:
+		return
+	ws.send_text(JSON.stringify(msg))
+
+
+func _drop(c: Dictionary) -> void:
+	var ws: WebSocketPeer = c.get("ws")
+	if ws != null and ws.get_ready_state() != WebSocketPeer.STATE_CLOSED:
+		ws.close(1000, "bye")
+	var tls: StreamPeerTLS = c.get("tls")
+	if tls != null and tls.get_status() != StreamPeerTLS.STATUS_DISCONNECTED:
+		tls.disconnect_from_stream()
+	peers.erase(c)
+	pending.erase(c)
+
+
+func _close_conn(c: Dictionary) -> void:
+	var ws: WebSocketPeer = c.get("ws")
+	if ws != null:
+		ws.close(1000, "bye")
+	var tls: StreamPeerTLS = c.get("tls")
+	if tls != null and tls.get_status() != StreamPeerTLS.STATUS_DISCONNECTED:
+		tls.disconnect_from_stream()
+
+
+func _load_or_make_cert() -> bool:
+	DirAccess.make_dir_recursive_absolute(CERT_DIR)
+	cert = X509Certificate.new()
+	key = CryptoKey.new()
+	if FileAccess.file_exists(KEY_PATH) and FileAccess.file_exists(CERT_PATH):
+		if key.load(KEY_PATH) == OK and cert.load(CERT_PATH) == OK:
+			cert_pem = cert.save_to_string()
+			return true
+	var crypto := Crypto.new()
+	key = crypto.generate_rsa(2048)
+	if key == null:
+		last_error = "无法生成大厅证书私钥"
+		return false
+	cert = crypto.generate_self_signed_certificate(
+		key, "CN=%s,O=SCS" % COMMON_NAME, "20260101000000", "20360101000000")
+	if cert == null:
+		last_error = "无法生成大厅自签证书"
+		return false
+	if key.save(KEY_PATH) != OK or cert.save(CERT_PATH) != OK:
+		last_error = "大厅证书无法写入"
+		return false
+	cert_pem = cert.save_to_string()
+	return cert_pem != ""

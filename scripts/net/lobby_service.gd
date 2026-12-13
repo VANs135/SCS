@@ -1,0 +1,448 @@
+class_name NetLobbyService
+extends RefCounted
+
+## M3 大厅的房间账本：只管房间、席位、准备与开局编号，不碰棋局规则。
+##
+## 口径按《SCS联机方案》6.1 与 2.2：
+##   - roomId 长期唯一；roomCode 只给玩家找房，六位、保留前导零；
+##   - 公开房才进列表；私房凭邀请，列表里不出现房名/房号；
+##   - 空席只接受第一个申请人，后到者明确拒绝；
+##   - 配置或席位变化 roomRev +1，双方准备清空；同版同 rev 双准备才开局；
+##   - 开局只分配一次 matchId，重复点击返回同一次结果。
+##
+## 时间只用于房间过期与在线标记，不推进回合。
+
+const Proto = preload("res://scripts/net/protocol.gd")
+
+const ST_WAITING := "waiting"
+const ST_PLAYING := "playing"
+const ST_CLOSED := "closed"
+
+var rooms := {}            # roomId -> Dictionary
+var by_code := {}          # code -> roomId
+var seq := 0
+var now_fn: Callable = Callable()
+
+
+func _init() -> void:
+	now_fn = func(): return int(Time.get_unix_time_from_system())
+
+
+func _now() -> int:
+	return int(now_fn.call()) if now_fn.is_valid() else int(Time.get_unix_time_from_system())
+
+
+## 建房。侧别由房主先选；对手执另一方。公开房 default false（仅邀请）。
+func create_room(player: String, work_id: String, scenario_id: String,
+		content_digest: String, side: String, room_name: String,
+		public_room: bool = false, seed_value: int = 0) -> Dictionary:
+	if player.strip_edges() == "":
+		return _fail("BAD_PLAYER", "玩家标识为空")
+	if work_id == "" or scenario_id == "":
+		return _fail("BAD_WORK", "作品或剧本为空")
+	if side != "axis" and side != "soviet" and side != "allied" and side != "german":
+		return _fail("BAD_SIDE", "阵营不合法")
+	seq += 1
+	var room_id := "r_%d_%d" % [_now(), seq]
+	var code := _new_code()
+	var room := {
+		"roomId": room_id,
+		"code": code,
+		"name": room_name if room_name.strip_edges() != "" else "好友对局",
+		"public": bool(public_room),
+		"workId": work_id,
+		"scenarioId": scenario_id,
+		"contentDigest": content_digest,
+		"seed": int(seed_value),
+		"hostSeat": "a",
+		"hostSide": side,
+		"guestSide": _other_side(side),
+		"rev": 1,
+		"state": ST_WAITING,
+		"matchId": "",
+		"matchPort": 0,
+		"matchInvites": {},
+		"createdAt": _now(),
+		"updatedAt": _now(),
+		"seats": {
+			"a": _make_seat(player, side, true, content_digest),
+			"b": {},
+		},
+	}
+	rooms[room_id] = room
+	by_code[code] = room_id
+	return {"ok": true, "room": _public_room(room), "seat": "a",
+		"token": str(room.seats["a"].token), "resumeToken": str(room.seats["a"].resumeToken)}
+
+
+## 凭房号入席。私房必须带一次性邀请凭证；空席只给第一个申请人。
+func join_room(code: String, player: String, invite_token: String = "",
+		content_digest: String = "") -> Dictionary:
+	var room_id := str(by_code.get(code, ""))
+	if room_id == "":
+		return _fail("NO_ROOM", "房号不存在")
+	var room: Dictionary = rooms[room_id]
+	if str(room.state) != ST_WAITING:
+		return _fail("ROOM_CLOSED", "房间已经开局或关闭")
+	if not bool(room.public):
+		var host_seat: Dictionary = room.seats["a"]
+		if invite_token == "" or not _matches_secret(invite_token, host_seat, "inviteToken"):
+			return _fail("NEED_INVITE", "这是仅邀请房，需要房主的一次性邀请")
+	if content_digest != "" and str(room.contentDigest) != "" \
+			and str(room.contentDigest) != content_digest:
+		return _fail(Proto.ERR_PACK_MISMATCH, "作品内容版本与房间不同")
+	var empty := ""
+	for seat in ["a", "b"]:
+		if (room.seats[seat] as Dictionary).is_empty():
+			empty = seat
+			break
+	if empty == "":
+		return _fail("ROOM_FULL", "两席已满，后来者不能顶替")
+	room.seats[empty] = _make_seat(player, str(room.guestSide if empty == "b" else room.hostSide),
+		false, str(room.contentDigest))
+	if not bool(room.public):
+		# 私房邀请是一次性的：入席成功就吊销，避免第三人拿旧邀请再试。
+		var host_seat: Dictionary = room.seats["a"]
+		host_seat["inviteToken"] = ""
+		host_seat["inviteTokenHash"] = ""
+	room.rev = int(room.rev) + 1
+	_reset_ready(room)
+	var joined: Dictionary = room.seats[empty]
+	return {"ok": true, "room": _public_room(room), "seat": str(empty),
+		"token": str(joined.token), "resumeToken": str(joined.resumeToken)}
+
+
+func set_ready(seat_token: String, ready: bool, room_rev: int) -> Dictionary:
+	var found := _find_by_token(seat_token)
+	if found.is_empty():
+		return _fail("NOT_JOINED", "席位凭证无效")
+	var room: Dictionary = rooms[str(found.roomId)]
+	var seat := str(found.seat)
+	if str(room.state) != ST_WAITING:
+		return _fail("ROOM_CLOSED", "房间已经开局或关闭")
+	if room_rev != int(room.rev):
+		return _fail("REV_MISMATCH", "房间配置已变化，请刷新后重新准备")
+	room.seats[seat]["ready"] = bool(ready)
+	room.updatedAt = _now()
+	return {"ok": true, "room": _public_room(room), "seat": seat}
+
+
+## 房主开局。双方都填席、同 rev、同内容摘要且都准备才通过；重复请求同 matchId。
+func start_match(seat_token: String) -> Dictionary:
+	var found := _find_by_token(seat_token)
+	if found.is_empty():
+		return _fail("NOT_JOINED", "席位凭证无效")
+	var room_id := str(found.roomId)
+	var room: Dictionary = rooms[room_id]
+	if str(room.state) == ST_PLAYING:
+		return {"ok": true, "matchId": str(room.matchId), "room": _public_room(room),
+			"duplicate": true, "workId": str(room.workId),
+			"scenarioId": str(room.scenarioId), "seed": int(room.get("seed", 0)),
+			"seats": {"a": str((room.seats["a"] as Dictionary).get("side", "")),
+				"b": str((room.seats["b"] as Dictionary).get("side", ""))}}
+	if str(room.state) != ST_WAITING:
+		return _fail("ROOM_CLOSED", "房间已关闭")
+	if str(found.seat) != "a":
+		return _fail("NOT_HOST", "只有房主能开局")
+	if (room.seats["b"] as Dictionary).is_empty():
+		return _fail("SEAT_EMPTY", "对手席还空着")
+	if not bool(room.seats["a"].get("ready", false)) \
+			or not bool(room.seats["b"].get("ready", false)):
+		return _fail("NOT_READY", "双方都准备后才能开局")
+	if not bool(room.seats["a"].get("online", true)) \
+			or not bool(room.seats["b"].get("online", true)):
+		return _fail("OFFLINE", "有一席不在线")
+	if str(room.seats["a"].get("contentDigest", "")) != str(room.seats["b"].get("contentDigest", "")):
+		return _fail(Proto.ERR_PACK_MISMATCH, "双方作品内容版本不同")
+	seq += 1
+	room.matchId = "m_%d_%d" % [_now(), seq]
+	room.state = ST_PLAYING
+	room.updatedAt = _now()
+	return {"ok": true, "matchId": str(room.matchId), "room": _public_room(room),
+		"duplicate": false, "workId": str(room.workId), "scenarioId": str(room.scenarioId),
+		"seed": int(room.get("seed", 0)),
+		"seats": {"a": str(room.seats["a"].side), "b": str(room.seats["b"].side)}}
+
+
+## 大厅拉起裁判后，把该局每个席位自己的直连邀请挂到房间上。
+## 只有房主能挂；邀请原文只随本席 lobby_match 返回，不进入公开房间字段与落盘账本。
+func attach_match(seat_token: String, match_id: String, invites: Dictionary, port: int = 0) -> Dictionary:
+	var found := _find_by_token(seat_token)
+	if found.is_empty():
+		return _fail("NOT_JOINED", "席位凭证无效")
+	if str(found.seat) != "a":
+		return _fail("NOT_HOST", "只有房主能登记裁判邀请")
+	var room: Dictionary = rooms[str(found.roomId)]
+	if str(room.state) != ST_PLAYING or str(room.matchId) != match_id:
+		return _fail("NOT_PLAYING", "房间还没有这一局")
+	var clean := {}
+	for seat in ["a", "b"]:
+		var text := str(invites.get(seat, ""))
+		if text != "":
+			clean[seat] = text
+	if clean.is_empty():
+		return _fail("NO_INVITE", "裁判没有生成邀请")
+	room["matchInvites"] = clean
+	room["matchPort"] = int(port)
+	room.updatedAt = _now()
+	return {"ok": true}
+
+
+## 玩家凭本席凭证取自己的邀请。对手的邀请与房主凭证不会下发。
+func match_for_seat(seat_token: String) -> Dictionary:
+	var found := _find_by_token(seat_token)
+	if found.is_empty():
+		return _fail("NOT_JOINED", "席位凭证无效")
+	var room: Dictionary = rooms[str(found.roomId)]
+	if str(room.state) != ST_PLAYING:
+		return _fail("NOT_PLAYING", "房间还没有开局")
+	var seat := str(found.seat)
+	var invite := str((room.get("matchInvites", {}) as Dictionary).get(seat, ""))
+	if invite == "":
+		return _fail("NO_INVITE", "裁判邀请还没生成，请稍后重试")
+	return {"ok": true, "matchId": str(room.matchId),
+		"workId": str(room.workId), "scenarioId": str(room.scenarioId),
+		"seed": int(room.get("seed", 0)), "seat": seat,
+		"side": str((room.seats[seat] as Dictionary).get("side", "")),
+		"port": int(room.get("matchPort", 0)), "invite": invite,
+		"room": _public_room(room)}
+
+
+func set_online(seat_token: String, online: bool) -> Dictionary:
+	var found := _find_by_token(seat_token)
+	if found.is_empty():
+		return _fail("NOT_JOINED", "席位凭证无效")
+	var room: Dictionary = rooms[str(found.roomId)]
+	room.seats[str(found.seat)]["online"] = bool(online)
+	room.updatedAt = _now()
+	return {"ok": true}
+
+
+## 房主离开且未开局时关闭房间；已开局保留给续局，不在这里销毁。
+func leave_room(seat_token: String) -> Dictionary:
+	var found := _find_by_token(seat_token)
+	if found.is_empty():
+		return _fail("NOT_JOINED", "席位凭证无效")
+	var room: Dictionary = rooms[str(found.roomId)]
+	var seat := str(found.seat)
+	if str(room.state) == ST_PLAYING:
+		room.seats[seat]["online"] = false
+		return {"ok": true, "kept": true}
+	room.seats[seat] = {}
+	room.rev = int(room.rev) + 1
+	_reset_ready(room)
+	if (room.seats["a"] as Dictionary).is_empty():
+		room.state = ST_CLOSED
+		by_code.erase(str(room.code))
+	return {"ok": true, "kept": false}
+
+
+## 公开房列表；私房整条不出现，连房名和房号都不给。
+func list_rooms(work_filter: String = "") -> Array:
+	var out: Array = []
+	for room in rooms.values():
+		var r: Dictionary = room
+		if not bool(r.public) or str(r.state) == ST_CLOSED:
+			continue
+		if work_filter != "" and str(r.workId) != work_filter:
+			continue
+		out.append(_public_listing(r))
+	out.sort_custom(func(a, b): return str(a.code) < str(b.code))
+	return out
+
+
+func get_room(room_id: String) -> Dictionary:
+	if not rooms.has(room_id):
+		return {}
+	return _public_room(rooms[room_id])
+
+
+func get_by_code(code: String) -> Dictionary:
+	var id := str(by_code.get(code, ""))
+	return get_room(id) if id != "" else {}
+
+
+## 大厅重启用：房间账本整体导出。凭证只落摘要，不把可直接认领的原凭证写进索引；
+## 客户端仍然只拿到自己那一席的原凭证。
+func export_state() -> Dictionary:
+	var safe: Dictionary = rooms.duplicate(true)
+	for room_id in safe.keys():
+		var room: Dictionary = safe[room_id]
+		# 裁判邀请含可直接认领席位的凭证，不写进大厅账本；重启后由房主重开局或裁判重发。
+		room.erase("matchInvites")
+		room.erase("matchPort")
+		var seats = room.get("seats", {})
+		if not seats is Dictionary:
+			continue
+		for seat_id in (seats as Dictionary).keys():
+			var s = seats[seat_id]
+			if not s is Dictionary or (s as Dictionary).is_empty():
+				continue
+			_hash_secret(s, "token")
+			_hash_secret(s, "resumeToken")
+			_hash_secret(s, "inviteToken")
+	return {"format": 1, "seq": seq, "rooms": safe, "byCode": by_code.duplicate(true)}
+
+
+func _hash_secret(seat: Dictionary, field: String) -> void:
+	var raw := str(seat.get(field, ""))
+	if raw == "":
+		seat.erase(field)
+		return
+	seat.erase(field)
+	seat[field + "Hash"] = Proto.sha(raw)
+
+
+func import_state(data: Dictionary) -> bool:
+	if not data.has("rooms") or not (data.rooms is Dictionary):
+		return false
+	rooms = (data.rooms as Dictionary).duplicate(true)
+	by_code = (data.get("byCode", {}) as Dictionary).duplicate(true)
+	seq = int(data.get("seq", 0))
+	return true
+
+
+func save_to(path: String) -> bool:
+	DirAccess.make_dir_recursive_absolute(path.get_base_dir())
+	var tmp := path + ".tmp"
+	var f := FileAccess.open(tmp, FileAccess.WRITE)
+	if f == null:
+		return false
+	f.store_string(JSON.stringify(export_state(), "  "))
+	f.close()
+	if FileAccess.file_exists(path):
+		DirAccess.remove_absolute(path)
+	return DirAccess.rename_absolute(tmp, path) == OK
+
+
+static func load_from(path: String) -> Dictionary:
+	if not FileAccess.file_exists(path):
+		return {}
+	var parsed = JSON.parse_string(FileAccess.get_file_as_string(path))
+	if parsed is Dictionary and (parsed as Dictionary).get("format", 0) == 1:
+		return parsed
+	return {}
+
+
+## 私房邀请：只给房主席位的一次性凭证；不写进公开列表。
+func invite_for_host(seat_token: String) -> Dictionary:
+	var found := _find_by_token(seat_token)
+	if found.is_empty():
+		return _fail("NOT_JOINED", "席位凭证无效")
+	var room: Dictionary = rooms[str(found.roomId)]
+	if str(found.seat) != "a":
+		return _fail("NOT_HOST", "只有房主能生成邀请")
+	var host: Dictionary = room.seats["a"]
+	if str(host.get("inviteToken", "")) == "":
+		# 从落盘账本恢复后只剩摘要；旧邀请无法继续用，由房主重新生成一张。
+		host["inviteToken"] = _new_token()
+		host["inviteTokenHash"] = Proto.sha(str(host.inviteToken))
+	room.updatedAt = _now()
+	return {"ok": true, "code": str(room.code), "inviteToken": str(host.inviteToken),
+		"room": _public_room(room)}
+
+
+func _make_seat(player: String, side: String, host: bool, content_digest: String) -> Dictionary:
+	return {
+		"player": player,
+		"side": side,
+		"host": host,
+		"ready": false,
+		"online": true,
+		"token": _new_token(),
+		"resumeToken": _new_token(),
+		"inviteToken": _new_token() if host else "",
+		"contentDigest": content_digest,
+	}
+
+
+func _public_room(room: Dictionary) -> Dictionary:
+	var seats := {}
+	for seat in ["a", "b"]:
+		var s: Dictionary = room.seats[seat]
+		seats[seat] = {} if s.is_empty() else {
+			"seat": seat, "player": str(s.player), "side": str(s.side),
+			"host": bool(s.host), "ready": bool(s.ready), "online": bool(s.online),
+		}
+	return {
+		"roomId": str(room.roomId), "code": str(room.code), "name": str(room.name),
+		"public": bool(room.public), "workId": str(room.workId),
+		"scenarioId": str(room.scenarioId), "contentDigest": str(room.contentDigest),
+		"seed": int(room.get("seed", 0)),
+		"hostSeat": str(room.hostSeat), "hostSide": str(room.hostSide),
+		"guestSide": str(room.guestSide), "rev": int(room.rev),
+		"state": str(room.state), "matchId": str(room.matchId),
+		"seats": seats,
+	}
+
+
+func _public_listing(room: Dictionary) -> Dictionary:
+	var p := _public_room(room)
+	p.erase("contentDigest")
+	return p
+
+
+func _reset_ready(room: Dictionary) -> void:
+	for seat in room.seats.keys():
+		var s: Dictionary = room.seats[seat]
+		if not s.is_empty():
+			s["ready"] = false
+
+
+func _find_by_token(token: String) -> Dictionary:
+	if token == "":
+		return {}
+	for room_id in rooms.keys():
+		var room: Dictionary = rooms[room_id]
+		for seat in room.seats.keys():
+			var s: Dictionary = room.seats[seat]
+			if s.is_empty():
+				continue
+			if _matches_secret(token, s, "token") \
+					or _matches_secret(token, s, "resumeToken"):
+				return {"roomId": str(room_id), "seat": str(seat)}
+	return {}
+
+
+## 兼容两种账本：内存/旧版存原凭证，导出后只存 sha256 摘要。
+func _matches_secret(provided: String, seat: Dictionary, field: String) -> bool:
+	if provided == "":
+		return false
+	if _token_eq(provided, str(seat.get(field, ""))):
+		return true
+	return _token_eq(Proto.sha(provided), str(seat.get(field + "Hash", "")))
+
+
+func _new_code() -> String:
+	for i in 64:
+		seq += 1
+		var code := "%06d" % ((_now() * 7 + seq * 13) % 1000000)
+		if not by_code.has(code):
+			return code
+	return "%06d" % (seq % 1000000)
+
+
+func _new_token() -> String:
+	return Crypto.new().generate_random_bytes(16).hex_encode()
+
+
+func _token_eq(a: String, b: String) -> bool:
+	if a == "" or b == "":
+		return false
+	return Crypto.new().constant_time_compare(a.to_utf8_buffer(), b.to_utf8_buffer())
+
+
+func _other_side(side: String) -> String:
+	if side == "axis":
+		return "soviet"
+	if side == "soviet":
+		return "axis"
+	if side == "allied":
+		return "german"
+	if side == "german":
+		return "allied"
+	return ""
+
+
+func _fail(code: String, detail: String) -> Dictionary:
+	return {"ok": false, "code": code, "error": detail}

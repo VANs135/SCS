@@ -1,0 +1,149 @@
+extends SceneTree
+
+## M3 服务器大厅菜单：两台本机玩家连同一个大厅，建房、入席、双方准备。
+## 不启裁判进程；只验证 LobbyClient 真的接到 home 的页面与按钮动作。
+
+const ServiceScript = preload("res://scripts/net/lobby_service.gd")
+const NetScript = preload("res://scripts/net/lobby_net.gd")
+
+var fails := 0
+
+
+func check(label: String, got, want) -> void:
+	if got == want:
+		print("PASS  ", label)
+	else:
+		fails += 1
+		print("FAIL  ", label, "  got=", got, " want=", want)
+
+
+func _init() -> void:
+	call_deferred("_run")
+
+
+func _pump(home, net) -> void:
+	net.poll()
+	if home != null and home.lobby_client != null:
+		home._lobby_poll()
+
+
+func _run() -> void:
+	var svc = ServiceScript.new()
+	var net = NetScript.new()
+	var started: Dictionary = net.start(svc, 0)
+	check("大厅监听", bool(started.get("ok", false)), true)
+	if not bool(started.get("ok", false)):
+		quit(1)
+		return
+	var port := int(started.get("port", 0))
+	var cert := str(started.get("certPem", ""))
+
+	var a = load("res://home.tscn").instantiate()
+	root.add_child(a)
+	await process_frame
+	a._goto("net_server")
+	a.lobby_server_host = "127.0.0.1"
+	a.lobby_server_port = str(port)
+	a.lobby_server_cert = cert
+	a.lobby_server_cn = "SCS Lobby"
+	a._lobby_connect()
+	check("房主客户端开始连接", a.lobby_client != null, true)
+	for i in 120:
+		_pump(a, net)
+		await process_frame
+		if a.lobby_client != null and a.lobby_client.opened:
+			break
+	check("房主客户端已连上 TLS/WSS", bool(a.lobby_client.opened if a.lobby_client != null else false), true)
+	for i in 60:
+		_pump(a, net)
+		await process_frame
+		if a.lobby_server_welcomed:
+			break
+	check("房主完成 hello", a.lobby_server_welcomed, true)
+
+	# 建房：UI 选作品/剧本/阵营/公开房，点创建。
+	a.lobby_create_work = "rostov-41"
+	a.lobby_create_scenario = "2.2"
+	a.lobby_create_side = "soviet"
+	a.lobby_create_name = "UI 测试房"
+	a.lobby_create_public = true
+	a._lobby_create_room()
+	var code := ""
+	for i in 240:
+		_pump(a, net)
+		await process_frame
+		if not a.lobby_room_data.is_empty():
+			code = str(a.lobby_room_data.get("code", ""))
+			break
+	check("创建房间后进入等待室", a.page, "net_wait")
+	check("房主席位 a", a.lobby_match_seat, "a")
+	check("房号六位", code.length(), 6)
+	check("房主阵营苏军", str((a.lobby_room_data.get("seats", {}) as Dictionary).get("a", {}).get("side", "")), "soviet")
+
+	# 客机菜单独立连接同一大厅，凭公开房号入席。
+	var b = load("res://home.tscn").instantiate()
+	root.add_child(b)
+	await process_frame
+	b._goto("net_server")
+	b.lobby_server_host = "127.0.0.1"
+	b.lobby_server_port = str(port)
+	b.lobby_server_cert = cert
+	b.lobby_server_cn = "SCS Lobby"
+	b._lobby_connect()
+	for i in 120:
+		_pump(b, net)
+		await process_frame
+		if b.lobby_client != null and b.lobby_client.opened:
+			break
+	for i in 120:
+		_pump(b, net)
+		await process_frame
+		if b.lobby_room_data.is_empty() and b.lobby_client != null and b.lobby_client.opened:
+			b._lobby_join_code(code)
+			break
+	for i in 240:
+		_pump(b, net)
+		await process_frame
+		if not b.lobby_room_data.is_empty():
+			break
+	check("客机凭房号入席", b.page, "net_wait")
+	check("客席 b", b.lobby_match_seat, "b")
+	check("客机阵营德军", str((b.lobby_room_data.get("seats", {}) as Dictionary).get("b", {}).get("side", "")), "axis")
+
+	# 双方准备；最新 rev 必须一致。
+	a._lobby_set_ready(true)
+	b._lobby_set_ready(true)
+	for i in 120:
+		_pump(a, net)
+		_pump(b, net)
+		await process_frame
+		var both := bool((a.lobby_room_data.get("seats", {}) as Dictionary).get("a", {}).get("ready", false)) \
+			and bool((a.lobby_room_data.get("seats", {}) as Dictionary).get("b", {}).get("ready", false)) \
+			and bool((b.lobby_room_data.get("seats", {}) as Dictionary).get("a", {}).get("ready", false)) \
+			and bool((b.lobby_room_data.get("seats", {}) as Dictionary).get("b", {}).get("ready", false))
+		if both:
+			break
+	check("房主看到双方已准备",
+		bool((a.lobby_room_data.get("seats", {}) as Dictionary).get("b", {}).get("ready", false)), true)
+	# 等待室每 1 秒轮询一次；无头测试帧远快于真实时间，这里显式补一次刷新。
+	for i in 12:
+		_pump(a, net)
+		_pump(b, net)
+		await process_frame
+	if b.lobby_client != null:
+		b._lobby_track(b.lobby_client.room_info(code), "room")
+	for i in 60:
+		_pump(b, net)
+		await process_frame
+		if bool((b.lobby_room_data.get("seats", {}) as Dictionary).get("a", {}).get("ready", false)):
+			break
+	print("  guest room ", JSON.stringify(b.lobby_room_data.get("seats", {})))
+	check("客机看到双方已准备",
+		bool((b.lobby_room_data.get("seats", {}) as Dictionary).get("a", {}).get("ready", false)), true)
+	check("准备不改房号", str(b.lobby_room_data.get("code", "")), code)
+
+	a._lobby_disconnect()
+	b._lobby_disconnect()
+	net.stop()
+	print("FAILS ", fails)
+	quit(1 if fails > 0 else 0)

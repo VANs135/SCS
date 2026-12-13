@@ -1,0 +1,118 @@
+extends RefCounted
+
+## M3 大厅客户端：TLS 证书固定 + 请求/响应配对；只管房间，不接管棋局。
+## UI 只读 poll() 的结果，按 reqId 或 type 处理；断线重连后重新 hello/list 即可。
+
+const WssScript = preload("res://scripts/net/wss_client.gd")
+const Proto = preload("res://scripts/net/protocol.gd")
+
+var link = null
+var opened := false
+var last_error := ""
+var next_req := 0
+var pending := {}          # reqId -> true
+var inbox: Array = []
+
+
+func open_lobby(host: String, port: int, cert_pem: String,
+		common_name: String = "SCS Lobby") -> Dictionary:
+	link = WssScript.new()
+	var r: Dictionary = link.connect_to(host, port, cert_pem, "lobby", "", "", common_name)
+	if not bool(r.get("ok", false)):
+		last_error = str(r.get("error", "连接失败"))
+		return r
+	return {"ok": true, "url": str(r.get("url", ""))}
+
+
+func poll() -> Array:
+	if link == null:
+		return []
+	var raw: Array = link.poll("")
+	opened = link.is_open()
+	if link.last_error != "":
+		last_error = link.last_error
+	for msg in raw:
+		if msg is Dictionary:
+			inbox.append(msg)
+			pending.erase(str((msg as Dictionary).get("reqId", "")))
+	return take_inbox()
+
+
+func take_inbox() -> Array:
+	var out := inbox
+	inbox = []
+	return out
+
+
+## 发一条大厅请求；返回本机 reqId，后续 poll() 里按 reqId 配对。
+func request(type: String, fields: Dictionary = {}) -> String:
+	if link == null or not opened:
+		last_error = "大厅连接未就绪"
+		return ""
+	next_req += 1
+	var req_id := "%d-%d" % [Time.get_ticks_msec(), next_req]
+	var msg := {"protocol": Proto.VERSION, "type": type, "reqId": req_id}
+	for k in fields.keys():
+		msg[str(k)] = fields[k]
+	var sent: Dictionary = link.send("lobby", msg)
+	if not bool(sent.get("ok", false)):
+		last_error = str(sent.get("detail", "大厅请求发送失败"))
+		return ""
+	pending[req_id] = true
+	return req_id
+
+
+func hello(work_filter: String = "") -> String:
+	return request("lobby_hello", {"workFilter": work_filter})
+
+
+func list_rooms(work_filter: String = "") -> String:
+	return request("lobby_list", {"workFilter": work_filter})
+
+
+func create_room(player: String, work_id: String, scenario_id: String,
+		content_digest: String, side: String, room_name: String,
+		public_room: bool = false, seed_value: int = 0) -> String:
+	return request("lobby_create", {"player": player, "workId": work_id,
+		"scenarioId": scenario_id, "contentDigest": content_digest, "side": side,
+		"name": room_name, "public": public_room, "seed": seed_value})
+
+
+func join_room(code: String, player: String, invite_token: String = "",
+		content_digest: String = "") -> String:
+	return request("lobby_join", {"code": code, "player": player,
+		"inviteToken": invite_token, "contentDigest": content_digest})
+
+
+func set_ready(token: String, ready: bool, rev: int) -> String:
+	return request("lobby_ready", {"token": token, "ready": ready, "rev": rev})
+
+
+func room_info(code: String) -> String:
+	return request("lobby_room", {"code": code})
+
+
+func match_info(token: String) -> String:
+	return request("lobby_match", {"token": token})
+
+
+func start_match(token: String) -> String:
+	return request("lobby_start", {"token": token})
+
+
+func leave_room(token: String) -> String:
+	return request("lobby_leave", {"token": token})
+
+
+func set_online(token: String, online: bool) -> String:
+	return request("lobby_online", {"token": token, "online": online})
+
+
+func invite_for_host(token: String) -> String:
+	return request("lobby_invite", {"token": token})
+
+
+func close() -> void:
+	if link != null:
+		link.close()
+	opened = false

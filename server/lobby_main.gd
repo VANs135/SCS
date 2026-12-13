@@ -1,0 +1,107 @@
+extends SceneTree
+
+## M3 无界面大厅入口。
+## 用法：godot --headless --path <repo> --script res://server/lobby_main.gd -- --config=<json>
+## 配置：{"port":7788,"infoPath":"user://lobby_info.json"}。
+## 首版只做房间账本与 TLS/WSS 入口；单局裁判进程由 match_main.gd 另起，托管调度下一版接。
+
+const LobbyNetScript = preload("res://scripts/net/lobby_net.gd")
+const ServiceScript = preload("res://scripts/net/lobby_service.gd")
+const Launcher = preload("res://scripts/net/match_launcher.gd")
+
+var net = null
+var svc = null
+var cfg := {}
+
+
+func _init() -> void:
+	call_deferred("_run")
+
+
+func _launch_match(start: Dictionary) -> Dictionary:
+	var mid := str(start.get("matchId", ""))
+	if mid == "":
+		return {"ok": false, "error": "start 结果缺少 matchId"}
+	var base := str(cfg.get("saveDir", "user://net_lobby"))
+	var match_dir := base.path_join(mid)
+	var port := Launcher.pick_port(int(cfg.get("matchPortBase", 7800)))
+	if port <= 0:
+		return {"ok": false, "error": "没有可用的裁判端口"}
+	var cfg_path := match_dir.path_join("match_config.json")
+	var invite_path := match_dir.path_join("invite.json")
+	var match_cfg: Dictionary = Launcher.config_for(start, port,
+		Launcher.save_dir(base), invite_path, str(cfg.get("inviteHost", "127.0.0.1")))
+	if not Launcher.write_config(cfg_path, match_cfg):
+		return {"ok": false, "error": "裁判配置无法写入"}
+	var engine := str(cfg.get("enginePath", ""))
+	var project := str(cfg.get("projectPath", ""))
+	var pid := 0
+	var invites := {}
+	if engine != "":
+		pid = Launcher.spawn(engine, project, cfg_path)
+		if pid <= 0:
+			return {"ok": false, "error": "裁判进程启动失败"}
+		# 裁判进程先把邀请文件写出来，再开放监听；这里等它落盘后随开局回包发给两席。
+		for i in 60:
+			if FileAccess.file_exists(invite_path):
+				break
+			OS.delay_msec(50)
+		var f := FileAccess.open(invite_path, FileAccess.READ)
+		if f != null:
+			var parsed = JSON.parse_string(f.get_as_text())
+			f.close()
+			if parsed is Dictionary:
+				invites = parsed
+	return {"port": port, "configPath": cfg_path, "invitePath": invite_path,
+		"pid": pid, "saveDir": Launcher.save_dir(base), "invites": invites}
+
+
+func _read_config() -> Dictionary:
+	var all := OS.get_cmdline_args() + OS.get_cmdline_user_args()
+	for arg in all:
+		var text := str(arg)
+		if text.begins_with("--config="):
+			var path := text.substr("--config=".length())
+			if FileAccess.file_exists(path):
+				var parsed = JSON.parse_string(FileAccess.get_file_as_string(path))
+				if parsed is Dictionary:
+					return parsed
+	return {}
+
+
+func _run() -> void:
+	cfg = _read_config()
+	svc = ServiceScript.new()
+	var base := str(cfg.get("saveDir", "user://net_lobby"))
+	var index_path := str(cfg.get("indexPath", base.path_join("lobby_index.json")))
+	var old: Dictionary = ServiceScript.load_from(index_path)
+	if not old.is_empty():
+		svc.import_state(old)
+		print("LOBBY_RESTORE ", JSON.stringify({"rooms": (old.get("rooms", {}) as Dictionary).size()}))
+	net = LobbyNetScript.new()
+	net.starter = _launch_match
+	var r: Dictionary = net.start(svc, int(cfg.get("port", 7788)))
+	if not bool(r.get("ok", false)):
+		print("LOBBY_FAIL ", JSON.stringify(r))
+		quit(1)
+		return
+	var info := {"port": int(net.port), "certPem": str(net.cert_pem),
+		"commonName": "SCS Lobby", "protocol": 1}
+	var info_path := str(cfg.get("infoPath", ""))
+	if info_path != "":
+		DirAccess.make_dir_recursive_absolute(info_path.get_base_dir())
+		var f := FileAccess.open(info_path, FileAccess.WRITE)
+		if f != null:
+			f.store_string(JSON.stringify(info, "  "))
+			f.close()
+	print("LOBBY_READY ", JSON.stringify({"port": int(net.port)}))
+	var base2 := str(cfg.get("saveDir", "user://net_lobby"))
+	var index_path2 := str(cfg.get("indexPath", base2.path_join("lobby_index.json")))
+	var last_save := 0
+	while true:
+		net.poll()
+		var now := Time.get_ticks_msec()
+		if now - last_save > 2000:
+			last_save = now
+			svc.save_to(index_path2)
+		OS.delay_msec(10)

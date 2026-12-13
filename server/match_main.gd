@@ -1,0 +1,152 @@
+extends SceneTree
+
+## 单局裁判的无界面入口（好友直连/托管共用）。
+##
+## 用法：
+##   Godot --headless --path <工程> --script res://server/match_main.gd -- \
+##     --config=user://match_config.json
+##
+## 配置：
+## {
+##   "workId": "rostov-41", "scenarioId": "2.2", "seed": 23,
+##   "matchId": "m_direct_1", "port": 7777,
+##   "seats": {"a": "soviet", "b": "axis"},
+##   "inviteHost": "127.0.0.1", "saveDir": "user://net_matches",
+##   "invitePath": "user://direct_invites.json"
+## }
+##
+## 进程只做三件事：装配作品、把 MatchSession 挂到 DirectHost、持续轮询。
+## 大厅/房间列表属于 server/lobby_main.gd，首版不与本进程合并。
+
+const SessionScript = preload("res://scripts/net/match_session.gd")
+const StoreScript = preload("res://scripts/net/match_store.gd")
+const HostScript = preload("res://scripts/net/direct_host.gd")
+const Proto = preload("res://scripts/net/protocol.gd")
+
+var host = null
+var session = null
+var config := {}
+var invite_path := ""
+var stopped := false
+
+
+func _init() -> void:
+	call_deferred("_run")
+
+
+func _arg_config() -> String:
+	for a in OS.get_cmdline_user_args():
+		var text := str(a)
+		if text.begins_with("--config="):
+			return text.substr("--config=".length())
+	return ""
+
+
+func _run() -> void:
+	var path := _arg_config()
+	if path == "":
+		_fail("缺少 --config=<json 路径>")
+		return
+	var f := FileAccess.open(path, FileAccess.READ)
+	if f == null:
+		_fail("配置无法读取：%s" % path)
+		return
+	var parsed = JSON.parse_string(f.get_as_text())
+	f.close()
+	if not parsed is Dictionary:
+		_fail("配置不是 JSON 对象")
+		return
+	config = parsed
+	var work := str(config.get("workId", ""))
+	var scenario := str(config.get("scenarioId", ""))
+	if work == "":
+		_fail("配置缺少 workId")
+		return
+	var seats = config.get("seats", {"a": "soviet", "b": "axis"})
+	if not seats is Dictionary:
+		_fail("seats 必须是 {席位: 阵营}")
+		return
+	var mid := str(config.get("matchId", ""))
+	if mid == "":
+		mid = "m_%d" % int(Time.get_ticks_msec())
+	var store = StoreScript.new()
+	store.setup(str(config.get("saveDir", "user://net_matches")), mid)
+
+	# 先看有没有可恢复存档。裁判进程被重启时不能从 seq 0 重新开局，
+	# 否则旧 log.jsonl 仍在，新的 seq 0 会与旧记录冲突并覆盖局面。
+	var loaded: Dictionary = store.load_latest()
+	var has_save := bool(loaded.get("ok", false)) and not (loaded.get("snapshot", {}) as Dictionary).is_empty()
+	if has_save:
+		var resumed: Dictionary = SessionScript.resume(store, mid)
+		if not bool(resumed.get("ok", false)):
+			_fail("存档恢复失败：%s" % str(resumed.get("error", "")))
+			return
+		session = resumed.session
+		if session.work_id != work or session.scenario_id != scenario:
+			_fail("存档作品/剧本与配置不符：%s / %s" % [session.work_id, session.scenario_id])
+			return
+		if session.seats != seats:
+			_fail("存档席位与配置不符")
+			return
+	else:
+		# 没有检查点但日志非空：这是半截存档，不能当新局覆盖。
+		var log_len := 0
+		if FileAccess.file_exists(store.log_path()):
+			var logf := FileAccess.open(store.log_path(), FileAccess.READ)
+			if logf != null:
+				log_len = logf.get_length()
+				logf.close()
+		if log_len > 0:
+			_fail("存档不完整：缺少 checkpoint.json")
+			return
+		var game := GameState.new()
+		if not game.load_work(work, scenario, int(config.get("seed", 0))):
+			_fail("作品或剧本无法载入：%s / %s" % [work, scenario])
+			return
+		session = SessionScript.new()
+		var r: Dictionary = session.setup_new(game, seats, store, work, scenario)
+		if not bool(r.get("ok", false)):
+			_fail("开局快照写入失败：%s" % str(r.get("error", "")))
+			return
+	host = HostScript.new()
+	var hs: Dictionary = host.start(session, int(config.get("port", 7777)))
+	if not bool(hs.get("ok", false)):
+		_fail(str(hs.get("error", "房主监听失败")))
+		return
+	var invite_host := str(config.get("inviteHost", "127.0.0.1"))
+	var invites := {}
+	for seat in session.seats.keys():
+		# 大厅要把邀请原样转给各席；统一用与 DirectMatch 相同的 SCS1: 文本，
+		# 否则 JSON 里的字典会被 UI 当成“无法识别的邀请”。
+		var inv: Dictionary = host.make_invite(str(seat), invite_host,
+			int(config.get("inviteTtl", 1800)))
+		if bool(inv.get("ok", true)):
+			invites[str(seat)] = "SCS1:" + Marshalls.utf8_to_base64(JSON.stringify(inv))
+	invites["matchId"] = mid
+	invites["port"] = int(host.port)
+	invites["workId"] = work
+	invites["scenarioId"] = scenario
+	invite_path = str(config.get("invitePath", "user://direct_invites.json"))
+	var out := FileAccess.open(invite_path, FileAccess.WRITE)
+	if out == null:
+		_fail("邀请文件无法写入：%s" % invite_path)
+		return
+	out.store_string(JSON.stringify(invites, "  "))
+	out.close()
+	print("[match] ready ", JSON.stringify({"matchId": mid, "port": int(host.port),
+		"seq": int(session.seq), "invitePath": invite_path, "workId": work,
+		"scenarioId": scenario}))
+	await _serve()
+
+
+func _serve() -> void:
+	while not stopped:
+		host.poll()
+		await create_timer(0.02).timeout
+	if host != null:
+		host.stop()
+
+
+func _fail(text: String) -> void:
+	print("[match] failed ", text)
+	quit(1)

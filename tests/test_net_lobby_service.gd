@@ -1,0 +1,132 @@
+extends SceneTree
+
+## M3 大厅账本：房号、公开/私房、抢席、准备、开局编号与离席。
+## 不启进程、不碰棋局；网络入口只把同一套结果转发给客户端。
+
+const ServiceScript = preload("res://scripts/net/lobby_service.gd")
+
+var pass_n := 0
+var fail_n := 0
+
+
+func check(label: String, got, want) -> void:
+	if got == want:
+		pass_n += 1
+		print("PASS  ", label)
+	else:
+		fail_n += 1
+		print("FAIL  ", label, "  got=", got, " want=", want)
+
+
+func _init() -> void:
+	var svc = ServiceScript.new()
+	svc.now_fn = func(): return 0
+
+	var made: Dictionary = svc.create_room("甲", "rostov-41", "2.2", "digest-A", "axis",
+		"周五局", true)
+	check("建房成功", bool(made.get("ok", false)), true)
+	var host_room: Dictionary = made.room
+	check("房号六位", str(host_room.code).length(), 6)
+	check("房号保留前导零", str(host_room.code).begins_with("000"), true)
+	check("房主席位", str(made.seat), "a")
+	check("房主阵营", str(host_room.hostSide), "axis")
+	check("对手阵营", str(host_room.guestSide), "soviet")
+
+	var listed: Array = svc.list_rooms()
+	check("公开房进列表", listed.size(), 1)
+	check("列表不泄内容摘要", (listed[0] as Dictionary).has("contentDigest"), false)
+
+	var joined: Dictionary = svc.join_room(str(host_room.code), "乙", "", "digest-A")
+	check("对手入席", bool(joined.get("ok", false)), true)
+	check("对手坐 b", str(joined.seat), "b")
+	var guest_token := str(joined.get("token", ""))
+	var host_token := str(made.get("token", ""))
+	check("两席不同凭证", guest_token != host_token, true)
+
+	var late: Dictionary = svc.join_room(str(host_room.code), "丙", "", "digest-A")
+	check("第三人抢席被拒", str(late.get("code", "")), "ROOM_FULL")
+
+	var bad_rev: Dictionary = svc.set_ready(guest_token, true, 1)
+	check("旧 rev 不能准备", str(bad_rev.get("code", "")), "REV_MISMATCH")
+	var rev := int((svc.get_by_code(str(host_room.code)) as Dictionary).rev)
+	check("入席后 rev 前进", rev, 2)
+
+	var early: Dictionary = svc.start_match(host_token)
+	check("未双准备不能开局", str(early.get("code", "")), "NOT_READY")
+	check("客席准备", bool(svc.set_ready(guest_token, true, rev).get("ok", false)), true)
+	check("房主席准备", bool(svc.set_ready(host_token, true, rev).get("ok", false)), true)
+	svc.set_online(guest_token, false)
+	check("掉线不能开局", str(svc.start_match(host_token).get("code", "")), "OFFLINE")
+	svc.set_online(guest_token, true)
+	var started: Dictionary = svc.start_match(host_token)
+	check("双准备开局", bool(started.get("ok", false)), true)
+	check("分配对局编号", str(started.matchId).begins_with("m_"), true)
+	var again: Dictionary = svc.start_match(host_token)
+	check("重复开局同编号", str(again.matchId), str(started.matchId))
+	check("重复开局标记", bool(again.get("duplicate", false)), true)
+	check("开局后状态", str(svc.get_room(str(host_room.roomId)).state), "playing")
+	check("开局后客席不能准备", bool(svc.set_ready(guest_token, false, rev).get("ok", false)), false)
+
+	# 裁判拉起后，各席凭自己的凭证取自己的邀请；对手邀请不能串给房主。
+	var attached: Dictionary = svc.attach_match(host_token, str(started.matchId),
+		{"a": "SCS1:AAA", "b": "SCS1:BBB", "matchId": "ignored"}, 7900)
+	check("房主登记裁判邀请", bool(attached.get("ok", false)), true)
+	var hm: Dictionary = svc.match_for_seat(host_token)
+	check("房主取到自己的邀请", str(hm.get("invite", "")), "SCS1:AAA")
+	check("房主拿不到对手邀请", str(hm.get("invite", "")).contains("BBB"), false)
+	check("大厅房号随对局返回", str(hm.get("matchId", "")), str(started.matchId))
+	var gm: Dictionary = svc.match_for_seat(guest_token)
+	check("客席取到自己的邀请", str(gm.get("invite", "")), "SCS1:BBB")
+	var nonhost_attach: Dictionary = svc.attach_match(guest_token, str(started.matchId),
+		{"a": "X", "b": "Y"}, 7900)
+	check("客席不能登记邀请", str(nonhost_attach.get("code", "")), "NOT_HOST")
+	var dumped: Dictionary = svc.export_state()
+	var dumped_room: Dictionary = dumped.rooms[str(host_room.roomId)]
+	check("账本不落裁判邀请", dumped_room.has("matchInvites"), false)
+
+	var left: Dictionary = svc.leave_room(guest_token)
+	check("开局后离席保留", bool(left.get("kept", false)), true)
+	check("保留席位仍在线标记", bool(svc.get_room(str(host_room.roomId)).seats["b"].online), false)
+
+	# 私房：列表中不出现，凭一次性邀请才能进。
+	var priv: Dictionary = svc.create_room("丁", "rostov-41", "2.2", "digest-A", "soviet",
+		"私房", false)
+	var priv_room: Dictionary = priv.room
+	check("私房默认不进列表", svc.list_rooms().size(), 1)
+	check("私房无邀请被拒", str(svc.join_room(str(priv_room.code), "戊").get("code", "")), "NEED_INVITE")
+	var inv: Dictionary = svc.invite_for_host(str(priv.get("token", "")))
+	check("房主生成邀请", bool(inv.get("ok", false)), true)
+	var pj: Dictionary = svc.join_room(str(priv_room.code), "戊", str(inv.inviteToken), "digest-A")
+	check("带邀请入私房", bool(pj.get("ok", false)), true)
+	check("私房仍不进列表", svc.list_rooms().size(), 1)
+
+	var mism: Dictionary = svc.create_room("己", "rostov-41", "2.2", "digest-A", "axis", "版本", true)
+	var mr: Dictionary = mism.room
+	var mj: Dictionary = svc.join_room(str(mr.code), "庚", "", "digest-B")
+	check("内容不同不能入席", str(mj.get("code", "")), "PACK_MISMATCH")
+
+	var empty_room: Dictionary = svc.create_room("辛", "rostov-41", "2.3", "digest-A", "axis", "空房", true)
+	check("空房未开局可离开", bool(svc.leave_room(str(empty_room.get("token", ""))).get("kept", true)), false)
+	check("空房关闭后查不到", svc.get_room(str(empty_room.room.roomId)).state, "closed")
+
+	# 大厅重启：账本导出/导入后房号、席位凭证仍可继续用。
+	var idx := "user://net_tests/lobby_index.json"
+	check("账本落盘", svc.save_to(idx), true)
+	check("账本可覆盖写", svc.save_to(idx), true)
+	var raw_index := FileAccess.get_file_as_string(idx)
+	check("账本不存原席位凭证", raw_index.contains("\"token\":"), false)
+	check("账本不存原续局凭证", raw_index.contains("\"resumeToken\":"), false)
+	check("账本不存原邀请凭证", raw_index.contains("\"inviteToken\":"), false)
+	var loaded_rooms: Dictionary = ServiceScript.load_from(idx)
+	check("账本可读", loaded_rooms.has("rooms"), true)
+	var svc2 = ServiceScript.new()
+	svc2.import_state(loaded_rooms)
+	check("重启后房号可查", str(svc2.get_by_code(str(host_room.code)).get("code", "")), str(host_room.code))
+	var priv_rev := int((svc.get_by_code(str(priv_room.code)) as Dictionary).rev)
+	check("重启后原席位凭证可用",
+		bool(svc2.set_ready(str(pj.get("token", "")), true, priv_rev).get("ok", false)), true)
+	check("重启后房主可重发私房邀请",
+		bool(svc2.invite_for_host(str(priv.get("token", ""))).get("ok", false)), true)
+
+	print("\n%d passed, %d failed" % [pass_n, fail_n])
+	quit(0 if fail_n == 0 else 1)

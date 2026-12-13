@@ -1,0 +1,291 @@
+class_name NetProtocol
+extends RefCounted
+
+## SCS 联机协议（版本 1）。只做信封、白名单与校验，不碰规则。
+##
+## 设计口径按《SCS联机方案-P2P直连与服务器大厅》第 6 节：
+##   - 客户端只提交“意图”，不能自报身份、骰点、战果或 VP；
+##   - 每条命令带 commandId + expectedSeq，裁判按 `matchId + seat + commandId`
+##     查回执，重发返回原结果，同 ID 换内容直接拒绝；
+##   - 待选事项带 decisionId，只接受指定一席、指定选项、指定版本的答复。
+##
+## 这个文件不依赖 GameState / 场景树，进程内测试与 WSS 传输共用同一套消息。
+
+const VERSION := 1
+const MAX_ID := 64
+const MAX_TEXT := 400
+const MAX_LIST := 64
+
+const T_HELLO := "hello"
+const T_WELCOME := "welcome"
+const T_COMMAND := "command"
+const T_COMMITTED := "committed"
+const T_REJECTED := "rejected"
+const T_RESYNC := "resync"
+const T_DECISION := "decision_required"
+const T_ANSWER := "answer"
+const T_FINISHED := "finished"
+const T_PING := "ping"
+const T_PONG := "pong"
+
+const TYPES := ["hello", "welcome", "command", "committed", "rejected", "resync",
+	"decision_required", "answer", "finished", "ping", "pong"]
+
+## 客户端可提交的动作；`answer` 单独走答复通道。
+const COMMAND_KINDS := ["setup_place", "setup_confirm", "move", "finish_move",
+	"combat", "barrage", "end_phase"]
+const ANSWER_KINDS := ["combat_loss", "retreat_hop", "retreat_loss", "advance",
+	"overstack", "bridge", "reinforcement", "step_loss", "setup"]
+
+## 错误码：客户端据此翻成可操作的中文 (见 error_text)。
+const ERR_BAD_ENVELOPE := "BAD_ENVELOPE"
+const ERR_BAD_VERSION := "BAD_VERSION"
+const ERR_UNKNOWN_TYPE := "UNKNOWN_TYPE"
+const ERR_UNKNOWN_KIND := "UNKNOWN_KIND"
+const ERR_BAD_PAYLOAD := "BAD_PAYLOAD"
+const ERR_WRONG_SEAT := "WRONG_SEAT"
+const ERR_STALE_SEQ := "STALE_SEQ"
+const ERR_FUTURE_SEQ := "FUTURE_SEQ"
+const ERR_DUP_CONFLICT := "DUP_CONFLICT"
+const ERR_NOT_DECIDER := "NOT_DECIDER"
+const ERR_BAD_DECISION := "BAD_DECISION"
+const ERR_ILLEGAL := "ILLEGAL"
+const ERR_PACK_MISMATCH := "PACK_MISMATCH"
+const ERR_MATCH_OVER := "MATCH_OVER"
+const ERR_NOT_JOINED := "NOT_JOINED"
+const ERR_STORE_FAILED := "STORE_FAILED"
+const ERR_PAUSED := "PAUSED"
+
+const _PAYLOAD_KEYS := {
+	"setup_place": ["units", "hex"],
+	"setup_confirm": [],
+	"move": ["unitIds", "target"],
+	"finish_move": ["unitIds"],
+	"combat": ["target", "attackers"],
+	"barrage": ["target", "units"],
+	"end_phase": [],
+}
+
+
+static func error_text(code: String) -> String:
+	match code:
+		ERR_BAD_ENVELOPE: return "消息格式不对"
+		ERR_BAD_VERSION: return "双方协议版本不同"
+		ERR_UNKNOWN_TYPE: return "未知消息类型"
+		ERR_UNKNOWN_KIND: return "未知动作"
+		ERR_BAD_PAYLOAD: return "动作内容不合法"
+		ERR_WRONG_SEAT: return "现在不是你这一席操作"
+		ERR_STALE_SEQ: return "局面序号已过期，需要补同步"
+		ERR_FUTURE_SEQ: return "局面序号超前，请等待裁判下发"
+		ERR_DUP_CONFLICT: return "同一命令编号带了不同内容"
+		ERR_NOT_DECIDER: return "这一项不由你选择"
+		ERR_BAD_DECISION: return "选项不合法或已过期"
+		ERR_ILLEGAL: return "规则不接受这一步"
+		ERR_PACK_MISMATCH: return "地图或作品版本与房间不同"
+		ERR_MATCH_OVER: return "本局已结束"
+		ERR_NOT_JOINED: return "尚未入席或席位凭证失效"
+		ERR_STORE_FAILED: return "对局保存失败，已退回上一次成功局面"
+		ERR_PAUSED: return "对手掉线，对局已暂停；等双方回到席位后继续"
+	return "联机错误：%s" % code
+
+
+static func build(type: String, fields: Dictionary = {}) -> Dictionary:
+	var out := fields.duplicate(true)
+	out["protocol"] = VERSION
+	out["type"] = type
+	return out
+
+
+static func validate(msg) -> Dictionary:
+	if not msg is Dictionary:
+		return {"ok": false, "error": ERR_BAD_ENVELOPE}
+	var d: Dictionary = msg
+	if int(d.get("protocol", -1)) != VERSION:
+		return {"ok": false, "error": ERR_BAD_VERSION}
+	var type := str(d.get("type", ""))
+	if type == "":
+		return {"ok": false, "error": ERR_BAD_ENVELOPE}
+	if not TYPES.has(type):
+		return {"ok": false, "error": ERR_UNKNOWN_TYPE}
+	return {"ok": true, "type": type}
+
+
+static func make_command(seat: String, command_id: String, expected_seq: int,
+		kind: String, payload: Dictionary) -> Dictionary:
+	return build(T_COMMAND, {
+		"seat": seat,
+		"commandId": command_id,
+		"expectedSeq": expected_seq,
+		"kind": kind,
+		"payload": payload,
+	})
+
+
+static func make_answer(seat: String, decision_id: String, expected_seq: int,
+		kind: String, choice: Dictionary) -> Dictionary:
+	return build(T_ANSWER, {
+		"seat": seat,
+		"decisionId": decision_id,
+		"expectedSeq": expected_seq,
+		"kind": kind,
+		"choice": choice,
+	})
+
+
+static func make_committed(match_id: String, seq: int, view: Dictionary,
+		events: Array, decision = null) -> Dictionary:
+	var msg := build(T_COMMITTED, {
+		"matchId": match_id,
+		"seq": seq,
+		"view": view,
+		"events": events,
+		"viewDigest": digest(view),
+	})
+	if decision is Dictionary and not decision.is_empty():
+		msg["decision"] = decision
+	return msg
+
+
+static func make_rejected(match_id: String, seq: int, code: String,
+		detail: String = "") -> Dictionary:
+	return build(T_REJECTED, {
+		"matchId": match_id,
+		"seq": seq,
+		"code": code,
+		"detail": detail,
+		"text": error_text(code),
+	})
+
+
+static func make_decision(match_id: String, seq: int, decision: Dictionary) -> Dictionary:
+	return build(T_DECISION, {
+		"matchId": match_id,
+		"seq": seq,
+		"decision": decision,
+	})
+
+
+static func make_resync(match_id: String, seq: int, reason: String = "") -> Dictionary:
+	return build(T_RESYNC, {
+		"matchId": match_id,
+		"seq": seq,
+		"reason": reason,
+	})
+
+
+## 命令载荷只认白名单键；值按类型与长度检查，拒绝脚本路径/任意方法这类东西。
+static func validate_payload(kind: String, payload) -> Dictionary:
+	if not _PAYLOAD_KEYS.has(kind):
+		return {"ok": false, "error": ERR_UNKNOWN_KIND}
+	if not payload is Dictionary:
+		return {"ok": false, "error": ERR_BAD_PAYLOAD}
+	var allowed: Array = _PAYLOAD_KEYS[kind]
+	for key in (payload as Dictionary).keys():
+		if not allowed.has(str(key)):
+			return {"ok": false, "error": ERR_BAD_PAYLOAD}
+	match kind:
+		"setup_place":
+			if not _is_hex(str(payload.get("hex", ""))):
+				return {"ok": false, "error": ERR_BAD_PAYLOAD}
+			if not _is_id_list(payload.get("units", [])):
+				return {"ok": false, "error": ERR_BAD_PAYLOAD}
+		"setup_confirm", "end_phase":
+			pass
+		"move":
+			if not _is_hex(str(payload.get("target", ""))):
+				return {"ok": false, "error": ERR_BAD_PAYLOAD}
+			if not _is_id_list(payload.get("unitIds", []), 1):
+				return {"ok": false, "error": ERR_BAD_PAYLOAD}
+		"finish_move":
+			if not _is_id_list(payload.get("unitIds", []), 1):
+				return {"ok": false, "error": ERR_BAD_PAYLOAD}
+		"combat":
+			if not _is_hex(str(payload.get("target", ""))):
+				return {"ok": false, "error": ERR_BAD_PAYLOAD}
+			if not _is_id_list(payload.get("attackers", []), 1):
+				return {"ok": false, "error": ERR_BAD_PAYLOAD}
+		"barrage":
+			if not _is_hex(str(payload.get("target", ""))):
+				return {"ok": false, "error": ERR_BAD_PAYLOAD}
+			if not _is_id_list(payload.get("units", []), 1):
+				return {"ok": false, "error": ERR_BAD_PAYLOAD}
+	return {"ok": true}
+
+
+const HEX_CHARS := "0123456789.-ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+const ID_CHARS := "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_-"
+
+
+static func _is_hex(s: String) -> bool:
+	if s.length() < 3 or s.length() > 16:
+		return false
+	for ch in s.to_upper():
+		if HEX_CHARS.find(ch) < 0:
+			return false
+	return true
+
+
+static func _is_id_list(v, min_size: int = 0) -> bool:
+	if not v is Array:
+		return false
+	if (v as Array).size() < min_size or (v as Array).size() > MAX_LIST:
+		return false
+	for item in v:
+		if not item is String:
+			return false
+		var text := str(item)
+		if text.length() > MAX_ID or text.length() < 1:
+			return false
+		# 只认算子/编队 id 的字符表：拒绝路径、分隔符和脚本片段。
+		for ch in text:
+			if ID_CHARS.find(ch) < 0:
+				return false
+	return true
+
+
+## 稳定摘要：键序固定、数值口径固定，用于客户端核对本席局面。
+static func digest(value) -> String:
+	return sha(canonical(value))
+
+
+static func sha(text: String) -> String:
+	var ctx := HashingContext.new()
+	ctx.start(HashingContext.HASH_SHA256)
+	ctx.update(text.to_utf8_buffer())
+	return ctx.finish().hex_encode()
+
+
+## JSON 数字不保类型：写出去的 1 读回来是 1.0。规范化时把整值浮点收回整数，
+## 让“写盘前算的摘要”和“读回后算的摘要”对得上；非 JSON 类型统一转字符串。
+static func canonical(value) -> String:
+	return JSON.stringify(_norm(value), "", true, true)
+
+
+static func _norm(value):
+	if value is Dictionary:
+		var out := {}
+		for k in (value as Dictionary).keys():
+			out[str(k)] = _norm((value as Dictionary)[k])
+		return out
+	if value is Array:
+		var arr: Array = []
+		for item in value:
+			arr.append(_norm(item))
+		return arr
+	if value is float:
+		if is_finite(value) and absf(value - roundf(value)) < 0.000001:
+			return int(roundf(value))
+		return value
+	if value is int or value is bool or value is String or value == null:
+		return value
+	return str(value)
+
+
+static func new_command_id() -> String:
+	var rng := RandomNumberGenerator.new()
+	rng.randomize()
+	var hex := ""
+	for i in 8:
+		hex += "%08x" % rng.randi()
+	return "%s-%s-%s-%s-%s" % [hex.substr(0, 8), hex.substr(8, 4),
+		"4" + hex.substr(12, 3), "a" + hex.substr(16, 3), hex.substr(20, 12)]

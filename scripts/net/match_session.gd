@@ -1,0 +1,653 @@
+class_name MatchSession
+extends RefCounted
+
+const Proto = preload("res://scripts/net/protocol.gd")
+const Manifest = preload("res://scripts/net/content_manifest.gd")
+const Flow = preload("res://scripts/core/decision_flow.gd")
+
+## 单盘裁判：一条命令队列、两个固定席位、一个序号。
+##
+## 口径按《SCS联机方案》第 6 节：
+##   - 客户端只交意图；阵营、骰点、战果、VP 都由裁判从当前会话与 GameState 取；
+##   - `matchId + seat + commandId` 查回执，重发返回原结果，同 ID 换内容拒绝；
+##   - 先校验 expectedSeq，再校验阶段/席位/待选归属；
+##   - 规则结算、新状态、事件、待选、随机数位置、回执作为同一笔提交落盘；
+##   - 落盘失败退回上一份成功局面，不确认未保存的操作。
+##
+## 这个类不依赖场景树与 UI；直连（房主进程）与托管（server/match_main.gd）
+## 用的是同一套。单局独占一个进程，避免 HexGrid 静态地图跨作品串图。
+
+const ST_DEF_LOSS := "def_loss"
+const ST_DONE := "done"
+
+var match_id := ""
+var work_id := ""
+var scenario_id := ""
+var content := {}            # 开局钉住的作品/剧本/规则内容清单
+var seed_value := 0
+var state = null
+var seats := {}                 # seatId -> side
+var seq := 0
+var combat := {}                # {d, stage, plan}
+var step_pending := {}          # 当前待选的减损项 {slot, pending, target}
+var step_queue: Array = []      # 同一命令解析出的后续减损项，按顺序排队
+var decision := {}              # 当前待选（含内部 pending 字段）
+var decision_counter := 0
+var receipts := {}              # commandId -> {seq, digest, kind}
+var store = null                # NetMatchStore 或 null（纯内存测试）
+var last_error := ""
+
+
+## 新局：state 必须是已 load_work 的实例。返回开局快照是否写成功。
+func setup_new(game_state, seat_map: Dictionary, store_ref = null,
+		work: String = "", scenario: String = "") -> Dictionary:
+	state = game_state
+	seats = seat_map.duplicate()
+	work_id = work if work != "" else str(state.work.get("workId", ""))
+	scenario_id = scenario if scenario != "" else str(state.scenario.get("scenarioId", ""))
+	if store_ref != null and str((store_ref as Object).get("match_id")) != "":
+		match_id = str(store_ref.match_id)
+	if match_id == "":
+		match_id = "m_%d" % int(Time.get_ticks_msec())
+	content = Manifest.build(work_id, scenario_id)
+	seed_value = int(state.seed_value)
+	seq = 0
+	combat = {}
+	step_pending = {}
+	step_queue = []
+	decision = {}
+	decision_counter = 0
+	receipts = {}
+	store = store_ref
+	_refresh_decision()
+	if store != null:
+		var r: Dictionary = store.write_checkpoint(0, snapshot())
+		if not bool(r.get("ok", false)):
+			last_error = str(r.get("error", "checkpoint"))
+			return r
+	return {"ok": true, "seq": 0}
+
+
+func seat_side(seat: String) -> String:
+	return str(seats.get(seat, ""))
+
+
+func side_seat(side: String) -> String:
+	for s in seats:
+		if str(seats[s]) == side:
+			return str(s)
+	return ""
+
+
+## 入口：客户端发来的任意消息。返回
+## {ok, code, seq, messages:{seat: msg}, duplicate?}
+## messages 由传输层按席位下发；裁判不直接把别人的视图塞给本席。
+func submit(msg) -> Dictionary:
+	var env: Dictionary = Proto.validate(msg)
+	if not bool(env.get("ok", false)):
+		return _fail(str(env.get("error", Proto.ERR_BAD_ENVELOPE)))
+	var type := str(env.get("type", ""))
+	var seat := str((msg as Dictionary).get("seat", ""))
+	if not seats.has(seat):
+		return _fail(Proto.ERR_NOT_JOINED)
+	if type == Proto.T_COMMAND:
+		return _handle_command(msg, seat)
+	if type == Proto.T_ANSWER:
+		return _handle_answer(msg, seat)
+	return _fail(Proto.ERR_UNKNOWN_TYPE)
+
+
+func _handle_command(msg: Dictionary, seat: String) -> Dictionary:
+	var side := seat_side(seat)
+	var command_id := str(msg.get("commandId", ""))
+	var kind := str(msg.get("kind", ""))
+	var payload = msg.get("payload", {})
+	var expected := int(msg.get("expectedSeq", -1))
+	if command_id.length() < 8 or command_id.length() > 96:
+		return _fail(Proto.ERR_BAD_ENVELOPE)
+	var content := Proto.digest({"kind": kind, "payload": payload})
+	if receipts.has(command_id):
+		var old: Dictionary = receipts[command_id]
+		if str(old.get("digest", "")) != content:
+			return _fail(Proto.ERR_DUP_CONFLICT)
+		# 同一条命令重发：返回当前已提交的结果，不重复结算。
+		return {"ok": true, "seq": seq, "duplicate": true,
+			"messages": _broadcast(Proto.make_committed(match_id, seq,
+				{}, state.log_lines.slice(maxi(0, state.log_lines.size() - 2)), _public_decision(seat)))}
+	if seq == 0 and kind in ["setup_place", "setup_confirm"]:
+		pass
+	if expected != seq:
+		return _fail(Proto.ERR_STALE_SEQ if expected < seq else Proto.ERR_FUTURE_SEQ)
+	if bool(state.game_over):
+		return _fail(Proto.ERR_MATCH_OVER)
+	if not decision.is_empty() and kind != Proto.T_ANSWER:
+		return _fail(Proto.ERR_ILLEGAL, "还有待选事项未完成")
+	var check: Dictionary = Proto.validate_payload(kind, payload)
+	if not bool(check.get("ok", false)):
+		return _fail(str(check.get("error", Proto.ERR_BAD_PAYLOAD)))
+	if kind not in ["setup_place", "setup_confirm"] and side != str(state.active_side):
+		return _fail(Proto.ERR_WRONG_SEAT)
+	var before := snapshot()
+	var apply := _apply_command(kind, side, payload)
+	if not bool(apply.get("ok", false)):
+		_restore(before)
+		return _fail(str(apply.get("error", Proto.ERR_ILLEGAL)),
+			str(apply.get("detail", "")))
+	seq += 1
+	receipts[command_id] = {"seq": seq, "digest": content, "kind": kind}
+	_trim_receipts()
+	_refresh_decision()
+	var persisted := _persist()
+	if not bool(persisted.get("ok", false)):
+		_restore(before)
+		return _fail(Proto.ERR_STORE_FAILED, str(persisted.get("error", "")))
+	var events: Array = apply.get("events", state.log_lines.slice(
+		maxi(0, state.log_lines.size() - 3)))
+	var messages := _broadcast(Proto.make_committed(match_id, seq, {},
+		events, _public_decision(seat)))
+	# 每个席位拿到的是自己的视图，不是对手的。
+	for s in seats:
+		messages[s] = Proto.make_committed(match_id, seq, view_for(s),
+			events, _public_decision(s))
+	return {"ok": true, "seq": seq, "messages": messages}
+
+
+func _handle_answer(msg: Dictionary, seat: String) -> Dictionary:
+	var side := seat_side(seat)
+	var decision_id := str(msg.get("decisionId", ""))
+	var expected := int(msg.get("expectedSeq", -1))
+	var choice = msg.get("choice", {})
+	if expected != seq:
+		return _fail(Proto.ERR_STALE_SEQ if expected < seq else Proto.ERR_FUTURE_SEQ)
+	if bool(state.game_over):
+		return _fail(Proto.ERR_MATCH_OVER)
+	if decision.is_empty():
+		return _fail(Proto.ERR_BAD_DECISION, "当前没有待选")
+	if decision_id != str(decision.get("id", "")):
+		return _fail(Proto.ERR_BAD_DECISION, "待选已变化")
+	if str(decision.get("owner", "")) != side:
+		return _fail(Proto.ERR_NOT_DECIDER)
+	if not choice is Dictionary:
+		return _fail(Proto.ERR_BAD_PAYLOAD)
+	if msg.has("kind") and str(msg.get("kind", "")) != str(decision.get("kind", "")):
+		return _fail(Proto.ERR_BAD_DECISION)
+	var before := snapshot()
+	var answer: Dictionary = Flow.apply_answer(state, combat, decision, choice)
+	if bool(answer.get("ok", false)) and str(decision.get("kind", "")) == Flow.K_STEP_LOSS:
+		_advance_step_pending()
+	if not bool(answer.get("ok", false)):
+		_restore(before)
+		return _fail(str(answer.get("error", Proto.ERR_ILLEGAL)),
+			str(answer.get("detail", "")))
+	seq += 1
+	_refresh_decision()
+	var persisted := _persist()
+	if not bool(persisted.get("ok", false)):
+		_restore(before)
+		return _fail(Proto.ERR_STORE_FAILED, str(persisted.get("error", "")))
+	var events: Array = state.log_lines.slice(maxi(0, state.log_lines.size() - 3))
+	var messages := {}
+	for s in seats:
+		messages[s] = Proto.make_committed(match_id, seq, view_for(s),
+			events, _public_decision(s))
+	return {"ok": true, "seq": seq, "messages": messages}
+
+
+# ---------------------------------------------------------------- 命令执行
+
+func _apply_command(kind: String, side: String, payload: Dictionary) -> Dictionary:
+	match kind:
+		"setup_place":
+			return _do_setup_place(side, payload)
+		"setup_confirm":
+			return _do_setup_confirm(side)
+		"move":
+			return _do_move(side, payload)
+		"finish_move":
+			state.finish_move(payload.get("unitIds", []))
+			return {"ok": true}
+		"combat":
+			return _do_combat(side, payload)
+		"barrage":
+			return _do_barrage(side, payload)
+		"end_phase":
+			return _do_end_phase(side)
+	return {"ok": false, "error": Proto.ERR_UNKNOWN_KIND}
+
+
+func _do_setup_place(side: String, payload: Dictionary) -> Dictionary:
+	if not state.setup_active or side != str(state.setup_side):
+		return {"ok": false, "error": Proto.ERR_WRONG_SEAT}
+	var hx := str(payload.get("hex", ""))
+	for raw in payload.get("units", []):
+		var uid := str(raw)
+		var r: Dictionary = state.setup_place_unit(uid, hx)
+		if not bool(r.get("ok", false)):
+			return {"ok": false, "error": Proto.ERR_ILLEGAL,
+				"detail": str(r.get("reason", ""))}
+	return {"ok": true}
+
+
+func _do_setup_confirm(side: String) -> Dictionary:
+	if not state.setup_active or side != str(state.setup_side):
+		return {"ok": false, "error": Proto.ERR_WRONG_SEAT}
+	if not state.setup_confirm_side():
+		return {"ok": false, "error": Proto.ERR_ILLEGAL}
+	return {"ok": true}
+
+
+func _do_move(side: String, payload: Dictionary) -> Dictionary:
+	var target := str(payload.get("target", ""))
+	var ids: Array = payload.get("unitIds", [])
+	for raw in ids:
+		var uid := str(raw)
+		if str(state.unit_side(uid)) != side:
+			return {"ok": false, "error": Proto.ERR_WRONG_SEAT}
+		if not state.reachable(uid).has(target):
+			return {"ok": false, "error": Proto.ERR_ILLEGAL,
+				"detail": "%s 走不到 %s" % [uid, target]}
+	# 裁判自己算路径与代价，客户端不提供 dist/field 缓存。
+	for raw in ids:
+		if not state.move_unit(str(raw), target):
+			return {"ok": false, "error": Proto.ERR_ILLEGAL,
+				"detail": str(state.notice)}
+	return {"ok": true}
+
+
+func _do_combat(side: String, payload: Dictionary) -> Dictionary:
+	if int(state.phase) != GameState.Phase.COMBAT:
+		return {"ok": false, "error": Proto.ERR_ILLEGAL, "detail": "当前不是战斗阶段"}
+	if not combat.is_empty():
+		return {"ok": false, "error": Proto.ERR_ILLEGAL, "detail": "上一场战斗未结算"}
+	var target := str(payload.get("target", ""))
+	var attackers: Array = payload.get("attackers", [])
+	var legal: Array = state.attackers_for(target, side)
+	for raw in attackers:
+		if not legal.has(str(raw)):
+			return {"ok": false, "error": Proto.ERR_ILLEGAL,
+				"detail": "%s 不能参加这次攻击" % str(raw)}
+	state.notice = ""
+	var d: Dictionary = state.roll_combat(target, attackers)
+	if d.is_empty() or not bool(d.get("ok", false)):
+		return {"ok": false, "error": Proto.ERR_ILLEGAL,
+			"detail": str(d.get("reason", state.notice))}
+	combat = {"d": d, "stage": ST_DEF_LOSS, "plan": {}}
+	return {"ok": true}
+
+
+func _do_barrage(side: String, payload: Dictionary) -> Dictionary:
+	var phase := int(state.phase)
+	if phase != GameState.Phase.BARRAGE and phase != GameState.Phase.PRE_BARRAGE:
+		return {"ok": false, "error": Proto.ERR_ILLEGAL, "detail": "当前不是炮击阶段"}
+	var target := str(payload.get("target", ""))
+	var units: Array = payload.get("units", [])
+	var declared: Dictionary = state.declare_barrage(target, units)
+	if declared.is_empty() or not bool(declared.get("ok", false)):
+		return {"ok": false, "error": Proto.ERR_ILLEGAL,
+			"detail": str(declared.get("reason", ""))}
+	var resolved := 0
+	for raw in declared.get("uids", units):
+		var uid := str(raw)
+		var r: Dictionary = state.resolve_barrage(uid, target)
+		if r.is_empty() or not bool(r.get("ok", false)):
+			continue
+		resolved += 1
+		var kill: Dictionary = r.get("kill", {})
+		if kill is Dictionary and kill.get("choice", {}) is Dictionary \
+				and not (kill.get("choice", {}) as Dictionary).is_empty():
+			_queue_step_pending({"slot": "kill", "pending": kill["choice"], "target": target})
+		var step_choice = r.get("step_choice", null)
+		if step_choice is Dictionary and not (step_choice as Dictionary).is_empty():
+			_queue_step_pending({"slot": "step", "pending": step_choice, "target": target})
+	return {"ok": resolved > 0, "error": Proto.ERR_ILLEGAL if resolved == 0 else ""}
+
+
+func _queue_step_pending(entry: Dictionary) -> void:
+	# 一次炮击可能同时产生多门炮的击杀/减损选择；不能用一个字段互相覆盖。
+	if step_pending.is_empty():
+		step_pending = entry
+	else:
+		step_queue.append(entry)
+
+
+func _advance_step_pending() -> void:
+	step_pending = {}
+	if not step_queue.is_empty():
+		step_pending = step_queue.pop_front()
+
+
+func _do_end_phase(side: String) -> Dictionary:
+	var before := [int(state.turn), int(state.phase), str(state.active_side)]
+	state.notice = ""
+	state.end_phase()
+	var moved := int(state.turn) != int(before[0]) \
+		or int(state.phase) != int(before[1]) \
+		or str(state.active_side) != str(before[2])
+	if not moved and str(state.notice) != "":
+		return {"ok": false, "error": Proto.ERR_ILLEGAL, "detail": str(state.notice)}
+	return {"ok": true}
+
+
+# ---------------------------------------------------------------- 待选刷新
+
+func _refresh_decision() -> void:
+	var prev := decision
+	decision = {}
+	if not combat.is_empty():
+		Flow.settle_combat(state, combat)
+		if Flow.combat_done(combat):
+			combat = {}
+	var d: Dictionary = Flow.board_decision(state, step_pending.get("pending", {}))
+	if d.is_empty() and not combat.is_empty():
+		d = Flow.combat_decision(state, combat)
+	if d.is_empty() and not step_pending.is_empty():
+		d = Flow.step_loss_decision(step_pending.get("pending", {}))
+		if not d.is_empty():
+			var pending: Dictionary = step_pending.get("pending", {})
+			d["owner"] = str(state.active_side) if str(pending.get("chooser", "target")) == "firing" \
+				else _candidate_side(pending.get("candidates", []))
+	# 推进阶段没有可推进的部队时直接收束，不把战斗挂住。
+	if d.is_empty() and not combat.is_empty() \
+			and str(combat.get("stage", "")) == Flow.ST_ADVANCE:
+		combat = {}
+	if d.is_empty():
+		return
+	# 同一项待选在重连/重发后必须保持同一个 decisionId：只换局面不换身份。
+	if not prev.is_empty() and _same_decision(prev, d):
+		d["id"] = str(prev.get("id", ""))
+		d["seq"] = int(prev.get("seq", seq))
+		decision = d
+		return
+	decision_counter += 1
+	d["id"] = "%s-%d" % [match_id, decision_counter]
+	d["seq"] = seq
+	decision = d
+
+
+func _same_decision(a: Dictionary, b: Dictionary) -> bool:
+	if str(a.get("kind", "")) != str(b.get("kind", "")):
+		return false
+	if str(a.get("owner", "")) != str(b.get("owner", "")):
+		return false
+	if str(a.get("stage", "")) != str(b.get("stage", "")):
+		return false
+	return Proto.digest(a.get("options", {})) == Proto.digest(b.get("options", {}))
+
+
+func _candidate_side(cands: Array) -> String:
+	for raw in cands:
+		if state.is_alive(str(raw)):
+			return str(state.unit_side(str(raw)))
+	if not cands.is_empty():
+		return str(state.unit_side(str(cands[0])))
+	return ""
+
+
+## 发给某个席位看的待选：只有归属方能拿到选项，对手只看等待信息。
+func _public_decision(seat: String) -> Dictionary:
+	if decision.is_empty():
+		return {}
+	var out := {"id": str(decision.get("id", "")),
+		"kind": str(decision.get("kind", "")),
+		"owner": str(decision.get("owner", "")),
+		"seq": int(decision.get("seq", seq))}
+	var owner_seat := side_seat(str(decision.get("owner", "")))
+	if owner_seat == seat:
+		out["options"] = decision.get("options", {})
+		if decision.has("stage"):
+			out["stage"] = decision.get("stage")
+		out["mine"] = true
+	else:
+		out["mine"] = false
+	return out
+
+
+# ---------------------------------------------------------------- 视图
+
+## 本席可见局面：只给动态事实，不给随机数、命令回执与对手私有选项。
+## 战斗掷骰已经落账、但战果还没选完时，双方都需要看到同一组骰子和阶段。
+## 不把 plan 里的选择回执给对手，只给公开的战果。
+func _public_combat() -> Dictionary:
+	if combat.is_empty():
+		return {}
+	var d: Dictionary = combat.get("d", {})
+	if d.is_empty():
+		return {}
+	return {
+		"stage": str(combat.get("stage", "")),
+		"target": str(d.get("target", "")),
+		"overrun": bool(d.get("overrun", false)),
+		"d": d.duplicate(true),
+	}
+
+
+func view_for(seat: String) -> Dictionary:
+	var side := seat_side(seat)
+	var units := {}
+	for uid in state.unit_state:
+		if not state.is_alive(str(uid)):
+			continue
+		var st: Dictionary = state.unit_state[uid]
+		units[str(uid)] = {
+			"hex": str(st.get("hex", "")),
+			"side": str(state.unit_side(str(uid))),
+			"stepLost": bool(st.get("step_loss", false)),
+			"dg": bool(st.get("dg", false)),
+			"moved": bool(st.get("moved", false)),
+			"attacked": bool(st.get("attacked", false)),
+		}
+	var vp: Dictionary = {}
+	if bool(state.game_over):
+		vp = state.compute_vp()
+	return {
+		"matchId": match_id,
+		"seq": seq,
+		"seat": seat,
+		"side": side,
+		"turn": int(state.turn),
+		"phase": int(state.phase),
+		"phaseName": str(state.phase_name()),
+		"activeSide": str(state.active_side),
+		"activeName": str(state.side_name(str(state.active_side))),
+		"weather": str(state.weather),
+		"gameOver": bool(state.game_over),
+		"units": units,
+		"control": state.control.duplicate(),
+		"setup": {
+			"active": bool(state.setup_active),
+			"side": str(state.setup_side),
+			"groups": state.setup_groups.duplicate(true),
+			"selected": int(state.setup_selected),
+			"selectedUnit": str(state.setup_selected_unit),
+			"selectedUnits": state.setup_selected_units.duplicate(),
+			"placed": int(state.setup_placed_units),
+			"sideConfirmed": state.setup_side_confirmed.duplicate(true),
+			"remaining": int(state.setup_remaining_groups(str(state.setup_side))),
+		},
+		"combat": _public_combat(),
+		"decision": _public_decision(seat),
+		"vp": vp,
+	}
+
+
+func _broadcast(base: Dictionary) -> Dictionary:
+	var out := {}
+	for s in seats:
+		out[s] = base.duplicate(true)
+		out[s]["view"] = view_for(s)
+		out[s]["viewDigest"] = Proto.digest(out[s]["view"])
+		out[s]["decision"] = _public_decision(s)
+	return out
+
+
+# ---------------------------------------------------------------- 存档
+
+func snapshot() -> Dictionary:
+	return {
+		"format": 1,
+		"matchId": match_id,
+		"workId": work_id,
+		"scenarioId": scenario_id,
+		"seedValue": seed_value,
+		"content": content.duplicate(true),
+		"seats": seats.duplicate(),
+		"seq": seq,
+		"decisionCounter": decision_counter,
+		"combat": combat.duplicate(true),
+		"stepPending": step_pending.duplicate(true),
+		"stepQueue": step_queue.duplicate(true),
+		"decision": decision.duplicate(true),
+		"receipts": receipts.duplicate(true),
+		"state": _capture_state(),
+	}
+
+
+func _capture_state() -> Dictionary:
+	var s: Dictionary = state._capture_state()
+	s["setup"] = {
+		"active": bool(state.setup_active),
+		"side": str(state.setup_side),
+		"groups": state.setup_groups.duplicate(true),
+		"selected": int(state.setup_selected),
+		"selectedUnit": str(state.setup_selected_unit),
+		"selectedUnits": state.setup_selected_units.duplicate(),
+		"placed": int(state.setup_placed_units),
+		"sideConfirmed": state.setup_side_confirmed.duplicate(true),
+	}
+	s["rng"] = {
+		"rng": [str(state.rng.seed), str(state.rng.state)],
+		"air": [str(state.air_rng.seed), str(state.air_rng.state)],
+		"initiative": [str(state.initiative_rng.seed), str(state.initiative_rng.state)],
+		"weather": [str(state.weather_rng.seed), str(state.weather_rng.state)],
+		"ammo": [str(state.ammo_rng.seed), str(state.ammo_rng.state)],
+	}
+	s["seedValue"] = int(state.seed_value)
+	s["reinf"] = {
+		"choices": state.reinforcement_choices.duplicate(true),
+		"hold": bool(state.reinforcement_hold_pending),
+	}
+	s["dz"] = {
+		"active": bool(state.dz_active),
+		"markers": state.dz_markers.duplicate(true),
+		"airdrop": state.airdrop.duplicate(true),
+	}
+	return s
+
+
+func _restore(snap: Dictionary) -> void:
+	if snap.is_empty():
+		return
+	seq = int(snap.get("seq", seq))
+	combat = (snap.get("combat", {}) as Dictionary).duplicate(true)
+	step_pending = (snap.get("stepPending", {}) as Dictionary).duplicate(true)
+	step_queue = (snap.get("stepQueue", []) as Array).duplicate(true)
+	decision = (snap.get("decision", {}) as Dictionary).duplicate(true)
+	decision_counter = int(snap.get("decisionCounter", decision_counter))
+	receipts = (snap.get("receipts", {}) as Dictionary).duplicate(true)
+	var s: Dictionary = snap.get("state", {})
+	if s.is_empty():
+		return
+	state._restore_state(s)
+	var setup: Dictionary = s.get("setup", {})
+	state.setup_active = bool(setup.get("active", false))
+	state.setup_side = str(setup.get("side", ""))
+	state.setup_groups = (setup.get("groups", []) as Array).duplicate(true)
+	state.setup_selected = int(setup.get("selected", -1))
+	state.setup_selected_unit = str(setup.get("selectedUnit", ""))
+	state.setup_selected_units = (setup.get("selectedUnits", []) as Array).duplicate()
+	state.setup_placed_units = int(setup.get("placed", 0))
+	state.setup_side_confirmed = (setup.get("sideConfirmed", {}) as Dictionary).duplicate(true)
+	state.seed_value = int(s.get("seedValue", seed_value))
+	seed_value = int(state.seed_value)
+	var rngs: Dictionary = s.get("rng", {})
+	_restore_rng(state.rng, rngs.get("rng", []))
+	_restore_rng(state.air_rng, rngs.get("air", []))
+	_restore_rng(state.initiative_rng, rngs.get("initiative", []))
+	_restore_rng(state.weather_rng, rngs.get("weather", []))
+	_restore_rng(state.ammo_rng, rngs.get("ammo", []))
+	var reinf: Dictionary = s.get("reinf", {})
+	state.reinforcement_choices = (reinf.get("choices", []) as Array).duplicate(true)
+	state.reinforcement_hold_pending = bool(reinf.get("hold", false))
+	var dz: Dictionary = s.get("dz", {})
+	state.dz_active = bool(dz.get("active", false))
+	state.dz_markers = (dz.get("markers", []) as Array).duplicate(true)
+	state.airdrop = (dz.get("airdrop", {}) as Dictionary).duplicate(true)
+
+
+func _restore_rng(rng: RandomNumberGenerator, pair) -> void:
+	if not pair is Array or (pair as Array).size() < 2:
+		return
+	rng.seed = int(str(pair[0]))
+	rng.state = int(str(pair[1]))
+
+
+func _persist() -> Dictionary:
+	if store == null:
+		return {"ok": true}
+	var receipt := {"seq": seq, "decisionId": str(decision.get("id", "")),
+		"kind": str(decision.get("kind", ""))}
+	return store.append_commit(seq, snapshot(), receipt)
+
+
+func _trim_receipts() -> void:
+	if receipts.size() <= 200:
+		return
+	var keys: Array = receipts.keys()
+	# 丢掉最早提交的：按记录里的 seq 排序后裁掉前 20 条。
+	keys.sort_custom(func(a, b): return int(receipts[a].get("seq", 0)) < int(receipts[b].get("seq", 0)))
+	for i in mini(20, keys.size()):
+		receipts.erase(keys[i])
+
+
+func _fail(code: String, detail: String = "") -> Dictionary:
+	last_error = code
+	return {"ok": false, "code": code, "seq": seq,
+		"message": Proto.make_rejected(match_id, seq, code, detail)}
+
+
+# ---------------------------------------------------------------- 恢复入口
+
+## 从磁盘恢复一局：按快照里的作品/剧本/种子重新装配，再覆盖动态状态。
+static func resume(store_ref, match_id_text: String) -> Dictionary:
+	var loaded: Dictionary = store_ref.load_latest()
+	if not bool(loaded.get("ok", false)):
+		return {"ok": false, "error": "没有可恢复的存档"}
+	if int(loaded.get("damaged", 0)) > 0:
+		return {"ok": false, "error": "对局日志中间损坏，已隔离", "code": Proto.ERR_STORE_FAILED}
+	if int(loaded.get("truncated", 0)) > 0:
+		# 崩溃可能留下半行或校验失败的行。先截到最后一个有效记录，再允许后续追加，
+		# 否则新记录会写在这段坏尾巴之后，下次载入永远看不到。
+		var repaired: Dictionary = store_ref.repair_log(int(loaded.get("validLines", 0)))
+		if not bool(repaired.get("ok", false)):
+			return {"ok": false, "error": "日志尾部修复失败", "code": Proto.ERR_STORE_FAILED,
+				"detail": str(repaired.get("error", ""))}
+	var snap: Dictionary = loaded.get("snapshot", {})
+	if snap.is_empty():
+		return {"ok": false, "error": "存档为空"}
+	var game := GameState.new()
+	if not game.load_work(str(snap.get("workId", "")), str(snap.get("scenarioId", "")),
+			int(snap.get("seedValue", 0))):
+		return {"ok": false, "error": "作品包缺失或版本不符"}
+	var saved_content = snap.get("content", {})
+	if saved_content is Dictionary and not (saved_content as Dictionary).is_empty():
+		var now_content := Manifest.build(str(snap.get("workId", "")),
+			str(snap.get("scenarioId", "")))
+		var diff := Manifest.diff(saved_content, now_content)
+		if not diff.is_empty():
+			return {"ok": false, "error": "作品内容与存档不同：%s" %
+				", ".join(diff.slice(0, 4)), "code": Proto.ERR_PACK_MISMATCH,
+				"diff": diff}
+	var session := MatchSession.new()
+	session.match_id = match_id_text
+	session.store = store_ref
+	session.state = game
+	session._restore(snap)
+	session.seats = (snap.get("seats", {}) as Dictionary).duplicate()
+	session.work_id = str(snap.get("workId", ""))
+	session.scenario_id = str(snap.get("scenarioId", ""))
+	session.content = (snap.get("content", {}) as Dictionary).duplicate(true)
+	if session.content.is_empty():
+		session.content = Manifest.build(session.work_id, session.scenario_id)
+	session._refresh_decision()
+	return {"ok": true, "session": session, "seq": int(loaded.get("seq", 0)),
+		"truncated": int(loaded.get("truncated", 0))}
