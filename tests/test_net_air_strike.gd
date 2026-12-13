@@ -82,6 +82,26 @@ func _run() -> void:
 		{"target": target, "count": 0, "breakdown": "no"})
 	check("空袭载荷类型校验", bool(bad_count.get("ok", true)), false)
 
+	# 1.9b 拆分是增援阶段的独立命令，不能只在本机改 barrage 状态。
+	var sp := GameState.new()
+	check("AFB 拆分状态载入", sp.load_work(WORK, SCENARIO, 3031), true)
+	sp.setup_active = false
+	sp.active_side = "axis"
+	sp.phase = GameState.Phase.REINFORCEMENT
+	sp.begin_phase()
+	var ss = SessionScript.new()
+	check("拆分会话开局", bool(ss.setup_new(sp, {"a": "soviet", "b": "axis"}, null,
+		WORK, SCENARIO).get("ok", false)), true)
+	if ss.seq == 0:
+		var sr: Dictionary = ss.submit(ProtoScript.make_command("b",
+			ProtoScript.new_command_id(), 0, "air_split", {"count": 1}))
+		check("空袭拆分命令被接受", bool(sr.get("ok", false)), true)
+		check("拆分落在裁判状态", int(sp.barrage.air_split_of("axis")), 1)
+		check("拆分推进序号", ss.seq, 1)
+	var bad_split: Dictionary = ProtoScript.validate_payload("air_split",
+		{"count": "one"})
+	check("拆分载荷类型校验", bool(bad_split.get("ok", true)), false)
+
 	# 炮击命令仍走原路径；同批带空袭标时，裁判先检查空袭资格再动炮兵。
 	var rb := GameState.new()
 	check("罗斯托夫 2.2 载入", rb.load_work("rostov-41", "2.2", 23), true)

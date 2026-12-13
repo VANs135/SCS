@@ -32,7 +32,7 @@
 | 超堆叠处理 | `resolve_overstack_choice` | 答复 `overstack` | 已接入 | ROS 结果是整堆 DG，不是 4.0a 的消灭 |
 | 爆桥 | `resolve_bridge_decision` | 答复 `bridge` | 已接入（通用） | 罗斯托夫 2.2 无爆桥剧本数据，保留给其他作品 |
 | 阶段推进/回合切换 | `end_phase` | `end_phase` | 已接入 | 会触发天气、先手、重建、清理 DG |
-| 德军空袭 | `declare_air_strike`、`resolve_air_strike`、`air_*` | `air_strike`（`target`、`count`、`breakdown`） | 已接入 | 1.9 先点名整批再逐枚结算；已有批次时只传 `target`；1.6b 打断方按作品 `air_strike_interrupt_side()` 放行 |
+| 德军空袭 | `declare_air_strike`、`resolve_air_strike`、`air_*` | `air_strike`（`target`、`count`、`breakdown`）、`air_split`（`count`） | 已接入 | 1.9 先点名整批再逐枚结算；已有批次时只传 `target`；1.9b 拆分限本人增援阶段；1.6b 打断方按作品 `air_strike_interrupt_side()` 放行 |
 | 空降/DZ | `resolve_air_drop`、`airdrop_*` | 尚无 | 不适用 | 罗斯托夫 2.2 无空降 |
 | 离图炮击 | `offmap_artillery` | 尚无 | 不适用 | INS 专有 |
 | 单位消灭后的重建骰 | `on_unit_eliminated` → `roll_d6` | 裁判内部 | 已接入 | 消耗主 `rng`；重建立即在回合开始摆回入场区，无玩家选择 |
@@ -97,5 +97,5 @@
 - **已覆盖**：初设、移动、增援、炮击、空袭、战斗、撤退、推进、超堆叠、爆桥、阶段推进。M1 验收样本（种子 23，苏军第 1 回合 `28.11`，攻 `C121/C122/C123` 打守 `C004`，掷出 `D1r2`）已跑通“提交→掷骰→守方断线→原席恢复→选损失→退两格→推进”。
 - **仍待补**：初设阶段的两席并发门禁（现在按 `setup_side` 串行）；四回合全程回归里的真实初设/移动/炮击/战斗操作；空袭盘面待选窗的真实点击回归。
 - **暂不适用**：空降/DZ、离图炮击、工兵/渡口等 INS/FJ 专有入口；接入其他作品时按作品模块声明，不往 `MatchSession` 里塞作品判断。
-- **测试入口**：`tests/test_net_match_flow.gd`（裁判层）、`tests/test_net_clients.gd`（双客户端层）。跑法：
+- **测试入口**：`tests/test_net_match_flow.gd`（裁判层）、`tests/test_net_clients.gd`（双客户端层）、`tests/test_net_air_strike.gd`（空袭命令与拆分）。跑法：
   `Godot_v4.7.2-stable_win64_console.exe --headless --path E:\Project_SCS\SCS --script res://tests/test_net_clients.gd`

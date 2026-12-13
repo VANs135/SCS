@@ -1423,9 +1423,15 @@ func _refresh_air_split_window() -> void:
 	if int(state.air_split_of(side)) > 0:
 		air_split_window.visible = false
 		return
+	if state.barrage != null and bool(state.barrage.air_split_set.get(side, false)):
+		# 联机“不拆分”也要等裁判落 air_split_set 后才关窗。
+		air_split_window.visible = false
+		return
 	var top := int(state.air_split_max(side))
 	if top <= 0:
-		state.declare_air_split(side, 0)
+		# 联机不替裁判写 air_split_set；本机只按无拆分可选项关窗。
+		if not _is_net():
+			state.declare_air_split(side, 0)
 		_air_split_closed[key] = true
 		air_split_window.visible = false
 		return
@@ -1449,6 +1455,10 @@ func _refresh_air_split_window() -> void:
 
 func _pick_air_split(count: int) -> void:
 	var side := str(state.active_side)
+	if _is_net():
+		# 拆分窗口留给裁判回包关闭：接受后 air_split_of>0 或 air_split_set=true。
+		_net_submit("air_split", {"count": count})
+		return
 	var r: Dictionary = state.declare_air_split(side, count)
 	if not bool(r.get("ok", false)):
 		_note("空袭拆分", str(r.get("reason", "无法拆分")))

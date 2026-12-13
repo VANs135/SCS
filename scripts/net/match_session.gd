@@ -228,6 +228,8 @@ func _apply_command(kind: String, side: String, payload: Dictionary) -> Dictiona
 			return _do_barrage(side, payload)
 		"air_strike":
 			return _do_air_strike(side, payload)
+		"air_split":
+			return _do_air_split(side, payload)
 		"end_phase":
 			return _do_end_phase(side)
 	return {"ok": false, "error": Proto.ERR_UNKNOWN_KIND}
@@ -350,6 +352,16 @@ func _do_air_strike(side: String, payload: Dictionary) -> Dictionary:
 		return {"ok": false, "error": Proto.ERR_ILLEGAL,
 			"detail": str(air.get("reason", ""))}
 	_queue_shot_choices(air, target)
+	return {"ok": true}
+
+
+## 1.9b 空袭拆分：只在本人增援阶段决定一次，由裁判落账。
+func _do_air_split(side: String, payload: Dictionary) -> Dictionary:
+	var count := int(payload.get("count", 0))
+	var split: Dictionary = state.declare_air_split(side, count)
+	if split.is_empty() or not bool(split.get("ok", false)):
+		return {"ok": false, "error": Proto.ERR_ILLEGAL,
+			"detail": str(split.get("reason", ""))}
 	return {"ok": true}
 
 
