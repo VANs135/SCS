@@ -4,7 +4,7 @@
  "meta": {
   "title": "It Never Snows units",
   "count": 686,
-  "source_sha256": "2629cabcda678ea1a57a16b29ea5f2bc8d8d9b74cae978742397adbc82befafc",
+  "source_sha256": "19d5947dce79eec4fc41d0f8fceebf93bfca6bd4dc92fedaeabda8cea793061c",
   "source": "E:\\Project_SCS\\It_Never_Snows\\数据库\\单位\\units.json",
   "note": "ranged units store the first printed number as barrage, not attack"
  },
@@ -14113,8 +14113,8 @@
     "no_attack_strength",
     "airdrop_dz_restricted"
    ],
-   "airborne_mode": "parachute",
-   "airborne_mode_zh": "伞降",
+   "airborne_mode": "airlanding",
+   "airborne_mode_zh": "机降",
    "source": "ins-units",
    "back_barrage": 2
   },
@@ -21392,10 +21392,10 @@
    "airborne_mode": null,
    "airborne_mode_zh": null,
    "source": "ins-units",
-   "back_attack": 1,
-   "back_defense": 4,
    "dukw_front": true,
-   "dukw_back": true
+   "dukw_back": true,
+   "back_attack": 1,
+   "back_defense": 4
   },
   {
    "id": "INS-0553",
@@ -21435,10 +21435,10 @@
    "airborne_mode": null,
    "airborne_mode_zh": null,
    "source": "ins-units",
-   "back_attack": 1,
-   "back_defense": 4,
    "dukw_front": true,
-   "dukw_back": true
+   "dukw_back": true,
+   "back_attack": 1,
+   "back_defense": 4
   },
   {
    "id": "INS-0554",
@@ -21478,10 +21478,10 @@
    "airborne_mode": null,
    "airborne_mode_zh": null,
    "source": "ins-units",
-   "back_attack": 1,
-   "back_defense": 4,
    "dukw_front": true,
-   "dukw_back": true
+   "dukw_back": true,
+   "back_attack": 1,
+   "back_defense": 4
   },
   {
    "id": "INS-0555",
@@ -21521,10 +21521,10 @@
    "airborne_mode": null,
    "airborne_mode_zh": null,
    "source": "ins-units",
-   "back_attack": 1,
-   "back_defense": 4,
    "dukw_front": true,
-   "dukw_back": true
+   "dukw_back": true,
+   "back_attack": 1,
+   "back_defense": 4
   },
   {
    "id": "INS-0556",
@@ -21603,10 +21603,10 @@
    "airborne_mode": null,
    "airborne_mode_zh": null,
    "source": "ins-units",
-   "back_attack": 1,
-   "back_defense": 4,
    "dukw_front": true,
-   "dukw_back": true
+   "dukw_back": true,
+   "back_attack": 1,
+   "back_defense": 4
   },
   {
    "id": "INS-0558",
@@ -21646,10 +21646,10 @@
    "airborne_mode": null,
    "airborne_mode_zh": null,
    "source": "ins-units",
-   "back_attack": 1,
-   "back_defense": 4,
    "dukw_front": true,
-   "dukw_back": true
+   "dukw_back": true,
+   "back_attack": 1,
+   "back_defense": 4
   },
   {
    "id": "INS-0559",
@@ -21689,10 +21689,10 @@
    "airborne_mode": null,
    "airborne_mode_zh": null,
    "source": "ins-units",
-   "back_attack": 1,
-   "back_defense": 4,
    "dukw_front": true,
-   "dukw_back": true
+   "dukw_back": true,
+   "back_attack": 1,
+   "back_defense": 4
   },
   {
    "id": "INS-0560",
@@ -21732,10 +21732,10 @@
    "airborne_mode": null,
    "airborne_mode_zh": null,
    "source": "ins-units",
-   "back_attack": 1,
-   "back_defense": 4,
    "dukw_front": true,
-   "dukw_back": true
+   "dukw_back": true,
+   "back_attack": 1,
+   "back_defense": 4
   },
   {
    "id": "INS-0561",
@@ -21814,10 +21814,10 @@
    "airborne_mode": null,
    "airborne_mode_zh": null,
    "source": "ins-units",
-   "back_attack": 1,
-   "back_defense": 4,
    "dukw_front": true,
-   "dukw_back": true
+   "dukw_back": true,
+   "back_attack": 1,
+   "back_defense": 4
   },
   {
    "id": "INS-0563",
@@ -21857,10 +21857,10 @@
    "airborne_mode": null,
    "airborne_mode_zh": null,
    "source": "ins-units",
-   "back_attack": 1,
-   "back_defense": 4,
    "dukw_front": true,
-   "dukw_back": true
+   "dukw_back": true,
+   "back_attack": 1,
+   "back_defense": 4
   },
   {
    "id": "INS-0564",
@@ -21900,10 +21900,10 @@
    "airborne_mode": null,
    "airborne_mode_zh": null,
    "source": "ins-units",
-   "back_attack": 1,
-   "back_defense": 4,
    "dukw_front": true,
-   "dukw_back": true
+   "dukw_back": true,
+   "back_attack": 1,
+   "back_defense": 4
   },
   {
    "id": "INS-0565",
@@ -21943,10 +21943,10 @@
    "airborne_mode": null,
    "airborne_mode_zh": null,
    "source": "ins-units",
-   "back_attack": 1,
-   "back_defense": 4,
    "dukw_front": true,
-   "dukw_back": true
+   "dukw_back": true,
+   "back_attack": 1,
+   "back_defense": 4
   },
   {
    "id": "INS-0566",
@@ -22068,10 +22068,10 @@
    "airborne_mode": null,
    "airborne_mode_zh": null,
    "source": "ins-units",
-   "back_attack": 3,
-   "back_defense": 2,
    "dukw_front": false,
-   "dukw_back": false
+   "dukw_back": false,
+   "back_attack": 3,
+   "back_defense": 2
   },
   {
    "id": "INS-0569",
@@ -22194,10 +22194,10 @@
    "airborne_mode": null,
    "airborne_mode_zh": null,
    "source": "ins-units",
-   "back_attack": 1,
-   "back_defense": 4,
    "dukw_front": true,
-   "dukw_back": true
+   "dukw_back": true,
+   "back_attack": 1,
+   "back_defense": 4
   },
   {
    "id": "INS-0572",
@@ -22237,10 +22237,10 @@
    "airborne_mode": null,
    "airborne_mode_zh": null,
    "source": "ins-units",
-   "back_attack": 1,
-   "back_defense": 4,
    "dukw_front": true,
-   "dukw_back": true
+   "dukw_back": true,
+   "back_attack": 1,
+   "back_defense": 4
   },
   {
    "id": "INS-0573",
@@ -22280,10 +22280,10 @@
    "airborne_mode": null,
    "airborne_mode_zh": null,
    "source": "ins-units",
-   "back_attack": 1,
-   "back_defense": 4,
    "dukw_front": true,
-   "dukw_back": true
+   "dukw_back": true,
+   "back_attack": 1,
+   "back_defense": 4
   },
   {
    "id": "INS-0574",
@@ -22323,10 +22323,10 @@
    "airborne_mode": null,
    "airborne_mode_zh": null,
    "source": "ins-units",
-   "back_attack": 1,
-   "back_defense": 4,
    "dukw_front": true,
-   "dukw_back": true
+   "dukw_back": true,
+   "back_attack": 1,
+   "back_defense": 4
   },
   {
    "id": "INS-0575",
@@ -22405,10 +22405,10 @@
    "airborne_mode": null,
    "airborne_mode_zh": null,
    "source": "ins-units",
-   "back_attack": 1,
-   "back_defense": 4,
    "dukw_front": true,
-   "dukw_back": true
+   "dukw_back": true,
+   "back_attack": 1,
+   "back_defense": 4
   },
   {
    "id": "INS-0577",
@@ -22448,10 +22448,10 @@
    "airborne_mode": null,
    "airborne_mode_zh": null,
    "source": "ins-units",
-   "back_attack": 1,
-   "back_defense": 4,
    "dukw_front": true,
-   "dukw_back": true
+   "dukw_back": true,
+   "back_attack": 1,
+   "back_defense": 4
   },
   {
    "id": "INS-0578",
@@ -22491,10 +22491,10 @@
    "airborne_mode": null,
    "airborne_mode_zh": null,
    "source": "ins-units",
-   "back_attack": 1,
-   "back_defense": 4,
    "dukw_front": true,
-   "dukw_back": true
+   "dukw_back": true,
+   "back_attack": 1,
+   "back_defense": 4
   },
   {
    "id": "INS-0579",
@@ -22534,10 +22534,10 @@
    "airborne_mode": null,
    "airborne_mode_zh": null,
    "source": "ins-units",
-   "back_attack": 1,
-   "back_defense": 4,
    "dukw_front": true,
-   "dukw_back": true
+   "dukw_back": true,
+   "back_attack": 1,
+   "back_defense": 4
   },
   {
    "id": "INS-0580",
@@ -22616,10 +22616,10 @@
    "airborne_mode": null,
    "airborne_mode_zh": null,
    "source": "ins-units",
-   "back_attack": 1,
-   "back_defense": 4,
    "dukw_front": true,
-   "dukw_back": true
+   "dukw_back": true,
+   "back_attack": 1,
+   "back_defense": 4
   },
   {
    "id": "INS-0582",
@@ -22659,10 +22659,10 @@
    "airborne_mode": null,
    "airborne_mode_zh": null,
    "source": "ins-units",
-   "back_attack": 1,
-   "back_defense": 4,
    "dukw_front": true,
-   "dukw_back": true
+   "dukw_back": true,
+   "back_attack": 1,
+   "back_defense": 4
   },
   {
    "id": "INS-0583",
@@ -22702,10 +22702,10 @@
    "airborne_mode": null,
    "airborne_mode_zh": null,
    "source": "ins-units",
-   "back_attack": 1,
-   "back_defense": 4,
    "dukw_front": true,
-   "dukw_back": true
+   "dukw_back": true,
+   "back_attack": 1,
+   "back_defense": 4
   },
   {
    "id": "INS-0584",
@@ -22745,10 +22745,10 @@
    "airborne_mode": null,
    "airborne_mode_zh": null,
    "source": "ins-units",
-   "back_attack": 1,
-   "back_defense": 4,
    "dukw_front": true,
-   "dukw_back": true
+   "dukw_back": true,
+   "back_attack": 1,
+   "back_defense": 4
   },
   {
    "id": "INS-0585",
@@ -22827,10 +22827,10 @@
    "airborne_mode": null,
    "airborne_mode_zh": null,
    "source": "ins-units",
-   "back_attack": 1,
-   "back_defense": 4,
    "dukw_front": true,
-   "dukw_back": true
+   "dukw_back": true,
+   "back_attack": 1,
+   "back_defense": 4
   },
   {
    "id": "INS-0587",
@@ -22870,10 +22870,10 @@
    "airborne_mode": null,
    "airborne_mode_zh": null,
    "source": "ins-units",
-   "back_attack": 1,
-   "back_defense": 4,
    "dukw_front": true,
-   "dukw_back": true
+   "dukw_back": true,
+   "back_attack": 1,
+   "back_defense": 4
   },
   {
    "id": "INS-0588",
@@ -22913,10 +22913,10 @@
    "airborne_mode": null,
    "airborne_mode_zh": null,
    "source": "ins-units",
-   "back_attack": 1,
-   "back_defense": 4,
    "dukw_front": true,
-   "dukw_back": true
+   "dukw_back": true,
+   "back_attack": 1,
+   "back_defense": 4
   },
   {
    "id": "INS-0589",
@@ -22956,10 +22956,10 @@
    "airborne_mode": null,
    "airborne_mode_zh": null,
    "source": "ins-units",
-   "back_attack": 1,
-   "back_defense": 4,
    "dukw_front": true,
-   "dukw_back": true
+   "dukw_back": true,
+   "back_attack": 1,
+   "back_defense": 4
   },
   {
    "id": "INS-0590",
@@ -23038,10 +23038,10 @@
    "airborne_mode": null,
    "airborne_mode_zh": null,
    "source": "ins-units",
-   "back_attack": 1,
-   "back_defense": 4,
    "dukw_front": true,
-   "dukw_back": true
+   "dukw_back": true,
+   "back_attack": 1,
+   "back_defense": 4
   },
   {
    "id": "INS-0592",
@@ -23081,10 +23081,10 @@
    "airborne_mode": null,
    "airborne_mode_zh": null,
    "source": "ins-units",
-   "back_attack": 1,
-   "back_defense": 4,
    "dukw_front": true,
-   "dukw_back": true
+   "dukw_back": true,
+   "back_attack": 1,
+   "back_defense": 4
   },
   {
    "id": "INS-0593",
@@ -23124,10 +23124,10 @@
    "airborne_mode": null,
    "airborne_mode_zh": null,
    "source": "ins-units",
-   "back_attack": 1,
-   "back_defense": 4,
    "dukw_front": true,
-   "dukw_back": true
+   "dukw_back": true,
+   "back_attack": 1,
+   "back_defense": 4
   },
   {
    "id": "INS-0594",
@@ -23167,10 +23167,10 @@
    "airborne_mode": null,
    "airborne_mode_zh": null,
    "source": "ins-units",
-   "back_attack": 1,
-   "back_defense": 4,
    "dukw_front": true,
-   "dukw_back": true
+   "dukw_back": true,
+   "back_attack": 1,
+   "back_defense": 4
   },
   {
    "id": "INS-0595",
@@ -23249,10 +23249,10 @@
    "airborne_mode": null,
    "airborne_mode_zh": null,
    "source": "ins-units",
-   "back_attack": 1,
-   "back_defense": 4,
    "dukw_front": true,
-   "dukw_back": true
+   "dukw_back": true,
+   "back_attack": 1,
+   "back_defense": 4
   },
   {
    "id": "INS-0597",
@@ -23292,10 +23292,10 @@
    "airborne_mode": null,
    "airborne_mode_zh": null,
    "source": "ins-units",
-   "back_attack": 1,
-   "back_defense": 4,
    "dukw_front": true,
-   "dukw_back": true
+   "dukw_back": true,
+   "back_attack": 1,
+   "back_defense": 4
   },
   {
    "id": "INS-0598",
@@ -23335,10 +23335,10 @@
    "airborne_mode": null,
    "airborne_mode_zh": null,
    "source": "ins-units",
-   "back_attack": 1,
-   "back_defense": 4,
    "dukw_front": true,
-   "dukw_back": true
+   "dukw_back": true,
+   "back_attack": 1,
+   "back_defense": 4
   },
   {
    "id": "INS-0599",
@@ -23378,10 +23378,10 @@
    "airborne_mode": null,
    "airborne_mode_zh": null,
    "source": "ins-units",
-   "back_attack": 1,
-   "back_defense": 4,
    "dukw_front": true,
-   "dukw_back": true
+   "dukw_back": true,
+   "back_attack": 1,
+   "back_defense": 4
   },
   {
    "id": "INS-0600",
@@ -24109,8 +24109,8 @@
    "capabilities": [
     "airdrop_dz_restricted"
    ],
-   "airborne_mode": "parachute",
-   "airborne_mode_zh": "伞降",
+   "airborne_mode": "airlanding",
+   "airborne_mode_zh": "机降",
    "source": "ins-units"
   },
   {
@@ -24147,8 +24147,8 @@
    "capabilities": [
     "airdrop_dz_restricted"
    ],
-   "airborne_mode": "parachute",
-   "airborne_mode_zh": "伞降",
+   "airborne_mode": "airlanding",
+   "airborne_mode_zh": "机降",
    "source": "ins-units"
   },
   {
@@ -24587,8 +24587,8 @@
    "capabilities": [
     "airdrop_dz_restricted"
    ],
-   "airborne_mode": "parachute",
-   "airborne_mode_zh": "伞降",
+   "airborne_mode": "airlanding",
+   "airborne_mode_zh": "机降",
    "source": "ins-units"
   },
   {
@@ -24625,8 +24625,8 @@
    "capabilities": [
     "airdrop_dz_restricted"
    ],
-   "airborne_mode": "parachute",
-   "airborne_mode_zh": "伞降",
+   "airborne_mode": "airlanding",
+   "airborne_mode_zh": "机降",
    "source": "ins-units"
   },
   {
@@ -26253,8 +26253,8 @@
    "capabilities": [
     "airdrop_dz_restricted"
    ],
-   "airborne_mode": "parachute",
-   "airborne_mode_zh": "伞降",
+   "airborne_mode": "airlanding",
+   "airborne_mode_zh": "机降",
    "source": "ins-units"
   },
   {

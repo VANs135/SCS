@@ -2202,7 +2202,1756 @@
   }
  ],
  "reinforcementTable": {
-  "allies": [],
+  "allies": [
+   {
+    "turn": 2,
+    "entry_area": "A50.31",
+    "units_raw": "4 CW Para Bde (all)",
+    "groups": [
+     {
+      "formation": "4 CW Para Bde",
+      "units": [
+       "all"
+      ],
+      "unit_refs": [
+       {
+        "raw": "all",
+        "status": "group_all"
+       }
+      ]
+     }
+    ],
+    "status": "inherited",
+    "off_map": false,
+    "source": "airborne_5.2",
+    "inherited_from": "INS-SC-5.2",
+    "source_raw": "Airborne: Use Scenario 5.2 (Sept 17 Historical Drop Zones Campaign) for units that aren’t already setup"
+   },
+   {
+    "turn": 2,
+    "entry_area": "A48.22",
+    "units_raw": "1 CW AL Bde (A/Ssf, C/Ssf CW Glider Co, Spt/Ssf CW Weapon Co)",
+    "groups": [
+     {
+      "formation": "1 CW AL Bde",
+      "units": [
+       "A/Ssf",
+       "C/Ssf CW Glider Co",
+       "Spt/Ssf CW Weapon Co"
+      ],
+      "unit_refs": [
+       {
+        "raw": "A/Ssf",
+        "status": "ok",
+        "ref": "INS-0650",
+        "name": "A/Ssf 1AL"
+       },
+       {
+        "raw": "C/Ssf CW Glider Co",
+        "status": "ok",
+        "ref": "INS-0652",
+        "name": "C/Ssf 1AL"
+       },
+       {
+        "raw": "Spt/Ssf CW Weapon Co",
+        "status": "ok",
+        "ref": "INS-0654",
+        "name": "Spt/Ssf 1AL"
+       }
+      ]
+     }
+    ],
+    "status": "inherited",
+    "off_map": false,
+    "source": "airborne_5.2",
+    "inherited_from": "INS-SC-5.2",
+    "source_raw": "Airborne: Use Scenario 5.2 (Sept 17 Historical Drop Zones Campaign) for units that aren’t already setup"
+   },
+   {
+    "turn": 2,
+    "entry_area": "B15.19",
+    "units_raw": "82 Abn Div (319, 320, 456 Arty Bn)",
+    "groups": [
+     {
+      "formation": "82 Abn Div",
+      "units": [
+       "319",
+       "320",
+       "456 Arty Bn"
+      ],
+      "unit_refs": [
+       {
+        "raw": "319",
+        "status": "ok",
+        "ref": "INS-0369",
+        "name": "319 FA 82Abn"
+       },
+       {
+        "raw": "320",
+        "status": "ok",
+        "ref": "INS-0370",
+        "name": "320 FA 82Abn"
+       },
+       {
+        "raw": "456 Arty Bn",
+        "status": "ok",
+        "ref": "INS-0372",
+        "name": "456 FA 82Abn"
+       }
+      ]
+     }
+    ],
+    "status": "inherited",
+    "off_map": false,
+    "source": "airborne_5.2",
+    "inherited_from": "INS-SC-5.2",
+    "source_raw": "Airborne: Use Scenario 5.2 (Sept 17 Historical Drop Zones Campaign) for units that aren’t already setup"
+   },
+   {
+    "turn": 2,
+    "entry_area": "B11.17",
+    "units_raw": "82 Abn Div (B/80 AT Co)",
+    "groups": [
+     {
+      "formation": "82 Abn Div",
+      "units": [
+       "B/80 AT Co"
+      ],
+      "unit_refs": [
+       {
+        "raw": "B/80 AT Co",
+        "status": "ok",
+        "ref": "INS-0364",
+        "name": "B/80 AT 82Abn"
+       }
+      ]
+     }
+    ],
+    "status": "inherited",
+    "off_map": false,
+    "source": "airborne_5.2",
+    "inherited_from": "INS-SC-5.2",
+    "source_raw": "Airborne: Use Scenario 5.2 (Sept 17 Historical Drop Zones Campaign) for units that aren’t already setup"
+   },
+   {
+    "turn": 2,
+    "entry_area": "E59.30",
+    "units_raw": "101 Abn Div (A/326, B/326 Eng Co, 377 Arty Bn) 327 Glider Rgt (AT AT Co, E/2, F/2, G/2 Glider Co, H/2 Mortar Co) 401 Glider Rgt (A/1, B/1, C/1 Glider Co, D/1 Mortar Co)",
+    "groups": [
+     {
+      "formation": "101 Abn Div",
+      "units": [
+       "A/326",
+       "B/326 Eng Co",
+       "377 Arty Bn"
+      ],
+      "unit_refs": [
+       {
+        "raw": "A/326",
+        "status": "ok",
+        "ref": "INS-0413",
+        "name": "A/326 101Abn"
+       },
+       {
+        "raw": "B/326 Eng Co",
+        "status": "ok",
+        "ref": "INS-0414",
+        "name": "B/326 101Abn"
+       },
+       {
+        "raw": "377 Arty Bn",
+        "status": "ok",
+        "ref": "INS-0420",
+        "name": "377 FA 101Abn"
+       }
+      ]
+     },
+     {
+      "formation": "327 Glider Rgt",
+      "units": [
+       "AT AT Co",
+       "E/2",
+       "F/2",
+       "G/2 Glider Co",
+       "H/2 Mortar Co"
+      ],
+      "unit_refs": [
+       {
+        "raw": "AT AT Co",
+        "status": "ok",
+        "ref": "INS-0449",
+        "name": "AT 327 101Abn",
+        "basis": "override"
+       },
+       {
+        "raw": "E/2",
+        "status": "ok",
+        "ref": "INS-0454",
+        "name": "E/2/327 101Abn"
+       },
+       {
+        "raw": "F/2",
+        "status": "ok",
+        "ref": "INS-0455",
+        "name": "F/2/327 101Abn"
+       },
+       {
+        "raw": "G/2 Glider Co",
+        "status": "ok",
+        "ref": "INS-0456",
+        "name": "G/2/327 101Abn"
+       },
+       {
+        "raw": "H/2 Mortar Co",
+        "status": "ok",
+        "ref": "INS-0457",
+        "name": "H/2/327 101Abn"
+       }
+      ]
+     },
+     {
+      "formation": "401 Glider Rgt",
+      "units": [
+       "A/1",
+       "B/1",
+       "C/1 Glider Co",
+       "D/1 Mortar Co"
+      ],
+      "unit_refs": [
+       {
+        "raw": "A/1",
+        "status": "ok",
+        "ref": "INS-0458",
+        "name": "A/1/401 101Abn"
+       },
+       {
+        "raw": "B/1",
+        "status": "ok",
+        "ref": "INS-0459",
+        "name": "B/1/401 101Abn"
+       },
+       {
+        "raw": "C/1 Glider Co",
+        "status": "ok",
+        "ref": "INS-0460",
+        "name": "C/1/401 101Abn"
+       },
+       {
+        "raw": "D/1 Mortar Co",
+        "status": "ok",
+        "ref": "INS-0461",
+        "name": "D/1/401 101Abn"
+       }
+      ]
+     }
+    ],
+    "status": "inherited",
+    "off_map": false,
+    "source": "airborne_5.2",
+    "inherited_from": "INS-SC-5.2",
+    "source_raw": "Airborne: Use Scenario 5.2 (Sept 17 Historical Drop Zones Campaign) for units that aren’t already setup"
+   },
+   {
+    "turn": 2,
+    "entry_area": "A",
+    "units_raw": "Welsh Gds Bde (Recce, 1/2, 2/2, 3/2 CW Arm Co, 1/1, 2/1, 3/1, 4/1, X/4 SG CW Inf Co, Spt/1 CW Mortar Co)",
+    "groups": [
+     {
+      "formation": "Welsh Gds Bde",
+      "units": [
+       "Recce",
+       "1/2",
+       "2/2",
+       "3/2 CW Arm Co",
+       "1/1",
+       "2/1",
+       "3/1",
+       "4/1",
+       "X/4 SG CW Inf Co",
+       "Spt/1 CW Mortar Co"
+      ],
+      "unit_refs": [
+       {
+        "raw": "Recce",
+        "status": "ok",
+        "ref": "INS-0489",
+        "name": "Recce Welsh"
+       },
+       {
+        "raw": "1/2",
+        "status": "ok",
+        "ref": "INS-0490",
+        "name": "1/2 Welsh"
+       },
+       {
+        "raw": "2/2",
+        "status": "ok",
+        "ref": "INS-0491",
+        "name": "2/2 Welsh"
+       },
+       {
+        "raw": "3/2 CW Arm Co",
+        "status": "ok",
+        "ref": "INS-0492",
+        "name": "3/2 Welsh"
+       },
+       {
+        "raw": "1/1",
+        "status": "ok",
+        "ref": "INS-0483",
+        "name": "1/1 Welsh"
+       },
+       {
+        "raw": "2/1",
+        "status": "ok",
+        "ref": "INS-0484",
+        "name": "2/1 Welsh"
+       },
+       {
+        "raw": "3/1",
+        "status": "ok",
+        "ref": "INS-0485",
+        "name": "3/1 Welsh"
+       },
+       {
+        "raw": "4/1",
+        "status": "ok",
+        "ref": "INS-0486",
+        "name": "4/1 Welsh"
+       },
+       {
+        "raw": "X/4 SG CW Inf Co",
+        "status": "ok",
+        "ref": "INS-0488",
+        "name": "X/4SG Welsh"
+       },
+       {
+        "raw": "Spt/1 CW Mortar Co",
+        "status": "ok",
+        "ref": "INS-0487",
+        "name": "Spt/1 Welsh"
+       }
+      ]
+     }
+    ],
+    "status": "inherited",
+    "off_map": false,
+    "source": "ooa_allied",
+    "inherited_from": "专规/INS_OoA.json#allied",
+    "source_raw": "XXX Corps: Use the Allied Order of Arrival starting with turn 2."
+   },
+   {
+    "turn": 3,
+    "entry_area": "A",
+    "units_raw": "Coldstream Gds Bde (Recce, 1/1, 2/1, 3/1 CW Arm Co, 1/5, 2/5, 3/5, 4/5 CW Inf, Co, Spt/5 CW Mortar Co) ; XXX Corps Troops (84 Med Arty Bn) ; Gds Arm Div Troops (1 RF CW MG Co, 198/73, Q/21, R/21 CW AT Co, S/21, T/21 CW TD Co)",
+    "groups": [
+     {
+      "formation": "Coldstream Gds Bde",
+      "units": [
+       "Recce",
+       "1/1",
+       "2/1",
+       "3/1 CW Arm Co",
+       "1/5",
+       "2/5",
+       "3/5",
+       "4/5 CW Inf Co",
+       "Spt/5 CW Mortar Co"
+      ],
+      "unit_refs": [
+       {
+        "raw": "Recce",
+        "status": "ok",
+        "ref": "INS-0513",
+        "name": "Recce Cold"
+       },
+       {
+        "raw": "1/1",
+        "status": "ok",
+        "ref": "INS-0510",
+        "name": "1/1 Cold"
+       },
+       {
+        "raw": "2/1",
+        "status": "ok",
+        "ref": "INS-0511",
+        "name": "2/1 Cold"
+       },
+       {
+        "raw": "3/1 CW Arm Co",
+        "status": "ok",
+        "ref": "INS-0512",
+        "name": "3/1 Cold"
+       },
+       {
+        "raw": "1/5",
+        "status": "ok",
+        "ref": "INS-0514",
+        "name": "1/5 Cold"
+       },
+       {
+        "raw": "2/5",
+        "status": "ok",
+        "ref": "INS-0515",
+        "name": "2/5 Cold"
+       },
+       {
+        "raw": "3/5",
+        "status": "ok",
+        "ref": "INS-0516",
+        "name": "3/5 Cold"
+       },
+       {
+        "raw": "4/5 CW Inf Co",
+        "status": "ok",
+        "ref": "INS-0517",
+        "name": "4/5 Cold"
+       },
+       {
+        "raw": "Spt/5 CW Mortar Co",
+        "status": "ok",
+        "ref": "INS-0518",
+        "name": "Spt/5 Cold"
+       }
+      ]
+     },
+     {
+      "formation": "XXX Corps Troops",
+      "units": [
+       "84 Med Arty Bn"
+      ],
+      "unit_refs": [
+       {
+        "raw": "84 Med Arty Bn",
+        "status": "ok",
+        "ref": "INS-0466",
+        "name": "84 Med FA XXX"
+       }
+      ]
+     },
+     {
+      "formation": "Gds Arm Div Troops",
+      "units": [
+       "1 RF CW MG Co",
+       "198/73",
+       "Q/21",
+       "R/21 CW AT Co",
+       "S/21",
+       "T/21 CW TD Co"
+      ],
+      "unit_refs": [
+       {
+        "raw": "1 RF CW MG Co",
+        "status": "ok",
+        "ref": "INS-0519",
+        "name": "1/RF MG Gds"
+       },
+       {
+        "raw": "198/73",
+        "status": "ok",
+        "ref": "INS-0478",
+        "name": "198/73 AT Gds"
+       },
+       {
+        "raw": "Q/21",
+        "status": "ok",
+        "ref": "INS-0479",
+        "name": "Q/21 AT Gds"
+       },
+       {
+        "raw": "R/21 CW AT Co",
+        "status": "ok",
+        "ref": "INS-0480",
+        "name": "R/21 AT Gds"
+       },
+       {
+        "raw": "S/21",
+        "status": "ok",
+        "ref": "INS-0481",
+        "name": "S/21 TD Gds"
+       },
+       {
+        "raw": "T/21 CW TD Co",
+        "status": "ok",
+        "ref": "INS-0482",
+        "name": "T/21 TD Gds"
+       }
+      ]
+     }
+    ],
+    "status": "inherited",
+    "off_map": false,
+    "source": "ooa_allied",
+    "inherited_from": "专规/INS_OoA.json#allied",
+    "source_raw": "XXX Corps: Use the Allied Order of Arrival starting with turn 2."
+   },
+   {
+    "turn": 4,
+    "entry_area": "A49.18",
+    "units_raw": "1 Pol Abn Bde (AT Pol AT Co)",
+    "groups": [
+     {
+      "formation": "1 Pol Abn Bde",
+      "units": [
+       "AT Pol AT Co"
+      ],
+      "unit_refs": [
+       {
+        "raw": "AT Pol AT Co",
+        "status": "ok",
+        "ref": "INS-0670",
+        "name": "AT 1Pol"
+       }
+      ]
+     }
+    ],
+    "status": "inherited",
+    "off_map": false,
+    "source": "airborne_5.2",
+    "inherited_from": "INS-SC-5.2",
+    "source_raw": "Airborne: Use Scenario 5.2 (Sept 17 Historical Drop Zones Campaign) for units that aren’t already setup"
+   },
+   {
+    "turn": 4,
+    "entry_area": "E59.30",
+    "units_raw": "101 Abn Div (A/81, B/81, C/81 AT Co, 321, 907 Arty Bn) 327 Glider Rgt (A/1, B/1, C/1 Glider Co, D/1 Mortar Co)",
+    "groups": [
+     {
+      "formation": "101 Abn Div",
+      "units": [
+       "A/81",
+       "B/81",
+       "C/81 AT Co",
+       "321",
+       "907 Arty Bn"
+      ],
+      "unit_refs": [
+       {
+        "raw": "A/81",
+        "status": "ok",
+        "ref": "INS-0416",
+        "name": "A/81 AT 101Abn"
+       },
+       {
+        "raw": "B/81",
+        "status": "ok",
+        "ref": "INS-0417",
+        "name": "B/81 AT 101Abn"
+       },
+       {
+        "raw": "C/81 AT Co",
+        "status": "ok",
+        "ref": "INS-0418",
+        "name": "C/81 AT 101Abn"
+       },
+       {
+        "raw": "321",
+        "status": "ok",
+        "ref": "INS-0419",
+        "name": "321 FA 101Abn"
+       },
+       {
+        "raw": "907 Arty Bn",
+        "status": "ok",
+        "ref": "INS-0421",
+        "name": "907 FA 101Abn"
+       }
+      ]
+     },
+     {
+      "formation": "327 Glider Rgt",
+      "units": [
+       "A/1",
+       "B/1",
+       "C/1 Glider Co",
+       "D/1 Mortar Co"
+      ],
+      "unit_refs": [
+       {
+        "raw": "A/1",
+        "status": "ok",
+        "ref": "INS-0450",
+        "name": "A/1/327 101Abn"
+       },
+       {
+        "raw": "B/1",
+        "status": "ok",
+        "ref": "INS-0451",
+        "name": "B/1/327 101Abn"
+       },
+       {
+        "raw": "C/1 Glider Co",
+        "status": "ok",
+        "ref": "INS-0452",
+        "name": "C/1/327 101Abn"
+       },
+       {
+        "raw": "D/1 Mortar Co",
+        "status": "ok",
+        "ref": "INS-0453",
+        "name": "D/1/327 101Abn"
+       }
+      ]
+     }
+    ],
+    "status": "inherited",
+    "off_map": false,
+    "source": "airborne_5.2",
+    "inherited_from": "INS-SC-5.2",
+    "source_raw": "Airborne: Use Scenario 5.2 (Sept 17 Historical Drop Zones Campaign) for units that aren’t already setup"
+   },
+   {
+    "turn": 4,
+    "entry_area": "A",
+    "units_raw": "Gds Arm Div Troops (55 CW Arty Bn, 153 CW Arm Arty Bn, 11 CW Bridge Plt, 14, 148 Pk, 615, ; 11 AGRE CW Eng Co) ; XXX Corps Troops (128 CW Bridge Co, 7, 210 CW Eng Co)",
+    "groups": [
+     {
+      "formation": "Gds Arm Div Troops",
+      "units": [
+       "55 CW Arty Bn",
+       "153 CW Arm Arty Bn",
+       "11 CW Bridge Plt",
+       "14",
+       "148 Pk",
+       "615",
+       "11 AGRE CW Eng Co"
+      ],
+      "unit_refs": [
+       {
+        "raw": "55 CW Arty Bn",
+        "status": "ok",
+        "ref": "INS-0477",
+        "name": "55 FA Gds"
+       },
+       {
+        "raw": "153 CW Arm Arty Bn",
+        "status": "ok",
+        "ref": "INS-0476",
+        "name": "153 arty Gds"
+       },
+       {
+        "raw": "11 CW Bridge Plt",
+        "status": "ok",
+        "ref": "INS-0526",
+        "name": "11 Bridge Gds"
+       },
+       {
+        "raw": "14",
+        "status": "ok",
+        "ref": "INS-0525",
+        "name": "14 Eng Gds"
+       },
+       {
+        "raw": "148 Pk",
+        "status": "ok",
+        "ref": "INS-0527",
+        "name": "148 Pk Eng Gds"
+       },
+       {
+        "raw": "615",
+        "status": "ok",
+        "ref": "INS-0528",
+        "name": "615 Eng Gds"
+       },
+       {
+        "raw": "11 AGRE CW Eng Co",
+        "status": "ok",
+        "ref": "INS-0524",
+        "name": "11 AGRE Gds"
+       }
+      ]
+     },
+     {
+      "formation": "XXX Corps Troops",
+      "units": [
+       "128 CW Bridge Co",
+       "7",
+       "210 CW Eng Co"
+      ],
+      "unit_refs": [
+       {
+        "raw": "128 CW Bridge Co",
+        "status": "ok",
+        "ref": "INS-0470",
+        "name": "128 BridgeEng XXX"
+       },
+       {
+        "raw": "7",
+        "status": "ok",
+        "ref": "INS-0462",
+        "name": "7 Eng XXX"
+       },
+       {
+        "raw": "210 CW Eng Co",
+        "status": "ok",
+        "ref": "INS-0474",
+        "name": "210 Eng XXX"
+       }
+      ]
+     }
+    ],
+    "status": "inherited",
+    "off_map": false,
+    "source": "ooa_allied",
+    "inherited_from": "专规/INS_OoA.json#allied",
+    "source_raw": "XXX Corps: Use the Allied Order of Arrival starting with turn 2."
+   },
+   {
+    "turn": 5,
+    "entry_area": "A",
+    "units_raw": "(101) Assigned CW Arm Bn (Rec/Hus, A/Hus, B/Hus, C/Hus CW Arm Co, C/Drg CW Arm Car Co, Rec/44, ; A/44, B/44, C/44 CW Arm Co, B/Drg CW Arm Car Co) ; (82) Assigned CW Arm Bn (Rec/Nott, A/Nott, B/Nott, C/Nott CW Arm Co, A/Drg CW Arm Car Co) ; XXX Corps Troops (86 CW Arm Arty Bn, 165 CW AA Bn)",
+    "groups": [
+     {
+      "formation": "(101) Assigned CW Arm Bn",
+      "units": [
+       "Rec/Hus",
+       "A/Hus",
+       "B/Hus",
+       "C/Hus CW Arm Co",
+       "C/Drg CW Arm Car Co",
+       "Rec/44",
+       "A/44",
+       "B/44",
+       "C/44 CW Arm Co",
+       "B/Drg CW Arm Car Co"
+      ],
+      "unit_refs": [
+       {
+        "raw": "Rec/Hus",
+        "status": "ok",
+        "ref": "INS-0668",
+        "name": "Rec/Hus (101)"
+       },
+       {
+        "raw": "A/Hus",
+        "status": "ok",
+        "ref": "INS-0665",
+        "name": "A/Hus (101)"
+       },
+       {
+        "raw": "B/Hus",
+        "status": "ok",
+        "ref": "INS-0666",
+        "name": "B/Hus (101)"
+       },
+       {
+        "raw": "C/Hus CW Arm Co",
+        "status": "ok",
+        "ref": "INS-0667",
+        "name": "C/Hus (101)"
+       },
+       {
+        "raw": "C/Drg CW Arm Car Co",
+        "status": "ok",
+        "ref": "INS-0669",
+        "name": "C/Drg (101)"
+       },
+       {
+        "raw": "Rec/44",
+        "status": "ok",
+        "ref": "INS-0663",
+        "name": "Rec/44 (101)"
+       },
+       {
+        "raw": "A/44",
+        "status": "ok",
+        "ref": "INS-0660",
+        "name": "A/44 (101)"
+       },
+       {
+        "raw": "B/44",
+        "status": "ok",
+        "ref": "INS-0661",
+        "name": "B/44 (101)"
+       },
+       {
+        "raw": "C/44 CW Arm Co",
+        "status": "ok",
+        "ref": "INS-0662",
+        "name": "C/44 (101)"
+       },
+       {
+        "raw": "B/Drg CW Arm Car Co",
+        "status": "ok",
+        "ref": "INS-0664",
+        "name": "B/Drg (101)"
+       }
+      ]
+     },
+     {
+      "formation": "(82) Assigned CW Arm Bn",
+      "units": [
+       "Rec/Nott",
+       "A/Nott",
+       "B/Nott",
+       "C/Nott CW Arm Co",
+       "A/Drg CW Arm Car Co"
+      ],
+      "unit_refs": [
+       {
+        "raw": "Rec/Nott",
+        "status": "ok",
+        "ref": "INS-0658",
+        "name": "Rec/Nott (82)"
+       },
+       {
+        "raw": "A/Nott",
+        "status": "ok",
+        "ref": "INS-0655",
+        "name": "A/Nott (82)"
+       },
+       {
+        "raw": "B/Nott",
+        "status": "ok",
+        "ref": "INS-0656",
+        "name": "B/Nott (82)"
+       },
+       {
+        "raw": "C/Nott CW Arm Co",
+        "status": "ok",
+        "ref": "INS-0657",
+        "name": "C/Nott (82)"
+       },
+       {
+        "raw": "A/Drg CW Arm Car Co",
+        "status": "ok",
+        "ref": "INS-0659",
+        "name": "A/Drg (82)"
+       }
+      ]
+     },
+     {
+      "formation": "XXX Corps Troops",
+      "units": [
+       "86 CW Arm Arty Bn",
+       "165 CW AA Bn"
+      ],
+      "unit_refs": [
+       {
+        "raw": "86 CW Arm Arty Bn",
+        "status": "ok",
+        "ref": "INS-0467",
+        "name": "86 FA XXX"
+       },
+       {
+        "raw": "165 CW AA Bn",
+        "status": "ok",
+        "ref": "INS-0473",
+        "name": "165 AA XXX"
+       }
+      ]
+     }
+    ],
+    "status": "inherited",
+    "off_map": false,
+    "source": "ooa_allied",
+    "inherited_from": "专规/INS_OoA.json#allied",
+    "source_raw": "XXX Corps: Use the Allied Order of Arrival starting with turn 2."
+   },
+   {
+    "turn": 6,
+    "entry_area": "A",
+    "units_raw": "Recce Bn (A/43, B/43, C/43 CW Arm Car Co, A/KRRC, B/KRRC, C/KRRC CW Mech Inf Co, ; S/KRRC CW Arm Mortar Co) ; 130 Inf Bde (A/4Drst, B/4Drst, C/4Drst, D/4Drst, A/5Drst, B/5Drst, C/5Drst, D/5Drst, ; A/7Ham, B/7Ham, C/7Ham, D/7Ham CW Inf Co, S/4Drst, S/5Drst, S/7Ham CW Mortar Co) ; XXX Corps Troops (64 Med, 419/52 CW Arty Bn)",
+    "groups": [
+     {
+      "formation": "Recce Bn",
+      "units": [
+       "A/43",
+       "B/43",
+       "C/43 CW Arm Car Co",
+       "A/KRRC",
+       "B/KRRC",
+       "C/KRRC CW Mech Inf Co",
+       "S/KRRC CW Arm Mortar Co"
+      ],
+      "unit_refs": [
+       {
+        "raw": "A/43",
+        "status": "ok",
+        "ref": "INS-0545",
+        "name": "A/43 Recce"
+       },
+       {
+        "raw": "B/43",
+        "status": "ok",
+        "ref": "INS-0546",
+        "name": "B/43 Recce"
+       },
+       {
+        "raw": "C/43 CW Arm Car Co",
+        "status": "ok",
+        "ref": "INS-0547",
+        "name": "C/43 Recce"
+       },
+       {
+        "raw": "A/KRRC",
+        "status": "ok",
+        "ref": "INS-0548",
+        "name": "A/KRRCRecce"
+       },
+       {
+        "raw": "B/KRRC",
+        "status": "ok",
+        "ref": "INS-0549",
+        "name": "B/KRRCRecce"
+       },
+       {
+        "raw": "C/KRRC CW Mech Inf Co",
+        "status": "ok",
+        "ref": "INS-0550",
+        "name": "C/KRRCRecce"
+       },
+       {
+        "raw": "S/KRRC CW Arm Mortar Co",
+        "status": "ok",
+        "ref": "INS-0551",
+        "name": "S/KRRC Recce"
+       }
+      ]
+     },
+     {
+      "formation": "130 Inf Bde",
+      "units": [
+       "A/4Drst",
+       "B/4Drst",
+       "C/4Drst",
+       "D/4Drst",
+       "A/5Drst",
+       "B/5Drst",
+       "C/5Drst",
+       "D/5Drst",
+       "A/7Ham",
+       "B/7Ham",
+       "C/7Ham",
+       "D/7Ham CW Inf Co",
+       "S/4Drst",
+       "S/5Drst",
+       "S/7Ham CW Mortar Co"
+      ],
+      "unit_refs": [
+       {
+        "raw": "A/4Drst",
+        "status": "ok",
+        "ref": "INS-0576",
+        "name": "A/4Drst 130"
+       },
+       {
+        "raw": "B/4Drst",
+        "status": "ok",
+        "ref": "INS-0577",
+        "name": "B/4Drst 130"
+       },
+       {
+        "raw": "C/4Drst",
+        "status": "ok",
+        "ref": "INS-0578",
+        "name": "C/4Drst 130"
+       },
+       {
+        "raw": "D/4Drst",
+        "status": "ok",
+        "ref": "INS-0579",
+        "name": "D/4Drst 130"
+       },
+       {
+        "raw": "A/5Drst",
+        "status": "ok",
+        "ref": "INS-0581",
+        "name": "A/5Drst 130"
+       },
+       {
+        "raw": "B/5Drst",
+        "status": "ok",
+        "ref": "INS-0582",
+        "name": "B/5Drst 130"
+       },
+       {
+        "raw": "C/5Drst",
+        "status": "ok",
+        "ref": "INS-0583",
+        "name": "C/5Drst 130"
+       },
+       {
+        "raw": "D/5Drst",
+        "status": "ok",
+        "ref": "INS-0584",
+        "name": "D/5Drst 130"
+       },
+       {
+        "raw": "A/7Ham",
+        "status": "ok",
+        "ref": "INS-0571",
+        "name": "A/7Ham 130"
+       },
+       {
+        "raw": "B/7Ham",
+        "status": "ok",
+        "ref": "INS-0572",
+        "name": "B/7Ham 130"
+       },
+       {
+        "raw": "C/7Ham",
+        "status": "ok",
+        "ref": "INS-0573",
+        "name": "C/7Ham 130"
+       },
+       {
+        "raw": "D/7Ham CW Inf Co",
+        "status": "ok",
+        "ref": "INS-0574",
+        "name": "D/7Ham 130"
+       },
+       {
+        "raw": "S/4Drst",
+        "status": "ok",
+        "ref": "INS-0580",
+        "name": "S/4Drst 130"
+       },
+       {
+        "raw": "S/5Drst",
+        "status": "ok",
+        "ref": "INS-0585",
+        "name": "S/5Drst 130"
+       },
+       {
+        "raw": "S/7Ham CW Mortar Co",
+        "status": "ok",
+        "ref": "INS-0575",
+        "name": "Spt/7Ham 130",
+        "basis": "override"
+       }
+      ]
+     },
+     {
+      "formation": "XXX Corps Troops",
+      "units": [
+       "64 Med",
+       "419/52 CW Arty Bn"
+      ],
+      "unit_refs": [
+       {
+        "raw": "64 Med",
+        "status": "ok",
+        "ref": "INS-0464",
+        "name": "64 Med FA XXX"
+       },
+       {
+        "raw": "419/52 CW Arty Bn",
+        "status": "ok",
+        "ref": "INS-0475",
+        "name": "419/52 FA XXX"
+       }
+      ]
+     }
+    ],
+    "status": "inherited",
+    "off_map": false,
+    "source": "ooa_allied",
+    "inherited_from": "专规/INS_OoA.json#allied",
+    "source_raw": "XXX Corps: Use the Allied Order of Arrival starting with turn 2."
+   },
+   {
+    "turn": 7,
+    "entry_area": "A",
+    "units_raw": "214 Inf Bde (Rec/Drg, A/Drg, B/Drg, C/Drg CW Arm Co, A/5Duke, B/5Duke, C/5Duke, ; D/5Duke, A/7So, B/7So, C/7So, D/7So, A/1Worc, B/1Worc, C/1Worc, ; D/1Worc CW Inf Co, S/5Duke, S/7So, S/1Worc CW Mortar Co) ; XXX Corps Troops (147 CW Arm Arty Bn)",
+    "groups": [
+     {
+      "formation": "214 Inf Bde",
+      "units": [
+       "Rec/Drg",
+       "A/Drg",
+       "B/Drg",
+       "C/Drg CW Arm Co",
+       "A/5Duke",
+       "B/5Duke",
+       "C/5Duke",
+       "D/5Duke",
+       "A/7So",
+       "B/7So",
+       "C/7So",
+       "D/7So",
+       "A/1Worc",
+       "B/1Worc",
+       "C/1Worc",
+       "D/1Worc CW Inf Co",
+       "S/5Duke",
+       "S/7So",
+       "S/1Worc CW Mortar Co"
+      ],
+      "unit_refs": [
+       {
+        "raw": "Rec/Drg",
+        "status": "ok",
+        "ref": "INS-0604",
+        "name": "Rec/Drg 214"
+       },
+       {
+        "raw": "A/Drg",
+        "status": "ok",
+        "ref": "INS-0601",
+        "name": "A/Drg 214"
+       },
+       {
+        "raw": "B/Drg",
+        "status": "ok",
+        "ref": "INS-0602",
+        "name": "B/Drg 214"
+       },
+       {
+        "raw": "C/Drg CW Arm Co",
+        "status": "ok",
+        "ref": "INS-0603",
+        "name": "C/Drg 214"
+       },
+       {
+        "raw": "A/5Duke",
+        "status": "ok",
+        "ref": "INS-0586",
+        "name": "A/5Duke 214"
+       },
+       {
+        "raw": "B/5Duke",
+        "status": "ok",
+        "ref": "INS-0587",
+        "name": "B/5Duke 214"
+       },
+       {
+        "raw": "C/5Duke",
+        "status": "ok",
+        "ref": "INS-0588",
+        "name": "C/5Duke 214"
+       },
+       {
+        "raw": "D/5Duke",
+        "status": "ok",
+        "ref": "INS-0589",
+        "name": "D/5Duke 214"
+       },
+       {
+        "raw": "A/7So",
+        "status": "ok",
+        "ref": "INS-0596",
+        "name": "A/7So214"
+       },
+       {
+        "raw": "B/7So",
+        "status": "ok",
+        "ref": "INS-0597",
+        "name": "B/7So214"
+       },
+       {
+        "raw": "C/7So",
+        "status": "ok",
+        "ref": "INS-0598",
+        "name": "C/7So 214"
+       },
+       {
+        "raw": "D/7So",
+        "status": "ok",
+        "ref": "INS-0599",
+        "name": "D/7So 214"
+       },
+       {
+        "raw": "A/1Worc",
+        "status": "ok",
+        "ref": "INS-0591",
+        "name": "A/1Worc214"
+       },
+       {
+        "raw": "B/1Worc",
+        "status": "ok",
+        "ref": "INS-0592",
+        "name": "B/1Worc214"
+       },
+       {
+        "raw": "C/1Worc",
+        "status": "ok",
+        "ref": "INS-0593",
+        "name": "C/1Worc214"
+       },
+       {
+        "raw": "D/1Worc CW Inf Co",
+        "status": "ok",
+        "ref": "INS-0594",
+        "name": "D/1Worc214"
+       },
+       {
+        "raw": "S/5Duke",
+        "status": "ok",
+        "ref": "INS-0590",
+        "name": "S/5Duke 214"
+       },
+       {
+        "raw": "S/7So",
+        "status": "ok",
+        "ref": "INS-0600",
+        "name": "S/7So 214"
+       },
+       {
+        "raw": "S/1Worc CW Mortar Co",
+        "status": "ok",
+        "ref": "INS-0595",
+        "name": "S/1Worc214"
+       }
+      ]
+     },
+     {
+      "formation": "XXX Corps Troops",
+      "units": [
+       "147 CW Arm Arty Bn"
+      ],
+      "unit_refs": [
+       {
+        "raw": "147 CW Arm Arty Bn",
+        "status": "ok",
+        "ref": "INS-0471",
+        "name": "147 FA XXX"
+       }
+      ]
+     }
+    ],
+    "status": "inherited",
+    "off_map": false,
+    "source": "ooa_allied",
+    "inherited_from": "专规/INS_OoA.json#allied",
+    "source_raw": "XXX Corps: Use the Allied Order of Arrival starting with turn 2."
+   },
+   {
+    "turn": 8,
+    "entry_area": "A45.05 or A39.11",
+    "units_raw": "1 Pol Abn Bde (1/1, 2/1, 3/1, 4/2, 5/2, 6/2, 7/3, 8/3, 9/3 Pol Para Co, Eng Pol Eng Co)",
+    "groups": [
+     {
+      "formation": "1 Pol Abn Bde",
+      "units": [
+       "1/1",
+       "2/1",
+       "3/1",
+       "4/2",
+       "5/2",
+       "6/2",
+       "7/3",
+       "8/3",
+       "9/3 Pol Para Co",
+       "Eng Pol Eng Co"
+      ],
+      "unit_refs": [
+       {
+        "raw": "1/1",
+        "status": "ok",
+        "ref": "INS-0671",
+        "name": "1/1 1Pol"
+       },
+       {
+        "raw": "2/1",
+        "status": "ok",
+        "ref": "INS-0672",
+        "name": "2/1 1Pol"
+       },
+       {
+        "raw": "3/1",
+        "status": "ok",
+        "ref": "INS-0673",
+        "name": "3/1 1Pol"
+       },
+       {
+        "raw": "4/2",
+        "status": "ok",
+        "ref": "INS-0674",
+        "name": "4/2 1Pol"
+       },
+       {
+        "raw": "5/2",
+        "status": "ok",
+        "ref": "INS-0675",
+        "name": "5/2 1Pol"
+       },
+       {
+        "raw": "6/2",
+        "status": "ok",
+        "ref": "INS-0676",
+        "name": "6/2 1Pol"
+       },
+       {
+        "raw": "7/3",
+        "status": "ok",
+        "ref": "INS-0677",
+        "name": "7/3 1Pol"
+       },
+       {
+        "raw": "8/3",
+        "status": "ok",
+        "ref": "INS-0678",
+        "name": "8/3 1Pol"
+       },
+       {
+        "raw": "9/3 Pol Para Co",
+        "status": "ok",
+        "ref": "INS-0679",
+        "name": "9/3 1Pol"
+       },
+       {
+        "raw": "Eng Pol Eng Co",
+        "status": "ok",
+        "ref": "INS-0680",
+        "name": "Eng 1 Pol"
+       }
+      ]
+     }
+    ],
+    "status": "inherited",
+    "off_map": false,
+    "source": "airborne_5.2",
+    "inherited_from": "INS-SC-5.2",
+    "source_raw": "Airborne: Use Scenario 5.2 (Sept 17 Historical Drop Zones Campaign) for units that aren’t already setup"
+   },
+   {
+    "turn": 8,
+    "entry_area": "A",
+    "units_raw": "P.Irene Dutch Bn (I, II, III Dutch Inf Co, Rec Dutch Arm Car Co, Arty Dutch Arty Bn)",
+    "groups": [
+     {
+      "formation": "P.Irene Dutch Bn",
+      "units": [
+       "I",
+       "II",
+       "III Dutch Inf Co",
+       "Rec Dutch Arm Car Co",
+       "Arty Dutch Arty Bn"
+      ],
+      "unit_refs": [
+       {
+        "raw": "I",
+        "status": "ok",
+        "ref": "INS-0683",
+        "name": "I   P.Irene"
+       },
+       {
+        "raw": "II",
+        "status": "ok",
+        "ref": "INS-0684",
+        "name": "II   P.Irene"
+       },
+       {
+        "raw": "III Dutch Inf Co",
+        "status": "ok",
+        "ref": "INS-0685",
+        "name": "III   P.Irene"
+       },
+       {
+        "raw": "Rec Dutch Arm Car Co",
+        "status": "ok",
+        "ref": "INS-0681",
+        "name": "Rec P.Irene"
+       },
+       {
+        "raw": "Arty Dutch Arty Bn",
+        "status": "ok",
+        "ref": "INS-0682",
+        "name": "Arty P.Irene"
+       }
+      ]
+     }
+    ],
+    "status": "inherited",
+    "off_map": false,
+    "source": "ooa_allied",
+    "inherited_from": "专规/INS_OoA.json#allied",
+    "source_raw": "XXX Corps: Use the Allied Order of Arrival starting with turn 2."
+   },
+   {
+    "turn": 9,
+    "entry_area": "A",
+    "units_raw": "129 Inf Bde (Rec/Hus, A/Hus, B/Hus, C/Hus CW Arm Co, A/4So, B/4So, C/4So, D/4So, ; A/4Wi, B/4Wi, C/4Wi, D/4Wi, A/5Wi, B/5Wi, C/5Wi, D/5WiCW Inf Co, ; S/4So, S/4Wi, S/5Wi CW Mortar Co)",
+    "groups": [
+     {
+      "formation": "129 Inf Bde",
+      "units": [
+       "Rec/Hus",
+       "A/Hus",
+       "B/Hus",
+       "C/Hus CW Arm Co",
+       "A/4So",
+       "B/4So",
+       "C/4So",
+       "D/4So",
+       "A/4Wi",
+       "B/4Wi",
+       "C/4Wi",
+       "D/4Wi",
+       "A/5Wi",
+       "B/5Wi",
+       "C/5Wi",
+       "D/5Wi CW Inf Co",
+       "S/4So",
+       "S/4Wi",
+       "S/5Wi CW Mortar Co"
+      ],
+      "unit_refs": [
+       {
+        "raw": "Rec/Hus",
+        "status": "ok",
+        "ref": "INS-0570",
+        "name": "Rec/Hus 129"
+       },
+       {
+        "raw": "A/Hus",
+        "status": "ok",
+        "ref": "INS-0567",
+        "name": "A/Hus 129"
+       },
+       {
+        "raw": "B/Hus",
+        "status": "ok",
+        "ref": "INS-0568",
+        "name": "B/Hus 129"
+       },
+       {
+        "raw": "C/Hus CW Arm Co",
+        "status": "ok",
+        "ref": "INS-0569",
+        "name": "C/Hus 129"
+       },
+       {
+        "raw": "A/4So",
+        "status": "ok",
+        "ref": "INS-0552",
+        "name": "A/So 129",
+        "basis": "override"
+       },
+       {
+        "raw": "B/4So",
+        "status": "ok",
+        "ref": "INS-0553",
+        "name": "B/So 129",
+        "basis": "override"
+       },
+       {
+        "raw": "C/4So",
+        "status": "ok",
+        "ref": "INS-0554",
+        "name": "C/So 129",
+        "basis": "override"
+       },
+       {
+        "raw": "D/4So",
+        "status": "ok",
+        "ref": "INS-0555",
+        "name": "D/So 129",
+        "basis": "override"
+       },
+       {
+        "raw": "A/4Wi",
+        "status": "ok",
+        "ref": "INS-0557",
+        "name": "A/4Wi 129"
+       },
+       {
+        "raw": "B/4Wi",
+        "status": "ok",
+        "ref": "INS-0558",
+        "name": "B/4Wi 129"
+       },
+       {
+        "raw": "C/4Wi",
+        "status": "ok",
+        "ref": "INS-0559",
+        "name": "C/4Wi 129"
+       },
+       {
+        "raw": "D/4Wi",
+        "status": "ok",
+        "ref": "INS-0560",
+        "name": "D/4Wi 129"
+       },
+       {
+        "raw": "A/5Wi",
+        "status": "ok",
+        "ref": "INS-0562",
+        "name": "A/5Wi 129"
+       },
+       {
+        "raw": "B/5Wi",
+        "status": "ok",
+        "ref": "INS-0563",
+        "name": "B/5Wi 129"
+       },
+       {
+        "raw": "C/5Wi",
+        "status": "ok",
+        "ref": "INS-0564",
+        "name": "C/5Wi 129"
+       },
+       {
+        "raw": "D/5Wi CW Inf Co",
+        "status": "ok",
+        "ref": "INS-0565",
+        "name": "D/5Wi 129"
+       },
+       {
+        "raw": "S/4So",
+        "status": "ok",
+        "ref": "INS-0556",
+        "name": "Spt/4So 129",
+        "basis": "override"
+       },
+       {
+        "raw": "S/4Wi",
+        "status": "ok",
+        "ref": "INS-0561",
+        "name": "Spt/4Wi 129",
+        "basis": "override"
+       },
+       {
+        "raw": "S/5Wi CW Mortar Co",
+        "status": "ok",
+        "ref": "INS-0566",
+        "name": "Spt/5Wi 129",
+        "basis": "override"
+       }
+      ]
+     }
+    ],
+    "status": "inherited",
+    "off_map": false,
+    "source": "ooa_allied",
+    "inherited_from": "专规/INS_OoA.json#allied",
+    "source_raw": "XXX Corps: Use the Allied Order of Arrival starting with turn 2."
+   },
+   {
+    "turn": 10,
+    "entry_area": "A",
+    "units_raw": "43 Inf Div Troops (A/8Mx, B/8Mx, C/8Mx CW MG Co, D/8Mx CW Mortar Co, 233, 236, ; 333, 336 CW AT Co, 13 CW Bridge Plt, 204, 260, 553, 207 Pk CW Eng Co, ; 94, 112, 179 CW Arty Bn)",
+    "groups": [
+     {
+      "formation": "43 Inf Div Troops",
+      "units": [
+       "A/8Mx",
+       "B/8Mx",
+       "C/8Mx CW MG Co",
+       "D/8Mx CW Mortar Co",
+       "233",
+       "236",
+       "333",
+       "336 CW AT Co",
+       "13 CW Bridge Plt",
+       "204",
+       "260",
+       "553",
+       "207 Pk CW Eng Co",
+       "94",
+       "112",
+       "179 CW Arty Bn"
+      ],
+      "unit_refs": [
+       {
+        "raw": "A/8Mx",
+        "status": "ok",
+        "ref": "INS-0534",
+        "name": "A/8Mx MG 43xx"
+       },
+       {
+        "raw": "B/8Mx",
+        "status": "ok",
+        "ref": "INS-0535",
+        "name": "B/8Mx MG 43xx"
+       },
+       {
+        "raw": "C/8Mx CW MG Co",
+        "status": "ok",
+        "ref": "INS-0536",
+        "name": "C/8Mx MG 43xx"
+       },
+       {
+        "raw": "D/8Mx CW Mortar Co",
+        "status": "ok",
+        "ref": "INS-0537",
+        "name": "D/8Mx Mtr 43xx"
+       },
+       {
+        "raw": "233",
+        "status": "ok",
+        "ref": "INS-0538",
+        "name": "233 AT 43xx"
+       },
+       {
+        "raw": "236",
+        "status": "ok",
+        "ref": "INS-0539",
+        "name": "236 AT 43xx"
+       },
+       {
+        "raw": "333",
+        "status": "ok",
+        "ref": "INS-0540",
+        "name": "333 AT 43xx"
+       },
+       {
+        "raw": "336 CW AT Co",
+        "status": "ok",
+        "ref": "INS-0541",
+        "name": "336 AT 43xx"
+       },
+       {
+        "raw": "13 CW Bridge Plt",
+        "status": "ok",
+        "ref": "INS-0533",
+        "name": "13 Bridge 43xx"
+       },
+       {
+        "raw": "204",
+        "status": "ok",
+        "ref": "INS-0530",
+        "name": "204 Eng 43xx"
+       },
+       {
+        "raw": "260",
+        "status": "ok",
+        "ref": "INS-0531",
+        "name": "260 Eng 43xx"
+       },
+       {
+        "raw": "553",
+        "status": "ok",
+        "ref": "INS-0532",
+        "name": "553 Eng 43xx"
+       },
+       {
+        "raw": "207 Pk CW Eng Co",
+        "status": "ok",
+        "ref": "INS-0529",
+        "name": "207Pk Eng 43xx"
+       },
+       {
+        "raw": "94",
+        "status": "ok",
+        "ref": "INS-0542",
+        "name": "94 FA 43xx"
+       },
+       {
+        "raw": "112",
+        "status": "ok",
+        "ref": "INS-0543",
+        "name": "112 FA 43xx"
+       },
+       {
+        "raw": "179 CW Arty Bn",
+        "status": "ok",
+        "ref": "INS-0544",
+        "name": "179 FA 43xx"
+       }
+      ]
+     }
+    ],
+    "status": "inherited",
+    "off_map": false,
+    "source": "ooa_allied",
+    "inherited_from": "专规/INS_OoA.json#allied",
+    "source_raw": "XXX Corps: Use the Allied Order of Arrival starting with turn 2."
+   },
+   {
+    "turn": 12,
+    "entry_area": "B2.32",
+    "units_raw": "82 Abn Div (A/307 Eng Co, C/80 AT Co, D/80, E/80, F/80 AA Co 325 Glider Rgt (all) 401 Glider Rgt (E/2, F/2, G/2 Glider Co, H/2 Mortar Co)",
+    "groups": [
+     {
+      "formation": "82 Abn Div",
+      "units": [
+       "A/307 Eng Co",
+       "C/80 AT Co",
+       "D/80",
+       "E/80",
+       "F/80 AA Co"
+      ],
+      "unit_refs": [
+       {
+        "raw": "A/307 Eng Co",
+        "status": "ok",
+        "ref": "INS-0359",
+        "name": "A/307 Eng 82Abn"
+       },
+       {
+        "raw": "C/80 AT Co",
+        "status": "ok",
+        "ref": "INS-0365",
+        "name": "C/80 AT 82Abn"
+       },
+       {
+        "raw": "D/80",
+        "status": "ok",
+        "ref": "INS-0366",
+        "name": "D/80 AA 82Abn"
+       },
+       {
+        "raw": "E/80",
+        "status": "ok",
+        "ref": "INS-0367",
+        "name": "E/80 AA 82Abn"
+       },
+       {
+        "raw": "F/80 AA Co",
+        "status": "ok",
+        "ref": "INS-0368",
+        "name": "F/80 AA 82Abn"
+       }
+      ]
+     },
+     {
+      "formation": "325 Glider Rgt",
+      "units": [
+       "all"
+      ],
+      "unit_refs": [
+       {
+        "raw": "all",
+        "status": "group_all"
+       }
+      ]
+     },
+     {
+      "formation": "401 Glider Rgt",
+      "units": [
+       "E/2",
+       "F/2",
+       "G/2 Glider Co",
+       "H/2 Mortar Co"
+      ],
+      "unit_refs": [
+       {
+        "raw": "E/2",
+        "status": "ok",
+        "ref": "INS-0409",
+        "name": "E/2/401 82Abn"
+       },
+       {
+        "raw": "F/2",
+        "status": "ok",
+        "ref": "INS-0410",
+        "name": "F/2/401 82Abn"
+       },
+       {
+        "raw": "G/2 Glider Co",
+        "status": "ok",
+        "ref": "INS-0411",
+        "name": "G/2/401 82Abn"
+       },
+       {
+        "raw": "H/2 Mortar Co",
+        "status": "ok",
+        "ref": "INS-0412",
+        "name": "H/2/401 82Abn"
+       }
+      ]
+     }
+    ],
+    "status": "inherited",
+    "off_map": false,
+    "source": "airborne_5.2",
+    "inherited_from": "INS-SC-5.2",
+    "source_raw": "Airborne: Use Scenario 5.2 (Sept 17 Historical Drop Zones Campaign) for units that aren’t already setup",
+    "units_raw_tail": "XXX Corps: Use the Allied Order of Arrival Germans: Use the German Order of Arrival"
+   }
+  ],
   "germans": [
    {
     "turn": 10,
@@ -2269,10 +4018,11 @@
     "counter_count": 7,
     "status": "7 枚",
     "source": "text_paragraph",
-    "source_label": "In addition:"
+    "source_label": "In addition:",
+    "off_map": false
    }
   ],
-  "has_table": false,
+  "has_table": true,
   "has_text_rows": true
  },
  "victory": [

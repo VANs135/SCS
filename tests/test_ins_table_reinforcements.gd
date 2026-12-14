@@ -127,8 +127,8 @@ func _run() -> void:
 
 	# 5.11：XXX Corps 从 E36.17 进；换行把入场区并进编成名的组要拆出来。
 	var gs11 = _open("5.11")
-	check("5.11 盟军算子数", _sum(gs11, "allied"), 26)
-	check("5.11 德军算子数", _sum(gs11, "german"), 88)
+	check("5.11 盟军算子数", _sum(gs11, "allied"), 48)
+	check("5.11 德军算子数", _sum(gs11, "german"), 97)
 	var gds := {}
 	for b in gs11.table_reinforcement_batches():
 		if str(b.get("formation", "")) == "Irish Gds Bde":
@@ -150,9 +150,9 @@ func _run() -> void:
 	var labels := _labels(gs11)
 	check("5.11 撤退行已跳过", labels.contains("Remove all units"), false)
 
-	# 5.12：盟军全是空降到达行（historical 本），地面只剩德军。
+	# 5.12：盟军空降到达行 + 近卫装甲师地面增援；地面增援不再是空。
 	var gs12 = _open("5.12")
-	check("5.12 盟军无地面增援", _sum(gs12, "allied"), 0)
+	check("5.12 盟军地面增援算子数", _sum(gs12, "allied"), 74)
 	check("5.12 德军算子数", _sum(gs12, "german"), 46)
 	gs12.turn = 2
 	gs12.phase = gs12.Phase.REINFORCEMENT

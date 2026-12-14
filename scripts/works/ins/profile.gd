@@ -30,6 +30,8 @@ var _bnd_lines: Dictionary = {}
 var _ferry_records: Array = []
 var _ferries: Dictionary = {}
 var _ferries_bound := false
+## 1.16 装甲椭圆：源库 units.json 不带这个印面特征，单独放 unit_traits.json。
+var _armor_oval_ids: Dictionary = {}
 
 
 func _init() -> void:
@@ -49,10 +51,12 @@ func load_work(dir: String) -> bool:
 	var ok: bool = super.load_work(dir)
 	if ok:
 		_load_ferry_records()
+		_load_unit_traits()
 	else:
 		_ferry_records.clear()
 		_ferries.clear()
 		_ferries_bound = false
+		_armor_oval_ids.clear()
 	return ok
 
 
@@ -69,6 +73,18 @@ func _load_ferry_records() -> void:
 		for rec in (raw.get("items", []) as Array):
 			if rec is Dictionary and str(rec.get("kind", "ferry")) == "ferry":
 				_ferry_records.append(rec)
+
+
+## 1.16 只看“符号内有装甲椭圆”的侦察单位；普通装甲仍按 class/armor 判。
+func _load_unit_traits() -> void:
+	_armor_oval_ids.clear()
+	var path := data_dir + "unit_traits.json"
+	if not FileAccess.file_exists(path):
+		return
+	var raw = JSON.parse_string(FileAccess.get_file_as_string(path))
+	if raw is Dictionary:
+		for uid in (raw.get("armor_oval", []) as Array):
+			_armor_oval_ids[str(uid)] = true
 
 
 ## 端点 id 用地图的实际 hex 键归一化（剧本里的 A47.14 与库里的 A.47.14 是同一格）。
@@ -108,6 +124,23 @@ func extra_movement_links(state, uid: String, from_hx: String) -> Array:
 	if not _ferries.has(from_hx):
 		return []
 	return (_ferries[from_hx] as Dictionary).keys()
+
+
+## 1.14：印刷渡口没有 XXX 补助给限制，德军/空降师补给迹线可以过河；
+## 只给 BFS 用，不限制移动阶段，也不占每方每回合 4 个移动额度。
+func supply_links(state, from_hx: String) -> Array:
+	_bind_ferries(state)
+	if not _ferries.has(from_hx):
+		return []
+	return (_ferries[from_hx] as Dictionary).keys()
+
+
+## 2.0b：ZOC 的“相邻且常规移动可进入”对印刷渡口成立。相邻渡口的
+## 格边 token 是 sea_line，内核单看 token 会判 false；这里按作品渡口表先放行。
+func connection_override(state, _uid: String, from_hx: String, to_hx: String) -> Variant:
+	if is_ferry_crossing(state, from_hx, to_hx):
+		return true
+	return null
 
 
 func movement_step_cost(state, uid: String, from_hx: String, to_hx: String) -> Variant:
@@ -459,7 +492,11 @@ func _has_dukw(unit_def: Dictionary) -> bool:
 func _is_armor(unit_def: Dictionary) -> bool:
 	if bool(unit_def.get("armor", false)):
 		return true
-	return str(unit_def.get("class", "")).to_lower() in ["armor", "recon"]
+	if str(unit_def.get("class", "")).to_lower() == "armor":
+		return true
+	if bool(unit_def.get("armor_oval", false)):
+		return true
+	return _armor_oval_ids.has(str(unit_def.get("id", "")))
 
 
 ## INS APP9: attacking across a River hexside halves the attacker; Sea Line is
@@ -1101,6 +1138,11 @@ func airdrop_ammo_allowed() -> bool:
 	return bool(a.get("airdropAmmoAllowed", true))
 
 
+## 2.1 名册逐枚落 DZ；落完一枚自动选中同一 DZ 排的下一枚，便于连续点图。
+func airdrop_auto_advance() -> bool:
+	return true
+
+
 func _supply_config() -> Dictionary:
 	var config = scenario.get("supply", {})
 	return config if config is Dictionary else {}
@@ -1300,7 +1342,14 @@ func _bfs_supply(state, side: String, sources: Array, dz_sources: bool = false) 
 		queue.append(s)
 	while not queue.is_empty():
 		var cur: String = queue.pop_front()
-		for nb in state._nb_list.get(cur, []):
+		var nbs: Array = (state._nb_list.get(cur, []) as Array).duplicate()
+		# 9 条印刷渡口是“两格中心连线”，不在 _nb_list 里；4 条相邻渡口虽在
+		# 邻接表里，但格边 token 是 sea_line。两条路径都要显式加入，否则德军/
+		# 空降师的补给迹线会看着河岸过不去。
+		for ferry_to in supply_links(state, cur):
+			if not nbs.has(ferry_to):
+				nbs.append(ferry_to)
+		for nb in nbs:
 			if reachable.has(nb) or not state.hexes.has(nb):
 				continue
 			if blocked.has(nb):

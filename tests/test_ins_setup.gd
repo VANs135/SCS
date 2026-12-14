@@ -46,7 +46,7 @@ func _run() -> void:
 	check("no lime radius before a counter is selected", app.board.setup_hexes.size(), 0)
 	check("all movable German counters are outlined",
 		app.board.setup_units.size(), st.setup_unit_count("german"))
-	check("all 385 units are on the map at anchor hexes", st.unit_state.size(), 385)
+	check("all 383 units are on the map at anchor hexes", st.unit_state.size(), 383)
 	check("every German group is initially at its anchor",
 		st.setup_remaining_groups("german"), 0)
 	check("no German counter has moved yet", st.setup_moved_units("german"), 0)
@@ -181,7 +181,7 @@ func _run() -> void:
 	check("first turn phase begins", st.phase_name(), "空降")
 	check("end button returns to phase control",
 		app.end_button.text.contains("结束"), true)
-	check("all 385 units are placed", st.unit_state.size(), 385)
+	check("all 383 units are placed", st.unit_state.size(), 383)
 
 	# PVE: the AI (German) side sets up itself and hands the board to the human.
 	app.queue_free()

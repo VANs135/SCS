@@ -78,7 +78,7 @@ func _init() -> void:
 	check("5.1 pending setup kept", scenarios["5.1"].get("pendingSetup", []).size(), 23)
 	check("5.8 first half-turn German", scenarios["5.8"].get("initialActiveSide", ""), "german")
 	check("5.8 subsequent turns start Allied", scenarios["5.8"].get("initiative", ""), "allied")
-	check("5.4 duplicate refs flagged", scenarios["5.4"].get("duplicateSetupRefs", []).size() > 0, true)
+	check("5.4 duplicate refs resolved", scenarios["5.4"].get("duplicateSetupRefs", []).size(), 0)
 	check("all scenarios rules-complete", scenarios.values().all(func(s): return str(s.get("status", "")) == "map-ready-rules-complete"), true)
 	# 4 项：1ABN 的 Glider & Div Troops LZ/DZ（A48.22，开局德军控制，1.8a 是
 	# "currently occupied" 才不能用，夺回后恢复）、波兰旅、82、101。
