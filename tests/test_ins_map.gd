@@ -53,15 +53,18 @@ func _run() -> void:
 	check("INS stacking limit is four", st.profile.stacking_limit(), 4)
 	check("INS default scenario is 5.4", st.profile.default_scenario_id, "5.4")
 
-	# Set Up Notes: 5.4 opens in a real setup stage. The 69 fixed-hex units and
-	# the 316 units in `w/i N` groups are all printed on the map at their anchor
+	# Set Up Notes: 5.4 opens in a real setup stage. The 65 fixed-hex units and
+	# the 318 units in `w/i N` groups are all printed on the map at their anchor
 	# hexes; the player may click a group and move it inside the radius.
 	check("INS 5.4 opens in setup", st.setup_active, true)
 	check("INS setup starts with the Germans", st.setup_side, "german")
 	check("INS 5.4 setup has 73 merged groups", st.setup_group_count(), 73)
-	check("INS 5.4 setup has 316 player-adjustable units", st.setup_total_units, 316)
-	check("INS 5.4 anchors all setup units on load", st.setup_placed_units, 316)
-	check("INS 5.4 fixed plus anchored setup places 385 units", st.unit_state.size(), 385)
+	# 数量按 12-14 校对过的源库：65 枚固定格 + 318 枚可调 = 383（盟军 207 / 德军 176）。
+	# 「Setup with 1 CW Abn Div except A49.06」的 4 个 AT 排仍未被消费（见待办 B6），
+	# 落地后会变成 387 / 211 / 176。
+	check("INS 5.4 setup has 318 player-adjustable units", st.setup_total_units, 318)
+	check("INS 5.4 anchors all setup units on load", st.setup_placed_units, 318)
+	check("INS 5.4 fixed plus anchored setup places 383 units", st.unit_state.size(), 383)
 	check("INS 5.4 German setup groups", st.setup_group_count("german"), 38)
 	check("INS 5.4 Allied setup groups", st.setup_group_count("allied"), 35)
 	check("INS setup starts with every group still at its anchor",
@@ -174,13 +177,13 @@ func _run() -> void:
 	check("second counter occupies its own hex",
 		str(st.unit_state[second_unit].get("hex", "")), second_target)
 	check("the group counts two moved counters", st.setup_group_moved_units(first_group), 2)
-	check("anchor placement was already complete", st.setup_placed_units, 316)
+	check("anchor placement was already complete", st.setup_placed_units, 318)
 
 	# Fill the rest deterministically, as the AI side and tests do. The two
 	# adjusted counters are left alone; every other counter is spread off its
 	# anchor.
 	var auto_moved: int = st.setup_auto_all()
-	check("setup auto-fill moves the remaining anchored units", auto_moved, 316 - 2)
+	check("setup auto-fill moves the remaining anchored units", auto_moved, 318 - 2)
 	check("setup stage ends after both sides confirm", st.setup_active, false)
 	check("INS first phase after setup is air drop", st.phase_name(), "空降")
 
@@ -192,9 +195,9 @@ func _run() -> void:
 		if not st.hexes.has(hx):
 			missing += 1
 	check("all INS setup units are on the map", missing, 0)
-	check("INS 5.4 places 385 units", st.unit_state.size(), 385)
-	check("INS 5.4 allied count", st.unit_state.keys().filter(func(u): return st.unit_side(u) == "allied").size(), 210)
-	check("INS 5.4 german count", st.unit_state.keys().filter(func(u): return st.unit_side(u) == "german").size(), 175)
+	check("INS 5.4 places 383 units", st.unit_state.size(), 383)
+	check("INS 5.4 allied count", st.unit_state.keys().filter(func(u): return st.unit_side(u) == "allied").size(), 207)
+	check("INS 5.4 german count", st.unit_state.keys().filter(func(u): return st.unit_side(u) == "german").size(), 176)
 	check("INS 5.4 pending setup resolves", st.unit_state.size() > 69, true)
 	var snapped: String = st.profile.normalize_hex("B16.35", st.hexes)
 	check("edge hex snaps inside its panel",
@@ -376,15 +379,18 @@ func _run() -> void:
 		check("German yellow artillery can fire", st.ammo_can_fire("INS-0045"), true)
 		check("firing spends one German ammo", st.consume_ammo("INS-0045"), true)
 		check("German ammo after one shot", st.ammo_points("AMMO-GER"), 29)
-	# INS 初设允许超堆叠：阿纳姆按印刷初设保留 5 个单位，玩家在移动阶段
-	# 自己疏散；载入/初设阶段不再把 AT 单位自动分散到邻格。
+	# 原文 5.4 盟军初设（INS_Rules_v1.1 第 9 页）：
+	#   A49.06: 1 Para Bde (A/2 Abn Co)
+	#   Setup with 1 CW Abn Div except A49.06: 1 CW Para Bde (1 CW AT Plt),
+	#   4 CW Para Bde (1, 2 CW AT Plt), 1 Pol Abn Bde (AT Pol AT Co)
+	# 即阿纳姆只印了 A/2 一枚；四个 AT 排随 1 CW Abn Div 摆放，并明确排除 A49.06。
 	var arnhem_ids: Array = st.hex_units_side("A.49.6", "allied")
-	check("5.4 keeps the printed five-unit Arnhem stack", arnhem_ids.size(), 5)
-	check("Arnhem setup exceeds the normal four-unit limit",
-		arnhem_ids.size() > st._stack_limit_at("A.49.6", "allied"), true)
-	for uid in ["INS-0617", "INS-0622", "INS-0629", "INS-0630", "INS-0670"]:
-		check("%s keeps its printed A49.06 setup" % uid,
-			str(st.unit_state[uid]["hex"]), "A.49.6")
+	check("5.4 Arnhem holds the single printed unit", arnhem_ids.size(), 1)
+	check("the printed Arnhem unit is A/2 of 1 Para Bde",
+		str(st.unit_state.get("INS-0622", {}).get("hex", "")), "A.49.6")
+	for uid in ["INS-0617", "INS-0629", "INS-0630", "INS-0670"]:
+		check("%s is not set up in Arnhem (except A49.06)" % uid,
+			str(st.unit_state.get(uid, {}).get("hex", "")) != "A.49.6", true)
 	var drop: Dictionary = st.resolve_air_drop("INS-0670", "A.45.5", 1, 2, 1)
 	check("air drop resolves", drop.get("ok", false) == true, true)
 	check("air drop scatters one hex", int(drop.get("steps", -1)), 1)
