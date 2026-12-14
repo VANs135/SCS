@@ -369,12 +369,20 @@ func _do_barrage(side: String, payload: Dictionary) -> Dictionary:
 	var target := str(payload.get("target", ""))
 	var units: Array = payload.get("units", [])
 	var onmap: Array = []
-	var has_air := false
+	var air_regular := 0
+	var air_breakdown := 0
 	for raw in units:
-		if str(raw) == "air_strike":
-			has_air = true
+		var id := str(raw)
+		# 炮击窗把空袭按“一枚标记一项”列出来（1.11），所以这里按枚数收，
+		# 旧客户端只发一个 "air_strike" 的写法仍然算 1 枚正牌。
+		if id == "air_strike" or id.begins_with("air_strike#"):
+			if id.contains("#b"):
+				air_breakdown += 1
+			else:
+				air_regular += 1
 		else:
-			onmap.append(str(raw))
+			onmap.append(id)
+	var has_air := air_regular + air_breakdown > 0
 	if onmap.is_empty() and not has_air:
 		return {"ok": false, "error": Proto.ERR_ILLEGAL, "detail": "没有可结算的炮兵"}
 	if has_air and state.air_committed_left(target) <= 0 \
@@ -394,12 +402,19 @@ func _do_barrage(side: String, payload: Dictionary) -> Dictionary:
 		resolved += 1
 		_queue_shot_choices(r, target)
 	if has_air:
-		var air: Dictionary = state.resolve_air_strike(side, target)
-		if air.is_empty() or not bool(air.get("ok", false)):
+		# 1.10：同一格的火力先全部点名再结算第一发，所以按枚数一次登记。
+		var air_count := air_regular + air_breakdown
+		var air_decl: Dictionary = state.declare_air_strike(side, target, air_count,
+			air_breakdown > 0)
+		if air_decl.is_empty() or not bool(air_decl.get("ok", false)):
 			return {"ok": false, "error": Proto.ERR_ILLEGAL,
-				"detail": str(air.get("reason", ""))}
-		resolved += 1
-		_queue_shot_choices(air, target)
+				"detail": str(air_decl.get("reason", ""))}
+		for _i in air_count:
+			var air: Dictionary = state.resolve_air_strike(side, target)
+			if air.is_empty() or not bool(air.get("ok", false)):
+				continue
+			resolved += 1
+			_queue_shot_choices(air, target)
 	return {"ok": resolved > 0, "error": Proto.ERR_ILLEGAL if resolved == 0 else ""}
 
 

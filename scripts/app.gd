@@ -22,6 +22,9 @@ var game_seed := 0
 ## half-turns by itself once the player's half-turn is over.
 const SimpleAIScript = preload("res://scripts/ai/simple_ai.gd")
 const ViewMirror = preload("res://scripts/net/view_mirror.gd")
+## 炮击窗里的空军按“一枚空袭标记一项”列出来，和炮兵一起多选：
+## 正牌 `air_strike#r1`、`air_strike#r2`…，拆分子 `air_strike#b1`…（1.9b 只出现在
+## 有拆分机制的作品；INS 的 1.11 没有拆分子）。旧值 `air_strike` 仍算正牌第 1 枚。
 const BARRAGE_AIR := "air_strike"
 # 06/08 两张战斗卡共用：中上、同宽，左边留给战果/撤退/推进窗。
 const COMBAT_CARD_W := 272.0
@@ -353,6 +356,8 @@ var setup_stack_open := false
 var barrage_target := ""
 var barrage_candidates: Array = []
 var barrage_picked: Array = []      # 1.6e 多选炮兵，确认后依次结算
+## 这一格能并进炮击的空军项（一枚空袭标记一项），与炮兵一起在同一个窗里多选。
+var barrage_air_picks: Array = []
 
 var _movement_targets: Array = []
 var _combat_targets: Array = []
@@ -535,7 +540,6 @@ func _ready() -> void:
 	panel.action_pressed.connect(_on_action)
 	panel.unit_pressed.connect(_on_panel_unit)
 	panel.fire_pressed.connect(_resolve_barrage)
-	panel.barrage_air_pressed.connect(func(): _on_panel_unit(BARRAGE_AIR))
 	var start := _start_hex()
 	if start != "":
 		if state.setup_active:
@@ -4993,6 +4997,19 @@ func _air_phase_allows(side: String) -> bool:
 	return state.profile.air_strike_phases(side).has(state.phase_key())
 
 
+## 1.11：作品要求炮击先全点名再结算时，同一阶段的空军已经并进炮击窗
+## （「可用炮兵\空军」）里一起点名，顶栏就不再另开一条独立空袭入口，免得同一格
+## 出现“空袭先结算、火炮后补”的顺序问题。
+func _air_goes_with_barrage(side: String) -> bool:
+	if state == null or state.profile == null:
+		return false
+	if not state.profile.barrage_declaration_required():
+		return false
+	var key := state.phase_key()
+	return state.profile.barrage_phases(side).has(key) \
+		and state.profile.air_strike_phases(side).has(key)
+
+
 func _air_phase_hint(side: String) -> String:
 	if state == null or state.profile == null:
 		return ""
@@ -5066,6 +5083,7 @@ func _start_air_mode(for_side := "") -> void:
 	barrage_target = ""
 	barrage_candidates.clear()
 	barrage_picked.clear()
+	barrage_air_picks.clear()
 	selected_hex = ""
 	selected_units.clear()
 	stack_all.clear()
@@ -5182,6 +5200,7 @@ func _select_hex(hx: String, expand: bool, only_ids: Array = []) -> void:
 	barrage_target = ""
 	barrage_candidates.clear()
 	barrage_picked.clear()
+	barrage_air_picks.clear()
 	mode = "normal"
 	selected_stacks.clear()
 	var ids: Array = state.hex_units(hx)
@@ -5241,7 +5260,7 @@ func _select_barrage_target(hx: String) -> void:
 		return
 	# 1.6e：一格在本阶段结算过一次炮击后就不再接受新的炮击，避免反复点同一格。
 	if state.profile != null and state.profile.barrage_declaration_required() \
-			and state.barrage_spent(hx):
+			and state.barrage_hex_closed(hx):
 		_note("该格本阶段已炮击", "%s 本轮的火力已经打过，换目标。" % hx)
 		return
 	barrage_target = hx
@@ -5251,6 +5270,7 @@ func _select_barrage_target(hx: String) -> void:
 		if not barrage_candidates.has(uid):
 			barrage_candidates.append(uid)
 	barrage_picked.clear()
+	barrage_air_picks = _barrage_air_options(hx)
 	_combat_previews.clear()
 	selected_hex = hx
 	selected_units.clear()
@@ -5288,6 +5308,47 @@ func _barrage_pick_cap() -> int:
 	return maxi(1, mini(cap, maxi(1, barrage_candidates.size())))
 
 
+## 这一格可以并进炮击窗的空军项：INS 1.11 的空袭就是黄圈炮击，和炮兵同一阶段、
+## 同一结算顺序；一枚空袭标记算一项，所以这里按剩余枚数一项一项列出来。
+func _barrage_air_options(hx: String) -> Array:
+	var out: Array = []
+	if state == null or state.profile == null or hx == "":
+		return out
+	if not state.profile.barrage_declaration_required():
+		return out
+	var side := str(state.active_side)
+	if not state.air_can_name(side, hx):
+		return out
+	for i in state.air_regular_left(side):
+		out.append("%s#r%d" % [BARRAGE_AIR, i + 1])
+	for j in state.air_breakdown_left(side):
+		out.append("%s#b%d" % [BARRAGE_AIR, j + 1])
+	return out
+
+
+## 炮击窗里的空军项：`air_strike` 本身与 `air_strike#…` 都算；`#b` 是拆分子。
+func _is_air_pick(id: String) -> bool:
+	return id == BARRAGE_AIR or id.begins_with(BARRAGE_AIR + "#")
+
+
+func _air_pick_is_breakdown(id: String) -> bool:
+	return id.begins_with(BARRAGE_AIR + "#b")
+
+
+## 1.9b：拆分子不能和任何其他空袭打同一格，所以两类不能混选。
+func _barrage_pick_conflict(id: String) -> bool:
+	if not _is_air_pick(id):
+		return false
+	var want_breakdown := _air_pick_is_breakdown(id)
+	for raw in barrage_picked:
+		var other := str(raw)
+		if not _is_air_pick(other):
+			continue
+		if _air_pick_is_breakdown(other) != want_breakdown:
+			return true
+	return false
+
+
 func _on_panel_unit(uid: String) -> void:
 	if state != null and state.setup_active:
 		if not setup_stack_open:
@@ -5301,21 +5362,29 @@ func _on_panel_unit(uid: String) -> void:
 		return
 	if barrage_target != "":
 		# 1.6e：炮兵可多选，点一下加进来、再点一下退出去；全部选好再按确认键
-		# 一次性依次结算。
-		if uid != BARRAGE_AIR and not barrage_candidates.has(uid):
+		# 一次性依次结算。1.11 的空袭也在这张列表里，一枚标记一项可多选。
+		var is_air := _is_air_pick(uid)
+		if is_air:
+			if not barrage_air_picks.has(uid):
+				return
+			if not barrage_picked.has(uid) and _barrage_pick_conflict(uid):
+				_note("空袭用法", "拆分子不能和其他空袭打同一格（1.9b）")
+				return
+		elif not barrage_candidates.has(uid):
 			return
 		if barrage_picked.has(uid):
 			barrage_picked.erase(uid)
 		else:
 			barrage_picked.append(uid)
-			var guns := barrage_picked.filter(func(pick): return pick != BARRAGE_AIR)
+			# 每格炮击上限只数地上的炮：空袭标记按 1.11 单独算枚数。
+			var guns := barrage_picked.filter(func(pick): return not _is_air_pick(str(pick)))
 			if guns.size() > _barrage_pick_cap():
 				barrage_picked.erase(guns[0])
 		_refresh()
-		if uid != BARRAGE_AIR and barrage_picked.has(uid):
+		if not is_air and barrage_picked.has(uid):
 			_choice_focus(uid)
 		else:
-			var remain := barrage_picked.filter(func(pick): return pick != BARRAGE_AIR)
+			var remain := barrage_picked.filter(func(pick): return not _is_air_pick(str(pick)))
 			_choice_focus(str(remain[0]) if not remain.is_empty() else "")
 		return
 	# 入场区窗口：默认一个都不选；道路行军点一枚只留这一枚，
@@ -6692,33 +6761,53 @@ func _run_overrun(uid: String, hx: String) -> void:
 
 
 ## 1.6e：这一格的所有炮击先一次性交齐，再按选中顺序依次结算；这一格本阶段
-## 到此为止，不再留着一门一门补射的口子。
+## 到此为止，不再留着一门一门补射的口子。1.11 的空袭是黄圈炮击，同样在这一批
+## 里先点名、再和炮兵一起按选中顺序结算。
 func _resolve_barrage() -> void:
 	if barrage_target == "":
 		return
 	if barrage_picked.is_empty():
-		_note("未选炮兵", "先在左侧列表选炮，可多选")
+		_note("未选炮兵", "先在左侧列表选炮或空袭，可多选")
 		return
 	var target := barrage_target
-	var guns := barrage_picked.duplicate()
+	var picks := barrage_picked.duplicate()
 	if _is_net():
-		_net_submit("barrage", {"target": target, "units": guns})
+		_net_submit("barrage", {"target": target, "units": picks})
 		return
+	var air_picks: Array = []
+	var guns: Array = []
+	for raw in picks:
+		if _is_air_pick(str(raw)):
+			air_picks.append(str(raw))
+		else:
+			guns.append(str(raw))
+	var air_regular := 0
+	for pick in air_picks:
+		if not _air_pick_is_breakdown(str(pick)):
+			air_regular += 1
+	var air_breakdown := air_picks.size() - air_regular
 	# 2.5 的离图炮不走盘上炮兵那一套：不占“已在盘上”的宣布/次数，直接照 2.5 结算。
 	var onmap: Array = []
-	for raw in guns:
-		var g := str(raw)
-		if g != BARRAGE_AIR and (state.offmap == null or state.offmap.find(g).is_empty()):
+	for g in guns:
+		if state.offmap == null or state.offmap.find(g).is_empty():
 			onmap.append(g)
-	var air_side := state.active_side if guns.has(BARRAGE_AIR) else ""
+	var air_side := str(state.active_side) if not air_picks.is_empty() else ""
 	if (not onmap.is_empty() or air_side != "") and state.profile != null \
 			and state.profile.barrage_declaration_required():
 		var decl: Dictionary = state.declare_barrage(target, onmap, air_side)
 		if not bool(decl.get("ok", false)):
 			_note("无法炮击", str(decl.get("reason", "目标无效")))
 			return
+	if not air_picks.is_empty():
+		# 1.10/1.11：同一格的所有火力都要在结算第一发之前点名，所以这里先按枚数
+		# 一次性登记空袭；之后逐枚 resolve，计数由系统自己递减。
+		var air_decl: Dictionary = state.declare_air_strike(str(state.active_side),
+			target, air_picks.size(), air_breakdown > 0)
+		if not bool(air_decl.get("ok", false)):
+			_note("空袭无法加入", str(air_decl.get("reason", "目标无效")))
+			return
 	_br_target = target
-	_br_left = guns.duplicate()
+	_br_left = picks.duplicate()
 	_br_results = []
 	_br_last = ""
 	_br_choices = []
@@ -6726,11 +6815,16 @@ func _resolve_barrage() -> void:
 
 
 ## 1.10a：一发一发地结算；某格有 2 枚以上可减损单位时先停住，等玩家点选再续算。
+## 已点名的空袭即使把目标格清空也要按规则结算完（标记已经交出去了），
+## 只跳过那些打不到空地的地面炮兵。
 func _barrage_pump() -> void:
 	while not _br_left.is_empty():
 		var gun := str(_br_left.pop_front())
+		var is_air := _is_air_pick(gun)
+		if not is_air and not _enemy_at(_br_target):
+			continue
 		var d: Dictionary
-		if gun == BARRAGE_AIR:
+		if is_air:
 			d = state.resolve_air_strike(state.active_side, _br_target)
 			d["air"] = true
 		elif state.offmap != null and not state.offmap.find(gun).is_empty():
@@ -6746,8 +6840,6 @@ func _barrage_pump() -> void:
 			_sl_then = "barrage"
 			_open_step_loss_choice()
 			return
-		if not _enemy_at(_br_target):
-			break
 	_barrage_finish()
 
 
@@ -6804,6 +6896,16 @@ func _show_barrage_card(target: String, results: Array) -> void:
 			int(d.get("modified", roll + mod)), outcome])
 		dice.append(roll)
 	var title := "炮击 %s" % target if results.size() == 1 else "炮击 %s ×%d" % [target, results.size()]
+	# 1.11：空袭是黄圈炮击，但玩家要能一眼看出这张卡里有没有飞机出力。
+	var air_hits := 0
+	for d in results:
+		if bool(d.get("air", false)):
+			air_hits += 1
+	if air_hits > 0:
+		if air_hits == results.size():
+			title = "空袭 %s" % target if results.size() == 1 else "空袭 %s ×%d" % [target, results.size()]
+		else:
+			title = "炮击/空袭 %s ×%d" % [target, results.size()]
 	_show_result_card(title, lines, dice, 2.4 + 0.5 * float(results.size()))
 
 
@@ -6830,6 +6932,7 @@ func _end_mode() -> void:
 	barrage_target = ""
 	barrage_candidates.clear()
 	barrage_picked.clear()
+	barrage_air_picks.clear()
 	board.mode = "normal"
 	board.target_hex = ""
 	board.selected_hexes.clear()
@@ -6968,7 +7071,7 @@ func _refresh() -> void:
 	phase_chip_label.text = _phase_chip_text()
 	# 1.6b 插入式空袭：轮到苏军时若德军还有标记，顶栏换成德军的标记与飞机。
 	var air_holder := _air_side()
-	var air_clickable := air_holder != ""
+	var air_clickable := air_holder != "" and not _air_goes_with_barrage(air_holder)
 	var air_left := 0
 	if air_clickable:
 		air_left = state.air_remaining(air_holder)
@@ -7137,10 +7240,11 @@ func _refresh() -> void:
 	elif barrage_target != "":
 		panel.visible = true
 		panel.position = Vector2(10, 52)
-		var can_add_air := state.profile.barrage_declaration_required() \
-			and state.air_can_name(state.active_side, barrage_target)
+		# 1.11：空袭跟着炮兵进同一张“可用炮兵\空军”列表；这一格能不能动空军
+		# 由 _barrage_air_options 按阶段与目标格判过，这里只把标记和炮击值交出去。
 		panel.set_barrage_target(barrage_target, barrage_candidates, barrage_picked,
-			can_add_air, barrage_picked.has(BARRAGE_AIR))
+			barrage_air_picks, air_markers.get(str(state.active_side), null),
+			int(state.profile.air_strike_rating(str(state.active_side))))
 	elif selected_hex != "" and not stack_all.is_empty() \
 			and (_peek_hex != "" or not _panel_blocked()):
 		panel.visible = true

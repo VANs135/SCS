@@ -5346,6 +5346,18 @@ func barrage_spent(target_hx: String) -> bool:
 	return barrage != null and int(barrage.counts.get(target_hx, 0)) > 0
 
 
+## 1.10：同一格的火力要在结算第一发之前全部点名。只打空袭的格不会留下炮击
+## 计数，但这一格同样算结算过，不该再补炮；还有没打完的空袭批次时仍算开着。
+func barrage_hex_closed(target_hx: String) -> bool:
+	if barrage_spent(target_hx):
+		return true
+	if barrage == null:
+		return false
+	if barrage.air_committed.has(target_hx):
+		return false
+	return barrage.air_targets_used.has(target_hx)
+
+
 ## 1.6e：这一格在本阶段已经交齐、可以结算的炮兵名单。
 func barrage_declared(target_hx: String) -> Array:
 	if barrage == null:

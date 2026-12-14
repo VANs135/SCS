@@ -4,7 +4,6 @@ extends PanelContainer
 signal action_pressed(action: String)
 signal unit_pressed(uid: String)
 signal fire_pressed
-signal barrage_air_pressed
 
 ## 左侧单位窗：按 Pixso 指派窗的深蓝底 + 星标标题 + 算子格 + 勾选角标。
 ## 只做单位显示与点选，功能入口仍由盘面与底部按钮承担。
@@ -36,8 +35,10 @@ var entry_mode := false
 var barrage_target := ""
 var barrage_candidates: Array = []
 var barrage_picked: Array = []
-var barrage_can_add_air := false
-var barrage_air_selected := false
+## 这一格能并进炮击的空军项（一枚空袭标记一项），和炮兵同列表多选。
+var barrage_air_picks: Array = []
+var air_tex: Texture2D = null
+var air_rating := 0
 var mode := "normal"
 ## 战斗阶段同时圈了几处堆叠；>1 时标题改成「N 处堆叠」。
 var stack_groups := 1
@@ -477,7 +478,9 @@ func _stack_split_rows() -> void:
 
 
 func _rebuild_barrage() -> void:
-	_header("炮击目标", "BARRAGE TARGET · %s" % barrage_target)
+	# 1.11：空袭是黄圈炮击，和炮兵同阶段、同结算顺序，所以并进这一张列表，
+	# 玩家一次把这一格的火力全选完，不再单开一个“加入空袭”的开关。
+	_header("可用炮兵\\空军", "BARRAGE TARGET · %s" % barrage_target)
 	var target_card := PanelContainer.new()
 	target_card.add_theme_stylebox_override("panel", _style(C_PANEL, C_LINE, 4))
 	body.add_child(target_card)
@@ -487,20 +490,63 @@ func _rebuild_barrage() -> void:
 	tc.add_child(_label("D %.0f" % state.defense_strength(barrage_target), 9, C_TEXT, "bold"))
 	tc.add_child(_label("%d 单位 · %s" % [state.hex_units(barrage_target).size(),
 		"/".join(state.terrain_names(barrage_target))], 8, C_MUTED))
-	if barrage_candidates.is_empty():
-		body.add_child(_label("没有可用的炮兵", 9, C_RED))
+	if barrage_candidates.is_empty() and barrage_air_picks.is_empty():
+		body.add_child(_label("没有可用的炮兵或空军", 9, C_RED))
 	else:
 		for uid in barrage_candidates:
 			# 候选池里都是本回合还能开火的炮：只用高亮边框标选中，不压暗。
 			_unit_row(uid, barrage_picked.has(uid), false, false)
-	if barrage_can_add_air:
-		var air := CheckButton.new()
-		air.text = "加入空袭"
-		air.set_pressed_no_signal(barrage_air_selected)
-		air.toggled.connect(func(_on): barrage_air_pressed.emit())
-		body.add_child(air)
+		for air_id in barrage_air_picks:
+			_air_row(str(air_id), barrage_picked.has(str(air_id)))
 	_fire_button(not barrage_picked.is_empty())
 	reset_size()
+
+
+## 空军项也占一格 44×44：贴作品自己的空袭标记，左下角写黄圈炮击值。
+func _air_row(air_id: String, selected: bool) -> void:
+	_ensure_inset()
+	var b := PanelContainer.new()
+	b.name = "行"
+	b.add_theme_stylebox_override("panel", _row_style(selected))
+	b.custom_minimum_size = Vector2(44, 44)
+	var breakdown := air_id.ends_with("#b1") or air_id.contains("#b")
+	b.tooltip_text = "拆分子 · 炮击值 %d · 不耗弹药（1.9b）" % air_rating if breakdown \
+		else "空袭 · 炮击值 %d · 不耗弹药（1.11）" % air_rating
+	b.mouse_filter = Control.MOUSE_FILTER_STOP
+	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	b.gui_input.connect(func(e):
+		if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT and e.pressed:
+			unit_pressed.emit(air_id))
+	rows_box.add_child(b)
+	if air_tex != null:
+		var pic := TextureRect.new()
+		pic.texture = air_tex
+		pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		pic.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+		pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.add_child(pic)
+	else:
+		var badge := Label.new()
+		badge.text = "空"
+		badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		badge.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		badge.add_theme_font_size_override("font_size", 9)
+		badge.add_theme_color_override("font_color", Color(0.97, 0.91, 0.80))
+		badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.add_child(badge)
+	if air_rating > 0:
+		var rating := _label(str(air_rating), 8, C_AMBER, "bold")
+		rating.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		rating.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+		rating.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.add_child(rating)
+	if selected:
+		var tick := _label("✓", 8, C_AMBER)
+		tick.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		tick.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+		tick.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.add_child(tick)
 
 
 ## 1.6e：选中的炮兵先全部交齐，再按确认键一次性依次结算。按钮上直接写清
@@ -509,7 +555,12 @@ func _fire_button(enabled: bool) -> void:
 	var b := Button.new()
 	b.name = "炮击按钮"
 	var n := barrage_picked.size()
-	b.text = ("确认炮击 ×%d  →" % n) if enabled else "先选炮兵"
+	var has_air := false
+	for pick in barrage_picked:
+		if str(pick).begins_with("air_strike"):
+			has_air = true
+	var verb := "确认炮击/空袭" if has_air else "确认炮击"
+	b.text = ("%s ×%d  →" % [verb, n]) if enabled else "先选炮兵或空军"
 	b.disabled = not enabled
 	b.focus_mode = Control.FOCUS_NONE
 	b.custom_minimum_size = Vector2(0, 22)
@@ -552,16 +603,18 @@ func set_context(hx: String, units: Array, primary: String, expanded: bool, grou
 	barrage_target = ""
 	barrage_candidates.clear()
 	barrage_picked.clear()
+	barrage_air_picks.clear()
 	_rebuild()
 
 
 func set_barrage_target(target_hx: String, candidates: Array, chosen: Array,
-		can_add_air: bool = false, air_selected: bool = false) -> void:
+		air_picks: Array = [], air_texture: Texture2D = null, rating: int = 0) -> void:
 	barrage_target = target_hx
 	barrage_candidates = candidates.duplicate()
 	barrage_picked = chosen.duplicate()
-	barrage_can_add_air = can_add_air
-	barrage_air_selected = air_selected
+	barrage_air_picks = air_picks.duplicate()
+	air_tex = air_texture
+	air_rating = rating
 	selected_hex = target_hx
 	selected_units.clear()
 	selected_unit = ""
