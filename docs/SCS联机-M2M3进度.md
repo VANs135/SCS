@@ -49,7 +49,7 @@
 | 大厅索引租约 | `LobbyService.acquire_index_lease()` 在索引路径旁写 pid + 随机 token + 2s 心跳；活着的旧大厅拒绝新实例，心跳过期后新实例接管；`lobby_main` 启动失败会释放、心跳失败即退出 | `test_net_lobby_lock.gd` 10 PASS |
 | 裁判进程租约 | `match_lease.gd` 以 matchId + 随机 token 写裁判心跳；`attach_match` 保存租约路径/token，`refresh_leases` 与重启导入优先看租约而不是 pid；`match_main` 每 5s 续租，失败即退出 | `test_net_match_lease.gd` 12 PASS、`test_net_lobby_match_lease.gd` 10 PASS、真实 `match_main` 探针心跳变化 |
 | 裁判存档独占锁 | `match_store.gd` 在 `<saveDir>/<matchId>/store.lock` 写 pid + token + 5s 心跳，TTL 12s（短于裁判租约 20s，避免自动重启被旧锁挡住）；第二裁判同局启动得到 `STORE_LOCKED`；`match_main` 取得锁后才读/写存档，正常退出释放 | `test_net_match_store_lock.gd` 10 PASS；真实双 `match_main` 探针：第一个 ready，第二个 `STORE_LOCKED` |
-| 裁判自动重启 | 租约过期或 pid 退出时，`LobbyService` 先调用 `restart_fn`；`lobby_main._restart_match()` 用原 `match_config.json` 换新端口/新租约重启裁判，删旧邀请后再等新邀请，成功后 `attach_restarted()` 保留房间 `playing` | `test_net_lobby_restart.gd` 8 PASS；真实大厅进程杀裁判后自动重启 15 PASS（房间仍 playing、换发新邀请） |
+| 裁判自动重启 | 租约过期或 pid 退出时，`LobbyService` 先调用 `restart_fn`；`lobby_main._restart_match()` 用原 `match_config.json` 重新挑端口/写新租约重启裁判，删旧邀请后再等新邀请，成功后 `attach_restarted()` 保留房间 `playing` | `test_net_lobby_restart.gd` 8 PASS；真实大厅进程杀裁判后自动重启 15 PASS（房间仍 playing、换发新邀请） |
 | 大厅建房→开局→拉起裁判→双端入席 | `lobby_main._launch_match()` 等邀请文件回包 | 跨进程全链路 16 PASS |
 | 开局后邀请按席下发 | `lobby_service.attach_match()`、`match_for_seat()`；只返回本席邀请 | `test_net_lobby_service.gd` 99 PASS |
 | 服务器大厅 UI | `home.gd` 连接、公开房、房号/私房加入、创建、等待室、双方准备、房主换边/改剧本、房主开局、最近对局、已存服务器档案 | `test_net_server_ui.gd` 28 PASS |
@@ -119,6 +119,7 @@ test_net_full_ops       120 PASS（罗斯托夫 2.2 真实移动、战斗、炮�
 test_net_setup           18 PASS（AFB 5.0 初设落位/确认、越席拒绝、确认后封口与存档恢复）
 test_net_board_setup     11 PASS（AFB 5.0 app 盘面初设落位入口、客机镜像与确认退出）
 test_net_lobby_multi     14 PASS（同厅两房开局与邀请隔离）
+test_net_weak_network    21 PASS（75ms 单程/约 150ms 往返、重复提交、战斗待选、短断线重连与答复）
 test_home_menu           88 PASS（本地大厅与单人流程未回归）
 ```
 
@@ -137,9 +138,9 @@ test_home_menu           88 PASS（本地大厅与单人流程未回归）
 1. **盘面所有待选窗的真实点击回归**：移动、战斗指派、战损待选已由 `test_net_board*` 覆盖；初设落位/确认由 `test_net_setup.gd` 覆盖裁判命令层、`test_net_board_setup.gd` 覆盖 app 落位/确认入口；炮击命令由 `test_net_full_ops.gd` 覆盖；盘面待选窗的真实鼠标点击（初设、炮击、空袭、撤退逐格、撤退折损、推进、超堆叠、爆桥、增援、炮击减损）仍待补。
 2. **罗斯托夫 2.2 带实战的全剧本**：`test_net_full_ops.gd` 已把第 1 回合真实移动、`28.11` 战斗、战损/逐格撤退/推进、一次轴心炮击串进四回合并恢复终局；初设落位由 `test_net_setup.gd` 单独覆盖（AFB 5.0），长局仍需最终 VP 阈值的手工核对。
 3. **M3 等待室配置与延迟显示**：请求往返时间（`lobby_client.last_rtt_ms`，连接后每 3 秒 `lobby_ping`，状态栏显示良好/一般/较差）、最多 8 组服务器档案、房主换边和房主改剧本均已做；改剧本会同步两席内容摘要并清空准备，避免用旧剧本摘要开局。
-4. **裁判进程租约/崩溃恢复**：大厅索引租约、裁判 token 心跳、裁判存档独占锁 `store.lock` 与自动重启均已做；租约/pid 失效时 `lobby_main._restart_match()` 换新端口/租约拉起同一 `matchId` 的裁判，成功才保留 `playing`。真实大厅进程杀掉裁判后的端到端自动重启已跑通 15 PASS；自动重启后客户端如何自动换新邀请/重连新端口仍未设计，且弱网下的恢复时间尚未压测。
-5. **弱网与并发**：同厅两房同时开局的隔离已由 `test_net_lobby_multi.gd` 覆盖；150ms 往返、短断线、重复提交尚未压测；单局阶段边界已写完整检查点（`end_phase`/`setup_confirm`），恢复时按最近检查点 + 后续日志。
+4. **裁判进程租约/崩溃恢复**：大厅索引租约、裁判 token 心跳、裁判存档独占锁 `store.lock` 与自动重启均已做；租约/pid 失效时 `lobby_main._restart_match()` 重新挑端口/写新租约拉起同一 `matchId` 的裁判，成功才保留 `playing`。真实大厅进程杀掉裁判后的端到端自动重启已跑通 15 PASS；自动重启后客户端如何自动获取新邀请/重连裁判端口仍未设计，且弱网下的恢复时间尚未压测。
+5. **弱网与并发**：75ms 单程/约 150ms 往返、短断线与同一 commandId 重复提交已由 `test_net_weak_network.gd` 21 PASS 覆盖到战斗待选、重连与答复；同厅两房同时开局的隔离已由 `test_net_lobby_multi.gd` 覆盖；更长的多轮弱网、真实公网 TLS 抖动和并发压力仍待压测。
 
 ## 提交边界
 
-本轮联机收尾的租约巡检、增援待选修正、全四回合回归、拒绝提示/回退在线状态修复、空袭命令入口、等待室改剧本、大厅重启旧局邀请恢复、索引租约、裁判租约、裁判存档独占锁与自动重启钩子已落地；本轮只改 `scripts/net/match_store.gd`、`scripts/net/lobby_service.gd`、`server/lobby_main.gd`、`server/match_main.gd`、`tests/test_net_match_store_lock.gd`、`tests/test_net_lobby_restart.gd` 及本文档，未混入其他 UI 线改动；`_工作文件/` 探针与日志按约定不入库。
+本轮联机收尾的租约巡检、增援待选修正、全四回合回归、拒绝提示/回退在线状态修复、空袭命令入口、等待室改剧本、大厅重启旧局邀请恢复、索引租约、裁判租约、裁判存档独占锁、自动重启与弱网回归已落地；本轮只改 `scripts/net/match_store.gd`、`scripts/net/lobby_service.gd`、`server/lobby_main.gd`、`server/match_main.gd`、`tests/test_net_match_store_lock.gd`、`tests/test_net_lobby_restart.gd`、`tests/test_net_weak_network.gd` 及本文档，未混入其他 UI 线改动；`_工作文件/` 探针与日志按约定不入库。
