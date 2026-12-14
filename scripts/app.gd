@@ -7080,7 +7080,7 @@ func _refresh() -> void:
 		panel.visible = true
 		panel.position = Vector2(10, 52)
 		var can_add_air := state.profile.barrage_declaration_required() \
-			and state.air_targets(state.active_side).has(barrage_target)
+			and state.air_can_name(state.active_side, barrage_target)
 		panel.set_barrage_target(barrage_target, barrage_candidates, barrage_picked,
 			can_add_air, barrage_picked.has(BARRAGE_AIR))
 	elif selected_hex != "" and not stack_all.is_empty() \

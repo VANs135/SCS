@@ -3123,6 +3123,23 @@ func enemy_units_at(hx: String, side: String) -> Array:
 	return out
 
 
+## 敌军所在格集合（hx -> true），口径同 `enemy_units_at()`：
+## 任意非本方存活单位的格，只收图上的格。炮击/空袭候选用它先收敛，
+## 免得对 1 万多格逐格重扫全部单位（INS 全图 11006 格时约 1.1 s/次）。
+func enemy_hex_set(side: String) -> Dictionary:
+	var out := {}
+	for uid in unit_state:
+		if bool(unit_state[uid].get("eliminated", false)):
+			continue
+		if unit_side(str(uid)) == side:
+			continue
+		var hx := str(unit_state[uid].get("hex", ""))
+		if hx == "" or not hexes.has(hx):
+			continue
+		out[hx] = true
+	return out
+
+
 func stack_count(hx: String, side: String) -> int:
 	return _stacking_units(hex_units_side(hx, side)).size()
 
@@ -5351,6 +5368,11 @@ func finish_step_loss(pending: Dictionary, uid: String) -> String:
 
 func air_targets(side: String) -> Array:
 	return barrage.air_targets(self, side) if barrage != null else []
+
+
+## 单格查询：这一格现在还能不能再点名空袭（省掉重建整张目标表）。
+func air_can_name(side: String, target_hx: String) -> bool:
+	return barrage.air_can_name(self, side, target_hx) if barrage != null else false
 
 
 func resolve_air_strike(side: String, target_hx: String) -> Dictionary:

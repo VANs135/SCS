@@ -297,7 +297,9 @@ func barrage_targets(state, uid: String) -> Array:
 		range_hexes = int(state.printed_range(uid))
 	var max_per_target := int(state.profile.barrage_max_per_target())
 	_sync_air_scope(state)
-	for hx in state.hexes:
+	# 炮击目标只可能是敌军所在格，直接用敌军格集合当候选表，避免逐格重扫全部单位。
+	var scan := _candidate_hexes(state, side)
+	for hx in scan:
 		var target := str(hx)
 		if int(counts.get(target, 0)) >= max_per_target:
 			continue
@@ -326,7 +328,7 @@ func declare_barrage(state, target_hx: String, uids: Array, air_side: String = "
 	if int(counts.get(target_hx, 0)) > 0 or air_targets_used.has(target_hx):
 		return {"ok": false, "reason": "目标已开始结算，不能再声明"}
 	if air_side != "" and (not state.profile.barrage_phases(air_side).has(state.phase_key()) \
-			or not air_targets(state, air_side).has(target_hx)):
+			or not air_can_name(state, air_side, target_hx)):
 		return {"ok": false, "reason": "空袭无法加入此炮击"}
 	var declared: Array = declarations.get(target_hx, []).duplicate()
 	var added: Array = []
@@ -408,13 +410,37 @@ func air_targets(state, side: String) -> Array:
 		return out
 	if not state.profile.air_strike_phases(side).has(state.phase_key()):
 		return out
-	for hx in state.hexes:
-		var target := str(hx)
+	for target in _candidate_hexes(state, side):
 		if air_targets_used.has(target) or air_committed.has(target):
 			continue
-		if _air_target_ok(state, side, target):
-			out.append(target)
+		if _air_target_ok(state, side, str(target)):
+			out.append(str(target))
 	return out
+
+
+## 炮击/空袭的候选格：只有敌军所在的格才可能成为目标。
+## 旧的点测试桩没有 `enemy_hex_set` 就退回全图（只有测试会走到）。
+func _candidate_hexes(state, side: String) -> Array:
+	if not state.has_method("enemy_hex_set"):
+		return state.hexes
+	var out: Array = (state.enemy_hex_set(side) as Dictionary).keys()
+	out.sort()
+	return out
+
+
+## 单格版 `air_targets().has(hx)`：每次刷新盘面都要问“这格还能不能再点名空袭”，
+## 不能为此重建整张合法目标表。
+func air_can_name(state, side: String, target_hx: String) -> bool:
+	if target_hx == "":
+		return false
+	_sync_air_scope(state)
+	if state.profile == null:
+		return false
+	if air_regular_left(state, side) + air_breakdown_left(state, side) <= 0:
+		return false
+	if air_targets_used.has(target_hx) or air_committed.has(target_hx):
+		return false
+	return _air_target_ok(state, side, target_hx)
 
 
 func _air_target_ok(state, side: String, target: String) -> bool:
