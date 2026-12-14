@@ -157,6 +157,11 @@ func _handle_command(msg: Dictionary, seat: String) -> Dictionary:
 	if not bool(persisted.get("ok", false)):
 		_restore(before)
 		return _fail(Proto.ERR_STORE_FAILED, str(persisted.get("error", "")))
+	if kind == "end_phase" or kind == "setup_confirm":
+		# 阶段边界额外写一份完整检查点，崩溃恢复不用从开局快照重放整局。
+		# 检查点失败不回滚已提交命令：日志仍然完整，load_latest 会继续用旧检查点 + 日志。
+		if store != null:
+			store.write_checkpoint(seq, snapshot())
 	var events: Array = apply.get("events", state.log_lines.slice(
 		maxi(0, state.log_lines.size() - 3)))
 	var messages := _broadcast(Proto.make_committed(match_id, seq, {},

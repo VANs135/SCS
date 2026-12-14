@@ -51,7 +51,8 @@
 | 大厅真实裁判进盘面 | `lobby_net.lobby_start` 拉起 `DirectHost`，两席各取 `SCS1:` 邀请进盘面 | `test_net_lobby_match.gd` 13 PASS |
 | 裁判租约巡检 | `LobbyService.refresh_leases()` 按 `matchPid` 检查裁判；退出即回等待室，保留席位和准备状态，两席先置离线，回到等待室后重新 `lobby_online(true)`；`LobbyNet` 每 2 秒巡检 | `test_net_lobby_service.gd` 79 PASS、`test_net_server_ui.gd` 25 PASS |
 | 大厅重启旧局兜底 | `import_state()` 对没有 `matchPid` 的 `playing` 房回等待室并给 `matchError`；大厅重启后所有旧 WSS 连接的在线标记清空，重新进房/准备时恢复 | 同上 |
-| 罗斯托夫 2.2 全四回合 | 逐半回合结束、自动完成增援窗，推进到 `lastTurn` 终局并恢复终局存档 | `test_net_full_scenario.gd` 111 PASS |
+| 罗斯托夫 2.2 全四回合 | 逐半回合结束、自动完成增援窗，推进到 `lastTurn` 终局并恢复终局存档 | `test_net_full_scenario.gd` 113 PASS |
+| 阶段边界检查点 | `end_phase` / `setup_confirm` 提交成功后原子写 `checkpoint.json`；崩溃恢复按最近检查点 + 后续日志，不再从开局重放整局 | `test_net_full_scenario.gd` 113 PASS |
 | 罗斯托夫 2.2 带实战全剧本 | 第 1 回合苏军真实移动、`28.11` 战斗掷骰、守方战损/逐格撤退、攻方推进、一次轴心炮击，再走完全四回合并恢复终局存档 | `test_net_full_ops.gd` 120 PASS |
 | 联机初设落位与确认 | AFB 5.0 真实 `pendingSetup`：轴心席位把 `C042` 放到相邻候选格、确认初设，验证越席拒绝、确认后不能落位和存档恢复 | `test_net_setup.gd` 18 PASS |
 | 多房隔离 | 同一大厅进程两间房同时准备/开局，房号、端口、matchId、席位邀请逐房隔离 | `test_net_lobby_multi.gd` 14 PASS |
@@ -77,7 +78,7 @@ godot --headless --path E:\Project_SCS\SCS --script res://server/lobby_main.gd -
 | 客机收不到入席拒绝 | `GuestSeat.poll()` 读取 `ClientSession.last_error`，界面进入 `error` | `test_net_direct_facade.gd` 19 PASS，新增过期邀请用例 |
 | 大厅账本明文席位凭证 | `export_state()` 只导出 `token/resumeToken/inviteToken` 的 sha256 摘要；导入后原凭证仍可验 | `test_net_lobby_service.gd` 79 PASS；索引文件不再含原凭证 |
 | 私房邀请入席后仍可复用 | 私房成功入席即清空 `inviteToken`，房主可重新签发 | 服务测试覆盖“重启后房主可重发私房邀请” |
-| 增援待选答复后仍列旧组 | `DecisionFlow._apply_reinforcement()` 在 `resolve_reinforcement()` 后重算 `reinforcement_choices`，已入场/移区/放弃的组不再重复出现，全部答完才收尾 | `test_net_full_scenario.gd` 111 PASS |
+| 增援待选答复后仍列旧组 | `DecisionFlow._apply_reinforcement()` 在 `resolve_reinforcement()` 后重算 `reinforcement_choices`，已入场/移区/放弃的组不再重复出现，全部答完才收尾 | `test_net_full_scenario.gd` 113 PASS |
 | 同一轮拒绝被后续 committed 清空 | `ClientSession._apply_committed()` 不再清 `last_error`；只有 `T_WELCOME` 清旧错误，异步拒绝保留到 UI 提示 | `test_net_error_feedback.gd` 4 PASS |
 | 空袭绕开裁判 | 新增 `air_strike`/`air_split` 命令；`_do_air_strike()` 点名+结算，`_do_air_split()` 落 1.9b 拆分；`_do_barrage()` 识别 `air_strike` 标并把空袭并入同格炮击；盘面空袭点名/续算/拆分改走 `_net_submit`，不再本机直接掷骰 | `test_net_air_strike.gd` 34 PASS |
 | 租约/大厅重启回退后仍显示客席在线 | `_reset_to_waiting(..., clear_online=true)` 把两席置离线；`LobbyNet` 按连接绑定席位并在断线时置离线；等待室收到离线状态后自动 `lobby_online(true)` | `test_net_lobby_service.gd` 79 PASS、`test_net_lobby.gd` 45 PASS、`test_net_server_ui.gd` 25 PASS |
@@ -101,7 +102,7 @@ test_net_lobby_match     13 PASS（大厅回调真实裁判、双端进盘面）
 test_net_board           19 PASS（盘面命令、战斗待选与答复）
 test_net_board_move       9 PASS（盘面移动与客机镜像）
 test_net_air_strike      34 PASS（空袭命令、点名/续算、回执去重与越席拒绝）
-test_net_full_scenario  111 PASS（罗斯托夫 2.2 全四回合、增援窗、终局存档）
+test_net_full_scenario  113 PASS（罗斯托夫 2.2 全四回合、增援窗、阶段检查点、终局存档）
 test_net_full_ops       120 PASS（罗斯托夫 2.2 真实移动、战斗、炮击、撤退、推进与终局存档）
 test_net_setup           18 PASS（AFB 5.0 初设落位/确认、越席拒绝、确认后封口与存档恢复）
 test_net_lobby_multi     14 PASS（同厅两房开局与邀请隔离）
@@ -125,7 +126,7 @@ test_home_menu           88 PASS（本地大厅与单人流程未回归）
 3. **M3 多服务器档案与延迟显示**：已加请求往返时间显示（`lobby_client.last_rtt_ms`，连接后每 3 秒 `lobby_ping`，状态栏显示良好/一般/较差）与最多 8 组服务器档案（成功 hello 后自动保存，选择档案回填 host/port/cert）；等待室房主换边已做，房主改剧本仍未做。
 4. **大厅重启后的旧局邀请**：`matchInvites` 不落盘（避免明文凭证），大厅进程重启后旧局无法自动给各席重发邀请；需要裁判侧租约/重发接口或加密托管。
 5. **裁判进程租约/崩溃恢复**：基础巡检已做（`matchPid` 失效即回等待室并保留席位），尚未做自动重启裁判、跨大厅重启接管旧进程和存档索引租约。
-6. **弱网与并发**：同厅两房同时开局的隔离已由 `test_net_lobby_multi.gd` 覆盖；150ms 往返、短断线、重复提交尚未压测；单局阶段检查点仍只在开局写 seq0。
+6. **弱网与并发**：同厅两房同时开局的隔离已由 `test_net_lobby_multi.gd` 覆盖；150ms 往返、短断线、重复提交尚未压测；单局阶段边界已写完整检查点（`end_phase`/`setup_confirm`），恢复时按最近检查点 + 后续日志。
 
 ## 提交边界
 

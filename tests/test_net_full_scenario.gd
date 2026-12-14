@@ -80,6 +80,9 @@ func _run() -> void:
 
 	var loaded: Dictionary = store.load_latest()
 	check("长局存档可读", int(loaded.get("seq", -1)), int(s.seq))
+	var cp: Dictionary = store._read_checkpoint()
+	check("阶段检查点已推进", int(cp.get("seq", -1)), int(s.seq))
+	check("检查点带完整快照", not (cp.get("snapshot", {}) as Dictionary).is_empty(), true)
 	var again: Dictionary = SessionScript.resume(store, mid)
 	check("终局存档可恢复", bool(again.get("ok", false)), true)
 	var s2 = again.get("session")
