@@ -190,6 +190,42 @@ func _run() -> void:
 	var g_grew := s1.ammo_points("AMMO-GER") - 25
 	check("5.1 德军每回合 +3..8", g_grew >= 3 and g_grew <= 8, true)
 
+	# ---- 5.1「The ammo arrives safely, even if the artillery unit itself is
+	# destroyed on landing」：落点直接消灭（Enclosed / 散落出图）也照给 4 点 ----
+	var enc := ""
+	for hx in s1.hexes:
+		if s1.is_enclosed_hex(str(hx)):
+			enc = str(hx)
+			break
+	check("5.1 地图上存在 Enclosed 格", enc != "", true)
+	if enc != "":
+		var before: int = s1.ammo_points("AMMO-1ABN")
+		var r: Dictionary = s1.profile.resolve_air_drop(s1, "INS-0608", enc, 1, 1, 1)
+		check("落 Enclosed 格：单位消灭", bool(r.get("destroyed", false)), true)
+		check("落 Enclosed 格：弹药照给 4", s1.ammo_points("AMMO-1ABN") - before, 4)
+
+	# 散落出图（5.1 没有 edge recovery 例外）同样照给。
+	var s1b = _load("5.1")
+	var dir_rolls := {"N": 1, "NE": 2, "SE": 3, "S": 4, "SW": 5, "NW": 6}
+	var edge := ""
+	var edge_die := 0
+	for hx in s1b.hexes:
+		for d in dir_rolls:
+			var nk := HexGrid.neighbor_key(str(hx), str(d))
+			if nk == "" or not s1b.hexes.has(nk):
+				edge = str(hx)
+				edge_die = int(dir_rolls[d])
+				break
+		if edge != "":
+			break
+	check("5.1 地图上存在出图边格", edge != "", true)
+	if edge != "":
+		var before2: int = s1b.ammo_points("AMMO-82")
+		var r2: Dictionary = s1b.profile.resolve_air_drop(s1b, "INS-0369", edge, edge_die, 2, 1)
+		check("散落出图：判出图", bool(r2.get("off_map", false)), true)
+		check("散落出图：单位消灭", bool(r2.get("destroyed", false)), true)
+		check("散落出图：弹药照给 4", s1b.ammo_points("AMMO-82") - before2, 4)
+
 	print("")
 	print("AMMO STOCKS  ", "PASS" if fails == 0 else "FAIL", "  fails=", fails)
 	quit(1 if fails > 0 else 0)

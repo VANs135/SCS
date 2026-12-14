@@ -1958,6 +1958,9 @@ func resolve_air_drop(state, uid: String, dz_hex: String, dir_roll: int,
 			state.log_event("空降 %s：散落出图，放回边缘格 %s" % [
 				state.unit_name(uid), landing])
 		else:
+			# 5.1/5.2/5.3：「The ammo arrives safely, even if the artillery unit
+			# itself is destroyed on landing」——散落出图也算落地，弹药照给。
+			_ammo_with_landed_unit(state, uid)
 			if state.unit_state.has(uid):
 				state.eliminate_unit(uid)
 			state.log_event("空降 %s：散落出图，损失" % state.unit_name(uid))
@@ -1965,6 +1968,8 @@ func resolve_air_drop(state, uid: String, dz_hex: String, dir_roll: int,
 				"direction": direction, "steps": steps}
 	# 1.13：Enclosed 格（海线全围且没有桥）里的空投单位一律消灭。
 	if state.has_method("is_enclosed_hex") and state.is_enclosed_hex(landing):
+		# 同 5.1「ammo arrives safely」：落点消灭不影响随炮那份弹药。
+		_ammo_with_landed_unit(state, uid)
 		if state.unit_state.has(uid):
 			state.unit_state[uid]["hex"] = landing
 		else:
