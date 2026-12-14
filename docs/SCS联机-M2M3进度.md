@@ -81,6 +81,7 @@ godot --headless --path E:\Project_SCS\SCS --script res://server/lobby_main.gd -
 | 保存后、回执发送前崩溃恢复 | `MatchSession._persist()` 先把新状态、待选和回执追加到 `log.jsonl`，成功后才返回 `committed`；恢复走旧 `checkpoint.json` + 日志，`_restore` 连同 `receipts` 一起恢复；同一 `commandId` 重发命中回执返回 `duplicate`，不重复结算；恢复后还能继续追加 | `test_net_crash_before_reply.gd` 18 PASS |
 | 写盘失败不确认未保存操作 | `_persist()` 失败时 `_restore(before)` 回滚状态/序号/回执并返回 `STORE_FAILED`；存储恢复后同一命令可重提；阶段检查点写失败不回滚已提交日志，命令仍可恢复 | `test_net_store_failure.gd` 17 PASS |
 | 旧局包版本不符拒绝恢复 | `MatchSession.resume()` 用存档里的 `content` 与当前 `Manifest.build()` 比较，差异返回 `PACK_MISMATCH`；不静默换新包，也不改写原档 | `test_net_pack_mismatch.gd` 9 PASS |
+| 裁判与大厅同时中断后重试 | `GuestSeat` 的 `_begin_reconnect` 不把大厅不可达判死；`_poll_reconnect` 每 2.5 秒重开大厅 WSS、重新请求本席邀请；大厅同端口同证书恢复并挂载重启裁判后自动恢复 | `test_net_lobby_reconnect_retry.gd` 17 PASS |
 
 ## 审查修正（本轮已落地）
 
@@ -134,6 +135,7 @@ test_net_weak_network    21 PASS（75ms 单程/约 150ms 往返、重复提交�
 test_net_crash_before_reply 18 PASS（旧检查点+日志恢复已提交状态，重发原命令命中回执不重复结算）
 test_net_store_failure  17 PASS（写盘失败回滚状态/序号/回执，存储恢复后可重提；检查点失败不丢已提交日志）
 test_net_pack_mismatch    9 PASS（旧局清单与当前包不符时 PACK_MISMATCH，保留原档）
+test_net_lobby_reconnect_retry 17 PASS（裁判与大厅同时中断后保持重试，恢复后原席/原序号）
 test_home_menu           88 PASS（本地大厅与单人流程未回归）
 ```
 
