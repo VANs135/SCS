@@ -159,11 +159,21 @@ func _run() -> void:
 	check("战斗收束", s.combat.is_empty(), true)
 	check("战斗后无残留待选", s.decision.is_empty(), true)
 
-	# ---- 继续走完全四回合 ---------------------------------------------------
+	# ---- 轴心回合的真实炮击：找一个当前可打的炮，完成一次宣告+结算 ------
 	guard = 0
 	var reinforcements := 0
+	var barrage_done := false
 	while guard < 100 and not bool(s.state.game_over):
 		if not s.decision.is_empty():
+			if str(s.decision.get("kind", "")) == "step_loss":
+				var su: Array = s.decision.get("options", {}).get("units", [])
+				if not su.is_empty():
+					var sres: Dictionary = s.submit(Proto.make_answer(
+						str(s.side_seat(str(s.decision.get("owner", "")))),
+						str(s.decision.get("id", "")), s.seq, "step_loss",
+						{"unit": str((su[0] as Dictionary).get("uid", ""))}))
+					check("炮击减损选择被接受", bool(sres.get("ok", false)), true)
+					continue
 			check("后续待选仍是增援", str(s.decision.get("kind", "")), "reinforcement")
 			var groups: Array = (s.decision.get("options", {}) as Dictionary).get("groups", [])
 			check("增援有可答组", not groups.is_empty(), true)
@@ -177,6 +187,29 @@ func _run() -> void:
 			if not bool(ans.get("ok", false)):
 				break
 			reinforcements += 1
+			continue
+		if not barrage_done and str(s.state.active_side) == "axis" \
+				and int(s.state.phase) in [GameState.Phase.PRE_BARRAGE, GameState.Phase.BARRAGE]:
+			var gun := ""
+			var btarget := ""
+			for uid in s.state.unit_state:
+				var raw := str(uid)
+				if not s.state.is_alive(raw) or str(s.state.unit_side(raw)) != "axis":
+					continue
+				var bt: Array = s.state.barrage_targets(raw)
+				if not bt.is_empty():
+					gun = raw
+					btarget = str(bt[0])
+					break
+			if gun != "" and btarget != "":
+				var br: Dictionary = s.submit(Proto.make_command("b",
+					Proto.new_command_id(), s.seq, "barrage",
+					{"target": btarget, "units": [gun]}))
+				check("轴心炮击被接受", bool(br.get("ok", false)), true)
+				barrage_done = bool(br.get("ok", false))
+			else:
+				print("SKIP  当前炮击阶段没有可用炮")
+				barrage_done = true
 			continue
 		var seat := str(s.side_seat(str(s.state.active_side)))
 		var r: Dictionary = s.submit(Proto.make_command(seat, Proto.new_command_id(),
