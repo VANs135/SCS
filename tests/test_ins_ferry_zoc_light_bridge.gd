@@ -57,6 +57,16 @@ func _run() -> void:
 		check("adjacent ferry is enterable for ZOC", s.can_enter_for_zoc("", adj[0], adj[1]), true)
 		check("XXX trace still refuses adjacent ferry",
 			s.profile._xxx_supply_edge_blocked(s, adj[0], adj[1]), true)
+	var walker := ""
+	for uid in s.unit_state:
+		if s.is_alive(uid) and float(s.printed_movement(uid)) > 0.0:
+			walker = str(uid)
+			break
+	if adj.size() == 2 and walker != "":
+		s.unit_state[walker]["hex"] = adj[0]
+		check("advance cannot cross a ferry", s._advance_ok(walker, adj[0], adj[1]), false)
+		var retreats: Array = s.retreat_next_hexes(walker, adj[0])
+		check("retreat cannot cross a ferry", retreats.has(adj[1]), false)
 	if far.size() == 2:
 		check("two-hex ferry has a supply link",
 			(s.profile.supply_links(s, far[0]) as Array).has(far[1]), true)
