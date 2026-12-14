@@ -402,6 +402,16 @@ func _run() -> void:
 			var s3 := _last_submit(afb_fake)
 			check("空袭发出命令", s3.get("kind", ""), "air_strike")
 			check("空袭携带目标", s3.get("payload", {}).get("target", ""), at)
+			# 窗口隔离：换成对手席位后，同一入口既不能开窗，也不能提交。
+			afb.local_side = "soviet"
+			afb._open_air_pick("axis", at)
+			check("对手不能打开空袭点名窗", afb.air_pick_window.visible, false)
+			var before_iso: int = afb_fake.submits.size()
+			afb._air_pick_hex = at
+			afb._air_pick_side = "axis"
+			afb._declare_air_pick(1, false)
+			check("对手不能提交空袭点名", afb_fake.submits.size(), before_iso)
+			afb.local_side = "axis"
 
 	print("NET UI CLICKS  ", "PASS" if fails == 0 else "FAIL", "  fails=", fails)
 	quit(0 if fails == 0 else 1)

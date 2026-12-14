@@ -1455,6 +1455,8 @@ func _refresh_air_split_window() -> void:
 
 func _pick_air_split(count: int) -> void:
 	var side := str(state.active_side)
+	if not _side_can_see(side):
+		return
 	if _is_net():
 		# 拆分窗口留给裁判回包关闭：接受后 air_split_of>0 或 air_split_set=true。
 		_net_submit("air_split", {"count": count})
@@ -1477,6 +1479,8 @@ func _close_air_pick() -> void:
 
 func _open_air_pick(side: String, hx: String) -> void:
 	if air_pick_window == null or state == null:
+		return
+	if not _side_can_see(side):
 		return
 	_air_pick_hex = hx
 	_air_pick_side = side
@@ -1516,6 +1520,8 @@ func _declare_air_pick(count: int, as_breakdown: bool) -> void:
 	var side := _air_pick_side
 	_close_air_pick()
 	if hx == "" or side == "":
+		return
+	if not _side_can_see(side):
 		return
 	if _is_net():
 		# 联机时点名与首枚结算都由裁判落盘；本机不先改 barrage 状态。
