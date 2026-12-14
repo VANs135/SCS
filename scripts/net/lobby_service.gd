@@ -637,7 +637,11 @@ static func acquire_index_lease(index_path: String, owner_pid: int = 0) -> Dicti
 	var old := read_index_lease(index_path)
 	var old_pid := int(old.get("pid", 0))
 	var old_updated := int(old.get("updatedAt", old.get("startedAt", 0)))
-	if old_pid > 0 and old_pid != owner_pid and now - old_updated < INDEX_LEASE_TTL_SEC:
+	# 心跳新鲜但持有进程已经不在了（例如大厅被直接 kill 后立即重启），
+	# 不能因为旧心跳还在 TTL 内就拒绝接管；否则重启要白等最多 20 秒。
+	var holder_alive := old_pid > 0 and OS.is_process_running(old_pid)
+	if old_pid > 0 and old_pid != owner_pid and holder_alive \
+			and now - old_updated < INDEX_LEASE_TTL_SEC:
 		return {"ok": false, "code": "ALREADY_RUNNING",
 			"error": "另一个大厅实例仍在运行",
 			"holderPid": old_pid,
