@@ -122,6 +122,40 @@ func _run() -> void:
 				float(s.unit_state[two[0]].get("mp_spent", 0.0)),
 				float(s.effective_ma(two[0])))
 
+	# 1.14 原文："Units cannot use a Ferry to cross if they will be overstacked on the far side."
+		# 所以渡口落点是唯一一处要在移动入口就查堆叠的地方，其余格照 1.5 留到阶段末。
+		var limit: int = s._stack_limit_at(ferry_to, "allied")
+		var fill: Array = []
+		var rover := ""
+		for other in s.unit_state:
+			if not s.is_alive(other) or s.unit_side(other) != "allied":
+				continue
+			if rover == "" and float(s.printed_movement(other)) > 0:
+				rover = str(other)
+				continue
+			if fill.size() < limit:
+				fill.append(str(other))
+		if limit >= 2 and rover != "" and fill.size() == limit:
+			for u in fill:
+				s.unit_state[u]["hex"] = ferry_to
+			s.unit_state[rover]["hex"] = ferry_from
+			s.unit_state[rover]["mp_spent"] = 0.0
+			s.unit_state[rover]["moved"] = false
+			s.phase = GameState.Phase.MOVEMENT
+			s.ferry_crossings["allied"] = 0
+			check("ferry refused when the far bank would overstack",
+				s.move_stack([rover], ferry_to), false)
+			check("a refused ferry leaves the far bank as it was",
+				s.stack_count(ferry_to, "allied"), limit)
+			check("a refused ferry burns no slot", int(s.ferry_crossings.get("allied", 0)), 0)
+			# 让出一格后同一枚就能过，并占掉一个额度。
+			s.unit_state[fill[0]]["hex"] = ferry_from
+			check("ferry allowed once the far bank has room",
+				s.move_stack([rover], ferry_to), true)
+			check("the crossing is counted once", int(s.ferry_crossings.get("allied", 0)), 1)
+			check("landing hex is exactly at the limit", s.stack_count(ferry_to, "allied"), limit)
+			check("no overstack to resolve after a legal ferry", s.overstack_owner_picks("allied", "phase").has(ferry_to), false)
+
 	print("FAILS=", fails)
 	quit(1 if fails > 0 else 0)
 
