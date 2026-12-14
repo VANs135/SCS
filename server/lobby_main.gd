@@ -8,6 +8,7 @@ extends SceneTree
 const LobbyNetScript = preload("res://scripts/net/lobby_net.gd")
 const ServiceScript = preload("res://scripts/net/lobby_service.gd")
 const Launcher = preload("res://scripts/net/match_launcher.gd")
+const MatchLeaseScript = preload("res://scripts/net/match_lease.gd")
 
 var net = null
 var svc = null
@@ -29,8 +30,11 @@ func _launch_match(start: Dictionary) -> Dictionary:
 		return {"ok": false, "error": "没有可用的裁判端口"}
 	var cfg_path := match_dir.path_join("match_config.json")
 	var invite_path := match_dir.path_join("invite.json")
+	var lease_path := match_dir.path_join("match_lease.json")
+	var lease_token := MatchLeaseScript.new_token()
 	var match_cfg: Dictionary = Launcher.config_for(start, port,
-		Launcher.save_dir(base), invite_path, str(cfg.get("inviteHost", "127.0.0.1")))
+		Launcher.save_dir(base), invite_path, str(cfg.get("inviteHost", "127.0.0.1")),
+		{"leasePath": lease_path, "leaseToken": lease_token})
 	if not Launcher.write_config(cfg_path, match_cfg):
 		return {"ok": false, "error": "裁判配置无法写入"}
 	var engine := str(cfg.get("enginePath", ""))
@@ -59,6 +63,7 @@ func _launch_match(start: Dictionary) -> Dictionary:
 			OS.kill(pid)
 		return {"ok": false, "error": "裁判邀请未生成或缺少席位"}
 	return {"port": port, "configPath": cfg_path, "invitePath": invite_path,
+		"leasePath": lease_path, "leaseToken": lease_token,
 		"pid": pid, "saveDir": Launcher.save_dir(base), "invites": invites}
 
 

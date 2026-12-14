@@ -13,6 +13,7 @@ extends RefCounted
 ## 时间只用于房间过期与在线标记，不推进回合。
 
 const Proto = preload("res://scripts/net/protocol.gd")
+const MatchLeaseScript = preload("res://scripts/net/match_lease.gd")
 
 const ST_WAITING := "waiting"
 const ST_PLAYING := "playing"
@@ -65,6 +66,9 @@ func create_room(player: String, work_id: String, scenario_id: String,
 		"matchInvites": {},
 		"matchInvitePath": "",
 		"matchPid": 0,
+		"matchConfigPath": "",
+		"matchLeasePath": "",
+		"matchLeaseToken": "",
 		"matchStartedAt": 0,
 		"matchError": "",
 		"createdAt": _now(),
@@ -277,6 +281,14 @@ func refresh_leases() -> Dictionary:
 		var room: Dictionary = rooms[room_id]
 		if str(room.state) != ST_PLAYING:
 			continue
+		if _match_lease_configured(room):
+			if MatchLeaseScript.valid(str(room.get("matchLeasePath", "")),
+					str(room.get("matchId", "")),
+					str(room.get("matchLeaseToken", ""))):
+				continue
+			_reset_to_waiting(room, "裁判租约已失效，请重新开局", true)
+			changed.append(_public_room(room))
+			continue
 		var pid := int(room.get("matchPid", 0))
 		if pid <= 0:
 			continue
@@ -285,6 +297,11 @@ func refresh_leases() -> Dictionary:
 		_reset_to_waiting(room, "裁判进程已退出，请重新开局", true)
 		changed.append(_public_room(room))
 	return {"ok": true, "changed": changed}
+
+
+func _match_lease_configured(room: Dictionary) -> bool:
+	return str(room.get("matchLeasePath", "")) != "" \
+		and str(room.get("matchLeaseToken", "")) != ""
 
 
 func _pid_alive(pid: int) -> bool:
@@ -300,6 +317,9 @@ func _reset_to_waiting(room: Dictionary, reason: String, clear_online: bool = fa
 	room.matchInvites = {}
 	room.matchInvitePath = ""
 	room.matchPid = 0
+	room.matchConfigPath = ""
+	room.matchLeasePath = ""
+	room.matchLeaseToken = ""
 	room.matchStartedAt = 0
 	room.matchError = reason
 	# 裁判退出/大厅重启后，旧连接不一定还活着；先置离线，由客户端回到
@@ -325,7 +345,9 @@ func _set_seats_online(room: Dictionary, online: bool) -> void:
 ## 同时记录裁判写出的邀请文件路径：账本不存邀请原文，但大厅重启后可从这里
 ## 重新读取裁判刷新过的最新邀请，不必把明文凭证写进大厅索引。
 func attach_match(seat_token: String, match_id: String, invites: Dictionary,
-		port: int = 0, pid: int = 0, invite_path: String = "") -> Dictionary:
+		port: int = 0, pid: int = 0, invite_path: String = "",
+		config_path: String = "", lease_path: String = "",
+		lease_token: String = "") -> Dictionary:
 	var found := _find_by_token(seat_token)
 	if found.is_empty():
 		return _fail("NOT_JOINED", "席位凭证无效")
@@ -345,6 +367,11 @@ func attach_match(seat_token: String, match_id: String, invites: Dictionary,
 	room["matchPort"] = int(port)
 	if invite_path != "":
 		room["matchInvitePath"] = invite_path
+	if config_path != "":
+		room["matchConfigPath"] = config_path
+	if lease_path != "" and lease_token != "":
+		room["matchLeasePath"] = lease_path
+		room["matchLeaseToken"] = lease_token
 	room["matchPid"] = int(pid)
 	room["matchStartedAt"] = _now()
 	room["matchError"] = ""
@@ -497,12 +524,19 @@ func import_state(data: Dictionary) -> bool:
 		_set_seats_online(room, false)
 		if str(room.get("state", "")) != ST_PLAYING:
 			continue
-		if int(room.get("matchPid", 0)) <= 0:
-			_reset_to_waiting(room, "大厅重启：没有裁判租约，请重新开局", true)
-			continue
-		if not _pid_alive(int(room.get("matchPid", 0))):
-			_reset_to_waiting(room, "大厅重启：裁判进程已退出，请重新开局", true)
-			continue
+		if _match_lease_configured(room):
+			if not MatchLeaseScript.valid(str(room.get("matchLeasePath", "")),
+					str(room.get("matchId", "")),
+					str(room.get("matchLeaseToken", ""))):
+				_reset_to_waiting(room, "大厅重启：裁判租约已失效，请重新开局", true)
+				continue
+		else:
+			if int(room.get("matchPid", 0)) <= 0:
+				_reset_to_waiting(room, "大厅重启：没有裁判租约，请重新开局", true)
+				continue
+			if not _pid_alive(int(room.get("matchPid", 0))):
+				_reset_to_waiting(room, "大厅重启：裁判进程已退出，请重新开局", true)
+				continue
 		var invite_path := str(room.get("matchInvitePath", ""))
 		if invite_path == "" or not FileAccess.file_exists(invite_path):
 			_reset_to_waiting(room, "大厅重启：找不到裁判邀请文件，请重新开局", true)

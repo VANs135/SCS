@@ -217,13 +217,18 @@ func _dispatch(type: String, req: Dictionary, c: Dictionary = {}) -> Dictionary:
 					"裁判没有生成本局邀请")
 			var attached: Dictionary = service.attach_match(str(req.get("token", "")),
 				str(started.get("matchId", "")), invites, int(extra.get("port", 0)),
-				int(extra.get("pid", 0)), str(extra.get("invitePath", "")))
+				int(extra.get("pid", 0)), str(extra.get("invitePath", "")),
+				str(extra.get("configPath", "")), str(extra.get("leasePath", "")),
+				str(extra.get("leaseToken", "")))
 			if not bool(attached.get("ok", false)):
 				var attach_error := str(attached.get("error", ""))
 				if attach_error == "":
 					attach_error = str(attached.get("code", "邀请挂载失败"))
 				return _start_failed(str(req.get("token", "")), started, attach_error)
 			started.merge(extra, true)
+			# 裁判租约 token 只用于大厅核对裁判进程，不能回给客户端。
+			started.erase("leaseToken")
+			started.erase("leasePath")
 			return started
 		"lobby_leave":
 			var left: Dictionary = service.leave_room(str(req.get("token", "")))

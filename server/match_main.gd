@@ -13,7 +13,9 @@ extends SceneTree
 ##   "seats": {"a": "soviet", "b": "axis"},
 ##   "inviteHost": "127.0.0.1", "saveDir": "user://net_matches",
 ##   "invitePath": "user://direct_invites.json",
-##   "inviteRefreshSec": 300
+##   "inviteRefreshSec": 300,
+##   "leasePath": "user://net_matches/m_1/match_lease.json",
+##   "leaseToken": "<大厅生成的随机 token>", "leaseRefreshSec": 5
 ## }
 ##
 ## 进程只做三件事：装配作品、把 MatchSession 挂到 DirectHost、持续轮询。
@@ -24,6 +26,7 @@ const SessionScript = preload("res://scripts/net/match_session.gd")
 const StoreScript = preload("res://scripts/net/match_store.gd")
 const HostScript = preload("res://scripts/net/direct_host.gd")
 const Proto = preload("res://scripts/net/protocol.gd")
+const LeaseScript = preload("res://scripts/net/match_lease.gd")
 
 var host = null
 var session = null
@@ -33,6 +36,10 @@ var invite_host := "127.0.0.1"
 var invite_ttl := 1800
 var invite_refresh_ms := 300000
 var _next_invite_refresh := 0
+var lease_path := ""
+var lease_token := ""
+var lease_refresh_ms := 5000
+var _next_lease_ms := 0
 var stopped := false
 
 
@@ -63,6 +70,13 @@ func _run() -> void:
 		_fail("配置不是 JSON 对象")
 		return
 	config = parsed
+	lease_path = str(config.get("leasePath", ""))
+	lease_token = str(config.get("leaseToken", ""))
+	if (lease_path == "") != (lease_token == ""):
+		_fail("裁判租约配置不完整")
+		return
+	lease_refresh_ms = maxi(1000,
+		int(config.get("leaseRefreshSec", 5)) * 1000)
 	var work := str(config.get("workId", ""))
 	var scenario := str(config.get("scenarioId", ""))
 	if work == "":
@@ -119,6 +133,10 @@ func _run() -> void:
 	if not bool(hs.get("ok", false)):
 		_fail(str(hs.get("error", "房主监听失败")))
 		return
+	if lease_path != "":
+		if not LeaseScript.write(lease_path, mid, OS.get_process_id(), lease_token):
+			_fail("裁判租约无法写入：%s" % lease_path)
+			return
 	invite_host = str(config.get("inviteHost", "127.0.0.1"))
 	invite_ttl = maxi(60, int(config.get("inviteTtl", 1800)))
 	invite_refresh_ms = maxi(1, int(config.get("inviteRefreshSec", 300))) * 1000
@@ -127,8 +145,8 @@ func _run() -> void:
 		_fail("邀请文件无法写入：%s" % invite_path)
 		return
 	print("[match] ready ", JSON.stringify({"matchId": mid, "port": int(host.port),
-		"seq": int(session.seq), "invitePath": invite_path, "workId": work,
-		"scenarioId": scenario}))
+		"seq": int(session.seq), "invitePath": invite_path, "leasePath": lease_path,
+		"workId": work, "scenarioId": scenario}))
 	await _serve()
 
 
@@ -160,9 +178,16 @@ func _write_invites() -> bool:
 
 func _serve() -> void:
 	_next_invite_refresh = Time.get_ticks_msec() + invite_refresh_ms
+	_next_lease_ms = Time.get_ticks_msec() + lease_refresh_ms
 	while not stopped:
 		host.poll()
 		var now := Time.get_ticks_msec()
+		if lease_path != "" and now >= _next_lease_ms:
+			_next_lease_ms = now + lease_refresh_ms
+			if not LeaseScript.touch(lease_path, session.match_id, lease_token):
+				print("[match] lease refresh failed: ", lease_path)
+				quit(1)
+				return
 		if now >= _next_invite_refresh:
 			_next_invite_refresh = now + invite_refresh_ms
 			if not _write_invites():

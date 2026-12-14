@@ -7,8 +7,9 @@ const StoreScript = preload("res://scripts/net/match_store.gd")
 
 
 static func config_for(start: Dictionary, port: int, save_dir: String,
-		invite_path: String, invite_host: String = "127.0.0.1") -> Dictionary:
-	return {
+		invite_path: String, invite_host: String = "127.0.0.1",
+		extra: Dictionary = {}) -> Dictionary:
+	var cfg := {
 		"workId": str(start.get("workId", "")),
 		"scenarioId": str(start.get("scenarioId", "")),
 		"seed": int(start.get("seed", 0)),
@@ -19,6 +20,8 @@ static func config_for(start: Dictionary, port: int, save_dir: String,
 		"saveDir": save_dir,
 		"invitePath": invite_path,
 	}
+	cfg.merge(extra, true)
+	return cfg
 
 
 static func write_config(path: String, cfg: Dictionary) -> bool:
