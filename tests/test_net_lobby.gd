@@ -83,6 +83,9 @@ func _run() -> void:
 	var hres := _find(got_a, ha)
 	check("hello 返回房间数组", (hres.get("rooms", []) is Array), true)
 	check("hello 往返时间可读", a.last_rtt_ms >= 0, true)
+	var pg: String = a.ping()
+	check("ping 有回包", await _until(func(): return not _find(got_a, pg).is_empty()), true)
+	check("ping 更新往返时间", a.last_rtt_ms >= 0, true)
 
 	var cr: String = a.create_room("甲", "rostov-41", "2.2", "digest-A", "axis", "网厅局", true)
 	check("建房有回包", await _until(func(): return not _find(got_a, cr).is_empty()), true)

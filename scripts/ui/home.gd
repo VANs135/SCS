@@ -69,6 +69,7 @@ var lobby_server_cert := ""
 var lobby_server_cn := "SCS Lobby"
 var lobby_server_status := ""
 var lobby_rtt_ms := -1
+var lobby_ping_ms := 0
 var lobby_servers: Array = []
 var lobby_server_welcomed := false
 var lobby_rooms: Array = []
@@ -1776,6 +1777,7 @@ func _lobby_disconnect() -> void:
 	lobby_pending_action = ""
 	lobby_pending_req = ""
 	lobby_rtt_ms = -1
+	lobby_ping_ms = 0
 	lobby_server_status = "已断开大厅"
 
 
@@ -1786,6 +1788,8 @@ func _lobby_poll() -> void:
 	lobby_rtt_ms = int(lobby_client.last_rtt_ms)
 	for raw in messages:
 		if raw is Dictionary:
+			if str((raw as Dictionary).get("type", "")) == "lobby_pong":
+				continue
 			_lobby_on_result(raw)
 	if lobby_client.last_error != "":
 		lobby_server_status = "大厅：" + lobby_client.last_error
@@ -1804,6 +1808,9 @@ func _lobby_poll() -> void:
 			_start_net_game()
 			return
 	var now := Time.get_ticks_msec()
+	if lobby_server_welcomed and now - lobby_ping_ms > 3000:
+		lobby_ping_ms = now
+		lobby_client.ping()
 	if page == "net_wait" and not lobby_room_data.is_empty():
 		var code := str(lobby_room_data.get("code", ""))
 		if code != "" and now - lobby_room_poll_ms > 1000:

@@ -76,6 +76,10 @@ func hello(work_filter: String = "") -> String:
 	return request("lobby_hello", {"workFilter": work_filter})
 
 
+func ping() -> String:
+	return request("lobby_ping", {})
+
+
 func list_rooms(work_filter: String = "") -> String:
 	return request("lobby_list", {"workFilter": work_filter})
 
