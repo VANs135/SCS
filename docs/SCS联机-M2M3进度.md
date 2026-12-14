@@ -82,6 +82,7 @@ godot --headless --path E:\Project_SCS\SCS --script res://server/lobby_main.gd -
 | 写盘失败不确认未保存操作 | `_persist()` 失败时 `_restore(before)` 回滚状态/序号/回执并返回 `STORE_FAILED`；存储恢复后同一命令可重提；阶段检查点写失败不回滚已提交日志，命令仍可恢复 | `test_net_store_failure.gd` 17 PASS |
 | 旧局包版本不符拒绝恢复 | `MatchSession.resume()` 用存档里的 `content` 与当前 `Manifest.build()` 比较，差异返回 `PACK_MISMATCH`；不静默换新包，也不改写原档 | `test_net_pack_mismatch.gd` 9 PASS |
 | 裁判与大厅同时中断后重试 | `GuestSeat` 的 `_begin_reconnect` 不把大厅不可达判死；`_poll_reconnect` 每 2.5 秒重开大厅 WSS、重新请求本席邀请；大厅同端口同证书恢复并挂载重启裁判后自动恢复 | `test_net_lobby_reconnect_retry.gd` 17 PASS |
+| 大厅进程重启后活动局恢复 | 大厅索引每 2 秒落盘；`acquire_index_lease` 在旧心跳仍新鲜但持有 pid 已死时允许立即接管；`import_state` 保留 `playing`，`match_for_seat` 从裁判邀请文件重新挂回本席邀请 | `test_net_lobby_restart_active.gd` 22 PASS；真实进程探针 32 PASS，重启裁判后 20.77 秒恢复 |
 
 ## 审查修正（本轮已落地）
 
@@ -96,6 +97,7 @@ godot --headless --path E:\Project_SCS\SCS --script res://server/lobby_main.gd -
 | 大厅账本明文席位凭证 | `export_state()` 只导出 `token/resumeToken/inviteToken` 的 sha256 摘要；导入后原凭证仍可验 | `test_net_lobby_service.gd` 99 PASS；索引文件不再含原凭证 |
 | 私房邀请入席后仍可复用 | 私房成功入席即清空 `inviteToken`，房主可重新签发 | 服务测试覆盖“重启后房主可重发私房邀请” |
 | 增援待选答复后仍列旧组 | `DecisionFlow._apply_reinforcement()` 在 `resolve_reinforcement()` 后重算 `reinforcement_choices`，已入场/移区/放弃的组不再重复出现，全部答完才收尾 | `test_net_full_scenario.gd` 113 PASS |
+| 裁判冷启动超过 3 秒被误判失败 | `lobby_main._launch_match()`/`_restart_match()` 等邀请文件从 3 秒延长到 15 秒；只在超时后才判失败并杀进程 | 真实大厅进程探针首次开局成功；长等待不影响正常开局 |
 | 同一轮拒绝被后续 committed 清空 | `ClientSession._apply_committed()` 不再清 `last_error`；只有 `T_WELCOME` 清旧错误，异步拒绝保留到 UI 提示 | `test_net_error_feedback.gd` 4 PASS |
 | 空袭绕开裁判 | 新增 `air_strike`/`air_split` 命令；`_do_air_strike()` 点名+结算，`_do_air_split()` 落 1.9b 拆分；`_do_barrage()` 识别 `air_strike` 标并把空袭并入同格炮击；盘面空袭点名/续算/拆分改走 `_net_submit`，不再本机直接掷骰 | `test_net_air_strike.gd` 34 PASS |
 | 租约/大厅重启回退后仍显示客席在线 | `_reset_to_waiting(..., clear_online=true)` 把两席置离线；`LobbyNet` 按连接绑定席位并在断线时置离线；等待室收到离线状态后自动 `lobby_online(true)` | `test_net_lobby_service.gd` 99 PASS、`test_net_lobby.gd` 45 PASS、`test_net_server_ui.gd` 28 PASS |
@@ -114,7 +116,7 @@ test_net_lobby_service   99 PASS（含开局邀请按席下发、租约巡检、
 test_net_lobby           45 PASS（含重复开局门禁、失败/空邀请回滚、大厅断线置离线、往返时间）
 test_net_error_feedback    4 PASS（拒绝后紧接 committed 仍保留可提示错误）
 test_net_launcher        10 PASS
-test_net_lobby_lock      10 PASS（索引租约、2s 续租、活实例拒绝、心跳过期接管）
+test_net_lobby_lock      13 PASS（索引租约、2s 续租、活实例拒绝、心跳过期接管、持有 pid 已死时立即接管、接管者写回 pid）
 test_net_match_lease     12 PASS（裁判租约写读、token/对局绑定、过期与续租）
 test_net_lobby_match_lease 10 PASS（pid 失效但裁判心跳新鲜仍 playing、重启接管、心跳过期回等待）
 test_net_match_store_lock 10 PASS（存档独占锁、第二裁判拒绝、心跳过期接管、释放清理）
@@ -136,10 +138,11 @@ test_net_crash_before_reply 18 PASS（旧检查点+日志恢复已提交状态�
 test_net_store_failure  17 PASS（写盘失败回滚状态/序号/回执，存储恢复后可重提；检查点失败不丢已提交日志）
 test_net_pack_mismatch    9 PASS（旧局清单与当前包不符时 PACK_MISMATCH，保留原档）
 test_net_lobby_reconnect_retry 17 PASS（裁判与大厅同时中断后保持重试，恢复后原席/原序号）
+test_net_lobby_restart_active 22 PASS（大厅进程重启后活动局仍 playing，旧席位凭证可取回本席邀请；有效租约不回退）
 test_home_menu           88 PASS（本地大厅与单人流程未回归）
 ```
 
-跨进程：大厅探针 8 PASS；索引租约双进程探针 8 PASS（心跳续租、第二实例被拒、心跳过期接管）；真实 `match_main` 探针租约心跳两秒内变化；真实双 `match_main` 同局存档锁探针：第一个 ready、第二个 `STORE_LOCKED`；大厅拉起裁判全链路 16 PASS；裁判进程同局重启两次均 `seq=1`。裁判自动重启：服务层钩子测试 8 PASS，真实 `_restart_match` 拉起 `match_main` 并换发新邀请 5 PASS；真实大厅进程杀掉裁判后自动重启 15 PASS（房间仍 `playing`，新邀请可用）。客户端热重连以真实本地 WSS + 同进程裁判重启验证 21 PASS；真实大厅进程 + 真实 `match_main` 联合探针 20 PASS：大厅租约过期自动重启后，客机在 22.19 秒内自动取新邀请恢复原席，`seq` 不变。联合探针必须用 GUI 引擎可执行文件（`Godot_v4.7.2-stable_win64.exe`）作为 `enginePath`；console 包装器返回父进程 pid，`OS.kill` 只能杀包装器，不能作为裁判崩溃的等效测试。
+跨进程：大厅探针 8 PASS；索引租约双进程探针 8 PASS（心跳续租、第二实例被拒、心跳过期接管）；真实 `match_main` 探针租约心跳两秒内变化；真实双 `match_main` 同局存档锁探针：第一个 ready、第二个 `STORE_LOCKED`；大厅拉起裁判全链路 16 PASS；裁判进程同局重启两次均 `seq=1`。裁判自动重启：服务层钩子测试 8 PASS，真实 `_restart_match` 拉起 `match_main` 并换发新邀请 5 PASS；真实大厅进程杀掉裁判后自动重启 15 PASS（房间仍 `playing`，新邀请可用）。客户端热重连以真实本地 WSS + 同进程裁判重启验证 21 PASS；真实大厅进程 + 真实 `match_main` 联合探针 20 PASS：大厅租约过期自动重启后，客机在 22.19 秒内自动取新邀请恢复原席，`seq` 不变。大厅进程重启：真实大厅被 kill 后立即重启，活动局仍留 `playing`，旧房主凭证可查询；再杀裁判后 20.77 秒恢复原席、原序号，32 PASS。联合探针必须用 GUI 引擎可执行文件（`Godot_v4.7.2-stable_win64.exe`）作为 `enginePath`；console 包装器返回父进程 pid，`OS.kill` 只能杀包装器，不能作为裁判崩溃的等效测试。
 
 ## 玩家界面进度
 
@@ -154,9 +157,9 @@ test_home_menu           88 PASS（本地大厅与单人流程未回归）
 1. **盘面所有待选窗的真实点击回归**：移动、战斗指派、战损待选已由 `test_net_board*` 覆盖；初设落位/确认由 `test_net_setup.gd` 覆盖裁判命令层、`test_net_board_setup.gd` 覆盖 app 落位/确认入口；炮击命令由 `test_net_full_ops.gd` 覆盖；盘面待选窗的真实鼠标点击（初设、炮击、空袭、撤退逐格、撤退折损、推进、超堆叠、爆桥、增援、炮击减损）仍待补。
 2. **罗斯托夫 2.2 带实战的全剧本**：`test_net_full_ops.gd` 已把第 1 回合真实移动、`28.11` 战斗、战损/逐格撤退/推进、一次轴心炮击串进四回合并恢复终局；初设落位由 `test_net_setup.gd` 单独覆盖（AFB 5.0），长局仍需最终 VP 阈值的手工核对。
 3. **M3 等待室配置与延迟显示**：请求往返时间（`lobby_client.last_rtt_ms`，连接后每 3 秒 `lobby_ping`，状态栏显示良好/一般/较差）、最多 8 组服务器档案、房主换边和房主改剧本均已做；改剧本会同步两席内容摘要并清空准备，避免用旧剧本摘要开局。
-4. **裁判进程租约/崩溃恢复**：大厅索引租约、裁判 token 心跳、裁判存档独占锁 `store.lock` 与自动重启均已做；租约/pid 失效时 `lobby_main._restart_match()` 重新挑端口/写新租约拉起同一 `matchId` 的裁判，成功才保留 `playing`。真实大厅进程杀掉裁判后的端到端自动重启已跑通 15 PASS；客户端热重连已补：断线后向大厅取本席新邀请、换新端口、用原 `resumeToken` 恢复原席，`test_net_lobby_reconnect.gd` 21 PASS；真实大厅进程 + 真实 `match_main` 联合 20 PASS，裁判被杀后 22.19 秒恢复。弱网下的恢复时间尚未压测。
+4. **裁判进程租约/崩溃恢复**：大厅索引租约、裁判 token 心跳、裁判存档独占锁 `store.lock` 与自动重启均已做；租约/pid 失效时 `lobby_main._restart_match()` 重新挑端口/写新租约拉起同一 `matchId` 的裁判，成功才保留 `playing`。真实大厅进程杀掉裁判后的端到端自动重启已跑通 15 PASS；客户端热重连已补：断线后向大厅取本席新邀请、换新端口、用原 `resumeToken` 恢复原席，`test_net_lobby_reconnect.gd` 21 PASS；真实大厅进程 + 真实 `match_main` 联合 20 PASS，裁判被杀后 22.19 秒恢复。大厅进程自身被 kill 后立即重启也已验证：活动局仍在索引里，旧房主凭证可查，真实联合 32 PASS；再杀裁判后 20.77 秒恢复。弱网下的恢复时间尚未压测。
 5. **弱网与并发**：75ms 单程/约 150ms 往返、短断线与同一 commandId 重复提交已由 `test_net_weak_network.gd` 21 PASS 覆盖到战斗待选、重连与答复；同厅两房同时开局的隔离已由 `test_net_lobby_multi.gd` 覆盖；更长的多轮弱网、真实公网 TLS 抖动和并发压力仍待压测。
 
 ## 提交边界
 
-本轮客户端热重连只改 `scripts/net/direct_match.gd`、`scripts/net/client_session.gd`、`scripts/ui/home.gd`、`scripts/app.gd`、`tests/test_net_lobby_reconnect.gd` 及本文档，未混入其他 UI 线改动；`_工作文件/` 探针与日志按约定不入库。
+本轮大厅重启改动只涉及 `scripts/net/lobby_service.gd`、`server/lobby_main.gd`、`tests/test_net_lobby_lock.gd`、`tests/test_net_lobby_restart_active.gd` 及本文档，未混入其他 UI 线改动；`_工作文件/` 探针与日志按约定不入库。
