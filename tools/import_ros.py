@@ -138,6 +138,25 @@ def parse_stats(stats: str):
         return None
 
 
+def expand_step_stats(rec: dict) -> None:
+    """把源库的 `step_stats`（"2-4-6"）展开成背面字段。
+
+    罗斯托夫源库用 `step_stats` 记录受损面，游戏内核的 printed_* 读的是
+    back_attack/back_defense/back_movement。展开放在导入层，内核不认作品字段。
+    已有 back_* 时不覆盖。
+    """
+    raw = rec.get("step_stats")
+    if not raw:
+        return
+    parts = [p.strip() for p in str(raw).replace("–", "-").split("-")]
+    if len(parts) < 3:
+        return
+    keys = ("back_attack", "back_defense", "back_movement")
+    for key, part in zip(keys, parts):
+        if rec.get(key) is None and part.isdigit():
+            rec[key] = int(part)
+
+
 def infer_class(name: str, typ: str):
     s = f"{name} {typ}".lower()
     if "rocket" in s or "arty" in s or "artillery" in s:
@@ -229,6 +248,8 @@ def build_units(scenario):
                     "artillery": is_art,
                     "source": "scenario",
                 })
+    for rec in units.values():
+        expand_step_stats(rec)
     return {"units": list(units.values())}
 
 
