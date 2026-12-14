@@ -370,6 +370,17 @@ func _run() -> void:
 		var s2 := _last_submit(fake)
 		check("炮击发出命令", s2.get("kind", ""), "barrage")
 		check("炮击携带目标", s2.get("payload", {}).get("target", ""), target)
+		# 非行动方点同一目标：面板不打开、候选不外泄，也不发命令。
+		app.local_side = "soviet"
+		app.panel.visible = false
+		app.panel.barrage_candidates = []
+		app.panel.barrage_target = ""
+		app._select_barrage_target(target)
+		await process_frame
+		check("对手不能打开炮击面板", app.panel.visible, false)
+		check("对手看不到炮击候选", app.panel.barrage_candidates, [])
+		check("对手炮击目标为空", app.panel.barrage_target, "")
+		app.local_side = "axis"
 
 	# ---- 空袭：AFB 5.0 点名窗点“投入 1 枚” ----
 	if afb.state != null:

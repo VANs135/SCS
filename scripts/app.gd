@@ -5203,6 +5203,12 @@ func _select_hex(hx: String, expand: bool, only_ids: Array = []) -> void:
 
 
 func _select_barrage_target(hx: String) -> void:
+	if state == null:
+		return
+	# 非行动方点敌格不能开炮击面板：炮击候选属于 active_side，本机只显示
+	# 自己可操作的那一侧；裁判也会拒绝，但界面不该先给出可点的假象。
+	if not _side_can_see(str(state.active_side)):
+		return
 	# 1.6e：一格在本阶段结算过一次炮击后就不再接受新的炮击，避免反复点同一格。
 	if state.profile != null and state.profile.barrage_declaration_required() \
 			and state.barrage_spent(hx):
