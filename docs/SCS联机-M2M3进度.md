@@ -44,7 +44,7 @@
 | TLS/WSS 大厅入口 | `scripts/net/lobby_net.gd` | `test_net_lobby.gd` 45 PASS |
 | 大厅客户端请求/响应配对 | `scripts/net/lobby_client.gd` | 同上 |
 | 大厅往返时间显示 | `lobby_client.last_rtt_ms` 记录带 reqId 请求的往返；已连接后每 3 秒发一次 `lobby_ping`，服务器大厅顶部与等待室状态显示“往返 N ms · 良好/一般/较差” | `test_net_lobby.gd` 45 PASS |
-| 裁判配置、端口、进程启动 | `scripts/net/match_launcher.gd` | `test_net_launcher.gd` 10 PASS |
+| 裁判配置、端口、进程启动 | `scripts/net/match_launcher.gd`；`pick_port` 以 `0.0.0.0` 探针避开裁判已占端口 | `test_net_launcher.gd` 13 PASS |
 | 无界面大厅 | `server/lobby_main.gd`，支持 `--config=`、2s 账本落盘、恢复 | 跨进程探针 8 PASS |
 | 大厅索引租约 | `LobbyService.acquire_index_lease()` 在索引路径旁写 pid + 随机 token + 2s 心跳；活着的旧大厅拒绝新实例，心跳过期后新实例接管；`lobby_main` 启动失败会释放、心跳失败即退出 | `test_net_lobby_lock.gd` 10 PASS |
 | 裁判进程租约 | `match_lease.gd` 以 matchId + 随机 token 写裁判心跳；`attach_match` 保存租约路径/token，`refresh_leases` 与重启导入优先看租约而不是 pid；`match_main` 每 5s 续租，失败即退出 | `test_net_match_lease.gd` 12 PASS、`test_net_lobby_match_lease.gd` 10 PASS、真实 `match_main` 探针心跳变化 |
@@ -66,6 +66,7 @@
 | 多房隔离 | 同一大厅进程两间房同时准备/开局，房号、端口、matchId、席位邀请逐房隔离 | `test_net_lobby_multi.gd` 14 PASS |
 | M4 并发压力 | 同一大厅 6 房、12 条真实 WSS 客户端；6 个房主在同一帧提交开局并同时提交重复开局；重复请求只复用同一 `matchId`，starter 每房只调用一次 | `test_net_lobby_stress.gd` 72 PASS（6 房 278ms 完成，matchId/端口/两席邀请互不串） |
 | M4 长多轮弱网 | 75ms 单程下连续 13 次阶段提交推进到第二回合，中途断线换新客机会话；每步确认最大 228ms | `test_net_long_weak.gd` 50 PASS |
+| M4 真实双裁判进程容量 | 真实大厅进程同时拉起两个 `match_main`，两间房各取本席邀请并连到真实裁判；两裁判 pid/端口/对局编号/邀请互异 | 临时探针 35 PASS；冷启动到两客机 ready 2925ms（pid 26448/28028，端口 7960/7961） |
 
 ### 大厅启动
 
@@ -105,6 +106,7 @@ godot --headless --path E:\Project_SCS\SCS --script res://server/lobby_main.gd -
 | 空袭绕开裁判 | 新增 `air_strike`/`air_split` 命令；`_do_air_strike()` 点名+结算，`_do_air_split()` 落 1.9b 拆分；`_do_barrage()` 识别 `air_strike` 标并把空袭并入同格炮击；盘面空袭点名/续算/拆分改走 `_net_submit`，不再本机直接掷骰 | `test_net_air_strike.gd` 34 PASS |
 | 租约/大厅重启回退后仍显示客席在线 | `_reset_to_waiting(..., clear_online=true)` 把两席置离线；`LobbyNet` 按连接绑定席位并在断线时置离线；等待室收到离线状态后自动 `lobby_online(true)` | `test_net_lobby_service.gd` 99 PASS、`test_net_lobby.gd` 45 PASS、`test_net_server_ui.gd` 28 PASS |
 | 裁判自动重启后客户端仍需手动重进 | `GuestSeat` 断线后向大厅取本席新邀请并自动换端口/换邀请；`ClientSession.rebind()` 清旧序号，`app.gd` 重连期间清视图缓存、welcome 后强制重放，避免序号相同导致盘面/待选不刷新 | `test_net_lobby_reconnect.gd` 23 PASS |
+| 第二裁判选到已被占用的端口 | `Launcher.pick_port()` 只探 `127.0.0.1`，在 Windows 上会选中已被 `0.0.0.0` 裁判占用的端口，第二个 `match_main` 随后 bind 失败；改为探 `0.0.0.0`，与 `DirectHost` 一致 | `test_net_launcher.gd` 13 PASS（新增占用端口跳过用例）；真实双裁判探针 35 PASS |
 
 ## 回归汇总
 
@@ -118,7 +120,7 @@ test_net_manifest         9 PASS
 test_net_lobby_service   99 PASS（含开局邀请按席下发、租约巡检、回退离线/重启兜底、等待室换边与改剧本、旧局邀请文件恢复）
 test_net_lobby           45 PASS（含重复开局门禁、失败/空邀请回滚、大厅断线置离线、往返时间）
 test_net_error_feedback    4 PASS（拒绝后紧接 committed 仍保留可提示错误）
-test_net_launcher        10 PASS
+test_net_launcher        13 PASS（含 0.0.0.0 占用端口跳过）
 test_net_lobby_lock      13 PASS（索引租约、2s 续租、活实例拒绝、心跳过期接管、持有 pid 已死时立即接管、接管者写回 pid）
 test_net_match_lease     12 PASS（裁判租约写读、token/对局绑定、过期与续租）
 test_net_lobby_match_lease 10 PASS（pid 失效但裁判心跳新鲜仍 playing、重启接管、心跳过期回等待）
@@ -164,8 +166,8 @@ test_home_menu           88 PASS（本地大厅与单人流程未回归）
 2. **罗斯托夫 2.2 带实战的全剧本**：`test_net_full_ops.gd` 已把第 1 回合真实移动、`28.11` 战斗、战损/逐格撤退/推进、一次轴心炮击串进四回合并恢复终局；初设落位由 `test_net_setup.gd` 单独覆盖（AFB 5.0），长局仍需最终 VP 阈值的手工核对。
 3. **M3 等待室配置与延迟显示**：请求往返时间（`lobby_client.last_rtt_ms`，连接后每 3 秒 `lobby_ping`，状态栏显示良好/一般/较差）、最多 8 组服务器档案、房主换边和房主改剧本均已做；改剧本会同步两席内容摘要并清空准备，避免用旧剧本摘要开局。
 4. **裁判进程租约/崩溃恢复**：大厅索引租约、裁判 token 心跳、裁判存档独占锁 `store.lock` 与自动重启均已做；租约/pid 失效时 `lobby_main._restart_match()` 重新挑端口/写新租约拉起同一 `matchId` 的裁判，成功才保留 `playing`。真实大厅进程杀掉裁判后的端到端自动重启已跑通 15 PASS；客户端热重连已补：断线后向大厅取本席新邀请、换新端口、用原 `resumeToken` 恢复原席，`test_net_lobby_reconnect.gd` 23 PASS（含 75ms 单程真实 WSS 延迟）；真实大厅进程 + 真实 `match_main` 联合 20 PASS，裁判被杀后 22.19 秒恢复。大厅进程自身被 kill 后立即重启也已验证：活动局仍在索引里，旧房主凭证可查，真实联合 32 PASS；再杀裁判后 20.77 秒恢复。公网 TLS 抖动仍未压测。
-5. **弱网与并发**：75ms 单程/约 150ms 往返、短断线与同一 commandId 重复提交已由 `test_net_weak_network.gd` 21 PASS 覆盖到战斗待选、重连与答复；真实 WSS 热重连也已在该延迟下由 `test_net_lobby_reconnect.gd` 23 PASS 覆盖。两回合 13 次阶段提交、中途换客机由 `test_net_long_weak.gd` 50 PASS 覆盖（最大确认 228ms）。同厅两房隔离由 `test_net_lobby_multi.gd` 14 PASS 覆盖；大厅层 6 房/12 条 WSS、同帧并发开局与重复开局由 `test_net_lobby_stress.gd` 72 PASS 覆盖（starter 为测试替身，未起 6 个真实裁判进程）。真实公网 TLS 抖动和真实多裁判进程容量仍待压测。
+5. **弱网与并发**：75ms 单程/约 150ms 往返、短断线与同一 commandId 重复提交已由 `test_net_weak_network.gd` 21 PASS 覆盖到战斗待选、重连与答复；真实 WSS 热重连也已在该延迟下由 `test_net_lobby_reconnect.gd` 23 PASS 覆盖。两回合 13 次阶段提交、中途换客机由 `test_net_long_weak.gd` 50 PASS 覆盖（最大确认 228ms）。同厅两房隔离由 `test_net_lobby_multi.gd` 14 PASS 覆盖；大厅层 6 房/12 条 WSS、同帧并发开局与重复开局由 `test_net_lobby_stress.gd` 72 PASS 覆盖（starter 为测试替身，未起 6 个真实裁判进程）。真实双裁判进程容量已由临时探针验证：35 PASS，两客机 ready 2925ms；并修掉 `pick_port` 只探 `127.0.0.1` 导致第二裁判选到已占端口的问题。真实公网 TLS 抖动和更高并发/长稳容量仍待压测。
 
 ## 提交边界
 
-本轮联机改动涉及 `scripts/net/lobby_service.gd`、`server/lobby_main.gd`、`scripts/net/wss_client.gd`、`scripts/net/direct_match.gd`、`tests/test_net_lobby_lock.gd`、`tests/test_net_lobby_restart_active.gd`、`tests/test_net_lobby_reconnect.gd`、`tests/test_net_lobby_stress.gd`、`tests/test_net_backup_restore.gd`、`tests/test_net_long_weak.gd` 及本文档，未混入其他 UI 线改动；`_工作文件/` 探针与日志按约定不入库。
+本轮联机改动涉及 `scripts/net/lobby_service.gd`、`server/lobby_main.gd`、`scripts/net/wss_client.gd`、`scripts/net/direct_match.gd`、`scripts/net/match_launcher.gd`、`tests/test_net_lobby_lock.gd`、`tests/test_net_lobby_restart_active.gd`、`tests/test_net_lobby_reconnect.gd`、`tests/test_net_lobby_stress.gd`、`tests/test_net_backup_restore.gd`、`tests/test_net_long_weak.gd`、`tests/test_net_launcher.gd` 及本文档，未混入其他 UI 线改动；`_工作文件/` 探针与日志按约定不入库。

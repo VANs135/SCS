@@ -35,11 +35,13 @@ static func write_config(path: String, cfg: Dictionary) -> bool:
 
 
 ## 从 base 起找第一个能监听的端口；找到后立刻释放，交给裁判进程。
+## 探针必须绑 0.0.0.0，与 DirectHost 的监听地址一致；只探 127.0.0.1 会在
+## Windows 上漏掉已被 0.0.0.0 占用的端口，第二局裁判随后会 bind 失败。
 static func pick_port(base: int = 7800, tries: int = 64) -> int:
 	for i in tries:
 		var p := base + i
 		var probe := TCPServer.new()
-		if probe.listen(p, "127.0.0.1") == OK:
+		if probe.listen(p, "0.0.0.0") == OK:
 			probe.stop()
 			return p
 		probe.stop()

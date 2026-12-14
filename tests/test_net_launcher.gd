@@ -33,6 +33,14 @@ func _init() -> void:
 
 	var port := Launcher.pick_port(7900)
 	check("挑到可用端口", port > 0, true)
+	var free := Launcher.pick_port(7900)
+	check("空闲端口有效", free > 0, true)
+	var blocker := TCPServer.new()
+	var held := blocker.listen(free, "0.0.0.0")
+	check("测试端口可被 0.0.0.0 占用", held == OK, true)
+	var next := Launcher.pick_port(7900)
+	check("跳过已被 0.0.0.0 占用的端口", next != free, true)
+	blocker.stop()
 	var cfg: Dictionary = Launcher.config_for(started, port,
 		Launcher.save_dir("user://net_tests/lobby"), "user://net_tests/lobby/invite.json")
 	check("配置带对局编号", str(cfg.get("matchId", "")), str(started.matchId))
