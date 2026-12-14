@@ -7059,10 +7059,16 @@ func _refresh() -> void:
 		for hx in air["pending"].get("options", []):
 			board.highlights[hx] = choice_color
 	board.work_markers = []
+	board.para_markers = []
 	if state.airdrop_mod != null and state.airdrop_mod.has_method("map_markers"):
 		for marker in state.airdrop_mod.map_markers():
 			var texture := _load_texture(str(marker["image"]))
-			if texture != null:
+			if texture == null:
+				continue
+			# 伞降占位标记单独一层：几个算子就摆几个跳伞小人，落地时自动消失。
+			if str(marker.get("kind", "")) == "para":
+				board.para_markers.append({"hex": marker["hex"], "texture": texture})
+			else:
 				board.work_markers.append({"hex": marker["hex"], "texture": texture})
 	# 增援窗：选中算子才铺它自己的可放格（地形不通、有敌军的格不亮）。
 	if _reinf_sel_group >= 0 and not _reinf_sel.is_empty():

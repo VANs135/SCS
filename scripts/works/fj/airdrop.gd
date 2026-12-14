@@ -7,6 +7,7 @@ const LAND := "air_landing"
 const SEA := "seaplane"
 const LEDGER := "airlift"
 const MODES := {PARA: "伞降", LAND: "空运", SEA: "水上飞机"}
+## FJ 跳伞小人走 markers.json 的 FJM044（"Parachute side marker"），盘面占位不另立路径。
 
 var _state_ref: WeakRef
 var g:
@@ -694,6 +695,7 @@ func _take_losses(order: Dictionary, losses: int) -> bool:
 	if heads.has(uid):
 		if bool(order["reduced"]):
 			l["destroyedHeads"][uid] = true
+			order["gone"] = true
 			g.log_event("%s 被摧毁" % _display_name(uid))
 			return true
 		order["reduced"] = true
@@ -703,6 +705,7 @@ func _take_losses(order: Dictionary, losses: int) -> bool:
 		# Record an off-board loss without claiming the intended hex.
 		g.unit_state[uid] = {"hex": "", "eliminated": false, "step_loss": old_damage > 0}
 		g.eliminate_unit(uid)
+		order["gone"] = true
 		l["damage"].erase(uid)
 		return true
 	l["damage"][uid] = old_damage + losses
@@ -716,6 +719,7 @@ func _abort(order: Dictionary) -> void:
 
 func _land(order: Dictionary, uid: String, hx: String) -> void:
 	var l := _ledger()
+	order["landed"] = true
 	if heads.has(uid):
 		l["heads"][uid] = {"hex": hx, "reduced": order["reduced"]}
 		g.invalidate_zoc()
@@ -762,10 +766,44 @@ func map_markers() -> Array:
 		var placed: Dictionary = l["heads"][uid]
 		out.append({"hex": placed["hex"],
 			"image": "res://assets/markers/fj/" + str(heads[uid]["image"][int(placed["reduced"])])})
+	# 伞降单位在盘面上先以“跳伞小人”占位：规划时摆几枚就画几枚，
+	# 防空结算完、真正落地的算子由 _land() 放上盘面并把标记收掉。
+	for pos in para_marker_hexes():
+		var ptex: String = str(g.profile.marker_path("FJM044"))
+		if ptex == "":
+			continue
+		out.append({"hex": str(pos["hex"]), "image": ptex, "kind": "para"})
 	out.append_array(g.profile.fire_support.map_markers())
 	out.append_array(g.profile.engineers.markers())
 	for hx in g.vp_ledger.get("destroyedRefinery", []):
 		out.append({"hex": hx, "image": g.profile.marker_path("FJM063")})
+	return out
+
+
+## 还没落地、也没被中止/消灭的伞降批次，一个算子一枚标记。
+func para_marker_hexes() -> Array:
+	var l := _ledger()
+	var out: Array = []
+	var pend: Dictionary = l.get("pending", {})
+	var scatter_uid := ""
+	var scatter_hex := ""
+	if str(pend.get("type", "")) == "scatter":
+		scatter_uid = str(pend.get("uid", ""))
+		scatter_hex = str(pend.get("hex", ""))
+	for source in [(l.get("orders", {}) as Dictionary).values(), l.get("queue", [])]:
+		for order in source:
+			if not (order is Dictionary):
+				continue
+			if str(order.get("mode", "")) != PARA:
+				continue
+			if bool(order.get("aborted", false)) or bool(order.get("landed", false)) \
+					or bool(order.get("gone", false)):
+				continue
+			var hx := str(order.get("hex", ""))
+			if scatter_uid != "" and str(order.get("uid", "")) == scatter_uid:
+				hx = scatter_hex
+			if hx != "":
+				out.append({"hex": hx, "uid": str(order.get("uid", ""))})
 	return out
 
 

@@ -105,6 +105,8 @@ var airdrop_warn: Dictionary = {}
 var work_markers: Array = []
 ## 空中弹幕已安排的飞机：{hex, texture}。贴在目标格下沿，避免只剩琥珀框看不出机种。
 var air_orders: Array = []
+## 伞降批次还没落地时的跳伞小人占位：{hex, texture}，一个算子一枚。
+var para_markers: Array = []
 var show_vp: bool = true
 var objective_sides: Dictionary = {}
 
@@ -1387,11 +1389,56 @@ func _draw() -> void:
 				more, HORIZONTAL_ALIGNMENT_LEFT, -1, maxi(7, int(r * 0.22)),
 				Color(1.0, 0.92, 0.65, 1.0))
 
+	_draw_para_markers(r, view_rect)
 	_draw_engineer_works(r, view_rect)
 	if printed_tracks != null:
 		printed_tracks.draw_on(self, view_rect)
 	_draw_turn_track()
 	_draw_held_reinf(_scale(), view_rect)
+
+
+## 伞降占位：同格有几枚没落地的伞降批次就画几个跳伞小人；超过 4 个补数字。
+func _draw_para_markers(r: float, view_rect: Rect2) -> void:
+	if para_markers.is_empty() or state == null:
+		return
+	var by_hex := {}
+	for entry in para_markers:
+		var hx := str(entry.get("hex", ""))
+		var tex = entry.get("texture", null)
+		if hx == "" or tex == null or not state.hexes.has(hx):
+			continue
+		if not by_hex.has(hx):
+			by_hex[hx] = []
+		by_hex[hx].append(tex)
+	for hx in by_hex:
+		var rec: Dictionary = state.hexes[hx]
+		var center := map_to_screen(Vector2(float(rec["cx"]), float(rec["cy"])))
+		if not view_rect.has_point(center):
+			continue
+		var texs: Array = by_hex[hx]
+		var shown := mini(texs.size(), 4)
+		var iw := r * 0.95
+		if shown >= 2:
+			iw = r * 0.78
+		if shown >= 3:
+			iw = r * 0.66
+		if shown >= 4:
+			iw = r * 0.56
+		iw = maxf(16.0, iw)
+		var gap := iw * 0.68
+		var start_x := -gap * float(shown - 1) * 0.5
+		var icon_y := center.y - r * 0.06
+		for i in shown:
+			var icx := center.x + start_x + gap * i
+			var rect := Rect2(Vector2(icx, icon_y) - Vector2(iw, iw) * 0.5, Vector2(iw, iw))
+			draw_rect(rect.grow(2.0), Color(0.05, 0.04, 0.03, 0.78), true)
+			draw_texture_rect(texs[i], rect, false)
+			draw_rect(rect, Color(0.86, 0.92, 1.0, 0.92), false, maxf(1.0, r * 0.035))
+		if texs.size() > shown:
+			draw_string(ThemeDB.fallback_font,
+				Vector2(center.x + start_x + gap * shown - iw * 0.20, icon_y + iw * 0.62),
+				"+%d" % (texs.size() - shown), HORIZONTAL_ALIGNMENT_LEFT, -1,
+				maxi(7, int(r * 0.22)), Color(0.92, 0.96, 1.0, 1.0))
 
 
 ## DZ/LZ 贴图：先走 res://，编辑器没导入时用 Image.load_from_file 兜底（headless 也能读）。
