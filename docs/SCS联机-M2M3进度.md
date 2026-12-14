@@ -146,7 +146,7 @@ test_net_lobby_restart_active 22 PASS（大厅进程重启后活动局仍 playin
 test_home_menu           88 PASS（本地大厅与单人流程未回归）
 ```
 
-跨进程：大厅探针 8 PASS；索引租约双进程探针 8 PASS（心跳续租、第二实例被拒、心跳过期接管）；真实 `match_main` 探针租约心跳两秒内变化；真实双 `match_main` 同局存档锁探针：第一个 ready、第二个 `STORE_LOCKED`；大厅拉起裁判全链路 16 PASS；裁判进程同局重启两次均 `seq=1`。裁判自动重启：服务层钩子测试 8 PASS，真实 `_restart_match` 拉起 `match_main` 并换发新邀请 5 PASS；真实大厅进程杀掉裁判后自动重启 15 PASS（房间仍 `playing`，新邀请可用）。客户端热重连以真实本地 WSS + 同进程裁判重启验证 21 PASS；真实大厅进程 + 真实 `match_main` 联合探针 20 PASS：大厅租约过期自动重启后，客机在 22.19 秒内自动取新邀请恢复原席，`seq` 不变。大厅进程重启：真实大厅被 kill 后立即重启，活动局仍留 `playing`，旧房主凭证可查询；再杀裁判后 20.77 秒恢复原席、原序号，32 PASS。联合探针必须用 GUI 引擎可执行文件（`Godot_v4.7.2-stable_win64.exe`）作为 `enginePath`；console 包装器返回父进程 pid，`OS.kill` 只能杀包装器，不能作为裁判崩溃的等效测试。
+跨进程：大厅探针 8 PASS；索引租约双进程探针 8 PASS（心跳续租、第二实例被拒、心跳过期接管）；真实 `match_main` 探针租约心跳两秒内变化；真实双 `match_main` 同局存档锁探针：第一个 ready、第二个 `STORE_LOCKED`；大厅拉起裁判全链路 16 PASS；裁判进程同局重启两次均 `seq=1`。裁判自动重启：服务层钩子测试 8 PASS，真实 `_restart_match` 拉起 `match_main` 并换发新邀请 5 PASS；真实大厅进程杀掉裁判后自动重启 15 PASS（房间仍 `playing`，新邀请可用）。客户端热重连以真实本地 WSS + 同进程裁判重启验证 23 PASS；真实大厅进程 + 真实 `match_main` 联合探针 20 PASS：大厅租约过期自动重启后，客机在 22.19 秒内自动取新邀请恢复原席，`seq` 不变。大厅进程重启：真实大厅被 kill 后立即重启，活动局仍留 `playing`，旧房主凭证可查询；再杀裁判后 20.77 秒恢复原席、原序号，32 PASS。联合探针必须用 GUI 引擎可执行文件（`Godot_v4.7.2-stable_win64.exe`）作为 `enginePath`；console 包装器返回父进程 pid，`OS.kill` 只能杀包装器，不能作为裁判崩溃的等效测试。
 
 ## 玩家界面进度
 
