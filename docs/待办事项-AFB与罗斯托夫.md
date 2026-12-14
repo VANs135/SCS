@@ -19,7 +19,11 @@
 
 ## 1. AFB 待办
 
-### AFB-T1（P1）德军沼泽的 `All MP` 被当成禁入
+### AFB-T1（已关闭，2026-12-14 复核）德军沼泽的 `All MP` 被当成禁入
+
+现状：`scripts/works/afb/tables.gd` 已把 `all`（`ALL_MP = 999.0`）与 `p`（`1.0e9`）分开，`profile.movement_step_cost()`
+按 1.3a 把 `All` 折算成「用尽当前剩余 MA」（道路、格边河流/湖/渡口/桥、工兵作业仍走各自判定），`tec.json` 的 Swamp 为
+`mp_soviet=4` / `mp_german=All`，`tests/test_afb_work.gd` 里 `>= 1.0e8` 的错误期望已删。以下保留当时的诊断记录。
 
 **位置**
 
@@ -51,7 +55,10 @@ AFB TEC 图例的 `All` 是“进入即用尽全部移动力”，不是禁止�
 
 ---
 
-### AFB-T2（P1）河流格边没有按方区分成本
+### AFB-T2（已关闭，2026-12-14 复核）河流格边没有按方区分成本
+
+现状：`scripts/works/afb/profile.gd` 的 `edge_cost()` 已按 `unit_def.side` 取表 —— 苏军 Minor `+1` / Major `+2`，
+德军 Minor `+2` / Major `+3`，`tests/test_afb_work.gd` 补了同一条河格的双方断言。以下保留当时的诊断记录。
 
 **位置**
 
@@ -79,7 +86,10 @@ AFB 专规 1.3a：德苏两张 TEC 除“较密地形”（Light Woods、Heavy W
 
 ---
 
-### AFB-T3（P1，影响面局部）桥/湖优先级与桥上攻击
+### AFB-T3（已关闭，2026-12-14 复核）桥/湖优先级与桥上攻击
+
+现状：`edge_cost()` 已先判 `bridge`（返回 `0.0`）再判 `lake`（`IMPASSABLE`），`can_attack_across_edge()` 对 `bridge` 放行；
+`A.18.23 N`、`A.18.24 S` 两条 `bridge+lake+track` 格边有测试兜住。以下保留当时的诊断记录。
 
 **位置**
 
@@ -109,7 +119,10 @@ AFB 专规 1.3a：德苏两张 TEC 除“较密地形”（Light Woods、Heavy W
 
 ---
 
-### AFB-T4（P2）测试补强与错误断言
+### AFB-T4（已关闭，2026-12-14 复核）测试补强与错误断言
+
+现状：四条补强都已进 `tests/test_afb_work.gd`（错误 `>= 1.0e8` 期望删除、河流分侧、无路沼泽 `All` 可进入且 MA 归零、
+`bridge+lake+track` 通行与攻击），原有正确项保留。以下为当时的清单。
 
 - 删除 `tests/test_afb_work.gd:77` 的 `>= 1.0e8` 错误期望。
 - 增加德军/苏军河流成本分侧断言。
@@ -267,10 +280,24 @@ ROS 1.8 没有规定“开局一定 Clear”；2.3 从第 7 回合开局，而�
 
 原记：源 2.1 的 `rules_text` 有 6 条，工作 `scenario_2_1.json` 的 `rulesText` 抄了 5 条。现已是 6 条（见 2.2 段 ROS-T6 条），无残留。
 
+#### ROS-T7（已关闭，2026-12-14）单位 `type`/`name` 未与源库逐项对照
+
+新增只读脚本 `tools/check_ros_units.py`：按 `counter_id` 把运行时 162 枚对回源库 `ROS-SC-2.4` 的 setup `full`
+（141 枚）与 `counters_final.json`（21 枚），检查 id 集合、`name`、`type`/`class`。结果：
+
+```
+源库计数器 162 枚 / 剧本点名 141 枚 / 运行时 162 枚
+name 不一致 0、type 不一致 0、运行时多出 0、剧本缺 0、计数器表缺 0
+ROSTOV UNITS OK
+```
+
+口径提醒：运行时 `name` 取的是剧本条目的 `full`（印面全称，如 `2-2-10 Arm Cav Bn (LAH)`），
+计数器表的 `name_raw` 只是团/营简称（如 `LAH/LAH`），直接拿 `name_raw` 比会得 141 条假差异。
+
 ### 2.3 未覆盖/待确认
 
-- 未跑完整 `test_turn_flow`、`test_ui_smoke`，不能把本轮三项定向测试当成全作品验收。
-- 单位 `type`/`name` 未逐项与源库对照；已核对 ID、图片、核心数值、capabilities 关键字段和两步单位背面。
+- ~~未跑完整 `test_turn_flow`、`test_ui_smoke`~~ 已补跑并通过（全量非 AI 回归 `FJ/ROS/INS` 各段 `FAIL=0`）。
+- ~~单位 `type`/`name` 未逐项与源库对照~~ 见 ROS-T7，已关闭。
 - 地图 P7 目检已于 2026-12-14 由用户签认（见 ROS-T4）；2.3 的初始天气已按 Turn Record Chart 第 7 格定为 Mud；入场区已按 13 个印刷锚点格收敛。
 
 ---
