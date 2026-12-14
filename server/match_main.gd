@@ -30,6 +30,7 @@ const LeaseScript = preload("res://scripts/net/match_lease.gd")
 
 var host = null
 var session = null
+var store = null
 var config := {}
 var invite_path := ""
 var invite_host := "127.0.0.1"
@@ -40,6 +41,8 @@ var lease_path := ""
 var lease_token := ""
 var lease_refresh_ms := 5000
 var _next_lease_ms := 0
+var store_refresh_ms := 5000
+var _next_store_ms := 0
 var stopped := false
 
 
@@ -77,6 +80,8 @@ func _run() -> void:
 		return
 	lease_refresh_ms = maxi(1000,
 		int(config.get("leaseRefreshSec", 5)) * 1000)
+	store_refresh_ms = maxi(1000,
+		int(config.get("storeRefreshSec", 5)) * 1000)
 	var work := str(config.get("workId", ""))
 	var scenario := str(config.get("scenarioId", ""))
 	if work == "":
@@ -89,8 +94,12 @@ func _run() -> void:
 	var mid := str(config.get("matchId", ""))
 	if mid == "":
 		mid = "m_%d" % int(Time.get_ticks_msec())
-	var store = StoreScript.new()
+	store = StoreScript.new()
 	store.setup(str(config.get("saveDir", "user://net_matches")), mid)
+	var store_lock: Dictionary = store.acquire_lock()
+	if not bool(store_lock.get("ok", false)):
+		_fail(str(store_lock.get("error", "存档目录已被占用")))
+		return
 
 	# 先看有没有可恢复存档。裁判进程被重启时不能从 seq 0 重新开局，
 	# 否则旧 log.jsonl 仍在，新的 seq 0 会与旧记录冲突并覆盖局面。
@@ -177,13 +186,22 @@ func _write_invites() -> bool:
 func _serve() -> void:
 	_next_invite_refresh = Time.get_ticks_msec() + invite_refresh_ms
 	_next_lease_ms = Time.get_ticks_msec() + lease_refresh_ms
+	_next_store_ms = Time.get_ticks_msec() + store_refresh_ms
 	while not stopped:
 		host.poll()
 		var now := Time.get_ticks_msec()
 		if lease_path != "" and now >= _next_lease_ms:
 			_next_lease_ms = now + lease_refresh_ms
 			if not LeaseScript.touch(lease_path, session.match_id, lease_token):
+				store.release_lock()
 				print("[match] lease refresh failed: ", lease_path)
+				quit(1)
+				return
+		if now >= _next_store_ms:
+			_next_store_ms = now + store_refresh_ms
+			if not store.touch_lock():
+				store.release_lock()
+				print("[match] store lock refresh failed: ", store.lock_path())
 				quit(1)
 				return
 		if now >= _next_invite_refresh:
@@ -193,8 +211,12 @@ func _serve() -> void:
 		await create_timer(0.02).timeout
 	if host != null:
 		host.stop()
+	if store != null:
+		store.release_lock()
 
 
 func _fail(text: String) -> void:
+	if store != null:
+		store.release_lock()
 	print("[match] failed ", text)
 	quit(1)

@@ -24,6 +24,7 @@ var by_code := {}          # code -> roomId
 var seq := 0
 var now_fn: Callable = Callable()
 var is_pid_alive_fn: Callable = Callable()
+var restart_fn: Callable = Callable()
 
 
 func _init() -> void:
@@ -286,6 +287,8 @@ func refresh_leases() -> Dictionary:
 					str(room.get("matchId", "")),
 					str(room.get("matchLeaseToken", ""))):
 				continue
+			if _try_restart(room):
+				continue
 			_reset_to_waiting(room, "裁判租约已失效，请重新开局", true)
 			changed.append(_public_room(room))
 			continue
@@ -294,9 +297,18 @@ func refresh_leases() -> Dictionary:
 			continue
 		if _pid_alive(pid):
 			continue
+		if _try_restart(room):
+			continue
 		_reset_to_waiting(room, "裁判进程已退出，请重新开局", true)
 		changed.append(_public_room(room))
 	return {"ok": true, "changed": changed}
+
+
+func _try_restart(room: Dictionary) -> bool:
+	if not restart_fn.is_valid():
+		return false
+	var result = restart_fn.call(room)
+	return result is Dictionary and bool((result as Dictionary).get("ok", false))
 
 
 func _match_lease_configured(room: Dictionary) -> bool:
@@ -372,6 +384,37 @@ func attach_match(seat_token: String, match_id: String, invites: Dictionary,
 	if lease_path != "" and lease_token != "":
 		room["matchLeasePath"] = lease_path
 		room["matchLeaseToken"] = lease_token
+	room["matchPid"] = int(pid)
+	room["matchStartedAt"] = _now()
+	room["matchError"] = ""
+	room.updatedAt = _now()
+	return {"ok": true}
+
+
+## 自动重启裁判后由大厅内部登记新进程；不要求房主重新出示席位凭证。
+## 只允许对仍在 playing 的原 matchId 使用，避免把已回滚/关闭的房间重新挂起。
+func attach_restarted(room_id: String, match_id: String, invites: Dictionary,
+		port: int = 0, pid: int = 0, invite_path: String = "",
+		config_path: String = "", lease_path: String = "",
+		lease_token: String = "") -> Dictionary:
+	if not rooms.has(room_id):
+		return _fail("NO_ROOM", "房间不存在")
+	var room: Dictionary = rooms[room_id]
+	if str(room.get("state", "")) != ST_PLAYING or str(room.get("matchId", "")) != match_id:
+		return _fail("NOT_PLAYING", "房间已不在这一局")
+	var clean := {}
+	for seat in ["a", "b"]:
+		var text := str(invites.get(seat, ""))
+		if text != "":
+			clean[seat] = text
+	if clean.is_empty():
+		return _fail("NO_INVITE", "裁判没有生成邀请")
+	room["matchInvites"] = clean
+	room["matchPort"] = int(port)
+	room["matchInvitePath"] = invite_path
+	room["matchConfigPath"] = config_path
+	room["matchLeasePath"] = lease_path
+	room["matchLeaseToken"] = lease_token
 	room["matchPid"] = int(pid)
 	room["matchStartedAt"] = _now()
 	room["matchError"] = ""
@@ -528,6 +571,8 @@ func import_state(data: Dictionary) -> bool:
 			if not MatchLeaseScript.valid(str(room.get("matchLeasePath", "")),
 					str(room.get("matchId", "")),
 					str(room.get("matchLeaseToken", ""))):
+				if _try_restart(room):
+					continue
 				_reset_to_waiting(room, "大厅重启：裁判租约已失效，请重新开局", true)
 				continue
 		else:
@@ -535,6 +580,8 @@ func import_state(data: Dictionary) -> bool:
 				_reset_to_waiting(room, "大厅重启：没有裁判租约，请重新开局", true)
 				continue
 			if not _pid_alive(int(room.get("matchPid", 0))):
+				if _try_restart(room):
+					continue
 				_reset_to_waiting(room, "大厅重启：裁判进程已退出，请重新开局", true)
 				continue
 		var invite_path := str(room.get("matchInvitePath", ""))

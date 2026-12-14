@@ -17,10 +17,15 @@ const Proto = preload("res://scripts/net/protocol.gd")
 const FORMAT := 1
 const SNAPSHOT_FILE := "checkpoint.json"
 const LOG_FILE := "log.jsonl"
+const LOCK_FILE := "store.lock"
+# 必须短于 MatchLease.TTL_SEC（20s）：裁判租约到期时存档锁也应已过期，
+# 否则重启的新裁判会在旧锁仍新鲜时被判 STORE_LOCKED，自动重启直接失败。
+const LOCK_TTL_SEC := 12
 
 var base_dir := "user://matches"
 var match_id := ""
 var dir := ""
+var lock_token := ""
 
 
 func setup(base_dir_path: String, id: String) -> void:
@@ -28,6 +33,73 @@ func setup(base_dir_path: String, id: String) -> void:
 	match_id = id
 	dir = base_dir.path_join(match_id)
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(dir))
+
+
+## 同一存档目录只允许一个裁判进程写。锁文件带 pid、随机 token 和心跳；
+## 旧裁判异常退出后心跳过期，新的裁判进程才可接管。
+func lock_path() -> String:
+	return dir.path_join(LOCK_FILE)
+
+
+func read_lock() -> Dictionary:
+	var path := lock_path()
+	if not FileAccess.file_exists(path):
+		return {}
+	var parsed = JSON.parse_string(FileAccess.get_file_as_string(path))
+	if parsed is Dictionary and int((parsed as Dictionary).get("format", 0)) == FORMAT:
+		return parsed
+	return {}
+
+
+func acquire_lock() -> Dictionary:
+	var old := read_lock()
+	var old_pid := int(old.get("pid", 0))
+	var updated := int(old.get("updatedAt", 0))
+	if old_pid > 0 and updated > 0 \
+			and int(Time.get_unix_time_from_system()) - updated < LOCK_TTL_SEC:
+		return {"ok": false, "code": "STORE_LOCKED",
+			"error": "存档目录已被另一个裁判进程占用", "pid": old_pid}
+	var token := Crypto.new().generate_random_bytes(16).hex_encode()
+	var data := {"format": FORMAT, "matchId": match_id, "pid": OS.get_process_id(),
+		"token": token, "updatedAt": int(Time.get_unix_time_from_system())}
+	if not _write_lock(data):
+		return {"ok": false, "code": "LOCK_WRITE_FAILED", "error": "存档锁无法写入"}
+	lock_token = token
+	return {"ok": true, "token": token, "path": lock_path()}
+
+
+func touch_lock() -> bool:
+	var old := read_lock()
+	if lock_token == "" or str(old.get("token", "")) != lock_token:
+		return false
+	var data := old.duplicate(true)
+	data["updatedAt"] = int(Time.get_unix_time_from_system())
+	return _write_lock(data)
+
+
+func release_lock() -> bool:
+	if lock_token == "":
+		return true
+	var old := read_lock()
+	if str(old.get("token", "")) != lock_token:
+		return false
+	var path := lock_path()
+	if FileAccess.file_exists(path):
+		DirAccess.remove_absolute(path)
+	lock_token = ""
+	return true
+
+
+func _write_lock(data: Dictionary) -> bool:
+	var path := lock_path()
+	DirAccess.make_dir_recursive_absolute(path.get_base_dir())
+	var tmp := path + ".tmp." + str(OS.get_process_id())
+	var f := FileAccess.open(tmp, FileAccess.WRITE)
+	if f == null:
+		return false
+	f.store_string(JSON.stringify(data, "  "))
+	f.close()
+	return DirAccess.rename_absolute(tmp, path) == OK
 
 
 func snapshot_path() -> String:

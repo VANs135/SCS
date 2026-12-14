@@ -67,6 +67,66 @@ func _launch_match(start: Dictionary) -> Dictionary:
 		"pid": pid, "saveDir": Launcher.save_dir(base), "invites": invites}
 
 
+## 裁判异常退出后按原 match_config 再拉起一次；match_main 会从最近检查点恢复。
+## 新进程用新端口和新租约，旧席位凭证不变；成功后才把新邀请挂回房间。
+func _restart_match(room: Dictionary) -> Dictionary:
+	var mid := str(room.get("matchId", ""))
+	var cfg_path := str(room.get("matchConfigPath", ""))
+	if mid == "" or cfg_path == "" or not FileAccess.file_exists(cfg_path):
+		return {"ok": false, "error": "没有可用的裁判配置"}
+	var parsed = JSON.parse_string(FileAccess.get_file_as_string(cfg_path))
+	if not parsed is Dictionary:
+		return {"ok": false, "error": "裁判配置损坏"}
+	var match_cfg: Dictionary = parsed
+	var port := Launcher.pick_port(int(cfg.get("matchPortBase", 7800)))
+	if port <= 0:
+		return {"ok": false, "error": "没有可用的裁判端口"}
+	var match_dir := cfg_path.get_base_dir()
+	var invite_path := match_dir.path_join("invite.json")
+	var lease_path := match_dir.path_join("match_lease.json")
+	var lease_token := MatchLeaseScript.new_token()
+	match_cfg["port"] = port
+	match_cfg["leasePath"] = lease_path
+	match_cfg["leaseToken"] = lease_token
+	match_cfg["leaseRefreshSec"] = int(cfg.get("leaseRefreshSec", 5))
+	if not Launcher.write_config(cfg_path, match_cfg):
+		return {"ok": false, "error": "裁判配置无法写入"}
+	# 原进程留下的是旧端口/旧 token 的邀请；不先删掉就会把旧邀请误当新裁判已就绪。
+	if FileAccess.file_exists(invite_path):
+		var removed := DirAccess.remove_absolute(invite_path)
+		if removed != OK:
+			return {"ok": false, "error": "旧邀请无法清理"}
+	var engine := str(cfg.get("enginePath", ""))
+	var project := str(cfg.get("projectPath", ""))
+	if engine == "":
+		return {"ok": false, "error": "未配置 enginePath"}
+	var pid := Launcher.spawn(engine, project, cfg_path)
+	if pid <= 0:
+		return {"ok": false, "error": "裁判进程启动失败"}
+	for i in 60:
+		if FileAccess.file_exists(invite_path):
+			break
+		OS.delay_msec(50)
+	var invites := {}
+	var f := FileAccess.open(invite_path, FileAccess.READ)
+	if f != null:
+		var data = JSON.parse_string(f.get_as_text())
+		f.close()
+		if data is Dictionary:
+			invites = data
+	if invites.is_empty() or not invites.has("a") or not invites.has("b"):
+		if pid > 0:
+			OS.kill(pid)
+		return {"ok": false, "error": "裁判重启后没有生成邀请"}
+	var attached: Dictionary = svc.attach_restarted(str(room.get("roomId", "")), mid,
+		invites, port, pid, invite_path, cfg_path, lease_path, lease_token)
+	if not bool(attached.get("ok", false)):
+		if pid > 0:
+			OS.kill(pid)
+		return attached
+	return {"ok": true, "port": port, "pid": pid}
+
+
 func _read_config() -> Dictionary:
 	var all := OS.get_cmdline_args() + OS.get_cmdline_user_args()
 	for arg in all:
@@ -83,6 +143,7 @@ func _read_config() -> Dictionary:
 func _run() -> void:
 	cfg = _read_config()
 	svc = ServiceScript.new()
+	svc.restart_fn = _restart_match
 	var base := str(cfg.get("saveDir", "user://net_lobby"))
 	var index_path := str(cfg.get("indexPath", base.path_join("lobby_index.json")))
 	var lease: Dictionary = ServiceScript.acquire_index_lease(index_path)
