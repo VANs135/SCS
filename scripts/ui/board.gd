@@ -12,6 +12,9 @@ signal track_info_clicked(key: String, anchor: Vector2, turn: int)
 
 var state
 var map_texture: Texture2D
+## 剧本战场范围之外的格心（地图坐标）。这些格在盘面上整片压灰，玩家一眼能看出
+## 哪块地图本剧本不参战。空数组表示整图都在范围内。
+var _out_area: Array[Vector2] = []
 var counter_textures: Dictionary = {}
 var _pick_cells := {}
 var _map_size := Vector2.ZERO
@@ -151,6 +154,14 @@ func setup(game_state, texture: Texture2D, counters: Dictionary) -> void:
 	printed_tracks = null
 	if state.profile != null and state.profile.has_method("printed_tracks"):
 		printed_tracks = PrintedTracks.new(state.profile.printed_tracks(state), dz_texture)
+	_out_area.clear()
+	if state.profile != null and state.profile.has_method("in_play_area"):
+		for hx in state.hexes:
+			var h: Dictionary = state.hexes[hx]
+			if h.is_empty() or not h.has("cx"):
+				continue
+			if not bool(state.profile.in_play_area(str(hx))):
+				_out_area.append(Vector2(float(h["cx"]), float(h["cy"])))
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	clip_contents = true
 	_recalc_fit()
@@ -800,8 +811,17 @@ func _draw_engineer_works(r: float, view_rect: Rect2) -> void:
 			draw_colored_polygon(dia2, wcol)
 
 
-## 可达范围只做整片淡绿填充，不画外轮廓。原先的黄色边线会和选中环、
-## 突击目标环抢视觉层级，也会把范围误读成“当前目标”。
+## 战场范围之外的格：半透明灰整格压暗。r 乘 1.02 让相邻格轻微重叠，
+## 避免同色多边形之间露出一条细缝。
+func _draw_out_area(r: float, view_rect: Rect2) -> void:
+	var gray := Color(0.09, 0.09, 0.10, 0.58)
+	for center in _out_area:
+		var c := map_to_screen(center)
+		if not view_rect.has_point(c):
+			continue
+		draw_colored_polygon(HexGrid.hex_corners(c, r * 1.02), gray)
+
+
 func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, size), BOARD_BG)
 	if map_texture == null or state == null:
@@ -814,6 +834,10 @@ func _draw() -> void:
 
 	var view_rect := Rect2(Vector2.ZERO, size).grow(40.0)
 	var r := _hex_r() * s
+
+	# 剧本战场范围之外整格压灰：只压地形底图，算子和标记仍画在上面。
+	if not _out_area.is_empty():
+		_draw_out_area(r, view_rect)
 
 	# 出图格：剧本声明的那一排（5.10 是 A.42.7 单格，5.11/5.12 是 E_Top
 	# 北缘外补的一排）。始终画淡蓝底与 EXIT 字样，不依赖"显示网格"开关。

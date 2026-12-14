@@ -129,6 +129,14 @@ static func scenario(profile: WorkProfile, sid: String) -> Dictionary:
 			if t.has("min"):
 				band["min"] = int(t["min"])
 			bands.append(band)
+	# 没有 VP 地点表的剧本，用 objectives 的中文标签说明胜负条件（INS 5.5–5.12）。
+	var victory_objectives: Array = []
+	for ob in victory.get("objectives", []):
+		if ob is Dictionary and str(ob.get("label", "")) != "":
+			victory_objectives.append({
+				"side": str(ob.get("side", "")),
+				"label": str(ob.get("label", "")),
+			})
 	var air: Dictionary = d.get("airStrikes", {}) if d.get("airStrikes", {}) is Dictionary else {}
 	var reinf_batches := 0
 	for b in d.get("reinforcements", []):
@@ -155,9 +163,36 @@ static func scenario(profile: WorkProfile, sid: String) -> Dictionary:
 		"vpTotal": vp_total,
 		"bands": bands,
 		"victorySummary": str(victory.get("briefing", "")),
+		# 有的作品把胜利条件写成原文：INS 5.1–5.4 是字符串数组
+		# （Use main Victory Conditions, 4.0.），5.5–5.12 是 victory.text。
+		# 没有 targets 时，剧本页用这段填右侧，不留空表。
+		"victoryText": _victory_text(d.get("victory")),
+		"victoryObjectives": victory_objectives,
 		"airSummary": str(d.get("airSupport", {}).get("briefing", "")),
 		"air": air,
 	}
+
+
+static func _victory_text(raw) -> String:
+	if raw is String:
+		return str(raw)
+	if raw is Array:
+		var lines: Array[String] = []
+		for line in raw:
+			if str(line) != "":
+				lines.append(str(line))
+		return "\n".join(lines)
+	if raw is Dictionary:
+		var text = raw.get("text", "")
+		if text is String:
+			return str(text)
+		if text is Array:
+			var parts: Array[String] = []
+			for line in text:
+				if str(line) != "":
+					parts.append(str(line))
+			return "\n".join(parts)
+	return ""
 
 
 static func weather_name(weather: String) -> String:

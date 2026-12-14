@@ -72,6 +72,10 @@ func _run() -> void:
 	# work.json 没写 mapHexCount，格数要从 map.json 的 meta.hex_count 回读，
 	# 否则作品卡会显示「0 格」。
 	check("ins hex count falls back to the map meta", int(ins.get("hexCount", 0)), 11006)
+	var ins55: Dictionary = home._scenario_by_id(ins.get("scenarios", []), "5.5")
+	check("INS 5.5 carries its win condition", (ins55.get("victoryObjectives", []) as Array).size(), 1)
+	var ins54: Dictionary = home._scenario_by_id(ins.get("scenarios", []), "5.4")
+	check("INS 5.4 keeps the main-victory note", str(ins54.get("victoryText", "")) != "", true)
 
 	# 单人主流程：主菜单 → 作品 → 剧本（同页选阵营），不再经过 SOLO/PVE 与选边页。
 	home._enter_solo()
@@ -125,11 +129,20 @@ func _run() -> void:
 		click.pressed = true
 		row.emit_signal("gui_input", click)
 		await process_frame
+		var one := _find_scroll(home.page_root)
+		check("selecting a scenario does not jump for one frame",
+			one.scroll_vertical if one != null else -1, 140)
 		await process_frame
 		await process_frame
 		var after := _find_scroll(home.page_root)
 		check("selecting a scenario keeps the list scroll",
 			after.scroll_vertical if after != null else -1, 140)
+		var brief_text := ""
+		for c in home.scenario_brief_host.get_children():
+			for l in c.find_children("*", "Label", true, false):
+				brief_text += l.text + "\n"
+		check("INS brief drops the empty VP table", brief_text.contains("VP 地点"), false)
+		check("INS brief states the win condition", brief_text.contains("胜利条件"), true)
 	check("Rostov keeps the Axis seat",
 		home._resolve_player_side("rostov-41", "axis"), "axis")
 

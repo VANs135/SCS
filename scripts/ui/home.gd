@@ -35,7 +35,13 @@ var mode_name := ""
 var work_id := ""
 var scenario_id := ""
 var selected_scenario := ""   # 剧本页里高亮的那一个，开局才写进 scenario_id
-## 剧本页列表的滚动位置。点剧本会整页重绘，重绘后要回到原来的位置。
+## 剧本页的行视图：sid -> {card, accent, id}。点选只改这些控件和右/下两块，
+## 不重建整页，避免列表先跳回顶端再恢复。
+var scenario_rows: Dictionary = {}
+var scenario_brief_host: Control
+var scenario_footer_host: Control
+## 剧本页列表的滚动位置。进入本页或换作品时整页重建，重建后要回到原来的位置；
+## 点选剧本不再重建列表（见 _on_scenario_pick）。
 var scenario_scroll := 0.0
 ## PVE：玩家执的一方，AI 自动执另一方。
 var player_side := "soviet"
@@ -650,6 +656,7 @@ func _render_scenarios() -> void:
 		selected_scenario = str((scens[0] as Dictionary).get("id", ""))
 	_hint("%s · %d 个剧本" % [work_name, scens.size()], Vector2(56, 44), 500.0)
 
+	scenario_rows.clear()
 	var list_panel := _panel(page_root, Vector2(56, 66), Vector2(268, 250), _style(C_CARD, C_LINE, 7))
 	if scens.is_empty():
 		_add(list_panel, _label("此作品没有剧本", 9, C_DIM), Vector2(14, 14), Vector2(240, 16))
@@ -665,54 +672,73 @@ func _render_scenarios() -> void:
 			_scenario_row(list, s, scroll)
 		_restore_scenario_scroll(scroll)
 
-	var pick := _scenario_by_id(scens, selected_scenario)
-	_scenario_brief(Vector2(340, 66), Vector2(500, 250), pick)
+	# 简报与底部按钮各挂一个宿主：点选剧本只换这两块内容和行高亮，
+	# 列表与滚动容器原地不动。
+	scenario_brief_host = Control.new()
+	scenario_brief_host.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_add(page_root, scenario_brief_host, Vector2.ZERO, page_root.size)
+	scenario_footer_host = Control.new()
+	scenario_footer_host.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_add(page_root, scenario_footer_host, Vector2.ZERO, page_root.size)
 
+	var pick := _scenario_by_id(scens, selected_scenario)
+	_scenario_brief(scenario_brief_host, Vector2(340, 66), Vector2(500, 250), pick)
+	_scenario_footer(scenario_footer_host, pick)
+
+
+## 底部：VP 阈值、预览/本地双边提示与三个开局按钮。
+func _scenario_footer(host: Control, pick: Dictionary) -> void:
 	var bands_text := _bands_text(pick)
 	if bands_text != "" and pick.get("victorySummary", "") == "":
-		_add(page_root, _label(bands_text, 8, C_MUTED), Vector2(56, 320), Vector2(800, 16))
+		_add(host, _label(bands_text, 8, C_MUTED), Vector2(56, 320), Vector2(800, 16))
 
 	# 阵营与开局合并到本页：点哪一方就执哪一方，AI 接手另一边；最后一个按钮是 SOLO。
 	var ready := not pick.is_empty()
 	if bool(pick.get("preview", false)):
-		_add(page_root, _label("部分专规待完成 · 双方由同一玩家操作", 8, C_DIM),
+		_add(host, _label("部分专规待完成 · 双方由同一玩家操作", 8, C_DIM),
 			Vector2(56, 348), Vector2(350, 16))
-		_launch_button(Vector2(718, 340), 136, "本地预览 →", ready, _launch_solo)
+		_launch_button(Vector2(718, 340), 136, "本地预览 →", ready, _launch_solo, true, host)
 		return
 	ready = ready and bool(pick.get("playable", false))
 	if bool(pick.get("localOnly", false)):
-		_add(page_root, _label("本地双边对局 · 双方由同一玩家操作", 8, C_DIM),
+		_add(host, _label("本地双边对局 · 双方由同一玩家操作", 8, C_DIM),
 			Vector2(56, 348), Vector2(350, 16))
-		_launch_button(Vector2(718, 340), 136, "本地开局 →", ready, _launch_solo)
+		_launch_button(Vector2(718, 340), 136, "本地开局 →", ready, _launch_solo, true, host)
 		return
 	if mode_from_room:
 		# 从大厅进来：模式与席位已在房间内确定，这里只确认剧本。
-		_add(page_root, _label("阵营已在房间内确定 · 选好剧本即开局", 8, C_DIM),
+		_add(host, _label("阵营已在房间内确定 · 选好剧本即开局", 8, C_DIM),
 			Vector2(56, 348), Vector2(340, 16))
 		_launch_button(Vector2(718, 340), 136, "开始游戏 →", ready,
-			func(): _start_game(work_id, selected_scenario))
+			func(): _start_game(work_id, selected_scenario), true, host)
 		return
-	_add(page_root, _label("选阵营即开局 · 另一方由 AI 接手" if ready else "先选一个剧本",
+	_add(host, _label("选阵营即开局 · 另一方由 AI 接手" if ready else "先选一个剧本",
 		8, C_DIM), Vector2(56, 348), Vector2(340, 16))
-	var ids: Array = w.get("sides", [])
-	if ids.size() < 2:
-		ids = ["axis", "soviet"]
+	var ids: Array = _work_sides()
 	var side_a := str(ids[0])
 	var side_b := str(ids[1])
 	_launch_button(Vector2(430, 340), 136, "我执" + _side_name(side_a), ready,
-		func(): _launch_side(side_a))
+		func(): _launch_side(side_a), true, host)
 	_launch_button(Vector2(574, 340), 136, "我执" + _side_name(side_b), ready,
-		func(): _launch_side(side_b))
+		func(): _launch_side(side_b), true, host)
 	_launch_button(Vector2(718, 340), 136, "双方都我操作", ready,
-		func(): _launch_solo(), false)
+		func(): _launch_solo(), false, host)
+
+
+func _work_sides() -> Array:
+	var ids: Array = _work_by_id(work_id).get("sides", [])
+	if ids.size() < 2:
+		ids = ["axis", "soviet"]
+	return ids
 
 
 func _launch_button(pos: Vector2, w: float, text_value: String, ready: bool, cb: Callable,
-		primary := true) -> void:
+		primary := true, parent: Control = null) -> void:
+	var host: Control = parent if parent != null else page_root
 	var st := _style(C_INSET, C_LINE, 5)
 	if ready:
 		st = _style(C_GREEN, C_GREEN_LINE, 5) if primary else _style(C_CARD2, C_AMBER, 5)
-	var b := _panel(page_root, pos, Vector2(w, 34), st)
+	var b := _panel(host, pos, Vector2(w, 34), st)
 	var lb := _label(text_value, 8.5, Color(0.92, 0.95, 0.89) if ready else C_DIM)
 	lb.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_add(b, lb, Vector2.ZERO, b.size)
@@ -761,7 +787,8 @@ func _scenario_row(parent: Control, s: Dictionary, scroll: ScrollContainer) -> v
 	accent.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_add(card, accent, Vector2.ZERO, Vector2(3, 58))
 
-	_add(card, _label(sid, 9.5, C_AMBER if on else C_MUTED), Vector2(12, 6), Vector2(40, 14))
+	var id_label := _label(sid, 9.5, C_AMBER if on else C_MUTED)
+	_add(card, id_label, Vector2(12, 6), Vector2(40, 14))
 	var status := ""
 	if bool(s.get("localOnly", false)) and bool(s.get("playable", false)):
 		status = "本地可玩"
@@ -778,11 +805,47 @@ func _scenario_row(parent: Control, s: Dictionary, scroll: ScrollContainer) -> v
 	var turns := _label(turn_text, 7.5, C_DIM)
 	turns.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_add(card, turns, Vector2(160, 38), Vector2(70, 14))
-	_hit(card, func():
-		# 点击后整页重绘；先记下当前滚动位置，重绘后再恢复，避免列表跳回顶端。
+	scenario_rows[sid] = {"card": card, "accent": accent, "id": id_label}
+	_hit(card, func(): _on_scenario_pick(sid, scroll))
+
+
+## 点选剧本：只换高亮与右/下两块，不重建列表，滚动位置不会先跳回顶端。
+func _on_scenario_pick(sid: String, scroll: ScrollContainer) -> void:
+	if sid == selected_scenario:
+		return
+	if is_instance_valid(scroll):
 		scenario_scroll = float(scroll.scroll_vertical)
-		selected_scenario = sid
-		_render())
+	selected_scenario = sid
+	_refresh_scenario_selection()
+
+
+func _refresh_scenario_selection() -> void:
+	for key in scenario_rows:
+		var view: Dictionary = scenario_rows[key]
+		var on := str(key) == selected_scenario
+		var card = view.get("card")
+		if is_instance_valid(card):
+			card.add_theme_stylebox_override("panel",
+				_style(C_CARD2 if on else C_INSET, C_AMBER if on else C_LINE, 6))
+		var accent = view.get("accent")
+		if is_instance_valid(accent):
+			accent.color = C_AMBER if on else C_DIM
+		var id_label = view.get("id")
+		if is_instance_valid(id_label):
+			id_label.add_theme_color_override("font_color", C_AMBER if on else C_MUTED)
+	if not is_instance_valid(scenario_brief_host) or not is_instance_valid(scenario_footer_host):
+		return
+	_clear_host(scenario_brief_host)
+	_clear_host(scenario_footer_host)
+	var pick := _scenario_by_id(_work_by_id(work_id).get("scenarios", []), selected_scenario)
+	_scenario_brief(scenario_brief_host, Vector2(340, 66), Vector2(500, 250), pick)
+	_scenario_footer(scenario_footer_host, pick)
+
+
+func _clear_host(host: Control) -> void:
+	for c in host.get_children():
+		host.remove_child(c)
+		c.queue_free()
 
 
 func _restore_scenario_scroll(scroll: ScrollContainer) -> void:
@@ -800,15 +863,17 @@ func _side_name(side: String) -> String:
 	return str(_work_by_id(work_id).get("sideNames", {}).get(side, side))
 
 
-func _scenario_brief(pos: Vector2, sz: Vector2, s: Dictionary) -> void:
-	var panel := _panel(page_root, pos, sz, _style(C_CARD, C_LINE, 7))
+func _scenario_brief(parent: Control, pos: Vector2, sz: Vector2, s: Dictionary) -> void:
+	var panel := _panel(parent, pos, sz, _style(C_CARD, C_LINE, 7))
 	if s.is_empty():
 		_add(panel, _label("没有剧本数据", 9, C_DIM), Vector2(18, 14), Vector2(240, 16))
 		return
 
 	_add(panel, _label(str(s.get("id", "")), 17, C_AMBER), Vector2(18, 10), Vector2(56, 24))
 	_add(panel, _label(str(s.get("name", "")), 11.5, C_TEXT), Vector2(72, 12), Vector2(400, 18))
-	_add(panel, _label(str(s.get("nameZh", "")), 8.5, C_MUTED), Vector2(72, 31), Vector2(300, 14))
+	var name_zh := str(s.get("nameZh", ""))
+	if name_zh != "":
+		_add(panel, _label(name_zh, 8.5, C_MUTED), Vector2(72, 31), Vector2(300, 14))
 	var meta := "第 %d–%d 回合 · %d 回合 · %s · %s先手" % [
 		int(s.get("firstTurn", 1)), int(s.get("lastTurn", 1)),
 		maxi(1, int(s.get("lastTurn", 1)) - int(s.get("firstTurn", 1)) + 1),
@@ -856,14 +921,45 @@ func _scenario_brief(pos: Vector2, sz: Vector2, s: Dictionary) -> void:
 			_add(panel, _label(caption, 9, C_MUTED), Vector2(186, line), Vector2(293, 14))
 			line += 15
 		return
+
+	var targets: Array = s.get("targets", [])
+	if targets.is_empty():
+		# 没有单列 VP 地点的剧本（INS 的 5.x 用 4.0 主胜利条件）：右侧写胜负条件，
+		# 不再留一块只有标题的空表。
+		_add(panel, _label("胜利条件", 9, C_AMBER), Vector2(186, 81), Vector2(280, 16))
+		var objectives: Array = s.get("victoryObjectives", [])
+		if not objectives.is_empty():
+			var oy := 103.0
+			for ob in objectives:
+				var od: Dictionary = ob
+				var text := str(od.get("label", ""))
+				var side_name := _side_name(str(od.get("side", "")))
+				if side_name != "" and not text.begins_with(side_name):
+					text = side_name + " · " + text
+				var row := _label(text, 8.5, C_TEXT)
+				row.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+				row.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+				_add(panel, row, Vector2(186, oy), Vector2(293, 26))
+				oy += 27.0
+			return
+		var win_text := str(s.get("victoryText", "")).strip_edges()
+		if win_text.to_lower().begins_with("use main victory conditions"):
+			win_text = "按主胜利条件（4.0）判定。"
+		if win_text == "":
+			win_text = "按主胜利条件（4.0）；本剧本不单列 VP 地点。"
+		var win_label := _label(win_text, 9, C_TEXT)
+		win_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		win_label.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+		_add(panel, win_label, Vector2(186, 103), Vector2(293, 132))
+		return
+
 	_add(panel, _label("VP 目标", 8, C_MUTED), Vector2(18, 192), Vector2(70, 12))
 	_add(panel, _label("%d 处 · 合计 %d VP" % [
-		(s.get("targets", []) as Array).size(), int(s.get("vpTotal", 0))], 8.5, C_AMBER),
+		targets.size(), int(s.get("vpTotal", 0))], 8.5, C_AMBER),
 		Vector2(18, 206), Vector2(160, 14))
 
 	# VP 地点表：名称左、分值右。2.1/2.3 有 14 条（含「进入罗斯托夫」），行距压到 11。
 	_add(panel, _label("VP 地点", 8, C_MUTED), Vector2(200, 82), Vector2(120, 12))
-	var targets: Array = s.get("targets", [])
 	var row_h := 11.0 if targets.size() > 12 else 12.0
 	var y := 96.0
 	for t in targets:
