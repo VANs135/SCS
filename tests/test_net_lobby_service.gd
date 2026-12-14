@@ -67,6 +67,29 @@ func _init() -> void:
 	check("换边推进 rev", int((swapped.room as Dictionary).get("rev", 0)), 3)
 	rev = int((swapped.room as Dictionary).get("rev", 0))
 
+	# 等待室改剧本：房主提交新场景与对应内容摘要；两席改挂新摘要，
+	# 旧 rev、客席越权和缺摘要都被拒，改动会清空准备并推进 rev。
+	var guest_scen: Dictionary = svc.update_room(guest_token,
+		{"scenarioId": "2.1", "contentDigest": "digest-B"}, rev)
+	check("客席不能改剧本", str(guest_scen.get("code", "")), "NOT_HOST")
+	var stale_scen: Dictionary = svc.update_room(host_token,
+		{"scenarioId": "2.1", "contentDigest": "digest-B"}, rev - 1)
+	check("旧 rev 不能改剧本", str(stale_scen.get("code", "")), "REV_MISMATCH")
+	var bare_scen: Dictionary = svc.update_room(host_token, {"scenarioId": "2.1"}, rev)
+	check("改剧本必须带内容摘要", str(bare_scen.get("code", "")), "BAD_CONFIG")
+	var changed_scen: Dictionary = svc.update_room(host_token,
+		{"scenarioId": "2.1", "contentDigest": "digest-B"}, rev)
+	check("房主改剧本被接受", bool(changed_scen.get("ok", false)), true)
+	check("剧本已改为 2.1", str((changed_scen.room as Dictionary).get("scenarioId", "")), "2.1")
+	check("房间内容摘要已更新", str((changed_scen.room as Dictionary).get("contentDigest", "")), "digest-B")
+	var changed_room: Dictionary = svc.rooms[str(host_room.roomId)]
+	check("房主席内容摘要已更新", str((changed_room.seats["a"] as Dictionary).get("contentDigest", "")), "digest-B")
+	check("客席摘要已更新", str((changed_room.seats["b"] as Dictionary).get("contentDigest", "")), "digest-B")
+	check("改剧本后双席未准备", bool((changed_room.seats["a"] as Dictionary).get("ready", true)) \
+		or bool((changed_room.seats["b"] as Dictionary).get("ready", true)), false)
+	check("改剧本推进 rev", int((changed_room as Dictionary).get("rev", 0)), 4)
+	rev = int((changed_room as Dictionary).get("rev", 0))
+
 	var early: Dictionary = svc.start_match(host_token)
 	check("未双准备不能开局", str(early.get("code", "")), "NOT_READY")
 	check("客席准备", bool(svc.set_ready(guest_token, true, rev).get("ok", false)), true)

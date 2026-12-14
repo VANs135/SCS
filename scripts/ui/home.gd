@@ -86,6 +86,7 @@ var lobby_create_public := false
 var lobby_req := {}
 var lobby_pending_action := ""
 var lobby_pending_req := ""
+var lobby_update_intent := ""
 var lobby_ready_on := false
 var lobby_ready_wanted := false
 var lobby_room_poll_ms := 0
@@ -1552,6 +1553,27 @@ func _render_net_wait() -> void:
 		_side_text(str(my_seat.get("side", ""))),
 		9, C_TEXT), Vector2(260, 64), Vector2(360, 16))
 	if lobby_match_seat == "a" and str(rd.get("state", "")) == "waiting":
+		var scens := _lobby_scenario_options(str(rd.get("workId", "")))
+		if not scens.is_empty():
+			var scen_opt := OptionButton.new()
+			scen_opt.custom_minimum_size = Vector2(150, 24)
+			scen_opt.add_theme_font_size_override("font_size", 8)
+			scen_opt.tooltip_text = "房主改剧本；双方会重新准备"
+			for raw_scen in scens:
+				var sd: Dictionary = raw_scen
+				var sid := str(sd.get("id", ""))
+				var shown := str(sd.get("nameZh", ""))
+				if shown == "":
+					shown = str(sd.get("name", sid))
+				scen_opt.add_item(shown)
+				scen_opt.set_item_metadata(scen_opt.item_count - 1, sid)
+				if sid == str(rd.get("scenarioId", "")):
+					scen_opt.select(scen_opt.item_count - 1)
+			scen_opt.item_selected.connect(func(idx: int):
+				var picked := str(scen_opt.get_item_metadata(idx))
+				if picked != "" and picked != str(lobby_room_data.get("scenarioId", "")):
+					_lobby_change_scenario(picked))
+			_add(head, scen_opt, Vector2(620, 10), Vector2(150, 24))
 		var swap := _panel(head, Vector2(650, 64), Vector2(100, 24),
 			_style(C_INSET, C_LINE, 5))
 		var swl := _label("交换阵营", 8.5, C_TEXT)
@@ -1640,6 +1662,46 @@ func _render_net_wait() -> void:
 	net_status_label = _label(_lobby_wait_text(), 8.5, C_AMBER)
 	net_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_add(page_root, net_status_label, Vector2(56, 376), Vector2(784, 18))
+
+
+func _lobby_scenario_options(work_id: String) -> Array:
+	var out: Array = []
+	if work_id == "":
+		return out
+	var current := str(lobby_room_data.get("scenarioId", ""))
+	for raw in _work_by_id(work_id).get("scenarios", []):
+		if not raw is Dictionary:
+			continue
+		var s: Dictionary = raw
+		var sid := str(s.get("id", ""))
+		if sid == "":
+			continue
+		if bool(s.get("playable", false)) or sid == current:
+			out.append(s)
+	return out
+
+
+func _lobby_change_scenario(scenario_id: String) -> void:
+	if lobby_client == null or lobby_token == "" or lobby_match_seat != "a":
+		return
+	if str(lobby_room_data.get("state", "")) != "waiting":
+		return
+	if scenario_id == "" or scenario_id == str(lobby_room_data.get("scenarioId", "")):
+		return
+	var work_id := str(lobby_room_data.get("workId", ""))
+	var digest := str(ContentManifest.build(work_id, scenario_id).get("digest", ""))
+	if work_id == "" or digest == "":
+		lobby_server_status = "当前剧本没有可用的内容摘要"
+		_render()
+		return
+	var rev := int(lobby_room_data.get("rev", -1))
+	var req: String = lobby_client.update_room(lobby_token,
+		{"scenarioId": scenario_id, "contentDigest": digest}, rev)
+	lobby_update_intent = "scenario" if req != "" else ""
+	_lobby_track(req, "update")
+	if req != "":
+		lobby_server_status = "正在更改剧本…"
+	_render()
 
 
 func _lobby_rtt_text() -> String:
@@ -1783,6 +1845,7 @@ func _lobby_disconnect() -> void:
 	lobby_online_ms = 0
 	lobby_pending_action = ""
 	lobby_pending_req = ""
+	lobby_update_intent = ""
 	lobby_rtt_ms = -1
 	lobby_ping_ms = 0
 	lobby_server_status = "已断开大厅"
@@ -1867,6 +1930,8 @@ func _lobby_on_result(msg: Dictionary) -> void:
 			var code := str(lobby_room_data.get("code", ""))
 			if code != "":
 				_lobby_track(lobby_client.room_info(code), "room")
+		if action == "update":
+			lobby_update_intent = ""
 		return
 	match action:
 		"hello":
@@ -1884,6 +1949,7 @@ func _lobby_on_result(msg: Dictionary) -> void:
 			lobby_online_ms = Time.get_ticks_msec()
 			lobby_host_invite = ""
 			lobby_ready_wanted = false
+			lobby_update_intent = ""
 			lobby_server_status = "已进入房间 " + str(lobby_room_data.get("code", ""))
 			if action == "create" and not bool(lobby_room_data.get("public", true)):
 				_lobby_track(lobby_client.invite_for_host(lobby_token), "invite")
@@ -1900,7 +1966,12 @@ func _lobby_on_result(msg: Dictionary) -> void:
 				call_deferred("_render")
 		"update":
 			lobby_room_data = (msg.get("room", {}) as Dictionary).duplicate(true)
-			lobby_server_status = "阵营已交换，请双方重新准备"
+			if lobby_update_intent == "scenario":
+				lobby_server_status = "剧本已改为 %s，请双方重新准备" % \
+					str(lobby_room_data.get("scenarioId", ""))
+			else:
+				lobby_server_status = "阵营已交换，请双方重新准备"
+			lobby_update_intent = ""
 			if page == "net_wait":
 				call_deferred("_render")
 		"online":
@@ -2009,9 +2080,11 @@ func _lobby_swap_sides() -> void:
 	var now_host := str(lobby_room_data.get("hostSide", ""))
 	var next_side := _other_side(now_host)
 	var rev := int(lobby_room_data.get("rev", -1))
-	_lobby_track(lobby_client.update_room(lobby_token, {"hostSide": next_side}, rev),
-		"update")
-	lobby_server_status = "正在交换阵营…"
+	var req: String = lobby_client.update_room(lobby_token, {"hostSide": next_side}, rev)
+	lobby_update_intent = "swap" if req != "" else ""
+	_lobby_track(req, "update")
+	if req != "":
+		lobby_server_status = "正在交换阵营…"
 	_render()
 
 

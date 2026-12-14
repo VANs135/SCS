@@ -131,8 +131,10 @@ func set_ready(seat_token: String, ready: bool, room_rev: int) -> Dictionary:
 	return {"ok": true, "room": _public_room(room), "seat": seat}
 
 
-## 等待室配置：目前只允许房主改房名、公开范围和交换阵营；开局后不可改。
-## 任何改动都会推进 rev 并清空双方准备，防止用旧 rev 直接开局。
+## 等待室配置：只允许房主改房名、公开范围、剧本和交换阵营；开局后不可改。
+## 改剧本必须同时带上该剧本的 contentDigest，两个席位都改挂新摘要，
+## 否则开局前的同版校验仍会拿旧剧本摘要放行。任何改动都会推进 rev 并
+## 清空双方准备，防止用旧 rev 直接开局。
 func update_room(seat_token: String, patch: Dictionary, room_rev: int) -> Dictionary:
 	var found := _find_by_token(seat_token)
 	if found.is_empty():
@@ -144,29 +146,65 @@ func update_room(seat_token: String, patch: Dictionary, room_rev: int) -> Dictio
 		return _fail("ROOM_CLOSED", "房间已经开局或关闭")
 	if room_rev != int(room.rev):
 		return _fail("REV_MISMATCH", "房间配置已变化，请刷新后重试")
+
+	# 先把候选值全部校验完，再一次性写入，避免 name 先改了、
+	# 后面的 hostSide/剧本校验失败却留下半套配置。
+	var next_name := str(room.name)
+	var next_public := bool(room.public)
+	var next_host_side := str(room.hostSide)
+	var next_guest_side := str(room.guestSide)
+	var next_scenario := str(room.scenarioId)
+	var next_digest := str(room.contentDigest)
 	var changed := false
+	var host_side_changed := false
+	var scenario_changed := false
+
 	if patch.has("name"):
-		var room_name := str(patch.get("name", "")).strip_edges()
-		if room_name == "":
+		next_name = str(patch.get("name", "")).strip_edges()
+		if next_name == "":
 			return _fail("BAD_NAME", "房名不能为空")
-		room.name = room_name
 		changed = true
 	if patch.has("public"):
-		room.public = bool(patch.get("public", false))
+		next_public = bool(patch.get("public", false))
 		changed = true
 	if patch.has("hostSide"):
-		var host_side := str(patch.get("hostSide", ""))
-		if host_side != "axis" and host_side != "soviet" \
-				and host_side != "allied" and host_side != "german":
+		next_host_side = str(patch.get("hostSide", ""))
+		if next_host_side != "axis" and next_host_side != "soviet" \
+				and next_host_side != "allied" and next_host_side != "german":
 			return _fail("BAD_SIDE", "阵营不合法")
-		room.hostSide = host_side
-		room.guestSide = _other_side(host_side)
-		(room.seats["a"] as Dictionary)["side"] = host_side
-		if not (room.seats["b"] as Dictionary).is_empty():
-			(room.seats["b"] as Dictionary)["side"] = room.guestSide
+		next_guest_side = _other_side(next_host_side)
+		host_side_changed = true
 		changed = true
+	if patch.has("scenarioId"):
+		if not patch.has("contentDigest"):
+			return _fail("BAD_CONFIG", "改剧本需要同时提交内容摘要")
+		next_scenario = str(patch.get("scenarioId", "")).strip_edges()
+		next_digest = str(patch.get("contentDigest", "")).strip_edges()
+		if next_scenario == "":
+			return _fail("BAD_WORK", "剧本为空")
+		if next_digest == "":
+			return _fail("BAD_CONFIG", "剧本内容摘要为空")
+		scenario_changed = true
+		changed = true
+	elif patch.has("contentDigest"):
+		return _fail("BAD_CONFIG", "内容摘要只能随剧本一起提交")
 	if not changed:
 		return _fail("BAD_CONFIG", "没有可改的配置")
+
+	room.name = next_name
+	room.public = next_public
+	if host_side_changed:
+		room.hostSide = next_host_side
+		room.guestSide = next_guest_side
+		(room.seats["a"] as Dictionary)["side"] = next_host_side
+		if not (room.seats["b"] as Dictionary).is_empty():
+			(room.seats["b"] as Dictionary)["side"] = next_guest_side
+	if scenario_changed:
+		room.scenarioId = next_scenario
+		room.contentDigest = next_digest
+		(room.seats["a"] as Dictionary)["contentDigest"] = next_digest
+		if not (room.seats["b"] as Dictionary).is_empty():
+			(room.seats["b"] as Dictionary)["contentDigest"] = next_digest
 	room.rev = int(room.rev) + 1
 	room.updatedAt = _now()
 	_reset_ready(room)

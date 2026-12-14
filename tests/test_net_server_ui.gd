@@ -143,6 +143,25 @@ func _run() -> void:
 			break
 	check("客机看到换边", str(b.lobby_room_data.get("guestSide", "")), "soviet")
 
+	# 房主改剧本：走 update_room，客机刷新后看到同一剧本。
+	a._lobby_change_scenario("2.1")
+	for i in 120:
+		_pump(a, net)
+		await process_frame
+		if str(a.lobby_room_data.get("scenarioId", "")) == "2.1":
+			break
+	check("房主改剧本后看到 2.1", str(a.lobby_room_data.get("scenarioId", "")), "2.1")
+	if b.lobby_client != null:
+		b._lobby_track(b.lobby_client.room_info(code), "room")
+	for i in 120:
+		_pump(b, net)
+		await process_frame
+		if str(b.lobby_room_data.get("scenarioId", "")) == "2.1":
+			break
+	check("客机看到剧本 2.1", str(b.lobby_room_data.get("scenarioId", "")), "2.1")
+	check("改剧本后客席未准备",
+		bool((b.lobby_room_data.get("seats", {}) as Dictionary).get("b", {}).get("ready", true)), false)
+
 	# 双方准备；最新 rev 必须一致。
 	a._lobby_set_ready(true)
 	b._lobby_set_ready(true)
