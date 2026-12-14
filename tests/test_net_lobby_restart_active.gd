@@ -62,9 +62,11 @@ func _init() -> void:
 	var svc2 = ServiceScript.new()
 	check("恢复索引", svc2.import_state(snapshot), true)
 	var restored: Dictionary = svc2.get_room(str(room.roomId))
+	var restored_room: Dictionary = svc2.rooms[str(room.roomId)]
 	check("恢复后仍是 playing", str(restored.get("state", "")), "playing")
 	check("恢复后对局号不变", str(restored.get("matchId", "")), match_id)
-	check("恢复后旧裁判邀请未预载", (restored.get("matchInvites", {}) as Dictionary).is_empty(), true)
+	check("恢复后旧裁判邀请未预载",
+		(restored_room.get("matchInvites", {}) as Dictionary).is_empty(), true)
 	check("恢复后席位先标离线",
 		bool((restored.get("seats", {}).get("a", {}) as Dictionary).get("online", true)), false)
 
