@@ -49,6 +49,19 @@ func leave() -> void:
 	connected = false
 
 
+## 同一席位换到一条新链路重连：保留席位与续局凭证，清掉旧序号/局面，
+## 等新裁判的 welcome 重新下发。调用前应已 leave() 旧链路。
+func rebind(transport_ref) -> void:
+	transport = transport_ref
+	connected = false
+	seq = -1
+	view = {}
+	decision = {}
+	events = []
+	last_error = ""
+	last_result = {}
+
+
 func request_resync() -> Dictionary:
 	return _send(Proto.build(Proto.T_RESYNC, {"seat": seat}))
 

@@ -8946,6 +8946,15 @@ func _net_build_overlay() -> void:
 	_net_decision_panel.visible = false
 
 
+func _net_reset_view_cache() -> void:
+	_net_last_seq = -1
+	_net_last_decision_id = ""
+	_net_last_combat_sig = ""
+	if is_instance_valid(_net_decision_panel):
+		_net_decision_panel.visible = false
+	_net_decision_data = {}
+
+
 func _net_poll() -> void:
 	if net_host != null:
 		net_host.poll()
@@ -8964,7 +8973,16 @@ func _net_poll() -> void:
 			_toast("联机：" + c.last_error)
 	elif c.last_error == "" and _net_last_error != "":
 		_net_last_error = ""
+	if net_guest != null and (net_guest.status == "reconnecting"
+			or net_guest.status == "error"):
+		# 断线重连期间不要拿旧序号继续套局面；等新 welcome 到达后强制重放一次，
+		# 这样裁判重启后序号恰好没变也能恢复本席待选窗。
+		_net_reset_view_cache()
+		return
 	if int(c.seq) < 0:
+		# 客机热重连时 ClientSession 会清空旧序号；等新的 welcome 到达后，
+		# 即使服务端序号恰好与断线前相同，也必须重新应用本席局面与待选。
+		_net_reset_view_cache()
 		return
 	if int(c.seq) != _net_last_seq:
 		_net_last_seq = int(c.seq)
@@ -9050,7 +9068,14 @@ func _net_refresh_status() -> void:
 	elif state.active_side != side:
 		txt += " · 等待对手"
 	if net_guest != null and net_guest.status != "ready":
-		txt = "联机连接：" + str(net_guest.status) + " · " + str(net_guest.error)
+		var st := str(net_guest.status)
+		var st_text := st
+		match st:
+			"connecting": st_text = "连接中"
+			"joining": st_text = "正在入席"
+			"reconnecting": st_text = "断线重连中"
+			"error": st_text = "连接失败"
+		txt = "联机连接：" + st_text + " · " + str(net_guest.error)
 	elif net_host != null and net_host.host != null and not net_host.host.is_seat_online("b"):
 		txt += " · 对手未连接"
 	_net_status_label.text = txt

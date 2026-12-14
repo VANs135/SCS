@@ -2,7 +2,7 @@
 
 - 日期：2026-12-14
 - 口径：`docs/SCS联机方案-P2P直连与服务器大厅.md`
-- 结论：M1 裁判层保持通过；M2 直连补上心跳、掉线暂停、内容清单与房主重启续开，玩家可见的好友直连准备室和盘面命令入口已接通；M3 大厅账本、WSS 入口、裁判启动器、跨进程全链路、服务器大厅页面及“创建→双方准备→房主开局→双方进盘面”已跑通。
+- 结论：M1 裁判层保持通过；M2 直连补上心跳、掉线暂停、内容清单与房主重启续开，玩家可见的好友直连准备室和盘面命令入口已接通；M3 大厅账本、WSS 入口、裁判启动器、跨进程全链路、服务器大厅页面及“创建→双方准备→房主开局→双方进盘面”已跑通，裁判自动重启后客户端可自动取新邀请并恢复原席。
 
 ## M2 好友直连
 
@@ -50,6 +50,7 @@
 | 裁判进程租约 | `match_lease.gd` 以 matchId + 随机 token 写裁判心跳；`attach_match` 保存租约路径/token，`refresh_leases` 与重启导入优先看租约而不是 pid；`match_main` 每 5s 续租，失败即退出 | `test_net_match_lease.gd` 12 PASS、`test_net_lobby_match_lease.gd` 10 PASS、真实 `match_main` 探针心跳变化 |
 | 裁判存档独占锁 | `match_store.gd` 在 `<saveDir>/<matchId>/store.lock` 写 pid + token + 5s 心跳，TTL 12s（短于裁判租约 20s，避免自动重启被旧锁挡住）；第二裁判同局启动得到 `STORE_LOCKED`；`match_main` 取得锁后才读/写存档，正常退出释放 | `test_net_match_store_lock.gd` 10 PASS；真实双 `match_main` 探针：第一个 ready，第二个 `STORE_LOCKED` |
 | 裁判自动重启 | 租约过期或 pid 退出时，`LobbyService` 先调用 `restart_fn`；`lobby_main._restart_match()` 用原 `match_config.json` 重新挑端口/写新租约重启裁判，删旧邀请后再等新邀请，成功后 `attach_restarted()` 保留房间 `playing` | `test_net_lobby_restart.gd` 8 PASS；真实大厅进程杀裁判后自动重启 15 PASS（房间仍 playing、换发新邀请） |
+| 自动重启后客户端热重连 | `GuestSeat` 保存大厅地址/证书/本席 token；链路断开后自己开一条大厅 WSS，发 `lobby_match` 取新邀请，校验 `matchId` 与内容摘要后用原 `resumeToken` 连新端口；原续局凭证失效时允许退回新邀请的一次性 token 再试一次；`ClientSession.rebind()` 保留席位/凭证、清旧 seq/局面；`home.gd` 从实时大厅或最近对局记录传入重连材料；`app.gd` 在重连时清空 `_net_last_seq` 并在新 welcome 后强制重放视图/待选 | `test_net_lobby_reconnect.gd` 19 PASS（真实本地 WSS、裁判同存档恢复、新端口邀请、5 秒内恢复、app 序号重放）；真实大厅进程 + 真实 `match_main` 联合探针 20 PASS（裁判被杀后 22.19 秒恢复原席/原序号） |
 | 大厅建房→开局→拉起裁判→双端入席 | `lobby_main._launch_match()` 等邀请文件回包 | 跨进程全链路 16 PASS |
 | 开局后邀请按席下发 | `lobby_service.attach_match()`、`match_for_seat()`；只返回本席邀请 | `test_net_lobby_service.gd` 99 PASS |
 | 服务器大厅 UI | `home.gd` 连接、公开房、房号/私房加入、创建、等待室、双方准备、房主换边/改剧本、房主开局、最近对局、已存服务器档案 | `test_net_server_ui.gd` 28 PASS |
@@ -89,6 +90,7 @@ godot --headless --path E:\Project_SCS\SCS --script res://server/lobby_main.gd -
 | 同一轮拒绝被后续 committed 清空 | `ClientSession._apply_committed()` 不再清 `last_error`；只有 `T_WELCOME` 清旧错误，异步拒绝保留到 UI 提示 | `test_net_error_feedback.gd` 4 PASS |
 | 空袭绕开裁判 | 新增 `air_strike`/`air_split` 命令；`_do_air_strike()` 点名+结算，`_do_air_split()` 落 1.9b 拆分；`_do_barrage()` 识别 `air_strike` 标并把空袭并入同格炮击；盘面空袭点名/续算/拆分改走 `_net_submit`，不再本机直接掷骰 | `test_net_air_strike.gd` 34 PASS |
 | 租约/大厅重启回退后仍显示客席在线 | `_reset_to_waiting(..., clear_online=true)` 把两席置离线；`LobbyNet` 按连接绑定席位并在断线时置离线；等待室收到离线状态后自动 `lobby_online(true)` | `test_net_lobby_service.gd` 99 PASS、`test_net_lobby.gd` 45 PASS、`test_net_server_ui.gd` 28 PASS |
+| 裁判自动重启后客户端仍需手动重进 | `GuestSeat` 断线后向大厅取本席新邀请并自动换端口/换邀请；`ClientSession.rebind()` 清旧序号，`app.gd` 重连期间清视图缓存、welcome 后强制重放，避免序号相同导致盘面/待选不刷新 | `test_net_lobby_reconnect.gd` 19 PASS |
 
 ## 回归汇总
 
@@ -108,6 +110,7 @@ test_net_match_lease     12 PASS（裁判租约写读、token/对局绑定、过
 test_net_lobby_match_lease 10 PASS（pid 失效但裁判心跳新鲜仍 playing、重启接管、心跳过期回等待）
 test_net_match_store_lock 10 PASS（存档独占锁、第二裁判拒绝、心跳过期接管、释放清理）
 test_net_lobby_restart   8 PASS（租约过期先尝试自动重启，成功后保持 playing，失败才回等待室）
+test_net_lobby_reconnect 19 PASS（大厅局断线后自动取新邀请、换新端口、原 resumeToken 认领原席、5 秒内恢复、app 序号/待选重放）
 test_net_home_direct     13 PASS（好友直连准备室→盘面）
 test_net_server_ui       28 PASS（两套菜单连大厅、建房入席准备、房主换边与改剧本、租约回退后自动恢复在线）
 test_net_lobby_match     14 PASS（大厅回调真实裁判、双端进盘面、邀请路径登记）
@@ -123,7 +126,7 @@ test_net_weak_network    21 PASS（75ms 单程/约 150ms 往返、重复提交�
 test_home_menu           88 PASS（本地大厅与单人流程未回归）
 ```
 
-跨进程：大厅探针 8 PASS；索引租约双进程探针 8 PASS（心跳续租、第二实例被拒、心跳过期接管）；真实 `match_main` 探针租约心跳两秒内变化；真实双 `match_main` 同局存档锁探针：第一个 ready、第二个 `STORE_LOCKED`；大厅拉起裁判全链路 16 PASS；裁判进程同局重启两次均 `seq=1`。裁判自动重启：服务层钩子测试 8 PASS，真实 `_restart_match` 拉起 `match_main` 并换发新邀请 5 PASS；真实大厅进程杀掉裁判后自动重启 15 PASS（房间仍 `playing`，新邀请可用）。
+跨进程：大厅探针 8 PASS；索引租约双进程探针 8 PASS（心跳续租、第二实例被拒、心跳过期接管）；真实 `match_main` 探针租约心跳两秒内变化；真实双 `match_main` 同局存档锁探针：第一个 ready、第二个 `STORE_LOCKED`；大厅拉起裁判全链路 16 PASS；裁判进程同局重启两次均 `seq=1`。裁判自动重启：服务层钩子测试 8 PASS，真实 `_restart_match` 拉起 `match_main` 并换发新邀请 5 PASS；真实大厅进程杀掉裁判后自动重启 15 PASS（房间仍 `playing`，新邀请可用）。客户端热重连以真实本地 WSS + 同进程裁判重启验证 19 PASS；真实大厅进程 + 真实 `match_main` 联合探针 20 PASS：大厅租约过期自动重启后，客机在 22.19 秒内自动取新邀请恢复原席，`seq` 不变。联合探针必须用 GUI 引擎可执行文件（`Godot_v4.7.2-stable_win64.exe`）作为 `enginePath`；console 包装器返回父进程 pid，`OS.kill` 只能杀包装器，不能作为裁判崩溃的等效测试。
 
 ## 玩家界面进度
 
@@ -138,9 +141,9 @@ test_home_menu           88 PASS（本地大厅与单人流程未回归）
 1. **盘面所有待选窗的真实点击回归**：移动、战斗指派、战损待选已由 `test_net_board*` 覆盖；初设落位/确认由 `test_net_setup.gd` 覆盖裁判命令层、`test_net_board_setup.gd` 覆盖 app 落位/确认入口；炮击命令由 `test_net_full_ops.gd` 覆盖；盘面待选窗的真实鼠标点击（初设、炮击、空袭、撤退逐格、撤退折损、推进、超堆叠、爆桥、增援、炮击减损）仍待补。
 2. **罗斯托夫 2.2 带实战的全剧本**：`test_net_full_ops.gd` 已把第 1 回合真实移动、`28.11` 战斗、战损/逐格撤退/推进、一次轴心炮击串进四回合并恢复终局；初设落位由 `test_net_setup.gd` 单独覆盖（AFB 5.0），长局仍需最终 VP 阈值的手工核对。
 3. **M3 等待室配置与延迟显示**：请求往返时间（`lobby_client.last_rtt_ms`，连接后每 3 秒 `lobby_ping`，状态栏显示良好/一般/较差）、最多 8 组服务器档案、房主换边和房主改剧本均已做；改剧本会同步两席内容摘要并清空准备，避免用旧剧本摘要开局。
-4. **裁判进程租约/崩溃恢复**：大厅索引租约、裁判 token 心跳、裁判存档独占锁 `store.lock` 与自动重启均已做；租约/pid 失效时 `lobby_main._restart_match()` 重新挑端口/写新租约拉起同一 `matchId` 的裁判，成功才保留 `playing`。真实大厅进程杀掉裁判后的端到端自动重启已跑通 15 PASS；自动重启后客户端如何自动获取新邀请/重连裁判端口仍未设计，且弱网下的恢复时间尚未压测。
+4. **裁判进程租约/崩溃恢复**：大厅索引租约、裁判 token 心跳、裁判存档独占锁 `store.lock` 与自动重启均已做；租约/pid 失效时 `lobby_main._restart_match()` 重新挑端口/写新租约拉起同一 `matchId` 的裁判，成功才保留 `playing`。真实大厅进程杀掉裁判后的端到端自动重启已跑通 15 PASS；客户端热重连已补：断线后向大厅取本席新邀请、换新端口、用原 `resumeToken` 恢复原席，`test_net_lobby_reconnect.gd` 19 PASS；真实大厅进程 + 真实 `match_main` 联合 20 PASS，裁判被杀后 22.19 秒恢复。弱网下的恢复时间尚未压测。
 5. **弱网与并发**：75ms 单程/约 150ms 往返、短断线与同一 commandId 重复提交已由 `test_net_weak_network.gd` 21 PASS 覆盖到战斗待选、重连与答复；同厅两房同时开局的隔离已由 `test_net_lobby_multi.gd` 覆盖；更长的多轮弱网、真实公网 TLS 抖动和并发压力仍待压测。
 
 ## 提交边界
 
-本轮联机收尾的租约巡检、增援待选修正、全四回合回归、拒绝提示/回退在线状态修复、空袭命令入口、等待室改剧本、大厅重启旧局邀请恢复、索引租约、裁判租约、裁判存档独占锁、自动重启与弱网回归已落地；本轮只改 `scripts/net/match_store.gd`、`scripts/net/lobby_service.gd`、`server/lobby_main.gd`、`server/match_main.gd`、`tests/test_net_match_store_lock.gd`、`tests/test_net_lobby_restart.gd`、`tests/test_net_weak_network.gd` 及本文档，未混入其他 UI 线改动；`_工作文件/` 探针与日志按约定不入库。
+本轮客户端热重连只改 `scripts/net/direct_match.gd`、`scripts/net/client_session.gd`、`scripts/ui/home.gd`、`scripts/app.gd`、`tests/test_net_lobby_reconnect.gd` 及本文档，未混入其他 UI 线改动；`_工作文件/` 探针与日志按约定不入库。

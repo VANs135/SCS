@@ -1161,6 +1161,7 @@ func _guest_state_text() -> String:
 		"connecting": return "连接中…"
 		"joining": return "已连上，正在入席…"
 		"ready": return "已就绪 · " + str(net_guest.client.side if net_guest.client != null else "")
+		"reconnecting": return "重连中 · " + str(net_guest.error)
 		"error": return "失败 · " + str(net_guest.error)
 	return str(net_guest.status)
 
@@ -1469,7 +1470,8 @@ func _lobby_reconnect(record: Dictionary) -> void:
 	lobby_room_data = {"code": str(record.get("code", "")),
 		"workId": str(record.get("workId", "")), "scenarioId": str(record.get("scenarioId", "")),
 		"matchId": str(record.get("matchId", "")), "seats": {}, "state": "playing"}
-	_lobby_begin_match(invite, record, str(record.get("resume", "")))
+	_lobby_begin_match(invite, record, str(record.get("resume", "")),
+		_lobby_record_link_info(record))
 
 
 func _lobby_sync_resume() -> void:
@@ -1523,6 +1525,15 @@ func _lobby_record_match(match_data: Dictionary, invite: String) -> void:
 		"scenarioId": str(match_data.get("scenarioId", lobby_room_data.get("scenarioId", ""))),
 		"seat": seat, "invite": invite, "resume": resume,
 		"at": int(Time.get_unix_time_from_system())}
+	var link_info := _lobby_record_link_info(match_data)
+	if link_info.is_empty():
+		link_info = _lobby_current_link_info(mid)
+	if not link_info.is_empty():
+		rec["lobbyHost"] = str(link_info.get("host", ""))
+		rec["lobbyPort"] = int(link_info.get("port", 0))
+		rec["lobbyCert"] = str(link_info.get("cert", ""))
+		rec["lobbyCn"] = str(link_info.get("cn", "SCS Lobby"))
+		rec["lobbyToken"] = str(link_info.get("token", ""))
 	var next: Array = []
 	for raw in lobby_matches:
 		if raw is Dictionary and str((raw as Dictionary).get("matchId", "")) != mid:
@@ -1722,6 +1733,7 @@ func _lobby_wait_text() -> String:
 			"connecting": return "裁判：连接中…"
 			"joining": return "裁判：已连上，正在入席…"
 			"ready": return "裁判：已就绪"
+			"reconnecting": return "裁判：断线重连中…"
 			"error": return "裁判：失败 · " + str(net_guest.error)
 	var text := lobby_server_status
 	var rtt := _lobby_rtt_text()
@@ -2116,11 +2128,14 @@ func _lobby_leave_room() -> void:
 
 
 func _lobby_begin_match(invite_text: String, match_data: Dictionary,
-		resume_token: String = "") -> void:
+		resume_token: String = "", lobby_info: Dictionary = {}) -> void:
 	if net_guest != null:
 		net_guest.stop()
 	net_host = null
-	var res: Dictionary = DirectMatchScript.join_text(invite_text, "", resume_token)
+	var link_info := lobby_info
+	if link_info.is_empty():
+		link_info = _lobby_current_link_info(str(match_data.get("matchId", "")))
+	var res: Dictionary = DirectMatchScript.join_text(invite_text, "", resume_token, link_info)
 	if not bool(res.get("ok", false)):
 		lobby_server_status = "裁判邀请无法加入：" + str(res.get("error", ""))
 		lobby_match_requested = false
@@ -2135,6 +2150,38 @@ func _lobby_begin_match(invite_text: String, match_data: Dictionary,
 		_goto("net_wait")
 	else:
 		_render()
+
+
+## 大厅局交给 GuestSeat 的重连材料。只有带本席席位凭证和服务器证书时才启用，
+## 避免好友直连或没有连接大厅的旧记录被误当成大厅局。
+func _lobby_link_info(match_id: String) -> Dictionary:
+	var cert := lobby_server_cert.strip_edges()
+	var token := lobby_token
+	if token == "" or cert == "" or match_id == "":
+		return {}
+	return {"host": lobby_server_host.strip_edges(),
+		"port": int(lobby_server_port), "cert": cert,
+		"cn": lobby_server_cn, "token": token, "matchId": match_id}
+
+
+## 只把当前大厅房间的席位凭证交给同编号对局，防止从“最近对局”点旧局时
+## 误拿另一个房间的 token 去向大厅要邀请。
+func _lobby_current_link_info(match_id: String) -> Dictionary:
+	if match_id == "" or str(lobby_room_data.get("matchId", "")) != match_id:
+		return {}
+	return _lobby_link_info(match_id)
+
+
+func _lobby_record_link_info(record: Dictionary) -> Dictionary:
+	var cert := str(record.get("lobbyCert", "")).strip_edges()
+	var token := str(record.get("lobbyToken", ""))
+	var host := str(record.get("lobbyHost", "")).strip_edges()
+	var port := int(record.get("lobbyPort", 0))
+	if token == "" or cert == "" or host == "" or port <= 0:
+		return {}
+	return {"host": host, "port": port, "cert": cert,
+		"cn": str(record.get("lobbyCn", "SCS Lobby")), "token": token,
+		"matchId": str(record.get("matchId", ""))}
 
 
 # ------------------------------------------------------------------ lobby

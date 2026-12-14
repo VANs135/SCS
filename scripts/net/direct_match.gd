@@ -11,6 +11,7 @@ const StoreScript = preload("res://scripts/net/match_store.gd")
 const HostScript = preload("res://scripts/net/direct_host.gd")
 const WssScript = preload("res://scripts/net/wss_client.gd")
 const ClientScript = preload("res://scripts/net/client_session.gd")
+const LobbyClientScript = preload("res://scripts/net/lobby_client.gd")
 const TransportScript = preload("res://scripts/net/transport.gd")
 const Manifest = preload("res://scripts/net/content_manifest.gd")
 const Proto = preload("res://scripts/net/protocol.gd")
@@ -75,21 +76,33 @@ class HostSeat:
 class GuestSeat:
 	extends RefCounted
 	const PREFIX := "SCS1:"
+	const RECONNECT_RETRY_MS := 2500
+	const LOBBY_REQUEST_TIMEOUT_MS := 4000
+	const LOBBY_PING_MS := 3000
 	var link = null
 	var client = null
 	var invite := {}
+	var seat := ""
 	var resume_token := ""
-	var status := "idle"       # idle / connecting / joining / ready / error
+	var status := "idle"       # idle / connecting / joining / ready / reconnecting / error
 	var error := ""
+	var lobby := {}
+	var auto_reconnect := false
+	var lobby_client = null
+	var lobby_req := ""
+	var lobby_req_ms := 0
+	var lobby_ping_ms := 0
+	var next_reconnect_ms := 0
+	var fallback_used := false
 
 	func begin(invite_data: Dictionary, seat_override: String = "",
-			initial_resume: String = "") -> Dictionary:
+			initial_resume: String = "", lobby_info: Dictionary = {}) -> Dictionary:
 		if invite_data.is_empty() or str(invite_data.get("kind", "")) != "scs-direct-invite":
 			status = "error"
 			error = "邀请内容无法识别"
 			return {"ok": false, "error": error}
-		var seat := seat_override if seat_override != "" else str(invite_data.get("seat", ""))
-		if seat == "":
+		var sid := seat_override if seat_override != "" else str(invite_data.get("seat", ""))
+		if sid == "":
 			status = "error"
 			error = "邀请没有席位"
 			return {"ok": false, "error": error}
@@ -103,45 +116,64 @@ class GuestSeat:
 				error = "作品版本不同：本机与房主的作品/剧本/规则文件不一致"
 				return {"ok": false, "error": error, "code": Proto.ERR_PACK_MISMATCH}
 		invite = invite_data
+		seat = sid
 		resume_token = initial_resume
+		attach_lobby(lobby_info)
 		link = WssScript.new()
 		client = ClientScript.new(link, seat)
 		var r: Dictionary = link.connect_invite(invite, seat)
 		if not bool(r.get("ok", false)):
 			status = "error"
 			error = str(r.get("error", "连接失败"))
+			# 大厅局在裁判刚重启/端口还没起来时也会先连失败；保留 GuestSeat
+			# 让客户端向大厅重新取邀请，而不是在菜单里直接丢掉这个席位。
+			if _lobby_ready() and not error.contains("作品版本"):
+				_begin_reconnect(error)
+				return {"ok": true, "seat": seat, "url": "", "pending": true}
 			return r
 		status = "connecting"
 		return {"ok": true, "seat": seat, "url": str(r.get("url", ""))}
+
+	## 大厅局把服务器地址、证书、席位凭证交给客机；只有四者齐全才启用热重连。
+	func attach_lobby(info: Dictionary) -> void:
+		lobby = info.duplicate(true) if info is Dictionary else {}
+		if str(lobby.get("matchId", "")) == "" and not invite.is_empty():
+			lobby["matchId"] = str(invite.get("matchId", ""))
+		auto_reconnect = _lobby_ready()
 
 	func poll() -> void:
 		if client == null:
 			return
 		client.pump()
-		if status == "connecting" and link != null and link.is_open():
-			status = "joining"
-			var token := resume_token if resume_token != "" else str(invite.get("token", ""))
-			client.join({"token": token, "matchId": str(invite.get("matchId", ""))})
-		if status == "joining" and int(client.seq) >= 0:
-			status = "ready"
-			var auth_token := str(client.auth.get("token", ""))
-			if auth_token != "":
-				resume_token = auth_token
-			error = ""
-		# 服务端拒绝（过期/已用邀请、席位不符）会落在 ClientSession 上，
-		# 不能只盯 WSS 传输层错误，否则界面会永远停在 joining。
-		if status != "ready" and client.last_error != "":
-			status = "error"
-			error = client.last_error
+		if status == "connecting":
+			if link != null and link.is_open():
+				_join_now()
+			elif link != null and link.last_error != "":
+				_handle_link_failure(link.last_error)
 			return
-		if status == "ready" and (link == null or not link.is_open()):
-			status = "error"
-			error = link.last_error if link != null and link.last_error != "" \
-				else "连接已断开，请从最近对局重新入席"
+		if status == "joining":
+			if int(client.seq) >= 0:
+				_mark_ready()
+			elif client.last_error != "":
+				_handle_link_failure(client.last_error)
+			elif link == null or (not link.is_open() and link.last_error != ""):
+				var link_error := "连接已断开" if link == null else str(link.last_error)
+				_handle_link_failure(link_error)
 			return
-		if link != null and link.last_error != "" and status != "ready":
-			status = "error"
-			error = link.last_error
+		if status == "ready":
+			if link == null or not link.is_open():
+				var reason := "连接已断开，正在向大厅申请新邀请…"
+				if link != null and link.last_error != "":
+					reason = "连接已断开：" + link.last_error
+				_begin_reconnect(reason)
+				return
+			_poll_lobby_keepalive()
+			return
+		if status == "reconnecting":
+			_poll_reconnect()
+		elif status == "error" and _lobby_ready():
+			if Time.get_ticks_msec() >= next_reconnect_ms:
+				_begin_reconnect(error if error != "" else "正在重试连接")
 
 	func submit(kind: String, payload: Dictionary) -> Dictionary:
 		if client == null:
@@ -154,8 +186,211 @@ class GuestSeat:
 		return client.answer(kind, choice)
 
 	func stop() -> void:
+		auto_reconnect = false
+		_close_lobby()
+		if client != null:
+			client.leave()
+		elif link != null:
+			link.close()
+
+	func _lobby_ready() -> bool:
+		return str(lobby.get("host", "")) != "" and int(lobby.get("port", 0)) > 0 \
+			and str(lobby.get("cert", "")) != "" and str(lobby.get("token", "")) != ""
+
+	func _join_now() -> void:
+		status = "joining"
+		var token := resume_token if resume_token != "" else str(invite.get("token", ""))
+		var r: Dictionary = client.join({"token": token,
+			"matchId": str(invite.get("matchId", ""))})
+		if not bool(r.get("ok", false)) and client.last_error != "":
+			_handle_link_failure(client.last_error)
+
+	func _mark_ready() -> void:
+		status = "ready"
+		fallback_used = false
+		error = ""
+		var auth_token := str(client.auth.get("token", ""))
+		if auth_token != "":
+			resume_token = auth_token
+		if lobby_client != null:
+			lobby_ping_ms = Time.get_ticks_msec()
+
+	func _handle_link_failure(reason: String) -> void:
+		if _try_join_token_fallback():
+			return
+		_begin_reconnect(reason)
+
+	## 原 resumeToken 在房主重建 tokens 文件后可能失效；此时如果大厅给了
+	## 一张尚未消费的新邀请，允许退回一次性 join token 再试一次。
+	func _try_join_token_fallback() -> bool:
+		if fallback_used or resume_token == "" or str(invite.get("token", "")) == "":
+			return false
+		fallback_used = true
+		resume_token = ""
+		if client != null:
+			client.leave()
+		var new_link := WssScript.new()
+		client.rebind(new_link)
+		link = new_link
+		var r: Dictionary = link.connect_invite(invite, seat)
+		if not bool(r.get("ok", false)):
+			_begin_reconnect("新邀请连接失败：" + str(r.get("error", "未知错误")))
+			return true
+		status = "connecting"
+		error = "原续局凭证失效，正在用新邀请重试…"
+		return true
+
+	func _begin_reconnect(reason: String) -> void:
+		if status == "reconnecting":
+			return
+		if not _lobby_ready():
+			status = "error"
+			error = reason
+			return
+		if client != null:
+			client.leave()
 		if link != null:
 			link.close()
+		link = null
+		fallback_used = false
+		lobby_req = ""
+		_close_lobby()
+		status = "reconnecting"
+		error = reason
+		next_reconnect_ms = 0
+
+	func _poll_reconnect() -> void:
+		var now := Time.get_ticks_msec()
+		if now < next_reconnect_ms:
+			return
+		if lobby_client == null:
+			var lc = LobbyClientScript.new()
+			var opened: Dictionary = lc.open_lobby(str(lobby.get("host", "")),
+				int(lobby.get("port", 0)), str(lobby.get("cert", "")),
+				str(lobby.get("cn", "SCS Lobby")))
+			if not bool(opened.get("ok", false)):
+				error = "大厅连接失败：" + str(opened.get("error", "未知错误"))
+				_schedule_reconnect()
+				return
+			lobby_client = lc
+			lobby_req = ""
+		var messages: Array = lobby_client.poll()
+		if lobby_client.last_error != "" and not lobby_client.opened:
+			error = "大厅：" + str(lobby_client.last_error)
+			_close_lobby()
+			_schedule_reconnect()
+			return
+		if not lobby_client.opened:
+			return
+		if lobby_req != "" and now - lobby_req_ms > LOBBY_REQUEST_TIMEOUT_MS:
+			error = "大厅邀请请求超时，正在重试…"
+			_close_lobby()
+			_schedule_reconnect()
+			return
+		if lobby_req == "":
+			lobby_req = lobby_client.match_info(str(lobby.get("token", "")))
+			lobby_req_ms = now
+			if lobby_req == "":
+				error = "大厅请求发送失败：" + str(lobby_client.last_error)
+				_close_lobby()
+				_schedule_reconnect()
+			return
+		for raw in messages:
+			if not raw is Dictionary:
+				continue
+			var msg: Dictionary = raw
+			if str(msg.get("reqId", "")) != lobby_req:
+				continue
+			lobby_req = ""
+			if not bool(msg.get("ok", false)):
+				error = "大厅：" + str(msg.get("error", msg.get("code", "请求失败")))
+				_close_lobby()
+				_schedule_reconnect()
+				return
+			var next_invite = msg.get("invite", "")
+			if not next_invite is String or str(next_invite) == "":
+				error = "大厅没有返回本席邀请，正在重试…"
+				_close_lobby()
+				_schedule_reconnect()
+				return
+			_try_reconnect_invite(str(next_invite))
+			return
+
+	func _try_reconnect_invite(invite_text: String) -> void:
+		var inv := _decode_invite(invite_text)
+		if inv.is_empty():
+			error = "大厅返回的邀请无法识别"
+			_schedule_reconnect()
+			return
+		var want_mid := str(invite.get("matchId", ""))
+		if want_mid != "" and str(inv.get("matchId", "")) != want_mid:
+			error = "大厅返回了另一局的邀请，仍在等待本局…"
+			_schedule_reconnect()
+			return
+		if str(inv.get("seat", "")) != seat:
+			error = "大厅返回了别的席位邀请，仍在等待本席…"
+			_schedule_reconnect()
+			return
+		var want_digest := str(inv.get("contentDigest", ""))
+		var work := str(inv.get("workId", ""))
+		if want_digest != "" and work != "":
+			var local := Manifest.build(work, str(inv.get("scenarioId", "")))
+			if str(local.get("digest", "")) != want_digest:
+				error = "新邀请对应另一份作品包，无法自动重连"
+				_schedule_reconnect()
+				return
+		invite = inv.duplicate(true)
+		fallback_used = false
+		if client != null:
+			client.leave()
+		var new_link := WssScript.new()
+		client.rebind(new_link)
+		link = new_link
+		var r: Dictionary = link.connect_invite(invite, seat)
+		if not bool(r.get("ok", false)):
+			error = "新裁判连接失败：" + str(r.get("error", "未知错误"))
+			_schedule_reconnect()
+			return
+		status = "connecting"
+		error = ""
+
+	func _decode_invite(text: String) -> Dictionary:
+		var raw := text.strip_edges()
+		if raw.begins_with(PREFIX):
+			raw = raw.substr(PREFIX.length())
+		var parsed = JSON.parse_string(Marshalls.base64_to_utf8(raw))
+		if parsed is Dictionary and str((parsed as Dictionary).get("kind", "")) == "scs-direct-invite":
+			return parsed
+		return {}
+
+	func _schedule_reconnect() -> void:
+		if not _lobby_ready():
+			status = "error"
+			return
+		status = "reconnecting"
+		next_reconnect_ms = Time.get_ticks_msec() + RECONNECT_RETRY_MS
+
+	func _poll_lobby_keepalive() -> void:
+		if lobby_client == null:
+			return
+		lobby_client.poll()
+		if lobby_client.last_error != "" and not lobby_client.opened:
+			_close_lobby()
+			return
+		if not lobby_client.opened:
+			return
+		var now := Time.get_ticks_msec()
+		if now - lobby_ping_ms >= LOBBY_PING_MS:
+			lobby_ping_ms = now
+			lobby_client.ping()
+
+	func _close_lobby() -> void:
+		if lobby_client != null:
+			lobby_client.close()
+			lobby_client = null
+		lobby_req = ""
+		lobby_req_ms = 0
+		lobby_ping_ms = 0
 
 
 static func parse_text(text: String) -> Dictionary:
@@ -174,12 +409,12 @@ static func decode_invite(text: String) -> Dictionary:
 
 ## 粘邀请直接开客机：解码 + 建连接，返回 GuestSeat；UI 每帧调 guest.poll()。
 static func join_text(text: String, seat_override: String = "",
-		resume_token: String = "") -> Dictionary:
+		resume_token: String = "", lobby_info: Dictionary = {}) -> Dictionary:
 	var inv := parse_text(text)
 	if inv.is_empty():
 		return {"ok": false, "error": "邀请内容无法识别"}
 	var guest := GuestSeat.new()
-	var r: Dictionary = guest.begin(inv, seat_override, resume_token)
+	var r: Dictionary = guest.begin(inv, seat_override, resume_token, lobby_info)
 	if not bool(r.get("ok", false)):
 		return r
 	return {"ok": true, "guest": guest, "seat": str(r.get("seat", ""))}
