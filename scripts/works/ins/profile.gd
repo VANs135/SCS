@@ -1467,7 +1467,7 @@ func _xxx_seed_hexes(hexes: Dictionary) -> Array:
 
 
 ## 1.8a XXX Corps 的动态口径：谁挡路、谁在敌 ZOC 里能通、战场范围、
-## 离路最多几格。road map 与 full map 都从这一份取，避免重复扫 385 个算子。
+## 离路最多几格。road map 与 full map 都从这一份取，避免重复扫 383 个算子。
 func _xxx_context(state) -> Dictionary:
 	var max_offroad := int(scenario.get("supply", {}).get(
 		"xxx_corps_max_hexes_to_road", rules.xxx_corps_max_hexes_to_road())) \

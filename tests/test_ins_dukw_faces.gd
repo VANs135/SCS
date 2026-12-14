@@ -134,5 +134,41 @@ func _run() -> void:
 		synth["dukw_front"] = old_front
 		synth["dukw_back"] = old_back
 
+	# ---- B1：地形消耗也按当前面（Polder 看 MA，黄鸭看面） ---------------
+	check("Polder + printed MA 8 pays 5",
+		s.profile.terrain_mp(s.tec, "Polder", s.weather, false, {"movement": 8}), 5.0)
+	check("Polder + MA 8 unit on its 6 face pays 2",
+		s.profile.terrain_mp(s.tec, "Polder", s.weather, false,
+			{"movement": 8, "_movement_face": 6}), 2.0)
+	check("Polder + printed MA 6 pays 2",
+		s.profile.terrain_mp(s.tec, "Polder", s.weather, false, {"movement": 6}), 2.0)
+	check("Polder + MA 8 DUKW pays 2",
+		s.profile.terrain_mp(s.tec, "Polder", s.weather, false,
+			{"movement": 8, "dukw_capable": true}), 2.0)
+	check("Polder + MA 8 unit on a non-DUKW face pays 5",
+		s.profile.terrain_mp(s.tec, "Polder", s.weather, false,
+			{"movement": 8, "dukw_capable": true, "_dukw_face": false}), 5.0)
+
+	# GameState.terrain_mp_for 把当前面带给作品层（不再拿静态 movement 近似）。
+	var polder_hx := ""
+	for cand in s.hexes:
+		var ts: Array = (s.hexes[cand] as Dictionary).get("terrains", [])
+		if ts.has("Polder"):
+			polder_hx = str(cand)
+			break
+	check("map has a Polder hex", polder_hx != "", true)
+	if polder_hx != "":
+		s.unit_defs["B1-SYNTH"] = {
+			"id": "B1-SYNTH", "name": "synthetic", "side": "allied",
+			"movement": 8, "back_movement": 6,
+		}
+		check("MA 8 unit on Polder pays 5 through the core",
+			s.terrain_mp_for("B1-SYNTH", polder_hx), 5.0)
+		s.unit_state["B1-SYNTH"] = {"hex": polder_hx, "step_loss": true}
+		check("same unit flipped to its MA 6 face pays 2 through the core",
+			s.terrain_mp_for("B1-SYNTH", polder_hx), 2.0)
+		s.unit_state.erase("B1-SYNTH")
+		s.unit_defs.erase("B1-SYNTH")
+
 	print("FAILS=", fails)
 	quit(1 if fails > 0 else 0)

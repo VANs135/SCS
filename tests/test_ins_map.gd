@@ -198,7 +198,7 @@ func _run() -> void:
 	check("INS 5.4 places 383 units", st.unit_state.size(), 383)
 	check("INS 5.4 allied count", st.unit_state.keys().filter(func(u): return st.unit_side(u) == "allied").size(), 207)
 	check("INS 5.4 german count", st.unit_state.keys().filter(func(u): return st.unit_side(u) == "german").size(), 176)
-	check("INS 5.4 pending setup resolves", st.unit_state.size() > 69, true)
+	check("INS 5.4 pending setup resolves", st.setup_total_units, 318)
 	var snapped: String = st.profile.normalize_hex("B16.35", st.hexes)
 	check("edge hex snaps inside its panel",
 		st.hexes.has(snapped) and snapped.begins_with("B."), true)

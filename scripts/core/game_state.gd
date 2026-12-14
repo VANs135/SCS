@@ -3107,6 +3107,13 @@ func terrain_mp_for(uid: String, hx: String) -> float:
 	var worst := 0.0
 	var power := is_motorized(uid) if uid != "" else false
 	var udef := unit_def(uid) if uid != "" else {}
+	if uid != "":
+		# 2.4/G2：地形消耗也要按当前朝上那一面算——Polder 看当前面 MA，
+		# 黄鸭看当前面还能不能涉水。只加运行时键，不动 `movement` 原值，
+		# 免得把别作的静态读法一起改了。
+		udef = udef.duplicate()
+		udef["_movement_face"] = printed_movement(uid)
+		udef["_dukw_face"] = is_dukw(uid)
 	for name in names:
 		worst = maxf(worst, profile.terrain_mp(tec, str(name), weather, power, udef))
 	return worst

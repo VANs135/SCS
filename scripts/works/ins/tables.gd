@@ -69,8 +69,8 @@ static func terrain_mp(tec: Dictionary, terrain: String, _weather: String = "",
 		return _number(mp.get("value"), 0.0)
 	if kind == "special":
 		# APP9 note d: Polder costs low-MA units 2 MP; printed MA 8+ pays 5 MP
-		# unless the unit has DUKW capability.
-		var ma := int(unit_def.get("movement", 0))
+		# unless the unit has DUKW capability. 减损翻面后按背面印值算。
+		var ma := int(unit_def.get("_movement_face", unit_def.get("movement", 0)))
 		if dukw or ma < 8:
 			return _number(mp.get("value"), 2.0)
 		return _number(mp.get("high_ma_value"), 5.0)
@@ -78,6 +78,8 @@ static func terrain_mp(tec: Dictionary, terrain: String, _weather: String = "",
 
 
 static func _has_dukw(unit_def: Dictionary) -> bool:
+	if unit_def.has("_dukw_face"):
+		return bool(unit_def["_dukw_face"])
 	if bool(unit_def.get("dukw_capable", false)):
 		return true
 	var caps = unit_def.get("capabilities", [])

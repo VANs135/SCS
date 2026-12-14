@@ -88,7 +88,7 @@ static func scenario(profile: WorkProfile, sid: String) -> Dictionary:
 			seen_units[uid] = true
 		per_side[sd] = int(per_side.get(sd, 0)) + 1
 	# `w/i N` setup is placed by GameState; the briefing must count the same
-	# concrete refs, once, or the picker would advertise 69 instead of 385.
+	# concrete refs, once, or the picker would advertise 65 instead of 383.
 	for entry in d.get("pendingSetup", []):
 		if not entry is Dictionary or str(entry.get("reason", "")) != "within_radius":
 			continue
