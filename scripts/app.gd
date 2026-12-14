@@ -1502,8 +1502,11 @@ func _open_air_pick(side: String, hx: String) -> void:
 		_close_air_pick()
 		_note("空袭", "本回合没有可投入的空袭")
 		return
+	# ScrollContainer 不把内容高度传给父容器，点名窗只按标题算出 40px 高，
+	# 下面的“投入 N 枚”按钮会被裁在窗外点不到。按行数显式给高度。
+	var pick_rows := air_pick_list.get_child_count()
 	air_pick_window.reset_size()
-	air_pick_window.size.y = minf(air_pick_window.size.y, 240.0)
+	air_pick_window.size = Vector2(240, minf(40.0 + pick_rows * 24.0 + 10.0, 240.0))
 	air_pick_window.visible = true
 	air_pick_window.move_to_front()
 
