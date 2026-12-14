@@ -95,7 +95,7 @@
 ## 7. M0 结论与缺口
 
 - **已覆盖**：初设、移动、增援、炮击、空袭、战斗、撤退、推进、超堆叠、爆桥、阶段推进。M1 验收样本（种子 23，苏军第 1 回合 `28.11`，攻 `C121/C122/C123` 打守 `C004`，掷出 `D1r2`）已跑通“提交→掷骰→守方断线→原席恢复→选损失→退两格→推进”。
-- **仍待补**：初设阶段的两席并发门禁（现在按 `setup_side` 串行）；四回合全程回归里的真实初设/移动/炮击/战斗操作；空袭盘面待选窗的真实点击回归。
+- **仍待补**：初设阶段的两席并发门禁（现在按 `setup_side` 串行）；四回合全程回归里的真实初设/炮击操作；空袭盘面待选窗的真实点击回归。
 - **暂不适用**：空降/DZ、离图炮击、工兵/渡口等 INS/FJ 专有入口；接入其他作品时按作品模块声明，不往 `MatchSession` 里塞作品判断。
-- **测试入口**：`tests/test_net_match_flow.gd`（裁判层）、`tests/test_net_clients.gd`（双客户端层）、`tests/test_net_air_strike.gd`（空袭命令与拆分）。跑法：
+- **测试入口**：`tests/test_net_match_flow.gd`（裁判层）、`tests/test_net_clients.gd`（双客户端层）、`tests/test_net_air_strike.gd`（空袭命令与拆分）、`tests/test_net_full_ops.gd`（四回合真实移动/战斗/终局）。跑法：
   `Godot_v4.7.2-stable_win64_console.exe --headless --path E:\Project_SCS\SCS --script res://tests/test_net_clients.gd`
