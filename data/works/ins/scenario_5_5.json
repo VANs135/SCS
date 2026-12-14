@@ -89,7 +89,7 @@
    "hex": "A46.13",
    "side": "allied",
    "formation": "4 CW Para Bde",
-   "stepLoss": false,
+   "stepLoss": true,
    "dg": false
   },
   {
@@ -97,7 +97,7 @@
    "hex": "A46.13",
    "side": "allied",
    "formation": "4 CW Para Bde",
-   "stepLoss": false,
+   "stepLoss": true,
    "dg": false
   },
   {
@@ -137,7 +137,7 @@
    "hex": "A46.15",
    "side": "allied",
    "formation": "CW Glider Pilot Rgt",
-   "stepLoss": false,
+   "stepLoss": true,
    "dg": false
   },
   {
@@ -187,19 +187,16 @@
    "formation": "CW Glider Pilot Rgt",
    "stepLoss": false,
    "dg": false
+  },
+  {
+   "unitId": "INS-0605",
+   "hex": "A47.14",
+   "side": "allied",
+   "formation": "1 CW Abn Div",
+   "stepLoss": true
   }
  ],
  "pendingSetup": [
-  {
-   "side": "allied",
-   "raw": "A47.14: 1 CW AL Bde (C/KSB, D/KSB CW Glider Co) , CW Glider Pilot Rgt (D/1 CW Pilot Co), 1 CW Abn Div (1 CW Rec Co (-1 step)",
-   "reason": "unresolved_unit_ref",
-   "unitRef": {
-    "raw": "-1 step",
-    "status": "fragment"
-   },
-   "anchorHex": "A47.14"
-  },
   {
    "side": "allied",
    "raw": "w/i 1 A46.11: 4 CW Para Bde (A/11 (-1 step), B/11 (-1 step) CW Para Co), 1 AL Bde (C/Ssf CW Glider Co, Spt/Ssf CW Weapon Co)",

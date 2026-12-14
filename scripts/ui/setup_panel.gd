@@ -170,6 +170,9 @@ func refresh() -> void:
 		b.text = _row_text(group)
 		b.tooltip_text = "锚格 %s，半径 %d；双击地图上的堆叠选单位，再点青柠格改放" % [
 			str(group.get("anchor_label", group.get("anchor_raw", ""))), int(group.get("radius", 0))]
+		if bool(group.get("with_formation", false)):
+			b.tooltip_text = "随编成摆放：候选 %d 格；双击地图上的堆叠选单位，再点青柠格改放" % \
+				(group.get("anchors", []) as Array).size()
 		b.pressed.connect(func(): group_selected.emit(idx))
 		if idx == int(state.setup_selected):
 			b.add_theme_stylebox_override("normal", _style(
@@ -199,9 +202,16 @@ func _row_text(group: Dictionary) -> String:
 	var road := " · 沿路" if bool(group.get("on_road", false)) else ""
 	var moved: int = state.setup_group_moved_units(group)
 	var status := "锚格" if moved == 0 else "%d/%d 调" % [moved, n]
-	return "%s · %s ±%d%s · %s" % [
+	if bool(group.get("with_formation", false)):
+		status = "随编成" if moved == 0 else "%d/%d 调" % [moved, n]
+		var span := "（%d 格）" % (group.get("anchors", []) as Array).size()
+		return "%s · %s%s%s · %s" % [
+			str(group.get("formation", "")),
+			str(group.get("anchor_label", group.get("anchor_raw", ""))), span, road, status]
+	var radius_text := "" if radius <= 0 else " ±%d" % radius
+	return "%s · %s%s%s · %s" % [
 		str(group.get("formation", "")),
-		str(group.get("anchor_label", group.get("anchor_raw", ""))), radius, road, status]
+		str(group.get("anchor_label", group.get("anchor_raw", ""))), radius_text, road, status]
 
 
 func _label(text_value: String, size: int, color: Color) -> Label:

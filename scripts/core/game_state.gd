@@ -849,12 +849,45 @@ func _prepare_setup() -> void:
 	if scenario == null:
 		return
 	var order := _setup_side_order()
-	for entry in scenario.get("pendingSetup", []):
+	# 印刷固定格的编成先登记：后面「随某编成摆放」的候选格就取这些格。
+	var formation_hexes := {}
+	var seen_formations := {}
+	for raw_fixed in scenario.get("units", []):
+		if raw_fixed is Dictionary:
+			_setup_note_formation(formation_hexes, seen_formations,
+				str(raw_fixed.get("side", "")), str(raw_fixed.get("formation", "")),
+				str(raw_fixed.get("hex", "")))
+	var entries: Array = scenario.get("pendingSetup", [])
+	for entry_index in entries.size():
+		var entry = entries[entry_index]
 		if not entry is Dictionary:
 			continue
-		if str(entry.get("reason", "")) != "within_radius":
-			continue
+		var reason := str(entry.get("reason", ""))
 		var side := str(entry.get("side", profile.default_side() if profile != null else ""))
+		if reason == "ambiguous_hexes":
+			# 原文「Setup with 1 CW Abn Div except A49.06」/「Setup with any of
+			# the above」：这几枚不印格号，而是摆在该编成已有的格上，玩家自选。
+			var spec := _setup_with_spec(entry, side, seen_formations)
+			if spec.is_empty():
+				continue
+			var exclude: Array = spec.get("exclude", [])
+			var cands: Array = []
+			for f in spec.get("formations", []):
+				for raw_hx in formation_hexes.get(str(f), []):
+					var cand := str(raw_hx)
+					if cand == "" or cands.has(cand) or exclude.has(cand) or not hexes.has(cand):
+						continue
+					cands.append(cand)
+			if cands.is_empty():
+				_log("初设：「%s」在本方同编成格里找不到落点，跳过。" % str(entry.get("raw", "")))
+				continue
+			for group in _setup_add_entry_groups(entry, side, cands, 0, entry_index,
+					str(spec.get("label", "")), str(entry.get("raw", "")), true):
+				_setup_note_formation(formation_hexes, seen_formations, side,
+					str(group.get("formation", "")), str(group.get("hex", "")))
+			continue
+		if reason != "within_radius":
+			continue
 		var anchor_raw := str(entry.get("anchorHex", ""))
 		if anchor_raw == "":
 			continue
@@ -869,75 +902,13 @@ func _prepare_setup() -> void:
 		if anchors.is_empty():
 			_log("初设：锚格 %s 不在图内，%s 的该条未生成可放置组。" % [anchor_raw, side])
 			continue
-		var anchor := str(anchors[0])
 		var radius := maxi(0, int(entry.get("within", 0)))
-		var entry_index := setup_groups.size()
-		for group in entry.get("groups", []):
-			if not group is Dictionary:
-				continue
-			var ids: Array = []
-			var step_ids := {}
-			for ref in group.get("unit_refs", []):
-				if not ref is Dictionary:
-					continue
-				var status := str(ref.get("status", "ok"))
-				if status != "" and status != "ok":
-					continue
-				var uid := str(ref.get("ref", ""))
-				if uid == "" or not unit_defs.has(uid) or unit_state.has(uid):
-					continue
-				if ids.has(uid):
-					continue
-				ids.append(uid)
-				if bool(ref.get("step_minus_1", false)):
-					step_ids[uid] = true
-			if ids.is_empty():
-				continue
-			var label := str(group.get("formation", ""))
-			if label == "":
-				label = str(entry.get("raw", "")).split(":")[0]
-			# The printed source can split one formation across two group rows on
-			# the same anchor (e.g. the Gds Arm Div duplicate in 5.4). Merge them
-			# into one card instead of showing two cards that fight over one unit.
-			var existing: Dictionary = {}
-			for old in setup_groups:
-				if str(old.get("side", "")) == side \
-						and str(old.get("anchor", "")) == anchor \
-						and str(old.get("formation", "")) == label:
-					existing = old
-					break
-			if not existing.is_empty():
-				var old_ids: Array = existing.get("unit_ids", [])
-				var added := 0
-				for uid in ids:
-					if not old_ids.has(str(uid)):
-						old_ids.append(str(uid))
-						added += 1
-					if bool(step_ids.get(str(uid), false)):
-						existing["step_ids"][str(uid)] = true
-				existing["unit_ids"] = old_ids
-				setup_total_units += added
-				continue
-			setup_groups.append({
-				"index": setup_groups.size(),
-				"side": side,
-				"formation": label,
-				"anchor": anchor,
-				"anchors": anchors,
-				"anchor_raw": anchor_raw,
-				"anchor_label": " / ".join(anchor_labels),
-				"radius": radius,
-				"on_road": str(entry.get("raw", "")).to_lower().contains("on road"),
-				"unit_ids": ids,
-				"step_ids": step_ids,
-				"placed": false,
-				"hex": "",
-				"at_anchor": false,
-				"moved": false,
-				"entry_index": entry_index,
-				"raw": str(entry.get("raw", "")),
-			})
-			setup_total_units += ids.size()
+		for group in _setup_add_entry_groups(entry, side, anchors, radius, entry_index,
+				" / ".join(anchor_labels), anchor_raw, false):
+			# 这一组会落在印刷锚格上，先把「编成→格」记下来，后面的
+			#「Setup with any of the above」才有格可用。
+			_setup_note_formation(formation_hexes, seen_formations, side,
+				str(group.get("formation", "")), str(anchors[0]))
 	if setup_groups.is_empty():
 		return
 	setup_active = true
@@ -953,6 +924,148 @@ func _prepare_setup() -> void:
 		setup_groups.size(), setup_placed_units, side_name(setup_side)])
 
 
+## 把一条初设记录里的 groups 变成游戏里的初设组。`anchors` 就是可改放格：
+## `w/i N` 传印刷锚格 + 半径，`with formation` 传同编成格的候选集 + 半径 0。
+## 返回本条新建或并入的组，调用方据此登记编成→格，供后面的「随上列编成」用。
+func _setup_add_entry_groups(entry: Dictionary, side: String, anchors: Array,
+		radius: int, entry_index: int, anchor_label: String, anchor_raw: String,
+		with_formation: bool) -> Array:
+	var touched: Array = []
+	if anchors.is_empty():
+		return touched
+	var anchor := str(anchors[0])
+	for group in entry.get("groups", []):
+		if not group is Dictionary:
+			continue
+		var ids: Array = []
+		var step_ids := {}
+		for ref in group.get("unit_refs", []):
+			if not ref is Dictionary:
+				continue
+			var status := str(ref.get("status", "ok"))
+			if status != "" and status != "ok":
+				continue
+			var uid := str(ref.get("ref", ""))
+			if uid == "" or not unit_defs.has(uid) or unit_state.has(uid):
+				continue
+			if ids.has(uid):
+				continue
+			ids.append(uid)
+			if bool(ref.get("step_minus_1", false)):
+				step_ids[uid] = true
+		if ids.is_empty():
+			continue
+		var label := str(group.get("formation", ""))
+		if label == "":
+			label = str(entry.get("raw", "")).split(":")[0]
+		# The printed source can split one formation across two group rows on
+		# the same anchor (e.g. the Gds Arm Div duplicate in 5.4). Merge them
+		# into one card instead of showing two cards that fight over one unit.
+		var existing: Dictionary = {}
+		for old in setup_groups:
+			if str(old.get("side", "")) == side \
+					and str(old.get("anchor", "")) == anchor \
+					and str(old.get("formation", "")) == label:
+				existing = old
+				break
+		if not existing.is_empty():
+			var old_ids: Array = existing.get("unit_ids", [])
+			var added := 0
+			for uid in ids:
+				if not old_ids.has(str(uid)):
+					old_ids.append(str(uid))
+					added += 1
+				if bool(step_ids.get(str(uid), false)):
+					existing["step_ids"][str(uid)] = true
+			existing["unit_ids"] = old_ids
+			setup_total_units += added
+			touched.append(existing)
+			continue
+		var made := {
+			"index": setup_groups.size(),
+			"side": side,
+			"formation": label,
+			"anchor": anchor,
+			"anchors": anchors,
+			"anchor_raw": anchor_raw,
+			"anchor_label": anchor_label,
+			"radius": radius,
+			"on_road": str(entry.get("raw", "")).to_lower().contains("on road"),
+			"unit_ids": ids,
+			"step_ids": step_ids,
+			"placed": false,
+			"hex": "",
+			"at_anchor": false,
+			"moved": false,
+			"entry_index": entry_index,
+			"raw": str(entry.get("raw", "")),
+			"with_formation": with_formation,
+		}
+		setup_groups.append(made)
+		setup_total_units += ids.size()
+		touched.append(made)
+	return touched
+
+
+## 记下某编成已经落在哪些格。固定格与已生成的初设组都要记，
+## 「Setup with 1 CW Abn Div」这类条目才有格可取。
+func _setup_note_formation(formation_hexes: Dictionary, seen: Dictionary,
+		side: String, formation: String, hx: String) -> void:
+	if formation == "":
+		return
+	var list: Array = seen.get(side, [])
+	if not list.has(formation):
+		list.append(formation)
+	seen[side] = list
+	if hx == "":
+		return
+	if profile != null:
+		hx = profile.normalize_hex(hx, hexes)
+	var hex_list: Array = formation_hexes.get(formation, [])
+	if not hex_list.has(hx):
+		hex_list.append(hx)
+	formation_hexes[formation] = hex_list
+
+
+## 解析「Setup with <编成> except <格>」与「Setup with any of the above」。
+## 只认原文这两种写法，解析不出来就返回空，交给日志，不猜格号。
+func _setup_with_spec(entry: Dictionary, side: String, seen_formations: Dictionary) -> Dictionary:
+	var head := str(entry.get("raw", "")).split(":")[0].strip_edges()
+	var lower := head.to_lower()
+	if not lower.begins_with("setup with "):
+		return {}
+	var tail := head.substr(11).strip_edges()
+	var exclude: Array = []
+	var formations: Array = []
+	if tail.to_lower().begins_with("any of the above"):
+		formations = (seen_formations.get(side, []) as Array).duplicate()
+		if formations.is_empty():
+			return {}
+		return {"formations": formations, "exclude": exclude, "label": "随上列编成"}
+	var cut := tail.to_lower().find(" except ")
+	if cut >= 0:
+		formations.append(tail.substr(0, cut).strip_edges())
+		for piece in tail.substr(cut + 8).split(","):
+			var raw_hx := str(piece).strip_edges()
+			if raw_hx == "":
+				continue
+			var hx := raw_hx
+			if profile != null:
+				hx = profile.normalize_hex(raw_hx, hexes)
+			if hexes.has(hx):
+				exclude.append(hx)
+	else:
+		formations.append(tail)
+	formations = formations.filter(func(f): return str(f) != "")
+	if formations.is_empty():
+		return {}
+	return {
+		"formations": formations,
+		"exclude": exclude,
+		"label": "随 %s" % str(formations[0]),
+	}
+
+
 ## Lay every group on its first printed anchor. This is the Smolensk
 ## `fixedTolerant` / † behaviour: the printed hex is the starting stack even if
 ## it overstacks, while the radius overlay below remains the legal relocation
@@ -964,10 +1077,65 @@ func _setup_place_anchor_groups() -> void:
 		if bool(group.get("placed", false)):
 			continue
 		var anchor := str(group.get("anchor", ""))
+		if bool(group.get("with_formation", false)):
+			# 候选格里挑当前堆得最松的一格起堆，免得 4 个排全压在同一格上。
+			var best := _setup_least_crowded_candidate(group)
+			if best != "":
+				anchor = best
+				group["anchor"] = best
+			_log("初设：%s「%s」随编成起堆在 %s；可在同编成格之间改放（%d 格）。" % [
+				side_name(str(group.get("side", ""))), str(group.get("formation", "")),
+				anchor, (group.get("anchors", []) as Array).size()])
+			_setup_place_group_at_anchor(group)
+			continue
 		if not setup_candidates(int(group.get("index", -1))).has(anchor):
 			_log("初设：%s「%s」按印刷锚格 %s 起堆；改放仍按桥/沿路过滤。" % [
 				side_name(str(group.get("side", ""))), str(group.get("formation", "")), anchor])
 		_setup_place_group_at_anchor(group)
+
+
+## 盘面上某编成（同一方）已摆到的格。初设「随某编成摆放」用它算候选，
+## 测试也用它翻格，不写死格号。
+func hexes_with_formation(formation: String, side: String = "") -> Array:
+	var out: Array = []
+	if formation == "":
+		return out
+	if scenario != null:
+		for raw in scenario.get("units", []):
+			if not raw is Dictionary:
+				continue
+			if str(raw.get("formation", "")) != formation:
+				continue
+			if side != "" and str(raw.get("side", "")) != side:
+				continue
+			var raw_hx := str(raw.get("hex", ""))
+			var hx := raw_hx
+			if profile != null:
+				hx = profile.normalize_hex(raw_hx, hexes)
+			if hexes.has(hx) and not out.has(hx):
+				out.append(hx)
+	for group in setup_groups:
+		if str(group.get("formation", "")) != formation:
+			continue
+		if side != "" and str(group.get("side", "")) != side:
+			continue
+		var g_hx := str(group.get("hex", ""))
+		if g_hx != "" and not out.has(g_hx):
+			out.append(g_hx)
+	return out
+
+
+func _setup_least_crowded_candidate(group: Dictionary) -> String:
+	var side := str(group.get("side", ""))
+	var best := ""
+	var best_load := -1
+	for raw_hx in setup_candidates(int(group.get("index", -1))):
+		var hx := str(raw_hx)
+		var load := stack_count(hx, side)
+		if best_load < 0 or load < best_load:
+			best = hx
+			best_load = load
+	return best
 
 
 func _setup_place_group_at_anchor(group: Dictionary) -> void:

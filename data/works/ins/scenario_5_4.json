@@ -31,7 +31,7 @@
    "hex": "A47.21",
    "side": "allied",
    "formation": "4 CW Para Bde",
-   "stepLoss": false,
+   "stepLoss": true,
    "dg": false
   },
   {
@@ -47,7 +47,7 @@
    "hex": "A47.21",
    "side": "allied",
    "formation": "4 CW Para Bde",
-   "stepLoss": false,
+   "stepLoss": true,
    "dg": false
   },
   {
@@ -127,7 +127,7 @@
    "hex": "A46.13",
    "side": "allied",
    "formation": "4 CW Para Bde",
-   "stepLoss": false,
+   "stepLoss": true,
    "dg": false
   },
   {
@@ -135,7 +135,7 @@
    "hex": "A46.13",
    "side": "allied",
    "formation": "4 CW Para Bde",
-   "stepLoss": false,
+   "stepLoss": true,
    "dg": false
   },
   {
@@ -175,7 +175,7 @@
    "hex": "A46.15",
    "side": "allied",
    "formation": "CW Glider Pilot Rgt",
-   "stepLoss": false,
+   "stepLoss": true,
    "dg": false
   },
   {
@@ -231,7 +231,7 @@
    "hex": "A46.11",
    "side": "allied",
    "formation": "4 CW Para Bde",
-   "stepLoss": false,
+   "stepLoss": true,
    "dg": false
   },
   {
@@ -239,7 +239,7 @@
    "hex": "A46.11",
    "side": "allied",
    "formation": "4 CW Para Bde",
-   "stepLoss": false,
+   "stepLoss": true,
    "dg": false
   },
   {
@@ -263,7 +263,7 @@
    "hex": "A47.12",
    "side": "allied",
    "formation": "1 CW Para Bde",
-   "stepLoss": false,
+   "stepLoss": true,
    "dg": false
   },
   {
@@ -271,7 +271,7 @@
    "hex": "A47.12",
    "side": "allied",
    "formation": "1 CW Para Bde",
-   "stepLoss": false,
+   "stepLoss": true,
    "dg": false
   },
   {
@@ -279,7 +279,7 @@
    "hex": "A47.12",
    "side": "allied",
    "formation": "1 CW Para Bde",
-   "stepLoss": false,
+   "stepLoss": true,
    "dg": false
   },
   {
@@ -415,7 +415,7 @@
    "hex": "A51.21",
    "side": "german",
    "formation": "3 Wach Bn",
-   "stepLoss": false,
+   "stepLoss": true,
    "dg": false
   },
   {
@@ -423,7 +423,7 @@
    "hex": "A51.21",
    "side": "german",
    "formation": "3 Wach Bn",
-   "stepLoss": false,
+   "stepLoss": true,
    "dg": false
   },
   {
@@ -431,7 +431,7 @@
    "hex": "A51.21",
    "side": "german",
    "formation": "3 Wach Bn",
-   "stepLoss": false,
+   "stepLoss": true,
    "dg": false
   },
   {
@@ -455,7 +455,7 @@
    "hex": "A53.15",
    "side": "german",
    "formation": "Krafft",
-   "stepLoss": false,
+   "stepLoss": true,
    "dg": false
   },
   {
@@ -463,7 +463,7 @@
    "hex": "A53.15",
    "side": "german",
    "formation": "Krafft",
-   "stepLoss": false,
+   "stepLoss": true,
    "dg": false
   },
   {
@@ -537,6 +537,13 @@
    "formation": "10 SS Pz Div",
    "stepLoss": false,
    "dg": false
+  },
+  {
+   "unitId": "INS-0605",
+   "hex": "A47.14",
+   "side": "allied",
+   "formation": "1 CW Abn Div",
+   "stepLoss": true
   }
  ],
  "pendingSetup": [
@@ -557,16 +564,6 @@
    "raw": "E59.30: 101 Abn Div Glider & Div Troops LZ/DZ",
    "reason": "no_unit_groups",
    "anchorHex": "E59.30"
-  },
-  {
-   "side": "allied",
-   "raw": "A47.14: 1 CW AL Bde (C/KSB, D/KSB CW Glider Co) , CW Glider Pilot Rgt (D/1 CW Pilot Co), 1 CW Abn Div (1 CW Rec Co (-1 step)",
-   "reason": "unresolved_unit_ref",
-   "anchorHex": "A47.14",
-   "unitRef": {
-    "raw": "-1 step",
-    "status": "fragment"
-   }
   },
   {
    "side": "allied",

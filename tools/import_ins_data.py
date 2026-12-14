@@ -36,6 +36,17 @@ WORK_ID = "it-never-snows"
 SERIES_VERSION = "1.8"
 RULES_VERSION = "1.1"
 
+# 原文排印缺右括号的初设行：INS_Rules_v1.1 第 9 页（5.4 / 5.5 盟军 Set Up）
+#   A47.14: 1 CW AL Bde (...), CW Glider Pilot Rgt (...), 1 CW Abn Div (1 CW Rec Co (-1 step)
+# 书里末尾少一个 ")"，解析器把 "-1 step" 当成独立残片，1 CW Rec Co（INS-0605）
+# 因此从未上图。这里按原文补回这一枚，并丢掉那条 fragment 记录。
+SETUP_TYPO_FIXES = {
+    "5.4": [{"rawPrefix": "A47.14:", "unitId": "INS-0605", "hex": "A47.14",
+             "side": "allied", "formation": "1 CW Abn Div", "stepLoss": True}],
+    "5.5": [{"rawPrefix": "A47.14:", "unitId": "INS-0605", "hex": "A47.14",
+             "side": "allied", "formation": "1 CW Abn Div", "stepLoss": True}],
+}
+
 SIDE_MAP = {"axis": "german", "allied": "allied"}
 CLASS_MAP = {
     "infantry": "infantry",
@@ -431,7 +442,8 @@ def normalise_scenario(scenario: dict) -> dict:
                         "hex": hx,
                         "side": side,
                         "formation": formation,
-                        "stepLoss": False,
+                        # 原文 "(-1 step)" 是开局就带一步损失，固定格也要落。
+                        "stepLoss": bool(ref.get("step_minus_1", False)),
                         "dg": False,
                     })
                     placed_any = True
@@ -445,6 +457,23 @@ def normalise_scenario(scenario: dict) -> dict:
     victory = scenario.get("victory", [])
     if isinstance(victory, str):
         victory = [victory]
+    for fix in SETUP_TYPO_FIXES.get(str(scenario.get("no", "")), []):
+        if any(str(u.get("unitId", "")) == str(fix["unitId"]) for u in units):
+            continue
+        units.append({
+            "unitId": str(fix["unitId"]),
+            "hex": str(fix["hex"]),
+            "side": str(fix["side"]),
+            "formation": str(fix["formation"]),
+            "stepLoss": bool(fix.get("stepLoss", False)),
+            "dg": False,
+        })
+        seen.add(str(fix["unitId"]))
+        pending = [
+            p for p in pending
+            if not (str(p.get("reason", "")) == "unresolved_unit_ref"
+                    and str(p.get("raw", "")).startswith(str(fix["rawPrefix"])))
+        ]
     out = {
         "schemaVersion": 1,
         "scenarioId": str(scenario.get("no", "")),
