@@ -162,7 +162,7 @@ func _run() -> void:
 	net = LobbyNetScript.new()
 	net.starter = _launch_match
 	var plain_ws := bool(cfg.get("plainWs", false))
-	var public_name := str(cfg.get("publicCommonName", "SCS Lobby"))
+	var public_name := str(cfg.get("publicCommonName", ""))
 	var start_opts := {
 		"plainWs": plain_ws,
 		"bindHost": str(cfg.get("bindHost", "127.0.0.1" if plain_ws else "0.0.0.0")),
@@ -212,7 +212,7 @@ func _run() -> void:
 	if public_port <= 0:
 		public_port = int(net.port)
 	var info := {"port": public_port, "certPem": public_cert if plain_ws else str(net.cert_pem),
-		"commonName": (str(cfg.get("publicCommonName", "SCS Lobby")) if plain_ws else "SCS Lobby"),
+		"commonName": (public_name if plain_ws else "SCS Lobby"),
 		"protocol": 1}
 	var info_path := str(cfg.get("infoPath", ""))
 	if info_path != "":
