@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import json
 import re
+import argparse
 import hashlib
 from pathlib import Path
 
@@ -596,6 +597,10 @@ def normalise_scenario(scenario: dict) -> dict:
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser(description="INS 数据导入")
+    parser.add_argument("--units-only", action="store_true",
+                        help="只重写 units.json，不动剧本/表/work.json（单位字段微调时用）")
+    args = parser.parse_args()
     units_src = read_json(UNITS_SRC)
     scenarios_src = read_json(SCENARIOS_SRC)
     tec_src = read_json(TEC_SRC)
@@ -616,6 +621,9 @@ def main() -> None:
         "units": units,
     }
     write_json(OUT_DIR / "units.json", units_out)
+    if args.units_only:
+        print(f"wrote {OUT_DIR / 'units.json'} units={len(units)} (units-only)")
+        return
 
     tec = normalise_tec(tec_src)
     write_json(OUT_DIR / "tec.json", tec)
