@@ -37,6 +37,19 @@ func _run() -> void:
 	check("light bridge blocks armor-oval recon", light_armor >= 100000.0, true)
 	check("light bridge passes plain recon", light_plain, 0.0)
 
+	# 1.16 字段口径：源库在 units.json 逐枚写 armor_oval 后，导入器带出的旗标
+	# 必须和 unit_traits.json 的名单完全一致；源库还没补字段时旗标全 false，
+	# 判定退回名单，行为不变。
+	var flagged: Array = []
+	for uid in s.unit_defs:
+		if bool(s.unit_def(str(uid)).get("armor_oval", false)):
+			flagged.append(str(uid))
+	flagged.sort()
+	var listed: Array = s.profile._armor_oval_ids.keys()
+	listed.sort()
+	check("armor_oval flags agree with dataset", flagged.is_empty() or flagged == listed, true)
+	check("armor oval list is the 14 printed ovals", listed.size(), 14)
+
 	# 渡口表：相邻对用来测 ZOC，两格中心对用来测 BFS 补给。
 	var adj: Array = []
 	var far: Array = []

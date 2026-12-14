@@ -157,6 +157,21 @@ def as_int(value, default: int = 0) -> int:
     return default
 
 
+def as_bool(value, default: bool = False) -> bool:
+    """源库布尔字段的宽松读取：true/false、'true'/'false'、1/0、yes/no。"""
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, (int, float)):
+        return bool(value)
+    if isinstance(value, str):
+        text = value.strip().lower()
+        if text in ("true", "yes", "y", "1"):
+            return True
+        if text in ("false", "no", "n", "0", ""):
+            return False
+    return default
+
+
 def side_id(raw: str) -> str:
     return SIDE_MAP.get(str(raw), str(raw))
 
@@ -212,6 +227,8 @@ def normalise_unit(piece: dict) -> dict:
         "exploit": bool(piece.get("exploit", False)),
         "motorized": False,
         "recon": str(piece.get("type", "")) == "recce",
+        # 1.16：装甲椭圆只认单位符号里画了椭圆的单位，判定在 profile._is_armor()
+        "armor_oval": as_bool(piece.get("armor_oval", False)),
         "artillery": ranged,
         "heavy_artillery": bool(piece.get("heavy_artillery", False)),
         "art_class": piece.get("art_class"),
@@ -628,8 +645,12 @@ def main() -> None:
         write_json(OUT_DIR / f"scenario_{sid.replace('.', '_')}.json", data)
 
     work = read_json(OUT_DIR / "work.json")
+    # 导入器只做数据搬运：已通过验收的状态（*-complete）不被重新降级
+    status = str(work.get("status", ""))
+    if not status.endswith("-complete"):
+        status = "data-partial-map-missing"
     work.update({
-        "status": "data-partial-map-missing",
+        "status": status,
         "scenarios": scenario_ids,
         "unitCount": len(units),
         "scenarioCount": len(scenario_ids),

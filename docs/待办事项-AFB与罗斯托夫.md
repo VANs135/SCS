@@ -2,8 +2,8 @@
 
 - 日期：2026-12-12
 - 范围：核对与定向修复。证据与验收口径保留，修复只落在各作品自己的专规集。
-- 结论：AFB 的 TEC 抄录基本正确，问题集中在执行层与测试口径，已确认 3 项 P1；罗斯托夫的地图、TEC、单位、剧本、入场锚点和胜利条件机械比对基本一致。Turn Record Chart 第 7 格印 Mud，2.3 从第 7 回合开局即泥泞；另有文档过期和地形 P7 目检未完成。
-- 2026-12-12 已修：AFB-T1/T2/T3/T4、ROS-T1 核对/T2/T3/T6，并把 ROS 入场区从 2 格邻域收回 13 个印刷锚点格（ROS-T5）。ROS-T4（P7 地形目检）仍待用户按格号确认。
+- 结论：AFB 的 TEC 抄录基本正确，问题集中在执行层与测试口径，已确认 3 项 P1；罗斯托夫的地图、TEC、单位、剧本、入场锚点和胜利条件机械比对基本一致。Turn Record Chart 第 7 格印 Mud，2.3 从第 7 回合开局即泥泞；另有文档过期一项。
+- 2026-12-12 已修：AFB-T1/T2/T3/T4、ROS-T1 核对/T2/T3/T6，并把 ROS 入场区从 2 格邻域收回 13 个印刷锚点格（ROS-T5）。ROS-T4（P7 地形目检）已于 2026-12-14 由用户签认关闭。
 
 ## 0. 本次实际运行的验证
 
@@ -250,9 +250,11 @@ ROS 1.8 没有规定“开局一定 Clear”；2.3 从第 7 回合开局，而�
 
 `docs/rostov-turn.md:26` 写“德军炮击上限 = 掷骰 ÷2 向上取整”，但源 ROS 1.8 只在 Mud 与 Deep Freeze 给德军这个上限；Clear 没有上限。`profile.artillery_cap()` 在 Clear 返回 999，代码更贴源规则。文档应改为“泥泞/严寒时德军掷骰减半；晴天无上限”，并核对 `docs/rostov-turn.md:84` 对 `test_turn_flow` 的描述是否也需要限定天气。
 
-#### ROS-T4（P2，验收项）地形库仍是 P7 目检状态
+#### ROS-T4（已关闭，2026-12-14 用户签认）地形库 P7 目检
 
-`data/works/rostov/work.json` 仍为 `status=trial`，`terrainDBStatus` 写“P7 目检待用户按格号确认”；源 `map_hexes.json` 的 `meta` 也是同一状态。机械比对只能证明“工作副本与源库一致”，不能证明“源库与印刷图一致”。在 P7 逐格确认前，不应把罗斯托夫地形库当作最终验收。
+用户宣布 P7 地形目检完结，`pending_visual` 全部转为 `measured`。落点：源 `map_hexes.json` 的 `meta.status`/`meta.terrain_status` 与 2025 格 `terrain_status`（19 格 `manual` 保留）、运行时 `map.json` 的 `meta.terrain_status`/`meta.terrain_db.source_status` 与同名逐格字段、`work.json` 的 `terrainDBStatus`。`terrain_prev_by_measure.terrain_status` 保留 `pending_visual` 作历史快照，不改。`work.json` 的 `status` 由 `trial` 改为 `map-ready-rules-complete`，与 INS 一致。改前备份在 `_工作文件\rostov_map*.bak_p7.json`。
+
+（原记录）机械比对只能证明“工作副本与源库一致”，不能证明“源库与印刷图一致”，故签认前不作为最终验收。
 
 #### ROS-T5（已修，2026-12-12）入场区曾外扩 2 格
 
@@ -266,7 +268,7 @@ ROS 1.8 没有规定“开局一定 Clear”；2.3 从第 7 回合开局，而�
 
 - 未跑完整 `test_turn_flow`、`test_ui_smoke`，不能把本轮三项定向测试当成全作品验收。
 - 单位 `type`/`name` 未逐项与源库对照；已核对 ID、图片、核心数值、capabilities 关键字段和两步单位背面。
-- 地图 P7 目检仍需用户按格号确认；2.3 的初始天气已按 Turn Record Chart 第 7 格定为 Mud；入场区已按 13 个印刷锚点格收敛。
+- 地图 P7 目检已于 2026-12-14 由用户签认（见 ROS-T4）；2.3 的初始天气已按 Turn Record Chart 第 7 格定为 Mud；入场区已按 13 个印刷锚点格收敛。
 
 ---
 
@@ -279,7 +281,7 @@ ROS 1.8 没有规定“开局一定 Clear”；2.3 从第 7 回合开局，而�
 5. ROS-T1：按 Turn Record Chart 第 7 格确认 2.3 为 Mud，不为“默认晴”改数据。
 6. ROS-T2/ROS-T3：更新两份过期文档。
 7. 跑 `test_afb_work`、`test_rostov_map`、`test_rostov_special`，再补 `test_turn_flow`、`test_ui_smoke`。
-8. 最后做 P7 地形与入场区目检；P7 未签前保留 `trial`。
+8. 最后做 P7 地形与入场区目检（2026-12-14 已签认，`status` 改 `map-ready-rules-complete`）。
 
 ## 4. 2026-12-12 修复记录
 
@@ -293,7 +295,7 @@ ROS 1.8 没有规定“开局一定 Clear”；2.3 从第 7 回合开局，而�
 - **ROS-T6**：`scenario_2_1.json` 的 `victory.rulesText` 补入源第 6 条；测试断言为 6 条。
 - **ROS-26.09（2026-12-13，用户裁定）**：`26.09` 主地形保持 `Open`，北侧 N/NE/NW 三面可通行，南侧 SE/S/SW 三面按 `sea_hexside` 封锁；`data/works/rostov/map.json` 已按源库重导（3054 条边），`test_rostov_map` 增加该格地形与格边断言。全库计数变为 Open 1752 / Sea 77。
 
-已跑定向回归：`test_afb_work`、`test_rostov_map`、`test_rostov_special`、`test_work_modules` 全 PASS。全量非 AI 测试日志合计 `3963 PASS / 0 FAIL / 0 ERR`（全量脚本在 UI 段被工具超时打断，剩余测试已补跑）；P7 状态仍保留 `pending_visual`，待用户整体签认后再改 `measured`。
+已跑定向回归：`test_afb_work`、`test_rostov_map`、`test_rostov_special`、`test_work_modules` 全 PASS。全量非 AI 测试日志合计 `3963 PASS / 0 FAIL / 0 ERR`（全量脚本在 UI 段被工具超时打断，剩余测试已补跑）。P7 状态已于 2026-12-14 统一为 `measured`。
 
 ## 5. 提交边界
 
