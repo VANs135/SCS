@@ -154,6 +154,25 @@ func _run() -> void:
 	var gs12 = _open("5.12")
 	check("5.12 盟军地面增援算子数", _sum(gs12, "allied"), 74)
 	check("5.12 德军算子数", _sum(gs12, "german"), 46)
+	# 印表两处抽取错：Air Strikes 特规句不能变成算子，被句号粘住的 3/Greve 要拆出来。
+	var bogus: Array = []
+	var has_3greve := false
+	for b in gs12.table_reinforcement_batches():
+		for u in b["units"]:
+			if str(u["unitId"]) == "INS-0115":
+				bogus.append(b.get("formation", ""))
+			if str(u["unitId"]) == "INS-0109":
+				has_3greve = (int(b.get("turn", 0)) == 4)
+	check("5.12 空袭特规不当算子", bogus.is_empty(), true)
+	check("5.12 3/Greve 第 4 回合到场", has_3greve, true)
+	# 顶层文字段不该在增援队列里留空批次。
+	var empty_batches := 0
+	for b in gs12.due_reinforcements:
+		if (b.get("units", []) as Array).is_empty() \
+				and (b.get("hexes", []) as Array).is_empty() \
+				and (b.get("areas", []) as Array).is_empty():
+			empty_batches += 1
+	check("5.12 增援队列无空批次", empty_batches, 0)
 	gs12.turn = 2
 	gs12.phase = gs12.Phase.REINFORCEMENT
 	# 32 = 第 1 回合 6 + 第 2 回合 26。

@@ -1498,19 +1498,16 @@
         "name": "1/Greve 107 PzBgd"
        },
        {
-        "raw": "2/Greve. 3/Greve LW FJ Co",
+        "raw": "2/Greve",
         "status": "ok",
         "ref": "INS-0108",
-        "refs": [
-         {
-          "ref": "INS-0108",
-          "name": "2/Greve 107 PzBgd"
-         },
-         {
-          "ref": "INS-0109",
-          "name": "3/Greve 107 PzBgd"
-         }
-        ]
+        "name": "2/Greve 107 PzBgd"
+       },
+       {
+        "raw": "3/Greve LW FJ Co",
+        "status": "ok",
+        "ref": "INS-0109",
+        "name": "3/Greve 107 PzBgd"
        },
        {
         "raw": "4/Greve LW Abn Mortar Co",
@@ -1520,20 +1517,6 @@
        }
       ],
       "count_printed": 11
-     },
-     {
-      "formation": "Air Strikes: Roll as per 1.11 and divide by 2",
-      "units": [
-       "rounded down"
-      ],
-      "unit_refs": [
-       {
-        "raw": "rounded down",
-        "status": "ok",
-        "ref": "INS-0115",
-        "name": "I/180 Art 180 Div"
-       }
-      ]
      }
     ],
     "status": ". Remember that given the restriction in 1.11, only the Allied player can roll for air strikes for this scenario.",

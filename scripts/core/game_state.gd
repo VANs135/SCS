@@ -2013,6 +2013,12 @@ func _prepare_reinforcements() -> void:
 			continue
 		if int(batch.get("turn", 1)) < first:
 			continue
+		# 顶层 `reinforcements` 有时只是印表说明段（标题、图例），没有算子也没有入场格：
+		# 这种批次进了队列就是增援窗口里的一行空行，直接丢掉。
+		if (batch.get("units", []) as Array).is_empty() \
+				and (batch.get("hexes", []) as Array).is_empty() \
+				and (batch.get("areas", []) as Array).is_empty():
+			continue
 		due_reinforcements.append(batch)
 	var has_own := due_reinforcements.any(
 		func(b): return not (b.get("units", []) as Array).is_empty())

@@ -47,6 +47,67 @@ SETUP_TYPO_FIXES = {
              "side": "allied", "formation": "1 CW Abn Div", "stepLoss": True}],
 }
 
+# 增援印表里的两类抽取错（不是规则错）：
+#  1. 5.12 德军第 4 回合的格子里，107 Pz Bde 清单后面紧跟一句特规
+#     "Air Strikes: Roll as per 1.11 and divide by 2 (rounded down)…"，
+#     抽取把 "rounded down" 当单位、模糊匹配到了 I/180 Art 180 Div（INS-0115）。
+#     这句已经单独落在 `airStrikeRule` 字段里，增援表里不该再有它。
+#  2. 同一行的 "1/Greve, 2/Greve. 3/Greve LW FJ Co"：句号后面还有一枚 3/Greve，
+#     抽取把 "2/Greve. 3/Greve LW FJ Co" 合成一条，于是 3/Greve（INS-0109）从没到场。
+REINFORCEMENT_TABLE_FIXES = {
+    "5.12": {
+        "drop_ref_raws": ["rounded down"],
+        "split_refs": [
+            {
+                "raw": "2/Greve. 3/Greve LW FJ Co",
+                "into": [
+                    {"raw": "2/Greve", "ref": "INS-0108", "name": "2/Greve 107 PzBgd"},
+                    {"raw": "3/Greve LW FJ Co", "ref": "INS-0109", "name": "3/Greve 107 PzBgd"},
+                ],
+            }
+        ],
+    }
+}
+
+
+def normalise_reinforcement_table(sid: str, table: dict) -> dict:
+    """按 REINFORCEMENT_TABLE_FIXES 修增援印表：删非算子行、拆被句号粘住的算子。"""
+    fix = REINFORCEMENT_TABLE_FIXES.get(str(sid))
+    if not fix or not isinstance(table, dict):
+        return table
+    drop = {str(x).lower() for x in fix.get("drop_ref_raws", [])}
+    split = {str(x["raw"]): x["into"] for x in fix.get("split_refs", [])}
+    for key, rows in table.items():
+        if not isinstance(rows, list):
+            continue
+        for row in rows:
+            if not isinstance(row, dict):
+                continue
+            for group in row.get("groups") or []:
+                if not isinstance(group, dict):
+                    continue
+                refs = group.get("unit_refs")
+                if not isinstance(refs, list):
+                    continue
+                out = []
+                for ref in refs:
+                    raw = str(ref.get("raw", "")) if isinstance(ref, dict) else ""
+                    if raw.lower() in drop:
+                        continue
+                    if raw in split:
+                        for item in split[raw]:
+                            out.append({"raw": item["raw"], "status": "ok",
+                                        "ref": item["ref"], "name": item["name"]})
+                        continue
+                    out.append(ref)
+                group["unit_refs"] = out
+            # 组里删空了就整组删掉，别在窗口里留空行。
+            row["groups"] = [g for g in (row.get("groups") or [])
+                             if isinstance(g, dict) and any(
+                                 isinstance(r, dict) for r in (g.get("unit_refs") or []))]
+    return table
+
+
 SIDE_MAP = {"axis": "german", "allied": "allied"}
 CLASS_MAP = {
     "infantry": "infantry",
@@ -494,7 +555,8 @@ def normalise_scenario(scenario: dict) -> dict:
         "pendingSetup": pending,
         "duplicateSetupRefs": duplicates,
         "reinforcements": scenario.get("reinforcements", []),
-        "reinforcementTable": scenario.get("reinforcement_table", {}),
+        "reinforcementTable": normalise_reinforcement_table(
+            str(scenario.get("no", "")), scenario.get("reinforcement_table", {})),
         "victory": victory,
         "specialRules": scenario.get("special_rules", []),
         "supply": scenario.get("supply", []),
