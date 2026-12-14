@@ -78,6 +78,4 @@ static func _write(path: String, data: Dictionary) -> bool:
 		return false
 	f.store_string(JSON.stringify(data, "  "))
 	f.close()
-	if FileAccess.file_exists(path):
-		DirAccess.remove_absolute(path)
 	return DirAccess.rename_absolute(tmp, path) == OK

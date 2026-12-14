@@ -171,8 +171,6 @@ func _write_invites() -> bool:
 		return false
 	out.store_string(JSON.stringify(invites, "  "))
 	out.close()
-	if FileAccess.file_exists(invite_path):
-		DirAccess.remove_absolute(invite_path)
 	return DirAccess.rename_absolute(tmp, invite_path) == OK
 
 

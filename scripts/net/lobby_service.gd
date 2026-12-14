@@ -551,8 +551,6 @@ func save_to(path: String) -> bool:
 		return false
 	f.store_string(JSON.stringify(export_state(), "  "))
 	f.close()
-	if FileAccess.file_exists(path):
-		DirAccess.remove_absolute(path)
 	return DirAccess.rename_absolute(tmp, path) == OK
 
 
@@ -634,8 +632,6 @@ static func _write_index_lease(index_path: String, data: Dictionary) -> bool:
 		return false
 	f.store_string(JSON.stringify(data, "  "))
 	f.close()
-	if FileAccess.file_exists(path):
-		DirAccess.remove_absolute(path)
 	return DirAccess.rename_absolute(tmp, path) == OK
 
 
