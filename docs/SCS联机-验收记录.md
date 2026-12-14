@@ -111,3 +111,28 @@ AFB 5.0 的 13 组锚点初设只需双方确认；18 次待选全部是超堆�
 探针验证（`_工作文件/probe_rostov_interrupt.gd`，罗斯托夫 2.2）：苏军移动阶段给德军 3 枚空袭后，德军 `air_strike` 被接受；同一阶段德军 `barrage` 被 `ERR_WRONG_SEAT` 拒绝。8 条断言 0 失败。
 
 遗留差异：联机 `barrage` 是“宣布 + 立即逐门结算”的单个命令，德军无法在苏军**已宣布炮击、尚未掷骰**的瞬间插入空袭；目前只能在苏军开火前用顶栏空袭。严格按 ROS 1.6b，这个反应窗口尚未实现，属既有交互限制，不是本次门禁引入。
+
+## 2026-12-15 罗斯托夫 1.6b 空袭插入锁实现
+
+按专规把“德军点空军栏 → 打断苏军 → 点对方堆叠空袭 → 归还行动权”做成真实联机交互，不再只是允许 `air_strike` 越席。
+
+**协议与裁判**：
+
+- `protocol.gd` 新增 `air_interrupt_begin` / `air_interrupt_end`，均为空载荷。
+- `match_session.gd` 新增 `interrupt = {"side","kind","turn","phase"}`；插入态下除插入方的 `air_strike` 与 `air_interrupt_end` 外，所有命令（含原行动方 `end_phase`、`move`、`barrage`）返回 `ERR_ILLEGAL`。
+- 插入命令走 `_apply_command` 正常提交链，推进 `seq`、落盘并广播 `view.interrupt`；此前“提前 return”会导致客户端收不到插入态、也无法持久化，已修。
+- `_do_air_strike` 末尾检查额度，空袭用完自动放开插入；`snapshot/restore` 保存恢复，崩溃恢复 `resume` 清空插入态，避免永久锁死。
+
+**客户端**：
+
+- 德军在苏军阶段点 `air_chip`，先发 `air_interrupt_begin`，确认 `_net_interrupt.side == axis` 后才进空袭模式；苏军席位同时锁盘、锁结束按钮并显示“德军插入空袭（1.6b）”。
+- 德军点对方堆叠打开点名窗，投入后发 `air_strike`，再补 `air_interrupt_end`；直接点“结束”也会结束插入而不是向苏军回合发 `end_phase`。
+- 德军插入期间结束按钮保持可点，苏军席位禁用；这些都在真实指针测试里点过。
+
+**回归**：
+
+- `tests/test_net_air_interrupt.gd`：18 断言 0 失败。覆盖苏军不能自开插入、德军 begin 推进序号并下发视图、苏军命令不推进序号、空袭接受、额度未用完保持、双方不能越权 end、德军 end 后苏军恢复、额度用完自动放开。
+- `tests/test_net_ui_air_interrupt.gd`：21 断言 0 失败。真实 `main.tscn` + 真实指针点空军栏、点敌堆叠、点“投入 1 枚”、点结束按钮；覆盖苏军席位锁盘与结束按钮禁用。
+- 既有回归：`test_net_air_strike` 全 PASS，`test_net_full_scenario` 113/0，`test_net_accept_rostov` 56/0，`test_net_accept_afb` 17/0。
+
+**未做**：炮兵“宣布后、掷骰前”被空袭打断的反应窗；当前 `barrage` 原子结算，仍按上文遗留差异处理。

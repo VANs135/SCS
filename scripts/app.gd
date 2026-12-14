@@ -51,6 +51,7 @@ var _net_decision_body: VBoxContainer
 var _net_decision_id := ""
 var _net_decision_kind := ""
 var _net_decision_data: Dictionary = {}
+var _net_interrupt: Dictionary = {}   # 1.6b 插入态（裁判下发）：{side, kind, ...}
 var _net_choice_units: Array = []
 var _net_choice_steps := 0
 var _net_path_picks: Dictionary = {}
@@ -1525,8 +1526,9 @@ func _declare_air_pick(count: int, as_breakdown: bool) -> void:
 		return
 	if _is_net():
 		# 联机时点名与首枚结算都由裁判落盘；本机不先改 barrage 状态。
-		_net_submit("air_strike", {"target": hx, "count": count,
-			"breakdown": as_breakdown})
+		if not _net_submit("air_strike", {"target": hx, "count": count,
+				"breakdown": as_breakdown}):
+			return
 		_exit_air_mode()
 		return
 	var r: Dictionary = state.declare_air_strike(side, hx, count, as_breakdown)
@@ -4708,6 +4710,10 @@ func _maybe_auto_setup_ai() -> void:
 func _on_hex_clicked(hx: String) -> void:
 	if state == null or state.game_over:
 		return
+	# 1.6b：德军插入空袭期间，苏军盘面点击先停手，别在锁定期继续选点/移动。
+	if _net_interrupt_blocks():
+		_toast("德军正在插入空袭（1.6b），等它结束")
+		return
 	# AI 半回合里盘面只归它动；玩家能插手的只有 1.6b 的空袭（走 _air_mode）。
 	if _ai_running and not _air_mode and not choice_card.visible \
 			and _pending_choice.is_empty() and not air_aa_window.visible:
@@ -4821,6 +4827,9 @@ func _on_unit_air_dropped(_uid: String, hx: String) -> void:
 
 func _on_hex_double_clicked(hx: String) -> void:
 	if state == null or state.game_over:
+		return
+	if _net_interrupt_blocks():
+		_toast("德军正在插入空袭（1.6b），等它结束")
 		return
 	if _ai_running and not _air_mode:
 		return
@@ -4957,6 +4966,10 @@ func _on_air_chip_input(event: InputEvent) -> void:
 func _air_side() -> String:
 	if state == null or state.game_over or state.profile == null:
 		return ""
+	# 1.6b 插入态由裁判锁定：只有插入方还能动手，原行动方的空军栏也收起。
+	if _is_net() and not _net_interrupt.is_empty():
+		var locked := str(_net_interrupt.get("side", ""))
+		return locked if _is_human_side(locked) else ""
 	var active := str(state.active_side)
 	if _is_human_side(active) and state.air_remaining(active) > 0 \
 			and _air_phase_allows(active):
@@ -4992,6 +5005,9 @@ func _air_phase_hint(side: String) -> String:
 func _exit_air_mode() -> void:
 	if not _air_mode:
 		return
+	var interrupted_side := _air_for
+	var was_interrupt := _is_net() and interrupted_side != "" and state != null \
+		and interrupted_side != str(state.active_side)
 	_air_mode = false
 	_air_targets.clear()
 	_air_for = ""
@@ -5001,6 +5017,10 @@ func _exit_air_mode() -> void:
 	board.mode = "normal"
 	board.clear_selection_highlights()
 	board.queue_redraw()
+	# 1.6b：退出空袭模式就把行动权还给苏军；空袭额度用完时裁判已自动放开。
+	if was_interrupt and not _net_interrupt.is_empty() \
+			and str(_net_interrupt.get("side", "")) == interrupted_side:
+		_net_submit("air_interrupt_end", {})
 	_refresh()
 
 
@@ -5011,12 +5031,22 @@ func _start_air_mode(for_side := "") -> void:
 	if use_side == "":
 		_note("无空袭", "本回合没有可用的空袭标记")
 		return
+	var interrupting := use_side != str(state.active_side)
+	# 1.6b：非行动方点空军栏先把裁判切到插入态，锁住原行动方，再进空袭选目标。
+	if interrupting and _is_net():
+		if not _net_submit("air_interrupt_begin", {}):
+			return
+		if _net_interrupt.is_empty() or str(_net_interrupt.get("side", "")) != use_side:
+			_note("无法插入", "裁判没有进入插入空袭状态")
+			return
 	var targets: Array = state.air_targets(use_side)
 	# 1.9: already-named strikes on a hex stay clickable until the batch runs out.
 	for hx in state.air_pending_hexes():
 		if not targets.has(hx):
 			targets.append(hx)
 	if targets.is_empty():
+		if interrupting and _is_net() and not _net_interrupt.is_empty():
+			_net_submit("air_interrupt_end", {})
 		_note("无空袭", "没有可打击的目标")
 		return
 	_air_mode = true
@@ -5384,6 +5414,16 @@ func _on_action(action: String) -> void:
 	if state == null:
 		return
 	if _is_net() and action == "end":
+		if not _net_interrupt.is_empty():
+			if str(_net_interrupt.get("side", "")) == local_side:
+				# 插入方点“结束”就是放弃剩余空袭，把行动权还给原行动方。
+				if _air_mode:
+					_exit_air_mode()
+				else:
+					_net_submit("air_interrupt_end", {})
+			else:
+				_toast("德军正在插入空袭（1.6b），等它结束")
+			return
 		if state.setup_active:
 			_confirm_setup_side()
 		else:
@@ -6770,11 +6810,17 @@ func _show_barrage_card(target: String, results: Array) -> void:
 func _end_mode() -> void:
 	if _eng_mode:
 		_end_engineer_silent()
+	var interrupted_side := _air_for
+	var was_interrupt := _is_net() and _air_mode and interrupted_side != "" and state != null \
+		and interrupted_side != str(state.active_side)
 	mode = "normal"
 	_air_mode = false
 	_air_targets.clear()
 	_air_for = ""
 	_air_resume = {}
+	if was_interrupt and not _net_interrupt.is_empty() \
+			and str(_net_interrupt.get("side", "")) == interrupted_side:
+		_net_submit("air_interrupt_end", {})
 	_movement_targets.clear()
 	_reachable_all.clear()
 	_combat_targets.clear()
@@ -8876,6 +8922,16 @@ func _is_human_side(side: String) -> bool:
 	return true
 
 
+## 1.6b：裁判把行动权临时交给插入方；本机不是插入方时，盘面与结束阶段都先停手。
+func _net_interrupt_blocks() -> bool:
+	if not _is_net() or _net_interrupt.is_empty():
+		return false
+	var me := local_side
+	if me == "":
+		me = str(_viewer_side())
+	return me != "" and str(_net_interrupt.get("side", "")) != me
+
+
 ## 结算卡里那句“怎么算”：损失按 8.0a/b 先均摊再由玩家分配，
 ## 撤退按 9.1a 由拥有者选落点（9.2 可改判损失）。
 ## 先后顺序由窗口的实际交互体现，底注不再另写字。
@@ -8965,6 +9021,7 @@ func _net_reset_view_cache() -> void:
 	_net_last_seq = -1
 	_net_last_decision_id = ""
 	_net_last_combat_sig = ""
+	_net_interrupt = {}
 	if is_instance_valid(_net_decision_panel):
 		_net_decision_panel.visible = false
 	_net_decision_data = {}
@@ -9003,6 +9060,7 @@ func _net_poll() -> void:
 		_net_last_seq = int(c.seq)
 		if net_guest != null:
 			ViewMirror.apply(state, c.view)
+		_net_interrupt = (c.view.get("interrupt", {}) as Dictionary).duplicate(true)
 		_refresh()
 		_net_refresh_status()
 		_net_show_combat(c.view)
@@ -9017,15 +9075,16 @@ func _net_apply_view(view: Dictionary) -> void:
 	if view.is_empty():
 		return
 	ViewMirror.apply(state, view)
+	_net_interrupt = (view.get("interrupt", {}) as Dictionary).duplicate(true)
 
 
-func _net_submit(kind: String, payload: Dictionary) -> void:
+func _net_submit(kind: String, payload: Dictionary) -> bool:
 	if _net_busy:
-		return
+		return false
 	var c = _net_client()
 	if c == null:
 		_toast("联机尚未入席")
-		return
+		return false
 	_net_busy = true
 	var r: Dictionary
 	if net_host != null:
@@ -9036,8 +9095,9 @@ func _net_submit(kind: String, payload: Dictionary) -> void:
 	if not bool(r.get("ok", false)):
 		var msg := str(r.get("detail", r.get("error", "裁判拒绝")))
 		_toast("联机：" + msg)
-		return
+		return false
 	_net_poll()
+	return true
 
 
 func _net_answer(choice: Dictionary) -> void:
@@ -9080,6 +9140,8 @@ func _net_refresh_status() -> void:
 		state.phase_name()]
 	if state.game_over:
 		txt = "对局结束 · " + txt
+	elif not _net_interrupt.is_empty():
+		txt += " · %s 插入空袭（1.6b）" % state.side_name(str(_net_interrupt.get("side", "")))
 	elif state.active_side != side:
 		txt += " · 等待对手"
 	if net_guest != null and net_guest.status != "ready":
@@ -9110,7 +9172,13 @@ func _net_after_refresh() -> void:
 	if undo_button != null:
 		undo_button.disabled = true
 	if end_button != null:
-		if not state.setup_active and state.active_side != local_side:
+		if _net_interrupt_blocks():
+			end_button.disabled = true
+		elif not _net_interrupt.is_empty() \
+				and str(_net_interrupt.get("side", "")) == local_side:
+			# 1.6b：插入方虽然不是 active_side，仍要能点“结束”放弃剩余空袭。
+			end_button.disabled = false
+		elif not state.setup_active and state.active_side != local_side:
 			end_button.disabled = true
 		elif state.setup_active and state.setup_side != local_side:
 			end_button.disabled = true

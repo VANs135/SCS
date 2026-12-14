@@ -33,6 +33,7 @@ var step_pending := {}          # 当前待选的减损项 {slot, pending, targe
 var step_queue: Array = []      # 同一命令解析出的后续减损项，按顺序排队
 var decision := {}              # 当前待选（含内部 pending 字段）
 var decision_counter := 0
+var interrupt := {}             # 1.6b 插入态：{side, kind, turn, phase}
 var receipts := {}              # commandId -> {seq, digest, kind}
 var store = null                # NetMatchStore 或 null（纯内存测试）
 var last_error := ""
@@ -57,6 +58,7 @@ func setup_new(game_state, seat_map: Dictionary, store_ref = null,
 	step_queue = []
 	decision = {}
 	decision_counter = 0
+	interrupt = {}
 	receipts = {}
 	store = store_ref
 	_refresh_decision()
@@ -91,6 +93,55 @@ func _air_phase_allows(side: String) -> bool:
 	if str(state.profile.air_strike_interrupt_side()) != side:
 		return false
 	return state.profile.air_strike_phases(side).has(state.phase_key())
+
+
+## 1.6b 插入态：非行动方拿到操作权，行动方的命令先锁住，直到插入方打完/放弃。
+## 这里只做“谁现在能动手”的门闩，具体能做什么仍由 air_strike 的规则校验负责。
+func _interrupt_side() -> String:
+	return str(interrupt.get("side", "")) if not interrupt.is_empty() else ""
+
+
+func _begin_air_interrupt(side: String) -> Dictionary:
+	if state == null:
+		return {"ok": false, "error": Proto.ERR_ILLEGAL}
+	if not interrupt.is_empty():
+		return {"ok": false, "error": Proto.ERR_ILLEGAL, "detail": "已有插入行动未结束"}
+	if side == str(state.active_side):
+		return {"ok": false, "error": Proto.ERR_WRONG_SEAT}
+	if not _air_phase_allows(side):
+		return {"ok": false, "error": Proto.ERR_ILLEGAL, "detail": "当前阶段不能插入空袭"}
+	if state.air_remaining(side) <= 0:
+		return {"ok": false, "error": Proto.ERR_ILLEGAL, "detail": "本回合没有可用空袭"}
+	if state.air_targets(side).is_empty():
+		return {"ok": false, "error": Proto.ERR_ILLEGAL, "detail": "没有可打击的目标"}
+	interrupt = {
+		"side": side,
+		"kind": "air_strike",
+		"turn": int(state.turn),
+		"phase": str(state.phase_key()),
+	}
+	return {"ok": true, "events": ["%s 插入空袭（1.6b）" % state.side_name(side)]}
+
+
+func _end_air_interrupt(side: String) -> Dictionary:
+	if interrupt.is_empty():
+		return {"ok": true}
+	if side != str(interrupt.get("side", "")):
+		return {"ok": false, "error": Proto.ERR_WRONG_SEAT}
+	if not decision.is_empty() or not step_pending.is_empty():
+		return {"ok": false, "error": Proto.ERR_ILLEGAL, "detail": "先完成当前减损选择"}
+	interrupt = {}
+	return {"ok": true, "events": ["插入空袭结束，恢复原行动方"]}
+
+
+## 空袭额度用完就自动放开行动方，客户端不必再补一条 end。
+func _close_interrupt_if_spent(side: String) -> void:
+	if interrupt.is_empty() or side != str(interrupt.get("side", "")):
+		return
+	if state == null:
+		return
+	if state.air_remaining(side) <= 0:
+		interrupt = {}
 
 
 ## 入口：客户端发来的任意消息。返回
@@ -139,7 +190,14 @@ func _handle_command(msg: Dictionary, seat: String) -> Dictionary:
 	var check: Dictionary = Proto.validate_payload(kind, payload)
 	if not bool(check.get("ok", false)):
 		return _fail(str(check.get("error", Proto.ERR_BAD_PAYLOAD)))
-	if kind not in ["setup_place", "setup_confirm"] and side != str(state.active_side):
+	# 1.6b：插入态优先于普通席位门禁。插入方只能打空袭/结束插入；
+	# 原行动方的移动、炮击、战斗、结束阶段都先锁住。
+	var interrupt_cmd := kind == "air_interrupt_begin" or kind == "air_interrupt_end"
+	if not interrupt_cmd and not interrupt.is_empty():
+		if kind != "air_strike" or side != _interrupt_side():
+			return _fail(Proto.ERR_ILLEGAL, "对手正在插入空袭，先等它结束")
+	if not interrupt_cmd and kind not in ["setup_place", "setup_confirm"] \
+			and side != str(state.active_side):
 		# 1.6b：作品允许的打断方在自己的空袭阶段也能出手，不能只看 active_side。
 		if kind != "air_strike" or not _air_phase_allows(side):
 			return _fail(Proto.ERR_WRONG_SEAT)
@@ -235,6 +293,10 @@ func _apply_command(kind: String, side: String, payload: Dictionary) -> Dictiona
 			return _do_air_strike(side, payload)
 		"air_split":
 			return _do_air_split(side, payload)
+		"air_interrupt_begin":
+			return _begin_air_interrupt(side)
+		"air_interrupt_end":
+			return _end_air_interrupt(side)
 		"end_phase":
 			return _do_end_phase(side)
 	return {"ok": false, "error": Proto.ERR_UNKNOWN_KIND}
@@ -357,6 +419,7 @@ func _do_air_strike(side: String, payload: Dictionary) -> Dictionary:
 		return {"ok": false, "error": Proto.ERR_ILLEGAL,
 			"detail": str(air.get("reason", ""))}
 	_queue_shot_choices(air, target)
+	_close_interrupt_if_spent(side)
 	return {"ok": true}
 
 
@@ -544,6 +607,7 @@ func view_for(seat: String) -> Dictionary:
 		},
 		"combat": _public_combat(),
 		"decision": _public_decision(seat),
+		"interrupt": interrupt.duplicate(true),
 		# 客机仍用本地 GameState 做面板预判；弹药、炮击计数、增援批次和
 		# 空袭余量都是裁判会推进的公开动态层，不能只靠客户端初始局面。
 		"ammo": state.ammo.duplicate(true),
@@ -580,6 +644,7 @@ func snapshot() -> Dictionary:
 		"stepPending": step_pending.duplicate(true),
 		"stepQueue": step_queue.duplicate(true),
 		"decision": decision.duplicate(true),
+		"interrupt": interrupt.duplicate(true),
 		"receipts": receipts.duplicate(true),
 		"state": _capture_state(),
 	}
@@ -626,6 +691,7 @@ func _restore(snap: Dictionary) -> void:
 	step_queue = (snap.get("stepQueue", []) as Array).duplicate(true)
 	decision = (snap.get("decision", {}) as Dictionary).duplicate(true)
 	decision_counter = int(snap.get("decisionCounter", decision_counter))
+	interrupt = (snap.get("interrupt", {}) as Dictionary).duplicate(true)
 	receipts = (snap.get("receipts", {}) as Dictionary).duplicate(true)
 	var s: Dictionary = snap.get("state", {})
 	if s.is_empty():
@@ -725,6 +791,8 @@ static func resume(store_ref, match_id_text: String) -> Dictionary:
 	session.store = store_ref
 	session.state = game
 	session._restore(snap)
+	# 进程崩溃/重启后插入方已不在原会话里，不能把行动方永久锁在旧插入态。
+	session.interrupt = {}
 	session.seats = (snap.get("seats", {}) as Dictionary).duplicate()
 	session.work_id = str(snap.get("workId", ""))
 	session.scenario_id = str(snap.get("scenarioId", ""))
