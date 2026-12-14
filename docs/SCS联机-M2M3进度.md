@@ -84,6 +84,7 @@ godot --headless --path E:\Project_SCS\SCS --script res://server/lobby_main.gd -
 | 旧局包版本不符拒绝恢复 | `MatchSession.resume()` 用存档里的 `content` 与当前 `Manifest.build()` 比较，差异返回 `PACK_MISMATCH`；不静默换新包，也不改写原档 | `test_net_pack_mismatch.gd` 9 PASS |
 | 裁判与大厅同时中断后重试 | `GuestSeat` 的 `_begin_reconnect` 不把大厅不可达判死；`_poll_reconnect` 每 2.5 秒重开大厅 WSS、重新请求本席邀请；大厅同端口同证书恢复并挂载重启裁判后自动恢复 | `test_net_lobby_reconnect_retry.gd` 17 PASS |
 | 大厅进程重启后活动局恢复 | 大厅索引每 2 秒落盘；`acquire_index_lease` 在旧心跳仍新鲜但持有 pid 已死时允许立即接管；`import_state` 保留 `playing`，`match_for_seat` 从裁判邀请文件重新挂回本席邀请 | `test_net_lobby_restart_active.gd` 22 PASS；真实进程探针 32 PASS，重启裁判后 20.77 秒恢复 |
+| 存档备份恢复 | 整局目录复制到独立备份；删除原档后从备份回滚；旧检查点 + 后续日志重建同一 seq/阶段/行动方；旧 commandId 仍走回执；恢复后继续提交并再次重启 | `test_net_backup_restore.gd` 21 PASS |
 
 ## 审查修正（本轮已落地）
 
@@ -135,6 +136,7 @@ test_net_setup           18 PASS（AFB 5.0 初设落位/确认、越席拒绝、
 test_net_board_setup     11 PASS（AFB 5.0 app 盘面初设落位入口、客机镜像与确认退出）
 test_net_lobby_multi     14 PASS（同厅两房开局与邀请隔离）
 test_net_lobby_stress    72 PASS（6 房/12 条真实 WSS，同帧并发开局与重复开局，278ms）
+test_net_backup_restore  21 PASS（整局备份→删原档→备份恢复→旧命令回执→继续提交）
 test_net_weak_network    21 PASS（75ms 单程/约 150ms 往返、重复提交、战斗待选、短断线重连与答复）
 test_net_crash_before_reply 18 PASS（旧检查点+日志恢复已提交状态，重发原命令命中回执不重复结算）
 test_net_store_failure  17 PASS（写盘失败回滚状态/序号/回执，存储恢复后可重提；检查点失败不丢已提交日志）
@@ -164,4 +166,4 @@ test_home_menu           88 PASS（本地大厅与单人流程未回归）
 
 ## 提交边界
 
-本轮联机改动涉及 `scripts/net/lobby_service.gd`、`server/lobby_main.gd`、`scripts/net/wss_client.gd`、`scripts/net/direct_match.gd`、`tests/test_net_lobby_lock.gd`、`tests/test_net_lobby_restart_active.gd`、`tests/test_net_lobby_reconnect.gd`、`tests/test_net_lobby_stress.gd` 及本文档，未混入其他 UI 线改动；`_工作文件/` 探针与日志按约定不入库。
+本轮联机改动涉及 `scripts/net/lobby_service.gd`、`server/lobby_main.gd`、`scripts/net/wss_client.gd`、`scripts/net/direct_match.gd`、`tests/test_net_lobby_lock.gd`、`tests/test_net_lobby_restart_active.gd`、`tests/test_net_lobby_reconnect.gd`、`tests/test_net_lobby_stress.gd`、`tests/test_net_backup_restore.gd` 及本文档，未混入其他 UI 线改动；`_工作文件/` 探针与日志按约定不入库。
