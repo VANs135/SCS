@@ -34,6 +34,36 @@ func setup(p_state: GameState, p_side: String) -> void:
 	rng.seed = 19410726
 
 
+## 多候选减损：先弃已经掉过一步的，再弃防御低、攻击低、移动低的；
+## 同值按候选原序，保证可重复。这里只决定“哪一枚吃这一步”，不碰规则结算。
+func choose_step_loss(candidates: Array) -> String:
+	var best := ""
+	var best_red := 0
+	var best_def := 0
+	var best_atk := 0
+	var best_move := 0
+	for i in candidates.size():
+		var uid := str(candidates[i])
+		if not state.is_alive(uid):
+			continue
+		var red := 1 if state.is_step_lost(uid) else 0
+		var def := state.printed_defense(uid)
+		var atk := state.printed_attack(uid)
+		var mov := state.printed_movement(uid)
+		var better: bool = best == "" \
+			or red > best_red \
+			or (red == best_red and def < best_def) \
+			or (red == best_red and def == best_def and atk < best_atk) \
+			or (red == best_red and def == best_def and atk == best_atk and mov < best_move)
+		if better:
+			best = uid
+			best_red = red
+			best_def = def
+			best_atk = atk
+			best_move = mov
+	return best
+
+
 func begin_half_turn() -> void:
 	counts = {"barrage": 0, "air": 0, "reinforcement": 0, "combat": 0, "overrun": 0, "move": 0}
 	log_lines.clear()
@@ -216,7 +246,7 @@ func _step_planned_air() -> Dictionary:
 	return {}
 
 
-## 空降：按剧本自带的历史方案整批安排，再逐条结算。散射和地形损失由
+## 空降：按剧本自带的历史方案整批安排，再逐条结算。飘散和地形损失由
 ## 进攻方选，AI 自己答；防空属于防守方，玩家防守时返回 waiting，交给盘面。
 func _step_airdrop() -> Dictionary:
 	var mod = _air_planner()

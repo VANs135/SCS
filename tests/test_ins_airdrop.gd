@@ -30,6 +30,7 @@ func _run() -> void:
 	var st = app.state
 
 	check("5.1 开局先做 DZ 标定", st.dz_active, true)
+	check("INS 声明空降连放", st.profile.airdrop_auto_advance(), true)
 	check("DZ 标定期间按住德军初设", st.setup_active, false)
 	check("5.1 有 12 个 DZ/LZ", st.dz_markers.size(), 12)
 	check("DZ 窗打开", app.dz_window.visible, true)
@@ -96,6 +97,26 @@ func _run() -> void:
 		if str(row.get("uid", "")) == uid:
 			still = true
 	check("已投算子不再出现在名册", still, false)
+
+	# 连续放置：同一 DZ 排落完一枚后，自动选中下一枚，玩家不用再回窗口点一次。
+	var row_units: Array = []
+	var row_hex := ""
+	for row in st.airdrop_rows():
+		var usable: Array = (row.get("units", []) as Array).filter(
+			func(u): return not st.airdrop_is_glider(str(u)) \
+				and bool(st.airdrop_can_drop(str(u)).get("ok", false)))
+		if usable.size() >= 2:
+			row_units = usable
+			row_hex = str(row.get("hex", ""))
+			break
+	check("有一条可连放的 DZ 排", row_units.size() >= 2, true)
+	if row_units.size() >= 2:
+		var first := str(row_units[0])
+		check("连放先选第一枚", st.airdrop_select(first), true)
+		check("连放第一枚落点成功", app._on_drop_hex(row_hex), true)
+		check("落完自动选中下一枚", st.drop_selected != "", true)
+		check("自动选中的不是刚落的算子", st.drop_selected != first, true)
+		check("自动选中仍在同一 DZ 排", row_units.has(st.drop_selected), true)
 
 	# 滑翔机只能用滑翔点。
 	var glider := ""

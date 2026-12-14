@@ -1137,7 +1137,7 @@ func _draw() -> void:
 			draw_rect(rect.grow(setup_glow), Color(0.72, 0.96, 0.40, 0.95 * fade), false,
 				maxf(1.2, r * 0.045))
 		if bool(state.unit_state[top].get("step_loss", false)):
-			# Back-side art is missing for many counters; mark reduced units explicitly.
+			# 有背面图就换背面；缺背面时红点仍能标出减损（不再另加步数点）。
 			draw_circle(rect.position + Vector2(maxf(3.0, r * 0.16), maxf(3.0, r * 0.16)),
 				maxf(2.5, r * 0.12), Color(0.95, 0.3, 0.2, fade))
 		if top == selected_unit or selected_units.has(top):

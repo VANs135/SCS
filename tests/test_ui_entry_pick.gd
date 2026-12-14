@@ -1,9 +1,9 @@
 extends SceneTree
 
-## 道路行军 vs 移动阶段的入场选择：
+## 道路行军/移动阶段 vs 入场选择：
 ## - 字母入场区在 ROAD_MARCH 开“入场单位窗口”，默认不选，一次只选一枚；
 ## - 道路行军不能整堆走，点哪一枚就动哪一枚；
-## - 移动阶段才回到普通堆叠多选，整堆移动；
+## - 移动阶段的字母入场区仍开“入场单位窗口”，默认不选，但可多选后整堆移动；
 ## - 地图上的普通堆叠窗保持原样。
 
 var fails := 0
@@ -134,6 +134,25 @@ func _run() -> void:
 		check("multi-unit failure is not road-marched",
 			bool(app.state.unit_state[ids[0]]["road_marched"]), false)
 
+	# 移动阶段：字母入场区仍不是普通堆叠，默认不选，但可以自己多选。
+	app.state.active_side = "allied"
+	app.state.phase = GameState.Phase.MOVEMENT
+	_place(app, ids, entry)
+	app._select_hex(entry, false)
+	check("movement entry opens the entry window", app.entry_pick_open, true)
+	check("movement entry is not single-pick", app.entry_single_pick, false)
+	check("movement entry starts with none selected", app.selected_units.size(), 0)
+	check("movement entry panel is entry mode", app.panel.entry_mode, true)
+	app._on_panel_unit(ids[0])
+	check("movement entry first pick selects one", app.selected_units, [ids[0]])
+	app._on_panel_unit(ids[1])
+	check("movement entry second pick adds, not replaces",
+		app.selected_units, [ids[0], ids[1]])
+	check("movement entry last pick is primary", app.selected_unit, ids[1])
+	app._on_panel_unit(ids[0])
+	check("movement entry clicking again removes that unit",
+		app.selected_units, [ids[1]])
+
 	# C 是德军字母入口，同样开入场单位窗口；一次只选一枚。
 	var gids: Array = []
 	for uid in app.state.unit_state:
@@ -146,6 +165,7 @@ func _run() -> void:
 	if gids.size() >= 2:
 		_place(app, gids, "C.10.35")
 		app.state.active_side = "german"
+		app.state.phase = GameState.Phase.ROAD_MARCH
 		app._select_hex("C.10.35", false)
 		check("German entry also opens the entry window", app.entry_pick_open, true)
 		check("German entry starts with none selected", app.selected_units.size(), 0)

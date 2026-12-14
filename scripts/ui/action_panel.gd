@@ -31,7 +31,7 @@ var stack_expanded := false
 ## 堆叠窗右上角的作品堆叠上限；入场单位窗口不写，A 区可豁免。
 var stack_limit_text := ""
 ## 入场区不是普通堆叠：标题写“入场单位”，active_units 可为空，让玩家
-## 先看到整批、默认不勾选，自己挑一枚道路行军。
+## 先看到整批、默认不勾选，自己挑一枚或几枚再移动。
 var entry_mode := false
 var barrage_target := ""
 var barrage_candidates: Array = []
