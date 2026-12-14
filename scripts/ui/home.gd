@@ -1551,6 +1551,13 @@ func _render_net_wait() -> void:
 	_add(head, _label("我的席位 " + str(lobby_match_seat) + " · " +
 		_side_text(str(my_seat.get("side", ""))),
 		9, C_TEXT), Vector2(260, 64), Vector2(360, 16))
+	if lobby_match_seat == "a" and str(rd.get("state", "")) == "waiting":
+		var swap := _panel(head, Vector2(650, 64), Vector2(100, 24),
+			_style(C_INSET, C_LINE, 5))
+		var swl := _label("交换阵营", 8.5, C_TEXT)
+		swl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_add(swap, swl, Vector2.ZERO, swap.size)
+		_hit(swap, func(): _lobby_swap_sides())
 
 	var seats := _panel(page_root, Vector2(56, 194), Vector2(500, 120), _style(C_CARD, C_LINE, 7))
 	for i in 2:
@@ -1855,7 +1862,7 @@ func _lobby_on_result(msg: Dictionary) -> void:
 				call_deferred("_render")
 		if action == "match":
 			lobby_match_requested = false
-		if action == "ready" and str(msg.get("code", "")) == "REV_MISMATCH":
+		if action in ["ready", "update"] and str(msg.get("code", "")) == "REV_MISMATCH":
 			lobby_server_status = "房间配置已变化，正在刷新准备状态"
 			var code := str(lobby_room_data.get("code", ""))
 			if code != "":
@@ -1889,6 +1896,11 @@ func _lobby_on_result(msg: Dictionary) -> void:
 		"ready":
 			lobby_room_data = (msg.get("room", {}) as Dictionary).duplicate(true)
 			lobby_server_status = "准备状态已更新"
+			if page == "net_wait":
+				call_deferred("_render")
+		"update":
+			lobby_room_data = (msg.get("room", {}) as Dictionary).duplicate(true)
+			lobby_server_status = "阵营已交换，请双方重新准备"
 			if page == "net_wait":
 				call_deferred("_render")
 		"online":
@@ -1989,6 +2001,20 @@ func _lobby_join_code(code: String) -> void:
 	_render()
 
 
+func _lobby_swap_sides() -> void:
+	if lobby_client == null or lobby_token == "" or lobby_match_seat != "a":
+		return
+	if str(lobby_room_data.get("state", "")) != "waiting":
+		return
+	var now_host := str(lobby_room_data.get("hostSide", ""))
+	var next_side := _other_side(now_host)
+	var rev := int(lobby_room_data.get("rev", -1))
+	_lobby_track(lobby_client.update_room(lobby_token, {"hostSide": next_side}, rev),
+		"update")
+	lobby_server_status = "正在交换阵营…"
+	_render()
+
+
 func _lobby_set_ready(on: bool) -> void:
 	if lobby_client == null or lobby_token == "":
 		return
@@ -2048,6 +2074,20 @@ func _side_text(side: String) -> String:
 	if side == "soviet":
 		return "苏军"
 	return side
+
+
+func _other_side(side: String) -> String:
+	if side == "axis":
+		return "soviet"
+	if side == "soviet":
+		return "axis"
+	if side == "allied":
+		return "german"
+	if side == "german":
+		return "allied"
+	return side
+
+
 func _render_lobby() -> void:
 	_header("联机大厅", "multi", "%d 个房间" % LobbyRoomData.rooms.size())
 	_hint("本机大厅：空席位可由 AI 或本机第二位玩家补位；跨设备请用服务器大厅",

@@ -51,6 +51,22 @@ func _init() -> void:
 	var rev := int((svc.get_by_code(str(host_room.code)) as Dictionary).rev)
 	check("入席后 rev 前进", rev, 2)
 
+	# 等待室换边：只有房主能改；旧 rev 被拒；换边推进 rev 并清空准备。
+	check("客席先准备", bool(svc.set_ready(guest_token, true, rev).get("ok", false)), true)
+	var guest_edit: Dictionary = svc.update_room(guest_token, {"hostSide": "soviet"}, rev)
+	check("客席不能改配置", str(guest_edit.get("code", "")), "NOT_HOST")
+	var stale_edit: Dictionary = svc.update_room(host_token, {"hostSide": "soviet"}, rev - 1)
+	check("旧 rev 不能换边", str(stale_edit.get("code", "")), "REV_MISMATCH")
+	var swapped: Dictionary = svc.update_room(host_token, {"hostSide": "soviet"}, rev)
+	check("房主换边被接受", bool(swapped.get("ok", false)), true)
+	check("换边后房主执苏", str((swapped.room as Dictionary).get("hostSide", "")), "soviet")
+	check("换边后客席执德", str((swapped.room as Dictionary).get("guestSide", "")), "axis")
+	check("换边后 A 席改苏", str((swapped.room.seats["a"] as Dictionary).get("side", "")), "soviet")
+	check("换边后 B 席改德", str((swapped.room.seats["b"] as Dictionary).get("side", "")), "axis")
+	check("换边清空准备", bool((swapped.room.seats["b"] as Dictionary).get("ready", true)), false)
+	check("换边推进 rev", int((swapped.room as Dictionary).get("rev", 0)), 3)
+	rev = int((swapped.room as Dictionary).get("rev", 0))
+
 	var early: Dictionary = svc.start_match(host_token)
 	check("未双准备不能开局", str(early.get("code", "")), "NOT_READY")
 	check("客席准备", bool(svc.set_ready(guest_token, true, rev).get("ok", false)), true)

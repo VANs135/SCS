@@ -118,6 +118,31 @@ func _run() -> void:
 	check("客席 b", b.lobby_match_seat, "b")
 	check("客机阵营德军", str((b.lobby_room_data.get("seats", {}) as Dictionary).get("b", {}).get("side", "")), "axis")
 
+	# 房主在等待室换边：服务端推进 rev 并清空准备，客机刷新后看到新阵营。
+	if a.lobby_client != null:
+		a._lobby_track(a.lobby_client.room_info(code), "room")
+	for i in 120:
+		_pump(a, net)
+		await process_frame
+		if int(a.lobby_room_data.get("rev", 0)) >= 2:
+			break
+	a._lobby_swap_sides()
+	for i in 120:
+		_pump(a, net)
+		await process_frame
+		if str(a.lobby_room_data.get("hostSide", "")) == "axis":
+			break
+	check("房主换边后执德", str(a.lobby_room_data.get("hostSide", "")), "axis")
+	check("换边后客席执苏", str(a.lobby_room_data.get("guestSide", "")), "soviet")
+	if b.lobby_client != null:
+		b._lobby_track(b.lobby_client.room_info(code), "room")
+	for i in 120:
+		_pump(b, net)
+		await process_frame
+		if str(b.lobby_room_data.get("hostSide", "")) == "axis":
+			break
+	check("客机看到换边", str(b.lobby_room_data.get("guestSide", "")), "soviet")
+
 	# 双方准备；最新 rev 必须一致。
 	a._lobby_set_ready(true)
 	b._lobby_set_ready(true)

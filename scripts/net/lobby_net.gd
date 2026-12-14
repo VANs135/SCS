@@ -183,6 +183,13 @@ func _dispatch(type: String, req: Dictionary, c: Dictionary = {}) -> Dictionary:
 			_bind_seat_token(c, str(req.get("token", "")))
 			return service.set_ready(str(req.get("token", "")),
 				bool(req.get("ready", false)), int(req.get("rev", -1)))
+		"lobby_update":
+			_bind_seat_token(c, str(req.get("token", "")))
+			var patch = req.get("patch", {})
+			if not patch is Dictionary:
+				return {"ok": false, "code": "BAD_CONFIG", "error": "房间配置无效"}
+			return service.update_room(str(req.get("token", "")), patch,
+				int(req.get("rev", -1)))
 		"lobby_match":
 			_bind_seat_token(c, str(req.get("token", "")))
 			return service.match_for_seat(str(req.get("token", "")))

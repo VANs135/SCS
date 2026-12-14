@@ -102,6 +102,10 @@ func set_ready(token: String, ready: bool, rev: int) -> String:
 	return request("lobby_ready", {"token": token, "ready": ready, "rev": rev})
 
 
+func update_room(token: String, patch: Dictionary, rev: int) -> String:
+	return request("lobby_update", {"token": token, "patch": patch, "rev": rev})
+
+
 func room_info(code: String) -> String:
 	return request("lobby_room", {"code": code})
 

@@ -131,6 +131,48 @@ func set_ready(seat_token: String, ready: bool, room_rev: int) -> Dictionary:
 	return {"ok": true, "room": _public_room(room), "seat": seat}
 
 
+## 等待室配置：目前只允许房主改房名、公开范围和交换阵营；开局后不可改。
+## 任何改动都会推进 rev 并清空双方准备，防止用旧 rev 直接开局。
+func update_room(seat_token: String, patch: Dictionary, room_rev: int) -> Dictionary:
+	var found := _find_by_token(seat_token)
+	if found.is_empty():
+		return _fail("NOT_JOINED", "席位凭证无效")
+	var room: Dictionary = rooms[str(found.roomId)]
+	if str(found.seat) != "a":
+		return _fail("NOT_HOST", "只有房主能改房间配置")
+	if str(room.state) != ST_WAITING:
+		return _fail("ROOM_CLOSED", "房间已经开局或关闭")
+	if room_rev != int(room.rev):
+		return _fail("REV_MISMATCH", "房间配置已变化，请刷新后重试")
+	var changed := false
+	if patch.has("name"):
+		var room_name := str(patch.get("name", "")).strip_edges()
+		if room_name == "":
+			return _fail("BAD_NAME", "房名不能为空")
+		room.name = room_name
+		changed = true
+	if patch.has("public"):
+		room.public = bool(patch.get("public", false))
+		changed = true
+	if patch.has("hostSide"):
+		var host_side := str(patch.get("hostSide", ""))
+		if host_side != "axis" and host_side != "soviet" \
+				and host_side != "allied" and host_side != "german":
+			return _fail("BAD_SIDE", "阵营不合法")
+		room.hostSide = host_side
+		room.guestSide = _other_side(host_side)
+		(room.seats["a"] as Dictionary)["side"] = host_side
+		if not (room.seats["b"] as Dictionary).is_empty():
+			(room.seats["b"] as Dictionary)["side"] = room.guestSide
+		changed = true
+	if not changed:
+		return _fail("BAD_CONFIG", "没有可改的配置")
+	room.rev = int(room.rev) + 1
+	room.updatedAt = _now()
+	_reset_ready(room)
+	return {"ok": true, "room": _public_room(room), "seat": "a"}
+
+
 ## 房主开局。双方都填席、同 rev、同内容摘要且都准备才通过；重复请求同 matchId。
 func start_match(seat_token: String) -> Dictionary:
 	var found := _find_by_token(seat_token)
