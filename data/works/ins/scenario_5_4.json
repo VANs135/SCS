@@ -543,7 +543,8 @@
    "hex": "A47.14",
    "side": "allied",
    "formation": "1 CW Abn Div",
-   "stepLoss": true
+   "stepLoss": true,
+   "dg": false
   }
  ],
  "pendingSetup": [

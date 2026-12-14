@@ -2,9 +2,18 @@
  "schemaVersion": 1,
  "workId": "it-never-snows",
  "usage": {
-  "5.1": {"allied": 1, "german": 1},
-  "5.2": {"allied": 1, "german": 1},
-  "5.3": {"allied": 2, "german": 2}
+  "5.1": {
+   "allied": 1,
+   "german": 1
+  },
+  "5.2": {
+   "allied": 1,
+   "german": 1
+  },
+  "5.3": {
+   "allied": 2,
+   "german": 2
+  }
  },
  "meta": {
   "source_pdf": "INS_Rules_v1.1.pdf",

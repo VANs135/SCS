@@ -823,6 +823,7 @@
        "2/Aufk SS PG Co",
        "5/Aufk SS Arm Inf Gun Co"
       ],
+      "count_printed": 3,
       "unit_refs": [
        {
         "raw": "1/Aufk SS Pz Rec Co",
@@ -842,8 +843,7 @@
         "ref": "INS-0143",
         "name": "5 Aufk Wpn KG Brink"
        }
-      ],
-      "count_printed": 3
+      ]
      },
      {
       "formation": "KG Spindler",
@@ -856,6 +856,7 @@
        "2/Gropp SS Flak Plt",
        "Moeller SS Pio Co"
       ],
+      "count_printed": 7,
       "unit_refs": [
        {
         "raw": "1/20",
@@ -899,8 +900,7 @@
         "ref": "INS-0319",
         "name": "Moeller Pio Spindler"
        }
-      ],
-      "count_printed": 7
+      ]
      },
      {
       "formation": "KG vAllwdn",
@@ -909,6 +909,7 @@
        "2/PJ SS Sup Co",
        "3/PJ SS Nav Co"
       ],
+      "count_printed": 3,
       "unit_refs": [
        {
         "raw": "1/PJ SS Crew Co",
@@ -928,8 +929,7 @@
         "ref": "INS-0354",
         "name": "3/PJ Naval vAllwdn"
        }
-      ],
-      "count_printed": 3
+      ]
      }
     ],
     "status": null,

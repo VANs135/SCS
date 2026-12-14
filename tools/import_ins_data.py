@@ -321,8 +321,6 @@ def normalise_unit(piece: dict) -> dict:
         "exploit": bool(piece.get("exploit", False)),
         "motorized": False,
         "recon": str(piece.get("type", "")) == "recce",
-        # 1.16：装甲椭圆只认单位符号里画了椭圆的单位，判定在 profile._is_armor()
-        "armor_oval": as_bool(piece.get("armor_oval", False)),
         "artillery": ranged,
         "heavy_artillery": bool(piece.get("heavy_artillery", False)),
         "art_class": piece.get("art_class"),
@@ -335,6 +333,10 @@ def normalise_unit(piece: dict) -> dict:
         "airborne_mode_zh": piece.get("airborne_mode_zh"),
         "source": "ins-units",
     }
+    # 1.16 的装甲椭圆：源库写了这个布尔字段才带出来。没写就不产出，
+    # 免得 686 枚全落一个 false（运行时靠 unit_traits.json 的名单兜底）。
+    if "armor_oval" in piece:
+        out["armor_oval"] = as_bool(piece.get("armor_oval"))
     return out
 
 
@@ -689,10 +691,67 @@ def normalise_scenario(scenario: dict) -> dict:
     return out
 
 
+## 导入器只做数据搬运：下面这些键以源库生成结果为准，其余键
+## （ammo / supply / victory / status / nameZh / reinforcements / exit / playAreaSheets …
+## 以及以后新增的专规字段）只要运行时剧本里已有内容，就保留旧值。
+GENERATED_KEYS = {
+    "schemaVersion", "scenarioId", "sourceScenarioId", "workId", "name",
+    "firstTurn", "lastTurn", "airStrikeRule", "units", "pendingSetup",
+    "duplicateSetupRefs", "reinforcementTable", "specialRules",
+    "offMapArtillery", "offMapArtilleryPool", "artilleryPoints",
+    "bridgeMarkers", "playingArea", "source", "text",
+}
+
+
+def _has_value(value) -> bool:
+    if value is None:
+        return False
+    if isinstance(value, (str, list, dict)):
+        return len(value) > 0
+    return True
+
+
+def merge_keep_hand(generated: dict, existing: dict, generated_keys: set) -> tuple[dict, list[str]]:
+    """按运行时键序合并：生成键以源库为准，其余键有内容就保留（写进日志）。"""
+    merged = {}
+    kept = []
+    for key in list(existing) + [k for k in generated if k not in existing]:
+        if key in generated_keys:
+            if key in generated:
+                merged[key] = generated[key]
+            continue
+        if key in existing and _has_value(existing[key]):
+            merged[key] = existing[key]
+            kept.append(key)
+        elif key in generated:
+            merged[key] = generated[key]
+    return merged, kept
+
+
+def merge_unit(generated: dict, existing: dict) -> dict:
+    """单位按同样口径合并：主导入器不产出的字段（back_* / dukw_* 等）沿用运行时旧值。
+
+    背值与黄鸭面由 `import_ins_back_values.py` / `import_ins_dukw_faces.py` 单独打补丁，
+    主导入器重跑时不能把它们抹掉。
+    """
+    merged = {}
+    keys = list(existing) + [k for k in generated if k not in existing]
+    for key in keys:
+        if key in generated:
+            merged[key] = generated[key]
+        elif key in existing:
+            merged[key] = existing[key]
+    return merged
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="INS 数据导入")
     parser.add_argument("--units-only", action="store_true",
                         help="只重写 units.json，不动剧本/表/work.json（单位字段微调时用）")
+    parser.add_argument("--from-scratch", action="store_true",
+                        help="丢掉运行时剧本里人工确认过的字段，整份按源库重建（慎用）")
+    parser.add_argument("--data-version", default="",
+                        help="work.json 的 dataVersion；不给就保留现值")
     args = parser.parse_args()
     units_src = read_json(UNITS_SRC)
     scenarios_src = read_json(SCENARIOS_SRC)
@@ -703,6 +762,12 @@ def main() -> None:
     units = [normalise_unit(p) for p in units_src.get("pieces", [])]
     UNIT_NAMES.clear()
     UNIT_NAMES.update({u["id"]: u["name"] for u in units})
+    units_path = OUT_DIR / "units.json"
+    if not args.from_scratch and units_path.exists():
+        old_units = {str(u.get("id", "")): u
+                     for u in read_json(units_path).get("units", [])}
+        units = [merge_unit(u, old_units[u["id"]]) if u["id"] in old_units else u
+                 for u in units]
     units_out = {
         "schemaVersion": 1,
         "workId": WORK_ID,
@@ -715,9 +780,9 @@ def main() -> None:
         },
         "units": units,
     }
-    write_json(OUT_DIR / "units.json", units_out)
+    write_json(units_path, units_out)
     if args.units_only:
-        print(f"wrote {OUT_DIR / 'units.json'} units={len(units)} (units-only)")
+        print(f"wrote {units_path} units={len(units)} (units-only)")
         return
 
     tec = normalise_tec(tec_src)
@@ -734,7 +799,14 @@ def main() -> None:
         "countMismatch": ooa_src.get("count_mismatch", []),
         "sourceSha256": sha256(OOA_SRC),
     }
-    write_json(OUT_DIR / "ooa.json", ooa)
+    ooa_path = OUT_DIR / "ooa.json"
+    preserved_log = []
+    if not args.from_scratch and ooa_path.exists():
+        # OOA 里的 usage（哪几本剧本用排列图）是人工确认的，导入器不生成。
+        ooa, kept = merge_keep_hand(ooa, read_json(ooa_path), set(ooa))
+        if kept:
+            preserved_log.append("ooa: " + ",".join(kept))
+    write_json(ooa_path, ooa)
 
     scenario_ids = []
     total_units = 0
@@ -743,26 +815,38 @@ def main() -> None:
         sid = data["scenarioId"]
         if not sid:
             continue
+        path = OUT_DIR / f"scenario_{sid.replace('.', '_')}.json"
+        if not args.from_scratch and path.exists():
+            data, kept = merge_keep_hand(data, read_json(path), GENERATED_KEYS)
+            if kept:
+                preserved_log.append(f"{sid}: " + ",".join(kept))
         scenario_ids.append(sid)
         total_units += len(data["units"])
-        write_json(OUT_DIR / f"scenario_{sid.replace('.', '_')}.json", data)
+        write_json(path, data)
 
     work = read_json(OUT_DIR / "work.json")
     # 导入器只做数据搬运：已通过验收的状态（*-complete）不被重新降级
     status = str(work.get("status", ""))
     if not status.endswith("-complete"):
         status = "data-partial-map-missing"
-    work.update({
+    update = {
         "status": status,
         "scenarios": scenario_ids,
         "unitCount": len(units),
         "scenarioCount": len(scenario_ids),
         "ooaGermanRows": len(ooa["german"]),
         "ooaAlliedRows": len(ooa["allied"]),
-        "dataVersion": "2026-12-04",
-        "notes": "单位、5.1–5.12 剧本、TEC/CRT 已导入；地图与精确初设坐标未到位，暂不可开局。",
-    })
+    }
+    # dataVersion 是人工维护的数据日期戳：不给参数就保留现值，别拿脚本里的常量盖掉。
+    if args.data_version:
+        update["dataVersion"] = args.data_version
+    if not status.endswith("-complete"):
+        update["notes"] = "单位、5.1–5.12 剧本、TEC/CRT 已导入；地图与精确初设坐标未到位，暂不可开局。"
+    work.update(update)
     write_json(OUT_DIR / "work.json", work)
+
+    for line in preserved_log:
+        print("kept hand fields  " + line)
 
     print(f"wrote {OUT_DIR / 'units.json'} units={len(units)}")
     print(f"wrote {OUT_DIR / 'tec.json'} terrains={len(tec['terrains'])}")

@@ -48,7 +48,8 @@
 - **1.16 的用户侧字段契约**：源库 `单位\units.json` 的 `pieces[]` 每枚可写布尔 `"armor_oval"`（`true`/`false`，缺省视为 `false`），
   只给那 14 枚画椭圆的单位写 `true`：
   `INS-0141 INS-0143 INS-0190 INS-0192 INS-0489 INS-0501 INS-0506 INS-0513 INS-0551 INS-0570 INS-0604 INS-0658 INS-0663 INS-0668`。
-  导入器 `tools/import_ins_data.py` 的 `normalise_unit()` 用 `as_bool()` 带成运行时的 `armor_oval`；改完用
+  导入器 `tools/import_ins_data.py` 的 `normalise_unit()` 用 `as_bool()` 带成运行时的 `armor_oval`，但**只在源库写了这个键时才产出**
+  （不然 686 枚全落一个 `false`，看不出谁没填）；改完用
   `python tools/check_ins_armor_oval.py --after-import` 对数，应报 `ARMOR OVAL OK`。
 - **1.16 的兜底顺序**：`_is_armor()` 依次看 `armor` → `class=armor` → 算子级 `armor_oval` → `data/works/ins/unit_traits.json` 的名单。
   源库补上字段并重导后，`unit_traits.json` 退为历史兜底，不再是唯一来源。
