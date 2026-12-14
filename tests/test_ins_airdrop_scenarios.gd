@@ -121,6 +121,15 @@ func _run() -> void:
 			check(sid + " 选后落满 4 个", gs.dz_placed_count(), 4)
 		check(sid + " 选后免点数", gs.air_no_points, true)
 
+	# 原文「A45.05 or A39.11」的另一格：选 A39.11 时波兰旅批次跟着落 A39.11。
+	gs = load_scenario("5.2")
+	check("5.2 待选波兰旅 DZ", gs.dz_alt_marker, "POL")
+	var alt_hx: String = gs.profile.normalize_hex("A39.11", gs.hexes)
+	check("5.2 两格都图内", gs.dz_alt_options.has(alt_hx), true)
+	check("5.2 选 A39.11", bool(gs.dz_place("POL", alt_hx).get("ok", false)), true)
+	check("5.2 波兰旅落 A39.11", gs.airdrop_hex_for("INS-0671"), alt_hx)
+	check("5.2 选后仍 12 个标记", gs.dz_placed_count(), 12)
+
 	# 二选一的另一半：自由方案回到 2.1b 手动标定，照常算空投点。
 	gs = load_scenario("5.9")
 	check("5.9 选自由方案", gs.dz_choose("free"), true)
