@@ -10,6 +10,9 @@ const ServiceScript = preload("res://scripts/net/lobby_service.gd")
 const Launcher = preload("res://scripts/net/match_launcher.gd")
 const MatchLeaseScript = preload("res://scripts/net/match_lease.gd")
 
+# 冷启动时裁判要载入作品与规则，3 秒不够；等邀请文件最多 15 秒。
+const MATCH_INVITE_WAIT_MS := 15000
+
 var net = null
 var svc = null
 var cfg := {}
@@ -47,7 +50,7 @@ func _launch_match(start: Dictionary) -> Dictionary:
 	if pid <= 0:
 		return {"ok": false, "error": "裁判进程启动失败"}
 	# 裁判进程先把邀请文件写出来，再开放监听；这里等它落盘后随开局回包发给两席。
-	for i in 60:
+	for i in int(MATCH_INVITE_WAIT_MS / 50):
 		if FileAccess.file_exists(invite_path):
 			break
 		OS.delay_msec(50)
@@ -103,7 +106,7 @@ func _restart_match(room: Dictionary) -> Dictionary:
 	var pid := Launcher.spawn(engine, project, cfg_path)
 	if pid <= 0:
 		return {"ok": false, "error": "裁判进程启动失败"}
-	for i in 60:
+	for i in int(MATCH_INVITE_WAIT_MS / 50):
 		if FileAccess.file_exists(invite_path):
 			break
 		OS.delay_msec(50)
