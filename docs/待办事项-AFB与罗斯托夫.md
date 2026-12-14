@@ -236,19 +236,22 @@ ROS 1.8 没有规定“开局一定 Clear”；2.3 从第 7 回合开局，而�
 - `docs/scenarios.md` 的剧本表与数据一致。
 - 2.3 的进击/Overrun/空袭/炮击限制按 Mud 生效，Turn 8 起按括号值掷天气。
 
-#### ROS-T2（P2）`docs/scenarios.md` 的“已知缺口”已过期
+#### ROS-T2（已关闭，2026-12-14 复核）`docs/scenarios.md` 的“已知缺口”已过期
 
-`docs/scenarios.md:69-71` 仍写着：
+原文记的三条（2.2 河西 VP 未实现、2.1/2.3/2.4 同类扣分未实现、天气固定晴）现在都不成立：
+`docs/scenarios.md:67-71` 已改成“已实现”口径，并补了 2.3 第 7 回合为 Mud、第 4/8/11 回合按印刷回合记录条掷天气、
+入场区收成 13 格这几条现状描述。无残留待改。
 
-- 2.2 的河西 VP 未实现；
-- 2.1/2.3/2.4 同类扣分未实现；
-- 2.1–2.3 天气固定晴、逐回合掷骰还没接。
+#### ROS-T3（已关闭，2026-12-14 复核）`docs/rostov-turn.md` 的德军炮击上限写成了无条件规则
 
-实际代码和 `test_rostov_special` 已覆盖河西罚分、天气掷骰和 2.2 的任意苏军罚分；这些条目应删除或改成“已实现，待目检”。同时 `docs/scenarios.md:11` 的 2.3 天气要与 ROS-T1 的最终口径统一。
+`docs/rostov-turn.md:26` 现为「上限：晴无上限；泥泞双方各自掷骰 ÷2 向上取整；严寒仅德军掷骰 ÷2 向上取整」，
+与 `profile.artillery_cap()`（Clear 返回 999）一致；同表第 28 行苏军一行也按天气分开写。无残留待改。
 
-#### ROS-T3（P2）`docs/rostov-turn.md` 的德军炮击上限写成了无条件规则
+#### ROS-T6（已关闭，2026-12-14 复核）2.1 的 `rulesText` 少了源第 6 条说明
 
-`docs/rostov-turn.md:26` 写“德军炮击上限 = 掷骰 ÷2 向上取整”，但源 ROS 1.8 只在 Mud 与 Deep Freeze 给德军这个上限；Clear 没有上限。`profile.artillery_cap()` 在 Clear 返回 999，代码更贴源规则。文档应改为“泥泞/严寒时德军掷骰减半；晴天无上限”，并核对 `docs/rostov-turn.md:84` 对 `test_turn_flow` 的描述是否也需要限定天气。
+`data/works/rostov/scenario_2_1.json` 的 `rulesText` 现在是 6 条，末条即
+`For Rostov, Bataysk and Novocherkassk, the second, higher point value is awarded if the Germans control the feature at the game’s end.`
+原文抄录已补齐，计分代码本来就按 A/B 值实现。
 
 #### ROS-T4（已关闭，2026-12-14 用户签认）地形库 P7 目检
 
@@ -260,9 +263,9 @@ ROS 1.8 没有规定“开局一定 Clear”；2.3 从第 7 回合开局，而�
 
 源 `entry_hexes.json` 只有 13 枚锚点；旧 `entry_areas.json` 曾按“锚点外扩 2 格、同字母并集”扩成 A/B/C 各 12 格、F 35 格、H 36 格。这违反通规 5.0“放进指定入场区域内的六角格”：非入场格也会开入场窗，并错误获得入场格的炮击/空袭豁免；5.0c 的 10 格/5 格外溢也失去“全部入场格被封锁”的前置。现已改为字母锚点本身：A/B/C/D/E 各 1，F 3，G 2，H 3，合计 13 格；生成器 `tools/build_scenarios.py` 同步改口径。
 
-#### ROS-T6（P3）2.1 的 `rulesText` 少了源第 6 条说明
+#### ROS-T6（P3，见上：已关闭）2.1 的 `rulesText` 少了源第 6 条说明
 
-源 2.1 的 `rules_text` 有 6 条，工作 `scenario_2_1.json` 的 `rulesText` 抄了 5 条，缺“For Rostov, Bataysk and Novocherkassk, the second, higher point value is awarded if the Germans control the feature at the game’s end.”。计分代码已经按 A/B 值实现，属于文本抄录遗漏，不是计分 bug；可在文档整理时补。
+原记：源 2.1 的 `rules_text` 有 6 条，工作 `scenario_2_1.json` 的 `rulesText` 抄了 5 条。现已是 6 条（见 2.2 段 ROS-T6 条），无残留。
 
 ### 2.3 未覆盖/待确认
 
