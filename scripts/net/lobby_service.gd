@@ -531,6 +531,86 @@ static func load_from(path: String) -> Dictionary:
 	return {}
 
 
+## 同一个索引/存档目录只允许一个大厅实例持有写权。锁文件记录持有者 pid、
+## 随机 token 和最后心跳时间；大厅每 2s 续租。旧进程异常退出后心跳过期即可
+## 接管，活着的旧大厅则拒绝启动，避免两个大厅同时改写账本或各自拉起同一局裁判。
+const INDEX_LEASE_TTL_SEC := 20
+
+
+static func lease_path(index_path: String) -> String:
+	return index_path + ".lease"
+
+
+static func read_index_lease(index_path: String) -> Dictionary:
+	var path := lease_path(index_path)
+	if path == "" or not FileAccess.file_exists(path):
+		return {}
+	var parsed = JSON.parse_string(FileAccess.get_file_as_string(path))
+	return parsed if parsed is Dictionary else {}
+
+
+static func acquire_index_lease(index_path: String, owner_pid: int = 0) -> Dictionary:
+	if index_path == "":
+		return {"ok": false, "code": "BAD_PATH", "error": "索引路径为空"}
+	if owner_pid <= 0:
+		owner_pid = OS.get_process_id()
+	var now := int(Time.get_unix_time_from_system())
+	var old := read_index_lease(index_path)
+	var old_pid := int(old.get("pid", 0))
+	var old_updated := int(old.get("updatedAt", old.get("startedAt", 0)))
+	if old_pid > 0 and old_pid != owner_pid and now - old_updated < INDEX_LEASE_TTL_SEC:
+		return {"ok": false, "code": "ALREADY_RUNNING",
+			"error": "另一个大厅实例仍在运行",
+			"holderPid": old_pid,
+			"holderStartedAt": int(old.get("startedAt", 0))}
+	var token := Crypto.new().generate_random_bytes(16).hex_encode()
+	var data := {"format": 1, "pid": owner_pid, "token": token,
+		"startedAt": now, "updatedAt": now}
+	if not _write_index_lease(index_path, data):
+		return {"ok": false, "code": "BAD_LEASE", "error": "索引租约无法写入"}
+	return {"ok": true, "token": token, "path": lease_path(index_path),
+		"pid": owner_pid}
+
+
+static func touch_index_lease(index_path: String, token: String) -> bool:
+	var old := read_index_lease(index_path)
+	if not _token_eq_static(token, str(old.get("token", ""))):
+		return false
+	var data := old.duplicate(true)
+	data["updatedAt"] = int(Time.get_unix_time_from_system())
+	return _write_index_lease(index_path, data)
+
+
+static func release_index_lease(index_path: String, token: String) -> bool:
+	var path := lease_path(index_path)
+	if not FileAccess.file_exists(path):
+		return true
+	var old := read_index_lease(index_path)
+	if not _token_eq_static(token, str(old.get("token", ""))):
+		return false
+	return DirAccess.remove_absolute(path) == OK
+
+
+static func _write_index_lease(index_path: String, data: Dictionary) -> bool:
+	var path := lease_path(index_path)
+	DirAccess.make_dir_recursive_absolute(path.get_base_dir())
+	var tmp := path + ".tmp." + str(OS.get_process_id())
+	var f := FileAccess.open(tmp, FileAccess.WRITE)
+	if f == null:
+		return false
+	f.store_string(JSON.stringify(data, "  "))
+	f.close()
+	if FileAccess.file_exists(path):
+		DirAccess.remove_absolute(path)
+	return DirAccess.rename_absolute(tmp, path) == OK
+
+
+static func _token_eq_static(a: String, b: String) -> bool:
+	if a == "" or b == "":
+		return false
+	return Crypto.new().constant_time_compare(a.to_utf8_buffer(), b.to_utf8_buffer())
+
+
 ## 私房邀请：只给房主席位的一次性凭证；不写进公开列表。
 func invite_for_host(seat_token: String) -> Dictionary:
 	var found := _find_by_token(seat_token)

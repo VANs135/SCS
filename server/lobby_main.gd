@@ -80,6 +80,12 @@ func _run() -> void:
 	svc = ServiceScript.new()
 	var base := str(cfg.get("saveDir", "user://net_lobby"))
 	var index_path := str(cfg.get("indexPath", base.path_join("lobby_index.json")))
+	var lease: Dictionary = ServiceScript.acquire_index_lease(index_path)
+	if not bool(lease.get("ok", false)):
+		print("LOBBY_FAIL ", JSON.stringify(lease))
+		quit(1)
+		return
+	var lease_token := str(lease.get("token", ""))
 	var old: Dictionary = ServiceScript.load_from(index_path)
 	if not old.is_empty():
 		svc.import_state(old)
@@ -88,6 +94,7 @@ func _run() -> void:
 	net.starter = _launch_match
 	var r: Dictionary = net.start(svc, int(cfg.get("port", 7788)))
 	if not bool(r.get("ok", false)):
+		ServiceScript.release_index_lease(index_path, lease_token)
 		print("LOBBY_FAIL ", JSON.stringify(r))
 		quit(1)
 		return
@@ -110,4 +117,10 @@ func _run() -> void:
 		if now - last_save > 2000:
 			last_save = now
 			svc.save_to(index_path2)
+			if not ServiceScript.touch_index_lease(index_path2, lease_token):
+				ServiceScript.release_index_lease(index_path2, lease_token)
+				print("LOBBY_FAIL ", JSON.stringify({"code": "LEASE_LOST",
+					"error": "索引租约已失效"}))
+				quit(1)
+				return
 		OS.delay_msec(10)
