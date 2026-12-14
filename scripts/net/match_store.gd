@@ -11,8 +11,8 @@ const Proto = preload("res://scripts/net/protocol.gd")
 ##   - 载入时从最近有效快照读连续记录，只允许截掉未完成的尾记录；
 ##   - 中间校验失败就隔离该局，不跳过坏记录继续判。
 ##
-## 首版每条记录都存一份完整局面（罗斯托夫实测 2–5.5 KB），先保证能恢复；
-## 差量接口留到长局实测确有收益再接。
+## 首版每条记录都存一份完整局面（罗斯托夫实测约 30 KB），先保证能恢复；
+## 追加时不再重读整份日志，只校验尾记录，避免长局每命令线性变慢。
 
 const FORMAT := 1
 const SNAPSHOT_FILE := "checkpoint.json"
@@ -25,17 +25,26 @@ const LOCK_TTL_SEC := 12
 ## 避免接管检查把一次正常续租误判成无锁，或把新裁判挡在锁外。
 const READ_ATTEMPTS := 5
 const READ_RETRY_MS := 10
+## 追加记录时不必每次重读整份日志：本进程刚写完的最后一条记在内存里，
+## 文件长度没变就直接通过；每隔这么多次仍做一次完整校验，兜住外部改动。
+const FULL_CHECK_EVERY := 50
 
 var base_dir := "user://matches"
 var match_id := ""
 var dir := ""
 var lock_token := ""
+var _last_append_seq := -1
+var _last_append_bytes := -1
+var _appends_since_full := 0
 
 
 func setup(base_dir_path: String, id: String) -> void:
 	base_dir = base_dir_path
 	match_id = id
 	dir = base_dir.path_join(match_id)
+	_last_append_seq = -1
+	_last_append_bytes = -1
+	_appends_since_full = 0
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(dir))
 
 
@@ -159,20 +168,41 @@ func append_commit(seq: int, snapshot: Dictionary, receipt: Dictionary) -> Dicti
 	f.flush()
 	var written := f.get_length()
 	f.close()
-	# 读回最后一行，确认落盘内容与要写的一致。
+	# 只读回最后一条记录校验；整份日志重读会随局长线性变慢（长局每个命令数百毫秒）。
+	var payload := text + "\n"
+	var payload_bytes := payload.to_utf8_buffer()
 	var check := FileAccess.open(log_path(), FileAccess.READ)
 	if check == null:
 		return {"ok": false, "error": "写入后无法读回"}
-	var full := check.get_as_text()
-	check.close()
-	var actual_bytes := full.to_utf8_buffer().size()
-	if not full.ends_with(text + "\n") or actual_bytes != written:
+	var actual_bytes := check.get_length()
+	if actual_bytes != written or payload_bytes.size() > actual_bytes:
+		check.close()
 		return {"ok": false, "error": "写入校验失败", "expected_length": written,
 			"actual_length": actual_bytes}
-	return {"ok": true, "seq": seq, "bytes": text.length(), "offset": offset}
+	check.seek(actual_bytes - payload_bytes.size())
+	var tail := check.get_buffer(payload_bytes.size()).get_string_from_utf8()
+	check.close()
+	if tail != payload:
+		return {"ok": false, "error": "写入校验失败", "expected_length": written,
+			"actual_length": actual_bytes}
+	_last_append_seq = seq
+	_last_append_bytes = written
+	_appends_since_full += 1
+	return {"ok": true, "seq": seq, "bytes": payload_bytes.size(), "offset": offset}
 
 
 func _prepare_log_for_append(target_seq: int) -> Dictionary:
+	# 快路径：上一条是本进程写的，且日志长度没变，说明尾部仍然完整。
+	if _last_append_seq >= 0 and target_seq == _last_append_seq + 1 \
+			and _last_append_bytes >= 0 and _appends_since_full < FULL_CHECK_EVERY:
+		var probe := FileAccess.open(log_path(), FileAccess.READ)
+		if probe != null:
+			var size := probe.get_length()
+			probe.close()
+			if size == _last_append_bytes:
+				return {"ok": true}
+	# 慢路径：首次追加、外部改动或周期性完整校验。
+	_appends_since_full = 0
 	var loaded: Dictionary = load_latest()
 	if not bool(loaded.get("ok", false)):
 		return {"ok": false, "error": "存档检查点缺失"}
@@ -277,6 +307,10 @@ func repair_log(keep_records: int) -> Dictionary:
 	var text := ""
 	for line in kept:
 		text += str(line) + "\n"
+	# 截尾后长度变了，下一次追加必须重新走完整校验。
+	_last_append_seq = -1
+	_last_append_bytes = -1
+	_appends_since_full = 0
 	return _write_atomic(log_path(), text)
 
 
