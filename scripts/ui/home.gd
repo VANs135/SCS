@@ -68,6 +68,7 @@ var lobby_server_port := "7799"
 var lobby_server_cert := ""
 var lobby_server_cn := "SCS Lobby"
 var lobby_server_status := ""
+var lobby_rtt_ms := -1
 var lobby_server_welcomed := false
 var lobby_rooms: Array = []
 var lobby_room_data: Dictionary = {}
@@ -1189,7 +1190,11 @@ func _close_direct() -> void:
 
 # ------------------------------------------------------------------ server lobby
 func _render_net_server() -> void:
-	_header("服务器大厅", "lobby", "已连接" if lobby_client != null and lobby_client.opened else "未连接")
+	var connected_text := "已连接" if lobby_client != null and lobby_client.opened else "未连接"
+	var rtt := _lobby_rtt_text()
+	if rtt != "":
+		connected_text += " · " + rtt
+	_header("服务器大厅", "lobby", connected_text)
 	_hint("连上大厅后，公开房可点列表；私房凭房号与一次性邀请；开局由服务器裁判裁定",
 		Vector2(56, 52), 620.0)
 
@@ -1614,6 +1619,15 @@ func _render_net_wait() -> void:
 	_add(page_root, net_status_label, Vector2(56, 376), Vector2(784, 18))
 
 
+func _lobby_rtt_text() -> String:
+	if lobby_client == null or not lobby_client.opened:
+		return ""
+	if lobby_rtt_ms < 0:
+		return "往返测量中"
+	var quality := "良好" if lobby_rtt_ms <= 80 else ("一般" if lobby_rtt_ms <= 200 else "较差")
+	return "往返 %d ms · %s" % [lobby_rtt_ms, quality]
+
+
 func _lobby_wait_text() -> String:
 	var match_error := str(lobby_room_data.get("matchError", ""))
 	if match_error != "":
@@ -1624,7 +1638,11 @@ func _lobby_wait_text() -> String:
 			"joining": return "裁判：已连上，正在入席…"
 			"ready": return "裁判：已就绪"
 			"error": return "裁判：失败 · " + str(net_guest.error)
-	return lobby_server_status
+	var text := lobby_server_status
+	var rtt := _lobby_rtt_text()
+	if rtt != "":
+		text += " · " + rtt
+	return text
 
 
 func _lobby_load_local_info() -> void:
@@ -1684,6 +1702,7 @@ func _lobby_disconnect() -> void:
 	lobby_online_ms = 0
 	lobby_pending_action = ""
 	lobby_pending_req = ""
+	lobby_rtt_ms = -1
 	lobby_server_status = "已断开大厅"
 
 
@@ -1691,6 +1710,7 @@ func _lobby_poll() -> void:
 	if lobby_client == null:
 		return
 	var messages: Array = lobby_client.poll()
+	lobby_rtt_ms = int(lobby_client.last_rtt_ms)
 	for raw in messages:
 		if raw is Dictionary:
 			_lobby_on_result(raw)

@@ -11,12 +11,16 @@ var opened := false
 var last_error := ""
 var next_req := 0
 var pending := {}          # reqId -> true
+var sent_at := {}          # reqId -> 发送时刻（ms），用于最近一次请求往返
+var last_rtt_ms := -1
 var inbox: Array = []
 
 
 func open_lobby(host: String, port: int, cert_pem: String,
 		common_name: String = "SCS Lobby") -> Dictionary:
 	link = WssScript.new()
+	sent_at = {}
+	last_rtt_ms = -1
 	var r: Dictionary = link.connect_to(host, port, cert_pem, "lobby", "", "", common_name)
 	if not bool(r.get("ok", false)):
 		last_error = str(r.get("error", "连接失败"))
@@ -31,10 +35,15 @@ func poll() -> Array:
 	opened = link.is_open()
 	if link.last_error != "":
 		last_error = link.last_error
+	var now_ms := Time.get_ticks_msec()
 	for msg in raw:
 		if msg is Dictionary:
+			var req_id := str((msg as Dictionary).get("reqId", ""))
 			inbox.append(msg)
-			pending.erase(str((msg as Dictionary).get("reqId", "")))
+			if sent_at.has(req_id):
+				last_rtt_ms = maxi(0, now_ms - int(sent_at[req_id]))
+				sent_at.erase(req_id)
+			pending.erase(req_id)
 	return take_inbox()
 
 
@@ -59,6 +68,7 @@ func request(type: String, fields: Dictionary = {}) -> String:
 		last_error = str(sent.get("detail", "大厅请求发送失败"))
 		return ""
 	pending[req_id] = true
+	sent_at[req_id] = Time.get_ticks_msec()
 	return req_id
 
 
