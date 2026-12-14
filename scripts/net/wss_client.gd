@@ -18,6 +18,9 @@ var opened := false
 var closed := false
 var last_error := ""
 var inbox: Array = []
+var latency_ms := 0
+var _outbox: Array = []
+var _inbox_due: Array = []
 
 
 func connect_invite(invite: Dictionary, seat_id: String) -> Dictionary:
@@ -89,14 +92,20 @@ func close() -> void:
 func send(_seat: String, msg: Dictionary) -> Dictionary:
 	if ws == null or not opened:
 		return {"ok": false, "code": Proto.ERR_NOT_JOINED, "detail": "连接未就绪"}
-	ws.send_text(JSON.stringify(msg))
+	var text := JSON.stringify(msg)
+	if latency_ms > 0:
+		_outbox.append({"text": text, "due": Time.get_ticks_msec() + latency_ms})
+	else:
+		ws.send_text(text)
 	return {"ok": true}
 
 
 func poll(_seat: String) -> Array:
 	if ws == null:
 		return []
+	_flush_outbox()
 	ws.poll()
+	var now := Time.get_ticks_msec()
 	var state := ws.get_ready_state()
 	if state == WebSocketPeer.STATE_OPEN:
 		opened = true
@@ -104,13 +113,42 @@ func poll(_seat: String) -> Array:
 		var text := ws.get_packet().get_string_from_utf8()
 		var parsed = JSON.parse_string(text)
 		if parsed is Dictionary:
-			inbox.append(parsed)
+			if latency_ms > 0:
+				_inbox_due.append({"msg": parsed, "due": now + latency_ms})
+			else:
+				inbox.append(parsed)
+	_flush_inbox(now)
 	if state == WebSocketPeer.STATE_CLOSED:
 		if not closed:
 			last_error = "连接已断开（%d %s）" % [ws.get_close_code(), ws.get_close_reason()]
 		closed = true
 		opened = false
 	return take_inbox()
+
+
+## 调试/验收用的单向延迟：只影响 WSS 客机链路，默认 0 时完全走原路径。
+func _flush_outbox() -> void:
+	var now := Time.get_ticks_msec()
+	var remain: Array = []
+	for entry in _outbox:
+		if int(entry.get("due", 0)) <= now:
+			if ws != null and ws.get_ready_state() == WebSocketPeer.STATE_OPEN:
+				ws.send_text(str(entry.get("text", "")))
+			else:
+				_outbox.erase(entry)
+		else:
+			remain.append(entry)
+	_outbox = remain
+
+
+func _flush_inbox(now: int) -> void:
+	var remain: Array = []
+	for entry in _inbox_due:
+		if int(entry.get("due", 0)) <= now:
+			inbox.append(entry.get("msg"))
+		else:
+			remain.append(entry)
+	_inbox_due = remain
 
 
 func take_inbox() -> Array:

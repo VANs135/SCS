@@ -7,6 +7,8 @@ const ServiceScript = preload("res://scripts/net/lobby_service.gd")
 const NetScript = preload("res://scripts/net/lobby_net.gd")
 const DirectMatchScript = preload("res://scripts/net/direct_match.gd")
 const Manifest = preload("res://scripts/net/content_manifest.gd")
+const WssScript = preload("res://scripts/net/wss_client.gd")
+const ONE_WAY_MS := 75
 
 var fails := 0
 var passes := 0
@@ -32,6 +34,13 @@ func _pump(net, host, guest) -> void:
 		host.poll()
 	if guest != null:
 		guest.poll()
+
+
+## 给 GuestSeat 的 WSS 链路注入 75ms 单程延迟；裁判侧仍是真实 DirectHost。
+func _delayed_link() -> RefCounted:
+	var link := WssScript.new()
+	link.latency_ms = ONE_WAY_MS
+	return link
 
 
 func _wait_ready(net, host, guest, want_ready: bool, timeout_ms: int = 10000) -> bool:
@@ -115,10 +124,11 @@ func _run() -> void:
 		"cert": lobby_cert, "cn": "SCS Lobby",
 		"token": str(guest_join.token), "matchId": match_id}
 	var joined: Dictionary = DirectMatchScript.join_text(str(mi.get("invite", "")),
-		"", "", lobby_info)
+		"", "", lobby_info, _delayed_link)
 	check("客机建立直连", bool(joined.get("ok", false)), true)
 	var guest = joined.get("guest")
 	check("客机热重连材料已挂", bool(guest != null and guest.auto_reconnect), true)
+	check("客机链路已注入 75ms 单程", int(guest.link.latency_ms), ONE_WAY_MS)
 	check("客机首次入席", await _wait_ready(net, host1, guest, true), true)
 	var seq_before := int(guest.client.seq)
 	check("客机已取得裁判序号", seq_before >= 0, true)
@@ -151,6 +161,7 @@ func _run() -> void:
 	check("客机自动恢复就绪", await _wait_ready(net, host2, guest, true), true)
 	var reconnect_ms := Time.get_ticks_msec() - reconnect_t0
 	check("5 秒内完成热重连", reconnect_ms < 5000, true)
+	check("重连链路仍为 75ms 单程", int(guest.link.latency_ms), ONE_WAY_MS)
 	check("恢复后仍为原席位", str(guest.invite.get("seat", "")), "b")
 	check("恢复后仍为原序号", int(guest.client.seq), seq_before)
 	check("恢复后无残留错误", str(guest.error), "")

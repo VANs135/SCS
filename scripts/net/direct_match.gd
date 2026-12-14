@@ -94,6 +94,7 @@ class GuestSeat:
 	var lobby_ping_ms := 0
 	var next_reconnect_ms := 0
 	var fallback_used := false
+	var link_factory: Callable = Callable()
 
 	func begin(invite_data: Dictionary, seat_override: String = "",
 			initial_resume: String = "", lobby_info: Dictionary = {}) -> Dictionary:
@@ -119,7 +120,7 @@ class GuestSeat:
 		seat = sid
 		resume_token = initial_resume
 		attach_lobby(lobby_info)
-		link = WssScript.new()
+		link = _new_link()
 		client = ClientScript.new(link, seat)
 		var r: Dictionary = link.connect_invite(invite, seat)
 		if not bool(r.get("ok", false)):
@@ -197,6 +198,14 @@ class GuestSeat:
 		return str(lobby.get("host", "")) != "" and int(lobby.get("port", 0)) > 0 \
 			and str(lobby.get("cert", "")) != "" and str(lobby.get("token", "")) != ""
 
+	## 测试可注入带延迟的 WSS；生产默认仍创建真实 WssClient。
+	func _new_link() -> RefCounted:
+		if link_factory.is_valid():
+			var custom = link_factory.call()
+			if custom is RefCounted:
+				return custom
+		return WssScript.new()
+
 	func _join_now() -> void:
 		status = "joining"
 		var token := resume_token if resume_token != "" else str(invite.get("token", ""))
@@ -229,7 +238,7 @@ class GuestSeat:
 		resume_token = ""
 		if client != null:
 			client.leave()
-		var new_link := WssScript.new()
+		var new_link = _new_link()
 		client.rebind(new_link)
 		link = new_link
 		var r: Dictionary = link.connect_invite(invite, seat)
@@ -343,7 +352,7 @@ class GuestSeat:
 		fallback_used = false
 		if client != null:
 			client.leave()
-		var new_link := WssScript.new()
+		var new_link = _new_link()
 		client.rebind(new_link)
 		link = new_link
 		var r: Dictionary = link.connect_invite(invite, seat)
@@ -409,11 +418,13 @@ static func decode_invite(text: String) -> Dictionary:
 
 ## 粘邀请直接开客机：解码 + 建连接，返回 GuestSeat；UI 每帧调 guest.poll()。
 static func join_text(text: String, seat_override: String = "",
-		resume_token: String = "", lobby_info: Dictionary = {}) -> Dictionary:
+		resume_token: String = "", lobby_info: Dictionary = {},
+		link_factory: Callable = Callable()) -> Dictionary:
 	var inv := parse_text(text)
 	if inv.is_empty():
 		return {"ok": false, "error": "邀请内容无法识别"}
 	var guest := GuestSeat.new()
+	guest.link_factory = link_factory
 	var r: Dictionary = guest.begin(inv, seat_override, resume_token, lobby_info)
 	if not bool(r.get("ok", false)):
 		return r
