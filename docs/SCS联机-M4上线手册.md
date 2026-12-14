@@ -191,3 +191,138 @@ systemctl start scs-lobby
 上线前至少满足：公网 TLS 实测、裁判端口可达、Linux 目标机容量实测、备份恢复演练、兼容作品清单冻结。任何一项不满足，只能作为本地/小范围试用，不能宣称 M4 已完成。
 
 逐剧本验收标准与排期见 `docs/SCS联机-待办清单.md`。
+
+## 8. 首次部署（Linux 服务器）
+
+### 8.1 主机与依赖
+
+- Ubuntu 22.04/24.04，2 核 4 GB 起步；计划 8 房时按 4 核 8 GB 准备，单房 RSS 需在目标机实测。
+- 开放端口：`80/tcp`（证书续期）、`443/tcp`（大厅）、`7800–7899/tcp`（裁判，按 `matchPortBase` 预留）。大厅后端 `7788` 只绑 `127.0.0.1`。
+- 域名 A 记录指向服务器；`inviteHost` 与 `publicCommonName` 都用该域名。
+
+```bash
+sudo apt update
+sudo apt install -y unzip curl ufw libfontconfig1
+# 若 godot --version 报缺库，再补 ALSA 运行库（24.04 为 libasound2t64）
+sudo adduser --system --group --home /opt/scs scs
+
+# Godot 版本必须与客户端一致
+sudo mkdir -p /opt/scs/bin
+curl -L -o /tmp/godot.zip \
+  https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip
+sudo unzip -o /tmp/godot.zip -d /opt/scs/bin
+sudo mv /opt/scs/bin/Godot_v4.7.2-stable_linux.x86_64 /opt/scs/bin/godot
+sudo chmod +x /opt/scs/bin/godot
+/opt/scs/bin/godot --version
+```
+
+### 8.2 代码同步
+
+在 Windows 仓库根目录按提交打包，只带版本库内容，不带 `.godot`、`_工作文件` 和本机缓存：
+
+```powershell
+git archive --format=zip -o _工作文件\scs-src.zip HEAD
+scp _工作文件\scs-src.zip root@scs.example.com:/tmp/
+```
+
+```bash
+sudo mkdir -p /opt/scs/game
+sudo unzip -o /tmp/scs-src.zip -d /opt/scs/game
+sudo chown -R scs:scs /opt/scs
+```
+
+### 8.3 证书
+
+用 certbot 单独签发，复制到 `/etc/scs/certs`，Caddy 与大厅读同一份。先按 8.4 安装 Caddy（安装后执行 `systemctl stop caddy`，避免占用 80），确保 `caddy` 组存在，否则下面的 `-g caddy` 会失败：
+
+```bash
+sudo apt install -y certbot
+sudo certbot certonly --standalone -d scs.example.com \
+  --agree-tos -m admin@example.com -n
+sudo mkdir -p /etc/scs/certs
+sudo install -m 644 /etc/letsencrypt/live/scs.example.com/fullchain.pem /etc/scs/certs/fullchain.pem
+sudo install -m 640 -g caddy /etc/letsencrypt/live/scs.example.com/privkey.pem /etc/scs/certs/privkey.pem
+```
+
+续期钩子 `/etc/letsencrypt/renewal-hooks/deploy/scs.sh`：
+
+```bash
+#!/bin/sh
+install -m 644 /etc/letsencrypt/live/scs.example.com/fullchain.pem /etc/scs/certs/fullchain.pem
+install -m 640 -g caddy /etc/letsencrypt/live/scs.example.com/privkey.pem /etc/scs/certs/privkey.pem
+systemctl reload caddy
+systemctl restart scs-lobby
+```
+
+`certbot renew` 需加 `--pre-hook "systemctl stop caddy"`、`--post-hook "systemctl start caddy"`（或改用 webroot），否则 80 端口被 Caddy 占用。续期后必须重启大厅：`lobby_info.json` 内嵌证书 PEM，不重启客户端仍固定旧证书。
+
+### 8.4 Caddy
+
+```bash
+sudo apt install -y debian-keyring debian-archive-keyring apt-transport-https
+curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/gpg.key' \
+  | sudo gpg --dearmor -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg
+curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt' \
+  | sudo tee /etc/apt/sources.list.d/caddy-stable.list
+sudo apt update && sudo apt install -y caddy
+```
+
+配置写入 `/etc/caddy/Caddyfile`；证书就位后再 `systemctl start caddy`。
+
+```caddyfile
+scs.example.com {
+    tls /etc/scs/certs/fullchain.pem /etc/scs/certs/privkey.pem
+    reverse_proxy 127.0.0.1:7788
+}
+```
+
+大厅配置按 2.2 节，`publicCertPath` 填 `/etc/scs/certs/fullchain.pem`，`matchPortBase` 填 `7800`。
+
+### 8.5 启动与自检
+
+```bash
+sudo systemctl daemon-reload
+sudo systemctl enable --now scs-lobby
+journalctl -u scs-lobby -f
+```
+
+看到 `LOBBY_READY {"port":443,"listenPort":7788}` 后逐项检查：
+
+```bash
+ss -ltnp | grep -E ':(7788|7800)\b'
+curl -sS -o /dev/null -w '%{http_code}\n' https://scs.example.com/
+sudo ufw allow 80/tcp && sudo ufw allow 443/tcp && sudo ufw allow 7800:7899/tcp
+```
+
+- 返回 400/426：TLS 与转发正常（WebSocket 端点不接受普通 GET）。
+- 502/超时：Caddy 没连上 `127.0.0.1:7788`，先看大厅日志。
+- 把生成的 `lobby_info.json` 发给玩家；玩家填域名，导入该文件（内含 443 与证书 PEM）。
+
+建一间测试房，双方入席并走完一个回合，确认 `inviteHost:7800` 可连、裁判端口出现在 `ss` 输出中。
+
+### 8.6 升级、容量与监控
+
+- 升级按“停新局 → 等活动局收尾 → 停大厅 → 清孤儿裁判 → 换目录 → 启动”执行；换代码会改变内容摘要，在途局会 `PACK_MISMATCH`，需先封存或回滚旧构建恢复。
+- `match_main` 目前不监视大厅存活，`systemctl stop` 后要 `pgrep -af match_main` 确认没有占端口和存档锁的孤儿（P0-10）。
+- 首台服务器按 4 房放量；八房在 Windows 上 ready 已 13.5 秒，逼近 15 秒等待上限，Linux 必须重测。
+- 监控：`journalctl -u scs-lobby`、`df -h /opt/scs/data`（长局单局日志可达 9 MB 量级）、每局进程 RSS。
+
+## 9. UI / PVE 改动与联机的边界
+
+内容摘要只覆盖：`data/works/<work>`、`scripts/works/<work>`、`data/series`、`scripts/core/*.gd`、`data/catalog/works.json`、`scripts/works/work_profile.gd`。图片、音频、字体和 `.uid` 不入摘要。
+
+| 改动位置 | 进入内容摘要 | 对在途局 | 对联机运行 |
+|---|---|---|---|
+| `scripts/ui/*`、`app.gd` 视图/待选窗 | 否 | 无影响 | 可能影响命令提交 |
+| `scripts/ai/*`（PVE AI） | 否 | 无影响 | 联机不实例化 AI，无影响 |
+| `scripts/core/*` | 是，全部 | 所有局 `PACK_MISMATCH` | 可能改变协议语义 |
+| `data/works/<work>`、`scripts/works/<work>` | 是，按作品 | 该作品在途局作废 | 该作品规则变化 |
+| `data/series`、`works.json`、`work_profile.gd` | 是，公共 | 所有局作废 | 所有作品 |
+
+三条硬约束：
+
+1. `scripts/app.gd` 的 `_net_submit(...)` 调用点是客机唯一命令出口（空降拆分、空袭、初设放置/确认、结束阶段、移动、战斗、炮击）；UI 改版只能改触发它的界面，不能改命令名和负载字段。改完跑 `test_net_board.gd`、`test_net_board_setup.gd`、`test_net_board_move.gd`、`test_net_full_ops.gd`。
+2. 客机界面只能读服务端下发的视图镜像，不能在本地直接改 `state` 做“乐观更新”；否则会与裁判快照和 `seq` 冲突。
+3. 为 UI 显示或 AI 判断在 `scripts/core/game_state.gd` 加字段/方法，等于改联机包：所有在途局作废，必须与联机线同批复跑 `test_net_accept_rostov.gd`、`test_net_accept_afb.gd`。
+
+因此 UI 与 PVE AI 可以在独立分支并行开发，合并前跑联机回归子集即可；真正的冲突面是 `scripts/core`、作品数据与 `app.gd` 的命令出口，不是渲染和 AI 决策本身。
