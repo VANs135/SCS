@@ -74,6 +74,12 @@ godot --headless --path E:\Project_SCS\SCS --script res://server/lobby_main.gd -
 配置字段：`port`、`infoPath`、`saveDir`、`indexPath`、`inviteHost`、`enginePath`、`projectPath`、`matchPortBase`。
 `enginePath` 为空时没有可启动的裁判，`lobby_start` 会明确返回失败并回滚房间；不再伪造空邀请。填 Godot 可执行文件后，开局会拉起 `server/match_main.gd`，并把邀请文件回给两席。
 
+## M4 异常停机
+
+| 能力 | 落点 | 验证 |
+|---|---|---|
+| 保存后、回执发送前崩溃恢复 | `MatchSession._persist()` 先把新状态、待选和回执追加到 `log.jsonl`，成功后才返回 `committed`；恢复走旧 `checkpoint.json` + 日志，`_restore` 连同 `receipts` 一起恢复；同一 `commandId` 重发命中回执返回 `duplicate`，不重复结算；恢复后还能继续追加 | `test_net_crash_before_reply.gd` 18 PASS |
+
 ## 审查修正（本轮已落地）
 
 | 问题 | 修正 | 验证 |
@@ -123,6 +129,7 @@ test_net_setup           18 PASS（AFB 5.0 初设落位/确认、越席拒绝、
 test_net_board_setup     11 PASS（AFB 5.0 app 盘面初设落位入口、客机镜像与确认退出）
 test_net_lobby_multi     14 PASS（同厅两房开局与邀请隔离）
 test_net_weak_network    21 PASS（75ms 单程/约 150ms 往返、重复提交、战斗待选、短断线重连与答复）
+test_net_crash_before_reply 18 PASS（旧检查点+日志恢复已提交状态，重发原命令命中回执不重复结算）
 test_home_menu           88 PASS（本地大厅与单人流程未回归）
 ```
 
