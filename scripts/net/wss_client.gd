@@ -134,8 +134,7 @@ func _flush_outbox() -> void:
 		if int(entry.get("due", 0)) <= now:
 			if ws != null and ws.get_ready_state() == WebSocketPeer.STATE_OPEN:
 				ws.send_text(str(entry.get("text", "")))
-			else:
-				_outbox.erase(entry)
+			# 未连上时到期即丢弃，不留在队列里阻塞后续排空。
 		else:
 			remain.append(entry)
 	_outbox = remain
