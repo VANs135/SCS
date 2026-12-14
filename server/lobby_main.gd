@@ -161,14 +161,59 @@ func _run() -> void:
 		print("LOBBY_RESTORE ", JSON.stringify({"rooms": (old.get("rooms", {}) as Dictionary).size()}))
 	net = LobbyNetScript.new()
 	net.starter = _launch_match
-	var r: Dictionary = net.start(svc, int(cfg.get("port", 7788)))
+	var plain_ws := bool(cfg.get("plainWs", false))
+	var public_name := str(cfg.get("publicCommonName", "SCS Lobby"))
+	var start_opts := {
+		"plainWs": plain_ws,
+		"bindHost": str(cfg.get("bindHost", "127.0.0.1" if plain_ws else "0.0.0.0")),
+		# TLS 直连时证书固定是自签 CN；只有反向代理终止 TLS 才使用外部域名。
+		"commonName": public_name if plain_ws else "SCS Lobby",
+	}
+	var r: Dictionary = net.start(svc, int(cfg.get("port", 7788)), start_opts)
 	if not bool(r.get("ok", false)):
 		ServiceScript.release_index_lease(index_path, lease_token)
 		print("LOBBY_FAIL ", JSON.stringify(r))
 		quit(1)
 		return
-	var info := {"port": int(net.port), "certPem": str(net.cert_pem),
-		"commonName": "SCS Lobby", "protocol": 1}
+	var public_cert := ""
+	if plain_ws:
+		var cert_path := str(cfg.get("publicCertPath", ""))
+		if cert_path == "" or not FileAccess.file_exists(cert_path):
+			net.stop()
+			ServiceScript.release_index_lease(index_path, lease_token)
+			print("LOBBY_FAIL ", JSON.stringify({"code": "NO_PUBLIC_CERT",
+				"error": "plainWs 需要 publicCertPath 指向反向代理证书"}))
+			quit(1)
+			return
+		public_cert = FileAccess.get_file_as_string(cert_path)
+		if public_cert.strip_edges() == "":
+			net.stop()
+			ServiceScript.release_index_lease(index_path, lease_token)
+			print("LOBBY_FAIL ", JSON.stringify({"code": "BAD_PUBLIC_CERT",
+				"error": "反向代理证书为空"}))
+			quit(1)
+			return
+		var probe := X509Certificate.new()
+		if probe.load_from_string(public_cert) != OK:
+			net.stop()
+			ServiceScript.release_index_lease(index_path, lease_token)
+			print("LOBBY_FAIL ", JSON.stringify({"code": "BAD_PUBLIC_CERT",
+				"error": "反向代理证书无法解析"}))
+			quit(1)
+			return
+		if public_name.strip_edges() == "":
+			net.stop()
+			ServiceScript.release_index_lease(index_path, lease_token)
+			print("LOBBY_FAIL ", JSON.stringify({"code": "BAD_PUBLIC_NAME",
+				"error": "plainWs 需要 publicCommonName"}))
+			quit(1)
+			return
+	var public_port := int(cfg.get("publicPort", 0))
+	if public_port <= 0:
+		public_port = int(net.port)
+	var info := {"port": public_port, "certPem": public_cert if plain_ws else str(net.cert_pem),
+		"commonName": (str(cfg.get("publicCommonName", "SCS Lobby")) if plain_ws else "SCS Lobby"),
+		"protocol": 1}
 	var info_path := str(cfg.get("infoPath", ""))
 	if info_path != "":
 		DirAccess.make_dir_recursive_absolute(info_path.get_base_dir())
@@ -176,7 +221,7 @@ func _run() -> void:
 		if f != null:
 			f.store_string(JSON.stringify(info, "  "))
 			f.close()
-	print("LOBBY_READY ", JSON.stringify({"port": int(net.port)}))
+	print("LOBBY_READY ", JSON.stringify({"port": public_port, "listenPort": int(net.port)}))
 	var base2 := str(cfg.get("saveDir", "user://net_lobby"))
 	var index_path2 := str(cfg.get("indexPath", base2.path_join("lobby_index.json")))
 	var last_save := 0

@@ -20,6 +20,9 @@ var port := 0
 var key: CryptoKey = null
 var cert: X509Certificate = null
 var cert_pem := ""
+var plain_ws := false
+var bind_host := "0.0.0.0"
+var common_name := COMMON_NAME
 var pending: Array = []
 var peers: Array = []
 var last_error := ""
@@ -30,12 +33,19 @@ var lease_interval_ms := 2000
 var _next_lease_ms := 0
 
 
-func start(service_ref = null, listen_port: int = 7788) -> Dictionary:
+func start(service_ref = null, listen_port: int = 7788, options: Dictionary = {}) -> Dictionary:
 	service = service_ref if service_ref != null else ServiceScript.new()
-	if not _load_or_make_cert():
-		return {"ok": false, "error": last_error}
+	plain_ws = bool(options.get("plainWs", false))
+	bind_host = str(options.get("bindHost", "127.0.0.1" if plain_ws else "0.0.0.0"))
+	common_name = str(options.get("commonName", COMMON_NAME))
+	if not plain_ws:
+		if not _load_or_make_cert():
+			return {"ok": false, "error": last_error}
+	else:
+		# 反向代理在本机终止 TLS 时，大厅只接受回环上的明文 WebSocket。
+		cert_pem = ""
 	server = TCPServer.new()
-	var err := server.listen(listen_port, "0.0.0.0")
+	var err := server.listen(listen_port, bind_host)
 	if err != OK:
 		last_error = "大厅端口 %d 无法监听（%s）" % [listen_port, error_string(err)]
 		server = null
@@ -44,7 +54,7 @@ func start(service_ref = null, listen_port: int = 7788) -> Dictionary:
 	stopped = false
 	started_at = Time.get_ticks_msec()
 	_next_lease_ms = started_at + lease_interval_ms
-	return {"ok": true, "port": port, "certPem": cert_pem, "commonName": COMMON_NAME}
+	return {"ok": true, "port": port, "certPem": cert_pem, "commonName": common_name}
 
 
 func stop() -> void:
@@ -65,12 +75,14 @@ func poll() -> void:
 		var tcp: StreamPeerTCP = server.take_connection()
 		if tcp == null:
 			continue
-		var tls := StreamPeerTLS.new()
-		if tls.accept_stream(tcp, TLSOptions.server(key, cert)) != OK:
-			tcp.disconnect_from_host()
-			continue
-		var c := {"tcp": tcp, "tls": tls, "ws": null, "born": Time.get_ticks_msec()}
-		pending.append(c)
+		var conn := {"tcp": tcp, "tls": null, "ws": null, "born": Time.get_ticks_msec()}
+		if not plain_ws:
+			var tls := StreamPeerTLS.new()
+			if tls.accept_stream(tcp, TLSOptions.server(key, cert)) != OK:
+				tcp.disconnect_from_host()
+				continue
+			conn["tls"] = tls
+		pending.append(conn)
 	for c in pending.duplicate():
 		_poll_conn(c)
 	for c in peers.duplicate():
@@ -89,23 +101,26 @@ func _poll_conn(c: Dictionary) -> void:
 	if not c.has("established") and now - int(c.get("born", now)) > 10000:
 		_drop(c)
 		return
-	var tls: StreamPeerTLS = c.get("tls")
-	var status := tls.get_status()
-	if status == StreamPeerTLS.STATUS_DISCONNECTED or status == StreamPeerTLS.STATUS_ERROR \
-			or status == StreamPeerTLS.STATUS_ERROR_HOSTNAME_MISMATCH:
-		_drop(c)
-		return
-	if status == StreamPeerTLS.STATUS_HANDSHAKING:
-		tls.poll()
-		status = tls.get_status()
-	if status != StreamPeerTLS.STATUS_CONNECTED:
-		return
+	var stream: StreamPeer = c.get("tcp")
+	if not plain_ws:
+		var tls: StreamPeerTLS = c.get("tls")
+		var status := tls.get_status()
+		if status == StreamPeerTLS.STATUS_DISCONNECTED or status == StreamPeerTLS.STATUS_ERROR \
+				or status == StreamPeerTLS.STATUS_ERROR_HOSTNAME_MISMATCH:
+			_drop(c)
+			return
+		if status == StreamPeerTLS.STATUS_HANDSHAKING:
+			tls.poll()
+			status = tls.get_status()
+		if status != StreamPeerTLS.STATUS_CONNECTED:
+			return
+		stream = tls
 	var ws: WebSocketPeer = c.get("ws")
 	if ws == null:
 		ws = WebSocketPeer.new()
 		ws.set_inbound_buffer_size(1 << 20)
 		ws.set_outbound_buffer_size(1 << 20)
-		if ws.accept_stream(tls) != OK:
+		if ws.accept_stream(stream) != OK:
 			_drop(c)
 			return
 		c["ws"] = ws
@@ -293,6 +308,10 @@ func _drop(c: Dictionary) -> void:
 	var tls: StreamPeerTLS = c.get("tls")
 	if tls != null and tls.get_status() != StreamPeerTLS.STATUS_DISCONNECTED:
 		tls.disconnect_from_stream()
+	elif tls == null:
+		var tcp: StreamPeerTCP = c.get("tcp")
+		if tcp != null:
+			tcp.disconnect_from_host()
 	peers.erase(c)
 	pending.erase(c)
 
@@ -304,6 +323,10 @@ func _close_conn(c: Dictionary) -> void:
 	var tls: StreamPeerTLS = c.get("tls")
 	if tls != null and tls.get_status() != StreamPeerTLS.STATUS_DISCONNECTED:
 		tls.disconnect_from_stream()
+	elif tls == null:
+		var tcp: StreamPeerTCP = c.get("tcp")
+		if tcp != null:
+			tcp.disconnect_from_host()
 
 
 func _load_or_make_cert() -> bool:

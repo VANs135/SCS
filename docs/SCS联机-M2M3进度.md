@@ -71,6 +71,7 @@
 | M4 四真实裁判 + TLS 往返延迟 | 同一四房探针把大厅与客机 WSS 都注入 75ms 单程（约 150ms 往返），模拟跨公网 TLS 往返；仍同帧四房开局并短稳 10 秒 | 71 PASS；四客机 ready 9062ms；四裁判租约与四客机 10 秒短稳全绿（pid 4884/34032/31152/34564，端口 7936–7939） |
 | M4 四真实裁判 60 秒长稳 | 四真实裁判 + 四客机在 75ms 单程下持续 60 秒；每 250ms 检查裁判租约新鲜度与客席 `ready`，期间修复原子租约读取空档 | 71 PASS；四客机 ready 7840ms；60 秒内 0 次掉线（pid 12472/4612/10972/4188，端口 7960–7963） |
 | M4 六真实裁判进程容量与长稳 | 真实大厅同帧拉起六个 `match_main`，六房各自取本席邀请、连真实裁判进入 ready；75ms 单程下先跑 10 秒，再跑 60 秒，每 250ms 检查六裁判租约与六客席 `ready` | 10 秒 103 PASS、六客机 ready 9301ms；60 秒 103 PASS、ready 9305ms、0 次掉线（pid 31536/26984/23280/34644/27096/23488，端口 7970–7975） |
+| M4 反向代理明文入口 | `LobbyNet.start()` 增加 `plainWs`：默认仍为 WSS 直连；代理模式只绑定 `127.0.0.1`，免 TLS 接受 WebSocket；`lobby_main` 从 `publicCertPath` 读取 fullchain、按 `publicPort`/`publicCommonName` 写服务器信息 | `test_net_lobby_plain.gd` 8 PASS；`test_net_lobby.gd` 45 PASS；无真实 Caddy/公网证书实测 |
 
 ### 大厅启动
 
@@ -78,7 +79,7 @@
 godot --headless --path E:\Project_SCS\SCS --script res://server/lobby_main.gd -- --config=<json>
 ```
 
-配置字段：`port`、`infoPath`、`saveDir`、`indexPath`、`inviteHost`、`enginePath`、`projectPath`、`matchPortBase`。
+配置字段：`port`、`infoPath`、`saveDir`、`indexPath`、`inviteHost`、`enginePath`、`projectPath`、`matchPortBase`。反向代理部署另加 `plainWs`、`bindHost`、`publicPort`、`publicCertPath`、`publicCommonName`；`plainWs=true` 时大厅只接受回环上的明文 WebSocket，客户端仍走代理的 WSS，证书固定用 `publicCertPath` 的 fullchain。完整部署、兼容与回滚见 [M4 上线手册](SCS联机-M4上线手册.md)。
 `enginePath` 为空时没有可启动的裁判，`lobby_start` 会明确返回失败并回滚房间；不再伪造空邀请。填 Godot 可执行文件后，开局会拉起 `server/match_main.gd`，并把邀请文件回给两席。
 
 ## M4 异常停机
@@ -124,6 +125,7 @@ test_net_heartbeat       11 PASS
 test_net_manifest         9 PASS
 test_net_lobby_service   99 PASS（含开局邀请按席下发、租约巡检、回退离线/重启兜底、等待室换边与改剧本、旧局邀请文件恢复）
 test_net_lobby           45 PASS（含重复开局门禁、失败/空邀请回滚、大厅断线置离线、往返时间）
+test_net_lobby_plain      8 PASS（反向代理明文入口：回环绑定、无证书、hello 往返）
 test_net_error_feedback    4 PASS（拒绝后紧接 committed 仍保留可提示错误）
 test_net_launcher        13 PASS（含 0.0.0.0 占用端口跳过）
 test_net_lobby_lock      13 PASS（索引租约、2s 续租、活实例拒绝、心跳过期接管、持有 pid 已死时立即接管、接管者写回 pid）
@@ -172,7 +174,8 @@ test_home_menu           88 PASS（本地大厅与单人流程未回归）
 3. **M3 等待室配置与延迟显示**：请求往返时间（`lobby_client.last_rtt_ms`，连接后每 3 秒 `lobby_ping`，状态栏显示良好/一般/较差）、最多 8 组服务器档案、房主换边和房主改剧本均已做；改剧本会同步两席内容摘要并清空准备，避免用旧剧本摘要开局。
 4. **裁判进程租约/崩溃恢复**：大厅索引租约、裁判 token 心跳、裁判存档独占锁 `store.lock` 与自动重启均已做；租约/pid 失效时 `lobby_main._restart_match()` 重新挑端口/写新租约拉起同一 `matchId` 的裁判，成功才保留 `playing`。真实大厅进程杀掉裁判后的端到端自动重启已跑通 15 PASS；客户端热重连已补：断线后向大厅取本席新邀请、换新端口、用原 `resumeToken` 恢复原席，`test_net_lobby_reconnect.gd` 23 PASS（含 75ms 单程真实 WSS 延迟）；真实大厅进程 + 真实 `match_main` 联合 20 PASS，裁判被杀后 22.19 秒恢复。大厅进程自身被 kill 后立即重启也已验证：活动局仍在索引里，旧房主凭证可查，真实联合 32 PASS；再杀裁判后 20.77 秒恢复。公网 TLS 抖动尚未在真实公网压测；本地 WSS 75ms 单程已在四/六真实裁判探针中模拟通过。
 5. **弱网与并发**：75ms 单程/约 150ms 往返、短断线与同一 commandId 重复提交已由 `test_net_weak_network.gd` 21 PASS 覆盖到战斗待选、重连与答复；真实 WSS 热重连也已在该延迟下由 `test_net_lobby_reconnect.gd` 23 PASS 覆盖。两回合 13 次阶段提交、中途换客机由 `test_net_long_weak.gd` 50 PASS 覆盖（最大确认 228ms）。同厅两房隔离由 `test_net_lobby_multi.gd` 14 PASS 覆盖；大厅层 6 房/12 条 WSS、同帧并发开局与重复开局由 `test_net_lobby_stress.gd` 72 PASS 覆盖（starter 为测试替身）；随后真实大厅同帧拉起六个 `match_main` 的容量与长稳也已验证：10 秒 103 PASS、六客机 ready 9301ms，60 秒 103 PASS、ready 9305ms、0 次掉线（六裁判 pid 31536/26984/23280/34644/27096/23488，端口 7970–7975）。真实双裁判进程容量已由临时探针验证：35 PASS，两客机 ready 2925ms；四真实裁判进程容量与 10 秒短稳也已验证：71 PASS，四客机 ready 4669ms，四裁判租约持续新鲜；同一四房探针加 75ms 单程 TLS 延迟后仍 71 PASS、四客机 ready 9062ms、短稳全绿，持续 60 秒也保持 71 PASS（ready 7840ms、0 次掉线）。期间修掉 `pick_port` 只探 `127.0.0.1` 导致第二裁判选到已占端口的问题，以及租约/存档锁原子替换时的短暂读取空档。真实公网 TLS 抖动、六房以上并发和小时级长稳仍待压测。
+6. **M4 部署与回滚**：部署、兼容和回滚手册已写入 [M4 上线手册](SCS联机-M4上线手册.md)；反向代理终止 TLS 的明文入口已实现并 `test_net_lobby_plain.gd` 8 PASS；`lobby_main` 可从 `publicCertPath` 读取 fullchain 并按 `publicPort`/`publicCommonName` 生成服务器信息。真实 Caddy + 正式证书、裁判端口统一 443、Linux RSS、Android 加入/后台切换仍未实测，手册已列为上线门槛。
 
 ## 提交边界
 
-本轮联机改动涉及 `scripts/net/lobby_service.gd`、`server/lobby_main.gd`、`scripts/net/wss_client.gd`、`scripts/net/direct_match.gd`、`scripts/net/match_launcher.gd`、`scripts/net/match_lease.gd`、`scripts/net/match_store.gd`、`tests/test_net_lobby_lock.gd`、`tests/test_net_lobby_restart_active.gd`、`tests/test_net_lobby_reconnect.gd`、`tests/test_net_lobby_stress.gd`、`tests/test_net_backup_restore.gd`、`tests/test_net_long_weak.gd`、`tests/test_net_launcher.gd` 及本文档，未混入其他 UI 线改动；`_工作文件/` 探针与日志按约定不入库。
+本轮联机改动涉及 `scripts/net/lobby_net.gd`、`scripts/net/lobby_service.gd`、`server/lobby_main.gd`、`scripts/net/wss_client.gd`、`scripts/net/direct_match.gd`、`scripts/net/match_launcher.gd`、`scripts/net/match_lease.gd`、`scripts/net/match_store.gd`、`tests/test_net_lobby_plain.gd`、`tests/test_net_lobby_lock.gd`、`tests/test_net_lobby_restart_active.gd`、`tests/test_net_lobby_reconnect.gd`、`tests/test_net_lobby_stress.gd`、`tests/test_net_backup_restore.gd`、`tests/test_net_long_weak.gd`、`tests/test_net_launcher.gd`、`docs/SCS联机-M4上线手册.md` 及本文档，未混入其他 UI 线改动；`_工作文件/` 探针与日志按约定不入库。
