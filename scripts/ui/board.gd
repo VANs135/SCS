@@ -15,6 +15,9 @@ var map_texture: Texture2D
 ## 剧本战场范围之外的格心（地图坐标）。这些格在盘面上整片压灰，玩家一眼能看出
 ## 哪块地图本剧本不参战。空数组表示整图都在范围内。
 var _out_area: Array[Vector2] = []
+## 压灰遮罩：按 1/6 地图分辨率把范围外格烘成一张 RGBA 贴图，_draw 只画一张
+## 贴图。INS 5.5 有 10896 个范围外格，逐格画多边形会把每帧顶到 16ms 以上。
+var _out_mask: ImageTexture
 var counter_textures: Dictionary = {}
 var _pick_cells := {}
 var _map_size := Vector2.ZERO
@@ -162,6 +165,7 @@ func setup(game_state, texture: Texture2D, counters: Dictionary) -> void:
 				continue
 			if not bool(state.profile.in_play_area(str(hx))):
 				_out_area.append(Vector2(float(h["cx"]), float(h["cy"])))
+	_out_mask = _build_out_mask() if not _out_area.is_empty() else null
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	clip_contents = true
 	_recalc_fit()
@@ -811,15 +815,73 @@ func _draw_engineer_works(r: float, view_rect: Rect2) -> void:
 			draw_colored_polygon(dia2, wcol)
 
 
-## 战场范围之外的格：半透明灰整格压暗。r 乘 1.02 让相邻格轻微重叠，
-## 避免同色多边形之间露出一条细缝。
-func _draw_out_area(r: float, view_rect: Rect2) -> void:
-	var gray := Color(0.09, 0.09, 0.10, 0.58)
-	for center in _out_area:
-		var c := map_to_screen(center)
-		if not view_rect.has_point(c):
+## 把范围外格烘成 1/6 地图分辨率的遮罩：每格盖一枚六边形图章，图章略大于格
+## （半径 ×1.04）以保证相邻格接缝被填满；放大后线性过滤会把边缘抹平。
+## 遮罩只在 setup 里生成一次，_draw 每帧只画一张贴图。
+func _build_out_mask() -> ImageTexture:
+	var ts := _logical_size()
+	if ts.x <= 0.0 or ts.y <= 0.0:
+		return null
+	const DIV := 6.0
+	var mw := maxi(1, ceili(ts.x / DIV))
+	var mh := maxi(1, ceili(ts.y / DIV))
+	var img := Image.create(mw, mh, false, Image.FORMAT_RGBA8)
+	img.fill(Color(1.0, 1.0, 1.0, 0.0))
+	var white := Color(1.0, 1.0, 1.0, 1.0)
+	# 六角格网格覆盖不到的地图边角同样不是战场，先按网格外接矩形把四周压灰，
+	# 否则地图图片在格网之外的留白会露出一条亮边。
+	var gx0 := INF
+	var gy0 := INF
+	var gx1 := -INF
+	var gy1 := -INF
+	for h in state.hexes.values():
+		gx0 = minf(gx0, float(h["cx"]))
+		gy0 = minf(gy0, float(h["cy"]))
+		gx1 = maxf(gx1, float(h["cx"]))
+		gy1 = maxf(gy1, float(h["cy"]))
+	if gx0 < INF:
+		var r := _hex_r()
+		var bx0 := clampi(floori((gx0 - r) / DIV), 0, mw)
+		var bx1 := clampi(ceili((gx1 + r) / DIV), 0, mw)
+		var by0 := clampi(floori((gy0 - r * 0.8660254) / DIV), 0, mh)
+		var by1 := clampi(ceili((gy1 + r * 0.8660254) / DIV), 0, mh)
+		if bx0 > 0:
+			img.fill_rect(Rect2i(0, 0, bx0, mh), white)
+		if bx1 < mw:
+			img.fill_rect(Rect2i(bx1, 0, mw - bx1, mh), white)
+		if by0 > 0:
+			img.fill_rect(Rect2i(0, 0, mw, by0), white)
+		if by1 < mh:
+			img.fill_rect(Rect2i(0, by1, mw, mh - by1), white)
+	var hr := _hex_r() / DIV * 1.04
+	var sw := maxi(4, ceili(hr * 2.0) + 2)
+	var sh := maxi(4, ceili(hr * 1.732) + 2)
+	var stamp := Image.create(sw, sh, false, Image.FORMAT_RGBA8)
+	stamp.fill(Color(1.0, 1.0, 1.0, 0.0))
+	var cx := float(sw) * 0.5
+	var cy := float(sh) * 0.5
+	var lim_y := hr * 0.8660254
+	for y in sh:
+		var dy := absf(float(y) + 0.5 - cy)
+		if dy > lim_y:
 			continue
-		draw_colored_polygon(HexGrid.hex_corners(c, r * 1.02), gray)
+		var half := hr - dy / 1.7320508
+		var x0 := maxi(0, ceili(cx - half))
+		var x1 := mini(sw - 1, floori(cx + half))
+		if x1 >= x0:
+			stamp.fill_rect(Rect2i(x0, y, x1 - x0 + 1, 1), Color(1.0, 1.0, 1.0, 1.0))
+	for center in _out_area:
+		var at := Vector2i(roundi(center.x / DIV) - sw / 2, roundi(center.y / DIV) - sh / 2)
+		img.blend_rect(stamp, Rect2i(0, 0, sw, sh), at)
+	return ImageTexture.create_from_image(img)
+
+
+## 战场范围之外整片压灰：一张遮罩贴图盖住地图，透明处就是战场。
+func _draw_out_area(origin: Vector2, s: float) -> void:
+	if _out_mask == null:
+		return
+	draw_texture_rect(_out_mask, Rect2(origin, _logical_size() * s), false,
+		Color(0.09, 0.09, 0.10, 0.58))
 
 
 func _draw() -> void:
@@ -837,7 +899,7 @@ func _draw() -> void:
 
 	# 剧本战场范围之外整格压灰：只压地形底图，算子和标记仍画在上面。
 	if not _out_area.is_empty():
-		_draw_out_area(r, view_rect)
+		_draw_out_area(origin, s)
 
 	# 出图格：剧本声明的那一排（5.10 是 A.42.7 单格，5.11/5.12 是 E_Top
 	# 北缘外补的一排）。始终画淡蓝底与 EXIT 字样，不依赖"显示网格"开关。
