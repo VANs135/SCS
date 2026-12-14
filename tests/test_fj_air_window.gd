@@ -1,0 +1,66 @@
+extends SceneTree
+
+## FJ 2.3–2.7：空降/空运阶段的名册就是操作面，不能折成右上角一颗
+## 「空降名册」按钮再点开。窗口应常开，关闭按钮也不出现。
+
+var fails := 0
+
+
+func check(label: String, got, want) -> void:
+	if got == want:
+		print("PASS  ", label)
+	else:
+		fails += 1
+		print("FAIL  ", label, "  got=", got, " want=", want)
+
+
+func _init() -> void:
+	call_deferred("_run")
+
+
+func _run() -> void:
+	var app = load("res://main.tscn").instantiate()
+	app.work_id = "fallschirmjaeger"
+	app.scenario_id = "5.1"
+	app.game_mode = "SOLO"
+	root.add_child(app)
+	await process_frame
+	await process_frame
+	var s = app.state
+	if s == null:
+		print("SKIP  没有 state")
+		quit(0)
+		return
+
+	check("FJ 声明空降名册常开", s.profile.airdrop_window_pinned(), true)
+	check("FJ 声明空降连放", s.profile.airdrop_auto_advance(), true)
+	s.setup_active = false
+	s.active_side = "axis"
+	s.phase = GameState.Phase.AIR_DROP
+	s.begin_phase()
+	app._refresh()
+
+	check("空降阶段有工作可做", s.airdrop_has_work(), true)
+	check("空降窗口常开", app.air_window.visible, true)
+	check("不再出现空降名册按钮", app.air_open_button.visible, false)
+	check("不再给关闭按钮", app.air_close_button.visible, false)
+
+	# PVE：轮到德军 AI 时，德军的空降名册不能开给盟军玩家。
+	app.game_mode = "PVE"
+	app.player_side = "allied"
+	app._refresh()
+	check("AI 空降窗不露出", app.air_window.visible, false)
+	check("AI 空降名册按钮不露出", app.air_open_button.visible, false)
+	check("AI 空降关闭按钮不露出", app.air_close_button.visible, false)
+
+	# 默认作品仍是可折叠的：AFB 没声明常开，不应被 FJ 的口径带跑。
+	var afb := GameState.new()
+	check("AFB 载入", afb.load_work("autumn-for-barbarossa", "5.0"), true)
+	check("AFB 空降窗不强制常开", afb.profile.airdrop_window_pinned(), false)
+	check("AFB 不启用空降连放", afb.profile.airdrop_auto_advance(), false)
+
+	app.queue_free()
+	await process_frame
+	await process_frame
+	print("FJ AIR WINDOW  ", "PASS" if fails == 0 else "FAIL", "  fails=", fails)
+	quit(0 if fails == 0 else 1)

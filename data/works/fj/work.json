@@ -39,7 +39,7 @@
   "scenarioCount": 3,
   "entryAreasReady": true,
   "supplyReady": true,
-  "rulesReady": false,
+  "rulesReady": true,
   "name": "Fallschirmjäger",
   "nameZh": "空降猎兵",
   "seriesVersion": "1.8",

@@ -139,7 +139,7 @@ func controls() -> Dictionary:
 func end_phase_block() -> String:
 	var l := _ledger()
 	if not l["pending"].is_empty():
-		return "请先完成防空或散射选择。"
+		return "请先完成防空或飘散选择。"
 	if l["stage"] == "planning" and not l["orders"].is_empty():
 		return "请先结算已安排的空运与空降。"
 	return ""
@@ -497,7 +497,7 @@ func _queue_scatter(order: Dictionary, kind: String) -> void:
 			options.append(hx)
 	_ledger()["pending"] = {"type": "scatter", "kind": kind, "uid": order["uid"],
 		"hex": center, "options": options, "index": int(_ledger()["index"]) - 1,
-		"title": "%s 散射：点 3 格内高亮格，或中止" % _display_name(order["uid"])}
+		"title": "%s 飘散：点 3 格内高亮格，或中止" % _display_name(order["uid"])}
 
 
 func confirm_choice(choice: String) -> Dictionary:

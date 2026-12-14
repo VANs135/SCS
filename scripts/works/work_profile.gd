@@ -573,6 +573,23 @@ func unit_in_supply(_state, _uid: String) -> bool:
 	return false
 
 
+## 空降阶段的名册窗是否常开：作品有逐枚挑选的空降/空运计划时置真，
+## 外壳不再给「空降名册」折叠按钮，也不允许关窗。
+func airdrop_window_pinned() -> bool:
+	return false
+
+
+## 空降名册是否在落完一枚后自动选中同一排的下一枚，方便连续点图放置。
+## 逐枚挑选的作品（INS/FJ）置真；整批结算的作品保持手动选。
+func airdrop_auto_advance() -> bool:
+	return false
+
+
+## 空降散落选择的 UI 叫法；按作品原文翻译，外壳不替作品定名。
+func scatter_label() -> String:
+	return "散射"
+
+
 ## 空降散落落点（不动棋子）：{ok, landing, off_map, direction, steps}。
 ## UI 用它在掷骰后先把落点画出来，滑翔机再决定要不要挪一格。
 func air_drop_scatter_hex(_state, _dz_hex: String, _dir_roll: int,

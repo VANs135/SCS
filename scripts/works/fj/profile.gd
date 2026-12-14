@@ -60,6 +60,22 @@ func side_ids() -> Array:
 	return ["axis", "allied"]
 
 
+## 2.3–2.7：空降/空运是把名册逐枚安排到落点，名册就是本阶段的操作面，
+## 不能折起来只剩一颗按钮。
+func airdrop_window_pinned() -> bool:
+	return true
+
+
+## 落完一枚后自动选中同一入场方式的下一枚，玩家可以直接接着点图。
+func airdrop_auto_advance() -> bool:
+	return true
+
+
+## FJ 规则原文用「飘散」指伞兵/空投落点的散落，不写成「散射」。
+func scatter_label() -> String:
+	return "飘散"
+
+
 func side_name(side: String) -> String:
 	if side == "axis":
 		return "德军"

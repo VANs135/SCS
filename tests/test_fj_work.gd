@@ -198,6 +198,8 @@ func _run() -> void:
 	air.resolve_orders()
 	var pending: Dictionary = air.controls()["pending"]
 	check("daytime late-wave scatter precedes AA", pending.get("kind"), "initial")
+	check("FJ 伞兵散落译作飘散", str(pending.get("title", "")).contains("飘散"), true)
+	check("FJ 散落标签为飘散", state.profile.scatter_label(), "飘散")
 	check("late-wave abort is allowed", air.confirm_choice("")["ok"], true)
 	check("abort returns unit to reserve", not state.unit_state.has("C273"), true)
 	check("abort disallows retry this turn", not air.airdrop_roster().has("C273"), true)
@@ -427,13 +429,18 @@ func _check_preview_ui() -> void:
 	check("FJ UI can enter air operations normally", _advance_air(app.state), true)
 	app._air_open = true
 	app._refresh()
-	check("air planning window is visible", [app.air_window.visible, app.air_close_button.visible], [true, true])
+	check("air planning window is pinned open", [app.air_window.visible,
+		app.air_close_button.visible, app.air_open_button.visible], [true, false, false])
 	app.state.airdrop_select("C272")
 	app._refresh()
 	check("air method is available for map selection", app._air_plan_choice(), "paradrop")
 	app._on_hex_clicked("9.20")
 	check("clicking a hex records the planned landing",
 		app.state.airdrop_mod.airdrop_hex_for("C272"), "9.20")
+	var nxt := str(app.state.drop_selected)
+	check("FJ 安排后自动选中下一枚", nxt != "" and nxt != "C272", true)
+	check("FJ 自动选中的下一枚可继续安排",
+		bool(app.state.airdrop_can_drop(nxt).get("ok", false)), true)
 	app.air_plan_history.pressed.emit()
 	app.air_plan_resolve.pressed.emit()
 	var drop_clicked := false
