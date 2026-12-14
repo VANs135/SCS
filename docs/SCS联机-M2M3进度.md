@@ -55,6 +55,7 @@
 | 阶段边界检查点 | `end_phase` / `setup_confirm` 提交成功后原子写 `checkpoint.json`；崩溃恢复按最近检查点 + 后续日志，不再从开局重放整局 | `test_net_full_scenario.gd` 113 PASS |
 | 罗斯托夫 2.2 带实战全剧本 | 第 1 回合苏军真实移动、`28.11` 战斗掷骰、守方战损/逐格撤退、攻方推进、一次轴心炮击，再走完全四回合并恢复终局存档 | `test_net_full_ops.gd` 120 PASS |
 | 联机初设落位与确认 | AFB 5.0 真实 `pendingSetup`：轴心席位把 `C042` 放到相邻候选格、确认初设，验证越席拒绝、确认后不能落位和存档恢复 | `test_net_setup.gd` 18 PASS |
+| 联机初设盘面入口 | 房主 app 选好 `C042` 后调用 `_on_setup_hex` 走裁判落位，客机镜像看到新格；`_confirm_setup_side` 让双方退出初设 | `test_net_board_setup.gd` 11 PASS |
 | 多房隔离 | 同一大厅进程两间房同时准备/开局，房号、端口、matchId、席位邀请逐房隔离 | `test_net_lobby_multi.gd` 14 PASS |
 
 ### 大厅启动
@@ -105,6 +106,7 @@ test_net_air_strike      34 PASS（空袭命令、点名/续算、回执去重�
 test_net_full_scenario  113 PASS（罗斯托夫 2.2 全四回合、增援窗、阶段检查点、终局存档）
 test_net_full_ops       120 PASS（罗斯托夫 2.2 真实移动、战斗、炮击、撤退、推进与终局存档）
 test_net_setup           18 PASS（AFB 5.0 初设落位/确认、越席拒绝、确认后封口与存档恢复）
+test_net_board_setup     11 PASS（AFB 5.0 app 盘面初设落位入口、客机镜像与确认退出）
 test_net_lobby_multi     14 PASS（同厅两房开局与邀请隔离）
 test_home_menu           88 PASS（本地大厅与单人流程未回归）
 ```
@@ -121,7 +123,7 @@ test_home_menu           88 PASS（本地大厅与单人流程未回归）
 
 ## 尚未完成
 
-1. **盘面所有待选窗的真实点击回归**：移动、战斗指派、战损待选已由 `test_net_board*` 覆盖；初设落位/确认由 `test_net_setup.gd` 覆盖裁判命令层，炮击命令由 `test_net_full_ops.gd` 覆盖；盘面待选窗的真实点击（初设、炮击、撤退逐格、撤退折损、推进、超堆叠、爆桥、增援、炮击减损）仍待补。
+1. **盘面所有待选窗的真实点击回归**：移动、战斗指派、战损待选已由 `test_net_board*` 覆盖；初设落位/确认由 `test_net_setup.gd` 覆盖裁判命令层、`test_net_board_setup.gd` 覆盖 app 落位/确认入口；炮击命令由 `test_net_full_ops.gd` 覆盖；盘面待选窗的真实鼠标点击（初设、炮击、空袭、撤退逐格、撤退折损、推进、超堆叠、爆桥、增援、炮击减损）仍待补。
 2. **罗斯托夫 2.2 带实战的全剧本**：`test_net_full_ops.gd` 已把第 1 回合真实移动、`28.11` 战斗、战损/逐格撤退/推进、一次轴心炮击串进四回合并恢复终局；初设落位由 `test_net_setup.gd` 单独覆盖（AFB 5.0），长局仍需最终 VP 阈值的手工核对。
 3. **M3 多服务器档案与延迟显示**：已加请求往返时间显示（`lobby_client.last_rtt_ms`，连接后每 3 秒 `lobby_ping`，状态栏显示良好/一般/较差）与最多 8 组服务器档案（成功 hello 后自动保存，选择档案回填 host/port/cert）；等待室房主换边已做，房主改剧本仍未做。
 4. **大厅重启后的旧局邀请**：`matchInvites` 不落盘（避免明文凭证），大厅进程重启后旧局无法自动给各席重发邀请；需要裁判侧租约/重发接口或加密托管。
