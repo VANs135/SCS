@@ -6,6 +6,11 @@ extends RefCounted
 
 const FORMAT := 1
 const TTL_SEC := 20
+## 租约写入是“临时文件 + rename”的原子替换；Windows 上另一进程可能在替换
+## 的那一瞬读到目标文件不存在或读到半份 JSON。读方短暂重试，避免把一次
+## 正常的续租误判成裁判死亡。
+const READ_ATTEMPTS := 5
+const READ_RETRY_MS := 10
 
 
 static func new_token() -> String:
@@ -13,11 +18,17 @@ static func new_token() -> String:
 
 
 static func read(path: String) -> Dictionary:
-	if path == "" or not FileAccess.file_exists(path):
+	if path == "":
 		return {}
-	var parsed = JSON.parse_string(FileAccess.get_file_as_string(path))
-	if parsed is Dictionary and int((parsed as Dictionary).get("format", 0)) == FORMAT:
-		return parsed
+	for attempt in READ_ATTEMPTS:
+		if FileAccess.file_exists(path):
+			var text := FileAccess.get_file_as_string(path)
+			if text != "":
+				var parsed = JSON.parse_string(text)
+				if parsed is Dictionary and int((parsed as Dictionary).get("format", 0)) == FORMAT:
+					return parsed
+		if attempt + 1 < READ_ATTEMPTS:
+			OS.delay_msec(READ_RETRY_MS)
 	return {}
 
 

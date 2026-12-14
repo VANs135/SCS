@@ -21,6 +21,10 @@ const LOCK_FILE := "store.lock"
 # 必须短于 MatchLease.TTL_SEC（20s）：裁判租约到期时存档锁也应已过期，
 # 否则重启的新裁判会在旧锁仍新鲜时被判 STORE_LOCKED，自动重启直接失败。
 const LOCK_TTL_SEC := 12
+## 锁文件同样用“临时文件 + rename”替换；读方在短暂空档/半份 JSON 上重试，
+## 避免接管检查把一次正常续租误判成无锁，或把新裁判挡在锁外。
+const READ_ATTEMPTS := 5
+const READ_RETRY_MS := 10
 
 var base_dir := "user://matches"
 var match_id := ""
@@ -43,11 +47,15 @@ func lock_path() -> String:
 
 func read_lock() -> Dictionary:
 	var path := lock_path()
-	if not FileAccess.file_exists(path):
-		return {}
-	var parsed = JSON.parse_string(FileAccess.get_file_as_string(path))
-	if parsed is Dictionary and int((parsed as Dictionary).get("format", 0)) == FORMAT:
-		return parsed
+	for attempt in READ_ATTEMPTS:
+		if FileAccess.file_exists(path):
+			var text := FileAccess.get_file_as_string(path)
+			if text != "":
+				var parsed = JSON.parse_string(text)
+				if parsed is Dictionary and int((parsed as Dictionary).get("format", 0)) == FORMAT:
+					return parsed
+		if attempt + 1 < READ_ATTEMPTS:
+			OS.delay_msec(READ_RETRY_MS)
 	return {}
 
 
