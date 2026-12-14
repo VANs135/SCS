@@ -74,6 +74,7 @@ func _run() -> void:
 			code = str(a.lobby_room_data.get("code", ""))
 			break
 	check("房主建房", code.length(), 6)
+	var lobby_room_id := str(a.lobby_room_data.get("roomId", ""))
 
 	var b = load("res://home.tscn").instantiate()
 	root.add_child(b)
@@ -113,9 +114,19 @@ func _run() -> void:
 		if not bool(res.get("ok", false)):
 			return res
 		probe_host = res.get("host")
+		var invite_path := "user://net_tests/lobby_e2e_invites.json"
+		DirAccess.make_dir_recursive_absolute(invite_path.get_base_dir())
+		var f := FileAccess.open(invite_path, FileAccess.WRITE)
+		if f != null:
+			f.store_string(JSON.stringify({"a": probe_host.invite_text("a", "127.0.0.1"),
+				"b": probe_host.invite_text("b", "127.0.0.1"),
+				"matchId": str(start.get("matchId", "")),
+				"port": int(res.get("port", 0))}, "  "))
+			f.close()
 		return {"port": int(res.get("port", 0)),
 			"invites": {"a": probe_host.invite_text("a", "127.0.0.1"),
-				"b": probe_host.invite_text("b", "127.0.0.1")}, "pid": 0}
+				"b": probe_host.invite_text("b", "127.0.0.1")}, "pid": 0,
+			"invitePath": invite_path}
 	a._lobby_start_match()
 
 	for i in 240:
@@ -129,6 +140,9 @@ func _run() -> void:
 	check("房主裁判席位 a", str(a.net_guest.invite.get("seat", "")), "a")
 	if b.net_guest != null:
 		check("客机裁判席位 b", str(b.net_guest.invite.get("seat", "")), "b")
+	check("大厅登记邀请文件路径",
+		str((svc.rooms[lobby_room_id] as Dictionary).get("matchInvitePath", "")),
+		"user://net_tests/lobby_e2e_invites.json")
 	print("  seats before board: a=", a.net_guest.status, " ", a.net_guest.error,
 		" b=", b.net_guest.status, " ", b.net_guest.error)
 

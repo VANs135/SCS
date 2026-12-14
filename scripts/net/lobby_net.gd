@@ -217,7 +217,7 @@ func _dispatch(type: String, req: Dictionary, c: Dictionary = {}) -> Dictionary:
 					"裁判没有生成本局邀请")
 			var attached: Dictionary = service.attach_match(str(req.get("token", "")),
 				str(started.get("matchId", "")), invites, int(extra.get("port", 0)),
-				int(extra.get("pid", 0)))
+				int(extra.get("pid", 0)), str(extra.get("invitePath", "")))
 			if not bool(attached.get("ok", false)):
 				var attach_error := str(attached.get("error", ""))
 				if attach_error == "":

@@ -209,6 +209,48 @@ func _init() -> void:
 	svc2.set_online(guest_token, true)
 	check("重启后重新在线可开局",
 		bool(svc2.start_match(host_token).get("ok", false)), true)
+
+	# 大厅重启后旧局邀请：账本不存明文邀请，只存裁判邀请文件路径。
+	# 裁判仍活着时，重建出来的服务从该文件重新挂回两席邀请。
+	var reissue = ServiceScript.new()
+	reissue.now_fn = func(): return 0
+	var re_host: Dictionary = reissue.create_room("旧局主", "rostov-41", "2.2", "digest-B",
+		"axis", "旧局", true, 32)
+	var re_room: Dictionary = re_host.room
+	var re_join: Dictionary = reissue.join_room(str(re_room.code), "旧局客", "", "digest-B")
+	var re_rev := int((re_join.get("room", {}) as Dictionary).get("rev", 0))
+	reissue.set_ready(str(re_host.get("token", "")), true, re_rev)
+	reissue.set_ready(str(re_join.get("token", "")), true, re_rev)
+	var re_start: Dictionary = reissue.start_match(str(re_host.get("token", "")))
+	var re_path := "user://net_tests/lobby_reissue_invites.json"
+	DirAccess.make_dir_recursive_absolute(re_path.get_base_dir())
+	var rf := FileAccess.open(re_path, FileAccess.WRITE)
+	rf.store_string(JSON.stringify({"a": "SCS1:REISSUE-A", "b": "SCS1:REISSUE-B",
+		"matchId": str(re_start.matchId), "port": 7902}, "  "))
+	rf.close()
+	var re_attach: Dictionary = reissue.attach_match(str(re_host.get("token", "")),
+		str(re_start.matchId), {"a": "SCS1:REISSUE-A", "b": "SCS1:REISSUE-B"},
+		7902, 5555, re_path)
+	check("旧局登记邀请文件路径", bool(re_attach.get("ok", false)), true)
+	var re_export: Dictionary = reissue.export_state()
+	check("旧局账本不写明文邀请", JSON.stringify(re_export).contains("REISSUE"), false)
+	check("旧局账本保留邀请文件路径",
+		str((re_export.rooms[str(re_room.roomId)] as Dictionary).get("matchInvitePath", "")), re_path)
+	var re2 = ServiceScript.new()
+	re2.is_pid_alive_fn = func(pid): return int(pid) == 5555
+	check("存活租约导入成功", re2.import_state(re_export), true)
+	check("存活旧局保持 playing", str(re2.get_by_code(str(re_room.code)).get("state", "")), "playing")
+	check("存活旧局无明文邀请可读", JSON.stringify(re2.export_state()).contains("REISSUE"), false)
+	var re_hm: Dictionary = re2.match_for_seat(str(re_host.get("token", "")))
+	check("重启后房主重取旧邀请", str(re_hm.get("invite", "")), "SCS1:REISSUE-A")
+	check("重启后客席重取旧邀请",
+		str(re2.match_for_seat(str(re_join.get("token", ""))).get("invite", "")), "SCS1:REISSUE-B")
+	check("重启后邀请端口恢复", int(re_hm.get("port", 0)), 7902)
+	var re3 = ServiceScript.new()
+	re3.is_pid_alive_fn = func(_pid): return false
+	re3.import_state(re_export)
+	check("裁判已退出旧局回等待", str(re3.get_by_code(str(re_room.code)).get("state", "")), "waiting")
+
 	var priv_rev := int((svc.get_by_code(str(priv_room.code)) as Dictionary).rev)
 	check("重启后原席位凭证可用",
 		bool(svc2.set_ready(str(pj.get("token", "")), true, priv_rev).get("ok", false)), true)

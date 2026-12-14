@@ -12,10 +12,12 @@ extends SceneTree
 ##   "matchId": "m_direct_1", "port": 7777,
 ##   "seats": {"a": "soviet", "b": "axis"},
 ##   "inviteHost": "127.0.0.1", "saveDir": "user://net_matches",
-##   "invitePath": "user://direct_invites.json"
+##   "invitePath": "user://direct_invites.json",
+##   "inviteRefreshSec": 300
 ## }
 ##
 ## 进程只做三件事：装配作品、把 MatchSession 挂到 DirectHost、持续轮询。
+## 裁判会定期刷新邀请文件，让大厅重启后只凭文件路径就能重新挂回旧局；
 ## 大厅/房间列表属于 server/lobby_main.gd，首版不与本进程合并。
 
 const SessionScript = preload("res://scripts/net/match_session.gd")
@@ -27,6 +29,10 @@ var host = null
 var session = null
 var config := {}
 var invite_path := ""
+var invite_host := "127.0.0.1"
+var invite_ttl := 1800
+var invite_refresh_ms := 300000
+var _next_invite_refresh := 0
 var stopped := false
 
 
@@ -113,35 +119,54 @@ func _run() -> void:
 	if not bool(hs.get("ok", false)):
 		_fail(str(hs.get("error", "房主监听失败")))
 		return
-	var invite_host := str(config.get("inviteHost", "127.0.0.1"))
-	var invites := {}
-	for seat in session.seats.keys():
-		# 大厅要把邀请原样转给各席；统一用与 DirectMatch 相同的 SCS1: 文本，
-		# 否则 JSON 里的字典会被 UI 当成“无法识别的邀请”。
-		var inv: Dictionary = host.make_invite(str(seat), invite_host,
-			int(config.get("inviteTtl", 1800)))
-		if bool(inv.get("ok", true)):
-			invites[str(seat)] = "SCS1:" + Marshalls.utf8_to_base64(JSON.stringify(inv))
-	invites["matchId"] = mid
-	invites["port"] = int(host.port)
-	invites["workId"] = work
-	invites["scenarioId"] = scenario
+	invite_host = str(config.get("inviteHost", "127.0.0.1"))
+	invite_ttl = maxi(60, int(config.get("inviteTtl", 1800)))
+	invite_refresh_ms = maxi(1, int(config.get("inviteRefreshSec", 300))) * 1000
 	invite_path = str(config.get("invitePath", "user://direct_invites.json"))
-	var out := FileAccess.open(invite_path, FileAccess.WRITE)
-	if out == null:
+	if not _write_invites():
 		_fail("邀请文件无法写入：%s" % invite_path)
 		return
-	out.store_string(JSON.stringify(invites, "  "))
-	out.close()
 	print("[match] ready ", JSON.stringify({"matchId": mid, "port": int(host.port),
 		"seq": int(session.seq), "invitePath": invite_path, "workId": work,
 		"scenarioId": scenario}))
 	await _serve()
 
 
+## 裁判自己刷新邀请文件：大厅只记路径不记明文，重启后读同一文件恢复旧局；
+## 原子替换，避免大厅正好读到半份 JSON。消耗过的一次性邀请会换新 token。
+func _write_invites() -> bool:
+	var invites := {}
+	for seat in session.seats.keys():
+		# 大厅要把邀请原样转给各席；统一用与 DirectMatch 相同的 SCS1: 文本，
+		# 否则 JSON 里的字典会被 UI 当成“无法识别的邀请”。
+		var inv: Dictionary = host.make_invite(str(seat), invite_host, invite_ttl)
+		if bool(inv.get("ok", true)):
+			invites[str(seat)] = "SCS1:" + Marshalls.utf8_to_base64(JSON.stringify(inv))
+	invites["matchId"] = str(session.match_id)
+	invites["port"] = int(host.port)
+	invites["workId"] = str(session.work_id)
+	invites["scenarioId"] = str(session.scenario_id)
+	DirAccess.make_dir_recursive_absolute(invite_path.get_base_dir())
+	var tmp := invite_path + ".tmp"
+	var out := FileAccess.open(tmp, FileAccess.WRITE)
+	if out == null:
+		return false
+	out.store_string(JSON.stringify(invites, "  "))
+	out.close()
+	if FileAccess.file_exists(invite_path):
+		DirAccess.remove_absolute(invite_path)
+	return DirAccess.rename_absolute(tmp, invite_path) == OK
+
+
 func _serve() -> void:
+	_next_invite_refresh = Time.get_ticks_msec() + invite_refresh_ms
 	while not stopped:
 		host.poll()
+		var now := Time.get_ticks_msec()
+		if now >= _next_invite_refresh:
+			_next_invite_refresh = now + invite_refresh_ms
+			if not _write_invites():
+				print("[match] invite refresh failed: ", invite_path)
 		await create_timer(0.02).timeout
 	if host != null:
 		host.stop()

@@ -63,6 +63,7 @@ func create_room(player: String, work_id: String, scenario_id: String,
 		"matchId": "",
 		"matchPort": 0,
 		"matchInvites": {},
+		"matchInvitePath": "",
 		"matchPid": 0,
 		"matchStartedAt": 0,
 		"matchError": "",
@@ -297,6 +298,7 @@ func _reset_to_waiting(room: Dictionary, reason: String, clear_online: bool = fa
 	room.matchId = ""
 	room.matchPort = 0
 	room.matchInvites = {}
+	room.matchInvitePath = ""
 	room.matchPid = 0
 	room.matchStartedAt = 0
 	room.matchError = reason
@@ -320,8 +322,10 @@ func _set_seats_online(room: Dictionary, online: bool) -> void:
 
 ## 大厅拉起裁判后，把该局每个席位自己的直连邀请挂到房间上。
 ## 只有房主能挂；邀请原文只随本席 lobby_match 返回，不进入公开房间字段与落盘账本。
+## 同时记录裁判写出的邀请文件路径：账本不存邀请原文，但大厅重启后可从这里
+## 重新读取裁判刷新过的最新邀请，不必把明文凭证写进大厅索引。
 func attach_match(seat_token: String, match_id: String, invites: Dictionary,
-		port: int = 0, pid: int = 0) -> Dictionary:
+		port: int = 0, pid: int = 0, invite_path: String = "") -> Dictionary:
 	var found := _find_by_token(seat_token)
 	if found.is_empty():
 		return _fail("NOT_JOINED", "席位凭证无效")
@@ -339,6 +343,8 @@ func attach_match(seat_token: String, match_id: String, invites: Dictionary,
 		return _fail("NO_INVITE", "裁判没有生成邀请")
 	room["matchInvites"] = clean
 	room["matchPort"] = int(port)
+	if invite_path != "":
+		room["matchInvitePath"] = invite_path
 	room["matchPid"] = int(pid)
 	room["matchStartedAt"] = _now()
 	room["matchError"] = ""
@@ -356,6 +362,8 @@ func match_for_seat(seat_token: String) -> Dictionary:
 		return _fail("NOT_PLAYING", "房间还没有开局")
 	var seat := str(found.seat)
 	var invite := str((room.get("matchInvites", {}) as Dictionary).get(seat, ""))
+	if invite == "" and _reload_match_invites(room):
+		invite = str((room.get("matchInvites", {}) as Dictionary).get(seat, ""))
 	if invite == "":
 		return _fail("NO_INVITE", "裁判邀请还没生成，请稍后重试")
 	return {"ok": true, "matchId": str(room.matchId),
@@ -364,6 +372,30 @@ func match_for_seat(seat_token: String) -> Dictionary:
 		"side": str((room.seats[seat] as Dictionary).get("side", "")),
 		"port": int(room.get("matchPort", 0)), "invite": invite,
 		"room": _public_room(room)}
+
+
+## 大厅重启后内存里的 matchInvites 为空，但裁判进程还活着并在定期刷新
+## 自己的邀请文件。读取该文件并确认 matchId 后，重新挂回本局邀请。
+func _reload_match_invites(room: Dictionary) -> bool:
+	var path := str(room.get("matchInvitePath", ""))
+	if path == "" or not FileAccess.file_exists(path):
+		return false
+	var parsed = JSON.parse_string(FileAccess.get_file_as_string(path))
+	if not parsed is Dictionary:
+		return false
+	var data: Dictionary = parsed
+	if str(data.get("matchId", "")) != str(room.get("matchId", "")):
+		return false
+	var clean := {}
+	for seat in ["a", "b"]:
+		var text := str(data.get(seat, ""))
+		if text != "":
+			clean[seat] = text
+	if clean.is_empty():
+		return false
+	room["matchInvites"] = clean
+	room["matchPort"] = int(data.get("port", room.get("matchPort", 0)))
+	return true
 
 
 func set_online(seat_token: String, online: bool) -> Dictionary:
@@ -426,7 +458,8 @@ func export_state() -> Dictionary:
 	var safe: Dictionary = rooms.duplicate(true)
 	for room_id in safe.keys():
 		var room: Dictionary = safe[room_id]
-		# 裁判邀请含可直接认领席位的凭证，不写进大厅账本；重启后由房主重开局或裁判重发。
+		# 裁判邀请含可直接认领席位的凭证，不写进大厅账本；只保留裁判自己
+		# 刷新的邀请文件路径，重启后从该文件重新挂回，不把明文凭证写进索引。
 		room.erase("matchInvites")
 		room.erase("matchPort")
 		var seats = room.get("seats", {})
@@ -466,6 +499,13 @@ func import_state(data: Dictionary) -> bool:
 			continue
 		if int(room.get("matchPid", 0)) <= 0:
 			_reset_to_waiting(room, "大厅重启：没有裁判租约，请重新开局", true)
+			continue
+		if not _pid_alive(int(room.get("matchPid", 0))):
+			_reset_to_waiting(room, "大厅重启：裁判进程已退出，请重新开局", true)
+			continue
+		var invite_path := str(room.get("matchInvitePath", ""))
+		if invite_path == "" or not FileAccess.file_exists(invite_path):
+			_reset_to_waiting(room, "大厅重启：找不到裁判邀请文件，请重新开局", true)
 	return true
 
 
