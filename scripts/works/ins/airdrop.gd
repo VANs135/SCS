@@ -452,6 +452,10 @@ func airdrop_has_work() -> bool:
 func airdrop_marker_for(uid: String) -> Dictionary:
 	if not g.unit_defs.has(uid):
 		return {}
+	# 剧本点名不用、但归属师仍在场的算子（5.12 的 501 团、502 团 1 营）在这里挡掉：
+	# 师属标记的 match 为空，会把这些算子一并兜进来。
+	if (g.airdrop.get("excludeUnits", []) as Array).has(uid):
+		return {}
 	var d: Dictionary = g.unit_defs[uid]
 	var div = str(d.get("division", ""))
 	var name = str(d.get("name", ""))

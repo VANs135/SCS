@@ -67,15 +67,108 @@ REINFORCEMENT_TABLE_FIXES = {
                 ],
             }
         ],
+        # 源库的 5.12 增援表只收到 XXX Corps 的 OoA 行，印表第 12 页的三批空降
+        # （T1 E60.31/E59.30/E58.31、T2 与 T4 的 E59.30）整段缺失。缺行会让
+        # airdrop 的兜底把 101 师的滑翔批全部按首回合投放，比印表早 1–3 回合。
+        # 这里按原文补回，算子按 units.json 的 101 师编成逐枚点名。
+        "add_rows": {
+            "allies": [
+                {
+                    "turn": 1, "entry_area": "E59.30",
+                    "units_raw": "101 Abn Div (C/326 Eng Co)",
+                    "groups": [{"formation": "101 Abn Div", "units": ["C/326 Eng Co"],
+                                "refs": [("C/326 Eng Co", "INS-0415")]}],
+                },
+                {
+                    "turn": 1, "entry_area": "E58.31",
+                    "units_raw": "506 Abn Rgt (all)",
+                    "groups": [{"formation": "506 Abn Rgt",
+                                "units": ["A/1", "B/1", "C/1", "D/2", "E/2", "F/2", "G/3", "H/3", "I/3"],
+                                "refs": [("A/1", "INS-0440"), ("B/1", "INS-0441"), ("C/1", "INS-0442"),
+                                         ("D/2", "INS-0443"), ("E/2", "INS-0444"), ("F/2", "INS-0445"),
+                                         ("G/3", "INS-0446"), ("H/3", "INS-0447"), ("I/3", "INS-0448")]}],
+                },
+                {
+                    "turn": 2, "entry_area": "E59.30",
+                    "units_raw": "101 Abn Div (A/326, B/326 Eng Co, 377 Arty Bn)",
+                    "groups": [{"formation": "101 Abn Div",
+                                "units": ["A/326", "B/326 Eng Co", "377 Arty Bn"],
+                                "refs": [("A/326", "INS-0413"), ("B/326 Eng Co", "INS-0414"),
+                                         ("377 Arty Bn", "INS-0420")]}],
+                },
+                {
+                    "turn": 2, "entry_area": "E59.30",
+                    "units_raw": "327 Glider Rgt (AT AT Co, E/2, F/2, G/2 Glider Co, H/2 Mortar Co)",
+                    "groups": [{"formation": "327 Glider Rgt",
+                                "units": ["AT AT Co", "E/2", "F/2", "G/2 Glider Co", "H/2 Mortar Co"],
+                                "refs": [("AT AT Co", "INS-0449"), ("E/2", "INS-0454"), ("F/2", "INS-0455"),
+                                         ("G/2 Glider Co", "INS-0456"), ("H/2 Mortar Co", "INS-0457")]}],
+                },
+                {
+                    "turn": 2, "entry_area": "E59.30",
+                    "units_raw": "401 Glider Rgt (A/1, B/1, C/1 Glider Co, D/1 Mortar Co)",
+                    "groups": [{"formation": "401 Glider Rgt",
+                                "units": ["A/1", "B/1", "C/1 Glider Co", "D/1 Mortar Co"],
+                                "refs": [("A/1", "INS-0458"), ("B/1", "INS-0459"),
+                                         ("C/1 Glider Co", "INS-0460"), ("D/1 Mortar Co", "INS-0461")]}],
+                },
+                {
+                    "turn": 4, "entry_area": "E59.30",
+                    "units_raw": "101 Abn Div (A/81, B/81, C/81 AT Co, 321, 907 Arty Bn)",
+                    "groups": [{"formation": "101 Abn Div",
+                                "units": ["A/81", "B/81", "C/81 AT Co", "321", "907 Arty Bn"],
+                                "refs": [("A/81", "INS-0416"), ("B/81", "INS-0417"),
+                                         ("C/81 AT Co", "INS-0418"), ("321", "INS-0419"),
+                                         ("907 Arty Bn", "INS-0421")]}],
+                },
+                {
+                    "turn": 4, "entry_area": "E59.30",
+                    "units_raw": "327 Glider Rgt (A/1, B/1, C/1 Glider Co, D/1 Mortar Co)",
+                    "groups": [{"formation": "327 Glider Rgt",
+                                "units": ["A/1", "B/1", "C/1 Glider Co", "D/1 Mortar Co"],
+                                "refs": [("A/1", "INS-0450"), ("B/1", "INS-0451"),
+                                         ("C/1 Glider Co", "INS-0452"), ("D/1 Mortar Co", "INS-0453")]}],
+                },
+            ]
+        },
     }
 }
 
+# 补行要带算子名，main() 先把 units.json 建成 id -> name 表。
+UNIT_NAMES = {}
+
+
+def add_rows(table: dict, fix: dict) -> None:
+    """把印表上有、源库没抽到的增援行补进去；同 (回合, 原文) 的行已经存在就不重复。"""
+    for side, specs in (fix.get("add_rows") or {}).items():
+        bucket = table.get(side)
+        if not isinstance(bucket, list):
+            bucket = []
+            table[side] = bucket
+        have = {(as_int(r.get("turn"), 0), str(r.get("units_raw", "")))
+                for r in bucket if isinstance(r, dict)}
+        for spec in specs:
+            key = (as_int(spec["turn"], 0), str(spec["units_raw"]))
+            if key in have:
+                continue
+            groups = []
+            for grp in spec["groups"]:
+                refs = [{"raw": raw, "status": "ok", "ref": uid,
+                         "name": UNIT_NAMES.get(uid, uid)} for raw, uid in grp["refs"]]
+                groups.append({"formation": grp["formation"],
+                               "units": list(grp["units"]), "unit_refs": refs})
+            bucket.append({"turn": key[0], "entry_area": spec["entry_area"],
+                           "units_raw": spec["units_raw"], "groups": groups,
+                           "status": None, "off_map": False})
+        bucket.sort(key=lambda r: as_int(r.get("turn"), 0))
+
 
 def normalise_reinforcement_table(sid: str, table: dict) -> dict:
-    """按 REINFORCEMENT_TABLE_FIXES 修增援印表：删非算子行、拆被句号粘住的算子。"""
+    """按 REINFORCEMENT_TABLE_FIXES 修增援印表：删非算子行、拆被句号粘住的算子、补回漏行。"""
     fix = REINFORCEMENT_TABLE_FIXES.get(str(sid))
     if not fix or not isinstance(table, dict):
         return table
+    add_rows(table, fix)
     drop = {str(x).lower() for x in fix.get("drop_ref_raws", [])}
     split = {str(x["raw"]): x["into"] for x in fix.get("split_refs", [])}
     for key, rows in table.items():
@@ -608,6 +701,8 @@ def main() -> None:
     ooa_src = read_json(OOA_SRC)
 
     units = [normalise_unit(p) for p in units_src.get("pieces", [])]
+    UNIT_NAMES.clear()
+    UNIT_NAMES.update({u["id"]: u["name"] for u in units})
     units_out = {
         "schemaVersion": 1,
         "workId": WORK_ID,

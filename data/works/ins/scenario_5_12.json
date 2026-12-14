@@ -627,6 +627,108 @@
     "source_raw": "Use the Allied Order of Arrival. Use only those units that arrive between turns 1 through 5. Reinforcements entering Turn 6 in the Allied Order of Arrival are not used for this scenario."
    },
    {
+    "turn": 1,
+    "entry_area": "E59.30",
+    "units_raw": "101 Abn Div (C/326 Eng Co)",
+    "groups": [
+     {
+      "formation": "101 Abn Div",
+      "units": [
+       "C/326 Eng Co"
+      ],
+      "unit_refs": [
+       {
+        "raw": "C/326 Eng Co",
+        "status": "ok",
+        "ref": "INS-0415",
+        "name": "C/326 101Abn"
+       }
+      ]
+     }
+    ],
+    "status": null,
+    "off_map": false
+   },
+   {
+    "turn": 1,
+    "entry_area": "E58.31",
+    "units_raw": "506 Abn Rgt (all)",
+    "groups": [
+     {
+      "formation": "506 Abn Rgt",
+      "units": [
+       "A/1",
+       "B/1",
+       "C/1",
+       "D/2",
+       "E/2",
+       "F/2",
+       "G/3",
+       "H/3",
+       "I/3"
+      ],
+      "unit_refs": [
+       {
+        "raw": "A/1",
+        "status": "ok",
+        "ref": "INS-0440",
+        "name": "A/1/506 101Abn"
+       },
+       {
+        "raw": "B/1",
+        "status": "ok",
+        "ref": "INS-0441",
+        "name": "B/1/506 101Abn"
+       },
+       {
+        "raw": "C/1",
+        "status": "ok",
+        "ref": "INS-0442",
+        "name": "C/1/506 101Abn"
+       },
+       {
+        "raw": "D/2",
+        "status": "ok",
+        "ref": "INS-0443",
+        "name": "D/2/506 101Abn"
+       },
+       {
+        "raw": "E/2",
+        "status": "ok",
+        "ref": "INS-0444",
+        "name": "E/2/506 101Abn"
+       },
+       {
+        "raw": "F/2",
+        "status": "ok",
+        "ref": "INS-0445",
+        "name": "F/2/506 101Abn"
+       },
+       {
+        "raw": "G/3",
+        "status": "ok",
+        "ref": "INS-0446",
+        "name": "G/3/506 101Abn"
+       },
+       {
+        "raw": "H/3",
+        "status": "ok",
+        "ref": "INS-0447",
+        "name": "H/3/506 101Abn"
+       },
+       {
+        "raw": "I/3",
+        "status": "ok",
+        "ref": "INS-0448",
+        "name": "I/3/506 101Abn"
+       }
+      ]
+     }
+    ],
+    "status": null,
+    "off_map": false
+   },
+   {
     "turn": 2,
     "entry_area": "A",
     "units_raw": "Welsh Gds Bde (Recce, 1/2, 2/2, 3/2 CW Arm Co, 1/1, 2/1, 3/1, 4/1, X/4 SG CW Inf Co, Spt/1 CW Mortar Co)",
@@ -714,6 +816,138 @@
     "source": "ooa_allied",
     "inherited_from": "专规/INS_OoA.json#allied",
     "source_raw": "Use the Allied Order of Arrival. Use only those units that arrive between turns 1 through 5. Reinforcements entering Turn 6 in the Allied Order of Arrival are not used for this scenario."
+   },
+   {
+    "turn": 2,
+    "entry_area": "E59.30",
+    "units_raw": "101 Abn Div (A/326, B/326 Eng Co, 377 Arty Bn)",
+    "groups": [
+     {
+      "formation": "101 Abn Div",
+      "units": [
+       "A/326",
+       "B/326 Eng Co",
+       "377 Arty Bn"
+      ],
+      "unit_refs": [
+       {
+        "raw": "A/326",
+        "status": "ok",
+        "ref": "INS-0413",
+        "name": "A/326 101Abn"
+       },
+       {
+        "raw": "B/326 Eng Co",
+        "status": "ok",
+        "ref": "INS-0414",
+        "name": "B/326 101Abn"
+       },
+       {
+        "raw": "377 Arty Bn",
+        "status": "ok",
+        "ref": "INS-0420",
+        "name": "377 FA 101Abn"
+       }
+      ]
+     }
+    ],
+    "status": null,
+    "off_map": false
+   },
+   {
+    "turn": 2,
+    "entry_area": "E59.30",
+    "units_raw": "327 Glider Rgt (AT AT Co, E/2, F/2, G/2 Glider Co, H/2 Mortar Co)",
+    "groups": [
+     {
+      "formation": "327 Glider Rgt",
+      "units": [
+       "AT AT Co",
+       "E/2",
+       "F/2",
+       "G/2 Glider Co",
+       "H/2 Mortar Co"
+      ],
+      "unit_refs": [
+       {
+        "raw": "AT AT Co",
+        "status": "ok",
+        "ref": "INS-0449",
+        "name": "AT 327 101Abn"
+       },
+       {
+        "raw": "E/2",
+        "status": "ok",
+        "ref": "INS-0454",
+        "name": "E/2/327 101Abn"
+       },
+       {
+        "raw": "F/2",
+        "status": "ok",
+        "ref": "INS-0455",
+        "name": "F/2/327 101Abn"
+       },
+       {
+        "raw": "G/2 Glider Co",
+        "status": "ok",
+        "ref": "INS-0456",
+        "name": "G/2/327 101Abn"
+       },
+       {
+        "raw": "H/2 Mortar Co",
+        "status": "ok",
+        "ref": "INS-0457",
+        "name": "H/2/327 101Abn"
+       }
+      ]
+     }
+    ],
+    "status": null,
+    "off_map": false
+   },
+   {
+    "turn": 2,
+    "entry_area": "E59.30",
+    "units_raw": "401 Glider Rgt (A/1, B/1, C/1 Glider Co, D/1 Mortar Co)",
+    "groups": [
+     {
+      "formation": "401 Glider Rgt",
+      "units": [
+       "A/1",
+       "B/1",
+       "C/1 Glider Co",
+       "D/1 Mortar Co"
+      ],
+      "unit_refs": [
+       {
+        "raw": "A/1",
+        "status": "ok",
+        "ref": "INS-0458",
+        "name": "A/1/401 101Abn"
+       },
+       {
+        "raw": "B/1",
+        "status": "ok",
+        "ref": "INS-0459",
+        "name": "B/1/401 101Abn"
+       },
+       {
+        "raw": "C/1 Glider Co",
+        "status": "ok",
+        "ref": "INS-0460",
+        "name": "C/1/401 101Abn"
+       },
+       {
+        "raw": "D/1 Mortar Co",
+        "status": "ok",
+        "ref": "INS-0461",
+        "name": "D/1/401 101Abn"
+       }
+      ]
+     }
+    ],
+    "status": null,
+    "off_map": false
    },
    {
     "turn": 3,
@@ -955,6 +1189,101 @@
     "source": "ooa_allied",
     "inherited_from": "专规/INS_OoA.json#allied",
     "source_raw": "Use the Allied Order of Arrival. Use only those units that arrive between turns 1 through 5. Reinforcements entering Turn 6 in the Allied Order of Arrival are not used for this scenario."
+   },
+   {
+    "turn": 4,
+    "entry_area": "E59.30",
+    "units_raw": "101 Abn Div (A/81, B/81, C/81 AT Co, 321, 907 Arty Bn)",
+    "groups": [
+     {
+      "formation": "101 Abn Div",
+      "units": [
+       "A/81",
+       "B/81",
+       "C/81 AT Co",
+       "321",
+       "907 Arty Bn"
+      ],
+      "unit_refs": [
+       {
+        "raw": "A/81",
+        "status": "ok",
+        "ref": "INS-0416",
+        "name": "A/81 AT 101Abn"
+       },
+       {
+        "raw": "B/81",
+        "status": "ok",
+        "ref": "INS-0417",
+        "name": "B/81 AT 101Abn"
+       },
+       {
+        "raw": "C/81 AT Co",
+        "status": "ok",
+        "ref": "INS-0418",
+        "name": "C/81 AT 101Abn"
+       },
+       {
+        "raw": "321",
+        "status": "ok",
+        "ref": "INS-0419",
+        "name": "321 FA 101Abn"
+       },
+       {
+        "raw": "907 Arty Bn",
+        "status": "ok",
+        "ref": "INS-0421",
+        "name": "907 FA 101Abn"
+       }
+      ]
+     }
+    ],
+    "status": null,
+    "off_map": false
+   },
+   {
+    "turn": 4,
+    "entry_area": "E59.30",
+    "units_raw": "327 Glider Rgt (A/1, B/1, C/1 Glider Co, D/1 Mortar Co)",
+    "groups": [
+     {
+      "formation": "327 Glider Rgt",
+      "units": [
+       "A/1",
+       "B/1",
+       "C/1 Glider Co",
+       "D/1 Mortar Co"
+      ],
+      "unit_refs": [
+       {
+        "raw": "A/1",
+        "status": "ok",
+        "ref": "INS-0450",
+        "name": "A/1/327 101Abn"
+       },
+       {
+        "raw": "B/1",
+        "status": "ok",
+        "ref": "INS-0451",
+        "name": "B/1/327 101Abn"
+       },
+       {
+        "raw": "C/1 Glider Co",
+        "status": "ok",
+        "ref": "INS-0452",
+        "name": "C/1/327 101Abn"
+       },
+       {
+        "raw": "D/1 Mortar Co",
+        "status": "ok",
+        "ref": "INS-0453",
+        "name": "D/1/327 101Abn"
+       }
+      ]
+     }
+    ],
+    "status": null,
+    "off_map": false
    },
    {
     "turn": 5,

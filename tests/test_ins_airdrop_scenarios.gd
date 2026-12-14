@@ -104,6 +104,27 @@ func _run() -> void:
 	check("5.12 3 个标记", gs.dz_placed_count(), 3)
 	check("5.12 免点数", gs.air_no_points, true)
 	check("5.12 501 不在场", gs.dz_marker("101-501").is_empty(), true)
+	# 印表（附属剧本 992–1025 行）：T1 502 团 6 枚 + 506 团全团 9 枚 + C/326 1 枚，
+	# T2 101 师 A/B/326、377 炮 + 327 团 AT 与 E–H/2 + 401 团 A–D/1，
+	# T4 101 师 A–C/81、321、907 + 327 团 A–D/1。501 团与 502 团 1 营（原文 Design Note：
+	# 着陆后北上）不在本剧本，师属标记会兜底把它们带进来，靠 excludeUnits 挡掉。
+	var by_turn := {}
+	for row in gs.air_schedule:
+		var t := int(row.get("turn", 1))
+		by_turn[t] = int(by_turn.get(t, 0)) + 1
+	check("5.12 排期 37 枚", gs.air_schedule.size(), 37)
+	check("5.12 T1 16 枚", int(by_turn.get(1, 0)), 16)
+	check("5.12 T2 12 枚", int(by_turn.get(2, 0)), 12)
+	check("5.12 T4 9 枚", int(by_turn.get(4, 0)), 9)
+	var strays := 0
+	for row in gs.air_schedule:
+		var nm := str(gs.unit_defs[str(row.get("uid", ""))].get("name", ""))
+		if nm.contains("/501") \
+				or (nm.contains("/502") and not nm.contains("/2/502") and not nm.contains("/3/502")):
+			strays += 1
+	check("5.12 不含 501 团与 502 团 1 营", strays, 0)
+	check("5.12 502 团落 6 枚", gs.airdrop_units("101-502").size(), 6)
+	check("5.12 506 团落 9 枚", gs.airdrop_units("101-506").size(), 9)
 
 	# 5.9 / 5.10 / 5.11：先选方案，选历史 DZ 后免点数。
 	for sid in ["5.9", "5.10", "5.11"]:
