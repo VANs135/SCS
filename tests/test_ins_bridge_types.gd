@@ -83,17 +83,27 @@ func _run() -> void:
 	check("AC-4 hexsides 含 light_bridge",
 		str((gs.hexes["E_Top.37.25"].get("hexsides", {}) as Dictionary).get("SE", "")).contains("light_bridge"), true)
 	var armor := ""
+	var armor_plain := ""
 	for uid in gs.unit_state:
 		if gs.is_alive(uid) and str(gs.unit_def(uid).get("class", "")) == "armor" \
 				and gs.unit_side(uid) == "german":
-			armor = str(uid)
-			break
+			if bool(gs.unit_def(uid).get("armor_oval", false)):
+				if armor == "":
+					armor = str(uid)
+			elif armor_plain == "":
+				armor_plain = str(uid)
 	check("1.16 测试装甲在场", armor != "", true)
 	if armor != "":
 		gs.unit_state[armor]["hex"] = "E_Top.37.25"
 		gs.unit_state[armor]["oos"] = false
 		check("1.16 装甲可以沿轻桥攻击", gs.can_attack_from(armor, "E_Top.38.25"), true)
 		check("1.16 装甲不能沿轻桥移动", gs.can_enter_for_zoc(armor, "E_Top.37.25", "E_Top.38.25"), false)
+	# 印面方框的 class=armor（107 Pz Bgd、Pz Crew）按符号放行轻桥。
+	if armor_plain != "":
+		gs.unit_state[armor_plain]["hex"] = "E_Top.37.25"
+		gs.unit_state[armor_plain]["oos"] = false
+		check("1.16 方框装甲可沿轻桥移动",
+			gs.can_enter_for_zoc(armor_plain, "E_Top.37.25", "E_Top.38.25"), true)
 
 	# ---- AC-5：E_Top.47.32 的 NE 边
 	var ac5 := _bridge_rec(gs, "E_Top.47.32", "E_Top.48.33")

@@ -37,9 +37,8 @@ func _run() -> void:
 	check("light bridge blocks armor-oval recon", light_armor >= 100000.0, true)
 	check("light bridge passes plain recon", light_plain, 0.0)
 
-	# 1.16 字段口径：源库在 units.json 逐枚写 armor_oval 后，导入器带出的旗标
-	# 必须和 unit_traits.json 的名单完全一致；源库还没补字段时旗标全 false，
-	# 判定退回名单，行为不变。
+	# 1.16 字段口径：源库 2026-12-14 已逐枚标好（79 枚 true），运行时直接用旗标。
+	# class=armor 不再一刀切：107 Pz Bgd / Pz Crew 是方框；半履带营画了椭圆。
 	var flagged: Array = []
 	for uid in s.unit_defs:
 		if bool(s.unit_def(str(uid)).get("armor_oval", false)):
@@ -47,8 +46,19 @@ func _run() -> void:
 	flagged.sort()
 	var listed: Array = s.profile._armor_oval_ids.keys()
 	listed.sort()
-	check("armor_oval flags agree with dataset", flagged.is_empty() or flagged == listed, true)
-	check("armor oval list is the 14 printed ovals", listed.size(), 14)
+	check("armor_oval flags imported for the whole dataset", flagged.size(), 79)
+	var subset := true
+	for uid in listed:
+		if not flagged.has(uid):
+			subset = false
+	check("旧 14 枚名单是 79 枚旗标的子集", subset, true)
+	check("armor oval fallback list keeps 14", listed.size(), 14)
+	check("oval armored infantry counts as armor",
+		s.profile._is_armor(s.unit_def("INS-0490")), true)
+	check("class=armor without oval passes light bridge",
+		s.profile._is_armor(s.unit_def("INS-0204")), false)
+	check("light bridge passes non-oval armor-class crew",
+		s.profile.edge_cost("light_bridge", "", s.unit_def("INS-0204")), 0.0)
 
 	# 渡口表：相邻对用来测 ZOC，两格中心对用来测 BFS 补给。
 	var adj: Array = []

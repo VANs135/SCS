@@ -235,7 +235,10 @@ func _run() -> void:
 		st.profile.edge_cost("sea_line+road_secondary", "clear"), 0.0)
 	check("a light bridge blocks armor",
 		st.profile.edge_cost("bridge+sea_line+light_bridge+road_secondary", "clear",
-			{"class": "armor"}) > 1000.0, true)
+			{"class": "armor", "armor_oval": true}) > 1000.0, true)
+	check("a light bridge passes armor-class without oval",
+		st.profile.edge_cost("bridge+sea_line+light_bridge+road_secondary", "clear",
+			{"class": "armor"}), 0.0)
 	check("a light bridge passes infantry",
 		st.profile.edge_cost("bridge+sea_line+light_bridge+road_secondary", "clear",
 			{"class": "infantry"}), 0.0)

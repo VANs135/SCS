@@ -4,7 +4,7 @@
  "meta": {
   "title": "It Never Snows units",
   "count": 686,
-  "source_sha256": "19d5947dce79eec4fc41d0f8fceebf93bfca6bd4dc92fedaeabda8cea793061c",
+  "source_sha256": "205109e0a7c20b9671a0b8dcf9dc3d71a1d17bc22a55b8cba8e2df6057ef0420",
   "source": "E:\\Project_SCS\\It_Never_Snows\\数据库\\单位\\units.json",
   "note": "ranged units store the first printed number as barrage, not attack"
  },
@@ -1846,7 +1846,8 @@
    "airborne_mode_zh": null,
    "source": "ins-units",
    "back_attack": 5,
-   "back_defense": 4
+   "back_defense": 4,
+   "armor_oval": true
   },
   {
    "id": "INS-0049",
@@ -3683,7 +3684,8 @@
    "airborne_mode_zh": null,
    "source": "ins-units",
    "back_attack": 2,
-   "back_defense": 4
+   "back_defense": 4,
+   "armor_oval": true
   },
   {
    "id": "INS-0098",
@@ -3724,7 +3726,8 @@
    "airborne_mode_zh": null,
    "source": "ins-units",
    "back_attack": 5,
-   "back_defense": 4
+   "back_defense": 4,
+   "armor_oval": true
   },
   {
    "id": "INS-0099",
@@ -3765,7 +3768,8 @@
    "airborne_mode_zh": null,
    "source": "ins-units",
    "back_attack": 5,
-   "back_defense": 4
+   "back_defense": 4,
+   "armor_oval": true
   },
   {
    "id": "INS-0100",
@@ -3806,7 +3810,8 @@
    "airborne_mode_zh": null,
    "source": "ins-units",
    "back_attack": 5,
-   "back_defense": 4
+   "back_defense": 4,
+   "armor_oval": true
   },
   {
    "id": "INS-0101",
@@ -3847,7 +3852,8 @@
    "airborne_mode_zh": null,
    "source": "ins-units",
    "back_attack": 4,
-   "back_defense": 3
+   "back_defense": 3,
+   "armor_oval": true
   },
   {
    "id": "INS-0102",
@@ -3888,7 +3894,8 @@
    "airborne_mode_zh": null,
    "source": "ins-units",
    "back_attack": 3,
-   "back_defense": 5
+   "back_defense": 5,
+   "armor_oval": true
   },
   {
    "id": "INS-0103",
@@ -3929,7 +3936,8 @@
    "airborne_mode_zh": null,
    "source": "ins-units",
    "back_attack": 3,
-   "back_defense": 5
+   "back_defense": 5,
+   "armor_oval": true
   },
   {
    "id": "INS-0104",
@@ -3970,7 +3978,8 @@
    "airborne_mode_zh": null,
    "source": "ins-units",
    "back_attack": 3,
-   "back_defense": 5
+   "back_defense": 5,
+   "armor_oval": true
   },
   {
    "id": "INS-0105",
@@ -4011,7 +4020,8 @@
    "airborne_mode_zh": null,
    "source": "ins-units",
    "back_attack": 2,
-   "back_defense": 1
+   "back_defense": 1,
+   "armor_oval": true
   },
   {
    "id": "INS-0106",
@@ -4051,7 +4061,8 @@
    ],
    "airborne_mode": null,
    "airborne_mode_zh": null,
-   "source": "ins-units"
+   "source": "ins-units",
+   "armor_oval": true
   },
   {
    "id": "INS-0107",
@@ -4654,7 +4665,8 @@
    "airborne_mode_zh": null,
    "source": "ins-units",
    "back_attack": 6,
-   "back_defense": 7
+   "back_defense": 7,
+   "armor_oval": true
   },
   {
    "id": "INS-0123",
@@ -4695,7 +4707,8 @@
    "airborne_mode_zh": null,
    "source": "ins-units",
    "back_attack": 6,
-   "back_defense": 7
+   "back_defense": 7,
+   "armor_oval": true
   },
   {
    "id": "INS-0124",
@@ -4734,7 +4747,8 @@
    ],
    "airborne_mode": null,
    "airborne_mode_zh": null,
-   "source": "ins-units"
+   "source": "ins-units",
+   "armor_oval": true
   },
   {
    "id": "INS-0125",
@@ -5025,7 +5039,8 @@
    ],
    "airborne_mode": null,
    "airborne_mode_zh": null,
-   "source": "ins-units"
+   "source": "ins-units",
+   "armor_oval": true
   },
   {
    "id": "INS-0133",
@@ -5339,7 +5354,8 @@
    "airborne_mode_zh": null,
    "source": "ins-units",
    "back_attack": 5,
-   "back_defense": 5
+   "back_defense": 5,
+   "armor_oval": true
   },
   {
    "id": "INS-0141",
@@ -5379,7 +5395,8 @@
    "airborne_mode_zh": null,
    "source": "ins-units",
    "back_attack": 3,
-   "back_defense": 3
+   "back_defense": 3,
+   "armor_oval": true
   },
   {
    "id": "INS-0142",
@@ -5419,7 +5436,8 @@
    "airborne_mode_zh": null,
    "source": "ins-units",
    "back_attack": 3,
-   "back_defense": 5
+   "back_defense": 5,
+   "armor_oval": true
   },
   {
    "id": "INS-0143",
@@ -5458,7 +5476,8 @@
    ],
    "airborne_mode": null,
    "airborne_mode_zh": null,
-   "source": "ins-units"
+   "source": "ins-units",
+   "armor_oval": true
   },
   {
    "id": "INS-0144",
@@ -6720,7 +6739,8 @@
    "airborne_mode_zh": null,
    "source": "ins-units",
    "back_attack": 2,
-   "back_defense": 2
+   "back_defense": 2,
+   "armor_oval": true
   },
   {
    "id": "INS-0178",
@@ -7202,7 +7222,8 @@
    "airborne_mode_zh": null,
    "source": "ins-units",
    "back_attack": 3,
-   "back_defense": 3
+   "back_defense": 3,
+   "armor_oval": true
   },
   {
    "id": "INS-0191",
@@ -7242,7 +7263,8 @@
    "airborne_mode_zh": null,
    "source": "ins-units",
    "back_attack": 3,
-   "back_defense": 5
+   "back_defense": 5,
+   "armor_oval": true
   },
   {
    "id": "INS-0192",
@@ -7281,7 +7303,8 @@
    ],
    "airborne_mode": null,
    "airborne_mode_zh": null,
-   "source": "ins-units"
+   "source": "ins-units",
+   "armor_oval": true
   },
   {
    "id": "INS-0193",
@@ -8593,7 +8616,8 @@
    "airborne_mode": null,
    "airborne_mode_zh": null,
    "source": "ins-units",
-   "back_barrage": 2
+   "back_barrage": 2,
+   "armor_oval": true
   },
   {
    "id": "INS-0228",
@@ -8634,7 +8658,8 @@
    "airborne_mode_zh": null,
    "source": "ins-units",
    "back_attack": 4,
-   "back_defense": 3
+   "back_defense": 3,
+   "armor_oval": true
   },
   {
    "id": "INS-0229",
@@ -10177,7 +10202,8 @@
    "airborne_mode_zh": null,
    "source": "ins-units",
    "back_attack": 3,
-   "back_defense": 2
+   "back_defense": 2,
+   "armor_oval": true
   },
   {
    "id": "INS-0270",
@@ -11491,7 +11517,8 @@
    "airborne_mode_zh": null,
    "source": "ins-units",
    "back_attack": 4,
-   "back_defense": 3
+   "back_defense": 3,
+   "armor_oval": true
   },
   {
    "id": "INS-0305",
@@ -11530,7 +11557,8 @@
    ],
    "airborne_mode": null,
    "airborne_mode_zh": null,
-   "source": "ins-units"
+   "source": "ins-units",
+   "armor_oval": true
   },
   {
    "id": "INS-0306",
@@ -11947,7 +11975,8 @@
    "airborne_mode_zh": null,
    "source": "ins-units",
    "back_attack": 3,
-   "back_defense": 2
+   "back_defense": 2,
+   "armor_oval": true
   },
   {
    "id": "INS-0317",
@@ -11986,7 +12015,8 @@
    ],
    "airborne_mode": null,
    "airborne_mode_zh": null,
-   "source": "ins-units"
+   "source": "ins-units",
+   "armor_oval": true
   },
   {
    "id": "INS-0318",
@@ -12577,7 +12607,8 @@
    "airborne_mode_zh": null,
    "source": "ins-units",
    "back_attack": 2,
-   "back_defense": 2
+   "back_defense": 2,
+   "armor_oval": true
   },
   {
    "id": "INS-0333",
@@ -17915,7 +17946,8 @@
    "airborne_mode": null,
    "airborne_mode_zh": null,
    "source": "ins-units",
-   "back_barrage": 2
+   "back_barrage": 2,
+   "armor_oval": true
   },
   {
    "id": "INS-0468",
@@ -18081,7 +18113,8 @@
    "airborne_mode": null,
    "airborne_mode_zh": null,
    "source": "ins-units",
-   "back_barrage": 2
+   "back_barrage": 2,
+   "armor_oval": true
   },
   {
    "id": "INS-0472",
@@ -18288,7 +18321,8 @@
    "airborne_mode": null,
    "airborne_mode_zh": null,
    "source": "ins-units",
-   "back_barrage": 2
+   "back_barrage": 2,
+   "armor_oval": true
   },
   {
    "id": "INS-0477",
@@ -18821,7 +18855,8 @@
    "airborne_mode_zh": null,
    "source": "ins-units",
    "back_attack": 2,
-   "back_defense": 1
+   "back_defense": 1,
+   "armor_oval": true
   },
   {
    "id": "INS-0490",
@@ -18862,7 +18897,8 @@
    "airborne_mode_zh": null,
    "source": "ins-units",
    "back_attack": 3,
-   "back_defense": 2
+   "back_defense": 2,
+   "armor_oval": true
   },
   {
    "id": "INS-0491",
@@ -18903,7 +18939,8 @@
    "airborne_mode_zh": null,
    "source": "ins-units",
    "back_attack": 3,
-   "back_defense": 2
+   "back_defense": 2,
+   "armor_oval": true
   },
   {
    "id": "INS-0492",
@@ -18944,7 +18981,8 @@
    "airborne_mode_zh": null,
    "source": "ins-units",
    "back_attack": 3,
-   "back_defense": 2
+   "back_defense": 2,
+   "armor_oval": true
   },
   {
    "id": "INS-0493",
@@ -18985,7 +19023,8 @@
    "airborne_mode_zh": null,
    "source": "ins-units",
    "back_attack": 2,
-   "back_defense": 4
+   "back_defense": 4,
+   "armor_oval": true
   },
   {
    "id": "INS-0494",
@@ -19026,7 +19065,8 @@
    "airborne_mode_zh": null,
    "source": "ins-units",
    "back_attack": 2,
-   "back_defense": 4
+   "back_defense": 4,
+   "armor_oval": true
   },
   {
    "id": "INS-0495",
@@ -19067,7 +19107,8 @@
    "airborne_mode_zh": null,
    "source": "ins-units",
    "back_attack": 2,
-   "back_defense": 4
+   "back_defense": 4,
+   "armor_oval": true
   },
   {
    "id": "INS-0496",
@@ -19108,7 +19149,8 @@
    "airborne_mode_zh": null,
    "source": "ins-units",
    "back_attack": 2,
-   "back_defense": 4
+   "back_defense": 4,
+   "armor_oval": true
   },
   {
    "id": "INS-0497",
@@ -19148,7 +19190,8 @@
    ],
    "airborne_mode": null,
    "airborne_mode_zh": null,
-   "source": "ins-units"
+   "source": "ins-units",
+   "armor_oval": true
   },
   {
    "id": "INS-0498",
@@ -19189,7 +19232,8 @@
    "airborne_mode_zh": null,
    "source": "ins-units",
    "back_attack": 3,
-   "back_defense": 2
+   "back_defense": 2,
+   "armor_oval": true
   },
   {
    "id": "INS-0499",
@@ -19230,7 +19274,8 @@
    "airborne_mode_zh": null,
    "source": "ins-units",
    "back_attack": 3,
-   "back_defense": 2
+   "back_defense": 2,
+   "armor_oval": true
   },
   {
    "id": "INS-0500",
@@ -19271,7 +19316,8 @@
    "airborne_mode_zh": null,
    "source": "ins-units",
    "back_attack": 3,
-   "back_defense": 2
+   "back_defense": 2,
+   "armor_oval": true
   },
   {
    "id": "INS-0501",
@@ -19312,7 +19358,8 @@
    "airborne_mode_zh": null,
    "source": "ins-units",
    "back_attack": 2,
-   "back_defense": 1
+   "back_defense": 1,
+   "armor_oval": true
   },
   {
    "id": "INS-0502",
@@ -19516,7 +19563,8 @@
    "airborne_mode_zh": null,
    "source": "ins-units",
    "back_attack": 2,
-   "back_defense": 1
+   "back_defense": 1,
+   "armor_oval": true
   },
   {
    "id": "INS-0507",
@@ -19557,7 +19605,8 @@
    "airborne_mode_zh": null,
    "source": "ins-units",
    "back_attack": 3,
-   "back_defense": 2
+   "back_defense": 2,
+   "armor_oval": true
   },
   {
    "id": "INS-0508",
@@ -19598,7 +19647,8 @@
    "airborne_mode_zh": null,
    "source": "ins-units",
    "back_attack": 3,
-   "back_defense": 2
+   "back_defense": 2,
+   "armor_oval": true
   },
   {
    "id": "INS-0509",
@@ -19639,7 +19689,8 @@
    "airborne_mode_zh": null,
    "source": "ins-units",
    "back_attack": 3,
-   "back_defense": 2
+   "back_defense": 2,
+   "armor_oval": true
   },
   {
    "id": "INS-0510",
@@ -19680,7 +19731,8 @@
    "airborne_mode_zh": null,
    "source": "ins-units",
    "back_attack": 3,
-   "back_defense": 2
+   "back_defense": 2,
+   "armor_oval": true
   },
   {
    "id": "INS-0511",
@@ -19721,7 +19773,8 @@
    "airborne_mode_zh": null,
    "source": "ins-units",
    "back_attack": 3,
-   "back_defense": 2
+   "back_defense": 2,
+   "armor_oval": true
   },
   {
    "id": "INS-0512",
@@ -19762,7 +19815,8 @@
    "airborne_mode_zh": null,
    "source": "ins-units",
    "back_attack": 3,
-   "back_defense": 2
+   "back_defense": 2,
+   "armor_oval": true
   },
   {
    "id": "INS-0513",
@@ -19803,7 +19857,8 @@
    "airborne_mode_zh": null,
    "source": "ins-units",
    "back_attack": 2,
-   "back_defense": 1
+   "back_defense": 1,
+   "armor_oval": true
   },
   {
    "id": "INS-0514",
@@ -21230,7 +21285,8 @@
    "airborne_mode_zh": null,
    "source": "ins-units",
    "back_attack": 2,
-   "back_defense": 5
+   "back_defense": 5,
+   "armor_oval": true
   },
   {
    "id": "INS-0549",
@@ -21271,7 +21327,8 @@
    "airborne_mode_zh": null,
    "source": "ins-units",
    "back_attack": 2,
-   "back_defense": 5
+   "back_defense": 5,
+   "armor_oval": true
   },
   {
    "id": "INS-0550",
@@ -21312,7 +21369,8 @@
    "airborne_mode_zh": null,
    "source": "ins-units",
    "back_attack": 2,
-   "back_defense": 5
+   "back_defense": 5,
+   "armor_oval": true
   },
   {
    "id": "INS-0551",
@@ -21352,7 +21410,8 @@
    ],
    "airborne_mode": null,
    "airborne_mode_zh": null,
-   "source": "ins-units"
+   "source": "ins-units",
+   "armor_oval": true
   },
   {
    "id": "INS-0552",
@@ -22027,7 +22086,8 @@
    "airborne_mode_zh": null,
    "source": "ins-units",
    "back_attack": 3,
-   "back_defense": 2
+   "back_defense": 2,
+   "armor_oval": true
   },
   {
    "id": "INS-0568",
@@ -22071,7 +22131,8 @@
    "dukw_front": false,
    "dukw_back": false,
    "back_attack": 3,
-   "back_defense": 2
+   "back_defense": 2,
+   "armor_oval": true
   },
   {
    "id": "INS-0569",
@@ -22113,7 +22174,8 @@
    "airborne_mode_zh": null,
    "source": "ins-units",
    "back_attack": 3,
-   "back_defense": 2
+   "back_defense": 2,
+   "armor_oval": true
   },
   {
    "id": "INS-0570",
@@ -22154,7 +22216,8 @@
    "airborne_mode_zh": null,
    "source": "ins-units",
    "back_attack": 2,
-   "back_defense": 1
+   "back_defense": 1,
+   "armor_oval": true
   },
   {
    "id": "INS-0571",
@@ -23462,7 +23525,8 @@
    "airborne_mode_zh": null,
    "source": "ins-units",
    "back_attack": 3,
-   "back_defense": 2
+   "back_defense": 2,
+   "armor_oval": true
   },
   {
    "id": "INS-0602",
@@ -23504,7 +23568,8 @@
    "airborne_mode_zh": null,
    "source": "ins-units",
    "back_attack": 3,
-   "back_defense": 2
+   "back_defense": 2,
+   "armor_oval": true
   },
   {
    "id": "INS-0603",
@@ -23546,7 +23611,8 @@
    "airborne_mode_zh": null,
    "source": "ins-units",
    "back_attack": 3,
-   "back_defense": 2
+   "back_defense": 2,
+   "armor_oval": true
   },
   {
    "id": "INS-0604",
@@ -23587,7 +23653,8 @@
    "airborne_mode_zh": null,
    "source": "ins-units",
    "back_attack": 2,
-   "back_defense": 1
+   "back_defense": 1,
+   "armor_oval": true
   },
   {
    "id": "INS-0605",
@@ -25626,7 +25693,8 @@
    "airborne_mode_zh": null,
    "source": "ins-units",
    "back_attack": 3,
-   "back_defense": 2
+   "back_defense": 2,
+   "armor_oval": true
   },
   {
    "id": "INS-0656",
@@ -25668,7 +25736,8 @@
    "airborne_mode_zh": null,
    "source": "ins-units",
    "back_attack": 3,
-   "back_defense": 2
+   "back_defense": 2,
+   "armor_oval": true
   },
   {
    "id": "INS-0657",
@@ -25710,7 +25779,8 @@
    "airborne_mode_zh": null,
    "source": "ins-units",
    "back_attack": 3,
-   "back_defense": 2
+   "back_defense": 2,
+   "armor_oval": true
   },
   {
    "id": "INS-0658",
@@ -25752,7 +25822,8 @@
    "airborne_mode_zh": null,
    "source": "ins-units",
    "back_attack": 2,
-   "back_defense": 1
+   "back_defense": 1,
+   "armor_oval": true
   },
   {
    "id": "INS-0659",
@@ -25836,7 +25907,8 @@
    "airborne_mode_zh": null,
    "source": "ins-units",
    "back_attack": 3,
-   "back_defense": 2
+   "back_defense": 2,
+   "armor_oval": true
   },
   {
    "id": "INS-0661",
@@ -25878,7 +25950,8 @@
    "airborne_mode_zh": null,
    "source": "ins-units",
    "back_attack": 3,
-   "back_defense": 2
+   "back_defense": 2,
+   "armor_oval": true
   },
   {
    "id": "INS-0662",
@@ -25920,7 +25993,8 @@
    "airborne_mode_zh": null,
    "source": "ins-units",
    "back_attack": 3,
-   "back_defense": 2
+   "back_defense": 2,
+   "armor_oval": true
   },
   {
    "id": "INS-0663",
@@ -25962,7 +26036,8 @@
    "airborne_mode_zh": null,
    "source": "ins-units",
    "back_attack": 2,
-   "back_defense": 1
+   "back_defense": 1,
+   "armor_oval": true
   },
   {
    "id": "INS-0664",
@@ -26047,7 +26122,8 @@
    "airborne_mode_zh": null,
    "source": "ins-units",
    "back_attack": 3,
-   "back_defense": 2
+   "back_defense": 2,
+   "armor_oval": true
   },
   {
    "id": "INS-0666",
@@ -26090,7 +26166,8 @@
    "airborne_mode_zh": null,
    "source": "ins-units",
    "back_attack": 2,
-   "back_defense": 2
+   "back_defense": 2,
+   "armor_oval": true
   },
   {
    "id": "INS-0667",
@@ -26133,7 +26210,8 @@
    "airborne_mode_zh": null,
    "source": "ins-units",
    "back_attack": 3,
-   "back_defense": 2
+   "back_defense": 2,
+   "armor_oval": true
   },
   {
    "id": "INS-0668",
@@ -26175,7 +26253,8 @@
    "airborne_mode_zh": null,
    "source": "ins-units",
    "back_attack": 2,
-   "back_defense": 1
+   "back_defense": 1,
+   "armor_oval": true
   },
   {
    "id": "INS-0669",

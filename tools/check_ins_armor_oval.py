@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-"""INS 1.16 装甲椭圆对照：源库 units.json 的 armor_oval 与运行时名单是否一致。
+"""INS 1.16 装甲椭圆对照：源库 units.json 与运行时 units.json 的旗标是否一致。
 
 用法：
     python tools/check_ins_armor_oval.py
-    python tools/check_ins_armor_oval.py --after-import   # 顺带比对运行时 units.json 的旗标
+    python tools/check_ins_armor_oval.py --after-import   # 顺带比对运行时 units.json
 
 判定口径来自 INS_Rules_v1.1 1.16：只有单位符号里画了装甲椭圆的单位不能过
-“No Tanks” 桥。源库逐枚写 ``"armor_oval": true`` 后，本脚本应报 0 差异；
-在那之前运行时仍靠 ``data/works/ins/unit_traits.json`` 的名单兜底，
-行为不变（见 v1.1 1.16 与 profile._is_armor）。
+“No Tanks” 桥。2026-12-14 源库已逐枚标好（79 枚 true，缺省 = 没有椭圆），
+运行时直接吃这个旗标；``data/works/ins/unit_traits.json`` 的 14 枚侦察名单
+退化成旧数据包的兜底，只要求它是源库旗标的子集。
 
 退出码：0 一致，1 有差异。
 """
@@ -50,25 +50,37 @@ def main() -> int:
 
     pieces = load(UNITS_SRC).get("pieces", [])
     src = sorted(str(p.get("id")) for p in pieces if as_bool(p.get("armor_oval", False)))
+    src_set = set(src)
     traits = sorted(str(u) for u in load(TRAITS).get("armor_oval", []))
 
     print(f"源库 units.json       : {len(pieces)} 枚，armor_oval=true {len(src)} 枚")
-    print(f"unit_traits.json 名单 : {len(traits)} 枚")
+    print(f"unit_traits.json 名单 : {len(traits)} 枚（旧数据兜底）")
 
-    missing = [u for u in traits if u not in src]
-    extra = [u for u in src if u not in traits]
-    if missing:
-        print(f"  源库缺旗标（名单有）: {', '.join(missing)}")
-    if extra:
-        print(f"  源库多旗标（名单无）: {', '.join(extra)}")
-    ok = not missing and not extra
+    ok = True
+    extra_traits = [u for u in traits if u not in src_set]
+    if extra_traits:
+        print(f"  名单有、源库没旗标  : {', '.join(extra_traits)}")
+        ok = False
+
+    # 只是提示：class=armor 但印面没椭圆的单位（107 Pz Bgd、Pz Crew 等）。
+    no_oval_armor = sorted(str(p.get("id")) for p in pieces
+                           if str(p.get("type", "")).lower() == "armor"
+                           and not as_bool(p.get("armor_oval", False)))
+    if no_oval_armor:
+        print(f"  class=armor 但无椭圆 : {len(no_oval_armor)} 枚（按符号放行轻桥）")
 
     if args.after_import:
         units = load(UNITS_OUT).get("units", [])
         runtime = sorted(str(u.get("id")) for u in units if as_bool(u.get("armor_oval", False)))
         print(f"运行时 units.json     : {len(units)} 枚，armor_oval=true {len(runtime)} 枚")
         if runtime != src:
-            print("  运行时旗标与源库不一致：请重跑 tools/import_ins_data.py")
+            missing = [u for u in src if u not in set(runtime)]
+            extra = [u for u in runtime if u not in src_set]
+            if missing:
+                print(f"  运行时缺旗标        : {', '.join(missing)}")
+            if extra:
+                print(f"  运行时多旗标        : {', '.join(extra)}")
+            print("  运行时旗标与源库不一致：请重跑 tools/import_ins_data.py --units-only")
             ok = False
 
     print("ARMOR OVAL OK" if ok else "ARMOR OVAL MISMATCH")

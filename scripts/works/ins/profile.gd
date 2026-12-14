@@ -490,12 +490,12 @@ func _has_dukw(unit_def: Dictionary) -> bool:
 
 
 func _is_armor(unit_def: Dictionary) -> bool:
-	if bool(unit_def.get("armor", false)):
-		return true
-	if str(unit_def.get("class", "")).to_lower() == "armor":
-		return true
-	if bool(unit_def.get("armor_oval", false)):
-		return true
+	# 1.16 以印面符号为准：源库 2026-12-14 逐枚标好 armor_oval（79 枚），
+	# 缺省 = 没有椭圆。不能按 class=armor 一刀切——107 Pz Bgd、Pz Crew 这类
+	# 是方框符号；反过来 Welsh / Grenadier / Coldstream 等半履带营画了椭圆。
+	if unit_def.has("armor_oval"):
+		return bool(unit_def.get("armor_oval"))
+	# 旧存档/旧数据包没带旗标时，用目检的 14 枚侦察名单兜底（全部含在上面 79 枚内）。
 	return _armor_oval_ids.has(str(unit_def.get("id", "")))
 
 

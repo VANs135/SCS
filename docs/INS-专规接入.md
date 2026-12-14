@@ -44,15 +44,14 @@
 - **1.12 道路行军**：需在道路格、非 DG/OOS、不叠堆（入场区仅限入场当回合例外）、距敌至少 3 格；不能进入敌邻格、不能跨预制桥、不能测试桥梁；空降当回合最多 12 格。
 - **1.13–1.16 桥/渡口/工兵**：Full Hex Bridge 堆叠 1；Enclosed hex 仅 DUKW 可过且不得停在里面，落入该格的空投单位/弹药点消灭；13 条渡口为两格中心连线，每方每回合 4 个单位、仅移动阶段、过河后本阶段不能再动；工兵需在移动阶段开始时相邻且非 DG；舟桥 4–6 成功；轻桥禁止装甲（含装甲椭圆，见下）。
 - **1.16 装甲椭圆的口径来源**：原文只写「unit symbol 里有 armor oval 的单位不能过轻桥」，也就是**印面符号**，不是数值字段。
-  2026-12-14 由印面逐枚目检：29 枚 `class=recon` 里 14 枚椭圆、15 枚方框（另两枚 `INS-0142`/`INS-0191` 是同攻同动但防御更高的方框姊妹）。
+  2026-12-14 用户按印面逐枚复核源库，共标出 **79 枚** `armor_oval: true`（其余 607 枚缺省 = 方框）：armor 31、infantry 25（半履带营：1/2 Welsh、Grenadier / Coldstream / Irish Guards、A/Nott、A/44 等）、
+  recce 19、artillery 4（自行炮）。因此 `class=armor` 不能一刀切——`INS-0107~0110`（107 Pz Bgd）、`INS-0204~0206`（Pz Crew Harder）、`INS-0303/0306`（Pz Crew Reinhold）9 枚是方框，可过轻桥。
 - **1.16 的用户侧字段契约**：源库 `单位\units.json` 的 `pieces[]` 每枚可写布尔 `"armor_oval"`（`true`/`false`，缺省视为 `false`），
-  只给那 14 枚画椭圆的单位写 `true`：
-  `INS-0141 INS-0143 INS-0190 INS-0192 INS-0489 INS-0501 INS-0506 INS-0513 INS-0551 INS-0570 INS-0604 INS-0658 INS-0663 INS-0668`。
-  导入器 `tools/import_ins_data.py` 的 `normalise_unit()` 用 `as_bool()` 带成运行时的 `armor_oval`，但**只在源库写了这个键时才产出**
+  只有画了椭圆的写 `true`。导入器 `tools/import_ins_data.py` 的 `normalise_unit()` 用 `as_bool()` 带成运行时的 `armor_oval`，但**只在源库写了这个键时才产出**
   （不然 686 枚全落一个 `false`，看不出谁没填）；改完用
   `python tools/check_ins_armor_oval.py --after-import` 对数，应报 `ARMOR OVAL OK`。
-- **1.16 的兜底顺序**：`_is_armor()` 依次看 `armor` → `class=armor` → 算子级 `armor_oval` → `data/works/ins/unit_traits.json` 的名单。
-  源库补上字段并重导后，`unit_traits.json` 退为历史兜底，不再是唯一来源。
+- **1.16 的兜底顺序**：`_is_armor()` 先看算子级 `armor_oval`（有键即以其为准，缺省 = 非装甲），1.16 判定只看这个；
+  仅当旧存档/旧数据包整份都没有该键时，退回 `data/works/ins/unit_traits.json` 的 14 枚目检名单兜底（该 14 枚是 79 枚的子集）。
 - **1.17 突袭**：固定付 2MP，忽略目标格地形花费；仍按 TEC 判定是否允许突袭。
 - **2.1 空降**：DZ/LZ、空降点/滑翔点、散落、损失、Polder 着陆当回合不能移动/道路行军、弹药空投。
 - **2.2–2.5**：XXX Corps 边界、配属装甲释放、43 师 DUKW、离图炮兵前两回合免观察。
