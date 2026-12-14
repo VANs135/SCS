@@ -126,7 +126,7 @@ var weather_rng := RandomNumberGenerator.new()
 ## 1.1 德军炮兵弹药骰（APP3）也单列一条骰流：每回合开局这一掷不能把移动/
 ## 炮击的主骰序推后。
 var ammo_rng := RandomNumberGenerator.new()
-## 上一次按剧本给弹药补点是在第几回合（避免读档/重入时重复补）。
+## 上一次按剧本给弹药补点是在第几回合（旧档兼容；新逻辑按 ammo_replenish_by_side 记）。
 var ammo_replenish_turn: int = 0
 ## 按方记录「本回合弹药已发过」：side -> turn。两侧可能同回合各自补点
 ## （INS 5.6 盟军 +1、德军 +2），单值记不住，故按方分开。
@@ -562,10 +562,15 @@ func _restore_state(snap: Dictionary) -> void:
 	ammo = (snap.get("ammo", {}) as Dictionary).duplicate()
 	ammo_replenish_turn = int(snap.get("ammo_replenish_turn", ammo_replenish_turn))
 	# 旧存档只有单一 ammo_replenish_turn：两侧都按它填，保持「本回合不补」的旧行为。
-	ammo_replenish_by_side = (snap.get("ammo_replenish_by_side", {}) as Dictionary).duplicate()
-	if ammo_replenish_by_side.is_empty() and ammo_replenish_turn > 0 and profile != null:
+	# 新存档一定带这个键（开局可能是空字典，表示这一回合还没发），不能拿空字典当旧档。
+	if snap.has("ammo_replenish_by_side"):
+		ammo_replenish_by_side = (snap["ammo_replenish_by_side"] as Dictionary).duplicate()
+	elif ammo_replenish_turn > 0 and profile != null:
+		ammo_replenish_by_side.clear()
 		for sid in profile.side_ids():
 			ammo_replenish_by_side[str(sid)] = ammo_replenish_turn
+	else:
+		ammo_replenish_by_side.clear()
 	pending_reinforcements = (snap.get("pending", []) as Array).duplicate(true)
 	due_reinforcements = (snap.get("due", []) as Array).duplicate(true)
 	air_points = (snap.get("air_points", air_points) as Dictionary).duplicate()

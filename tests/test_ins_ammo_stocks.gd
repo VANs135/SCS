@@ -193,6 +193,33 @@ func _run() -> void:
 	s1t1.profile.on_phase_begin(s1t1, "german", "reinforcement")
 	check("5.1 第 1 回合不重复加", s1t1.ammo_points("AMMO-GER") - 25, t1_grew)
 
+	# 新档快照一定带 ammo_replenish_by_side（开局可能是空字典），读回不能当成
+	# 「本回合已经发过」，否则开局存档读回后第 1 回合会少掷一次。
+	var s_rt = _load("5.1")
+	var snap0: Dictionary = s_rt._capture_state()
+	var s_rt2 = _load("5.1")
+	s_rt2._restore_state(snap0)
+	s_rt2.turn = 1
+	s_rt2.profile.on_phase_begin(s_rt2, "german", "reinforcement")
+	check("开局空档读回后第 1 回合仍掷", s_rt2.ammo_points("AMMO-GER") >= 28, true)
+
+	# 旧档只有单一 ammo_replenish_turn：按旧值给两方兜底，本回合不再补。
+	var s_old = _load("5.1")
+	var snap_old: Dictionary = s_old._capture_state()
+	snap_old.erase("ammo_replenish_by_side")
+	snap_old["ammo_replenish_turn"] = 1
+	s_old._restore_state(snap_old)
+	s_old.turn = 1
+	s_old.profile.on_phase_begin(s_old, "german", "reinforcement")
+	check("旧档迁移本回合不补", s_old.ammo_points("AMMO-GER"), 25)
+
+	# 真实入口：换到德军回合时 _begin_turn 就会进补给阶段结算。
+	var s_flow = _load("5.1")
+	s_flow.turn = 1
+	s_flow.active_side = "german"
+	s_flow._begin_turn()
+	check("德军回合入口即掷 APP3", s_flow.ammo_points("AMMO-GER") >= 28, true)
+
 	# ---- 5.1 每回合德军按 APP3 加点（3..8） ----
 	s1.turn = 2
 	s1.profile.on_phase_begin(s1, "german", "reinforcement")

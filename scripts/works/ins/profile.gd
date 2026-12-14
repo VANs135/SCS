@@ -1097,8 +1097,9 @@ func _grant_turn_ammo(state, side: String) -> void:
 		var gp = a.get("germanPerTurn", null)
 		if gp is Dictionary and t >= int(gp.get("fromTurn", 1)):
 			var gpts := _turn_points(state, gp)
+			var label := "APP3" if str(gp.get("table", "")) == "APP3" else "剧本加点"
 			if gpts > 0 and int(state.add_ammo("AMMO-GER", gpts)) > 0:
-				state.log_event("德军弹药 +%d（APP3，第 %d 回合）" % [gpts, t])
+				state.log_event("德军弹药 +%d（%s，第 %d 回合）" % [gpts, label, t])
 			done[side] = t
 			state.ammo_replenish_by_side = done
 			state.ammo_replenish_turn = t
