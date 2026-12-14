@@ -2862,7 +2862,7 @@
   "germanStart": 5,
   "germanPerTurn": {
    "table": "APP3",
-   "fromTurn": 2,
+   "fromTurn": 1,
    "divisor": 3
   }
  },

@@ -1000,7 +1000,7 @@
   "germanStart": 25,
   "germanPerTurn": {
    "table": "APP3",
-   "fromTurn": 2
+   "fromTurn": 1
   }
  },
  "bridgeMarkers": [

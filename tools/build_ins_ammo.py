@@ -44,10 +44,12 @@ def german_per_turn(g: dict):
     sched = g.get("per_turn_schedule")
     if isinstance(sched, dict):
         return OrderedDict(fixed=int(sched.get("points_per_turn", 0)),
-                           fromTurn=int(sched.get("from_turn", 2)))
+                           fromTurn=int(sched.get("from_turn", 1)))
     per = str(g.get("per_turn", ""))
     if per.startswith("APP3"):
-        out = OrderedDict(table="APP3", fromTurn=2)
+        # 1.1 的德军回合序列与 1.8b 都没有「从第 2 回合起」：剧本给的起始点数
+        # 是开局库存，第 1 回合补给阶段照样掷 APP3（5.9–5.12 也明写 at start + roll）。
+        out = OrderedDict(table="APP3", fromTurn=1)
         if "3" in per.split("APP3")[-1]:
             out["divisor"] = 3
         return out

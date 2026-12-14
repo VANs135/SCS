@@ -4,7 +4,8 @@ extends SceneTree
 ##  - 德军全军一池；盟军每个空降编成各一池（1 空降师 / 82 / 101 / 波兰旅）；
 ##    XXX 军补给线内无限；
 ##  - 起始库存按剧本 5.x 原文（scenario json 的 ammo 字段），不是常量；
-##  - 每回合补点：德军掷 APP3（5.9–5.12 再 ÷3 向下取整），5.5/5.6 是按回合数的固定加点；
+##  - 每回合补点：德军在**自己的补给阶段**掷 APP3（第 1 回合就掷；5.9–5.12 再 ÷3
+##    向下取整），5.5/5.6 是按回合数的固定加点；
 ##  - 「弹药随黄色炮兵落地」：空降落地就把它所属编成的那份加进池，摔毁也照给；
 ##  - 剧本明写「不用弹药空投」时（5.5/5.6）空投补给口子关掉。
 ## 运行：godot --headless --path . --script tests/test_ins_ammo_stocks.gd
@@ -134,11 +135,10 @@ func _run() -> void:
 	check("5.5 德军 0", s5.ammo_points("AMMO-GER"), 0)
 	check("5.5 不接受弹药空投", s5.profile.airdrop_ammo_allowed(), false)
 	s5.turn = 8
-	s5.ammo_replenish_turn = 7
-	s5.profile.on_turn_begin(s5)
+	s5.profile.on_phase_begin(s5, "german", "reinforcement")
 	check("5.5 第 8 回合不加", s5.ammo_points("AMMO-GER"), 0)
 	s5.turn = 9
-	s5.profile.on_turn_begin(s5)
+	s5.profile.on_phase_begin(s5, "german", "reinforcement")
 	check("5.5 第 9 回合 +2", s5.ammo_points("AMMO-GER"), 2)
 
 	# ---- 5.6：盟军一个池，1 起、每回合 +1 ----
@@ -150,8 +150,7 @@ func _run() -> void:
 	check("5.6 波兰旅也不并进单池",
 		s6.profile.ammo_pool_for_division("1st Polish Airborne Brigade"), "")
 	s6.turn = 2
-	s6.ammo_replenish_turn = 1
-	s6.profile.on_turn_begin(s6)
+	s6.profile.on_phase_begin(s6, "allied", "reinforcement")
 	check("5.6 第 2 回合 +1", s6.ammo_points("AMMO-ALLIED"), 2)
 
 	# ---- 5.7/5.8：空降与德军都无限 ----
@@ -163,14 +162,13 @@ func _run() -> void:
 	var s9 = _load("5.9")
 	check("5.9 德军 2", s9.ammo_points("AMMO-GER"), 2)
 	s9.turn = 2
-	s9.ammo_replenish_turn = 1
-	s9.profile.on_turn_begin(s9)
+	s9.profile.on_phase_begin(s9, "german", "reinforcement")
 	var grew := s9.ammo_points("AMMO-GER") - 2
 	check("5.9 APP3 三分之一下取整（1..2 点）", grew >= 1 and grew <= 2, true)
 
 	# 幂等：同一回合再调一次不再加点
 	var after := s9.ammo_points("AMMO-GER")
-	s9.profile.on_turn_begin(s9)
+	s9.profile.on_phase_begin(s9, "german", "reinforcement")
 	check("同一回合不重复加", s9.ammo_points("AMMO-GER"), after)
 
 	# ---- APP3 表 ----
@@ -183,10 +181,21 @@ func _run() -> void:
 	check("APP3 2d6=11 → 7", p.app3_points(11), 7)
 	check("APP3 2d6=12 → 8", p.app3_points(12), 8)
 
+	# ---- 5.1 第 1 回合就掷 APP3（1.1 德军序列 + 1.8b，无「从第 2 回合起」） ----
+	var s1t1 = _load("5.1")
+	s1t1.turn = 1
+	s1t1.profile.on_phase_begin(s1t1, "allied", "reinforcement")
+	check("5.1 盟军补给阶段不掷德军弹药", s1t1.ammo_points("AMMO-GER"), 25)
+	s1t1.profile.on_phase_begin(s1t1, "german", "reinforcement")
+	var t1_grew := s1t1.ammo_points("AMMO-GER") - 25
+	check("5.1 第 1 回合德军 +3..8", t1_grew >= 3 and t1_grew <= 8, true)
+	# 同一回合重进补给阶段不重复掷
+	s1t1.profile.on_phase_begin(s1t1, "german", "reinforcement")
+	check("5.1 第 1 回合不重复加", s1t1.ammo_points("AMMO-GER") - 25, t1_grew)
+
 	# ---- 5.1 每回合德军按 APP3 加点（3..8） ----
 	s1.turn = 2
-	s1.ammo_replenish_turn = 1
-	s1.profile.on_turn_begin(s1)
+	s1.profile.on_phase_begin(s1, "german", "reinforcement")
 	var g_grew := s1.ammo_points("AMMO-GER") - 25
 	check("5.1 德军每回合 +3..8", g_grew >= 3 and g_grew <= 8, true)
 

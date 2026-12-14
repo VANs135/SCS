@@ -37,7 +37,7 @@
 - **1.6c 工兵**：德军 Pioneer 视为 Engineer。
 - **1.7 DG**：攻/防/移动/炮击减半，无 Exploit、无 ZOC、不能道路行军、不能执行工兵职能。
 - **1.8a 补给**：德军西/北/东 Entry Area；盟军空降师 DZ/LZ；XXX Corps 5 格道路追溯、不能用轻桥/渡口/预制桥；空降师在联通后可改用 XXX Corps 补给。
-- **1.8b 炮兵弹药**：德军一个池、盟军三个空降师池；黄色炮兵每炮消耗 1 点；能走 XXX Corps 补给的炮兵无限弹药。剧本「4 点随黄色炮兵落地」按 5.1/5.3 原文「The ammo arrives safely, even if the artillery unit itself is destroyed on landing」——炮在落点被消灭（散落出图、落 Enclosed 格被消灭）也照给 4 点。
+- **1.8b 炮兵弹药**：德军一个池、盟军三个空降师池；黄色炮兵每炮消耗 1 点；能走 XXX Corps 补给的炮兵无限弹药。剧本「4 点随黄色炮兵落地」按 5.1/5.3 原文「The ammo arrives safely, even if the artillery unit itself is destroyed on landing」——炮在落点被消灭（散落出图、落 Enclosed 格被消灭）也照给 4 点。补点时点是**该方补给阶段**：1.1 的德军回合序列写「Reinforcements — Roll for German Artillery Ammo」，1.8b 写「Add these Ammo Points … during the player's Reinforcement Phase」，两处都没有「从第 2 回合起」，所以剧本给的 25/30/2… 只是开局库存，**第 1 回合照样掷**；5.9–5.12 的「X at start. Roll two dice as per 1.8b」也是这个意思。5.5/5.6 由剧本固定加点取代 APP3，5.7/5.8 无限。
 - **1.9 间接射击**：炮兵无 ZOC、不能参加地面攻击；射程按格数；无 LOS。
 - **1.10 炮击**：每炮每回合一次；同一目标必须先声明全部炮击单位再结算；DG 后逐次 Kill Roll；黄标 4–6、75/88 5–6 且射击方选目标、其他 6。
 - **1.11 空袭**：盟军 2d6 上限 10、德军 1d6 上限 5；盟军只能瓦耳河以南、德军只能以北；空袭视为 Barrage Rating 4/2，不需观察员、不耗弹药。5.5–5.12 的 `airStrikeRule` 会改骰数（一/两骰）、除数（2/3）或只允许单方掷骰。

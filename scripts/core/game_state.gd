@@ -128,6 +128,9 @@ var weather_rng := RandomNumberGenerator.new()
 var ammo_rng := RandomNumberGenerator.new()
 ## 上一次按剧本给弹药补点是在第几回合（避免读档/重入时重复补）。
 var ammo_replenish_turn: int = 0
+## 按方记录「本回合弹药已发过」：side -> turn。两侧可能同回合各自补点
+## （INS 5.6 盟军 +1、德军 +2），单值记不住，故按方分开。
+var ammo_replenish_by_side: Dictionary = {}
 ## 上一条命令：最后一次先手骰的点数（日志/测试用）。
 var last_initiative: Dictionary = {}
 var seed_value: int = 0             # the seed this game actually uses (0 before load)
@@ -507,6 +510,7 @@ func _capture_state() -> Dictionary:
 		"offmap": offmap.snapshot() if offmap != null else {},
 		"ammo": ammo.duplicate(),
 		"ammo_replenish_turn": ammo_replenish_turn,
+		"ammo_replenish_by_side": ammo_replenish_by_side.duplicate(),
 		"overrun_targets": overrun_targets.duplicate(),
 		"overrun_stacks": overrun_stacks.duplicate(),
 		"defended_hexes": defended_hexes.duplicate(),
@@ -557,6 +561,11 @@ func _restore_state(snap: Dictionary) -> void:
 	defended_hexes = (snap.get("defended_hexes", {}) as Dictionary).duplicate()
 	ammo = (snap.get("ammo", {}) as Dictionary).duplicate()
 	ammo_replenish_turn = int(snap.get("ammo_replenish_turn", ammo_replenish_turn))
+	# 旧存档只有单一 ammo_replenish_turn：两侧都按它填，保持「本回合不补」的旧行为。
+	ammo_replenish_by_side = (snap.get("ammo_replenish_by_side", {}) as Dictionary).duplicate()
+	if ammo_replenish_by_side.is_empty() and ammo_replenish_turn > 0 and profile != null:
+		for sid in profile.side_ids():
+			ammo_replenish_by_side[str(sid)] = ammo_replenish_turn
 	pending_reinforcements = (snap.get("pending", []) as Array).duplicate(true)
 	due_reinforcements = (snap.get("due", []) as Array).duplicate(true)
 	air_points = (snap.get("air_points", air_points) as Dictionary).duplicate()
@@ -708,8 +717,9 @@ func _reset_to_scenario() -> void:
 	weather = str(scenario.get("weather", profile.default_weather()))
 	game_over = false
 	ammo = profile.initial_ammo(scenario) if profile != null else {}
-	# 剧本给的就是开局那一回合的库存，所以第一回合不再掷 APP3 补点。
+	# 剧本给的起始点数是开局库存，不替代第 1 回合补给阶段那一次掷（1.1/1.8b）。
 	ammo_replenish_turn = turn
+	ammo_replenish_by_side.clear()
 	control.clear()
 	entered.clear()
 	for side in sides:

@@ -1082,26 +1082,37 @@ func on_unit_eliminated(_state, _uid: String) -> void:
 	_vp_key = ""
 
 
-func on_turn_begin(state) -> void:
+## 1.8b：补点加到盘面池的时点是「该方补给阶段」。剧本给的 25/30/2… 是开局库存，
+## 不替代第 1 回合这一次掷——1.1 的德军回合序列与 1.8b 都没有「从第 2 回合起」，
+## 5.9–5.12 还明写「X at start. Roll two dice as per 1.8b」。
+func _grant_turn_ammo(state, side: String) -> void:
 	var a = scenario.get("ammo", {}) if scenario is Dictionary else {}
 	if not (a is Dictionary) or a.is_empty():
 		return
 	var t := int(state.turn)
-	if t <= int(state.ammo_replenish_turn):
+	var done: Dictionary = state.ammo_replenish_by_side
+	if int(done.get(side, -1)) >= t:
 		return
-	state.ammo_replenish_turn = t
-	var gp = a.get("germanPerTurn", null)
-	if gp is Dictionary and t >= int(gp.get("fromTurn", 2)):
-		var gpts := _turn_points(state, gp)
-		if gpts > 0 and int(state.add_ammo("AMMO-GER", gpts)) > 0:
-			state.log_event("德军弹药 +%d（APP3，第 %d 回合）" % [gpts, t])
-	var ap = a.get("alliedPerTurn", null)
-	if ap is Dictionary and t >= int(ap.get("fromTurn", 2)):
-		var apts := _turn_points(state, ap)
-		var apool := "AMMO-ALLIED" if str(a.get("alliedModel", "")) == "single_allied_pool" \
-			else "AMMO-1ABN"
-		if apts > 0 and int(state.add_ammo(apool, apts)) > 0:
-			state.log_event("盟军弹药 +%d（%s）" % [apts, apool])
+	if side == "german":
+		var gp = a.get("germanPerTurn", null)
+		if gp is Dictionary and t >= int(gp.get("fromTurn", 1)):
+			var gpts := _turn_points(state, gp)
+			if gpts > 0 and int(state.add_ammo("AMMO-GER", gpts)) > 0:
+				state.log_event("德军弹药 +%d（APP3，第 %d 回合）" % [gpts, t])
+			done[side] = t
+			state.ammo_replenish_by_side = done
+			state.ammo_replenish_turn = t
+	elif side == "allied":
+		var ap = a.get("alliedPerTurn", null)
+		if ap is Dictionary and t >= int(ap.get("fromTurn", 1)):
+			var apts := _turn_points(state, ap)
+			var apool := "AMMO-ALLIED" if str(a.get("alliedModel", "")) == "single_allied_pool" \
+				else "AMMO-1ABN"
+			if apts > 0 and int(state.add_ammo(apool, apts)) > 0:
+				state.log_event("盟军弹药 +%d（%s）" % [apts, apool])
+			done[side] = t
+			state.ammo_replenish_by_side = done
+			state.ammo_replenish_turn = t
 
 
 func _turn_points(state, spec: Dictionary) -> int:
@@ -1245,6 +1256,9 @@ var _linked_divisions: Dictionary = {}
 ## 时点是「任一有补给的 XXX 军单位开始移动阶段时，与该师任一单位相距 ≤3 格」，
 ## 成立一次即长期有效（原文 Once … must then begin to follow）。
 func on_phase_begin(state, side: String, phase_id: String) -> void:
+	# 1.8b：德军/盟军的每回合补点都在各自补给阶段结算（含第 1 回合）。
+	if phase_id == "reinforcement":
+		_grant_turn_ammo(state, side)
 	if side != "allied" or phase_id != "movement":
 		return
 	var xxx := _xxx_corps_map(state)
