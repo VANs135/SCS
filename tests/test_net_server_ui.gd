@@ -60,6 +60,14 @@ func _run() -> void:
 		if a.lobby_server_welcomed:
 			break
 	check("房主完成 hello", a.lobby_server_welcomed, true)
+	check("连接后服务器档案已保存", a.lobby_servers.size() >= 1, true)
+	if a.lobby_servers.size() >= 1:
+		var saved: Dictionary = a.lobby_servers[0]
+		check("最近档案就是当前大厅", "%s:%d" % [str(saved.get("host", "")),
+			int(saved.get("port", 0))], "127.0.0.1:%d" % port)
+		a.lobby_server_host = "0.0.0.0"
+		a._lobby_use_server(0)
+		check("选档案恢复地址", a.lobby_server_host, "127.0.0.1")
 
 	# 建房：UI 选作品/剧本/阵营/公开房，点创建。
 	a.lobby_create_work = "rostov-41"

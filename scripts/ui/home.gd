@@ -69,6 +69,7 @@ var lobby_server_cert := ""
 var lobby_server_cn := "SCS Lobby"
 var lobby_server_status := ""
 var lobby_rtt_ms := -1
+var lobby_servers: Array = []
 var lobby_server_welcomed := false
 var lobby_rooms: Array = []
 var lobby_room_data: Dictionary = {}
@@ -109,6 +110,7 @@ func _ready() -> void:
 	_works = WorkCatalog.entries()
 	net_lan_host = _default_lan_host()
 	_lobby_load_matches()
+	_lobby_load_servers()
 
 	_bg = TextureRect.new()
 	_request_cover(_bg, MENU_BG_MAP)
@@ -1200,6 +1202,19 @@ func _render_net_server() -> void:
 
 	var left := _panel(page_root, Vector2(56, 78), Vector2(420, 300), _style(C_CARD, C_LINE, 7))
 	_add(left, _label("大厅服务器", 8.5, C_MUTED), Vector2(14, 10), Vector2(160, 16))
+	var profile_btn := OptionButton.new()
+	profile_btn.add_item("已存服务器档案")
+	for p in lobby_servers:
+		var pd: Dictionary = p
+		profile_btn.add_item("%s:%d" % [str(pd.get("host", "")), int(pd.get("port", 7799))])
+	profile_btn.selected = 0
+	profile_btn.custom_minimum_size = Vector2(226, 24)
+	profile_btn.add_theme_font_size_override("font_size", 8)
+	profile_btn.item_selected.connect(func(idx: int):
+		if idx > 0:
+			_lobby_use_server(idx - 1)
+			_render())
+	_add(left, profile_btn, Vector2(180, 6), Vector2(226, 24))
 	_add(left, _label("地址", 8, C_TEXT), Vector2(14, 32), Vector2(40, 14))
 	var host_edit := _line_edit(left, Vector2(14, 48), Vector2(236, 26),
 		lobby_server_host, "127.0.0.1 或大厅域名")
@@ -1645,6 +1660,64 @@ func _lobby_wait_text() -> String:
 	return text
 
 
+func _lobby_load_servers() -> void:
+	var path := "user://scs_lobby_servers.json"
+	lobby_servers = []
+	if not FileAccess.file_exists(path):
+		return
+	var parsed = JSON.parse_string(FileAccess.get_file_as_string(path))
+	if not parsed is Array:
+		return
+	for raw in parsed:
+		if not raw is Dictionary:
+			continue
+		var p: Dictionary = raw
+		var host := str(p.get("host", "")).strip_edges()
+		var port := int(p.get("port", 0))
+		var cert := str(p.get("cert", "")).strip_edges()
+		if host == "" or port <= 0 or cert == "":
+			continue
+		lobby_servers.append({"host": host, "port": port, "cert": cert,
+			"cn": str(p.get("cn", "SCS Lobby"))})
+		if lobby_servers.size() >= 8:
+			break
+
+
+func _lobby_save_server(host: String, port: int, cert_pem: String,
+		common_name: String) -> void:
+	var cert := cert_pem.strip_edges()
+	if host.strip_edges() == "" or port <= 0 or cert == "":
+		return
+	var entry := {"host": host.strip_edges(), "port": port, "cert": cert,
+		"cn": common_name}
+	var rest: Array = []
+	for raw in lobby_servers:
+		var p: Dictionary = raw
+		if str(p.get("host", "")) == entry["host"] and int(p.get("port", 0)) == port:
+			continue
+		rest.append(p)
+	rest.push_front(entry)
+	lobby_servers = rest.slice(0, 8)
+	var path := "user://scs_lobby_servers.json"
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	if f == null:
+		return
+	f.store_string(JSON.stringify(lobby_servers, "  "))
+	f.close()
+
+
+func _lobby_use_server(index: int) -> void:
+	if index < 0 or index >= lobby_servers.size():
+		return
+	var p: Dictionary = lobby_servers[index]
+	lobby_server_host = str(p.get("host", ""))
+	lobby_server_port = str(int(p.get("port", 7799)))
+	lobby_server_cert = str(p.get("cert", ""))
+	lobby_server_cn = str(p.get("cn", "SCS Lobby"))
+	lobby_server_status = "已载入服务器 %s:%s；点“连接大厅”重连" % [
+		lobby_server_host, lobby_server_port]
+
+
 func _lobby_load_local_info() -> void:
 	var path := "user://lobby_info.json"
 	if not FileAccess.file_exists(path):
@@ -1720,6 +1793,8 @@ func _lobby_poll() -> void:
 		return
 	if not lobby_server_welcomed:
 		lobby_server_welcomed = true
+		_lobby_save_server(lobby_server_host, int(lobby_server_port),
+			lobby_server_cert, lobby_server_cn)
 		_lobby_track(lobby_client.hello(""), "hello")
 	if net_guest != null and net_guest.status == "ready":
 		# 欢迎消息里的续局凭证只在入席后产生，必须落到“最近对局”记录；
