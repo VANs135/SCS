@@ -76,6 +76,8 @@ func _run() -> void:
 		a.find_child("LobbyCreateWorkOpt", true, false) == null, true)
 	check("建房页不再放剧本下拉",
 		a.find_child("LobbyCreateScenarioOpt", true, false) == null, true)
+	check("建房页提示进入等待室再配置",
+		a.find_child("LobbyCreateInfo", true, false) != null, true)
 
 	# 建房：先用默认作品/剧本/阵营落桌，进入等待室后再由房主改。
 	a.lobby_create_work = "rostov-41"
@@ -128,6 +130,12 @@ func _run() -> void:
 	check("客机凭房号入席", b.page, "net_wait")
 	check("客席 b", b.lobby_match_seat, "b")
 	check("客机阵营德军", str((b.lobby_room_data.get("seats", {}) as Dictionary).get("b", {}).get("side", "")), "axis")
+	check("房主有复制邀请入口",
+		a.find_child("WaitCopyInvite", true, false) != null, true)
+	check("客机有复制房号入口",
+		b.find_child("WaitCopyCode", true, false) != null, true)
+	check("客机不显示复制邀请入口",
+		b.find_child("WaitCopyInvite", true, false) == null, true)
 
 	# 房主在等待室换作品：先刷新到客机入席后的 rev，再连剧本和摘要一起换。
 	if a.lobby_client != null:

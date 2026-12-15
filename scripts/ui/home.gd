@@ -1547,22 +1547,29 @@ func _render_net_server() -> void:
 	else:
 		for raw in lobby_rooms.slice(0, 4):
 			var rd: Dictionary = raw
-			var row := _panel(right, Vector2(10, y), Vector2(330, 38),
+			var row := _panel(right, Vector2(10, y), Vector2(330, 40),
 				_style(C_INSET, C_LINE, 5))
 			var title := str(rd.get("name", "房间"))
-			_add(row, _label(title, 9, C_TEXT), Vector2(10, 2), Vector2(190, 16))
-			var meta := "%s · %s/%s · %s" % [str(rd.get("code", "")),
-				_work_side_name(str(rd.get("workId", "")), str(rd.get("hostSide", ""))),
-				_work_side_name(str(rd.get("workId", "")), str(rd.get("guestSide", ""))),
-				"等待入席" if str(rd.get("state", "")) == "waiting" else "进行中"]
-			_add(row, _label(meta, 7.8, C_MUTED), Vector2(10, 20), Vector2(230, 12))
-			var join := _panel(row, Vector2(250, 7), Vector2(66, 24),
-				_style(C_GREEN, C_GREEN_LINE, 5))
-			var jl := _label("加入", 8.5, Color(0.92, 0.95, 0.89))
+			var room_work := str(rd.get("workId", ""))
+			var room_scen := str(rd.get("scenarioId", ""))
+			var waiting := str(rd.get("state", "")) == "waiting"
+			_add(row, _label(title, 9, C_TEXT), Vector2(10, 3), Vector2(190, 16))
+			var meta := "%s · %s · %s/%s" % [
+				_work_label(room_work),
+				_scenario_label(room_work, room_scen),
+				_work_side_name(room_work, str(rd.get("hostSide", ""))),
+				_work_side_name(room_work, str(rd.get("guestSide", "")))]
+			_add(row, _label(meta, 7.4, C_MUTED), Vector2(10, 21), Vector2(236, 14))
+			var join := _panel(row, Vector2(252, 8), Vector2(68, 24),
+				_style(C_GREEN if waiting else C_INSET,
+					C_GREEN_LINE if waiting else C_LINE, 5))
+			var jl := _label("加入" if waiting else "已开局", 8.2,
+				Color(0.92, 0.95, 0.89) if waiting else C_MUTED)
 			jl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			_add(join, jl, Vector2.ZERO, join.size)
-			var code := str(rd.get("code", ""))
-			_hit(join, func(): _lobby_join_code(code))
+			if waiting:
+				var code := str(rd.get("code", ""))
+				_hit(join, func(): _lobby_join_code(code))
 			y += 42.0
 
 	_add(right, _label("房号加入", 8.5, C_TEXT), Vector2(14, 206), Vector2(80, 14))
@@ -1595,12 +1602,12 @@ func _render_net_server() -> void:
 
 func _render_net_create() -> void:
 	_header("创建房间", "net_server", "服务器大厅")
-	_hint("先建房；进入等待室后由房主选择作品、剧本与阵营", Vector2(56, 52), 620.0)
+	_hint("先建房；作品、剧本和阵营进入等待室后再由房主选择。", Vector2(56, 52), 620.0)
 	_init_lobby_create_pick()
-	var panel := _panel(page_root, Vector2(56, 78), Vector2(784, 230),
+	var panel := _panel(page_root, Vector2(56, 78), Vector2(784, 260),
 		_style(C_CARD, C_LINE, 7))
 	_add(panel, _label("房名", 8.5, C_TEXT), Vector2(18, 18), Vector2(80, 14))
-	var name_edit := _line_edit(panel, Vector2(18, 36), Vector2(420, 30),
+	var name_edit := _line_edit(panel, Vector2(18, 36), Vector2(560, 30),
 		lobby_create_name, "例如：周末好友局（留空自动命名）")
 	name_edit.text_changed.connect(func(t: String): lobby_create_name = t)
 	var pub_check := CheckBox.new()
@@ -1608,26 +1615,49 @@ func _render_net_create() -> void:
 	pub_check.button_pressed = lobby_create_public
 	pub_check.add_theme_font_size_override("font_size", 9)
 	pub_check.add_theme_color_override("font_color", C_TEXT)
-	_add(panel, pub_check, Vector2(18, 82), Vector2(460, 28))
+	_add(panel, pub_check, Vector2(18, 82), Vector2(520, 28))
 	pub_check.toggled.connect(func(on: bool): lobby_create_public = on)
 
-	_add(panel, _label("建桌默认", 8.5, C_MUTED), Vector2(18, 126), Vector2(80, 14))
-	_add(panel, _label("%s · %s · 房主 %s" % [
-		_work_label(lobby_create_work),
-		_scenario_label(lobby_create_work, lobby_create_scenario),
-		_work_side_name(lobby_create_work, lobby_create_side)], 9.5, C_TEXT),
-		Vector2(18, 144), Vector2(560, 18))
-	_add(panel, _label("进入等待室后可改作品、剧本和阵营；改动会让双方重新准备。", 8, C_DIM),
-		Vector2(18, 166), Vector2(560, 16))
-	if lobby_create_work == "" or lobby_create_scenario == "":
-		_add(panel, _label("没有可玩的作品/剧本，无法建房。", 8.5, C_RED_LINE),
-			Vector2(18, 190), Vector2(500, 16))
-	var create := _panel(panel, Vector2(590, 168), Vector2(176, 38),
-		_style(C_GREEN, C_GREEN_LINE, 5))
-	var cl := _label("创建并进入等待室", 9.5, Color(0.92, 0.95, 0.89))
+	# 建房页只收房名和公开范围；作品/剧本/阵营统一在等待室配置，避免
+	# 这里先让玩家选一遍、进房后又选一遍。
+	var info := _panel(panel, Vector2(18, 126), Vector2(748, 74),
+		_style(C_INSET, C_LINE, 5))
+	info.name = "LobbyCreateInfo"
+	_add(info, _label("进入等待室后再配置对局", 10, C_AMBER), Vector2(14, 8), Vector2(300, 18))
+	_add(info, _label("房主可选作品、剧本、阵营；客机入席后自动同步。", 8.5, C_MUTED),
+		Vector2(14, 28), Vector2(500, 16))
+	var open_summary := _lobby_open_summary()
+	if open_summary != "":
+		_add(info, _label(open_summary, 7.8, C_DIM), Vector2(14, 48), Vector2(700, 16))
+	var can_create := lobby_create_work != "" and lobby_create_scenario != ""
+	if not can_create:
+		_add(panel, _label("当前没有可联机的作品/剧本，暂时不能建房。", 8.5, C_RED_LINE),
+			Vector2(18, 208), Vector2(500, 16))
+	var create := _panel(panel, Vector2(590, 208), Vector2(176, 38),
+		_style(C_GREEN if can_create else C_INSET,
+			C_GREEN_LINE if can_create else C_LINE, 5))
+	var cl := _label("创建并进入等待室", 9.5,
+		Color(0.92, 0.95, 0.89) if can_create else C_MUTED)
 	cl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_add(create, cl, Vector2.ZERO, create.size)
-	_hit(create, func(): _lobby_create_room())
+	if can_create:
+		_hit(create, func(): _lobby_create_room())
+
+
+## 建房页只给一行“当前哪些作品可联机”，具体剧本留给等待室。
+func _lobby_open_summary() -> String:
+	var names: Array = []
+	for raw in _works:
+		var wd: Dictionary = raw
+		if not bool(wd.get("playable", false)):
+			continue
+		if not NetCaps.work_has_open_scenario(str(wd.get("id", "")),
+				wd.get("scenarios", []) as Array):
+			continue
+		names.append(_work_label(str(wd.get("id", ""))))
+	if names.is_empty():
+		return ""
+	return "当前可联机：" + " · ".join(names)
 
 
 func _init_lobby_create_pick() -> void:
@@ -1855,15 +1885,16 @@ func _render_net_wait() -> void:
 	else:
 		_add(head, _label("作品 · " + _work_label(room_work), 8.5, C_TEXT),
 			Vector2(260, 36), Vector2(170, 20))
-		_add(head, _label("剧本 · " + str(room_scen), 8.5, C_TEXT),
+		_add(head, _label("剧本 · " + _scenario_label(room_work, room_scen), 8.5, C_TEXT),
 			Vector2(438, 36), Vector2(170, 20))
-		_add(head, _label("阵营 · " + _work_side_name(room_work,
+		_add(head, _label("你的阵营 · " + _work_side_name(room_work,
 			str(my_seat.get("side", ""))), 8.5, C_TEXT),
 			Vector2(616, 36), Vector2(148, 20))
 
-	_add(head, _label("我的席位 " + str(lobby_match_seat) + " · " +
+	var seat_name := "房主 A" if lobby_match_seat == "a" else "客席 B"
+	_add(head, _label("你的席位 · " + seat_name + " · " +
 		_work_side_name(room_work, str(my_seat.get("side", ""))),
-		9, C_TEXT), Vector2(260, 64), Vector2(360, 16))
+		9, C_TEXT), Vector2(260, 64), Vector2(500, 16))
 	var proposal: Dictionary = rd.get("swapProposal", {})
 	if not proposal.is_empty():
 		var ph := _work_side_name(room_work, str(proposal.get("hostSide", "")))
@@ -1904,12 +1935,17 @@ func _render_net_wait() -> void:
 		var s: Dictionary = (rd.get("seats", {}) as Dictionary).get(seat_id, {})
 		var row := _panel(seats, Vector2(14, 10 + i * 50), Vector2(470, 44),
 			_style(C_INSET, C_LINE, 5))
-		var label := "房主 A" if seat_id == "a" else "对手 B"
+		var label := "房主 A" if seat_id == "a" else ("你 · 客席 B" if lobby_match_seat == "b" else "对手 B")
 		_add(row, _label(label + " · " + (str(s.get("player", "空席")) if not s.is_empty() else "空席"),
 			9, C_TEXT), Vector2(10, 4), Vector2(220, 16))
-		_add(row, _label(_work_side_name(str(rd.get("workId", "")), str(s.get("side", ""))) + " · " +
-			("在线" if bool(s.get("online", false)) else "离线"), 8, C_MUTED),
-			Vector2(10, 22), Vector2(160, 14))
+		var side_txt := _work_side_name(str(rd.get("workId", "")), str(s.get("side", "")))
+		if side_txt == "":
+			side_txt = "空席"
+		var online_txt := "在线" if bool(s.get("online", false)) else "离线"
+		if s.is_empty():
+			online_txt = "等待加入"
+		_add(row, _label(side_txt + " · " + online_txt, 8, C_MUTED),
+			Vector2(10, 22), Vector2(220, 14))
 		var state := "已准备" if bool(s.get("ready", false)) else "未准备"
 		var st := _label(state, 9, C_GREEN_LINE if bool(s.get("ready", false)) else C_MUTED)
 		st.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -1940,7 +1976,8 @@ func _render_net_wait() -> void:
 			Color(0.92, 0.95, 0.89) if can_start else C_MUTED)
 		sl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		_add(start, sl, Vector2.ZERO, start.size)
-		_hit(start, func(): _lobby_start_match())
+		if can_start:
+			_hit(start, func(): _lobby_start_match())
 	else:
 		_add(actions, _label("等待房主开局…", 9, C_MUTED), Vector2(14, 54), Vector2(240, 20))
 
@@ -1953,29 +1990,32 @@ func _render_net_wait() -> void:
 
 	var invite_panel := _panel(page_root, Vector2(56, 330), Vector2(784, 40),
 		_style(C_INSET, C_LINE, 5))
-	var invite_text := "本机大厅内测：房号 %s" % str(rd.get("code", ""))
+	var invite_text := "房号 %s · 等待房主开局" % str(rd.get("code", ""))
 	if lobby_match_seat == "a":
 		var shown_invite := lobby_host_invite
 		if shown_invite == "":
 			shown_invite = "仅邀请房生成中…"
 		invite_text = "私房邀请（复制给对手）：%s" % shown_invite
-	_add(invite_panel, _label(invite_text, 8, C_MUTED), Vector2(12, 10), Vector2(650, 18))
+	_add(invite_panel, _label(invite_text, 8, C_MUTED), Vector2(12, 10), Vector2(570, 18))
 	var copy_btn := _panel(invite_panel, Vector2(600, 6), Vector2(80, 26),
 		_style(C_CARD2, C_LINE, 5))
+	copy_btn.name = "WaitCopyCode"
 	var copy_label := _label("复制房号", 8.5, C_TEXT)
 	copy_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_add(copy_btn, copy_label, Vector2.ZERO, copy_btn.size)
 	_hit(copy_btn, func():
 		DisplayServer.clipboard_set(str(rd.get("code", "")))
 		lobby_server_status = "房号已复制")
-	var invite_btn := _panel(invite_panel, Vector2(686, 6), Vector2(84, 26),
-		_style(C_CARD2, C_LINE, 5))
-	var il := _label("复制邀请", 8.5, C_TEXT)
-	il.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_add(invite_btn, il, Vector2.ZERO, invite_btn.size)
-	_hit(invite_btn, func():
-		DisplayServer.clipboard_set(lobby_host_invite)
-		lobby_server_status = "私房邀请已复制")
+	if lobby_match_seat == "a":
+		var invite_btn := _panel(invite_panel, Vector2(686, 6), Vector2(84, 26),
+			_style(C_CARD2, C_LINE, 5))
+		invite_btn.name = "WaitCopyInvite"
+		var il := _label("复制邀请", 8.5, C_TEXT)
+		il.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_add(invite_btn, il, Vector2.ZERO, invite_btn.size)
+		_hit(invite_btn, func():
+			DisplayServer.clipboard_set(lobby_host_invite)
+			lobby_server_status = "私房邀请已复制")
 	net_status_label = _label(_lobby_wait_text(), 8.5, C_AMBER)
 	net_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_add(page_root, net_status_label, Vector2(56, 376), Vector2(784, 18))
@@ -2516,7 +2556,7 @@ func _lobby_create_room() -> void:
 		return
 	_init_lobby_create_pick()
 	if lobby_create_work == "" or lobby_create_scenario == "":
-		lobby_server_status = "先选择作品与剧本"
+		lobby_server_status = "当前没有可联机的作品/剧本"
 		_render()
 		return
 	var side_ids: Array = _work_by_id(lobby_create_work).get("sides", [])
