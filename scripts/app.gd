@@ -9377,16 +9377,16 @@ func _net_after_refresh() -> void:
 		return
 	if choice_card != null:
 		choice_card.visible = false
-	# FJ 的空运/防空窗是联机操作面，不能被联机待选收尾一刀切隐藏；
+	# FJ 的规划窗与 INS 的历史空投窗都是联机操作面，不能被联机待选收尾一刀切隐藏；
 	# 先跳过，最后按当前席位和 pending 重新开合。
-	var keep_fj_air := _net_fj()
+	var keep_air := _net_fj() or _net_air_mode() == NetCaps.AIR_INS_HISTORICAL
 	for w in [bridge_window, reinf_window, dz_window, air_window, air_aa_window,
 			air_pick_window, air_split_window, repl_window]:
-		if keep_fj_air and (w == air_window or w == air_aa_window):
+		if keep_air and (w == air_window or w == air_aa_window):
 			continue
 		if w != null and is_instance_valid(w):
 			w.visible = false
-	if keep_fj_air:
+	if keep_air:
 		_refresh_air_window()
 	if setup_auto_button != null:
 		setup_auto_button.visible = false
