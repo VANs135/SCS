@@ -270,5 +270,5 @@ AFB 5.0 的 13 组锚点初设只需双方确认；18 次待选全部是超堆�
 
 - **大厅拉起裁判**：`server/lobby_main.gd` 在 `match_config.json` 里写 `lobbyPid = OS.get_process_id()`；大厅重启后 `_restart_match()` 会把旧配置里的 `lobbyPid` 换成当前大厅 pid，避免新裁判一启动就误判“大厅已退出”。
 - **裁判自检**：`server/match_main.gd` 每秒检查一次 `OS.is_process_running(lobby_pid)`；发现大厅不在了就跳出主循环，走正常收尾，`host.stop()` 释放端口、`store.release_lock()` 删除存档锁、`LeaseScript.clear()` 清掉租约，然后 `quit(0)`。直连裁判不写 `lobbyPid`，不受影响。
-- **验收**：新增 `tests/test_net_match_orphan.gd`，12 断言 0 失败。测试真实拉起 `server/match_main.gd`，配置假大厅 pid，确认裁判进入监听后自行退出、租约文件已删除且不再有效、端口可重新 `listen`、存档锁已删除且可重新 `acquire_lock`。
+- **验收**：新增 `tests/test_net_match_orphan.gd`，12 断言 0 失败。测试真实拉起 `server/match_main.gd`，配置假大厅 pid，确认裁判进入监听后自行退出、租约文件已删除且不再有效、端口可重新 `listen`、存档锁已删除且可重新 `acquire_lock`。另增 `tests/test_net_lobby_restart_orphan.gd`，10 断言 0 失败：旧租约未失效时房间保持 playing 且不重拉；清租约后新大厅下一次巡检立即重拉，房间仍保持 playing。
 - **回归**：`test_net_launcher` 13/0、`test_net_lobby_service` 128/0、`test_net_lobby_restart_active` 22/0、`test_net_lobby_fj_5_1` 39/0 均 0 失败。
