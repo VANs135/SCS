@@ -32,7 +32,7 @@ func _init() -> void:
 func _run() -> void:
 	# 1) 能力表：FJ 与 INS 不是同一套空降。
 	check("FJ 是空运规划模式", Caps.air_mode("fallschirmjaeger"), Caps.AIR_FJ_PLANNING)
-	check("FJ 联机未开放", bool(Caps.scenario_gate("fallschirmjaeger", "5.3").get("ok", true)), false)
+	check("FJ 5.3 仍挡", bool(Caps.scenario_gate("fallschirmjaeger", "5.3").get("ok", true)), false)
 	check("INS 5.4 开放", bool(Caps.scenario_gate("it-never-snows", "5.4").get("ok", false)), true)
 	check("INS 5.9 仍待接入",
 		bool(Caps.scenario_gate("it-never-snows", "5.9").get("ok", true)), false)

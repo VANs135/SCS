@@ -34,7 +34,8 @@ const TYPES := ["hello", "welcome", "command", "committed", "rejected", "resync"
 ## 客户端可提交的动作；`answer` 单独走答复通道。
 const COMMAND_KINDS := ["setup_place", "setup_confirm", "move", "finish_move",
 	"combat", "barrage", "air_strike", "air_split", "air_interrupt_begin",
-	"air_interrupt_end", "end_phase", "air_drop", "air_adjust"]
+	"air_interrupt_end", "end_phase", "air_drop", "air_adjust",
+	"air_plan", "air_plan_cancel", "air_plan_historical", "air_plan_resolve", "air_choice"]
 const ANSWER_KINDS := ["combat_loss", "retreat_hop", "retreat_loss", "advance",
 	"overstack", "bridge", "reinforcement", "step_loss", "setup"]
 
@@ -72,6 +73,11 @@ const _PAYLOAD_KEYS := {
 	"end_phase": [],
 	"air_drop": ["uid"],
 	"air_adjust": ["hex"],
+	"air_plan": ["uid", "hex", "choice"],
+	"air_plan_cancel": ["uid"],
+	"air_plan_historical": [],
+	"air_plan_resolve": [],
+	"air_choice": ["choice"],
 }
 
 
@@ -239,6 +245,20 @@ static func validate_payload(kind: String, payload) -> Dictionary:
 				return {"ok": false, "error": ERR_BAD_PAYLOAD}
 		"air_adjust":
 			if not _is_hex(str(payload.get("hex", ""))):
+				return {"ok": false, "error": ERR_BAD_PAYLOAD}
+		"air_plan":
+			if not _is_id_list([payload.get("uid", "")], 1):
+				return {"ok": false, "error": ERR_BAD_PAYLOAD}
+			if not _is_hex(str(payload.get("hex", ""))):
+				return {"ok": false, "error": ERR_BAD_PAYLOAD}
+			var mode := str(payload.get("choice", ""))
+			if mode.length() < 1 or mode.length() > 32:
+				return {"ok": false, "error": ERR_BAD_PAYLOAD}
+		"air_plan_cancel":
+			if not _is_id_list([payload.get("uid", "")], 1):
+				return {"ok": false, "error": ERR_BAD_PAYLOAD}
+		"air_choice":
+			if str(payload.get("choice", "")).length() > 32:
 				return {"ok": false, "error": ERR_BAD_PAYLOAD}
 	return {"ok": true}
 

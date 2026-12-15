@@ -2,6 +2,36 @@
 
 本文件按《SCS联机-待办清单.md》第 1 节的 8 步口径记录每个剧本的验收结果。只记录实际跑过的证据，未跑过的步骤明确写“未覆盖”。
 
+## 2026-12-15 FJ 5.1 空运规划联机（首片）
+
+### 实现
+
+- `scripts/net/net_caps.gd`：FJ 只放 5.1，5.2/5.3 继续由 `scenario_gate` 挡住。
+- `scripts/net/airdrop_net.gd`：FJ 与 INS 分流；FJ 支持 `air_plan`、`air_plan_cancel`、`air_plan_historical`、`air_plan_resolve`、`air_choice`。轴心提交 Ju-52 分单并结算；结算后按待选归属作答：防空归盟军，飘散/地形损失归轴心。
+- `scripts/net/protocol.gd`：新增五条命令及载荷白名单/类型校验。
+- `scripts/net/match_session.gd`：`air_choice` 不按 `active_side` 一刀切，改用 `NetAirdrop.side_can_act()` 判断当前待选归属；命令分派接入 FJ。
+- `scripts/net/view_mirror.gd`：客机镜像 `vp_ledger["airlift"]`；轴心拿完整账本，盟军只拿公开损耗和轮到自己作答的防空待选。
+- `scripts/app.gd`：FJ 规划面板的结算、历史落点、取消、飘散/地形损失、防空放弃与盘面点格全部改走裁判，不再本地排队。
+
+### 测试
+
+`tests/test_net_fj_airdrop.gd` 37 条断言 0 失败，`tests/test_net_fj_airdrop_ui.gd` 15 条断言 0 失败，覆盖：
+
+- FJ 5.1 开放，5.2/5.3 仍挡；
+- 轴心视图有完整账本，盟军视图无订单；
+- 盟军不能提交 `air_plan`；
+- 轴心安排 Ju-52、推进序号、裁判记单；
+- 结算后出现待选；非作答方被拒、作答方被接受；
+- 防空待选归盟军、飘散待选归轴心的 `side_can_act` 门禁；
+- 客机 `ViewMirror` 恢复轴心完整账本、盟军公开账本；
+- UI 空运窗/防空窗不被联机收尾无条件隐藏，盘面点格、结算、历史落点、放弃防空都发到裁判。
+
+回归：`test_net_ins_airdrop.gd` 42 条、`test_net_lobby_service.gd` 128 条、`test_net_home_direct.gd` 22 条、`test_net_ui_clicks.gd` 56 条、`test_fj_air_window.gd` 12 条均 0 失败。
+
+### 未覆盖
+
+FJ 5.1 的整局 8 步验收、真实双客户端 UI 点击、断线重连和存档恢复尚未跑；防空/飘散/地形损失目前由裁判层测试覆盖，真实界面待补。5.2/5.3 未开放。
+
 ## 2026-12-14 罗斯托夫 2.1–2.4、AFB 5.0（裁判会话层）
 
 ### 方法

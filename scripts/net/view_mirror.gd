@@ -78,6 +78,10 @@ static func apply(state, view: Dictionary) -> bool:
 static func _apply_air(state, air: Dictionary) -> void:
 	if air.is_empty():
 		return
+	# FJ 的空运账本（订单、Ju-52 余量、待选）跟着视图走：
+	# 轴心拿到完整账本，盟军只拿到防空待选和公开损耗。
+	if air.has("ledger") and air.get("ledger") is Dictionary:
+		state.vp_ledger["airlift"] = (air.get("ledger") as Dictionary).duplicate(true)
 	if air.has("dzActive"):
 		state.dz_active = bool(air.get("dzActive", state.dz_active))
 	if air.has("dzSide"):

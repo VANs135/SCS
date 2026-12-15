@@ -207,8 +207,10 @@ func _handle_command(msg: Dictionary, seat: String) -> Dictionary:
 	if not interrupt_cmd and kind not in ["setup_place", "setup_confirm"] \
 			and side != str(state.active_side):
 		# 1.6b：作品允许的打断方在自己的空袭阶段也能出手，不能只看 active_side。
+		# FJ 的防空待选由盟军作答，同样不能按 active_side=axis 挡回去。
 		if kind != "air_strike" or not _air_phase_allows(side):
-			return _fail(Proto.ERR_WRONG_SEAT)
+			if not NetAirdrop.side_can_act(state, side, kind):
+				return _fail(Proto.ERR_WRONG_SEAT)
 	var before := snapshot()
 	var apply := _apply_command(kind, side, payload)
 	if not bool(apply.get("ok", false)):
@@ -310,7 +312,7 @@ func _apply_command(kind: String, side: String, payload: Dictionary) -> Dictiona
 			return _begin_air_interrupt(side)
 		"air_interrupt_end":
 			return _end_air_interrupt(side)
-		"air_drop", "air_adjust":
+		"air_drop", "air_adjust", "air_plan", "air_plan_cancel", "air_plan_historical", "air_plan_resolve", "air_choice":
 			return NetAirdrop.handle(state, side, kind, payload)
 		"end_phase":
 			return _do_end_phase(side)

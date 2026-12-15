@@ -145,7 +145,7 @@ flowchart TD
 
 **阵营从作品读取。** 《罗斯托夫》和 AFB 为 `axis/soviet`，INS 为 `allied/german`，FJ 为 `axis/allied`。席位与真实阵营开局后绑定，重连不依赖临时连接号。
 
-**按剧本逐项开放。** 保留 `playable`、`preview`、`localOnly` 的现有限制，增加独立的联机验收清单，创建页展示未开放原因。FJ 三个剧本的数据标志目前仍是 `playable: true, localOnly: false`；12/15 起改用 `scripts/net/net_caps.gd` 在首页、大厅和裁判入口统一挡住，不再依赖数据标志单独兜底。INS 先只放 5.4 历史空投，其余剧本等 DZ/LZ 与滑翔机修正接入。即使可以无头加载，也要等空降、防空应答和胜利点等双端测试通过后再调整发布标志。
+**按剧本逐项开放。** 保留 `playable`、`preview`、`localOnly` 的现有限制，增加独立的联机验收清单，创建页展示未开放原因。FJ 三个剧本的数据标志目前仍是 `playable: true, localOnly: false`；12/15 起改用 `scripts/net/net_caps.gd` 在首页、大厅和裁判入口统一挡住，不再依赖数据标志单独兜底。FJ 先开放 5.1 空运规划（Ju-52 分单、结算、防空/飘散/地形损失待选），5.2、5.3 继续挡在 `NetCaps`；INS 先只放 5.4 历史空投，其余剧本等 DZ/LZ 与滑翔机修正接入。即使可以无头加载，也要等空降、防空应答和胜利点等双端测试通过后再调整发布标志。
 
 ### 5.1 建议的代码分工
 

@@ -1206,19 +1206,28 @@ func _build_air_window() -> void:
 	air_plan_resolve = Button.new()
 	air_plan_resolve.text = "结算入场"
 	air_plan_resolve.pressed.connect(func():
-		_planned_air_controller().resolve_orders()
+		if _net_fj():
+			_net_submit("air_plan_resolve", {})
+		else:
+			_planned_air_controller().resolve_orders()
 		_refresh())
 	air_plan_actions.add_child(air_plan_resolve)
 	air_plan_history = Button.new()
 	air_plan_history.text = "历史落点"
 	air_plan_history.pressed.connect(func():
+		if _net_fj():
+			_net_submit("air_plan_historical", {})
+			return
 		var count: int = _planned_air_controller().queue_historical()
 		_toast("已安排 %d 枚算子" % count)
 		_refresh())
 	air_plan_actions.add_child(air_plan_history)
 	air_plan_pass = Button.new()
 	air_plan_pass.pressed.connect(func():
-		_planned_air_controller().confirm_choice("")
+		if _net_fj():
+			_net_submit("air_choice", {"choice": ""})
+		else:
+			_planned_air_controller().confirm_choice("")
 		_refresh())
 	air_plan_actions.add_child(air_plan_pass)
 	air_plan_review = Button.new()
@@ -1327,7 +1336,10 @@ func _build_air_aa_window() -> void:
 	air_aa_pass.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	air_aa_pass.custom_minimum_size.y = 24
 	air_aa_pass.pressed.connect(func():
-		_planned_air_controller().confirm_choice("")
+		if _net_fj():
+			_net_submit("air_choice", {"choice": ""})
+		else:
+			_planned_air_controller().confirm_choice("")
 		_refresh())
 	_choice_button(air_aa_pass, false)
 	air_aa_pass.add_theme_font_size_override("font_size", 11)
@@ -2275,7 +2287,10 @@ func _refresh_planned_air_list(mod, info: Dictionary, points: String, compact: b
 			loss.add_theme_font_size_override("font_size", 11)
 			loss.text = state.unit_name(uid)
 			loss.pressed.connect(func():
-				mod.confirm_choice(uid)
+				if _net_fj():
+					_net_submit("air_choice", {"choice": uid})
+				else:
+					mod.confirm_choice(uid)
 				_refresh())
 			air_list.add_child(loss)
 		return
@@ -2294,7 +2309,10 @@ func _refresh_planned_air_list(mod, info: Dictionary, points: String, compact: b
 			cancel.text = "撤销 %s" % label
 			cancel.add_theme_font_size_override("font_size", 11)
 			cancel.pressed.connect(func():
-				mod.cancel_order(uid)
+				if _net_fj():
+					_net_submit("air_plan_cancel", {"uid": uid})
+				else:
+					mod.cancel_order(uid)
 				_refresh())
 			air_list.add_child(cancel)
 		return
@@ -4356,6 +4374,11 @@ func _net_air_mode() -> String:
 	return NetCaps.air_mode(str(state.profile.work_id))
 
 
+## FJ 的规划命令走裁判：安排/取消/历史落点/结算/防空飘散待选都由房主结算。
+func _net_fj() -> bool:
+	return _is_net() and _net_air_mode() == NetCaps.AIR_FJ_PLANNING
+
+
 func _is_pve() -> bool:
 	return str(game_mode).to_upper().contains("PVE")
 
@@ -4490,7 +4513,7 @@ func _on_drop_hex(hx: String) -> bool:
 	var uid := str(state.drop_selected)
 	var next_pool := _airdrop_row_units(uid)
 	if _is_net() and _net_air_mode() == NetCaps.AIR_FJ_PLANNING:
-		_toast("FJ 空运规划尚未接入联机，不能本地排队")
+		_net_submit("air_plan", {"uid": uid, "hex": hx, "choice": _air_plan_choice()})
 		return true
 	var planner = _planned_air_controller()
 	if planner != null:
@@ -4532,6 +4555,9 @@ func _on_drop_hex(hx: String) -> bool:
 func _on_glider_adjust_hex(hx: String) -> bool:
 	var planner = _planned_air_controller()
 	if planner != null and not planner.controls()["pending"].is_empty():
+		if _net_fj():
+			_net_submit("air_choice", {"choice": hx})
+			return true
 		var choice: Dictionary = planner.confirm_choice(hx)
 		if not choice["ok"]:
 			_toast(str(choice["reason"]))
@@ -9351,10 +9377,17 @@ func _net_after_refresh() -> void:
 		return
 	if choice_card != null:
 		choice_card.visible = false
+	# FJ 的空运/防空窗是联机操作面，不能被联机待选收尾一刀切隐藏；
+	# 先跳过，最后按当前席位和 pending 重新开合。
+	var keep_fj_air := _net_fj()
 	for w in [bridge_window, reinf_window, dz_window, air_window, air_aa_window,
 			air_pick_window, air_split_window, repl_window]:
+		if keep_fj_air and (w == air_window or w == air_aa_window):
+			continue
 		if w != null and is_instance_valid(w):
 			w.visible = false
+	if keep_fj_air:
+		_refresh_air_window()
 	if setup_auto_button != null:
 		setup_auto_button.visible = false
 	if undo_button != null:

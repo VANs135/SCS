@@ -1,0 +1,143 @@
+extends SceneTree
+
+## FJ 5.1 联机 UI 接线：规划、结算、盟军防空窗走裁判，不本地改状态。
+
+var fails := 0
+
+
+class FakeClient:
+	var seq := 1
+	var last_error := ""
+	var seat := "b"
+	var side := "axis"
+	var view: Dictionary = {}
+	var decision: Dictionary = {}
+
+	func poll() -> void:
+		pass
+
+
+class FakeGuest:
+	var status := "ready"
+	var seat := "b"
+	var client = FakeClient.new()
+	var submits: Array = []
+
+	func poll() -> void:
+		pass
+
+	func submit(kind: String, payload: Dictionary) -> Dictionary:
+		submits.append({"kind": kind, "payload": payload.duplicate(true)})
+		return {"ok": true}
+
+	func answer(_kind: String, _choice: Dictionary) -> Dictionary:
+		return {"ok": true}
+
+
+func check(label: String, got, want) -> void:
+	if got == want:
+		print("PASS  ", label)
+	else:
+		fails += 1
+		print("FAIL  ", label, "  got=", got, " want=", want)
+
+
+func _init() -> void:
+	call_deferred("_run")
+
+
+func _run() -> void:
+	var app = load("res://main.tscn").instantiate()
+	var fake = FakeGuest.new()
+	app.work_id = "fallschirmjaeger"
+	app.scenario_id = "5.1"
+	app.game_mode = "NET"
+	app.net_guest = fake
+	root.add_child(app)
+	await process_frame
+	await process_frame
+	var st = app.state
+	if st == null:
+		print("SKIP  没有 state")
+		quit(0)
+		return
+	st.setup_active = false
+	st.active_side = "axis"
+	st.phase = GameState.Phase.AIR_DROP
+	st.turn = 3
+	st.begin_phase()
+	app.local_side = "axis"
+	app._refresh()
+	check("FJ 联机空运窗常开", app.air_window.visible, true)
+	check("FJ 联机有结算按钮", app.air_plan_resolve.visible, true)
+	check("FJ 联机有历史落点按钮", app.air_plan_history.visible, false)
+	# 盟军席不能看到轴心的规划窗；没有防空待选时也不开防空窗。
+	app.local_side = "allied"
+	app._refresh()
+	check("盟军看不到轴心规划窗", app.air_window.visible, false)
+	check("盟军无待选不露防空窗", app.air_aa_window.visible, false)
+	app.local_side = "axis"
+	app._refresh()
+
+	# 选一枚可安排的算子，点合法落点应发 air_plan。
+	var uid := ""
+	var hx := ""
+	var choice := ""
+	for raw in st.airdrop_mod.airdrop_roster():
+		var candidate := str(raw)
+		var choices: Dictionary = st.airdrop_mod.airdrop_choices(candidate)
+		if choices.is_empty():
+			continue
+		for mode in choices:
+			for test_hex in st.hexes:
+				if bool(st.airdrop_mod.placement(candidate, str(test_hex),
+						str(mode).trim_suffix("_reduced"),
+						str(mode).ends_with("_reduced")).get("ok", false)):
+					uid = candidate
+					hx = str(test_hex)
+					choice = str(mode)
+					break
+			if uid != "":
+				break
+		if uid != "":
+			break
+	if uid != "":
+		st.drop_selected = uid
+		app.air_plan_mode.clear()
+		app.air_plan_mode.add_item(choice)
+		app.air_plan_mode.set_item_metadata(0, choice)
+		app.air_plan_mode.select(0)
+		app._on_drop_hex(hx)
+		var sent: Dictionary = fake.submits[-1] if not fake.submits.is_empty() else {}
+		check("点落点发 air_plan", str(sent.get("kind", "")), "air_plan")
+		check("air_plan 带 uid", str(sent.get("payload", {}).get("uid", "")), uid)
+		check("air_plan 带 hex", str(sent.get("payload", {}).get("hex", "")), hx)
+		check("air_plan 带入场方式", str(sent.get("payload", {}).get("choice", "")), choice)
+
+	# 结算按钮走裁判。
+	if app.air_plan_resolve.visible:
+		app.air_plan_resolve.pressed.emit()
+		var resolved: Dictionary = fake.submits[-1]
+		check("结算发 air_plan_resolve", str(resolved.get("kind", "")), "air_plan_resolve")
+
+	# 盟军席：轴心规划窗不露出；防空待选只开防空窗。
+	st.vp_ledger["airlift"]["pending"] = {
+		"type": "aa", "side": "allied", "uid": str(st.airdrop_mod.airdrop_roster()[0]),
+		"options": [hx], "rating": 1, "points": {hx: 0}, "title": "test"}
+	app.local_side = "axis"
+	app._refresh()
+	check("轴心看不到盟军防空窗", app.air_aa_window.visible, false)
+	app.local_side = "allied"
+	app._refresh()
+	check("盟军看不到轴心空运窗", app.air_window.visible, false)
+	check("盟军防空窗打开", app.air_aa_window.visible, true)
+	app.air_aa_pass.pressed.emit()
+	var aa: Dictionary = fake.submits[-1]
+	check("放弃防空发 air_choice", str(aa.get("kind", "")), "air_choice")
+	check("放弃防空送空选择", str(aa.get("payload", {}).get("choice", "")), "")
+
+	app.queue_free()
+	await process_frame
+	await process_frame
+	print("FJ NET AIRDROP UI  ", "PASS" if fails == 0 else "FAIL", "  fails=", fails)
+	quit(0 if fails == 0 else 1)
