@@ -105,7 +105,19 @@ func _advance_to_air_drop(guest, app) -> Dictionary:
 	return {"ok": false, "error": "air drop not reached"}
 
 
-func _find_fj_order(st) -> Dictionary:
+func _fj_near_aa(st, hx: String) -> bool:
+	if st == null or st.profile == null:
+		return false
+	for gun in st.profile.fire_support.aa_units("allied"):
+		var aa: Dictionary = st.unit_def(gun).get("aa", {})
+		if aa.is_empty():
+			continue
+		if HexGrid.distance(str(st.unit_state[gun]["hex"]), hx) <= int(aa.get("range", 0)):
+			return true
+	return false
+
+
+func _find_fj_order(st, near_aa := false) -> Dictionary:
 	if st == null or st.airdrop_mod == null:
 		return {}
 	var c = st.airdrop_mod
@@ -121,15 +133,100 @@ func _find_fj_order(st) -> Dictionary:
 			var mode_id := str(mode)
 			for raw_hex in st.hexes:
 				var hx := str(raw_hex)
+				if near_aa and not _fj_near_aa(st, hx):
+					continue
 				var placed: Dictionary = c.placement(uid, hx,
 					mode_id.trim_suffix("_reduced"), mode_id.ends_with("_reduced"))
 				if bool(placed.get("ok", false)):
+					if near_aa and str(placed.get("special", "")) != "":
+						continue
 					return {"uid": uid, "hex": hx, "choice": mode_id}
 	return {}
 
 
-## FJ 跨进程：双方先推进到空降阶段；轴心安排一单并结算，盟军只等广播。
-## 轴心写完 done 文件后盟军才收尾，避免一方先退出把对局暂停。
+func _fj_pending_owner(pending: Dictionary) -> String:
+	var side := str(pending.get("side", ""))
+	return side if side != "" else "axis"
+
+
+func _fj_pick_choice(pending: Dictionary) -> String:
+	var kind := str(pending.get("type", ""))
+	if kind == "terrainLoss":
+		var units: Array = pending.get("units", [])
+		return str(units[0]) if not units.is_empty() else ""
+	var options: Array = pending.get("options", [])
+	# AA 和飘散都从裁判给的高亮格里取第一格；空数组表示放弃/中止。
+	return str(options[0]) if not options.is_empty() else ""
+
+
+func _fj_choice_type(pending: Dictionary) -> String:
+	return str(pending.get("type", "unknown"))
+
+
+## 轴心一次可以安排多单，直到没有合法算子或达到测试上限。
+func _plan_fj_wave(guest, app, limit: int) -> Dictionary:
+	var planned := 0
+	var details: Array = []
+	for _i in range(limit):
+		# 首单尽量落在盟军防空火网内，后面的单再按普通合法落点铺开，
+		# 这样完整波次既覆盖多单，也能把防空作答交给盟军席。
+		var order := _find_fj_order(app.state, _i == 0)
+		if order.is_empty() and _i == 0:
+			order = _find_fj_order(app.state, false)
+		if order.is_empty():
+			break
+		var sent := await _submit_wait(guest, "air_plan", order)
+		if not bool(sent.get("ok", false)):
+			return {"ok": false, "orders": planned, "details": details,
+				"error": "air_plan: " + str(sent.get("error", ""))}
+		details.append(order.duplicate(true))
+		planned += 1
+		for _j in 30:
+			guest.poll()
+			var c = app.state.airdrop_mod if app.state != null else null
+			if c != null and (c.controls().get("planned", {}) as Dictionary).has(str(order["uid"])):
+				break
+			await create_timer(0.05).timeout
+	return {"ok": planned > 0, "orders": planned, "details": details,
+		"error": "" if planned > 0 else "no valid air order"}
+
+
+## 双方各自只处理轮到自己作答的 air_choice，直到整波结算关闭。
+func _drive_fj_choices(guest, app, timeout_ms: int) -> Dictionary:
+	var deadline := Time.get_ticks_msec() + timeout_ms
+	var count := 0
+	var by_type := {}
+	while Time.get_ticks_msec() < deadline:
+		guest.poll()
+		if app.state == null or app.state.airdrop_mod == null:
+			await create_timer(0.05).timeout
+			continue
+		var c = app.state.airdrop_mod
+		var l: Dictionary = c._ledger()
+		var stage := str(l.get("stage", ""))
+		var pending: Dictionary = l.get("pending", {})
+		if pending.is_empty():
+			if stage == "closed":
+				return {"ok": true, "choices": count, "byType": by_type, "closed": true}
+			await create_timer(0.05).timeout
+			continue
+		if _fj_pending_owner(pending) != str(guest.client.side):
+			await create_timer(0.05).timeout
+			continue
+		var choice := _fj_pick_choice(pending)
+		var sent := await _submit_wait(guest, "air_choice", {"choice": choice})
+		if not bool(sent.get("ok", false)):
+			return {"ok": false, "choices": count, "byType": by_type, "closed": false,
+				"stage": stage, "error": "air_choice: " + str(sent.get("error", ""))}
+		var kind := _fj_choice_type(pending)
+		by_type[kind] = int(by_type.get(kind, 0)) + 1
+		count += 1
+	return {"ok": false, "choices": count, "byType": by_type, "closed": false,
+		"stage": "timeout", "error": "air wave choice timeout"}
+
+
+## FJ 跨进程完整空降波次：轴心安排多单并结算；双方按 pending.side
+## 处理防空/飘散/地形损失，直到账本 stage=closed。
 func _fj_airflow(guest, app, done_path: String) -> Dictionary:
 	var advanced := await _advance_to_air_drop(guest, app)
 	if not bool(advanced.get("ok", false)):
@@ -137,8 +234,16 @@ func _fj_airflow(guest, app, done_path: String) -> Dictionary:
 		_write(done_path, failed)
 		return failed
 	if str(guest.client.side) != "axis":
-		if not await _wait_file(done_path, 20000):
-			return {"ok": false, "stage": "wait_done", "error": "leader done missing"}
+		# 客军先处理自己的防空待选；等轴心确认整波关闭后再对齐序号收尾。
+		var follower_choices := await _drive_fj_choices(guest, app, 30000)
+		if not bool(follower_choices.get("ok", false)):
+			var follower_failed := {"ok": false, "role": "follower",
+				"stage": "choices", "result": follower_choices}
+			_write(done_path + ".follower_fail", follower_failed)
+			return follower_failed
+		if not await _wait_file(done_path, 30000):
+			return {"ok": false, "role": "follower", "stage": "wait_done",
+				"error": "leader done missing", "choices": follower_choices}
 		var leader := _read_json(done_path)
 		var want_seq := int(leader.get("seq", 0))
 		var deadline := Time.get_ticks_msec() + 8000
@@ -149,27 +254,33 @@ func _fj_airflow(guest, app, done_path: String) -> Dictionary:
 			await create_timer(0.05).timeout
 		var follower_ok := bool(leader.get("ok", false)) and guest.client != null \
 			and int(guest.client.seq) >= want_seq
-		return {"ok": follower_ok, "role": "follower",
-			"leader": leader, "seq": int(guest.client.seq) if guest.client != null else -1}
-	var order := _find_fj_order(app.state)
-	if order.is_empty():
-		var no_order := {"ok": false, "stage": "find_order", "error": "no valid air order"}
-		_write(done_path, no_order)
-		return no_order
-	var plan := await _submit_wait(guest, "air_plan", order)
-	var result := {"ok": bool(plan.get("ok", false)), "role": "leader",
-		"stage": "plan", "order": order, "plan": plan}
-	if not bool(plan.get("ok", false)):
-		result["error"] = str(plan.get("error", ""))
-		_write(done_path, result)
-		return result
+		return {"ok": follower_ok, "role": "follower", "leader": leader,
+			"choices": int(follower_choices.get("choices", 0)),
+			"byType": follower_choices.get("byType", {}),
+			"closed": true, "seq": int(guest.client.seq) if guest.client != null else -1}
+	var wave := await _plan_fj_wave(guest, app, 6)
+	if not bool(wave.get("ok", false)):
+		var plan_failed := {"ok": false, "role": "leader", "stage": "plan",
+			"orders": int(wave.get("orders", 0)), "error": str(wave.get("error", ""))}
+		_write(done_path, plan_failed)
+		return plan_failed
 	var resolved := await _submit_wait(guest, "air_plan_resolve", {})
-	result["stage"] = "resolve"
-	result["resolve"] = resolved
-	result["ok"] = bool(resolved.get("ok", false))
-	result["seq"] = int(guest.client.seq)
 	if not bool(resolved.get("ok", false)):
-		result["error"] = str(resolved.get("error", ""))
+		var resolve_failed := {"ok": false, "role": "leader", "stage": "resolve",
+			"orders": int(wave.get("orders", 0)),
+			"error": "air_plan_resolve: " + str(resolved.get("error", ""))}
+		_write(done_path, resolve_failed)
+		return resolve_failed
+	var choices := await _drive_fj_choices(guest, app, 30000)
+	var result := {"ok": bool(choices.get("ok", false)), "role": "leader",
+		"stage": "closed" if bool(choices.get("closed", false)) else "choices",
+		"orders": int(wave.get("orders", 0)), "details": wave.get("details", []),
+		"choices": int(choices.get("choices", 0)),
+		"byType": choices.get("byType", {}),
+		"closed": bool(choices.get("closed", false)),
+		"seq": int(guest.client.seq)}
+	if not bool(result["ok"]):
+		result["error"] = str(choices.get("error", ""))
 	_write(done_path, result)
 	return result
 

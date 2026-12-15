@@ -4,7 +4,8 @@ extends SceneTree
 ## - 父进程拉起真实 server/match_main.gd；
 ## - 两个独立 Godot 进程各自载入 main.tscn，用邀请加入同一裁判；
 ## - 两席都 ready 后，各自按 active_side 结束阶段，推到空降阶段；
-## - 轴心席安排一单 Ju-52 并结算，盟军席必须收到同一 seq 的 committed；
+## - 轴心席安排整波多单 Ju-52 并结算，盟军席必须收到同一 seq 的 committed；
+## - 盟军席处理自己的防空待选，轴心处理飘散/地形损失，直到空降波次关闭；
 ## - 最后核对两席的 matchId、席位、阵营、回合/阶段/行动方一致。
 ##
 ## 运行：godot --headless --path . --script tests/test_net_fj_5_2_cross_process.gd
@@ -165,6 +166,13 @@ func _run() -> void:
 	var final_a_data: Dictionary = _read_json(final_a)
 	var final_b_data: Dictionary = _read_json(final_b)
 	check("轴心空运命令成功", bool((final_a_data.get("action", {}) as Dictionary).get("ok", false)), true)
+	var lead_action: Dictionary = final_a_data.get("action", {})
+	var follow_action: Dictionary = final_b_data.get("action", {})
+	check("轴心安排整波多单", int(lead_action.get("orders", 0)) >= 2, true)
+	check("空降波次已关闭", bool(lead_action.get("closed", false)), true)
+	check("盟军防空待选已作答", int(follow_action.get("choices", 0)) >= 1, true)
+	check("盟军作答类型含防空",
+		int((follow_action.get("byType", {}) as Dictionary).get("aa", 0)) >= 1, true)
 	check("轴心序号推进", int(final_a_data.get("seq", -1)) > base_seq, true)
 	check("盟军收到同一广播序号", int(final_b_data.get("seq", -1)), int(final_a_data.get("seq", -2)))
 	check("轴心仍 ready", str(final_a_data.get("status", "")), "ready")
