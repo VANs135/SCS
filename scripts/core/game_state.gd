@@ -1142,10 +1142,25 @@ func _setup_place_anchor_groups() -> void:
 				anchor, (group.get("anchors", []) as Array).size()])
 			_setup_place_group_at_anchor(group)
 			continue
-		if not setup_candidates(int(group.get("index", -1))).has(anchor):
-			_log("初设：%s「%s」按印刷锚格 %s 起堆；改放仍按桥/沿路过滤。" % [
+		if not is_enclosed_hex(anchor):
+			if not setup_candidates(int(group.get("index", -1))).has(anchor):
+				_log("初设：%s「%s」按印刷锚格 %s 起堆；改放仍按桥/沿路过滤。" % [
+					side_name(str(group.get("side", ""))), str(group.get("formation", "")), anchor])
+			_setup_place_group_at_anchor(group)
+			continue
+		# 1.13：Enclosed 格（海线全围且无桥）只有 DUKW 能进且不得停在里面。印刷
+		# 「w/i N B22.33」这类条目把它当半径圆心用，落上去既是非法占位，又会因
+		# 六边全海线永远断补、也走不出来。改在半径内最近的合法格起堆，改放范围
+		# 仍是原来的半径。其余锚格（含满格桥、沿路参照格）保持 fixedTolerant。
+		var legal := _setup_least_crowded_candidate(group)
+		if legal == "":
+			_log("初设：%s「%s」锚格 %s 是 Enclosed 格且半径内没有可落脚格，仍按锚格起堆；请人工核图。" % [
 				side_name(str(group.get("side", ""))), str(group.get("formation", "")), anchor])
-		_setup_place_group_at_anchor(group)
+			_setup_place_group_at_anchor(group)
+			continue
+		_log("初设：%s「%s」锚格 %s 是 Enclosed 格，改起堆在半径内最近的 %s；改放范围不变。" % [
+			side_name(str(group.get("side", ""))), str(group.get("formation", "")), anchor, legal])
+		_setup_place_group_at_anchor(group, legal)
 
 
 ## 盘面上某编成（同一方）已摆到的格。初设「随某编成摆放」用它算候选，
@@ -1185,6 +1200,9 @@ func _setup_least_crowded_candidate(group: Dictionary) -> String:
 	var best_load := -1
 	for raw_hx in setup_candidates(int(group.get("index", -1))):
 		var hx := str(raw_hx)
+		# 1.13：Enclosed 格（海线全围且无桥）不得停单位，不能拿来起堆。
+		if is_enclosed_hex(hx):
+			continue
 		var load := stack_count(hx, side)
 		if best_load < 0 or load < best_load:
 			best = hx
@@ -1192,9 +1210,10 @@ func _setup_least_crowded_candidate(group: Dictionary) -> String:
 	return best
 
 
-func _setup_place_group_at_anchor(group: Dictionary) -> void:
+func _setup_place_group_at_anchor(group: Dictionary, seed_hex: String = "") -> void:
 	var side := str(group.get("side", ""))
-	var hx := str(group.get("anchor", ""))
+	var anchor := str(group.get("anchor", ""))
+	var hx := anchor if seed_hex == "" else seed_hex
 	var ids: Array = group.get("unit_ids", [])
 	var steps: Dictionary = group.get("step_ids", {})
 	var placed := 0
@@ -1207,7 +1226,10 @@ func _setup_place_group_at_anchor(group: Dictionary) -> void:
 	setup_placed_units += placed
 	group["placed"] = true
 	group["hex"] = hx
-	group["at_anchor"] = true
+	# 「改放」的参照点是引擎给的起堆格，不是印刷锚格：锚格落在 Enclosed 水格时
+	# 引擎会先按规则挪到半径内合法格，这不算玩家改放。
+	group["seed_hex"] = hx
+	group["at_anchor"] = (seed_hex == "" or seed_hex == anchor)
 	group["moved"] = false
 
 
@@ -1304,11 +1326,15 @@ func setup_moved_units(side: String = "") -> int:
 
 
 func setup_group_moved_units(group: Dictionary) -> int:
-	var anchor := str(group.get("anchor", ""))
+	# 参照点优先取引擎起堆格（`seed_hex`）：锚格是 Enclosed 水格时引擎会先按 1.13
+	# 挪到半径内合法格，那是规则纠正，不是玩家改放。没有 seed 的旧组仍看印刷锚格。
+	var ref := str(group.get("seed_hex", ""))
+	if ref == "":
+		ref = str(group.get("anchor", ""))
 	var n := 0
 	for uid in group.get("unit_ids", []):
 		var uid_s := str(uid)
-		if unit_state.has(uid_s) and str(unit_state[uid_s].get("hex", "")) != anchor:
+		if unit_state.has(uid_s) and str(unit_state[uid_s].get("hex", "")) != ref:
 			n += 1
 	return n
 
@@ -1457,6 +1483,8 @@ func setup_candidates(index: int = -1, unit_id: String = "") -> Array:
 					continue
 				if _is_full_hex_bridge(hx) and ids.size() > 1:
 					continue
+				if not _setup_hex_matches_print(group, hx):
+					continue
 				if bool(group.get("on_road", false)) and not _hex_has_road(hx):
 					continue
 				var enterable := true
@@ -1493,6 +1521,16 @@ func _is_full_hex_bridge(hx: String) -> bool:
 	var h: Dictionary = hexes.get(hx, {})
 	return bool(h.get("full_hex_bridge", false)) \
 		or (profile != null and profile.is_full_hex_bridge_hex(hx, h))
+
+
+## 印刷条目除了半径还常带方向限定（如 "w/i 1 B22.33 south of the Waal River"）：
+## 半径内的格还必须满足那条限定，否则改放会摆到河的另一岸。限定词只认原文写法，
+## 由作品层解析（没有该钩子的作品视为无限制）。
+func _setup_hex_matches_print(group: Dictionary, hx: String) -> bool:
+	if profile == null or not profile.has_method("hex_matches_setup_qualifier"):
+		return true
+	var head := str(group.get("raw", "")).split(":")[0].to_lower()
+	return bool(profile.hex_matches_setup_qualifier(head, hx))
 
 
 ## Printed `on road` setup entries must stay on a hex the road actually enters.
@@ -1640,7 +1678,11 @@ func setup_auto_side(side: String) -> int:
 		return 0
 	var affected := 0
 	for group in _setup_groups_for_side(side):
-		var anchor := str(group.get("anchor", ""))
+		# 起点取引擎起堆格：锚格是 Enclosed 水格时引擎先按 1.13 挪过，那不算玩家改放，
+		# 自动铺开仍要把这些算子摊出去。
+		var anchor := str(group.get("seed_hex", ""))
+		if anchor == "":
+			anchor = str(group.get("anchor", ""))
 		for uid in group.get("unit_ids", []):
 			var uid_s := str(uid)
 			if not unit_state.has(uid_s):

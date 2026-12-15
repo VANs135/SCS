@@ -91,6 +91,11 @@ func _run() -> void:
 		s.engineer_works.pop_back()
 
 	# ---- 补给 BFS 真的用上了这条排除 -------------------------------------
+	# 5.4 印刷初设把 KG Reinhold / Independent / KG Henke 摆在内梅亨桥头
+	# （w/i 1 B22.33），它们的占格与 ZOC 本来就会切断跨桥补给——这是规则该有的
+	# 结果。本节只验证「prepared 标记本身就是封锁源」，所以先把桥两端附近的德军
+	# 挪到远处，测完再放回去。
+	var parked := _park_germans_near(s, str(spans[0][0]), str(spans[0][1]))
 	var before: Dictionary = s.profile._xxx_corps_map(s).duplicate()
 	var saved: Array = []
 	for b in s.bridges:
@@ -126,6 +131,7 @@ func _run() -> void:
 	check("without the prepared marker the airborne trace crosses", air_open.has(pb_c), true)
 	for b in saved2:
 		s.bridges.append(b)
+	_restore_germans(s, parked)
 
 	# ---- 1.15c：工兵桥「connect the roads on both banks」，也 qualify XXX 追溯
 	var rb_a := ""
@@ -347,3 +353,47 @@ func _check_scenario_supply_sources() -> void:
 	s.compute_supply("allied")
 	check("5.12 a ground unit outside the XXX trace is OOS",
 		s.is_oos(ground), true)
+
+# ---- 跨桥补给用例的辅助：把桥两端 1 格内的德军暂时挪到远处 ----------------
+# 5.4 的德军初设就在内梅亨桥头，占格与 ZOC 本来就切跨桥补给（规则如此）。
+# 要单独验证「prepared 标记就是封锁源」，得先清场，测完再原样放回。
+func _park_germans_near(s: GameState, a: String, b: String) -> Dictionary:
+	var saved := {}
+	var park := _far_hex(s, a)
+	if park == "":
+		return saved
+	for uid in s.unit_state:
+		if s.unit_side(str(uid)) != "german":
+			continue
+		var hx := str(s.unit_state[uid].get("hex", ""))
+		if hx == "":
+			continue
+		if HexGrid.distance(hx, a) <= 2 or HexGrid.distance(hx, b) <= 2:
+			saved[str(uid)] = hx
+			s.unit_state[uid]["hex"] = park
+	s.drop_zoc_cache()
+	if s.get("_supply_cache") is Dictionary:
+		(s.get("_supply_cache") as Dictionary).clear()
+	return saved
+
+
+func _restore_germans(s: GameState, saved: Dictionary) -> void:
+	for uid in saved:
+		s.unit_state[uid]["hex"] = saved[uid]
+	s.drop_zoc_cache()
+	if s.get("_supply_cache") is Dictionary:
+		(s.get("_supply_cache") as Dictionary).clear()
+
+
+func _far_hex(s: GameState, a: String) -> String:
+	var best := ""
+	var far := -1
+	for hx in s.hexes:
+		var h: Dictionary = s.hexes[hx]
+		if not bool(h.get("on_map", true)):
+			continue
+		var d: int = HexGrid.distance(str(hx), a)
+		if d > far:
+			far = d
+			best = str(hx)
+	return best

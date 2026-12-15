@@ -671,6 +671,25 @@ func hex_north_of_waal(hx: String) -> bool:
 	return (_river_north.get("waal", {}) as Dictionary).has(hx)
 
 
+## 初设条目的方向限定：「w/i 1 B22.33 south of the Waal River」这一类印刷原文里的
+## 岸籍要求，半径内的格也必须满足。`head` 是条目正文（冒号前的部分，已小写）。
+## 只在原文出现马斯河/瓦尔河的南北字样时生效，其余（如运河）不猜。
+func hex_matches_setup_qualifier(head: String, hx: String) -> bool:
+	var south_waal := head.contains("south of the waal")
+	var north_waal := head.contains("north of the waal")
+	var south_maas := head.contains("south of the maas")
+	var north_maas := head.contains("north of the maas")
+	if south_waal and hex_north_of_waal(hx):
+		return false
+	if north_waal and not hex_north_of_waal(hx):
+		return false
+	if south_maas and hex_north_of_maas(hx):
+		return false
+	if north_maas and not hex_north_of_maas(hx):
+		return false
+	return true
+
+
 ## INS-2.2：界内 = 两条 marked line 之间（含线格）+ 马斯河以北全部。
 func _ensure_xxx_boundary() -> void:
 	if _bnd_loaded:
