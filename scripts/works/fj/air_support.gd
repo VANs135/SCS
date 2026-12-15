@@ -23,9 +23,16 @@ func _ledger() -> Dictionary:
 	return g.vp_ledger[LEDGER]
 
 
-func begin(side: String, setup: Dictionary) -> void:
+func begin(side: String, setup: Dictionary, night := false) -> void:
 	var l := _ledger()
 	if l.get("turn") == g.turn and l.get("side") == side:
+		return
+	# 1.2 + 回合轨：夜间回合印着 “No Air Activities”，不出动任何飞机。
+	if night:
+		l.clear()
+		l.merge({"turn": g.turn, "side": side, "stage": "closed", "reserve": {},
+			"budget": 0, "orders": {}, "pending": {}})
+		g.drop_selected = ""
 		return
 	var drawn: Array = []
 	if setup.has("fixed"):

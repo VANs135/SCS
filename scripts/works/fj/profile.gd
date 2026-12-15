@@ -601,7 +601,8 @@ func on_phase_begin(state, side: String, id: String) -> void:
 		special_units.ship_withdrawals()
 		special_units.unload_resupply_ship()
 	if id == "preBarrage":
-		air_support.begin(side, _scenario.get("airSupport", {}))
+		air_support.begin(side, _scenario.get("airSupport", {}),
+			state.airdrop_mod.is_night(state.turn))
 	if id == "movement" and side == "axis":
 		engineers.begin_movement()
 	if id == "supply" and side == "allied":

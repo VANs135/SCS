@@ -39,6 +39,7 @@ func _run() -> void:
 	_reorganization()
 	_truck_passengers()
 	_train_and_artillery()
+	_night_air_activities()
 	print("FJ PRINTED RULES fails=", fails)
 	quit(int(fails > 0))
 
@@ -237,3 +238,18 @@ func _train_and_artillery() -> void:
 	check("FJ artillery cannot use the overrun attack entry", g.roll_combat("9.21", ["C044"], true)["ok"], false)
 	g.unit_state["C044"]["barraged_turn"] = g.turn
 	check("a unit that already barraged cannot attack that turn", g.can_attack_from("C044", "9.21"), false)
+
+
+func _night_air_activities() -> void:
+	# 回合轨上 5/8/11/14 是深蓝夜间回合，印着 “No Air Activities”：不出动飞机。
+	var g := _isolated()
+	for turn in [5, 8, 11, 14]:
+		_phase(g, GameState.Phase.PRE_BARRAGE, "axis", turn)
+		var l: Dictionary = g.vp_ledger[g.profile.air_support.LEDGER]
+		check("night turn %d flies no aircraft" % turn,
+			[(l.get("reserve", {}) as Dictionary).size(), int(l.get("budget", -1))], [0, 0])
+		check("night turn %d leaves the air phase empty" % turn,
+			g.profile.air_support.has_work(), false)
+	_phase(g, GameState.Phase.PRE_BARRAGE, "axis", 6)
+	var day: Dictionary = g.vp_ledger[g.profile.air_support.LEDGER]
+	check("day turn 6 flies aircraft again", (day.get("reserve", {}) as Dictionary).size() > 0, true)
