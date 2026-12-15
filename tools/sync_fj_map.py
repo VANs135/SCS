@@ -47,12 +47,27 @@ def read_source(folder):
     return {name: (folder / f"{name}.json").read_bytes() for name in INPUTS}
 
 
+DRY_RED_EDGES = {
+    # 2026-12-16 用户目检：这两条红边压在市区blocks/码头岸线上，实际没有河，
+    # 所以不能给舰艇当航道（29.21、32.19 仍是干陆地格）。红边保留 prohibited，
+    # 只摘掉水系标志。
+    frozenset(("29.21", "30.20")),
+    frozenset(("31.19", "32.19")),
+}
+
+
 def edge_tokens(e):
     require(e["br"] in (0, 1) and e["fy"] == 0 and
             all(e[k] in (0, 1) for k in ("pb", "rl", "fw")), e["edge_key"])
+    # FJ-1.1b：红色格边之所以存在，是因为那一边有大江或海；§3.3a 只让舰艇进入整水
+    # 或含 Sea / Major River 边的格，所以红边同时带 major_river 才算进水网。
+    # 地面判定仍由 prohibited 优先（tables.edge_terrain 先判 prohibited），不受影响。
+    water = WATER[e["w"]]
+    if e["pb"] and not water and frozenset((e["hex_a"], e["hex_b"])) not in DRY_RED_EDGES:
+        water = WATER[2]
     tokens = ["prohibited" if e["pb"] else "", "bridge" if e["br"] else "",
               "railroad" if e["rl"] else "", ROAD[e["rd"]],
-              "field_works" if e["fw"] else "", WATER[e["w"]]]
+              "field_works" if e["fw"] else "", water]
     return "+".join(filter(None, tokens))
 
 

@@ -185,7 +185,7 @@
         "0.16"
       ],
       "hexsides": {
-        "NE": "prohibited"
+        "NE": "prohibited+major_river"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -210,8 +210,8 @@
         "0.17"
       ],
       "hexsides": {
-        "NE": "prohibited",
-        "SE": "prohibited"
+        "NE": "prohibited+major_river",
+        "SE": "prohibited+major_river"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -236,8 +236,8 @@
         "0.18"
       ],
       "hexsides": {
-        "NE": "prohibited",
-        "SE": "prohibited"
+        "NE": "prohibited+major_river",
+        "SE": "prohibited+major_river"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -318,7 +318,7 @@
         "0.21"
       ],
       "hexsides": {
-        "N": "prohibited",
+        "N": "prohibited+major_river",
         "NE": "major_river",
         "SE": "major_river"
       },
@@ -346,7 +346,7 @@
         "0.22"
       ],
       "hexsides": {
-        "S": "prohibited"
+        "S": "prohibited+major_river"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -711,8 +711,8 @@
         "1.17"
       ],
       "hexsides": {
-        "SW": "prohibited",
-        "NW": "prohibited"
+        "SW": "prohibited+major_river",
+        "NW": "prohibited+major_river"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -737,9 +737,9 @@
         "1.18"
       ],
       "hexsides": {
-        "SW": "prohibited",
-        "NW": "prohibited",
-        "NE": "prohibited"
+        "SW": "prohibited+major_river",
+        "NW": "prohibited+major_river",
+        "NE": "prohibited+major_river"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -765,10 +765,10 @@
         "1.19"
       ],
       "hexsides": {
-        "SW": "prohibited",
+        "SW": "prohibited+major_river",
         "NW": "major_river",
-        "N": "prohibited",
-        "SE": "prohibited"
+        "N": "prohibited+major_river",
+        "SE": "prohibited+major_river"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -797,9 +797,9 @@
       "hexsides": {
         "SW": "major_river",
         "NW": "major_river",
-        "S": "prohibited",
-        "NE": "prohibited",
-        "SE": "prohibited"
+        "S": "prohibited+major_river",
+        "NE": "prohibited+major_river",
+        "SE": "prohibited+major_river"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -829,7 +829,7 @@
         "SW": "major_river",
         "NW": "major_river",
         "N": "major_river",
-        "SE": "prohibited"
+        "SE": "prohibited+major_river"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -1275,7 +1275,7 @@
         "2.17"
       ],
       "hexsides": {
-        "N": "prohibited"
+        "N": "prohibited+major_river"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -1300,9 +1300,9 @@
         "2.18"
       ],
       "hexsides": {
-        "SW": "prohibited",
-        "NW": "prohibited",
-        "S": "prohibited"
+        "SW": "prohibited+major_river",
+        "NW": "prohibited+major_river",
+        "S": "prohibited+major_river"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -1327,7 +1327,7 @@
         "2.19"
       ],
       "hexsides": {
-        "NW": "prohibited"
+        "NW": "prohibited+major_river"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -1353,9 +1353,9 @@
         "2.20"
       ],
       "hexsides": {
-        "SW": "prohibited",
-        "NW": "prohibited",
-        "N": "prohibited"
+        "SW": "prohibited+major_river",
+        "NW": "prohibited+major_river",
+        "N": "prohibited+major_river"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -1381,7 +1381,7 @@
       ],
       "hexsides": {
         "NW": "major_river",
-        "S": "prohibited",
+        "S": "prohibited+major_river",
         "N": "major_river",
         "NE": "major_river"
       },
@@ -2307,7 +2307,7 @@
       ],
       "hexsides": {
         "NE": "major_river",
-        "SE": "prohibited"
+        "SE": "prohibited+major_river"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -2957,7 +2957,7 @@
         "5.16"
       ],
       "hexsides": {
-        "NW": "prohibited",
+        "NW": "prohibited+major_river",
         "NE": "road"
       },
       "city_level": null,
@@ -3133,8 +3133,8 @@
       ],
       "hexsides": {
         "NW": "major_river",
-        "N": "prohibited",
-        "NE": "prohibited"
+        "N": "prohibited+major_river",
+        "NE": "prohibited+major_river"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -3163,10 +3163,10 @@
       "hexsides": {
         "SW": "major_river",
         "NW": "major_river",
-        "S": "prohibited",
+        "S": "prohibited+major_river",
         "N": "major_river",
         "NE": "major_river",
-        "SE": "prohibited"
+        "SE": "prohibited+major_river"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -3784,7 +3784,7 @@
         "6.21"
       ],
       "hexsides": {
-        "N": "prohibited",
+        "N": "prohibited+major_river",
         "NE": "major_river"
       },
       "city_level": null,
@@ -3812,7 +3812,7 @@
         "6.22"
       ],
       "hexsides": {
-        "S": "prohibited",
+        "S": "prohibited+major_river",
         "NE": "major_river",
         "SE": "major_river"
       },
@@ -3841,8 +3841,8 @@
         "6.23"
       ],
       "hexsides": {
-        "SW": "prohibited",
-        "NW": "prohibited",
+        "SW": "prohibited+major_river",
+        "NW": "prohibited+major_river",
         "N": "major_river",
         "NE": "major_river",
         "SE": "major_river"
@@ -8725,7 +8725,7 @@
         "SW": "road",
         "NW": "road+river",
         "S": "road",
-        "N": "bridge+road+river",
+        "N": "road+river",
         "NE": "river",
         "SE": "river"
       },
@@ -8754,7 +8754,7 @@
       "hexsides": {
         "SW": "road+river",
         "NW": "river",
-        "S": "bridge+road+river",
+        "S": "road+river",
         "N": "road",
         "SE": "road"
       },
@@ -11101,7 +11101,7 @@
       "hexsides": {
         "SW": "railroad",
         "NW": "canal",
-        "N": "canal",
+        "N": "bridge+canal",
         "SE": "railroad"
       },
       "city_level": null,
@@ -11127,7 +11127,7 @@
         "16.21"
       ],
       "hexsides": {
-        "S": "canal",
+        "S": "bridge+canal",
         "SE": "canal"
       },
       "city_level": null,
@@ -21637,7 +21637,7 @@
         "SW": "major_river",
         "NW": "railroad+road",
         "S": "major_river",
-        "N": "prohibited",
+        "N": "prohibited+major_river",
         "NE": "railroad",
         "SE": "major_river"
       },
@@ -21666,9 +21666,9 @@
         "29.20"
       ],
       "hexsides": {
-        "S": "prohibited",
-        "NE": "prohibited",
-        "SE": "prohibited"
+        "S": "prohibited+major_river",
+        "NE": "prohibited+major_river",
+        "SE": "prohibited+major_river"
       },
       "city_level": "City",
       "village_no_woods": false,
@@ -21695,9 +21695,9 @@
       ],
       "hexsides": {
         "NW": "prohibited",
-        "N": "prohibited",
-        "NE": "prohibited",
-        "SE": "prohibited"
+        "N": "prohibited+major_river",
+        "NE": "prohibited+major_river",
+        "SE": "prohibited+major_river"
       },
       "city_level": "City",
       "village_no_woods": false,
@@ -21724,9 +21724,9 @@
       ],
       "hexsides": {
         "SW": "road",
-        "S": "prohibited",
+        "S": "prohibited+major_river",
         "NE": "road",
-        "SE": "prohibited"
+        "SE": "prohibited+major_river"
       },
       "city_level": "City",
       "village_no_woods": false,
@@ -21775,7 +21775,7 @@
         "29.24"
       ],
       "hexsides": {
-        "SE": "prohibited"
+        "SE": "prohibited+major_river"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -22438,7 +22438,7 @@
       "hexsides": {
         "NW": "railroad",
         "N": "road",
-        "NE": "prohibited",
+        "NE": "prohibited+major_river",
         "SE": "railroad+road"
       },
       "city_level": null,
@@ -22468,7 +22468,7 @@
         "SW": "road",
         "NW": "road",
         "S": "road",
-        "SE": "prohibited"
+        "SE": "prohibited+major_river"
       },
       "city_level": "Village",
       "village_no_woods": true,
@@ -22496,7 +22496,7 @@
       "hexsides": {
         "SW": "railroad",
         "NW": "major_river",
-        "N": "prohibited"
+        "N": "prohibited+major_river"
       },
       "city_level": "City",
       "village_no_woods": false,
@@ -22525,9 +22525,9 @@
       ],
       "hexsides": {
         "SW": "railroad",
-        "NW": "prohibited",
-        "S": "prohibited",
-        "N": "prohibited",
+        "NW": "prohibited+major_river",
+        "S": "prohibited+major_river",
+        "N": "prohibited+major_river",
         "NE": "prohibited",
         "SE": "railroad"
       },
@@ -22556,9 +22556,9 @@
         "30.20"
       ],
       "hexsides": {
-        "SW": "prohibited",
-        "NW": "prohibited",
-        "S": "prohibited",
+        "SW": "prohibited+major_river",
+        "NW": "prohibited+major_river",
+        "S": "prohibited+major_river",
         "NE": "road"
       },
       "city_level": null,
@@ -22585,9 +22585,9 @@
         "30.21"
       ],
       "hexsides": {
-        "SW": "prohibited",
-        "NW": "prohibited",
-        "N": "prohibited",
+        "SW": "prohibited+major_river",
+        "NW": "prohibited+major_river",
+        "N": "prohibited+major_river",
         "NE": "railroad",
         "SE": "road"
       },
@@ -22617,9 +22617,9 @@
       ],
       "hexsides": {
         "SW": "road",
-        "S": "prohibited",
-        "N": "prohibited",
-        "SE": "prohibited"
+        "S": "prohibited+major_river",
+        "N": "prohibited+major_river",
+        "SE": "prohibited+major_river"
       },
       "city_level": "City",
       "village_no_woods": false,
@@ -22644,8 +22644,8 @@
         "30.23"
       ],
       "hexsides": {
-        "NW": "prohibited",
-        "S": "prohibited",
+        "NW": "prohibited+major_river",
+        "S": "prohibited+major_river",
         "N": "major_river",
         "NE": "major_river",
         "SE": "major_river"
@@ -22675,7 +22675,7 @@
       ],
       "hexsides": {
         "S": "major_river",
-        "SE": "prohibited"
+        "SE": "prohibited+major_river"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -23279,10 +23279,10 @@
         "31.17"
       ],
       "hexsides": {
-        "SW": "prohibited",
-        "NW": "prohibited",
+        "SW": "prohibited+major_river",
+        "NW": "prohibited+major_river",
         "S": "major_river",
-        "N": "prohibited",
+        "N": "prohibited+major_river",
         "NE": "major_river",
         "SE": "major_river"
       },
@@ -23311,7 +23311,7 @@
         "31.18"
       ],
       "hexsides": {
-        "S": "prohibited"
+        "S": "prohibited+major_river"
       },
       "city_level": "City",
       "village_no_woods": false,
@@ -23419,9 +23419,9 @@
       ],
       "hexsides": {
         "SW": "railroad",
-        "NW": "prohibited",
+        "NW": "prohibited+major_river",
         "S": "road",
-        "N": "prohibited",
+        "N": "prohibited+major_river",
         "NE": "bridge+railroad+road+canal"
       },
       "city_level": "City",
@@ -23448,10 +23448,10 @@
       ],
       "hexsides": {
         "NW": "major_river",
-        "S": "prohibited",
+        "S": "prohibited+major_river",
         "N": "major_river",
         "NE": "major_river",
-        "SE": "prohibited"
+        "SE": "prohibited+major_river"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -23463,9 +23463,9 @@
       "row": 23,
       "cx": 3443.1,
       "cy": 1506.1,
-      "terrain": "Water",
+      "terrain": "Open",
       "terrains": [
-        "Water"
+        "Open"
       ],
       "on_map": true,
       "nb": [
@@ -23478,15 +23478,14 @@
       ],
       "hexsides": {
         "SW": "major_river",
-        "NW": "prohibited",
+        "NW": "prohibited+major_river",
         "S": "major_river",
-        "NE": "prohibited",
+        "NE": "prohibited+major_river",
         "SE": "major_river"
       },
       "city_level": null,
       "village_no_woods": false,
-      "airfield": false,
-      "water": true
+      "airfield": false
     },
     "32.24": {
       "col": 32,
@@ -24265,9 +24264,9 @@
       ],
       "hexsides": {
         "SW": "bridge+railroad+road+canal",
-        "NW": "prohibited",
+        "NW": "prohibited+major_river",
         "S": "canal",
-        "N": "prohibited",
+        "N": "prohibited+major_river",
         "NE": "railroad",
         "SE": "canal"
       },
@@ -24296,9 +24295,9 @@
       "hexsides": {
         "SW": "major_river",
         "NW": "major_river",
-        "S": "prohibited",
+        "S": "prohibited+major_river",
         "NE": "major_river",
-        "SE": "prohibited"
+        "SE": "prohibited+major_river"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -24325,7 +24324,7 @@
         "32.24"
       ],
       "hexsides": {
-        "SW": "prohibited",
+        "SW": "prohibited+major_river",
         "SE": "major_river"
       },
       "city_level": "Village",
@@ -24352,7 +24351,7 @@
         "32.25"
       ],
       "hexsides": {
-        "SE": "prohibited"
+        "SE": "prohibited+major_river"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -25105,9 +25104,9 @@
       ],
       "hexsides": {
         "SW": "railroad",
-        "NW": "prohibited",
+        "NW": "prohibited+major_river",
         "S": "bridge+canal",
-        "N": "prohibited",
+        "N": "prohibited+major_river",
         "SE": "railroad"
       },
       "city_level": null,
@@ -25136,8 +25135,8 @@
       "hexsides": {
         "SW": "major_river",
         "NW": "major_river",
-        "S": "prohibited",
-        "N": "prohibited",
+        "S": "prohibited+major_river",
+        "N": "prohibited+major_river",
         "NE": "bridge+canal"
       },
       "city_level": "City",
@@ -25164,11 +25163,11 @@
         "33.25"
       ],
       "hexsides": {
-        "NW": "prohibited",
-        "S": "prohibited",
-        "N": "prohibited",
-        "NE": "prohibited",
-        "SE": "prohibited"
+        "NW": "prohibited+major_river",
+        "S": "prohibited+major_river",
+        "N": "prohibited+major_river",
+        "NE": "prohibited+major_river",
+        "SE": "prohibited+major_river"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -25195,8 +25194,8 @@
         "33.26"
       ],
       "hexsides": {
-        "S": "prohibited",
-        "SE": "prohibited"
+        "S": "prohibited+major_river",
+        "SE": "prohibited+major_river"
       },
       "city_level": "Village",
       "village_no_woods": true,
@@ -25999,9 +25998,9 @@
       ],
       "hexsides": {
         "SW": "bridge+canal",
-        "NW": "prohibited",
+        "NW": "prohibited+major_river",
         "S": "canal",
-        "N": "prohibited"
+        "N": "prohibited+major_river"
       },
       "city_level": "City",
       "village_no_woods": false,
@@ -26027,11 +26026,11 @@
         "34.25"
       ],
       "hexsides": {
-        "SW": "prohibited",
-        "NW": "prohibited",
-        "S": "prohibited",
-        "N": "prohibited",
-        "NE": "prohibited"
+        "SW": "prohibited+major_river",
+        "NW": "prohibited+major_river",
+        "S": "prohibited+major_river",
+        "N": "prohibited+major_river",
+        "NE": "prohibited+major_river"
       },
       "city_level": "Village",
       "village_no_woods": true,
@@ -26057,7 +26056,7 @@
         "34.26"
       ],
       "hexsides": {
-        "S": "prohibited",
+        "S": "prohibited+major_river",
         "NE": "major_river",
         "SE": "major_river"
       },
@@ -26108,7 +26107,7 @@
         "34.28"
       ],
       "hexsides": {
-        "NE": "prohibited"
+        "NE": "prohibited+major_river"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -26838,7 +26837,7 @@
         "35.25"
       ],
       "hexsides": {
-        "N": "prohibited",
+        "N": "prohibited+major_river",
         "NE": "bridge+road+canal"
       },
       "city_level": "City",
@@ -26865,9 +26864,9 @@
         "35.26"
       ],
       "hexsides": {
-        "SW": "prohibited",
+        "SW": "prohibited+major_river",
         "NW": "major_river",
-        "S": "prohibited",
+        "S": "prohibited+major_river",
         "N": "major_river",
         "NE": "canal",
         "SE": "bridge+canal"
@@ -26898,7 +26897,7 @@
       "hexsides": {
         "SW": "major_river",
         "S": "major_river",
-        "NE": "prohibited",
+        "NE": "prohibited+major_river",
         "SE": "major_river"
       },
       "city_level": null,
@@ -26926,9 +26925,9 @@
         "35.28"
       ],
       "hexsides": {
-        "N": "prohibited",
-        "NE": "prohibited",
-        "SE": "prohibited"
+        "N": "prohibited+major_river",
+        "NE": "prohibited+major_river",
+        "SE": "prohibited+major_river"
       },
       "city_level": "Village",
       "village_no_woods": true,
@@ -26954,8 +26953,8 @@
         "35.29"
       ],
       "hexsides": {
-        "SW": "prohibited",
-        "S": "prohibited"
+        "SW": "prohibited+major_river",
+        "S": "prohibited+major_river"
       },
       "city_level": "Village",
       "village_no_woods": true,
@@ -27732,7 +27731,7 @@
         "SW": "canal",
         "NW": "major_river",
         "S": "railroad+road",
-        "N": "prohibited",
+        "N": "prohibited+major_river",
         "NE": "railroad+road"
       },
       "city_level": "Village",
@@ -27760,9 +27759,9 @@
         "36.27"
       ],
       "hexsides": {
-        "SW": "prohibited",
-        "NW": "prohibited",
-        "S": "prohibited",
+        "SW": "prohibited+major_river",
+        "NW": "prohibited+major_river",
+        "S": "prohibited+major_river",
         "N": "major_river",
         "NE": "canal"
       },
@@ -27791,7 +27790,7 @@
         "36.28"
       ],
       "hexsides": {
-        "SW": "prohibited",
+        "SW": "prohibited+major_river",
         "S": "major_river",
         "NE": "major_river",
         "SE": "major_river"
@@ -34278,9 +34277,7 @@
         "44.11",
         "44.12"
       ],
-      "hexsides": {
-        "SE": "prohibited"
-      },
+      "hexsides": {},
       "city_level": null,
       "village_no_woods": false,
       "airfield": false
@@ -35163,7 +35160,6 @@
       ],
       "hexsides": {
         "SW": "railroad+road_highway",
-        "NW": "prohibited",
         "N": "railroad",
         "NE": "road_highway"
       },
@@ -36637,9 +36633,7 @@
         "46.32",
         "46.33"
       ],
-      "hexsides": {
-        "NE": "canal"
-      },
+      "hexsides": {},
       "city_level": null,
       "village_no_woods": false,
       "airfield": false
@@ -36665,8 +36659,7 @@
       "hexsides": {
         "NW": "major_river",
         "N": "major_river",
-        "NE": "major_river",
-        "SE": "river"
+        "NE": "major_river"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -37521,9 +37514,7 @@
         "47.32",
         "47.33"
       ],
-      "hexsides": {
-        "N": "canal"
-      },
+      "hexsides": {},
       "city_level": null,
       "village_no_woods": false,
       "airfield": false
@@ -37547,12 +37538,8 @@
         "47.34"
       ],
       "hexsides": {
-        "SW": "canal",
-        "NW": "river",
-        "S": "canal",
         "N": "major_river",
-        "NE": "major_river",
-        "SE": "canal"
+        "NE": "major_river"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -38450,9 +38437,7 @@
         "48.33"
       ],
       "hexsides": {
-        "NW": "canal",
-        "N": "major_river",
-        "NE": "canal"
+        "N": "major_river"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -38863,8 +38848,8 @@
       "hexsides": {
         "SW": "bridge+railroad+road_highway+canal",
         "S": "canal",
-        "NE": "bridge+railroad+canal",
-        "SE": "road_highway+canal"
+        "NE": "railroad+canal",
+        "SE": "bridge+road_highway+canal"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -39345,9 +39330,8 @@
       ],
       "hexsides": {
         "S": "major_river",
-        "N": "canal",
-        "NE": "canal",
-        "SE": "bridge+canal"
+        "NE": "river",
+        "SE": "bridge+river"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -39373,12 +39357,10 @@
         "49.34"
       ],
       "hexsides": {
-        "SW": "canal",
         "NW": "major_river",
-        "S": "canal",
         "N": "major_river",
         "NE": "river",
-        "SE": "canal"
+        "SE": "river"
       },
       "city_level": null,
       "village_no_woods": false,
@@ -39405,7 +39387,6 @@
       ],
       "hexsides": {
         "S": "major_river",
-        "NE": "major_river",
         "SE": "major_river"
       },
       "city_level": null,
@@ -39820,7 +39801,7 @@
       ],
       "hexsides": {
         "SW": "canal",
-        "NW": "road_highway+canal",
+        "NW": "bridge+road_highway+canal",
         "S": "road",
         "N": "road"
       },
@@ -39848,7 +39829,7 @@
         "50.15"
       ],
       "hexsides": {
-        "SW": "bridge+railroad+canal",
+        "SW": "railroad+canal",
         "NW": "canal",
         "S": "road",
         "N": "bridge+road+canal",
@@ -40303,7 +40284,7 @@
       ],
       "hexsides": {
         "SW": "major_river",
-        "NW": "bridge+canal",
+        "NW": "bridge+river",
         "S": "major_river",
         "N": "canal",
         "SE": "major_river"
@@ -40332,8 +40313,8 @@
         "50.33"
       ],
       "hexsides": {
-        "SW": "canal",
-        "NW": "canal",
+        "SW": "river",
+        "NW": "river",
         "S": "canal",
         "NE": "canal",
         "SE": "canal"
@@ -40390,7 +40371,6 @@
         "50.35"
       ],
       "hexsides": {
-        "SW": "major_river",
         "S": "major_river",
         "NE": "major_river",
         "SE": "major_river"
