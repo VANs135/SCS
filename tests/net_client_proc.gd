@@ -314,6 +314,571 @@ func _fj_airflow(guest, app, done_path: String, wave_limit: int = 6,
 	return result
 
 
+func _wait_seq(guest, before: int, timeout_ms: int = 8000) -> bool:
+	var deadline := Time.get_ticks_msec() + timeout_ms
+	while Time.get_ticks_msec() < deadline:
+		guest.poll()
+		if guest.client != null and int(guest.client.seq) > before:
+			await create_timer(0.08).timeout
+			return true
+		await create_timer(0.05).timeout
+	return false
+
+
+func _wait_app(guest, app, pred: Callable, timeout_ms: int = 8000) -> bool:
+	var deadline := Time.get_ticks_msec() + timeout_ms
+	while Time.get_ticks_msec() < deadline:
+		guest.poll()
+		if app.state != null and bool(pred.call()):
+			return true
+		await create_timer(0.05).timeout
+	return false
+
+
+func _fj_ui_dbg(guest, app) -> Dictionary:
+	var st = app.state
+	return {
+		"seatSide": str(guest.client.side) if guest.client != null else "",
+		"localSide": str(app.local_side),
+		"aiRunning": bool(app._ai_running),
+		"airAaHold": bool(app._air_aa_hold),
+		"endText": str(app.end_button.text) if app.end_button != null else "",
+		"status": str(guest.status),
+		"lastError": str(guest.client.last_error) if guest.client != null and "last_error" in guest.client else "",
+		"hasState": st != null,
+		"phase": int(st.phase) if st != null else -1,
+		"active": str(st.active_side) if st != null else "",
+		"setupActive": bool(st.setup_active) if st != null else false,
+		"gameOver": bool(st.game_over) if st != null else false,
+		"endNull": app.end_button == null,
+		"endVisible": app.end_button.visible if app.end_button != null else false,
+		"endDisabled": app.end_button.disabled if app.end_button != null else false,
+		"netBusy": bool(app._net_busy),
+		"interrupt": app._net_interrupt.duplicate(true) if app._net_interrupt is Dictionary else {},
+	}
+
+
+func _fj_ui_advance_phase(guest, app, want_phase: int, timeout_ms: int = 25000) -> bool:
+	var deadline := Time.get_ticks_msec() + timeout_ms
+	while Time.get_ticks_msec() < deadline:
+		guest.poll()
+		if app.state != null:
+			if int(app.state.phase) == want_phase:
+				return true
+			if bool(app.state.game_over):
+				return false
+			if str(guest.client.side) == str(app.state.active_side) \
+					and app.end_button != null and app.end_button.visible \
+					and not app.end_button.disabled:
+				var before := int(guest.client.seq)
+				app.end_button.pressed.emit()
+				await _wait_seq(guest, before, 6000)
+				continue
+		await create_timer(0.05).timeout
+	return false
+
+
+func _fj_ui_plan(guest, app, uid: String, hx: String, choice: String) -> Dictionary:
+	var planner = app._planned_air_controller()
+	if planner == null:
+		return {"ok": false, "error": "no air planner", "uid": uid, "hex": hx, "choice": choice}
+	if not bool(planner.airdrop_select(uid)):
+		return {"ok": false, "error": "roster select failed", "uid": uid, "hex": hx, "choice": choice}
+	app._refresh()
+	var idx := -1
+	for i in app.air_plan_mode.item_count:
+		if str(app.air_plan_mode.get_item_metadata(i)) == choice:
+			idx = i
+			break
+	if idx < 0:
+		return {"ok": false, "error": "choice missing: " + choice, "uid": uid, "hex": hx, "choice": choice}
+	app.air_plan_mode.select(idx)
+	var before := int(guest.client.seq)
+	app._on_drop_hex(hx)
+	if not await _wait_seq(guest, before, 8000):
+		return {"ok": false, "error": "air_plan rejected: " + str(guest.client.last_error),
+			"uid": uid, "hex": hx, "choice": choice}
+	await create_timer(0.05).timeout
+	return {"ok": true, "uid": uid, "hex": hx, "choice": choice}
+
+
+func _fj_ui_handle_pending(guest, app, timeout_ms: int = 40000) -> Dictionary:
+	var deadline := Time.get_ticks_msec() + timeout_ms
+	var count := 0
+	var by_type := {}
+	while Time.get_ticks_msec() < deadline:
+		guest.poll()
+		if app.state == null:
+			await create_timer(0.05).timeout
+			continue
+		var planner = app._planned_air_controller()
+		if planner == null:
+			await create_timer(0.05).timeout
+			continue
+		var info: Dictionary = planner.controls()
+		var ledger: Dictionary = planner._ledger()
+		var stage := str(ledger.get("stage", ""))
+		var pending: Dictionary = info.get("pending", {})
+		if pending.is_empty():
+			if stage == "closed":
+				return {"ok": true, "choices": count, "byType": by_type, "closed": true}
+			await create_timer(0.05).timeout
+			continue
+		if _fj_pending_owner(pending) != str(guest.client.side):
+			await create_timer(0.05).timeout
+			continue
+		var kind := _fj_choice_type(pending)
+		var before := int(guest.client.seq)
+		if kind == "terrainLoss":
+			if app.air_list.get_child_count() <= 0:
+				await create_timer(0.05).timeout
+				continue
+			var btn = app.air_list.get_child(0)
+			if btn is Button:
+				(btn as Button).pressed.emit()
+		else:
+			var opts: Array = pending.get("options", [])
+			if not opts.is_empty():
+				app._on_glider_adjust_hex(str(opts[0]))
+			elif kind == "aa":
+				app.air_aa_pass.pressed.emit()
+			else:
+				app.air_plan_pass.pressed.emit()
+		if not await _wait_seq(guest, before, 8000):
+			return {"ok": false, "choices": count, "byType": by_type,
+				"error": "air_choice rejected: " + str(guest.client.last_error), "stage": stage}
+		by_type[kind] = int(by_type.get(kind, 0)) + 1
+		count += 1
+	return {"ok": false, "choices": count, "byType": by_type, "closed": false,
+		"error": "pending timeout", "stage": "timeout"}
+
+
+func _fj_ui_wait_done(guest, app, done_path: String, timeout_ms: int = 60000) -> Dictionary:
+	if not await _wait_file(done_path, timeout_ms):
+		return {"ok": false, "role": "follower", "error": "leader done missing"}
+	var leader := _read_json(done_path)
+	var want_seq := int(leader.get("seq", 0))
+	var deadline := Time.get_ticks_msec() + 8000
+	while Time.get_ticks_msec() < deadline:
+		guest.poll()
+		if guest.client == null or int(guest.client.seq) >= want_seq:
+			break
+		await create_timer(0.05).timeout
+	await create_timer(0.08).timeout
+	var follower_ok := bool(leader.get("ok", false)) and guest.client != null \
+		and int(guest.client.seq) >= want_seq
+	return {"ok": follower_ok, "role": "follower", "leader": leader,
+		"seq": int(guest.client.seq) if guest.client != null else -1}
+
+
+func _fj_landed_map(app, specs: Array) -> Dictionary:
+	var out := {}
+	if app.state == null:
+		return out
+	for sp in specs:
+		var uid := str(sp)
+		out[uid] = str(app.state.unit_state.get(uid, {}).get("hex", ""))
+	return out
+
+
+func _fj_find_special(app, kind: String, exclude: String = "") -> Dictionary:
+	var st = app.state
+	if st == null or st.airdrop_mod == null:
+		return {}
+	var planner = st.airdrop_mod
+	if kind == "stadium":
+		var shx := str(planner.scenario.get("stadium", ""))
+		if shx == "":
+			return {}
+		for raw_uid in planner.airdrop_roster():
+			var uid := str(raw_uid)
+			if uid == exclude:
+				continue
+			var placed: Dictionary = planner.placement(uid, shx, "paradrop")
+			if bool(placed.get("ok", false)) and str(placed.get("special", "")) == "stadium":
+				return {"uid": uid, "hex": shx, "choice": "paradrop", "kind": "stadium"}
+		return {}
+	for raw_uid in planner.airdrop_roster():
+		var uid2 := str(raw_uid)
+		if uid2 == exclude:
+			continue
+		for raw_hex in st.hexes:
+			var hx := str(raw_hex)
+			if kind == "village":
+				var names: Array = st.terrain_names(hx)
+				if not ("Village" in names) or "Woods" in names:
+					continue
+			var placed2: Dictionary = planner.placement(uid2, hx, "paradrop")
+			if bool(placed2.get("ok", false)) and str(placed2.get("special", "")) == kind:
+				return {"uid": uid2, "hex": hx, "choice": "paradrop", "kind": kind}
+	return {}
+
+
+func _fj_find_seaplane(app, exclude: String = "") -> Dictionary:
+	var st = app.state
+	if st == null or st.airdrop_mod == null:
+		return {}
+	var planner = st.airdrop_mod
+	for raw_uid in planner.airdrop_roster():
+		var uid := str(raw_uid)
+		if uid == exclude:
+			continue
+		if not planner.airdrop_choices(uid).has("seaplane"):
+			continue
+		var hist := ""
+		if planner.reserve.has(uid):
+			hist = str(planner.reserve[uid].get("historicalHex", ""))
+		if hist != "" and bool(planner.placement(uid, hist, "seaplane").get("ok", false)):
+			return {"uid": uid, "hex": hist, "choice": "seaplane", "kind": "seaplane"}
+		for raw_hex in st.hexes:
+			var hx := str(raw_hex)
+			if bool(planner.placement(uid, hx, "seaplane").get("ok", false)):
+				return {"uid": uid, "hex": hx, "choice": "seaplane", "kind": "seaplane"}
+	return {}
+
+
+func _fj_ui_special(guest, app, done_path: String) -> Dictionary:
+	if done_path == "":
+		return {"ok": false, "error": "missing --done"}
+	if not await _fj_ui_advance_phase(guest, app, GameState.Phase.AIR_DROP, 25000):
+		return {"ok": false, "stage": "advance", "error": "air drop not reached",
+			"dbg": _fj_ui_dbg(guest, app)}
+	var me := str(guest.client.side)
+	if me == "axis":
+		var stadium := _fj_find_special(app, "stadium")
+		var village := _fj_find_special(app, "village", str(stadium.get("uid", "")))
+		var sea := _fj_find_seaplane(app, str(stadium.get("uid", "")))
+		if not stadium.is_empty() and str(village.get("uid", "")) == str(stadium.get("uid", "")):
+			village = {}
+		if not sea.is_empty() and str(sea.get("uid", "")) != "" \
+				and (str(sea.get("uid", "")) == str(stadium.get("uid", "")) \
+					or str(sea.get("uid", "")) == str(village.get("uid", ""))):
+			sea = _fj_find_seaplane(app, str(village.get("uid", "")))
+		var fail := {"ok": false, "role": "leader", "stage": "find",
+			"stadium": stadium, "village": village, "seaplane": sea,
+			"error": "special target missing"}
+		if stadium.is_empty() or village.is_empty() or sea.is_empty():
+			_fj_ui_write_fail(done_path, fail)
+			return fail
+		var specs := [stadium, village, sea]
+		var planned: Array = []
+		for sp in specs:
+			var pr: Dictionary = await _fj_ui_plan(guest, app, str(sp["uid"]),
+				str(sp["hex"]), str(sp["choice"]))
+			if not bool(pr.get("ok", false)):
+				var pf := {"ok": false, "role": "leader", "stage": "plan",
+					"planned": planned, "failed": pr, "error": str(pr.get("error", ""))}
+				_fj_ui_write_fail(done_path, pf)
+				return pf
+			planned.append(pr)
+		var before := int(guest.client.seq)
+		if app.air_plan_resolve == null or not app.air_plan_resolve.visible:
+			var rf := {"ok": false, "role": "leader", "stage": "resolve",
+				"planned": planned, "error": "resolve button hidden"}
+			_fj_ui_write_fail(done_path, rf)
+			return rf
+		app.air_plan_resolve.pressed.emit()
+		if not await _wait_seq(guest, before, 8000):
+			var rr := {"ok": false, "role": "leader", "stage": "resolve",
+				"planned": planned, "error": "air_plan_resolve rejected"}
+			_fj_ui_write_fail(done_path, rr)
+			return rr
+		var choices := await _fj_ui_handle_pending(guest, app, 45000)
+		await create_timer(0.08).timeout
+		var uids: Array = []
+		for sp in specs:
+			uids.append(str(sp["uid"]))
+		var stadium_uid := str(stadium.get("uid", ""))
+		var result := {
+			"ok": bool(choices.get("ok", false)), "role": "leader",
+			"stage": "closed" if bool(choices.get("closed", false)) else "choices",
+			"planned": planned, "targets": specs.duplicate(true),
+			"stadiumUid": stadium_uid,
+			"stadiumJumper": bool(app.state.unit_state.get(stadium_uid, {}).get("stadium_jumper", false)),
+			"landed": _fj_landed_map(app, uids),
+			"choices": int(choices.get("choices", 0)),
+			"byType": choices.get("byType", {}),
+			"closed": bool(choices.get("closed", false)),
+			"seq": int(guest.client.seq),
+		}
+		if not bool(result["ok"]):
+			result["error"] = str(choices.get("error", ""))
+		_write(done_path, result)
+		return result
+	# follower（盟军）：先按本方待选作答，再与轴心写下的最终序号对齐
+	var follower_choices := await _fj_ui_handle_pending(guest, app, 45000)
+	var sync := await _fj_ui_wait_done(guest, app, done_path, 60000)
+	await create_timer(0.08).timeout
+	var leader: Dictionary = sync.get("leader", {})
+	var uids_f: Array = []
+	for sp in leader.get("planned", []):
+		uids_f.append(str(sp.get("uid", "")))
+	var stadium_uid_f := str(leader.get("stadiumUid", ""))
+	var result_f := {
+		"ok": bool(sync.get("ok", false)) and bool(leader.get("ok", false)),
+		"role": "follower",
+		"leader": leader,
+		"stadiumUid": stadium_uid_f,
+		"stadiumJumper": bool(app.state.unit_state.get(stadium_uid_f, {}).get("stadium_jumper", false)),
+		"choices": int(follower_choices.get("choices", 0)),
+		"byType": follower_choices.get("byType", {}),
+		"landed": _fj_landed_map(app, uids_f),
+		"seq": int(guest.client.seq) if guest.client != null else -1,
+	}
+	if not bool(follower_choices.get("ok", false)):
+		result_f["ok"] = false
+		result_f["error"] = str(follower_choices.get("error", ""))
+	elif not bool(sync.get("ok", false)):
+		result_f["error"] = str(sync.get("error", ""))
+	return result_f
+
+
+func _fj_ui_write_fail(done_path: String, result: Dictionary) -> void:
+	if not result.has("seq"):
+		result["seq"] = 0
+	_write(done_path, result)
+
+
+func _fj_ui_conditional(guest, app, done_path: String) -> Dictionary:
+	if done_path == "":
+		return {"ok": false, "error": "missing --done"}
+	if not await _fj_ui_advance_phase(guest, app, GameState.Phase.AIR_DROP, 15000):
+		return {"ok": false, "stage": "advance", "error": "air drop not reached"}
+	var me := str(guest.client.side)
+	if me == "axis":
+		var st = app.state
+		var planner = st.airdrop_mod
+		var cond_uid := ""
+		var cond_ids := {}
+		for entry in planner.scenario.get("conditionalAirLanding", {}).get("units", []):
+			cond_ids[str(entry.get("unitId", ""))] = true
+		for raw in planner.airdrop_roster():
+			var uid := str(raw)
+			if cond_ids.has(uid) and planner.airdrop_choices(uid).has("air_landing"):
+				cond_uid = uid
+				break
+		var unlocked := bool((st.vp_ledger.get("airlift", {}) as Dictionary).get("conditionalUnlocked", false))
+		var fail := {"ok": false, "role": "leader", "stage": "find",
+			"unlocked": unlocked, "condUid": cond_uid, "error": "conditional unit missing"}
+		if cond_uid == "":
+			_fj_ui_write_fail(done_path, fail)
+			return fail
+		var land_hx := ""
+		for raw_hx in planner.fields.keys():
+			var hx := str(raw_hx)
+			if not st.enemy_units_at(hx, "axis").is_empty():
+				continue
+			if bool(planner.placement(cond_uid, hx, "air_landing").get("ok", false)):
+				land_hx = hx
+				break
+		if land_hx == "":
+			fail["error"] = "no landing field"
+			_fj_ui_write_fail(done_path, fail)
+			return fail
+		var pr: Dictionary = await _fj_ui_plan(guest, app, cond_uid, land_hx, "air_landing")
+		if not bool(pr.get("ok", false)):
+			var pf := {"ok": false, "role": "leader", "stage": "plan",
+				"unlocked": unlocked, "condUid": cond_uid, "hex": land_hx,
+				"failed": pr, "error": str(pr.get("error", ""))}
+			_fj_ui_write_fail(done_path, pf)
+			return pf
+		var before := int(guest.client.seq)
+		if app.air_plan_resolve == null or not app.air_plan_resolve.visible:
+			var rf := {"ok": false, "role": "leader", "stage": "resolve",
+				"unlocked": unlocked, "condUid": cond_uid, "hex": land_hx,
+				"error": "resolve button hidden"}
+			_fj_ui_write_fail(done_path, rf)
+			return rf
+		app.air_plan_resolve.pressed.emit()
+		if not await _wait_seq(guest, before, 8000):
+			var rr := {"ok": false, "role": "leader", "stage": "resolve",
+				"unlocked": unlocked, "condUid": cond_uid, "hex": land_hx,
+				"error": "air_plan_resolve rejected"}
+			_fj_ui_write_fail(done_path, rr)
+			return rr
+		var choices := await _fj_ui_handle_pending(guest, app, 45000)
+		await create_timer(0.08).timeout
+		var result := {
+			"ok": bool(choices.get("ok", false)), "role": "leader",
+			"unlocked": unlocked, "condUid": cond_uid, "hex": land_hx,
+			"landed": _fj_landed_map(app, [cond_uid]),
+			"choices": int(choices.get("choices", 0)),
+			"byType": choices.get("byType", {}),
+			"closed": bool(choices.get("closed", false)),
+			"seq": int(guest.client.seq),
+		}
+		if not bool(result["ok"]):
+			result["error"] = str(choices.get("error", ""))
+		_write(done_path, result)
+		return result
+	var follower_choices := await _fj_ui_handle_pending(guest, app, 45000)
+	var sync := await _fj_ui_wait_done(guest, app, done_path, 60000)
+	await create_timer(0.08).timeout
+	var leader: Dictionary = sync.get("leader", {})
+	var uid_f := str(leader.get("condUid", ""))
+	var result_f := {
+		"ok": bool(sync.get("ok", false)) and bool(leader.get("ok", false)),
+		"role": "follower",
+		"leader": leader,
+		"landed": _fj_landed_map(app, [uid_f]),
+		"choices": int(follower_choices.get("choices", 0)),
+		"byType": follower_choices.get("byType", {}),
+		"seq": int(guest.client.seq) if guest.client != null else -1,
+	}
+	if not bool(follower_choices.get("ok", false)):
+		result_f["ok"] = false
+		result_f["error"] = str(follower_choices.get("error", ""))
+	elif not bool(sync.get("ok", false)):
+		result_f["error"] = str(sync.get("error", ""))
+	return result_f
+
+
+func _fj_ui_open_menu(app, hx: String, uid: String) -> void:
+	app._select_hex(hx, true, [uid])
+	app._refresh()
+	app._refresh_work_rule_menu()
+	app._open_rule_popup(Vector2(120, 120))
+
+
+func _fj_ui_menu_snapshot(app, op: String) -> Dictionary:
+	var st = app.state
+	if st == null:
+		return {}
+	match op:
+		"gold":
+			return {
+				"goldCarrier": str(st.vp_ledger.get("goldCarrier", "")),
+				"movesGold": bool(st.profile.special_units.moves_gold("C106")),
+			}
+		"reorganize":
+			return {"c106StepLost": bool(st.is_step_lost("C106"))}
+		"evacuate":
+			return {
+				"c029Hex": str(st.unit_state.get("C029", {}).get("hex", "")),
+				"c029Exited": bool(st.unit_state.get("C029", {}).get("exited", false)),
+			}
+		"canal_bridge":
+			var pend: Dictionary = (st.vp_ledger.get("fjEngineer", {}) as Dictionary).get("pending", {})
+			return {
+				"engineerPending": pend.has("C261"),
+				"engineerFrom": str((pend.get("C261", {}) as Dictionary).get("hex", "")),
+				"engineerTo": str((pend.get("C261", {}) as Dictionary).get("to", "")),
+				"workCount": st.engineer_works.size(),
+			}
+	return {}
+
+
+func _fj_ui_menu(guest, app, done_path: String, op: String) -> Dictionary:
+	if done_path == "":
+		return {"ok": false, "error": "missing --done"}
+	await _wait_app(guest, app, func():
+		return app.state != null and guest.client != null \
+			and int(app.state.turn) == int((guest.client.view as Dictionary).get("turn", -1)) \
+			and int(app.state.phase) == int((guest.client.view as Dictionary).get("phase", -1)), 5000)
+	var me := str(guest.client.side)
+	var active := str(app.state.active_side) if app.state != null else ""
+	if me != active:
+		var sync := await _fj_ui_wait_done(guest, app, done_path, 40000)
+		await create_timer(0.08).timeout
+		var leader_l: Dictionary = sync.get("leader", {})
+		var result_f := {
+			"ok": bool(sync.get("ok", false)) and bool(leader_l.get("ok", false)),
+			"role": "follower",
+			"leader": leader_l,
+			"op": op,
+			"clicked": leader_l.get("clicked", {}),
+			"state": _fj_ui_menu_snapshot(app, op),
+			"seq": int(guest.client.seq) if guest.client != null else -1,
+		}
+		if not bool(sync.get("ok", false)):
+			result_f["error"] = str(sync.get("error", ""))
+		return result_f
+	var clicked := {}
+	var ux := ""
+	var before := int(guest.client.seq)
+	match op:
+		"gold":
+			_fj_ui_open_menu(app, "32.18", "C106")
+			var idx_g := -1
+			for i in app._work_rule_actions.size():
+				if str(app._work_rule_actions[i].get("id", "")) == "gold":
+					idx_g = i
+					break
+			if idx_g < 0:
+				var fg := {"ok": false, "role": "leader", "op": op,
+					"actions": app._work_rule_actions.duplicate(true), "error": "gold menu item missing"}
+				_fj_ui_write_fail(done_path, fg)
+				return fg
+			clicked = app._work_rule_actions[idx_g].duplicate(true)
+			app.rule_popup.emit_signal("id_pressed", idx_g)
+		"reorganize":
+			_fj_ui_open_menu(app, "49.16", "C024")
+			var idx_r := -1
+			for i in app._work_rule_actions.size():
+				var a: Dictionary = app._work_rule_actions[i]
+				if str(a.get("id", "")) == "reorganize" and str(a.get("item", "")) == "C106":
+					idx_r = i
+					break
+			if idx_r < 0:
+				var fr := {"ok": false, "role": "leader", "op": op,
+					"actions": app._work_rule_actions.duplicate(true), "error": "reorganize menu item missing"}
+				_fj_ui_write_fail(done_path, fr)
+				return fr
+			clicked = app._work_rule_actions[idx_r].duplicate(true)
+			app.rule_popup.emit_signal("id_pressed", idx_r)
+		"evacuate":
+			app._select_hex("59.17", true, ["C029"])
+			app._refresh()
+			if app.evacuate_button == null or not app.evacuate_button.visible:
+				var fe := {"ok": false, "role": "leader", "op": op,
+					"error": "evacuate button hidden", "selected": str(app.selected_unit)}
+				_fj_ui_write_fail(done_path, fe)
+				return fe
+			clicked = {"id": "evacuate", "uid": "C029", "label": "撤离选中算子"}
+			app.evacuate_button.pressed.emit()
+		"canal_bridge":
+			_fj_ui_open_menu(app, "2.31", "C261")
+			var idx_c := -1
+			for i in app._work_rule_actions.size():
+				var ac: Dictionary = app._work_rule_actions[i]
+				if str(ac.get("engineerKind", "")) == "canal_bridge":
+					idx_c = i
+					break
+			if idx_c < 0:
+				var fc := {"ok": false, "role": "leader", "op": op,
+					"actions": app._work_rule_actions.duplicate(true), "error": "canal menu item missing"}
+				_fj_ui_write_fail(done_path, fc)
+				return fc
+			clicked = app._work_rule_actions[idx_c].duplicate(true)
+			app.rule_popup.emit_signal("id_pressed", idx_c)
+			if not bool(app._eng_mode) or app._eng_cands.is_empty():
+				var fce := {"ok": false, "role": "leader", "op": op,
+					"clicked": clicked, "error": "canal engineer mode not entered"}
+				_fj_ui_write_fail(done_path, fce)
+				return fce
+			ux = str(app._eng_cands[0].get("hex", ""))
+			clicked["hex"] = ux
+			before = int(guest.client.seq)
+			app._on_hex_clicked(ux)
+		_:
+			return {"ok": false, "role": "leader", "op": op, "error": "unknown menu op"}
+	if not await _wait_seq(guest, before, 8000):
+		var fr2 := {"ok": false, "role": "leader", "op": op, "clicked": clicked,
+			"error": "ui menu action rejected: " + str(guest.client.last_error)}
+		_fj_ui_write_fail(done_path, fr2)
+		return fr2
+	await create_timer(0.08).timeout
+	var result := {
+		"ok": true, "role": "leader", "op": op, "clicked": clicked,
+		"state": _fj_ui_menu_snapshot(app, op),
+		"seq": int(guest.client.seq),
+	}
+	if op == "canal_bridge":
+		result["engModeAfter"] = bool(app._eng_mode)
+	_write(done_path, result)
+	return result
+
+
 func _run() -> void:
 	var invite_path := _arg("invite-file")
 	var out_path := _arg("out")
@@ -324,6 +889,7 @@ func _run() -> void:
 	var work := _arg("work")
 	var scenario := _arg("scenario")
 	var action := _arg("action")
+	var menu_op := _arg("op")
 	var wave_limit := int(_arg("wave-limit"))
 	var use_history := _arg("use-history") == "1"
 	if invite_path == "" or out_path == "" or final_path == "" or seat == "":
@@ -341,16 +907,8 @@ func _run() -> void:
 		quit(1)
 		return
 	var guest = joined.get("guest")
-	var app = load("res://main.tscn").instantiate()
-	app.work_id = work
-	app.scenario_id = scenario
-	app.game_mode = "NET"
-	app.net_seat = seat
-	app.net_guest = guest
-	root.add_child(app)
-	await process_frame
-	await process_frame
-
+	# 先等客机入席拿到本席阵营，再开 app：真实大厅也是 net_guest 就绪后才实例化盘面，
+	# app._ready 依赖 net_guest.client.side 固定 local_side / player_side。
 	var deadline := Time.get_ticks_msec() + 15000
 	while Time.get_ticks_msec() < deadline:
 		guest.poll()
@@ -366,11 +924,21 @@ func _run() -> void:
 		"matchId": str(guest.client.match_id) if guest.client != null else "",
 		"error": str(guest.error),
 	}
-	_write(out_path, ready)
 	if not bool(ready["ok"]):
+		_write(out_path, ready)
 		guest.stop()
 		quit(1)
 		return
+	var app = load("res://main.tscn").instantiate()
+	app.work_id = work
+	app.scenario_id = scenario
+	app.game_mode = "NET"
+	app.net_seat = seat
+	app.net_guest = guest
+	root.add_child(app)
+	await process_frame
+	await process_frame
+	_write(out_path, ready)
 
 	# 等父测试确认两席都已 ready 再一起行动，避免一方先退出。
 	var go_deadline := Time.get_ticks_msec() + 20000
@@ -407,6 +975,24 @@ func _run() -> void:
 		else:
 			action_result = await _fj_airflow(guest, app, done_path,
 				wave_limit if wave_limit > 0 else 6, use_history)
+		target_seq = int(guest.client.seq)
+	elif action == "fj_ui_special":
+		if done_path == "":
+			action_result = {"ok": false, "error": "missing --done"}
+		else:
+			action_result = await _fj_ui_special(guest, app, done_path)
+		target_seq = int(guest.client.seq)
+	elif action == "fj_ui_conditional":
+		if done_path == "":
+			action_result = {"ok": false, "error": "missing --done"}
+		else:
+			action_result = await _fj_ui_conditional(guest, app, done_path)
+		target_seq = int(guest.client.seq)
+	elif action == "fj_ui_menu":
+		if done_path == "":
+			action_result = {"ok": false, "error": "missing --done"}
+		else:
+			action_result = await _fj_ui_menu(guest, app, done_path, menu_op)
 		target_seq = int(guest.client.seq)
 	elif action == "ins_dz":
 		# INS 5.2：历史 DZ 只留波兰旅二选一；盟军席按裁判给出的高亮格

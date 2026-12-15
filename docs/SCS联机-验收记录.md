@@ -431,3 +431,14 @@ INS 5.4 的跨进程探针证明的是历史落点 `air_drop`；FJ 走的是完�
 - **协议与镜像**：`protocol.gd` 新增 `rule_action` / `engineer` 白名单与载荷校验；`view_mirror.gd` 合并 FJ 账本、恢复工兵作业与扩展单位字段，并按 `planner` 把空降/空中弹幕账本分别写入 `airlift` / `fjAirSupport`。
 - **测试结果**：`test_net_fj_rules` 119/0；回归 `test_net_fj_special_ui`、`test_net_fj_airdrop`、`test_net_fj_airdrop_ui`、`test_net_fj_full_wave`（42/0）、`test_net_accept_fj_5_1/5_2/5_3`（31/0、65/0、109/0）、`test_fj_printed_rules`、`test_net_fj_direct`、`test_net_home_direct_fj`、`test_net_ui_clicks`、`test_home_menu` 全部 0 失败。
 - **边界**：本次验证覆盖裁判会话、协议、双端视图镜像与 UI 接线；真实两进程的逐项人工点击（条件空运/特殊伞降/水上飞机/专规右键菜单）仍可作为发布前跨进程专项补测。INS 的对应分支不受影响（`airdrop_net.gd` INS 分支未改）。
+
+## 2026-12-16 FJ 专规真实两进程逐项人工点击
+
+新增 `tests/test_net_fj_ui_rules_cross_process.gd`，并在 `tests/net_client_proc.gd` 增加 `fj_ui_special` / `fj_ui_conditional` / `fj_ui_menu` 动作；父进程拉起真实 `server/match_main.gd`，两个独立 Godot 进程各自载入真实 `main.tscn`，全程通过真实 app 的窗口按钮、盘面点击与 `PopupMenu.id_pressed` 提交命令，并在两进程核对同一 `seq`、落点与镜像状态：
+
+- **5.3 特殊伞降与水上飞机（新局，无预置存档）**：两席各点结束阶段按钮推进到 AIR_DROP；轴心在空降窗选体育场排/村庄排/水上飞机并点盘面落点，再点“结算空降”；盟军与轴心各自按 pending 作答直至波次关闭。核对三类目标各一、均落在点击格、体育场排 `stadium_jumper=true`、双端落点与标记镜像一致。
+- **5.2 条件空运（预置满足解锁条件的检查点）**：预置原有空降部队全部到位、机场 49.16 德控且无敌防空覆盖，真实裁判从检查点恢复后账本 `conditionalUnlocked=true`、名册含条件单位；轴心在真实空降窗选 C249 与机场 49.16 并结算，双端 C249 落点一致。
+- **专规右键菜单/按钮**：5.3 黄金装载（盟军同格 C106，经 `PopupMenu.id_pressed` 触发，双端 `goldCarrier=C106` 且 `moves_gold` 为真）；5.3 重组（C024 重整 C106，动作带 `uid/item` 经裁判合法动作表重建，双端 C106 满步）；5.2 撤离按钮（C029 选中后点撤离按钮，双端 `hex=""`、`exited=true`）；5.3 运河架桥（C261 选“运河架桥”进入工兵态，再点盘面候选格边 `2.32`，双端 `fjEngineer.pending.C261` 记录起讫 2.31→2.32，完工仍留待下一回合）。
+- **测试基础设施**：`net_client_proc.gd` 改为先等 `guest.status=ready`（拿到本席阵营）再实例化 app，与真实大厅“等待室就绪后才进盘面”的顺序一致；否则 `app.local_side` 会因提前实例化为空，联机结束阶段按钮被误禁用。
+- **结果**：`test_net_fj_ui_rules_cross_process.gd` 84 断言 0 失败；回归 `test_net_fj_5_3_full_cross_process.gd` 36/0、`test_net_fj_5_2_full_cross_process.gd` 34/0、`test_net_ins_dz_cross_process.gd` 29/0 全部通过。
+- **边界**：条件空运与专规菜单使用父进程预写的 `MatchSession` 检查点，让真实裁判恢复合成前置局面后再由真实 UI 点击；5.3 特殊伞降/水上飞机走完整新局推进。本次未改动生产规则代码，只补跨进程测试探针、测试用例与文档。
