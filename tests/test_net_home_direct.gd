@@ -28,6 +28,10 @@ func _run() -> void:
 	var scen_opt := home.find_child("DirectScenarioOpt", true, false) as OptionButton
 	check("直连页有作品选择", work_opt != null, true)
 	check("直连页有剧本选择", scen_opt != null, true)
+	var side_opt := home.find_child("DirectSideOpt", true, false) as OptionButton
+	var port_edit := home.find_child("DirectPortEdit", true, false) as LineEdit
+	check("直连页有阵营选择", side_opt != null, true)
+	check("直连页有监听端口", port_edit != null, true)
 	if work_opt != null:
 		check("直连页列出可联机作品", work_opt.item_count > 0, true)
 		var rostov_idx := -1
@@ -53,9 +57,18 @@ func _run() -> void:
 			scen_opt.select(pick_22)
 			scen_opt.item_selected.emit(pick_22)
 	check("直连页记录所选剧本", home.selected_scenario, "2.2")
+	side_opt = home.find_child("DirectSideOpt", true, false) as OptionButton
+	check("直连阵营选择有两项", side_opt != null and side_opt.item_count >= 2, true)
+	home.net_direct_port = 0
+	home._render()
+	await process_frame
+	port_edit = home.find_child("DirectPortEdit", true, false) as LineEdit
+	check("端口输入可改为自动", port_edit != null and port_edit.text == "0", true)
 	home.net_lan_host = "127.0.0.1"
 	home._create_direct_host()
 	check("房主创建直连", home.net_host != null, true)
+	if home.net_host != null:
+		check("直连实际监听端口", int(home.net_host.port) > 0, true)
 	if home.net_host != null:
 		check("邀请钉住所选作品", str(home.net_host.session.work_id), "rostov-41")
 		check("邀请钉住所选剧本", str(home.net_host.session.scenario_id), "2.2")

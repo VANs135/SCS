@@ -61,6 +61,8 @@ var net_invite := ""
 ## 邀请里的地址：朋友必须能访问到它。默认取本机非回环 IPv4，房主可改成
 ## 路由器端口映射后的公网地址或局域网地址。
 var net_lan_host := "127.0.0.1"
+## 0 表示让系统挑空闲端口；默认 7777 与方案一致，被占用时玩家可改。
+var net_direct_port := 7777
 var net_status := ""
 var net_address := ""
 var net_guest_input := ""
@@ -1078,7 +1080,7 @@ func _render_net_direct() -> void:
 		if net_host.client != null:
 			seat_side = str(net_host.client.side)
 
-	var host_panel := _panel(page_root, Vector2(56, 76), Vector2(382, 300),
+	var host_panel := _panel(page_root, Vector2(56, 76), Vector2(382, 368),
 		_style(C_CARD, C_LINE, 7))
 	_add(host_panel, _label("我是房主", 11, C_TEXT), Vector2(16, 10), Vector2(180, 20))
 	_add(host_panel, _label("本机席位：" + _work_side_name(seat_work, seat_side), 8.5, C_MUTED),
@@ -1138,8 +1140,28 @@ func _render_net_direct() -> void:
 		scen_opt.item_selected.connect(func(i: int):
 			selected_scenario = str(scen_opt.get_item_metadata(i)))
 
+		_add(host_panel, _label("本机阵营", 8, C_MUTED), Vector2(16, 140), Vector2(50, 14))
+		var side_opt := OptionButton.new()
+		side_opt.name = "DirectSideOpt"
+		side_opt.custom_minimum_size = Vector2(350, 24)
+		side_opt.add_theme_font_size_override("font_size", 8.5)
+		var side_ids: Array = _work_by_id(work_id).get("sides", [])
+		if side_ids.size() < 2:
+			side_ids = ["axis", "soviet"]
+		var host_side := _resolve_player_side(work_id, player_side)
+		for raw_side in side_ids:
+			var side_id := str(raw_side)
+			side_opt.add_item(_work_side_name(work_id, side_id))
+			side_opt.set_item_metadata(side_opt.item_count - 1, side_id)
+			if side_id == host_side:
+				side_opt.select(side_opt.item_count - 1)
+		_add(host_panel, side_opt, Vector2(16, 154), Vector2(350, 24))
+		side_opt.item_selected.connect(func(i: int):
+			player_side = str(side_opt.get_item_metadata(i))
+			call_deferred("_render"))
+
 		_add(host_panel, _label("朋友访问地址（局域网 IP 或公网地址）", 8, C_MUTED),
-			Vector2(16, 142), Vector2(340, 14))
+			Vector2(16, 184), Vector2(340, 14))
 		var host_edit := LineEdit.new()
 		host_edit.text = net_lan_host
 		host_edit.custom_minimum_size = Vector2(350, 24)
@@ -1147,16 +1169,30 @@ func _render_net_direct() -> void:
 		host_edit.add_theme_color_override("font_color", C_TEXT)
 		host_edit.add_theme_stylebox_override("normal", _style(C_INSET, C_LINE, 5))
 		host_edit.text_changed.connect(func(): net_lan_host = host_edit.text.strip_edges())
-		_add(host_panel, host_edit, Vector2(16, 158), Vector2(350, 24))
+		_add(host_panel, host_edit, Vector2(16, 198), Vector2(350, 24))
 
-		var create := _panel(host_panel, Vector2(16, 196), Vector2(350, 34),
+		_add(host_panel, _label("监听端口（0 = 自动挑空闲端口）", 8, C_MUTED),
+			Vector2(16, 228), Vector2(340, 14))
+		var port_edit := LineEdit.new()
+		port_edit.name = "DirectPortEdit"
+		port_edit.text = str(net_direct_port)
+		port_edit.custom_minimum_size = Vector2(140, 24)
+		port_edit.add_theme_font_size_override("font_size", 9)
+		port_edit.add_theme_color_override("font_color", C_TEXT)
+		port_edit.add_theme_stylebox_override("normal", _style(C_INSET, C_LINE, 5))
+		port_edit.text_changed.connect(func():
+			var txt := port_edit.text.strip_edges()
+			net_direct_port = int(txt) if txt.is_valid_int() else -1)
+		_add(host_panel, port_edit, Vector2(16, 242), Vector2(140, 24))
+
+		var create := _panel(host_panel, Vector2(16, 278), Vector2(350, 34),
 			_style(C_GREEN, C_GREEN_LINE, 5))
 		var create_label := _label("创建直连 →", 10, Color(0.92, 0.95, 0.89))
 		create_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		_add(create, create_label, Vector2.ZERO, create.size)
 		_hit(create, func(): _create_direct_host())
-		_add(host_panel, _label("作品与剧本在创建时锁进邀请，客机必须同版本。", 7.5, C_DIM),
-			Vector2(16, 240), Vector2(350, 14))
+		_add(host_panel, _label("作品、剧本和阵营在创建时锁进邀请，客机必须同版本。", 7.5, C_DIM),
+			Vector2(16, 320), Vector2(350, 14))
 	else:
 		_add(host_panel, _label("朋友访问地址（局域网 IP 或公网地址）", 8, C_MUTED),
 			Vector2(16, 52), Vector2(340, 14))
@@ -1250,9 +1286,9 @@ func _render_net_direct() -> void:
 		_hit(leave_guest, func(): _close_guest())
 
 	net_status_label = _label(_net_status_text(), 9, C_AMBER)
-	_add(page_root, net_status_label, Vector2(56, 382), Vector2(784, 18))
+	_add(page_root, net_status_label, Vector2(56, 452), Vector2(784, 18))
 	_add(page_root, _label("盘面接入后，双方将使用同一裁判与固定席位；本页只负责连接、邀请和席位。",
-		7.8, C_DIM), Vector2(56, 396), Vector2(784, 16))
+		7.8, C_DIM), Vector2(56, 468), Vector2(784, 16))
 
 
 func _init_direct_pick() -> void:
@@ -1303,6 +1339,12 @@ func _init_direct_pick() -> void:
 			if chosen != "":
 				break
 	selected_scenario = chosen
+	var side_ids: Array = wd.get("sides", [])
+	if not side_ids.is_empty():
+		var resolved := _resolve_player_side(work_id, player_side)
+		if not side_ids.has(resolved):
+			resolved = str(side_ids[0])
+		player_side = resolved
 
 
 func _ensure_net_work() -> bool:
@@ -1350,15 +1392,19 @@ func _create_direct_host() -> void:
 	if not sides.has(host_side):
 		host_side = str(sides[0])
 	var guest_side := str(sides[1]) if host_side == str(sides[0]) else str(sides[0])
+	if net_direct_port < 0 or net_direct_port > 65535:
+		net_status = "监听端口必须是 0–65535"
+		_render()
+		return
 	var res: Dictionary = DirectMatchScript.create_host(work_id, selected_scenario, 0,
-		{"a": host_side, "b": guest_side}, 0, "a", "user://net_matches_ui", "")
+		{"a": host_side, "b": guest_side}, net_direct_port, "a", "user://net_matches_ui", "")
 	if not bool(res.get("ok", false)):
 		net_status = str(res.get("error", "创建直连失败"))
 		_render()
 		return
 	net_host = res.get("host")
 	net_invite = net_host.invite_text("b", host_addr)
-	net_status = "直连已创建，等待朋友加入"
+	net_status = "直连已创建 · 端口 %d，等待朋友加入" % int(net_host.port)
 	_render()
 
 
