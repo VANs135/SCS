@@ -293,6 +293,10 @@ func _run() -> void:
 	# 双方准备；最新 rev 必须一致。
 	a._lobby_set_ready(true)
 	b._lobby_set_ready(true)
+	# 无头帧不推进真实时间，等待室 1 秒轮询可能还没跑到；先显式拉一次房况，
+	# 否则房主会停在只看到自己准备的那一版。
+	if a.lobby_client != null:
+		a._lobby_track(a.lobby_client.room_info(code), "room")
 	for i in 120:
 		_pump(a, net)
 		_pump(b, net)

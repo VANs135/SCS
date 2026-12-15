@@ -2563,7 +2563,7 @@ func _lobby_swap_sides() -> void:
 	if str(lobby_room_data.get("state", "")) != "waiting":
 		return
 	var now_host := str(lobby_room_data.get("hostSide", ""))
-	var next_side := _other_side(now_host)
+	var next_side := _other_side_for(str(lobby_room_data.get("workId", "")), now_host)
 	var rev := int(lobby_room_data.get("rev", -1))
 	var guest_present: bool = not (lobby_room_data.get("seats", {}) as Dictionary).get("b", {}).is_empty()
 	var req: String = lobby_client.update_room(lobby_token, {"hostSide": next_side}, rev)
@@ -2684,6 +2684,15 @@ func _other_side(side: String) -> String:
 	if side == "german":
 		return "allied"
 	return side
+
+
+## FJ 用 axis/allied，不能按罗斯托夫的 axis/soviet 硬配。
+func _other_side_for(work_id: String, side: String) -> String:
+	for raw in _work_by_id(work_id).get("sides", []):
+		var sid := str(raw)
+		if sid != side:
+			return sid
+	return _other_side(side)
 
 
 func _render_lobby() -> void:

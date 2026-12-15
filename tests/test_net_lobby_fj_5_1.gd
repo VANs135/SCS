@@ -140,6 +140,9 @@ func _run() -> void:
 	check("房间作品 FJ", str(a.lobby_room_data.get("workId", "")), WORK)
 	check("房间剧本 5.1", str(a.lobby_room_data.get("scenarioId", "")), SCEN)
 	check("房主执轴心", str(a.lobby_room_data.get("hostSide", "")), "axis")
+	var bad_side: Dictionary = svc.create_room("不合格", WORK, SCEN, "digest", "soviet",
+		"坏阵营", true)
+	check("FJ 拒绝苏军阵营", str(bad_side.get("code", "")), "BAD_SIDE")
 
 	var b = load("res://home.tscn").instantiate()
 	root.add_child(b)
@@ -157,7 +160,7 @@ func _run() -> void:
 	check("客机入席等待室", await _wait(net, [a, b],
 		func(): return not b.lobby_room_data.is_empty()), true)
 	check("客席 b", b.lobby_match_seat, "b")
-	check("客机执盟军", str(b.lobby_room_data.get("guestSide", "")), "soviet")
+	check("客机执盟军", str(b.lobby_room_data.get("guestSide", "")), "allied")
 
 	a._lobby_set_ready(true)
 	b._lobby_set_ready(true)
@@ -201,7 +204,8 @@ func _run() -> void:
 		quit(1)
 		return
 	check("房主本地轴心", str(app_a.local_side), "axis")
-	check("客机本地盟军", str(app_b.local_side), "soviet")
+	check("客机本地盟军", str(app_b.local_side), "allied")
+	check("客机阵营属于 FJ", app_b.state.profile.side_ids().has(app_b.local_side), true)
 	# FJ 5.1 从上一夜重整开始，推进到第 1 回合空降阶段。
 	var advanced := 0
 	while advanced < 20 and int(app_a.state.phase) != GameState.Phase.AIR_DROP \

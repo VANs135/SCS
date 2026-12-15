@@ -47,6 +47,9 @@ func create_room(player: String, work_id: String, scenario_id: String,
 	var gate: Dictionary = NetCaps.scenario_gate(work_id, scenario_id)
 	if not bool(gate.get("ok", false)):
 		return _fail(Proto.ERR_UNSUPPORTED, str(gate.get("reason", "本剧本未开放联机")))
+	var work_sides := _work_sides(work_id)
+	if not work_sides.is_empty() and not work_sides.has(side):
+		return _fail("BAD_SIDE", "阵营不合法")
 	if side != "axis" and side != "soviet" and side != "allied" and side != "german":
 		return _fail("BAD_SIDE", "阵营不合法")
 	seq += 1
@@ -63,7 +66,7 @@ func create_room(player: String, work_id: String, scenario_id: String,
 		"seed": int(seed_value),
 		"hostSeat": "a",
 		"hostSide": side,
-		"guestSide": _other_side(side),
+		"guestSide": _opponent_for(work_id, side),
 		"swapProposal": {},
 		"rev": 1,
 		"state": ST_WAITING,
@@ -206,7 +209,7 @@ func update_room(seat_token: String, patch: Dictionary, room_rev: int) -> Dictio
 		changed = true
 		if not guest_present or reconfig or requested_side == str(room.hostSide):
 			next_host_side = requested_side
-			next_guest_side = _other_side(requested_side)
+			next_guest_side = _opponent_for(next_work, requested_side)
 	if patch.has("scenarioId"):
 		if not patch.has("contentDigest"):
 			return _fail("BAD_CONFIG", "改剧本需要同时提交内容摘要")
@@ -227,6 +230,14 @@ func update_room(seat_token: String, patch: Dictionary, room_rev: int) -> Dictio
 		if not bool(gate.get("ok", false)):
 			return _fail(Proto.ERR_UNSUPPORTED,
 				str(gate.get("reason", "本剧本未开放联机")))
+	var target_sides := _work_sides(next_work)
+	if not target_sides.is_empty():
+		if requested_side != "" and not target_sides.has(requested_side):
+			return _fail("BAD_SIDE", "阵营不属于该作品")
+		if work_changed and not patch.has("hostSide") and not target_sides.has(next_host_side):
+			return _fail("BAD_CONFIG", "换作品需同时选阵营")
+		if work_changed and not patch.has("hostSide"):
+			next_guest_side = _opponent_for(next_work, next_host_side)
 	if not changed:
 		return _fail("BAD_CONFIG", "没有可改的配置")
 
@@ -249,10 +260,14 @@ func update_room(seat_token: String, patch: Dictionary, room_rev: int) -> Dictio
 		(room.seats["a"] as Dictionary)["contentDigest"] = next_digest
 		if not (room.seats["b"] as Dictionary).is_empty():
 			(room.seats["b"] as Dictionary)["contentDigest"] = next_digest
+		if work_changed and not patch.has("hostSide") and not target_sides.is_empty():
+			room.guestSide = next_guest_side
+			if not (room.seats["b"] as Dictionary).is_empty():
+				(room.seats["b"] as Dictionary)["side"] = next_guest_side
 	if proposal_pending:
 		# 对手已入席：只登记提议，真正换边等客席 reply_side 同意。
 		room["swapProposal"] = {"hostSide": requested_side,
-			"guestSide": _other_side(requested_side), "at": _now()}
+			"guestSide": _opponent_for(next_work, requested_side), "at": _now()}
 	elif host_side_changed or work_changed or scenario_changed:
 		room["swapProposal"] = {}
 	room.rev = int(room.rev) + 1
@@ -883,6 +898,23 @@ func _token_eq(a: String, b: String) -> bool:
 	if a == "" or b == "":
 		return false
 	return Crypto.new().constant_time_compare(a.to_utf8_buffer(), b.to_utf8_buffer())
+
+
+func _work_sides(work_id: String) -> Array:
+	var profile = WorkRegistry.create(work_id)
+	if profile == null:
+		return []
+	return profile.side_ids()
+
+
+## 对手阵营按作品自己的 side_ids 取，不能把 FJ 的 axis 对手写成 soviet；
+## 作品缺档案时才退回旧的 SCS 默认配对。
+func _opponent_for(work_id: String, side: String) -> String:
+	for raw in _work_sides(work_id):
+		var sid := str(raw)
+		if sid != side:
+			return sid
+	return _other_side(side)
 
 
 func _other_side(side: String) -> String:
