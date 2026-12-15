@@ -6586,6 +6586,19 @@ func _engineer_candidates(uid: String, kind: String) -> Array:
 		if not state.engineer_work_for(hx, nk).is_empty():
 			continue
 		if kind == "ferry":
+			# 1.15b：跨整格的渡口——工兵从这岸下水，站进中间水格摆渡，
+			# 两岸直连（跟印刷渡口一样，不经过水格本身）。
+			if state.is_full_hex_water(nk):
+				var away_f := str(HexGrid.direction_between(nk, hx))
+				var opp_f := str(HexGrid.neighbor_key(nk, str(HexGrid.OPPOSITE.get(away_f, ""))))
+				if away_f != "" and opp_f != "" and state.hexes.has(opp_f) \
+						and not state.is_full_hex_water(opp_f) \
+						and str(state.edge_kind(nk, opp_f)).to_lower().contains("sea_line") \
+						and state.engineer_work_for(nk, opp_f).is_empty() \
+						and state.engineer_ferry_links(hx).is_empty():
+					out.append({"hex": nk, "spans": [[nk, hx], [nk, opp_f]],
+						"full_hex": true, "banks": [hx, opp_f]})
+					continue
 			out.append({"hex": nk, "spans": [[hx, nk]]})
 			continue
 		if state.is_full_hex_water(nk):
@@ -6618,6 +6631,12 @@ func _paint_engineer() -> void:
 		for sp in c.get("spans", []):
 			if sp is Array and sp.size() >= 2:
 				marks.append({"a": str(sp[0]), "b": str(sp[1]), "col": line})
+		# 跨整格渡口再补一条两岸直连的线：玩家看到的是「这岸 → 对岸」，
+		# 而不是两条各贴一边的格边。
+		if bool(c.get("full_hex", false)):
+			var banks: Array = c.get("banks", [])
+			if banks.size() == 2:
+				marks.append({"a": str(banks[0]), "b": str(banks[1]), "col": line})
 	board.range_hexes = {}
 	board.set_highlights(highlights)
 	board.set_edge_marks(marks)
@@ -6680,7 +6699,10 @@ func _engineer_click(hx: String) -> void:
 	if kind == "ferry":
 		var rf: Dictionary = state.create_ferry(uid, spans)
 		if bool(rf.get("ok", false)):
-			_toast("渡口已建 → %s" % hx)
+			if bool(cand.get("full_hex", false)):
+				_toast("跨整格渡口已建 → %s（%s 下水摆渡）" % [hx, state.unit_name(uid)])
+			else:
+				_toast("渡口已建 → %s" % hx)
 		else:
 			_toast(_eng_reason(str(rf.get("reason", ""))))
 		_exit_engineer()
@@ -6714,6 +6736,8 @@ func _eng_reason(code: String) -> String:
 			return "这条边不是海线"
 		"work_exists":
 			return "这条边上已经有渡口或桥"
+		"not_full_hex":
+			return "跨整格渡口要选一对正对的格边"
 		"not_engineer":
 			return "这枚算子不是造渡口的工兵"
 		"not_bridging_unit":

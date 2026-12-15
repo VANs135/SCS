@@ -3451,7 +3451,7 @@ func step_cost(uid: String, from_hx: String, to_hx: String) -> float:
 			return INF
 		return 0.0
 	# 1.15b/c：工兵渡口（只有本方能用）与桥接单位架成的桥（双方都能走）。
-	var ew := engineer_work_for(from_hx, to_hx)
+	var ew := engineer_crossing_work(from_hx, to_hx)
 	if not ew.is_empty():
 		if str(ew.get("kind", "")) == "ferry":
 			if unit_side(uid) != str(ew.get("side", "")):
@@ -3505,7 +3505,7 @@ func can_enter_for_zoc(uid: String, from_hx: String, to_hx: String, side_overrid
 	var kind := edge_kind(from_hx, to_hx).to_lower()
 	if kind.contains("ferry"):
 		return true
-	var ew := engineer_work_for(from_hx, to_hx)
+	var ew := engineer_crossing_work(from_hx, to_hx)
 	if not ew.is_empty():
 		var use_side := side_override if side_override != "" else unit_side(uid)
 		if str(ew.get("kind", "")) == "ferry" \
@@ -3655,6 +3655,13 @@ func _walk_field(uid: String, moving_count: int = 1) -> Dictionary:
 				for destination in links:
 					if not neighbors.has(destination):
 						neighbors.append(destination)
+		# 1.15b：跨整格的工兵渡口，两岸直连（不经过中间水格）。
+		var ferry_links := engineer_ferry_links(cur_hex)
+		if not ferry_links.is_empty():
+			neighbors = neighbors.duplicate()
+			for destination in ferry_links:
+				if not neighbors.has(destination):
+					neighbors.append(destination)
 		for nb in neighbors:
 			if not hexes.has(nb):
 				continue
@@ -3924,7 +3931,7 @@ func _edge_is_ferry(a: String, b: String) -> bool:
 	if profile != null and profile.has_method("is_ferry_crossing") \
 			and profile.is_ferry_crossing(self, a, b):
 		return true
-	var w := engineer_work_for(a, b)
+	var w := engineer_crossing_work(a, b)
 	return str(w.get("kind", "")) == "ferry" and ferry_owner_present(w)
 
 
@@ -6135,6 +6142,60 @@ func engineer_work_index(a: String, b: String) -> int:
 	return -1
 
 
+## 1.15b：跨整格的渡口（两条相对海线）——工兵下水站在格里摆渡，
+## 单位走的是「这岸 → 对岸」一跳，不经过水格本身。
+func engineer_ferry_far_ends(w: Dictionary) -> Array:
+	if str(w.get("kind", "")) != "ferry":
+		return []
+	var spans: Array = w.get("spans", [])
+	if spans.size() != 2:
+		return []
+	var anchor := str(w.get("hex", ""))
+	var ends: Array = []
+	for sp in spans:
+		if not (sp is Array) or sp.size() < 2:
+			return []
+		var x := str(sp[0])
+		var y := str(sp[1])
+		if x == anchor:
+			ends.append(y)
+		elif y == anchor:
+			ends.append(x)
+		else:
+			return []
+	if ends.size() != 2 or ends[0] == ends[1]:
+		return []
+	return ends
+
+
+## 跨整格渡口给某岸的直连对岸；单边渡口、桥都不在这里。
+func engineer_ferry_links(hx: String) -> Array:
+	var out: Array = []
+	for w in engineer_works:
+		if not ferry_owner_present(w):
+			continue
+		var ends := engineer_ferry_far_ends(w)
+		if ends.size() != 2:
+			continue
+		if ends[0] == hx:
+			out.append(ends[1])
+		elif ends[1] == hx:
+			out.append(ends[0])
+	return out
+
+
+## 该连线上的工兵作业：单边渡口/桥按 spans 命中，跨整格渡口按两端岸命中。
+func engineer_crossing_work(a: String, b: String) -> Dictionary:
+	var w := engineer_work_for(a, b)
+	if not w.is_empty():
+		return w
+	for cand in engineer_works:
+		var ends := engineer_ferry_far_ends(cand)
+		if ends.size() == 2 and ((ends[0] == a and ends[1] == b) or (ends[1] == a and ends[0] == b)):
+			return cand
+	return {}
+
+
 ## 1.15b：工兵造临时渡口；只有本方单位能用。
 func create_ferry(uid: String, spans: Array) -> Dictionary:
 	if not is_bridge_engineer(uid) or is_bridging_unit(uid):
@@ -6148,13 +6209,27 @@ func create_ferry(uid: String, spans: Array) -> Dictionary:
 	for sp in spans:
 		if not engineer_work_for(str(sp[0]), str(sp[1])).is_empty():
 			return {"ok": false, "reason": "work_exists"}
-	push_undo("工兵渡口")
+	# 1.15b：跨整格渡口要让工兵下水（「place the engineer in the hex itself」），
+	# 两跳 spans 共用中间那个水格，落位后两岸直连。
 	var anchor := str(spans[0][0])
+	var far_ends := _span_ends(spans).filter(func(h): return str(h) != anchor)
+	if spans.size() == 2:
+		if far_ends.size() != 2:
+			return {"ok": false, "reason": "not_full_hex"}
+		for other in engineer_works:
+			var ends := engineer_ferry_far_ends(other)
+			if ends.size() == 2 and (ends.has(far_ends[0]) or ends.has(far_ends[1])):
+				return {"ok": false, "reason": "work_exists"}
+	push_undo("工兵渡口")
 	engineer_works.append({
 		"kind": "ferry", "side": unit_side(uid), "hex": anchor,
 		"spans": spans.duplicate(true), "turn": turn, "uid": uid, "unit": {},
 	})
-	_log("1.15b：%s 在 %s 造渡口。" % [unit_name(uid), anchor])
+	if spans.size() == 2:
+		# 工兵下水摆渡：人就位在水格里，撤渡口时再落回任一侧岸。
+		unit_state[uid]["hex"] = anchor
+	_log("1.15b：%s 在 %s 造%s渡口。" % [unit_name(uid), anchor,
+		"跨整格" if spans.size() == 2 else ""])
 	state_revision += 1
 	return {"ok": true, "work": engineer_works[-1]}
 
@@ -6173,6 +6248,9 @@ func take_down_ferry(index: int, bank: String, owner_uid: String = "") -> bool:
 		return false
 	var ends := _span_ends(w.get("spans", []))
 	if not ends.has(bank):
+		return false
+	# 跨整格渡口的落岸必须是岸，不能把自己留在水格里。
+	if str(w.get("hex", "")) == bank and engineer_ferry_far_ends(w).size() == 2:
 		return false
 	var uid := str(w.get("uid", ""))
 	if uid == "" or not unit_state.has(uid):
@@ -6207,7 +6285,7 @@ func _is_ferry_crossing(a: String, b: String) -> bool:
 	if profile != null and profile.has_method("is_ferry_crossing") \
 			and profile.is_ferry_crossing(self, a, b):
 		return true
-	var w := engineer_work_for(a, b)
+	var w := engineer_crossing_work(a, b)
 	return str(w.get("kind", "")) == "ferry" and ferry_owner_present(w)
 
 

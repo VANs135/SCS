@@ -5,6 +5,8 @@ extends SceneTree
 ##  - 工兵不在锚点格 / 不在场（被消灭）→ 渡口随之消失，格边重新关闭。
 ## 运行：godot --headless --path . --script tests/test_ins_ferry_follows_engineer.gd
 
+const HexGridScript = preload("res://scripts/core/hexgrid.gd")
+
 var fails := 0
 
 
@@ -92,6 +94,75 @@ func _run() -> void:
 	check("ferry work is dropped with the engineer", s.engineer_works.size(), 0)
 	check("edge is no longer a ferry", s._edge_is_ferry(sea_a, sea_b), false)
 	check("crossing becomes impossible", s.step_cost("T-ENG", sea_a, sea_b) >= GameState.INF, true)
+
+	# ---- 1.15b：跨整格的工兵渡口 -----------------------------------------
+	# 原文：「If the Ferry is to cross a full hex (i.e. two opposite hexsides),
+	# place the engineer in the hex itself.」——工兵下水站在水格里，
+	# 两岸由这条整格渡口直连，跟印刷渡口一样不经过水格本身。
+	var water := ""
+	var bank_a := ""
+	var bank_b := ""
+	for hx in s.hexes:
+		if not s.is_full_hex_water(str(hx)):
+			continue
+		var dirs: Dictionary = s._dir_of.get(str(hx), {})
+		for to in dirs.keys():
+			var d := str(dirs[str(to)])
+			var opp := str(HexGridScript.OPPOSITE.get(d, ""))
+			if opp == "":
+				continue
+			for to2 in dirs.keys():
+				if str(to2) == str(to) or str(dirs[str(to2)]) != opp:
+					continue
+				if not str(s.edge_kind(str(hx), str(to))).to_lower().contains("sea_line"):
+					continue
+				if not str(s.edge_kind(str(hx), str(to2))).to_lower().contains("sea_line"):
+					continue
+				if s.is_full_hex_water(str(to)) or s.is_full_hex_water(str(to2)):
+					continue
+				water = str(hx)
+				bank_a = str(to)
+				bank_b = str(to2)
+				break
+			if water != "":
+				break
+		if water != "":
+			break
+	check("map has a full hex water with opposite banks", water != "", true)
+	if water != "":
+		s.unit_defs["T-ENG3"] = eng_def
+		s._place_unit("T-ENG3", bank_a, false)
+		s.unit_state["T-ENG3"]["mp_spent"] = 0.0
+		s.unit_state["T-ENG3"]["moved"] = false
+		var rf: Dictionary = s.create_ferry("T-ENG3",
+			[[water, bank_a], [water, bank_b]])
+		check("full hex ferry is created", rf.get("ok"), true)
+		check("the engineer steps into the hex itself",
+			str(s.unit_state["T-ENG3"]["hex"]), water)
+		check("the two banks are linked directly",
+			s._is_ferry_crossing(bank_a, bank_b), true)
+		check("own side crosses bank to bank", s.step_cost("T-ENG3", bank_a, bank_b), 0.0)
+		check("the full hex ferry counts as a ferry link",
+			s.engineer_ferry_links(bank_a).has(bank_b), true)
+		# 友军从这岸出发，可达里直接有对岸
+		s.unit_defs["T-INF"] = eng_def
+		s._place_unit("T-INF", bank_a, false)
+		s.unit_state["T-INF"]["mp_spent"] = 0.0
+		check("a friendly unit on the bank can reach the far bank",
+			s.reachable("T-INF").has(bank_b), true)
+		# 工兵不能自己划走
+		check("the full hex engineer cannot walk off",
+			s.walk_field("T-ENG3").get("dist", {}).size(), 0)
+		# 撤渡口：工兵落岸，两岸直连消失
+		var fidx := s.engineer_work_index(water, bank_a)
+		check("full hex ferry work is registered", fidx >= 0, true)
+		check("cannot land the full hex ferry inside the water hex",
+			s.take_down_ferry(fidx, water, "T-ENG3"), false)
+		check("take the full hex ferry down",
+			s.take_down_ferry(fidx, bank_b, "T-ENG3"), true)
+		check("the engineer lands on the chosen bank",
+			str(s.unit_state["T-ENG3"]["hex"]), bank_b)
+		check("the bank link is gone", s._is_ferry_crossing(bank_a, bank_b), false)
 
 	print("FAILS=", fails)
 	quit(1 if fails > 0 else 0)
