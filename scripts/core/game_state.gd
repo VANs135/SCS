@@ -281,6 +281,9 @@ func load_work(work_id: String, scenario_id: String = "", game_seed: int = 0) ->
 	scenario = scen_data
 	entry_areas = areas_data.get("areas", {}) if areas_data is Dictionary else {}
 	entry_area_order = areas_data.get("order", []) if areas_data is Dictionary else []
+	if profile != null:
+		# 出图判定要问 profile.in_play_area()，先把剧本塞进去再建出图格。
+		profile.scenario = scenario
 	_build_exit_hexes()
 	entry_hex_set.clear()
 	for letter in entry_areas:
@@ -288,7 +291,6 @@ func load_work(work_id: String, scenario_id: String = "", game_seed: int = 0) ->
 			entry_hex_set[str(hx)] = true
 	if profile != null:
 		profile.entry_areas = entry_areas
-		profile.scenario = scenario
 	unit_defs.clear()
 	for u in units_data["units"]:
 		unit_defs[u["id"]] = u
@@ -320,8 +322,15 @@ func _build_grid_cache() -> void:
 ## 文本提到 "exit … at A42.07" / "exit off the north edge"。所以这里读剧本
 ## 的 `exit` 配置，不往通规里塞开关。
 ## - `hexes`: 地图上本来就有的格（5.10 的 A.42.7）；进入即出图。
-## - `northEdge`: 图幅北缘。北邻为空的边缘格，在其外沿补一排虚拟格，
-##   进入虚拟格即出图；虚拟格只连回母格，不再接别的邻格。
+## - `northEdge`: 图幅北缘。
+##
+## INS 印面的坐标约定是「北 = col 增大」，不是图像的向上：
+## 印面行号沿 stitched 图幅的列方向排（col 1 在南、col 62 在北），
+## 证据是 5.10/5.11 的 playingArea 原文（"south of 42.xx" 指 col ≤ 42）
+## 与入场区 A（盟军南缘）落在 E_Bot.1.13（col 1）。所以北邻是 nb 的
+## NE/SE 两槽，虚拟格补在格的东侧（cx + dx，cy ∓ dy/2）。
+## 北缘的判定按战场范围：范围内、北邻落在范围外的格才算图边
+## （5.11 的北界在 C/D 的 col 31 那条内部线上，5.12 是整个 E 幅的 col 62）。
 func _build_exit_hexes() -> void:
 	exit_hexes.clear()
 	exit_rule = {}
@@ -340,39 +349,64 @@ func _build_exit_hexes() -> void:
 	var edge = cfg.get("northEdge", {})
 	if not (edge is Dictionary) or edge.is_empty():
 		return
-	var panel := str(edge.get("panel", ""))
-	var dy := float((map.get("meta", {}) as Dictionary).get("dy", 103.44))
+	var meta: Dictionary = map.get("meta", {}) as Dictionary
+	var dx := float(meta.get("dx", 89.58))
+	var dy := float(meta.get("dy", 103.44))
+	var panels: Array = edge.get("panels", [])
+	# 每项：方位名、自身槽位、对向槽位、纵向偏移
+	var north_dirs := [["NE", 1, 4, -1.0], ["SE", 2, 5, 1.0]]
+	# 各图幅战场范围内的最大列 = 该幅的北界列。印面在行方向也到期，
+	# 那里缺的北邻是图幅的东/西边而不是北边，不能算北缘出图。
+	var max_col := {}
+	for k in hexes.keys():
+		var rc = hexes[k]
+		if not (rc is Dictionary):
+			continue
+		if profile != null and not profile.in_play_area(str(k)):
+			continue
+		var pn := str(rc.get("panel", ""))
+		max_col[pn] = maxi(int(max_col.get(pn, 0)), int(rc.get("col", 0)))
 	var added := 0
 	for k in hexes.keys():
 		var rec = hexes[k]
 		if not (rec is Dictionary):
 			continue
-		if panel != "" and str(rec.get("panel", "")) != panel:
+		if not panels.is_empty() and not panels.has(str(rec.get("panel", ""))):
+			continue
+		if profile != null and not profile.in_play_area(str(k)):
 			continue
 		var nbs = rec.get("nb")
 		if not (nbs is Array and nbs.size() == 6):
 			continue
-		var north := str(nbs[0])
-		if north != "" and hexes.has(north):
-			continue  # 北边还有真格，不是最北的边缘
-		var vid := "EXIT.%s.%s.%s" % [panel, str(rec.get("col", 0)), str(rec.get("row", 0))]
-		if hexes.has(vid):
-			continue
-		hexes[vid] = {
-			"panel": "EXIT",
-			"col": int(rec.get("col", 0)),
-			"row": int(rec.get("row", 0)),
-			"cx": float(rec.get("cx", 0.0)),
-			"cy": float(rec.get("cy", 0.0)) - dy,
-			"terrain": "Clear",
-			"terrains": ["Clear"],
-			"hexsides": {},
-			"exit": true,
-			"nb": ["", "", "", str(k), "", ""],
-		}
-		nbs[0] = vid
-		exit_hexes[vid] = true
-		added += 1
+		if int(rec.get("col", 0)) != int(max_col.get(str(rec.get("panel", "")), 0)):
+			continue  # 只有该幅战场范围内的最北一列才是北缘
+		for nd in north_dirs:
+			var slot := int(nd[1])
+			var back := int(nd[2])
+			var nk := str(nbs[slot])
+			if nk != "" and hexes.has(nk):
+				if profile == null or profile.in_play_area(nk):
+					continue  # 北边还是战场内的真格（如 5.11 的 E 幅接 C 幅），不是北缘
+			var vid := "EXIT.%s.%s" % [str(k), str(nd[0])]
+			if hexes.has(vid):
+				continue
+			var vnb := ["", "", "", "", "", ""]
+			vnb[back] = str(k)
+			hexes[vid] = {
+				"panel": "EXIT",
+				"col": int(rec.get("col", 0)),
+				"row": int(rec.get("row", 0)),
+				"cx": float(rec.get("cx", 0.0)) + dx,
+				"cy": float(rec.get("cy", 0.0)) + float(nd[3]) * dy * 0.5,
+				"terrain": "Clear",
+				"terrains": ["Clear"],
+				"hexsides": {},
+				"exit": true,
+				"nb": vnb,
+			}
+			nbs[slot] = vid
+			exit_hexes[vid] = true
+			added += 1
 	if added > 0:
 		# nb 表改了，HexGrid 的静态缓存和逐格方位表都要重建。
 		HexGridScript.configure(map)

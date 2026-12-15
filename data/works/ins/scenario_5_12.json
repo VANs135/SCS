@@ -2070,9 +2070,9 @@
  "airDropEdgeRecovery": true,
  "exit": {
   "northEdge": {
-   "panel": "E_Top"
+   "scope": "playArea"
   },
-  "note": "5.12 原文 exit off the north edge of the map：北缘外一排虚拟六角格。",
+  "note": "5.12 原文 exit off the north edge of the map：INS 印面北 = col 增大（图幅里向右偏上），北缘即 E 幅 col 62 外一排虚拟格。",
   "side": "allied"
  }
 }

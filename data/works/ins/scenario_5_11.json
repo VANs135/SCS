@@ -2047,9 +2047,9 @@
  "polderNoMoveFromTurn": 2,
  "exit": {
   "northEdge": {
-   "panel": "E_Top"
+   "scope": "playArea"
   },
-  "note": "5.11 原文 exit … by turn 5：北缘外一排虚拟六角格，进入即出图。",
+  "note": "5.11 原文只写 exit … by turn 5：北缘按战场范围北界（C/D col 31、E 幅 col 62）外补一排虚拟格，进入即出图。",
   "side": "allied"
  }
 }

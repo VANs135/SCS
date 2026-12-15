@@ -66,7 +66,7 @@ func _run() -> void:
 				got += 1
 		check("5.10 exit objective is not manual", got, 1)
 
-	# 5.11：E_Top 北缘外补一排虚拟格，进入即出图。
+	# 5.11：北 = col 增大，北缘外补一排虚拟格，进入即出图。
 	st = await _boot("5.11")
 	var virtuals := 0
 	for hx in st.exit_hexes:
@@ -79,9 +79,15 @@ func _run() -> void:
 			vid = str(hx)
 			break
 	check("exit row cell stays on map data", st.hexes.has(vid), true)
-	var back := str((st.hexes[vid]["nb"] as Array)[3])
+	var back := ""
+	var vnb: Array = st.hexes[vid]["nb"]
+	for i in [4, 5]:
+		if str(vnb[i]) != "":
+			back = str(vnb[i])
 	check("exit cell links back to edge", back != "" and st.hexes.has(back), true)
 	check("exit cell is one hex from edge", HexGrid.distance(back, vid), 1)
+	check("exit cell sits north of its edge hex",
+		float(st.hexes[vid]["cx"]) > float(st.hexes[back]["cx"]), true)
 	var gu := _first_unit(st, "Guards Armoured Division", "infantry")
 	if gu == "":
 		gu = _first_unit(st, "Guards Armoured Division")
@@ -98,6 +104,18 @@ func _run() -> void:
 		check("move into exit row leaves the map", moved, true)
 		check("exit row keeps no counter", str(st.unit_state[gu].get("hex", "")), "")
 		check("exit row is not controlled", st.control.has(vid), false)
+	# 5.11 的北界是战场范围的北界（C/D 的 col 31），不是 E 幅的图端。
+	var edge11 := {}
+	for hx in st.exit_hexes:
+		var hs := str(hx)
+		if not hs.begins_with("EXIT."):
+			continue
+		var sp := hs.split(".")
+		if sp.size() < 4:
+			continue
+		edge11["%s.%s" % [sp[1], sp[2]]] = true
+	check("5.11 exit row sits on play-area north boundary",
+		edge11.has("C.31") and edge11.has("D.31"), true)
 
 	# 5.11：第 5 回合前撤出 Irish Guards 与 HHC 给 2VP（按 exit_log 的回合回算）。
 	st = await _boot("5.11")
@@ -132,6 +150,22 @@ func _run() -> void:
 	check("5.12 major uses exit_units", types12.has("exit_units"), true)
 	check("5.12 loss cap is checkable", types12.has("loss_cap"), true)
 	check("5.12 has a north exit row", st.exit_hexes.size() > 0, true)
+	# 5.12 只打 E 幅，北缘就是 E 幅 col 62 那一条；虚拟格必须挂在这条边上。
+	var edge_cols := {}
+	var edge_panels := {}
+	for hx in st.exit_hexes:
+		var hxs := str(hx)
+		if not hxs.begins_with("EXIT."):
+			continue
+		var src := hxs.split(".")
+		if src.size() < 3:
+			continue
+		var parent := "%s.%s.%s" % [src[1], src[2], src[3]]
+		edge_panels[src[1]] = true
+		edge_cols[int(src[2])] = true
+	check("5.12 exit row only on E sheet cols 62", edge_cols.keys(), [62])
+	check("5.12 exit row covers both E halves",
+		edge_panels.has("E_Top") and edge_panels.has("E_Bot"), true)
 	var vp12: Dictionary = st.compute_vp()
 	check("5.12 VP computes without manual exit", int(vp12.get("manual", 0)) <= 1, true)
 
