@@ -386,6 +386,7 @@ func resolve_orders() -> bool:
 		return false
 	g.push_undo("结算空中入场")
 	l["queue"] = l["orders"].values()
+	l["defender"] = g.other_side(SIDE)
 	l["fieldLoad"] = {}
 	l["aa"] = {}
 	for order in l["queue"]:
@@ -423,23 +424,17 @@ func _process() -> void:
 			"allocate":
 				var defender: String = g.other_side(SIDE)
 				l["guns"] = _aa_units().filter(func(uid): return not g.profile.fire_support.aa_fired(defender, uid))
-				l["gunIndex"] = 0
+				l["mandatory"] = {}
+				l["aaDone"] = {}
+				for gun in _aa_units():
+					var source: String = g.unit_state[gun]["hex"]
+					if _aa_eligible_orders().any(func(order): return str(order["hex"]) == source):
+						l["mandatory"][source] = mini(4,
+							int(l["mandatory"].get(source, 0)) + g.profile.fire_support.aa_unit_rating(gun))
 				l["stage"] = "aa"
+				_next_aa_hex()
 			"aa":
-				if int(l["gunIndex"]) == l["guns"].size():
-					l["stage"] = "landing"
-					continue
-				var gun: String = l["guns"][l["gunIndex"]]
-				l["gunIndex"] += 1
-				var targets := _aa_targets(gun, orders)
-				if not targets.is_empty():
-					var points := {}
-					for hx in targets:
-						points[hx] = aa_rating(hx)
-					l["pending"] = {"type": "aa", "uid": gun, "options": targets,
-						"rating": int(g.unit_def(gun)["aa"]["rating"]), "points": points,
-						"side": g.other_side(SIDE),
-						"title": "%s 防空：点盘面高亮格或放弃" % _display_name(gun)}
+				_next_aa_hex()
 			"landing":
 				if int(l["index"]) == orders.size():
 					_prepare_para_touchdowns()
@@ -458,22 +453,194 @@ func _aa_units(include_disorganized := false) -> Array:
 	return g.profile.fire_support.aa_units(g.other_side(SIDE), include_disorganized)
 
 
-func _aa_targets(gun: String, orders: Array) -> Array:
-	var aa: Dictionary = g.unit_def(gun)["aa"]
-	var from: String = g.unit_state[gun]["hex"]
+## 1.8b：水上机降（SEA）与特降不吃 AA；已中止/已落地/已消灭的批次也不再吃。
+func _aa_eligible_orders() -> Array:
 	var out: Array = []
-	for order in orders:
-		var hx: String = order["hex"]
-		if bool(order.get("aborted", false)) or order["mode"] == SEA or order["special"] != "":
+	for order in _ledger()["queue"]:
+		if not (order is Dictionary):
 			continue
-		if not out.has(hx) and aa_rating(hx) < 4 \
-				and _on_map(hx) and HexGrid.distance(from, hx) <= int(aa["range"]):
-			out.append(hx)
+		if bool(order.get("aborted", false)) or bool(order.get("landed", false)) or bool(order.get("gone", false)):
+			continue
+		if str(order.get("mode", "")) == SEA or str(order.get("special", "")) != "":
+			continue
+		out.append(order)
 	return out
 
 
+## 1.8a：自己就在被打格里的防空炮必须开火（单发例外，不占本回合次数）。
+func _mandatory_guns(hx: String) -> Array:
+	var l := _ledger()
+	return g.profile.fire_support.aa_units(_defender()) \
+		.filter(func(uid): return str(g.unit_state[uid]["hex"]) == hx)
+
+
+func _optional_guns(hx: String) -> Array:
+	var l := _ledger()
+	return g.profile.fire_support.aa_units(_defender()) \
+		.filter(func(uid): return str(g.unit_state[uid]["hex"]) != hx \
+				and not g.profile.fire_support.aa_fired(_defender(), uid) \
+			and g.profile.fire_support.aa_reaches(uid, hx))
+
+
+## 每格实际可用的防空点数（强制单发 + 已指派，封顶 4）。
+func _aa_points(hx: String) -> int:
+	var l := _ledger()
+	return g.profile.rules.aa_points_capped(int(l.get("mandatory", {}).get(hx, 0)) \
+		+ g.profile.fire_support.allocated_aa(_defender(), hx))
+
+
+func _options_max_rating(hexes: Array) -> int:
+	var top := 0
+	for hx in hexes:
+		top = maxi(top, _hex_max_rating(str(hx)))
+	return top
+
+
+func _hex_max_rating(hx: String) -> int:
+	var top := 4 - _aa_points(hx)
+	for uid in _optional_guns(hx):
+		top = maxi(top, g.profile.fire_support.aa_unit_rating(uid))
+	return clampi(top, 0, 4)
+
+
+func _defender() -> String:
+	var l := _ledger()
+	return str(l.get("defender", g.other_side(SIDE)))
+
+
+func aa_guns_for(hx: String) -> Dictionary:
+	var l := _ledger()
+	var guns: Dictionary = {}
+	for uid in _mandatory_guns(hx):
+		guns[uid] = {"rating": g.profile.fire_support.aa_unit_rating(uid), "mandatory": true,
+			"hex": str(g.unit_state[uid]["hex"]), "name": g.unit_name(uid)}
+	for uid in _optional_guns(hx):
+		guns[uid] = {"rating": g.profile.fire_support.aa_unit_rating(uid), "mandatory": false,
+			"hex": str(g.unit_state[uid]["hex"]), "name": g.unit_name(uid)}
+	return {"hex": hx, "guns": guns, "points": _aa_points(hx), "cap": 4,
+		"mandatory": int(l.get("mandatory", {}).get(hx, 0)), "side": _defender()}
+
+
+## 逐格问：先点高亮格，再在窗口里挑炮；没有可用炮的格直接跳过。
+func _next_aa_hex() -> void:
+	var l := _ledger()
+	l["pending"] = {}
+	var hexes: Array = []
+	var points: Dictionary = {}
+	for order in _aa_eligible_orders():
+		var hx: String = str(order["hex"])
+		if hexes.has(hx) or bool(l["aaDone"].get(hx, false)):
+			continue
+		if _aa_points(hx) >= 4:
+			l["aaDone"][hx] = true
+			continue
+		if _mandatory_guns(hx).is_empty() and _optional_guns(hx).is_empty():
+			l["aaDone"][hx] = true
+			continue
+		hexes.append(hx)
+		points[hx] = _aa_points(hx)
+	if hexes.is_empty():
+		l["stage"] = "landing"
+		return
+	l["pending"] = {"type": "aa", "options": hexes, "points": points,
+		"rating": _options_max_rating(hexes), "side": _defender(),
+		"title": "防空：点高亮格，为这一格指派防空炮"}
+
+
+func choose_aa_hex(hx: String) -> Dictionary:
+	var l := _ledger()
+	var pending: Dictionary = l.get("pending", {})
+	if str(pending.get("type", "")) != "aa" or not (pending.get("options", []) as Array).has(hx):
+		return {"ok": false, "reason": "只能点高亮的入场格"}
+	var info := aa_guns_for(hx)
+	var ids: Array = []
+	for uid in info["guns"]:
+		if not bool(info["guns"][uid]["mandatory"]):
+			ids.append(uid)
+	l["pending"] = {"type": "aaGuns", "hex": hx, "options": ids,
+		"guns": info["guns"], "points": int(info["points"]), "cap": int(info["cap"]),
+		"mandatory": int(info["mandatory"]), "side": l["defender"],
+		"title": "防空：%s 指派防空炮（同格最多 4 点）" % hx}
+	return {"ok": true}
+
+
+func cancel_aa_hex() -> Dictionary:
+	var l := _ledger()
+	if str(l.get("pending", {}).get("type", "")) != "aaGuns":
+		return {"ok": false, "reason": "没有待取消的防空指派"}
+	l["pending"] = {}
+	_next_aa_hex()
+	if l["pending"].is_empty():
+		_process()
+	return {"ok": true}
+
+
+func _apply_aa(hx: String, guns: Array, strict := true) -> Dictionary:
+	var l := _ledger()
+	var mandatory := _mandatory_guns(hx)
+	var total := int(l.get("mandatory", {}).get(hx, 0))
+	var chosen: Array = []
+	for uid in guns:
+		if not _optional_guns(hx).has(uid):
+			if strict:
+				return {"ok": false, "reason": "该防空炮不能对 %s 开火" % hx}
+			continue
+		var rating: int = g.profile.fire_support.aa_unit_rating(uid)
+		if total + rating > 4 and strict:
+			return {"ok": false, "reason": "同格防空点数最多 4 点"}
+		total = mini(4, total + rating)
+		chosen.append(uid)
+	g.push_undo("指派防空")
+	for uid in chosen:
+		g.profile.fire_support.commit_aa(_defender(), uid, hx)
+	# 同格点数还没到 4、还有能打的炮，就继续在这一格问。
+	if _aa_points(hx) < 4 and not _optional_guns(hx).is_empty():
+		l["pending"] = {"type": "aa", "options": [hx], "points": {hx: _aa_points(hx)},
+			"rating": _hex_max_rating(hx), "side": _defender(),
+			"title": "防空：点高亮格，为这一格指派防空炮"}
+		return {"ok": true, "points": total, "guns": chosen, "mandatory": mandatory.size()}
+	l["aaDone"][hx] = true
+	l["pending"] = {}
+	_next_aa_hex()
+	if l["pending"].is_empty():
+		_process()
+	return {"ok": true, "points": total, "guns": chosen,
+		"mandatory": mandatory.size()}
+
+
+func commit_aa_guns(hx: String, guns: Array) -> Dictionary:
+	var l := _ledger()
+	var pending: Dictionary = l.get("pending", {})
+	if str(pending.get("type", "")) != "aaGuns" or str(pending.get("hex", "")) != hx:
+		return {"ok": false, "reason": "没有这一格的防空指派"}
+	return _apply_aa(hx, guns, true)
+
+
+func _answer_aa_hex(hx: String) -> Dictionary:
+	var l := _ledger()
+	if hx == "":
+		g.push_undo("放弃防空")
+		for hx2 in l["pending"].get("options", []):
+			l["aaDone"][hx2] = true
+		l["pending"] = {}
+		_next_aa_hex()
+		if l["pending"].is_empty():
+			_process()
+		return {"ok": true}
+	# 旧的“逐炮作答”通道：一次只提交一门，和逐炮询问等价。
+	var options := _optional_guns(hx)
+	if options.is_empty():
+		l["aaDone"][hx] = true
+		l["pending"] = {}
+		_next_aa_hex()
+		if l["pending"].is_empty():
+			_process()
+		return {"ok": true, "points": _aa_points(hx), "guns": []}
+	return _apply_aa(hx, [options[0]], false)
+
+
 func aa_rating(hx: String) -> int:
-	return g.profile.fire_support.allocated_aa(g.other_side(SIDE), hx)
+	return _aa_points(hx)
 
 
 func field_controlled(hx: String) -> bool:
@@ -512,24 +679,24 @@ func confirm_choice(choice: String) -> Dictionary:
 		g.push_undo("分配伞降地形损失")
 		l["pending"] = {}
 		_apply_para_terrain_loss(l["touchdowns"][0], choice)
+	elif pending["type"] == "aa":
+		return _answer_aa_hex(choice)
+	elif pending["type"] == "aaGuns":
+		if choice == "":
+			return cancel_aa_hex()
+		return _reject("请在防空窗口里选择防空炮")
 	elif choice != "" and not pending["options"].has(choice):
 		return _reject("请选择高亮格或放弃")
 	else:
 		g.push_undo("确认空中入场选择")
 		l["pending"] = {}
-		if pending["type"] == "aa":
-			if choice != "":
-				var gun: String = pending["uid"]
-				g.profile.fire_support.commit_aa(g.other_side(SIDE), gun, choice)
-				l["aa"][choice] = aa_rating(choice)
+		var order: Dictionary = l["queue"][pending["index"]]
+		if choice == "":
+			_abort(order)
 		else:
-			var order: Dictionary = l["queue"][pending["index"]]
-			if choice == "":
-				_abort(order)
-			else:
-				order["hex"] = choice
-				if pending["kind"] != "initial":
-					_resolve_landing(order)
+			order["hex"] = choice
+			if pending["kind"] != "initial":
+				_resolve_landing(order)
 	_process()
 	return {"ok": true}
 
@@ -773,6 +940,10 @@ func map_markers() -> Array:
 		if ptex == "":
 			continue
 		out.append({"hex": str(pos["hex"]), "image": ptex, "kind": "para"})
+	# 水上机降（1.8b）同伞兵：还没结算、没落地前先用水上飞机标记占格。
+	for pos in sea_marker_hexes():
+		out.append({"hex": str(pos["hex"]),
+			"image": "res://assets/markers/fj/ge_He-59_b.png", "kind": "para"})
 	out.append_array(g.profile.fire_support.map_markers())
 	out.append_array(g.profile.engineers.markers())
 	for hx in g.vp_ledger.get("destroyedRefinery", []):
@@ -802,6 +973,29 @@ func para_marker_hexes() -> Array:
 			var hx := str(order.get("hex", ""))
 			if scatter_uid != "" and str(order.get("uid", "")) == scatter_uid:
 				hx = scatter_hex
+			if hx != "":
+				out.append({"hex": hx, "uid": str(order.get("uid", ""))})
+	return out
+
+
+## 水上机降批次在结算完成前的占位标记。
+func sea_marker_hexes() -> Array:
+	var l := _ledger()
+	var out: Array = []
+	var pend: Dictionary = l.get("pending", {})
+	var skip_uid := ""
+	if str(pend.get("type", "")) == "scatter":
+		skip_uid = str(pend.get("uid", ""))
+	for source in [(l.get("orders", {}) as Dictionary).values(), l.get("queue", [])]:
+		for order in source:
+			if not (order is Dictionary) or str(order.get("mode", "")) != SEA:
+				continue
+			if bool(order.get("aborted", false)) or bool(order.get("landed", false)) \
+					or bool(order.get("gone", false)):
+				continue
+			if skip_uid != "" and str(order.get("uid", "")) == skip_uid:
+				continue
+			var hx := str(order.get("hex", ""))
 			if hx != "":
 				out.append({"hex": hx, "uid": str(order.get("uid", ""))})
 	return out
