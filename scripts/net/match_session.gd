@@ -606,6 +606,8 @@ func view_for(seat: String) -> Dictionary:
 			"dg": bool(st.get("dg", false)),
 			"moved": bool(st.get("moved", false)),
 			"attacked": bool(st.get("attacked", false)),
+			"airDroppedTurn": int(st.get("air_dropped_turn", -1)),
+			"noMoveTurn": int(st.get("no_move_turn", -1)),
 		}
 	var vp: Dictionary = {}
 	if bool(state.game_over):

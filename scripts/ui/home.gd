@@ -2929,7 +2929,9 @@ func _start_game(work: String, sid: String) -> void:
 		if mode_name == "NET":
 			var net_gate: Dictionary = NetCaps.scenario_gate(work, sid)
 			if not bool(net_gate.get("ok", false)):
-				lobby_server_status = str(net_gate.get("reason", "本剧本未开放联机"))
+				var why := str(net_gate.get("reason", "本剧本未开放联机"))
+				lobby_server_status = why
+				net_status = why
 				call_deferred("_render")
 				return
 	work_id = work

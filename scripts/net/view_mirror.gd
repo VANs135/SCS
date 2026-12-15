@@ -45,9 +45,15 @@ static func apply(state, view: Dictionary) -> bool:
 		var st: Dictionary = state.unit_state[uid]
 		st["hex"] = str(src.get("hex", ""))
 		st["eliminated"] = false
+		if src.has("stepLost"):
+			st["step_loss"] = bool(src.get("stepLost", false))
 		for key in ["step_loss", "dg", "moved", "attacked", "disordered"]:
 			if src.has(key):
 				st[key] = bool(src[key])
+		if src.has("airDroppedTurn"):
+			st["air_dropped_turn"] = int(src.get("airDroppedTurn", -1))
+		if src.has("noMoveTurn"):
+			st["no_move_turn"] = int(src.get("noMoveTurn", -1))
 		seen[uid] = true
 	for raw_uid in state.unit_state.keys():
 		if not seen.has(str(raw_uid)):
