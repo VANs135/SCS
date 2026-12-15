@@ -78,16 +78,30 @@ static func _apply_air(state, air: Dictionary) -> void:
 		state.dz_side = str(air.get("dzSide", state.dz_side))
 	if air.has("markers"):
 		state.dz_markers = (air.get("markers", []) as Array).duplicate(true)
+	elif air.has("mode"):
+		# 对手席的 air 块只有公开字段；不能让本机载入剧本时自带的 DZ 标记
+		# 或已投送名册继续留在客机状态里，否则“只发空降方”的过滤形同虚设。
+		state.dz_markers = []
 	if air.has("points"):
 		state.air_points = (air.get("points", {}) as Dictionary).duplicate()
+	elif air.has("mode"):
+		state.air_points = {"airDrop": 0, "glider": 0}
 	if air.has("spent"):
 		state.air_spent = (air.get("spent", {}) as Dictionary).duplicate()
+	elif air.has("mode"):
+		state.air_spent = {"airDrop": 0, "glider": 0}
 	if air.has("done"):
 		state.air_done = (air.get("done", {}) as Dictionary).duplicate(true)
+	elif air.has("mode"):
+		state.air_done = {}
 	if air.has("gliderPending"):
 		state.air_glider_pending = (air.get("gliderPending", {}) as Dictionary).duplicate(true)
+	elif air.has("mode"):
+		state.air_glider_pending = {}
 	if air.has("dropSelected"):
 		state.drop_selected = str(air.get("dropSelected", ""))
+	elif air.has("mode"):
+		state.drop_selected = ""
 
 
 ## 把本席 view 里的待选转成界面可读的标题；不负责生成答复。

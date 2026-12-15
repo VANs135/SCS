@@ -181,5 +181,5 @@ AFB 5.0 的 13 组锚点初设只需双方确认；18 次待选全部是超堆�
 - **视图**：盟军席收到 `markers/points/spent/done/gliderPending`；德军席只收到 `mode/noPoints/dzActive/dzSide` 和公开落点结果，滑翔机 `options` 在对手视图里被擦除。`ViewMirror` 新增 `_apply_air`，并给空降/增援首次入场的算子补 `unit_state` 动态壳，否则客机只收到 hex、盘面没有这枚算子。
 - **客户端入口**：INS 联机时，点历史落点不再本地 `airdrop_drop`，改发 `air_drop`；滑翔机修正点高亮格改发 `air_adjust`。裁判回执按 `seq|kind|uid` 去重，只弹一次空降判定卡，并自动选同排下一枚。
 - **断线恢复**：`MatchSession._capture_state()` 补 `dz.side/mode/selected/setupHold/altMarker/altOptions/choice` 与 `airState.noPoints/points/spent/done/gliderPending`。此前只存 `active/markers/airdrop`，重连后已投送名册会丢，能重复投同一枚。
-- **测试**：新增 `tests/test_net_ins_airdrop.gd`，39 条断言 0 失败。覆盖 FJ/INS 能力表、大厅拒绝 FJ 房、5.4 历史 DZ、德军越席被拒、盟军投送推进序号、双方视图、重复命令、断线恢复已投送名册、客机镜像 DZ/落图。联机、空投、FJ 兼容与 UI 共 18 个测试复跑 0 失败。
+- **测试**：新增 `tests/test_net_ins_airdrop.gd`，42 条断言 0 失败。覆盖 FJ/INS 能力表、大厅拒绝 FJ 房、5.4 历史 DZ、德军越席被拒、盟军投送推进序号、双方视图、重复命令、断线恢复已投送名册、客机镜像 DZ/落图。联机、空投、FJ 兼容与 UI 共 18 个测试复跑 0 失败。
 - **未做**：FJ 的 `queue_order`/`resolve_orders`/`confirm_choice` 联机命令；INS 5.9+ 的 DZ 选择、落点标定与滑翔机逐枚修正；5.4 只是空投片通过，整局 8 步验收仍未跑。

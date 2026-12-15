@@ -96,6 +96,11 @@ func _run() -> void:
 	check("德军视图收到公开结果", str((air_b.get("last", {}) as Dictionary).get("uid", "")), UID)
 	check("德军结果不带滑翔机选项",
 		((air_b.get("last", {}) as Dictionary).get("result", {}) as Dictionary).has("options"), false)
+	var guest_b := GameState.new()
+	check("德军客机载入同剧本", guest_b.load_work("it-never-snows", SID, 23), true)
+	ViewMirror.apply(guest_b, msg_b.get("view", {}) as Dictionary)
+	check("德军客机不保留本地 DZ", guest_b.dz_markers.size(), 0)
+	check("德军客机不保留已投送名册", guest_b.air_done.size(), 0)
 
 	# 5) 重复命令返回原回执，不重复投送。
 	var dup: Dictionary = s.submit(ProtoScript.make_command("a", cid, seq_before,
