@@ -175,6 +175,10 @@ var dz_alt_options: Array = []
 var air_points := {"airDrop": 0, "glider": 0}
 var air_spent := {"airDrop": 0, "glider": 0}
 var drop_selected := ""
+## 当前选中算子要落的 DZ/LZ 标记（2.1a 注：波兰 AT 连可落任一盟军 DZ/LZ）。
+var drop_marker := ""
+## 2.1a 注点名的「不受本指挥部标记束缚、可落任一盟军 DZ/LZ」的算子，作品数据给。
+var airdrop_any_zone_ids: Array = []
 ## 已投过（落图或消灭）的算子；避免从名册里重复出现。
 var air_done: Dictionary = {}
 ## 2.3：已经解放的装甲营所属空降师（按 division 记，离图算子也算）。
@@ -1832,6 +1836,34 @@ func airdrop_marker_for(uid: String) -> Dictionary:
 	if airdrop_mod == null:
 		return {}
 	return airdrop_mod.airdrop_marker_for(uid)
+
+
+## 2.1a 注：可落任一盟军 DZ/LZ 的算子（作品数据点名，没有这项的作品一律 false）。
+func airdrop_any_zone(uid: String) -> bool:
+	if airdrop_mod == null or not airdrop_mod.has_method("airdrop_any_zone"):
+		return false
+	return airdrop_mod.airdrop_any_zone(uid)
+
+
+## 该算子可用的落区标记；普通算子只有本指挥部那一枚。
+func airdrop_zone_options(uid: String) -> Array:
+	if airdrop_mod == null or not airdrop_mod.has_method("airdrop_zone_options"):
+		return []
+	return airdrop_mod.airdrop_zone_options(uid)
+
+
+## 这个格上有没有该算子能用的落区标记（盘面点格换落区用）。
+func airdrop_marker_at(uid: String, hx: String) -> Dictionary:
+	if airdrop_mod == null or not airdrop_mod.has_method("airdrop_marker_at"):
+		return {}
+	return airdrop_mod.airdrop_marker_at(uid, hx)
+
+
+## 把某枚算子选定在某个落区标记上（多落区算子换区用）。
+func airdrop_select_zone(uid: String, marker_id: String) -> bool:
+	if airdrop_mod == null or not airdrop_mod.has_method("airdrop_select_zone"):
+		return airdrop_mod.airdrop_select(uid) if airdrop_mod != null else false
+	return airdrop_mod.airdrop_select_zone(uid, marker_id)
 
 
 func airdrop_roster() -> Array:

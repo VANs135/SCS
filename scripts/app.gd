@@ -1753,10 +1753,14 @@ func _air_counter(uid: String, selected: bool, px := 46) -> Control:
 		cell.gui_input.connect(func(ev: InputEvent):
 			if ev is InputEventMouseButton and ev.pressed \
 					and ev.button_index == MOUSE_BUTTON_LEFT:
+				var picked := false
 				if planner != null:
-					planner.airdrop_select(uid)
+					picked = planner.airdrop_select(uid)
 				else:
-					state.airdrop_select(uid)
+					picked = state.airdrop_select(uid)
+				# 2.1a 注：这类算子可以落在任一盟军 DZ/LZ，提示改落区的操作方式。
+				if picked and state.airdrop_any_zone(uid):
+					_toast("%s 可落在任一盟军 DZ/LZ：点另一枚标记的格即可改落区" % nm)
 				_refresh())
 	return cell
 
@@ -1891,6 +1895,9 @@ func _refresh_air_window() -> void:
 		var head := Label.new()
 		head.text = "%s %s · %s" % [str(row.get("kind", "DZ")), hx,
 			"仅弹药" if ammo_only else "%d 个" % ids.size()]
+		if bool(row.get("anyZone", false)):
+			var zone := str(row.get("zone", ""))
+			head.text += " · %s（可换盟军 DZ/LZ）" % zone if zone != "" else " · 可换盟军 DZ/LZ"
 		head.add_theme_font_size_override("font_size", 8)
 		head.add_theme_color_override("font_color", Color(0.95, 0.80, 0.45))
 		row_head.add_child(head)
@@ -4529,8 +4536,12 @@ func _on_drop_hex(hx: String) -> bool:
 		return false
 	var dhx := state.airdrop_hex_for(uid)
 	if dhx != hx:
-		_toast("只能投到该算子指定的落点（%s）" % dhx)
-		return true
+		# 2.1a 注（波兰 AT 连）：可以落在任一盟军 DZ/LZ，点哪枚标记就换到哪枚。
+		var zone: Dictionary = state.airdrop_marker_at(uid, hx)
+		if zone.is_empty() or not state.airdrop_select_zone(uid, str(zone.get("id", ""))):
+			_toast("只能投到该算子指定的落点（%s）" % dhx)
+			return true
+		dhx = hx
 	if _net_air_mode() == NetCaps.AIR_INS_HISTORICAL:
 		_net_submit("air_drop", {"uid": uid})
 		return true
@@ -5643,6 +5654,13 @@ func _undo() -> void:
 	if not state.undo():
 		return
 	_end_mode()
+	# 4.0a 的超堆叠待选只在「结束阶段」这个动作里有意义：撤回已经把状态退回
+	# 结算之前，窗口和队列要一起收掉，否则玩家会对着一个不存在的待选继续点。
+	_oss_queue.clear()
+	_oss_after.clear()
+	_oss_pick.clear()
+	_close_choice()
+	_set_cstage("")
 	setup_stack_open = false
 	selected_hex = ""
 	selected_units.clear()

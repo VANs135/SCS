@@ -23,6 +23,8 @@ func _prepare_airdrop() -> void:
 	g.dz_alt_marker = ""
 	g.dz_alt_options = []
 	g.drop_selected = ""
+	g.drop_marker = ""
+	g.airdrop_any_zone_ids = []
 	g.air_done = {}
 	g.released_divisions.clear()
 	g.pilots_released.clear()
@@ -46,6 +48,8 @@ func _prepare_airdrop() -> void:
 	if not entry is Dictionary:
 		return
 	g.airdrop = entry
+	# 2.1a 注：这些算子「must land at an Allied DZ/LZ」，不绑在本指挥部那枚标记上。
+	g.airdrop_any_zone_ids = (data.get("anyAlliedZone", []) as Array).duplicate()
 	var catalog: Dictionary = data.get("markers", {})
 	var mdir = str(data.get("markerDir", "res://assets/markers/ins/"))
 	for mid in entry.get("markers", []):
@@ -502,6 +506,77 @@ func airdrop_marker_for(uid: String) -> Dictionary:
 	return {}
 
 
+## 2.1a 注：「The Polish AT Co must land at an Allied DZ/LZ」——点名的算子不绑在本指挥部
+## 那枚标记上，可以落在任一已标定的盟军 DZ/LZ。名单由 `airdrop.json` 的 anyAlliedZone 给。
+func airdrop_any_zone(uid: String) -> bool:
+	return (g.airdrop_any_zone_ids as Array).has(uid)
+
+
+## 该算子可用的落区标记：普通算子只有本指挥部那一枚；点名的算子拿全部盟军标记
+## （含还没标定格号的——名册要先把它列出来，能不能投由 `airdrop_can_drop` 判）。
+func airdrop_zone_options(uid: String) -> Array:
+	var out: Array = []
+	if not airdrop_any_zone(uid):
+		var one = airdrop_marker_for(uid)
+		if not one.is_empty():
+			out.append(one)
+		return out
+	for m in g.dz_markers:
+		out.append(m)
+	return out
+
+
+## 当前该落的标记：显式指定的优先，其次玩家刚在盘面/名册点的那一枚；
+## 都没有就取第一枚已标定的（免点数剧本按增援表格号对位）。
+func airdrop_zone_pick(uid: String, marker_id: String = "") -> Dictionary:
+	var opts := airdrop_zone_options(uid)
+	if opts.is_empty():
+		return {}
+	var want := marker_id
+	if want == "" and str(g.drop_selected) == uid:
+		want = str(g.drop_marker)
+	for m in opts:
+		if str(m.get("id", "")) == want:
+			return m
+	if want == "" and g.air_no_points:
+		var hx := ""
+		for row in g.air_schedule:
+			if str(row.get("uid", "")) == uid:
+				hx = str(row.get("hex", ""))
+				break
+		if hx != "":
+			for m in opts:
+				if str(m.get("hex", "")) == hx:
+					return m
+	for m in opts:
+		if str(m.get("hex", "")) != "":
+			return m
+	return opts[0]
+
+
+## 这个格上有没有该算子能用的落区标记（盘面点格换落区）。
+func airdrop_marker_at(uid: String, hx: String) -> Dictionary:
+	for m in airdrop_zone_options(uid):
+		if str(m.get("hex", "")) == hx:
+			return m
+	return {}
+
+
+## 选定某枚算子并记住它要落的标记。
+func airdrop_select_zone(uid: String, marker_id: String) -> bool:
+	var m := airdrop_zone_pick(uid, marker_id)
+	if m.is_empty():
+		return false
+	if str(m.get("id", "")) != marker_id and marker_id != "":
+		return false
+	var can := airdrop_can_drop(uid, str(m.get("id", "")))
+	if not bool(can.get("ok", false)):
+		return false
+	g.drop_selected = uid
+	g.drop_marker = str(m.get("id", ""))
+	return true
+
+
 func airdrop_roster() -> Array:
 	var out: Array = []
 	if not airdrop_enabled():
@@ -516,9 +591,15 @@ func airdrop_roster() -> Array:
 			var hx = str(row.get("hex", ""))
 			if hx == "" or not g.hexes.has(hx):
 				continue
-			var m2 = airdrop_marker_for(uid)
-			out.append({"uid": uid, "marker": str(m2.get("id", "")),
-				"hex": hx, "turn": int(row.get("turn", 1))})
+			var m2 = airdrop_zone_pick(uid)
+			var mid2 := str(m2.get("id", ""))
+			# 2.1a 注：可落任一盟军 DZ/LZ 的算子按增援表格抵达，标记只是它的归属记录。
+			if airdrop_any_zone(uid):
+				m2 = airdrop_marker_at(uid, hx)
+				mid2 = str(m2.get("id", ""))
+			out.append({"uid": uid, "marker": mid2,
+				"hex": hx, "turn": int(row.get("turn", 1)),
+				"anyZone": airdrop_any_zone(uid)})
 		return out
 	for uid in g.unit_defs:
 		var d: Dictionary = g.unit_defs[uid]
@@ -530,11 +611,11 @@ func airdrop_roster() -> Array:
 			continue
 		if g.unit_state.has(uid) or g.air_done.has(uid):
 			continue
-		var m = airdrop_marker_for(str(uid))
+		var m = airdrop_zone_pick(str(uid))
 		if m.is_empty():
 			continue
 		out.append({"uid": str(uid), "marker": str(m.get("id", "")),
-			"hex": str(m.get("hex", ""))})
+			"hex": str(m.get("hex", "")), "anyZone": airdrop_any_zone(str(uid))})
 	return out
 
 
@@ -546,13 +627,15 @@ func airdrop_rows() -> Array:
 		var hx = str(row.get("hex", ""))
 		if not index.has(hx):
 			var uid = str(row.get("uid", ""))
-			var m = airdrop_marker_for(uid)
+			var m := dz_marker(str(row.get("marker", "")))
 			index[hx] = rows.size()
 			rows.append({
 				"hex": hx,
 				"div": str(g.unit_defs.get(uid, {}).get("division", "")),
 				"marker": str(row.get("marker", "")),
-				"kind": str(m.get("kind", "DZ")) if str(m.get("hex", "")) == hx else "DZ",
+				"kind": str(m.get("kind", "DZ")),
+				"zone": str(m.get("nameZh", m.get("name", ""))),
+				"anyZone": bool(row.get("anyZone", false)),
 				"units": [],
 			})
 		(rows[int(index[hx])]["units"] as Array).append(str(row.get("uid", "")))
@@ -591,13 +674,13 @@ func airdrop_units(marker_id: String) -> Array:
 
 
 ## 空投放点：有点数的剧本用标定/规划的 DZ；免点数的剧本用增援表指定的格。
-func airdrop_hex_for(uid: String) -> String:
+func airdrop_hex_for(uid: String, marker_id: String = "") -> String:
 	if g.air_no_points:
 		for row in g.air_schedule:
 			if str(row.get("uid", "")) == uid:
 				return str(row.get("hex", ""))
 		return ""
-	return str(airdrop_marker_for(uid).get("hex", ""))
+	return str(airdrop_zone_pick(uid, marker_id).get("hex", ""))
 
 
 func airdrop_is_glider(uid: String) -> bool:
@@ -610,7 +693,7 @@ func airdrop_available_points(kind: String) -> int:
 
 ## 2.1c: 一个点落一个算子；滑翔机算子只能花滑翔点。
 ## 免点数剧本（5.2/5.3/5.4/5.12）：单位按增援表抵达，不花点。
-func airdrop_can_drop(uid: String) -> Dictionary:
+func airdrop_can_drop(uid: String, marker_id: String = "") -> Dictionary:
 	if not airdrop_enabled():
 		return {"ok": false, "reason": "该剧本没有空降规则"}
 	if not g.air_glider_pending.is_empty():
@@ -619,12 +702,16 @@ func airdrop_can_drop(uid: String) -> Dictionary:
 		return {"ok": false, "reason": "未知单位"}
 	if g.unit_state.has(uid):
 		return {"ok": false, "reason": "该单位已在图上"}
-	var m = airdrop_marker_for(uid)
+	var m = airdrop_zone_pick(uid, marker_id)
 	if m.is_empty() and not g.air_no_points:
+		# 2.1a 注点名的算子：盟军一枚 DZ/LZ 都还没标定时也走这句。
 		return {"ok": false, "reason": "该单位没有对应 DZ"}
-	var hx = airdrop_hex_for(uid)
+	var hx = airdrop_hex_for(uid, marker_id)
 	if hx == "":
 		return {"ok": false, "reason": "所属 DZ 尚未标定" if not g.air_no_points else "本回合该单位还不该到场"}
+	# 免点数剧本按增援表格抵达：格号可能压根不是某枚标记的格，这时只认那枚标记本身。
+	if g.air_no_points and airdrop_any_zone(uid):
+		m = airdrop_marker_at(uid, hx)
 	var glider = airdrop_is_glider(uid)
 	if g.air_no_points:
 		return {"ok": true, "glider": glider, "marker": str(m.get("id", "")), "hex": hx}
@@ -639,6 +726,7 @@ func airdrop_select(uid: String) -> bool:
 	if not bool(can.get("ok", false)):
 		return false
 	g.drop_selected = uid
+	g.drop_marker = str(can.get("marker", ""))
 	return true
 
 
@@ -650,7 +738,7 @@ func airdrop_drop(uid: String, dir_roll: int = 0, dist_roll: int = 0,
 	var can = airdrop_can_drop(uid)
 	if not bool(can.get("ok", false)):
 		return {"ok": false, "reason": str(can.get("reason", "不能空降"))}
-	var m = airdrop_marker_for(uid)
+	var m = airdrop_zone_pick(uid, str(can.get("marker", "")))
 	var dir = dir_roll if dir_roll > 0 else g.rng.randi_range(1, 6)
 	var dist = dist_roll if dist_roll > 0 else g.rng.randi_range(1, 6)
 	var loss = loss_roll if loss_roll > 0 else g.rng.randi_range(1, 6)
