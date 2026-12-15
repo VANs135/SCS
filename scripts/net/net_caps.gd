@@ -15,7 +15,6 @@ const WORK_INS := "it-never-snows"
 const AIR_NONE := ""
 const AIR_FJ_PLANNING := "fj_planning"
 const AIR_INS_HISTORICAL := "ins_historical"
-const AIR_INS_DZ := "ins_dz_pending"
 
 
 static func air_mode(work_id: String) -> String:
