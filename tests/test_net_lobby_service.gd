@@ -90,6 +90,22 @@ func _init() -> void:
 	check("改剧本推进 rev", int((changed_room as Dictionary).get("rev", 0)), 4)
 	rev = int((changed_room as Dictionary).get("rev", 0))
 
+	# 等待室改作品：必须连同新剧本与摘要一起提交，不能只换作品留下旧剧本。
+	var bare_work: Dictionary = svc.update_room(host_token, {"workId": "autumn-for-barbarossa"}, rev)
+	check("改作品必须带剧本与摘要", str(bare_work.get("code", "")), "BAD_CONFIG")
+	var changed_work: Dictionary = svc.update_room(host_token,
+		{"workId": "autumn-for-barbarossa", "scenarioId": "5.0", "contentDigest": "digest-C"}, rev)
+	check("房主改作品被接受", bool(changed_work.get("ok", false)), true)
+	check("作品已改为 AFB", str((changed_work.room as Dictionary).get("workId", "")), "autumn-for-barbarossa")
+	check("换作品后剧本为 5.0", str((changed_work.room as Dictionary).get("scenarioId", "")), "5.0")
+	var work_room: Dictionary = svc.rooms[str(host_room.roomId)]
+	check("换作品后房主席摘要更新", str((work_room.seats["a"] as Dictionary).get("contentDigest", "")), "digest-C")
+	check("换作品后客席摘要更新", str((work_room.seats["b"] as Dictionary).get("contentDigest", "")), "digest-C")
+	check("换作品清空准备", bool((work_room.seats["a"] as Dictionary).get("ready", true)) \
+		or bool((work_room.seats["b"] as Dictionary).get("ready", true)), false)
+	check("换作品推进 rev", int((work_room as Dictionary).get("rev", 0)), 5)
+	rev = int((work_room as Dictionary).get("rev", 0))
+
 	var early: Dictionary = svc.start_match(host_token)
 	check("未双准备不能开局", str(early.get("code", "")), "NOT_READY")
 	check("客席准备", bool(svc.set_ready(guest_token, true, rev).get("ok", false)), true)

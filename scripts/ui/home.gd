@@ -87,7 +87,7 @@ var lobby_invite_input := ""
 var lobby_create_work := ""
 var lobby_create_scenario := ""
 var lobby_create_side := "soviet"
-var lobby_create_name := "罗斯托夫 · 好友对局"
+var lobby_create_name := ""
 var lobby_create_public := false
 var lobby_req := {}
 var lobby_pending_action := ""
@@ -1564,94 +1564,34 @@ func _render_net_server() -> void:
 
 func _render_net_create() -> void:
 	_header("创建房间", "net_server", "服务器大厅")
-	_hint("先选作品与剧本，再选阵营、房名与公开范围；默认仅邀请", Vector2(56, 52), 620.0)
+	_hint("先建房；进入等待室后由房主选择作品、剧本与阵营", Vector2(56, 52), 620.0)
 	_init_lobby_create_pick()
-	var panel := _panel(page_root, Vector2(56, 78), Vector2(784, 300),
+	var panel := _panel(page_root, Vector2(56, 78), Vector2(784, 230),
 		_style(C_CARD, C_LINE, 7))
-	_add(panel, _label("作品", 8.5, C_TEXT), Vector2(18, 12), Vector2(80, 14))
-	var work_opt := OptionButton.new()
-	work_opt.name = "LobbyCreateWorkOpt"
-	work_opt.custom_minimum_size = Vector2(330, 28)
-	work_opt.add_theme_font_size_override("font_size", 9)
-	for w in _works:
-		var wd: Dictionary = w
-		if not bool(wd.get("playable", false)):
-			continue
-		var shown := str(wd.get("nameZh", ""))
-		if shown == "":
-			shown = str(wd.get("name", wd.get("id", "")))
-		work_opt.add_item(shown)
-		work_opt.set_item_metadata(work_opt.item_count - 1, str(wd.get("id", "")))
-		if str(wd.get("id", "")) == lobby_create_work:
-			work_opt.select(work_opt.item_count - 1)
-	_add(panel, work_opt, Vector2(18, 30), Vector2(330, 28))
-	work_opt.item_selected.connect(func(i: int):
-		lobby_create_work = str(work_opt.get_item_metadata(i))
-		lobby_create_scenario = ""
-		_init_lobby_create_pick()
-		# 下拉信号处理中立即重建会释放正在发信号的按钮，延到帧末。
-		call_deferred("_render"))
-
-	_add(panel, _label("剧本", 8.5, C_TEXT), Vector2(18, 70), Vector2(80, 14))
-	var scen_opt := OptionButton.new()
-	scen_opt.name = "LobbyCreateScenarioOpt"
-	scen_opt.custom_minimum_size = Vector2(330, 28)
-	scen_opt.add_theme_font_size_override("font_size", 9)
-	var scens: Array = _work_by_id(lobby_create_work).get("scenarios", [])
-	for s in scens:
-		var sd: Dictionary = s
-		# 联机只放已验证可玩的剧本；preview 留给单机预览，不进房间。
-		if not bool(sd.get("playable", false)):
-			continue
-		var sid := str(sd.get("id", ""))
-		var shown := str(sd.get("nameZh", ""))
-		if shown == "":
-			shown = str(sd.get("name", sid))
-		scen_opt.add_item("%s  %s" % [sid, shown])
-		scen_opt.set_item_metadata(scen_opt.item_count - 1, sid)
-		if str(sd.get("id", "")) == lobby_create_scenario:
-			scen_opt.select(scen_opt.item_count - 1)
-	_add(panel, scen_opt, Vector2(18, 88), Vector2(330, 28))
-	scen_opt.item_selected.connect(func(i: int):
-		lobby_create_scenario = str(scen_opt.get_item_metadata(i)))
-
-	_add(panel, _label("你的阵营", 8.5, C_TEXT), Vector2(18, 132), Vector2(80, 14))
-	var side_ids: Array = _work_by_id(lobby_create_work).get("sides", [])
-	if side_ids.size() < 2:
-		side_ids = ["axis", "soviet"]
-	var sx := 18.0
-	for raw_sid in side_ids:
-		var sid := str(raw_sid)
-		var on: bool = lobby_create_side == sid
-		var pill := _panel(panel, Vector2(sx, 150), Vector2(76, 28),
-			_style(C_RED if on else C_INSET, C_RED_LINE if on else C_LINE, 5))
-		pill.name = "LobbyCreateSide_" + sid
-		var pl := _label(_work_side_name(lobby_create_work, sid), 9,
-			Color(0.96, 0.91, 0.82) if on else C_MUTED)
-		pl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		_add(pill, pl, Vector2.ZERO, pill.size)
-		_hit(pill, func():
-			lobby_create_side = sid
-			_render())
-		sx += 84.0
-
-	_add(panel, _label("房名", 8.5, C_TEXT), Vector2(390, 12), Vector2(60, 14))
-	var name_edit := _line_edit(panel, Vector2(390, 30), Vector2(360, 28),
-		lobby_create_name, "例如：周末好友局")
+	_add(panel, _label("房名", 8.5, C_TEXT), Vector2(18, 18), Vector2(80, 14))
+	var name_edit := _line_edit(panel, Vector2(18, 36), Vector2(420, 30),
+		lobby_create_name, "例如：周末好友局（留空自动命名）")
 	name_edit.text_changed.connect(func(t: String): lobby_create_name = t)
 	var pub_check := CheckBox.new()
 	pub_check.text = "公开房（大厅列表可见；私房凭邀请加入）"
 	pub_check.button_pressed = lobby_create_public
 	pub_check.add_theme_font_size_override("font_size", 9)
 	pub_check.add_theme_color_override("font_color", C_TEXT)
-	_add(panel, pub_check, Vector2(390, 76), Vector2(360, 28))
+	_add(panel, pub_check, Vector2(18, 82), Vector2(460, 28))
 	pub_check.toggled.connect(func(on: bool): lobby_create_public = on)
 
-	if lobby_create_work != "":
-		var digest := ContentManifest.build(lobby_create_work, lobby_create_scenario)
-		_add(panel, _label("内容摘要 " + str(digest.get("digest", "")).substr(0, 20) + "…",
-			8, C_DIM), Vector2(390, 116), Vector2(360, 14))
-	var create := _panel(panel, Vector2(390, 210), Vector2(180, 36),
+	_add(panel, _label("建桌默认", 8.5, C_MUTED), Vector2(18, 126), Vector2(80, 14))
+	_add(panel, _label("%s · %s · 房主 %s" % [
+		_work_label(lobby_create_work),
+		_scenario_label(lobby_create_work, lobby_create_scenario),
+		_work_side_name(lobby_create_work, lobby_create_side)], 9.5, C_TEXT),
+		Vector2(18, 144), Vector2(560, 18))
+	_add(panel, _label("进入等待室后可改作品、剧本和阵营；改动会让双方重新准备。", 8, C_DIM),
+		Vector2(18, 166), Vector2(560, 16))
+	if lobby_create_work == "" or lobby_create_scenario == "":
+		_add(panel, _label("没有可玩的作品/剧本，无法建房。", 8.5, C_RED_LINE),
+			Vector2(18, 190), Vector2(500, 16))
+	var create := _panel(panel, Vector2(590, 168), Vector2(176, 38),
 		_style(C_GREEN, C_GREEN_LINE, 5))
 	var cl := _label("创建并进入等待室", 9.5, Color(0.92, 0.95, 0.89))
 	cl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -1799,51 +1739,91 @@ func _render_net_wait() -> void:
 	if rd.is_empty():
 		_hint("还没有加入房间", Vector2(56, 52), 500.0)
 		return
-	_hint("房号 %s · 配置变化后双方重新准备；作品创建后不可改，剧本可由房主更换；双方同版在线且准备后由房主开局" % str(rd.get("code", "")),
+	_hint("房号 %s · 房主可在等待室改作品、剧本和阵营；每次改动双方重新准备；双方同版在线且准备后由房主开局" % str(rd.get("code", "")),
 		Vector2(56, 52), 720.0)
-	var head := _panel(page_root, Vector2(56, 78), Vector2(784, 104), _style(C_CARD, C_LINE, 7))
+	var head := _panel(page_root, Vector2(56, 78), Vector2(784, 112), _style(C_CARD, C_LINE, 7))
 	_add(head, _label("房号", 8.5, C_MUTED), Vector2(18, 10), Vector2(60, 14))
 	_add(head, _label(str(rd.get("code", "")), 28, C_TEXT), Vector2(16, 28), Vector2(220, 44))
-	_add(head, _label(str(rd.get("name", "")), 12, C_AMBER), Vector2(260, 16), Vector2(300, 20))
-	_add(head, _label("%s · %s · 修订 %d" % [
-		_work_label(str(rd.get("workId", ""))),
-		_scenario_label(str(rd.get("workId", "")), str(rd.get("scenarioId", ""))),
-		int(rd.get("rev", 0))], 8, C_MUTED),
-		Vector2(260, 42), Vector2(360, 14))
+	_add(head, _label(str(rd.get("name", "")), 12, C_AMBER), Vector2(260, 10), Vector2(300, 18))
 	var seat_map: Dictionary = rd.get("seats", {})
 	var my_seat: Dictionary = (seat_map.get(lobby_match_seat, {}) as Dictionary)
+	var room_work := str(rd.get("workId", ""))
+	var room_scen := str(rd.get("scenarioId", ""))
+	var host_side := str(rd.get("hostSide", ""))
+	var can_config: bool = lobby_match_seat == "a" and str(rd.get("state", "")) == "waiting"
+
+	if can_config:
+		var work_opt := OptionButton.new()
+		work_opt.name = "WaitWorkOpt"
+		work_opt.custom_minimum_size = Vector2(170, 24)
+		work_opt.add_theme_font_size_override("font_size", 8)
+		work_opt.tooltip_text = "房主改作品；剧本和阵营会一起校验"
+		for w in _works:
+			var wd: Dictionary = w
+			if not bool(wd.get("playable", false)):
+				continue
+			work_opt.add_item("作品 · " + _work_label(str(wd.get("id", ""))))
+			work_opt.set_item_metadata(work_opt.item_count - 1, str(wd.get("id", "")))
+			if str(wd.get("id", "")) == room_work:
+				work_opt.select(work_opt.item_count - 1)
+		work_opt.item_selected.connect(func(i: int):
+			_lobby_change_work(str(work_opt.get_item_metadata(i))))
+		_add(head, work_opt, Vector2(260, 34), Vector2(170, 24))
+
+		var scen_opt := OptionButton.new()
+		scen_opt.name = "WaitScenarioOpt"
+		scen_opt.custom_minimum_size = Vector2(170, 24)
+		scen_opt.add_theme_font_size_override("font_size", 8)
+		scen_opt.tooltip_text = "房主改剧本；双方会重新准备"
+		for raw_scen in _lobby_scenario_options(room_work):
+			var sd: Dictionary = raw_scen
+			var sid := str(sd.get("id", ""))
+			var shown := str(sd.get("nameZh", ""))
+			if shown == "":
+				shown = str(sd.get("name", sid))
+			scen_opt.add_item("剧本 · %s %s" % [sid, shown])
+			scen_opt.set_item_metadata(scen_opt.item_count - 1, sid)
+			if sid == room_scen:
+				scen_opt.select(scen_opt.item_count - 1)
+		scen_opt.item_selected.connect(func(idx: int):
+			var picked := str(scen_opt.get_item_metadata(idx))
+			if picked != "" and picked != str(lobby_room_data.get("scenarioId", "")):
+				_lobby_change_scenario(picked))
+		_add(head, scen_opt, Vector2(438, 34), Vector2(170, 24))
+
+		var side_ids: Array = _work_by_id(room_work).get("sides", [])
+		if side_ids.size() < 2:
+			side_ids = ["axis", "soviet"]
+		var side_opt := OptionButton.new()
+		side_opt.name = "WaitSideOpt"
+		side_opt.custom_minimum_size = Vector2(148, 24)
+		side_opt.add_theme_font_size_override("font_size", 8)
+		side_opt.tooltip_text = "房主选阵营；对手自动执另一方"
+		for raw_sid in side_ids:
+			var sid := str(raw_sid)
+			side_opt.add_item("阵营 · " + _work_side_name(room_work, sid))
+			side_opt.set_item_metadata(side_opt.item_count - 1, sid)
+			if sid == host_side:
+				side_opt.select(side_opt.item_count - 1)
+		side_opt.item_selected.connect(func(idx: int):
+			var picked := str(side_opt.get_item_metadata(idx))
+			if picked != "" and picked != str(lobby_room_data.get("hostSide", "")):
+				_lobby_change_side(picked))
+		_add(head, side_opt, Vector2(616, 34), Vector2(148, 24))
+	else:
+		_add(head, _label("作品 · " + _work_label(room_work), 8.5, C_TEXT),
+			Vector2(260, 36), Vector2(170, 20))
+		_add(head, _label("剧本 · " + str(room_scen), 8.5, C_TEXT),
+			Vector2(438, 36), Vector2(170, 20))
+		_add(head, _label("阵营 · " + _work_side_name(room_work,
+			str(my_seat.get("side", ""))), 8.5, C_TEXT),
+			Vector2(616, 36), Vector2(148, 20))
+
 	_add(head, _label("我的席位 " + str(lobby_match_seat) + " · " +
-		_work_side_name(str(rd.get("workId", "")), str(my_seat.get("side", ""))),
+		_work_side_name(room_work, str(my_seat.get("side", ""))),
 		9, C_TEXT), Vector2(260, 64), Vector2(360, 16))
-	if lobby_match_seat == "a" and str(rd.get("state", "")) == "waiting":
-		var scens := _lobby_scenario_options(str(rd.get("workId", "")))
-		if not scens.is_empty():
-			var scen_opt := OptionButton.new()
-			scen_opt.name = "WaitScenarioOpt"
-			scen_opt.custom_minimum_size = Vector2(150, 24)
-			scen_opt.add_theme_font_size_override("font_size", 8)
-			scen_opt.tooltip_text = "房主改剧本；双方会重新准备"
-			for raw_scen in scens:
-				var sd: Dictionary = raw_scen
-				var sid := str(sd.get("id", ""))
-				var shown := str(sd.get("nameZh", ""))
-				if shown == "":
-					shown = str(sd.get("name", sid))
-				scen_opt.add_item("%s  %s" % [sid, shown])
-				scen_opt.set_item_metadata(scen_opt.item_count - 1, sid)
-				if sid == str(rd.get("scenarioId", "")):
-					scen_opt.select(scen_opt.item_count - 1)
-			scen_opt.item_selected.connect(func(idx: int):
-				var picked := str(scen_opt.get_item_metadata(idx))
-				if picked != "" and picked != str(lobby_room_data.get("scenarioId", "")):
-					_lobby_change_scenario(picked))
-			_add(head, scen_opt, Vector2(620, 10), Vector2(150, 24))
-		var swap := _panel(head, Vector2(650, 64), Vector2(100, 24),
-			_style(C_INSET, C_LINE, 5))
-		var swl := _label("交换阵营", 8.5, C_TEXT)
-		swl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		_add(swap, swl, Vector2.ZERO, swap.size)
-		_hit(swap, func(): _lobby_swap_sides())
+	_add(head, _label("修订 %d" % int(rd.get("rev", 0)), 8, C_MUTED),
+		Vector2(600, 88), Vector2(160, 14))
 
 	var seats := _panel(page_root, Vector2(56, 194), Vector2(500, 120), _style(C_CARD, C_LINE, 7))
 	for i in 2:
@@ -1963,6 +1943,81 @@ func _lobby_scenario_options(work_id: String) -> Array:
 		if bool(s.get("playable", false)) or sid == current:
 			out.append(s)
 	return out
+
+
+func _lobby_change_work(work_id: String) -> void:
+	if lobby_client == null or lobby_token == "" or lobby_match_seat != "a":
+		return
+	if str(lobby_room_data.get("state", "")) != "waiting":
+		return
+	if work_id == "" or work_id == str(lobby_room_data.get("workId", "")):
+		return
+	var wd := _work_by_id(work_id)
+	if wd.is_empty():
+		return
+	var default_scen := str(wd.get("defaultScenario", ""))
+	var scenario := ""
+	for raw in wd.get("scenarios", []):
+		var sd: Dictionary = raw
+		if bool(sd.get("playable", false)) and str(sd.get("id", "")) == default_scen:
+			scenario = default_scen
+			break
+	if scenario == "":
+		for raw in wd.get("scenarios", []):
+			var sd_any: Dictionary = raw
+			if bool(sd_any.get("playable", false)):
+				scenario = str(sd_any.get("id", ""))
+				break
+	if scenario == "":
+		lobby_server_status = "该作品没有可玩的联机剧本"
+		call_deferred("_render")
+		return
+	var side_ids: Array = wd.get("sides", [])
+	var side := str(lobby_room_data.get("hostSide", ""))
+	if side_ids.size() < 2:
+		side_ids = ["axis", "soviet"]
+	if not side_ids.has(side):
+		side = str(side_ids[0])
+	_lobby_apply_config(work_id, scenario, side)
+
+
+func _lobby_apply_config(work_id: String, scenario_id: String, host_side: String) -> void:
+	if lobby_client == null or lobby_token == "" or lobby_match_seat != "a":
+		return
+	var digest := str(ContentManifest.build(work_id, scenario_id).get("digest", ""))
+	if digest == "":
+		lobby_server_status = "当前作品/剧本没有可用的内容摘要"
+		call_deferred("_render")
+		return
+	var rev := int(lobby_room_data.get("rev", -1))
+	var req: String = lobby_client.update_room(lobby_token,
+		{"workId": work_id, "scenarioId": scenario_id,
+		"contentDigest": digest, "hostSide": host_side}, rev)
+	lobby_update_intent = "work" if req != "" else ""
+	_lobby_track(req, "update")
+	if req != "":
+		lobby_server_status = "正在更改作品与剧本…"
+	call_deferred("_render")
+
+
+func _lobby_change_side(side: String) -> void:
+	if lobby_client == null or lobby_token == "" or lobby_match_seat != "a":
+		return
+	if str(lobby_room_data.get("state", "")) != "waiting":
+		return
+	var work_id := str(lobby_room_data.get("workId", ""))
+	var side_ids: Array = _work_by_id(work_id).get("sides", [])
+	if not side_ids.has(side):
+		return
+	if side == str(lobby_room_data.get("hostSide", "")):
+		return
+	var rev := int(lobby_room_data.get("rev", -1))
+	var req: String = lobby_client.update_room(lobby_token, {"hostSide": side}, rev)
+	lobby_update_intent = "side" if req != "" else ""
+	_lobby_track(req, "update")
+	if req != "":
+		lobby_server_status = "正在更改阵营…"
+	call_deferred("_render")
 
 
 func _lobby_change_scenario(scenario_id: String) -> void:
@@ -2255,6 +2310,10 @@ func _lobby_on_result(msg: Dictionary) -> void:
 			if lobby_update_intent == "scenario":
 				lobby_server_status = "剧本已改为 %s，请双方重新准备" % \
 					str(lobby_room_data.get("scenarioId", ""))
+			elif lobby_update_intent == "work":
+				lobby_server_status = "作品与剧本已更新，请双方重新准备"
+			elif lobby_update_intent == "side":
+				lobby_server_status = "阵营已更新，请双方重新准备"
 			else:
 				lobby_server_status = "阵营已交换，请双方重新准备"
 			lobby_update_intent = ""
@@ -2339,9 +2398,16 @@ func _lobby_create_room() -> void:
 		return
 	var digest := str(ContentManifest.build(lobby_create_work,
 		lobby_create_scenario).get("digest", ""))
+	if digest == "":
+		lobby_server_status = "当前作品/剧本没有可用的内容摘要"
+		_render()
+		return
+	var room_name := lobby_create_name.strip_edges()
+	if room_name == "":
+		room_name = _work_label(lobby_create_work) + " · 好友对局"
 	var req: String = lobby_client.create_room("指挥官", lobby_create_work,
 		lobby_create_scenario, digest, lobby_create_side,
-		lobby_create_name, lobby_create_public, 0)
+		room_name, lobby_create_public, 0)
 	_lobby_track(req, "create")
 	lobby_server_status = "正在创建房间…"
 	_render()
@@ -2372,7 +2438,7 @@ func _lobby_swap_sides() -> void:
 	var next_side := _other_side(now_host)
 	var rev := int(lobby_room_data.get("rev", -1))
 	var req: String = lobby_client.update_room(lobby_token, {"hostSide": next_side}, rev)
-	lobby_update_intent = "swap" if req != "" else ""
+	lobby_update_intent = "side" if req != "" else ""
 	_lobby_track(req, "update")
 	if req != "":
 		lobby_server_status = "正在交换阵营…"

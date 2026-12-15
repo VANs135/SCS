@@ -69,61 +69,15 @@ func _run() -> void:
 		a._lobby_use_server(0)
 		check("选档案恢复地址", a.lobby_server_host, "127.0.0.1")
 
-	# 建房页必须把作品/剧本做成可见可选项，不能只靠内部默认值。
+	# 建房页只收房名/公开范围；作品、剧本、阵营统一放到等待室由房主选。
 	a._goto("net_create")
 	check("建房页可进入", a.page, "net_create")
-	var work_opt := a.find_child("LobbyCreateWorkOpt", true, false) as OptionButton
-	var scen_opt := a.find_child("LobbyCreateScenarioOpt", true, false) as OptionButton
-	check("建房页有作品下拉", work_opt != null, true)
-	check("建房页有剧本下拉", scen_opt != null, true)
-	if work_opt != null:
-		check("作品下拉列出作品", work_opt.item_count > 0, true)
-		var has_rostov := false
-		for i in work_opt.item_count:
-			if str(work_opt.get_item_metadata(i)) == "rostov-41":
-				has_rostov = true
-		check("作品下拉含罗斯托夫", has_rostov, true)
-	if scen_opt != null:
-		check("剧本下拉列出剧本", scen_opt.item_count > 0, true)
-	# 真的切一次作品，确认下拉回调不会在信号里释放自己。
-	if work_opt != null:
-		var afb_idx := -1
-		for i in work_opt.item_count:
-			if str(work_opt.get_item_metadata(i)) == "autumn-for-barbarossa":
-				afb_idx = i
-				break
-		check("作品下拉含 AFB", afb_idx >= 0, true)
-		if afb_idx >= 0:
-			work_opt.select(afb_idx)
-			work_opt.item_selected.emit(afb_idx)
-			await process_frame
-			await process_frame
-			check("切作品后仍在建房页", a.page, "net_create")
-			var afb_scen := a.find_child("LobbyCreateScenarioOpt", true, false) as OptionButton
-			var has_afb_scen := false
-			if afb_scen != null:
-				for i in afb_scen.item_count:
-					if str(afb_scen.get_item_metadata(i)) == "5.0":
-						has_afb_scen = true
-			check("切到 AFB 后剧本表含 5.0", has_afb_scen, true)
-	# 阵营必须跟作品走：INS 是盟军/德军，不能还显示苏军/德军。
-	a.lobby_create_work = "it-never-snows"
-	a.lobby_create_scenario = ""
-	a.lobby_create_side = "soviet"
-	a._render()
-	await process_frame
-	check("INS 建房页出现盟军阵营",
-		a.find_child("LobbyCreateSide_allied", true, false) != null, true)
-	check("INS 建房页不出现苏军阵营",
-		a.find_child("LobbyCreateSide_soviet", true, false) == null, true)
-	check("INS 默认阵营落到盟军", a.lobby_create_side, "allied")
-	a.lobby_create_work = "rostov-41"
-	a.lobby_create_scenario = "2.2"
-	a._render()
-	await process_frame
-	a.lobby_create_side = "soviet"
+	check("建房页不再放作品下拉",
+		a.find_child("LobbyCreateWorkOpt", true, false) == null, true)
+	check("建房页不再放剧本下拉",
+		a.find_child("LobbyCreateScenarioOpt", true, false) == null, true)
 
-	# 建房：UI 选作品/剧本/阵营/公开房，点创建。
+	# 建房：先用默认作品/剧本/阵营落桌，进入等待室后再由房主改。
 	a.lobby_create_work = "rostov-41"
 	a.lobby_create_scenario = "2.2"
 	a.lobby_create_side = "soviet"
@@ -140,8 +94,9 @@ func _run() -> void:
 	check("创建房间后进入等待室", a.page, "net_wait")
 	check("房主席位 a", a.lobby_match_seat, "a")
 	check("房号六位", code.length(), 6)
-	check("等待室房主可改剧本",
-		a.find_child("WaitScenarioOpt", true, false) != null, true)
+	check("等待室房主可选作品", a.find_child("WaitWorkOpt", true, false) != null, true)
+	check("等待室房主可选剧本", a.find_child("WaitScenarioOpt", true, false) != null, true)
+	check("等待室房主可选阵营", a.find_child("WaitSideOpt", true, false) != null, true)
 	check("房主阵营苏军", str((a.lobby_room_data.get("seats", {}) as Dictionary).get("a", {}).get("side", "")), "soviet")
 
 	# 客机菜单独立连接同一大厅，凭公开房号入席。
@@ -173,6 +128,91 @@ func _run() -> void:
 	check("客机凭房号入席", b.page, "net_wait")
 	check("客席 b", b.lobby_match_seat, "b")
 	check("客机阵营德军", str((b.lobby_room_data.get("seats", {}) as Dictionary).get("b", {}).get("side", "")), "axis")
+
+	# 房主在等待室换作品：先刷新到客机入席后的 rev，再连剧本和摘要一起换。
+	if a.lobby_client != null:
+		a._lobby_track(a.lobby_client.room_info(code), "room")
+	for i in 120:
+		_pump(a, net)
+		await process_frame
+		if int(a.lobby_room_data.get("rev", 0)) >= 2:
+			break
+	var wait_work := a.find_child("WaitWorkOpt", true, false) as OptionButton
+	var afb_idx := -1
+	if wait_work != null:
+		for i in wait_work.item_count:
+			if str(wait_work.get_item_metadata(i)) == "autumn-for-barbarossa":
+				afb_idx = i
+				break
+	check("等待室作品下拉含 AFB", afb_idx >= 0, true)
+	if afb_idx >= 0:
+		wait_work.select(afb_idx)
+		wait_work.item_selected.emit(afb_idx)
+	for i in 120:
+		_pump(a, net)
+		await process_frame
+		if str(a.lobby_room_data.get("workId", "")) == "autumn-for-barbarossa":
+			break
+	check("房主换作品到 AFB", str(a.lobby_room_data.get("workId", "")), "autumn-for-barbarossa")
+	check("换作品后剧本落到 5.0", str(a.lobby_room_data.get("scenarioId", "")), "5.0")
+	if b.lobby_client != null:
+		b._lobby_track(b.lobby_client.room_info(code), "room")
+	for i in 120:
+		_pump(b, net)
+		await process_frame
+		if str(b.lobby_room_data.get("workId", "")) == "autumn-for-barbarossa":
+			break
+	check("客机看到 AFB", str(b.lobby_room_data.get("workId", "")), "autumn-for-barbarossa")
+	check("客机看到 5.0", str(b.lobby_room_data.get("scenarioId", "")), "5.0")
+
+	# 换到 INS：旧阵营 soviet 不在 allied/german 中，应自动落到盟军，客机执德军。
+	a._lobby_change_work("it-never-snows")
+	for i in 120:
+		_pump(a, net)
+		await process_frame
+		if str(a.lobby_room_data.get("workId", "")) == "it-never-snows":
+			break
+	var ins_side := a.find_child("WaitSideOpt", true, false) as OptionButton
+	var has_allied := false
+	if ins_side != null:
+		for i in ins_side.item_count:
+			if ins_side.get_item_text(i).contains("盟军"):
+				has_allied = true
+	check("INS 等待室阵营显示盟军", has_allied, true)
+	check("INS 非法旧阵营被重置", str(a.lobby_room_data.get("hostSide", "")), "allied")
+	if b.lobby_client != null:
+		b._lobby_track(b.lobby_client.room_info(code), "room")
+	for i in 120:
+		_pump(b, net)
+		await process_frame
+		if str(b.lobby_room_data.get("workId", "")) == "it-never-snows":
+			break
+	check("客机在 INS 执德军", str(b.lobby_room_data.get("guestSide", "")), "german")
+
+	# 换回罗斯托夫 2.2，后续换边/改剧本仍按罗斯托夫验证。
+	a._lobby_change_work("rostov-41")
+	for i in 120:
+		_pump(a, net)
+		await process_frame
+		if str(a.lobby_room_data.get("workId", "")) == "rostov-41":
+			break
+	check("房主换回罗斯托夫", str(a.lobby_room_data.get("workId", "")), "rostov-41")
+	check("换回后剧本落到 2.4", str(a.lobby_room_data.get("scenarioId", "")), "2.4")
+	# 从 INS 的 allied 切回罗斯托夫会先落到首个阵营 axis；显式选回苏军，保持后续换边基线。
+	a._lobby_change_side("soviet")
+	for i in 120:
+		_pump(a, net)
+		await process_frame
+		if str(a.lobby_room_data.get("hostSide", "")) == "soviet":
+			break
+	check("回罗斯托夫后房主改回苏军", str(a.lobby_room_data.get("hostSide", "")), "soviet")
+	if b.lobby_client != null:
+		b._lobby_track(b.lobby_client.room_info(code), "room")
+	for i in 120:
+		_pump(b, net)
+		await process_frame
+		if str(b.lobby_room_data.get("workId", "")) == "rostov-41":
+			break
 
 	# 房主在等待室换边：服务端推进 rev 并清空准备，客机刷新后看到新阵营。
 	if a.lobby_client != null:

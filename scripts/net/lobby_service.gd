@@ -137,9 +137,9 @@ func set_ready(seat_token: String, ready: bool, room_rev: int) -> Dictionary:
 	return {"ok": true, "room": _public_room(room), "seat": seat}
 
 
-## 等待室配置：只允许房主改房名、公开范围、剧本和交换阵营；开局后不可改。
-## 改剧本必须同时带上该剧本的 contentDigest，两个席位都改挂新摘要，
-## 否则开局前的同版校验仍会拿旧剧本摘要放行。任何改动都会推进 rev 并
+## 等待室配置：只允许房主改房名、公开范围、作品、剧本和阵营；开局后不可改。
+## 改作品/剧本必须同时带上对应剧本的 contentDigest，两个席位都改挂新摘要，
+## 否则开局前的同版校验仍会拿旧摘要放行。任何改动都会推进 rev 并
 ## 清空双方准备，防止用旧 rev 直接开局。
 func update_room(seat_token: String, patch: Dictionary, room_rev: int) -> Dictionary:
 	var found := _find_by_token(seat_token)
@@ -157,12 +157,14 @@ func update_room(seat_token: String, patch: Dictionary, room_rev: int) -> Dictio
 	# 后面的 hostSide/剧本校验失败却留下半套配置。
 	var next_name := str(room.name)
 	var next_public := bool(room.public)
+	var next_work := str(room.workId)
 	var next_host_side := str(room.hostSide)
 	var next_guest_side := str(room.guestSide)
 	var next_scenario := str(room.scenarioId)
 	var next_digest := str(room.contentDigest)
 	var changed := false
 	var host_side_changed := false
+	var work_changed := false
 	var scenario_changed := false
 
 	if patch.has("name"):
@@ -172,6 +174,12 @@ func update_room(seat_token: String, patch: Dictionary, room_rev: int) -> Dictio
 		changed = true
 	if patch.has("public"):
 		next_public = bool(patch.get("public", false))
+		changed = true
+	if patch.has("workId"):
+		next_work = str(patch.get("workId", "")).strip_edges()
+		if next_work == "":
+			return _fail("BAD_WORK", "作品为空")
+		work_changed = true
 		changed = true
 	if patch.has("hostSide"):
 		next_host_side = str(patch.get("hostSide", ""))
@@ -194,6 +202,8 @@ func update_room(seat_token: String, patch: Dictionary, room_rev: int) -> Dictio
 		changed = true
 	elif patch.has("contentDigest"):
 		return _fail("BAD_CONFIG", "内容摘要只能随剧本一起提交")
+	if work_changed and not scenario_changed:
+		return _fail("BAD_CONFIG", "改作品需要同时提交剧本与内容摘要")
 	if not changed:
 		return _fail("BAD_CONFIG", "没有可改的配置")
 
@@ -205,7 +215,8 @@ func update_room(seat_token: String, patch: Dictionary, room_rev: int) -> Dictio
 		(room.seats["a"] as Dictionary)["side"] = next_host_side
 		if not (room.seats["b"] as Dictionary).is_empty():
 			(room.seats["b"] as Dictionary)["side"] = next_guest_side
-	if scenario_changed:
+	if work_changed or scenario_changed:
+		room.workId = next_work
 		room.scenarioId = next_scenario
 		room.contentDigest = next_digest
 		(room.seats["a"] as Dictionary)["contentDigest"] = next_digest
