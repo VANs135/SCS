@@ -225,3 +225,12 @@ AFB 5.0 的 13 组锚点初设只需双方确认；18 次待选全部是超堆�
 - **断线恢复**：`MatchSession._capture_state()` 补 `dz.side/mode/selected/setupHold/altMarker/altOptions/choice` 与 `airState.noPoints/points/spent/done/gliderPending`。此前只存 `active/markers/airdrop`，重连后已投送名册会丢，能重复投同一枚。
 - **测试**：新增 `tests/test_net_ins_airdrop.gd`，42 条断言 0 失败。覆盖 FJ/INS 能力表、当时大厅拒绝 FJ 房、5.4 历史 DZ、德军越席被拒、盟军投送推进序号、双方视图、重复命令、断线恢复已投送名册、客机镜像 DZ/落图。联机、空投、FJ 兼容与 UI 共 18 个测试复跑 0 失败。
 - **未做（当时）**：FJ 的 `queue_order`/`resolve_orders`/`confirm_choice` 联机命令；INS 5.9+ 的 DZ 选择、落点标定与滑翔机逐枚修正；5.4 只是空投片通过，整局 8 步验收仍未跑。FJ 三剧本的裁判会话和 5.1 直连已在后续补上。
+
+## 2026-12-15 INS 5.4 裁判会话整局
+
+在历史空投片的基础上，把 5.4 从开局推到 12 回合终局，验证空投、滑翔机修正、增援、超堆叠、爆桥和存档恢复能否在同一局里连续走完。
+
+- **测试**：新增 `tests/test_net_accept_ins_5_4.gd`。盟军席逐枚 `air_drop`，有滑翔机待选时用 `air_adjust` 选第一个落点；其余阶段由当前行动席 `end_phase`，通用待选按类型作答。中途和终局各做一次 `MatchSession.resume`，比对状态摘要。
+- **结果**：135 条断言 0 失败；177 个阶段、37 次投送、18 次滑翔机修正、60 次待选、292 个序号；到第 12 回合终局，VP 可算、无残留待选，中途与终局恢复摘要一致。
+- **修出的真实缺陷：爆桥待选没有席位**。INS 3.2 的桥只记桥面，不记决定方；`Flow._bridge_decision()` 直接读 `b["side"]`，导致联机待选 `owner=""`。`MatchSession.submit()` 用空席位答复时返回 `NOT_JOINED`，整局卡在第一次爆桥。现改为：桥数据有 `side` 就用它，没有则回退 `state.profile.bridge_blast_side()`（INS 为德军）。修复后同一测试从 22/8 失败变为 135/0；`tests/test_ins_bridges.gd` 复跑 0 失败。
+- **未做**：真实双客户端 UI 点击、大厅建房、断线重连和终局界面记录仍按 8 步验收口径待跑；本次只证明裁判会话与存档恢复。

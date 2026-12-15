@@ -113,7 +113,7 @@ static func board_decision(state, step_pending: Dictionary = {}) -> Dictionary:
 			return _overstack_decision(state, entries[0], side)
 	var bridge: Dictionary = state.bridge_pending()
 	if not bridge.is_empty():
-		return _bridge_decision(bridge)
+		return _bridge_decision(state, bridge)
 	if not step_pending.is_empty():
 		return step_loss_decision(step_pending)
 	if state.reinforcement_hold_pending and not state.reinforcement_choices.is_empty():
@@ -282,10 +282,17 @@ static func _overstack_decision(state, entry: Dictionary, side: String) -> Dicti
 	}
 
 
-static func _bridge_decision(b: Dictionary) -> Dictionary:
+static func _bridge_decision(state, b: Dictionary) -> Dictionary:
+	# 桥数据是否带 side 由作品决定：INS 3.2 的桥只记桥面，不记决定方，
+	# 决定方住在 profile.bridge_blast_side()（德军）。联机待选必须落到真席位，
+	# 否则 owner 为空时任何答复都会被判 NOT_JOINED，整局卡死。
+	var owner := str(b.get("side", ""))
+	if owner == "" and state != null and state.profile != null \
+			and state.profile.has_method("bridge_blast_side"):
+		owner = str(state.profile.bridge_blast_side())
 	return {
 		"kind": K_BRIDGE,
-		"owner": str(b.get("side", "")),
+		"owner": owner,
 		"options": {"id": str(b.get("id", "")), "name": str(b.get("name", "")),
 			"hex": str(b.get("hex", "")), "roll": b.get("roll", [])},
 	}
