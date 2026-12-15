@@ -160,7 +160,7 @@ var setup_placed_units := 0
 var setup_total_units := 0
 var setup_side_confirmed: Dictionary = {}
 
-## INS 2.1: DZ/LZ 标定在德军初设之前。`dz_active` 是独立于 setup 的前置步；
+## INS 2.1: DZ/LZ 放置在德军初设之前。`dz_active` 是独立于 setup 的前置步；
 ## setup 组先按印刷锚格落好，但要等 DZ 确认后才交给玩家调整。
 var airdrop: Dictionary = {}
 var dz_markers: Array = []
@@ -5769,7 +5769,7 @@ func compute_supply(side: String) -> void:
 			if is_alive(uid) and unit_side(uid) == side:
 				unit_state[uid]["oos"] = false
 		invalidate_zoc()
-		_log("%s 补给：入场区/DZ 尚未标定，跳过断补判定" % side_name(side))
+		_log("%s 补给：入场区/DZ 尚未放置，跳过断补判定" % side_name(side))
 		return
 	var reachable := supply_map(side)
 	var oos := 0

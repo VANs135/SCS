@@ -1224,7 +1224,7 @@ func supply_rules_ready(side: String = "") -> bool:
 		if supply.has("allied_sources") or supply.has("xxx_corps_sources"):
 			return true
 		# 5.12 这类剧本只给 `xxx_corps_entry`，补给源由入场区展开；不能只看
-		# 静态 `airdrop` 的 DZ，否则整本剧本会被当成“尚未标定”而全员有补给。
+		# 静态 `airdrop` 的 DZ，否则整本剧本会被当成“尚未放置”而全员有补给。
 		if entry_areas.has("A") \
 				and not (entry_areas["A"].get("hexes", []) as Array).is_empty():
 			return true

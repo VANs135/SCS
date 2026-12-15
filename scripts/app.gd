@@ -110,7 +110,7 @@ var toggle_supply: Button
 var undo_button: Button
 var end_button: Button
 var setup_auto_button: Button
-## INS 2.1: DZ 标定窗与空降名册窗（5.1 试点）。
+## INS 2.1: DZ 放置窗与空降名册窗。
 var dz_window: PanelContainer
 var dz_list: VBoxContainer
 var dz_hint: Label
@@ -1098,7 +1098,7 @@ func _build_dz_window() -> void:
 	var head := HBoxContainer.new()
 	box.add_child(head)
 	var title := Label.new()
-	title.text = "DZ / LZ 标定"
+	title.text = "DZ / LZ 放置"
 	title.add_theme_font_size_override("font_size", 10)
 	title.add_theme_color_override("font_color", Color(0.95, 0.84, 0.58))
 	head.add_child(title)
@@ -1137,7 +1137,7 @@ func _build_dz_window() -> void:
 	foot.add_child(hist)
 	dz_hist_button = hist
 	dz_ok_button = Button.new()
-	dz_ok_button.text = "确认标定"
+	dz_ok_button.text = "确认放置"
 	dz_ok_button.focus_mode = Control.FOCUS_NONE
 	dz_ok_button.add_theme_font_size_override("font_size", 8)
 	dz_ok_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1579,7 +1579,7 @@ func _window_row(text: String, selected: bool) -> Button:
 
 func _refresh_dz_window() -> void:
 	var on := state != null and state.dz_active
-	# 私有标定窗只给本机可操作方；联机时对方 DZ 不在本机显示。
+	# 私有放置窗只给本机可操作方；联机时对方 DZ 不在本机显示。
 	if on and not _side_can_see(str(state.dz_side)):
 		on = false
 	dz_window.visible = on
@@ -1600,6 +1600,10 @@ func _refresh_dz_window() -> void:
 			var row := _window_row("DZ → %s" % choice_hex, false)
 			row.custom_minimum_size = Vector2(0, 26)
 			row.pressed.connect(func():
+				if _is_net():
+					_net_submit("air_dz_place",
+						{"marker": str(state.dz_alt_marker), "hex": choice_hex})
+					return
 				var res: Dictionary = state.dz_place(str(state.dz_alt_marker), choice_hex)
 				if bool(res.get("ok", false)):
 					_toast("历史 DZ → %s" % choice_hex)
@@ -1616,15 +1620,21 @@ func _refresh_dz_window() -> void:
 		dz_hint.text = "空降初设二选一，选定后不能换。历史方案：按历史格放 DZ、无空投点、按增援表抵达。"
 		dz_hist_button.visible = false
 		dz_ok_button.visible = false
-		var a := _window_row("1) 自由初设（2.1b 标定 DZ/LZ）", false)
+		var a := _window_row("1) 自由初设（2.1b 放置 DZ/LZ）", false)
 		a.custom_minimum_size = Vector2(0, 26)
 		a.pressed.connect(func():
+			if _is_net():
+				_net_submit("air_dz_choose", {"choice": "free"})
+				return
 			state.dz_choose("free")
 			_refresh())
 		dz_list.add_child(a)
 		var b2 := _window_row("2) 历史初设（按历史 DZ）", false)
 		b2.custom_minimum_size = Vector2(0, 26)
 		b2.pressed.connect(func():
+			if _is_net():
+				_net_submit("air_dz_choose", {"choice": "historical"})
+				return
 			state.dz_choose("historical")
 			if state.setup_active:
 				_setup_focus_current()
@@ -1654,7 +1664,7 @@ func _refresh_dz_window() -> void:
 			state.dz_select(mid)
 			_refresh())
 		dz_list.add_child(b)
-	dz_hint.text = "已标 %d/%d。选一行，再点地图格；同师 DZ 需在共同格 20 格内且互不相邻。" % [
+	dz_hint.text = "已放置 %d/%d。选一行，再点地图格；同师 DZ 需在共同格 20 格内且互不相邻。" % [
 		state.dz_placed_count(), state.dz_markers.size()]
 	dz_ok_button.disabled = not state.dz_ready()
 
@@ -3106,6 +3116,9 @@ func _reinf_decide(index: int, action: String) -> void:
 func _auto_dz_historical() -> void:
 	if state == null or not state.dz_active:
 		return
+	if _is_net():
+		_net_submit("air_dz_historical", {})
+		return
 	var n: int = state.dz_place_historical()
 	_toast("按历史格放了 %d 个 DZ/LZ" % n)
 	_refresh()
@@ -3114,10 +3127,13 @@ func _auto_dz_historical() -> void:
 func _confirm_dz() -> void:
 	if state == null or not state.dz_active:
 		return
-	if not state.dz_confirm():
-		_toast("还有标记没有标定")
+	if _is_net():
+		_net_submit("air_dz_confirm", {})
 		return
-	_toast("DZ/LZ 标定完成")
+	if not state.dz_confirm():
+		_toast("还有标记没有放置")
+		return
+	_toast("DZ/LZ 放置完成")
 	if state.setup_active:
 		_setup_focus_current()
 	_maybe_auto_setup_ai()
@@ -4435,8 +4451,16 @@ func _is_move_phase() -> bool:
 func _on_dz_hex(hx: String) -> bool:
 	if state == null or not state.dz_active:
 		return false
+	if not _side_can_see(str(state.dz_side)):
+		# 敌方席没有放置窗，也不能被“先选一个 DZ/LZ”的提示挡住盘面。
+		return false
 	if str(state.dz_selected) == "":
 		_toast("先在左侧选一个 DZ/LZ 标记")
+		return true
+	if _is_net():
+		if _net_submit("air_dz_place", {"marker": str(state.dz_selected), "hex": hx}):
+			_select_next_empty_dz()
+			_refresh()
 		return true
 	var res: Dictionary = state.dz_place(str(state.dz_selected), hx)
 	if bool(res.get("ok", false)):
@@ -4451,11 +4475,23 @@ func _on_dz_hex(hx: String) -> bool:
 			if str(m.get("hex", "")) == "":
 				state.dz_select(str(m.get("id", "")))
 				break
-		_toast("DZ 标定 → %s" % hx)
+		_toast("DZ 放置 → %s" % hx)
 	else:
 		_toast(str(res.get("reason", "不能放在这里")))
 	_refresh()
 	return true
+
+
+func _select_next_empty_dz() -> void:
+	if state == null or not state.dz_active:
+		return
+	if str(state.dz_alt_marker) != "":
+		return
+	for m in state.dz_markers:
+		if str(m.get("hex", "")) == "":
+			state.dz_select(str(m.get("id", "")))
+			return
+	state.dz_selected = ""
 
 
 func _dir_cn(dir: String) -> String:
@@ -7103,7 +7139,7 @@ func _phase_chip_text() -> String:
 				" / ".join(state.dz_alt_options)]
 		if state.dz_mode == "choice":
 			return "空降初设 · %s 待选方案" % state.side_name(state.dz_side)
-		return "DZ 标定 · %s 已标 %d/%d" % [state.side_name(state.dz_side),
+		return "DZ 放置 · %s 已放置 %d/%d" % [state.side_name(state.dz_side),
 			state.dz_placed_count(), state.dz_markers.size()]
 	if state.setup_active:
 		var side := state.side_name(state.setup_side)
@@ -7240,23 +7276,27 @@ func _refresh() -> void:
 	board.airdrop_warn = _airdrop_warn_overlay()
 	board.setup_hexes = _setup_candidate_overlay() if state.setup_active else {}
 	board.setup_units = _setup_unit_highlight() if state.setup_active else {}
-	# DZ/LZ 标记与空降落点高亮（INS 2.1）。
+	# DZ/LZ 标记与空降落点高亮（INS 2.1）。联机房主如果坐德军席，
+	# 手里仍是裁判的完整局面；这里按席位过滤，不能把盟军私有 DZ 画给德军。
+	var dz_visible := str(state.dz_side) != "" and _side_can_see(str(state.dz_side))
 	var marks := {}
-	for m in state.dz_markers:
-		var mhx := str(m.get("hex", ""))
-		if mhx != "":
-			marks[mhx] = {"kind": str(m.get("kind", "DZ")),
-				"image": str(m.get("image", "")),
-				"sel": str(m.get("id", "")) == str(state.dz_selected)}
+	if dz_visible:
+		for m in state.dz_markers:
+			var mhx := str(m.get("hex", ""))
+			if mhx != "":
+				marks[mhx] = {"kind": str(m.get("kind", "DZ")),
+					"image": str(m.get("image", "")),
+					"sel": str(m.get("id", "")) == str(state.dz_selected)}
 	board.dz_marks = marks
 	board.dz_ghost = ""
 	board.dz_choices = []
-	if str(state.dz_alt_marker) != "":
+	if dz_visible and str(state.dz_alt_marker) != "":
 		board.dz_choices = (state.dz_alt_options as Array).duplicate()
 	# 3.2 爆破判定：德军（或 PVE 里的德军 AI）在盟军进入桥端时决定。
 	_maybe_ai_bridge()
 	_fill_bridge_window()
-	if state.dz_active and str(state.dz_selected) != "" and str(state.dz_alt_marker) == "":
+	if dz_visible and state.dz_active and str(state.dz_selected) != "" \
+			and str(state.dz_alt_marker) == "":
 		var sm: Dictionary = state.dz_marker(str(state.dz_selected))
 		if str(sm.get("hex", "")) == "":
 			board.dz_ghost = str(sm.get("historicalHex", ""))

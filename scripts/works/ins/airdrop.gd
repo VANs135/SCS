@@ -1,6 +1,6 @@
 extends RefCounted
 ##
-## INS 2.1-2.4：DZ/LZ 标定、空投点、散落、滑翔机修正、黄鸭空投。
+## INS 2.1-2.4：DZ/LZ 放置、空投点、散落、滑翔机修正、黄鸭空投。
 ## 状态容器仍挂在 GameState（core 只存数据，不写这些专规流程）。
 
 const HexGrid = preload("res://scripts/core/hexgrid.gd")
@@ -83,7 +83,7 @@ func _prepare_airdrop() -> void:
 		g.dz_mode = "historical"
 		dz_place_historical()
 		_build_air_schedule()
-		g._log("DZ/LZ：本剧本不做 2.1b 标定，按历史格放 %d 个标记；无空投点，空降按增援表抵达。"
+		g._log("DZ/LZ：本剧本不做 2.1b 放置，按历史格放 %d 个标记；无空投点，空降按增援表抵达。"
 			% dz_placed_count())
 	elif mode == "choice":
 		g.dz_mode = "choice"
@@ -95,11 +95,11 @@ func _prepare_airdrop() -> void:
 		g.dz_mode = "planned"
 		g.dz_active = true
 		g.dz_side = "allied" if g.profile.side_ids().has("allied") else str(g.profile.default_side())
-		g._log("初设：2.1b 先由%s标定 DZ/LZ 标记，%d 个标记待定。" % [
+		g._log("初设：2.1b 先由%s放置 DZ/LZ 标记，%d 个标记待定。" % [
 			g.side_name(g.dz_side), g.dz_markers.size()])
 
 
-## 5.9/5.10/5.11 二选一。free = 2.1b 自由标定；historical = 按历史格 + 免点数。
+## 5.9/5.10/5.11 二选一。free = 2.1b 自由放置；historical = 按历史格 + 免点数。
 func dz_choose(kind: String) -> bool:
 	if g.dz_mode != "choice" or g.dz_choice != "":
 		return false
@@ -112,7 +112,7 @@ func dz_choose(kind: String) -> bool:
 		_build_air_schedule()
 		g.air_no_points = true
 		if g.dz_alt_marker != "":
-			# 原文写「A45.05 or A39.11」：保留标定窗，等玩家点高亮格，选完自动确认。
+			# 原文写「A45.05 or A39.11」：保留放置窗，等玩家点高亮格，选完自动确认。
 			g.dz_active = true
 			g._log("空降初设：选历史方案；%s 的 DZ 仍在两格中待选。" %
 				str(g.dz_marker(g.dz_alt_marker).get("nameZh", "波兰旅")))
@@ -123,7 +123,7 @@ func dz_choose(kind: String) -> bool:
 		_resume_after_dz()
 	else:
 		g.dz_mode = "planned"
-		g._log("空降初设：选自由方案，先标定 %d 个 DZ/LZ。" % g.dz_markers.size())
+		g._log("空降初设：选自由方案，先放置 %d 个 DZ/LZ。" % g.dz_markers.size())
 	return true
 
 
@@ -331,12 +331,12 @@ func dz_common_center(pts: Array) -> String:
 ## 2.1b 两条约束：同师标记都在任一共同格 20 格内；任意两个标记不同格、不相邻。
 func dz_place(id: String, hx: String) -> Dictionary:
 	if not g.dz_active:
-		return {"ok": false, "reason": "当前不是 DZ 标定阶段"}
+		return {"ok": false, "reason": "当前不是 DZ 放置阶段"}
 	var marker = dz_marker(id)
 	if marker.is_empty():
 		return {"ok": false, "reason": "未知标记"}
 	if str(marker.get("hex", "")) != "":
-		return {"ok": false, "reason": "该标记已标定"}
+		return {"ok": false, "reason": "该标记已放置"}
 	var alt_pending := str(g.dz_alt_marker) == id
 	if g.profile != null:
 		hx = g.profile.normalize_hex(hx, g.hexes)
@@ -360,7 +360,7 @@ func dz_place(id: String, hx: String) -> Dictionary:
 	if same_div.size() > 1 and dz_common_center(same_div) == "":
 		return {"ok": false, "reason": "同师 DZ 必须都在任一共同格 20 格内"}
 	marker["hex"] = hx
-	g._log("DZ 标定：%s（%s）→ %s。" % [str(marker.get("nameZh", marker.get("name", ""))),
+	g._log("DZ 放置：%s（%s）→ %s。" % [str(marker.get("nameZh", marker.get("name", ""))),
 		str(marker.get("kind", "DZ")), hx])
 	if alt_pending:
 		g.dz_alt_marker = ""
@@ -410,11 +410,11 @@ func dz_place_historical() -> int:
 		g.dz_selected = pending
 		g.dz_alt_marker = pending
 		g.dz_alt_options = pending_opts
-		g._log("DZ 标定：%s 原文可选 %s，等玩家点高亮格。" % [
+		g._log("DZ 放置：%s 原文可选 %s，等玩家点高亮格。" % [
 			str(g.dz_marker(pending).get("nameZh", pending)),
 			" / ".join(pending_opts)])
 	elif n > 0:
-		g._log("DZ 标定：按历史格放置 %d 个标记。" % n)
+		g._log("DZ 放置：按历史格放置 %d 个标记。" % n)
 	return n
 
 
@@ -440,7 +440,7 @@ func _resume_after_dz() -> void:
 				g.setup_side = str(s)
 				break
 		g._setup_select_next()
-		g._log("DZ/LZ 标定完成，进入%s初设。" % g.side_name(g.setup_side))
+		g._log("DZ/LZ 放置完成，进入%s初设。" % g.side_name(g.setup_side))
 	else:
 		g._begin_turn()
 		g._auto_skip_reinforcement()
@@ -507,13 +507,13 @@ func airdrop_marker_for(uid: String) -> Dictionary:
 
 
 ## 2.1a 注：「The Polish AT Co must land at an Allied DZ/LZ」——点名的算子不绑在本指挥部
-## 那枚标记上，可以落在任一已标定的盟军 DZ/LZ。名单由 `airdrop.json` 的 anyAlliedZone 给。
+## 那枚标记上，可以落在任一已放置的盟军 DZ/LZ。名单由 `airdrop.json` 的 anyAlliedZone 给。
 func airdrop_any_zone(uid: String) -> bool:
 	return (g.airdrop_any_zone_ids as Array).has(uid)
 
 
 ## 该算子可用的落区标记：普通算子只有本指挥部那一枚；点名的算子拿全部盟军标记
-## （含还没标定格号的——名册要先把它列出来，能不能投由 `airdrop_can_drop` 判）。
+## （含还没放置格号的——名册要先把它列出来，能不能投由 `airdrop_can_drop` 判）。
 func airdrop_zone_options(uid: String) -> Array:
 	var out: Array = []
 	if not airdrop_any_zone(uid):
@@ -527,7 +527,7 @@ func airdrop_zone_options(uid: String) -> Array:
 
 
 ## 当前该落的标记：显式指定的优先，其次玩家刚在盘面/名册点的那一枚；
-## 都没有就取第一枚已标定的（免点数剧本按增援表格号对位）。
+## 都没有就取第一枚已放置的（免点数剧本按增援表格号对位）。
 func airdrop_zone_pick(uid: String, marker_id: String = "") -> Dictionary:
 	var opts := airdrop_zone_options(uid)
 	if opts.is_empty():
@@ -673,7 +673,7 @@ func airdrop_units(marker_id: String) -> Array:
 	return out
 
 
-## 空投放点：有点数的剧本用标定/规划的 DZ；免点数的剧本用增援表指定的格。
+## 空投放点：有点数的剧本用放置/规划的 DZ；免点数的剧本用增援表指定的格。
 func airdrop_hex_for(uid: String, marker_id: String = "") -> String:
 	if g.air_no_points:
 		for row in g.air_schedule:
@@ -704,11 +704,11 @@ func airdrop_can_drop(uid: String, marker_id: String = "") -> Dictionary:
 		return {"ok": false, "reason": "该单位已在图上"}
 	var m = airdrop_zone_pick(uid, marker_id)
 	if m.is_empty() and not g.air_no_points:
-		# 2.1a 注点名的算子：盟军一枚 DZ/LZ 都还没标定时也走这句。
+		# 2.1a 注点名的算子：盟军一枚 DZ/LZ 都还没放置时也走这句。
 		return {"ok": false, "reason": "该单位没有对应 DZ"}
 	var hx = airdrop_hex_for(uid, marker_id)
 	if hx == "":
-		return {"ok": false, "reason": "所属 DZ 尚未标定" if not g.air_no_points else "本回合该单位还不该到场"}
+		return {"ok": false, "reason": "所属 DZ 尚未放置" if not g.air_no_points else "本回合该单位还不该到场"}
 	# 免点数剧本按增援表格抵达：格号可能压根不是某枚标记的格，这时只认那枚标记本身。
 	if g.air_no_points and airdrop_any_zone(uid):
 		m = airdrop_marker_at(uid, hx)
@@ -860,7 +860,7 @@ func airdrop_ammo_point(kind: String, marker_id: String, dir_roll: int = 0,
 			dz_kind = str(m.get("kind", ""))
 			break
 	if dz_hex == "" or not g.hexes.has(dz_hex):
-		return {"ok": false, "reason": "该 DZ/LZ 还没标定"}
+		return {"ok": false, "reason": "该 DZ/LZ 还没放置"}
 	# 1.8b：弹药点只补给有空投炮兵的三个空降师。波兰旅没有炮兵、没有弹药标记，
 	# 它的 DZ 上不给投弹药（投出去也没有池子收）。
 	if g.profile.ammo_pool_for_division(dz_div) == "":

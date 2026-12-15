@@ -35,6 +35,7 @@ const TYPES := ["hello", "welcome", "command", "committed", "rejected", "resync"
 const COMMAND_KINDS := ["setup_place", "setup_confirm", "move", "finish_move",
 	"combat", "barrage", "air_strike", "air_split", "air_interrupt_begin",
 	"air_interrupt_end", "end_phase", "air_drop", "air_adjust",
+	"air_dz_choose", "air_dz_place", "air_dz_historical", "air_dz_confirm",
 	"air_plan", "air_plan_cancel", "air_plan_historical", "air_plan_resolve", "air_choice"]
 const ANSWER_KINDS := ["combat_loss", "retreat_hop", "retreat_loss", "advance",
 	"overstack", "bridge", "reinforcement", "step_loss", "setup"]
@@ -73,6 +74,10 @@ const _PAYLOAD_KEYS := {
 	"end_phase": [],
 	"air_drop": ["uid"],
 	"air_adjust": ["hex"],
+	"air_dz_choose": ["choice"],
+	"air_dz_place": ["marker", "hex"],
+	"air_dz_historical": [],
+	"air_dz_confirm": [],
 	"air_plan": ["uid", "hex", "choice"],
 	"air_plan_cancel": ["uid"],
 	"air_plan_historical": [],
@@ -246,6 +251,19 @@ static func validate_payload(kind: String, payload) -> Dictionary:
 		"air_adjust":
 			if not _is_hex(str(payload.get("hex", ""))):
 				return {"ok": false, "error": ERR_BAD_PAYLOAD}
+		"air_dz_choose":
+			var dz_choice := str(payload.get("choice", ""))
+			if dz_choice != "free" and dz_choice != "historical":
+				return {"ok": false, "error": ERR_BAD_PAYLOAD}
+		"air_dz_place":
+			if not _is_id_list([payload.get("marker", "")], 1):
+				return {"ok": false, "error": ERR_BAD_PAYLOAD}
+			if not _is_hex(str(payload.get("hex", ""))):
+				return {"ok": false, "error": ERR_BAD_PAYLOAD}
+		"air_dz_historical":
+			pass
+		"air_dz_confirm":
+			pass
 		"air_plan":
 			if not _is_id_list([payload.get("uid", "")], 1):
 				return {"ok": false, "error": ERR_BAD_PAYLOAD}

@@ -74,7 +74,7 @@ static func apply(state, view: Dictionary) -> bool:
 
 
 ## 空降动态只搬本席可见部分：INS 的 DZ 标记和滑翔机待定只发给空降方；
-## 德军席拿到 mode/last，用来更新盘面和事件提示，但看不到对方 DZ 私有标定。
+## 德军席拿到 mode/last，用来更新盘面和事件提示，但看不到对方 DZ 私有放置。
 static func _apply_air(state, air: Dictionary) -> void:
 	if air.is_empty():
 		return
@@ -86,12 +86,26 @@ static func _apply_air(state, air: Dictionary) -> void:
 		state.dz_active = bool(air.get("dzActive", state.dz_active))
 	if air.has("dzSide"):
 		state.dz_side = str(air.get("dzSide", state.dz_side))
+	if air.has("dzMode"):
+		state.dz_mode = str(air.get("dzMode", state.dz_mode))
+	elif air.has("mode"):
+		state.dz_mode = ""
+		state.dz_choice = ""
 	if air.has("markers"):
 		state.dz_markers = (air.get("markers", []) as Array).duplicate(true)
 	elif air.has("mode"):
 		# 对手席的 air 块只有公开字段；不能让本机载入剧本时自带的 DZ 标记
 		# 或已投送名册继续留在客机状态里，否则“只发空降方”的过滤形同虚设。
 		state.dz_markers = []
+	if air.has("dzAltMarker"):
+		state.dz_alt_marker = str(air.get("dzAltMarker", state.dz_alt_marker))
+	if air.has("dzAltOptions"):
+		state.dz_alt_options = (air.get("dzAltOptions", []) as Array).duplicate()
+	elif air.has("mode"):
+		state.dz_alt_marker = ""
+		state.dz_alt_options = []
+	if air.has("dzChoice"):
+		state.dz_choice = str(air.get("dzChoice", state.dz_choice))
 	if air.has("points"):
 		state.air_points = (air.get("points", {}) as Dictionary).duplicate()
 	elif air.has("mode"):

@@ -408,6 +408,39 @@ func _run() -> void:
 			action_result = await _fj_airflow(guest, app, done_path,
 				wave_limit if wave_limit > 0 else 6, use_history)
 		target_seq = int(guest.client.seq)
+	elif action == "ins_dz":
+		# INS 5.2：历史 DZ 只留波兰旅二选一；盟军席按裁判给出的高亮格
+		# 提交 air_dz_place，裁判会自动铺满其余标记并离开放置步。
+		var dz_deadline := Time.get_ticks_msec() + 15000
+		while Time.get_ticks_msec() < dz_deadline:
+			guest.poll()
+			if app.state != null and bool(app.state.dz_active):
+				break
+			await create_timer(0.05).timeout
+		if app.state == null:
+			action_result = {"ok": false, "error": "state missing before DZ"}
+		elif not bool(app.state.dz_active):
+			action_result = {"ok": false, "error": "DZ not active",
+				"mode": str(app.state.dz_mode)}
+		else:
+			var marker := str(app.state.dz_alt_marker)
+			var dz_hex := ""
+			var opts: Array = app.state.dz_alt_options
+			if marker != "" and not opts.is_empty():
+				dz_hex = str(opts[0])
+			if marker == "":
+				action_result = {"ok": false, "error": "no DZ alt marker",
+					"mode": str(app.state.dz_mode)}
+			elif dz_hex == "":
+				action_result = {"ok": false, "error": "no DZ alt hex",
+					"marker": marker}
+			else:
+				var dz_sent := await _submit_wait(guest, "air_dz_place",
+					{"marker": marker, "hex": dz_hex})
+				action_result = {"ok": bool(dz_sent.get("ok", false)),
+					"marker": marker, "hex": dz_hex,
+					"error": str(dz_sent.get("error", dz_sent.get("detail", "")))}
+		target_seq = int(guest.client.seq) if guest.client != null else target_seq
 
 	# 双方都等同一个 committed 序号；父测试会同时放行，所以这里等到
 	# 目标序号或超时，能把“命令是否广播到另一进程”写进最终结果。

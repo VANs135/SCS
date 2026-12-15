@@ -1,10 +1,10 @@
 {
   "schemaVersion": 2,
   "workId": "it-never-snows",
-  "notes": "2.1a/2.1b：markers 是 12 个标记的目录，scenarios[*].markers 只列本剧本用到的 id。mode=planned 时盟军初设前自由标定（可选历史格）；mode=historical 时开局直接落历史格，不再标定；mode=choice 时由盟军选 1) 自由初设或 2) 历史初设。historicalAltChoice 列出原文写「A45.05 or A39.11」的标记：开局不自动选主格，盘面高亮两格等玩家点选。points=false 的剧本（5.2/5.3/5.4/5.12）没有空投点，空降单位按增援表的回合在指定格抵达并正常飘散。historicalAmmoOnlyFromTurn=4 只用于 5.9/5.10/5.11 历史方案：第 4 回合起只为空投弹药掷点，不再为空投单位/滑翔机掷点。excludeUnits 用于剧本点名不用、但所属师仍在场的算子（5.12：501 团全团与 502 团 1 营，原文 Setup 与增援表都没有它们，Design Note 写明 1 营着陆后北上）。",
+  "notes": "2.1a/2.1b：markers 是 12 个标记的目录，scenarios[*].markers 只列本剧本用到的 id。mode=planned 时盟军初设前自由放置（可选历史格）；mode=historical 时开局直接落历史格，不再放置；mode=choice 时由盟军选 1) 自由初设或 2) 历史初设。historicalAltChoice 列出原文写「A45.05 or A39.11」的标记：开局不自动选主格，盘面高亮两格等玩家点选。points=false 的剧本（5.2/5.3/5.4/5.12）没有空投点，空降单位按增援表的回合在指定格抵达并正常飘散。historicalAmmoOnlyFromTurn=4 只用于 5.9/5.10/5.11 历史方案：第 4 回合起只为空投弹药掷点，不再为空投单位/滑翔机掷点。excludeUnits 用于剧本点名不用、但所属师仍在场的算子（5.12：501 团全团与 502 团 1 营，原文 Setup 与增援表都没有它们，Design Note 写明 1 营着陆后北上）。",
   "markerDir": "res://assets/markers/ins/",
   "anyAlliedZone": ["INS-0670"],
-  "anyAlliedZoneNote": "2.1a 注：The Polish AT Co must land at an Allied DZ/LZ。anyAlliedZone 列出的算子不绑在本指挥部那枚标记上，可落任一已标定的盟军 DZ/LZ（AT 1Pol = INS-0670）。",
+  "anyAlliedZoneNote": "2.1a 注：The Polish AT Co must land at an Allied DZ/LZ。anyAlliedZone 列出的算子不绑在本指挥部那枚标记上，可落任一已放置的盟军 DZ/LZ（AT 1Pol = INS-0670）。",
   "markers": {
     "1ABN-DIV": {"name": "1 Abn Div Glider & Div Troops", "nameZh": "1 空降师 滑翔/直属", "kind": "LZ/DZ", "division": "1st British Airborne Division", "match": ["1AL", "1Abn", "Pilot"], "historicalHex": "A48.22", "image": "BrGliderDZ.png"},
     "1ABN-1PARA": {"name": "1 Para Bde", "nameZh": "1 伞兵旅", "kind": "DZ", "division": "1st British Airborne Division", "match": ["1Para"], "historicalHex": "A44.22", "image": "1ParaDZ.png"},

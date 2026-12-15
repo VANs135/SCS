@@ -13,11 +13,17 @@ const Proto = preload("res://scripts/net/protocol.gd")
 
 const K_DROP := "air_drop"
 const K_ADJUST := "air_adjust"
+const K_DZ_CHOOSE := "air_dz_choose"
+const K_DZ_PLACE := "air_dz_place"
+const K_DZ_HISTORICAL := "air_dz_historical"
+const K_DZ_CONFIRM := "air_dz_confirm"
 const K_PLAN := "air_plan"
 const K_PLAN_CANCEL := "air_plan_cancel"
 const K_PLAN_HISTORICAL := "air_plan_historical"
 const K_PLAN_RESOLVE := "air_plan_resolve"
 const K_CHOICE := "air_choice"
+
+const DZ_KINDS := [K_DZ_CHOOSE, K_DZ_PLACE, K_DZ_HISTORICAL, K_DZ_CONFIRM]
 
 
 static func mode(state) -> String:
@@ -34,8 +40,8 @@ static func mode(state) -> String:
 
 
 static func supports(kind: String) -> bool:
-	return kind in [K_DROP, K_ADJUST, K_PLAN, K_PLAN_CANCEL,
-		K_PLAN_HISTORICAL, K_PLAN_RESOLVE, K_CHOICE]
+	return kind in [K_DROP, K_ADJUST, K_DZ_CHOOSE, K_DZ_PLACE, K_DZ_HISTORICAL,
+		K_DZ_CONFIRM, K_PLAN, K_PLAN_CANCEL, K_PLAN_HISTORICAL, K_PLAN_RESOLVE, K_CHOICE]
 
 
 static func handle(state, side: String, kind: String, payload: Dictionary) -> Dictionary:
@@ -51,6 +57,12 @@ static func handle(state, side: String, kind: String, payload: Dictionary) -> Di
 ## FJ 的待选可能由防守方（防空）或轴心（飘散/地形损失）作答。
 ## MatchSession 的 active_side 门禁不能直接套在 air_choice 上。
 static func side_can_act(state, side: String, kind: String) -> bool:
+	if mode(state) == Caps.AIR_INS_HISTORICAL:
+		# INS 的 DZ/LZ 放置发生在初设前置步，行动方未必等于 active_side；
+		# 只有空降方本席能改自己的标记，敌方仍被挡在外面。
+		if kind in DZ_KINDS:
+			return bool(state.dz_active) and side == str(state.dz_side)
+		return false
 	if kind != K_CHOICE or mode(state) != Caps.AIR_FJ_PLANNING:
 		return false
 	var c = state.airdrop_mod
@@ -194,13 +206,54 @@ static func _view_fj(state, side: String, last: Dictionary) -> Dictionary:
 # ---------------------------------------------------------------- INS
 
 static func _handle_ins(state, side: String, kind: String, payload: Dictionary) -> Dictionary:
-	if int(state.phase) != GameState.Phase.AIR_DROP:
-		return {"ok": false, "error": Proto.ERR_ILLEGAL, "detail": "当前不是空降阶段"}
-	if state.dz_active:
-		return {"ok": false, "error": Proto.ERR_ILLEGAL, "detail": "先完成 DZ/LZ 标定"}
 	var air_side := str(state.dz_side)
 	if air_side == "":
 		air_side = "allied"
+	# DZ/LZ 放置是初设前置步，不要求当前已经进入 AIR_DROP 阶段。
+	if kind in DZ_KINDS:
+		if not bool(state.dz_active):
+			return {"ok": false, "error": Proto.ERR_ILLEGAL,
+				"detail": "当前不是 DZ/LZ 放置阶段"}
+		if side != air_side:
+			return {"ok": false, "error": Proto.ERR_WRONG_SEAT,
+				"detail": "DZ/LZ 由%s放置" % state.side_name(air_side)}
+		match kind:
+			K_DZ_CHOOSE:
+				if str(state.dz_mode) != "choice":
+					return {"ok": false, "error": Proto.ERR_ILLEGAL,
+						"detail": "本剧本不需要选择空降初设"}
+				var choice := str(payload.get("choice", ""))
+				if not state.dz_choose(choice):
+					return {"ok": false, "error": Proto.ERR_ILLEGAL,
+						"detail": "空降初设已经选过，不能改"}
+				return {"ok": true, "last": {"kind": kind, "choice": choice}}
+			K_DZ_PLACE:
+				if str(state.dz_mode) == "choice":
+					return {"ok": false, "error": Proto.ERR_ILLEGAL,
+						"detail": "先选自由初设或历史初设"}
+				var marker := str(payload.get("marker", ""))
+				var hx := str(payload.get("hex", ""))
+				var placed: Dictionary = state.dz_place(marker, hx)
+				if not bool(placed.get("ok", false)):
+					return {"ok": false, "error": Proto.ERR_ILLEGAL,
+						"detail": str(placed.get("reason", "不能放在这里"))}
+				return {"ok": true, "last": {"kind": kind, "marker": marker,
+					"hex": hx, "result": placed}}
+			K_DZ_HISTORICAL:
+				if str(state.dz_mode) != "planned":
+					return {"ok": false, "error": Proto.ERR_ILLEGAL,
+						"detail": "当前不按历史格铺满 DZ/LZ"}
+				var n: int = state.dz_place_historical()
+				return {"ok": true, "last": {"kind": kind, "placed": n}}
+			K_DZ_CONFIRM:
+				if not state.dz_confirm():
+					return {"ok": false, "error": Proto.ERR_ILLEGAL,
+						"detail": "还有标记没有放置"}
+				return {"ok": true, "last": {"kind": kind}}
+	if int(state.phase) != GameState.Phase.AIR_DROP:
+		return {"ok": false, "error": Proto.ERR_ILLEGAL, "detail": "当前不是空降阶段"}
+	if state.dz_active:
+		return {"ok": false, "error": Proto.ERR_ILLEGAL, "detail": "先完成 DZ/LZ 放置"}
 	if side != air_side:
 		return {"ok": false, "error": Proto.ERR_WRONG_SEAT,
 			"detail": "空降由%s操作" % state.side_name(air_side)}
@@ -240,15 +293,30 @@ static func _view_ins(state, side: String, last: Dictionary) -> Dictionary:
 		"dzSide": str(state.dz_side),
 	}
 	if side == air_side:
+		view["dzMode"] = str(state.dz_mode)
 		view["markers"] = state.dz_markers.duplicate(true)
 		view["points"] = state.air_points.duplicate()
 		view["spent"] = state.air_spent.duplicate()
 		view["done"] = state.air_done.duplicate()
 		view["gliderPending"] = state.air_glider_pending.duplicate(true)
 		view["dropSelected"] = str(state.drop_selected)
+		view["dzAltMarker"] = str(state.dz_alt_marker)
+		view["dzAltOptions"] = state.dz_alt_options.duplicate()
+		view["dzChoice"] = str(state.dz_choice)
 	if not last.is_empty():
 		var pub: Dictionary = last.duplicate(true)
-		if side != air_side and pub.get("result", {}) is Dictionary:
+		if side != air_side and pub.has("result") and pub["result"] is Dictionary:
 			(pub["result"] as Dictionary).erase("options")
+		# DZ 是空降方的私有初设；敌方只收到“这一步完成了没有”，
+		# 不能从 last 里反推标记落在哪一格。
+		if side != air_side and str(pub.get("kind", "")) in DZ_KINDS:
+			pub.erase("marker")
+			pub.erase("hex")
+			pub.erase("placed")
+			pub.erase("choice")
+			if pub.has("result") and pub["result"] is Dictionary:
+				(pub["result"] as Dictionary).erase("hex")
+				(pub["result"] as Dictionary).erase("marker")
+				(pub["result"] as Dictionary).erase("options")
 		view["last"] = pub
 	return view

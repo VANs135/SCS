@@ -312,7 +312,7 @@ func _apply_command(kind: String, side: String, payload: Dictionary) -> Dictiona
 			return _begin_air_interrupt(side)
 		"air_interrupt_end":
 			return _end_air_interrupt(side)
-		"air_drop", "air_adjust", "air_plan", "air_plan_cancel", "air_plan_historical", "air_plan_resolve", "air_choice":
+		"air_drop", "air_adjust", "air_dz_choose", "air_dz_place", "air_dz_historical", "air_dz_confirm", "air_plan", "air_plan_cancel", "air_plan_historical", "air_plan_resolve", "air_choice":
 			return NetAirdrop.handle(state, side, kind, payload)
 		"end_phase":
 			return _do_end_phase(side)

@@ -1,6 +1,6 @@
 extends SceneTree
 
-## 好友直连的 INS 入口：作品/剧本下拉只列 5.4，阵营下拉给出
+## 好友直连的 INS 入口：作品/剧本下拉列出 5.1–5.12，阵营下拉给出
 ## 德军/盟军，创建后房主/客机席位按选择落桌。
 
 var fails := 0
@@ -49,9 +49,10 @@ func _run() -> void:
 	for i in scen_opt.item_count:
 		ids.append(str(scen_opt.get_item_metadata(i)))
 	check("INS 直连列出 5.4", ids.has("5.4"), true)
-	check("INS 直连不列 5.1", ids.has("5.1"), false)
-	check("INS 直连不列 5.2", ids.has("5.2"), false)
-	check("INS 直连不列 5.3", ids.has("5.3"), false)
+	check("INS 直连列出 5.1", ids.has("5.1"), true)
+	check("INS 直连列出 5.2", ids.has("5.2"), true)
+	check("INS 直连列出 5.3", ids.has("5.3"), true)
+	check("INS 直连列出 5.12", ids.has("5.12"), true)
 	for i in scen_opt.item_count:
 		if str(scen_opt.get_item_metadata(i)) == "5.4":
 			scen_opt.select(i)

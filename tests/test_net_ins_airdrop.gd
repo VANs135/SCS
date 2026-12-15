@@ -34,8 +34,8 @@ func _run() -> void:
 	check("FJ 是空运规划模式", Caps.air_mode("fallschirmjaeger"), Caps.AIR_FJ_PLANNING)
 	check("FJ 5.3 开放", bool(Caps.scenario_gate("fallschirmjaeger", "5.3").get("ok", false)), true)
 	check("INS 5.4 开放", bool(Caps.scenario_gate("it-never-snows", "5.4").get("ok", false)), true)
-	check("INS 5.9 仍待接入",
-		bool(Caps.scenario_gate("it-never-snows", "5.9").get("ok", true)), false)
+	check("INS 5.9 已开放",
+		bool(Caps.scenario_gate("it-never-snows", "5.9").get("ok", false)), true)
 
 	var svc = ServiceScript.new()
 	var fj_room: Dictionary = svc.create_room("fj-host", "fallschirmjaeger", "5.3",

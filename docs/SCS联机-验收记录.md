@@ -244,7 +244,7 @@ AFB 5.0 的 13 组锚点初设只需双方确认；18 次待选全部是超堆�
 
 ## 2026-12-15 INS 5.4 历史空投联机（FJ/INS 分流）
 
-按“FJ 与 INS 空降不是一套流程”拆开，先只放 INS 5.4 历史落点；FJ 的 Ju-52 空运规划、防空/飘散应答，以及 INS 需要 DZ/LZ 标定的剧本当时继续挡在入口。FJ 5.1–5.3 随后在同日下节开放。
+按“FJ 与 INS 空降不是一套流程”拆开，先只放 INS 5.4 历史落点；FJ 的 Ju-52 空运规划、防空/飘散应答，以及 INS 需要 DZ/LZ 放置的剧本当时继续挡在入口。FJ 5.1–5.3 随后在同日下节开放。
 
 - **能力门禁**：新增 `scripts/net/net_caps.gd`。`air_mode()` 把 FJ 标成 `fj_planning`、INS 标成 `ins_historical`；`scenario_gate()` 当时只放 INS 5.4，FJ 全挡、INS 其余剧本按 DZ/LZ 未接入挡；后续已按 FJ 5.1–5.3 放开。首页直连、大厅建房/改房/开局、裁判 `setup_new` 四处复用同一张表。
 - **裁判适配**：新增 `scripts/net/airdrop_net.gd`。`air_drop` 只收 `uid`，由裁判调 `state.airdrop_drop()` 掷方向/距离/损失；`air_adjust` 只收 `hex`，处理滑翔机落点修正。命令只允许空降方席提交，阶段和 `dz_active` 都在裁判校验。
@@ -252,7 +252,7 @@ AFB 5.0 的 13 组锚点初设只需双方确认；18 次待选全部是超堆�
 - **客户端入口**：INS 联机时，点历史落点不再本地 `airdrop_drop`，改发 `air_drop`；滑翔机修正点高亮格改发 `air_adjust`。裁判回执按 `seq|kind|uid` 去重，只弹一次空降判定卡，并自动选同排下一枚。
 - **断线恢复**：`MatchSession._capture_state()` 补 `dz.side/mode/selected/setupHold/altMarker/altOptions/choice` 与 `airState.noPoints/points/spent/done/gliderPending`。此前只存 `active/markers/airdrop`，重连后已投送名册会丢，能重复投同一枚。
 - **测试**：新增 `tests/test_net_ins_airdrop.gd`，42 条断言 0 失败。覆盖 FJ/INS 能力表、当时大厅拒绝 FJ 房、5.4 历史 DZ、德军越席被拒、盟军投送推进序号、双方视图、重复命令、断线恢复已投送名册、客机镜像 DZ/落图。联机、空投、FJ 兼容与 UI 共 18 个测试复跑 0 失败。
-- **未做（当时）**：FJ 的 `queue_order`/`resolve_orders`/`confirm_choice` 联机命令；INS 5.9+ 的 DZ 选择、落点标定与滑翔机逐枚修正；5.4 只是空投片通过，整局 8 步验收仍未跑。FJ 三剧本的裁判会话和 5.1 直连已在后续补上。
+- **未做（当时）**：FJ 的 `queue_order`/`resolve_orders`/`confirm_choice` 联机命令；INS 5.9+ 的 DZ 选择、落点放置与滑翔机逐枚修正；5.4 只是空投片通过，整局 8 步验收仍未跑。FJ 三剧本的裁判会话和 5.1 直连已在后续补上。
 
 ## 2026-12-15 INS 5.4 裁判会话整局
 
@@ -386,3 +386,18 @@ INS 5.4 的跨进程探针证明的是历史落点 `air_drop`；FJ 走的是完�
 - **测试**：新增 `test_net_home_direct_fj.gd` 与 `test_net_home_direct_ins.gd`，各 20 条断言 0 失败：FJ 列出 5.1/5.2/5.3、不列 5.4，房主 axis、客机 allied；INS 只列 5.4，房主 allied、客机 german；两边都用 `port=0` 自动挑端口并入席。
 - **回归**：`test_net_home_direct.gd`（含新阵营/端口控件）、`test_net_fj_direct.gd`、`test_net_direct_facade.gd` 均 0 失败或 PASS。
 - **边界**：仍是本机 `127.0.0.1` 过程内直连；跨公网仍需房主做端口映射，首版不自动改路由器。房主重启后续局仍走既有存档/续局凭证，不在本次新增入口。
+
+## 2026-12-16 INS 5.1–5.12 联机入口与 DZ/LZ 放置
+
+把 INS 从“只放 5.4 历史空投”扩到 12 个剧本，补的是 DZ/LZ 放置命令，不是另造一套空降规则：
+
+- **门禁**：`NetCaps.scenario_gate("it-never-snows", …)` 放行 5.1–5.12；首页、直连、服务器大厅、等待室改剧本和裁判开局共用这一处。直连页的 INS 下拉现在列出 5.1–5.12，不再只列 5.4。
+- **命令**：新增 `air_dz_choose`（二选一）、`air_dz_place`（标记 + 格）、`air_dz_historical`（按历史格铺满）和 `air_dz_confirm`。裁判调用 `GameState.dz_choose/dz_place/dz_place_historical/dz_confirm`，客户端只发意图；客机视图经 `NetViewMirror` 回填 `markers`、`dzAltMarker`、`dzAltOptions`、`dzMode`。
+- **5.1**：自由放置 12 个标记；可以逐格点，也可以按历史格铺满后确认，确认后进入德军初设。
+- **5.2/5.3**：历史方案保留波兰旅 `A45.05 or A39.11` 两格高亮，玩家点选后自动确认；5.3 沿用 5.2 的批次表。
+- **5.9/5.10/5.11**：未选方案前既不能直接放置，也不能用“历史铺满”绕过二选一；选自由后回到 2.1b 放置，选历史后按历史格收口并免空投点。
+- **5.5–5.8**：没有 `airdrop.json` 条目，不弹放置窗，按各自初设/增援直接开局。
+- **席位隔离**：敌方席的 `air` 视图不带 `markers`、`dzAltMarker`、`dzAltOptions`；DZ 命令的 `last` 会去掉 `marker/hex/placed/choice` 和 `result.hex`。房主即使坐德军席、手里是完整裁判局面，盘面也按 `_side_can_see(dz_side)` 过滤标记和高亮；敌方格点击不再被“先选一个 DZ/LZ”的提示吞掉。
+- **测试**：`tests/test_net_ins_dz_place.gd` 覆盖 12 剧本门禁/载入/开局、5.1 逐格与铺满确认（确认后进入德军初设）、5.2 二选一、5.9 未选方案防绕过与自由方案、5.10 历史方案收口，0 失败；`tests/test_net_ins_dz_ui.gd` 9 断言 0 失败，验证盟军点格发 `air_dz_place`、确认发 `air_dz_confirm`、放完自动选下一枚、德军窗不可见且点格不被吞；`tests/test_net_ins_dz_cross_process.gd` 真实裁判进程 + 两个独立客户端进程，5.2 盟军提交 `air_dz_place`，29 断言 0 失败。
+- **回归**：`test_net_ins_airdrop.gd` 42/0、`test_net_ins_airdrop_ui.gd` 16/0、`test_net_lobby_ins_5_4.gd` 38/0、`test_net_accept_ins_5_4.gd` 134/0、`test_net_home_direct_ins.gd` 21/0 均通过；`test_ins_airdrop.gd` 本地 UI 也全过。
+- **边界**：本次验证的是“入口 + 放置命令 + 席位隔离”，不等于 12 个剧本的 8 步整剧验收全部跑完。5.5–5.8 的整局、5.3/5.12 的长回合与增援、各剧本终局/断线重连仍按待办清单逐条验收；Android 真机与公网 WSS 仍按 P0-3/P0-6 待外部条件。
