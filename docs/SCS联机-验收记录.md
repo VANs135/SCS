@@ -272,3 +272,13 @@ AFB 5.0 的 13 组锚点初设只需双方确认；18 次待选全部是超堆�
 - **裁判自检**：`server/match_main.gd` 每秒检查一次 `OS.is_process_running(lobby_pid)`；发现大厅不在了就跳出主循环，走正常收尾，`host.stop()` 释放端口、`store.release_lock()` 删除存档锁、`LeaseScript.clear()` 清掉租约，然后 `quit(0)`。直连裁判不写 `lobbyPid`，不受影响。
 - **验收**：新增 `tests/test_net_match_orphan.gd`，12 断言 0 失败。测试真实拉起 `server/match_main.gd`，配置假大厅 pid，确认裁判进入监听后自行退出、租约文件已删除且不再有效、端口可重新 `listen`、存档锁已删除且可重新 `acquire_lock`。另增 `tests/test_net_lobby_restart_orphan.gd`，10 断言 0 失败：旧租约未失效时房间保持 playing 且不重拉；清租约后新大厅下一次巡检立即重拉，房间仍保持 playing。
 - **回归**：`test_net_launcher` 13/0、`test_net_lobby_service` 128/0、`test_net_lobby_restart_active` 22/0、`test_net_lobby_fj_5_1` 39/0 均 0 失败。
+
+## 2026-12-15 FJ 5.2/5.3 专属空运 UI
+
+FJ 三剧本共用一套空运窗，但 5.2 的条件空运单位和 5.3 的体育场/村庄特殊伞降不能只靠 5.1 的首单 Ju-52 测试代表。
+
+- **5.3 特殊伞降**：新增 `tests/test_net_fj_special_ui.gd`，从真实 `main.tscn` 载入 5.3，切到轴心空降阶段；在名册与地图中逐格找 `placement(..., "paradrop")` 返回 `special=stadium/village` 的落点，设置 `drop_selected` 与入场方式后点落点，断言发出 `air_plan`，且 `hex`/`choice` 正确。盟军席位复查空运窗不显示。
+- **5.2 条件空运**：同一测试载入 5.2，标记条件空运已解锁，确认条件单位进入名册并带 `air_landing` 选项；点机场 49.16 发 `air_plan`，断言机场与入场方式随包送出，盟军看不到轴心空运窗。
+- **结果**：20 断言 0 失败。该测试只验证 UI 入口与载荷，条件解锁/机场控制的完整规则仍由作品规则测试与裁判会话测试覆盖。
+- **水上飞机**：同一测试在 5.3 名册中找到带 `seaplane` 方式的单位与合法部分水域落点，点落点发 `air_plan`，断言落点与 `choice=seaplane`。
+- **仍未覆盖**：终局界面记录。
