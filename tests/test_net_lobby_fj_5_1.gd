@@ -284,12 +284,15 @@ func _run() -> void:
 	await _wait_board(net, [a, b], app_a)
 	await _wait_board(net, [a, b], app_b)
 	var pending: Dictionary = app_a.state.airdrop_mod.controls().get("pending", {})
-	if str(pending.get("side", "")) == "soviet":
+	var pending_b: Dictionary = app_b.state.airdrop_mod.controls().get("pending", {})
+	# 轴心账本只留轴心自己的散射/地形损失；盟军防空待选只给盟军席。
+	check("轴心不夹带盟军防空待选", pending.is_empty() or str(pending.get("side", "")) == "axis", true)
+	if not pending_b.is_empty():
 		await process_frame
 		await process_frame
 		check("盟军客机防空窗打开", app_b.air_aa_window.visible, true)
 	else:
-		check("轴心待选不露盟军防空窗", app_b.air_aa_window.visible, false)
+		check("盟军无本方待选不露防空窗", app_b.air_aa_window.visible, false)
 
 	var seq_after := int(b.net_guest.client.seq)
 	var guest_ledger_before := JSON.stringify(app_b.state.vp_ledger.get("airlift", {}))

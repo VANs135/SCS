@@ -2,6 +2,8 @@ extends SceneTree
 
 ## FJ 5.1 联机 UI 接线：规划、结算、盟军防空窗走裁判，不本地改状态。
 
+const NetAirdropScript = preload("res://scripts/net/airdrop_net.gd")
+
 var fails := 0
 
 
@@ -130,6 +132,12 @@ func _run() -> void:
 	st.vp_ledger["airlift"]["pending"] = {
 		"type": "aa", "side": "allied", "uid": str(st.airdrop_mod.airdrop_roster()[0]),
 		"options": [hx], "rating": 1, "points": {hx: 0}, "title": "test"}
+	var axis_view: Dictionary = NetAirdropScript.view_for(st, "axis", {})
+	check("轴心视图不夹带盟军防空待选",
+		(axis_view.get("ledger", {}).get("pending", {}) as Dictionary).is_empty(), true)
+	var allied_view: Dictionary = NetAirdropScript.view_for(st, "allied", {})
+	check("盟军视图收到防空待选",
+		(allied_view.get("ledger", {}).get("pending", {}) as Dictionary).is_empty(), false)
 	app.local_side = "axis"
 	app._refresh()
 	check("轴心看不到盟军防空窗", app.air_aa_window.visible, false)

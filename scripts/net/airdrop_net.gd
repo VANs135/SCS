@@ -157,7 +157,13 @@ static func _view_fj(state, side: String, last: Dictionary) -> Dictionary:
 	var view := {"mode": Caps.AIR_FJ_PLANNING}
 	if side == "axis":
 		# 轴心是规划方，需要订单、Ju-52 余量、待选和阶段；只给轴心本机。
-		view["ledger"] = full
+		# 但盟军防空待选不能夹在轴心账本里：否则轴心窗口会显示对手的
+		# 防空炮/高亮格/点数，既误导操作也泄露防守选择。
+		var own := full.duplicate(true)
+		var ahead: Dictionary = own.get("pending", {})
+		if not ahead.is_empty() and _fj_pending_owner(ahead) != "axis":
+			own["pending"] = {}
+		view["ledger"] = own
 		view["dropSelected"] = str(state.drop_selected)
 	else:
 		# 盟军只拿公开损耗和轮到自己作答的防空待选，不看轴心的预定落点。

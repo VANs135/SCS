@@ -49,7 +49,8 @@ func _submit(s, side: String, kind: String, payload: Dictionary) -> Dictionary:
 
 func _run_scenario(scen: String) -> void:
 	var st := GameState.new()
-	check("%s 载入" % scen, st.load_work(WORK, scen), true)
+	check("%s 载入" % scen, st.load_work(WORK, scen,
+		{"5.1": 5101, "5.2": 5201, "5.3": 5301}.get(scen, 0)), true)
 	st.setup_active = false
 	st.active_side = "axis"
 	st.phase = GameState.Phase.AIR_DROP

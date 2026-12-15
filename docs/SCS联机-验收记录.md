@@ -9,7 +9,7 @@
 - 房主执轴心、客机执盟军，等待室确认作品 `fallschirmjaeger`、剧本 `5.1`；FJ 5.1 从上一夜重整开始，轴心连续结束两次阶段后进入空降阶段。
 - 轴心房主从空降名册选一枚算子、选入场方式，再点盘面落点发 `air_plan`；裁判账本记单后，本机自动选中同一排下一枚，再点落点连续安排第二单，不用回名册重选；最后点 `air_plan_resolve` 结算。盟军客机全程看不到轴心的规划窗和订单，只在轮到自己时收到防空待选。
 - 关闭旧裁判后从同一存档 `resume_host`，大厅 `attach_restarted` 换上新的本席邀请；客机自动热重连，回到 b 席、原序号，盟军公开账本和轴心待选都保留。
-- `tests/test_net_lobby_fj_5_1.gd` 43 条断言 0 失败（连续两单 + 自动选中下一枚）。终局界面记录已补（`test_net_game_over_ui`），FJ 5.2/5.3 的验收见后续章节。
+- `tests/test_net_lobby_fj_5_1.gd` 44 条断言 0 失败（连续两单 + 自动选中下一枚 + 轴心不夹带盟军防空待选）。终局界面记录已补（`test_net_game_over_ui`），FJ 5.2/5.3 的验收见后续章节。
 
 **本轮发现并修复：大厅把 FJ 对手阵营硬配成 `soviet`**。FJ 的 `side_ids()` 是 `axis/allied`，但 `lobby_service._other_side("axis")` 对所有作品都返回 `soviet`，建房时客席因此拿到一个 FJ 不存在的阵营；客机盘面 `local_side` 与单位/待选归属对不上。现在建房、换作品、换边提议统一按作品 `side_ids()` 取另一方，非法阵营直接 `BAD_SIDE`；等待室换边也用作品阵营。FJ 双端测试 39 条断言 0 失败，其中新增“FJ 拒绝苏军阵营”“客机阵营属于 FJ”两项；大厅服务 128 条、等待室 UI 0 失败。
 
@@ -36,7 +36,7 @@
 - `scripts/net/airdrop_net.gd`：FJ 与 INS 分流；FJ 支持 `air_plan`、`air_plan_cancel`、`air_plan_historical`、`air_plan_resolve`、`air_choice`。轴心提交 Ju-52 分单并结算；结算后按待选归属作答：防空归盟军，飘散/地形损失归轴心。
 - `scripts/net/protocol.gd`：新增五条命令及载荷白名单/类型校验。
 - `scripts/net/match_session.gd`：`air_choice` 不按 `active_side` 一刀切，改用 `NetAirdrop.side_can_act()` 判断当前待选归属；命令分派接入 FJ。
-- `scripts/net/view_mirror.gd`：客机镜像 `vp_ledger["airlift"]`；轴心拿完整账本，盟军只拿公开损耗和轮到自己作答的防空待选。
+- `scripts/net/view_mirror.gd`：客机镜像 `vp_ledger["airlift"]`；轴心拿完整订单与余量，盟军只拿公开损耗和轮到自己作答的防空待选。
 - `scripts/app.gd`：FJ 规划面板的结算、历史落点、取消、飘散/地形损失、防空放弃与盘面点格全部改走裁判，不再本地排队。
 
 ### 测试
@@ -44,12 +44,12 @@
 `tests/test_net_fj_airdrop.gd` 37 条断言 0 失败，`tests/test_net_fj_airdrop_ui.gd` 15 条断言 0 失败，覆盖：
 
 - FJ 5.1 开放，5.2/5.3 当时仍挡（下节已开）；
-- 轴心视图有完整账本，盟军视图无订单；
+- 轴心视图有完整订单与余量，盟军视图无订单；轴心账本不夹带盟军防空待选；
 - 盟军不能提交 `air_plan`；
 - 轴心安排 Ju-52、推进序号、裁判记单；
 - 结算后出现待选；非作答方被拒、作答方被接受；
 - 防空待选归盟军、飘散待选归轴心的 `side_can_act` 门禁；
-- 客机 `ViewMirror` 恢复轴心完整账本、盟军公开账本；
+- 客机 `ViewMirror` 恢复轴心订单/余量、盟军公开账本；
 - UI 空运窗/防空窗不被联机收尾无条件隐藏，盘面点格、结算、历史落点、放弃防空都发到裁判。
 
 回归：`test_net_ins_airdrop.gd` 42 条、`test_net_lobby_service.gd` 128 条、`test_net_home_direct.gd` 22 条、`test_net_ui_clicks.gd` 56 条、`test_fj_air_window.gd` 12 条均 0 失败。
