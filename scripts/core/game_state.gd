@@ -443,6 +443,7 @@ func _exit_unit(uid: String, hx: String, cost: float) -> bool:
 	st["mp_spent"] = float(st.get("mp_spent", 0.0)) + cost
 	_log("%s 出图（%s，%d 步）" % [unit_name(uid), hx, steps])
 	invalidate_zoc()  # 出图改变了在场单位，VP/控制缓存要重算
+	_sync_engineer_ferries()
 	return true
 
 
@@ -3575,6 +3576,9 @@ func _walk_field(uid: String, moving_count: int = 1) -> Dictionary:
 		return {}
 	if int(st.get("no_move_turn", -1)) == turn:
 		return {}  # 2.1e：落进 Polder 的单位当回合不能动
+	if not ferry_owned_by(uid).is_empty():
+		# 1.15b：渡口靠工兵就位维持，撤渡口是唯一离开方式，不能自己走开。
+		return {}
 	if phase == Phase.EXPLOITATION:
 		if not bool(unit_def(uid).get("exploit", false)):
 			return {}
@@ -3921,7 +3925,7 @@ func _edge_is_ferry(a: String, b: String) -> bool:
 			and profile.is_ferry_crossing(self, a, b):
 		return true
 	var w := engineer_work_for(a, b)
-	return not w.is_empty() and str(w.get("kind", "")) == "ferry"
+	return str(w.get("kind", "")) == "ferry" and ferry_owner_present(w)
 
 
 func move_unit(uid: String, to_hx: String, dist: Dictionary = {}, field: Dictionary = {}) -> bool:
@@ -4893,6 +4897,7 @@ func eliminate_unit(uid: String) -> void:
 	_log("%s 被消灭" % unit_name(uid))
 	if profile != null:
 		profile.on_unit_eliminated(self, uid)
+	_sync_engineer_ferries()
 
 
 func log_event(s: String) -> void:
@@ -5104,6 +5109,7 @@ func _continue_retreat() -> void:
 		if not retreat_loss_pending.is_empty():
 			return
 	_retreat_resolution.clear()
+	_sync_engineer_ferries()
 	apply_overstack(side, "retreat")
 
 
@@ -6154,11 +6160,14 @@ func create_ferry(uid: String, spans: Array) -> Dictionary:
 
 
 ## 1.15b：撤渡口——工兵落回任一侧岸，本阶段不能再动。
-func take_down_ferry(index: int, bank: String) -> bool:
+## owner_uid 非空时只允许渡口的本方工兵自己撤（界面上一个工兵不能替另一个撤）。
+func take_down_ferry(index: int, bank: String, owner_uid: String = "") -> bool:
 	if index < 0 or index >= engineer_works.size():
 		return false
 	var w: Dictionary = engineer_works[index]
 	if str(w.get("kind", "")) != "ferry":
+		return false
+	if owner_uid != "" and str(w.get("uid", "")) != owner_uid:
 		return false
 	if phase != Phase.MOVEMENT or active_side != str(w.get("side", "")):
 		return false
@@ -6199,7 +6208,47 @@ func _is_ferry_crossing(a: String, b: String) -> bool:
 			and profile.is_ferry_crossing(self, a, b):
 		return true
 	var w := engineer_work_for(a, b)
-	return not w.is_empty() and str(w.get("kind", "")) == "ferry"
+	return str(w.get("kind", "")) == "ferry" and ferry_owner_present(w)
+
+
+## 1.15b：渡口是工兵「就位」的作业，不是摆在地上的设施——工兵不在锚点格
+## （或被消灭）就没有渡口。桥接单位的桥是算子翻面，不适用这一条。
+func ferry_owner_present(w: Dictionary) -> bool:
+	if str(w.get("kind", "")) != "ferry":
+		return true
+	var uid := str(w.get("uid", ""))
+	if uid == "" or not is_alive(uid):
+		return false
+	return str(unit_state.get(uid, {}).get("hex", "")) == str(w.get("hex", ""))
+
+
+func ferry_owned_by(uid: String) -> Dictionary:
+	for w in engineer_works:
+		if str(w.get("kind", "")) == "ferry" and str(w.get("uid", "")) == uid:
+			return w
+	return {}
+
+
+## 工兵出图、被消灭或被撤退离开锚点后，把它的渡口一起收掉，
+## 免得盘面上留着已经没人维持的渡口。
+func _sync_engineer_ferries() -> void:
+	if engineer_works.is_empty():
+		return
+	var keep: Array = []
+	var dropped: Array = []
+	for w in engineer_works:
+		if ferry_owner_present(w):
+			keep.append(w)
+		else:
+			dropped.append(w)
+	if dropped.is_empty():
+		return
+	engineer_works = keep
+	for w in dropped:
+		var uid := str(w.get("uid", ""))
+		var who := unit_name(uid) if uid != "" and unit_state.has(uid) else "工兵"
+		_log("1.15b：%s 不再就位于 %s，临时渡口随之失效。" % [who, str(w.get("hex", ""))])
+	invalidate_zoc()
 
 
 func _bridge_note_enter(uid: String, hx: String) -> void:

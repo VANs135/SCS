@@ -5324,6 +5324,10 @@ func _select_hex(hx: String, expand: bool, only_ids: Array = []) -> void:
 	board.queue_redraw()
 	panel.visible = not stack_all.is_empty() and (_peek_hex != "" or not _panel_blocked())
 	_update_action_context()
+	# 1.15b：维持临时渡口的工兵不能自己走开，选中时把原因说清楚，
+	# 免得玩家以为是点不动或者已经动过了。
+	if selected_unit != "" and not state.ferry_owned_by(selected_unit).is_empty():
+		state.notice = "工兵在维持临时渡口：先「撤本方渡口」才能移动"
 	_refresh()
 
 
@@ -6558,7 +6562,9 @@ func _engineer_candidates(uid: String, kind: String) -> Array:
 	if kind == "ferry_down":
 		for i in state.engineer_works.size():
 			var w: Dictionary = state.engineer_works[i]
-			if str(w.get("kind", "")) != "ferry" or str(w.get("side", "")) != state.active_side:
+			# 渡口是这名工兵的作业，别人的渡口不能替他撤。
+			if str(w.get("kind", "")) != "ferry" or str(w.get("side", "")) != state.active_side \
+					or str(w.get("uid", "")) != uid:
 				continue
 			var spans: Array = w.get("spans", [])
 			var other := ""
@@ -6652,7 +6658,7 @@ func _engineer_click(hx: String) -> void:
 	var uid := _eng_uid
 	var kind := _eng_kind
 	if kind == "ferry_down":
-		if state.take_down_ferry(int(cand.get("index", -1)), here):
+		if state.take_down_ferry(int(cand.get("index", -1)), here, uid):
 			_toast("渡口已撤，%s 落岸" % here)
 		else:
 			_toast("撤不了这处渡口")
