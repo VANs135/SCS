@@ -263,3 +263,12 @@ AFB 5.0 的 13 组锚点初设只需双方确认；18 次待选全部是超堆�
 - **修出的真实缺陷：爆桥待选没有席位**。INS 3.2 的桥只记桥面，不记决定方；`Flow._bridge_decision()` 直接读 `b["side"]`，导致联机待选 `owner=""`。`MatchSession.submit()` 用空席位答复时返回 `NOT_JOINED`，整局卡在第一次爆桥。现改为：桥数据有 `side` 就用它，没有则回退 `state.profile.bridge_blast_side()`（INS 为德军）。修复后同一测试从 22/8 失败变为 135/0；`tests/test_ins_bridges.gd` 复跑 0 失败。
 - **客户端 UI 回归**：新增 `tests/test_net_ins_airdrop_ui.gd`，16 条断言 0 失败。覆盖盟军空降窗、德军不露盟军名册、点落点发 `air_drop`、滑翔机点高亮格发 `air_adjust`、爆桥待选只给德军（爆破/保留），盟军只看到等待。测试暴露 `_net_after_refresh()` 只保留 FJ 空运窗，把 INS 历史空投窗一并隐藏；现改为 FJ 与 INS 的联机空运窗都保留并按席位/pending 重开。
 - **未做**：真实双客户端 UI 点击、大厅建房、断线重连和终局界面记录仍按 8 步验收口径待跑；本次只证明裁判会话、存档恢复与单进程 UI 接线。
+
+## 2026-12-15 P0-10 裁判孤儿回收
+
+大厅被强杀时不会执行 `OS.kill(matchPid)`，旧裁判会一直占着监听端口和存档锁；大厅重启后再拉新裁判，就会撞上旧锁。现在由裁判自己盯大厅进程。
+
+- **大厅拉起裁判**：`server/lobby_main.gd` 在 `match_config.json` 里写 `lobbyPid = OS.get_process_id()`；大厅重启后 `_restart_match()` 会把旧配置里的 `lobbyPid` 换成当前大厅 pid，避免新裁判一启动就误判“大厅已退出”。
+- **裁判自检**：`server/match_main.gd` 每秒检查一次 `OS.is_process_running(lobby_pid)`；发现大厅不在了就跳出主循环，走正常收尾，`host.stop()` 释放端口、`store.release_lock()` 删除存档锁，然后 `quit(0)`。直连裁判不写 `lobbyPid`，不受影响。
+- **验收**：新增 `tests/test_net_match_orphan.gd`，9 断言 0 失败。测试真实拉起 `server/match_main.gd`，配置假大厅 pid，确认裁判进入监听后自行退出、端口可重新 `listen`、存档锁已删除且可重新 `acquire_lock`。
+- **回归**：`test_net_launcher` 13/0、`test_net_lobby_service` 128/0、`test_net_lobby_restart_active` 22/0、`test_net_lobby_fj_5_1` 39/0 均 0 失败。

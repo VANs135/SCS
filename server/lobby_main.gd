@@ -37,7 +37,8 @@ func _launch_match(start: Dictionary) -> Dictionary:
 	var lease_token := MatchLeaseScript.new_token()
 	var match_cfg: Dictionary = Launcher.config_for(start, port,
 		Launcher.save_dir(base), invite_path, str(cfg.get("inviteHost", "127.0.0.1")),
-		{"leasePath": lease_path, "leaseToken": lease_token})
+		{"leasePath": lease_path, "leaseToken": lease_token,
+			"lobbyPid": OS.get_process_id()})
 	if not Launcher.write_config(cfg_path, match_cfg):
 		return {"ok": false, "error": "裁判配置无法写入"}
 	var engine := str(cfg.get("enginePath", ""))
@@ -92,6 +93,9 @@ func _restart_match(room: Dictionary) -> Dictionary:
 	match_cfg["leasePath"] = lease_path
 	match_cfg["leaseToken"] = lease_token
 	match_cfg["leaseRefreshSec"] = int(cfg.get("leaseRefreshSec", 5))
+	# 大厅重启后旧配置里记的是上一个大厅进程；必须换成当前 pid，
+	# 否则新裁判一启动就会把已经消失的旧 pid 当成“大厅已退出”而自杀。
+	match_cfg["lobbyPid"] = OS.get_process_id()
 	if not Launcher.write_config(cfg_path, match_cfg):
 		return {"ok": false, "error": "裁判配置无法写入"}
 	# 原进程留下的是旧端口/旧 token 的邀请；不先删掉就会把旧邀请误当新裁判已就绪。

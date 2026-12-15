@@ -41,6 +41,10 @@ var lease_path := ""
 var lease_token := ""
 var lease_refresh_ms := 5000
 var _next_lease_ms := 0
+## 大厅拉起的裁判要盯着大厅进程；大厅被强杀时子进程无人回收，
+## 会一直占着端口和存档锁。直连裁判的 lobbyPid 为 0，不做这项检查。
+var lobby_pid := 0
+var _next_lobby_ms := 0
 var store_refresh_ms := 5000
 var _next_store_ms := 0
 var stopped := false
@@ -80,6 +84,7 @@ func _run() -> void:
 		return
 	lease_refresh_ms = maxi(1000,
 		int(config.get("leaseRefreshSec", 5)) * 1000)
+	lobby_pid = maxi(0, int(config.get("lobbyPid", 0)))
 	store_refresh_ms = maxi(1000,
 		int(config.get("storeRefreshSec", 5)) * 1000)
 	var work := str(config.get("workId", ""))
@@ -187,9 +192,17 @@ func _serve() -> void:
 	_next_invite_refresh = Time.get_ticks_msec() + invite_refresh_ms
 	_next_lease_ms = Time.get_ticks_msec() + lease_refresh_ms
 	_next_store_ms = Time.get_ticks_msec() + store_refresh_ms
+	_next_lobby_ms = Time.get_ticks_msec() + 1000
 	while not stopped:
 		host.poll()
 		var now := Time.get_ticks_msec()
+		if lobby_pid > 0 and now >= _next_lobby_ms:
+			_next_lobby_ms = now + 1000
+			if not OS.is_process_running(lobby_pid):
+				# 不在这里直接 quit：走正常收尾，确保监听端口和存档锁都释放。
+				print("[match] lobby process gone: ", lobby_pid)
+				stopped = true
+				break
 		if lease_path != "" and now >= _next_lease_ms:
 			_next_lease_ms = now + lease_refresh_ms
 			if not LeaseScript.touch(lease_path, session.match_id, lease_token):
@@ -213,6 +226,7 @@ func _serve() -> void:
 		host.stop()
 	if store != null:
 		store.release_lock()
+	quit(0)
 
 
 func _fail(text: String) -> void:
