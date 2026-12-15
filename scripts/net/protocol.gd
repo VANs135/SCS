@@ -36,7 +36,11 @@ const COMMAND_KINDS := ["setup_place", "setup_confirm", "move", "finish_move",
 	"combat", "barrage", "air_strike", "air_split", "air_interrupt_begin",
 	"air_interrupt_end", "end_phase", "air_drop", "air_adjust",
 	"air_dz_choose", "air_dz_place", "air_dz_historical", "air_dz_confirm",
-	"air_plan", "air_plan_cancel", "air_plan_historical", "air_plan_resolve", "air_choice"]
+	"air_plan", "air_plan_cancel", "air_plan_historical", "air_plan_resolve", "air_choice",
+	"rule_action", "engineer"]
+const RULE_ACTION_OPS := ["guard", "gold", "evacuate", "removeStanding", "reorganize",
+	"adHoc", "adHocSplit", "truckIn", "truckOut", "placeStanding"]
+const ENGINEER_KINDS := ["canal_bridge"]
 const ANSWER_KINDS := ["combat_loss", "retreat_hop", "retreat_loss", "advance",
 	"overstack", "bridge", "reinforcement", "step_loss", "setup"]
 
@@ -83,6 +87,8 @@ const _PAYLOAD_KEYS := {
 	"air_plan_historical": [],
 	"air_plan_resolve": [],
 	"air_choice": ["choice"],
+	"rule_action": ["uid", "op", "item", "upgrade"],
+	"engineer": ["uid", "kind", "hex"],
 }
 
 
@@ -265,18 +271,39 @@ static func validate_payload(kind: String, payload) -> Dictionary:
 		"air_dz_confirm":
 			pass
 		"air_plan":
-			if not _is_id_list([payload.get("uid", "")], 1):
+			# FJ 空中支援的飞机编号带空格（如 “Ju-87b 1”），按飞行器键校验。
+			if not _is_air_key(str(payload.get("uid", ""))):
 				return {"ok": false, "error": ERR_BAD_PAYLOAD}
 			if not _is_hex(str(payload.get("hex", ""))):
 				return {"ok": false, "error": ERR_BAD_PAYLOAD}
 			var mode := str(payload.get("choice", ""))
-			if mode.length() < 1 or mode.length() > 32:
+			if mode.length() < 1 or mode.length() > 32 or not _is_air_key(mode):
 				return {"ok": false, "error": ERR_BAD_PAYLOAD}
 		"air_plan_cancel":
-			if not _is_id_list([payload.get("uid", "")], 1):
+			if not _is_air_key(str(payload.get("uid", ""))):
 				return {"ok": false, "error": ERR_BAD_PAYLOAD}
 		"air_choice":
 			if str(payload.get("choice", "")).length() > 32:
+				return {"ok": false, "error": ERR_BAD_PAYLOAD}
+		"rule_action":
+			if not _is_id_list([payload.get("uid", "")], 1):
+				return {"ok": false, "error": ERR_BAD_PAYLOAD}
+			var op := str(payload.get("op", ""))
+			if not RULE_ACTION_OPS.has(op):
+				return {"ok": false, "error": ERR_BAD_PAYLOAD}
+			if op in ["guard", "truckIn", "truckOut", "reorganize", "adHoc", "adHocSplit"]:
+				if not _is_id_list([payload.get("item", "")], 1):
+					return {"ok": false, "error": ERR_BAD_PAYLOAD}
+			if op == "placeStanding" and not _is_hex(str(payload.get("item", ""))):
+				return {"ok": false, "error": ERR_BAD_PAYLOAD}
+			if payload.has("upgrade") and not _is_id_list([payload.get("upgrade", "")], 1):
+				return {"ok": false, "error": ERR_BAD_PAYLOAD}
+		"engineer":
+			if not _is_id_list([payload.get("uid", "")], 1):
+				return {"ok": false, "error": ERR_BAD_PAYLOAD}
+			if not ENGINEER_KINDS.has(str(payload.get("kind", ""))):
+				return {"ok": false, "error": ERR_BAD_PAYLOAD}
+			if not _is_hex(str(payload.get("hex", ""))):
 				return {"ok": false, "error": ERR_BAD_PAYLOAD}
 	return {"ok": true}
 
@@ -290,6 +317,15 @@ static func _is_hex(s: String) -> bool:
 		return false
 	for ch in s.to_upper():
 		if HEX_CHARS.find(ch) < 0:
+			return false
+	return true
+
+
+static func _is_air_key(s: String) -> bool:
+	if s.length() < 1 or s.length() > MAX_ID:
+		return false
+	for ch in s:
+		if ID_CHARS.find(ch) < 0 and ch != " ":
 			return false
 	return true
 

@@ -24,6 +24,8 @@ static func apply(state, view: Dictionary) -> bool:
 		state.due_reinforcements = (view.get("reinfDue", []) as Array).duplicate(true)
 	if view.has("air"):
 		_apply_air(state, view.get("air", {}) as Dictionary)
+	if view.has("work") and view.get("work") is Dictionary:
+		_apply_work(state, view.get("work", {}) as Dictionary)
 
 	var seen := {}
 	var units: Dictionary = view.get("units", {})
@@ -47,13 +49,31 @@ static func apply(state, view: Dictionary) -> bool:
 		st["eliminated"] = false
 		if src.has("stepLost"):
 			st["step_loss"] = bool(src.get("stepLost", false))
-		for key in ["step_loss", "dg", "moved", "attacked", "disordered"]:
+		for key in ["step_loss", "dg", "moved", "attacked", "disordered",
+				"defended", "defend_exempt", "start_in_ezoc", "exited", "oos",
+				"road_marched", "stadium_jumper", "face_back"]:
 			if src.has(key):
 				st[key] = bool(src[key])
+		for camel in [["faceBack", "face_back"], ["defendExempt", "defend_exempt"],
+				["startInEzoc", "start_in_ezoc"], ["exited", "exited"], ["oos", "oos"],
+				["disordered", "disordered"], ["defended", "defended"],
+				["roadMarched", "road_marched"], ["stadiumJumper", "stadium_jumper"]]:
+			if src.has(camel[0]):
+				st[camel[1]] = bool(src[camel[0]])
+		if src.has("controller"):
+			st["controller"] = str(src.get("controller", ""))
+		if src.has("mpSpent"):
+			st["mp_spent"] = float(src.get("mpSpent", 0.0))
+		if src.has("barragedTurn"):
+			st["barraged_turn"] = int(src.get("barragedTurn", -1))
 		if src.has("airDroppedTurn"):
 			st["air_dropped_turn"] = int(src.get("airDroppedTurn", -1))
+		if src.has("entryTurn"):
+			st["entry_turn"] = int(src.get("entryTurn", -1))
 		if src.has("noMoveTurn"):
 			st["no_move_turn"] = int(src.get("noMoveTurn", -1))
+		if src.has("airMoves"):
+			st["air_moves"] = int(src.get("airMoves", 0))
 		seen[uid] = true
 	for raw_uid in state.unit_state.keys():
 		if not seen.has(str(raw_uid)):
@@ -81,7 +101,8 @@ static func _apply_air(state, air: Dictionary) -> void:
 	# FJ 的空运账本（订单、Ju-52 余量、待选）跟着视图走：
 	# 轴心拿到完整订单与余量，但待选按席位过滤；盟军只拿防空待选和公开损耗。
 	if air.has("ledger") and air.get("ledger") is Dictionary:
-		state.vp_ledger["airlift"] = (air.get("ledger") as Dictionary).duplicate(true)
+		var ledger_key := "fjAirSupport" if str(air.get("planner", "")) == "airSupport" else "airlift"
+		state.vp_ledger[ledger_key] = (air.get("ledger") as Dictionary).duplicate(true)
 	if air.has("dzActive"):
 		state.dz_active = bool(air.get("dzActive", state.dz_active))
 	if air.has("dzSide"):
@@ -126,6 +147,22 @@ static func _apply_air(state, air: Dictionary) -> void:
 		state.drop_selected = str(air.get("dropSelected", ""))
 	elif air.has("mode"):
 		state.drop_selected = ""
+
+
+## FJ 专规动态层：逐键合并 vp_ledger（不覆盖空运/空中弹幕视图账本），
+## 并恢复工兵作业列表（运河桥进度）。
+static func _apply_work(state, work: Dictionary) -> void:
+	if work.is_empty():
+		return
+	var ledger: Dictionary = work.get("vpLedger", {})
+	for key in ledger.keys():
+		var value = ledger[key]
+		if value is Dictionary or value is Array:
+			state.vp_ledger[str(key)] = value.duplicate(true)
+		else:
+			state.vp_ledger[str(key)] = value
+	if work.has("engineerWorks"):
+		state.engineer_works = (work.get("engineerWorks", []) as Array).duplicate(true)
 
 
 ## 把本席 view 里的待选转成界面可读的标题；不负责生成答复。

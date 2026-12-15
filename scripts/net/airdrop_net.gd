@@ -6,6 +6,8 @@ extends RefCounted
 ##
 ## FJ 5.1：Ju-52 规划由轴心提交，结算后防空由盟军作答、飘散/地形损失由轴心作答；
 ## 裁判逐单推进，视图只把当前待选交给应作答的一方。
+## FJ 的 PRE_BARRAGE 也走同一套 air_plan 命令（空中弹幕），由行动方规划、
+## 对方以 AA 待选作答；账本键和规划器按当前阶段切换。
 ## INS 5.4：历史落点直接投送，空投点、落点、散落、滑翔机修正都由裁判结算。
 
 const Caps = preload("res://scripts/net/net_caps.gd")
@@ -65,7 +67,7 @@ static func side_can_act(state, side: String, kind: String) -> bool:
 		return false
 	if kind != K_CHOICE or mode(state) != Caps.AIR_FJ_PLANNING:
 		return false
-	var c = state.airdrop_mod
+	var c = _fj_planner(state)
 	if c == null:
 		return false
 	var pending: Dictionary = c.controls().get("pending", {})
@@ -90,23 +92,49 @@ static func _fj_pending_owner(pending: Dictionary) -> String:
 	return owner if owner != "" else "axis"
 
 
+## FJ 在空降阶段用空运规划器，在炮击前阶段用空中弹幕规划器；两者共用
+## 同一套 air_plan / air_choice 命令与账本形状。
+static func _fj_planner(state):
+	if state == null or state.profile == null:
+		return null
+	var phase := int(state.phase)
+	if phase == GameState.Phase.AIR_DROP:
+		return state.airdrop_mod
+	if phase == GameState.Phase.PRE_BARRAGE:
+		return state.profile.get("air_support")
+	return null
+
+
+static func _fj_planner_side(state, c) -> String:
+	if int(state.phase) == GameState.Phase.PRE_BARRAGE:
+		return str(c._ledger().get("side", state.active_side))
+	return "axis"
+
+
+static func _fj_planner_key(state) -> String:
+	return "airSupport" if int(state.phase) == GameState.Phase.PRE_BARRAGE else "airlift"
+
+
 static func _handle_fj(state, side: String, kind: String, payload: Dictionary) -> Dictionary:
-	if int(state.phase) != GameState.Phase.AIR_DROP:
-		return {"ok": false, "error": Proto.ERR_ILLEGAL, "detail": "当前不是空降阶段"}
-	var c = state.airdrop_mod
+	var phase := int(state.phase)
+	if phase != GameState.Phase.AIR_DROP and phase != GameState.Phase.PRE_BARRAGE:
+		return {"ok": false, "error": Proto.ERR_ILLEGAL, "detail": "当前不是空降或空中弹幕阶段"}
+	var c = _fj_planner(state)
 	if c == null:
 		return {"ok": false, "error": Proto.ERR_UNSUPPORTED,
-			"detail": "本剧本没有 FJ 空运规划器"}
+			"detail": "本剧本没有 FJ 空中规划器"}
+	var planner_side := _fj_planner_side(state, c)
+	var planner_label := "FJ 空中弹幕" if phase == GameState.Phase.PRE_BARRAGE else "FJ 空运"
 	var l: Dictionary = c._ledger()
 	var stage := str(l.get("stage", "closed"))
 	match kind:
 		K_PLAN:
-			if side != "axis":
+			if side != planner_side:
 				return {"ok": false, "error": Proto.ERR_WRONG_SEAT,
-					"detail": "FJ 空运由轴心规划"}
+					"detail": "%s由%s规划" % [planner_label, state.side_name(planner_side)]}
 			if stage != "planning":
 				return {"ok": false, "error": Proto.ERR_ILLEGAL,
-					"detail": "当前不在空运规划阶段"}
+					"detail": "当前不在规划阶段"}
 			var uid := str(payload.get("uid", ""))
 			var hx := str(payload.get("hex", ""))
 			var choice := str(payload.get("choice", ""))
@@ -114,36 +142,38 @@ static func _handle_fj(state, side: String, kind: String, payload: Dictionary) -
 			if not bool(queued.get("ok", false)):
 				return {"ok": false, "error": Proto.ERR_ILLEGAL,
 					"detail": str(queued.get("reason", "不能安排这枚算子"))}
-			return {"ok": true, "last": {"kind": K_PLAN, "uid": uid, "hex": hx}}
+			return {"ok": true, "last": {"kind": K_PLAN, "uid": uid, "hex": hx,
+				"planner": _fj_planner_key(state)}}
 		K_PLAN_CANCEL:
-			if side != "axis":
+			if side != planner_side:
 				return {"ok": false, "error": Proto.ERR_WRONG_SEAT,
-					"detail": "FJ 空运由轴心规划"}
+					"detail": "%s由%s规划" % [planner_label, state.side_name(planner_side)]}
 			var cancel_uid := str(payload.get("uid", ""))
 			if not c.cancel_order(cancel_uid):
 				return {"ok": false, "error": Proto.ERR_ILLEGAL,
 					"detail": "这枚算子没有可取消的安排"}
 			return {"ok": true, "last": {"kind": K_PLAN_CANCEL, "uid": cancel_uid}}
 		K_PLAN_HISTORICAL:
-			if side != "axis":
+			if side != planner_side:
 				return {"ok": false, "error": Proto.ERR_WRONG_SEAT,
-					"detail": "FJ 空运由轴心规划"}
+					"detail": "%s由%s规划" % [planner_label, state.side_name(planner_side)]}
 			if stage != "planning":
 				return {"ok": false, "error": Proto.ERR_ILLEGAL,
-					"detail": "当前不在空运规划阶段"}
+					"detail": "当前不在规划阶段"}
 			var count: int = c.queue_historical()
 			if count <= 0:
 				return {"ok": false, "error": Proto.ERR_ILLEGAL,
 					"detail": "没有可用的历史落点"}
 			return {"ok": true, "last": {"kind": K_PLAN_HISTORICAL, "count": count}}
 		K_PLAN_RESOLVE:
-			if side != "axis":
+			if side != planner_side:
 				return {"ok": false, "error": Proto.ERR_WRONG_SEAT,
-					"detail": "FJ 空运由轴心结算"}
+					"detail": "%s由%s结算" % [planner_label, state.side_name(planner_side)]}
 			if not c.resolve_orders():
 				return {"ok": false, "error": Proto.ERR_ILLEGAL,
-					"detail": "没有可结算的空中入场"}
-			return {"ok": true, "last": {"kind": K_PLAN_RESOLVE}}
+					"detail": "没有可结算的空中任务"}
+			return {"ok": true, "last": {"kind": K_PLAN_RESOLVE,
+				"planner": _fj_planner_key(state)}}
 		K_CHOICE:
 			var pending: Dictionary = c.controls().get("pending", {})
 			if pending.is_empty():
@@ -163,42 +193,60 @@ static func _handle_fj(state, side: String, kind: String, payload: Dictionary) -
 
 static func _view_fj(state, side: String, last: Dictionary) -> Dictionary:
 	var c = state.airdrop_mod
+	var phase := int(state.phase)
+	var air_support = state.profile.get("air_support") if state.profile != null else null
+	if phase == GameState.Phase.PRE_BARRAGE and air_support != null:
+		c = air_support
 	if c == null:
 		return {"mode": Caps.AIR_FJ_PLANNING}
+	var planner_key := _fj_planner_key(state) if _fj_planner(state) != null else "airlift"
+	var planner_side := _fj_planner_side(state, c) if _fj_planner(state) != null else "axis"
 	var full: Dictionary = c._ledger().duplicate(true)
-	var view := {"mode": Caps.AIR_FJ_PLANNING}
-	if side == "axis":
-		# 轴心是规划方，需要订单、Ju-52 余量、待选和阶段；只给轴心本机。
-		# 但盟军防空待选不能夹在轴心账本里：否则轴心窗口会显示对手的
+	var view := {"mode": Caps.AIR_FJ_PLANNING, "planner": planner_key}
+	if side == planner_side:
+		# 规划方需要订单、余量、待选和阶段；只给规划方本机。
+		# 但对手的防空待选不能夹在规划方账本里：否则窗口会显示对手的
 		# 防空炮/高亮格/点数，既误导操作也泄露防守选择。
 		var own := full.duplicate(true)
 		var ahead: Dictionary = own.get("pending", {})
-		if not ahead.is_empty() and _fj_pending_owner(ahead) != "axis":
+		if not ahead.is_empty() and _fj_pending_owner(ahead) != planner_side:
 			own["pending"] = {}
 		view["ledger"] = own
 		view["dropSelected"] = str(state.drop_selected)
 	else:
-		# 盟军只拿公开损耗和轮到自己作答的防空待选，不看轴心的预定落点。
-		# 但账本必须保留 FJ 规划器要读的键，否则盟军本机 controls() 会取空键报错。
-		var pub := {
-			"turn": int(full.get("turn", 0)),
-			"stage": str(full.get("stage", "closed")),
-			"remaining": int(full.get("remaining", 0)),
-			"flown": int(full.get("flown", 0)),
-			"lost": int(full.get("lost", 0)),
-			"wrecks": {},
-			"heads": {},
-			"destroyedHeads": {},
-			"damage": {},
-			"attempted": {},
-			"orders": {},
-			"pending": {},
-		}
+		# 对手只拿公开数字和轮到自己作答的防空待选，不看规划方的预定目标。
+		# 账本保留规划器要读的键，否则本机 controls() 会取空键报错。
+		var pub := {}
+		if planner_key == "airSupport":
+			pub = {
+				"turn": int(full.get("turn", 0)),
+				"side": str(full.get("side", "")),
+				"stage": str(full.get("stage", "closed")),
+				"budget": int(full.get("budget", 0)),
+				"reserve": {},
+				"orders": {},
+				"pending": {},
+			}
+		else:
+			pub = {
+				"turn": int(full.get("turn", 0)),
+				"stage": str(full.get("stage", "closed")),
+				"remaining": int(full.get("remaining", 0)),
+				"flown": int(full.get("flown", 0)),
+				"lost": int(full.get("lost", 0)),
+				"wrecks": {},
+				"heads": {},
+				"destroyedHeads": {},
+				"damage": {},
+				"attempted": {},
+				"orders": {},
+				"pending": {},
+			}
 		var pending: Dictionary = full.get("pending", {})
 		if not pending.is_empty() and _fj_pending_owner(pending) == side:
 			pub["pending"] = pending.duplicate(true)
 		view["ledger"] = pub
-	if side == "axis" and not last.is_empty():
+	if side == planner_side and not last.is_empty():
 		view["last"] = last.duplicate(true)
 	return view
 

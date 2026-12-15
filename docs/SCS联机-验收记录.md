@@ -418,3 +418,16 @@ INS 5.4 的跨进程探针证明的是历史落点 `air_drop`；FJ 走的是完�
 - 结果：5.5 `23/0`（144 阶段、6 待选、150 序号）；5.6 `26/0`（90 阶段、9 待选、99 序号）；5.7 `25/0`（134 阶段、8 待选、142 序号）；5.9 `80/0`（260 阶段、56 待选、319 序号）；5.10 `71/0`（261 阶段、49 待选、311 序号）；5.11 `47/0`（256 阶段、25 待选、282 序号）；5.12 `27/0`（91 阶段、9 待选、100 序号）。
 - 5.9 额外验证 2.1b 二选一：未选方案时 `air_dz_historical` 被拒；盟军席显式选 `free` 后才可铺历史格并 `air_dz_confirm`。5.10/5.11 显式选 `historical` 后裁判直接收口并免空投点。
 - **仍未跑**：INS 5.1（自由放置 12 标记 + 空投名册）、5.2/5.3（波兰旅二选一 + 空投批次）、5.8（0 初始单位，需确认场外/增援造局）。这些要连双端 UI 与断线重连一起验收，不能只凭会话层通过就标“整剧完成”。
+
+## 2026-12-16 FJ 全专规联机补齐
+
+按 FJ 专规把联机缺口从“空运分单/防空/飘散”补到其余规则链路，新增 `tests/test_net_fj_rules.gd`（真实 `MatchSession` + 双席 `view_for` + `NetViewMirror`）119 条断言 0 失败：
+
+- **PRE_BARRAGE 空中弹幕**：空中支援改由 FJ 规划器（`airSupport`）处理，`air_plan`/`air_plan_cancel` 支持带空格飞机编号（如 `Ju-87b 1`）；轴心席安排并结算，盟军席以 `air_choice` 作答高射炮，轴心代答被 `WRONG_SEAT` 拒绝；双方视图标明 `planner=airSupport`，盟军看不到轴心订单与仅属轴心的待选；结算后账本关闭且可正常结束阶段。
+- **5.3 特殊伞降与水上飞机**：体育场、村庄特殊伞降排与水上飞机走同一套 `air_plan`，裁判按 FJ 规则记 `special` 标记；特殊伞降直接落预定格并带 `stadium_jumper`，不触发防空/飘散；水上飞机落部分海格；盟军客机镜像能看到落点。
+- **5.2 条件空运**：按规则要求机场德控、无敌防空覆盖且原有空降部队全部到位后由裁判解锁；未解锁时 `air_plan` 被拒；解锁后轴心客机账本同步 `conditionalUnlocked`，名册出现条件单位并可选择 `air_landing`，裁判接受订单，盟军客机看不到轴心订单。
+- **专规动作（`rule_action`）**：黄金、战俘护卫（同格另一守备接管）、重组、卡车上/下车、持续炮击布设/撤掉、撤离均由裁判执行；修复裁判只传裸字段导致重组/卡车因与菜单动作字典不等被判非法的问题（改为从 `unit_rule_actions` 合法动作表重建）；对手越席被拒；双端视图和 `work.vpLedger` 同步 `goldCarrier`、`pow`、`truckLoads`、`unloadedPassengers`、`reorganized`、`fjFire`、`fjEngineer` 与 `engineer_works`，算子 `controller/face_back/exited/stadium_jumper` 等字段同步到客机。
+- **2.9 运河架桥（`engineer`）**：裁判按 `engineer_candidates` 重新校验候选格边后开工，非法格边拒绝；作业先写 `vp_ledger.fjEngineer.pending`，下一回合移动阶段完工写入 `engineer_works`，客机经 `work` 块同步后 `engineer_work_for` 可查询；对手越席被拒。
+- **协议与镜像**：`protocol.gd` 新增 `rule_action` / `engineer` 白名单与载荷校验；`view_mirror.gd` 合并 FJ 账本、恢复工兵作业与扩展单位字段，并按 `planner` 把空降/空中弹幕账本分别写入 `airlift` / `fjAirSupport`。
+- **测试结果**：`test_net_fj_rules` 119/0；回归 `test_net_fj_special_ui`、`test_net_fj_airdrop`、`test_net_fj_airdrop_ui`、`test_net_fj_full_wave`（42/0）、`test_net_accept_fj_5_1/5_2/5_3`（31/0、65/0、109/0）、`test_fj_printed_rules`、`test_net_fj_direct`、`test_net_home_direct_fj`、`test_net_ui_clicks`、`test_home_menu` 全部 0 失败。
+- **边界**：本次验证覆盖裁判会话、协议、双端视图镜像与 UI 接线；真实两进程的逐项人工点击（条件空运/特殊伞降/水上飞机/专规右键菜单）仍可作为发布前跨进程专项补测。INS 的对应分支不受影响（`airdrop_net.gd` INS 分支未改）。

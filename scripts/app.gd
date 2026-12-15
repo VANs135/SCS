@@ -1272,6 +1272,9 @@ func _build_air_window() -> void:
 	evacuate_button.focus_mode = Control.FOCUS_NONE
 	evacuate_button.hide()
 	evacuate_button.pressed.connect(func():
+		if _is_net() and _net_fj():
+			_net_submit("rule_action", {"uid": selected_unit, "op": "evacuate"})
+			return
 		if state.profile.evacuate(state, selected_unit):
 			_stop_move())
 	add_child(evacuate_button)
@@ -2070,6 +2073,20 @@ func _on_rule_action(id: int) -> void:
 	var action: Dictionary = _work_rule_actions[id]
 	if action.has("engineerKind"):
 		_start_engineer(str(action["engineerKind"]))
+		return
+	if _is_net() and _net_fj():
+		var payload := {"uid": str(action.get("uid", "")), "op": str(action.get("id", ""))}
+		if action.has("item"):
+			payload["item"] = str(action["item"])
+		if action.has("upgrade"):
+			payload["upgrade"] = str(action["upgrade"])
+		if not _net_submit("rule_action", payload):
+			return
+		if action.get("focusCarrier", false):
+			selected_unit = action["uid"]
+			selected_units = [selected_unit]
+			_update_action_context()
+		_refresh()
 		return
 	if not state.profile.apply_rule_action(state, action):
 		_toast("该专规行动当前不可用")
@@ -6730,6 +6747,13 @@ func _engineer_click(hx: String) -> void:
 		return
 	var uid := _eng_uid
 	var kind := _eng_kind
+	if _is_net() and _net_fj() and kind == "canal_bridge":
+		if not _net_submit("engineer", {"uid": uid, "kind": kind, "hex": hx}):
+			return
+		_toast("已开始架桥 → %s" % hx)
+		_exit_engineer()
+		_refresh()
+		return
 	if kind == "ferry_down":
 		if state.take_down_ferry(int(cand.get("index", -1)), here, uid):
 			_toast("渡口已撤，%s 落岸" % here)

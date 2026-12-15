@@ -308,6 +308,10 @@ func _apply_command(kind: String, side: String, payload: Dictionary) -> Dictiona
 			return _do_air_strike(side, payload)
 		"air_split":
 			return _do_air_split(side, payload)
+		"rule_action":
+			return _do_rule_action(side, payload)
+		"engineer":
+			return _do_engineer(side, payload)
 		"air_interrupt_begin":
 			return _begin_air_interrupt(side)
 		"air_interrupt_end":
@@ -489,6 +493,96 @@ func _advance_step_pending() -> void:
 		step_pending = step_queue.pop_front()
 
 
+## FJ 等作品专规的主动作：护送/黄金/重组/卡车上下车/持续炮击/撤离。
+## 裁判只接受白名单动作；动作自身的规则校验仍在作品层完成。
+func _do_rule_action(side: String, payload: Dictionary) -> Dictionary:
+	if state.profile == null or not state.profile.has_method("apply_rule_action"):
+		return {"ok": false, "error": Proto.ERR_UNSUPPORTED,
+			"detail": "本作品没有联机专规动作"}
+	if side != str(state.active_side):
+		return {"ok": false, "error": Proto.ERR_WRONG_SEAT,
+			"detail": "现在不是你的行动阶段"}
+	var uid := str(payload.get("uid", ""))
+	var op := str(payload.get("op", ""))
+	var item := str(payload.get("item", ""))
+	if op == "placeStanding":
+		var fire = state.profile.get("fire_support")
+		if fire == null:
+			return {"ok": false, "error": Proto.ERR_ILLEGAL,
+				"detail": "本作品没有持续炮击规则"}
+		var placed: Dictionary = fire.place_standing(uid, item)
+		if not bool(placed.get("ok", false)):
+			return {"ok": false, "error": Proto.ERR_ILLEGAL,
+				"detail": str(placed.get("reason", "不能在此布设持续炮击"))}
+		_queue_shot_choices(placed, item)
+		return {"ok": true}
+	var action := {"id": op, "uid": uid}
+	var upgrade := str(payload.get("upgrade", ""))
+	if op == "evacuate":
+		if item != "":
+			return {"ok": false, "error": Proto.ERR_BAD_PAYLOAD}
+	else:
+		# 作品层菜单动作带展示标签等字段，按与界面同一份合法动作表重建，
+		# 不能只把裁判收到的裸字段塞进去（否则重组/卡车会因字典不等被判非法）。
+		if not state.profile.has_method("unit_rule_actions"):
+			return {"ok": false, "error": Proto.ERR_UNSUPPORTED,
+				"detail": "本作品没有联机专规动作"}
+		var picked: Dictionary = {}
+		for cand in state.profile.unit_rule_actions(state, uid, item, []):
+			if not cand is Dictionary or cand.has("engineerKind"):
+				continue
+			if str((cand as Dictionary).get("id", "")) != op \
+					or str((cand as Dictionary).get("uid", "")) != uid \
+					or str((cand as Dictionary).get("item", "")) != item \
+					or str((cand as Dictionary).get("upgrade", "")) != upgrade:
+				continue
+			picked = cand
+			break
+		if picked.is_empty():
+			return {"ok": false, "error": Proto.ERR_ILLEGAL,
+				"detail": "该专规行动当前不可用"}
+		action = picked.duplicate(true)
+	state.notice = ""
+	if not bool(state.profile.apply_rule_action(state, action)):
+		return {"ok": false, "error": Proto.ERR_ILLEGAL,
+			"detail": str(state.notice) if str(state.notice) != "" else "该专规行动当前不可用"}
+	return {"ok": true}
+
+
+## 作品层工兵作业（FJ 2.9 运河桥等）：客户端只报“哪名工兵、哪种作业、点哪格”，
+## 裁判按自己的工兵候选重新校验格边并结算。
+func _do_engineer(side: String, payload: Dictionary) -> Dictionary:
+	if state.profile == null or not state.profile.has_method("engineer_candidates") \
+			or not state.profile.has_method("engineer_apply"):
+		return {"ok": false, "error": Proto.ERR_UNSUPPORTED,
+			"detail": "本作品没有联机工兵作业"}
+	if side != str(state.active_side):
+		return {"ok": false, "error": Proto.ERR_WRONG_SEAT,
+			"detail": "现在不是你的行动阶段"}
+	if int(state.phase) != GameState.Phase.MOVEMENT:
+		return {"ok": false, "error": Proto.ERR_ILLEGAL, "detail": "工兵作业只在移动阶段"}
+	var uid := str(payload.get("uid", ""))
+	var kind := str(payload.get("kind", ""))
+	var hx := str(payload.get("hex", ""))
+	var cands: Array = state.profile.engineer_candidates(state, uid, kind)
+	var chosen: Dictionary = {}
+	for raw in cands:
+		if raw is Dictionary and str((raw as Dictionary).get("hex", "")) == hx:
+			chosen = raw
+			break
+	if chosen.is_empty():
+		return {"ok": false, "error": Proto.ERR_ILLEGAL, "detail": "这里没有可以作业的格边"}
+	var applied: Dictionary = state.profile.engineer_apply(state, uid,
+		chosen.get("spans", []), kind)
+	if not bool(applied.get("handled", false)):
+		return {"ok": false, "error": Proto.ERR_ILLEGAL,
+			"detail": str(applied.get("reason", "这里不能作业"))}
+	if not bool(applied.get("ok", false)):
+		return {"ok": false, "error": Proto.ERR_ILLEGAL,
+			"detail": str(applied.get("reason", "这里不能作业"))}
+	return {"ok": true}
+
+
 func _do_end_phase(side: String) -> Dictionary:
 	var before := [int(state.turn), int(state.phase), str(state.active_side)]
 	state.notice = ""
@@ -604,12 +698,26 @@ func view_for(seat: String) -> Dictionary:
 		units[str(uid)] = {
 			"hex": str(st.get("hex", "")),
 			"side": str(state.unit_side(str(uid))),
+			"controller": str(st.get("controller", state.unit_def(str(uid)).get("side", ""))),
+			"faceBack": bool(st.get("face_back", false)),
 			"stepLost": bool(st.get("step_loss", false)),
 			"dg": bool(st.get("dg", false)),
 			"moved": bool(st.get("moved", false)),
 			"attacked": bool(st.get("attacked", false)),
+			"exited": bool(st.get("exited", false)),
+			"oos": bool(st.get("oos", false)),
+			"disordered": bool(st.get("disordered", false)),
+			"defended": bool(st.get("defended", false)),
+			"defendExempt": bool(st.get("defend_exempt", false)),
+			"startInEzoc": bool(st.get("start_in_ezoc", false)),
+			"mpSpent": float(st.get("mp_spent", 0.0)),
+			"barragedTurn": int(st.get("barraged_turn", -1)),
 			"airDroppedTurn": int(st.get("air_dropped_turn", -1)),
+			"entryTurn": int(st.get("entry_turn", -1)),
 			"noMoveTurn": int(st.get("no_move_turn", -1)),
+			"roadMarched": bool(st.get("road_marched", false)),
+			"airMoves": int(st.get("air_moves", 0)),
+			"stadiumJumper": bool(st.get("stadium_jumper", false)),
 		}
 	var vp: Dictionary = {}
 	if bool(state.game_over):
@@ -648,7 +756,30 @@ func view_for(seat: String) -> Dictionary:
 		"barrage": state.barrage.snapshot() if state.barrage != null else {},
 		"reinfDue": state.due_reinforcements.duplicate(true),
 		"air": NetAirdrop.view_for(state, side, last_air),
+		"work": _view_work(),
 		"vp": vp,
+	}
+
+
+## FJ 的专规动态层（战俘护卫、黄金、卡车载员、持续炮击、运河桥、桥控等）
+## 不是通用单位字段；镜像给双方，客户端才能用同一套专规菜单和盘面提示。
+func _view_work() -> Dictionary:
+	if str(work_id) != "fallschirmjaeger":
+		return {}
+	var ledger := {}
+	for key in ["pow", "goldCarrier", "truckStart", "truckLoads", "unloadedPassengers",
+			"reorganized", "adHocAwardsSpent", "shipWithdrawals", "unloadedMunitions",
+			"destroyedRefinery", "fjEngineer", "fjFire", "bridgeApproaches", "bridgeControl"]:
+		if not state.vp_ledger.has(key):
+			continue
+		var value = state.vp_ledger[key]
+		if value is Dictionary or value is Array:
+			ledger[key] = value.duplicate(true)
+		else:
+			ledger[key] = value
+	return {
+		"vpLedger": ledger,
+		"engineerWorks": state.engineer_works.duplicate(true),
 	}
 
 
