@@ -482,10 +482,14 @@ func _bind_map_features(state) -> void:
 
 func _ship_water(state, hx: String) -> bool:
 	var record: Dictionary = state.hexes.get(hx, {})
-	# §3.3a：舰艇只能进入整水，或带 Sea / Major River 格边的部分水域。
-	# 普通河流和运河只画水，不能作为舰艇航路；不能只看 partial_water 标记。
+	# §3.3a 原文：Ships ignore terrain, but can only move into all or partial Sea or
+	# Major River hexes. They cannot follow regular rivers (or canals!). —— 判的是
+	# 「整格或部分为海/大江的格」，不是「有海/大江格边的格」：干陆地格即使有红
+	# 色（未架桥大江）格边也不进船。所以部分水域必须再带海/大江格边才算可航。
 	if record.get("water", false):
 		return true
+	if not record.get("partial_water", false):
+		return false
 	for side in (record.get("hexsides", {}) as Dictionary).values():
 		for token in str(side).split("+"):
 			if token in ["major_river", "sea"]:
@@ -520,6 +524,7 @@ func on_scenario_start(state) -> void:
 		if not in_play_area(hx):
 			state.entry_hex_set.erase(hx)
 	_bind_map_features(state)
+	_seed_initial_control(state)
 	# 3.3b: river mouths along the upper edge connect via the North Sea.
 	_sea_links.clear()
 	var exits: Array = state.map["meta"].get("shipEdgeLinks", []).filter(in_play_area)
@@ -530,6 +535,24 @@ func on_scenario_start(state) -> void:
 	air_support = preload("res://scripts/works/fj/air_support.gd").new(state, fire_support, air_data)
 	special_units = preload("res://scripts/works/fj/special_units.gd").new(state)
 	engineers = preload("res://scripts/works/fj/engineers.gd").new(state)
+
+
+## 初始归属：剧本没有另行说明的补给源、机场、桥梁等要点一律属于防守方（荷兰/盟军），
+## 不存在中立格；只有被敌方最后占据或经过时才易手（3.2、2.7a）。
+func _seed_initial_control(state) -> void:
+	var owned: Array = []
+	owned.append_array(state.map["meta"]["supplySources"]["allied"])
+	owned.append(_places["germanSupply"])
+	for field in _scenario["victory"].get("airfields", []):
+		owned.append_array(field["hexes"])
+	for bridge in _scenario["victory"].get("bridges", []):
+		owned.append_array(bridge["path"])
+	for raw in owned:
+		var hx := str(raw)
+		if not state.hexes.has(hx) or not in_play_area(hx):
+			continue
+		if state.control_of(hx) == "":
+			state.set_control(hx, "allied")
 
 
 # §1.1h. Rebuild both directions from the current export, including an empty one.
@@ -1127,8 +1150,11 @@ func _cleared_communications(state, route: Array) -> int:
 func _bridge_owner(state, path: Array) -> String:
 	var control: Dictionary = state.vp_ledger.get("bridgeControl", {})
 	var owner := str(control.get("|".join(path), ""))
-	if owner == "" or not path.all(func(hx): return in_play_area(hx)):
+	if not path.all(func(hx): return in_play_area(hx)):
 		return ""
+	# 未记录的桥按初始归属属于防守方，不存在中立桥。
+	if owner == "":
+		owner = "allied"
 	# 4.0a suspends a hexside bridge's VP only when opponents occupy opposite banks.
 	if path.size() == 2:
 		var a: String = path[0]

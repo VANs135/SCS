@@ -197,7 +197,7 @@ func _drop(app) -> void:
 			app.air_plan_pass.pressed.emit()
 	check("seaplane landing is not a crossing of Rotterdam", [s.air_done.size(),
 		s.control_of("31.19"), app.vp_label.text], [57, "axis", "净分 +5"])
-	check("overlay agrees with crossing rule", app.board.objective_sides["31.19"], "")
+	check("overlay keeps an uncrossed bridge with its initial owner", app.board.objective_sides["31.19"], "allied")
 
 
 func _isolated() -> GameState:
