@@ -286,6 +286,44 @@ func dz_select(id: String) -> bool:
 	return true
 
 
+## 2.1b 规则 1：同师所有 DZ 必须「at or within 20 hexes of any one common hex」——
+## 存在一个共同格，各标记到它的距离都 ≤ 20。这个格不必是某个 DZ 格本身
+## （原文只要求记下 DZ 的格号），所以按首格 20 步内的全部图内格穷举，
+## 命中就返回该格，扫完没有才判违规。两点相距 21–40 格仍可能合法。
+func dz_common_center(pts: Array) -> String:
+	if pts.is_empty():
+		return ""
+	var first := str(pts[0])
+	if not g.hexes.has(first):
+		return ""
+	var seen := {first: true}
+	var frontier: Array = [first]
+	var radius := 0
+	while not frontier.is_empty():
+		for c in frontier:
+			var cs := str(c)
+			var ok := true
+			for p in pts:
+				if HexGrid.distance(cs, str(p)) > 20:
+					ok = false
+					break
+			if ok:
+				return cs
+		if radius >= 20:
+			break
+		var next: Array = []
+		for c in frontier:
+			for n in HexGrid.neighbors(str(c)):
+				var nk := str(n)
+				if nk == "" or seen.has(nk) or not g.hexes.has(nk):
+					continue
+				seen[nk] = true
+				next.append(nk)
+		frontier = next
+		radius += 1
+	return ""
+
+
 ## 2.1b 两条约束：同师标记都在任一共同格 20 格内；任意两个标记不同格、不相邻。
 func dz_place(id: String, hx: String) -> Dictionary:
 	if not g.dz_active:
@@ -315,19 +353,8 @@ func dz_place(id: String, hx: String) -> Dictionary:
 			return {"ok": false, "reason": "DZ 标记不能相邻"}
 		if str(m.get("division", "")) == str(marker.get("division", "")):
 			same_div.append(mhx)
-	if same_div.size() > 1:
-		var fits = false
-		for center in same_div:
-			var all_in = true
-			for other in same_div:
-				if HexGrid.distance(str(center), str(other)) > 20:
-					all_in = false
-					break
-			if all_in:
-				fits = true
-				break
-		if not fits:
-			return {"ok": false, "reason": "同师 DZ 必须都在任一共同格 20 格内"}
+	if same_div.size() > 1 and dz_common_center(same_div) == "":
+		return {"ok": false, "reason": "同师 DZ 必须都在任一共同格 20 格内"}
 	marker["hex"] = hx
 	g._log("DZ 标定：%s（%s）→ %s。" % [str(marker.get("nameZh", marker.get("name", ""))),
 		str(marker.get("kind", "DZ")), hx])
