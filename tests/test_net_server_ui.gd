@@ -106,6 +106,22 @@ func _run() -> void:
 					if str(afb_scen.get_item_metadata(i)) == "5.0":
 						has_afb_scen = true
 			check("切到 AFB 后剧本表含 5.0", has_afb_scen, true)
+	# 阵营必须跟作品走：INS 是盟军/德军，不能还显示苏军/德军。
+	a.lobby_create_work = "it-never-snows"
+	a.lobby_create_scenario = ""
+	a.lobby_create_side = "soviet"
+	a._render()
+	await process_frame
+	check("INS 建房页出现盟军阵营",
+		a.find_child("LobbyCreateSide_allied", true, false) != null, true)
+	check("INS 建房页不出现苏军阵营",
+		a.find_child("LobbyCreateSide_soviet", true, false) == null, true)
+	check("INS 默认阵营落到盟军", a.lobby_create_side, "allied")
+	a.lobby_create_work = "rostov-41"
+	a.lobby_create_scenario = "2.2"
+	a._render()
+	await process_frame
+	a.lobby_create_side = "soviet"
 
 	# 建房：UI 选作品/剧本/阵营/公开房，点创建。
 	a.lobby_create_work = "rostov-41"
