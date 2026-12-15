@@ -36,6 +36,7 @@ var step_queue: Array = []      # 同一命令解析出的后续减损项，按�
 var decision := {}              # 当前待选（含内部 pending 字段）
 var decision_counter := 0
 var interrupt := {}             # 1.6b 插入态：{side, kind, turn, phase}
+var pending_barrage := {}       # 1.6b/1.6e 已宣布未结算的炮击：{side, target, picks, units, air, airBreakdown}
 var receipts := {}              # commandId -> {seq, digest, kind}
 var last_air := {}              # 最近一次空降命令的公开结果，供双方盘面提示
 var store = null                # NetMatchStore 或 null（纯内存测试）
@@ -66,6 +67,7 @@ func setup_new(game_state, seat_map: Dictionary, store_ref = null,
 	decision = {}
 	decision_counter = 0
 	interrupt = {}
+	pending_barrage = {}
 	receipts = {}
 	last_air = {}
 	store = store_ref
@@ -204,6 +206,20 @@ func _handle_command(msg: Dictionary, seat: String) -> Dictionary:
 	if not interrupt_cmd and not interrupt.is_empty():
 		if kind != "air_strike" or side != _interrupt_side():
 			return _fail(Proto.ERR_ILLEGAL, "对手正在插入空袭，先等它结束")
+	# 1.6b/1.6e：已宣布但尚未结算的炮击进入反应窗。原行动方只能结算；
+	# 德军只能先点空军栏进入插入态再空袭；其余命令一律锁住。
+	if not pending_barrage.is_empty():
+		var pending_side := str(pending_barrage.get("side", ""))
+		if kind == "barrage_resolve":
+			if side != pending_side:
+				return _fail(Proto.ERR_WRONG_SEAT)
+		elif kind in ["air_interrupt_begin", "air_interrupt_end"]:
+			pass
+		elif kind == "air_strike":
+			if interrupt.is_empty() and side != pending_side:
+				return _fail(Proto.ERR_ILLEGAL, "插入空袭前先点空军栏")
+		else:
+			return _fail(Proto.ERR_ILLEGAL, "先结算已宣布的炮击")
 	if not interrupt_cmd and kind not in ["setup_place", "setup_confirm"] \
 			and side != str(state.active_side):
 		# 1.6b：作品允许的打断方在自己的空袭阶段也能出手，不能只看 active_side。
@@ -304,6 +320,10 @@ func _apply_command(kind: String, side: String, payload: Dictionary) -> Dictiona
 			return _do_combat(side, payload)
 		"barrage":
 			return _do_barrage(side, payload)
+		"barrage_begin":
+			return _do_barrage_begin(side, payload)
+		"barrage_resolve":
+			return _do_barrage_resolve(side)
 		"air_strike":
 			return _do_air_strike(side, payload)
 		"air_split":
@@ -437,6 +457,121 @@ func _do_barrage(side: String, payload: Dictionary) -> Dictionary:
 			resolved += 1
 			_queue_shot_choices(air, target)
 	return {"ok": resolved > 0, "error": Proto.ERR_ILLEGAL if resolved == 0 else ""}
+
+
+## 1.6b/1.6e：炮击先宣布、后结算，给德军的插入空袭留出掷骰前的反应窗。
+## 这里只登记炮兵与同批空袭，不掷骰；结算由行动方再发 barrage_resolve。
+func _do_barrage_begin(side: String, payload: Dictionary) -> Dictionary:
+	if not pending_barrage.is_empty():
+		return {"ok": false, "error": Proto.ERR_ILLEGAL, "detail": "先结算已宣布的炮击"}
+	var phase := int(state.phase)
+	if phase != GameState.Phase.BARRAGE and phase != GameState.Phase.PRE_BARRAGE:
+		return {"ok": false, "error": Proto.ERR_ILLEGAL, "detail": "当前不是炮击阶段"}
+	var target := str(payload.get("target", ""))
+	var parsed: Dictionary = _barrage_parse_units(payload.get("units", []))
+	var onmap: Array = parsed["onmap"]
+	var offmap: Array = parsed["offmap"]
+	var has_air := int(parsed["air"]) > 0
+	if onmap.is_empty() and offmap.is_empty() and not has_air:
+		return {"ok": false, "error": Proto.ERR_ILLEGAL, "detail": "没有可宣布的炮兵或空袭"}
+	if has_air and state.air_committed_left(target) <= 0 \
+			and not state.air_targets(side).has(target):
+		return {"ok": false, "error": Proto.ERR_ILLEGAL, "detail": "空袭无法加入此炮击"}
+	var declared: Dictionary = state.declare_barrage(target, onmap,
+		side if has_air else "")
+	if declared.is_empty() or not bool(declared.get("ok", false)):
+		return {"ok": false, "error": Proto.ERR_ILLEGAL,
+			"detail": str(declared.get("reason", ""))}
+	if has_air:
+		var air_decl: Dictionary = state.declare_air_strike(side, target,
+			int(parsed["air"]), bool(parsed["airBreakdown"]))
+		if air_decl.is_empty() or not bool(air_decl.get("ok", false)):
+			return {"ok": false, "error": Proto.ERR_ILLEGAL,
+				"detail": str(air_decl.get("reason", ""))}
+	var display_units: Array = []
+	for raw in declared.get("uids", onmap):
+		var uid := str(raw)
+		if not display_units.has(uid):
+			display_units.append(uid)
+	for raw in offmap:
+		var oid := str(raw)
+		if not display_units.has(oid):
+			display_units.append(oid)
+	pending_barrage = {
+		"side": side,
+		"target": target,
+		"picks": (parsed["picks"] as Array).duplicate(),
+		"units": display_units,
+		"air": int(parsed["air"]),
+		"airBreakdown": bool(parsed["airBreakdown"]),
+		"turn": int(state.turn),
+		"phase": str(state.phase_key()),
+	}
+	var ev := "%s 已宣布炮击 %s（炮兵 %d%s，尚未结算）" % [
+		state.side_name(side), target, display_units.size(),
+		("、空袭 %d 枚" % int(parsed["air"])) if has_air else ""]
+	state.log_event(ev)
+	return {"ok": true, "events": [ev], "pending": pending_barrage.duplicate(true)}
+
+
+func _do_barrage_resolve(side: String) -> Dictionary:
+	if pending_barrage.is_empty():
+		return {"ok": false, "error": Proto.ERR_ILLEGAL, "detail": "没有已宣布的炮击"}
+	if side != str(pending_barrage.get("side", "")):
+		return {"ok": false, "error": Proto.ERR_WRONG_SEAT}
+	if not interrupt.is_empty():
+		return {"ok": false, "error": Proto.ERR_ILLEGAL, "detail": "对手正在插入空袭"}
+	if int(state.turn) != int(pending_barrage.get("turn", -1)) \
+			or state.phase_key() != str(pending_barrage.get("phase", "")):
+		pending_barrage = {}
+		return {"ok": false, "error": Proto.ERR_ILLEGAL, "detail": "炮击宣布已过期"}
+	var target := str(pending_barrage.get("target", ""))
+	var picks: Array = (pending_barrage.get("picks", []) as Array).duplicate()
+	var resolved := 0
+	for raw in picks:
+		var id := str(raw)
+		var r: Dictionary
+		if id == "air_strike" or id.begins_with("air_strike#"):
+			r = state.resolve_air_strike(side, target)
+		elif state.offmap != null and state.offmap.has_method("find") \
+				and not state.offmap.find(id).is_empty():
+			r = state.offmap_fire(id, target)
+		else:
+			r = state.resolve_barrage(id, target)
+		if r.is_empty() or not bool(r.get("ok", false)):
+			continue
+		resolved += 1
+		_queue_shot_choices(r, target)
+	pending_barrage = {}
+	var ev := "%s 炮击 %s 结算：%d 发" % [state.side_name(side), target, resolved]
+	state.log_event(ev)
+	return {"ok": true, "events": [ev], "resolved": resolved}
+
+
+func _barrage_parse_units(units: Array) -> Dictionary:
+	var picks: Array = []
+	var onmap: Array = []
+	var offmap: Array = []
+	var air_regular := 0
+	var air_breakdown := 0
+	for raw in units:
+		var id := str(raw)
+		picks.append(id)
+		if id == "air_strike" or id.begins_with("air_strike#"):
+			if id.contains("#b"):
+				air_breakdown += 1
+			else:
+				air_regular += 1
+		elif state.offmap != null and state.offmap.has_method("find") \
+				and not state.offmap.find(id).is_empty():
+			offmap.append(id)
+		else:
+			onmap.append(id)
+	return {
+		"picks": picks, "onmap": onmap, "offmap": offmap,
+		"air": air_regular + air_breakdown,
+		"airBreakdown": air_breakdown > 0,
+	}
 
 
 ## 空袭独立入口：1.9 先点名整批，再逐枚结算。客户端把枚数和拆分子标记一并
@@ -750,6 +885,7 @@ func view_for(seat: String) -> Dictionary:
 		"combat": _public_combat(),
 		"decision": _public_decision(seat),
 		"interrupt": interrupt.duplicate(true),
+		"pendingBarrage": _public_pending_barrage(),
 		# 客机仍用本地 GameState 做面板预判；弹药、炮击计数、增援批次和
 		# 空袭余量都是裁判会推进的公开动态层，不能只靠客户端初始局面。
 		"ammo": state.ammo.duplicate(true),
@@ -783,6 +919,19 @@ func _view_work() -> Dictionary:
 	}
 
 
+func _public_pending_barrage() -> Dictionary:
+	if pending_barrage.is_empty():
+		return {}
+	return {
+		"side": str(pending_barrage.get("side", "")),
+		"target": str(pending_barrage.get("target", "")),
+		"units": (pending_barrage.get("units", []) as Array).duplicate(),
+		"picks": (pending_barrage.get("picks", []) as Array).duplicate(),
+		"air": int(pending_barrage.get("air", 0)),
+		"airBreakdown": bool(pending_barrage.get("airBreakdown", false)),
+	}
+
+
 func _broadcast(base: Dictionary) -> Dictionary:
 	var out := {}
 	for s in seats:
@@ -811,6 +960,7 @@ func snapshot() -> Dictionary:
 		"stepQueue": step_queue.duplicate(true),
 		"decision": decision.duplicate(true),
 		"interrupt": interrupt.duplicate(true),
+		"pendingBarrage": pending_barrage.duplicate(true),
 		"receipts": receipts.duplicate(true),
 		"state": _capture_state(),
 	}
@@ -873,6 +1023,7 @@ func _restore(snap: Dictionary) -> void:
 	decision = (snap.get("decision", {}) as Dictionary).duplicate(true)
 	decision_counter = int(snap.get("decisionCounter", decision_counter))
 	interrupt = (snap.get("interrupt", {}) as Dictionary).duplicate(true)
+	pending_barrage = (snap.get("pendingBarrage", {}) as Dictionary).duplicate(true)
 	receipts = (snap.get("receipts", {}) as Dictionary).duplicate(true)
 	var s: Dictionary = snap.get("state", {})
 	if s.is_empty():

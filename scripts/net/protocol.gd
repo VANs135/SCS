@@ -33,7 +33,7 @@ const TYPES := ["hello", "welcome", "command", "committed", "rejected", "resync"
 
 ## 客户端可提交的动作；`answer` 单独走答复通道。
 const COMMAND_KINDS := ["setup_place", "setup_confirm", "move", "finish_move",
-	"combat", "barrage", "air_strike", "air_split", "air_interrupt_begin",
+	"combat", "barrage", "barrage_begin", "barrage_resolve", "air_strike", "air_split", "air_interrupt_begin",
 	"air_interrupt_end", "end_phase", "air_drop", "air_adjust",
 	"air_dz_choose", "air_dz_place", "air_dz_historical", "air_dz_confirm",
 	"air_plan", "air_plan_cancel", "air_plan_historical", "air_plan_resolve", "air_choice",
@@ -71,6 +71,8 @@ const _PAYLOAD_KEYS := {
 	"finish_move": ["unitIds"],
 	"combat": ["target", "attackers"],
 	"barrage": ["target", "units"],
+	"barrage_begin": ["target", "units"],
+	"barrage_resolve": [],
 	"air_strike": ["target", "count", "breakdown"],
 	"air_split": ["count"],
 	"air_interrupt_begin": [],
@@ -215,7 +217,7 @@ static func validate_payload(kind: String, payload) -> Dictionary:
 				return {"ok": false, "error": ERR_BAD_PAYLOAD}
 			if not _is_id_list(payload.get("units", [])):
 				return {"ok": false, "error": ERR_BAD_PAYLOAD}
-		"setup_confirm", "end_phase", "air_interrupt_begin", "air_interrupt_end":
+		"setup_confirm", "end_phase", "air_interrupt_begin", "air_interrupt_end", "barrage_resolve":
 			pass
 		"move":
 			if not _is_hex(str(payload.get("target", ""))):
@@ -230,7 +232,7 @@ static func validate_payload(kind: String, payload) -> Dictionary:
 				return {"ok": false, "error": ERR_BAD_PAYLOAD}
 			if not _is_id_list(payload.get("attackers", []), 1):
 				return {"ok": false, "error": ERR_BAD_PAYLOAD}
-		"barrage":
+		"barrage", "barrage_begin":
 			if not _is_hex(str(payload.get("target", ""))):
 				return {"ok": false, "error": ERR_BAD_PAYLOAD}
 			if not _is_id_list(payload.get("units", []), 1):

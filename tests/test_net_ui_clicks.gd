@@ -391,7 +391,7 @@ func _run() -> void:
 		if fire_btn != null:
 			await _click(fire_btn)
 		var s2 := _last_submit(fake)
-		check("炮击发出命令", s2.get("kind", ""), "barrage")
+		check("炮击发出命令", s2.get("kind", ""), "barrage_begin")
 		check("炮击携带目标", s2.get("payload", {}).get("target", ""), target)
 		# 非行动方点同一目标：面板不打开、候选不外泄，也不发命令。
 		app.local_side = "soviet"

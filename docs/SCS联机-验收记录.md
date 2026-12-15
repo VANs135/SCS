@@ -442,3 +442,12 @@ INS 5.4 的跨进程探针证明的是历史落点 `air_drop`；FJ 走的是完�
 - **测试基础设施**：`net_client_proc.gd` 改为先等 `guest.status=ready`（拿到本席阵营）再实例化 app，与真实大厅“等待室就绪后才进盘面”的顺序一致；否则 `app.local_side` 会因提前实例化为空，联机结束阶段按钮被误禁用。
 - **结果**：`test_net_fj_ui_rules_cross_process.gd` 84 断言 0 失败；回归 `test_net_fj_5_3_full_cross_process.gd` 36/0、`test_net_fj_5_2_full_cross_process.gd` 34/0、`test_net_ins_dz_cross_process.gd` 29/0 全部通过。
 - **边界**：条件空运与专规菜单使用父进程预写的 `MatchSession` 检查点，让真实裁判恢复合成前置局面后再由真实 UI 点击；5.3 特殊伞降/水上飞机走完整新局推进。本次未改动生产规则代码，只补跨进程测试探针、测试用例与文档。
+
+## 2026-12-16 罗斯托夫 1.6b 炮击宣布/结算反应窗
+
+按 1.6b 原文“德军可在苏军/德军 Barrage、Movement、Exploitation 阶段任意时点插入空袭，包括苏军炮兵已宣布 Barrage 但尚未执行时”，把联机罗斯托夫的炮击拆为宣布/结算两段：
+
+- **服务端/协议**：`protocol.gd` 新增 `barrage_begin`（载荷 `target/units`）与 `barrage_resolve`（空载荷）白名单及校验；`match_session.gd` 新增 `pending_barrage` 与 `_do_barrage_begin`/`_do_barrage_resolve`。`barrage_begin` 走 `declare_barrage` + 同批空袭 `declare_air_strike`，只登记名单不掷骰；`barrage_resolve` 才逐门 `resolve_barrage`/`resolve_air_strike`（含离图炮兵 `offmap_fire`）并清空待结算。待结算期间原行动方只能结算，`end_phase`、重复宣布、移动等全部被拒；德军可不经空军栏直接 `air_strike` 被拒，必须先 `air_interrupt_begin` 进入插入态；插入期间苏军 `barrage_resolve` 也被锁。`snapshot()`/`_restore()` 与 `view_for()` 增加 `pendingBarrage`（两席公开摘要，不含投骰结果/待选），旧版存档缺键时默认为空。
+- **客户端/UI 隔离**：`app.gd` 的罗斯托夫联机炮击窗改为“确认炮击”发 `barrage_begin`；待结算时行动方面板呈锁定态（名单不可增减、按钮变“结算炮击 →”、结束阶段禁用），对手席位不弹苏军炮击面板，只显示待结算横幅并把空军栏提示改为“可插入空袭 N 次（对方已宣布炮击 X，尚未结算）”。德军插入期间苏军面板变“等待对手空袭结束”且按钮禁用；插入结束后恢复可结算。修复 `_air_goes_with_barrage`/`_air_side`：只有行动方自己的空袭并入炮击窗，德军这类插入方在苏军炮击阶段不会因苏军仍有空袭余额而失去空军栏入口。修复客机点空军栏时 `_start_air_mode` 误把异步返回的裁判视图当同步结果、导致直接退出空袭态的问题（新增 `_net_interrupt_requested` 跟踪待确认插入请求，退出时补发 `air_interrupt_end`）。`action_panel.gd` 新增 `barrage_pending`/`barrage_pending_locked` 待结算展示。
+- **兼容**：旧原子 `barrage` 命令与各非罗斯托夫作品（AFB/INS/FJ）的联机炮击流程保持不变。
+- **测试**：新增 `tests/test_net_rostov_barrage_window.gd` 40 断言 0 失败（协议校验、只宣布不掷骰、两席视图、待结算锁、直接空袭被拒、德军可把苏军炮兵格列为空袭目标、插入态空袭与退出、快照恢复、结算清空、旧 `barrage` 兼容）；新增 `tests/test_net_rostov_barrage_window_ui.gd` 45 断言 0 失败（真实直连房主/客机两个 Main 盘面：真实点炮兵行与“确认炮击”→ 待结算态与结束按钮禁用 → 德军看横幅且空军栏可点 → 点空军栏进入插入态 → 苏军面板锁“等待对手空袭结束” → 德军结束插入 → 苏军点“结算炮击”清空并双端同步）。回归：`test_net_air_interrupt`、`test_net_ui_air_interrupt`、`test_net_ui_clicks`、`test_net_accept_rostov`（56/0）、`test_net_board`、`test_net_air_strike`、`test_net_ins_airdrop_ui`、`test_net_fj_airdrop_ui`、`test_ui_barrage_air` 全部 0 失败。

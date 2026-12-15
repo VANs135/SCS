@@ -35,6 +35,10 @@ var entry_mode := false
 var barrage_target := ""
 var barrage_candidates: Array = []
 var barrage_picked: Array = []
+## 1.6b/1.6e：目标已宣布、尚未掷骰的联机两段炮击窗。
+var barrage_pending := false
+var barrage_pending_locked := false
+var barrage_pending_aux: Dictionary = {}
 ## 这一格能并进炮击的空军项（一枚空袭标记一项），和炮兵同列表多选。
 var barrage_air_picks: Array = []
 var air_tex: Texture2D = null
@@ -480,7 +484,8 @@ func _stack_split_rows() -> void:
 func _rebuild_barrage() -> void:
 	# 1.11：空袭是黄圈炮击，和炮兵同阶段、同结算顺序，所以并进这一张列表，
 	# 玩家一次把这一格的火力全选完，不再单开一个“加入空袭”的开关。
-	_header("可用炮兵\\空军", "BARRAGE TARGET · %s" % barrage_target)
+	_header("已宣布炮击" if barrage_pending else "可用炮兵\\空军",
+		"BARRAGE TARGET · %s" % barrage_target)
 	var target_card := PanelContainer.new()
 	target_card.add_theme_stylebox_override("panel", _style(C_PANEL, C_LINE, 4))
 	body.add_child(target_card)
@@ -490,7 +495,12 @@ func _rebuild_barrage() -> void:
 	tc.add_child(_label("D %.0f" % state.defense_strength(barrage_target), 9, C_TEXT, "bold"))
 	tc.add_child(_label("%d 单位 · %s" % [state.hex_units(barrage_target).size(),
 		"/".join(state.terrain_names(barrage_target))], 8, C_MUTED))
-	if barrage_candidates.is_empty() and barrage_air_picks.is_empty():
+	if barrage_pending:
+		var note_text := "等待对手插入空袭（1.6b）" if barrage_pending_locked \
+			else "尚未掷骰；德军可用空军栏插入空袭（1.6b）"
+		body.add_child(_label(note_text, 8, C_AMBER))
+	if barrage_candidates.is_empty() and barrage_air_picks.is_empty() \
+			and int((barrage_pending_aux as Dictionary).get("air", 0)) <= 0:
 		body.add_child(_label("没有可用的炮兵或空军", 9, C_RED))
 	else:
 		for uid in barrage_candidates:
@@ -498,7 +508,10 @@ func _rebuild_barrage() -> void:
 			_unit_row(uid, barrage_picked.has(uid), false, false)
 		for air_id in barrage_air_picks:
 			_air_row(str(air_id), barrage_picked.has(str(air_id)))
-	_fire_button(not barrage_picked.is_empty())
+		if barrage_pending and int((barrage_pending_aux as Dictionary).get("air", 0)) > 0:
+			body.add_child(_label("并入空袭 ×%d" % int((barrage_pending_aux as Dictionary).get("air", 0)),
+				8, C_MUTED))
+	_fire_button(not barrage_picked.is_empty() or barrage_pending)
 	reset_size()
 
 
@@ -560,8 +573,14 @@ func _fire_button(enabled: bool) -> void:
 		if str(pick).begins_with("air_strike"):
 			has_air = true
 	var verb := "确认炮击/空袭" if has_air else "确认炮击"
-	b.text = ("%s ×%d  →" % [verb, n]) if enabled else "先选炮兵或空军"
-	b.disabled = not enabled
+	if barrage_pending:
+		b.text = "等待对手空袭结束" if barrage_pending_locked else "结算炮击 →"
+		b.disabled = barrage_pending_locked
+	elif enabled:
+		b.text = "%s ×%d  →" % [verb, n]
+	else:
+		b.text = "先选炮兵或空军"
+		b.disabled = true
 	b.focus_mode = Control.FOCUS_NONE
 	b.custom_minimum_size = Vector2(0, 22)
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -604,17 +623,25 @@ func set_context(hx: String, units: Array, primary: String, expanded: bool, grou
 	barrage_candidates.clear()
 	barrage_picked.clear()
 	barrage_air_picks.clear()
+	barrage_pending = false
+	barrage_pending_locked = false
+	barrage_pending_aux = {}
 	_rebuild()
 
 
 func set_barrage_target(target_hx: String, candidates: Array, chosen: Array,
-		air_picks: Array = [], air_texture: Texture2D = null, rating: int = 0) -> void:
+		air_picks: Array = [], air_texture: Texture2D = null, rating: int = 0,
+		pending: bool = false, pending_locked: bool = false,
+		pending_aux: Dictionary = {}) -> void:
 	barrage_target = target_hx
 	barrage_candidates = candidates.duplicate()
 	barrage_picked = chosen.duplicate()
 	barrage_air_picks = air_picks.duplicate()
 	air_tex = air_texture
 	air_rating = rating
+	barrage_pending = pending
+	barrage_pending_locked = pending_locked
+	barrage_pending_aux = pending_aux.duplicate(true)
 	selected_hex = target_hx
 	selected_units.clear()
 	selected_unit = ""

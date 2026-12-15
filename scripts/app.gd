@@ -57,6 +57,8 @@ var _net_decision_id := ""
 var _net_decision_kind := ""
 var _net_decision_data: Dictionary = {}
 var _net_interrupt: Dictionary = {}   # 1.6b 插入态（裁判下发）：{side, kind, ...}
+var _net_interrupt_requested := ""    # 已发出 air_interrupt_begin、裁判视图尚未回来的插入方
+var _net_pending_barrage: Dictionary = {}   # 1.6b/1.6e 已宣布未结算的炮击（裁判下发）
 var _net_choice_units: Array = []
 var _net_choice_steps := 0
 var _net_path_picks: Dictionary = {}
@@ -4858,6 +4860,15 @@ func _on_hex_clicked(hx: String) -> void:
 	if _net_interrupt_blocks():
 		_toast("德军正在插入空袭（1.6b），等它结束")
 		return
+	# 1.6b 炮击反应窗：已宣布未结算时，苏军只能点“结算炮击”，德军只能点空军栏插入。
+	if _is_net() and not _net_pending_barrage.is_empty() and not _air_mode:
+		if _net_pending_barrage_mine():
+			_toast("先结算已宣布的炮击")
+			return
+		if _net_interrupt.is_empty():
+			_toast("对方已宣布炮击 %s，等待结算；可点空军栏插入空袭（1.6b）"
+				% str(_net_pending_barrage.get("target", "")))
+			return
 	# AI 半回合里盘面只归它动；玩家能插手的只有 1.6b 的空袭（走 _air_mode）。
 	if _ai_running and not _air_mode and not choice_card.visible \
 			and _pending_choice.is_empty() and not air_aa_window.visible:
@@ -4975,6 +4986,14 @@ func _on_hex_double_clicked(hx: String) -> void:
 	if _net_interrupt_blocks():
 		_toast("德军正在插入空袭（1.6b），等它结束")
 		return
+	if _is_net() and not _net_pending_barrage.is_empty() and not _air_mode:
+		if _net_pending_barrage_mine():
+			_toast("先结算已宣布的炮击")
+			return
+		if _net_interrupt.is_empty():
+			_toast("对方已宣布炮击 %s，等待结算；可点空军栏插入空袭（1.6b）"
+				% str(_net_pending_barrage.get("target", "")))
+			return
 	if _ai_running and not _air_mode:
 		return
 	if state.dz_active or (state.phase == GameState.Phase.AIR_DROP \
@@ -5115,7 +5134,10 @@ func _air_side() -> String:
 		var locked := str(_net_interrupt.get("side", ""))
 		return locked if _is_human_side(locked) else ""
 	var active := str(state.active_side)
-	if _is_human_side(active) and state.air_remaining(active) > 0 \
+	# 作品把行动方炮击阶段的空军并进炮击窗时（INS 1.11 / ROS 1.6e），
+	# 顶栏留给德军这类插入方，不能因为行动方还有空袭余量就占掉插入入口。
+	var active_merged := _air_goes_with_barrage(active)
+	if not active_merged and _is_human_side(active) and state.air_remaining(active) > 0 \
 			and _air_phase_allows(active):
 		return active
 	var other := str(state.other_side(active))
@@ -5144,6 +5166,10 @@ func _air_goes_with_barrage(side: String) -> bool:
 	if state == null or state.profile == null:
 		return false
 	if not state.profile.barrage_declaration_required():
+		return false
+	# 只有行动方自己的空袭会并进本阶段炮击窗；非行动方（德军 1.6b 插入）
+	# 走顶栏空军栏，绝不能被当成“已并入炮击”而失去入口。
+	if side != str(state.active_side):
 		return false
 	var key := state.phase_key()
 	return state.profile.barrage_phases(side).has(key) \
@@ -5175,9 +5201,11 @@ func _exit_air_mode() -> void:
 	board.clear_selection_highlights()
 	board.queue_redraw()
 	# 1.6b：退出空袭模式就把行动权还给苏军；空袭额度用完时裁判已自动放开。
-	if was_interrupt and not _net_interrupt.is_empty() \
-			and str(_net_interrupt.get("side", "")) == interrupted_side:
+	var still_open := not _net_interrupt.is_empty() \
+		and str(_net_interrupt.get("side", "")) == interrupted_side
+	if was_interrupt and (still_open or _net_interrupt_requested == interrupted_side):
 		_net_submit("air_interrupt_end", {})
+		_net_interrupt_requested = ""
 	_refresh()
 
 
@@ -5193,9 +5221,9 @@ func _start_air_mode(for_side := "") -> void:
 	if interrupting and _is_net():
 		if not _net_submit("air_interrupt_begin", {}):
 			return
-		if _net_interrupt.is_empty() or str(_net_interrupt.get("side", "")) != use_side:
-			_note("无法插入", "裁判没有进入插入空袭状态")
-			return
+		# 客机提交后裁判确认视图是异步回来的，不能立刻要求 _net_interrupt 已更新；
+		# 先记住这笔插入请求，等本机空袭模式退出时补发/核对 air_interrupt_end。
+		_net_interrupt_requested = use_side
 	var targets: Array = state.air_targets(use_side)
 	# 1.9: already-named strikes on a hex stay clickable until the batch runs out.
 	for hx in state.air_pending_hexes():
@@ -5398,6 +5426,11 @@ func _select_hex(hx: String, expand: bool, only_ids: Array = []) -> void:
 func _select_barrage_target(hx: String) -> void:
 	if state == null:
 		return
+	# 1.6b：已宣布但尚未结算时，不能再改选别的目标格。
+	if _is_net() and not _net_pending_barrage.is_empty():
+		if _net_pending_barrage_mine():
+			_toast("先结算已宣布的炮击")
+		return
 	# 非行动方点敌格不能开炮击面板：炮击候选属于 active_side，本机只显示
 	# 自己可操作的那一侧；裁判也会拒绝，但界面不该先给出可点的假象。
 	if not _side_can_see(str(state.active_side)):
@@ -5505,6 +5538,10 @@ func _on_panel_unit(uid: String) -> void:
 			_refresh()
 		return
 	if barrage_target != "":
+		# 已宣布未结算期间名单由裁判锁定，不能增减炮兵/空袭。
+		if _is_net() and _net_pending_barrage_mine():
+			_toast("炮击已宣布，等结算")
+			return
 		# 1.6e：炮兵可多选，点一下加进来、再点一下退出去；全部选好再按确认键
 		# 一次性依次结算。1.11 的空袭也在这张列表里，一枚标记一项可多选。
 		var is_air := _is_air_pick(uid)
@@ -5636,6 +5673,12 @@ func _on_action(action: String) -> void:
 					_net_submit("air_interrupt_end", {})
 			else:
 				_toast("德军正在插入空袭（1.6b），等它结束")
+			return
+		if _is_net() and not _net_pending_barrage.is_empty():
+			if _net_pending_barrage_mine():
+				_toast("先结算已宣布的炮击")
+			else:
+				_toast("对方已宣布炮击 %s，等待结算" % str(_net_pending_barrage.get("target", "")))
 			return
 		if state.setup_active:
 			_confirm_setup_side()
@@ -6948,6 +6991,9 @@ func _run_overrun(uid: String, hx: String) -> void:
 ## 到此为止，不再留着一门一门补射的口子。1.11 的空袭是黄圈炮击，同样在这一批
 ## 里先点名、再和炮兵一起按选中顺序结算。
 func _resolve_barrage() -> void:
+	if _is_net() and _net_pending_barrage_mine():
+		_net_submit("barrage_resolve", {})
+		return
 	if barrage_target == "":
 		return
 	if barrage_picked.is_empty():
@@ -6956,7 +7002,10 @@ func _resolve_barrage() -> void:
 	var target := barrage_target
 	var picks := barrage_picked.duplicate()
 	if _is_net():
-		_net_submit("barrage", {"target": target, "units": picks})
+		if _net_barrage_window():
+			_net_submit("barrage_begin", {"target": target, "units": picks})
+		else:
+			_net_submit("barrage", {"target": target, "units": picks})
 		return
 	var air_picks: Array = []
 	var guns: Array = []
@@ -7104,9 +7153,12 @@ func _end_mode() -> void:
 	_air_targets.clear()
 	_air_for = ""
 	_air_resume = {}
-	if was_interrupt and not _net_interrupt.is_empty() \
-			and str(_net_interrupt.get("side", "")) == interrupted_side:
-		_net_submit("air_interrupt_end", {})
+	if was_interrupt:
+		if (not _net_interrupt.is_empty() \
+				and str(_net_interrupt.get("side", "")) == interrupted_side) \
+				or _net_interrupt_requested == interrupted_side:
+			_net_submit("air_interrupt_end", {})
+			_net_interrupt_requested = ""
 	_movement_targets.clear()
 	_reachable_all.clear()
 	_combat_targets.clear()
@@ -7221,6 +7273,21 @@ func _refresh() -> void:
 	# ZOC cache is dropped here; bumping the state revision on every repaint would
 	# defeat the VP / AI caches and cost a full map trace per click.
 	state.drop_zoc_cache()
+	# 1.6b/1.6e：已宣布未结算的炮击由裁判锁定名单。行动方席位把面板同步成
+	# 待结算状态；对手席位不显示炮击面板，只看待结算横幅与空军栏入口。
+	if _is_net() and not _net_pending_barrage.is_empty() and _net_pending_barrage_mine():
+		var pb_target := str(_net_pending_barrage.get("target", ""))
+		if pb_target != "":
+			barrage_target = pb_target
+			barrage_candidates = _pending_barrage_units()
+			barrage_picked = barrage_candidates.duplicate()
+			barrage_air_picks.clear()
+			selected_hex = pb_target
+			selected_units.clear()
+			stack_all.clear()
+			selected_unit = ""
+			stack_expanded = false
+			mode = "barrage_target"
 	if state.setup_active:
 		# Set Up Notes: the board is a placement surface. Keep the setup stack
 		# selection (`selected_hex` / `selected_units`) intact; the setup handlers
@@ -7274,8 +7341,14 @@ func _refresh() -> void:
 		air_chip.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND \
 			if _air_mode or air_clickable else Control.CURSOR_ARROW
 		if air_clickable:
-			air_chip.tooltip_text = ("%s 可插入空袭 %d 次" % [state.side_name(air_holder), air_left]) \
-				if air_holder != str(state.active_side) else ("本回合可用空袭 %d 次" % air_left)
+			if _is_net() and not _net_pending_barrage.is_empty() \
+					and not _net_pending_barrage_mine():
+				air_chip.tooltip_text = "%s 可插入空袭 %d 次（对方已宣布炮击 %s，尚未结算）" % [
+					state.side_name(air_holder), air_left,
+					str(_net_pending_barrage.get("target", ""))]
+			else:
+				air_chip.tooltip_text = ("%s 可插入空袭 %d 次" % [state.side_name(air_holder), air_left]) \
+					if air_holder != str(state.active_side) else ("本回合可用空袭 %d 次" % air_left)
 		else:
 			var hint := _air_phase_hint(air_holder)
 			air_chip.tooltip_text = ("空袭只能在%s阶段使用" % hint) if hint != "" \
@@ -7290,7 +7363,16 @@ func _refresh() -> void:
 	if weather_popup.visible:
 		_fill_weather()
 	if mode_banner != null:
-		mode_banner.visible = _air_mode
+		var pending_banner := _is_net() and not _net_pending_barrage.is_empty() \
+			and _net_interrupt.is_empty() and not _net_pending_barrage_mine()
+		mode_banner.visible = _air_mode or pending_banner
+		if _air_mode:
+			mode_banner_label.text = "空袭 · 点击紫色目标"
+		elif pending_banner:
+			mode_banner_label.text = "%s 已宣布炮击 %s · %s" % [
+				state.side_name(str(_net_pending_barrage.get("side", ""))),
+				str(_net_pending_barrage.get("target", "")),
+				"点空军栏可插入空袭（1.6b）" if _air_chip_clickable else "等待结算"]
 	board.show_vp = show_vp
 	board.objective_sides = vp_result.get("objectiveSides", {})
 	var layers := {"a": {}, "b": {}} if state.setup_active else _zoc_layers()
@@ -7430,9 +7512,13 @@ func _refresh() -> void:
 		panel.position = Vector2(10, 52)
 		# 1.11：空袭跟着炮兵进同一张“可用炮兵\空军”列表；这一格能不能动空军
 		# 由 _barrage_air_options 按阶段与目标格判过，这里只把标记和炮击值交出去。
+		var pending_mine := _is_net() and _net_pending_barrage_mine()
+		var pending_locked := pending_mine and not _net_interrupt.is_empty()
 		panel.set_barrage_target(barrage_target, barrage_candidates, barrage_picked,
 			barrage_air_picks, air_markers.get(str(state.active_side), null),
-			int(state.profile.air_strike_rating(str(state.active_side))))
+			int(state.profile.air_strike_rating(str(state.active_side))),
+			pending_mine, pending_locked,
+			_net_pending_barrage if pending_mine else {})
 	elif selected_hex != "" and not stack_all.is_empty() \
 			and (_peek_hex != "" or not _panel_blocked()):
 		panel.visible = true
@@ -9230,6 +9316,39 @@ func _net_interrupt_blocks() -> bool:
 	return me != "" and str(_net_interrupt.get("side", "")) != me
 
 
+## 1.6b：只有“需要先宣布再结算”且有插入方的作品（罗斯托夫）才走两段炮击；
+## 其他作品保持原来的原子 barrage 命令，不额外添一步确认。
+func _net_barrage_window() -> bool:
+	if not _is_net() or state == null or state.profile == null:
+		return false
+	if not state.profile.has_method("barrage_declaration_required") \
+			or not state.profile.has_method("air_strike_interrupt_side"):
+		return false
+	return bool(state.profile.barrage_declaration_required()) \
+		and str(state.profile.air_strike_interrupt_side()) != ""
+
+
+func _net_pending_barrage_mine() -> bool:
+	if not _is_net() or _net_pending_barrage.is_empty():
+		return false
+	var me := local_side
+	if me == "":
+		me = str(_viewer_side())
+	return me != "" and str(_net_pending_barrage.get("side", "")) == me
+
+
+func _pending_barrage_units() -> Array:
+	var raw = _net_pending_barrage.get("units", [])
+	return (raw as Array).duplicate() if raw is Array else []
+
+
+func _clear_barrage_panel_state() -> void:
+	barrage_target = ""
+	barrage_candidates.clear()
+	barrage_picked.clear()
+	barrage_air_picks.clear()
+
+
 ## 结算卡里那句“怎么算”：损失按 8.0a/b 先均摊再由玩家分配，
 ## 撤退按 9.1a 由拥有者选落点（9.2 可改判损失）。
 ## 先后顺序由窗口的实际交互体现，底注不再另写字。
@@ -9321,6 +9440,9 @@ func _net_reset_view_cache() -> void:
 	_net_last_combat_sig = ""
 	_net_last_air_sig = ""
 	_net_interrupt = {}
+	_net_interrupt_requested = ""
+	_net_pending_barrage = {}
+	_clear_barrage_panel_state()
 	if is_instance_valid(_net_decision_panel):
 		_net_decision_panel.visible = false
 	_net_decision_data = {}
@@ -9360,6 +9482,18 @@ func _net_poll() -> void:
 		if net_guest != null:
 			ViewMirror.apply(state, c.view)
 		_net_interrupt = (c.view.get("interrupt", {}) as Dictionary).duplicate(true)
+		if _net_interrupt_requested != "" and not _net_interrupt.is_empty() \
+				and str(_net_interrupt.get("side", "")) == _net_interrupt_requested:
+			_net_interrupt_requested = ""
+		elif _net_interrupt_requested != "" and _net_interrupt.is_empty():
+			# 插入命令被裁判拒绝或已结束：不要留着一笔发不出去的插入请求。
+			_net_interrupt_requested = ""
+		var old_pending := _net_pending_barrage.duplicate(true)
+		var raw_pending = c.view.get("pendingBarrage", {})
+		_net_pending_barrage = (raw_pending as Dictionary).duplicate(true) \
+			if raw_pending is Dictionary else {}
+		if not old_pending.is_empty() and _net_pending_barrage.is_empty():
+			_clear_barrage_panel_state()
 		_net_consume_air(c.view)
 		_refresh()
 		_net_refresh_status()
@@ -9376,6 +9510,14 @@ func _net_apply_view(view: Dictionary) -> void:
 		return
 	ViewMirror.apply(state, view)
 	_net_interrupt = (view.get("interrupt", {}) as Dictionary).duplicate(true)
+	if _net_interrupt_requested != "" and not _net_interrupt.is_empty() \
+			and str(_net_interrupt.get("side", "")) == _net_interrupt_requested:
+		_net_interrupt_requested = ""
+	elif _net_interrupt_requested != "" and _net_interrupt.is_empty():
+		_net_interrupt_requested = ""
+	var raw_pending = view.get("pendingBarrage", {})
+	_net_pending_barrage = (raw_pending as Dictionary).duplicate(true) \
+		if raw_pending is Dictionary else {}
 
 
 ## 裁判返回的空降结果只在下发到本席时提示一次；同一 seq 的后续刷新不重复弹卡。
@@ -9479,6 +9621,10 @@ func _net_refresh_status() -> void:
 		txt = "对局结束 · " + txt
 	elif not _net_interrupt.is_empty():
 		txt += " · %s 插入空袭（1.6b）" % state.side_name(str(_net_interrupt.get("side", "")))
+	elif not _net_pending_barrage.is_empty():
+		txt += " · %s 已宣布炮击 %s（待结算）" % [
+			state.side_name(str(_net_pending_barrage.get("side", ""))),
+			str(_net_pending_barrage.get("target", ""))]
 	elif state.active_side != side:
 		txt += " · 等待对手"
 	if net_guest != null and net_guest.status != "ready":
@@ -9522,6 +9668,9 @@ func _net_after_refresh() -> void:
 				and str(_net_interrupt.get("side", "")) == local_side:
 			# 1.6b：插入方虽然不是 active_side，仍要能点“结束”放弃剩余空袭。
 			end_button.disabled = false
+		elif _net_pending_barrage_mine():
+			# 1.6b/1.6e：已宣布炮击未结算前不能结束阶段。
+			end_button.disabled = true
 		elif not state.setup_active and state.active_side != local_side:
 			end_button.disabled = true
 		elif state.setup_active and state.setup_side != local_side:
