@@ -34,11 +34,152 @@ func _write(path: String, data: Dictionary) -> void:
 	f.close()
 
 
+func _read_json(path: String) -> Dictionary:
+	if not FileAccess.file_exists(path):
+		return {}
+	var parsed = JSON.parse_string(FileAccess.get_file_as_string(path))
+	return parsed if parsed is Dictionary else {}
+
+
+func _wait_file(path: String, timeout_ms: int = 20000) -> bool:
+	var deadline := Time.get_ticks_msec() + timeout_ms
+	while Time.get_ticks_msec() < deadline:
+		if FileAccess.file_exists(path):
+			return true
+		await create_timer(0.05).timeout
+	return FileAccess.file_exists(path)
+
+
+func _submit_wait(guest, kind: String, payload: Dictionary) -> Dictionary:
+	var before := int(guest.client.seq)
+	var sent: Dictionary = guest.submit(kind, payload)
+	if not bool(sent.get("ok", false)):
+		return sent
+	var deadline := Time.get_ticks_msec() + 8000
+	while Time.get_ticks_msec() < deadline:
+		guest.poll()
+		if int(guest.client.seq) > before:
+			sent["seq"] = int(guest.client.seq)
+			return sent
+		await create_timer(0.05).timeout
+	sent["ok"] = false
+	sent["error"] = str(guest.client.last_error)
+	return sent
+
+
+func _sync_state(guest, app, timeout_ms: int = 5000) -> bool:
+	var deadline := Time.get_ticks_msec() + timeout_ms
+	while Time.get_ticks_msec() < deadline:
+		guest.poll()
+		if app.state != null and guest.client != null:
+			var view: Dictionary = guest.client.view
+			if int(app.state.turn) == int(view.get("turn", -1)) \
+					and int(app.state.phase) == int(view.get("phase", -1)):
+				return true
+		await create_timer(0.05).timeout
+	return false
+
+
+## FJ 的开局不是空降阶段：两席按当前行动方各自结束阶段，推到空降阶段。
+## 只有 active_side 对应的进程会发 end_phase，避免两边同时提交。
+func _advance_to_air_drop(guest, app) -> Dictionary:
+	for _i in range(30):
+		guest.poll()
+		if guest.client == null:
+			return {"ok": false, "error": "client missing"}
+		if app.state == null:
+			await create_timer(0.05).timeout
+			continue
+		if bool(app.state.game_over):
+			return {"ok": false, "error": "game over before air drop"}
+		if int(app.state.phase) == int(GameState.Phase.AIR_DROP):
+			return {"ok": true, "phase": int(app.state.phase)}
+		if str(app.state.active_side) == str(guest.client.side):
+			var sent := await _submit_wait(guest, "end_phase", {})
+			if not bool(sent.get("ok", false)):
+				return {"ok": false, "error": "end_phase: " + str(sent.get("error", ""))}
+			if not await _sync_state(guest, app):
+				return {"ok": false, "error": "state sync after end_phase"}
+		else:
+			await create_timer(0.05).timeout
+	return {"ok": false, "error": "air drop not reached"}
+
+
+func _find_fj_order(st) -> Dictionary:
+	if st == null or st.airdrop_mod == null:
+		return {}
+	var c = st.airdrop_mod
+	var planned: Dictionary = c.controls().get("planned", {})
+	for raw in c.airdrop_roster():
+		var uid := str(raw)
+		if planned.has(uid):
+			continue
+		var choices: Dictionary = c.airdrop_choices(uid)
+		if choices.is_empty():
+			continue
+		for mode in choices:
+			var mode_id := str(mode)
+			for raw_hex in st.hexes:
+				var hx := str(raw_hex)
+				var placed: Dictionary = c.placement(uid, hx,
+					mode_id.trim_suffix("_reduced"), mode_id.ends_with("_reduced"))
+				if bool(placed.get("ok", false)):
+					return {"uid": uid, "hex": hx, "choice": mode_id}
+	return {}
+
+
+## FJ 跨进程：双方先推进到空降阶段；轴心安排一单并结算，盟军只等广播。
+## 轴心写完 done 文件后盟军才收尾，避免一方先退出把对局暂停。
+func _fj_airflow(guest, app, done_path: String) -> Dictionary:
+	var advanced := await _advance_to_air_drop(guest, app)
+	if not bool(advanced.get("ok", false)):
+		var failed := {"ok": false, "stage": "advance", "error": str(advanced.get("error", ""))}
+		_write(done_path, failed)
+		return failed
+	if str(guest.client.side) != "axis":
+		if not await _wait_file(done_path, 20000):
+			return {"ok": false, "stage": "wait_done", "error": "leader done missing"}
+		var leader := _read_json(done_path)
+		var want_seq := int(leader.get("seq", 0))
+		var deadline := Time.get_ticks_msec() + 8000
+		while Time.get_ticks_msec() < deadline:
+			guest.poll()
+			if guest.client == null or int(guest.client.seq) >= want_seq:
+				break
+			await create_timer(0.05).timeout
+		var follower_ok := bool(leader.get("ok", false)) and guest.client != null \
+			and int(guest.client.seq) >= want_seq
+		return {"ok": follower_ok, "role": "follower",
+			"leader": leader, "seq": int(guest.client.seq) if guest.client != null else -1}
+	var order := _find_fj_order(app.state)
+	if order.is_empty():
+		var no_order := {"ok": false, "stage": "find_order", "error": "no valid air order"}
+		_write(done_path, no_order)
+		return no_order
+	var plan := await _submit_wait(guest, "air_plan", order)
+	var result := {"ok": bool(plan.get("ok", false)), "role": "leader",
+		"stage": "plan", "order": order, "plan": plan}
+	if not bool(plan.get("ok", false)):
+		result["error"] = str(plan.get("error", ""))
+		_write(done_path, result)
+		return result
+	var resolved := await _submit_wait(guest, "air_plan_resolve", {})
+	result["stage"] = "resolve"
+	result["resolve"] = resolved
+	result["ok"] = bool(resolved.get("ok", false))
+	result["seq"] = int(guest.client.seq)
+	if not bool(resolved.get("ok", false)):
+		result["error"] = str(resolved.get("error", ""))
+	_write(done_path, result)
+	return result
+
+
 func _run() -> void:
 	var invite_path := _arg("invite-file")
 	var out_path := _arg("out")
 	var final_path := _arg("final")
 	var go_path := _arg("go")
+	var done_path := _arg("done")
 	var seat := _arg("seat")
 	var work := _arg("work")
 	var scenario := _arg("scenario")
@@ -118,6 +259,12 @@ func _run() -> void:
 			var sent: Dictionary = guest.submit("air_drop", {"uid": uid})
 			action_result = {"ok": bool(sent.get("ok", false)), "uid": uid,
 				"error": str(sent.get("detail", ""))}
+	elif action == "fj_airflow":
+		if done_path == "":
+			action_result = {"ok": false, "error": "missing --done"}
+		else:
+			action_result = await _fj_airflow(guest, app, done_path)
+		target_seq = int(guest.client.seq)
 
 	# 双方都等同一个 committed 序号；父测试会同时放行，所以这里等到
 	# 目标序号或超时，能把“命令是否广播到另一进程”写进最终结果。
@@ -132,7 +279,8 @@ func _run() -> void:
 		action_result["error"] = str(guest.client.last_error)
 
 	var final := ready.duplicate(true)
-	final["ok"] = bool(ready["ok"]) and str(guest.status) == "ready"
+	final["ok"] = bool(ready["ok"]) and str(guest.status) == "ready" \
+		and bool(action_result.get("ok", true))
 	final["status"] = str(guest.status)
 	final["seq"] = int(guest.client.seq) if guest.client != null else -1
 	final["targetSeq"] = target_seq
