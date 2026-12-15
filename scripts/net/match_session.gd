@@ -670,7 +670,7 @@ func snapshot() -> Dictionary:
 		"matchId": match_id,
 		"workId": work_id,
 		"scenarioId": scenario_id,
-		"seedValue": seed_value,
+		"seedValue": str(int(seed_value)),
 		"content": content.duplicate(true),
 		"seats": seats.duplicate(),
 		"seq": seq,
@@ -704,7 +704,7 @@ func _capture_state() -> Dictionary:
 		"weather": [str(state.weather_rng.seed), str(state.weather_rng.state)],
 		"ammo": [str(state.ammo_rng.seed), str(state.ammo_rng.state)],
 	}
-	s["seedValue"] = int(state.seed_value)
+	s["seedValue"] = str(int(state.seed_value))
 	s["reinf"] = {
 		"choices": state.reinforcement_choices.duplicate(true),
 		"hold": bool(state.reinforcement_hold_pending),
@@ -756,7 +756,7 @@ func _restore(snap: Dictionary) -> void:
 	state.setup_selected_units = (setup.get("selectedUnits", []) as Array).duplicate()
 	state.setup_placed_units = int(setup.get("placed", 0))
 	state.setup_side_confirmed = (setup.get("sideConfirmed", {}) as Dictionary).duplicate(true)
-	state.seed_value = int(s.get("seedValue", seed_value))
+	state.seed_value = int(str(s.get("seedValue", seed_value)))
 	seed_value = int(state.seed_value)
 	var rngs: Dictionary = s.get("rng", {})
 	_restore_rng(state.rng, rngs.get("rng", []))
@@ -844,7 +844,7 @@ static func resume(store_ref, match_id_text: String) -> Dictionary:
 			"code": Proto.ERR_UNSUPPORTED}
 	var game := GameState.new()
 	if not game.load_work(str(snap.get("workId", "")), str(snap.get("scenarioId", "")),
-			int(snap.get("seedValue", 0))):
+			int(str(snap.get("seedValue", 0)))):
 		return {"ok": false, "error": "作品包缺失或版本不符"}
 	var saved_content = snap.get("content", {})
 	if saved_content is Dictionary and not (saved_content as Dictionary).is_empty():
