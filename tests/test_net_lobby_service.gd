@@ -51,21 +51,49 @@ func _init() -> void:
 	var rev := int((svc.get_by_code(str(host_room.code)) as Dictionary).rev)
 	check("入席后 rev 前进", rev, 2)
 
-	# 等待室换边：只有房主能改；旧 rev 被拒；换边推进 rev 并清空准备。
+	# 等待室换边：只有房主能提议；对手已入席时先登记提议，客席同意后才真正换边。
 	check("客席先准备", bool(svc.set_ready(guest_token, true, rev).get("ok", false)), true)
 	var guest_edit: Dictionary = svc.update_room(guest_token, {"hostSide": "soviet"}, rev)
 	check("客席不能改配置", str(guest_edit.get("code", "")), "NOT_HOST")
 	var stale_edit: Dictionary = svc.update_room(host_token, {"hostSide": "soviet"}, rev - 1)
 	check("旧 rev 不能换边", str(stale_edit.get("code", "")), "REV_MISMATCH")
-	var swapped: Dictionary = svc.update_room(host_token, {"hostSide": "soviet"}, rev)
-	check("房主换边被接受", bool(swapped.get("ok", false)), true)
-	check("换边后房主执苏", str((swapped.room as Dictionary).get("hostSide", "")), "soviet")
-	check("换边后客席执德", str((swapped.room as Dictionary).get("guestSide", "")), "axis")
-	check("换边后 A 席改苏", str((swapped.room.seats["a"] as Dictionary).get("side", "")), "soviet")
-	check("换边后 B 席改德", str((swapped.room.seats["b"] as Dictionary).get("side", "")), "axis")
-	check("换边清空准备", bool((swapped.room.seats["b"] as Dictionary).get("ready", true)), false)
-	check("换边推进 rev", int((swapped.room as Dictionary).get("rev", 0)), 3)
-	rev = int((swapped.room as Dictionary).get("rev", 0))
+	var proposed: Dictionary = svc.update_room(host_token, {"hostSide": "soviet"}, rev)
+	check("房主换边先成提议", bool(proposed.get("ok", false)), true)
+	check("提议阶段房主仍执德", str((proposed.room as Dictionary).get("hostSide", "")), "axis")
+	check("提议写入客席阵营", str((proposed.room.get("swapProposal", {}) as Dictionary).get("guestSide", "")), "axis")
+	check("提议推进 rev", int((proposed.room as Dictionary).get("rev", 0)), 3)
+	rev = int((proposed.room as Dictionary).get("rev", 0))
+	var host_reply: Dictionary = svc.reply_side(host_token, true, rev)
+	check("房主不能替客席同意", str(host_reply.get("code", "")), "NOT_GUEST")
+	var accepted: Dictionary = svc.reply_side(guest_token, true, rev)
+	check("客席同意换边", bool(accepted.get("ok", false)), true)
+	check("换边后房主执苏", str((accepted.room as Dictionary).get("hostSide", "")), "soviet")
+	check("换边后客席执德", str((accepted.room as Dictionary).get("guestSide", "")), "axis")
+	check("换边后 A 席改苏", str((accepted.room.seats["a"] as Dictionary).get("side", "")), "soviet")
+	check("换边后 B 席改德", str((accepted.room.seats["b"] as Dictionary).get("side", "")), "axis")
+	check("换边清空准备", bool((accepted.room.seats["b"] as Dictionary).get("ready", true)), false)
+	check("换边推进 rev", int((accepted.room as Dictionary).get("rev", 0)), 4)
+	rev = int((accepted.room as Dictionary).get("rev", 0))
+
+	# 客席拒绝：只撤销提议，不改变实际阵营。
+	# 用“同值重配”夹带换边不能绕过客席同意。
+	var re_proposed: Dictionary = svc.update_room(host_token,
+		{"hostSide": "axis", "scenarioId": "2.2", "contentDigest": "digest-A"}, rev)
+	check("同值重配换边仍先成提议", bool(re_proposed.get("ok", false)), true)
+	check("同值重配不直接改阵营", str((re_proposed.room as Dictionary).get("hostSide", "")), "soviet")
+	check("同值重配写入提议",
+		str((re_proposed.room.get("swapProposal", {}) as Dictionary).get("hostSide", "")), "axis")
+	check("拒绝前房主仍执苏", str((re_proposed.room as Dictionary).get("hostSide", "")), "soviet")
+	check("再次提议推进 rev", int((re_proposed.room as Dictionary).get("rev", 0)), 5)
+	check("换边提议未决不能开局", str(svc.start_match(host_token).get("code", "")), "SIDE_PENDING")
+	rev = int((re_proposed.room as Dictionary).get("rev", 0))
+	var rejected: Dictionary = svc.reply_side(guest_token, false, rev)
+	check("客席拒绝换边", bool(rejected.get("ok", false)), true)
+	check("拒绝后房主仍执苏", str((rejected.room as Dictionary).get("hostSide", "")), "soviet")
+	check("拒绝后提议清空",
+		(rejected.room.get("swapProposal", {}) as Dictionary).is_empty(), true)
+	check("拒绝推进 rev", int((rejected.room as Dictionary).get("rev", 0)), 6)
+	rev = int((rejected.room as Dictionary).get("rev", 0))
 
 	# 等待室改剧本：房主提交新场景与对应内容摘要；两席改挂新摘要，
 	# 旧 rev、客席越权和缺摘要都被拒，改动会清空准备并推进 rev。
@@ -87,7 +115,7 @@ func _init() -> void:
 	check("客席摘要已更新", str((changed_room.seats["b"] as Dictionary).get("contentDigest", "")), "digest-B")
 	check("改剧本后双席未准备", bool((changed_room.seats["a"] as Dictionary).get("ready", true)) \
 		or bool((changed_room.seats["b"] as Dictionary).get("ready", true)), false)
-	check("改剧本推进 rev", int((changed_room as Dictionary).get("rev", 0)), 4)
+	check("改剧本推进 rev", int((changed_room as Dictionary).get("rev", 0)), 7)
 	rev = int((changed_room as Dictionary).get("rev", 0))
 
 	# 等待室改作品：必须连同新剧本与摘要一起提交，不能只换作品留下旧剧本。
@@ -103,7 +131,7 @@ func _init() -> void:
 	check("换作品后客席摘要更新", str((work_room.seats["b"] as Dictionary).get("contentDigest", "")), "digest-C")
 	check("换作品清空准备", bool((work_room.seats["a"] as Dictionary).get("ready", true)) \
 		or bool((work_room.seats["b"] as Dictionary).get("ready", true)), false)
-	check("换作品推进 rev", int((work_room as Dictionary).get("rev", 0)), 5)
+	check("换作品推进 rev", int((work_room as Dictionary).get("rev", 0)), 8)
 	rev = int((work_room as Dictionary).get("rev", 0))
 
 	var early: Dictionary = svc.start_match(host_token)
@@ -272,6 +300,29 @@ func _init() -> void:
 		bool(svc2.set_ready(str(pj.get("token", "")), true, priv_rev).get("ok", false)), true)
 	check("重启后房主可重发私房邀请",
 		bool(svc2.invite_for_host(str(priv.get("token", ""))).get("ok", false)), true)
+
+	# 取消换边提议：只撤提议，不应把双方已准备状态清掉。
+	var cancel_host: Dictionary = svc.create_room("取消主", "rostov-41", "2.2", "digest-A",
+		"axis", "取消提议", true)
+	var cancel_token := str(cancel_host.get("token", ""))
+	var cancel_code := str((cancel_host.room as Dictionary).get("code", ""))
+	var cancel_join: Dictionary = svc.join_room(cancel_code, "取消客", "", "digest-A")
+	var cancel_guest := str(cancel_join.get("token", ""))
+	var cancel_rev := int((cancel_join.get("room", {}) as Dictionary).get("rev", 0))
+	svc.set_ready(cancel_token, true, cancel_rev)
+	svc.set_ready(cancel_guest, true, cancel_rev)
+	var cancel_prop: Dictionary = svc.update_room(cancel_token, {"hostSide": "soviet"}, cancel_rev)
+	check("取消测试先成提议", bool(cancel_prop.get("ok", false)), true)
+	cancel_rev = int((cancel_prop.room as Dictionary).get("rev", 0))
+	var cancel_done: Dictionary = svc.update_room(cancel_token, {"hostSide": "axis"}, cancel_rev)
+	check("取消提议成功", bool(cancel_done.get("ok", false)), true)
+	check("取消后仍执德", str((cancel_done.room as Dictionary).get("hostSide", "")), "axis")
+	check("取消后提议清空",
+		(cancel_done.room.get("swapProposal", {}) as Dictionary).is_empty(), true)
+	check("取消不清房主准备",
+		bool((cancel_done.room.seats["a"] as Dictionary).get("ready", false)), true)
+	check("取消不清客席准备",
+		bool((cancel_done.room.seats["b"] as Dictionary).get("ready", false)), true)
 
 	print("\n%d passed, %d failed" % [pass_n, fail_n])
 	quit(0 if fail_n == 0 else 1)

@@ -106,6 +106,10 @@ func update_room(token: String, patch: Dictionary, rev: int) -> String:
 	return request("lobby_update", {"token": token, "patch": patch, "rev": rev})
 
 
+func reply_side(token: String, accept: bool, rev: int) -> String:
+	return request("lobby_side_reply", {"token": token, "accept": accept, "rev": rev})
+
+
 func room_info(code: String) -> String:
 	return request("lobby_room", {"code": code})
 

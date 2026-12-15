@@ -93,6 +93,7 @@ var lobby_req := {}
 var lobby_pending_action := ""
 var lobby_pending_req := ""
 var lobby_update_intent := ""
+var lobby_side_reply_accept := false
 var lobby_ready_on := false
 var lobby_ready_wanted := false
 var lobby_room_poll_ms := 0
@@ -1822,8 +1823,39 @@ func _render_net_wait() -> void:
 	_add(head, _label("我的席位 " + str(lobby_match_seat) + " · " +
 		_work_side_name(room_work, str(my_seat.get("side", ""))),
 		9, C_TEXT), Vector2(260, 64), Vector2(360, 16))
+	var proposal: Dictionary = rd.get("swapProposal", {})
+	if not proposal.is_empty():
+		var ph := _work_side_name(room_work, str(proposal.get("hostSide", "")))
+		var pg := _work_side_name(room_work, str(proposal.get("guestSide", "")))
+		if can_config:
+			_add(head, _label("换边提议：房主 %s / 对方 %s，等待对方同意" % [ph, pg],
+				8, C_AMBER), Vector2(260, 86), Vector2(330, 16))
+			var cancel := _panel(head, Vector2(600, 82), Vector2(160, 24),
+				_style(C_INSET, C_LINE, 5))
+			cancel.name = "WaitCancelSide"
+			var cl2 := _label("取消换边提议", 8, C_MUTED)
+			cl2.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			_add(cancel, cl2, Vector2.ZERO, cancel.size)
+			_hit(cancel, func(): _lobby_cancel_side_proposal())
+		elif lobby_match_seat == "b":
+			_add(head, _label("房主提议换边：房主 %s / 你 %s" % [ph, pg],
+				8, C_AMBER), Vector2(260, 84), Vector2(280, 18))
+			var yes := _panel(head, Vector2(548, 82), Vector2(64, 24),
+				_style(C_GREEN, C_GREEN_LINE, 5))
+			yes.name = "WaitSideAccept"
+			var yl := _label("同意", 8.5, Color(0.92, 0.95, 0.89))
+			yl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			_add(yes, yl, Vector2.ZERO, yes.size)
+			_hit(yes, func(): _lobby_reply_side(true))
+			var no := _panel(head, Vector2(618, 82), Vector2(64, 24),
+				_style(C_INSET, C_LINE, 5))
+			no.name = "WaitSideReject"
+			var nl := _label("拒绝", 8.5, C_MUTED)
+			nl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			_add(no, nl, Vector2.ZERO, no.size)
+			_hit(no, func(): _lobby_reply_side(false))
 	_add(head, _label("修订 %d" % int(rd.get("rev", 0)), 8, C_MUTED),
-		Vector2(600, 88), Vector2(160, 14))
+		Vector2(18, 88), Vector2(220, 14))
 
 	var seats := _panel(page_root, Vector2(56, 194), Vector2(500, 120), _style(C_CARD, C_LINE, 7))
 	for i in 2:
@@ -2012,11 +2044,41 @@ func _lobby_change_side(side: String) -> void:
 	if side == str(lobby_room_data.get("hostSide", "")):
 		return
 	var rev := int(lobby_room_data.get("rev", -1))
+	var guest_present: bool = not (lobby_room_data.get("seats", {}) as Dictionary).get("b", {}).is_empty()
 	var req: String = lobby_client.update_room(lobby_token, {"hostSide": side}, rev)
-	lobby_update_intent = "side" if req != "" else ""
+	lobby_update_intent = "side_propose" if guest_present else "side"
 	_lobby_track(req, "update")
 	if req != "":
-		lobby_server_status = "正在更改阵营…"
+		lobby_server_status = "正在发出换边提议…" if guest_present else "正在更改阵营…"
+	call_deferred("_render")
+
+
+func _lobby_cancel_side_proposal() -> void:
+	if lobby_client == null or lobby_token == "" or lobby_match_seat != "a":
+		return
+	if (lobby_room_data.get("swapProposal", {}) as Dictionary).is_empty():
+		return
+	var rev := int(lobby_room_data.get("rev", -1))
+	var host_side := str(lobby_room_data.get("hostSide", ""))
+	var req: String = lobby_client.update_room(lobby_token, {"hostSide": host_side}, rev)
+	lobby_update_intent = "side_cancel" if req != "" else ""
+	_lobby_track(req, "update")
+	if req != "":
+		lobby_server_status = "正在取消换边提议…"
+	call_deferred("_render")
+
+
+func _lobby_reply_side(accept: bool) -> void:
+	if lobby_client == null or lobby_token == "" or lobby_match_seat != "b":
+		return
+	if (lobby_room_data.get("swapProposal", {}) as Dictionary).is_empty():
+		return
+	lobby_side_reply_accept = accept
+	var rev := int(lobby_room_data.get("rev", -1))
+	var req: String = lobby_client.reply_side(lobby_token, accept, rev)
+	_lobby_track(req, "side_reply")
+	if req != "":
+		lobby_server_status = "正在回应换边提议…"
 	call_deferred("_render")
 
 
@@ -2266,7 +2328,7 @@ func _lobby_on_result(msg: Dictionary) -> void:
 				call_deferred("_render")
 		if action == "match":
 			lobby_match_requested = false
-		if action in ["ready", "update"] and str(msg.get("code", "")) == "REV_MISMATCH":
+		if action in ["ready", "update", "side_reply"] and str(msg.get("code", "")) == "REV_MISMATCH":
 			lobby_server_status = "房间配置已变化，正在刷新准备状态"
 			var code := str(lobby_room_data.get("code", ""))
 			if code != "":
@@ -2312,11 +2374,21 @@ func _lobby_on_result(msg: Dictionary) -> void:
 					str(lobby_room_data.get("scenarioId", ""))
 			elif lobby_update_intent == "work":
 				lobby_server_status = "作品与剧本已更新，请双方重新准备"
+			elif lobby_update_intent == "side_propose":
+				lobby_server_status = "换边提议已发出，等待对方同意"
+			elif lobby_update_intent == "side_cancel":
+				lobby_server_status = "换边提议已取消"
 			elif lobby_update_intent == "side":
 				lobby_server_status = "阵营已更新，请双方重新准备"
 			else:
 				lobby_server_status = "阵营已交换，请双方重新准备"
 			lobby_update_intent = ""
+			if page == "net_wait":
+				call_deferred("_render")
+		"side_reply":
+			lobby_room_data = (msg.get("room", {}) as Dictionary).duplicate(true)
+			lobby_server_status = "已同意换边，双方重新准备" if lobby_side_reply_accept \
+				else "已拒绝换边，保持原阵营"
 			if page == "net_wait":
 				call_deferred("_render")
 		"online":
@@ -2437,11 +2509,12 @@ func _lobby_swap_sides() -> void:
 	var now_host := str(lobby_room_data.get("hostSide", ""))
 	var next_side := _other_side(now_host)
 	var rev := int(lobby_room_data.get("rev", -1))
+	var guest_present: bool = not (lobby_room_data.get("seats", {}) as Dictionary).get("b", {}).is_empty()
 	var req: String = lobby_client.update_room(lobby_token, {"hostSide": next_side}, rev)
-	lobby_update_intent = "side" if req != "" else ""
+	lobby_update_intent = "side_propose" if guest_present else "side"
 	_lobby_track(req, "update")
 	if req != "":
-		lobby_server_status = "正在交换阵营…"
+		lobby_server_status = "正在发出换边提议…" if guest_present else "正在交换阵营…"
 	_render()
 
 
