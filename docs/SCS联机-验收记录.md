@@ -297,3 +297,15 @@ FJ 三剧本共用一套空运窗，但 5.2 的条件空运单位和 5.3 的体�
 - 两个席位看到的 `dialog_title` 都是“★ 游戏结束”，`dialog_body` 都等于 `state.vp_summary()`，按钮都只有“回主菜单”，`_dialog_exits=true`。
 - 这是无人工操作、按空降与结束阶段推进的基线局，用于终局界面一致性记录，不作为平衡性结论。
 - 仍未覆盖：INS 5.4 跨进程真实双客户端；FJ/INS 终局界面记录本身已不再待补。
+
+## 2026-12-15 INS 5.4 跨进程真实双客户端
+
+前面的双端测试都在同一个 Godot 进程里驱动两个客户端；这只能证明视图和命令逻辑，不能证明两个真实进程同时入房、各自轮询、收到同一序号广播。本节补上进程级验收。
+
+- **裁判**：父测试写出 `match_config.json`，用 `Launcher.pick_port(8090)` 起真实 `server/match_main.gd`，读取它写出的 `invite.json`，把盟军/德军两席邀请分给两个子进程。
+- **客户端**：新增 `tests/net_client_proc.gd`。每个子进程是独立 Godot，读邀请文件，用 `DirectMatchScript.join_text()` 建 `GuestSeat`，实例化真实 `main.tscn`，设置 `work_id=it-never-snows`、`scenario_id=5.4`、`game_mode=NET`，轮询到 `ready` 后写 ready JSON；父测试确认两席都 ready，再同时放行。
+- **动作**：盟军子进程从 `airdrop_roster()` 中挑第一枚 `airdrop_can_drop()` 返回合法的单位，提交 `air_drop`；德军子进程不发命令，只等同一 `committed`。两边都把最终 `seq`、`status`、`viewTurn/viewPhase/viewActive` 写盘。
+- **测试**：新增 `tests/test_net_ins_5_4_cross_process.gd`，29 断言 0 失败，连续两次复跑一致。断言覆盖：裁判起进程并写出两席邀请、两客户端进程各自 ready、席位/阵营正确、同一 `matchId`、开局 `seq` 一致、盟军命令成功、双方序号都推进到 `开局seq+1`、双方仍 `ready`、回合/阶段/行动方一致、裁判退出。
+- **修出的探针问题**：最初探针取 `roster[0]` 的 uid，5.4 开局该单位不是可空投状态，裁判拒绝后序号不推进；改为遍历名册找 `airdrop_can_drop().ok` 的单位。另一个问题是父测试把开局基准当成 0，实际邀请快照的 `seq=1`；现改为从 ready JSON 读基准，期望 `基准+1`，不再硬编码。
+- **边界**：本测试载入真实 `main.tscn`，但命令由探针直接调 `GuestSeat.submit()`，不是人工点地图；盘面点击路径由 `test_net_ins_airdrop_ui` 等单进程 UI 测试覆盖。两者合起来才是“进程级同步 + UI 入口”的完整链路，不能把本测试当成人工双开验收。
+- **仍未覆盖**：Android 真机与 PC 互通、公网 WSS/443、Linux 长稳；这些仍按 P0-3/P0-4/P0-5/P0-6 待外部条件。
