@@ -5,6 +5,7 @@ extends SceneTree
 
 const Launcher = preload("res://scripts/net/match_launcher.gd")
 const StoreScript = preload("res://scripts/net/match_store.gd")
+const LeaseScript = preload("res://scripts/net/match_lease.gd")
 
 var pass_n := 0
 var fail_n := 0
@@ -64,11 +65,15 @@ func _run() -> void:
 	check("裁判进程已拉起", pid > 0, true)
 	var ready := await _until(func(): return FileAccess.file_exists(invite_path))
 	check("裁判进入监听", ready, true)
+	check("裁判已写租约", FileAccess.file_exists(lease_path), true)
 
 	var gone := await _until(func(): return not OS.is_process_running(pid))
 	check("大厅消失后裁判自行退出", gone, true)
 	if not gone:
 		OS.kill(pid)
+	check("裁判退出后租约文件已删除", FileAccess.file_exists(lease_path), false)
+	check("裁判退出后租约不再有效",
+		LeaseScript.valid(lease_path, "m_orphan_test", "tok_orphan"), false)
 
 	var probe := TCPServer.new()
 	var rebind := probe.listen(port, "0.0.0.0")

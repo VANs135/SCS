@@ -193,6 +193,7 @@ func _serve() -> void:
 	_next_lease_ms = Time.get_ticks_msec() + lease_refresh_ms
 	_next_store_ms = Time.get_ticks_msec() + store_refresh_ms
 	_next_lobby_ms = Time.get_ticks_msec() + 1000
+	var lobby_gone := false
 	while not stopped:
 		host.poll()
 		var now := Time.get_ticks_msec()
@@ -201,6 +202,7 @@ func _serve() -> void:
 			if not OS.is_process_running(lobby_pid):
 				# 不在这里直接 quit：走正常收尾，确保监听端口和存档锁都释放。
 				print("[match] lobby process gone: ", lobby_pid)
+				lobby_gone = true
 				stopped = true
 				break
 		if lease_path != "" and now >= _next_lease_ms:
@@ -226,6 +228,11 @@ func _serve() -> void:
 		host.stop()
 	if store != null:
 		store.release_lock()
+	if lobby_gone and lease_path != "":
+		# 先放存档锁再清租约：新大厅看到租约失效会立刻重拉裁判，
+		# 此时旧锁必须已经释放。租约是“裁判还活着”的权威，不能留到 TTL 过期。
+		if not LeaseScript.clear(lease_path):
+			print("[match] lease clear failed: ", lease_path)
 	quit(0)
 
 
