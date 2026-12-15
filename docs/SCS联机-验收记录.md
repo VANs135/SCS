@@ -28,9 +28,14 @@
 
 回归：`test_net_ins_airdrop.gd` 42 条、`test_net_lobby_service.gd` 128 条、`test_net_home_direct.gd` 22 条、`test_net_ui_clicks.gd` 56 条、`test_fj_air_window.gd` 12 条均 0 失败。
 
+### 整局与直连
+
+- `tests/test_net_accept_fj_5_1.gd` 31 条断言 0 失败：从开局推进到第 3 回合终局，47 个阶段、3 次空运结算、3 次空降待选；每回合轴心提交两单 Ju-52 后结算，防空/飘散/地形损失按 `pending.side` 归属作答；第 2 回合做一次中途恢复，终局再做一次全量恢复，前后 `state` 摘要一致。
+- `tests/test_net_fj_direct.gd` 7 条断言 0 失败：FJ 5.1 经 `NetCaps` 入口直连建房、客机入席、房主结束阶段后客机序号与阶段同步。
+
 ### 未覆盖
 
-FJ 5.1 的整局 8 步验收、真实双客户端 UI 点击、断线重连和存档恢复尚未跑；防空/飘散/地形损失目前由裁判层测试覆盖，真实界面待补。5.2/5.3 未开放。
+真实双客户端 UI 点击、大厅建房、断线重连和终局界面记录尚未跑；防空/地形损失的 UI 按钮由 `test_net_fj_airdrop_ui.gd` 覆盖到入口，真实画面待补。5.2/5.3 未开放。
 
 ## 2026-12-14 罗斯托夫 2.1–2.4、AFB 5.0（裁判会话层）
 
