@@ -98,6 +98,8 @@ func _run() -> void:
 	await _until(func(): return false, 0.25)
 	await _drive(2)
 	check("心跳往来后仍在线", host.is_seat_online("b"), true)
+	check("心跳回执未被判席位不符", client2.last_error, "")
+	check("心跳期间连接未断开", lb2.is_open(), true)
 
 	print("\n%d passed, %d failed" % [pass_n, fail_n])
 	if host != null:

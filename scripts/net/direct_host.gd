@@ -281,6 +281,10 @@ func _on_packet(c: Dictionary, text: String) -> void:
 	if not bool(c.get("authed", false)):
 		_reject_conn(c, Proto.ERR_NOT_JOINED, "先完成入席")
 		return
+	# 心跳回执不带席位（协议里的 pong 只有 matchId/seq）；它只是探活，
+	# 不能拿席位校验把已认证连接踢掉，否则空闲一小会儿就会被判掉线。
+	if type == Proto.T_PONG:
+		return
 	if str(msg.get("seat", "")) != str(c.get("seat", "")):
 		_reject_conn(c, Proto.ERR_WRONG_SEAT, "席位与连接不符")
 		return
