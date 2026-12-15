@@ -150,6 +150,21 @@ func _run() -> void:
 	check("放弃防空发 air_choice", str(aa.get("kind", "")), "air_choice")
 	check("放弃防空送空选择", str(aa.get("payload", {}).get("choice", "")), "")
 
+	# 轴心的着地/地形损失：窗口列算子，点一枚发 air_choice。
+	var roster: Array = st.airdrop_mod.airdrop_roster()
+	var loss_units := [str(roster[0]), str(roster[1])]
+	st.vp_ledger["airlift"]["pending"] = {
+		"type": "terrainLoss", "side": "axis", "units": loss_units, "title": "test"}
+	app.local_side = "axis"
+	app._refresh()
+	check("轴心地形损失窗打开", app.air_window.visible, true)
+	check("地形损失列出两枚算子", app.air_list.get_child_count(), 2)
+	if app.air_list.get_child_count() > 0:
+		(app.air_list.get_child(0) as Button).pressed.emit()
+		var loss: Dictionary = fake.submits[-1] if not fake.submits.is_empty() else {}
+		check("地形损失作答发 air_choice", str(loss.get("kind", "")), "air_choice")
+		check("地形损失送算子", str(loss.get("payload", {}).get("choice", "")), loss_units[0])
+
 	app.queue_free()
 	await process_frame
 	await process_frame
