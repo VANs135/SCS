@@ -336,11 +336,11 @@ func supply_map_for(state, side: String) -> Dictionary:
 	if side == "uk":
 		# 3.2b: British forces trace only to Hoek van Holland.
 		owner = "allied"
-		if state.control_of(_places["britishBase"]) == owner:
+		if _source_available(state, _places["britishBase"], owner):
 			sources = [_places["britishBase"]]
 	elif side == "allied":
 		sources = state.map["meta"]["supplySources"]["allied"].filter(
-			func(hx): return in_play_area(hx) and state.control_of(hx) == side)
+			func(hx): return in_play_area(hx) and _source_available(state, hx, side))
 	elif int(state.turn) >= 10 and in_play_area(supply_hex) and state.control_of(supply_hex) == side:
 		sources = [supply_hex]
 	var reachable := _supply_trace(state, owner, sources)
@@ -352,6 +352,12 @@ func supply_map_for(state, side: String) -> Dictionary:
 			reachable.merge(_supply_trace(state, side, [head["hex"]], limit))
 	state._supply_cache[key] = reachable
 	return reachable
+
+
+## 3.2a: a source serves the Allies unless an enemy unit was the last to occupy
+## or pass through it. An untouched source therefore keeps its initial owner.
+func _source_available(state, hx: String, side: String) -> bool:
+	return state.control_of(hx) != state.other_side(side)
 
 
 func _supply_trace(state, side: String, sources: Array, limit := -1) -> Dictionary:
