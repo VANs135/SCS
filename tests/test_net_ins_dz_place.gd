@@ -57,6 +57,11 @@ func _run() -> void:
 	check("5.1 拒绝码是席位", str(wrong.get("code", "")), ProtoScript.ERR_WRONG_SEAT)
 	var choose_bad: Dictionary = _cmd(s, "a", "air_dz_choose", {"choice": "free"})
 	check("5.1 自由放置不弹二选一", bool(choose_bad.get("ok", true)), false)
+	# 分幅格号带下划线（E_Top）也必须能走协议校验，否则 101 师 DZ 无法手放。
+	var top_hex := str(st.dz_marker("101-DIV").get("historicalHex", ""))
+	check("5.1 101 师历史格带下划线", top_hex.contains("_"), true)
+	var top_place: Dictionary = _cmd(s, "a", "air_dz_place", {"marker": "101-DIV", "hex": top_hex})
+	check("5.1 带下划线和格号可放置", bool(top_place.get("ok", false)), true)
 	var place: Dictionary = _cmd(s, "a", "air_dz_place", {"marker": marker, "hex": hx})
 	check("5.1 盟军放置被接受", bool(place.get("ok", false)), true)
 	check("5.1 标记落到指定格", str(s.state.dz_marker(marker).get("hex", "")), hx)

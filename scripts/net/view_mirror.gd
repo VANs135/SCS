@@ -103,6 +103,10 @@ static func _apply_air(state, air: Dictionary) -> void:
 	if air.has("ledger") and air.get("ledger") is Dictionary:
 		var ledger_key := "fjAirSupport" if str(air.get("planner", "")) == "airSupport" else "airlift"
 		state.vp_ledger[ledger_key] = (air.get("ledger") as Dictionary).duplicate(true)
+	if air.has("noPoints"):
+		# INS 历史方案（5.3/5.4/5.9–5.12 等）免空投点；这是公共规则状态，
+		# 不镜像的话客机仍按“有空投点”显示空降名册并走错提示。
+		state.air_no_points = bool(air.get("noPoints", false))
 	if air.has("dzActive"):
 		state.dz_active = bool(air.get("dzActive", state.dz_active))
 	if air.has("dzSide"):
@@ -163,6 +167,12 @@ static func _apply_work(state, work: Dictionary) -> void:
 			state.vp_ledger[str(key)] = value
 	if work.has("engineerWorks"):
 		state.engineer_works = (work.get("engineerWorks", []) as Array).duplicate(true)
+	if work.has("eliminated"):
+		state.eliminated = (work.get("eliminated", []) as Array).duplicate(true)
+	if work.has("exitLog"):
+		state.exit_log = (work.get("exitLog", []) as Array).duplicate(true)
+	if work.has("reinforcementLog"):
+		state.reinforcement_log = (work.get("reinforcementLog", []) as Array).duplicate(true)
 
 
 ## 把本席 view 里的待选转成界面可读的标题；不负责生成答复。

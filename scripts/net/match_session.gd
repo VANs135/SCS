@@ -900,6 +900,16 @@ func view_for(seat: String) -> Dictionary:
 ## FJ 的专规动态层（战俘护卫、黄金、卡车载员、持续炮击、运河桥、桥控等）
 ## 不是通用单位字段；镜像给双方，客户端才能用同一套专规菜单和盘面提示。
 func _view_work() -> Dictionary:
+	if str(work_id) == "it-never-snows":
+		# INS 的胜负与终局面板会读逐回合 VP 账、撤出日志、增援日志和损失表；
+		# 这些是裁判推进出来的公开动态层，客机镜像必须拿到，否则终局
+		# compute_vp() 会按本地空账重算出与裁判不同的比分/理由。
+		return {
+			"vpLedger": state.vp_ledger.duplicate(true),
+			"eliminated": state.eliminated.duplicate(true),
+			"exitLog": state.exit_log.duplicate(true),
+			"reinforcementLog": state.reinforcement_log.duplicate(true),
+		}
 	if str(work_id) != "fallschirmjaeger":
 		return {}
 	var ledger := {}

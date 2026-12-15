@@ -310,7 +310,8 @@ static func validate_payload(kind: String, payload) -> Dictionary:
 	return {"ok": true}
 
 
-const HEX_CHARS := "0123456789.-ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+# 地图分幅格号可能带下划线（INS 的 E_Top.59.30），格号校验必须放行。
+const HEX_CHARS := "0123456789._-ABCDEFGHIJKLMNOPQRSTUVWXYZ"
 const ID_CHARS := "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_-"
 
 

@@ -45,6 +45,7 @@ var net_host = null
 var net_guest = null
 var net_seat := ""
 var _net_last_seq := -1
+var _net_game_over_shown := false
 var _net_last_error := ""
 var _net_last_decision_id := ""
 var _net_last_combat_sig := ""
@@ -9436,6 +9437,7 @@ func _net_build_overlay() -> void:
 
 func _net_reset_view_cache() -> void:
 	_net_last_seq = -1
+	_net_game_over_shown = false
 	_net_last_decision_id = ""
 	_net_last_combat_sig = ""
 	_net_last_air_sig = ""
@@ -9503,6 +9505,14 @@ func _net_poll() -> void:
 	if did != _net_last_decision_id:
 		_net_last_decision_id = did
 		_net_show_decision(d)
+	# 联机走 _net_submit，没有本地 _on_action("end") 的收尾分支；裁判把
+	# gameOver 下发到本席视图后，两端都要在这里自动弹出同一张结算窗。
+	# 重连/重放会先清缓存，因此断线进终局也能补弹一次。
+	if bool(state.game_over) and not _net_game_over_shown:
+		_net_game_over_shown = true
+		if _net_decision_panel != null:
+			_net_decision_panel.visible = false
+		_show_game_over()
 
 
 func _net_apply_view(view: Dictionary) -> void:
@@ -9646,15 +9656,20 @@ func _net_after_refresh() -> void:
 		return
 	if choice_card != null:
 		choice_card.visible = false
-	# FJ 的规划窗与 INS 的历史空投窗都是联机操作面，不能被联机待选收尾一刀切隐藏；
-	# 先跳过，最后按当前席位和 pending 重新开合。
+	# FJ 的规划窗、INS 的历史空投窗与盟军 DZ/LZ 放置窗都是联机操作面，
+	# 不能被联机待选收尾一刀切隐藏；先跳过，最后按当前席位和状态重新开合。
 	var keep_air := _net_fj() or _net_air_mode() == NetCaps.AIR_INS_HISTORICAL
+	var keep_dz := state != null and state.dz_active and _side_can_see(str(state.dz_side))
 	for w in [bridge_window, reinf_window, dz_window, air_window, air_aa_window,
 			air_pick_window, air_split_window, repl_window]:
+		if keep_dz and w == dz_window:
+			continue
 		if keep_air and (w == air_window or w == air_aa_window):
 			continue
 		if w != null and is_instance_valid(w):
 			w.visible = false
+	if keep_dz:
+		_refresh_dz_window()
 	if keep_air:
 		_refresh_air_window()
 	if setup_auto_button != null:

@@ -451,3 +451,18 @@ INS 5.4 的跨进程探针证明的是历史落点 `air_drop`；FJ 走的是完�
 - **客户端/UI 隔离**：`app.gd` 的罗斯托夫联机炮击窗改为“确认炮击”发 `barrage_begin`；待结算时行动方面板呈锁定态（名单不可增减、按钮变“结算炮击 →”、结束阶段禁用），对手席位不弹苏军炮击面板，只显示待结算横幅并把空军栏提示改为“可插入空袭 N 次（对方已宣布炮击 X，尚未结算）”。德军插入期间苏军面板变“等待对手空袭结束”且按钮禁用；插入结束后恢复可结算。修复 `_air_goes_with_barrage`/`_air_side`：只有行动方自己的空袭并入炮击窗，德军这类插入方在苏军炮击阶段不会因苏军仍有空袭余额而失去空军栏入口。修复客机点空军栏时 `_start_air_mode` 误把异步返回的裁判视图当同步结果、导致直接退出空袭态的问题（新增 `_net_interrupt_requested` 跟踪待确认插入请求，退出时补发 `air_interrupt_end`）。`action_panel.gd` 新增 `barrage_pending`/`barrage_pending_locked` 待结算展示。
 - **兼容**：旧原子 `barrage` 命令与各非罗斯托夫作品（AFB/INS/FJ）的联机炮击流程保持不变。
 - **测试**：新增 `tests/test_net_rostov_barrage_window.gd` 40 断言 0 失败（协议校验、只宣布不掷骰、两席视图、待结算锁、直接空袭被拒、德军可把苏军炮兵格列为空袭目标、插入态空袭与退出、快照恢复、结算清空、旧 `barrage` 兼容）；新增 `tests/test_net_rostov_barrage_window_ui.gd` 45 断言 0 失败（真实直连房主/客机两个 Main 盘面：真实点炮兵行与“确认炮击”→ 待结算态与结束按钮禁用 → 德军看横幅且空军栏可点 → 点空军栏进入插入态 → 苏军面板锁“等待对手空袭结束” → 德军结束插入 → 苏军点“结算炮击”清空并双端同步）。回归：`test_net_air_interrupt`、`test_net_ui_air_interrupt`、`test_net_ui_clicks`、`test_net_accept_rostov`（56/0）、`test_net_board`、`test_net_air_strike`、`test_net_ins_airdrop_ui`、`test_net_fj_airdrop_ui`、`test_ui_barrage_air` 全部 0 失败。
+
+## 2026-12-16 INS 12 剧本联机全量收口
+
+INS `it-never-snows` 12 个剧本完成三块验收：会话整局、真实大厅双端 UI + DZ 放置 + 断线热重连、全剧本终局自动结算窗。
+
+- **剩余小剧本整局**：新增 `tests/test_net_accept_ins_remaining.gd`，5.1/5.2/5.3/5.8 四剧从 `load_work` + `MatchSession.setup_new` 跑到 `game_over`，处理增援/超堆叠/爆桥待选，中途与终局写检查点并 `SessionScript.resume()` 比对 state 摘要，合计 **429 断言 0 失败**。5.1 自由放置（`air_dz_historical` 铺满再 `air_dz_confirm`；逐枚手放受 2.1b 相邻限制）；5.2/5.3 波兰旅历史二选一；5.8 依靠初设/增援与场外盒跑完 8 回合（实测 30 个单位在状态内，初设盟军），确认可按普通联机剧本处理。
+- **全剧本真实大厅双端 UI + 裁判重启热重连**：新增 `tests/test_net_lobby_ins_all.gd`（支持命令行传剧本号分组并行）。每剧真实大厅建房/入席/准备/开局（房主盟军、客机德军），盟军经真实 DZ 放置窗操作：5.1 历史铺满+确认；5.2/5.3 波兰旅两格点选；5.9/5.10/5.11 先选历史方案，5.9 再点波兰旅高亮格；其余无 DZ。双方真实盘面初设确认后比对双端序号/回合/阶段/行动方/公开视图摘要；杀 `DirectHost` 检查两端进入重连态，同存档 `resume_host` + `svg.attach_restarted` 恢复，验证自动回原席、原序号、公开视图与 DZ 落格/待选不丢，随后点真实“结束阶段”按钮或核验待选归属方可见。12 剧断言数：5.1 52、5.2 51、5.3 51、5.4 44、5.5 44、5.6 44、5.7 44、5.8 42、5.9 54、5.10 52、5.11 52、5.12 44，合计 **574 断言 0 失败**。
+- **全剧本终局自动弹窗**：新增 `tests/test_net_ins_all_terminal_ui.gd`（支持传剧本号）。每剧经 `MatchSession` 真跑到 `game_over`，把两席 `view_for(seat)` 通过真实 `NetViewMirror` + `app._net_reset_view_cache()` + `app._net_poll()` 下发到两个独立 `main.tscn`，不手工调用 `_show_game_over()`；验证自动弹窗、标题“★ 游戏结束”、正文与裁判 `vp_summary()` 一致、仅留“回主菜单”、`_dialog_exits=true`、盘面镜像 `game_over=true`。每剧 16 断言，12 剧合计 **192 断言 0 失败**。
+- **本轮修复的真实缺陷**：
+  1. `scripts/net/protocol.gd`：`HEX_CHARS` 增补 `_`，放行 5.1 分幅格号 `E_Top.59.30`，`test_net_ins_dz_place.gd` 增加 101-DIV 带下划线历史格手放断言。
+  2. `scripts/app.gd` `_net_after_refresh()`：联机私有窗统一隐藏循环会连盟军 `dz_window` 一起隐藏，真实大厅中 DZ/LZ 放置窗永不显示。现按 `state.dz_active and _side_can_see(state.dz_side)` 保留本席放置窗并 `_refresh_dz_window()`，德军席仍不可见。
+  3. `scripts/app.gd` 联机终局：联机走 `_net_submit`，没有本地 `_on_action("end")` 的收尾分支，到终局不会自动弹结算窗。新增 `_net_game_over_shown`（重连在 `_net_reset_view_cache()` 复位），`_net_poll()` 收到 `state.game_over` 时弹出一次 `_show_game_over()` 并隐藏待选板。
+  4. `scripts/net/view_mirror.gd` + `scripts/net/match_session.gd`：镜像 `air.noPoints -> state.air_no_points`，修复历史方案客机仍按有空投点显示；`_view_work()` 为 INS 下发 `vpLedger/eliminated/exitLog/reinforcementLog`，镜像端恢复 `eliminated/exitLog/reinforcementLog`（保留原 `vpLedger` 合并），修复 5.11 等客机终局 `compute_vp()` 与裁判结论不一致（原先报“编成池没有匹配单位”、forfeit +0 vs -4）。
+- **回归**：`test_net_ins_dz_place`、`test_net_ins_dz_ui`、`test_net_ins_airdrop_ui`、`test_net_lobby_ins_5_4`（38/0）、`test_net_ins_dz_cross_process`（29/0）、`test_net_ins_5_4_cross_process`（29/0）均 0 失败。跨进程测试不要并行同时启动。
+- **边界**：AFB/FJ 的 UI 后续由用户自行修改，本轮未提交其它窗口的 FJ 防空/工作区改动；INS 规则若继续修改，需重跑对应剧本整局与大厅/终局验收。
