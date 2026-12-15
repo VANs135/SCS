@@ -31592,7 +31592,7 @@
             "ref": "SCS-2.0"
           },
           "overrun": {
-            "value": false,
+            "value": true,
             "basis": "本地约定",
             "ref": "FJ-专规集.md#德军空中入场单位"
           },
@@ -31648,7 +31648,7 @@
       "abilities": {
         "ground_combat": true,
         "zoc": true,
-        "overrun": false,
+        "overrun": true,
         "barrage": false,
         "aa_fire": false,
         "assault_bonus": false,
@@ -31713,7 +31713,7 @@
             "ref": "SCS-2.0"
           },
           "overrun": {
-            "value": false,
+            "value": true,
             "basis": "本地约定",
             "ref": "FJ-专规集.md#德军空中入场单位"
           },
@@ -31769,7 +31769,7 @@
       "abilities": {
         "ground_combat": true,
         "zoc": true,
-        "overrun": false,
+        "overrun": true,
         "barrage": false,
         "aa_fire": false,
         "assault_bonus": false,
@@ -31957,7 +31957,7 @@
             "ref": "SCS-2.0"
           },
           "overrun": {
-            "value": false,
+            "value": true,
             "basis": "本地约定",
             "ref": "FJ-专规集.md#德军空中入场单位"
           },
@@ -32015,7 +32015,7 @@
       "abilities": {
         "ground_combat": true,
         "zoc": true,
-        "overrun": false,
+        "overrun": true,
         "barrage": true,
         "aa_fire": false,
         "assault_bonus": false,
@@ -32201,7 +32201,7 @@
             "ref": "SCS-2.0"
           },
           "overrun": {
-            "value": false,
+            "value": true,
             "basis": "本地约定",
             "ref": "FJ-专规集.md#德军空中入场单位"
           },
@@ -32257,7 +32257,7 @@
       "abilities": {
         "ground_combat": true,
         "zoc": true,
-        "overrun": false,
+        "overrun": true,
         "barrage": false,
         "aa_fire": false,
         "assault_bonus": false,
@@ -32317,7 +32317,7 @@
             "ref": "SCS-2.0"
           },
           "overrun": {
-            "value": false,
+            "value": true,
             "basis": "本地约定",
             "ref": "FJ-专规集.md#德军空中入场单位"
           },
@@ -32373,7 +32373,7 @@
       "abilities": {
         "ground_combat": true,
         "zoc": true,
-        "overrun": false,
+        "overrun": true,
         "barrage": false,
         "aa_fire": false,
         "assault_bonus": false,
@@ -35038,7 +35038,7 @@
             "ref": "SCS-2.0"
           },
           "overrun": {
-            "value": false,
+            "value": true,
             "basis": "本地约定",
             "ref": "FJ-专规集.md#德军空中入场单位"
           },
@@ -35094,7 +35094,7 @@
       "abilities": {
         "ground_combat": true,
         "zoc": true,
-        "overrun": false,
+        "overrun": true,
         "barrage": false,
         "aa_fire": false,
         "assault_bonus": false,
@@ -35160,7 +35160,7 @@
             "ref": "SCS-2.0"
           },
           "overrun": {
-            "value": false,
+            "value": true,
             "basis": "本地约定",
             "ref": "FJ-专规集.md#德军空中入场单位"
           },
@@ -35216,7 +35216,7 @@
       "abilities": {
         "ground_combat": true,
         "zoc": true,
-        "overrun": false,
+        "overrun": true,
         "barrage": false,
         "aa_fire": false,
         "assault_bonus": false,
@@ -35282,7 +35282,7 @@
             "ref": "SCS-2.0"
           },
           "overrun": {
-            "value": false,
+            "value": true,
             "basis": "本地约定",
             "ref": "FJ-专规集.md#德军空中入场单位"
           },
@@ -35338,7 +35338,7 @@
       "abilities": {
         "ground_combat": true,
         "zoc": true,
-        "overrun": false,
+        "overrun": true,
         "barrage": false,
         "aa_fire": false,
         "assault_bonus": false,
@@ -35404,7 +35404,7 @@
             "ref": "SCS-2.0"
           },
           "overrun": {
-            "value": false,
+            "value": true,
             "basis": "本地约定",
             "ref": "FJ-专规集.md#德军空中入场单位"
           },
@@ -35460,7 +35460,7 @@
       "abilities": {
         "ground_combat": true,
         "zoc": true,
-        "overrun": false,
+        "overrun": true,
         "barrage": false,
         "aa_fire": false,
         "assault_bonus": false,
@@ -35526,7 +35526,7 @@
             "ref": "SCS-2.0"
           },
           "overrun": {
-            "value": false,
+            "value": true,
             "basis": "本地约定",
             "ref": "FJ-专规集.md#德军空中入场单位"
           },
@@ -35582,7 +35582,7 @@
       "abilities": {
         "ground_combat": true,
         "zoc": true,
-        "overrun": false,
+        "overrun": true,
         "barrage": false,
         "aa_fire": false,
         "assault_bonus": false,
@@ -35648,7 +35648,7 @@
             "ref": "SCS-2.0"
           },
           "overrun": {
-            "value": false,
+            "value": true,
             "basis": "本地约定",
             "ref": "FJ-专规集.md#德军空中入场单位"
           },
@@ -35704,7 +35704,7 @@
       "abilities": {
         "ground_combat": true,
         "zoc": true,
-        "overrun": false,
+        "overrun": true,
         "barrage": false,
         "aa_fire": false,
         "assault_bonus": false,
@@ -35770,7 +35770,7 @@
             "ref": "SCS-2.0"
           },
           "overrun": {
-            "value": false,
+            "value": true,
             "basis": "本地约定",
             "ref": "FJ-专规集.md#德军空中入场单位"
           },
@@ -35826,7 +35826,7 @@
       "abilities": {
         "ground_combat": true,
         "zoc": true,
-        "overrun": false,
+        "overrun": true,
         "barrage": false,
         "aa_fire": false,
         "assault_bonus": false,
@@ -35892,7 +35892,7 @@
             "ref": "SCS-2.0"
           },
           "overrun": {
-            "value": false,
+            "value": true,
             "basis": "本地约定",
             "ref": "FJ-专规集.md#德军空中入场单位"
           },
@@ -35948,7 +35948,7 @@
       "abilities": {
         "ground_combat": true,
         "zoc": true,
-        "overrun": false,
+        "overrun": true,
         "barrage": false,
         "aa_fire": false,
         "assault_bonus": false,
@@ -35983,7 +35983,7 @@
       "range": 0,
       "aa": null,
       "range_kind": null,
-      "assault": false,
+      "assault": true,
       "image": "ge_inf_11-III_16_f.png",
       "back_image": null,
       "capabilities": {
@@ -36014,7 +36014,7 @@
             "ref": "SCS-2.0"
           },
           "overrun": {
-            "value": false,
+            "value": true,
             "basis": "本地约定",
             "ref": "FJ-专规集.md#德军空中入场单位"
           },
@@ -36045,9 +36045,10 @@
             "ref": "FJ-1.8"
           },
           "assault_bonus": {
-            "value": false,
-            "basis": "本地约定",
-            "ref": "FJ-专规集.md#德军空中入场单位"
+            "value": true,
+            "basis": "印面",
+            "ref": "FJ-2.2",
+            "qualifier": "战斗值左侧白箭头逐枚判（模板匹配 IoU=0.76；2026-12-16 目检 ge_inf_11-III_16_f.png 确认）；原本地约定“德军空中入场单位不享突击加成”与 FJ-2.2 及 §2.4b 不符，已按印面更正"
           },
           "transport": {
             "value": false,
@@ -36069,10 +36070,10 @@
       "abilities": {
         "ground_combat": true,
         "zoc": true,
-        "overrun": false,
+        "overrun": true,
         "barrage": false,
         "aa_fire": false,
-        "assault_bonus": false,
+        "assault_bonus": true,
         "transport": false,
         "special_move": false,
         "defense_only": false
@@ -36131,7 +36132,7 @@
             "ref": "SCS-2.0"
           },
           "overrun": {
-            "value": false,
+            "value": true,
             "basis": "本地约定",
             "ref": "FJ-专规集.md#德军空中入场单位"
           },
@@ -36187,7 +36188,7 @@
       "abilities": {
         "ground_combat": true,
         "zoc": true,
-        "overrun": false,
+        "overrun": true,
         "barrage": false,
         "aa_fire": false,
         "assault_bonus": false,
@@ -36253,7 +36254,7 @@
             "ref": "SCS-2.0"
           },
           "overrun": {
-            "value": false,
+            "value": true,
             "basis": "本地约定",
             "ref": "FJ-专规集.md#德军空中入场单位"
           },
@@ -36309,7 +36310,7 @@
       "abilities": {
         "ground_combat": true,
         "zoc": true,
-        "overrun": false,
+        "overrun": true,
         "barrage": false,
         "aa_fire": false,
         "assault_bonus": false,
@@ -36375,7 +36376,7 @@
             "ref": "SCS-2.0"
           },
           "overrun": {
-            "value": false,
+            "value": true,
             "basis": "本地约定",
             "ref": "FJ-专规集.md#德军空中入场单位"
           },
@@ -36431,7 +36432,7 @@
       "abilities": {
         "ground_combat": true,
         "zoc": true,
-        "overrun": false,
+        "overrun": true,
         "barrage": false,
         "aa_fire": false,
         "assault_bonus": false,
@@ -36501,7 +36502,7 @@
             "ref": "SCS-2.0"
           },
           "overrun": {
-            "value": false,
+            "value": true,
             "basis": "本地约定",
             "ref": "FJ-专规集.md#德军空中入场单位"
           },
@@ -36559,7 +36560,7 @@
       "abilities": {
         "ground_combat": true,
         "zoc": true,
-        "overrun": false,
+        "overrun": true,
         "barrage": true,
         "aa_fire": false,
         "assault_bonus": false,
@@ -36746,7 +36747,7 @@
             "ref": "SCS-2.0"
           },
           "overrun": {
-            "value": false,
+            "value": true,
             "basis": "本地约定",
             "ref": "FJ-专规集.md#德军空中入场单位"
           },
@@ -36802,7 +36803,7 @@
       "abilities": {
         "ground_combat": true,
         "zoc": true,
-        "overrun": false,
+        "overrun": true,
         "barrage": false,
         "aa_fire": false,
         "assault_bonus": false,
@@ -36868,7 +36869,7 @@
             "ref": "SCS-2.0"
           },
           "overrun": {
-            "value": false,
+            "value": true,
             "basis": "本地约定",
             "ref": "FJ-专规集.md#德军空中入场单位"
           },
@@ -36924,7 +36925,7 @@
       "abilities": {
         "ground_combat": true,
         "zoc": true,
-        "overrun": false,
+        "overrun": true,
         "barrage": false,
         "aa_fire": false,
         "assault_bonus": false,
@@ -36990,7 +36991,7 @@
             "ref": "SCS-2.0"
           },
           "overrun": {
-            "value": false,
+            "value": true,
             "basis": "本地约定",
             "ref": "FJ-专规集.md#德军空中入场单位"
           },
@@ -37046,7 +37047,7 @@
       "abilities": {
         "ground_combat": true,
         "zoc": true,
-        "overrun": false,
+        "overrun": true,
         "barrage": false,
         "aa_fire": false,
         "assault_bonus": false,
@@ -37112,7 +37113,7 @@
             "ref": "SCS-2.0"
           },
           "overrun": {
-            "value": false,
+            "value": true,
             "basis": "本地约定",
             "ref": "FJ-专规集.md#德军空中入场单位"
           },
@@ -37168,7 +37169,7 @@
       "abilities": {
         "ground_combat": true,
         "zoc": true,
-        "overrun": false,
+        "overrun": true,
         "barrage": false,
         "aa_fire": false,
         "assault_bonus": false,
@@ -37356,7 +37357,7 @@
             "ref": "SCS-2.0"
           },
           "overrun": {
-            "value": false,
+            "value": true,
             "basis": "本地约定",
             "ref": "FJ-专规集.md#德军空中入场单位"
           },
@@ -37412,7 +37413,7 @@
       "abilities": {
         "ground_combat": true,
         "zoc": true,
-        "overrun": false,
+        "overrun": true,
         "barrage": false,
         "aa_fire": false,
         "assault_bonus": false,
@@ -37478,7 +37479,7 @@
             "ref": "SCS-2.0"
           },
           "overrun": {
-            "value": false,
+            "value": true,
             "basis": "本地约定",
             "ref": "FJ-专规集.md#德军空中入场单位"
           },
@@ -37534,7 +37535,7 @@
       "abilities": {
         "ground_combat": true,
         "zoc": true,
-        "overrun": false,
+        "overrun": true,
         "barrage": false,
         "aa_fire": false,
         "assault_bonus": false,
@@ -37600,7 +37601,7 @@
             "ref": "SCS-2.0"
           },
           "overrun": {
-            "value": false,
+            "value": true,
             "basis": "本地约定",
             "ref": "FJ-专规集.md#德军空中入场单位"
           },
@@ -37656,7 +37657,7 @@
       "abilities": {
         "ground_combat": true,
         "zoc": true,
-        "overrun": false,
+        "overrun": true,
         "barrage": false,
         "aa_fire": false,
         "assault_bonus": false,
@@ -37722,7 +37723,7 @@
             "ref": "SCS-2.0"
           },
           "overrun": {
-            "value": false,
+            "value": true,
             "basis": "本地约定",
             "ref": "FJ-专规集.md#德军空中入场单位"
           },
@@ -37778,7 +37779,7 @@
       "abilities": {
         "ground_combat": true,
         "zoc": true,
-        "overrun": false,
+        "overrun": true,
         "barrage": false,
         "aa_fire": false,
         "assault_bonus": false,
@@ -37844,7 +37845,7 @@
             "ref": "SCS-2.0"
           },
           "overrun": {
-            "value": false,
+            "value": true,
             "basis": "本地约定",
             "ref": "FJ-专规集.md#德军空中入场单位"
           },
@@ -37900,7 +37901,7 @@
       "abilities": {
         "ground_combat": true,
         "zoc": true,
-        "overrun": false,
+        "overrun": true,
         "barrage": false,
         "aa_fire": false,
         "assault_bonus": false,
@@ -37966,7 +37967,7 @@
             "ref": "SCS-2.0"
           },
           "overrun": {
-            "value": false,
+            "value": true,
             "basis": "本地约定",
             "ref": "FJ-专规集.md#德军空中入场单位"
           },
@@ -38022,7 +38023,7 @@
       "abilities": {
         "ground_combat": true,
         "zoc": true,
-        "overrun": false,
+        "overrun": true,
         "barrage": false,
         "aa_fire": false,
         "assault_bonus": false,
@@ -38088,7 +38089,7 @@
             "ref": "SCS-2.0"
           },
           "overrun": {
-            "value": false,
+            "value": true,
             "basis": "本地约定",
             "ref": "FJ-专规集.md#德军空中入场单位"
           },
@@ -38144,7 +38145,7 @@
       "abilities": {
         "ground_combat": true,
         "zoc": true,
-        "overrun": false,
+        "overrun": true,
         "barrage": false,
         "aa_fire": false,
         "assault_bonus": false,
@@ -38210,7 +38211,7 @@
             "ref": "SCS-2.0"
           },
           "overrun": {
-            "value": false,
+            "value": true,
             "basis": "本地约定",
             "ref": "FJ-专规集.md#德军空中入场单位"
           },
@@ -38266,7 +38267,7 @@
       "abilities": {
         "ground_combat": true,
         "zoc": true,
-        "overrun": false,
+        "overrun": true,
         "barrage": false,
         "aa_fire": false,
         "assault_bonus": false,
@@ -38454,7 +38455,7 @@
             "ref": "SCS-2.0"
           },
           "overrun": {
-            "value": false,
+            "value": true,
             "basis": "本地约定",
             "ref": "FJ-专规集.md#德军空中入场单位"
           },
@@ -38510,7 +38511,7 @@
       "abilities": {
         "ground_combat": true,
         "zoc": true,
-        "overrun": false,
+        "overrun": true,
         "barrage": false,
         "aa_fire": false,
         "assault_bonus": false,
@@ -38576,7 +38577,7 @@
             "ref": "SCS-2.0"
           },
           "overrun": {
-            "value": false,
+            "value": true,
             "basis": "本地约定",
             "ref": "FJ-专规集.md#德军空中入场单位"
           },
@@ -38632,7 +38633,7 @@
       "abilities": {
         "ground_combat": true,
         "zoc": true,
-        "overrun": false,
+        "overrun": true,
         "barrage": false,
         "aa_fire": false,
         "assault_bonus": false,
@@ -38698,7 +38699,7 @@
             "ref": "SCS-2.0"
           },
           "overrun": {
-            "value": false,
+            "value": true,
             "basis": "本地约定",
             "ref": "FJ-专规集.md#德军空中入场单位"
           },
@@ -38754,7 +38755,7 @@
       "abilities": {
         "ground_combat": true,
         "zoc": true,
-        "overrun": false,
+        "overrun": true,
         "barrage": false,
         "aa_fire": false,
         "assault_bonus": false,
@@ -38820,7 +38821,7 @@
             "ref": "SCS-2.0"
           },
           "overrun": {
-            "value": false,
+            "value": true,
             "basis": "本地约定",
             "ref": "FJ-专规集.md#德军空中入场单位"
           },
@@ -38876,7 +38877,7 @@
       "abilities": {
         "ground_combat": true,
         "zoc": true,
-        "overrun": false,
+        "overrun": true,
         "barrage": false,
         "aa_fire": false,
         "assault_bonus": false,
@@ -39064,7 +39065,7 @@
             "ref": "SCS-2.0"
           },
           "overrun": {
-            "value": false,
+            "value": true,
             "basis": "本地约定",
             "ref": "FJ-专规集.md#德军空中入场单位"
           },
@@ -39120,7 +39121,7 @@
       "abilities": {
         "ground_combat": true,
         "zoc": true,
-        "overrun": false,
+        "overrun": true,
         "barrage": false,
         "aa_fire": false,
         "assault_bonus": false,
@@ -39186,7 +39187,7 @@
             "ref": "SCS-2.0"
           },
           "overrun": {
-            "value": false,
+            "value": true,
             "basis": "本地约定",
             "ref": "FJ-专规集.md#德军空中入场单位"
           },
@@ -39242,7 +39243,7 @@
       "abilities": {
         "ground_combat": true,
         "zoc": true,
-        "overrun": false,
+        "overrun": true,
         "barrage": false,
         "aa_fire": false,
         "assault_bonus": false,
@@ -39308,7 +39309,7 @@
             "ref": "SCS-2.0"
           },
           "overrun": {
-            "value": false,
+            "value": true,
             "basis": "本地约定",
             "ref": "FJ-专规集.md#德军空中入场单位"
           },
@@ -39364,7 +39365,7 @@
       "abilities": {
         "ground_combat": true,
         "zoc": true,
-        "overrun": false,
+        "overrun": true,
         "barrage": false,
         "aa_fire": false,
         "assault_bonus": false,
@@ -39430,7 +39431,7 @@
             "ref": "SCS-2.0"
           },
           "overrun": {
-            "value": false,
+            "value": true,
             "basis": "本地约定",
             "ref": "FJ-专规集.md#德军空中入场单位"
           },
@@ -39486,7 +39487,7 @@
       "abilities": {
         "ground_combat": true,
         "zoc": true,
-        "overrun": false,
+        "overrun": true,
         "barrage": false,
         "aa_fire": false,
         "assault_bonus": false,
@@ -39674,7 +39675,7 @@
             "ref": "SCS-2.0"
           },
           "overrun": {
-            "value": false,
+            "value": true,
             "basis": "本地约定",
             "ref": "FJ-专规集.md#德军空中入场单位"
           },
@@ -39730,7 +39731,7 @@
       "abilities": {
         "ground_combat": true,
         "zoc": true,
-        "overrun": false,
+        "overrun": true,
         "barrage": false,
         "aa_fire": false,
         "assault_bonus": false,
@@ -39796,7 +39797,7 @@
             "ref": "SCS-2.0"
           },
           "overrun": {
-            "value": false,
+            "value": true,
             "basis": "本地约定",
             "ref": "FJ-专规集.md#德军空中入场单位"
           },
@@ -39852,7 +39853,7 @@
       "abilities": {
         "ground_combat": true,
         "zoc": true,
-        "overrun": false,
+        "overrun": true,
         "barrage": false,
         "aa_fire": false,
         "assault_bonus": false,
@@ -39918,7 +39919,7 @@
             "ref": "SCS-2.0"
           },
           "overrun": {
-            "value": false,
+            "value": true,
             "basis": "本地约定",
             "ref": "FJ-专规集.md#德军空中入场单位"
           },
@@ -39974,7 +39975,7 @@
       "abilities": {
         "ground_combat": true,
         "zoc": true,
-        "overrun": false,
+        "overrun": true,
         "barrage": false,
         "aa_fire": false,
         "assault_bonus": false,
@@ -40040,7 +40041,7 @@
             "ref": "SCS-2.0"
           },
           "overrun": {
-            "value": false,
+            "value": true,
             "basis": "本地约定",
             "ref": "FJ-专规集.md#德军空中入场单位"
           },
@@ -40096,7 +40097,7 @@
       "abilities": {
         "ground_combat": true,
         "zoc": true,
-        "overrun": false,
+        "overrun": true,
         "barrage": false,
         "aa_fire": false,
         "assault_bonus": false,
@@ -40162,7 +40163,7 @@
             "ref": "SCS-2.0"
           },
           "overrun": {
-            "value": false,
+            "value": true,
             "basis": "本地约定",
             "ref": "FJ-专规集.md#德军空中入场单位"
           },
@@ -40218,7 +40219,7 @@
       "abilities": {
         "ground_combat": true,
         "zoc": true,
-        "overrun": false,
+        "overrun": true,
         "barrage": false,
         "aa_fire": false,
         "assault_bonus": false,
@@ -40906,7 +40907,7 @@
             "ref": "SCS-2.0"
           },
           "overrun": {
-            "value": false,
+            "value": true,
             "basis": "本地约定",
             "ref": "FJ-专规集.md#德军空中入场单位"
           },
@@ -40964,7 +40965,7 @@
       "abilities": {
         "ground_combat": true,
         "zoc": true,
-        "overrun": false,
+        "overrun": true,
         "barrage": true,
         "aa_fire": false,
         "assault_bonus": false,
@@ -41033,7 +41034,7 @@
             "ref": "SCS-2.0"
           },
           "overrun": {
-            "value": false,
+            "value": true,
             "basis": "本地约定",
             "ref": "FJ-专规集.md#德军空中入场单位"
           },
@@ -41091,7 +41092,7 @@
       "abilities": {
         "ground_combat": true,
         "zoc": true,
-        "overrun": false,
+        "overrun": true,
         "barrage": true,
         "aa_fire": false,
         "assault_bonus": false,
@@ -41160,7 +41161,7 @@
             "ref": "SCS-2.0"
           },
           "overrun": {
-            "value": false,
+            "value": true,
             "basis": "本地约定",
             "ref": "FJ-专规集.md#德军空中入场单位"
           },
@@ -41218,7 +41219,7 @@
       "abilities": {
         "ground_combat": true,
         "zoc": true,
-        "overrun": false,
+        "overrun": true,
         "barrage": true,
         "aa_fire": false,
         "assault_bonus": false,
@@ -41668,7 +41669,7 @@
             "ref": "SCS-2.0"
           },
           "overrun": {
-            "value": false,
+            "value": true,
             "basis": "本地约定",
             "ref": "FJ-专规集.md#德军空中入场单位"
           },
@@ -41726,7 +41727,7 @@
       "abilities": {
         "ground_combat": true,
         "zoc": true,
-        "overrun": false,
+        "overrun": true,
         "barrage": true,
         "aa_fire": false,
         "assault_bonus": false,
@@ -41795,7 +41796,7 @@
             "ref": "SCS-2.0"
           },
           "overrun": {
-            "value": false,
+            "value": true,
             "basis": "本地约定",
             "ref": "FJ-专规集.md#德军空中入场单位"
           },
@@ -41853,7 +41854,7 @@
       "abilities": {
         "ground_combat": true,
         "zoc": true,
-        "overrun": false,
+        "overrun": true,
         "barrage": true,
         "aa_fire": false,
         "assault_bonus": false,
@@ -41922,7 +41923,7 @@
             "ref": "SCS-2.0"
           },
           "overrun": {
-            "value": false,
+            "value": true,
             "basis": "本地约定",
             "ref": "FJ-专规集.md#德军空中入场单位"
           },
@@ -41980,7 +41981,7 @@
       "abilities": {
         "ground_combat": true,
         "zoc": true,
-        "overrun": false,
+        "overrun": true,
         "barrage": true,
         "aa_fire": false,
         "assault_bonus": false,
@@ -42049,7 +42050,7 @@
             "ref": "SCS-2.0"
           },
           "overrun": {
-            "value": false,
+            "value": true,
             "basis": "本地约定",
             "ref": "FJ-专规集.md#德军空中入场单位"
           },
@@ -42107,7 +42108,7 @@
       "abilities": {
         "ground_combat": true,
         "zoc": true,
-        "overrun": false,
+        "overrun": true,
         "barrage": true,
         "aa_fire": false,
         "assault_bonus": false,
@@ -42176,7 +42177,7 @@
             "ref": "SCS-2.0"
           },
           "overrun": {
-            "value": false,
+            "value": true,
             "basis": "本地约定",
             "ref": "FJ-专规集.md#德军空中入场单位"
           },
@@ -42234,7 +42235,7 @@
       "abilities": {
         "ground_combat": true,
         "zoc": true,
-        "overrun": false,
+        "overrun": true,
         "barrage": true,
         "aa_fire": false,
         "assault_bonus": false,
@@ -42303,7 +42304,7 @@
             "ref": "SCS-2.0"
           },
           "overrun": {
-            "value": false,
+            "value": true,
             "basis": "本地约定",
             "ref": "FJ-专规集.md#德军空中入场单位"
           },
@@ -42361,7 +42362,7 @@
       "abilities": {
         "ground_combat": true,
         "zoc": true,
-        "overrun": false,
+        "overrun": true,
         "barrage": true,
         "aa_fire": false,
         "assault_bonus": false,
@@ -42430,7 +42431,7 @@
             "ref": "SCS-2.0"
           },
           "overrun": {
-            "value": false,
+            "value": true,
             "basis": "本地约定",
             "ref": "FJ-专规集.md#德军空中入场单位"
           },
@@ -42488,7 +42489,7 @@
       "abilities": {
         "ground_combat": true,
         "zoc": true,
-        "overrun": false,
+        "overrun": true,
         "barrage": true,
         "aa_fire": false,
         "assault_bonus": false,
@@ -42557,7 +42558,7 @@
             "ref": "SCS-2.0"
           },
           "overrun": {
-            "value": false,
+            "value": true,
             "basis": "本地约定",
             "ref": "FJ-专规集.md#德军空中入场单位"
           },
@@ -42615,7 +42616,7 @@
       "abilities": {
         "ground_combat": true,
         "zoc": true,
-        "overrun": false,
+        "overrun": true,
         "barrage": true,
         "aa_fire": false,
         "assault_bonus": false,
@@ -48104,7 +48105,7 @@
       "range": 0,
       "aa": null,
       "range_kind": null,
-      "assault": false,
+      "assault": true,
       "image": "ge_inf_11-III_16_f.png",
       "back_image": null,
       "capabilities": {
@@ -48135,7 +48136,7 @@
             "ref": "SCS-2.0"
           },
           "overrun": {
-            "value": false,
+            "value": true,
             "basis": "本地约定",
             "ref": "FJ-专规集.md#德军空中入场单位"
           },
@@ -48166,9 +48167,10 @@
             "ref": "FJ-1.8"
           },
           "assault_bonus": {
-            "value": false,
-            "basis": "本地约定",
-            "ref": "FJ-专规集.md#德军空中入场单位"
+            "value": true,
+            "basis": "印面",
+            "ref": "FJ-2.2",
+            "qualifier": "战斗值左侧白箭头逐枚判（模板匹配 IoU=0.76；2026-12-16 目检 ge_inf_11-III_16_f.png 确认）；原本地约定“德军空中入场单位不享突击加成”与 FJ-2.2 及 §2.4b 不符，已按印面更正"
           },
           "transport": {
             "value": false,
@@ -48190,10 +48192,10 @@
       "abilities": {
         "ground_combat": true,
         "zoc": true,
-        "overrun": false,
+        "overrun": true,
         "barrage": false,
         "aa_fire": false,
-        "assault_bonus": false,
+        "assault_bonus": true,
         "transport": false,
         "special_move": false,
         "defense_only": false
@@ -48221,7 +48223,7 @@
       "range": 0,
       "aa": null,
       "range_kind": null,
-      "assault": false,
+      "assault": true,
       "image": "ge_inf_11-III_16_f.png",
       "back_image": null,
       "capabilities": {
@@ -48252,7 +48254,7 @@
             "ref": "SCS-2.0"
           },
           "overrun": {
-            "value": false,
+            "value": true,
             "basis": "本地约定",
             "ref": "FJ-专规集.md#德军空中入场单位"
           },
@@ -48283,9 +48285,10 @@
             "ref": "FJ-1.8"
           },
           "assault_bonus": {
-            "value": false,
-            "basis": "本地约定",
-            "ref": "FJ-专规集.md#德军空中入场单位"
+            "value": true,
+            "basis": "印面",
+            "ref": "FJ-2.2",
+            "qualifier": "战斗值左侧白箭头逐枚判（模板匹配 IoU=0.76；2026-12-16 目检 ge_inf_11-III_16_f.png 确认）；原本地约定“德军空中入场单位不享突击加成”与 FJ-2.2 及 §2.4b 不符，已按印面更正"
           },
           "transport": {
             "value": false,
@@ -48307,10 +48310,10 @@
       "abilities": {
         "ground_combat": true,
         "zoc": true,
-        "overrun": false,
+        "overrun": true,
         "barrage": false,
         "aa_fire": false,
-        "assault_bonus": false,
+        "assault_bonus": true,
         "transport": false,
         "special_move": false,
         "defense_only": false
@@ -49107,7 +49110,7 @@
             "ref": "SCS-2.0"
           },
           "overrun": {
-            "value": false,
+            "value": true,
             "basis": "本地约定",
             "ref": "FJ-专规集.md#德军空中入场单位"
           },
@@ -49163,7 +49166,7 @@
       "abilities": {
         "ground_combat": true,
         "zoc": true,
-        "overrun": false,
+        "overrun": true,
         "barrage": false,
         "aa_fire": false,
         "assault_bonus": false,
@@ -49230,7 +49233,7 @@
             "ref": "SCS-2.0"
           },
           "overrun": {
-            "value": false,
+            "value": true,
             "basis": "本地约定",
             "ref": "FJ-专规集.md#德军空中入场单位"
           },
@@ -49286,7 +49289,7 @@
       "abilities": {
         "ground_combat": true,
         "zoc": true,
-        "overrun": false,
+        "overrun": true,
         "barrage": false,
         "aa_fire": false,
         "assault_bonus": false,
@@ -49353,7 +49356,7 @@
             "ref": "SCS-2.0"
           },
           "overrun": {
-            "value": false,
+            "value": true,
             "basis": "本地约定",
             "ref": "FJ-专规集.md#德军空中入场单位"
           },
@@ -49409,7 +49412,7 @@
       "abilities": {
         "ground_combat": true,
         "zoc": true,
-        "overrun": false,
+        "overrun": true,
         "barrage": false,
         "aa_fire": false,
         "assault_bonus": false,

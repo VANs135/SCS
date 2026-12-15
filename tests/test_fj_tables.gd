@@ -112,39 +112,49 @@ func _terrain() -> void:
 
 
 func _airborne_overruns() -> void:
-	# 本地约定按番号和兵种核对全部实例，不依赖算子贴图或本回合选的入场方式。
-	var invalid: Array = []
+	# 通规 6.0：移动阶段凡有印刷攻击力、非炮兵的战斗单位都能突袭，与突击箭头、入场方式无关。
+	# 专规 2.2：只有突击单位自身攻击力翻倍，且全部参战者都是突击单位时才 +2。
+	# 通规 6.1a / 11.0：进击阶段只有可进击单位能突袭；空输步兵没有黄条，进击阶段不得突袭。
 	var platoons := 0
-	var ordinary: Array = []
+	var invalid: Array = []
 	for uid in g.airdrop_mod.reserve:
 		var u := g.unit_def(uid)
 		var para: bool = u.side == "axis" and str(u.formation).ends_with("FJR") \
 			and u["class"] == "infantry" and u.type == "fj"
+		# FJ-2.2 箭头按印面、不按入场方式：C299 水上飞机排（11/III/16）印面有白箭头，
+		# §2.4b 允许落地当回合移动/突袭/战斗，是空降储备中唯一非 FJR 的突击单位。
+		var arrow: bool = para or uid.begins_with("C299")
 		if para:
 			platoons += 1
-		var overrun: bool = para or u.exploit
-		if overrun and not para:
-			ordinary.append(uid)
+		var eligible: bool = u.artillery != true and str(u["class"]) != "transport" \
+			and int(u.attack) >= 1 and u.get("aa") == null
 		var rules: Dictionary = u.capabilities.rules
 		if [u.assault, u.abilities.assault_bonus, u.abilities.overrun,
-				rules.assault_bonus.value, rules.overrun.value] != [para, para, overrun, para, overrun]:
+				rules.assault_bonus.value, rules.overrun.value] != [arrow, arrow, eligible, arrow, eligible]:
 			invalid.append(uid)
-	check("air reserve distinguishes ordinary overruns from FJR assault bonuses",
-		[g.airdrop_mod.reserve.size(), platoons, ordinary, invalid], [127, 60, ["C264"], []])
+	check("air reserve keeps 6.0 overrun eligibility and printed assault arrows (FJR + C299)",
+		[g.airdrop_mod.reserve.size(), platoons, invalid], [127, 60, []])
 	_fixture()
 	g.phase = GameState.Phase.MOVEMENT
 	g._place_unit("C291", SOURCE, false)
 	g._place_unit("C101", TARGET, false)
 	g.unit_state["C284"]["air_dropped_turn"] = g.turn
 	g.invalidate_zoc()
-	check("only the paratrooper joins the stack overrun", g.overrun_attackers("C284", TARGET), ["C284"])
-	check("the air-landed infantry cannot initiate an overrun", g.overrun_attackers("C291", TARGET), [])
-	check("a mixed list cannot bypass eligibility through preview or roll",
-		[g.preview_combat(TARGET, ["C284", "C291"], true), g.roll_combat(TARGET, ["C291"], true).ok],
-		[{}, false])
+	check("air-landed rifle may initiate an overrun (6.0)",
+		g.overrun_attackers("C291", TARGET).has("C291"), true)
+	var both := g.overrun_attackers("C284", TARGET)
+	var mixed := g.preview_combat(TARGET, both, true)
+	check("stack overrun doubles only the assault unit and drops the all-assault +2",
+		[both.size(), mixed.get("attack"), mixed.get("roll_modifier")], [2, 14.0, 0])
+	check("plain 22LL rifle may also roll overrun alone", g.roll_combat(TARGET, ["C291"], true).ok, true)
 	check("ordinary attack still available to air-landed infantry", g.can_attack_from("C291", TARGET), true)
-	check("air-landing and support counters do not double", ["C267", "C265", "C266", "C299", "C291"].all(
+	check("air-landing and support counters without an arrow do not double", ["C267", "C265", "C266", "C291"].all(
 		func(id): return g.profile.overrun_unit_multiplier(g.unit_def(id)) == 1.0), true)
+	check("seaplane 11/III/16 with the printed arrow doubles in overrun (FJ-2.2, §2.4b)",
+		g.profile.overrun_unit_multiplier(g.unit_def("C299")), 2.0)
+	g.phase = GameState.Phase.EXPLOITATION
+	check("6.1a blocks exploitation overrun without an exploit box",
+		[g.overrun_targets_for("C291").is_empty(), g.overrun_targets_for("C284").is_empty()], [true, true])
 	g.phase = GameState.Phase.COMBAT
 
 
