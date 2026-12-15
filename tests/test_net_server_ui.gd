@@ -69,6 +69,44 @@ func _run() -> void:
 		a._lobby_use_server(0)
 		check("选档案恢复地址", a.lobby_server_host, "127.0.0.1")
 
+	# 建房页必须把作品/剧本做成可见可选项，不能只靠内部默认值。
+	a._goto("net_create")
+	check("建房页可进入", a.page, "net_create")
+	var work_opt := a.find_child("LobbyCreateWorkOpt", true, false) as OptionButton
+	var scen_opt := a.find_child("LobbyCreateScenarioOpt", true, false) as OptionButton
+	check("建房页有作品下拉", work_opt != null, true)
+	check("建房页有剧本下拉", scen_opt != null, true)
+	if work_opt != null:
+		check("作品下拉列出作品", work_opt.item_count > 0, true)
+		var has_rostov := false
+		for i in work_opt.item_count:
+			if str(work_opt.get_item_metadata(i)) == "rostov-41":
+				has_rostov = true
+		check("作品下拉含罗斯托夫", has_rostov, true)
+	if scen_opt != null:
+		check("剧本下拉列出剧本", scen_opt.item_count > 0, true)
+	# 真的切一次作品，确认下拉回调不会在信号里释放自己。
+	if work_opt != null:
+		var afb_idx := -1
+		for i in work_opt.item_count:
+			if str(work_opt.get_item_metadata(i)) == "autumn-for-barbarossa":
+				afb_idx = i
+				break
+		check("作品下拉含 AFB", afb_idx >= 0, true)
+		if afb_idx >= 0:
+			work_opt.select(afb_idx)
+			work_opt.item_selected.emit(afb_idx)
+			await process_frame
+			await process_frame
+			check("切作品后仍在建房页", a.page, "net_create")
+			var afb_scen := a.find_child("LobbyCreateScenarioOpt", true, false) as OptionButton
+			var has_afb_scen := false
+			if afb_scen != null:
+				for i in afb_scen.item_count:
+					if str(afb_scen.get_item_metadata(i)) == "5.0":
+						has_afb_scen = true
+			check("切到 AFB 后剧本表含 5.0", has_afb_scen, true)
+
 	# 建房：UI 选作品/剧本/阵营/公开房，点创建。
 	a.lobby_create_work = "rostov-41"
 	a.lobby_create_scenario = "2.2"
@@ -86,6 +124,8 @@ func _run() -> void:
 	check("创建房间后进入等待室", a.page, "net_wait")
 	check("房主席位 a", a.lobby_match_seat, "a")
 	check("房号六位", code.length(), 6)
+	check("等待室房主可改剧本",
+		a.find_child("WaitScenarioOpt", true, false) != null, true)
 	check("房主阵营苏军", str((a.lobby_room_data.get("seats", {}) as Dictionary).get("a", {}).get("side", "")), "soviet")
 
 	# 客机菜单独立连接同一大厅，凭公开房号入席。

@@ -1066,27 +1066,87 @@ func _render_net_direct() -> void:
 	_add(host_panel, _label("我是房主", 11, C_TEXT), Vector2(16, 10), Vector2(180, 20))
 	_add(host_panel, _label("本机席位：" + _side_name(player_side), 8.5, C_MUTED),
 		Vector2(16, 32), Vector2(200, 16))
-	_add(host_panel, _label("朋友访问地址（局域网 IP 或公网地址）", 8, C_MUTED),
-		Vector2(16, 52), Vector2(340, 14))
-	var host_edit := LineEdit.new()
-	host_edit.text = net_lan_host
-	host_edit.custom_minimum_size = Vector2(350, 26)
-	host_edit.add_theme_font_size_override("font_size", 9)
-	host_edit.add_theme_color_override("font_color", C_TEXT)
-	host_edit.add_theme_stylebox_override("normal", _style(C_INSET, C_LINE, 5))
-	host_edit.text_changed.connect(func(): net_lan_host = host_edit.text.strip_edges())
-	_add(host_panel, host_edit, Vector2(16, 68), Vector2(350, 26))
 
 	if net_host == null:
-		_add(host_panel, _label("创建本局裁判，等待朋友凭邀请入席", 8, C_DIM),
-			Vector2(16, 104), Vector2(340, 16))
-		var create := _panel(host_panel, Vector2(16, 132), Vector2(350, 34),
+		# 直连也必须在建房前选作品/剧本，不能悄悄用上次单机的残留选择。
+		_init_direct_pick()
+		_add(host_panel, _label("作品", 8, C_MUTED), Vector2(16, 52), Vector2(50, 14))
+		var work_opt := OptionButton.new()
+		work_opt.name = "DirectWorkOpt"
+		work_opt.custom_minimum_size = Vector2(350, 24)
+		work_opt.add_theme_font_size_override("font_size", 8.5)
+		for raw_work in _works:
+			var wd: Dictionary = raw_work
+			if not bool(wd.get("playable", false)):
+				continue
+			var shown := str(wd.get("nameZh", ""))
+			if shown == "":
+				shown = str(wd.get("name", wd.get("id", "")))
+			work_opt.add_item(shown)
+			work_opt.set_item_metadata(work_opt.item_count - 1, str(wd.get("id", "")))
+			if str(wd.get("id", "")) == work_id:
+				work_opt.select(work_opt.item_count - 1)
+		_add(host_panel, work_opt, Vector2(16, 66), Vector2(350, 24))
+		work_opt.item_selected.connect(func(i: int):
+			work_id = str(work_opt.get_item_metadata(i))
+			selected_scenario = ""
+			_init_direct_pick()
+			# 下拉信号处理中不能立刻释放按钮自己，等这一帧信号走完再重建。
+			call_deferred("_render"))
+
+		_add(host_panel, _label("剧本", 8, C_MUTED), Vector2(16, 96), Vector2(50, 14))
+		var scen_opt := OptionButton.new()
+		scen_opt.name = "DirectScenarioOpt"
+		scen_opt.custom_minimum_size = Vector2(350, 24)
+		scen_opt.add_theme_font_size_override("font_size", 8.5)
+		for raw_scen in _work_by_id(work_id).get("scenarios", []):
+			var sd: Dictionary = raw_scen
+			if not bool(sd.get("playable", false)):
+				continue
+			var sid := str(sd.get("id", ""))
+			if sid == "":
+				continue
+			var shown := str(sd.get("nameZh", ""))
+			if shown == "":
+				shown = str(sd.get("name", sid))
+			scen_opt.add_item("%s  %s" % [sid, shown])
+			scen_opt.set_item_metadata(scen_opt.item_count - 1, sid)
+			if sid == selected_scenario:
+				scen_opt.select(scen_opt.item_count - 1)
+		_add(host_panel, scen_opt, Vector2(16, 110), Vector2(350, 24))
+		scen_opt.item_selected.connect(func(i: int):
+			selected_scenario = str(scen_opt.get_item_metadata(i)))
+
+		_add(host_panel, _label("朋友访问地址（局域网 IP 或公网地址）", 8, C_MUTED),
+			Vector2(16, 142), Vector2(340, 14))
+		var host_edit := LineEdit.new()
+		host_edit.text = net_lan_host
+		host_edit.custom_minimum_size = Vector2(350, 24)
+		host_edit.add_theme_font_size_override("font_size", 9)
+		host_edit.add_theme_color_override("font_color", C_TEXT)
+		host_edit.add_theme_stylebox_override("normal", _style(C_INSET, C_LINE, 5))
+		host_edit.text_changed.connect(func(): net_lan_host = host_edit.text.strip_edges())
+		_add(host_panel, host_edit, Vector2(16, 158), Vector2(350, 24))
+
+		var create := _panel(host_panel, Vector2(16, 196), Vector2(350, 34),
 			_style(C_GREEN, C_GREEN_LINE, 5))
 		var create_label := _label("创建直连 →", 10, Color(0.92, 0.95, 0.89))
 		create_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		_add(create, create_label, Vector2.ZERO, create.size)
 		_hit(create, func(): _create_direct_host())
+		_add(host_panel, _label("作品与剧本在创建时锁进邀请，客机必须同版本。", 7.5, C_DIM),
+			Vector2(16, 240), Vector2(350, 14))
 	else:
+		_add(host_panel, _label("朋友访问地址（局域网 IP 或公网地址）", 8, C_MUTED),
+			Vector2(16, 52), Vector2(340, 14))
+		var host_edit := LineEdit.new()
+		host_edit.text = net_lan_host
+		host_edit.custom_minimum_size = Vector2(350, 26)
+		host_edit.add_theme_font_size_override("font_size", 9)
+		host_edit.add_theme_color_override("font_color", C_TEXT)
+		host_edit.add_theme_stylebox_override("normal", _style(C_INSET, C_LINE, 5))
+		host_edit.text_changed.connect(func(): net_lan_host = host_edit.text.strip_edges())
+		_add(host_panel, host_edit, Vector2(16, 68), Vector2(350, 26))
 		_add(host_panel, _label("邀请（复制给朋友）", 8.5, C_MUTED),
 			Vector2(16, 100), Vector2(340, 16))
 		net_invite_edit = TextEdit.new()
@@ -1174,6 +1234,47 @@ func _render_net_direct() -> void:
 		7.8, C_DIM), Vector2(56, 396), Vector2(784, 16))
 
 
+func _init_direct_pick() -> void:
+	var first_work := ""
+	for raw_work in _works:
+		var wd: Dictionary = raw_work
+		if not bool(wd.get("playable", false)):
+			continue
+		if first_work == "":
+			first_work = str(wd.get("id", ""))
+		if str(wd.get("id", "")) == work_id:
+			first_work = work_id
+			break
+	if first_work == "":
+		work_id = ""
+		selected_scenario = ""
+		return
+	if _work_by_id(work_id).is_empty() or not bool(_work_by_id(work_id).get("playable", false)):
+		work_id = first_work
+		selected_scenario = ""
+	var wd := _work_by_id(work_id)
+	var scens: Array = wd.get("scenarios", [])
+	var chosen := ""
+	if selected_scenario != "":
+		var cur := _scenario_by_id(scens, selected_scenario)
+		if not cur.is_empty() and bool(cur.get("playable", false)):
+			chosen = selected_scenario
+	if chosen == "":
+		var def_sid := str(wd.get("defaultScenario", ""))
+		var def := _scenario_by_id(scens, def_sid)
+		if not def.is_empty() and bool(def.get("playable", false)):
+			chosen = def_sid
+	if chosen == "":
+		for raw_scen in scens:
+			var sd: Dictionary = raw_scen
+			if not bool(sd.get("playable", false)):
+				continue
+			chosen = str(sd.get("id", ""))
+			if chosen != "":
+				break
+	selected_scenario = chosen
+
+
 func _ensure_net_work() -> bool:
 	if work_id == "" or not _has_work():
 		work_id = "rostov-41" if not _work_by_id("rostov-41").is_empty() \
@@ -1187,6 +1288,7 @@ func _ensure_net_work() -> bool:
 
 
 func _create_direct_host() -> void:
+	_init_direct_pick()
 	if not _ensure_net_work():
 		net_status = "没有可用的作品或剧本"
 		_render()
@@ -1264,11 +1366,24 @@ func _guest_state_text() -> String:
 
 func _net_status_text() -> String:
 	if net_guest != null:
-		return "客机：" + _guest_state_text()
+		var inv: Dictionary = net_guest.invite
+		var guest_work := str(inv.get("workId", ""))
+		var guest_scen := str(inv.get("scenarioId", ""))
+		var guest_pick := ""
+		if guest_work != "":
+			guest_pick = " · " + _work_label(guest_work)
+			if guest_scen != "":
+				guest_pick += " · " + _scenario_label(guest_work, guest_scen)
+		return "客机：" + _guest_state_text() + guest_pick
 	if net_host != null:
 		var guest_on := bool(net_host.host.is_seat_online("b")) if net_host.host != null else false
+		var pick := ""
+		if net_host.session != null:
+			var host_work := str(net_host.session.work_id)
+			var host_scen := str(net_host.session.scenario_id)
+			pick = " · " + _work_label(host_work) + " · " + _scenario_label(host_work, host_scen)
 		return ("房主：已开房 · 对手已连接" if guest_on else "房主：已开房 · 等待对手连接") + \
-			" · 本席序号 " + str(int(net_host.client.seq) if net_host.client != null else 0)
+			pick + " · 本席序号 " + str(int(net_host.client.seq) if net_host.client != null else 0)
 	return net_status if net_status != "" else "尚未创建或加入直连"
 
 
@@ -1441,13 +1556,17 @@ func _render_net_create() -> void:
 		_style(C_CARD, C_LINE, 7))
 	_add(panel, _label("作品", 8.5, C_TEXT), Vector2(18, 12), Vector2(80, 14))
 	var work_opt := OptionButton.new()
+	work_opt.name = "LobbyCreateWorkOpt"
 	work_opt.custom_minimum_size = Vector2(330, 28)
 	work_opt.add_theme_font_size_override("font_size", 9)
 	for w in _works:
 		var wd: Dictionary = w
 		if not bool(wd.get("playable", false)):
 			continue
-		work_opt.add_item(str(wd.get("name", wd.get("id", ""))))
+		var shown := str(wd.get("nameZh", ""))
+		if shown == "":
+			shown = str(wd.get("name", wd.get("id", "")))
+		work_opt.add_item(shown)
 		work_opt.set_item_metadata(work_opt.item_count - 1, str(wd.get("id", "")))
 		if str(wd.get("id", "")) == lobby_create_work:
 			work_opt.select(work_opt.item_count - 1)
@@ -1456,19 +1575,26 @@ func _render_net_create() -> void:
 		lobby_create_work = str(work_opt.get_item_metadata(i))
 		lobby_create_scenario = ""
 		_init_lobby_create_pick()
-		_render())
+		# 下拉信号处理中立即重建会释放正在发信号的按钮，延到帧末。
+		call_deferred("_render"))
 
 	_add(panel, _label("剧本", 8.5, C_TEXT), Vector2(18, 70), Vector2(80, 14))
 	var scen_opt := OptionButton.new()
+	scen_opt.name = "LobbyCreateScenarioOpt"
 	scen_opt.custom_minimum_size = Vector2(330, 28)
 	scen_opt.add_theme_font_size_override("font_size", 9)
 	var scens: Array = _work_by_id(lobby_create_work).get("scenarios", [])
 	for s in scens:
 		var sd: Dictionary = s
-		if not bool(sd.get("playable", false)) and not bool(sd.get("preview", false)):
+		# 联机只放已验证可玩的剧本；preview 留给单机预览，不进房间。
+		if not bool(sd.get("playable", false)):
 			continue
-		scen_opt.add_item(str(sd.get("name", sd.get("id", ""))))
-		scen_opt.set_item_metadata(scen_opt.item_count - 1, str(sd.get("id", "")))
+		var sid := str(sd.get("id", ""))
+		var shown := str(sd.get("nameZh", ""))
+		if shown == "":
+			shown = str(sd.get("name", sid))
+		scen_opt.add_item("%s  %s" % [sid, shown])
+		scen_opt.set_item_metadata(scen_opt.item_count - 1, sid)
 		if str(sd.get("id", "")) == lobby_create_scenario:
 			scen_opt.select(scen_opt.item_count - 1)
 	_add(panel, scen_opt, Vector2(18, 88), Vector2(330, 28))
@@ -1645,14 +1771,16 @@ func _render_net_wait() -> void:
 	if rd.is_empty():
 		_hint("还没有加入房间", Vector2(56, 52), 500.0)
 		return
-	_hint("房号 %s · 配置变化后双方重新准备；双方同版在线且准备后由房主开局" % str(rd.get("code", "")),
-		Vector2(56, 52), 660.0)
+	_hint("房号 %s · 配置变化后双方重新准备；作品创建后不可改，剧本可由房主更换；双方同版在线且准备后由房主开局" % str(rd.get("code", "")),
+		Vector2(56, 52), 720.0)
 	var head := _panel(page_root, Vector2(56, 78), Vector2(784, 104), _style(C_CARD, C_LINE, 7))
 	_add(head, _label("房号", 8.5, C_MUTED), Vector2(18, 10), Vector2(60, 14))
 	_add(head, _label(str(rd.get("code", "")), 28, C_TEXT), Vector2(16, 28), Vector2(220, 44))
 	_add(head, _label(str(rd.get("name", "")), 12, C_AMBER), Vector2(260, 16), Vector2(300, 20))
-	_add(head, _label("%s · %s · 修订 %d" % [str(rd.get("workId", "")),
-		str(rd.get("scenarioId", "")), int(rd.get("rev", 0))], 8, C_MUTED),
+	_add(head, _label("%s · %s · 修订 %d" % [
+		_work_label(str(rd.get("workId", ""))),
+		_scenario_label(str(rd.get("workId", "")), str(rd.get("scenarioId", ""))),
+		int(rd.get("rev", 0))], 8, C_MUTED),
 		Vector2(260, 42), Vector2(360, 14))
 	var seat_map: Dictionary = rd.get("seats", {})
 	var my_seat: Dictionary = (seat_map.get(lobby_match_seat, {}) as Dictionary)
@@ -1663,6 +1791,7 @@ func _render_net_wait() -> void:
 		var scens := _lobby_scenario_options(str(rd.get("workId", "")))
 		if not scens.is_empty():
 			var scen_opt := OptionButton.new()
+			scen_opt.name = "WaitScenarioOpt"
 			scen_opt.custom_minimum_size = Vector2(150, 24)
 			scen_opt.add_theme_font_size_override("font_size", 8)
 			scen_opt.tooltip_text = "房主改剧本；双方会重新准备"
@@ -1672,7 +1801,7 @@ func _render_net_wait() -> void:
 				var shown := str(sd.get("nameZh", ""))
 				if shown == "":
 					shown = str(sd.get("name", sid))
-				scen_opt.add_item(shown)
+				scen_opt.add_item("%s  %s" % [sid, shown])
 				scen_opt.set_item_metadata(scen_opt.item_count - 1, sid)
 				if sid == str(rd.get("scenarioId", "")):
 					scen_opt.select(scen_opt.item_count - 1)
@@ -1771,6 +1900,26 @@ func _render_net_wait() -> void:
 	_add(page_root, net_status_label, Vector2(56, 376), Vector2(784, 18))
 
 
+func _work_label(id: String) -> String:
+	var wd := _work_by_id(id)
+	if wd.is_empty():
+		return id
+	var shown := str(wd.get("nameZh", ""))
+	if shown == "":
+		shown = str(wd.get("name", id))
+	return shown
+
+
+func _scenario_label(work_id: String, scenario_id: String) -> String:
+	var sd := _scenario_by_id(_work_by_id(work_id).get("scenarios", []), scenario_id)
+	var shown := str(sd.get("nameZh", ""))
+	if shown == "":
+		shown = str(sd.get("name", ""))
+	if shown == "":
+		return scenario_id
+	return "%s（%s）" % [shown, scenario_id]
+
+
 func _lobby_scenario_options(work_id: String) -> Array:
 	var out: Array = []
 	if work_id == "":
@@ -1799,7 +1948,8 @@ func _lobby_change_scenario(scenario_id: String) -> void:
 	var digest := str(ContentManifest.build(work_id, scenario_id).get("digest", ""))
 	if work_id == "" or digest == "":
 		lobby_server_status = "当前剧本没有可用的内容摘要"
-		_render()
+		# 这个函数由等待室的 OptionButton 直接触发，不能同步重建正在发信号的下拉。
+		call_deferred("_render")
 		return
 	var rev := int(lobby_room_data.get("rev", -1))
 	var req: String = lobby_client.update_room(lobby_token,
@@ -1808,7 +1958,7 @@ func _lobby_change_scenario(scenario_id: String) -> void:
 	_lobby_track(req, "update")
 	if req != "":
 		lobby_server_status = "正在更改剧本…"
-	_render()
+	call_deferred("_render")
 
 
 func _lobby_rtt_text() -> String:

@@ -24,9 +24,41 @@ func _run() -> void:
 	await process_frame
 	home._goto("net_direct")
 	check("直连页可进入", home.page, "net_direct")
+	var work_opt := home.find_child("DirectWorkOpt", true, false) as OptionButton
+	var scen_opt := home.find_child("DirectScenarioOpt", true, false) as OptionButton
+	check("直连页有作品选择", work_opt != null, true)
+	check("直连页有剧本选择", scen_opt != null, true)
+	if work_opt != null:
+		check("直连页列出可联机作品", work_opt.item_count > 0, true)
+		var rostov_idx := -1
+		for i in work_opt.item_count:
+			if str(work_opt.get_item_metadata(i)) == "rostov-41":
+				rostov_idx = i
+				break
+		check("作品列表含罗斯托夫", rostov_idx >= 0, true)
+		if rostov_idx >= 0:
+			work_opt.select(rostov_idx)
+			work_opt.item_selected.emit(rostov_idx)
+	await process_frame
+	scen_opt = home.find_child("DirectScenarioOpt", true, false) as OptionButton
+	check("换作品后重建剧本列表", scen_opt != null, true)
+	if scen_opt != null:
+		var pick_22 := -1
+		for i in scen_opt.item_count:
+			if str(scen_opt.get_item_metadata(i)) == "2.2":
+				pick_22 = i
+				break
+		check("剧本列表含罗斯托夫2.2", pick_22 >= 0, true)
+		if pick_22 >= 0:
+			scen_opt.select(pick_22)
+			scen_opt.item_selected.emit(pick_22)
+	check("直连页记录所选剧本", home.selected_scenario, "2.2")
 	home.net_lan_host = "127.0.0.1"
 	home._create_direct_host()
 	check("房主创建直连", home.net_host != null, true)
+	if home.net_host != null:
+		check("邀请钉住所选作品", str(home.net_host.session.work_id), "rostov-41")
+		check("邀请钉住所选剧本", str(home.net_host.session.scenario_id), "2.2")
 	if home.net_host == null:
 		print("  ", home.net_status)
 		quit(1)
