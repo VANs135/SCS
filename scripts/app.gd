@@ -9674,9 +9674,6 @@ func _net_build_retreat_hop(options: Dictionary) -> void:
 		var uid := str(unit.get("uid", ""))
 		var hexes: Array = (unit.get("hexes", []) as Array).duplicate()
 		var current := str(_net_path_picks.get(uid, ""))
-		if current == "" and not hexes.is_empty():
-			current = str(hexes[0])
-			_net_path_picks[uid] = current
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 4)
 		_net_decision_body.add_child(row)
@@ -9686,18 +9683,28 @@ func _net_build_retreat_hop(options: Dictionary) -> void:
 		var pick := OptionButton.new()
 		pick.add_theme_font_size_override("font_size", 8)
 		pick.custom_minimum_size = Vector2(180, 24)
-		for hx in hexes:
-			pick.add_item(str(hx))
 		if hexes.is_empty():
 			pick.add_item("无合法落点")
 			pick.disabled = true
 			ok = false
 		else:
-			for i in hexes.size():
-				if str(hexes[i]) == current:
-					pick.select(i)
+			# 不替玩家预选第一格；每个单位都必须由本席自己点出落点。
+			pick.add_item("选择落点…")
+			for hx in hexes:
+				pick.add_item(str(hx))
+			if current != "":
+				for i in hexes.size():
+					if str(hexes[i]) == current:
+						pick.select(i + 1)
+			if current == "":
+				pick.select(0)
+				ok = false
 			pick.item_selected.connect(func(idx: int):
-				_net_path_picks[uid] = str(hexes[idx]))
+				if idx <= 0:
+					_net_path_picks.erase(uid)
+				else:
+					_net_path_picks[uid] = str(hexes[idx - 1])
+				_net_rebuild_decision())
 		row.add_child(pick)
 	_net_add_button("确认撤退落点", func():
 		var paths := {}
@@ -9727,8 +9734,6 @@ func _net_build_advance(options: Dictionary) -> void:
 	_net_add_note("战斗结束，可选推进单位（可留空表示不推进）：")
 	for unit in units:
 		var uid := str(unit.get("uid", ""))
-		if _net_advance_units.is_empty() and units.size() == 1:
-			_net_advance_units.append(uid)
 		var on := _net_advance_units.has(uid)
 		_net_add_button(("✔ " if on else "   ") + str(unit.get("name", uid)),
 			func(): _net_toggle_arr(uid, _net_advance_units))
@@ -9774,8 +9779,6 @@ func _net_build_reinforcement(options: Dictionary) -> void:
 func _net_build_step_loss(options: Dictionary) -> void:
 	var units := _net_unit_list(options)
 	_net_add_note("炮击减损：选择承担减损的单位")
-	if _net_step_pick == "" and not units.is_empty():
-		_net_step_pick = str((units[0] as Dictionary).get("uid", ""))
 	for unit in units:
 		var uid := str(unit.get("uid", ""))
 		var on := uid == _net_step_pick

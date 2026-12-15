@@ -102,6 +102,11 @@ func _button_prefix(app, prefix: String) -> Button:
 	return null
 
 
+func _options(app) -> Array:
+	# 撤退逐格把 OptionButton 放在每个单位行里，必须递归找。
+	return app._net_decision_body.find_children("*", "OptionButton", true, false)
+
+
 func _show(app, fake, d: Dictionary) -> void:
 	app._net_last_seq = int(fake.client.seq)
 	app._net_last_decision_id = str(d.get("id", ""))
@@ -169,15 +174,27 @@ func _run() -> void:
 	check("战斗损失发出答复", a1.get("kind", ""), "combat_loss")
 	check("战斗损失负载", a1.get("choice", {}), {"steps": 2, "units": ["C004"]})
 
-	# 2) 撤退逐格：默认第一落点，点确认。
+	# 2) 撤退逐格：每个单位都要由本席选落点，不预选第一格。
 	var d2 := {"id": "p7-hop", "kind": "retreat_hop", "mine": true,
 		"options": {"units": [
 			{"uid": "A1", "name": "Rifle A", "hexes": ["10.01", "10.02"]},
 			{"uid": "A2", "name": "Rifle B", "hexes": ["11.01"]}]}}
 	await _show(app, fake, d2)
 	check("撤退逐格窗可见", app._net_decision_panel.visible, true)
+	var hop_picks := _options(app)
+	check("撤退逐格不预选落点", hop_picks.size(), 2)
+	if hop_picks.size() == 2:
+		check("第一枚仍是占位项", hop_picks[0].selected, 0)
+		check("第二枚仍是占位项", hop_picks[1].selected, 0)
 	var hop_ok := _button_prefix(app, "确认撤退落点")
-	check("撤退逐格确认可点", hop_ok != null and not hop_ok.disabled, true)
+	check("未选落点时确认禁用", hop_ok != null and hop_ok.disabled, true)
+	if hop_picks.size() == 2:
+		await _select_option(hop_picks[0], 1)
+	hop_picks = _options(app)
+	if hop_picks.size() == 2:
+		await _select_option(hop_picks[1], 1)
+	hop_ok = _button_prefix(app, "确认撤退落点")
+	check("两枚都选完后确认可点", hop_ok != null and not hop_ok.disabled, true)
 	if hop_ok != null:
 		await _click(hop_ok)
 	var a2 := _last_answer(fake)
@@ -270,14 +287,20 @@ func _run() -> void:
 	check("增援发出答复", a7.get("kind", ""), "reinforcement")
 	check("增援负载", a7.get("choice", {}), {"index": 3, "action": "enter"})
 
-	# 8) 炮击减损：默认第一枚，点确认。
+	# 8) 炮击减损：不预选第一枚，先点单位再确认。
 	var d8 := {"id": "p7-step", "kind": "step_loss", "mine": true,
 		"options": {"units": [
 			{"uid": "F1", "name": "Gren A"}, {"uid": "F2", "name": "Gren B"}]}}
 	await _show(app, fake, d8)
 	check("炮击减损窗可见", app._net_decision_panel.visible, true)
 	var step_ok := _button_prefix(app, "确认减损")
-	check("炮击减损确认可点", step_ok != null and not step_ok.disabled, true)
+	check("未选单位时确认禁用", step_ok != null and step_ok.disabled, true)
+	var step_a := _button_with(app, "Gren A")
+	check("炮击减损有单位", step_a != null, true)
+	if step_a != null:
+		await _click(step_a)
+	step_ok = _button_prefix(app, "确认减损")
+	check("选中后可确认", step_ok != null and not step_ok.disabled, true)
 	if step_ok != null:
 		await _click(step_ok)
 	var a8 := _last_answer(fake)

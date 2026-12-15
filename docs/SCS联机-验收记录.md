@@ -401,3 +401,13 @@ INS 5.4 的跨进程探针证明的是历史落点 `air_drop`；FJ 走的是完�
 - **测试**：`tests/test_net_ins_dz_place.gd` 覆盖 12 剧本门禁/载入/开局、5.1 逐格与铺满确认（确认后进入德军初设）、5.2 二选一、5.9 未选方案防绕过与自由方案、5.10 历史方案收口，0 失败；`tests/test_net_ins_dz_ui.gd` 9 断言 0 失败，验证盟军点格发 `air_dz_place`、确认发 `air_dz_confirm`、放完自动选下一枚、德军窗不可见且点格不被吞；`tests/test_net_ins_dz_cross_process.gd` 真实裁判进程 + 两个独立客户端进程，5.2 盟军提交 `air_dz_place`，29 断言 0 失败。
 - **回归**：`test_net_ins_airdrop.gd` 42/0、`test_net_ins_airdrop_ui.gd` 16/0、`test_net_lobby_ins_5_4.gd` 38/0、`test_net_accept_ins_5_4.gd` 134/0、`test_net_home_direct_ins.gd` 21/0 均通过；`test_ins_airdrop.gd` 本地 UI 也全过。
 - **边界**：本次验证的是“入口 + 放置命令 + 席位隔离”，不等于 12 个剧本的 8 步整剧验收全部跑完。5.5–5.8 的整局、5.3/5.12 的长回合与增援、各剧本终局/断线重连仍按待办清单逐条验收；Android 真机与公网 WSS 仍按 P0-3/P0-6 待外部条件。
+
+## 2026-12-16 PVP 待选不预选、不代答
+
+- `NET` 开局在 `app.gd` 的联机分支直接 `ai = null`，不会走 `_maybe_auto_setup_ai()`、`_maybe_auto_*`、`_ai_turn()`；PVE 的 AI 自动路径只由 `_is_pve()` 进入。
+- 联机待选按裁判下发的 `decision.mine/owner` 只给对应席位；对手只看到“等待对手选择…”，不生成可提交按钮。`_net_answer()` 只在玩家点选后发答复，不存在按超时或唯一选项自动提交。
+- 撤退逐格：每个单位从“选择落点…”开始，不预选第一格；全部单位选完前“确认撤退落点”禁用。与 PVE 的 `_open_retreat()` 口径一致。
+- 炮击减损：不预选第一枚单位；未选前“确认减损”禁用。与 PVE 的 `_open_step_loss_choice()` 口径一致。
+- 推进：不自动勾选唯一候选，玩家要自己点单位或明确选“不推进”。
+- **测试**：`tests/test_net_ui_clicks.gd` 增加“撤退不预选、未选禁用、选完可确认”“炮击减损不预选、选中后可确认”，全套 0 失败。
+- **边界**：联机显示层仍用 `_net_decision_panel` 承接裁判下发的 `decision`，不是把 PVE 的 `choice_card` 原样搬过来；两者共用同一组规则状态与选项语义。这样不会让客户端本地改状态，也不需要为两边各写一套规则 UI。
