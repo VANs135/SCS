@@ -113,6 +113,12 @@ func _run() -> void:
 		check("air_plan 带 uid", str(sent.get("payload", {}).get("uid", "")), uid)
 		check("air_plan 带 hex", str(sent.get("payload", {}).get("hex", "")), hx)
 		check("air_plan 带入场方式", str(sent.get("payload", {}).get("choice", "")), choice)
+		# 裁判提交成功后会清空 dropSelected；轴心本机应自动选中同一排下一枚。
+		st.drop_selected = ""
+		app._net_consume_air({"air": {"last": {
+			"kind": "air_plan", "uid": uid, "seq": 1}}})
+		check("联机安排后自动选下一枚", str(st.drop_selected) != "", true)
+		check("自动选中不是原算子", str(st.drop_selected) != uid, true)
 
 	# 结算按钮走裁判。
 	if app.air_plan_resolve.visible:

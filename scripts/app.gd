@@ -9326,6 +9326,17 @@ func _net_consume_air(view: Dictionary) -> void:
 		return
 	_net_last_air_sig = sig
 	var kind := str(last.get("kind", ""))
+	if kind == "air_plan":
+		# 联机轴心每安排一单，裁判会把 dropSelected 清空；在本地把同一排的
+		# 下一枚选中，否则 24/36/72 点的整波要反复回名册点算子。
+		var plan_uid := str(last.get("uid", ""))
+		if plan_uid == "":
+			return
+		var plan_row: Array = _airdrop_row_units(plan_uid)
+		var plan_next := _advance_airdrop_selection(plan_uid, plan_row)
+		if plan_next != "":
+			_toast("已选下一枚 %s，继续点落点" % state.unit_name(plan_next))
+		return
 	if kind != "air_drop" and kind != "air_adjust":
 		return
 	var uid := str(last.get("uid", ""))

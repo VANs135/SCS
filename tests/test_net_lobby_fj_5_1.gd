@@ -255,6 +255,27 @@ func _run() -> void:
 	check("安排空运被裁判接受", order_ok, true)
 	await _wait_board(net, [a, b], app_a)
 	check("裁判账本记下单", app_a.state.vp_ledger.get("airlift", {}).get("orders", {}).has(uid), true)
+	check("安排后自动选中下一枚", str(app_a.state.drop_selected) != "", true)
+
+	# 连续安排第二单：不重新点轴心名册，直接用自动选中的算子再点落点。
+	var order2 := _find_air_order(app_a.state)
+	check("找到第二单", not order2.is_empty(), true)
+	if not order2.is_empty():
+		var uid2 := str(order2.get("uid", ""))
+		var hx2 := str(order2.get("hex", ""))
+		var choice2 := str(order2.get("choice", ""))
+		app_a.state.drop_selected = uid2
+		app_a.air_plan_mode.clear()
+		app_a.air_plan_mode.add_item(choice2)
+		app_a.air_plan_mode.set_item_metadata(0, choice2)
+		app_a.air_plan_mode.select(0)
+		var seq_before_order2 := int(a.net_guest.client.seq)
+		app_a._on_drop_hex(hx2)
+		check("第二单被裁判接受", await _wait(net, [a, b],
+			func(): return int(a.net_guest.client.seq) > seq_before_order2), true)
+		await _wait_board(net, [a, b], app_a)
+		check("裁判账本记下第二单",
+			app_a.state.vp_ledger.get("airlift", {}).get("orders", {}).has(uid2), true)
 
 	var seq_before_resolve := int(a.net_guest.client.seq)
 	app_a.air_plan_resolve.pressed.emit()
