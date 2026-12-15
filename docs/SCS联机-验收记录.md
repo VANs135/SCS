@@ -6,7 +6,7 @@
 
 ### 实现
 
-- `scripts/net/net_caps.gd`：FJ 只放 5.1，5.2/5.3 继续由 `scenario_gate` 挡住。
+- `scripts/net/net_caps.gd`：FJ 当时只放 5.1，5.2/5.3 继续由 `scenario_gate` 挡住；5.2/5.3 后续在同日下节开放。
 - `scripts/net/airdrop_net.gd`：FJ 与 INS 分流；FJ 支持 `air_plan`、`air_plan_cancel`、`air_plan_historical`、`air_plan_resolve`、`air_choice`。轴心提交 Ju-52 分单并结算；结算后按待选归属作答：防空归盟军，飘散/地形损失归轴心。
 - `scripts/net/protocol.gd`：新增五条命令及载荷白名单/类型校验。
 - `scripts/net/match_session.gd`：`air_choice` 不按 `active_side` 一刀切，改用 `NetAirdrop.side_can_act()` 判断当前待选归属；命令分派接入 FJ。
@@ -17,7 +17,7 @@
 
 `tests/test_net_fj_airdrop.gd` 37 条断言 0 失败，`tests/test_net_fj_airdrop_ui.gd` 15 条断言 0 失败，覆盖：
 
-- FJ 5.1 开放，5.2/5.3 仍挡；
+- FJ 5.1 开放，5.2/5.3 当时仍挡（下节已开）；
 - 轴心视图有完整账本，盟军视图无订单；
 - 盟军不能提交 `air_plan`；
 - 轴心安排 Ju-52、推进序号、裁判记单；
@@ -35,7 +35,14 @@
 
 ### 未覆盖
 
-真实双客户端 UI 点击、大厅建房、断线重连和终局界面记录尚未跑；防空/地形损失的 UI 按钮由 `test_net_fj_airdrop_ui.gd` 覆盖到入口，真实画面待补。5.2/5.3 未开放。
+真实双客户端 UI 点击、大厅建房、断线重连和终局界面记录尚未跑；防空/地形损失的 UI 按钮由 `test_net_fj_airdrop_ui.gd` 覆盖到入口，真实画面待补。5.2/5.3 的裁判会话见下节。
+
+## 2026-12-15 FJ 5.2 / 5.3 裁判会话整局
+
+- `tests/test_net_accept_fj_5_2.gd` 65 条断言 0 失败：10 回合、165 阶段、8 次空运结算、22 次待选；中途与终局恢复摘要一致。覆盖机场空运、条件空运、机场补给站、防空和超堆叠。
+- `tests/test_net_accept_fj_5_3.gd` 109 条断言 0 失败：15 回合、245 阶段、11 次空运结算、57 次待选；中途与终局恢复摘要一致。覆盖水上飞机、体育场/村庄特殊伞降、条件空运、机场补给站和超堆叠。
+- `NetCaps` 已放 FJ 5.1/5.2/5.3；`test_net_fj_airdrop.gd` 与 `test_net_ins_airdrop.gd` 的门禁断言同步改为开放。
+- 未覆盖：5.2/5.3 的真实双客户端 UI 点击、大厅建房、断线重连和终局界面记录。
 
 ## 2026-12-14 罗斯托夫 2.1–2.4、AFB 5.0（裁判会话层）
 
@@ -209,12 +216,12 @@ AFB 5.0 的 13 组锚点初设只需双方确认；18 次待选全部是超堆�
 
 ## 2026-12-15 INS 5.4 历史空投联机（FJ/INS 分流）
 
-按“FJ 与 INS 空降不是一套流程”拆开，先只放 INS 5.4 历史落点；FJ 的 Ju-52 空运规划、防空/飘散应答，以及 INS 需要 DZ/LZ 标定的剧本继续挡在入口。
+按“FJ 与 INS 空降不是一套流程”拆开，先只放 INS 5.4 历史落点；FJ 的 Ju-52 空运规划、防空/飘散应答，以及 INS 需要 DZ/LZ 标定的剧本当时继续挡在入口。FJ 5.1–5.3 随后在同日下节开放。
 
-- **能力门禁**：新增 `scripts/net/net_caps.gd`。`air_mode()` 把 FJ 标成 `fj_planning`、INS 标成 `ins_historical`；`scenario_gate()` 只放 INS 5.4，FJ 全挡、INS 其余剧本按 DZ/LZ 未接入挡。首页直连、大厅建房/改房/开局、裁判 `setup_new` 四处复用同一张表。
+- **能力门禁**：新增 `scripts/net/net_caps.gd`。`air_mode()` 把 FJ 标成 `fj_planning`、INS 标成 `ins_historical`；`scenario_gate()` 当时只放 INS 5.4，FJ 全挡、INS 其余剧本按 DZ/LZ 未接入挡；后续已按 FJ 5.1–5.3 放开。首页直连、大厅建房/改房/开局、裁判 `setup_new` 四处复用同一张表。
 - **裁判适配**：新增 `scripts/net/airdrop_net.gd`。`air_drop` 只收 `uid`，由裁判调 `state.airdrop_drop()` 掷方向/距离/损失；`air_adjust` 只收 `hex`，处理滑翔机落点修正。命令只允许空降方席提交，阶段和 `dz_active` 都在裁判校验。
 - **视图**：盟军席收到 `markers/points/spent/done/gliderPending`；德军席只收到 `mode/noPoints/dzActive/dzSide` 和公开落点结果，滑翔机 `options` 在对手视图里被擦除。`ViewMirror` 新增 `_apply_air`，并给空降/增援首次入场的算子补 `unit_state` 动态壳，否则客机只收到 hex、盘面没有这枚算子。
 - **客户端入口**：INS 联机时，点历史落点不再本地 `airdrop_drop`，改发 `air_drop`；滑翔机修正点高亮格改发 `air_adjust`。裁判回执按 `seq|kind|uid` 去重，只弹一次空降判定卡，并自动选同排下一枚。
 - **断线恢复**：`MatchSession._capture_state()` 补 `dz.side/mode/selected/setupHold/altMarker/altOptions/choice` 与 `airState.noPoints/points/spent/done/gliderPending`。此前只存 `active/markers/airdrop`，重连后已投送名册会丢，能重复投同一枚。
-- **测试**：新增 `tests/test_net_ins_airdrop.gd`，42 条断言 0 失败。覆盖 FJ/INS 能力表、大厅拒绝 FJ 房、5.4 历史 DZ、德军越席被拒、盟军投送推进序号、双方视图、重复命令、断线恢复已投送名册、客机镜像 DZ/落图。联机、空投、FJ 兼容与 UI 共 18 个测试复跑 0 失败。
-- **未做**：FJ 的 `queue_order`/`resolve_orders`/`confirm_choice` 联机命令；INS 5.9+ 的 DZ 选择、落点标定与滑翔机逐枚修正；5.4 只是空投片通过，整局 8 步验收仍未跑。
+- **测试**：新增 `tests/test_net_ins_airdrop.gd`，42 条断言 0 失败。覆盖 FJ/INS 能力表、当时大厅拒绝 FJ 房、5.4 历史 DZ、德军越席被拒、盟军投送推进序号、双方视图、重复命令、断线恢复已投送名册、客机镜像 DZ/落图。联机、空投、FJ 兼容与 UI 共 18 个测试复跑 0 失败。
+- **未做（当时）**：FJ 的 `queue_order`/`resolve_orders`/`confirm_choice` 联机命令；INS 5.9+ 的 DZ 选择、落点标定与滑翔机逐枚修正；5.4 只是空投片通过，整局 8 步验收仍未跑。FJ 三剧本的裁判会话和 5.1 直连已在后续补上。

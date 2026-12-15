@@ -31,10 +31,10 @@ func _init() -> void:
 
 
 func _run() -> void:
-	# 1) 能力表：只放 5.1，其他 FJ 剧本继续挡。
+	# 1) 能力表：FJ 三剧本都已开放。
 	check("FJ 5.1 开放", bool(Caps.scenario_gate(WORK, "5.1").get("ok", false)), true)
-	check("FJ 5.2 仍挡", bool(Caps.scenario_gate(WORK, "5.2").get("ok", true)), false)
-	check("FJ 5.3 仍挡", bool(Caps.scenario_gate(WORK, "5.3").get("ok", true)), false)
+	check("FJ 5.2 开放", bool(Caps.scenario_gate(WORK, "5.2").get("ok", false)), true)
+	check("FJ 5.3 开放", bool(Caps.scenario_gate(WORK, "5.3").get("ok", false)), true)
 
 	# 2) 裁判会话：把 FJ 推进到空降阶段。
 	var st := GameState.new()

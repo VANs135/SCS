@@ -32,15 +32,15 @@ func _init() -> void:
 func _run() -> void:
 	# 1) 能力表：FJ 与 INS 不是同一套空降。
 	check("FJ 是空运规划模式", Caps.air_mode("fallschirmjaeger"), Caps.AIR_FJ_PLANNING)
-	check("FJ 5.3 仍挡", bool(Caps.scenario_gate("fallschirmjaeger", "5.3").get("ok", true)), false)
+	check("FJ 5.3 开放", bool(Caps.scenario_gate("fallschirmjaeger", "5.3").get("ok", false)), true)
 	check("INS 5.4 开放", bool(Caps.scenario_gate("it-never-snows", "5.4").get("ok", false)), true)
 	check("INS 5.9 仍待接入",
 		bool(Caps.scenario_gate("it-never-snows", "5.9").get("ok", true)), false)
 
 	var svc = ServiceScript.new()
 	var fj_room: Dictionary = svc.create_room("fj-host", "fallschirmjaeger", "5.3",
-		"digest-fj", "axis", "FJ 不应建房", false)
-	check("大厅拒绝 FJ 联机房", str(fj_room.get("code", "")), ProtoScript.ERR_UNSUPPORTED)
+		"digest-fj", "axis", "FJ 5.3", false)
+	check("大厅允许 FJ 5.3 房", bool(fj_room.get("ok", false)), true)
 	var ins_room: Dictionary = svc.create_room("ins-host", "it-never-snows", "5.4",
 		"digest-ins", "allied", "INS 5.4", false)
 	check("大厅允许 INS 5.4", bool(ins_room.get("ok", false)), true)
