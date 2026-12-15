@@ -38,8 +38,8 @@ func _drop(app) -> void:
 
 func _mask_alpha(board, at: Vector2) -> float:
 	var img: Image = board._out_mask.get_image()
-	var x := clampi(roundi(at.x / 6.0), 0, img.get_width() - 1)
-	var y := clampi(roundi(at.y / 6.0), 0, img.get_height() - 1)
+	var x := clampi(roundi(at.x / board.MASK_DIV), 0, img.get_width() - 1)
+	var y := clampi(roundi(at.y / board.MASK_DIV), 0, img.get_height() - 1)
 	return img.get_pixel(x, y).a
 
 

@@ -135,6 +135,9 @@ const EXIT_FILL := Color(0.30, 0.52, 0.86, 0.30)
 const EXIT_EDGE := Color(0.62, 0.80, 1.00, 0.95)
 const EXIT_TEXT := Color(0.90, 0.95, 1.00, 0.95)
 const TARGET_COLOR := Color(0.72, 0.26, 0.18)
+## 战场范围遮罩的分辨率除数（越小越清，内存越大）。烘一次后缓存到 user://，
+## 换剧本/换作品靠 _mask_cache_path() 里的键区分。
+const MASK_DIV := 6.0
 
 
 func setup(game_state, texture: Texture2D, counters: Dictionary) -> void:
@@ -167,7 +170,15 @@ func setup(game_state, texture: Texture2D, counters: Dictionary) -> void:
 				continue
 			if not bool(state.profile.in_play_area(str(hx))):
 				_out_area.append(Vector2(float(h["cx"]), float(h["cy"])))
-	_out_mask = _build_out_mask() if not _out_area.is_empty() else null
+	if not _out_area.is_empty():
+		_out_mask = _load_cached_mask()
+		if _out_mask == null:
+			var img := _build_out_mask_image(MASK_DIV)
+			if img != null:
+				_save_cached_mask(img)
+				_out_mask = ImageTexture.create_from_image(img)
+	else:
+		_out_mask = null
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	clip_contents = true
 	_recalc_fit()
@@ -189,6 +200,42 @@ func _hex_r() -> float:
 
 func _logical_size() -> Vector2:
 	return _map_size
+
+
+## 缓存键：作品 + 剧本 + 范围字段 + 范围外格数 + 地图尺寸 + 除数。
+## 剧本或地图一改，键就变，旧缓存自然失效，不会画出上一版的灰区。
+func _mask_cache_path() -> String:
+	var work_id := str(state.profile.work_id) if state != null and state.profile != null else ""
+	var sid := ""
+	var area := ""
+	if state != null and state.scenario is Dictionary:
+		sid = str(state.scenario.get("scenarioId", ""))
+		area = JSON.stringify(state.scenario.get("playAreaSheets", state.scenario.get("playingArea", {})))
+	var ts := _logical_size()
+	var raw := "%s|%s|%s|%d|%d|%d|%.0f" % [work_id, sid, area, _out_area.size(),
+		int(ts.x), int(ts.y), MASK_DIV]
+	if work_id == "":
+		return ""
+	return "user://area_mask/%s.png" % raw.md5_text()
+
+
+## 预算好的遮罩（上一局烘过就直接读，INS 5.12 这种大范围剧本省 0.2–0.4 s）。
+func _load_cached_mask() -> ImageTexture:
+	var path := _mask_cache_path()
+	if path == "" or not FileAccess.file_exists(path):
+		return null
+	var img := Image.load_from_file(ProjectSettings.globalize_path(path))
+	if img == null:
+		return null
+	return ImageTexture.create_from_image(img)
+
+
+func _save_cached_mask(img: Image) -> void:
+	var path := _mask_cache_path()
+	if path == "" or img == null:
+		return
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("user://area_mask"))
+	img.save_png(ProjectSettings.globalize_path(path))
 
 
 func _recalc_fit() -> void:
@@ -817,14 +864,14 @@ func _draw_engineer_works(r: float, view_rect: Rect2) -> void:
 			draw_colored_polygon(dia2, wcol)
 
 
-## 把范围外格烘成 1/6 地图分辨率的遮罩：每格盖一枚六边形图章，图章略大于格
+## 把范围外格烘成 1/MASK_DIV 地图分辨率的遮罩：每格盖一枚六边形图章，图章略大于格
 ## （半径 ×1.04）以保证相邻格接缝被填满；放大后线性过滤会把边缘抹平。
-## 遮罩只在 setup 里生成一次，_draw 每帧只画一张贴图。
-func _build_out_mask() -> ImageTexture:
+## 结果按 _mask_cache_path() 缓存，_draw 每帧只画一张贴图。
+func _build_out_mask_image(div: float) -> Image:
 	var ts := _logical_size()
 	if ts.x <= 0.0 or ts.y <= 0.0:
 		return null
-	const DIV := 6.0
+	var DIV := maxf(1.0, div)
 	var mw := maxi(1, ceili(ts.x / DIV))
 	var mh := maxi(1, ceili(ts.y / DIV))
 	var img := Image.create(mw, mh, false, Image.FORMAT_RGBA8)
@@ -875,7 +922,7 @@ func _build_out_mask() -> ImageTexture:
 	for center in _out_area:
 		var at := Vector2i(roundi(center.x / DIV) - sw / 2, roundi(center.y / DIV) - sh / 2)
 		img.blend_rect(stamp, Rect2i(0, 0, sw, sh), at)
-	return ImageTexture.create_from_image(img)
+	return img
 
 
 ## 战场范围之外整片压灰：一张遮罩贴图盖住地图，透明处就是战场。

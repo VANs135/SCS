@@ -4271,19 +4271,52 @@ func _load_counters() -> Dictionary:
 	for uid in state.unit_defs:
 		var def: Dictionary = state.unit_defs[uid]
 		for key in ["image", "back_image"]:
-			var source := str(def.get(key, ""))
+			var raw = def.get(key, "")
+			if raw == null:
+				continue
+			var source := str(raw)
 			var f := source.get_file()
 			if source.begins_with("res://"):
 				explicit[f] = source
 				continue
 			if f != "":
 				need[f] = true
-	_scan_counters("res://assets/counters", need, out)
+	# 先用整包：一张 pack_<work>.res 顶上千次小文件读取（见 CounterPack 注释）。
+	# 包里没有的（新加还没重烘的图）退回逐张扫目录，保证不会因为漏烘而缺图。
+	var rest := need.duplicate()
+	_load_counter_pack(rest, out)
+	_scan_counters("res://assets/counters", rest, out)
 	for f in explicit:
 		var tex := _load_texture(explicit[f])
 		if tex != null:
 			out[f.get_basename()] = tex
 	return out
+
+
+func _load_counter_pack(rest: Dictionary, out: Dictionary) -> void:
+	if state == null or state.profile == null:
+		return
+	var path := CounterPack.path_for(str(state.profile.work_id))
+	if not ResourceLoader.exists(path):
+		return
+	var pack = load(path)
+	if pack == null or not (pack is CounterPack):
+		return
+	var items: Dictionary = (pack as CounterPack).items
+	var done: Array = []
+	for raw in rest:
+		# rest 的键是带扩展名的文件名（_scan_counters 按目录里的文件名比），
+		# 包里的键是不带扩展名的名字（贴图字典也按这个名字取）。
+		var name := str(raw).get_basename()
+		if not items.has(name):
+			continue
+		var img := Image.new()
+		if img.load_png_from_buffer(items[name]) != OK:
+			continue
+		out[name] = ImageTexture.create_from_image(img)
+		done.append(raw)
+	for raw in done:
+		rest.erase(raw)
 
 
 func _scan_counters(dir_path: String, need: Dictionary, out: Dictionary) -> void:
