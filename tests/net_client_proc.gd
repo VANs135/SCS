@@ -164,10 +164,34 @@ func _fj_choice_type(pending: Dictionary) -> String:
 
 
 ## 轴心一次可以安排多单，直到没有合法算子或达到测试上限。
-func _plan_fj_wave(guest, app, limit: int) -> Dictionary:
+## use_history 为真时先让裁判按历史落点整批预排，再用普通合法格补排。
+func _plan_fj_wave(guest, app, limit: int, use_history := false) -> Dictionary:
 	var planned := 0
+	var history_orders := 0
 	var details: Array = []
+	if use_history:
+		var hist := await _submit_wait(guest, "air_plan_historical", {})
+		if not bool(hist.get("ok", false)):
+			return {"ok": false, "orders": 0, "history": 0, "filled": 0,
+				"details": details,
+				"error": "air_plan_historical: " + str(hist.get("error", ""))}
+		var c0 = app.state.airdrop_mod if app.state != null else null
+		for _h in 30:
+			guest.poll()
+			c0 = app.state.airdrop_mod if app.state != null else null
+			if c0 != null and not (c0.controls().get("planned", {}) as Dictionary).is_empty():
+				break
+			await create_timer(0.05).timeout
+		if c0 != null:
+			history_orders = (c0.controls().get("planned", {}) as Dictionary).size()
+		if history_orders <= 0:
+			return {"ok": false, "orders": 0, "history": 0, "filled": 0,
+				"details": details, "error": "air_plan_historical: empty"}
+		planned = history_orders
 	for _i in range(limit):
+		var c = app.state.airdrop_mod if app.state != null else null
+		if c == null or int(c.airdrop_available_points("airDrop")) <= 0:
+			break
 		# 首单尽量落在盟军防空火网内，后面的单再按普通合法落点铺开，
 		# 这样完整波次既覆盖多单，也能把防空作答交给盟军席。
 		var order := _find_fj_order(app.state, _i == 0)
@@ -177,17 +201,19 @@ func _plan_fj_wave(guest, app, limit: int) -> Dictionary:
 			break
 		var sent := await _submit_wait(guest, "air_plan", order)
 		if not bool(sent.get("ok", false)):
-			return {"ok": false, "orders": planned, "details": details,
+			return {"ok": false, "orders": planned, "history": history_orders,
+				"filled": planned - history_orders, "details": details,
 				"error": "air_plan: " + str(sent.get("error", ""))}
 		details.append(order.duplicate(true))
 		planned += 1
 		for _j in 30:
 			guest.poll()
-			var c = app.state.airdrop_mod if app.state != null else null
-			if c != null and (c.controls().get("planned", {}) as Dictionary).has(str(order["uid"])):
+			var c2 = app.state.airdrop_mod if app.state != null else null
+			if c2 != null and (c2.controls().get("planned", {}) as Dictionary).has(str(order["uid"])):
 				break
 			await create_timer(0.05).timeout
-	return {"ok": planned > 0, "orders": planned, "details": details,
+	return {"ok": planned > 0, "orders": planned, "history": history_orders,
+		"filled": planned - history_orders, "details": details,
 		"error": "" if planned > 0 else "no valid air order"}
 
 
@@ -227,7 +253,8 @@ func _drive_fj_choices(guest, app, timeout_ms: int) -> Dictionary:
 
 ## FJ 跨进程完整空降波次：轴心安排多单并结算；双方按 pending.side
 ## 处理防空/飘散/地形损失，直到账本 stage=closed。
-func _fj_airflow(guest, app, done_path: String) -> Dictionary:
+func _fj_airflow(guest, app, done_path: String, wave_limit: int = 6,
+		use_history := false) -> Dictionary:
 	var advanced := await _advance_to_air_drop(guest, app)
 	if not bool(advanced.get("ok", false)):
 		var failed := {"ok": false, "stage": "advance", "error": str(advanced.get("error", ""))}
@@ -241,7 +268,7 @@ func _fj_airflow(guest, app, done_path: String) -> Dictionary:
 				"stage": "choices", "result": follower_choices}
 			_write(done_path + ".follower_fail", follower_failed)
 			return follower_failed
-		if not await _wait_file(done_path, 30000):
+		if not await _wait_file(done_path, 60000):
 			return {"ok": false, "role": "follower", "stage": "wait_done",
 				"error": "leader done missing", "choices": follower_choices}
 		var leader := _read_json(done_path)
@@ -258,7 +285,7 @@ func _fj_airflow(guest, app, done_path: String) -> Dictionary:
 			"choices": int(follower_choices.get("choices", 0)),
 			"byType": follower_choices.get("byType", {}),
 			"closed": true, "seq": int(guest.client.seq) if guest.client != null else -1}
-	var wave := await _plan_fj_wave(guest, app, 6)
+	var wave := await _plan_fj_wave(guest, app, wave_limit, use_history)
 	if not bool(wave.get("ok", false)):
 		var plan_failed := {"ok": false, "role": "leader", "stage": "plan",
 			"orders": int(wave.get("orders", 0)), "error": str(wave.get("error", ""))}
@@ -275,6 +302,8 @@ func _fj_airflow(guest, app, done_path: String) -> Dictionary:
 	var result := {"ok": bool(choices.get("ok", false)), "role": "leader",
 		"stage": "closed" if bool(choices.get("closed", false)) else "choices",
 		"orders": int(wave.get("orders", 0)), "details": wave.get("details", []),
+		"history": int(wave.get("history", 0)),
+		"filled": int(wave.get("filled", 0)),
 		"choices": int(choices.get("choices", 0)),
 		"byType": choices.get("byType", {}),
 		"closed": bool(choices.get("closed", false)),
@@ -295,6 +324,8 @@ func _run() -> void:
 	var work := _arg("work")
 	var scenario := _arg("scenario")
 	var action := _arg("action")
+	var wave_limit := int(_arg("wave-limit"))
+	var use_history := _arg("use-history") == "1"
 	if invite_path == "" or out_path == "" or final_path == "" or seat == "":
 		print("CLIENT_FAIL missing args")
 		quit(1)
@@ -374,7 +405,8 @@ func _run() -> void:
 		if done_path == "":
 			action_result = {"ok": false, "error": "missing --done"}
 		else:
-			action_result = await _fj_airflow(guest, app, done_path)
+			action_result = await _fj_airflow(guest, app, done_path,
+				wave_limit if wave_limit > 0 else 6, use_history)
 		target_seq = int(guest.client.seq)
 
 	# 双方都等同一个 committed 序号；父测试会同时放行，所以这里等到

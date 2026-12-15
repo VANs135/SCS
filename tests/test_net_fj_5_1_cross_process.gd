@@ -60,7 +60,7 @@ func _wait_pid_gone(pid: int, timeout_ms: int = 5000) -> bool:
 
 func _client_args(invite_file: String, seat: String, out_path: String,
 		final_path: String, go_path: String, action: String,
-		done_path: String = "") -> PackedStringArray:
+		done_path: String = "", wave_limit: int = 0) -> PackedStringArray:
 	var args := PackedStringArray([
 		"--headless", "--path", ProjectSettings.globalize_path("res://"),
 		"--script", "res://tests/net_client_proc.gd", "--",
@@ -72,6 +72,8 @@ func _client_args(invite_file: String, seat: String, out_path: String,
 		args.append("--action=" + action)
 	if done_path != "":
 		args.append("--done=" + done_path)
+	if wave_limit > 0:
+		args.append("--wave-limit=%d" % wave_limit)
 	return args
 
 
