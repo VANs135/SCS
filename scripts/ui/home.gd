@@ -46,13 +46,13 @@ var scenario_footer_host: Control
 var scenario_scroll := 0.0
 ## PVE：玩家执的一方，AI 自动执另一方。
 var player_side := "soviet"
-## 联机大厅：当前所在房间、建房时选的席位、是否从房间进入剧本流程。
+## 联机大厅：当前所在房间、是否从房间进入剧本流程。房主在房间内选择作品、
+## 剧本与阵营，建房页只收房名。
 var room = null   # LobbyRoomData 实例，当前所在房间
-var lobby_seat := "axis"
 var mode_from_room := false
 ## 联机固定席位：只有远端真人补位时才写；同机 PVP/SOLO 保持空值跟随行动方。
 var fixed_local_side := ""
-var room_name_input := "罗斯托夫 · 对战"
+var room_name_input := "对战房间"
 ## 好友直连：房主/客机门面都留在菜单进程里，进入盘面前的连接、邀请和重连
 ## 状态在这里展示；盘面适配由 app.gd 下一层接。
 var net_host = null
@@ -2819,22 +2819,12 @@ func _render_lobby() -> void:
 	name_edit.text_changed.connect(func(t: String): room_name_input = t)
 	_add(side_panel, name_edit, Vector2(14, 50), Vector2(240, 26))
 
-	_add(side_panel, _label("你的席位", 8.5, C_TEXT), Vector2(14, 86), Vector2(100, 14))
-	var seat_defs := [["德军", "axis"], ["苏军", "soviet"]]
-	for i in seat_defs.size():
-		var on: bool = lobby_seat == str(seat_defs[i][1])
-		var pill := _panel(side_panel, Vector2(14 + i * 66, 104), Vector2(60, 26),
-			_style(C_RED if on else C_INSET, C_RED_LINE if on else C_LINE, 5))
-		var pill_label := _label(str(seat_defs[i][0]), 9,
-			Color(0.96, 0.91, 0.82) if on else C_MUTED)
-		pill_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		_add(pill, pill_label, Vector2.ZERO, pill.size)
-		_hit(pill, func():
-			lobby_seat = str(seat_defs[i][1])
-			_render())
-
-	_add(side_panel, _label("房主执所选席位，对手执另一方", 8, C_DIM),
-		Vector2(14, 138), Vector2(240, 14))
+	# 建房页只收房名；作品、剧本与阵营统一在房间里由房主选择。
+	var info := _panel(side_panel, Vector2(14, 88), Vector2(240, 82),
+		_style(C_INSET, C_LINE, 5))
+	_add(info, _label("进入房间后配置对局", 9.5, C_AMBER), Vector2(12, 8), Vector2(216, 16))
+	_add(info, _label("房主可选作品、剧本与阵营；对手由 AI 或本机第二位玩家补位。", 7.8, C_MUTED),
+		Vector2(12, 28), Vector2(216, 44))
 
 	var create := _panel(side_panel, Vector2(14, 196), Vector2(240, 32),
 		_style(C_GREEN, C_GREEN_LINE, 5))
@@ -2842,7 +2832,7 @@ func _render_lobby() -> void:
 	create_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_add(create, create_label, Vector2.ZERO, create.size)
 	_hit(create, func(): _create_room())
-	_add(side_panel, _label("对局从房间里进入作品与剧本", 8, C_DIM),
+	_add(side_panel, _label("席位填满且作品/剧本/阵营已选后可开局", 7.8, C_DIM),
 		Vector2(14, 236), Vector2(240, 14))
 
 
@@ -2854,25 +2844,66 @@ func _room_row(parent: Control, r, y: float) -> void:
 		room = r
 		_goto("room"), normal, _style(C_CARD2, C_AMBER, 6))
 	_add(card, _label(r.room_name, 10.5, C_TEXT), Vector2(12, 4), Vector2(250, 18))
-	var meta := "%s · 房主 %s · %s" % [r.code, _side_text(r.host_seat),
-		r.guest_label()]
+	var meta := "%s · 待配置作品/剧本/阵营" % r.code
+	if r.has_config():
+		meta = "%s · %s · %s" % [r.code, _work_label(r.work_id),
+			_scenario_label(r.work_id, r.scenario_id)]
 	_add(card, _label(meta, 8, C_MUTED), Vector2(12, 22), Vector2(300, 14))
 	var state_text := "你在房间" if here else ("已满" if r.seat_filled() else "可加入")
 	var state := _label(state_text, 8.5, C_AMBER if here else C_MUTED)
 	state.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_add(card, state, Vector2(348, 4), Vector2(116, 18))
-	var seats := _label("%s / %s" % [_side_text(r.host_seat), _side_text(r.guest_seat())],
-		8, C_DIM)
+	var seats := _label("尚未选阵营" if not r.has_config() \
+		else "%s / %s" % [_work_side_name(r.work_id, r.host_seat),
+			_work_side_name(r.work_id, r.guest_seat())], 8, C_DIM)
 	seats.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_add(card, seats, Vector2(348, 22), Vector2(116, 14))
 
 
 func _create_room() -> void:
 	room = LobbyRoomData.new()
-	room.setup(room_name_input, lobby_seat)
+	room.setup(room_name_input)
+	_init_room_config(room)
 	LobbyRoomData.rooms.append(room)
 	mode_from_room = false
 	_goto("room")
+
+
+## 房间内的默认配置：只列已开放联机的作品/剧本，阵营取该作品两侧之一。
+## 房主可在房间页改选；改作品时剧本与阵营一起回落，避免留下别的作品的 id。
+func _init_room_config(r) -> void:
+	if r == null:
+		return
+	var wd := _work_by_id(str(r.work_id))
+	if wd.is_empty() or not bool(wd.get("playable", false)) \
+			or not NetCaps.work_has_open_scenario(str(r.work_id),
+				wd.get("scenarios", []) as Array):
+		r.work_id = ""
+		for raw in _works:
+			var candidate: Dictionary = raw
+			if bool(candidate.get("playable", false)) \
+					and NetCaps.work_has_open_scenario(str(candidate.get("id", "")),
+						candidate.get("scenarios", []) as Array):
+				r.work_id = str(candidate.get("id", ""))
+				break
+		wd = _work_by_id(str(r.work_id))
+	var scens: Array = wd.get("scenarios", [])
+	var sid := str(r.scenario_id)
+	if sid == "" or _scenario_by_id(scens, sid).is_empty() \
+			or not bool(NetCaps.scenario_gate(str(r.work_id), sid).get("ok", false)):
+		r.scenario_id = ""
+		for raw in scens:
+			var sc: Dictionary = raw
+			if bool(sc.get("playable", false)) \
+					and bool(NetCaps.scenario_gate(str(r.work_id), str(sc.get("id", ""))).get("ok", false)):
+				r.scenario_id = str(sc.get("id", ""))
+				break
+	var side_ids: Array = wd.get("sides", [])
+	if side_ids.size() < 2:
+		side_ids = ["axis", "soviet"]
+	r.sides = side_ids.duplicate()
+	if not r.sides.has(str(r.host_seat)):
+		r.host_seat = str(r.sides[0])
 
 
 # ------------------------------------------------------------------ room
@@ -2881,43 +2912,109 @@ func _render_room() -> void:
 	if r == null:
 		_goto("lobby")
 		return
+	_init_room_config(r)
 	_header("房间", "lobby", r.room_name)
-	_hint("房主 %s · 你是房主；席位填满后由你开局" % _side_text(r.host_seat),
-		Vector2(56, 52), 520.0)
+	_hint("你是房主：在房间里选择作品、剧本与阵营；补上对手后即可开局",
+		Vector2(56, 52), 560.0)
 
-	var head := _panel(page_root, Vector2(56, 84), Vector2(784, 96), _style(C_CARD, C_LINE, 7))
-	_add(head, _label("房号", 8.5, C_MUTED), Vector2(18, 12), Vector2(60, 14))
-	_add(head, _label(r.code, 30, C_TEXT), Vector2(16, 32), Vector2(260, 46))
-	_add(head, _label("把房号报给对手即可加入（传输层接入后）", 8, C_DIM),
-		Vector2(18, 76), Vector2(320, 14))
-	var mode_text: String = "模式待定 · 先补对手" if not r.seat_filled() else ("模式 " + r.mode())
-	_add(head, _label(mode_text, 10, C_AMBER), Vector2(392, 16), Vector2(360, 18))
-	_add(head, _label("%s 对 %s" % [_side_text(r.host_seat),
-		_side_text(r.guest_seat())], 13, C_TEXT), Vector2(392, 40), Vector2(360, 22))
-	_add(head, _label("开局后按阶段交替行动", 8, C_MUTED), Vector2(392, 66), Vector2(360, 14))
+	var head := _panel(page_root, Vector2(56, 78), Vector2(784, 118), _style(C_CARD, C_LINE, 7))
+	_add(head, _label("房号", 8.5, C_MUTED), Vector2(18, 10), Vector2(60, 14))
+	_add(head, _label(r.code, 26, C_TEXT), Vector2(16, 26), Vector2(220, 40))
+	_add(head, _label("把房号报给对手即可加入（本机大厅由 AI 或本机玩家补位）", 7.8, C_DIM),
+		Vector2(18, 74), Vector2(230, 28))
 
-	var seats := _panel(page_root, Vector2(56, 192), Vector2(500, 134), _style(C_CARD, C_LINE, 7))
-	_add(seats, _label("席位", 8.5, C_MUTED), Vector2(14, 10), Vector2(80, 14))
-	_seat_row(seats, 32.0, r.host_seat, "房主", "你", true)
-	_seat_row(seats, 78.0, r.guest_seat(), "对手", r.guest_label(), r.seat_filled())
+	# 作品 / 剧本 / 阵营：与服务器等待室同一口径，只列开放联机的选项。
+	var work_opt := OptionButton.new()
+	work_opt.name = "RoomWorkOpt"
+	work_opt.custom_minimum_size = Vector2(170, 24)
+	work_opt.add_theme_font_size_override("font_size", 8)
+	for raw in _works:
+		var wd: Dictionary = raw
+		if not bool(wd.get("playable", false)):
+			continue
+		if not NetCaps.work_has_open_scenario(str(wd.get("id", "")),
+				wd.get("scenarios", []) as Array):
+			continue
+		work_opt.add_item("作品 · " + _work_label(str(wd.get("id", ""))))
+		work_opt.set_item_metadata(work_opt.item_count - 1, str(wd.get("id", "")))
+		if str(wd.get("id", "")) == r.work_id:
+			work_opt.select(work_opt.item_count - 1)
+	work_opt.item_selected.connect(func(i: int):
+		r.work_id = str(work_opt.get_item_metadata(i))
+		r.scenario_id = ""
+		_init_room_config(r)
+		_render())
+	_add(head, work_opt, Vector2(260, 30), Vector2(170, 24))
 
-	var acts := _panel(page_root, Vector2(572, 192), Vector2(268, 134),
+	var scen_opt := OptionButton.new()
+	scen_opt.name = "RoomScenarioOpt"
+	scen_opt.custom_minimum_size = Vector2(180, 24)
+	scen_opt.add_theme_font_size_override("font_size", 8)
+	for raw_scen in _work_by_id(r.work_id).get("scenarios", []):
+		var sd: Dictionary = raw_scen
+		var sid := str(sd.get("id", ""))
+		if not bool(sd.get("playable", false)):
+			continue
+		if not bool(NetCaps.scenario_gate(r.work_id, sid).get("ok", false)):
+			continue
+		var shown := str(sd.get("nameZh", ""))
+		if shown == "":
+			shown = str(sd.get("name", sid))
+		scen_opt.add_item("剧本 · %s %s" % [sid, shown])
+		scen_opt.set_item_metadata(scen_opt.item_count - 1, sid)
+		if sid == str(r.scenario_id):
+			scen_opt.select(scen_opt.item_count - 1)
+	scen_opt.item_selected.connect(func(i: int):
+		r.scenario_id = str(scen_opt.get_item_metadata(i))
+		_render())
+	_add(head, scen_opt, Vector2(436, 30), Vector2(180, 24))
+
+	var side_opt := OptionButton.new()
+	side_opt.name = "RoomSideOpt"
+	side_opt.custom_minimum_size = Vector2(146, 24)
+	side_opt.add_theme_font_size_override("font_size", 8)
+	for raw_sid in r.sides:
+		var side_id := str(raw_sid)
+		side_opt.add_item("阵营 · " + _work_side_name(r.work_id, side_id))
+		side_opt.set_item_metadata(side_opt.item_count - 1, side_id)
+		if side_id == str(r.host_seat):
+			side_opt.select(side_opt.item_count - 1)
+	side_opt.item_selected.connect(func(i: int):
+		r.host_seat = str(side_opt.get_item_metadata(i))
+		_render())
+	_add(head, side_opt, Vector2(622, 30), Vector2(146, 24))
+
+	var lineup: String = "我方 %s · 对手 %s" % [
+		_work_side_name(r.work_id, r.host_seat),
+		_work_side_name(r.work_id, r.guest_seat())] if r.has_config() else "请先选择作品、剧本与阵营"
+	_add(head, _label(lineup, 9, C_AMBER), Vector2(260, 62), Vector2(508, 16))
+	var mode_text: String = "模式待定 · 先补对手" if not r.seat_filled() \
+		else ("模式 " + r.mode() + " · 开局后按阶段交替行动")
+	_add(head, _label(mode_text, 8, C_MUTED), Vector2(260, 84), Vector2(508, 14))
+
+	var seats := _panel(page_root, Vector2(56, 206), Vector2(500, 124), _style(C_CARD, C_LINE, 7))
+	_add(seats, _label("席位", 8.5, C_MUTED), Vector2(14, 8), Vector2(80, 14))
+	_seat_row(seats, 28.0, r.host_seat, "房主", "你", true, r.work_id)
+	_seat_row(seats, 68.0, r.guest_seat(), "对手", r.guest_label(), r.seat_filled(), r.work_id)
+
+	var acts := _panel(page_root, Vector2(572, 206), Vector2(268, 124),
 		_style(C_CARD2, C_LINE, 7))
-	_add(acts, _label("对手", 8.5, C_MUTED), Vector2(14, 10), Vector2(80, 14))
+	_add(acts, _label("对手", 8.5, C_MUTED), Vector2(14, 8), Vector2(80, 14))
 	var leave := _panel(acts, Vector2(190, 6), Vector2(64, 20), _style(C_INSET, C_LINE, 4))
 	var leave_label := _label("离开", 8, C_MUTED)
 	leave_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_add(leave, leave_label, Vector2.ZERO, leave.size)
 	_hit(leave, func(): _leave_room(r))
 	if not r.seat_filled():
-		_fill_button(acts, Vector2(14, 32), "AI 补位", func(): _fill_seat("ai"))
-		_fill_button(acts, Vector2(14, 66), "本机双人", func(): _fill_seat("local"))
+		_fill_button(acts, Vector2(14, 28), "AI 补位", func(): _fill_seat("ai"))
+		_fill_button(acts, Vector2(14, 62), "本机双人", func(): _fill_seat("local"))
 		_add(acts, _label("AI 补位即 PVE，本机双人即同机 PVP", 8, C_DIM),
-			Vector2(14, 102), Vector2(240, 14))
+			Vector2(14, 100), Vector2(240, 14))
 	else:
 		_add(acts, _label("%s 占 %s 席" % [r.guest_label(),
-			_side_text(r.guest_seat())], 9, C_TEXT), Vector2(14, 34), Vector2(240, 16))
-		var swap := _panel(acts, Vector2(14, 58), Vector2(110, 26), _style(C_INSET, C_LINE, 5))
+			_work_side_name(r.work_id, r.guest_seat())], 9, C_TEXT),
+			Vector2(14, 26), Vector2(240, 16))
+		var swap := _panel(acts, Vector2(14, 54), Vector2(110, 28), _style(C_INSET, C_LINE, 5))
 		var swap_label := _label("换对手", 8.5, C_MUTED)
 		swap_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		_add(swap, swap_label, Vector2.ZERO, swap.size)
@@ -2925,25 +3022,31 @@ func _render_room() -> void:
 			r.guest_kind = ""
 			room = r
 			_render())
-		var go := _panel(acts, Vector2(134, 58), Vector2(120, 26), _style(C_GREEN, C_GREEN_LINE, 5))
-		var go_label := _label("开局 →", 9.5, Color(0.92, 0.95, 0.89))
+		var can_go: bool = r.has_config()
+		var go := _panel(acts, Vector2(134, 54), Vector2(120, 28),
+			_style(C_GREEN if can_go else C_INSET,
+				C_GREEN_LINE if can_go else C_LINE, 5))
+		var go_label := _label("开局 →", 9.5,
+			Color(0.92, 0.95, 0.89) if can_go else C_DIM)
 		go_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		_add(go, go_label, Vector2.ZERO, go.size)
-		_hit(go, func(): _start_from_room(r))
+		if can_go:
+			_hit(go, func(): _start_from_room(r))
 
 
 func _seat_row(parent: Control, y: float, side: String, role: String, who: String,
-		filled: bool) -> void:
-	var row := _panel(parent, Vector2(12, y), Vector2(476, 38),
+		filled: bool, work: String = "") -> void:
+	var row := _panel(parent, Vector2(12, y), Vector2(476, 36),
 		_style(C_INSET, C_GREEN_LINE if filled else C_LINE, 6))
-	var dot := _panel(row, Vector2(10, 15), Vector2(8, 8),
+	var dot := _panel(row, Vector2(10, 14), Vector2(8, 8),
 		_style(C_GREEN_LINE if filled else C_DIM, Color(0, 0, 0, 0), 4))
 	dot.size = Vector2(8, 8)
-	_add(row, _label(_side_text(side), 10.5, C_TEXT), Vector2(28, 4), Vector2(200, 18))
-	_add(row, _label(role, 8, C_DIM), Vector2(28, 22), Vector2(200, 14))
+	_add(row, _label(_work_side_name(work, side) if work != "" else _side_text(side),
+		10.5, C_TEXT), Vector2(28, 3), Vector2(200, 18))
+	_add(row, _label(role, 8, C_DIM), Vector2(28, 20), Vector2(200, 14))
 	var who_label := _label(who, 9.5, C_MUTED if not filled else C_AMBER)
 	who_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_add(row, who_label, Vector2(316, 0), Vector2(146, 38))
+	_add(row, who_label, Vector2(316, 0), Vector2(146, 36))
 
 
 func _fill_button(parent: Control, pos: Vector2, text_value: String, cb: Callable) -> void:
@@ -2962,7 +3065,7 @@ func _fill_seat(kind: String) -> void:
 
 
 func _start_from_room(r) -> void:
-	if r == null or not r.seat_filled():
+	if r == null or not r.seat_filled() or not r.has_config():
 		return
 	mode_group = "multi"
 	mode_name = r.mode()
@@ -2970,8 +3073,7 @@ func _start_from_room(r) -> void:
 	player_side = r.host_seat
 	# 联机入口接上后，远端真人补位的房间固定本机执房主席；本机双人仍按热座跟随行动方。
 	fixed_local_side = r.host_seat if str(r.guest_kind) in ["remote", "net"] else ""
-	page = "works"
-	_render()
+	_start_game(str(r.work_id), str(r.scenario_id))
 
 
 func _leave_room(r) -> void:

@@ -226,7 +226,7 @@ func _run() -> void:
 	AppSettings.load_settings()
 	check("reset restores the defaults", AppSettings.ui_scale, 1.0)
 
-	# 联机大厅：房号/房名/两席，空席位用 AI 或本机玩家补位后由房主开局。
+	# 联机大厅：建房页只收房名；作品/剧本/阵营在房间内由房主选择，补上空席后开局。
 	var LobbyRoomData = load("res://scripts/net/lobby.gd")
 	LobbyRoomData.clear_rooms()
 	home._goto("multi")
@@ -234,29 +234,53 @@ func _run() -> void:
 	home._goto("lobby")
 	check("lobby page opens", home.page, "lobby")
 	check("lobby starts with no rooms", LobbyRoomData.rooms.size(), 0)
+	var lobby_text := ""
+	for l in home.page_root.find_children("*", "Label", true, false):
+		lobby_text += l.text + "\n"
+	check("lobby create page drops the side picker", lobby_text.contains("你的席位"), false)
+	check("lobby create page points to room setup", lobby_text.contains("进入房间后配置对局"), true)
 
 	home.room_name_input = "第 11 回合"
-	home.lobby_seat = "axis"
 	home._create_room()
 	check("creating a room enters it", home.page, "room")
 	check("room registered in the hall", LobbyRoomData.rooms.size(), 1)
 	check("room name kept", home.room.room_name, "第 11 回合")
 	check("room code is six digits", home.room.code.length(), 6)
-	check("host seat kept", home.room.host_seat, "axis")
-	check("guest seat is the other side", home.room.guest_seat(), "soviet")
+	check("room has work config", home.room.work_id != "", true)
+	check("room has scenario config", home.room.scenario_id != "", true)
+	check("host side comes from the work sides", home.room.sides.has(home.room.host_seat), true)
+	check("guest seat is the other side", home.room.guest_seat() != home.room.host_seat, true)
 	check("seat starts empty", home.room.seat_filled(), false)
+	check("room page has three pickers",
+		home.page_root.find_children("*", "OptionButton", true, false).size(), 3)
 	home._start_from_room(home.room)
 	check("empty room cannot start", home.page, "room")
 
 	home._fill_seat("ai")
 	check("ai fills the guest seat", home.room.guest_label(), "AI")
 	check("ai seat makes it pve", home.room.mode(), "PVE")
+	# 房间内改阵营：房主选另一方后，对手自动变成另一侧。
+	var old_side := str(home.room.host_seat)
+	for raw_sid in home.room.sides:
+		if str(raw_sid) != old_side:
+			home.room.host_seat = str(raw_sid)
+			break
+	check("changing side flips guest side", home.room.guest_seat(), old_side)
 	home._start_from_room(home.room)
-	check("filled room opens the work pick", home.page, "works")
-	check("room mode carried over", home.mode_name, "PVE")
-	check("host plays the side they took", home.player_side, "axis")
-	check("work pick returns to the room", home._mode_back_page(), "room")
-
+	await process_frame
+	await process_frame
+	var room_app = home.get_node_or_null("Main")
+	check("filled room starts the board", room_app != null, true)
+	if room_app != null:
+		check("room mode carried over", room_app.game_mode, "PVE")
+		check("host plays the side chosen in room", room_app.player_side,
+			home._resolve_player_side(home.room.work_id, home.room.host_seat))
+		check("room work carries over", room_app.work_id, home.room.work_id)
+		check("room scenario carries over", room_app.scenario_id, home.room.scenario_id)
+	home._on_back_to_menu()
+	await process_frame
+	check("back from room board lands on the main menu", home.page, "main")
+	home._goto("room")
 	home.room.guest_kind = "local"
 	check("local seat makes it pvp", home.room.mode(), "PVP")
 	home._leave_room(home.room)
