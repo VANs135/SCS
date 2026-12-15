@@ -3566,10 +3566,12 @@ func step_cost(uid: String, from_hx: String, to_hx: String) -> float:
 ## 2.0b 的“常规移动可进入”判定，不带 MP 预算、EZOC 加价或渡口配额。
 ## 攻击和 ZOC 只关心“能不能进”，所以不能直接拿 terrain_mp_for() 判死：
 ## 3.2b 的道路可以抵消格内地形（包括沼泽），3.2d 是不能被抵消的例外。
-func can_enter_for_zoc(uid: String, from_hx: String, to_hx: String, side_override: String = "") -> bool:
+## respect_play_area=false 只给补给迹线用：剧本范围限定的是“单位能到哪”，
+## 补给可以借范围外的地图（并场渡口在界外时仍能接上），见 1.8a/12.1。
+func can_enter_for_zoc(uid: String, from_hx: String, to_hx: String, side_override: String = "", respect_play_area: bool = true) -> bool:
 	if not hexes.has(to_hx):
 		return false
-	if profile != null and profile.has_method("in_play_area") \
+	if respect_play_area and profile != null and profile.has_method("in_play_area") \
 			and not profile.in_play_area(to_hx) and not is_exit_hex(to_hx):
 		return false
 	if profile != null and profile.has_method("connection_override"):

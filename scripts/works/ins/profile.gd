@@ -1395,7 +1395,7 @@ func _bfs_supply(state, side: String, sources: Array, dz_sources: bool = false) 
 			if edge_ok.has(edge):
 				passable = bool(edge_ok[edge])
 			else:
-				passable = state.can_enter_for_zoc("", cur, nb, side)
+				passable = state.can_enter_for_zoc("", cur, nb, side, false)
 				# 1.8a：空降师的 DZ/LZ 迹线（和 XXX 线一样）不能跨 Prepared Bridge。
 				if passable and side == "allied" and state.prepared_bridge_at_edge(cur, nb):
 					passable = false

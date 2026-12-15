@@ -385,7 +385,8 @@ func _supply_trace(state, side: String, sources: Array, limit := -1) -> Dictiona
 		for to in neighbors:
 			if limit < 0 and costs.has(to):
 				continue
-			if enemy.has(to) or not state.can_enter_for_zoc("", from, to, side):
+			# 补给迹线不受剧本战场范围限制（范围只限定单位能到哪），界外渡口仍可接上。
+			if enemy.has(to) or not state.can_enter_for_zoc("", from, to, side, false):
 				continue
 			var zoc := enemy_zoc.has(to) and not friendly.has(to)
 			if limit < 0:
