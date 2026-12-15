@@ -4,6 +4,8 @@ extends RefCounted
 const Proto = preload("res://scripts/net/protocol.gd")
 const Manifest = preload("res://scripts/net/content_manifest.gd")
 const Flow = preload("res://scripts/core/decision_flow.gd")
+const NetCaps = preload("res://scripts/net/net_caps.gd")
+const NetAirdrop = preload("res://scripts/net/airdrop_net.gd")
 
 ## 单盘裁判：一条命令队列、两个固定席位、一个序号。
 ##
@@ -35,6 +37,7 @@ var decision := {}              # 当前待选（含内部 pending 字段）
 var decision_counter := 0
 var interrupt := {}             # 1.6b 插入态：{side, kind, turn, phase}
 var receipts := {}              # commandId -> {seq, digest, kind}
+var last_air := {}              # 最近一次空降命令的公开结果，供双方盘面提示
 var store = null                # NetMatchStore 或 null（纯内存测试）
 var last_error := ""
 
@@ -46,6 +49,10 @@ func setup_new(game_state, seat_map: Dictionary, store_ref = null,
 	seats = seat_map.duplicate()
 	work_id = work if work != "" else str(state.work.get("workId", ""))
 	scenario_id = scenario if scenario != "" else str(state.scenario.get("scenarioId", ""))
+	var gate: Dictionary = NetCaps.scenario_gate(work_id, scenario_id)
+	if not bool(gate.get("ok", false)):
+		return {"ok": false, "error": str(gate.get("reason", "本剧本未开放联机")),
+			"code": Proto.ERR_UNSUPPORTED}
 	if store_ref != null and str((store_ref as Object).get("match_id")) != "":
 		match_id = str(store_ref.match_id)
 	if match_id == "":
@@ -60,6 +67,7 @@ func setup_new(game_state, seat_map: Dictionary, store_ref = null,
 	decision_counter = 0
 	interrupt = {}
 	receipts = {}
+	last_air = {}
 	store = store_ref
 	_refresh_decision()
 	if store != null:
@@ -220,6 +228,11 @@ func _handle_command(msg: Dictionary, seat: String) -> Dictionary:
 		# 检查点失败不回滚已提交命令：日志仍然完整，load_latest 会继续用旧检查点 + 日志。
 		if store != null:
 			store.write_checkpoint(seq, snapshot())
+	var air_last = apply.get("last", {})
+	last_air = {}
+	if air_last is Dictionary and not (air_last as Dictionary).is_empty():
+		last_air = (air_last as Dictionary).duplicate(true)
+		last_air["seq"] = seq
 	var events: Array = apply.get("events", state.log_lines.slice(
 		maxi(0, state.log_lines.size() - 3)))
 	var messages := _broadcast(Proto.make_committed(match_id, seq, {},
@@ -297,6 +310,8 @@ func _apply_command(kind: String, side: String, payload: Dictionary) -> Dictiona
 			return _begin_air_interrupt(side)
 		"air_interrupt_end":
 			return _end_air_interrupt(side)
+		"air_drop", "air_adjust":
+			return NetAirdrop.handle(state, side, kind, payload)
 		"end_phase":
 			return _do_end_phase(side)
 	return {"ok": false, "error": Proto.ERR_UNKNOWN_KIND}
@@ -628,6 +643,7 @@ func view_for(seat: String) -> Dictionary:
 		"ammo": state.ammo.duplicate(true),
 		"barrage": state.barrage.snapshot() if state.barrage != null else {},
 		"reinfDue": state.due_reinforcements.duplicate(true),
+		"air": NetAirdrop.view_for(state, side, last_air),
 		"vp": vp,
 	}
 
@@ -693,6 +709,21 @@ func _capture_state() -> Dictionary:
 		"active": bool(state.dz_active),
 		"markers": state.dz_markers.duplicate(true),
 		"airdrop": state.airdrop.duplicate(true),
+		"side": str(state.dz_side),
+		"mode": str(state.dz_mode),
+		"selected": str(state.dz_selected),
+		"setupHold": bool(state.dz_setup_hold),
+		"altMarker": str(state.dz_alt_marker),
+		"altOptions": state.dz_alt_options.duplicate(),
+		"choice": str(state.dz_choice),
+	}
+	s["airState"] = {
+		"noPoints": bool(state.air_no_points),
+		"points": state.air_points.duplicate(),
+		"spent": state.air_spent.duplicate(),
+		"done": state.air_done.duplicate(true),
+		"gliderPending": state.air_glider_pending.duplicate(true),
+		"dropSelected": str(state.drop_selected),
 	}
 	return s
 
@@ -736,6 +767,20 @@ func _restore(snap: Dictionary) -> void:
 	state.dz_active = bool(dz.get("active", false))
 	state.dz_markers = (dz.get("markers", []) as Array).duplicate(true)
 	state.airdrop = (dz.get("airdrop", {}) as Dictionary).duplicate(true)
+	state.dz_side = str(dz.get("side", ""))
+	state.dz_mode = str(dz.get("mode", ""))
+	state.dz_selected = str(dz.get("selected", ""))
+	state.dz_setup_hold = bool(dz.get("setupHold", false))
+	state.dz_alt_marker = str(dz.get("altMarker", ""))
+	state.dz_alt_options = (dz.get("altOptions", []) as Array).duplicate()
+	state.dz_choice = str(dz.get("choice", ""))
+	var air_state: Dictionary = s.get("airState", {})
+	state.air_no_points = bool(air_state.get("noPoints", state.air_no_points))
+	state.air_points = (air_state.get("points", state.air_points) as Dictionary).duplicate()
+	state.air_spent = (air_state.get("spent", state.air_spent) as Dictionary).duplicate()
+	state.air_done = (air_state.get("done", {}) as Dictionary).duplicate(true)
+	state.air_glider_pending = (air_state.get("gliderPending", {}) as Dictionary).duplicate(true)
+	state.drop_selected = str(air_state.get("dropSelected", ""))
 
 
 func _restore_rng(rng: RandomNumberGenerator, pair) -> void:
@@ -788,6 +833,11 @@ static func resume(store_ref, match_id_text: String) -> Dictionary:
 	var snap: Dictionary = loaded.get("snapshot", {})
 	if snap.is_empty():
 		return {"ok": false, "error": "存档为空"}
+	var resume_gate: Dictionary = NetCaps.scenario_gate(str(snap.get("workId", "")),
+		str(snap.get("scenarioId", "")))
+	if not bool(resume_gate.get("ok", false)):
+		return {"ok": false, "error": str(resume_gate.get("reason", "本剧本未开放联机")),
+			"code": Proto.ERR_UNSUPPORTED}
 	var game := GameState.new()
 	if not game.load_work(str(snap.get("workId", "")), str(snap.get("scenarioId", "")),
 			int(snap.get("seedValue", 0))):

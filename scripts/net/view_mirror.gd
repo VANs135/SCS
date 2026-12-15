@@ -22,13 +22,25 @@ static func apply(state, view: Dictionary) -> bool:
 		state.barrage.restore(view.get("barrage", {}) as Dictionary)
 	if view.has("reinfDue"):
 		state.due_reinforcements = (view.get("reinfDue", []) as Array).duplicate(true)
+	if view.has("air"):
+		_apply_air(state, view.get("air", {}) as Dictionary)
 
 	var seen := {}
 	var units: Dictionary = view.get("units", {})
 	for raw_uid in units.keys():
 		var uid := str(raw_uid)
 		if not state.unit_state.has(uid):
-			continue
+			# 空降、增援和从 off-map 入场的算子开局不在 unit_state 里；
+			# view 只列裁判当前放上图的单位，缺失时按本机 unit_defs 补一份动态壳。
+			if not state.unit_defs.has(uid):
+				continue
+			state.unit_state[uid] = {
+				"hex": "", "step_loss": false, "dg": false, "oos": false,
+				"mp_spent": 0.0, "moved": false, "attacked": false,
+				"defended": false, "defend_exempt": false, "air_dropped_turn": -1,
+				"entry_turn": -1, "no_move_turn": -1, "barraged_turn": -1,
+				"start_in_ezoc": false, "eliminated": false,
+			}
 		var src: Dictionary = units[raw_uid]
 		var st: Dictionary = state.unit_state[uid]
 		st["hex"] = str(src.get("hex", ""))
@@ -53,6 +65,29 @@ static func apply(state, view: Dictionary) -> bool:
 		state.setup_side_confirmed = (setup.get("sideConfirmed", {}) as Dictionary).duplicate(true)
 	state.drop_zoc_cache()
 	return true
+
+
+## 空降动态只搬本席可见部分：INS 的 DZ 标记和滑翔机待定只发给空降方；
+## 德军席拿到 mode/last，用来更新盘面和事件提示，但看不到对方 DZ 私有标定。
+static func _apply_air(state, air: Dictionary) -> void:
+	if air.is_empty():
+		return
+	if air.has("dzActive"):
+		state.dz_active = bool(air.get("dzActive", state.dz_active))
+	if air.has("dzSide"):
+		state.dz_side = str(air.get("dzSide", state.dz_side))
+	if air.has("markers"):
+		state.dz_markers = (air.get("markers", []) as Array).duplicate(true)
+	if air.has("points"):
+		state.air_points = (air.get("points", {}) as Dictionary).duplicate()
+	if air.has("spent"):
+		state.air_spent = (air.get("spent", {}) as Dictionary).duplicate()
+	if air.has("done"):
+		state.air_done = (air.get("done", {}) as Dictionary).duplicate(true)
+	if air.has("gliderPending"):
+		state.air_glider_pending = (air.get("gliderPending", {}) as Dictionary).duplicate(true)
+	if air.has("dropSelected"):
+		state.drop_selected = str(air.get("dropSelected", ""))
 
 
 ## 把本席 view 里的待选转成界面可读的标题；不负责生成答复。

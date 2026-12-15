@@ -14,6 +14,7 @@ extends RefCounted
 
 const Proto = preload("res://scripts/net/protocol.gd")
 const MatchLeaseScript = preload("res://scripts/net/match_lease.gd")
+const NetCaps = preload("res://scripts/net/net_caps.gd")
 
 const ST_WAITING := "waiting"
 const ST_PLAYING := "playing"
@@ -43,6 +44,9 @@ func create_room(player: String, work_id: String, scenario_id: String,
 		return _fail("BAD_PLAYER", "玩家标识为空")
 	if work_id == "" or scenario_id == "":
 		return _fail("BAD_WORK", "作品或剧本为空")
+	var gate: Dictionary = NetCaps.scenario_gate(work_id, scenario_id)
+	if not bool(gate.get("ok", false)):
+		return _fail(Proto.ERR_UNSUPPORTED, str(gate.get("reason", "本剧本未开放联机")))
 	if side != "axis" and side != "soviet" and side != "allied" and side != "german":
 		return _fail("BAD_SIDE", "阵营不合法")
 	seq += 1
@@ -218,6 +222,11 @@ func update_room(seat_token: String, patch: Dictionary, room_rev: int) -> Dictio
 		return _fail("BAD_CONFIG", "内容摘要只能随剧本一起提交")
 	if work_changed and not scenario_changed:
 		return _fail("BAD_CONFIG", "改作品需要同时提交剧本与内容摘要")
+	if work_changed or scenario_changed:
+		var gate: Dictionary = NetCaps.scenario_gate(next_work, next_scenario)
+		if not bool(gate.get("ok", false)):
+			return _fail(Proto.ERR_UNSUPPORTED,
+				str(gate.get("reason", "本剧本未开放联机")))
 	if not changed:
 		return _fail("BAD_CONFIG", "没有可改的配置")
 
@@ -313,6 +322,9 @@ func start_match(seat_token: String) -> Dictionary:
 		return _fail("OFFLINE", "有一席不在线")
 	if str(room.seats["a"].get("contentDigest", "")) != str(room.seats["b"].get("contentDigest", "")):
 		return _fail(Proto.ERR_PACK_MISMATCH, "双方作品内容版本不同")
+	var gate: Dictionary = NetCaps.scenario_gate(str(room.workId), str(room.scenarioId))
+	if not bool(gate.get("ok", false)):
+		return _fail(Proto.ERR_UNSUPPORTED, str(gate.get("reason", "本剧本未开放联机")))
 	seq += 1
 	room.matchId = "m_%d_%d" % [_now(), seq]
 	room.state = ST_PLAYING

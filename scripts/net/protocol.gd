@@ -34,7 +34,7 @@ const TYPES := ["hello", "welcome", "command", "committed", "rejected", "resync"
 ## 客户端可提交的动作；`answer` 单独走答复通道。
 const COMMAND_KINDS := ["setup_place", "setup_confirm", "move", "finish_move",
 	"combat", "barrage", "air_strike", "air_split", "air_interrupt_begin",
-	"air_interrupt_end", "end_phase"]
+	"air_interrupt_end", "end_phase", "air_drop", "air_adjust"]
 const ANSWER_KINDS := ["combat_loss", "retreat_hop", "retreat_loss", "advance",
 	"overstack", "bridge", "reinforcement", "step_loss", "setup"]
 
@@ -56,6 +56,7 @@ const ERR_MATCH_OVER := "MATCH_OVER"
 const ERR_NOT_JOINED := "NOT_JOINED"
 const ERR_STORE_FAILED := "STORE_FAILED"
 const ERR_PAUSED := "PAUSED"
+const ERR_UNSUPPORTED := "UNSUPPORTED"
 
 const _PAYLOAD_KEYS := {
 	"setup_place": ["units", "hex"],
@@ -69,6 +70,8 @@ const _PAYLOAD_KEYS := {
 	"air_interrupt_begin": [],
 	"air_interrupt_end": [],
 	"end_phase": [],
+	"air_drop": ["uid"],
+	"air_adjust": ["hex"],
 }
 
 
@@ -91,6 +94,7 @@ static func error_text(code: String) -> String:
 		ERR_NOT_JOINED: return "尚未入席或席位凭证失效"
 		ERR_STORE_FAILED: return "对局保存失败，已退回上一次成功局面"
 		ERR_PAUSED: return "对手掉线，对局已暂停；等双方回到席位后继续"
+		ERR_UNSUPPORTED: return "本剧本的这项规则尚未接入联机"
 	return "联机错误：%s" % code
 
 
@@ -229,6 +233,12 @@ static func validate_payload(kind: String, payload) -> Dictionary:
 			if not (split is int or split is float):
 				return {"ok": false, "error": ERR_BAD_PAYLOAD}
 			if int(split) < 0 or int(split) > 12:
+				return {"ok": false, "error": ERR_BAD_PAYLOAD}
+		"air_drop":
+			if not _is_id_list([payload.get("uid", "")], 1):
+				return {"ok": false, "error": ERR_BAD_PAYLOAD}
+		"air_adjust":
+			if not _is_hex(str(payload.get("hex", ""))):
 				return {"ok": false, "error": ERR_BAD_PAYLOAD}
 	return {"ok": true}
 

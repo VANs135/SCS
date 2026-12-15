@@ -22,6 +22,7 @@ var game_seed := 0
 ## half-turns by itself once the player's half-turn is over.
 const SimpleAIScript = preload("res://scripts/ai/simple_ai.gd")
 const ViewMirror = preload("res://scripts/net/view_mirror.gd")
+const NetCaps = preload("res://scripts/net/net_caps.gd")
 ## 炮击窗里的空军按“一枚空袭标记一项”列出来，和炮兵一起多选：
 ## 正牌 `air_strike#r1`、`air_strike#r2`…，拆分子 `air_strike#b1`…（1.9b 只出现在
 ## 有拆分机制的作品；INS 的 1.11 没有拆分子）。旧值 `air_strike` 仍算正牌第 1 枚。
@@ -47,6 +48,7 @@ var _net_last_seq := -1
 var _net_last_error := ""
 var _net_last_decision_id := ""
 var _net_last_combat_sig := ""
+var _net_last_air_sig := ""
 var _net_status_label: Label
 var _net_decision_panel: PanelContainer
 var _net_decision_title: Label
@@ -1816,7 +1818,7 @@ func _refresh_air_window() -> void:
 		pinned = true
 		on = state.airdrop_has_work() and not state.setup_active and not state.dz_active
 	elif pinned:
-		on = planner.has_work() and not state.setup_active and not state.dz_active
+		on = planner != null and planner.has_work() and not state.setup_active and not state.dz_active
 	var must_answer := not pending.is_empty()
 	air_close_button.visible = not pinned and not must_answer
 	air_open_button.visible = on and not pinned and not _air_open and not must_answer
@@ -4348,6 +4350,12 @@ func _is_net() -> bool:
 	return net_host != null or net_guest != null
 
 
+func _net_air_mode() -> String:
+	if not _is_net() or state == null or state.profile == null:
+		return ""
+	return NetCaps.air_mode(str(state.profile.work_id))
+
+
 func _is_pve() -> bool:
 	return str(game_mode).to_upper().contains("PVE")
 
@@ -4481,6 +4489,9 @@ func _on_drop_hex(hx: String) -> bool:
 		return false
 	var uid := str(state.drop_selected)
 	var next_pool := _airdrop_row_units(uid)
+	if _is_net() and _net_air_mode() == NetCaps.AIR_FJ_PLANNING:
+		_toast("FJ 空运规划尚未接入联机，不能本地排队")
+		return true
 	var planner = _planned_air_controller()
 	if planner != null:
 		var planned: Dictionary = planner.queue_order(uid, hx, _air_plan_choice())
@@ -4496,6 +4507,9 @@ func _on_drop_hex(hx: String) -> bool:
 	var dhx := state.airdrop_hex_for(uid)
 	if dhx != hx:
 		_toast("只能投到该算子指定的落点（%s）" % dhx)
+		return true
+	if _net_air_mode() == NetCaps.AIR_INS_HISTORICAL:
+		_net_submit("air_drop", {"uid": uid})
 		return true
 	var res: Dictionary = state.airdrop_drop(uid)
 	if not bool(res.get("ok", false)):
@@ -4530,6 +4544,9 @@ func _on_glider_adjust_hex(hx: String) -> bool:
 		return false
 	if not (pend.get("options", []) as Array).has(hx):
 		_toast("只能落在高亮格")
+		return true
+	if _net_air_mode() == NetCaps.AIR_INS_HISTORICAL:
+		_net_submit("air_adjust", {"hex": hx})
 		return true
 	var uid := str(pend.get("uid", ""))
 	var next_pool := _airdrop_row_units(uid)
@@ -9164,6 +9181,7 @@ func _net_reset_view_cache() -> void:
 	_net_last_seq = -1
 	_net_last_decision_id = ""
 	_net_last_combat_sig = ""
+	_net_last_air_sig = ""
 	_net_interrupt = {}
 	if is_instance_valid(_net_decision_panel):
 		_net_decision_panel.visible = false
@@ -9204,6 +9222,7 @@ func _net_poll() -> void:
 		if net_guest != null:
 			ViewMirror.apply(state, c.view)
 		_net_interrupt = (c.view.get("interrupt", {}) as Dictionary).duplicate(true)
+		_net_consume_air(c.view)
 		_refresh()
 		_net_refresh_status()
 		_net_show_combat(c.view)
@@ -9219,6 +9238,32 @@ func _net_apply_view(view: Dictionary) -> void:
 		return
 	ViewMirror.apply(state, view)
 	_net_interrupt = (view.get("interrupt", {}) as Dictionary).duplicate(true)
+
+
+## 裁判返回的空降结果只在下发到本席时提示一次；同一 seq 的后续刷新不重复弹卡。
+func _net_consume_air(view: Dictionary) -> void:
+	var air: Dictionary = view.get("air", {})
+	var last: Dictionary = air.get("last", {})
+	if last.is_empty():
+		return
+	var sig := "%d|%s|%s" % [int(last.get("seq", -1)), str(last.get("kind", "")),
+		str(last.get("uid", ""))]
+	if sig == _net_last_air_sig:
+		return
+	_net_last_air_sig = sig
+	var kind := str(last.get("kind", ""))
+	if kind != "air_drop" and kind != "air_adjust":
+		return
+	var uid := str(last.get("uid", ""))
+	var res: Dictionary = last.get("result", {})
+	if uid == "" or res.is_empty():
+		return
+	var row_units: Array = _airdrop_row_units(uid)
+	_show_drop_result(uid, res)
+	if not bool(res.get("pending", false)):
+		var nxt := _advance_airdrop_selection(uid, row_units)
+		if nxt != "":
+			_toast("已选下一枚 %s，继续点落点" % state.unit_name(nxt))
 
 
 func _net_submit(kind: String, payload: Dictionary) -> bool:

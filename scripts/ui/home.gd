@@ -12,6 +12,7 @@ const DirectMatchScript = preload("res://scripts/net/direct_match.gd")
 const LobbyClientScript = preload("res://scripts/net/lobby_client.gd")
 const LobbyServiceScript = preload("res://scripts/net/lobby_service.gd")
 const ContentManifest = preload("res://scripts/net/content_manifest.gd")
+const NetCaps = preload("res://scripts/net/net_caps.gd")
 ## 菜单图标：字体缺字形会落到 emoji 字体、位置不可控，统一改成矢量画。
 const MenuIconScript = preload("res://scripts/ui/menu_icon.gd")
 
@@ -1094,6 +1095,9 @@ func _render_net_direct() -> void:
 			var wd: Dictionary = raw_work
 			if not bool(wd.get("playable", false)):
 				continue
+			if not NetCaps.work_has_open_scenario(str(wd.get("id", "")),
+					wd.get("scenarios", []) as Array):
+				continue
 			var shown := str(wd.get("nameZh", ""))
 			if shown == "":
 				shown = str(wd.get("name", wd.get("id", "")))
@@ -1120,6 +1124,8 @@ func _render_net_direct() -> void:
 				continue
 			var sid := str(sd.get("id", ""))
 			if sid == "":
+				continue
+			if not bool(NetCaps.scenario_gate(work_id, sid).get("ok", false)):
 				continue
 			var shown := str(sd.get("nameZh", ""))
 			if shown == "":
@@ -1255,6 +1261,9 @@ func _init_direct_pick() -> void:
 		var wd: Dictionary = raw_work
 		if not bool(wd.get("playable", false)):
 			continue
+		if not NetCaps.work_has_open_scenario(str(wd.get("id", "")),
+				wd.get("scenarios", []) as Array):
+			continue
 		if first_work == "":
 			first_work = str(wd.get("id", ""))
 		if str(wd.get("id", "")) == work_id:
@@ -1264,7 +1273,9 @@ func _init_direct_pick() -> void:
 		work_id = ""
 		selected_scenario = ""
 		return
-	if _work_by_id(work_id).is_empty() or not bool(_work_by_id(work_id).get("playable", false)):
+	if _work_by_id(work_id).is_empty() or not bool(_work_by_id(work_id).get("playable", false)) \
+			or not NetCaps.work_has_open_scenario(work_id,
+				_work_by_id(work_id).get("scenarios", []) as Array):
 		work_id = first_work
 		selected_scenario = ""
 	var wd := _work_by_id(work_id)
@@ -1272,17 +1283,21 @@ func _init_direct_pick() -> void:
 	var chosen := ""
 	if selected_scenario != "":
 		var cur := _scenario_by_id(scens, selected_scenario)
-		if not cur.is_empty() and bool(cur.get("playable", false)):
+		if not cur.is_empty() and bool(cur.get("playable", false)) \
+				and bool(NetCaps.scenario_gate(work_id, selected_scenario).get("ok", false)):
 			chosen = selected_scenario
 	if chosen == "":
 		var def_sid := str(wd.get("defaultScenario", ""))
 		var def := _scenario_by_id(scens, def_sid)
-		if not def.is_empty() and bool(def.get("playable", false)):
+		if not def.is_empty() and bool(def.get("playable", false)) \
+				and bool(NetCaps.scenario_gate(work_id, def_sid).get("ok", false)):
 			chosen = def_sid
 	if chosen == "":
 		for raw_scen in scens:
 			var sd: Dictionary = raw_scen
 			if not bool(sd.get("playable", false)):
+				continue
+			if not bool(NetCaps.scenario_gate(work_id, str(sd.get("id", ""))).get("ok", false)):
 				continue
 			chosen = str(sd.get("id", ""))
 			if chosen != "":
@@ -1291,14 +1306,29 @@ func _init_direct_pick() -> void:
 
 
 func _ensure_net_work() -> bool:
-	if work_id == "" or not _has_work():
-		work_id = "rostov-41" if not _work_by_id("rostov-41").is_empty() \
-			else str((_works[0] as Dictionary).get("id", "")) if not _works.is_empty() else ""
+	if work_id == "" or not _has_work() \
+			or not NetCaps.work_has_open_scenario(work_id,
+				_work_by_id(work_id).get("scenarios", []) as Array):
+		work_id = ""
+		for raw in _works:
+			var cand: Dictionary = raw
+			if bool(cand.get("playable", false)) \
+					and NetCaps.work_has_open_scenario(str(cand.get("id", "")),
+						cand.get("scenarios", []) as Array):
+				work_id = str(cand.get("id", ""))
+				break
 	if work_id == "":
 		return false
 	var scens: Array = _work_by_id(work_id).get("scenarios", [])
-	if selected_scenario == "" or _scenario_by_id(scens, selected_scenario).is_empty():
-		selected_scenario = str((scens[0] as Dictionary).get("id", "")) if not scens.is_empty() else ""
+	if selected_scenario == "" or _scenario_by_id(scens, selected_scenario).is_empty() \
+			or not bool(NetCaps.scenario_gate(work_id, selected_scenario).get("ok", false)):
+		selected_scenario = ""
+		for raw in scens:
+			var sd: Dictionary = raw
+			if bool(sd.get("playable", false)) \
+					and bool(NetCaps.scenario_gate(work_id, str(sd.get("id", ""))).get("ok", false)):
+				selected_scenario = str(sd.get("id", ""))
+				break
 	return selected_scenario != ""
 
 
@@ -1602,19 +1632,27 @@ func _render_net_create() -> void:
 
 func _init_lobby_create_pick() -> void:
 	var wd := _work_by_id(lobby_create_work)
-	if wd.is_empty() or not bool(wd.get("playable", false)):
+	if wd.is_empty() or not bool(wd.get("playable", false)) \
+			or not NetCaps.work_has_open_scenario(lobby_create_work,
+				wd.get("scenarios", []) as Array):
 		lobby_create_work = ""
 		for w in _works:
-			if bool((w as Dictionary).get("playable", false)):
-				lobby_create_work = str((w as Dictionary).get("id", ""))
+			var candidate: Dictionary = w
+			if bool(candidate.get("playable", false)) \
+					and NetCaps.work_has_open_scenario(str(candidate.get("id", "")),
+						candidate.get("scenarios", []) as Array):
+				lobby_create_work = str(candidate.get("id", ""))
 				break
 		wd = _work_by_id(lobby_create_work)
 	var scens: Array = wd.get("scenarios", [])
-	if lobby_create_scenario == "" or _scenario_by_id(scens, lobby_create_scenario).is_empty():
+	if lobby_create_scenario == "" or _scenario_by_id(scens, lobby_create_scenario).is_empty() \
+			or not bool(NetCaps.scenario_gate(lobby_create_work, lobby_create_scenario).get("ok", false)):
 		lobby_create_scenario = ""
 		for s in scens:
-			if bool((s as Dictionary).get("playable", false)):
-				lobby_create_scenario = str((s as Dictionary).get("id", ""))
+			var sc: Dictionary = s
+			if bool(sc.get("playable", false)) \
+					and bool(NetCaps.scenario_gate(lobby_create_work, str(sc.get("id", ""))).get("ok", false)):
+				lobby_create_scenario = str(sc.get("id", ""))
 				break
 	# 阵营随作品变化：INS 是 allied/german，FJ 是 axis/allied，不能写死苏/德。
 	var side_ids: Array = wd.get("sides", [])
@@ -1762,6 +1800,9 @@ func _render_net_wait() -> void:
 		for w in _works:
 			var wd: Dictionary = w
 			if not bool(wd.get("playable", false)):
+				continue
+			if not NetCaps.work_has_open_scenario(str(wd.get("id", "")),
+					wd.get("scenarios", []) as Array):
 				continue
 			work_opt.add_item("作品 · " + _work_label(str(wd.get("id", ""))))
 			work_opt.set_item_metadata(work_opt.item_count - 1, str(wd.get("id", "")))
@@ -1972,6 +2013,8 @@ func _lobby_scenario_options(work_id: String) -> Array:
 		var sid := str(s.get("id", ""))
 		if sid == "":
 			continue
+		if not bool(NetCaps.scenario_gate(work_id, sid).get("ok", false)) and sid != current:
+			continue
 		if bool(s.get("playable", false)) or sid == current:
 			out.append(s)
 	return out
@@ -1987,17 +2030,30 @@ func _lobby_change_work(work_id: String) -> void:
 	var wd := _work_by_id(work_id)
 	if wd.is_empty():
 		return
+	if not NetCaps.work_has_open_scenario(work_id, wd.get("scenarios", []) as Array):
+		var why := "该作品暂无开放的联机剧本"
+		for raw in wd.get("scenarios", []):
+			var probe: Dictionary = raw
+			var g: Dictionary = NetCaps.scenario_gate(work_id, str(probe.get("id", "")))
+			if not bool(g.get("ok", true)):
+				why = str(g.get("reason", why))
+				break
+		lobby_server_status = why
+		call_deferred("_render")
+		return
 	var default_scen := str(wd.get("defaultScenario", ""))
 	var scenario := ""
 	for raw in wd.get("scenarios", []):
 		var sd: Dictionary = raw
-		if bool(sd.get("playable", false)) and str(sd.get("id", "")) == default_scen:
+		if bool(sd.get("playable", false)) and str(sd.get("id", "")) == default_scen \
+				and bool(NetCaps.scenario_gate(work_id, default_scen).get("ok", false)):
 			scenario = default_scen
 			break
 	if scenario == "":
 		for raw in wd.get("scenarios", []):
 			var sd_any: Dictionary = raw
-			if bool(sd_any.get("playable", false)):
+			if bool(sd_any.get("playable", false)) \
+					and bool(NetCaps.scenario_gate(work_id, str(sd_any.get("id", ""))).get("ok", false)):
 				scenario = str(sd_any.get("id", ""))
 				break
 	if scenario == "":
@@ -2870,6 +2926,12 @@ func _start_game(work: String, sid: String) -> void:
 			return
 		if (bool(pick.get("localOnly", false)) or bool(pick.get("preview", false))) and mode_name != "SOLO":
 			return
+		if mode_name == "NET":
+			var net_gate: Dictionary = NetCaps.scenario_gate(work, sid)
+			if not bool(net_gate.get("ok", false)):
+				lobby_server_status = str(net_gate.get("reason", "本剧本未开放联机"))
+				call_deferred("_render")
+				return
 	work_id = work
 	scenario_id = sid
 	var app: Variant = GAME_SCENE.instantiate()

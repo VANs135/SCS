@@ -171,3 +171,15 @@ AFB 5.0 的 13 组锚点初设只需双方确认；18 次待选全部是超堆�
 - **客户端**：等待室显示“房主提议换边，等待对方同意”，房主有“取消提议”；客席看到“同意/拒绝”。取消通过提交当前阵营清掉提议，不重置准备。客席席位未入席时仍按原来的直接换边处理。
 - **测试**：`test_net_lobby_service.gd` 覆盖提议不改阵营、客席不能代答、同意生效、拒绝只撤提议、提议未决不能开局、取消不重置准备；`test_net_server_ui.gd` 覆盖房主提议、取消、重新提议、客席同意与界面按钮。当前分别为 128/0 与 FAILS 0。
 - **回归**：`test_net_home_direct`、`test_home_menu`、`test_net_lobby_match`、`test_net_lobby_plain`、`test_net_lobby_multi` 均 0 失败。
+
+## 2026-12-15 INS 5.4 历史空投联机（FJ/INS 分流）
+
+按“FJ 与 INS 空降不是一套流程”拆开，先只放 INS 5.4 历史落点；FJ 的 Ju-52 空运规划、防空/飘散应答，以及 INS 需要 DZ/LZ 标定的剧本继续挡在入口。
+
+- **能力门禁**：新增 `scripts/net/net_caps.gd`。`air_mode()` 把 FJ 标成 `fj_planning`、INS 标成 `ins_historical`；`scenario_gate()` 只放 INS 5.4，FJ 全挡、INS 其余剧本按 DZ/LZ 未接入挡。首页直连、大厅建房/改房/开局、裁判 `setup_new` 四处复用同一张表。
+- **裁判适配**：新增 `scripts/net/airdrop_net.gd`。`air_drop` 只收 `uid`，由裁判调 `state.airdrop_drop()` 掷方向/距离/损失；`air_adjust` 只收 `hex`，处理滑翔机落点修正。命令只允许空降方席提交，阶段和 `dz_active` 都在裁判校验。
+- **视图**：盟军席收到 `markers/points/spent/done/gliderPending`；德军席只收到 `mode/noPoints/dzActive/dzSide` 和公开落点结果，滑翔机 `options` 在对手视图里被擦除。`ViewMirror` 新增 `_apply_air`，并给空降/增援首次入场的算子补 `unit_state` 动态壳，否则客机只收到 hex、盘面没有这枚算子。
+- **客户端入口**：INS 联机时，点历史落点不再本地 `airdrop_drop`，改发 `air_drop`；滑翔机修正点高亮格改发 `air_adjust`。裁判回执按 `seq|kind|uid` 去重，只弹一次空降判定卡，并自动选同排下一枚。
+- **断线恢复**：`MatchSession._capture_state()` 补 `dz.side/mode/selected/setupHold/altMarker/altOptions/choice` 与 `airState.noPoints/points/spent/done/gliderPending`。此前只存 `active/markers/airdrop`，重连后已投送名册会丢，能重复投同一枚。
+- **测试**：新增 `tests/test_net_ins_airdrop.gd`，39 条断言 0 失败。覆盖 FJ/INS 能力表、大厅拒绝 FJ 房、5.4 历史 DZ、德军越席被拒、盟军投送推进序号、双方视图、重复命令、断线恢复已投送名册、客机镜像 DZ/落图。联机、空投、FJ 兼容与 UI 共 18 个测试复跑 0 失败。
+- **未做**：FJ 的 `queue_order`/`resolve_orders`/`confirm_choice` 联机命令；INS 5.9+ 的 DZ 选择、落点标定与滑翔机逐枚修正；5.4 只是空投片通过，整局 8 步验收仍未跑。
