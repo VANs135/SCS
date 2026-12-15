@@ -136,7 +136,7 @@ func _label(key: String) -> String:
 		"air": return "空袭"
 		"reinforcement": return "增援"
 		"combat": return "战斗"
-		"overrun": return "突击"
+		"overrun": return "突袭"
 		"move": return "移动"
 	return key
 
@@ -528,6 +528,6 @@ func _step_overrun() -> bool:
 				if defer_moves:
 					pending_combat = d
 				counts["overrun"] += 1
-				log_lines.append("突击 %s" % h)
+				log_lines.append("突袭 %s" % h)
 				return true
 	return false

@@ -59,7 +59,7 @@ var done_units: Dictionary = {}
 var range_hexes: Dictionary = {}
 ## 2.5 离图炮兵覆盖：炮台不在盘上，所以只在能被覆盖的敌格上压一层琥珀。
 var offmap_hexes: Array = []
-## 移动中可突击的目标格（红环），以及进击阶段还能动的本单位格（琥珀小点）。
+## 移动中可突袭的目标格（红环），以及进击阶段还能动的本单位格（琥珀小点）。
 var overrun_hexes: Array = []
 var exploit_hexes: Array = []
 ## 战后选择：撤退可选落点（青环）、可推进单位所在格（蓝环）。
@@ -1298,7 +1298,7 @@ func _draw() -> void:
 				draw_string(ThemeDB.fallback_font, draw_c + Vector2(-draw_w * 0.5, draw_w * 0.65), "OOS",
 					HORIZONTAL_ALIGNMENT_LEFT, -1, maxi(7, int(r * 0.22)), Color(1.0, 0.55, 0.2, fade))
 
-	# 移动中的突击目标：红环画在算子外面，和普通战斗目标区分开。
+	# 移动中的突袭目标：红环画在算子外面，和普通战斗目标区分开。
 	for hx in overrun_hexes:
 		if not state.hexes.has(hx):
 			continue
