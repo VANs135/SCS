@@ -96,8 +96,10 @@ func _run() -> void:
 
 	var state := _match("5.1")
 	var air = state.airdrop_mod
-	check("German units are out of supply before turn three",
-		state.profile.unit_in_supply(state, "C272"), false)
+	# 2.1a 原文：The Germans have no Supply Phase on turns 1 and 2.
+	# 没有补给阶段＝不判定，不是"断补给"（断补给只有判失败才会有）。
+	check("2.1a no German supply phase means no out-of-supply judgement before turn three",
+		[state.profile.unit_in_supply(state, "C272"), state.profile.supply_map_for(state, "axis")], [true, {}])
 	_advance_air(state)
 	var ids: Array = air.scenario["paradrop"]
 	var one: String = ids[0]["unitId"]
@@ -355,6 +357,16 @@ func _check_map_sources() -> void:
 			[false, true])
 		g.hexes["9.22"]["full_hex_bridge"] = true
 		check("a bridge deck carries ground units", profile.attack_entry_allowed(g, "", "", "9.22"), true)
+		# §3.4a：De Twee Gezusters 第 9 回合只能进 8.28 或 15.35（印面增援表写 Any Sea hex，
+		# 专门条文优先），Christian Cornelis 仍按 Any Sea hex。
+		var twee: Array = g.due_reinforcements.filter(func(b):
+			return str(b.get("entryZone", "")) == "deTweeBerths")
+		check("3.4a De Twee Gezusters berths at 8.28 or 15.35",
+			[twee.size(), (twee[0]["hexes"] as Array) if not twee.is_empty() else []],
+			[1, ["8.28", "15.35"]])
+		check("Christian Cornelis keeps Any Sea hex", g.due_reinforcements.any(func(b):
+			return str(b.get("entryZone", "")) == "northSea" and (b.get("units", []) as Array).any(
+				func(u): return str(u["unitId"]) == "C021")), true)
 
 
 func _check_preview_ui() -> void:

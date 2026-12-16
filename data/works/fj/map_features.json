@@ -99,5 +99,14 @@
       "8.28",
       "15.35"
     ]
+  },
+  "deTweeBerths": [
+    "8.28",
+    "15.35"
+  ],
+  "meta": {
+    "entryZoneNotes": {
+      "deTweeBerths": "3.4a De Twee Gezusters 泊位（= places.munitions）"
+    }
   }
 }

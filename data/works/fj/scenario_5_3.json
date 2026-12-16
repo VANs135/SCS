@@ -1281,7 +1281,15 @@
       "units": [
         {
           "unitId": "C022"
-        },
+        }
+      ],
+      "formation": "北海舰艇（3.4a 泊位）",
+      "entryZone": "deTweeBerths"
+    },
+    {
+      "turn": 9,
+      "side": "allied",
+      "units": [
         {
           "unitId": "C021"
         }

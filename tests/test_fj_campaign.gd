@@ -57,7 +57,7 @@ func _board(app, historical: bool) -> void:
 	s.set_seed(9)
 	check("opening view is centred on the Rotterdam objective", app._start_hex(), "31.19")
 	check("opening setup, arrival batches and live score",
-		[s.unit_state.size(), s.scenario["reinforcements"].size(), app.vp_label.text], [142, 23, "净分 +1"])
+		[s.unit_state.size(), s.scenario["reinforcements"].size(), app.vp_label.text], [142, 24, "净分 +1"])
 	check("Gp Spui companies", ["C121", "C150", "C175", "C108", "C137", "C163", "C116", "C144", "C169"]
 		.map(func(uid): return s.unit_state[uid]["hex"]),
 		["16.35", "16.35", "16.35", "17.35", "20.27", "21.32", "28.29", "30.33", "34.31"])
@@ -93,7 +93,9 @@ func _board(app, historical: bool) -> void:
 				var ports := s.reachable("C022")
 				check("both munitions ports reachable", ports.has("8.28") and ports.has("15.35"), true)
 				if historical:
-					check("transport sails from North Sea to 8.28", s.move_unit("C022", "8.28"), true)
+					# §3.4a：弹药船第 9 回合直接进 8.28 或 15.35（不再从北海任意水格入场）。
+					check("3.4a transport berths at a munitions port",
+						["8.28", "15.35"].has(str(s.unit_state["C022"]["hex"])), true)
 			if s.turn == 12 and s.active_side == "axis":
 				check("train enters on a railway and has a legal move", s.reachable("C235").size() > 1, true)
 		app._on_action("end")

@@ -1,7 +1,9 @@
 {
   "meta": {
     "count": 68,
-    "source": "FJ_Markers.json"
+    "source": "FJ_Markers.json",
+    "imageSource": "FJ_Markers.json images.file",
+    "imageCount": 68
   },
   "markers": [
     {
@@ -9,8 +11,8 @@
       "name": "Fred",
       "kind": "misc",
       "side": "allied",
-      "image": null,
-      "back_image": null,
+      "image": "Fred.png",
+      "back_image": "Fred.png",
       "text": null,
       "capabilities": null
     },
@@ -19,8 +21,8 @@
       "name": "Scenario Boundary (angle)",
       "kind": "scenario",
       "side": "none",
-      "image": null,
-      "back_image": null,
+      "image": "ScenBndry_Angle.png",
+      "back_image": "ScenBndry_Angle.png",
       "text": null,
       "capabilities": null
     },
@@ -29,8 +31,8 @@
       "name": "Scenario Boundary (straight)",
       "kind": "scenario",
       "side": "none",
-      "image": null,
-      "back_image": null,
+      "image": "ScenBndry_Straight.png",
+      "back_image": "ScenBndry_Straight.png",
       "text": null,
       "capabilities": null
     },
@@ -40,7 +42,7 @@
       "kind": "misc",
       "side": "allied",
       "image": "du_AA-Fired_b.png",
-      "back_image": null,
+      "back_image": "du_AA-Fired_b.png",
       "text": null,
       "capabilities": null
     },
@@ -49,8 +51,8 @@
       "name": "Blenheim",
       "kind": "air",
       "side": "allied",
-      "image": null,
-      "back_image": null,
+      "image": "du_Blenheim_f.png",
+      "back_image": "du_Blenheim_f.png",
       "text": null,
       "capabilities": null
     },
@@ -59,8 +61,8 @@
       "name": "Fokker C-V",
       "kind": "air",
       "side": "allied",
-      "image": null,
-      "back_image": null,
+      "image": "du_FokkerC-V_f.png",
+      "back_image": "du_FokkerC-V_f.png",
       "text": null,
       "capabilities": null
     },
@@ -69,8 +71,8 @@
       "name": "Fokker C-X",
       "kind": "air",
       "side": "allied",
-      "image": null,
-      "back_image": null,
+      "image": "du_FokkerC-X_f.png",
+      "back_image": "du_FokkerC-X_f.png",
       "text": null,
       "capabilities": null
     },
@@ -79,8 +81,8 @@
       "name": "Fokker D-XXI",
       "kind": "air",
       "side": "allied",
-      "image": null,
-      "back_image": null,
+      "image": "du_FokkerD-XXI_f.png",
+      "back_image": "du_FokkerD-XXI_f.png",
       "text": null,
       "capabilities": null
     },
@@ -89,8 +91,8 @@
       "name": "Fokker T-V",
       "kind": "air",
       "side": "allied",
-      "image": null,
-      "back_image": null,
+      "image": "du_FokkerT-V_f.png",
+      "back_image": "du_FokkerT-V_f.png",
       "text": null,
       "capabilities": null
     },
@@ -99,8 +101,8 @@
       "name": "Gold Reserve",
       "kind": "misc",
       "side": "allied",
-      "image": null,
-      "back_image": null,
+      "image": "du_Gold-Res_f.png",
+      "back_image": "du_Gold-Res_f.png",
       "text": null,
       "capabilities": null
     },
@@ -110,7 +112,7 @@
       "kind": "vp",
       "side": "allied",
       "image": "du_VPx10_f.png",
-      "back_image": null,
+      "back_image": "du_VPx10_f.png",
       "text": null,
       "capabilities": null
     },
@@ -120,7 +122,7 @@
       "kind": "vp",
       "side": "allied",
       "image": "du_VPx1_f.png",
-      "back_image": null,
+      "back_image": "du_VPx1_f.png",
       "text": null,
       "capabilities": null
     },
@@ -129,238 +131,261 @@
       "name": "1/1/10 RA",
       "kind": "barrage",
       "side": "allied",
-      "image": null,
-      "back_image": null,
+      "image": "du_bar_1-1_10RA_f.png",
+      "back_image": "du_bar_1-1_10RA_f.png",
       "text": null,
-      "capabilities": null
+      "capabilities": null,
+      "forCounter": "C038"
     },
     {
       "id": "FJM014",
       "name": "1/1/11 RA",
       "kind": "barrage",
       "side": "allied",
-      "image": null,
-      "back_image": null,
+      "image": "du_bar_1-1_11RA_f.png",
+      "back_image": "du_bar_1-1_11RA_f.png",
       "text": null,
-      "capabilities": null
+      "capabilities": null,
+      "forCounter": "C039"
     },
     {
       "id": "FJM015",
       "name": "1/1/22 RA",
       "kind": "barrage",
       "side": "allied",
-      "image": null,
-      "back_image": null,
+      "image": "du_bar_1-1_22RA_f.png",
+      "back_image": "du_bar_1-1_22RA_f.png",
       "text": null,
-      "capabilities": null
+      "capabilities": null,
+      "forCounter": "C040"
     },
     {
       "id": "FJM016",
       "name": "1/1/2 RA",
       "kind": "barrage",
       "side": "allied",
-      "image": null,
-      "back_image": null,
+      "image": "du_bar_1-1_2RA_f.png",
+      "back_image": "du_bar_1-1_2RA_f.png",
       "text": null,
-      "capabilities": null
+      "capabilities": null,
+      "forCounter": "C041"
     },
     {
       "id": "FJM017",
       "name": "1/1/KRA",
       "kind": "barrage",
       "side": "allied",
-      "image": null,
-      "back_image": null,
+      "image": "du_bar_1-1_KRA_f.png",
+      "back_image": "du_bar_1-1_KRA_f.png",
       "text": null,
-      "capabilities": null
+      "capabilities": null,
+      "forCounter": "C042"
     },
     {
       "id": "FJM018",
       "name": "1/2/2 RA",
       "kind": "barrage",
       "side": "allied",
-      "image": null,
-      "back_image": null,
+      "image": "du_bar_1-2_2RA_f.png",
+      "back_image": "du_bar_1-2_2RA_f.png",
       "text": null,
-      "capabilities": null
+      "capabilities": null,
+      "forCounter": "C043"
     },
     {
       "id": "FJM019",
       "name": "1/3/2 RA",
       "kind": "barrage",
       "side": "allied",
-      "image": null,
-      "back_image": null,
+      "image": "du_bar_1-3_2RA_f.png",
+      "back_image": "du_bar_1-3_2RA_f.png",
       "text": null,
-      "capabilities": null
+      "capabilities": null,
+      "forCounter": "C044"
     },
     {
       "id": "FJM020",
       "name": "1/Pol-NB",
       "kind": "barrage",
       "side": "allied",
-      "image": null,
-      "back_image": null,
+      "image": "du_bar_1-Pol_NB_f.png",
+      "back_image": "du_bar_1-Pol_NB_f.png",
       "text": null,
-      "capabilities": null
+      "capabilities": null,
+      "forCounter": "C045"
     },
     {
       "id": "FJM021",
       "name": "2/1/10 RA",
       "kind": "barrage",
       "side": "allied",
-      "image": null,
-      "back_image": null,
+      "image": "du_bar_2-1_10RA_f.png",
+      "back_image": "du_bar_2-1_10RA_f.png",
       "text": null,
-      "capabilities": null
+      "capabilities": null,
+      "forCounter": "C046"
     },
     {
       "id": "FJM022",
       "name": "2/1/11 RA",
       "kind": "barrage",
       "side": "allied",
-      "image": null,
-      "back_image": null,
+      "image": "du_bar_2-1_11RA_f.png",
+      "back_image": "du_bar_2-1_11RA_f.png",
       "text": null,
-      "capabilities": null
+      "capabilities": null,
+      "forCounter": "C047"
     },
     {
       "id": "FJM023",
       "name": "2/1/22 RA",
       "kind": "barrage",
       "side": "allied",
-      "image": null,
-      "back_image": null,
+      "image": "du_bar_2-1_22RA_f.png",
+      "back_image": "du_bar_2-1_22RA_f.png",
       "text": null,
-      "capabilities": null
+      "capabilities": null,
+      "forCounter": "C048"
     },
     {
       "id": "FJM024",
       "name": "2/1/2 RA",
       "kind": "barrage",
       "side": "allied",
-      "image": null,
-      "back_image": null,
+      "image": "du_bar_2-1_2RA_f.png",
+      "back_image": "du_bar_2-1_2RA_f.png",
       "text": null,
-      "capabilities": null
+      "capabilities": null,
+      "forCounter": "C049"
     },
     {
       "id": "FJM025",
       "name": "2/1/KRA",
       "kind": "barrage",
       "side": "allied",
-      "image": null,
-      "back_image": null,
+      "image": "du_bar_2-1_KRA_f.png",
+      "back_image": "du_bar_2-1_KRA_f.png",
       "text": null,
-      "capabilities": null
+      "capabilities": null,
+      "forCounter": "C050"
     },
     {
       "id": "FJM026",
       "name": "2/2/2 RA",
       "kind": "barrage",
       "side": "allied",
-      "image": null,
-      "back_image": null,
+      "image": "du_bar_2-2_2RA_f.png",
+      "back_image": "du_bar_2-2_2RA_f.png",
       "text": null,
-      "capabilities": null
+      "capabilities": null,
+      "forCounter": "C051"
     },
     {
       "id": "FJM027",
       "name": "2/3/2 RA",
       "kind": "barrage",
       "side": "allied",
-      "image": null,
-      "back_image": null,
+      "image": "du_bar_2-3_2RA_f.png",
+      "back_image": "du_bar_2-3_2RA_f.png",
       "text": null,
-      "capabilities": null
+      "capabilities": null,
+      "forCounter": "C052"
     },
     {
       "id": "FJM028",
       "name": "3/1/10 RA",
       "kind": "barrage",
       "side": "allied",
-      "image": null,
-      "back_image": null,
+      "image": "du_bar_3-1_10RA_f.png",
+      "back_image": "du_bar_3-1_10RA_f.png",
       "text": null,
-      "capabilities": null
+      "capabilities": null,
+      "forCounter": "C053"
     },
     {
       "id": "FJM029",
       "name": "3/1/11 RA",
       "kind": "barrage",
       "side": "allied",
-      "image": null,
-      "back_image": null,
+      "image": "du_bar_3-1_11RA_f.png",
+      "back_image": "du_bar_3-1_11RA_f.png",
       "text": null,
-      "capabilities": null
+      "capabilities": null,
+      "forCounter": "C054"
     },
     {
       "id": "FJM030",
       "name": "3/1/22 RA",
       "kind": "barrage",
       "side": "allied",
-      "image": null,
-      "back_image": null,
+      "image": "du_bar_3-1_22RA_f.png",
+      "back_image": "du_bar_3-1_22RA_f.png",
       "text": null,
-      "capabilities": null
+      "capabilities": null,
+      "forCounter": "C055"
     },
     {
       "id": "FJM031",
       "name": "3/1/2 RA",
       "kind": "barrage",
       "side": "allied",
-      "image": null,
-      "back_image": null,
+      "image": "du_bar_3-1_2RA_f.png",
+      "back_image": "du_bar_3-1_2RA_f.png",
       "text": null,
-      "capabilities": null
+      "capabilities": null,
+      "forCounter": "C056"
     },
     {
       "id": "FJM032",
       "name": "3/2/KRA",
       "kind": "barrage",
       "side": "allied",
-      "image": null,
-      "back_image": null,
+      "image": "du_bar_3-2_KRA_f.png",
+      "back_image": "du_bar_3-2_KRA_f.png",
       "text": null,
-      "capabilities": null
+      "capabilities": null,
+      "forCounter": "C057"
     },
     {
       "id": "FJM033",
       "name": "4/2/KRA",
       "kind": "barrage",
       "side": "allied",
-      "image": null,
-      "back_image": null,
+      "image": "du_bar_4-2_KRA_f.png",
+      "back_image": "du_bar_4-2_KRA_f.png",
       "text": null,
-      "capabilities": null
+      "capabilities": null,
+      "forCounter": "C058"
     },
     {
       "id": "FJM034",
       "name": "HvH",
       "kind": "barrage",
       "side": "allied",
-      "image": null,
-      "back_image": null,
+      "image": "du_bar_HvH_f.png",
+      "back_image": "du_bar_HvH_f.png",
       "text": null,
-      "capabilities": null
+      "capabilities": null,
+      "forCounter": "C059"
     },
     {
       "id": "FJM035",
       "name": "Roz",
       "kind": "barrage",
       "side": "allied",
-      "image": null,
-      "back_image": null,
+      "image": "du_bar_Roz_f.png",
+      "back_image": "du_bar_Roz_f.png",
       "text": null,
-      "capabilities": null
+      "capabilities": null,
+      "forCounter": "C060"
     },
     {
       "id": "FJM036",
       "name": "He-59",
       "kind": "air",
       "side": "axis",
-      "image": null,
-      "back_image": null,
+      "image": "ge_He-59_b.png",
+      "back_image": "ge_He-59_b.png",
       "text": null,
       "capabilities": null
     },
@@ -369,8 +394,8 @@
       "name": "He-111h",
       "kind": "air",
       "side": "axis",
-      "image": null,
-      "back_image": null,
+      "image": "ge_He111h_f.png",
+      "back_image": "ge_He111h_f.png",
       "text": null,
       "capabilities": null
     },
@@ -379,8 +404,8 @@
       "name": "Ju-87b",
       "kind": "air",
       "side": "axis",
-      "image": null,
-      "back_image": null,
+      "image": "ge_Ju-87b_f.png",
+      "back_image": "ge_Ju-87b_f.png",
       "text": null,
       "capabilities": null
     },
@@ -389,8 +414,8 @@
       "name": "Ju-88a",
       "kind": "air",
       "side": "axis",
-      "image": null,
-      "back_image": null,
+      "image": "ge_Ju-88a_f.png",
+      "back_image": "ge_Ju-88a_f.png",
       "text": null,
       "capabilities": null
     },
@@ -399,8 +424,8 @@
       "name": "Ockenburg (reduced)",
       "kind": "airfield",
       "side": "axis",
-      "image": null,
-      "back_image": null,
+      "image": "ge_Ockenburg_b.png",
+      "back_image": "ge_Ockenburg_b.png",
       "text": null,
       "capabilities": null
     },
@@ -409,8 +434,8 @@
       "name": "Ockenburg",
       "kind": "airfield",
       "side": "axis",
-      "image": null,
-      "back_image": null,
+      "image": "ge_Ockenburg_f.png",
+      "back_image": "ge_Ockenburg_f.png",
       "text": null,
       "capabilities": null
     },
@@ -419,8 +444,8 @@
       "name": "Paradrop Air Supply Head",
       "kind": "air",
       "side": "axis",
-      "image": null,
-      "back_image": null,
+      "image": "ge_Paradrop_f.png",
+      "back_image": "ge_Paradrop_f.png",
       "text": null,
       "capabilities": null
     },
@@ -429,8 +454,8 @@
       "name": "Paradrop Air Supply Head (reduced)",
       "kind": "air",
       "side": "axis",
-      "image": null,
-      "back_image": null,
+      "image": "ge_paradrop_b.png",
+      "back_image": "ge_paradrop_b.png",
       "text": null,
       "capabilities": null
     },
@@ -440,7 +465,7 @@
       "kind": "air",
       "side": "axis",
       "image": "ge_para_b.png",
-      "back_image": null,
+      "back_image": "ge_para_b.png",
       "text": null,
       "capabilities": null
     },
@@ -449,8 +474,8 @@
       "name": "Valkenburg (reduced)",
       "kind": "airfield",
       "side": "axis",
-      "image": null,
-      "back_image": null,
+      "image": "ge_Valkenburg_b.png",
+      "back_image": "ge_Valkenburg_b.png",
       "text": null,
       "capabilities": null
     },
@@ -459,8 +484,8 @@
       "name": "Valkenburg",
       "kind": "airfield",
       "side": "axis",
-      "image": null,
-      "back_image": null,
+      "image": "ge_Valkenburg_f.png",
+      "back_image": "ge_Valkenburg_f.png",
       "text": null,
       "capabilities": null
     },
@@ -469,8 +494,8 @@
       "name": "Waalhaven (reduced)",
       "kind": "airfield",
       "side": "axis",
-      "image": null,
-      "back_image": null,
+      "image": "ge_Waalhaven_b.png",
+      "back_image": "ge_Waalhaven_b.png",
       "text": null,
       "capabilities": null
     },
@@ -479,8 +504,8 @@
       "name": "Waalhaven",
       "kind": "airfield",
       "side": "axis",
-      "image": null,
-      "back_image": null,
+      "image": "ge_Waalhaven_f.png",
+      "back_image": "ge_Waalhaven_f.png",
       "text": null,
       "capabilities": null
     },
@@ -489,8 +514,8 @@
       "name": "Ypenburg (reduced)",
       "kind": "airfield",
       "side": "axis",
-      "image": null,
-      "back_image": null,
+      "image": "ge_Ypenburg_b.png",
+      "back_image": "ge_Ypenburg_b.png",
       "text": null,
       "capabilities": null
     },
@@ -499,8 +524,8 @@
       "name": "Ypenburg",
       "kind": "airfield",
       "side": "axis",
-      "image": null,
-      "back_image": null,
+      "image": "ge_Ypenburg_f.png",
+      "back_image": "ge_Ypenburg_f.png",
       "text": null,
       "capabilities": null
     },
@@ -509,8 +534,8 @@
       "name": "Bridge (construction side)",
       "kind": "bridge",
       "side": "axis",
-      "image": null,
-      "back_image": null,
+      "image": "ge_bridge-const_b.png",
+      "back_image": "ge_bridge-const_b.png",
       "text": null,
       "capabilities": null
     },
@@ -519,8 +544,8 @@
       "name": "Bridge",
       "kind": "bridge",
       "side": "axis",
-      "image": null,
-      "back_image": null,
+      "image": "ge_bridge_f.png",
+      "back_image": "ge_bridge_f.png",
       "text": null,
       "capabilities": null
     },
@@ -530,7 +555,7 @@
       "kind": "vp",
       "side": "axis",
       "image": "ge_VPx1_b.png",
-      "back_image": null,
+      "back_image": "ge_VPx1_b.png",
       "text": null,
       "capabilities": null
     },
@@ -540,7 +565,7 @@
       "kind": "vp",
       "side": "axis",
       "image": "ge_VPx10_b.png",
-      "back_image": null,
+      "back_image": "ge_VPx10_b.png",
       "text": null,
       "capabilities": null
     },
@@ -549,8 +574,8 @@
       "name": "DG (German)",
       "kind": "dg",
       "side": "axis",
-      "image": null,
-      "back_image": null,
+      "image": "misc_DG_Germ.png",
+      "back_image": "misc_DG_Germ.png",
       "text": null,
       "capabilities": null
     },
@@ -559,8 +584,8 @@
       "name": "DG (Dutch)",
       "kind": "dg",
       "side": "allied",
-      "image": null,
-      "back_image": null,
+      "image": "misc_DG_dutch.png",
+      "back_image": "misc_DG_dutch.png",
       "text": null,
       "capabilities": null
     },
@@ -569,8 +594,8 @@
       "name": "Turn marker (German)",
       "kind": "turn",
       "side": "axis",
-      "image": null,
-      "back_image": null,
+      "image": "misc_German.png",
+      "back_image": "misc_German.png",
       "text": null,
       "capabilities": null
     },
@@ -579,8 +604,8 @@
       "name": "Turn marker (Dutch)",
       "kind": "turn",
       "side": "allied",
-      "image": null,
-      "back_image": null,
+      "image": "misc_dutch-turn_f.png",
+      "back_image": "misc_dutch-turn_f.png",
       "text": null,
       "capabilities": null
     },
@@ -589,8 +614,8 @@
       "name": "Out of Supply (Dutch)",
       "kind": "oos",
       "side": "allied",
-      "image": null,
-      "back_image": null,
+      "image": "misc_OoS-Ductch.png",
+      "back_image": "misc_OoS-Ductch.png",
       "text": null,
       "capabilities": null
     },
@@ -599,8 +624,8 @@
       "name": "Out of Supply (German)",
       "kind": "oos",
       "side": "axis",
-      "image": null,
-      "back_image": null,
+      "image": "misc_OoS-German.png",
+      "back_image": "misc_OoS-German.png",
       "text": null,
       "capabilities": null
     },
@@ -610,7 +635,7 @@
       "kind": "air",
       "side": "axis",
       "image": "misc_dest-x1_f.png",
-      "back_image": null,
+      "back_image": "misc_dest-x1_f.png",
       "text": null,
       "capabilities": null
     },
@@ -620,7 +645,7 @@
       "kind": "air",
       "side": "axis",
       "image": "misc_destl-x10_f.png",
-      "back_image": null,
+      "back_image": "misc_destl-x10_f.png",
       "text": null,
       "capabilities": null
     },
@@ -630,7 +655,7 @@
       "kind": "air",
       "side": "axis",
       "image": "misc_destroyed_f.png",
-      "back_image": null,
+      "back_image": "misc_destroyed_f.png",
       "text": null,
       "capabilities": null
     },
@@ -640,7 +665,7 @@
       "kind": "air",
       "side": "axis",
       "image": "misc_flown-x1_f.png",
-      "back_image": null,
+      "back_image": "misc_flown-x1_f.png",
       "text": null,
       "capabilities": null
     },
@@ -650,7 +675,7 @@
       "kind": "air",
       "side": "axis",
       "image": "misc_flown-x10_f.png",
-      "back_image": null,
+      "back_image": "misc_flown-x10_f.png",
       "text": null,
       "capabilities": null
     },
@@ -660,7 +685,7 @@
       "kind": "air",
       "side": "axis",
       "image": "misc_total-x1_f.png",
-      "back_image": null,
+      "back_image": "misc_total-x1_f.png",
       "text": null,
       "capabilities": null
     },
@@ -670,7 +695,7 @@
       "kind": "air",
       "side": "axis",
       "image": "misc_total-x10_f.png",
-      "back_image": null,
+      "back_image": "misc_total-x10_f.png",
       "text": null,
       "capabilities": null
     },
@@ -679,8 +704,8 @@
       "name": "Ju-52 Wreck",
       "kind": "airfield",
       "side": "axis",
-      "image": null,
-      "back_image": null,
+      "image": "misc_wreck_f.png",
+      "back_image": "misc_wreck_f.png",
       "text": null,
       "capabilities": null
     }

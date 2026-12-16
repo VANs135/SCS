@@ -200,3 +200,16 @@ func _hex_markers(app) -> void:
 	s.phase = GameState.Phase.MOVEMENT
 	check("AA face recovered before movement", s.airdrop_mod.map_markers().any(
 		func(m): return m["image"].ends_with("du_AA-Fired_b.png")), false)
+	# 站立弹幕图名以源库印面为准：1/Pol-NB 的弹幕图是 du_bar_1-Pol_NB_f.png，
+	# 按算子图名做 du_art_→du_bar_ 替换会得到不存在的 du_bar_1_Pol-NB_f.png。
+	var pol: String = s.profile.barrage_marker_path("C045")
+	check("1/Pol-NB barrage art keeps the printed file name",
+		[pol.ends_with("du_bar_1-Pol_NB_f.png"), FileAccess.file_exists(pol)], [true, true])
+	var lib = JSON.parse_string(FileAccess.get_file_as_string("res://data/works/fj/markers.json"))
+	var bars: Array = (lib["markers"] as Array).filter(func(m): return str(m["kind"]) == "barrage")
+	var art_ok := true
+	for bar in bars:
+		var art := str(bar.get("image", ""))
+		if art == "" or not FileAccess.file_exists(str(lib["airDir"]) + art):
+			art_ok = false
+	check("every barrage marker carries its printed art", [bars.size(), art_ok], [23, true])
