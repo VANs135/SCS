@@ -486,3 +486,27 @@ INS `it-never-snows` 12 个剧本完成三块验收：会话整局、真实大�
   - 更新并回归 `tests/test_net_fj_airdrop_ui.gd`（防空窗多选炮卡只选中不提交、开火整批 `choices`）、`tests/test_net_fj_airdrop.gd`（含服务端 `choices` 分支与越席/非选炮阶段拒绝）、`tests/test_net_fj_5_1_full_wave_ui.gd` 11/0、`test_net_accept_fj_5_1.gd` 31/0，均 0 失败；`test_net_fj_5_1_full_cross_process.gd` 34/0。
   - 更新并回归 `tests/test_net_ins_dz_place.gd`（含回手视图 `dzSelected` 与客机镜像）0 失败；`tests/test_net_ui_clicks.gd` 0 失败。
 - **边界**：本轮未覆盖/未改动其它窗口正在进行的 AI 难度入口等未提交工作树文件；AFB/FJ 后续若继续改 UI，需要按同一套“窗口保留 + 裁判命令 + 本席视图 + 快照恢复”同步检查。
+
+## 2026-12-17 用户新 UI 更新后联机适配与部署准备
+
+针对用户最新提交的 UI（INS 弹药分段/简报、主菜单操作说明、胜利条件详情窗、顶栏时间/天气与弹药、AI 难度入口）逐项核对联机路径：
+
+- **问题定位**：新胜利条件详情窗在客机读本地 `state.compute_vp()`，但客机镜像此前缺：
+  - Rostov：`entered`、`eliminated`、profile `_coheld`（曾同时控制多格地点），导致进入分、曾控制进入分、德军损失分显示与裁判不同；且 `reconstructions/_coheld` 未进存档。
+  - FJ：`eliminated`、`exit_log`，导致伞兵损失分与俘虏撤离判定在客机算错。
+  - 客机 `ViewMirror.apply()` 未推进 `state_revision`，INS `compute_vp()` 的 `_vp_cache` 在同回合内可能不失效。
+  - `ContentManifest._scan_dir()` 会把 `data/works/fj/*.bak_*` 本机备份文件算入摘要；服务器用干净的 `git archive` 包时摘要不同，会造成 FJ `PACK_MISMATCH`。
+- **修复**：
+  - `scripts/net/match_session.gd`：Rostov `_view_work()` 返回 `entered/eliminated/workState`；FJ 返回 `eliminated/exitLog`（保留 `vpLedger/engineerWorks`）。
+  - `scripts/net/view_mirror.gd`：镜像 `entered` 与 `workState`（调用 profile `restore_work_state`）及 FJ 损失/撤出日志；每次 apply 递增 `state_revision`。
+  - `scripts/works/rostov/profile.gd`：新增 `capture_work_state/restore_work_state` 保存 `reconstructions` 与 `_coheld`。
+  - `scripts/net/content_manifest.gd`：扫描目录跳过名称含 `.bak` 的备份副本。
+- **验证**：
+  - 新增 `tests/test_net_ui_updates.gd` **51 断言 0 失败**：
+    - Rostov 2.1 进入分、多格全控后失守仍给进入分、德军装甲损失扣分均与裁判同分；联机客机打开胜利条件详情窗显示“当前局面/VP 地点”；操作说明窗可开且不产生任何命令/答复。
+    - FJ 5.1 终局伞兵损失与 `exit_log` 镜像后 `compute_vp()` 的 `vp/allied` 与裁判一致；联机客机第 5 回合顶栏显示“夜间”。
+    - INS 5.4 联机客机第 6 回合显示“上午”，弹药 chip 显示德军池 17、裁判改为 9 后镜像刷新为 9。
+    - FJ 内容清单无 `.bak` 条目且仍含本作剧本。
+  - 回归：`test_net_manifest` 9/0、`test_net_accept_rostov` 56/0、`test_net_accept_fj_5_1/5_2/5_3` 31/67/109 全 0、`test_net_accept_afb` 17/0、`test_manual_victory`、`test_time_chip` 全部通过。
+- **范围说明**：AI 难度入口只在 PVE 房间与盘面出现，联机不实例化 AI，无需联机协议/镜像改动；`scripts/ui/*` 与 `data/manual/*` 不进内容摘要，但 `scripts/core/victory_details.gd`、`scripts/core/operation_manual.gd` 按现行口径属于 core 摘要，新增后所有作品旧在途局会报 `PACK_MISMATCH`，需双方同版或按旧构建恢复。
+- **SSH 部署准备**：新增 `deploy/` 自动化与模板（Linux 安装、Caddy/certbot 续期、systemd、防火墙、备份、自检、Windows 打包脚本），与 `docs/SCS联机-M4上线手册.md` 第 8 节路径/字段一致；Linux shell 脚本已通过 `bash -n` 语法校验，模板 JSON 可解析。尚未连接真实服务器执行公网部署，公网 TLS/Caddy、Linux RSS/容量需 SSH 到位后实测。

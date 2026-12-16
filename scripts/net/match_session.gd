@@ -979,6 +979,16 @@ func _view_work(seat: String = "") -> Dictionary:
 			"exitLog": state.exit_log.duplicate(true),
 			"reinforcementLog": state.reinforcement_log.duplicate(true),
 		}
+	if str(work_id) == "rostov-41":
+		# 罗斯托夫胜负读进入分（entered）、德军损失（eliminated）和
+		# “曾同时控制”记录（_coheld）；全部由裁判算好下发，客机才能
+		# 在新胜利条件详情窗里显示与裁判一致的当前比分。
+		return {
+			"entered": state.entered.duplicate(true),
+			"eliminated": state.eliminated.duplicate(true),
+			"workState": state.profile.capture_work_state() \
+				if state.profile != null and state.profile.has_method("capture_work_state") else {},
+		}
 	if str(work_id) != "fallschirmjaeger":
 		return {}
 	var ledger := {}
@@ -995,6 +1005,8 @@ func _view_work(seat: String = "") -> Dictionary:
 	return {
 		"vpLedger": ledger,
 		"engineerWorks": state.engineer_works.duplicate(true),
+		"eliminated": state.eliminated.duplicate(true),
+		"exitLog": state.exit_log.duplicate(true),
 	}
 
 

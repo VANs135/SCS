@@ -1,0 +1,18 @@
+[Unit]
+Description=SCS lobby
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=scs
+Group=scs
+WorkingDirectory=/opt/scs
+Environment=HOME=/opt/scs
+ExecStart=/opt/scs/bin/godot --headless --path /opt/scs/game --script res://server/lobby_main.gd -- --config=/opt/scs/config/lobby.json
+Restart=always
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

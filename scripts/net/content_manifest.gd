@@ -123,7 +123,9 @@ static func _scan_dir(path: String, out: Dictionary, only_ext: Array = []) -> vo
 	dir.list_dir_begin()
 	var name := dir.get_next()
 	while name != "":
-		if name.begins_with("."):
+		if name.begins_with(".") or name.to_lower().contains(".bak"):
+			# 编辑器/备份产物不属于同版内容；带 .bak 的副本不能进入摘要，
+			# 否则只有本机留过备份的客户端会与服务器/新客户端 PACK_MISMATCH。
 			name = dir.get_next()
 			continue
 		var full := path.path_join(name)

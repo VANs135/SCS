@@ -216,6 +216,8 @@ sudo chmod +x /opt/scs/bin/godot
 /opt/scs/bin/godot --version
 ```
 
+仓库已提供 `deploy/` 自动化与模板（`install_linux.sh`、`package_server_bundle.ps1`、`lobby.json.template`、`Caddyfile.template`、`scs-lobby.service`、`renew-hook-scs.sh`、`backup_scs.sh`、`verify_install.sh`），执行步骤见 `deploy/README.md`；以下仍保留手工步骤与字段说明以便核对/排障。
+
 ### 8.2 代码同步
 
 在 Windows 仓库根目录按提交打包，只带版本库内容，不带 `.godot`、`_工作文件` 和本机缓存：

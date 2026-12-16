@@ -90,6 +90,9 @@ static func apply(state, view: Dictionary) -> bool:
 		state.setup_placed_units = int(setup.get("placed", 0))
 		state.setup_side_confirmed = (setup.get("sideConfirmed", {}) as Dictionary).duplicate(true)
 	state.drop_zoc_cache()
+	# 客机镜像绕过了 _set_control/_retire_unit 等写入点，必须自己推进版本号，
+	# 否则按 state_revision 缓存的胜负（INS _vp_cache）与补给图不会失效。
+	state.state_revision = int(state.state_revision) + 1
 	return true
 
 
@@ -171,12 +174,17 @@ static func _apply_work(state, work: Dictionary) -> void:
 			state.vp_ledger[str(key)] = value
 	if work.has("engineerWorks"):
 		state.engineer_works = (work.get("engineerWorks", []) as Array).duplicate(true)
+	if work.has("entered"):
+		state.entered = (work.get("entered", {}) as Dictionary).duplicate(true)
 	if work.has("eliminated"):
 		state.eliminated = (work.get("eliminated", []) as Array).duplicate(true)
 	if work.has("exitLog"):
 		state.exit_log = (work.get("exitLog", []) as Array).duplicate(true)
 	if work.has("reinforcementLog"):
 		state.reinforcement_log = (work.get("reinforcementLog", []) as Array).duplicate(true)
+	if work.has("workState") and state.profile != null \
+			and state.profile.has_method("restore_work_state"):
+		state.profile.restore_work_state(work.get("workState", {}) as Dictionary)
 	if work.has("replacement") and state.profile != null \
 			and state.profile.has_method("apply_replacement_view"):
 		state.profile.apply_replacement_view(work.get("replacement", {}) as Dictionary)

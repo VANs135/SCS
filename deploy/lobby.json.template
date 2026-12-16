@@ -1,0 +1,16 @@
+{
+  "port": 7788,
+  "bindHost": "127.0.0.1",
+  "plainWs": true,
+  "publicPort": 443,
+  "publicCommonName": "__DOMAIN__",
+  "publicCertPath": "/etc/scs/certs/fullchain.pem",
+  "infoPath": "/opt/scs/data/lobby_info.json",
+  "saveDir": "/opt/scs/data/saves",
+  "indexPath": "/opt/scs/data/saves/lobby_index.json",
+  "inviteHost": "__DOMAIN__",
+  "enginePath": "/opt/scs/bin/godot",
+  "projectPath": "/opt/scs/game",
+  "matchPortBase": 7800,
+  "leaseRefreshSec": 5
+}

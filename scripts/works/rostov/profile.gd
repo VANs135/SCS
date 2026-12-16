@@ -683,6 +683,20 @@ func on_scenario_start(_state) -> void:
 	_coheld.clear()
 
 
+## 裁判存档/恢复与联机 workState 都需要保留“可重建名单”和
+## “某方曾同时控制过的多格地点”；这些不是通用单位字段，不进 _capture_state。
+func capture_work_state() -> Dictionary:
+	return {
+		"reconstructions": reconstructions.duplicate(true),
+		"coheld": _coheld.duplicate(true),
+	}
+
+
+func restore_work_state(snap: Dictionary) -> void:
+	reconstructions = (snap.get("reconstructions", []) as Array).duplicate(true)
+	_coheld = (snap.get("coheld", {}) as Dictionary).duplicate(true)
+
+
 ## 1.3c 控制变化时记一笔：某方是否曾"同时"控制整座多格地点（2.1 的 (B) 值）。
 func on_control_changed(state, hx: String, side: String) -> void:
 	if side == "" or state == null:

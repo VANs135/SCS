@@ -165,3 +165,10 @@ INS 验收合计：会话整局 12/12、真实大厅双端 UI+热重连 12/12、
   - **INS DZ/LZ 回手/历史改选**：`air_dz_unplace` 补入 `NetAirdrop.supports()`；视图下发 `dzSelected` 并镜像到客机 `state.dz_selected`，回手/改选后下一次点盘面不会放错标记。
   - **共用交互**：联机战斗/撤退折损/炮击减损待选板补“撤回上一次点选/刚才的指派”，只撤销本席未确认选择。
   - 新增 `tests/test_net_afb_repl_ui.gd` 72/0；回归 AFB 5.0 整局 17/0、AFB 本地规则 0 失败、FJ 空降/防空 UI、FJ 5.1 整局与双客户端全点数、INS DZ 放置、联机 UI 点击均 0 失败。详见 `docs/SCS联机-验收记录.md`。
+- **用户新 UI 更新后的联机收口与 SSH 部署准备（2026-12-17）**：复查用户最新 UI 提交（INS 弹药/简报、主菜单/胜利详情/操作说明、顶栏时间天气、AI 难度入口）后，发现新“胜利条件”详情窗直接调客机本地 `compute_vp()`，会暴露客机镜像缺口并已修好：
+  - **罗斯托夫**：`_view_work()` 下发 `entered/eliminated/workState`，`ViewMirror` 镜像进入分、损失表、`reconstructions/_coheld`；`rostov/profile.gd` 补 `capture_work_state/restore_work_state`（同时修复存档恢复丢曾控制记录）。客机新胜利详情窗的当前比分、进入分、德军损失分与裁判一致。
+  - **FJ**：`_view_work()` 补 `eliminated/exitLog`，客机终局损失分/撤离记录与裁判一致。
+  - **客机缓存失效**：`ViewMirror.apply()` 每次镜像递增 `state_revision`，避免 INS 的 `_vp_cache` 与补给缓存沿用旧值。
+  - **内容清单**：`ContentManifest._scan_dir()` 跳过任意 `.bak` 备份文件，避免仅本机留备份的客户端与服务器/干净客户端 `PACK_MISMATCH`（当前 FJ 工作区多份 `.bak_*` 本来会进摘要）。
+  - **验证**：新增 `tests/test_net_ui_updates.gd` **51/0**（Rostov 进入分/曾控制/损失镜像与胜利详情窗、FJ 损失与撤出镜像/夜间时间芯片、INS 上午与弹药 chip 随镜像刷新、操作说明窗不写裁判、清单跳过备份）；回归 `test_net_manifest` 9/0、`test_net_accept_rostov` 56/0、`test_net_accept_fj_5_1/5_2/5_3` 31/67/109 全 0、`test_net_accept_afb` 17/0、`test_manual_victory`、`test_time_chip` 全通过。AI 难度入口只在 PVE 房间/盘面出现，联机不实例化 AI，无联机改动。
+  - **部署准备**：新增 `deploy/`（`install_linux.sh`、`package_server_bundle.ps1`、`lobby.json.template`、`Caddyfile.template`、`scs-lobby.service`、`renew-hook-scs.sh`、`backup_scs.sh`、`verify_install.sh`、`README.md`），对齐 M4 上线手册第 8 节；拿到 SSH 后可按 README 直接部署/自检。注意：`scripts/core` 新增纯显示脚本也会改变所有作品的内容摘要，在途旧局需同版客户端或按旧构建回滚。

@@ -1,0 +1,4 @@
+__DOMAIN__ {
+    tls /etc/scs/certs/fullchain.pem /etc/scs/certs/privkey.pem
+    reverse_proxy 127.0.0.1:7788
+}
