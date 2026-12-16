@@ -54,6 +54,19 @@ func _run() -> void:
 	check("board dims the finished unit", app.board.done_units.has(uid), true)
 	check("board leaves the other side alone", app.board.done_units.has(foe), false)
 
+	# A rule bar (Polder landing, ferry upkeep, no MA) dims like a spent unit
+	# even though it still has MP on paper.
+	st.unit_state[uid]["mp_spent"] = 0.0
+	st.unit_state[uid]["no_move_turn"] = st.turn
+	check("rule-barred unit is done in movement", st.unit_phase_done(uid), true)
+	check("reason is exposed for the UI", st.movement_block_reason(uid), "polder")
+	app._refresh()
+	check("board dims the rule-barred unit", app.board.done_units.has(uid), true)
+	st.unit_state[uid]["no_move_turn"] = -1
+	check("clearing the bar restores movement", st.unit_phase_done(uid), false)
+	app._refresh()
+	check("board clears the rule dim", app.board.done_units.has(uid), false)
+
 	# Entering combat clears movement-based dimming and starts from attacked.
 	st.unit_state[uid]["mp_spent"] = 0.0
 	st.unit_state[uid]["moved"] = false

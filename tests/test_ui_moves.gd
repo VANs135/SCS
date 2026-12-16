@@ -74,7 +74,49 @@ func _run() -> void:
 			check("lead-only hex is not painted green", app._reachable_all.has(lead_only), false)
 		app._select_hex(origin, false)
 
-	# ---- 点自己停止：走一格后仍选中；再点这枚/这堆自己就结束移动
+	# ---- 混堆自动选可动：已动完/规则禁动的单位仍列在 stack_all，但不自动选中。
+	var gray_hx := ""
+	var gray_uid := ""
+	var gray_mate := ""
+	for u in st.unit_state:
+		if st.unit_side(u) != st.active_side or not st.is_alive(u):
+			continue
+		var uh := str(st.unit_state[u].get("hex", ""))
+		var at: Array = st.hex_units(uh)
+		if uh == "" or at.size() < 2:
+			continue
+		if app._movement_group(str(u)) != "" or st.movement_block_reason(str(u)) != "":
+			continue
+		for other in at:
+			if str(other) != str(u) and app._movement_group(str(other)) == "" \
+					and st.movement_block_reason(str(other)) == "":
+				gray_hx = uh
+				gray_uid = str(u)
+				gray_mate = str(other)
+				break
+		if gray_hx != "":
+			break
+	if gray_hx != "":
+		st.unit_state[gray_uid]["mp_spent"] = st.effective_ma(gray_uid)
+		app._select_hex(gray_hx, false)
+		check("gray stack still lists every counter", app.stack_all.has(gray_uid), true)
+		check("spent counter is not auto-selected", app.selected_units.has(gray_uid), false)
+		check("mobile stackmate is auto-selected", app.selected_units.has(gray_mate), true)
+		check("range follows the mobile stackmate", app.board.range_hexes.size() > 0, true)
+		# 落点回选/显式 only_ids 不受自动过滤影响，避免移动中的单位被丢掉。
+		app._select_hex(gray_hx, false, [gray_uid])
+		check("explicit only_ids keeps the spent counter", app.selected_units, [gray_uid])
+		st.unit_state[gray_uid]["mp_spent"] = 0.0
+		# 整堆都动完时点堆：列出全堆，但一个都不自动选，面板计数同步为 0。
+		var stack_ids: Array = st.hex_units(gray_hx)
+		for sid in stack_ids:
+			st.unit_state[str(sid)]["mp_spent"] = st.effective_ma(str(sid))
+		app._select_hex(gray_hx, false)
+		check("all-done stack auto-selects none", app.selected_units.is_empty(), true)
+		check("all-done panel shows no active row", app.panel.active_units.is_empty(), true)
+		for sid in stack_ids:
+			st.unit_state[str(sid)]["mp_spent"] = 0.0
+		app._select_hex(origin, false)
 	var step := ""
 	var reach: Dictionary = st.reachable(uid)
 	for hx in reach:

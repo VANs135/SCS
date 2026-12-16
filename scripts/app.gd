@@ -6806,6 +6806,25 @@ func _movement_lead(uid: String) -> String:
 	return str(state.profile.movement_lead(state, uid))
 
 
+## 点堆叠时是否跳过这枚：本阶段已动完/MP 用完，或被专规/渡口/Polder 等
+## 规则明确禁止移动。载具与乘员是一枚棋子，按领队判断，避免把已动卡车
+## 留下、只选中乘员。
+func _move_selection_blocked(uid: String) -> bool:
+	if state == null:
+		return true
+	var lead := _movement_lead(uid)
+	if lead != uid:
+		return state.movement_block_reason(lead) != ""
+	return state.movement_block_reason(uid) != ""
+
+
+## 移动/进击阶段普通点堆只自动选中还能动的单位；已动和不可动的仍在
+## stack_all 里显示成灰行，玩家仍可手动点选查看。
+func _is_phased_move() -> bool:
+	return state != null and (state.phase == GameState.Phase.MOVEMENT \
+		or state.phase == GameState.Phase.EXPLOITATION)
+
+
 ## 真正执行移动的算子：载具组只提交领队，乘员由 on_arrival 跟随。
 func _selected_move_ids() -> Array:
 	var ids := _selected_ids()
@@ -6867,6 +6886,11 @@ func _select_hex(hx: String, expand: bool, only_ids: Array = []) -> void:
 		for uid in only_ids:
 			keep[str(uid)] = true
 		shown = shown.filter(func(uid): return keep.has(str(uid)))
+	# 普通点堆（不是移动落点回选）只自动选中本阶段还能动的单位；
+	# 已动完/MP 用完/规则禁动的仍在 stack_all 里显示，但不再自动带进选择。
+	var selectable := shown
+	if only_ids.is_empty() and _is_phased_move():
+		selectable = shown.filter(func(uid): return not _move_selection_blocked(str(uid)))
 	selected_hex = hx
 	# 字母入场区（印图 A–L）在道路行军/移动阶段开“入场单位窗口”：列全堆、
 	# 默认不选。道路行军只挑一枚；移动阶段可以自己多选后整堆移动。
@@ -6878,17 +6902,17 @@ func _select_hex(hx: String, expand: bool, only_ids: Array = []) -> void:
 		selected_unit = ""
 		stack_expanded = true
 	else:
-		selected_units = shown.duplicate()
-		var preferred := selected_unit if shown.has(selected_unit) else ""
-		if preferred == "" and not only_ids.is_empty() and shown.has(str(only_ids[0])):
+		selected_units = selectable.duplicate()
+		var preferred := selected_unit if selectable.has(selected_unit) else ""
+		if preferred == "" and not only_ids.is_empty() and selectable.has(str(only_ids[0])):
 			preferred = str(only_ids[0])
 		selected_unit = _primary_unit(selected_units, preferred)
-		if only_ids.is_empty() and shown.size() > 1 and _movement_group(selected_unit) != "":
-			var own := shown.filter(func(id): return state.unit_side(id) == state.active_side)
+		if only_ids.is_empty() and selectable.size() > 1 and _movement_group(selected_unit) != "":
+			var own := selectable.filter(func(id): return state.unit_side(id) == state.active_side)
 			if not own.is_empty():
 				selected_unit = _primary_unit(own, preferred)
 			var group := _movement_group(selected_unit)
-			selected_units = shown.filter(func(id): return _movement_group(id) == group)
+			selected_units = selectable.filter(func(id): return _movement_group(id) == group)
 			# 卡车与乘员整组选中后，范围/路径按卡车算；盘面主图仍是乘员。
 			if not selected_units.is_empty():
 				selected_unit = _movement_lead(selected_unit)

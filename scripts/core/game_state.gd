@@ -1552,21 +1552,52 @@ func _hex_has_road(hx: String) -> bool:
 	return false
 
 
+## Why this counter cannot spend movement points in the current phase.
+## Empty string means it may still move; it does not mean every path is legal.
+## This is the same early gate `_walk_field` applies before pathfinding, so the
+## board's dim state and the movement range cannot drift apart.
+func movement_block_reason(uid: String) -> String:
+	var st: Dictionary = unit_state.get(uid, {})
+	if st.is_empty() or not is_alive(uid):
+		return "no_unit"
+	if int(st.get("no_move_turn", -1)) == turn:
+		return "polder"  # 2.1e：落进 Polder 的单位当回合不能动
+	if not ferry_owned_by(uid).is_empty():
+		return "ferry"  # 1.15b：渡口靠工兵就位维持，不能自己走开
+	if phase == Phase.EXPLOITATION:
+		if not bool(unit_def(uid).get("exploit", false)):
+			return "no_exploit"
+		if bool(st.get("start_in_ezoc", false)):
+			return "ezoc_start"
+		if not profile.exploitation_allowed(weather):
+			return "weather"
+		if cannot_exploit(uid):
+			return "cannot_exploit"  # DG/OOS may lose exploitation by work rule
+	if phase == Phase.ROAD_MARCH:
+		if bool(st.get("road_marched", false)):
+			return "road_marched"
+		# A road march does not spend MA; keep the old allowance behavior.
+		return ""
+	var ma := effective_ma(uid)
+	if ma <= 0.0:
+		return "no_ma"
+	if float(st.get("mp_spent", 0.0)) >= ma - 0.001:
+		return "mp_spent"
+	return ""
+
+
 ## Whether this counter has finished its action in the current phase. Movement
-## and exploitation end when the unit has no MP left. Merely having moved one hex
-## is not "done": the player can keep walking while MP remains. Combat uses
-## `attacked`, barrage uses the per-turn shot record; every other phase reports
-## nothing.
+## and exploitation end when the unit has no MP left or is barred from moving by
+## the work rules. Merely having moved one hex is not "done": the player can keep
+## walking while MP remains. Combat uses `attacked`, barrage uses the per-turn
+## shot record; every other phase reports nothing.
 func unit_phase_done(uid: String) -> bool:
 	if not unit_state.has(uid):
 		return false
 	var st: Dictionary = unit_state[uid]
 	match phase:
 		Phase.MOVEMENT, Phase.EXPLOITATION:
-			var ma := effective_ma(uid)
-			if ma <= 0.0:
-				return true
-			return float(st.get("mp_spent", 0.0)) >= ma - 0.001
+			return movement_block_reason(uid) != ""
 		Phase.COMBAT:
 			return bool(st.get("attacked", false))
 		Phase.BARRAGE, Phase.PRE_BARRAGE:
@@ -3674,28 +3705,12 @@ func path_from(field: Dictionary, to_hx: String) -> Array:
 ## the animation path is always the same route the move itself is allowed to take.
 func _walk_field(uid: String, moving_count: int = 1) -> Dictionary:
 	var st = unit_state.get(uid, {})
-	if st.is_empty() or not is_alive(uid):
+	if movement_block_reason(uid) != "":
 		return {}
-	if int(st.get("no_move_turn", -1)) == turn:
-		return {}  # 2.1e：落进 Polder 的单位当回合不能动
-	if not ferry_owned_by(uid).is_empty():
-		# 1.15b：渡口靠工兵就位维持，撤渡口是唯一离开方式，不能自己走开。
-		return {}
-	if phase == Phase.EXPLOITATION:
-		if not bool(unit_def(uid).get("exploit", false)):
-			return {}
-		if bool(st.get("start_in_ezoc", false)):
-			return {}
-		if not profile.exploitation_allowed(weather):
-			return {}  # This work does not allow exploitation in this weather.
-		if cannot_exploit(uid):
-			return {}  # DG/OOS may lose exploitation by work rule
 	var ma := effective_ma(uid)
 	# INS 1.12b: a road march has no range limit, but each unit may do it once
 	# per phase and it does not spend MA (the normal move still comes later).
 	var road_march := phase == Phase.ROAD_MARCH
-	if road_march and bool(st.get("road_marched", false)):
-		return {}
 	var remaining := INF if road_march else ma - float(st.get("mp_spent", 0.0))
 	if remaining <= 0.0:
 		return {}
