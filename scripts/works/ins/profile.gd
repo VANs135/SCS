@@ -17,6 +17,11 @@ const HexGridScript = preload("res://scripts/core/hexgrid.gd")
 const RIVER_REGIONS_FILE := "river_regions.json"
 ## 2.2 军分界（格级）：map.json 的 border=="military" 格 → 两线之间走廊。
 const BOUNDARY_FILE := "boundary_inside.json"
+## 1.8b 顶栏弹药编号用编成算子底色：1 空降红、82 空降浅绿、101 空降深绿。
+const AMMO_COLOR_1ABN := Color(0.88, 0.34, 0.30)
+const AMMO_COLOR_82 := Color(0.62, 0.83, 0.50)
+const AMMO_COLOR_101 := Color(0.34, 0.62, 0.36)
+const AMMO_COLOR_NORMAL := Color(0.78, 0.70, 0.52)
 
 var rules: InsRules
 var _vp_key := ""
@@ -2793,6 +2798,49 @@ func ammo_pools(side: String) -> Array:
 	if side == "allied":
 		return ["AMMO-ALLIED", "AMMO-1ABN", "AMMO-82", "AMMO-101", "AMMO-XXX-UNLIM"]
 	return []
+
+
+## 1.8b 顶栏弹药：德军写「弹药 X」；盟军写「弹药 X Y Z」，按三师底色分色，
+## XXX 军无限不占位。5.6 单盟军池只写一个数。数字直接读当前池，炮击/空投后刷新即变。
+func ammo_readout(state, side: String) -> Dictionary:
+	if state == null or not (state.ammo is Dictionary):
+		return {}
+	if side == "german":
+		if not state.ammo.has("AMMO-GER"):
+			return {}
+		var n: int = int(state.ammo_points("AMMO-GER"))
+		return {
+			"title": "弹药",
+			"entries": [{"text": "∞" if n < 0 else str(n), "color": AMMO_COLOR_NORMAL}],
+			"tooltip": "德军全局弹药：黄色炮兵每次炮击耗 1 点（1.8b）。",
+		}
+	if side != "allied":
+		return {}
+	if state.ammo.has("AMMO-ALLIED"):
+		var single: int = int(state.ammo_points("AMMO-ALLIED"))
+		return {
+			"title": "弹药",
+			"entries": [{"text": "∞" if single < 0 else str(single), "color": AMMO_COLOR_NORMAL}],
+			"tooltip": "盟军共用弹药池：黄色炮兵每次炮击耗 1 点（1.8b）。",
+		}
+	var entries: Array = []
+	for item in [
+		["AMMO-1ABN", AMMO_COLOR_1ABN],
+		["AMMO-82", AMMO_COLOR_82],
+		["AMMO-101", AMMO_COLOR_101],
+	]:
+		var pool := str(item[0])
+		if not state.ammo.has(pool):
+			continue
+		var pts: int = int(state.ammo_points(pool))
+		entries.append({"text": "∞" if pts < 0 else str(pts), "color": item[1]})
+	if entries.is_empty():
+		return {}
+	return {
+		"title": "弹药",
+		"entries": entries,
+		"tooltip": "1 空降（红）、82 空降（浅绿）、101 空降（深绿）；XXX 军弹药无限，不显示。黄色炮兵每次炮击耗 1 点（1.8b）。",
+	}
 
 ## INS-1.8a 断补效果由作品规定（SCS 1.8 §12.2）：登记进编译后的规则集，
 ## 让「攻击 0 / 防守半 / 移动半 / 无 ZOC / 无 Exploit / 有弹药的炮兵照常射击」

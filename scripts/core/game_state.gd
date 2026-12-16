@@ -5759,6 +5759,16 @@ func ammo_text(side: String) -> String:
 	return "/".join(parts) if not parts.is_empty() else "–"
 
 
+## 顶栏弹药分段：作品层可给标题、分段颜色与提示；空字典回退到 ammo_text。
+func ammo_readout(side: String) -> Dictionary:
+	if profile == null or not profile.has_method("ammo_readout"):
+		return {}
+	var view = profile.ammo_readout(self, side)
+	if view is Dictionary:
+		return view
+	return {}
+
+
 func resolve_air_drop(uid: String, dz_hex: String, dir_roll: int, dist_roll: int,
 		loss_roll: int, is_glider: bool = false, adjust_dir: String = "",
 		adjust_hex: String = "") -> Dictionary:

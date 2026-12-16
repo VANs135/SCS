@@ -115,7 +115,7 @@ var phase_chip: PanelContainer
 var phase_chip_label: Label
 var air_chip: PanelContainer
 var ammo_chip: PanelContainer
-var ammo_chip_label: Label
+var ammo_chip_row: HBoxContainer
 ## PVE 顶栏的只读 AI 状态；SOLO / NET 隐藏。它不提供规则查询或难度切换。
 var ai_chip: PanelContainer
 var ai_chip_label: Label
@@ -902,9 +902,10 @@ func _build_top_bar() -> void:
 	ammo.visible = false
 	ammo_chip = ammo
 	h.add_child(ammo_chip)
-	ammo_chip_label = _label("弹 0", 9, Color(0.78, 0.70, 0.52))
-	ammo_chip_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	ammo_chip.add_child(ammo_chip_label)
+	ammo_chip_row = HBoxContainer.new()
+	ammo_chip_row.add_theme_constant_override("separation", 4)
+	ammo_chip_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ammo_chip.add_child(ammo_chip_row)
 
 	# PVE 只读状态：显示难度，不提供切换，避免盘面多一层入口。
 	var ai_box := _chip("AI 老兵", 62, Color(0.82, 0.64, 0.35), 24.0)
@@ -5465,6 +5466,48 @@ func _weather_texture_key() -> String:
 			return "clear"
 
 
+## 1.8b 顶栏弹药：作品给分段，顶栏只负责紧凑排布与颜色。
+## 每次都从当前 state.ammo 读数重建，所以炮击、空投弹药后在 _refresh 里立即更新。
+func _refresh_ammo_chip() -> void:
+	if ammo_chip == null or ammo_chip_row == null:
+		return
+	if state == null:
+		ammo_chip.visible = false
+		return
+	for child in ammo_chip_row.get_children():
+		ammo_chip_row.remove_child(child)
+		child.queue_free()
+	var viewer := str(_viewer_side())
+	var view: Dictionary = state.ammo_readout(viewer) if state.has_method("ammo_readout") else {}
+	var entries: Array = view.get("entries", []) if view.get("entries", []) is Array else []
+	var title := str(view.get("title", "弹"))
+	var tooltip := str(view.get("tooltip", "炮兵弹药池（1.8b）：黄色炮兵每次炮击耗 1 点"))
+	if entries.is_empty() and state.has_method("ammo_text"):
+		var fallback := state.ammo_text(viewer)
+		if fallback != "":
+			entries = [{"text": fallback, "color": Color(0.78, 0.70, 0.52)}]
+	if entries.is_empty():
+		ammo_chip.visible = false
+		return
+	var title_label := _label(title, 9, Color(0.78, 0.70, 0.52))
+	title_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	ammo_chip_row.add_child(title_label)
+	for raw in entries:
+		var entry: Dictionary = raw if raw is Dictionary else {}
+		var text := str(entry.get("text", ""))
+		if text == "":
+			continue
+		var color: Variant = entry.get("color", Color(0.78, 0.70, 0.52))
+		var value_label := _label(text, 9, color if color is Color else Color(0.78, 0.70, 0.52))
+		value_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		ammo_chip_row.add_child(value_label)
+	if ammo_chip_row.get_child_count() <= 1:
+		ammo_chip.visible = false
+		return
+	ammo_chip.visible = true
+	ammo_chip.tooltip_text = tooltip
+
+
 func _refresh_weather_icon() -> void:
 	var key := _weather_texture_key()
 	var tex: Texture2D = weather_textures.get(key, null)
@@ -8484,6 +8527,8 @@ func _barrage_pump() -> void:
 		if bool(d.get("ok", false)):
 			_br_results.append(d)
 			_br_last = gun
+			# 1.8b：多门炮连射时，顶栏弹药按每一发实时递减，不等整张结果卡。
+			_refresh_ammo_chip()
 		if _collect_step_loss_choices(d):
 			_sl_then = "barrage"
 			_open_step_loss_choice()
@@ -8803,11 +8848,7 @@ func _refresh() -> void:
 			air_chip.tooltip_text = ("空袭只能在%s阶段使用" % hint) if hint != "" \
 				else "本回合空袭已用完"
 	if ammo_chip != null:
-		var ammo_viewer := str(_viewer_side())
-		var ammo_txt := state.ammo_text(ammo_viewer) if state.has_method("ammo_text") else ""
-		ammo_chip.visible = ammo_txt != ""
-		ammo_chip_label.text = "弹 %s" % ammo_txt
-		ammo_chip.tooltip_text = "炮兵弹药池（1.8b）：黄色炮兵每次炮击耗 1 点"
+		_refresh_ammo_chip()
 	_refresh_weather_icon()
 	if weather_popup.visible:
 		_fill_weather()

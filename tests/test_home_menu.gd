@@ -76,6 +76,12 @@ func _run() -> void:
 	check("INS 5.5 carries its win condition", (ins55.get("victoryObjectives", []) as Array).size(), 1)
 	var ins54: Dictionary = home._scenario_by_id(ins.get("scenarios", []), "5.4")
 	check("INS 5.4 keeps the main-victory note", str(ins54.get("victoryText", "")) != "", true)
+	# 5.1–5.4 只写「参考 4.0」时，剧本页要直接给 4.0 的胜负条件。
+	for sid in ["5.1", "5.2", "5.3", "5.4"]:
+		var sc: Dictionary = home._scenario_by_id(ins.get("scenarios", []), sid)
+		var summary := str(sc.get("victorySummary", ""))
+		check("INS %s shows the 4.0 Allied win condition" % sid,
+			summary.find("XXX 军补给线") >= 0 and summary.find("阿纳姆") >= 0, true)
 
 	# 单人主流程：主菜单 → 作品 → 剧本（同页选阵营），不再经过 SOLO/PVE 与选边页。
 	home._enter_solo()

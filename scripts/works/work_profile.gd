@@ -836,6 +836,11 @@ func ammo_pools(_side: String) -> Array:
 	return []
 
 
+## 顶栏弹药分段：{title, entries:[{text, color}], tooltip}。空数表示沿用 ammo_text。
+func ammo_readout(_state, _side: String) -> Dictionary:
+	return {}
+
+
 ## 通规条款覆盖层：{layer:"work", id, rulePrefix, constants:{key:{value, rule}}, add?}。
 ## 只能覆盖 series 登记表里 overridableAt 含 "work" 的键；默认不改任何通规值。
 func rules_overlay() -> Dictionary:

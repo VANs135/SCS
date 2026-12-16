@@ -162,7 +162,9 @@ static func scenario(profile: WorkProfile, sid: String) -> Dictionary:
 		"targets": targets,
 		"vpTotal": vp_total,
 		"bands": bands,
-		"victorySummary": str(victory.get("briefing", "")),
+		# 5.1–5.4 只写「Use main Victory Conditions, 4.0.」；剧本页要看得到
+		# 4.0 的实际胜负条件，所以数据层用 victoryBriefing 落中文摘要。
+		"victorySummary": str(victory.get("briefing", d.get("victoryBriefing", ""))),
 		# 有的作品把胜利条件写成原文：INS 5.1–5.4 是字符串数组
 		# （Use main Victory Conditions, 4.0.），5.5–5.12 是 victory.text。
 		# 没有 targets 时，剧本页用这段填右侧，不留空表。
