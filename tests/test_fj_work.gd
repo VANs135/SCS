@@ -458,8 +458,8 @@ func _check_preview_ui() -> void:
 	check("FJ UI can enter air operations normally", _advance_air(app.state), true)
 	app._air_open = true
 	app._refresh()
-	check("air planning window is pinned open", [app.air_window.visible,
-		app.air_close_button.visible, app.air_open_button.visible], [true, false, false])
+	check("air planning window can be collapsed", [app.air_window.visible,
+		app.air_close_button.visible, app.air_open_button.visible], [true, true, false])
 	app.state.airdrop_select("C272")
 	app._refresh()
 	check("air method is available for map selection", app._air_plan_choice(), "paradrop")

@@ -1178,7 +1178,7 @@ func _build_air_window() -> void:
 	var head := HBoxContainer.new()
 	box.add_child(head)
 	air_title = Label.new()
-	air_title.text = "空降名册"
+	air_title.text = "可用空降"
 	air_title.add_theme_font_size_override("font_size", 10)
 	air_title.add_theme_color_override("font_color", Color(0.95, 0.84, 0.58))
 	head.add_child(air_title)
@@ -1267,11 +1267,12 @@ func _build_air_window() -> void:
 	scroll.add_child(air_list)
 
 	air_open_button = Button.new()
-	air_open_button.text = "空降名册"
-	air_open_button.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-	air_open_button.offset_left = -140
+	air_open_button.text = "可用空降"
+	# 收起后的入口固定在左侧：窗口本身也在左侧，避免按钮跳到右上角。
+	air_open_button.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
+	air_open_button.offset_left = 10
 	air_open_button.offset_top = 44
-	air_open_button.offset_right = -52
+	air_open_button.offset_right = 104
 	air_open_button.offset_bottom = 78
 	air_open_button.focus_mode = Control.FOCUS_NONE
 	# 撤离是选中单位的单步主操作，保留右上按钮，不塞进右键补充分菜单。

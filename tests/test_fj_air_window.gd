@@ -1,7 +1,7 @@
 extends SceneTree
 
-## FJ 2.3–2.7：空降/空运阶段的名册就是操作面，不能折成右上角一颗
-## 「空降名册」按钮再点开。窗口应常开，关闭按钮也不出现。
+## FJ 2.3–2.7：空降/空运阶段的名册就是操作面，默认展开；
+## 但和 INS 一样可以收起，收起后左侧显示「可用空降」入口。
 
 var fails := 0
 
@@ -32,7 +32,7 @@ func _run() -> void:
 		quit(0)
 		return
 
-	check("FJ 声明空降名册常开", s.profile.airdrop_window_pinned(), true)
+	check("FJ 声明空降窗可收起", s.profile.airdrop_window_pinned(), false)
 	check("FJ 声明空降连放", s.profile.airdrop_auto_advance(), true)
 	s.setup_active = false
 	s.active_side = "axis"
@@ -41,9 +41,18 @@ func _run() -> void:
 	app._refresh()
 
 	check("空降阶段有工作可做", s.airdrop_has_work(), true)
-	check("空降窗口常开", app.air_window.visible, true)
-	check("不再出现空降名册按钮", app.air_open_button.visible, false)
-	check("不再给关闭按钮", app.air_close_button.visible, false)
+	check("空降窗口默认展开", app.air_window.visible, true)
+	check("展开时不显示可用空降按钮", app.air_open_button.visible, false)
+	check("窗口有收起按钮", app.air_close_button.visible, true)
+	check("收起入口在左侧", app.air_open_button.get_global_rect().position.x < app.size.x * 0.5, true)
+	check("收起入口文案", app.air_open_button.text, "可用空降")
+	app.air_close_button.emit_signal("pressed")
+	await process_frame
+	check("收起后窗口隐藏", app.air_window.visible, false)
+	check("收起后显示可用空降", app.air_open_button.visible, true)
+	app.air_open_button.emit_signal("pressed")
+	await process_frame
+	check("可用空降能再展开窗口", app.air_window.visible, true)
 
 	# 1.8a/1.8c：先高亮可被防空的格，点格后窗口列出算子图面选炮，确认键可点。
 	var air = s.airdrop_mod

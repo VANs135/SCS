@@ -62,10 +62,10 @@ func side_ids() -> Array:
 	return ["axis", "allied"]
 
 
-## 2.3–2.7：空降/空运是把名册逐枚安排到落点，名册就是本阶段的操作面，
-## 不能折起来只剩一颗按钮。
+## 2.3–2.7：空降/空运是把名册逐枚安排到落点，默认展开；但允许和 INS 一样收起，
+## 收起后由左侧「可用空降」按钮重新打开。
 func airdrop_window_pinned() -> bool:
-	return true
+	return false
 
 
 ## 落完一枚后自动选中同一入场方式的下一枚，玩家可以直接接着点图。
