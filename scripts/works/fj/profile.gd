@@ -120,7 +120,8 @@ func phase_order(side: String) -> Array:
 
 func phase_enabled(state, _side: String, id: String) -> bool:
 	if id == "supply":
-		return not rules.german_supply_forbidden(state.turn)
+		# 2.1a 德军、3.1b 荷兰军：前两回合都没有补给阶段。
+		return not rules.no_supply_phase(state.turn)
 	return true
 
 

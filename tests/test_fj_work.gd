@@ -87,7 +87,8 @@ func _run() -> void:
 		check(sid + " setup, reinforcements and German air reserves use unique counters", loaded, true)
 		check(sid + " printed platoon pool size", air.scenario["paradrop"].size(), counts[sid][0])
 		check(sid + " scenario turns omit supply at start",
-			state.phase_sequence("axis").has(GameState.Phase.SUPPLY), false)
+			[state.phase_sequence("axis").has(GameState.Phase.SUPPLY),
+			state.phase_sequence("allied").has(GameState.Phase.SUPPLY)], [false, false])
 		check(sid + " Dutch turn omits air insertion",
 			state.phase_sequence("allied").has(GameState.Phase.AIR_DROP), false)
 		check(sid + " reaches air insertion from air barrage", _advance_air(state), true)
@@ -149,7 +150,9 @@ func _run() -> void:
 	state.phase = GameState.Phase.AIR_DROP
 	state.begin_phase()
 	check("turn three restores the available transport fleet", air.airdrop_available_points("airDrop"), 24)
-	check("turn three restores supply phase", state.phase_sequence("axis").has(GameState.Phase.SUPPLY), true)
+	check("turn three restores supply phase",
+		[state.phase_sequence("axis").has(GameState.Phase.SUPPLY),
+		state.phase_sequence("allied").has(GameState.Phase.SUPPLY)], [true, true])
 	check("early landing restrictions expire", state.cannot_exploit(one), false)
 
 	state = _match("5.3")

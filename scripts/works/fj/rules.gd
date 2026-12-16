@@ -9,7 +9,8 @@ func on_scenario_start(_scenario: Dictionary) -> void:
 	pass
 
 
-func german_supply_forbidden(turn_no: int) -> bool:
+## 2.1a German / 3.1b Dutch：前两回合没有补给阶段（不是“断补”）。
+func no_supply_phase(turn_no: int) -> bool:
 	return turn_no <= 2
 
 
