@@ -265,6 +265,22 @@ func airdrop_hex_for(uid: String) -> String:
 	return str(_ledger()["orders"].get(uid, {}).get("hex", ""))
 
 
+## 规划阶段点盘面已放下的占位单位时，反查该格最后一枚还没结算的订单。
+## 只认盘面上有占位标记的伞降/水上机降；空运进场在结算前没有可见单位。
+## 只查 orders，不查 queue：结算开始后就不能再回手。
+func planned_uid_at(hx: String) -> String:
+	if _ledger()["stage"] != "planning":
+		return ""
+	var found := ""
+	for uid in _ledger()["orders"]:
+		var order: Dictionary = _ledger()["orders"][uid]
+		if str(order.get("mode", "")) not in [PARA, SEA]:
+			continue
+		if str(order.get("hex", "")) == hx:
+			found = str(uid)
+	return found
+
+
 func queue_order(uid: String, hx: String, choice: String) -> Dictionary:
 	var result := airdrop_can_drop(uid)
 	if not result["ok"]:

@@ -4773,6 +4773,32 @@ func _drop_next_note(nxt: String) -> String:
 	return "；已选 %s，继续点落点" % state.unit_name(nxt) if nxt != "" else ""
 
 
+## FJ 空降/空运先排单、最后统一结算；结算前点盘面上的占位单位，就是把它
+## 从已安排名单里收回名册，重新选落点。结算开始后 planned_uid_at 返回空。
+func _on_withdraw_planned_hex(hx: String) -> bool:
+	if state == null or state.phase != GameState.Phase.AIR_DROP:
+		return false
+	var planner = _planned_air_controller()
+	if planner == null or not planner.has_method("planned_uid_at"):
+		return false
+	if not bool(planner.controls().get("planning", false)):
+		return false
+	var uid := str(planner.planned_uid_at(hx))
+	if uid == "":
+		return false
+	if _net_fj():
+		_net_submit("air_plan_cancel", {"uid": uid})
+	else:
+		if not planner.cancel_order(uid):
+			return false
+		planner.airdrop_select(uid)
+	# 回手后把名册重新展开，玩家直接在窗口里看到这枚并改落点。
+	_air_open = true
+	_toast("已收回 %s，可重新安排落点" % state.unit_name(uid))
+	_refresh()
+	return true
+
+
 ## 2.1d: 选中算子后点它所属的 DZ 格，系统掷方向/距离/损失三颗骰。
 func _on_drop_hex(hx: String) -> bool:
 	if state == null or str(state.drop_selected) == "":
@@ -5132,6 +5158,8 @@ func _on_hex_clicked(hx: String) -> void:
 	if result_card != null and result_card.visible:
 		_hide_result_card()
 	if _on_dz_hex(hx):
+		return
+	if _on_withdraw_planned_hex(hx):
 		return
 	if _on_drop_hex(hx):
 		return

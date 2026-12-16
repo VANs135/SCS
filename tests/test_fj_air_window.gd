@@ -57,6 +57,18 @@ func _run() -> void:
 	# 1.8a/1.8c：先高亮可被防空的格，点格后窗口列出算子图面选炮，确认键可点。
 	var air = s.airdrop_mod
 	check("空降历史批次可排", air.queue_historical() > 0, true)
+	# 结算前点盘面已放下的占位单位：撤回名册、重新选中、窗口展开。
+	var planned_before: Dictionary = air.controls()["planned"]
+	var back_hex := str(planned_before[planned_before.keys()[0]]["hex"])
+	var back_uid := str(air.planned_uid_at(back_hex))
+	app.air_close_button.emit_signal("pressed")
+	await process_frame
+	check("回手前名册已收起", app.air_window.visible, false)
+	app._on_hex_clicked(back_hex)
+	await process_frame
+	check("点占位单位即撤回安排", air.controls()["planned"].has(back_uid), false)
+	check("回手后重新选中该单位", s.drop_selected, back_uid)
+	check("回手后名册重新展开", app.air_window.visible, true)
 	check("空降批次可结算", air.resolve_orders(), true)
 	app._refresh()
 	var aa_pending: Dictionary = air.controls()["pending"]
