@@ -58,8 +58,22 @@ func _run() -> void:
 		app._refresh()
 		check("防空选炮窗口打开", app.air_aa_window.visible, true)
 		check("防空确认键可点", app.air_aa_fire.visible and not app.air_aa_fire.disabled, true)
+		check("防空确认键在窗口可见范围内", app.air_aa_window.get_global_rect().encloses(
+			app.air_aa_fire.get_global_rect()), true)
 		check("防空炮列表带算子图面", app.air_aa_guns.get_child_count() > 0 \
 			and app.air_aa_guns.get_child(0).icon != null, true)
+		if app.air_aa_guns.get_child_count() > 0:
+			var aa_btn: Button = app.air_aa_guns.get_child(0)
+			aa_btn.button_pressed = true
+			await process_frame
+			check("选中防空炮有盘面高亮目标", app._aa_sel_uid != "", true)
+			check("开火键显示已选点数", app.air_aa_fire.text.contains("/4"), true)
+			# 真按一次确认键，不能只验证“看起来可点”。
+			var before_type := str(air.controls()["pending"].get("type", ""))
+			app.air_aa_fire.emit_signal("pressed")
+			await process_frame
+			var after: Dictionary = air.controls()["pending"]
+			check("防空开火键能实际提交", after.is_empty() or str(after.get("type", "")) != before_type, true)
 
 	# PVE：轮到德军 AI 时，德军的空降名册不能开给盟军玩家。
 	app.game_mode = "PVE"
