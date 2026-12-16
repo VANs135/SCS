@@ -6,6 +6,10 @@ extends Control
 
 const MENU_BG_MAP := "res://assets/map/rostov.png"
 const GAME_SCENE := preload("res://main.tscn")
+## 内置默认大厅信息（与本机 lobby_info.json 同格式；换正式服务器时替换此文件）。
+const DEFAULT_LOBBY_INFO_PATH := "res://data/net/default_lobby.json"
+const LOBBY_CONNECT_TIMEOUT_MS := 60000
+const LOBBY_CONNECT_MAX_ATTEMPTS := 3
 ## headless 下 class_name 缓存不一定已经刷新，房间类和盘面脚本一样走 preload。
 const LobbyRoomData = preload("res://scripts/net/lobby.gd")
 const DirectMatchScript = preload("res://scripts/net/direct_match.gd")
@@ -76,6 +80,10 @@ var net_invite_edit: TextEdit
 ## M3 服务器大厅：客户端只连一个大厅，房间与对局凭证由服务端分号。
 ## 连接成功后，房间列表、等待室和“我的对局”都从同一个 LobbyClient 取回。
 var lobby_client = null
+var lobby_default_server: Dictionary = {}
+var lobby_connect_ms := 0
+var lobby_connect_auto_retry := false
+var lobby_connect_attempt := 0
 var lobby_server_host := "127.0.0.1"
 var lobby_server_port := "7799"
 var lobby_server_cert := ""
@@ -127,6 +135,7 @@ func _ready() -> void:
 	_works = WorkCatalog.entries()
 	ai_difficulty = AiDifficultyScript.normalize(ai_difficulty)
 	net_lan_host = _default_lan_host()
+	_lobby_load_default_server()
 	_lobby_load_matches()
 	_lobby_load_servers()
 
@@ -1577,7 +1586,13 @@ func _render_net_server() -> void:
 	var left := _panel(page_root, Vector2(56, 78), Vector2(420, 300), _style(C_CARD, C_LINE, 7))
 	_add(left, _label("大厅服务器", 8.5, C_MUTED), Vector2(14, 10), Vector2(160, 16))
 	var profile_btn := OptionButton.new()
-	profile_btn.add_item("已存服务器档案")
+	profile_btn.add_item("选择服务器档案")
+	var profile_offset := 0
+	if not lobby_default_server.is_empty():
+		profile_btn.add_item("内置官方服务器 · %s:%d" % [
+			str(lobby_default_server.get("host", "")),
+			int(lobby_default_server.get("port", 443))])
+		profile_offset = 1
 	for p in lobby_servers:
 		var pd: Dictionary = p
 		profile_btn.add_item("%s:%d" % [str(pd.get("host", "")), int(pd.get("port", 7799))])
@@ -1585,9 +1600,16 @@ func _render_net_server() -> void:
 	profile_btn.custom_minimum_size = Vector2(226, 24)
 	profile_btn.add_theme_font_size_override("font_size", 8)
 	profile_btn.item_selected.connect(func(idx: int):
-		if idx > 0:
-			_lobby_use_server(idx - 1)
-			_render())
+		if idx <= 0:
+			return
+		if profile_offset == 1 and idx == 1:
+			_lobby_apply_server(lobby_default_server)
+			lobby_server_status = "已载入内置服务器 %s:%s；点“连接大厅”连接" % [
+				lobby_server_host, lobby_server_port]
+			_render()
+			return
+		_lobby_use_server(idx - 1 - profile_offset)
+		_render())
 	_add(left, profile_btn, Vector2(180, 6), Vector2(226, 24))
 	_add(left, _label("地址", 8, C_TEXT), Vector2(14, 32), Vector2(40, 14))
 	var host_edit := _line_edit(left, Vector2(14, 48), Vector2(236, 26),
@@ -1627,6 +1649,8 @@ func _render_net_server() -> void:
 	close_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_add(close_btn, close_label, Vector2.ZERO, close_btn.size)
 	_hit(close_btn, func():
+		lobby_connect_auto_retry = false
+		lobby_connect_attempt = 0
 		_lobby_disconnect()
 		_render())
 
@@ -1638,12 +1662,17 @@ func _render_net_server() -> void:
 
 	var right := _panel(page_root, Vector2(490, 78), Vector2(350, 300),
 		_style(C_CARD2, C_LINE, 7))
-	if lobby_client == null:
-		var tip := _label("先连接大厅。连接后可浏览公开房、输入六位房号，或创建房间。",
-			10, C_MUTED)
+	if lobby_client == null or not lobby_client.opened:
+		var tip_text := "先连接大厅。连接后可浏览公开房、输入六位房号，或创建房间。"
+		if lobby_client != null:
+			if lobby_client.last_error != "":
+				tip_text = "连接失败：%s\n可修正左侧地址/证书后点“重新连接”。" % lobby_client.last_error
+			else:
+				tip_text = "正在连接 %s:%s…" % [lobby_server_host, lobby_server_port]
+		var tip := _label(tip_text, 10, C_MUTED)
 		tip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		tip.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		_add(right, tip, Vector2(18, 112), Vector2(314, 60))
+		_add(right, tip, Vector2(18, 92), Vector2(314, 100))
 		return
 
 	_add(right, _label("公开房", 8.5, C_MUTED), Vector2(14, 10), Vector2(120, 16))
@@ -2344,6 +2373,58 @@ func _lobby_wait_text() -> String:
 	return text
 
 
+## 内置默认大厅（data/net/default_lobby.json）：启动即填好地址、端口与证书，
+## 玩家在联机大厅点“连接服务器”即可一键直连。
+func _lobby_load_default_server() -> void:
+	lobby_default_server = {}
+	if not FileAccess.file_exists(DEFAULT_LOBBY_INFO_PATH):
+		return
+	var parsed = JSON.parse_string(FileAccess.get_file_as_string(DEFAULT_LOBBY_INFO_PATH))
+	if not parsed is Dictionary:
+		return
+	var info: Dictionary = parsed
+	var host := str(info.get("host", info.get("commonName", ""))).strip_edges()
+	var port := int(info.get("port", 443))
+	var cert := str(info.get("certPem", info.get("cert", ""))).strip_edges()
+	var cn := str(info.get("commonName", info.get("cn", host))).strip_edges()
+	if host == "" or port <= 0 or cert == "":
+		return
+	lobby_default_server = {
+		"name": str(info.get("name", "SCS 官方大厅")),
+		"host": host, "port": port, "cert": cert, "cn": cn,
+	}
+	_lobby_apply_server(lobby_default_server)
+
+
+func _lobby_apply_server(server: Dictionary) -> void:
+	lobby_server_host = str(server.get("host", ""))
+	lobby_server_port = str(int(server.get("port", 7799)))
+	lobby_server_cert = str(server.get("cert", ""))
+	lobby_server_cn = str(server.get("cn", "SCS Lobby"))
+
+
+## 联机大厅右上角“连接服务器”：自动连到内置默认大厅并进入服务器大厅页。
+## 已连同一大厅时不重复握手，只刷新公开房列表。
+func _lobby_connect_default() -> void:
+	if lobby_default_server.is_empty():
+		lobby_server_status = "未内置默认服务器，请在下方手动填写地址与证书"
+		_goto("net_server")
+		return
+	var host := str(lobby_default_server.get("host", ""))
+	var port := int(lobby_default_server.get("port", 443))
+	var already: bool = lobby_client != null and lobby_client.opened \
+		and lobby_server_host.strip_edges() == host and int(lobby_server_port) == port
+	_lobby_apply_server(lobby_default_server)
+	if not already:
+		lobby_connect_auto_retry = true
+		lobby_connect_attempt = 1
+		_lobby_open_connection()
+	if page != "net_server":
+		_goto("net_server")
+	if lobby_client != null and lobby_client.opened and lobby_server_welcomed:
+		_lobby_list_rooms()
+
+
 func _lobby_load_servers() -> void:
 	var path := "user://scs_lobby_servers.json"
 	lobby_servers = []
@@ -2361,6 +2442,10 @@ func _lobby_load_servers() -> void:
 		var cert := str(p.get("cert", "")).strip_edges()
 		if host == "" or port <= 0 or cert == "":
 			continue
+		if not lobby_default_server.is_empty() \
+				and host == str(lobby_default_server.get("host", "")) \
+				and port == int(lobby_default_server.get("port", 0)):
+			continue
 		lobby_servers.append({"host": host, "port": port, "cert": cert,
 			"cn": str(p.get("cn", "SCS Lobby"))})
 		if lobby_servers.size() >= 8:
@@ -2371,6 +2456,10 @@ func _lobby_save_server(host: String, port: int, cert_pem: String,
 		common_name: String) -> void:
 	var cert := cert_pem.strip_edges()
 	if host.strip_edges() == "" or port <= 0 or cert == "":
+		return
+	if not lobby_default_server.is_empty() \
+			and host.strip_edges() == str(lobby_default_server.get("host", "")) \
+			and port == int(lobby_default_server.get("port", 0)):
 		return
 	var entry := {"host": host.strip_edges(), "port": port, "cert": cert,
 		"cn": common_name}
@@ -2393,11 +2482,7 @@ func _lobby_save_server(host: String, port: int, cert_pem: String,
 func _lobby_use_server(index: int) -> void:
 	if index < 0 or index >= lobby_servers.size():
 		return
-	var p: Dictionary = lobby_servers[index]
-	lobby_server_host = str(p.get("host", ""))
-	lobby_server_port = str(int(p.get("port", 7799)))
-	lobby_server_cert = str(p.get("cert", ""))
-	lobby_server_cn = str(p.get("cn", "SCS Lobby"))
+	_lobby_apply_server(lobby_servers[index])
 	lobby_server_status = "已载入服务器 %s:%s；点“连接大厅”重连" % [
 		lobby_server_host, lobby_server_port]
 
@@ -2422,6 +2507,12 @@ func _lobby_load_local_info() -> void:
 
 
 func _lobby_connect() -> void:
+	lobby_connect_auto_retry = false
+	lobby_connect_attempt = 1
+	_lobby_open_connection()
+
+
+func _lobby_open_connection() -> void:
 	_lobby_disconnect()
 	var host := lobby_server_host.strip_edges()
 	var port := int(lobby_server_port)
@@ -2439,10 +2530,18 @@ func _lobby_connect() -> void:
 	if not bool(r.get("ok", false)):
 		lobby_server_status = str(r.get("error", "大厅连接失败"))
 		lobby_client = null
+		lobby_connect_ms = 0
 		_render()
 		return
 	lobby_server_welcomed = false
-	lobby_server_status = "正在连接 %s:%d…" % [host, port]
+	lobby_connect_ms = Time.get_ticks_msec()
+	var connect_text: String = "正在连接 %s:%d…" % [host, port]
+	if lobby_connect_auto_retry and lobby_connect_attempt > 1:
+		connect_text += "（第 %d/%d 次尝试）" % [
+			lobby_connect_attempt, LOBBY_CONNECT_MAX_ATTEMPTS]
+	lobby_server_status = connect_text
+	# 菜单封面加载完后 _process 会自动关闭；开始连接时必须重新打开才能 poll 握手。
+	set_process(true)
 	_render()
 
 
@@ -2450,6 +2549,7 @@ func _lobby_disconnect() -> void:
 	if lobby_client != null:
 		lobby_client.close()
 	lobby_client = null
+	lobby_connect_ms = 0
 	lobby_server_welcomed = false
 	lobby_rooms = []
 	lobby_room_data = {}
@@ -2465,6 +2565,16 @@ func _lobby_disconnect() -> void:
 	lobby_server_status = "已断开大厅"
 
 
+func _lobby_retry_if_possible() -> bool:
+	if not lobby_connect_auto_retry or lobby_server_welcomed:
+		return false
+	if lobby_connect_attempt >= LOBBY_CONNECT_MAX_ATTEMPTS:
+		return false
+	lobby_connect_attempt += 1
+	_lobby_open_connection()
+	return true
+
+
 func _lobby_poll() -> void:
 	if lobby_client == null:
 		return
@@ -2476,9 +2586,55 @@ func _lobby_poll() -> void:
 				continue
 			_lobby_on_result(raw)
 	if lobby_client.last_error != "":
-		lobby_server_status = "大厅：" + lobby_client.last_error
+		if _lobby_retry_if_possible():
+			return
+		var err_value: String = str(lobby_client.last_error)
+		var err_text: String
+		if lobby_connect_auto_retry:
+			lobby_connect_auto_retry = false
+			err_text = "连接失败：%s（已尝试 %d 次）" % [
+				err_value, maxi(1, lobby_connect_attempt)]
+		else:
+			err_text = "大厅：" + err_value
+		if lobby_server_status != err_text:
+			lobby_server_status = err_text
+			if page.begins_with("net_server"):
+				call_deferred("_render")
 	if not lobby_client.opened:
+		if lobby_client.last_error == "" and lobby_connect_ms > 0:
+			var waited: int = Time.get_ticks_msec() - lobby_connect_ms
+			if waited > LOBBY_CONNECT_TIMEOUT_MS:
+				if _lobby_retry_if_possible():
+					return
+				var timed_out_auto := lobby_connect_auto_retry
+				var attempts: int = maxi(1, lobby_connect_attempt)
+				lobby_client.close()
+				lobby_client = null
+				lobby_connect_ms = 0
+				lobby_server_welcomed = false
+				lobby_connect_auto_retry = false
+				if timed_out_auto:
+					lobby_server_status = \
+						"连接超时：%d 秒内未连上大厅，已尝试 %d 次，请检查网络后重试" % [
+							int(LOBBY_CONNECT_TIMEOUT_MS / 1000), attempts]
+				else:
+					lobby_server_status = "连接超时：%d 秒内未连上大厅，请检查网络后重试" % \
+						int(LOBBY_CONNECT_TIMEOUT_MS / 1000)
+				if page.begins_with("net_server"):
+					call_deferred("_render")
+			elif waited >= 3000:
+				var slow_text: String = "正在连接 %s:%s…" % [
+					lobby_server_host, lobby_server_port]
+				if lobby_connect_auto_retry and lobby_connect_attempt > 1:
+					slow_text += "（第 %d/%d 次尝试）" % [
+						lobby_connect_attempt, LOBBY_CONNECT_MAX_ATTEMPTS]
+				slow_text += "（网络较慢，已等待 %d 秒）" % int(waited / 1000)
+				if lobby_server_status != slow_text:
+					lobby_server_status = slow_text
 		return
+	lobby_connect_ms = 0
+	lobby_connect_auto_retry = false
+	lobby_connect_attempt = 0
 	if not lobby_server_welcomed:
 		lobby_server_welcomed = true
 		_lobby_save_server(lobby_server_host, int(lobby_server_port),
@@ -2852,14 +3008,15 @@ func _other_side_for(work_id: String, side: String) -> String:
 
 func _render_lobby() -> void:
 	_header("联机大厅", "multi", "%d 个房间" % LobbyRoomData.rooms.size())
-	_hint("本机大厅：空席位可由 AI 或本机第二位玩家补位；跨设备请用服务器大厅",
-		Vector2(56, 52), 520.0)
-	var server_btn := _panel(page_root, Vector2(680, 50), Vector2(160, 28),
+	_hint("本机大厅：空席位可由 AI 或本机第二位玩家补位；跨设备点右上角“连接服务器”自动进入公网大厅",
+		Vector2(56, 52), 620.0)
+	var server_btn := _panel(page_root, Vector2(660, 48), Vector2(180, 32),
 		_style(C_CARD2, C_AMBER, 5))
-	var server_label := _label("服务器大厅 →", 9, C_AMBER)
+	server_btn.name = "LobbyConnectServerBtn"
+	var server_label := _label("连接服务器", 9.5, C_AMBER)
 	server_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_add(server_btn, server_label, Vector2.ZERO, server_btn.size)
-	_hit(server_btn, func(): _goto("net_server"))
+	_hit(server_btn, func(): _lobby_connect_default())
 
 	var list_panel := _panel(page_root, Vector2(56, 84), Vector2(500, 268), _style(C_CARD, C_LINE, 7))
 	_add(list_panel, _label("房间", 8.5, C_MUTED), Vector2(14, 10), Vector2(120, 16))

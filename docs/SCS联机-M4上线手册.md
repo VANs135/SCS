@@ -74,7 +74,7 @@ scs.example.com {
 }
 ```
 
-Caddy 负责 443 和公网证书；`LobbyNet` 在本机接受明文 WebSocket。Caddy 的 fullchain 路径必须与 `publicCertPath` 一致。改证书或域名后要重启大厅并重新生成 `lobby_info.json`，再让玩家重新载入服务器信息。
+Caddy 负责 443 和公网证书；`LobbyNet` 在本机接受明文 WebSocket。Caddy 的 fullchain 路径必须与 `publicCertPath` 一致。改证书或域名后要重启大厅并重新生成 `lobby_info.json`；发布客户端时把 `host`（取 `commonName`）与 `port`、`certPem`、`commonName` 写入 `data/net/default_lobby.json`，内置一键连接才会切到新入口。
 
 ### 2.4 systemd
 
@@ -298,7 +298,7 @@ sudo ufw allow 80/tcp && sudo ufw allow 443/tcp && sudo ufw allow 7800:7899/tcp
 
 - 返回 400/426：TLS 与转发正常（WebSocket 端点不接受普通 GET）。
 - 502/超时：Caddy 没连上 `127.0.0.1:7788`，先看大厅日志。
-- 把生成的 `lobby_info.json` 发给玩家；玩家填域名，导入该文件（内含 443 与证书 PEM）。
+- 把生成的 `lobby_info.json` 加上 `"host": "<公网域名>"` 后写入客户端 `data/net/default_lobby.json` 并随版本发布；玩家在“联机大厅”点“连接服务器”即可自动连接。需要手动指定服务器时仍可在“服务器大厅”导入 `lobby_info.json` 或填写域名、443 与证书 PEM。
 
 建一间测试房，双方入席并走完一个回合，确认 `inviteHost:7800` 可连、裁判端口出现在 `ss` 输出中。
 

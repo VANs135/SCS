@@ -9,13 +9,13 @@
 | 服务器 | `root@216.144.231.134`，SSH 端口 `18820`，hostname `ca`，Ubuntu 24.04.5 LTS，2 GB 内存，19 GB 根盘 |
 | 公网入口 | `216-144-231-134.sslip.io`（临时域名，A 记录指向服务器；正式域名待替换） |
 | 证书 | Let's Encrypt，`/etc/letsencrypt/live/216-144-231-134.sslip.io/`，同步到 `/etc/scs/certs/`；占位邮箱 `admin@216-144-231-134.sslip.io` |
-| 部署版本 | `main` @ `790ba40` 及自检脚本修正（含 Linux 裁判存活检测、部署导入修复与部署脚本复查修复） |
+| 部署版本 | `main` @ `30d6505`（含 Linux 裁判存活检测、部署导入修复、部署脚本复查修复与自检非 101 判失败） |
 | 运行服务 | `scs-lobby.service`（Godot 4.7.2 headless，`127.0.0.1:7788`）、`caddy`（`0.0.0.0:80/443`） |
 | 应用目录 | `/opt/scs/game`、`/opt/scs/bin/godot`、`/opt/scs/config/lobby.json`、`/opt/scs/data/saves` |
 | 玩家信息 | `/opt/scs/data/lobby_info.json`；本机副本 `_工作文件/公网大厅_lobby_info_216-144-231-134.sslip.io.json` |
 | 防火墙 | ufw：`18820/tcp`（SSH）、`80/tcp`、`443/tcp`、`7800:7899/tcp`（裁判） |
 
-说明：`/opt/scs/data/lobby_info.json` 含大厅端口 `443`、`commonName=216-144-231-134.sslip.io` 与证书 PEM，**不包含主机名**；玩家在“服务器大厅”页还要手动填地址 `216-144-231-134.sslip.io`。
+说明：`/opt/scs/data/lobby_info.json` 含大厅端口 `443`、`commonName=216-144-231-134.sslip.io` 与证书 PEM，**不包含主机名**；客户端已内置一份补上 `host` 字段的 `data/net/default_lobby.json`，启动即自动填好地址、端口与证书，玩家在“联机大厅”点右上角“连接服务器”即可直连。
 
 ## 2. 部署时修复的三个问题
 
@@ -33,11 +33,12 @@
 
 ## 4. 玩家接入步骤
 
-1. 游戏内进入“多人游戏 → 服务器大厅”。
-2. 把服务器信息文件 `lobby_info.json` 放到本机 `user://lobby_info.json`，点“读取本机大厅”；或直接把文件里的 `certPem` 粘贴到“证书 PEM”，`证书名` 填 `216-144-231-134.sslip.io`，端口填 `443`。
-3. “地址”填 `216-144-231-134.sslip.io`，点“连接大厅”。
-4. 连接后创建房间/加入公开房或输入六位房号；进入等待室后由房主选择作品、剧本与阵营，双方准备后开局。
-5. 裁判连接使用 `216-144-231-134.sslip.io:7800` 起端口段，需保证玩家侧 `7800–7899/tcp` 出站可达。
+1. 游戏内进入“多人游戏 → 联机大厅”。
+2. 点右上角“连接服务器”：自动使用内置公网大厅配置（`data/net/default_lobby.json`）开始 TLS/WSS 连接并进入“服务器大厅”页；已连同一大厅时只刷新公开房列表，不重复握手。
+3. 上海到加拿大东部线路丢包较重，连接可能等待较久：等待超过 3 秒会显示秒数，单次最长 60 秒；握手失败或超时会自动重试，最多 3 次；点“断开”可随时停止。2026-12-17 本机实测公网连接成功约需 20 秒。
+4. 需要手动改地址/证书时，可在“服务器大厅”左侧选“内置官方服务器”或“读取本机大厅”，再点“连接大厅”；手动连接不自动重试。
+5. 连接后创建房间/加入公开房或输入六位房号；进入等待室后由房主选择作品、剧本与阵营，双方准备后开局。
+6. 裁判连接使用 `216-144-231-134.sslip.io:7800` 起端口段，需保证玩家侧 `7800–7899/tcp` 出站可达。
 
 ## 5. 运维速查
 
@@ -49,7 +50,7 @@ systemctl stop scs-lobby       # 停新局/等活动局收尾后：确认无 mat
 /opt/scs/bin/scs-backup
 ```
 
-- 更换正式域名：重新跑 `deploy/install_linux.sh`（或改 `lobby.json` 的 `publicCommonName/inviteHost`、Caddyfile 并重签证书），重启后重新分发 `lobby_info.json`。
+- 更换正式域名：重新跑 `deploy/install_linux.sh`（或改 `lobby.json` 的 `publicCommonName/inviteHost`、Caddyfile 并重签证书），重启后把新服务器的 `host`、`port`、`certPem`、`commonName` 写入 `data/net/default_lobby.json` 并随客户端提交；旧的 `lobby_info.json` 仍可用于服务器大厅手动导入。
 - 升级代码会改变内容摘要，在途旧局会 `PACK_MISMATCH`；先等活动局收尾并留存旧构建/旧包。
 
 ## 6. 部署脚本复查修复（12/17）
@@ -57,3 +58,8 @@ systemctl stop scs-lobby       # 停新局/等活动局收尾后：确认无 mat
 - `deploy/install_linux.sh`：ufw 放行提前到 certbot 证书校验之前；不再无条件追加 `OpenSSH`（22）规则；升级前先停旧大厅、备份 `/opt/scs/game.prev`，替换后任一步失败自动回滚并重启原大厅；自检失败不再被 `|| true` 吞掉；Godot 可执行文件匹配排除 `*.sha256`；校验 `MATCH_PORT_END` 范围。
 - `deploy/verify_install.sh`：WebSocket 握手返回值不是 `101`（除连接失败外）也判为 `FAIL`，不再只打印 `WARN`；后端监听改为精确检查 `127.0.0.1:7788`，避免公网直绑被误判为正常。
 - 现网已删除多余的 ufw `OpenSSH`（22）规则，只保留 `18820/tcp`、`80/tcp`、`443/tcp`、`7800:7899/tcp`；用新版脚本完成一次现网升级，`scs-verify` 全部 `OK`，`/etc/scs/certs` 与 `lobby_info.json` 字段正常，无测试局或裁判残留。
+- 客户端默认大厅一键连接（12/17）：
+  - 新增 `data/net/default_lobby.json`（由本机副本补上 `host`）；`scripts/ui/home.gd` 启动时载入为“内置官方服务器”，无主机名时回退用 `commonName`。
+  - 联机大厅右上角按钮改为“连接服务器”，点击后自动连内置大厅并切到服务器大厅页；服务器大厅显示连接中/失败状态、等待秒数，60 秒超时，失败自动重试最多 3 次，成功后清理重试状态。
+  - 修复连接开始后 `_process` 未重新开启导致客户端不 poll 握手的回归；新增 `tests/test_net_default_lobby.gd` 覆盖一键连接、自动 hello/公开房、重复点击、自动重试。
+  - 2026-12-17 上海本机公网实测：连接成功耗时约 19.6 秒，拿到 `公开房 0 个`，同线路短时 TCP 443 仍有间歇丢包；自动重试用于覆盖该波动。
