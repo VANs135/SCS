@@ -2,20 +2,23 @@ param(
     [string]$OutFile = ""
 )
 
-# 在 Windows 仓库根目录按当前 HEAD 打服务器代码包。
-# 只带版本库追踪内容，不含 .godot、_工作文件、*.bak 与本地缓存。
+# Package the current HEAD for the Linux server.
+# Uses git archive so .godot, _working files, *.bak and local caches are excluded.
 $ErrorActionPreference = "Stop"
 $repo = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 if (-not (Test-Path (Join-Path $repo ".git"))) {
-    throw "找不到 git 仓库：$repo"
+    throw "git repository not found: $repo"
 }
 $dirty = git -C $repo status --porcelain
 if ($dirty) {
-    Write-Warning "工作区有未提交改动，压缩包只包含 HEAD；如需包含请先提交。"
+    Write-Warning "Working tree has uncommitted changes; archive only includes HEAD."
 }
 $sha = (git -C $repo rev-parse --short HEAD).Trim()
 if (-not $OutFile) {
-    $OutFile = Join-Path $repo "_工作文件\scs-src-$sha.zip"
+    # Avoid a non-ASCII literal here: Windows PowerShell 5.1 reads BOM-less
+    # scripts as ANSI and would mangle the workspace folder name.
+    $workName = "_" + [char]0x5DE5 + [char]0x4F5C + [char]0x6587 + [char]0x4EF6
+    $OutFile = Join-Path (Join-Path $repo $workName) "scs-src-$sha.zip"
 }
 $parent = Split-Path -Parent $OutFile
 if (-not (Test-Path $parent)) {
@@ -26,6 +29,7 @@ if (Test-Path $OutFile) {
 }
 git -C $repo archive --format=zip -o $OutFile HEAD
 if ($LASTEXITCODE -ne 0 -or -not (Test-Path $OutFile)) {
-    throw "git archive 打包失败"
+    throw "git archive failed"
 }
-Write-Host "已打包 $OutFile ($([math]::Round((Get-Item $OutFile).Length / 1MB, 2)) MB, HEAD=$sha)"
+$sizeMb = [math]::Round((Get-Item $OutFile).Length / 1MB, 2)
+Write-Host "Bundle: $OutFile ($sizeMb MB, HEAD=$sha)"
