@@ -520,6 +520,57 @@ var _repl_drawn: Dictionary = {}   # side -> uids drawn from the cup, not yet pl
 var _repl_drawn_rec: Dictionary = {}  # side -> {uid: dead-pile record}
 var _repl_placed: Dictionary = {}  # side -> {uid: {hex, control, rec}}
 var _repl_turn := -1
+var _net_repl: Dictionary = {}     # 联机客机：裁判下发的补充兵视图（不自己算死杯）
+
+
+## 裁判存档/回滚与断线重连都必须带上补充兵的临时状态：额度、待放栏、
+## 已落地清单和本回合刚返还集合都在 profile 实例里，不在 GameState 字段中。
+func capture_work_state() -> Dictionary:
+	return {
+		"repl_left": _repl_left.duplicate(true),
+		"repl_fresh": _repl_fresh.duplicate(true),
+		"repl_saved": _repl_saved.duplicate(true),
+		"repl_carry": _repl_carry.duplicate(true),
+		"repl_drawn": _repl_drawn.duplicate(true),
+		"repl_drawn_rec": _repl_drawn_rec.duplicate(true),
+		"repl_placed": _repl_placed.duplicate(true),
+		"repl_turn": int(_repl_turn),
+	}
+
+
+func restore_work_state(snap: Dictionary) -> void:
+	_repl_left = (snap.get("repl_left", {}) as Dictionary).duplicate(true)
+	_repl_fresh = (snap.get("repl_fresh", {}) as Dictionary).duplicate(true)
+	_repl_saved = (snap.get("repl_saved", {}) as Dictionary).duplicate(true)
+	_repl_carry = (snap.get("repl_carry", {}) as Dictionary).duplicate(true)
+	_repl_drawn = (snap.get("repl_drawn", {}) as Dictionary).duplicate(true)
+	_repl_drawn_rec = (snap.get("repl_drawn_rec", {}) as Dictionary).duplicate(true)
+	_repl_placed = (snap.get("repl_placed", {}) as Dictionary).duplicate(true)
+	_repl_turn = int(snap.get("repl_turn", -1))
+	_net_repl.clear()
+
+
+## 裁判对本席下发的 1.11 交互视图。对手只收到 active=false，看不到死杯或待放栏。
+func replacement_net_view(state, side: String) -> Dictionary:
+	if state == null or int(state.phase) != GameState.Phase.REINFORCEMENT \
+			or state.setup_active or state.dz_active or side != str(state.active_side):
+		return {"active": false}
+	var ch: Dictionary = replacement_choices(state, side)
+	ch["active"] = true
+	ch["side"] = side
+	ch["needChoice"] = replacement_need_choice(state, side)
+	ch["undoable"] = replacement_undoable(state, side)
+	return ch
+
+
+func apply_replacement_view(view: Dictionary) -> void:
+	_net_repl = view.duplicate(true) if view is Dictionary else {}
+	if not bool(_net_repl.get("active", false)):
+		_net_repl.clear()
+
+
+func _net_repl_active() -> bool:
+	return not _net_repl.is_empty() and bool(_net_repl.get("active", false))
 
 
 func _reset_replacements(state) -> void:
@@ -545,12 +596,24 @@ func begin_replacements(state, side: String) -> void:
 
 
 func replacement_left(state, side: String) -> int:
+	if _net_repl_active():
+		return int(_net_repl.get("left", 0))
 	if _repl_turn != int(state.turn):
 		begin_replacements(state, side)
 	return int(_repl_left.get(side, 0))
 
 
 func replacement_choices(state, side: String) -> Dictionary:
+	if _net_repl_active():
+		return {
+			"left": int(_net_repl.get("left", 0)),
+			"carry": int(_net_repl.get("carry", 0)),
+			"dead": (_net_repl.get("dead", []) as Array).duplicate(true),
+			"reduced": (_net_repl.get("reduced", []) as Array).duplicate(true),
+			"hexes": (_net_repl.get("hexes", []) as Array).duplicate(),
+			"drawn": (_net_repl.get("drawn", []) as Array).duplicate(true),
+			"placed": (_net_repl.get("placed", []) as Array).duplicate(true),
+		}
 	var dead: Array = []
 	for rec in _dead_cup(state, side):
 		var uid := str(rec.get("id", ""))
@@ -581,6 +644,8 @@ func replacement_choices(state, side: String) -> Dictionary:
 ## True while the player still has a legal Replacement to place, so the shell
 ## knows to open the choice window instead of quietly skipping 1.11.
 func replacement_need_choice(state, side: String) -> bool:
+	if _net_repl_active():
+		return bool(_net_repl.get("needChoice", false))
 	if not _repl_drawn.get(side, []).is_empty():
 		return true
 	if replacement_left(state, side) <= 0:
@@ -725,11 +790,38 @@ func replacement_return_drawn(state, side: String, uid: String) -> Dictionary:
 
 
 func replacement_is_drawn(_state, side: String, uid: String) -> bool:
+	if _net_repl_active():
+		for rec in _net_repl.get("drawn", []):
+			if str((rec as Dictionary).get("id", "")) == uid:
+				return true
+		return false
 	return (_repl_drawn.get(side, []) as Array).has(uid)
 
 
 func replacement_is_placed(_state, side: String, uid: String) -> bool:
+	if _net_repl_active():
+		for rec in _net_repl.get("placed", []):
+			if str((rec as Dictionary).get("id", "")) == uid:
+				return true
+		return false
 	return (_repl_placed.get(side, {}) as Dictionary).has(uid)
+
+
+## 本回合刚补满、还能点一次撤回的算子（刚放下待放栏的不算，点它走回栏重放）。
+func replacement_undoable(state, side: String) -> Array:
+	if _net_repl_active():
+		return (_net_repl.get("undoable", []) as Array).duplicate()
+	var out: Array = []
+	for raw in _repl_fresh.keys():
+		var uid := str(raw)
+		if (_repl_placed.get(side, {}) as Dictionary).has(uid):
+			continue
+		if state == null or not state.is_alive(uid) or state.unit_side(uid) != side:
+			continue
+		if bool(state.unit_state[uid].get("step_loss", false)):
+			continue
+		out.append(uid)
+	return out
 
 
 ## Draw one unit from the Dead Pile at random and put it on the chosen hex.
@@ -773,6 +865,8 @@ func replacement_flip(state, side: String, uid: String) -> Dictionary:
 ## `_repl_fresh` 是 1.11 的“本回合刚返回/刚补满”集合，撤销后必须一并移除，
 ## 否则这枚算子会被误当成不能作为死杯落点依托的 fresh unit。
 func replacement_undo_flip(state, side: String, uid: String) -> Dictionary:
+	if (_repl_placed.get(side, {}) as Dictionary).has(uid):
+		return {"ok": false, "reason": "刚放下的算子请回栏重放，不能按补满撤销"}
 	if not _repl_fresh.has(uid):
 		return {"ok": false, "reason": "这枚算子不是本回合刚补满的"}
 	if not state.is_alive(uid) or state.unit_side(uid) != side:

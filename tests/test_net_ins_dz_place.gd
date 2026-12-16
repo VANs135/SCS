@@ -88,6 +88,12 @@ func _run() -> void:
 	check("5.1 客机载入", guest.load_work("it-never-snows", "5.1", 23), true)
 	ViewMirror.apply(guest, msg_a.get("view", {}) as Dictionary)
 	check("5.1 客机镜像落格", str(guest.dz_marker(marker).get("hex", "")), hx)
+	# 回手/改选后，客机必须拿到裁判选中的标记，否则下一次点盘面会放错标记。
+	var msg_un: Dictionary = unplace.get("messages", {}).get("a", {})
+	var air_un: Dictionary = (msg_un.get("view", {}) as Dictionary).get("air", {})
+	check("5.1 回手视图带重选标记", str(air_un.get("dzSelected", "")), marker)
+	ViewMirror.apply(guest, msg_un.get("view", {}) as Dictionary)
+	check("5.1 客机镜像回手重选", str(guest.dz_selected), marker)
 
 	# 1b) 5.1 也可以一次按历史格铺满，再确认进入初设。
 	var sth := GameState.new()

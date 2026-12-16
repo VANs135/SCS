@@ -438,7 +438,11 @@ func _fj_ui_handle_pending(guest, app, timeout_ms: int = 40000) -> Dictionary:
 				(btn as Button).pressed.emit()
 		else:
 			var opts: Array = pending.get("options", [])
-			if not opts.is_empty():
+			if kind == "aaGuns":
+				if not opts.is_empty():
+					app._aa_toggle_gun(str(opts[0]))
+					app.air_aa_fire.pressed.emit()
+			elif not opts.is_empty():
 				app._on_glider_adjust_hex(str(opts[0]))
 			elif kind == "aa":
 				app.air_aa_pass.pressed.emit()

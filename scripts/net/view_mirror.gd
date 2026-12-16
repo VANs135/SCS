@@ -131,6 +131,10 @@ static func _apply_air(state, air: Dictionary) -> void:
 		state.dz_alt_options = []
 	if air.has("dzChoice"):
 		state.dz_choice = str(air.get("dzChoice", state.dz_choice))
+	if air.has("dzSelected"):
+		state.dz_selected = str(air.get("dzSelected", ""))
+	elif air.has("mode"):
+		state.dz_selected = ""
 	if air.has("points"):
 		state.air_points = (air.get("points", {}) as Dictionary).duplicate()
 	elif air.has("mode"):
@@ -173,6 +177,9 @@ static func _apply_work(state, work: Dictionary) -> void:
 		state.exit_log = (work.get("exitLog", []) as Array).duplicate(true)
 	if work.has("reinforcementLog"):
 		state.reinforcement_log = (work.get("reinforcementLog", []) as Array).duplicate(true)
+	if work.has("replacement") and state.profile != null \
+			and state.profile.has_method("apply_replacement_view"):
+		state.profile.apply_replacement_view(work.get("replacement", {}) as Dictionary)
 
 
 ## 把本席 view 里的待选转成界面可读的标题；不负责生成答复。

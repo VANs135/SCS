@@ -81,11 +81,49 @@ func _run() -> void:
 			continue
 		var side := str(s.state.active_side)
 		var seat := str(s.side_seat(side))
+		# AFB 增援阶段：1.9b 空袭拆分与 1.11 补充兵都要由玩家先做完，
+		# 不能靠点“结束阶段”跳过；联机验收按真实交互打命令。
+		if int(s.state.phase) == GameState.Phase.REINFORCEMENT and not s.state.setup_active:
+			if int(s.state.air_remaining(side)) > 0 and int(s.state.air_split_max(side)) > 0 \
+					and not bool(s.state.barrage.air_split_set.get(side, false)):
+				var split: Dictionary = s.submit(Proto.make_command(seat,
+					Proto.new_command_id(), s.seq, "air_split", {"count": 0}))
+				if not bool(split.get("ok", false)):
+					check("声明不拆分 %s" % side, false, true)
+					print("  code=", split.get("code", ""))
+					break
+				phases += 0
+				continue
+			var prof = s.state.profile
+			if prof != null and prof.has_method("replacement_need_choice") \
+					and bool(prof.replacement_need_choice(s.state, side)):
+				var ch: Dictionary = prof.replacement_choices(s.state, side)
+				var cmd := ""
+				var pl := {}
+				if not (ch.get("drawn", []) as Array).is_empty() \
+						and not (ch.get("hexes", []) as Array).is_empty():
+					cmd = "repl_place"
+					pl = {"uid": str((ch["drawn"][0] as Dictionary).get("id", "")),
+						"hex": str((ch["hexes"] as Array)[0])}
+				elif int(ch.get("left", 0)) > 0 and not (ch.get("dead", []) as Array).is_empty() \
+						and not (ch.get("hexes", []) as Array).is_empty():
+					cmd = "repl_draw"
+				elif int(ch.get("left", 0)) > 0 and not (ch.get("reduced", []) as Array).is_empty():
+					cmd = "repl_flip"
+					pl = {"uid": str((ch["reduced"][0] as Dictionary).get("id", ""))}
+				if cmd != "":
+					var rr: Dictionary = s.submit(Proto.make_command(seat,
+						Proto.new_command_id(), s.seq, cmd, pl))
+					if not bool(rr.get("ok", false)):
+						check("补充兵 %s" % cmd, false, true)
+						print("  code=", rr.get("code", ""))
+						break
+					continue
 		var r: Dictionary = s.submit(Proto.make_command(seat,
 			Proto.new_command_id(), s.seq, "end_phase", {}))
 		if not bool(r.get("ok", false)):
 			check("结束阶段 第%d回合 %s" % [int(s.state.turn), side], false, true)
-			print("  code=", r.get("code", ""), " detail=", r.get("detail", ""))
+			print("  code=", r.get("code", ""))
 			break
 		phases += 1
 
@@ -104,6 +142,8 @@ func _run() -> void:
 	var digest_before := str(Proto.digest(s.snapshot().get("state", {})))
 	var again: Dictionary = SessionScript.resume(store, mid)
 	check("终局存档可恢复", bool(again.get("ok", false)), true)
+	if not bool(again.get("ok", false)):
+		print("  resume=", again)
 	if bool(again.get("ok", false)):
 		var s2 = again.get("session")
 		check("恢复后状态摘要一致",

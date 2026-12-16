@@ -332,6 +332,8 @@ func _apply_command(kind: String, side: String, payload: Dictionary) -> Dictiona
 			return _do_rule_action(side, payload)
 		"engineer":
 			return _do_engineer(side, payload)
+		"repl_draw", "repl_place", "repl_return", "repl_flip", "repl_undo_flip":
+			return _do_replacement(side, kind, payload)
 		"air_interrupt_begin":
 			return _begin_air_interrupt(side)
 		"air_interrupt_end":
@@ -718,7 +720,66 @@ func _do_engineer(side: String, payload: Dictionary) -> Dictionary:
 	return {"ok": true}
 
 
+## AFB 1.11 补充兵：抽死杯、放待放栏、回栏重放、补满/撤销全部由裁判改状态，
+## 客机只提交意图并拿回本席专属的补充兵视图。
+func _do_replacement(side: String, kind: String, payload: Dictionary) -> Dictionary:
+	var prof = state.profile
+	if prof == null or not prof.has_method("replacement_left"):
+		return {"ok": false, "error": Proto.ERR_UNSUPPORTED,
+			"detail": "本作品没有联机补充兵流程"}
+	if int(state.phase) != GameState.Phase.REINFORCEMENT \
+			or state.setup_active or state.dz_active:
+		return {"ok": false, "error": Proto.ERR_ILLEGAL,
+			"detail": "当前不是增援阶段补充兵窗口"}
+	if side != str(state.active_side):
+		return {"ok": false, "error": Proto.ERR_WRONG_SEAT,
+			"detail": "现在不是你的行动阶段"}
+	var uid := str(payload.get("uid", ""))
+	var r: Dictionary = {}
+	match kind:
+		"repl_draw":
+			if not prof.has_method("replacement_draw_all"):
+				return {"ok": false, "error": Proto.ERR_UNSUPPORTED}
+			r = prof.replacement_draw_all(state, side)
+		"repl_place":
+			if not prof.has_method("replacement_place_drawn"):
+				return {"ok": false, "error": Proto.ERR_UNSUPPORTED}
+			r = prof.replacement_place_drawn(state, side, uid, str(payload.get("hex", "")))
+		"repl_return":
+			if not prof.has_method("replacement_return_drawn"):
+				return {"ok": false, "error": Proto.ERR_UNSUPPORTED}
+			r = prof.replacement_return_drawn(state, side, uid)
+		"repl_flip":
+			if not prof.has_method("replacement_flip"):
+				return {"ok": false, "error": Proto.ERR_UNSUPPORTED}
+			r = prof.replacement_flip(state, side, uid)
+		"repl_undo_flip":
+			if not prof.has_method("replacement_undo_flip"):
+				return {"ok": false, "error": Proto.ERR_UNSUPPORTED}
+			if prof.has_method("replacement_is_placed") \
+					and bool(prof.replacement_is_placed(state, side, uid)):
+				return {"ok": false, "error": Proto.ERR_ILLEGAL,
+					"detail": "刚放下的算子请回栏重放，不能按补满撤销"}
+			r = prof.replacement_undo_flip(state, side, uid)
+	if not bool((r as Dictionary).get("ok", false)):
+		return {"ok": false, "error": Proto.ERR_ILLEGAL,
+			"detail": str((r as Dictionary).get("reason", "规则不接受这一步"))}
+	return {"ok": true}
+
+
 func _do_end_phase(side: String) -> Dictionary:
+	var prof = state.profile
+	if int(state.phase) == GameState.Phase.REINFORCEMENT \
+			and not state.setup_active and not state.dz_active and prof != null:
+		if prof.has_method("replacement_need_choice") \
+				and bool(prof.replacement_need_choice(state, side)):
+			return {"ok": false, "error": Proto.ERR_ILLEGAL,
+				"detail": "本回合还有补充兵没有用（1.11）"}
+		if prof.has_method("air_breakdown_limit") and state.barrage != null \
+				and state.air_remaining(side) > 0 and state.air_split_max(side) > 0 \
+				and not bool(state.barrage.air_split_set.get(side, false)):
+			return {"ok": false, "error": Proto.ERR_ILLEGAL,
+				"detail": "先用空军按钮决定空袭拆分（1.9b）"}
 	var before := [int(state.turn), int(state.phase), str(state.active_side)]
 	state.notice = ""
 	state.end_phase()
@@ -895,14 +956,19 @@ func view_for(seat: String) -> Dictionary:
 		"barrage": state.barrage.snapshot() if state.barrage != null else {},
 		"reinfDue": state.due_reinforcements.duplicate(true),
 		"air": NetAirdrop.view_for(state, side, last_air),
-		"work": _view_work(),
+		"work": _view_work(seat),
 		"vp": vp,
 	}
 
 
 ## FJ 的专规动态层（战俘护卫、黄金、卡车载员、持续炮击、运河桥、桥控等）
 ## 不是通用单位字段；镜像给双方，客户端才能用同一套专规菜单和盘面提示。
-func _view_work() -> Dictionary:
+func _view_work(seat: String = "") -> Dictionary:
+	var side := seat_side(seat) if seat != "" else ""
+	if str(work_id) == "autumn-for-barbarossa":
+		if state.profile != null and state.profile.has_method("replacement_net_view"):
+			return {"replacement": state.profile.replacement_net_view(state, side)}
+		return {}
 	if str(work_id) == "it-never-snows":
 		# INS 的胜负与终局面板会读逐回合 VP 账、撤出日志、增援日志和损失表；
 		# 这些是裁判推进出来的公开动态层，客机镜像必须拿到，否则终局

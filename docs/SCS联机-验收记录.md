@@ -466,3 +466,23 @@ INS `it-never-snows` 12 个剧本完成三块验收：会话整局、真实大�
   4. `scripts/net/view_mirror.gd` + `scripts/net/match_session.gd`：镜像 `air.noPoints -> state.air_no_points`，修复历史方案客机仍按有空投点显示；`_view_work()` 为 INS 下发 `vpLedger/eliminated/exitLog/reinforcementLog`，镜像端恢复 `eliminated/exitLog/reinforcementLog`（保留原 `vpLedger` 合并），修复 5.11 等客机终局 `compute_vp()` 与裁判结论不一致（原先报“编成池没有匹配单位”、forfeit +0 vs -4）。
 - **回归**：`test_net_ins_dz_place`、`test_net_ins_dz_ui`、`test_net_ins_airdrop_ui`、`test_net_lobby_ins_5_4`（38/0）、`test_net_ins_dz_cross_process`（29/0）、`test_net_ins_5_4_cross_process`（29/0）均 0 失败。跨进程测试不要并行同时启动。
 - **边界**：AFB/FJ 的 UI 后续由用户自行修改，本轮未提交其它窗口的 FJ 防空/工作区改动；INS 规则若继续修改，需重跑对应剧本整局与大厅/终局验收。
+
+## 2026-12-16 用户新 UI/规则更新接入各作联机
+
+按用户近期提交的 INS/FJ/AFB 新 UI 与规则交互，逐项检查联机下是否可用、是否被 `_net_after_refresh` 隐藏、是否绕过裁判本地改状态，并补齐协议、裁判、镜像与测试：
+
+- **AFB 1.11 补充兵**：
+  - 新增 `repl_draw` / `repl_place` / `repl_return` / `repl_flip` / `repl_undo_flip` 命令（协议白名单与载荷校验）；`MatchSession._do_replacement` 只在增援阶段补充兵窗口、由当前行动方本席提交，全部在裁判状态上执行并校验 `ok/reason`；刚落下的算子不能走“补满撤销”。
+  - 视图 `work.replacement` 只给当前行动方席位，含 `left/carry/dead/reduced/hexes/drawn/placed/undoable/needChoice`；对手仅收 `active=false`，看不到死杯与待放栏。客机 `apply_replacement_view` 不自行算死杯，UI 直接复用原补充兵窗控件提交命令。
+  - `GameState._capture_state/_restore_state` 增加 `work_state`，AFB `capture_work_state/restore_work_state` 保存 `_repl_*` 临时状态；裁判回滚、存档恢复、断线重连不丢待放栏/已放清单/额度。
+  - `_net_after_refresh` 保留 `repl_window`；客户端与裁判 `_do_end_phase` 都拦截未处理补充兵（1.11）与未决定的空袭拆分（1.9b），避免 PVP 跳过强制选择。
+- **AFB 1.9b 空袭拆分 / 1.10 守备队**：`_net_after_refresh` 保留用户打开的 `air_pick_window` 拆分窗，零拆分/拆分数走 `air_split` 裁判命令；AFB `buildGarrison` 右键动作改走联机 `rule_action` 并在协议 `RULE_ACTION_OPS` 增加白名单；裁判按 `unit_rule_actions` 重建合法动作，对手越席/未知动作被拒。
+- **FJ 1.8 防空窗联机多选**：`app._aa_toggle_gun` 在联机下与本地一致，先勾选多门炮卡并高亮盘面，`air_aa_fire` 显示并整批提交 `air_choice {choice:"", choices:[uid...]}`；`air_choice` 载荷允许 `choices` 数组，服务端仅在 `aaGuns` 阶段调用规划器 `commit_aa_guns(hex, choices)`；放弃本格/放弃防空仍走空 `choice`。跨进程测试探针 `net_client_proc.gd` 同步改为真实点击炮卡+开火。
+- **INS DZ/LZ 回手/改选**：`NetAirdrop.supports()` 补 `air_dz_unplace`；`_view_ins` 下发 `dzSelected`，`ViewMirror` 镜像到客机 `state.dz_selected`（对手视图清空）；修复回手/历史改选后客机仍选中旧标记、下一次落格放错标记的问题。
+- **共用待选板**：联机战斗损失/撤退折损/炮击减损面板补“撤回上一次点选”（仅撤销本席尚未确认的分配，不撤销裁判已结算结果）；炮击减损补“撤回刚才的指派”。
+- **测试**：
+  - 新增 `tests/test_net_afb_repl_ui.gd` **72 断言 0 失败**（联机 UI 补充兵窗/拆分窗不被隐藏、五个命令载荷与不改本机状态；裁判命令、本席视图/对手隐藏、结束阶段门禁、视图回栏/重放、撤销补满、存档恢复与客机镜像、AFB 守备队 `rule_action` 与越席拒绝）。
+  - 更新并回归 `tests/test_net_accept_afb.gd` **17/0**（自动流程补做玩家空袭拆分与补充兵命令后仍跑完整局并恢复摘要一致）；`test_afb_reinforcement_hold`、`test_afb_work` 全 0 失败。
+  - 更新并回归 `tests/test_net_fj_airdrop_ui.gd`（防空窗多选炮卡只选中不提交、开火整批 `choices`）、`tests/test_net_fj_airdrop.gd`（含服务端 `choices` 分支与越席/非选炮阶段拒绝）、`tests/test_net_fj_5_1_full_wave_ui.gd` 11/0、`test_net_accept_fj_5_1.gd` 31/0，均 0 失败；`test_net_fj_5_1_full_cross_process.gd` 34/0。
+  - 更新并回归 `tests/test_net_ins_dz_place.gd`（含回手视图 `dzSelected` 与客机镜像）0 失败；`tests/test_net_ui_clicks.gd` 0 失败。
+- **边界**：本轮未覆盖/未改动其它窗口正在进行的 AI 难度入口等未提交工作树文件；AFB/FJ 后续若继续改 UI，需要按同一套“窗口保留 + 裁判命令 + 本席视图 + 快照恢复”同步检查。

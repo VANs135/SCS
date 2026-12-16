@@ -141,6 +141,8 @@ func _run() -> void:
 				check("盟军看不到轴心待选", allied_has_pending, false)
 			elif after_owner == "allied":
 				check("盟军收到自己的防空待选", allied_has_pending, true)
+			# 选格后进入选炮（aaGuns）：联机防空窗可多选炮，整批 choices 提交给裁判。
+			# （下面用独立的假规划器精确验证整批提交分支，不依赖本次随机订单是否带可选炮。）
 
 	# 5) 客机镜像：轴心账本落到客机 GameState，盟军只拿到公开账本。
 		var mirror_st := GameState.new()
@@ -165,6 +167,49 @@ func _run() -> void:
 		check("轴心可答飘散", NetAirdropScript.side_can_act(gate_st, "axis", "air_choice"), true)
 		check("盟军不能替轴心答飘散", NetAirdropScript.side_can_act(gate_st, "allied", "air_choice"), false)
 
+	# 6b) 防空整批提交：aaGuns 待选下 choices 数组交给规划器 commit_aa_guns，
+	# 非防空选炮阶段或非作答方仍被拒。
+	var fake_st := GameState.new()
+	check("防空整批夹具载入", fake_st.load_work(WORK, SID), true)
+	fake_st.phase = GameState.Phase.AIR_DROP
+	var fp = FakeAaPlanner.new()
+	fp.pending = {"type": "aaGuns", "hex": "H10", "side": "allied", "options": ["G1", "G2"]}
+	fake_st.airdrop_mod = fp
+	var mr: Dictionary = NetAirdropScript.handle(fake_st, "allied", "air_choice",
+		{"choice": "", "choices": ["G1", "G2"]})
+	check("防空整批 choices 被接受", bool(mr.get("ok", false)), true)
+	check("整批交给 commit_aa_guns", fp.last_guns, ["G1", "G2"])
+	check("整批带当前待选格", fp.last_hex, "H10")
+	fp.pending = {"type": "aaGuns", "hex": "H10", "side": "allied", "options": ["G1"]}
+	var mw: Dictionary = NetAirdropScript.handle(fake_st, "axis", "air_choice",
+		{"choice": "", "choices": ["G1"]})
+	check("非作答方整批被拒", str(mw.get("error", "")), ProtoScript.ERR_WRONG_SEAT)
+	fp.pending = {"type": "aa", "hex": "H10", "side": "allied", "options": ["H10"]}
+	var mb: Dictionary = NetAirdropScript.handle(fake_st, "allied", "air_choice",
+		{"choice": "", "choices": ["G1"]})
+	check("非选炮阶段带 choices 被拒", bool(mb.get("ok", true)), false)
+
 	print("FJ NET AIRDROP  ", "PASS" if fails == 0 else "FAIL", "  fails=", fails)
 	quit(0 if fails == 0 else 1)
+
+
+class FakeAaPlanner:
+	var pending: Dictionary = {}
+	var last_hex := ""
+	var last_guns: Array = []
+
+	func _ledger() -> Dictionary:
+		return {"pending": pending}
+
+	func controls() -> Dictionary:
+		return {"pending": pending}
+
+	func commit_aa_guns(hx: String, guns: Array) -> Dictionary:
+		last_hex = hx
+		last_guns = guns.duplicate()
+		pending = {}
+		return {"ok": true}
+
+	func confirm_choice(_choice: String) -> Dictionary:
+		return {"ok": true}
 

@@ -150,6 +150,38 @@ func _run() -> void:
 	check("放弃防空发 air_choice", str(aa.get("kind", "")), "air_choice")
 	check("放弃防空送空选择", str(aa.get("payload", {}).get("choice", "")), "")
 
+	# 盟军防空选炮：先在本地勾选多门并高亮，点开火整批交给裁判；
+	# 不再点一张炮卡就立刻提交一门。
+	var guns: Array = []
+	for raw_uid in st.unit_state.keys():
+		if st.is_alive(str(raw_uid)):
+			guns.append(str(raw_uid))
+	if guns.size() >= 2:
+		var g1 := str(guns[0])
+		var g2 := str(guns[1])
+		st.vp_ledger["airlift"]["pending"] = {
+			"type": "aaGuns", "side": "allied", "hex": hx, "options": [g1, g2],
+			"guns": {g1: {"rating": 2}, g2: {"rating": 2}},
+			"rating": 2, "points": {}, "title": "test"}
+		app.local_side = "allied"
+		app._refresh()
+		check("盟军选炮窗打开", app.air_aa_window.visible, true)
+		check("选炮窗有开火键", app.air_aa_fire.visible, true)
+		check("选炮窗两门炮卡", app.air_aa_guns.get_child_count(), 2)
+		var before_submits: int = fake.submits.size()
+		if app.air_aa_guns.get_child_count() >= 2:
+			(app.air_aa_guns.get_child(0) as Button).pressed.emit()
+			check("点第一张炮卡只选中不提交", fake.submits.size(), before_submits)
+			check("第一门已选中", app._aa_sel.has(g1), true)
+			check("开火键未选满也可点", app.air_aa_fire.disabled, false)
+			(app.air_aa_guns.get_child(1) as Button).pressed.emit()
+			check("两门都已选中", [app._aa_sel.has(g1), app._aa_sel.has(g2)], [true, true])
+			app.air_aa_fire.pressed.emit()
+			var aa_multi: Dictionary = fake.submits[-1] if fake.submits.size() > before_submits else {}
+			check("开火发 air_choice", str(aa_multi.get("kind", "")), "air_choice")
+			check("防空多选送 choices", aa_multi.get("payload", {}).get("choices", []), [g1, g2])
+			check("防空多选不带单门 choice", str(aa_multi.get("payload", {}).get("choice", "")), "")
+
 	# 轴心的着地/地形损失：窗口列算子，点一枚发 air_choice。
 	var roster: Array = st.airdrop_mod.airdrop_roster()
 	var loss_units := [str(roster[0]), str(roster[1])]

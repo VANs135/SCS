@@ -20,7 +20,9 @@ var game_seed := 0
 
 ## PVE: the human runs player_side, the responder runs ai_side. The AI plays its
 ## half-turns by itself once the player's half-turn is over.
-const SimpleAIScript = preload("res://scripts/ai/simple_ai.gd")
+## 外壳只认 AiCommander 这门面；当前门面里挂 SimpleAI 作基线决策核。
+const AiCommanderScript = preload("res://scripts/ai/ai_commander.gd")
+const AiDifficultyScript = preload("res://scripts/ai/ai_difficulty.gd")
 const ViewMirror = preload("res://scripts/net/view_mirror.gd")
 const NetCaps = preload("res://scripts/net/net_caps.gd")
 ## 炮击窗里的空军按“一枚空袭标记一项”列出来，和炮兵一起多选：
@@ -64,12 +66,15 @@ var _net_choice_units: Array = []
 var _net_choice_steps := 0
 var _net_path_picks: Dictionary = {}
 var _net_loss_counts: Dictionary = {}
+var _net_loss_log: Array = []
 var _net_reinf_pick := 0
 var _net_step_pick := ""
 var _net_advance_units: Array = []
 var _net_overstack_units: Array = []
 var _net_busy := false
 var ai
+## PVE 对手的决策档位。主菜单在开局前写入；直接打开场景时回落到老兵。
+var ai_difficulty := "veteran"
 var ai_delay := 0.08
 var ai_march_step := 0.075
 var _ai_running := false
@@ -111,6 +116,10 @@ var phase_chip_label: Label
 var air_chip: PanelContainer
 var ammo_chip: PanelContainer
 var ammo_chip_label: Label
+## PVE 顶栏的只读 AI 状态；SOLO / NET 隐藏。它不提供规则查询或难度切换。
+var ai_chip: PanelContainer
+var ai_chip_label: Label
+var _ai_last_report := ""
 var air_marks: HBoxContainer
 var odds_label: Label
 var toggle_zone: Button
@@ -620,7 +629,8 @@ func _ready() -> void:
 		_net_refresh_status()
 		set_process(true)
 		return
-	ai = SimpleAIScript.new()
+	ai = AiCommanderScript.new()
+	ai_difficulty = AiDifficultyScript.normalize(ai_difficulty)
 	var sides: Array = state.profile.side_ids() if state.profile != null else []
 	if sides.is_empty():
 		push_error("作品没有登记侧别: %s" % str(state.profile.work_id if state.profile != null else "?"))
@@ -629,7 +639,7 @@ func _ready() -> void:
 		var pref := str(state.profile.default_player_side()) if state.profile != null else ""
 		player_side = pref if sides.has(pref) else str(sides[0])
 	ai_side = str(state.profile.opponent(player_side))
-	ai.setup(state, ai_side)
+	ai.setup(state, ai_side, ai_difficulty)
 	_maybe_auto_setup_ai()
 	if state.setup_active:
 		_setup_focus_current()
@@ -895,6 +905,15 @@ func _build_top_bar() -> void:
 	ammo_chip_label = _label("弹 0", 9, Color(0.78, 0.70, 0.52))
 	ammo_chip_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	ammo_chip.add_child(ammo_chip_label)
+
+	# PVE 只读状态：显示难度，不提供切换，避免盘面多一层入口。
+	var ai_box := _chip("AI 老兵", 62, Color(0.82, 0.64, 0.35), 24.0)
+	ai_chip = ai_box["panel"]
+	ai_chip_label = ai_box["label"]
+	ai_chip.name = "AiDifficultyChip"
+	ai_chip.visible = false
+	ai_chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	h.add_child(ai_chip)
 
 
 func _build_track_links() -> void:
@@ -1461,6 +1480,10 @@ func _build_air_aa_window() -> void:
 			return
 		if _aa_sel.is_empty():
 			_toast("先选防空炮，或点放弃本格")
+			return
+		if _net_fj():
+			_net_submit("air_choice", {"choice": "", "choices": _aa_sel.duplicate()})
+			_refresh()
 			return
 		var res: Dictionary = ctl.commit_aa_guns(str(pend.get("hex", "")), _aa_sel)
 		if not bool(res.get("ok", false)):
@@ -2557,7 +2580,7 @@ func _on_rule_action(id: int) -> void:
 			_toast("点盘面高亮格，把持续炮击标记放到该格")
 		_refresh()
 		return
-	if _is_net() and _net_fj():
+	if _is_net():
 		var payload := {"uid": str(action.get("uid", "")), "op": str(action.get("id", ""))}
 		if action.has("item"):
 			payload["item"] = str(action["item"])
@@ -2687,8 +2710,7 @@ func _refresh_air_aa_window(pending: Dictionary) -> void:
 	_aa_sel_uid = ""
 	_aa_sel_hex = ""
 	var kind := str(pending.get("type", ""))
-	var net := _net_fj()
-	air_aa_fire.visible = kind == "aaGuns" and not net
+	air_aa_fire.visible = kind == "aaGuns"
 	air_aa_pass.text = "放弃本格" if kind == "aaGuns" else "放弃防空"
 	air_aa_scroll.visible = kind == "aaGuns"
 	# 防空窗只留标题、算子卡和两个按钮；点数/格号说明不再写进窗口。
@@ -2819,11 +2841,7 @@ func _on_aa_gun_hex(hx: String) -> bool:
 ## 炮卡在 ScrollContainer 里时，个别平台会把按下事件先交给窗口/滚动容器；
 ## 这里按事件坐标反查是哪张炮卡，保证“点图面就选中”，不依赖子控件先拿到事件。
 func _aa_toggle_gun(uid: String) -> void:
-	if _net_fj():
-		# 联机没有本机开火键；点一张炮卡就按一次 air_choice 提交，
-		# 裁判侧逐门记账，下一次待选继续留在这格。
-		_net_submit("air_choice", {"choice": uid})
-		return
+	# 联机与本地一致：先在本席勾选多门炮并高亮盘面，点“开火”时整批交给裁判。
 	if _aa_sel.has(uid):
 		_aa_sel.erase(uid)
 		if _aa_sel_uid == uid:
@@ -3430,6 +3448,10 @@ func _repl_highlight() -> Dictionary:
 	for uid in _repl_undo:
 		if state.is_alive(str(uid)):
 			out[str(uid)] = true
+	if p != null and p.has_method("replacement_undoable"):
+		for raw in p.replacement_undoable(state, side):
+			if state.is_alive(str(raw)):
+				out[str(raw)] = true
 	return out
 
 
@@ -3588,6 +3610,17 @@ func _repl_draw_all() -> void:
 	var p = state.profile if state != null else null
 	if p == null or not p.has_method("replacement_draw_all"):
 		return
+	if _is_net():
+		if not _net_submit("repl_draw", {}):
+			return
+		_repl_drawn_sel.clear()
+		# 裁判回包后 choices 会刷新；同步主机此刻已是新状态，客机等下一次 poll。
+		var net_choices: Dictionary = p.replacement_choices(state, str(state.active_side))
+		for rec in net_choices.get("drawn", []):
+			_repl_drawn_sel.append(str((rec as Dictionary).get("id", "")))
+			break
+		_refresh()
+		return
 	var r: Dictionary = p.replacement_draw_all(state, str(state.active_side))
 	if not bool(r.get("ok", false)):
 		_toast(str(r.get("reason", "不能抽取")))
@@ -3623,6 +3656,20 @@ func _repl_place_selected(hx: String) -> bool:
 	if _repl_drawn_sel.is_empty():
 		return false
 	var uid := str(_repl_drawn_sel[0])
+	if _is_net():
+		var side := str(state.active_side)
+		if not _net_submit("repl_place", {"uid": uid, "hex": hx}):
+			return true
+		_repl_drawn_sel.erase(uid)
+		if _repl_drawn_sel.is_empty():
+			var after: Dictionary = p.replacement_choices(state, side)
+			for rec2 in after.get("drawn", []):
+				var cand := str((rec2 as Dictionary).get("id", ""))
+				if cand != uid and cand != "":
+					_repl_drawn_sel.append(cand)
+					break
+		_refresh()
+		return true
 	var r: Dictionary = p.replacement_place_drawn(state, str(state.active_side), uid, hx)
 	if not bool(r.get("ok", false)):
 		_toast(str(r.get("reason", "不能放在这里")))
@@ -3645,9 +3692,23 @@ func _repl_flip(uid: String) -> void:
 	var p = state.profile if state != null else null
 	if p == null:
 		return
+	var side := str(state.active_side)
+	if _is_net():
+		if p.has_method("replacement_is_placed") \
+				and bool(p.replacement_is_placed(state, side, uid)):
+			_net_submit("repl_return", {"uid": uid})
+			return
+		var can_undo := false
+		if p.has_method("replacement_undoable"):
+			can_undo = (p.replacement_undoable(state, side) as Array).has(uid)
+		if can_undo:
+			_net_submit("repl_undo_flip", {"uid": uid})
+		else:
+			_net_submit("repl_flip", {"uid": uid})
+		return
 	if p.has_method("replacement_is_placed") \
-			and bool(p.replacement_is_placed(state, str(state.active_side), uid)):
-		var ret: Dictionary = p.replacement_return_drawn(state, str(state.active_side), uid)
+			and bool(p.replacement_is_placed(state, side, uid)):
+		var ret: Dictionary = p.replacement_return_drawn(state, side, uid)
 		if not bool(ret.get("ok", false)):
 			_toast(str(ret.get("reason", "不能回栏")))
 			return
@@ -3655,14 +3716,14 @@ func _repl_flip(uid: String) -> void:
 		_refresh()
 		return
 	if _repl_undo.has(uid):
-		var u: Dictionary = p.replacement_undo_flip(state, str(state.active_side), uid)
+		var u: Dictionary = p.replacement_undo_flip(state, side, uid)
 		if not bool(u.get("ok", false)):
 			_toast(str(u.get("reason", "不能撤销补满")))
 			return
 		_repl_undo.erase(uid)
 		_refresh()
 		return
-	var r: Dictionary = p.replacement_flip(state, str(state.active_side), uid)
+	var r: Dictionary = p.replacement_flip(state, side, uid)
 	if not bool(r.get("ok", false)):
 		_toast(str(r.get("reason", "不能补满")))
 		return
@@ -3680,10 +3741,14 @@ func _repl_unit_can_toggle(uid: String) -> bool:
 	var p = state.profile
 	if p == null or not p.has_method("replacement_choices"):
 		return false
+	var side := str(state.active_side)
 	if p.has_method("replacement_is_placed") \
-			and bool(p.replacement_is_placed(state, str(state.active_side), uid)):
+			and bool(p.replacement_is_placed(state, side, uid)):
 		return true
-	var choices: Dictionary = p.replacement_choices(state, str(state.active_side))
+	if p.has_method("replacement_undoable") \
+			and (p.replacement_undoable(state, side) as Array).has(uid):
+		return true
+	var choices: Dictionary = p.replacement_choices(state, side)
 	for rec in choices.get("reduced", []):
 		if str((rec as Dictionary).get("id", "")) == uid:
 			return true
@@ -7017,6 +7082,17 @@ func _on_action(action: String) -> void:
 		if state.setup_active:
 			_confirm_setup_side()
 		else:
+			if state.phase == GameState.Phase.REINFORCEMENT:
+				if _air_split_pending_side() != "":
+					_toast("先用空军按钮决定空袭拆分（1.9b）")
+					_refresh()
+					return
+				if state.profile != null \
+						and state.profile.has_method("replacement_need_choice") \
+						and bool(state.profile.replacement_need_choice(state, str(state.active_side))):
+					_toast("本回合还有补充兵没有用（1.11）")
+					_refresh()
+					return
 			_net_submit("end_phase", {})
 		return
 	if action == "end":
@@ -7109,6 +7185,7 @@ func _ai_turn() -> void:
 		return
 	_ai_running = true
 	state.set_undo_enabled(false)
+	_ai_last_report = ""
 	ai.begin_half_turn()
 	# 算子逐格走过去，而不是一步跳过去：玩家能看清德军这一手在动什么。
 	ai.defer_moves = true
@@ -7167,6 +7244,8 @@ func _ai_turn() -> void:
 		_show_game_over()
 		return
 	var rep: String = ai.report()
+	_ai_last_report = rep
+	_refresh_ai_chip()
 	if rep != "":
 		_toast("%s · %s" % [state.side_name(ai_side), rep])
 
@@ -8577,6 +8656,23 @@ func _phase_chip_text() -> String:
 	return "%s · %s" % [side, phase]
 
 
+## PVE 顶栏的只读状态。难度只能从开局前的菜单选择；盘面不提供切换入口，
+## 以免战斗中途改变对手档位。tooltip 只给状态，不承担规则查询。
+func _refresh_ai_chip() -> void:
+	if ai_chip == null:
+		return
+	var visible_now := _is_pve() and state != null
+	ai_chip.visible = visible_now
+	if not visible_now:
+		return
+	ai_chip_label.text = "AI %s" % AiDifficultyScript.label(ai_difficulty)
+	var opp := state.side_name(ai_side) if ai_side != "" else "对手"
+	var hint := "AI 对手：%s · 难度：%s" % [opp, AiDifficultyScript.label(ai_difficulty)]
+	if _ai_last_report != "":
+		hint += "\n上一行动：%s" % _ai_last_report
+	ai_chip.tooltip_text = hint
+
+
 ## Phase entry side effects that do not come from a click: the supply phase is
 ## the only one where the player just reads the trace, so show it for them.
 func _ensure_phase_view() -> void:
@@ -8661,6 +8757,7 @@ func _refresh() -> void:
 		vp_label.text = ("★ %d/%d" % [int(vp_result.get("vp", 0)), vp_max]) if vp_max > 0 \
 			else "★ %d" % int(vp_result.get("vp", 0))
 	phase_chip_label.text = _phase_chip_text()
+	_refresh_ai_chip()
 	# 1.6b 插入式空袭：轮到苏军时若德军还有标记，顶栏换成德军的标记与飞机。
 	var split_side := _air_split_pending_side()
 	var air_holder := split_side if split_side != "" else _air_side()
@@ -11206,11 +11303,18 @@ func _net_after_refresh() -> void:
 	# 不能被联机待选收尾一刀切隐藏；先跳过，最后按当前席位和状态重新开合。
 	var keep_air := _net_fj() or _net_air_mode() == NetCaps.AIR_INS_HISTORICAL
 	var keep_dz := state != null and state.dz_active and _side_can_see(str(state.dz_side))
+	var keep_repl := repl_window != null and repl_window.visible and _repl_active()
+	var keep_split := air_pick_window != null and air_pick_window.visible \
+		and _air_pick_hex == "" and _air_split_pending_side() != ""
 	for w in [bridge_window, reinf_window, dz_window, air_window, air_aa_window,
 			air_pick_window, air_split_window, repl_window]:
 		if keep_dz and w == dz_window:
 			continue
 		if keep_air and (w == air_window or w == air_aa_window):
+			continue
+		if keep_repl and w == repl_window:
+			continue
+		if keep_split and (w == air_pick_window or w == air_split_window):
 			continue
 		if w != null and is_instance_valid(w):
 			w.visible = false
@@ -11218,6 +11322,10 @@ func _net_after_refresh() -> void:
 		_refresh_dz_window()
 	if keep_air:
 		_refresh_air_window()
+	if keep_repl:
+		_refresh_repl_window()
+	if keep_split:
+		_refresh_air_split_window()
 	if setup_auto_button != null:
 		setup_auto_button.visible = false
 	if undo_button != null:
@@ -11275,6 +11383,7 @@ func _net_show_decision(d: Dictionary) -> void:
 	_net_choice_units.clear()
 	_net_choice_steps = 0
 	_net_loss_counts.clear()
+	_net_loss_log.clear()
 	_net_path_picks.clear()
 	_net_advance_units.clear()
 	_net_overstack_units.clear()
@@ -11318,6 +11427,25 @@ func _net_toggle_count(uid: String, cap: int) -> void:
 	if n > cap:
 		n = 0
 	_net_loss_counts[uid] = n
+	if n == 0:
+		for i in range(_net_loss_log.size() - 1, -1, -1):
+			if str(_net_loss_log[i]) == uid:
+				_net_loss_log.remove_at(i)
+	else:
+		_net_loss_log.append(uid)
+	_net_rebuild_decision()
+
+
+## 撤回最近一次点选，只改本席尚未确认的分配，不撤销裁判已结算的战果。
+func _net_undo_count() -> void:
+	if _net_loss_log.is_empty():
+		return
+	var uid := str(_net_loss_log.pop_back())
+	var left := int(_net_loss_counts.get(uid, 0)) - 1
+	if left <= 0:
+		_net_loss_counts.erase(uid)
+	else:
+		_net_loss_counts[uid] = left
 	_net_rebuild_decision()
 
 
@@ -11391,6 +11519,7 @@ func _net_build_combat_loss(options: Dictionary) -> void:
 		_net_add_button("%s  ×%d/%d" % [str(unit.get("name", uid)), n, cap],
 			func(): _net_toggle_count(uid, cap))
 	var picked := _net_count_sum()
+	_net_add_button("撤回上一次点选", func(): _net_undo_count(), _net_loss_log.is_empty())
 	_net_add_button("确认：承担 %d/%d 点" % [picked, required],
 		func(): _net_answer({"steps": _net_choice_steps, "units": _net_expand_counts()}),
 		picked != required)
@@ -11459,6 +11588,7 @@ func _net_build_retreat_loss(options: Dictionary) -> void:
 		_net_add_button("%s  ×%d/%d" % [str(unit.get("name", uid)), n, cap],
 			func(): _net_toggle_count(uid, cap))
 	var picked := _net_count_sum()
+	_net_add_button("撤回上一次点选", func(): _net_undo_count(), _net_loss_log.is_empty())
 	_net_add_button("确认折损 %d/%d" % [picked, required],
 		func(): _net_answer({"order": _net_expand_counts()}), picked != required)
 
@@ -11520,5 +11650,8 @@ func _net_build_step_loss(options: Dictionary) -> void:
 			func():
 				_net_step_pick = uid
 				_net_rebuild_decision())
+	_net_add_button("撤回刚才的指派", func():
+		_net_step_pick = ""
+		_net_rebuild_decision(), _net_step_pick == "")
 	_net_add_button("确认减损", func(): _net_answer({"unit": _net_step_pick}), _net_step_pick == "")
 

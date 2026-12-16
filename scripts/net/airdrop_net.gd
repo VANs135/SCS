@@ -43,8 +43,9 @@ static func mode(state) -> String:
 
 
 static func supports(kind: String) -> bool:
-	return kind in [K_DROP, K_ADJUST, K_DZ_CHOOSE, K_DZ_PLACE, K_DZ_HISTORICAL,
-		K_DZ_CONFIRM, K_PLAN, K_PLAN_CANCEL, K_PLAN_HISTORICAL, K_PLAN_RESOLVE, K_CHOICE]
+	return kind in [K_DROP, K_ADJUST, K_DZ_CHOOSE, K_DZ_PLACE, K_DZ_UNPLACE,
+		K_DZ_HISTORICAL, K_DZ_CONFIRM, K_PLAN, K_PLAN_CANCEL, K_PLAN_HISTORICAL,
+		K_PLAN_RESOLVE, K_CHOICE]
 
 
 static func handle(state, side: String, kind: String, payload: Dictionary) -> Dictionary:
@@ -190,6 +191,20 @@ static func _handle_fj(state, side: String, kind: String, payload: Dictionary) -
 			if side != owner:
 				return {"ok": false, "error": Proto.ERR_WRONG_SEAT,
 					"detail": "这次待选由%s作答" % state.side_name(owner)}
+			# FJ 1.8 防空窗：可一次勾选多门炮再点开火，由裁判按同一格提交整批。
+			if payload.has("choices") and not (payload.get("choices", []) as Array).is_empty():
+				if str(pending.get("type", "")) != "aaGuns":
+					return {"ok": false, "error": Proto.ERR_ILLEGAL,
+						"detail": "当前不是防空选炮"}
+				if not c.has_method("commit_aa_guns"):
+					return {"ok": false, "error": Proto.ERR_UNSUPPORTED,
+						"detail": "这个规划器不支持防空多选"}
+				var picked_guns: Dictionary = c.commit_aa_guns(
+					str(pending.get("hex", "")), (payload.get("choices", []) as Array).duplicate())
+				if not bool(picked_guns.get("ok", false)):
+					return {"ok": false, "error": Proto.ERR_ILLEGAL,
+						"detail": str(picked_guns.get("reason", "不能这样选择"))}
+				return {"ok": true, "last": {"kind": K_CHOICE}}
 			var picked: Dictionary = c.confirm_choice(str(payload.get("choice", "")))
 			if not bool(picked.get("ok", false)):
 				return {"ok": false, "error": Proto.ERR_ILLEGAL,
@@ -359,6 +374,7 @@ static func _view_ins(state, side: String, last: Dictionary) -> Dictionary:
 	}
 	if side == air_side:
 		view["dzMode"] = str(state.dz_mode)
+		view["dzSelected"] = str(state.dz_selected)
 		view["markers"] = state.dz_markers.duplicate(true)
 		view["points"] = state.air_points.duplicate()
 		view["spent"] = state.air_spent.duplicate()

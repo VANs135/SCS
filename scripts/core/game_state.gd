@@ -575,6 +575,8 @@ func _capture_state() -> Dictionary:
 		"exit_steps": exit_steps.duplicate(),
 		"vp_ledger": vp_ledger.duplicate(true),
 		"reinforcement_log": reinforcement_log.duplicate(true),
+		"work_state": profile.capture_work_state() \
+			if profile != null and profile.has_method("capture_work_state") else {},
 	}
 
 
@@ -632,6 +634,8 @@ func _restore_state(snap: Dictionary) -> void:
 	exit_steps = (snap.get("exit_steps", exit_steps) as Dictionary).duplicate()
 	vp_ledger = (snap.get("vp_ledger", vp_ledger) as Dictionary).duplicate(true)
 	reinforcement_log = (snap.get("reinforcement_log", reinforcement_log) as Array).duplicate(true)
+	if snap.has("work_state") and profile != null and profile.has_method("restore_work_state"):
+		profile.restore_work_state(snap.get("work_state", {}) as Dictionary)
 	if barrage != null:
 		barrage.restore(snap.get("barrage", {}))
 	if offmap != null:

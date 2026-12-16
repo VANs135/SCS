@@ -158,3 +158,10 @@ INS 验收合计：会话整局 12/12、真实大厅双端 UI+热重连 12/12、
 - **FJ 三剧本全点数波次（12/15）**：新增 `tests/test_net_fj_full_wave.gd`，经 `MatchSession` 走真实裁判命令层：先 `air_plan_historical`，再用合法落点补排到 Ju-52 点数为 0，随后 `air_plan_resolve` 逐项作答防空/飘散，直到账本关闭。5.1 24/24、5.2 18 历史 + 18 补排 = 36、5.3 57 历史 + 18 补排 = 72；三剧本合计 42 断言 0 失败，已飞点数等于初始点数、无残留待选，且波次均实际触发防空与飘散待选。该测试覆盖全点数命令结算，不替代跨进程网络与人工盘面点击。
 - **本机联机大厅改版（12/16）**：与服务器大厅统一口径——建房页只填房名，不再预选阵营；进入房间后房主用“作品 / 剧本 / 阵营”三个下拉配置（换作品会重置剧本与阵营并回落到该作品首个可联机剧本），列表与席位按作品阵营名显示，补上 AI 或本机第二位玩家后可直接开局；空配置或空席不能开局。`scripts/net/lobby.gd` 房间模型新增 `work_id/scenario_id/sides` 与 `has_config()`；`tests/test_home_menu.gd` 覆盖建房→配置→换边→AI 补位→直接开局→返回→离开全流程，0 失败；`test_net_server_ui.gd`、`test_net_ui_clicks.gd` 回归 0 失败。
 - **INS 12 剧本联机验收收口（12/16）**：新增 `test_net_accept_ins_remaining.gd`（5.1/5.2/5.3/5.8 整局 429/0）、`test_net_lobby_ins_all.gd`（12 剧真实大厅双端 UI + DZ 放置 + 重启热重连 574/0）、`test_net_ins_all_terminal_ui.gd`（12 剧终局自动结算窗 192/0）。暴露并修复：`E_Top` 分幅格号协议校验、联机 DZ 放置窗被 `_net_after_refresh` 隐藏、客机 `noPoints` 与 INS `vpLedger/eliminated/exitLog/reinforcementLog` 镜像、联机终局自动弹窗。5.8 已确认可按增援表/场外盒成立。用户后续自行改 AFB/FJ UI，本轮不包含其它窗口的 FJ AA 工作区改动。
+- **用户新 UI/规则更新接入联机（2026-12-16）**：把用户近期提交的 INS/FJ/AFB 新交互补进联机裁判流程：
+  - **AFB 1.11 补充兵**：新增裁判命令 `repl_draw/place/return/flip/undo_flip` 与本席专属视图 `work.replacement`；客机补充兵窗不再被 `_net_after_refresh` 隐藏；补充兵临时状态（`_repl_*`）纳入 `GameState` 快照与裁判恢复/回滚，断线重连不丢；结束阶段在裁判侧与客户端都拦截未处理补充兵及未决定的 1.9b 空袭拆分。
+  - **AFB 1.9b / 1.10**：联机空袭拆分窗保持打开，`air_split` 正常走裁判；`buildGarrison` 右键动作改走 `rule_action` 白名单。
+  - **FJ 1.8 防空窗**：联机改为与本地一致的“多选炮卡高亮 → 开火整批 `choices` 交裁判”，`air_choice` 协议支持 `choices`，服务端按当前格调用规划器 `commit_aa_guns`；不再点一张炮卡立刻提交一门。
+  - **INS DZ/LZ 回手/历史改选**：`air_dz_unplace` 补入 `NetAirdrop.supports()`；视图下发 `dzSelected` 并镜像到客机 `state.dz_selected`，回手/改选后下一次点盘面不会放错标记。
+  - **共用交互**：联机战斗/撤退折损/炮击减损待选板补“撤回上一次点选/刚才的指派”，只撤销本席未确认选择。
+  - 新增 `tests/test_net_afb_repl_ui.gd` 72/0；回归 AFB 5.0 整局 17/0、AFB 本地规则 0 失败、FJ 空降/防空 UI、FJ 5.1 整局与双客户端全点数、INS DZ 放置、联机 UI 点击均 0 失败。详见 `docs/SCS联机-验收记录.md`。

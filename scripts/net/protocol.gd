@@ -37,9 +37,10 @@ const COMMAND_KINDS := ["setup_place", "setup_confirm", "move", "finish_move",
 	"air_interrupt_end", "end_phase", "air_drop", "air_adjust",
 	"air_dz_choose", "air_dz_place", "air_dz_unplace", "air_dz_historical", "air_dz_confirm",
 	"air_plan", "air_plan_cancel", "air_plan_historical", "air_plan_resolve", "air_choice",
+	"repl_draw", "repl_place", "repl_return", "repl_flip", "repl_undo_flip",
 	"rule_action", "engineer"]
 const RULE_ACTION_OPS := ["guard", "gold", "evacuate", "removeStanding", "reorganize",
-	"adHoc", "adHocSplit", "truckIn", "truckOut", "placeStanding"]
+	"adHoc", "adHocSplit", "truckIn", "truckOut", "placeStanding", "buildGarrison"]
 const ENGINEER_KINDS := ["canal_bridge"]
 const ANSWER_KINDS := ["combat_loss", "retreat_hop", "retreat_loss", "advance",
 	"overstack", "bridge", "reinforcement", "step_loss", "setup"]
@@ -89,7 +90,12 @@ const _PAYLOAD_KEYS := {
 	"air_plan_cancel": ["uid"],
 	"air_plan_historical": [],
 	"air_plan_resolve": [],
-	"air_choice": ["choice"],
+	"air_choice": ["choice", "choices"],
+	"repl_draw": [],
+	"repl_place": ["uid", "hex"],
+	"repl_return": ["uid"],
+	"repl_flip": ["uid"],
+	"repl_undo_flip": ["uid"],
 	"rule_action": ["uid", "op", "item", "upgrade"],
 	"engineer": ["uid", "kind", "hex"],
 }
@@ -287,6 +293,18 @@ static func validate_payload(kind: String, payload) -> Dictionary:
 				return {"ok": false, "error": ERR_BAD_PAYLOAD}
 		"air_choice":
 			if str(payload.get("choice", "")).length() > 32:
+				return {"ok": false, "error": ERR_BAD_PAYLOAD}
+			if payload.has("choices") and not _is_id_list(payload.get("choices", []), 1):
+				return {"ok": false, "error": ERR_BAD_PAYLOAD}
+		"repl_draw":
+			pass
+		"repl_place":
+			if not _is_id_list([payload.get("uid", "")], 1):
+				return {"ok": false, "error": ERR_BAD_PAYLOAD}
+			if not _is_hex(str(payload.get("hex", ""))):
+				return {"ok": false, "error": ERR_BAD_PAYLOAD}
+		"repl_return", "repl_flip", "repl_undo_flip":
+			if not _is_id_list([payload.get("uid", "")], 1):
 				return {"ok": false, "error": ERR_BAD_PAYLOAD}
 		"rule_action":
 			if not _is_id_list([payload.get("uid", "")], 1):
