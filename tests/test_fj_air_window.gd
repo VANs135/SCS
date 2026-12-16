@@ -61,12 +61,17 @@ func _run() -> void:
 		check("防空确认键在窗口可见范围内", app.air_aa_window.get_global_rect().encloses(
 			app.air_aa_fire.get_global_rect()), true)
 		check("防空炮列表带算子图面", app.air_aa_guns.get_child_count() > 0 \
-			and app.air_aa_guns.get_child(0).icon != null, true)
+			and app.air_aa_guns.get_child(0).find_children("*", "TextureRect", true, false).any(
+				func(n): return n.texture != null), true)
 		if app.air_aa_guns.get_child_count() > 0:
-			var aa_btn: Button = app.air_aa_guns.get_child(0)
-			aa_btn.button_pressed = true
+			var aa_tile: PanelContainer = app.air_aa_guns.get_child(0)
+			var click := InputEventMouseButton.new()
+			click.button_index = MOUSE_BUTTON_LEFT
+			click.pressed = true
+			aa_tile.gui_input.emit(click)
 			await process_frame
-			check("选中防空炮有盘面高亮目标", app._aa_sel_uid != "", true)
+			check("点防空炮卡能选中", app._aa_sel_uid != "", true)
+			check("选中炮在盘面高亮", app.board.selected_unit == app._aa_sel_uid, true)
 			check("开火键显示已选点数", app.air_aa_fire.text.contains("/4"), true)
 			# 真按一次确认键，不能只验证“看起来可点”。
 			var before_type := str(air.controls()["pending"].get("type", ""))

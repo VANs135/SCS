@@ -130,7 +130,7 @@ var air_aa_window: PanelContainer
 var air_aa_title: Label
 var air_aa_text: Label
 var air_aa_pass: Button
-var air_aa_guns: VBoxContainer
+var air_aa_guns: GridContainer
 var air_aa_scroll: ScrollContainer
 var air_aa_fire: Button
 var _aa_sel: Array = []
@@ -1347,10 +1347,13 @@ func _build_air_aa_window() -> void:
 	air_aa_text.add_theme_font_size_override("font_size", 9)
 	air_aa_text.add_theme_color_override("font_color", Color(1.0, 0.82, 0.72))
 	box.add_child(air_aa_text)
-	air_aa_guns = VBoxContainer.new()
-	air_aa_guns.add_theme_constant_override("separation", 3)
+	air_aa_guns = GridContainer.new()
+	air_aa_guns.columns = 4
+	air_aa_guns.add_theme_constant_override("h_separation", 3)
+	air_aa_guns.add_theme_constant_override("v_separation", 3)
+	air_aa_guns.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	air_aa_scroll = ScrollContainer.new()
-	air_aa_scroll.custom_minimum_size = Vector2(0, 96)
+	air_aa_scroll.custom_minimum_size = Vector2(0, 140)
 	air_aa_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	air_aa_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
 	air_aa_scroll.add_child(air_aa_guns)
@@ -2257,33 +2260,91 @@ func _refresh_air_aa_window(pending: Dictionary) -> void:
 		lines.append("有效点数最多 %d 点；可以自由多选，超过 %d 的部分无效。" % [cap, cap])
 		for uid in pending.get("options", []):
 			var info: Dictionary = guns.get(uid, {})
-			var btn := Button.new()
-			btn.text = "%d 点" % int(info.get("rating", 0))
-			btn.tooltip_text = str(info.get("name", uid))
-			var tex := _counter_texture(uid)
-			if tex != null:
-				btn.icon = tex
-				btn.expand_icon = true
-			btn.toggle_mode = true
-			btn.custom_minimum_size = Vector2(0, 44)
-			btn.add_theme_font_size_override("font_size", 10)
-			btn.toggled.connect(func(on: bool):
-				if on:
-					if not _aa_sel.has(uid):
-						_aa_sel.append(uid)
-					_aa_sel_uid = uid
-				else:
-					_aa_sel.erase(uid)
-					if _aa_sel_uid == uid:
-						_aa_sel_uid = str(_aa_sel[-1]) if not _aa_sel.is_empty() else ""
-				_aa_update_fire(pending)
-				_sync_aa_highlight())
-			_choice_button(btn, false)
-			air_aa_guns.add_child(btn)
-			_aa_buttons[uid] = btn
-		air_aa_window.size = Vector2(360, 260)
+			var rating := int(info.get("rating", 0))
+			var tile := _aa_gun_tile(str(uid), rating, _aa_sel.has(str(uid)))
+			air_aa_guns.add_child(tile)
+			_aa_buttons[str(uid)] = tile
+		air_aa_window.size = Vector2(360, 320)
 	air_aa_text.text = "\n".join(lines)
 	_aa_update_fire(pending)
+	_sync_aa_highlight()
+
+
+## 防空炮卡：和炮兵窗口一样用算子图面，不用“2 点”文字按钮。
+## 选中的卡只换金色边框，不压暗贴图；点数写在图下，便于玩家一眼看清。
+func _aa_gun_tile(uid: String, rating: int, selected: bool) -> PanelContainer:
+	var card := PanelContainer.new()
+	card.custom_minimum_size = Vector2(64, 78)
+	card.tooltip_text = state.unit_name(uid) + "（%d 点）" % rating
+	card.mouse_filter = Control.MOUSE_FILTER_STOP
+	card.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	card.add_theme_stylebox_override("panel", _aa_tile_style(selected))
+	card.gui_input.connect(func(e):
+		if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT and e.pressed:
+			_aa_toggle_gun(uid))
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 1)
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card.add_child(box)
+	var pic := TextureRect.new()
+	pic.custom_minimum_size = Vector2(0, 56)
+	pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	pic.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var tex := _counter_texture(uid)
+	if tex != null:
+		pic.texture = tex
+	box.add_child(pic)
+	var pts := Label.new()
+	pts.text = "%d 点" % rating
+	pts.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	pts.add_theme_font_size_override("font_size", 8)
+	pts.add_theme_color_override("font_color", Color(0.98, 0.82, 0.55))
+	pts.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_child(pts)
+	return card
+
+
+func _aa_tile_style(selected: bool) -> StyleBoxFlat:
+	var s := StyleBoxFlat.new()
+	s.bg_color = Color(0.20, 0.15, 0.10, 0.98) if selected else Color(0.055, 0.067, 0.078, 0.96)
+	var w := 2 if selected else 1
+	s.border_width_left = w
+	s.border_width_right = w
+	s.border_width_top = w
+	s.border_width_bottom = w
+	s.border_color = Color(0.98, 0.76, 0.34) if selected else Color(0.24, 0.25, 0.24, 1.0)
+	s.corner_radius_top_left = 4
+	s.corner_radius_top_right = 4
+	s.corner_radius_bottom_left = 4
+	s.corner_radius_bottom_right = 4
+	s.content_margin_left = 2
+	s.content_margin_right = 2
+	s.content_margin_top = 2
+	s.content_margin_bottom = 2
+	return s
+
+
+func _aa_pending_controls() -> Dictionary:
+	var ctl = _planned_air_controller()
+	if ctl == null:
+		return {}
+	return ctl.controls().get("pending", {})
+
+
+func _aa_toggle_gun(uid: String) -> void:
+	if _aa_sel.has(uid):
+		_aa_sel.erase(uid)
+		if _aa_sel_uid == uid:
+			_aa_sel_uid = str(_aa_sel[-1]) if not _aa_sel.is_empty() else ""
+	else:
+		_aa_sel.append(uid)
+		_aa_sel_uid = uid
+	for id in _aa_buttons:
+		_aa_buttons[id].add_theme_stylebox_override(
+			"panel", _aa_tile_style(_aa_sel.has(str(id))))
+	_aa_update_fire(_aa_pending_controls())
 	_sync_aa_highlight()
 
 
@@ -2294,9 +2355,6 @@ func _aa_update_fire(pending: Dictionary) -> void:
 	var guns: Dictionary = pending.get("guns", {})
 	for uid in _aa_sel:
 		total += int(guns.get(uid, {}).get("rating", 0))
-	for uid in _aa_buttons:
-		var btn: Button = _aa_buttons[uid]
-		btn.disabled = false
 	if air_aa_fire != null:
 		air_aa_fire.disabled = false
 		var effective := mini(4, total)
