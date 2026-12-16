@@ -323,6 +323,20 @@ func _check_map_sources() -> void:
 		if sid != "5.3":
 			continue
 		check("old scenario ferry overrides are absent", g.scenario.has("additionalFerries"), false)
+		# §5.3 荷兰初设把 2-10-6 AA (Z/Wa/2) 摆在 32.23。该格须是地面可进攻进入的陆地
+		# 格（2026-12-16 用户定：Open + 2 封锁边 + 3 大河边，不是自动阈值判出的整水格）。
+		check("32.23 is land with a red major-river bank, not full water",
+			[g.hexes["32.23"]["terrain"], g.hexes["32.23"].get("water", false),
+				profile._ship_side(g, "32.23", "NW")], ["Open", false, true])
+		check("the Dutch AA printed at 32.23 can be attacked",
+			[g.unit_state["C014"]["hex"], profile.attack_entry_allowed(g, "", "", "32.23")],
+			["32.23", true])
+		# 2026-12-16 用户目检：29.21、32.19 的红边压在市区街块/码头岸线上，实际没有河，
+		# 不能当航道，但红边本身保留（地面仍按禁止通行）。
+		check("red sides over dry city blocks do not make ships navigable",
+			[profile._ship_water(g, "29.21"), profile._ship_water(g, "32.19"),
+				profile._ship_side(g, "29.21", "SE"), profile._ship_side(g, "32.19", "SW")],
+			[false, false, false, false])
 		var train: Dictionary = g.due_reinforcements.filter(func(b): return b.has("railEntryArea"))[0]
 		var ship: Dictionary = g.due_reinforcements.filter(func(b): return b.has("entryZone"))[0]
 		# Test the input contract on a private map, independent of any particular export.

@@ -483,13 +483,14 @@ func _bind_map_features(state) -> void:
 func _ship_water(state, hx: String) -> bool:
 	var record: Dictionary = state.hexes.get(hx, {})
 	# §3.3a 原文：Ships ignore terrain, but can only move into all or partial Sea or
-	# Major River hexes. They cannot follow regular rivers (or canals!). —— 判的是
-	# 「整格或部分为海/大江的格」，不是「有海/大江格边的格」：干陆地格即使有红
-	# 色（未架桥大江）格边也不进船。所以部分水域必须再带海/大江格边才算可航。
+	# Major River hexes. They cannot follow regular rivers (or canals!).
+	# §1.1b：红色（封锁）格边之所以存在，是因为那一边有大江或海，所以红边在数据层
+	# 一律带上海/大江属性。真实裁判能看出「这条边下面是水」，程序看不出，只能靠
+	# 这个标志把红边算进水网（用户 2026-12-16 口径）。
+	# 桥不封水：格边桥、全格桥只加 bridge 标志，不会摘掉海/大江标志，所以舰艇照常
+	# 从桥下过；规则没有规定桥梁阻断船只航道。
 	if record.get("water", false):
 		return true
-	if not record.get("partial_water", false):
-		return false
 	for side in (record.get("hexsides", {}) as Dictionary).values():
 		for token in str(side).split("+"):
 			if token in ["major_river", "sea"]:

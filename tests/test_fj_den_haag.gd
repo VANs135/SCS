@@ -239,10 +239,20 @@ func _check_rules() -> void:
 		s.end_phase()
 	check("3.3b a ship can reach the far side of the printed charts", s.move_unit("C034", "61.07"), true)
 	check("3.3b sea and river connection works both ways", s.reachable("C034").has("55.32"), true)
-	check("3.3a partial water without a Sea or Major River side is not navigable",
-		[s.profile._ship_water(s, "31.21"), s.profile._ship_water(s, "62.01")], [false, false])
-	check("3.3a a canal edge is not a ship route",
-		s.profile.move_step_allowed(s, "C028", "32.22", "33.22"), false)
+	# FJ-1.1b：红色（封锁）格边之所以画出来就是因为那一边有大江/海，所以红边在数据层
+	# 一律带海/大江属性、对舰艇算水网；运河与普通河仍然不算（§3.3a）。
+	check("3.3a a red bank side is water for ships, a canal-only hex is not",
+		[s.profile._ship_water(s, "31.21"), s.profile._ship_water(s, "62.01")], [true, false])
+	check("3.3a the Maas bank chain through Rotterdam is navigable",
+		[s.profile._ship_water(s, "31.19"), s.profile._ship_water(s, "31.20"),
+			s.profile._ship_water(s, "32.22")], [true, true, true])
+	check("3.3a a bridge does not block the ship, the water under it still counts",
+		[s.profile._ship_water(s, "6.25"), s.profile._ship_water(s, "6.26"),
+			s.profile._ship_water(s, "31.19")], [true, true, true])
+	check("3.3a a canal hexside is not a ship route",
+		[s.profile._ship_side(s, "33.22", "S"), s.profile._ship_side(s, "33.22", "SE")], [false, false])
+	check("3.3a a red major-river bank hexside is a ship route",
+		s.profile._ship_side(s, "33.22", "NW"), true)
 	check("3.3a a ship can leave a printed canal-side mooring toward the major river",
 		s.profile.move_step_allowed(s, "C028", "33.22", "32.22"), true)
 	check("3.3a a ship follows the navigable shared hexside",
