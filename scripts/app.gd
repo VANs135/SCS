@@ -1178,12 +1178,14 @@ func _build_dz_window() -> void:
 	head.add_child(close)
 	dz_hint = Label.new()
 	dz_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	dz_hint.custom_minimum_size = Vector2(196, 0)
 	dz_hint.add_theme_font_size_override("font_size", 8)
 	dz_hint.add_theme_color_override("font_color", Color(0.72, 0.68, 0.58))
 	box.add_child(dz_hint)
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	box.add_child(scroll)
 	dz_list = VBoxContainer.new()
 	dz_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1980,6 +1982,7 @@ func _refresh_dz_window() -> void:
 				_maybe_auto_setup_ai()
 				_refresh())
 			dz_list.add_child(row)
+		_fit_dz_window()
 		return
 	# 5.9/5.10/5.11：盟军先二选一（自由初设 / 历史初设），选定后不能改。
 	if state.dz_mode == "choice":
@@ -2010,31 +2013,119 @@ func _refresh_dz_window() -> void:
 					and state.active_side == ai_side:
 				_ai_turn())
 		dz_list.add_child(b2)
+		_fit_dz_window()
 		return
 	dz_hist_button.visible = true
 	dz_ok_button.visible = true
 	dz_hist_button.disabled = state.dz_placed_count() >= state.dz_markers.size()
+	# 2.1a：DZ/LZ 按空降编成（师/旅）分行。一行就是一个编成，行内放该编成的各枚
+	# 标记贴图；不再把 12 枚标记平铺成 12 条长文字，窗口高度也随之收紧。
+	var groups: Dictionary = {}
+	var first_order: Array = []
 	for m in state.dz_markers:
-		var mid := str(m.get("id", ""))
-		var hx := str(m.get("hex", ""))
-		var kind := str(m.get("kind", "DZ"))
-		var label := "%s · %s · %s" % [kind, str(m.get("nameZh", m.get("name", ""))),
-			hx if hx != "" else "未定"]
-		var b := _window_row(label, mid == str(state.dz_selected))
-		var tex := _load_texture(str(m.get("image", "")), 24) if str(m.get("image", "")) != "" else null
-		if tex != null:
-			b.icon = tex
-			b.expand_icon = false
-			b.add_theme_constant_override("icon_max_width", 14)
-		b.pressed.connect(func():
-			state.dz_select(mid)
-			_refresh())
-		dz_list.add_child(b)
+		var div := str(m.get("division", ""))
+		if not groups.has(div):
+			groups[div] = []
+			first_order.append(div)
+		(groups[div] as Array).append(m)
+	var ordered: Array = []
+	var seen: Dictionary = {}
+	if state.profile != null and state.profile.has_method("division_order"):
+		for div in state.profile.division_order():
+			var key := str(div)
+			if groups.has(key) and not seen.has(key):
+				ordered.append(key)
+				seen[key] = true
+	for div in first_order:
+		var key2 := str(div)
+		if groups.has(key2) and not seen.has(key2):
+			ordered.append(key2)
+			seen[key2] = true
+	for div in ordered:
+		dz_list.add_child(_dz_group_row(str(div), groups[str(div)]))
 	var rewind_hint := "点已放标记可回手重放。" if str(state.dz_mode) == "planned" \
 		else "历史固定格不可改；原文给多选的标记，初设结束前可点已放标记改选。"
-	dz_hint.text = "已放置 %d/%d。选一行，再点地图格；%s同师 DZ 需在共同格 20 格内且互不相邻。" % [
+	dz_hint.text = "已放置 %d/%d。点编成内的标记，再点地图格；%s同师 DZ 需在共同格 20 格内且互不相邻。" % [
 		state.dz_placed_count(), state.dz_markers.size(), rewind_hint]
 	dz_ok_button.disabled = not state.dz_ready()
+	_fit_dz_window()
+
+
+## 一个编成一行：左侧师/旅名，右侧按原贴图排列该编成的 DZ/LZ 标记。
+func _dz_group_row(div: String, markers: Array) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 2)
+	row.custom_minimum_size = Vector2(0, 30)
+	var name_label := Label.new()
+	name_label.text = _air_tab_label(div)
+	name_label.tooltip_text = div
+	name_label.custom_minimum_size = Vector2(56, 30)
+	name_label.clip_text = true
+	name_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	name_label.add_theme_font_size_override("font_size", 8)
+	name_label.add_theme_color_override("font_color", Color(0.90, 0.84, 0.68))
+	row.add_child(name_label)
+	var chips := HBoxContainer.new()
+	chips.add_theme_constant_override("separation", 2)
+	chips.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(chips)
+	for m in markers:
+		chips.add_child(_dz_marker_chip(m))
+	return row
+
+
+## 单枚 DZ/LZ：原版贴图 + 悬停名字/落点。已放亮、未定暗；选中金边。
+func _dz_marker_chip(m: Dictionary) -> Button:
+	var b := Button.new()
+	var mid := str(m.get("id", ""))
+	var hx := str(m.get("hex", ""))
+	var kind := str(m.get("kind", "DZ"))
+	var zh := str(m.get("nameZh", m.get("name", mid)))
+	var selected := mid == str(state.dz_selected)
+	b.custom_minimum_size = Vector2(30, 30)
+	b.focus_mode = Control.FOCUS_NONE
+	b.clip_text = true
+	b.tooltip_text = "%s · %s\n%s · %s" % [kind, zh, _air_tab_label(str(m.get("division", ""))),
+		hx if hx != "" else "未定"]
+	b.add_theme_font_size_override("font_size", 7)
+	b.add_theme_color_override("font_color", Color(0.92, 0.88, 0.78))
+	var tex := _load_texture(str(m.get("image", "")), 26) if str(m.get("image", "")) != "" else null
+	if tex != null:
+		b.icon = tex
+		b.expand_icon = false
+		b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		b.add_theme_constant_override("icon_max_width", 26)
+	else:
+		b.text = "直属" if kind == "LZ/DZ" else zh
+	var bg := Color(0.110, 0.098, 0.078, 1.0)
+	var border := Color(0.24, 0.20, 0.13, 1.0)
+	if selected:
+		bg = Color(0.26, 0.20, 0.10, 1.0)
+		border = Color(1.0, 0.78, 0.28, 1.0)
+	elif hx != "":
+		border = Color(0.38, 0.32, 0.20, 1.0)
+	var normal := _style(bg, border, 4)
+	if selected:
+		normal.border_width_left = 2
+		normal.border_width_right = 2
+		normal.border_width_top = 2
+		normal.border_width_bottom = 2
+	b.add_theme_stylebox_override("normal", normal)
+	b.add_theme_stylebox_override("hover", _style(
+		Color(0.22, 0.17, 0.10, 1.0), Color(0.545, 0.416, 0.204, 1.0), 4))
+	b.add_theme_stylebox_override("pressed", _style(
+		Color(0.16, 0.12, 0.08, 1.0), Color(1.0, 0.78, 0.28, 1.0), 4))
+	b.modulate = Color(1, 1, 1, 1) if selected or hx != "" else Color(0.82, 0.82, 0.82, 0.92)
+	b.pressed.connect(func():
+		state.dz_select(mid)
+		_refresh())
+	return b
+
+
+## DZ 窗高度随分行数收紧：地图是主体，不为一列长清单常驻 300px 空白。
+func _fit_dz_window() -> void:
+	var rows := dz_list.get_child_count()
+	dz_window.size = Vector2(210, clampf(118.0 + float(rows) * 30.0, 178.0, 300.0))
 
 
 func _air_tab_label(div: String) -> String:

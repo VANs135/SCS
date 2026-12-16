@@ -108,11 +108,13 @@ func _run() -> void:
 	gs = load_scenario("5.4", 6)
 	check("5.4 有批次", gs.air_schedule.size() > 0, true)
 	check("5.4 3 个历史标记", gs.dz_placed_count(), 3)
+	check("5.4 固定标记保留归属方", gs.dz_side, "allied")
 
 	# 5.12：历史 DZ，只给 101 师 502/506（501 营北上）。
 	gs = load_scenario("5.12")
 	check("5.12 3 个标记", gs.dz_placed_count(), 3)
 	check("5.12 免点数", gs.air_no_points, true)
+	check("5.12 固定标记保留归属方", gs.dz_side, "allied")
 	check("5.12 501 不在场", gs.dz_marker("101-501").is_empty(), true)
 	# 印表（附属剧本 992–1025 行）：T1 502 团 6 枚 + 506 团全团 9 枚 + C/326 1 枚，
 	# T2 101 师 A/B/326、377 炮 + 327 团 AT 与 E–H/2 + 401 团 A–D/1，

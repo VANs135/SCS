@@ -34,6 +34,9 @@ func _run() -> void:
 	check("DZ 标定期间按住德军初设", st.setup_active, false)
 	check("5.1 有 12 个 DZ/LZ", st.dz_markers.size(), 12)
 	check("DZ 窗打开", app.dz_window.visible, true)
+	check("DZ 窗按 4 个编成分 4 行", app.dz_list.get_child_count(), 4)
+	check("12 枚标记都在编成行内", app.dz_list.find_children("*", "Button", true, false).size(), 12)
+	check("首行是 1 空降师", app.dz_list.get_child(0).get_child(0).text, "1 空降师")
 	check("阶段条写 DZ 放置", app.phase_chip_label.text.begins_with("DZ 放置 · 盟军"), true)
 	# 2.1h：7 枚 Pilot 随滑翔点免费到场，不进点名册（164 - 7 = 157）。
 	check("空降名册 157 个算子", st.airdrop_roster().size(), 157)

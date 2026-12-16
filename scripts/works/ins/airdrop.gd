@@ -79,8 +79,13 @@ func _prepare_airdrop() -> void:
 		})
 	g.air_no_points = not bool(entry.get("points", true))
 	var mode = str(entry.get("mode", "none"))
+	var zone_side := "allied" if g.profile.side_ids().has("allied") else str(g.profile.default_side())
 	if mode == "historical":
 		g.dz_mode = "historical"
+		# 固定历史格没有 2.1b 放置流程，dz_active 在 dz_place_historical() 之后会是 false；
+		# 但盘面仍要画出这些 DZ/LZ 标记，所以归属方必须保留。否则 app._refresh()
+		# 的 dz_side 门控会把 5.4/5.12 的固定标记全部藏掉。
+		g.dz_side = zone_side
 		dz_place_historical()
 		_build_air_schedule()
 		g._log("DZ/LZ：本剧本不做 2.1b 放置，按历史格放 %d 个标记；无空投点，空降按增援表抵达。"
@@ -89,12 +94,12 @@ func _prepare_airdrop() -> void:
 		g.dz_mode = "choice"
 		g.dz_choice = ""
 		g.dz_active = true
-		g.dz_side = "allied" if g.profile.side_ids().has("allied") else str(g.profile.default_side())
+		g.dz_side = zone_side
 		g._log("空降：%s 需选择 1) 自由初设或 2) 历史初设。" % g.side_name(g.dz_side))
 	elif mode == "planned":
 		g.dz_mode = "planned"
 		g.dz_active = true
-		g.dz_side = "allied" if g.profile.side_ids().has("allied") else str(g.profile.default_side())
+		g.dz_side = zone_side
 		g._log("初设：2.1b 先由%s放置 DZ/LZ 标记，%d 个标记待定。" % [
 			g.side_name(g.dz_side), g.dz_markers.size()])
 
