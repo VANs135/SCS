@@ -2403,14 +2403,18 @@ func _refresh_air_aa_window(pending: Dictionary) -> void:
 	var net := _net_fj()
 	air_aa_fire.visible = kind == "aaGuns" and not net
 	air_aa_pass.text = "放弃本格" if kind == "aaGuns" else "放弃防空"
-	air_aa_scroll.visible = kind == "aaGuns"
+	air_aa_scroll.visible = true
 	var lines: Array = []
 	if kind == "aa":
-		lines.append("点盘面红色高亮格；点中后在这一格选择防空炮。")
+		lines.append("点盘面红色高亮格，或点下面的格号；点中后在这一格选择防空炮。")
 		var aa_line := _aa_points_line(pending)
 		if aa_line != "":
 			lines.append(aa_line)
-		air_aa_window.size = Vector2(360, 210)
+		air_aa_window.size = Vector2(360, 260)
+		# 防空窗会盖住左侧地图。候选格如果正好躲在窗下，玩家点盘面永远点不到；
+		# 所以把候选格也做成窗口按钮，并让窗口自动躲开候选格。
+		for hx in pending.get("options", []):
+			air_aa_guns.add_child(_aa_hex_tile(str(hx)))
 	else:
 		var hx := str(pending.get("hex", ""))
 		var mandatory := int(pending.get("mandatory", 0))
@@ -2426,9 +2430,86 @@ func _refresh_air_aa_window(pending: Dictionary) -> void:
 			air_aa_guns.add_child(tile)
 			_aa_buttons[str(uid)] = tile
 		air_aa_window.size = Vector2(360, 320)
+	_aa_place_window(pending, kind)
 	air_aa_text.text = "\n".join(lines)
 	_aa_update_fire(pending)
 	_sync_aa_highlight()
+
+
+## 防空窗会盖住地图，候选格必须也能从窗口点；按钮就是格号，点一下等同点盘面高亮格。
+func _aa_hex_tile(hx: String) -> Button:
+	var b := Button.new()
+	b.text = hx
+	b.custom_minimum_size = Vector2(64, 28)
+	b.tooltip_text = "防空待选格 %s" % hx
+	b.mouse_filter = Control.MOUSE_FILTER_STOP
+	b.focus_mode = Control.FOCUS_NONE
+	b.add_theme_font_size_override("font_size", 9)
+	b.add_theme_color_override("font_color", Color(1.0, 0.78, 0.66))
+	b.add_theme_stylebox_override("normal", _style(
+		Color(0.12, 0.08, 0.07, 0.98), Color(0.56, 0.26, 0.20, 1.0), 5))
+	b.add_theme_stylebox_override("hover", _style(
+		Color(0.24, 0.12, 0.09, 1.0), Color(1.0, 0.66, 0.40, 1.0), 5))
+	b.add_theme_stylebox_override("pressed", _style(
+		Color(0.24, 0.12, 0.09, 1.0), Color(1.0, 0.66, 0.40, 1.0), 5))
+	b.pressed.connect(func(): _aa_choose_hex(hx))
+	return b
+
+
+func _aa_choose_hex(hx: String) -> void:
+	if _net_fj():
+		_net_submit("air_choice", {"choice": hx})
+		return
+	var ctl = _planned_air_controller()
+	if ctl == null:
+		return
+	var res: Dictionary = ctl.choose_aa_hex(hx) if ctl.has_method("choose_aa_hex") \
+		else ctl.confirm_choice(hx)
+	if not bool(res.get("ok", false)):
+		_toast(str(res.get("reason", "不能选这一格")))
+	_refresh()
+
+
+## 窗口默认贴左，但防空待选格常在左侧；在顶部左右两角里选遮挡最少的一角。
+func _aa_place_window(pending: Dictionary, kind: String) -> void:
+	if board == null:
+		return
+	var win_w := 360.0
+	var win_h := 260.0 if kind == "aa" else 320.0
+	var top := 52.0
+	var view: Vector2 = board.size
+	var bottom := maxf(top, view.y - win_h - 10.0)
+	var right := maxf(10.0, view.x - win_w - 10.0)
+	if kind == "aaGuns":
+		# 选完格后不再需要点地图，窗口保持原位，只保证不越出屏幕。
+		air_aa_window.position = Vector2(
+			clampf(air_aa_window.position.x, 10.0, right),
+			clampf(air_aa_window.position.y, top, bottom))
+		return
+	var spots: Array[Vector2] = []
+	for hx in pending.get("options", []):
+		if not state.hexes.has(str(hx)):
+			continue
+		var h: Dictionary = state.hexes[str(hx)]
+		spots.append(board.get_global_transform() * board.map_to_screen(
+			Vector2(float(h["cx"]), float(h["cy"]))))
+	if spots.is_empty():
+		air_aa_window.position = Vector2(10, top)
+		return
+	# 只在上沿左右两角选，避免压住底部控制条；两角都挡时，窗口里的格号按钮兜底。
+	var corners: Array[Vector2] = [Vector2(10, top), Vector2(right, top)]
+	var best := corners[0]
+	var best_score := 1 << 30
+	for c in corners:
+		var box := Rect2(c, Vector2(win_w, win_h)).grow(6.0)
+		var score := 0
+		for p in spots:
+			if box.has_point(p):
+				score += 1
+		if score < best_score:
+			best_score = score
+			best = c
+	air_aa_window.position = best
 
 
 ## 防空炮卡：和炮兵窗口一样用算子图面，不用“2 点”文字按钮。
