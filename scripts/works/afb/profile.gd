@@ -469,6 +469,18 @@ func on_phase_begin(state, side: String, phase_id: String) -> void:
 	begin_replacements(state, side)
 
 
+## AFB 1.1 prints a Reinforcements phase even when there are no ground groups:
+## it is where the air dice are rolled, Replacements are spent and 1.9b splits
+## are declared.  The core would otherwise auto-skip the empty phase straight
+## into Movement, so hold it while any of those decisions is still outstanding.
+func reinforcement_hold_required(state, side: String) -> bool:
+	if state.phase_key() != "reinforcement":
+		return false
+	if replacement_need_choice(state, side):
+		return true
+	return int(state.air_split_max(side)) > 0
+
+
 ## 1.11: each Replacement returns a unit from the Dead Pile at full strength, or
 ## flips a Reduced unit on the map back to full.  Returning units must land in a
 ## hex holding or adjacent to a friendly unit that was not just replaced, in Trace

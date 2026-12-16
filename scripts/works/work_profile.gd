@@ -137,6 +137,12 @@ func reinforcement_window() -> bool:
 	return false
 
 
+## 有些作品（AFB）的“增援”阶段没有地面增援组，但仍要停下掷空袭骰 / 做
+## 补充兵与空袭拆分。内核自动跳过增援前先问作品层，不能只看有没有入场组。
+func reinforcement_hold_required(_state, _side: String) -> bool:
+	return false
+
+
 func phase_label(id: String) -> String:
 	match id:
 		"reinforcement": return "增援"

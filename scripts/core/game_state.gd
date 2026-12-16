@@ -2049,6 +2049,12 @@ func _auto_skip_reinforcement() -> void:
 		return
 	if reinforcement_hold_pending:
 		return
+	# AFB 这类“增援阶段只有空袭骰 / 补充兵、没有地面入场组”的作品，不能因为
+	# 没有 due_reinforcements 就直接跳进移动阶段；先让作品层说明这一阶段是否
+	# 还有玩家要做的决定（1.9b 空袭拆分、1.11 补充兵）。
+	if profile != null and profile.has_method("reinforcement_hold_required") \
+			and bool(profile.reinforcement_hold_required(self, active_side)):
+		return
 	var seq := phase_sequence(active_side)
 	if seq.size() > 1:
 		phase = seq[1]
