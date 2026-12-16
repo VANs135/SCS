@@ -1713,7 +1713,7 @@ func _refresh_dz_window() -> void:
 			state.dz_select(mid)
 			_refresh())
 		dz_list.add_child(b)
-	dz_hint.text = "已放置 %d/%d。选一行，再点地图格；同师 DZ 需在共同格 20 格内且互不相邻。" % [
+	dz_hint.text = "已放置 %d/%d。选一行，再点地图格；点已放标记可回手重放。同师 DZ 需在共同格 20 格内且互不相邻。" % [
 		state.dz_placed_count(), state.dz_markers.size()]
 	dz_ok_button.disabled = not state.dz_ready()
 
@@ -4672,6 +4672,32 @@ func _is_move_phase() -> bool:
 
 
 # ---------------------------------------------------------------- initial setup
+## 2.1b 自由放置阶段：点盘面上已放下的 DZ/LZ 标记，把它收回放置窗重新选格。
+## 历史 DZ 是剧本固定格，不走这条；联机由裁判侧收回。
+func _on_dz_unplace_hex(hx: String) -> bool:
+	if state == null or not state.dz_active or state.dz_mode != "planned":
+		return false
+	var mid := ""
+	for m in state.dz_markers:
+		if str(m.get("hex", "")) == hx:
+			mid = str(m.get("id", ""))
+			break
+	if mid == "":
+		return false
+	if _is_net():
+		if _net_submit("air_dz_unplace", {"marker": mid}):
+			_toast("已收回 DZ/LZ，等裁判更新")
+		return true
+	var res: Dictionary = state.dz_unplace(mid)
+	if not bool(res.get("ok", false)):
+		_toast(str(res.get("reason", "不能收回这个 DZ/LZ")))
+		return true
+	state.dz_select(mid)
+	_toast("已收回 %s，重新点地图格" % str(state.dz_marker(mid).get("nameZh", mid)))
+	_refresh()
+	return true
+
+
 func _on_dz_hex(hx: String) -> bool:
 	if state == null or not state.dz_active:
 		return false
@@ -5157,6 +5183,8 @@ func _on_hex_clicked(hx: String) -> void:
 	# 提示用的结算卡不该挡住盘面操作：点地图即视为收起它。
 	if result_card != null and result_card.visible:
 		_hide_result_card()
+	if _on_dz_unplace_hex(hx):
+		return
 	if _on_dz_hex(hx):
 		return
 	if _on_withdraw_planned_hex(hx):

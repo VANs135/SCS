@@ -1839,6 +1839,15 @@ func dz_place(id: String, hx: String) -> Dictionary:
 	return airdrop_mod.dz_place(id, hx)
 
 
+## 2.1b 自由放置：已放下的 DZ/LZ 收回，等玩家重新选格。
+func dz_unplace(id: String) -> Dictionary:
+	if airdrop_mod == null:
+		return {}
+	if not airdrop_mod.has_method("dz_unplace"):
+		return {"ok": false, "reason": "该作品不支持 DZ 回手"}
+	return airdrop_mod.dz_unplace(id)
+
+
 func dz_place_historical() -> int:
 	if airdrop_mod == null:
 		return 0

@@ -17,6 +17,7 @@ const K_DROP := "air_drop"
 const K_ADJUST := "air_adjust"
 const K_DZ_CHOOSE := "air_dz_choose"
 const K_DZ_PLACE := "air_dz_place"
+const K_DZ_UNPLACE := "air_dz_unplace"
 const K_DZ_HISTORICAL := "air_dz_historical"
 const K_DZ_CONFIRM := "air_dz_confirm"
 const K_PLAN := "air_plan"
@@ -25,7 +26,7 @@ const K_PLAN_HISTORICAL := "air_plan_historical"
 const K_PLAN_RESOLVE := "air_plan_resolve"
 const K_CHOICE := "air_choice"
 
-const DZ_KINDS := [K_DZ_CHOOSE, K_DZ_PLACE, K_DZ_HISTORICAL, K_DZ_CONFIRM]
+const DZ_KINDS := [K_DZ_CHOOSE, K_DZ_PLACE, K_DZ_UNPLACE, K_DZ_HISTORICAL, K_DZ_CONFIRM]
 
 
 static func mode(state) -> String:
@@ -287,6 +288,14 @@ static func _handle_ins(state, side: String, kind: String, payload: Dictionary) 
 						"detail": str(placed.get("reason", "不能放在这里"))}
 				return {"ok": true, "last": {"kind": kind, "marker": marker,
 					"hex": hx, "result": placed}}
+			K_DZ_UNPLACE:
+				var marker_back := str(payload.get("marker", ""))
+				var taken: Dictionary = state.dz_unplace(marker_back)
+				if not bool(taken.get("ok", false)):
+					return {"ok": false, "error": Proto.ERR_ILLEGAL,
+						"detail": str(taken.get("reason", "不能收回这个 DZ/LZ"))}
+				return {"ok": true, "last": {"kind": kind, "marker": marker_back,
+					"hex": str(taken.get("hex", ""))}}
 			K_DZ_HISTORICAL:
 				if str(state.dz_mode) != "planned":
 					return {"ok": false, "error": Proto.ERR_ILLEGAL,

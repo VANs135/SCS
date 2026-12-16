@@ -35,7 +35,7 @@ const TYPES := ["hello", "welcome", "command", "committed", "rejected", "resync"
 const COMMAND_KINDS := ["setup_place", "setup_confirm", "move", "finish_move",
 	"combat", "barrage", "barrage_begin", "barrage_resolve", "air_strike", "air_split", "air_interrupt_begin",
 	"air_interrupt_end", "end_phase", "air_drop", "air_adjust",
-	"air_dz_choose", "air_dz_place", "air_dz_historical", "air_dz_confirm",
+	"air_dz_choose", "air_dz_place", "air_dz_unplace", "air_dz_historical", "air_dz_confirm",
 	"air_plan", "air_plan_cancel", "air_plan_historical", "air_plan_resolve", "air_choice",
 	"rule_action", "engineer"]
 const RULE_ACTION_OPS := ["guard", "gold", "evacuate", "removeStanding", "reorganize",
@@ -82,6 +82,7 @@ const _PAYLOAD_KEYS := {
 	"air_adjust": ["hex"],
 	"air_dz_choose": ["choice"],
 	"air_dz_place": ["marker", "hex"],
+	"air_dz_unplace": ["marker"],
 	"air_dz_historical": [],
 	"air_dz_confirm": [],
 	"air_plan": ["uid", "hex", "choice"],

@@ -43,6 +43,13 @@ func _run() -> void:
 	# 2.1b 约束：相邻格不能放第二个标记。
 	var placed_first: Dictionary = st.dz_place("1ABN-DIV", "A48.22")
 	check("第一个 DZ 可以放历史格", bool(placed_first.get("ok", false)), true)
+	var first_hex := str(st.dz_marker("1ABN-DIV").get("hex", ""))
+	app._refresh()
+	app._on_hex_clicked(first_hex)
+	check("点已放 DZ 可回手", str(st.dz_marker("1ABN-DIV").get("hex", "")), "")
+	check("回手后重新选中该标记", st.dz_selected, "1ABN-DIV")
+	check("回手后已放置数归零", st.dz_placed_count(), 0)
+	check("回手后可重新放置", bool(st.dz_place("1ABN-DIV", "A48.22").get("ok", false)), true)
 	var nb := str(HexGrid.neighbors("A48.22")[0])
 	var adj: Dictionary = st.dz_place("1ABN-1PARA", nb)
 	check("相邻格拒绝第二个 DZ", bool(adj.get("ok", false)), false)

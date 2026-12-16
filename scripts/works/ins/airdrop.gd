@@ -374,6 +374,27 @@ func dz_place(id: String, hx: String) -> Dictionary:
 	return {"ok": true, "hex": hx}
 
 
+## 2.1b 自由放置阶段：已放下的 DZ/LZ 可以收回，重新选格。
+## 只对 planned（自由初设）开放；历史格是剧本固定值，不在这里改。
+func dz_unplace(id: String) -> Dictionary:
+	if not g.dz_active:
+		return {"ok": false, "reason": "当前不是 DZ 放置阶段"}
+	if g.dz_mode != "planned":
+		return {"ok": false, "reason": "历史 DZ 不能回手"}
+	var marker = dz_marker(id)
+	if marker.is_empty():
+		return {"ok": false, "reason": "未知标记"}
+	var hx := str(marker.get("hex", ""))
+	if hx == "":
+		return {"ok": false, "reason": "该标记还没放置"}
+	marker["hex"] = ""
+	g.dz_selected = id
+	g._log("DZ 回手：%s（%s）从 %s 收回，重新选格。" % [
+		str(marker.get("nameZh", marker.get("name", ""))),
+		str(marker.get("kind", "DZ")), hx])
+	return {"ok": true, "hex": hx}
+
+
 func dz_place_historical() -> int:
 	var n = 0
 	var alt_ids = (g.airdrop.get("historicalAltChoice", []) as Array)
