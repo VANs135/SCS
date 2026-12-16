@@ -63,12 +63,31 @@ func _run() -> void:
 		check("防空炮列表带算子图面", app.air_aa_guns.get_child_count() > 0 \
 			and app.air_aa_guns.get_child(0).find_children("*", "TextureRect", true, false).any(
 				func(n): return n.texture != null), true)
+		await process_frame
+		await process_frame
 		if app.air_aa_guns.get_child_count() > 0:
 			var aa_tile: PanelContainer = app.air_aa_guns.get_child(0)
+			var pos: Vector2 = aa_tile.get_global_rect().get_center()
+			var screen: Vector2 = app.get_viewport().get_final_transform() * pos
+			var motion := InputEventMouseMotion.new()
+			motion.position = screen
+			motion.global_position = screen
+			root.push_input(motion, false)
+			await process_frame
 			var click := InputEventMouseButton.new()
 			click.button_index = MOUSE_BUTTON_LEFT
+			click.button_mask = MOUSE_BUTTON_MASK_LEFT
 			click.pressed = true
-			aa_tile.gui_input.emit(click)
+			click.position = screen
+			click.global_position = screen
+			root.push_input(click, false)
+			await process_frame
+			var release := InputEventMouseButton.new()
+			release.button_index = MOUSE_BUTTON_LEFT
+			release.pressed = false
+			release.position = screen
+			release.global_position = screen
+			root.push_input(release, false)
 			await process_frame
 			check("点防空炮卡能选中", app._aa_sel_uid != "", true)
 			check("选中炮在盘面高亮", app.board.selected_unit == app._aa_sel_uid, true)

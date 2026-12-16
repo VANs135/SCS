@@ -1323,6 +1323,7 @@ func _build_air_aa_window() -> void:
 		Color(0.085, 0.062, 0.056, 0.97), Color(0.56, 0.26, 0.20, 1.0), 8))
 	air_aa_window.visible = false
 	add_child(air_aa_window)
+	air_aa_window.gui_input.connect(func(e): _aa_click_from(air_aa_window, e))
 	var margin := MarginContainer.new()
 	margin.add_theme_constant_override("margin_left", 7)
 	margin.add_theme_constant_override("margin_right", 7)
@@ -1353,9 +1354,11 @@ func _build_air_aa_window() -> void:
 	air_aa_guns.add_theme_constant_override("v_separation", 3)
 	air_aa_guns.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	air_aa_scroll = ScrollContainer.new()
+	air_aa_scroll.mouse_filter = Control.MOUSE_FILTER_PASS
 	air_aa_scroll.custom_minimum_size = Vector2(0, 140)
 	air_aa_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	air_aa_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	air_aa_scroll.gui_input.connect(func(e): _aa_click_from(air_aa_scroll, e))
 	air_aa_scroll.add_child(air_aa_guns)
 	box.add_child(air_aa_scroll)
 	air_aa_fire = Button.new()
@@ -2281,7 +2284,8 @@ func _aa_gun_tile(uid: String, rating: int, selected: bool) -> PanelContainer:
 	card.add_theme_stylebox_override("panel", _aa_tile_style(selected))
 	card.gui_input.connect(func(e):
 		if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT and e.pressed:
-			_aa_toggle_gun(uid))
+			_aa_toggle_gun(uid)
+			card.accept_event())
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 1)
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -2331,6 +2335,22 @@ func _aa_pending_controls() -> Dictionary:
 	if ctl == null:
 		return {}
 	return ctl.controls().get("pending", {})
+
+
+## 炮卡在 ScrollContainer 里时，个别平台会把按下事件先交给窗口/滚动容器；
+## 这里按事件坐标反查是哪张炮卡，保证“点图面就选中”，不依赖子控件先拿到事件。
+func _aa_click_from(source: Control, e: InputEvent) -> void:
+	if not (e is InputEventMouseButton):
+		return
+	if e.button_index != MOUSE_BUTTON_LEFT or not e.pressed:
+		return
+	for uid in _aa_buttons:
+		var card: Control = _aa_buttons[uid]
+		var local_pos: Vector2 = card.get_global_rect().position - source.get_global_rect().position
+		if Rect2(local_pos, card.size).has_point(e.position):
+			_aa_toggle_gun(str(uid))
+			source.accept_event()
+			return
 
 
 func _aa_toggle_gun(uid: String) -> void:
