@@ -28,10 +28,10 @@ else
   bad "scs-lobby 未运行（journalctl -u scs-lobby）"
 fi
 
-if ss -ltn 2>/dev/null | grep -q ':7788\b'; then
+if ss -ltn 2>/dev/null | grep -q '127\.0\.0\.1:7788\b'; then
   ok "大厅后端 127.0.0.1:7788 在监听"
 else
-  bad "未见 7788 监听"
+  bad "未见 127.0.0.1:7788 监听（大厅不应直接暴露在公网）"
 fi
 
 if [[ -f /opt/scs/data/lobby_info.json ]]; then
@@ -60,7 +60,7 @@ WS_CODE="$(curl -sS --http1.1 -o /dev/null -w '%{http_code}' --max-time 5 \
 case "$WS_CODE" in
   101) ok "HTTPS/WSS 入口可达（WebSocket 握手 101）" ;;
   000) bad "HTTPS ${DOMAIN} 连接失败（DNS/证书/Caddy）" ;;
-  *) echo "WARN HTTPS 握手返回 HTTP ${WS_CODE}，请确认 Caddy 到 127.0.0.1:7788 转发是否正常";;
+  *) bad "HTTPS 握手返回 HTTP ${WS_CODE}（期望 101；检查 Caddy 到 127.0.0.1:7788 转发）" ;;
 esac
 
 if [[ "$fail" -ne 0 ]]; then
