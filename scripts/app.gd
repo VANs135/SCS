@@ -130,6 +130,10 @@ var air_aa_window: PanelContainer
 var air_aa_title: Label
 var air_aa_text: Label
 var air_aa_pass: Button
+var air_aa_guns: VBoxContainer
+var air_aa_fire: Button
+var _aa_sel: Array = []
+var _aa_buttons: Dictionary = {}
 ## 防空 pending 期间，进攻方的撤回与结束阶段按钮先挂起，不把进攻方操作交给防守方。
 var _air_aa_hold := false
 var _air_aa_hold_side := ""
@@ -1337,6 +1341,27 @@ func _build_air_aa_window() -> void:
 	air_aa_text.add_theme_font_size_override("font_size", 9)
 	air_aa_text.add_theme_color_override("font_color", Color(1.0, 0.82, 0.72))
 	box.add_child(air_aa_text)
+	air_aa_guns = VBoxContainer.new()
+	air_aa_guns.add_theme_constant_override("separation", 3)
+	box.add_child(air_aa_guns)
+	air_aa_fire = Button.new()
+	air_aa_fire.text = "开火（0/4）"
+	air_aa_fire.visible = false
+	air_aa_fire.custom_minimum_size.y = 24
+	air_aa_fire.pressed.connect(func():
+		var ctl = _planned_air_controller()
+		if ctl == null:
+			return
+		var pend: Dictionary = ctl.controls().get("pending", {})
+		if str(pend.get("type", "")) != "aaGuns":
+			return
+		var res: Dictionary = ctl.commit_aa_guns(str(pend.get("hex", "")), _aa_sel)
+		if not bool(res.get("ok", false)):
+			_toast(str(res.get("reason", "不能这样开火")))
+		_refresh())
+	_choice_button(air_aa_fire, true)
+	air_aa_fire.add_theme_font_size_override("font_size", 11)
+	box.add_child(air_aa_fire)
 	air_aa_pass = Button.new()
 	air_aa_pass.text = "放弃防空"
 	air_aa_pass.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1799,7 +1824,7 @@ func _refresh_air_window() -> void:
 	var planner = _planned_air_controller()
 	var pending: Dictionary = planner.controls().get("pending", {}) if planner != null else {}
 	# 防空由防守方操作：只开防空窗口，进攻方的空袭窗口整张收起。
-	if pending.get("type", "") == "aa" \
+	if str(pending.get("type", "")) in ["aa", "aaGuns"] \
 			and (state.phase == GameState.Phase.PRE_BARRAGE or state.phase == GameState.Phase.AIR_DROP):
 		air_window.visible = false
 		air_open_button.visible = false
@@ -2163,12 +2188,15 @@ func _answer_ai_aa() -> void:
 func _aa_points_line(pending: Dictionary) -> String:
 	if str(pending.get("type", "")) != "aa":
 		return ""
-	var rating := int(pending.get("rating", 0))
 	var points: Dictionary = pending.get("points", {})
+	var rating := int(pending.get("rating", 0))
 	var parts: Array = []
 	for hx in pending.get("options", []):
 		var current := int(points.get(hx, 0))
-		parts.append("%s %d/4 +%d→%d/4" % [hx, current, rating, mini(4, current + rating)])
+		if rating > 0:
+			parts.append("%s %d/4 +%d→%d/4" % [hx, current, rating, mini(4, current + rating)])
+		else:
+			parts.append("%s 现有 %d/4 点" % [hx, current])
 	if parts.is_empty():
 		return ""
 	return "防空点数（可相加，每格最多4）：" + "；".join(parts)
@@ -2177,18 +2205,63 @@ func _aa_points_line(pending: Dictionary) -> String:
 ## 防守方的独立窗口：只写当前防空炮、红色选格提示和点数，不夹带空袭架次。
 func _refresh_air_aa_window(pending: Dictionary) -> void:
 	var side := str(pending.get("side", ""))
-	if side == "":
-		side = str(state.unit_side(str(pending.get("uid", ""))))
 	air_aa_title.text = "%s 防空 · 第 %d 回合" % [state.side_name(side), state.turn]
-	var lines: Array = [
-		"%s 防空" % state.unit_name(str(pending.get("uid", ""))),
-		"点盘面红色高亮格选择，或放弃。",
-	]
-	var aa_line := _aa_points_line(pending)
-	if aa_line != "":
-		lines.append(aa_line)
+	for c in air_aa_guns.get_children():
+		air_aa_guns.remove_child(c)
+		c.queue_free()
+	_aa_buttons.clear()
+	_aa_sel.clear()
+	var kind := str(pending.get("type", ""))
+	var net := _net_fj()
+	air_aa_fire.visible = kind == "aaGuns" and not net
+	air_aa_pass.text = "放弃本格" if kind == "aaGuns" else "放弃防空"
+	var lines: Array = []
+	if kind == "aa":
+		lines.append("点盘面红色高亮格，为该格指派防空炮。")
+		var aa_line := _aa_points_line(pending)
+		if aa_line != "":
+			lines.append(aa_line)
+		air_aa_window.size = Vector2(340, 146)
+	else:
+		var hx := str(pending.get("hex", ""))
+		var mandatory := int(pending.get("mandatory", 0))
+		var cap := int(pending.get("cap", 4))
+		var guns: Dictionary = pending.get("guns", {})
+		lines.append("格 %s：同格防空必打 %d 点（不占本回合次数）。" % [hx, mandatory])
+		lines.append("可选防空点数上限 %d（当前 %d/%d）。" % [cap, mandatory, cap])
+		for uid in pending.get("options", []):
+			var info: Dictionary = guns.get(uid, {})
+			var btn := Button.new()
+			btn.text = "%s · %d 点" % [str(info.get("name", uid)), int(info.get("rating", 0))]
+			btn.toggle_mode = true
+			btn.custom_minimum_size.y = 22
+			btn.add_theme_font_size_override("font_size", 10)
+			btn.toggled.connect(func(on: bool):
+				if on:
+					_aa_sel.append(uid)
+				else:
+					_aa_sel.erase(uid)
+				_aa_update_fire(pending))
+			_choice_button(btn, false)
+			air_aa_guns.add_child(btn)
+			_aa_buttons[uid] = btn
+		air_aa_window.size = Vector2(340, 132 + 24 * maxi(1, int(pending.get("options", []).size())))
 	air_aa_text.text = "\n".join(lines)
-	air_aa_window.size = Vector2(340, 146)
+	_aa_update_fire(pending)
+
+
+## 点数上限做成硬约束：再点就超 4 点的炮位直接置灰。
+func _aa_update_fire(pending: Dictionary) -> void:
+	var mandatory := int(pending.get("mandatory", 0))
+	var total := mandatory
+	var guns: Dictionary = pending.get("guns", {})
+	for uid in _aa_sel:
+		total += int(guns.get(uid, {}).get("rating", 0))
+	for uid in _aa_buttons:
+		var btn: Button = _aa_buttons[uid]
+		btn.disabled = not btn.button_pressed and total + int(guns.get(uid, {}).get("rating", 0)) > 4
+	if air_aa_fire != null:
+		air_aa_fire.text = "开火（%d/4）" % total
 
 
 func _refresh_air_planning(mod) -> void:
@@ -3356,7 +3429,7 @@ func _weather_lines() -> Array:
 		"mud":
 			return [
 				"摩托化部队攻防 ×0.5 · 撤退只退 1 格",
-				"无扩张阶段 · 不得突击",
+				"无进击阶段 · 不得突袭",
 				"小河流 +2 MP · 空袭每方 1 次 · 炮击上限掷骰",
 			]
 		_:
@@ -4024,7 +4097,7 @@ func _show_combat_card(title: String, d: Dictionary) -> void:
 	var roll := int(d.get("roll", 0))
 	var modifier := int(d.get("roll_modifier", 0))
 	var res := str(d.get("result", ""))
-	result_title.text = "突击结算" if title == "突击" else "战斗结算"
+	result_title.text = "突袭结算" if title == "突袭" else "战斗结算"
 	# 回合在顶栏、目标格在左下胜算条，卡里不再重复，整行省掉。
 	result_sub.text = ""
 	result_atk_cap.text = "攻 %s" % state.side_name(atk_side)
@@ -4625,7 +4698,13 @@ func _on_glider_adjust_hex(hx: String) -> bool:
 		if _net_fj():
 			_net_submit("air_choice", {"choice": hx})
 			return true
-		var choice: Dictionary = planner.confirm_choice(hx)
+		var pending: Dictionary = planner.controls().get("pending", {})
+		if str(pending.get("type", "")) == "aaGuns":
+			_toast("先在防空窗口里选炮或取消")
+			return true
+		var choice: Dictionary = planner.choose_aa_hex(hx) \
+			if str(pending.get("type", "")) == "aa" and planner.has_method("choose_aa_hex") \
+			else planner.confirm_choice(hx)
 		if not choice["ok"]:
 			_toast(str(choice["reason"]))
 		_refresh()
@@ -5033,7 +5112,7 @@ func _on_hex_double_clicked(hx: String) -> void:
 	if _is_barrage_phase() and _enemy_at(hx):
 		_select_barrage_target(hx)
 		return
-	# 移动 / 扩张阶段：双击可达格 → 逐格走过去并结束移动。
+	# 移动 / 进击阶段：双击可达格 → 逐格走过去并结束移动。
 	if selected_unit != "" and state.unit_side(selected_unit) == state.active_side \
 			and _is_move_phase():
 		if hx != selected_hex and _reachable_all.has(hx):
@@ -5607,7 +5686,7 @@ func _on_panel_unit(uid: String) -> void:
 		_drop_unit_from_stack(uid)
 		return
 	# 堆叠窗里点算子 = 从选中里拿掉，再点一次加回来。拿掉的单位在窗里贴图变灰，
-	# 这一阶段也不再参与移动/突击/战斗；最后一枚不让拿掉，否则这格没法操作。
+	# 这一阶段也不再参与移动/突袭/战斗；最后一枚不让拿掉，否则这格没法操作。
 	if not all.has(uid):
 		return
 	if not selected_units.has(uid):
@@ -5801,7 +5880,7 @@ func _ai_turn() -> void:
 		if not ai.pending_combat.is_empty():
 			var combat: Dictionary = ai.pending_combat
 			ai.pending_combat = {}
-			_present_combat_choice("突击" if bool(combat.get("overrun", false)) else "战斗", combat)
+			_present_combat_choice("突袭" if bool(combat.get("overrun", false)) else "战斗", combat)
 			while not _pending_choice.is_empty() or choice_card.visible:
 				await get_tree().process_frame
 		var pm: Dictionary = ai.pending_move.duplicate()
@@ -6985,7 +7064,7 @@ func _run_overrun(uid: String, hx: String) -> void:
 		return
 	_end_mode()
 	_select_hex(hx, false)
-	_present_combat_choice("突击", d)
+	_present_combat_choice("突袭", d)
 
 
 ## 1.6e：这一格的所有炮击先一次性交齐，再按选中顺序依次结算；这一格本阶段
