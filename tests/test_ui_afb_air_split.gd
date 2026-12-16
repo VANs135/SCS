@@ -13,6 +13,12 @@ func check(label: String, got, want) -> void:
 		fails += 1
 		print("FAIL  ", label, "  got=", got, " want=", want)
 
+func _click_air_chip(app) -> void:
+	var ev := InputEventMouseButton.new()
+	ev.button_index = MOUSE_BUTTON_LEFT
+	ev.pressed = true
+	app._on_air_chip_input(ev)
+
 func _init() -> void:
 	call_deferred("_run")
 
@@ -30,7 +36,17 @@ func _run() -> void:
 	app.state.phase = GameState.Phase.REINFORCEMENT
 	app.state.begin_phase()
 	app._refresh()
-	check("the split window opens before any strike is named",
+	check("the split window is not auto-popped before the air chip is clicked",
+		app.air_split_window.visible, false)
+	check("the air chip is clickable in Reinforcement for 1.9b",
+		app._air_chip_clickable, true)
+	_click_air_chip(app)
+	check("the air chip opens the split window",
+		app.air_split_window.visible, true)
+	app._on_action("end")
+	check("cannot end Reinforcement before deciding the split",
+		app.state.phase, GameState.Phase.REINFORCEMENT)
+	check("the split window stays open until a choice is made",
 		app.air_split_window.visible, true)
 	check("nothing is split by default", int(app.state.air_split_of("axis")), 0)
 	app._pick_air_split(1)
@@ -45,7 +61,7 @@ func _run() -> void:
 	# 1.9：空袭只能在移动/进击阶段用。弹药数在顶栏一直显示，但非空袭阶段
 	# 的顶栏不能点开空袭模式，否则玩家会点进一个没有目标的窗口。
 	app._refresh()
-	check("air chip is not clickable in Reinforcement",
+	check("air chip is dead after the split is decided",
 		app._air_chip_clickable, false)
 	app.state.phase = GameState.Phase.MOVEMENT
 	app.state.begin_phase()

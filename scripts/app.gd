@@ -398,6 +398,8 @@ var air_split_window: PanelContainer
 var air_split_title: Label
 var air_split_list: VBoxContainer
 var _air_split_closed: Dictionary = {}   # "turn/side" -> 本轮已经点过“不拆”
+var _air_split_user_open := false        # 顶栏空军按钮点开拆分窗，不自动弹
+var _air_split_open_key := ""
 var repl_window: PanelContainer
 var repl_title: Label
 var repl_list: VBoxContainer
@@ -1499,7 +1501,11 @@ func _refresh_air_split_window() -> void:
 		and int(state.air_remaining(str(state.active_side))) > 0
 	var side := str(state.active_side)
 	var key := "%d/%s" % [int(state.turn), side]
+	if key != _air_split_open_key:
+		_air_split_open_key = key
+		_air_split_user_open = false
 	if not on or _air_split_closed.has(key):
+		_air_split_user_open = false
 		air_split_window.visible = false
 		return
 	if not _side_can_see(side):
@@ -1507,13 +1513,16 @@ func _refresh_air_split_window() -> void:
 		if _is_pve():
 			state.declare_air_split(side, 0)
 			_air_split_closed[key] = true
+		_air_split_user_open = false
 		air_split_window.visible = false
 		return
 	if int(state.air_split_of(side)) > 0:
+		_air_split_user_open = false
 		air_split_window.visible = false
 		return
 	if state.barrage != null and bool(state.barrage.air_split_set.get(side, false)):
 		# 联机“不拆分”也要等裁判落 air_split_set 后才关窗。
+		_air_split_user_open = false
 		air_split_window.visible = false
 		return
 	var top := int(state.air_split_max(side))
@@ -1522,6 +1531,7 @@ func _refresh_air_split_window() -> void:
 		if not _is_net():
 			state.declare_air_split(side, 0)
 		_air_split_closed[key] = true
+		_air_split_user_open = false
 		air_split_window.visible = false
 		return
 	air_split_title.text = "%s 空袭拆分 · 第 %d 回合" % [state.side_name(side), state.turn]
@@ -1537,9 +1547,15 @@ func _refresh_air_split_window() -> void:
 		row.custom_minimum_size = Vector2(0, 22)
 		row.pressed.connect(func(): _pick_air_split(k))
 		air_split_list.add_child(row)
+	# 补员窗在左侧 10,52；拆分窗放在它下方，两个窗同时开着也不互相压住。
+	var split_y := 210.0
+	if repl_window != null and repl_window.visible:
+		split_y = maxf(270.0, repl_window.position.y + repl_window.size.y + 8.0)
+	air_split_window.position = Vector2(10, split_y)
 	air_split_window.reset_size()
-	air_split_window.visible = true
-	air_split_window.move_to_front()
+	air_split_window.visible = _air_split_user_open
+	if air_split_window.visible:
+		air_split_window.move_to_front()
 
 
 func _pick_air_split(count: int) -> void:
@@ -1555,6 +1571,7 @@ func _pick_air_split(count: int) -> void:
 		_note("空袭拆分", str(r.get("reason", "无法拆分")))
 		return
 	_air_split_closed["%d/%s" % [int(state.turn), side]] = true
+	_air_split_user_open = false
 	air_split_window.visible = false
 	_refresh()
 
@@ -5554,6 +5571,10 @@ func _on_air_chip_input(event: InputEvent) -> void:
 		if _air_mode:
 			_exit_air_mode()
 			return
+		# AFB 1.9b：增援阶段没有目标可点，空军按钮先开拆分窗。
+		if _air_split_pending_side() != "":
+			_toggle_air_split_window()
+			return
 		# 顶栏仍可显示本回合还剩几枚，但只有当前阶段允许空袭时才点得开。
 		if not _air_chip_clickable:
 			return
@@ -5619,6 +5640,31 @@ func _air_phase_hint(side: String) -> String:
 	for id in state.profile.air_strike_phases(side):
 		names.append(state.profile.phase_label(str(id)))
 	return "/".join(names)
+
+
+## AFB 1.9b：增援阶段的空军入口不是“点目标格”，而是先点顶栏空军按钮，
+## 打开拆分窗决定这一回合拆几枚正牌。返回还有拆分待决定的行动方，否则空串。
+func _air_split_pending_side() -> String:
+	if state == null or state.profile == null or state.phase_key() != "reinforcement" \
+			or state.setup_active or state.dz_active:
+		return ""
+	if not state.profile.has_method("air_breakdown_limit") or state.barrage == null:
+		return ""
+	var side := str(state.active_side)
+	if not _side_can_see(side) or int(state.air_remaining(side)) <= 0:
+		return ""
+	if bool(state.barrage.air_split_set.get(side, false)):
+		return ""
+	if _air_split_closed.has("%d/%s" % [int(state.turn), side]):
+		return ""
+	return side if int(state.air_split_max(side)) > 0 else ""
+
+
+func _toggle_air_split_window() -> void:
+	if air_split_window == null or _air_split_pending_side() == "":
+		return
+	_air_split_user_open = not air_split_window.visible
+	_refresh()
 
 
 func _exit_air_mode() -> void:
@@ -6124,6 +6170,11 @@ func _on_action(action: String) -> void:
 	if action == "end":
 		if state.setup_active:
 			_confirm_setup_side()
+			return
+		# 1.9b：拆分决定还没落，不能直接结束增援阶段；否则等于默认不拆。
+		if state.phase == GameState.Phase.REINFORCEMENT and _air_split_pending_side() != "":
+			_toast("先用空军按钮决定空袭拆分（1.9b）")
+			_refresh()
 			return
 		# 1.11：只要还有能用的补充兵，就不能跳过增援阶段。
 		if state.phase == GameState.Phase.REINFORCEMENT and not state.setup_active \
@@ -7759,10 +7810,13 @@ func _refresh() -> void:
 			else "★ %d" % int(vp_result.get("vp", 0))
 	phase_chip_label.text = _phase_chip_text()
 	# 1.6b 插入式空袭：轮到苏军时若德军还有标记，顶栏换成德军的标记与飞机。
-	var air_holder := _air_side()
-	var air_clickable := air_holder != "" and not _air_goes_with_barrage(air_holder)
+	var split_side := _air_split_pending_side()
+	var air_holder := split_side if split_side != "" else _air_side()
+	var air_clickable := split_side != "" or (air_holder != "" and not _air_goes_with_barrage(air_holder))
 	var air_left := 0
-	if air_clickable:
+	if split_side != "":
+		air_left = state.air_remaining(split_side)
+	elif air_clickable:
 		air_left = state.air_remaining(air_holder)
 	else:
 		# 不可点时顶栏只报观察方自己的余量，不把 AI 当前行动方的空袭搬给玩家看。
@@ -7773,12 +7827,18 @@ func _refresh() -> void:
 	if mode_icon != null:
 		mode_icon.texture = air_markers.get(air_holder, null)
 	if air_chip != null:
+		var split_open := split_side != "" and air_split_window != null and air_split_window.visible
 		air_chip.add_theme_stylebox_override("panel", _chip_style(
-			Color(0.141, 0.106, 0.180, 1.0) if _air_mode else Color(0.141, 0.118, 0.090, 1.0),
-			Color(0.478, 0.353, 0.659, 1.0) if _air_mode else Color(0.267, 0.212, 0.133, 1.0)))
+			Color(0.141, 0.106, 0.180, 1.0) if _air_mode or split_open \
+				else Color(0.141, 0.118, 0.090, 1.0),
+			Color(0.478, 0.353, 0.659, 1.0) if _air_mode or split_open \
+				else Color(0.267, 0.212, 0.133, 1.0)))
 		air_chip.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND \
 			if _air_mode or air_clickable else Control.CURSOR_ARROW
-		if air_clickable:
+		if split_side != "":
+			air_chip.tooltip_text = ("本回合可用空袭 %d 次 · 点击收起空袭拆分（1.9b）" % air_left) \
+				if split_open else ("本回合可用空袭 %d 次 · 点击打开空袭拆分（1.9b）" % air_left)
+		elif air_clickable:
 			if _is_net() and not _net_pending_barrage.is_empty() \
 					and not _net_pending_barrage_mine():
 				air_chip.tooltip_text = "%s 可插入空袭 %d 次（对方已宣布炮击 %s，尚未结算）" % [

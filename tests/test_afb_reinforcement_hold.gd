@@ -36,7 +36,13 @@ func _run() -> void:
 	check("AFB 增援阶段没有被自动跳过", s.phase, GameState.Phase.REINFORCEMENT)
 	check("德军第 1 回合有空袭可拆", int(s.air_split_max("axis")) > 0, true)
 	app._refresh()
-	check("拆分窗停在增援阶段", app.air_split_window.visible, true)
+	check("拆分窗不自动弹，等空军按钮", app.air_split_window.visible, false)
+	check("空军按钮在增援阶段可点", app._air_chip_clickable, true)
+	var ev := InputEventMouseButton.new()
+	ev.button_index = MOUSE_BUTTON_LEFT
+	ev.pressed = true
+	app._on_air_chip_input(ev)
+	check("点空军按钮展开拆分窗", app.air_split_window.visible, true)
 
 	app._pick_air_split(1)
 	check("拆分决定写入", int(s.air_split_of("axis")), 1)
