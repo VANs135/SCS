@@ -126,6 +126,11 @@ var air_title: Label
 var air_points_label: Label
 ## 散射/地形损失等本方盘面选格的补充文字，不和空袭安排混在同一段。
 var air_pending_label: Label
+## 飘散窗右侧的当前单位贴图示意；只在本方待选飘散时出现。
+var air_body_row: HBoxContainer
+var air_text_col: VBoxContainer
+var air_scatter_preview_frame: PanelContainer
+var air_scatter_preview: TextureRect
 ## 防空属于防守方，单独一张窗口；不能和进攻方空袭窗口共用。
 var air_aa_window: PanelContainer
 var air_aa_title: Label
@@ -148,8 +153,10 @@ var air_plan_mode: OptionButton
 var air_plan_actions: HBoxContainer
 var air_plan_resolve: Button
 var air_plan_history: Button
+var air_plan_focus: Button
 var air_plan_pass: Button
 var air_plan_review: Button
+var _air_scatter_focus := ""
 var _air_cells := {}
 var _air_selected := ""
 var _air_list_page := ""
@@ -422,15 +429,14 @@ var _air_split_user_open := false        # 顶栏空军按钮点开拆分窗，�
 var _air_split_open_key := ""
 var repl_window: PanelContainer
 var repl_title: Label
+var repl_points: Label
+var repl_scroll: ScrollContainer
 var repl_list: VBoxContainer
 var repl_hint: Label
-var repl_end_button: Button
-var repl_confirm_button: Button
-var repl_cancel_button: Button
-var _repl_mode := ""                # "" / "place"
 var _repl_hexes: Array = []
+var _repl_board_hexes: Array = []
 var _repl_undo: Dictionary = {}     # 本回合由玩家点满、可再点一次撤销的算子
-var _repl_end_confirm := false
+var _repl_drawn_sel: Array = []     # 死杯已抽出、窗口中正在选中的待放算子
 var _repl_ui_key := ""
 var _combat_previews: Dictionary = {}
 
@@ -1234,18 +1240,44 @@ func _build_air_window() -> void:
 	air_points_label = Label.new()
 	# Give the wrapping label a real width before its first layout. Otherwise
 	# one character per line can push the roster beyond the bottom of the app.
-	air_points_label.custom_minimum_size.x = 284
+	air_points_label.custom_minimum_size.x = 204
+	air_points_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	air_points_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	air_points_label.add_theme_font_size_override("font_size", 8)
 	air_points_label.add_theme_color_override("font_color", Color(0.90, 0.80, 0.58))
-	box.add_child(air_points_label)
+	air_body_row = HBoxContainer.new()
+	air_body_row.add_theme_constant_override("separation", 6)
+	box.add_child(air_body_row)
+	air_text_col = VBoxContainer.new()
+	air_text_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	air_text_col.add_theme_constant_override("separation", 2)
+	air_body_row.add_child(air_text_col)
+	air_text_col.add_child(air_points_label)
+	air_scatter_preview_frame = PanelContainer.new()
+	air_scatter_preview_frame.custom_minimum_size = Vector2(64, 64)
+	air_scatter_preview_frame.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	air_scatter_preview_frame.visible = false
+	var preview_style := _style(Color(0.060, 0.052, 0.045, 0.95), Color(0.36, 0.31, 0.20), 4)
+	preview_style.content_margin_left = 2
+	preview_style.content_margin_right = 2
+	preview_style.content_margin_top = 2
+	preview_style.content_margin_bottom = 2
+	air_scatter_preview_frame.add_theme_stylebox_override("panel", preview_style)
+	air_scatter_preview = TextureRect.new()
+	air_scatter_preview.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	air_scatter_preview.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	air_scatter_preview.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	air_scatter_preview.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	air_scatter_preview_frame.add_child(air_scatter_preview)
+	air_body_row.add_child(air_scatter_preview_frame)
 	air_pending_label = Label.new()
-	air_pending_label.custom_minimum_size.x = 284
+	air_pending_label.custom_minimum_size.x = 204
+	air_pending_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	air_pending_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	air_pending_label.add_theme_font_size_override("font_size", 9)
 	air_pending_label.add_theme_color_override("font_color", Color(0.74, 0.70, 0.60))
 	air_pending_label.visible = false
-	box.add_child(air_pending_label)
+	air_text_col.add_child(air_pending_label)
 	air_plan_mode = OptionButton.new()
 	air_plan_mode.hide()
 	box.add_child(air_plan_mode)
@@ -1271,6 +1303,12 @@ func _build_air_window() -> void:
 		_toast("已安排 %d 枚算子" % count)
 		_refresh())
 	air_plan_actions.add_child(air_plan_history)
+	air_plan_focus = Button.new()
+	air_plan_focus.text = "定位落点"
+	air_plan_focus.tooltip_text = "把视角对到候选落点的中央格"
+	air_plan_focus.pressed.connect(func(): _focus_air_option(_air_scatter_focus))
+	air_plan_focus.hide()
+	air_plan_actions.add_child(air_plan_focus)
 	air_plan_pass = Button.new()
 	air_plan_pass.pressed.connect(func():
 		if _net_fj():
@@ -1285,7 +1323,7 @@ func _build_air_window() -> void:
 		state.drop_selected = ""
 		_refresh())
 	air_plan_actions.add_child(air_plan_review)
-	for button in [air_plan_history, air_plan_resolve, air_plan_pass, air_plan_review, air_plan_mode]:
+	for button in [air_plan_history, air_plan_focus, air_plan_resolve, air_plan_pass, air_plan_review, air_plan_mode]:
 		_choice_button(button, button == air_plan_resolve)
 		button.add_theme_font_size_override("font_size", 11)
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -2769,6 +2807,8 @@ func _refresh_air_planning(mod) -> void:
 	if pending.has("landing_options"):
 		scatter_options = pending["landing_options"]
 	var scatter_forced: bool = pending.get("type", "") == "scatter" and scatter_options.is_empty()
+	air_plan_focus.visible = scatter_pending and not scatter_options.is_empty()
+	_air_scatter_focus = _air_scatter_center_hex(scatter_options) if air_plan_focus.visible else ""
 	air_plan_pass.text = "返航" if scatter_forced else "中止入场"
 	var points: String = mod.airdrop_points_text()
 	var message := str(pending.get("title", ""))
@@ -2783,7 +2823,7 @@ func _refresh_air_planning(mod) -> void:
 		# 待选格已经在盘面上高亮；窗口只给“点盘面”，不再列格号按钮。
 		message += "\n点盘面蓝色高亮格选择。"
 		if pending.get("type", "") == "scatter":
-			message += "\n先用“定位落点”把视角对到候选格。"
+			message += "\n可用“定位落点”查看候选区中央。"
 	# 空袭窗口只写进攻方安排和本方待选；防空属于防守方，不在这里出现。
 	var air_head := "空袭" if str(info.get("title", "")) == "空中弹幕" else "空降"
 	var summary := "%s\n%s" % [air_head, points]
@@ -2807,6 +2847,10 @@ func _refresh_air_planning(mod) -> void:
 	air_pending_label.visible = pending_text != ""
 	air_pending_label.add_theme_color_override("font_color",
 		Color(0.98, 0.34, 0.30) if scatter_forced else Color(0.72, 0.82, 1.0))
+	var preview_uid := str(pending.get("uid", "")) if scatter_pending else ""
+	var preview_tex: Texture2D = _counter_texture(preview_uid) if preview_uid != "" else null
+	air_scatter_preview_frame.visible = preview_tex != null
+	air_scatter_preview.texture = preview_tex
 	_refresh_planned_air_list(mod, info, points, compact)
 	# 高度以当前页计。散射和地形损失点盘面，不按地图上的备选格数留空。
 	var scroll := air_list.get_parent() as ScrollContainer
@@ -2815,8 +2859,7 @@ func _refresh_air_planning(mod) -> void:
 	if pending.get("type") == "terrainLoss":
 		height = 112.0 + 28.0 * pending["units"].size()
 	elif pending.get("type") == "scatter":
-		var opt_rows := ceili(scatter_options.size() / 4.0)
-		height = 136.0 + maxf(1.0, float(opt_rows)) * 26.0
+		height = 150.0
 	elif info["planning"] and not compact:
 		if air_plan_review.button_pressed:
 			height = 96.0 + 28.0 * planned.size()
@@ -2825,8 +2868,7 @@ func _refresh_air_planning(mod) -> void:
 			height = 120.0 + 49.0 * rows + (28.0 if air_plan_mode.visible else 0.0)
 	# 8 列 × 2 行足以容纳 15 架飞机，其他控件按实际最小尺寸排布。
 	if pending.get("type") == "scatter":
-		var opt_rows := ceili(float(scatter_options.size()) / 4.0)
-		scroll.custom_minimum_size.y = maxf(1.0, float(opt_rows)) * 26.0 + 2.0 if not scatter_options.is_empty() else 0.0
+		scroll.custom_minimum_size.y = 0.0
 	elif compact and info["planning"]:
 		scroll.custom_minimum_size.y = 2 * 36 + 3
 	else:
@@ -2839,6 +2881,37 @@ func _focus_air_option(hx: String) -> void:
 		return
 	board.focus_hex(hx)
 	board.queue_redraw()
+
+
+## 飘散候选格的“中央落点”：按候选格的地图坐标取重心，再选离重心最近的格。
+## 这样只留一个定位按钮时，视角落在候选区中间，而不是第一枚。
+func _air_scatter_center_hex(opts: Array) -> String:
+	if opts.is_empty() or state == null:
+		return ""
+	var sum := Vector2.ZERO
+	var n := 0
+	for raw in opts:
+		var hx := str(raw)
+		if not state.hexes.has(hx):
+			continue
+		var h: Dictionary = state.hexes[hx]
+		sum += Vector2(float(h.get("cx", 0.0)), float(h.get("cy", 0.0)))
+		n += 1
+	if n == 0:
+		return str(opts[opts.size() / 2])
+	var center := sum / float(n)
+	var best := ""
+	var best_d := INF
+	for raw in opts:
+		var hx := str(raw)
+		if not state.hexes.has(hx):
+			continue
+		var h: Dictionary = state.hexes[hx]
+		var d := center.distance_squared_to(Vector2(float(h.get("cx", 0.0)), float(h.get("cy", 0.0))))
+		if d < best_d:
+			best_d = d
+			best = hx
+	return best if best != "" else str(opts[opts.size() / 2])
 
 
 func _refresh_planned_air_list(mod, info: Dictionary, points: String, compact: bool) -> void:
@@ -2879,7 +2952,7 @@ func _refresh_planned_air_list(mod, info: Dictionary, points: String, compact: b
 			if page.div == _air_tab:
 				available = page.units
 				break
-	air_tabs.visible = not pages.is_empty()
+	air_tabs.visible = not pages.is_empty() and pending.get("type", "") != "scatter"
 	_build_air_tabs(pages)
 	var list_page := str([state.turn, state.active_side, state.phase, pending.get("type", ""),
 		air_plan_review.button_pressed, _air_tab])
@@ -2905,23 +2978,7 @@ func _refresh_planned_air_list(mod, info: Dictionary, points: String, compact: b
 			air_list.add_child(loss)
 		return
 	if pending.get("type") == "scatter":
-		var opts: Array = pending.get("landing_options", pending.get("options", []))
-		if opts.is_empty():
-			return
-		var focus_grid := GridContainer.new()
-		focus_grid.columns = 4
-		focus_grid.add_theme_constant_override("h_separation", 2)
-		focus_grid.add_theme_constant_override("v_separation", 2)
-		air_list.add_child(focus_grid)
-		for opt_hx in opts:
-			var loc := Button.new()
-			_choice_button(loc, false)
-			loc.text = "定位落点"
-			loc.tooltip_text = str(opt_hx)
-			loc.add_theme_font_size_override("font_size", 9)
-			loc.custom_minimum_size = Vector2(64, 22)
-			loc.pressed.connect(_focus_air_option.bind(str(opt_hx)))
-			focus_grid.add_child(loc)
+		# 候选格只在盘面高亮；窗口只留一个“定位落点”按钮，见 air_plan_focus。
 		return
 	if not pending.is_empty():
 		# 目标格/散射格只从盘面点；窗口不再生成带格号的按钮。
@@ -3168,7 +3225,7 @@ func _build_reinf_window() -> void:
 func _build_repl_window() -> void:
 	repl_window = PanelContainer.new()
 	repl_window.position = Vector2(10, 52)
-	repl_window.size = Vector2(268, 210)
+	repl_window.size = Vector2(268, 0)
 	repl_window.custom_minimum_size = Vector2(270, 0)
 	repl_window.add_theme_stylebox_override("panel", _style(
 		Color(0.070, 0.078, 0.086, 0.97), Color(0.30, 0.36, 0.42, 1.0), 8))
@@ -3197,15 +3254,19 @@ func _build_repl_window() -> void:
 	close.add_theme_font_size_override("font_size", 10)
 	close.pressed.connect(func(): repl_window.visible = false)
 	head.add_child(close)
-	var scroll := ScrollContainer.new()
-	scroll.custom_minimum_size = Vector2(252, 0)
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	box.add_child(scroll)
+	repl_points = Label.new()
+	repl_points.add_theme_font_size_override("font_size", 10)
+	repl_points.add_theme_color_override("font_color", Color(0.96, 0.90, 0.72))
+	box.add_child(repl_points)
+	repl_scroll = ScrollContainer.new()
+	repl_scroll.custom_minimum_size = Vector2(252, 0)
+	repl_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	repl_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	box.add_child(repl_scroll)
 	repl_list = VBoxContainer.new()
 	repl_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	repl_list.add_theme_constant_override("separation", 2)
-	scroll.add_child(repl_list)
+	repl_scroll.add_child(repl_list)
 	repl_hint = Label.new()
 	repl_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	repl_hint.custom_minimum_size = Vector2(252, 0)
@@ -3213,46 +3274,6 @@ func _build_repl_window() -> void:
 	repl_hint.add_theme_font_size_override("font_size", 8)
 	repl_hint.add_theme_color_override("font_color", Color(0.72, 0.76, 0.80))
 	box.add_child(repl_hint)
-	var foot := HBoxContainer.new()
-	foot.add_theme_constant_override("separation", 4)
-	box.add_child(foot)
-	repl_end_button = Button.new()
-	repl_end_button.text = "结束增援"
-	repl_end_button.focus_mode = Control.FOCUS_NONE
-	repl_end_button.add_theme_font_size_override("font_size", 9)
-	repl_end_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	repl_end_button.add_theme_color_override("font_color", Color(0.94, 0.92, 0.86))
-	repl_end_button.add_theme_stylebox_override("normal", _style(
-		Color(0.16, 0.30, 0.17, 1.0), Color(0.35, 0.60, 0.36, 1.0), 5))
-	repl_end_button.add_theme_stylebox_override("hover", _style(
-		Color(0.20, 0.38, 0.21, 1.0), Color(0.45, 0.72, 0.45, 1.0), 5))
-	repl_end_button.pressed.connect(_repl_request_end)
-	foot.add_child(repl_end_button)
-	repl_confirm_button = Button.new()
-	repl_confirm_button.text = "点数没用完，是否确认"
-	repl_confirm_button.focus_mode = Control.FOCUS_NONE
-	repl_confirm_button.add_theme_font_size_override("font_size", 9)
-	repl_confirm_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	repl_confirm_button.visible = false
-	repl_confirm_button.add_theme_color_override("font_color", Color(1.0, 0.88, 0.58))
-	repl_confirm_button.add_theme_stylebox_override("normal", _style(
-		Color(0.34, 0.25, 0.10, 1.0), Color(0.78, 0.56, 0.20, 1.0), 5))
-	repl_confirm_button.add_theme_stylebox_override("hover", _style(
-		Color(0.46, 0.34, 0.13, 1.0), Color(0.94, 0.70, 0.28, 1.0), 5))
-	repl_confirm_button.pressed.connect(_repl_confirm_end)
-	foot.add_child(repl_confirm_button)
-	repl_cancel_button = Button.new()
-	repl_cancel_button.text = "取消"
-	repl_cancel_button.focus_mode = Control.FOCUS_NONE
-	repl_cancel_button.add_theme_font_size_override("font_size", 9)
-	repl_cancel_button.visible = false
-	repl_cancel_button.add_theme_color_override("font_color", Color(0.74, 0.78, 0.82))
-	repl_cancel_button.add_theme_stylebox_override("normal", _style(
-		Color(0.10, 0.11, 0.12, 1.0), Color(0.30, 0.34, 0.38, 1.0), 5))
-	repl_cancel_button.add_theme_stylebox_override("hover", _style(
-		Color(0.16, 0.18, 0.20, 1.0), Color(0.46, 0.52, 0.58, 1.0), 5))
-	repl_cancel_button.pressed.connect(_repl_cancel_end)
-	foot.add_child(repl_cancel_button)
 
 
 ## 只轮到人类这一方、且还有用得掉的补充兵才弹窗；AI 侧走 profile 的自动口径。
@@ -3265,29 +3286,108 @@ func _repl_active() -> bool:
 
 
 func _repl_reset_ui() -> void:
-	_repl_mode = ""
 	_repl_hexes = []
 	_repl_undo.clear()
-	_repl_end_confirm = false
+	_repl_drawn_sel.clear()
 
 
-## 1.11：盘面高亮两类算子：本回合还能 flip 的减损单位，以及刚被点满、
-## 还能再点一次撤销的算子。堆叠里只要有一枚在表内，整堆就会带青柠外框。
+func _repl_clear_board_highlights() -> void:
+	if board == null:
+		_repl_board_hexes.clear()
+		return
+	for hx in _repl_board_hexes:
+		board.highlights.erase(hx)
+	_repl_board_hexes.clear()
+	board.queue_redraw()
+
+
+## 1.11：盘面高亮三类算子：本回合还能 flip 的减损单位、刚被点满还能再点撤销
+## 的算子，以及刚从死杯放下、点一下还能回栏重放的算子。堆叠里只要有一枚在
+## 表内，整堆就会带青柠外框。
 func _repl_highlight() -> Dictionary:
 	if not _repl_active():
 		return {}
 	var out: Dictionary = {}
 	var p = state.profile
+	var side := str(state.active_side)
 	if p != null and p.has_method("replacement_choices"):
-		var choices: Dictionary = p.replacement_choices(state, str(state.active_side))
+		var choices: Dictionary = p.replacement_choices(state, side)
 		for rec in choices.get("reduced", []):
 			var uid := str((rec as Dictionary).get("id", ""))
 			if uid != "":
 				out[uid] = true
+		for rec in choices.get("placed", []):
+			var uid2 := str((rec as Dictionary).get("id", ""))
+			if uid2 != "" and state.is_alive(uid2):
+				out[uid2] = true
 	for uid in _repl_undo:
 		if state.is_alive(str(uid)):
 			out[str(uid)] = true
 	return out
+
+
+## 1.11 补充兵窗里的算子小图：阵亡行只展示，已抽出行可点选；选中用琥珀框，
+## 不用勾选符号。
+func _repl_counter_thumb(parent: Control, uid: String, selected: bool, clickable: bool) -> void:
+	var frame := PanelContainer.new()
+	frame.custom_minimum_size = Vector2(40, 40)
+	frame.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var fs := _style(Color(0.070, 0.062, 0.055, 0.96),
+		Color(1.0, 0.78, 0.28, 1.0) if selected else Color(0.30, 0.25, 0.18, 1.0), 4)
+	fs.content_margin_left = 2
+	fs.content_margin_right = 2
+	fs.content_margin_top = 2
+	fs.content_margin_bottom = 2
+	frame.add_theme_stylebox_override("panel", fs)
+	var tex := _counter_texture(uid)
+	if tex == null:
+		var label := Label.new()
+		label.text = state.unit_name(uid).substr(0, 8)
+		label.custom_minimum_size = Vector2(36, 36)
+		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		label.add_theme_font_size_override("font_size", 8)
+		label.add_theme_color_override("font_color", Color(0.96, 0.90, 0.78))
+		frame.add_child(label)
+	else:
+		if clickable:
+			var btn := TextureButton.new()
+			btn.texture_normal = tex
+			btn.ignore_texture_size = true
+			btn.stretch_mode = TextureButton.STRETCH_KEEP_ASPECT_CENTERED
+			btn.custom_minimum_size = Vector2(36, 36)
+			btn.focus_mode = Control.FOCUS_NONE
+			btn.tooltip_text = state.unit_name(uid)
+			btn.pressed.connect(_repl_toggle_drawn.bind(uid))
+			frame.add_child(btn)
+		else:
+			var pic := TextureRect.new()
+			pic.texture = tex
+			pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			pic.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+			pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			frame.add_child(pic)
+	parent.add_child(frame)
+
+
+func _repl_counter_row(title: String, recs: Array, clickable: bool) -> void:
+	var label := Label.new()
+	label.text = title
+	label.add_theme_font_size_override("font_size", 8)
+	label.add_theme_color_override("font_color", Color(0.72, 0.76, 0.80))
+	repl_list.add_child(label)
+	var flow := HFlowContainer.new()
+	flow.add_theme_constant_override("h_separation", 2)
+	flow.add_theme_constant_override("v_separation", 2)
+	flow.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	for rec in recs:
+		var uid := str((rec as Dictionary).get("id", ""))
+		if uid == "":
+			continue
+		var picked := clickable and _repl_drawn_sel.has(uid)
+		_repl_counter_thumb(flow, uid, picked, clickable)
+	repl_list.add_child(flow)
 
 
 func _refresh_repl_window() -> void:
@@ -3305,6 +3405,7 @@ func _refresh_repl_window() -> void:
 		if _repl_ui_key != "":
 			_repl_ui_key = ""
 			_repl_reset_ui()
+		_repl_clear_board_highlights()
 		repl_window.visible = false
 		return
 	var side := str(state.active_side)
@@ -3317,116 +3418,134 @@ func _refresh_repl_window() -> void:
 	var left := int(p.replacement_left(state, side))
 	var choices: Dictionary = p.replacement_choices(state, side)
 	var carry := int(choices.get("carry", 0))
-	var carry_txt := ("，其中 %d 枚为前回合留存" % carry) if carry > 0 else ""
+	var carry_txt := ("（含前回合留存 %d）" % carry) if carry > 0 else ""
 	for c in repl_list.get_children():
 		repl_list.remove_child(c)
 		c.queue_free()
-	if _repl_mode == "place":
-		_repl_hexes = (choices.get("hexes", []) as Array).duplicate()
-		repl_hint.text = "点盘面高亮格放置（剩余 %d 枚%s）" % [left, carry_txt]
-		var back := _window_row("← 返回：改翻减损", false)
-		back.custom_minimum_size = Vector2(0, 21)
-		back.pressed.connect(func():
-			_repl_mode = ""
-			_repl_hexes = []
-			_refresh())
-		repl_list.add_child(back)
-		for hx in _repl_hexes:
-			var row := _window_row(str(hx), false)
-			row.custom_minimum_size = Vector2(0, 19)
-			row.pressed.connect(func(): _repl_place(str(hx)))
-			repl_list.add_child(row)
-		repl_window.reset_size()
-		_repl_sync_end_buttons(left)
-		return
-	_repl_hexes = []
+
+	# 1.11：窗口只承担“点数 / 抽死杯 / 待放算子”三件事，阶段结束只走右下角
+	# 绿色按钮，不再在这里放结束键或二级确认。
+	repl_points.text = "可用补员点 %d%s" % [left, carry_txt]
+
 	var dead: Array = choices.get("dead", [])
 	var reduced: Array = choices.get("reduced", [])
-	var dead_hexes: Array = choices.get("hexes", [])
-	var can_draw_dead := left > 0 and not dead.is_empty() and not dead_hexes.is_empty()
-	if can_draw_dead:
-		var cup := _window_row("抽死杯（随机返回，落点自选）", false)
+	var drawn: Array = choices.get("drawn", [])
+	var pool: Array = choices.get("hexes", [])
+	var draw_count := mini(left, dead.size())
+	var can_draw := left > 0 and not dead.is_empty() and not pool.is_empty()
+	if can_draw:
+		var cup := _window_row("抽取单位（随机 %d 枚）" % draw_count, false)
 		cup.custom_minimum_size = Vector2(0, 23)
-		cup.pressed.connect(func():
-			_repl_mode = "place"
-			_refresh())
+		cup.pressed.connect(_repl_draw_all)
 		repl_list.add_child(cup)
-	if left > 0 and not reduced.is_empty():
-		repl_hint.text = "点盘面高亮受损单位补员，再点一次撤销；抽死杯返回后点高亮格放置（剩余 %d 枚%s）" % [left, carry_txt]
-	elif left > 0 and not can_draw_dead:
-		repl_hint.text = "没有可补员的受损或死杯单位；剩余 %d 枚%s 结束增援后留存（1.11）" % [left, carry_txt]
+
+	# 1.11：上行为死杯里的阵亡算子，下行为本次已抽出的算子；抽取仍是随机，
+	# 所以阵亡行只展示，已抽出行才可点选。
+	var body_h := 23 if can_draw else 0
+	if not dead.is_empty():
+		_repl_counter_row("阵亡 · 死杯 %d 枚" % dead.size(), dead, false)
+		body_h += 58
+	if not drawn.is_empty():
+		_repl_counter_row("已抽取 · 待放 %d 枚" % drawn.size(), drawn, true)
+		body_h += 58
+
+	repl_scroll.visible = body_h > 0
+	repl_scroll.custom_minimum_size.y = mini(176, body_h) if body_h > 0 else 0
+	if not drawn.is_empty():
+		_repl_hexes = pool.duplicate()
+		var sel_n := _repl_drawn_sel.size()
+		repl_hint.text = "待放 %d 枚，已选 %d 枚；点下方已抽出的算子选中，再点盘面高亮格逐枚放置。点盘面刚放下的算子可回栏重放。" % [
+			drawn.size(), sel_n]
+	elif left > 0 and not reduced.is_empty():
+		_repl_hexes = []
+		repl_hint.text = "点盘面高亮受损单位补满，再点一次撤销（剩余 %d 点%s）。" % [left, carry_txt]
+	elif left > 0 and can_draw:
+		_repl_hexes = []
+		repl_hint.text = "点“抽取单位”后，死杯算子随机抽出并进入下行，再点盘面高亮格放置。"
 	elif left > 0:
-		repl_hint.text = "点死杯入口返回单位，或点盘面高亮受损单位补员（剩余 %d 枚%s）" % [left, carry_txt]
+		_repl_hexes = []
+		repl_hint.text = "保留 %d 点补员%s（1.11：留到以后回合）。" % [left, carry_txt]
 	else:
-		repl_hint.text = "本回合补充兵已用完"
-	repl_window.reset_size()
-	_repl_sync_end_buttons(left)
-
-
-func _repl_sync_end_buttons(left: int) -> void:
-	if repl_end_button == null or repl_confirm_button == null:
-		return
-	if _repl_end_confirm and left > 0:
-		repl_end_button.visible = false
-		repl_confirm_button.visible = true
-		if repl_cancel_button != null:
-			repl_cancel_button.visible = true
-		return
-	_repl_end_confirm = false
-	repl_end_button.visible = true
-	repl_confirm_button.visible = false
-	if repl_cancel_button != null:
-		repl_cancel_button.visible = false
-
-
-func _repl_request_end() -> void:
-	if state == null or state.phase != GameState.Phase.REINFORCEMENT:
-		return
-	var p = state.profile
-	var side := str(state.active_side)
-	if p == null or not p.has_method("replacement_need_choice"):
-		_on_action("end")
-		return
-	# 1.11：只要还有合法补员对象，就不能跳过；先把点数花掉。
-	if bool(p.replacement_need_choice(state, side)):
-		_toast("本回合还有可补员的单位，先补完（1.11）")
-		return
-	if int(p.replacement_left(state, side)) <= 0:
-		_on_action("end")
-		return
-	_repl_end_confirm = true
-	_repl_sync_end_buttons(int(p.replacement_left(state, side)))
-	repl_hint.text = "点数没用完，确认结束增援？剩余点数按 1.11 留到以后回合"
+		_repl_hexes = []
+		repl_hint.text = "本回合补充兵已用完。"
+	if board != null:
+		_repl_clear_board_highlights()
+		for hx in _repl_hexes:
+			board.highlights[hx] = Color(0.56, 0.80, 1.0, 0.28)
+		_repl_board_hexes = _repl_hexes.duplicate()
+		board.queue_redraw()
 	repl_window.reset_size()
 
 
-func _repl_confirm_end() -> void:
-	_repl_end_confirm = false
-	_on_action("end")
+func _repl_draw_all() -> void:
+	var p = state.profile if state != null else null
+	if p == null or not p.has_method("replacement_draw_all"):
+		return
+	var r: Dictionary = p.replacement_draw_all(state, str(state.active_side))
+	if not bool(r.get("ok", false)):
+		_toast(str(r.get("reason", "不能抽取")))
+		return
+	_repl_drawn_sel.clear()
+	var ids: Array = r.get("drawn", [])
+	if not ids.is_empty():
+		_repl_drawn_sel.append(str(ids[0]))
+	_refresh()
 
 
-func _repl_cancel_end() -> void:
-	_repl_end_confirm = false
-	_refresh_repl_window()
+func _repl_toggle_drawn(uid: String) -> void:
+	if uid == "":
+		return
+	if _repl_drawn_sel.has(uid):
+		_repl_drawn_sel.erase(uid)
+	else:
+		_repl_drawn_sel.append(uid)
+	_refresh()
+
+
+## 点盘面高亮格：选中栏里第一枚待放算子落格。多选时每点一格放一枚，
+## 选中队列清空后自动接上下一枚，便于把一批补充兵分到不同格。
+func _repl_place_selected(hx: String) -> bool:
+	var p = state.profile if state != null else null
+	if p == null or not p.has_method("replacement_place_drawn"):
+		return false
+	if _repl_drawn_sel.is_empty():
+		var choices: Dictionary = p.replacement_choices(state, str(state.active_side))
+		for rec in choices.get("drawn", []):
+			_repl_drawn_sel.append(str((rec as Dictionary).get("id", "")))
+			break
+	if _repl_drawn_sel.is_empty():
+		return false
+	var uid := str(_repl_drawn_sel[0])
+	var r: Dictionary = p.replacement_place_drawn(state, str(state.active_side), uid, hx)
+	if not bool(r.get("ok", false)):
+		_toast(str(r.get("reason", "不能放在这里")))
+		return true
+	_repl_drawn_sel.erase(uid)
+	if _repl_drawn_sel.is_empty():
+		var choices2: Dictionary = p.replacement_choices(state, str(state.active_side))
+		for rec2 in choices2.get("drawn", []):
+			_repl_drawn_sel.append(str((rec2 as Dictionary).get("id", "")))
+			break
+	_refresh()
+	return true
 
 
 func _repl_place(hx: String) -> void:
-	var p = state.profile if state != null else null
-	if p == null:
-		return
-	var r: Dictionary = p.replacement_draw(state, str(state.active_side), hx)
-	if not bool(r.get("ok", false)):
-		_toast(str(r.get("reason", "不能放在这里")))
-		return
-	_repl_mode = ""
-	_repl_hexes = []
-	_repl_end_confirm = false
-	_refresh()
+	_repl_place_selected(hx)
 
 
 func _repl_flip(uid: String) -> void:
 	var p = state.profile if state != null else null
 	if p == null:
+		return
+	if p.has_method("replacement_is_placed") \
+			and bool(p.replacement_is_placed(state, str(state.active_side), uid)):
+		var ret: Dictionary = p.replacement_return_drawn(state, str(state.active_side), uid)
+		if not bool(ret.get("ok", false)):
+			_toast(str(ret.get("reason", "不能回栏")))
+			return
+		_repl_undo.erase(uid)
+		_refresh()
 		return
 	if _repl_undo.has(uid):
 		var u: Dictionary = p.replacement_undo_flip(state, str(state.active_side), uid)
@@ -3434,7 +3553,6 @@ func _repl_flip(uid: String) -> void:
 			_toast(str(u.get("reason", "不能撤销补满")))
 			return
 		_repl_undo.erase(uid)
-		_repl_end_confirm = false
 		_refresh()
 		return
 	var r: Dictionary = p.replacement_flip(state, str(state.active_side), uid)
@@ -3442,12 +3560,11 @@ func _repl_flip(uid: String) -> void:
 		_toast(str(r.get("reason", "不能补满")))
 		return
 	_repl_undo[uid] = true
-	_repl_end_confirm = false
 	_refresh()
 
 
 ## 盘面上再点同一枚已补满的算子 = 撤销这次 1.11 补员；堆叠里只在堆叠栏
-## 点受损那一行触发，点整堆仍先展开、选堆叠。
+## 点受损那一行触发，点整堆仍先展开、选堆叠。刚放下的死杯算子也可回栏。
 func _repl_unit_can_toggle(uid: String) -> bool:
 	if not _repl_active() or uid == "":
 		return false
@@ -3456,6 +3573,9 @@ func _repl_unit_can_toggle(uid: String) -> bool:
 	var p = state.profile
 	if p == null or not p.has_method("replacement_choices"):
 		return false
+	if p.has_method("replacement_is_placed") \
+			and bool(p.replacement_is_placed(state, str(state.active_side), uid)):
+		return true
 	var choices: Dictionary = p.replacement_choices(state, str(state.active_side))
 	for rec in choices.get("reduced", []):
 		if str((rec as Dictionary).get("id", "")) == uid:
@@ -3463,8 +3583,19 @@ func _repl_unit_can_toggle(uid: String) -> bool:
 	return false
 
 
+func _repl_has_placed_at(hx: String) -> bool:
+	var p = state.profile if state != null else null
+	if p == null or not p.has_method("replacement_choices"):
+		return false
+	var choices: Dictionary = p.replacement_choices(state, str(state.active_side))
+	for rec in choices.get("placed", []):
+		if str((rec as Dictionary).get("hex", "")) == hx:
+			return true
+	return false
+
+
 func _on_repl_unit_hex(hx: String) -> bool:
-	if not _repl_active() or state == null or _repl_mode == "place":
+	if not _repl_active() or state == null:
 		return false
 	var side := str(state.active_side)
 	var ids: Array = []
@@ -3480,11 +3611,14 @@ func _on_repl_unit_hex(hx: String) -> bool:
 
 
 func _on_repl_pick_hex(hx: String) -> bool:
-	if repl_window == null or not repl_window.visible or _repl_mode != "place":
+	if repl_window == null or not repl_window.visible:
 		return false
 	if not _repl_hexes.has(hx):
 		return false
-	_repl_place(hx)
+	# 刚落下的算子所在格优先响应“回栏”，避免把新算子又叠进同一格。
+	if _repl_has_placed_at(hx):
+		return false
+	_repl_place_selected(hx)
 	return true
 
 
@@ -8556,10 +8690,6 @@ func _refresh() -> void:
 		_reinf_hexes = []
 	for hx in _reinf_hexes:
 		board.highlights[hx] = Color(1.0, 0.82, 0.32, 0.26)
-	# 1.11 补充兵：抽死杯后落点由玩家点，合法格压一层冷色高亮。
-	if repl_window != null and repl_window.visible and _repl_mode == "place":
-		for hx in _repl_hexes:
-			board.highlights[hx] = Color(0.56, 0.80, 1.0, 0.28)
 	# 2.1d 滑翔机修正：散落格 + 六邻格描圈，点哪落哪。
 	var pend: Dictionary = state.airdrop_pending()
 	if not pend.is_empty():

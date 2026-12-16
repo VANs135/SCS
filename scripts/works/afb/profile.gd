@@ -317,6 +317,9 @@ func on_scenario_start(state) -> void:
 	_repl_fresh.clear()
 	_repl_saved.clear()
 	_repl_carry.clear()
+	_repl_drawn.clear()
+	_repl_drawn_rec.clear()
+	_repl_placed.clear()
 
 
 func on_turn_begin(state) -> void:
@@ -493,9 +496,10 @@ func on_phase_begin(state, side: String, phase_id: String) -> void:
 func reinforcement_hold_required(state, side: String) -> bool:
 	if state.phase_key() != "reinforcement":
 		return false
-	# 1.11：额度还在就先别让内核自动跳阶段；即使当前没有减损/死杯，也要让
-	# 玩家在左侧窗口按「结束增援」并确认未用点数留存。
+	# 1.11：额度还在、或死杯已经抽出来但尚未落格，都先别让内核自动跳阶段。
 	if replacement_left(state, side) > 0:
+		return true
+	if not _repl_drawn.get(side, []).is_empty():
 		return true
 	return int(state.air_split_max(side)) > 0
 
@@ -512,6 +516,9 @@ var _repl_left: Dictionary = {}    # side -> replacements still to place this tu
 var _repl_fresh: Dictionary = {}   # uid -> true for units just returned this turn
 var _repl_saved: Dictionary = {}   # side -> replacements carried into a later turn
 var _repl_carry: Dictionary = {}   # side -> part of this turn's quota that is carried
+var _repl_drawn: Dictionary = {}   # side -> uids drawn from the cup, not yet placed
+var _repl_drawn_rec: Dictionary = {}  # side -> {uid: dead-pile record}
+var _repl_placed: Dictionary = {}  # side -> {uid: {hex, control, rec}}
 var _repl_turn := -1
 
 
@@ -519,6 +526,9 @@ func _reset_replacements(state) -> void:
 	_repl_left.clear()
 	_repl_fresh.clear()
 	_repl_carry.clear()
+	_repl_drawn.clear()
+	_repl_drawn_rec.clear()
+	_repl_placed.clear()
 	_repl_turn = int(state.turn)
 
 
@@ -549,6 +559,13 @@ func replacement_choices(state, side: String) -> Dictionary:
 	for uid in _reduced_in_supply(state, side):
 		reduced.append({"id": uid, "name": state.unit_name(uid),
 			"hex": str(state.unit_state[uid].get("hex", ""))})
+	var drawn: Array = []
+	for uid in _repl_drawn.get(side, []):
+		drawn.append({"id": str(uid), "name": state.unit_name(str(uid))})
+	var placed: Array = []
+	for uid in _repl_placed.get(side, {}):
+		placed.append({"id": str(uid), "name": state.unit_name(str(uid)),
+			"hex": str(_repl_placed[side][uid].get("hex", ""))})
 	var carry := int(_repl_carry.get(side, 0)) if _repl_turn == int(state.turn) else 0
 	return {
 		"left": replacement_left(state, side),
@@ -556,12 +573,16 @@ func replacement_choices(state, side: String) -> Dictionary:
 		"dead": dead,
 		"reduced": reduced,
 		"hexes": replacement_hexes(state, side),
+		"drawn": drawn,
+		"placed": placed,
 	}
 
 
 ## True while the player still has a legal Replacement to place, so the shell
 ## knows to open the choice window instead of quietly skipping 1.11.
 func replacement_need_choice(state, side: String) -> bool:
+	if not _repl_drawn.get(side, []).is_empty():
+		return true
 	if replacement_left(state, side) <= 0:
 		return false
 	if not _dead_cup(state, side).is_empty():
@@ -602,6 +623,113 @@ func _add_replacement_hex(state, side: String, supply: Dictionary, hx: String,
 	if state.stack_count(hx, side) >= state._stack_limit_at(hx, side):
 		return
 	pool.append(hx)
+
+
+## 1.11 draws the needed number of units from the cup in one random batch, then
+## the player places them.  Drawing removes the units from the cup immediately:
+## the random result cannot be re-rolled by putting them back.
+func replacement_draw_all(state, side: String) -> Dictionary:
+	var left := replacement_left(state, side)
+	if left <= 0:
+		return {"ok": false, "reason": "本回合没有剩余的补充兵"}
+	var dead := _dead_cup(state, side)
+	if dead.is_empty():
+		return {"ok": false, "reason": "死杯里没有可返回的单位"}
+	var pool := replacement_hexes(state, side)
+	if pool.is_empty():
+		return {"ok": false, "reason": "1.11：没有可放置的合法格"}
+	var count := mini(left, dead.size())
+	var picked: Array = []
+	for i in range(count):
+		var idx: int = state.rng.randi_range(0, dead.size() - 1)
+		picked.append((dead[idx] as Dictionary).duplicate(true))
+		dead.remove_at(idx)
+	if not _repl_drawn.has(side):
+		_repl_drawn[side] = []
+	if not _repl_drawn_rec.has(side):
+		_repl_drawn_rec[side] = {}
+	var ids: Array = []
+	for rec in picked:
+		var uid := str((rec as Dictionary).get("id", ""))
+		if uid == "":
+			continue
+		# 抽出的算子离开死杯；没有落地前只存在于待放栏，不能再次抽到。
+		for i in range(state.eliminated.size() - 1, -1, -1):
+			if str((state.eliminated[i] as Dictionary).get("id", "")) == uid:
+				state.eliminated.remove_at(i)
+		_repl_drawn[side].append(uid)
+		_repl_drawn_rec[side][uid] = rec
+		ids.append(uid)
+	_repl_left[side] = left - int(ids.size())
+	state.log_event("补充兵：从死杯随机抽到 %d 枚，待放置（1.11）" % int(ids.size()))
+	return {"ok": true, "drawn": ids, "left": int(_repl_left.get(side, 0))}
+
+
+## Place one already-drawn unit.  Points were spent at draw time, so this does
+## not touch the allowance; the landing hex is re-validated against the current
+## board (stack room included).
+func replacement_place_drawn(state, side: String, uid: String, hx: String) -> Dictionary:
+	var list: Array = _repl_drawn.get(side, [])
+	var idx := list.find(uid)
+	if idx < 0:
+		return {"ok": false, "reason": "这枚算子不在待放置栏"}
+	if not replacement_hexes(state, side).has(hx):
+		return {"ok": false, "reason": "1.11：该格不在补给、在 EZOC 或没有友军可依托"}
+	var rec: Dictionary = (_repl_drawn_rec.get(side, {}) as Dictionary).get(uid, {})
+	var prior := str(state.control.get(hx, ""))
+	state._place_unit(uid, hx, false)
+	list.remove_at(idx)
+	(_repl_drawn_rec.get(side, {}) as Dictionary).erase(uid)
+	if not _repl_placed.has(side):
+		_repl_placed[side] = {}
+	_repl_placed[side][uid] = {"hex": hx, "control": prior, "rec": rec}
+	_repl_fresh[uid] = true
+	state.log_event("补充兵：%s 放到 %s（1.11）" % [state.unit_name(uid), hx])
+	state.invalidate_zoc()
+	return {"ok": true, "unit": uid, "hex": hx}
+
+
+## Before the phase ends, a just-placed unit can go back to the drawn tray and
+## be placed again.  It never goes back into the cup, so the random draw stands.
+func replacement_return_drawn(state, side: String, uid: String) -> Dictionary:
+	var info: Dictionary = (_repl_placed.get(side, {}) as Dictionary).get(uid, {})
+	if info.is_empty():
+		return {"ok": false, "reason": "这枚算子不是本回合刚放下的"}
+	var hx := str(info.get("hex", ""))
+	state.unit_state.erase(uid)
+	var rec: Dictionary = (info.get("rec", {}) as Dictionary).duplicate(true)
+	if rec.is_empty():
+		rec = {"id": uid, "side": side, "name": state.unit_name(uid)}
+	(_repl_placed.get(side, {}) as Dictionary).erase(uid)
+	if not _repl_drawn.has(side):
+		_repl_drawn[side] = []
+	if not _repl_drawn_rec.has(side):
+		_repl_drawn_rec[side] = {}
+	_repl_drawn[side].append(uid)
+	_repl_drawn_rec[side][uid] = rec
+	_repl_fresh.erase(uid)
+	var still_held := false
+	for other in state.unit_state:
+		if state.is_alive(str(other)) and str(state.unit_state[other].get("hex", "")) == hx:
+			still_held = true
+			break
+	if not still_held:
+		var prior := str(info.get("control", ""))
+		if prior == "":
+			state.control.erase(hx)
+		else:
+			state.control[hx] = prior
+	state.log_event("补充兵：%s 从 %s 回栏重放（1.11）" % [state.unit_name(uid), hx])
+	state.invalidate_zoc()
+	return {"ok": true, "unit": uid}
+
+
+func replacement_is_drawn(_state, side: String, uid: String) -> bool:
+	return (_repl_drawn.get(side, []) as Array).has(uid)
+
+
+func replacement_is_placed(_state, side: String, uid: String) -> bool:
+	return (_repl_placed.get(side, {}) as Dictionary).has(uid)
 
 
 ## Draw one unit from the Dead Pile at random and put it on the chosen hex.

@@ -1,7 +1,7 @@
 extends SceneTree
 
 ## FJ 2.5 飘散窗：无落点格时红字“无法降落，必须返航”；
-## 有落点格时每个候选格给“定位落点”，点击把视角对到该格中央。
+## 有落点格时只在“中止入场”左边留一个“定位落点”，视角对到候选区中央格。
 
 var fails := 0
 
@@ -15,13 +15,7 @@ func check(label: String, got, want) -> void:
 
 
 func _count_focus_buttons(app) -> int:
-	var n := 0
-	for child in app.air_list.get_children():
-		if child is GridContainer:
-			for b in child.get_children():
-				if b is Button and str(b.text) == "定位落点":
-					n += 1
-	return n
+	return 1 if app.air_plan_focus.visible else 0
 
 
 func _init() -> void:
@@ -57,9 +51,13 @@ func _run() -> void:
 	for nb in HexGrid.neighbors(center):
 		if s.hexes.has(nb):
 			options.append(nb)
-		if options.size() >= 5:
-			break
 	var l: Dictionary = mod._ledger()
+	var preview_uid := ""
+	for uid in mod.airdrop_roster():
+		if app._counter_texture(str(uid)) != null:
+			preview_uid = str(uid)
+			break
+	check("找到带贴图的德军算子", preview_uid != "", true)
 	# 走真实飘散入口：盘面高亮与“定位落点”只保留可降落格；无合法格时两者都为空。
 	mod._queue_scatter({"uid": "", "hex": center, "mode": "paradrop", "special": "",
 		"cost": 0, "capacityHex": ""}, "aa")
@@ -79,27 +77,21 @@ func _run() -> void:
 		var legal: Array = mod._scatter_legal_hexes(para_order, [water_hex, center])
 		check("伞降飘散过滤水面格", legal.has(water_hex), false)
 		check("伞降飘散保留陆格", legal.has(center), not mod._enemy_here(center))
-	l["pending"] = {"type": "scatter", "kind": "aa", "uid": "", "hex": center,
+	l["pending"] = {"type": "scatter", "kind": "aa", "uid": preview_uid, "hex": center,
 		"options": options, "landing_options": options, "index": 0, "title": "伞兵飘散：选择落点"}
 	app._air_sig = ""
 	app._refresh()
 	check("飘散窗打开", app.air_window.visible, true)
-	check("有落点时按候选格给定位按钮", _count_focus_buttons(app), options.size())
-	var first_btn: Button = null
-	for child in app.air_list.get_children():
-		if child is GridContainer:
-			for b in child.get_children():
-				if b is Button and str(b.text) == "定位落点":
-					first_btn = b
-					break
-		if first_btn != null:
-			break
-	check("找到第一个定位落点按钮", first_btn != null, true)
-	if first_btn != null:
-		first_btn.emit_signal("pressed")
-		await process_frame
-		var want := Vector2(float(s.hexes[options[0]]["cx"]), float(s.hexes[options[0]]["cy"]))
-		check("定位后视角到该格中央", app.board.view_center.is_equal_approx(want), true)
+	check("飘散窗显示当前单位贴图", app.air_scatter_preview_frame.visible, true)
+	check("贴图已载入", app.air_scatter_preview.texture != null, true)
+	check("飘散窗隐藏计划页签", app.air_tabs.visible, false)
+	check("有落点时只给一个定位按钮", _count_focus_buttons(app), 1)
+	check("定位按钮在中止入场左侧", app.air_plan_focus.get_index() < app.air_plan_pass.get_index(), true)
+	var want := Vector2(float(s.hexes[center]["cx"]), float(s.hexes[center]["cy"]))
+	check("定位目标是候选区中央格", app._air_scatter_focus, center)
+	app.air_plan_focus.emit_signal("pressed")
+	await process_frame
+	check("定位后视角到中央格", app.board.view_center.is_equal_approx(want), true)
 
 	# 图外/无合法格：红字 + 返航。
 	l["pending"] = {"type": "scatter", "kind": "aa", "uid": "", "hex": "OFFMAP",
@@ -111,6 +103,7 @@ func _run() -> void:
 		Color(0.98, 0.34, 0.30))
 	check("无落点时中止键改为返航", app.air_plan_pass.text, "返航")
 	check("无落点时不生成定位按钮", _count_focus_buttons(app), 0)
+	check("无落点时不显示单位贴图", app.air_scatter_preview_frame.visible, false)
 
 	print("FJ scatter window FAILS=", fails)
 	quit(1 if fails > 0 else 0)
