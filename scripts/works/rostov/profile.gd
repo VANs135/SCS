@@ -198,6 +198,10 @@ func rolls_weather() -> bool:
 	return true
 
 
+func has_weather() -> bool:
+	return true
+
+
 func weather_roll_for(turn: int) -> Dictionary:
 	match turn:
 		4:

@@ -66,6 +66,24 @@ func default_weather() -> String:
 	return "clear"
 
 
+## AFB 1.0：每回合 6 天，规则书没有天气系统。顶栏不冒充“晴”，
+## 改成回合时间尺度，点开说明本作不掷天气骰。
+func time_label(_state) -> String:
+	return "6日"
+
+
+func time_tooltip(_state) -> String:
+	return "每回合 6 天 · 本作无天气规则 · 点击查看"
+
+
+func time_lines(_state) -> Array:
+	return [
+		"每回合 6 天 · 每格约 7 英里",
+		"本作无天气规则，不掷天气骰",
+		"地形按 TEC · 战斗按 CRT 结算",
+	]
+
+
 func setup_side_order() -> Array:
 	# The German flexible `w/i` groups are the first thing the setup tool shows;
 	# Soviet fixed counters are already placed from scenario.units.

@@ -4482,23 +4482,48 @@ func _fill_weather() -> void:
 		c.queue_free()
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 8)
-	var icon := TextureRect.new()
-	icon.texture = weather_textures.get(_weather_texture_key(), null)
-	icon.custom_minimum_size = Vector2(56, 56)
-	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	icon.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	head.add_child(icon)
-	var title := _label("%s · 第 %d 回合" % [state.weather_name(), state.turn], 9,
+	if _is_weather_work():
+		var icon := TextureRect.new()
+		icon.texture = weather_textures.get(_weather_texture_key(), null)
+		icon.custom_minimum_size = Vector2(56, 56)
+		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		icon.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+		head.add_child(icon)
+	var title := _label("第 %d 回合 · %s" % [state.turn, _time_label()], 9,
 		Color(0.85, 0.64, 0.29))
 	title.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	head.add_child(title)
 	weather_body.add_child(head)
-	for line in _weather_lines():
+	for line in _time_lines():
 		var l := _label(line, 8, Color(0.73, 0.68, 0.60))
 		l.autowrap_mode = TextServer.AUTOWRAP_OFF
 		l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		weather_body.add_child(l)
+
+
+## 只有罗斯托夫 41 有会变的天气；其余三作天气恒为 Clear，顶栏改为作品时钟
+## （AFB 6 日/回合、FJ 昼间/夜间、INS 上午/下午），不把“晴”当成有效信息。
+func _is_weather_work() -> bool:
+	return state != null and state.profile != null and state.profile.has_weather()
+
+
+func _time_label() -> String:
+	if state == null:
+		return ""
+	if _is_weather_work():
+		return state.weather_name()
+	if state.profile == null:
+		return ""
+	return str(state.profile.time_label(state))
+
+
+func _time_lines() -> Array:
+	if state == null or state.profile == null:
+		return []
+	if _is_weather_work():
+		return _weather_lines()
+	return state.profile.time_lines(state)
 
 
 ## What the current weather switches on in this work. Kept in one place so the
@@ -5558,6 +5583,21 @@ func _refresh_ammo_chip() -> void:
 
 
 func _refresh_weather_icon() -> void:
+	if state == null:
+		if weather_icon != null:
+			weather_icon.visible = false
+		if weather_label != null:
+			weather_label.visible = false
+		return
+	if not _is_weather_work():
+		if weather_icon != null:
+			weather_icon.visible = false
+		if weather_label != null:
+			weather_label.visible = true
+			weather_label.text = _time_label()
+		if weather_chip != null and state.profile != null:
+			weather_chip.tooltip_text = str(state.profile.time_tooltip(state))
+		return
 	var key := _weather_texture_key()
 	var tex: Texture2D = weather_textures.get(key, null)
 	if weather_icon != null:
@@ -5566,6 +5606,8 @@ func _refresh_weather_icon() -> void:
 	if weather_label != null:
 		weather_label.visible = tex == null
 		weather_label.text = _weather_icon()
+	if weather_chip != null:
+		weather_chip.tooltip_text = "天气：晴 / 泥泞 / 封冻；点击查看影响"
 
 
 func _load_counters() -> Dictionary:

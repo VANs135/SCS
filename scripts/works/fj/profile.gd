@@ -106,6 +106,25 @@ func default_weather() -> String:
 	return "clear"
 
 
+## FJ 没有天气，但有昼夜回合（5/8/11/14 夜间停飞）。顶栏显示昼夜而不是“晴”。
+func time_label(state) -> String:
+	if state != null and state.airdrop_mod != null and state.airdrop_mod.is_night(state.turn):
+		return "夜间"
+	return "昼间"
+
+
+func time_tooltip(_state) -> String:
+	return "昼夜：昼间 / 夜间 · 夜间停飞 · 点击查看"
+
+
+func time_lines(_state) -> Array:
+	return [
+		"夜间回合：第 5、8、11、14 回合",
+		"夜间停飞：空投、空运、空袭不可用",
+		"地面移动、战斗、炮击照常",
+	]
+
+
 func setup_side_order() -> Array:
 	return ["allied", "axis"]
 

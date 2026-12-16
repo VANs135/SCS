@@ -253,6 +253,28 @@ func default_weather() -> String:
 	return "clear"
 
 
+## INS 1.2：一回合半天。5.3/5.4/5.8 的日期反推把偶数回合定为上午，
+## 奇数回合为下午；第 1 回合是首轮空降回合，单独标“首日”，不混进上午/下午。
+func time_label(state) -> String:
+	if state == null:
+		return ""
+	if state.turn == 1:
+		return "首日"
+	return "上午" if rules.is_am_turn(state.turn) else "下午"
+
+
+func time_tooltip(_state) -> String:
+	return "每回合半天 · 空投只在第 1 回合和上午回合 · 点击查看"
+
+
+func time_lines(_state) -> Array:
+	return [
+		"每回合半天：偶数回合上午 · 奇数回合下午",
+		"第 1 回合为首轮空降，单独标“首日”",
+		"空投只在第 1 回合和上午回合进行",
+	]
+
+
 func phase_label(id: String) -> String:
 	match id:
 		"airDrop": return "空降"

@@ -94,6 +94,30 @@ func default_weather() -> String:
 	return ""
 
 
+## Does this work actually have turning weather? Only Rostov 41 does; the other
+## three keep a constant Clear, so the top chip must not pretend to show weather
+## there. The chip falls back to the work's own clock label instead.
+func has_weather() -> bool:
+	return false
+
+
+## Top-bar clock label for works without weather. Works with weather use the
+## weather icon/name path and never call this.
+func time_label(_state) -> String:
+	return ""
+
+
+## Hover text for the clock chip. Keep it one short line: the chip is a status
+## light, not a rules paragraph.
+func time_tooltip(_state) -> String:
+	return ""
+
+
+## Lines shown when the clock chip is opened. No buttons, no rules query entry.
+func time_lines(_state) -> Array:
+	return []
+
+
 # ---------------------------------------------------------------- phase flow
 ## Set Up Notes order. The base uses the work's side order; a work whose printed
 ## setup says one side sets up first (INS: Germans, then Allies) overrides it.
