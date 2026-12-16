@@ -140,6 +140,7 @@ var _aa_sel_hex := ""
 ## 防空 pending 期间，进攻方的撤回与结束阶段按钮先挂起，不把进攻方操作交给防守方。
 var _air_aa_hold := false
 var _air_aa_hold_side := ""
+var _aa_sig := ""
 ## PVE：防空属于 AI 时，由它自己决定，不把防守方的窗口交给玩家。
 var _ai_aa_queued := false
 var air_plan_mode: OptionButton
@@ -1367,7 +1368,7 @@ func _build_air_aa_window() -> void:
 	air_aa_guns.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	air_aa_scroll = ScrollContainer.new()
 	air_aa_scroll.mouse_filter = Control.MOUSE_FILTER_PASS
-	air_aa_scroll.custom_minimum_size = Vector2(0, 140)
+	air_aa_scroll.custom_minimum_size = Vector2(0, 110)
 	air_aa_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	air_aa_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
 	air_aa_scroll.add_child(air_aa_guns)
@@ -1980,7 +1981,6 @@ func _air_counter(uid: String, selected: bool, px := 46) -> Control:
 
 
 func _refresh_air_window() -> void:
-	air_aa_window.visible = false
 	_air_aa_hold = false
 	_air_aa_hold_side = ""
 	if end_button != null:
@@ -1990,15 +1990,22 @@ func _refresh_air_window() -> void:
 	if _lift_chip != null:
 		_lift_chip.visible = true
 	if state == null:
+		air_aa_window.visible = false
 		air_window.visible = false
 		return
 	evacuate_button.visible = state != null and state.profile != null \
 		and state.profile.has_method("can_evacuate") and state.profile.can_evacuate(state, selected_unit)
 	var planner = _planned_air_controller()
 	var pending: Dictionary = planner.controls().get("pending", {}) if planner != null else {}
+	# 防空作答期间窗口不能被每帧刷新先藏再显：按钮的按下状态会丢，
+	# 表现就是“窗口在、炮卡也在，但怎么点都没反应”。
+	var aa_now := str(pending.get("type", "")) in ["aa", "aaGuns"] \
+		and (state.phase == GameState.Phase.PRE_BARRAGE or state.phase == GameState.Phase.AIR_DROP)
+	if not aa_now:
+		air_aa_window.visible = false
+		_aa_sig = ""
 	# 防空由防守方操作：只开防空窗口，进攻方的空袭窗口整张收起。
-	if str(pending.get("type", "")) in ["aa", "aaGuns"] \
-			and (state.phase == GameState.Phase.PRE_BARRAGE or state.phase == GameState.Phase.AIR_DROP):
+	if aa_now:
 		air_window.visible = false
 		air_open_button.visible = false
 		air_close_button.visible = false
@@ -2388,6 +2395,14 @@ func _aa_points_line(pending: Dictionary) -> String:
 ## 防守方的独立窗口：先高亮可被防空的格，点格后再列出能打到该格的防空炮。
 ## 选炮用算子图面，选中一门就在盘面给该炮描圈；4 点以上只浪费点数，不禁止选。
 func _refresh_air_aa_window(pending: Dictionary) -> void:
+	# PVE 的 AI 等待循环会周期性刷新；同一份待选不能每帧重建炮卡，
+	# 否则按下与抬起之间控件被换掉，玩家怎么点都不会触发 pressed。
+	var sig := JSON.stringify(pending)
+	if sig == _aa_sig and air_aa_window.visible:
+		_aa_update_fire(pending)
+		_sync_aa_highlight()
+		return
+	_aa_sig = sig
 	if air_aa_window.visible:
 		air_aa_window.move_to_front()
 	var side := str(pending.get("side", ""))
@@ -2403,18 +2418,14 @@ func _refresh_air_aa_window(pending: Dictionary) -> void:
 	var net := _net_fj()
 	air_aa_fire.visible = kind == "aaGuns" and not net
 	air_aa_pass.text = "放弃本格" if kind == "aaGuns" else "放弃防空"
-	air_aa_scroll.visible = true
+	air_aa_scroll.visible = kind == "aaGuns"
 	var lines: Array = []
 	if kind == "aa":
-		lines.append("点盘面红色高亮格，或点下面的格号；点中后在这一格选择防空炮。")
+		lines.append("点盘面红色高亮格；点中后在这一格选择防空炮。")
 		var aa_line := _aa_points_line(pending)
 		if aa_line != "":
 			lines.append(aa_line)
-		air_aa_window.size = Vector2(360, 260)
-		# 防空窗会盖住左侧地图。候选格如果正好躲在窗下，玩家点盘面永远点不到；
-		# 所以把候选格也做成窗口按钮，并让窗口自动躲开候选格。
-		for hx in pending.get("options", []):
-			air_aa_guns.add_child(_aa_hex_tile(str(hx)))
+		air_aa_window.size = Vector2(320, 190)
 	else:
 		var hx := str(pending.get("hex", ""))
 		var mandatory := int(pending.get("mandatory", 0))
@@ -2429,53 +2440,19 @@ func _refresh_air_aa_window(pending: Dictionary) -> void:
 			var tile := _aa_gun_tile(str(uid), rating, _aa_sel.has(str(uid)))
 			air_aa_guns.add_child(tile)
 			_aa_buttons[str(uid)] = tile
-		air_aa_window.size = Vector2(360, 320)
+		air_aa_window.size = Vector2(320, 286)
 	_aa_place_window(pending, kind)
 	air_aa_text.text = "\n".join(lines)
 	_aa_update_fire(pending)
 	_sync_aa_highlight()
 
 
-## 防空窗会盖住地图，候选格必须也能从窗口点；按钮就是格号，点一下等同点盘面高亮格。
-func _aa_hex_tile(hx: String) -> Button:
-	var b := Button.new()
-	b.text = hx
-	b.custom_minimum_size = Vector2(64, 28)
-	b.tooltip_text = "防空待选格 %s" % hx
-	b.mouse_filter = Control.MOUSE_FILTER_STOP
-	b.focus_mode = Control.FOCUS_NONE
-	b.add_theme_font_size_override("font_size", 9)
-	b.add_theme_color_override("font_color", Color(1.0, 0.78, 0.66))
-	b.add_theme_stylebox_override("normal", _style(
-		Color(0.12, 0.08, 0.07, 0.98), Color(0.56, 0.26, 0.20, 1.0), 5))
-	b.add_theme_stylebox_override("hover", _style(
-		Color(0.24, 0.12, 0.09, 1.0), Color(1.0, 0.66, 0.40, 1.0), 5))
-	b.add_theme_stylebox_override("pressed", _style(
-		Color(0.24, 0.12, 0.09, 1.0), Color(1.0, 0.66, 0.40, 1.0), 5))
-	b.pressed.connect(func(): _aa_choose_hex(hx))
-	return b
-
-
-func _aa_choose_hex(hx: String) -> void:
-	if _net_fj():
-		_net_submit("air_choice", {"choice": hx})
-		return
-	var ctl = _planned_air_controller()
-	if ctl == null:
-		return
-	var res: Dictionary = ctl.choose_aa_hex(hx) if ctl.has_method("choose_aa_hex") \
-		else ctl.confirm_choice(hx)
-	if not bool(res.get("ok", false)):
-		_toast(str(res.get("reason", "不能选这一格")))
-	_refresh()
-
-
 ## 窗口默认贴左，但防空待选格常在左侧；在顶部左右两角里选遮挡最少的一角。
 func _aa_place_window(pending: Dictionary, kind: String) -> void:
 	if board == null:
 		return
-	var win_w := 360.0
-	var win_h := 260.0 if kind == "aa" else 320.0
+	var win_w := 320.0
+	var win_h := 190.0 if kind == "aa" else 286.0
 	var top := 52.0
 	var view: Vector2 = board.size
 	var bottom := maxf(top, view.y - win_h - 10.0)
@@ -6353,6 +6330,8 @@ func _ai_turn() -> void:
 	_select_hex("", false)
 	_refresh()
 	var guard := 0
+	var wait_key := ""
+	var wait_refreshed := false
 	while not state.game_over and state.active_side == ai_side and guard < 600:
 		if not state.bridge_pending().is_empty():
 			await get_tree().process_frame
@@ -6360,10 +6339,19 @@ func _ai_turn() -> void:
 		_ai_clear_overstack()
 		var r: Dictionary = ai.step()
 		# 防空待玩家作答时 AI 停在这一步等，不结束阶段也不重复结算。
+		# 这里不能每帧 _refresh：防空窗会被反复重建，玩家按下的炮卡在抬起前
+		# 就被换掉，PVE 防守方看起来就是“窗口在、但怎么点都没反应”。
 		if bool(r.get("waiting", false)):
-			_refresh()
+			var wp = _planned_air_controller()
+			var wk := JSON.stringify(wp.controls().get("pending", {})) if wp != null else ""
+			if not wait_refreshed or wk != wait_key:
+				wait_key = wk
+				wait_refreshed = true
+				_refresh()
 			await get_tree().process_frame
 			continue
+		wait_key = ""
+		wait_refreshed = false
 		guard += 1
 		if not ai.pending_combat.is_empty():
 			var combat: Dictionary = ai.pending_combat

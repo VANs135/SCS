@@ -1,6 +1,6 @@
 extends SceneTree
 
-## FJ 防空窗自动避让与候选格按钮：防空窗盖住地图时，格号按钮仍能把玩家送进选炮。
+## FJ 防空窗：小窗、无格号列表；PVE 的 AI 等待刷新不能把炮卡重建掉。
 
 var fails := 0
 
@@ -47,11 +47,41 @@ func _push_click(app, pos: Vector2) -> void:
 	await process_frame
 
 
+func _press_card(app, card: Button) -> void:
+	var screen: Vector2 = app.get_viewport().get_final_transform() * card.get_global_rect().get_center()
+	var motion := InputEventMouseMotion.new()
+	motion.position = screen
+	motion.global_position = screen
+	root.push_input(motion, false)
+	await process_frame
+	var press := InputEventMouseButton.new()
+	press.button_index = MOUSE_BUTTON_LEFT
+	press.button_mask = MOUSE_BUTTON_MASK_LEFT
+	press.pressed = true
+	press.position = screen
+	press.global_position = screen
+	root.push_input(press, false)
+	await process_frame
+
+
+func _release_card(app, card: Button) -> void:
+	var screen: Vector2 = app.get_viewport().get_final_transform() * card.get_global_rect().get_center()
+	var rel := InputEventMouseButton.new()
+	rel.button_index = MOUSE_BUTTON_LEFT
+	rel.pressed = false
+	rel.position = screen
+	rel.global_position = screen
+	root.push_input(rel, false)
+	await process_frame
+
+
 func _run() -> void:
 	var app = load("res://main.tscn").instantiate()
 	app.work_id = "fallschirmjaeger"
 	app.scenario_id = "5.1"
-	app.game_mode = "SOLO"
+	app.game_mode = "PVE"
+	app.player_side = "allied"
+	app.ai_side = "axis"
 	root.add_child(app)
 	await process_frame
 	await process_frame
@@ -68,39 +98,30 @@ func _run() -> void:
 	await process_frame
 	var pending: Dictionary = air.controls()["pending"]
 	check("防空先给可打格", str(pending.get("type", "")), "aa")
-	var options: Array = pending.get("options", [])
+	check("防空窗宽不超过 320", app.air_aa_window.size.x <= 320.0, true)
+	check("待选阶段没有格号按钮", app.air_aa_guns.get_child_count(), 0)
 	var covered := 0
-	for hx in options:
+	for hx in pending.get("options", []):
 		if app.air_aa_window.get_global_rect().has_point(_screen_point(app, str(hx))):
 			covered += 1
-	check("防空窗不盖任何待选格", covered, 0)
-	check("窗口内有全部格号按钮", app.air_aa_guns.get_child_count(), options.size())
-	var first_hex := str(options[0])
-	var first_btn: Button = app.air_aa_guns.get_child(0)
-	check("格号按钮文案是格号", first_btn.text, first_hex)
-	# 从窗口格号按钮选格。
-	first_btn.pressed.emit()
-	await process_frame
+	check("防空窗不盖待选格", covered, 0)
+	# 走盘面点击进选炮，而不是窗口里的格号（格号已移除）。
+	var hidden_hex := "10.22"
+	await _push_click(app, _screen_point(app, hidden_hex))
 	var guns_pending: Dictionary = air.controls()["pending"]
-	check("格号按钮能进入选炮", str(guns_pending.get("type", "")), "aaGuns")
-	check("选中格正确", str(guns_pending.get("hex", "")), first_hex)
+	check("盘面点 10.22 进入选炮", str(guns_pending.get("type", "")), "aaGuns")
+	check("选中格正确", str(guns_pending.get("hex", "")), hidden_hex)
 	check("选炮窗有炮卡", app.air_aa_guns.get_child_count() > 0, true)
-	# 放弃本格回到待选格，再验证盘面点击（用被窗口挡住过的 8.23）。
-	app.air_aa_pass.pressed.emit()
-	await process_frame
-	var back: Dictionary = air.controls()["pending"]
-	check("放弃本格回到待选格", str(back.get("type", "")), "aa")
-	var hidden_hex := ""
-	for hx in back.get("options", []):
-		if str(hx) == "8.23":
-			hidden_hex = "8.23"
-	if hidden_hex != "":
-		var p := _screen_point(app, hidden_hex)
-		check("8.23 在窗口外", app.air_aa_window.get_global_rect().has_point(p), false)
-		await _push_click(app, p)
-		var after: Dictionary = air.controls()["pending"]
-		check("盘面点 8.23 进入选炮", str(after.get("type", "")), "aaGuns")
-		check("盘面选中的是 8.23", str(after.get("hex", "")), "8.23")
+	var card: Button = app.air_aa_guns.get_child(0)
+	# 模拟 PVE 的 AI 等待：按下后连续刷新，再抬起；炮卡不能被重建掉。
+	await _press_card(app, card)
+	for i in 3:
+		app._refresh()
+		await process_frame
+	check("刷新后炮卡仍在原位", app.air_aa_guns.get_child(0) == card, true)
+	await _release_card(app, card)
+	check("刷新期间点击仍能选中炮", app._aa_sel_uid != "", true)
+	check("开火键显示已选点数", app.air_aa_fire.text.contains("/4"), true)
 	app.queue_free()
 	await process_frame
 	await process_frame
