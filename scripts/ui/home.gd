@@ -16,6 +16,7 @@ const NetCaps = preload("res://scripts/net/net_caps.gd")
 ## 菜单图标：字体缺字形会落到 emoji 字体、位置不可控，统一改成矢量画。
 const MenuIconScript = preload("res://scripts/ui/menu_icon.gd")
 const AiDifficultyScript = preload("res://scripts/ai/ai_difficulty.gd")
+const GuideWindowScript = preload("res://scripts/ui/guide_window.gd")
 
 const C_BG := Color(0.043, 0.035, 0.027)
 const C_CARD := Color(0.098, 0.082, 0.063, 0.98)
@@ -116,6 +117,7 @@ var _selected_map: Texture2D
 var _bg: TextureRect
 var _dim: ColorRect
 var page_root: Control
+var guide_window
 
 
 func _ready() -> void:
@@ -425,18 +427,20 @@ func _render_main() -> void:
 
 	_menu_card(Vector2(556, 118), Vector2(318, 58), "单人游戏", "作品 → 剧本 → 阵营", "play",
 		func(): _enter_solo())
-	_menu_card(Vector2(556, 186), Vector2(318, 58), "多人游戏",
+	_menu_card(Vector2(556, 180), Vector2(318, 58), "多人游戏",
 		"单人 PVE / PVP / 多 PVE / 组队 PVP", "swords",
 		func(): _goto("multi"), C_CARD2)
-	_menu_card(Vector2(556, 254), Vector2(318, 44), "设置", "", "gear",
+	_menu_card(Vector2(556, 242), Vector2(318, 44), "设置", "", "gear",
 		func(): _goto("settings"), C_CARD2)
+	_menu_card(Vector2(556, 284), Vector2(318, 44), "操作说明", "", "book",
+		func(): _open_general_manual(), C_CARD2)
 
 	var names: Array = []
 	for w in _works:
 		names.append(str(w.get("nameZh", w.get("name", ""))))
 	var installed := _label("已装作品：" + " · ".join(names), 8, C_DIM)
-	installed.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_add(page_root, installed, Vector2(556, 318), Vector2(318, 16))
+	installed.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_add(page_root, installed, Vector2(556, 344), Vector2(318, 16))
 	_add(page_root, _label("v0.2 · Godot 4.7 · 896×414", 8, C_DIM),
 		Vector2(10, 392), Vector2(400, 14))
 
@@ -1059,6 +1063,13 @@ func _bands_text(s: Dictionary) -> String:
 
 
 # ------------------------------------------------------------------ settings
+func _open_general_manual() -> void:
+	if guide_window == null or not is_instance_valid(guide_window):
+		guide_window = GuideWindowScript.new()
+		add_child(guide_window)
+	guide_window.open_general()
+
+
 func _render_settings() -> void:
 	_header("设置", "main")
 	_hint("本地设置 · 保存到 user://settings.cfg", Vector2(10, 46), 500.0)

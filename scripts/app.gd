@@ -25,6 +25,8 @@ const AiCommanderScript = preload("res://scripts/ai/ai_commander.gd")
 const AiDifficultyScript = preload("res://scripts/ai/ai_difficulty.gd")
 const ViewMirror = preload("res://scripts/net/view_mirror.gd")
 const NetCaps = preload("res://scripts/net/net_caps.gd")
+const GuideWindowScript = preload("res://scripts/ui/guide_window.gd")
+const VictoryDetailsScript = preload("res://scripts/core/victory_details.gd")
 ## 炮击窗里的空军按“一枚空袭标记一项”列出来，和炮兵一起多选：
 ## 正牌 `air_strike#r1`、`air_strike#r2`…，拆分子 `air_strike#b1`…（1.9b 只出现在
 ## 有拆分机制的作品；INS 的 1.11 没有拆分子）。旧值 `air_strike` 仍算正牌第 1 枚。
@@ -84,6 +86,7 @@ signal exit_to_menu
 var top_bar: PanelContainer
 var menu_chip: PanelContainer
 var menu_popup: PopupMenu
+var guide_window
 var log_dialog: FileDialog
 var tool_bar: PanelContainer
 var weather_chip: PanelContainer
@@ -726,6 +729,11 @@ func _hex_point(hx: String) -> Vector2:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if guide_window != null and is_instance_valid(guide_window) and guide_window.visible:
+		if event.is_action_pressed("ui_cancel"):
+			guide_window.close()
+		get_viewport().set_input_as_handled()
+		return
 	if event is InputEventKey:
 		var key := event as InputEventKey
 		if key.pressed and not key.echo and key.ctrl_pressed and key.keycode == KEY_Z:
@@ -947,6 +955,10 @@ func _build_track_links() -> void:
 
 func _track_input(event: InputEvent, group: String, chip: Control) -> void:
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
+		if group == "score":
+			_open_victory_detail()
+			chip.accept_event()
+			return
 		var rect := chip.get_global_rect()
 		var anchor := Vector2(rect.get_center().x, rect.end.y)
 		_show_track_info(group, get_global_transform().affine_inverse() * anchor)
@@ -1032,15 +1044,18 @@ func _build_menu_chip() -> void:
 	b.flat = true
 	b.add_theme_font_size_override("font_size", 15)
 	b.add_theme_color_override("font_color", Color(0.93, 0.89, 0.82))
-	b.tooltip_text = "设置：下载记录 / 回主菜单"
+	b.tooltip_text = "设置：操作说明 / 下载记录 / 回主菜单"
 	b.pressed.connect(_open_menu)
 	menu_chip.add_child(b)
 
-	# 右上角设置菜单：不再点一下就直接退出，先给玩家“下载记录 / 回主菜单”两个选择。
+	# 右上角设置菜单：先给玩家“操作说明 / 下载记录 / 回主菜单”，
+	# 操作说明是独立覆盖层，不常驻挤压盘面。
 	menu_popup = PopupMenu.new()
 	menu_popup.name = "设置菜单"
-	menu_popup.add_item("下载记录", 0)
-	menu_popup.add_item("回主菜单", 1)
+	menu_popup.add_item("操作说明", 0)
+	menu_popup.add_item("下载记录", 1)
+	menu_popup.add_separator()
+	menu_popup.add_item("回主菜单", 2)
 	menu_popup.add_theme_font_size_override("font_size", 10)
 	menu_popup.add_theme_color_override("font_color", Color(0.93, 0.89, 0.82))
 	menu_popup.add_theme_color_override("font_hover_color", Color(1.0, 0.96, 0.88))
@@ -1062,9 +1077,43 @@ func _open_menu() -> void:
 
 func _on_menu_id(id: int) -> void:
 	if id == 0:
-		_open_log_download()
+		_open_operation_guide()
 	elif id == 1:
+		_open_log_download()
+	elif id == 2:
 		exit_to_menu.emit()
+
+
+func _ensure_guide_window():
+	if guide_window == null or not is_instance_valid(guide_window):
+		guide_window = GuideWindowScript.new()
+		add_child(guide_window)
+	return guide_window
+
+
+func _open_operation_guide() -> void:
+	var w = _ensure_guide_window()
+	var current := work_id
+	if current == "" and state != null and state.profile != null:
+		current = state.profile.work_id
+	var fallback := ""
+	if state != null and state.profile != null:
+		fallback = state.profile.work_data.get("titleZh", state.profile.work_data.get("title", ""))
+	w.open_work(current, true, fallback)
+
+
+func _open_victory_detail() -> void:
+	if state == null:
+		return
+	var w = _ensure_guide_window()
+	var sid := scenario_id
+	if sid == "":
+		sid = str(state.scenario.get("id", ""))
+	var last_turn := int(state.scenario.get("lastTurn", state.turn))
+	var subtitle := "第 %d / %d 回合 · %s" % [int(state.turn), last_turn, state.side_name(state.active_side)]
+	if sid != "":
+		subtitle = "剧本 " + sid + " · " + subtitle
+	w.open_sections("胜利条件", subtitle, VictoryDetailsScript.sections(state))
 
 
 func _open_log_download() -> void:
@@ -8785,12 +8834,15 @@ func _refresh() -> void:
 	turn_label.text = "第 %d / %d 回合" % [state.turn, int(state.scenario.get("lastTurn", 14))]
 	var vp_result: Dictionary = state.compute_vp()
 	var vp_max := int(vp_result.get("max", 0))
-	vp_label.get_parent().tooltip_text = str(vp_result.get("hint", ""))
+	var vp_hint := str(vp_result.get("hint", "")).strip_edges()
+	vp_label.get_parent().tooltip_text = "胜利条件：点击查看详细条件" \
+		+ ("\n" + vp_hint if vp_hint != "" else "")
 	if board.printed_tracks != null:
 		var tracks = board.printed_tracks
 		tracks.sync(state.profile.printed_track_values(state, vp_result))
 		_lift_label.text = "%s %d" % [tracks.air_title, tracks.values["remaining"]]
-		vp_label.get_parent().tooltip_text = ""
+		vp_label.get_parent().tooltip_text = "胜利条件：点击查看详细条件" \
+			+ ("\n" + vp_hint if vp_hint != "" else "")
 	if board.ammo_track_view != null:
 		board.ammo_track_view.sync(state.profile.ammo_track_values(state))
 	toggle_vp.text = "目标" if vp_result.has("objective") or vp_result.has("bridgeGoal") else "VP"

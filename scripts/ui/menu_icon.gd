@@ -43,6 +43,13 @@ func _draw() -> void:
 		"flag":
 			_line(Vector2(4.6, 2.6), Vector2(4.6, 13.6), o, u, 1.8)
 			_poly([Vector2(4.6, 2.8), Vector2(12.8, 5.0), Vector2(4.6, 8.6)], o, u)
+		"book":
+			# 摊开的说明册：左右两页 + 中缝，小尺寸下比一个“?”更稳定。
+			_poly([Vector2(2.6, 4.2), Vector2(7.7, 5.2), Vector2(7.7, 12.8),
+				Vector2(2.6, 11.8)], o, u)
+			_poly([Vector2(8.3, 5.2), Vector2(13.4, 4.2), Vector2(13.4, 11.8),
+				Vector2(8.3, 12.8)], o, u)
+			_line(Vector2(8.0, 5.0), Vector2(8.0, 13.1), o, u, 1.2)
 		"home":
 			# 联机大厅 = 一间房：屋顶 + 墙体，小尺寸下比连线图更不容易糊成一团。
 			_line(Vector2(2.4, 8.4), Vector2(8.0, 3.0), o, u, 1.9)

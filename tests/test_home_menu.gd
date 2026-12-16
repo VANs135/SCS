@@ -52,7 +52,7 @@ func _run() -> void:
 	# 方框不越出卡片（旧版「设置」卡固定 12,12 会把 34px 方框顶出 44px 卡片下沿）。
 	var icons: Array = []
 	_collect_icons(home.page_root, icons)
-	check("main menu draws three card icons", icons.size(), 3)
+	check("main menu draws four card icons", icons.size(), 4)
 	var placed := true
 	for ic in icons:
 		var box: Control = ic.get_parent()
@@ -62,6 +62,20 @@ func _run() -> void:
 		if not card.get_global_rect().encloses(box.get_global_rect()):
 			placed = false
 	check("card icons stay inside their box and the card", placed, true)
+
+	# 主菜单说明按钮：打开通用操作说明覆盖层，关闭后仍回主菜单。
+	home._open_general_manual()
+	await process_frame
+	check("main menu opens the operations guide", home.guide_window.visible, true)
+	var guide_text := ""
+	for l in home.guide_window.find_children("*", "Label", true, false):
+		guide_text += l.text + "\n"
+	check("general guide carries the board basics", guide_text.contains("看盘面"), true)
+	check("general guide does not point at a work section", guide_text.contains("本作操作"), false)
+	home.guide_window.close()
+	await process_frame
+	check("guide closes without leaving the menu", home.page, "main")
+	check("guide overlay is hidden after close", home.guide_window.visible, false)
 
 	var rostov: Dictionary = home._work_by_id("rostov-41")
 	check("rostov is playable", rostov.get("playable"), true)
