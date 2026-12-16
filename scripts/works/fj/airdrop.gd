@@ -678,6 +678,30 @@ func field_controlled(hx: String) -> bool:
 	return true
 
 
+func _scatter_legal_hexes(order: Dictionary, options: Array) -> Array:
+	var out: Array = []
+	var mode := str(order.get("mode", ""))
+	var special := str(order.get("special", ""))
+	var l := _ledger()
+	var field_load: Dictionary = l.get("fieldLoad", {})
+	for hx in options:
+		if not _on_map(hx) or _enemy_here(hx):
+			continue
+		if mode == PARA and special == "":
+			var rec: Dictionary = g.hexes.get(hx, {})
+			if bool(rec.get("water", false)) or bool(rec.get("full_hex_bridge", false)):
+				continue
+		elif mode == LAND:
+			if air_landing_modifier(hx) == -99:
+				continue
+			if fields.has(hx) and str(order.get("capacityHex", "")) != str(hx):
+				var load := int(field_load.get(hx, 0)) + int(order.get("cost", 0))
+				if load > int(fields[hx]["max"]):
+					continue
+		out.append(hx)
+	return out
+
+
 func _queue_scatter(order: Dictionary, kind: String) -> void:
 	var center: String = order["hex"]
 	var dir: String = HexGrid.DIRECTIONS[g.roll_d6() - 1]
@@ -688,9 +712,15 @@ func _queue_scatter(order: Dictionary, kind: String) -> void:
 	for hx in g.hexes:
 		if _on_map(hx) and HexGrid.distance(center, hx) <= 3:
 			options.append(hx)
-	_ledger()["pending"] = {"type": "scatter", "kind": kind, "uid": order["uid"],
-		"hex": center, "options": options, "index": int(_ledger()["index"]) - 1,
-		"title": "%s 飘散：点 3 格内高亮格，或中止" % _display_name(order["uid"])}
+	var landing_options := _scatter_legal_hexes(order, options)
+	var title := "%s 飘散：点 3 格内高亮格，或中止" % _display_name(order["uid"])
+	if landing_options.is_empty():
+		title = "%s 飘散：没有可降落格" % _display_name(order["uid"])
+	var l := _ledger()
+	var seq := int(l.get("index", 1)) - 1
+	l["pending"] = {"type": "scatter", "kind": kind, "uid": order["uid"],
+		"hex": center, "options": landing_options, "landing_options": landing_options,
+		"all_options": options, "index": seq, "title": title}
 
 
 func confirm_choice(choice: String) -> Dictionary:

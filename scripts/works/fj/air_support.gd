@@ -154,10 +154,9 @@ func resolve_orders() -> bool:
 	g.drop_selected = ""
 	var defender: String = g.other_side(g.active_side)
 	l["defender"] = defender
-	l["guns"] = []
 	l["mandatory"] = {}
 	l["targets"] = {}
-	l["gunIndex"] = 0
+	l["aaDone"] = {}
 	for order in l["orders"].values():
 		l["targets"][order["hex"]] = true
 	for gun in fire.aa_units(defender):
@@ -165,10 +164,8 @@ func resolve_orders() -> bool:
 		if l["targets"].has(source):
 			var rating: int = fire.aa_unit_rating(gun)
 			l["mandatory"][source] = mini(4, int(l["mandatory"].get(source, 0)) + rating)
-		elif not fire.aa_fired(defender, gun):
-			l["guns"].append(gun)
 	l["stage"] = "aa"
-	_next_gun()
+	_next_aa_hex()
 	return true
 
 
@@ -177,36 +174,164 @@ func _aa_rating(hx: String) -> int:
 	return g.profile.rules.aa_points_capped(int(l["mandatory"].get(hx, 0)) + fire.allocated_aa(l["defender"], hx))
 
 
-func _next_gun() -> void:
+func _mandatory_guns(hx: String) -> Array:
 	var l := _ledger()
-	while int(l["gunIndex"]) < l["guns"].size():
-		var gun: String = l["guns"][l["gunIndex"]]
-		l["gunIndex"] += 1
-		var options: Array = l["targets"].keys().filter(
-			func(hx): return _aa_rating(hx) < 4 and fire.aa_reaches(gun, hx))
-		if not options.is_empty():
-			var points := {}
-			for hx in options:
-				points[hx] = _aa_rating(hx)
-			l["pending"] = {"type": "aa", "uid": gun, "options": options,
-				"rating": fire.aa_unit_rating(gun), "points": points,
-				"side": l["defender"],
-				"title": "%s 防空：点盘面高亮格或放弃" % g.unit_name(gun)}
-			return
+	return fire.aa_units(str(l.get("defender", ""))) \
+		.filter(func(uid): return str(g.unit_state[uid]["hex"]) == hx)
+
+
+func _optional_guns(hx: String) -> Array:
+	var l := _ledger()
+	return fire.aa_units(str(l.get("defender", ""))) \
+		.filter(func(uid): return str(g.unit_state[uid]["hex"]) != hx \
+				and not fire.aa_fired(str(l.get("defender", "")), uid) \
+				and fire.aa_reaches(uid, hx))
+
+
+func aa_guns_for(hx: String) -> Dictionary:
+	var l := _ledger()
+	var side := str(l.get("defender", g.other_side(g.active_side)))
+	var guns: Dictionary = {}
+	for uid in _mandatory_guns(hx):
+		guns[uid] = {"rating": fire.aa_unit_rating(uid), "mandatory": true,
+			"hex": str(g.unit_state[uid]["hex"]), "name": g.unit_name(uid)}
+	for uid in _optional_guns(hx):
+		guns[uid] = {"rating": fire.aa_unit_rating(uid), "mandatory": false,
+			"hex": str(g.unit_state[uid]["hex"]), "name": g.unit_name(uid)}
+	return {"hex": hx, "guns": guns, "points": _aa_rating(hx), "cap": 4,
+		"mandatory": int(l.get("mandatory", {}).get(hx, 0)), "side": side}
+
+
+## 拦截空军任务和空降防空共用同一套流程：先点红格，再在窗口里选炮。
+## 同格强制炮自动计入，不占可选炮列表。
+func _next_aa_hex() -> void:
+	var l := _ledger()
+	l["pending"] = {}
+	if l.get("aaDone", null) == null:
+		l["aaDone"] = {}
+	var hexes: Array = []
+	var points: Dictionary = {}
+	for hx in l.get("targets", {}).keys():
+		var hx_key := str(hx)
+		if bool(l["aaDone"].get(hx_key, false)):
+			continue
+		if _aa_rating(hx_key) >= 4:
+			l["aaDone"][hx_key] = true
+			continue
+		if _optional_guns(hx_key).is_empty():
+			l["aaDone"][hx_key] = true
+			continue
+		hexes.append(hx_key)
+		points[hx_key] = _aa_rating(hx_key)
+	if hexes.is_empty():
+		_resolve_barrages()
+		return
+	l["pending"] = {"type": "aa", "options": hexes, "points": points,
+		"rating": 4, "side": str(l.get("defender", "")),
+		"title": "防空：点高亮格，为这一格指派防空炮"}
+
+
+func choose_aa_hex(hx: String) -> Dictionary:
+	var l := _ledger()
+	var pending: Dictionary = l.get("pending", {})
+	if str(pending.get("type", "")) != "aa" or not (pending.get("options", []) as Array).has(hx):
+		return {"ok": false, "reason": "只能点高亮的空中任务格"}
+	var info := aa_guns_for(hx)
+	var ids: Array = []
+	for uid in info["guns"]:
+		if not bool(info["guns"][uid]["mandatory"]):
+			ids.append(uid)
+	if ids.is_empty():
+		l["aaDone"][hx] = true
+		l["pending"] = {}
+		_next_aa_hex()
+		return {"ok": true}
+	l["pending"] = {"type": "aaGuns", "hex": hx, "options": ids,
+		"guns": info["guns"], "points": int(info["points"]), "cap": int(info["cap"]),
+		"mandatory": int(info["mandatory"]), "side": info["side"],
+		"title": "防空：%s 指派防空炮（同格最多 4 点）" % hx}
+	return {"ok": true}
+
+
+func cancel_aa_hex() -> Dictionary:
+	var l := _ledger()
+	var pending: Dictionary = l.get("pending", {})
+	if str(pending.get("type", "")) != "aaGuns":
+		return {"ok": false, "reason": "没有待取消的防空指派"}
+	l["aaDone"][str(pending.get("hex", ""))] = true
+	l["pending"] = {}
+	_next_aa_hex()
+	return {"ok": true}
+
+
+func _apply_aa(hx: String, guns: Array) -> Dictionary:
+	var l := _ledger()
+	var total := _aa_rating(hx)
+	var chosen: Array = []
+	for raw in guns:
+		var uid := str(raw)
+		if chosen.has(uid):
+			continue
+		if not _optional_guns(hx).has(uid):
+			return {"ok": false, "reason": "该防空炮不能对 %s 开火" % hx}
+		total = mini(4, total + fire.aa_unit_rating(uid))
+		chosen.append(uid)
+	g.push_undo("指派防空")
+	for uid in chosen:
+		fire.commit_aa(str(l.get("defender", "")), uid, hx)
+	if _aa_rating(hx) < 4 and not _optional_guns(hx).is_empty():
+		var info := aa_guns_for(hx)
+		var left: Array = []
+		for uid in info["guns"]:
+			if not bool(info["guns"][uid]["mandatory"]):
+				left.append(uid)
+		l["pending"] = {"type": "aaGuns", "hex": hx, "options": left,
+			"guns": info["guns"], "points": int(info["points"]), "cap": int(info["cap"]),
+			"mandatory": int(info["mandatory"]), "side": info["side"],
+			"title": "防空：%s 指派防空炮（同格最多 4 点）" % hx}
+	else:
+		l["aaDone"][hx] = true
+		l["pending"] = {}
+		_next_aa_hex()
+	return {"ok": true, "points": total, "guns": chosen,
+		"mandatory": _mandatory_guns(hx).size()}
+
+
+func commit_aa_guns(hx: String, guns: Array) -> Dictionary:
+	var l := _ledger()
+	var pending: Dictionary = l.get("pending", {})
+	if str(pending.get("type", "")) != "aaGuns" or str(pending.get("hex", "")) != hx:
+		return {"ok": false, "reason": "没有这一格的防空指派"}
+	return _apply_aa(hx, guns)
+
+
+func skip_all_aa() -> Dictionary:
+	var l := _ledger()
+	for hx in l.get("targets", {}).keys():
+		l["aaDone"][str(hx)] = true
+	l["pending"] = {}
 	_resolve_barrages()
+	return {"ok": true}
 
 
 func confirm_choice(hx: String) -> Dictionary:
 	var l := _ledger()
 	var pending: Dictionary = l.get("pending", {})
-	if pending.is_empty() or (hx != "" and not pending["options"].has(hx)):
+	if pending.is_empty():
+		return {"ok": false, "reason": "当前没有待选的防空"}
+	if str(pending.get("type", "")) == "aaGuns":
+		if hx == "":
+			return cancel_aa_hex()
+		if (pending.get("options", []) as Array).has(hx):
+			return commit_aa_guns(str(pending.get("hex", "")), [hx])
+		return {"ok": false, "reason": "请在防空窗口里选择防空炮"}
+	if str(pending.get("type", "")) != "aa":
+		return {"ok": false, "reason": "当前没有待选的防空"}
+	if hx == "":
+		return skip_all_aa()
+	if not (pending.get("options", []) as Array).has(hx):
 		return {"ok": false, "reason": "请选择高亮格或放弃"}
-	g.push_undo("指派防空")
-	if hx != "":
-		fire.commit_aa(l["defender"], pending["uid"], hx)
-	l["pending"] = {}
-	_next_gun()
-	return {"ok": true}
+	return choose_aa_hex(hx)
 
 
 func _resolve_barrages() -> void:

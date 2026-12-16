@@ -91,6 +91,8 @@ class FakeState:
 		return 5
 	func unit_name(uid: String) -> String:
 		return str(uid)
+	func unit_class(_uid: String) -> String:
+		return "inf"
 	func eliminate_unit(uid: String) -> void:
 		unit_state[uid]["eliminated"] = true
 	func is_alive(uid: String) -> bool:

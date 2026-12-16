@@ -746,8 +746,11 @@ func _refresh_decision() -> void:
 		d = Flow.step_loss_decision(step_pending.get("pending", {}))
 		if not d.is_empty():
 			var pending: Dictionary = step_pending.get("pending", {})
-			d["owner"] = str(state.active_side) if str(pending.get("chooser", "target")) == "firing" \
-				else _candidate_side(pending.get("candidates", []))
+			if str(pending.get("chooser", "target")) == "firing":
+				var recorded := str(pending.get("side", ""))
+				d["owner"] = recorded if recorded != "" else str(state.active_side)
+			else:
+				d["owner"] = _candidate_side(pending.get("candidates", []))
 	# 推进阶段没有可推进的部队时直接收束，不把战斗挂住。
 	if d.is_empty() and not combat.is_empty() \
 			and str(combat.get("stage", "")) == Flow.ST_ADVANCE:

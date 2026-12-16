@@ -10,6 +10,9 @@ signal march_finished
 signal turn_cell_clicked(turn: int)
 signal track_info_clicked(key: String, anchor: Vector2, turn: int)
 
+## 地图层小标记（持续炮击/工兵作业等）相对格半径的尺寸：压在格角，不盖住算子。
+const WORK_MARKER_SCALE := 0.53
+
 var state
 var map_texture: Texture2D
 ## 剧本战场范围之外的格心（地图坐标）。这些格在盘面上整片压灰，玩家一眼能看出
@@ -36,6 +39,8 @@ const MOVE_SELECT_COLOR := Color(0.62, 0.92, 0.36, 0.95)
 var highlights: Dictionary = {}  # hex -> Color
 ## 工兵作业的格边标记：每项 {a, b, col}，沿 a、b 两格的共享边画一条粗线。
 var edge_marks: Array = []
+## 格边上的贴图标记：每项 {a, b, texture}，图面箭头默认朝上，绘制时旋到 b 格方向。
+var edge_image_markers: Array = []
 ## 战斗阶段可打的敌格：单独存一份，环压在算子之上，带守军的格子也能一眼看出。
 var combat_hexes: Array = []
 ## INS 2.1: DZ/LZ 标记（格 -> {kind, sel, image}），以及选中标记的历史格提示。
@@ -89,6 +94,8 @@ var march_path: Array = []
 var march_group: Array = []
 var march_step_time := 0.085
 var _march_t := 0.0
+## host uid -> [{uid, anchor}]：被携带者缩小贴到携带者算子上。
+var carried_badges: Dictionary = {}
 
 ## 空降落盘：单位先出现在格子上方，再落到格里。按 hex 记录已经过的动画时间。
 const LANDING_TIME := 0.50
@@ -344,6 +351,7 @@ func clear_selection() -> void:
 	dz_adjust_from = ""
 	dz_choices.clear()
 	edge_marks.clear()
+	edge_image_markers.clear()
 	queue_redraw()
 
 
@@ -660,17 +668,11 @@ func _clamp_view() -> void:
 	if map_texture == null:
 		return
 	var ts := _logical_size()
-	var half := size * 0.5 / _scale()
-	# 允许把地图边缘一路拖到屏幕中央：边缘格不再被窗框切掉。代价是最多
-	# 半屏留白，中心点仍锁在地图内，不会彻底拖丢。
-	if ts.x <= half.x * 2.0:
-		view_center.x = ts.x * 0.5
-	else:
-		view_center.x = clampf(view_center.x, 0.0, ts.x)
-	if ts.y <= half.y * 2.0:
-		view_center.y = ts.y * 0.5
-	else:
-		view_center.y = clampf(view_center.y, 0.0, ts.y)
+	# 地图缩到视口以内时也允许继续拖动：把中心锁在正中会让玩家在缩小时
+	# 完全推不动地图，必须放大才能看角落。这里始终只把中心限制在地图内，
+	# 缩小时同样能把地图边缘拖到屏幕中间。
+	view_center.x = clampf(view_center.x, 0.0, ts.x)
+	view_center.y = clampf(view_center.y, 0.0, ts.y)
 
 
 ## 点在地图印刷的回合记录轨上时，返回格号 1..N；否则 0。
@@ -869,6 +871,38 @@ func _draw_engineer_works(r: float, view_rect: Rect2) -> void:
 				mid2 + Vector2(0, -dm2), mid2 + Vector2(dm2, 0),
 				mid2 + Vector2(0, dm2), mid2 + Vector2(-dm2, 0)])
 			draw_colored_polygon(dia2, wcol)
+
+
+## 格边贴图：桥标压在共享边上，图里的向上箭头旋到 b 格方向，表示“从 a 架向 b”。
+func _draw_edge_image_markers(r: float, view_rect: Rect2) -> void:
+	if edge_image_markers.is_empty() or state == null:
+		return
+	for m in edge_image_markers:
+		var a := str(m.get("a", ""))
+		var b := str(m.get("b", ""))
+		var tex = m.get("texture", null)
+		if tex == null or a == "" or b == "":
+			continue
+		var seg := _edge_segment(a, b, r)
+		if seg.size() < 2:
+			continue
+		var mid := (seg[0] + seg[1]) * 0.5
+		if not view_rect.has_point(mid):
+			continue
+		var ha: Dictionary = state.hexes.get(a, {})
+		var hb: Dictionary = state.hexes.get(b, {})
+		if ha.is_empty() or hb.is_empty():
+			continue
+		var ca := map_to_screen(Vector2(float(ha["cx"]), float(ha["cy"])))
+		var cb := map_to_screen(Vector2(float(hb["cx"]), float(hb["cy"])))
+		var dir := cb - ca
+		if dir.length() < 1.0:
+			continue
+		var size := maxf(14.0, r * 0.56)
+		var angle := Vector2.UP.angle_to(dir.normalized())
+		draw_set_transform(mid, angle, Vector2.ONE)
+		draw_texture_rect(tex, Rect2(Vector2(-size, -size) * 0.5, Vector2(size, size)), false)
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
 ## 把范围外格烘成 1/MASK_DIV 地图分辨率的遮罩：每格盖一枚六边形图章，图章略大于格
@@ -1151,20 +1185,6 @@ func _draw() -> void:
 		if bool(info.get("sel", false)):
 			draw_polyline(HexGrid.hex_polyline(cm, r * 0.99), Color(1.0, 0.88, 0.35, 0.98), 2.6, true)
 
-	var marker_counts := {}
-	for marker in work_markers:
-		var hx: String = marker["hex"]
-		var h: Dictionary = state.hexes.get(hx, {})
-		if h.is_empty():
-			continue
-		var center := map_to_screen(Vector2(float(h["cx"]), float(h["cy"])))
-		if not view_rect.has_point(center):
-			continue
-		var index := int(marker_counts.get(hx, 0))
-		var size := maxf(11.0, r * 0.53)
-		var offset := Vector2(r * 0.69 - size * (index + 1), -r * 0.72)
-		draw_texture_rect(marker["texture"], Rect2(center + offset, Vector2.ONE * size), false)
-		marker_counts[hx] = index + 1
 
 	# 3.2 桥标记：Prepared 面朝上就摆桥计数器，Blown 面朝上换成通用 Bridge Blown 背面。
 	if state != null and not state.bridges.is_empty():
@@ -1228,8 +1248,15 @@ func _draw() -> void:
 		if not view_rect.has_point(c3):
 			continue
 		var ids: Array = bucket[hx]
-		ids.sort_custom(func(a, b): return state.printed_attack(a) > state.printed_attack(b))
+		# 顶着被携带缩略的算子先画：卡车组的主图是乘员，不是空战力卡车。
+		ids.sort_custom(func(a, b):
+			var ha: bool = carried_badges.has(str(a))
+			var hb: bool = carried_badges.has(str(b))
+			if ha != hb:
+				return ha
+			return state.printed_attack(a) > state.printed_attack(b))
 		var top: String = ids[0]
+		var stack_n: int = state.stack_count(hx, state.unit_side(top))
 		var has_setup := false
 		for id in ids:
 			if setup_units.has(str(id)):
@@ -1287,6 +1314,7 @@ func _draw() -> void:
 		if state.is_dg(top):
 			if not _draw_status_marker(top, "dg", rect.position, draw_w):
 				draw_rect(rect, Color(0.95, 0.2, 0.15, 0.55 * fade), true)
+		_draw_carried_badges(top, rect, draw_w, fade)
 		if exploit_hexes.has(hx):
 			# 进击阶段还能行动的单位：算子顶上、格子里点一颗小琥珀珠，
 			# 不压算子图面（右下角是移动力数值）。
@@ -1294,11 +1322,11 @@ func _draw() -> void:
 			var pr := maxf(2.6, r * 0.06)
 			draw_circle(pip, pr + maxf(1.0, r * 0.03), Color(0.06, 0.05, 0.03, 0.9 * fade))
 			draw_circle(pip, pr, Color(1.0, 0.82, 0.25, fade))
-		if ids.size() > 1:
+		if stack_n > 1:
 			var badge := draw_c + Vector2(draw_w * 0.42, -draw_w * 0.42)
 			draw_circle(badge, maxf(4.0, r * 0.18), Color(0.08, 0.08, 0.09, 0.9 * fade))
 			draw_string(ThemeDB.fallback_font, badge + Vector2(-maxf(2.5, r * 0.12), maxf(2.5, r * 0.1)),
-				str(ids.size()), HORIZONTAL_ALIGNMENT_LEFT, -1, maxi(8, int(r * 0.24)),
+				str(stack_n), HORIZONTAL_ALIGNMENT_LEFT, -1, maxi(8, int(r * 0.24)),
 				Color(1, 1, 1, fade))
 		if state.is_oos(top) and s > 0.12:
 			if not _draw_status_marker(top, "oos", Vector2(rect.position.x, rect.end.y - draw_w * 0.35), draw_w):
@@ -1399,6 +1427,7 @@ func _draw() -> void:
 			draw_texture_rect(texm, rmove, false)
 		else:
 			draw_rect(rmove, Color(0.45, 0.42, 0.35))
+		_draw_carried_badges(march_uid, rmove, wm, 1.0)
 		draw_rect(rmove.grow(1.5), Color(1.0, 0.88, 0.45, 0.95), false, 2.0)
 
 	# 空中弹幕：已安排的飞机把机种贴图贴在目标格下沿，上半仍露出算子战力。
@@ -1443,15 +1472,39 @@ func _draw() -> void:
 				more, HORIZONTAL_ALIGNMENT_LEFT, -1, maxi(7, int(r * 0.22)),
 				Color(1.0, 0.92, 0.65, 1.0))
 
+	_draw_work_markers(r, view_rect)
 	_draw_para_markers(r, view_rect)
 	_draw_aa_markers(r, view_rect)
 	_draw_engineer_works(r, view_rect)
+	_draw_edge_image_markers(r, view_rect)
 	if printed_tracks != null:
 		printed_tracks.draw_on(self, view_rect)
 	if ammo_track_view != null:
 		ammo_track_view.draw_on(self, view_rect)
 	_draw_turn_track()
 	_draw_held_reinf(_scale(), view_rect)
+
+
+## 地图小标记（预设炮击、工兵作业等）：画在算子之后，缩到格半径 53%，
+## 压在格右上角，目标格有守军时也看得见。
+func _draw_work_markers(r: float, view_rect: Rect2) -> void:
+	if work_markers.is_empty() or state == null:
+		return
+	var counts := {}
+	for marker in work_markers:
+		var hx := str(marker.get("hex", ""))
+		var tex = marker.get("texture", null)
+		var h: Dictionary = state.hexes.get(hx, {})
+		if h.is_empty() or tex == null:
+			continue
+		var center := map_to_screen(Vector2(float(h["cx"]), float(h["cy"])))
+		if not view_rect.has_point(center):
+			continue
+		var index := int(counts.get(hx, 0))
+		var size := maxf(11.0, r * WORK_MARKER_SCALE)
+		var offset := Vector2(r * 0.69 - size * (index + 1), -r * 0.72)
+		draw_texture_rect(tex, Rect2(center + offset, Vector2.ONE * size), false)
+		counts[hx] = index + 1
 
 
 ## AA Fired 标记：画在算子之上、格右上角，避免被正面算子盖住；同格多炮横排。
@@ -1540,8 +1593,34 @@ func dz_texture(path: String) -> Texture2D:
 	return tex
 
 
-## 地图左下角印刷的回合记录轨：当前回合格描琥珀框，双方回合标记按活动方翻面，
-## 每格把当前剧本的援军到场数摆在印刷的「Reinforcements」图标位置。
+## 被携带者缩略：卡车贴乘员、黄金/战俘贴承运者/护卫。沿算子底边排开，
+## 最右一枚正压移动力位置；多枚向左让位，不额外改写算子战力。
+func _draw_carried_badges(host_uid: String, host_rect: Rect2, width: float, fade: float) -> void:
+	var list: Array = carried_badges.get(host_uid, [])
+	if list.is_empty():
+		return
+	var bw := maxf(8.0, width * 0.31)
+	var gap := maxf(1.0, width * 0.025)
+	var cy := host_rect.end.y - bw * 0.5 - width * 0.015
+	var shown := mini(list.size(), 3)
+	for i in shown:
+		var item: Dictionary = list[i]
+		var uid := str(item.get("uid", ""))
+		var x := host_rect.end.x - bw * 0.5 - width * 0.015 - float(i) * (bw + gap)
+		var br := Rect2(Vector2(x - bw * 0.5, cy - bw * 0.5), Vector2(bw, bw))
+		draw_rect(br.grow(maxf(1.0, width * 0.025)), Color(0.06, 0.05, 0.03, 0.88 * fade), true)
+		var tex := _unit_texture(uid)
+		if tex != null:
+			draw_texture_rect(tex, br, false, Color(1.0, 1.0, 1.0, fade))
+		else:
+			draw_rect(br, Color(0.36, 0.32, 0.24, fade), true)
+		draw_rect(br, Color(1.0, 0.82, 0.25, 0.92 * fade), false, maxf(1.0, width * 0.028))
+	if list.size() > shown:
+		draw_string(ThemeDB.fallback_font, Vector2(host_rect.position.x + width * 0.10, cy + bw * 0.35),
+			"+%d" % (list.size() - shown), HORIZONTAL_ALIGNMENT_LEFT, -1,
+			maxi(7, int(width * 0.22)), Color(1.0, 0.86, 0.45, fade))
+
+
 func _draw_status_marker(uid: String, tag: String, pos: Vector2, width: float) -> bool:
 	var texture: Texture2D = status_marker_textures.get(state.unit_side(uid), {}).get(tag, null)
 	if texture == null:
@@ -1550,6 +1629,8 @@ func _draw_status_marker(uid: String, tag: String, pos: Vector2, width: float) -
 	return true
 
 
+## 地图左下角印刷的回合记录轨：当前回合格描琥珀框，双方回合标记按活动方翻面，
+## 每格把当前剧本的援军到场数摆在印刷的「Reinforcements」图标位置。
 func _draw_turn_track() -> void:
 	if turn_track.is_empty() or state == null:
 		return

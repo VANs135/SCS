@@ -84,7 +84,8 @@ func begin_movement() -> void:
 		if g.turn <= int(work["turn"]) or not _engineer_ready(uid, from):
 			continue
 		g.engineer_works.append({"kind": "bridge", "side": "axis", "hex": from,
-			"spans": [[from, to]], "turn": g.turn, "uid": uid})
+			"spans": [[from, to]], "turn": g.turn, "uid": uid,
+			"marker": "res://assets/markers/fj/ge_bridge_f.png"})
 		pending.erase(uid)
 		g.log_event("%s–%s 的运河桥竣工" % [from, to])
 		g.invalidate_zoc()
@@ -93,5 +94,6 @@ func begin_movement() -> void:
 func markers() -> Array:
 	var out: Array = []
 	for work in _status()["pending"].values():
-		out.append({"hex": work["hex"], "image": "res://assets/markers/fj/ge_bridge-const_b.png"})
+		out.append({"hex": work["hex"], "a": work["hex"], "b": work["to"],
+			"edge": true, "image": "res://assets/markers/fj/ge_bridge-const_b.png"})
 	return out

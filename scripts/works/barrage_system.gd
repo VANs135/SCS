@@ -377,10 +377,11 @@ func resolve_barrage(state, uid: String, target_hx: String) -> Dictionary:
 	var step_choice: Dictionary = {}
 	if dg:
 		_apply_dg(state, target_hx, side)
-		kill = _resolve_kill(state, target_hx, state.profile.barrage_kill_rule(state.unit_def(uid)), "炮击")
+		kill = _resolve_kill(state, target_hx,
+			state.profile.barrage_kill_rule(state.unit_def(uid)), "炮击", side)
 	if step:
 		var sr := begin_step_loss(state, target_hx, "target", "炮击",
-			state.profile.barrage_can_eliminate_last_step())
+			state.profile.barrage_can_eliminate_last_step(), side)
 		if sr.has("pending"):
 			step_choice = sr["pending"]
 	_spend_ground_barrage(state, uid, target_hx, side)
@@ -528,10 +529,10 @@ func resolve_air_strike(state, side: String, target_hx: String) -> Dictionary:
 		if bool(rule.get("per_unit", false)):
 			kill = _resolve_air_kill_per_unit(state, target_hx, rule, "空袭", side)
 		else:
-			kill = _resolve_kill(state, target_hx, rule, "空袭")
+			kill = _resolve_kill(state, target_hx, rule, "空袭", side)
 	if step:
 		var sr := begin_step_loss(state, target_hx, state.profile.air_step_loss_chooser(), "空袭",
-			state.profile.barrage_can_eliminate_last_step())
+			state.profile.barrage_can_eliminate_last_step(), side)
 		if sr.has("pending"):
 			step_choice = sr["pending"]
 	air_used[side] = int(air_used.get(side, 0)) + 1
@@ -562,12 +563,14 @@ func apply_dg(state, hx: String, side: String) -> void:
 
 
 func apply_step_loss(state, hx: String, chooser: String = "target",
-		label: String = "炮击", eliminate_last: bool = false) -> String:
-	return _apply_step_loss(state, hx, chooser, label, eliminate_last)
+		label: String = "炮击", eliminate_last: bool = false,
+		firing_side: String = "") -> String:
+	return _apply_step_loss(state, hx, chooser, label, eliminate_last, firing_side)
 
 
-func resolve_kill(state, hx: String, rule: Dictionary, label: String) -> Dictionary:
-	return _resolve_kill(state, hx, rule, label)
+func resolve_kill(state, hx: String, rule: Dictionary, label: String,
+		firing_side: String = "") -> Dictionary:
+	return _resolve_kill(state, hx, rule, label, firing_side)
 
 
 func _has_friendly_adjacent(state, hx: String, side: String) -> bool:
@@ -604,7 +607,8 @@ func _apply_dg(state, hx: String, side: String) -> void:
 		state.invalidate_zoc()
 
 
-func _resolve_kill(state, hx: String, rule: Dictionary, label: String) -> Dictionary:
+func _resolve_kill(state, hx: String, rule: Dictionary, label: String,
+		firing_side: String = "") -> Dictionary:
 	if rule.is_empty():
 		return {}
 	var success: Array = rule.get("success", [])
@@ -618,7 +622,7 @@ func _resolve_kill(state, hx: String, rule: Dictionary, label: String) -> Dictio
 	var out := {"roll": roll, "hit": hit, "chooser": chooser, "unit": ""}
 	if hit:
 		var r := begin_step_loss(state, hx, chooser, label,
-			state.profile.barrage_can_eliminate_last_step())
+			state.profile.barrage_can_eliminate_last_step(), firing_side)
 		if r.has("pending"):
 			# 1.10a：两枚以上候选 → 不替玩家选，挂起等点选。
 			out["choice"] = r["pending"]
@@ -656,18 +660,24 @@ func _resolve_air_kill_per_unit(state, hx: String, rule: Dictionary, label: Stri
 ## （3.1 的 75/88 炮例外，由 firing player 选）。这一步拆成 begin/finish 两半：
 ## 单候选直接落定，多候选返回 pending，交给盘面点选后再落。
 func begin_step_loss(state, hx: String, chooser: String = "target",
-		label: String = "炮击", eliminate_last: bool = false) -> Dictionary:
+		label: String = "炮击", eliminate_last: bool = false,
+		firing_side: String = "") -> Dictionary:
 	var candidates := _step_loss_candidates(state, hx, eliminate_last)
 	if candidates.is_empty():
 		return {}
 	if candidates.size() == 1:
 		return {"unit": _take_step_loss(state, str(candidates[0]), label)}
-	return {"pending": {
+	var pending := {
 		"hx": hx,
 		"chooser": chooser,
 		"label": label,
 		"candidates": candidates.duplicate(),
-	}}
+	}
+	# ROS 1.6b：德军空袭可以打断苏军阶段，此时 firing 方不是 active_side。
+	# 记录真正的开火方，盘面/联机才能把「射击方选」交给正确的人。
+	if chooser == "firing":
+		pending["side"] = firing_side
+	return {"pending": pending}
 
 
 func finish_step_loss(state, pending: Dictionary, uid: String) -> String:
@@ -703,8 +713,9 @@ func _take_step_loss(state, uid: String, label: String) -> String:
 ## 无盘面时的自动口径（按堆叠顺序；chooser=firing 时取防御最高），只给
 ## 直接调用方与测试用；正常对局走 begin/finish 由玩家点选。
 func _apply_step_loss(state, hx: String, chooser: String = "target",
-		label: String = "炮击", eliminate_last: bool = false) -> String:
-	var r := begin_step_loss(state, hx, chooser, label, eliminate_last)
+		label: String = "炮击", eliminate_last: bool = false,
+		firing_side: String = "") -> String:
+	var r := begin_step_loss(state, hx, chooser, label, eliminate_last, firing_side)
 	if r.has("unit"):
 		return str(r.get("unit", ""))
 	var pending: Dictionary = r.get("pending", {})

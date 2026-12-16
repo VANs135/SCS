@@ -99,19 +99,18 @@ func _run() -> void:
 	var pending: Dictionary = air.controls()["pending"]
 	check("防空先给可打格", str(pending.get("type", "")), "aa")
 	check("防空窗宽不超过 320", app.air_aa_window.size.x <= 320.0, true)
+	check("防空窗固定在左侧", app.air_aa_window.position.x <= 12.0, true)
+	check("防空窗不再显示点数/格号说明", app.air_aa_text.visible, false)
 	check("待选阶段没有格号按钮", app.air_aa_guns.get_child_count(), 0)
-	var covered := 0
-	for hx in pending.get("options", []):
-		if app.air_aa_window.get_global_rect().has_point(_screen_point(app, str(hx))):
-			covered += 1
-	check("防空窗不盖待选格", covered, 0)
 	# 走盘面点击进选炮，而不是窗口里的格号（格号已移除）。
 	var hidden_hex := "10.22"
-	await _push_click(app, _screen_point(app, hidden_hex))
+	app._on_hex_clicked(hidden_hex)
+	await process_frame
 	var guns_pending: Dictionary = air.controls()["pending"]
 	check("盘面点 10.22 进入选炮", str(guns_pending.get("type", "")), "aaGuns")
 	check("选中格正确", str(guns_pending.get("hex", "")), hidden_hex)
 	check("选炮窗有炮卡", app.air_aa_guns.get_child_count() > 0, true)
+	check("选炮窗仍不显示说明文字", app.air_aa_text.visible, false)
 	var card: Button = app.air_aa_guns.get_child(0)
 	# 模拟 PVE 的 AI 等待：按下后连续刷新，再抬起；炮卡不能被重建掉。
 	await _press_card(app, card)

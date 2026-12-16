@@ -106,6 +106,7 @@ func transport_prisoners(uid: String, path: Array) -> void:
 			continue
 		for hx in path:
 			g.unit_state[prisoner]["hex"] = hx
+			g.unit_state[prisoner]["moved"] = true
 			if _pow_disposal_hex(prisoner, hx):
 				g._exit_unit(prisoner, hx, 0.0)
 				item["disposed"] = true
@@ -125,6 +126,8 @@ func _gold_carrier_ok(uid: String) -> bool:
 		return false
 	var st: Dictionary = g.unit_state[uid]
 	if bool(st.get("step_loss", false)) or g.is_dg(uid):
+		return false
+	if carrier_of(uid) != "":
 		return false
 	var unit: Dictionary = g.unit_def(uid)
 	if not truck_load(uid).is_empty():
@@ -163,6 +166,13 @@ func on_arrival(uid: String, hx: String) -> void:
 	for passenger in truck_load(uid):
 		if g.is_alive(passenger):
 			g.unit_state[passenger]["hex"] = hx
+			g.unit_state[passenger]["moved"] = true
+			g.unit_state[passenger]["mp_spent"] = g.effective_ma(passenger)
+			# 乘员自己带的东西（黄金、看管的战俘）也要跟着卡车到新格。
+			transport_prisoners(passenger, [hx])
+			if moves_gold(passenger):
+				g.unit_state[GOLD]["hex"] = hx
+				g.unit_state[GOLD]["moved"] = true
 	# 3.6：满载步兵连/卡车“开始或途经”金库格即可携带，不额外收费，也不
 	# 阻断继续移动。已经在搬运的单位不会被后来路过的单位抢走。
 	if g.phase in [g.Phase.MOVEMENT, g.Phase.EXPLOITATION] \
@@ -171,6 +181,7 @@ func on_arrival(uid: String, hx: String) -> void:
 		g.vp_ledger[GOLD_LEDGER] = uid
 	if moves_gold(uid):
 		g.unit_state[GOLD]["hex"] = hx
+		g.unit_state[GOLD]["moved"] = true
 		if g.is_step_lost(uid) or not g.is_alive(uid):
 			g.vp_ledger.erase(GOLD_LEDGER)
 	elif g.unit_side(uid) == "axis" and g.is_alive(GOLD) and g.unit_state[GOLD]["hex"] == hx:
@@ -192,6 +203,64 @@ func begin_truck_phase() -> void:
 
 func truck_load(uid: String) -> Array:
 	return g.vp_ledger["truckLoads"].get(uid, [])
+
+
+## 1.10g + 3.5b：战俘本身是 leader 货物，但护卫不能是卡车；
+## 所以要把战俘装上卡车，必须先把它当前的护卫也装在同一辆车上。
+func truck_pow_ready(truck: String, prisoner: String) -> bool:
+	if not is_pow(prisoner):
+		return true
+	var guard: String = guard_of(prisoner)
+	return guard != "" and truck_load(truck).has(guard)
+
+
+## 被载乘员右键时，列出整辆车的下车项：卡车本身可能已经缩成角标。
+func truck_unload_actions(uid: String) -> Array:
+	var carrier: String = carrier_of(uid)
+	if carrier == "":
+		return []
+	if g.active_side != "allied" or g.phase not in [g.Phase.MOVEMENT, g.Phase.EXPLOITATION]:
+		return []
+	return truck_actions(carrier).filter(func(a): return str(a.get("id", "")) == "truckOut")
+
+
+## 3.5a–b：这枚算子在哪辆卡车上。乘员不自己走，跟着卡车整组选、整组走。
+func carrier_of(uid: String) -> String:
+	if not g.unit_state.has(uid):
+		return ""
+	for truck in g.vp_ledger.get("truckLoads", {}):
+		if not g.unit_state.has(str(truck)):
+			continue
+		if truck_load(str(truck)).has(uid) \
+				and g.unit_state[str(truck)]["hex"] == g.unit_state[uid]["hex"]:
+			return str(truck)
+	return ""
+
+
+## 1.10g：这枚战俘由哪枚护卫看管（已处置的不算）。
+func guard_of(uid: String) -> String:
+	var item: Dictionary = _pow().get(uid, {})
+	if item.is_empty() or bool(item.get("disposed", false)):
+		return ""
+	return str(item.get("guard", ""))
+
+
+func prisoners_of(guard: String) -> Array:
+	var out: Array = []
+	for prisoner in _pow():
+		var item: Dictionary = _pow()[prisoner]
+		if item["guard"] == guard and not item["disposed"]:
+			out.append(prisoner)
+	return out
+
+
+func gold_carrier() -> String:
+	var carrier := str(g.vp_ledger.get(GOLD_LEDGER, ""))
+	if carrier == "" or not g.is_alive(carrier) or not g.is_alive(GOLD):
+		return ""
+	if g.unit_state[carrier]["hex"] != g.unit_state[GOLD]["hex"]:
+		return ""
+	return carrier
 
 
 func cargo_move_blocked(uid: String) -> bool:
@@ -222,7 +291,8 @@ func truck_actions(uid: String) -> Array:
 		var definition: Dictionary = g.unit_def(passenger)
 		if definition.get("exploit", false) or definition.get("class") in ["transport", "ship", "marker"]:
 			continue
-		if g.unit_steps(passenger) - int(g.is_step_lost(passenger)) <= capacity:
+		if g.unit_steps(passenger) - int(g.is_step_lost(passenger)) <= capacity \
+				and truck_pow_ready(uid, passenger):
 			actions.append({"id": "truckIn", "uid": uid, "item": passenger,
 				"label": "载运 " + g.unit_name(passenger)})
 	return actions
@@ -237,9 +307,17 @@ func change_truck_load(action: Dictionary) -> bool:
 	var load: Array = loads.get_or_add(truck, [])
 	if action["id"] == "truckIn":
 		load.append(action["item"])
+		g.unit_state[action["item"]]["moved"] = true
 	else:
-		load.erase(action["item"])
-		g.vp_ledger["unloadedPassengers"][action["item"]] = true
+		# 1.10g：放下护卫时必须同时放下他看押的战俘，不能让战俘留在车上无人看押。
+		var leaving: Array = [action["item"]]
+		for rider in load:
+			if is_pow(rider) and guard_of(rider) == action["item"]:
+				leaving.append(rider)
+		for rider in leaving:
+			load.erase(rider)
+			g.vp_ledger["unloadedPassengers"][rider] = true
+			g.unit_state[rider]["moved"] = true
 	return true
 
 

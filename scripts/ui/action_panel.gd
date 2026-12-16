@@ -3,6 +3,8 @@ extends PanelContainer
 
 signal action_pressed(action: String)
 signal unit_pressed(uid: String)
+## 右键堆叠窗里的主单位：和盘面右键同一套作品动作（上车/下车/黄金等）。
+signal unit_context(uid: String, at: Vector2)
 signal fire_pressed
 
 ## 左侧单位窗：按 Pixso 指派窗的深蓝底 + 星标标题 + 算子格 + 勾选角标。
@@ -25,6 +27,8 @@ var selected_hex := ""
 var selected_units: Array = []
 ## 这一格里真正「选中」的单位：其余是玩家剔出或本阶段已行动完的，贴图置灰。
 var active_units: Array = []
+## 作品层给出的可见行：FJ 的卡车/乘客/黄金并进一组后只留主图这一行。
+var display_units: Array = []
 var selected_unit := ""
 var stack_expanded := false
 ## 堆叠窗右上角的作品堆叠上限；入场单位窗口不写，A 区可豁免。
@@ -344,8 +348,11 @@ func _unit_row(uid: String, selected: bool, disabled: bool = false, dim := true,
 		b.modulate = Color(0.36, 0.36, 0.36, 0.80)
 	if not disabled:
 		b.gui_input.connect(func(e):
-			if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT and e.pressed:
-				unit_pressed.emit(uid))
+			if e is InputEventMouseButton and e.pressed:
+				if e.button_index == MOUSE_BUTTON_LEFT:
+					unit_pressed.emit(uid)
+				elif e.button_index == MOUSE_BUTTON_RIGHT:
+					unit_context.emit(uid, get_global_mouse_position()))
 	into.add_child(b)
 	var tex := _counter_texture(uid)
 	if tex != null:
@@ -413,29 +420,41 @@ func _rebuild() -> void:
 	elif entry_mode:
 		stack_limit_text = ""
 		_header("入场单位", "ENTRY · %s · %s" % [selected_hex, side_name])
-		_count_row("战力 %.0f" % _stack_power(), "已选 %d" % maxi(0, active_units.size()))
+		_count_row("战力 %.0f" % _stack_power(), "已选 %d" % _shown_active_count())
 	elif state != null and state.setup_active:
 		stack_limit_text = _work_stack_limit_text()
 		_header("初设堆叠", "SETUP STACK · %s · %s" % [selected_hex, side_name],
 			stack_limit_text)
 		_count_row("战力 %.0f" % _stack_power(),
-			"已选 %d/%d" % [active_units.size(), selected_units.size()])
+			"已选 %d/%d" % [_shown_active_count(), _visible_rows().size()])
 	else:
 		stack_limit_text = _work_stack_limit_text()
 		_header("堆叠", "STACK · %s · %s" % [selected_hex, side_name], stack_limit_text)
-		_count_row("战力 %.0f" % _stack_power(), "已选 %d" % maxi(0, active_units.size()))
-	for uid in selected_units:
+		_count_row("战力 %.0f" % _stack_power(), "已选 %d" % _shown_active_count())
+	for uid in _visible_rows():
 		var is_sel: bool = active_units.has(str(uid))
 		_unit_row(uid, is_sel, false)
 	_garrison_button()
 	reset_size()
 
 
+func _visible_rows() -> Array:
+	return display_units if not display_units.is_empty() else selected_units
+
+
+func _shown_active_count() -> int:
+	var n := 0
+	for uid in _visible_rows():
+		if active_units.has(str(uid)):
+			n += 1
+	return n
+
+
 ## 多堆叠：一处堆叠一行（左侧组号 + 这堆的算子），不把几处混排成一条。
 func _stack_split_rows() -> void:
 	var order: Array = []
 	var by_hex := {}
-	for uid in selected_units:
+	for uid in _visible_rows():
 		var hx := str(state.unit_state.get(str(uid), {}).get("hex", ""))
 		if not by_hex.has(hx):
 			by_hex[hx] = []
@@ -584,10 +603,14 @@ func _target_label() -> String:
 
 
 func set_context(hx: String, units: Array, primary: String, expanded: bool, groups := 1,
-		active: Array = [], entry_window: bool = false) -> void:
+		active: Array = [], entry_window: bool = false, visible: Array = []) -> void:
 	selected_hex = hx
 	selected_units = units.duplicate()
 	entry_mode = entry_window
+	if not visible.is_empty():
+		display_units = visible.duplicate()
+	else:
+		display_units = selected_units.duplicate()
 	if state != null and state.setup_active:
 		# 初设窗允许 active 为空：打开堆叠时一个都不勾，玩家自己挑多枚。
 		active_units = active.duplicate()

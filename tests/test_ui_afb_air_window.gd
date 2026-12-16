@@ -37,6 +37,9 @@ func _run() -> void:
 		print("SKIP  没有 state")
 		quit(0)
 		return
+	# 初设入口必须留在“撤回”左侧，不能被它压住。
+	check("自动初设不压撤回", not app.setup_auto_button.get_global_rect().intersects(
+		app.undo_button.get_global_rect()), true)
 	s.setup_active = false
 	s.turn = 1
 	s.active_side = "axis"
@@ -50,6 +53,20 @@ func _run() -> void:
 	s.phase = GameState.Phase.MOVEMENT
 	s.begin_phase()
 	app._refresh()
+	await process_frame
+	# 1.9b：顶栏按“正牌 7 + 拆分子 2”画两种贴图，不能九枚都重复正牌。
+	check("顶栏空袭标记 9 枚", app.air_marks.get_child_count(), 9)
+	var full_marks := 0
+	var bd_marks := 0
+	for mark in app.air_marks.get_children():
+		if mark is TextureRect and mark.texture != null \
+				and mark.texture.resource_path.ends_with("GE_AIR.png"):
+			full_marks += 1
+		elif mark is TextureRect and mark.texture != null \
+				and mark.texture.resource_path.ends_with("GE_AIRB.png"):
+			bd_marks += 1
+	check("顶栏 7 枚正牌", full_marks, 7)
+	check("顶栏 2 枚拆分子", bd_marks, 2)
 
 	# 回合标记：AFB 地图右侧印刷轨道，10 个单列格，当前格随 state.turn 走。
 	var track: Dictionary = s.profile.turn_track()
@@ -80,7 +97,14 @@ func _run() -> void:
 	check("正牌卡是 Button", app._air_pick_cards[0] is Button, true)
 	check("正牌卡带空袭算子图面", app._air_pick_cards[0].find_children(
 		"*", "TextureRect", true, false).any(func(n): return n.texture != null), true)
+	check("卡面不叠数值 Label", app._air_pick_cards[0].find_children(
+		"*", "Label", true, false).is_empty(), true)
 	check("拆分子卡存在", app._air_pick_bd_card != null, true)
+	check("拆分子用德军 2 点专用贴图", app._air_pick_bd_card.find_children(
+		"*", "TextureRect", true, false)[0].texture.resource_path.ends_with("GE_AIRB.png"), true)
+	check("苏军拆分子用 1 点专用贴图", str(app.air_breakdown_markers.get(
+		"soviet", null).resource_path).ends_with("SU_AIRB.png"), true)
+	check("窗口已压缩到两排卡高度", app.air_pick_window.size.y <= 280.0, true)
 	check("未选时开火键不可点", app.air_pick_fire.disabled, true)
 	check("开火键在窗口可见范围内", app.air_pick_window.get_global_rect().encloses(
 		app.air_pick_fire.get_global_rect()), true)
@@ -103,6 +127,17 @@ func _run() -> void:
 
 	app._close_air_pick()
 	check("关窗后隐藏", app.air_pick_window.visible, false)
+
+	app._start_air_mode("axis")
+	await process_frame
+	check("空袭提示框可见", app.mode_banner.visible, true)
+	check("空袭提示只有四个字", app.mode_banner_label.text, "指定空袭")
+	check("空袭提示在屏幕左下角 x", app.mode_banner.position.x, 10.0)
+	check("空袭提示在屏幕左下角 y", app.mode_banner.position.y,
+		app.get_viewport_rect().size.y - 46.0)
+	check("空袭提示不显示算子图标", app.mode_icon.visible, false)
+	check("空袭提示不显示关闭键", app.mode_close.visible, false)
+	app._exit_air_mode()
 
 	# 多枚一次确认：确认后应把这一批全部结算完，不需要逐枚回点目标格。
 	if s.enemy_units_at(hx, "axis").size() == 1:

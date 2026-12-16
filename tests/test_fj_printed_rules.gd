@@ -58,9 +58,13 @@ func _air_barrage_and_shared_aa() -> void:
 	check("air support proceeds to AA allocation", air.resolve_orders(), true)
 	check("AA can shoot at planned Stuka", air.controls()["pending"]["options"].has("9.20"), true)
 	var aa_pending: Dictionary = air.controls()["pending"]
-	check("AA choice carries its rating and current points",
-		[aa_pending.get("rating"), aa_pending.get("points", {}).get("9.20")], [3, 0])
+	check("AA choice carries current points", aa_pending.get("points", {}).get("9.20"), 0)
 	air.confirm_choice("9.20")
+	var guns_pending: Dictionary = air.controls()["pending"]
+	check("air interception opens the same gun picker as airdrop AA",
+		str(guns_pending.get("type", "")), "aaGuns")
+	check("air interception gun picker has cards", guns_pending.get("options", []).size() > 0, true)
+	air.commit_aa_guns("9.20", [guns_pending["options"][0]])
 	check("voluntary air AA is spent for the whole turn", g.profile.fire_support.aa_fired("allied", "C004"), true)
 	g.end_phase()
 	check("air support precedes troop insertion", g.phase, GameState.Phase.AIR_DROP)
@@ -118,10 +122,17 @@ func _canal_bridge() -> void:
 	check("source canal classifications survive map import", g.edge_kind("2.31", "2.32").contains("canal"), true)
 	check("the turn-10 bridge counter becomes available", eng.available(), 1)
 	check("printed canal bridge construction can start", eng.start("C261", "2.32"), true)
+	var marks: Array = eng.markers()
+	check("construction marker rides the shared edge, not the hex centre",
+		[marks.size(), str(marks[0].get("a", "")), str(marks[0].get("b", "")),
+			str(marks[0].get("image", "")).get_file()],
+		[1, "2.31", "2.32", "ge_bridge-const_b.png"])
 	check("work in progress does not yet give a crossing", g.engineer_work_for("2.31", "2.32").is_empty(), true)
 	_phase(g, GameState.Phase.MOVEMENT, "axis", 11)
 	check("qualified engineer completes the next movement phase",
 		g.engineer_work_for("2.31", "2.32").get("kind"), "bridge")
+	check("completed bridge keeps its own counter image",
+		str(g.engineer_work_for("2.31", "2.32").get("marker", "")).get_file(), "ge_bridge_f.png")
 	check("completed bridge eliminates the canal penalty", g.step_cost("C261", "2.31", "2.32"), 1.0)
 
 
@@ -138,9 +149,47 @@ func _capture_and_gold() -> void:
 	g.apply_combat(result)
 	check("advancing attacker captures the leader", g.unit_side("C029"), "axis")
 	check("captured leader flips to POW side", g.unit_state["C029"].get("face_back"), true)
+	var pow_badges: Dictionary = g.profile.carried_badges(g)
+	check("the POW shrinks onto the guard counter", pow_badges.get("C290", []).map(
+		func(item): return item["uid"]), ["C029"])
 	g.eliminate_unit("C290")
 	g.profile.on_player_turn_end(g, "axis")
 	check("unguarded leader escapes at captor turn end", g.unit_side("C029"), "allied")
+
+	# 1.10g：卡车不能当 Guard，战俘必须和它的护卫同车；单独装战俘不给入口。
+	g = _isolated()
+	g._place_unit("C220", "49.16", false)
+	g._place_unit("C107", "49.16", false)
+	g._place_unit("C229", "49.16", false)
+	g.active_side = "allied"
+	var m3 = g.profile.special_units
+	m3.capture_in_advance("C107", "49.16")
+	_phase(g, GameState.Phase.MOVEMENT, "allied", 3)
+	check("the German leader is a POW under the guard", m3.guard_of("C229"), "C107")
+	check("the truck does not offer the POW before its guard boards",
+		m3.truck_actions("C220").map(func(a): return a.get("item")), ["C107"])
+	check("the guard boards first", m3.change_truck_load(m3.truck_actions("C220")[0]), true)
+	check("only then can the guarded POW board",
+		m3.truck_actions("C220").map(func(a): return a.get("item")), ["C107", "C229"])
+	check("the POW boards with its guard", m3.change_truck_load(m3.truck_actions("C220")[1]), true)
+	check("the pair shares one truck load",
+		m3.truck_load("C220"), ["C107", "C229"])
+	check("the truck and POW badges both ride the visible guard counter",
+		[g.profile.carried_badges(g).get("C107", []).map(func(item): return item["uid"])],
+		[["C220", "C229"]])
+	var pow_target := ""
+	for hx in g.reachable("C220"):
+		if hx != "49.16" and HexGrid.distance("49.16", hx) == 1:
+			pow_target = hx
+			break
+	if pow_target != "":
+		check("the truck moves the guarded POW", g.move_unit("C220", pow_target), true)
+		check("the POW follows its guard", g.unit_state["C229"]["hex"], pow_target)
+	var guard_unload: Dictionary = m3.truck_actions("C220")[0]
+	check("unloading the guard also unloads the POW it guards",
+		m3.change_truck_load(guard_unload), true)
+	check("the POW is no longer riding", m3.truck_load("C220"), [])
+	check("the POW is still guarded on the ground", m3.guard_of("C229"), "C107")
 
 	g = _isolated()
 	g._place_unit("C106", "32.18", false)
@@ -148,6 +197,9 @@ func _capture_and_gold() -> void:
 	_phase(g, GameState.Phase.MOVEMENT, "allied", 3)
 	check("gold hex no longer stops a passing company", g.profile.movement_stops_at(g, "C106", "32.18"), false)
 	check("full rifle company can load the gold marker", g.profile.special_units.toggle_gold_carrier("C106"), true)
+	var gold_badges: Dictionary = g.profile.carried_badges(g)
+	check("the gold shrinks onto its carrier", gold_badges.get("C106", []).map(
+		func(item): return item["uid"]), ["fj-gold"])
 	for hx in g.reachable("C106"):
 		if hx == "32.18" or HexGrid.distance("32.18", hx) != 1:
 			continue
@@ -155,6 +207,65 @@ func _capture_and_gold() -> void:
 		check("gold follows the carrier", g.unit_state["fj-gold"]["hex"], hx)
 		break
 	check("gold has no independent move", g.effective_ma("fj-gold"), 0.0)
+	g.unit_state["C106"]["hex"] = "56.32"
+	g.unit_state["fj-gold"]["hex"] = "56.32"
+	check("gold can be evacuated at the port", g.profile.can_evacuate(g, "fj-gold"), true)
+	check("right-clicking the carrier offers the gold evacuation",
+		g.profile.unit_rule_actions(g, "C106", "", []).any(
+			func(a): return str(a.get("id", "")) == "evacuate"), true)
+
+	# 3.5b：Gold 算两个步，满编卡车正好整车只运金；主操作单位仍是能动的卡车。
+	g = _isolated()
+	g._place_unit("C220", "32.18", false)
+	g._place_unit("fj-gold", "32.18", false)
+	_phase(g, GameState.Phase.MOVEMENT, "allied", 3)
+	var m2 = g.profile.special_units
+	check("a full truck can carry the gold marker", m2.can_handle_gold("C220"), true)
+	check("the truck takes the gold", m2.toggle_gold_carrier("C220"), true)
+	check("the gold badge rides on the truck", g.profile.carried_badges(g).get("C220", []).map(
+		func(item): return item["uid"]), ["fj-gold"])
+	var truck_target := ""
+	for hx in g.reachable("C220"):
+		if hx != "32.18" and HexGrid.distance("32.18", hx) == 1:
+			truck_target = hx
+			break
+	check("the loaded truck has a destination", truck_target != "", true)
+	if truck_target != "":
+		check("the truck moves the gold", g.move_unit("C220", truck_target), true)
+		check("gold followed the truck", g.unit_state["fj-gold"]["hex"], truck_target)
+
+	# 3.6：装卸不耗 MP，只要求同格/途经；A 运到、放下，B 走进来捡起继续运。
+	g = _isolated()
+	g._place_unit("C106", "32.18", false)
+	g._place_unit("fj-gold", "32.18", false)
+	_phase(g, GameState.Phase.MOVEMENT, "allied", 3)
+	m2 = g.profile.special_units
+	check("the first carrier picks up the gold", m2.toggle_gold_carrier("C106"), true)
+	var relay_hex := ""
+	for hx in g.reachable("C106"):
+		if hx != "32.18" and HexGrid.distance("32.18", hx) == 1:
+			relay_hex = hx
+			break
+	check("the first carrier has a relay point", relay_hex != "", true)
+	if relay_hex != "":
+		check("the first carrier moves with the gold", g.move_unit("C106", relay_hex), true)
+		check("the first carrier can hand the gold off without spending MP",
+			m2.toggle_gold_carrier("C106"), true)
+		check("the gold is now on the ground at the relay point",
+			g.vp_ledger.get("goldCarrier", ""), "")
+		g._place_unit("C105", relay_hex, false)
+		m2.on_arrival("C105", relay_hex)
+		check("a second full company walking in picks the gold up",
+			g.vp_ledger.get("goldCarrier", ""), "C105")
+		var second_hex := ""
+		for hx in g.reachable("C105"):
+			if hx != relay_hex and HexGrid.distance(relay_hex, hx) == 1:
+				second_hex = hx
+				break
+		check("the relay carrier can continue moving", second_hex != "", true)
+		if second_hex != "":
+			check("the relay carrier moves", g.move_unit("C105", second_hex), true)
+			check("the gold follows the relay carrier", g.unit_state["fj-gold"]["hex"], second_hex)
 
 	g = _isolated()
 	g._place_unit("C106", "32.18", false)
@@ -211,6 +322,15 @@ func _truck_passengers() -> void:
 	if actions.is_empty():
 		return
 	check("the printed truck can load its passenger", m.change_truck_load(actions[0]), true)
+	check("truck and passenger count as one stacking unit", g.stack_count("32.18", "allied"), 1)
+	check("truck and passenger share one movement group",
+		g.profile.movement_group(g, "C220") == g.profile.movement_group(g, "C106"), true)
+	check("moving the passenger uses the truck as lead", g.profile.movement_leads(g, ["C106", "C220"]), ["C220"])
+	check("stack panel toggles the whole truck group", g.profile.movement_bundle(g, "C106"), ["C220", "C106"])
+	check("the passenger stays the visible counter", g.profile.movement_display(g, "C220"), "C106")
+	var badges: Dictionary = g.profile.carried_badges(g)
+	check("the truck shrinks onto the passenger counter", badges.get("C106", []).map(
+		func(item): return item["uid"]), ["C220"])
 	var checked := false
 	for hx in g.reachable("C220"):
 		if hx == "32.18" or HexGrid.distance("32.18", hx) != 1:
@@ -219,7 +339,7 @@ func _truck_passengers() -> void:
 		check("riding unit followed the truck", g.unit_state["C106"]["hex"], hx)
 		var unload: Array = m.truck_actions("C220")
 		check("passenger can unload at a stop", m.change_truck_load(unload[0]), true)
-		check("unloaded passenger cannot move again in this phase", g.reachable("C106").size(), 1)
+		check("unloaded passenger cannot move again in this phase", g.reachable("C106").size(), 0)
 		checked = true
 		break
 	check("the truck had a reachable map destination", checked, true)

@@ -39,11 +39,89 @@ func _run() -> void:
 	_naval_arrivals()
 	_captures()
 	_shore_combat()
+	await _truck_group_ui()
+	await _preset_barrage_marker_ui()
 	home.queue_free()
 	await process_frame
 	await process_frame
 	print("FJ SPECIAL UI fails=", failures)
 	quit(int(failures > 0))
+
+
+func _truck_group_ui() -> void:
+	g.unit_state.clear()
+	g.invalidate_zoc()
+	g.active_side = "allied"
+	g.phase = GameState.Phase.MOVEMENT
+	g._place_unit("C220", "49.16", false)
+	g._place_unit("C106", "49.16", false)
+	g.begin_phase()
+	var m = g.profile.special_units
+	var load: Array = m.truck_actions("C220")
+	check("the truck load action is offered from the truck itself", load.size(), 1)
+	if load.is_empty():
+		return
+	check("UI loads the passenger", m.change_truck_load(load[0]), true)
+	app._refresh()
+	check("board shows the pair as one stacking unit", g.stack_count("49.16", "allied"), 1)
+	check("board shrinks the truck onto the passenger", app.board.carried_badges.get("C106", []).map(
+		func(item): return item["uid"]), ["C220"])
+	app._select_hex("49.16", true)
+	check("one click selects truck and passenger together",
+		[app.stack_all.has("C220"), app.stack_all.has("C106"), app.selected_units.has("C220"),
+		app.selected_units.has("C106")], [true, true, true, true])
+	check("movement uses the truck, display uses the passenger",
+		[app.selected_unit, app._movement_display_uid(app.selected_unit)], ["C220", "C106"])
+	check("the stack window drops the shrunk truck and keeps one main row",
+		app.panel.display_units, ["C106"])
+	var unload_actions: Array = app._rule_actions_for("C106")
+	check("right-clicking the visible passenger offers the truck's unload action",
+		unload_actions.map(func(a): return [a.get("id"), a.get("item")]),
+		[["truckOut", "C106"]])
+	var target := ""
+	for hx in g.reachable("C220"):
+		if hx != "49.16" and HexGrid.distance("49.16", hx) == 1:
+			target = hx
+			break
+	check("the truck group has a one-hex destination", target != "", true)
+	if target == "":
+		return
+	await app._walk_to(target, true)
+	check("the passenger rides along after the board move", g.unit_state["C106"]["hex"], target)
+	check("the pair stays selected as one unit after moving",
+		[app.selected_units.has("C220"), app.selected_units.has("C106"), app.selected_unit],
+		[true, true, "C220"])
+
+
+func _preset_barrage_marker_ui() -> void:
+	g.unit_state.clear()
+	g.invalidate_zoc()
+	g._place_unit("C044", "10.18", false)
+	g._place_unit("C272", "10.21", false)
+	g._place_unit("C274", "10.21", false)
+	g.active_side = "allied"
+	g.phase = GameState.Phase.BARRAGE
+	g.begin_phase()
+	var fire = g.profile.fire_support
+	var shot: Dictionary = fire.place_standing("C044", "10.21")
+	check("preset barrage resolves before its marker", shot.get("ok", false), true)
+	app._refresh()
+	var marks: Array = app.board.work_markers.filter(
+		func(m): return str(m.get("hex", "")) == "10.21")
+	check("preset barrage marker lands on the target hex", marks.size(), 1)
+	if not marks.is_empty():
+		check("preset barrage marker uses the printed standing counter",
+			marks[0].get("texture") != null, true)
+		check("preset barrage marker is shrunk inside the hex",
+			app.board.WORK_MARKER_SCALE < 1.0, true)
+	check("preset barrage marker is visible before lifting", fire.has_standing("10.21"), true)
+	g.phase = GameState.Phase.MOVEMENT
+	g.begin_phase()
+	check("preset barrage marker can be lifted in the next movement phase",
+		fire.remove_standing("C044"), true)
+	app._refresh()
+	check("preset barrage marker disappears when lifted",
+		app.board.work_markers.any(func(m): return str(m.get("hex", "")) == "10.21"), false)
 
 
 func _face(uid: String, back: bool) -> bool:

@@ -493,7 +493,9 @@ func on_phase_begin(state, side: String, phase_id: String) -> void:
 func reinforcement_hold_required(state, side: String) -> bool:
 	if state.phase_key() != "reinforcement":
 		return false
-	if replacement_need_choice(state, side):
+	# 1.11：额度还在就先别让内核自动跳阶段；即使当前没有减损/死杯，也要让
+	# 玩家在左侧窗口按「结束增援」并确认未用点数留存。
+	if replacement_left(state, side) > 0:
 		return true
 	return int(state.air_split_max(side)) > 0
 
@@ -635,6 +637,24 @@ func replacement_flip(state, side: String, uid: String) -> Dictionary:
 	_repl_left[side] = int(_repl_left.get(side, 1)) - 1
 	state.log_event("补充兵：%s 在 %s 补满（1.11）" % [
 		state.unit_name(uid), str(state.unit_state[uid].get("hex", ""))])
+	state.invalidate_zoc()
+	return {"ok": true, "unit": uid, "left": int(_repl_left.get(side, 0))}
+
+
+## 盘面上再点一次刚补满的算子：撤销这次 flip，把点数退回本回合额度。
+## `_repl_fresh` 是 1.11 的“本回合刚返回/刚补满”集合，撤销后必须一并移除，
+## 否则这枚算子会被误当成不能作为死杯落点依托的 fresh unit。
+func replacement_undo_flip(state, side: String, uid: String) -> Dictionary:
+	if not _repl_fresh.has(uid):
+		return {"ok": false, "reason": "这枚算子不是本回合刚补满的"}
+	if not state.is_alive(uid) or state.unit_side(uid) != side:
+		return {"ok": false, "reason": "该算子不在本方位图上"}
+	if bool(state.unit_state[uid].get("step_loss", false)):
+		return {"ok": false, "reason": "该算子已经是减损面"}
+	state.unit_state[uid]["step_loss"] = true
+	_repl_fresh.erase(uid)
+	_repl_left[side] = int(_repl_left.get(side, 0)) + 1
+	state.log_event("补充兵：撤销 %s 的补满（1.11）" % state.unit_name(uid))
 	state.invalidate_zoc()
 	return {"ok": true, "unit": uid, "left": int(_repl_left.get(side, 0))}
 

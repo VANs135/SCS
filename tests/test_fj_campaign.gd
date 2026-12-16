@@ -277,6 +277,7 @@ func _special_units() -> void:
 	var canal_acts: Array = acts.filter(func(a): return str(a.get("id", "")) == "engineerCanal")
 	check("canal bridge is one right-click action", canal_acts.size(), 1)
 	check("the action does not list target hexes", str(canal_acts[0].get("label", "")), "运河架桥")
+	check("the action carries the right-clicked engineer uid", str(canal_acts[0].get("uid", "")), "C261")
 	var cands: Array = p.engineer_candidates(s, "C261", "canal_bridge")
 	check("canal bridge highlights the map edge", cands.has({"hex": "2.32", "spans": [["2.31", "2.32"]]}), true)
 	var res: Dictionary = p.engineer_apply(s, "C261", cands[0]["spans"], "canal_bridge")

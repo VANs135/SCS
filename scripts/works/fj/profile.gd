@@ -668,12 +668,98 @@ func on_control_changed(state, hx: String, side: String) -> void:
 		state.airdrop_mod.remove_heads(hx)
 
 
-## §1.10、§3.3、§3.6：舰艇单独航行。战俘、黄金和车上乘员随护卫或载具走，
-## 仍可单独点选以查看背面或办理撤离。
+## §1.10、§3.3、§3.5、§3.6：卡车与被载乘员算同一移动单位，选一枚即整组选中。
+## 战俘、黄金不占堆叠，仍可单独点选以查看背面或办理撤离，随行由护卫/承运者带过去。
 func movement_group(state, uid: String) -> String:
-	if uid == special_units.GOLD or special_units.is_pow(uid) or special_units.cargo_move_blocked(uid):
+	var carrier: String = special_units.carrier_of(uid)
+	if carrier != "":
+		return state.unit_side(uid) + "/truck/" + carrier
+	if not special_units.truck_load(uid).is_empty():
+		return state.unit_side(uid) + "/truck/" + uid
+	if special_units.cargo_move_blocked(uid) or uid == special_units.GOLD or special_units.is_pow(uid):
 		return uid
 	return state.unit_side(uid) + ("/ship" if state.unit_class(uid) == "ship" else "/land")
+
+
+## 被载乘员不自己走：整组的移动力、范围和路径都按卡车算。
+func movement_lead(state, uid: String) -> String:
+	var carrier: String = special_units.carrier_of(uid)
+	return carrier if carrier != "" else uid
+
+
+func movement_leads(state, ids: Array) -> Array:
+	var out: Array = []
+	for uid in ids:
+		var lead := movement_lead(state, str(uid))
+		if lead != "" and not out.has(lead):
+			out.append(lead)
+	return out
+
+
+## 堆叠栏点一枚时整组增减：卡车加全部乘员。
+func movement_bundle(state, uid: String) -> Array:
+	var lead := movement_lead(state, uid)
+	var out: Array = [lead]
+	for passenger in special_units.truck_load(lead):
+		if passenger != lead and not out.has(passenger) \
+				and str(state.unit_state.get(str(passenger), {}).get("hex", "")) \
+					== str(state.unit_state.get(lead, {}).get("hex", "")):
+			out.append(passenger)
+	return out
+
+
+## 盘面主算子仍是乘员（印面战力高），但移动按卡车。卡车缩到乘员的移动力位置。
+func movement_display(state, uid: String) -> String:
+	var lead := movement_lead(state, uid)
+	var load: Array = special_units.truck_load(lead)
+	if load.is_empty():
+		return lead
+	var best := ""
+	for passenger in load:
+		if not state.is_alive(passenger):
+			continue
+		if str(state.unit_state.get(str(passenger), {}).get("hex", "")) \
+				!= str(state.unit_state.get(lead, {}).get("hex", "")):
+			continue
+		if best == "" or state.printed_attack(passenger) > state.printed_attack(best):
+			best = str(passenger)
+	return best if best != "" else lead
+
+
+## 角标要贴在整组唯一露在外面的主图上；承运者本身被卡车载走时要跟到乘员图。
+func _badge_host(state, uid: String) -> String:
+	var carrier: String = special_units.carrier_of(uid)
+	if carrier != "":
+		return movement_display(state, carrier)
+	return uid
+
+
+## 被携带者缩略贴图：卡车贴到乘员算子，黄金/战俘贴到承运者/护卫算子。
+func carried_badges(state) -> Dictionary:
+	var out: Dictionary = {}
+	for truck in state.vp_ledger.get("truckLoads", {}):
+		if special_units.truck_load(str(truck)).is_empty() or not state.is_alive(str(truck)):
+			continue
+		var host := movement_display(state, str(truck))
+		if host == "":
+			continue
+		out.get_or_add(host, []).append({"uid": str(truck), "anchor": "ma"})
+	var carrier: String = special_units.gold_carrier()
+	if carrier != "":
+		var gold_host := _badge_host(state, carrier)
+		if gold_host != "":
+			out.get_or_add(gold_host, []).append({"uid": special_units.GOLD, "anchor": "ma"})
+	for prisoner in state.vp_ledger.get("pow", {}):
+		var guard: String = special_units.guard_of(str(prisoner))
+		if guard == "" or not state.is_alive(guard):
+			continue
+		if str(state.unit_state.get(guard, {}).get("hex", "")) \
+				!= str(state.unit_state.get(str(prisoner), {}).get("hex", "")):
+			continue
+		var guard_host := _badge_host(state, guard)
+		if guard_host != "":
+			out.get_or_add(guard_host, []).append({"uid": str(prisoner), "anchor": "ma"})
+	return out
 
 
 func movement_allowance(state, uid: String, allowance: float) -> float:
@@ -1100,19 +1186,59 @@ func compute_vp(state) -> Dictionary:
 	return result
 
 
+## 3.5a/3.5b：卡车、被载乘员、黄金、战俘都并进同一移动组；
+## 堆叠窗只留一枚“主操作单位”，附属物已经在盘面上缩成角标，不再占行。
+func stack_display_units(state, ids: Array) -> Array:
+	var out: Array = []
+	for raw in ids:
+		var uid := str(raw)
+		if uid == special_units.GOLD or special_units.is_pow(uid):
+			continue
+		if special_units.carrier_of(uid) != "":
+			continue
+		if state.unit_class(uid) == "transport" and not special_units.truck_load(uid).is_empty():
+			var host := movement_display(state, uid)
+			if host != "" and not out.has(host):
+				out.append(host)
+			continue
+		if not out.has(uid):
+			out.append(uid)
+	return out
+
+
+## 装载动作按当前多选收窄：玩家在堆叠窗里圈了哪几枚，就只给那几枚上车。
+func filter_rule_actions(_state, uid: String, actions: Array, selected: Array) -> Array:
+	var ids := selected.map(func(v): return str(v))
+	var out: Array = []
+	for action in actions:
+		if str(action.get("id", "")) == "truckIn" \
+				and (not ids.has(str(action.get("uid", ""))) or not ids.has(str(action.get("item", "")))):
+			continue
+		out.append(action)
+	return out
+
+
 func unit_rule_actions(state, uid: String, target: String, guns: Array) -> Array:
 	var out: Array = []
 	out.append_array(special_units.reorganization_actions(uid))
-	out.append_array(special_units.truck_actions(uid))
+	# 被载乘员是这一组的主图：右键它也要能下车，不能只认缩掉的卡车。
+	var carrier: String = special_units.carrier_of(uid)
+	if carrier != "":
+		out.append_array(special_units.truck_unload_actions(uid))
+	else:
+		out.append_array(special_units.truck_actions(uid))
 	if not engineers.canal_options(uid).is_empty():
 		out.append({"id": "engineerCanal", "uid": uid, "label": "运河架桥",
 			"engineerKind": "canal_bridge"})
 	for prisoner in special_units.colocated_prisoners(uid):
 		out.append({"id": "guard", "uid": uid, "item": prisoner,
 			"label": "护送 " + state.unit_name(prisoner)})
-	if special_units.can_handle_gold(uid):
-		out.append({"id": "gold", "uid": uid, "focusCarrier": true,
-			"label": "卸下黄金储备" if special_units.moves_gold(uid) else "装载黄金储备"})
+	var gold_uid: String = carrier if carrier != "" else uid
+	if special_units.can_handle_gold(gold_uid):
+		out.append({"id": "gold", "uid": gold_uid, "focusCarrier": true,
+			"label": "卸下黄金储备" if special_units.moves_gold(gold_uid) else "装载黄金储备"})
+	if special_units.moves_gold(gold_uid) and can_evacuate(state, special_units.GOLD):
+		out.append({"id": "evacuate", "uid": special_units.GOLD, "label": "撤离黄金储备"})
 	if fire_support.can_remove_standing(uid):
 		out.append({"id": "removeStanding", "uid": uid, "label": "撤掉持续炮击"})
 	if not fire_support.redeploy_hexes(uid).is_empty():

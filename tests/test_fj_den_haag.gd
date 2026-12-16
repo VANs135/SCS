@@ -163,14 +163,15 @@ func _historical_drop(app) -> void:
 					app.air_aa_title.text.begins_with(s.side_name(str(pending.get("side", "")))) \
 					and app.air_aa_title.text.contains("防空"), true)
 				check("AA window points at red board hexes",
-					app.air_aa_text.text.contains("点盘面红色高亮格"), true)
+					app.board.highlights.has(options[0]), true)
+				check("AA window has no point/hex explanation text",
+					[app.air_aa_text.visible, app.air_aa_text.text], [false, ""])
 				check("AA window does not leak the air sortie budget",
 					app.air_aa_text.text.contains("可派") or app.air_aa_text.text.contains("已安排"), false)
 				check("AA board choices are red", app.board.highlights[options[0]],
 					Color(0.94, 0.16, 0.13, 0.55))
-				check("AA window lists current points and the four-point cap",
-					app.air_aa_text.text.contains("防空点数") \
-					and app.air_aa_text.text.contains("/4"), true)
+				check("AA window stays on the left",
+					app.air_aa_window.position.x <= 12.0, true)
 				check("AA takeover clears the attacker's last toast", app.toast.visible, false)
 				check("attacker phase button is removed while the defender answers AA",
 					app.end_button.visible, false)

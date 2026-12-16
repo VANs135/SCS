@@ -5,9 +5,13 @@
     "axis": "GE_AIR.png",
     "soviet": "SU_AIR.png"
   },
+  "airBreakdown": {
+    "axis": "GE_AIRB.png",
+    "soviet": "SU_AIRB.png"
+  },
   "turn": {
     "axis": "GE_TURN.png",
     "soviet": "SU_TURN.png"
   },
-  "note": "1.9/1.9b：空军标记与拆分标记取自本作品算子图；同一张飞机图既代表可用空袭，也代表拆分子，枚数由顶栏计数显示。"
+  "note": "1.9/1.9b：正牌空袭与拆分空袭各用本作品对应算子图。德军拆分子 2 点用 GE_AIRB.png，苏军拆分子 1 点用 SU_AIRB.png；卡面只放算子图，评值以印面为准，不再叠数字。"
 }

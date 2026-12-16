@@ -440,15 +440,27 @@ func _check_preview_ui() -> void:
 				[app.air_window.visible, app.air_aa_window.visible], [false, true])
 			check("AA window is labelled for the defending side",
 				app.air_aa_title.text.contains("防空"), true)
-			check("AA window does not repeat the air sortie budget",
-				app.air_aa_text.text.contains("可派") or app.air_aa_text.text.contains("已安排"), false)
+			check("AA window hides the point/hex explanation",
+				app.air_aa_text.visible, false)
 		var options: Array = pending.get("options", [])
-		if not pending_clicked and not options.is_empty():
+		if pending.get("type") == "aaGuns":
+			app.state.profile.air_support.commit_aa_guns(
+				str(pending.get("hex", "")), options.duplicate())
+		elif not pending_clicked and not options.is_empty():
 			var before := pending.duplicate(true)
 			app._on_hex_clicked(str(options[0]))
 			pending_clicked = true
 			check("air-support pending accepts a board click",
 				app.state.profile.air_support.controls()["pending"] != before, true)
+			var guns_pending: Dictionary = app.state.profile.air_support.controls()["pending"]
+			if str(guns_pending.get("type", "")) == "aaGuns":
+				check("air-support interception opens the same gun cards",
+					app.air_aa_guns.get_child_count() > 0, true)
+				check("air-support AA window stays on the left",
+					app.air_aa_window.position.x <= 12.0, true)
+				app._aa_toggle_gun(str(guns_pending["options"][0]))
+				check("air-support selected AA gun is highlighted on the board",
+					app.board.selected_units.has(str(guns_pending["options"][0])), true)
 		elif pending.get("type") == "aa":
 			app.air_aa_pass.pressed.emit()
 		else:

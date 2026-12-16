@@ -115,10 +115,12 @@ func _init() -> void:
 	fake.unit_state["b"] = {"hex": "1.02"}
 	fake.unit_state["a"]["step_loss"] = false
 	fake.unit_state["b"]["step_loss"] = false
-	var kill2 := wb._resolve_kill(fake, "1.02", gun_rule, "炮击")
+	var kill2 := wb._resolve_kill(fake, "1.02", gun_rule, "炮击", "axis")
 	var choice2: Dictionary = kill2.get("choice", {})
 	check("multi-target kill suspends", not choice2.is_empty(), true)
 	check("75/88 keeps firing chooser", str(choice2.get("chooser", "")), "firing")
+	# ROS 1.6b：德军可打断苏军阶段放空袭，pending 必须记住真正的开火方。
+	check("firing chooser keeps the firing side", str(choice2.get("side", "")), "axis")
 
 	print("FAILS=", fails)
 	quit(1 if fails > 0 else 0)
