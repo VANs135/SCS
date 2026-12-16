@@ -92,6 +92,10 @@ func _run() -> void:
 	home._goto("solo")
 	home._choose_mode("solo", "PVE")
 	check("pve asks which side you take", home.page, "side")
+	check("pve side page offers all AI tiers",
+		home.page_root.find_children("AiDiff_*", "Panel", true, false).size(), 3)
+	home._set_ai_difficulty("ace")
+	check("pve difficulty is selectable before launch", home.ai_difficulty, "ace")
 	home._choose_side("axis")
 	check("side choice lands on work pick", home.page, "works")
 	check("player side recorded", home.player_side, "axis")
@@ -190,6 +194,7 @@ func _run() -> void:
 	if pve_app != null:
 		check("side button sets the ai mode", pve_app.game_mode, "PVE")
 		check("side button hands the picked side to the player", pve_app.player_side, "axis")
+		check("side button hands the selected AI difficulty", pve_app.ai_difficulty, "ace")
 	home._on_back_to_menu()
 	await process_frame
 	check("back from the board lands on the main menu", home.page, "main")
@@ -277,6 +282,7 @@ func _run() -> void:
 			home._resolve_player_side(home.room.work_id, home.room.host_seat))
 		check("room work carries over", room_app.work_id, home.room.work_id)
 		check("room scenario carries over", room_app.scenario_id, home.room.scenario_id)
+		check("room AI keeps the selected difficulty", room_app.ai_difficulty, "ace")
 	home._on_back_to_menu()
 	await process_frame
 	check("back from room board lands on the main menu", home.page, "main")

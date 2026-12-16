@@ -15,6 +15,7 @@ const ContentManifest = preload("res://scripts/net/content_manifest.gd")
 const NetCaps = preload("res://scripts/net/net_caps.gd")
 ## 菜单图标：字体缺字形会落到 emoji 字体、位置不可控，统一改成矢量画。
 const MenuIconScript = preload("res://scripts/ui/menu_icon.gd")
+const AiDifficultyScript = preload("res://scripts/ai/ai_difficulty.gd")
 
 const C_BG := Color(0.043, 0.035, 0.027)
 const C_CARD := Color(0.098, 0.082, 0.063, 0.98)
@@ -46,6 +47,8 @@ var scenario_footer_host: Control
 var scenario_scroll := 0.0
 ## PVE：玩家执的一方，AI 自动执另一方。
 var player_side := "soviet"
+## PVE 难度档位。默认老兵；只在开局前选择，盘面内不提供切换。
+var ai_difficulty := "veteran"
 ## 联机大厅：当前所在房间、是否从房间进入剧本流程。房主在房间内选择作品、
 ## 剧本与阵营，建房页只收房名。
 var room = null   # LobbyRoomData 实例，当前所在房间
@@ -120,6 +123,7 @@ func _ready() -> void:
 	AppSettings.load_settings()
 	AppSettings.apply(get_window())
 	_works = WorkCatalog.entries()
+	ai_difficulty = AiDifficultyScript.normalize(ai_difficulty)
 	net_lan_host = _default_lan_host()
 	_lobby_load_matches()
 	_lobby_load_servers()
@@ -514,6 +518,7 @@ func _render_side() -> void:
 	_hint("你执一方，AI 执另一方")
 	_side_card(Vector2(56, 92), "盟军 / 苏军", "你指挥盟军（罗斯托夫为苏军），AI 打德军", "star", "soviet", false)
 	_side_card(Vector2(456, 92), "德军 / 轴心", "你指挥德军，AI 打盟军（罗斯托夫为苏军）", "cross", "axis", false)
+	_ai_difficulty_panel(page_root, Vector2(56, 286), 768.0, true)
 	_add(page_root, _label("选好阵营后进入作品与剧本选择", 8, C_DIM),
 		Vector2(10, 392), Vector2(400, 14))
 
@@ -540,6 +545,54 @@ func _choose_side(side: String) -> void:
 	player_side = side
 	mode_name = "PVE"
 	page = "works"
+	_render()
+
+
+## PVE 难度选择。选边页用完整块，剧本页/房间页用同一块压成一行，
+## 避免为了一个档位再加一层弹窗。AI 逻辑当前仍是基线；这里只负责入口。
+func _ai_difficulty_panel(parent: Control, pos: Vector2, width: float, detailed: bool) -> Control:
+	var height := 88.0 if detailed else 34.0
+	var card := _panel(parent, pos, Vector2(width, height), _style(C_CARD, C_LINE, 7))
+	card.name = "AiDifficultyPanel"
+	var x := 14.0
+	var btn_w := 0.0
+	var y := 0.0
+	var btn_h := 0.0
+	if detailed:
+		_add(card, _label("AI 难度", 9.5, C_TEXT), Vector2(14, 5), Vector2(100, 18))
+		_add(card, _label("当前三档共用基础指挥 · AI 决策接口已预留", 8, C_MUTED),
+			Vector2(14, 23), Vector2(width - 28, 14))
+		x = 14.0
+		y = 43.0
+		btn_h = 26.0
+		btn_w = (width - 28.0 - 12.0) / 3.0
+	else:
+		_add(card, _label("AI", 8.5, C_MUTED), Vector2(10, 0), Vector2(22, height))
+		x = 36.0
+		y = 5.0
+		btn_h = 24.0
+		btn_w = (width - 46.0 - 8.0) / 3.0
+	for d in AiDifficultyScript.ORDER:
+		var active := AiDifficultyScript.normalize(ai_difficulty) == str(d)
+		var st := _style(C_CARD2 if active else C_INSET, C_AMBER if active else C_LINE, 5)
+		var hover := _style(C_CARD2, C_AMBER, 5)
+		var seg := _panel(card, Vector2(x, y), Vector2(btn_w, btn_h), st)
+		seg.name = "AiDiff_" + str(d)
+		seg.tooltip_text = "%s：%s" % [AiDifficultyScript.label(d),
+			AiDifficultyScript.hint(d)]
+		var lb := _label(AiDifficultyScript.label(d), 8.5, C_AMBER if active else C_MUTED)
+		lb.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_add(seg, lb, Vector2.ZERO, seg.size)
+		_hit(seg, _set_ai_difficulty.bind(str(d)), st, hover)
+		x += btn_w + (6.0 if detailed else 4.0)
+	return card
+
+
+func _set_ai_difficulty(value) -> void:
+	var next := AiDifficultyScript.normalize(value)
+	if next == ai_difficulty:
+		return
+	ai_difficulty = next
 	_render()
 
 
@@ -716,8 +769,13 @@ func _scenario_footer(host: Control, pick: Dictionary) -> void:
 		_launch_button(Vector2(718, 340), 136, "开始游戏 →", ready,
 			func(): _start_game(work_id, selected_scenario), true, host)
 		return
-	_add(host, _label("选阵营即开局 · 另一方由 AI 接手" if ready else "先选一个剧本",
-		8, C_DIM), Vector2(56, 348), Vector2(340, 16))
+	# PVE 直开：难度和阵营在同一行，阵营按钮留在右侧；不另占一行，地图是主体。
+	if bands_text == "" and ready:
+		_add(host, _label("选阵营即开局 · 另一方由 AI 接手", 8, C_DIM),
+			Vector2(56, 320), Vector2(340, 16))
+	_ai_difficulty_panel(host, Vector2(56, 340), 220.0, false)
+	if not ready:
+		_add(host, _label("先选一个剧本", 8, C_DIM), Vector2(56, 320), Vector2(340, 16))
 	var ids: Array = _work_sides()
 	var side_a := str(ids[0])
 	var side_b := str(ids[1])
@@ -3032,6 +3090,8 @@ func _render_room() -> void:
 		_add(go, go_label, Vector2.ZERO, go.size)
 		if can_go:
 			_hit(go, func(): _start_from_room(r))
+		if str(r.guest_kind) == "ai":
+			_ai_difficulty_panel(acts, Vector2(14, 86), 240.0, false)
 
 
 func _seat_row(parent: Control, y: float, side: String, role: String, who: String,
@@ -3144,6 +3204,7 @@ func _start_game(work: String, sid: String) -> void:
 		# The shell sets ai_side from the work profile; the two works use
 		# different side ids (axis/soviet vs german/allied).
 		app.ai_side = ""
+		app.ai_difficulty = AiDifficultyScript.normalize(ai_difficulty)
 	# 本机固定席位只属于这一次启动；回菜单后同机 PVP/SOLO 不应继承。
 	fixed_local_side = ""
 	add_child(app)

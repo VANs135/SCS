@@ -560,6 +560,12 @@ func checks_overstack_at_combat() -> bool:
 
 
 # ---------------------------------------------------------------- optional hooks
+## PVE 指挥官简报。基类故意返回空：只有作品自己的剧本数据能支撑公开目标、
+## 关键格与兵力备注时才覆写；外壳不得替作品臆造评估值。
+func ai_brief(_state, _side: String) -> Dictionary:
+	return {}
+
+
 ## 弹药池：pool key -> 起始点数；-1 表示无限。空字典表示本作不用弹药池。
 func initial_ammo(_scenario_data: Dictionary) -> Dictionary:
 	return {}
