@@ -76,6 +76,8 @@ var held_reinf: Array = []
 var turn_track: Dictionary = {}
 const PrintedTracks = preload("res://scripts/ui/printed_tracks.gd")
 var printed_tracks: PrintedTracks
+## INS 1.8b：印刷图 D 幅上的 0–9 炮兵弹药记录轨；四组标记（德军/1AB/82/101）共用同一条轨。
+var ammo_track_view: PrintedTracks
 var turn_marker_textures: Dictionary = {}
 var status_marker_textures: Dictionary = {}
 var track_reinf: Dictionary = {}  # 回合数 -> {"<side>_units": [uid...]}，键是作品侧别
@@ -164,6 +166,9 @@ func setup(game_state, texture: Texture2D, counters: Dictionary) -> void:
 	printed_tracks = null
 	if state.profile != null and state.profile.has_method("printed_tracks"):
 		printed_tracks = PrintedTracks.new(state.profile.printed_tracks(state), dz_texture)
+	ammo_track_view = null
+	if state.profile != null and state.profile.has_method("ammo_track_layout"):
+		ammo_track_view = PrintedTracks.new(state.profile.ammo_track_layout(state), dz_texture)
 	_out_area.clear()
 	if state.profile != null and state.profile.has_method("in_play_area"):
 		for hx in state.hexes:
@@ -1443,6 +1448,8 @@ func _draw() -> void:
 	_draw_engineer_works(r, view_rect)
 	if printed_tracks != null:
 		printed_tracks.draw_on(self, view_rect)
+	if ammo_track_view != null:
+		ammo_track_view.draw_on(self, view_rect)
 	_draw_turn_track()
 	_draw_held_reinf(_scale(), view_rect)
 

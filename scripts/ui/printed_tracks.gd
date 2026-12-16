@@ -12,6 +12,8 @@ var _card_area := Rect2()
 var _boxes := {}
 var _tracks := {}
 var _bindings: Array = []
+var _compact_digits := false
+var _marker_max := 80.0
 
 
 static func box(bounds: Array) -> Rect2:
@@ -20,6 +22,8 @@ static func box(bounds: Array) -> Rect2:
 
 func _init(layout: Dictionary, texture_loader: Callable) -> void:
 	air_title = layout["caption"]
+	_compact_digits = bool(layout.get("compactDigits", false))
+	_marker_max = float(layout.get("markerMax", 80.0))
 	for card in layout["cards"]:
 		var area := box(card["rect"])
 		_card_area = _card_area.merge(area) if _card_area.has_area() else area
@@ -53,11 +57,27 @@ func sync(next: Dictionary) -> void:
 	var stacks := {}
 	for spec in _bindings:
 		var track: Dictionary = _tracks[spec["track"]]
+		if not values.has(spec["metric"]):
+			continue
 		var amount := int(values[spec["metric"]])
+		# 无限池（-1）不占轨道；没这个池的剧本也不画空标记。
+		if amount < 0:
+			continue
 		var group: String = spec["group"]
 		var label := "%s %d" % [spec["label"], amount]
 		captions[group] = str(captions[group]) + "  ·  " + label if captions.has(group) else label
-		for multiple in [10, 1]:
+		var places := [10, 1]
+		if _compact_digits:
+			# 只放有数字的那一位；0 用一枚 x1 停在 0 格，避免空池也占两枚。
+			places = []
+			if amount == 0:
+				places = [1]
+			else:
+				if int(amount / 10) > 0:
+					places.append(10)
+				if amount % 10 > 0:
+					places.append(1)
+		for multiple in places:
 			var digit := int(amount / multiple) % 10
 			var cell: Rect2 = track["cells"][digit]
 			var texture: Texture2D = spec["tens" if multiple == 10 else "ones"]
@@ -83,7 +103,7 @@ func _arrange(cell: Rect2, tokens: Array) -> void:
 		area = area.grow_side(SIDE_LEFT, -cell.size.x * 0.25)
 	var cols := 1 if n == 1 else (2 if n <= 4 else 3)
 	var rows := ceili(float(n) / cols)
-	var width := minf(80.0, minf(area.size.x / cols, area.size.y / rows) - 2.0)
+	var width := minf(_marker_max, minf(area.size.x / cols, area.size.y / rows) - 2.0)
 	var step := width + 2.0
 	for i in n:
 		var row := int(i / cols)

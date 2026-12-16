@@ -2647,6 +2647,70 @@ func turn_track() -> Dictionary:
 	}
 
 
+## INS 1.8b：D 幅左下角印刷的 Artillery Ammunition Record Track（0–9）。
+## 四个池各有一对 x10 / x1 标记；x10 放十位、x1 放个位，和实体计数器一致。
+## 轨道框几何按 ins.png 原始图坐标量取（16955×7394），不是格心坐标。
+func ammo_track_layout(_state) -> Dictionary:
+	var boxes := []
+	var x0 := 6756.0
+	var y0 := 6648.0
+	var cw := 132.0
+	var ch := 117.0
+	var step := 153.5
+	var vals := []
+	for i in 10:
+		var bx := x0 + step * float(i)
+		vals.append(i)
+		boxes.append([bx, y0, bx + cw, y0 + ch])
+	var marker_root := "res://assets/markers/ins/"
+	return {
+		"caption": "炮兵弹药",
+		"compactDigits": true,
+		"markerMax": 48.0,
+		"cards": [],
+		"boxes": [],
+		"startBox": "",
+		"tracks": [{
+			"id": "ammo",
+			"orientation": "h",
+			"values": vals,
+			"boxes": boxes,
+			"rect": [x0, y0, x0 + step * 9.0 + cw, y0 + ch],
+		}],
+		"markers": {
+			"Axis1": marker_root + "Axis_Artyx1.png",
+			"Axis10": marker_root + "Axis_Artyx10.png",
+			"1AB1": marker_root + "1AB_ArtyAmmox1.png",
+			"1AB10": marker_root + "1AB_ArtyAmmox10.png",
+			"821": marker_root + "82ArtyAmmox1.png",
+			"8210": marker_root + "82ArtyAmmox10.png",
+			"1011": marker_root + "101ArtyAmmox1.png",
+			"10110": marker_root + "101ArtyAmmox10.png",
+		},
+		"bindings": [
+			{"group": "axis", "track": "ammo", "metric": "AMMO-GER",
+				"ones": "Axis1", "tens": "Axis10", "label": "德军"},
+			{"group": "1ab", "track": "ammo", "metric": "AMMO-1ABN",
+				"ones": "1AB1", "tens": "1AB10", "label": "1 空降"},
+			{"group": "82", "track": "ammo", "metric": "AMMO-82",
+				"ones": "821", "tens": "8210", "label": "82 空降"},
+			{"group": "101", "track": "ammo", "metric": "AMMO-101",
+				"ones": "1011", "tens": "10110", "label": "101 空降"},
+			{"group": "allied", "track": "ammo", "metric": "AMMO-ALLIED",
+				"ones": "1AB1", "tens": "1AB10", "label": "盟军"},
+		],
+	}
+
+
+## 轨道只读当前存量的池；无限池（AMMO-XXX-UNLIM）不进轨道。
+func ammo_track_values(state) -> Dictionary:
+	var out := {}
+	for pool in ["AMMO-GER", "AMMO-ALLIED", "AMMO-1ABN", "AMMO-82", "AMMO-101"]:
+		if state.ammo.has(pool):
+			out[pool] = state.ammo_points(pool)
+	return out
+
+
 ## INS 1.7：友军在 DG Removal 清除混乱。
 func on_cleanup(state, side: String) -> void:
 	state.clear_dg(side)

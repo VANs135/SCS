@@ -7610,6 +7610,8 @@ func _refresh() -> void:
 		tracks.sync(state.profile.printed_track_values(state, vp_result))
 		_lift_label.text = "%s %d" % [tracks.air_title, tracks.values["remaining"]]
 		vp_label.get_parent().tooltip_text = ""
+	if board.ammo_track_view != null:
+		board.ammo_track_view.sync(state.profile.ammo_track_values(state))
 	toggle_vp.text = "目标" if vp_result.has("objective") or vp_result.has("bridgeGoal") else "VP"
 	if vp_result.has("objective"):
 		vp_label.text = str(vp_result["objective"])
