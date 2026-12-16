@@ -848,8 +848,34 @@ func hitler_trigger(side: String) -> Dictionary:
 	return detail if detail is Dictionary else {}
 
 
-func air_strike_max(_side: String) -> int:
-	return 12
+func air_strike_max(side: String) -> int:
+	# 1.9: the allowance is the sum of the rolled dice, so the hard ceiling is
+	# 12 for the Germans (2d6) and 6 for the Soviets (1d6 from Turn 5).
+	if side == "axis":
+		return 12
+	if side == "soviet":
+		return 6
+	return 0
+
+
+## AFB 地图右侧印刷的 Turn Record Chart：10 个单列格，格内已印回合号与
+## 该回合的援军/撤编信息，所以不能再盖 parchment 条带，只走金色当前格框
+## 与回合标记。几何取 afb.png 原图像素（1 格 = 4239..4589，共 10 格）。
+func turn_track() -> Dictionary:
+	return {
+		"x": 4239.0,
+		"y": 1185.0,
+		"cell_w": 350.0,
+		"cell_h": 139.0,
+		"step_y": 150.1,
+		"turns": 10,
+		"cols": 1,
+		"rows": 10,
+		"reinf_band": false,
+		"marker_size": 40.0,
+		"marker_dx": -34.0,
+		"marker_dy": 0.0,
+	}
 
 
 ## The rolled allowance is the real cap: 1.9 lets a side roll one or two dice and

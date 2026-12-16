@@ -1608,7 +1608,9 @@ func _draw_turn_face(mcell: Rect2, s: float) -> void:
 	var tex: Texture2D = turn_marker_textures.get(state.active_side, null)
 	if tex != null:
 		var mw := float(turn_track.get("marker_size", 38.0)) * s
-		var mpos := Vector2(mcell.end.x - mw - 4.0 * s, mcell.end.y - mw - 4.0 * s)
+		var mdx := float(turn_track.get("marker_dx", 0.0)) * s
+		var mdy := float(turn_track.get("marker_dy", 0.0)) * s
+		var mpos := Vector2(mcell.end.x - mw - 4.0 * s + mdx, mcell.end.y - mw - 4.0 * s + mdy)
 		draw_circle(mpos + Vector2(mw * 0.5 + 1.5 * s, mw * 0.5 + 2.0 * s), mw * 0.44,
 			Color(0.0, 0.0, 0.0, 0.22))
 		draw_texture_rect(tex, Rect2(mpos, Vector2(mw, mw)), false)

@@ -526,7 +526,7 @@ func resolve_air_strike(state, side: String, target_hx: String) -> Dictionary:
 		_apply_dg(state, target_hx, side)
 		var rule: Dictionary = state.profile.air_strike_kill_rule(side)
 		if bool(rule.get("per_unit", false)):
-			kill = _resolve_air_kill_per_unit(state, target_hx, rule, "空袭")
+			kill = _resolve_air_kill_per_unit(state, target_hx, rule, "空袭", side)
 		else:
 			kill = _resolve_kill(state, target_hx, rule, "空袭")
 	if step:
@@ -630,11 +630,12 @@ func _resolve_kill(state, hx: String, rule: Dictionary, label: String) -> Dictio
 ## AFB 1.9a: after a successful DG, each unit in the target hex rolls its own
 ## Kill Roll.  A hit costs that specific unit one step; one-step units are
 ## eliminated.  No owner-selection is involved because the rolling unit is fixed.
-func _resolve_air_kill_per_unit(state, hx: String, rule: Dictionary, label: String) -> Dictionary:
+func _resolve_air_kill_per_unit(state, hx: String, rule: Dictionary, label: String,
+		side: String) -> Dictionary:
 	var success: Array = rule.get("success", [])
 	var rolls: Array = []
 	var hits: Array = []
-	for uid in state.enemy_units_at(hx, ""):
+	for uid in state.enemy_units_at(hx, side):
 		if not state.is_alive(uid):
 			continue
 		var roll: int = state.roll_d6()

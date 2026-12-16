@@ -386,7 +386,14 @@ var _air_pick_hex := ""             # 1.9 点名窗当前格
 var _air_pick_side := ""
 var air_pick_window: PanelContainer
 var air_pick_title: Label
+var air_pick_hint: Label
+var air_pick_grid: GridContainer
+var air_pick_fire: Button
 var air_pick_list: VBoxContainer
+var _air_pick_sel := 0
+var _air_pick_bd := false
+var _air_pick_cards: Array = []
+var _air_pick_bd_card: Button
 var air_split_window: PanelContainer
 var air_split_title: Label
 var air_split_list: VBoxContainer
@@ -1327,7 +1334,6 @@ func _build_air_aa_window() -> void:
 	# 透明兄弟控件（panel 在它前面建，AA 窗只在末尾显示）。
 	air_aa_window.z_index = 30
 	add_child(air_aa_window)
-	air_aa_window.gui_input.connect(func(e): _aa_click_from(air_aa_window, e))
 	var margin := MarginContainer.new()
 	margin.add_theme_constant_override("margin_left", 7)
 	margin.add_theme_constant_override("margin_right", 7)
@@ -1362,7 +1368,6 @@ func _build_air_aa_window() -> void:
 	air_aa_scroll.custom_minimum_size = Vector2(0, 140)
 	air_aa_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	air_aa_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
-	air_aa_scroll.gui_input.connect(func(e): _aa_click_from(air_aa_scroll, e))
 	air_aa_scroll.add_child(air_aa_guns)
 	box.add_child(air_aa_scroll)
 	air_aa_fire = Button.new()
@@ -1406,6 +1411,7 @@ func _build_air_pick() -> void:
 	air_pick_window.add_theme_stylebox_override("panel", _style(
 		Color(0.10, 0.08, 0.14, 0.97), Color(0.52, 0.40, 0.78, 1.0), 7))
 	air_pick_window.visible = false
+	air_pick_window.z_index = 20
 	add_child(air_pick_window)
 	var margin := MarginContainer.new()
 	for side in ["left", "right", "top", "bottom"]:
@@ -1430,15 +1436,27 @@ func _build_air_pick() -> void:
 	close.add_theme_font_size_override("font_size", 10)
 	close.pressed.connect(_close_air_pick)
 	head.add_child(close)
-	var scroll := ScrollContainer.new()
-	scroll.custom_minimum_size = Vector2(226, 0)
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	box.add_child(scroll)
+	air_pick_hint = Label.new()
+	air_pick_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	air_pick_hint.custom_minimum_size = Vector2(250, 0)
+	air_pick_hint.add_theme_font_size_override("font_size", 8)
+	air_pick_hint.add_theme_color_override("font_color", Color(0.74, 0.70, 0.60))
+	box.add_child(air_pick_hint)
+	# 复用炮击窗的“算子卡”排法：每枚可用空袭一张卡，不再用一串“投入 N 枚”
+	# 文字行。卡是真 Button，点击不依赖 ScrollContainer 的坐标反查。
+	air_pick_grid = GridContainer.new()
+	air_pick_grid.columns = 4
+	air_pick_grid.add_theme_constant_override("h_separation", 3)
+	air_pick_grid.add_theme_constant_override("v_separation", 3)
+	box.add_child(air_pick_grid)
+	air_pick_fire = Button.new()
+	air_pick_fire.custom_minimum_size = Vector2(250, 26)
+	air_pick_fire.add_theme_font_size_override("font_size", 10)
+	air_pick_fire.pressed.connect(func(): _declare_air_pick(_air_pick_sel, _air_pick_bd))
+	box.add_child(air_pick_fire)
+	# 兼容旧测试/外部引用：保留空 list 指针，不再参与布局。
 	air_pick_list = VBoxContainer.new()
-	air_pick_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	air_pick_list.add_theme_constant_override("separation", 2)
-	scroll.add_child(air_pick_list)
+	air_pick_list.visible = false
 
 
 ## 1.9b：拆分必须在掷空袭骰的增援阶段决定，所以单独给一个小窗，不塞进点名窗。
@@ -1546,6 +1564,10 @@ func _close_air_pick() -> void:
 		air_pick_window.visible = false
 	_air_pick_hex = ""
 	_air_pick_side = ""
+	_air_pick_sel = 0
+	_air_pick_bd = false
+	_air_pick_cards.clear()
+	_air_pick_bd_card = null
 
 
 func _open_air_pick(side: String, hx: String) -> void:
@@ -1555,35 +1577,146 @@ func _open_air_pick(side: String, hx: String) -> void:
 		return
 	_air_pick_hex = hx
 	_air_pick_side = side
-	air_pick_title.text = "%s · 空袭点名 · %s" % [state.side_name(side), hx]
-	for c in air_pick_list.get_children():
-		air_pick_list.remove_child(c)
+	_air_pick_sel = 0
+	_air_pick_bd = false
+	_air_pick_cards.clear()
+	_air_pick_bd_card = null
+	air_pick_title.text = "可用空军"
+	for c in air_pick_grid.get_children():
+		air_pick_grid.remove_child(c)
 		c.queue_free()
-	var full := state.air_regular_left(side)
-	for n in range(1, full + 1):
-		var row := _window_row("投入 %d 枚" % n, false)
-		row.custom_minimum_size = Vector2(0, 22)
-		row.pressed.connect(func(): _declare_air_pick(n, false))
-		air_pick_list.add_child(row)
+	var full := int(state.air_regular_left(side))
 	var bd_rating := 0
 	if state.profile != null and state.profile.has_method("air_strike_breakdown_rating"):
 		bd_rating = int(state.profile.air_strike_breakdown_rating(side))
-	if bd_rating > 0 and state.air_breakdown_left(side) > 0:
-		var bd := _window_row("拆分子 1 枚（评值 %d）" % bd_rating, false)
-		bd.custom_minimum_size = Vector2(0, 22)
-		bd.pressed.connect(func(): _declare_air_pick(1, true))
-		air_pick_list.add_child(bd)
-	if air_pick_list.get_child_count() == 0:
+	var bd_left := int(state.air_breakdown_left(side)) if bd_rating > 0 else 0
+	air_pick_hint.text = "格 %s · 正牌 %d 枚，拆分子 %d 枚 · 先点名全部，再逐枚结算（1.9）" \
+		% [hx, full, bd_left]
+	if bd_left > 0:
+		air_pick_hint.text += "\n拆分子只能单独打格（1.9b）"
+	var side_name := str(state.side_name(side))
+	var air_tex: Texture2D = air_markers.get(side, null)
+	if air_tex == null:
+		air_tex = _load_texture("res://assets/markers/afb/%s_AIR.png" \
+			% ("GE" if side == "axis" else "SU"))
+	var rating := int(state.profile.air_strike_rating(side)) if state.profile != null else 0
+	for i in range(full):
+		var card := _air_pick_card(air_tex, rating, "空袭")
+		card.tooltip_text = "%s 空袭正牌 %d，评值 %d" % [side_name, i + 1, rating]
+		card.pressed.connect(_air_pick_pick.bind(i))
+		air_pick_grid.add_child(card)
+		_air_pick_cards.append(card)
+	if bd_left > 0:
+		_air_pick_bd_card = _air_pick_card(air_tex, bd_rating, "拆分子")
+		_air_pick_bd_card.tooltip_text = "%s 空袭拆分子，评值 %d；只能单独打格" % [side_name, bd_rating]
+		_air_pick_bd_card.pressed.connect(_air_pick_pick_bd)
+		air_pick_grid.add_child(_air_pick_bd_card)
+	if full == 0 and bd_left == 0:
 		_close_air_pick()
 		_note("空袭", "本回合没有可投入的空袭")
 		return
-	# ScrollContainer 不把内容高度传给父容器，点名窗只按标题算出 40px 高，
-	# 下面的“投入 N 枚”按钮会被裁在窗外点不到。按行数显式给高度。
-	var pick_rows := air_pick_list.get_child_count()
+	_choice_button(air_pick_fire, true)
+	_refresh_air_pick_state()
+	var rows := int(ceil(float(_air_pick_cards.size() + (1 if _air_pick_bd_card != null else 0)) / 4.0))
 	air_pick_window.reset_size()
-	air_pick_window.size = Vector2(240, minf(40.0 + pick_rows * 24.0 + 10.0, 240.0))
+	air_pick_window.size = Vector2(280, minf(34.0 + maxf(1.0, float(rows)) * 70.0
+		+ 40.0 + (12.0 if bd_left > 0 else 0.0), 430.0))
 	air_pick_window.visible = true
 	air_pick_window.move_to_front()
+
+
+func _air_pick_card(tex: Texture2D, rating: int, caption: String) -> Button:
+	var b := Button.new()
+	b.custom_minimum_size = Vector2(58, 66)
+	b.focus_mode = Control.FOCUS_NONE
+	b.add_theme_stylebox_override("normal", _style(
+		Color(0.11, 0.10, 0.08, 1.0), Color(0.30, 0.25, 0.15, 1.0), 4))
+	b.add_theme_stylebox_override("hover", _style(
+		Color(0.17, 0.14, 0.09, 1.0), Color(0.55, 0.44, 0.24, 1.0), 4))
+	b.add_theme_stylebox_override("pressed", _style(
+		Color(0.24, 0.19, 0.10, 1.0), Color(1.0, 0.78, 0.28, 1.0), 4))
+	var vb := VBoxContainer.new()
+	vb.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	vb.offset_left = 2
+	vb.offset_right = -2
+	vb.offset_top = 2
+	vb.offset_bottom = -2
+	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vb.add_theme_constant_override("separation", 0)
+	b.add_child(vb)
+	var pic := TextureRect.new()
+	pic.texture = tex
+	pic.custom_minimum_size = Vector2(0, 40)
+	pic.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vb.add_child(pic)
+	var cap := Label.new()
+	cap.text = caption
+	cap.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	cap.add_theme_font_size_override("font_size", 7)
+	cap.add_theme_color_override("font_color", Color(0.74, 0.70, 0.60))
+	cap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vb.add_child(cap)
+	var rate := Label.new()
+	rate.text = str(rating)
+	rate.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	rate.add_theme_font_size_override("font_size", 11)
+	rate.add_theme_color_override("font_color", Color(1.0, 0.80, 0.32))
+	rate.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vb.add_child(rate)
+	return b
+
+
+func _air_pick_style(b: Button, selected: bool) -> void:
+	var line := Color(1.0, 0.78, 0.28, 1.0) if selected else Color(0.30, 0.25, 0.15, 1.0)
+	var bg := Color(0.26, 0.20, 0.10, 1.0) if selected else Color(0.11, 0.10, 0.08, 1.0)
+	var normal := _style(bg, line, 4)
+	var hover := _style(
+		Color(0.30, 0.23, 0.11, 1.0) if selected else Color(0.17, 0.14, 0.09, 1.0), line, 4)
+	var pressed := _style(Color(0.35, 0.26, 0.10, 1.0), line, 4)
+	if selected:
+		for side in ["left", "right", "top", "bottom"]:
+			normal.set("border_width_" + side, 3)
+			hover.set("border_width_" + side, 3)
+	b.add_theme_stylebox_override("normal", normal)
+	b.add_theme_stylebox_override("hover", hover)
+	b.add_theme_stylebox_override("pressed", pressed)
+
+
+func _refresh_air_pick_state() -> void:
+	for i in range(_air_pick_cards.size()):
+		_air_pick_style(_air_pick_cards[i], not _air_pick_bd and i < _air_pick_sel)
+	if _air_pick_bd_card != null:
+		_air_pick_style(_air_pick_bd_card, _air_pick_bd)
+	if air_pick_fire == null:
+		return
+	if _air_pick_bd:
+		air_pick_fire.text = "投入拆分子 →"
+		air_pick_fire.disabled = false
+	elif _air_pick_sel > 0:
+		air_pick_fire.text = "空袭 ×%d →" % _air_pick_sel
+		air_pick_fire.disabled = false
+	else:
+		air_pick_fire.text = "选择空军算子"
+		air_pick_fire.disabled = true
+
+
+func _air_pick_pick(index: int) -> void:
+	_air_pick_bd = false
+	if index < _air_pick_sel:
+		_air_pick_sel = index
+	else:
+		_air_pick_sel = index + 1
+	_refresh_air_pick_state()
+
+
+func _air_pick_pick_bd() -> void:
+	_air_pick_bd = not _air_pick_bd
+	if _air_pick_bd:
+		_air_pick_sel = 0
+	_refresh_air_pick_state()
 
 
 func _declare_air_pick(count: int, as_breakdown: bool) -> void:
@@ -2356,23 +2489,6 @@ func _aa_pending_controls() -> Dictionary:
 
 ## 炮卡在 ScrollContainer 里时，个别平台会把按下事件先交给窗口/滚动容器；
 ## 这里按事件坐标反查是哪张炮卡，保证“点图面就选中”，不依赖子控件先拿到事件。
-func _aa_click_from(source: Control, e: InputEvent) -> void:
-	if not (e is InputEventMouseButton):
-		return
-	if e.button_index != MOUSE_BUTTON_LEFT or not e.pressed:
-		return
-	for uid in _aa_buttons:
-		var card: Control = _aa_buttons[uid]
-		var local_pos: Vector2 = card.get_global_rect().position - source.get_global_rect().position
-		# 不用 e.position：桌面缩放/内嵌窗口下它可能是屏幕坐标，按实际鼠标的
-		# 局部坐标兜底，和按钮自身的命中判定同一套变换。
-		var mouse_local: Vector2 = source.get_local_mouse_position()
-		if Rect2(local_pos, card.size).has_point(mouse_local):
-			_aa_toggle_gun(str(uid))
-			source.accept_event()
-			return
-
-
 func _aa_toggle_gun(uid: String) -> void:
 	if _aa_sel.has(uid):
 		_aa_sel.erase(uid)
