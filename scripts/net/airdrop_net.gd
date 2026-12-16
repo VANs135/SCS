@@ -64,7 +64,13 @@ static func side_can_act(state, side: String, kind: String) -> bool:
 		# INS 的 DZ/LZ 放置发生在初设前置步，行动方未必等于 active_side；
 		# 只有空降方本席能改自己的标记，敌方仍被挡在外面。
 		if kind in DZ_KINDS:
-			return bool(state.dz_active) and side == str(state.dz_side)
+			var dz_open := bool(state.dz_active)
+			# 历史多选标记选完后自动确认会关门；初设结束前仍允许对本方
+			# historicalAlt 标记发收回/改选，由状态层判断具体标记是否可改。
+			if kind == K_DZ_UNPLACE and str(state.dz_mode) == "historical" \
+					and bool(state.setup_active):
+				dz_open = true
+			return dz_open and side == str(state.dz_side)
 		return false
 	if kind != K_CHOICE or mode(state) != Caps.AIR_FJ_PLANNING:
 		return false
@@ -260,7 +266,9 @@ static func _handle_ins(state, side: String, kind: String, payload: Dictionary) 
 		air_side = "allied"
 	# DZ/LZ 放置是初设前置步，不要求当前已经进入 AIR_DROP 阶段。
 	if kind in DZ_KINDS:
-		if not bool(state.dz_active):
+		var rechoose := kind == K_DZ_UNPLACE and str(state.dz_mode) == "historical" \
+			and bool(state.setup_active)
+		if not bool(state.dz_active) and not rechoose:
 			return {"ok": false, "error": Proto.ERR_ILLEGAL,
 				"detail": "当前不是 DZ/LZ 放置阶段"}
 		if side != air_side:

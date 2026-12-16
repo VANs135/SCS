@@ -374,24 +374,67 @@ func dz_place(id: String, hx: String) -> Dictionary:
 	return {"ok": true, "hex": hx}
 
 
+## 历史初设里唯一允许改的情况：原文给玩家多选（historicalAlt）的标记，
+## 例如 5.2 的「A45.05 or A39.11」。固定历史格不开放回手。
+func _historical_options(marker: Dictionary) -> Array:
+	var opts: Array = []
+	var hx := str(marker.get("historicalHex", ""))
+	if hx != "" and g.hexes.has(hx):
+		opts.append(hx)
+	for alt in (marker.get("historicalAlt", []) as Array):
+		var a := str(alt)
+		if a != "" and g.hexes.has(a) and not opts.has(a):
+			opts.append(a)
+	return opts
+
+
+func dz_rechoosable(id: String) -> bool:
+	var marker = dz_marker(id)
+	if marker.is_empty():
+		return false
+	if g.dz_mode == "planned":
+		return g.dz_active
+	if g.dz_mode == "historical":
+		# 只有剧本明给多选的历史标记才允许在初设结束前改选。
+		return bool(g.dz_active or g.setup_active) \
+			and not (marker.get("historicalAlt", []) as Array).is_empty()
+	return false
+
+
 ## 2.1b 自由放置阶段：已放下的 DZ/LZ 可以收回，重新选格。
-## 只对 planned（自由初设）开放；历史格是剧本固定值，不在这里改。
+## 历史固定格不能改；历史上原文给多选的标记（historicalAlt）可以回到二选一窗。
 func dz_unplace(id: String) -> Dictionary:
-	if not g.dz_active:
-		return {"ok": false, "reason": "当前不是 DZ 放置阶段"}
-	if g.dz_mode != "planned":
-		return {"ok": false, "reason": "历史 DZ 不能回手"}
 	var marker = dz_marker(id)
 	if marker.is_empty():
 		return {"ok": false, "reason": "未知标记"}
 	var hx := str(marker.get("hex", ""))
 	if hx == "":
 		return {"ok": false, "reason": "该标记还没放置"}
+	if g.dz_mode == "planned":
+		if not g.dz_active:
+			return {"ok": false, "reason": "当前不是 DZ 放置阶段"}
+	elif g.dz_mode == "historical":
+		if (marker.get("historicalAlt", []) as Array).is_empty():
+			return {"ok": false, "reason": "历史 DZ 按剧本固定，不能改"}
+		if not g.dz_active and not g.setup_active:
+			return {"ok": false, "reason": "初设已结束，不能再改历史 DZ"}
+	else:
+		return {"ok": false, "reason": "当前 DZ 方案不能回手"}
 	marker["hex"] = ""
 	g.dz_selected = id
-	g._log("DZ 回手：%s（%s）从 %s 收回，重新选格。" % [
-		str(marker.get("nameZh", marker.get("name", ""))),
-		str(marker.get("kind", "DZ")), hx])
+	if g.dz_mode == "historical":
+		# 重新打开原文的二选一窗，让玩家在剧本给的两格之间改选。
+		g.dz_active = true
+		g.dz_side = "allied" if g.profile.side_ids().has("allied") else str(g.profile.default_side())
+		g.dz_alt_marker = id
+		g.dz_alt_options = _historical_options(marker)
+		g._log("历史 DZ 改选：%s（%s）从 %s 收回，等玩家改选 %s。" % [
+			str(marker.get("nameZh", marker.get("name", ""))),
+			str(marker.get("kind", "DZ")), hx, " / ".join(g.dz_alt_options)])
+	else:
+		g._log("DZ 回手：%s（%s）从 %s 收回，重新选格。" % [
+			str(marker.get("nameZh", marker.get("name", ""))),
+			str(marker.get("kind", "DZ")), hx])
 	return {"ok": true, "hex": hx}
 
 

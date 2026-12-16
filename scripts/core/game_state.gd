@@ -1848,6 +1848,13 @@ func dz_unplace(id: String) -> Dictionary:
 	return airdrop_mod.dz_unplace(id)
 
 
+## 历史初设：只有原文给多选（historicalAlt）的标记才允许改选，固定格不开放。
+func dz_rechoosable(id: String) -> bool:
+	if airdrop_mod == null or not airdrop_mod.has_method("dz_rechoosable"):
+		return false
+	return bool(airdrop_mod.dz_rechoosable(id))
+
+
 func dz_place_historical() -> int:
 	if airdrop_mod == null:
 		return 0

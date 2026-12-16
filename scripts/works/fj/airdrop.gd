@@ -266,7 +266,7 @@ func airdrop_hex_for(uid: String) -> String:
 
 
 ## 规划阶段点盘面已放下的占位单位时，反查该格最后一枚还没结算的订单。
-## 只认盘面上有占位标记的伞降/水上机降；空运进场在结算前没有可见单位。
+## 伞降、水上飞机和机降都在盘面留占位/单位图面；结算开始后不再回手。
 ## 只查 orders，不查 queue：结算开始后就不能再回手。
 func planned_uid_at(hx: String) -> String:
 	if _ledger()["stage"] != "planning":
@@ -274,7 +274,7 @@ func planned_uid_at(hx: String) -> String:
 	var found := ""
 	for uid in _ledger()["orders"]:
 		var order: Dictionary = _ledger()["orders"][uid]
-		if str(order.get("mode", "")) not in [PARA, SEA]:
+		if str(order.get("mode", "")) not in [PARA, SEA, LAND]:
 			continue
 		if str(order.get("hex", "")) == hx:
 			found = str(uid)
@@ -969,6 +969,19 @@ func map_markers() -> Array:
 	for pos in sea_marker_hexes():
 		out.append({"hex": str(pos["hex"]),
 			"image": "res://assets/markers/fj/ge_He-59_b.png", "kind": "para"})
+	# 机降（3.4）规划时也在目标机场摆真实算子图面，收起空降窗后点它可回手。
+	for pos in airland_marker_hexes():
+		var luid := str(pos.get("uid", ""))
+		var limg := str(g.unit_def(luid).get("image", ""))
+		if limg == "" and heads.has(luid):
+			# 空降补给站是 heads 条目，没有普通算子图面，仍用它的印刷标记占位。
+			limg = "res://assets/markers/fj/" + str(heads[luid]["image"][0])
+		if limg == "":
+			continue
+		if not limg.begins_with("res://"):
+			limg = "res://assets/counters/fj/" + limg
+		out.append({"hex": str(pos["hex"]), "image": limg,
+			"kind": "airland", "uid": luid})
 	out.append_array(g.profile.fire_support.map_markers())
 	out.append_array(g.profile.engineers.markers())
 	for hx in g.vp_ledger.get("destroyedRefinery", []):
@@ -1019,6 +1032,24 @@ func sea_marker_hexes() -> Array:
 					or bool(order.get("gone", false)):
 				continue
 			if skip_uid != "" and str(order.get("uid", "")) == skip_uid:
+				continue
+			var hx := str(order.get("hex", ""))
+			if hx != "":
+				out.append({"hex": hx, "uid": str(order.get("uid", ""))})
+	return out
+
+
+## 机降批次在结算完成前的占位：用真实算子图面表示该格已有计划，
+## 与伞降/水上飞机同层，收起空降窗后由 planned_uid_at 反查回手。
+func airland_marker_hexes() -> Array:
+	var l := _ledger()
+	var out: Array = []
+	for source in [(l.get("orders", {}) as Dictionary).values(), l.get("queue", [])]:
+		for order in source:
+			if not (order is Dictionary) or str(order.get("mode", "")) != LAND:
+				continue
+			if bool(order.get("aborted", false)) or bool(order.get("landed", false)) \
+					or bool(order.get("gone", false)):
 				continue
 			var hx := str(order.get("hex", ""))
 			if hx != "":

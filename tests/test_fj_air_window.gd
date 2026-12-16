@@ -61,6 +61,13 @@ func _run() -> void:
 	var planned_before: Dictionary = air.controls()["planned"]
 	var back_hex := str(planned_before[planned_before.keys()[0]]["hex"])
 	var back_uid := str(air.planned_uid_at(back_hex))
+	var planned_count := planned_before.size()
+	s.drop_selected = ""
+	# 窗口展开时点同一格不能回手，也不能抢掉继续加投的点击。
+	app._on_hex_clicked(back_hex)
+	await process_frame
+	check("窗口展开时点同格不回手", air.controls()["planned"].size(), planned_count)
+	check("窗口展开时点同格仍保持窗口", app.air_window.visible, true)
 	app.air_close_button.emit_signal("pressed")
 	await process_frame
 	check("回手前名册已收起", app.air_window.visible, false)

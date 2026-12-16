@@ -117,6 +117,17 @@ func _run() -> void:
 	check("5.2 盟军选历史格", bool(alt.get("ok", false)), true)
 	check("5.2 选完自动确认", bool(s2.state.dz_active), false)
 	check("5.2 波兰旅落到所选格", str(s2.state.dz_marker("POL").get("hex", "")), alt_hx)
+	# 原文多选格在初设结束前可改选；固定历史格仍被状态层拒绝。
+	check("5.2 选完进入初设", bool(s2.state.setup_active), true)
+	var rechoose: Dictionary = _cmd(s2, "a", "air_dz_unplace", {"marker": "POL"})
+	check("5.2 多选 DZ 可收回", bool(rechoose.get("ok", false)), true)
+	check("5.2 收回后重开二选一", bool(s2.state.dz_active), true)
+	check("5.2 收回后待选仍是 POL", str(s2.state.dz_alt_marker), "POL")
+	var other_hx := str((s2.state.dz_alt_options as Array)[0])
+	var replace: Dictionary = _cmd(s2, "a", "air_dz_place", {"marker": "POL", "hex": other_hx})
+	check("5.2 可改选另一历史格", bool(replace.get("ok", false)), true)
+	check("5.2 改选后重新关门", bool(s2.state.dz_active), false)
+	check("5.2 波兰旅改落另一格", str(s2.state.dz_marker("POL").get("hex", "")), other_hx)
 
 	# 3) 5.10：历史方案无需玩家逐格放，直接收口并免空投点。
 	var st10 := GameState.new()

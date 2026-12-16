@@ -80,6 +80,16 @@ func _run() -> void:
 	check("5.2 选后自动确认", bool(choose45.get("confirmed", false)), true)
 	check("5.2 12 个历史标记", gs.dz_placed_count(), 12)
 	check("5.2 选后关门", gs.dz_active, false)
+	# 原文多选格：初设结束前可点已放标记改选；固定历史格不走这条路。
+	check("5.2 波兰旅 DZ 可改选", gs.dz_rechoosable("POL"), true)
+	var pol_hx := str(gs.dz_marker("POL").get("hex", ""))
+	var rechoose: Dictionary = gs.dz_unplace("POL")
+	check("5.2 收回多选 DZ", bool(rechoose.get("ok", false)), true)
+	check("5.2 收回后待选", gs.dz_alt_marker, "POL")
+	check("5.2 收回后仍两格", gs.dz_alt_options.size(), 2)
+	check("5.2 收回后标记空", str(gs.dz_marker("POL").get("hex", "")), "")
+	check("5.2 重新放回 A45.05", bool(gs.dz_place("POL", pol_hx).get("ok", false)), true)
+	check("5.2 放回后重新关门", gs.dz_active, false)
 	check("5.2 免点数", gs.air_no_points, true)
 	check("5.2 批次 164", gs.air_schedule.size(), 164)
 	check("5.2 波兰旅落 A45.05", gs.airdrop_hex_for("INS-0671"),
@@ -125,6 +135,12 @@ func _run() -> void:
 	check("5.12 不含 501 团与 502 团 1 营", strays, 0)
 	check("5.12 502 团落 6 枚", gs.airdrop_units("101-502").size(), 6)
 	check("5.12 506 团落 9 枚", gs.airdrop_units("101-506").size(), 9)
+	var fixed_marker: Dictionary = gs.dz_markers[0]
+	var fixed_id := str(fixed_marker.get("id", ""))
+	var fixed_hex := str(fixed_marker.get("hex", ""))
+	check("5.12 固定历史格不可改", gs.dz_rechoosable(fixed_id), false)
+	check("5.12 收回固定格被拒", bool(gs.dz_unplace(fixed_id).get("ok", true)), false)
+	check("5.12 固定格落点不变", str(gs.dz_marker(fixed_id).get("hex", "")), fixed_hex)
 
 	# 5.9 / 5.10 / 5.11：先选方案，选历史 DZ 后免点数。
 	for sid in ["5.9", "5.10", "5.11"]:

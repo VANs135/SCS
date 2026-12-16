@@ -1639,7 +1639,7 @@ func _refresh_dz_window() -> void:
 		c.queue_free()
 	# 5.2/5.3/5.9 历史 DZ 原文「A45.05 or A39.11」：不自动选主格，给玩家点高亮的两格。
 	if str(state.dz_alt_marker) != "":
-		dz_hint.text = "%s：原文可选 %s。点盘面高亮格，选完自动确认。" % [
+		dz_hint.text = "%s：原文可选 %s。点盘面高亮格，选完自动确认；初设结束前点已放标记可改选。" % [
 			str(state.dz_marker(str(state.dz_alt_marker)).get("nameZh", "DZ")),
 			" 或 ".join(state.dz_alt_options)]
 		dz_hist_button.visible = false
@@ -1713,8 +1713,10 @@ func _refresh_dz_window() -> void:
 			state.dz_select(mid)
 			_refresh())
 		dz_list.add_child(b)
-	dz_hint.text = "已放置 %d/%d。选一行，再点地图格；点已放标记可回手重放。同师 DZ 需在共同格 20 格内且互不相邻。" % [
-		state.dz_placed_count(), state.dz_markers.size()]
+	var rewind_hint := "点已放标记可回手重放。" if str(state.dz_mode) == "planned" \
+		else "历史固定格不可改；原文给多选的标记，初设结束前可点已放标记改选。"
+	dz_hint.text = "已放置 %d/%d。选一行，再点地图格；%s同师 DZ 需在共同格 20 格内且互不相邻。" % [
+		state.dz_placed_count(), state.dz_markers.size(), rewind_hint]
 	dz_ok_button.disabled = not state.dz_ready()
 
 
@@ -4673,9 +4675,11 @@ func _is_move_phase() -> bool:
 
 # ---------------------------------------------------------------- initial setup
 ## 2.1b 自由放置阶段：点盘面上已放下的 DZ/LZ 标记，把它收回放置窗重新选格。
-## 历史 DZ 是剧本固定格，不走这条；联机由裁判侧收回。
+## 历史初设只有剧本原文给多选（historicalAlt）的标记才允许改，固定格不走这条。
 func _on_dz_unplace_hex(hx: String) -> bool:
-	if state == null or not state.dz_active or state.dz_mode != "planned":
+	if state == null:
+		return false
+	if not state.dz_active and not (state.dz_mode == "historical" and state.setup_active):
 		return false
 	var mid := ""
 	for m in state.dz_markers:
@@ -4683,6 +4687,8 @@ func _on_dz_unplace_hex(hx: String) -> bool:
 			mid = str(m.get("id", ""))
 			break
 	if mid == "":
+		return false
+	if not state.dz_rechoosable(mid):
 		return false
 	if _is_net():
 		if _net_submit("air_dz_unplace", {"marker": mid}):
@@ -4801,8 +4807,11 @@ func _drop_next_note(nxt: String) -> String:
 
 ## FJ 空降/空运先排单、最后统一结算；结算前点盘面上的占位单位，就是把它
 ## 从已安排名单里收回名册，重新选落点。结算开始后 planned_uid_at 返回空。
+## 只有空降窗收起时才允许回手：窗口展开时点同一格应继续加投，不能抢点击。
 func _on_withdraw_planned_hex(hx: String) -> bool:
 	if state == null or state.phase != GameState.Phase.AIR_DROP:
+		return false
+	if _air_open or (air_window != null and air_window.visible):
 		return false
 	var planner = _planned_air_controller()
 	if planner == null or not planner.has_method("planned_uid_at"):
@@ -4813,7 +4822,9 @@ func _on_withdraw_planned_hex(hx: String) -> bool:
 	if uid == "":
 		return false
 	if _net_fj():
-		_net_submit("air_plan_cancel", {"uid": uid})
+		if not _net_submit("air_plan_cancel", {"uid": uid}):
+			return true
+		state.drop_selected = uid
 	else:
 		if not planner.cancel_order(uid):
 			return false
@@ -7740,10 +7751,12 @@ func _refresh() -> void:
 			var texture := _load_texture(str(marker["image"]))
 			if texture == null:
 				continue
-			# 伞降占位标记单独一层：几个算子就摆几个跳伞小人，落地时自动消失。
-			if str(marker.get("kind", "")) == "para":
+			# 伞降/机降占位标记单独一层：几个算子就摆几个贴图，落地时自动消失。
+			# 机降用真实算子图面，收起空降窗后点它即可回手。
+			var kind := str(marker.get("kind", ""))
+			if kind in ["para", "airland"]:
 				board.para_markers.append({"hex": marker["hex"], "texture": texture})
-			elif str(marker.get("kind", "")) == "aa":
+			elif kind == "aa":
 				board.aa_markers.append({"hex": marker["hex"], "texture": texture})
 			else:
 				board.work_markers.append({"hex": marker["hex"], "texture": texture})

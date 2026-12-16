@@ -44,5 +44,18 @@ func _run() -> void:
 	check("DZ 窗关闭", app.dz_window.visible, false)
 	check("波兰旅落 A39.11", str(st.dz_marker("POL").get("hex", "")), alt)
 
+	# 历史初设给玩家多选的标记，在初设结束前点已放标记可以改选；
+	# 剧本固定格则不允许（5.2 的 POL 是「A45.05 or A39.11」，属可改）。
+	check("5.2 选后仍在初设", st.setup_active, true)
+	app._on_hex_clicked(alt)
+	await process_frame
+	check("改选窗重新打开", st.dz_active, true)
+	check("改选标记仍是 POL", st.dz_alt_marker, "POL")
+	check("改选窗可见", app.dz_window.visible, true)
+	var first := str(st.profile.normalize_hex("A45.05", st.hexes))
+	check("点另一历史格改选", app._on_dz_hex(first), true)
+	check("改选后重新关门", st.dz_active, false)
+	check("波兰旅改落 A45.05", str(st.dz_marker("POL").get("hex", "")), first)
+
 	print("RESULT fails=", fails)
 	quit(1 if fails > 0 else 0)
