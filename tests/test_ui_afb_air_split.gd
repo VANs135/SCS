@@ -35,26 +35,36 @@ func _run() -> void:
 	app.state.active_side = "axis"
 	app.state.phase = GameState.Phase.REINFORCEMENT
 	app.state.begin_phase()
+	app.state.barrage.air_available["axis"] = 8
 	app._refresh()
 	check("the split window is not auto-popped before the air chip is clicked",
-		app.air_split_window.visible, false)
+		app.air_pick_window.visible, false)
 	check("the air chip is clickable in Reinforcement for 1.9b",
 		app._air_chip_clickable, true)
 	_click_air_chip(app)
-	check("the air chip opens the split window",
-		app.air_split_window.visible, true)
+	check("the air chip opens the shared air window",
+		app.air_pick_window.visible, true)
+	check("the old split window is the same control",
+		app.air_split_window == app.air_pick_window, true)
+	check("title is 可用空军", app.air_pick_title.text, "可用空军")
+	check("unsplit row lists all 8 counters", app.air_pick_grid.get_child_count(), 8)
+	check("split row starts empty", app.air_pick_bd_grid.get_child_count(), 0)
+	check("不拆分 button is offered in Reinforcement", app.air_pick_zero.visible, true)
 	app._on_action("end")
 	check("cannot end Reinforcement before deciding the split",
 		app.state.phase, GameState.Phase.REINFORCEMENT)
-	check("the split window stays open until a choice is made",
-		app.air_split_window.visible, true)
+	check("the shared air window stays open until a choice is made",
+		app.air_pick_window.visible, true)
 	check("nothing is split by default", int(app.state.air_split_of("axis")), 0)
-	app._pick_air_split(1)
+	app._air_pick_pick(0)
+	check("selecting an unsplit counter highlights the split action",
+		app.air_pick_fire.text, "拆分为已拆 ×1")
+	app._declare_air_pick(app._air_pick_sel, false)
 	check("the split is recorded", int(app.state.air_split_of("axis")), 1)
 	check("two breakdown counters are created",
 		int(app.state.air_breakdown_remaining("axis")), 2)
-	check("the window closes once the player decides",
-		app.air_split_window.visible, false)
+	check("the shared window closes once the player decides",
+		app.air_pick_window.visible, false)
 	app._pick_air_split(2)
 	check("a second decision is refused", int(app.state.air_split_of("axis")), 1)
 

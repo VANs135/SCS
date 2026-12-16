@@ -74,7 +74,9 @@ func _run() -> void:
 	await process_frame
 	check("窗口打开", app.air_pick_window.visible, true)
 	check("标题是可用空军", app.air_pick_title.text, "可用空军")
-	check("7 张正牌 + 1 张拆分子", app.air_pick_grid.get_child_count(), 8)
+	check("未拆分排 7 张", app.air_pick_grid.get_child_count(), 7)
+	check("已拆排 2 张", app.air_pick_bd_grid.get_child_count(), 2)
+	check("窗口在左上角", app.air_pick_window.position, Vector2(10, 52))
 	check("正牌卡是 Button", app._air_pick_cards[0] is Button, true)
 	check("正牌卡带空袭算子图面", app._air_pick_cards[0].find_children(
 		"*", "TextureRect", true, false).any(func(n): return n.texture != null), true)
@@ -83,14 +85,15 @@ func _run() -> void:
 	check("开火键在窗口可见范围内", app.air_pick_window.get_global_rect().encloses(
 		app.air_pick_fire.get_global_rect()), true)
 
+	app._air_pick_pick(0)
 	app._air_pick_pick(2)
-	check("点第 3 张卡选中 3 枚", app._air_pick_sel, 3)
-	check("开火键显示 3 枚", app.air_pick_fire.text, "空袭 ×3 →")
+	check("任意点第 1、3 张卡共选 2 枚", app._air_pick_sel, 2)
+	check("开火键显示 2 枚", app.air_pick_fire.text, "空袭 ×2 →")
 	check("开火键可点", app.air_pick_fire.disabled, false)
-	check("前三张卡各自高亮", app._air_pick_cards[0].has_theme_stylebox_override("normal") \
+	check("选中的两张卡高亮", app._air_pick_cards[0].has_theme_stylebox_override("normal") \
 		and app._air_pick_cards[2].has_theme_stylebox_override("normal"), true)
 
-	app._air_pick_pick_bd()
+	app._air_pick_pick_bd(0)
 	check("选拆分子后清空正牌", app._air_pick_sel, 0)
 	check("拆分子按钮文案", app.air_pick_fire.text, "投入拆分子 →")
 	check("拆分子可点", app.air_pick_fire.disabled, false)
@@ -100,6 +103,16 @@ func _run() -> void:
 
 	app._close_air_pick()
 	check("关窗后隐藏", app.air_pick_window.visible, false)
+
+	# 多枚一次确认：确认后应把这一批全部结算完，不需要逐枚回点目标格。
+	if s.enemy_units_at(hx, "axis").size() == 1:
+		app._open_air_pick("axis", hx)
+		app._air_pick_pick(0)
+		app._air_pick_pick(1)
+		app._declare_air_pick(2, false)
+		await process_frame
+		check("多枚确认后本格点名批次清零", int(s.air_committed_left(hx)), 0)
+		check("多枚确认后队列已收口", app._air_batch_after.is_empty(), true)
 
 	print("UI AFB air window FAILS=", fails)
 	quit(1 if fails > 0 else 0)

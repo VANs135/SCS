@@ -373,31 +373,10 @@ func _unit_row(uid: String, selected: bool, disabled: bool = false, dim := true,
 		b.add_child(tick)
 
 
-## 1.10：选中可拆步的算子时给「守备队」按钮；能不能拆由作品层判定。
+## 1.10：守备队拆分只走盘面右键菜单，操作面板不再放按钮。
+## 保留空函数只为兼容旧引用；不要在这里恢复按钮。
 func _garrison_button() -> void:
-	if state == null or selected_unit == "" or state.setup_active:
-		return
-	if state.profile == null or not state.profile.has_method("can_create_garrison"):
-		return
-	var chk: Dictionary = state.profile.can_create_garrison(state, selected_unit)
-	if not bool(chk.get("ok", false)):
-		return
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 3)
-	body.add_child(row)
-	var b := Button.new()
-	b.text = "守备队"
-	b.tooltip_text = "拆掉一步，在本格放一枚 2 步 0-2-0 守备队"
-	b.focus_mode = Control.FOCUS_NONE
-	b.custom_minimum_size = Vector2(0, 20)
-	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	b.add_theme_font_size_override("font_size", 8)
-	b.add_theme_color_override("font_color", C_TEXT)
-	b.add_theme_stylebox_override("normal", _style(C_PANEL, C_LINE, 5))
-	b.add_theme_stylebox_override("hover", _style(Color(0.16, 0.21, 0.26, 1.0), C_AMBER, 5))
-	b.add_theme_stylebox_override("pressed", _style(Color(0.10, 0.13, 0.17, 1.0), C_AMBER, 5))
-	b.pressed.connect(func(): action_pressed.emit("garrison"))
-	row.add_child(b)
+	return
 
 
 func _work_stack_limit_text() -> String:

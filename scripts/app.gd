@@ -322,6 +322,8 @@ var _sl_pick := ""
 var _sl_choice: Dictionary = {}
 var _sl_then := "barrage"   # 点选结束后回到哪条流程：barrage / air
 var _air_step_after: Dictionary = {}
+## 多枚空袭一次确认后的连续结算队列；每枚仍各自掷骰、各自点减损。
+var _air_batch_after: Dictionary = {}
 ## 10.0：多格推进时每个单位各自从目标格往外的落点序列。
 ## 战果结算期间临时“看一眼”的堆叠格：只有它能让左侧堆叠窗在结算流程中重新出现。
 var _peek_hex := ""
@@ -389,12 +391,21 @@ var air_pick_window: PanelContainer
 var air_pick_title: Label
 var air_pick_hint: Label
 var air_pick_grid: GridContainer
+var air_pick_bd_grid: GridContainer
+var air_pick_rows: VBoxContainer
+var air_pick_unsp_label: Label
+var air_pick_bd_label: Label
 var air_pick_fire: Button
+var air_pick_zero: Button
 var air_pick_list: VBoxContainer
 var _air_pick_sel := 0
+var _air_pick_sels: Dictionary = {}      # 任意勾选的未拆分算子（不是前缀数量）
 var _air_pick_bd := false
+var _air_pick_bd_index := -1
 var _air_pick_cards: Array = []
+var _air_pick_bd_cards: Array = []
 var _air_pick_bd_card: Button
+var _air_pick_split_cap := 0
 var air_split_window: PanelContainer
 var air_split_title: Label
 var air_split_list: VBoxContainer
@@ -1445,118 +1456,68 @@ func _build_air_pick() -> void:
 	air_pick_hint.add_theme_font_size_override("font_size", 8)
 	air_pick_hint.add_theme_color_override("font_color", Color(0.74, 0.70, 0.60))
 	box.add_child(air_pick_hint)
-	# 复用炮击窗的“算子卡”排法：每枚可用空袭一张卡，不再用一串“投入 N 枚”
-	# 文字行。卡是真 Button，点击不依赖 ScrollContainer 的坐标反查。
+	# 复用炮击窗的“算子卡”排法：每枚可用空袭一张卡，按“未拆分 / 已拆”
+	# 两排列出。拆分窗和点名窗用同一张窗，不再另开一个数量行小窗。
+	air_pick_rows = VBoxContainer.new()
+	air_pick_rows.add_theme_constant_override("separation", 3)
+	box.add_child(air_pick_rows)
+	air_pick_unsp_label = Label.new()
+	air_pick_unsp_label.text = "未拆分"
+	air_pick_unsp_label.add_theme_font_size_override("font_size", 8)
+	air_pick_unsp_label.add_theme_color_override("font_color", Color(0.95, 0.82, 0.54))
+	air_pick_rows.add_child(air_pick_unsp_label)
 	air_pick_grid = GridContainer.new()
 	air_pick_grid.columns = 4
 	air_pick_grid.add_theme_constant_override("h_separation", 3)
 	air_pick_grid.add_theme_constant_override("v_separation", 3)
-	box.add_child(air_pick_grid)
+	air_pick_rows.add_child(air_pick_grid)
+	air_pick_bd_label = Label.new()
+	air_pick_bd_label.text = "已拆"
+	air_pick_bd_label.add_theme_font_size_override("font_size", 8)
+	air_pick_bd_label.add_theme_color_override("font_color", Color(0.64, 0.82, 0.98))
+	air_pick_rows.add_child(air_pick_bd_label)
+	air_pick_bd_grid = GridContainer.new()
+	air_pick_bd_grid.columns = 4
+	air_pick_bd_grid.add_theme_constant_override("h_separation", 3)
+	air_pick_bd_grid.add_theme_constant_override("v_separation", 3)
+	air_pick_rows.add_child(air_pick_bd_grid)
+	var foot := HBoxContainer.new()
+	foot.add_theme_constant_override("separation", 4)
+	box.add_child(foot)
+	air_pick_zero = Button.new()
+	air_pick_zero.text = "不拆分"
+	air_pick_zero.custom_minimum_size = Vector2(62, 26)
+	air_pick_zero.add_theme_font_size_override("font_size", 9)
+	air_pick_zero.visible = false
+	air_pick_zero.pressed.connect(func(): _declare_air_pick(0, false))
+	foot.add_child(air_pick_zero)
 	air_pick_fire = Button.new()
-	air_pick_fire.custom_minimum_size = Vector2(250, 26)
+	air_pick_fire.custom_minimum_size = Vector2(0, 26)
+	air_pick_fire.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	air_pick_fire.add_theme_font_size_override("font_size", 10)
 	air_pick_fire.pressed.connect(func(): _declare_air_pick(_air_pick_sel, _air_pick_bd))
-	box.add_child(air_pick_fire)
+	foot.add_child(air_pick_fire)
 	# 兼容旧测试/外部引用：保留空 list 指针，不再参与布局。
 	air_pick_list = VBoxContainer.new()
 	air_pick_list.visible = false
 
 
-## 1.9b：拆分必须在掷空袭骰的增援阶段决定，所以单独给一个小窗，不塞进点名窗。
+## 1.9b：拆分与点名共用同一张“可用空军”窗，不再另建数量行小窗。
+## 保留旧指针名只为兼容已有测试 / 外部引用。
 func _build_air_split() -> void:
-	air_split_window = PanelContainer.new()
-	air_split_window.position = Vector2(10, 210)
-	air_split_window.add_theme_stylebox_override("panel", _style(
-		Color(0.10, 0.08, 0.14, 0.97), Color(0.52, 0.40, 0.78, 1.0), 7))
-	air_split_window.visible = false
-	add_child(air_split_window)
-	var margin := MarginContainer.new()
-	for side in ["left", "right", "top", "bottom"]:
-		margin.add_theme_constant_override("margin_" + side, 6)
-	air_split_window.add_child(margin)
-	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 4)
-	margin.add_child(box)
-	air_split_title = Label.new()
-	air_split_title.add_theme_font_size_override("font_size", 10)
-	air_split_title.add_theme_color_override("font_color", Color(0.88, 0.84, 0.98))
-	box.add_child(air_split_title)
-	var hint := Label.new()
-	hint.text = "每拆 1 枚正牌 = 2 枚拆分子；拆分子只能单独打格、评值更低（1.9b）"
-	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	hint.custom_minimum_size = Vector2(226, 0)
-	hint.add_theme_font_size_override("font_size", 8)
-	hint.add_theme_color_override("font_color", Color(0.74, 0.70, 0.60))
-	box.add_child(hint)
+	air_split_window = air_pick_window
+	air_split_title = air_pick_title
 	air_split_list = VBoxContainer.new()
-	air_split_list.add_theme_constant_override("separation", 2)
-	box.add_child(air_split_list)
+	air_split_list.visible = false
 
 
+## 拆分决定仍由增援阶段和 air_split_set 收口；窗口本身不自动弹出，
+## 只有顶栏空军按钮或点名流程会打开它。
 func _refresh_air_split_window() -> void:
-	if air_split_window == null or state == null:
+	if air_pick_window == null or state == null:
 		return
-	var p = state.profile
-	var on := p != null and p.has_method("air_breakdown_limit") \
-		and state.phase_key() == "reinforcement" and not state.setup_active \
-		and int(state.air_remaining(str(state.active_side))) > 0
-	var side := str(state.active_side)
-	var key := "%d/%s" % [int(state.turn), side]
-	if key != _air_split_open_key:
-		_air_split_open_key = key
-		_air_split_user_open = false
-	if not on or _air_split_closed.has(key):
-		_air_split_user_open = false
-		air_split_window.visible = false
-		return
-	if not _side_can_see(side):
-		# PVE 的 AI 不拆，保持简单；联机只隐藏，不替对方作决定。
-		if _is_pve():
-			state.declare_air_split(side, 0)
-			_air_split_closed[key] = true
-		_air_split_user_open = false
-		air_split_window.visible = false
-		return
-	if int(state.air_split_of(side)) > 0:
-		_air_split_user_open = false
-		air_split_window.visible = false
-		return
-	if state.barrage != null and bool(state.barrage.air_split_set.get(side, false)):
-		# 联机“不拆分”也要等裁判落 air_split_set 后才关窗。
-		_air_split_user_open = false
-		air_split_window.visible = false
-		return
-	var top := int(state.air_split_max(side))
-	if top <= 0:
-		# 联机不替裁判写 air_split_set；本机只按无拆分可选项关窗。
-		if not _is_net():
-			state.declare_air_split(side, 0)
-		_air_split_closed[key] = true
-		_air_split_user_open = false
-		air_split_window.visible = false
-		return
-	air_split_title.text = "%s 空袭拆分 · 第 %d 回合" % [state.side_name(side), state.turn]
-	for c in air_split_list.get_children():
-		air_split_list.remove_child(c)
-		c.queue_free()
-	var zero := _window_row("不拆分（全部按正牌用）", false)
-	zero.custom_minimum_size = Vector2(0, 22)
-	zero.pressed.connect(func(): _pick_air_split(0))
-	air_split_list.add_child(zero)
-	for k in range(1, top + 1):
-		var row := _window_row("拆 %d 枚正牌 → %d 枚拆分子" % [k, 2 * k], false)
-		row.custom_minimum_size = Vector2(0, 22)
-		row.pressed.connect(func(): _pick_air_split(k))
-		air_split_list.add_child(row)
-	# 补员窗在左侧 10,52；拆分窗放在它下方，两个窗同时开着也不互相压住。
-	var split_y := 210.0
-	if repl_window != null and repl_window.visible:
-		split_y = maxf(270.0, repl_window.position.y + repl_window.size.y + 8.0)
-	air_split_window.position = Vector2(10, split_y)
-	air_split_window.reset_size()
-	air_split_window.visible = _air_split_user_open
-	if air_split_window.visible:
-		air_split_window.move_to_front()
+	if _air_pick_hex == "" and air_pick_window.visible and _air_split_pending_side() == "":
+		_close_air_pick()
 
 
 func _pick_air_split(count: int) -> void:
@@ -1575,6 +1536,11 @@ func _pick_air_split(count: int) -> void:
 	_air_split_user_open = false
 	air_split_window.visible = false
 	_refresh()
+	if count <= 0:
+		_toast("本回合不拆分空袭")
+	else:
+		_toast("已拆 %d 枚：未拆分剩 %d，已拆 %d" % [
+			count, int(state.air_regular_left(side)), int(state.air_breakdown_left(side))])
 
 
 func _close_air_pick() -> void:
@@ -1583,8 +1549,12 @@ func _close_air_pick() -> void:
 	_air_pick_hex = ""
 	_air_pick_side = ""
 	_air_pick_sel = 0
+	_air_pick_sels.clear()
 	_air_pick_bd = false
+	_air_pick_bd_index = -1
+	_air_pick_split_cap = 0
 	_air_pick_cards.clear()
+	_air_pick_bd_cards.clear()
 	_air_pick_bd_card = null
 
 
@@ -1596,49 +1566,69 @@ func _open_air_pick(side: String, hx: String) -> void:
 	_air_pick_hex = hx
 	_air_pick_side = side
 	_air_pick_sel = 0
+	_air_pick_sels.clear()
 	_air_pick_bd = false
+	_air_pick_bd_index = -1
 	_air_pick_cards.clear()
+	_air_pick_bd_cards.clear()
 	_air_pick_bd_card = null
+	_air_pick_split_cap = int(state.air_split_max(side)) if hx == "" else 0
 	air_pick_title.text = "可用空军"
 	for c in air_pick_grid.get_children():
 		air_pick_grid.remove_child(c)
+		c.queue_free()
+	for c in air_pick_bd_grid.get_children():
+		air_pick_bd_grid.remove_child(c)
 		c.queue_free()
 	var full := int(state.air_regular_left(side))
 	var bd_rating := 0
 	if state.profile != null and state.profile.has_method("air_strike_breakdown_rating"):
 		bd_rating = int(state.profile.air_strike_breakdown_rating(side))
 	var bd_left := int(state.air_breakdown_left(side)) if bd_rating > 0 else 0
-	air_pick_hint.text = "格 %s · 正牌 %d 枚，拆分子 %d 枚 · 先点名全部，再逐枚结算（1.9）" \
-		% [hx, full, bd_left]
-	if bd_left > 0:
-		air_pick_hint.text += "\n拆分子只能单独打格（1.9b）"
+	var rating := int(state.profile.air_strike_rating(side)) if state.profile != null else 0
+	if hx == "":
+		air_pick_hint.text = "第 %d 回合 · 未拆分 %d 枚（%d 点）/ 已拆 %d 枚（%d 点）\n选中未拆分算子后确认拆分；每拆 1 枚 = 2 枚已拆，原算子消失（1.9b）" \
+			% [state.turn, full, rating, bd_left, bd_rating]
+		air_pick_hint.text += "\n本回合最多拆 %d 枚" % _air_pick_split_cap if _air_pick_split_cap > 0 \
+			else "\n本回合没有可拆额度"
+	else:
+		air_pick_hint.text = "目标 %s · 未拆分 %d 枚（%d 点）/ 已拆 %d 枚（%d 点）\n先点名全部，再逐枚结算（1.9）；已拆只能单独打格" \
+			% [hx, full, rating, bd_left, bd_rating]
 	var side_name := str(state.side_name(side))
 	var air_tex: Texture2D = air_markers.get(side, null)
 	if air_tex == null:
 		air_tex = _load_texture("res://assets/markers/afb/%s_AIR.png" \
 			% ("GE" if side == "axis" else "SU"))
-	var rating := int(state.profile.air_strike_rating(side)) if state.profile != null else 0
 	for i in range(full):
-		var card := _air_pick_card(air_tex, rating, "空袭")
-		card.tooltip_text = "%s 空袭正牌 %d，评值 %d" % [side_name, i + 1, rating]
+		var card := _air_pick_card(air_tex, rating, "未拆分")
+		card.tooltip_text = "%s 未拆分空袭 %d，评值 %d" % [side_name, i + 1, rating]
 		card.pressed.connect(_air_pick_pick.bind(i))
 		air_pick_grid.add_child(card)
 		_air_pick_cards.append(card)
-	if bd_left > 0:
-		_air_pick_bd_card = _air_pick_card(air_tex, bd_rating, "拆分子")
-		_air_pick_bd_card.tooltip_text = "%s 空袭拆分子，评值 %d；只能单独打格" % [side_name, bd_rating]
-		_air_pick_bd_card.pressed.connect(_air_pick_pick_bd)
-		air_pick_grid.add_child(_air_pick_bd_card)
+	for j in range(bd_left):
+		var card := _air_pick_card(air_tex, bd_rating, "已拆")
+		card.tooltip_text = "%s 已拆空袭 %d，评值 %d；只能单独打格" % [side_name, j + 1, bd_rating]
+		card.pressed.connect(_air_pick_pick_bd.bind(j))
+		air_pick_bd_grid.add_child(card)
+		_air_pick_bd_cards.append(card)
+	if not _air_pick_bd_cards.is_empty():
+		_air_pick_bd_card = _air_pick_bd_cards[0]
+	air_pick_unsp_label.visible = true
+	air_pick_bd_label.visible = true
+	air_pick_zero.visible = hx == ""
 	if full == 0 and bd_left == 0:
 		_close_air_pick()
 		_note("空袭", "本回合没有可投入的空袭")
 		return
 	_choice_button(air_pick_fire, true)
 	_refresh_air_pick_state()
-	var rows := int(ceil(float(_air_pick_cards.size() + (1 if _air_pick_bd_card != null else 0)) / 4.0))
-	air_pick_window.reset_size()
-	air_pick_window.size = Vector2(280, minf(34.0 + maxf(1.0, float(rows)) * 70.0
-		+ 40.0 + (12.0 if bd_left > 0 else 0.0), 430.0))
+	var reg_rows := int(ceil(float(full) / 4.0))
+	var bd_rows := int(ceil(float(bd_left) / 4.0))
+	var content_h := 108.0 + maxf(1.0, float(reg_rows)) * 70.0 + float(bd_rows) * 70.0
+	if hx != "":
+		content_h += 8.0
+	air_pick_window.position = Vector2(10, 52)
+	air_pick_window.size = Vector2(292, clampf(content_h, 180.0, 480.0))
 	air_pick_window.visible = true
 	air_pick_window.move_to_front()
 
@@ -1705,10 +1695,20 @@ func _air_pick_style(b: Button, selected: bool) -> void:
 
 func _refresh_air_pick_state() -> void:
 	for i in range(_air_pick_cards.size()):
-		_air_pick_style(_air_pick_cards[i], not _air_pick_bd and i < _air_pick_sel)
-	if _air_pick_bd_card != null:
-		_air_pick_style(_air_pick_bd_card, _air_pick_bd)
+		_air_pick_style(_air_pick_cards[i], _air_pick_sels.has(i))
+	for i in range(_air_pick_bd_cards.size()):
+		_air_pick_style(_air_pick_bd_cards[i], _air_pick_bd and i == _air_pick_bd_index)
 	if air_pick_fire == null:
+		return
+	if _air_pick_hex == "":
+		# 增援阶段：选中的未拆分算子全部拿去拆分。
+		if _air_pick_sel > 0:
+			air_pick_fire.text = "拆分为已拆 ×%d" % _air_pick_sel
+			air_pick_fire.disabled = _air_pick_split_cap <= 0 \
+				or _air_pick_sel > _air_pick_split_cap
+		else:
+			air_pick_fire.text = "选择未拆分算子"
+			air_pick_fire.disabled = true
 		return
 	if _air_pick_bd:
 		air_pick_fire.text = "投入拆分子 →"
@@ -1722,24 +1722,46 @@ func _refresh_air_pick_state() -> void:
 
 
 func _air_pick_pick(index: int) -> void:
+	# 已拆与未拆分不能混选；点未拆分时清掉已拆。
 	_air_pick_bd = false
-	if index < _air_pick_sel:
-		_air_pick_sel = index
+	_air_pick_bd_index = -1
+	if _air_pick_sels.has(index):
+		_air_pick_sels.erase(index)
 	else:
-		_air_pick_sel = index + 1
+		if _air_pick_hex == "" and _air_pick_split_cap > 0 \
+				and _air_pick_sels.size() >= _air_pick_split_cap:
+			_toast("本回合最多拆 %d 枚" % _air_pick_split_cap)
+			return
+		_air_pick_sels[index] = true
+	_air_pick_sel = _air_pick_sels.size()
 	_refresh_air_pick_state()
 
 
-func _air_pick_pick_bd() -> void:
-	_air_pick_bd = not _air_pick_bd
-	if _air_pick_bd:
-		_air_pick_sel = 0
+func _air_pick_pick_bd(index: int = 0) -> void:
+	if _air_pick_hex == "":
+		_toast("已拆算子不能再拆")
+		return
+	var same := _air_pick_bd and _air_pick_bd_index == index
+	_air_pick_sels.clear()
+	_air_pick_sel = 0
+	_air_pick_bd = not same
+	_air_pick_bd_index = index if _air_pick_bd else -1
 	_refresh_air_pick_state()
 
 
 func _declare_air_pick(count: int, as_breakdown: bool) -> void:
 	var hx := _air_pick_hex
 	var side := _air_pick_side
+	# 增援阶段拆分：同一张窗，没有目标格；确认后只落拆分决定。
+	if hx == "":
+		if count <= 0:
+			_pick_air_split(0)
+			return
+		if _air_pick_split_cap <= 0 or count > _air_pick_split_cap:
+			_toast("本回合最多拆 %d 枚" % _air_pick_split_cap)
+			return
+		_pick_air_split(count)
+		return
 	_close_air_pick()
 	if hx == "" or side == "":
 		return
@@ -1756,7 +1778,94 @@ func _declare_air_pick(count: int, as_breakdown: bool) -> void:
 	if not bool(r.get("ok", false)):
 		_note("空袭", str(r.get("reason", "无法点名")))
 		return
-	_resolve_air_target(hx)
+	# 一次点名多枚：确认即连续结算完这一批，不再让玩家逐枚回点目标格。
+	_air_batch_after = {"hx": hx, "side": side, "left": count,
+		"results": [], "resume": _air_resume.duplicate()}
+	_air_resume = {}
+	_resolve_air_batch_next()
+
+
+func _resolve_air_batch_next() -> void:
+	if _air_batch_after.is_empty():
+		return
+	var hx := str(_air_batch_after.get("hx", ""))
+	var side := str(_air_batch_after.get("side", ""))
+	while int(_air_batch_after.get("left", 0)) > 0:
+		_air_batch_after["left"] = int(_air_batch_after["left"]) - 1
+		var d: Dictionary = state.resolve_air_strike(side, hx)
+		if not bool(d.get("ok", false)):
+			_note("空袭失败", str(d.get("reason", "目标无效")))
+			break
+		var kill: Dictionary = d.get("kill", {}) if d.get("kill", {}) is Dictionary else {}
+		var kill_choice: Dictionary = kill.get("choice", {}) if kill is Dictionary else {}
+		var step_choice: Dictionary = d.get("step_choice", {}) if d.get("step_choice", {}) is Dictionary else {}
+		if not kill_choice.is_empty() or not step_choice.is_empty():
+			_br_choices = []
+			if not kill_choice.is_empty():
+				_br_choices.append({"slot": "kill", "pending": kill_choice, "holder": d, "target": hx})
+			if not step_choice.is_empty():
+				_br_choices.append({"slot": "step", "pending": step_choice, "holder": d, "target": hx})
+			_air_step_after = {"hx": hx, "d": d, "side": side, "batch": true}
+			_sl_then = "air"
+			_open_step_loss_choice()
+			return
+		_air_batch_after["results"].append(d)
+	_air_batch_finish()
+
+
+func _air_batch_finish() -> void:
+	var b := _air_batch_after
+	_air_batch_after = {}
+	if b.is_empty():
+		return
+	var hx := str(b.get("hx", ""))
+	var results: Array = b.get("results", [])
+	if results.size() == 1:
+		_show_result("空袭", results[0], "barrage")
+	elif results.size() > 1:
+		_show_air_batch_card(hx, results)
+	else:
+		_note("空袭", "空袭没有结算")
+	var resume: Dictionary = b.get("resume", {})
+	_end_mode()
+	_air_resume = {}
+	if not resume.is_empty():
+		var back := str(resume.get("hex", ""))
+		var keep: Array = resume.get("units", [])
+		if back != "" and not keep.is_empty():
+			_select_hex(back, bool(resume.get("expand", false)), keep)
+			selected_unit = str(resume.get("unit", selected_unit))
+			_refresh()
+		return
+	_select_hex(hx, false)
+
+
+## 一批多枚共用一张结果卡：每枚一行，骰条放各枚主骰与 Kill Roll。
+func _show_air_batch_card(hx: String, results: Array) -> void:
+	panel.visible = false
+	var lines: Array = []
+	var main_dice: Array = []
+	var kill_dice: Array = []
+	for i in results.size():
+		var d: Dictionary = results[i]
+		var rating := int(d.get("rating", 0))
+		var mod := int(d.get("mod", 0))
+		var outcome := "DG" if bool(d.get("dg", false)) else "无 DG"
+		if bool(d.get("step", false)):
+			outcome += " · 减损"
+		var line := "第 %d 枚：射击 %d · 地形 %+d · %s" % [i + 1, rating, mod, outcome]
+		var kill: Dictionary = d.get("kill", {}) if d.get("kill", {}) is Dictionary else {}
+		if not kill.is_empty():
+			if bool(kill.get("hit", false)):
+				var killed := str(kill.get("unit", ""))
+				line += " · Kill%s" % ((" " + state.unit_name(killed)) if killed != "" else "")
+			else:
+				line += " · Kill 无效果"
+			kill_dice.append(int(kill.get("roll", 0)))
+		lines.append(line)
+		main_dice.append(int(d.get("roll", 0)))
+	var dice := main_dice + kill_dice
+	_show_result_card("空袭 %s ×%d" % [hx, results.size()], lines, dice)
 
 
 func _window_row(text: String, selected: bool) -> Button:
@@ -5629,7 +5738,7 @@ func _on_air_chip_input(event: InputEvent) -> void:
 		if _air_mode:
 			_exit_air_mode()
 			return
-		# AFB 1.9b：增援阶段没有目标可点，空军按钮先开拆分窗。
+		# AFB 1.9b：增援阶段没有目标可点，空军按钮直接开同一张“可用空军”窗拆分。
 		if _air_split_pending_side() != "":
 			_toggle_air_split_window()
 			return
@@ -5719,9 +5828,16 @@ func _air_split_pending_side() -> String:
 
 
 func _toggle_air_split_window() -> void:
-	if air_split_window == null or _air_split_pending_side() == "":
+	var side := _air_split_pending_side()
+	if side == "" or air_pick_window == null:
 		return
-	_air_split_user_open = not air_split_window.visible
+	# 同一张可用空军窗：再点一次顶栏就是收起，不再另开数量行小窗。
+	if air_pick_window.visible and _air_pick_hex == "":
+		_close_air_pick()
+		_refresh()
+		return
+	_open_air_pick(side, "")
+	_air_split_user_open = true
 	_refresh()
 
 
@@ -5735,6 +5851,8 @@ func _exit_air_mode() -> void:
 	_air_targets.clear()
 	_air_for = ""
 	_air_resume = {}
+	_air_batch_after = {}
+	_air_step_after = {}
 	_close_air_pick()
 	mode = "normal"
 	board.mode = "normal"
@@ -5776,6 +5894,9 @@ func _start_air_mode(for_side := "") -> void:
 		return
 	_air_mode = true
 	_air_for = use_side
+	_air_batch_after = {}
+	_air_step_after = {}
+	_close_air_pick()
 	_air_targets = targets
 	mode = "air"
 	_combat_previews.clear()
@@ -5863,6 +5984,13 @@ func _air_after_choice() -> void:
 	if a.is_empty():
 		return
 	var d: Dictionary = a["d"]
+	if bool(a.get("batch", false)):
+		# 多枚批次：这一枚的减损点选完成后，继续下一枚。
+		if _air_batch_after.is_empty():
+			return
+		_air_batch_after["results"].append(d)
+		_resolve_air_batch_next()
+		return
 	_show_result("空袭", d, "barrage")
 	var resume: Dictionary = a.get("resume", {})
 	_end_mode()
@@ -6269,9 +6397,6 @@ func _on_action(action: String) -> void:
 		return
 	if action.begins_with("engineer_"):
 		_start_engineer(action.substr("engineer_".length()))
-		return
-	if action == "garrison":
-		_make_garrison()
 		return
 	if action == "cancel":
 		_end_engineer_silent()
@@ -7181,22 +7306,7 @@ func _cancel_assign() -> void:
 	_refresh()
 
 
-# ---------------------------------------------------------------- 1.10 守备队
-## 把选中算子的一步换成同格一枚守备队；判定与落子都在作品层。
-func _make_garrison() -> void:
-	if state == null or selected_unit == "" or state.game_over:
-		return
-	if state.profile == null or not state.profile.has_method("create_garrison"):
-		return
-	var res: Dictionary = state.profile.create_garrison(state, selected_unit)
-	if not bool(res.get("ok", false)):
-		_toast(str(res.get("reason", "不能组建守备队")))
-		return
-	_refresh()
-	_toast("已组建守备队（%s）" % str(res.get("hex", "")))
-
-
-# ---------------------------------------------------------------- 1.15 工兵
+# --------------------------------------------------------- 1.15 工兵
 ## 工兵作业的壳：进工兵态后盘面只剩「点高亮的格边」，掷骰与成败都出卡片。
 func _start_engineer(kind: String) -> void:
 	if state == null or selected_unit == "" or state.game_over:
@@ -7709,6 +7819,8 @@ func _end_mode() -> void:
 	_air_targets.clear()
 	_air_for = ""
 	_air_resume = {}
+	_air_batch_after = {}
+	_air_step_after = {}
 	if was_interrupt:
 		if (not _net_interrupt.is_empty() \
 				and str(_net_interrupt.get("side", "")) == interrupted_side) \
@@ -7896,7 +8008,8 @@ func _refresh() -> void:
 	if mode_icon != null:
 		mode_icon.texture = air_markers.get(air_holder, null)
 	if air_chip != null:
-		var split_open := split_side != "" and air_split_window != null and air_split_window.visible
+		var split_open := split_side != "" and air_pick_window != null \
+			and air_pick_window.visible and _air_pick_hex == ""
 		air_chip.add_theme_stylebox_override("panel", _chip_style(
 			Color(0.141, 0.106, 0.180, 1.0) if _air_mode or split_open \
 				else Color(0.141, 0.118, 0.090, 1.0),

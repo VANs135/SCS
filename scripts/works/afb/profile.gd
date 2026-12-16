@@ -441,6 +441,23 @@ func create_garrison(state, uid: String) -> Dictionary:
 	return {"ok": true, "garrison": gid, "hex": hx}
 
 
+## 1.10 的守备队拆分只走盘面右键菜单，不在操作面板另放按钮。
+func unit_rule_actions(state, uid: String, _target: String, _guns: Array) -> Array:
+	var out: Array = []
+	if uid == "":
+		return out
+	var chk := can_create_garrison(state, uid)
+	if bool(chk.get("ok", false)):
+		out.append({"id": "buildGarrison", "uid": uid, "label": "拆分守备队"})
+	return out
+
+
+func apply_rule_action(state, action: Dictionary) -> bool:
+	if str(action.get("id", "")) != "buildGarrison":
+		return false
+	return bool(create_garrison(state, str(action.get("uid", ""))).get("ok", false))
+
+
 func unit_may_attack(state, uid: String) -> bool:
 	if str(state.unit_def(uid).get("type", "")) == "garrison":
 		return false
