@@ -245,7 +245,8 @@ func map_markers() -> Array:
 		if scope.get("turn") == g.turn:
 			for uid in scope["guns"]:
 				if g.is_alive(uid) and g.unit_state[uid]["hex"] != "":
-					markers.append({"hex": g.unit_state[uid]["hex"], "image": g.profile.marker_path("FJM004")})
+					markers.append({"hex": g.unit_state[uid]["hex"],
+						"image": g.profile.marker_path("FJM004"), "kind": "aa"})
 	for gun in _standing():
 		if _mission_intact(gun):
 			# 印面图名以源库标记层为准（for_counter → images.file）：1/Pol-NB 的弹幕图是

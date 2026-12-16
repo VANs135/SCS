@@ -98,6 +98,10 @@ func _run() -> void:
 			await process_frame
 			var after: Dictionary = air.controls()["pending"]
 			check("防空开火键能实际提交", after.is_empty() or str(after.get("type", "")) != before_type, true)
+			var fired_tex: Array = app.board.aa_markers.map(
+				func(m): return str(m["texture"].resource_path))
+			check("AA Fired 标记落到盘面顶层", fired_tex.has(
+				"res://assets/markers/fj/du_AA-Fired_b.png"), true)
 
 	# PVE：轮到德军 AI 时，德军的空降名册不能开给盟军玩家。
 	app.game_mode = "PVE"

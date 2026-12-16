@@ -107,6 +107,8 @@ var work_markers: Array = []
 var air_orders: Array = []
 ## 伞降批次还没落地时的跳伞小人占位：{hex, texture}，一个算子一枚。
 var para_markers: Array = []
+## AA Fired 标记单独压在最上层：防空炮已开火后，该标记不能被算子正面盖住。
+var aa_markers: Array = []
 var show_vp: bool = true
 var objective_sides: Dictionary = {}
 
@@ -1437,11 +1439,35 @@ func _draw() -> void:
 				Color(1.0, 0.92, 0.65, 1.0))
 
 	_draw_para_markers(r, view_rect)
+	_draw_aa_markers(r, view_rect)
 	_draw_engineer_works(r, view_rect)
 	if printed_tracks != null:
 		printed_tracks.draw_on(self, view_rect)
 	_draw_turn_track()
 	_draw_held_reinf(_scale(), view_rect)
+
+
+## AA Fired 标记：画在算子之上、格右上角，避免被正面算子盖住；同格多炮横排。
+func _draw_aa_markers(r: float, view_rect: Rect2) -> void:
+	if aa_markers.is_empty() or state == null:
+		return
+	var counts := {}
+	for entry in aa_markers:
+		var hx := str(entry.get("hex", ""))
+		var tex = entry.get("texture", null)
+		var h: Dictionary = state.hexes.get(hx, {})
+		if h.is_empty() or tex == null:
+			continue
+		var center := map_to_screen(Vector2(float(h["cx"]), float(h["cy"])))
+		if not view_rect.has_point(center):
+			continue
+		var index := int(counts.get(hx, 0))
+		var size := maxf(14.0, r * 0.62)
+		var offset := Vector2(r * 0.58 - size * index, -r * 0.84)
+		var rect := Rect2(center + offset, Vector2.ONE * size)
+		draw_rect(rect.grow(1.5), Color(0.05, 0.04, 0.03, 0.88), true)
+		draw_texture_rect(tex, rect, false)
+		counts[hx] = index + 1
 
 
 ## 伞降占位：同格有几枚没落地的伞降批次就画几个跳伞小人；超过 4 个补数字。
