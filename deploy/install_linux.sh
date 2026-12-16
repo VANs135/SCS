@@ -116,6 +116,18 @@ fi
 mv /opt/scs/game.new /opt/scs/game
 chown -R scs:scs /opt/scs/game
 
+echo "== 4.1/9 导入 Godot 脚本类缓存 =="
+# 发布包不含 .godot 缓存；不先导入，class_name 全局类（如 WorkRegistry）会解析失败。
+if ! runuser -u scs -- env HOME=/opt/scs /opt/scs/bin/godot --headless --path /opt/scs/game --import >/tmp/scs-godot-import.log 2>&1; then
+  tail -n 40 /tmp/scs-godot-import.log >&2 || true
+  echo "Godot 项目导入失败，见 /tmp/scs-godot-import.log" >&2
+  exit 1
+fi
+if [[ ! -f /opt/scs/game/.godot/global_script_class_cache.cfg ]]; then
+  echo "Godot 导入后仍缺少 global_script_class_cache.cfg" >&2
+  exit 1
+fi
+
 echo "== 5/9 签发证书 =="
 if [[ ! -f "/etc/letsencrypt/live/${DOMAIN}/fullchain.pem" ]]; then
   systemctl stop caddy >/dev/null 2>&1 || true

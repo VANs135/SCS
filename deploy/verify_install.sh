@@ -53,11 +53,14 @@ else
   bad "缺少 /opt/scs/data/lobby_info.json"
 fi
 
-HTTP="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 12 "https://${DOMAIN}/" 2>/dev/null || true)"
-case "$HTTP" in
-  400|426|404) ok "HTTPS 入口可达（HTTP ${HTTP}，WebSocket 端点正常拒绝普通 GET）" ;;
+WS_CODE="$(curl -sS --http1.1 -o /dev/null -w '%{http_code}' --max-time 5 \
+  -H 'Connection: Upgrade' -H 'Upgrade: websocket' \
+  -H 'Sec-WebSocket-Version: 13' -H 'Sec-WebSocket-Key: SGVsbG9XU2NhbGxBQUFBQQ==' \
+  "https://${DOMAIN}/" 2>/dev/null || true)"
+case "$WS_CODE" in
+  101) ok "HTTPS/WSS 入口可达（WebSocket 握手 101）" ;;
   000) bad "HTTPS ${DOMAIN} 连接失败（DNS/证书/Caddy）" ;;
-  *) echo "WARN HTTPS 返回 HTTP ${HTTP}，请确认 Caddy 到 127.0.0.1:7788 转发是否正常";;
+  *) echo "WARN HTTPS 握手返回 HTTP ${WS_CODE}，请确认 Caddy 到 127.0.0.1:7788 转发是否正常";;
 esac
 
 if [[ "$fail" -ne 0 ]]; then

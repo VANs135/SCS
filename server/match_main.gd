@@ -27,6 +27,7 @@ const StoreScript = preload("res://scripts/net/match_store.gd")
 const HostScript = preload("res://scripts/net/direct_host.gd")
 const Proto = preload("res://scripts/net/protocol.gd")
 const LeaseScript = preload("res://scripts/net/match_lease.gd")
+const ProcessAlive = preload("res://scripts/net/process_alive.gd")
 
 var host = null
 var session = null
@@ -199,7 +200,7 @@ func _serve() -> void:
 		var now := Time.get_ticks_msec()
 		if lobby_pid > 0 and now >= _next_lobby_ms:
 			_next_lobby_ms = now + 1000
-			if not OS.is_process_running(lobby_pid):
+			if not ProcessAlive.is_alive(lobby_pid):
 				# 不在这里直接 quit：走正常收尾，确保监听端口和存档锁都释放。
 				print("[match] lobby process gone: ", lobby_pid)
 				lobby_gone = true

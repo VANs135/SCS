@@ -15,6 +15,7 @@ extends RefCounted
 const Proto = preload("res://scripts/net/protocol.gd")
 const MatchLeaseScript = preload("res://scripts/net/match_lease.gd")
 const NetCaps = preload("res://scripts/net/net_caps.gd")
+const ProcessAlive = preload("res://scripts/net/process_alive.gd")
 
 const ST_WAITING := "waiting"
 const ST_PLAYING := "playing"
@@ -415,7 +416,7 @@ func _match_lease_configured(room: Dictionary) -> bool:
 func _pid_alive(pid: int) -> bool:
 	if is_pid_alive_fn.is_valid():
 		return bool(is_pid_alive_fn.call(pid))
-	return OS.is_process_running(pid)
+	return ProcessAlive.is_alive(pid)
 
 
 func _reset_to_waiting(room: Dictionary, reason: String, clear_online: bool = false) -> void:
@@ -737,7 +738,7 @@ static func acquire_index_lease(index_path: String, owner_pid: int = 0) -> Dicti
 	var old_updated := int(old.get("updatedAt", old.get("startedAt", 0)))
 	# 心跳新鲜但持有进程已经不在了（例如大厅被直接 kill 后立即重启），
 	# 不能因为旧心跳还在 TTL 内就拒绝接管；否则重启要白等最多 20 秒。
-	var holder_alive := old_pid > 0 and OS.is_process_running(old_pid)
+	var holder_alive := ProcessAlive.is_alive(old_pid)
 	if old_pid > 0 and old_pid != owner_pid and holder_alive \
 			and now - old_updated < INDEX_LEASE_TTL_SEC:
 		return {"ok": false, "code": "ALREADY_RUNNING",
