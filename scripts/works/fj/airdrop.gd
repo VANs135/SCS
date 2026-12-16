@@ -534,7 +534,9 @@ func _next_aa_hex() -> void:
 		if _aa_points(hx) >= 4:
 			l["aaDone"][hx] = true
 			continue
-		if _mandatory_guns(hx).is_empty() and _optional_guns(hx).is_empty():
+		# 没有可选炮（包括“只有同格强制炮、没有可另选的炮”）就不开应答窗口：
+		# 同格强制点数照 1.8a 自动计入，玩家没有可点的炮时直接进入落地。
+		if _optional_guns(hx).is_empty():
 			l["aaDone"][hx] = true
 			continue
 		hexes.append(hx)
@@ -557,6 +559,14 @@ func choose_aa_hex(hx: String) -> Dictionary:
 	for uid in info["guns"]:
 		if not bool(info["guns"][uid]["mandatory"]):
 			ids.append(uid)
+	# 只有同格强制炮、没有可另选的炮：不打开空窗口，强制点数自动计入后直接下一格。
+	if ids.is_empty():
+		l["aaDone"][hx] = true
+		l["pending"] = {}
+		_next_aa_hex()
+		if l["pending"].is_empty():
+			_process()
+		return {"ok": true}
 	l["pending"] = {"type": "aaGuns", "hex": hx, "options": ids,
 		"guns": info["guns"], "points": int(info["points"]), "cap": int(info["cap"]),
 		"mandatory": int(info["mandatory"]), "side": l["defender"],

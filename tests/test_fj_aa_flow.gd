@@ -69,6 +69,16 @@ func _run() -> void:
 		air.confirm_choice("")
 	check("waiving AA lands every platoon", s.air_done.size(), 24)
 
+	# 没有能应答的防空单位时，不弹“防空应答”窗口，直接进入落地。
+	var noaa := _match("5.1")
+	for uid in noaa.unit_state:
+		if noaa.unit_side(str(uid)) == "allied" and noaa.unit_def(str(uid)).get("aa") is Dictionary:
+			noaa.unit_state[uid]["dg"] = true
+	check("no-AA batch queues", noaa.airdrop_mod.queue_historical() > 0, true)
+	check("no-AA batch resolves past AA", noaa.airdrop_mod.resolve_orders(), true)
+	var noaa_pending: Dictionary = noaa.airdrop_mod.controls()["pending"]
+	check("no-AA skips the AA response", str(noaa_pending.get("type", "")), "")
+
 	# 1.8a：3 点 + 2 点同格只算 4 点有效；超出部分浪费，不能拒绝确认。
 	var cap := _match("5.1")
 	var cap_air = cap.airdrop_mod
