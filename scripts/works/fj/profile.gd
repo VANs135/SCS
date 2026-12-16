@@ -15,6 +15,8 @@ var _scenario: Dictionary = {}
 var _turn_track: Dictionary = {}
 var _panel_data: Dictionary = {}
 var _marker_paths: Dictionary = {}
+## 站立弹幕标记：算子 id → 标记 id（源库 FJ_Markers.json 的 barrage 条目都带 for_counter）。
+var _barrage_markers: Dictionary = {}
 var _track_bindings: Array = []
 var _victory_rules: Dictionary = {}
 var _map_features: Dictionary = {}
@@ -222,6 +224,8 @@ func overrun_edge_multiplier(kind: String) -> float:
 
 func attack_from_multiplier(state, uid: String) -> float:
 	var names: Array = state.terrain_names(state.unit_state[uid]["hex"])
+	# FJ 1.1f: 31.19 同时是 City 与 Full-Hex Bridge，两者修正相互抵消，
+	# 从该格向外攻击只按 x1（另外两座桥才是 x1/4）。
 	if "Full-Hex Bridge" in names and "City" not in names:
 		return tables.attack_multiplier("Full-Hex Bridge")
 	return 1.0
@@ -263,6 +267,7 @@ func attack_block_reason(state, uid: String, hx: String) -> String:
 
 func hex_barrage_mod(terrain_names: Array, tec: Dictionary) -> int:
 	if "Full-Hex Bridge" in terrain_names:
+		# FJ 1.1f: City 与整格桥在 31.19 叠加时，-2 与 +2 抵消为 0。
 		return 0 if "City" in terrain_names else tables.barrage_mod("Full-Hex Bridge")
 	return tables.hex_barrage_mod(terrain_names, tec)
 
@@ -308,12 +313,12 @@ func has_unit_supply_override() -> bool:
 	return true
 
 
-## 2.1a: the first two game turns have no German supply at all.
+## 2.1a/3.1b: turns 1–2 have no supply phase; that is “not judged”, not “out of supply”.
 func unit_in_supply(state, uid: String) -> bool:
 	if state == null:
 		return true
-	if int(state.turn) <= 2 and state.unit_side(uid) == "axis":
-		return false
+	if int(state.turn) <= 2:
+		return true
 	if unit_supply_exempt(state, uid):
 		return true
 	var group: String = "uk" if state.unit_def(uid).get("nation") == "uk" else state.unit_side(uid)
@@ -515,9 +520,13 @@ func on_scenario_start(state) -> void:
 	var markers := _read_json(data_dir + "markers.json")
 	_track_bindings = markers["mapTracks"]
 	_marker_paths.clear()
+	_barrage_markers.clear()
 	for item in markers["markers"]:
 		if item.get("image"):
 			_marker_paths[item["id"]] = markers["airDir"] + item["image"]
+		if str(item.get("kind", "")) == "barrage" and str(item.get("forCounter", "")) != "" \
+				and item.get("image"):
+			_barrage_markers[str(item["forCounter"])] = str(item["id"])
 	# Printed entry zones can extend past a scenario boundary.
 	for area in state.entry_areas.values():
 		area["hexes"] = area["hexes"].filter(in_play_area)
@@ -572,6 +581,14 @@ func turn_track() -> Dictionary:
 
 
 func marker_path(id: String) -> String:
+	return _marker_paths.get(id, "")
+
+
+## 该炮兵的站立弹幕标记图（源库印面图名，'-' '_' 与算子图名不必一致）。
+func barrage_marker_path(unit_id: String) -> String:
+	var id := str(_barrage_markers.get(unit_id, ""))
+	if id == "":
+		return ""
 	return _marker_paths.get(id, "")
 
 
@@ -912,9 +929,6 @@ func has_standing_barrage(hx: String) -> bool:
 func movement_stops_at(state, uid: String, hx: String) -> bool:
 	if state.unit_class(uid) == "ship":
 		return false
-	if state.unit_side(uid) == "allied" and state.is_alive("fj-gold") \
-			and state.unit_state["fj-gold"]["hex"] == hx and not special_units.moves_gold(uid):
-		return true
 	return state.unit_side(uid) == "axis" and has_standing_barrage(hx)
 
 
@@ -1100,8 +1114,14 @@ func unit_rule_actions(state, uid: String, target: String, guns: Array) -> Array
 			"label": "卸下黄金储备" if special_units.moves_gold(uid) else "装载黄金储备"})
 	if fire_support.can_remove_standing(uid):
 		out.append({"id": "removeStanding", "uid": uid, "label": "撤掉持续炮击"})
-	if guns.size() == 1 and fire_support.can_place_standing(str(guns[0]), target):
-		out.append({"id": "placeStanding", "uid": guns[0], "item": target, "label": "布设持续炮击"})
+	if not fire_support.redeploy_hexes(uid).is_empty():
+		out.append({"id": "redeployStanding", "uid": uid, "label": "重新布设持续炮击"})
+	if guns.size() > 0:
+		for gun in guns:
+			var gun_uid := str(gun)
+			if fire_support.can_place_standing(gun_uid, target):
+				out.append({"id": "placeStanding", "uid": gun_uid, "item": target,
+					"label": "布设持续炮击 · " + state.unit_name(gun_uid)})
 	return out
 
 

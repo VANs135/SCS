@@ -586,8 +586,7 @@ func _apply_aa(hx: String, guns: Array, strict := true) -> Dictionary:
 				return {"ok": false, "reason": "该防空炮不能对 %s 开火" % hx}
 			continue
 		var rating: int = g.profile.fire_support.aa_unit_rating(uid)
-		if total + rating > 4 and strict:
-			return {"ok": false, "reason": "同格防空点数最多 4 点"}
+		# 1.8a：同格有效上限 4 点；超出部分浪费，不是禁止玩家继续选炮。
 		total = mini(4, total + rating)
 		chosen.append(uid)
 	g.push_undo("指派防空")

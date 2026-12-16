@@ -45,6 +45,22 @@ func _run() -> void:
 	check("不再出现空降名册按钮", app.air_open_button.visible, false)
 	check("不再给关闭按钮", app.air_close_button.visible, false)
 
+	# 1.8a/1.8c：先高亮可被防空的格，点格后窗口列出算子图面选炮，确认键可点。
+	var air = s.airdrop_mod
+	check("空降历史批次可排", air.queue_historical() > 0, true)
+	check("空降批次可结算", air.resolve_orders(), true)
+	app._refresh()
+	var aa_pending: Dictionary = air.controls()["pending"]
+	check("防空先给可打格", aa_pending.get("type", ""), "aa")
+	if aa_pending.get("type", "") == "aa" and not aa_pending.get("options", []).is_empty():
+		var ahx := str(aa_pending["options"][0])
+		check("点防空格进入选炮", air.choose_aa_hex(ahx).get("ok", false), true)
+		app._refresh()
+		check("防空选炮窗口打开", app.air_aa_window.visible, true)
+		check("防空确认键可点", app.air_aa_fire.visible and not app.air_aa_fire.disabled, true)
+		check("防空炮列表带算子图面", app.air_aa_guns.get_child_count() > 0 \
+			and app.air_aa_guns.get_child(0).icon != null, true)
+
 	# PVE：轮到德军 AI 时，德军的空降名册不能开给盟军玩家。
 	app.game_mode = "PVE"
 	app.player_side = "allied"

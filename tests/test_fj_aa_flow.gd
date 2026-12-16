@@ -69,6 +69,24 @@ func _run() -> void:
 		air.confirm_choice("")
 	check("waiving AA lands every platoon", s.air_done.size(), 24)
 
+	# 1.8a：3 点 + 2 点同格只算 4 点有效；超出部分浪费，不能拒绝确认。
+	var cap := _match("5.1")
+	var cap_air = cap.airdrop_mod
+	cap._place_unit("C004", "9.21", false)
+	cap._place_unit("C005", "9.22", false)
+	check("cap batch queues", cap_air.queue_historical() > 0, true)
+	check("cap batch resolves", cap_air.resolve_orders(), true)
+	var cap_pending: Dictionary = cap_air.controls()["pending"]
+	if cap_pending.get("type", "") == "aa" and cap_pending.get("options", []).has("9.20"):
+		check("cap hex opens guns", cap_air.choose_aa_hex("9.20").get("ok", false), true)
+		var cap_pick: Dictionary = cap_air.controls()["pending"]
+		var cap_guns: Array = cap_pick.get("options", []).filter(
+			func(uid): return uid in ["C004", "C005"])
+		check("cap picker lists both guns", cap_guns.size(), 2)
+		var cap_result: Dictionary = cap_air.commit_aa_guns("9.20", cap_guns)
+		check("five points commit as four",
+			[cap_result.get("ok"), cap_result.get("points")], [true, 4])
+
 	var sea := _match("5.3")
 	var sea_air = sea.airdrop_mod
 	check("5.3 historical batch queues", sea_air.queue_historical() > 0, true)

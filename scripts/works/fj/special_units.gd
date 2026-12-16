@@ -120,6 +120,19 @@ func _pow_disposal_hex(uid: String, hx: String) -> bool:
 	return item.get("evacuation", false) and g.airdrop_mod.fields.has(hx)
 
 
+func _gold_carrier_ok(uid: String) -> bool:
+	if not g.is_alive(GOLD) or not g.is_alive(uid) or g.unit_side(uid) != g.unit_side(GOLD):
+		return false
+	var st: Dictionary = g.unit_state[uid]
+	if bool(st.get("step_loss", false)) or g.is_dg(uid):
+		return false
+	var unit: Dictionary = g.unit_def(uid)
+	if not truck_load(uid).is_empty():
+		return false
+	return (unit.get("class") == "transport" and g.unit_steps(uid) == 2) or \
+		(unit.get("class") == "infantry" and unit.get("echelon") == "company")
+
+
 func can_handle_gold(uid: String) -> bool:
 	if not g.is_alive(GOLD) or not g.is_alive(uid) or g.unit_side(uid) != g.active_side \
 			or g.phase != g.Phase.MOVEMENT:
@@ -127,13 +140,7 @@ func can_handle_gold(uid: String) -> bool:
 	var st: Dictionary = g.unit_state[uid]
 	if st["hex"] == "" or st["hex"] != g.unit_state[GOLD]["hex"] or g.unit_side(uid) != g.unit_side(GOLD):
 		return false
-	var unit: Dictionary = g.unit_def(uid)
-	if bool(st.get("step_loss", false)) or g.is_dg(uid):
-		return false
-	if not truck_load(uid).is_empty():
-		return false
-	return (unit.get("class") == "transport" and g.unit_steps(uid) == 2) or \
-		(unit.get("class") == "infantry" and unit.get("echelon") == "company")
+	return _gold_carrier_ok(uid)
 
 
 func toggle_gold_carrier(uid: String) -> bool:
@@ -156,6 +163,12 @@ func on_arrival(uid: String, hx: String) -> void:
 	for passenger in truck_load(uid):
 		if g.is_alive(passenger):
 			g.unit_state[passenger]["hex"] = hx
+	# 3.6：满载步兵连/卡车“开始或途经”金库格即可携带，不额外收费，也不
+	# 阻断继续移动。已经在搬运的单位不会被后来路过的单位抢走。
+	if g.phase in [g.Phase.MOVEMENT, g.Phase.EXPLOITATION] \
+			and g.unit_side(uid) == "allied" and g.vp_ledger.get(GOLD_LEDGER, "") == "" \
+			and g.is_alive(GOLD) and g.unit_state[GOLD]["hex"] == hx and _gold_carrier_ok(uid):
+		g.vp_ledger[GOLD_LEDGER] = uid
 	if moves_gold(uid):
 		g.unit_state[GOLD]["hex"] = hx
 		if g.is_step_lost(uid) or not g.is_alive(uid):

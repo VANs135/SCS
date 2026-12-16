@@ -310,6 +310,9 @@ func barrage_targets(state, uid: String) -> Array:
 			continue
 		if state.enemy_units_at(target, side).is_empty():
 			continue
+		# 3.3：舰船只能被空中弹幕攻击，地面炮兵不应把它们当候选目标。
+		if state.enemy_units_at(target, side).all(func(enemy): return state.unit_class(enemy) == "ship"):
+			continue
 		if state.is_enemy_zoc(from, side) and HexGridScript.distance(from, target) > 1:
 			continue
 		if _immune_entry(state, target):

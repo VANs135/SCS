@@ -102,6 +102,12 @@ func _standing_barrage() -> void:
 	_phase(g, GameState.Phase.MOVEMENT, "allied", 4)
 	check("Dutch player can lift surviving standing marker", fire.remove_standing("C044"), true)
 	check("lifted barrage no longer affects the hex", fire.has_standing("10.21"), false)
+	var again: Array = fire.redeploy_hexes("C044")
+	check("lifted marker can be placed elsewhere in a movement phase", not again.is_empty(), true)
+	if not again.is_empty():
+		check("re-placing a lifted marker does not reroll the first barrage",
+			fire.place_standing("C044", str(again[0]))["ok"], true)
+		check("re-placed marker is on the board again", fire.has_standing(str(again[0])), true)
 
 
 func _canal_bridge() -> void:
@@ -140,6 +146,7 @@ func _capture_and_gold() -> void:
 	g._place_unit("C106", "32.18", false)
 	g._place_unit("fj-gold", "32.18", false)
 	_phase(g, GameState.Phase.MOVEMENT, "allied", 3)
+	check("gold hex no longer stops a passing company", g.profile.movement_stops_at(g, "C106", "32.18"), false)
 	check("full rifle company can load the gold marker", g.profile.special_units.toggle_gold_carrier("C106"), true)
 	for hx in g.reachable("C106"):
 		if hx == "32.18" or HexGrid.distance("32.18", hx) != 1:
@@ -148,6 +155,14 @@ func _capture_and_gold() -> void:
 		check("gold follows the carrier", g.unit_state["fj-gold"]["hex"], hx)
 		break
 	check("gold has no independent move", g.effective_ma("fj-gold"), 0.0)
+
+	g = _isolated()
+	g._place_unit("C106", "32.18", false)
+	g._place_unit("fj-gold", "32.18", false)
+	_phase(g, GameState.Phase.MOVEMENT, "allied", 3)
+	g.profile.special_units.on_arrival("C106", "32.18")
+	check("passing full company picks up the gold automatically",
+		g.vp_ledger.get("goldCarrier", ""), "C106")
 
 
 func _reorganization() -> void:

@@ -105,9 +105,12 @@ func _naval_arrivals() -> void:
 			not entries.is_empty() and entries.all(func(h): return g.profile._ship_water(g, h)), true)
 		if entries.is_empty():
 			continue
+		if ids == ["C022"]:
+			# §3.4a：弹药船第 9 回合只能进 8.28 或 15.35。
+			check("3.4a the munitions ship may only berth at 8.28 or 15.35", entries, ["8.28", "15.35"])
 		var entry: String = entries[0]
-		check("both ships arrive together on turn %d" % g.turn,
-			g.place_reinforcement_units(index, entry, ids).placed, 2)
+		check("every ship in the batch arrives on turn %d" % g.turn,
+			g.place_reinforcement_units(index, entry, ids).placed, ids.size())
 		check("ships do not consume stacking capacity", g.stack_count(entry, "allied"), 0)
 		for id in ids:
 			check(id + " can sail and is supplied", g.reachable(id).size() > 1 and g.profile.unit_in_supply(g, id), true)
@@ -193,6 +196,8 @@ func _shore_combat() -> void:
 	check("ship can allocate AA at printed range", fire.aa_units("allied").has("C222") \
 		and fire.aa_reaches("C222", "9.20"), true)
 	check("restored naval gun can fire", g.resolve_barrage("C222", "9.20").get("ok"), true)
+	g._place_unit("C044", "9.20", false)
+	check("ground barrage does not offer a ship-only hex", g.barrage_targets("C044").has("9.22"), false)
 	fire.barrage_hex("axis", 6, "9.22", false)
 	check("ground barrage cannot hit ship", g.is_dg("C222"), false)
 	fire.barrage_hex("axis", 6, "9.22", true)

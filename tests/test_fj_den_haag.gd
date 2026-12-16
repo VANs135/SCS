@@ -124,7 +124,7 @@ func _historical_drop(app) -> void:
 	var s: GameState = app.state
 	check("AA points text adds and caps at four",
 		app._aa_points_line({"type": "aa", "options": ["9.20"], "rating": 2, "points": {"9.20": 3}}),
-		"防空点数（可相加，每格最多4）：9.20 3/4 +2→4/4")
+		"防空点数可相加，每格有效上限 4；超过 4 的部分无效。9.20 现有 3/4，选炮最多再加 2")
 	var air = s.airdrop_mod
 	check("opening reserve and Ju-52", [air.reserve.size(), air.heads.size(),
 		air.airdrop_available_points("airDrop")], [51, 5, 36])

@@ -131,9 +131,12 @@ var air_aa_title: Label
 var air_aa_text: Label
 var air_aa_pass: Button
 var air_aa_guns: VBoxContainer
+var air_aa_scroll: ScrollContainer
 var air_aa_fire: Button
 var _aa_sel: Array = []
 var _aa_buttons: Dictionary = {}
+var _aa_sel_uid := ""
+var _aa_sel_hex := ""
 ## 防空 pending 期间，进攻方的撤回与结束阶段按钮先挂起，不把进攻方操作交给防守方。
 var _air_aa_hold := false
 var _air_aa_hold_side := ""
@@ -150,6 +153,9 @@ var _air_selected := ""
 var _air_list_page := ""
 var evacuate_button: Button
 var _work_rule_actions: Array = []
+## 1.7b 撤标后异地重放：先进入选格模式，盘面高亮射程内可放格，再点格落标。
+var _standing_pick_uid := ""
+var _standing_pick_hexes: Array = []
 ## 盘面右键 / 触摸长按弹出的作品专规动作菜单。只保留这一处入口。
 var rule_popup: PopupMenu
 var air_tabs: HBoxContainer
@@ -1312,7 +1318,7 @@ func _build_air_window() -> void:
 func _build_air_aa_window() -> void:
 	air_aa_window = PanelContainer.new()
 	air_aa_window.position = Vector2(10, 52)
-	air_aa_window.size = Vector2(340, 146)
+	air_aa_window.size = Vector2(360, 260)
 	air_aa_window.add_theme_stylebox_override("panel", _style(
 		Color(0.085, 0.062, 0.056, 0.97), Color(0.56, 0.26, 0.20, 1.0), 8))
 	air_aa_window.visible = false
@@ -1343,7 +1349,12 @@ func _build_air_aa_window() -> void:
 	box.add_child(air_aa_text)
 	air_aa_guns = VBoxContainer.new()
 	air_aa_guns.add_theme_constant_override("separation", 3)
-	box.add_child(air_aa_guns)
+	air_aa_scroll = ScrollContainer.new()
+	air_aa_scroll.custom_minimum_size = Vector2(0, 96)
+	air_aa_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	air_aa_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	air_aa_scroll.add_child(air_aa_guns)
+	box.add_child(air_aa_scroll)
 	air_aa_fire = Button.new()
 	air_aa_fire.text = "开火（0/4）"
 	air_aa_fire.visible = false
@@ -2102,6 +2113,16 @@ func _on_rule_action(id: int) -> void:
 	if action.has("engineerKind"):
 		_start_engineer(str(action["engineerKind"]))
 		return
+	if str(action.get("id", "")) == "redeployStanding":
+		_standing_pick_uid = str(action.get("uid", ""))
+		_standing_pick_hexes = state.profile.fire_support.redeploy_hexes(_standing_pick_uid)
+		if _standing_pick_hexes.is_empty():
+			_standing_pick_uid = ""
+			_toast("该炮当前没有可放置的格")
+		else:
+			_toast("点盘面高亮格，把持续炮击标记放到该格")
+		_refresh()
+		return
 	if _is_net() and _net_fj():
 		var payload := {"uid": str(action.get("uid", "")), "op": str(action.get("id", ""))}
 		if action.has("item"):
@@ -2194,15 +2215,16 @@ func _aa_points_line(pending: Dictionary) -> String:
 	for hx in pending.get("options", []):
 		var current := int(points.get(hx, 0))
 		if rating > 0:
-			parts.append("%s %d/4 +%d→%d/4" % [hx, current, rating, mini(4, current + rating)])
+			parts.append("%s 现有 %d/4，选炮最多再加 %d" % [hx, current, rating])
 		else:
 			parts.append("%s 现有 %d/4 点" % [hx, current])
 	if parts.is_empty():
 		return ""
-	return "防空点数（可相加，每格最多4）：" + "；".join(parts)
+	return "防空点数可相加，每格有效上限 4；超过 4 的部分无效。" + "；".join(parts)
 
 
-## 防守方的独立窗口：只写当前防空炮、红色选格提示和点数，不夹带空袭架次。
+## 防守方的独立窗口：先高亮可被防空的格，点格后再列出能打到该格的防空炮。
+## 选炮用算子图面，选中一门就在盘面给该炮描圈；4 点以上只浪费点数，不禁止选。
 func _refresh_air_aa_window(pending: Dictionary) -> void:
 	var side := str(pending.get("side", ""))
 	air_aa_title.text = "%s 防空 · 第 %d 回合" % [state.side_name(side), state.turn]
@@ -2211,46 +2233,61 @@ func _refresh_air_aa_window(pending: Dictionary) -> void:
 		c.queue_free()
 	_aa_buttons.clear()
 	_aa_sel.clear()
+	_aa_sel_uid = ""
+	_aa_sel_hex = ""
 	var kind := str(pending.get("type", ""))
 	var net := _net_fj()
 	air_aa_fire.visible = kind == "aaGuns" and not net
 	air_aa_pass.text = "放弃本格" if kind == "aaGuns" else "放弃防空"
+	air_aa_scroll.visible = kind == "aaGuns"
 	var lines: Array = []
 	if kind == "aa":
-		lines.append("点盘面红色高亮格，为该格指派防空炮。")
+		lines.append("点盘面红色高亮格；点中后在这一格选择防空炮。")
 		var aa_line := _aa_points_line(pending)
 		if aa_line != "":
 			lines.append(aa_line)
-		air_aa_window.size = Vector2(340, 146)
+		air_aa_window.size = Vector2(360, 210)
 	else:
 		var hx := str(pending.get("hex", ""))
 		var mandatory := int(pending.get("mandatory", 0))
 		var cap := int(pending.get("cap", 4))
 		var guns: Dictionary = pending.get("guns", {})
+		_aa_sel_hex = hx
 		lines.append("格 %s：同格防空必打 %d 点（不占本回合次数）。" % [hx, mandatory])
-		lines.append("可选防空点数上限 %d（当前 %d/%d）。" % [cap, mandatory, cap])
+		lines.append("有效点数最多 %d 点；可以自由多选，超过 %d 的部分无效。" % [cap, cap])
 		for uid in pending.get("options", []):
 			var info: Dictionary = guns.get(uid, {})
 			var btn := Button.new()
-			btn.text = "%s · %d 点" % [str(info.get("name", uid)), int(info.get("rating", 0))]
+			btn.text = "%d 点" % int(info.get("rating", 0))
+			btn.tooltip_text = str(info.get("name", uid))
+			var tex := _counter_texture(uid)
+			if tex != null:
+				btn.icon = tex
+				btn.expand_icon = true
 			btn.toggle_mode = true
-			btn.custom_minimum_size.y = 22
+			btn.custom_minimum_size = Vector2(0, 44)
 			btn.add_theme_font_size_override("font_size", 10)
 			btn.toggled.connect(func(on: bool):
 				if on:
-					_aa_sel.append(uid)
+					if not _aa_sel.has(uid):
+						_aa_sel.append(uid)
+					_aa_sel_uid = uid
 				else:
 					_aa_sel.erase(uid)
-				_aa_update_fire(pending))
+					if _aa_sel_uid == uid:
+						_aa_sel_uid = str(_aa_sel[-1]) if not _aa_sel.is_empty() else ""
+				_aa_update_fire(pending)
+				_sync_aa_highlight())
 			_choice_button(btn, false)
 			air_aa_guns.add_child(btn)
 			_aa_buttons[uid] = btn
-		air_aa_window.size = Vector2(340, 132 + 24 * maxi(1, int(pending.get("options", []).size())))
+		air_aa_window.size = Vector2(360, 260)
 	air_aa_text.text = "\n".join(lines)
 	_aa_update_fire(pending)
+	_sync_aa_highlight()
 
 
-## 点数上限做成硬约束：再点就超 4 点的炮位直接置灰。
+## 4 点上限不是“禁止选”：总点数超过 4 时只把有效值封在 4，确认键始终可点。
 func _aa_update_fire(pending: Dictionary) -> void:
 	var mandatory := int(pending.get("mandatory", 0))
 	var total := mandatory
@@ -2259,9 +2296,24 @@ func _aa_update_fire(pending: Dictionary) -> void:
 		total += int(guns.get(uid, {}).get("rating", 0))
 	for uid in _aa_buttons:
 		var btn: Button = _aa_buttons[uid]
-		btn.disabled = not btn.button_pressed and total + int(guns.get(uid, {}).get("rating", 0)) > 4
+		btn.disabled = false
 	if air_aa_fire != null:
-		air_aa_fire.text = "开火（%d/4）" % total
+		air_aa_fire.disabled = false
+		var effective := mini(4, total)
+		air_aa_fire.text = "开火（有效 %d/4，已选 %d 点）" % [effective, total] \
+			if total > 4 else "开火（%d/4）" % total
+
+
+func _sync_aa_highlight() -> void:
+	if board == null:
+		return
+	if not _air_aa_hold or _aa_sel_uid == "":
+		board.selected_unit = ""
+		board.selected_hex = ""
+	else:
+		board.selected_unit = _aa_sel_uid
+		board.selected_hex = str(state.unit_state[_aa_sel_uid]["hex"])
+	board.queue_redraw()
 
 
 func _refresh_air_planning(mod) -> void:
@@ -4936,6 +4988,9 @@ func _maybe_auto_setup_ai() -> void:
 func _on_hex_clicked(hx: String) -> void:
 	if state == null or state.game_over:
 		return
+	if _standing_pick_uid != "":
+		_try_standing_pick(hx)
+		return
 	# 1.6b：德军插入空袭期间，苏军盘面点击先停手，别在锁定期继续选点/移动。
 	if _net_interrupt_blocks():
 		_toast("德军正在插入空袭（1.6b），等它结束")
@@ -5058,6 +5113,24 @@ func _on_hex_clicked(hx: String) -> void:
 func _on_unit_air_dropped(_uid: String, hx: String) -> void:
 	if board != null:
 		board.play_landing(hx)
+
+
+func _try_standing_pick(hx: String) -> void:
+	var fire = state.profile.fire_support if state.profile != null else null
+	if fire == null or not _standing_pick_hexes.has(hx):
+		_standing_pick_uid = ""
+		_standing_pick_hexes = []
+		_refresh()
+		_toast("该格不在当前炮的射程内，已取消选格")
+		return
+	var result: Dictionary = fire.place_standing(_standing_pick_uid, hx)
+	if not result.get("ok", false):
+		_toast(str(result.get("reason", "无法布设持续炮击")))
+		return
+	_toast("持续炮击标记已放到 " + hx)
+	_standing_pick_uid = ""
+	_standing_pick_hexes = []
+	_refresh()
 
 
 func _on_hex_double_clicked(hx: String) -> void:
@@ -7487,6 +7560,12 @@ func _refresh() -> void:
 		if str(sm.get("hex", "")) == "":
 			board.dz_ghost = str(sm.get("historicalHex", ""))
 	board.highlights = {}
+	if _standing_pick_uid != "" and state.phase not in [GameState.Phase.MOVEMENT, GameState.Phase.EXPLOITATION]:
+		_standing_pick_uid = ""
+		_standing_pick_hexes = []
+	if _standing_pick_uid != "":
+		for hx in _standing_pick_hexes:
+			board.highlights[hx] = Color(0.72, 0.50, 1.0, 0.34)
 	# 2.5 离图炮兵：炮台不在盘上，所以炮击阶段直接把“打得到的敌格”压一层薄琥珀，
 	# 点格就把能打的离图炮并进候选列表；不进炮击阶段就不画。
 	board.offmap_hexes = state.offmap_coverage(state.active_side) \
@@ -7507,10 +7586,17 @@ func _refresh() -> void:
 				if order_tex != null:
 					board.air_orders.append({"hex": str(order["hex"]), "texture": order_tex})
 		# 防空选格用醒目的红底红环；散射仍用冷蓝。空袭/散射目标不应和防空共用颜色。
-		var choice_color := Color(0.94, 0.16, 0.13, 0.55) if air["pending"].get("type") == "aa" \
-			else Color(0.56, 0.80, 1.0, 0.32)
-		for hx in air["pending"].get("options", []):
-			board.highlights[hx] = choice_color
+		var ptype := str(air["pending"].get("type", ""))
+		if ptype == "aa":
+			for hx in air["pending"].get("options", []):
+				board.highlights[hx] = Color(0.94, 0.16, 0.13, 0.55)
+		elif ptype == "aaGuns":
+			var ahx := str(air["pending"].get("hex", ""))
+			if ahx != "":
+				board.highlights[ahx] = Color(0.94, 0.16, 0.13, 0.55)
+		else:
+			for hx in air["pending"].get("options", []):
+				board.highlights[hx] = Color(0.56, 0.80, 1.0, 0.32)
 	board.work_markers = []
 	board.para_markers = []
 	if state.airdrop_mod != null and state.airdrop_mod.has_method("map_markers"):
@@ -7571,6 +7657,12 @@ func _refresh() -> void:
 		board.selected_units = selected_units.duplicate()
 		board.selected_unit = selected_unit
 	board.selected_hexes = selected_stacks.duplicate()
+	# 防空选炮后，盘面用琥珀选择环/格环标出这门炮；目标格红底仍保留。
+	if _air_aa_hold and _aa_sel_uid != "":
+		var gun_hex := str(state.unit_state[_aa_sel_uid]["hex"])
+		board.selected_hex = gun_hex
+		board.selected_unit = _aa_sel_uid
+		board.selected_units = [_aa_sel_uid]
 	board.target_hex = barrage_target
 	board.overrun_hexes = _overrun_targets.duplicate()
 	board.exploit_hexes = _exploit_ready_hexes()
