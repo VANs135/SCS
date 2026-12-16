@@ -1323,6 +1323,9 @@ func _build_air_aa_window() -> void:
 	air_aa_window.add_theme_stylebox_override("panel", _style(
 		Color(0.085, 0.062, 0.056, 0.97), Color(0.56, 0.26, 0.20, 1.0), 8))
 	air_aa_window.visible = false
+	# 防空窗盖在左栏与堆叠面板之上；不抬高会留下同位置的“看得见、点不到”的
+	# 透明兄弟控件（panel 在它前面建，AA 窗只在末尾显示）。
+	air_aa_window.z_index = 30
 	add_child(air_aa_window)
 	air_aa_window.gui_input.connect(func(e): _aa_click_from(air_aa_window, e))
 	var margin := MarginContainer.new()
@@ -2235,6 +2238,8 @@ func _aa_points_line(pending: Dictionary) -> String:
 ## 防守方的独立窗口：先高亮可被防空的格，点格后再列出能打到该格的防空炮。
 ## 选炮用算子图面，选中一门就在盘面给该炮描圈；4 点以上只浪费点数，不禁止选。
 func _refresh_air_aa_window(pending: Dictionary) -> void:
+	if air_aa_window.visible:
+		air_aa_window.move_to_front()
 	var side := str(pending.get("side", ""))
 	air_aa_title.text = "%s 防空 · 第 %d 回合" % [state.side_name(side), state.turn]
 	for c in air_aa_guns.get_children():
@@ -2277,19 +2282,26 @@ func _refresh_air_aa_window(pending: Dictionary) -> void:
 
 
 ## 防空炮卡：和炮兵窗口一样用算子图面，不用“2 点”文字按钮。
-## 选中的卡只换金色边框，不压暗贴图；点数写在图下，便于玩家一眼看清。
-func _aa_gun_tile(uid: String, rating: int, selected: bool) -> PanelContainer:
-	var card := PanelContainer.new()
+## 用真正的 Button 承载整张卡，避免 ScrollContainer 先把按下事件吃掉。
+func _aa_gun_tile(uid: String, rating: int, selected: bool) -> Button:
+	var card := Button.new()
 	card.custom_minimum_size = Vector2(64, 78)
 	card.tooltip_text = state.unit_name(uid) + "（%d 点）" % rating
 	card.mouse_filter = Control.MOUSE_FILTER_STOP
 	card.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	card.add_theme_stylebox_override("panel", _aa_tile_style(selected))
-	card.gui_input.connect(func(e):
-		if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT and e.pressed:
-			_aa_toggle_gun(uid)
-			card.accept_event())
+	card.focus_mode = Control.FOCUS_NONE
+	card.clip_contents = true
+	card.add_theme_stylebox_override("normal", _aa_tile_style(selected))
+	card.add_theme_stylebox_override("hover", _aa_tile_style(selected, true))
+	card.add_theme_stylebox_override("pressed", _aa_tile_style(selected))
+	card.add_theme_stylebox_override("focus", _aa_tile_style(selected))
+	card.pressed.connect(func(): _aa_toggle_gun(uid))
 	var box := VBoxContainer.new()
+	box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	box.offset_left = 2
+	box.offset_top = 2
+	box.offset_right = -2
+	box.offset_bottom = -2
 	box.add_theme_constant_override("separation", 1)
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	card.add_child(box)
@@ -2313,9 +2325,11 @@ func _aa_gun_tile(uid: String, rating: int, selected: bool) -> PanelContainer:
 	return card
 
 
-func _aa_tile_style(selected: bool) -> StyleBoxFlat:
+func _aa_tile_style(selected: bool, hover := false) -> StyleBoxFlat:
 	var s := StyleBoxFlat.new()
 	s.bg_color = Color(0.20, 0.15, 0.10, 0.98) if selected else Color(0.055, 0.067, 0.078, 0.96)
+	if hover and not selected:
+		s.bg_color = Color(0.10, 0.11, 0.13, 0.98)
 	var w := 2 if selected else 1
 	s.border_width_left = w
 	s.border_width_right = w
@@ -2350,7 +2364,10 @@ func _aa_click_from(source: Control, e: InputEvent) -> void:
 	for uid in _aa_buttons:
 		var card: Control = _aa_buttons[uid]
 		var local_pos: Vector2 = card.get_global_rect().position - source.get_global_rect().position
-		if Rect2(local_pos, card.size).has_point(e.position):
+		# 不用 e.position：桌面缩放/内嵌窗口下它可能是屏幕坐标，按实际鼠标的
+		# 局部坐标兜底，和按钮自身的命中判定同一套变换。
+		var mouse_local: Vector2 = source.get_local_mouse_position()
+		if Rect2(local_pos, card.size).has_point(mouse_local):
 			_aa_toggle_gun(str(uid))
 			source.accept_event()
 			return
@@ -2365,8 +2382,12 @@ func _aa_toggle_gun(uid: String) -> void:
 		_aa_sel.append(uid)
 		_aa_sel_uid = uid
 	for id in _aa_buttons:
-		_aa_buttons[id].add_theme_stylebox_override(
-			"panel", _aa_tile_style(_aa_sel.has(str(id))))
+		var card: Button = _aa_buttons[id]
+		var on := _aa_sel.has(str(id))
+		card.add_theme_stylebox_override("normal", _aa_tile_style(on))
+		card.add_theme_stylebox_override("hover", _aa_tile_style(on, true))
+		card.add_theme_stylebox_override("pressed", _aa_tile_style(on))
+		card.add_theme_stylebox_override("focus", _aa_tile_style(on))
 	_aa_update_fire(_aa_pending_controls())
 	_sync_aa_highlight()
 

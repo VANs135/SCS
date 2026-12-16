@@ -94,7 +94,7 @@ func _run() -> void:
 		await process_frame
 		await process_frame
 		if app.air_aa_guns.get_child_count() > 0:
-			var aa_tile: PanelContainer = app.air_aa_guns.get_child(0)
+			var aa_tile: Button = app.air_aa_guns.get_child(0)
 			var pos: Vector2 = aa_tile.get_global_rect().get_center()
 			var screen: Vector2 = app.get_viewport().get_final_transform() * pos
 			var motion := InputEventMouseMotion.new()
