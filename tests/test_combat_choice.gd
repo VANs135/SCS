@@ -317,7 +317,16 @@ func _run() -> void:
 			int(app._closs["atk"].get(str(pair[1]), 0)), 1)
 		check("loss focus follows the picked unit's stack",
 			app.board.choice_focus_hex, str(st.unit_state[str(pair[1])]["hex"]))
+		check("loss offers undo after the first assignment", app.choice_undo.visible, true)
+		app._choice_undo_last()
+		check("undo clears the just-assigned point",
+			int(app._closs["atk"].get(str(pair[1]), 0)), 0)
+		check("undo hides when nothing is left to take back", app.choice_undo.visible, false)
+		app._assign_loss(str(pair[0]))
+		check("after undo another legal unit can take the point",
+			int(app._closs["atk"].get(str(pair[0]), 0)), 1)
 		# 8.0c：两点损失只派一点时不能确认，禁止 apply 阶段自动补派。
+		app._closs_log = {"def": [], "atk": []}
 		app._cd = {"ok": true, "target": target, "atk_loss": 2, "atk_retreat": 0,
 			"def_loss": 0, "def_retreat": 0, "attacker_ids": pair, "defender_ids": []}
 		app._closs = {"def": {}, "atk": {str(pair[1]): 1}}

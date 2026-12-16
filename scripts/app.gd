@@ -273,7 +273,10 @@ var choice_list: VBoxContainer
 var choice_note: Label
 var choice_ok: Button
 var choice_alt: Button
+var choice_undo: Button
 var _cd: Dictionary = {}
+var _closs_log: Dictionary = {"def": [], "atk": []}   # prefix -> 按点击顺序记的每一“点”损失
+var _retloss_log: Array = []
 var _cplan: Dictionary = {}
 var _cstage := ""
 ## 6.0b：单个目标只能出一枚，突袭单位由玩家在候选里指定。
@@ -288,6 +291,8 @@ var _retloss_pick: Dictionary = {}
 ## 收掉选择窗后恢复「点卡即关」。
 func _set_cstage(value: String) -> void:
 	_cstage = value
+	if choice_undo != null and not ["loss", "retloss", "steploss"].has(value):
+		choice_undo.visible = false
 	_sync_result_card_mouse()
 
 
@@ -8506,6 +8511,14 @@ func _build_choice_card() -> void:
 	var footer := HBoxContainer.new()
 	footer.add_theme_constant_override("separation", 3)
 	box.add_child(footer)
+	choice_undo = Button.new()
+	choice_undo.text = "撤回"
+	choice_undo.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	choice_undo.custom_minimum_size = Vector2(0, 21)
+	choice_undo.add_theme_font_size_override("font_size", 10)
+	choice_undo.visible = false
+	choice_undo.pressed.connect(_choice_undo_last)
+	footer.add_child(choice_undo)
 	choice_alt = Button.new()
 	choice_alt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	choice_alt.custom_minimum_size = Vector2(0, 21)
@@ -8518,6 +8531,7 @@ func _build_choice_card() -> void:
 	choice_ok.add_theme_font_size_override("font_size", 10)
 	choice_ok.pressed.connect(_choice_primary)
 	footer.add_child(choice_ok)
+	_choice_button(choice_undo, false)
 	_choice_button(choice_alt, false)
 	_choice_button(choice_ok, true)
 
@@ -8549,6 +8563,8 @@ func _start_choice(d: Dictionary) -> void:
 	_cd = d
 	_cplan = {}
 	_closs = {"def": {}, "atk": {}}
+	_closs_log = {"def": [], "atk": []}
+	_retloss_log = []
 	_cconv = {"def": 0, "atk": 0}
 	_cretreat_paths = {"def": {}, "atk": {}}
 	_csel = []
@@ -8608,6 +8624,7 @@ func _open_loss() -> void:
 	choice_alt.visible = retreat - conv > 0
 	choice_alt.text = "不撤退"
 	choice_alt.disabled = false
+	_show_choice_undo(not (_closs_log.get(_cprefix, []) as Array).is_empty())
 	choice_ok.text = "确认"
 	choice_ok.disabled = false
 	_update_loss_count(need)
@@ -8740,6 +8757,62 @@ func _update_loss_count(need: int) -> void:
 		choice_ok.disabled = taken < required
 
 
+## 战损/撤退折损/炮击减损共用：只撤回最近一次点选，不撤销已经结算的战果。
+func _choice_undo_last() -> void:
+	if _cstage == "loss":
+		_undo_loss_point()
+		return
+	if _cstage == "retloss":
+		_undo_retloss_point()
+		return
+	if _cstage == "steploss":
+		if _sl_pick != "":
+			_sl_pick = ""
+			_refresh_steploss()
+			_choice_focus("")
+			_toast("已撤回刚才的指派")
+		return
+
+
+func _show_choice_undo(on: bool) -> void:
+	if choice_undo == null:
+		return
+	choice_undo.visible = on
+	choice_undo.disabled = not on
+
+
+func _undo_loss_point() -> void:
+	var log: Array = _closs_log.get(_cprefix, [])
+	if log.is_empty():
+		return
+	var uid := str(log.pop_back())
+	var taken: Dictionary = _closs[_cprefix]
+	var left := int(taken.get(uid, 0)) - 1
+	if left <= 0:
+		taken.erase(uid)
+	else:
+		taken[uid] = left
+	_open_loss()
+	if choice_card.visible and uid != "":
+		_choice_focus(uid)
+	_toast("已撤回刚才的指派，可重新选")
+
+
+func _undo_retloss_point() -> void:
+	if _retloss_log.is_empty():
+		return
+	var uid := str(_retloss_log.pop_back())
+	var left := int(_retloss_pick.get(uid, 0)) - 1
+	if left <= 0:
+		_retloss_pick.erase(uid)
+	else:
+		_retloss_pick[uid] = left
+	_open_retreat_loss()
+	if choice_card.visible and uid != "":
+		_choice_focus(uid)
+	_toast("已撤回刚才的指派，可重新选")
+
+
 ## 该侧还能承受的损失总点数（用于 8.0c 超出承受能力忽略）。
 func _loss_capacity() -> int:
 	var cap := 0
@@ -8757,6 +8830,9 @@ func _open_retreat_loss() -> void:
 	if state.retreat_loss_pending.is_empty():
 		_finish_retreat_loss()
 		return
+	var entering := _cstage != "retloss"
+	if entering:
+		_retloss_log = []
 	var e: Dictionary = state.retreat_loss_pending[0]
 	var ids: Array = _alive_ids(e.get("ids", []))
 	var need := mini(int(e.get("count", 0)), _retloss_capacity(ids))
@@ -8773,6 +8849,7 @@ func _open_retreat_loss() -> void:
 	_clear_list()
 	_retloss_fill_groups(ids)
 	choice_alt.visible = false
+	_show_choice_undo(not _retloss_log.is_empty())
 	choice_ok.text = "确认"
 	choice_ok.disabled = false
 	_update_retloss_count(need)
@@ -8901,6 +8978,7 @@ func _retloss_add(uid: String) -> void:
 	if total >= need or not ids.has(uid) or int(_retloss_pick.get(uid, 0)) >= _unit_hp(uid):
 		return
 	_retloss_pick[uid] = int(_retloss_pick.get(uid, 0)) + 1
+	_retloss_log.append(uid)
 	_open_retreat_loss()
 	if choice_card.visible:
 		_choice_focus(uid)
@@ -8935,6 +9013,7 @@ func _commit_retloss() -> void:
 	if not state.apply_retreat_loss(order):
 		return
 	_retloss_pick = {}
+	_retloss_log = []
 	if state.retreat_loss_pending.is_empty():
 		_finish_retreat_loss()
 	else:
@@ -8943,6 +9022,7 @@ func _commit_retloss() -> void:
 
 func _finish_retreat_loss() -> void:
 	_retloss_pick = {}
+	_retloss_log = []
 	if not state.retreat_path_pending.is_empty():
 		_cretreat_paths[_cprefix] = {}
 		_open_retreat(state.retreat_remaining_steps())
@@ -8978,6 +9058,7 @@ func _assign_loss(uid: String) -> void:
 			_note("按 8.0b", "先让每个单位各吃一点")
 		return
 	taken[uid] = int(taken.get(uid, 0)) + 1
+	(_closs_log[_cprefix] as Array).append(uid)
 	_open_loss()
 	if choice_card.visible:
 		_choice_focus(uid)
@@ -9005,6 +9086,7 @@ func _choice_secondary() -> void:
 			_open_loss()
 		else:
 			_closs[_cprefix] = {}
+			_closs_log[_cprefix] = []
 			_open_loss()
 	elif _cstage == "retreat":
 		if not state.retreat_path_pending.is_empty():
@@ -9308,6 +9390,7 @@ func _refresh_steploss() -> void:
 	for uid in _sl_choice.get("candidates", []):
 		cells.add_child(_sl_cell(str(uid)))
 	choice_count.text = ""
+	_show_choice_undo(_sl_pick != "")
 	choice_ok.disabled = _sl_pick == ""
 	_place_choice_card()
 
@@ -9890,6 +9973,8 @@ func _after_choice() -> void:
 
 func _close_choice() -> void:
 	choice_card.visible = false
+	if choice_undo != null:
+		choice_undo.visible = false
 	_peek_hex = ""
 	panel.visible = false
 	_csel = []

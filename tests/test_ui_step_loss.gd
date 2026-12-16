@@ -98,11 +98,29 @@ func _run() -> void:
 
 	app._pick_steploss(germans[1])
 	check("1.10a 点选后确认键可用", app.choice_ok.disabled, false)
+	check("1.10a 点选后可撤回", app.choice_undo.visible, true)
+	app._choice_undo_last()
+	check("1.10a 撤回清空暂定减损", app._sl_pick, "")
+	check("1.10a 撤回后确认键再次变灰", app.choice_ok.disabled, true)
+	app._pick_steploss(germans[1])
 	app._choice_primary()
 
 	check("1.10a 点选后关窗", app._cstage, "")
 	check("1.10a 点的那枚吃减损", bool(s.unit_state[germans[1]].get("step_loss", false)), true)
 	check("1.10a 另一枚不动", bool(s.unit_state[germans[0]].get("step_loss", false)), false)
+
+	# 9.0b/d 撤退折损：点选同样先记在窗口里，确认前可撤回最近一次。
+	s.retreat_loss_pending = [{"ids": [germans[0], germans[1]], "count": 1, "side": "german"}]
+	app._cside = "german"
+	app._cprefix = "def"
+	app._open_retreat_loss()
+	check("撤退折损窗打开", app._cstage, "retloss")
+	app._retloss_add(germans[0])
+	check("撤退折损点选记 1 点", int(app._retloss_pick.get(germans[0], 0)), 1)
+	check("撤退折损可撤回", app.choice_undo.visible, true)
+	app._choice_undo_last()
+	check("撤回后撤退折损点清零", int(app._retloss_pick.get(germans[0], 0)), 0)
+	check("撤回后按钮收起", app.choice_undo.visible, false)
 
 	print("UI STEP-LOSS  ", "PASS" if fails == 0 else "FAIL", "  fails=", fails)
 	quit(0 if fails == 0 else 1)
