@@ -81,7 +81,12 @@ func _run() -> void:
 		"options": options, "landing_options": options, "index": 0, "title": "伞兵飘散：选择落点"}
 	app._air_sig = ""
 	app._refresh()
+	await process_frame
 	check("飘散窗打开", app.air_window.visible, true)
+	check("算子框按红框尺寸", app.air_scatter_preview_frame.size, Vector2(78, 73))
+	check("算子框紧跟文字列", app.air_scatter_preview_frame.position, Vector2(146, 0))
+	check("飘散窗宽度收紧到 265", app.air_window.size.x <= 265.5, true)
+	check("飘散窗高度收紧到 160 内", app.air_window.size.y <= 160.0, true)
 	check("飘散窗显示当前单位贴图", app.air_scatter_preview_frame.visible, true)
 	check("贴图已载入", app.air_scatter_preview.texture != null, true)
 	check("飘散窗隐藏计划页签", app.air_tabs.visible, false)

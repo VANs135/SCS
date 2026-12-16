@@ -188,7 +188,15 @@ func _run() -> void:
 			app._end_mode()
 			app._refresh()
 
-	app._start_air_mode()
+	# 前一次空袭可能已经用掉本回合标记；这里先补一枚，专门验证入口本身。
+	# 该用例在默认 PVE 席位上跑，苏军不属于本机；切回同机双人再验入口。
+	app.game_mode = ""
+	app.state.barrage.air_available["soviet"] = 1
+	app.state.barrage.air_used["soviet"] = 0
+	app.state.barrage.air_targets_used.clear()
+	# 罗斯托夫把行动方空军并进炮击窗（1.6e），顶栏本就没有独立入口；
+	# 这里直接按苏军一侧打开空袭模式，验证模式、提示条和目标集合。
+	app._start_air_mode("soviet")
 	check("air chip enters air mode", app._air_mode, true)
 	check("air mode banner visible", app.mode_banner.visible, true)
 	check("air targets available", app._air_targets.size() > 0, true)
@@ -197,7 +205,7 @@ func _run() -> void:
 		# 1.9：点目标格先点名，点数窗口出现，掷骰要等点名之后。
 		app._on_hex_clicked(air_hex)
 		check("air pick window opens before rolling", app.air_pick_window.visible, true)
-		check("air pick names the target hex", str(app.air_pick_title.text).contains(air_hex), true)
+		check("air pick records the target hex", app._air_pick_hex, air_hex)
 		app._declare_air_pick(1, false)
 		check("air strike resolves after naming", app._air_mode, false)
 		check("air mode banner hides", app.mode_banner.visible, false)
@@ -381,10 +389,14 @@ func _run() -> void:
 	app.state.phase = GameState.Phase.CLEANUP
 	app.dialog.visible = false
 	app._on_action("end")
-	check("solo shows the handover window", app.dialog.visible, true)
-	check("handover names the next side", app.dialog_title.text.contains("轮到"), true)
-	check("handover button starts the half-turn", app.dialog_ok.text, "开始")
-	app.dialog.visible = false
+	check("solo shows the phase banner", app.phase_banner.visible, true)
+	check("handover names the next side",
+		app.phase_banner_label.text.contains(app.state.side_name(app.state.active_side)), true)
+	check("handover banner has no button",
+		app.phase_banner.find_children("*", "Button", true, false).size(), 0)
+	check("handover keeps the old dialog closed", app.dialog.visible, false)
+	app.phase_banner_timer.stop()
+	app.phase_banner.visible = false
 	app.game_mode = ""
 	app.state.active_side = "soviet"
 

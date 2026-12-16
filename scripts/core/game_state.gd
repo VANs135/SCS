@@ -5117,9 +5117,16 @@ func _retreat_group_to(ids: Array, from_hx: String, steps: int,
 	ids = combat_retreat_units(ids)
 	if ids.is_empty():
 		return
+	# 9.1b 的“初始格”是每个单位自己的出发格：守方是战斗目标格，攻方是各自
+	# 发起攻击前所在的格。不能把 `from_hx`（通常是目标格）套给整个攻方。
+	var origins := {}
+	for uid in ids:
+		var st: Dictionary = unit_state.get(uid, {})
+		origins[str(uid)] = str(st.get("hex", from_hx))
 	_retreat_resolution = {
 		"ids": ids.duplicate(), "paths": paths.duplicate(true),
-		"origin": from_hx, "steps": steps, "step": 0, "side": unit_side(ids[0]),
+		"origin": from_hx, "origins": origins,
+		"steps": steps, "step": 0, "side": unit_side(ids[0]),
 		"preferred": preferred_loss_units.duplicate(), "defer": defer_loss,
 	}
 	_continue_retreat()
@@ -5127,6 +5134,19 @@ func _retreat_group_to(ids: Array, from_hx: String, steps: int,
 
 func retreat_remaining_steps() -> int:
 	return int(_retreat_resolution.get("steps", 0)) - int(_retreat_resolution.get("step", 0))
+
+
+## 单位本次撤退的初始格。撤退窗在提交前也能用：此时还没有 resolution，
+## 单位仍停在出发格上；恢复/暂停后则从 resolution 里取。
+func retreat_origin(uid: String) -> String:
+	if not _retreat_resolution.is_empty():
+		var origins: Dictionary = _retreat_resolution.get("origins", {})
+		if origins.has(uid):
+			return str(origins[uid])
+		if _retreat_resolution.has("origin"):
+			return str(_retreat_resolution["origin"])
+	var st: Dictionary = unit_state.get(uid, {})
+	return str(st.get("hex", ""))
 
 
 ## 减损翻面可能让原路径失效。拥有者补选从当前位置开始的剩余路径。
@@ -5146,7 +5166,6 @@ func _continue_retreat() -> void:
 	if _retreat_resolution.is_empty() or not retreat_loss_pending.is_empty():
 		return
 	var side := str(_retreat_resolution["side"])
-	var origin := str(_retreat_resolution["origin"])
 	var ids: Array = _retreat_resolution["ids"]
 	var paths: Dictionary = _retreat_resolution["paths"]
 	var defer := bool(_retreat_resolution["defer"])
@@ -5158,7 +5177,7 @@ func _continue_retreat() -> void:
 			if not is_alive(uid):
 				continue
 			var cur := str(unit_state[uid]["hex"])
-			var options := retreat_next_hexes(uid, origin, cur)
+			var options := retreat_next_hexes(uid, retreat_origin(str(uid)), cur)
 			if options.is_empty():
 				if not blocked.has(cur):
 					blocked[cur] = []
@@ -5205,7 +5224,7 @@ func _continue_retreat() -> void:
 			for uid in blocked[cur]:
 				ids.erase(uid)
 				if profile != null and profile.retreat_eliminates_unit(self, uid, cur,
-						_retreat_outward_hexes(uid, cur, origin)):
+						_retreat_outward_hexes(uid, cur, retreat_origin(str(uid)))):
 					eliminate_unit(uid)
 				else:
 					group.append(uid)
@@ -5288,12 +5307,15 @@ func retreat_next_hexes(uid: String, origin: String, at: String = "") -> Array:
 		return []
 	var cur := str(unit_state[uid]["hex"]) if at == "" else at
 	var side := unit_side(uid)
+	var ferry_blocked := profile != null and profile.has_method("ferry_retreat_allowed") \
+		and not bool(profile.ferry_retreat_allowed())
 	var legal: Array = []
 	var closer: Array = []
 	var safe_closer := false
 	var original_distance := _supply_dist(side, cur)
 	for nb in _retreat_outward_hexes(uid, cur, origin):
-		if is_enclosed_hex(nb) or _is_ferry_crossing(cur, nb) or not can_enter_for_zoc(uid, cur, nb):
+		if is_enclosed_hex(nb) or (ferry_blocked and _is_ferry_crossing(cur, nb)) \
+				or not can_enter_for_zoc(uid, cur, nb):
 			continue
 		legal.append(nb)
 		if original_distance > 0 and _supply_dist(side, nb) < original_distance:
@@ -5308,7 +5330,11 @@ func retreat_next_hexes(uid: String, origin: String, at: String = "") -> Array:
 	return closer
 
 
+## 3.1e：MA 大于 0 才能用“总能走一格”；9.0b 的“移动中可进入”据此判断。
+## 作品层可覆盖：AFB 守备队虽 MA 0 但专规允许正常撤退，FJ 将官可随部队撤退。
 func _retreat_mobile(uid: String) -> bool:
+	if profile != null and profile.has_method("can_retreat_unit"):
+		return bool(profile.can_retreat_unit(self, uid))
 	var d := unit_def(uid)
 	return not bool(d.get("movement_na", false)) and str(d.get("movement", "")).to_lower() != "na"
 
@@ -5317,7 +5343,7 @@ func retreat_unit(uid: String, from_hx: String, steps: int) -> void:
 	retreat_group([uid], from_hx, steps)
 
 
-func retreat_destinations(ids: Array, from_hx: String, steps: int) -> Array:
+func retreat_destinations(ids: Array, _from_hx: String, steps: int) -> Array:
 	if steps <= 0:
 		return []
 	var out := {}
@@ -5329,7 +5355,7 @@ func retreat_destinations(ids: Array, from_hx: String, steps: int) -> Array:
 		for i in steps:
 			var next := {}
 			for hx in frontier:
-				for nb in retreat_next_hexes(uid, from_hx, hx):
+				for nb in retreat_next_hexes(uid, origin, hx):
 					next[nb] = true
 			frontier = next
 		out.merge(frontier)

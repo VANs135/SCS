@@ -91,6 +91,11 @@ var odds_pill: PanelContainer
 var mode_banner: PanelContainer
 var mode_banner_label: Label
 var mode_close: Button
+## 回合/阶段切换的轻提示：只有一行文字，不挡盘面，也不用按钮关闭。
+var phase_banner: PanelContainer
+var phase_banner_label: Label
+var phase_banner_timer: Timer
+var _phase_banner_sig := ""
 var turn_label: Label
 var vp_label: Label
 var _lift_label: Label
@@ -219,6 +224,9 @@ var dialog: PanelContainer
 var dialog_title: Label
 var dialog_body: RichTextLabel
 var dialog_ok: Button
+var dialog_collapse: Button
+## 收起结算窗后留的小入口，点一下把结算窗放回来。
+var dialog_restore: Button
 var _dialog_exits := false
 var _last_phase := -1
 ## 上一次算过移动范围/战斗目标的阶段：换阶段就把旧范围作废。
@@ -528,6 +536,7 @@ func _ready() -> void:
 	_build_menu_chip()
 	_build_setup_auto()
 	_build_mode_banner()
+	_build_phase_banner()
 	_build_panel()
 	_build_weather()
 	_build_tools()
@@ -1240,13 +1249,13 @@ func _build_air_window() -> void:
 	air_points_label = Label.new()
 	# Give the wrapping label a real width before its first layout. Otherwise
 	# one character per line can push the roster beyond the bottom of the app.
-	air_points_label.custom_minimum_size.x = 204
+	air_points_label.custom_minimum_size.x = 145
 	air_points_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	air_points_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	air_points_label.add_theme_font_size_override("font_size", 8)
 	air_points_label.add_theme_color_override("font_color", Color(0.90, 0.80, 0.58))
 	air_body_row = HBoxContainer.new()
-	air_body_row.add_theme_constant_override("separation", 6)
+	air_body_row.add_theme_constant_override("separation", 1)
 	box.add_child(air_body_row)
 	air_text_col = VBoxContainer.new()
 	air_text_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1254,7 +1263,7 @@ func _build_air_window() -> void:
 	air_body_row.add_child(air_text_col)
 	air_text_col.add_child(air_points_label)
 	air_scatter_preview_frame = PanelContainer.new()
-	air_scatter_preview_frame.custom_minimum_size = Vector2(64, 64)
+	air_scatter_preview_frame.custom_minimum_size = Vector2(78, 73)
 	air_scatter_preview_frame.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	air_scatter_preview_frame.visible = false
 	var preview_style := _style(Color(0.060, 0.052, 0.045, 0.95), Color(0.36, 0.31, 0.20), 4)
@@ -1271,7 +1280,7 @@ func _build_air_window() -> void:
 	air_scatter_preview_frame.add_child(air_scatter_preview)
 	air_body_row.add_child(air_scatter_preview_frame)
 	air_pending_label = Label.new()
-	air_pending_label.custom_minimum_size.x = 204
+	air_pending_label.custom_minimum_size.x = 145
 	air_pending_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	air_pending_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	air_pending_label.add_theme_font_size_override("font_size", 9)
@@ -2827,6 +2836,9 @@ func _refresh_air_planning(mod) -> void:
 	# 空袭窗口只写进攻方安排和本方待选；防空属于防守方，不在这里出现。
 	var air_head := "空袭" if str(info.get("title", "")) == "空中弹幕" else "空降"
 	var summary := "%s\n%s" % [air_head, points]
+	if scatter_pending and points != "":
+		# 紧凑窗：点数并到首行，正文与右侧算子图高度对齐。
+		summary = "%s · %s" % [air_head, points]
 	if pending.is_empty() and info["planning"]:
 		var choose := str(info.get("chooseLabel", ""))
 		if choose != "":
@@ -2840,7 +2852,7 @@ func _refresh_air_planning(mod) -> void:
 			scatter_label = str(state.profile.scatter_label())
 		var pending_head := scatter_label if pending.get("type") == "scatter" else (
 			"地形损失" if pending.get("type") == "terrainLoss" else "待选")
-		pending_text = "\n%s\n%s" % [pending_head, message]
+		pending_text = ("%s\n%s" if scatter_pending else "\n%s\n%s") % [pending_head, message]
 		if scatter_forced:
 			pending_text += "\n无法降落，必须返航。"
 	air_pending_label.text = pending_text
@@ -2851,6 +2863,9 @@ func _refresh_air_planning(mod) -> void:
 	var preview_tex: Texture2D = _counter_texture(preview_uid) if preview_uid != "" else null
 	air_scatter_preview_frame.visible = preview_tex != null
 	air_scatter_preview.texture = preview_tex
+	# 有算子图时文字列不再吃满整行，算子紧贴文字右侧；没有图时恢复整行。
+	air_text_col.size_flags_horizontal = (
+		Control.SIZE_SHRINK_BEGIN if preview_tex != null else Control.SIZE_EXPAND_FILL)
 	_refresh_planned_air_list(mod, info, points, compact)
 	# 高度以当前页计。散射和地形损失点盘面，不按地图上的备选格数留空。
 	var scroll := air_list.get_parent() as ScrollContainer
@@ -2859,7 +2874,7 @@ func _refresh_air_planning(mod) -> void:
 	if pending.get("type") == "terrainLoss":
 		height = 112.0 + 28.0 * pending["units"].size()
 	elif pending.get("type") == "scatter":
-		height = 150.0
+		height = 136.0
 	elif info["planning"] and not compact:
 		if air_plan_review.button_pressed:
 			height = 96.0 + 28.0 * planned.size()
@@ -2873,7 +2888,8 @@ func _refresh_air_planning(mod) -> void:
 		scroll.custom_minimum_size.y = 2 * 36 + 3
 	else:
 		scroll.custom_minimum_size.y = 0
-	air_window.size = Vector2(340, minf(height, limit))
+	var win_w := 265.0 if pending.get("type") == "scatter" else 340.0
+	air_window.size = Vector2(win_w, minf(height, limit))
 
 
 func _focus_air_option(hx: String) -> void:
@@ -4114,6 +4130,39 @@ func _build_mode_banner() -> void:
 	h.add_child(close)
 
 
+## 换手/换阶段只给一条自动消失的文字提示。窗口不进鼠标事件，也不放按钮。
+func _build_phase_banner() -> void:
+	phase_banner = PanelContainer.new()
+	phase_banner.visible = false
+	phase_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var s := StyleBoxFlat.new()
+	s.bg_color = Color(0.060, 0.052, 0.043, 0.96)
+	s.border_width_left = 1
+	s.border_width_right = 1
+	s.border_width_top = 1
+	s.border_width_bottom = 1
+	s.border_color = Color(0.58, 0.48, 0.28, 0.90)
+	s.corner_radius_top_left = 6
+	s.corner_radius_top_right = 6
+	s.corner_radius_bottom_left = 6
+	s.corner_radius_bottom_right = 6
+	s.content_margin_left = 10
+	s.content_margin_right = 10
+	s.content_margin_top = 3
+	s.content_margin_bottom = 3
+	phase_banner.add_theme_stylebox_override("panel", s)
+	add_child(phase_banner)
+	phase_banner_label = _label("", 10, Color(0.96, 0.88, 0.66))
+	phase_banner_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	phase_banner_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	phase_banner.add_child(phase_banner_label)
+	phase_banner_timer = Timer.new()
+	phase_banner_timer.one_shot = true
+	phase_banner_timer.wait_time = 2.6
+	phase_banner_timer.timeout.connect(func(): phase_banner.visible = false)
+	add_child(phase_banner_timer)
+
+
 func _build_panel() -> void:
 	panel = ActionPanel.new()
 	panel.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
@@ -4488,9 +4537,24 @@ func _build_dialog() -> void:
 	dialog_body.custom_minimum_size = Vector2(0, 120)
 	dialog_body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	v.add_child(dialog_body)
+	var actions := HBoxContainer.new()
+	actions.add_theme_constant_override("separation", 4)
+	v.add_child(actions)
+	dialog_collapse = Button.new()
+	dialog_collapse.text = "收起"
+	dialog_collapse.tooltip_text = "收起结算窗，查看地图；顶部保留「战报」入口"
+	dialog_collapse.custom_minimum_size = Vector2(70, 26)
+	dialog_collapse.add_theme_font_size_override("font_size", 10)
+	dialog_collapse.visible = false
+	_choice_button(dialog_collapse, false)
+	dialog_collapse.pressed.connect(func():
+		dialog.visible = false
+		dialog_restore.visible = true)
+	actions.add_child(dialog_collapse)
 	var ok := Button.new()
 	ok.text = "确认"
 	ok.custom_minimum_size = Vector2(0, 26)
+	ok.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	ok.add_theme_font_size_override("font_size", 10)
 	ok.add_theme_stylebox_override("normal", _style(
 		Color(0.09, 0.12, 0.16, 1.0), Color(0.95, 0.72, 0.36, 1.0), 5))
@@ -4499,11 +4563,28 @@ func _build_dialog() -> void:
 	ok.add_theme_color_override("font_color", Color(0.95, 0.78, 0.42))
 	ok.pressed.connect(func():
 		dialog.visible = false
+		dialog_restore.visible = false
 		if _dialog_exits:
 			_dialog_exits = false
 			exit_to_menu.emit())
 	dialog_ok = ok
-	v.add_child(ok)
+	actions.add_child(ok)
+
+	dialog_restore = Button.new()
+	dialog_restore.text = "战报"
+	dialog_restore.tooltip_text = "重新打开游戏结束结算窗"
+	dialog_restore.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	dialog_restore.offset_left = -64
+	dialog_restore.offset_top = 48
+	dialog_restore.offset_right = -10
+	dialog_restore.offset_bottom = 74
+	dialog_restore.add_theme_font_size_override("font_size", 10)
+	_choice_button(dialog_restore, true)
+	dialog_restore.visible = false
+	dialog_restore.pressed.connect(func():
+		dialog_restore.visible = false
+		dialog.visible = true)
+	add_child(dialog_restore)
 
 
 ## 结果卡：盘面上方的小卡。战斗走「三方格 + 骰条 + 两行 CRT」，其余提示仍用文本行。
@@ -5811,6 +5892,9 @@ func _confirm_setup_side() -> void:
 		_toast("初设完成，进入第 %d 回合" % state.turn)
 	else:
 		_toast("%s初设已确认，轮到%s" % [state.side_name(side), state.side_name(state.setup_side)])
+	if not state.setup_active:
+		# 初设结束后的第一个行动方也要有一次“第 N 回合 · 某方 · 某阶段”的提示。
+		_sync_phase_banner(true)
 	_setup_focus_current()
 	_maybe_auto_setup_ai()
 	if state.setup_active:
@@ -6870,18 +6954,13 @@ func _on_action(action: String) -> void:
 			_oss_queue = pending
 			_open_overstack_next()
 			return
-		var before_side := state.active_side
-		var before_turn := state.turn
 		var rseq := state.reinforcement_seq
 		state.end_phase()
+		_sync_phase_banner(true)
 		if state.reinforcement_seq != rseq:
 			_toast(_reinf_text())
 		if state.game_over:
 			_show_game_over()
-		elif _is_solo() and (state.active_side != before_side or state.turn != before_turn):
-			# 1.1 先手每回合重掷：新回合的先手可能还是同一方，那一方也需要
-			# 「第 N 回合开始了」这一下，否则换回合对他没有任何提示。
-			_show_handover()
 		_select_hex("", false)
 		if _is_pve() and not state.game_over and state.active_side == ai_side:
 			_ai_turn()
@@ -8470,6 +8549,7 @@ func _refresh() -> void:
 		setup_auto_button.disabled = state.setup_active \
 			and state.setup_unit_count(str(state.setup_side)) == 0
 	_ensure_phase_view()
+	_sync_phase_banner()
 	turn_label.text = "第 %d / %d 回合" % [state.turn, int(state.scenario.get("lastTurn", 14))]
 	var vp_result: Dictionary = state.compute_vp()
 	var vp_max := int(vp_result.get("max", 0))
@@ -8985,19 +9065,64 @@ func _show_message(title: String, body: String) -> void:
 	_dialog_exits = false
 	if dialog_ok != null:
 		dialog_ok.text = "确定"
+	if dialog_collapse != null:
+		dialog_collapse.visible = false
+	if dialog_restore != null:
+		dialog_restore.visible = false
 	dialog.visible = true
 
 
-## SOLO only: one person runs both sides, so the half-turn handover gets its own
-## window. In every other mode the next side's own UI is the cue.
-func _show_handover() -> void:
-	var message := "第 %d 回合 · %s" % [state.turn, state.phase_name()]
-	var summary := str(state.compute_vp().get("summary", ""))
-	if summary != "":
-		message += "\n\n" + summary
-	_show_message("轮到%s" % state.side_name(state.active_side), message)
-	if dialog_ok != null:
-		dialog_ok.text = "开始"
+## 当前回合/行动方/阶段变了就重挂一次轻提示。没有变化时只比较签名，不重画。
+func _phase_banner_sig_now() -> String:
+	if state == null:
+		return ""
+	return "%d|%s|%d" % [state.turn, state.active_side, int(state.phase)]
+
+
+## PVE 只提示人类方；联机只提示本席；SOLO/同机双方都提示。
+func _phase_banner_visible() -> bool:
+	if state == null:
+		return false
+	if _is_pve():
+		return str(state.active_side) == str(player_side)
+	if _is_net():
+		return local_side == "" or str(state.active_side) == local_side
+	return true
+
+
+func _sync_phase_banner(force: bool = false) -> void:
+	if phase_banner == null or state == null or state.game_over:
+		return
+	var sig := _phase_banner_sig_now()
+	if _phase_banner_sig == "":
+		_phase_banner_sig = sig
+		if not force:
+			return
+	if sig == _phase_banner_sig and not force:
+		return
+	_phase_banner_sig = sig
+	if not _phase_banner_visible():
+		return
+	_show_phase_banner(true)
+
+
+## 一行文字，2.6 秒后自己收掉；不用按钮，也不吃盘面点击。
+func _show_phase_banner(force: bool = false) -> void:
+	if phase_banner == null or state == null or state.setup_active or state.game_over:
+		return
+	if not force and not _phase_banner_visible():
+		return
+	var phase_text := state.phase_name()
+	if not phase_text.ends_with("阶段"):
+		phase_text += "阶段"
+	phase_banner_label.text = "第 %d 回合 · %s · %s" % [
+		state.turn, state.side_name(state.active_side), phase_text]
+	phase_banner.visible = true
+	phase_banner.size = phase_banner.get_combined_minimum_size()
+	var vw := get_viewport_rect().size.x
+	phase_banner.position = Vector2(round((vw - phase_banner.size.x) * 0.5), 48.0)
+	phase_banner_timer.start()
+	_phase_banner_sig = _phase_banner_sig_now()
 
 
 ## End of scenario: the verdict, and the only button leads back to the menu.
@@ -9005,6 +9130,7 @@ func _show_game_over() -> void:
 	_show_message("游戏结束", state.vp_summary())
 	_dialog_exits = true
 	dialog_ok.text = "回主菜单"
+	dialog_collapse.visible = true
 
 
 # ============================================================ 战后玩家选择
@@ -9832,8 +9958,6 @@ func _commit_overstack() -> void:
 
 
 func _finish_overstack_end() -> void:
-	var before_side := str(_oss_after.get("side", state.active_side))
-	var before_turn := int(_oss_after.get("turn", state.turn))
 	var rseq = _oss_after.get("rseq")
 	_oss_after = {}
 	_close_choice()
@@ -9847,12 +9971,11 @@ func _finish_overstack_end() -> void:
 		_oss_queue = pend
 		_open_overstack_next()
 		return
+	_sync_phase_banner(true)
 	if state.reinforcement_seq != rseq:
 		_toast(_reinf_text())
 	if state.game_over:
 		_show_game_over()
-	elif _is_solo() and (state.active_side != before_side or state.turn != before_turn):
-		_show_handover()
 	_select_hex("", false)
 	_refresh()
 	if _is_pve() and not state.game_over and state.active_side == ai_side:
@@ -10057,7 +10180,10 @@ func _retreat_options(uid: String) -> Array:
 	if path.size() >= _csteps:
 		return []
 	var at := "" if path.is_empty() else str(path.back())
-	return state.retreat_next_hexes(uid, str(_cd["target"]), at)
+	var origin: String = state.retreat_origin(uid)
+	if origin == "":
+		origin = str(_cd.get("target", ""))
+	return state.retreat_next_hexes(uid, origin, at)
 
 
 func _confirm_retreat_paths() -> void:

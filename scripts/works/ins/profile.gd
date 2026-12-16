@@ -143,6 +143,11 @@ func connection_override(state, _uid: String, from_hx: String, to_hx: String) ->
 	return null
 
 
+## INS 1.14: a ferry may not be used to execute a Combat Table retreat result.
+func ferry_retreat_allowed() -> bool:
+	return false
+
+
 func movement_step_cost(state, uid: String, from_hx: String, to_hx: String) -> Variant:
 	if not is_ferry_crossing(state, from_hx, to_hx):
 		return null
@@ -745,6 +750,10 @@ func retreat_eliminates_unit(state, uid: String, hx: String, outward: Array) -> 
 		return true  # 1.6b
 	# APP9 的 P 图例：被迫走入无道路的禁入地形。
 	for nb in outward:
+		# 1.14 的渡口只是禁止用来执行撤退，不是 P 地形；退不过去按 9.0b 折损，
+		# 不应被下面的海线判定误判为“被迫穿越禁入格边而消灭”。
+		if is_ferry_crossing(state, hx, str(nb)):
+			continue
 		if state.road_kind(hx, nb) != "" or not in_play_area(nb):
 			continue
 		var edge: String = state.edge_kind(hx, nb).to_lower()

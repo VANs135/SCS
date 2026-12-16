@@ -426,13 +426,16 @@ func _run() -> void:
 			await process_frame
 			check("空袭点名窗可见", afb.air_pick_window.visible, true)
 			var pick: Button = null
-			for b in afb.air_pick_list.get_children():
-				if b is Button and str(b.text).begins_with("投入 1 枚"):
+			for b in afb.air_pick_grid.get_children():
+				if b is Button:
 					pick = b
 					break
 			check("空袭投入按钮存在", pick != null, true)
 			if pick != null:
 				await _click(pick)
+			check("空袭投入按钮已选中", afb._air_pick_sels.size() > 0, true)
+			if afb.air_pick_fire != null and not afb.air_pick_fire.disabled:
+				await _click(afb.air_pick_fire)
 			var s3 := _last_submit(afb_fake)
 			check("空袭发出命令", s3.get("kind", ""), "air_strike")
 			check("空袭携带目标", s3.get("payload", {}).get("target", ""), at)

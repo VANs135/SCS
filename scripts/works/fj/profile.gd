@@ -900,6 +900,14 @@ func _train_overruns(state, uid: String) -> int:
 	return int(st.get("trainOverrunCount", 0)) if st.get("trainOverrunTurn") == state.turn else 0
 
 
+func can_retreat_unit(state, uid: String) -> bool:
+	# FJ 1.10a: a leader has no move of its own, but may retreat together with
+	# the units it defends with; `retreating_units` already drops a lone leader.
+	if state.unit_class(uid) == "leader":
+		return true
+	return super.can_retreat_unit(state, uid)
+
+
 func retreat_eliminates_unit(state, uid: String, _hx: String, _outward: Array) -> bool:
 	return state.unit_class(uid) == "train"
 

@@ -1096,6 +1096,28 @@ func air_strike_barrage_mod(_target_hx: String, mod: int) -> int:
 	return mod
 
 
+# ---------------------------------------------------------------- retreats
+## AFB 1.10: Garrison units cannot move, but they defend and retreat normally.
+func can_retreat_unit(state, uid: String) -> bool:
+	if state.unit_class(uid) == "garrison":
+		return true
+	return super.can_retreat_unit(state, uid)
+
+
+## Both AFB TECs print P for lake hexsides: a unit forced to retreat through
+## one is destroyed, not merely given a 9.0b step loss.
+func retreat_eliminates_unit(state, uid: String, hx: String, outward: Array) -> bool:
+	for nb in outward:
+		var kind: String = state.edge_kind(hx, str(nb)).to_lower()
+		# 湖上桥若已被炸断，`edge_cost` 仍会因桥 token 返回 0；但格边实际已是
+		# 不可穿越的湖面，仍按 TEC 的 P 处理。
+		if kind.contains("lake") and state.bridge_blocks_move(hx, str(nb)):
+			return true
+		if state.edge_cost(hx, str(nb), state.unit_def(uid), uid) >= IMPASSABLE:
+			return true
+	return false
+
+
 # ---------------------------------------------------------------- victory
 func compute_vp(state) -> Dictionary:
 	var locations: Array = []

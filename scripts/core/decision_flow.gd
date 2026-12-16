@@ -200,11 +200,13 @@ static func _retreat_hop_decision(state) -> Dictionary:
 		if not state.is_alive(uid):
 			continue
 		var cur := str(state.unit_state[uid]["hex"])
+		var unit_origin: String = state.retreat_origin(uid)
 		units.append({
 			"uid": uid,
 			"name": state.unit_name(uid),
 			"from": cur,
-			"hexes": state.retreat_next_hexes(uid, origin, cur),
+			"origin": unit_origin,
+			"hexes": state.retreat_next_hexes(uid, unit_origin, cur),
 		})
 	return {
 		"kind": K_RETREAT_HOP,

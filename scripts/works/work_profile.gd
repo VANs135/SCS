@@ -685,6 +685,30 @@ func retreat_eliminates_unit(_state, _uid: String, _hex: String, _outward: Array
 	return false
 
 
+## 9.0b + 3.1e: a unit must be able to enter a hex in regular movement.  A
+## printed MA of 0 cannot use the "always move one hex" rule; works whose
+## special rules say otherwise override this hook.
+func can_retreat_unit(state, uid: String) -> bool:
+	var d: Dictionary = state.unit_def(uid)
+	if bool(d.get("movement_na", false)):
+		return false
+	var mv: Variant = d.get("movement", 0)
+	if mv is String:
+		var s := str(mv).strip_edges().to_lower()
+		if s == "" or s == "na" or not s.is_valid_float():
+			return false
+		return float(s) > 0.0
+	if mv == null:
+		return false
+	return float(mv) > 0.0
+
+
+## INS 1.14 forbids ferries in a retreat; other games allow a crossing that
+## normal movement could use (FJ 1.1f), so this is a work-layer switch.
+func ferry_retreat_allowed() -> bool:
+	return true
+
+
 func on_unit_retreated(_state, _uid: String) -> void:
 	pass
 
