@@ -9,7 +9,7 @@
 | 服务器 | `root@216.144.231.134`，SSH 端口 `18820`，hostname `ca`，Ubuntu 24.04.5 LTS，2 GB 内存，19 GB 根盘 |
 | 公网入口 | `216-144-231-134.sslip.io`（临时域名，A 记录指向服务器；正式域名待替换） |
 | 证书 | Let's Encrypt，`/etc/letsencrypt/live/216-144-231-134.sslip.io/`，同步到 `/etc/scs/certs/`；占位邮箱 `admin@216-144-231-134.sslip.io` |
-| 部署版本 | `main` @ `30d6505`（含 Linux 裁判存活检测、部署导入修复、部署脚本复查修复与自检非 101 判失败） |
+| 部署版本 | `main` @ `cbdca94`（含 Linux 裁判存活检测、部署导入修复、部署脚本复查修复、自检非 101 判失败与联机大厅一键连接） |
 | 运行服务 | `scs-lobby.service`（Godot 4.7.2 headless，`127.0.0.1:7788`）、`caddy`（`0.0.0.0:80/443`） |
 | 应用目录 | `/opt/scs/game`、`/opt/scs/bin/godot`、`/opt/scs/config/lobby.json`、`/opt/scs/data/saves` |
 | 玩家信息 | `/opt/scs/data/lobby_info.json`；本机副本 `_工作文件/公网大厅_lobby_info_216-144-231-134.sslip.io.json` |
@@ -63,3 +63,4 @@ systemctl stop scs-lobby       # 停新局/等活动局收尾后：确认无 mat
   - 联机大厅右上角按钮改为“连接服务器”，点击后自动连内置大厅并切到服务器大厅页；服务器大厅显示连接中/失败状态、等待秒数，60 秒超时，失败自动重试最多 3 次，成功后清理重试状态。
   - 修复连接开始后 `_process` 未重新开启导致客户端不 poll 握手的回归；新增 `tests/test_net_default_lobby.gd` 覆盖一键连接、自动 hello/公开房、重复点击、自动重试。
   - 2026-12-17 上海本机公网实测：连接成功耗时约 19.6 秒，拿到 `公开房 0 个`，同线路短时 TCP 443 仍有间歇丢包；自动重试用于覆盖该波动。
+  - 12/17 已将 `cbdca94` 重新部署到现网，服务器 `/opt/scs/game` 与客户端代码一致（含移动阶段修复与内置默认大厅）；`scs-verify` 全部 OK，`lobby_info.json` 保持原证书与 443 配置。
