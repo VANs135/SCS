@@ -117,3 +117,15 @@ systemctl stop scs-lobby       # 停新局/等活动局收尾后：确认无 mat
 - 回归：新增 `tests/test_net_ui_sync.gd`（44 断言：守方战斗减损拿到交互、双端同一张战果卡、答完收束后客机位置/阶段/回合与裁判一致、FJ 空降占位双端可见、FJ 防空窗按席位开合）与 `tests/test_net_watchdog.gd`（12 断言：丢包不误探、空闲补同步、STALE_SEQ 自愈并保留提示）。`test_net_fj_airdrop`、`test_net_fj_rules`、`test_net_ui_clicks`、`test_net_ui_updates`、`test_net_fj_full_wave`、`test_net_fj_ui_rules_cross_process`（84/0）、`test_net_ins_dz_place`、`test_net_manifest`、`test_net_pack_mismatch`、`test_net_manifest_eol` 全部通过。
 - 口径：作品摘要未变（未改 `data/works`），AFB 5.0 `d3f518d0…`、INS 5.4 `549d946a…`、FJ 5.1 `1dd07312…` 与服务器一致。
 - 落地：服务器已升级到 `7ff2b5c`（`scs-verify` 四项 OK，`LOBBY_RESTORE {"rooms":4}`）。同批安装包：`SCS-PC.exe`（1.0.6.0）与 `SCS-Android.apk`（versionName 1.0.6 / versionCode 7，签名 `9fe38659…` 不变，可覆盖安装）。
+
+
+## 12. 12/17 大厅四点整改（重复连接按钮 / 直连连不上 / 空房不关 / 离房进不去）
+
+- 重复连接按钮：`home.gd` 的 `_render_lobby()` 左侧 `LobbyReconnectBtn` 与右侧 86×24“刷新”小按钮功能重叠。左侧按钮改成三态（未连接且无错误“连接服务器”、`lobby_connect_ms>0` 未连上“连接中…”且点击不重复发起、有错误“重新连接”、已连接“刷新大厅”，宽 116→136），删掉右侧那个；`close_btn`（断开）右移避开。
+- 直连连不上（真根因，非防火墙）：菜单封面加载完后 `_process` 会把 `set_process(false)`，而 `net_host.poll()`/`net_guest.poll()` 只在 `_process` 里跑。大厅连接处早有“开始连接必须重新打开”的注释与 `set_process(true)`，直连的 `_create_direct_host()`/`_join_direct()` 漏了 —— 房主不 poll，客机的 TLS/WS 握手永远推不动，表现为“粘贴邀请一直连不上”。两处补 `set_process(true)`；`test_net_home_direct` 改成不再手动 poll、只等菜单自己驱动，并加“建房/加入后菜单轮询已打开”断言锁死。
+- 直连可用性：`_default_lan_host()` 改为 `_lan_candidates()`，排掉 172.16–172.31（WSL/Hyper-V）与 169.254，家用网段优先；多网卡时直连页出现“换地址”按钮，循环切换并（已建房时）顺手按新地址重发邀请。页顶补“必须同一局域网/公网映射，手机 4G 与跨网请用服务器大厅”与防火墙说明，页底加“跨网连不上？改用服务器大厅”入口。
+- 离房进不去：`leave_room` 原来直接 `room.seats[seat] = {}`，席位与凭证一并销毁，房主离开还会把房间置 CLOSED，于是只能靠房主踢人、房主误离就无解。现在保留席位、只置 `online=false` 并记 `leftAt`/`lastSeen`，等待室下清 swapProposal、rev+1、重置准备，返回 `kept=true`；新增 `rejoin_room(seat_token)` 凭原凭证回席（房间未关即可）。`lobby_net.gd` 的 `lobby_leave` 不再清连接上的 seatToken，新增 `lobby_rejoin`；`lobby_client.rejoin_room()`；`home.gd` 离房后保留 `lobby_token`/`lobby_room_data` 并提示“90 秒内可回到原席”，大厅页出现“回到房间”按钮（未连大厅时先自动连再补做 rejoin），失效则提示“原席位已失效（房间已关闭或被清席）”。等待室本来就只有一个“离开房间”。
+- 空房不关：原 `expire_idle(600, 3600)` 用 `room.updatedAt` 判 idle，而每秒的 `lobby_room` 轮询会 `set_online` 刷 `updatedAt`，空房永远回收不掉。改为 `set_online` 只写 `seat.lastSeen`；`expire_idle(soft_idle=90, hard_idle=3600, playing_soft=600)` 三档：两席全空立即关；两席都离线按 `max(leftAt, updatedAt)` 计等待室 90 秒、对局 600 秒；仍在线但 `lastSeen` 超 1 小时按 stale 关。大厅扫描 30 秒→15 秒。
+- 回归：`test_net_lobby_rejoin` 重写为 34 断言（留席、凭凭证回房、可重复回房、清席后凭证失效、89 秒不回收/91 秒回收、两席全空立即关）；`test_net_lobby_service` 130 断言（把“空房未开局即关房”改为“留席 + 超时回收”）；`test_net_home_direct` 加轮询断言；`test_net_direct_facade` 19/0、`test_net_home_direct_fj/ins` FAILS 0、`test_net_lobby` 45/0、`test_net_lobby_multi` 14/0、`test_net_lobby_plain` 8/0、`test_net_server_ui` 0 fails、`test_net_ui_clicks` 0 fails、`test_net_ui_updates` 51/0、`test_net_manifest` 9/0。
+- 落地：提交 `cc8001d` 并推送；服务器升级到 `cc8001d`（`INSTALL_EXIT=0`，`scs-verify` 四项 OK，`LOBBY_RESTORE {"rooms":4}`，新进程日志无 `wsl_peer` 解析报错）。安装包：`SCS-PC.exe`（1.0.7.0，157,793,584 字节，SHA-256 `277E9259…`）、`SCS-Android.apk`（1.0.7 / code 8，87,045,789 字节，签名仍 `9fe38659…` 可覆盖安装，SHA-256 `9D030B5B…`）。作品摘要未变。
+
