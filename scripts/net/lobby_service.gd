@@ -585,28 +585,51 @@ func set_online(seat_token: String, online: bool) -> Dictionary:
 		return _fail("NOT_JOINED", "席位凭证无效")
 	var room: Dictionary = rooms[str(found.roomId)]
 	room.seats[str(found.seat)]["online"] = bool(online)
-	room.updatedAt = _now()
+	# 在线心跳只记 lastSeen，不动 updatedAt：否则每秒轮询会把“房间多久没人”
+	# 一直刷成 0，空房永远回收不掉。
+	room.seats[str(found.seat)]["lastSeen"] = _now()
 	return {"ok": true}
 
 
-## 房主离开且未开局时关闭房间；已开局保留给续局，不在这里销毁。
+## 房主或客席离开等待室：保留席位，只标离线。
+## 这样误点“离开房间”的人能用本地同一凭证回来，房主误离也不会把房号作废；
+## 真正没人时由 expire_idle 在 90 秒后回收房号与裁判端口。
 func leave_room(seat_token: String) -> Dictionary:
 	var found := _find_by_token(seat_token)
 	if found.is_empty():
 		return _fail("NOT_JOINED", "席位凭证无效")
 	var room: Dictionary = rooms[str(found.roomId)]
 	var seat := str(found.seat)
-	if str(room.state) == ST_PLAYING:
-		room.seats[seat]["online"] = false
-		return {"ok": true, "kept": true}
-	room.seats[seat] = {}
-	room["swapProposal"] = {}
-	room.rev = int(room.rev) + 1
-	_reset_ready(room)
-	if (room.seats["a"] as Dictionary).is_empty():
-		room.state = ST_CLOSED
-		by_code.erase(str(room.code))
-	return {"ok": true, "kept": false}
+	var playing := str(room.state) == ST_PLAYING
+	room.seats[seat]["online"] = false
+	room.seats[seat]["leftAt"] = _now()
+	room.seats[seat]["lastSeen"] = _now()
+	if not playing:
+		room["swapProposal"] = {}
+		room.rev = int(room.rev) + 1
+		_reset_ready(room)
+	room.updatedAt = _now()
+	return {"ok": true, "kept": true, "playing": playing, "seat": seat,
+		"room": _public_room(room), "token": seat_token}
+
+
+## 凭原席位凭证回到房间（误离、切后台、短暂断线后重进）。
+## 席位没有被销毁，所以不需要房主踢人，也不会占掉别人的空席。
+func rejoin_room(seat_token: String) -> Dictionary:
+	var found := _find_by_token(seat_token)
+	if found.is_empty():
+		return _fail("NOT_JOINED", "席位已失效，请用房号或邀请重新加入")
+	var room: Dictionary = rooms[str(found.roomId)]
+	if str(room.state) == ST_CLOSED:
+		return _fail("ROOM_CLOSED", "房间已关闭，请让房主重开")
+	var seat := str(found.seat)
+	room.seats[seat]["online"] = true
+	room.seats[seat].erase("leftAt")
+	room.seats[seat]["lastSeen"] = _now()
+	room.updatedAt = _now()
+	return {"ok": true, "room": _public_room(room), "seat": seat,
+		"token": seat_token,
+		"resumeToken": str(room.seats[seat].get("resumeToken", ""))}
 
 
 ## 房主清掉客席：对手换机、卡在旧客户端或掉线不回来时，不必重开房。
@@ -629,11 +652,14 @@ func kick_guest(seat_token: String) -> Dictionary:
 	return {"ok": true, "room": _public_room(room)}
 
 
-## 回收僵尸房间，避免房号和裁判端口被永久占住：
-##   - 两席都不在线且静默超过 soft_idle 秒；
-##   - 无论如何静默超过 hard_idle 秒（客户端断网未关连接时 online 会一直是 true）。
+## 回收没人用的房间，房号与裁判端口不能一直占着：
+##   - 房间里两席都不在线，且最后一个离开的人已走 soft_idle 秒（等待室 90 秒）；
+##   - 已开局的对局放宽到 playing_soft 秒，避免网络抖动直接毁局；
+##   - 两席都为空（房主与客席都已清空）立即关；
+##   - 连接没断但心跳早停（客户端被系统杀掉）超过 hard_idle 秒也关。
 ## 返回被关的房间与要一并结束的裁判 pid，由大厅入口去杀进程。
-func expire_idle(soft_idle: int = 600, hard_idle: int = 3600) -> Dictionary:
+func expire_idle(soft_idle: int = 90, hard_idle: int = 3600,
+		playing_soft: int = 600) -> Dictionary:
 	var closed: Array = []
 	var pids: Array = []
 	var now := _now()
@@ -641,14 +667,29 @@ func expire_idle(soft_idle: int = 600, hard_idle: int = 3600) -> Dictionary:
 		var room: Dictionary = rooms[str(room_id)]
 		if str(room.state) == ST_CLOSED:
 			continue
-		var idle := now - int(room.get("updatedAt", now))
 		var both_off := true
+		var empty := true
+		var last_left := int(room.get("updatedAt", now))
+		var newest_seen := 0
 		for seat in ["a", "b"]:
 			var s: Dictionary = room.seats[seat]
-			if not s.is_empty() and bool(s.get("online", false)):
+			if s.is_empty():
+				continue
+			empty = false
+			if bool(s.get("online", false)):
 				both_off = false
-				break
-		if not (idle >= hard_idle or (both_off and idle >= soft_idle)):
+			last_left = maxi(last_left, int(s.get("leftAt", 0)))
+			newest_seen = maxi(newest_seen, int(s.get("lastSeen", 0)))
+		var reason := ""
+		if empty:
+			reason = "empty"
+		elif both_off:
+			var limit := playing_soft if str(room.state) == ST_PLAYING else soft_idle
+			if now - last_left >= limit:
+				reason = "idle"
+		elif newest_seen > 0 and now - newest_seen >= hard_idle:
+			reason = "stale"
+		if reason == "":
 			continue
 		room.state = ST_CLOSED
 		by_code.erase(str(room.code))

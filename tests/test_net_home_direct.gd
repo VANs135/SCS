@@ -67,6 +67,9 @@ func _run() -> void:
 	home.net_lan_host = "127.0.0.1"
 	home._create_direct_host()
 	check("房主创建直连", home.net_host != null, true)
+	# 菜单空闲时 _process 是关着的（封面加载完就关）。建房后必须自己打开，
+	# 否则房主不 poll，客机握手永远推不动 —— 这就是"直连连不上"的根因。
+	check("房主建房后菜单轮询已打开", home.is_processing(), true)
 	if home.net_host != null:
 		check("直连实际监听端口", int(home.net_host.port) > 0, true)
 	if home.net_host != null:
@@ -80,15 +83,15 @@ func _run() -> void:
 	home.net_guest_input = home.net_invite
 	home._join_direct()
 	check("客机开始加入", home.net_guest != null, true)
+	check("客机加入后菜单轮询已打开", home.is_processing(), true)
 	if home.net_guest == null:
 		print("  ", home.net_status)
 		home._close_direct()
 		quit(1)
 		return
 	var ready := false
+	# 不再手动 poll：只等菜单自己 _process 驱动的握手，验证玩家真的能连上。
 	for i in 300:
-		home.net_host.poll()
-		home.net_guest.poll()
 		await process_frame
 		if home.net_guest.status == "ready" and home.net_host.host.is_seat_online("b"):
 			ready = true

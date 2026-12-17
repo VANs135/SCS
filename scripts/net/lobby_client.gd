@@ -126,6 +126,11 @@ func leave_room(token: String) -> String:
 	return request("lobby_leave", {"token": token})
 
 
+## 凭原席位凭证回到原房（误离、切后台后重进）。席位没被销毁，不必让房主踢人。
+func rejoin_room(token: String) -> String:
+	return request("lobby_rejoin", {"token": token})
+
+
 ## 房主移除客席；对手换机或卡死时不用重开房。
 func kick_guest(token: String) -> String:
 	return request("lobby_kick", {"token": token})

@@ -233,7 +233,7 @@ func _run() -> void:
 	while true:
 		net.poll()
 		var now := Time.get_ticks_msec()
-		if now - last_expire > 30000:
+		if now - last_expire > 15000:
 			last_expire = now
 			# 两席都退出的房间不能一直占着房号与裁判端口。
 			var swept: Dictionary = svc.expire_idle()

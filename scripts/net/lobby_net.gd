@@ -253,10 +253,15 @@ func _dispatch(type: String, req: Dictionary, c: Dictionary = {}) -> Dictionary:
 			started.erase("leasePath")
 			return started
 		"lobby_leave":
+			# 离房只把席位标离线，凭证继续绑在这条连接上：
+			# 玩家误点离开后可以直接 lobby_rejoin 回原席，不需要房主踢人。
 			var left: Dictionary = service.leave_room(str(req.get("token", "")))
-			if bool(left.get("ok", false)) and not c.is_empty():
-				c["seatToken"] = ""
 			return left
+		"lobby_rejoin":
+			var back: Dictionary = service.rejoin_room(str(req.get("token", "")))
+			if bool(back.get("ok", false)):
+				_bind_seat_token(c, str(req.get("token", "")))
+			return back
 		"lobby_kick":
 			_bind_seat_token(c, str(req.get("token", "")))
 			return service.kick_guest(str(req.get("token", "")))

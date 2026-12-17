@@ -37,12 +37,25 @@ func _init() -> void:
 
 	var left: Dictionary = svc.leave_room(guest_token)
 	check("对手离席成功", bool(left.get("ok", false)), true)
-	check("离席不保留席位", bool(left.get("kept", false)), false)
-	check("客席已空", (room.seats["b"] as Dictionary).is_empty(), true)
-	var again: Dictionary = svc.join_room(code, "乙")
-	check("同一房号可再进", bool(again.get("ok", false)), true)
-	check("再进坐回客席", str(again.seat), "b")
-	check("再进不是顶替", bool(again.get("tookOver", false)), false)
+	check("离席保留席位", bool(left.get("kept", false)), true)
+	check("离席后客席仍在", (room.seats["b"] as Dictionary).is_empty(), false)
+	check("离席后客席离线", bool((room.seats["b"] as Dictionary).get("online", true)), false)
+	var back: Dictionary = svc.rejoin_room(guest_token)
+	check("凭原凭证回到原席", bool(back.get("ok", false)), true)
+	check("回房坐回客席", str(back.get("seat", "")), "b")
+	check("回房后在线", bool((room.seats["b"] as Dictionary).get("online", false)), true)
+	var again: Dictionary = svc.rejoin_room(guest_token)
+	check("同一凭证可重复回房", bool(again.get("ok", false)), true)
+
+	# 席位被清掉后原凭证不能再回：必须重新加入。
+	svc.kick_guest(host_token)
+	var stale: Dictionary = svc.rejoin_room(guest_token)
+	check("清席后原凭证失效", bool(stale.get("ok", false)), false)
+	check("失效错误码", str(stale.get("code", "")), "NOT_JOINED")
+	var again2: Dictionary = svc.join_room(code, "乙")
+	check("同一房号可再进", bool(again2.get("ok", false)), true)
+	check("再进坐回客席", str(again2.seat), "b")
+	check("再进不是顶替", bool(again2.get("tookOver", false)), false)
 
 	# 对手直接退游戏/掉线：席位还在但离线，后来者应能接管，否则房号永久卡满。
 	room.seats["b"]["online"] = false
@@ -50,7 +63,7 @@ func _init() -> void:
 	check("离线客席可顶替", bool(take.get("ok", false)), true)
 	check("顶替坐客席", str(take.seat), "b")
 	check("结果标记顶替", bool(take.get("tookOver", false)), true)
-	check("顶替换新凭证", str(take.get("token", "")) != str(again.get("token", "")), true)
+	check("顶替换新凭证", str(take.get("token", "")) != str(again2.get("token", "")), true)
 
 	# 对手还在线时不许抢席。
 	room.seats["b"]["online"] = true
@@ -69,16 +82,39 @@ func _init() -> void:
 	check("客席清人错误码", str(kick_by_guest.get("code", "")), "NOT_HOST")
 	check("房主席仍在", (room.seats["a"] as Dictionary).is_empty(), false)
 
-	# 僵尸房回收：两席都离线且静默超时后关房并释放房号。
+	# 僵尸房回收：两席都离线且最后一个离开的人已走够时间，才关房并释放房号。
 	room.seats["a"]["online"] = false
 	room.seats["b"]["online"] = false
+	room.seats["a"]["leftAt"] = 1000
+	room.seats["b"]["leftAt"] = 1000
 	room.updatedAt = 1000
-	svc.now_fn = func(): return 2000
+	var clock := [1089]
+	svc.now_fn = func(): return clock[0]
+	var too_soon: Dictionary = svc.expire_idle(90, 3600)
+	check("空房未到时限不回收", (too_soon.get("closed", []) as Array).size(), 0)
+	clock[0] = 1601
 	var swept: Dictionary = svc.expire_idle(600, 3600)
-	check("回收僵尸房", (swept.get("closed", []) as Array).size(), 1)
+	check("到时限回收空房", (swept.get("closed", []) as Array).size(), 1)
 	check("回收后房间关闭", str(room.state), "closed")
 	check("回收后房号释放", svc.by_code.has(code), false)
 	check("回收后凭房号找不到", svc.get_by_code(code).is_empty(), true)
+
+	# 等待室默认 90 秒就该回收：两个人都不在，房号不能一直占着。
+	var clock2 := [5000]
+	var svc2 = ServiceScript.new()
+	svc2.now_fn = func(): return clock2[0]
+	var made2: Dictionary = svc2.create_room("甲", "autumn-for-barbarossa", "5.0", "dig",
+		"soviet", "空房回收", true)
+	var rid2 := str((made2.room as Dictionary).roomId)
+	var room2: Dictionary = svc2.rooms[rid2]
+	svc2.leave_room(str(made2.get("token", "")))
+	clock2[0] = 5089
+	check("89 秒时还留着（允许回房）",
+		(svc2.expire_idle().get("closed", []) as Array).size(), 0)
+	clock2[0] = 5091
+	check("90 秒后自动关房",
+		(svc2.expire_idle().get("closed", []) as Array).size(), 1)
+	check("关房后房号已释放", svc2.by_code.has(str(room2.code)), false)
 
 	print("%d passed, %d failed" % [pass_n, fail_n])
 	quit(0 if fail_n == 0 else 1)

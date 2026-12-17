@@ -96,6 +96,7 @@ var lobby_server_welcomed := false
 var lobby_rooms: Array = []
 var lobby_room_data: Dictionary = {}
 var lobby_token := ""
+var lobby_rejoin_pending := false
 var lobby_match_seat := ""
 var lobby_code_input := ""
 var lobby_invite_input := ""
@@ -339,17 +340,52 @@ func _resolve_player_side(work: String, picked: String) -> String:
 
 ## 直连邀请默认填本机可被朋友访问的地址。回环地址只适合本机自测；真正
 ## 两台电脑联机时，房主要么填局域网 IPv4，要么填路由器映射后的公网地址。
-func _default_lan_host() -> String:
-	var fallback := "127.0.0.1"
+## Windows 上 IP.get_local_addresses() 会带出 WSL/Hyper-V/Docker 的虚拟网卡
+## （典型是 172.16–172.31 与 vEthernet 的 192.168），那些地址朋友连不到，
+## 所以这里排掉 172.16–31，并按"家用网段优先"排序。
+func _lan_candidates() -> Array:
+	var home: Array = []
+	var other: Array = []
 	for raw in IP.get_local_addresses():
-		var addr := str(raw)
-		if addr.contains(":") or addr == "" or addr.begins_with("127.") or addr == "0.0.0.0":
+		var addr := str(raw).strip_edges()
+		if addr == "" or addr.contains(":") or addr.begins_with("127.") or addr == "0.0.0.0":
 			continue
+		if addr.begins_with("172."):
+			var parts := addr.split(".")
+			if parts.size() == 4:
+				var second := int(parts[1])
+				if second >= 16 and second <= 31:
+					continue
 		if addr.begins_with("192.168.") or addr.begins_with("10."):
-			return addr
-		if fallback == "127.0.0.1" and (addr.begins_with("172.") or addr.begins_with("169.254.")):
-			fallback = addr
-	return fallback
+			home.append(addr)
+		elif addr.begins_with("169.254."):
+			continue
+		else:
+			other.append(addr)
+	return home + other
+
+
+func _default_lan_host() -> String:
+	var list := _lan_candidates()
+	if not list.is_empty():
+		return str(list[0])
+	return "127.0.0.1"
+
+
+## 多网卡机器（有线+无线+虚拟网卡）从 IP 列表猜不准哪张卡在通，就直接让房主
+## 挨个切：换地址时若已建房，顺手按新地址重发邀请，不用再点一次"换发"。
+func _cycle_lan_host() -> void:
+	var list := _lan_candidates()
+	if list.is_empty():
+		return
+	var cur := net_lan_host.strip_edges()
+	var at := list.find(cur)
+	var nxt := str(list[(at + 1) % list.size()]) if at >= 0 else str(list[0])
+	net_lan_host = nxt
+	if net_host != null:
+		net_invite = net_host.invite_text("b", nxt)
+		net_status = "已切换到 %s，邀请按新地址重发" % nxt
+	_render()
 
 
 func _has_work() -> bool:
@@ -1158,7 +1194,7 @@ func _knob(track: Control, on: bool) -> void:
 ## 联机适配层使用同一份 HostSeat / GuestSeat。
 func _render_net_direct() -> void:
 	_header("好友直连", "multi", "WSS · 房主裁定")
-	_hint("创建后复制邀请给朋友；朋友粘贴邀请即可加入。双方作品版本必须一致，朋友要能访问上面的地址，首次监听请在防火墙放行。",
+	_hint("创建后复制邀请给朋友；朋友粘贴邀请即可加入。直连要求两台机器在同一局域网（或房主已做公网端口映射），手机 4G、跨城跨网连不上，那种情况请用服务器大厅。Windows 首次监听需要在防火墙放行弹窗里允许，端口见建房后提示。",
 		Vector2(56, 48), 760.0)
 	if net_host == null:
 		_init_direct_pick()
@@ -1258,7 +1294,15 @@ func _render_net_direct() -> void:
 		host_edit.add_theme_color_override("font_color", C_TEXT)
 		host_edit.add_theme_stylebox_override("normal", _style(C_INSET, C_LINE, 5))
 		host_edit.text_changed.connect(func(): net_lan_host = host_edit.text.strip_edges())
-		_add(host_panel, host_edit, Vector2(16, 198), Vector2(350, 24))
+		_add(host_panel, host_edit, Vector2(16, 198), Vector2(258, 24))
+		var cands := _lan_candidates()
+		if cands.size() > 1:
+			var cycle := _panel(host_panel, Vector2(280, 198), Vector2(86, 24),
+				_style(C_INSET, C_LINE, 5))
+			var cycle_label := _label("换地址", 8.5, C_MUTED)
+			cycle_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			_add(cycle, cycle_label, Vector2.ZERO, cycle.size)
+			_hit(cycle, func(): _cycle_lan_host())
 
 		_add(host_panel, _label("监听端口（0 = 自动挑空闲端口）", 8, C_MUTED),
 			Vector2(16, 228), Vector2(340, 14))
@@ -1292,7 +1336,15 @@ func _render_net_direct() -> void:
 		host_edit.add_theme_color_override("font_color", C_TEXT)
 		host_edit.add_theme_stylebox_override("normal", _style(C_INSET, C_LINE, 5))
 		host_edit.text_changed.connect(func(): net_lan_host = host_edit.text.strip_edges())
-		_add(host_panel, host_edit, Vector2(16, 68), Vector2(350, 26))
+		_add(host_panel, host_edit, Vector2(16, 68), Vector2(258, 26))
+		var cands2 := _lan_candidates()
+		if cands2.size() > 1:
+			var cycle2 := _panel(host_panel, Vector2(280, 68), Vector2(86, 26),
+				_style(C_INSET, C_LINE, 5))
+			var cycle2_label := _label("换地址", 8.5, C_MUTED)
+			cycle2_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			_add(cycle2, cycle2_label, Vector2.ZERO, cycle2.size)
+			_hit(cycle2, func(): _cycle_lan_host())
 		_add(host_panel, _label("邀请（复制给朋友）", 8.5, C_MUTED),
 			Vector2(16, 100), Vector2(340, 16))
 		net_invite_edit = TextEdit.new()
@@ -1378,6 +1430,16 @@ func _render_net_direct() -> void:
 	_add(page_root, net_status_label, Vector2(56, 452), Vector2(784, 18))
 	_add(page_root, _label("盘面接入后，双方将使用同一裁判与固定席位；本页只负责连接、邀请和席位。",
 		7.8, C_DIM), Vector2(56, 468), Vector2(784, 16))
+	# 跨网/手机流量的玩家直连必然失败，给一条明路，别让他们在防火墙和 IP 里打转。
+	var to_lobby := _panel(page_root, Vector2(56, 488), Vector2(240, 26),
+		_style(C_CARD2, C_AMBER, 5))
+	var tl_label := _label("跨网连不上？改用服务器大厅 →", 8.5, C_TEXT)
+	tl_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_add(to_lobby, tl_label, Vector2.ZERO, to_lobby.size)
+	_hit(to_lobby, func():
+		_close_direct()
+		_close_guest()
+		_goto("lobby"))
 
 
 func _init_direct_pick() -> void:
@@ -1494,6 +1556,9 @@ func _create_direct_host() -> void:
 	net_host = res.get("host")
 	net_invite = net_host.invite_text("b", host_addr)
 	net_status = "直连已创建 · 端口 %d，等待朋友加入" % int(net_host.port)
+	# 菜单空闲时 _process 会被关掉（封面加载完就关）。建房后必须重新打开，
+	# 否则房主不 poll，客机的 TLS/WS 握手永远推不动，表现为"直连连不上"。
+	set_process(true)
 	_render()
 
 
@@ -1529,6 +1594,8 @@ func _join_direct() -> void:
 		return
 	net_guest = res.get("guest")
 	net_status = "正在连接房主"
+	# 同上：握手要靠菜单层 _process 里的 poll，空闲时它是关着的。
+	set_process(true)
 	_render()
 
 
@@ -1619,11 +1686,20 @@ func _render_lobby() -> void:
 	net_status_label.vertical_alignment = VERTICAL_ALIGNMENT_TOP
 	_add(info, net_status_label, Vector2(10, 24), Vector2(372, 44))
 
-	var refresh_caption := "刷新大厅" if connected else "重新连接"
-	var reconnect := _panel(left, Vector2(14, 182), Vector2(116, 32),
+	# 只留一个连接入口：未连接时是“连接服务器”，连接中是“连接中…”，连上后
+	# 变成“刷新大厅”。右侧列表不再另放一个“刷新”，避免同一页两个连接/刷新按钮。
+	var reconnect_caption := "刷新大厅"
+	if lobby_client == null or not lobby_client.opened:
+		if lobby_client != null and lobby_client.last_error != "":
+			reconnect_caption = "重新连接"
+		elif lobby_connect_ms > 0:
+			reconnect_caption = "连接中…"
+		else:
+			reconnect_caption = "连接服务器"
+	var reconnect := _panel(left, Vector2(14, 182), Vector2(136, 32),
 		_style(C_GREEN, C_GREEN_LINE, 5))
 	reconnect.name = "LobbyReconnectBtn"
-	var reconnect_label := _label(refresh_caption, 9, Color(0.92, 0.95, 0.89))
+	var reconnect_label := _label(reconnect_caption, 9, Color(0.92, 0.95, 0.89))
 	reconnect_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_add(reconnect, reconnect_label, Vector2.ZERO, reconnect.size)
 	_hit(reconnect, func():
@@ -1631,10 +1707,13 @@ func _render_lobby() -> void:
 			_lobby_list_rooms()
 			lobby_server_status = "正在刷新公开房…"
 			_render()
+		elif lobby_connect_ms > 0 and not connected:
+			lobby_server_status = "正在连接内置服务器…"
+			_render()
 		else:
 			_lobby_reconnect_default())
 
-	var close_btn := _panel(left, Vector2(140, 182), Vector2(76, 32),
+	var close_btn := _panel(left, Vector2(160, 182), Vector2(76, 32),
 		_style(C_INSET, C_LINE, 5))
 	var close_label := _label("断开", 9, C_MUTED)
 	close_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -1644,6 +1723,17 @@ func _render_lobby() -> void:
 		lobby_connect_attempt = 0
 		_lobby_disconnect()
 		_render())
+
+	# 离开房间后凭证仍有效：给一个明确的“回到房间”入口，
+	# 不必让房主踢掉这个席位再重新加入。
+	if lobby_token != "" and not lobby_room_data.is_empty():
+		var back_btn := _panel(left, Vector2(246, 182), Vector2(160, 32),
+			_style(C_CARD2, C_LINE, 5))
+		back_btn.name = "LobbyRejoinBtn"
+		var back_label := _label("回到房间 " + str(lobby_room_data.get("code", "")), 8.5, C_AMBER)
+		back_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_add(back_btn, back_label, Vector2.ZERO, back_btn.size)
+		_hit(back_btn, func(): _lobby_rejoin_room())
 
 	_add(left, _label("安卓 / PC 跨平台互通", 8.5, C_AMBER), Vector2(14, 230), Vector2(390, 16))
 	_add(left, _label("房主与客机连同一大厅，公开房或六位房号入席；开局由服务器裁判裁定。", 7.8, C_DIM),
@@ -1666,12 +1756,7 @@ func _render_lobby() -> void:
 		return
 
 	_add(right, _label("公开房", 8.5, C_MUTED), Vector2(14, 10), Vector2(120, 16))
-	var refresh := _panel(right, Vector2(250, 8), Vector2(86, 24),
-		_style(C_INSET, C_LINE, 5))
-	var refresh_label := _label("刷新", 8.5, C_TEXT)
-	refresh_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_add(refresh, refresh_label, Vector2.ZERO, refresh.size)
-	_hit(refresh, func(): _lobby_list_rooms())
+	# 刷新只保留左侧那一个按钮（连接状态机与刷新合在同一位），这里不再重复。
 
 	var y := 36.0
 	if lobby_rooms.is_empty():
@@ -2575,8 +2660,8 @@ func _lobby_disconnect() -> void:
 	lobby_connect_ms = 0
 	lobby_server_welcomed = false
 	lobby_rooms = []
-	lobby_room_data = {}
-	lobby_token = ""
+	# 断开大厅不等于离房：房号与席位凭证留着，重连后可以直接回到原席。
+	# 服务端 90 秒内没人会回收房间，过期后 rejoin 会明确提示“席位已失效”。
 	lobby_match_seat = ""
 	lobby_match_requested = false
 	lobby_online_ms = 0
@@ -2718,6 +2803,13 @@ func _lobby_on_result(msg: Dictionary) -> void:
 				call_deferred("_render")
 		if action == "match":
 			lobby_match_requested = false
+		if action == "rejoin":
+			# 席位已被回收（房主解散、空房超时关闭或房主清席）：只能重新加入。
+			lobby_token = ""
+			lobby_room_data = {}
+			lobby_server_status = "原席位已失效（房间已关闭或被清席），请用房号或邀请重新加入"
+			if page == "lobby" or page == "net_server":
+				call_deferred("_render")
 		if action in ["ready", "update", "side_reply"] and str(msg.get("code", "")) == "REV_MISMATCH":
 			lobby_server_status = "房间配置已变化，正在刷新准备状态"
 			var code := str(lobby_room_data.get("code", ""))
@@ -2826,15 +2918,24 @@ func _lobby_on_result(msg: Dictionary) -> void:
 			else:
 				_lobby_begin_match(invite, msg)
 		"leave":
-			lobby_server_status = "已离开房间"
-			lobby_room_data = {}
-			lobby_token = ""
+			# 席位凭证留在本地：误点离开可以直接“回到房间”，不用房主踢人。
+			var left_code := str(lobby_room_data.get("code", ""))
+			lobby_server_status = "已离开房间 %s；90 秒内可回到原席" % left_code
 			lobby_match_seat = ""
 			lobby_host_invite = ""
 			lobby_ready_wanted = false
 			lobby_match_requested = false
 			lobby_online_ms = 0
 			_goto("lobby")
+		"rejoin":
+			lobby_room_data = (msg.get("room", {}) as Dictionary).duplicate(true)
+			lobby_match_seat = str(msg.get("seat", lobby_match_seat))
+			lobby_token = str(msg.get("token", lobby_token))
+			lobby_ready_wanted = false
+			lobby_match_requested = false
+			lobby_online_ms = Time.get_ticks_msec()
+			lobby_server_status = "已回到房间 " + str(lobby_room_data.get("code", ""))
+			_goto("net_wait")
 		"kick":
 			var kicked_room = msg.get("room", {})
 			if kicked_room is Dictionary and not (kicked_room as Dictionary).is_empty():
@@ -2843,8 +2944,14 @@ func _lobby_on_result(msg: Dictionary) -> void:
 			lobby_server_status = "已清空对手席位，可把房号给新对手"
 			if page == "net_wait":
 				call_deferred("_render")
-	if action == "hello" and (page == "lobby" or page == "net_server"):
-		_lobby_track(lobby_client.list_rooms(""), "list")
+	if action == "hello":
+		# 连上大厅后先把“回到房间”的待办补上（断开过大厅再回房也是这条路）。
+		if lobby_rejoin_pending and lobby_token != "":
+			lobby_rejoin_pending = false
+			_lobby_rejoin_room()
+			return
+		if page == "lobby" or page == "net_server":
+			_lobby_track(lobby_client.list_rooms(""), "list")
 
 
 func _lobby_list_rooms() -> void:
@@ -2942,6 +3049,24 @@ func _lobby_leave_room() -> void:
 		return
 	_lobby_track(lobby_client.leave_room(lobby_token), "leave")
 	lobby_server_status = "正在离开房间…"
+	_render()
+
+
+## 误离/切后台后凭原凭证回原席；凭证失效才需要重新用房号或邀请加入。
+func _lobby_rejoin_room() -> void:
+	if lobby_token == "" or lobby_room_data.is_empty():
+		lobby_server_status = "没有可回的席位，请用房号或邀请重新加入"
+		_render()
+		return
+	if lobby_client == null or not lobby_client.opened:
+		# 先连大厅，连上后自动回房，玩家不用再点一次。
+		lobby_rejoin_pending = true
+		lobby_server_status = "正在连接大厅，连上后回到房间 %s…" % \
+			str(lobby_room_data.get("code", ""))
+		_lobby_connect_default(true)
+		return
+	_lobby_track(lobby_client.rejoin_room(lobby_token), "rejoin")
+	lobby_server_status = "正在回到原房间…"
 	_render()
 
 
