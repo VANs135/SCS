@@ -243,6 +243,26 @@ func _line_edit(parent: Control, pos: Vector2, sz: Vector2, text_value: String,
 	return e
 
 
+## 下拉选项框统一入口：关掉 OptionButton 默认的"按最长条目自适应宽度"。
+## 开着这个开关，条目文字长短一变（换作品后剧本名变长变短），控件就被撑宽收窄，
+## 同一个面板里的三个下拉会跟着左右挪——看上去就是选项卡在跳。
+## 这里把宽度钉死，超长文字靠 clip_text 裁掉，另配 tooltip 看全名。
+func _option(parent: Control, pos: Vector2, sz: Vector2, node_name: String = "",
+		tip: String = "", font_size: float = 8.0) -> OptionButton:
+	var o := OptionButton.new()
+	if node_name != "":
+		o.name = node_name
+	o.fit_to_longest_item = false
+	o.clip_text = true
+	o.custom_minimum_size = sz
+	if tip != "":
+		o.tooltip_text = tip
+	o.add_theme_font_size_override("font_size", font_size)
+	_add(parent, o, pos, sz)
+	o.size = sz
+	return o
+
+
 func _text_edit(parent: Control, pos: Vector2, sz: Vector2, text_value: String,
 		placeholder: String = "") -> TextEdit:
 	var e := TextEdit.new()
@@ -1324,10 +1344,8 @@ func _render_net_direct() -> void:
 	if net_host == null:
 		# 直连也必须在建房前选作品/剧本，不能悄悄用上次单机的残留选择。
 		_add(host_panel, _label("作品", 8, C_MUTED), Vector2(16, 52), Vector2(50, 14))
-		var work_opt := OptionButton.new()
-		work_opt.name = "DirectWorkOpt"
-		work_opt.custom_minimum_size = Vector2(350, 24)
-		work_opt.add_theme_font_size_override("font_size", 8.5)
+		var work_opt := _option(host_panel, Vector2(16, 66), Vector2(350, 24),
+			"DirectWorkOpt", "", 8.5)
 		for raw_work in _works:
 			var wd: Dictionary = raw_work
 			if not bool(wd.get("playable", false)):
@@ -1342,7 +1360,6 @@ func _render_net_direct() -> void:
 			work_opt.set_item_metadata(work_opt.item_count - 1, str(wd.get("id", "")))
 			if str(wd.get("id", "")) == work_id:
 				work_opt.select(work_opt.item_count - 1)
-		_add(host_panel, work_opt, Vector2(16, 66), Vector2(350, 24))
 		work_opt.item_selected.connect(func(i: int):
 			work_id = str(work_opt.get_item_metadata(i))
 			selected_scenario = ""
@@ -1351,10 +1368,8 @@ func _render_net_direct() -> void:
 			call_deferred("_render"))
 
 		_add(host_panel, _label("剧本", 8, C_MUTED), Vector2(16, 96), Vector2(50, 14))
-		var scen_opt := OptionButton.new()
-		scen_opt.name = "DirectScenarioOpt"
-		scen_opt.custom_minimum_size = Vector2(350, 24)
-		scen_opt.add_theme_font_size_override("font_size", 8.5)
+		var scen_opt := _option(host_panel, Vector2(16, 110), Vector2(350, 24),
+			"DirectScenarioOpt", "", 8.5)
 		for raw_scen in _work_by_id(work_id).get("scenarios", []):
 			var sd: Dictionary = raw_scen
 			if not bool(sd.get("playable", false)):
@@ -1371,15 +1386,12 @@ func _render_net_direct() -> void:
 			scen_opt.set_item_metadata(scen_opt.item_count - 1, sid)
 			if sid == selected_scenario:
 				scen_opt.select(scen_opt.item_count - 1)
-		_add(host_panel, scen_opt, Vector2(16, 110), Vector2(350, 24))
 		scen_opt.item_selected.connect(func(i: int):
 			selected_scenario = str(scen_opt.get_item_metadata(i)))
 
 		_add(host_panel, _label("本机阵营", 8, C_MUTED), Vector2(16, 140), Vector2(50, 14))
-		var side_opt := OptionButton.new()
-		side_opt.name = "DirectSideOpt"
-		side_opt.custom_minimum_size = Vector2(350, 24)
-		side_opt.add_theme_font_size_override("font_size", 8.5)
+		var side_opt := _option(host_panel, Vector2(16, 154), Vector2(350, 24),
+			"DirectSideOpt", "", 8.5)
 		var side_ids: Array = _work_by_id(work_id).get("sides", [])
 		if side_ids.size() < 2:
 			side_ids = ["axis", "soviet"]
@@ -1390,7 +1402,6 @@ func _render_net_direct() -> void:
 			side_opt.set_item_metadata(side_opt.item_count - 1, side_id)
 			if side_id == host_side:
 				side_opt.select(side_opt.item_count - 1)
-		_add(host_panel, side_opt, Vector2(16, 154), Vector2(350, 24))
 		side_opt.item_selected.connect(func(i: int):
 			player_side = str(side_opt.get_item_metadata(i))
 			call_deferred("_render"))
@@ -2171,11 +2182,8 @@ func _render_net_wait() -> void:
 	var can_config: bool = lobby_match_seat == "a" and str(rd.get("state", "")) == "waiting"
 
 	if can_config:
-		var work_opt := OptionButton.new()
-		work_opt.name = "WaitWorkOpt"
-		work_opt.custom_minimum_size = Vector2(170, 24)
-		work_opt.add_theme_font_size_override("font_size", 8)
-		work_opt.tooltip_text = "房主改作品；剧本和阵营会一起校验"
+		var work_opt := _option(head, Vector2(260, 34), Vector2(170, 24), "WaitWorkOpt",
+			"房主改作品；剧本和阵营会一起校验", 8.0)
 		for w in _works:
 			var wd: Dictionary = w
 			if not bool(wd.get("playable", false)):
@@ -2189,13 +2197,9 @@ func _render_net_wait() -> void:
 				work_opt.select(work_opt.item_count - 1)
 		work_opt.item_selected.connect(func(i: int):
 			_lobby_change_work(str(work_opt.get_item_metadata(i))))
-		_add(head, work_opt, Vector2(260, 34), Vector2(170, 24))
 
-		var scen_opt := OptionButton.new()
-		scen_opt.name = "WaitScenarioOpt"
-		scen_opt.custom_minimum_size = Vector2(170, 24)
-		scen_opt.add_theme_font_size_override("font_size", 8)
-		scen_opt.tooltip_text = "房主改剧本；双方会重新准备"
+		var scen_opt := _option(head, Vector2(438, 34), Vector2(170, 24), "WaitScenarioOpt",
+			"房主改剧本；双方会重新准备", 8.0)
 		for raw_scen in _lobby_scenario_options(room_work):
 			var sd: Dictionary = raw_scen
 			var sid := str(sd.get("id", ""))
@@ -2210,16 +2214,12 @@ func _render_net_wait() -> void:
 			var picked := str(scen_opt.get_item_metadata(idx))
 			if picked != "" and picked != str(lobby_room_data.get("scenarioId", "")):
 				_lobby_change_scenario(picked))
-		_add(head, scen_opt, Vector2(438, 34), Vector2(170, 24))
 
 		var side_ids: Array = _work_by_id(room_work).get("sides", [])
 		if side_ids.size() < 2:
 			side_ids = ["axis", "soviet"]
-		var side_opt := OptionButton.new()
-		side_opt.name = "WaitSideOpt"
-		side_opt.custom_minimum_size = Vector2(148, 24)
-		side_opt.add_theme_font_size_override("font_size", 8)
-		side_opt.tooltip_text = "房主选阵营；对手自动执另一方"
+		var side_opt := _option(head, Vector2(616, 34), Vector2(148, 24), "WaitSideOpt",
+			"房主选阵营；对手自动执另一方", 8.0)
 		for raw_sid in side_ids:
 			var sid := str(raw_sid)
 			side_opt.add_item("阵营 · " + _work_side_name(room_work, sid))
@@ -2230,7 +2230,6 @@ func _render_net_wait() -> void:
 			var picked := str(side_opt.get_item_metadata(idx))
 			if picked != "" and picked != str(lobby_room_data.get("hostSide", "")):
 				_lobby_change_side(picked))
-		_add(head, side_opt, Vector2(616, 34), Vector2(148, 24))
 	else:
 		_add(head, _label("作品 · " + _work_label(room_work), 8.5, C_TEXT),
 			Vector2(260, 36), Vector2(170, 20))
@@ -2439,7 +2438,7 @@ func _lobby_change_work(work_id: String) -> void:
 				why = str(g.get("reason", why))
 				break
 		lobby_server_status = why
-		call_deferred("_render")
+		# 错误提示由 _process 原地刷到状态行，不重建整页：重建会让正在操作的下拉消失。
 		return
 	var default_scen := str(wd.get("defaultScenario", ""))
 	var scenario := ""
@@ -2458,7 +2457,6 @@ func _lobby_change_work(work_id: String) -> void:
 				break
 	if scenario == "":
 		lobby_server_status = "该作品没有可玩的联机剧本"
-		call_deferred("_render")
 		return
 	var side_ids: Array = wd.get("sides", [])
 	var side := str(lobby_room_data.get("hostSide", ""))
@@ -2475,7 +2473,6 @@ func _lobby_apply_config(work_id: String, scenario_id: String, host_side: String
 	var digest := str(ContentManifest.build(work_id, scenario_id).get("digest", ""))
 	if digest == "":
 		lobby_server_status = "当前作品/剧本没有可用的内容摘要"
-		call_deferred("_render")
 		return
 	var rev := int(lobby_room_data.get("rev", -1))
 	var req: String = lobby_client.update_room(lobby_token,
@@ -2485,7 +2482,7 @@ func _lobby_apply_config(work_id: String, scenario_id: String, host_side: String
 	_lobby_track(req, "update")
 	if req != "":
 		lobby_server_status = "正在更改作品与剧本…"
-	call_deferred("_render")
+	# 不发 _render：等服务器 room_info 回包再重建一次，避免选完就整页闪一下。
 
 
 func _lobby_change_side(side: String) -> void:
@@ -2506,7 +2503,7 @@ func _lobby_change_side(side: String) -> void:
 	_lobby_track(req, "update")
 	if req != "":
 		lobby_server_status = "正在发出换边提议…" if guest_present else "正在更改阵营…"
-	call_deferred("_render")
+	# 等 room_info 回包再重建。
 
 
 func _lobby_cancel_side_proposal() -> void:
@@ -2521,7 +2518,7 @@ func _lobby_cancel_side_proposal() -> void:
 	_lobby_track(req, "update")
 	if req != "":
 		lobby_server_status = "正在取消换边提议…"
-	call_deferred("_render")
+	# 等 room_info 回包再重建。
 
 
 func _lobby_reply_side(accept: bool) -> void:
@@ -2535,7 +2532,7 @@ func _lobby_reply_side(accept: bool) -> void:
 	_lobby_track(req, "side_reply")
 	if req != "":
 		lobby_server_status = "正在回应换边提议…"
-	call_deferred("_render")
+	# 等 room_info 回包再重建。
 
 
 func _lobby_change_scenario(scenario_id: String) -> void:
@@ -2549,8 +2546,7 @@ func _lobby_change_scenario(scenario_id: String) -> void:
 	var digest := str(ContentManifest.build(work_id, scenario_id).get("digest", ""))
 	if work_id == "" or digest == "":
 		lobby_server_status = "当前剧本没有可用的内容摘要"
-		# 这个函数由等待室的 OptionButton 直接触发，不能同步重建正在发信号的下拉。
-		call_deferred("_render")
+		# 这个函数由等待室的 OptionButton 直接触发，不重建整页，等 room_info 纠正。
 		return
 	var rev := int(lobby_room_data.get("rev", -1))
 	var req: String = lobby_client.update_room(lobby_token,
@@ -2559,7 +2555,7 @@ func _lobby_change_scenario(scenario_id: String) -> void:
 	_lobby_track(req, "update")
 	if req != "":
 		lobby_server_status = "正在更改剧本…"
-	call_deferred("_render")
+	# 等 room_info 回包再重建。
 
 
 func _lobby_rtt_text() -> String:
@@ -3458,10 +3454,7 @@ func _render_room() -> void:
 		Vector2(18, 74), Vector2(230, 28))
 
 	# 作品 / 剧本 / 阵营：与服务器等待室同一口径，只列开放联机的选项。
-	var work_opt := OptionButton.new()
-	work_opt.name = "RoomWorkOpt"
-	work_opt.custom_minimum_size = Vector2(170, 24)
-	work_opt.add_theme_font_size_override("font_size", 8)
+	var work_opt := _option(head, Vector2(260, 30), Vector2(170, 24), "RoomWorkOpt", "", 8.0)
 	for raw in _works:
 		var wd: Dictionary = raw
 		if not bool(wd.get("playable", false)):
@@ -3477,13 +3470,9 @@ func _render_room() -> void:
 		r.work_id = str(work_opt.get_item_metadata(i))
 		r.scenario_id = ""
 		_init_room_config(r)
-		_render())
-	_add(head, work_opt, Vector2(260, 30), Vector2(170, 24))
+		call_deferred("_render"))
 
-	var scen_opt := OptionButton.new()
-	scen_opt.name = "RoomScenarioOpt"
-	scen_opt.custom_minimum_size = Vector2(180, 24)
-	scen_opt.add_theme_font_size_override("font_size", 8)
+	var scen_opt := _option(head, Vector2(436, 30), Vector2(180, 24), "RoomScenarioOpt", "", 8.0)
 	for raw_scen in _work_by_id(r.work_id).get("scenarios", []):
 		var sd: Dictionary = raw_scen
 		var sid := str(sd.get("id", ""))
@@ -3500,13 +3489,9 @@ func _render_room() -> void:
 			scen_opt.select(scen_opt.item_count - 1)
 	scen_opt.item_selected.connect(func(i: int):
 		r.scenario_id = str(scen_opt.get_item_metadata(i))
-		_render())
-	_add(head, scen_opt, Vector2(436, 30), Vector2(180, 24))
+		call_deferred("_render"))
 
-	var side_opt := OptionButton.new()
-	side_opt.name = "RoomSideOpt"
-	side_opt.custom_minimum_size = Vector2(146, 24)
-	side_opt.add_theme_font_size_override("font_size", 8)
+	var side_opt := _option(head, Vector2(622, 30), Vector2(146, 24), "RoomSideOpt", "", 8.0)
 	for raw_sid in r.sides:
 		var side_id := str(raw_sid)
 		side_opt.add_item("阵营 · " + _work_side_name(r.work_id, side_id))
@@ -3515,8 +3500,7 @@ func _render_room() -> void:
 			side_opt.select(side_opt.item_count - 1)
 	side_opt.item_selected.connect(func(i: int):
 		r.host_seat = str(side_opt.get_item_metadata(i))
-		_render())
-	_add(head, side_opt, Vector2(622, 30), Vector2(146, 24))
+		call_deferred("_render"))
 
 	var lineup: String = "我方 %s · 对手 %s" % [
 		_work_side_name(r.work_id, r.host_seat),
