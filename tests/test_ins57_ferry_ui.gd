@@ -61,5 +61,33 @@ func _run() -> void:
 		check("不把全格桥 B.23.33 当渡口对岸", str(c.get("hex", "")) == "B.23.33", false)
 		check("不把桥格当渡口锚格", str(c.get("middle", "")) == "B.22.34", false)
 
+	# 南岸 B.21.34 跨 B.22.33 到北侧的 B.23.33（全格桥格）。
+	# 这里必须是跨整格渡口，不能再退化成「只跨一边」进 B.22.33。
+	app._exit_engineer()
+	st._place_unit(uid, "B.21.34", false)
+	st.unit_state[uid]["moved"] = false
+	st.unit_state[uid]["mp_spent"] = 0.0
+	app.selected_hex = "B.21.34"
+	app.selected_units = [uid]
+	app.selected_unit = uid
+	app._start_engineer("ferry")
+	var west := {}
+	for c in app._eng_cands:
+		if str(c.get("middle", "")) == "B.22.33":
+			west = c
+	check("B.21.34 的封锁格渡口候选存在", not west.is_empty(), true)
+	if not west.is_empty():
+		check("B.21.34 对岸是 B.23.33", str(west.get("hex", "")), "B.23.33")
+		check("B.21.34 渡口是跨整格", bool(west.get("full_hex", false)), true)
+		check("B.21.34 渡口两跳", (west.get("spans", []) as Array).size(), 2)
+		var sp: Array = west.get("spans", [])
+		check("B.21.34 渡口两跳都从锚格出发",
+			str((sp[0] as Array)[0]) == "B.22.33" and str((sp[1] as Array)[0]) == "B.22.33", true)
+		app._on_hex_clicked("B.23.33")
+		check("B.21.34 能实际造出跨整格渡口", st.engineer_works.size(), 1)
+		var made: Dictionary = st.engineer_works[0] if st.engineer_works.size() > 0 else {}
+		check("造出的渡口锚在封锁格", str(made.get("hex", "")), "B.22.33")
+		check("工兵下水到封锁格", str(st.unit_state[uid]["hex"]), "B.22.33")
+
 	print("FAILS=", fails)
 	quit(1 if fails > 0 else 0)

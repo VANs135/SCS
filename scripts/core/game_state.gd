@@ -6453,9 +6453,6 @@ func create_ferry(uid: String, spans: Array, setup_mode := false) -> Dictionary:
 	var anchor := str(spans[0][0])
 	var far_ends := _span_ends(spans).filter(func(h): return str(h) != anchor)
 	if spans.size() == 2:
-		for bank in far_ends:
-			if is_full_hex_bridge(str(bank)):
-				return {"ok": false, "reason": "bridge_hex"}
 		if far_ends.size() != 2:
 			return {"ok": false, "reason": "not_full_hex"}
 		for other in engineer_works:

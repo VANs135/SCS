@@ -8411,10 +8411,8 @@ func _engineer_self_full_pairs(hx: String) -> Array:
 		if not str(state.edge_kind(hx, a)).to_lower().contains("sea_line") \
 				or not str(state.edge_kind(hx, b)).to_lower().contains("sea_line"):
 			continue
-		# 两岸必须是能站的岸，不能把对岸选到另一块全水格或桥格；全格桥不是岸。
+		# 两岸必须是能站的岸，不能把对岸选到另一块全水格。
 		if state.is_enclosed_hex(a) or state.is_enclosed_hex(b):
-			continue
-		if state.is_full_hex_bridge(a) or state.is_full_hex_bridge(b):
 			continue
 		if not state.engineer_work_for(hx, a).is_empty() \
 				or not state.engineer_work_for(hx, b).is_empty():
