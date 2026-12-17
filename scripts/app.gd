@@ -74,6 +74,10 @@ var _net_step_pick := ""
 var _net_advance_units: Array = []
 var _net_overstack_units: Array = []
 var _net_busy := false
+## 联机移动：客机点击落点后先把 move 交给裁判，等本席视图确认单位已到格
+## 再回选落点；否则镜像会在下一次 poll 把本地移动覆盖掉。
+var _net_move_pending: Dictionary = {}
+var _net_pending_finish_ids: Array = []
 var ai
 ## PVE 对手的决策档位。主菜单在开局前写入；直接打开场景时回落到老兵。
 var ai_difficulty := "veteran"
@@ -7197,6 +7201,19 @@ func _drop_unit_from_stack(uid: String) -> void:
 		return
 	# 放下的单位当场结束移动：MP 记满，之后不再随这堆走。
 	# 卡车与乘员是一枚移动单位，放下就整组放下。
+	if _is_net():
+		if not _net_submit("finish_move", {"unitIds": bundle.duplicate()}):
+			return
+		for member in bundle:
+			selected_units.erase(member)
+		if bundle.has(selected_unit):
+			selected_unit = _primary_unit(selected_units, "")
+		_toast("已放下 %s，停止移动" % state.unit_name(bundle[0]))
+		if selected_units.is_empty():
+			_clear_move_selection()
+			return
+		_select_hex(selected_hex, false, selected_units.duplicate())
+		return
 	state.finish_move(bundle)
 	for member in bundle:
 		selected_units.erase(member)
@@ -7862,6 +7879,9 @@ func _walk_to(hx: String, stop_after: bool, keep_selected := true) -> void:
 					% [state.unit_name(str(uid)), hx])
 				return
 			dists[str(uid)] = d
+	if _is_net():
+		_net_walk_to(hx, keep_selected, ids, visual_ids, lead)
+		return
 	_marching = true
 	_march_dest = hx
 	_stop_after_march = stop_after
@@ -7925,12 +7945,57 @@ func _walk_to(hx: String, stop_after: bool, keep_selected := true) -> void:
 	_pending_stop = false
 
 
-## 结束这支部队的移动：收起面板与范围，盘面回到只看不动的状态。
-func _stop_move() -> void:
-	var ids := _selected_ids()
-	if state != null and not ids.is_empty() \
-			and (state.phase == GameState.Phase.MOVEMENT or state.phase == GameState.Phase.EXPLOITATION):
-		state.finish_move(ids)
+## 联机点格移动：move 必须交给裁判，不能直接改客机镜像或房主裁判状态。
+## 客机要等本席视图确认单位已到格，再按单机同样的规则回选落点。
+func _net_walk_to(hx: String, keep_selected: bool, ids: Array,
+		visual_ids: Array, lead: String) -> void:
+	if not _net_move_pending.is_empty():
+		return
+	if not _net_submit("move", {"target": hx, "unitIds": ids.duplicate()}):
+		return
+	_net_move_pending = {
+		"hex": hx,
+		"ids": ids.duplicate(),
+		"visual": visual_ids.duplicate(),
+		"lead": lead,
+		"keep": keep_selected,
+	}
+	_net_resolve_pending_move()
+
+
+func _net_resolve_pending_move() -> void:
+	if not _is_net() or _net_move_pending.is_empty() or state == null:
+		return
+	var p: Dictionary = _net_move_pending
+	var lead := str(p.get("lead", ""))
+	var hx := str(p.get("hex", ""))
+	var st: Dictionary = state.unit_state.get(lead, {})
+	if str(st.get("hex", "")) != hx:
+		return
+	_net_move_pending = {}
+	if not bool(p.get("keep", true)):
+		_net_pending_finish_ids = (p.get("ids", []) as Array).duplicate()
+		call_deferred("_net_flush_pending_finish")
+		return
+	var visual: Array = (p.get("visual", []) as Array).duplicate()
+	selected_hex = hx
+	selected_units = visual.duplicate()
+	selected_unit = lead
+	stack_expanded = false
+	_select_hex(hx, false, visual.duplicate())
+
+
+func _net_flush_pending_finish() -> void:
+	if not _is_net() or _net_pending_finish_ids.is_empty():
+		return
+	var ids: Array = _net_pending_finish_ids.duplicate()
+	_net_pending_finish_ids = []
+	if not _net_submit("finish_move", {"unitIds": ids}):
+		return
+	_clear_move_selection()
+
+
+func _clear_move_selection() -> void:
 	selected_hex = ""
 	selected_units.clear()
 	stack_all.clear()
@@ -7945,6 +8010,21 @@ func _stop_move() -> void:
 	board.clear_selection()
 	panel.visible = false
 	_refresh()
+
+
+## 结束这支部队的移动：收起面板与范围，盘面回到只看不动的状态。
+func _stop_move() -> void:
+	var ids := _selected_ids()
+	var move_phase: bool = state != null and (state.phase == GameState.Phase.MOVEMENT \
+		or state.phase == GameState.Phase.EXPLOITATION)
+	if _is_net():
+		if move_phase and not ids.is_empty():
+			_net_submit("finish_move", {"unitIds": ids.duplicate()})
+		_clear_move_selection()
+		return
+	if move_phase and not ids.is_empty():
+		state.finish_move(ids)
+	_clear_move_selection()
 
 
 ## 兼容旧探针/脚本：不开动画，直接落子。
@@ -11243,6 +11323,8 @@ func _net_reset_view_cache() -> void:
 	_net_last_decision_id = ""
 	_net_last_combat_sig = ""
 	_net_last_air_sig = ""
+	_net_move_pending = {}
+	_net_pending_finish_ids = []
 	_net_interrupt = {}
 	_net_interrupt_requested = ""
 	_net_pending_barrage = {}
@@ -11264,6 +11346,8 @@ func _net_poll() -> void:
 		_net_refresh_status()
 	if c.last_error != "" and c.last_error != _net_last_error:
 		_net_last_error = c.last_error
+		_net_move_pending = {}
+		_net_pending_finish_ids = []
 		# 客机的拒绝是异步回包，_net_submit() 返回时还没到；必须在这里转成
 		# 可见提示，否则服务端拒绝后界面表现为“点了没反应”。
 		if net_guest != null:
@@ -11302,6 +11386,7 @@ func _net_poll() -> void:
 		_refresh()
 		_net_refresh_status()
 		_net_show_combat(c.view)
+		_net_resolve_pending_move()
 	var d: Dictionary = c.decision
 	var did := str(d.get("id", ""))
 	if did != _net_last_decision_id:
