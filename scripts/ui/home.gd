@@ -8,8 +8,17 @@ const MENU_BG_MAP := "res://assets/map/rostov.png"
 const GAME_SCENE := preload("res://main.tscn")
 ## 内置默认大厅信息（与本机 lobby_info.json 同格式；换正式服务器时替换此文件）。
 const DEFAULT_LOBBY_INFO_PATH := "res://data/net/default_lobby.json"
-const LOBBY_CONNECT_TIMEOUT_MS := 60000
-const LOBBY_CONNECT_MAX_ATTEMPTS := 3
+## 跨境链路对 443 的 SYN 丢包可达一半，且会成片断流：单次只等 12 秒
+## （足够覆盖 Windows 两轮 SYN 重传），失败就退避重来，一路重到链路恢复为止。
+## 30 次 × 12 秒约六分钟，用户点“断开”可随时停。
+## 每条入口连打几次再换下一条：12 秒 × 3 = 36 秒还没通，就说明这条路当下不通，
+## 换备用入口比在同一地址上空打更划算。
+const LOBBY_ENTRY_ATTEMPTS_PER_ENTRY := 3
+const LOBBY_CONNECT_TIMEOUT_MS := 12000
+const LOBBY_CONNECT_MAX_ATTEMPTS := 30
+const LOBBY_RETRY_GAP_MS := 700
+## 退避上限：越试越慢，避免断流期把次数烧光。
+const LOBBY_RETRY_GAP_MAX_MS := 3000
 ## headless 下 class_name 缓存不一定已经刷新，房间类和盘面脚本一样走 preload。
 const LobbyRoomData = preload("res://scripts/net/lobby.gd")
 const DirectMatchScript = preload("res://scripts/net/direct_match.gd")
@@ -83,9 +92,14 @@ var _direct_gate_shown := ""
 ## 连接成功后，房间列表、等待室和“我的对局”都从同一个 LobbyClient 取回。
 var lobby_client = null
 var lobby_default_server: Dictionary = {}
+## 备用入口（default_lobby.json 的 fallbacks）：主入口连不上时按顺序轮换，
+## 主入口走 Cloudflare 隧道、备用走固定 IP 直连，两条路径互不依赖。
+var lobby_default_fallbacks: Array = []
 var lobby_connect_ms := 0
 var lobby_connect_auto_retry := false
 var lobby_connect_attempt := 0
+## 退避重试的落地时刻：此刻到点才真正发起下一次连接，避免连打空枪。
+var lobby_retry_at_ms := 0
 var lobby_server_host := "127.0.0.1"
 var lobby_server_port := "7799"
 var lobby_server_cert := ""
@@ -278,6 +292,12 @@ func _process(_delta: float) -> void:
 		net_host.poll()
 	if net_guest != null:
 		net_guest.poll()
+	# 退避到点：上一轮连接没成，这里补发下一次尝试。等待间隙 lobby_client 为空，
+	# 所以不能只靠下面的 _lobby_poll 驱动，否则重试永远等不到执行者。
+	if lobby_client == null and lobby_retry_at_ms > 0 \
+			and Time.get_ticks_msec() >= lobby_retry_at_ms:
+		lobby_retry_at_ms = 0
+		_lobby_open_connection()
 	if lobby_client != null:
 		_lobby_poll()
 	if net_guest != null and net_guest.status == "ready" and page == "net_wait" \
@@ -316,7 +336,7 @@ func _process(_delta: float) -> void:
 			_selected_map = texture
 		_loading_covers.erase(path)
 	set_process(not _loading_covers.is_empty() or net_host != null or net_guest != null \
-		or lobby_client != null)
+		or lobby_client != null or lobby_retry_at_ms > 0)
 
 
 func _goto(next: String) -> void:
@@ -325,13 +345,11 @@ func _goto(next: String) -> void:
 		# 进入统一联机大厅：内置官方服务器自动填写并自动连接。
 		# 已有自定义服务器的活动连接（测试/兼容路径）不被官方默认覆盖。
 		var active: bool = lobby_client != null \
-			and (lobby_client.opened or lobby_connect_ms > 0)
+			and (lobby_client.opened or lobby_connect_ms > 0) \
+			or lobby_retry_at_ms > 0
 		var keep_custom := false
-		if active and not lobby_default_server.is_empty():
-			var same_default: bool = lobby_server_host.strip_edges() \
-				== str(lobby_default_server.get("host", "")) \
-				and int(lobby_server_port) == int(lobby_default_server.get("port", 443))
-			keep_custom = not same_default
+		if active:
+			keep_custom = not _lobby_is_builtin_entry(lobby_server_host, int(lobby_server_port))
 		if not keep_custom:
 			_lobby_connect_default(false)
 	_render()
@@ -361,25 +379,81 @@ func _resolve_player_side(work: String, picked: String) -> String:
 ## （典型是 172.16–172.31 与 vEthernet 的 192.168），那些地址朋友连不到，
 ## 所以这里排掉 172.16–31，并按"家用网段优先"排序。
 func _lan_candidates() -> Array:
+	var list: Array = []
+	for entry in _lan_entries():
+		list.append(str((entry as Dictionary).get("addr", "")))
+	return list
+
+
+## 带网卡名的地址清单。Radmin VPN 这类虚拟局域网排最前：两人都在同一虚拟
+## 局域网里时，走隧道比跨境直连稳得多，而这台机器的 Radmin 网段是 26.x，
+## 排在普通网段后面房主根本翻不到。
+func _lan_entries() -> Array:
+	var radmin: Array = []
 	var home: Array = []
 	var other: Array = []
-	for raw in IP.get_local_addresses():
-		var addr := str(raw).strip_edges()
-		if addr == "" or addr.contains(":") or addr.begins_with("127.") or addr == "0.0.0.0":
+	var seen := {}
+	var raw_ifaces: Array = IP.get_local_interfaces()
+	for raw in raw_ifaces:
+		if not raw is Dictionary:
 			continue
-		if addr.begins_with("172."):
-			var parts := addr.split(".")
-			if parts.size() == 4:
-				var second := int(parts[1])
-				if second >= 16 and second <= 31:
-					continue
-		if addr.begins_with("192.168.") or addr.begins_with("10."):
-			home.append(addr)
-		elif addr.begins_with("169.254."):
-			continue
-		else:
-			other.append(addr)
-	return home + other
+		var iface_name := str((raw as Dictionary).get("name", "")).strip_edges()
+		var addrs: Array = (raw as Dictionary).get("addresses", [])
+		for a in addrs:
+			var addr := str(a).strip_edges()
+			if addr == "" or addr.contains(":") or addr.begins_with("127.") \
+					or addr == "0.0.0.0" or addr.begins_with("169.254."):
+				continue
+			if addr.begins_with("172."):
+				var parts := addr.split(".")
+				if parts.size() == 4:
+					var second := int(parts[1])
+					if second >= 16 and second <= 31:
+						continue
+			if seen.has(addr):
+				continue
+			seen[addr] = true
+			var entry := {"addr": addr, "iface": iface_name}
+			var lower := iface_name.to_lower()
+			if lower.contains("radmin") or lower.contains("zerotier") \
+					or lower.contains("tailscale") or lower.contains("hamachi"):
+				radmin.append(entry)
+			elif addr.begins_with("192.168.") or addr.begins_with("10."):
+				home.append(entry)
+			else:
+				other.append(entry)
+	if radmin.is_empty() and home.is_empty() and other.is_empty():
+		# 老接口兜底：拿不到网卡名时至少还能给出地址。
+		for raw in IP.get_local_addresses():
+			var addr := str(raw).strip_edges()
+			if addr == "" or addr.contains(":") or addr.begins_with("127.") \
+					or addr == "0.0.0.0" or addr.begins_with("169.254."):
+				continue
+			var entry := {"addr": addr, "iface": ""}
+			if addr.begins_with("192.168.") or addr.begins_with("10."):
+				home.append(entry)
+			else:
+				other.append(entry)
+	return radmin + home + other
+
+
+func _lan_entry_for(addr: String) -> Dictionary:
+	for entry in _lan_entries():
+		if str((entry as Dictionary).get("addr", "")) == addr:
+			return entry
+	return {}
+
+
+## 直连页地址栏上方的提示：把当前选中地址属于哪张网卡写清楚，
+## 房主才知道自己发出去的是局域网地址、Radmin 隧道地址还是公网地址。
+func _lan_host_hint() -> String:
+	var entry := _lan_entry_for(net_lan_host.strip_edges())
+	if entry.is_empty():
+		return "朋友访问地址（局域网 IP / 公网地址 / 虚拟局域网地址）"
+	var iface := str(entry.get("iface", ""))
+	if iface == "":
+		return "朋友访问地址（局域网 IP / 公网地址 / 虚拟局域网地址）"
+	return "朋友访问地址 · 当前网卡 %s" % iface
 
 
 func _default_lan_host() -> String:
@@ -391,16 +465,25 @@ func _default_lan_host() -> String:
 
 ## 多网卡机器（有线+无线+虚拟网卡）从 IP 列表猜不准哪张卡在通，就直接让房主## 挨个切：换地址时若已建房，顺手按新地址重发邀请，不用再点一次"换发"。
 func _cycle_lan_host() -> void:
-	var list := _lan_candidates()
+	var list := _lan_entries()
 	if list.is_empty():
 		return
 	var cur := net_lan_host.strip_edges()
-	var at := list.find(cur)
-	var nxt := str(list[(at + 1) % list.size()]) if at >= 0 else str(list[0])
+	var at := -1
+	for i in list.size():
+		if str((list[i] as Dictionary).get("addr", "")) == cur:
+			at = i
+			break
+	var nxt_entry: Dictionary = list[(at + 1) % list.size()] if at >= 0 else list[0]
+	var nxt := str(nxt_entry.get("addr", ""))
+	var iface := str(nxt_entry.get("iface", ""))
 	net_lan_host = nxt
 	if net_host != null:
 		net_invite = net_host.invite_text("b", nxt)
-		net_status = "已切换到 %s，邀请按新地址重发" % nxt
+		if iface != "":
+			net_status = "已切换到 %s（%s），邀请按新地址重发" % [nxt, iface]
+		else:
+			net_status = "已切换到 %s，邀请按新地址重发" % nxt
 	_render()
 
 
@@ -1312,7 +1395,7 @@ func _render_net_direct() -> void:
 			player_side = str(side_opt.get_item_metadata(i))
 			call_deferred("_render"))
 
-		_add(host_panel, _label("朋友访问地址（局域网 IP 或公网地址）", 8, C_MUTED),
+		_add(host_panel, _label(_lan_host_hint(), 8, C_MUTED),
 			Vector2(16, 184), Vector2(340, 14))
 		var host_edit := LineEdit.new()
 		host_edit.text = net_lan_host
@@ -1728,7 +1811,9 @@ func _render_lobby() -> void:
 	# 变成“刷新大厅”。右侧列表不再另放一个“刷新”，避免同一页两个连接/刷新按钮。
 	var reconnect_caption := "刷新大厅"
 	if lobby_client == null or not lobby_client.opened:
-		if lobby_client != null and lobby_client.last_error != "":
+		if lobby_retry_at_ms > 0:
+			reconnect_caption = "重试中…"
+		elif lobby_client != null and lobby_client.last_error != "":
 			reconnect_caption = "重新连接"
 		elif lobby_connect_ms > 0:
 			reconnect_caption = "连接中…"
@@ -1744,6 +1829,10 @@ func _render_lobby() -> void:
 		if connected and lobby_server_welcomed:
 			_lobby_list_rooms()
 			lobby_server_status = "正在刷新公开房…"
+			_render()
+		elif lobby_retry_at_ms > 0:
+			lobby_server_status = "正在重试连接大厅（第 %d/%d 次）…" % [
+				maxi(1, lobby_connect_attempt), LOBBY_CONNECT_MAX_ATTEMPTS]
 			_render()
 		elif lobby_connect_ms > 0 and not connected:
 			lobby_server_status = "正在连接内置服务器…"
@@ -1781,7 +1870,10 @@ func _render_lobby() -> void:
 		_style(C_CARD2, C_LINE, 7))
 	if lobby_client == null or not lobby_client.opened:
 		var tip_text := "官方大厅尚未连接。\n点左侧“重新连接”自动连接内置服务器后即可浏览公开房。"
-		if lobby_client != null:
+		if lobby_retry_at_ms > 0:
+			tip_text = "正在重试连接大厅（第 %d/%d 次）…\n跨境链路丢包时首次握手常失败，程序会自动重来。" % [
+				maxi(1, lobby_connect_attempt), LOBBY_CONNECT_MAX_ATTEMPTS]
+		elif lobby_client != null:
 			if lobby_client.last_error != "":
 				tip_text = "连接失败：%s\n请检查网络后点左侧“重新连接”。" % lobby_client.last_error
 			else:
@@ -2501,20 +2593,44 @@ func _lobby_wait_text() -> String:
 ## 玩家在联机大厅点“连接服务器”即可一键直连。
 func _lobby_load_default_server() -> void:
 	lobby_default_server = {}
+	lobby_default_fallbacks = []
 	if not FileAccess.file_exists(DEFAULT_LOBBY_INFO_PATH):
 		return
 	var parsed = JSON.parse_string(FileAccess.get_file_as_string(DEFAULT_LOBBY_INFO_PATH))
 	if not parsed is Dictionary:
 		return
 	var info: Dictionary = parsed
+	var main := _lobby_parse_server_entry(info, "SCS 官方大厅")
+	if main.is_empty():
+		return
+	lobby_default_server = main
+	var raws = info.get("fallbacks", [])
+	if raws is Array:
+		for raw in raws:
+			if not raw is Dictionary:
+				continue
+			var fb := _lobby_parse_server_entry(raw, "SCS 备用大厅")
+			if fb.is_empty():
+				continue
+			if str(fb.get("host", "")) == str(main.get("host", "")) \
+					and int(fb.get("port", 0)) == int(main.get("port", 0)):
+				continue
+			lobby_default_fallbacks.append(fb)
+	_lobby_apply_server(lobby_default_server)
+
+
+## 解析一条大厅入口：host/port/certPem/commonName。
+## certPem 允许留空——公有 CA 入口（Cloudflare 隧道）没有可固定的自签证书，
+## 这类入口改走系统根证书链校验，只有自签直连才需要 PEM。
+func _lobby_parse_server_entry(info: Dictionary, fallback_name: String) -> Dictionary:
 	var host := str(info.get("host", info.get("commonName", ""))).strip_edges()
 	var port := int(info.get("port", 443))
 	var cert := str(info.get("certPem", info.get("cert", ""))).strip_edges()
 	var cn := str(info.get("commonName", info.get("cn", host))).strip_edges()
-	if host == "" or port <= 0 or cert == "":
-		return
-	lobby_default_server = {
-		"name": str(info.get("name", "SCS 官方大厅")),
+	if host == "" or port <= 0:
+		return {}
+	return {
+		"name": str(info.get("name", fallback_name)),
 		"host": host, "port": port, "cert": cert, "cn": cn,
 	}
 	_lobby_apply_server(lobby_default_server)
@@ -2527,6 +2643,40 @@ func _lobby_apply_server(server: Dictionary) -> void:
 	lobby_server_cn = str(server.get("cn", "SCS Lobby"))
 
 
+## 按重试次数挑入口：主入口连打 LOBBY_ENTRY_ATTEMPTS_PER_ENTRY 次不成就换备用，
+## 备用用尽再从主入口重来。
+func _lobby_pick_entry(attempt: int) -> Dictionary:
+	var entries: Array = []
+	if not lobby_default_server.is_empty():
+		entries.append(lobby_default_server)
+	for fb in lobby_default_fallbacks:
+		if fb is Dictionary:
+			entries.append(fb)
+	if entries.is_empty():
+		return {}
+	var step: int = int(maxi(1, attempt) - 1) / LOBBY_ENTRY_ATTEMPTS_PER_ENTRY
+	var idx: int = step % entries.size()
+	return entries[idx]
+
+
+## 当前地址是否属于内置入口（主入口或任一备用）：属于就说明"这不是玩家自填的服务器"，
+## 切页时不该把它当成自定义连接保留，也不该把它当成外来地址覆盖掉。
+func _lobby_is_builtin_entry(host: String, port: int) -> bool:
+	var want_host := host.strip_edges()
+	if want_host == "":
+		return false
+	if not lobby_default_server.is_empty() \
+			and want_host == str(lobby_default_server.get("host", "")) \
+			and port == int(lobby_default_server.get("port", 0)):
+		return true
+	for fb in lobby_default_fallbacks:
+		if fb is Dictionary \
+				and want_host == str(fb.get("host", "")) \
+				and port == int(fb.get("port", 0)):
+			return true
+	return false
+
+
 ## 统一联机大厅：进入即自动应用内置官方服务器（地址/端口/证书）并开始连接。
 ## 已连同一大厅时不重复握手，只刷新公开房列表。
 func _lobby_connect_default(render_now: bool = true) -> void:
@@ -2537,14 +2687,12 @@ func _lobby_connect_default(render_now: bool = true) -> void:
 		if render_now:
 			_render()
 		return
-	var host := str(lobby_default_server.get("host", ""))
-	var port := int(lobby_default_server.get("port", 443))
-	var same: bool = lobby_server_host.strip_edges() == host and int(lobby_server_port) == port
+	var same: bool = _lobby_is_builtin_entry(lobby_server_host, int(lobby_server_port))
 	var already: bool = lobby_client != null and lobby_client.opened and same
 	var inflight: bool = lobby_client != null and not lobby_client.opened and same \
 		and lobby_connect_ms > 0 and lobby_client.last_error == ""
-	_lobby_apply_server(lobby_default_server)
 	if not already and not inflight:
+		_lobby_apply_server(lobby_default_server)
 		lobby_connect_auto_retry = true
 		lobby_connect_attempt = 1
 		_lobby_open_connection(false)
@@ -2655,16 +2803,16 @@ func _lobby_connect() -> void:
 
 
 func _lobby_open_connection(render_now: bool = true) -> void:
+	lobby_retry_at_ms = 0
 	_lobby_disconnect()
+	if lobby_connect_auto_retry:
+		var entry: Dictionary = _lobby_pick_entry(lobby_connect_attempt)
+		if not entry.is_empty():
+			_lobby_apply_server(entry)
 	var host := lobby_server_host.strip_edges()
 	var port := int(lobby_server_port)
 	if host == "" or port <= 0:
 		lobby_server_status = "大厅服务器信息不完整，无法连接"
-		if render_now:
-			_render()
-		return
-	if lobby_server_cert.strip_edges() == "":
-		lobby_server_status = "大厅服务器证书缺失，无法连接"
 		if render_now:
 			_render()
 		return
@@ -2695,6 +2843,7 @@ func _lobby_disconnect() -> void:
 	if lobby_client != null:
 		lobby_client.close()
 	lobby_client = null
+	lobby_retry_at_ms = 0
 	lobby_connect_ms = 0
 	lobby_server_welcomed = false
 	lobby_rooms = []
@@ -2717,7 +2866,18 @@ func _lobby_retry_if_possible() -> bool:
 	if lobby_connect_attempt >= LOBBY_CONNECT_MAX_ATTEMPTS:
 		return false
 	lobby_connect_attempt += 1
-	_lobby_open_connection()
+	# 先关掉这一轮的半成品连接，退避一小会儿再重开：连续空打只会把重试次数烧光。
+	if lobby_client != null:
+		lobby_client.close()
+	lobby_client = null
+	lobby_connect_ms = 0
+	lobby_server_welcomed = false
+	var gap: int = mini(LOBBY_RETRY_GAP_MS * lobby_connect_attempt, LOBBY_RETRY_GAP_MAX_MS)
+	lobby_retry_at_ms = Time.get_ticks_msec() + gap
+	lobby_server_status = "第 %d/%d 次尝试连接大厅…（跨境链路丢包，稍后自动重来）" % [
+		lobby_connect_attempt, LOBBY_CONNECT_MAX_ATTEMPTS]
+	if page == "lobby" or page == "net_server":
+		call_deferred("_render")
 	return true
 
 

@@ -47,11 +47,17 @@ func connect_to(host: String, port: int, cert_pem: String,
 
 
 func _open(host: String, port: int, cert_pem: String, common_name: String) -> Dictionary:
-	var cert := X509Certificate.new()
-	if cert.load_from_string(cert_pem) != OK:
-		last_error = "邀请里的证书无法读取"
-		return {"ok": false, "error": last_error}
-	var tls := TLSOptions.client(cert, common_name)
+	var tls: TLSOptions = null
+	if cert_pem.strip_edges() == "":
+		# 公有 CA 入口（公网大厅走 Cloudflare 隧道时没有固定自签证书）：
+		# 交回系统/内置根证书链校验主机名，不再做证书固定。
+		tls = TLSOptions.client()
+	else:
+		var cert := X509Certificate.new()
+		if cert.load_from_string(cert_pem) != OK:
+			last_error = "邀请里的证书无法读取"
+			return {"ok": false, "error": last_error}
+		tls = TLSOptions.client(cert, common_name)
 	if tls == null:
 		last_error = "无法建立证书固定"
 		return {"ok": false, "error": last_error}

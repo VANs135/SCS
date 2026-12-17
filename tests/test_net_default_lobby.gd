@@ -37,9 +37,15 @@ func _run() -> void:
 	root.add_child(a)
 	await process_frame
 	check("已载入内置默认大厅", not a.lobby_default_server.is_empty(), true)
-	check("默认大厅地址为公网域名", a.lobby_server_host, "216-144-231-134.sslip.io")
+	# 主入口走 Cloudflare 隧道（公网可达），证书用公有 CA 链；备用入口才是固定 IP 直连。
+	check("默认大厅地址为隧道域名",
+		a.lobby_server_host.ends_with(".trycloudflare.com"), true)
 	check("默认大厅端口 443", a.lobby_server_port, "443")
-	check("默认大厅带证书 PEM", a.lobby_server_cert.begins_with("-----BEGIN CERTIFICATE-----"), true)
+	check("默认大厅带信任链 PEM", a.lobby_server_cert.begins_with("-----BEGIN CERTIFICATE-----"), true)
+	check("内置备用入口为固定 IP 直连", a.lobby_default_fallbacks.size() >= 1, true)
+	check("备用入口主机为 sslip 域名",
+		str((a.lobby_default_fallbacks[0] as Dictionary).get("host", "")),
+		"216-144-231-134.sslip.io")
 
 	# 先起本地测试大厅，再把“内置官方大厅”替换成本地地址，验证进入统一联机大厅即自动连接。
 	var svc = ServiceScript.new()
@@ -53,6 +59,8 @@ func _run() -> void:
 	var cert := str(started.get("certPem", ""))
 	a.lobby_default_server = {"name": "测试官方大厅", "host": "127.0.0.1",
 		"port": port, "cert": cert, "cn": "SCS Lobby"}
+	# 备用入口是真实公网地址，测试里清掉，避免轮换时连出去。
+	a.lobby_default_fallbacks = []
 
 	a._goto("lobby")
 	await process_frame
@@ -109,10 +117,12 @@ func _run() -> void:
 	a._lobby_poll()
 	check("连接中断自动重试第2次", a.lobby_connect_attempt, 2)
 	check("重试后创建新客户端", is_same(a.lobby_client, fake), false)
-	check("重试状态显示尝试次数", a.lobby_server_status.contains("第 2/3 次尝试"), true)
-	for i in 180:
+	check("重试状态显示尝试次数",
+		a.lobby_server_status.contains("第 2/%d 次尝试" % a.LOBBY_CONNECT_MAX_ATTEMPTS), true)
+	# 重试是退避后重开的（首轮间隔 700ms×次数），必须等真实时间过去，不能只数帧。
+	for i in 240:
 		net.poll()
-		await process_frame
+		await create_timer(0.05).timeout
 		if a.lobby_server_welcomed and a.lobby_server_status.begins_with("公开房"):
 			break
 	check("自动重试后连接成功", a.lobby_server_welcomed, true)
