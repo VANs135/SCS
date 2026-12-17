@@ -69,4 +69,4 @@ systemctl stop scs-lobby       # 停新局/等活动局收尾后：确认无 mat
 
 - 代码提交 `175079e` 打包为 `scs-src-175079e.zip`（43.15 MB），上传并执行 `install_linux.sh` 升级；升级前确认无 `server/match_main.gd` 裁判进程，旧大厅停止时 `lobby_index.json` 中仅有一间等待中的房间（无活动局），重启后大厅日志 `LOBBY_RESTORE {"rooms":1}` 恢复。
 - 升级后 `/opt/scs/game/scripts/net/protocol.gd` 的 `ENGINEER_KINDS` 已包含 `ferry/setup_ferry/ferry_down/bridge`；`scs-lobby`、`caddy` 均 active，`/opt/scs/bin/scs-verify 216-144-231-134.sslip.io` 四项全部 OK，无残留裁判进程。
-- 同版客户端安装包：`_工作文件/发布/SCS-PC.exe`（157,775,568 字节）与 `_工作文件/发布/SCS-Android.apk`（87,037,597 字节，签名校验通过，assets 内含本轮联机代码）；PC 与 Android 包版本名 1.0.1 / versionCode 2，沿用内置官方大厅配置 `216-144-231-134.sslip.io:443`。
+- 同版客户端安装包：`_工作文件/发布/SCS-PC.exe`（157,775,568 字节，文件/产品版本 1.0.2.0）与 `_工作文件/发布/SCS-Android.apk`（87,037,597 字节，versionName 1.0.2 / versionCode 3，签名校验通过，assets 内含本轮联机代码）；两者沿用内置官方大厅配置 `216-144-231-134.sslip.io:443`，可直接覆盖安装旧版。
