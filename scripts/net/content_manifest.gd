@@ -164,5 +164,28 @@ static func _add_file(path: String, out: Dictionary) -> void:
 		return
 	var ctx := HashingContext.new()
 	ctx.start(HashingContext.HASH_SHA256)
-	ctx.update(bytes)
+	ctx.update(_normalize_newlines(bytes))
 	out[path] = ctx.finish().hex_encode()
+
+
+## 统一行尾再算摘要：同一个文件在 Windows 工作树是 CRLF，用 git archive 打到
+## Linux 服务器后是 LF。不归一就会出现“内容一字不差但摘要不同”，
+## 表现为工程运行的两端对服务器裁判报“作品版本不同”。
+## 只在字节层去掉 CR（后面紧跟 LF 的），不做文本解码，避免编码问题。
+static func _normalize_newlines(bytes: PackedByteArray) -> PackedByteArray:
+	var out := PackedByteArray()
+	out.resize(bytes.size())
+	var w := 0
+	var i := 0
+	while i < bytes.size():
+		var b := bytes[i]
+		if b == 13 and i + 1 < bytes.size() and bytes[i + 1] == 10:
+			i += 1
+			continue
+		out[w] = b
+		w += 1
+		i += 1
+	if w == bytes.size():
+		return bytes
+	out.resize(w)
+	return out

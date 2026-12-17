@@ -95,3 +95,12 @@ systemctl stop scs-lobby       # 停新局/等活动局收尾后：确认无 mat
 - 回归：新增 `tests/test_net_lobby_rejoin.gd`（23 断言，覆盖正常离席重进、离线席顶替、在线席拒抢、房主清席、客席无权清人、僵尸房回收）；`test_net_lobby_service` 128/0、`test_net_lobby_multi` 14/0、`test_net_server_ui` 0 失败。
 - 落地：服务器已升级到 `b99ecfe`（`scs-verify` 四项 OK，`LOBBY_RESTORE {"rooms":1}` 恢复用户那间两席都离线的旧局；该局静默 10 分钟后由 `expire_idle` 自动关房并结束裁判进程）。同批安装包：`SCS-PC.exe`（157,780,368 字节，1.0.4.0）与 `SCS-Android.apk`（87,041,693 字节，versionName 1.0.4 / versionCode 5，签名仍为 `9fe38659…`，可直接覆盖安装）；APK 内 `lobby_service.gd` / `lobby_net.gd` / `home.gd` 与工程字节一致。
 - 使用：等待室房主侧新增“清空对手席”，对手换机或卡在旧客户端时直接清席给新房号；客席掉线（`online=false`）时后来者可直接顶替该席，不需房主操作。
+
+## 10. 12/17 修复“工程运行 ↔ 服务器裁判”作品版本不同（行尾口径）
+
+- 现象：大厅已经能进（客户端摘要一致），点“开局并启动裁判”后进对局时报“裁判邀请无法加入：作品版本不同：本机与房主的作品/剧本/规则文件不一致”。
+- 定位：分别用同一探针在工程和服务器（`/opt/scs/game`）算摘要，文件数相同、engine 相同，但摘要不同。逐文件比对 25 个参与摘要的文件：9 个文件原始 SHA-256 不同、**去掉 CR 后全部相同**，`norm_diff = 0`。即 Windows 工作树是 CRLF，`git archive` 打到 Linux 服务器是 LF，内容一字不差但字节不同。
+- 修复：`content_manifest.gd` 新增 `_normalize_newlines()`，算哈希前只在字节层把 `CR+LF` 收成 `LF`（不解码文本，孤立 CR 与二进制原样保留）。之后工程、PC exe、APK、服务器四者同口径。
+- 新口径摘要：AFB 5.0 `d3f518d0…`、INS 5.4 `549d946a…`、FJ 5.1 `1dd07312…`。
+- 回归：`test_net_manifest` 9/0、`test_net_pack_mismatch` 9/0，新增 `tests/test_net_manifest_eol.gd` 5/0（CRLF 归一、LF 原样、孤立 CR 保留、空字节、混合行尾）。
+- 影响：摘要再次变更，旧房间与在途存档需重建，服务器与客户端必须同批升级。
