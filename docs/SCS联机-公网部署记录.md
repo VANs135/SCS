@@ -79,3 +79,6 @@ systemctl stop scs-lobby       # 停新局/等活动局收尾后：确认无 mat
 - 新口径摘要（`files` 数）：AFB 5.0 `329f74d3…`（28）、INS 5.4 `0a984721…`（47）、INS 5.7 `a06c0f52…`（47）、FJ 5.1 `46860ad4…`（37）、罗斯托夫 2.1 `54e92154…`（25）。
 - 验证：用 Python 独立复刻 `Proto.canonical` + SHA-256，对**工程目录**与**APK assets** 分别计算 AFB 5.0 / INS 5.4 / INS 5.7 / FJ 5.1，四组摘要完全相等（文件集合一致，engine 已与构建形态无关）。导出预设两端 `script_export_mode=0`（脚本按原文导出），因此工程、PC exe、APK 三方同口径。
 - 改口径会让所有旧房间与在途存档摘要失效：服务器 `lobby_index.json` 中的旧等待房需作废重建，服务器与客户端必须同批升级。
+
+- 落地：服务器已升级到 `a6dcf6b`（升级前备份 `/opt/scs/data/saves_old_digest_20261217_0922.tar.gz`，旧索引存为 `lobby_index.old-digest.json`，两间旧口径测试局与两个残留裁判进程已清掉，重启后 `LOBBY_RESTORE {"rooms":0}`，`scs-verify` 四项 OK）。同批安装包：`SCS-PC.exe`（157,776,048 字节，1.0.3.0）与 `SCS-Android.apk`（87,037,597 字节，versionName 1.0.3 / versionCode 4，签名校验通过）。
+- 回归：`test_net_manifest` 9/0、`test_net_pack_mismatch` 9/0、`test_net_lobby_service` 128/0。
