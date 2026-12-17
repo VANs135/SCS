@@ -202,7 +202,13 @@ func _run() -> void:
 	# ---- 工兵态：点自己所在格退态、点别处只提示、cancel 退态 -------------
 	app._start_engineer("ferry")
 	app._on_hex_clicked(sea_a)
-	check("clicking the engineer's own hex leaves the mode", app._eng_mode, false)
+	check("clicking the engineer's own hex keeps the two-click ferry mode", app._eng_mode, true)
+	app._on_hex_clicked(sea_b)
+	check("second click on the target builds the ferry", st.engineer_works.size(), 1)
+	app._exit_engineer()
+	st.engineer_works.clear()
+	st.unit_state["T-ENG"]["mp_spent"] = 0.0
+	st.unit_state["T-ENG"]["moved"] = false
 	app._start_engineer("ferry")
 	var far := ""
 	for nb in HexGrid.neighbors(sea_a):
@@ -216,52 +222,41 @@ func _run() -> void:
 	check("cancel leaves the engineer mode", app._eng_mode, false)
 	check("cancel clears the edge marks", app.board.edge_marks.size(), 0)
 
-	# ---- 工兵自身在水/封锁格：可选一对相对海线，点任一岸成跨整格渡口 ------
+	# ---- 初设特例：工兵初设就在封锁格内，点目标岸预置渡口 ----------------
 	var full := _find_self_full_ferry_hex(st)
 	check("map has a self-anchored full-hex ferry pair", not full.is_empty(), true)
 	if not full.is_empty():
 		st.unit_state["T-ENG"]["hex"] = str(full["hex"])
 		st.unit_state["T-ENG"]["mp_spent"] = 0.0
 		st.unit_state["T-ENG"]["moved"] = false
+		st.setup_active = true
+		st.setup_side = "allied"
+		st.scenario["setupEngineerFerry"] = {"uid": "T-ENG"}
 		app.selected_hex = str(full["hex"])
 		app.selected_units = ["T-ENG"]
 		app.selected_unit = "T-ENG"
-		app._refresh_work_rule_menu()
-		app._start_engineer("ferry")
-		var has_full := false
+		app._start_setup_ferry()
+		check("setup ferry mode opens", app._eng_mode, true)
+		var has_setup_target := false
 		for c in app._eng_cands:
-			if bool(c.get("full_hex", false)) and (c.get("banks", []) as Array).has(str(full["b"])):
-				has_full = true
-		check("engineer in the hex gets the opposite-pair candidate", has_full, true)
-		if has_full:
-			# 点对岸（不是候选里的 hex 锚岸），验证 banks 点击也能选中这支。
+			if str(c.get("hex", "")) == str(full["b"]):
+				has_setup_target = true
+		check("setup ferry offers the far bank as a target", has_setup_target, true)
+		if has_setup_target:
 			app._on_hex_clicked(str(full["b"]))
 			var last: Dictionary = st.engineer_works[-1] if not st.engineer_works.is_empty() else {}
-			check("clicking the opposite bank builds the full ferry", str(last.get("kind", "")), "ferry")
-			check("full ferry keeps both spans", (last.get("spans", []) as Array).size(), 2)
+			check("clicking the far bank preplaces the full ferry", str(last.get("kind", "")), "ferry")
+			check("setup full ferry keeps both spans", (last.get("spans", []) as Array).size(), 2)
+			check("setup ferry is marked as setup", bool(last.get("setup", false)), true)
 			check("engineer stays in the anchor hex",
 				str(st.unit_state["T-ENG"]["hex"]), str(full["hex"]))
-			# 撤渡口：两岸都应是候选，锚格不能作为落岸；点哪岸就落到哪岸。
-			app._refresh_work_rule_menu()
-			app._start_engineer("ferry_down")
-			var has_down_a := false
-			var has_down_b := false
-			for c in app._eng_cands:
-				if str(c.get("hex", "")) == str(full["a"]):
-					has_down_a = true
-				if str(c.get("hex", "")) == str(full["b"]):
-					has_down_b = true
-			check("take-down offers the a bank", has_down_a, true)
-			check("take-down offers the b bank", has_down_b, true)
-			app._on_hex_clicked(str(full["a"]))
-			check("take-down removes the full ferry", st.engineer_works.size(), 0)
-			check("engineer lands on the chosen bank",
-				str(st.unit_state["T-ENG"]["hex"]), str(full["a"]))
-			check("engineer is done after take-down", bool(st.unit_state["T-ENG"]["moved"]), true)
-			# 清掉状态，后面桥测还在同一条 sea_a 上。
-			st.unit_state["T-ENG"]["hex"] = sea_a
-			st.unit_state["T-ENG"]["mp_spent"] = 0.0
-			st.unit_state["T-ENG"]["moved"] = false
+			check("setup ferry counts as placed", st.setup_engineer_ferry_placed(), true)
+		st.setup_active = false
+		st.scenario.erase("setupEngineerFerry")
+		st.engineer_works.clear()
+		st.unit_state["T-ENG"]["hex"] = sea_a
+		st.unit_state["T-ENG"]["mp_spent"] = 0.0
+		st.unit_state["T-ENG"]["moved"] = false
 
 	# ---- 工兵在封锁格旁：跨整格造渡口，工兵进格；撤渡口选一侧岸 ----------
 	var adj := _find_adjacent_enclosed_pair(st)
@@ -277,11 +272,11 @@ func _run() -> void:
 		app._start_engineer("ferry")
 		var has_adj := false
 		for c in app._eng_cands:
-			if str(c.get("hex", "")) == str(adj["target"]) and bool(c.get("full_hex", false)):
+			if str(c.get("hex", "")) == str(adj["opp"]) and bool(c.get("full_hex", false)):
 				has_adj = true
-		check("engineer beside the enclosed hex gets the full-hex candidate", has_adj, true)
+		check("engineer beside the enclosed hex gets the full-hex target", has_adj, true)
 		if has_adj:
-			app._on_hex_clicked(str(adj["target"]))
+			app._on_hex_clicked(str(adj["opp"]))
 			check("full ferry from the bank enters the enclosed hex",
 				str(st.unit_state["T-ENG"]["hex"]), str(adj["target"]))
 			var last_adj: Dictionary = st.engineer_works[-1]

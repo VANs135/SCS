@@ -1704,6 +1704,33 @@ func setup_place_unit(uid: String, hx: String) -> Dictionary:
 	}
 
 
+## 5.4/5.7：C/307 初设就落在被海线围住的 A22.01，必须先指定一处渡口，
+## 否则这个工兵既走不出去、也没有可撤的渡口。剧本只记单位 id，锚格取单位的实际初设格。
+func setup_engineer_ferry() -> Dictionary:
+	var spec = scenario.get("setupEngineerFerry", {})
+	if not (spec is Dictionary) or spec.is_empty():
+		return {}
+	var uid := str(spec.get("uid", ""))
+	if uid == "" or not unit_state.has(uid):
+		return {}
+	var st: Dictionary = unit_state.get(uid, {})
+	return {
+		"uid": uid,
+		"hex": str(st.get("hex", "")),
+		"side": unit_side(uid),
+	}
+
+
+func setup_engineer_ferry_placed() -> bool:
+	var spec := setup_engineer_ferry()
+	if spec.is_empty():
+		return true
+	for w in engineer_works:
+		if str(w.get("kind", "")) == "ferry" and str(w.get("uid", "")) == str(spec.get("uid", "")):
+			return true
+	return false
+
+
 ## Deterministic redistribution for an AI side (or the auto button). Every
 ## individual counter still sitting on its printed anchor is moved to the
 ## emptiest legal candidate; counters already moved are left alone. Never
@@ -6355,13 +6382,22 @@ func engineer_crossing_work(a: String, b: String) -> Dictionary:
 
 
 ## 1.15b：工兵造临时渡口；只有本方单位能用。
-func create_ferry(uid: String, spans: Array) -> Dictionary:
+func create_ferry(uid: String, spans: Array, setup_mode := false) -> Dictionary:
 	if not is_bridge_engineer(uid) or is_bridging_unit(uid):
 		return {"ok": false, "reason": "not_engineer"}
 	if profile == null or not profile.has_engineer_ferries():
 		return {"ok": false, "reason": "no_ferry_rule"}
-	if not emplace_ok(uid, spans):
-		return {"ok": false, "reason": "not_emplaced"}
+	if setup_mode:
+		# 初设指定渡口：只允许在本方初设阶段、工兵就在锚格时预置，
+		# 不走移动阶段的 emplace_ok（否则初设永远造不出来）。
+		if not setup_active or unit_side(uid) != str(setup_side):
+			return {"ok": false, "reason": "not_setup"}
+		if spans.is_empty() or not _span_ends(spans).has(
+				str((unit_state.get(uid, {}) as Dictionary).get("hex", ""))):
+			return {"ok": false, "reason": "not_emplaced"}
+	else:
+		if not emplace_ok(uid, spans):
+			return {"ok": false, "reason": "not_emplaced"}
 	if not _spans_are_sea_lines(spans):
 		return {"ok": false, "reason": "not_sea_line"}
 	for sp in spans:
@@ -6378,16 +6414,18 @@ func create_ferry(uid: String, spans: Array) -> Dictionary:
 			var ends := engineer_ferry_far_ends(other)
 			if ends.size() == 2 and (ends.has(far_ends[0]) or ends.has(far_ends[1])):
 				return {"ok": false, "reason": "work_exists"}
-	push_undo("工兵渡口")
+	if not setup_mode:
+		push_undo("工兵渡口")
 	engineer_works.append({
 		"kind": "ferry", "side": unit_side(uid), "hex": anchor,
 		"spans": spans.duplicate(true), "turn": turn, "uid": uid, "unit": {},
+		"setup": setup_mode,
 	})
 	if spans.size() == 2:
 		# 工兵下水摆渡：人就位在水格里，撤渡口时再落回任一侧岸。
 		unit_state[uid]["hex"] = anchor
-	_log("1.15b：%s 在 %s 造%s渡口。" % [unit_name(uid), anchor,
-		"跨整格" if spans.size() == 2 else ""])
+	_log("1.15b：%s 在 %s %s%s渡口。" % [unit_name(uid), anchor,
+		"初设指定" if setup_mode else "造", "跨整格" if spans.size() == 2 else ""])
 	state_revision += 1
 	return {"ok": true, "work": engineer_works[-1]}
 

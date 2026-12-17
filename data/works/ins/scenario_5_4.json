@@ -3,6 +3,7 @@
  "scenarioId": "5.4",
  "sourceScenarioId": "INS-SC-5.4",
  "workId": "it-never-snows",
+ "setupEngineerFerry": {"uid": "INS-0361"},
  "name": "Sept 20 High Water Mark Campaign Start",
  "nameZh": "9月20日 高潮战役开局",
  "status": "map-ready-rules-complete",

@@ -135,6 +135,7 @@ var toggle_supply: Button
 var undo_button: Button
 var end_button: Button
 var setup_auto_button: Button
+var setup_ferry_button: Button
 ## INS 2.1: DZ 放置窗与空降名册窗。
 var dz_window: PanelContainer
 var dz_list: VBoxContainer
@@ -1213,6 +1214,31 @@ func _build_setup_auto() -> void:
 	setup_auto_button.visible = false
 	setup_auto_button.pressed.connect(_auto_setup_side)
 	add_child(setup_auto_button)
+
+	setup_ferry_button = Button.new()
+	setup_ferry_button.name = "初设指定渡口按钮"
+	setup_ferry_button.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	setup_ferry_button.offset_left = -330
+	setup_ferry_button.offset_top = 8
+	setup_ferry_button.offset_right = -224
+	setup_ferry_button.offset_bottom = 42
+	setup_ferry_button.text = "指定渡口"
+	setup_ferry_button.focus_mode = Control.FOCUS_NONE
+	setup_ferry_button.add_theme_font_size_override("font_size", 9)
+	setup_ferry_button.add_theme_color_override("font_color", Color(0.93, 0.89, 0.82))
+	setup_ferry_button.add_theme_color_override("font_disabled_color", Color(0.40, 0.36, 0.29))
+	setup_ferry_button.add_theme_stylebox_override("normal", _style(
+		Color(0.18, 0.14, 0.09, 1.0), Color(0.545, 0.416, 0.204, 1.0), 7))
+	setup_ferry_button.add_theme_stylebox_override("hover", _style(
+		Color(0.24, 0.19, 0.12, 1.0), Color(0.72, 0.55, 0.26, 1.0), 7))
+	setup_ferry_button.add_theme_stylebox_override("pressed", _style(
+		Color(0.12, 0.10, 0.07, 1.0), Color(0.72, 0.55, 0.26, 1.0), 7))
+	setup_ferry_button.add_theme_stylebox_override("disabled", _style(
+		Color(0.070, 0.059, 0.043, 1.0), Color(0.157, 0.129, 0.098, 1.0), 7))
+	setup_ferry_button.tooltip_text = "5.4/5.7：工兵初设在封锁格内，先指定一处渡口再确认初设"
+	setup_ferry_button.visible = false
+	setup_ferry_button.pressed.connect(_start_setup_ferry)
+	add_child(setup_ferry_button)
 
 
 func _build_dz_window() -> void:
@@ -6163,11 +6189,30 @@ func _auto_setup_side() -> void:
 	_refresh()
 
 
+func _start_setup_ferry() -> void:
+	var spec := state.setup_engineer_ferry() if state != null else {}
+	if spec.is_empty():
+		return
+	if not state.setup_active or str(state.setup_side) != str(spec.get("side", "")):
+		return
+	if state.setup_engineer_ferry_placed():
+		_toast("这处初设渡口已经指定")
+		return
+	_start_engineer("setup_ferry", str(spec.get("uid", "")))
+
+
 func _confirm_setup_side() -> void:
 	if state == null or not state.setup_active:
 		return
 	if state.setup_remaining_groups(state.setup_side) > 0:
 		_toast("还有 %d 组没有落位" % state.setup_remaining_groups(state.setup_side))
+		return
+	var ferry_spec := state.setup_engineer_ferry()
+	if not ferry_spec.is_empty() \
+			and str(ferry_spec.get("side", "")) == str(state.setup_side) \
+			and not state.setup_engineer_ferry_placed():
+		_toast("先点「指定渡口」给 %s 指定一处渡口" % state.unit_name(
+			str(ferry_spec.get("uid", ""))))
 		return
 	if _is_net():
 		_net_submit("setup_confirm", {})
@@ -6294,11 +6339,12 @@ func _on_hex_clicked(hx: String) -> void:
 		return
 	if _on_drop_hex(hx):
 		return
-	if _on_setup_hex(hx):
-		return
-	# 1.15 工兵作业态：盘面只剩「点高亮格边」这一种点击。
+	# 初设指定渡口也要接盘面点击：工兵态必须先于初设落位处理，
+	# 否则点对岸会被初设改放逻辑吃掉。
 	if _eng_mode:
 		_engineer_click(hx)
+		return
+	if _on_setup_hex(hx):
 		return
 	if _air_mode:
 		if _air_targets.has(hx):
@@ -8294,7 +8340,11 @@ func _start_engineer(kind: String, uid := "") -> void:
 	var work_uid := uid if uid != "" else selected_unit
 	if work_uid == "":
 		return
-	if state.phase != GameState.Phase.MOVEMENT:
+	if kind == "setup_ferry":
+		if not state.setup_active:
+			_toast("初设已经结束")
+			return
+	elif state.phase != GameState.Phase.MOVEMENT:
 		_toast("工兵作业只在移动阶段")
 		return
 	var cands := _engineer_candidates(work_uid, kind)
@@ -8389,21 +8439,22 @@ func _engineer_candidates(uid: String, kind: String) -> Array:
 					continue
 				out.append({"hex": str(bank), "spans": spans.duplicate(true), "index": i})
 		return out
-	# 自身作锚的跨整格渡口：两个岸都高亮，点任一岸都按这一对相对海线摆渡。
-	var full_banks := {}
-	if kind == "ferry":
+	# 初设特例：工兵已经站在被海线围住的格内（5.4/5.7 的 C/307）。这时只能
+	# 由玩家指定一对相对岸；点任一岸都按这一对相对海线摆渡，工兵留在锚格。
+	if kind == "setup_ferry":
 		for pair in _engineer_self_full_pairs(hx):
 			var a := str(pair[0])
 			var b := str(pair[1])
-			out.append({"hex": a, "spans": [[hx, a], [hx, b]],
-				"full_hex": true, "banks": [a, b]})
-			full_banks[a] = true
-			full_banks[b] = true
+			# 目标格必须是岸，不能点锚格本身；两岸分别作为一次目标候选。
+			for bank in [a, b]:
+				out.append({"hex": str(bank), "spans": [[hx, a], [hx, b]],
+					"full_hex": true, "banks": [a, b], "middle": hx})
+		return out
+	# 工兵在封锁格内时，普通「造渡口」仍只给相邻单边（第一/二种情形）；
+	# 5.4/5.7 那种「格内初设」的跨整格指定走 setup_ferry 专用入口。
 	for nb in HexGrid.neighbors(hx):
 		var nk := str(nb)
 		if nk == "" or not state.hexes.has(nk):
-			continue
-		if full_banks.has(nk):
 			continue
 		var ek := str(state.edge_kind(hx, nk)).to_lower()
 		if not ek.contains("sea_line"):
@@ -8412,7 +8463,8 @@ func _engineer_candidates(uid: String, kind: String) -> Array:
 			continue
 		if kind == "ferry":
 			# 1.15b：跨整格的渡口——工兵从这岸下水，站进中间水格摆渡，
-			# 两岸直连（跟印刷渡口一样，不经过水格本身）。
+			# 两岸直连（跟印刷渡口一样，不经过水格本身）。目标格是隔一格的对岸，
+			# 不是中间的水格；点对岸才下水。
 			if state.is_full_hex_water(nk):
 				var away_f := str(HexGrid.direction_between(nk, hx))
 				var opp_f := str(HexGrid.neighbor_key(nk, str(HexGrid.OPPOSITE.get(away_f, ""))))
@@ -8421,8 +8473,8 @@ func _engineer_candidates(uid: String, kind: String) -> Array:
 						and str(state.edge_kind(nk, opp_f)).to_lower().contains("sea_line") \
 						and state.engineer_work_for(nk, opp_f).is_empty() \
 						and state.engineer_ferry_links(hx).is_empty():
-					out.append({"hex": nk, "spans": [[nk, hx], [nk, opp_f]],
-						"full_hex": true, "banks": [hx, opp_f]})
+					out.append({"hex": opp_f, "spans": [[nk, hx], [nk, opp_f]],
+						"full_hex": true, "banks": [hx, opp_f], "middle": nk})
 					continue
 			out.append({"hex": nk, "spans": [[hx, nk]]})
 			continue
@@ -8453,9 +8505,11 @@ func _paint_engineer() -> void:
 	var marks: Array = []
 	for c in _eng_cands:
 		highlights[str(c.get("hex", ""))] = fill
-		# 自身作锚的跨整格渡口两个岸都可点，不能只洗锚岸那一格。
-		for bank in c.get("banks", []):
-			highlights[str(bank)] = fill
+		# 跨整格渡口把工兵要下水的那一格也浅浅标出来；它不是点击目标，
+		# 点击目标仍然是候选里的对岸格。
+		var middle := str(c.get("middle", ""))
+		if middle != "" and middle != str(c.get("hex", "")):
+			highlights[middle] = Color(fill.r, fill.g, fill.b, 0.14)
 		for sp in c.get("spans", []):
 			if sp is Array and sp.size() >= 2:
 				marks.append({"a": str(sp[0]), "b": str(sp[1]), "col": line})
@@ -8496,16 +8550,17 @@ func _engineer_click(hx: String) -> void:
 		if str(c.get("hex", "")) == hx:
 			cand = c
 			break
-		var banks: Array = c.get("banks", [])
-		if banks.has(hx):
-			cand = c
-			break
 	if cand.is_empty():
 		if hx == here:
+			# 造渡口是新式「工兵格 + 目标格」两击：点工兵所在格只是确认起点，
+			# 不退出工兵态；真正落子要点高亮目标格。
+			if _eng_kind == "ferry" or _eng_kind == "setup_ferry":
+				_toast("已选工兵所在格，再点高亮目标格")
+				return
 			_exit_engineer()
 			_refresh()
 			return
-		_toast("点高亮的格边作业")
+		_toast("点高亮的格作业")
 		return
 	var uid := _eng_uid
 	var kind := _eng_kind
@@ -8536,15 +8591,19 @@ func _engineer_click(hx: String) -> void:
 			_exit_engineer()
 			_refresh()
 			return
-	if kind == "ferry":
-		var rf: Dictionary = state.create_ferry(uid, spans)
+	if kind == "ferry" or kind == "setup_ferry":
+		var rf: Dictionary = state.create_ferry(uid, spans, kind == "setup_ferry")
 		if bool(rf.get("ok", false)):
 			if bool(cand.get("full_hex", false)):
 				var banks: Array = cand.get("banks", [])
 				var bank_a := str(banks[0]) if banks.size() > 0 else hx
 				var bank_b := str(banks[1]) if banks.size() > 1 else hx
-				_toast("跨整格渡口已建 → %s ↔ %s（%s 下水摆渡）" % [
-					bank_a, bank_b, state.unit_name(uid)])
+				if kind == "setup_ferry":
+					_toast("初设指定渡口 → %s ↔ %s（%s）" % [
+						bank_a, bank_b, state.unit_name(uid)])
+				else:
+					_toast("跨整格渡口已建 → %s ↔ %s（%s 下水摆渡）" % [
+						bank_a, bank_b, state.unit_name(uid)])
 			else:
 				_toast("渡口已建 → %s" % hx)
 		else:
@@ -9045,6 +9104,12 @@ func _refresh() -> void:
 		setup_auto_button.visible = state.setup_active
 		setup_auto_button.disabled = state.setup_active \
 			and state.setup_unit_count(str(state.setup_side)) == 0
+	if setup_ferry_button != null:
+		var ferry_spec := state.setup_engineer_ferry()
+		setup_ferry_button.visible = state.setup_active and not ferry_spec.is_empty() \
+			and str(ferry_spec.get("side", "")) == str(state.setup_side) \
+			and not state.setup_engineer_ferry_placed()
+		setup_ferry_button.disabled = not setup_ferry_button.visible
 	_ensure_phase_view()
 	_sync_phase_banner()
 	turn_label.text = "第 %d / %d 回合" % [state.turn, int(state.scenario.get("lastTurn", 14))]
@@ -11642,6 +11707,8 @@ func _net_after_refresh() -> void:
 		_refresh_air_split_window()
 	if setup_auto_button != null:
 		setup_auto_button.visible = false
+	if setup_ferry_button != null:
+		setup_ferry_button.visible = false
 	if undo_button != null:
 		undo_button.disabled = true
 	if end_button != null:

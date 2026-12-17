@@ -90,5 +90,17 @@ func _run() -> void:
 		check("5.4 自动铺开后 B.22.33 无德军",
 			s3.stack_count("B.22.33", "german"), 0)
 
+	# 5.4/5.7：C/307 初设就在 A22.01，剧本必须给出「指定渡口」入口的标记；
+	# 不把具体对岸写死，玩家在右上按钮里选。
+	for sid in ["5.4", "5.7"]:
+		var sf = GameStateScript.new()
+		if not sf.load_work("it-never-snows", str(sid)):
+			check("%s 初设渡口用例能载入" % str(sid), false, true)
+			continue
+		var spec: Dictionary = sf.setup_engineer_ferry()
+		check("%s 有初设指定渡口" % str(sid), not spec.is_empty(), true)
+		check("%s 指定渡口工兵是 INS-0361" % str(sid), str(spec.get("uid", "")), "INS-0361")
+		check("%s 指定渡口锚格是 A.22.1" % str(sid), str(spec.get("hex", "")), "A.22.1")
+
 	print("FAILS=", fails)
 	quit(0 if fails == 0 else 1)

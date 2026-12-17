@@ -3,6 +3,7 @@
  "scenarioId": "5.7",
  "sourceScenarioId": "INS-SC-5.7",
  "workId": "it-never-snows",
+ "setupEngineerFerry": {"uid": "INS-0361"},
  "name": "Hail Mary, Full of Grace",
  "nameZh": "",
  "status": "map-ready-rules-complete",
