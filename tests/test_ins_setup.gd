@@ -172,6 +172,22 @@ func _run() -> void:
 		app.setup_auto_button.visible, true)
 
 	app.setup_auto_button.pressed.emit()
+	await process_frame
+	# 5.4/5.7：盟军工兵 INS-0361 初设在封锁格内，确认前须先点「指定渡口」。
+	check("Allied setup offers setup ferry", app.setup_ferry_button.visible, true)
+	if app.setup_ferry_button.visible:
+		app.setup_ferry_button.pressed.emit()
+		await process_frame
+		check("Allied setup ferry mode opens", app._eng_mode, true)
+		var ferry_target := ""
+		for c in app._eng_cands:
+			if str(c.get("hex", "")) != "":
+				ferry_target = str(c.get("hex", ""))
+				break
+		if ferry_target != "":
+			app._on_hex_clicked(ferry_target)
+		await process_frame
+		check("Allied setup ferry is placed", st.setup_engineer_ferry_placed(), true)
 	app._confirm_setup_side()
 	await process_frame
 	check("both confirmations end setup", st.setup_active, false)

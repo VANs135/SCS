@@ -218,6 +218,13 @@ var bridge_blow_button: Button
 var bridge_hold_button: Button
 var bridge_counter_label: Label
 var counters: Dictionary = {}
+## 缩放后的贴图缓存：同一张标记图不必每次刷新都 get_image/resize/新建 ImageTexture。
+var _tex_resize_cache: Dictionary = {}
+## DZ/LZ 放置窗的重建签名：状态没变就不重摆按钮，避免点击时反复上传标记贴图。
+var _dz_window_sig := ""
+## 空降 1.12a(d) 警戒圈：按回合状态缓存，只在局面真的变化时重算。
+var _airdrop_warn_key := ""
+var _airdrop_warn_cache: Dictionary = {}
 var _air_sig := ""
 var _air_open := true
 var _air_tab := ""
@@ -2055,7 +2062,15 @@ func _refresh_dz_window() -> void:
 		on = false
 	dz_window.visible = on
 	if not on:
+		_dz_window_sig = ""
 		return
+	var sig := "%s|%s|%s|%s|%s|%s|%s" % [
+		str(state.dz_side), str(state.dz_mode), str(state.dz_alt_marker),
+		str(state.dz_alt_options), str(state.dz_selected),
+		str(state.dz_markers), str(state.dz_ready())]
+	if sig == _dz_window_sig:
+		return
+	_dz_window_sig = sig
 	for c in dz_list.get_children():
 		dz_list.remove_child(c)
 		c.queue_free()
@@ -2192,7 +2207,7 @@ func _dz_marker_chip(m: Dictionary) -> Button:
 		hx if hx != "" else "未定"]
 	b.add_theme_font_size_override("font_size", 7)
 	b.add_theme_color_override("font_color", Color(0.92, 0.88, 0.78))
-	var tex := _load_texture(str(m.get("image", "")), 26) if str(m.get("image", "")) != "" else null
+	var tex := _load_texture(str(m.get("image", ""))) if str(m.get("image", "")) != "" else null
 	if tex != null:
 		b.icon = tex
 		b.expand_icon = false
@@ -5414,10 +5429,15 @@ func _load_texture(path: String, max_dim: int = 0) -> Texture2D:
 		var longest := maxi(img.get_width(), img.get_height())
 		if longest <= max_dim:
 			return tex
+		var cache_key := "%s|%d" % [path, max_dim]
+		if _tex_resize_cache.has(cache_key):
+			return _tex_resize_cache[cache_key]
 		var ratio := float(max_dim) / float(longest)
 		img.resize(maxi(1, int(img.get_width() * ratio)), maxi(1, int(img.get_height() * ratio)),
 			Image.INTERPOLATE_LANCZOS)
-		return ImageTexture.create_from_image(img)
+		var resized := ImageTexture.create_from_image(img)
+		_tex_resize_cache[cache_key] = resized
+		return resized
 	var abs_path := ProjectSettings.globalize_path(path)
 	var img2 := Image.load_from_file(abs_path)
 	if img2 != null:
@@ -9071,11 +9091,9 @@ func _refresh() -> void:
 	if not _entry_window_phase() or selected_hex == "" or not state.is_entry_hex(selected_hex):
 		entry_pick_open = false
 		entry_single_pick = false
-	# Every repaint is a fresh read of who still projects control: a barrage that
-	# DG'd a stack, a loss, a move or a supply check all land here first. Only the
-	# ZOC cache is dropped here; bumping the state revision on every repaint would
-	# defeat the VP / AI caches and cost a full map trace per click.
-	state.drop_zoc_cache()
+	# 只有影响 ZOC 的单位位置/掉步/DG/OOS 真的变了才清缓存；状态没变时
+	# 保留 ZOC/补给缓存，避免每次点击都重算 INS 全图。
+	state.sync_zoc_cache_for_repaint()
 	# 1.6b/1.6e：已宣布未结算的炮击由裁判锁定名单。行动方席位把面板同步成
 	# 待结算状态；对手席位不显示炮击面板，只看待结算横幅与空军栏入口。
 	if _is_net() and not _net_pending_barrage.is_empty() and _net_pending_barrage_mine():
@@ -9539,16 +9557,29 @@ func _zoc_color(side: String) -> Color:
 ## 空降阶段给德军 1.12a(d) 的 3 格警戒圈压一层暗红：落在这里的单位当回合
 ## 仍能落地，但后续道路行军会被起点距敌限制拦下。只做提示，不改落点判定。
 func _airdrop_warn_overlay() -> Dictionary:
-	var out := {}
 	if state == null or state.phase != GameState.Phase.AIR_DROP or state.profile == null:
-		return out
+		_airdrop_warn_key = ""
+		_airdrop_warn_cache = {}
+		return {}
 	if not _is_human_side(str(state.active_side)):
-		return out
+		_airdrop_warn_key = ""
+		_airdrop_warn_cache = {}
+		return {}
 	var radius := int(state.profile.road_march_enemy_distance())
 	if radius <= 0:
-		return out
+		_airdrop_warn_key = ""
+		_airdrop_warn_cache = {}
+		return {}
+	var key := "%s|%d|%s|%d|%d" % [
+		str(state.scenario.get("scenarioId", "")), int(state.state_revision),
+		str(state.active_side), int(state.turn), radius]
+	if key == _airdrop_warn_key:
+		return _airdrop_warn_cache
+	var out := {}
 	for hx in state.enemy_road_march_warning_hexes(state.active_side, radius):
 		out[str(hx)] = Color(0.86, 0.24, 0.14, 0.12)
+	_airdrop_warn_key = key
+	_airdrop_warn_cache = out
 	return out
 
 

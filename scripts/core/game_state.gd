@@ -200,6 +200,7 @@ var _air_phase_skip := false
 var air_glider_pending: Dictionary = {}
 
 var _zoc_cache: Dictionary = {}
+var _repaint_zoc_sig := ""
 var _supply_cache: Dictionary = {}
 ## 单调递增的状态版本；作品层用它缓存只读派生结果（如 VP 路径）。
 var state_revision: int = 0
@@ -1656,6 +1657,7 @@ func setup_place_selected(hx: String) -> Dictionary:
 	for group in groups:
 		group["moved"] = setup_group_moved_units(group) > 0
 		group["at_anchor"] = not bool(group["moved"])
+	invalidate_zoc()
 	var first := str(moved[0])
 	if moved.size() == 1:
 		_log("初设调整：%s「%s」%s：%s → %s。" % [
@@ -1696,6 +1698,7 @@ func setup_place_unit(uid: String, hx: String) -> Dictionary:
 	_entered_for(side)[hx] = true
 	group["moved"] = setup_group_moved_units(group) > 0
 	group["at_anchor"] = not bool(group["moved"])
+	invalidate_zoc()
 	_log("初设调整：%s「%s」%s：%s → %s。" % [
 		side_name(side), str(group.get("formation", "")), unit_name(uid), from, hx])
 	return {
@@ -3448,6 +3451,24 @@ func drop_zoc_cache() -> void:
 	_zoc_cache.clear()
 
 
+## 重画前复核会影响 ZOC 投射的单位状态（位置 / 掉步 / DG / OOS）。
+## 正常规则路径会走 invalidate_zoc，但界面或测试也可能直接改 unit_state；
+## 每次重画都无条件清空会让 INS 上万格地图点一下重建全图 ZOC，改为指纹兜底。
+func sync_zoc_cache_for_repaint() -> void:
+	var parts := PackedStringArray()
+	for uid in unit_state:
+		var st: Dictionary = unit_state[uid]
+		if bool(st.get("eliminated", false)):
+			continue
+		parts.append("%s|%s|%d%d%d" % [str(uid), str(st.get("hex", "")),
+			int(bool(st.get("step_loss", false))), int(bool(st.get("dg", false))),
+			int(bool(st.get("oos", false)))])
+	var sig := "|".join(parts)
+	if sig != _repaint_zoc_sig:
+		_repaint_zoc_sig = sig
+		_zoc_cache.clear()
+
+
 func has_zoc(uid: String) -> bool:
 	var need := series.zoc_requires_printed_attack() if series != null else 1
 	var dg_ok: bool = not is_dg(uid) or profile.dg_has_zoc()
@@ -3969,30 +3990,31 @@ func enemy_road_march_warning_hexes(side: String, radius: int) -> Dictionary:
 	var out: Dictionary = {}
 	if radius <= 0:
 		return out
+	# Multi-source BFS：所有敌军同时入队，逐层向外扩 radius 格。
+	# 与“每个敌军各跑一次 BFS 再取并集”结果完全一致，但同一格只访问一次，
+	# INS 5.4 这种几百个单位、上万格的图不再为了叠加提示反复分配 frontier。
+	var frontier: Array = []
 	for other in unit_state:
 		if not is_alive(other) or unit_side(other) == side:
 			continue
 		var origin := str(unit_state[other].get("hex", ""))
-		if origin == "" or not hexes.has(origin):
+		if origin == "" or not hexes.has(origin) or out.has(origin):
 			continue
-		var frontier: Array = [[origin, 0]]
 		out[origin] = true
-		var seen: Dictionary = {origin: true}
-		var i := 0
-		while i < frontier.size():
-			var cur: Array = frontier[i]
-			i += 1
-			var d := int(cur[1])
-			if d >= radius:
-				continue
-			for nb in _nb_list.get(str(cur[0]), []):
-				if not hexes.has(nb) or seen.has(nb):
+		frontier.append(origin)
+	for _depth in radius:
+		if frontier.is_empty():
+			break
+		var nxt: Array = []
+		for cur in frontier:
+			for nb in _nb_list.get(str(cur), []):
+				if out.has(nb) or not hexes.has(nb):
 					continue
 				if not bool(hexes[nb].get("on_map", true)):
 					continue
-				seen[nb] = true
 				out[nb] = true
-				frontier.append([str(nb), d + 1])
+				nxt.append(str(nb))
+		frontier = nxt
 	return out
 
 
@@ -6426,7 +6448,7 @@ func create_ferry(uid: String, spans: Array, setup_mode := false) -> Dictionary:
 		unit_state[uid]["hex"] = anchor
 	_log("1.15b：%s 在 %s %s%s渡口。" % [unit_name(uid), anchor,
 		"初设指定" if setup_mode else "造", "跨整格" if spans.size() == 2 else ""])
-	state_revision += 1
+	invalidate_zoc()
 	return {"ok": true, "work": engineer_works[-1]}
 
 
@@ -6457,7 +6479,7 @@ func take_down_ferry(index: int, bank: String, owner_uid: String = "") -> bool:
 	st["hex"] = bank
 	st["mp_spent"] = effective_ma(uid)
 	st["moved"] = true
-	state_revision += 1
+	invalidate_zoc()
 	return true
 
 
