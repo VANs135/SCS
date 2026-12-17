@@ -8,7 +8,11 @@ they are drawn as bands of water hexes, and `map.json` marks each band with
   1. a hex with >= 2 `sea_line` sides is water;
   2. flood fill the remaining hexes over hex adjacency -> the map falls into a
      handful of land regions, one per inter-river pocket;
-  3. each region is wholly on one bank of each river, so a single cross-product
+  3. non-full-water hexes that the >=2 heuristic swallowed but which still carry
+     land are recovered as land pockets and get their own bank from the chord.
+     The two printed river-mouth hexes that read as open water (A.13.35, D.50.1)
+     stay water and belong to neither bank;
+  4. each region is wholly on one bank of each river, so a single cross-product
      test against the user-supplied river runs assigns the whole region.
 
 River runs (hexes where each river crosses the edge of a map sheet):
@@ -37,6 +41,10 @@ OUT = ROOT / "data" / "works" / "ins" / "river_regions.json"
 
 DIRS = ["N", "NE", "SE", "S", "SW", "NW"]
 
+# Printed river-mouth hexes: the map draws open water here, so they are not a
+# bank even though they have fewer than six sea_line sides.
+WATER_MOUTHS = {"A.13.35", "D.50.1"}
+
 RIVER_RUNS = {
     "maas": ("C.51.35", "D.50.1"),
     "waal": ("A.12.35", "B.39.0"),
@@ -50,12 +58,37 @@ def shoreline_sides(hex_def: dict) -> int:
     return sum(1 for d in DIRS if "sea_line" in str(sides.get(d, "")))
 
 
+def is_full_water_hex(hex_def: dict) -> bool:
+    """Same full-water predicate as `InsProfile.is_full_hex_water_hex`."""
+    sides = hex_def.get("hexsides") or {}
+    if len(sides) < 5:
+        return False
+    neighbours = hex_def.get("nb") or []
+    for i, d in enumerate(DIRS):
+        if d in sides:
+            continue
+        if i < len(neighbours) and str(neighbours[i]) != "":
+            return False
+    return all("sea_line" in str(v).lower() for v in sides.values())
+
+
 def main() -> None:
     data = json.loads(MAP.read_text(encoding="utf-8"))
     hexes: dict = data["hexes"]
 
+    # The river bands are drawn as open water hexes with several sea_line sides.
+    # `>=2` is the band heuristic; it also swallows land pockets such as A.20.3,
+    # A.22.1 and A.49.6, which have 2–5 sea sides but still carry land (roads,
+    # city, or emplaced units). Recover those pockets; only the two printed
+    # river mouths stay water. Each pocket then takes its bank from the chord.
     water = {hx for hx, h in hexes.items() if shoreline_sides(h) >= 2}
     land = set(hexes) - water
+    land_pockets = {
+        hx for hx in water
+        if hx not in WATER_MOUTHS
+        and not is_full_water_hex(hexes[hx])
+        and "full hex bridge" not in " ".join(hexes[hx].get("terrains") or []).lower()
+    }
 
     adj: dict = defaultdict(list)
     for hx in land:
@@ -103,6 +136,19 @@ def main() -> None:
                         if bank["maas"][i] == "north" for hx in r)
     north_waal = sorted(hx for i, r in enumerate(regions)
                         if bank["waal"][i] == "north" for hx in r)
+
+    # Recover the land pockets omitted by the band heuristic. Their size is far
+    # below a river band, so the river chord gives an unambiguous bank.
+    for hx in land_pockets:
+        h = hexes[hx]
+        for name, (start, end) in RIVER_RUNS.items():
+            if name not in ("maas", "waal"):
+                continue
+            a, b = hexes[start], hexes[end]
+            cross = (b["cx"] - a["cx"]) * (h["cy"] - a["cy"]) \
+                - (b["cy"] - a["cy"]) * (h["cx"] - a["cx"])
+            if cross < 0:
+                (north_maas if name == "maas" else north_waal).append(hx)
 
     # Printed full-hex bridges sit inside the water band, so the water filter drops
     # them from every bank set. Owner ruling (2026-12-08): a bridge hex counts as
@@ -155,12 +201,13 @@ def main() -> None:
         "workId": "it-never-snows",
         "derived": "2026-12-08",
         "endpoints": {k: list(v) for k, v in RIVER_RUNS.items()},
-        "method": ("map.json 中带 >=2 条 sea_line 边的格判为水面，其余按六向邻接分块得陆区；"
+        "method": ("map.json 中带 >=2 条 sea_line 边的格先判为河面，其余按六向邻接分块得陆区；"
                    "以端点连线判每片陆区落在河的哪一侧，整区归属。"
-                   "水格默认两边都不属；印制的全格桥格按『它实际所跨那条河的北岸』归岸，"
+                   "被河面判据误吞、但并非全水格的陆地块，再按自身格心对河线的位置补归北岸；"
+                   "全水格默认两边都不属；印制的全格桥格按『它实际所跨那条河的北岸』归岸，"
                    "对其余河仍按格心相对河线的位置判。"),
         "note": ("北=拼接全图 +x 方向（Entry Area A 在南缘 = -x）。north_of_waal 为瓦尔河以北，"
-                 "north_of_maas 为马斯河以北（INS-2.2 的『北岸全算界内』）。水面格两边都不属，"
+                 "north_of_maas 为马斯河以北（INS-2.2 的『北岸全算界内』）。全水格两边都不属，"
                  "全格桥格只算它所跨那条河的北岸（马斯河桥 C.60.5/C.61.17、瓦尔河桥 "
                  "B.22.34/B.23.33、莱茵河桥 A.44.11/A.48.5/A.49.7）。下莱茵河走向"
                  "（A.24.35→B.38.18 与瓦尔河汇合）只记录在 "
@@ -169,11 +216,12 @@ def main() -> None:
         "bridge_rivers": bridge_river,
         "rhine_course": list(RIVER_RUNS["rhine"]),
         "region_count": len(regions),
+        "land_pockets": len(land_pockets),
         "north_of_maas": north_maas,
         "north_of_waal": north_waal,
     }
     OUT.write_text(json.dumps(payload, ensure_ascii=False, indent=1), encoding="utf-8")
-    print("regions", len(regions), "water", len(water))
+    print("regions", len(regions), "water", len(water), "land_pockets", len(land_pockets))
     print("north_of_maas", len(north_maas), "north_of_waal", len(north_waal))
     print("->", OUT)
 

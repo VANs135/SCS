@@ -38,8 +38,8 @@ func _run() -> void:
 	check("river_regions parses", data is Dictionary, true)
 	var north_maas: Array = data.get("north_of_maas", [])
 	var north_waal: Array = data.get("north_of_waal", [])
-	check("north of Maas hex count", north_maas.size(), 4034)
-	check("north of Waal hex count", north_waal.size(), 2247)
+	check("north of Maas hex count", north_maas.size(), 4606)
+	check("north of Waal hex count", north_waal.size(), 2561)
 	check("endpoints recorded", data.get("endpoints", {}).get("waal", []), ["A.12.35", "B.39.0"])
 	check("rhine course recorded", data.get("rhine_course", []), ["A.24.35", "B.38.18"])
 

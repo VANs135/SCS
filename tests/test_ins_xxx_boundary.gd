@@ -67,23 +67,35 @@ func _run() -> void:
 			not_in_corridor += 1
 	check("every marked hex is inside the corridor", not_in_corridor, 0)
 
-	# 走廊与马斯河北不重叠，界内 = 2038 + 4034（多出的 7 个全格桥格各自按所跨河判岸，
-	# 7 座都落在马斯河北岸，其中 5 座不跨马斯河是靠位置判北）
+	# 走廊与马斯河北在河口附近有 4 格重叠（C.58.1–3 / D.58.35，均在马斯河北岸且被
+	# 边界线包进走廊）；界内按并集计算。除这 4 格外，走廊 2038 + 马斯河北 4606，
+	# 并集 = 6640（多出的 7 个全格桥格各自按所跨河判岸，7 座都落在马斯河北岸，
+	# 其中 5 座不跨马斯河是靠位置判北；另外把被 >=2 条 sea_line 判据误吞的
+	# 830 个非全水格按格心对马斯河的位置补回北岸，两个印刷河口的纯水面格除外）
 	var overlap := 0
 	for hx in corridor:
 		if s.profile.hex_north_of_maas(str(hx)):
 			overlap += 1
-	check("corridor and north of Maas do not overlap", overlap, 0)
+	check("corridor and north of Maas overlap at the Maas mouth", overlap, 4)
 	var inside_n := 0
 	for hx in s.hexes.keys():
 		if s.profile.hex_within_xxx_boundary(str(hx)):
 			inside_n += 1
-	check("inside total 6072", inside_n, 6072)
+	check("inside total 6640", inside_n, 6640)
 
 	check("Entry Area A is inside", s.profile.hex_within_xxx_boundary("E_Bot.1.13"), true)
 	check("a marked hex is inside", s.profile.hex_within_xxx_boundary(str(lines[0])), true)
 	check("marked hex reports as line", s.profile.is_xxx_boundary_line(str(lines[0])), true)
 	check("Entry Area A is not a line hex", s.profile.is_xxx_boundary_line("E_Bot.1.13"), false)
+	# 马斯河以北（Nijmegen 一侧）算界内，包括被河面判据误吞的陆地块：
+	# A20.03 是瓦尔河南岸、马斯河北岸的陆块；A22.01 是五条海线包围的 C/307
+	# 工兵格；A49.06 是莱茵河北岸的阿纳姆城区。
+	check("A20.03 is north of Maas", s.profile.hex_north_of_maas("A.20.3"), true)
+	check("A20.03 is inside", s.profile.hex_within_xxx_boundary("A.20.3"), true)
+	check("A22.01 is north of Maas", s.profile.hex_north_of_maas("A.22.1"), true)
+	check("A22.01 is inside", s.profile.hex_within_xxx_boundary("A.22.1"), true)
+	check("A49.06 is north of Maas", s.profile.hex_north_of_maas("A.49.6"), true)
+	check("A49.06 is inside", s.profile.hex_within_xxx_boundary("A.49.6"), true)
 	# 马斯河以北（Nijmegen 一侧）算界内
 	var north_hx := ""
 	for hx in s.hexes.keys():
@@ -134,6 +146,13 @@ func _run() -> void:
 			s.profile.move_block_reason(s, xxx_uid, out_hex) != "", true)
 		check("move inside is allowed",
 			s.profile.move_block_reason(s, xxx_uid, in_hex), "")
+
+	# 马斯河以北的陆地块是界内：攻击/突袭门禁也不应拦。
+	if xxx_uid != "":
+		check("XXX may attack A20.03 north of Maas",
+			s.profile.attack_block_reason(s, xxx_uid, "A.20.3"), "")
+		check("XXX may attack A49.06 north of Maas",
+			s.profile.attack_block_reason(s, xxx_uid, "A.49.6"), "")
 
 	# ---------------- 2.2：空降师单位不受约束 ----------------
 	var abn_uid := _unit_ids(func(d): return str(d.get("division", "")) == "82nd US Airborne Division")
