@@ -1735,6 +1735,11 @@ func setup_auto_side(side: String) -> int:
 			for hx in candidates:
 				if str(hx) == anchor:
 					continue
+				# 自动铺开也不能把算子摊进 Enclosed（六边全海线、无全格桥）水格：
+				# 这些格只有 DUKW 能进，普通单位既断补也走不出。印刷的 w/i 圆心
+				# 可以落在这种格上，但实际落点必须换到半径内的合法格。
+				if is_enclosed_hex(str(hx)):
+					continue
 				var count := stack_count(str(hx), side)
 				if target == "" or count < best:
 					best = count

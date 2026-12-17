@@ -70,5 +70,25 @@ func _run() -> void:
 	var n22 := s2.stack_count("B.22.33", "german")
 	check("5.10 B.22.33 上无德军", n22, 0)
 
+	# 自动铺开是另一条路径：`setup_auto_side` 也必须跳过 Enclosed 目标。
+	# 5.4 的 B22.33 半径组原先会在自动铺开后把 1/Eul、4/Eul Wpn 留在全水格里。
+	# 5.10 不是 pendingSetup 流程（setup_active=false），初始组另由上面的用例覆盖。
+	var s3 = GameStateScript.new()
+	if not s3.load_work("it-never-snows", "5.4"):
+		check("5.4 自动铺开用例能载入", false, true)
+	else:
+		var moved: int = s3.setup_auto_side("german")
+		check("5.4 自动铺开有落子", moved > 0, true)
+		var bad: Array = []
+		for uid in s3.unit_state:
+			if str(s3.unit_side(str(uid))) != "german":
+				continue
+			var hx := str(s3.unit_state[uid].get("hex", ""))
+			if hx != "" and s3.is_enclosed_hex(hx):
+				bad.append("%s/%s" % [str(uid), hx])
+		check("5.4 自动铺开后德军不在 Enclosed 格", bad, [])
+		check("5.4 自动铺开后 B.22.33 无德军",
+			s3.stack_count("B.22.33", "german"), 0)
+
 	print("FAILS=", fails)
 	quit(0 if fails == 0 else 1)

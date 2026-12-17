@@ -48,6 +48,36 @@ func _find_button(node: Node, text: String) -> Button:
 	return null
 
 
+func _find_self_full_ferry_hex(st) -> Dictionary:
+	for hx in st.hexes:
+		var hxs := str(hx)
+		var dirs: Dictionary = st._dir_of.get(hxs, {})
+		for d in ["N", "NE", "SE"]:
+			var opp := str(HexGrid.OPPOSITE.get(str(d), ""))
+			var a := ""
+			var b := ""
+			for nb in dirs.keys():
+				var nd := str(dirs[nb])
+				if nd == str(d):
+					a = str(nb)
+				elif nd == opp:
+					b = str(nb)
+			if a == "" or b == "":
+				continue
+			if not str(st.edge_kind(hxs, a)).to_lower().contains("sea_line") \
+					or not str(st.edge_kind(hxs, b)).to_lower().contains("sea_line"):
+				continue
+			if st.is_full_hex_water(a) or st.is_full_hex_water(b):
+				continue
+			if not st.engineer_work_for(hxs, a).is_empty() \
+					or not st.engineer_work_for(hxs, b).is_empty():
+				continue
+			if not st.engineer_ferry_links(hxs).is_empty():
+				continue
+			return {"hex": hxs, "a": a, "b": b}
+	return {}
+
+
 func _run() -> void:
 	var app = load("res://main.tscn").instantiate()
 	app.game_mode = "SOLO"
@@ -149,6 +179,37 @@ func _run() -> void:
 	app._on_action("cancel")
 	check("cancel leaves the engineer mode", app._eng_mode, false)
 	check("cancel clears the edge marks", app.board.edge_marks.size(), 0)
+
+	# ---- 工兵自身在水/封锁格：可选一对相对海线，点任一岸成跨整格渡口 ------
+	var full := _find_self_full_ferry_hex(st)
+	check("map has a self-anchored full-hex ferry pair", not full.is_empty(), true)
+	if not full.is_empty():
+		st.unit_state["T-ENG"]["hex"] = str(full["hex"])
+		st.unit_state["T-ENG"]["mp_spent"] = 0.0
+		st.unit_state["T-ENG"]["moved"] = false
+		app.selected_hex = str(full["hex"])
+		app.selected_units = ["T-ENG"]
+		app.selected_unit = "T-ENG"
+		app._refresh_work_rule_menu()
+		app._start_engineer("ferry")
+		var has_full := false
+		for c in app._eng_cands:
+			if bool(c.get("full_hex", false)) and (c.get("banks", []) as Array).has(str(full["b"])):
+				has_full = true
+		check("engineer in the hex gets the opposite-pair candidate", has_full, true)
+		if has_full:
+			# 点对岸（不是候选里的 hex 锚岸），验证 banks 点击也能选中这支。
+			app._on_hex_clicked(str(full["b"]))
+			var last: Dictionary = st.engineer_works[-1] if not st.engineer_works.is_empty() else {}
+			check("clicking the opposite bank builds the full ferry", str(last.get("kind", "")), "ferry")
+			check("full ferry keeps both spans", (last.get("spans", []) as Array).size(), 2)
+			check("engineer stays in the anchor hex",
+				str(st.unit_state["T-ENG"]["hex"]), str(full["hex"]))
+			# 清掉这支渡口，后面桥测还在同一条 sea_a 上。
+			st.take_down_ferry(st.engineer_works.size() - 1, str(full["a"]))
+			st.unit_state["T-ENG"]["hex"] = sea_a
+			st.unit_state["T-ENG"]["mp_spent"] = 0.0
+			st.unit_state["T-ENG"]["moved"] = false
 
 	# ---- 架桥：掷骰卡 + 单位寄存成桥标 -----------------------------------
 	st.profile.rules.profile_data["engineers"]["bridgeSuccessRolls"] = [1, 6]

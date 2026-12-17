@@ -8314,6 +8314,45 @@ func _start_engineer(kind: String, uid := "") -> void:
 	_paint_engineer()
 
 
+## 工兵自己就站在格内时，1.15b 的跨整格渡口要选「一对相对海线」。
+## 例：5.4 的 C/307 在 A22.01（五条海线、北边是岸），实体上可以就地摆渡，
+## 旧逻辑只在「相邻格是全水格」时给跨整格候选，所以这里补上自身作锚的一支。
+func _engineer_self_full_pairs(hx: String) -> Array:
+	var out: Array = []
+	var dirs: Dictionary = state._dir_of.get(hx, {})
+	if dirs.is_empty():
+		return out
+	for d in ["N", "NE", "SE"]:
+		var opp := str(HexGrid.OPPOSITE.get(str(d), ""))
+		if opp == "":
+			continue
+		var a := ""
+		var b := ""
+		for nb in dirs.keys():
+			var nd := str(dirs[nb])
+			if nd == str(d):
+				a = str(nb)
+			elif nd == opp:
+				b = str(nb)
+		if a == "" or b == "":
+			continue
+		if not state.hexes.has(a) or not state.hexes.has(b):
+			continue
+		if not str(state.edge_kind(hx, a)).to_lower().contains("sea_line") \
+				or not str(state.edge_kind(hx, b)).to_lower().contains("sea_line"):
+			continue
+		# 两岸必须是能站的岸，不能把对岸选到另一块全水格。
+		if state.is_full_hex_water(a) or state.is_full_hex_water(b):
+			continue
+		if not state.engineer_work_for(hx, a).is_empty() \
+				or not state.engineer_work_for(hx, b).is_empty():
+			continue
+		if not state.engineer_ferry_links(hx).is_empty():
+			continue
+		out.append([a, b])
+	return out
+
+
 ## 可选作业边：渡口/桥都要求贴着的这条边是海线且还没有作业。被海线整格围住的
 ## 水面（Enclosed）架桥时按 1.15c 走「一对相对海线」，等于把整格接成 Full Hex Bridge。
 func _engineer_candidates(uid: String, kind: String) -> Array:
@@ -8343,9 +8382,21 @@ func _engineer_candidates(uid: String, kind: String) -> Array:
 				continue
 			out.append({"hex": other, "spans": spans.duplicate(true), "index": i})
 		return out
+	# 自身作锚的跨整格渡口：两个岸都高亮，点任一岸都按这一对相对海线摆渡。
+	var full_banks := {}
+	if kind == "ferry":
+		for pair in _engineer_self_full_pairs(hx):
+			var a := str(pair[0])
+			var b := str(pair[1])
+			out.append({"hex": a, "spans": [[hx, a], [hx, b]],
+				"full_hex": true, "banks": [a, b]})
+			full_banks[a] = true
+			full_banks[b] = true
 	for nb in HexGrid.neighbors(hx):
 		var nk := str(nb)
 		if nk == "" or not state.hexes.has(nk):
+			continue
+		if full_banks.has(nk):
 			continue
 		var ek := str(state.edge_kind(hx, nk)).to_lower()
 		if not ek.contains("sea_line"):
@@ -8395,6 +8446,9 @@ func _paint_engineer() -> void:
 	var marks: Array = []
 	for c in _eng_cands:
 		highlights[str(c.get("hex", ""))] = fill
+		# 自身作锚的跨整格渡口两个岸都可点，不能只洗锚岸那一格。
+		for bank in c.get("banks", []):
+			highlights[str(bank)] = fill
 		for sp in c.get("spans", []):
 			if sp is Array and sp.size() >= 2:
 				marks.append({"a": str(sp[0]), "b": str(sp[1]), "col": line})
@@ -8438,6 +8492,10 @@ func _engineer_click(hx: String) -> void:
 		if str(c.get("hex", "")) == hx:
 			cand = c
 			break
+		var banks: Array = c.get("banks", [])
+		if banks.has(hx):
+			cand = c
+			break
 	if cand.is_empty():
 		_toast("点高亮的格边作业")
 		return
@@ -8474,7 +8532,11 @@ func _engineer_click(hx: String) -> void:
 		var rf: Dictionary = state.create_ferry(uid, spans)
 		if bool(rf.get("ok", false)):
 			if bool(cand.get("full_hex", false)):
-				_toast("跨整格渡口已建 → %s（%s 下水摆渡）" % [hx, state.unit_name(uid)])
+				var banks: Array = cand.get("banks", [])
+				var bank_a := str(banks[0]) if banks.size() > 0 else hx
+				var bank_b := str(banks[1]) if banks.size() > 1 else hx
+				_toast("跨整格渡口已建 → %s ↔ %s（%s 下水摆渡）" % [
+					bank_a, bank_b, state.unit_name(uid)])
 			else:
 				_toast("渡口已建 → %s" % hx)
 		else:
