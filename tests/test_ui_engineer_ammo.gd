@@ -258,6 +258,40 @@ func _run() -> void:
 		st.unit_state["T-ENG"]["mp_spent"] = 0.0
 		st.unit_state["T-ENG"]["moved"] = false
 
+	# ---- 普通移动：工兵自身站在有两组相对海线的格内，跨两海线 -----------------
+	if not full.is_empty():
+		st.setup_active = false
+		st.active_side = "allied"
+		st.phase = GameState.Phase.MOVEMENT
+		st.begin_phase()
+		st.engineer_works.clear()
+		st.unit_state["T-ENG"]["hex"] = str(full["hex"])
+		st.unit_state["T-ENG"]["mp_spent"] = 0.0
+		st.unit_state["T-ENG"]["moved"] = false
+		app.selected_hex = str(full["hex"])
+		app.selected_units = ["T-ENG"]
+		app.selected_unit = "T-ENG"
+		app._start_engineer("ferry")
+		var has_normal_self := false
+		var has_paired_single := false
+		for c in app._eng_cands:
+			if str(c.get("hex", "")) == str(full["b"]) and bool(c.get("full_hex", false)):
+				has_normal_self = true
+			if str(c.get("hex", "")) == str(full["a"]) and not bool(c.get("full_hex", false)):
+				has_paired_single = true
+		check("normal movement offers a self-anchored full-hex target", has_normal_self, true)
+		check("a paired bank is not offered as a single-edge ferry", has_paired_single, false)
+		if has_normal_self:
+			app._on_hex_clicked(str(full["b"]))
+			var normal_last: Dictionary = st.engineer_works[-1] if not st.engineer_works.is_empty() else {}
+			check("normal self ferry keeps two spans", (normal_last.get("spans", []) as Array).size(), 2)
+			check("normal self ferry stays in the anchor hex",
+				str(st.unit_state["T-ENG"]["hex"]), str(full["hex"]))
+		st.engineer_works.clear()
+		st.unit_state["T-ENG"]["hex"] = sea_a
+		st.unit_state["T-ENG"]["mp_spent"] = 0.0
+		st.unit_state["T-ENG"]["moved"] = false
+
 	# ---- 工兵在封锁格旁：跨整格造渡口，工兵进格；撤渡口选一侧岸 ----------
 	var adj := _find_adjacent_enclosed_pair(st)
 	check("map has an enclosed hex with two land banks", not adj.is_empty(), true)

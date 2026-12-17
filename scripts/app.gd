@@ -8470,11 +8470,25 @@ func _engineer_candidates(uid: String, kind: String) -> Array:
 				out.append({"hex": str(bank), "spans": [[hx, a], [hx, b]],
 					"full_hex": true, "banks": [a, b], "middle": hx})
 		return out
-	# 工兵在封锁格内时，普通「造渡口」仍只给相邻单边（第一/二种情形）；
-	# 5.4/5.7 那种「格内初设」的跨整格指定走 setup_ferry 专用入口。
+	# 工兵自己站在「有两组相对海线」的格内时，普通移动阶段也要能跨整格摆渡。
+	# 5.4 的 A22.01 就是这种格：五条海线、北边是岸；同一对岸只能作为
+	# 跨整格渡口的目标，不能再退化成单边渡口。初设的 5.4/5.7 特例仍走
+	# 上面的 setup_ferry。
+	var self_banks := {}
+	if kind == "ferry":
+		for pair in _engineer_self_full_pairs(hx):
+			var a := str(pair[0])
+			var b := str(pair[1])
+			for bank in [a, b]:
+				out.append({"hex": str(bank), "spans": [[hx, a], [hx, b]],
+					"full_hex": true, "banks": [a, b], "middle": hx})
+			self_banks[a] = true
+			self_banks[b] = true
 	for nb in HexGrid.neighbors(hx):
 		var nk := str(nb)
 		if nk == "" or not state.hexes.has(nk):
+			continue
+		if kind == "ferry" and self_banks.has(nk):
 			continue
 		var ek := str(state.edge_kind(hx, nk)).to_lower()
 		if not ek.contains("sea_line"):
@@ -8495,7 +8509,8 @@ func _engineer_candidates(uid: String, kind: String) -> Array:
 						and state.engineer_ferry_links(hx).is_empty():
 					out.append({"hex": opp_f, "spans": [[nk, hx], [nk, opp_f]],
 						"full_hex": true, "banks": [hx, opp_f], "middle": nk})
-					continue
+				# 全水格本身不是可停靠的岸，不能作为单边渡口的落点。
+				continue
 			out.append({"hex": nk, "spans": [[hx, nk]]})
 			continue
 		if state.is_full_hex_water(nk):
