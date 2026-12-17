@@ -8498,19 +8498,23 @@ func _engineer_candidates(uid: String, kind: String) -> Array:
 		if kind == "ferry":
 			# 1.15b：跨整格的渡口——工兵从这岸下水，站进中间格摆渡，
 			# 两岸直连（跟印刷渡口一样，不经过中间格本身）。目标格是隔一格的对岸，
-			# 不是中间格；点对岸才下水。全水格可能有三对相对格边，
-			# 不能只沿「进来的那一对」找对岸：那一对的对岸可能还是封锁水格。
-			# 全格桥格同样有六条海线，桥的存在不禁止再架渡口（1.15b 未排除）。
+			# 不是中间格；点对岸才下水。
+			# 中间格不必是 Enclosed：只要它有一对相对海线，且两岸都能站人，
+			# 就能横跨这一格。A.22.2 这种“北岸陆地 + 南侧连水”的水格也算。
+			var full_done := false
+			for pair in _engineer_self_full_pairs(nk):
+				if not pair.has(hx):
+					continue
+				var other := str(pair[1]) if str(pair[0]) == hx else str(pair[0])
+				if other == "" or state.engineer_ferry_links(hx).size() > 0:
+					continue
+				out.append({"hex": other, "spans": [[nk, hx], [nk, other]],
+					"full_hex": true, "banks": [hx, other], "middle": nk})
+				full_done = true
+			if full_done:
+				continue
+			# 中间格本身是被水围死/全格桥，不能作为单边渡口的落点。
 			if state.is_enclosed_hex(nk) or state.is_full_hex_bridge(nk):
-				for pair in _engineer_self_full_pairs(nk):
-					if not pair.has(hx):
-						continue
-					var other := str(pair[1]) if str(pair[0]) == hx else str(pair[0])
-					if other == "" or state.engineer_ferry_links(hx).size() > 0:
-						continue
-					out.append({"hex": other, "spans": [[nk, hx], [nk, other]],
-						"full_hex": true, "banks": [hx, other], "middle": nk})
-				# 全水格本身不是可停靠的岸，不能作为单边渡口的落点。
 				continue
 			out.append({"hex": nk, "spans": [[hx, nk]]})
 			continue

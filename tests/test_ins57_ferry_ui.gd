@@ -137,5 +137,31 @@ func _run() -> void:
 		check("炸毁桥格能实际造出渡口", st.engineer_works.size(), 1)
 		check("工兵进入炸毁桥格摆渡", str(st.unit_state[uid]["hex"]), "B.22.34")
 
+	# 5.7 实战：工兵走到 A.21.2（Waal 南岸），东北侧的 A.22.2 是
+	# 「北岸土地 + 其余临水」的水格，不是六边全 Enclosed。1.15b 只要求
+	# 跨整格用一对相对海线，不能因为中间格没收死就退化成单边渡口。
+	app._exit_engineer()
+	st.engineer_works.clear()
+	st._place_unit(uid, "A.21.2", false)
+	st.unit_state[uid]["moved"] = false
+	st.unit_state[uid]["mp_spent"] = 0.0
+	app.selected_hex = "A.21.2"
+	app.selected_units = [uid]
+	app.selected_unit = uid
+	app._start_engineer("ferry")
+	var partial := {}
+	for c in app._eng_cands:
+		if str(c.get("middle", "")) == "A.22.2":
+			partial = c
+	check("非全封闭水格 A.22.2 也能跨整格摆渡", not partial.is_empty(), true)
+	if not partial.is_empty():
+		check("A.21.2 对岸是 A.23.3", str(partial.get("hex", "")), "A.23.3")
+		check("A.22.2 渡口是跨整格", bool(partial.get("full_hex", false)), true)
+		check("A.22.2 不被当成单边渡口落点", partial.get("hex", "") == "A.22.2", false)
+		app._on_hex_clicked("A.23.3")
+		check("A.21.2 能实际造出跨整格渡口", st.engineer_works.size(), 1)
+		check("工兵进入 A.22.2 摆渡", str(st.unit_state[uid]["hex"]), "A.22.2")
+		check("A.21.2 与 A.23.3 直连", st.engineer_ferry_links("A.21.2").has("A.23.3"), true)
+
 	print("FAILS=", fails)
 	quit(1 if fails > 0 else 0)
