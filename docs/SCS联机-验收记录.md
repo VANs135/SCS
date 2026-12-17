@@ -510,3 +510,14 @@ INS `it-never-snows` 12 个剧本完成三块验收：会话整局、真实大�
   - 回归：`test_net_manifest` 9/0、`test_net_accept_rostov` 56/0、`test_net_accept_fj_5_1/5_2/5_3` 31/67/109 全 0、`test_net_accept_afb` 17/0、`test_manual_victory`、`test_time_chip` 全部通过。
 - **范围说明**：AI 难度入口只在 PVE 房间与盘面出现，联机不实例化 AI，无需联机协议/镜像改动；`scripts/ui/*` 与 `data/manual/*` 不进内容摘要，但 `scripts/core/victory_details.gd`、`scripts/core/operation_manual.gd` 按现行口径属于 core 摘要，新增后所有作品旧在途局会报 `PACK_MISMATCH`，需双方同版或按旧构建恢复。
 - **SSH 部署准备**：新增 `deploy/` 自动化与模板（Linux 安装、Caddy/certbot 续期、systemd、防火墙、备份、自检、Windows 打包脚本），与 `docs/SCS联机-M4上线手册.md` 第 8 节路径/字段一致；Linux shell 脚本已通过 `bash -n` 语法校验，模板 JSON 可解析。尚未连接真实服务器执行公网部署，公网 TLS/Caddy、Linux RSS/容量需 SSH 到位后实测。
+
+## 2026-12-17 INS 1.15 工兵渡口/架桥/爆桥联机适配
+
+对用户最新提交的 INS 工兵规则修正（跨整格渡口、工兵取消/替换自己的渡口、桥接单位架桥与爆桥状态、浮筒就位与 5.4/5.7 初设指定渡口）补齐联机层，规则本身不改：
+
+- **候选生成共用核心**：`GameState` 新增 `engineer_self_full_pairs(hx)` 与 `engineer_candidates(uid, kind)`，原 `app.gd` 的单边/跨整格渡口、闭合水格/全格桥/炸毁桥格中锚、撤渡口候选完整迁入核心；`app._engineer_candidates` 先问作品层（FJ 运河桥）再回落核心，单机与裁判共用同一份判定。
+- **联机裁判**：`protocol.ENGINEER_KINDS` 增加 `ferry/setup_ferry/ferry_down/bridge`；`MatchSession._do_engineer` 按 `setup_ferry`（仅初设方/初设阶段）与其余工兵动作（当前行动方/移动阶段）分别校验，经候选校验后调用 `profile.engineer_apply` 或 `state.take_down_ferry`，全部在裁判状态上执行；`_do_setup_confirm` 补 5.4/5.7 初设渡口门槛“先指定初设渡口”，`_handle_command` 对 `engineer/setup_ferry` 放行同 `setup_place/setup_confirm` 的初设席位门禁。
+- **视图与镜像**：`view_for` 增加 `lastEngineer`（本席工兵结果，供提示/架桥掷骰卡）；INS `_view_work` 下发 `engineerWorks/bridges/pontoonReady/ferryCrossings/bridgeQueue`；`ViewMirror` 恢复 `bridges/pontoonReady/ferryCrossings/bridgeQueue` 并清 `_supply_cache`，客机移动成本、补给迹线、工兵候选与桥/渡口标记和裁判一致。
+- **界面**：联机 `_engineer_click` 所有工兵作业统一提交 `engineer` 命令，客机不本地改局面；`_net_consume_engineer` 消费裁判结果（架桥弹同单机掷骰结算卡，渡口/撤渡口/初设指定渡口弹对应 toast，仅本席显示）；`_net_after_refresh` 不再隐藏本方初设的“指定渡口”按钮，并按初设方/可见性/未指定状态启用。
+- **联机测试**：新增 `tests/test_net_ins_engineers.gd`（5.4 初设渡口门槛与拒绝越席/镜像、5.7 跨整格渡口创建/撤渡口/架桥与动态视图字段镜像，0 失败）；新增 `tests/test_net_ins_engineer_ui.gd`（真实盘面 FakeGuest 下初设指定渡口按钮、移动阶段渡口点击提交而不本地改状态，0 失败）。修正 `tests/test_net_ins_airdrop.gd` 历史 DZ 归属方断言（用户 116c9dd 已让固定历史 DZ 保留 `dz_side=allied` 以便盘面显示）。
+- **回归**：`test_ui_smoke`、`test_ins_setup`、`test_ins57_ferry_ui`、`test_ui_engineer_ammo`、`test_ins_engineers`、`test_ins_bridges`、`test_ins_ferry_follows_engineer`、`test_net_ins_engineers`、`test_net_ins_engineer_ui`、`test_net_ins_5_4_cross_process`、`test_net_accept_ins_5_4`（134/0）、`test_net_accept_ins_5_7`（25/0）、`test_net_ins_dz_ui`、`test_net_ins_dz_place`、`test_net_ins_airdrop`、`test_net_ins_airdrop_ui`、`test_net_ui_clicks`、`test_net_ui_updates`、`test_net_board_setup`、`test_net_board_move`、`test_net_move_ui`、`test_net_fj_rules`、`test_net_fj_ui_rules_cross_process` 均 0 失败；全剧本终局 UI `test_net_ins_all_terminal_ui`（12 剧四组并行）四组各 48/0，合计 **192 断言 0 失败**。

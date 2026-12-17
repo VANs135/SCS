@@ -90,6 +90,8 @@ static func apply(state, view: Dictionary) -> bool:
 		state.setup_placed_units = int(setup.get("placed", 0))
 		state.setup_side_confirmed = (setup.get("sideConfirmed", {}) as Dictionary).duplicate(true)
 	state.drop_zoc_cache()
+	if state.get("_supply_cache") is Dictionary:
+		state._supply_cache.clear()
 	# 客机镜像绕过了 _set_control/_retire_unit 等写入点，必须自己推进版本号，
 	# 否则按 state_revision 缓存的胜负（INS _vp_cache）与补给图不会失效。
 	state.state_revision = int(state.state_revision) + 1
@@ -174,6 +176,14 @@ static func _apply_work(state, work: Dictionary) -> void:
 			state.vp_ledger[str(key)] = value
 	if work.has("engineerWorks"):
 		state.engineer_works = (work.get("engineerWorks", []) as Array).duplicate(true)
+	if work.has("bridges"):
+		state.bridges = (work.get("bridges", []) as Array).duplicate(true)
+	if work.has("pontoonReady"):
+		state.pontoon_ready = bool(work.get("pontoonReady", false))
+	if work.has("ferryCrossings"):
+		state.ferry_crossings = (work.get("ferryCrossings", {}) as Dictionary).duplicate(true)
+	if work.has("bridgeQueue"):
+		state.bridge_queue = (work.get("bridgeQueue", []) as Array).duplicate(true)
 	if work.has("entered"):
 		state.entered = (work.get("entered", {}) as Dictionary).duplicate(true)
 	if work.has("eliminated"):

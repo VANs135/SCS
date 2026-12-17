@@ -54,6 +54,7 @@ var _net_last_error := ""
 var _net_last_decision_id := ""
 var _net_last_combat_sig := ""
 var _net_last_air_sig := ""
+var _net_last_engineer_sig := ""
 var _net_status_label: Label
 var _net_decision_panel: PanelContainer
 var _net_decision_title: Label
@@ -8388,39 +8389,7 @@ func _start_engineer(kind: String, uid := "") -> void:
 ## 例：5.4 的 C/307 在 A22.01（五条海线、北边是岸），实体上可以就地摆渡，
 ## 旧逻辑只在「相邻格是全水格」时给跨整格候选，所以这里补上自身作锚的一支。
 func _engineer_self_full_pairs(hx: String) -> Array:
-	var out: Array = []
-	var dirs: Dictionary = state._dir_of.get(hx, {})
-	if dirs.is_empty():
-		return out
-	for d in ["N", "NE", "SE"]:
-		var opp := str(HexGrid.OPPOSITE.get(str(d), ""))
-		if opp == "":
-			continue
-		var a := ""
-		var b := ""
-		for nb in dirs.keys():
-			var nd := str(dirs[nb])
-			if nd == str(d):
-				a = str(nb)
-			elif nd == opp:
-				b = str(nb)
-		if a == "" or b == "":
-			continue
-		if not state.hexes.has(a) or not state.hexes.has(b):
-			continue
-		if not str(state.edge_kind(hx, a)).to_lower().contains("sea_line") \
-				or not str(state.edge_kind(hx, b)).to_lower().contains("sea_line"):
-			continue
-		# 两岸必须是能站的岸，不能把对岸选到另一块全水格。
-		if state.is_enclosed_hex(a) or state.is_enclosed_hex(b):
-			continue
-		if not state.engineer_work_for(hx, a).is_empty() \
-				or not state.engineer_work_for(hx, b).is_empty():
-			continue
-		if not state.engineer_ferry_links(hx).is_empty():
-			continue
-		out.append([a, b])
-	return out
+	return state.engineer_self_full_pairs(hx)
 
 
 ## 可选作业边：渡口/桥都要求贴着的这条边是海线且还没有作业。被海线整格围住的
@@ -8431,103 +8400,7 @@ func _engineer_candidates(uid: String, kind: String) -> Array:
 		var work_cands: Array = state.profile.engineer_candidates(state, uid, kind)
 		if not work_cands.is_empty():
 			return work_cands
-	var out: Array = []
-	var hx := str(state.unit_state.get(uid, {}).get("hex", ""))
-	if hx == "":
-		return out
-	if kind == "ferry_down":
-		for i in state.engineer_works.size():
-			var w: Dictionary = state.engineer_works[i]
-			# 渡口是这名工兵的作业，别人的渡口不能替他撤。
-			if str(w.get("kind", "")) != "ferry" or str(w.get("side", "")) != state.active_side \
-					or str(w.get("uid", "")) != uid:
-				continue
-			var spans: Array = w.get("spans", [])
-			var ends: Array = []
-			for sp in spans:
-				for x in sp:
-					if not ends.has(str(x)):
-						ends.append(str(x))
-			if ends.size() < 2:
-				continue
-			# 跨整格渡口的锚格是水面/封锁格，不能作为落岸；两岸都要给候选。
-			# 单边渡口两岸都给候选，玩家可以留在本岸，也可以落到对岸。
-			var anchor := str(w.get("hex", ""))
-			var full := spans.size() == 2
-			for bank in ends:
-				if full and str(bank) == anchor:
-					continue
-				out.append({"hex": str(bank), "spans": spans.duplicate(true), "index": i})
-		return out
-	# 初设特例：工兵已经站在被海线围住的格内（5.4/5.7 的 C/307）。这时只能
-	# 由玩家指定一对相对岸；点任一岸都按这一对相对海线摆渡，工兵留在锚格。
-	if kind == "setup_ferry":
-		for pair in _engineer_self_full_pairs(hx):
-			var a := str(pair[0])
-			var b := str(pair[1])
-			# 目标格必须是岸，不能点锚格本身；两岸分别作为一次目标候选。
-			for bank in [a, b]:
-				out.append({"hex": str(bank), "spans": [[hx, a], [hx, b]],
-					"full_hex": true, "banks": [a, b], "middle": hx})
-		return out
-	# 工兵自己站在「有两组相对海线」的格内时，普通移动阶段也要能跨整格摆渡。
-	# 5.4 的 A22.01 就是这种格：五条海线、北边是岸；同一对岸只能作为
-	# 跨整格渡口的目标，不能再退化成单边渡口。初设的 5.4/5.7 特例仍走
-	# 上面的 setup_ferry。
-	var self_banks := {}
-	if kind == "ferry":
-		for pair in _engineer_self_full_pairs(hx):
-			var a := str(pair[0])
-			var b := str(pair[1])
-			for bank in [a, b]:
-				out.append({"hex": str(bank), "spans": [[hx, a], [hx, b]],
-					"full_hex": true, "banks": [a, b], "middle": hx})
-			self_banks[a] = true
-			self_banks[b] = true
-	for nb in HexGrid.neighbors(hx):
-		var nk := str(nb)
-		if nk == "" or not state.hexes.has(nk):
-			continue
-		if kind == "ferry" and self_banks.has(nk):
-			continue
-		var ek := str(state.edge_kind(hx, nk)).to_lower()
-		if not ek.contains("sea_line"):
-			continue
-		if not state.engineer_work_for(hx, nk).is_empty():
-			continue
-		if kind == "ferry":
-			# 1.15b：跨整格的渡口——工兵从这岸下水，站进中间格摆渡，
-			# 两岸直连（跟印刷渡口一样，不经过中间格本身）。目标格是隔一格的对岸，
-			# 不是中间格；点对岸才下水。
-			# 中间格不必是 Enclosed：只要它有一对相对海线，且两岸都能站人，
-			# 就能横跨这一格。A.22.2 这种“北岸陆地 + 南侧连水”的水格也算。
-			var full_done := false
-			for pair in _engineer_self_full_pairs(nk):
-				if not pair.has(hx):
-					continue
-				var other := str(pair[1]) if str(pair[0]) == hx else str(pair[0])
-				if other == "" or state.engineer_ferry_links(hx).size() > 0:
-					continue
-				out.append({"hex": other, "spans": [[nk, hx], [nk, other]],
-					"full_hex": true, "banks": [hx, other], "middle": nk})
-				full_done = true
-			if full_done:
-				continue
-			# 中间格本身是被水围死/全格桥，不能作为单边渡口的落点。
-			if state.is_enclosed_hex(nk) or state.is_full_hex_bridge(nk):
-				continue
-			out.append({"hex": nk, "spans": [[hx, nk]]})
-			continue
-		if state.is_enclosed_hex(nk):
-			for pair in _engineer_self_full_pairs(nk):
-				if not pair.has(hx):
-					continue
-				out.append({"hex": nk, "spans": [[nk, str(pair[0])], [nk, str(pair[1])]]})
-				break
-			continue
-		out.append({"hex": nk, "spans": [[hx, nk]]})
-	return out
-
+	return state.engineer_candidates(uid, kind)
 
 func _paint_engineer() -> void:
 	var kind := _eng_kind
@@ -8604,10 +8477,9 @@ func _engineer_click(hx: String) -> void:
 		return
 	var uid := _eng_uid
 	var kind := _eng_kind
-	if _is_net() and _net_fj() and kind == "canal_bridge":
+	if _is_net():
 		if not _net_submit("engineer", {"uid": uid, "kind": kind, "hex": hx}):
 			return
-		_toast("已开始架桥 → %s" % hx)
 		_exit_engineer()
 		_refresh()
 		return
@@ -8620,8 +8492,10 @@ func _engineer_click(hx: String) -> void:
 		_refresh()
 		return
 	var spans: Array = cand.get("spans", [])
-	# 作品层自己的工兵作业（FJ 2.9 运河桥）先执行；没接管才走通规 1.15。
-	if state.profile != null and state.profile.has_method("engineer_apply"):
+	# 作品层自己的工兵作业（FJ 2.9 运河桥）先执行；通规 1.15 的渡口/架桥
+	# 仍走下面的核心分支，保留单机的掷骰结算卡和提示。
+	if state.profile != null and state.profile.has_method("engineer_apply") \
+			and kind not in ["ferry", "setup_ferry", "ferry_down", "bridge"]:
 		var work_result: Dictionary = state.profile.engineer_apply(state, uid, spans, kind)
 		if bool(work_result.get("handled", false)):
 			if bool(work_result.get("ok", false)):
@@ -11511,6 +11385,7 @@ func _net_reset_view_cache() -> void:
 	_net_last_decision_id = ""
 	_net_last_combat_sig = ""
 	_net_last_air_sig = ""
+	_net_last_engineer_sig = ""
 	_net_move_pending = {}
 	_net_pending_finish_ids = []
 	_net_interrupt = {}
@@ -11571,6 +11446,7 @@ func _net_poll() -> void:
 		if not old_pending.is_empty() and _net_pending_barrage.is_empty():
 			_clear_barrage_panel_state()
 		_net_consume_air(c.view)
+		_net_consume_engineer(c.view)
 		_refresh()
 		_net_refresh_status()
 		_net_show_combat(c.view)
@@ -11594,6 +11470,7 @@ func _net_apply_view(view: Dictionary) -> void:
 	if view.is_empty():
 		return
 	ViewMirror.apply(state, view)
+	_net_consume_engineer(view)
 	_net_interrupt = (view.get("interrupt", {}) as Dictionary).duplicate(true)
 	if _net_interrupt_requested != "" and not _net_interrupt.is_empty() \
 			and str(_net_interrupt.get("side", "")) == _net_interrupt_requested:
@@ -11640,6 +11517,55 @@ func _net_consume_air(view: Dictionary) -> void:
 		var nxt := _advance_airdrop_selection(uid, row_units)
 		if nxt != "":
 			_toast("已选下一枚 %s，继续点落点" % state.unit_name(nxt))
+
+
+## 裁判返回的工兵作业结果只提示一次；架桥仍和单机一样弹掷骰结算卡。
+func _net_consume_engineer(view: Dictionary) -> void:
+	var last: Dictionary = view.get("lastEngineer", {})
+	if last.is_empty():
+		return
+	var sig := "%d|%s|%s|%s|%s" % [int(last.get("seq", -1)),
+		str(last.get("side", "")), str(last.get("kind", "")),
+		str(last.get("uid", "")), str(last.get("hex", ""))]
+	if sig == _net_last_engineer_sig:
+		return
+	_net_last_engineer_sig = sig
+	if str(last.get("side", "")) != local_side:
+		return
+	var kind := str(last.get("kind", ""))
+	var uid := str(last.get("uid", ""))
+	var hx := str(last.get("hex", ""))
+	var uname := str(last.get("unitName", uid))
+	if kind == "bridge":
+		var built := bool(last.get("built", false))
+		var roll := int(last.get("roll", 0))
+		var lines: Array[String] = []
+		lines.append(uname)
+		lines.append("架桥掷骰 %d → %s" % [roll, "成功" if built else "失败"])
+		if built:
+			lines.append("桥已建成 → %s" % hx)
+		else:
+			lines.append("下个移动阶段可再试一次")
+		_show_result_card("架桥", lines, [roll])
+	elif kind == "ferry_down":
+		_toast("渡口已撤，%s 落岸" % hx)
+	elif kind == "setup_ferry":
+		var banks: Array = last.get("banks", [])
+		if banks.size() >= 2:
+			_toast("初设指定渡口 → %s ↔ %s（%s）" % [
+				str(banks[0]), str(banks[1]), uname])
+		else:
+			_toast("初设指定渡口 → %s（%s）" % [hx, uname])
+	elif kind == "ferry":
+		if bool(last.get("fullHex", false)):
+			var banks: Array = last.get("banks", [])
+			var ba := str(banks[0]) if banks.size() > 0 else hx
+			var bb := str(banks[1]) if banks.size() > 1 else hx
+			_toast("跨整格渡口已建 → %s ↔ %s（%s 下水摆渡）" % [ba, bb, uname])
+		else:
+			_toast("渡口已建 → %s" % hx)
+	elif kind == "canal_bridge":
+		_toast("已开始架桥 → %s" % hx)
 
 
 func _net_submit(kind: String, payload: Dictionary) -> bool:
@@ -11761,7 +11687,15 @@ func _net_after_refresh() -> void:
 	if setup_auto_button != null:
 		setup_auto_button.visible = false
 	if setup_ferry_button != null:
-		setup_ferry_button.visible = false
+		# 联机初设也要让本方点「指定渡口」，否则 5.4/5.7 的盟军无法确认初设。
+		var fs: Dictionary = state.setup_engineer_ferry() \
+			if state != null and state.setup_active else {}
+		var keep_setup_ferry := state != null and state.setup_active \
+			and str(state.setup_side) == local_side and not fs.is_empty() \
+			and str(fs.get("side", "")) == str(state.setup_side) \
+			and not state.setup_engineer_ferry_placed()
+		setup_ferry_button.visible = keep_setup_ferry
+		setup_ferry_button.disabled = not keep_setup_ferry
 	if undo_button != null:
 		undo_button.disabled = true
 	if end_button != null:

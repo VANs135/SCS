@@ -41,7 +41,7 @@ const COMMAND_KINDS := ["setup_place", "setup_confirm", "move", "finish_move",
 	"rule_action", "engineer"]
 const RULE_ACTION_OPS := ["guard", "gold", "evacuate", "removeStanding", "reorganize",
 	"adHoc", "adHocSplit", "truckIn", "truckOut", "placeStanding", "buildGarrison"]
-const ENGINEER_KINDS := ["canal_bridge"]
+const ENGINEER_KINDS := ["canal_bridge", "ferry", "setup_ferry", "ferry_down", "bridge"]
 const ANSWER_KINDS := ["combat_loss", "retreat_hop", "retreat_loss", "advance",
 	"overstack", "bridge", "reinforcement", "step_loss", "setup"]
 

@@ -39,6 +39,7 @@ var interrupt := {}             # 1.6b 插入态：{side, kind, turn, phase}
 var pending_barrage := {}       # 1.6b/1.6e 已宣布未结算的炮击：{side, target, picks, units, air, airBreakdown}
 var receipts := {}              # commandId -> {seq, digest, kind}
 var last_air := {}              # 最近一次空降命令的公开结果，供双方盘面提示
+var last_engineer := {}         # 最近一次工兵作业结果，供本席弹提示/掷骰卡
 var store = null                # NetMatchStore 或 null（纯内存测试）
 var last_error := ""
 
@@ -70,6 +71,7 @@ func setup_new(game_state, seat_map: Dictionary, store_ref = null,
 	pending_barrage = {}
 	receipts = {}
 	last_air = {}
+	last_engineer = {}
 	store = store_ref
 	_refresh_decision()
 	if store != null:
@@ -221,6 +223,7 @@ func _handle_command(msg: Dictionary, seat: String) -> Dictionary:
 		else:
 			return _fail(Proto.ERR_ILLEGAL, "先结算已宣布的炮击")
 	if not interrupt_cmd and kind not in ["setup_place", "setup_confirm"] \
+			and not (kind == "engineer" and str((payload as Dictionary).get("kind", "")) == "setup_ferry") \
 			and side != str(state.active_side):
 		# 1.6b：作品允许的打断方在自己的空袭阶段也能出手，不能只看 active_side。
 		# FJ 的防空待选由盟军作答，同样不能按 active_side=axis 挡回去。
@@ -251,6 +254,11 @@ func _handle_command(msg: Dictionary, seat: String) -> Dictionary:
 	if air_last is Dictionary and not (air_last as Dictionary).is_empty():
 		last_air = (air_last as Dictionary).duplicate(true)
 		last_air["seq"] = seq
+	var eng_last = apply.get("engineer", {})
+	last_engineer = {}
+	if eng_last is Dictionary and not (eng_last as Dictionary).is_empty():
+		last_engineer = (eng_last as Dictionary).duplicate(true)
+		last_engineer["seq"] = seq
 	var events: Array = apply.get("events", state.log_lines.slice(
 		maxi(0, state.log_lines.size() - 3)))
 	var messages := _broadcast(Proto.make_committed(match_id, seq, {},
@@ -295,6 +303,7 @@ func _handle_answer(msg: Dictionary, seat: String) -> Dictionary:
 	if not bool(persisted.get("ok", false)):
 		_restore(before)
 		return _fail(Proto.ERR_STORE_FAILED, str(persisted.get("error", "")))
+	last_engineer = {}
 	var events: Array = state.log_lines.slice(maxi(0, state.log_lines.size() - 3))
 	var messages := {}
 	for s in seats:
@@ -361,6 +370,10 @@ func _do_setup_place(side: String, payload: Dictionary) -> Dictionary:
 func _do_setup_confirm(side: String) -> Dictionary:
 	if not state.setup_active or side != str(state.setup_side):
 		return {"ok": false, "error": Proto.ERR_WRONG_SEAT}
+	var fs: Dictionary = state.setup_engineer_ferry()
+	if not fs.is_empty() and str(fs.get("side", "")) == str(state.setup_side) \
+			and not state.setup_engineer_ferry_placed():
+		return {"ok": false, "error": Proto.ERR_ILLEGAL, "detail": "先指定初设渡口"}
 	if not state.setup_confirm_side():
 		return {"ok": false, "error": Proto.ERR_ILLEGAL}
 	return {"ok": true}
@@ -693,14 +706,19 @@ func _do_engineer(side: String, payload: Dictionary) -> Dictionary:
 			or not state.profile.has_method("engineer_apply"):
 		return {"ok": false, "error": Proto.ERR_UNSUPPORTED,
 			"detail": "本作品没有联机工兵作业"}
-	if side != str(state.active_side):
-		return {"ok": false, "error": Proto.ERR_WRONG_SEAT,
-			"detail": "现在不是你的行动阶段"}
-	if int(state.phase) != GameState.Phase.MOVEMENT:
-		return {"ok": false, "error": Proto.ERR_ILLEGAL, "detail": "工兵作业只在移动阶段"}
 	var uid := str(payload.get("uid", ""))
 	var kind := str(payload.get("kind", ""))
 	var hx := str(payload.get("hex", ""))
+	if kind == "setup_ferry":
+		if not state.setup_active or side != str(state.setup_side):
+			return {"ok": false, "error": Proto.ERR_WRONG_SEAT,
+				"detail": "现在不是你的初设阶段"}
+	else:
+		if side != str(state.active_side):
+			return {"ok": false, "error": Proto.ERR_WRONG_SEAT,
+				"detail": "现在不是你的行动阶段"}
+		if int(state.phase) != GameState.Phase.MOVEMENT:
+			return {"ok": false, "error": Proto.ERR_ILLEGAL, "detail": "工兵作业只在移动阶段"}
 	var cands: Array = state.profile.engineer_candidates(state, uid, kind)
 	var chosen: Dictionary = {}
 	for raw in cands:
@@ -709,15 +727,34 @@ func _do_engineer(side: String, payload: Dictionary) -> Dictionary:
 			break
 	if chosen.is_empty():
 		return {"ok": false, "error": Proto.ERR_ILLEGAL, "detail": "这里没有可以作业的格边"}
-	var applied: Dictionary = state.profile.engineer_apply(state, uid,
-		chosen.get("spans", []), kind)
+	var uname := str(state.unit_name(uid))
+	var eng := {"side": side, "kind": kind, "uid": uid, "hex": hx, "unitName": uname}
+	if kind == "ferry_down":
+		if not state.take_down_ferry(int(chosen.get("index", -1)), hx, uid):
+			return {"ok": false, "error": Proto.ERR_ILLEGAL, "detail": "撤不了这处渡口"}
+		return {"ok": true, "engineer": eng}
+	var spans: Array = chosen.get("spans", [])
+	var applied: Dictionary = state.profile.engineer_apply(state, uid, spans, kind)
 	if not bool(applied.get("handled", false)):
 		return {"ok": false, "error": Proto.ERR_ILLEGAL,
 			"detail": str(applied.get("reason", "这里不能作业"))}
 	if not bool(applied.get("ok", false)):
 		return {"ok": false, "error": Proto.ERR_ILLEGAL,
 			"detail": str(applied.get("reason", "这里不能作业"))}
-	return {"ok": true}
+	if kind == "bridge":
+		eng["built"] = bool(applied.get("built", false))
+		eng["roll"] = int(applied.get("roll", 0))
+	elif kind == "ferry" or kind == "setup_ferry":
+		var banks: Array = chosen.get("banks", [])
+		if banks.is_empty():
+			for sp in spans:
+				for x in sp:
+					var sx := str(x)
+					if not banks.has(sx):
+						banks.append(sx)
+		eng["fullHex"] = bool(chosen.get("full_hex", false)) or spans.size() >= 2
+		eng["banks"] = banks
+	return {"ok": true, "engineer": eng}
 
 
 ## AFB 1.11 补充兵：抽死杯、放待放栏、回栏重放、补满/撤销全部由裁判改状态，
@@ -956,6 +993,7 @@ func view_for(seat: String) -> Dictionary:
 		"barrage": state.barrage.snapshot() if state.barrage != null else {},
 		"reinfDue": state.due_reinforcements.duplicate(true),
 		"air": NetAirdrop.view_for(state, side, last_air),
+		"lastEngineer": last_engineer.duplicate(true),
 		"work": _view_work(seat),
 		"vp": vp,
 	}
@@ -978,6 +1016,13 @@ func _view_work(seat: String = "") -> Dictionary:
 			"eliminated": state.eliminated.duplicate(true),
 			"exitLog": state.exit_log.duplicate(true),
 			"reinforcementLog": state.reinforcement_log.duplicate(true),
+			# INS 1.15：渡口、桥接单位的桥、浮桥就位与爆桥状态都改格边通行；
+			# 客机做移动预判、补给迹线、工兵候选和盘面标记都依赖这些公开动态。
+			"engineerWorks": state.engineer_works.duplicate(true),
+			"bridges": state.bridges.duplicate(true),
+			"pontoonReady": bool(state.pontoon_ready),
+			"ferryCrossings": state.ferry_crossings.duplicate(true),
+			"bridgeQueue": state.bridge_queue.duplicate(true),
 		}
 	if str(work_id) == "rostov-41":
 		# 罗斯托夫胜负读进入分（entered）、德军损失（eliminated）和

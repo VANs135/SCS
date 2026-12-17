@@ -2666,6 +2666,58 @@ func bridge_build_rolls() -> Array:
 	return rules.bridge_build_rolls() if rules != null else []
 
 
+## INS 1.15a/b/c：工兵作业的联机候选与执行统一走核心 GameState，
+## 单机界面与裁判校验共用同一份判定。
+func engineer_candidates(state, uid: String, kind: String) -> Array:
+	if kind not in ["ferry", "setup_ferry", "ferry_down", "bridge"]:
+		return []
+	return state.engineer_candidates(uid, kind)
+
+
+func engineer_apply(state, uid: String, spans: Array, kind: String) -> Dictionary:
+	if kind == "ferry" or kind == "setup_ferry":
+		var rf: Dictionary = state.create_ferry(uid, spans, kind == "setup_ferry")
+		if bool(rf.get("ok", false)):
+			return {"handled": true, "ok": true, "work": rf.get("work", {})}
+		return {"handled": true, "ok": false,
+			"reason": _engineer_reason_text(str(rf.get("reason", "")))}
+	if kind == "bridge":
+		var rb: Dictionary = state.build_bridge(uid, spans)
+		if rb.is_empty():
+			return {"handled": true, "ok": false, "reason": "本作没有架桥规则"}
+		if not bool(rb.get("ok", false)):
+			return {"handled": true, "ok": false,
+				"reason": _engineer_reason_text(str(rb.get("reason", "")))}
+		return {"handled": true, "ok": true,
+			"built": bool(rb.get("built", false)), "roll": int(rb.get("roll", 0))}
+	return {"handled": false}
+
+
+func _engineer_reason_text(code: String) -> String:
+	match code:
+		"not_emplaced":
+			return "工兵要贴在这条边上，且本阶段还没动"
+		"not_sea_line":
+			return "这条边不是海线"
+		"work_exists":
+			return "这条边上已经有渡口或桥"
+		"bridge_hex":
+			return "桥格已经是跨水通道，不能再架渡口"
+		"not_full_hex":
+			return "跨整格渡口要选一对正对的格边"
+		"not_engineer":
+			return "这枚算子不是造渡口的工兵"
+		"not_bridging_unit":
+			return "这枚算子不是桥接单位"
+		"no_ferry_rule", "no_bridge_rule":
+			return "本作没有这项工兵规则"
+		"already_tried":
+			return "这个移动阶段已经试过架桥"
+		"not_setup":
+			return "现在不是本方初设阶段"
+	return "不能在这里作业"
+
+
 ## INS-1.5: overstack at end of movement is destroyed; after a retreat it is DG.
 ## These are work special rules, not SCS 1.8 defaults.
 func overstack_effect(context: String) -> String:

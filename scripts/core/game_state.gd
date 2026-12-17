@@ -6435,6 +6435,138 @@ func engineer_crossing_work(a: String, b: String) -> Dictionary:
 	return {}
 
 
+## 该格自身两侧相对海线的岸对；跨整格渡口/架桥候选都用它。
+func engineer_self_full_pairs(hx: String) -> Array:
+	var out: Array = []
+	var dirs: Dictionary = _dir_of.get(hx, {})
+	if dirs.is_empty():
+		return out
+	for d in ["N", "NE", "SE"]:
+		var opp := str(HexGridScript.OPPOSITE.get(str(d), ""))
+		if opp == "":
+			continue
+		var a := ""
+		var b := ""
+		for nb in dirs.keys():
+			var nd := str(dirs[nb])
+			if nd == str(d):
+				a = str(nb)
+			elif nd == opp:
+				b = str(nb)
+		if a == "" or b == "":
+			continue
+		if not hexes.has(a) or not hexes.has(b):
+			continue
+		if not str(edge_kind(hx, a)).to_lower().contains("sea_line") \
+				or not str(edge_kind(hx, b)).to_lower().contains("sea_line"):
+			continue
+		# 两岸必须是能站的岸，不能把对岸选到另一块全水格。
+		if is_enclosed_hex(a) or is_enclosed_hex(b):
+			continue
+		if not engineer_work_for(hx, a).is_empty() \
+				or not engineer_work_for(hx, b).is_empty():
+			continue
+		if not engineer_ferry_links(hx).is_empty():
+			continue
+		out.append([a, b])
+	return out
+
+
+## SCS 1.15 工兵作业候选：单边渡口/桥，或跨整格的一对相对海线。
+## 单机 UI 与联机裁判共用同一份规则判定，避免两端口径漂移。
+func engineer_candidates(uid: String, kind: String) -> Array:
+	var out: Array = []
+	var hx := str(unit_state.get(uid, {}).get("hex", ""))
+	if hx == "":
+		return out
+	if kind == "ferry_down":
+		for i in engineer_works.size():
+			var w: Dictionary = engineer_works[i]
+			# 渡口是这名工兵的作业，别人的渡口不能替他撤。
+			if str(w.get("kind", "")) != "ferry" or str(w.get("side", "")) != active_side \
+					or str(w.get("uid", "")) != uid:
+				continue
+			var spans: Array = w.get("spans", [])
+			var ends: Array = []
+			for sp in spans:
+				for x in sp:
+					if not ends.has(str(x)):
+						ends.append(str(x))
+			if ends.size() < 2:
+				continue
+			# 跨整格渡口的锚格是水面/封锁格，不能作为落岸；两岸都要给候选。
+			# 单边渡口两岸都给候选，玩家可以留在本岸，也可以落到对岸。
+			var anchor := str(w.get("hex", ""))
+			var full := spans.size() == 2
+			for bank in ends:
+				if full and str(bank) == anchor:
+					continue
+				out.append({"hex": str(bank), "spans": spans.duplicate(true), "index": i})
+		return out
+	# 初设特例：工兵已经站在被海线围住的格内（5.4/5.7 的 C/307）。这时只能
+	# 由玩家指定一对相对岸；点任一岸都按这一对相对海线摆渡，工兵留在锚格。
+	if kind == "setup_ferry":
+		for pair in engineer_self_full_pairs(hx):
+			var a := str(pair[0])
+			var b := str(pair[1])
+			# 目标格必须是岸，不能点锚格本身；两岸分别作为一次目标候选。
+			for bank in [a, b]:
+				out.append({"hex": str(bank), "spans": [[hx, a], [hx, b]],
+					"full_hex": true, "banks": [a, b], "middle": hx})
+		return out
+	# 工兵自己站在「有两组相对海线」的格内时，普通移动阶段也要能跨整格摆渡。
+	var self_banks := {}
+	if kind == "ferry":
+		for pair in engineer_self_full_pairs(hx):
+			var a := str(pair[0])
+			var b := str(pair[1])
+			for bank in [a, b]:
+				out.append({"hex": str(bank), "spans": [[hx, a], [hx, b]],
+					"full_hex": true, "banks": [a, b], "middle": hx})
+			self_banks[a] = true
+			self_banks[b] = true
+	for nb in HexGridScript.neighbors(hx):
+		var nk := str(nb)
+		if nk == "" or not hexes.has(nk):
+			continue
+		if kind == "ferry" and self_banks.has(nk):
+			continue
+		var ek := str(edge_kind(hx, nk)).to_lower()
+		if not ek.contains("sea_line"):
+			continue
+		if not engineer_work_for(hx, nk).is_empty():
+			continue
+		if kind == "ferry":
+			# 1.15b：跨整格的渡口——工兵从这岸下水，站进中间格摆渡，
+			# 两岸直连（跟印刷渡口一样，不经过中间格本身）。
+			var full_done := false
+			for pair in engineer_self_full_pairs(nk):
+				if not pair.has(hx):
+					continue
+				var other := str(pair[1]) if str(pair[0]) == hx else str(pair[0])
+				if other == "" or engineer_ferry_links(hx).size() > 0:
+					continue
+				out.append({"hex": other, "spans": [[nk, hx], [nk, other]],
+					"full_hex": true, "banks": [hx, other], "middle": nk})
+				full_done = true
+			if full_done:
+				continue
+			# 中间格本身是被水围死/全格桥，不能作为单边渡口的落点。
+			if is_enclosed_hex(nk) or is_full_hex_bridge(nk):
+				continue
+			out.append({"hex": nk, "spans": [[hx, nk]]})
+			continue
+		if is_enclosed_hex(nk):
+			for pair in engineer_self_full_pairs(nk):
+				if not pair.has(hx):
+					continue
+				out.append({"hex": nk, "spans": [[nk, str(pair[0])], [nk, str(pair[1])]]})
+				break
+			continue
+		out.append({"hex": nk, "spans": [[hx, nk]]})
+	return out
+
+
 ## 1.15b：工兵造临时渡口；只有本方单位能用。
 func create_ferry(uid: String, spans: Array, setup_mode := false) -> Dictionary:
 	if not is_bridge_engineer(uid) or is_bridging_unit(uid):

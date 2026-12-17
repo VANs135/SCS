@@ -116,7 +116,7 @@ func _run() -> void:
 	resumed._restore(snap)
 	check("恢复已投送名册", bool(resumed.state.air_done.get(UID, false)), true)
 	check("恢复历史 DZ", resumed.state.dz_markers.size(), 3)
-	check("恢复空投方", str(resumed.state.dz_side), "")
+	check("恢复空投方", str(resumed.state.dz_side), "allied")
 
 	# 6) 客机本地局面镜像：只同步盟军可见的 DZ 和已投送记录。
 	var guest := GameState.new()
