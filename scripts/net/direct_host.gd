@@ -481,8 +481,8 @@ func _load_or_make_cert() -> bool:
 	key = CryptoKey.new()
 	if FileAccess.file_exists(KEY_PATH) and FileAccess.file_exists(CERT_PATH):
 		if key.load(KEY_PATH) == OK and cert.load(CERT_PATH) == OK:
-			cert_pem = cert.save_to_string()
-			return true
+			cert_pem = _clean_pem(cert.save_to_string())
+			return cert_pem != ""
 	var crypto := Crypto.new()
 	key = crypto.generate_rsa(2048)
 	if key == null:
@@ -496,8 +496,19 @@ func _load_or_make_cert() -> bool:
 	if key.save(KEY_PATH) != OK or cert.save(CERT_PATH) != OK:
 		last_error = "证书无法写入 %s" % CERT_DIR
 		return false
-	cert_pem = cert.save_to_string()
+	cert_pem = _clean_pem(cert.save_to_string())
 	return cert_pem != ""
+
+
+## save_to_string() 返回的 PEM 末尾会多带一个非 UTF-8 字节，序列化进 JSON 后
+## 变成 U+FFFD（邀请里能看到“77+9”）。邀请要走 base64 + 剪贴板，安卓端
+## x509_cert_from_pem 对这种尾巴比桌面更敏感，所以只保留到 END 行。
+func _clean_pem(raw: String) -> String:
+	var marker := "-----END CERTIFICATE-----"
+	var at := raw.find(marker)
+	if at < 0:
+		return raw.strip_edges()
+	return raw.substr(0, at + marker.length()) + "\n"
 
 
 func _random_token() -> String:

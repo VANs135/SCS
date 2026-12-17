@@ -76,6 +76,8 @@ var net_address := ""
 var net_guest_input := ""
 var net_status_label: Label
 var net_invite_edit: TextEdit
+## 直连页上一次渲染时的"能否进盘面"状态；变了才重建页面。
+var _direct_gate_shown := ""
 
 ## M3 服务器大厅：客户端只连一个大厅，房间与对局凭证由服务端分号。
 ## 连接成功后，房间列表、等待室和“我的对局”都从同一个 LobbyClient 取回。
@@ -282,6 +284,21 @@ func _process(_delta: float) -> void:
 			and get_node_or_null("Main") == null:
 		_start_net_game()
 		return
+	if page == "net_direct":
+		# 直连页的"进入联机盘面"按钮是按 render 时的席位状态画的：房主先建房时对手
+		# 还没来，按钮就是灰的"等待对手连接"，对手连上后如果只改状态文字、不重建，
+		# 房主会一直以为不能点（客机那边有自动进入，房主没有，于是"房主进不去"）。
+		# 这里只在状态真的变了时重建一次，避免每帧重建整页。
+		if _direct_gate_state() != _direct_gate_shown:
+			_direct_gate_shown = _direct_gate_state()
+			call_deferred("_render")
+			return
+		# 纯客机进程入席完成后直接进盘面，跟大厅等待室的行为一致：
+		# 房主那边一定是先点进去（他是裁判），客机不用再点一次。
+		if net_host == null and net_guest != null and net_guest.status == "ready" \
+				and get_node_or_null("Main") == null:
+			_start_net_game()
+			return
 	if page == "net_direct" and is_instance_valid(net_status_label):
 		net_status_label.text = _net_status_text()
 	if (page == "lobby" or page == "net_server") and is_instance_valid(net_status_label):
@@ -372,8 +389,7 @@ func _default_lan_host() -> String:
 	return "127.0.0.1"
 
 
-## 多网卡机器（有线+无线+虚拟网卡）从 IP 列表猜不准哪张卡在通，就直接让房主
-## 挨个切：换地址时若已建房，顺手按新地址重发邀请，不用再点一次"换发"。
+## 多网卡机器（有线+无线+虚拟网卡）从 IP 列表猜不准哪张卡在通，就直接让房主## 挨个切：换地址时若已建房，顺手按新地址重发邀请，不用再点一次"换发"。
 func _cycle_lan_host() -> void:
 	var list := _lan_candidates()
 	if list.is_empty():
@@ -386,6 +402,17 @@ func _cycle_lan_host() -> void:
 		net_invite = net_host.invite_text("b", nxt)
 		net_status = "已切换到 %s，邀请按新地址重发" % nxt
 	_render()
+
+
+## 直连页"能不能进盘面"的当前判定，只用来判断是否需要重建页面。
+## 房主看对手席位是否在线；客机看自己是否入席完成。
+func _direct_gate_state() -> String:
+	if net_host != null:
+		var online: bool = net_host.host != null and net_host.host.is_seat_online("b")
+		return "host:1" if online else "host:0"
+	if net_guest != null:
+		return "guest:" + str(net_guest.status)
+	return "idle"
 
 
 func _has_work() -> bool:
@@ -1440,6 +1467,8 @@ func _render_net_direct() -> void:
 		_close_direct()
 		_close_guest()
 		_goto("lobby"))
+	# 记下这一帧画出来的门槛状态，_process 里只在它变化时才重建。
+	_direct_gate_shown = _direct_gate_state()
 
 
 func _init_direct_pick() -> void:
@@ -1549,6 +1578,15 @@ func _create_direct_host() -> void:
 		return
 	var res: Dictionary = DirectMatchScript.create_host(work_id, selected_scenario, 0,
 		{"a": host_side, "b": guest_side}, net_direct_port, "a", "user://net_matches_ui", "")
+	if not bool(res.get("ok", false)) and str(res.get("code", "")) == "PORT_BUSY" \
+			and net_direct_port != 0:
+		# 上一次直连的端口还没释放（进程残留或被别的程序占着）时不要直接失败：
+		# 玩家看到“端口无法监听”只会以为直连连不上，改成自动挑一个空闲端口重试。
+		res = DirectMatchScript.create_host(work_id, selected_scenario, 0,
+			{"a": host_side, "b": guest_side}, 0, "a", "user://net_matches_ui", "")
+		if bool(res.get("ok", false)):
+			net_status = "端口 %d 被占用，已改用空闲端口" % net_direct_port
+			net_direct_port = int(res.get("port", 0))
 	if not bool(res.get("ok", false)):
 		net_status = str(res.get("error", "创建直连失败"))
 		_render()

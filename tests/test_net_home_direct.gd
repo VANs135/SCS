@@ -14,6 +14,14 @@ func check(label: String, got, want) -> void:
 		print("FAIL  ", label, "  got=", got, " want=", want)
 
 
+func _has_label_text(node: Node, needle: String) -> bool:
+	for raw in node.find_children("*", "Label", true, false):
+		var lbl := raw as Label
+		if lbl != null and lbl.text.contains(needle):
+			return true
+	return false
+
+
 func _init() -> void:
 	call_deferred("_run")
 
@@ -98,6 +106,10 @@ func _run() -> void:
 			break
 	check("客机就绪且房主看到席位在线", ready, true)
 	check("客机席位固定为 b", str(home.net_guest.invite.get("seat", "")), "b")
+	# 房主先建房时对手还没来，按钮画成灰色“等待对手连接”。对手连上后必须重建，
+	# 否则房主会一直以为不能点（客机有自动进入，房主没有）。
+	check("房主页门槛状态变为已连接", str(home._direct_gate_shown), "host:1")
+	check("房主页出现可进入盘面的按钮", _has_label_text(home, "进入联机盘面"), true)
 	# 从准备室真的点“进入联机盘面”，确认菜单把 HostSeat 交给盘面。
 	home._start_net_game()
 	await process_frame

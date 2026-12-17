@@ -129,3 +129,17 @@ systemctl stop scs-lobby       # 停新局/等活动局收尾后：确认无 mat
 - 回归：`test_net_lobby_rejoin` 重写为 34 断言（留席、凭凭证回房、可重复回房、清席后凭证失效、89 秒不回收/91 秒回收、两席全空立即关）；`test_net_lobby_service` 130 断言（把“空房未开局即关房”改为“留席 + 超时回收”）；`test_net_home_direct` 加轮询断言；`test_net_direct_facade` 19/0、`test_net_home_direct_fj/ins` FAILS 0、`test_net_lobby` 45/0、`test_net_lobby_multi` 14/0、`test_net_lobby_plain` 8/0、`test_net_server_ui` 0 fails、`test_net_ui_clicks` 0 fails、`test_net_ui_updates` 51/0、`test_net_manifest` 9/0。
 - 落地：提交 `cc8001d` 并推送；服务器升级到 `cc8001d`（`INSTALL_EXIT=0`，`scs-verify` 四项 OK，`LOBBY_RESTORE {"rooms":4}`，新进程日志无 `wsl_peer` 解析报错）。安装包：`SCS-PC.exe`（1.0.7.0，157,793,584 字节，SHA-256 `277E9259…`）、`SCS-Android.apk`（1.0.7 / code 8，87,045,789 字节，签名仍 `9fe38659…` 可覆盖安装，SHA-256 `9D030B5B…`）。作品摘要未变。
 
+
+## 13. 12/17 直连：“加入方能进对局、房主不行”
+
+- 复现方式：两个独立 Godot 进程各跑 `home.tscn`，一个建房写邀请、一个粘贴加入，双方都点“进入联机盘面”。结论：**房主其实能进**（`main_spawned=true`、`net_seat=a`、`board_ready=true`、状态栏“联机 · 席位 a / 苏军 · 序号 0 · 第 1 回合 …”），卡住的是房主**看不到可以点**。
+- 根因：直连页“进入联机盘面”按钮的颜色与文案是 `_render_net_direct()` 那一刻按 `is_seat_online("b")` 定的。房主建房时对手还没来 → 画成灰色“等待对手连接”；对手握手完成后页面从不重建（只刷新底部状态文字），房主就一直对着一颗灰按钮。客机那边有 `page == "net_wait"` 的自动进入，房主没有任何自动路径，于是“加入方能进、房主不行”。
+- 修复：新增 `_direct_gate_state()`（房主看 b 席是否在线、客机看自己 status），`_process` 里只在它变化时 `call_deferred("_render")` 重建一次；纯客机进程（`net_host == null`）ready 后直接进盘面，与大厅等待室一致；房主仍需自己点一次（他是裁判）。
+- 顺带修的三个真问题：
+  - 端口被占时建房直接失败，提示“端口 7777 无法监听”，玩家只会理解成“连不上”。现在遇到 `PORT_BUSY` 且填了固定端口时自动改用空闲端口重试一次，并把新端口写回输入框。
+  - 邀请里的证书 PEM 尾巴带一个非 UTF-8 字节，JSON 序列化后成为 U+FFFD（邀请 base64 里能解出 `77+9`）。安卓端 `x509_cert_from_pem` 对脏尾巴更敏感，新增 `_clean_pem()` 只保留到 `-----END CERTIFICATE-----`。
+  - 直连地址排除虚拟网卡、多网卡可换地址（见第 12 节）。
+- 回归：`test_net_home_direct` 新增两条断言（房主页门槛状态变 `host:1`、页面出现“进入联机盘面”文案），并保持“只靠菜单 `_process` 驱动握手”的写法；`test_net_direct_facade` 19/0、`test_net_ui_sync`/`test_net_ui_clicks`/`test_net_ui_updates` 全绿。
+- 跨进程实测记录：`user://probe/host_result.json` 与 `guest_result.json` 双方 `still_in_match=true`、`seq=0`，房主状态栏正确显示“等待对手”（客机探针后进入盘面，属正常语义）。
+
+
