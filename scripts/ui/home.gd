@@ -283,7 +283,7 @@ func _process(_delta: float) -> void:
 		return
 	if page == "net_direct" and is_instance_valid(net_status_label):
 		net_status_label.text = _net_status_text()
-	if page.begins_with("net_server") and is_instance_valid(net_status_label):
+	if (page == "lobby" or page == "net_server") and is_instance_valid(net_status_label):
 		net_status_label.text = lobby_server_status
 	if page == "net_wait" and is_instance_valid(net_status_label):
 		net_status_label.text = _lobby_wait_text()
@@ -303,6 +303,19 @@ func _process(_delta: float) -> void:
 
 func _goto(next: String) -> void:
 	page = next
+	if next == "lobby":
+		# 进入统一联机大厅：内置官方服务器自动填写并自动连接。
+		# 已有自定义服务器的活动连接（测试/兼容路径）不被官方默认覆盖。
+		var active: bool = lobby_client != null \
+			and (lobby_client.opened or lobby_connect_ms > 0)
+		var keep_custom := false
+		if active and not lobby_default_server.is_empty():
+			var same_default: bool = lobby_server_host.strip_edges() \
+				== str(lobby_default_server.get("host", "")) \
+				and int(lobby_server_port) == int(lobby_default_server.get("port", 443))
+			keep_custom = not same_default
+		if not keep_custom:
+			_lobby_connect_default(false)
 	_render()
 
 
@@ -356,12 +369,10 @@ func _render() -> void:
 	match page:
 		"solo", "multi":
 			_render_modes()
-		"lobby":
+		"lobby", "net_server":
 			_render_lobby()
 		"net_direct":
 			_render_net_direct()
-		"net_server":
-			_render_net_server()
 		"net_create":
 			_render_net_create()
 		"net_wait":
@@ -470,7 +481,7 @@ func _render_modes() -> void:
 		return
 
 	_menu_card(Vector2(56, 92), Vector2(784, 84), "联机大厅",
-		"建房、占席位、准备与开局都在房间里完成", "home",
+		"自动连接官方大厅；公开房或房号入席，安卓 / PC 同服互通", "home",
 		func(): _goto("lobby"), C_RED)
 	_menu_card(Vector2(56, 186), Vector2(784, 84), "PVP 同机",
 		"两位玩家共用一台设备，按阶段交替操作", "swords",
@@ -1573,77 +1584,57 @@ func _close_direct() -> void:
 	_render()
 
 
-# ------------------------------------------------------------------ server lobby
-func _render_net_server() -> void:
-	var connected_text := "已连接" if lobby_client != null and lobby_client.opened else "未连接"
+# ------------------------------------------------------------------ unified lobby
+func _render_lobby() -> void:
+	var connected: bool = lobby_client != null and lobby_client.opened
+	var connected_text := "已连接" if connected else ("连接中…" if lobby_client != null else "未连接")
 	var rtt := _lobby_rtt_text()
 	if rtt != "":
 		connected_text += " · " + rtt
-	_header("服务器大厅", "lobby", connected_text)
-	_hint("连上大厅后，公开房可点列表；私房凭房号与一次性邀请；开局由服务器裁判裁定",
-		Vector2(56, 52), 620.0)
+	_header("联机大厅", "multi", connected_text)
+	_hint("官方大厅已自动填写并连接 · 安卓 / PC 同服互通；公开房直接加入，私房凭房号或邀请",
+		Vector2(56, 52), 660.0)
 
 	var left := _panel(page_root, Vector2(56, 78), Vector2(420, 300), _style(C_CARD, C_LINE, 7))
-	_add(left, _label("大厅服务器", 8.5, C_MUTED), Vector2(14, 10), Vector2(160, 16))
-	var profile_btn := OptionButton.new()
-	profile_btn.add_item("选择服务器档案")
-	var profile_offset := 0
+	_add(left, _label("官方大厅", 8.5, C_MUTED), Vector2(14, 10), Vector2(120, 16))
+	var srv_name := "SCS 官方大厅"
 	if not lobby_default_server.is_empty():
-		profile_btn.add_item("内置官方服务器 · %s:%d" % [
-			str(lobby_default_server.get("host", "")),
-			int(lobby_default_server.get("port", 443))])
-		profile_offset = 1
-	for p in lobby_servers:
-		var pd: Dictionary = p
-		profile_btn.add_item("%s:%d" % [str(pd.get("host", "")), int(pd.get("port", 7799))])
-	profile_btn.selected = 0
-	profile_btn.custom_minimum_size = Vector2(226, 24)
-	profile_btn.add_theme_font_size_override("font_size", 8)
-	profile_btn.item_selected.connect(func(idx: int):
-		if idx <= 0:
-			return
-		if profile_offset == 1 and idx == 1:
-			_lobby_apply_server(lobby_default_server)
-			lobby_server_status = "已载入内置服务器 %s:%s；点“连接大厅”连接" % [
-				lobby_server_host, lobby_server_port]
-			_render()
-			return
-		_lobby_use_server(idx - 1 - profile_offset)
-		_render())
-	_add(left, profile_btn, Vector2(180, 6), Vector2(226, 24))
-	_add(left, _label("地址", 8, C_TEXT), Vector2(14, 32), Vector2(40, 14))
-	var host_edit := _line_edit(left, Vector2(14, 48), Vector2(236, 26),
-		lobby_server_host, "127.0.0.1 或大厅域名")
-	host_edit.text_changed.connect(func(t: String): lobby_server_host = t.strip_edges())
-	_add(left, _label("端口", 8, C_TEXT), Vector2(258, 32), Vector2(40, 14))
-	var port_edit := _line_edit(left, Vector2(258, 48), Vector2(84, 26),
-		lobby_server_port, "7799")
-	port_edit.text_changed.connect(func(t: String): lobby_server_port = t.strip_edges())
-	_add(left, _label("证书 PEM", 8, C_TEXT), Vector2(14, 82), Vector2(120, 14))
-	var cert_edit := _text_edit(left, Vector2(14, 98), Vector2(390, 92),
-		lobby_server_cert, "粘贴大厅自签证书 -----BEGIN CERTIFICATE-----…")
-	cert_edit.text_changed.connect(func(): lobby_server_cert = cert_edit.text.strip_edges())
-	_add(left, _label("证书名", 8, C_TEXT), Vector2(14, 198), Vector2(60, 14))
-	var cn_edit := _line_edit(left, Vector2(76, 194), Vector2(132, 24),
-		lobby_server_cn, "SCS Lobby")
-	cn_edit.text_changed.connect(func(t: String): lobby_server_cn = t.strip_edges())
+		srv_name = str(lobby_default_server.get("name", srv_name))
+	_add(left, _label(srv_name, 12, C_AMBER), Vector2(14, 28), Vector2(390, 20))
+	var addr := "未内置服务器"
+	if lobby_server_host != "":
+		addr = "%s:%s" % [lobby_server_host, lobby_server_port]
+	var addr_label := _label(addr, 9.5, C_TEXT)
+	addr_label.name = "LobbyServerAddress"
+	_add(left, addr_label, Vector2(14, 52), Vector2(390, 16))
+	_add(left, _label("地址、端口与 TLS 证书自动填写；两端共用同一服务器大厅", 8, C_MUTED),
+		Vector2(14, 72), Vector2(390, 14))
 
-	var connect_btn := _panel(left, Vector2(14, 228), Vector2(92, 30),
+	var info := _panel(left, Vector2(14, 96), Vector2(392, 74), _style(C_INSET, C_LINE, 5))
+	_add(info, _label("连接状态", 8, C_MUTED), Vector2(10, 6), Vector2(100, 14))
+	net_status_label = _label(lobby_server_status if lobby_server_status != "" \
+		else "准备连接官方大厅…", 8.8, C_AMBER)
+	net_status_label.name = "LobbyServerStatus"
+	net_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	net_status_label.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+	_add(info, net_status_label, Vector2(10, 24), Vector2(372, 44))
+
+	var refresh_caption := "刷新大厅" if connected else "重新连接"
+	var reconnect := _panel(left, Vector2(14, 182), Vector2(116, 32),
 		_style(C_GREEN, C_GREEN_LINE, 5))
-	var connect_label := _label("连接大厅" if lobby_client == null else "重新连接", 9,
-		Color(0.92, 0.95, 0.89))
-	connect_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_add(connect_btn, connect_label, Vector2.ZERO, connect_btn.size)
-	_hit(connect_btn, func(): _lobby_connect())
+	reconnect.name = "LobbyReconnectBtn"
+	var reconnect_label := _label(refresh_caption, 9, Color(0.92, 0.95, 0.89))
+	reconnect_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_add(reconnect, reconnect_label, Vector2.ZERO, reconnect.size)
+	_hit(reconnect, func():
+		if connected and lobby_server_welcomed:
+			_lobby_list_rooms()
+			lobby_server_status = "正在刷新公开房…"
+			_render()
+		else:
+			_lobby_reconnect_default())
 
-	var local_btn := _panel(left, Vector2(114, 228), Vector2(122, 30),
-		_style(C_CARD2, C_LINE, 5))
-	var local_label := _label("读取本机大厅", 9, C_TEXT)
-	local_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_add(local_btn, local_label, Vector2.ZERO, local_btn.size)
-	_hit(local_btn, func(): _lobby_load_local_info())
-
-	var close_btn := _panel(left, Vector2(244, 228), Vector2(76, 30),
+	var close_btn := _panel(left, Vector2(140, 182), Vector2(76, 32),
 		_style(C_INSET, C_LINE, 5))
 	var close_label := _label("断开", 9, C_MUTED)
 	close_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -1654,21 +1645,20 @@ func _render_net_server() -> void:
 		_lobby_disconnect()
 		_render())
 
-	net_status_label = _label(lobby_server_status if lobby_server_status != "" \
-		else "未连接大厅", 8.5, C_AMBER)
-	net_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	net_status_label.vertical_alignment = VERTICAL_ALIGNMENT_TOP
-	_add(left, net_status_label, Vector2(14, 264), Vector2(390, 30))
+	_add(left, _label("安卓 / PC 跨平台互通", 8.5, C_AMBER), Vector2(14, 230), Vector2(390, 16))
+	_add(left, _label("房主与客机连同一大厅，公开房或六位房号入席；开局由服务器裁判裁定。", 7.8, C_DIM),
+		Vector2(14, 250), Vector2(390, 30))
 
 	var right := _panel(page_root, Vector2(490, 78), Vector2(350, 300),
 		_style(C_CARD2, C_LINE, 7))
 	if lobby_client == null or not lobby_client.opened:
-		var tip_text := "先连接大厅。连接后可浏览公开房、输入六位房号，或创建房间。"
+		var tip_text := "官方大厅尚未连接。\n点左侧“重新连接”自动连接内置服务器后即可浏览公开房。"
 		if lobby_client != null:
 			if lobby_client.last_error != "":
-				tip_text = "连接失败：%s\n可修正左侧地址/证书后点“重新连接”。" % lobby_client.last_error
+				tip_text = "连接失败：%s\n请检查网络后点左侧“重新连接”。" % lobby_client.last_error
 			else:
-				tip_text = "正在连接 %s:%s…" % [lobby_server_host, lobby_server_port]
+				tip_text = "正在连接 %s:%s…\n连接后可浏览公开房、输入六位房号，或创建房间。" % [
+					lobby_server_host, lobby_server_port]
 		var tip := _label(tip_text, 10, C_MUTED)
 		tip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		tip.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -1745,7 +1735,7 @@ func _render_net_server() -> void:
 
 
 func _render_net_create() -> void:
-	_header("创建房间", "net_server", "服务器大厅")
+	_header("创建房间", "lobby", "联机大厅")
 	_hint("先建房；作品、剧本和阵营进入等待室后再由房主选择。", Vector2(56, 52), 620.0)
 	_init_lobby_create_pick()
 	var panel := _panel(page_root, Vector2(56, 78), Vector2(784, 260),
@@ -1837,7 +1827,7 @@ func _init_lobby_create_pick() -> void:
 
 
 func _render_net_mine() -> void:
-	_header("我的对局", "net_server", "%d 条记录" % lobby_matches.size())
+	_header("我的对局", "lobby", "%d 条记录" % lobby_matches.size())
 	_hint("只保存本机最近在大厅加入过的对局与邀请；邀请过期后需向房主重发", Vector2(56, 52), 660.0)
 	if lobby_matches.is_empty():
 		_add(page_root, _label("还没有大厅对局记录。", 10, C_DIM),
@@ -1947,7 +1937,7 @@ func _lobby_record_match(match_data: Dictionary, invite: String) -> void:
 
 
 func _render_net_wait() -> void:
-	_header("等待室", "net_server", "对局准备")
+	_header("等待室", "lobby", "对局准备")
 	var rd := lobby_room_data
 	if rd.is_empty():
 		_hint("还没有加入房间", Vector2(56, 52), 500.0)
@@ -2403,26 +2393,44 @@ func _lobby_apply_server(server: Dictionary) -> void:
 	lobby_server_cn = str(server.get("cn", "SCS Lobby"))
 
 
-## 联机大厅右上角“连接服务器”：自动连到内置默认大厅并进入服务器大厅页。
+## 统一联机大厅：进入即自动应用内置官方服务器（地址/端口/证书）并开始连接。
 ## 已连同一大厅时不重复握手，只刷新公开房列表。
-func _lobby_connect_default() -> void:
+func _lobby_connect_default(render_now: bool = true) -> void:
 	if lobby_default_server.is_empty():
-		lobby_server_status = "未内置默认服务器，请在下方手动填写地址与证书"
-		_goto("net_server")
+		lobby_server_status = "未内置默认服务器，无法自动连接"
+		if page != "lobby" and page != "net_server":
+			page = "lobby"
+		if render_now:
+			_render()
 		return
 	var host := str(lobby_default_server.get("host", ""))
 	var port := int(lobby_default_server.get("port", 443))
-	var already: bool = lobby_client != null and lobby_client.opened \
-		and lobby_server_host.strip_edges() == host and int(lobby_server_port) == port
+	var same: bool = lobby_server_host.strip_edges() == host and int(lobby_server_port) == port
+	var already: bool = lobby_client != null and lobby_client.opened and same
+	var inflight: bool = lobby_client != null and not lobby_client.opened and same \
+		and lobby_connect_ms > 0 and lobby_client.last_error == ""
 	_lobby_apply_server(lobby_default_server)
-	if not already:
+	if not already and not inflight:
 		lobby_connect_auto_retry = true
 		lobby_connect_attempt = 1
-		_lobby_open_connection()
-	if page != "net_server":
-		_goto("net_server")
-	if lobby_client != null and lobby_client.opened and lobby_server_welcomed:
+		_lobby_open_connection(false)
+	if page != "lobby" and page != "net_server":
+		page = "lobby"
+	if already and lobby_server_welcomed:
 		_lobby_list_rooms()
+	if render_now:
+		_render()
+
+
+func _lobby_reconnect_default() -> void:
+	lobby_connect_auto_retry = false
+	lobby_connect_attempt = 0
+	_lobby_disconnect()
+	if lobby_default_server.is_empty():
+		lobby_server_status = "未内置默认服务器，无法自动连接"
+		_render()
+		return
+	_lobby_connect_default(true)
 
 
 func _lobby_load_servers() -> void:
@@ -2512,17 +2520,19 @@ func _lobby_connect() -> void:
 	_lobby_open_connection()
 
 
-func _lobby_open_connection() -> void:
+func _lobby_open_connection(render_now: bool = true) -> void:
 	_lobby_disconnect()
 	var host := lobby_server_host.strip_edges()
 	var port := int(lobby_server_port)
 	if host == "" or port <= 0:
-		lobby_server_status = "先填写大厅地址与端口"
-		_render()
+		lobby_server_status = "大厅服务器信息不完整，无法连接"
+		if render_now:
+			_render()
 		return
 	if lobby_server_cert.strip_edges() == "":
-		lobby_server_status = "需要大厅证书；可点“读取本机大厅”或粘贴 PEM"
-		_render()
+		lobby_server_status = "大厅服务器证书缺失，无法连接"
+		if render_now:
+			_render()
 		return
 	lobby_client = LobbyClientScript.new()
 	var r: Dictionary = lobby_client.open_lobby(host, port, lobby_server_cert,
@@ -2531,7 +2541,8 @@ func _lobby_open_connection() -> void:
 		lobby_server_status = str(r.get("error", "大厅连接失败"))
 		lobby_client = null
 		lobby_connect_ms = 0
-		_render()
+		if render_now:
+			_render()
 		return
 	lobby_server_welcomed = false
 	lobby_connect_ms = Time.get_ticks_msec()
@@ -2542,7 +2553,8 @@ func _lobby_open_connection() -> void:
 	lobby_server_status = connect_text
 	# 菜单封面加载完后 _process 会自动关闭；开始连接时必须重新打开才能 poll 握手。
 	set_process(true)
-	_render()
+	if render_now:
+		_render()
 
 
 func _lobby_disconnect() -> void:
@@ -2598,7 +2610,7 @@ func _lobby_poll() -> void:
 			err_text = "大厅：" + err_value
 		if lobby_server_status != err_text:
 			lobby_server_status = err_text
-			if page.begins_with("net_server"):
+			if page == "lobby" or page == "net_server":
 				call_deferred("_render")
 	if not lobby_client.opened:
 		if lobby_client.last_error == "" and lobby_connect_ms > 0:
@@ -2620,7 +2632,7 @@ func _lobby_poll() -> void:
 				else:
 					lobby_server_status = "连接超时：%d 秒内未连上大厅，请检查网络后重试" % \
 						int(LOBBY_CONNECT_TIMEOUT_MS / 1000)
-				if page.begins_with("net_server"):
+				if page == "lobby" or page == "net_server":
 					call_deferred("_render")
 			elif waited >= 3000:
 				var slow_text: String = "正在连接 %s:%s…" % [
@@ -2709,7 +2721,7 @@ func _lobby_on_result(msg: Dictionary) -> void:
 		"list":
 			lobby_rooms = (msg.get("rooms", []) as Array).duplicate(true)
 			lobby_server_status = "公开房 %d 个" % lobby_rooms.size()
-			if page == "net_server":
+			if page == "lobby" or page == "net_server":
 				call_deferred("_render")
 		"create", "join":
 			lobby_room_data = (msg.get("room", {}) as Dictionary).duplicate(true)
@@ -2809,8 +2821,8 @@ func _lobby_on_result(msg: Dictionary) -> void:
 			lobby_ready_wanted = false
 			lobby_match_requested = false
 			lobby_online_ms = 0
-			_goto("net_server")
-	if action == "hello" and page == "net_server":
+			_goto("lobby")
+	if action == "hello" and (page == "lobby" or page == "net_server"):
 		_lobby_track(lobby_client.list_rooms(""), "list")
 
 
@@ -2905,7 +2917,7 @@ func _lobby_start_match() -> void:
 
 func _lobby_leave_room() -> void:
 	if lobby_client == null or lobby_token == "":
-		_goto("net_server")
+		_goto("lobby")
 		return
 	_lobby_track(lobby_client.leave_room(lobby_token), "leave")
 	lobby_server_status = "正在离开房间…"
@@ -3004,62 +3016,6 @@ func _other_side_for(work_id: String, side: String) -> String:
 		if sid != side:
 			return sid
 	return _other_side(side)
-
-
-func _render_lobby() -> void:
-	_header("联机大厅", "multi", "%d 个房间" % LobbyRoomData.rooms.size())
-	_hint("本机大厅：空席位可由 AI 或本机第二位玩家补位；跨设备点右上角“连接服务器”自动进入公网大厅",
-		Vector2(56, 52), 620.0)
-	var server_btn := _panel(page_root, Vector2(660, 48), Vector2(180, 32),
-		_style(C_CARD2, C_AMBER, 5))
-	server_btn.name = "LobbyConnectServerBtn"
-	var server_label := _label("连接服务器", 9.5, C_AMBER)
-	server_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_add(server_btn, server_label, Vector2.ZERO, server_btn.size)
-	_hit(server_btn, func(): _lobby_connect_default())
-
-	var list_panel := _panel(page_root, Vector2(56, 84), Vector2(500, 268), _style(C_CARD, C_LINE, 7))
-	_add(list_panel, _label("房间", 8.5, C_MUTED), Vector2(14, 10), Vector2(120, 16))
-	if LobbyRoomData.rooms.is_empty():
-		var empty := _label("还没有房间，先在右侧建一间", 9.5, C_DIM)
-		empty.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		_add(list_panel, empty, Vector2(0, 108), Vector2(500, 20))
-	else:
-		var y := 34.0
-		for r in LobbyRoomData.rooms:
-			_room_row(list_panel, r, y)
-			y += 44.0
-
-	var side_panel := _panel(page_root, Vector2(572, 84), Vector2(268, 268),
-		_style(C_CARD2, C_LINE, 7))
-	_add(side_panel, _label("创建房间", 8.5, C_MUTED), Vector2(14, 10), Vector2(140, 16))
-	_add(side_panel, _label("房名", 8.5, C_TEXT), Vector2(14, 34), Vector2(80, 14))
-	var name_edit := LineEdit.new()
-	name_edit.text = room_name_input
-	name_edit.custom_minimum_size = Vector2(240, 26)
-	name_edit.add_theme_font_size_override("font_size", 9)
-	name_edit.add_theme_color_override("font_color", C_TEXT)
-	name_edit.add_theme_color_override("font_placeholder_color", C_DIM)
-	name_edit.add_theme_stylebox_override("normal", _style(C_INSET, C_LINE, 5))
-	name_edit.add_theme_stylebox_override("focus", _style(C_INSET, C_AMBER, 5))
-	name_edit.text_changed.connect(func(t: String): room_name_input = t)
-	_add(side_panel, name_edit, Vector2(14, 50), Vector2(240, 26))
-
-	# 建房页只收房名；作品、剧本与阵营统一在房间里由房主选择。
-	var info := _panel(side_panel, Vector2(14, 88), Vector2(240, 82),
-		_style(C_INSET, C_LINE, 5))
-	_add(info, _label("进入房间后配置对局", 9.5, C_AMBER), Vector2(12, 8), Vector2(216, 16))
-	_add(info, _label("房主可选作品、剧本与阵营；对手由 AI 或本机第二位玩家补位。", 7.8, C_MUTED),
-		Vector2(12, 28), Vector2(216, 44))
-
-	var create := _panel(side_panel, Vector2(14, 196), Vector2(240, 32),
-		_style(C_GREEN, C_GREEN_LINE, 5))
-	var create_label := _label("创建房间 →", 10, Color(0.92, 0.95, 0.89))
-	create_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_add(create, create_label, Vector2.ZERO, create.size)
-	_hit(create, func(): _create_room())
-	_add(side_panel, _label("席位填满且作品/剧本/阵营已选后可开局", 7.8, C_DIM),
-		Vector2(14, 236), Vector2(240, 14))
 
 
 func _room_row(parent: Control, r, y: float) -> void:

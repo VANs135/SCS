@@ -251,19 +251,29 @@ func _run() -> void:
 	AppSettings.load_settings()
 	check("reset restores the defaults", AppSettings.ui_scale, 1.0)
 
-	# 联机大厅：建房页只收房名；作品/剧本/阵营在房间内由房主选择，补上空席后开局。
+	# 统一联机大厅：合并原“联机大厅”和“服务器大厅”，服务器信息自动填写/连接。
+	# 本测试不连公网：清空内置默认服务器，只验证统一页面结构；本机房间逻辑仍可直达验证。
 	var LobbyRoomData = load("res://scripts/net/lobby.gd")
 	LobbyRoomData.clear_rooms()
+	home.lobby_default_server = {}
 	home._goto("multi")
 	check("multi page opens", home.page, "multi")
 	home._goto("lobby")
+	await process_frame
 	check("lobby page opens", home.page, "lobby")
-	check("lobby starts with no rooms", LobbyRoomData.rooms.size(), 0)
+	check("merged lobby has reconnect button",
+		home.find_child("LobbyReconnectBtn", true, false) != null, true)
+	check("merged lobby shows server address",
+		home.find_child("LobbyServerAddress", true, false) != null, true)
+	check("merged lobby drops old server-hall button",
+		home.find_child("LobbyConnectServerBtn", true, false) == null, true)
+	check("merged lobby has no manual cert editor",
+		home.page_root.find_children("*", "TextEdit", true, false).is_empty(), true)
 	var lobby_text := ""
 	for l in home.page_root.find_children("*", "Label", true, false):
 		lobby_text += l.text + "\n"
-	check("lobby create page drops the side picker", lobby_text.contains("你的席位"), false)
-	check("lobby create page points to room setup", lobby_text.contains("进入房间后配置对局"), true)
+	check("merged lobby mentions cross-platform play", lobby_text.contains("安卓 / PC"), true)
+	check("lobby starts with no local rooms", LobbyRoomData.rooms.size(), 0)
 
 	home.room_name_input = "第 11 回合"
 	home._create_room()

@@ -54,6 +54,7 @@ func _run() -> void:
 	a.lobby_server_host = "127.0.0.1"
 	a.lobby_server_port = str(port)
 	a.lobby_server_cert = cert
+	a.lobby_server_cn = "SCS Lobby"
 	a._lobby_connect()
 	for i in 120:
 		_pump(a, net)
@@ -83,6 +84,7 @@ func _run() -> void:
 	b.lobby_server_host = "127.0.0.1"
 	b.lobby_server_port = str(port)
 	b.lobby_server_cert = cert
+	b.lobby_server_cn = "SCS Lobby"
 	b._lobby_connect()
 	for i in 120:
 		_pump(b, net)
