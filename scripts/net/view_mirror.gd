@@ -77,7 +77,15 @@ static func apply(state, view: Dictionary) -> bool:
 		seen[uid] = true
 	for raw_uid in state.unit_state.keys():
 		if not seen.has(str(raw_uid)):
-			state.unit_state[raw_uid]["eliminated"] = true
+			var gone: Dictionary = state.unit_state[raw_uid]
+			gone["eliminated"] = true
+			# 被消灭的算子不能在客机上继续占格：旧位置留着会让 ZOC、堆叠、
+			# 道路行军与“本回合已移动/已攻击”等盘面判断按战斗前的局面算。
+			gone["hex"] = ""
+			gone["moved"] = false
+			gone["attacked"] = false
+			gone["defended"] = false
+			gone["mp_spent"] = 0.0
 
 	var setup: Dictionary = view.get("setup", {})
 	if not setup.is_empty():

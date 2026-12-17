@@ -21,6 +21,15 @@ var last_result := {}
 var events: Array = []
 var commands_sent := 0
 var auth := {}              # 入席凭证：token / matchId 等，由传输适配层填
+var last_msg_msec := 0      # 最近一次收到任何来信的时刻（看门狗用）
+var _resync_at_msec := 0
+var _keep_result_on_welcome := false
+var _send_depth := 0
+
+## 网络抖动时 committed 可能整条丢掉：序号是唯一的判据。空闲这么久就主动探一次，
+## 两次探测之间留出间隔，避免弱网时每帧都发 resync 把裁判压垮。
+const WATCHDOG_IDLE_MSEC := 4000
+const WATCHDOG_RESYNC_MSEC := 8000
 
 
 func _init(transport_ref, seat_id: String) -> void:
@@ -38,6 +47,7 @@ func join(extra_auth: Dictionary = {}) -> Dictionary:
 		last_error = str(r.get("detail", r.get("code", "连接失败")))
 		return r
 	connected = true
+	last_msg_msec = Time.get_ticks_msec()
 	var hello := Proto.build(Proto.T_HELLO, {"seat": seat})
 	for k in auth.keys():
 		hello[str(k)] = auth[k]
@@ -91,17 +101,38 @@ func answer(kind: String, choice: Dictionary) -> Dictionary:
 func pump() -> Array:
 	var applied: Array = []
 	for msg in transport.poll(seat):
+		last_msg_msec = Time.get_ticks_msec()
 		_apply(msg)
 		applied.append(msg)
 	return applied
 
 
+## 序号看门狗：连接活着但长时间收不到任何来信（丢包、切后台、裁判重启），
+## 就重新要一份本席局面。没有这一层，丢掉的 committed 会让盘面停在上一手。
+func watchdog(now_msec: int) -> void:
+	if not connected or seq < 0:
+		return
+	if now_msec - last_msg_msec < WATCHDOG_IDLE_MSEC:
+		return
+	if now_msec < _resync_at_msec:
+		return
+	_resync_at_msec = now_msec + WATCHDOG_RESYNC_MSEC
+	last_msg_msec = now_msec
+	request_resync()
+
+
 func _send(msg: Dictionary) -> Dictionary:
-	last_result = {}
+	# 自动补同步可能是从 _apply 里发起的嵌套发送：只有最外层才清空回执，
+	# 否则刚收到的拒绝会被补同步的 welcome 顺手抹掉。
+	var top := _send_depth == 0
+	_send_depth += 1
+	if top:
+		last_result = {}
 	var r: Dictionary = transport.send(seat, msg)
 	pump()
-	if last_result.is_empty():
+	if top and last_result.is_empty():
 		last_result = r.duplicate(true)
+	_send_depth -= 1
 	return last_result.duplicate(true)
 
 
@@ -117,14 +148,19 @@ func _apply(msg) -> void:
 			view = (d.get("view", {}) as Dictionary).duplicate(true)
 			decision = (d.get("decision", {}) as Dictionary).duplicate(true)
 			connected = true
-			last_error = ""
 			match_id = str(d.get("matchId", match_id))
 			var resume := str(d.get("resumeToken", ""))
 			if resume != "":
 				auth["token"] = resume
 				auth["matchId"] = match_id
-			last_result = {"ok": true, "seq": seq, "welcome": true,
-				"reason": str(d.get("reason", ""))}
+			# 补同步是自动补救，不能把刚刚那条“序号过期”的拒绝提示抹掉：
+			# 玩家要看到为什么这一手没生效，再照新局面对上号。
+			if _keep_result_on_welcome:
+				_keep_result_on_welcome = false
+			else:
+				last_error = ""
+				last_result = {"ok": true, "seq": seq, "welcome": true,
+					"reason": str(d.get("reason", ""))}
 		Proto.T_COMMITTED:
 			_apply_committed(d)
 		Proto.T_REJECTED:
@@ -133,6 +169,14 @@ func _apply(msg) -> void:
 				last_error = str(d.get("text", Proto.error_text(str(d.get("code", "")))))
 			last_result = {"ok": false, "code": str(d.get("code", "")),
 				"seq": int(d.get("seq", seq)), "detail": last_error}
+			# 序号过期说明这一手已经被对手推进过，自己漏了 committed：
+			# 立刻要全量局面，不让玩家反复点同一个被拒的按钮。
+			if str(d.get("code", "")) == Proto.ERR_STALE_SEQ:
+				var now := Time.get_ticks_msec()
+				if now >= _resync_at_msec:
+					_resync_at_msec = now + WATCHDOG_RESYNC_MSEC
+					_keep_result_on_welcome = true
+					request_resync()
 		Proto.T_DECISION:
 			decision = (d.get("decision", {}) as Dictionary).duplicate(true)
 			seq = int(d.get("seq", seq))

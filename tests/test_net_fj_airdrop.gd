@@ -59,7 +59,7 @@ func _run() -> void:
 	check("轴心视图是 FJ 模式", str(aa.get("mode", "")), Caps.AIR_FJ_PLANNING)
 	check("盟军视图是 FJ 模式", str(ab.get("mode", "")), Caps.AIR_FJ_PLANNING)
 	check("轴心拿到完整账本", (aa.get("ledger", {}) as Dictionary).has("orders"), true)
-	check("盟军不拿订单", ((ab.get("ledger", {}) as Dictionary).get("orders", {}) as Dictionary).is_empty(), true)
+	check("盟军开局没有盘面订单", ((ab.get("ledger", {}) as Dictionary).get("orders", {}) as Dictionary).is_empty(), true)
 
 	# 3) 找一枚可安排的算子与合法落点，由轴心提交 air_plan。
 	var uid := ""
@@ -104,8 +104,15 @@ func _run() -> void:
 		check("安排推进序号", int(s.seq), seq_before + 1)
 		check("裁判记下订单", s.state.airdrop_mod.controls()["planned"].has(uid), true)
 		var vb2: Dictionary = s.view_for("allied")
-		check("盟军仍看不到订单",
-				((vb2.get("air", {}).get("ledger", {}) as Dictionary).get("orders", {}) as Dictionary).is_empty(), true)
+		check("盟军拿到公开盘面订单",
+				not ((vb2.get("air", {}).get("ledger", {}) as Dictionary).get("orders", {}) as Dictionary).is_empty(), true)
+		var pub_orders: Dictionary = (vb2.get("air", {}).get("ledger", {}) as Dictionary).get("orders", {})
+		var leaked: Array = []
+		for okey in pub_orders.keys():
+			for k2 in (pub_orders[okey] as Dictionary).keys():
+				if not (k2 in ["uid", "hex", "mode", "landed", "gone", "aborted", "reduced"]):
+					leaked.append(str(k2))
+		check("公开订单不带预算/计划细节", leaked, [])
 
 	# 4) 结算，检查第一个待选的归属并验证跨席拒绝。
 		var resolved: Dictionary = s.submit(ProtoScript.make_command("axis",
@@ -150,10 +157,16 @@ func _run() -> void:
 		ViewMirror.apply(mirror_st, va)
 		check("客机轴心有账本", (mirror_st.vp_ledger.get("airlift", {}) as Dictionary).has("orders"), true)
 		ViewMirror.apply(mirror_st, vb)
-		check("客机盟军没有订单", ((mirror_st.vp_ledger.get("airlift", {}) as Dictionary).get("orders", {}) as Dictionary).is_empty(), true)
+		# 结算后订单已落地，占位标记不再需要；盟军能否画出占位标记要看计划阶段那份公开视图。
+		var mirror_plan := GameState.new()
+		check("客机载入同名剧本(计划段)", mirror_plan.load_work(WORK, SID), true)
+		ViewMirror.apply(mirror_plan, vb2)
+		var plan_orders: Dictionary = (mirror_plan.vp_ledger.get("airlift", {}) as Dictionary).get("orders", {})
+		check("客机盟军拿到公开订单", plan_orders.is_empty(), false)
+		check("客机盟军能算出伞降占位格", mirror_plan.airdrop_mod.para_marker_hexes().size() > 0, true)
 		var ally_controls: Dictionary = mirror_st.airdrop_mod.controls()
 		check("客机盟军账本可读", ally_controls.has("planning"), true)
-		check("客机盟军没有预定单", (ally_controls.get("planned", {}) as Dictionary).is_empty(), true)
+		check("客机盟军只读盘面，不拿规划待选", (ally_controls.get("pending", {}) as Dictionary).is_empty(), true)
 
 		# 6) air_choice 的席位门禁：防空待选归盟军，规划待选归轴心。
 		var gate_st := GameState.new()

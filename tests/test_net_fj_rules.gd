@@ -273,7 +273,9 @@ func _test_special_paradrop_and_seaplane() -> void:
 	var va: Dictionary = s.view_for(axis_seat)
 	var vd: Dictionary = s.view_for(allied_seat)
 	check("轴心视角有完整订单", va.get("air", {}).get("ledger", {}).get("orders", {}).has(stadium_uid), true)
-	check("盟军视角不泄露轴心订单", (vd.get("air", {}).get("ledger", {}).get("orders", {}) as Dictionary).is_empty(), true)
+	var vd_orders: Dictionary = vd.get("air", {}).get("ledger", {}).get("orders", {})
+	check("盟军视角拿到公开占位订单", vd_orders.has(stadium_uid), true)
+	check("公开占位订单不带特殊细节", str(vd_orders.get(stadium_uid, {}).get("special", "")), "")
 	# 结算：只有伞降排需要点飘散/地形损失；特殊与水面机跳过 AA
 	var res: Dictionary = _cmd(s, axis_seat, "air_plan_resolve", {})
 	check("空降结算被接受", bool(res.get("ok", false)), true)
@@ -389,8 +391,10 @@ func _test_conditional_airlift() -> void:
 	var vb: Dictionary = s.view_for(_seat(s, "allied"))
 	var client_b = _client_for("5.2", 5304)
 	Mirror.apply(client_b, vb)
-	check("盟军客机看不到轴心条件空运订单",
-		(client_b.vp_ledger["airlift"].get("orders", {}) as Dictionary).is_empty(), true)
+	check("盟军客机拿到轴心条件空运的公开占位订单",
+		(client_b.vp_ledger["airlift"].get("orders", {}) as Dictionary).has(cond_uid), true)
+	check("公开占位订单不含空运解锁/预算细节",
+		str(client_b.vp_ledger["airlift"].get("orders", {}).get(cond_uid, {}).get("choice", "")), "")
 
 
 # ---------------------------------------------------------------- 专规动作

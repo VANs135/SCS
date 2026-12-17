@@ -100,6 +100,39 @@ static func _fj_pending_owner(pending: Dictionary) -> String:
 	return owner if owner != "" else "axis"
 
 
+## 空降订单里能给对手看的只有盘面标记本身：哪一格、什么方式、有没有落地或中止。
+## 预算、余量、待选和计划细节留在规划方本席，不随投影出去。
+const ORDER_PUBLIC_KEYS := ["uid", "hex", "mode", "landed", "gone", "aborted", "reduced"]
+
+
+static func _public_orders(value):
+	if value is Dictionary:
+		var out := {}
+		for key in (value as Dictionary).keys():
+			var one := _public_order((value as Dictionary)[key])
+			if not one.is_empty():
+				out[str(key)] = one
+		return out
+	if value is Array:
+		var arr: Array = []
+		for item in value:
+			var one := _public_order(item)
+			if not one.is_empty():
+				arr.append(one)
+		return arr
+	return {}
+
+
+static func _public_order(order) -> Dictionary:
+	var out := {}
+	if not order is Dictionary:
+		return out
+	for key in ORDER_PUBLIC_KEYS:
+		if (order as Dictionary).has(key):
+			out[key] = (order as Dictionary)[key]
+	return out
+
+
 ## FJ 在空降阶段用空运规划器，在炮击前阶段用空中弹幕规划器；两者共用
 ## 同一套 air_plan / air_choice 命令与账本形状。
 static func _fj_planner(state):
@@ -256,12 +289,13 @@ static func _view_fj(state, side: String, last: Dictionary) -> Dictionary:
 				"remaining": int(full.get("remaining", 0)),
 				"flown": int(full.get("flown", 0)),
 				"lost": int(full.get("lost", 0)),
-				"wrecks": {},
-				"heads": {},
+				"wrecks": (full.get("wrecks", {}) as Dictionary).duplicate(true),
+				"heads": (full.get("heads", {}) as Dictionary).duplicate(true),
 				"destroyedHeads": {},
 				"damage": {},
 				"attempted": {},
-				"orders": {},
+				"orders": _public_orders(full.get("orders", {})),
+				"queue": _public_orders(full.get("queue", [])),
 				"pending": {},
 			}
 		var pending: Dictionary = full.get("pending", {})

@@ -11405,6 +11405,9 @@ func _net_poll() -> void:
 	var c = _net_client()
 	if c == null:
 		return
+	# 丢包/切后台后序号可能停在上一手：让会话自己探一次全量局面。
+	if c.has_method("watchdog"):
+		c.watchdog(Time.get_ticks_msec())
 	if is_instance_valid(_net_status_label):
 		_net_refresh_status()
 	if c.last_error != "" and c.last_error != _net_last_error:
