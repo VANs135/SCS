@@ -107,3 +107,13 @@ systemctl stop scs-lobby       # 停新局/等活动局收尾后：确认无 mat
 - 落地：服务器已升级到 `5715ca1` 并清理旧口径房间（索引备份 `lobby_index.pre-eol-*.json`，`LOBBY_RESTORE {"rooms":0}`，`scs-verify` 四项 OK）。部署首次自检曾误报 7788 未监听，原因是新版首次启动要先跑资源导入、`LOBBY_READY` 延后约 15 秒，属启动时序，不是故障。
 - 同口径核对：在服务器上跑同一探针，AFB 5.0 `d3f518d0…`、INS 5.4 `549d946a…`、FJ 5.1 `1dd07312…`，与工程完全相等。
 - 同批安装包：`SCS-PC.exe`（1.0.5.0）与 `SCS-Android.apk`（versionName 1.0.5 / versionCode 6，签名 `9fe38659…` 不变，可覆盖安装）；APK 内 `content_manifest.gd` 与工程字节一致，含 `_normalize_newlines`。
+
+## 11. 12/17 空降标记双端可见、死单位残留与丢包自愈
+
+- FJ 空降标记（用户实测“对手看不见伞降/机降占位”）：`airdrop_net.gd` 的 `_view_fj` 对手分支原来把 `wrecks/heads/orders/queue` 全给空，客机画不出占位标记。改为按 `ORDER_PUBLIC_KEYS`（uid/hex/mode/landed/gone/aborted/reduced）投影公开订单，`wrecks`/`heads` 深拷贝透传；预算、余量、待选、计划细节仍只留在规划方。炮击前阶段的 `airSupport` 分支保持不给对手订单。
+- 战斗后客机残留：`view_mirror.gd` 对被消灭单位原来只置 `eliminated`，hex/moved/attacked/defended/mp_spent 留旧值，客机会拿死单位继续算 ZOC、堆叠与“本回合已行动”。现在同时清 `hex=""`、`moved/attacked/defended=false`、`mp_spent=0.0`。
+- 真实弱网丢包：`client_session.gd` 新增看门狗（`last_msg_msec`、`WATCHDOG_IDLE_MSEC=4000`、`WATCHDOG_RESYNC_MSEC=8000`，`watchdog(now)` 由 `app.gd` 的 `_net_poll()` 每帧驱动）。连接活着但 4 秒无来信自动补一次全量 `resync`；收到 `ERR_STALE_SEQ` 立刻补同步。自动补同步的 welcome 不改写 `last_error`/`last_result`（`_keep_result_on_welcome` + `_send_depth`），玩家仍能看到“序号过期”这条拒绝提示。
+- 状态栏可诊断性：有待选时直接写“待你选择：战斗减损 · soviet”/“等待对手：…”，守方一眼能分辨“没收到”与“收到但被挡住”。
+- 回归：新增 `tests/test_net_ui_sync.gd`（44 断言：守方战斗减损拿到交互、双端同一张战果卡、答完收束后客机位置/阶段/回合与裁判一致、FJ 空降占位双端可见、FJ 防空窗按席位开合）与 `tests/test_net_watchdog.gd`（12 断言：丢包不误探、空闲补同步、STALE_SEQ 自愈并保留提示）。`test_net_fj_airdrop`、`test_net_fj_rules`、`test_net_ui_clicks`、`test_net_ui_updates`、`test_net_fj_full_wave`、`test_net_fj_ui_rules_cross_process`（84/0）、`test_net_ins_dz_place`、`test_net_manifest`、`test_net_pack_mismatch`、`test_net_manifest_eol` 全部通过。
+- 口径：作品摘要未变（未改 `data/works`），AFB 5.0 `d3f518d0…`、INS 5.4 `549d946a…`、FJ 5.1 `1dd07312…` 与服务器一致。
+- 落地：服务器已升级到 `7ff2b5c`（`scs-verify` 四项 OK，`LOBBY_RESTORE {"rooms":4}`）。同批安装包：`SCS-PC.exe`（1.0.6.0）与 `SCS-Android.apk`（versionName 1.0.6 / versionCode 7，签名 `9fe38659…` 不变，可覆盖安装）。

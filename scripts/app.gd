@@ -11639,6 +11639,15 @@ func _net_refresh_status() -> void:
 		txt += " · %s 已宣布炮击 %s（待结算）" % [
 			state.side_name(str(_net_pending_barrage.get("side", ""))),
 			str(_net_pending_barrage.get("target", ""))]
+	elif c != null and not (c.decision as Dictionary).is_empty():
+		# 待选归属直接写进状态栏：守方一眼能确认自己是否收到了战斗交互，
+		# 不用去猜是“没收到”还是“收到了但窗被挡住了”。
+		var dd: Dictionary = c.decision
+		var dtitle := ViewMirror.decision_title(dd)
+		if bool(dd.get("mine", false)):
+			txt += " · 待你选择：" + dtitle
+		else:
+			txt += " · 等待对手：" + dtitle
 	elif state.active_side != side:
 		txt += " · 等待对手"
 	if net_guest != null and net_guest.status != "ready":
