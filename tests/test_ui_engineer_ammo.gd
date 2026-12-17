@@ -205,8 +205,24 @@ func _run() -> void:
 			check("full ferry keeps both spans", (last.get("spans", []) as Array).size(), 2)
 			check("engineer stays in the anchor hex",
 				str(st.unit_state["T-ENG"]["hex"]), str(full["hex"]))
-			# 清掉这支渡口，后面桥测还在同一条 sea_a 上。
-			st.take_down_ferry(st.engineer_works.size() - 1, str(full["a"]))
+			# 撤渡口：两岸都应是候选，锚格不能作为落岸；点哪岸就落到哪岸。
+			app._refresh_work_rule_menu()
+			app._start_engineer("ferry_down")
+			var has_down_a := false
+			var has_down_b := false
+			for c in app._eng_cands:
+				if str(c.get("hex", "")) == str(full["a"]):
+					has_down_a = true
+				if str(c.get("hex", "")) == str(full["b"]):
+					has_down_b = true
+			check("take-down offers the a bank", has_down_a, true)
+			check("take-down offers the b bank", has_down_b, true)
+			app._on_hex_clicked(str(full["a"]))
+			check("take-down removes the full ferry", st.engineer_works.size(), 0)
+			check("engineer lands on the chosen bank",
+				str(st.unit_state["T-ENG"]["hex"]), str(full["a"]))
+			check("engineer is done after take-down", bool(st.unit_state["T-ENG"]["moved"]), true)
+			# 清掉状态，后面桥测还在同一条 sea_a 上。
 			st.unit_state["T-ENG"]["hex"] = sea_a
 			st.unit_state["T-ENG"]["mp_spent"] = 0.0
 			st.unit_state["T-ENG"]["moved"] = false

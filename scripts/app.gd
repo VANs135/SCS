@@ -8373,14 +8373,21 @@ func _engineer_candidates(uid: String, kind: String) -> Array:
 					or str(w.get("uid", "")) != uid:
 				continue
 			var spans: Array = w.get("spans", [])
-			var other := ""
+			var ends: Array = []
 			for sp in spans:
 				for x in sp:
-					if str(x) != hx:
-						other = str(x)
-			if other == "":
+					if not ends.has(str(x)):
+						ends.append(str(x))
+			if ends.size() < 2:
 				continue
-			out.append({"hex": other, "spans": spans.duplicate(true), "index": i})
+			# 跨整格渡口的锚格是水面/封锁格，不能作为落岸；两岸都要给候选。
+			# 单边渡口两岸都给候选，玩家可以留在本岸，也可以落到对岸。
+			var anchor := str(w.get("hex", ""))
+			var full := spans.size() == 2
+			for bank in ends:
+				if full and str(bank) == anchor:
+					continue
+				out.append({"hex": str(bank), "spans": spans.duplicate(true), "index": i})
 		return out
 	# 自身作锚的跨整格渡口：两个岸都高亮，点任一岸都按这一对相对海线摆渡。
 	var full_banks := {}
@@ -8480,13 +8487,10 @@ func _exit_engineer() -> void:
 	_update_action_context()
 
 
-## 工兵态下的盘面点击：点候选格边就作业，点自己所在格退出，点别处只提示。
+## 工兵态下的盘面点击：点候选格边就作业；撤渡口时自己的落岸也算候选，
+## 只有没有可点候选时才点自己所在格退出。
 func _engineer_click(hx: String) -> void:
 	var here := str(state.unit_state.get(_eng_uid, {}).get("hex", ""))
-	if hx == here:
-		_exit_engineer()
-		_refresh()
-		return
 	var cand: Dictionary = {}
 	for c in _eng_cands:
 		if str(c.get("hex", "")) == hx:
@@ -8497,6 +8501,10 @@ func _engineer_click(hx: String) -> void:
 			cand = c
 			break
 	if cand.is_empty():
+		if hx == here:
+			_exit_engineer()
+			_refresh()
+			return
 		_toast("点高亮的格边作业")
 		return
 	var uid := _eng_uid
@@ -8509,8 +8517,8 @@ func _engineer_click(hx: String) -> void:
 		_refresh()
 		return
 	if kind == "ferry_down":
-		if state.take_down_ferry(int(cand.get("index", -1)), here, uid):
-			_toast("渡口已撤，%s 落岸" % here)
+		if state.take_down_ferry(int(cand.get("index", -1)), hx, uid):
+			_toast("渡口已撤，%s 落岸" % hx)
 		else:
 			_toast("撤不了这处渡口")
 		_exit_engineer()
