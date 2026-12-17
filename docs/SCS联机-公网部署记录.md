@@ -9,7 +9,7 @@
 | 服务器 | `root@216.144.231.134`，SSH 端口 `18820`，hostname `ca`，Ubuntu 24.04.5 LTS，2 GB 内存，19 GB 根盘 |
 | 公网入口 | `216-144-231-134.sslip.io`（临时域名，A 记录指向服务器；正式域名待替换） |
 | 证书 | Let's Encrypt，`/etc/letsencrypt/live/216-144-231-134.sslip.io/`，同步到 `/etc/scs/certs/`；占位邮箱 `admin@216-144-231-134.sslip.io` |
-| 部署版本 | `main` @ `cbdca94`（含 Linux 裁判存活检测、部署导入修复、部署脚本复查修复、自检非 101 判失败与联机大厅一键连接） |
+| 部署版本 | `main` @ `175079e`（含 INS 1.15 工兵渡口/架桥/爆桥与初设指定渡口联机适配；公网大厅/裁判与最新客户端同版） |
 | 运行服务 | `scs-lobby.service`（Godot 4.7.2 headless，`127.0.0.1:7788`）、`caddy`（`0.0.0.0:80/443`） |
 | 应用目录 | `/opt/scs/game`、`/opt/scs/bin/godot`、`/opt/scs/config/lobby.json`、`/opt/scs/data/saves` |
 | 玩家信息 | `/opt/scs/data/lobby_info.json`；本机副本 `_工作文件/公网大厅_lobby_info_216-144-231-134.sslip.io.json` |
@@ -64,3 +64,9 @@ systemctl stop scs-lobby       # 停新局/等活动局收尾后：确认无 mat
   - 修复连接开始后 `_process` 未重新开启导致客户端不 poll 握手的回归；新增 `tests/test_net_default_lobby.gd` 覆盖一键连接、自动 hello/公开房、重复点击、自动重试。
   - 2026-12-17 上海本机公网实测：连接成功耗时约 19.6 秒，拿到 `公开房 0 个`，同线路短时 TCP 443 仍有间歇丢包；自动重试用于覆盖该波动。
   - 12/17 已将 `cbdca94` 重新部署到现网，服务器 `/opt/scs/game` 与客户端代码一致（含移动阶段修复与内置默认大厅）；`scs-verify` 全部 OK，`lobby_info.json` 保持原证书与 443 配置。
+
+## 7. 12/17 升级 INS 工兵联机版本
+
+- 代码提交 `175079e` 打包为 `scs-src-175079e.zip`（43.15 MB），上传并执行 `install_linux.sh` 升级；升级前确认无 `server/match_main.gd` 裁判进程，旧大厅停止时 `lobby_index.json` 中仅有一间等待中的房间（无活动局），重启后大厅日志 `LOBBY_RESTORE {"rooms":1}` 恢复。
+- 升级后 `/opt/scs/game/scripts/net/protocol.gd` 的 `ENGINEER_KINDS` 已包含 `ferry/setup_ferry/ferry_down/bridge`；`scs-lobby`、`caddy` 均 active，`/opt/scs/bin/scs-verify 216-144-231-134.sslip.io` 四项全部 OK，无残留裁判进程。
+- 同版客户端安装包：`_工作文件/发布/SCS-PC.exe`（157,775,568 字节）与 `_工作文件/发布/SCS-Android.apk`（87,037,597 字节，签名校验通过，assets 内含本轮联机代码）；PC 与 Android 包版本名 1.0.1 / versionCode 2，沿用内置官方大厅配置 `216-144-231-134.sslip.io:443`。
