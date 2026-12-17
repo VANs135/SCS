@@ -158,3 +158,17 @@ systemctl stop scs-lobby       # 停新局/等活动局收尾后：确认无 mat
 - **已知限制**：`trycloudflare.com` 的 quick tunnel 域名是每次重启随机生成的。当前域名 `web-mouse-defensive-refugees.trycloudflare.com`。只要 `scs-tunnel` 不重启，域名不变；重启后要查 `/opt/scs/lobby_endpoint.txt`，改 `data/net/default_lobby.json` 的 `host`/`commonName` 并重新出包。要长期固定域名，需要一个自有域名挂到 Cloudflare（换成命名隧道）。
 - 回归：新增 `tests/test_net_lobby_entries.gd`（20 断言：主/备入口解析、轮换粒度、内置入口判定、空 PEM 入口）；`test_net_default_lobby` 同步更新为隧道主入口 + 真实时间退避等待，FAILS 0；`test_home_menu` / `test_net_server_ui` / `test_net_lobby`(45) / `test_net_home_direct` / `test_net_wss`(22) / `test_net_lobby_reconnect_retry`(17) 全绿。
 - 落地：提交 `d694d5a`。安装包：`SCS-PC.exe`（1.0.9.0，157,810,272 字节，SHA-256 `46FF5825…FF05`）、`SCS-Android.apk`（1.0.9 / code 10，87,049,885 字节，签名 `9fe38659…8056` 可覆盖安装，SHA-256 `44DA602F…150B`）。作品摘要未变（服务端无需升级）。
+
+## 15. 12/17 掉线：客户端断了不重连，隧道改由入口轮换兜住
+
+- 现象：大厅连上之后过一阵“掉线”，界面停在“已断开大厅”，必须手动点连接才能回来。
+- 取证（服务器，12/17 全天）：`scs-lobby` 进程从 11:54 起一直活着（`LOBBY_READY` 后无重启、无 OOM，内存 596/1967 MB）；`caddy` 只有扫描器打进来的 502，无异常。`scs-tunnel` 13:45:25–13:46:07 连续 12 次 `status=203/EXEC`——那是当时替换 `/usr/local/bin/cloudflared` 二进制留下的空窗，systemd 找不到可执行文件，不是运行期崩；13:46:10 起恢复正常。也就是说**服务端没掉线**，掉的是客户端那条 WS。
+- 根因（代码）：`home.gd` 的断线重试守卫是 `if not lobby_connect_auto_retry or lobby_server_welcomed: return false`——**一旦连上过大厅（拿到 `hello`），再断就永不重试**，只把状态写成“已断开大厅”。叠加上第 14 节量化的下行丢包，任何一次断流都会变成“只能手点重连”。
+- 修复（`scripts/ui/home.gd`）：
+  - 新增 `lobby_reconnect_wanted` / `lobby_reconnect_attempt` 与常量 `LOBBY_RECONNECT_MAX_ATTEMPTS := 200`。掉线走**独立配额**（约 10 分钟、退避封顶 3 秒），不占首连的 30 次。
+  - `_lobby_poll()` 检测到 `last_error` 且已 `welcomed`：置重连标志、保住 `lobby_token`/房号、置 `lobby_rejoin_pending`，交给退避重连；连上后 `hello` 回包沿用既有逻辑自动 `rejoin_room` 回原席。
+  - `_lobby_open_connection()` 在重连时同样走 `_lobby_pick_entry()` 轮换入口（隧道 ↔ sslip 直连），不再钉死断掉的那条路。
+  - 连上即复位重连计数；手动“连接”也复位。
+- 回归：新增 `tests/test_home_lobby_watchdog.gd`（14 断言：掉线进重连、保席位、挂回房、退避排期、计数递增、配额用尽停手并提示、首连不吃重连配额、主备入口不同），ALL PASS；`test_net_lobby`(45) / `test_net_lobby_rejoin`(34) / `test_net_lobby_reconnect_retry`(17) / `test_net_default_lobby` / `test_net_lobby_entries` / `test_net_server_ui` / `test_home_menu` 全绿。
+- 另一处同批修复：等待室与建房页的作品/剧本/阵营三个 `OptionButton` 关掉 `fit_to_longest_item`、固定宽度并裁字，选完不再整页重建（改由服务器 `room_info` 回包重建一次）——原先换作品时宽度随最长条目伸缩、选完立刻销毁重建，观感就是“选项卡在跳”。
+- 落地：提交 `643b67f`（下拉）、`47c7cfc`（掉线重连）。服务端未改，摘要不变。
