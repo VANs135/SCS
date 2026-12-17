@@ -174,6 +174,9 @@ func _dispatch(type: String, req: Dictionary, c: Dictionary = {}) -> Dictionary:
 		"lobby_list":
 			return {"ok": true, "rooms": service.list_rooms(str(req.get("workFilter", "")))}
 		"lobby_room":
+			# 客户端每秒轮询一次房间；带席位凭证的轮询顺带续在线标记，
+			# 否则大厅重启或连接迁移后席位会一直是旧状态。
+			_bind_seat_token(c, str(req.get("token", "")))
 			var by_code: Dictionary = service.get_by_code(str(req.get("code", "")))
 			if by_code.is_empty():
 				return {"ok": false, "code": "NO_ROOM", "error": "房号不存在"}
@@ -254,6 +257,9 @@ func _dispatch(type: String, req: Dictionary, c: Dictionary = {}) -> Dictionary:
 			if bool(left.get("ok", false)) and not c.is_empty():
 				c["seatToken"] = ""
 			return left
+		"lobby_kick":
+			_bind_seat_token(c, str(req.get("token", "")))
+			return service.kick_guest(str(req.get("token", "")))
 		"lobby_online":
 			var token := str(req.get("token", ""))
 			var online := bool(req.get("online", true))

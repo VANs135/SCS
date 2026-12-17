@@ -2122,6 +2122,17 @@ func _render_net_wait() -> void:
 	_add(leave, ll, Vector2.ZERO, leave.size)
 	_hit(leave, func(): _lobby_leave_room())
 
+	# 对手换机或卡在旧客户端时，房主直接清席，不必重开房。
+	if lobby_match_seat == "a" and str(rd.get("state", "")) == "waiting" \
+			and not (rd.get("seats", {}) as Dictionary).get("b", {}).is_empty():
+		var kick := _panel(actions, Vector2(130, 86), Vector2(124, 26),
+			_style(C_INSET, C_LINE, 5))
+		kick.name = "WaitKickGuest"
+		var kl := _label("清空对手席", 8.5, C_AMBER)
+		kl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_add(kick, kl, Vector2.ZERO, kick.size)
+		_hit(kick, func(): _lobby_kick_guest())
+
 	var invite_panel := _panel(page_root, Vector2(56, 330), Vector2(784, 40),
 		_style(C_INSET, C_LINE, 5))
 	var invite_text := "房号 %s · 等待房主开局" % str(rd.get("code", ""))
@@ -2667,7 +2678,7 @@ func _lobby_poll() -> void:
 		var code := str(lobby_room_data.get("code", ""))
 		if code != "" and now - lobby_room_poll_ms > 1000:
 			lobby_room_poll_ms = now
-			_lobby_track(lobby_client.room_info(code), "room")
+			_lobby_track(lobby_client.room_info(code, lobby_token), "room")
 		# 裁判租约失效或大厅重启后，服务端会先把两席置离线；仍在本页的
 		# 客户端必须重新声明在线，否则房主会被 OFFLINE 挡住或对着空席开局。
 		if str(lobby_room_data.get("state", "")) == "waiting" and lobby_token != "" \
@@ -2711,7 +2722,7 @@ func _lobby_on_result(msg: Dictionary) -> void:
 			lobby_server_status = "房间配置已变化，正在刷新准备状态"
 			var code := str(lobby_room_data.get("code", ""))
 			if code != "":
-				_lobby_track(lobby_client.room_info(code), "room")
+				_lobby_track(lobby_client.room_info(code, lobby_token), "room")
 		if action == "update":
 			lobby_update_intent = ""
 		return
@@ -2733,6 +2744,8 @@ func _lobby_on_result(msg: Dictionary) -> void:
 			lobby_ready_wanted = false
 			lobby_update_intent = ""
 			lobby_server_status = "已进入房间 " + str(lobby_room_data.get("code", ""))
+			if bool(msg.get("tookOver", false)):
+				lobby_server_status = "已接管对手留下的离线席位（房号 %s）" % str(lobby_room_data.get("code", ""))
 			if action == "create" and not bool(lobby_room_data.get("public", true)):
 				_lobby_track(lobby_client.invite_for_host(lobby_token), "invite")
 			_goto("net_wait")
@@ -2822,6 +2835,14 @@ func _lobby_on_result(msg: Dictionary) -> void:
 			lobby_match_requested = false
 			lobby_online_ms = 0
 			_goto("lobby")
+		"kick":
+			var kicked_room = msg.get("room", {})
+			if kicked_room is Dictionary and not (kicked_room as Dictionary).is_empty():
+				lobby_room_data = (kicked_room as Dictionary).duplicate(true)
+			lobby_ready_wanted = false
+			lobby_server_status = "已清空对手席位，可把房号给新对手"
+			if page == "net_wait":
+				call_deferred("_render")
 	if action == "hello" and (page == "lobby" or page == "net_server"):
 		_lobby_track(lobby_client.list_rooms(""), "list")
 
@@ -2921,6 +2942,14 @@ func _lobby_leave_room() -> void:
 		return
 	_lobby_track(lobby_client.leave_room(lobby_token), "leave")
 	lobby_server_status = "正在离开房间…"
+	_render()
+
+
+func _lobby_kick_guest() -> void:
+	if lobby_client == null or lobby_token == "":
+		return
+	_lobby_track(lobby_client.kick_guest(lobby_token), "kick")
+	lobby_server_status = "正在清空对手席位…"
 	_render()
 
 

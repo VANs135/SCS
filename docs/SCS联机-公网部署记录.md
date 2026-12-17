@@ -82,3 +82,14 @@ systemctl stop scs-lobby       # 停新局/等活动局收尾后：确认无 mat
 
 - 落地：服务器已升级到 `a6dcf6b`（升级前备份 `/opt/scs/data/saves_old_digest_20261217_0922.tar.gz`，旧索引存为 `lobby_index.old-digest.json`，两间旧口径测试局与两个残留裁判进程已清掉，重启后 `LOBBY_RESTORE {"rooms":0}`，`scs-verify` 四项 OK）。同批安装包：`SCS-PC.exe`（157,776,048 字节，1.0.3.0）与 `SCS-Android.apk`（87,037,597 字节，versionName 1.0.3 / versionCode 4，签名校验通过）。
 - 回归：`test_net_manifest` 9/0、`test_net_pack_mismatch` 9/0、`test_net_lobby_service` 128/0。
+
+## 9. 12/17 修复“离房后重进显示两席已满”
+
+- 现象：进房后离开，再用同一房号加入，提示“两席已满，后来者不能顶替”，房号从此不可用。
+- 根因：客席退出（关游戏、切后台被杀、断网）时大厅把该席标成离线但**席位仍占着**，`join_room` 只认“席位为空”，于是离线残留的客席把房号永久占满；房主也因此凑不齐在线两席，开不了局。
+- 修复（只动联机层，规则未改）：
+  - `join_room`：无空席时，若客席存在但 `online=false`，允许顶替并重建该席（换新凭证、rev+1、清双方准备），回包带 `tookOver`；房主席不顶替，避免房主身份被抢。
+  - 新增 `kick_guest` + `lobby_kick`：房主在等待室可清空对手席，对手换机或卡在旧客户端时不必重开房；等待室房主侧多一个“清空对手席”按钮。
+  - 新增 `expire_idle`：大厅每 30 秒扫一次，两席都离线且静默超 10 分钟（或无论在线与否静默超 60 分钟）就关房、释放房号并结束该房裁判进程，避免僵尸房占房号与 7800+ 端口。
+  - 客户端 `room_info` 轮询带上席位凭证，大厅据此续在线标记（此前连接迁移或大厅重启后席位会一直停在旧状态）。
+- 回归：新增 `tests/test_net_lobby_rejoin.gd`（23 断言，覆盖正常离席重进、离线席顶替、在线席拒抢、房主清席、客席无权清人、僵尸房回收）；`test_net_lobby_service` 128/0、`test_net_lobby_multi` 14/0、`test_net_server_ui` 0 失败。

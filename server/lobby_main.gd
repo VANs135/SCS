@@ -229,9 +229,23 @@ func _run() -> void:
 	var base2 := str(cfg.get("saveDir", "user://net_lobby"))
 	var index_path2 := str(cfg.get("indexPath", base2.path_join("lobby_index.json")))
 	var last_save := 0
+	var last_expire := 0
 	while true:
 		net.poll()
 		var now := Time.get_ticks_msec()
+		if now - last_expire > 30000:
+			last_expire = now
+			# 两席都退出的房间不能一直占着房号与裁判端口。
+			var swept: Dictionary = svc.expire_idle()
+			var closed_rooms: Array = swept.get("closed", [])
+			if not closed_rooms.is_empty():
+				print("LOBBY_EXPIRE ", JSON.stringify({"rooms": closed_rooms.size(),
+					"pids": (swept.get("pids", []) as Array).size()}))
+			for pid in swept.get("pids", []):
+				if int(pid) > 0 and not OS.is_process_running(int(pid)):
+					continue
+				if int(pid) > 0:
+					OS.kill(int(pid))
 		if now - last_save > 2000:
 			last_save = now
 			svc.save_to(index_path2)

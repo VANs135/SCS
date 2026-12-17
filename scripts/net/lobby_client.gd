@@ -110,8 +110,8 @@ func reply_side(token: String, accept: bool, rev: int) -> String:
 	return request("lobby_side_reply", {"token": token, "accept": accept, "rev": rev})
 
 
-func room_info(code: String) -> String:
-	return request("lobby_room", {"code": code})
+func room_info(code: String, token: String = "") -> String:
+	return request("lobby_room", {"code": code, "token": token})
 
 
 func match_info(token: String) -> String:
@@ -124,6 +124,11 @@ func start_match(token: String) -> String:
 
 func leave_room(token: String) -> String:
 	return request("lobby_leave", {"token": token})
+
+
+## 房主移除客席；对手换机或卡死时不用重开房。
+func kick_guest(token: String) -> String:
+	return request("lobby_kick", {"token": token})
 
 
 func set_online(token: String, online: bool) -> String:

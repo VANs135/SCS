@@ -111,10 +111,20 @@ func join_room(code: String, player: String, invite_token: String = "",
 			and str(room.contentDigest) != content_digest:
 		return _fail(Proto.ERR_PACK_MISMATCH, "作品内容版本与房间不同")
 	var empty := ""
+	var take_over := false
 	for seat in ["a", "b"]:
-		if (room.seats[seat] as Dictionary).is_empty():
+		var s: Dictionary = room.seats[seat]
+		if s.is_empty():
 			empty = seat
 			break
+	if empty == "":
+		# 客席占位但已离线（对手退出、掉线、被系统杀掉进程）时允许顶替：
+		# 否则房号会永久卡在“两席已满”，房主也开不了局。房主席不顶替，
+		# 房主掉线由 expire_idle 关房，避免被人抢走房主身份。
+		var guest: Dictionary = room.seats["b"]
+		if not guest.is_empty() and not bool(guest.get("online", true)):
+			empty = "b"
+			take_over = true
 	if empty == "":
 		return _fail("ROOM_FULL", "两席已满，后来者不能顶替")
 	room.seats[empty] = _make_seat(player, str(room.guestSide if empty == "b" else room.hostSide),
@@ -128,8 +138,11 @@ func join_room(code: String, player: String, invite_token: String = "",
 	room.rev = int(room.rev) + 1
 	_reset_ready(room)
 	var joined: Dictionary = room.seats[empty]
-	return {"ok": true, "room": _public_room(room), "seat": str(empty),
+	var out := {"ok": true, "room": _public_room(room), "seat": str(empty),
 		"token": str(joined.token), "resumeToken": str(joined.resumeToken)}
+	if take_over:
+		out["tookOver"] = true
+	return out
 
 
 func set_ready(seat_token: String, ready: bool, room_rev: int) -> Dictionary:
@@ -594,6 +607,58 @@ func leave_room(seat_token: String) -> Dictionary:
 		room.state = ST_CLOSED
 		by_code.erase(str(room.code))
 	return {"ok": true, "kept": false}
+
+
+## 房主清掉客席：对手换机、卡在旧客户端或掉线不回来时，不必重开房。
+func kick_guest(seat_token: String) -> Dictionary:
+	var found := _find_by_token(seat_token)
+	if found.is_empty():
+		return _fail("NOT_JOINED", "席位凭证无效")
+	var room: Dictionary = rooms[str(found.roomId)]
+	if str(found.seat) != "a":
+		return _fail("NOT_HOST", "只有房主能移除对手")
+	if str(room.state) != ST_WAITING:
+		return _fail("ROOM_CLOSED", "房间已经开局或关闭")
+	if (room.seats["b"] as Dictionary).is_empty():
+		return {"ok": true, "room": _public_room(room), "empty": true}
+	room.seats["b"] = {}
+	room["swapProposal"] = {}
+	room.rev = int(room.rev) + 1
+	_reset_ready(room)
+	room.updatedAt = _now()
+	return {"ok": true, "room": _public_room(room)}
+
+
+## 回收僵尸房间，避免房号和裁判端口被永久占住：
+##   - 两席都不在线且静默超过 soft_idle 秒；
+##   - 无论如何静默超过 hard_idle 秒（客户端断网未关连接时 online 会一直是 true）。
+## 返回被关的房间与要一并结束的裁判 pid，由大厅入口去杀进程。
+func expire_idle(soft_idle: int = 600, hard_idle: int = 3600) -> Dictionary:
+	var closed: Array = []
+	var pids: Array = []
+	var now := _now()
+	for room_id in rooms.keys():
+		var room: Dictionary = rooms[str(room_id)]
+		if str(room.state) == ST_CLOSED:
+			continue
+		var idle := now - int(room.get("updatedAt", now))
+		var both_off := true
+		for seat in ["a", "b"]:
+			var s: Dictionary = room.seats[seat]
+			if not s.is_empty() and bool(s.get("online", false)):
+				both_off = false
+				break
+		if not (idle >= hard_idle or (both_off and idle >= soft_idle)):
+			continue
+		room.state = ST_CLOSED
+		by_code.erase(str(room.code))
+		var pid := int(room.get("matchPid", 0))
+		if pid > 0:
+			pids.append(pid)
+			room["matchPid"] = 0
+		room.updatedAt = now
+		closed.append(str(room_id))
+	return {"closed": closed, "pids": pids}
 
 
 ## 公开房列表；私房整条不出现，连房名和房号都不给。
