@@ -19,6 +19,9 @@ const LOBBY_CONNECT_MAX_ATTEMPTS := 30
 const LOBBY_RETRY_GAP_MS := 700
 ## 退避上限：越试越慢，避免断流期把次数烧光。
 const LOBBY_RETRY_GAP_MAX_MS := 3000
+## 已经进过大厅（拿到 hello）之后掉线，不算“首连失败”：重连要走独立的配额，
+## 10 分钟左右一直重连，退避封顶 3 秒。上游隧道重启换域名时靠这段窗口撑过去。
+const LOBBY_RECONNECT_MAX_ATTEMPTS := 200
 ## headless 下 class_name 缓存不一定已经刷新，房间类和盘面脚本一样走 preload。
 const LobbyRoomData = preload("res://scripts/net/lobby.gd")
 const DirectMatchScript = preload("res://scripts/net/direct_match.gd")
@@ -109,6 +112,9 @@ var lobby_rtt_ms := -1
 var lobby_ping_ms := 0
 var lobby_servers: Array = []
 var lobby_server_welcomed := false
+## 进过大厅后掉线：置真后走重连配额（不影响首连的 30 次），连上即自动回原席。
+var lobby_reconnect_wanted := false
+var lobby_reconnect_attempt := 0
 var lobby_rooms: Array = []
 var lobby_room_data: Dictionary = {}
 var lobby_token := ""
@@ -2795,14 +2801,19 @@ func _lobby_load_local_info() -> void:
 func _lobby_connect() -> void:
 	lobby_connect_auto_retry = false
 	lobby_connect_attempt = 1
+	lobby_reconnect_wanted = false
+	lobby_reconnect_attempt = 0
 	_lobby_open_connection()
 
 
 func _lobby_open_connection(render_now: bool = true) -> void:
 	lobby_retry_at_ms = 0
 	_lobby_disconnect()
-	if lobby_connect_auto_retry:
-		var entry: Dictionary = _lobby_pick_entry(lobby_connect_attempt)
+	if lobby_connect_auto_retry or lobby_reconnect_wanted:
+		# 掉线重连同样轮换入口：上游隧道重启会换域名，钉死原地址只会一直空打。
+		var pick_attempt := lobby_reconnect_attempt if lobby_reconnect_wanted \
+			else lobby_connect_attempt
+		var entry: Dictionary = _lobby_pick_entry(pick_attempt)
 		if not entry.is_empty():
 			_lobby_apply_server(entry)
 	var host := lobby_server_host.strip_edges()
@@ -2857,22 +2868,37 @@ func _lobby_disconnect() -> void:
 
 
 func _lobby_retry_if_possible() -> bool:
-	if not lobby_connect_auto_retry or lobby_server_welcomed:
+	# 两条配额分开算：
+	# · 首连（从没 welcomed 过）—— 受 LOBBY_CONNECT_MAX_ATTEMPTS 约束，用户点“断开”即停；
+	# · 掉线重连（welcomed 过）—— 独立配额，退避封顶 3 秒，一直撑到上游恢复。
+	var gap_index := 0
+	if lobby_reconnect_wanted:
+		if lobby_reconnect_attempt >= LOBBY_RECONNECT_MAX_ATTEMPTS:
+			return false
+		lobby_reconnect_attempt += 1
+		gap_index = lobby_reconnect_attempt
+	elif not lobby_connect_auto_retry or lobby_server_welcomed:
 		return false
-	if lobby_connect_attempt >= LOBBY_CONNECT_MAX_ATTEMPTS:
+	elif lobby_connect_attempt >= LOBBY_CONNECT_MAX_ATTEMPTS:
 		return false
-	lobby_connect_attempt += 1
+	else:
+		lobby_connect_attempt += 1
+		gap_index = lobby_connect_attempt
 	# 先关掉这一轮的半成品连接，退避一小会儿再重开：连续空打只会把重试次数烧光。
 	if lobby_client != null:
 		lobby_client.close()
 	lobby_client = null
 	lobby_connect_ms = 0
 	lobby_server_welcomed = false
-	var gap: int = mini(LOBBY_RETRY_GAP_MS * lobby_connect_attempt, LOBBY_RETRY_GAP_MAX_MS)
+	var gap: int = mini(LOBBY_RETRY_GAP_MS * gap_index, LOBBY_RETRY_GAP_MAX_MS)
 	lobby_retry_at_ms = Time.get_ticks_msec() + gap
-	lobby_server_status = "第 %d/%d 次尝试连接大厅…（跨境链路丢包，稍后自动重来）" % [
-		lobby_connect_attempt, LOBBY_CONNECT_MAX_ATTEMPTS]
-	if page == "lobby" or page == "net_server":
+	if lobby_reconnect_wanted:
+		lobby_server_status = "大厅连接中断，第 %d 次重连…（约 %d 秒内自动恢复）" % [
+			lobby_reconnect_attempt, int(LOBBY_RECONNECT_MAX_ATTEMPTS * LOBBY_RETRY_GAP_MAX_MS / 1000)]
+	else:
+		lobby_server_status = "第 %d/%d 次尝试连接大厅…（跨境链路丢包，稍后自动重来）" % [
+			lobby_connect_attempt, LOBBY_CONNECT_MAX_ATTEMPTS]
+	if page == "lobby" or page == "net_server" or page == "net_wait":
 		call_deferred("_render")
 	return true
 
@@ -2888,8 +2914,14 @@ func _lobby_poll() -> void:
 				continue
 			_lobby_on_result(raw)
 	if lobby_client.last_error != "":
+		# 已经连上过大厅（拿到 hello）又断：这是掉线，不是首连失败。
+		# 保留房号与席位凭证，走重连配额一直重试；连上后 hello 回包会自动回原席。
+		if lobby_server_welcomed:
+			lobby_reconnect_wanted = true
+			lobby_rejoin_pending = lobby_token != ""
 		if _lobby_retry_if_possible():
 			return
+		lobby_reconnect_wanted = false
 		var err_value: String = str(lobby_client.last_error)
 		var err_text: String
 		if lobby_connect_auto_retry:
@@ -2939,6 +2971,9 @@ func _lobby_poll() -> void:
 	lobby_connect_attempt = 0
 	if not lobby_server_welcomed:
 		lobby_server_welcomed = true
+		# 这一轮连上了：重连配额与标志复位，下一次掉线还能重新撑满窗口。
+		lobby_reconnect_wanted = false
+		lobby_reconnect_attempt = 0
 		_lobby_save_server(lobby_server_host, int(lobby_server_port),
 			lobby_server_cert, lobby_server_cn)
 		_lobby_track(lobby_client.hello(""), "hello")
