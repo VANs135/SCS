@@ -14,7 +14,11 @@
     "bridge_type": "full_hex_pontoon",
     "route": null,
     "notank": false,
-    "map_bridge_id": "H:A.49.7"
+    "map_bridge_id": "H:A.49.7",
+    "banks": [
+      "A.48.7",
+      "A.50.7"
+    ]
   },
   "catalog": [
     {

@@ -154,6 +154,12 @@ func ferry_retreat_allowed() -> bool:
 
 
 func movement_step_cost(state, uid: String, from_hx: String, to_hx: String) -> Variant:
+	# 1.15b：工兵渡口只给本方用。这一步必须先于 is_ferry_crossing，
+	# 否则任何一方都会把工兵渡口当成印刷渡口而免费过河。
+	var ew: Dictionary = state.engineer_crossing_work(from_hx, to_hx)
+	if not ew.is_empty() and str(ew.get("kind", "")) == "ferry" \
+			and state.unit_side(uid) != str(ew.get("side", "")):
+		return GameState.INF
 	if not is_ferry_crossing(state, from_hx, to_hx):
 		return null
 	if state.phase != GameState.Phase.MOVEMENT:
@@ -1417,6 +1423,11 @@ func _bfs_supply(state, side: String, sources: Array, dz_sources: bool = false) 
 		# 邻接表里，但格边 token 是 sea_line。两条路径都要显式加入，否则德军/
 		# 空降师的补给迹线会看着河岸过不去。
 		for ferry_to in supply_links(state, cur):
+			if not nbs.has(ferry_to):
+				nbs.append(ferry_to)
+		# 1.15b：工兵跨整格渡口也计入补给迹线，但只给渡口所属一方用
+		# （原文 only friendly units may use the Ferry for any purpose）。
+		for ferry_to in state.engineer_ferry_links(cur, side):
 			if not nbs.has(ferry_to):
 				nbs.append(ferry_to)
 		for nb in nbs:

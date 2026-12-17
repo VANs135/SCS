@@ -22,6 +22,7 @@ func _prepare_bridges() -> void:
 	g.engineer_works.clear()
 	g.pontoon_ready = false
 	g.pontoon_hex = ""
+	g.pontoon_banks.clear()
 	if g.profile == null:
 		return
 	var path = str(g.profile.data_dir) + "bridges.json"
@@ -36,6 +37,9 @@ func _prepare_bridges() -> void:
 			g.bridge_catalog[str(e.get("id", ""))] = e
 	var pon: Dictionary = bd.get("pontoon", {}) if bd.get("pontoon", {}) is Dictionary else {}
 	g.pontoon_hex = str(pon.get("hex", ""))
+	for bank in pon.get("banks", []):
+		if str(bank) != "":
+			g.pontoon_banks.append(str(bank))
 	var sc: Dictionary = bd.get("scenarios", {}) if bd.get("scenarios", {}) is Dictionary else {}
 	var entry = sc.get(str(g.scenario.get("scenarioId", "")), {})
 	if not (entry is Dictionary):
@@ -228,6 +232,7 @@ func _bridge_note_enter(uid: String, hx: String) -> void:
 
 ## 盟军移动阶段开始时，桥端已经有盟军，也要立刻问一次。
 func _bridge_scan_movement_start() -> void:
+	_bridge_scan_pontoon_start()
 	if g.active_side != "allied" or g.bridges.is_empty():
 		return
 	for b in g.bridges:
@@ -326,28 +331,61 @@ func _resolve_blown_bridge(b: Dictionary) -> void:
 	g.invalidate_zoc()
 
 
-## 1.15d：盟军工兵进入与 Arnhem 浮桥格相邻的公路格，即可把浮桥铺成。
+## 1.15d：任何工兵「本方移动阶段开始时就在连接安恒浮桥格的公路格上」
+## （1.15a 的 emplaced：未移动、未 DG），浮桥即铺成；不是移动进去的瞬间铺。
+func _bridge_scan_pontoon_start() -> void:
+	if g.pontoon_ready or g.pontoon_hex == "" or not g.hexes.has(g.pontoon_hex):
+		return
+	for uid in g.unit_state.keys():
+		if g.unit_side(str(uid)) != g.active_side:
+			continue
+		_bridge_check_pontoon(str(uid), str((g.unit_state[uid] as Dictionary).get("hex", "")))
+
+
 func _bridge_check_pontoon(uid: String, hx: String) -> void:
 	if g.pontoon_ready or g.pontoon_hex == "" or not g.hexes.has(g.pontoon_hex):
 		return
-	if g.unit_side(uid) != "allied":
+	if not g.unit_state.has(uid) or str((g.unit_state[uid] as Dictionary).get("hex", "")) != hx:
 		return
 	var caps: Array = g.unit_def(uid).get("capabilities", [])
 	if not caps.has("pontoon_bridge_complete"):
 		return
-	if HexGrid.distance(hx, g.pontoon_hex) != 1:
+	if not _pontoon_emplaced(uid, hx):
 		return
-	if not _bridge_end_has_road(hx):
-		return
+	g.push_undo("铺安恒浮桥")
 	g.pontoon_ready = true
-	g._log("1.15d：%s 进入 %s，Arnhem 浮桥铺成（Pontoon Completed），此后按全格桥使用。" % [
+	g._log("1.15d：工兵 %s 已在 %s（安恒浮桥旁的公路格）就位，浮桥铺成（Pontoon Completed），此后按全格桥使用。" % [
 		g.unit_name(uid), hx])
 	g.state_revision += 1
 
 
-func _bridge_end_has_road(hx: String) -> bool:
-	var h: Dictionary = g.hexes.get(hx, {})
-	for tk in (h.get("hexsides", {}) as Dictionary).values():
-		if str(tk).contains("road") or str(tk).contains("railroad"):
-			return true
-	return false
+## 1.15a：emplaced = 本方移动阶段开始时就在该公路格上，且未移动、未 DG。
+func _pontoon_emplaced(uid: String, hx: String) -> bool:
+	# 1.15a/1.15d：必须是该工兵本方（friendly）的移动阶段，不能借对方的
+	# 移动阶段开局扫描完成浮桥。
+	if g.phase != g.Phase.MOVEMENT or not g.is_alive(uid):
+		return false
+	if g.unit_side(uid) != g.active_side:
+		return false
+	if not _pontoon_road_hex(hx):
+		return false
+	var st: Dictionary = g.unit_state.get(uid, {})
+	if st.is_empty() or bool(st.get("dg", false)):
+		return false
+	return not bool(st.get("moved", false)) and float(st.get("mp_spent", 0.0)) <= 0.01
+
+
+## 1.15d：必须是「进入并紧邻浮桥格的公路格」，不是随便一个带路的邻格。
+func _pontoon_road_hex(hx: String) -> bool:
+	if hx == "" or hx == g.pontoon_hex:
+		return false
+	if HexGrid.distance(hx, g.pontoon_hex) != 1:
+		return false
+	# 1.15d「either of the road hexes」：两端岸格都算进桥公路格。
+	if g.pontoon_banks.has(hx):
+		return true
+	var phex: Dictionary = g.hexes.get(g.pontoon_hex, {})
+	if (phex.get("road_nb", []) as Array).has(hx):
+		return true
+	var edge := str(g.edge_kind(g.pontoon_hex, hx)).to_lower()
+	return edge.contains("road") or edge.contains("railroad")

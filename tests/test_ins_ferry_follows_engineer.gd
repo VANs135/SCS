@@ -73,6 +73,14 @@ func _run() -> void:
 	var made: Dictionary = s.create_ferry("T-ENG", [[sea_a, sea_b]])
 	check("ferry is created", made.get("ok"), true)
 	check("own side crosses the engineer ferry", s.step_cost("T-ENG", sea_a, sea_b), 0.0)
+	# 1.15b：只有本方能用——敌方不能走，也不能拿它当补给线。
+	var ger_def: Dictionary = eng_def.duplicate(true)
+	ger_def["side"] = "german"
+	s.unit_defs["T-GER"] = ger_def
+	check("enemy cannot cross the single-edge engineer ferry",
+		s.step_cost("T-GER", sea_b, sea_a) >= GameState.INF, true)
+	check("enemy supply cannot use the single-edge engineer ferry",
+		s.profile._bfs_supply(s, "german", [sea_b], false).has(sea_a), false)
 
 	# 工兵不能自己走开：走法场为空，move_unit 也进不去
 	check("the ferry engineer has no walk field", s.walk_field("T-ENG").get("dist", {}).size(), 0)
@@ -142,8 +150,17 @@ func _run() -> void:
 		check("the two banks are linked directly",
 			s._is_ferry_crossing(bank_a, bank_b), true)
 		check("own side crosses bank to bank", s.step_cost("T-ENG3", bank_a, bank_b), 0.0)
+		check("enemy cannot cross the full hex engineer ferry",
+			s.step_cost("T-GER", bank_a, bank_b) >= GameState.INF, true)
 		check("the full hex ferry counts as a ferry link",
 			s.engineer_ferry_links(bank_a).has(bank_b), true)
+		# 1.15b：只有架渡口的一方能用，补给迹线同样要走这条直连
+		check("enemy side does not get the ferry link",
+			s.engineer_ferry_links(bank_a, "german").has(bank_b), false)
+		var sup: Dictionary = s.profile._bfs_supply(s, "allied", [bank_a], false)
+		check("full hex ferry is in the friendly supply trace", sup.has(bank_b), true)
+		var sup_enemy: Dictionary = s.profile._bfs_supply(s, "german", [bank_a], false)
+		check("full hex ferry is not in the enemy supply trace", sup_enemy.has(bank_b), false)
 		# 友军从这岸出发，可达里直接有对岸
 		s.unit_defs["T-INF"] = eng_def
 		s._place_unit("T-INF", bank_a, false)
@@ -163,6 +180,13 @@ func _run() -> void:
 		check("the engineer lands on the chosen bank",
 			str(s.unit_state["T-ENG3"]["hex"]), bank_b)
 		check("the bank link is gone", s._is_ferry_crossing(bank_a, bank_b), false)
+
+	# 1.14：本回合渡口配额必须进撤回/联机快照
+	s.ferry_crossings = {"allied": 2}
+	var snap: Dictionary = s._capture_state()
+	s.ferry_crossings = {"allied": 0}
+	s._restore_state(snap)
+	check("ferry crossings survive undo/snapshot", int(s.ferry_crossings.get("allied", 0)), 2)
 
 	print("FAILS=", fails)
 	quit(1 if fails > 0 else 0)

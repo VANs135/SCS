@@ -215,9 +215,12 @@ var bridges: Array = []
 var bridge_queue: Array = []
 var bridge_data: Dictionary = {}          # bridges.json 只读缓存
 var bridge_catalog: Dictionary = {}       # id -> 目录条目
-## 1.15d Arnhem 浮桥：盟军工兵到位后铺成，此后当 Full Hex Bridge 用。
+## 1.15d Arnhem 浮桥：工兵在本方移动阶段开局就位后铺成，此后当 Full Hex Bridge 用。
 var pontoon_ready := false
 var pontoon_hex := ""
+## 浮桥两端岸格（1.15d「the road hexes entering and adjacent」）；铺成后
+## 这两格与浮桥格之间按桥通行，而不是按海线判死。
+var pontoon_banks: Array = []
 ## 1.15 工兵作业：临时渡口与桥接单位架起的桥。
 ## 条目：{kind:"ferry"/"bridge", side, hex, spans:[[a,b],...], turn, unit}
 ## `unit` 为桥侧翻面后寄存的单位状态（此时它不算单位、不占堆叠）。
@@ -567,6 +570,7 @@ func _capture_state() -> Dictionary:
 		"bridge_queue": bridge_queue.duplicate(),
 		"pontoon_ready": pontoon_ready,
 		"engineer_works": engineer_works.duplicate(true),
+		"ferry_crossings": ferry_crossings.duplicate(),
 		"overstack_pending": overstack_pending.duplicate(true),
 		"retreat_loss_pending": retreat_loss_pending.duplicate(true),
 		"retreat_resolution": _retreat_resolution.duplicate(true),
@@ -626,6 +630,7 @@ func _restore_state(snap: Dictionary) -> void:
 	bridge_queue = (snap.get("bridge_queue", bridge_queue) as Array).duplicate()
 	pontoon_ready = bool(snap.get("pontoon_ready", pontoon_ready))
 	engineer_works = (snap.get("engineer_works", engineer_works) as Array).duplicate(true)
+	ferry_crossings = (snap.get("ferry_crossings", ferry_crossings) as Dictionary).duplicate()
 	overstack_pending = (snap.get("overstack_pending", overstack_pending) as Array).duplicate(true)
 	retreat_loss_pending = (snap.get("retreat_loss_pending", []) as Array).duplicate(true)
 	_retreat_resolution = (snap.get("retreat_resolution", {}) as Dictionary).duplicate(true)
@@ -3549,7 +3554,16 @@ func edge_kind(from_hx: String, to_hx: String) -> String:
 	if dir == "":
 		return ""
 	var sides: Dictionary = hexes.get(from_hx, {}).get("hexsides", {})
-	return str(sides.get(dir, ""))
+	var kind := str(sides.get(dir, ""))
+	# 1.15d：浮桥铺成后按 Full Hex Bridge 用。地图只在北岸画了桥/路边，
+	# 南岸那条海线没有 bridge token；这里把两端岸格与浮桥格之间的边补成桥，
+	# 否则浮桥铺成了也只能从北岸进、南岸永远看着是海线。
+	if pontoon_ready and pontoon_hex != "" and pontoon_banks.size() == 2:
+		var is_bank_edge := (from_hx == pontoon_hex and pontoon_banks.has(to_hx)) \
+			or (to_hx == pontoon_hex and pontoon_banks.has(from_hx))
+		if is_bank_edge and not kind.to_lower().contains("bridge"):
+			kind = "bridge" if kind == "" else kind + "+bridge"
+	return kind
 
 
 func edge_cost(from_hx: String, to_hx: String, udef: Dictionary = {}, uid: String = "") -> float:
@@ -3684,6 +3698,15 @@ func can_enter_for_zoc(uid: String, from_hx: String, to_hx: String, side_overrid
 	if respect_play_area and profile != null and profile.has_method("in_play_area") \
 			and not profile.in_play_area(to_hx) and not is_exit_hex(to_hx):
 		return false
+	var ew := engineer_crossing_work(from_hx, to_hx)
+	var use_side := side_override
+	if use_side == "" and not ew.is_empty():
+		use_side = unit_side(uid)
+	# 1.15b：工兵渡口只给本方用。必须先于 connection_override 判，
+	# 否则作品层会把任何一方的补给迹线都放过渡口。
+	if not ew.is_empty() and str(ew.get("kind", "")) == "ferry" \
+			and use_side != str(ew.get("side", "")):
+		return false
 	if profile != null and profile.has_method("connection_override"):
 		var custom: Variant = profile.connection_override(self, uid, from_hx, to_hx)
 		if custom != null:
@@ -3691,12 +3714,7 @@ func can_enter_for_zoc(uid: String, from_hx: String, to_hx: String, side_overrid
 	var kind := edge_kind(from_hx, to_hx).to_lower()
 	if kind.contains("ferry"):
 		return true
-	var ew := engineer_crossing_work(from_hx, to_hx)
 	if not ew.is_empty():
-		var use_side := side_override if side_override != "" else unit_side(uid)
-		if str(ew.get("kind", "")) == "ferry" \
-				and use_side != str(ew.get("side", "")):
-			return false
 		return true
 	if bridge_blocks_move(from_hx, to_hx):
 		return false
@@ -4176,7 +4194,6 @@ func move_unit(uid: String, to_hx: String, dist: Dictionary = {}, field: Diction
 	set_control(to_hx, unit_side(uid))
 	invalidate_zoc()
 	_log("%s 移动到 %s（花费 %.1f MP）" % [unit_name(uid), to_hx, cost])
-	_bridge_check_pontoon(uid, to_hx)
 	_bridge_note_enter(uid, to_hx)
 	if profile != null and profile.has_method("on_unit_arrived"):
 		profile.on_unit_arrived(self, uid, to_hx)
@@ -4282,7 +4299,6 @@ func move_stack(ids: Array, to_hx: String, dists: Dictionary = {}) -> bool:
 	set_control(to_hx, side)
 	invalidate_zoc()
 	_log("%s 等 %d 个单位移动到 %s" % [unit_name(str(ids[0])), ids.size(), to_hx])
-	_bridge_check_pontoon(str(ids[0]), to_hx)
 	_bridge_note_enter(str(ids[0]), to_hx)
 	if profile != null and profile.has_method("on_unit_arrived"):
 		for uid in ids:
@@ -6376,10 +6392,13 @@ func engineer_ferry_far_ends(w: Dictionary) -> Array:
 
 
 ## 跨整格渡口给某岸的直连对岸；单边渡口、桥都不在这里。
-func engineer_ferry_links(hx: String) -> Array:
+## side 非空时只返回该方工兵架的渡口（1.15b：只有本方单位能用）。
+func engineer_ferry_links(hx: String, side := "") -> Array:
 	var out: Array = []
 	for w in engineer_works:
 		if not ferry_owner_present(w):
+			continue
+		if side != "" and str(w.get("side", "")) != side:
 			continue
 		var ends := engineer_ferry_far_ends(w)
 		if ends.size() != 2:

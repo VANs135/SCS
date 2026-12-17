@@ -288,21 +288,72 @@ func _run() -> void:
 	gp.bridge_queue.append("C61.17")
 	check("blown 的桥不进待决", gp.bridge_pending().is_empty(), true)
 
-	# ---- 1.15d 浮桥：盟军工兵进入相邻公路格即铺成
+	# ---- 1.15d 安恒浮桥：工兵在移动阶段开始时已 emplaced 在进桥公路格
 	var ge = _open("5.9")
-	var eng = _spawn(ge, "A.49.6", "INS-0359")
-	ge._bridge_check_pontoon(eng, "A.49.6")
-	check("工兵到位浮桥铺成", ge.pontoon_ready, true)
-	# 德军工兵不算：浮桥是盟军的
+	ge.phase = GameState.Phase.MOVEMENT
+	ge.active_side = "allied"
+	var eng = _spawn(ge, "A.48.7", "INS-0359")
+	ge._bridge_check_pontoon(eng, "A.48.7")
+	check("工兵开局在进桥公路格，浮桥铺成", ge.pontoon_ready, true)
+	check("浮桥两端岸格已登记", ge.pontoon_banks, ["A.48.7", "A.50.7"])
+	check("北岸可进浮桥", ge.can_enter_for_zoc("", "A.48.7", "A.49.7", "allied", false), true)
+	check("南岸也可进浮桥", ge.can_enter_for_zoc("", "A.50.7", "A.49.7", "allied", false), true)
+	check("浮桥隔一格的两岸可对穿",
+		ge.can_enter_for_zoc("", "A.48.7", "A.49.7", "allied", false)
+			and ge.can_enter_for_zoc("", "A.49.7", "A.50.7", "allied", false), true)
+	# 1.15d 的「any engineer unit」不限盟军
 	var ge2 = _open("5.9")
-	var ger_eng = _spawn(ge2, "A.49.6", "INS-0034")
-	ge2._bridge_check_pontoon(ger_eng, "A.49.6")
-	check("德军工兵不铺浮桥", ge2.pontoon_ready, false)
-	# 离浮桥格两格以外不触发
+	ge2.phase = GameState.Phase.MOVEMENT
+	ge2.active_side = "german"
+	var ger_eng = _spawn(ge2, "A.48.7", "INS-0034")
+	ge2._bridge_check_pontoon(ger_eng, "A.48.7")
+	check("德军工兵同样可完成浮桥", ge2.pontoon_ready, true)
+	# 但不能借盟军的移动阶段完成：必须是本方移动阶段
+	var ge2b = _open("5.9")
+	ge2b.phase = GameState.Phase.MOVEMENT
+	ge2b.active_side = "allied"
+	var ger_eng_b = _spawn(ge2b, "A.48.7", "INS-0034")
+	ge2b._bridge_check_pontoon(ger_eng_b, "A.48.7")
+	check("德军工兵不能在盟军移动阶段铺浮桥", ge2b.pontoon_ready, false)
+	# 只挨着浮桥格、路并不进桥（A.49.6）不算 emplaced
 	var ge3 = _open("5.9")
-	var far_eng = _spawn(ge3, "A.51.7", "INS-0359")
-	ge3._bridge_check_pontoon(far_eng, "A.51.7")
-	check("隔两格不铺浮桥", ge3.pontoon_ready, false)
+	ge3.phase = GameState.Phase.MOVEMENT
+	var side_eng = _spawn(ge3, "A.49.6", "INS-0359")
+	ge3._bridge_check_pontoon(side_eng, "A.49.6")
+	check("邻格的路不进桥不算就位", ge3.pontoon_ready, false)
+	# 本阶段已经动过 / DG 都不算 emplaced
+	var ge4 = _open("5.9")
+	ge4.phase = GameState.Phase.MOVEMENT
+	var moved_eng = _spawn(ge4, "A.48.7", "INS-0359")
+	ge4.unit_state[moved_eng]["moved"] = true
+	ge4._bridge_check_pontoon(moved_eng, "A.48.7")
+	check("本阶段移动过的工兵不铺浮桥", ge4.pontoon_ready, false)
+	var ge5 = _open("5.9")
+	ge5.phase = GameState.Phase.MOVEMENT
+	var dg_eng = _spawn(ge5, "A.48.7", "INS-0359")
+	ge5.unit_state[dg_eng]["dg"] = true
+	ge5._bridge_check_pontoon(dg_eng, "A.48.7")
+	check("DG 工兵不铺浮桥", ge5.pontoon_ready, false)
+	# 移动阶段开始的扫描入口能自动铺成
+	var ge6 = _open("5.9")
+	ge6.phase = GameState.Phase.MOVEMENT
+	ge6.active_side = "allied"
+	_spawn(ge6, "A.48.7", "INS-0359")
+	ge6._bridge_scan_movement_start()
+	check("移动阶段开始扫描即铺成", ge6.pontoon_ready, true)
+	# 1.15d「either of the road hexes」：南岸进桥公路格同样可完成
+	var ge6b = _open("5.9")
+	ge6b.phase = GameState.Phase.MOVEMENT
+	ge6b.active_side = "allied"
+	_spawn(ge6b, "A.50.7", "INS-0359")
+	ge6b._bridge_scan_movement_start()
+	check("南岸进桥公路格也能铺成浮桥", ge6b.pontoon_ready, true)
+	# 离浮桥格两格以外不触发
+	var ge7 = _open("5.9")
+	ge7.phase = GameState.Phase.MOVEMENT
+	var far_eng = _spawn(ge7, "A.51.7", "INS-0359")
+	ge7._bridge_check_pontoon(far_eng, "A.51.7")
+	check("隔两格不铺浮桥", ge7.pontoon_ready, false)
 
 	# ---- 1.11 空袭额度：每方增援阶段掷骰
 	var ga = _open("5.1", 21)
