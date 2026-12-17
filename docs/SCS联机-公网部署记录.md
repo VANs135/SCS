@@ -93,3 +93,5 @@ systemctl stop scs-lobby       # 停新局/等活动局收尾后：确认无 mat
   - 新增 `expire_idle`：大厅每 30 秒扫一次，两席都离线且静默超 10 分钟（或无论在线与否静默超 60 分钟）就关房、释放房号并结束该房裁判进程，避免僵尸房占房号与 7800+ 端口。
   - 客户端 `room_info` 轮询带上席位凭证，大厅据此续在线标记（此前连接迁移或大厅重启后席位会一直停在旧状态）。
 - 回归：新增 `tests/test_net_lobby_rejoin.gd`（23 断言，覆盖正常离席重进、离线席顶替、在线席拒抢、房主清席、客席无权清人、僵尸房回收）；`test_net_lobby_service` 128/0、`test_net_lobby_multi` 14/0、`test_net_server_ui` 0 失败。
+- 落地：服务器已升级到 `b99ecfe`（`scs-verify` 四项 OK，`LOBBY_RESTORE {"rooms":1}` 恢复用户那间两席都离线的旧局；该局静默 10 分钟后由 `expire_idle` 自动关房并结束裁判进程）。同批安装包：`SCS-PC.exe`（157,780,368 字节，1.0.4.0）与 `SCS-Android.apk`（87,041,693 字节，versionName 1.0.4 / versionCode 5，签名仍为 `9fe38659…`，可直接覆盖安装）；APK 内 `lobby_service.gd` / `lobby_net.gd` / `home.gd` 与工程字节一致。
+- 使用：等待室房主侧新增“清空对手席”，对手换机或卡在旧客户端时直接清席给新房号；客席掉线（`online=false`）时后来者可直接顶替该席，不需房主操作。
