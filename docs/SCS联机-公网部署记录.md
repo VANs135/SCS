@@ -104,3 +104,6 @@ systemctl stop scs-lobby       # 停新局/等活动局收尾后：确认无 mat
 - 新口径摘要：AFB 5.0 `d3f518d0…`、INS 5.4 `549d946a…`、FJ 5.1 `1dd07312…`。
 - 回归：`test_net_manifest` 9/0、`test_net_pack_mismatch` 9/0，新增 `tests/test_net_manifest_eol.gd` 5/0（CRLF 归一、LF 原样、孤立 CR 保留、空字节、混合行尾）。
 - 影响：摘要再次变更，旧房间与在途存档需重建，服务器与客户端必须同批升级。
+- 落地：服务器已升级到 `5715ca1` 并清理旧口径房间（索引备份 `lobby_index.pre-eol-*.json`，`LOBBY_RESTORE {"rooms":0}`，`scs-verify` 四项 OK）。部署首次自检曾误报 7788 未监听，原因是新版首次启动要先跑资源导入、`LOBBY_READY` 延后约 15 秒，属启动时序，不是故障。
+- 同口径核对：在服务器上跑同一探针，AFB 5.0 `d3f518d0…`、INS 5.4 `549d946a…`、FJ 5.1 `1dd07312…`，与工程完全相等。
+- 同批安装包：`SCS-PC.exe`（1.0.5.0）与 `SCS-Android.apk`（versionName 1.0.5 / versionCode 6，签名 `9fe38659…` 不变，可覆盖安装）；APK 内 `content_manifest.gd` 与工程字节一致，含 `_normalize_newlines`。
