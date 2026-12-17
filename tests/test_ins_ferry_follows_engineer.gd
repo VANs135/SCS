@@ -180,6 +180,23 @@ func _run() -> void:
 		check("the engineer lands on the chosen bank",
 			str(s.unit_state["T-ENG3"]["hex"]), bank_b)
 		check("the bank link is gone", s._is_ferry_crossing(bank_a, bank_b), false)
+		# 1.15b：撤渡口后工兵落岸、当阶段不能再动；下一个移动阶段可以原地重建。
+		s.unit_state["T-ENG3"]["moved"] = false
+		s.unit_state["T-ENG3"]["mp_spent"] = 0.0
+		var again: Dictionary = s.create_ferry("T-ENG3",
+			[[water, bank_a], [water, bank_b]])
+		check("the ferry can be rebuilt from the bank", again.get("ok"), true)
+		check("rebuild puts the engineer back in the water hex",
+			str(s.unit_state["T-ENG3"]["hex"]), water)
+		# 一名工兵同一时间只能维持一处渡口：再造新渡口会顶掉旧渡口。
+		var replaced: Dictionary = s.create_ferry("T-ENG3",
+			[[water, bank_a], [water, bank_b]])
+		check("a second ferry replaces the old one", replaced.get("ok"), true)
+		var own_ferries := 0
+		for w in s.engineer_works:
+			if str(w.get("kind", "")) == "ferry" and str(w.get("uid", "")) == "T-ENG3":
+				own_ferries += 1
+		check("the engineer keeps exactly one ferry", own_ferries, 1)
 
 	# 1.14：本回合渡口配额必须进撤回/联机快照
 	s.ferry_crossings = {"allied": 2}

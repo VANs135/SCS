@@ -122,6 +122,20 @@ func _run() -> void:
 	check("5.6 无桥标记", gs6.bridges.size(), 0)
 	var gs7 = _open("5.7")
 	check("5.7 只有 B22.34", _ids(gs7), ["B22.34"])
+	# 1.13：全格桥的桥格是过路格。北岸单位必须能一路走到南岸，
+	# 不能把桥格本身当成「桥端」把移动截断在桥上。
+	gs7.phase = GameState.Phase.MOVEMENT
+	gs7.active_side = "allied"
+	gs7.unit_state.clear()
+	var cross_uid := _spawn(gs7, "B.23.35", "INS-0359")
+	gs7.invalidate_zoc()
+	check("5.7 全格桥南北互通", gs7.reachable(cross_uid).has("B.21.34"), true)
+	check("5.7 桥格仍是桥端（3.2 触发）",
+		gs7._bridge_stops_for("allied").has("B.22.34"), false)
+	gs7.bridge_queue.clear()
+	var onto_bridge = gs7.move_unit(cross_uid, "B.22.34")
+	check("5.7 进入桥格仍要求德军决定", onto_bridge, true)
+	check("5.7 桥格触发爆桥队列", gs7.bridge_pending().get("id"), "B22.34")
 	var gs8 = _open("5.8")
 	check("5.8 无桥标记", gs8.bridges.size(), 0)
 	var gs9 = _open("5.9")

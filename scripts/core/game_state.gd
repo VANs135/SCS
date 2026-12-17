@@ -6441,22 +6441,41 @@ func create_ferry(uid: String, spans: Array, setup_mode := false) -> Dictionary:
 			return {"ok": false, "reason": "not_emplaced"}
 	if not _spans_are_sea_lines(spans):
 		return {"ok": false, "reason": "not_sea_line"}
+	# 1.13：全格桥格是桥面，不是可下水的封锁水格，不能在上面摆渡。
+	if spans.size() == 2 and is_full_hex_bridge(str(spans[0][0])):
+		return {"ok": false, "reason": "bridge_hex"}
 	for sp in spans:
-		if not engineer_work_for(str(sp[0]), str(sp[1])).is_empty():
+		var existing := engineer_work_for(str(sp[0]), str(sp[1]))
+		if not existing.is_empty() and str(existing.get("uid", "")) != uid:
 			return {"ok": false, "reason": "work_exists"}
 	# 1.15b：跨整格渡口要让工兵下水（「place the engineer in the hex itself」），
 	# 两跳 spans 共用中间那个水格，落位后两岸直连。
 	var anchor := str(spans[0][0])
 	var far_ends := _span_ends(spans).filter(func(h): return str(h) != anchor)
 	if spans.size() == 2:
+		for bank in far_ends:
+			if is_full_hex_bridge(str(bank)):
+				return {"ok": false, "reason": "bridge_hex"}
 		if far_ends.size() != 2:
 			return {"ok": false, "reason": "not_full_hex"}
 		for other in engineer_works:
+			if str(other.get("uid", "")) == uid:
+				continue
 			var ends := engineer_ferry_far_ends(other)
 			if ends.size() == 2 and (ends.has(far_ends[0]) or ends.has(far_ends[1])):
 				return {"ok": false, "reason": "work_exists"}
+	# 1.15b：一名工兵同一时间只能维持一处渡口。换地方造新渡口时，
+	# 旧渡口先撤掉；不按撤渡口落岸（工兵已经在新锚点，且本阶段不再移动）。
+	var old_ferry := -1
+	for i in engineer_works.size():
+		var w: Dictionary = engineer_works[i]
+		if str(w.get("kind", "")) == "ferry" and str(w.get("uid", "")) == uid:
+			old_ferry = i
+			break
 	if not setup_mode:
 		push_undo("工兵渡口")
+	if old_ferry >= 0:
+		engineer_works.remove_at(old_ferry)
 	engineer_works.append({
 		"kind": "ferry", "side": unit_side(uid), "hex": anchor,
 		"spans": spans.duplicate(true), "turn": turn, "uid": uid, "unit": {},

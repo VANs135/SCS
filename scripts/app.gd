@@ -8411,8 +8411,10 @@ func _engineer_self_full_pairs(hx: String) -> Array:
 		if not str(state.edge_kind(hx, a)).to_lower().contains("sea_line") \
 				or not str(state.edge_kind(hx, b)).to_lower().contains("sea_line"):
 			continue
-		# 两岸必须是能站的岸，不能把对岸选到另一块全水格。
-		if state.is_full_hex_water(a) or state.is_full_hex_water(b):
+		# 两岸必须是能站的岸，不能把对岸选到另一块全水格或桥格；全格桥不是岸。
+		if state.is_enclosed_hex(a) or state.is_enclosed_hex(b):
+			continue
+		if state.is_full_hex_bridge(a) or state.is_full_hex_bridge(b):
 			continue
 		if not state.engineer_work_for(hx, a).is_empty() \
 				or not state.engineer_work_for(hx, b).is_empty():
@@ -8496,30 +8498,33 @@ func _engineer_candidates(uid: String, kind: String) -> Array:
 		if not state.engineer_work_for(hx, nk).is_empty():
 			continue
 		if kind == "ferry":
+			# 桥格本身已经是跨水通道，不能再往桥格里摆渡。
+			if state.is_full_hex_bridge(nk):
+				continue
 			# 1.15b：跨整格的渡口——工兵从这岸下水，站进中间水格摆渡，
 			# 两岸直连（跟印刷渡口一样，不经过水格本身）。目标格是隔一格的对岸，
-			# 不是中间的水格；点对岸才下水。
-			if state.is_full_hex_water(nk):
-				var away_f := str(HexGrid.direction_between(nk, hx))
-				var opp_f := str(HexGrid.neighbor_key(nk, str(HexGrid.OPPOSITE.get(away_f, ""))))
-				if away_f != "" and opp_f != "" and state.hexes.has(opp_f) \
-						and not state.is_full_hex_water(opp_f) \
-						and str(state.edge_kind(nk, opp_f)).to_lower().contains("sea_line") \
-						and state.engineer_work_for(nk, opp_f).is_empty() \
-						and state.engineer_ferry_links(hx).is_empty():
-					out.append({"hex": opp_f, "spans": [[nk, hx], [nk, opp_f]],
-						"full_hex": true, "banks": [hx, opp_f], "middle": nk})
+			# 不是中间的水格；点对岸才下水。全水格可能有三对相对格边，
+			# 不能只沿「进来的那一对」找对岸：那一对的对岸可能还是封锁水格。
+			if state.is_enclosed_hex(nk):
+				for pair in _engineer_self_full_pairs(nk):
+					if not pair.has(hx):
+						continue
+					var other := str(pair[1]) if str(pair[0]) == hx else str(pair[0])
+					if other == "" or state.engineer_ferry_links(hx).size() > 0:
+						continue
+					out.append({"hex": other, "spans": [[nk, hx], [nk, other]],
+						"full_hex": true, "banks": [hx, other], "middle": nk})
 				# 全水格本身不是可停靠的岸，不能作为单边渡口的落点。
 				continue
 			out.append({"hex": nk, "spans": [[hx, nk]]})
 			continue
-		if state.is_full_hex_water(nk):
-			var away := str(HexGrid.direction_between(nk, hx))
-			var opp := str(HexGrid.neighbor_key(nk, str(HexGrid.OPPOSITE.get(away, ""))))
-			if away != "" and opp != "" and state.hexes.has(opp) \
-					and state.engineer_work_for(nk, opp).is_empty():
-				out.append({"hex": nk, "spans": [[nk, hx], [nk, opp]]})
-				continue
+		if state.is_enclosed_hex(nk):
+			for pair in _engineer_self_full_pairs(nk):
+				if not pair.has(hx):
+					continue
+				out.append({"hex": nk, "spans": [[nk, str(pair[0])], [nk, str(pair[1])]]})
+				break
+			continue
 		out.append({"hex": nk, "spans": [[hx, nk]]})
 	return out
 
@@ -8674,6 +8679,8 @@ func _eng_reason(code: String) -> String:
 			return "这条边不是海线"
 		"work_exists":
 			return "这条边上已经有渡口或桥"
+		"bridge_hex":
+			return "桥格已经是跨水通道，不能再架渡口"
 		"not_full_hex":
 			return "跨整格渡口要选一对正对的格边"
 		"not_engineer":

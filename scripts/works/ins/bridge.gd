@@ -213,16 +213,32 @@ func prepared_ends_for(side: String) -> Dictionary:
 			and g.phase != GameState.Phase.COMBAT:
 		return ends
 	for b in g.bridges:
-		if str(b.get("status", "")) == "prepared":
-			for hx in bridge_ends(b):
-				if not ends.has(hx):
-					ends[hx] = []
-				ends[hx].append(b)
+		if str(b.get("status", "")) != "prepared":
+			continue
+		var bhex := str(b.get("hex", ""))
+		var full := bool(b.get("fullHex", false))
+		for hx in bridge_ends(b):
+			# 1.13：全格桥的桥格本身是过路格，不是「桥端」。把桥格当终点会
+			# 让北岸单位只能走到桥上、永远下不了南岸；3.2 的触发另走 _bridge_note_enter。
+			if full and str(hx) == bhex:
+				continue
+			if not ends.has(hx):
+				ends[hx] = []
+			ends[hx].append(b)
 	return ends
 
 
 func _bridge_note_enter(uid: String, hx: String) -> void:
-	for b in prepared_ends_for(g.unit_side(uid)).get(hx, []):
+	if g.unit_side(uid) != "allied":
+		return
+	if g.phase != GameState.Phase.MOVEMENT and g.phase != GameState.Phase.EXPLOITATION \
+			and g.phase != GameState.Phase.COMBAT:
+		return
+	for b in g.bridges:
+		if str(b.get("status", "")) != "prepared":
+			continue
+		if not bridge_ends(b).has(hx):
+			continue
 		var id = str(b["id"])
 		if not g.bridge_queue.has(id):
 			g.bridge_queue.append(id)
