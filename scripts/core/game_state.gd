@@ -686,10 +686,23 @@ func is_full_hex_water(hx: String) -> bool:
 	return false
 
 
+## 1.13：全格桥被炸毁后“桥已不存在”，该格退回 Enclosed（可摆渡，不可停）。
+func bridge_hex_blown(hx: String) -> bool:
+	if bridges_mod != null and bridges_mod.has_method("bridge_at_hex"):
+		var b: Dictionary = bridges_mod.bridge_at_hex(hx)
+		if not b.is_empty() and bool(b.get("fullHex", false)) \
+				and str(b.get("status", "")) == "blown":
+			return true
+	return false
+
+
 ## 1.13：Full Hex Bridge 格（地形库标 Full Hex Bridge）；Arnhem 浮桥未建成前不算。
 ## 1.15c：桥接单位跨一对相对海线架成的桥，把 Enclosed 格变成 Full Hex Bridge。
 func is_full_hex_bridge(hx: String) -> bool:
 	if pontoon_hex != "" and hx == pontoon_hex and not pontoon_ready:
+		return false
+	# 2.5 桥被炸毁后桥已不存在，这一格不再算 Full Hex Bridge，按 Enclosed 处理。
+	if bridge_hex_blown(hx):
 		return false
 	for w in engineer_works:
 		if str(w.get("kind", "")) != "bridge":

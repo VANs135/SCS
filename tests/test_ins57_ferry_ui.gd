@@ -89,5 +89,31 @@ func _run() -> void:
 		check("造出的渡口锚在封锁格", str(made.get("hex", "")), "B.22.33")
 		check("工兵下水到封锁格", str(st.unit_state[uid]["hex"]), "B.22.33")
 
+	# 1.13：全格桥被炸毁后桥已不存在，B.22.34 退回 Enclosed，必须能摆渡。
+	app._exit_engineer()
+	for wb in st.bridges:
+		if str(wb.get("id", "")) == "B22.34":
+			wb["status"] = "blown"
+	check("炸毁后 B.22.34 不再算全格桥", st.is_full_hex_bridge("B.22.34"), false)
+	check("炸毁后 B.22.34 按 Enclosed 处理", st.is_enclosed_hex("B.22.34"), true)
+	st._place_unit(uid, "B.21.34", false)
+	st.unit_state[uid]["moved"] = false
+	st.unit_state[uid]["mp_spent"] = 0.0
+	app.selected_hex = "B.21.34"
+	app.selected_units = [uid]
+	app.selected_unit = uid
+	app._start_engineer("ferry")
+	var blown_full := {}
+	for c in app._eng_cands:
+		if str(c.get("middle", "")) == "B.22.34":
+			blown_full = c
+	check("炸毁桥格能作为跨整格渡口中锚", not blown_full.is_empty(), true)
+	if not blown_full.is_empty():
+		check("炸毁桥格对岸是 B.23.35", str(blown_full.get("hex", "")), "B.23.35")
+		check("炸毁桥格渡口是跨整格", bool(blown_full.get("full_hex", false)), true)
+		app._on_hex_clicked("B.23.35")
+		check("炸毁桥格能实际造出渡口", st.engineer_works.size(), 1)
+		check("工兵进入炸毁桥格摆渡", str(st.unit_state[uid]["hex"]), "B.22.34")
+
 	print("FAILS=", fails)
 	quit(1 if fails > 0 else 0)
