@@ -70,3 +70,12 @@ systemctl stop scs-lobby       # 停新局/等活动局收尾后：确认无 mat
 - 代码提交 `175079e` 打包为 `scs-src-175079e.zip`（43.15 MB），上传并执行 `install_linux.sh` 升级；升级前确认无 `server/match_main.gd` 裁判进程，旧大厅停止时 `lobby_index.json` 中仅有一间等待中的房间（无活动局），重启后大厅日志 `LOBBY_RESTORE {"rooms":1}` 恢复。
 - 升级后 `/opt/scs/game/scripts/net/protocol.gd` 的 `ENGINEER_KINDS` 已包含 `ferry/setup_ferry/ferry_down/bridge`；`scs-lobby`、`caddy` 均 active，`/opt/scs/bin/scs-verify 216-144-231-134.sslip.io` 四项全部 OK，无残留裁判进程。
 - 同版客户端安装包：`_工作文件/发布/SCS-PC.exe`（157,775,568 字节，文件/产品版本 1.0.2.0）与 `_工作文件/发布/SCS-Android.apk`（87,037,597 字节，versionName 1.0.2 / versionCode 3，签名校验通过，assets 内含本轮联机代码）；两者沿用内置官方大厅配置 `216-144-231-134.sslip.io:443`，可直接覆盖安装旧版。
+
+## 8. 12/17 修复“工程运行 ↔ 安装包”必现版本不同
+
+- 现象：桌面快捷方式直接用 Godot 跑工程（`--path E:\Project_SCS\SCS`），与安卓安装包在大厅/直连都报“作品版本不同”，但两端参与摘要的 101 个文件字节完全一致。
+- 根因：`scripts/net/content_manifest.gd` 的 `engine` 字段直接取 `Engine.get_version_info()["string"]`。工程运行拿到 `4.7.2-stable (official)`，导出包是 `4.7.2.stable.official.<hash>`，字符串天然不同 → 摘要必然不同 → `PACK_MISMATCH`。此前“PC exe + APK”能联机，是因为两端同为导出包、字符串恰好一致。
+- 修复：新增 `_engine_tag()`，摘要里只写 `主.次.补丁`（如 `4.7.2`），不再参与构建形态差异。摘要口径其余字段（`protocol`/`saveFormat`/`workId`/`scenarioId`/`files`）不变。
+- 新口径摘要（`files` 数）：AFB 5.0 `329f74d3…`（28）、INS 5.4 `0a984721…`（47）、INS 5.7 `a06c0f52…`（47）、FJ 5.1 `46860ad4…`（37）、罗斯托夫 2.1 `54e92154…`（25）。
+- 验证：用 Python 独立复刻 `Proto.canonical` + SHA-256，对**工程目录**与**APK assets** 分别计算 AFB 5.0 / INS 5.4 / INS 5.7 / FJ 5.1，四组摘要完全相等（文件集合一致，engine 已与构建形态无关）。导出预设两端 `script_export_mode=0`（脚本按原文导出），因此工程、PC exe、APK 三方同口径。
+- 改口径会让所有旧房间与在途存档摘要失效：服务器 `lobby_index.json` 中的旧等待房需作废重建，服务器与客户端必须同批升级。

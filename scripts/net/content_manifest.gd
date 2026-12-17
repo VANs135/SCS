@@ -24,6 +24,17 @@ const SKIP_EXT := ["png", "jpg", "jpeg", "webp", "svg", "bmp", "tga",
 	"uid", "import", "glb", "gltf", "obj"]
 
 
+## 引擎标签只取 主.次.补丁。
+## 工程/编辑器运行与导出包的 version_info 写法不同
+## （string："4.7.2-stable (official)" vs "4.7.2.stable.official.<hash>"，
+## build 也可能因模板而异），直接塞进摘要会让"桌面工程运行 ↔ 安装包"
+## 永远是 PACK_MISMATCH，跟真实内容是否同版无关。
+static func _engine_tag() -> String:
+	var v := Engine.get_version_info()
+	return "%d.%d.%d" % [int(v.get("major", 0)), int(v.get("minor", 0)),
+		int(v.get("patch", 0))]
+
+
 static func build(work_id: String, scenario_id: String) -> Dictionary:
 	var files := {}
 	var work_dir := _work_data_dir(work_id)
@@ -38,7 +49,7 @@ static func build(work_id: String, scenario_id: String) -> Dictionary:
 		_add_file(str(path), files)
 	var info := {
 		"protocol": Proto.VERSION,
-		"engine": str(Engine.get_version_info().get("string", "")),
+		"engine": _engine_tag(),
 		"saveFormat": 1,
 		"workId": work_id,
 		"scenarioId": scenario_id,
