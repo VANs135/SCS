@@ -143,3 +143,18 @@ systemctl stop scs-lobby       # 停新局/等活动局收尾后：确认无 mat
 - 跨进程实测记录：`user://probe/host_result.json` 与 `guest_result.json` 双方 `still_in_match=true`、`seq=0`，房主状态栏正确显示“等待对手”（客机探针后进入盘面，属正常语义）。
 
 
+
+## 14. 12/17 大厅连不上：根因是链路，修复是换入口
+
+- 现象：`216.144.231.134`（sslip.io）在大厅点连接一律超时，SSH 18820 也常常连不上，但云主机侧 `paramiko` 一切正常。
+- 量化证据（上海移动出口 `117.185.182.174`）：ping 丢包 25%、1400 字节 DF 包丢 66%、TCP 443 三次握手 3 次只成功 1 次，18820/18080 端口探测 0/3。服务器侧 `tcpdump` 抓包显示：**上行（客户端→服务器）正常，下行（服务器→客户端）数据段几乎全丢**，TLS Certificate 永远收不全 —— SYN-ACK 60 字节能过，1024/512 字节的段反复重传却拿不到 ACK，`MTU 1400/1000/800/576/460`、关 GSO/TSO/GRO、`initcwnd 1` 全部无效。同时 `cloudflare.com`、`bing.com` 的 TLS 能完整走完，说明不是"出境全断"，而是这条到该 IP 的路径下行被丢包/限速。
+- 结论：**不是服务器程序、不是证书、不是 Godot、不是本机防火墙**，是这条跨境链路的单向质量。改服务器 TCP 参数无解。
+- 修复：给大厅加一条 Cloudflare 隧道入口（`cloudflared tunnel --url http://127.0.0.1:7788`），客户端改连隧道域名。实测：TLS 握手 0.4–3.6 秒成功，WebSocket `101 Switching Protocols` 3/3 成功，Godot 侧 `LobbyClient` 走完握手并拿到 `lobby_result` + `lobby_pong`，`opened in ~2.1s`。
+- 客户端改动：
+  - `scripts/net/wss_client.gd`：`cert_pem` 为空时改用 `TLSOptions.client()`（系统/内置根证书链），不再强制证书固定；只有自签直连才用 PEM。
+  - `data/net/default_lobby.json`：主入口 = 隧道域名（`port 443`，`certPem` 内置 Google Trust Services 的 WE1 / R4 / R1 与 ISRG Root X1/X2 信任链）；新增 `fallbacks` = 原固定 IP 直连（自带原自签 PEM）。`TLSOptions.client()` 无参在这版 Godot 上会 `SSL module failed to initialize`，所以公有 CA 入口也必须显式给信任链。
+  - `scripts/ui/home.gd`：`_lobby_parse_server_entry()` 支持空 PEM 入口；`_lobby_pick_entry()` 按每 3 次重试轮换入口（主入口 → 备用 → 回主入口）；`_lobby_is_builtin_entry()` 让"当前连的是内置入口"不再被当成自定义服务器；去掉"证书缺失无法连接"的硬拦。
+- 服务器侧：`/etc/systemd/system/scs-tunnel.service`（`cloudflared`，`Restart=always`，二进制在 `/usr/local/bin/cloudflared`）；`scs-endpoint.timer` 每 2 分钟把当前隧道域名写 `/opt/scs/lobby_endpoint.txt`，域名变化追加到 `/opt/scs/lobby_endpoint_changes.log`。诊断期间改过的 MTU / offload / initcwnd 已全部还原（MTU 1500、GSO/TSO/GRO on、默认路由去掉 initcwnd）。
+- **已知限制**：`trycloudflare.com` 的 quick tunnel 域名是每次重启随机生成的。当前域名 `web-mouse-defensive-refugees.trycloudflare.com`。只要 `scs-tunnel` 不重启，域名不变；重启后要查 `/opt/scs/lobby_endpoint.txt`，改 `data/net/default_lobby.json` 的 `host`/`commonName` 并重新出包。要长期固定域名，需要一个自有域名挂到 Cloudflare（换成命名隧道）。
+- 回归：新增 `tests/test_net_lobby_entries.gd`（20 断言：主/备入口解析、轮换粒度、内置入口判定、空 PEM 入口）；`test_net_default_lobby` 同步更新为隧道主入口 + 真实时间退避等待，FAILS 0；`test_home_menu` / `test_net_server_ui` / `test_net_lobby`(45) / `test_net_home_direct` / `test_net_wss`(22) / `test_net_lobby_reconnect_retry`(17) 全绿。
+- 落地：提交 `d694d5a`。安装包：`SCS-PC.exe`（1.0.9.0，157,810,272 字节，SHA-256 `46FF5825…FF05`）、`SCS-Android.apk`（1.0.9 / code 10，87,049,885 字节，签名 `9fe38659…8056` 可覆盖安装，SHA-256 `44DA602F…150B`）。作品摘要未变（服务端无需升级）。
