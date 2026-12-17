@@ -78,6 +78,31 @@ func _find_self_full_ferry_hex(st) -> Dictionary:
 	return {}
 
 
+func _find_adjacent_enclosed_pair(st) -> Dictionary:
+	for target in st.hexes:
+		var tx := str(target)
+		if not st.is_enclosed_hex(tx):
+			continue
+		for nb in HexGrid.neighbors(tx):
+			var hx := str(nb)
+			if hx == "" or not st.hexes.has(hx) or st.is_full_hex_water(hx):
+				continue
+			if not str(st.edge_kind(tx, hx)).to_lower().contains("sea_line"):
+				continue
+			var away := str(HexGrid.direction_between(tx, hx))
+			var opp := str(HexGrid.neighbor_key(tx, str(HexGrid.OPPOSITE.get(away, ""))))
+			if away == "" or opp == "" or not st.hexes.has(opp) \
+					or st.is_full_hex_water(opp):
+				continue
+			if not str(st.edge_kind(tx, opp)).to_lower().contains("sea_line"):
+				continue
+			if not st.engineer_work_for(tx, hx).is_empty() \
+					or not st.engineer_work_for(tx, opp).is_empty():
+				continue
+			return {"target": tx, "bank": hx, "opp": opp}
+	return {}
+
+
 func _run() -> void:
 	var app = load("res://main.tscn").instantiate()
 	app.game_mode = "SOLO"
@@ -156,10 +181,21 @@ func _run() -> void:
 	check("ferry mode closes after the work", app._eng_mode, false)
 	check("edge marks are cleared", app.board.edge_marks.size(), 0)
 
-	# 掀掉这处渡口，后面还要用同一条边
-	var idx: int = int(st.engineer_work_index(sea_a, sea_b))
-	st.take_down_ferry(idx, sea_a)
-	st.unit_state["T-ENG"]["hex"] = sea_a
+	# 撤单边渡口：本岸也是候选，点本岸就留在原地。
+	app._start_engineer("ferry_down")
+	var has_own := false
+	var has_other := false
+	for c in app._eng_cands:
+		if str(c.get("hex", "")) == sea_a:
+			has_own = true
+		if str(c.get("hex", "")) == sea_b:
+			has_other = true
+	check("single ferry offers the original bank", has_own, true)
+	check("single ferry offers the opposite bank", has_other, true)
+	app._on_hex_clicked(sea_a)
+	check("taking down a single ferry removes it", st.engineer_works.size(), 0)
+	check("single ferry stays on the chosen original bank",
+		str(st.unit_state["T-ENG"]["hex"]), sea_a)
 	st.unit_state["T-ENG"]["mp_spent"] = 0.0
 	st.unit_state["T-ENG"]["moved"] = false
 
@@ -223,6 +259,48 @@ func _run() -> void:
 				str(st.unit_state["T-ENG"]["hex"]), str(full["a"]))
 			check("engineer is done after take-down", bool(st.unit_state["T-ENG"]["moved"]), true)
 			# 清掉状态，后面桥测还在同一条 sea_a 上。
+			st.unit_state["T-ENG"]["hex"] = sea_a
+			st.unit_state["T-ENG"]["mp_spent"] = 0.0
+			st.unit_state["T-ENG"]["moved"] = false
+
+	# ---- 工兵在封锁格旁：跨整格造渡口，工兵进格；撤渡口选一侧岸 ----------
+	var adj := _find_adjacent_enclosed_pair(st)
+	check("map has an enclosed hex with two land banks", not adj.is_empty(), true)
+	if not adj.is_empty():
+		st.unit_state["T-ENG"]["hex"] = str(adj["bank"])
+		st.unit_state["T-ENG"]["mp_spent"] = 0.0
+		st.unit_state["T-ENG"]["moved"] = false
+		app.selected_hex = str(adj["bank"])
+		app.selected_units = ["T-ENG"]
+		app.selected_unit = "T-ENG"
+		app._refresh_work_rule_menu()
+		app._start_engineer("ferry")
+		var has_adj := false
+		for c in app._eng_cands:
+			if str(c.get("hex", "")) == str(adj["target"]) and bool(c.get("full_hex", false)):
+				has_adj = true
+		check("engineer beside the enclosed hex gets the full-hex candidate", has_adj, true)
+		if has_adj:
+			app._on_hex_clicked(str(adj["target"]))
+			check("full ferry from the bank enters the enclosed hex",
+				str(st.unit_state["T-ENG"]["hex"]), str(adj["target"]))
+			var last_adj: Dictionary = st.engineer_works[-1]
+			check("full ferry from the bank keeps two spans",
+				(last_adj.get("spans", []) as Array).size(), 2)
+			app._refresh_work_rule_menu()
+			app._start_engineer("ferry_down")
+			var has_adj_bank := false
+			var has_adj_opp := false
+			for c in app._eng_cands:
+				if str(c.get("hex", "")) == str(adj["bank"]):
+					has_adj_bank = true
+				if str(c.get("hex", "")) == str(adj["opp"]):
+					has_adj_opp = true
+			check("take-down beside the enclosed hex offers the near bank", has_adj_bank, true)
+			check("take-down beside the enclosed hex offers the far bank", has_adj_opp, true)
+			app._on_hex_clicked(str(adj["opp"]))
+			check("engineer leaves the enclosed hex on the chosen bank",
+				str(st.unit_state["T-ENG"]["hex"]), str(adj["opp"]))
 			st.unit_state["T-ENG"]["hex"] = sea_a
 			st.unit_state["T-ENG"]["mp_spent"] = 0.0
 			st.unit_state["T-ENG"]["moved"] = false
