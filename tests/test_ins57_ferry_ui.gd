@@ -89,8 +89,30 @@ func _run() -> void:
 		check("造出的渡口锚在封锁格", str(made.get("hex", "")), "B.22.33")
 		check("工兵下水到封锁格", str(st.unit_state[uid]["hex"]), "B.22.33")
 
+	# 全格桥 B.22.34 本身有六条海线，桥的存在不禁止再架跨整格渡口（1.15b）。
+	app._exit_engineer()
+	st._place_unit(uid, "B.21.34", false)
+	st.unit_state[uid]["moved"] = false
+	st.unit_state[uid]["mp_spent"] = 0.0
+	app.selected_hex = "B.21.34"
+	app.selected_units = [uid]
+	app.selected_unit = uid
+	app._start_engineer("ferry")
+	var over_bridge := {}
+	for c in app._eng_cands:
+		if str(c.get("middle", "")) == "B.22.34":
+			over_bridge = c
+	check("全格桥格能作为跨整格渡口中锚", not over_bridge.is_empty(), true)
+	if not over_bridge.is_empty():
+		check("全格桥格对岸是 B.23.35", str(over_bridge.get("hex", "")), "B.23.35")
+		check("全格桥格渡口是跨整格", bool(over_bridge.get("full_hex", false)), true)
+		app._on_hex_clicked("B.23.35")
+		check("全格桥格能实际造出渡口", st.engineer_works.size(), 1)
+		check("工兵进入全格桥格摆渡", str(st.unit_state[uid]["hex"]), "B.22.34")
+
 	# 1.13：全格桥被炸毁后桥已不存在，B.22.34 退回 Enclosed，必须能摆渡。
 	app._exit_engineer()
+	st.engineer_works.clear()
 	for wb in st.bridges:
 		if str(wb.get("id", "")) == "B22.34":
 			wb["status"] = "blown"

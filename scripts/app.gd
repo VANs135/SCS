@@ -8496,14 +8496,12 @@ func _engineer_candidates(uid: String, kind: String) -> Array:
 		if not state.engineer_work_for(hx, nk).is_empty():
 			continue
 		if kind == "ferry":
-			# 桥格本身已经是跨水通道，不能再往桥格里摆渡。
-			if state.is_full_hex_bridge(nk):
-				continue
-			# 1.15b：跨整格的渡口——工兵从这岸下水，站进中间水格摆渡，
-			# 两岸直连（跟印刷渡口一样，不经过水格本身）。目标格是隔一格的对岸，
-			# 不是中间的水格；点对岸才下水。全水格可能有三对相对格边，
+			# 1.15b：跨整格的渡口——工兵从这岸下水，站进中间格摆渡，
+			# 两岸直连（跟印刷渡口一样，不经过中间格本身）。目标格是隔一格的对岸，
+			# 不是中间格；点对岸才下水。全水格可能有三对相对格边，
 			# 不能只沿「进来的那一对」找对岸：那一对的对岸可能还是封锁水格。
-			if state.is_enclosed_hex(nk):
+			# 全格桥格同样有六条海线，桥的存在不禁止再架渡口（1.15b 未排除）。
+			if state.is_enclosed_hex(nk) or state.is_full_hex_bridge(nk):
 				for pair in _engineer_self_full_pairs(nk):
 					if not pair.has(hx):
 						continue

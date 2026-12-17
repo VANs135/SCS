@@ -6454,9 +6454,6 @@ func create_ferry(uid: String, spans: Array, setup_mode := false) -> Dictionary:
 			return {"ok": false, "reason": "not_emplaced"}
 	if not _spans_are_sea_lines(spans):
 		return {"ok": false, "reason": "not_sea_line"}
-	# 1.13：全格桥格是桥面，不是可下水的封锁水格，不能在上面摆渡。
-	if spans.size() == 2 and is_full_hex_bridge(str(spans[0][0])):
-		return {"ok": false, "reason": "bridge_hex"}
 	for sp in spans:
 		var existing := engineer_work_for(str(sp[0]), str(sp[1]))
 		if not existing.is_empty() and str(existing.get("uid", "")) != uid:
