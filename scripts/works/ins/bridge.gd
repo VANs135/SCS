@@ -148,6 +148,16 @@ func bridge_ends(b: Dictionary) -> Array:
 	return out
 
 
+## 3.2：普通格边桥的桥跨本身。盟军必须先在桥端触发爆桥判定，
+## 判定前不能一步跨过去；全格桥不走这里（进入桥格本身就是触发）。
+func prepared_span_at_edge(a: String, c: String) -> bool:
+	_ensure_bridge_index()
+	for b in _bridges_for_edge(a, c):
+		if str(b.get("status", "")) == "prepared" and not bool(b.get("fullHex", false)):
+			return true
+	return false
+
+
 func _bridge_span_matches(b: Dictionary, a: String, c: String) -> bool:
 	for pair in b.get("spans", []):
 		if (str(pair[0]) == a and str(pair[1]) == c) or (str(pair[0]) == c and str(pair[1]) == a):

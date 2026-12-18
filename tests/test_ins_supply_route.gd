@@ -34,7 +34,8 @@ func _run() -> void:
 			continue
 		for pair in b.get("spans", []):
 			spans.append([str(pair[0]), str(pair[1]), str(b.get("id", ""))])
-	check("5.4 has prepared bridges", spans.size(), 12)
+	# 5.4 原文 Prepared：B22.34、B23.33、D1.32、C61.17（C61.17 为整格桥，两条 span）
+	check("5.4 has prepared bridges", spans.size(), 7)
 	var flag_ok := true
 	for sp in spans:
 		if not s.prepared_bridge_at_edge(sp[0], sp[1]):
@@ -116,11 +117,11 @@ func _run() -> void:
 			gained += 1
 	check("prepared bridge actually narrows the XXX supply map", gained > 0, true)
 
-	# ---- 1.8a：空降师 DZ/LZ 迹线同样不能跨 Prepared Bridge ----------------
+	# ---- 1.8a：空降师 DZ/LZ 迹线可以跨 Prepared Bridge --------------------
 	var pb_a := str(spans[0][0])
 	var pb_c := str(spans[0][1])
 	var air_blocked: Dictionary = s.profile._bfs_supply(s, "allied", [pb_a])
-	check("airborne supply BFS refuses a prepared bridge", air_blocked.has(pb_c), false)
+	check("airborne supply BFS crosses a prepared bridge", air_blocked.has(pb_c), true)
 	var saved2: Array = []
 	for b in s.bridges:
 		if str(b.get("status", "")) == "prepared" and str(b.get("id", "")) == str(spans[0][2]):

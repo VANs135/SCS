@@ -183,40 +183,34 @@ func _run() -> void:
 	var v5: Dictionary = a5.compute_vp()
 	check("5.5 starts with Germans not winning", bool(v5.get("german_win", true)), false)
 	check("5.5 has nothing left for manual judging", int(v5.get("manual", -1)), 0)
-	# 5.6：“路桥北段”= 桥格 A.48.5 的北半，按控制桥格判。
+	# 5.6：“路桥北段”= 桥北桥头 A.49.6（红魔据守处），不是桥格本身。
 	var a6 = await _boot("5.6")
 	check("5.6 bridge north uses control_hexes",
 		str(a6.scenario["victory"]["objectives"][0].get("type", "")), "control_hexes")
-	check("5.6 bridge north hex is A.48.5",
-		a6.scenario["victory"]["objectives"][0].get("hexes", []), ["A.48.5"])
+	check("5.6 bridge north hex is A.49.6",
+		a6.scenario["victory"]["objectives"][0].get("hexes", []), ["A.49.6"])
 	var v6: Dictionary = a6.compute_vp()
 	check("5.6 has nothing left for manual judging", int(v6.get("manual", -1)), 0)
 	check("5.6 has both sides of the bridge objective",
 		(a6.scenario["victory"].get("objectives", []) as Array).size(), 2)
-	check("5.6 bridge starts under German control",
-		a6.control_of("A.48.5"), "german")
+	check("5.6 bridge starts under Allied control",
+		a6.control_of("A.49.6"), "allied")
+	check("5.6 Frost's 1 Para Bde holds A.49.6",
+		a6.hex_units_side("A.49.6", "allied").size() > 0, true)
 	check("5.6 no winner before the scenario ends",
-		bool(v6.get("german_win", true)), false)
-	check("5.6 starts without an Allied bridge win",
 		bool(v6.get("allied_win", true)), false)
+	check("5.6 starts without a German bridge win",
+		bool(v6.get("german_win", true)), false)
 	a6.game_over = true
 	a6.profile._vp_cache.clear()
 	a6.profile._vp_key = ""
 	var v6_end: Dictionary = a6.compute_vp()
-	check("5.6 German control wins at the end",
-		bool(v6_end.get("german_win", false)), true)
-	# 控制权易手：盟军控制桥格时只能盟军胜，德军控制时只能德军胜。
-	a6.set_control("A.48.5", "allied")
-	a6.profile._vp_cache.clear()
-	a6.profile._vp_key = ""
-	var v6a: Dictionary = a6.compute_vp()
-	check("5.6 Allied control of the north bridge wins",
-		bool(v6a.get("allied_win", false)), true)
-	check("5.6 Allied control does not also win for Germany",
-		bool(v6a.get("german_win", true)), false)
-	for uid in a6.hex_units_side("A.48.5", "allied"):
+	check("5.6 Allied control wins at the end",
+		bool(v6_end.get("allied_win", false)), true)
+	# 控制权易手：德军控制桥头时只能德军胜，盟军控制时只能盟军胜。
+	for uid in a6.hex_units_side("A.49.6", "allied"):
 		a6.eliminate_unit(uid)
-	a6.set_control("A.48.5", "german")
+	a6.set_control("A.49.6", "german")
 	a6.profile._vp_cache.clear()
 	a6.profile._vp_key = ""
 	var v6g: Dictionary = a6.compute_vp()
@@ -224,6 +218,14 @@ func _run() -> void:
 		bool(v6g.get("german_win", false)), true)
 	check("5.6 German control does not also win for Allies",
 		bool(v6g.get("allied_win", true)), false)
+	a6.set_control("A.49.6", "allied")
+	a6.profile._vp_cache.clear()
+	a6.profile._vp_key = ""
+	var v6a: Dictionary = a6.compute_vp()
+	check("5.6 Allied control of the north bridge wins",
+		bool(v6a.get("allied_win", false)), true)
+	check("5.6 Allied control does not also win for Germany",
+		bool(v6a.get("german_win", true)), false)
 	# 5.7：五个地名格全部可自动判。
 	var a7 = await _boot("5.7")
 	var v7: Dictionary = a7.compute_vp()

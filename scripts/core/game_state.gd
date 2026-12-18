@@ -4212,6 +4212,14 @@ func _edge_is_ferry(a: String, b: String) -> bool:
 	return str(w.get("kind", "")) == "ferry" and ferry_owner_present(w)
 
 
+## 3.2：路径里是否一步跨过普通格边桥的 Prepared 桥跨。
+func _path_crosses_prepared_span(path: Array) -> bool:
+	for i in range(0, path.size() - 1):
+		if prepared_span_at_edge(str(path[i]), str(path[i + 1])):
+			return true
+	return false
+
+
 func move_unit(uid: String, to_hx: String, dist: Dictionary = {}, field: Dictionary = {}) -> bool:
 	if not _may_move_now(uid):
 		return false
@@ -4225,6 +4233,15 @@ func move_unit(uid: String, to_hx: String, dist: Dictionary = {}, field: Diction
 	if path.is_empty() or path.front() != unit_state[uid]["hex"]:
 		return false
 	var side := unit_side(uid)
+	if side == "allied" and phase in [Phase.MOVEMENT, Phase.EXPLOITATION,
+			Phase.ROAD_MARCH, Phase.COMBAT] and _path_crosses_prepared_span(path):
+		# 3.2：走到桥端就该停，先让德军决定爆不爆；不能带着单位过河再问。
+		if phase == Phase.ROAD_MARCH:
+			notice = "1.12c：道路行军不能跨 Prepared 桥"
+		else:
+			_bridge_note_enter(uid, str(path[path.size() - 2]))
+			notice = "3.2：先处理桥端爆桥判定，再决定是否过桥"
+		return false
 	var bridge_stops := _bridge_stops_for(side)
 	for hx in path.slice(1, -1):
 		if bridge_stops.has(hx):
@@ -4363,6 +4380,14 @@ func move_stack(ids: Array, to_hx: String, dists: Dictionary = {}) -> bool:
 		if int(ferry_crossings.get(side, 0)) + ferry_units > cap:
 			notice = "渡口额度已满（每回合 %d 个）" % cap
 			return false
+	if side == "allied" and phase in [Phase.MOVEMENT, Phase.EXPLOITATION,
+			Phase.ROAD_MARCH, Phase.COMBAT]:
+		for uid in ids:
+			var p: Array = paths.get(str(uid), [])
+			if p.size() >= 2 and _path_crosses_prepared_span(p):
+				_bridge_note_enter(str(uid), str(p[p.size() - 2]))
+				notice = "3.2：先处理桥端爆桥判定，再决定是否过桥"
+				return false
 	push_undo("移动 %s 等 %d 个单位" % [unit_name(str(ids[0])), ids.size()])
 	var costs := {}
 	for uid in ids:
@@ -5577,6 +5602,11 @@ func _continue_combat_advance() -> void:
 			continue
 		var cur := str(unit_state[uid]["hex"])
 		var hx := str(path.pop_front())
+		if unit_side(uid) == "allied" and prepared_span_at_edge(cur, hx):
+			# 3.2：战后推进也先停在桥端，等德军决定爆不爆。
+			path.push_front(hx)
+			_bridge_note_enter(uid, cur)
+			break
 		if not _advance_ok(uid, cur, hx):
 			_advance_resolution.pop_front()
 			continue
@@ -6374,6 +6404,13 @@ func prepared_bridge_at_edge(a: String, c: String) -> bool:
 	if bridges_mod == null:
 		return false
 	return bridges_mod.prepared_bridge_at_edge(a, c)
+
+
+## 3.2：普通格边桥的桥跨。盟军必须先处理桥端爆桥判定，不能一步跨过。
+func prepared_span_at_edge(a: String, c: String) -> bool:
+	if bridges_mod == null:
+		return false
+	return bridges_mod.prepared_span_at_edge(a, c)
 
 
 # ---------------------------------------------------------------- 1.15 工兵

@@ -13,6 +13,7 @@
  "weather": "clear",
  "initiative": "allied",
  "initialActiveSide": "german",
+ "vpInitialOwner": "allied",
  "airStrikes": {
   "allied": 0,
   "german": 0

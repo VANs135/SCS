@@ -1117,7 +1117,7 @@ func initial_ammo(scenario_data: Dictionary) -> Dictionary:
 ## 5.4 的 1 Abn Glider & Div Troops LZ/DZ 开局就被德军占领，这里把它记成
 ## 德军控制；盟军夺回后 1.8a 的条件不再成立，补给自动恢复。
 func on_scenario_start(state) -> void:
-	# 剧本声明的开局控制权（如 5.6 阿纳姆路桥桥格 A.48.5 开局德军控制）。
+	# 剧本声明的开局控制权（如 5.6 阿纳姆路桥北侧桥头 A.49.6 开局盟军控制）。
 	# 这里在单位初设之前落控制；若随后有单位初设在同一格，单位侧别会按常规覆盖。
 	for item in scenario.get("initialControl", []):
 		if not (item is Dictionary):
@@ -1406,28 +1406,20 @@ func _supply_base_cache(state) -> Dictionary:
 
 func _supply_edge_passable(state, side: String, a: String, b: String, base_ok: Dictionary) -> bool:
 	# 无工兵作业时，can_enter_for_zoc 的格边判定与阵营无关：基础通行结果
-	# 按格边缓存一次，两个阵营共用；Prepared Bridge 限制只对盟军追加。
+	# 按格边缓存一次，两个阵营共用。1.8a 的 Prepared Bridge 禁令只写给
+	# XXX Corps 的指定路线（走 _xxx_supply_edge_blocked）；空降师 DZ/LZ
+	# 恰恰写明「Supply can be traced across a Prepared Bridge」，这里不能拦。
 	if state.engineer_works.is_empty():
 		var brow = base_ok.get(a)
-		var base_passable := false
 		if brow != null and brow.has(b):
-			base_passable = bool(brow[b])
-		else:
-			base_passable = state.can_enter_for_zoc("", a, b, "allied", false)
-			if brow == null:
-				brow = {}
-				base_ok[a] = brow
-			brow[b] = base_passable
-		if not base_passable:
-			return false
-		# 1.8a：空降师的 DZ/LZ 迹线（和 XXX 线一样）不能跨 Prepared Bridge。
-		if side == "allied" and state.prepared_bridge_at_edge(a, b):
-			return false
-		return true
-	var passable: bool = state.can_enter_for_zoc("", a, b, side, false)
-	if passable and side == "allied" and state.prepared_bridge_at_edge(a, b):
-		passable = false
-	return passable
+			return bool(brow[b])
+		var base_passable: bool = state.can_enter_for_zoc("", a, b, "allied", false)
+		if brow == null:
+			brow = {}
+			base_ok[a] = brow
+		brow[b] = base_passable
+		return base_passable
+	return state.can_enter_for_zoc("", a, b, side, false)
 
 
 ## 补给格边通行缓存：原来存在 state._supply_cache，每次移动 invalidate_zoc

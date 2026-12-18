@@ -83,7 +83,7 @@ func _run() -> void:
 	var g4: Dictionary = s4.profile.supply_map_for(s4, "german")
 	check("5.1 德军能跨 Prepared 桥取补", g4.has("A.47.5"), true)
 	var a4: Dictionary = s4.profile.supply_map_for(s4, "allied")
-	check("5.1 空降师迹线不跨 Prepared 桥", a4.has("A.47.5"), false)
+	check("5.1 空降师迹线可跨 Prepared 桥", a4.has("A.47.5"), true)
 
 	print("FULL-BRIDGE-SUPPLY fails=", fails)
 	quit()

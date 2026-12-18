@@ -108,13 +108,16 @@ func _run() -> void:
 	check("5.2 沿用 5.1", _ids(gs2).size(), 16)
 	var gs3 = _open("5.3")
 	check("5.3 桥数", gs3.bridges.size(), 11)
-	check("5.3 C61.17 已毁面朝上", _status(gs3, "C61.17"), "blown")
+	check("5.3 C61.17 仍为 prepared（原文 Prepared Side Up）", _status(gs3, "C61.17"), "prepared")
+	check("5.3 A44.11 已毁面朝上", _status(gs3, "A44.11"), "blown")
 	check("5.3 A48.05 不在场", gs3.bridge_by_id("A48.05").is_empty(), true)
 	check("5.3 B5.27 不在场", gs3.bridge_by_id("B5.27").is_empty(), true)
 	check("5.3 C15.13 不在场", gs3.bridge_by_id("C15.13").is_empty(), true)
 	var gs4 = _open("5.4")
 	check("5.4 桥数", gs4.bridges.size(), 11)
-	check("5.4 C61.17 已毁", _status(gs4, "C61.17"), "blown")
+	check("5.4 C61.17 仍为 prepared", _status(gs4, "C61.17"), "prepared")
+	check("5.4 A44.11 已毁", _status(gs4, "A44.11"), "blown")
+	check("5.4 A14.02 已毁", _status(gs4, "A14.02"), "blown")
 	var gs5 = _open("5.5")
 	check("5.5 只有 A44.11", _ids(gs5), ["A44.11"])
 	check("5.5 A44.11 已毁", _status(gs5, "A44.11"), "blown")
@@ -171,16 +174,18 @@ func _run() -> void:
 		turn_keys.sort()
 		check("回合图只登记作品侧别", turn_keys, ["allied", "german"])
 
-	# ---- 桥毁即断路（5.1 未毁可过，5.3 已毁不可过）
+	# ---- 桥毁即断路（5.1/5.3 的 C61.17 均未毁；5.3 的 A44.11 已毁）
 	var some_uid = _spawn(gs1, "C.61.17")
 	check("5.1 C61.17 未毁可过", gs1.step_cost(some_uid, "C.61.17", "C.62.16") < 1000000.0, true)
 	var some_uid3 = _spawn(gs3, "C.61.17")
-	check("5.3 C61.17 已毁不可过", gs3.step_cost(some_uid3, "C.61.17", "C.62.16") >= 1000000.0, true)
-	check("5.3 反向也不可过", gs3.step_cost(some_uid3, "C.62.16", "C.61.17") >= 1000000.0, true)
+	check("5.3 C61.17 未毁可过", gs3.step_cost(some_uid3, "C.61.17", "C.62.16") < 1000000.0, true)
+	var some_uid3b = _spawn(gs3, "A.44.11")
+	check("5.3 A44.11 已毁不可过", gs3.step_cost(some_uid3b, "A.44.11", "A.43.11") >= 1000000.0, true)
+	check("5.3 A44.11 反向也不可过", gs3.step_cost(some_uid3b, "A.43.11", "A.44.11") >= 1000000.0, true)
 	gs3.phase = gs3.Phase.MOVEMENT
 	gs3.active_side = "allied"
 	gs3.begin_phase()
-	check("5.3 移动场里到不了对岸", gs3.reachable(some_uid3).has("C.62.16"), false)
+	check("5.3 移动场里过不了毁掉的 A44.11", gs3.reachable(some_uid3b).has("A.43.11"), false)
 	gs1.phase = gs1.Phase.MOVEMENT
 	gs1.active_side = "allied"
 	gs1.begin_phase()
@@ -296,10 +301,10 @@ func _run() -> void:
 	gm.begin_phase()
 	check("德军移动阶段不弹桥窗", gm.bridge_queue.size(), 0)
 
-	# ---- 已毁面朝上的剧本不再问（5.3 C61.17 直接 blown）
+	# ---- 已毁面朝上的剧本不再问（5.3 A44.11 直接 blown）
 	var gp = _open("5.3")
-	check("5.3 C61.17 直接是 blown 而非 prepared", str(gp.bridge_by_id("C61.17")["status"]), "blown")
-	gp.bridge_queue.append("C61.17")
+	check("5.3 A44.11 直接是 blown 而非 prepared", str(gp.bridge_by_id("A44.11")["status"]), "blown")
+	gp.bridge_queue.append("A44.11")
 	check("blown 的桥不进待决", gp.bridge_pending().is_empty(), true)
 
 	# ---- 1.15d 安恒浮桥：工兵在移动阶段开始时已 emplaced 在进桥公路格

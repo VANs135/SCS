@@ -21,9 +21,9 @@
  ],
  "initialControl": [
   {
-   "hex": "A.48.5",
-   "side": "german",
-   "note": "阿纳姆路桥桥格 A.48.5 北段开局由德军控制；盟军夺取后改判"
+   "hex": "A.49.6",
+   "side": "allied",
+   "note": "阿纳姆路桥北侧桥头 A.49.6 开局由弗罗斯特 2 Para / 1 Para Bde 据守；德军夺取后改判"
   }
  ],
  "units": [
@@ -941,21 +941,21 @@
     "side": "allied",
     "type": "control_hexes",
     "hexes": [
-     "A.48.5"
+     "A.49.6"
     ],
     "win": true,
-    "label": "控制阿纳姆路桥北段（桥格 A.48.5 的北半）",
-    "note": "桥体整格落在河上，桥格的北半即“北段”；控制 A.48.5 即控制桥格北侧"
+    "label": "控制阿纳姆路桥北侧桥头（A.49.6）",
+    "note": "红魔（弗罗斯特 2 Para / 1 Para Bde）据守桥北的 A.49.6；原文 northern part 指桥北端桥头，不是桥格本身"
    },
    {
     "id": "bridge_north_german",
     "side": "german",
     "type": "control_hexes",
     "hexes": [
-     "A.48.5"
+     "A.49.6"
     ],
     "win": true,
-    "label": "德军控制阿纳姆路桥北段（桥格 A.48.5 的北半）",
+    "label": "德军控制阿纳姆路桥北侧桥头（A.49.6）",
     "note": "原文 Winner is whoever controls...，不是只有盟军一侧"
    }
   ]
