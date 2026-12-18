@@ -26,6 +26,15 @@ const AMMO_COLOR_NORMAL := Color(0.78, 0.70, 0.52)
 var rules: InsRules
 var _vp_key := ""
 var _vp_cache: Dictionary = {}
+## XXX 补给/路网用的静态格边缓存：只随桥/工兵作业变化，不随单位移动失效。
+var _edge_cache_sig := -1
+var _xxx_edge_blocked_cache: Dictionary = {}
+var _road_nb_cache: Dictionary = {}
+## 补给 BFS 的格边通行缓存：按阵营/天气/桥状态分键，单位移动不清空。
+var _supply_edge_caches: Dictionary = {}
+## 无工兵作业时，格边基础通行与阵营无关，两个阵营共用一份。
+var _supply_base_caches: Dictionary = {}
+var _ferry_adj: Dictionary = {}
 var _river_loaded := false
 var _river_north: Dictionary = {}
 var _bnd_loaded := false
@@ -111,6 +120,9 @@ func _bind_ferries(state) -> void:
 			_ferries[b] = {}
 		_ferries[a][b] = true
 		_ferries[b][a] = true
+	_ferry_adj.clear()
+	for k in _ferries:
+		_ferry_adj[k] = (_ferries[k] as Dictionary).keys()
 
 
 ## 是否是作品层标注的渡口连线（可跨 1–2 格，不要求端点相邻）。
@@ -135,9 +147,7 @@ func extra_movement_links(state, uid: String, from_hx: String) -> Array:
 ## 只给 BFS 用，不限制移动阶段，也不占每方每回合 4 个移动额度。
 func supply_links(state, from_hx: String) -> Array:
 	_bind_ferries(state)
-	if not _ferries.has(from_hx):
-		return []
-	return (_ferries[from_hx] as Dictionary).keys()
+	return _ferry_adj.get(from_hx, [])
 
 
 ## 2.0b：ZOC 的“相邻且常规移动可进入”对印刷渡口成立。相邻渡口的
@@ -501,11 +511,14 @@ func edge_cost(kind: String, _weather_name: String, unit_def: Dictionary = {}) -
 		return 0.0
 	if k.contains("ferry"):
 		return 0.0
-	var dukw := _has_dukw(unit_def)
-	if k.contains("light_bridge") and _is_armor(unit_def):
-		return IMPASSABLE
+	# 补给/ZOC 等无单位调用（unit_def 为空）没有 DUKW/装甲：跳过两条能力查询，
+	# 这条路径在 5.4 全图逐边判定里会被调用数万次。
+	var has_unit := not unit_def.is_empty()
 	if k.contains("bridge"):
+		if k.contains("light_bridge") and has_unit and _is_armor(unit_def):
+			return IMPASSABLE
 		return 0.0
+	var dukw := has_unit and _has_dukw(unit_def)
 	var has_road := k.contains("road") or k.contains("railroad")
 	if k.contains("sea_line") or k.contains("sea"):
 		if has_road:
@@ -1379,21 +1392,82 @@ func unit_in_supply(state, uid: String) -> bool:
 	return _xxx_corps_map(state).has(hx)
 
 
+func _supply_base_cache(state) -> Dictionary:
+	var key := "%s:%d" % [str(state.weather), _bridge_state_sig(state)]
+	var cached = _supply_base_caches.get(key)
+	if cached != null:
+		return cached
+	if _supply_base_caches.size() >= 6:
+		_supply_base_caches.clear()
+	var fresh := {}
+	_supply_base_caches[key] = fresh
+	return fresh
+
+
+func _supply_edge_passable(state, side: String, a: String, b: String, base_ok: Dictionary) -> bool:
+	# 无工兵作业时，can_enter_for_zoc 的格边判定与阵营无关：基础通行结果
+	# 按格边缓存一次，两个阵营共用；Prepared Bridge 限制只对盟军追加。
+	if state.engineer_works.is_empty():
+		var brow = base_ok.get(a)
+		var base_passable := false
+		if brow != null and brow.has(b):
+			base_passable = bool(brow[b])
+		else:
+			base_passable = state.can_enter_for_zoc("", a, b, "allied", false)
+			if brow == null:
+				brow = {}
+				base_ok[a] = brow
+			brow[b] = base_passable
+		if not base_passable:
+			return false
+		# 1.8a：空降师的 DZ/LZ 迹线（和 XXX 线一样）不能跨 Prepared Bridge。
+		if side == "allied" and state.prepared_bridge_at_edge(a, b):
+			return false
+		return true
+	var passable: bool = state.can_enter_for_zoc("", a, b, side, false)
+	if passable and side == "allied" and state.prepared_bridge_at_edge(a, b):
+		passable = false
+	return passable
+
+
+## 补给格边通行缓存：原来存在 state._supply_cache，每次移动 invalidate_zoc
+## 清空后都要对全图重算 can_enter_for_zoc（5.4 一次 300ms+）。这里按
+## 阵营/天气/桥状态缓存，单位移动不会让它失效；只在实际 BFS 走到该格边时才计算。
+func _supply_edge_cache(state, side: String) -> Dictionary:
+	var key := "%s:%s:%d" % [side, str(state.weather), _bridge_state_sig(state)]
+	var cached = _supply_edge_caches.get(key)
+	if cached != null:
+		return cached
+	if _supply_edge_caches.size() >= 6:
+		_supply_edge_caches.clear()
+	var fresh := {}
+	_supply_edge_caches[key] = fresh
+	return fresh
+
+
+func _supply_edge_cached(state, side: String, a: String, b: String, edge_ok: Dictionary, base_ok: Dictionary) -> bool:
+	var row = edge_ok.get(a)
+	if row != null and row.has(b):
+		return bool(row[b])
+	var passable := _supply_edge_passable(state, side, a, b, base_ok)
+	if row == null:
+		row = {}
+		edge_ok[a] = row
+	row[b] = passable
+	return passable
+
+
 func _bfs_supply(state, side: String, sources: Array, dz_sources: bool = false) -> Dictionary:
 	var reachable := {}
 	var queue: Array = []
 	var enemy: String = state.other_side(side)
 	var ezoc: Dictionary = state.zoc_hexes(enemy)
 	var zoc_blocks: bool = state.series == null or state.series.zoc_blocks_supply()
-	# 空降师一师一张补给网，同侧所有 BFS 的格边通行判定完全一样；
-	# 把 can_enter_for_zoc + Prepared Bridge 的结果按格边存一次，后面三张网直接查。
-	# 桥/工兵作业会直接改格边通行，签名里带上它们，标记变化时立刻重算。
-	var cache = state.get("_supply_cache")
-	var edge_key := "ins_supply_edge:%s:%d:%d" % [
-		side, hash(state.bridges), hash(state.engineer_works)]
-	var edge_ok: Dictionary = {}
-	if cache is Dictionary and cache.has(edge_key):
-		edge_ok = cache[edge_key]
+	var edge_ok := _supply_edge_cache(state, side)
+	var base_ok := _supply_base_cache(state)
+	var has_engineer_ferries: bool = not state.engineer_works.is_empty()
+	var nb_list = state._nb_list
+	var hexes: Dictionary = state.hexes
 	var blocked := {}
 	var friendly := {}
 	for uid in state.unit_state:
@@ -1405,7 +1479,7 @@ func _bfs_supply(state, side: String, sources: Array, dz_sources: bool = false) 
 		else:
 			blocked[uhx] = true
 	for s in sources:
-		if not state.hexes.has(s) or blocked.has(s):
+		if not hexes.has(s) or blocked.has(s):
 			continue
 		if not in_play_area(s) or (zoc_blocks and ezoc.has(s) and not friendly.has(s)):
 			continue
@@ -1416,43 +1490,53 @@ func _bfs_supply(state, side: String, sources: Array, dz_sources: bool = false) 
 			continue
 		reachable[s] = true
 		queue.append(s)
-	while not queue.is_empty():
-		var cur: String = queue.pop_front()
-		var nbs: Array = (state._nb_list.get(cur, []) as Array).duplicate()
+	var head := 0
+	while head < queue.size():
+		var cur: String = queue[head]
+		head += 1
+		var nbs: Array = nb_list.get(cur, [])
+		for nb in nbs:
+			var nk := str(nb)
+			if reachable.has(nk) or not hexes.has(nk):
+				continue
+			if blocked.has(nk):
+				continue
+			if zoc_blocks and ezoc.has(nk) and not friendly.has(nk):
+				continue
+			if not _supply_edge_cached(state, side, cur, nk, edge_ok, base_ok):
+				continue
+			reachable[nk] = true
+			queue.append(nk)
 		# 9 条印刷渡口是“两格中心连线”，不在 _nb_list 里；4 条相邻渡口虽在
 		# 邻接表里，但格边 token 是 sea_line。两条路径都要显式加入，否则德军/
 		# 空降师的补给迹线会看着河岸过不去。
 		for ferry_to in supply_links(state, cur):
-			if not nbs.has(ferry_to):
-				nbs.append(ferry_to)
-		# 1.15b：工兵跨整格渡口也计入补给迹线，但只给渡口所属一方用
-		# （原文 only friendly units may use the Ferry for any purpose）。
-		for ferry_to in state.engineer_ferry_links(cur, side):
-			if not nbs.has(ferry_to):
-				nbs.append(ferry_to)
-		for nb in nbs:
-			if reachable.has(nb) or not state.hexes.has(nb):
+			var fk := str(ferry_to)
+			if fk == "" or reachable.has(fk) or not hexes.has(fk) or nbs.has(fk):
 				continue
-			if blocked.has(nb):
+			if blocked.has(fk):
 				continue
-			if zoc_blocks and ezoc.has(nb) and not friendly.has(nb):
+			if zoc_blocks and ezoc.has(fk) and not friendly.has(fk):
 				continue
-			var edge: String = cur + ">" + nb
-			var passable: bool = false
-			if edge_ok.has(edge):
-				passable = bool(edge_ok[edge])
-			else:
-				passable = state.can_enter_for_zoc("", cur, nb, side, false)
-				# 1.8a：空降师的 DZ/LZ 迹线（和 XXX 线一样）不能跨 Prepared Bridge。
-				if passable and side == "allied" and state.prepared_bridge_at_edge(cur, nb):
-					passable = false
-				edge_ok[edge] = passable
-			if not passable:
+			if not _supply_edge_cached(state, side, cur, fk, edge_ok, base_ok):
 				continue
-			reachable[nb] = true
-			queue.append(nb)
-	if cache is Dictionary:
-		cache[edge_key] = edge_ok
+			reachable[fk] = true
+			queue.append(fk)
+		if has_engineer_ferries:
+			# 1.15b：工兵跨整格渡口也计入补给迹线，但只给渡口所属一方用，且
+			# 要求工兵仍在渡口格（动态条件，不进上面的静态缓存）。
+			for ferry_to in state.engineer_ferry_links(cur, side):
+				var ef := str(ferry_to)
+				if ef == "" or reachable.has(ef) or not hexes.has(ef) or nbs.has(ef):
+					continue
+				if blocked.has(ef):
+					continue
+				if zoc_blocks and ezoc.has(ef) and not friendly.has(ef):
+					continue
+				if not _supply_edge_cached(state, side, cur, ef, edge_ok, base_ok):
+					continue
+				reachable[ef] = true
+				queue.append(ef)
 	return reachable
 
 
@@ -1493,6 +1577,24 @@ func _bridge_state_sig(state) -> int:
 ## 1.8a / 1.14 / 1.16：XXX Corps 指定补给路线不能跨 Prepared Bridge，不能走
 ## 轻桥（light bridge），也不能用渡口（ferry）。普通格边上的桥梁标记不算。
 func _xxx_supply_edge_blocked(state, a: String, b: String) -> bool:
+	_ensure_edge_caches(state)
+	return _xxx_edge_blocked_cached(state, a, b)
+
+
+## 调用方已确保 `_ensure_edge_caches` 时用这个，省掉每条格边一次桥签名哈希。
+func _xxx_edge_blocked_cached(state, a: String, b: String) -> bool:
+	var row = _xxx_edge_blocked_cache.get(a)
+	if row != null and row.has(b):
+		return bool(row[b])
+	var blocked := _xxx_supply_edge_blocked_uncached(state, a, b)
+	if row == null:
+		row = {}
+		_xxx_edge_blocked_cache[a] = row
+	row[b] = blocked
+	return blocked
+
+
+func _xxx_supply_edge_blocked_uncached(state, a: String, b: String) -> bool:
 	if is_ferry_crossing(state, a, b):
 		return true
 	var work: Dictionary = state.engineer_work_for(a, b)
@@ -1517,21 +1619,40 @@ func _xxx_supply_edge_blocked(state, a: String, b: String) -> bool:
 ## 1.15c：工兵桥「Such a bridge is assumed to connect the roads on both banks」，
 ## 并且「qualify for XXX Corps Supply Trace purposes」。地图数据里的 road_nb 是死的，
 ## 所以把建成的工兵桥（engineer_works 里的 bridge）当一条额外的路，接两端的路网。
+func _ensure_edge_caches(state) -> void:
+	var sig := _bridge_state_sig(state)
+	if sig == _edge_cache_sig:
+		return
+	_edge_cache_sig = sig
+	_xxx_edge_blocked_cache.clear()
+	_road_nb_cache.clear()
+
+
 func _road_nbs(state, hx: String) -> Array:
+	_ensure_edge_caches(state)
+	return _road_nbs_cached(state, hx)
+
+
+## 调用方已确保 `_ensure_edge_caches` 时用这个，省掉每个格一次桥签名哈希。
+func _road_nbs_cached(state, hx: String) -> Array:
+	if _road_nb_cache.has(hx):
+		return _road_nb_cache[hx]
 	var out: Array = []
 	var base: Array = (state.hexes.get(hx, {}) as Dictionary).get("road_nb", [])
 	for nb in base:
 		out.append(str(nb))
-	for w in state.engineer_works:
-		if str(w.get("kind", "")) != "bridge":
-			continue
-		for sp in (w.get("spans", []) as Array):
-			var a := str(sp[0])
-			var b := str(sp[1])
-			if a == hx and not out.has(b):
-				out.append(b)
-			elif b == hx and not out.has(a):
-				out.append(a)
+	if not state.engineer_works.is_empty():
+		for w in state.engineer_works:
+			if str(w.get("kind", "")) != "bridge":
+				continue
+			for sp in (w.get("spans", []) as Array):
+				var a := str(sp[0])
+				var b := str(sp[1])
+				if a == hx and not out.has(b):
+					out.append(b)
+				elif b == hx and not out.has(a):
+					out.append(a)
+	_road_nb_cache[hx] = out
 	return out
 
 
@@ -1594,6 +1715,7 @@ func _xxx_road_map(state, starts_override = null, ctx: Dictionary = {}) -> Dicti
 	var friendly: Dictionary = ctx["friendly"]
 	var ezoc: Dictionary = ctx["ezoc"]
 	var within_play_area: bool = bool(ctx["within"])
+	_ensure_edge_caches(state)
 	var road_component := {}
 	var sources := {}
 	var queue: Array = []
@@ -1603,27 +1725,29 @@ func _xxx_road_map(state, starts_override = null, ctx: Dictionary = {}) -> Dicti
 			continue
 		sources[hx] = true
 		# Seed the road network from A and from roads immediately adjacent to A.
-		if not _road_nbs(state, str(hx)).is_empty():
+		if not _road_nbs_cached(state, str(hx)).is_empty():
 			road_component[hx] = true
 			queue.append(hx)
 		else:
 			for nb in state._nb_list.get(str(hx), []):
 				if state.hexes.has(nb) and (not within_play_area or in_play_area(nb)) and not blocked.has(nb) \
 						and (not ezoc.has(nb) or friendly.has(nb)) \
-						and not _xxx_supply_edge_blocked(state, hx, nb) \
-						and not _road_nbs(state, str(nb)).is_empty():
+						and not _xxx_edge_blocked_cached(state, hx, nb) \
+						and not _road_nbs_cached(state, str(nb)).is_empty():
 					road_component[nb] = true
 					queue.append(nb)
-	while not queue.is_empty():
-		var cur: String = queue.pop_front()
-		for nb in _road_nbs(state, cur):
+	var qhead := 0
+	while qhead < queue.size():
+		var cur: String = queue[qhead]
+		qhead += 1
+		for nb in _road_nbs_cached(state, cur):
 			if road_component.has(nb) or not state.hexes.has(nb) or (within_play_area and not in_play_area(nb)):
 				continue
 			if blocked.has(nb):
 				continue
 			if ezoc.has(nb) and not friendly.has(nb):
 				continue
-			if _xxx_supply_edge_blocked(state, cur, nb):
+			if _xxx_edge_blocked_cached(state, cur, nb):
 				continue
 			road_component[nb] = true
 			queue.append(nb)
@@ -1645,6 +1769,7 @@ func _xxx_target_reaches_road(state, target: String, road: Dictionary, ctx: Dict
 	var within_play_area: bool = bool(ctx["within"])
 	var seen := {target: true}
 	var frontier: Array = [target]
+	_ensure_edge_caches(state)
 	for _depth in int(ctx["max_offroad"]):
 		var nxt: Array = []
 		for cur in frontier:
@@ -1655,7 +1780,7 @@ func _xxx_target_reaches_road(state, target: String, road: Dictionary, ctx: Dict
 					continue
 				if ezoc.has(nb) and not friendly.has(nb):
 					continue
-				if _xxx_supply_edge_blocked(state, str(cur), nb):
+				if _xxx_edge_blocked_cached(state, str(cur), nb):
 					continue
 				if road.has(nb):
 					return true
@@ -1695,6 +1820,7 @@ func _xxx_corps_map(state, starts_override = null, target: String = "") -> Dicti
 		if (h.get("road_nb", []) as Array).size() > 0:
 			frontier.append(hx)
 	var seen := road.duplicate()
+	_ensure_edge_caches(state)
 	for _depth in int(ctx["max_offroad"]):
 		var nxt: Array = []
 		for cur in frontier:
@@ -1705,7 +1831,7 @@ func _xxx_corps_map(state, starts_override = null, target: String = "") -> Dicti
 					continue
 				if ezoc.has(nb) and not friendly.has(nb):
 					continue
-				if _xxx_supply_edge_blocked(state, str(cur), nb):
+				if _xxx_edge_blocked_cached(state, str(cur), nb):
 					continue
 				seen[nb] = true
 				out[nb] = true
@@ -2118,7 +2244,11 @@ func _ammo_with_landed_unit(state, uid: String) -> void:
 ## turn true after the bridgehead is actually opened.
 func _xxx_trace_to(state, target: String, starts_override = null) -> bool:
 	var starts: Array = _xxx_seed_hexes(state.hexes) if starts_override == null else starts_override
-	return _xxx_corps_map(state, starts, target).has(target)
+	var road := _xxx_road_map(state, starts)
+	if road.has(target):
+		return true
+	# 原路径会 road.duplicate() 整张 2000+ 格路网再查目标，这里直接判可达。
+	return _xxx_target_reaches_road(state, target, road, _xxx_context(state))
 
 
 ## Main 4.0 victory: Allies win only if the XXX Corps supply trace reaches
@@ -2571,18 +2701,27 @@ func compute_vp(state) -> Dictionary:
 	# 也不能拿所有 city_hex 顶替（A 图上还有别的城镇）。所以从印刷的阿纳姆格
 	# 出发，沿 city_hex 邻接取整个城区连通块。
 	var city_hexes: Array = _arnhem_city_hexes(state)
-	for hx in city_hexes:
-		var airborne_here := false
-		for uid in state.hex_units_side(str(hx), "allied"):
-			if not state.is_alive(uid):
-				continue
+	# 一次遍历算子统计城区里的盟军空降单位与敌军格：逐格调 hex_units_side/
+	# enemy_units_at 每次都会扫全部单位（5.4 有 388+ 枚，26 个城格 = 50 次全表扫描）。
+	var airborne_hexes := {}
+	var enemy_hexes := {}
+	for uid in state.unit_state:
+		if not state.is_alive(uid):
+			continue
+		var uhx := str(state.unit_state[uid].get("hex", ""))
+		if uhx == "":
+			continue
+		if state.unit_side(uid) == "allied":
 			if _is_airborne(state.unit_def(uid)):
-				airborne_here = true
-				break
-		if not airborne_here:
+				airborne_hexes[uhx] = true
+		else:
+			enemy_hexes[uhx] = true
+	for hx in city_hexes:
+		var hx_s := str(hx)
+		if not airborne_hexes.has(hx_s):
 			continue
 		occupied = true
-		if state.enemy_units_at(str(hx), "allied").is_empty() and _xxx_trace_to(state, str(hx)):
+		if not enemy_hexes.has(hx_s) and _xxx_trace_to(state, hx_s):
 			supplied = true
 			break
 	var win: bool = supplied and occupied

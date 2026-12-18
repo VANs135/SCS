@@ -44,6 +44,11 @@ static func parse_key(k: String) -> Vector2i:
 	return Vector2i(int(parts[0]), int(parts[1]))
 
 
+## 地图自带邻接表时直接返回该格的 6 邻数组（不复制、不重新算坐标）。
+static func raw_neighbors(k: String) -> Array:
+	return _map_nb.get(k, [])
+
+
 static func neighbor_key(k: String, direction: String) -> String:
 	if _map_nb.has(k):
 		var i := DIRECTIONS.find(direction)

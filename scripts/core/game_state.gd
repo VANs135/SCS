@@ -202,6 +202,8 @@ var air_glider_pending: Dictionary = {}
 var _zoc_cache: Dictionary = {}
 var _repaint_zoc_sig := ""
 var _supply_cache: Dictionary = {}
+## uid 为空时的地形消耗缓存（天气|格号 → MP），供补给/ZOC 逐边判定复用。
+var _terrain_mp_cache: Dictionary = {}
 ## 单调递增的状态版本；作品层用它缓存只读派生结果（如 VP 路径）。
 var state_revision: int = 0
 ## 炮兵弹药池：pool key -> 点数；-1 = 无限。作品层在 initial_ammo() 里给池。
@@ -283,6 +285,7 @@ func load_work(work_id: String, scenario_id: String = "", game_seed: int = 0) ->
 	map = map_data
 	HexGridScript.configure(map_data)
 	_build_grid_cache()
+	_terrain_mp_cache.clear()
 	tec = tec_data
 	crt = crt_data
 	work = work_data
@@ -317,11 +320,20 @@ func _build_grid_cache() -> void:
 		var k := str(hx)
 		var nbs: Array = []
 		var dmap := {}
-		for d in dirs:
-			var nk := HexGridScript.neighbor_key(k, str(d))
-			nbs.append(nk)
-			if nk != "":
-				dmap[nk] = str(d)
+		# 地图自带邻接表（INS 11006 格）时直接按方向下标读取，省掉 6 次坐标解析/字符串拼接。
+		var raw: Array = HexGridScript.raw_neighbors(k)
+		if not raw.is_empty():
+			for i in 6:
+				var nk := str(raw[i])
+				nbs.append(nk)
+				if nk != "":
+					dmap[nk] = str(dirs[i])
+		else:
+			for d in dirs:
+				var nk2 := HexGridScript.neighbor_key(k, str(d))
+				nbs.append(nk2)
+				if nk2 != "":
+					dmap[nk2] = str(d)
 		_nb_list[k] = nbs
 		_dir_of[k] = dmap
 
@@ -1150,13 +1162,24 @@ func _setup_with_spec(entry: Dictionary, side: String, seen_formations: Dictiona
 ## out, but cannot be moved back; that is the printed setup's own restriction
 ## (Full Hex Bridge, `on road`, etc.).
 func _setup_place_anchor_groups() -> void:
+	var enemy_cache := {}
 	for group in setup_groups:
 		if bool(group.get("placed", false)):
 			continue
 		var anchor := str(group.get("anchor", ""))
+		var side := str(group.get("side", ""))
+		var enemy_hexes: Dictionary = enemy_cache.get(side, {})
+		if not enemy_cache.has(side):
+			enemy_hexes = enemy_hex_set(side)
+			enemy_cache[side] = enemy_hexes
+		var enclosed := is_enclosed_hex(anchor)
+		# 普通组只需要判锚格本身；随编成/Enclosed 组才需要整张候选表。
+		var cands: Array = []
+		if bool(group.get("with_formation", false)) or enclosed:
+			cands = setup_candidates(int(group.get("index", -1)), "", enemy_hexes)
 		if bool(group.get("with_formation", false)):
 			# 候选格里挑当前堆得最松的一格起堆，免得 4 个排全压在同一格上。
-			var best := _setup_least_crowded_candidate(group)
+			var best := _setup_least_crowded_candidate(group, cands)
 			if best != "":
 				anchor = best
 				group["anchor"] = best
@@ -1164,26 +1187,41 @@ func _setup_place_anchor_groups() -> void:
 				side_name(str(group.get("side", ""))), str(group.get("formation", "")),
 				anchor, (group.get("anchors", []) as Array).size()])
 			_setup_place_group_at_anchor(group)
+			_setup_note_placed_group(enemy_cache, side, group)
 			continue
-		if not is_enclosed_hex(anchor):
-			if not setup_candidates(int(group.get("index", -1))).has(anchor):
+		if not enclosed:
+			if not _setup_hex_candidate_ok(group, anchor, enemy_hexes):
 				_log("初设：%s「%s」按印刷锚格 %s 起堆；改放仍按桥/沿路过滤。" % [
 					side_name(str(group.get("side", ""))), str(group.get("formation", "")), anchor])
 			_setup_place_group_at_anchor(group)
+			_setup_note_placed_group(enemy_cache, side, group)
 			continue
 		# 1.13：Enclosed 格（海线全围且无桥）只有 DUKW 能进且不得停在里面。印刷
 		# 「w/i N B22.33」这类条目把它当半径圆心用，落上去既是非法占位，又会因
 		# 六边全海线永远断补、也走不出来。改在半径内最近的合法格起堆，改放范围
 		# 仍是原来的半径。其余锚格（含满格桥、沿路参照格）保持 fixedTolerant。
-		var legal := _setup_least_crowded_candidate(group)
+		var legal := _setup_least_crowded_candidate(group, cands)
 		if legal == "":
 			_log("初设：%s「%s」锚格 %s 是 Enclosed 格且半径内没有可落脚格，仍按锚格起堆；请人工核图。" % [
 				side_name(str(group.get("side", ""))), str(group.get("formation", "")), anchor])
 			_setup_place_group_at_anchor(group)
+			_setup_note_placed_group(enemy_cache, side, group)
 			continue
 		_log("初设：%s「%s」锚格 %s 是 Enclosed 格，改起堆在半径内最近的 %s；改放范围不变。" % [
 			side_name(str(group.get("side", ""))), str(group.get("formation", "")), anchor, legal])
 		_setup_place_group_at_anchor(group, legal)
+		_setup_note_placed_group(enemy_cache, side, group)
+
+
+## 初设过程中摆了某方一组后，把落点记进其它阵营的“敌方占格”缓存，
+## 保证与逐组重算 enemy_hex_set() 的口径一致。
+func _setup_note_placed_group(enemy_cache: Dictionary, side: String, group: Dictionary) -> void:
+	var hx := str(group.get("hex", ""))
+	if hx == "":
+		return
+	for k in enemy_cache:
+		if str(k) != side:
+			(enemy_cache[k] as Dictionary)[hx] = true
 
 
 ## 盘面上某编成（同一方）已摆到的格。初设「随某编成摆放」用它算候选，
@@ -1217,16 +1255,31 @@ func hexes_with_formation(formation: String, side: String = "") -> Array:
 	return out
 
 
-func _setup_least_crowded_candidate(group: Dictionary) -> String:
+func _setup_least_crowded_candidate(group: Dictionary, candidates: Array = []) -> String:
 	var side := str(group.get("side", ""))
 	var best := ""
 	var best_load := -1
-	for raw_hx in setup_candidates(int(group.get("index", -1))):
+	# 一次遍历统计本方各格堆叠数：stack_count() 每次都会扫全部单位，
+	# 5.4 初设 79 组 × 半径候选格会把 388 枚算子反复扫上百遍。
+	var counts := {}
+	var count_stacking: bool = profile != null and profile.has_method("counts_for_stacking")
+	for uid in unit_state:
+		if not is_alive(uid) or unit_side(uid) != side:
+			continue
+		var uhx := str(unit_state[uid].get("hex", ""))
+		if uhx == "":
+			continue
+		if count_stacking and not bool(profile.counts_for_stacking(unit_def(uid))):
+			continue
+		counts[uhx] = int(counts.get(uhx, 0)) + 1
+	var cands: Array = candidates if not candidates.is_empty() \
+		else setup_candidates(int(group.get("index", -1)))
+	for raw_hx in cands:
 		var hx := str(raw_hx)
 		# 1.13：Enclosed 格（海线全围且无桥）不得停单位，不能拿来起堆。
 		if is_enclosed_hex(hx):
 			continue
-		var load := stack_count(hx, side)
+		var load := int(counts.get(hx, 0))
 		if best_load < 0 or load < best_load:
 			best = hx
 			best_load = load
@@ -1467,7 +1520,7 @@ func setup_selected_unit_hex() -> String:
 ## unit(s). Initial overstacking is allowed by the scenario, so own units do not
 ## remove a candidate. A Full Hex Bridge cap only applies to a group preview;
 ## one counter may always use it.
-func setup_candidates(index: int = -1, unit_id: String = "") -> Array:
+func setup_candidates(index: int = -1, unit_id: String = "", enemy_hexes: Dictionary = {}) -> Array:
 	var idx := setup_selected if index < 0 else index
 	if idx < 0 or idx >= setup_groups.size():
 		return []
@@ -1482,6 +1535,10 @@ func setup_candidates(index: int = -1, unit_id: String = "") -> Array:
 			return []
 		ids = [unit_id]
 	var out: Array = []
+	# 敌方占格一次算清：逐格 enemy_units_at() 每次都会扫全部单位，
+	# 5.4 初设 79 组 × 半径候选格会把 388 枚算子反复扫上百遍。
+	if enemy_hexes.is_empty():
+		enemy_hexes = enemy_hex_set(side)
 	# A unit starts on its printed anchor even when that hex is outside the
 	# stricter relocation set (Full Hex Bridge stack, `on road` reference hex).
 	# Keep its current hex visible in the lime overlay.
@@ -1492,6 +1549,10 @@ func setup_candidates(index: int = -1, unit_id: String = "") -> Array:
 		current = str(group.get("hex", ""))
 	if current != "" and hexes.has(current):
 		out.append(current)
+	var check_group := group
+	if unit_id != "":
+		check_group = group.duplicate()
+		check_group["unit_ids"] = ids
 	for a in anchors:
 		for r in range(0, radius + 1):
 			var ring: Array = [str(a)] if r == 0 else HexGrid.ring(str(a), r)
@@ -1499,25 +1560,31 @@ func setup_candidates(index: int = -1, unit_id: String = "") -> Array:
 				var hx := str(raw_hx)
 				if out.has(hx) or not hexes.has(hx):
 					continue
-				var h: Dictionary = hexes[hx]
-				if not bool(h.get("on_map", true)):
-					continue
-				if not enemy_units_at(hx, side).is_empty():
-					continue
-				if _is_full_hex_bridge(hx) and ids.size() > 1:
-					continue
-				if not _setup_hex_matches_print(group, hx):
-					continue
-				if bool(group.get("on_road", false)) and not _hex_has_road(hx):
-					continue
-				var enterable := true
-				for uid in ids:
-					if terrain_mp_for(str(uid), hx) >= INF:
-						enterable = false
-						break
-				if enterable:
+				if _setup_hex_candidate_ok(check_group, hx, enemy_hexes):
 					out.append(hx)
 	return out
+
+
+## 单格是否满足初设候选条件（给 setup_candidates 与锚格检查共用）。
+func _setup_hex_candidate_ok(group: Dictionary, hx: String, enemy_hexes: Dictionary) -> bool:
+	if not hexes.has(hx):
+		return false
+	var h: Dictionary = hexes[hx]
+	if not bool(h.get("on_map", true)):
+		return false
+	if enemy_hexes.has(hx):
+		return false
+	var ids: Array = group.get("unit_ids", [])
+	if _is_full_hex_bridge(hx) and ids.size() > 1:
+		return false
+	if not _setup_hex_matches_print(group, hx):
+		return false
+	if bool(group.get("on_road", false)) and not _hex_has_road(hx):
+		return false
+	for uid in ids:
+		if terrain_mp_for(str(uid), hx) >= INF:
+			return false
+	return true
 
 
 ## 多选时盘面只亮整批共同能落的绿格；有一个单位进不去，这一格就不亮。
@@ -3544,6 +3611,12 @@ func terrain_mp(hx: String) -> float:
 func terrain_mp_for(uid: String, hx: String) -> float:
 	if not hexes.has(hx):
 		return INF
+	# uid 为空（补给/ZOC 逐边判定）时只与格子和天气有关，按格缓存。
+	var cache_key := ""
+	if uid == "":
+		cache_key = weather + "|" + hx
+		if _terrain_mp_cache.has(cache_key):
+			return float(_terrain_mp_cache[cache_key])
 	var names := terrain_names(hx)
 	if names.is_empty():
 		return INF
@@ -3559,6 +3632,8 @@ func terrain_mp_for(uid: String, hx: String) -> float:
 		udef["_dukw_face"] = is_dukw(uid)
 	for name in names:
 		worst = maxf(worst, profile.terrain_mp(tec, str(name), weather, power, udef))
+	if cache_key != "":
+		_terrain_mp_cache[cache_key] = worst
 	return worst
 
 

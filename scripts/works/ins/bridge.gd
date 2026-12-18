@@ -6,10 +6,58 @@ extends RefCounted
 const HexGrid = preload("res://scripts/core/hexgrid.gd")
 
 var g = null
+## 格边→桥标索引：桥标状态（prepared/blown/gone）会原地改写，索引里存的是
+## 同一批字典引用，所以状态变化立即生效；只有桥表增删时才需要重建。
+## 5.4 有 11 座桥，补给/ZOC 逐边判定会调用上万次，逐次遍历桥表太慢。
+var _edge_bridges: Dictionary = {}
+var _full_hex_bridges: Dictionary = {}
+var _indexed_count := -1
 
 
 func _init(state) -> void:
 	g = state
+
+
+func _build_bridge_index() -> void:
+	_edge_bridges.clear()
+	_full_hex_bridges.clear()
+	for b in g.bridges:
+		for pair in b.get("spans", []):
+			if not (pair is Array) or pair.size() < 2:
+				continue
+			var a := str(pair[0])
+			var c := str(pair[1])
+			if a == "" or c == "":
+				continue
+			if not _edge_bridges.has(a):
+				_edge_bridges[a] = {}
+			if not (_edge_bridges[a] as Dictionary).has(c):
+				_edge_bridges[a][c] = []
+			(_edge_bridges[a][c] as Array).append(b)
+			if not _edge_bridges.has(c):
+				_edge_bridges[c] = {}
+			if not (_edge_bridges[c] as Dictionary).has(a):
+				_edge_bridges[c][a] = []
+			(_edge_bridges[c][a] as Array).append(b)
+		if bool(b.get("fullHex", false)):
+			var bh := str(b.get("hex", ""))
+			if bh != "":
+				if not _full_hex_bridges.has(bh):
+					_full_hex_bridges[bh] = []
+				(_full_hex_bridges[bh] as Array).append(b)
+	_indexed_count = g.bridges.size()
+
+
+func _ensure_bridge_index() -> void:
+	if _indexed_count != g.bridges.size():
+		_build_bridge_index()
+
+
+func _bridges_for_edge(a: String, c: String) -> Array:
+	var row = _edge_bridges.get(a)
+	if row == null:
+		return []
+	return row.get(c, [])
 
 
 ## 桥目录与每本剧本的在场清单都在 bridges.json 里；剧本只决定“哪几座在场、
@@ -52,6 +100,7 @@ func _prepare_bridges() -> void:
 		var b = _bridge_from_catalog(str(id), "blown")
 		if not b.is_empty():
 			g.bridges.append(b)
+	_build_bridge_index()
 
 
 func _bridge_from_catalog(id: String, status: String) -> Dictionary:
@@ -108,12 +157,15 @@ func _bridge_span_matches(b: Dictionary, a: String, c: String) -> bool:
 
 ## 桥毁之后既不能渡也不能穿越桥格；浮桥铺成后照常通行。
 func bridge_blocks_move(a: String, c: String) -> bool:
-	for b in g.bridges:
-		if str(b.get("status", "")) != "blown":
-			continue
-		if _bridge_span_matches(b, a, c):
+	_ensure_bridge_index()
+	for b in _bridges_for_edge(a, c):
+		if str(b.get("status", "")) == "blown":
 			return true
-		if bool(b.get("fullHex", false)) and (str(b["hex"]) == a or str(b["hex"]) == c):
+	for b in _full_hex_bridges.get(a, []):
+		if str(b.get("status", "")) == "blown":
+			return true
+	for b in _full_hex_bridges.get(c, []):
+		if str(b.get("status", "")) == "blown":
 			return true
 	return false
 
@@ -121,12 +173,15 @@ func bridge_blocks_move(a: String, c: String) -> bool:
 ## 1.8a / 1.12c / 1.16：还在 Prepared 面（未爆、未成桥）的桥跨的格边。
 ## 补给的指定路线不能跨它，道路行军也不能穿它。
 func prepared_bridge_at_edge(a: String, c: String) -> bool:
-	for b in g.bridges:
-		if str(b.get("status", "")) != "prepared":
-			continue
-		if _bridge_span_matches(b, a, c):
+	_ensure_bridge_index()
+	for b in _bridges_for_edge(a, c):
+		if str(b.get("status", "")) == "prepared":
 			return true
-		if bool(b.get("fullHex", false)) and (str(b["hex"]) == a or str(b["hex"]) == c):
+	for b in _full_hex_bridges.get(a, []):
+		if str(b.get("status", "")) == "prepared":
+			return true
+	for b in _full_hex_bridges.get(c, []):
+		if str(b.get("status", "")) == "prepared":
 			return true
 	return false
 
