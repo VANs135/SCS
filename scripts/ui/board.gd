@@ -285,6 +285,23 @@ func screen_to_map(p: Vector2) -> Vector2:
 	return (p - size * 0.5) / _scale() + view_center
 
 
+## 3.2 炸桥标记的落点：取第一条桥跨两端格心的中点，正好压在格边上。
+## 全格桥没有跨两端的问题，调用方仍用格心。
+func _bridge_edge_anchor(b: Dictionary, fallback: Vector2) -> Vector2:
+	for sp in b.get("spans", []):
+		if not (sp is Array) or sp.size() < 2:
+			continue
+		var a := str(sp[0])
+		var c := str(sp[1])
+		if not state.hexes.has(a) or not state.hexes.has(c):
+			continue
+		var ha: Dictionary = state.hexes[a]
+		var hc: Dictionary = state.hexes[c]
+		return (map_to_screen(Vector2(float(ha["cx"]), float(ha["cy"])))
+			+ map_to_screen(Vector2(float(hc["cx"]), float(hc["cy"])))) * 0.5
+	return fallback
+
+
 func focus_hex(hx: String) -> void:
 	if state == null or not state.hexes.has(hx):
 		return
@@ -1226,10 +1243,14 @@ func _draw() -> void:
 			else:
 				path = "res://assets/markers/ins/" + str(b.get("image", ""))
 			var btex := dz_texture(path)
+			var anchor := cb
+			# 3.2：炸桥标记贴到桥跨的格边上，别盖住格内算子；全格桥仍留格心。
+			if st == "blown" and not bool(b.get("fullHex", false)):
+				anchor = _bridge_edge_anchor(b, cb)
 			if btex != null:
-				draw_texture_rect(btex, Rect2(cb - Vector2(bw, bw) * 0.5, Vector2(bw, bw)), false)
+				draw_texture_rect(btex, Rect2(anchor - Vector2(bw, bw) * 0.5, Vector2(bw, bw)), false)
 			else:
-				draw_rect(Rect2(cb - Vector2(bw, bw) * 0.5, Vector2(bw, bw)),
+				draw_rect(Rect2(anchor - Vector2(bw, bw) * 0.5, Vector2(bw, bw)),
 					Color(0.86, 0.82, 0.70, 0.95), true)
 			if bool(b.get("highlight", false)):
 				draw_polyline(HexGrid.hex_polyline(cb, r * 0.99), Color(0.95, 0.55, 0.30, 0.98), 2.6, true)
