@@ -238,6 +238,15 @@ static func _handle_fj(state, side: String, kind: String, payload: Dictionary) -
 					return {"ok": false, "error": Proto.ERR_ILLEGAL,
 						"detail": str(picked_guns.get("reason", "不能这样选择"))}
 				return {"ok": true, "last": {"kind": K_CHOICE}}
+			# 防空先选格再选炮：本地走 choose_aa_hex 打开炮卡窗，联机也必须
+			# 走同一条路，不能落到旧的“自动替玩家挑一门炮”通道。
+			if str(pending.get("type", "")) == "aa" \
+					and str(payload.get("choice", "")) != "" and c.has_method("choose_aa_hex"):
+				var opened: Dictionary = c.choose_aa_hex(str(payload.get("choice", "")))
+				if not bool(opened.get("ok", false)):
+					return {"ok": false, "error": Proto.ERR_ILLEGAL,
+						"detail": str(opened.get("reason", "不能选择这一格"))}
+				return {"ok": true, "last": {"kind": K_CHOICE}}
 			var picked: Dictionary = c.confirm_choice(str(payload.get("choice", "")))
 			if not bool(picked.get("ok", false)):
 				return {"ok": false, "error": Proto.ERR_ILLEGAL,

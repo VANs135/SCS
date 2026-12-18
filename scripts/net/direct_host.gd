@@ -545,6 +545,12 @@ func _on_packet(c: Dictionary, text: String) -> void:
 		return
 	if type == Proto.T_PONG:
 		return
+	# 客机看门狗补同步：与本地席位同一条口径，回一份本席 welcome。
+	# 早先只在 local_send 里认 resync，联机空闲超过 4 秒就被回“未知消息类型”，
+	# 客机随后把这条错误当成提交失败。
+	if type == Proto.T_RESYNC:
+		_send_conn(c, _welcome(str(c.get("seat", "")), "resync"))
+		return
 	if type != Proto.T_COMMAND and type != Proto.T_ANSWER:
 		_reject_conn(c, Proto.ERR_UNKNOWN_TYPE)
 		return

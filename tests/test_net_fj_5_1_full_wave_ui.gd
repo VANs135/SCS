@@ -160,8 +160,12 @@ func _run() -> void:
 				break
 			(app.air_list.get_child(0) as Button).pressed.emit()
 		else:
+			var payload := {"choice": _pick(pending)}
+			# 防空与本地一致：先点格，再在炮卡窗里整批开火。
+			if str(pending.get("type", "")) == "aaGuns":
+				payload = {"choice": "", "choices": pending.get("options", [])}
 			fake.submit_as("allied" if owner != "axis" else "axis",
-				"air_choice", {"choice": _pick(pending)})
+				"air_choice", payload)
 			app._refresh()
 		if int(s.seq) <= before:
 			check("待选 %d 被裁判接受" % (answered + 1), false, true)

@@ -95,8 +95,11 @@ func _run_scenario(scen: String) -> void:
 		var owner := str(pending.get("side", ""))
 		if owner == "":
 			owner = "axis"
-		var choice := _pick(pending)
-		var chosen := _submit(s, owner, "air_choice", {"choice": choice})
+		var payload := {"choice": _pick(pending)}
+		# 防空与本地一致：先点格选格，再在炮卡窗里整批开火。
+		if str(pending.get("type", "")) == "aaGuns":
+			payload = {"choice": "", "choices": pending.get("options", [])}
+		var chosen := _submit(s, owner, "air_choice", payload)
 		if not bool(chosen.get("ok", false)):
 			check("%s 待选作答" % scen, false, true)
 			return

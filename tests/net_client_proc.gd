@@ -240,7 +240,11 @@ func _drive_fj_choices(guest, app, timeout_ms: int) -> Dictionary:
 			await create_timer(0.05).timeout
 			continue
 		var choice := _fj_pick_choice(pending)
-		var sent := await _submit_wait(guest, "air_choice", {"choice": choice})
+		var payload := {"choice": choice}
+		# 与本地一致：防空先点格进 aaGuns，再在炮卡窗整批开火。
+		if str(pending.get("type", "")) == "aaGuns":
+			payload = {"choice": "", "choices": pending.get("options", [])}
+		var sent := await _submit_wait(guest, "air_choice", payload)
 		if not bool(sent.get("ok", false)):
 			return {"ok": false, "choices": count, "byType": by_type, "closed": false,
 				"stage": stage, "error": "air_choice: " + str(sent.get("error", ""))}
@@ -450,7 +454,10 @@ func _fj_ui_handle_pending(guest, app, timeout_ms: int = 40000) -> Dictionary:
 				app.air_plan_pass.pressed.emit()
 		if not await _wait_seq(guest, before, 8000):
 			return {"ok": false, "choices": count, "byType": by_type,
-				"error": "air_choice rejected: " + str(guest.client.last_error), "stage": stage}
+				"error": "air_choice rejected: " + str(guest.client.last_error),
+				"stage": stage, "pendingType": kind,
+				"sel": (app._aa_sel as Array).duplicate() if app.get("_aa_sel") != null else [],
+				"seq": int(guest.client.seq)}
 		by_type[kind] = int(by_type.get(kind, 0)) + 1
 		count += 1
 	return {"ok": false, "choices": count, "byType": by_type, "closed": false,

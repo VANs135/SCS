@@ -6031,6 +6031,12 @@ func _on_glider_adjust_hex(hx: String) -> bool:
 	var planner = _planned_air_controller()
 	if planner != null and not planner.controls()["pending"].is_empty():
 		if _net_fj():
+			var now: Dictionary = planner.controls().get("pending", {})
+			# 联机与本地同一条路：选炮阶段盘面上只认炮所在格，
+			# 点普通格不能把格号当“炮”交给裁判。
+			if str(now.get("type", "")) == "aaGuns":
+				_toast("先在防空窗口里选炮或取消")
+				return true
 			_net_submit("air_choice", {"choice": hx})
 			return true
 		var pending: Dictionary = planner.controls().get("pending", {})
