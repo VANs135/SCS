@@ -149,6 +149,10 @@ func _run() -> void:
 	await process_frame
 	await process_frame
 	check("点敌堆叠打开点名窗", app.air_pick_window.visible, true)
+	# 联机同步刷新不该关掉本机点名窗（PVP 与 PVE 同口径）。
+	app._refresh()
+	await process_frame
+	check("刷新后点名窗仍在", app.air_pick_window.visible, true)
 	# 1.9b 起点名窗是“可用空军”卡片格：点第一张卡再点投入，不再有逐机“投入 1 枚”行。
 	var has_card := not (app._air_pick_cards as Array).is_empty()
 	check("点名窗有空袭卡", has_card, true)

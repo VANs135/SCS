@@ -9146,12 +9146,15 @@ func _refresh() -> void:
 			mode_banner_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			if mode_close != null:
 				mode_close.visible = false
+			# 空袭要点盘面目标格：提示条不吃鼠标，只当标签，左下落格仍可点。
+			mode_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		elif pending_banner:
 			mode_banner.position = _mode_banner_pos()
 			mode_banner.size = Vector2(300, 26)
 			mode_banner_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 			if mode_close != null:
 				mode_close.visible = true
+			mode_banner.mouse_filter = Control.MOUSE_FILTER_STOP
 			mode_banner_label.text = "%s 已宣布炮击 %s · %s" % [
 				state.side_name(str(_net_pending_barrage.get("side", ""))),
 				str(_net_pending_barrage.get("target", "")),
@@ -11710,6 +11713,11 @@ func _net_after_refresh() -> void:
 	var keep_repl := repl_window != null and repl_window.visible and _repl_active()
 	var keep_split := air_pick_window != null and air_pick_window.visible \
 		and _air_pick_hex == "" and _air_split_pending_side() != ""
+	# 点名窗（已锁定目标格）是纯本机 UI：和 PVE 一样，视图刷新不该把它关掉，
+	# 否则对手的一次同步就会让本方选好的空袭枚数丢失。
+	var keep_pick := _air_mode and air_pick_window != null and air_pick_window.visible \
+		and _air_pick_hex != "" and _side_can_see(_air_pick_side) \
+		and not _net_interrupt_blocks()
 	for w in [bridge_window, reinf_window, dz_window, air_window, air_aa_window,
 			air_pick_window, air_split_window, repl_window]:
 		if keep_dz and w == dz_window:
@@ -11719,6 +11727,8 @@ func _net_after_refresh() -> void:
 		if keep_repl and w == repl_window:
 			continue
 		if keep_split and (w == air_pick_window or w == air_split_window):
+			continue
+		if keep_pick and w == air_pick_window:
 			continue
 		if w != null and is_instance_valid(w):
 			w.visible = false
