@@ -614,7 +614,7 @@ func set_context(hx: String, units: Array, primary: String, expanded: bool, grou
 	if state != null and state.setup_active:
 		# 初设窗允许 active 为空：打开堆叠时一个都不勾，玩家自己挑多枚。
 		active_units = active.duplicate()
-	elif entry_mode or active.is_empty():
+	elif active.is_empty():
 		# 入场窗默认不选；移动阶段整堆都已动完/不可动时也保持 0。
 		active_units = []
 	else:

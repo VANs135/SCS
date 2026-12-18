@@ -74,16 +74,20 @@ func _run() -> void:
 	check("entry picker starts with none selected", app.selected_units.size(), 0)
 	check("entry picker lists the whole batch", app.stack_all.size() >= 2, true)
 	check("entry picker is visible", app.panel.visible, true)
+	check("entry picker shows no active unit by default", app.panel.active_units.size(), 0)
 
 	app._on_panel_unit(ids[0])
 	check("picking one entry unit selects it", app.selected_units, [ids[0]])
 	check("picked entry unit becomes primary", app.selected_unit, ids[0])
+	check("picked entry unit is highlighted in the panel", app.panel.active_units, [ids[0]])
 	app._on_panel_unit(ids[1])
 	check("picking another entry unit replaces the first", app.selected_units, [ids[1]])
 	check("new pick becomes primary", app.selected_unit, ids[1])
+	check("new pick is highlighted in the panel", app.panel.active_units, [ids[1]])
 	app._on_panel_unit(ids[1])
 	check("picking the same unit clears the entry selection", app.selected_units.size(), 0)
 	check("cleared entry selection has no primary", app.selected_unit, "")
+	check("cleared entry selection clears the panel highlight", app.panel.active_units.size(), 0)
 
 	# 道路行军：单枚可以走，另一枚留在入场区。
 	app._on_panel_unit(ids[0])
@@ -138,21 +142,32 @@ func _run() -> void:
 	app.state.active_side = "allied"
 	app.state.phase = GameState.Phase.MOVEMENT
 	_place(app, ids, entry)
+	# 前面多选道路行军被拒时会弹提示卡；提示卡在盘上时堆叠窗会让位，
+	# 测面板高亮前先收掉，模拟玩家正常点选。
+	if app.result_card != null:
+		app.result_card.visible = false
+	app._refresh()
 	app._select_hex(entry, false)
 	check("movement entry opens the entry window", app.entry_pick_open, true)
 	check("movement entry is not single-pick", app.entry_single_pick, false)
 	check("movement entry starts with none selected", app.selected_units.size(), 0)
 	check("movement entry with none selected paints no range", app.board.range_hexes.size(), 0)
 	check("movement entry panel is entry mode", app.panel.entry_mode, true)
+	check("movement entry panel shows no active unit by default", app.panel.active_units.size(), 0)
 	app._on_panel_unit(ids[0])
 	check("movement entry first pick selects one", app.selected_units, [ids[0]])
+	check("movement entry first pick is highlighted in the panel", app.panel.active_units, [ids[0]])
 	app._on_panel_unit(ids[1])
 	check("movement entry second pick adds, not replaces",
 		app.selected_units, [ids[0], ids[1]])
+	check("movement entry both picks are highlighted in the panel",
+		app.panel.active_units, [ids[0], ids[1]])
 	check("movement entry last pick is primary", app.selected_unit, ids[1])
 	app._on_panel_unit(ids[0])
 	check("movement entry clicking again removes that unit",
 		app.selected_units, [ids[1]])
+	check("movement entry panel highlight follows the remaining pick",
+		app.panel.active_units, [ids[1]])
 	# 只选中的那一枚移动，没选的那枚留在入场区。
 	var mdest1 := ""
 	for hx2 in app.board.range_hexes:
