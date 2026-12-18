@@ -202,7 +202,7 @@ AFB 5.0 的 13 组锚点初设只需双方确认；18 次待选全部是超堆�
 **回归**：
 
 - `tests/test_net_air_interrupt.gd`：18 断言 0 失败。覆盖苏军不能自开插入、德军 begin 推进序号并下发视图、苏军命令不推进序号、空袭接受、额度未用完保持、双方不能越权 end、德军 end 后苏军恢复、额度用完自动放开。
-- `tests/test_net_ui_air_interrupt.gd`：21 断言 0 失败。真实 `main.tscn` + 真实指针点空军栏、点敌堆叠、点“投入 1 枚”、点结束按钮；覆盖苏军席位锁盘与结束按钮禁用。
+- `tests/test_net_ui_air_interrupt.gd`：23 断言 0 失败。真实 `main.tscn`，真实指针点空军栏与结束按钮、点敌堆叠开点名窗；点名窗按 1.9b 卡片化 UI 校验（点 `_air_pick_cards` 首卡 → 点 `air_pick_fire` 投入），再点结束按钮放弃剩余空袭；覆盖苏军席位锁盘与结束按钮禁用。
 - 既有回归：`test_net_air_strike` 全 PASS，`test_net_full_scenario` 113/0，`test_net_accept_rostov` 56/0，`test_net_accept_afb` 17/0。
 
 **未做**：炮兵“宣布后、掷骰前”被空袭打断的反应窗；当前 `barrage` 原子结算，仍按上文遗留差异处理。
