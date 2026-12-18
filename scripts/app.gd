@@ -436,6 +436,7 @@ var _air_for := ""                  # 进入空袭模式时锁定用谁的标记
 var _air_resume: Dictionary = {}    # 插入式空袭前的选择，打完还回去
 var _air_pick_hex := ""             # 1.9 点名窗当前格
 var _air_pick_side := ""
+var _air_pick_sync_sig := ""        # 联机同步刷新时判断点名窗卡面是否需要重建
 var air_pick_window: PanelContainer
 var air_pick_title: Label
 var air_pick_hint: Label
@@ -1727,6 +1728,7 @@ func _close_air_pick() -> void:
 		air_pick_window.visible = false
 	_air_pick_hex = ""
 	_air_pick_side = ""
+	_air_pick_sync_sig = ""
 	_air_pick_sel = 0
 	_air_pick_sels.clear()
 	_air_pick_bd = false
@@ -1744,6 +1746,7 @@ func _open_air_pick(side: String, hx: String) -> void:
 		return
 	_air_pick_hex = hx
 	_air_pick_side = side
+	_air_pick_sync_sig = ""
 	_air_pick_sel = 0
 	_air_pick_sels.clear()
 	_air_pick_bd = false
@@ -1819,6 +1822,63 @@ func _open_air_pick(side: String, hx: String) -> void:
 		air_pick_window.position.y = repl_window.position.y + repl_window.size.y + 4.0
 	air_pick_window.visible = true
 	air_pick_window.move_to_front()
+
+
+## 联机同步刷新时按最新 state 刷新已打开的点名窗：目标格若已不可空袭就关闭；
+## 卡面/提示随可用空军重建，本机已勾选且仍有效的枚数保留。
+func _refresh_air_pick_for_sync() -> void:
+	if air_pick_window == null or state == null or not air_pick_window.visible:
+		return
+	var hx := _air_pick_hex
+	var side := _air_pick_side
+	if hx == "" or side == "" or not _side_can_see(side):
+		return
+	var targets: Array = state.air_targets(side)
+	for thx in state.air_pending_hexes():
+		if not targets.has(thx):
+			targets.append(thx)
+	_air_targets = targets
+	if board != null:
+		var highlights := {}
+		for thx in _air_targets:
+			highlights[thx] = Color(0.52, 0.40, 0.78, 0.42)
+		board.set_highlights(highlights)
+		board.queue_redraw()
+	if not _air_targets.has(hx):
+		_close_air_pick()
+		return
+	var full := int(state.air_regular_left(side))
+	var bd_rating := 0
+	if state.profile != null and state.profile.has_method("air_strike_breakdown_rating"):
+		bd_rating = int(state.profile.air_strike_breakdown_rating(side))
+	var bd_left := int(state.air_breakdown_left(side)) if bd_rating > 0 else 0
+	var sig := "%s|%s|%d|%d|%d" % [side, hx, int(state.turn), full, bd_left]
+	if sig == _air_pick_sync_sig and _air_pick_cards.size() == full \
+			and _air_pick_bd_cards.size() == bd_left:
+		_refresh_air_pick_state()
+		return
+	var keep_sels := _air_pick_sels.duplicate()
+	var keep_bd := _air_pick_bd
+	var keep_bd_index := _air_pick_bd_index
+	_open_air_pick(side, hx)
+	if not air_pick_window.visible:
+		return
+	var sel := {}
+	for raw_i in keep_sels.keys():
+		var idx := int(raw_i)
+		if idx >= 0 and idx < _air_pick_cards.size():
+			sel[idx] = true
+	if keep_bd and keep_bd_index >= 0 and keep_bd_index < _air_pick_bd_cards.size() \
+			and sel.is_empty():
+		_air_pick_bd = true
+		_air_pick_bd_index = keep_bd_index
+	else:
+		_air_pick_bd = false
+		_air_pick_bd_index = -1
+	_air_pick_sels = sel
+	_air_pick_sel = sel.size()
+	_air_pick_sync_sig = sig
+	_refresh_air_pick_state()
 
 
 func _air_pick_card(tex: Texture2D) -> Button:
@@ -7963,17 +8023,27 @@ func _walk_to(hx: String, stop_after: bool, keep_selected := true) -> void:
 		# 整堆必须一起进：先确认每枚都走得到。容量不在这里预判——满堆叠格可以停，
 		# 进入后的超堆叠由移动/进击阶段末结算。
 		for uid in ids:
-			var f: Dictionary = _reach_fields.get(str(uid), {})
+			var uid_s := str(uid)
+			var f: Dictionary = _reach_fields.get(uid_s, {})
+			if f.is_empty():
+				f = state.walk_field(uid_s, ids.size())
 			var d: Dictionary = f.get("dist", {})
-			if d.is_empty():
-				d = state.walk_field(str(uid), ids.size()).get("dist", {})
 			if not d.has(hx):
 				_pending_hex = ""
 				_pending_stop = false
 				_note("无法整堆进入", "%s 走不到 %s；先在堆叠栏放下它，或换目标。"
-					% [state.unit_name(str(uid)), hx])
+					% [state.unit_name(uid_s), hx])
 				return
-			dists[str(uid)] = d
+			# 缓存的可达表可能铺在炸桥/架桥之前：每枚成员都要按当前规则
+			# 重验自己的路径，不能只验领队（如 DUKW 能过而普通单位不能）。
+			var upath: Array = state.path_from(f, hx)
+			if upath.size() < 2 or not state.path_steps_passable(uid_s, upath):
+				_pending_hex = ""
+				_pending_stop = false
+				_note("路线不可通行", "%s 到 %s 的路线上的桥、渡口或地形当前不能通过。"
+					% [state.unit_name(uid_s), hx])
+				return
+			dists[uid_s] = d
 	if _is_net():
 		_net_walk_to(hx, keep_selected, ids, visual_ids, lead)
 		return
@@ -11740,6 +11810,8 @@ func _net_after_refresh() -> void:
 		_refresh_repl_window()
 	if keep_split:
 		_refresh_air_split_window()
+	if keep_pick:
+		_refresh_air_pick_for_sync()
 	if setup_auto_button != null:
 		setup_auto_button.visible = false
 	if setup_ferry_button != null:
