@@ -297,8 +297,12 @@ func _answer_air_choice(s, pending: Dictionary) -> bool:
 		# 飘散/防空待选没有合法格时，空 choice 就是“中止/放弃”；
 		# 有高亮格就选第一格。
 		choice = str(options[0]) if not options.is_empty() else ""
+	var payload := {"choice": choice}
+	# 防空与本地一致：先点格进 aaGuns，再在炮卡窗整批开火。
+	if str(pending.get("type", "")) == "aaGuns":
+		payload = {"choice": "", "choices": pending.get("options", [])}
 	var r: Dictionary = s.submit(Proto.make_command(seat, Proto.new_command_id(), s.seq,
-		"air_choice", {"choice": choice}))
+		"air_choice", payload))
 	if not bool(r.get("ok", false)):
 		print("  air_choice failed code=", r.get("code", ""),
 			" detail=", r.get("detail", ""))

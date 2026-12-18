@@ -149,14 +149,15 @@ func _run() -> void:
 	await process_frame
 	await process_frame
 	check("点敌堆叠打开点名窗", app.air_pick_window.visible, true)
-	var pick: Button = null
-	for b in app.air_pick_list.get_children():
-		if b is Button and str(b.text).begins_with("投入 1 枚"):
-			pick = b
-			break
-	check("点名窗有投入按钮", pick != null, true)
-	if pick != null:
-		await _click(pick)
+	# 1.9b 起点名窗是“可用空军”卡片格：点第一张卡再点投入，不再有逐机“投入 1 枚”行。
+	var has_card := not (app._air_pick_cards as Array).is_empty()
+	check("点名窗有空袭卡", has_card, true)
+	if has_card:
+		(app._air_pick_cards[0] as Button).pressed.emit()
+		await process_frame
+	check("空袭卡可选中", int(app._air_pick_sel) > 0, true)
+	(app.air_pick_fire as Button).pressed.emit()
+	await process_frame
 	check("空袭命令已发出", fake.submits[1].get("kind", ""), "air_strike")
 	check("空袭后归还行动权", fake.submits[2].get("kind", ""), "air_interrupt_end")
 	check("退出空袭模式", bool(app._air_mode), false)
