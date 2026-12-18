@@ -484,3 +484,14 @@ func _check_bridge_interruption() -> void:
 	gc.invalidate_bridge_index()
 	check("炸桥后缓存路径不能过桥", gc.move_unit(uid_c, "E_Top.54.24", cached_dist, cached_field), false)
 	check("炸桥后单位留在原岸", str(gc.unit_state[uid_c]["hex"]), "E_Top.55.24")
+
+	# ---- 炸桥格边上另架工兵桥：路径预检必须按核心规则放行
+	var gd = _open("5.12")
+	var uid_d = _spawn(gd, "E_Top.55.24")
+	gd.bridge_by_id("E55.25")["status"] = "blown"
+	gd.invalidate_bridge_index()
+	var cross := ["E_Top.55.24", "E_Top.54.24"]
+	check("炸桥后路径预检不可过", gd.path_steps_passable(uid_d, cross), false)
+	gd.engineer_works.append({"kind": "bridge", "side": "", "hex": "E_Top.55.24",
+		"spans": [["E_Top.55.24", "E_Top.54.24"]], "turn": 1, "uid": "TEST", "unit": {}})
+	check("同格边工兵桥后路径预检可过", gd.path_steps_passable(uid_d, cross), true)

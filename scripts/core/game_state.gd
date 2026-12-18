@@ -4221,6 +4221,18 @@ func _path_crosses_prepared_span(path: Array) -> bool:
 	return false
 
 
+## 按当前地形/桥/渡口重验一条已算好的路径（不计剩余 MP 与堆叠）。
+## UI 预检和 move_unit 落子前共用，避免缓存范围在炸桥、架桥后失效。
+func path_steps_passable(uid: String, path: Array) -> bool:
+	for i in range(1, path.size()):
+		var to_hx := str(path[i])
+		if is_exit_hex(to_hx):
+			continue
+		if step_cost(uid, str(path[i - 1]), to_hx) >= INF:
+			return false
+	return true
+
+
 func move_unit(uid: String, to_hx: String, dist: Dictionary = {}, field: Dictionary = {}) -> bool:
 	if not _may_move_now(uid):
 		return false
@@ -4235,13 +4247,9 @@ func move_unit(uid: String, to_hx: String, dist: Dictionary = {}, field: Diction
 		return false
 	# field/dist 可能是炸桥、架桥、DG 之前算好的；按当前状态重验每一步，
 	# 否则刚炸掉的桥仍会沿缓存路径放行。
-	for i in range(1, path.size()):
-		var step_to := str(path[i])
-		if is_exit_hex(step_to):
-			continue
-		if step_cost(uid, str(path[i - 1]), step_to) >= INF:
-			notice = "移动路线已失效"
-			return false
+	if not path_steps_passable(uid, path):
+		notice = "移动路线已失效"
+		return false
 	var side := unit_side(uid)
 	if side == "allied" and phase in [Phase.MOVEMENT, Phase.EXPLOITATION,
 			Phase.ROAD_MARCH, Phase.COMBAT] and _path_crosses_prepared_span(path):

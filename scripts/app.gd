@@ -7966,13 +7966,13 @@ func _walk_to(hx: String, stop_after: bool, keep_selected := true) -> void:
 	if _is_net():
 		_net_walk_to(hx, keep_selected, ids, visual_ids, lead)
 		return
-	# 范围可能是炸桥前铺的；先按当前桥态拦下，别让算子先演到对岸再弹回来。
-	for i in range(1, path.size()):
-		if state.bridge_blocks_move(str(path[i - 1]), str(path[i])):
-			_pending_hex = ""
-			_pending_stop = false
-			_note("桥已炸毁", "这条路线经过的桥已经不能通行。")
-			return
+	# 范围可能是炸桥前铺的；按当前规则逐步重验，别让算子先演到对岸再弹回来。
+	# 不能只看 bridge_blocks_move：炸桥格边上若已架起工兵桥/渡口，核心是放行的。
+	if not state.path_steps_passable(lead, path):
+		_pending_hex = ""
+		_pending_stop = false
+		_note("路线不可通行", "这条路线上的桥、渡口或地形当前不能通过。")
+		return
 	_marching = true
 	_march_dest = hx
 	_stop_after_march = stop_after
