@@ -199,6 +199,9 @@ func _run() -> void:
 	app._start_air_mode("soviet")
 	check("air chip enters air mode", app._air_mode, true)
 	check("air mode banner visible", app.mode_banner.visible, true)
+	check("air mode banner bottom-left x", app.mode_banner.position.x, 10.0)
+	check("air mode banner bottom-left y", app.mode_banner.position.y,
+		app.get_viewport_rect().size.y - 46.0)
 	check("air targets available", app._air_targets.size() > 0, true)
 	if not app._air_targets.is_empty():
 		var air_hex := str(app._air_targets[0])

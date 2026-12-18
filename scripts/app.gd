@@ -4344,6 +4344,11 @@ func _confirm_dz() -> void:
 		_ai_turn()
 
 
+## 模式提示条（指定空袭 / 待结算炮击）统一贴左下角，四作同一口径。
+func _mode_banner_pos() -> Vector2:
+	return Vector2(10.0, maxf(52.0, get_viewport_rect().size.y - 46.0))
+
+
 func _build_mode_banner() -> void:
 	mode_banner = PanelContainer.new()
 	mode_banner.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
@@ -9134,20 +9139,15 @@ func _refresh() -> void:
 			and _net_interrupt.is_empty() and not _net_pending_barrage_mine()
 		mode_banner.visible = _air_mode or pending_banner
 		if _air_mode:
-			# AFB 空袭提示只保留四个字，放在屏幕左下角，不再压住地图中部。
-			var afb_air := state != null and state.profile != null \
-				and str(state.profile.work_id) == "autumn-for-barbarossa"
-			if afb_air:
-				mode_banner.position = Vector2(10, get_viewport_rect().size.y - 46.0)
-			else:
-				mode_banner.position = Vector2(10, 360)
+			# 四作统一口径：模式提示条贴屏幕左下角，不压地图中部。
+			mode_banner.position = _mode_banner_pos()
 			mode_banner.size = Vector2(88, 26)
 			mode_banner_label.text = "指定空袭"
 			mode_banner_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			if mode_close != null:
 				mode_close.visible = false
 		elif pending_banner:
-			mode_banner.position = Vector2(10, 300)
+			mode_banner.position = _mode_banner_pos()
 			mode_banner.size = Vector2(300, 26)
 			mode_banner_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 			if mode_close != null:
