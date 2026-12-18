@@ -7065,14 +7065,10 @@ func _select_hex(hx: String, expand: bool, only_ids: Array = []) -> void:
 		and not shown.is_empty() and only_ids.is_empty()
 	entry_single_pick = entry_pick_open and state.phase == GameState.Phase.ROAD_MARCH
 	if entry_pick_open:
-		# 道路行军按“逐枚上路”保持默认不选；移动阶段点已入场的堆叠
-		# 和普通堆叠一样，先把还能动的单位选上，避免看起来像没响应。
-		if state.phase == GameState.Phase.MOVEMENT:
-			selected_units = selectable.duplicate()
-			selected_unit = _primary_unit(selected_units)
-		else:
-			selected_units = []
-			selected_unit = ""
+		# 入场区堆叠不是普通堆叠：道路行军与移动阶段都默认不选，
+		# 由玩家逐枚点选；道路行军只挑一枚，移动阶段可多选后整批移动。
+		selected_units = []
+		selected_unit = ""
 		stack_expanded = true
 	else:
 		selected_units = selectable.duplicate()

@@ -142,6 +142,7 @@ func _run() -> void:
 	check("movement entry opens the entry window", app.entry_pick_open, true)
 	check("movement entry is not single-pick", app.entry_single_pick, false)
 	check("movement entry starts with none selected", app.selected_units.size(), 0)
+	check("movement entry with none selected paints no range", app.board.range_hexes.size(), 0)
 	check("movement entry panel is entry mode", app.panel.entry_mode, true)
 	app._on_panel_unit(ids[0])
 	check("movement entry first pick selects one", app.selected_units, [ids[0]])
@@ -152,6 +153,36 @@ func _run() -> void:
 	app._on_panel_unit(ids[0])
 	check("movement entry clicking again removes that unit",
 		app.selected_units, [ids[1]])
+	# 只选中的那一枚移动，没选的那枚留在入场区。
+	var mdest1 := ""
+	for hx2 in app.board.range_hexes:
+		if str(hx2) != entry and app.state.hex_units(str(hx2)).is_empty():
+			mdest1 = str(hx2)
+			break
+	check("movement entry single pick paints a range", mdest1 != "", true)
+	if mdest1 != "":
+		await app._walk_to(mdest1, true)
+		check("movement entry moves only the picked unit",
+			str(app.state.unit_state[ids[1]]["hex"]), mdest1)
+		check("movement entry unpicked unit stays in the entry area",
+			str(app.state.unit_state[ids[0]]["hex"]), entry)
+	# 两枚都勾上：整批一起移动。
+	_place(app, ids, entry)
+	app._select_hex(entry, false)
+	app._on_panel_unit(ids[0])
+	app._on_panel_unit(ids[1])
+	check("movement entry can select both units", app.selected_units.size(), 2)
+	var mdest2 := ""
+	for hx2 in app.board.range_hexes:
+		if str(hx2) != entry and app.state.hex_units(str(hx2)).is_empty():
+			mdest2 = str(hx2)
+			break
+	check("movement entry multi pick paints a range", mdest2 != "", true)
+	if mdest2 != "":
+		await app._walk_to(mdest2, true)
+		check("movement entry moves both picked units together",
+			[str(app.state.unit_state[ids[0]]["hex"]), str(app.state.unit_state[ids[1]]["hex"])],
+			[mdest2, mdest2])
 
 	# C 是德军字母入口，同样开入场单位窗口；一次只选一枚。
 	var gids: Array = []
