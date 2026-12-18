@@ -56,6 +56,7 @@ var _net_last_combat_sig := ""
 var _net_last_air_sig := ""
 var _net_last_engineer_sig := ""
 var _net_status_label: Label
+var _net_status_last := ""
 var _net_decision_panel: PanelContainer
 var _net_decision_title: Label
 var _net_decision_body: VBoxContainer
@@ -1052,7 +1053,7 @@ func _build_menu_chip() -> void:
 	menu_chip.add_theme_stylebox_override("panel", _top_style())
 	add_child(menu_chip)
 	var b := Button.new()
-	b.text = "☰"
+	b.text = "≡"
 	b.focus_mode = Control.FOCUS_NONE
 	b.flat = true
 	b.add_theme_font_size_override("font_size", 15)
@@ -1277,7 +1278,7 @@ func _build_dz_window() -> void:
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(spacer)
 	var close := Button.new()
-	close.text = "✕"
+	close.text = "×"
 	close.flat = true
 	close.focus_mode = Control.FOCUS_NONE
 	close.add_theme_font_size_override("font_size", 10)
@@ -1346,7 +1347,7 @@ func _build_air_window() -> void:
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(spacer)
 	air_close_button = Button.new()
-	air_close_button.text = "✕"
+	air_close_button.text = "×"
 	air_close_button.flat = true
 	air_close_button.focus_mode = Control.FOCUS_NONE
 	air_close_button.add_theme_font_size_override("font_size", 10)
@@ -1622,7 +1623,7 @@ func _build_air_pick() -> void:
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(spacer)
 	var close := Button.new()
-	close.text = "✕"
+	close.text = "×"
 	close.flat = true
 	close.focus_mode = Control.FOCUS_NONE
 	close.add_theme_font_size_override("font_size", 10)
@@ -2037,7 +2038,7 @@ func _show_air_batch_card(hx: String, results: Array) -> void:
 
 func _window_row(text: String, selected: bool) -> Button:
 	var b := Button.new()
-	b.text = ("▸ " + text) if selected else text
+	b.text = ("▶ " + text) if selected else text
 	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	b.clip_text = true
 	b.focus_mode = Control.FOCUS_NONE
@@ -3394,7 +3395,7 @@ func _build_reinf_window() -> void:
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(spacer)
 	var close := Button.new()
-	close.text = "✕"
+	close.text = "×"
 	close.flat = true
 	close.focus_mode = Control.FOCUS_NONE
 	close.add_theme_font_size_override("font_size", 10)
@@ -3469,7 +3470,7 @@ func _build_repl_window() -> void:
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(spacer)
 	var close := Button.new()
-	close.text = "✕"
+	close.text = "×"
 	close.flat = true
 	close.focus_mode = Control.FOCUS_NONE
 	close.add_theme_font_size_override("font_size", 10)
@@ -4595,7 +4596,7 @@ func _weather_lines() -> Array:
 func _weather_icon() -> String:
 	match state.weather:
 		"freeze":
-			return "❄"
+			return "☃"
 		"mud":
 			return "☂"
 		_:
@@ -4963,7 +4964,7 @@ func _make_combat_card(width: float, with_dice: bool, click_hide: bool) -> Dicti
 	dice.alignment = BoxContainer.ALIGNMENT_END
 	dice.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	head.add_child(dice)
-	var close_mark := _label("✕", 8, Color(0.55, 0.52, 0.48))
+	var close_mark := _label("×", 8, Color(0.55, 0.52, 0.48))
 	close_mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	head.add_child(close_mark)
 
@@ -6569,7 +6570,7 @@ func _refresh_air_marks(count: int, side := "") -> void:
 			air_marks.add_child(t)
 		else:
 			var m := Label.new()
-			m.text = "✈"
+			m.text = "机"
 			m.add_theme_font_size_override("font_size", 10)
 			m.add_theme_color_override("font_color", Color(0.82, 0.76, 0.62))
 			m.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -10413,7 +10414,7 @@ func _oss_cell(uid: String) -> VBoxContainer:
 		pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		b.add_child(pic)
 	var tag := Label.new()
-	tag.text = "✕" if on else ""
+	tag.text = "×" if on else ""
 	tag.add_theme_font_size_override("font_size", 8)
 	tag.add_theme_color_override("font_color", Color(0.95, 0.62, 0.52))
 	tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -11338,6 +11339,7 @@ func _net_client():
 
 
 func _net_build_overlay() -> void:
+	_net_status_last = ""
 	_net_status_label = _label("联机盘面", 10, Color(0.94, 0.78, 0.42))
 	_net_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_net_status_label.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
@@ -11661,7 +11663,10 @@ func _net_refresh_status() -> void:
 		txt = "联机连接：" + st_text + " · " + str(net_guest.error)
 	elif net_host != null and net_host.host != null and not net_host.host.is_seat_online("b"):
 		txt += " · 对手未连接"
-	_net_status_label.text = txt
+	# _net_poll 每帧调用：文本没变就不重复赋值，避免每帧触发 Label 重排/重绘。
+	if txt != _net_status_last:
+		_net_status_last = txt
+		_net_status_label.text = txt
 
 
 func _net_after_refresh() -> void:
@@ -11979,7 +11984,7 @@ func _net_build_advance(options: Dictionary) -> void:
 	for unit in units:
 		var uid := str(unit.get("uid", ""))
 		var on := _net_advance_units.has(uid)
-		_net_add_button(("✔ " if on else "   ") + str(unit.get("name", uid)),
+		_net_add_button(("✓ " if on else "   ") + str(unit.get("name", uid)),
 			func(): _net_toggle_arr(uid, _net_advance_units))
 	_net_add_button("确认推进 %d 枚" % _net_advance_units.size(),
 		func(): _net_answer({"units": _net_advance_units.duplicate()}))
@@ -11993,7 +11998,7 @@ func _net_build_overstack(options: Dictionary) -> void:
 	for unit in units:
 		var uid := str(unit.get("uid", ""))
 		var on := _net_overstack_units.has(uid)
-		_net_add_button(("✔ " if on else "   ") + str(unit.get("name", uid)),
+		_net_add_button(("✓ " if on else "   ") + str(unit.get("name", uid)),
 			func(): _net_toggle_arr(uid, _net_overstack_units))
 	_net_add_button("确认消灭 %d/%d" % [_net_overstack_units.size(), excess],
 		func(): _net_answer({"units": _net_overstack_units.duplicate()}),
@@ -12026,7 +12031,7 @@ func _net_build_step_loss(options: Dictionary) -> void:
 	for unit in units:
 		var uid := str(unit.get("uid", ""))
 		var on := uid == _net_step_pick
-		_net_add_button(("✔ " if on else "   ") + str(unit.get("name", uid)),
+		_net_add_button(("✓ " if on else "   ") + str(unit.get("name", uid)),
 			func():
 				_net_step_pick = uid
 				_net_rebuild_decision())

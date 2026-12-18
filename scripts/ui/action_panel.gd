@@ -171,7 +171,7 @@ func _header(title: String, _subtitle: String = "", limit_text: String = "") -> 
 		lim.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		row.add_child(lim)
 	var close := Button.new()
-	close.text = "✕"
+	close.text = "×"
 	close.focus_mode = Control.FOCUS_NONE
 	close.flat = true
 	close.custom_minimum_size = Vector2(16, 16)

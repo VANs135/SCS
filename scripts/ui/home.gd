@@ -26,6 +26,7 @@ const LOBBY_RECONNECT_MAX_ATTEMPTS := 200
 const LobbyRoomData = preload("res://scripts/net/lobby.gd")
 const DirectMatchScript = preload("res://scripts/net/direct_match.gd")
 const LobbyClientScript = preload("res://scripts/net/lobby_client.gd")
+const WebLobbyClientScript = preload("res://scripts/net/web_lobby_client.gd")
 const LobbyServiceScript = preload("res://scripts/net/lobby_service.gd")
 const ContentManifest = preload("res://scripts/net/content_manifest.gd")
 const NetCaps = preload("res://scripts/net/net_caps.gd")
@@ -127,6 +128,9 @@ var lobby_create_scenario := ""
 var lobby_create_side := "soviet"
 var lobby_create_name := ""
 var lobby_create_public := false
+## 网页大厅：玩家ID（大厅/席位里显示的名字）与建房密码（可选）。
+var lobby_player_id := "指挥官"
+var lobby_create_password := ""
 var lobby_req := {}
 var lobby_pending_action := ""
 var lobby_pending_req := ""
@@ -141,6 +145,10 @@ var lobby_match_requested := false
 var lobby_start_error := ""
 var lobby_host_invite := ""
 var lobby_matches: Array = []
+## 网页房主开局请求在途标记：防止重复点击/重试重复建中继房。
+var lobby_start_inflight := false
+## 等待室当前房间快照签名：轮询结果没变化时不再整页重建。
+var _lobby_room_sig := ""
 
 var _works: Array = []
 var _loading_covers := {}
@@ -157,8 +165,21 @@ func _ready() -> void:
 	AppSettings.apply(get_window())
 	_works = WorkCatalog.entries()
 	ai_difficulty = AiDifficultyScript.normalize(ai_difficulty)
-	net_lan_host = _default_lan_host()
+	if not _is_web():
+		net_lan_host = _default_lan_host()
 	_lobby_load_default_server()
+	if _is_web():
+		# 网页版大厅由本站中继提供：不走内置的 Godot 大厅服务器，地址取当前页面域名。
+		var origin := _relay_origin()
+		var host := origin.replace("https://", "").replace("http://", "").trim_suffix("/")
+		if host == "":
+			host = "本站中继"
+		lobby_default_server = {"name": "SCS 网页大厅", "host": host, "port": 443,
+			"cert": "", "cn": host}
+		lobby_default_fallbacks = []
+		_lobby_apply_server(lobby_default_server)
+		# 网页大厅以公开房为主：建房默认勾选公开房，便于在大厅列表被看到。
+		lobby_create_public = true
 	_lobby_load_matches()
 	_lobby_load_servers()
 
@@ -397,6 +418,22 @@ func _resolve_player_side(work: String, picked: String) -> String:
 	var pairs := {"axis": "german", "soviet": "allied", "german": "axis", "allied": "soviet"}
 	var mapped := str(pairs.get(picked, ""))
 	return mapped if ids.has(mapped) else picked
+
+
+## 网页版（Godot Web 导出）：浏览器没有 TCPServer，也没有自签证书直连；
+## 好友联机改走站点的 /relay/* HTTP 中继，房主浏览器裁定，见 relay_client.gd。
+func _is_web() -> bool:
+	return OS.has_feature("web")
+
+
+## 网页版中继地址取当前页面同源 origin；桌面端返回空串（需显式传入）。
+func _relay_origin() -> String:
+	if not _is_web():
+		return ""
+	var v = JavaScriptBridge.eval("location.origin", true)
+	if v is String and str(v).strip_edges() != "":
+		return str(v).strip_edges().trim_suffix("/")
+	return ""
 
 
 ## 直连邀请默认填本机可被朋友访问的地址。回环地址只适合本机自测；真正
@@ -652,17 +689,23 @@ func _render_modes() -> void:
 			Vector2(10, 392), Vector2(400, 14))
 		return
 
-	_menu_card(Vector2(56, 92), Vector2(784, 84), "联机大厅",
-		"自动连接官方大厅；公开房或房号入席，安卓 / PC 同服互通", "home",
+	var lobby_sub := "自动连接官方大厅；公开房或房号入席，安卓 / PC 同服互通"
+	if _is_web():
+		lobby_sub = "网页大厅 · 公开房直接加入，私房凭房号与密码；房主浏览器裁定"
+	_menu_card(Vector2(56, 92), Vector2(784, 84), "联机大厅", lobby_sub, "home",
 		func(): _goto("lobby"), C_RED)
 	_menu_card(Vector2(56, 186), Vector2(784, 84), "PVP 同机",
 		"两位玩家共用一台设备，按阶段交替操作", "swords",
 		func(): _choose_mode("multi", "PVP"), C_CARD2)
-	_menu_card(Vector2(56, 280), Vector2(784, 84), "好友直连",
-		"创建邀请或粘贴邀请，房主电脑裁定；WSS 直连，不经过公共大厅", "flag",
-		func(): _goto("net_direct"), C_CARD2)
-	_add(page_root, _label("大厅里的本机空席仍可由 AI 或本机第二位玩家补位", 8, C_DIM),
-		Vector2(56, 382), Vector2(768, 16))
+	if _is_web():
+		_add(page_root, _label("网页大厅由本站中继提供；对局由房主浏览器裁定，房主需保持页面打开", 8, C_DIM),
+			Vector2(56, 382), Vector2(768, 16))
+	else:
+		_menu_card(Vector2(56, 280), Vector2(784, 84), "好友直连",
+			"创建邀请或粘贴邀请，房主电脑裁定；WSS 直连，不经过公共大厅", "flag",
+			func(): _goto("net_direct"), C_CARD2)
+		_add(page_root, _label("大厅里的本机空席仍可由 AI 或本机第二位玩家补位", 8, C_DIM),
+			Vector2(56, 382), Vector2(768, 16))
 
 
 func _mode_card(pos: Vector2, title: String, sub: String, desc: String, icon: String,
@@ -1329,9 +1372,15 @@ func _knob(track: Control, on: bool) -> void:
 ## 好友直连准备室：先把邀请/入席状态接到可见界面，盘面入口仍由 app.gd 的
 ## 联机适配层使用同一份 HostSeat / GuestSeat。
 func _render_net_direct() -> void:
-	_header("好友直连", "multi", "WSS · 房主裁定")
-	_hint("创建后复制邀请给朋友；朋友粘贴邀请即可加入。直连要求两台机器在同一局域网（或房主已做公网端口映射），手机 4G、跨城跨网连不上，那种情况请用服务器大厅。Windows 首次监听需要在防火墙放行弹窗里允许，端口见建房后提示。",
-		Vector2(56, 48), 760.0)
+	var web := _is_web()
+	if web:
+		_header("网页联机", "multi", "站点中继 · 房主裁定")
+		_hint("创建房间后把邀请复制给朋友，朋友打开同一网页粘贴即可加入；对局由房主浏览器裁定，房主需保持页面打开。",
+			Vector2(56, 48), 760.0)
+	else:
+		_header("好友直连", "multi", "WSS · 房主裁定")
+		_hint("创建后复制邀请给朋友；朋友粘贴邀请即可加入。直连要求两台机器在同一局域网（或房主已做公网端口映射），手机 4G、跨城跨网连不上，那种情况请用服务器大厅。Windows 首次监听需要在防火墙放行弹窗里允许，端口见建房后提示。",
+			Vector2(56, 48), 760.0)
 	if net_host == null:
 		_init_direct_pick()
 	var seat_work := work_id
@@ -1412,68 +1461,76 @@ func _render_net_direct() -> void:
 			player_side = str(side_opt.get_item_metadata(i))
 			call_deferred("_render"))
 
-		_add(host_panel, _label(_lan_host_hint(), 8, C_MUTED),
-			Vector2(16, 184), Vector2(340, 14))
-		var host_edit := LineEdit.new()
-		host_edit.text = net_lan_host
-		host_edit.custom_minimum_size = Vector2(350, 24)
-		host_edit.add_theme_font_size_override("font_size", 9)
-		host_edit.add_theme_color_override("font_color", C_TEXT)
-		host_edit.add_theme_stylebox_override("normal", _style(C_INSET, C_LINE, 5))
-		host_edit.text_changed.connect(func(): net_lan_host = host_edit.text.strip_edges())
-		_add(host_panel, host_edit, Vector2(16, 198), Vector2(258, 24))
-		var cands := _lan_candidates()
-		if cands.size() > 1:
-			var cycle := _panel(host_panel, Vector2(280, 198), Vector2(86, 24),
-				_style(C_INSET, C_LINE, 5))
-			var cycle_label := _label("换地址", 8.5, C_MUTED)
-			cycle_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			_add(cycle, cycle_label, Vector2.ZERO, cycle.size)
-			_hit(cycle, func(): _cycle_lan_host())
+		if not web:
+			_add(host_panel, _label(_lan_host_hint(), 8, C_MUTED),
+				Vector2(16, 184), Vector2(340, 14))
+			var host_edit := LineEdit.new()
+			host_edit.text = net_lan_host
+			host_edit.custom_minimum_size = Vector2(350, 24)
+			host_edit.add_theme_font_size_override("font_size", 9)
+			host_edit.add_theme_color_override("font_color", C_TEXT)
+			host_edit.add_theme_stylebox_override("normal", _style(C_INSET, C_LINE, 5))
+			host_edit.text_changed.connect(func(): net_lan_host = host_edit.text.strip_edges())
+			_add(host_panel, host_edit, Vector2(16, 198), Vector2(258, 24))
+			var cands := _lan_candidates()
+			if cands.size() > 1:
+				var cycle := _panel(host_panel, Vector2(280, 198), Vector2(86, 24),
+					_style(C_INSET, C_LINE, 5))
+				var cycle_label := _label("换地址", 8.5, C_MUTED)
+				cycle_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+				_add(cycle, cycle_label, Vector2.ZERO, cycle.size)
+				_hit(cycle, func(): _cycle_lan_host())
 
-		_add(host_panel, _label("监听端口（0 = 自动挑空闲端口）", 8, C_MUTED),
-			Vector2(16, 228), Vector2(340, 14))
-		var port_edit := LineEdit.new()
-		port_edit.name = "DirectPortEdit"
-		port_edit.text = str(net_direct_port)
-		port_edit.custom_minimum_size = Vector2(140, 24)
-		port_edit.add_theme_font_size_override("font_size", 9)
-		port_edit.add_theme_color_override("font_color", C_TEXT)
-		port_edit.add_theme_stylebox_override("normal", _style(C_INSET, C_LINE, 5))
-		port_edit.text_changed.connect(func():
-			var txt := port_edit.text.strip_edges()
-			net_direct_port = int(txt) if txt.is_valid_int() else -1)
-		_add(host_panel, port_edit, Vector2(16, 242), Vector2(140, 24))
+			_add(host_panel, _label("监听端口（0 = 自动挑空闲端口）", 8, C_MUTED),
+				Vector2(16, 228), Vector2(340, 14))
+			var port_edit := LineEdit.new()
+			port_edit.name = "DirectPortEdit"
+			port_edit.text = str(net_direct_port)
+			port_edit.custom_minimum_size = Vector2(140, 24)
+			port_edit.add_theme_font_size_override("font_size", 9)
+			port_edit.add_theme_color_override("font_color", C_TEXT)
+			port_edit.add_theme_stylebox_override("normal", _style(C_INSET, C_LINE, 5))
+			port_edit.text_changed.connect(func():
+				var txt := port_edit.text.strip_edges()
+				net_direct_port = int(txt) if txt.is_valid_int() else -1)
+			_add(host_panel, port_edit, Vector2(16, 242), Vector2(140, 24))
 
-		var create := _panel(host_panel, Vector2(16, 278), Vector2(350, 34),
+		var create_y := 186.0 if web else 278.0
+		var create := _panel(host_panel, Vector2(16, create_y), Vector2(350, 34),
 			_style(C_GREEN, C_GREEN_LINE, 5))
-		var create_label := _label("创建直连 →", 10, Color(0.92, 0.95, 0.89))
+		var create_label := _label("创建中继房 →" if web else "创建直连 →", 10, Color(0.92, 0.95, 0.89))
 		create_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		_add(create, create_label, Vector2.ZERO, create.size)
 		_hit(create, func(): _create_direct_host())
 		_add(host_panel, _label("作品、剧本和阵营在创建时锁进邀请，客机必须同版本。", 7.5, C_DIM),
-			Vector2(16, 320), Vector2(350, 14))
+			Vector2(16, create_y + 42.0), Vector2(350, 14))
 	else:
-		_add(host_panel, _label("朋友访问地址（局域网 IP 或公网地址）", 8, C_MUTED),
-			Vector2(16, 52), Vector2(340, 14))
-		var host_edit := LineEdit.new()
-		host_edit.text = net_lan_host
-		host_edit.custom_minimum_size = Vector2(350, 26)
-		host_edit.add_theme_font_size_override("font_size", 9)
-		host_edit.add_theme_color_override("font_color", C_TEXT)
-		host_edit.add_theme_stylebox_override("normal", _style(C_INSET, C_LINE, 5))
-		host_edit.text_changed.connect(func(): net_lan_host = host_edit.text.strip_edges())
-		_add(host_panel, host_edit, Vector2(16, 68), Vector2(258, 26))
-		var cands2 := _lan_candidates()
-		if cands2.size() > 1:
-			var cycle2 := _panel(host_panel, Vector2(280, 68), Vector2(86, 26),
-				_style(C_INSET, C_LINE, 5))
-			var cycle2_label := _label("换地址", 8.5, C_MUTED)
-			cycle2_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			_add(cycle2, cycle2_label, Vector2.ZERO, cycle2.size)
-			_hit(cycle2, func(): _cycle_lan_host())
+		if not web:
+			_add(host_panel, _label("朋友访问地址（局域网 IP 或公网地址）", 8, C_MUTED),
+				Vector2(16, 52), Vector2(340, 14))
+			var host_edit := LineEdit.new()
+			host_edit.text = net_lan_host
+			host_edit.custom_minimum_size = Vector2(350, 26)
+			host_edit.add_theme_font_size_override("font_size", 9)
+			host_edit.add_theme_color_override("font_color", C_TEXT)
+			host_edit.add_theme_stylebox_override("normal", _style(C_INSET, C_LINE, 5))
+			host_edit.text_changed.connect(func(): net_lan_host = host_edit.text.strip_edges())
+			_add(host_panel, host_edit, Vector2(16, 68), Vector2(258, 26))
+			var cands2 := _lan_candidates()
+			if cands2.size() > 1:
+				var cycle2 := _panel(host_panel, Vector2(280, 68), Vector2(86, 26),
+					_style(C_INSET, C_LINE, 5))
+				var cycle2_label := _label("换地址", 8.5, C_MUTED)
+				cycle2_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+				_add(cycle2, cycle2_label, Vector2.ZERO, cycle2.size)
+				_hit(cycle2, func(): _cycle_lan_host())
+		var invite_label_y := 52.0 if web else 100.0
+		var invite_y := 68.0 if web else 116.0
+		var copy_y := 176.0 if web else 200.0
+		var start_y := 216.0 if web else 232.0
+		var close_y := 252.0 if web else 264.0
 		_add(host_panel, _label("邀请（复制给朋友）", 8.5, C_MUTED),
-			Vector2(16, 100), Vector2(340, 16))
+			Vector2(16, invite_label_y), Vector2(340, 16))
 		net_invite_edit = TextEdit.new()
 		net_invite_edit.text = net_invite
 		net_invite_edit.editable = false
@@ -1481,27 +1538,28 @@ func _render_net_direct() -> void:
 		net_invite_edit.add_theme_font_size_override("font_size", 8)
 		net_invite_edit.add_theme_color_override("font_color", C_TEXT)
 		net_invite_edit.add_theme_stylebox_override("normal", _style(C_INSET, C_LINE, 5))
-		_add(host_panel, net_invite_edit, Vector2(16, 116), Vector2(350, 76))
-		var copy := _panel(host_panel, Vector2(16, 200), Vector2(168, 28),
+		_add(host_panel, net_invite_edit, Vector2(16, invite_y), Vector2(350, 76))
+		var copy := _panel(host_panel, Vector2(16, copy_y), Vector2(350 if web else 168, 28),
 			_style(C_CARD2, C_AMBER, 5))
 		var copy_label := _label("复制邀请", 9, C_TEXT)
 		copy_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		_add(copy, copy_label, Vector2.ZERO, copy.size)
 		_hit(copy, func(): _copy_direct_invite())
-		var regen := _panel(host_panel, Vector2(198, 200), Vector2(168, 28),
-			_style(C_INSET, C_LINE, 5))
-		var regen_label := _label("按新地址换发", 9, C_MUTED)
-		regen_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		_add(regen, regen_label, Vector2.ZERO, regen.size)
-		_hit(regen, func(): _regenerate_direct_invite())
-		var start_host := _panel(host_panel, Vector2(16, 232), Vector2(350, 28),
+		if not web:
+			var regen := _panel(host_panel, Vector2(198, 200), Vector2(168, 28),
+				_style(C_INSET, C_LINE, 5))
+			var regen_label := _label("按新地址换发", 9, C_MUTED)
+			regen_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			_add(regen, regen_label, Vector2.ZERO, regen.size)
+			_hit(regen, func(): _regenerate_direct_invite())
+		var start_host := _panel(host_panel, Vector2(16, start_y), Vector2(350, 28),
 			_style(C_GREEN, C_GREEN_LINE, 5) if net_host.host.is_seat_online("b") else _style(C_INSET, C_LINE, 5))
 		var start_label := _label("进入联机盘面 →" if net_host.host.is_seat_online("b") else "等待对手连接",
 			9, Color(0.92, 0.95, 0.89) if net_host.host.is_seat_online("b") else C_MUTED)
 		start_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		_add(start_host, start_label, Vector2.ZERO, start_host.size)
 		_hit(start_host, func(): _start_net_game())
-		var close_host := _panel(host_panel, Vector2(16, 264), Vector2(350, 28),
+		var close_host := _panel(host_panel, Vector2(16, close_y), Vector2(350, 28),
 			_style(C_INSET, C_LINE, 5))
 		var close_label := _label("关闭直连", 9, C_MUTED)
 		close_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -1558,15 +1616,17 @@ func _render_net_direct() -> void:
 	_add(page_root, _label("盘面接入后，双方将使用同一裁判与固定席位；本页只负责连接、邀请和席位。",
 		7.8, C_DIM), Vector2(56, 468), Vector2(784, 16))
 	# 跨网/手机流量的玩家直连必然失败，给一条明路，别让他们在防火墙和 IP 里打转。
-	var to_lobby := _panel(page_root, Vector2(56, 488), Vector2(240, 26),
-		_style(C_CARD2, C_AMBER, 5))
-	var tl_label := _label("跨网连不上？改用服务器大厅 →", 8.5, C_TEXT)
-	tl_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_add(to_lobby, tl_label, Vector2.ZERO, to_lobby.size)
-	_hit(to_lobby, func():
-		_close_direct()
-		_close_guest()
-		_goto("lobby"))
+	# 网页版没有服务器大厅入口，这条不再显示。
+	if not web:
+		var to_lobby := _panel(page_root, Vector2(56, 488), Vector2(240, 26),
+			_style(C_CARD2, C_AMBER, 5))
+		var tl_label := _label("跨网连不上？改用服务器大厅 →", 8.5, C_TEXT)
+		tl_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_add(to_lobby, tl_label, Vector2.ZERO, to_lobby.size)
+		_hit(to_lobby, func():
+			_close_direct()
+			_close_guest()
+			_goto("lobby"))
 	# 记下这一帧画出来的门槛状态，_process 里只在它变化时才重建。
 	_direct_gate_shown = _direct_gate_state()
 
@@ -1660,11 +1720,6 @@ func _create_direct_host() -> void:
 		net_status = "没有可用的作品或剧本"
 		_render()
 		return
-	var host_addr := net_lan_host.strip_edges()
-	if host_addr == "":
-		net_status = "先填写朋友可访问的地址"
-		_render()
-		return
 	var host_side := _resolve_player_side(work_id, player_side)
 	var sides: Array = _work_by_id(work_id).get("sides", [])
 	if sides.size() < 2:
@@ -1672,6 +1727,30 @@ func _create_direct_host() -> void:
 	if not sides.has(host_side):
 		host_side = str(sides[0])
 	var guest_side := str(sides[1]) if host_side == str(sides[0]) else str(sides[0])
+	if _is_web():
+		# 网页版没有 TCPServer：创建中继房，邀请带站点中继地址与房间密钥。
+		var origin := _relay_origin()
+		if origin == "":
+			net_status = "无法获取网页地址，无法创建中继房"
+			_render()
+			return
+		var rres: Dictionary = DirectMatchScript.create_relay_host(work_id, selected_scenario, 0,
+			{"a": host_side, "b": guest_side}, "a", "user://net_matches_ui", "", self, origin)
+		if not bool(rres.get("ok", false)):
+			net_status = str(rres.get("error", "创建中继房失败"))
+			_render()
+			return
+		net_host = rres.get("host")
+		net_invite = net_host.invite_text("b", "")
+		net_status = "中继房已创建，等待朋友加入"
+		set_process(true)
+		_render()
+		return
+	var host_addr := net_lan_host.strip_edges()
+	if host_addr == "":
+		net_status = "先填写朋友可访问的地址"
+		_render()
+		return
 	if net_direct_port < 0 or net_direct_port > 65535:
 		net_status = "监听端口必须是 0–65535"
 		_render()
@@ -1725,7 +1804,7 @@ func _join_direct() -> void:
 		net_status = "先粘贴邀请"
 		_render()
 		return
-	var res: Dictionary = DirectMatchScript.join_text(net_guest_input)
+	var res: Dictionary = DirectMatchScript.join_text(net_guest_input, "", "", {}, Callable(), self)
 	if not bool(res.get("ok", false)):
 		net_status = str(res.get("error", "邀请无法识别"))
 		_render()
@@ -1797,8 +1876,12 @@ func _render_lobby() -> void:
 	if rtt != "":
 		connected_text += " · " + rtt
 	_header("联机大厅", "multi", connected_text)
-	_hint("官方大厅已自动填写并连接 · 安卓 / PC 同服互通；公开房直接加入，私房凭房号或邀请",
-		Vector2(56, 52), 660.0)
+	if _is_web():
+		_hint("网页大厅 · 公开房直接加入，私房凭房号与密码；对局由房主浏览器裁定",
+			Vector2(56, 52), 660.0)
+	else:
+		_hint("官方大厅已自动填写并连接 · 安卓 / PC 同服互通；公开房直接加入，私房凭房号或邀请",
+			Vector2(56, 52), 660.0)
 
 	var left := _panel(page_root, Vector2(56, 78), Vector2(420, 300), _style(C_CARD, C_LINE, 7))
 	_add(left, _label("官方大厅", 8.5, C_MUTED), Vector2(14, 10), Vector2(120, 16))
@@ -1812,7 +1895,8 @@ func _render_lobby() -> void:
 	var addr_label := _label(addr, 9.5, C_TEXT)
 	addr_label.name = "LobbyServerAddress"
 	_add(left, addr_label, Vector2(14, 52), Vector2(390, 16))
-	_add(left, _label("地址、端口与 TLS 证书自动填写；两端共用同一服务器大厅", 8, C_MUTED),
+	_add(left, _label("地址与端口由当前网页自动填写；两端共用同一网页大厅" if _is_web() \
+		else "地址、端口与 TLS 证书自动填写；两端共用同一服务器大厅", 8, C_MUTED),
 		Vector2(14, 72), Vector2(390, 14))
 
 	var info := _panel(left, Vector2(14, 96), Vector2(392, 74), _style(C_INSET, C_LINE, 5))
@@ -1879,9 +1963,18 @@ func _render_lobby() -> void:
 		_add(back_btn, back_label, Vector2.ZERO, back_btn.size)
 		_hit(back_btn, func(): _lobby_rejoin_room())
 
-	_add(left, _label("安卓 / PC 跨平台互通", 8.5, C_AMBER), Vector2(14, 230), Vector2(390, 16))
-	_add(left, _label("房主与客机连同一大厅，公开房或六位房号入席；开局由服务器裁判裁定。", 7.8, C_DIM),
-		Vector2(14, 250), Vector2(390, 30))
+	if _is_web():
+		_add(left, _label("玩家ID（大厅与席位里显示的名字）", 8, C_MUTED),
+			Vector2(14, 228), Vector2(300, 14))
+		var pid_edit := _line_edit(left, Vector2(14, 244), Vector2(200, 26), lobby_player_id, "玩家ID")
+		pid_edit.max_length = 16
+		pid_edit.text_changed.connect(func(t: String): lobby_player_id = t)
+		_add(left, _label("网页大厅由本站中继提供；对局由房主浏览器裁定。", 7.8, C_DIM),
+			Vector2(14, 276), Vector2(390, 14))
+	else:
+		_add(left, _label("安卓 / PC 跨平台互通", 8.5, C_AMBER), Vector2(14, 230), Vector2(390, 16))
+		_add(left, _label("房主与客机连同一大厅，公开房或六位房号入席；开局由服务器裁判裁定。", 7.8, C_DIM),
+			Vector2(14, 250), Vector2(390, 30))
 
 	var right := _panel(page_root, Vector2(490, 78), Vector2(350, 300),
 		_style(C_CARD2, C_LINE, 7))
@@ -1916,6 +2009,8 @@ func _render_lobby() -> void:
 			var row := _panel(right, Vector2(10, y), Vector2(330, 40),
 				_style(C_INSET, C_LINE, 5))
 			var title := str(rd.get("name", "房间"))
+			if bool(rd.get("hasPassword", false)):
+				title += " · 需密码"
 			var room_work := str(rd.get("workId", ""))
 			var room_scen := str(rd.get("scenarioId", ""))
 			var waiting := str(rd.get("state", "")) == "waiting"
@@ -1925,25 +2020,38 @@ func _render_lobby() -> void:
 				_scenario_label(room_work, room_scen),
 				_work_side_name(room_work, str(rd.get("hostSide", ""))),
 				_work_side_name(room_work, str(rd.get("guestSide", "")))]
-			_add(row, _label(meta, 7.4, C_MUTED), Vector2(10, 21), Vector2(236, 14))
+			var host_player := str(((rd.get("seats", {}) as Dictionary).get("a", {}) as Dictionary).get("player", ""))
+			if host_player != "":
+				meta += " · 房主 " + host_player
+			var meta_label := _label(meta, 7.4, C_MUTED)
+			meta_label.clip_text = true
+			_add(row, meta_label, Vector2(10, 21), Vector2(236, 14))
+			var own_room := lobby_token != "" and not lobby_room_data.is_empty() \
+				and str(rd.get("code", "")) == str(lobby_room_data.get("code", ""))
+			var join_caption := "加入" if waiting else "已开局"
+			if own_room:
+				join_caption = "回到"
 			var join := _panel(row, Vector2(252, 8), Vector2(68, 24),
-				_style(C_GREEN if waiting else C_INSET,
-					C_GREEN_LINE if waiting else C_LINE, 5))
-			var jl := _label("加入" if waiting else "已开局", 8.2,
-				Color(0.92, 0.95, 0.89) if waiting else C_MUTED)
+				_style(C_GREEN if (waiting or own_room) else C_INSET,
+					C_GREEN_LINE if (waiting or own_room) else C_LINE, 5))
+			var jl := _label(join_caption, 8.2,
+				Color(0.92, 0.95, 0.89) if (waiting or own_room) else C_MUTED)
 			jl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			_add(join, jl, Vector2.ZERO, join.size)
-			if waiting:
+			if own_room:
+				_hit(join, func(): _lobby_rejoin_room())
+			elif waiting:
 				var code := str(rd.get("code", ""))
 				_hit(join, func(): _lobby_join_code(code))
 			y += 42.0
 
-	_add(right, _label("房号加入", 8.5, C_TEXT), Vector2(14, 206), Vector2(80, 14))
+	_add(right, _label("房号 / 密码加入" if _is_web() else "房号加入", 8.5, C_TEXT),
+		Vector2(14, 206), Vector2(120, 14))
 	var code_edit := _line_edit(right, Vector2(14, 222), Vector2(100, 24),
 		lobby_code_input, "六位房号")
 	code_edit.text_changed.connect(func(t: String): lobby_code_input = t.strip_edges())
 	var invite_edit := _line_edit(right, Vector2(122, 222), Vector2(128, 24),
-		lobby_invite_input, "私房邀请（可留空）")
+		lobby_invite_input, "密码（可选）" if _is_web() else "私房邀请（可留空）")
 	invite_edit.text_changed.connect(func(t: String): lobby_invite_input = t.strip_edges())
 	var join_btn := _panel(right, Vector2(258, 222), Vector2(78, 24),
 		_style(C_GREEN, C_GREEN_LINE, 5))
@@ -1976,8 +2084,15 @@ func _render_net_create() -> void:
 	var name_edit := _line_edit(panel, Vector2(18, 36), Vector2(560, 30),
 		lobby_create_name, "例如：周末好友局（留空自动命名）")
 	name_edit.text_changed.connect(func(t: String): lobby_create_name = t)
+	if _is_web():
+		_add(panel, _label("房间密码（可选）", 8.5, C_TEXT), Vector2(600, 18), Vector2(160, 14))
+		var pw_edit := _line_edit(panel, Vector2(600, 36), Vector2(160, 30),
+			lobby_create_password, "留空则无密码")
+		pw_edit.max_length = 32
+		pw_edit.text_changed.connect(func(t: String): lobby_create_password = t.strip_edges())
 	var pub_check := CheckBox.new()
-	pub_check.text = "公开房（大厅列表可见；私房凭邀请加入）"
+	pub_check.text = "公开房（大厅列表可见；私房凭房号加入）" if _is_web() \
+		else "公开房（大厅列表可见；私房凭邀请加入）"
 	pub_check.button_pressed = lobby_create_public
 	pub_check.add_theme_font_size_override("font_size", 9)
 	pub_check.add_theme_color_override("font_color", C_TEXT)
@@ -2318,26 +2433,35 @@ func _render_net_wait() -> void:
 	_hit(ready, func(): _lobby_set_ready(not lobby_ready_on))
 
 	if lobby_match_seat == "a":
-		var can_start: bool = str(rd.get("state", "")) == "waiting" \
-			and not (rd.get("seats", {}) as Dictionary).get("b", {}).is_empty() \
-			and bool((rd.get("seats", {}) as Dictionary).get("a", {}).get("ready", false)) \
-			and bool((rd.get("seats", {}) as Dictionary).get("b", {}).get("ready", false)) \
-			and bool((rd.get("seats", {}) as Dictionary).get("a", {}).get("online", false)) \
-			and bool((rd.get("seats", {}) as Dictionary).get("b", {}).get("online", false))
-		var start := _panel(actions, Vector2(14, 50), Vector2(240, 30),
-			_style(C_GREEN if can_start else C_INSET, C_GREEN_LINE if can_start else C_LINE, 5))
-		var sl := _label("开局并启动裁判" if can_start else "双方在线且准备后开局", 9.5,
-			Color(0.92, 0.95, 0.89) if can_start else C_MUTED)
-		sl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		_add(start, sl, Vector2.ZERO, start.size)
-		if can_start:
-			_hit(start, func(): _lobby_start_match())
+		if _is_web() and str(rd.get("state", "")) == "playing":
+			var host_guest_on: bool = net_host != null and net_host.host != null \
+				and net_host.host.is_seat_online("b")
+			_add(actions, _label("对手已入席，即将进入盘面…" if host_guest_on else "已开局，等待对手入席…",
+				9, C_AMBER), Vector2(14, 54), Vector2(240, 20))
+		else:
+			var can_start: bool = not lobby_start_inflight and str(rd.get("state", "")) == "waiting" \
+				and not (rd.get("seats", {}) as Dictionary).get("b", {}).is_empty() \
+				and bool((rd.get("seats", {}) as Dictionary).get("a", {}).get("ready", false)) \
+				and bool((rd.get("seats", {}) as Dictionary).get("b", {}).get("ready", false)) \
+				and bool((rd.get("seats", {}) as Dictionary).get("a", {}).get("online", false)) \
+				and bool((rd.get("seats", {}) as Dictionary).get("b", {}).get("online", false))
+			var start := _panel(actions, Vector2(14, 50), Vector2(240, 30),
+				_style(C_GREEN if can_start else C_INSET, C_GREEN_LINE if can_start else C_LINE, 5))
+			var start_caption := "开局 →" if _is_web() else "开局并启动裁判"
+			var start_label := start_caption if can_start \
+				else ("正在开局…" if lobby_start_inflight else "双方在线且准备后开局")
+			var sl := _label(start_label, 9.5,
+				Color(0.92, 0.95, 0.89) if can_start else C_MUTED)
+			sl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			_add(start, sl, Vector2.ZERO, start.size)
+			if can_start:
+				_hit(start, func(): _lobby_start_match())
 	else:
 		_add(actions, _label("等待房主开局…", 9, C_MUTED), Vector2(14, 54), Vector2(240, 20))
 
 	var leave := _panel(actions, Vector2(14, 86), Vector2(110, 26),
 		_style(C_INSET, C_LINE, 5))
-	var ll := _label("离开房间", 8.5, C_MUTED)
+	var ll := _label("关闭房间" if (_is_web() and lobby_match_seat == "a") else "离开房间", 8.5, C_MUTED)
 	ll.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_add(leave, ll, Vector2.ZERO, leave.size)
 	_hit(leave, func(): _lobby_leave_room())
@@ -2357,10 +2481,13 @@ func _render_net_wait() -> void:
 		_style(C_INSET, C_LINE, 5))
 	var invite_text := "房号 %s · 等待房主开局" % str(rd.get("code", ""))
 	if lobby_match_seat == "a":
-		var shown_invite := lobby_host_invite
-		if shown_invite == "":
-			shown_invite = "仅邀请房生成中…"
-		invite_text = "私房邀请（复制给对手）：%s" % shown_invite
+		if _is_web():
+			invite_text = "房号 %s · 对手凭房号（与密码）加入" % str(rd.get("code", ""))
+		else:
+			var shown_invite := lobby_host_invite
+			if shown_invite == "":
+				shown_invite = "仅邀请房生成中…"
+			invite_text = "私房邀请（复制给对手）：%s" % shown_invite
 	_add(invite_panel, _label(invite_text, 8, C_MUTED), Vector2(12, 10), Vector2(570, 18))
 	var copy_btn := _panel(invite_panel, Vector2(600, 6), Vector2(80, 26),
 		_style(C_CARD2, C_LINE, 5))
@@ -2371,7 +2498,7 @@ func _render_net_wait() -> void:
 	_hit(copy_btn, func():
 		DisplayServer.clipboard_set(str(rd.get("code", "")))
 		lobby_server_status = "房号已复制")
-	if lobby_match_seat == "a":
+	if lobby_match_seat == "a" and not _is_web():
 		var invite_btn := _panel(invite_panel, Vector2(686, 6), Vector2(84, 26),
 			_style(C_CARD2, C_LINE, 5))
 		invite_btn.name = "WaitCopyInvite"
@@ -2809,6 +2936,30 @@ func _lobby_connect() -> void:
 func _lobby_open_connection(render_now: bool = true) -> void:
 	lobby_retry_at_ms = 0
 	_lobby_disconnect()
+	if _is_web():
+		# 网页版：大厅就是本站中继（/relay/lobby/req），HTTP 长轮询，不用 TLS/WebSocket。
+		var origin := _relay_origin()
+		if origin == "":
+			lobby_server_status = "无法获取网页地址，网页大厅不可用"
+			if render_now:
+				_render()
+			return
+		lobby_client = WebLobbyClientScript.new()
+		var wr: Dictionary = lobby_client.open_lobby(origin, self)
+		if not bool(wr.get("ok", false)):
+			lobby_server_status = str(wr.get("error", "网页大厅连接失败"))
+			lobby_client = null
+			lobby_connect_ms = 0
+			if render_now:
+				_render()
+			return
+		lobby_server_welcomed = false
+		lobby_connect_ms = Time.get_ticks_msec()
+		lobby_server_status = "正在连接网页大厅…"
+		set_process(true)
+		if render_now:
+			_render()
+		return
 	if lobby_connect_auto_retry or lobby_reconnect_wanted:
 		# 掉线重连同样轮换入口：上游隧道重启会换域名，钉死原地址只会一直空打。
 		var pick_attempt := lobby_reconnect_attempt if lobby_reconnect_wanted \
@@ -2984,6 +3135,12 @@ func _lobby_poll() -> void:
 		if page == "net_wait" and get_node_or_null("Main") == null:
 			_start_net_game()
 			return
+	if _is_web() and page == "net_wait" and net_host != null and net_host.host != null \
+			and net_host.host.relay_mode and net_host.host.is_seat_online("b") \
+			and get_node_or_null("Main") == null:
+		# 网页版房主浏览器裁定：对手经中继入席后自动进盘面。
+		_start_net_game()
+		return
 	var now := Time.get_ticks_msec()
 	if lobby_server_welcomed and now - lobby_ping_ms > 3000:
 		lobby_ping_ms = now
@@ -3002,7 +3159,8 @@ func _lobby_poll() -> void:
 			if not bool(mine.get("online", true)):
 				lobby_online_ms = now
 				_lobby_track(lobby_client.set_online(lobby_token, true), "online")
-		if str(lobby_room_data.get("state", "")) == "playing" and not lobby_match_requested:
+		if str(lobby_room_data.get("state", "")) == "playing" and not lobby_match_requested \
+				and not (_is_web() and lobby_match_seat == "a"):
 			lobby_match_requested = true
 			_lobby_track(lobby_client.match_info(lobby_token), "match")
 
@@ -3017,17 +3175,36 @@ func _lobby_track(req: String, action: String) -> void:
 	lobby_pending_action = action
 
 
+func _room_view_sig(rd: Dictionary) -> String:
+	return JSON.stringify([
+		str(rd.get("state", "")), int(rd.get("rev", 0)),
+		str(rd.get("workId", "")), str(rd.get("scenarioId", "")),
+		str(rd.get("hostSide", "")), str(rd.get("guestSide", "")),
+		str(rd.get("matchError", "")), rd.get("seats", {}), rd.get("swapProposal", {}),
+	])
+
+
 func _lobby_on_result(msg: Dictionary) -> void:
 	var req_id := str(msg.get("reqId", ""))
 	var action := str(lobby_req.get(req_id, ""))
 	lobby_req.erase(req_id)
+	if action == "start":
+		lobby_start_inflight = false
 	if not bool(msg.get("ok", false)):
 		lobby_server_status = "大厅：" + str(msg.get("error", msg.get("code", "请求失败")))
 		if action == "start":
 			var failed_room = msg.get("room", {})
 			if failed_room is Dictionary and not (failed_room as Dictionary).is_empty():
 				lobby_room_data = (failed_room as Dictionary).duplicate(true)
+				_lobby_room_sig = _room_view_sig(lobby_room_data)
 			lobby_match_requested = false
+			# 只有大厅明确拒绝时才拆中继房；请求超时/网络失败结果不确定，
+			# 保留中继房等房主重试（服务端 duplicate 分支会沿用/更新同一邀请）。
+			if _is_web() and net_host != null \
+					and str(msg.get("code", "")) != "HTTP_ERROR":
+				net_host.stop()
+				net_host = null
+				net_invite = ""
 			if page == "net_wait":
 				call_deferred("_render")
 		if action == "match":
@@ -3036,9 +3213,36 @@ func _lobby_on_result(msg: Dictionary) -> void:
 			# 席位已被回收（房主解散、空房超时关闭或房主清席）：只能重新加入。
 			lobby_token = ""
 			lobby_room_data = {}
+			lobby_match_seat = ""
+			_lobby_room_sig = ""
+			lobby_start_inflight = false
 			lobby_server_status = "原席位已失效（房间已关闭或被清席），请用房号或邀请重新加入"
 			if page == "lobby" or page == "net_server":
 				call_deferred("_render")
+		if _is_web() and action == "room" and str(msg.get("code", "")) in ["NO_ROOM", "ROOM_CLOSED"]:
+			# 房主关闭了房间：客席立刻退出等待室回到大厅，不留在已解散的房间里。
+			if net_guest != null:
+				net_guest.stop()
+				net_guest = null
+			if net_host != null:
+				net_host.stop()
+				net_host = null
+				net_invite = ""
+			lobby_token = ""
+			lobby_room_data = {}
+			lobby_match_seat = ""
+			lobby_host_invite = ""
+			lobby_ready_wanted = false
+			lobby_match_requested = false
+			lobby_online_ms = 0
+			_lobby_room_sig = ""
+			lobby_start_inflight = false
+			lobby_server_status = "房主已关闭房间，房间已解散"
+			if page == "net_wait":
+				_goto("lobby")
+			else:
+				call_deferred("_render")
+			return
 		if action in ["ready", "update", "side_reply"] and str(msg.get("code", "")) == "REV_MISMATCH":
 			lobby_server_status = "房间配置已变化，正在刷新准备状态"
 			var code := str(lobby_room_data.get("code", ""))
@@ -3057,6 +3261,8 @@ func _lobby_on_result(msg: Dictionary) -> void:
 				call_deferred("_render")
 		"create", "join":
 			lobby_room_data = (msg.get("room", {}) as Dictionary).duplicate(true)
+			_lobby_room_sig = _room_view_sig(lobby_room_data)
+			lobby_start_inflight = false
 			lobby_token = str(msg.get("token", ""))
 			lobby_match_seat = str(msg.get("seat", "a"))
 			lobby_match_requested = false
@@ -3067,7 +3273,7 @@ func _lobby_on_result(msg: Dictionary) -> void:
 			lobby_server_status = "已进入房间 " + str(lobby_room_data.get("code", ""))
 			if bool(msg.get("tookOver", false)):
 				lobby_server_status = "已接管对手留下的离线席位（房号 %s）" % str(lobby_room_data.get("code", ""))
-			if action == "create" and not bool(lobby_room_data.get("public", true)):
+			if action == "create" and not bool(lobby_room_data.get("public", true)) and not _is_web():
 				_lobby_track(lobby_client.invite_for_host(lobby_token), "invite")
 			_goto("net_wait")
 		"invite":
@@ -3077,11 +3283,13 @@ func _lobby_on_result(msg: Dictionary) -> void:
 				call_deferred("_render")
 		"ready":
 			lobby_room_data = (msg.get("room", {}) as Dictionary).duplicate(true)
+			_lobby_room_sig = _room_view_sig(lobby_room_data)
 			lobby_server_status = "准备状态已更新"
 			if page == "net_wait":
 				call_deferred("_render")
 		"update":
 			lobby_room_data = (msg.get("room", {}) as Dictionary).duplicate(true)
+			_lobby_room_sig = _room_view_sig(lobby_room_data)
 			if lobby_update_intent == "scenario":
 				lobby_server_status = "剧本已改为 %s，请双方重新准备" % \
 					str(lobby_room_data.get("scenarioId", ""))
@@ -3100,6 +3308,7 @@ func _lobby_on_result(msg: Dictionary) -> void:
 				call_deferred("_render")
 		"side_reply":
 			lobby_room_data = (msg.get("room", {}) as Dictionary).duplicate(true)
+			_lobby_room_sig = _room_view_sig(lobby_room_data)
 			lobby_server_status = "已同意换边，双方重新准备" if lobby_side_reply_accept \
 				else "已拒绝换边，保持原阵营"
 			if page == "net_wait":
@@ -3113,8 +3322,13 @@ func _lobby_on_result(msg: Dictionary) -> void:
 			if page == "net_wait":
 				call_deferred("_render")
 		"room":
-			lobby_room_data = (msg.get("room", {}) as Dictionary).duplicate(true)
-			if str(lobby_room_data.get("state", "")) == "playing" and not lobby_match_requested:
+			var next_room: Dictionary = (msg.get("room", {}) as Dictionary).duplicate(true)
+			var next_sig := _room_view_sig(next_room)
+			var room_changed := next_sig != _lobby_room_sig
+			lobby_room_data = next_room
+			_lobby_room_sig = next_sig
+			if str(lobby_room_data.get("state", "")) == "playing" and not lobby_match_requested \
+					and not (_is_web() and lobby_match_seat == "a"):
 				lobby_match_requested = true
 				_lobby_track(lobby_client.match_info(lobby_token), "match")
 			elif page == "net_wait":
@@ -3124,9 +3338,18 @@ func _lobby_on_result(msg: Dictionary) -> void:
 					var mine_ready := bool(mine.get("ready", false))
 					if not mine_ready and str(lobby_room_data.get("state", "")) == "waiting":
 						_lobby_set_ready(true)
-				call_deferred("_render")
+				# 每秒一次的 room_info 若内容没变就不重建整页，避免等待室闪烁/占 CPU。
+				if room_changed:
+					call_deferred("_render")
 		"start":
 			lobby_room_data = (msg.get("room", {}) as Dictionary).duplicate(true)
+			_lobby_room_sig = _room_view_sig(lobby_room_data)
+			if _is_web():
+				# 网页版由房主浏览器裁定：开局成功只等对手经中继入席，自动进盘面。
+				lobby_server_status = "已开局，等待对手入席…"
+				if page == "net_wait":
+					call_deferred("_render")
+				return
 			lobby_server_status = "裁判已启动"
 			var invites = msg.get("invites", {})
 			var own := ""
@@ -3147,6 +3370,14 @@ func _lobby_on_result(msg: Dictionary) -> void:
 			else:
 				_lobby_begin_match(invite, msg)
 		"leave":
+			if _is_web():
+				if net_host != null:
+					net_host.stop()
+					net_host = null
+					net_invite = ""
+				if net_guest != null:
+					net_guest.stop()
+					net_guest = null
 			# 席位凭证留在本地：误点离开可以直接“回到房间”，不用房主踢人。
 			var left_code := str(lobby_room_data.get("code", ""))
 			lobby_server_status = "已离开房间 %s；90 秒内可回到原席" % left_code
@@ -3155,9 +3386,34 @@ func _lobby_on_result(msg: Dictionary) -> void:
 			lobby_ready_wanted = false
 			lobby_match_requested = false
 			lobby_online_ms = 0
+			lobby_start_inflight = false
 			_goto("lobby")
+		"close_room":
+			if net_host != null:
+				net_host.stop()
+				net_host = null
+				net_invite = ""
+			if net_guest != null:
+				net_guest.stop()
+				net_guest = null
+			lobby_token = ""
+			lobby_room_data = {}
+			lobby_match_seat = ""
+			lobby_host_invite = ""
+			lobby_ready_wanted = false
+			lobby_match_requested = false
+			lobby_online_ms = 0
+			lobby_start_inflight = false
+			_lobby_room_sig = ""
+			lobby_server_status = "房间已关闭"
+			if page == "net_wait" or page == "net_server":
+				_goto("lobby")
+			else:
+				call_deferred("_render")
 		"rejoin":
 			lobby_room_data = (msg.get("room", {}) as Dictionary).duplicate(true)
+			_lobby_room_sig = _room_view_sig(lobby_room_data)
+			lobby_start_inflight = false
 			lobby_match_seat = str(msg.get("seat", lobby_match_seat))
 			lobby_token = str(msg.get("token", lobby_token))
 			lobby_ready_wanted = false
@@ -3169,6 +3425,7 @@ func _lobby_on_result(msg: Dictionary) -> void:
 			var kicked_room = msg.get("room", {})
 			if kicked_room is Dictionary and not (kicked_room as Dictionary).is_empty():
 				lobby_room_data = (kicked_room as Dictionary).duplicate(true)
+				_lobby_room_sig = _room_view_sig(lobby_room_data)
 			lobby_ready_wanted = false
 			lobby_server_status = "已清空对手席位，可把房号给新对手"
 			if page == "net_wait":
@@ -3213,9 +3470,18 @@ func _lobby_create_room() -> void:
 	var room_name := lobby_create_name.strip_edges()
 	if room_name == "":
 		room_name = _work_label(lobby_create_work) + " · 好友对局"
-	var req: String = lobby_client.create_room("指挥官", lobby_create_work,
-		lobby_create_scenario, digest, lobby_create_side,
-		room_name, lobby_create_public, 0)
+	var player_id := lobby_player_id.strip_edges()
+	if player_id == "":
+		player_id = "指挥官"
+	var req: String = ""
+	if _is_web():
+		req = lobby_client.create_room(player_id, lobby_create_work,
+			lobby_create_scenario, digest, lobby_create_side,
+			room_name, lobby_create_public, 0, lobby_create_password.strip_edges())
+	else:
+		req = lobby_client.create_room(player_id, lobby_create_work,
+			lobby_create_scenario, digest, lobby_create_side,
+			room_name, lobby_create_public, 0)
 	_lobby_track(req, "create")
 	lobby_server_status = "正在创建房间…"
 	_render()
@@ -3231,7 +3497,10 @@ func _lobby_join_code(code: String) -> void:
 		lobby_server_status = "先填六位房号"
 		_render()
 		return
-	var req: String = lobby_client.join_room(c, "指挥官", lobby_invite_input.strip_edges(), "")
+	var player_id := lobby_player_id.strip_edges()
+	if player_id == "":
+		player_id = "指挥官"
+	var req: String = lobby_client.join_room(c, player_id, lobby_invite_input.strip_edges(), "")
 	_lobby_track(req, "join")
 	lobby_server_status = "正在加入房间…"
 	_render()
@@ -3267,14 +3536,72 @@ func _lobby_set_ready(on: bool) -> void:
 func _lobby_start_match() -> void:
 	if lobby_client == null or lobby_token == "":
 		return
+	if _is_web():
+		_web_lobby_start_match()
+		return
 	_lobby_track(lobby_client.start_match(lobby_token), "start")
 	lobby_server_status = "正在启动裁判…"
+	_render()
+
+
+## 网页版开局：房主浏览器先建好中继房（DirectHost 中继模式），再把给客席的邀请
+## 随 lobby_start 交给大厅登记；客席轮询房间发现已开局后取邀请经中继入席。
+func _web_lobby_start_match() -> void:
+	if lobby_match_seat != "a" or str(lobby_room_data.get("state", "")) != "waiting":
+		return
+	# 开局请求在途时忽略重复点击：重复建中继房会把首个房间关掉，而服务端
+	# duplicate 开局仍保留首个邀请，客机会拿到失效邀请。
+	if lobby_start_inflight:
+		return
+	var origin := _relay_origin()
+	if origin == "":
+		lobby_server_status = "无法获取网页地址，开局失败"
+		_render()
+		return
+	var w := str(lobby_room_data.get("workId", ""))
+	var s := str(lobby_room_data.get("scenarioId", ""))
+	var host_side := str(lobby_room_data.get("hostSide", ""))
+	var guest_side := str(lobby_room_data.get("guestSide", ""))
+	if guest_side == "":
+		guest_side = _other_side_for(w, host_side)
+	if w == "" or s == "" or host_side == "" or guest_side == "":
+		lobby_server_status = "房间配置不完整，无法开局"
+		_render()
+		return
+	if net_host == null:
+		var rres: Dictionary = DirectMatchScript.create_relay_host(w, s, 0,
+			{"a": host_side, "b": guest_side}, "a", "user://net_matches_ui", "", self, origin)
+		if not bool(rres.get("ok", false)):
+			lobby_server_status = "开局失败：" + str(rres.get("error", "中继开房失败"))
+			_render()
+			return
+		net_host = rres.get("host")
+	# 重试时复用已创建的中继房，邀请仍指向同一个存活房间。
+	net_invite = net_host.invite_text("b", "")
+	var req := ""
+	if lobby_client.has_method("start_match_with_invite"):
+		req = lobby_client.start_match_with_invite(lobby_token, net_invite)
+	else:
+		req = lobby_client.start_match(lobby_token)
+	if req == "":
+		lobby_server_status = lobby_client.last_error if lobby_client != null else "大厅连接未就绪"
+		_render()
+		return
+	lobby_start_inflight = true
+	_lobby_track(req, "start")
+	lobby_server_status = "正在开局…"
 	_render()
 
 
 func _lobby_leave_room() -> void:
 	if lobby_client == null or lobby_token == "":
 		_goto("lobby")
+		return
+	if _is_web() and lobby_match_seat == "a":
+		# 网页版由房主浏览器裁定：房主离开即解散房间，不在大厅留下可被误加的死房。
+		_lobby_track(lobby_client.close_room(lobby_token), "close_room")
+		lobby_server_status = "正在关闭房间…"
+		_render()
 		return
 	_lobby_track(lobby_client.leave_room(lobby_token), "leave")
 	lobby_server_status = "正在离开房间…"
@@ -3315,7 +3642,7 @@ func _lobby_begin_match(invite_text: String, match_data: Dictionary,
 	var link_info := lobby_info
 	if link_info.is_empty():
 		link_info = _lobby_current_link_info(str(match_data.get("matchId", "")))
-	var res: Dictionary = DirectMatchScript.join_text(invite_text, "", resume_token, link_info)
+	var res: Dictionary = DirectMatchScript.join_text(invite_text, "", resume_token, link_info, Callable(), self)
 	if not bool(res.get("ok", false)):
 		lobby_server_status = "裁判邀请无法加入：" + str(res.get("error", ""))
 		lobby_match_requested = false
@@ -3714,6 +4041,24 @@ func _on_back_to_menu() -> void:
 	if app != null:
 		remove_child(app)
 		app.queue_free()
+	if _is_web() and net_host != null and lobby_token != "" and lobby_match_seat == "a" \
+			and lobby_client != null and lobby_client.opened:
+		# 网页版房主退出盘面即离开房间：通知大厅解散房间并断开中继，客席会显示房主已离开。
+		_lobby_track(lobby_client.close_room(lobby_token), "close_room")
+		if net_host != null:
+			net_host.stop()
+			net_host = null
+			net_invite = ""
+		if net_guest != null:
+			net_guest.stop()
+			net_guest = null
+		lobby_token = ""
+		lobby_room_data = {}
+		lobby_match_seat = ""
+		lobby_match_requested = false
+		lobby_ready_wanted = false
+		lobby_start_inflight = false
+		_lobby_room_sig = ""
 	page_root.visible = true
 	_dim.visible = true
 	_bg.visible = true

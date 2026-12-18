@@ -10,6 +10,7 @@ const SessionScript = preload("res://scripts/net/match_session.gd")
 const StoreScript = preload("res://scripts/net/match_store.gd")
 const HostScript = preload("res://scripts/net/direct_host.gd")
 const WssScript = preload("res://scripts/net/wss_client.gd")
+const RelayClientScript = preload("res://scripts/net/relay_client.gd")
 const ClientScript = preload("res://scripts/net/client_session.gd")
 const LobbyClientScript = preload("res://scripts/net/lobby_client.gd")
 const TransportScript = preload("res://scripts/net/transport.gd")
@@ -95,6 +96,7 @@ class GuestSeat:
 	var next_reconnect_ms := 0
 	var fallback_used := false
 	var link_factory: Callable = Callable()
+	var tree_node: Node = null
 
 	func begin(invite_data: Dictionary, seat_override: String = "",
 			initial_resume: String = "", lobby_info: Dictionary = {}) -> Dictionary:
@@ -199,11 +201,14 @@ class GuestSeat:
 			and str(lobby.get("cert", "")) != "" and str(lobby.get("token", "")) != ""
 
 	## 测试可注入带延迟的 WSS；生产默认仍创建真实 WssClient。
+	## 邀请带 relayOrigin/room 时改走站点 HTTP 中继（网页版没有自签证书直连）。
 	func _new_link() -> RefCounted:
 		if link_factory.is_valid():
 			var custom = link_factory.call()
 			if custom is RefCounted:
 				return custom
+		if str(invite.get("relayOrigin", "")) != "" or str(invite.get("room", "")) != "":
+			return RelayClientScript.new(tree_node)
 		return WssScript.new()
 
 	func _join_now() -> void:
@@ -417,14 +422,16 @@ static func decode_invite(text: String) -> Dictionary:
 
 
 ## 粘邀请直接开客机：解码 + 建连接，返回 GuestSeat；UI 每帧调 guest.poll()。
+## tree_node 给网页中继模式挂 HTTPRequest 用（桌面直连可传 null）。
 static func join_text(text: String, seat_override: String = "",
 		resume_token: String = "", lobby_info: Dictionary = {},
-		link_factory: Callable = Callable()) -> Dictionary:
+		link_factory: Callable = Callable(), tree_node: Node = null) -> Dictionary:
 	var inv := parse_text(text)
 	if inv.is_empty():
 		return {"ok": false, "error": "邀请内容无法识别"}
 	var guest := GuestSeat.new()
 	guest.link_factory = link_factory
+	guest.tree_node = tree_node
 	var r: Dictionary = guest.begin(inv, seat_override, resume_token, lobby_info)
 	if not bool(r.get("ok", false)):
 		return r
@@ -474,3 +481,35 @@ static func _host_from_session(session, mid: String, listen_port: int,
 	seat.client.join({"matchId": mid})
 	return {"ok": true, "host": seat, "matchId": mid, "port": seat.port,
 		"seat": host_seat, "side": str(session.seat_side(host_seat))}
+
+
+## 网页中继开房：与 create_host 同口径，只是房主端不监听端口，走站点 HTTP 中继。
+## origin 为站点地址（网页里取 location.origin；桌面/测试可显式传入）。
+static func create_relay_host(work_id: String, scenario_id: String, seed: int,
+		seats: Dictionary, host_seat: String = "a",
+		save_dir: String = "user://net_matches", match_id: String = "",
+		tree_node: Node = null, origin: String = "") -> Dictionary:
+	var game := GameState.new()
+	if not game.load_work(work_id, scenario_id, seed):
+		return {"ok": false, "error": "作品或剧本无法载入"}
+	var mid := match_id
+	if mid == "":
+		mid = "m_%d" % int(Time.get_ticks_msec())
+	var store = StoreScript.new()
+	store.setup(save_dir, mid)
+	var session = SessionScript.new()
+	var r: Dictionary = session.setup_new(game, seats, store, work_id, scenario_id)
+	if not bool(r.get("ok", false)):
+		return {"ok": false, "error": str(r.get("error", "开局快照失败"))}
+	var host = HostScript.new()
+	var hs: Dictionary = host.start_relay(session, tree_node, origin)
+	if not bool(hs.get("ok", false)):
+		return {"ok": false, "error": str(hs.get("error", "中继开房失败"))}
+	var seat := HostSeat.new()
+	seat.session = session
+	seat.host = host
+	seat.port = 0
+	seat.client = ClientScript.new(HostLocalLink.new(host), host_seat)
+	seat.client.join({"matchId": mid})
+	return {"ok": true, "host": seat, "matchId": mid, "port": 0,
+		"seat": host_seat, "side": str(session.seat_side(host_seat)), "relay": true}

@@ -120,6 +120,9 @@ var para_markers: Array = []
 var aa_markers: Array = []
 var show_vp: bool = true
 var objective_sides: Dictionary = {}
+## VP 目标格缓存：剧本目标格在整局内不变，避免每次重绘都重新解析/计算。
+var _vp_hexes_cache: Array = []
+var _vp_cache_ready := false
 
 var zoom: float = 3.2
 var view_center := Vector2(2805.0, 1815.0)
@@ -195,6 +198,8 @@ func setup(game_state, texture: Texture2D, counters: Dictionary) -> void:
 		_out_mask = null
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	clip_contents = true
+	_vp_hexes_cache.clear()
+	_vp_cache_ready = false
 	_recalc_fit()
 
 
@@ -974,6 +979,34 @@ func _draw_out_area(origin: Vector2, s: float) -> void:
 		Color(0.09, 0.09, 0.10, 0.58))
 
 
+## VP 目标格只在 setup() 后算一次：剧本 locations 或作品层的 objectives 整局不变。
+func _build_vp_hex_list() -> Array:
+	var out: Array = []
+	if state == null:
+		return out
+	var seen := {}
+	var victory = state.scenario.get("victory", {})
+	var vp_locs: Array = victory.get("locations", []) if victory is Dictionary else []
+	if not vp_locs.is_empty():
+		for loc in vp_locs:
+			if not loc is Dictionary:
+				continue
+			if bool(loc.get("entryOnly", false)):
+				continue
+			for hx in loc.get("hexes", []):
+				var key := str(hx)
+				if not seen.has(key):
+					seen[key] = true
+					out.append(key)
+	elif state.profile != null and state.profile.has_method("vp_map_hexes"):
+		for hx in state.profile.vp_map_hexes(state):
+			var key2 := str(hx)
+			if not seen.has(key2):
+				seen[key2] = true
+				out.append(key2)
+	return out
+
+
 func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, size), BOARD_BG)
 	if map_texture == null or state == null:
@@ -1099,25 +1132,12 @@ func _draw() -> void:
 	# VP markers. 有 locations 的剧本照旧用 locations；INS 没有 locations，
 	# 从 victory.objectives 的 control_hexes / control_ring 反推目标格。
 	if show_vp:
-		var victory = state.scenario.get("victory", {})
-		var vp_hexes: Array = []
-		var vp_locs: Array = victory.get("locations", []) if victory is Dictionary else []
-		if not vp_locs.is_empty():
-			for loc in vp_locs:
-				if not loc is Dictionary:
-					continue
-				if bool(loc.get("entryOnly", false)):
-					continue
-				for hx in loc.get("hexes", []):
-					vp_hexes.append(str(hx))
-		elif state.profile != null and state.profile.has_method("vp_map_hexes"):
-			for hx in state.profile.vp_map_hexes(state):
-				vp_hexes.append(str(hx))
-		var vp_seen := {}
-		for hx in vp_hexes:
-			if vp_seen.has(hx) or not state.hexes.has(hx):
+		if not _vp_cache_ready:
+			_vp_hexes_cache = _build_vp_hex_list()
+			_vp_cache_ready = true
+		for hx in _vp_hexes_cache:
+			if not state.hexes.has(hx):
 				continue
-			vp_seen[hx] = true
 			var h2 = state.hexes[hx]
 			var c2 := map_to_screen(Vector2(float(h2["cx"]), float(h2["cy"])))
 			if not view_rect.has_point(c2):
@@ -1249,14 +1269,26 @@ func _draw() -> void:
 			continue
 		var ids: Array = bucket[hx]
 		# 顶着被携带缩略的算子先画：卡车组的主图是乘员，不是空战力卡车。
-		ids.sort_custom(func(a, b):
-			var ha: bool = carried_badges.has(str(a))
-			var hb: bool = carried_badges.has(str(b))
-			if ha != hb:
-				return ha
-			return state.printed_attack(a) > state.printed_attack(b))
+		if ids.size() > 1:
+			ids.sort_custom(func(a, b):
+				var ha: bool = carried_badges.has(str(a))
+				var hb: bool = carried_badges.has(str(b))
+				if ha != hb:
+					return ha
+				return state.printed_attack(a) > state.printed_attack(b))
 		var top: String = ids[0]
-		var stack_n: int = state.stack_count(hx, state.unit_side(top))
+		# 直接按本格桶统计堆叠数：state.stack_count() 每次都会遍历全部单位。
+		var top_side := str(state.unit_side(top))
+		var count_stacking: bool = state.profile != null \
+			and state.profile.has_method("counts_for_stacking")
+		var stack_n := 0
+		for id in ids:
+			var uid_s := str(id)
+			if str(state.unit_side(uid_s)) != top_side:
+				continue
+			if count_stacking and not bool(state.profile.counts_for_stacking(state.unit_def(uid_s))):
+				continue
+			stack_n += 1
 		var has_setup := false
 		for id in ids:
 			if setup_units.has(str(id)):
@@ -1665,6 +1697,7 @@ func _draw_turn_track() -> void:
 	if not strip.intersects(Rect2(Vector2.ZERO, size).grow(40.0)):
 		return
 	var parch := Color(1.0, 0.973, 0.741)
+	var sides: Array = state.profile.side_ids() if state != null and state.profile != null else []
 	for i in turns:
 		var col := i % cols
 		var row := int(i / cols)
@@ -1675,7 +1708,7 @@ func _draw_turn_track() -> void:
 			var band := Rect2(cell.position + Vector2(6.0, chh * 0.50) * s,
 				Vector2(cw - 12.0, chh * 0.46) * s)
 			draw_rect(band, parch)
-			_draw_track_units(band, i + 1, s)
+			_draw_track_units(band, i + 1, s, sides)
 		if i + 1 == state.turn:
 			draw_rect(cell.grow(-1.0), Color(1.0, 0.82, 0.25, 0.95), false, 2.4)
 	var idx := clampi(state.turn - 1, 0, turns - 1)
@@ -1698,12 +1731,11 @@ func _draw_turn_face(mcell: Rect2, s: float) -> void:
 
 
 ## 回合格里的援军算子：每方一行、每行最多 4 枚，缩略也认得出兵种与数值。
-func _draw_track_units(band: Rect2, turn_no: int, s: float) -> void:
+func _draw_track_units(band: Rect2, turn_no: int, s: float, sides: Array) -> void:
 	var info: Dictionary = track_reinf.get(turn_no, {})
 	if info.is_empty():
 		return
 	var row_h := band.size.y * 0.5
-	var sides: Array = state.profile.side_ids() if state != null and state.profile != null else []
 	for idx in sides.size():
 		var side := str(sides[idx])
 		var ids: Array = info.get(side + "_units", [])

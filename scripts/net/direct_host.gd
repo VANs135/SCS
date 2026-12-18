@@ -7,6 +7,9 @@ extends RefCounted
 ## 房主自己的操作也应通过同一个 MatchSession，本类只负责把远端席位接进来。
 ##
 ## 首版只允许一个对局进程（MatchSession 独占），避免 HexGrid 静态地图串图。
+##
+## 网页中继模式（Web 版好友直连）：不监听 TCP/TLS，改由站点 HTTP 中继转发 JSON 文本。
+## 房主浏览器仍在本进程里跑同一套 MatchSession；浏览器端没有 TCPServer，只能走这条。
 
 const Proto = preload("res://scripts/net/protocol.gd")
 const COMMON_NAME := "SCS Direct"
@@ -15,6 +18,34 @@ const KEY_PATH := "user://net_direct/host_key.pem"
 const CERT_PATH := "user://net_direct/host_cert.pem"
 const HANDSHAKE_TIMEOUT := 12.0
 const MAX_PENDING := 64
+const RELAY_POLL_MS := 220
+const RELAY_BATCH := 64
+const RELAY_ALPHABET := "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+
+## 中继模式的“伪连接”：协议处理只看 get_ready_state / send_text / poll，
+## 这里把出站文本塞进中继队列，由 _poll_relay 批量 POST 给站点。
+class RelaySocket:
+	extends RefCounted
+	var owner = null
+	var open := true
+
+	func _init(host_ref) -> void:
+		owner = host_ref
+
+	func get_ready_state() -> int:
+		return WebSocketPeer.STATE_OPEN if open else WebSocketPeer.STATE_CLOSED
+
+	func send_text(text: String) -> int:
+		if open and owner != null:
+			owner._relay_enqueue(text)
+		return OK
+
+	func poll() -> void:
+		pass
+
+	func close(_code: int = 1000, _reason: String = "") -> void:
+		open = false
+
 
 var session = null
 var server: TCPServer = null
@@ -37,6 +68,23 @@ var stopped := false
 var heartbeat_interval_ms := 10000
 var offline_timeout_ms := 30000
 var _last_beat := 0
+## 中继模式状态
+var relay_mode := false
+var relay_origin := ""
+var relay_path := "/relay"
+var relay_room := ""
+var relay_host_key := ""
+var relay_guest_key := ""
+var _relay_http: HTTPRequest = null
+var _relay_conn := {}
+var _relay_cursor := 0
+var _relay_outbox: Array = []
+var _relay_sending: Array = []
+var _relay_inflight := ""
+var _relay_last_poll_ms := 0
+var _relay_dead := false
+var _relay_guest_online := false
+var _relay_tree: Node = null
 
 func start(session_ref, listen_port: int = 7777) -> Dictionary:
 	session = session_ref
@@ -53,6 +101,44 @@ func start(session_ref, listen_port: int = 7777) -> Dictionary:
 	_load_or_make_tokens()
 	stopped = false
 	return {"ok": true, "port": port, "certPem": cert_pem, "commonName": COMMON_NAME}
+
+
+## 网页中继开房：不监听端口、不生成证书。房间由首次 host 轮询在站点上创建（create=1）。
+func start_relay(session_ref, tree_node: Node, origin: String = "",
+		path: String = "/relay") -> Dictionary:
+	session = session_ref
+	match_id = str(session.match_id)
+	relay_mode = true
+	relay_origin = origin.strip_edges().trim_suffix("/")
+	relay_path = path if path.begins_with("/") else "/" + path
+	relay_room = _make_room_code()
+	relay_host_key = _random_token()
+	relay_guest_key = _random_token()
+	stopped = false
+	_relay_dead = false
+	_relay_cursor = 0
+	_relay_outbox = []
+	_relay_sending = []
+	_relay_inflight = ""
+	_relay_conn = {}
+	_relay_last_poll_ms = 0
+	_relay_guest_online = false
+	if relay_origin == "":
+		last_error = "中继地址为空"
+		return {"ok": false, "error": last_error}
+	if tree_node == null or not tree_node.is_inside_tree():
+		last_error = "中继开房缺少场景节点"
+		return {"ok": false, "error": last_error}
+	_relay_tree = tree_node
+	_relay_http = HTTPRequest.new()
+	_relay_http.timeout = 10.0
+	# 浏览器 fetch 已透明解压；关闭引擎侧 gzip 二次解压，避免大回包失败。
+	_relay_http.accept_gzip = false
+	tree_node.add_child(_relay_http)
+	_relay_http.request_completed.connect(_on_relay_http_done)
+	_load_or_make_tokens()
+	port = 0
+	return {"ok": true, "port": 0, "relay": true, "room": relay_room}
 
 
 ## 房主本机席位：与远端走同一个 MatchSession，结果同时分给本机与网络席位。
@@ -129,6 +215,23 @@ func make_invite(seat: String, host: String, ttl_sec: int = 1800) -> Dictionary:
 	var expires := int(Time.get_unix_time_from_system()) + maxi(60, ttl_sec)
 	join_expiry[seat] = expires
 	_save_tokens()
+	if relay_mode:
+		# 中继邀请不带地址/端口/证书，改带站点中继地址、房间码与客人凭证。
+		return {
+			"protocol": Proto.VERSION,
+			"kind": "scs-direct-invite",
+			"matchId": match_id,
+			"seat": seat,
+			"relayOrigin": relay_origin,
+			"relayPath": relay_path,
+			"room": relay_room,
+			"relayKey": relay_guest_key,
+			"token": str(join_tokens[seat]),
+			"expires": expires,
+			"workId": str(session.work_id),
+			"scenarioId": str(session.scenario_id),
+			"contentDigest": str(session.content.get("digest", "")),
+		}
 	return {
 		"protocol": Proto.VERSION,
 		"kind": "scs-direct-invite",
@@ -156,10 +259,23 @@ func stop() -> void:
 	if server != null:
 		server.stop()
 		server = null
+	if relay_mode:
+		_relay_notify_close()
+		if _relay_http != null and is_instance_valid(_relay_http):
+			_relay_http.cancel_request()
+			_relay_http.queue_free()
+		_relay_http = null
+		_relay_inflight = ""
+		_relay_conn = {}
 
 
 func poll() -> void:
-	if stopped or server == null:
+	if stopped:
+		return
+	if relay_mode:
+		_poll_relay()
+		return
+	if server == null:
 		return
 	while server.is_connection_available():
 		var tcp: StreamPeerTCP = server.take_connection()
@@ -183,6 +299,139 @@ func poll() -> void:
 	for c in peers.duplicate().values():
 		_poll_conn(c)
 	_heartbeat(Time.get_ticks_msec())
+
+
+func _make_room_code() -> String:
+	var out := ""
+	var bytes := Crypto.new().generate_random_bytes(6)
+	for i in 6:
+		out += RELAY_ALPHABET[int(bytes[i]) % RELAY_ALPHABET.length()]
+	return out
+
+
+func _relay_enqueue(text: String) -> void:
+	_relay_outbox.append(text)
+
+
+func _relay_post(op: String, body: Dictionary, tag: String) -> bool:
+	if _relay_http == null or not is_instance_valid(_relay_http):
+		return false
+	var headers := PackedStringArray(["Content-Type: application/json"])
+	var err := _relay_http.request("%s%s/%s" % [relay_origin, relay_path, op],
+		headers, HTTPClient.METHOD_POST, JSON.stringify(body))
+	if err != OK:
+		return false
+	_relay_inflight = tag
+	return true
+
+
+## 中继轮询状态机：有出站消息先批量 POST，空闲时按间隔 GET 拉取；
+## 同一时刻只允许一个 HTTPRequest 在途，避免请求叠队。
+func _poll_relay() -> void:
+	if _relay_dead or _relay_http == null or not is_instance_valid(_relay_http):
+		return
+	var now := Time.get_ticks_msec()
+	_heartbeat(now)
+	if _relay_inflight != "":
+		return
+	if not _relay_outbox.is_empty():
+		var batch: Array = _relay_outbox.slice(0, RELAY_BATCH)
+		_relay_outbox = _relay_outbox.slice(batch.size())
+		_relay_sending = batch
+		if not _relay_post("send", {"room": relay_room, "key": relay_host_key,
+				"role": "host", "messages": batch}, "send"):
+			_relay_outbox = batch + _relay_outbox
+			_relay_sending = []
+		return
+	if now - _relay_last_poll_ms < RELAY_POLL_MS:
+		return
+	_relay_last_poll_ms = now
+	var url := "%s%s/poll?room=%s&key=%s&role=host&since=%d&create=1&guestKey=%s" % [
+		relay_origin, relay_path, relay_room, relay_host_key, _relay_cursor, relay_guest_key]
+	var err := _relay_http.request(url)
+	if err != OK:
+		last_error = "中继轮询发起失败"
+		return
+	_relay_inflight = "poll"
+
+
+func _on_relay_http_done(result: int, code: int, _headers: PackedStringArray,
+		body: PackedByteArray) -> void:
+	var tag := _relay_inflight
+	_relay_inflight = ""
+	if tag == "send":
+		if result != HTTPRequest.RESULT_SUCCESS or code != 200:
+			_relay_outbox = _relay_sending + _relay_outbox
+		_relay_sending = []
+		return
+	if tag != "poll":
+		return
+	if result != HTTPRequest.RESULT_SUCCESS or code == 0:
+		return
+	if code == 403 or code == 404:
+		_relay_fail("中继房间不可用（%d）" % code)
+		return
+	if code == 204:
+		last_error = ""
+		return
+	if code != 200:
+		last_error = "中继返回 %d" % code
+		return
+	last_error = ""
+	var parsed = JSON.parse_string(body.get_string_from_utf8())
+	if not parsed is Dictionary:
+		return
+	var d: Dictionary = parsed
+	_relay_cursor = int(d.get("cursor", _relay_cursor))
+	var peer := bool(d.get("peerOnline", false))
+	if peer != _relay_guest_online:
+		_relay_guest_online = peer
+		if not peer and not _relay_conn.is_empty():
+			_drop_conn(_relay_conn)
+			_relay_conn = {}
+	for raw in d.get("messages", []):
+		_on_relay_frame(str(raw))
+
+
+## 收到客人经中继转来的一条文本：首条消息时建立伪连接，之后复用。
+## 每次新连接都配一个新的 RelaySocket，避免同一席位重连时旧连接关闭把新连接也关掉。
+func _on_relay_frame(text: String) -> void:
+	if not _relay_conn.is_empty():
+		var old_ws = _relay_conn.get("ws")
+		if old_ws == null or old_ws.get_ready_state() != WebSocketPeer.STATE_OPEN:
+			# 伪连接已被关闭（心跳超时/对端离线）：丢弃旧字典，按新连接重建。
+			_relay_conn = {}
+	if _relay_conn.is_empty():
+		_relay_conn = {"ws": RelaySocket.new(self), "seat": "", "authed": false,
+			"ws_open": true, "born": Time.get_ticks_msec(),
+			"last_seen": Time.get_ticks_msec()}
+	_on_packet(_relay_conn, text)
+
+
+func _relay_fail(text: String) -> void:
+	last_error = text
+	_relay_dead = true
+	if not _relay_conn.is_empty():
+		_drop_conn(_relay_conn)
+		_relay_conn = {}
+
+
+## 关房时通知中继删掉本局房间：客机下一次轮询立刻拿到 404，不必等在线超时。
+func _relay_notify_close() -> void:
+	if relay_room == "" or relay_origin == "":
+		return
+	if _relay_tree == null or not is_instance_valid(_relay_tree) or not _relay_tree.is_inside_tree():
+		return
+	var req := HTTPRequest.new()
+	req.timeout = 5.0
+	req.accept_gzip = false
+	_relay_tree.add_child(req)
+	req.request_completed.connect(func(_r, _c, _h, _b): req.queue_free())
+	var err := req.request("%s%s/close" % [relay_origin, relay_path],
+		PackedStringArray(["Content-Type: application/json"]), HTTPClient.METHOD_POST,
+		JSON.stringify({"room": relay_room, "key": relay_host_key}))
+	if err != OK:
+		req.queue_free()
 
 
 func _heartbeat(now: int) -> void:
@@ -339,8 +588,12 @@ func _hello(c: Dictionary, msg: Dictionary) -> void:
 		consumed[seat] = true
 		_save_tokens()
 	# 同一席位新连接接管，旧连接立即失效。
+	# 中继模式只有一个共享伪连接：同一席位重复 HELLO 时不能把它关掉，直接复用重发 welcome。
 	if peers.has(seat):
-		_close_peer(seat)
+		if relay_mode and is_same(peers[seat], c):
+			pass
+		else:
+			_close_peer(seat)
 	c["seat"] = seat
 	c["authed"] = true
 	c["last_seen"] = Time.get_ticks_msec()
@@ -375,15 +628,16 @@ func _send_seat(seat: String, msg: Dictionary) -> bool:
 
 
 func _send_conn(c: Dictionary, msg: Dictionary, check_state: bool = true) -> bool:
-	var ws: WebSocketPeer = c.get("ws")
+	# ws 既可能是 WebSocketPeer，也可能是中继模式的 RelaySocket（同接口鸭子类型）。
+	var ws = c.get("ws")
 	if ws == null:
 		return false
 	if check_state and ws.get_ready_state() != WebSocketPeer.STATE_OPEN:
 		return false
-	var send_err := ws.send_text(JSON.stringify(msg))
+	var send_err = ws.send_text(JSON.stringify(msg))
 	# 发送后立即泵一次，保证大帧（welcome 含本席局面）不必等下一轮 poll 才出站。
 	ws.poll()
-	return send_err == OK
+	return int(send_err) == OK
 
 
 func _reject_conn(c: Dictionary, code: String, detail: String = "") -> void:
@@ -402,7 +656,7 @@ func _drop_conn(c: Dictionary) -> void:
 
 
 func _close_conn(c: Dictionary) -> void:
-	var ws: WebSocketPeer = c.get("ws")
+	var ws = c.get("ws")
 	if ws != null:
 		ws.close(1000, "bye")
 	var tls: StreamPeerTLS = c.get("tls")
@@ -416,6 +670,8 @@ func _close_peer(seat: String) -> void:
 		return
 	peers.erase(seat)
 	_close_conn(c)
+	if relay_mode and is_same(c, _relay_conn):
+		_relay_conn = {}
 	if pending.has(c):
 		pending.erase(c)
 
