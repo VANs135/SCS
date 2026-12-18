@@ -4198,6 +4198,16 @@ func _reinf_counter(uid: String, index: int, selected: bool, spent: bool = false
 	var d: Dictionary = state.unit_defs.get(uid, {})
 	cell.tooltip_text = str(d.get("nameZh", d.get("name", uid))) \
 		+ ("（点一下回手）" if spent else "")
+	if selected:
+		# 边框之外再打一枚金勾，和堆叠窗/指派窗的选中记号保持一致。
+		var tick := Label.new()
+		tick.text = "✓"
+		tick.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		tick.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+		tick.add_theme_font_size_override("font_size", 9)
+		tick.add_theme_color_override("font_color", Color(1.0, 0.84, 0.35))
+		tick.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		cell.add_child(tick)
 	cell.gui_input.connect(func(ev: InputEvent):
 		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
 			if spent:
@@ -6970,8 +6980,14 @@ func _select_hex(hx: String, expand: bool, only_ids: Array = []) -> void:
 		and not shown.is_empty() and only_ids.is_empty()
 	entry_single_pick = entry_pick_open and state.phase == GameState.Phase.ROAD_MARCH
 	if entry_pick_open:
-		selected_units = []
-		selected_unit = ""
+		# 道路行军按“逐枚上路”保持默认不选；移动阶段点已入场的堆叠
+		# 和普通堆叠一样，先把还能动的单位选上，避免看起来像没响应。
+		if state.phase == GameState.Phase.MOVEMENT:
+			selected_units = selectable.duplicate()
+			selected_unit = _primary_unit(selected_units)
+		else:
+			selected_units = []
+			selected_unit = ""
 		stack_expanded = true
 	else:
 		selected_units = selectable.duplicate()
