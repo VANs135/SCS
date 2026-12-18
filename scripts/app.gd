@@ -614,10 +614,14 @@ func _ready() -> void:
 	var map_path := ""
 	if state.profile != null:
 		map_path = state.profile.map_image
-	# 原图可达 6800×4400；网页与安卓端封顶 4096 以适配最长边上限 4096 的 GLES/WebGL 设备，
+	# 网页/安卓端不能先加载原图再运行时缩：超过 GPU 纹理上限（常见 4096）时
+	# Texture2D 创建就会失败，回读只会得到花屏。这里直接换用预生成的 4096 宽副本；
 	# 桌面原生保持原图分辨率，不牺牲 PC 端的贴图质量。
-	var map_cap := 4096 if (OS.has_feature("web") or OS.get_name() == "Android") else 0
-	var map_tex := _load_texture(map_path, map_cap) if map_path != "" else null
+	if map_path != "" and (OS.has_feature("web") or OS.get_name() == "Android"):
+		var mobile_path := "res://assets/map/mobile/%s.png" % map_path.get_file().get_basename()
+		if ResourceLoader.exists(mobile_path):
+			map_path = mobile_path
+	var map_tex := _load_texture(map_path) if map_path != "" else null
 	if map_tex == null:
 		_show_message("地图缺失", "该作品还没有地图，无法开局。")
 		return
@@ -5515,9 +5519,10 @@ func _load_texture(path: String, max_dim: int = 0) -> Texture2D:
 		var cache_key := "%s|%d" % [path, max_dim]
 		if _tex_resize_cache.has(cache_key):
 			return _tex_resize_cache[cache_key]
-		var img: Image = tex.get_image()
-		if img == null:
+		var src: Image = tex.get_image()
+		if src == null:
 			return tex
+		var img: Image = src.duplicate()
 		var ratio := float(max_dim) / float(longest)
 		img.resize(maxi(1, int(img.get_width() * ratio)), maxi(1, int(img.get_height() * ratio)),
 			Image.INTERPOLATE_LANCZOS)

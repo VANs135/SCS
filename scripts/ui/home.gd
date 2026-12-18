@@ -69,6 +69,15 @@ var scenario_footer_host: Control
 ## 剧本页列表的滚动位置。进入本页或换作品时整页重建，重建后要回到原来的位置；
 ## 点选剧本不再重建列表（见 _on_scenario_pick）。
 var scenario_scroll := 0.0
+## 列表拖动滚动：ScrollContainer 默认只能拖滚动条/滚轮，网页和安卓触屏上不能
+## 按住内容直接上下滑。这里接管作品/剧本列表区域里的左键（触摸模拟鼠标）拖动；
+## 没超过阈值的轻点仍把按下事件转回原卡片，保持 _hit 的点击语义。
+var _drag_scroll: ScrollContainer = null
+var _drag_press_pos := Vector2.ZERO
+var _drag_last_pos := Vector2.ZERO
+var _drag_target: Control = null
+var _drag_moved := false
+const DRAG_SCROLL_DEADZONE := 6.0
 ## PVE：玩家执的一方，AI 自动执另一方。
 var player_side := "soviet"
 ## PVE 难度档位。默认老兵；只在开局前选择，盘面内不提供切换。
@@ -157,10 +166,9 @@ var lobby_start_inflight := false
 var _lobby_room_sig := ""
 
 var _works: Array = []
-## key = "path|max_dim" -> {path, max_dim, targets}；完成后缩到 max_dim 再缓存。
+## key = "path|max_dim" -> {path, orig_path, max_dim, targets}；完成后缩到 max_dim 再缓存。
 var _loading_covers := {}
 var _cover_cache := {}
-var _selected_map: Texture2D
 var _bg: TextureRect
 var _dim: ColorRect
 var page_root: Control
@@ -332,8 +340,20 @@ func _hit(c: Control, cb: Callable, normal: StyleBoxFlat = null,
 			cb.call_deferred())
 
 
-## 地图由资源加载线程解码。切页时可能还有旧卡片在等同一张图。
-## max_dim > 0 时解码后缩到最长边 max_dim，避免把原图整张上传到 GPU。
+## 预生成的降采样封面：assets/map/covers/<作品>_<max_dim>.png。
+## 不能先 load 原图再在运行时缩：安卓/网页 GPU 纹理上限 4096，超过上限的图
+## 在 Texture2D 创建阶段就失败，get_image() 回读到的会是花屏/色带。
+func _cover_asset_path(path: String, max_dim: int) -> String:
+	if max_dim <= 0:
+		return ""
+	var base := path.get_file().get_basename()
+	var cand := "res://assets/map/covers/%s_%d.png" % [base, max_dim]
+	if ResourceLoader.exists(cand):
+		return cand
+	return ""
+
+
+## 封面图由资源加载线程解码。优先直接读预生成封面；缺失时才回退原图并运行时降采样。
 func _request_cover(target: TextureRect, path: String, max_dim: int = 0) -> void:
 	var key := "%s|%d" % [path, max_dim]
 	if _cover_cache.has(key):
@@ -342,8 +362,13 @@ func _request_cover(target: TextureRect, path: String, max_dim: int = 0) -> void
 	if _loading_covers.has(key):
 		(_loading_covers[key]["targets"] as Array).append(target)
 		return
-	if ResourceLoader.load_threaded_request(path, "Texture2D") == OK:
-		_loading_covers[key] = {"path": path, "max_dim": max_dim, "targets": [target]}
+	var load_path := _cover_asset_path(path, max_dim)
+	var load_max := 0
+	if load_path == "":
+		load_path = path
+		load_max = max_dim
+	if ResourceLoader.load_threaded_request(load_path, "Texture2D") == OK:
+		_loading_covers[key] = {"path": load_path, "orig_path": path, "max_dim": load_max, "targets": [target]}
 		set_process(true)
 
 
@@ -355,9 +380,12 @@ func _downscale_cover(tex: Texture2D, key: String, max_dim: int) -> Texture2D:
 	var longest := maxi(tex.get_width(), tex.get_height())
 	if longest <= max_dim:
 		return tex
-	var img: Image = tex.get_image()
-	if img == null:
+	var src: Image = tex.get_image()
+	if src == null:
 		return tex
+	# get_image() 可能返回纹理内部共享的 Image；必须先复制再 resize，否则会污染原图，
+	# 同一张图第二次请求时按原尺寸算比例、却作用在已缩小的图上（如 900 变 224）。
+	var img: Image = src.duplicate()
 	var ratio := float(max_dim) / float(longest)
 	img.resize(maxi(1, int(img.get_width() * ratio)), maxi(1, int(img.get_height() * ratio)),
 		Image.INTERPOLATE_LANCZOS)
@@ -418,8 +446,6 @@ func _process(_delta: float) -> void:
 		for target in entry.get("targets", []):
 			if is_instance_valid(target):
 				target.texture = texture
-		if page == "scenarios" and _work_by_id(work_id).get("map_image") == path:
-			_selected_map = texture
 		_loading_covers.erase(key)
 	set_process(not _loading_covers.is_empty() or net_host != null or net_guest != null \
 		or lobby_client != null or lobby_retry_at_ms > 0)
@@ -608,9 +634,121 @@ func can_start() -> bool:
 	return work_id != "" and scenario_id != "" and _has_work()
 
 
+func _input(event: InputEvent) -> void:
+	if get_node_or_null("Main") != null:
+		return
+	if page != "works" and page != "scenarios":
+		return
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		var mb := event as InputEventMouseButton
+		if mb.pressed:
+			if _drag_scroll != null:
+				return
+			var scroll := _scroll_at(mb.position)
+			if scroll == null:
+				return
+			var target := _stop_control_at(scroll, mb.position)
+			# 原生按钮/输入框留给引擎自己处理，不拦截。
+			if target is BaseButton or target is LineEdit or target is TextEdit \
+					or target is Range or target is OptionButton:
+				return
+			_drag_scroll = scroll
+			_drag_press_pos = mb.position
+			_drag_last_pos = mb.position
+			_drag_moved = false
+			_drag_target = target if target != scroll else null
+			get_viewport().set_input_as_handled()
+			return
+		if _drag_scroll == null:
+			return
+		var sc := _drag_scroll
+		var target2 := _drag_target
+		var moved := _drag_moved
+		_drag_scroll = null
+		_drag_target = null
+		_drag_moved = false
+		get_viewport().set_input_as_handled()
+		if not moved and target2 != null and is_instance_valid(target2) \
+				and target2.is_visible_in_tree() and not (target2 is ScrollContainer):
+			var click := InputEventMouseButton.new()
+			click.button_index = MOUSE_BUTTON_LEFT
+			click.pressed = true
+			click.position = _drag_press_pos
+			click.global_position = _drag_press_pos
+			target2.gui_input.emit(click)
+		return
+	if event is InputEventMouseMotion and _drag_scroll != null:
+		var mm := event as InputEventMouseMotion
+		if (mm.button_mask & MOUSE_BUTTON_MASK_LEFT) == 0:
+			_drag_scroll = null
+			_drag_target = null
+			_drag_moved = false
+			return
+		if not _drag_moved:
+			if mm.position.distance_to(_drag_press_pos) < DRAG_SCROLL_DEADZONE:
+				get_viewport().set_input_as_handled()
+				return
+			_drag_moved = true
+			_drag_last_pos = _drag_press_pos
+		var dy := mm.position.y - _drag_last_pos.y
+		_drag_last_pos = mm.position
+		if is_instance_valid(_drag_scroll):
+			var bar := _drag_scroll.get_v_scroll_bar()
+			var min_v := bar.min_value
+			var max_v := maxf(min_v, bar.max_value - bar.page)
+			_drag_scroll.scroll_vertical = int(round(clampf(
+				float(_drag_scroll.scroll_vertical) - dy, min_v, max_v)))
+		get_viewport().set_input_as_handled()
+
+
+func _scroll_at(pos: Vector2) -> ScrollContainer:
+	return _find_scroll(page_root, pos)
+
+
+func _find_scroll(n: Node, pos: Vector2) -> ScrollContainer:
+	var kids := n.get_children()
+	for i in range(kids.size() - 1, -1, -1):
+		var c := kids[i]
+		if c is ScrollContainer:
+			var sc: ScrollContainer = c
+			if not sc.is_visible_in_tree() or not sc.get_global_rect().has_point(pos):
+				continue
+			var bar := sc.get_v_scroll_bar()
+			if bar == null or not bar.visible or bar.max_value <= bar.page + 0.5:
+				return null
+			if bar.get_global_rect().has_point(pos):
+				return null
+			return sc
+		if c is Control and (c as Control).is_visible_in_tree():
+			var found := _find_scroll(c, pos)
+			if found != null:
+				return found
+	return null
+
+
+func _stop_control_at(root: Control, pos: Vector2) -> Control:
+	var kids := root.get_children()
+	for i in range(kids.size() - 1, -1, -1):
+		var c := kids[i]
+		if not (c is Control):
+			continue
+		var ctrl: Control = c
+		if not ctrl.is_visible_in_tree() or not ctrl.get_global_rect().has_point(pos):
+			continue
+		if ctrl is ScrollBar:
+			continue
+		var deeper := _stop_control_at(ctrl, pos)
+		if deeper != null:
+			return deeper
+		if ctrl.mouse_filter == Control.MOUSE_FILTER_STOP:
+			return ctrl
+	return null
+
+
 func _render() -> void:
-	if page != "scenarios":
-		_selected_map = null
+	_drag_scroll = null
+	_drag_target = null
+	_drag_moved = false
 	for c in page_root.get_children():
 		page_root.remove_child(c)
 		c.queue_free()
@@ -962,8 +1100,6 @@ func _select_work(id: String) -> void:
 		return
 	work_id = id
 	scenario_scroll = 0.0
-	# 剧本选择期间保留这一张贴图，开局时可复用已解码的资源。
-	_selected_map = ResourceLoader.get_cached_ref(w["map_image"]) as Texture2D
 	var scens: Array = w.get("scenarios", [])
 	selected_scenario = str(w.get("defaultScenario", ""))
 	if selected_scenario == "" and not scens.is_empty():

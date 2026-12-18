@@ -9,10 +9,11 @@
  *   - build.sh 把运行所需文件复制到 dist/，run.sh 在前台启动 node server.mjs；
  *   - 运行时端口 8000，由执行配置的 PORT 注入；不引第三方依赖。
  */
-import { mkdtemp, mkdir, copyFile, writeFile, readdir, stat } from 'node:fs/promises';
+import { mkdtemp, mkdir, copyFile, writeFile, readdir, stat, readFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { enhanceHtml } from './enhance_export.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -42,7 +43,12 @@ if (files.some((f) => /[\\/:*?"<>|\s]/.test(f.name))) fail('BAD_FILENAME', 'Expo
 const sourceDir = await mkdtemp(path.join(os.tmpdir(), 'scs-relay-web-'));
 await mkdir(path.join(sourceDir, 'html'), { recursive: true });
 for (const f of files) {
-  await copyFile(path.join(absExport, f.name), path.join(sourceDir, 'html', f.name));
+  if (f.name === 'index.html') {
+    const html = await readFile(path.join(absExport, f.name), 'utf8');
+    await writeFile(path.join(sourceDir, 'html', f.name), enhanceHtml(html));
+  } else {
+    await copyFile(path.join(absExport, f.name), path.join(sourceDir, 'html', f.name));
+  }
 }
 
 const routes = [['/', { html: 'index.html' }], ['/index.html', { html: 'index.html' }]];
