@@ -139,6 +139,20 @@ func _run() -> void:
 	var onto_bridge = gs7.move_unit(cross_uid, "B.22.34")
 	check("5.7 进入桥格仍要求德军决定", onto_bridge, true)
 	check("5.7 桥格触发爆桥队列", gs7.bridge_pending().get("id"), "B22.34")
+	# 1.13：全格桥炸毁后桥已不存在，桥格退回 Enclosed——只有 DUKW 能穿，且不能停；
+	# 普通单位不得通过（3.2「桥不复存在」+ 1.13 Enclosed）。
+	gs7.bridge_queue.clear()
+	var blown_b: Dictionary = gs7.bridge_by_id("B22.34")
+	blown_b["status"] = "blown"
+	gs7.invalidate_bridge_index()
+	check("5.7 炸后桥格算 Enclosed", gs7.is_enclosed_hex("B.22.34"), true)
+	var duck := _spawn(gs7, "B.23.35", "INS-0552")
+	check("5.7 DUKW 可入 Enclosed 桥格", gs7.step_cost(duck, "B.23.35", "B.22.34"), 4.0)
+	check("5.7 DUKW 可出到对岸", gs7.step_cost(duck, "B.22.34", "B.21.34"), 4.0)
+	check("5.7 DUKW 不能停在桥格", gs7.move_unit(duck, "B.22.34"), false)
+	var leg := _spawn(gs7, "B.21.34", "INS-0359")
+	check("5.7 普通单位不能入桥格",
+		gs7.step_cost(leg, "B.21.34", "B.22.34") >= GameState.INF, true)
 	var gs8 = _open("5.8")
 	check("5.8 无桥标记", gs8.bridges.size(), 0)
 	var gs9 = _open("5.9")

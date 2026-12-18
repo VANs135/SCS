@@ -3748,17 +3748,34 @@ func step_cost(uid: String, from_hx: String, to_hx: String) -> float:
 			if int(ferry_crossings.get(unit_side(uid), 0)) >= _ferry_capacity():
 				return INF
 		return 0.0
+	# 1.13：全格桥炸毁后该格退回 Enclosed；只有 DUKW 能穿（不能停，落点由
+	# `_walk_field` 抹掉）。普通格边桥炸毁仍是海线，DUKW 也不能凭此通过。
+	var duck_swim := false
 	if bridge_blocks_move(from_hx, to_hx):
-		return INF
+		if not (is_dukw(uid) and bridges_mod != null \
+				and bridges_mod.has_method("blown_full_hex_at_edge") \
+				and bridges_mod.blown_full_hex_at_edge(from_hx, to_hx)):
+			return INF
+		# 桥已不存在：地图边上的 bridge/road 标记不能再当桥面用，按 DUKW 渡海线计价。
+		duck_swim = true
 	var terrain_cost := terrain_mp_for(uid, to_hx)
-	var edge := edge_cost(from_hx, to_hx, udef, uid)
+	var edge := 0.0
+	if duck_swim:
+		if profile != null:
+			var swim_def := udef.duplicate()
+			swim_def["_dukw_face"] = true
+			edge = profile.edge_cost("sea_line", weather, swim_def)
+		else:
+			edge = 3.0
+	else:
+		edge = edge_cost(from_hx, to_hx, udef, uid)
 	# 3.2c: a hexside the road cannot offset still costs extra / stays impassable.
 	if edge >= INF:
 		return INF
 	var best := INF
 	if terrain_cost < INF:
 		best = terrain_cost + edge
-	var rk := road_kind(from_hx, to_hx)
+	var rk := "" if duck_swim else road_kind(from_hx, to_hx)
 	if rk != "":
 		var road := profile.road_mp(tec, rk, weather, is_motorized(uid))
 		# 3.2b/3.2d: a road cancels the hex terrain cost (even terrain that is

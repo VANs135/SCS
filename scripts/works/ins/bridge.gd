@@ -194,6 +194,22 @@ func bridge_blocks_move(a: String, c: String) -> bool:
 	return false
 
 
+## 1.13：全格桥炸毁后桥已不存在，该格退回 Enclosed，只有 DUKW 能穿（不能停）。
+## 只认“全格桥炸毁”这一种；普通格边桥炸毁后仍是海线，DUKW 不得凭此通过。
+func blown_full_hex_at_edge(a: String, c: String) -> bool:
+	_ensure_bridge_index()
+	for b in _bridges_for_edge(a, c):
+		if str(b.get("status", "")) == "blown" and not bool(b.get("fullHex", false)):
+			return false
+	for b in _full_hex_bridges.get(a, []):
+		if str(b.get("status", "")) == "blown":
+			return true
+	for b in _full_hex_bridges.get(c, []):
+		if str(b.get("status", "")) == "blown":
+			return true
+	return false
+
+
 ## 1.8a / 1.12c / 1.16：还在 Prepared 面（未爆、未成桥）的桥跨的格边。
 ## 补给的指定路线不能跨它，道路行军也不能穿它。
 func prepared_bridge_at_edge(a: String, c: String) -> bool:
