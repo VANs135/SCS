@@ -35,8 +35,11 @@ func _run() -> void:
 	check("A48.5 is not enclosed", s.is_enclosed_hex("A.48.5"), false)
 	check("A48.5 stacks only one", s._stack_limit_at("A.48.5", "allied"), 1)
 	check("five sea-line sides + one land side is not full-hex water",
-		s.is_full_hex_water("A.19.4"), false)
-	check("A19.4 is not enclosed", s.is_enclosed_hex("A.19.4"), false)
+		s.is_full_hex_water("A.18.26"), false)
+	check("A18.26 is not enclosed", s.is_enclosed_hex("A.18.26"), false)
+	# 2026-12-17 地图库更新后 A.19.4 北侧补成 sea_line，六边齐全按全水/Enclosed 处理。
+	check("A19.4 is full-hex water after map DB update", s.is_full_hex_water("A.19.4"), true)
+	check("A19.4 is enclosed after map DB update", s.is_enclosed_hex("A.19.4"), true)
 	check("five sea-line sides + off-map edge is still full-hex water",
 		s.is_full_hex_water("B.62.27"), true)
 	check("ordinary clear hex is not full-hex water", s.is_full_hex_water("A.47.14"), false)

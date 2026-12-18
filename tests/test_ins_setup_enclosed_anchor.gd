@@ -4,6 +4,8 @@ extends SceneTree
 ## 「w/i N B22.33」把 B22.33 当半径圆心用，起堆不能直接压在它上面；否则那几
 ## 组德军既非法占位，又因六边全海线永远断补、也走不出格。起堆应落在半径内
 ## 最近的合法格，改放范围不变。
+## 例外：5.4/5.7 的 C/307（INS-0361）按剧本初设就在被六条海线围住的 A.22.1，
+## 由 setupEngineerFerry 指定渡口离开，不是普通起堆误压 Enclosed。
 ## 运行：godot --headless --path . --script tests/test_ins_setup_enclosed_anchor.gd
 
 const GameStateScript = preload("res://scripts/core/game_state.gd")
@@ -40,9 +42,17 @@ func _run() -> void:
 			if s.is_enclosed_hex(seed):
 				on_enclosed.append("%s/%s" % [seed, str(g.get("formation", ""))])
 		check("%s 初设无组压在 Enclosed 格" % str(sid), on_enclosed, [])
+		var ferry_spec: Dictionary = s.setup_engineer_ferry()
+		var ferry_uid := str(ferry_spec.get("uid", ""))
+		var ferry_hex := str(ferry_spec.get("hex", ""))
 		for uid in s.unit_state:
 			var hx := str(s.unit_state[uid].get("hex", ""))
 			if hx == "":
+				continue
+			if str(uid) == ferry_uid and hx == ferry_hex:
+				# C/307 的剧本锚格 A.22.1 在 2026-12-17 地图库更新后六边海线齐全，
+				# 属于规则允许的「指定渡口工兵驻 Enclosed 格」特例。
+				check("%s 指定渡口工兵 %s 保持锚格 %s" % [str(sid), str(uid), ferry_hex], hx, ferry_hex)
 				continue
 			check("%s 单位 %s 不在 Enclosed 格(%s)" % [str(sid), str(uid), hx],
 				s.is_enclosed_hex(hx), false)

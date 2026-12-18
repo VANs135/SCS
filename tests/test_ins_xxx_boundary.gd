@@ -1,8 +1,8 @@
 extends SceneTree
 
 ## INS 2.2 The XXX Corps Boundary（格级要素）
-##  - 数据：map.json 的 border=="military" 251 格 → 两条 marked line → 环内走廊
-##    boundary_inside.json（corridor 2038 / lines 251）。
+##  - 数据：map.json 的 border=="military" 252 格 → 两条 marked line → 环内走廊
+##    boundary_inside.json（corridor 2046 / lines 252）。
 ##  - 界内 = 两线之间（含线格）+ 马斯河以北（river_regions.json 的 north_of_maas）。
 ##  - 第 30 军单位（含 2.3 未解放的配属装甲）不得移动/攻击/突袭出界；
 ##    空降师单位与解放后的配属装甲不受约束；被迫撤退出界只记账、不判罚。
@@ -49,10 +49,10 @@ func _run() -> void:
 	check("boundary data loads", data is Dictionary, true)
 	var corridor: Array = data.get("corridor", [])
 	var lines: Array = data.get("lines", [])
-	check("corridor 2038", corridor.size(), 2038)
-	check("marks 251", lines.size(), 251)
+	check("corridor 2046", corridor.size(), 2046)
+	check("marks 252", lines.size(), 252)
 	check("endpoints line A", str(data["endpoints"]["line_a"][0]), "E_Bot.1.16")
-	check("endpoints line A east", str(data["endpoints"]["line_a"][1]), "C.59.15")
+	check("endpoints line A east", str(data["endpoints"]["line_a"][1]), "C.60.15")
 	check("endpoints line B", str(data["endpoints"]["line_b"][0]), "E_Bot.1.11")
 	check("endpoints line B east", str(data["endpoints"]["line_b"][1]), "D.58.34")
 	check("gap filled 2", (data.get("gap_filled", []) as Array).size(), 2)
@@ -67,33 +67,37 @@ func _run() -> void:
 			not_in_corridor += 1
 	check("every marked hex is inside the corridor", not_in_corridor, 0)
 
-	# 走廊与马斯河北在河口附近有 4 格重叠（C.58.1–3 / D.58.35，均在马斯河北岸且被
-	# 边界线包进走廊）；界内按并集计算。除这 4 格外，走廊 2038 + 马斯河北 4606，
-	# 并集 = 6640（多出的 7 个全格桥格各自按所跨河判岸，7 座都落在马斯河北岸，
+	# 走廊与马斯河北在河口附近有 8 格重叠（原 C.58.1–3 / D.58.35，加上 2026-12-17
+	# 源库把边界线东端延到 C.60.15 后新增的 C.59.8–10 / C.60.15，均在马斯河北岸且被
+	# 边界线包进走廊）；界内按并集计算。除这 8 格外，走廊 2046 + 马斯河北 4558，
+	# 并集 = 6596（多出的 7 个全格桥格各自按所跨河判岸，7 座都落在马斯河北岸，
 	# 其中 5 座不跨马斯河是靠位置判北；另外把被 >=2 条 sea_line 判据误吞的
-	# 830 个非全水格按格心对马斯河的位置补回北岸，两个印刷河口的纯水面格除外）
+	# 782 个非全水格按格心对马斯河的位置补回北岸，两个印刷河口的纯水面格除外）
 	var overlap := 0
 	for hx in corridor:
 		if s.profile.hex_north_of_maas(str(hx)):
 			overlap += 1
-	check("corridor and north of Maas overlap at the Maas mouth", overlap, 4)
+	check("corridor and north of Maas overlap at the Maas mouth", overlap, 8)
 	var inside_n := 0
 	for hx in s.hexes.keys():
 		if s.profile.hex_within_xxx_boundary(str(hx)):
 			inside_n += 1
-	check("inside total 6640", inside_n, 6640)
+	check("inside total 6596", inside_n, 6596)
 
 	check("Entry Area A is inside", s.profile.hex_within_xxx_boundary("E_Bot.1.13"), true)
 	check("a marked hex is inside", s.profile.hex_within_xxx_boundary(str(lines[0])), true)
 	check("marked hex reports as line", s.profile.is_xxx_boundary_line(str(lines[0])), true)
 	check("Entry Area A is not a line hex", s.profile.is_xxx_boundary_line("E_Bot.1.13"), false)
 	# 马斯河以北（Nijmegen 一侧）算界内，包括被河面判据误吞的陆地块：
-	# A20.03 是瓦尔河南岸、马斯河北岸的陆块；A22.01 是五条海线包围的 C/307
-	# 工兵格；A49.06 是莱茵河北岸的阿纳姆城区。
+	# A20.03 是瓦尔河南岸、马斯河北岸的陆块；A22.06 是三条海线仍属陆块的格；
+	# A49.06 是莱茵河北岸的阿纳姆城区。A22.01 在 2026-12-17 源库更新后六边均为
+	# sea_line，已按全水面处理，不再算北岸。
 	check("A20.03 is north of Maas", s.profile.hex_north_of_maas("A.20.3"), true)
 	check("A20.03 is inside", s.profile.hex_within_xxx_boundary("A.20.3"), true)
-	check("A22.01 is north of Maas", s.profile.hex_north_of_maas("A.22.1"), true)
-	check("A22.01 is inside", s.profile.hex_within_xxx_boundary("A.22.1"), true)
+	check("A22.06 is north of Maas", s.profile.hex_north_of_maas("A.22.6"), true)
+	check("A22.06 is inside", s.profile.hex_within_xxx_boundary("A.22.6"), true)
+	check("A22.01 is full water after map DB update", s.profile.hex_north_of_maas("A.22.1"), false)
+	check("A22.01 is outside after map DB update", s.profile.hex_within_xxx_boundary("A.22.1"), false)
 	check("A49.06 is north of Maas", s.profile.hex_north_of_maas("A.49.6"), true)
 	check("A49.06 is inside", s.profile.hex_within_xxx_boundary("A.49.6"), true)
 	# 马斯河以北（Nijmegen 一侧）算界内
