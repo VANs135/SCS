@@ -117,19 +117,20 @@ func _run() -> void:
 			gained += 1
 	check("prepared bridge actually narrows the XXX supply map", gained > 0, true)
 
-	# ---- 1.8a：空降师 DZ/LZ 迹线可以跨 Prepared Bridge --------------------
+	# ---- 1.8a / 勘误 15：盟军补给不能跨 Prepared Bridge ---------------------
 	var pb_a := str(spans[0][0])
 	var pb_c := str(spans[0][1])
 	var air_blocked: Dictionary = s.profile._bfs_supply(s, "allied", [pb_a])
-	check("airborne supply BFS crosses a prepared bridge", air_blocked.has(pb_c), true)
+	check("allied supply BFS cannot cross a prepared bridge", air_blocked.has(pb_c), false)
 	var saved2: Array = []
 	for b in s.bridges:
 		if str(b.get("status", "")) == "prepared" and str(b.get("id", "")) == str(spans[0][2]):
 			saved2.append(b)
 			s.bridges.erase(b)
 			break
+	(s.get("_supply_cache") as Dictionary).clear()
 	var air_open: Dictionary = s.profile._bfs_supply(s, "allied", [pb_a])
-	check("without the prepared marker the airborne trace crosses", air_open.has(pb_c), true)
+	check("without the prepared marker the allied trace crosses", air_open.has(pb_c), true)
 	for b in saved2:
 		s.bridges.append(b)
 	_restore_germans(s, parked)

@@ -29,6 +29,10 @@ func _kill_ferries(s) -> void:
 	var p = s.profile
 	p._ferries.clear()
 	p._ferries_bound = true
+	# 渡口是格边缓存的一部分：只清 state 级缓存不够，profile 的 base/edge
+	# 缓存里还可能留着“渡口可通”的旧答案。
+	p._supply_base_caches.clear()
+	p._supply_edge_caches.clear()
 	s.get("_supply_cache").clear()
 
 
@@ -75,15 +79,32 @@ func _run() -> void:
 	check("5.5 爆桥格不在德军补给网", g3.has("A.44.11"), false)
 	check("5.5 桥西 A.43.11 仍在德军补给网", g3.has("A.43.11"), true)
 
-	# 5) Prepared 面：德军迹线能过（1.8a 的禁令只写给盟军空降师/XXX 军）
+	# 5) Prepared 面：德军迹线能过（1.8a 的禁令只写给盟军），盟军不能过
+	#    （1.8a 两段均写 cannot；勘误 15 再确认“wired bridge 未检查前盟军不能取补”）。
 	var s4 = GameStateScript.new()
 	check("5.1 能载入", s4.load_work("it-never-snows", "5.1"), true)
 	check("5.1 A48.05 是 prepared", s4.prepared_bridge_at_edge("A.48.5", "A.47.6"), true)
 	check("Prepared 不妨碍通行（还没爆）", s4.bridge_blocks_move("A.48.5", "A.47.6"), false)
 	var g4: Dictionary = s4.profile.supply_map_for(s4, "german")
 	check("5.1 德军能跨 Prepared 桥取补", g4.has("A.47.5"), true)
-	var a4: Dictionary = s4.profile.supply_map_for(s4, "allied")
-	check("5.1 空降师迹线可跨 Prepared 桥", a4.has("A.47.5"), true)
+	# 5.1 的空降 DZ 是玩家在盘上摆的；摆一个北岸 DZ，专测空降迹线。
+	# 勘误 8 允许空降补给用渡口，所以先把渡口关掉，才能把“过河”限定在桥上。
+	_kill_ferries(s4)
+	s4.dz_markers.append({"division": "1st British Airborne Division", "kind": "LZ/DZ", "hex": "A.49.6"})
+	(s4.get("_supply_cache") as Dictionary).clear()
+	var a4: Dictionary = s4.profile._airborne_map(s4)
+	check("5.1 空降迹线到得了北岸", a4.has("A.49.6"), true)
+	# 南岸还有别的桥/地图通道，不能拿“南岸是否入网”当 Prepared 桥的判据；
+	# 直接锁定 A48.05 两条桥跨的补给通行。
+	check("盟军补给格边拒绝 Prepared 桥（北跨）",
+		s4.profile._supply_edge_passable(s4, "allied", "A.49.6", "A.48.5", {}), false)
+	check("盟军补给格边拒绝 Prepared 桥（南跨）",
+		s4.profile._supply_edge_passable(s4, "allied", "A.48.5", "A.47.6", {}), false)
+	check("德军补给格边允许 Prepared 桥（北跨）",
+		s4.profile._supply_edge_passable(s4, "german", "A.49.6", "A.48.5", {}), true)
+	check("德军补给格边允许 Prepared 桥（南跨）",
+		s4.profile._supply_edge_passable(s4, "german", "A.48.5", "A.47.6", {}), true)
+
 
 	print("FULL-BRIDGE-SUPPLY fails=", fails)
 	quit()

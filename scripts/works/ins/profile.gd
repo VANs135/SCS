@@ -1405,10 +1405,13 @@ func _supply_base_cache(state) -> Dictionary:
 
 
 func _supply_edge_passable(state, side: String, a: String, b: String, base_ok: Dictionary) -> bool:
+	# 1.8a（Allied Airborne / XXX Corps 两段均写 cannot）+ 勘误 15：
+	# “Allied supply cannot be traced across a wired bridge that has not been
+	# ‘checked’ yet.” 盟军任何补给迹线都不能跨 Prepared 桥；德军不受此限。
+	if side == "allied" and state.prepared_bridge_at_edge(a, b):
+		return false
 	# 无工兵作业时，can_enter_for_zoc 的格边判定与阵营无关：基础通行结果
-	# 按格边缓存一次，两个阵营共用。1.8a 的 Prepared Bridge 禁令只写给
-	# XXX Corps 的指定路线（走 _xxx_supply_edge_blocked）；空降师 DZ/LZ
-	# 恰恰写明「Supply can be traced across a Prepared Bridge」，这里不能拦。
+	# 按格边缓存一次，两个阵营共用。
 	if state.engineer_works.is_empty():
 		var brow = base_ok.get(a)
 		if brow != null and brow.has(b):
