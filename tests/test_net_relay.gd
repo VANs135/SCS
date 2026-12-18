@@ -137,14 +137,14 @@ func _run() -> void:
 	else:
 		print("SKIP  客机 end_phase（当前行动方为 ", str(host.session.state.active_side), "）")
 
-	# 房主突然不再轮询（如直接关页，没有 /relay/close）：客机应按离线时长判定房主离开，
-	# 不能因为服务端状态不变时回 204 就永远数不到离线次数。
+	# 房主突然不再轮询（如切后台/直接关页，没有 /relay/close）：客机应按离线时长判定房主离开，
+	# 不能因为服务端状态不变时回 204 就永远数不到离线次数；网页中继局允许带续局凭证自动重连。
 	if guest.link != null:
 		guest.link.peer_gone_ms = 300
 	host.host._relay_dead = true
-	var host_gone := await _until(func(): return guest.status == "error", 14.0)
-	check("房主停止轮询后客机报房主已离开", host_gone, true)
-	check("客机错误提示房主已离开", guest.error.contains("房主已离开"), true)
+	var host_gone := await _until(func(): return guest.status in ["reconnecting", "connecting", "joining", "error"], 14.0)
+	check("房主停止轮询后客机检测到房主离开", host_gone, true)
+	check("客机提示房主已离开", guest.error.contains("房主已离开"), true)
 
 	guest.stop()
 	host.stop()

@@ -26,6 +26,7 @@ const AiDifficultyScript = preload("res://scripts/ai/ai_difficulty.gd")
 const ViewMirror = preload("res://scripts/net/view_mirror.gd")
 const NetCaps = preload("res://scripts/net/net_caps.gd")
 const GuideWindowScript = preload("res://scripts/ui/guide_window.gd")
+const OrientationGuardScript = preload("res://scripts/ui/orientation_guard.gd")
 const VictoryDetailsScript = preload("res://scripts/core/victory_details.gd")
 ## 炮击窗里的空军按“一枚空袭标记一项”列出来，和炮兵一起多选：
 ## 正牌 `air_strike#r1`、`air_strike#r2`…，拆分子 `air_strike#b1`…（1.9b 只出现在
@@ -80,6 +81,8 @@ var _net_busy := false
 ## 再回选落点；否则镜像会在下一次 poll 把本地移动覆盖掉。
 var _net_move_pending: Dictionary = {}
 var _net_pending_finish_ids: Array = []
+## 联机终态（房主已离开/房间已关闭等）只弹一次“回主菜单”提示。
+var _net_disconnect_shown := false
 var ai
 ## PVE 对手的决策档位。主菜单在开局前写入；直接打开场景时回落到老兵。
 var ai_difficulty := "veteran"
@@ -554,6 +557,9 @@ func _ready() -> void:
 	bg.color = Color(0.043, 0.035, 0.027)
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(bg)
+	var guard = OrientationGuardScript.new()
+	guard.name = "OrientationGuard"
+	add_child(guard)
 
 	air_markers = _load_air_markers()
 	turn_markers = _load_turn_markers()
@@ -608,7 +614,10 @@ func _ready() -> void:
 	var map_path := ""
 	if state.profile != null:
 		map_path = state.profile.map_image
-	var map_tex := _load_texture(map_path) if map_path != "" else null
+	# 原图可达 6800×4400；网页与安卓端封顶 4096 以适配最长边上限 4096 的 GLES/WebGL 设备，
+	# 桌面原生保持原图分辨率，不牺牲 PC 端的贴图质量。
+	var map_cap := 4096 if (OS.has_feature("web") or OS.get_name() == "Android") else 0
+	var map_tex := _load_texture(map_path, map_cap) if map_path != "" else null
 	if map_tex == null:
 		_show_message("地图缺失", "该作品还没有地图，无法开局。")
 		return
@@ -5500,15 +5509,15 @@ func _load_texture(path: String, max_dim: int = 0) -> Texture2D:
 	if tex is Texture2D:
 		if max_dim <= 0:
 			return tex
-		var img: Image = tex.get_image()
-		if img == null:
-			return tex
-		var longest := maxi(img.get_width(), img.get_height())
+		var longest := maxi(tex.get_width(), tex.get_height())
 		if longest <= max_dim:
 			return tex
 		var cache_key := "%s|%d" % [path, max_dim]
 		if _tex_resize_cache.has(cache_key):
 			return _tex_resize_cache[cache_key]
+		var img: Image = tex.get_image()
+		if img == null:
+			return tex
 		var ratio := float(max_dim) / float(longest)
 		img.resize(maxi(1, int(img.get_width() * ratio)), maxi(1, int(img.get_height() * ratio)),
 			Image.INTERPOLATE_LANCZOS)
@@ -11524,12 +11533,33 @@ func _net_poll() -> void:
 			_toast("联机：" + c.last_error)
 	elif c.last_error == "" and _net_last_error != "":
 		_net_last_error = ""
-	if net_guest != null and (net_guest.status == "reconnecting"
-			or net_guest.status == "error"):
+	if net_guest != null and net_guest.status == "error":
+		# 终态错误（房主关闭房间/席位失效等）：弹一次提示，确认后回主菜单；
+		# 不能只把状态栏改掉让玩家留在冻住的盘面上。
+		if not _net_disconnect_shown:
+			_net_disconnect_shown = true
+			_show_message("联机已断开", str(net_guest.error))
+			_dialog_exits = true
+			if dialog_ok != null:
+				dialog_ok.text = "回主菜单"
+		_net_reset_view_cache()
+		return
+	if net_host != null and net_host.host != null and net_host.host.relay_dead():
+		if not _net_disconnect_shown:
+			_net_disconnect_shown = true
+			_show_message("联机已断开", str(net_host.host.last_error))
+			_dialog_exits = true
+			if dialog_ok != null:
+				dialog_ok.text = "回主菜单"
+		_net_reset_view_cache()
+		return
+	if net_guest != null and net_guest.status == "reconnecting":
 		# 断线重连期间不要拿旧序号继续套局面；等新 welcome 到达后强制重放一次，
 		# 这样裁判重启后序号恰好没变也能恢复本席待选窗。
 		_net_reset_view_cache()
 		return
+	if net_guest != null and net_guest.status == "ready":
+		_net_disconnect_shown = false
 	if int(c.seq) < 0:
 		# 客机热重连时 ClientSession 会清空旧序号；等新的 welcome 到达后，
 		# 即使服务端序号恰好与断线前相同，也必须重新应用本席局面与待选。
@@ -11762,9 +11792,10 @@ func _net_refresh_status() -> void:
 			"joining": st_text = "正在入席"
 			"reconnecting": st_text = "断线重连中"
 			"error": st_text = "连接失败"
-		txt = "联机连接：" + st_text + " · " + str(net_guest.error)
-	elif net_host != null and net_host.host != null and not net_host.host.is_seat_online("b"):
-		txt += " · 对手未连接"
+		var err_text := str(net_guest.error)
+		txt = "联机连接：" + st_text + (" · " + err_text if err_text != "" else "")
+	elif net_host != null and net_host.host != null and not net_host.host.is_peer_online("b"):
+		txt += " · 对手暂时离线" if net_host.host.relay_mode else " · 对手未连接"
 	# _net_poll 每帧调用：文本没变就不重复赋值，避免每帧触发 Label 重排/重绘。
 	if txt != _net_status_last:
 		_net_status_last = txt

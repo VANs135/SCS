@@ -208,6 +208,7 @@ func _on_done(result: int, code: int, _headers: PackedStringArray, body: PackedB
 		last_rtt_ms = maxi(0, Time.get_ticks_msec() - int(sent_at[rid]))
 		sent_at.erase(rid)
 	pending.erase(rid)
+	last_error = ""
 	inbox.append(msg)
 
 
@@ -217,4 +218,7 @@ func _fail_req(req_id: String, code: String, error: String) -> void:
 	if sent_at.has(req_id):
 		sent_at.erase(req_id)
 	pending.erase(req_id)
+	# 与桌面大厅口径一致：传输层失败要让 home 的掉线重连分支看到，
+	# 否则网页大厅一次请求失败后永远停在“已连接”，不会自动重试。
+	last_error = error
 	inbox.append({"type": "lobby_result", "reqId": req_id, "ok": false, "code": code, "error": error})

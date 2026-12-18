@@ -34,6 +34,12 @@ const NetCaps = preload("res://scripts/net/net_caps.gd")
 const MenuIconScript = preload("res://scripts/ui/menu_icon.gd")
 const AiDifficultyScript = preload("res://scripts/ai/ai_difficulty.gd")
 const GuideWindowScript = preload("res://scripts/ui/guide_window.gd")
+const OrientationGuardScript = preload("res://scripts/ui/orientation_guard.gd")
+
+## 首页背景与作品卡封面只做屏幕尺寸的压暗底图，不按原图 5610×3630 整张上传：
+## 原图会超过部分安卓 GPU 的 4096 纹理上限，也白占几十 MB 显存。
+const COVER_MAX_BG := 1400
+const COVER_MAX_CARD := 900
 
 const C_BG := Color(0.043, 0.035, 0.027)
 const C_CARD := Color(0.098, 0.082, 0.063, 0.98)
@@ -151,7 +157,9 @@ var lobby_start_inflight := false
 var _lobby_room_sig := ""
 
 var _works: Array = []
+## key = "path|max_dim" -> {path, max_dim, targets}；完成后缩到 max_dim 再缓存。
 var _loading_covers := {}
+var _cover_cache := {}
 var _selected_map: Texture2D
 var _bg: TextureRect
 var _dim: ColorRect
@@ -184,7 +192,7 @@ func _ready() -> void:
 	_lobby_load_servers()
 
 	_bg = TextureRect.new()
-	_request_cover(_bg, MENU_BG_MAP)
+	_request_cover(_bg, MENU_BG_MAP, COVER_MAX_BG)
 	_bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	_bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -203,6 +211,9 @@ func _ready() -> void:
 	add_child(page_root)
 
 	_render()
+	var guard = OrientationGuardScript.new()
+	guard.name = "OrientationGuard"
+	add_child(guard)
 	set_process(true)
 
 
@@ -322,12 +333,35 @@ func _hit(c: Control, cb: Callable, normal: StyleBoxFlat = null,
 
 
 ## 地图由资源加载线程解码。切页时可能还有旧卡片在等同一张图。
-func _request_cover(target: TextureRect, path: String) -> void:
-	if _loading_covers.has(path):
-		_loading_covers[path].append(target)
-	elif ResourceLoader.load_threaded_request(path, "Texture2D") == OK:
-		_loading_covers[path] = [target]
+## max_dim > 0 时解码后缩到最长边 max_dim，避免把原图整张上传到 GPU。
+func _request_cover(target: TextureRect, path: String, max_dim: int = 0) -> void:
+	var key := "%s|%d" % [path, max_dim]
+	if _cover_cache.has(key):
+		target.texture = _cover_cache[key]
+		return
+	if _loading_covers.has(key):
+		(_loading_covers[key]["targets"] as Array).append(target)
+		return
+	if ResourceLoader.load_threaded_request(path, "Texture2D") == OK:
+		_loading_covers[key] = {"path": path, "max_dim": max_dim, "targets": [target]}
 		set_process(true)
+
+
+func _downscale_cover(tex: Texture2D, key: String, max_dim: int) -> Texture2D:
+	if _cover_cache.has(key):
+		return _cover_cache[key]
+	if max_dim <= 0 or tex == null:
+		return tex
+	var longest := maxi(tex.get_width(), tex.get_height())
+	if longest <= max_dim:
+		return tex
+	var img: Image = tex.get_image()
+	if img == null:
+		return tex
+	var ratio := float(max_dim) / float(longest)
+	img.resize(maxi(1, int(img.get_width() * ratio)), maxi(1, int(img.get_height() * ratio)),
+		Image.INTERPOLATE_LANCZOS)
+	return ImageTexture.create_from_image(img)
 
 
 func _process(_delta: float) -> void:
@@ -372,16 +406,21 @@ func _process(_delta: float) -> void:
 		net_status_label.text = lobby_server_status
 	if page == "net_wait" and is_instance_valid(net_status_label):
 		net_status_label.text = _lobby_wait_text()
-	for path in _loading_covers.keys():
+	for key in _loading_covers.keys():
+		var entry: Dictionary = _loading_covers[key]
+		var path := str(entry.get("path", ""))
 		if ResourceLoader.load_threaded_get_status(path) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
 			continue
 		var texture := ResourceLoader.load_threaded_get(path) as Texture2D
-		for target in _loading_covers[path]:
+		texture = _downscale_cover(texture, str(key), int(entry.get("max_dim", 0)))
+		if texture != null:
+			_cover_cache[str(key)] = texture
+		for target in entry.get("targets", []):
 			if is_instance_valid(target):
 				target.texture = texture
 		if page == "scenarios" and _work_by_id(work_id).get("map_image") == path:
 			_selected_map = texture
-		_loading_covers.erase(path)
+		_loading_covers.erase(key)
 	set_process(not _loading_covers.is_empty() or net_host != null or net_guest != null \
 		or lobby_client != null or lobby_retry_at_ms > 0)
 
@@ -890,7 +929,7 @@ func _work_card(parent: Control, work: Dictionary) -> void:
 		strip.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 		strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_add(card, strip, Vector2.ONE, Vector2(386, 66))
-		_request_cover(strip, path)
+		_request_cover(strip, path, COVER_MAX_CARD)
 		var shade := ColorRect.new()
 		shade.color = Color(C_BG, 0.26)
 		shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -3012,6 +3051,7 @@ func _lobby_disconnect() -> void:
 	lobby_online_ms = 0
 	lobby_pending_action = ""
 	lobby_pending_req = ""
+	lobby_req.clear()
 	lobby_update_intent = ""
 	lobby_rtt_ms = -1
 	lobby_ping_ms = 0
@@ -3039,6 +3079,7 @@ func _lobby_retry_if_possible() -> bool:
 	if lobby_client != null:
 		lobby_client.close()
 	lobby_client = null
+	lobby_req.clear()
 	lobby_connect_ms = 0
 	lobby_server_welcomed = false
 	var gap: int = mini(LOBBY_RETRY_GAP_MS * gap_index, LOBBY_RETRY_GAP_MAX_MS)
@@ -3147,7 +3188,14 @@ func _lobby_poll() -> void:
 		lobby_client.ping()
 	if page == "net_wait" and not lobby_room_data.is_empty():
 		var code := str(lobby_room_data.get("code", ""))
-		if code != "" and now - lobby_room_poll_ms > 1000:
+		# 网页大厅是单请求串行的 HTTPRequest；上一轮 room_info 还没回来时不再叠新请求，
+		# 否则手机弱网 RTT 超过 1 秒会把准备/开局请求排到积压后面。
+		var room_pending := false
+		for rid in lobby_req.keys():
+			if str(lobby_req[rid]) == "room":
+				room_pending = true
+				break
+		if code != "" and not room_pending and now - lobby_room_poll_ms > 1000:
 			lobby_room_poll_ms = now
 			_lobby_track(lobby_client.room_info(code, lobby_token), "room")
 		# 裁判租约失效或大厅重启后，服务端会先把两席置离线；仍在本页的
@@ -3323,6 +3371,32 @@ func _lobby_on_result(msg: Dictionary) -> void:
 				call_deferred("_render")
 		"room":
 			var next_room: Dictionary = (msg.get("room", {}) as Dictionary).duplicate(true)
+			# 房主清空对手席后，客席的席位凭证已被服务端移除；room_info 仍会回房，
+			# 这里必须自己发现“我的席位没了”，退回大厅并说明原因，不能留在等待室。
+			if lobby_match_seat == "b" \
+					and ((next_room.get("seats", {}) as Dictionary).get("b", {}) as Dictionary).is_empty():
+				if net_guest != null:
+					net_guest.stop()
+					net_guest = null
+				if net_host != null:
+					net_host.stop()
+					net_host = null
+					net_invite = ""
+				lobby_token = ""
+				lobby_room_data = {}
+				lobby_match_seat = ""
+				lobby_host_invite = ""
+				lobby_ready_wanted = false
+				lobby_match_requested = false
+				lobby_online_ms = 0
+				lobby_start_inflight = false
+				_lobby_room_sig = ""
+				lobby_server_status = "你已被房主移出房间"
+				if page == "net_wait":
+					_goto("lobby")
+				else:
+					call_deferred("_render")
+				return
 			var next_sig := _room_view_sig(next_room)
 			var room_changed := next_sig != _lobby_room_sig
 			lobby_room_data = next_room
@@ -3368,7 +3442,9 @@ func _lobby_on_result(msg: Dictionary) -> void:
 				lobby_server_status = "裁判邀请为空"
 				lobby_match_requested = false
 			else:
-				_lobby_begin_match(invite, msg)
+				# 退回主菜单后再回房时，一次性 join token 已经用掉，必须带本席续局凭证重入席。
+				_lobby_begin_match(invite, msg,
+					_lobby_resume_for(str(msg.get("matchId", ""))))
 		"leave":
 			if _is_web():
 				if net_host != null:
@@ -3632,6 +3708,16 @@ func _lobby_kick_guest() -> void:
 	_lobby_track(lobby_client.kick_guest(lobby_token), "kick")
 	lobby_server_status = "正在清空对手席位…"
 	_render()
+
+
+## 最近对局记录里本局的续局凭证；重入同一局时带上去，避免拿已消耗的 join token 入席。
+func _lobby_resume_for(match_id_text: String) -> String:
+	if match_id_text == "":
+		return ""
+	for raw in lobby_matches:
+		if raw is Dictionary and str((raw as Dictionary).get("matchId", "")) == match_id_text:
+			return str((raw as Dictionary).get("resume", ""))
+	return ""
 
 
 func _lobby_begin_match(invite_text: String, match_data: Dictionary,
@@ -4038,6 +4124,7 @@ func _start_game(work: String, sid: String) -> void:
 
 func _on_back_to_menu() -> void:
 	var app := get_node_or_null("Main")
+	var used_guest := app != null and app.net_guest != null
 	if app != null:
 		remove_child(app)
 		app.queue_free()
@@ -4059,6 +4146,18 @@ func _on_back_to_menu() -> void:
 		lobby_ready_wanted = false
 		lobby_start_inflight = false
 		_lobby_room_sig = ""
+	else:
+		# 客席（网页/桌面大厅）退回主菜单：必须停掉客席客户端，否则菜单层还在替它
+		# 轮询/回心跳，房主会一直把离场客席当在线，对局卡死。保留房号与席位凭证，
+		# 之后可从大厅“回到房间”凭续局凭证重入。桌面直连房主保留 HostSeat
+		# （好友直连页仍可点“进入联机盘面”回到原局），不在这里停。
+		if used_guest and net_guest != null:
+			net_guest.stop()
+			net_guest = null
+			lobby_match_requested = false
+			lobby_ready_wanted = false
+			lobby_start_inflight = false
+			lobby_online_ms = 0
 	page_root.visible = true
 	_dim.visible = true
 	_bg.visible = true

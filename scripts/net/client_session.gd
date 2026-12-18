@@ -25,10 +25,14 @@ var last_msg_msec := 0      # 最近一次收到任何来信的时刻（看门�
 var _resync_at_msec := 0
 var _keep_result_on_welcome := false
 var _send_depth := 0
+## 收到 welcome 的次数与“被裁判按未入席拒绝”标记：客席据此用续局凭证重发 HELLO。
+var welcome_count := 0
+var rejoin_needed := false
 
 ## 网络抖动时 committed 可能整条丢掉：序号是唯一的判据。空闲这么久就主动探一次，
 ## 两次探测之间留出间隔，避免弱网时每帧都发 resync 把裁判压垮。
-const WATCHDOG_IDLE_MSEC := 4000
+## 必须大于房主 10 秒心跳间隔，否则健康空闲连接也会每 4 秒被补同步一次（整份 welcome）。
+const WATCHDOG_IDLE_MSEC := 15000
 const WATCHDOG_RESYNC_MSEC := 8000
 
 
@@ -70,6 +74,7 @@ func rebind(transport_ref) -> void:
 	events = []
 	last_error = ""
 	last_result = {}
+	rejoin_needed = false
 
 
 func request_resync() -> Dictionary:
@@ -148,6 +153,8 @@ func _apply(msg) -> void:
 			view = (d.get("view", {}) as Dictionary).duplicate(true)
 			decision = (d.get("decision", {}) as Dictionary).duplicate(true)
 			connected = true
+			welcome_count += 1
+			rejoin_needed = false
 			match_id = str(d.get("matchId", match_id))
 			var resume := str(d.get("resumeToken", ""))
 			if resume != "":
@@ -169,6 +176,9 @@ func _apply(msg) -> void:
 				last_error = str(d.get("text", Proto.error_text(str(d.get("code", "")))))
 			last_result = {"ok": false, "code": str(d.get("code", "")),
 				"seq": int(d.get("seq", seq)), "detail": last_error}
+			# 裁判已不认识这条连接（例如对端暂时离线后伪连接被清）：交回门面重发 HELLO。
+			if str(d.get("code", "")) == Proto.ERR_NOT_JOINED:
+				rejoin_needed = true
 			# 序号过期说明这一手已经被对手推进过，自己漏了 committed：
 			# 立刻要全量局面，不让玩家反复点同一个被拒的按钮。
 			if str(d.get("code", "")) == Proto.ERR_STALE_SEQ:

@@ -384,11 +384,11 @@ func _on_relay_http_done(result: int, code: int, _headers: PackedStringArray,
 	var d: Dictionary = parsed
 	_relay_cursor = int(d.get("cursor", _relay_cursor))
 	var peer := bool(d.get("peerOnline", false))
+	# 中继模式下 peerOnline=false 只代表客机最近 8 秒没轮询（切后台/锁屏/弱网），
+	# 不能据此拆掉伪连接和席位：否则客机回来发补同步会被当成“未入席”拒绝，
+	# 房主也因席位离线永久 PAUSED。保留已认证连接，等客机回来继续用。
 	if peer != _relay_guest_online:
 		_relay_guest_online = peer
-		if not peer and not _relay_conn.is_empty():
-			_drop_conn(_relay_conn)
-			_relay_conn = {}
 	for raw in d.get("messages", []):
 		_on_relay_frame(str(raw))
 
@@ -438,9 +438,15 @@ func _heartbeat(now: int) -> void:
 	if now - _last_beat >= heartbeat_interval_ms:
 		_last_beat = now
 		for seat in peers.keys():
+			if relay_mode and not _relay_guest_online:
+				continue
 			var c = peers[seat]
 			_send_conn(c, Proto.build(Proto.T_PING, {
 				"matchId": match_id, "seq": int(session.seq)}))
+	if relay_mode:
+		# 中继模式由服务端的在线状态与客机自动重入席负责恢复；这里不因心跳超时
+		# 拆席，避免手机切后台超过 30 秒就把对局判死。
+		return
 	for seat in peers.keys():
 		var c = peers[seat]
 		if now - int(c.get("last_seen", now)) > offline_timeout_ms:
@@ -453,6 +459,17 @@ func is_seat_online(seat: String) -> bool:
 	if local_boxes.has(seat):
 		return true
 	return peers.has(seat)
+
+
+## 给状态栏用：中继模式下区分“席位仍有效但对方暂时没轮询”和“还没入席”。
+func is_peer_online(seat: String) -> bool:
+	if relay_mode:
+		return peers.has(seat) and _relay_guest_online
+	return is_seat_online(seat)
+
+
+func relay_dead() -> bool:
+	return relay_mode and _relay_dead
 
 
 ## 还有哪一席没在线；有则整局暂停，避免一方掉线时另一方继续推局面。
