@@ -236,10 +236,18 @@ func _run() -> void:
 			if xxx_uid != "":
 				var xxx_home := str(s.unit_state[xxx_uid]["hex"])
 				s.unit_state[xxx_uid]["hex"] = off_dz
+				var before_link := s._capture_state()
 				s.profile.on_phase_begin(s, "allied", "movement")
 				check("link-up recorded at movement phase start",
 					s.profile._linked_divisions.has(adiv), true)
 				check("after link-up the division traces along the XXX line",
+					s.profile.unit_in_supply(s, air_uid), true)
+				var after_link := s._capture_state()
+				s._restore_state(before_link)
+				check("rewinding before link-up restores the DZ restriction",
+					s.profile.unit_in_supply(s, air_uid), false)
+				s._restore_state(after_link)
+				check("restoring after link-up restores the XXX trace",
 					s.profile.unit_in_supply(s, air_uid), true)
 				s.unit_state[xxx_uid]["hex"] = xxx_home
 			s.unit_state[air_uid]["hex"] = home

@@ -6,7 +6,7 @@ var fails := 0
 var works := [
 	["autumn-for-barbarossa", "5.0", "AFB", "苏军", ["最后进入或穿过"]],
 	["fallschirmjaeger", "5.1", "FJ", "计分桥", ["计分桥（4 座）", "鹿特丹桥梁", "多德雷赫特公路／铁路桥", "穆尔代克铁路桥", "穆尔代克公路桥"]],
-	["it-never-snows", "5.1", "INS", "XXX 军补给线", ["4.0 主胜利条件"]],
+	["it-never-snows", "5.1", "INS", "XXX 军补给线", ["4.0 主胜利条件", "最后一个盟军补给阶段记录"]],
 	["rostov-41", "2.1", "ROS", "罗斯托夫", ["VP 地点表"]],
 ]
 var never := {

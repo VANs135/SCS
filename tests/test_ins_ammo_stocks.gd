@@ -4,7 +4,7 @@ extends SceneTree
 ##  - 德军全军一池；盟军每个空降编成各一池（1 空降师 / 82 / 101 / 波兰旅）；
 ##    XXX 军补给线内无限；
 ##  - 起始库存按剧本 5.x 原文（scenario json 的 ammo 字段），不是常量；
-##  - 每回合补点：德军在**自己的补给阶段**掷 APP3（第 1 回合就掷；5.9–5.12 再 ÷3
+##  - 每回合补点：德军在**自己的增援阶段**掷 APP3（第 1 回合就掷；5.9–5.12 再 ÷3
 ##    向下取整），5.5/5.6 是按回合数的固定加点；
 ##  - 「弹药随黄色炮兵落地」：空降落地就把它所属编成的那份加进池，摔毁也照给；
 ##  - 剧本明写「不用弹药空投」时（5.5/5.6）空投补给口子关掉。
@@ -185,11 +185,13 @@ func _run() -> void:
 	var s1t1 = _load("5.1")
 	s1t1.turn = 1
 	s1t1.profile.on_phase_begin(s1t1, "allied", "reinforcement")
-	check("5.1 盟军补给阶段不掷德军弹药", s1t1.ammo_points("AMMO-GER"), 25)
+	check("5.1 盟军增援阶段不掷德军弹药", s1t1.ammo_points("AMMO-GER"), 25)
+	s1t1.profile.on_phase_begin(s1t1, "german", "supply")
+	check("5.1 德军补给阶段不掷弹药", s1t1.ammo_points("AMMO-GER"), 25)
 	s1t1.profile.on_phase_begin(s1t1, "german", "reinforcement")
 	var t1_grew := s1t1.ammo_points("AMMO-GER") - 25
 	check("5.1 第 1 回合德军 +3..8", t1_grew >= 3 and t1_grew <= 8, true)
-	# 同一回合重进补给阶段不重复掷
+	# 同一回合重进增援阶段不重复掷
 	s1t1.profile.on_phase_begin(s1t1, "german", "reinforcement")
 	check("5.1 第 1 回合不重复加", s1t1.ammo_points("AMMO-GER") - 25, t1_grew)
 
@@ -213,7 +215,7 @@ func _run() -> void:
 	s_old.profile.on_phase_begin(s_old, "german", "reinforcement")
 	check("旧档迁移本回合不补", s_old.ammo_points("AMMO-GER"), 25)
 
-	# 真实入口：换到德军回合时 _begin_turn 就会进补给阶段结算。
+	# 真实入口：换到德军回合时 _begin_turn 就会进增援阶段结算。
 	var s_flow = _load("5.1")
 	s_flow.turn = 1
 	s_flow.active_side = "german"

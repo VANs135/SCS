@@ -195,8 +195,11 @@ func _answer_air_choice(s, pending: Dictionary) -> bool:
 		var options: Array = pending.get("options", [])
 		if not options.is_empty():
 			choice = str(options[0])
+	var payload := {"choice": choice}
+	if pending.get("type", "") == "aaGuns":
+		payload = {"choice": "", "choices": [choice]}
 	var r: Dictionary = s.submit(Proto.make_command(seat, Proto.new_command_id(), s.seq,
-		"air_choice", {"choice": choice}))
+		"air_choice", payload))
 	check("空降待选作答 %s" % str(pending.get("type", "")), bool(r.get("ok", false)), true)
 	if not bool(r.get("ok", false)):
 		print("  code=", r.get("code", ""), " detail=", r.get("detail", ""))

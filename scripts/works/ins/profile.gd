@@ -1156,7 +1156,7 @@ func on_unit_eliminated(_state, _uid: String) -> void:
 	_vp_key = ""
 
 
-## 1.8b：补点加到盘面池的时点是「该方补给阶段」。剧本给的 25/30/2… 是开局库存，
+## 1.8b：回合补点在该方增援阶段入账。剧本给的 25/30/2… 是开局库存，
 ## 不替代第 1 回合这一次掷——1.1 的德军回合序列与 1.8b 都没有「从第 2 回合起」，
 ## 5.9–5.12 还明写「X at start. Roll two dice as per 1.8b」。
 func _grant_turn_ammo(state, side: String) -> void:
@@ -1327,13 +1327,26 @@ func _german_map(state) -> Dictionary:
 var _linked_divisions: Dictionary = {}
 
 
+## 会师会改变全师此后的补给源和炮兵弹药，无法从当前单位间距推断。
+func capture_work_state() -> Dictionary:
+	return {"linked_divisions": _linked_divisions.duplicate()}
+
+
+func restore_work_state(snap: Dictionary) -> void:
+	_linked_divisions = (snap.get("linked_divisions", {}) as Dictionary).duplicate()
+
+
 ## 1.8：XXX 军突破到某空降师后，该师「as well」改按 XXX 线追溯补给。判定
 ## 时点是「任一有补给的 XXX 军单位开始移动阶段时，与该师任一单位相距 ≤3 格」，
 ## 成立一次即长期有效（原文 Once … must then begin to follow）。
 func on_phase_begin(state, side: String, phase_id: String) -> void:
-	# 1.8b：德军/盟军的每回合补点都在各自补给阶段结算（含第 1 回合）。
 	if phase_id == "reinforcement":
 		_grant_turn_ammo(state, side)
+	# 4.0：此时内核已完成补给检查。将两项事实一起记账，撤回也随局面还原。
+	if phase_id == "supply" and side == "allied" and state.turn == int(scenario["lastTurn"]) \
+			and _scenario_objectives().is_empty() and not state.vp_ledger.has(CAMPAIGN_SUPPLY):
+		state.vp_ledger[CAMPAIGN_SUPPLY] = _arnhem_supply(state)
+		_vp_key = ""
 	if side != "allied" or phase_id != "movement":
 		return
 	var xxx := _xxx_corps_map(state)
@@ -2252,6 +2265,8 @@ func _xxx_trace_to(state, target: String, starts_override = null) -> bool:
 ## 4.0「city of Arnhem」：从印刷的阿纳姆格 A.49.6 出发，沿 city_hex 邻接
 ## 取整个城区连通块（浮桥格 A.49.7 也算城里）。
 const ARNHEM_CITY_HEX := "A.49.6"
+const CAMPAIGN_SUPPLY := "ins_campaign_supply"
+const CAMPAIGN_TIMING := "最后一个盟军补给阶段记录阿纳姆的补给情况。双方完成最后一回合后按这份记录判胜。"
 
 
 func _arnhem_city_hexes(state) -> Array:
@@ -2683,14 +2698,14 @@ func compute_vp(state) -> Dictionary:
 		int(state.state_revision), int(bool(state.game_over))]
 	if key == _vp_key and not _vp_cache.is_empty():
 		return _vp_cache
-	if not _scenario_objectives().is_empty():
-		var out3 := _scenario_victory_vp(state)
-		_gate_victory(state, out3)
-		_vp_key = key
-		_vp_cache = out3
-		return out3
-	var supplied := false
-	var occupied := false
+	var out := _campaign_vp(state) if _scenario_objectives().is_empty() else _scenario_victory_vp(state)
+	_gate_victory(state, out)
+	_vp_key = key
+	_vp_cache = out
+	return out
+
+
+func _arnhem_supply(state) -> Dictionary:
 	# 4.0 原文是「Airborne units in the city of Arnhem」——阿纳姆城区是连成一片的
 	# 城格（A.49.4–A.49.10 一带，含 A.49.7 浮桥格），不是单格 A.49.6；
 	# 也不能拿所有 city_hex 顶替（A 图上还有别的城镇）。所以从印刷的阿纳姆格
@@ -2711,28 +2726,36 @@ func compute_vp(state) -> Dictionary:
 				airborne_hexes[uhx] = true
 		else:
 			enemy_hexes[uhx] = true
+	var occupied := false
 	for hx in city_hexes:
 		var hx_s := str(hx)
 		if not airborne_hexes.has(hx_s):
 			continue
 		occupied = true
 		if not enemy_hexes.has(hx_s) and _xxx_trace_to(state, hx_s):
-			supplied = true
-			break
-	var win: bool = supplied and occupied
-	var details: Array = []
-	if win:
-		details.append("XXX Corps 补给已通到阿纳姆城区")
-	elif not occupied:
-		details.append("阿纳姆城内无盟军空降单位")
-	else:
-		details.append("XXX Corps 补给未通到阿纳姆城区")
-	var out := {"vp": 1 if win else 0, "max": 1, "details": details,
-		"allied_win": win, "arnhem_supplied": supplied}
-	_gate_victory(state, out)
-	_vp_key = key
-	_vp_cache = out
-	return out
+			return {"occupied": true, "supplied": true}
+	return {"occupied": occupied, "supplied": false}
+
+
+func _campaign_vp(state) -> Dictionary:
+	var recorded: bool = state.vp_ledger.has(CAMPAIGN_SUPPLY)
+	if not recorded and state.game_over:
+		# 旧存档若已越过判定时点，当前盘面无法还原当时的补给线。
+		var missing := "缺少最后一个盟军补给阶段的记录，无法自动判胜。"
+		return {"vp": 0, "max": 1, "objective": "待核对", "details": [missing],
+			"summary": missing, "provisional": true, "timing": CAMPAIGN_TIMING,
+			"allied_win": false, "german_win": false}
+	var status: Dictionary = state.vp_ledger[CAMPAIGN_SUPPLY] if recorded else _arnhem_supply(state)
+	var win := bool(status["supplied"])
+	var reason := "XXX 军补给线已接通阿纳姆城内的盟军空降单位"
+	if not status["occupied"]:
+		reason = "阿纳姆城内无盟军空降单位"
+	elif not win:
+		reason = "XXX 军补给线未接通阿纳姆城内的盟军空降单位"
+	if recorded:
+		reason = "最后一个盟军补给阶段，" + reason
+	return {"vp": int(win), "max": 1, "details": [reason], "timing": CAMPAIGN_TIMING,
+		"allied_win": win, "german_win": not win, "arnhem_supplied": win}
 
 
 func is_reconstructable(_unit_def: Dictionary) -> bool:

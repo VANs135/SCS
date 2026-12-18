@@ -116,6 +116,8 @@ static func _apply_air(state, air: Dictionary) -> void:
 	if air.has("ledger") and air.get("ledger") is Dictionary:
 		var ledger_key := "fjAirSupport" if str(air.get("planner", "")) == "airSupport" else "airlift"
 		state.vp_ledger[ledger_key] = (air.get("ledger") as Dictionary).duplicate(true)
+	if air.has("airliftLost"):
+		state.vp_ledger.get_or_add("airlift", {})["lost"] = int(air["airliftLost"])
 	if air.has("noPoints"):
 		# INS 历史方案（5.3/5.4/5.9–5.12 等）免空投点；这是公共规则状态，
 		# 不镜像的话客机仍按“有空投点”显示空降名册并走错提示。

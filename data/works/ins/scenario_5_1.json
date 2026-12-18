@@ -962,7 +962,7 @@
   "germans": [],
   "has_table": false
  },
- "victoryBriefing": "盟军胜利：剧本结束时，XXX 军补给线须从 A 入场区跨过下莱茵河，使阿纳姆城内的空降单位能在最后一个盟军补给阶段获得补给；其他结果均为德军胜利。",
+ "victoryBriefing": "在最后一个盟军补给阶段，若 XXX 军补给线从 A 入场区跨过下莱茵河，接通阿纳姆城内的盟军空降单位，盟军获胜。否则德军获胜。",
  "victory": [
   "Use main Victory Conditions, 4.0."
  ],

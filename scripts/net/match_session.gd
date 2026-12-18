@@ -1005,7 +1005,8 @@ func _view_work(seat: String = "") -> Dictionary:
 	var side := seat_side(seat) if seat != "" else ""
 	if str(work_id) == "autumn-for-barbarossa":
 		if state.profile != null and state.profile.has_method("replacement_net_view"):
-			return {"replacement": state.profile.replacement_net_view(state, side)}
+			return {"workState": state.profile.public_work_state(),
+				"replacement": state.profile.replacement_net_view(state, side)}
 		return {}
 	if str(work_id) == "it-never-snows":
 		# INS 的胜负与终局面板会读逐回合 VP 账、撤出日志、增援日志和损失表；
@@ -1013,6 +1014,9 @@ func _view_work(seat: String = "") -> Dictionary:
 		# compute_vp() 会按本地空账重算出与裁判不同的比分/理由。
 		return {
 			"vpLedger": state.vp_ledger.duplicate(true),
+			# 1.8a 会师记录决定空降师此后用哪条补给线。
+			"workState": state.profile.capture_work_state() \
+				if state.profile != null and state.profile.has_method("capture_work_state") else {},
 			"eliminated": state.eliminated.duplicate(true),
 			"exitLog": state.exit_log.duplicate(true),
 			"reinforcementLog": state.reinforcement_log.duplicate(true),

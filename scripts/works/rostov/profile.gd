@@ -436,8 +436,9 @@ func compute_vp(state) -> Dictionary:
 		var award := 0
 		if held:
 			award = int(loc.get("vp", 0))
-		elif bool(_coheld.get(side, {}).get(str(loc.get("name", "")), false)):
-			# (B)：控制过即算，但多格地点必须"同时"控制过全部格（1.3c + 2.1 注）。
+		elif str(loc.get("initialOwner", "")) == side \
+				or bool(_coheld.get(side, {}).get(str(loc.get("name", "")), false)):
+			# 2.1 的 (B) 分要求曾同时控制全地点。开局整组归属在首次易手前就已成立。
 			award = int(loc.get("enterVp", 0))
 		if award != 0:
 			details.append("%s +%d" % [loc.get("name", "?"), award])

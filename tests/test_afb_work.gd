@@ -559,7 +559,15 @@ func _run() -> void:
 
 	# --- 2.1 Hitler Withdrawal ------------------------------------------------
 	var gh = GameState.new()
-	gh.load_work("autumn-for-barbarossa", "5.0")
+	gh.load_work("autumn-for-barbarossa", "5.0", 1941)
+	# 2.1b 死杯中的单位不参与撤编。撤回的单位也不能作为战损补回。
+	gh.eliminate_unit("C069")
+	var original_cup: Array = gh.eliminated.duplicate(true)
+	var anchors := {}
+	for uid in gh.unit_state:
+		if gh.is_alive(uid) and gh.unit_side(uid) == "axis" and not gh.unit_def(uid).get("exploit", false):
+			for nb in gh._nb_list.get(gh.unit_state[uid]["hex"], []):
+				anchors[nb] = true
 	gh.turn = 8
 	gh.profile.on_turn_begin(gh)
 	var hres: Dictionary = gh.profile.apply_hitler_if_due(gh)
@@ -567,6 +575,22 @@ func _run() -> void:
 	check("all Exploit units are pulled off the map",
 		(hres.get("removed", []) as Array).size() > 0, true)
 	check("eight keepers come back", (hres.get("returned", []) as Array).size(), 8)
+	check("withdrawal leaves the dead cup intact", gh.eliminated == original_cup, true)
+	for keeper in hres["returned"]:
+		var dest: String = gh.unit_state[keeper]["hex"]
+		check(keeper + " returned from the withdrawn force", hres["removed"].has(keeper), true)
+		check(keeper + " next to a remaining German unit", anchors.has(dest), true)
+		check(keeper + " does not land on a Soviet unit", gh.enemy_units_at(dest, "axis").is_empty(), true)
+	var reloaded := GameState.new()
+	reloaded.load_work(WORK_ID, "5.0")
+	reloaded._restore_state(gh._capture_state())
+	check("loading turn eight restores turn-dependent rules", reloaded.profile.air_strike_dice("axis"), 1)
+	reloaded.profile.on_turn_begin(reloaded)
+	check("loading after withdrawal cannot fire it again", reloaded.profile.apply_hitler_if_due(reloaded)["fired"], false)
+	var legacy: Dictionary = gh._capture_state()
+	legacy["work_state"].erase("hitler_done")
+	reloaded._restore_state(legacy)
+	check("old save with a completed withdrawal log cannot fire twice", reloaded.profile.apply_hitler_if_due(reloaded)["fired"], false)
 	check("no second withdrawal", bool(gh.profile.apply_hitler_if_due(gh).get("fired", true)), false)
 	var keep_exploit := 0
 	for uid in gh.unit_state:

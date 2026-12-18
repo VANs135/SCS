@@ -1137,15 +1137,25 @@ func compute_vp(state) -> Dictionary:
 		var points := mini(int(line["max"]), roundi(length / float(line["hexesPerPoint"])))
 		axis += points
 		details.append("交通线 %d 格 +%d" % [length, points])
+	# 4.0e(3) 和勘误 19 按是否曾入场收费。重连时客机只收到存活单位和公开日志。
+	var departed := {}
+	var para_losses := 0
+	for loss in state.eliminated:
+		var uid := str(loss["id"])
+		departed[uid] = true
+		var unit: Dictionary = state.unit_def(uid)
+		if unit.get("type") == "fj" and str(unit.get("formation", "")) in ["1FJR", "2FJR"]:
+			para_losses += 1
+	var evacuations := {}
+	for departure in state.exit_log:
+		departed[departure["uid"]] = true
+		if departure["side"] == special_units.loyal_side(departure["uid"]):
+			evacuations[departure["uid"]] = int(departure["turn"])
 	for cost in victory.get("reinforcementCosts", []):
-		if cost["units"].any(func(uid): return state.unit_state.has(uid)):
+		if cost["units"].any(func(uid): return state.is_alive(uid) or departed.has(uid)):
 			axis += int(cost["vp"])
 			details.append("%s +%d" % [cost["name"], cost["vp"]])
 	var captures: Dictionary = victory.get("captures", {})
-	var evacuations := {}
-	for departure in state.exit_log:
-		if departure["side"] == special_units.loyal_side(departure["uid"]):
-			evacuations[departure["uid"]] = int(departure["turn"])
 	var leaders_captured := 0
 	for uid in captures:
 		var item: Dictionary = captures[uid]
@@ -1168,12 +1178,6 @@ func compute_vp(state) -> Dictionary:
 			else:
 				allied += points
 			details.append("%s +%d" % [item["name"], points])
-	var para_losses := 0
-	for loss in state.eliminated:
-		var uid := str(loss["id"])
-		var unit: Dictionary = state.unit_def(uid)
-		if unit.get("type") == "fj" and str(unit.get("formation", "")) in ["1FJR", "2FJR"]:
-			para_losses += 1
 	var air_losses := int(state.vp_ledger.get("airlift", {}).get("lost", 0))
 	var fraction := 0.5 if state.game_over else 0.0
 	var losses: Dictionary = _victory_rules["losses"]
@@ -1193,11 +1197,13 @@ func compute_vp(state) -> Dictionary:
 				lines.append("终局结算俘虏、未撤离目标和交通线，损失分届时四舍五入。")
 			result["hint"] = "\n".join(lines)
 		"bridges":
-			result["result"] = "德军胜利" if bridges == bridge_goal else "荷军胜利"
+			if state.game_over:
+				result["result"] = "德军胜利" if bridges == bridge_goal else "荷军胜利"
 			result["bridges"] = bridges
 			result["bridgeGoal"] = bridge_goal
 		"den_haag":
-			result["result"] = "德军胜利" if controlled_fields >= 2 or leaders_captured >= 2 else "荷军胜利"
+			if state.game_over:
+				result["result"] = "德军胜利" if controlled_fields >= 2 or leaders_captured >= 2 else "荷军胜利"
 			result["airfields"] = controlled_fields
 			result["captured"] = leaders_captured
 			result["objective"] = "德控机场 %d/3" % controlled_fields

@@ -267,6 +267,9 @@ static func _view_fj(state, side: String, last: Dictionary) -> Dictionary:
 	var planner_side := _fj_planner_side(state, c) if _fj_planner(state) != null else "axis"
 	var full: Dictionary = c._ledger().duplicate(true)
 	var view := {"mode": Caps.AIR_FJ_PLANNING, "planner": planner_key}
+	if planner_key == "airSupport":
+		# 此阶段 ledger 只含空中弹幕。另发公开的 Ju-52 累计损失，供重连时计分。
+		view["airliftLost"] = int(state.vp_ledger.get("airlift", {}).get("lost", 0))
 	if side == planner_side:
 		# 规划方需要订单、余量、待选和阶段；只给规划方本机。
 		# 但对手的防空待选不能夹在规划方账本里：否则窗口会显示对手的

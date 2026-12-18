@@ -345,16 +345,11 @@ func on_turn_begin(state) -> void:
 	_turn = int(state.turn)
 
 
-func on_unit_path_entered(state, _uid: String, path: Array) -> void:
-	if state == null:
-		return
-	var side: String = state.unit_side(_uid) if state.has_method("unit_side") else ""
-	if side != "axis":
-		return
-	for hx in path:
-		var rec: Dictionary = state.hexes.get(str(hx), {})
-		if str(rec.get("supply", "")) == "soviet":
-			_dead_supply[str(hx)] = true
+## 1.8a 凡德军进入就永久关闭苏军补给源。普通移动的途经格、撤退、
+## 战后推进和入场都会经过 set_control，苏军收复时只恢复控制权和 VP。
+func on_control_changed(state, hx: String, side: String) -> void:
+	if side == "axis" and str(state.hexes.get(hx, {}).get("supply", "")) == "soviet":
+		_dead_supply[hx] = true
 
 
 func on_player_turn_end(state, side: String) -> void:
@@ -541,10 +536,14 @@ var _repl_turn := -1
 var _net_repl: Dictionary = {}     # 联机客机：裁判下发的补充兵视图（不自己算死杯）
 
 
-## 裁判存档/回滚与断线重连都必须带上补充兵的临时状态：额度、待放栏、
-## 已落地清单和本回合刚返还集合都在 profile 实例里，不在 GameState 字段中。
+## 双方均可见的历史。死杯、待放栏及补充兵选择另按席位过滤。
+func public_work_state() -> Dictionary:
+	return {"dead_supply": _dead_supply.duplicate(), "hitler_done": _hitler_done}
+
+
 func capture_work_state() -> Dictionary:
-	return {
+	var snap := public_work_state()
+	snap.merge({
 		"repl_left": _repl_left.duplicate(true),
 		"repl_fresh": _repl_fresh.duplicate(true),
 		"repl_saved": _repl_saved.duplicate(true),
@@ -553,10 +552,22 @@ func capture_work_state() -> Dictionary:
 		"repl_drawn_rec": _repl_drawn_rec.duplicate(true),
 		"repl_placed": _repl_placed.duplicate(true),
 		"repl_turn": int(_repl_turn),
-	}
+	})
+	return snap
 
 
 func restore_work_state(snap: Dictionary) -> void:
+	if _state != null:
+		_turn = int(_state.turn)
+	_dead_supply = (snap.get("dead_supply", {}) as Dictionary).duplicate()
+	if not snap.has("dead_supply") and _state != null:
+		# 旧档仍有德军进入过的格，可据此恢复已经失效的苏军补给源。
+		for hx in _state.entered.get("axis", {}):
+			on_control_changed(_state, str(hx), "axis")
+	_hitler_done = bool(snap.get("hitler_done", false))
+	if not snap.has("hitler_done") and _state != null:
+		# 旧版只在实际撤编完成后写这一条。仅有掷骰记录不能证明已经撤编。
+		_hitler_done = _state.log_lines.any(func(line): return str(line).contains("希特勒撤编：撤走 "))
 	_repl_left = (snap.get("repl_left", {}) as Dictionary).duplicate(true)
 	_repl_fresh = (snap.get("repl_fresh", {}) as Dictionary).duplicate(true)
 	_repl_saved = (snap.get("repl_saved", {}) as Dictionary).duplicate(true)
@@ -760,12 +771,22 @@ func replacement_place_drawn(state, side: String, uid: String, hx: String) -> Di
 		return {"ok": false, "reason": "1.11：该格不在补给、在 EZOC 或没有友军可依托"}
 	var rec: Dictionary = (_repl_drawn_rec.get(side, {}) as Dictionary).get(uid, {})
 	var prior := str(state.control.get(hx, ""))
+	var prior_dead := _dead_supply.has(hx)
+	var prior_entry: bool = state.entered[side].has(hx)
+	# 多枚放在同格时，无论按什么次序撤销，最后一枚都恢复首次放置前的局面。
+	for placed in _repl_placed.get(side, {}).values():
+		if placed["hex"] == hx:
+			prior = str(placed["control"])
+			prior_dead = bool(placed.get("dead_supply", prior_dead))
+			prior_entry = bool(placed.get("entered", prior_entry))
+			break
 	state._place_unit(uid, hx, false)
 	list.remove_at(idx)
 	(_repl_drawn_rec.get(side, {}) as Dictionary).erase(uid)
 	if not _repl_placed.has(side):
 		_repl_placed[side] = {}
-	_repl_placed[side][uid] = {"hex": hx, "control": prior, "rec": rec}
+	_repl_placed[side][uid] = {"hex": hx, "control": prior, "dead_supply": prior_dead,
+		"entered": prior_entry, "rec": rec}
 	_repl_fresh[uid] = true
 	state.log_event("补充兵：%s 放到 %s（1.11）" % [state.unit_name(uid), hx])
 	state.invalidate_zoc()
@@ -797,6 +818,10 @@ func replacement_return_drawn(state, side: String, uid: String) -> Dictionary:
 			still_held = true
 			break
 	if not still_held:
+		if not bool(info.get("dead_supply", true)):
+			_dead_supply.erase(hx)
+		if not bool(info.get("entered", true)):
+			state.entered[side].erase(hx)
 		var prior := str(info.get("control", ""))
 		if prior == "":
 			state.control.erase(hx)
@@ -1007,27 +1032,31 @@ func apply_hitler_withdrawal(state) -> Dictionary:
 	if _hitler_done:
 		return {"ok": true, "fired": false, "reason": "已发生过"}
 	_hitler_done = true
-	state.push_undo("希特勒撤编")
 	var removed: Array = []
+	var adjacent := {}
 	for uid in state.unit_state:
 		if not state.is_alive(str(uid)):
 			continue
 		if state.unit_side(str(uid)) != "axis":
 			continue
-		if not bool(state.unit_def(str(uid)).get("exploit", false)):
-			continue
-		removed.append(str(uid))
+		if bool(state.unit_def(str(uid)).get("exploit", false)):
+			removed.append(str(uid))
+		else:
+			# 2.1a 只依托撤编后仍留在地图上的单位。刚返回的单位不能继续向外延伸。
+			for nb in state._nb_list.get(state.unit_state[uid]["hex"], []):
+				adjacent[nb] = true
+	# 2.1b 只从这次撤编的单位中选出留用部队，原来的死杯保持不动。
 	for uid in removed:
-		state.eliminate_unit(uid)
+		state.unit_state.erase(uid)
 	var returned: Array = []
 	for row in HITLER_KEEPERS:
 		var stats := str(row[0])
 		var need := int(row[1])
 		while need > 0:
-			var pick := _keeper_from_cup(state, stats)
+			var pick := _keeper_from_withdrawn(state, removed, stats)
 			if pick == "":
 				break
-			var hx := _keeper_hex(state)
+			var hx := _keeper_hex(state, adjacent, pick)
 			if hx == "":
 				break
 			state._place_unit(pick, hx, false)
@@ -1042,13 +1071,10 @@ func apply_hitler_withdrawal(state) -> Dictionary:
 	return {"ok": true, "fired": true, "removed": removed, "returned": returned}
 
 
-func _keeper_from_cup(state, stats: String) -> String:
+func _keeper_from_withdrawn(state, removed: Array, stats: String) -> String:
 	var pool: Array = []
-	for rec in state.eliminated:
-		if str((rec as Dictionary).get("side", "")) != "axis":
-			continue
-		var uid := str(rec.get("id", ""))
-		if uid == "" or not state.unit_defs.has(uid):
+	for uid in removed:
+		if state.is_alive(uid):
 			continue
 		var d: Dictionary = state.unit_def(uid)
 		if "%d-%d-%d" % [int(d.get("attack", 0)), int(d.get("defense", 0)),
@@ -1062,16 +1088,12 @@ func _keeper_from_cup(state, stats: String) -> String:
 
 ## Any hex adjacent to a German unit still on the map after the removal; EZOC and
 ## supply are both irrelevant here, stacking is not.
-func _keeper_hex(state) -> String:
+func _keeper_hex(state, adjacent: Dictionary, uid: String) -> String:
 	var pool: Array = []
-	for uid in state.unit_state:
-		if not state.is_alive(str(uid)) or state.unit_side(str(uid)) != "axis":
+	for nb in adjacent:
+		if not state.enemy_units_at(nb, "axis").is_empty() or state.terrain_mp_for(uid, nb) >= IMPASSABLE:
 			continue
-		for nb in HexGridScript.neighbors(str(state.unit_state[uid].get("hex", ""))):
-			if not state.hexes.has(nb) or pool.has(nb):
-				continue
-			if state.stack_count(nb, "axis") >= state._stack_limit_at(nb, "axis"):
-				continue
+		if state.stack_count(nb, "axis") < state._stack_limit_at(nb, "axis"):
 			pool.append(nb)
 	if pool.is_empty():
 		return ""

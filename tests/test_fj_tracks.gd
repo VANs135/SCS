@@ -80,7 +80,13 @@ func _track_clicks(app) -> void:
 	var board: BoardView = app.board
 	var old := [board.view_center, board.zoom, app.selected_hex]
 	var tracks = board.printed_tracks
-	for link in [[app.vp_label, "score"], [app._lift_label, "airlift"], [app.turn_label, "turn"]]:
+	# 顶栏分数打开完整胜利条件，地图上的计分轨仍弹出简短提示。
+	_click(app.vp_label)
+	check("score opens victory details", app.guide_window.visible and app.guide_window._title_label.text == "胜利条件", true)
+	check("score camera and selection unchanged", [board.view_center, board.zoom, app.selected_hex], old)
+	app.guide_window.close()
+	check("score detail closes", app.guide_window.visible, false)
+	for link in [[app._lift_label, "airlift"], [app.turn_label, "turn"]]:
 		_click(link[0])
 		check(link[1] + " compact info", app._track_hint.visible and app._track_key == link[1]
 			and app._track_hint.size.y < 30 and app._track_hint.mouse_filter == Control.MOUSE_FILTER_IGNORE, true)

@@ -67,7 +67,7 @@ static func sections(state) -> Array:
 	out.append({"title": "胜利条件", "items": condition})
 
 	var timing: Array = []
-	timing.append("判定时点：剧本最后一回合结束时结算；进行中的比分只表示当前进度，不提前宣布胜者。")
+	timing.append(str(live.get("timing", "判定时点：剧本最后一回合结束时结算；进行中的比分只表示当前进度，不提前宣布胜者。")))
 	if _mentions_40(victory):
 		timing.append("本剧本直接采用作品 4.0 主胜利条件，不另列 VP 地点；未达成主条件即由另一方获胜。")
 	else:
