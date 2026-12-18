@@ -186,6 +186,7 @@ static func _apply_work(state, work: Dictionary) -> void:
 		state.engineer_works = (work.get("engineerWorks", []) as Array).duplicate(true)
 	if work.has("bridges"):
 		state.bridges = (work.get("bridges", []) as Array).duplicate(true)
+		state.invalidate_bridge_index()
 	if work.has("pontoonReady"):
 		state.pontoon_ready = bool(work.get("pontoonReady", false))
 	if work.has("ferryCrossings"):

@@ -12,6 +12,7 @@ var g = null
 var _edge_bridges: Dictionary = {}
 var _full_hex_bridges: Dictionary = {}
 var _indexed_count := -1
+var _indexed_sample: Dictionary = {}
 
 
 func _init(state) -> void:
@@ -46,10 +47,23 @@ func _build_bridge_index() -> void:
 					_full_hex_bridges[bh] = []
 				(_full_hex_bridges[bh] as Array).append(b)
 	_indexed_count = g.bridges.size()
+	_indexed_sample = g.bridges[0] if not g.bridges.is_empty() else {}
+
+
+## 读档、撤回、联机镜像都会把 g.bridges 整组换成新字典；桥数不变时
+## 计数判断会留下指向旧字典的索引，表现为“桥面已翻 Blown，却仍能过河”。
+func invalidate_index() -> void:
+	_indexed_count = -1
 
 
 func _ensure_bridge_index() -> void:
-	if _indexed_count != g.bridges.size():
+	# 数量相同但首元素已换人 = 数组被整组替换（读档/撤回/联机镜像）。
+	var replaced := false
+	if not g.bridges.is_empty():
+		replaced = not is_same(_indexed_sample, g.bridges[0])
+	elif not _indexed_sample.is_empty():
+		replaced = true
+	if _indexed_count != g.bridges.size() or replaced:
 		_build_bridge_index()
 
 

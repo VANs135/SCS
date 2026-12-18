@@ -639,6 +639,7 @@ func _restore_state(snap: Dictionary) -> void:
 	drop_selected = str(snap.get("drop_selected", drop_selected))
 	air_glider_pending = (snap.get("air_glider_pending", {}) as Dictionary).duplicate(true)
 	bridges = (snap.get("bridges", bridges) as Array).duplicate(true)
+	invalidate_bridge_index()
 	bridge_queue = (snap.get("bridge_queue", bridge_queue) as Array).duplicate()
 	pontoon_ready = bool(snap.get("pontoon_ready", pontoon_ready))
 	engineer_works = (snap.get("engineer_works", engineer_works) as Array).duplicate(true)
@@ -4232,6 +4233,15 @@ func move_unit(uid: String, to_hx: String, dist: Dictionary = {}, field: Diction
 	var path := path_from(src, to_hx)
 	if path.is_empty() or path.front() != unit_state[uid]["hex"]:
 		return false
+	# field/dist 可能是炸桥、架桥、DG 之前算好的；按当前状态重验每一步，
+	# 否则刚炸掉的桥仍会沿缓存路径放行。
+	for i in range(1, path.size()):
+		var step_to := str(path[i])
+		if is_exit_hex(step_to):
+			continue
+		if step_cost(uid, str(path[i - 1]), step_to) >= INF:
+			notice = "移动路线已失效"
+			return false
 	var side := unit_side(uid)
 	if side == "allied" and phase in [Phase.MOVEMENT, Phase.EXPLOITATION,
 			Phase.ROAD_MARCH, Phase.COMBAT] and _path_crosses_prepared_span(path):
@@ -6398,6 +6408,12 @@ func bridge_blocks_move(a: String, c: String) -> bool:
 	if bridges_mod == null:
 		return false
 	return bridges_mod.bridge_blocks_move(a, c)
+
+
+## 桥数组被整组替换（读档/撤回/联机镜像）后，让作品层重建索引。
+func invalidate_bridge_index() -> void:
+	if bridges_mod != null and bridges_mod.has_method("invalidate_index"):
+		bridges_mod.invalidate_index()
 
 
 func prepared_bridge_at_edge(a: String, c: String) -> bool:

@@ -456,3 +456,31 @@ func _check_bridge_interruption() -> void:
 	var blast := g.resolve_bridge_decision("D1.32", true)
 	check("3.2 测试桥成功炸毁", bool(blast.get("destroyed", false)), true)
 	check("3.2 炸毁后不能执行已经选好的跨桥步骤", g.unit_state[uid]["hex"], "D.2.33")
+
+	# ---- 读档/撤回会整组替换 g.bridges：桥索引必须跟着换，不能只比数量
+	var gb = _open("5.12")
+	var son: Dictionary = gb.bridge_by_id("E55.25")
+	check("Son 桥初始可过", gb.bridge_blocks_move("E_Top.55.24", "E_Top.54.24"), false)
+	var intact_snap: Dictionary = gb._capture_state()
+	son["status"] = "blown"
+	check("Son 炸毁后不可过", gb.bridge_blocks_move("E_Top.55.24", "E_Top.54.24"), true)
+	var blown_snap: Dictionary = gb._capture_state()
+	gb._restore_state(intact_snap)
+	check("撤回后 Son 桥恢复可过", gb.bridge_blocks_move("E_Top.55.24", "E_Top.54.24"), false)
+	gb._restore_state(blown_snap)
+	check("读档后 Son 桥仍不可过", gb.bridge_blocks_move("E_Top.55.24", "E_Top.54.24"), true)
+	check("读档后 Son 桥状态仍是 blown", str(gb.bridge_by_id("E55.25")["status"]), "blown")
+
+	# ---- 先算好跨桥范围再炸桥：缓存路径不能把单位送过已炸的桥
+	var gc = _open("5.12")
+	var uid_c = _spawn(gc, "E_Top.55.24")
+	gc.phase = GameState.Phase.MOVEMENT
+	gc.active_side = "allied"
+	gc.invalidate_zoc()
+	var cached_field: Dictionary = gc._walk_field(uid_c)
+	var cached_dist: Dictionary = cached_field.get("dist", {})
+	check("炸桥前对岸在移动范围内", cached_dist.has("E_Top.54.24"), true)
+	gc.bridge_by_id("E55.25")["status"] = "blown"
+	gc.invalidate_bridge_index()
+	check("炸桥后缓存路径不能过桥", gc.move_unit(uid_c, "E_Top.54.24", cached_dist, cached_field), false)
+	check("炸桥后单位留在原岸", str(gc.unit_state[uid_c]["hex"]), "E_Top.55.24")
