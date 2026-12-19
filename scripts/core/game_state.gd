@@ -4054,6 +4054,12 @@ func _walk_field(uid: String, moving_count: int = 1) -> Dictionary:
 					continue
 				if prepared_bridge_at_edge(cur_hex, nb):
 					continue
+				# 1.12b(b)：走进桥头格、而路要在这里跨过海线时必须停，不能同阶段直接过桥。
+				# 从桥头格出发则允许上桥；跨到对岸桥头格后再停（见下面的压栈条件）。
+				# 只是邻接一条桥边、但沿另一条不跨海线的路继续走的岔口（如 E_Top.37.25 的
+				# 西南—东北沿河路）不受影响。
+				if cur_hex != start and _road_sea_bridge_edge(cur_hex, nb):
+					continue
 				if _enemy_adjacent(nb, side):
 					continue
 				# 1.12b(c)：路上被友军占着就走不过去，只能在它前面停。
@@ -4090,7 +4096,7 @@ func _walk_field(uid: String, moving_count: int = 1) -> Dictionary:
 				# A Ferry crossing ends movement: the far bank is reachable,
 				# but no hex beyond it may be added to this range.
 				if not ends_here and not stop_for_work and not bridge_stops.has(nb) \
-						and not (road_march and _hex_next_to_sea_bridge(nb)):
+						and not (road_march and _road_sea_bridge_edge(cur_hex, nb)):
 					_heap_push(open, [nc, nb])
 	# 1.13：Enclosed 格只能当过路格，不能作为落点（抹掉终点，路径本身仍可穿过）。
 	# 满堆叠友军格不再从落点里抹掉：可以路过，也可以停下，超堆叠由
@@ -4130,13 +4136,14 @@ func _movement_stack_fits(hx: String, resulting_stack: int) -> bool:
 
 ## Binary min-heap helpers for Dijkstra. The old frontier sort was ~60 ms per
 ## click on the 2044-hex Rostov map; this keeps selection inside a frame budget.
-## 1.12b(b)：这格紧挨着一条「道路跨过」的海线，道路行军到这里必须停。
-func _hex_next_to_sea_bridge(hx: String) -> bool:
-	for kind in (hexes.get(hx, {}).get("hexsides", {}) as Dictionary).values():
-		var k := str(kind).to_lower()
-		if k.contains("sea_line") and k.contains("bridge") and k.contains("road"):
-			return true
-	return false
+## 1.12b(b)：cur→nb 这条格边本身就是「道路跨过海线」的桥。道路行军从桥头格上桥、
+## 抵达对岸桥头格后必须停；只是格内另有桥边、走的却不是那条路时不算。
+func _road_sea_bridge_edge(cur_hx: String, nb_hx: String) -> bool:
+	var k := edge_kind(cur_hx, nb_hx).to_lower()
+	if not (k.contains("sea_line") and k.contains("bridge")):
+		return false
+	var rk := road_kind(cur_hx, nb_hx)
+	return rk == "Road" or rk == "Track"
 
 
 ## 1.12a(d)：起点距任一敌军 N 格以内（含 N 格）都不合格；N 由作品回答。

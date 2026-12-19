@@ -21,6 +21,8 @@ var _queue: Array = []
 var _queue_idx := 0
 var _queue_phase := -1
 var _tried := {}
+## 1.6e：已声明的目标要先把本格声明炮兵打完，不能因中途重排目标把已声明炮兵留空。
+var _barrage_lock := ""
 
 ## 有棋盘时由外壳播算子移动动画：AI 只交出这一步的起落，执行完再继续。
 var defer_moves := false
@@ -73,6 +75,7 @@ func begin_half_turn() -> void:
 	_queue_idx = 0
 	_queue_phase = -1
 	_tried.clear()
+	_barrage_lock = ""
 	pending_move = {}
 	pending_combat = {}
 
@@ -506,30 +509,91 @@ func _build_plan() -> void:
 
 
 func _step_barrage() -> bool:
+	_refresh_barrage_lock()
 	if _plan_phase != state.phase:
 		_build_plan()
+	if _barrage_lock != "":
+		for i in _plan.size():
+			if str(_plan[i].get("hx", "")) == _barrage_lock:
+				var locked: Dictionary = _plan[i]
+				_plan.remove_at(i)
+				_plan.push_front(locked)
+				break
 	for item in _plan:
 		var hx := str(item["hx"])
 		if state.enemy_units_at(hx, side).is_empty():
 			continue
 		var guns: Array = state.barrage_units_for_target(hx, side)
-		if guns.is_empty():
-			continue
-		# 1.6e：一格的所有炮击要先全部交齐再结算，AI 也走同一道门。
-		if state.profile.barrage_declaration_required():
-			var declared: Array = state.barrage_declared(hx)
-			if not declared.has(str(guns[0])):
-				var cap := int(state.profile.barrage_max_per_target())
-				var take: Array = guns.slice(0, cap) if cap > 0 else guns.duplicate()
-				state.declare_barrage(hx, take)
-				if not state.barrage_declared(hx).has(str(guns[0])):
-					continue
-		var d: Dictionary = state.resolve_barrage(str(guns[0]), hx)
-		if bool(d.get("ok", false)):
-			counts["barrage"] += 1
-			log_lines.append("炮击 %s" % hx)
-			return true
+		if not guns.is_empty():
+			# 1.6e：一格的所有炮击要先全部交齐再结算，AI 也走同一道门。
+			var can_fire := true
+			if state.profile.barrage_declaration_required():
+				var declared: Array = state.barrage_declared(hx)
+				if not declared.has(str(guns[0])):
+					var cap := int(state.profile.barrage_max_per_target())
+					var take: Array = guns.slice(0, cap) if cap > 0 else guns.duplicate()
+					state.declare_barrage(hx, take)
+					if not state.barrage_declared(hx).has(str(guns[0])):
+						can_fire = false
+			if can_fire:
+				var d: Dictionary = state.resolve_barrage(str(guns[0]), hx)
+				if bool(d.get("ok", false)):
+					_ai_finish_barrage_result(d)
+					if state.profile.barrage_declaration_required():
+						_barrage_lock = hx
+					counts["barrage"] += 1
+					log_lines.append("炮击 %s" % hx)
+					return true
+		# INS 2.5：盘上没炮时也要会用离图炮兵；能打该格的炮台按规则层列出的为准。
+		var off_guns: Array = state.offmap_units_for_target(hx, side)
+		if not off_guns.is_empty():
+			var off_d: Dictionary = state.offmap_fire(str(off_guns[0]), hx)
+			if bool(off_d.get("ok", false)):
+				_ai_finish_barrage_result(off_d)
+				counts["barrage"] += 1
+				log_lines.append("离图炮击 %s" % hx)
+				return true
 	return false
+
+
+func _refresh_barrage_lock() -> void:
+	if _barrage_lock == "":
+		return
+	if not state.profile.barrage_declaration_required() \
+			or state.enemy_units_at(_barrage_lock, side).is_empty():
+		_barrage_lock = ""
+		return
+	var declared: Array = state.barrage_declared(_barrage_lock)
+	var guns: Array = state.barrage_units_for_target(_barrage_lock, side)
+	var pending := false
+	for raw_uid in guns:
+		if declared.has(str(raw_uid)):
+			pending = true
+			break
+	if not pending:
+		_barrage_lock = ""
+
+
+## AI 无界面路径遇到同格多候选减损时立即按 choose_step_loss 选掉，
+## 否则炮击/离图炮击会把 pending 留在盘面上，下一步什么也做不了。
+func _ai_finish_barrage_result(d: Dictionary) -> void:
+	var kill: Dictionary = d.get("kill", {}) if d.get("kill", {}) is Dictionary else {}
+	var kc: Dictionary = kill.get("choice", {}) if kill.get("choice", {}) is Dictionary else {}
+	if not kc.is_empty():
+		_ai_finish_loss_pending(kc)
+	var sc: Dictionary = d.get("step_choice", {}) if d.get("step_choice", {}) is Dictionary else {}
+	if not sc.is_empty():
+		_ai_finish_loss_pending(sc)
+
+
+func _ai_finish_loss_pending(pending: Dictionary) -> void:
+	var cands: Array = pending.get("candidates", [])
+	if cands.is_empty():
+		return
+	var pick := choose_step_loss(cands)
+	if pick == "":
+		pick = str(cands[0])
+	state.finish_step_loss(pending, pick)
 
 
 # ------------------------------------------------------------------ movement

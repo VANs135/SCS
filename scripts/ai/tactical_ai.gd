@@ -310,20 +310,28 @@ func _build_plan() -> void:
 	evaluator.ensure()
 	_plan = []
 	_plan_phase = state.phase
-	for hx in state.hexes:
-		var h := str(hx)
-		if not bool(state.hexes[hx].get("on_map", true)):
+	for raw_hx in state.enemy_hex_set(side):
+		var h := str(raw_hx)
+		if not state.hexes.has(h) or not bool(state.hexes[h].get("on_map", true)):
 			continue
 		var foes: Array = state.enemy_units_at(h, side)
 		if foes.is_empty():
 			continue
 		var d := state.defense_strength(h)
-		var sc: float = d + evaluator.target_weight(h) * 3.0 + evaluator.stack_value(foes) * 0.4
+		var sc: float = d + evaluator.target_weight(h) * 3.0 \
+			+ evaluator.stack_value(foes) * 0.4 \
+			+ evaluator.blocker_score(h) * 2.5
 		_plan.append({"hx": h, "d": sc})
 	_plan.sort_custom(func(a, b):
 		if float(a["d"]) != float(b["d"]):
 			return float(a["d"]) > float(b["d"])
 		return str(a["hx"]) < str(b["hx"]))
+
+
+## 炮击目标随每发后的 DG/消灭重排：先压乱未 DG 的拦路堆叠，再补刀。
+func _step_barrage() -> bool:
+	_plan_phase = -1
+	return super._step_barrage()
 
 
 func _air_hex_score(h: String) -> float:
@@ -376,6 +384,8 @@ func _air_hex_score(h: String) -> float:
 		if state.is_step_lost(u):
 			red_n += 1
 	sc += float(dg_n) * 0.4 + float(red_n) * 0.25
+	# 卡住我方入场/补给通道的敌军先炸：断补前先压制或清掉拦路单位。
+	sc += evaluator.blocker_score(h) * 2.0
 	return sc
 
 
@@ -584,19 +594,21 @@ func _step_combat() -> bool:
 		if col < COMBAT_MIN_COL:
 			continue
 		var tw_c: float = evaluator.target_weight(h)
+		var blk: float = evaluator.blocker_score(h)
+		var is_blocker: bool = blk > 0.5
 		# 非目标格的低 odds 进攻只会白送步数：FJ 1:1 列在低骰仍是 A2，
-		# 目标格（桥头/胜利路径）才允许 1:1 强攻，其余至少 2:1。
-		if tw_c <= 0.0 and col < 3:
+		# 目标格（桥头/胜利路径/拦路敌）才允许 1:1 强攻，其余至少 2:1。
+		if tw_c <= 0.0 and not is_blocker and col < 3:
 			continue
 		var ex: Dictionary = evaluator.combat_expected(h, ids)
 		var sc := 0.0
 		if ex.is_empty():
-			sc = float(col) + tw_c * COMBAT_OBJECTIVE_WEIGHT
+			sc = float(col) + tw_c * COMBAT_OBJECTIVE_WEIGHT + blk * 0.9
 		else:
 			var ev := float(ex.get("ev", 0.0))
-			if tw_c <= 0.0 and ev <= 0.0:
+			if tw_c <= 0.0 and not is_blocker and ev <= 0.0:
 				continue
-			sc = ev + tw_c * COMBAT_OBJECTIVE_WEIGHT
+			sc = ev + tw_c * COMBAT_OBJECTIVE_WEIGHT + blk * 0.9
 			if difficulty == "ace":
 				if ev <= 0.0:
 					# 王牌不做负期望的进攻。
@@ -646,6 +658,7 @@ func _step_overrun() -> bool:
 				if difficulty == "ace" and sc <= 0.0:
 					continue
 			sc += evaluator.target_weight(h) * OVERRUN_OBJECTIVE_WEIGHT
+			sc += evaluator.blocker_score(h) * 0.6
 			if difficulty == "ace":
 				sc += evaluator.target_weight(h) * ACE_OBJECTIVE_BONUS
 			if sc > best_score:

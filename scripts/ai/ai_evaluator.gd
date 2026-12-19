@@ -59,6 +59,9 @@ var _threat: Dictionary = {}
 var _enemy_adj: Dictionary = {}
 var _enemy_hexes: Dictionary = {}
 var _enemy_on_map: Array = []
+var _ally_pos: Dictionary = {}
+var _entry_hexes: Dictionary = {}
+var _blocker_cache: Dictionary = {}
 var _values: Dictionary = {}
 var _step_values: Dictionary = {}
 var _pull_cache: Dictionary = {}
@@ -106,6 +109,9 @@ func _valueless_clear() -> void:
 	_enemy_adj.clear()
 	_enemy_hexes.clear()
 	_enemy_on_map.clear()
+	_ally_pos.clear()
+	_entry_hexes.clear()
+	_blocker_cache.clear()
 
 
 func _reload_brief() -> void:
@@ -253,6 +259,27 @@ func _rebuild() -> void:
 			if not _enemy_adj.has(n):
 				_enemy_adj[n] = []
 			(_enemy_adj[n] as Array).append(u)
+	# 拦路判定用的“我方前哨”：在场友军格 + 本方入场区。只记位置，不参与结算。
+	_ally_pos.clear()
+	for uid in state.unit_state:
+		var au := str(uid)
+		if not state.is_alive(au) or state.unit_side(au) != side:
+			continue
+		var ahx := str(state.unit_state[au].get("hex", ""))
+		if ahx != "" and state.hexes.has(ahx):
+			_ally_pos[ahx] = true
+	_entry_hexes.clear()
+	if state.entry_areas is Dictionary:
+		for letter in state.entry_areas:
+			var area: Dictionary = state.entry_areas[letter] if state.entry_areas[letter] is Dictionary else {}
+			if str(area.get("side", "")) != side:
+				continue
+			var area_hexes: Array = state.entry_area_hexes(str(letter)) \
+				if state.has_method("entry_area_hexes") else area.get("hexes", [])
+			for raw_hx in area_hexes:
+				var eh := str(raw_hx)
+				if eh != "" and state.hexes.has(eh):
+					_entry_hexes[eh] = true
 	# 补给可达图由核心/作品缓存（src 的 supply_map 已按版本缓存）。
 	var sm = state.supply_map(side)
 	if sm is Dictionary:
@@ -553,6 +580,94 @@ func is_zoc(hx: String) -> bool:
 	var v: bool = state.is_enemy_zoc(hx, side)
 	_zoc[hx] = v
 	return v
+
+
+## 拦路敌军分：敌军 ZOC 压住我方入场区/在场友军附近的道路，或卡在补给边界上。
+## 越高越该优先压制/清除（炮击、空袭、战斗、突袭共用）；无前线上下文时返回 0。
+func blocker_score(hx: String) -> float:
+	ensure()
+	if _blocker_cache.has(hx):
+		return float(_blocker_cache[hx])
+	var score := 0.0
+	if hx == "" or not state.hexes.has(hx) or state.enemy_units_at(hx, side).is_empty():
+		_blocker_cache[hx] = 0.0
+		return 0.0
+	var force_d := 99
+	for h in _ally_pos:
+		var d := HexGrid.distance(hx, str(h))
+		if d < force_d:
+			force_d = d
+	var entry_d := 99
+	for h in _entry_hexes:
+		var d2 := HexGrid.distance(hx, str(h))
+		if d2 < entry_d:
+			entry_d = d2
+	if force_d > 8 and entry_d > 8:
+		_blocker_cache[hx] = 0.0
+		return 0.0
+	var on_road := _hex_on_road(hx)
+	var road_n := 1 if on_road else 0
+	for nb in HexGrid.neighbors(hx):
+		if state.hexes.has(nb) and _hex_on_road(str(nb)):
+			road_n += 1
+	var pressure := 0.0
+	if road_n > 0:
+		pressure += minf(4.0, float(road_n))
+		if on_road:
+			pressure += 0.8
+	if _supply_ok:
+		var sd := _supply_distance(hx)
+		if sd <= 1:
+			pressure += 2.0
+		elif sd == 2:
+			pressure += 1.2
+	if road_n == 0:
+		pressure *= 0.55
+	# 入场区优先：后续增援从入场区接道路/补给，靠入场区近的拦路者权重最高；
+	# 在场友军邻近提供次级权重（空军/空投场附近的道路守军也要顾及）。
+	var entry_w := 1.0 + (maxf(0.0, float(8 - entry_d)) * 0.35 if not _entry_hexes.is_empty() else 0.0)
+	var force_w := 1.0 + (maxf(0.0, float(8 - force_d)) * 0.15 if not _ally_pos.is_empty() else 0.0)
+	score = pressure * entry_w * force_w
+	# DG 单位不再投射 ZOC：已压乱的拦路堆叠只留补刀价值，把火力让给仍卡路口的敌格。
+	var foes: Array = state.enemy_units_at(hx, side)
+	var all_dg := not foes.is_empty()
+	for raw_u in foes:
+		if not bool(state.unit_state.get(str(raw_u), {}).get("dg", false)):
+			all_dg = false
+			break
+	if all_dg:
+		score *= 0.2
+	_blocker_cache[hx] = score
+	return score
+
+
+func _hex_on_road(hx: String) -> bool:
+	var h: Dictionary = state.hexes.get(hx, {})
+	if int(h.get("road_end", 0)) > 0:
+		return true
+	if not (h.get("road_nb", []) as Array).is_empty():
+		return true
+	var hs = h.get("hexsides", {})
+	if hs is Dictionary:
+		for k in hs:
+			if "road" in str(hs[k]):
+				return true
+	return false
+
+
+func _supply_distance(hx: String) -> int:
+	if not _supply_ok:
+		return 99
+	if _supply.has(hx):
+		return 0
+	for nb in HexGrid.neighbors(hx):
+		if _supply.has(nb):
+			return 1
+	for nb in HexGrid.neighbors(hx):
+		for nb2 in HexGrid.neighbors(nb):
+			if _supply.has(nb2):
+				return 2
+	return 3
 
 
 # ------------------------------------------------------------------ 单位价值
