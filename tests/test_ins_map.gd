@@ -34,12 +34,17 @@ func _run() -> void:
 		int(st.map["meta"]["terrain_counts"].get("Clear", 0)), 3448)
 	check("INS terrain DB Polder count", int(st.map["meta"]["terrain_counts"].get("Polder", 0)), 5910)
 	check("INS terrain DB Woods count", int(st.map["meta"]["terrain_counts"].get("Woods", 0)), 1648)
-	check("INS settlement tokens follow city_level",
-		int(st.map["meta"]["terrain_settlements"].get("Village", 0)), 222)
-	check("INS city tokens follow city_level",
-		int(st.map["meta"]["terrain_settlements"].get("City", 0)), 78)
+	check("INS settlement tokens follow settle_level/city_level",
+		int(st.map["meta"]["terrain_settlements"].get("Village", 0)), 269)
+	check("INS city tokens follow settle_level/city_level",
+		int(st.map["meta"]["terrain_settlements"].get("City", 0)), 122)
 	# 2026-12-13 user map-db update: B.22.33 is the added city hex.
 	check("B.22.33 is City", str(st.hexes["B.22.33"].get("city_level", "")), "City")
+	# 2026-12-19 源库改用 settle_level 的新写法后，E_Bot.24.15 等 44 格城市须进图。
+	check("E_Bot.24.15 is City from settle_level",
+		bool(st.hexes["E_Bot.24.15"].get("city_hex", false))
+		and str(st.hexes["E_Bot.24.15"].get("city_level", "")) == "City", true)
+	check("E_Bot.24.15 is City terrain", (st.terrain_names("E_Bot.24.15") as Array).has("City"), true)
 	var b1227: Dictionary = st.hexes["B.12.27"].get("hexsides", {})
 	var b1226: Dictionary = st.hexes["B.12.26"].get("hexsides", {})
 	var b1327: Dictionary = st.hexes["B.13.27"].get("hexsides", {})
