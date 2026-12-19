@@ -88,7 +88,9 @@ func step() -> Dictionary:
 			var result := state.resolve_bridge_decision(str(bridge["id"]), true)
 			return {"acted": bool(result.get("ok", false))}
 	var ph := state.phase
-	if ph == GameState.Phase.REINFORCEMENT:
+	# FJ 没有独立增援阶段，增援窗在移动阶段开头打开（1.0）；此时也要先落增援，
+	# 否则 AI 会直接结束移动阶段，由 end_phase() 兜底放入，增援当回合再也动不了。
+	if ph == GameState.Phase.REINFORCEMENT or state.reinforcement_hold_pending:
 		var reinf := _step_reinforcement()
 		if not reinf.is_empty():
 			return reinf

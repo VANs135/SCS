@@ -23,6 +23,8 @@ const ACE_LOOKAHEAD_TOP_K := 8
 const ACE_LOOKAHEAD_WEIGHT := 1.0
 const ACE_OBJECTIVE_BONUS := 0.8
 const ACE_RESERVE_BONUS := 0.35
+const COMBAT_OBJECTIVE_WEIGHT := 0.5
+const OVERRUN_OBJECTIVE_WEIGHT := 0.5
 ## 向当前目标格推进的主项：每近 1 格 +8；同距离的落点再由评估器按
 ## 补给/威胁/目标价值/堆叠细分（与 SimpleAI 的“最小距离”方向一致，不跑偏）。
 const GOAL_STEP_WEIGHT := 8.0
@@ -107,11 +109,57 @@ func _walk_cached(uid: String) -> Dictionary:
 
 
 # ------------------------------------------------------------------ 移动
+func _step_reinforcement() -> Dictionary:
+	if not state.reinforcement_hold_pending:
+		return {}
+	evaluator.ensure()
+	# 新方案：有代价的增援先过判胜档位，扣分掉档就放弃并记账。
+	for g in state.reinforcement_groups_for(side):
+		if not bool(g.get("optional", false)) or int(g.get("vpCost", 0)) <= 0:
+			continue
+		if int(g.get("entered", 0)) != 0:
+			continue
+		var idx := int(g.get("index", -1))
+		if idx < 0:
+			continue
+		var decision: Dictionary = evaluator.optional_reinforcement_decision(g)
+		if not bool(decision.get("accept", true)):
+			if state.resolve_reinforcement(idx, "decline"):
+				log_lines.append("放弃增援 %s：%s" % [str(g.get("formation", "")), str(decision.get("reason", ""))])
+				if _reinforcement_all_placed():
+					state.finish_reinforcement_decisions()
+				return {"acted": true}
+	return super._step_reinforcement()
+
+
 func _move_targets() -> Array:
-	var targets: Array = super._move_targets()
-	if targets.is_empty() and evaluator != null:
-		targets = evaluator.target_hexes()
+	if evaluator == null:
+		return super._move_targets()
+	evaluator.ensure()
+	# 判胜对照层：行军目标只取战役目标/胜利路径（不再把散兵当最近目标）；
+	# 没有战役目标时才退回“追最近的敌人”。
+	var targets: Array = evaluator.goal_hexes("")
+	if targets.is_empty():
+		targets = super._move_targets()
 	return targets
+
+
+## 按目标权重/距离挑该单位要去的具体目标格，而不是只看几何最近。
+func _best_goal(uid: String, start: String, targets: Array) -> String:
+	var best := ""
+	var best_score := -INF
+	var best_d := 9999
+	for t in targets:
+		var h := str(t)
+		var sc: float = evaluator.goal_priority(uid, start, h)
+		if sc <= -1e20:
+			continue
+		var d := HexGrid.distance(start, h)
+		if sc > best_score + 1e-9 or (absf(sc - best_score) <= 1e-9 and d < best_d):
+			best_score = sc
+			best_d = d
+			best = h
+	return best
 
 
 func _step_move() -> bool:
@@ -134,7 +182,14 @@ func _step_move() -> bool:
 		if start == "":
 			continue
 		var disperse: bool = int(occupied.get(start, 0)) > 1 and state.stack_room_at(start, side, [uid]) == 0
-		var goal := _nearest(start, targets) if not targets.is_empty() else ""
+		var may_exit: bool = evaluator.unit_may_exit(uid)
+		var unit_targets: Array = evaluator.goal_hexes(uid)
+		if unit_targets.is_empty():
+			unit_targets = targets.filter(func(h):
+				if not state.is_exit_hex(str(h)):
+					return true
+				return may_exit and str(state.exit_rule.get("side", "")) in ["", side])
+		var goal := _best_goal(uid, start, unit_targets) if not unit_targets.is_empty() else ""
 		if goal == "" and not disperse:
 			continue
 		var goal_d := HexGrid.distance(start, goal) if goal != "" else 0
@@ -144,11 +199,35 @@ func _step_move() -> bool:
 		# 断补单位允许往任意可达格挪回补给网（补给风险是老兵评分器的一等项）。
 		var escape_oos: bool = bool(unit.get("oos", false)) and evaluator.supply_known() \
 			and not evaluator.in_supply(start)
+		# 整桥/跨格桥判控制要求“跨过整座桥”（FJ 4.0a）：途径带 route 的
+		# 未达成胜利路径时，踩在桥面上就向另一端穿过去，而不是停在桥中。
+		if not disperse and not escape_oos and evaluator != null:
+			var cross_goal := ""
+			for p in evaluator.victory.get("paths", []):
+				if not (p is Dictionary) or str(p.get("side", "")) != side \
+						or bool(p.get("met", false)) or not (p.get("route") is Array):
+					continue
+				var route: Array = p.get("route", [])
+				if route.size() < 2:
+					continue
+				var ridx := route.find(start)
+				if ridx < 0:
+					continue
+				if state.profile != null and state.profile.has_method("ai_cross_goal"):
+					cross_goal = str(state.profile.ai_cross_goal(state, uid, route))
+				elif ridx == 0:
+					cross_goal = str(route[route.size() - 1])
+				elif ridx == route.size() - 1 or ridx > 0:
+					cross_goal = str(route[0])
+				break
+			if cross_goal != "" and state.hexes.has(cross_goal):
+				goal = cross_goal
+				goal_d = HexGrid.distance(start, goal)
 		var field := _walk_cached(uid)
 		var reach: Dictionary = field.get("dist", {})
 		if reach.is_empty():
 			continue
-		var start_pull: float = evaluator.target_pull(start)
+		var start_pull: float = evaluator.target_pull_for(uid, start)
 		var start_tw: float = evaluator.target_weight(start)
 		var open_any: bool = disperse or escape_oos
 		var cands: Array = []
@@ -156,15 +235,17 @@ func _step_move() -> bool:
 			var h := str(hx)
 			if h == start or not state.hexes.has(h):
 				continue
-			# 虚拟出口也可能在另一方的搜索范围内，不能把它当作普通落脚格。
-			if state.is_exit_hex(h) and str(state.exit_rule.get("side", "")) not in ["", side]:
+			var is_exit_hit: bool = state.is_exit_hex(h)
+			# 出图格只给符合出图任务的本方单位；其余人当作不可落脚格。
+			if is_exit_hit and not may_exit:
 				continue
 			var d := HexGrid.distance(h, goal) if goal != "" else 0
-			if not open_any:
-				if goal == "":
-					continue
-				if d > goal_d or (d == goal_d and not leave_entry):
-					continue
+			if not is_exit_hit:
+				if not open_any:
+					if goal == "":
+						continue
+					if d > goal_d or (d == goal_d and not leave_entry):
+						continue
 			# 可经过满堆叠，不可停在满堆叠。格内有友军才需要查该格的特殊上限。
 			var stack := int(occupied.get(h, 0))
 			if stack > 0 and state.stack_room_at(h, side) <= 0:
@@ -458,16 +539,17 @@ func _step_combat() -> bool:
 			continue
 		var ex: Dictionary = evaluator.combat_expected(h, ids)
 		var sc := 0.0
+		var tw_c: float = evaluator.target_weight(h)
 		if ex.is_empty():
-			sc = float(col) + evaluator.target_weight(h) * 0.5
+			sc = float(col) + tw_c * COMBAT_OBJECTIVE_WEIGHT
 		else:
 			var ev := float(ex.get("ev", 0.0))
-			sc = ev + evaluator.target_weight(h) * 0.5
+			sc = ev + tw_c * COMBAT_OBJECTIVE_WEIGHT
 			if difficulty == "ace":
 				if ev <= 0.0:
 					# 王牌不做负期望的进攻。
 					continue
-				sc += evaluator.target_weight(h) * ACE_OBJECTIVE_BONUS
+				sc += tw_c * ACE_OBJECTIVE_BONUS
 		if sc > best_score:
 			best_score = sc
 			best = h
@@ -511,7 +593,9 @@ func _step_overrun() -> bool:
 				sc = float(ex.get("ev", 0.0))
 				if difficulty == "ace" and sc <= 0.0:
 					continue
-			sc += evaluator.target_weight(h) * (ACE_OBJECTIVE_BONUS if difficulty == "ace" else 0.5)
+			sc += evaluator.target_weight(h) * OVERRUN_OBJECTIVE_WEIGHT
+			if difficulty == "ace":
+				sc += evaluator.target_weight(h) * ACE_OBJECTIVE_BONUS
 			if sc > best_score:
 				best_score = sc
 				best_uid = u

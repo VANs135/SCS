@@ -1287,6 +1287,50 @@ func ai_brief(state, side: String) -> Dictionary:
 		"notes": ["苏军控制的 VP 格才计分，%s 方须争夺并守住这些格" % side]}
 
 
+## 判胜对照（新 AI 方案）：AFB 按苏军控制分查档（越少德军越好）。
+## score 统一成该 side 越大越好。
+func ai_victory(state, side: String) -> Dictionary:
+	if state == null:
+		return {}
+	var vp := int(compute_vp(state).get("vp", 0))
+	var score := vp if side == "soviet" else -vp
+	var vic = state.scenario.get("victory", {})
+	var raw: Array = vic.get("thresholds", []) if vic is Dictionary else []
+	var bands: Array = []
+	for t in raw:
+		if not (t is Dictionary):
+			continue
+		var lo := int(t.get("min", -999))
+		var hi := int(t.get("max", 999))
+		if side == "soviet":
+			bands.append({"min": lo, "max": hi, "text": str(t.get("text", ""))})
+		else:
+			bands.append({"min": -hi, "max": -lo, "text": str(t.get("text", ""))})
+	bands.sort_custom(func(a, b): return int(a["min"]) < int(b["min"]))
+	var paths: Array = []
+	var locs: Array = []
+	if vic is Dictionary and vic.get("locations", []) is Array:
+		locs = vic.get("locations", [])
+	if locs.is_empty():
+		locs = tables.victory_locations()
+	for loc in locs:
+		if not (loc is Dictionary):
+			continue
+		var h := str(loc.get("hex", ""))
+		if h == "" or not state.hexes.has(h):
+			continue
+		var held := str(state.control_of(h)) == "soviet"
+		paths.append({"id": "vp:" + str(loc.get("name", h)),
+			"label": str(loc.get("name", h)), "side": side,
+			"hexes": [h], "weight": maxf(1.0, float(loc.get("vp", 1))),
+			"met": held if side == "soviet" else not held})
+	var last_turn: int = int(state.scenario.get("lastTurn", state.turn)) if state.scenario is Dictionary else int(state.turn)
+	return {"source": "afb", "side": side, "score": score, "vp": vp,
+		"bands": bands, "paths": paths,
+		"remaining_turns": maxi(0, last_turn - int(state.turn) + 1),
+		"notes": ["22 分平局；苏军守 23 分以上，德军压到 21 分以下"]}
+
+
 func compute_vp(state) -> Dictionary:
 	var locations: Array = []
 	var vic = state.scenario.get("victory", {}) if state != null else {}

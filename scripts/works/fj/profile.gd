@@ -1144,6 +1144,91 @@ func ai_brief(state, side: String) -> Dictionary:
 	return {"source": "fj", "targets": targets, "notes": notes}
 
 
+## 判胜对照（新 AI 方案）：净分（德军−荷军）查档，桥/机场作为主动路径。
+func ai_victory(state, side: String) -> Dictionary:
+	if state == null:
+		return {}
+	var vp_out: Dictionary = compute_vp(state)
+	var margin := int(vp_out.get("vp", 0))
+	var score := margin if side == "axis" else -margin
+	var sc = state.scenario if state.scenario is Dictionary and not state.scenario.is_empty() else _scenario
+	var victory = sc.get("victory", {}) if sc is Dictionary else {}
+	var raw: Array = victory.get("thresholds", []) if victory is Dictionary else []
+	var bands: Array = []
+	for t in raw:
+		if not (t is Dictionary):
+			continue
+		var lo := int(t.get("min", -999))
+		var hi := int(t.get("max", 999))
+		if side == "axis":
+			bands.append({"min": lo, "max": hi, "text": str(t.get("text", ""))})
+		else:
+			bands.append({"min": -hi, "max": -lo, "text": str(t.get("text", ""))})
+	bands.sort_custom(func(a, b): return int(a["min"]) < int(b["min"]))
+	# 5.1/5.2 这类没有数值档位的剧本按真实胜利条件折成二档/三档，
+	# 否则“有代价增援”拿不到扣分后是否掉档的判断依据。
+	if bands.is_empty() and victory is Dictionary:
+		match str(victory.get("mode", "points")):
+			"bridges":
+				var bg := int(vp_out.get("bridgeGoal", 0))
+				var got := int(vp_out.get("bridges", 0))
+				if bg > 0:
+					if side == "axis":
+						score = got
+						bands = [{"min": -999, "max": bg - 1, "text": "荷军胜利"},
+							{"min": bg, "max": 999, "text": "德军胜利"}]
+					else:
+						score = bg - got
+						bands = [{"min": -999, "max": 0, "text": "德军胜利"},
+							{"min": 1, "max": 999, "text": "荷军胜利"}]
+			"den_haag":
+				var fields := int(vp_out.get("airfields", 0))
+				var caps := int(vp_out.get("captured", 0))
+				var cap_win := caps >= 2
+				if side == "axis":
+					score = fields + (10 if cap_win else 0)
+					bands = [{"min": -999, "max": 1, "text": "荷军胜利"},
+						{"min": 2, "max": 999, "text": "德军胜利"}]
+				else:
+					score = 2 - mini(2, fields) - (10 if cap_win else 0)
+					bands = [{"min": -999, "max": 0, "text": "德军胜利"},
+						{"min": 1, "max": 999, "text": "荷军胜利"}]
+	var paths: Array = []
+	if victory is Dictionary:
+		for bridge in victory.get("bridges", []):
+			if not (bridge is Dictionary):
+				continue
+			var hexes: Array = []
+			for hx in bridge.get("path", []):
+				if state.hexes.has(str(hx)):
+					hexes.append(str(hx))
+			if hexes.is_empty():
+				continue
+			var own: bool = _bridge_owner(state, bridge["path"]) == "axis"
+			paths.append({"id": "bridge:" + str(bridge.get("name", "")),
+				"label": str(bridge.get("name", "")), "side": side,
+				"hexes": hexes, "route": (bridge.get("path", []) as Array).duplicate(),
+				"weight": maxf(1.0, float(bridge.get("vp", 1))) * maxi(1, int(bridge.get("count", 1))),
+				"met": own if side == "axis" else not own})
+		for field in victory.get("airfields", []):
+			if not (field is Dictionary):
+				continue
+			var fhs: Array = field.get("hexes", [])
+			if fhs.is_empty() or not state.hexes.has(str(fhs[0])):
+				continue
+			var fh := str(fhs[0])
+			var own: bool = bool(state.airdrop_mod.field_controlled(fh)) if state.airdrop_mod != null else false
+			paths.append({"id": "airfield:" + str(field.get("name", fh)),
+				"label": str(field.get("name", fh)), "side": side,
+				"hexes": [fh], "weight": maxf(1.0, float(field.get("vp", 1))),
+				"met": own if side == "axis" else not own})
+	var last_turn: int = int(sc.get("lastTurn", state.turn)) if sc is Dictionary else int(state.turn)
+	return {"source": "fj", "side": side, "score": score, "vp": margin,
+		"bands": bands, "paths": paths,
+		"remaining_turns": maxi(0, last_turn - int(state.turn) + 1),
+		"notes": ["有代价增援整组收费：只有跨档/守档需要时才投入"]}
+
+
 func compute_vp(state) -> Dictionary:
 	var victory: Dictionary = _scenario.get("victory", {})
 	var details: Array[String] = []
@@ -1373,6 +1458,32 @@ func _cleared_communications(state, route: Array) -> int:
 		if blocked.has(route[i]):
 			return i + 1
 	return route.size()
+
+
+## AI 过桥目标：已经踩在未控制的桥面上时，告诉 AI 该往哪一端穿过去。
+## 中间格按已记录的来向继续走向对岸；没来向时先靠向 0 端，下一步即可记来向。
+func ai_cross_goal(state, uid: String, route: Array) -> String:
+	if route.size() < 2:
+		return ""
+	var st: Dictionary = state.unit_state.get(uid, {})
+	var start := str(st.get("hex", ""))
+	var idx := route.find(start)
+	if idx < 0:
+		return ""
+	if idx == 0:
+		return str(route[route.size() - 1])
+	if idx == route.size() - 1:
+		return str(route[0])
+	var key := "|".join(route)
+	var appr: Dictionary = state.vp_ledger.get("bridgeApproaches", {})
+	var unit_appr: Dictionary = appr.get(uid, {}) if appr.get(uid, {}) is Dictionary else {}
+	if unit_appr.has(key):
+		var a := int(unit_appr[key])
+		if a == 0:
+			return str(route[route.size() - 1])
+		if a == route.size() - 1:
+			return str(route[0])
+	return str(route[0])
 
 
 func _bridge_owner(state, path: Array) -> String:

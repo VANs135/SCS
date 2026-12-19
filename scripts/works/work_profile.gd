@@ -608,6 +608,13 @@ func ai_brief(_state, _side: String) -> Dictionary:
 	return {}
 
 
+## 新 AI 方案（SCS-AI-战役意图与判胜对照）：判胜对照数据。
+## 返回 {score(对该 side 越大越好), bands:[{min,max,text}], paths:[{id,label,side,
+## hexes,weight,met,deadline_turn}], remaining_turns, notes}；基类故意为空。
+func ai_victory(_state, _side: String) -> Dictionary:
+	return {}
+
+
 ## 弹药池：pool key -> 起始点数；-1 表示无限。空字典表示本作不用弹药池。
 func initial_ammo(_scenario_data: Dictionary) -> Dictionary:
 	return {}

@@ -440,6 +440,55 @@ func ai_brief(state, side: String) -> Dictionary:
 	return {"source": "rostov", "targets": targets, "notes": notes}
 
 
+## 判胜对照（新 AI 方案）：把 2.x 的 VP 分档、地点目标与剩余回合交给 AI。
+## score 对 side 而言越大越好；bands 按 score 从低到高排列。
+func ai_victory(state, side: String) -> Dictionary:
+	if state == null:
+		return {}
+	var vp := int(compute_vp(state).get("vp", 0))
+	var score := vp if side == "axis" else -vp
+	var vic = state.scenario.get("victory", {})
+	var bands: Array = []
+	var raw: Array = vic.get("thresholds", []) if vic is Dictionary else []
+	var prev: int = -999
+	for t in raw:
+		if not (t is Dictionary):
+			continue
+		var hi := int(t.get("max", 999))
+		var text := str(t.get("text", ""))
+		if side == "axis":
+			bands.append({"min": prev, "max": hi, "text": text})
+		else:
+			bands.append({"min": -hi, "max": -prev, "text": text})
+		prev = hi + 1
+	if side != "axis":
+		bands.sort_custom(func(a, b): return int(a["min"]) < int(b["min"]))
+	var paths: Array = []
+	if vic is Dictionary:
+		for loc in vic.get("locations", []):
+			if not (loc is Dictionary) or bool(loc.get("entryOnly", false)):
+				continue
+			var hexes: Array = []
+			var held := true
+			for hx in loc.get("hexes", []):
+				var h := str(hx)
+				if state.hexes.has(h):
+					hexes.append(h)
+					if str(state.control_of(h)) != "axis":
+						held = false
+			if hexes.is_empty():
+				continue
+			paths.append({"id": "loc:" + str(loc.get("name", "")),
+				"label": str(loc.get("name", "")), "side": side,
+				"hexes": hexes, "weight": maxf(1.0, float(loc.get("vp", 1))),
+				"met": held if side == "axis" else not held})
+	var last_turn: int = int(state.scenario.get("lastTurn", state.turn)) if state.scenario is Dictionary else int(state.turn)
+	var remaining := maxi(0, last_turn - int(state.turn) + 1)
+	return {"source": "rostov", "side": side, "score": score, "vp": vp,
+		"bands": bands, "paths": paths, "remaining_turns": remaining,
+		"notes": ["罗斯托夫按轴心净分查档；苏军尽量压低轴心分"]}
+
+
 func compute_vp(state) -> Dictionary:
 	var vp := 0
 	var details: Array = []

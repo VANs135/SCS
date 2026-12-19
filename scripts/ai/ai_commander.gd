@@ -102,6 +102,15 @@ func difficulty_name() -> String:
 	return AiDifficultyScript.label(difficulty)
 
 
+## 当前计划摘要（判胜档位/剩余回合/待达路径数）；新兵档或无数据返回空。
+func plan_summary() -> String:
+	if brain != null and brain.get("evaluator") != null:
+		var ev = brain.evaluator
+		if ev != null and ev.has_method("plan_summary"):
+			return str(ev.plan_summary())
+	return ""
+
+
 var defer_moves: bool:
 	get:
 		return bool(brain.defer_moves) if brain != null else false

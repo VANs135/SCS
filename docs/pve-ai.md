@@ -60,3 +60,21 @@
 - **老兵**：移动在合法候选中按「离最近目标每近 1 格 +8」叠加目标拉力、断补惩罚、ZOC/威胁、堆叠、离图格偏好，原地更优就不动；断补单位可向外挪回补给网；炮击/空袭按守备 + 目标价值 + 堆叠排序；战斗/突袭按 CRT 期望值挑目标（仍守 1:1 / 4:1 门槛）。减损/偏差/空降落点选择也按评估器挑。
 - **王牌**：移动候选取老兵分前 8 格，叠加「到该格后下一战斗阶段可打出的最佳相邻攻击收益」与守点预备队加成；单决策预算 140 ms，超时降级回老兵评分并计 `ace_fallbacks`（测试开关 `force_budget_fallback`）。
 - 验收：`tests/test_ai_tactical.gd`（四作简报、评估器消费简报、三档调度、王牌降级）；`tests/test_ai_framework.gd`、`test_ai.gd`、`test_ai_step_loss.gd`、`test_ins_ai_airdrop.gd`、`test_fj_pve.gd` 通过。`tests/test_ai_reinforcement_move.gd` 仅剩 `all 26 moved toward the front` 一项在本次改动前基线即失败（与 AI 无关）。
+
+## 6. 战役意图与判胜对照（新方案，2026-12-19）
+
+依据项目根 `SCS-AI-战役意图与判胜对照.md` 增加的一层：
+
+- **判胜对照 `WorkProfile.ai_victory(state, side)`**：四作各自用真实 `compute_vp()` 与剧本胜利数据，返回对该方越大越好的 `score`、从低到高的 `bands[{min,max,text}]`、未/已达成的胜利路径 `paths[{id,label,side,hexes,weight,met,deadline_turn}]` 与 `remaining_turns`（`lastTurn - turn + 1`）。基类返回 `{}`。
+  - 罗斯托夫：轴心净分查 `thresholds`，地点目标；苏军取镜像分。
+  - AFB：苏军控制分查 22 分平局等档，VP 格为路径；轴心取镜像。
+  - FJ：德军−荷军净分查档，桥（`bridges[].path`）与机场为路径；荷军取镜像。
+  - INS：盟军 VP 查 `thresholds/levels/winAtVp`，`objectives` 的非 manual 条目为路径（控制格/环给坐标，其余给达成状态与时限），德军取镜像。
+- **评估器**：`AiEvaluator` 消费 `ai_victory`，未达成的己方路径格按 `weight × 紧迫度` 并入目标表（剩余 ≤2 回合 ×1.6、≤4 回合 ×1.25，过 deadline 再 ×1.3），对方路径权重 ×0.8 作为守点要点；提供 `band_rank()`、`plan_summary()`。
+- **增援部队的合理运用**：
+  - 有代价增援（FJ 5.2/5.3、INS 5.11 等 `optional + vpCost`）：`TacticalAI._step_reinforcement()` 先算扣分后档位，**掉档就放弃**并写入日志「放弃增援 …：原因」；不掉档（或无代价）才入场。
+  - 入场落点仍按评估器目标拉力/堆叠/道路行军条件挑格，而目标拉力现在包含判胜路径与紧迫度，因此增援优先投向当前胜负所需的方向。
+- **行军目标选取（2026-12-19 自对演补修）**：行军不再按几何最近去追散兵。`AiEvaluator.goal_hexes(uid)` 只取未达成的己方胜利路径格（对方路径保留为争夺/固守要点；无战役路径时才回退简报目标），出图格只对 `unit_may_exit(uid)` 为真的单位开放；`goal_priority()` 按「权重 ÷ (1+距离)」挑具体目标，并降低已被友军占住的己控目标权重，使控制环等多格目标自动铺开。`TacticalAI._move_targets()`/`_best_goal()` 改用该目标表；FJ 过桥的 `ai_cross_goal` 仍优先覆盖。
+- **FJ 增援与已达标兜底（2026-12-19 修复）**：FJ 没有独立增援阶段，增援窗在移动阶段开头由 `_open_reinforcement()` 打开，过去 `SimpleAI.step()` 只在 `REINFORCEMENT` 阶段处理增援，导致 AI 放完增援时移动阶段已被 `end_phase()` 收尾，援军当回合无法行动。现在 `step()` 只要 `reinforcement_hold_pending` 为真就先落增援，再走移动队列。另修 `AiEvaluator.goal_priority()`：己方胜利路径全部达成（`_goal_w` 为空）时，兜底敌军目标不再被误判为 `-INF`，避免 AI 达标后整军停摆。
+- 自对演验证（老兵档，seed 5121/5101）：FJ 5.1 德军拿下穆尔代克铁路桥+公路桥 2/4 桥（此前 0 桥），荷兰仍以未达 bridgeGoal=4 获胜；INS 5.12 盟军 101 空降师与 Guards 均压到控制环，终局占 5/7 环格，中心 E_Top.41.20 与 E_Top.42.20 仍由德军据守，环未达成故 Guards 未启动北缘出图（51 存活、损失≤3），德军胜。后续可练方向：更早清空环内两格并在 T5–T6 完成 Guards 出图。
+- 验收：`tests/test_ai_campaign_intent.gd`（四作判胜数据、路径并入目标、末期紧迫度加权、有代价增援掉档拒绝、FJ 5.3 实机放弃流程）。

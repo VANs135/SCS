@@ -36,10 +36,18 @@ var enemy_side := ""
 var difficulty := "veteran"
 var brief: Dictionary = {}
 var brief_source := "none"
+## 新 AI 方案（SCS-AI-战役意图与判胜对照）：作品判胜对照结果。
+var victory: Dictionary = {}
+var victory_source := "none"
+var urgency := 1.0
+var _path_w: Dictionary = {}
 
 var _rev := -999999
 var _turn := -999999
 var _objective_w: Dictionary = {}
+var _brief_w: Dictionary = {}
+var _goal_w: Dictionary = {}
+var _has_victory_paths := false
 var _target_w: Dictionary = {}
 var _targets: Array = []
 var _supply: Dictionary = {}
@@ -52,6 +60,7 @@ var _enemy_on_map: Array = []
 var _values: Dictionary = {}
 var _step_values: Dictionary = {}
 var _pull_cache: Dictionary = {}
+var _pull_no_exit_cache: Dictionary = {}
 var _prefer_exit := false
 
 
@@ -109,6 +118,16 @@ func _reload_brief() -> void:
 	_prefer_exit = bool(brief.get("prefer_exit", false))
 	if not brief.has("targets") or not (brief.get("targets") is Array):
 		brief["targets"] = _fallback_targets()
+	victory = {}
+	victory_source = "none"
+	urgency = 1.0
+	if state.profile != null and state.profile.has_method("ai_victory"):
+		var v = state.profile.ai_victory(state, side)
+		if v is Dictionary and not (v as Dictionary).is_empty():
+			victory = v
+			victory_source = "ai_victory"
+			var rem := int(victory.get("remaining_turns", 99))
+			urgency = 1.6 if rem <= 2 else (1.25 if rem <= 4 else 1.0)
 
 
 ## 没有作品简报时的通用兜底：剧本 victory.locations 里的目标格（各作通用形状）。
@@ -133,9 +152,14 @@ func _fallback_targets() -> Array:
 
 func _rebuild() -> void:
 	_objective_w.clear()
+	_brief_w.clear()
+	_goal_w.clear()
+	_has_victory_paths = false
 	_target_w.clear()
 	_targets.clear()
 	_pull_cache.clear()
+	_pull_no_exit_cache.clear()
+	_path_w.clear()
 	var raw_targets: Array = brief.get("targets", [])
 	for item in raw_targets:
 		if not (item is Dictionary):
@@ -149,6 +173,34 @@ func _rebuild() -> void:
 		if _objective_w.has(hx):
 			w = maxf(float(_objective_w[hx]), w)
 		_objective_w[hx] = w
+		_brief_w[hx] = w
+	# 判胜对照路径：未达成的胜利路径格按档位权重 × 紧迫度并入目标表；
+	# 己方要守的对方路径仍是要点（权重略低，避免盲目送头）。
+	for path in victory.get("paths", []):
+		if not (path is Dictionary):
+			continue
+		var path_side := str(path.get("side", ""))
+		var met := bool(path.get("met", false))
+		var mult := 1.0 if path_side == side else 0.8
+		if not met and path_side == side:
+			mult *= urgency
+		var dl := int(path.get("deadline_turn", 0))
+		if dl > 0 and int(state.turn) >= dl:
+			mult *= 1.3
+		var pw := maxf(0.5, float(path.get("weight", 1.0))) * mult
+		for hx in path.get("hexes", []):
+			var h := str(hx)
+			if h == "" or not (state.hexes.has(h) or state.is_exit_hex(h)):
+				continue
+			_has_victory_paths = true
+			_path_w[h] = maxf(float(_path_w.get(h, 0.0)), pw)
+			_objective_w[h] = maxf(float(_objective_w.get(h, 0.0)), pw)
+			# 行军目标只用战役目标/胜利路径格；敌占格只作为 target_pull 的近距拉力，
+			# 不再抢占“最近目标”让整支队伍去追散兵。
+			# 己方已达成的路径不再吸引行军；对方路径即使对方已达成也保留为争夺/固守要点。
+			if path_side == side and met:
+				continue
+			_goal_w[h] = maxf(float(_goal_w.get(h, 0.0)), pw)
 	for hx in _objective_w:
 		_target_w[hx] = float(_objective_w[hx])
 		_targets.append({"hex": hx, "weight": float(_objective_w[hx])})
@@ -230,14 +282,202 @@ func target_pull(hx: String) -> float:
 	return best
 
 
+## 某 unit 能不能把“出图”当真：只有 brief 开了 prefer_exit 且该单位命中
+## exit_filters（师别/名称/装甲）时才算；无过滤条件则本方可离图单位都算。
+func unit_may_exit(uid: String) -> bool:
+	ensure()
+	if not _prefer_exit:
+		return false
+	if not state.is_alive(uid):
+		return false
+	if str(state.exit_rule.get("side", "")) not in ["", side]:
+		return false
+	var filters: Array = brief.get("exit_filters", [])
+	if filters.is_empty():
+		return true
+	if not state.unit_defs.has(uid):
+		return false
+	var ud: Dictionary = state.unit_def(uid)
+	var ud_name := str(ud.get("name", ""))
+	for f in filters:
+		if not (f is Dictionary):
+			continue
+		if bool(f.get("armor_only", false)) and str(ud.get("type", "")) != "armor":
+			continue
+		var divs: Array = f.get("divisions", [])
+		if not divs.is_empty() and not divs.has(str(ud.get("division", ""))):
+			continue
+		var names: Array = f.get("name_match", [])
+		if not names.is_empty():
+			var hit := false
+			for n in names:
+				if ud_name.find(str(n)) >= 0:
+					hit = true
+					break
+			if not hit:
+				continue
+		return true
+	return false
+
+
+## 目标拉力（区分单位）：不会离图的单位不把出图格当作目标拉力，
+## 免得没出图任务的守军被整条北缘吸走；会离图的单位照常计入。
+func target_pull_for(uid: String, hx: String) -> float:
+	ensure()
+	if hx == "":
+		return 0.0
+	if unit_may_exit(uid) or not _no_exit_targets():
+		return target_pull(hx)
+	if _pull_no_exit_cache.has(hx):
+		return float(_pull_no_exit_cache[hx])
+	var best := 0.0
+	for t in _targets:
+		var th := str(t["hex"])
+		if state.is_exit_hex(th):
+			continue
+		var d := HexGrid.distance(hx, th)
+		if d >= 9000:
+			continue
+		var v := float(t["weight"]) / (1.0 + float(d))
+		if v > best:
+			best = v
+	_pull_no_exit_cache[hx] = best
+	return best
+
+
+func _no_exit_targets() -> bool:
+	for t in _targets:
+		if state.is_exit_hex(str(t["hex"])):
+			return true
+	return false
+
+
+# ------------------------------------------------------------------ 判胜对照 / 增援
+func remaining_turns() -> int:
+	ensure()
+	return int(victory.get("remaining_turns", 99))
+
+
+func band_rank(score: float) -> int:
+	var bands: Array = victory.get("bands", [])
+	if bands.is_empty():
+		return 0
+	for i in range(bands.size()):
+		var b = bands[i]
+		if b is Dictionary and score >= float(b.get("min", -9999)) and score <= float(b.get("max", 9999)):
+			return i
+	return 0 if score < float((bands[0] as Dictionary).get("min", 0)) else bands.size() - 1
+
+
+func current_band() -> String:
+	var bands: Array = victory.get("bands", [])
+	if bands.is_empty():
+		return ""
+	var idx := band_rank(float(victory.get("score", 0)))
+	if idx >= 0 and idx < bands.size():
+		return str((bands[idx] as Dictionary).get("text", ""))
+	return ""
+
+
+## 有代价增援（FJ 5.2/5.3、INS 5.11）：扣分后掉档就放弃；不掉档才投入。
+## 返回 {accept, reason}，供 TacticalAI 的增援步骤记录与决定。
+func optional_reinforcement_decision(group: Dictionary) -> Dictionary:
+	ensure()
+	var cost := int(group.get("vpCost", 0))
+	if cost <= 0:
+		return {"accept": true, "reason": "无 VP 代价"}
+	if victory.is_empty() or (victory.get("bands", []) as Array).is_empty():
+		return {"accept": true, "reason": "无判胜档位数据"}
+	var score := float(victory.get("score", 0))
+	var before := band_rank(score)
+	var after := band_rank(score - float(cost))
+	if after >= before:
+		return {"accept": true, "reason": "扣 %d 分后仍在该档（%s）" % [cost, current_band()]}
+	return {"accept": false, "reason": "扣 %d 分会从「%s」掉到「%s」" % [
+		cost, current_band(), str(((victory.get("bands", []) as Array)[after] as Dictionary).get("text", ""))]}
+
+
+## 一行计划摘要（复盘/顶栏日志用）。
+func plan_summary() -> String:
+	ensure()
+	if victory.is_empty():
+		return "无判胜数据"
+	var paths: Array = victory.get("paths", [])
+	var open := 0
+	for p in paths:
+		if p is Dictionary and str(p.get("side", "")) == side and not bool(p.get("met", false)):
+			open += 1
+	var text := "余 %d 回合" % remaining_turns()
+	var b := current_band()
+	if b != "":
+		text += " · %s" % b
+	if open > 0:
+		text += " · 待达 %d 项" % open
+	return text
+
+
 func target_hexes() -> Array:
 	ensure()
 	var out: Array = []
+	var exit_side := str(state.exit_rule.get("side", ""))
 	for t in _targets:
 		var hx := str(t["hex"])
-		if state.hexes.has(hx) and not state.is_exit_hex(hx):
-			out.append(hx)
+		if not state.hexes.has(hx):
+			continue
+		if state.is_exit_hex(hx):
+			if not _prefer_exit or exit_side not in ["", side]:
+				continue
+		out.append(hx)
 	return out
+
+
+## 单枚单位的行军目标格：优先用判胜对照里的战役目标/胜利路径（排除已达成的
+## 己方路径），没有战役路径时才用作品简报目标。出图格只给符合编成条件的单位。
+func goal_hexes(uid := "") -> Array:
+	ensure()
+	var out: Array = []
+	var src: Dictionary = _goal_w if _has_victory_paths else _brief_w
+	var exit_side := str(state.exit_rule.get("side", ""))
+	for hx in src:
+		var h := str(hx)
+		if h == "" or not (state.hexes.has(h) or state.is_exit_hex(h)):
+			continue
+		if state.is_exit_hex(h):
+			if exit_side not in ["", side]:
+				continue
+			if uid != "" and not unit_may_exit(uid):
+				continue
+		out.append(h)
+	return out
+
+
+## 进攻性行军评分：按目标权重与距离挑“该去的那个目标”，并降低已经被友军
+## 占住的己控目标（控制环/多格目标由此自动铺开，不会全堆在同一格）。
+func goal_priority(uid: String, from_hx: String, to_hx: String) -> float:
+	ensure()
+	if from_hx == "" or to_hx == "":
+		return -INF
+	var is_exit: bool = state.is_exit_hex(to_hx)
+	if is_exit:
+		if not unit_may_exit(uid):
+			return -INF
+	elif not (_goal_w.has(to_hx) or (not _has_victory_paths and _brief_w.has(to_hx))):
+		# 己方胜利路径已全部达成时 _goal_w 为空，调用方会退回最近敌军/VP 格。
+		# 这些兜底目标不在 _goal_w 里，不能一律判 -INF，否则 AI 达成判胜后会整军停摆。
+		if not (_has_victory_paths and _goal_w.is_empty()):
+			return -INF
+	var d := HexGrid.distance(from_hx, to_hx)
+	if d >= 9000:
+		return -INF
+	var w: float = target_weight(to_hx)
+	if w <= 0.0:
+		w = 1.0
+	var sc := w / (1.0 + float(d))
+	if not is_exit and state.control_of(to_hx) == side \
+			and state.enemy_units_at(to_hx, side).is_empty() \
+			and state.stack_count(to_hx, side) > 0:
+		sc *= 0.2
+	return sc
 
 
 func nearest_target_distance(hx: String) -> int:
@@ -331,9 +571,9 @@ func step_value(uid: String) -> float:
 func move_score(uid: String, start: String, hx: String, own_count: int,
 		leave_entry := false, start_pull := -1.0, start_tw := -1.0) -> float:
 	ensure()
-	var sp := start_pull if start_pull >= 0.0 else target_pull(start)
+	var sp := start_pull if start_pull >= 0.0 else target_pull_for(uid, start)
 	var stw := start_tw if start_tw >= 0.0 else target_weight(start)
-	var pull := target_pull(hx)
+	var pull := target_pull_for(uid, hx)
 	var tw := target_weight(hx)
 	var score := pull * W_TARGET_PULL
 	# 推进奖励：比起点更接近目标再加一档；远离目标只保留距离拉力本身。
@@ -359,12 +599,12 @@ func move_score(uid: String, start: String, hx: String, own_count: int,
 	# 落点友军数量：只在超堆叠疏散时当罚分（其他地方由候选过滤决定）。
 	if own_count > 0:
 		score -= float(own_count) * W_STACK
-	# 离图格：只有作品简报明确 prefer_exit 且规则允许本方时才加权。
+	# 离图格：只有作品简报明确 prefer_exit、规则允许本方且该单位命中出图
+	# 编成条件时才加权；其余人踩进去纯属白送。
 	if state.is_exit_hex(hx):
-		var allowed := str(state.exit_rule.get("side", "")) in ["", side]
-		if allowed and _prefer_exit:
+		if unit_may_exit(uid):
 			score += W_EXIT
-		elif not allowed:
+		else:
 			score -= 999.0
 	return score
 
