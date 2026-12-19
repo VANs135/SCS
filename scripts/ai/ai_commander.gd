@@ -108,13 +108,45 @@ func difficulty_name() -> String:
 	return AiDifficultyScript.label(difficulty)
 
 
-## 当前计划摘要（判胜档位/剩余回合/待达路径数）；新兵档或无数据返回空。
+## 当前计划摘要（判胜档位/剩余回合/待达路径数 + 战役计划/最晚时点/预留/改案）。
 func plan_summary() -> String:
 	if brain != null and brain.get("evaluator") != null:
 		var ev = brain.evaluator
 		if ev != null and ev.has_method("plan_summary"):
 			return str(ev.plan_summary())
+	if brain != null and brain.get("planner") != null:
+		var p = brain.planner
+		if p != null and p.has_method("summary"):
+			return str(p.summary())
 	return ""
+
+
+func plan_state() -> Dictionary:
+	if brain != null and brain.get("planner") != null:
+		var p = brain.planner
+		if p != null and p.has_method("plan_state"):
+			return p.plan_state()
+	return {}
+
+
+func latest_action_turns() -> Array:
+	var ps := plan_state()
+	return ps.get("latest_actions", [])
+
+
+func reserved_units() -> Dictionary:
+	var ps := plan_state()
+	return ps.get("reserves", {})
+
+
+func change_log_entries() -> Array:
+	var ps := plan_state()
+	return ps.get("change_log", [])
+
+
+func best_abandoned_plan() -> Dictionary:
+	var ps := plan_state()
+	return ps.get("best_abandoned", {})
 
 
 var defer_moves: bool:

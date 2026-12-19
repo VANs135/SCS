@@ -1860,9 +1860,10 @@
     "side": "allied",
     "type": "control_hexes",
     "win": true,
-    "label": "控制安恒路桥全桥格 A.48.5",
+    "label": "控制安恒路桥北侧桥头 A.49.6",
+    "note": "原文 northern part of the Arnhem Road Bridge 指桥北端桥头，与 5.6 同口径，不是桥格 A.48.5",
     "hexes": [
-     "A.48.5"
+     "A.49.6"
     ]
    },
    {

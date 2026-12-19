@@ -1136,23 +1136,173 @@ func ai_brief(state, side: String) -> Dictionary:
 		seen[fh] = true
 		targets.append({"hex": fh, "weight": maxf(1.0, float(field.get("vp", 1))),
 			"label": str(field.get("name", ""))})
+	for uid in victory.get("captures", {}):
+		var st: Dictionary = state.unit_state.get(str(uid), {})
+		var uh := str(st.get("hex", ""))
+		if uh != "" and state.hexes.has(uh) and not seen.has(uh):
+			seen[uh] = true
+			targets.append({"hex": uh, "weight": 2.0,
+				"label": str(victory["captures"][uid].get("name", str(uid)))})
 	var notes: Array = []
+	var mode := str(victory.get("mode", "points"))
+	if mode == "bridges":
+		notes.append("终局控制全部四座计分桥（多德雷赫特计 2 分 + 穆尔代伊克铁/公路桥各 1 分）；只占一侧桥头/桥面可能未易手")
+	elif mode == "den_haag":
+		notes.append("德军需终局控制三机场中至少两个（防空射程内的机场不算控制），或俘获女王+政府；荷军反制")
+		notes.append("历史计划：夺机场是进城手段；若两机场能守住且满足防空限制，抽兵进城必须证明增胜算；否则可解除防空、争第三机场或转政治目标")
+	elif mode == "points":
+		notes.append("净分档：6–9 平 / 10–24 德军小胜 / 25+ 德军大胜；付费增援整组扣分，投入前先看是否跨档")
 	if side == "axis":
 		notes.append("守桥、控制机场；保住伞兵排与 Ju-52 以免损失分")
 	else:
 		notes.append("夺桥与机场；伞兵和 Ju-52 损失会送德军 VP")
-	return {"source": "fj", "targets": targets, "notes": notes}
+	return {"source": "fj", "targets": targets, "notes": notes,
+		"plans": _ai_brief_plans(sc, victory, side)}
 
 
-## 判胜对照（新 AI 方案）：净分（德军−荷军）查档，桥/机场作为主动路径。
+func _ai_brief_plans(sc: Dictionary, victory: Dictionary, side: String) -> Array:
+	var mode := str(victory.get("mode", "points"))
+	var out: Array = []
+	if mode == "bridges":
+		out = [
+			{"id": "all_bridges", "side": "axis", "historical": true,
+				"label": "空降突击后终局控制全部 4 座计分桥"},
+			{"id": "deny_bridges", "side": "allied", "label": "守住任一处桥梁使德军不能全控"},
+		]
+	elif mode == "den_haag":
+		out = [
+			{"id": "two_airfields", "side": "axis", "historical": true,
+				"label": "终局控制 Ypenburg/Valkenburg/Ockenburg 中至少两个且不在荷军 AA 射程内"},
+			{"id": "capture_leaders", "side": "axis",
+				"label": "同时俘获威廉明娜女王与荷兰政府"},
+			{"id": "deny_axis", "side": "allied",
+				"label": "阻止德军控制两个有效机场并保住女王与政府（政治目标安全撤离转阻第二机场，可用防空覆盖避免直接争夺）"},
+		]
+	elif mode == "points":
+		out = [
+			{"id": "score_band", "side": "axis",
+				"label": "交通线、机场、桥、特殊目标与损失净分跨档；付费增援前检查跨档、同组已扣分不因全灭退回"},
+			{"id": "score_band", "side": "allied",
+				"label": "压低德军净分（守桥/机场/交通线、减少伞兵与 Ju-52 损失）"},
+		]
+	return out
+
+
+## 5.2/5.3 AI 判胜读数：compute_vp 在非终局把俘虏、交通线、损失四舍五入都留到
+## 终局才结算，AI 不能拿半截分做计划。这里给“现分 + 已落实的终局分”投影。
+func _ai_live_captures(state, victory: Dictionary) -> int:
+	var caps: Dictionary = victory.get("captures", {})
+	var out := 0
+	for uid in ["C029", "C023"]:
+		if not caps.has(uid):
+			continue
+		var st: Dictionary = state.unit_state.get(str(uid), {})
+		var pow_has := bool(state.vp_ledger.get("pow", {}).has(uid))
+		var enemy_held: bool = (not st.is_empty()) and str(st.get("hex", "")) != "" \
+			and state.unit_side(str(uid)) != special_units.loyal_side(str(uid))
+		if pow_has or enemy_held:
+			out += 1
+	return out
+
+
+func _ai_leader_evacuated(state, uid: String) -> bool:
+	for departure in state.exit_log:
+		if str(departure.get("uid", "")) == uid \
+				and str(departure.get("side", "")) == special_units.loyal_side(uid):
+			return true
+	return false
+
+
+func _ai_project_final(state, victory: Dictionary, base: Dictionary) -> Dictionary:
+	var axis := int(base.get("axis", 0))
+	var allied := int(base.get("allied", 0))
+	var extra_details: Array = []
+	if state.game_over:
+		return {"axis": axis, "allied": allied, "vp": axis - allied, "extra": extra_details}
+	var departed := {}
+	var para_losses := 0
+	for loss in state.eliminated:
+		var uid := str(loss["id"])
+		departed[uid] = true
+		var unit: Dictionary = state.unit_def(uid)
+		if unit.get("type") == "fj" and str(unit.get("formation", "")) in ["1FJR", "2FJR"]:
+			para_losses += 1
+	var evacuations := {}
+	for departure in state.exit_log:
+		departed[departure["uid"]] = true
+		if departure["side"] == special_units.loyal_side(departure["uid"]):
+			evacuations[departure["uid"]] = int(departure["turn"])
+	# 已俘获（不在撤离名单且已在 POW/敌方手中）的领袖：现分计 0，投影补上。
+	var captures: Dictionary = victory.get("captures", {})
+	for uid in captures:
+		var item: Dictionary = captures[uid]
+		if evacuations.has(uid):
+			continue
+		var captured: bool = bool(state.vp_ledger.get("pow", {}).has(uid)) \
+			or (state.unit_state.has(uid) and str(state.unit_state[uid].get("hex", "")) != "" \
+				and state.unit_side(uid) != special_units.loyal_side(uid))
+		if not captured:
+			continue
+		if special_units.loyal_side(uid) == "allied":
+			axis += int(item["vp"])
+		else:
+			allied += int(item["vp"])
+		extra_details.append("%s已俘" % item["name"])
+	var communications: Array = victory.get("communications", [])
+	if not communications.is_empty():
+		var length := _cleared_communications(state, communications)
+		var line: Dictionary = _victory_rules["communications"]
+		var pts := mini(int(line["max"]), roundi(length / float(line["hexesPerPoint"])))
+		axis += pts
+		if pts > 0:
+			extra_details.append("交通线投影 +%d" % pts)
+	var air_losses := int(state.vp_ledger.get("airlift", {}).get("lost", 0))
+	var losses: Dictionary = _victory_rules["losses"]
+	var proj_loss := floori(para_losses / float(losses["paratroopersPerPoint"]) + 0.5) \
+		+ floori(air_losses / float(losses["ju52PerPoint"]) + 0.5)
+	var cur_loss := floori(para_losses / float(losses["paratroopersPerPoint"])) \
+		+ floori(air_losses / float(losses["ju52PerPoint"]))
+	if proj_loss > cur_loss:
+		allied += proj_loss - cur_loss
+		extra_details.append("损失投影 +%d" % (proj_loss - cur_loss))
+	return {"axis": axis, "allied": allied, "vp": axis - allied, "extra": extra_details}
+
+
+func _fj_aa_blockers(state, fh: String) -> Array:
+	var blockers: Array = []
+	if fh != "" and state != null and state.profile != null:
+		for auid in state.profile.fire_support.aa_units("allied"):
+			if state.profile.fire_support.aa_reaches(str(auid), fh):
+				blockers.append(str(auid))
+	return blockers
+
+
+func _fj_field_info(state, field: Dictionary) -> Dictionary:
+	var fhs: Array = field.get("hexes", [])
+	var fh := str(fhs[0]) if not fhs.is_empty() else ""
+	var controlled := false
+	if fh != "" and state.airdrop_mod != null:
+		controlled = bool(state.airdrop_mod.field_controlled(fh))
+	var blockers: Array = _fj_aa_blockers(state, fh)
+	# FJ 4.0a：机场内有敌方 AA 射程覆盖时不算控制（控制归属与 VP 都不给）。
+	return {"id": str(field.get("name", fh)), "hex": fh, "controlled": controlled,
+		"aa_blockers": blockers, "effective": controlled and blockers.is_empty()}
+
+
+## 判胜对照（新 AI 方案）：净分（德军−荷军）查档，桥/机场/领袖作为主动路径，
+## 并给出显式胜法（5.1 全桥、5.2 两机场 OR 俘女王+政府、5.3 跨档）。
 func ai_victory(state, side: String) -> Dictionary:
 	if state == null:
 		return {}
 	var vp_out: Dictionary = compute_vp(state)
 	var margin := int(vp_out.get("vp", 0))
-	var score := margin if side == "axis" else -margin
 	var sc = state.scenario if state.scenario is Dictionary and not state.scenario.is_empty() else _scenario
 	var victory = sc.get("victory", {}) if sc is Dictionary else {}
+	var mode := str(victory.get("mode", "points")) if victory is Dictionary else "points"
+	var projected := _ai_project_final(state, victory, vp_out) if victory is Dictionary else {"vp": margin, "extra": []}
+	var proj_margin := int(projected.get("vp", margin))
+	var live_caps := _ai_live_captures(state, victory) if victory is Dictionary else 0
+	var score := margin if side == "axis" else -margin
 	var raw: Array = victory.get("thresholds", []) if victory is Dictionary else []
 	var bands: Array = []
 	for t in raw:
@@ -1165,11 +1315,10 @@ func ai_victory(state, side: String) -> Dictionary:
 		else:
 			bands.append({"min": -hi, "max": -lo, "text": str(t.get("text", ""))})
 	bands.sort_custom(func(a, b): return int(a["min"]) < int(b["min"]))
-	# 5.1/5.2 这类没有数值档位的剧本按真实胜利条件折成二档/三档，
-	# 否则“有代价增援”拿不到扣分后是否掉档的判断依据。
 	if bands.is_empty() and victory is Dictionary:
-		match str(victory.get("mode", "points")):
+		match mode:
 			"bridges":
+				score = int(vp_out.get("bridgeGoal", 0))
 				var bg := int(vp_out.get("bridgeGoal", 0))
 				var got := int(vp_out.get("bridges", 0))
 				if bg > 0:
@@ -1183,8 +1332,7 @@ func ai_victory(state, side: String) -> Dictionary:
 							{"min": 1, "max": 999, "text": "荷军胜利"}]
 			"den_haag":
 				var fields := int(vp_out.get("airfields", 0))
-				var caps := int(vp_out.get("captured", 0))
-				var cap_win := caps >= 2
+				var cap_win := live_caps >= 2
 				if side == "axis":
 					score = fields + (10 if cap_win else 0)
 					bands = [{"min": -999, "max": 1, "text": "荷军胜利"},
@@ -1193,8 +1341,14 @@ func ai_victory(state, side: String) -> Dictionary:
 					score = 2 - mini(2, fields) - (10 if cap_win else 0)
 					bands = [{"min": -999, "max": 0, "text": "德军胜利"},
 						{"min": 1, "max": 999, "text": "荷军胜利"}]
+			"points":
+				# 5.3 用终局投影分判断档位/付费增援；现分另存 current_vp。
+				score = proj_margin if side == "axis" else -proj_margin
 	var paths: Array = []
+	var field_infos: Array = []
+	var win_plans: Array = []
 	if victory is Dictionary:
+		var bridge_ids: Array = []
 		for bridge in victory.get("bridges", []):
 			if not (bridge is Dictionary):
 				continue
@@ -1205,11 +1359,15 @@ func ai_victory(state, side: String) -> Dictionary:
 			if hexes.is_empty():
 				continue
 			var own: bool = _bridge_owner(state, bridge["path"]) == "axis"
-			paths.append({"id": "bridge:" + str(bridge.get("name", "")),
+			var bid := "bridge:" + str(bridge.get("name", ""))
+			bridge_ids.append(bid)
+			paths.append({"id": bid,
 				"label": str(bridge.get("name", "")), "side": side,
 				"hexes": hexes, "route": (bridge.get("path", []) as Array).duplicate(),
+				"kind": "bridge", "count": int(bridge.get("count", 1)),
 				"weight": maxf(1.0, float(bridge.get("vp", 1))) * maxi(1, int(bridge.get("count", 1))),
 				"met": own if side == "axis" else not own})
+		var field_ids: Array = []
 		for field in victory.get("airfields", []):
 			if not (field is Dictionary):
 				continue
@@ -1217,16 +1375,109 @@ func ai_victory(state, side: String) -> Dictionary:
 			if fhs.is_empty() or not state.hexes.has(str(fhs[0])):
 				continue
 			var fh := str(fhs[0])
-			var own: bool = bool(state.airdrop_mod.field_controlled(fh)) if state.airdrop_mod != null else false
-			paths.append({"id": "airfield:" + str(field.get("name", fh)),
+			var finfo := _fj_field_info(state, field)
+			field_infos.append(finfo)
+			var eff := bool(finfo.get("effective", false))
+			var fid := "airfield:" + str(field.get("name", fh))
+			field_ids.append(fid)
+			paths.append({"id": fid,
 				"label": str(field.get("name", fh)), "side": side,
 				"hexes": [fh], "weight": maxf(1.0, float(field.get("vp", 1))),
-				"met": own if side == "axis" else not own})
+				"kind": "airfield", "aa_blockers": finfo.get("aa_blockers", []),
+				"effective": eff,
+				"met": eff if side == "axis" else not eff})
+		# 5.2 政治领袖：俘获（德军）/撤离（荷军）两条独立路径。
+		var caps: Dictionary = victory.get("captures", {})
+		var political_ids: Array = ["C029", "C023"]
+		var cap_ids: Array = []
+		var evac_ids: Array = []
+		for uid in political_ids:
+			if not caps.has(uid):
+				continue
+			var item: Dictionary = caps[uid]
+			var st: Dictionary = state.unit_state.get(str(uid), {})
+			var uh := str(st.get("hex", ""))
+			var captured := _ai_live_captures(state, {"captures": {uid: item}}) > 0
+			var evacuated := _ai_leader_evacuated(state, uid)
+			var cpath: String = "capture:" + str(uid)
+			var epath: String = "evac:" + str(uid)
+			cap_ids.append(cpath)
+			evac_ids.append(epath)
+			paths.append({"id": cpath, "label": "俘获" + str(item.get("name", uid)),
+				"side": "axis", "hexes": [uh] if uh != "" and state.hexes.has(uh) else [],
+				"weight": 2.0, "kind": "capture", "met": captured})
+			var ehex: Array = []
+			if uid in ["C029", "C023"]:
+				var ekeys: Array = state.exit_hexes.keys()
+				ekeys.sort()
+				for eh in ekeys:
+					ehex.append(str(eh))
+			paths.append({"id": epath, "label": "撤离" + str(item.get("name", uid)),
+				"side": "allied", "hexes": ehex, "weight": 2.0,
+				"kind": "evac", "met": evacuated})
+		if mode == "bridges":
+			var all_bid := "all_bridges"
+			paths.append({"id": all_bid, "label": "控制全部计分桥", "side": "axis",
+				"hexes": [], "weight": 4.0, "kind": "win_all", "win": true,
+				"requires": bridge_ids,
+				"met": bridge_ids.all(func(id): return _path_met(paths, str(id), "axis"))})
+			win_plans = [
+				{"id": "all_bridges", "owner": "axis", "side": "axis",
+					"label": "终局控制全部 4 座计分桥", "mode": "all",
+					"requires": bridge_ids, "tier": 2, "latest_turn": int(sc.get("lastTurn", state.turn))},
+				{"id": "deny_bridges", "owner": "allied", "side": "allied",
+					"label": "守住任一处桥梁", "mode": "all", "negate": true,
+					"requires": bridge_ids, "tier": 2, "latest_turn": int(sc.get("lastTurn", state.turn))},
+			]
+		elif mode == "den_haag":
+			var last_turn := int(sc.get("lastTurn", state.turn))
+			var two_id := "two_airfields"
+			var polit_id := "capture_leaders"
+			var two_met := 0
+			for fi in field_infos:
+				if bool(fi.get("effective", false)):
+					two_met += 1
+			var cap_met := cap_ids.all(func(id): return _path_met(paths, str(id), "axis"))
+			paths.append({"id": two_id, "label": "控制至少两个有效机场", "side": "axis",
+				"hexes": [], "weight": 4.0, "kind": "win_count", "win": true,
+				"requires": field_ids, "count": 2, "met": two_met >= 2})
+			paths.append({"id": polit_id, "label": "俘获女王与政府", "side": "axis",
+				"hexes": [], "weight": 4.0, "kind": "win_all", "win": true,
+				"requires": cap_ids, "met": cap_met})
+			win_plans = [
+				{"id": "two_airfields", "owner": "axis", "side": "axis",
+					"label": "终局控制三机场中至少两个（受荷军 AA 覆盖的机场不算有效控制）",
+					"mode": "count", "count": 2, "requires": field_ids,
+					"tier": 2, "latest_turn": last_turn},
+				{"id": "capture_leaders", "owner": "axis", "side": "axis",
+					"label": "同时俘获威廉明娜女王与荷兰政府",
+					"mode": "all", "requires": cap_ids, "tier": 2, "latest_turn": last_turn},
+				{"id": "deny_axis", "owner": "allied", "side": "allied",
+					"label": "阻止德军两机场或女王+政府任一胜法",
+					"mode": "all", "negate_plans": ["two_airfields", "capture_leaders"],
+					"tier": 2, "latest_turn": last_turn},
+			]
+		elif mode == "points":
+			win_plans = [
+				{"id": "score_band", "owner": side, "side": side,
+					"label": "净分查档，交通线/损失按终局投影", "mode": "score",
+					"tier": 2, "latest_turn": int(sc.get("lastTurn", state.turn))},
+			]
 	var last_turn: int = int(sc.get("lastTurn", state.turn)) if sc is Dictionary else int(state.turn)
 	return {"source": "fj", "side": side, "score": score, "vp": margin,
-		"bands": bands, "paths": paths,
+		"projected_vp": proj_margin, "projected": projected,
+		"live_captures": live_caps, "airfield_info": field_infos,
+		"bands": bands, "paths": paths, "win_plans": win_plans,
 		"remaining_turns": maxi(0, last_turn - int(state.turn) + 1),
-		"notes": ["有代价增援整组收费：只有跨档/守档需要时才投入"]}
+		"last_turn": last_turn,
+		"notes": ["有代价增援整组收费：只有跨档/守档需要时才投入；同组入场后全灭/撤出已扣分保留"]}
+
+
+func _path_met(paths: Array, pid: String, side: String) -> bool:
+	for p in paths:
+		if p is Dictionary and str(p.get("id", "")) == pid:
+			return bool(p.get("met", false)) if str(p.get("side", "")) == side else not bool(p.get("met", false))
+	return false
 
 
 func compute_vp(state) -> Dictionary:
@@ -1253,7 +1504,9 @@ func compute_vp(state) -> Dictionary:
 		if not in_play_area(hx):
 			continue
 		owners[hx] = "allied" if state.control_of(hx) == "allied" else ""
-		if state.airdrop_mod.field_controlled(hx):
+		# 4.0a：机场内有敌方（荷军）AA 射程覆盖时不算控制，不计德军机场 VP。
+		var field_ok: bool = state.airdrop_mod.field_controlled(hx) and _fj_aa_blockers(state, hx).is_empty()
+		if field_ok:
 			owners[hx] = "axis"
 			controlled_fields += 1
 			axis += int(field["vp"])

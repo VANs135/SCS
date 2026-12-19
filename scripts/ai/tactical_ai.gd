@@ -49,12 +49,18 @@ func _init(p_difficulty: String = "veteran") -> void:
 
 func setup(p_state: GameState, p_side: String) -> void:
 	super.setup(p_state, p_side)
+	if planner != null:
+		planner.difficulty = difficulty
 	evaluator = AiEvaluatorScript.new()
 	evaluator.setup(p_state, p_side, difficulty)
+	if planner != null:
+		evaluator.set_planner(planner)
 
 
 func set_difficulty(p_difficulty: String) -> void:
 	difficulty = p_difficulty
+	if planner != null:
+		planner.difficulty = p_difficulty
 	if evaluator != null:
 		evaluator.difficulty = p_difficulty
 
@@ -65,6 +71,10 @@ func begin_half_turn() -> void:
 	_field_rev = -999999
 	_field_phase = -1
 	ace_fallbacks = 0
+	if planner != null:
+		planner.invalidate()
+	if evaluator != null:
+		evaluator.invalidate()
 
 
 func step() -> Dictionary:
@@ -199,6 +209,9 @@ func _step_move() -> bool:
 		# 断补单位允许往任意可达格挪回补给网（补给风险是老兵评分器的一等项）。
 		var escape_oos: bool = bool(unit.get("oos", false)) and evaluator.supply_known() \
 			and not evaluator.in_supply(start)
+		# 战役计划层预留：已达成目标的守备单位留在原地（超堆叠疏散/断补回网例外）。
+		if planner != null and planner.is_reserved(uid) and not disperse and not escape_oos:
+			continue
 		# 整桥/跨格桥判控制要求“跨过整座桥”（FJ 4.0a）：途径带 route 的
 		# 未达成胜利路径时，踩在桥面上就向另一端穿过去，而不是停在桥中。
 		if not disperse and not escape_oos and evaluator != null:

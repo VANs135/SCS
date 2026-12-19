@@ -425,9 +425,11 @@ func ai_brief(state, side: String) -> Dictionary:
 		return {}
 	var targets: Array = []
 	for loc in vic.get("locations", []):
-		if not (loc is Dictionary) or bool(loc.get("entryOnly", false)):
+		if not (loc is Dictionary):
 			continue
 		var w := maxf(1.0, float(loc.get("vp", 1)))
+		if bool(loc.get("entryOnly", false)):
+			w = maxf(w, 1.5)
 		var label := str(loc.get("name", ""))
 		for hx in loc.get("hexes", []):
 			var h := str(hx)
@@ -437,16 +439,66 @@ func ai_brief(state, side: String) -> Dictionary:
 	if bool(vic.get("lossPenalty", true)):
 		notes.append("装甲/炮兵损失按 2.1 扣分，避免无谓消耗")
 	notes.append("胜利点地点归 %s 计分，苏军须夺占，轴心须固守" % objective_side())
-	return {"source": "rostov", "targets": targets, "notes": notes}
+	notes.append("一次性进入奖励与地点控制分分开记账；地点失守只降为 enterVp，不抹掉进入奖励")
+	if str(vic.get("westPenalty", "")) == "any":
+		notes.append("2.2：河西有任何苏军则德军总扣 1 分（不分补给）")
+	elif bool(vic.get("lossPenalty", true)):
+		notes.append("苏军滞留 Krinka/Mius 河西且有补给会逐枚扣德军 1 分")
+	return {"source": "rostov", "targets": targets, "notes": notes,
+		"plans": _ai_brief_plans(state.scenario, side)}
 
 
-## 判胜对照（新 AI 方案）：把 2.x 的 VP 分档、地点目标与剩余回合交给 AI。
-## score 对 side 而言越大越好；bands 按 score 从低到高排列。
+func _ai_brief_plans(sc: Dictionary, side: String) -> Array:
+	var sid := str(sc.get("scenarioId", "")) if sc is Dictionary else ""
+	if sid == "2.2":
+		return [
+			{"id": "seven_items", "side": "axis", "historical": true,
+				"label": "七项各 1 分：塔甘罗格/Krym/新切尔卡斯克/库伊贝舍沃/马洛奇斯佳科沃/斯大林诺 + 进入罗斯托夫；德净得 5 分胜"},
+			{"id": "soviet_west_penalty", "side": "soviet",
+				"label": "压低德军得分，并让任一苏军留在河西触发德军总扣 1 分"},
+		]
+	var soviet_text := "先找最短改变胜负路径：夺回一个关键城格、让河西有补给苏军滞留、增加德军装甲/炮兵计分损失"
+	if sid == "2.4":
+		soviet_text += "；2.4 ≤10 苏胜、11–13 平"
+	return [
+		{"id": "fast_rostov", "side": "axis", "historical": true,
+			"label": "快进罗斯托夫拿进入奖励(+3)再争全城 15 分；比较有限夺点/全城/守终局净收益，估算守城失兵风险与撤出保留分数"},
+		{"id": "full_city_hold", "side": "axis",
+			"label": "完整控制罗斯托夫 5 格并守到终局（15 分）；曾同时控全城后失守仍留 5 分进入奖励"},
+		{"id": "limited_points", "side": "axis",
+			"label": "保周边高价值地点与已有分数，未备时不一味投入全城"},
+		{"id": "soviet_counter", "side": "soviet", "label": soviet_text},
+	]
+
+
+## 终局投影：compute_vp 只在 game_over 计河西苏军扣分；AI 计划需要看到当前
+## 已成立的河西风险，否则苏军会把“本回合已有河西部队”留到最后才发现。
+func _ai_projected_vp(state) -> Dictionary:
+	var base: Dictionary = compute_vp(state)
+	var vp := int(base.get("vp", 0))
+	var extra: Array = []
+	if not state.game_over:
+		var vic: Dictionary = state.scenario.get("victory", {})
+		var west_model := str(vic.get("westPenalty", "perUnit"))
+		var supplied_only := west_model == "perUnit"
+		var west_n := soviet_west_vp_penalty(state, supplied_only)
+		var west := west_n if supplied_only else (1 if west_n > 0 else 0)
+		if west > 0:
+			vp -= west
+			extra.append("河西苏军投影 -%d" % west)
+	return {"vp": vp, "base_vp": int(base.get("vp", 0)), "extra": extra}
+
+
+## 判胜对照（新 AI 方案）：把 2.x 的 VP 分档、地点目标与剩余回合交给 AI，
+## 地点分/进入奖励分开，另给 2.1/2.3/2.4 的快进/全城/守终局/有限目标胜法。
 func ai_victory(state, side: String) -> Dictionary:
 	if state == null:
 		return {}
-	var vp := int(compute_vp(state).get("vp", 0))
-	var score := vp if side == "axis" else -vp
+	var vp_out: Dictionary = compute_vp(state)
+	var vp := int(vp_out.get("vp", 0))
+	var proj := _ai_projected_vp(state)
+	var proj_vp := int(proj.get("vp", vp))
+	var score := proj_vp if side == "axis" else -proj_vp
 	var vic = state.scenario.get("victory", {})
 	var bands: Array = []
 	var raw: Array = vic.get("thresholds", []) if vic is Dictionary else []
@@ -465,27 +517,96 @@ func ai_victory(state, side: String) -> Dictionary:
 		bands.sort_custom(func(a, b): return int(a["min"]) < int(b["min"]))
 	var paths: Array = []
 	if vic is Dictionary:
+		var objective := objective_side()
 		for loc in vic.get("locations", []):
-			if not (loc is Dictionary) or bool(loc.get("entryOnly", false)):
+			if not (loc is Dictionary):
 				continue
 			var hexes: Array = []
-			var held := true
+			var held_count := 0
 			for hx in loc.get("hexes", []):
 				var h := str(hx)
 				if state.hexes.has(h):
 					hexes.append(h)
-					if str(state.control_of(h)) != "axis":
-						held = false
+					if str(state.control_of(h)) == objective:
+						held_count += 1
 			if hexes.is_empty():
 				continue
-			paths.append({"id": "loc:" + str(loc.get("name", "")),
-				"label": str(loc.get("name", "")), "side": side,
+			var loc_name := str(loc.get("name", ""))
+			var entry_only := bool(loc.get("entryOnly", false))
+			var entered: bool = bool(state.entered.get(objective, {}).get(hexes[0], false))
+			if entry_only:
+				for hx in hexes:
+					if bool(state.entered.get(objective, {}).get(str(hx), false)):
+						entered = true
+						break
+			var met_full := (held_count >= hexes.size()) if not entry_only else entered
+			var met := met_full if side == "axis" else not met_full
+			var path := {"id": "loc:" + loc_name, "label": loc_name, "side": side,
 				"hexes": hexes, "weight": maxf(1.0, float(loc.get("vp", 1))),
-				"met": held if side == "axis" else not held})
-	var last_turn: int = int(state.scenario.get("lastTurn", state.turn)) if state.scenario is Dictionary else int(state.turn)
-	var remaining := maxi(0, last_turn - int(state.turn) + 1)
+				"vp": int(loc.get("vp", 0)), "enter_vp": int(loc.get("enterVp", 0)),
+				"entry_only": entry_only, "held": held_count >= hexes.size(),
+				"initial_owner": str(loc.get("initialOwner", "")),
+				"met": met, "kind": "entry_only" if entry_only else "location",
+				"progress": {"held_hexes": held_count, "total_hexes": hexes.size(),
+					"entered": entered}}
+			paths.append(path)
+		# 河西苏军扣分作为威胁路径，供苏军保留、德军驱赶。
+		var west_model := str(vic.get("westPenalty", "perUnit"))
+		var supplied_only := west_model == "perUnit"
+		var west_n := soviet_west_vp_penalty(state, supplied_only)
+		var west_hexes: Array = []
+		for uid in state.unit_state:
+			if state.is_alive(uid) and state.unit_side(uid) == "soviet":
+				var uh := str(state.unit_state[uid].get("hex", ""))
+				if uh != "" and state.hexes.has(uh) and is_west_of_krinka_mius(state, uh):
+					west_hexes.append(uh)
+		if west_model != "" or west_n > 0 or bool(vic.get("lossPenalty", true)):
+			paths.append({"id": "west_penalty", "label": "苏军滞留河西扣分",
+				"side": "soviet" if side == "soviet" else "axis",
+				"hexes": west_hexes, "weight": 1.0,
+				"met": (west_n > 0) if side == "soviet" else (west_n == 0),
+				"kind": "west_penalty", "progress": {"west_units": west_n, "model": west_model}})
+		var last_turn: int = int(state.scenario.get("lastTurn", state.turn)) if state.scenario is Dictionary else int(state.turn)
+		var win_plans: Array = []
+		var sid := str(state.scenario.get("scenarioId", "")) if state.scenario is Dictionary else ""
+		if sid in ["2.1", "2.3", "2.4"]:
+			win_plans = [
+				{"id": "fast_enter", "owner": "axis", "side": "axis",
+					"label": "快进罗斯托夫拿一次性进入奖励，再视代价决定是否争全城",
+					"mode": "all", "requires": ["loc:进入罗斯托夫"], "tier": 1,
+					"latest_turn": last_turn, "historical": true},
+				{"id": "full_city", "owner": "axis", "side": "axis",
+					"label": "完整控制罗斯托夫并守到终局（地点分 15，进入奖励保留）",
+					"mode": "all", "requires": ["loc:Rostov"], "tier": 3,
+					"latest_turn": last_turn},
+				{"id": "hold_lead", "owner": "axis", "side": "axis",
+					"label": "守住已有地点分到终局，估算守城失兵风险后可撤出保分",
+					"mode": "score", "tier": 2, "latest_turn": last_turn},
+				{"id": "soviet_shortest", "owner": "soviet", "side": "soviet",
+					"label": "最短改变胜负路径：反夺一个关键城格、保留河西有补给苏军、打击德军装甲/炮兵",
+					"mode": "score", "tier": 2, "latest_turn": last_turn},
+			]
+		else:
+			win_plans = [
+				{"id": "seven_items", "owner": "axis", "side": "axis",
+					"label": "七项各地 1 分，德净得 5 分胜", "mode": "score",
+					"tier": 2, "latest_turn": last_turn, "historical": true},
+				{"id": "soviet_west", "owner": "soviet", "side": "soviet",
+					"label": "压低德军分并在河西保留任一苏军触发总扣 1 分", "mode": "score",
+					"tier": 2, "latest_turn": last_turn},
+			]
+		var remaining := maxi(0, last_turn - int(state.turn) + 1)
+		return {"source": "rostov", "side": side, "score": score, "vp": vp,
+			"projected_vp": proj_vp, "projected": proj,
+			"west_penalty_now": west_n, "west_penalty_model": west_model,
+			"bands": bands, "paths": paths, "win_plans": win_plans,
+			"remaining_turns": remaining, "last_turn": last_turn,
+			"notes": ["罗斯托夫按轴心净分查档；苏军尽量压低轴心分",
+				"进入奖励一次性保留，地点失守只降为 enterVp"]}
+	var last_turn2: int = int(state.scenario.get("lastTurn", state.turn)) if state.scenario is Dictionary else int(state.turn)
 	return {"source": "rostov", "side": side, "score": score, "vp": vp,
-		"bands": bands, "paths": paths, "remaining_turns": remaining,
+		"projected_vp": proj_vp, "bands": bands, "paths": paths, "win_plans": [],
+		"remaining_turns": maxi(0, last_turn2 - int(state.turn) + 1),
 		"notes": ["罗斯托夫按轴心净分查档；苏军尽量压低轴心分"]}
 
 

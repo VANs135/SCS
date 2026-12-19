@@ -6,10 +6,14 @@ extends RefCounted
 ## call an air strike — while dice, supply, DG/OOS, stacking and VP stay in the
 ## rules layer. Anything it cannot decide simply ends the phase.
 
+const AiCampaignPlannerScript = preload("res://scripts/ai/ai_campaign_planner.gd")
+
 var state: GameState
 ## 侧别由外壳 setup() 传入，这里不预置任何作品 id。
 var side := ""
 var rng := RandomNumberGenerator.new()
+## 战役计划层：三档 AI 共用（新兵也按计划目标/预留守备行动）。
+var planner = null
 
 ## What the half-turn actually did, for the one-line report.
 var counts := {"barrage": 0, "air": 0, "reinforcement": 0, "combat": 0, "overrun": 0, "move": 0}
@@ -34,6 +38,8 @@ func setup(p_state: GameState, p_side: String) -> void:
 	state = p_state
 	side = p_side
 	rng.seed = 19410726
+	planner = AiCampaignPlannerScript.new()
+	planner.setup(state, side)
 
 
 ## 多候选减损：先弃已经掉过一步的，再弃防御低、攻击低、移动低的；
@@ -598,6 +604,27 @@ func _ai_finish_loss_pending(pending: Dictionary) -> void:
 
 # ------------------------------------------------------------------ movement
 func _move_targets() -> Array:
+	if planner != null:
+		planner.ensure()
+		var pg: Dictionary = planner.goal_weights()
+		var ph: Dictionary = planner.hold_weights()
+		if not pg.is_empty() or not ph.is_empty():
+			var plan_targets: Array = []
+			var keys: Array = pg.keys()
+			keys.sort_custom(func(a, b):
+				var wa := float(pg.get(a, 0.0))
+				var wb := float(pg.get(b, 0.0))
+				if wa != wb:
+					return wa > wb
+				return str(a) < str(b))
+			for k in keys:
+				if state.hexes.has(str(k)):
+					plan_targets.append(str(k))
+			for k in ph:
+				if state.hexes.has(str(k)) and not plan_targets.has(str(k)):
+					plan_targets.append(str(k))
+			if not plan_targets.is_empty():
+				return plan_targets
 	var enemies := state.enemy_hex_set(side).keys()
 	if not enemies.is_empty():
 		return enemies
@@ -641,6 +668,9 @@ func _build_queue(targets: Array) -> void:
 			continue
 		var d := HexGrid.distance(hx, _nearest(hx, targets)) if not targets.is_empty() else 0
 		var crowded := state.phase != GameState.Phase.ROAD_MARCH and state.stack_room_at(hx, side, [u]) == 0
+		# 预留单位守已达成目标；超堆叠疏散时解除。
+		if planner != null and planner.is_reserved(u) and not crowded:
+			continue
 		rows.append({"uid": u, "d": d, "crowded": crowded, "ma": state.effective_ma(u)})
 	rows.sort_custom(func(a, b):
 		if a.crowded != b.crowded:
@@ -671,6 +701,8 @@ func _step_move() -> bool:
 		if start == "":
 			continue
 		var disperse := int(occupied.get(start, 0)) > 1 and state.stack_room_at(start, side, [uid]) == 0
+		if planner != null and planner.is_reserved(uid) and not disperse:
+			continue
 		var goal := _nearest(start, targets)
 		if goal == "" and not disperse:
 			continue
@@ -794,6 +826,14 @@ func _choose_advance_units(target_hx: String, attacker_ids: Array) -> Array:
 		if bool(path.get("met", false)):
 			for hx in hs:
 				guard[str(hx)] = true
+	if planner != null:
+		planner.ensure()
+		# 战役计划层：已达成且需守备的目标格不抽空最后守军；预留单位不推进。
+		for hx in planner.hold_weights():
+			if state.hexes.has(str(hx)):
+				guard[str(hx)] = true
+		for hx in planner.reserved_hexes():
+			guard[str(hx)] = true
 	if guard.is_empty():
 		return candidates
 	var by_origin: Dictionary = {}

@@ -2357,129 +2357,407 @@ func ai_victory(state, side: String) -> Dictionary:
 	var score := vp if side == "allied" else -vp
 	var vic = state.scenario.get("victory", {})
 	var bands: Array = []
-	if vic is Dictionary:
-		var raw: Array = vic.get("thresholds", [])
-		if raw.is_empty() and vic.get("levels", []) is Array:
-			raw = vic.get("levels", [])
-		var prev := -999
-		for t in raw:
-			if not (t is Dictionary):
-				continue
-			var hi := int(t.get("max", 999))
-			var text := str(t.get("text", ""))
-			if side == "allied":
-				bands.append({"min": prev, "max": hi, "text": text})
-			else:
-				bands.append({"min": -hi, "max": -prev, "text": text})
-			prev = hi + 1
-		if side != "allied":
-			bands.sort_custom(func(a, b): return int(a["min"]) < int(b["min"]))
-		var win_at := int(vic.get("winAtVp", 0))
-		if bands.is_empty() and win_at > 0:
-			if side == "allied":
-				bands = [{"min": -999, "max": win_at - 1, "text": "德军胜"},
-					{"min": win_at, "max": 999, "text": "盟军胜"}]
-			else:
-				bands = [{"min": -999, "max": -win_at, "text": "盟军胜"},
-					{"min": -win_at + 1, "max": 999, "text": "德军胜"}]
 	var objs: Array = _scenario_objectives()
-	var by_id := {}
-	for oo in objs:
-		if oo is Dictionary:
-			by_id[str(oo.get("id", ""))] = oo
-	# 没有数值阈值表（5.5–5.10、5.12 等按目标条件判胜）时，把 win 目标折算成
-	# 对 side 越大越好的档位：己方达成得正级，对方达成得负级。
-	if bands.is_empty():
-		var own_wins: Array = []
-		var opp_wins: Array = []
-		for o in objs:
-			if not (o is Dictionary) or not bool(o.get("win", false)):
-				continue
-			if str(o.get("side", "allied")) == side:
-				own_wins.append(o)
-			else:
-				opp_wins.append(o)
-		var own_tier := _win_best_tier(state, own_wins, by_id)
-		var opp_tier := _win_best_tier(state, opp_wins, by_id)
-		var own_tiers := _win_tier_map(own_wins)
-		var opp_tiers := _win_tier_map(opp_wins)
-		if not own_wins.is_empty() and opp_wins.is_empty():
-			score = own_tier
-			bands.append({"min": -999, "max": 0, "text": _default_win_text(vic, side)})
-			bands.append_array(_win_bands(own_tiers, 999))
-		elif own_wins.is_empty() and not opp_wins.is_empty():
-			score = -opp_tier
-			var opp_label := _side_zh(str(opp_wins[0].get("side", "")))
-			var keys: Array = opp_tiers.keys()
-			keys.sort()
-			for i in range(keys.size() - 1, -1, -1):
-				var tk := int(keys[i])
-				bands.append({"min": -tk, "max": -tk,
-					"text": opp_label + str(opp_tiers[tk])})
-			bands.append({"min": 0, "max": 999, "text": _side_zh(side) + "胜"})
-		elif not own_wins.is_empty() and not opp_wins.is_empty():
-			score = own_tier * 10 - opp_tier * 10
-			bands = [{"min": -999, "max": -10, "text": _side_zh(str(opp_wins[0].get("side", ""))) + "胜"},
-				{"min": 0, "max": 0, "text": "未决"},
-				{"min": 10, "max": 999, "text": _side_zh(side) + "胜"}]
-	var win_ids := {}
-	var req_ids := {}
-	for o in objs:
-		if not (o is Dictionary) or not bool(o.get("win", false)):
-			continue
-		win_ids[str(o.get("id", ""))] = true
-		for rid in o.get("requires", []):
-			req_ids[str(rid)] = true
+	var campaign := objs.is_empty()
 	var paths: Array = []
-	for o in objs:
-		if not (o is Dictionary):
-			continue
-		var kind := str(o.get("type", ""))
-		if kind == "manual" or kind == "loss_cap" or kind == "reinforcement_forfeit":
-			continue
-		var oid := str(o.get("id", ""))
-		var os := str(o.get("side", "allied"))
-		var hexes: Array = []
-		if kind == "control_hexes":
-			for hx in o.get("hexes", []):
-				if state.hexes.has(str(hx)):
-					hexes.append(str(hx))
-		elif kind == "control_ring":
-			hexes = _ring_of(state, str(o.get("hex", "")), int(o.get("radius", 1)))
-		elif kind == "exit_units" or kind == "exit_steps":
-			var exit_side := str(state.exit_rule.get("side", ""))
-			if exit_side in ["", os]:
-				var ekeys: Array = state.exit_hexes.keys()
-				ekeys.sort()
-				for eh in ekeys:
-					hexes.append(str(eh))
-		elif kind == "supply_trace" or kind == "supply_trace_per_turn" or kind == "blocked_supply":
-			for hk in ["to", "from"]:
-				var hx0 := normalize_hex(str(o.get(hk, "")), state.hexes)
-				if hx0 != "" and state.hexes.has(hx0) and not hexes.has(hx0):
-					hexes.append(hx0)
-		elif o.has("hex") and state.hexes.has(str(o.get("hex", ""))):
-			hexes = [str(o.get("hex", ""))]
-		if hexes.is_empty():
-			continue
-		var weight := maxf(1.0, float(o.get("vps", 1.0)))
-		if win_ids.has(oid):
-			weight = maxf(2.0, weight)
-		elif req_ids.has(oid):
-			weight = maxf(1.5, weight)
-		var res := _eval_objective(state, o)
-		var met := bool(res.get("met", false))
-		if o.has("requires") or kind == "exit_units":
-			met = _objective_effective_met(state, o, by_id, 0)
-		paths.append({"id": oid, "label": str(o.get("label", oid)),
-			"side": os, "hexes": hexes, "weight": weight,
-			"met": met,
-			"deadline_turn": _objective_deadline(o)})
+	var win_plans: Array = []
 	var last_turn: int = int(state.scenario.get("lastTurn", state.turn)) if state.scenario is Dictionary else int(state.turn)
+	if campaign:
+		paths = _campaign_paths(state)
+		var campaign_status: Dictionary = _arnhem_supply(state)
+		var camp_win := bool(campaign_status.get("supplied", false))
+		if side == "allied":
+			score = 1 if camp_win else 0
+			bands = [{"min": -999, "max": 0, "text": "德军胜"},
+				{"min": 1, "max": 999, "text": "盟军胜"}]
+		else:
+			score = 0 if camp_win else 1
+			bands = [{"min": -999, "max": 0, "text": "盟军胜"},
+				{"min": 1, "max": 999, "text": "德军胜"}]
+		win_plans = [
+			{"id": "campaign_allied", "owner": "allied", "side": "allied",
+				"label": "4.0：终局阿纳姆城区内保有盟军空降单位，且 XXX 补给线经 A 入场区通到该格",
+				"mode": "all", "requires": ["arnhem_airborne", "arnhem_supply"],
+				"tier": 2, "latest_turn": last_turn},
+			{"id": "campaign_german", "owner": "german", "side": "german",
+				"label": "4.0：破坏城区空降单位存在或切断 XXX 补给线",
+				"negate": true, "mode": "all",
+				"requires": ["arnhem_airborne", "arnhem_supply"],
+				"tier": 2, "latest_turn": last_turn},
+		]
+	else:
+		if vic is Dictionary:
+			var raw: Array = vic.get("thresholds", [])
+			if raw.is_empty() and vic.get("levels", []) is Array:
+				raw = vic.get("levels", [])
+			var prev := -999
+			for t in raw:
+				if not (t is Dictionary):
+					continue
+				var hi := int(t.get("max", 999))
+				var text := str(t.get("text", ""))
+				if side == "allied":
+					bands.append({"min": prev, "max": hi, "text": text})
+				else:
+					bands.append({"min": -hi, "max": -prev, "text": text})
+				prev = hi + 1
+			if side != "allied":
+				bands.sort_custom(func(a, b): return int(a["min"]) < int(b["min"]))
+			var win_at := int(vic.get("winAtVp", 0))
+			if bands.is_empty() and win_at > 0:
+				if side == "allied":
+					bands = [{"min": -999, "max": win_at - 1, "text": "德军胜"},
+						{"min": win_at, "max": 999, "text": "盟军胜"}]
+				else:
+					bands = [{"min": -999, "max": -win_at, "text": "盟军胜"},
+						{"min": -win_at + 1, "max": 999, "text": "德军胜"}]
+		var by_id := {}
+		for oo in objs:
+			if oo is Dictionary:
+				by_id[str(oo.get("id", ""))] = oo
+		# 没有数值阈值表（5.5–5.10、5.12 等按目标条件判胜）时，把 win 目标折算成
+		# 对 side 越大越好的档位：己方达成得正级，对方达成得负级。
+		if bands.is_empty():
+			var own_wins: Array = []
+			var opp_wins: Array = []
+			for o in objs:
+				if not (o is Dictionary) or not bool(o.get("win", false)):
+					continue
+				if str(o.get("side", "allied")) == side:
+					own_wins.append(o)
+				else:
+					opp_wins.append(o)
+			var own_tier := _win_best_tier(state, own_wins, by_id)
+			var opp_tier := _win_best_tier(state, opp_wins, by_id)
+			var own_tiers := _win_tier_map(own_wins)
+			var opp_tiers := _win_tier_map(opp_wins)
+			if not own_wins.is_empty() and opp_wins.is_empty():
+				score = own_tier
+				bands.append({"min": -999, "max": 0, "text": _default_win_text(vic, side)})
+				bands.append_array(_win_bands(own_tiers, 999))
+			elif own_wins.is_empty() and not opp_wins.is_empty():
+				score = -opp_tier
+				var opp_label := _side_zh(str(opp_wins[0].get("side", "")))
+				var keys: Array = opp_tiers.keys()
+				keys.sort()
+				for i in range(keys.size() - 1, -1, -1):
+					var tk := int(keys[i])
+					bands.append({"min": -tk, "max": -tk,
+						"text": opp_label + str(opp_tiers[tk])})
+				bands.append({"min": 0, "max": 999, "text": _side_zh(side) + "胜"})
+			elif not own_wins.is_empty() and not opp_wins.is_empty():
+				score = own_tier * 10 - opp_tier * 10
+				bands = [{"min": -999, "max": -10, "text": _side_zh(str(opp_wins[0].get("side", ""))) + "胜"},
+					{"min": 0, "max": 0, "text": "未决"},
+					{"min": 10, "max": 999, "text": _side_zh(side) + "胜"}]
+		var win_ids := {}
+		var req_ids := {}
+		for o in objs:
+			if not (o is Dictionary):
+				continue
+			if bool(o.get("win", false)):
+				win_ids[str(o.get("id", ""))] = true
+			for rid in o.get("requires", []):
+				req_ids[str(rid)] = true
+		for o in objs:
+			if not (o is Dictionary):
+				continue
+			var kind := str(o.get("type", ""))
+			var oid := str(o.get("id", ""))
+			var os := str(o.get("side", "allied"))
+			var hexes: Array = []
+			if kind == "control_hexes":
+				for hx in o.get("hexes", []):
+					if state.hexes.has(str(hx)):
+						hexes.append(str(hx))
+			elif kind == "control_ring":
+				hexes = _ring_of(state, str(o.get("hex", "")), int(o.get("radius", 1)))
+			elif kind == "adjacent_occupied":
+				hexes = _adjacent_anchor_hexes(state, os)
+			elif kind == "exit_units" or kind == "exit_steps":
+				var exit_side := str(state.exit_rule.get("side", ""))
+				if exit_side in ["", os]:
+					var ekeys: Array = state.exit_hexes.keys()
+					ekeys.sort()
+					for eh in ekeys:
+						hexes.append(str(eh))
+			elif kind == "supply_trace" or kind == "supply_trace_per_turn" or kind == "blocked_supply":
+				for hk in ["to", "from"]:
+					var hx0 := normalize_hex(str(o.get(hk, "")), state.hexes)
+					if hx0 != "" and state.hexes.has(hx0) and not hexes.has(hx0):
+						hexes.append(hx0)
+				for extra in o.get("also", []):
+					var hx1 := normalize_hex(str(extra), state.hexes)
+					if hx1 != "" and state.hexes.has(hx1) and not hexes.has(hx1):
+						hexes.append(hx1)
+			elif kind == "blocked_supply_streak":
+				var hx2 := normalize_hex(str(o.get("to", "")), state.hexes)
+				if hx2 != "" and state.hexes.has(hx2):
+					hexes.append(hx2)
+			elif o.has("hex") and state.hexes.has(str(o.get("hex", ""))):
+				hexes = [str(o.get("hex", ""))]
+			elif o.has("hexes") and o.get("hexes") is Array:
+				for hx3 in o.get("hexes", []):
+					if state.hexes.has(str(hx3)):
+						hexes.append(str(hx3))
+			var weight := maxf(1.0, float(o.get("vps", 1.0)))
+			if kind == "supply_trace_per_turn":
+				weight = maxf(1.5, float(o.get("vpsPerTurn", 1)))
+			if kind == "reinforcement_forfeit":
+				weight = 0.0
+			elif win_ids.has(oid):
+				weight = maxf(3.0, weight)
+			elif req_ids.has(oid):
+				weight = maxf(1.8, weight)
+			var res := _eval_objective(state, o)
+			var met := bool(res.get("met", false))
+			if o.has("requires") or kind == "exit_units":
+				met = _objective_effective_met(state, o, by_id, 0)
+			if kind == "supply_trace_per_turn":
+				# 逐回合目标不是一次性：met 表示“本回合当前通”，规划层还会看
+				# ongoing 标志继续守线；历史累计分在 progress.awarded。
+				met = bool(res.get("current_ok", false))
+			var path := {"id": oid, "label": str(o.get("label", oid)),
+				"side": os, "hexes": hexes, "weight": weight, "met": met,
+				"win": bool(o.get("win", false)), "requires": (o.get("requires", []) as Array).duplicate(),
+				"kind": kind, "deadline_turn": _objective_deadline(o),
+				"progress": _objective_progress(state, o, res)}
+			if kind == "supply_trace_per_turn":
+				path["ongoing"] = true
+				path["fromTurn"] = int(o.get("fromTurn", 1))
+			if kind == "exit_units" or kind == "exit_steps":
+				path["exit_path"] = true
+			if kind == "loss_cap":
+				path["loss_cap"] = true
+			if kind == "reinforcement_forfeit":
+				path["penalty"] = true
+			paths.append(path)
+		win_plans = _ai_win_plans(vic, last_turn)
+	var remaining := maxi(0, last_turn - int(state.turn) + 1)
 	return {"source": "ins", "side": side, "score": score, "vp": vp,
 		"max": int(vp_out.get("max", 0)), "bands": bands, "paths": paths,
-		"remaining_turns": maxi(0, last_turn - int(state.turn) + 1),
+		"win_plans": win_plans, "campaign": campaign,
+		"remaining_turns": remaining, "last_turn": last_turn,
 		"notes": ["有代价增援按扣分后的档位判断是否值得"]}
+
+
+func _campaign_paths(state) -> Array:
+	var city := _arnhem_city_hexes(state)
+	var supply_hexes: Array = []
+	for hx in _xxx_seed_hexes(state.hexes):
+		if not supply_hexes.has(str(hx)):
+			supply_hexes.append(str(hx))
+	for hx in city:
+		if not supply_hexes.has(str(hx)):
+			supply_hexes.append(str(hx))
+	var status: Dictionary = _arnhem_supply(state)
+	var last_turn := int(state.scenario.get("lastTurn", state.turn)) if state.scenario is Dictionary else int(state.turn)
+	return [
+		{"id": "arnhem_airborne", "label": "阿纳姆城区内保有盟军空降单位",
+			"side": "allied", "hexes": city, "weight": 3.0,
+			"met": bool(status.get("occupied", false)), "kind": "campaign_occupied",
+			"deadline_turn": last_turn,
+			"progress": {"occupied": bool(status.get("occupied", false)), "city_hexes": city.size()}},
+		{"id": "arnhem_supply", "label": "XXX 补给线从入场区通到阿纳姆城区空降单位",
+			"side": "allied", "hexes": supply_hexes, "weight": 3.0,
+			"met": bool(status.get("supplied", false)), "kind": "campaign_supply",
+			"deadline_turn": last_turn,
+			"progress": {"supplied": bool(status.get("supplied", false)),
+				"sources": _xxx_seed_hexes(state.hexes).size()}},
+	]
+
+
+func _ai_win_plans(vic, last_turn: int) -> Array:
+	var sid := str(scenario.get("scenarioId", "")) if scenario is Dictionary else ""
+	match sid:
+		"5.8":
+			return [
+				{"id": "minor_streak", "owner": "german", "side": "german",
+					"label": "小胜：连续 4 回合阻断 Uden 补给", "mode": "all",
+					"requires": ["minor"], "tier": 1, "latest_turn": last_turn,
+					"progress_path": "minor"},
+				{"id": "marginal_supply", "owner": "german", "side": "german",
+					"label": "险胜：剧本结束时仍阻断 Uden 补给", "mode": "all",
+					"requires": ["marginal"], "tier": 2, "latest_turn": last_turn},
+				{"id": "decisive_hexes", "owner": "german", "side": "german",
+					"label": "决定性胜利：终局控制铁路桥、公路桥、Uden、Schijndel",
+					"mode": "all", "requires": ["decisive"], "tier": 3, "latest_turn": last_turn},
+			]
+		"5.9":
+			return [
+				{"id": "bridge_north", "owner": "allied", "side": "allied",
+					"label": "决定性胜利：控制安恒路桥北侧桥头 A.49.6",
+					"mode": "all", "requires": ["decisive_bridge"], "tier": 2, "latest_turn": last_turn},
+				{"id": "rhine_pair", "owner": "allied", "side": "allied",
+					"label": "小胜：下莱茵河以北至少两个相邻格有我方单位",
+					"mode": "all", "requires": ["minor_rhine"], "tier": 1, "latest_turn": last_turn},
+			]
+		"5.10":
+			return [
+				{"id": "exit_armor_trace", "owner": "allied", "side": "allied",
+					"label": "从 A.42.7 撤出 10 步装甲并保持 E.1.14→A.42.7 / C.48.7 补给线",
+					"mode": "all", "requires": ["exit_armor", "trace"], "tier": 2,
+					"latest_turn": last_turn, "stop_extra_exit": true},
+			]
+		"5.12":
+			return [
+				{"id": "major_guards_all", "owner": "allied", "side": "allied",
+					"label": "大胜：控制 E.41.20 周边 1 格并北缘撤出全部近卫（项目目标：全员存活出图）",
+					"mode": "all",
+					"requires": ["exit_guards_major", "ring_e41_20", "loss_cap"],
+					"tier": 2, "latest_turn": last_turn, "no_losses": true,
+					"project_only": true, "progress_path": "exit_guards_major"},
+				{"id": "minor_guards_core", "owner": "allied", "side": "allied",
+					"label": "小胜：控制 E.41.20 周边 1 格并北缘撤出 Irish + Grenadier Guards（损失≤3）",
+					"mode": "all",
+					"requires": ["exit_guards_minor", "ring_e41_20", "loss_cap"],
+					"tier": 1, "latest_turn": last_turn, "progress_path": "exit_guards_minor"},
+			]
+	return []
+
+
+func _adjacent_anchor_hexes(state, side: String) -> Array:
+	var out: Array = []
+	var seen := {}
+	for uid in state.unit_state:
+		if not state.is_alive(uid) or state.unit_side(uid) != side:
+			continue
+		var hx := str(state.unit_state[uid].get("hex", ""))
+		if hx == "" or not state.hexes.has(hx) or not in_play_area(hx):
+			continue
+		var cands: Array = [hx]
+		cands.append_array(HexGridScript.neighbors(hx))
+		for cand in cands:
+			var h := str(cand)
+			if state.hexes.has(h) and in_play_area(h) and not seen.has(h):
+				seen[h] = true
+				out.append(h)
+		if out.size() >= 40:
+			break
+	if out.is_empty():
+		var base_cands: Array = ["A.49.6"]
+		base_cands.append_array(HexGridScript.neighbors("A.49.6"))
+		for cand in base_cands:
+			var h2 := str(cand)
+			if state.hexes.has(h2) and in_play_area(h2):
+				out.append(h2)
+	return out
+
+
+func _objective_progress(state, o: Dictionary, res: Dictionary) -> Dictionary:
+	var kind := str(o.get("type", "manual"))
+	var side := str(o.get("side", "allied"))
+	var out := {}
+	match kind:
+		"control_hexes":
+			var total := 0
+			var held := 0
+			for hx in o.get("hexes", []):
+				var h := str(hx)
+				if not state.hexes.has(h):
+					continue
+				total += 1
+				if _controlled_by(state, h, side):
+					held += 1
+			out = {"held": held, "total": total}
+		"control_ring":
+			var ring := _ring_of(state, str(o.get("hex", "")), int(o.get("radius", 1)))
+			var held2 := 0
+			for hx in ring:
+				if _controlled_by(state, str(hx), side):
+					held2 += 1
+			out = {"held": held2, "total": ring.size()}
+		"supply_trace":
+			out = {"supplied": bool(res.get("met", false))}
+		"supply_trace_per_turn":
+			var awarded := 0
+			for k in state.vp_ledger:
+				if str(k).begins_with("ins_supply:%s:" % str(o.get("id", ""))):
+					awarded += int(state.vp_ledger[k])
+			out = {"current_ok": bool(res.get("current_ok", false)), "awarded": awarded,
+				"max": int(o.get("maxVps", 0)), "fromTurn": int(o.get("fromTurn", 1))}
+		"blocked_supply":
+			out = {"blocked": bool(res.get("met", false))}
+		"blocked_supply_streak":
+			out = {"streak": int(res.get("streak", 0)), "best": int(res.get("best", 0)),
+				"need": int(res.get("need", o.get("turns", 4)))}
+		"clear_play_area":
+			var enemies := 0
+			for uid in state.unit_state:
+				if state.is_alive(uid) and state.unit_side(uid) != side:
+					var uh := str(state.unit_state[uid].get("hex", ""))
+					if uh != "" and in_play_area(uh):
+						enemies += 1
+			out = {"enemies": enemies}
+		"adjacent_occupied":
+			var need := int(o.get("count", 2))
+			var held3 := {}
+			for uid in state.unit_state:
+				if state.is_alive(uid) and state.unit_side(uid) == side:
+					var uh2 := str(state.unit_state[uid].get("hex", ""))
+					if uh2 != "" and in_play_area(uh2):
+						held3[uh2] = true
+			var best_adj := 0
+			for hx in held3:
+				var adj := 0
+				for nb in (state.hexes[hx].get("nb", []) as Array):
+					if held3.has(str(nb)) and in_play_area(str(nb)):
+						adj += 1
+				best_adj = maxi(best_adj, adj + 1)
+			out = {"best": best_adj, "need": need, "units": held3.size()}
+		"exit_steps":
+			var got := 0
+			for e in state.exit_log:
+				if not (e is Dictionary) or str(e.get("side", "")) != side:
+					continue
+				var ediv := str(e.get("division", ""))
+				var divs: Array = o.get("divisions", [])
+				if not divs.is_empty() and not divs.has(ediv):
+					continue
+				if bool(o.get("armor_only", false)) and not _is_armored_step_unit(
+						state.unit_def(str(e.get("uid", ""))), str(e.get("uid", ""))):
+					continue
+				got += int(e.get("steps", 0))
+			out = {"got": got, "need": int(o.get("min", 1))}
+		"exit_units":
+			var divs2: Array = o.get("divisions", [])
+			var names: Array = o.get("name_match", [])
+			var pool := _exit_unit_pool(state, side, divs2, names)
+			var done := 0
+			var latest_turn := 0
+			for uid in pool:
+				var st: Dictionary = state.unit_state.get(str(uid), {})
+				if st.is_empty() or not bool(st.get("exited", false)):
+					continue
+				done += 1
+				for e2 in state.exit_log:
+					if str(e2.get("uid", "")) == str(uid):
+						latest_turn = maxi(latest_turn, int(e2.get("turn", 0)))
+			var lost := _exit_group_losses(state, divs2, names)
+			var cap := int(o.get("max_losses", 0))
+			var grade := 0
+			var grades = o.get("grade_by_turn", {})
+			if grades is Dictionary and not grades.is_empty():
+				for k in grades:
+					if latest_turn > 0 and latest_turn <= int(k):
+						grade = maxi(grade, int(grades[k]))
+			out = {"done": done, "total": pool.size(), "latest_turn": latest_turn,
+				"lost": lost, "cap": cap, "grade": grade}
+		"loss_cap":
+			var divs3: Array = o.get("divisions", [])
+			var names3: Array = o.get("name_match", [])
+			out = {"lost": _exit_group_losses(state, divs3, names3),
+				"cap": int(o.get("max", 3))}
+		"reinforcement_forfeit":
+			var groups := 0
+			for e in state.reinforcement_log:
+				if e is Dictionary and str(e.get("side", "")) == side \
+						and int(e.get("turn", 0)) >= int(o.get("fromTurn", 13)):
+					groups += int(e.get("groups", 0))
+			out = {"groups": groups, "points": -groups * int(o.get("pointsPerGroup", 2))}
+		"manual":
+			out = {"manual": true}
+	return out
 
 
 func _objective_effective_met(state, o: Dictionary, by_id: Dictionary, depth: int) -> bool:
@@ -2567,10 +2845,10 @@ func _default_win_text(vic, side: String) -> String:
 func _objective_deadline(o: Dictionary) -> int:
 	var g = o.get("grade_by_turn", {})
 	if g is Dictionary and not g.is_empty():
-		var best := 999
+		var last := 0
 		for k in g:
-			best = mini(best, int(k))
-		return best
+			last = maxi(last, int(k))
+		return last
 	return int(o.get("deadlineTurn", 0))
 
 
@@ -2583,41 +2861,84 @@ func ai_brief(state, side: String) -> Dictionary:
 	var weights := {}
 	var labels := {}
 	var notes: Array = []
-	for o in _scenario_objectives():
-		if not (o is Dictionary):
-			continue
-		var kind := str(o.get("type", ""))
-		var oside := str(o.get("side", "allied"))
-		var w := 1.5 if oside == side else 1.0
-		var hexes: Array = []
-		if kind == "control_hexes":
-			hexes = (o.get("hexes", []) as Array).duplicate()
-		elif kind == "control_ring":
-			hexes = _ring_of(state, str(o.get("hex", "")), int(o.get("radius", 1)))
-		for hx in hexes:
-			var h := str(hx)
-			if h == "" or not state.hexes.has(h):
+	var objs: Array = _scenario_objectives()
+	if objs.is_empty():
+		# 5.1–5.4：主战役 4.0 没有逐条 objectives，目标格取阿纳姆城区与
+		# XXX 补给起点/通道；盟军守“城区空降单位 + 通补”，德军破其一即胜。
+		for p in _campaign_paths(state):
+			var pw := float(p.get("weight", 3.0))
+			var plabel := str(p.get("label", ""))
+			for hx in p.get("hexes", []):
+				var h := str(hx)
+				if h == "" or not state.hexes.has(h):
+					continue
+				if not weights.has(h) or float(weights[h]) < pw:
+					weights[h] = pw
+					labels[h] = plabel
+		notes.append("4.0 主战役：终局须同时满足“阿纳姆城区内盟军空降单位”与“XXX 补给线经 A 入场区通到该格”")
+		if side == "allied":
+			notes.append("历史方案：市场花园行动——空降师抢占阿纳姆城区并固守，第30军沿公路北上接通补给")
+		else:
+			notes.append("历史方案：德军以装甲与炮兵封住通往阿纳姆的公路桥/渡口，并清剿城区空降兵")
+	else:
+		for o in objs:
+			if not (o is Dictionary):
 				continue
-			if not weights.has(h) or float(weights[h]) < w:
-				weights[h] = w
-				labels[h] = kind
-		if kind == "manual":
-			var why := str(o.get("reason", o.get("text", o.get("name", ""))))
-			if why != "":
-				notes.append(why)
+			var kind := str(o.get("type", ""))
+			var oside := str(o.get("side", "allied"))
+			var base_w := 1.5 if oside == side else 1.0
+			if bool(o.get("win", false)):
+				base_w += 0.5
+			if kind == "supply_trace_per_turn":
+				base_w = maxf(base_w, 2.0)
+			var w := base_w
+			var olabel := str(o.get("label", o.get("id", "")))
+			var hexes: Array = []
+			if kind == "control_hexes":
+				hexes = (o.get("hexes", []) as Array).duplicate()
+			elif kind == "control_ring":
+				hexes = _ring_of(state, str(o.get("hex", "")), int(o.get("radius", 1)))
+			elif kind == "adjacent_occupied":
+				hexes = _adjacent_anchor_hexes(state, oside)
+			elif kind == "supply_trace" or kind == "supply_trace_per_turn" or kind == "blocked_supply":
+				for hk in ["to", "from"]:
+					var hx0 := normalize_hex(str(o.get(hk, "")), state.hexes)
+					if hx0 != "":
+						hexes.append(hx0)
+				for extra in o.get("also", []):
+					var hx1 := normalize_hex(str(extra), state.hexes)
+					if hx1 != "":
+						hexes.append(hx1)
+			elif kind == "blocked_supply_streak":
+				var hx2 := normalize_hex(str(o.get("to", "")), state.hexes)
+				if hx2 != "":
+					hexes.append(hx2)
+			for hx in hexes:
+				var h2 := str(hx)
+				if h2 == "" or not state.hexes.has(h2):
+					continue
+				if not weights.has(h2) or float(weights[h2]) < w:
+					weights[h2] = w
+					labels[h2] = olabel
+			if kind == "manual":
+				var why := str(o.get("reason", o.get("text", o.get("name", ""))))
+				if why != "":
+					notes.append(why)
+		if weights.is_empty():
+			for hx in vp_map_hexes(state):
+				var h3 := str(hx)
+				if state.hexes.has(h3):
+					weights[h3] = maxf(1.0, float(weights.get(h3, 1.0)))
+					labels[h3] = str(labels.get(h3, "胜利点"))
 	var targets: Array = []
 	for h in weights:
-		targets.append({"hex": str(h), "weight": float(weights[h]), "label": str(labels.get(h, ""))})
-	if targets.is_empty():
-		for hx in vp_map_hexes(state):
-			var h2 := str(hx)
-			if state.hexes.has(h2):
-				targets.append({"hex": h2, "weight": 1.0})
+		targets.append({"hex": str(h), "weight": float(weights[h]),
+			"label": str(labels.get(h, ""))})
 	# 出图胜利（5.10/5.11/5.12）：只让目标写明的编成/兵种优先离图，
 	# 其余部队仍守控制目标；没有出图目标的剧本不开启。
 	var prefer_exit := false
 	var exit_filters: Array = []
-	for o in _scenario_objectives():
+	for o in objs:
 		if not (o is Dictionary) or str(o.get("side", "allied")) != side:
 			continue
 		var okind := str(o.get("type", ""))
@@ -2634,7 +2955,74 @@ func ai_brief(state, side: String) -> Dictionary:
 		if not f.is_empty():
 			exit_filters.append(f)
 	return {"source": "ins", "targets": targets, "notes": notes,
+		"plans": _ai_brief_plans(state, side),
 		"prefer_exit": prefer_exit, "exit_filters": exit_filters}
+
+
+func targets_need_vp_fallback(weights: Dictionary) -> bool:
+	return weights.is_empty()
+
+
+func _ai_brief_plans(state, side: String) -> Array:
+	var sid := str(scenario.get("scenarioId", "")) if scenario is Dictionary else ""
+	var plans: Array = []
+	match sid:
+		"5.1", "5.2", "5.3", "5.4":
+			plans = [
+				{"id": "campaign_allied", "side": "allied", "historical": true,
+					"label": "空降夺取阿纳姆城区并固守，第30军沿公路北进接通 XXX 补给线"},
+				{"id": "campaign_german", "side": "german", "historical": true,
+					"label": "封堵公路推进并清剿城区空降兵，或切断其 XXX 补给线；破其一即胜"},
+			]
+		"5.5":
+			plans = [
+				{"id": "g_clear", "side": "german", "label": "终局前清空下莱茵河以北（本剧本战场）盟军"},
+				{"id": "allied_hold", "side": "allied", "label": "保住至少一支在场部队到终局"},
+			]
+		"5.6":
+			plans = [
+				{"id": "bridge_north", "side": "allied", "label": "终局守住阿纳姆路桥北侧桥头 A.49.6"},
+				{"id": "bridge_north_german", "side": "german", "label": "终局夺取 A.49.6 北侧桥头"},
+			]
+		"5.7":
+			plans = [
+				{"id": "five_places", "side": "allied", "label": "同时控制路桥、Lent、Oosterhout、Bemmel、Elst 五处"},
+				{"id": "german_hold", "side": "german", "label": "终局前守住五处中至少一处"},
+			]
+		"5.8":
+			plans = [
+				{"id": "minor_streak", "side": "german", "label": "连续 4 回合阻断 Uden 补给（小胜）；曾连续 3 回合时优先保住本回合末仍断补"},
+				{"id": "marginal_supply", "side": "german", "label": "终局仍阻断 Uden 补给（险胜）；连续路线来不及则转此线或夺控目标"},
+				{"id": "decisive_hexes", "side": "german", "label": "终局控制两桥、Uden、Schijndel（决定性胜利）"},
+				{"id": "allied_supply", "side": "allied", "label": "优先恢复 Uden 补给；第4次连续断补临近时本回合末必须打通"},
+			]
+		"5.9":
+			plans = [
+				{"id": "bridge_north", "side": "allied", "label": "终局控制 A.49.6 桥北端（决定性）"},
+				{"id": "rhine_pair", "side": "allied", "label": "下莱茵河以北保持至少两个相邻格有我军（小胜备选）"},
+				{"id": "german_hold", "side": "german", "label": "夺回 A.49.6 并阻止盟军在北岸形成相邻两格"},
+			]
+		"5.10":
+			plans = [
+				{"id": "exit_armor_trace", "side": "allied",
+					"label": "从 A.42.7 撤出 10 步装甲并保持 E.1.14→A.42.7/C.48.7 补给线；第10步达标后停撤多余装甲，转保护补给线"},
+				{"id": "german_block", "side": "german", "label": "切断 XXX 补给线或阻止 10 步装甲出图"},
+			]
+		"5.11":
+			plans = [
+				{"id": "vp_race", "side": "allied",
+					"label": "累积 13+ VP：守 E.41.20 环（2分）、第5回合前撤 Irish+HHC（2分）、第3回合起每回合保 E.36.17→C.31.9 补给线（每回合1分）；第13回合起避免付费增援 -2分/组"},
+				{"id": "german_deny", "side": "german", "label": "切断逐回合补给并抢 E.41.20 环、阻止 Irish/HHC 按时撤出以压低盟军 VP"},
+			]
+		"5.12":
+			plans = [
+				{"id": "major_guards_all", "side": "allied",
+					"label": "项目目标大胜：近卫全员存活、控制 E.41.20 周边并全部北缘出图；损失一枚即转小胜"},
+				{"id": "minor_guards_core", "side": "allied",
+					"label": "小胜备选：控制 E.41.20 周边，保 Irish+Grenadier 出图（损失≤3）"},
+				{"id": "german_deny", "side": "german", "label": "打击掉队近卫、卡北缘出图时限、抢 E.41.20 周边"},
+			]
+	return plans
 
 
 func _scenario_objectives() -> Array:
@@ -2747,14 +3135,19 @@ func _eval_objective(state, o: Dictionary) -> Dictionary:
 		"supply_trace_per_turn":
 			# 5.11：第 3 回合起每回合结束时若 E36.17→C31.09 有 XXX 补给线，
 			# 记 1VP。逐回合的判定已经由 on_player_turn_end 写入 state.vp_ledger；
-			# 这里只汇总，不能在结算时用当前补给状态倒推历史。
+			# 这里汇总历史记账，另外给出“当前回合是否通”的进度读数供 AI 规划。
 			var ledger_key := "ins_supply:%s:" % str(o.get("id", ""))
 			var per_turn_vp := 0
 			for k in state.vp_ledger:
 				if str(k).begins_with(ledger_key):
 					per_turn_vp += int(state.vp_ledger[k])
-			return {"met": per_turn_vp > 0, "vps": per_turn_vp,
-				"reason": "已累计 %d VP（逐回合记账）" % per_turn_vp}
+			var cur_from := normalize_hex(str(o.get("from", "")), state.hexes)
+			var cur_to := normalize_hex(str(o.get("to", "")), state.hexes)
+			var cur_ok := false
+			if cur_from != "" and cur_to != "":
+				cur_ok = _xxx_trace_to(state, cur_to, [cur_from])
+			return {"met": per_turn_vp > 0, "vps": per_turn_vp, "current_ok": cur_ok,
+				"reason": "已累计 %d VP，本回合补给%s" % [per_turn_vp, "通" if cur_ok else "断"]}
 		"blocked_supply":
 			var hx := normalize_hex(str(o.get("to", "")), state.hexes)
 			var cut := not _xxx_corps_map(state).has(hx)
@@ -2767,8 +3160,10 @@ func _eval_objective(state, o: Dictionary) -> Dictionary:
 				var key := "ins_blocked_supply:%s:%d" % [str(o.get("id", "")), turn_number]
 				streak = streak + 1 if bool(state.vp_ledger.get(key, false)) else 0
 				best = maxi(best, streak)
-			return {"met": best >= int(o.get("turns", 1)),
-				"reason": "最长连续阻断 %d 回合" % best}
+			var need_streak := int(o.get("turns", 1))
+			return {"met": best >= need_streak, "streak": streak, "best": best,
+				"need": need_streak,
+				"reason": "当前连续阻断 %d 回合（最长 %d/%d）" % [streak, best, need_streak]}
 		"reinforcement_forfeit":
 			# 5.11：第 13 回合起每带来一组增援 forfeit 2VP。增援日志由内核
 			# 在 _record_placed 里累计，这里只按 side/turn 汇总。

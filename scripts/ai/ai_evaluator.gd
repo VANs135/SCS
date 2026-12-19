@@ -67,6 +67,11 @@ var _step_values: Dictionary = {}
 var _pull_cache: Dictionary = {}
 var _pull_no_exit_cache: Dictionary = {}
 var _prefer_exit := false
+## 战役计划层（三档共用）：目标/守备权重、紧急补给、预留守备与最晚时点。
+var planner = null
+var _seal_scores: Dictionary = {}
+var _seal_rev := -999999
+var _seal_phase := -1
 
 
 func setup(p_state: GameState, p_side: String, p_difficulty := "veteran") -> void:
@@ -79,6 +84,11 @@ func setup(p_state: GameState, p_side: String, p_difficulty := "veteran") -> voi
 	_values.clear()
 	_step_values.clear()
 	ensure()
+
+
+func set_planner(p_planner) -> void:
+	planner = p_planner
+	invalidate()
 
 
 ## 每次决策前调用：状态版本或回合变了才重建缓存。
@@ -118,6 +128,22 @@ func _reload_brief() -> void:
 	brief = {}
 	brief_source = "none"
 	_prefer_exit = false
+	if planner != null:
+		planner.ensure()
+		if planner.brief is Dictionary and not (planner.brief as Dictionary).is_empty():
+			brief = planner.brief.duplicate(true)
+			brief_source = "ai_brief"
+		victory = planner.victory.duplicate(true) if planner.victory is Dictionary else {}
+		victory_source = "ai_victory" if not victory.is_empty() else "none"
+		if not brief.has("targets") or not (brief.get("targets") is Array):
+			brief["targets"] = _fallback_targets()
+		_prefer_exit = bool(brief.get("prefer_exit", false))
+		if planner.exit_goal_reached():
+			_prefer_exit = false
+		urgency = 1.0
+		var rem0 := int(victory.get("remaining_turns", 99))
+		urgency = 1.6 if rem0 <= 2 else (1.25 if rem0 <= 4 else 1.0)
+		return
 	if state.profile != null and state.profile.has_method("ai_brief"):
 		var b = state.profile.ai_brief(state, side)
 		if b is Dictionary and not (b as Dictionary).is_empty():
@@ -169,6 +195,8 @@ func _rebuild() -> void:
 	_pull_cache.clear()
 	_pull_no_exit_cache.clear()
 	_path_w.clear()
+	_seal_scores.clear()
+	_seal_rev = -999999
 	var raw_targets: Array = brief.get("targets", [])
 	for item in raw_targets:
 		if not (item is Dictionary):
@@ -212,6 +240,30 @@ func _rebuild() -> void:
 				_hold_w[h] = maxf(float(_hold_w.get(h, 0.0)), pw * 0.7)
 				continue
 			_goal_w[h] = maxf(float(_goal_w.get(h, 0.0)), pw)
+	# 战役计划层：并入主计划/备选/对手路径的推进与守备权重（含 5.8 紧急恢复）。
+	if planner != null:
+		planner.ensure()
+		var pg: Dictionary = planner.goal_weights()
+		var ph: Dictionary = planner.hold_weights()
+		# 紧急乘数已经乘进 planner 的目标/守备权重，这里不再叠加第二次，避免约 6× 过冲。
+		for hx in pg:
+			var h2 := str(hx)
+			if h2 == "" or not (state.hexes.has(h2) or state.is_exit_hex(h2)):
+				continue
+			var w2 := float(pg[hx])
+			_has_victory_paths = true
+			_objective_w[h2] = maxf(float(_objective_w.get(h2, 0.0)), w2)
+			_goal_w[h2] = maxf(float(_goal_w.get(h2, 0.0)), w2)
+			_path_w[h2] = maxf(float(_path_w.get(h2, 0.0)), w2)
+		for hx in ph:
+			var h3 := str(hx)
+			if h3 == "" or not state.hexes.has(h3) or state.is_exit_hex(h3):
+				continue
+			var wh := float(ph[hx])
+			_has_victory_paths = true
+			_objective_w[h3] = maxf(float(_objective_w.get(h3, 0.0)), wh)
+			if not _goal_w.has(h3):
+				_hold_w[h3] = maxf(float(_hold_w.get(h3, 0.0)), wh)
 	for hx in _objective_w:
 		_target_w[hx] = float(_objective_w[hx])
 		_targets.append({"hex": hx, "weight": float(_objective_w[hx])})
@@ -319,6 +371,8 @@ func target_pull(hx: String) -> float:
 func unit_may_exit(uid: String) -> bool:
 	ensure()
 	if not _prefer_exit:
+		return false
+	if planner != null and planner.exit_goal_reached():
 		return false
 	if not state.is_alive(uid):
 		return false
@@ -445,6 +499,10 @@ func plan_summary() -> String:
 		text += " · %s" % b
 	if open > 0:
 		text += " · 待达 %d 项" % open
+	if planner != null:
+		var ps: String = str(planner.summary())
+		if ps != "" and ps != "无战役计划":
+			text += " · " + ps
 	return text
 
 
@@ -637,6 +695,9 @@ func blocker_score(hx: String) -> float:
 			break
 	if all_dg:
 		score *= 0.2
+	# 5.8 类紧急恢复补给：拦路敌军（掐断目标补给的那几格）优先级显著提高。
+	if planner != null and planner.is_emergency():
+		score *= 1.0 + (float(planner.supply_priority_mult()) - 1.0) * 0.5
 	_blocker_cache[hx] = score
 	return score
 
@@ -752,7 +813,84 @@ func move_score(uid: String, start: String, hx: String, own_count: int,
 			score += W_EXIT
 		else:
 			score -= 999.0
+	# 战斗顺序（新文档 §六）：站到高价值目标守军的合法退路上，提高“封住退路”的价值。
+	if _goal_w.has(hx):
+		_ensure_seal_scores()
+		if _seal_scores.has(hx):
+			score += float(_seal_scores[hx]) * 3.0
 	return score
+
+
+func _ensure_seal_scores() -> void:
+	if _seal_rev == state.state_revision and _seal_phase == state.phase:
+		return
+	_seal_rev = state.state_revision
+	_seal_phase = state.phase
+	_seal_scores.clear()
+	if _goal_w.is_empty():
+		return
+	for raw in _enemy_on_map:
+		var eu := str(raw)
+		var ehx := str(state.unit_state.get(eu, {}).get("hex", ""))
+		if ehx == "" or state.is_exit_hex(ehx) or not state.hexes.has(ehx):
+			continue
+		# 敌军占据目标格或紧邻目标格时，其退路才影响关键目标夺控。
+		var best_w := float(_goal_w.get(ehx, 0.0))
+		for nb in HexGrid.neighbors(ehx):
+			var n := str(nb)
+			if _goal_w.has(n):
+				best_w = maxf(best_w, float(_goal_w[n]))
+		if best_w <= 0.0:
+			continue
+		var opts: Array = state.retreat_next_hexes(eu, ehx)
+		# 只剩一个或没有合法退路：已经是死地/半死地，不再重复给封路加分。
+		if opts.size() <= 1:
+			continue
+		var gain := best_w * 0.5 + unit_value(eu) * 0.15
+		for d in opts:
+			var dh := str(d)
+			if not state.hexes.has(dh) or state.is_exit_hex(dh):
+				continue
+			_seal_scores[dh] = float(_seal_scores.get(dh, 0.0)) + gain
+
+
+## 单格能封住多少关键目标守军的退路（只读估算，不掷骰）。
+func seal_setup_score(hx: String) -> float:
+	ensure()
+	if _goal_w.is_empty():
+		return 0.0
+	_ensure_seal_scores()
+	return float(_seal_scores.get(hx, 0.0))
+
+
+## 战斗顺序建议：关键目标守军还有退路、且不赶最后夺控时点时，先封退路再主攻；
+## 反之（最后回合/本回合必须夺控）主攻优先，不用侧翼折损换封路。
+func seal_decision(target_hx: String, attacker_ids: Array) -> Dictionary:
+	ensure()
+	var ex: Dictionary = combat_expected(target_hx, attacker_ids)
+	if ex.is_empty():
+		return {"seal_first": false, "reason": "无战斗期望数据"}
+	var esc := int(ex.get("escapes", 0))
+	if esc <= 0:
+		return {"seal_first": false, "escapes": 0, "reason": "守军已无合法退路"}
+	if target_weight(target_hx) <= 0.0:
+		return {"seal_first": false, "escapes": esc, "reason": "非关键目标，主攻优先"}
+	var dl := 0
+	for path in victory.get("paths", []):
+		if not (path is Dictionary) or str(path.get("side", "")) != side or bool(path.get("met", false)):
+			continue
+		if (path.get("hexes", []) as Array).has(target_hx):
+			var d := int(path.get("deadline_turn", 0))
+			if d > 0 and (dl == 0 or d < dl):
+				dl = d
+	if dl > 0 and int(state.turn) >= dl:
+		return {"seal_first": false, "escapes": esc, "deadline": dl,
+			"reason": "本回合是夺控最晚时点，额外折损会耽误夺控，主攻优先"}
+	if remaining_turns() <= 1:
+		return {"seal_first": false, "escapes": esc,
+			"reason": "最后回合必须直接夺控，主攻优先"}
+	return {"seal_first": true, "escapes": esc, "deadline": dl,
+		"reason": "关键目标守军尚有 %d 条退路，先封退路再主攻" % esc}
 
 
 ## 王牌前瞻：从 uid 站到 hx 后，下一战斗阶段能打出的最佳相邻一档的收益估算。
@@ -816,6 +954,18 @@ func combat_expected(target_hx: String, attacker_ids: Array, is_overrun := false
 		def_step += step_value(str(uid))
 		def_full += unit_value(str(uid))
 	var tw := target_weight(target_hx)
+	# 守军退路（新文档 §六 战斗顺序）：逐一检查守军有没有合法撤退格；
+	# 全部被封死时“退却”结果实际转为步损/歼灭，期望值更高。
+	var escape_total := 0
+	var trapped_n := 0
+	var trapped_bonus := 0.0
+	for raw_def in def_ids:
+		var du := str(raw_def)
+		var opts: Array = state.retreat_next_hexes(du, target_hx)
+		escape_total += opts.size()
+		if opts.is_empty():
+			trapped_n += 1
+	var trapped_ratio := 0.0 if def_ids.is_empty() else float(trapped_n) / float(def_ids.size())
 	var ev := 0.0
 	var win := 0.0
 	var dice_weights := [1, 2, 3, 4, 5, 6, 5, 4, 3, 2, 1]
@@ -841,8 +991,12 @@ func combat_expected(target_hx: String, attacker_ids: Array, is_overrun := false
 				one -= atk_step * ATTACKER_RETREAT_VALUE * float(atk_retreat)
 			one += float(def_loss) * def_step
 			if def_retreat > 0 and not def_ids.is_empty():
-				one += def_full * RETREAT_VALUE + tw * ADVANCE_VALUE
-				win += w
+				var esc_part := 1.0 - trapped_ratio
+				var retreat_val := def_full * RETREAT_VALUE + tw * ADVANCE_VALUE
+				var trapped_val := def_step * 0.9 + tw * ADVANCE_VALUE * 0.5
+				one += esc_part * retreat_val + trapped_ratio * trapped_val
+				win += w * (1.0 - trapped_ratio * 0.5)
+				trapped_bonus += w * trapped_ratio * def_step * 0.9
 			ev += w * one
 	return {
 		"ev": ev,
@@ -852,4 +1006,8 @@ func combat_expected(target_hx: String, attacker_ids: Array, is_overrun := false
 		"shift": int(p.get("shift", 0)),
 		"auto": auto,
 		"odds": str(p.get("odds", "")),
+		"escapes": escape_total,
+		"defenders": def_ids.size(),
+		"trapped": trapped_ratio,
+		"trapped_bonus": trapped_bonus,
 	}

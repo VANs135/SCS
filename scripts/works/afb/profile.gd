@@ -1281,14 +1281,34 @@ func ai_brief(state, side: String) -> Dictionary:
 		if h == "" or seen.has(h) or not state.hexes.has(h):
 			continue
 		seen[h] = true
-		targets.append({"hex": h, "weight": maxf(1.0, float(loc.get("vp", 1))),
+		var w := maxf(1.0, float(loc.get("vp", 1)))
+		targets.append({"hex": h, "weight": w,
 			"label": str(loc.get("name", h))})
-	return {"source": "afb", "targets": targets,
-		"notes": ["苏军控制的 VP 格才计分，%s 方须争夺并守住这些格" % side]}
+	var notes: Array = [
+		"苏军控制的 VP 格才计分，%s 方须争夺并守住这些格" % side,
+		"苏军控制 40 分制：苏剩 22 分平、≤21 德军胜、≥23 苏胜；斯摩棱斯克两格分记 1+2 分",
+		"德军历史突击为开局候选；预计苏军剩 22 分时先比较夺稳 1 分 vs 冒险争 3 分导致其他地点失守",
+		"1.8a：苏军可夺回 VP，但德军进入过的苏补给源永久失效；日兹德拉 A.42.0、尤赫诺夫 A.46.9 兼 VP 与补给源",
+	]
+	return {"source": "afb", "targets": targets, "notes": notes,
+		"plans": _ai_brief_plans(side)}
+
+
+func _ai_brief_plans(side: String) -> Array:
+	return [
+		{"id": "historical_assault", "side": "axis", "historical": true,
+			"label": "开局历史突击（斯摩棱斯克/日兹德拉方向），按 40 分制压到苏军 ≤21 分"},
+		{"id": "safe_vs_risk", "side": "axis",
+			"label": "末回合预计苏军剩 22 分时比较：夺稳 1 分转为德胜 vs 冒险争 3 分但其他地点失守"},
+		{"id": "soviet_hold_23", "side": "soviet",
+			"label": "保 23 分以上：保留机动兵力夺回薄弱目标；即使主城丢失，其他目标仍可能拉回 23 分"},
+		{"id": "soviet_supply_recover", "side": "soviet",
+			"label": "反攻夺回失地恢复 1 分；被德军进入过的补给源永久失效，需另寻补给源；撤编与阵亡池分开计（2.1）"},
+	]
 
 
 ## 判胜对照（新 AI 方案）：AFB 按苏军控制分查档（越少德军越好）。
-## score 统一成该 side 越大越好。
+## score 统一成该 side 越大越好；路径带 supply_dead 以表达 1.8a 永久失补给。
 func ai_victory(state, side: String) -> Dictionary:
 	if state == null:
 		return {}
@@ -1313,6 +1333,7 @@ func ai_victory(state, side: String) -> Dictionary:
 		locs = vic.get("locations", [])
 	if locs.is_empty():
 		locs = tables.victory_locations()
+	var live_sources := supply_sources(state.hexes, "soviet")
 	for loc in locs:
 		if not (loc is Dictionary):
 			continue
@@ -1320,15 +1341,36 @@ func ai_victory(state, side: String) -> Dictionary:
 		if h == "" or not state.hexes.has(h):
 			continue
 		var held := str(state.control_of(h)) == "soviet"
-		paths.append({"id": "vp:" + str(loc.get("name", h)),
+		var is_source := str(state.hexes[h].get("supply", "")) == "soviet"
+		var dead := _dead_supply.has(h)
+		var path := {"id": "vp:" + str(loc.get("name", h)) + ":" + h,
 			"label": str(loc.get("name", h)), "side": side,
 			"hexes": [h], "weight": maxf(1.0, float(loc.get("vp", 1))),
-			"met": held if side == "soviet" else not held})
+			"vp": int(loc.get("vp", 0)), "kind": "vp",
+			"supply_source": is_source, "supply_dead": dead,
+			"met": held if side == "soviet" else not held,
+			"progress": {"held": held, "vp": int(loc.get("vp", 0)),
+				"supply": is_source, "supply_dead": dead,
+				"live_sources": live_sources.size()}}
+		paths.append(path)
 	var last_turn: int = int(state.scenario.get("lastTurn", state.turn)) if state.scenario is Dictionary else int(state.turn)
+	var win_plans: Array = [
+		{"id": "score_40", "owner": side, "side": side,
+			"label": "苏军控制分查档：苏剩 ≤21 德胜、22 平、≥23 苏胜；按格分别计分",
+			"mode": "score", "tier": 2, "latest_turn": last_turn,
+			"risk_22_vs_23": true},
+		{"id": "historical_assault", "owner": "axis", "side": "axis",
+			"label": "开局历史突击为候选；末回合预计苏 22 时比较夺稳 1 分（平→德胜）与冒险争 3 分",
+			"mode": "score", "tier": 0, "latest_turn": last_turn, "historical": true},
+	]
 	return {"source": "afb", "side": side, "score": score, "vp": vp,
-		"bands": bands, "paths": paths,
+		"bands": bands, "paths": paths, "win_plans": win_plans,
+		"soviet_supply_sources": live_sources,
+		"dead_supply": _dead_supply.keys(),
 		"remaining_turns": maxi(0, last_turn - int(state.turn) + 1),
-		"notes": ["22 分平局；苏军守 23 分以上，德军压到 21 分以下"]}
+		"last_turn": last_turn,
+		"notes": ["22 分平局；苏军守 23 分以上，德军压到 21 分以下",
+			"1.8a：德军进入过的苏补给源永久失效；苏收复只恢复控制/VP"]}
 
 
 func compute_vp(state) -> Dictionary:

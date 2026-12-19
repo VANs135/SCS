@@ -64,10 +64,13 @@ func _run() -> void:
 	_play(GameState.Phase.ROAD_MARCH)
 	_play(GameState.Phase.MOVEMENT)
 	var advanced := 0
+	# 新战役计划下，5.12 德军增援按判胜对照去守 E41.20 周边（阻止盟军达成胜利条件），
+	# 不再以任意孤军处作为“前线”参照。
+	var objective := "E_Top.41.20"
 	for uid in s.unit_state:
-		if s.unit_side(uid) == "german" and HexGrid.distance(s.unit_state[uid].hex, front) < HexGrid.distance(entry, front):
+		if s.unit_side(uid) == "german" and HexGrid.distance(s.unit_state[uid].hex, objective) < HexGrid.distance(entry, objective):
 			advanced += 1
-	check("all 26 moved toward the front", advanced == 26)
+	check("all 26 moved toward the 5.12 German objective", advanced == 26)
 	check("no phase-end casualties offered", s.overstack_owner_picks("german").is_empty())
 	s.end_phase()
 	check("no overstack prompt or elimination", not s.has_overstack_pending() and s.eliminated.is_empty())
