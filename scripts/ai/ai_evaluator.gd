@@ -47,6 +47,8 @@ var _turn := -999999
 var _objective_w: Dictionary = {}
 var _brief_w: Dictionary = {}
 var _goal_w: Dictionary = {}
+## 己方已达成、但还需要守住的胜利路径（桥/控制环等）：未达成目标清空后转为守备目标。
+var _hold_w: Dictionary = {}
 var _has_victory_paths := false
 var _target_w: Dictionary = {}
 var _targets: Array = []
@@ -154,6 +156,7 @@ func _rebuild() -> void:
 	_objective_w.clear()
 	_brief_w.clear()
 	_goal_w.clear()
+	_hold_w.clear()
 	_has_victory_paths = false
 	_target_w.clear()
 	_targets.clear()
@@ -199,6 +202,8 @@ func _rebuild() -> void:
 			# 不再抢占“最近目标”让整支队伍去追散兵。
 			# 己方已达成的路径不再吸引行军；对方路径即使对方已达成也保留为争夺/固守要点。
 			if path_side == side and met:
+				# 已达成的己方目标不再与未达成目标抢路；全部未达成目标清空后转为守备目标。
+				_hold_w[h] = maxf(float(_hold_w.get(h, 0.0)), pw * 0.7)
 				continue
 			_goal_w[h] = maxf(float(_goal_w.get(h, 0.0)), pw)
 	for hx in _objective_w:
@@ -433,10 +438,20 @@ func target_hexes() -> Array:
 
 ## 单枚单位的行军目标格：优先用判胜对照里的战役目标/胜利路径（排除已达成的
 ## 己方路径），没有战役路径时才用作品简报目标。出图格只给符合编成条件的单位。
+## 已达成但需守住的胜利路径格（供战后推进等场景判断守备点）。
+func hold_hexes() -> Array:
+	ensure()
+	return _hold_w.keys()
+
+
 func goal_hexes(uid := "") -> Array:
 	ensure()
 	var out: Array = []
-	var src: Dictionary = _goal_w if _has_victory_paths else _brief_w
+	var src: Dictionary = _goal_w
+	if src.is_empty() and not _hold_w.is_empty():
+		src = _hold_w
+	elif src.is_empty() and not _has_victory_paths:
+		src = _brief_w
 	var exit_side := str(state.exit_rule.get("side", ""))
 	for hx in src:
 		var h := str(hx)
@@ -461,10 +476,11 @@ func goal_priority(uid: String, from_hx: String, to_hx: String) -> float:
 	if is_exit:
 		if not unit_may_exit(uid):
 			return -INF
-	elif not (_goal_w.has(to_hx) or (not _has_victory_paths and _brief_w.has(to_hx))):
-		# 己方胜利路径已全部达成时 _goal_w 为空，调用方会退回最近敌军/VP 格。
-		# 这些兜底目标不在 _goal_w 里，不能一律判 -INF，否则 AI 达成判胜后会整军停摆。
-		if not (_has_victory_paths and _goal_w.is_empty()):
+	elif not (_goal_w.has(to_hx) or _hold_w.has(to_hx) \
+			or (not _has_victory_paths and _brief_w.has(to_hx))):
+		# 己方胜利路径已全部达成且没有可守目标时 _goal_w 为空，调用方会退回
+		# 最近敌军/VP 格。这些兜底目标不在 _goal_w 里，不能一律判 -INF。
+		if not (_has_victory_paths and _goal_w.is_empty() and _hold_w.is_empty()):
 			return -INF
 	var d := HexGrid.distance(from_hx, to_hx)
 	if d >= 9000:
@@ -473,7 +489,22 @@ func goal_priority(uid: String, from_hx: String, to_hx: String) -> float:
 	if w <= 0.0:
 		w = 1.0
 	var sc := w / (1.0 + float(d))
-	if not is_exit and state.control_of(to_hx) == side \
+	if not is_exit and _goal_w.is_empty() and _hold_w.has(to_hx):
+		# 守备模式：按该格受到的相邻敌军威胁与当前驻军余量重新加权，
+		# 优先把兵力补到受威胁且空格/单薄的目标格，满堆目标不再吸引援兵。
+		var threat := threat_at(to_hx)
+		var stack := state.stack_count(to_hx, side)
+		var room := state.stack_room_at(to_hx, side)
+		sc *= 1.0 + minf(threat, 12.0) * 0.35
+		if not state.enemy_units_at(to_hx, side).is_empty():
+			sc *= 1.4
+		if room <= 0:
+			sc *= 0.45
+		elif stack <= 1:
+			sc *= 1.5
+		if stack <= 0:
+			sc *= 1.25
+	elif not is_exit and state.control_of(to_hx) == side \
 			and state.enemy_units_at(to_hx, side).is_empty() \
 			and state.stack_count(to_hx, side) > 0:
 		sc *= 0.2

@@ -289,20 +289,29 @@ func _step_planned_air() -> Dictionary:
 		return {}
 	var planned: Dictionary = info.get("planned", {})
 	if planned.is_empty():
-		var hx := _air_target_hex()
-		if hx == "":
-			return {}
-		var queued := 0
+		var avail: Array = []
 		for row in mod.airdrop_rows():
 			for uid in row.get("units", []):
-				if not bool(mod.airdrop_can_drop(str(uid)).get("ok", false)):
-					continue
-				if bool(mod.queue_order(str(uid), hx, "barrage").get("ok", false)):
-					queued += 1
+				if bool(mod.airdrop_can_drop(str(uid)).get("ok", false)):
+					avail.append(str(uid))
+		if avail.is_empty():
+			return {}
+		var pool: Array = _planned_air_target_pool()
+		if pool.is_empty():
+			return {}
+		var queued := 0
+		var assigned: Array = []
+		for uid in avail:
+			var hx := str(pool[queued % pool.size()])
+			var res: Dictionary = mod.queue_order(str(uid), hx, "barrage")
+			if not bool(res.get("ok", false)):
+				break
+			assigned.append(hx)
+			queued += 1
 		if queued == 0:
 			return {}
 		counts["air"] += 1
-		log_lines.append("空中弹幕 %s ×%d" % [hx, queued])
+		log_lines.append("空中弹幕 %s ×%d" % [",".join(assigned), queued])
 		return {"acted": true}
 	if bool(mod.resolve_orders()):
 		counts["air"] += 1
@@ -423,16 +432,60 @@ func _pick_aa_hex(pending: Dictionary) -> String:
 	return best
 
 
-func _air_target_hex() -> String:
-	var best := ""
-	var best_def := -1.0
+func _air_hex_score(h: String) -> float:
+	var foes: Array = state.enemy_units_at(h, side)
+	var ground: Array = []
+	for raw in foes:
+		var u := str(raw)
+		if state.unit_class(u) in ["ship", "leader", "marker"]:
+			continue
+		ground.append(u)
+	if ground.is_empty():
+		return -INF
+	var sv := 0.0
+	for raw in ground:
+		var u := str(raw)
+		var v := float(state.printed_attack(u)) + float(state.printed_defense(u)) * 0.9
+		if state.unit_class(u) == "engineer":
+			v *= 0.5
+		sv += v
+	return sv
+
+
+## 空中弹幕目标池：按得分排序，优先压最高价值格；若第二、第三目标与最佳
+## 接近（≥62%），则轮换分配飞机，避免把全部架次堆在同一个高防堆叠上。
+func _planned_air_target_pool() -> Array:
+	var scored: Array = []
 	for hx in state.hexes:
 		var h := str(hx)
-		if state.enemy_units_at(h, side).is_empty():
+		var sc := _air_hex_score(h)
+		if sc <= -1e20:
 			continue
-		var d := state.defense_strength(h)
-		if d > best_def:
-			best_def = d
+		scored.append({"hx": h, "score": sc})
+	if scored.is_empty():
+		return []
+	scored.sort_custom(func(a, b):
+		if float(a["score"]) != float(b["score"]):
+			return float(a["score"]) > float(b["score"])
+		return str(a["hx"]) < str(b["hx"]))
+	var best := float(scored[0]["score"])
+	var pool: Array = [str(scored[0]["hx"])]
+	for i in range(1, mini(scored.size(), 4)):
+		if float(scored[i]["score"]) >= best * 0.62:
+			pool.append(str(scored[i]["hx"]))
+		else:
+			break
+	return pool
+
+
+func _air_target_hex() -> String:
+	var best := ""
+	var best_score := -INF
+	for hx in state.hexes:
+		var h := str(hx)
+		var sc := _air_hex_score(h)
+		if sc > best_score:
+			best_score = sc
 			best = h
 	return best
 
@@ -627,7 +680,7 @@ func _step_combat() -> bool:
 		return false
 	_tried["combat:" + best] = true
 	var d: Dictionary = state.roll_combat(best, best_ids) if defer_moves \
-		else state.resolve_combat(best, best_ids)
+		else _resolve_ai_combat(best, best_ids)
 	if bool(d.get("ok", false)):
 		if defer_moves:
 			pending_combat = d
@@ -635,6 +688,87 @@ func _step_combat() -> bool:
 		log_lines.append("战斗 %s %s" % [best, str(d.get("result", ""))])
 		return true
 	return false
+
+
+func _resolve_ai_combat(target_hx: String, attacker_ids: Array, is_overrun: bool = false) -> Dictionary:
+	var d: Dictionary = state.roll_combat(target_hx, attacker_ids, is_overrun)
+	if not bool(d.get("ok", false)):
+		return d
+	state.apply_combat(d, {"skip_advance": true})
+	if state.retreat_path_pending.is_empty() and state.retreat_loss_pending.is_empty():
+		state.finish_combat_advance(d, _choose_advance_units(target_hx, attacker_ids))
+	return d
+
+
+## 战后推进不把关键目标格上的最后一个守军抽空：桥对岸被占/空出后会被敌方
+## 反向占格并悬置桥的归属。优先留一个守军，其他攻击单位照常推进。
+func choose_advance_units(target_hx: String, attacker_ids: Array) -> Array:
+	return _choose_advance_units(target_hx, attacker_ids)
+
+
+func _choose_advance_units(target_hx: String, attacker_ids: Array) -> Array:
+	var candidates: Array = []
+	for raw in attacker_ids:
+		var u := str(raw)
+		if state.is_alive(u) and state.regular_combat_unit(u):
+			candidates.append(u)
+	if candidates.is_empty():
+		return []
+	var guard: Dictionary = {}
+	var victory: Dictionary = {}
+	if state.profile != null and state.profile.has_method("ai_victory"):
+		victory = state.profile.ai_victory(state, side)
+	for path in victory.get("paths", []):
+		if not (path is Dictionary) or str(path.get("side", "")) != side:
+			continue
+		var hs: Array = path.get("hexes", [])
+		# 4.0a 整格桥（两格）两端都要有守军，否则对岸被占会悬置归属。
+		if hs.size() == 2:
+			for hx in hs:
+				guard[str(hx)] = true
+		# 已达成的目标在未达成目标清空后转为守备目标，别把最后一个守军抽走。
+		if bool(path.get("met", false)):
+			for hx in hs:
+				guard[str(hx)] = true
+	if guard.is_empty():
+		return candidates
+	var by_origin: Dictionary = {}
+	for u in candidates:
+		var o := str(state.unit_state[u]["hex"])
+		by_origin.get_or_add(o, []).append(u)
+	var keep: Dictionary = {}
+	var kept_origins: Dictionary = {}
+	# 从守备格向非守备格进攻（如桥头出击桥外侧敌人）时整堆不推进：
+	# 守桥堆叠一旦被抽薄，对方下一手就能反扑占桥并悬置整桥归属。
+	if not guard.has(target_hx):
+		for o in by_origin:
+			if guard.has(str(o)):
+				kept_origins[str(o)] = true
+				for uid in by_origin[o]:
+					keep[str(uid)] = true
+	for o in by_origin:
+		if kept_origins.has(str(o)):
+			continue
+		if not guard.has(str(o)):
+			continue
+		var here := 0
+		for uid in state.hex_units(str(o)):
+			if state.unit_side(uid) == side and state.is_alive(uid):
+				here += 1
+		if here <= (by_origin[o] as Array).size():
+			var keep_uid := str((by_origin[o] as Array)[0])
+			var best_def := -INF
+			for raw in by_origin[o]:
+				var dv := state.effective_defense(str(raw))
+				if dv > best_def:
+					best_def = dv
+					keep_uid = str(raw)
+			keep[keep_uid] = true
+	var out: Array = []
+	for u in candidates:
+		if not keep.has(str(u)):
+			out.append(str(u))
+	return out
 
 
 ## Overrun only when the defender is clearly weaker: it is a manual decision the

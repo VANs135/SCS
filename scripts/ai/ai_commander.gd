@@ -81,6 +81,12 @@ func report() -> String:
 	return str(brain.report())
 
 
+func choose_advance_units(target_hx: String, attacker_ids: Array) -> Array:
+	if brain != null and brain.has_method("choose_advance_units"):
+		return brain.choose_advance_units(target_hx, attacker_ids)
+	return attacker_ids.duplicate()
+
+
 func choose_step_loss(candidates: Array) -> String:
 	if brain == null or not brain.has_method("choose_step_loss"):
 		return ""

@@ -11330,7 +11330,11 @@ func _commit_choice() -> void:
 			and state.combat_allows_advance(target, _cd.get("attacker_ids", [])):
 		_open_advance()
 		return
-	state.finish_combat_advance(_cd, _cd.get("attacker_ids", []))
+	var adv_units: Array = _cd.get("attacker_ids", []).duplicate()
+	if not overrun and ai != null and not _is_human_side(state.active_side) \
+			and ai.has_method("choose_advance_units"):
+		adv_units = ai.choose_advance_units(target, _cd.get("attacker_ids", []))
+	state.finish_combat_advance(_cd, adv_units)
 	_close_choice()
 	_after_choice()
 

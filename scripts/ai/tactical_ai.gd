@@ -328,9 +328,55 @@ func _build_plan() -> void:
 
 func _air_hex_score(h: String) -> float:
 	var foes: Array = state.enemy_units_at(h, side)
-	if foes.is_empty():
+	var ground: Array = []
+	for raw in foes:
+		var u := str(raw)
+		if state.unit_class(u) in ["ship", "leader", "marker"]:
+			continue
+		ground.append(u)
+	if ground.is_empty():
 		return -INF
-	return state.defense_strength(h) + evaluator.target_weight(h) * 2.0 + evaluator.stack_value(foes) * 0.35
+	evaluator.ensure()
+	# 对己方胜利路径/关键目标构成直接威胁的敌军格优先压制：桥头/接近路守军。
+	var near := 9999
+	for path in evaluator.victory.get("paths", []):
+		if not (path is Dictionary) or str(path.get("side", "")) != side:
+			continue
+		for ph in path.get("hexes", []):
+			var p := str(ph)
+			if not state.hexes.has(p):
+				continue
+			var d := HexGrid.distance(h, p)
+			if d < near:
+				near = d
+	var sv := 0.0
+	for raw in ground:
+		var u := str(raw)
+		var uv: float = float(evaluator.unit_value(u))
+		if state.unit_class(u) == "engineer" and near > 1:
+			uv *= 0.5
+		sv += uv
+	# 空中弹幕按格内可压制单位价值与数量取分，不用地形防御倍率，
+	# 避免工兵/城市守军的地形加成压过真正的桥头战斗堆叠。
+	var sc: float = sv + evaluator.target_weight(h) * 2.0
+	# 紧邻己方胜利路径/桥头的敌军堆叠按自身价值加权：大堆叠直接威胁桥头；
+	# 单个弱守军（如桥面上的单车）加分有限，不抢高价值堆叠的架次。
+	if near <= 1:
+		sc += minf(8.0, sv * 0.35)
+	elif near <= 4:
+		sc += float(5 - near) * 0.8
+	# 已 DG/已损失步的堆叠是补刀目标，空中弹幕收尾价值更高。
+	var dg_n := 0
+	var red_n := 0
+	for raw in ground:
+		var u := str(raw)
+		var st: Dictionary = state.unit_state.get(u, {})
+		if bool(st.get("dg", false)):
+			dg_n += 1
+		if state.is_step_lost(u):
+			red_n += 1
+	sc += float(dg_n) * 0.4 + float(red_n) * 0.25
+	return sc
 
 
 func _step_air() -> bool:
@@ -537,13 +583,19 @@ func _step_combat() -> bool:
 		var col := int(p.get("column", -1)) + int(p.get("shift", 0))
 		if col < COMBAT_MIN_COL:
 			continue
+		var tw_c: float = evaluator.target_weight(h)
+		# 非目标格的低 odds 进攻只会白送步数：FJ 1:1 列在低骰仍是 A2，
+		# 目标格（桥头/胜利路径）才允许 1:1 强攻，其余至少 2:1。
+		if tw_c <= 0.0 and col < 3:
+			continue
 		var ex: Dictionary = evaluator.combat_expected(h, ids)
 		var sc := 0.0
-		var tw_c: float = evaluator.target_weight(h)
 		if ex.is_empty():
 			sc = float(col) + tw_c * COMBAT_OBJECTIVE_WEIGHT
 		else:
 			var ev := float(ex.get("ev", 0.0))
+			if tw_c <= 0.0 and ev <= 0.0:
+				continue
 			sc = ev + tw_c * COMBAT_OBJECTIVE_WEIGHT
 			if difficulty == "ace":
 				if ev <= 0.0:
@@ -558,7 +610,7 @@ func _step_combat() -> bool:
 		return false
 	_tried["combat:" + best] = true
 	var d: Dictionary = state.roll_combat(best, best_ids) if defer_moves \
-		else state.resolve_combat(best, best_ids)
+		else _resolve_ai_combat(best, best_ids)
 	if bool(d.get("ok", false)):
 		if defer_moves:
 			pending_combat = d

@@ -96,7 +96,9 @@ func _run() -> void:
 	ai.setup(s, "axis")
 	var ev = ai.brain.evaluator
 	ev.ensure()
-	check("axis victory paths are all met", ev.goal_hexes("").is_empty())
+	# 全部胜利路径已达成后，目标权重转为守备权重：goal_hexes 返回守备格而不是空集。
+	var hold_hx: Array = ev.goal_hexes("")
+	check("met victory paths become hold targets", hold_hx.has("13.19") and hold_hx.has("7.26"))
 	check("fallback enemy target remains scorable after victory paths met",
 		ev.goal_priority("C231", "12.19", "14.19") > -1e20)
 
