@@ -847,7 +847,10 @@ func _render_main() -> void:
 	var installed := _label("已装作品：" + " · ".join(names), 8, C_DIM)
 	installed.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_add(page_root, installed, Vector2(556, 344), Vector2(318, 16))
-	_add(page_root, _label("v0.2 · Godot 4.7 · 896×414", 8, C_DIM),
+	var app_version := str(ProjectSettings.get_setting("application/config/version", "0.0.0"))
+	if app_version == "":
+		app_version = "0.0.0"
+	_add(page_root, _label("v%s · Godot 4.7 · 896×414" % app_version, 8, C_DIM),
 		Vector2(10, 392), Vector2(400, 14))
 
 
