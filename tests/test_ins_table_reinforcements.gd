@@ -177,6 +177,19 @@ func _run() -> void:
 	gs12.phase = gs12.Phase.REINFORCEMENT
 	# 32 = 第 1 回合 6 + 第 2 回合 26。
 	check("5.12 德军第 2 回合进场", gs12.place_due_reinforcements("german"), 32)
+	var b_hexes: Array = gs12.entry_area_hexes("B")
+	var b_used := 0
+	var b_total := 0
+	for hx in b_hexes:
+		var n: int = int(gs12.stack_count(str(hx), "german"))
+		if n > 0:
+			b_used += 1
+		b_total += n
+	check("5.12 B 区增援分散到多格", b_used > 1, true)
+	# 源库 B 区只有 3 个入场格（E_Top.49.37/51.37/53.37），32 枚必然在入场阶段
+	# 临时超堆叠；INS 1.5 只在移动/进击阶段末检查堆叠并摧毁超堆叠单位。
+	check("5.12 B 区 32 枚全部落在 B 区", b_total, 32)
+	check("5.12 B 区入场格全部用上", b_used, b_hexes.size())
 
 	# 5.1–5.4 仍走 OOA / 剧本自带批次，不该被增援表顶掉。
 	var gs1 = _open("5.1")

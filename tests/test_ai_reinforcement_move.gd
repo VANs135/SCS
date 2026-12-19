@@ -55,7 +55,11 @@ func _run() -> void:
 	s._place_unit("INS-0486", front, false)
 	_play(GameState.Phase.REINFORCEMENT)
 	var entry := "E_Top.1.35"
-	check("all 26 reinforcements enter B", s.stack_count(entry, "german") == 26)
+	var b_area: Array = s.entry_area_hexes("B")
+	var in_b := 0
+	for hx in b_area:
+		in_b += s.stack_count(str(hx), "german")
+	check("all 26 reinforcements enter B", in_b == 26)
 	ai.defer_moves = true
 	_play(GameState.Phase.ROAD_MARCH)
 	_play(GameState.Phase.MOVEMENT)
@@ -111,11 +115,21 @@ func _run() -> void:
 	s._place_unit("INS-0486", "E_Top.41.20", false)
 	_play(GameState.Phase.REINFORCEMENT)
 	var start: String = s.unit_state[lead].hex
-	check("107 Pz Bde enters with 14 units", s.stack_count(start, "german") == 14)
+	var l_area: Array = s.entry_area_hexes("L")
+	var in_l := 0
+	for hx in l_area:
+		in_l += s.stack_count(str(hx), "german")
+	check("107 Pz Bde enters with 14 units", in_l == 14)
 	_play(GameState.Phase.ROAD_MARCH)
-	check("107 Pz Bde uses road march", s.stack_count(start, "german") < 14)
+	var left_l := 0
+	for hx in l_area:
+		left_l += s.stack_count(str(hx), "german")
+	check("107 Pz Bde uses road march", left_l < 14)
 	_play(GameState.Phase.MOVEMENT)
-	check("107 Pz Bde clears the entry without overstack", s.stack_count(start, "german") == 0
+	left_l = 0
+	for hx in l_area:
+		left_l += s.stack_count(str(hx), "german")
+	check("107 Pz Bde clears the entry without overstack", left_l == 0
 		and s.overstack_owner_picks("german").is_empty())
 	# 两个 INS 模块持有局面引用，结束独立测试时解除循环引用。
 	s.airdrop_mod = null

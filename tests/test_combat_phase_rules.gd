@@ -76,6 +76,24 @@ func _run() -> void:
 		check("second attack is refused", bool(again.get("ok", true)), false)
 		check("and it is not in targets", s.combat_targets_for(attacker).has(target), false)
 
+	# ---- 7.2d：撤进有未参战单位的格，撤退单位不防御，但该格仍可被攻击 ----
+	var mixed_hx := ""
+	var mixed_ids: Array = []
+	for hx in s.hexes:
+		var ids: Array = s.hex_units(str(hx))
+		if ids.size() >= 2:
+			mixed_hx = str(hx)
+			mixed_ids = ids
+			break
+	check("found a two-unit hex", mixed_hx != "" and mixed_ids.size() >= 2, true)
+	if mixed_hx != "" and mixed_ids.size() >= 2:
+		s.defended_hexes.erase(mixed_hx)
+		for uid in mixed_ids:
+			s.unit_state[str(uid)]["defended"] = true
+		check("all-defended hex is locked", s.hex_defended(mixed_hx), true)
+		s.unit_state[str(mixed_ids[0])]["defended"] = false
+		check("a fresh unit reopens the hex", s.hex_defended(mixed_hx), false)
+
 	if fails == 0:
 		print("ALL COMBAT PHASE RULE TESTS PASS")
 		quit(0)

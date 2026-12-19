@@ -1256,6 +1256,15 @@ func _supply_config() -> Dictionary:
 	return config if config is Dictionary else {}
 
 
+## 剧本点名的「不算断补」单位。5.10 的 B43.33 Huissen LW Flak Bty 是德军
+## 场外固定炮，不按图内补给迹线判：它不在战场范围内，但仍必须有补给。
+func _german_always_supplied_units() -> Array:
+	var out: Array = []
+	for uid in _supply_config().get("german_always_supplied_units", []):
+		out.append(str(uid))
+	return out
+
+
 ## INS-1.8a: Germans trace to any Entry Area hex on the west, north or east
 ## map edge; A is the Allied south edge. Allied airborne trace to DZ/LZ and
 ## XXX Corps uses Entry Area A plus the 5-hex road trace.
@@ -1319,7 +1328,15 @@ func has_unit_supply_override() -> bool:
 
 func supply_map_for(state, side: String) -> Dictionary:
 	if side == "german":
-		return _german_map(state)
+		var always := _german_always_supplied_units()
+		var map := _german_map(state)
+		if always.is_empty():
+			return map
+		map = map.duplicate()
+		for uid in always:
+			if state.unit_state.has(uid) and state.is_alive(uid):
+				map[str(state.unit_state[uid].get("hex", ""))] = true
+		return map
 	if side != "allied":
 		return {}
 	var supply := _supply_config()
@@ -1408,6 +1425,8 @@ func unit_in_supply(state, uid: String) -> bool:
 	var hx := str(state.unit_state[uid].get("hex", ""))
 	var side := str(state.unit_side(uid))
 	if side != "allied":
+		if _german_always_supplied_units().has(uid):
+			return true
 		return _german_map(state).has(hx)
 	var supply := _supply_config()
 	if supply.has("allied_sources"):
@@ -1891,12 +1910,18 @@ func air_drop_scatter_hex(state, dz_hex: String, dir_roll: int, dist_roll: int) 
 	var off_map := false
 	for _i in steps:
 		var nxt := HexGridScript.neighbor_key(landing, direction)
-		if nxt == "" or not state.hexes.has(nxt):
+		if nxt == "" or not state.hexes.has(nxt) or _is_off_map_hex(state, nxt):
 			off_map = true
 			break
 		landing = nxt
 	return {"ok": true, "landing": landing, "off_map": off_map,
 		"direction": direction, "steps": steps}
+
+
+## 出图格（剧本离图用的虚拟格）不在盘面地图上：散落走进去算「出图」，
+## 落点保留在最后一个真图格（也就是出图一侧的地图边缘格）。
+func _is_off_map_hex(state, hx: String) -> bool:
+	return state.has_method("is_exit_hex") and bool(state.is_exit_hex(hx))
 
 
 ## 2.1g：弹药点散落。距离是 2d6 求和，直接当格数（不是单位散落的距离骰 /2）。
@@ -1908,7 +1933,7 @@ func air_drop_ammo_scatter(state, dz_hex: String, dir_roll: int, distance: int) 
 	var off_map := false
 	for _i in max(distance, 0):
 		var nxt := HexGridScript.neighbor_key(landing, direction)
-		if nxt == "" or not state.hexes.has(nxt):
+		if nxt == "" or not state.hexes.has(nxt) or _is_off_map_hex(state, nxt):
 			off_map = true
 			break
 		landing = nxt
@@ -2185,12 +2210,13 @@ func resolve_air_drop(state, uid: String, dz_hex: String, dir_roll: int,
 		if adjust_hex != "":
 			if adjust_hex == landing:
 				adjusted = false
-			elif HexGridScript.neighbors(landing).has(adjust_hex) and state.hexes.has(adjust_hex):
+			elif HexGridScript.neighbors(landing).has(adjust_hex) and state.hexes.has(adjust_hex) \
+				and not _is_off_map_hex(state, adjust_hex):
 				landing = adjust_hex
 				adjusted = true
 		elif adjust_dir != "":
 			var adj: String = HexGridScript.neighbor_key(landing, adjust_dir)
-			if adj != "" and state.hexes.has(adj):
+			if adj != "" and state.hexes.has(adj) and not _is_off_map_hex(state, adj):
 				landing = adj
 				adjusted = true
 	if off_map:

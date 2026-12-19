@@ -87,7 +87,8 @@ var offmap = null                   # InsOffMapArtillery; 2.5 的离图炮兵池
 var airdrop_mod = null              # 2.1-2.4 空降流程；作品层给，core 只做代理
 var bridges_mod = null              # 1.15 / 3.2 桥标记与架桥；作品层给
 var overrun_targets: Dictionary = {}  # hex -> true this phase
-var overrun_stacks: Dictionary = {}   # stack key -> true this phase
+var overrun_stacks: Dictionary = {}   # stack key -> true this phase（旧档兼容）
+var overrun_units: Dictionary = {}    # uid -> true this phase（6.1b：参战单位本阶段只能突袭一次）
 ## SCS 7.2d：每方战斗阶段每格只被攻击一次。记在格上而不是守军身上 ——
 ## 守军撤退或被消灭后，后续撤进该格的单位不替它防守，但这一格本身仍然算打过了。
 var defended_hexes: Dictionary = {}   # hex -> true this combat phase
@@ -573,6 +574,7 @@ func _capture_state() -> Dictionary:
 		"ammo_replenish_by_side": ammo_replenish_by_side.duplicate(),
 		"overrun_targets": overrun_targets.duplicate(),
 		"overrun_stacks": overrun_stacks.duplicate(),
+		"overrun_units": overrun_units.duplicate(),
 		"defended_hexes": defended_hexes.duplicate(),
 		"pending": pending_reinforcements.duplicate(true),
 		"due": due_reinforcements.duplicate(true),
@@ -622,6 +624,13 @@ func _restore_state(snap: Dictionary) -> void:
 		log_lines.append(str(line))
 	overrun_targets = (snap.get("overrun_targets", {}) as Dictionary).duplicate()
 	overrun_stacks = (snap.get("overrun_stacks", {}) as Dictionary).duplicate()
+	# 旧档只有组合键；还原成逐枚单位锁，避免读档后同一堆叠拆开再突袭。
+	overrun_units = (snap.get("overrun_units", {}) as Dictionary).duplicate()
+	if not snap.has("overrun_units"):
+		for key in overrun_stacks:
+			for uid in str(key).split("|"):
+				if uid != "":
+					overrun_units[uid] = true
 	defended_hexes = (snap.get("defended_hexes", {}) as Dictionary).duplicate()
 	ammo = (snap.get("ammo", {}) as Dictionary).duplicate()
 	ammo_replenish_turn = int(snap.get("ammo_replenish_turn", ammo_replenish_turn))
@@ -823,6 +832,7 @@ func _reset_to_scenario() -> void:
 	offmap = profile.make_offmap(self) if profile != null else null
 	overrun_targets.clear()
 	overrun_stacks.clear()
+	overrun_units.clear()
 	defended_hexes.clear()
 	# 4.0a 的待选属于上一本剧本的运行态：不跟着新剧本走，否则 end_phase 会被旧待选闸住。
 	overstack_pending.clear()
@@ -2647,7 +2657,26 @@ func shift_area(area: String, dir: int) -> String:
 	var shift_side := profile.reinforcement_shift_side() if profile != null else ""
 	if side != "" and (shift_side == "" or side != shift_side):
 		return ""
+	# 部分地图剧本（5.12 只打 Map E）不能把增援平移到图外入场区；目标区
+	# 必须在当前战场里至少有一格可入场，否则整组会永远进不了场。
+	if not _area_has_playable_entry(next, side):
+		return ""
 	return next
+
+
+## 入场区在当前剧本战场里是否还有可入场格。入口格先按剧本覆盖解析，
+## 再按作品 `in_play_area` 过滤；图外图幅上的区（5.12 的 C–K）会返回 false。
+func _area_has_playable_entry(letter: String, side: String) -> bool:
+	var area: Dictionary = entry_areas.get(letter, {})
+	if str(area.get("side", "")) != side:
+		return false
+	for hx in entry_area_hexes(letter):
+		if not hexes.has(hx):
+			continue
+		if profile != null and not profile.in_play_area(hx):
+			continue
+		return true
+	return false
 
 
 ## 一组增援的所有字母一起移（3.3 no cherry picking）；有一个移不了就整组不动。
@@ -2974,7 +3003,11 @@ func _open_reinforcement() -> void:
 		# 3.3 只停「还有可移区的组」；没有移区规则的作品，只要本回合有批次就停。
 		var stop := false
 		if profile.reinforcement_shift_max() > 0:
-			stop = not reinforcement_choices_for(active_side).is_empty()
+			# 3.3 的窗口不只服务移区：没有可移方向时（5.12 邻区都在图外）
+			# 仍要让玩家逐个选格入场，不能直接按印刷顺序塞进第一格。
+			# 但只有能移区的那一方需要这个窗口；另一方照旧自动入场。
+			stop = active_side == profile.reinforcement_shift_side() \
+				and not reinforcement_groups_for(active_side).is_empty()
 		else:
 			stop = not reinforcement_groups_for(active_side).is_empty()
 		if stop:
@@ -3047,6 +3080,7 @@ func _begin_turn() -> void:
 	barrage.begin_turn(self)
 	overrun_targets.clear()
 	overrun_stacks.clear()
+	overrun_units.clear()
 	defended_hexes.clear()
 	ferry_crossings.clear()  # 1.14: 渡口每回合重新计 4 个
 	_zoc_cache.clear()
@@ -3082,6 +3116,7 @@ func begin_phase() -> void:
 	elif phase == Phase.MOVEMENT or phase == Phase.EXPLOITATION:
 		overrun_targets.clear()
 		overrun_stacks.clear()
+		overrun_units.clear()
 		# 7.2d 的“本阶段已被攻击/已防御”只在战斗阶段内有效；进入移动或
 		# 进击阶段后，新的突袭不能沿用上一阶段留下的 defended 标记。
 		defended_hexes.clear()
@@ -4172,9 +4207,8 @@ func enemy_road_march_warning_hexes(side: String, radius: int) -> Dictionary:
 	return out
 
 
-## 剧本可以把印在图外图幅上的入场区改指到本剧本战场的接入格。5.12 只打
-## 地图 E，而 L 印在地图 D 的 D.4.1（E 幅北缘外），按 D.4.1 放兵会永远
-## 进不了场；剧本用 entryAreaHexes 把 L 接到 E 幅北缘同一行的格。
+## 剧本可以把印在图外图幅上的入场区改指到本剧本战场的接入格；没有覆盖时，
+## 从 entry_areas.json 取并剔除本剧本战场之外的格（5.12 只打地图 E，L 的 D.4.1 不算）。
 func entry_area_hexes(area_id: String) -> Array:
 	if scenario is Dictionary:
 		var ov = scenario.get("entryAreaHexes", {})
@@ -4191,7 +4225,17 @@ func entry_area_hexes(area_id: String) -> Array:
 				return arr
 			push_warning("entryAreaHexes[%s] 没有落在战场内的格，退回 entry_areas.json" % area_id)
 	var area: Dictionary = entry_areas.get(area_id, {})
-	return (area.get("hexes", []) as Array).duplicate()
+	var fallback: Array = []
+	for hx in (area.get("hexes", []) as Array):
+		var hs := str(hx)
+		if not hexes.has(hs):
+			continue
+		# 全幅入场区是跨图幅的：5.12 只打 E 幅时，L 的 D.4.1 不能算进场格。
+		if profile != null and not profile.in_play_area(hs):
+			continue
+		if not fallback.has(hs):
+			fallback.append(hs)
+	return fallback
 
 
 func _in_entry_area(side: String, hx: String) -> bool:
@@ -4621,15 +4665,20 @@ func attack_column(attack: float, defense: float) -> Dictionary:
 		return {"index": idx2, "auto": false, "odds": ("1:%d" % n if n <= 3 else "1:3")}
 
 
-## SCS 7.2d: a hex defends once per combat phase; units that retreated into a
-## hex after the phase began do not defend in a later combat against it.
+## SCS 7.2d: a unit can be attacked only once per Combat Phase. A hex is
+## therefore still attackable if it contains at least one unit that has not
+## defended yet; units that retreated into the hex are excluded from the
+## defense strength (see `defend_exempt` in defense_strength()).
+## An empty hex keeps the old "already attacked" lock so a later retreat into
+## it cannot be attacked again this phase.
 func hex_defended(hx: String) -> bool:
-	if defended_hexes.has(hx):
-		return true
-	for uid in hex_units(hx):
-		if bool(unit_state[uid].get("defended", false)):
-			return true
-	return false
+	var ids := hex_units(hx)
+	if ids.is_empty():
+		return defended_hexes.has(hx)
+	for uid in ids:
+		if not bool(unit_state[uid].get("defended", false)):
+			return false
+	return true
 
 
 func attackers_for(hx: String, side: String) -> Array:
@@ -4809,6 +4858,12 @@ func _unit_overrun_allowed(uid: String) -> bool:
 		or profile.unit_overrun_allowed(self, uid)
 
 
+## 5.4 / FJ 等作品允许特定单位（如火车）一阶段多次突袭；其余单位一律逐枚锁定。
+func _overrun_unit_can_repeat(uid: String) -> bool:
+	return profile != null and profile.has_method("repeat_overrun_unit") \
+		and profile.repeat_overrun_unit(self, uid)
+
+
 func _may_join_overrun(uid: String, target_hx: String) -> bool:
 	if not is_alive(uid) or is_artillery(uid):
 		return false
@@ -4889,8 +4944,18 @@ func overrun_targets_for(uid: String) -> Array:
 		if attackers.is_empty():
 			continue
 		# 6.1b：一个实际参战的堆叠在一个阶段中最多突袭一次；留在发起格的
-		# 单位没有参战，不能被这次突袭一并锁死。
+		# 单位没有参战，不能被这次突袭一并锁死。按参战单位逐枚锁定，
+		# 不能只锁组合键——否则 A+B 突袭后 A 单独再突袭会绕过限制。
 		var can_repeat: bool = profile.has_method("repeat_overrun_unit") and profile.repeat_overrun_unit(self, uid)
+		var spent := false
+		for x in attackers:
+			if _overrun_unit_can_repeat(str(x)):
+				continue
+			if overrun_units.has(str(x)):
+				spent = true
+				break
+		if spent:
+			continue
 		if overrun_stacks.has(overrun_stack_key(uid, attackers)) and not can_repeat:
 			continue
 		if overrun_targets.has(nb):
@@ -5716,7 +5781,13 @@ func can_advance_multiple(uid: String) -> bool:
 
 
 func combat_allows_advance(hx: String, attackers: Array) -> bool:
-	if hex_units(hx).is_empty():
+	# FJ 3.3：Ships can only be attacked by Air Barrages。只乘舰船的格对地面
+	# 战斗来说不是“有守军”，战后也不应拦住地面推进；其余不能防御的单位
+	# （POW 等）同理。作品没声明 `unit_defends` 时按全员可防御处理。
+	var defenders := hex_units(hx).filter(func(uid):
+		return profile == null or not profile.has_method("unit_defends") \
+			or profile.unit_defends(self, uid))
+	if defenders.is_empty():
 		return true
 	return profile != null and profile.has_method("may_advance_onto_defender") \
 		and attackers.any(func(uid): return profile.may_advance_onto_defender(self, uid, hx))
@@ -5776,6 +5847,8 @@ func resolve_overrun(uid: String, target_hx: String, defer_combat: bool = false)
 			unit_state[x]["moved"] = true
 	overrun_targets[target_hx] = true
 	overrun_stacks[stack_key] = true
+	for x in attackers:
+		overrun_units[str(x)] = true
 	if not defer_combat:
 		apply_combat(detail)
 	detail["entry_cost"] = entry

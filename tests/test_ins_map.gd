@@ -346,7 +346,11 @@ func _run() -> void:
 	check("Entry Area A is the Allied south edge", str(areas.get("A", {}).get("side", "")), "allied")
 	check("Entry Areas C-L are German", str(areas.get("C", {}).get("side", "")), "german")
 	check("Entry Area B is calibrated", areas.has("B"), true)
-	check("Entry Area B is marked inferred", bool(areas.get("B", {}).get("inferred", false)), true)
+	check("Entry Area B uses the three user-marked hexes",
+		areas.get("B", {}).get("hexes", []),
+		["E_Top.49.37", "E_Top.51.37", "E_Top.53.37"])
+	check("Entry Area B is no longer inferred",
+		bool(areas.get("B", {}).get("inferred", false)), false)
 	var bad_areas := 0
 	for letter in areas:
 		for hx in areas[letter].get("hexes", []):

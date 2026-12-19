@@ -3,7 +3,7 @@ extends SceneTree
 ## INS 全剧本联机门禁 + DZ/LZ 放置命令：
 ##   - 5.1 自由放置；5.2 历史「A45.05 or A39.11」二选一；
 ##   - 5.9 自由/历史二选一，5.10 历史方案直接收口；
-##   - 只有空降方能改自己的标记，敌方既不能下命令也看不到落格。
+##   - 只有空降方能改自己的标记；敌方能看到已落下的标记，但看不到落格操作详情。
 
 const Caps = preload("res://scripts/net/net_caps.gd")
 const SessionScript = preload("res://scripts/net/match_session.gd")
@@ -80,8 +80,8 @@ func _run() -> void:
 	check("5.1 盟军视图带放置结果", str((air_a.get("last", {}) as Dictionary).get("hex", "")), hx)
 	var msg_b: Dictionary = place.get("messages", {}).get("b", {})
 	var air_b: Dictionary = (msg_b.get("view", {}) as Dictionary).get("air", {})
-	check("5.1 德军看不到 DZ 标记", air_b.has("markers"), false)
-	check("5.1 德军看不到落格", (air_b.get("last", {}) as Dictionary).has("hex"), false)
+	check("5.1 德军看到 DZ 标记", (air_b.get("markers", []) as Array).size() > 0, true)
+	check("5.1 德军看不到落格操作详情", (air_b.get("last", {}) as Dictionary).has("hex"), false)
 	check("5.1 德军结果里也没有落格",
 		((air_b.get("last", {}) as Dictionary).get("result", {}) as Dictionary).has("hex"), false)
 	var guest := GameState.new()

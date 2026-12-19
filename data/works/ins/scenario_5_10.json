@@ -2827,7 +2827,11 @@
   ],
   "xxx_corps_sources": [
    "C.48.7"
-  ]
+  ],
+  "german_always_supplied_units": [
+   "INS-0010"
+  ],
+  "german_always_supplied_note": "5.10 特例：B43.33 Huissen LW Flak Bty 为德军场外固定炮，按有补给处理。"
  },
  "offMapArtillery": [],
  "artilleryPoints": {

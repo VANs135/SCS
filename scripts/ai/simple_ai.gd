@@ -190,8 +190,25 @@ func _step_reinforcement() -> Dictionary:
 		if idx >= 0 and (_deploy_group(idx) or state.resolve_reinforcement(idx, "enter")):
 			if state.reinforcement_seq != before:
 				_reinf_note(int(state.last_reinforcement.get("count", 1)))
+				if _reinforcement_all_placed():
+					state.finish_reinforcement_decisions()
 				return {"acted": true}
 		# resolve_reinforcement 在无处落子时也可能返回 true，不能反复处理同一组。
+	else:
+		# 没有可平移方向（例如 5.12 只打 E 幅，邻区都在图外）时，仍然让 AI
+		# 按战场态势挑入场格，而不是交给 core 按印刷顺序塞进第一格。
+		for g in state.reinforcement_groups_for(side):
+			var gi := int(g.get("index", -1))
+			if gi < 0:
+				continue
+			var seq0 := state.reinforcement_seq
+			if _deploy_group(gi):
+				if state.reinforcement_seq != seq0:
+					_reinf_note(int(state.last_reinforcement.get("count", 1)))
+					# 最后一组落完就收窗；否则 PVE 会多停一步才进下一阶段。
+					if _reinforcement_all_placed():
+						state.finish_reinforcement_decisions()
+					return {"acted": true}
 	var seq := int(state.reinforcement_seq)
 	var placed := int(state.finish_reinforcement_decisions())
 	if state.reinforcement_seq != seq or placed > 0:
@@ -200,6 +217,14 @@ func _step_reinforcement() -> Dictionary:
 	# 入场区被占满时 core 会把这批留到下回合；此时仍要放行阶段，
 	# 否则 AI 会卡在增援窗里反复重试。
 	return {"acted": true}
+
+
+## 所有到场组都已摆完、只剩置灰贴图时，AI 不必等下一步再按确认。
+func _reinforcement_all_placed() -> bool:
+	for g in state.reinforcement_groups_for(side):
+		if int(g.get("count", 0)) > 0:
+			return false
+	return true
 
 
 func _reinf_note(n: int) -> void:
@@ -289,7 +314,8 @@ func _step_planned_air() -> Dictionary:
 func _step_airdrop() -> Dictionary:
 	var mod = _air_planner()
 	if mod == null:
-		return {}
+		# INS 的空降流程走作品自己的 airdrop_mod（不是 FJ 那套 planning 控制器）。
+		return _step_ins_airdrop()
 	var info: Dictionary = mod.controls()
 	if not info.has("pending"):
 		return {}
@@ -323,6 +349,38 @@ func _step_airdrop() -> Dictionary:
 		counts["air"] += 1
 		log_lines.append("空降结算")
 		return {"acted": true}
+	return {}
+
+
+## INS 空降：作品层按 2.1d 逐枚掷方向/距离/损失，滑翔机还会挂起等修正。
+## AI 只调用玩家点盘面时走的那几个方法；一次只处理一枚，动画/刷新由外壳负责。
+func _step_ins_airdrop() -> Dictionary:
+	if state == null or state.phase != GameState.Phase.AIR_DROP:
+		return {}
+	if state.airdrop_mod == null:
+		return {}
+	var pending: Dictionary = state.airdrop_pending()
+	if not pending.is_empty():
+		var options: Array = pending.get("options", [])
+		if options.is_empty():
+			return {}
+		var fixed: Dictionary = state.airdrop_confirm_adjust(str(options[0]))
+		if bool(fixed.get("ok", false)):
+			counts["air"] += 1
+			log_lines.append("空降修正 %s → %s" % [
+				state.unit_name(str(pending.get("uid", ""))), str(options[0])])
+			return {"acted": true}
+		return {}
+	for row in state.airdrop_rows():
+		for uid in row.get("units", []):
+			var can: Dictionary = state.airdrop_can_drop(str(uid))
+			if not bool(can.get("ok", false)):
+				continue
+			var res: Dictionary = state.airdrop_drop(str(uid))
+			if bool(res.get("ok", false)):
+				counts["air"] += 1
+				log_lines.append("空降 %s" % state.unit_name(str(uid)))
+				return {"acted": true}
 	return {}
 
 

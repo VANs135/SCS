@@ -87,6 +87,18 @@ func _run() -> void:
 			check("5.12 落点就在出图那一侧边缘",
 				HexGridScript.neighbor_key(landing, dir), "")
 
+	# --- 5.12 散落撞上离图虚拟格（EXIT.*）：虚拟格不在地图上，应按「出图」处理，
+	#     放回出图一侧的地图边缘格，而不是把单位停在虚拟格上。
+	var s12b = _load("5.12")
+	var sc_exit: Dictionary = s12b.profile.air_drop_scatter_hex(s12b, "E_Top.60.31", 2, 6)
+	check("5.12 散落撞出图格：判出图", bool(sc_exit.get("off_map", false)), true)
+	check("5.12 散落撞出图格：落在边缘真图格", str(sc_exit.get("landing", "")), "E_Top.62.32")
+	var uid3 := "INS-0439"
+	var res3: Dictionary = s12b.resolve_air_drop(uid3, "E_Top.60.31", 2, 6, 1)
+	check("5.12 撞出图格：标记边缘回收", bool(res3.get("edge_recovered", false)), true)
+	check("5.12 撞出图格：不出现在虚拟格", s12b.is_exit_hex(str(res3.get("landing", ""))), false)
+	check("5.12 撞出图格：单位在边缘格", str(s12b.unit_state.get(uid3, {}).get("hex", "")), "E_Top.62.32")
+
 	# --- 对照：5.11 没这条例外，出图即损失
 	var edge2: Array = _edge_hex(s11)
 	if edge2.size() == 2:

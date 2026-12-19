@@ -29,6 +29,8 @@ var selected_units: Array = []
 var active_units: Array = []
 ## 作品层给出的可见行：FJ 的卡车/乘客/黄金并进一组后只留主图这一行。
 var display_units: Array = []
+## 本阶段规则上不能行动的单位：uid -> 拦截原因。贴图压暗且不可点选。
+var blocked_units: Dictionary = {}
 var selected_unit := ""
 var stack_expanded := false
 ## 堆叠窗右上角的作品堆叠上限；入场单位窗口不写，A 区可豁免。
@@ -339,14 +341,21 @@ func _unit_row(uid: String, selected: bool, disabled: bool = false, dim := true,
 	b.add_theme_stylebox_override("panel", _row_style(selected))
 	b.custom_minimum_size = Vector2(44, 44)
 	b.tooltip_text = state.unit_name(uid)
+	var blocked_reason := str(blocked_units.get(str(uid), ""))
+	var blocked := blocked_reason != ""
+	if blocked:
+		# 规则上不能行动：比“未选中”的压暗更暗，并且不再接收点击。
+		b.tooltip_text += "\n" + blocked_reason
 	b.mouse_filter = Control.MOUSE_FILTER_STOP
-	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if not disabled else Control.CURSOR_ARROW
+	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if not disabled and not blocked else Control.CURSOR_ARROW
 	var done: bool = state != null and state.has_method("unit_phase_done") \
 		and state.unit_phase_done(uid)
 	# 通用表现：没被选中、或这一阶段已经行动完的单位，贴图压暗。
-	if dim and (done or not selected):
+	if blocked:
+		b.modulate = Color(0.30, 0.30, 0.28, 0.62)
+	elif dim and (done or not selected):
 		b.modulate = Color(0.36, 0.36, 0.36, 0.80)
-	if not disabled:
+	if not disabled and not blocked:
 		b.gui_input.connect(func(e):
 			if e is InputEventMouseButton and e.pressed:
 				if e.button_index == MOUSE_BUTTON_LEFT:
@@ -433,7 +442,9 @@ func _rebuild() -> void:
 		_count_row("战力 %.0f" % _stack_power(), "已选 %d" % _shown_active_count())
 	for uid in _visible_rows():
 		var is_sel: bool = active_units.has(str(uid))
-		_unit_row(uid, is_sel, false)
+		# 入场窗默认不选；不能把“未选中”一律压暗，否则分不清“可走但没选”
+		# 与“本阶段规则上不能走”。不可行动的行由 blocked_units 单独压暗。
+		_unit_row(uid, is_sel, false, not entry_mode)
 	_garrison_button()
 	reset_size()
 
@@ -603,10 +614,12 @@ func _target_label() -> String:
 
 
 func set_context(hx: String, units: Array, primary: String, expanded: bool, groups := 1,
-		active: Array = [], entry_window: bool = false, visible: Array = []) -> void:
+		active: Array = [], entry_window: bool = false, visible: Array = [],
+		blocked: Dictionary = {}) -> void:
 	selected_hex = hx
 	selected_units = units.duplicate()
 	entry_mode = entry_window
+	blocked_units = blocked.duplicate()
 	if not visible.is_empty():
 		display_units = visible.duplicate()
 	else:
@@ -645,6 +658,7 @@ func set_barrage_target(target_hx: String, candidates: Array, chosen: Array,
 	barrage_pending = pending
 	barrage_pending_locked = pending_locked
 	barrage_pending_aux = pending_aux.duplicate(true)
+	blocked_units.clear()
 	selected_hex = target_hx
 	selected_units.clear()
 	selected_unit = ""

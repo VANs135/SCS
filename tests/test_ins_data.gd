@@ -93,8 +93,12 @@ func _init() -> void:
 	check("5.5 Airborne starts and remains out of supply",
 		scenarios["5.5"]["supply"]["airborne_out_of_supply"], true)
 	check("5.6 Allied trace uses A46.15", scenarios["5.6"]["supply"]["allied_sources"], ["A.46.15"])
-	check("5.6 German trace uses the four printed hexes",
-		scenarios["5.6"]["supply"]["german_sources"], ["A.54.10", "A.54.7", "A.54.3", "A.51.3"])
+	var gs6_sources: Array = scenarios["5.6"]["supply"]["german_sources"]
+	for hx in ["A.54.10", "A.54.7", "A.54.3", "A.51.3"]:
+		check("5.6 German trace keeps printed %s" % hx, gs6_sources.has(hx), true)
+	for col in range(46, 55):
+		check("5.6 south edge A%d.03 is a German source" % col,
+			gs6_sources.has("A.%d.3" % col), true)
 	check("5.7 Allied trace uses the south edge",
 		scenarios["5.7"]["supply"]["xxx_corps_sources"].all(func(hx): return str(hx).split(".")[1] == "17"), true)
 	check("5.7 German trace uses the north edge",
@@ -154,7 +158,11 @@ func _init() -> void:
 
 	var areas: Dictionary = _read_json("res://data/works/ins/entry_areas.json").get("areas", {})
 	check("entry areas A-L", areas.size(), 12)
-	check("entry area B inferred", bool(areas.get("B", {}).get("inferred", false)), true)
+	check("entry area B uses the three user-marked hexes",
+		areas.get("B", {}).get("hexes", []),
+		["E_Top.49.37", "E_Top.51.37", "E_Top.53.37"])
+	check("entry area B is no longer inferred",
+		bool(areas.get("B", {}).get("inferred", false)), false)
 	var map: Dictionary = _read_json("res://data/works/ins/map.json")
 	# 2026-12-13 user map-db update: B.12.27 no longer a road hex.
 	check("map road adjacency", int(map.get("meta", {}).get("road_nb", 0)), 3556)

@@ -179,6 +179,7 @@ func _para_motorcycle() -> void:
 		g.unit_state.clear()
 		g.overrun_targets.clear()
 		g.overrun_stacks.clear()
+		g.overrun_units.clear()
 		g.phase = GameState.Phase.AIR_DROP
 		g.airdrop_mod._land({"mode": mode, "special": ""}, KRAD, SOURCE)
 		if mode == "paradrop":

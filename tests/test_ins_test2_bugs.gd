@@ -60,15 +60,17 @@ func _run() -> void:
 	st.cleanup("allied")
 	check("cleanup does not clear exited DG", bool(st.unit_state[uid].get("dg", false)), true)
 
-	# 2. 5.12 只打 E 幅：L 从图外 D.4.1 接到 E 幅北缘同一 row。
-	check("5.12 L resolves into play area", st.entry_area_hexes("L"), ["E_Bot.62.1"])
-	check("5.12 L target is in play", st.profile.in_play_area("E_Bot.62.1"), true)
+	# 2. 5.12 只打 E 幅：L 用源库的 E 幅南缘东端两格；图外 D.4.1 被 in_play_area 滤掉。
+	check("5.12 L resolves into play area", st.entry_area_hexes("L"),
+		["E_Bot.56.0", "E_Bot.61.0"])
+	for hx in ["E_Bot.56.0", "E_Bot.61.0"]:
+		check("5.12 L target is in play: %s" % hx, st.profile.in_play_area(hx), true)
 	var pool: Array = st._entry_pool(["L"], [])
-	check("5.12 L pool has E hex", pool.has("E_Bot.62.1"), true)
+	check("5.12 L pool has both E hexes", pool, ["E_Bot.56.0", "E_Bot.61.0"])
 	check("5.12 L pool drops D.4.1", pool.has("D.4.1"), false)
 	var ger: Dictionary = st.supply_map("german")
-	check("5.12 German supply starts at L entry", ger.has("E_Bot.62.1"), true)
-	check("5.12 supply source follows L entry", st.supply_sources("german").has("E_Bot.62.1"), true)
+	check("5.12 German supply starts at L entry", ger.has("E_Bot.56.0"), true)
+	check("5.12 supply source follows L entry", st.supply_sources("german").has("E_Bot.56.0"), true)
 	# 5.12 第 4 回合的 107 装甲旅 11 枚全从 L 进场，必须能沿路走出入口格。
 	st.turn = 4
 	st.active_side = "german"
@@ -76,8 +78,15 @@ func _run() -> void:
 		func(b): return b.side == "german" and int(b.turn) == 4)
 	check("5.12 turn 4 L batch exists", st.due_reinforcements.size(), 1)
 	var l_ids: Array = st.due_reinforcements[0].units.map(func(u): return str(u.unitId))
-	check("5.12 L batch places 11 units",
-		int(st.place_reinforcement_units(0, "E_Bot.62.1", l_ids).get("placed", 0)), 11)
+	# 两格分放，避免 11 枚全压在一格；入场阶段允许超堆叠，1.5 只在移动/进击阶段末查。
+	var first: Array = l_ids.slice(0, 6)
+	var second: Array = l_ids.slice(6)
+	check("5.12 L batch first half places 6",
+		int(st.place_reinforcement_units(0, "E_Bot.56.0", first).get("placed", 0)), 6)
+	check("5.12 L batch second half places 5",
+		int(st.place_reinforcement_units(0, "E_Bot.61.0", second).get("placed", 0)), 5)
+	check("5.12 L batch places 11 units total",
+		st.stack_count("E_Bot.56.0", "german") + st.stack_count("E_Bot.61.0", "german"), 11)
 	st.phase = GameState.Phase.ROAD_MARCH
 	st.begin_phase()
 	var stuck: Array = []
@@ -89,20 +98,23 @@ func _run() -> void:
 	for lid in l_ids:
 		var f: Dictionary = st.walk_field(str(lid))
 		var dist: Dictionary = f.get("dist", {})
+		var start := str(st.unit_state[lid].get("hex", ""))
 		var dest := ""
 		var best_d := -1
 		for h in dist:
 			var hs := str(h)
-			if hs == "E_Bot.62.1" or st.stack_count(hs, "german") > 0 or st.is_exit_hex(hs):
+			if hs == start or st.stack_count(hs, "german") > 0 or st.is_exit_hex(hs):
 				continue
-			var dd := HexGrid.distance(hs, "E_Bot.62.1")
+			var dd := HexGrid.distance(hs, start)
 			if dd > best_d:
 				best_d = dd
 				dest = hs
 		if dest != "" and st.move_unit(str(lid), dest, dist, f):
 			marched += 1
 	check("5.12 L column road-marches clear of the entry",
-		marched >= 7 and st.stack_room_at("E_Bot.62.1", "german") > 0, true)
+		marched >= 7
+		and st.stack_count("E_Bot.56.0", "german") <= 4
+		and st.stack_count("E_Bot.61.0", "german") <= 4, true)
 
 	# 3/4. 5.10 减损出图按当前步数；Guards 装甲连按编制计入。
 	st = await _boot("5.10")

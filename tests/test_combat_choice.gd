@@ -25,9 +25,11 @@ func _run() -> void:
 	for i in 8:
 		await process_frame
 	var st = app.state
-	check("settings menu has two items", app.menu_popup.get_item_count(), 2)
-	check("settings menu item 0 is download", app.menu_popup.get_item_text(0), "下载记录")
-	check("settings menu item 1 is main menu", app.menu_popup.get_item_text(1), "回主菜单")
+	check("settings menu has four entries", app.menu_popup.get_item_count(), 4)
+	check("settings menu item 0 is help", app.menu_popup.get_item_text(0), "操作说明")
+	check("settings menu item 1 is download", app.menu_popup.get_item_text(1), "下载记录")
+	# 索引 2 是分隔线。
+	check("settings menu item 3 is main menu", app.menu_popup.get_item_text(3), "回主菜单")
 	check("log export has a header", app._log_export_text().contains("SCS 战报日志"), true)
 	check("log export filename ends in .log", app._log_filename().ends_with(".log"), true)
 	var export_path := "user://scs_log_export_test.log"

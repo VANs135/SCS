@@ -106,8 +106,8 @@ static func apply(state, view: Dictionary) -> bool:
 	return true
 
 
-## 空降动态只搬本席可见部分：INS 的 DZ 标记和滑翔机待定只发给空降方；
-## 德军席拿到 mode/last，用来更新盘面和事件提示，但看不到对方 DZ 私有放置。
+## 空降动态只搬本席可见部分：INS 的 DZ/LZ 标记是双方可见的盘面信息；
+## 放置/改选状态（选中、点数、滑翔机待定）仍只发给空降方。
 static func _apply_air(state, air: Dictionary) -> void:
 	if air.is_empty():
 		return

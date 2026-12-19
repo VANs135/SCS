@@ -412,16 +412,32 @@ static func _view_ins(state, side: String, last: Dictionary) -> Dictionary:
 	var air_side := str(state.dz_side)
 	if air_side == "":
 		air_side = "allied"
+	var markers: Array = []
+	for m in state.dz_markers:
+		var marker: Dictionary = m
+		markers.append({
+			"id": str(marker.get("id", "")),
+			"name": str(marker.get("name", "")),
+			"nameZh": str(marker.get("nameZh", "")),
+			"kind": str(marker.get("kind", "DZ")),
+			"division": str(marker.get("division", "")),
+			"image": str(marker.get("image", "")),
+			"hex": str(marker.get("hex", "")),
+		})
 	var view := {
 		"mode": Caps.AIR_INS_HISTORICAL,
 		"noPoints": bool(state.air_no_points),
 		"dzActive": bool(state.dz_active),
 		"dzSide": str(state.dz_side),
+		# INS 2.1 的 DZ/LZ 是盘面公开标记，双方都可见；只把放置/改选的
+		# 私有状态（选中、点数、待定滑翔机等）留给空降方。公开侧不携带
+		# historicalHex/historicalAlt，避免提前泄露尚未落下的方案。
+		"markers": markers,
 	}
 	if side == air_side:
+		view["markers"] = state.dz_markers.duplicate(true)
 		view["dzMode"] = str(state.dz_mode)
 		view["dzSelected"] = str(state.dz_selected)
-		view["markers"] = state.dz_markers.duplicate(true)
 		view["points"] = state.air_points.duplicate()
 		view["spent"] = state.air_spent.duplicate()
 		view["done"] = state.air_done.duplicate()
@@ -434,8 +450,8 @@ static func _view_ins(state, side: String, last: Dictionary) -> Dictionary:
 		var pub: Dictionary = last.duplicate(true)
 		if side != air_side and pub.has("result") and pub["result"] is Dictionary:
 			(pub["result"] as Dictionary).erase("options")
-		# DZ 是空降方的私有初设；敌方只收到“这一步完成了没有”，
-		# 不能从 last 里反推标记落在哪一格。
+		# 标记本身公开，但“这一步是谁把哪枚放到哪格”的操作详情仍只给空降方；
+		# 敌方只收到“这一步完成了没有”。
 		if side != air_side and str(pub.get("kind", "")) in DZ_KINDS:
 			pub.erase("marker")
 			pub.erase("hex")

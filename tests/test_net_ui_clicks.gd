@@ -148,28 +148,23 @@ func _run() -> void:
 		return
 	app._net_last_seq = int(fake.client.seq)
 
-	# 1) 战斗损失：撤退 2 格 + 承担 1 点。
+	# 1) 战斗损失：复用单人战果窗（算子格 + 剩余步数方片），撤退 2 格 + 承担 1 点。
 	var d1 := {"id": "p7-combat", "kind": "combat_loss", "mine": true,
+		"owner": "axis", "stage": "def",
 		"options": {"loss": 1, "retreat": 2,
-			"units": [{"uid": "C004", "name": "3-5-6 Mot Inf", "capacity": 2}]}}
+			"units": [{"uid": "C004", "name": "3-5-6 Mot Inf", "capacity": 1}]}}
 	await _show(app, fake, d1)
-	check("战斗损失窗可见", app._net_decision_panel.visible, true)
-	var opt: OptionButton = null
-	for ch in app._net_decision_body.get_children():
-		if ch is OptionButton:
-			opt = ch
-			break
-	check("战斗损失窗有撤退档位", opt != null, true)
-	if opt != null:
-		await _select_option(opt, 2)
-	var unit_btn := _button_with(app, "×0/")
-	check("战斗损失窗有单位按钮", unit_btn != null, true)
-	if unit_btn != null:
-		await _click(unit_btn)
-	var ok_btn := _button_prefix(app, "确认")
-	check("战斗损失确认可点", ok_btn != null and not ok_btn.disabled, true)
-	if ok_btn != null:
-		await _click(ok_btn)
+	check("战斗损失复用单人战果窗", app.choice_card.visible, true)
+	check("战斗损失窗标题", str(app.choice_title.text).ends_with("指派守方损失"), true)
+	var pips: Node = app.choice_card.find_child("step_pips_C004", true, false)
+	check("两点血只剩一点时只画一个方块",
+		pips.get_child_count() if pips != null else -1, 1)
+	check("战斗损失窗不再用下拉档位",
+		app.choice_card.find_children("*", "OptionButton", true, false).size(), 0)
+	app._net_toggle_count("C004", 1)
+	check("战斗损失窗显示已派点数", str(app.choice_count.text), "1/1")
+	check("战斗损失确认可点", not app.choice_ok.disabled, true)
+	await _click(app.choice_ok)
 	var a1 := _last_answer(fake)
 	check("战斗损失发出答复", a1.get("kind", ""), "combat_loss")
 	check("战斗损失负载", a1.get("choice", {}), {"steps": 2, "units": ["C004"]})

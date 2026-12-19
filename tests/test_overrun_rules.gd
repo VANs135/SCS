@@ -55,8 +55,14 @@ func _init() -> void:
 		return
 	var targets := s.overrun_targets_for(mover)
 	check("target eligible", targets.has(target), true)
+	# 6.1b：参战单位本阶段只能突袭一次；锁到单位，不是只锁组合键。
+	s.overrun_units[mover] = true
+	check("unit lock blocks its own target", s.overrun_targets_for(mover).has(target), false)
+	s.overrun_units.erase(mover)
+	check("unit lock releases after clear", s.overrun_targets_for(mover).has(target), true)
 	var detail := s.resolve_overrun(mover, target)
 	check("overrun resolved", bool(detail.get("ok", false)), true)
+	check("overrun records participating unit lock", s.overrun_units.has(mover), true)
 	if s.is_alive(mover):
 		check("movement ends after overrun", s.unit_state[mover]["mp_spent"], s.effective_ma(mover))
 	else:
@@ -279,6 +285,9 @@ func _init() -> void:
 			check("artillery pays no overrun MP", float(s5.unit_state[arty5]["mp_spent"]), 0.0)
 			check("only participants are locked",
 				s5.overrun_stacks.has(s5.overrun_stack_key(mi, [mi, buddy5])), true)
+			check("participants locked per unit",
+				[s5.overrun_units.has(mi), s5.overrun_units.has(buddy5), s5.overrun_units.has(arty5)],
+				[true, true, false])
 			check("artillery is not locked",
 				s5.overrun_stacks.has(s5.overrun_stack_key(mi, [mi, buddy5, arty5])), false)
 		else:

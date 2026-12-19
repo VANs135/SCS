@@ -146,9 +146,11 @@ func _test_combat_defender_ui() -> void:
 	await process_frame
 	await process_frame
 	check("客机载入战斗盘面", guest_app.state != null, true)
-	check("客机弹出战斗交互面板", guest_app._net_decision_panel.visible, true)
-	check("面板标题是战斗减损", str(guest_app._net_decision_title.text), "战斗减损 · soviet")
-	check("面板给出可点单位", guest_app._net_decision_body.find_children("*", "Button", true, false).size() > 0, true)
+	check("客机弹出战斗交互面板", guest_app.choice_card.visible, true)
+	check("战斗减损复用单人窗口标题",
+		str(guest_app.choice_title.text).ends_with("指派守方损失"), true)
+	check("面板给出可点单位",
+		guest_app.choice_card.find_child("loss_cell_" + str(f["soviet"]), true, false) != null, true)
 	check("客机弹出同一张战斗结算卡", guest_app.result_card.visible, true)
 	guest_app.queue_free()
 	await process_frame
@@ -169,6 +171,8 @@ func _test_combat_defender_ui() -> void:
 	await process_frame
 	await process_frame
 	check("攻方只看等待条", host_app._net_decision_panel.visible, true)
+	check("等待条是屏幕中上方小窗", host_app._net_decision_panel.size.y <= 80.0, true)
+	check("等待条标题", str(host_app._net_decision_title.text), "等待对手")
 	check("攻方没有可点单位", host_app._net_decision_body.find_children("*", "Button", true, false).size(), 0)
 	host_app.queue_free()
 	await process_frame

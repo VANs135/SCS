@@ -3,7 +3,7 @@ extends SceneTree
 ## INS 5.4 历史空投的联机首片：
 ##   - FJ 与 INS 走不同能力口，FJ 不会被误放进联机；
 ##   - 5.4 的投送由裁判掷骰，客户端只提交 uid；
-##   - 德军席看不到盟军的 DZ 标记和滑翔机待定，只收到落点结果。
+##   - 德军席能看到盟军的 DZ/LZ 盘面标记，但看不到放置/滑翔机待定与投送私有状态。
 
 const Caps = preload("res://scripts/net/net_caps.gd")
 const SessionScript = preload("res://scripts/net/match_session.gd")
@@ -65,8 +65,11 @@ func _run() -> void:
 	check("盟军视图有空投块", str((va.get("air", {}) as Dictionary).get("mode", "")),
 		Caps.AIR_INS_HISTORICAL)
 	check("盟军看到历史 DZ", int((va.get("air", {}) as Dictionary).get("markers", []).size()), 3)
-	check("德军看不到 DZ 标记",
-		(vb.get("air", {}) as Dictionary).has("markers"), false)
+	check("德军也看到历史 DZ 标记", int((vb.get("air", {}) as Dictionary).get("markers", []).size()), 3)
+	check("德军不拿 DZ 选中态",
+		(vb.get("air", {}) as Dictionary).has("dzSelected"), false)
+	check("德军不拿空投点数",
+		(vb.get("air", {}) as Dictionary).has("points"), false)
 
 	# 3) 席位与阶段门禁：德军不能替盟军投。
 	var wrong: Dictionary = s.submit(ProtoScript.make_command("b",
@@ -99,7 +102,7 @@ func _run() -> void:
 	var guest_b := GameState.new()
 	check("德军客机载入同剧本", guest_b.load_work("it-never-snows", SID, 23), true)
 	ViewMirror.apply(guest_b, msg_b.get("view", {}) as Dictionary)
-	check("德军客机不保留本地 DZ", guest_b.dz_markers.size(), 0)
+	check("德军客机保留公开 DZ", guest_b.dz_markers.size(), 3)
 	check("德军客机不保留已投送名册", guest_b.air_done.size(), 0)
 
 	# 5) 重复命令返回原回执，不重复投送。

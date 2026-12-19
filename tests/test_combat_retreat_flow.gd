@@ -46,6 +46,21 @@ func _run() -> void:
 	for i in 8:
 		await process_frame
 	var st = app.state
+	# 两点血单位已损一步时，指派损失窗只画一个剩余步数方片。
+	var pip_uid := ""
+	for uid in st.unit_state:
+		if st.is_alive(uid) and st.unit_steps(str(uid)) == 2:
+			pip_uid = str(uid)
+			break
+	if pip_uid != "":
+		st.unit_state[pip_uid]["step_loss"] = true
+		app._cprefix = "def"
+		app._closs["def"] = {}
+		var pip_cell: Control = app._loss_cell(pip_uid)
+		var pip_row: Node = pip_cell.find_child("step_pips_" + pip_uid, true, false)
+		check("两步单位只剩一步时只画一个方块",
+			pip_row.get_child_count() if pip_row != null else -1, 1)
+		st.unit_state[pip_uid]["step_loss"] = false
 	var target := ""
 	var attackers: Array = []
 	for uid in st.unit_state:

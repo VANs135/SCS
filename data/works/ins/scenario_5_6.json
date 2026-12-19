@@ -983,8 +983,16 @@
    "A.54.10",
    "A.54.7",
    "A.54.3",
-   "A.51.3"
-  ]
+   "A.51.3",
+   "A.46.3",
+   "A.47.3",
+   "A.48.3",
+   "A.49.3",
+   "A.50.3",
+   "A.52.3",
+   "A.53.3"
+  ],
+  "german_south_edge_note": "5.6 按完整战役口径，南岸地图边缘 A46.03–A54.03 整条视为德军补给线；Grabner 及 4/216 75mm 不在开局断补。"
  },
  "offMapArtillery": [
   "The “off map” artillery can fire anywhere in the play area, but needs normal spotting."

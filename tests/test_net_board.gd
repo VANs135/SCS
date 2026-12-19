@@ -122,7 +122,7 @@ func _run() -> void:
 		if guest_app._net_decision_kind == "combat_loss":
 			break
 	check("客机盘面收到守方待选", guest_app._net_decision_kind, "combat_loss")
-	check("客机待选窗可见", guest_app._net_decision_panel.visible, true)
+	check("客机待选窗可见", guest_app.choice_card.visible, true)
 	check("客机掷骰视图带战果", str(guest_app.state.unit_side("C004")), "axis")
 	# 用盘面待选窗的同一入口答复：退两步、C004 吃一步损失。
 	var seq_before_answer := int(guest.client.seq)

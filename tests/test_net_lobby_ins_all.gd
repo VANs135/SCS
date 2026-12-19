@@ -386,7 +386,7 @@ func _run_scenario(sid: String) -> bool:
 		var owner := str(a.net_guest.client.decision.get("owner", ""))
 		var owner_app = app_a if owner == "allied" else app_b
 		check("INS %s 恢复后归属方待选窗可见" % sid, await _wait(
-			func(): return owner_app._net_decision_panel.visible, 3000), true)
+			func(): return owner_app._net_decision_panel.visible or owner_app.choice_card.visible, 3000), true)
 
 	await _cleanup_homes([a, b])
 	if probe_host != null:

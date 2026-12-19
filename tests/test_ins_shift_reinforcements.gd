@@ -213,6 +213,13 @@ func _run() -> void:
 	check("确认后阶段跳走", gs5.phase != gs5.Phase.REINFORCEMENT, true)
 	check("确认后没有外挂", gs5.held_reinforcement_marks().size(), 0)
 
+	# 5.12 只打 Map E：B/L 的邻区都在图外，不能把德军增援平移出战场。
+	var gs12 = _open("5.12")
+	check("5.12 B 区有多个入场格", gs12.entry_area_hexes("B").size() > 1, true)
+	check("5.12 L 区有多个入场格", gs12.entry_area_hexes("L").size() > 1, true)
+	check("5.12 B 不能顺移到图外 C", gs12.shift_area("B", 1), "")
+	check("5.12 L 不能逆移到图外 K", gs12.shift_area("L", -1), "")
+
 	# 罗斯托夫没有 3.3：默认实现不提供平移。
 	var gs3 = load("res://scripts/core/game_state.gd").new()
 	gs3.load_work("rostov-41", "2.1", 11)

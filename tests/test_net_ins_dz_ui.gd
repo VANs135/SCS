@@ -1,7 +1,7 @@
 extends SceneTree
 
 ## INS 5.1 联机 DZ/LZ 窗：盟军点格走 air_dz_place，确认走 air_dz_confirm；
-## 德军席看不到盟军的放置窗和标记落格。
+## 德军席看不到盟军的放置窗，但能看到已落下的 DZ/LZ 标记。
 
 var fails := 0
 
@@ -76,7 +76,7 @@ func _run() -> void:
 	st.dz_side = "allied"
 	st.dz_mode = "planned"
 	st.dz_markers = [
-		{"id": "1ABN-DIV", "nameZh": "1 空降师", "kind": "LZ/DZ", "hex": ""},
+		{"id": "1ABN-DIV", "nameZh": "1 空降师", "kind": "LZ/DZ", "hex": "A48.22"},
 		{"id": "1ABN-1PARA", "nameZh": "1 伞兵旅", "kind": "DZ", "hex": ""},
 	]
 	app._refresh()
@@ -99,6 +99,7 @@ func _run() -> void:
 	app.local_side = "german"
 	app._refresh()
 	check("德军看不到 DZ 放置窗", app.dz_window.visible, false)
+	check("德军能看到已落下的 DZ 标记", app.board.dz_marks.has("A48.22"), true)
 	check("德军点格不被 DZ 窗吞掉", app._on_dz_hex("A48.22"), false)
 
 	print("NET INS DZ UI fails=", fails)

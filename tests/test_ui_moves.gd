@@ -557,6 +557,30 @@ func _run() -> void:
 		check("dropped counter spends the rest of its MA",
 			float(st.unit_state[victim]["mp_spent"]) >= st.effective_ma(victim) - 0.001, true)
 
+	# ---- 道路行军：规则上不能动的算子必须在堆叠窗/入场窗置灰，且不可点选。
+	st.active_side = st.unit_side(uid)
+	st.phase = GameState.Phase.ROAD_MARCH
+	st.begin_phase()
+	var blocked_uid := ""
+	for u in st.unit_state:
+		if st.unit_side(u) != st.active_side or not st.is_alive(u):
+			continue
+		if not st.road_march_blockers(str(u)).is_empty():
+			blocked_uid = str(u)
+			break
+	if blocked_uid != "":
+		app._select_hex(str(st.unit_state[blocked_uid]["hex"]), false)
+		check("road-march blocker reaches the panel",
+			app.panel.blocked_units.has(blocked_uid), true)
+		check("road-march blocker carries a reason",
+			str(app.panel.blocked_units.get(blocked_uid, "")).begins_with("不可道路行军"), true)
+		var dimmed := false
+		for row in app.panel.unit_rows():
+			if str(row.tooltip_text).begins_with(st.unit_name(blocked_uid)) \
+					and not row.modulate.is_equal_approx(Color.WHITE):
+				dimmed = true
+		check("blocked road-march counter is dimmed", dimmed, true)
+
 	# ---- 进击黄点：天气禁止进击时不能亮，否则会“有黄点、无绿范围”
 	st.active_side = "axis"
 	st.phase = GameState.Phase.EXPLOITATION
