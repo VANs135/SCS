@@ -116,6 +116,21 @@ func _drive_setup(app_a, app_b) -> bool:
 		if actor == null:
 			await process_frame
 			continue
+		# 5.4/5.7 初设要先按「指定渡口」给工兵挑一处渡口，否则确认会被拦。
+		var ferry_spec: Dictionary = actor.state.setup_engineer_ferry()
+		if not ferry_spec.is_empty() \
+				and str(ferry_spec.get("side", "")) == str(actor.state.setup_side) \
+				and not actor.state.setup_engineer_ferry_placed():
+			actor._start_setup_ferry()
+			if actor._eng_cands.size() > 0:
+				actor._engineer_click(str((actor._eng_cands[0] as Dictionary).get("hex", "")))
+			for i in 180:
+				_pump()
+				if actor.state.setup_engineer_ferry_placed():
+					break
+				await process_frame
+			await process_frame
+			continue
 		var side_before := str(actor.state.setup_side)
 		actor._confirm_setup_side()
 		for i in 180:
