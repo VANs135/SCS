@@ -1157,12 +1157,50 @@ func _open_log_download() -> void:
 	if state == null:
 		_toast("还没有可导出的对局")
 		return
+	if OS.has_feature("web"):
+		_web_download_log()
+		return
 	var dlg := _ensure_log_dialog()
 	var downloads := OS.get_system_dir(OS.SYSTEM_DIR_DOWNLOADS)
 	if downloads != "":
 		dlg.current_dir = downloads
 	dlg.current_file = _log_filename()
 	dlg.popup_centered_ratio(0.62)
+
+
+## 网页版开不了本机文件保存框：用 Blob + <a download> 让浏览器直接下载到使用者本地。
+func _web_download_log() -> void:
+	var fname := _log_filename()
+	# 文本前带 BOM，Windows 记事本打开中文日志不乱码。
+	var text := "\ufeff" + _log_export_text()
+	var js := """
+(function () {
+  try {
+    var text = %s;
+    var name = %s;
+    var blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url;
+    a.download = name;
+    a.style.display = 'none';
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(function () {
+      if (a.parentNode) a.parentNode.removeChild(a);
+      URL.revokeObjectURL(url);
+    }, 1500);
+    return 'ok';
+  } catch (e) {
+    return 'err:' + (e && e.message ? e.message : String(e));
+  }
+})()
+""" % [JSON.stringify(text), JSON.stringify(fname)]
+	var res = JavaScriptBridge.eval(js, true)
+	if res is String and str(res) == "ok":
+		_toast("日志已开始下载：%s" % fname)
+	else:
+		_toast("日志下载失败")
 
 
 func _ensure_log_dialog() -> FileDialog:
