@@ -188,10 +188,16 @@ func stacking_limit_for(_hex_features: Dictionary, _side: String) -> int:
 
 
 func overstack_check_phases(_side: String = "") -> Array:
-	return ["movement", "combat"]
+	# FJ 1.3 only sets the limit and the counters that do not count; it does not
+	# change SCS 4.0a's check timing. Empty means "at the end of every phase".
+	return []
 
 
-func overstack_effect(_context: String) -> String:
+func overstack_effect(context: String) -> String:
+	if context == "retreat":
+		return "defer"   # SCS 4.0a: defer to the next friendly Movement end
+	if context == "end":
+		return "none"    # FJ has no turn-end overstack check
 	return "destroy"
 
 

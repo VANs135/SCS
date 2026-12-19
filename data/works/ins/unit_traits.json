@@ -1,6 +1,6 @@
 {
  "schemaVersion": 1,
- "note": "1.16 装甲椭圆：只列“单位符号内有装甲椭圆”的侦察单位；普通装甲仍由 class=armor / armor=true 判定。",
+ "note": "印面/编制特征。armor_oval：1.16 只列“单位符号内有装甲椭圆”的侦察单位，普通装甲仍由 class=armor / armor=true 判定。armored_company：剧本编制里的装甲连（CW Arm Co），5.10 出图装甲步数按此认定，避免把半履带机步、装甲炮兵和装甲车算进来。",
  "armor_oval": [
   "INS-0141",
   "INS-0143",
@@ -16,5 +16,19 @@
   "INS-0658",
   "INS-0663",
   "INS-0668"
+ ],
+ "armored_company": [
+  "INS-0490",
+  "INS-0491",
+  "INS-0492",
+  "INS-0498",
+  "INS-0499",
+  "INS-0500",
+  "INS-0507",
+  "INS-0508",
+  "INS-0509",
+  "INS-0510",
+  "INS-0511",
+  "INS-0512"
  ]
 }

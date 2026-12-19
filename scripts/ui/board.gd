@@ -738,6 +738,17 @@ static func track_turn_at(track: Dictionary, mp: Vector2) -> int:
 	return idx + 1
 
 
+## 命中打分：同一位置可能既有出图虚拟格、又有图外图幅上的真格（5.12 的
+## E 幅 col 62 外侧正对 C/D 幅 col 1）。真格不可用，不能抢走出图格的点选；
+## 战场内的真格仍按距离优先，避免北缘格上半部误点成离图。
+static func hex_pick_score(d2: float, exit_hex: bool, off_play: bool = false) -> float:
+	if exit_hex:
+		return d2
+	if off_play:
+		return d2 * 4.0
+	return d2
+
+
 func pick_hex(pos: Vector2) -> String:
 	if state == null:
 		return ""
@@ -747,8 +758,10 @@ func pick_hex(pos: Vector2) -> String:
 		return ""
 	var best := ""
 	var radius := _hex_r()
-	var best_d := radius * radius
+	var best_score := radius * radius
 	# 命中半径与格心均按地图像素计算。只查鼠标周围的空间索引。
+	# 出图虚拟格与图外图幅上的真格几乎同心（补在邻幅 col 1 的位置），
+	# 纯按距离会被真格抢走命中，看起来就是"点了没反应"；给虚拟格加权。
 	var span := 2.0 * radius
 	var first := Vector2i(((mp - Vector2.ONE * radius) / span).floor())
 	var last := Vector2i(((mp + Vector2.ONE * radius) / span).floor())
@@ -757,8 +770,12 @@ func pick_hex(pos: Vector2) -> String:
 			for hx in _pick_cells.get(Vector2i(x, y), []):
 				var h: Dictionary = state.hexes[hx]
 				var d := mp.distance_squared_to(Vector2(h["cx"], h["cy"]))
-				if d <= best_d:
-					best_d = d
+				var is_exit: bool = state.is_exit_hex(hx)
+				var off_play: bool = not is_exit and state.profile != null \
+						and not state.profile.in_play_area(hx)
+				var score := hex_pick_score(d, is_exit, off_play)
+				if score <= best_score:
+					best_score = score
 					best = hx
 	return best
 

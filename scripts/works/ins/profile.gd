@@ -46,6 +46,8 @@ var _ferries: Dictionary = {}
 var _ferries_bound := false
 ## 1.16 装甲椭圆：源库 units.json 不带这个印面特征，单独放 unit_traits.json。
 var _armor_oval_ids: Dictionary = {}
+## 剧本编制里的装甲连（CW Arm Co）；5.10 的装甲出图步数按这个认。
+var _armored_company_ids: Dictionary = {}
 
 
 func _init() -> void:
@@ -71,6 +73,7 @@ func load_work(dir: String) -> bool:
 		_ferries.clear()
 		_ferries_bound = false
 		_armor_oval_ids.clear()
+		_armored_company_ids.clear()
 	return ok
 
 
@@ -92,6 +95,7 @@ func _load_ferry_records() -> void:
 ## 1.16 只看“符号内有装甲椭圆”的侦察单位；普通装甲仍按 class/armor 判。
 func _load_unit_traits() -> void:
 	_armor_oval_ids.clear()
+	_armored_company_ids.clear()
 	var path := data_dir + "unit_traits.json"
 	if not FileAccess.file_exists(path):
 		return
@@ -99,6 +103,8 @@ func _load_unit_traits() -> void:
 	if raw is Dictionary:
 		for uid in (raw.get("armor_oval", []) as Array):
 			_armor_oval_ids[str(uid)] = true
+		for uid in (raw.get("armored_company", []) as Array):
+			_armored_company_ids[str(uid)] = true
 
 
 ## 端点 id 用地图的实际 hex 键归一化（剧本里的 A47.14 与库里的 A.47.14 是同一格）。
@@ -340,6 +346,11 @@ func bridge_blast_side() -> String:
 	return "german"
 
 
+## INS 3.2：盟军跨 Prepared 桥端必须先停，等德军决定爆不爆。
+func prepared_span_stop_side() -> String:
+	return "allied"
+
+
 ## INS 1.13：印在图上的“Full Hex Bridge”地形格（Arnhem 浮桥建成前不算，
 ## 见 is_full_hex_bridge 的浮桥分支）。内核不认这个地形名。
 func is_full_hex_bridge_hex(_hx: String, hex_data: Dictionary) -> bool:
@@ -548,6 +559,17 @@ func _is_armor(unit_def: Dictionary) -> bool:
 		return bool(unit_def.get("armor_oval"))
 	# 旧存档/旧数据包没带旗标时，用目检的 14 枚侦察名单兜底（全部含在上面 79 枚内）。
 	return _armor_oval_ids.has(str(unit_def.get("id", "")))
+
+
+## 5.10 的“10 steps of armor”按编制认装甲：type/class=armor 的坦克连，
+## 再加上剧本编制里明确标为 CW Arm Co 的连（Guards 的坦克连在源库里记为步兵类）。
+## 不用装甲椭圆：半履带机步、装甲炮兵和装甲车也带椭圆，会混进装甲步数。
+func _is_armored_step_unit(unit_def: Dictionary, uid: String) -> bool:
+	if str(unit_def.get("type", "")) == "armor":
+		return true
+	if str(unit_def.get("class", "")) == "armor":
+		return true
+	return _armored_company_ids.has(uid)
 
 
 ## INS APP9: attacking across a River hexside halves the attacker; Sea Line is
@@ -1237,7 +1259,7 @@ func _supply_config() -> Dictionary:
 ## INS-1.8a: Germans trace to any Entry Area hex on the west, north or east
 ## map edge; A is the Allied south edge. Allied airborne trace to DZ/LZ and
 ## XXX Corps uses Entry Area A plus the 5-hex road trace.
-func supply_sources(hexes: Dictionary, side: String) -> Array:
+func supply_sources(hexes: Dictionary, side: String, state = null) -> Array:
 	var supply := _supply_config()
 	if side == "german":
 		var out: Array = []
@@ -1253,7 +1275,11 @@ func supply_sources(hexes: Dictionary, side: String) -> Array:
 			var area: Dictionary = entry_areas[letter]
 			if str(area.get("side", "")) != "german":
 				continue
-			for hx in area.get("hexes", []):
+			# 剧本把图外入场区改指到本战场时（5.12 的 L），补给源也跟着走。
+			var hs: Array = state.entry_area_hexes(str(letter)) \
+					if state != null and state.has_method("entry_area_hexes") \
+					else (area.get("hexes", []) as Array)
+			for hx in hs:
 				if hexes.has(hx) and not out.has(hx):
 					out.append(hx)
 		return out
@@ -1310,12 +1336,16 @@ func supply_map_for(state, side: String) -> Dictionary:
 	return out
 
 
+func supply_sources_with_state(hexes: Dictionary, side: String, state) -> Array:
+	return supply_sources(hexes, side, state)
+
+
 func _german_map(state) -> Dictionary:
 	var cache = state.get("_supply_cache")
 	var key := "ins_ger:%d" % _bridge_state_sig(state)
 	if cache is Dictionary and cache.has(key):
 		return cache[key]
-	var map := _bfs_supply(state, "german", supply_sources(state.hexes, "german"))
+	var map := _bfs_supply(state, "german", supply_sources(state.hexes, "german", state))
 	if cache is Dictionary:
 		cache[key] = map
 	return map
@@ -2483,8 +2513,9 @@ func _eval_objective(state, o: Dictionary) -> Dictionary:
 				if not divs.is_empty() and not divs.has(ediv):
 					continue
 				if armor_only:
-					var ed: Dictionary = state.unit_def(str(e.get("uid", "")))
-					if str(ed.get("type", "")) != "armor":
+					var ehx_uid := str(e.get("uid", ""))
+					var ed: Dictionary = state.unit_def(ehx_uid)
+					if not _is_armored_step_unit(ed, ehx_uid):
 						continue
 				got += int(e.get("steps", 0))
 			return {"met": got >= need_steps,
@@ -2878,10 +2909,13 @@ func _engineer_reason_text(code: String) -> String:
 ## INS-1.5: overstack at end of movement is destroyed; after a retreat it is DG.
 ## These are work special rules, not SCS 1.8 defaults.
 func overstack_effect(context: String) -> String:
+	if context == "retreat":
+		var after := rules.overstack_after_retreat() if rules != null else "dg"
+		return "dg_defer" if after == "dg" else after
+	if context == "end":
+		return "none"    # INS 1.5 checks only Movement/Exploitation, not turn end
 	if rules == null:
 		return "destroy"
-	if context == "retreat":
-		return rules.overstack_after_retreat()
 	return rules.overstack_at_end_of_phase()
 
 

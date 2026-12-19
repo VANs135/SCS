@@ -112,6 +112,14 @@ func overstack_check_phases(_side: String = "") -> Array:
 	return ["movement", "exploitation"]
 
 
+func overstack_effect(context: String) -> String:
+	if context == "retreat":
+		return "dg_defer"  # AFB 1.5: DG now; 4.0a defers destruction
+	if context == "end":
+		return "none"      # AFB has no turn-end overstack check
+	return "destroy"
+
+
 # ---------------------------------------------------------------- hex naming
 func normalize_hex(raw: String, hexes: Dictionary) -> String:
 	var s := raw.strip_edges().rstrip(":").strip_edges()

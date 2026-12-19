@@ -96,6 +96,9 @@ var ferry_crossings: Dictionary = {}  # side -> count this turn
 ## SCS 4.0a：超堆叠要消灭哪几个由拥有者自选。没有拿到选择时只登记待选，
 ## 不按堆叠顺序替玩家消灭；阶段推进也停在这里，等拥有者决定。
 var overstack_pending: Array = []    # {side, hex, ids, excess, context}
+## 4.0a：撤退造成的超堆叠不立即结算，延到下一个友军移动阶段末。
+## side -> {hex: until_turn}。只影响撤退那条路径；阶段末/战斗瞬间仍按作品规则。
+var overstack_deferred: Dictionary = {}
 ## 9.0b/9.0d：界面还没指定承担单位的撤退折损 {ids, count, kind, side}。
 var retreat_loss_pending: Array = []
 var _retreat_resolution: Dictionary = {}
@@ -298,7 +301,7 @@ func load_work(work_id: String, scenario_id: String = "", game_seed: int = 0) ->
 	_build_exit_hexes()
 	entry_hex_set.clear()
 	for letter in entry_areas:
-		for hx in (entry_areas[letter] as Dictionary).get("hexes", []):
+		for hx in entry_area_hexes(str(letter)):
 			entry_hex_set[str(hx)] = true
 	if profile != null:
 		profile.entry_areas = entry_areas
@@ -446,7 +449,9 @@ func _exit_unit(uid: String, hx: String, cost: float) -> bool:
 		return false
 	var d := unit_def(uid)
 	var side := unit_side(uid)
-	var steps := unit_steps(uid)
+	# 出图按“当前步数”记账：减损的单位只剩一步，不能拿印面总步数去凑
+	# 5.10 的 10 步装甲目标。
+	var steps := maxi(1, unit_steps(uid) - (1 if is_step_lost(uid) else 0))
 	exit_log.append({
 		"uid": uid,
 		"name": unit_name(uid),
@@ -584,6 +589,7 @@ func _capture_state() -> Dictionary:
 		"engineer_works": engineer_works.duplicate(true),
 		"ferry_crossings": ferry_crossings.duplicate(),
 		"overstack_pending": overstack_pending.duplicate(true),
+		"overstack_deferred": overstack_deferred.duplicate(true),
 		"retreat_loss_pending": retreat_loss_pending.duplicate(true),
 		"retreat_resolution": _retreat_resolution.duplicate(true),
 		"retreat_path_pending": retreat_path_pending.duplicate(),
@@ -645,6 +651,7 @@ func _restore_state(snap: Dictionary) -> void:
 	engineer_works = (snap.get("engineer_works", engineer_works) as Array).duplicate(true)
 	ferry_crossings = (snap.get("ferry_crossings", ferry_crossings) as Dictionary).duplicate()
 	overstack_pending = (snap.get("overstack_pending", overstack_pending) as Array).duplicate(true)
+	overstack_deferred = (snap.get("overstack_deferred", {}) as Dictionary).duplicate(true)
 	retreat_loss_pending = (snap.get("retreat_loss_pending", []) as Array).duplicate(true)
 	_retreat_resolution = (snap.get("retreat_resolution", {}) as Dictionary).duplicate(true)
 	retreat_path_pending = (snap.get("retreat_path_pending", []) as Array).duplicate()
@@ -664,6 +671,7 @@ func _restore_state(snap: Dictionary) -> void:
 	# 撤回后重开增援阶段：决策重新问一遍，不留上一轮的选择窗。
 	reinforcement_choices.clear()
 	reinforcement_hold_pending = false
+	_migrate_overstack_state()
 	state_revision += 1
 
 
@@ -766,8 +774,7 @@ func _stack_limit_at(hx: String, side: String = "") -> int:
 		# 哪个字母豁免堆叠由作品回答（INS 1.5 的 A 区）。
 		var areas: Array = []
 		for letter in entry_areas:
-			var aff: Dictionary = entry_areas.get(letter, {})
-			if (aff.get("hexes", []) as Array).has(hx):
+			if entry_area_hexes(str(letter)).has(hx):
 				areas.append(str(letter))
 		features["entry_areas"] = areas
 	return profile.stacking_limit_for(features, side)
@@ -819,6 +826,7 @@ func _reset_to_scenario() -> void:
 	defended_hexes.clear()
 	# 4.0a 的待选属于上一本剧本的运行态：不跟着新剧本走，否则 end_phase 会被旧待选闸住。
 	overstack_pending.clear()
+	overstack_deferred.clear()
 	retreat_loss_pending.clear()
 	_retreat_resolution.clear()
 	retreat_path_pending.clear()
@@ -2687,7 +2695,7 @@ func reinforcement_entry_hexes(index: int) -> Array:
 	if b.is_empty():
 		return out
 	for letter in b.get("areas", []):
-		for hx in (entry_areas.get(str(letter), {}) as Dictionary).get("hexes", []):
+		for hx in entry_area_hexes(str(letter)):
 			if hexes.has(hx) and not out.has(hx):
 				out.append(hx)
 	for hx in b.get("hexes", []):
@@ -2947,8 +2955,8 @@ func held_reinforcement_marks() -> Array:
 		if not bool(b.get("held", false)):
 			continue
 		var areas: Array = b.get("areas", [])
-		var area: Dictionary = entry_areas.get(str(areas[0]) if not areas.is_empty() else "", {})
-		var ah: Array = area.get("hexes", [])
+		var area_id := str(areas[0]) if not areas.is_empty() else ""
+		var ah: Array = entry_area_hexes(area_id)
 		out.append({
 			"hex": str(ah[0]) if not ah.is_empty() else "",
 			"area": "/".join(areas),
@@ -2981,8 +2989,7 @@ func _open_reinforcement() -> void:
 func _entry_pool(areas: Array, extra_hexes: Array) -> Array:
 	var pool: Array = []
 	for letter in areas:
-		var area: Dictionary = entry_areas.get(str(letter), {})
-		for hx in area.get("hexes", []):
+		for hx in entry_area_hexes(str(letter)):
 			if hexes.has(hx) and not pool.has(hx):
 				pool.append(hx)
 	for hx in extra_hexes:
@@ -3045,6 +3052,8 @@ func _begin_turn() -> void:
 	_zoc_cache.clear()
 	_supply_cache.clear()
 	for uid in unit_state:
+		if is_exited(uid):
+			continue  # 出图状态冻结：移动记录与 DG 不再随回合清
 		unit_state[uid]["barraged_turn"] = -1
 		unit_state[uid]["mp_spent"] = 0.0
 		unit_state[uid]["moved"] = false
@@ -3060,6 +3069,7 @@ func _begin_turn() -> void:
 func begin_phase() -> void:
 	_zoc_cache.clear()
 	_supply_cache.clear()
+	_prune_deferred_overstack()
 	state_revision += 1
 	if phase == Phase.REINFORCEMENT:
 		_roll_air_strikes(active_side)
@@ -3067,7 +3077,7 @@ func begin_phase() -> void:
 	elif phase == Phase.ROAD_MARCH:
 		# 1.12: one road march per unit this phase; the normal move still follows.
 		for uid in unit_state:
-			if unit_def(uid)["side"] == active_side:
+			if unit_def(uid)["side"] == active_side and not is_exited(uid):
 				unit_state[uid]["road_marched"] = false
 	elif phase == Phase.MOVEMENT or phase == Phase.EXPLOITATION:
 		overrun_targets.clear()
@@ -3076,10 +3086,12 @@ func begin_phase() -> void:
 		# 进击阶段后，新的突袭不能沿用上一阶段留下的 defended 标记。
 		defended_hexes.clear()
 		for uid in unit_state:
+			if is_exited(uid):
+				continue
 			unit_state[uid]["defended"] = false
 			unit_state[uid]["defend_exempt"] = false
 		for uid in unit_state:
-			if unit_def(uid)["side"] != active_side:
+			if unit_def(uid)["side"] != active_side or is_exited(uid):
 				continue
 			var st = unit_state[uid]
 			st["mp_spent"] = 0.0
@@ -3096,6 +3108,8 @@ func begin_phase() -> void:
 		# Overruns earlier in the turn do not use up a unit's Combat Phase attack.
 		# SCS 7.2d: one attack per unit and one defence per hex per combat phase.
 		for uid in unit_state:
+			if is_exited(uid):
+				continue
 			unit_state[uid]["attacked"] = false
 			unit_state[uid]["defended"] = false
 			unit_state[uid]["defend_exempt"] = false
@@ -3199,7 +3213,11 @@ func _air_phase_closes(air_side: String, seq: Array) -> bool:
 
 func _end_player_turn() -> void:
 	# 换手不封存：对面还没掷骰之前，上一阶段仍然可以收回来（见 _undo()）。
-	apply_overstack(active_side, "end")
+	# 4.0a 只在阶段末查堆叠；只有作品专规明确要求回合末检查时才在这里补一次
+	# （ROS 1.2a）。FJ/AFB/INS 若在这里也查，会把刚按撤退规则 DG、还没等到
+	# 下一个移动阶段拆分的堆直接消灭或重复 DG。
+	if profile != null and profile.overstack_check_turn_end():
+		apply_overstack(active_side, "end")
 	if has_overstack_pending(active_side):
 		_log("超堆叠待拥有者选择，玩家回合不结束")
 		return
@@ -3382,6 +3400,18 @@ func has_back_image(uid: String) -> bool:
 
 func is_alive(uid: String) -> bool:
 	return unit_state.has(uid) and not bool(unit_state[uid].get("eliminated", false))
+
+
+## 已出图（5.10–5.12）：算子离场，但不算被消灭。出图记录只用于判胜，
+## 状态在出图那一刻冻结——不再补给检查、不再清 DG、不再重置移动记录。
+func is_exited(uid: String) -> bool:
+	return unit_state.has(uid) and bool(unit_state[uid].get("exited", false))
+
+
+## 仍在图上、可供本轮规则处理；未入场的增援和已出图单位都不算。
+func is_on_map(uid: String) -> bool:
+	return is_alive(uid) and not is_exited(uid) \
+		and str(unit_state[uid].get("hex", "")) != ""
 
 
 func hex_units(hx: String) -> Array:
@@ -4142,12 +4172,34 @@ func enemy_road_march_warning_hexes(side: String, radius: int) -> Dictionary:
 	return out
 
 
+## 剧本可以把印在图外图幅上的入场区改指到本剧本战场的接入格。5.12 只打
+## 地图 E，而 L 印在地图 D 的 D.4.1（E 幅北缘外），按 D.4.1 放兵会永远
+## 进不了场；剧本用 entryAreaHexes 把 L 接到 E 幅北缘同一行的格。
+func entry_area_hexes(area_id: String) -> Array:
+	if scenario is Dictionary:
+		var ov = scenario.get("entryAreaHexes", {})
+		if ov is Dictionary and ov.has(area_id):
+			var arr: Array = []
+			for hx in (ov[area_id] as Array):
+				var hs := str(hx)
+				if not hexes.has(hs) or arr.has(hs):
+					continue
+				if profile != null and not profile.in_play_area(hs):
+					continue
+				arr.append(hs)
+			if not arr.is_empty():
+				return arr
+			push_warning("entryAreaHexes[%s] 没有落在战场内的格，退回 entry_areas.json" % area_id)
+	var area: Dictionary = entry_areas.get(area_id, {})
+	return (area.get("hexes", []) as Array).duplicate()
+
+
 func _in_entry_area(side: String, hx: String) -> bool:
 	for letter in entry_areas:
 		var area: Dictionary = entry_areas.get(letter, {})
 		if str(area.get("side", "")) != side:
 			continue
-		if (area.get("hexes", []) as Array).has(hx):
+		if entry_area_hexes(str(letter)).has(hx):
 			return true
 	return false
 
@@ -4238,6 +4290,11 @@ func _path_crosses_prepared_span(path: Array) -> bool:
 	return false
 
 
+## 3.2：这一方跨 Prepared 桥端是否必须先停。侧别 id 由作品回答。
+func _stops_at_prepared_span(side: String) -> bool:
+	return profile != null and side != "" and profile.prepared_span_stop_side() == side
+
+
 ## 按当前地形/桥/渡口重验一条已算好的路径（不计剩余 MP 与堆叠）。
 ## UI 预检和 move_unit 落子前共用，避免缓存范围在炸桥、架桥后失效。
 func path_steps_passable(uid: String, path: Array) -> bool:
@@ -4268,7 +4325,7 @@ func move_unit(uid: String, to_hx: String, dist: Dictionary = {}, field: Diction
 		notice = "移动路线已失效"
 		return false
 	var side := unit_side(uid)
-	if side == "allied" and phase in [Phase.MOVEMENT, Phase.EXPLOITATION,
+	if _stops_at_prepared_span(side) and phase in [Phase.MOVEMENT, Phase.EXPLOITATION,
 			Phase.ROAD_MARCH, Phase.COMBAT] and _path_crosses_prepared_span(path):
 		# 3.2：走到桥端就该停，先让德军决定爆不爆；不能带着单位过河再问。
 		if phase == Phase.ROAD_MARCH:
@@ -4415,7 +4472,7 @@ func move_stack(ids: Array, to_hx: String, dists: Dictionary = {}) -> bool:
 		if int(ferry_crossings.get(side, 0)) + ferry_units > cap:
 			notice = "渡口额度已满（每回合 %d 个）" % cap
 			return false
-	if side == "allied" and phase in [Phase.MOVEMENT, Phase.EXPLOITATION,
+	if _stops_at_prepared_span(side) and phase in [Phase.MOVEMENT, Phase.EXPLOITATION,
 			Phase.ROAD_MARCH, Phase.COMBAT]:
 		for uid in ids:
 			var p: Array = paths.get(str(uid), [])
@@ -5252,8 +5309,7 @@ func is_entry_hex(hx: String) -> bool:
 
 ## 指定字母入场区（INS 印图 A–L）是否包含该格。
 func entry_area_has_hex(area_id: String, hx: String) -> bool:
-	var area: Dictionary = entry_areas.get(area_id, {})
-	return (area.get("hexes", []) as Array).has(hx)
+	return entry_area_hexes(area_id).has(hx)
 
 
 func place_returning_unit(uid: String, side: String, areas: Array = []) -> String:
@@ -5281,7 +5337,7 @@ func _find_entry_hex(side: String, uid: String, areas: Array = [], from_hexes: A
 			var area: Dictionary = entry_areas.get(letter, {})
 			if str(area.get("side", "")) != side:
 				continue
-			for hx in area.get("hexes", []):
+			for hx in entry_area_hexes(str(letter)):
 				if hexes.has(hx) and not pool.has(hx):
 					pool.append(hx)
 	# Older scenarios without entry-area sides still fall back to supply sources.
@@ -5637,7 +5693,7 @@ func _continue_combat_advance() -> void:
 			continue
 		var cur := str(unit_state[uid]["hex"])
 		var hx := str(path.pop_front())
-		if unit_side(uid) == "allied" and prepared_span_at_edge(cur, hx):
+		if _stops_at_prepared_span(unit_side(uid)) and prepared_span_at_edge(cur, hx):
 			# 3.2：战后推进也先停在桥端，等德军决定爆不爆。
 			path.push_front(hx)
 			_bridge_note_enter(uid, cur)
@@ -6018,7 +6074,9 @@ func resolve_air_drop(uid: String, dz_hex: String, dir_roll: int, dist_roll: int
 
 # ---------------------------------------------------------------- supply / cleanup
 func supply_sources(side: String) -> Array:
-	return profile.supply_sources(hexes, side)
+	if profile == null:
+		return []
+	return profile.supply_sources_with_state(hexes, side, self)
 
 
 ## Hexes the side can trace supply to (sources included). Shared by the supply
@@ -6066,7 +6124,7 @@ func supply_map(side: String) -> Dictionary:
 func compute_supply(side: String) -> void:
 	if profile != null and not profile.supply_rules_ready(side):
 		for uid in unit_state:
-			if is_alive(uid) and unit_side(uid) == side:
+			if is_alive(uid) and unit_side(uid) == side and not is_exited(uid):
 				unit_state[uid]["oos"] = false
 		invalidate_zoc()
 		_log("%s 补给：入场区/DZ 尚未放置，跳过断补判定" % side_name(side))
@@ -6074,7 +6132,8 @@ func compute_supply(side: String) -> void:
 	var reachable := supply_map(side)
 	var oos := 0
 	for uid in unit_state:
-		if not is_alive(uid) or unit_side(uid) != side:
+		# 出图单位状态冻结，且不计入场上通补/断补统计。
+		if not is_on_map(uid) or unit_side(uid) != side:
 			continue
 		var ok := reachable.has(str(unit_state[uid]["hex"]))
 		if profile != null and profile.has_unit_supply_override():
@@ -6090,7 +6149,7 @@ func compute_supply(side: String) -> void:
 
 func clear_dg(side: String) -> void:
 	for uid in unit_state:
-		if not is_alive(uid) or unit_side(uid) != side:
+		if not is_on_map(uid) or unit_side(uid) != side:
 			continue
 		unit_state[uid]["dg"] = false
 	invalidate_zoc()
@@ -6099,7 +6158,7 @@ func clear_dg(side: String) -> void:
 func cleanup(side: String) -> void:
 	var dg := 0
 	for uid in unit_state:
-		if is_alive(uid) and unit_side(uid) == side and bool(unit_state[uid].get("dg", false)):
+		if is_on_map(uid) and unit_side(uid) == side and bool(unit_state[uid].get("dg", false)):
 			dg += 1
 	if profile != null:
 		profile.on_cleanup(self, side)
@@ -6132,11 +6191,94 @@ func apply_overstack(side: String, context: String, chosen: Array = []) -> Dicti
 	var by_hex := _occupied_stacks(side)
 	var out := {"ok": true, "pending_hexes": []}
 	for hx in by_hex:
+		if _is_overstack_deferred(side, str(hx), context):
+			continue
 		var r := _apply_overstack_ids(side, by_hex[hx], context, chosen)
 		if bool(r.get("pending", false)):
 			out["ok"] = false
 			(out["pending_hexes"] as Array).append(str(hx))
 	return out
+
+
+## 4.0a 的撤退延后只作用于“撤退造成的那一堆”。同一格在 grace 期内
+## 可能被再次攻击/再次撤退，但不会被提前结算；到期只在移动阶段末的
+## `context == "phase"` 调用里放行，避免移动阶段中的突袭撤退提前触发。
+func _is_overstack_deferred(side: String, hx: String, context: String) -> bool:
+	var by_hex: Dictionary = overstack_deferred.get(side, {})
+	if not by_hex.has(hx):
+		return false
+	var until_turn := int(by_hex[hx])
+	if turn > until_turn:
+		by_hex.erase(hx)
+		if by_hex.is_empty():
+			overstack_deferred.erase(side)
+		return false
+	if turn < until_turn:
+		return true
+	return not (context == "phase" and phase_key() == "movement")
+
+
+func _mark_overstack_deferred(side: String, hx: String) -> void:
+	var by_hex: Dictionary = overstack_deferred.get_or_add(side, {})
+	by_hex[hx] = turn + 1
+
+
+func _clear_overstack_deferred(side: String, hx: String) -> void:
+	var by_hex: Dictionary = overstack_deferred.get(side, {})
+	if not by_hex.has(hx):
+		return
+	by_hex.erase(hx)
+	if by_hex.is_empty():
+		overstack_deferred.erase(side)
+
+
+func _prune_deferred_overstack() -> void:
+	for side in overstack_deferred.keys():
+		var by_hex: Dictionary = overstack_deferred[side]
+		for hx in by_hex.keys():
+			if turn > int(by_hex[hx]):
+				by_hex.erase(hx)
+		if by_hex.is_empty():
+			overstack_deferred.erase(side)
+
+
+## 旧存档迁移：旧版会把撤退超堆叠当 destroy 排进 pending，或者把 FJ/AFB/INS
+## 的回合末检查当成合法检查。这里按新契约把旧 pending 收口一次，避免读档后
+## 卡在“窗口不弹、阶段也结束不了”的状态。
+func _migrate_overstack_state() -> void:
+	if profile == null or overstack_pending.is_empty():
+		return
+	var kept: Array = []
+	for raw in overstack_pending:
+		if not (raw is Dictionary):
+			continue
+		var e: Dictionary = raw
+		var ctx := str(e.get("context", "phase"))
+		var side := str(e.get("side", ""))
+		var hx := str(e.get("hex", ""))
+		var ids: Array = e.get("ids", [])
+		if ctx == "end" and not profile.overstack_check_turn_end():
+			continue
+		if ctx == "phase":
+			var phases: Array = profile.overstack_check_phases(side)
+			if not phases.is_empty() and not phases.has(phase_key()):
+				continue
+		var effect := profile.overstack_effect(ctx)
+		if effect == "none":
+			continue
+		if effect == "defer":
+			_mark_overstack_deferred(side, hx)
+			continue
+		if effect == "dg" or effect == "dg_defer":
+			for uid in ids:
+				if is_alive(str(uid)):
+					unit_state[str(uid)]["dg"] = true
+			invalidate_zoc()
+			if effect == "dg_defer":
+				_mark_overstack_deferred(side, hx)
+			continue
+		kept.append(e)
+	overstack_pending = kept
 
 
 ## 4.0a：外壳点“结束阶段”前用它决定要不要开选择窗。只读——不消灭、不登记。
@@ -6154,6 +6296,8 @@ func overstack_owner_picks(side: String, context: String = "phase") -> Array:
 		return out
 	var by_hex := _occupied_stacks(side)
 	for hx in by_hex:
+		if _is_overstack_deferred(side, str(hx), context):
+			continue
 		var ids := _stacking_units(by_hex[hx])
 		var limit := _stack_limit_at(hx, side)
 		if ids.size() > limit:
@@ -6170,13 +6314,37 @@ func _apply_overstack_ids(side: String, ids: Array, context: String,
 	if ids.is_empty():
 		return {}
 	var hx := str(unit_state[ids[0]]["hex"])
+	if _is_overstack_deferred(side, hx, context):
+		return {"ok": true}
 	ids = _stacking_units(ids)
 	var limit := _stack_limit_at(hx, side)
 	if ids.size() <= limit:
+		_clear_overstack_deferred(side, hx)
 		_drop_overstack_pending(hx, side)
 		return {"ok": true, "eliminated": []}
 	var effect := profile.overstack_effect(context)
+	if effect == "none":
+		_clear_overstack_deferred(side, hx)
+		_drop_overstack_pending(hx, side)
+		return {"ok": true, "eliminated": []}
+	if effect == "defer":
+		_mark_overstack_deferred(side, hx)
+		_drop_overstack_pending(hx, side)
+		_log("%s 在 %s 超堆叠（%d），按 4.0a 延到下一个移动阶段末" % [
+			side_name(side), hx, ids.size()])
+		return {"ok": true, "deferred": true}
+	if effect == "dg_defer":
+		_clear_overstack_deferred(side, hx)
+		for uid in ids:
+			unit_state[uid]["dg"] = true
+		invalidate_zoc()
+		_mark_overstack_deferred(side, hx)
+		_drop_overstack_pending(hx, side)
+		_log("%s 在 %s 超堆叠（%d），整堆 DG；按 4.0a 延到下一个移动阶段末" % [
+			side_name(side), hx, ids.size()])
+		return {"ok": true, "dg": true, "deferred": true}
 	if effect == "dg":
+		_clear_overstack_deferred(side, hx)
 		for uid in ids:
 			unit_state[uid]["dg"] = true
 		invalidate_zoc()
@@ -6184,6 +6352,7 @@ func _apply_overstack_ids(side: String, ids: Array, context: String,
 		_log("%s 在 %s 超堆叠（%d），整堆 DG" % [side_name(side), hx, ids.size()])
 		return {"ok": true, "dg": true}
 	if effect == "destroy":
+		_clear_overstack_deferred(side, hx)
 		var excess := ids.size() - limit
 		var doomed: Array = []
 		for uid in chosen:

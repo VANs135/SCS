@@ -403,6 +403,11 @@ func overstack_effect(_context: String) -> String:
 	return "dg"
 
 
+## ROS 1.2a: a stack over the limit at the end of the player turn is DG.
+func overstack_check_turn_end() -> bool:
+	return true
+
+
 ## ROS 1.2a：相位结束、以及“任何战斗或突袭瞬间”都要查堆叠，整堆 DG。
 func checks_overstack_at_combat() -> bool:
 	return true

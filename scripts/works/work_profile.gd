@@ -383,6 +383,12 @@ func supply_sources(_hexes: Dictionary, _side: String) -> Array:
 	return []
 
 
+## 核心侧取补给源时带上 GameState，作品可以按剧本覆盖入场区（INS 5.12 的 L）。
+## 作品不关心 state 时直接走两参数版本。
+func supply_sources_with_state(hexes: Dictionary, side: String, _state) -> Array:
+	return supply_sources(hexes, side)
+
+
 ## Can the core judge trace supply for this side yet? true = yes, judge normally;
 ## false = treat every unit as supplied (use it while a work has no calibrated
 ## entry areas/DZ, so a half-built data set does not mark the whole army OOS).
@@ -572,8 +578,20 @@ func on_cleanup(_state, _side: String) -> void:
 
 ## SCS 4.0a: excess units are destroyed. Work special rules may replace that
 ## with DG (Rostov 1.2a) or make it context-dependent (INS 1.5 / retreat).
-func overstack_effect(_context: String) -> String:
+## "defer" means the retreat overstack is checked at the end of the owning
+## side's next Movement Phase; "none" means this context does nothing.
+func overstack_effect(context: String) -> String:
+	if context == "retreat":
+		return "defer"
+	if context == "end":
+		return "none"
 	return "destroy"
+
+
+## Only works whose special rules override SCS 4.0a and require a turn-end
+## check (Rostov 1.2a) return true. FJ/AFB/INS must keep this false.
+func overstack_check_turn_end() -> bool:
+	return false
 
 
 ## SCS 4.0a 的堆叠检查时点是阶段结束、突袭瞬间和战后推进结束；普通战斗瞬间
@@ -793,6 +811,12 @@ func air_strike_interrupt_side() -> String:
 ## 3.2 这类“某一方可以在回合中即时决定爆桥”的规则住在作品里；"" = 本作没有。
 ## 外壳只按这个 id 判断该把决定交给玩家还是让 AI 代打。
 func bridge_blast_side() -> String:
+	return ""
+
+
+## 3.2：哪一方跨 Prepared 桥端时必须先停下处理爆桥；"" = 本作没有这道门槛。
+## 侧别 id 属于作品，内核只拿它和当前行动方比较，不写死任何侧别。
+func prepared_span_stop_side() -> String:
 	return ""
 
 

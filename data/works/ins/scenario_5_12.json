@@ -2044,6 +2044,12 @@
   ],
   "note": "setup off_map 条目（Map E “0” 行初始炮兵）+ 增援表 Off-Map 行汇总；Turn 15+ 骰点进场（variable_reinforcements）在图内落格，不入此池"
  },
+ "entryAreaHexes": {
+  "L": [
+   "E_Bot.62.1"
+  ]
+ },
+ "entryAreaHexesNote": "L 印在地图 D 的 D.4.1（col 4, row 1），本剧本只打地图 E；按同一 row 接进 E 幅北缘 E_Bot.62.1，而不是留在战场外的 D.4.1。",
  "playAreaSheets": {
   "E_Top": {
    "hexrow": [

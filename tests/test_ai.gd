@@ -37,10 +37,37 @@ func _moved_since(app, before: Dictionary) -> int:
 	return n
 
 
-func _wait_idle(app, max_frames := 4000) -> void:
+# 模拟守方玩家阅读战果、逐点分配损失和选择撤退，生产 AI 不能代点这些窗口。
+func _answer_defender(app) -> void:
+	if not app._pending_choice.is_empty():
+		app._hide_result_card()
+	elif app.choice_card.visible:
+		match app._cstage:
+			"loss":
+				var taken: Dictionary = app._closs[app._cprefix]
+				var candidates: Array = app.state.loss_candidates(app._side_ids(), "defense", taken)
+				if not candidates.is_empty():
+					app._assign_loss(candidates[0])
+				if not app.choice_ok.disabled:
+					app._choice_primary()
+			"retreat":
+				var missing: Array = app._retreat_missing()
+				if missing.is_empty():
+					app._choice_primary()
+				else:
+					app._pick_retreat(missing[0])
+					app._on_choice_hex(app._retreat_options(missing[0])[0])
+			"retloss":
+				for uid in app.state.retreat_loss_pending[0].ids:
+					app._retloss_add(uid)
+				app._choice_primary()
+
+
+func _wait_idle(app, max_frames := 5000) -> void:
 	var n := 0
 	while app._ai_running and n < max_frames:
 		n += 1
+		_answer_defender(app)
 		await process_frame
 
 
@@ -58,6 +85,8 @@ func _run() -> void:
 	check("ai is wired up", app.ai != null, true)
 	check("board opens on the player's half", app.state.active_side, "soviet")
 	check("ai waits when it is not its turn", bool(app.ai.step().get("acted", false)), false)
+	check("ai marches at a visible pace", app.ai_march_step > 0.0, true)
+	app.ai_march_step = 0.001
 
 	var axis_before := _hexes_of(app, "axis")
 	var soviet_before := _hexes_of(app, "soviet")
@@ -66,7 +95,8 @@ func _run() -> void:
 	app.state.active_side = "axis"
 	app.state.phase = GameState.Phase.REINFORCEMENT
 	app.state.begin_phase()
-	await app._ai_turn()
+	app._ai_turn()
+	await _wait_idle(app)
 
 	check("ai finishes its half-turn", app.state.active_side, "soviet")
 	check("ai advances the turn", app.state.turn, turn_before + 1)
@@ -91,7 +121,6 @@ func _run() -> void:
 	# 1.6b/移动动画：AI 把起落交回外壳逐格走，半回合收尾后这两处状态都要复位。
 	check("ai stops handing back moves", app.ai.defer_moves, false)
 	check("ai leaves no pending march", app.ai.pending_move.is_empty(), true)
-	check("ai marches at a visible pace", app.ai_march_step > 0.0, true)
 
 	# A second request while the half-turn is over must not replay it.
 	var turn_now: int = app.state.turn
@@ -105,6 +134,7 @@ func _run() -> void:
 	app2.player_side = "axis"
 	app2.ai_side = "soviet"
 	app2.ai_delay = 0.0
+	app2.ai_march_step = 0.001
 	root.add_child(app2)
 	await process_frame
 	await _wait_idle(app2)
@@ -126,4 +156,4 @@ func _run() -> void:
 		print("ALL AI TESTS PASS")
 	else:
 		print("FAILURES ", fails)
-	quit()
+	quit(1 if fails else 0)

@@ -52,7 +52,9 @@ func _init() -> void:
 	check("base barrage is neutral", [neutral["dg"], neutral["step"]], [false, false])
 	var neutral_air: Dictionary = base.air_strike_result("x", 4, 1, 0)
 	check("base air is neutral", [neutral_air["dg"], neutral_air["step"]], [false, false])
-	check("base overstack is SCS 4.0a", base.overstack_effect("end"), "destroy")
+	check("base overstack is SCS 4.0a", base.overstack_effect("phase"), "destroy")
+	check("base retreat defers", base.overstack_effect("retreat"), "defer")
+	check("base turn end off", base.overstack_check_turn_end(), false)
 	check("base DG is neutral", [
 		base.dg_attack_multiplier(), base.dg_defense_multiplier(),
 		base.dg_movement_multiplier(), base.dg_barrage_multiplier(),
@@ -87,6 +89,7 @@ func _init() -> void:
 	check("rostov barrage cap", r.barrage_max_per_target(), 3)
 	check("rostov barrage spotter", r.barrage_requires_spotter("soviet"), true)
 	check("rostov overstack is DG", r.overstack_effect("end"), "dg")
+	check("rostov turn end checks stacking", r.overstack_check_turn_end(), true)
 	check("rostov DG is half", [
 		r.dg_attack_multiplier(), r.dg_defense_multiplier(),
 		r.dg_movement_multiplier(), r.dg_barrage_multiplier(),
@@ -141,6 +144,7 @@ func _init() -> void:
 	check("ins has no interrupting air", i.air_strike_interrupt_side(), "")
 	check("ins has no pve side preference", i.default_player_side(), "")
 	check("ins bridge blast side", i.bridge_blast_side(), "german")
+	check("ins prepared span stop side", i.prepared_span_stop_side(), "allied")
 	check("ins road march enemy distance", i.road_march_enemy_distance(), 3)
 	check("ins air dropped road march cap", i.road_march_air_dropped_max_hexes(), 12)
 	check("ins side colors", [
@@ -155,8 +159,8 @@ func _init() -> void:
 	check("ins allied air max", i.air_strike_limit("allied", "clear"), 10)
 	check("ins german air max", i.air_strike_limit("german", "clear"), 5)
 	check("ins barrage spotter", i.barrage_requires_spotter("allied"), true)
-	check("ins end overstack", i.overstack_effect("end"), "destroy")
-	check("ins retreat overstack", i.overstack_effect("retreat"), "dg")
+	check("ins end overstack", i.overstack_effect("end"), "none")
+	check("ins retreat overstack", i.overstack_effect("retreat"), "dg_defer")
 	check("ins DG is half", [
 		i.dg_attack_multiplier(), i.dg_defense_multiplier(),
 		i.dg_movement_multiplier(), i.dg_barrage_multiplier(),
@@ -228,6 +232,7 @@ func _init() -> void:
 	check("base overrides no series value", base.rules_overlay(), {})
 	check("base has no airdrop module", base.make_airdrop(null), null)
 	check("base has no bridge module", base.make_bridges(null), null)
+	check("base has no prepared span stop side", base.prepared_span_stop_side(), "")
 	check("base has no offmap module", base.make_offmap(null), null)
 	check("base has no division label", base.division_label("x"), "")
 	check("base has no division order", base.division_order(), [])

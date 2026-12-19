@@ -109,6 +109,9 @@ func step() -> Dictionary:
 		if not dropped.is_empty():
 			return dropped
 		return {"acted": false}
+	if ph == GameState.Phase.ROAD_MARCH:
+		# 只走道路行军的合法范围，普通移动阶段另排一次队。
+		return {"acted": _step_move()}
 	if ph == GameState.Phase.MOVEMENT or ph == GameState.Phase.EXPLOITATION:
 		if _step_overrun():
 			return {"acted": true}
@@ -142,18 +145,53 @@ func _label(key: String) -> String:
 
 
 # ------------------------------------------------------------------ reinforcement
-## 增援窗只属于当前方。AI 自己这一方有 3.3 的移区选择时一律选“现在入场”；
-## 没有移区选择就把本回合所有批次交给 core 自动落格。
+## 多格入口先挑能容纳本组、接近前线的格。单格和需要拆分的批次仍由规则层分配。
+func _deploy_group(index: int) -> bool:
+	var entries := state.reinforcement_entry_hexes(index)
+	if entries.size() < 2:
+		return false
+	var ids: Array = state.due_reinforcements[index]["units"].map(func(u): return str(u["unitId"]))
+	if ids.any(func(uid): return state.unit_state.has(uid) or not state.unit_defs.has(uid)):
+		return false
+	var targets := _move_targets()
+	var enemies := state.enemy_hex_set(side)
+	var best := ""
+	var best_score := INF
+	for hx in entries:
+		if not state.profile.in_play_area(hx) or state.stack_room_at(hx, side) < ids.size():
+			continue
+		if not ids.all(func(uid): return state.can_place_reinforcement(index, hx, uid).get("ok", false)):
+			continue
+		var d := HexGrid.distance(hx, _nearest(hx, targets)) if not targets.is_empty() else 0
+		var score := d + state.stack_count(hx, side)
+		# 距敌过近会失去道路行军资格。优先能从公路直接开出的入口。
+		var radius := state.profile.road_march_enemy_distance()
+		if radius > 0:
+			if not enemies.is_empty() and d <= radius:
+				score += radius + 1
+			else:
+				for nb in HexGrid.neighbors(hx):
+					if state.road_kind(hx, nb) in ["Road", "Track"]:
+						score -= 2
+						break
+		if score < best_score:
+			best = hx
+			best_score = score
+	return best != "" and bool(state.place_reinforcement_units(index, best, ids).get("ok", false))
+
+
 func _step_reinforcement() -> Dictionary:
 	if not state.reinforcement_hold_pending:
 		return {}
 	var choices: Array = state.reinforcement_choices_for(side)
 	if not choices.is_empty():
 		var idx := int(choices[0].get("index", -1))
-		if idx >= 0 and state.resolve_reinforcement(idx, "enter"):
-			_reinf_note(1)
-			return {"acted": true}
-		return {}
+		var before := state.reinforcement_seq
+		if idx >= 0 and (_deploy_group(idx) or state.resolve_reinforcement(idx, "enter")):
+			if state.reinforcement_seq != before:
+				_reinf_note(int(state.last_reinforcement.get("count", 1)))
+				return {"acted": true}
+		# resolve_reinforcement 在无处落子时也可能返回 true，不能反复处理同一组。
 	var seq := int(state.reinforcement_seq)
 	var placed := int(state.finish_reinforcement_decisions())
 	if state.reinforcement_seq != seq or placed > 0:
@@ -382,13 +420,22 @@ func _step_barrage() -> bool:
 
 
 # ------------------------------------------------------------------ movement
-func _enemy_hexes() -> Array:
-	var out: Array = []
-	for hx in state.hexes:
-		var h := str(hx)
-		if not state.enemy_units_at(h, side).is_empty():
-			out.append(h)
-	return out
+func _move_targets() -> Array:
+	var enemies := state.enemy_hex_set(side).keys()
+	if not enemies.is_empty():
+		return enemies
+	# 暂无敌军在场时，向剧本中的控制目标集结。
+	if state.profile.has_method("vp_map_hexes"):
+		return state.profile.vp_map_hexes(state)
+	var targets: Array = []
+	var victory = state.scenario.get("victory", {})
+	if victory is Dictionary:
+		for loc in victory.get("locations", []):
+			if loc is Dictionary and not loc.get("entryOnly", false):
+				for hx in loc.get("hexes", []):
+					if state.hexes.has(hx):
+						targets.append(hx)
+	return targets
 
 
 func _nearest(from_hx: String, havens: Array) -> String:
@@ -402,12 +449,11 @@ func _nearest(from_hx: String, havens: Array) -> String:
 	return best
 
 
-## Units closest to the enemy move first, so the line meets the player's push.
-func _build_queue() -> void:
+## 道路行军先让前车开走。普通移动优先疏散超限格，行动力低的先选附近落点。
+func _build_queue(targets: Array) -> void:
 	_queue = []
 	_queue_idx = 0
 	_queue_phase = state.phase
-	var havens := _enemy_hexes()
 	var rows: Array = []
 	for uid in state.unit_state:
 		var u := str(uid)
@@ -416,57 +462,81 @@ func _build_queue() -> void:
 		var hx := str(state.unit_state[uid].get("hex", ""))
 		if hx == "":
 			continue
-		rows.append({"uid": u, "d": HexGrid.distance(hx, _nearest(hx, havens)) if not havens.is_empty() else 0})
-	rows.sort_custom(func(a, b): return int(a["d"]) < int(b["d"]))
+		var d := HexGrid.distance(hx, _nearest(hx, targets)) if not targets.is_empty() else 0
+		var crowded := state.phase != GameState.Phase.ROAD_MARCH and state.stack_room_at(hx, side, [u]) == 0
+		rows.append({"uid": u, "d": d, "crowded": crowded, "ma": state.effective_ma(u)})
+	rows.sort_custom(func(a, b):
+		if a.crowded != b.crowded:
+			return a.crowded
+		if a.crowded and a.ma != b.ma:
+			return a.ma < b.ma
+		return a.d < b.d)
 	for r in rows:
 		_queue.append(str(r["uid"]))
 
 
 func _step_move() -> bool:
+	var targets := _move_targets()
 	if _queue_phase != state.phase:
-		_build_queue()
-	var havens := _enemy_hexes()
-	if havens.is_empty():
-		return false
+		_build_queue(targets)
+	# 同一步只扫描一次友军位置。每次动画落子后重新取值，不跨步缓存。
+	var occupied := {}
+	for id in state.unit_state:
+		if state.unit_side(id) == side and state.is_alive(id):
+			var pos: String = state.unit_state[id].hex
+			occupied[pos] = int(occupied.get(pos, 0)) + 1
 	while _queue_idx < _queue.size():
 		var uid := str(_queue[_queue_idx])
+		_queue_idx += 1
 		if not state.is_alive(uid) or state.unit_side(uid) != side:
-			_queue_idx += 1
 			continue
 		var start := str(state.unit_state[uid].get("hex", ""))
-		var reach: Dictionary = state.reachable(uid)
-		if reach.is_empty():
-			_queue_idx += 1
+		if start == "":
 			continue
-		var goal := _nearest(start, havens)
-		var goal_d := HexGrid.distance(start, goal)
+		var disperse := int(occupied.get(start, 0)) > 1 and state.stack_room_at(start, side, [uid]) == 0
+		var goal := _nearest(start, targets)
+		if goal == "" and not disperse:
+			continue
+		var goal_d := HexGrid.distance(start, goal) if goal != "" else 0
+		var unit: Dictionary = state.unit_state[uid]
+		var leave_entry: bool = state.phase == GameState.Phase.MOVEMENT and goal_d > 1 \
+			and int(unit.get("entry_turn", -1)) == state.turn and not unit.get("road_marched", false)
+		var field := state.walk_field(uid)
+		var reach: Dictionary = field.get("dist", {})
 		var pick := ""
-		var pick_d := goal_d
-		var pick_cost := 9999.0
+		var pick_d := 9999
+		var pick_stack := 0
+		var pick_cost := INF
 		for hx in reach:
 			var h := str(hx)
 			if h == start:
 				continue
-			var d := HexGrid.distance(h, goal)
+			# 虚拟出口也可能在另一方的搜索范围内，不能把它当作普通落脚格。
+			if state.is_exit_hex(h) and str(state.exit_rule.get("side", "")) not in ["", side]:
+				continue
+			var d := HexGrid.distance(h, goal) if goal != "" else 0
+			if d > pick_d or (not disperse and (d > goal_d or (d == goal_d and not leave_entry))):
+				continue
+			# 可经过满堆叠，不可停在满堆叠。格内有友军才需要查该格的特殊上限。
+			var stack := int(occupied.get(h, 0))
+			if stack > 0 and state.stack_room_at(h, side) <= 0:
+				continue
 			var cost := float(reach[hx])
-			if d < pick_d or (d == pick_d and cost < pick_cost):
+			if d < pick_d or stack < pick_stack or (stack == pick_stack and cost < pick_cost):
 				pick = h
 				pick_d = d
+				pick_stack = stack
 				pick_cost = cost
-		# A hex adjacent to the enemy is as close as a unit can get without
-		# attacking, so stop walking it and let the combat phase decide.
-		if pick == "" or pick_d >= goal_d:
-			_queue_idx += 1
+		if pick == "":
 			continue
 		# 有棋盘时把这一步交给外壳：先播逐格动画，再真正落状态。
 		if defer_moves:
 			pending_move = {"uid": uid, "to": pick}
 			counts["move"] += 1
 			return true
-		if state.move_unit(uid, pick):
+		if state.move_unit(uid, pick, reach, field):
 			counts["move"] += 1
 			return true
-		_queue_idx += 1
 	return false
 
 
