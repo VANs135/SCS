@@ -16,7 +16,7 @@
  */
 import http from 'node:http';
 import { readFile } from 'node:fs/promises';
-import { createReadStream } from 'node:fs';
+import { createReadStream, statSync } from 'node:fs';
 import { pipeline } from 'node:stream/promises';
 import { extname } from 'node:path';
 import { timingSafeEqual } from 'node:crypto';
@@ -43,6 +43,35 @@ try {
 } catch {
   console.warn('static-routes.json not found; relay API only');
 }
+/** 静态文件 ETag 表：prepare_deploy.mjs 用内容 sha1 生成；缺失时退回按 stat 现算。 */
+const fileMeta = new Map();
+try {
+  const raw = JSON.parse(await readFile(new URL('./etags.json', import.meta.url), 'utf8'));
+  for (const [name, meta] of Object.entries(raw)) fileMeta.set(name, meta);
+} catch {}
+
+function etagMatches(header, etag) {
+  if (!header || !etag) return false;
+  for (const part of String(header).split(',')) {
+    const tag = part.trim();
+    if (tag === '*' || tag === etag || tag.replace(/^W\//, '') === etag) return true;
+  }
+  return false;
+}
+
+function staticMeta(file, name) {
+  const known = fileMeta.get(name);
+  if (known) return known;
+  try {
+    const info = statSync(file);
+    const meta = { etag: `"${info.size.toString(16)}-${Math.floor(info.mtimeMs).toString(16)}"`, size: info.size };
+    fileMeta.set(name, meta);
+    return meta;
+  } catch {
+    return null;
+  }
+}
+
 const pages = new Map();
 for (const route of routes.values()) {
   if (route.html && !pages.has(route.html)) {
@@ -333,10 +362,21 @@ const server = http.createServer(async (request, response) => {
     }
     if (target.file) {
       const file = new URL(`./html/${target.file.split('/').map(encodeURIComponent).join('/')}`, import.meta.url);
-      response.writeHead(200, {
+      const meta = staticMeta(file, target.file);
+      const etag = meta ? meta.etag : '';
+      const headers = {
         'Content-Type': mime[extname(target.file).toLowerCase()] || 'application/octet-stream',
         'Cache-Control': 'no-cache',
-      });
+        'X-Content-Type-Options': 'nosniff',
+      };
+      if (etag) headers['ETag'] = etag;
+      if (meta) headers['Content-Length'] = String(meta.size);
+      if (etag && etagMatches(request.headers['if-none-match'], etag)) {
+        delete headers['Content-Length'];
+        response.writeHead(304, headers).end();
+        return;
+      }
+      response.writeHead(200, headers);
       if (request.method === 'HEAD') response.end();
       else pipeline(createReadStream(file), response).catch(() => response.destroy());
       return;

@@ -10,10 +10,20 @@
  *   - 运行时端口 8000，由执行配置的 PORT 注入；不引第三方依赖。
  */
 import { mkdtemp, mkdir, copyFile, writeFile, readdir, stat, readFile } from 'node:fs/promises';
+import { createReadStream } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { pipeline } from 'node:stream/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { enhanceHtml } from './enhance_export.mjs';
+
+/** 静态文件内容哈希：作为强 ETag，内容变则 ETag 变，浏览器二次打开可走 304。 */
+async function sha1File(file) {
+  const hash = createHash('sha1');
+  await pipeline(createReadStream(file), hash);
+  return hash.digest('hex');
+}
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -52,11 +62,14 @@ for (const f of files) {
 }
 
 const routes = [['/', { html: 'index.html' }], ['/index.html', { html: 'index.html' }]];
+const fileMeta = {};
 for (const f of files) {
   if (f.name === 'index.html') continue;
   routes.push([`/${f.name}`, { file: f.name }]);
+  fileMeta[f.name] = { etag: `"${await sha1File(path.join(absExport, f.name))}"`, size: f.size };
 }
 await writeFile(path.join(sourceDir, 'static-routes.json'), JSON.stringify(routes));
+await writeFile(path.join(sourceDir, 'etags.json'), JSON.stringify(fileMeta));
 await copyFile(path.join(here, 'relay_server.mjs'), path.join(sourceDir, 'server.mjs'));
 await copyFile(path.join(here, 'relay_lobby.mjs'), path.join(sourceDir, 'relay_lobby.mjs'));
 
@@ -70,7 +83,7 @@ await writeFile(path.join(sourceDir, 'package-lock.json'), JSON.stringify({
   packages: { '': { name: pkg.name, version: pkg.version, engines: pkg.engines } },
 }, null, 2));
 await writeFile(path.join(sourceDir, 'build.sh'),
-  '#!/bin/sh\nset -eu\nmkdir -p dist\ncp server.mjs relay_lobby.mjs static-routes.json run.sh package.json dist/\ncp -R html dist/html\nchmod 755 dist/run.sh\n', { mode: 0o755 });
+  '#!/bin/sh\nset -eu\nmkdir -p dist\ncp server.mjs relay_lobby.mjs static-routes.json etags.json run.sh package.json dist/\ncp -R html dist/html\nchmod 755 dist/run.sh\n', { mode: 0o755 });
 await writeFile(path.join(sourceDir, 'run.sh'),
   '#!/bin/sh\nset -eu\nexec node server.mjs\n', { mode: 0o755 });
 const config = path.join(sourceDir, 'execution-config.json');
