@@ -26,6 +26,10 @@ const PORT = Number(process.env.PORT || 8000);
 const MAX_BODY = 4 * 1024 * 1024;          // 单次请求体上限（welcome 带整份局面，放宽到 4MB）
 const MAX_MESSAGE = 1024 * 1024;           // 单条中继消息上限 1MB
 const MAX_BATCH = 64;                      // 单次批量消息条数
+// 单次 poll 最多带回的条数与总字符数：整份 view 的 committed 单条可达 200KB，
+// 积压多条时一次全吐会让弱网客户端大回包超时，改为分批拉取（cursor 指向本批最后一条）。
+const POLL_MAX_MESSAGES = 8;
+const POLL_MAX_CHARS = 1500000;
 const MAX_QUEUE = 5000;                    // 每方向队列保留条数上限
 const ROOM_TTL_MS = 30 * 60 * 1000;        // 30 分钟无活动回收
 const PEER_ONLINE_MS = 8000;               // 对端最近一次轮询在 8 秒内视为在线
@@ -200,15 +204,25 @@ function handlePoll(url, response) {
   const since = Number.isFinite(sinceRaw) && sinceRaw >= 0 ? sinceRaw : 0;
   const queue = role === 'host' ? room.toHost : room.toGuest;
   while (queue.length && queue[0].seq <= since) queue.shift();
-  const cursor = role === 'host' ? room.seqHost : room.seqGuest;
+  const roomSeq = role === 'host' ? room.seqHost : room.seqGuest;
   const messages = [];
+  let lastSeq = since;
+  let chars = 0;
   for (const item of queue) {
-    if (item.seq > since) messages.push(item.text);
+    if (item.seq <= since) continue;
+    if (messages.length >= POLL_MAX_MESSAGES) break;
+    if (messages.length > 0 && chars + item.text.length > POLL_MAX_CHARS) break;
+    messages.push(item.text);
+    chars += item.text.length;
+    lastSeq = item.seq;
   }
   const peer = peerOnline(room, role);
   const reportedKey = role === 'host' ? 'hostSawGuest' : 'guestSawHost';
   if (!messages.length && room[reportedKey] === peer) { sendEmpty(response, 204); return; }
   room[reportedKey] = peer;
+  // 本批只带回部分消息时，cursor 指向本批最后一条，客户端下一轮从这里继续拉。
+  // 房间重建后 since 可能大于当前序号：回落到当前序号让客户端重新对齐。
+  const cursor = messages.length ? lastSeq : (since > roomSeq ? roomSeq : since);
   sendJson(response, 200, { ok: true, cursor, messages, peerOnline: peer });
 }
 

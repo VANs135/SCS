@@ -9,6 +9,8 @@ extends RefCounted
 const Proto = preload("res://scripts/net/protocol.gd")
 const POLL_MS := 220
 const BATCH := 64
+## 单批出站文本总字符上限：站点请求体上限 4MB，批量过大回 413 不能无限重发。
+const MAX_BATCH_CHARS := 1500000
 const MAX_BACKOFF_MS := 3000
 
 var seat := ""
@@ -73,7 +75,7 @@ func connect_invite(invite: Dictionary, seat_id: String) -> Dictionary:
 		last_error = "中继客机缺少场景节点"
 		return {"ok": false, "error": last_error}
 	_http = HTTPRequest.new()
-	_http.timeout = 10.0
+	_http.timeout = 20.0
 	# 浏览器 fetch 已透明解压；关闭引擎侧 gzip 二次解压，避免大回包（welcome）失败。
 	_http.accept_gzip = false
 	_tree.add_child(_http)
@@ -141,7 +143,7 @@ func _pump_http() -> void:
 	if now < _retry_at_ms:
 		return
 	if not _outbox.is_empty():
-		var batch: Array = _outbox.slice(0, BATCH)
+		var batch: Array = _take_batch()
 		_outbox = _outbox.slice(batch.size())
 		_sending = batch
 		_inflight = "send"
@@ -166,6 +168,20 @@ func _pump_http() -> void:
 		_note_fail("中继轮询发起失败")
 
 
+## 出站消息按条数与总字符数双上限取批，避免一次 POST 超过站点 4MB 请求上限。
+func _take_batch() -> Array:
+	var batch: Array = []
+	var chars := 0
+	for raw in _outbox:
+		var text := str(raw)
+		if not batch.is_empty() and (batch.size() >= BATCH \
+				or chars + text.length() > MAX_BATCH_CHARS):
+			break
+		batch.append(raw)
+		chars += text.length()
+	return batch
+
+
 func _on_http_done(result: int, code: int, _headers: PackedStringArray,
 		body: PackedByteArray) -> void:
 	var tag := _inflight
@@ -175,7 +191,21 @@ func _on_http_done(result: int, code: int, _headers: PackedStringArray,
 		if result == HTTPRequest.RESULT_SUCCESS and code == 200:
 			_fails = 0
 			_retry_at_ms = 0
+			# 发完立刻允许下一帧轮询，不用空等一个轮询间隔。
+			_last_poll_ms = 0
 			_sending = []
+			return
+		if code == 413 and _sending.size() > 1:
+			# 批量超限：放回队列，下一次按字符上限拆成更小的批重发。
+			_outbox = _sending + _outbox
+			_sending = []
+			_note_fail("中继发送批量过大")
+			return
+		if code == 413:
+			# 单条就超过中继上限：丢弃，避免无限重发堵死后面的消息。
+			_sending = []
+			last_error = "中继消息过大"
+			_note_fail("中继消息过大")
 			return
 		_outbox = _sending + _outbox
 		_sending = []
@@ -208,6 +238,8 @@ func _on_http_done(result: int, code: int, _headers: PackedStringArray,
 		return
 	_fails = 0
 	_retry_at_ms = 0
+	# 本轮带回消息（可能还有下一批）：下一帧立即继续拉，不再空等轮询间隔。
+	_last_poll_ms = 0
 	opened = true
 	last_error = ""
 	var parsed = JSON.parse_string(body.get_string_from_utf8())

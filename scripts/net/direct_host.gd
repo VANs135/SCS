@@ -20,6 +20,10 @@ const HANDSHAKE_TIMEOUT := 12.0
 const MAX_PENDING := 64
 const RELAY_POLL_MS := 220
 const RELAY_BATCH := 64
+## 单批出站文本总字符上限：站点请求体上限 4MB，积压多条 200KB 的 committed
+## 时不能把 64 条一次塞进去，否则 413 后整批重试会永久卡住队列。
+const RELAY_MAX_BATCH_CHARS := 1500000
+const RELAY_RETRY_MAX_MS := 3000
 const RELAY_ALPHABET := "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 
 ## 中继模式的“伪连接”：协议处理只看 get_ready_state / send_text / poll，
@@ -82,6 +86,8 @@ var _relay_outbox: Array = []
 var _relay_sending: Array = []
 var _relay_inflight := ""
 var _relay_last_poll_ms := 0
+var _relay_retry_at_ms := 0
+var _relay_fails := 0
 var _relay_dead := false
 var _relay_guest_online := false
 var _relay_tree: Node = null
@@ -122,6 +128,8 @@ func start_relay(session_ref, tree_node: Node, origin: String = "",
 	_relay_inflight = ""
 	_relay_conn = {}
 	_relay_last_poll_ms = 0
+	_relay_retry_at_ms = 0
+	_relay_fails = 0
 	_relay_guest_online = false
 	if relay_origin == "":
 		last_error = "中继地址为空"
@@ -131,7 +139,7 @@ func start_relay(session_ref, tree_node: Node, origin: String = "",
 		return {"ok": false, "error": last_error}
 	_relay_tree = tree_node
 	_relay_http = HTTPRequest.new()
-	_relay_http.timeout = 10.0
+	_relay_http.timeout = 20.0
 	# 浏览器 fetch 已透明解压；关闭引擎侧 gzip 二次解压，避免大回包失败。
 	_relay_http.accept_gzip = false
 	tree_node.add_child(_relay_http)
@@ -334,14 +342,17 @@ func _poll_relay() -> void:
 	_heartbeat(now)
 	if _relay_inflight != "":
 		return
+	if now < _relay_retry_at_ms:
+		return
 	if not _relay_outbox.is_empty():
-		var batch: Array = _relay_outbox.slice(0, RELAY_BATCH)
+		var batch: Array = _take_relay_batch()
 		_relay_outbox = _relay_outbox.slice(batch.size())
 		_relay_sending = batch
 		if not _relay_post("send", {"room": relay_room, "key": relay_host_key,
 				"role": "host", "messages": batch}, "send"):
 			_relay_outbox = batch + _relay_outbox
 			_relay_sending = []
+			_relay_note_fail()
 		return
 	if now - _relay_last_poll_ms < RELAY_POLL_MS:
 		return
@@ -351,8 +362,28 @@ func _poll_relay() -> void:
 	var err := _relay_http.request(url)
 	if err != OK:
 		last_error = "中继轮询发起失败"
+		_relay_note_fail()
 		return
 	_relay_inflight = "poll"
+
+
+## 出站消息按条数与总字符数双上限取批：积压多条大 committed 时不能整批超限。
+func _take_relay_batch() -> Array:
+	var batch: Array = []
+	var chars := 0
+	for raw in _relay_outbox:
+		var text := str(raw)
+		if not batch.is_empty() and (batch.size() >= RELAY_BATCH \
+				or chars + text.length() > RELAY_MAX_BATCH_CHARS):
+			break
+		batch.append(raw)
+		chars += text.length()
+	return batch
+
+
+func _relay_note_fail() -> void:
+	_relay_fails += 1
+	_relay_retry_at_ms = Time.get_ticks_msec() + mini(200 * _relay_fails, RELAY_RETRY_MAX_MS)
 
 
 func _on_relay_http_done(result: int, code: int, _headers: PackedStringArray,
@@ -360,23 +391,50 @@ func _on_relay_http_done(result: int, code: int, _headers: PackedStringArray,
 	var tag := _relay_inflight
 	_relay_inflight = ""
 	if tag == "send":
-		if result != HTTPRequest.RESULT_SUCCESS or code != 200:
+		if result == HTTPRequest.RESULT_SUCCESS and code == 200:
+			_relay_fails = 0
+			_relay_retry_at_ms = 0
+			# 发完立刻允许下一帧 poll：不用再空等一个轮询间隔。
+			_relay_last_poll_ms = 0
+			_relay_sending = []
+			return
+		if code == 413 and _relay_sending.size() > 1:
+			# 批量超限：原样放回队列，下一次按字符上限拆成更小的批重发。
 			_relay_outbox = _relay_sending + _relay_outbox
+			_relay_sending = []
+			_relay_note_fail()
+			return
+		if code == 413:
+			# 单条就超过中继上限：丢弃，避免无限重发把后面的消息全堵死。
+			_relay_sending = []
+			last_error = "中继消息过大"
+			_relay_note_fail()
+			return
+		_relay_outbox = _relay_sending + _relay_outbox
 		_relay_sending = []
+		_relay_note_fail()
 		return
 	if tag != "poll":
 		return
 	if result != HTTPRequest.RESULT_SUCCESS or code == 0:
+		_relay_note_fail()
 		return
 	if code == 403 or code == 404:
 		_relay_fail("中继房间不可用（%d）" % code)
 		return
 	if code == 204:
+		_relay_fails = 0
+		_relay_retry_at_ms = 0
 		last_error = ""
 		return
 	if code != 200:
 		last_error = "中继返回 %d" % code
+		_relay_note_fail()
 		return
+	_relay_fails = 0
+	_relay_retry_at_ms = 0
+	# 本轮带回消息（可能还有下一批）：下一帧立即继续拉，不再空等轮询间隔。
+	_relay_last_poll_ms = 0
 	last_error = ""
 	var parsed = JSON.parse_string(body.get_string_from_utf8())
 	if not parsed is Dictionary:

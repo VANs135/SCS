@@ -53,6 +53,10 @@ var _net_last_seq := -1
 var _net_game_over_shown := false
 var _net_last_error := ""
 var _net_last_decision_id := ""
+## 收到新回执/补同步/被拒时置真：下一次 poll 重新评估当前待选（同 id 也重开）。
+var _net_decision_dirty := false
+## 上一次看到的 welcome 计数：resync welcome 不改 seq，靠它判断“重连回来了”。
+var _net_last_welcome := 0
 var _net_last_combat_sig := ""
 var _net_last_air_sig := ""
 var _net_last_engineer_sig := ""
@@ -11561,6 +11565,8 @@ func _net_reset_view_cache() -> void:
 	_net_last_seq = -1
 	_net_game_over_shown = false
 	_net_last_decision_id = ""
+	_net_decision_dirty = false
+	_net_last_welcome = -1
 	_net_last_combat_sig = ""
 	_net_last_air_sig = ""
 	_net_last_engineer_sig = ""
@@ -11593,6 +11599,8 @@ func _net_poll() -> void:
 		_net_last_error = c.last_error
 		_net_move_pending = {}
 		_net_pending_finish_ids = []
+		# 被拒后允许当前待选重新弹出：玩家能改选或重试，而不是窗已关死。
+		_net_decision_dirty = true
 		# 客机的拒绝是异步回包，_net_submit() 返回时还没到；必须在这里转成
 		# 可见提示，否则服务端拒绝后界面表现为“点了没反应”。
 		if net_guest != null:
@@ -11631,8 +11639,16 @@ func _net_poll() -> void:
 		# 即使服务端序号恰好与断线前相同，也必须重新应用本席局面与待选。
 		_net_reset_view_cache()
 		return
+	# resync welcome 不改 seq：靠 welcome 计数变化强制重新评估当前待选，
+	# 否则补同步回来后同一 id 的待选窗不会再弹（玩家点过确认但命令丢了）。
+	var wcount := int(c.get("welcome_count")) if c.get("welcome_count") != null else 0
+	if wcount != _net_last_welcome:
+		_net_last_welcome = wcount
+		_net_decision_dirty = true
 	if int(c.seq) != _net_last_seq:
 		_net_last_seq = int(c.seq)
+		# 收到新回执：即使待选 id 没变（同一项还要继续作答），也要重开窗。
+		_net_decision_dirty = true
 		if net_guest != null:
 			ViewMirror.apply(state, c.view)
 		_net_interrupt = (c.view.get("interrupt", {}) as Dictionary).duplicate(true)
@@ -11656,7 +11672,9 @@ func _net_poll() -> void:
 		_net_resolve_pending_move()
 	var d: Dictionary = c.decision
 	var did := str(d.get("id", ""))
-	if did != _net_last_decision_id:
+	var dirty := _net_decision_dirty
+	_net_decision_dirty = false
+	if did != _net_last_decision_id or (dirty and did != ""):
 		_net_last_decision_id = did
 		_net_show_decision(d)
 	# 联机走 _net_submit，没有本地 _on_action("end") 的收尾分支；裁判把
@@ -11813,9 +11831,10 @@ func _net_answer(choice: Dictionary) -> void:
 	_net_decision_data = {}
 	_net_decision_id = ""
 	_net_decision_kind = ""
-	# 裁判可能接受了这一步但同一项待选还需要继续作答（例如增援批次只进了一部分、
-	# 入场区仍满）。清掉去重标记，让下一次 poll 把同一窗口重新打开。
-	_net_last_decision_id = ""
+	# 不清 _net_last_decision_id：客机提交只是入中继队列，回执还没到，
+	# 此刻 poll 拿到的仍是旧待选；清掉标记会让旧窗立刻重开，玩家再点一次
+	# 就带着旧 seq 提交，被裁判判“序号已过期”。等新回执（seq 变化）、
+	# resync welcome 或拒绝到达时由 _net_decision_dirty 触发重评。
 	if _net_decision_panel != null:
 		_net_decision_panel.visible = false
 	_net_close_choice_card()
