@@ -48,6 +48,15 @@
 
 - 只有 PVE 需要选边；SOLO 一人控两方、PVP 两人各一方，都不走这一步。
 - OCS 是公开信息，没有战争迷雾，所以不存在「隐藏 AI 手牌」这类东西。
-- AI 不看补给线，不会为了不断补而后撤，也不会守 VP 城；目前只做「压上去、能打就打」。
+- 新兵档（`SimpleAI` 基线）不看补给线，不会为了不断补而后撤，也不会守 VP 城；目前只做「压上去、能打就打」。老兵/王牌档见第 5 节。
 - 多人联机只做了大厅与房间（见 `docs/lobby.md`），网络传输未接入；PVE 的对手方可以来自房间的「AI 补位」。
 - 回归测试：`tests/test_ai.gd`（AI 半回合必须打完、回合 +1、只动自己的部队、提示非空且不是弹窗、玩家回合不动）。
+
+## 5. 三档决策质量（P2–P4，2026-12-19）
+
+- **调度**：`AiCommander.setup()` 按难度选脑——新兵 `SimpleAI`；老兵/王牌 `TacticalAI`（`scripts/ai/tactical_ai.gd`，继承 `SimpleAI`，共用全部规则入口与动作流程）。同一指挥官换档会换脑。
+- **评分器 `AiEvaluator`**（`scripts/ai/ai_evaluator.gd`，只读）：按 `state.state_revision` + 回合缓存；目标价值来自 `profile.ai_brief()` + 在场敌军；补给风险来自 `supply_map()`（空表视为未判定不罚）；威胁图按敌军相邻印刷攻击力；步数价值按攻/防/移动/两步/炮兵。CRT 期望用 `preview_combat()` + 2d6 分布算 `ev/win`。
+- **四作简报 `profile.ai_brief(state, side)`**：罗斯托夫取 `victory.locations`（跳过 entryOnly）；AFB 取 `victory.locations` 或胜利表；FJ 取 `bridges[].path` 与 `airfields[].hexes[0]`；INS 取 `victory.objectives` 的 `control_hexes`/`control_ring`（己方要控 1.5、对方 1.0）。基类 `WorkProfile.ai_brief()` 保持返回 `{}`。
+- **老兵**：移动在合法候选中按「离最近目标每近 1 格 +8」叠加目标拉力、断补惩罚、ZOC/威胁、堆叠、离图格偏好，原地更优就不动；断补单位可向外挪回补给网；炮击/空袭按守备 + 目标价值 + 堆叠排序；战斗/突袭按 CRT 期望值挑目标（仍守 1:1 / 4:1 门槛）。减损/偏差/空降落点选择也按评估器挑。
+- **王牌**：移动候选取老兵分前 8 格，叠加「到该格后下一战斗阶段可打出的最佳相邻攻击收益」与守点预备队加成；单决策预算 140 ms，超时降级回老兵评分并计 `ace_fallbacks`（测试开关 `force_budget_fallback`）。
+- 验收：`tests/test_ai_tactical.gd`（四作简报、评估器消费简报、三档调度、王牌降级）；`tests/test_ai_framework.gd`、`test_ai.gd`、`test_ai_step_loss.gd`、`test_ins_ai_airdrop.gd`、`test_fj_pve.gd` 通过。`tests/test_ai_reinforcement_move.gd` 仅剩 `all 26 moved toward the front` 一项在本次改动前基线即失败（与 AI 无关）。

@@ -415,6 +415,31 @@ func checks_overstack_at_combat() -> bool:
 
 ## ROS-2.x: VP locations, entry/control split and German loss penalties.
 ## This belongs to the work, not to GameState.
+## PVE AI 简报（见 docs/PVE-AI-方案-2026-12-15.md 第四、六节）：只读剧本
+## 原文，把 2.1 胜利点地点摊成加权目标格；坐标与权重全部来自 locations。
+func ai_brief(state, side: String) -> Dictionary:
+	if state == null:
+		return {}
+	var vic = state.scenario.get("victory", {})
+	if not (vic is Dictionary):
+		return {}
+	var targets: Array = []
+	for loc in vic.get("locations", []):
+		if not (loc is Dictionary) or bool(loc.get("entryOnly", false)):
+			continue
+		var w := maxf(1.0, float(loc.get("vp", 1)))
+		var label := str(loc.get("name", ""))
+		for hx in loc.get("hexes", []):
+			var h := str(hx)
+			if state.hexes.has(h):
+				targets.append({"hex": h, "weight": w, "label": label})
+	var notes: Array = []
+	if bool(vic.get("lossPenalty", true)):
+		notes.append("装甲/炮兵损失按 2.1 扣分，避免无谓消耗")
+	notes.append("胜利点地点归 %s 计分，苏军须夺占，轴心须固守" % objective_side())
+	return {"source": "rostov", "targets": targets, "notes": notes}
+
+
 func compute_vp(state) -> Dictionary:
 	var vp := 0
 	var details: Array = []

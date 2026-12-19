@@ -38,7 +38,10 @@ func _run() -> void:
 	check("commander carries the selected difficulty", app.ai.difficulty, "ace")
 	check("PVE top bar shows the AI state", app.ai_chip.visible, true)
 	check("AI state names the difficulty", app.ai_chip_label.text.contains("王牌"), true)
-	check("work brief has a safe default", app.ai.brief().is_empty(), true)
+	check("base work brief is still the empty default",
+		WorkProfile.new().ai_brief(null, "").is_empty(), true)
+	if app.ai.state != null:
+		check("default work exposes a brief", app.ai.brief().is_empty(), false)
 	app.ai.defer_moves = true
 	check("commander passes defer_moves through", app.ai.brain.defer_moves, true)
 	app.ai.defer_moves = false

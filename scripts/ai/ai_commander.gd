@@ -13,12 +13,14 @@ extends RefCounted
 ## GameState / the work profile.
 
 const SimpleAIScript = preload("res://scripts/ai/simple_ai.gd")
+const TacticalAIScript = preload("res://scripts/ai/tactical_ai.gd")
 const AiDifficultyScript = preload("res://scripts/ai/ai_difficulty.gd")
 
 var state: GameState
 var side := ""
 var difficulty := AiDifficultyScript.DEFAULT
 var brain
+var _custom_brain := false
 ## Mirrored after each step so the shell and existing tests can read the same
 ## surface SimpleAI exposes. The fields are also settable, because the shell
 ## clears them after presenting a move or combat result.
@@ -32,8 +34,18 @@ func setup(p_state: GameState, p_side: String, p_difficulty = AiDifficultyScript
 	state = p_state
 	side = p_side
 	difficulty = AiDifficultyScript.normalize(p_difficulty)
-	if brain == null:
-		brain = SimpleAIScript.new()
+	# 三档只在这里切换：新兵 = 现 SimpleAI 基线；老兵/王牌 = 评分脑 TacticalAI
+	# （王牌在老兵评分上做有限前瞻 + 超预算降级）。set_brain() 注入的自定义脑保留。
+	if not _custom_brain:
+		var want = SimpleAIScript if difficulty == AiDifficultyScript.RECRUIT else TacticalAIScript
+		if brain == null or brain.get_script() != want:
+			if difficulty == AiDifficultyScript.RECRUIT:
+				brain = SimpleAIScript.new()
+			else:
+				brain = TacticalAIScript.new(difficulty)
+	# 换档位时同一只脑也同步（外壳重开一局会复用 AiCommander 时用得到）。
+	if brain.has_method("set_difficulty"):
+		brain.set_difficulty(difficulty)
 	brain.setup(state, side)
 	_reset_mirror()
 
@@ -42,6 +54,7 @@ func setup(p_state: GameState, p_side: String, p_difficulty = AiDifficultyScript
 ## brain is SimpleAI; a future evaluator/planner can replace it here.
 func set_brain(p_brain) -> void:
 	brain = p_brain
+	_custom_brain = p_brain != null
 	if brain != null and state != null:
 		brain.setup(state, side)
 	_reset_mirror()

@@ -1261,6 +1261,32 @@ func retreat_eliminates_unit(state, uid: String, hx: String, outward: Array) -> 
 
 
 # ---------------------------------------------------------------- victory
+## PVE AI 简报（见 docs/PVE-AI-方案-2026-12-15.md 第四、六节）：VP 格来自
+## 剧本 victory.locations，缺省回落到作品胜利表；权重取每格 vp。
+func ai_brief(state, side: String) -> Dictionary:
+	if state == null:
+		return {}
+	var locations: Array = []
+	var vic = state.scenario.get("victory", {})
+	if vic is Dictionary and vic.get("locations", []) is Array:
+		locations = vic.get("locations", [])
+	if locations.is_empty():
+		locations = tables.victory_locations()
+	var targets: Array = []
+	var seen := {}
+	for loc in locations:
+		if not (loc is Dictionary):
+			continue
+		var h := str(loc.get("hex", ""))
+		if h == "" or seen.has(h) or not state.hexes.has(h):
+			continue
+		seen[h] = true
+		targets.append({"hex": h, "weight": maxf(1.0, float(loc.get("vp", 1))),
+			"label": str(loc.get("name", h))})
+	return {"source": "afb", "targets": targets,
+		"notes": ["苏军控制的 VP 格才计分，%s 方须争夺并守住这些格" % side]}
+
+
 func compute_vp(state) -> Dictionary:
 	var locations: Array = []
 	var vic = state.scenario.get("victory", {}) if state != null else {}

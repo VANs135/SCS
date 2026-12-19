@@ -2347,6 +2347,48 @@ func _arnhem_city_hexes(state) -> Array:
 ## 5.5–5.12 的胜利条件不再是「一段没人读的文本」：每条拆成 objective，
 ## 能自动判的（控制格 / 控制环 / XXX 补给线）由这里判，判不了的明确写
 ## `type:"manual"` 与原因，绝不静默当成已满足。
+## PVE AI 简报（见 docs/PVE-AI-方案-2026-12-15.md 第四、六节）：把 5.5–5.12
+## 的 objectives 摊成加权目标格；己方要控的格权重 1.5，对方要控的格 1.0
+## （仍是要点，须争夺或固守）。manual 条只记备注，不臆造坐标。
+func ai_brief(state, side: String) -> Dictionary:
+	if state == null:
+		return {}
+	var weights := {}
+	var labels := {}
+	var notes: Array = []
+	for o in _scenario_objectives():
+		if not (o is Dictionary):
+			continue
+		var kind := str(o.get("type", ""))
+		var oside := str(o.get("side", "allied"))
+		var w := 1.5 if oside == side else 1.0
+		var hexes: Array = []
+		if kind == "control_hexes":
+			hexes = (o.get("hexes", []) as Array).duplicate()
+		elif kind == "control_ring":
+			hexes = _ring_of(state, str(o.get("hex", "")), int(o.get("radius", 1)))
+		for hx in hexes:
+			var h := str(hx)
+			if h == "" or not state.hexes.has(h):
+				continue
+			if not weights.has(h) or float(weights[h]) < w:
+				weights[h] = w
+				labels[h] = kind
+		if kind == "manual":
+			var why := str(o.get("reason", o.get("text", o.get("name", ""))))
+			if why != "":
+				notes.append(why)
+	var targets: Array = []
+	for h in weights:
+		targets.append({"hex": str(h), "weight": float(weights[h]), "label": str(labels.get(h, ""))})
+	if targets.is_empty():
+		for hx in vp_map_hexes(state):
+			var h2 := str(hx)
+			if state.hexes.has(h2):
+				targets.append({"hex": h2, "weight": 1.0})
+	return {"source": "ins", "targets": targets, "notes": notes}
+
+
 func _scenario_objectives() -> Array:
 	var victory = scenario.get("victory", {})
 	if not (victory is Dictionary):

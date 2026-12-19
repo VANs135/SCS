@@ -92,8 +92,18 @@ func _run() -> void:
 	check("without enemies both march toward the objective", a.get("road_marched", false)
 		and b.get("road_marched", false) and a.hex != b.hex)
 	check("road march leaves normal movement intact", a.mp_spent == 0 and b.mp_spent == 0)
+	var before_moves := int(ai.counts.move)
+	var ring: Array = ai.brain._move_targets()
+	var settled := true
+	for uid in ["INS-0498", "INS-0499"]:
+		if not ring.has(str(s.unit_state[uid].hex)):
+			settled = false
+	if settled:
+		# 老兵会把两枚直接送上目标环；放一枚回入口，验证进击阶段确实另起队列。
+		s.unit_state["INS-0498"].hex = "E_Bot.1.13"
+		s.invalidate_zoc()
 	_play(GameState.Phase.MOVEMENT)
-	check("normal movement has a fresh queue", int(ai.counts.move) > 2)
+	check("normal movement has a fresh queue", int(ai.counts.move) > before_moves)
 
 	# 在同一入场区提供多个合法落点。保护入口选择逻辑，不依赖字典遍历顺序。
 	_reset("german", 3)

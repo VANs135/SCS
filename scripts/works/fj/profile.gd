@@ -1104,6 +1104,46 @@ func evacuate(state, uid: String) -> bool:
 	return state._exit_unit(uid, state.unit_state[uid]["hex"], 0.0)
 
 
+## PVE AI 简报（见 docs/PVE-AI-方案-2026-12-15.md 第四、六节）：目标格来自
+## 剧本 victory 的桥梁 path 与 airfields[0]；德军守桥/夺机场，荷军反之。
+func ai_brief(state, side: String) -> Dictionary:
+	if state == null:
+		return {}
+	var sc = state.scenario if state.scenario is Dictionary and not state.scenario.is_empty() else _scenario
+	var victory = sc.get("victory", {}) if sc is Dictionary else {}
+	if not (victory is Dictionary):
+		return {}
+	var targets: Array = []
+	var seen := {}
+	for bridge in victory.get("bridges", []):
+		if not (bridge is Dictionary):
+			continue
+		var w := maxf(1.0, float(bridge.get("vp", 1)))
+		var label := str(bridge.get("name", ""))
+		for hx in bridge.get("path", []):
+			var h := str(hx)
+			if h == "" or seen.has(h) or not state.hexes.has(h):
+				continue
+			seen[h] = true
+			targets.append({"hex": h, "weight": w, "label": label})
+	for field in victory.get("airfields", []):
+		if not (field is Dictionary):
+			continue
+		var fhs: Array = field.get("hexes", [])
+		var fh := str(fhs[0]) if not fhs.is_empty() else ""
+		if fh == "" or seen.has(fh) or not state.hexes.has(fh):
+			continue
+		seen[fh] = true
+		targets.append({"hex": fh, "weight": maxf(1.0, float(field.get("vp", 1))),
+			"label": str(field.get("name", ""))})
+	var notes: Array = []
+	if side == "axis":
+		notes.append("守桥、控制机场；保住伞兵排与 Ju-52 以免损失分")
+	else:
+		notes.append("夺桥与机场；伞兵和 Ju-52 损失会送德军 VP")
+	return {"source": "fj", "targets": targets, "notes": notes}
+
+
 func compute_vp(state) -> Dictionary:
 	var victory: Dictionary = _scenario.get("victory", {})
 	var details: Array[String] = []
