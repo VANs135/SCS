@@ -122,13 +122,8 @@ static func scenario(profile: WorkProfile, sid: String) -> Dictionary:
 			"enterVp": int(loc.get("enterVp", 0)),
 		})
 		vp_total += int(loc.get("vp", 0))
-	var bands: Array = []
-	for t in victory.get("thresholds", []):
-		if t is Dictionary:
-			var band := {"max": int(t.get("max", 0)), "text": str(t.get("text", ""))}
-			if t.has("min"):
-				band["min"] = int(t["min"])
-			bands.append(band)
+	var raw_thresholds = victory.get("thresholds", [])
+	var bands: Array = threshold_bands(raw_thresholds if raw_thresholds is Array else [])
 	# 没有 VP 地点表的剧本，用 objectives 的中文标签说明胜负条件（INS 5.5–5.12）。
 	var victory_objectives: Array = []
 	for ob in victory.get("objectives", []):
@@ -173,6 +168,58 @@ static func scenario(profile: WorkProfile, sid: String) -> Dictionary:
 		"airSummary": str(d.get("airSupport", {}).get("briefing", "")),
 		"air": air,
 	}
+
+
+const OPEN_LOW := -999
+const OPEN_HIGH := 999
+
+
+## 把剧本的阈值/档位整理成显示用区间：
+## - 显式 min/max 保留真实边界，去掉 ±999 这类「无上限/无下限」占位；
+## - 只有上限的累计表（如罗斯托夫、INS 5.11）按上一档 max+1 补出下限；
+## - 结果里不再出现 999，UI 只画 ≤N / ≥N / a–b。
+static func threshold_bands(raw: Array) -> Array:
+	var dicts: Array = []
+	var upper_only := not raw.is_empty()
+	for item in raw:
+		if not (item is Dictionary):
+			continue
+		dicts.append(item)
+		if item.has("min"):
+			upper_only = false
+	if dicts.is_empty():
+		return []
+	var bands: Array = []
+	if upper_only:
+		dicts.sort_custom(func(a, b): return _threshold_max(a) < _threshold_max(b))
+		var has_prev := false
+		var prev := 0
+		for item in dicts:
+			var hi := _threshold_max(item)
+			var band := {"text": str(item.get("text", ""))}
+			if has_prev:
+				band["min"] = prev + 1
+			if hi < OPEN_HIGH:
+				band["max"] = hi
+			bands.append(band)
+			if hi < OPEN_HIGH:
+				prev = hi
+				has_prev = true
+		return bands
+	for item in dicts:
+		var band := {"text": str(item.get("text", ""))}
+		var lo := int(item.get("min", OPEN_LOW))
+		var hi := int(item.get("max", OPEN_HIGH))
+		if item.has("min") and lo > OPEN_LOW:
+			band["min"] = lo
+		if item.has("max") and hi < OPEN_HIGH:
+			band["max"] = hi
+		bands.append(band)
+	return bands
+
+
+static func _threshold_max(item: Dictionary) -> int:
+	return int(item.get("max", OPEN_HIGH))
 
 
 static func _victory_text(raw) -> String:

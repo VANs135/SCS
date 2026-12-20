@@ -41,11 +41,8 @@ static func sections(state) -> Array:
 		_append_text(condition, victory.get("text", ""))
 		var levels = victory.get("levels", [])
 		if levels is Array:
-			for level in levels:
-				if level is Dictionary:
-					var label := str(level.get("text", level.get("label", "")))
-					if label != "":
-						condition.append(_threshold_line(level))
+			for line in _threshold_lines(levels):
+				condition.append(line)
 		var vside := str(victory.get("side", ""))
 		if vside != "":
 			condition.append("计分方：%s控制的 VP。" % state.side_name(vside))
@@ -80,12 +77,7 @@ static func sections(state) -> Array:
 		if thresholds.is_empty():
 			thresholds = victory.get("levels", [])
 	if not thresholds.is_empty():
-		var lines: Array = []
-		for t in thresholds:
-			if t is Dictionary:
-				lines.append(_threshold_line(t))
-			elif t is String:
-				lines.append(str(t))
+		var lines: Array = _threshold_lines(thresholds)
 		if not lines.is_empty():
 			out.append({"title": "胜负阈值", "items": lines})
 
@@ -225,21 +217,35 @@ static func _work_victory(state) -> Dictionary:
 	return parsed if parsed is Dictionary else {}
 
 
-static func _threshold_line(t: Dictionary) -> String:
-	var text := str(t.get("text", t.get("label", "")))
-	var has_min := t.has("min")
-	var has_max := t.has("max")
-	if has_min and has_max:
-		var lo := int(t.get("min", 0))
-		var hi := int(t.get("max", 0))
-		if lo == hi:
-			return "%d VP：%s" % [lo, text]
-		return "%d–%d VP：%s" % [lo, hi, text]
-	if has_max:
-		return "≤%d VP：%s" % [int(t.get("max", 0)), text]
-	if has_min:
-		return "≥%d VP：%s" % [int(t.get("min", 0)), text]
-	return text
+static func _threshold_lines(raw: Array) -> Array:
+	var lines: Array = []
+	var dicts: Array = []
+	for item in raw:
+		if item is Dictionary:
+			dicts.append(item)
+		elif item != null and str(item).strip_edges() != "":
+			lines.append(str(item).strip_edges())
+	if dicts.is_empty():
+		return lines
+	for item in WorkCatalog.threshold_bands(dicts):
+		var band: Dictionary = item
+		var text := str(band.get("text", ""))
+		var has_min: bool = band.has("min")
+		var has_max: bool = band.has("max")
+		if has_min and has_max:
+			var lo := int(band["min"])
+			var hi := int(band["max"])
+			if lo == hi:
+				lines.append("%d VP：%s" % [lo, text])
+			else:
+				lines.append("%d–%d VP：%s" % [lo, hi, text])
+		elif has_min:
+			lines.append("≥%d VP：%s" % [int(band["min"]), text])
+		elif has_max:
+			lines.append("≤%d VP：%s" % [int(band["max"]), text])
+		else:
+			lines.append(text)
+	return lines
 
 
 static func _hex_text(loc: Dictionary) -> String:
