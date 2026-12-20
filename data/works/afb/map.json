@@ -168,7 +168,8 @@
         "NE": "bridge+minor_river+road",
         "N": "road",
         "SE": "bridge+minor_river+road+railroad"
-      }
+      },
+      "name": "Bobruysk"
     },
     "A.1.3": {
       "col": 1,
@@ -1533,7 +1534,8 @@
         "NE": "road",
         "N": "lake",
         "SE": "road+railroad"
-      }
+      },
+      "name": "Lepel"
     },
     "A.3.21": {
       "col": 3,
@@ -3189,7 +3191,8 @@
         "NE": "track",
         "N": "track",
         "SE": "bridge+minor_river+track+railroad"
-      }
+      },
+      "name": "Polatsk"
     },
     "A.6.26": {
       "col": 6,
@@ -6151,7 +6154,8 @@
         "NE": "major_river",
         "N": "railroad",
         "SE": "major_river"
-      }
+      },
+      "name": "Shklov"
     },
     "A.12.11": {
       "col": 12,
@@ -7143,7 +7147,8 @@
         "NW": "railroad",
         "NE": "minor_river",
         "SE": "railroad"
-      }
+      },
+      "name": "Chausy"
     },
     "A.14.6": {
       "col": 14,
@@ -7459,7 +7464,8 @@
         "NE": "road",
         "N": "bridge+major_river+road+railroad",
         "SE": "railroad"
-      }
+      },
+      "name": "Vitebsk"
     },
     "A.14.21": {
       "col": 14,
@@ -7538,7 +7544,8 @@
         "NW": "track",
         "S": "road+railroad",
         "N": "road+railroad"
-      }
+      },
+      "name": "Gorodok"
     },
     "A.14.24": {
       "col": 14,
@@ -8852,7 +8859,8 @@
       "hexsides": {
         "N": "railroad",
         "SE": "railroad"
-      }
+      },
+      "name": "Gorki"
     },
     "A.17.10": {
       "col": 17,
@@ -8977,7 +8985,8 @@
         "SW": "road+railroad",
         "S": "minor_river",
         "SE": "road+railroad"
-      }
+      },
+      "name": "Krasnoye"
     },
     "A.17.16": {
       "col": 17,
@@ -9564,7 +9573,8 @@
         "NW": "road",
         "N": "railroad",
         "SE": "road+railroad"
-      }
+      },
+      "name": "Rudnya"
     },
     "A.18.18": {
       "col": 18,
@@ -17145,7 +17155,7 @@
         "Open",
         "Village"
       ],
-      "name": "Yel'n'ya",
+      "name": "Yeln'ya",
       "vp": 2,
       "hexsides": {
         "NW": "track+railroad",
