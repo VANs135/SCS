@@ -53,6 +53,7 @@ func _run() -> void:
 	_test_ins_512_loss_switch()
 	_test_fj_52_airfield_aa()
 	_test_afb_22_vs_23()
+	_test_review_regressions()
 	_test_seal_retreat_order()
 	print("ALL PASS" if fails == 0 else "FAILS=%d" % fails)
 	quit(0 if fails == 0 else 1)
@@ -309,6 +310,143 @@ func _test_afb_22_vs_23() -> void:
 		if wp is Dictionary and str(wp.get("id", "")) == "historical_assault":
 			has_hist = str(wp.get("owner", "")) == "axis"
 	check("AFB historical assault plan owned by axis", has_hist)
+
+
+func _test_review_regressions() -> void:
+	# 1) FJ 5.1：盟军否定计划判定 + 桥路径目标/守备方向。
+	var s1 := _load("fallschirmjaeger", "5.1")
+	check("review FJ 5.1 loads", s1 != null)
+	if s1 != null:
+		var pl1 = Planner.new()
+		pl1.setup(s1, "allied", "veteran")
+		var prim1: Dictionary = pl1.primary_plan()
+		check("review FJ 5.1 allied deny plan met at start",
+			str(prim1.get("id", "")) == "deny_bridges" and bool(prim1.get("met", false))
+			and (prim1.get("failed", []) as Array).is_empty())
+		var bpaths: Array = []
+		for pp in pl1._paths_meta.values():
+			if str(pp.get("kind", "")) == "bridge":
+				bpaths.append(pp)
+		check("review FJ 5.1 finds bridge paths", bpaths.size() >= 3)
+		if bpaths.size() >= 2:
+			for bp in bpaths:
+				for h in bp.get("hexes", []):
+					var hx := str(h)
+					check("review FJ 5.1 allied own bridge %s held not goal" % hx,
+						pl1.hold_weights().has(hx) and not pl1.goal_weights().has(hx))
+			var deny_plan: Dictionary = {}
+			for pp in pl1.plans:
+				if str(pp.get("id", "")) == "deny_bridges":
+					deny_plan = pp
+					break
+			var p0: Dictionary = bpaths[0]
+			var p1: Dictionary = bpaths[1]
+			var h0 := str((p0.get("hexes", []) as Array)[0])
+			var h1 := str((p1.get("hexes", []) as Array)[0])
+			p0["met"] = false
+			pl1._goal_w.clear()
+			pl1._hold_w.clear()
+			pl1.exit_goal_met = false
+			pl1._build_goals()
+			pl1._evaluate_plan(deny_plan)
+			check("review FJ 5.1 one bridge lost still satisfy deny plan",
+				bool(deny_plan.get("met", false)))
+			check("review FJ 5.1 lost bridge becomes goal, safe bridge stays hold",
+				pl1.goal_weights().has(h0) and not pl1.hold_weights().has(h0)
+				and not pl1.goal_weights().has(h1) and pl1.hold_weights().has(h1))
+			for bp in bpaths:
+				bp["met"] = false
+			pl1._evaluate_plan(deny_plan)
+			check("review FJ 5.1 all bridges lost denies plan",
+				not bool(deny_plan.get("met", true))
+				and (deny_plan.get("failed", []) as Array).size() == bpaths.size())
+
+	# 2) FJ 5.2：盟军机场/政治目标方向不应反向给己方已守目标加进攻权重。
+	var s2 := _load("fallschirmjaeger", "5.2")
+	check("review FJ 5.2 loads", s2 != null)
+	if s2 != null:
+		var pl2 = Planner.new()
+		pl2.setup(s2, "allied", "veteran")
+		var prim2: Dictionary = pl2.primary_plan()
+		check("review FJ 5.2 allied deny plan met at start",
+			str(prim2.get("id", "")) == "deny_axis" and bool(prim2.get("met", false)))
+		var fpaths: Array = []
+		for pp in pl2._paths_meta.values():
+			if str(pp.get("kind", "")) == "airfield":
+				fpaths.append(pp)
+		check("review FJ 5.2 finds airfield paths", fpaths.size() >= 2)
+		for fp in fpaths:
+			var fhx := str((fp.get("hexes", []) as Array)[0])
+			check("review FJ 5.2 allied safe airfield %s held not goal" % fhx,
+				pl2.hold_weights().has(fhx) and not pl2.goal_weights().has(fhx))
+		if not fpaths.is_empty():
+			var f0: Dictionary = fpaths[0]
+			var fh0 := str((f0.get("hexes", []) as Array)[0])
+			f0["met"] = false
+			pl2._goal_w.clear()
+			pl2._hold_w.clear()
+			pl2.exit_goal_met = false
+			pl2._build_goals()
+			check("review FJ 5.2 axis-controlled airfield becomes allied goal",
+				pl2.goal_weights().has(fh0) and not pl2.hold_weights().has(fh0))
+
+	# 3) INS 5.1：campaign_german 破任一盟军条件即达成。
+	var s3 := _load("it-never-snows", "5.1")
+	check("review INS 5.1 loads", s3 != null)
+	if s3 != null:
+		var pl3 = Planner.new()
+		pl3.setup(s3, "german", "veteran")
+		var gplan: Dictionary = {}
+		for pp in pl3.plans:
+			if str(pp.get("id", "")) == "campaign_german":
+				gplan = pp
+				break
+		check("review INS 5.1 finds campaign_german", not gplan.is_empty())
+		var air: Dictionary = pl3._paths_meta.get("arnhem_airborne", {})
+		var sup: Dictionary = pl3._paths_meta.get("arnhem_supply", {})
+		if not gplan.is_empty() and not air.is_empty() and not sup.is_empty():
+			air["met"] = true
+			sup["met"] = true
+			pl3._evaluate_plan(gplan)
+			check("review INS 5.1 german plan fails only when both allied conditions met",
+				not bool(gplan.get("met", true)))
+			sup["met"] = false
+			pl3._evaluate_plan(gplan)
+			check("review INS 5.1 german plan met when supply cut", bool(gplan.get("met", false)))
+			sup["met"] = true
+			air["met"] = false
+			pl3._evaluate_plan(gplan)
+			check("review INS 5.1 german plan met when airborne gone", bool(gplan.get("met", false)))
+
+	# 4) 对手 score 计划按对手视角评分，不能用本方 top band 判达成。
+	var s4 := _load("autumn-for-barbarossa", "5.0")
+	check("review AFB 5.0 loads", s4 != null)
+	if s4 != null:
+		var pl4 = Planner.new()
+		pl4.setup(s4, "soviet", "veteran")
+		var opp4: Dictionary = pl4.opponent_primary_plan()
+		check("review AFB soviet opponent score plan exists",
+			not opp4.is_empty() and str(opp4.get("owner", "")) == "axis"
+			and str(opp4.get("mode", "")) == "score")
+		check("review AFB soviet opponent score plan not met at Soviet top band",
+			not bool(opp4.get("met", true)))
+	var plb = Planner.new()
+	plb.state = s4
+	plb.side = "soviet"
+	plb.victory = {"score": 20.0, "bands": [
+		{"min": -999, "max": 0, "text": "德军胜"},
+		{"min": 1, "max": 999, "text": "苏军胜"}], "paths": [], "last_turn": 1, "remaining_turns": 1}
+	var op_plan := {"id": "opp_score", "owner": "axis", "side": "axis",
+		"mode": "score", "tier": 2, "latest_turn": 1}
+	plb._evaluate_plan(op_plan)
+	check("review opponent score plan not met while caller is top band",
+		not bool(op_plan.get("met", true)))
+	plb.victory["score"] = -5.0
+	var op_plan2 := {"id": "opp_score2", "owner": "axis", "side": "axis",
+		"mode": "score", "tier": 2, "latest_turn": 1}
+	plb._evaluate_plan(op_plan2)
+	check("review opponent score plan met while caller is bottom band",
+		bool(op_plan2.get("met", false)))
 
 
 func _test_seal_retreat_order() -> void:

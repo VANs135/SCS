@@ -210,13 +210,16 @@ func _normalize_plan(p: Dictionary) -> Dictionary:
 	return p
 
 
-func _req_met(plan: Dictionary, path: Dictionary) -> bool:
-	var owner := str(plan.get("owner", ""))
+func _path_met_for(owner: String, path: Dictionary) -> bool:
 	var pside := str(path.get("side", ""))
 	var met := bool(path.get("met", false))
 	if owner == pside:
 		return met
 	return not met
+
+
+func _req_met(plan: Dictionary, path: Dictionary) -> bool:
+	return _path_met_for(str(plan.get("owner", "")), path)
 
 
 func _evaluate_plan(plan: Dictionary) -> void:
@@ -242,22 +245,36 @@ func _evaluate_plan(plan: Dictionary) -> void:
 	elif mode == "score":
 		var bands: Array = victory.get("bands", [])
 		var score := float(victory.get("score", 0.0))
+		# victory.score/bands 以查询方 side 为正向；评估对手计划时取反并镜像档位，
+		# 不能把本方档位直接套到对手计划上。
+		if str(plan.get("owner", "")) != side:
+			score = -score
+			bands = _mirror_bands(bands)
 		var rank := _band_rank(score, bands)
 		met = bands.is_empty() or rank >= bands.size() - 1
 		plan["_band_rank"] = rank
 		plan["_band_text"] = str((bands[rank] as Dictionary).get("text", "")) if not bands.is_empty() else ""
 	elif negate:
 		# 否定计划：requires 是“对手要同时满足的条件”，全部成立则对手达成；本计划求反。
-		met = true
+		# 任一需求已被本方满足（对手条件被破坏）即达成。
+		met = false
+		var seen_req := 0
+		var opp_held: Array = []
 		for rid in reqs:
 			var path: Dictionary = _paths_meta.get(str(rid), {})
 			if path.is_empty():
 				continue
-			var pm := bool(path.get("met", false))
-			req_details.append({"path": str(rid), "met": not pm, "kind": "negate"})
-			if pm:
-				met = false
-				failed.append(str(path.get("label", rid)))
+			seen_req += 1
+			var owner_ok := _req_met(plan, path)
+			req_details.append({"path": str(rid), "met": owner_ok, "kind": "negate"})
+			if owner_ok:
+				met = true
+			else:
+				opp_held.append(str(path.get("label", rid)))
+		if seen_req == 0:
+			met = true
+		elif not met:
+			failed.append_array(opp_held)
 	elif mode == "count":
 		var got := 0
 		for rid in reqs:
@@ -325,13 +342,24 @@ func _evaluate_plan(plan: Dictionary) -> void:
 		# 分数计划始终有活干；只有最后回合仍未达最高档才不可行。
 		if not met and int(state.turn) >= int(plan.get("latest_turn", state.turn)):
 			feasible = false
-		if not met and str(victory.get("side", "")) == side:
+		if not met and str(plan.get("owner", "")) == side:
 			priority += 10.0
 	if not feasible:
 		priority -= 500.0
 	if met and str(plan.get("id", "")) != "score_primary" and mode != "score":
 		priority -= 20.0
 	plan["_priority"] = priority
+
+
+func _mirror_bands(bands: Array) -> Array:
+	var out: Array = []
+	for b in bands:
+		if b is Dictionary:
+			out.append({"min": -float(b.get("max", 9999.0)),
+				"max": -float(b.get("min", -9999.0)),
+				"text": str(b.get("text", ""))})
+	out.sort_custom(func(a, b): return float(a.get("min", 0.0)) < float(b.get("min", 0.0)))
+	return out
 
 
 func _plan_met_raw(plan: Dictionary) -> bool:
@@ -459,12 +487,15 @@ func _build_goals() -> void:
 		if not neg_plans.is_empty():
 			for oid in neg_plans:
 				var op := _find_plan(str(oid))
+				var op_owner := str(op.get("owner", ""))
+				if op_owner == "":
+					op_owner = _other_side(side)
 				for rid in op.get("requires", []):
 					var path: Dictionary = _paths_meta.get(str(rid), {})
 					if path.is_empty():
 						continue
 					covered_paths[str(rid)] = true
-					_add_deny_path(path, factor)
+					_add_deny_path(path, factor, op_owner)
 			continue
 		for rid in req_ids:
 			var path2: Dictionary = _paths_meta.get(str(rid), {})
@@ -472,7 +503,8 @@ func _build_goals() -> void:
 				continue
 			covered_paths[str(rid)] = true
 			if bool(plan.get("negate", false)):
-				_add_deny_path(path2, factor)
+				var plan_owner := str(plan.get("owner", side))
+				_add_deny_path(path2, factor, _other_side(plan_owner))
 				continue
 			var ok := _req_met(plan, path2)
 			if ok:
@@ -537,9 +569,22 @@ func _add_score_goals(factor: float) -> void:
 				_add_goal(path, w * 0.5)
 
 
-func _add_deny_path(path: Dictionary, factor: float) -> void:
+func _other_side(owner: String) -> String:
+	if state != null and state.profile != null and state.profile.has_method("side_ids"):
+		for s in state.profile.side_ids():
+			var ss := str(s)
+			if ss != "" and ss != owner:
+				return ss
+	if owner != side:
+		return side
+	return ""
+
+
+func _add_deny_path(path: Dictionary, factor: float, opponent: String) -> void:
 	var w := maxf(0.5, float(path.get("weight", 1.0))) * factor
-	if bool(path.get("met", false)):
+	if opponent == "":
+		opponent = _other_side(side)
+	if _path_met_for(opponent, path):
 		# 对手正在达成/已达成：这是必须破坏的目标。
 		_add_goal(path, w * 1.25)
 	else:
