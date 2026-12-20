@@ -68,6 +68,22 @@ func _run() -> void:
 	var s10 = _load("5.10")
 	check("5.10 没这条例外，首回合就受限", s10.profile.landing_no_move(polder, 1), true)
 
+	# --- 2.1e 真实空投入口在 Polder 落点写入 no_move_turn
+	var drop_uid := _first_dropper(_load("5.12"))
+	check("5.12 找到可空投单位", drop_uid != "", true)
+	if drop_uid != "":
+		var s12_t1 = _load("5.12")
+		s12_t1.resolve_air_drop(drop_uid, "E_Top.1.22", 1, 0, 6)
+		check("5.12 首回合落 Polder 不写 no_move_turn",
+			int(s12_t1.unit_state.get(drop_uid, {}).get("no_move_turn", -2)), -1)
+		var s12_t2 = _load("5.12")
+		s12_t2.turn = 2
+		s12_t2.resolve_air_drop(drop_uid, "E_Top.1.22", 1, 0, 6)
+		check("5.12 第 2 回合落 Polder 写 no_move_turn",
+			int(s12_t2.unit_state.get(drop_uid, {}).get("no_move_turn", -2)), 2)
+		check("5.12 第 2 回合落 Polder 移动被拦",
+			str(s12_t2.movement_block_reason(drop_uid)), "polder")
+
 	# --- 5.12 散落出图：放回边缘格
 	var edge: Array = _edge_hex(s12)
 	check("5.12 找到边缘格", edge.size(), 2)

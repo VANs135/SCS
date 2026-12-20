@@ -289,6 +289,19 @@ func _run() -> void:
 	check("Polder costs a high-MA DUKW unit two MP",
 		st.profile.terrain_mp(st.tec, "Polder", "clear", false,
 			{"movement": 12, "capabilities": ["dukw_capable"]}), 2.0)
+	var polder_air: Dictionary = st.profile._air_drop_levels(st, "E_Top.1.22")
+	check("Polder uses air-drop level 1",
+		int(polder_air.get("level", -1)), 1)
+	var polder_woods_air: Dictionary = st.profile._air_drop_levels(st, "E_Top.3.17")
+	check("Polder+Woods uses worst air-drop level 2",
+		int(polder_woods_air.get("level", -1)), 2)
+	check("Polder+Woods denies overrun",
+		st.overrun_allowed_hx("E_Top.3.17"), false)
+	check("Polder+Woods keeps Woods barrage -1",
+		st.terrain_barrage_mod("E_Top.3.17"), -1)
+	var village_air: Dictionary = st.profile._air_drop_levels(st, "E_Top.2.23")
+	check("Village uses Village or Fort air-drop level 2",
+		int(village_air.get("level", -1)), 2)
 	var road_a := ""
 	var road_b := ""
 	var side: String = str(st.unit_side(first))

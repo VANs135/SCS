@@ -141,6 +141,34 @@ func _init() -> void:
 		ins_gs.profile.overrun_attack_multiplier(["Clear"], ins_gs.tec), 1.0)
 	check("INS full hex bridge is a terrain name",
 		ins_gs.profile.is_full_hex_bridge_hex("A.48.5", ins_gs.hexes["A.48.5"]), true)
+	# Full Hex Bridge note (c)：战斗预判也要带上作品位移，不能只看 DEFENDER SHIFT。
+	var bridge_gs := GameState.new()
+	check("bridge preview state loads", bridge_gs.load_work("it-never-snows", "5.1"), true)
+	for bid in bridge_gs.unit_state:
+		bridge_gs.unit_state[bid]["eliminated"] = true
+	var b_atk := ""
+	var b_def := ""
+	for bid in bridge_gs.unit_state:
+		var bd: Dictionary = bridge_gs.unit_def(str(bid))
+		if b_atk == "" and int(bd.get("attack", 0)) > 0:
+			b_atk = str(bid)
+		elif b_def == "" and int(bd.get("defense", 0)) > 0 and str(bid) != b_atk:
+			b_def = str(bid)
+	if b_atk != "" and b_def != "":
+		bridge_gs.unit_state[b_atk]["eliminated"] = false
+		bridge_gs.unit_state[b_atk]["hex"] = "C.61.5"
+		bridge_gs.unit_state[b_def]["eliminated"] = false
+		bridge_gs.unit_state[b_def]["hex"] = "C.60.5"
+		var bpv: Dictionary = bridge_gs.preview_combat("C.60.5", [b_atk])
+		check("bridge preview carries note c right 1 shift",
+			int(bpv.get("shift", 0)), 1)
+		bridge_gs.unit_state[b_atk]["hex"] = "C.60.5"
+		bridge_gs.unit_state[b_def]["hex"] = "C.61.5"
+		var bpv2: Dictionary = bridge_gs.preview_combat("C.61.5", [b_atk])
+		check("attack out of bridge preview carries Polder/note c shift",
+			int(bpv2.get("shift", 0)), -3)
+	else:
+		check("bridge preview units found", false, true)
 	check("INS skips combat-time overstack", ins_gs.profile.checks_overstack_at_combat(), false)
 	check("SCS base skips combat-time overstack", WorkProfile.new().checks_overstack_at_combat(), false)
 	check("Rostov checks any combat instant", WorkRegistry.create("rostov-41").checks_overstack_at_combat(), true)

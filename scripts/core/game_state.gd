@@ -5184,12 +5184,15 @@ func preview_combat(target_hx: String, attacker_ids: Array, is_overrun: bool = f
 	var atk := float(strengths.attack)
 	var def := float(strengths.defense)
 	var col := attack_column(atk, def)
+	var preview_shift := defender_shift(target_hx)
+	if profile != null and profile.has_method("combat_shift_for"):
+		preview_shift += int(profile.combat_shift_for(self, attacker_ids, target_hx))
 	return {
 		"attack": atk,
 		"defense": def,
 		"odds": str(col["odds"]),
 		"column": int(col["index"]),
-		"shift": defender_shift(target_hx),
+		"shift": preview_shift,
 		"roll_modifier": strengths.modifier,
 		"auto": bool(col["auto"]),
 		"alternate": alternate_result(target_hx),

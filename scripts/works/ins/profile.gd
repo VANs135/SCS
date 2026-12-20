@@ -2228,7 +2228,7 @@ func _air_drop_levels(state, hx: String) -> Dictionary:
 	var level := -1
 	var defined := false
 	for t in state.terrain_names(hx):
-		var tec: Dictionary = state.tec.get("terrains", {}).get(str(t), {})
+		var tec: Dictionary = InsTables.record(state.tec, str(t))
 		var ad = tec.get("air_drop", {})
 		if not (ad is Dictionary):
 			continue
