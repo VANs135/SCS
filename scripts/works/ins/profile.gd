@@ -1043,19 +1043,23 @@ func _is_airborne(def: Dictionary) -> bool:
 func _airborne_dzs_for(def: Dictionary, state = null) -> Array:
 	var division := str(def.get("division", ""))
 	if division == "82nd US Airborne Division" or division == "101st US Airborne Division":
-		var needle := "82" if division.begins_with("82") else "101"
+		var formation_name := "82 Abn Div" if division.begins_with("82") else "101 Abn Div"
 		var out: Array = []
 		var supply = scenario.get("supply", {})
 		if supply is Dictionary:
 			for item in supply.get("airborne_dz", []):
-				if item is Dictionary and str(item.get("formation", "")).contains(needle):
+				if item is Dictionary \
+						and str(item.get("formation", "")) == formation_name \
+						and str(item.get("kind", "")) == "LZ/DZ":
 					var hx := str(item.get("hex", ""))
 					if hx != "":
 						out.append(hx)
 		if out.is_empty() and state != null:
 			# 5.1/5.9/5.10/5.11 的 DZ 是玩家在盘上摆的，剧本数据里没有静态清单。
+			# 1.8a 只认师属 Glider & Divisional Troops DZ/LZ，团级 DZ 不是补给源。
 			for m in state.dz_markers:
-				if str(m.get("division", "")) == division:
+				if str(m.get("division", "")) == division \
+						and str(m.get("kind", "")) == "LZ/DZ":
 					var mhx := str(m.get("hex", ""))
 					if mhx != "":
 						out.append(mhx)
@@ -1069,7 +1073,8 @@ func _airborne_dzs_for(def: Dictionary, state = null) -> Array:
 			for item in supply.get("airborne_dz", []):
 				if not (item is Dictionary):
 					continue
-				if str(item.get("formation", "")).contains("1 Abn") \
+				# 精确匹配 "1 Abn Div"；裸 contains("1 Abn") 会误中 "101 Abn Div"。
+				if str(item.get("formation", "")) == "1 Abn Div" \
 						and str(item.get("kind", "")) == "LZ/DZ":
 					var hx := str(item.get("hex", ""))
 					if hx != "":
@@ -1102,7 +1107,15 @@ func _airborne_dzs(state = null) -> Array:
 	if out.is_empty() and state != null:
 		for m in state.dz_markers:
 			var mhx := str(m.get("hex", ""))
-			if mhx != "" and not out.has(mhx):
+			if mhx == "":
+				continue
+			# 1.8a：波兰旅可向任一师的 Glider & Div Troops DZ/LZ 追溯；
+			# 自己的旅 DZ 与 5.4 静态名单同口径保留。团级 DZ 不算。
+			var mkind := str(m.get("kind", ""))
+			var mdiv := str(m.get("division", ""))
+			if mkind != "LZ/DZ" and mdiv != POLISH_AIRBORNE_DIVISION:
+				continue
+			if not out.has(mhx):
 				out.append(mhx)
 	return out
 
@@ -1420,9 +1433,15 @@ func on_phase_begin(state, side: String, phase_id: String) -> void:
 			continue
 		var d: Dictionary = state.unit_def(uid)
 		var hx := str(state.unit_state[uid].get("hex", ""))
-		if not (d.get("capabilities", []) as Array).has("xxx_corps_boundary"):
+		var caps: Array = d.get("capabilities", [])
+		if not caps.has("xxx_corps_boundary"):
 			if _is_airborne(d):
 				airborne.append([str(d.get("division", "")), hx])
+			continue
+		# 2.2：配属装甲只在解放前属于 XXX 军；解放后已归空降师，
+		# 不再作为 1.8a「supplied XXX Corps unit」触发会师。
+		if caps.has("assigned_to_us_airborne") \
+				and state.released_divisions.has(str(d.get("division", ""))):
 			continue
 		if xxx.has(hx):
 			xxx_hexes.append(hx)
@@ -2077,14 +2096,22 @@ func on_glider_landed(state, marker_id: String) -> Dictionary:
 
 ## 1.8a + 2.3：断补单位不能发起攻击（原文是禁止，不是攻击力减半，靠
 ## 攻击力 0 落到「低于最左列」会变成攻击方白丢一步）；配属美空降师的
-## 3 个装甲营，解放前也不能攻击/突袭。
+## 3 个装甲营，解放前不能攻击/突袭，解放后须在本师空降单位 10 格内才可攻击。
 func unit_may_attack(state, uid: String) -> bool:
 	if state.is_oos(uid):
 		return false
 	var d: Dictionary = state.unit_def(uid)
 	if not (d.get("capabilities", []) as Array).has("assigned_to_us_airborne"):
 		return true
-	return state.released_divisions.has(str(d.get("division", "")))
+	var div := str(d.get("division", ""))
+	if not state.released_divisions.has(div):
+		return false
+	var hx := str(state.unit_state.get(uid, {}).get("hex", ""))
+	if hx == "":
+		return false
+	var nearest := _nearest_airborne_dist(state, div, hx)
+	# 9999 = 本师已无空降单位可作锚点，规则没有可移动目标，不拦截。
+	return nearest <= 10 or nearest >= 9999
 
 
 ## 2.2：第 30 军单位（含未解放的配属装甲）不得移动出界；线格与马斯河以北合法。

@@ -5882,7 +5882,7 @@ func _advance_ok(uid: String, cur: String, to_hx: String) -> bool:
 
 func resolve_overrun(uid: String, target_hx: String, defer_combat: bool = false) -> Dictionary:
 	if profile != null and not profile.unit_may_attack(self, uid):
-		return {"ok": false, "reason": "该单位不能发起攻击/突袭（未解放或断补）"}
+		return {"ok": false, "reason": "该单位不能发起攻击/突袭（未解放、断补或超出本师空降单位 10 格）"}
 	var bnd := profile.attack_block_reason(self, uid, target_hx) if profile != null else ""
 	if bnd != "":
 		return {"ok": false, "reason": bnd}

@@ -7,7 +7,8 @@ extends SceneTree
 ##  - 2.1h Pilot：1ABN 第一次动用滑翔点时 7 枚 Pilot 免费到场（只给一次），
 ##    且不进点名册（不花点数）。
 ##  - 2.3 装甲营：配属美空降师的营解放前不能攻击/突袭；任一单位经过本师
-##    DZ/LZ 即全营解放；解放后须留在本师空降单位 10 格内或朝其移动。
+##    DZ/LZ 即全营解放；解放后须留在本师空降单位 10 格内才可攻击，且不能
+##    朝更远位置移动。
 ## 运行：godot --headless --path . --script tests/test_ins_ammo_pilot_armor.gd
 
 const HexGridScript = preload("res://scripts/core/hexgrid.gd")
@@ -201,7 +202,8 @@ func _run() -> void:
 		if str(d.get("division", "")) != a_div:
 			continue
 		siblings += 1
-		if not s.profile.unit_may_attack(s, uid):
+		s._place_unit(str(uid), some_hex, false)
+		if not s.profile.unit_may_attack(s, str(uid)):
 			siblings = -100
 	check("whole battalion released together", siblings >= 3, true)
 
@@ -221,6 +223,12 @@ func _run() -> void:
 	var away24 := _hex_at_distance(s, anchor, 24)
 	check("map has hexes at 8/12/20", far20 != "" and mid12 != "" and near8 != "", true)
 	check("armor division is the 82nd one", a_div.contains("82nd"), true)
+	s._place_unit(a_uid, far20, false)
+	check("released armor outside 10 hexes cannot attack",
+		s.profile.unit_may_attack(s, a_uid), false)
+	s._place_unit(a_uid, near8, false)
+	check("released armor within 10 hexes may attack",
+		s.profile.unit_may_attack(s, a_uid), true)
 	s._place_unit(a_uid, far20, false)
 	check("leash blocks moving away",
 		s.profile.move_block_reason(s, a_uid, away24), "配属装甲营须在本师空降单位 10 格内")
