@@ -391,11 +391,21 @@ static func _apply_combat_loss(state, combat: Dictionary, decision: Dictionary,
 			return {"ok": false, "error": Proto.ERR_BAD_DECISION}
 	# 同一点数不能超过该单位的剩余步数（两步单位可以被同一次战斗连扣两点）。
 	var per_unit := {}
+	var stage_ids: Array = []
+	for u in options.get("units", []):
+		stage_ids.append(str((u as Dictionary).get("uid", "")))
+	var assigned := {}
+	var kind := "defense" if stage == "def" else "attack"
 	for raw in units:
 		var uid := str(raw)
 		per_unit[uid] = int(per_unit.get(uid, 0)) + 1
 		if int(per_unit[uid]) > int(state.loss_capacity(uid)):
 			return {"ok": false, "error": Proto.ERR_BAD_DECISION}
+		# 8.0a/8.0b：首点取印刷战力最高；之后先让还没损过的单位各吃一点。
+		var legal: Array = state.loss_candidates(stage_ids, kind, assigned)
+		if not legal.has(uid):
+			return {"ok": false, "error": Proto.ERR_BAD_DECISION}
+		assigned[uid] = int(assigned.get(uid, 0)) + 1
 	var plan: Dictionary = combat.get("plan", {})
 	plan["%s_steps" % stage] = steps
 	plan["%s_loss_units" % stage] = units
@@ -421,21 +431,39 @@ static func _apply_retreat_hop(state, options: Dictionary, choice: Dictionary) -
 		wanted.append(str(unit.get("uid", "")))
 	if (paths as Dictionary).size() != wanted.size():
 		return {"ok": false, "error": Proto.ERR_BAD_DECISION}
+	var max_hops := maxi(1, int(options.get("steps", 1)) - int(options.get("step", 0)))
 	var clean := {}
-	for uid in wanted:
+	for unit in options.get("units", []):
+		var uid := str((unit as Dictionary).get("uid", ""))
 		if not (paths as Dictionary).has(uid):
 			return {"ok": false, "error": Proto.ERR_BAD_DECISION}
-		var hex := str((paths as Dictionary)[uid])
-		var hexes: Array = []
-		for unit in options.get("units", []):
-			if str(unit.get("uid", "")) == uid:
-				hexes = unit.get("hexes", [])
-				break
-		if not hexes.has(hex):
+		var raw_route = (paths as Dictionary)[uid]
+		var route: Array = []
+		if raw_route is String:
+			# 兼容旧客户端逐格答复：一格当成一条单步路径。
+			if str(raw_route) != "":
+				route.append(str(raw_route))
+		elif raw_route is Array:
+			if (raw_route as Array).size() > max_hops:
+				return {"ok": false, "error": Proto.ERR_BAD_DECISION}
+			for raw_hx in raw_route:
+				route.append(str(raw_hx))
+		else:
 			return {"ok": false, "error": Proto.ERR_BAD_DECISION}
 		if not state.is_alive(uid):
 			return {"ok": false, "error": Proto.ERR_BAD_DECISION}
-		clean[uid] = [hex]
+		var origin := str((unit as Dictionary).get("origin", ""))
+		if origin == "":
+			origin = str(state.retreat_origin(uid))
+		var cur := str((unit as Dictionary).get("from", ""))
+		if cur == "":
+			cur = str((state.unit_state.get(uid, {}) as Dictionary).get("hex", ""))
+		for hx in route:
+			var legal: Array = state.retreat_next_hexes(uid, origin, cur)
+			if not legal.has(hx):
+				return {"ok": false, "error": Proto.ERR_BAD_DECISION}
+			cur = hx
+		clean[uid] = route
 	state.resume_retreat(clean)
 	return {"ok": true}
 
@@ -469,10 +497,36 @@ static func _apply_advance(state, combat: Dictionary, options: Dictionary,
 	var picked = choice.get("units", [])
 	if not picked is Array:
 		return {"ok": false, "error": Proto.ERR_BAD_DECISION}
+	var chosen := {}
 	for raw in picked:
-		if not allowed.has(str(raw)):
+		var uid := str(raw)
+		if not allowed.has(uid):
 			return {"ok": false, "error": Proto.ERR_BAD_DECISION}
-	state.finish_combat_advance(d, picked)
+		chosen[uid] = true
+	var paths = choice.get("paths", {})
+	if not paths is Dictionary:
+		return {"ok": false, "error": Proto.ERR_BAD_DECISION}
+	for raw_uid in (paths as Dictionary).keys():
+		if not chosen.has(str(raw_uid)):
+			return {"ok": false, "error": Proto.ERR_BAD_DECISION}
+	var max_extra := maxi(0, int(options.get("steps", 1)) - 1)
+	var target := str(options.get("target", ""))
+	for raw in picked:
+		var uid := str(raw)
+		var route = (paths as Dictionary).get(uid, [])
+		if not route is Array:
+			return {"ok": false, "error": Proto.ERR_BAD_DECISION}
+		if (route as Array).size() > max_extra:
+			return {"ok": false, "error": Proto.ERR_BAD_DECISION}
+		if not (route as Array).is_empty() and not state.can_advance_multiple(uid):
+			return {"ok": false, "error": Proto.ERR_BAD_DECISION}
+		var cur := target
+		for raw_hx in route:
+			var hx := str(raw_hx)
+			if not state._advance_ok(uid, cur, hx):
+				return {"ok": false, "error": Proto.ERR_BAD_DECISION}
+			cur = hx
+	state.finish_combat_advance(d, picked, paths)
 	combat["stage"] = ST_DONE
 	return {"ok": true}
 

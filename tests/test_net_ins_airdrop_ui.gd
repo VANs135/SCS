@@ -120,11 +120,11 @@ func _run() -> void:
 		"mine": true}
 	app.local_side = "german"
 	app._net_show_decision(bridge)
-	check("德军爆桥窗打开", app._net_decision_panel.visible, true)
-	var texts := _button_texts(app._net_decision_body)
+	check("德军爆桥窗打开", app.bridge_window.visible, true)
+	var texts := _button_texts(app.bridge_window)
 	check("德军能爆破", texts.has("爆破"), true)
-	check("德军能保留", texts.has("保留"), true)
-	_emit_button(app._net_decision_body, "保留")
+	check("德军能保留", texts.has("不爆破"), true)
+	_emit_button(app.bridge_window, "不爆破")
 	check("爆桥答复发裁判", str(fake.answers[-1].get("kind", "")) if not fake.answers.is_empty() else "", "bridge")
 	if not fake.answers.is_empty():
 		check("保留不炸桥", bool(fake.answers[-1].get("choice", {}).get("blow", true)), false)
@@ -133,7 +133,9 @@ func _run() -> void:
 	app.local_side = "allied"
 	app._net_show_decision(bridge)
 	await process_frame
-	check("盟军爆桥窗显示等待", _button_texts(app._net_decision_body).is_empty(), true)
+	check("盟军爆桥不显示操作窗", app.bridge_window.visible, false)
+	check("盟军爆桥只显示等待条", app._net_decision_panel.visible, true)
+	check("盟军爆桥窗没有操作键", _button_texts(app._net_decision_body).is_empty(), true)
 
 	app.queue_free()
 	await process_frame

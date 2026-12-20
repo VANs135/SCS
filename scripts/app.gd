@@ -71,20 +71,6 @@ var _net_decision_data: Dictionary = {}
 var _net_interrupt: Dictionary = {}   # 1.6b 插入态（裁判下发）：{side, kind, ...}
 var _net_interrupt_requested := ""    # 已发出 air_interrupt_begin、裁判视图尚未回来的插入方
 var _net_pending_barrage: Dictionary = {}   # 1.6b/1.6e 已宣布未结算的炮击（裁判下发）
-var _net_choice_units: Array = []
-var _net_choice_steps := 0
-var _net_choice_mode := ""
-var _net_loss_conv := 0
-var _net_loss_retreat := 0
-var _net_loss_base := 0
-var _net_loss_cap := 0
-var _net_path_picks: Dictionary = {}
-var _net_loss_counts: Dictionary = {}
-var _net_loss_log: Array = []
-var _net_reinf_pick := 0
-var _net_step_pick := ""
-var _net_advance_units: Array = []
-var _net_overstack_units: Array = []
 var _net_busy := false
 ## 联机移动：客机点击落点后先把 move 交给裁判，等本席视图确认单位已到格
 ## 再回选落点；否则镜像会在下一次 poll 把本地移动覆盖掉。
@@ -3426,6 +3412,11 @@ func _build_bridge_window() -> void:
 func _on_bridge_decision(blow: bool) -> void:
 	if state == null:
 		return
+	if _is_net():
+		if _net_decision_kind != "bridge" or not bool(_net_decision_data.get("mine", false)):
+			return
+		_net_answer({"blow": blow})
+		return
 	var b: Dictionary = state.bridge_pending()
 	if b.is_empty():
 		bridge_window.visible = false
@@ -3471,6 +3462,12 @@ func _fill_bridge_window() -> void:
 	if state == null:
 		return
 	var b: Dictionary = state.bridge_pending()
+	if b.is_empty() and _net_decision_kind == "bridge" \
+			and bool(_net_decision_data.get("mine", false)):
+		var o: Dictionary = _net_decision_data.get("options", {})
+		if not o.is_empty():
+			b = {"id": str(o.get("id", "")), "name": str(o.get("name", "")),
+				"hex": str(o.get("hex", "")), "roll": o.get("roll", [4, 6])}
 	if b.is_empty():
 		bridge_window.visible = false
 		return
@@ -3479,11 +3476,19 @@ func _fill_bridge_window() -> void:
 		and state.profile.has_method("bridge_blast_side") else ""
 	bridge_title.text = "3.2 爆破判定" if blast_side == "" \
 		else "%s · 3.2 爆破判定" % state.side_name(blast_side)
-	bridge_tex.texture = _load_texture("res://assets/markers/ins/" + str(b.get("image", "")))
+	var img := str(b.get("image", ""))
+	if img != "":
+		bridge_tex.texture = _load_texture("res://assets/markers/ins/" + img)
+	else:
+		bridge_tex.texture = null
 	var rng_arr: Array = b.get("roll", [4, 6])
+	if rng_arr.is_empty():
+		rng_arr = [4, 6]
 	bridge_counter_label.text = "%s\n%s · 骰 %d-%d" % [
 		str(b.get("name", "")), str(b.get("hex", "")), int(rng_arr[0]), int(rng_arr[-1])]
 	var n := state.bridge_pending_count()
+	if n <= 0:
+		n = 1
 	bridge_hint.text = "盟军进入桥端" if n <= 1 else "盟军进入桥端（还有 %d 处）" % n
 
 
@@ -6369,7 +6374,13 @@ func _setup_focus_current() -> void:
 
 
 func _auto_setup_side() -> void:
-	if state == null or not state.setup_active or _is_net():
+	if state == null or not state.setup_active:
+		return
+	if _is_net():
+		if str(state.setup_side) != local_side:
+			return
+		if _net_submit("setup_auto", {}):
+			_toast("已自动初设本方单位")
 		return
 	setup_stack_open = false
 	selected_hex = ""
@@ -8397,7 +8408,7 @@ func _choice_focus(uid: String) -> void:
 		return
 	var hx := ""
 	if state != null and uid != "":
-		hx = str((state.unit_state.get(uid, {}) as Dictionary).get("hex", ""))
+		hx = _choice_unit_hex(uid)
 	board.choice_focus_hex = hx
 	board.queue_redraw()
 
@@ -9942,6 +9953,181 @@ func _choice_button(b: Button, primary: bool) -> void:
 	b.add_theme_color_override("font_disabled_color", Color(0.40, 0.42, 0.46))
 
 
+# ------------------------------------------------------------ 联机待选：复用单人 UI
+## 联机只把裁判下发的 decision 当作数据源，并把提交出口转成 _net_answer；
+## 窗口、分组、算子格、盘面高亮全部走单人同一套函数。
+func _net_choice_active() -> bool:
+	if not _is_net() or _net_decision_data.is_empty():
+		return false
+	if not bool(_net_decision_data.get("mine", false)):
+		return false
+	return _net_decision_kind in ["combat_loss", "retreat_loss", "retreat_hop",
+		"advance", "overstack", "step_loss"]
+
+
+func _net_choice_options() -> Dictionary:
+	if not _is_net() or _net_decision_data.is_empty():
+		return {}
+	var raw = _net_decision_data.get("options", {})
+	return raw if raw is Dictionary else {}
+
+
+func _choice_net_unit_records() -> Array:
+	var out: Array = []
+	if not _is_net():
+		return out
+	for raw in _net_choice_options().get("units", []):
+		if raw is Dictionary:
+			out.append(raw)
+	return out
+
+
+func _choice_net_unit_ids() -> Array:
+	var out: Array = []
+	for raw in _choice_net_unit_records():
+		var uid := str((raw as Dictionary).get("uid", ""))
+		if uid != "":
+			out.append(uid)
+	return out
+
+
+func _choice_unit_info(uid: String) -> Dictionary:
+	if uid == "":
+		return {}
+	for raw in _choice_net_unit_records():
+		if str((raw as Dictionary).get("uid", "")) == uid:
+			return raw as Dictionary
+	return {}
+
+
+func _choice_unit_hex(uid: String) -> String:
+	var info := _choice_unit_info(uid)
+	if info.has("hex"):
+		return str(info.get("hex", ""))
+	if info.has("from"):
+		return str(info.get("from", ""))
+	if state != null and state.unit_state.has(uid):
+		return str((state.unit_state[uid] as Dictionary).get("hex", ""))
+	return ""
+
+
+func _choice_unit_name(uid: String) -> String:
+	var info := _choice_unit_info(uid)
+	if info.has("name") and str(info.get("name", "")) != "":
+		return str(info.get("name", ""))
+	return state.unit_name(uid) if state != null else uid
+
+
+func _choice_unit_alive(uid: String) -> bool:
+	if _is_net() and not _choice_unit_info(uid).is_empty():
+		return true
+	return state != null and state.is_alive(uid)
+
+
+func _choice_alive_ids(ids: Array) -> Array:
+	if _is_net() and _net_choice_active():
+		return ids.duplicate()
+	return _alive_ids(ids)
+
+
+func _choice_retreat_loss_entry() -> Dictionary:
+	if _is_net() and _net_decision_kind == "retreat_loss" and _net_choice_active():
+		var o := _net_choice_options()
+		return {"ids": _choice_net_unit_ids(), "count": int(o.get("count", 0)),
+			"side": str(_net_decision_data.get("owner", _cside))}
+	if state != null and not state.retreat_loss_pending.is_empty():
+		return state.retreat_loss_pending[0]
+	return {}
+
+
+## 清空上一场选择留下的局部状态；只动 app 本地变量，不触碰 state。
+func _reset_choice_context() -> void:
+	_set_cstage("")
+	_cd = {}
+	_cplan = {}
+	_closs = {"def": {}, "atk": {}}
+	_closs_log = {"def": [], "atk": []}
+	_retloss_pick = {}
+	_retloss_log = []
+	_cconv = {"def": 0, "atk": 0}
+	_cretreat_paths = {"def": {}, "atk": {}}
+	_cside = ""
+	_cprefix = ""
+	_csides = []
+	_csidx = 0
+	_csteps = 0
+	_cactive = ""
+	_csel = []
+	_cadv = []
+	_cadv_focus = ""
+	_cpaths = {}
+	_oss_queue = []
+	_oss_pick = []
+	_oss_after = {}
+	_sl_choice = {}
+	_sl_pick = ""
+	_br_choices = []
+
+
+## 把联机裁判的 decision 整理成单人选择流程熟悉的 _cd / _oss_queue / _sl_choice。
+func _prepare_net_choice(d: Dictionary) -> void:
+	var kind := str(d.get("kind", ""))
+	var raw_o = d.get("options", {})
+	var o: Dictionary = raw_o if raw_o is Dictionary else {}
+	var owner := str(d.get("owner", local_side))
+	if owner == "":
+		owner = local_side
+	if owner == "" and state != null:
+		owner = str(state.active_side)
+	_reset_choice_context()
+	_csides = [owner]
+	_csidx = 0
+	_cside = owner
+	match kind:
+		"combat_loss":
+			var stage := str(d.get("stage", "def"))
+			_cprefix = stage
+			var ids: Array = []
+			for raw in o.get("units", []):
+				var uid := str((raw as Dictionary).get("uid", ""))
+				if uid != "":
+					ids.append(uid)
+			_cd = {"target": str(o.get("target", "")),
+				"defender_ids": ids if stage == "def" else [],
+				"attacker_ids": ids if stage == "atk" else []}
+			_cd["%s_loss" % stage] = int(o.get("loss", 0))
+			_cd["%s_retreat" % stage] = int(o.get("retreat", 0))
+		"retreat_loss":
+			_cprefix = "def"
+		"retreat_hop":
+			_cprefix = "def"
+			_cd = {"target": str(o.get("origin", ""))}
+		"advance":
+			_cprefix = "atk"
+			_cd = {"target": str(o.get("target", "")),
+				"def_retreat": maxi(1, int(o.get("steps", 1))),
+				"overrun": bool(o.get("overrun", false)),
+				"attacker_ids": _choice_net_unit_ids()}
+		"overstack":
+			_oss_queue = [{
+				"hex": str(o.get("hex", "")),
+				"ids": _choice_net_unit_ids(),
+				"excess": int(o.get("excess", 0)),
+				"side": str(o.get("side", owner)),
+				"context": str(o.get("context", "phase")),
+			}]
+		"step_loss":
+			var pending := {
+				"hx": str(o.get("hex", "")),
+				"label": str(o.get("label", "炮击")),
+				"chooser": str(o.get("chooser", "target")),
+				"candidates": _choice_net_unit_ids(),
+				"side": owner,
+			}
+			_sl_choice = pending
+			_br_choices = [{"slot": "step", "pending": pending}]
+
+
 func _start_choice(d: Dictionary) -> void:
 	# 战果窗期间中间的 06 结算卡继续显示战果，只把重复的堆叠窗收起来。
 	_pending_choice = {}
@@ -9992,6 +10178,9 @@ func _open_loss() -> void:
 	var conv := int(_cconv.get(_cprefix, 0))
 	var retreat := int(_cd.get("%s_retreat" % _cprefix, 0))
 	if base == 0 and conv == 0:
+		if _is_net():
+			_net_close_choice_card()
+			return
 		# 这一侧没被打出战损，就不开承受窗；要撤退直接进战果结算。
 		if retreat > 0:
 			_open_retreat(retreat)
@@ -10022,11 +10211,11 @@ func _open_loss() -> void:
 
 ## 指派损失按堆叠分组：同格的单位归一组（A/B/C…），组头写组内已承担的点数。
 func _fill_loss_groups() -> void:
-	var alive := _alive_ids(_side_ids())
+	var alive := _choice_alive_ids(_side_ids())
 	var order: Array = []
 	var by_hex := {}
 	for uid in alive:
-		var hx := str(state.unit_state[str(uid)]["hex"])
+		var hx := _choice_unit_hex(str(uid))
 		if not by_hex.has(hx):
 			by_hex[hx] = []
 			order.append(hx)
@@ -10106,7 +10295,7 @@ func _loss_cell_node(uid: String, taken: int, capacity: int,
 	b.add_theme_stylebox_override("panel", bs)
 	b.mouse_filter = Control.MOUSE_FILTER_STOP
 	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	b.tooltip_text = display_name if display_name != "" else state.unit_name(uid)
+	b.tooltip_text = display_name if display_name != "" else _choice_unit_name(uid)
 	b.gui_input.connect(func(e):
 		if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT and e.pressed:
 			on_click.call())
@@ -10158,9 +10347,6 @@ func _update_loss_count(need: int) -> void:
 
 ## 战损/撤退折损/炮击减损共用：只撤回最近一次点选，不撤销已经结算的战果。
 func _choice_undo_last() -> void:
-	if _net_choice_mode == "combat_loss":
-		_net_undo_count()
-		return
 	if _cstage == "loss":
 		_undo_loss_point()
 		return
@@ -10218,25 +10404,32 @@ func _undo_retloss_point() -> void:
 ## 该侧还能承受的损失总点数（用于 8.0c 超出承受能力忽略）。
 func _loss_capacity() -> int:
 	var cap := 0
-	for uid in _alive_ids(_side_ids()):
+	for uid in _choice_alive_ids(_side_ids()):
 		cap += maxi(0, _unit_hp(str(uid)))
 	return cap
 
 
 func _unit_hp(uid: String) -> int:
+	if _is_net():
+		var info := _choice_unit_info(uid)
+		if info.has("capacity"):
+			return maxi(1, int(info.get("capacity", 1)))
+	if state == null:
+		return 1
 	return state.loss_capacity(uid)
 
 
 ## 9.0b/9.0d：由拥有者指派撤退折损。
 func _open_retreat_loss() -> void:
-	if state.retreat_loss_pending.is_empty():
+	var e: Dictionary = _choice_retreat_loss_entry()
+	if e.is_empty():
 		_finish_retreat_loss()
 		return
 	var entering := _cstage != "retloss"
 	if entering:
+		_retloss_pick = {}
 		_retloss_log = []
-	var e: Dictionary = state.retreat_loss_pending[0]
-	var ids: Array = _alive_ids(e.get("ids", []))
+	var ids: Array = _choice_alive_ids(e.get("ids", []))
 	var need := mini(int(e.get("count", 0)), _retloss_capacity(ids))
 	_set_cstage("retloss")
 	_choice_focus("")
@@ -10261,7 +10454,7 @@ func _retloss_fill_groups(ids: Array) -> void:
 	var order: Array = []
 	var by_hex := {}
 	for uid in ids:
-		var hx := str(state.unit_state[str(uid)]["hex"])
+		var hx := _choice_unit_hex(str(uid))
 		if not by_hex.has(hx):
 			by_hex[hx] = []
 			order.append(hx)
@@ -10329,7 +10522,7 @@ func _retloss_cell(uid: String) -> VBoxContainer:
 	b.add_theme_stylebox_override("panel", bs)
 	b.mouse_filter = Control.MOUSE_FILTER_STOP
 	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	b.tooltip_text = state.unit_name(uid)
+	b.tooltip_text = _choice_unit_name(uid)
 	b.gui_input.connect(func(e):
 		if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT and e.pressed:
 			_retloss_add(uid))
@@ -10369,10 +10562,10 @@ func _retloss_capacity(ids: Array) -> int:
 
 
 func _retloss_add(uid: String) -> void:
-	if state.retreat_loss_pending.is_empty():
+	var e: Dictionary = _choice_retreat_loss_entry()
+	if e.is_empty():
 		return
-	var e: Dictionary = state.retreat_loss_pending[0]
-	var ids: Array = _alive_ids(e.get("ids", []))
+	var ids: Array = _choice_alive_ids(e.get("ids", []))
 	var need := mini(int(e.get("count", 0)), _retloss_capacity(ids))
 	var total := 0
 	for v in _retloss_pick.values():
@@ -10397,20 +10590,27 @@ func _update_retloss_count(need: int) -> void:
 
 
 func _commit_retloss() -> void:
-	if state.retreat_loss_pending.is_empty():
+	var e: Dictionary = _choice_retreat_loss_entry()
+	if e.is_empty():
 		_finish_retreat_loss()
 		return
-	var e: Dictionary = state.retreat_loss_pending[0]
-	var ids: Array = _alive_ids(e.get("ids", []))
+	var ids: Array = _choice_alive_ids(e.get("ids", []))
 	var need := mini(int(e.get("count", 0)), _retloss_capacity(ids))
 	var total := 0
-	var order: Array = []
-	for uid in _retloss_pick:
-		for i in int(_retloss_pick[uid]):
-			order.append(uid)
-			total += 1
+	for v in _retloss_pick.values():
+		total += int(v)
 	if total < need:
 		_toast("还有 %d 点撤退折损未指派" % (need - total))
+		return
+	var order: Array = []
+	if _retloss_log.size() == total:
+		order = _retloss_log.duplicate()
+	else:
+		for uid in _retloss_pick:
+			for i in int(_retloss_pick[uid]):
+				order.append(uid)
+	if _is_net():
+		_net_answer({"order": order})
 		return
 	if not state.apply_retreat_loss(order):
 		return
@@ -10423,6 +10623,9 @@ func _commit_retloss() -> void:
 
 
 func _finish_retreat_loss() -> void:
+	if _is_net():
+		_net_close_choice_card()
+		return
 	_retloss_pick = {}
 	_retloss_log = []
 	if not state.retreat_path_pending.is_empty():
@@ -10467,11 +10670,6 @@ func _assign_loss(uid: String) -> void:
 
 
 func _choice_secondary() -> void:
-	if _net_choice_mode == "combat_loss":
-		if _net_loss_conv < _net_loss_retreat:
-			_net_loss_conv += 1
-			_net_refresh_choice_loss()
-		return
 	if _cstage == "overrun_pick":
 		return
 	if _cstage == "retloss":
@@ -10496,7 +10694,7 @@ func _choice_secondary() -> void:
 			_closs_log[_cprefix] = []
 			_open_loss()
 	elif _cstage == "retreat":
-		if not state.retreat_path_pending.is_empty():
+		if _is_net() or not state.retreat_path_pending.is_empty():
 			return
 		# 9.2：少退一格，先由拥有者指派新增的损失。
 		_cconv[_cprefix] = int(_cconv.get(_cprefix, 0)) + 1
@@ -10508,9 +10706,6 @@ func _choice_secondary() -> void:
 
 
 func _choice_primary() -> void:
-	if _net_choice_mode == "combat_loss":
-		_net_commit_choice_loss()
-		return
 	if _cstage == "overrun_pick":
 		_commit_overrun_pick()
 		return
@@ -10537,12 +10732,18 @@ func _choice_primary() -> void:
 			_toast("还有 %d 点损失未指派" % (need_loss - taken_loss))
 			return
 		var units: Array = []
-		var taken: Dictionary = _closs[_cprefix]
-		for uid in taken:
-			for i in int(taken[uid]):
-				units.append(uid)
-		_cplan["%s_loss_units" % _cprefix] = units
+		var log_units: Array = _closs_log.get(_cprefix, [])
+		if log_units.size() == taken_loss:
+			units = log_units.duplicate()
+		else:
+			for uid in _closs[_cprefix]:
+				for i in int(_closs[_cprefix][uid]):
+					units.append(uid)
 		var steps := int(_cd.get("%s_retreat" % _cprefix, 0)) - int(_cconv.get(_cprefix, 0))
+		if _is_net():
+			_net_answer({"units": units, "steps": steps})
+			return
+		_cplan["%s_loss_units" % _cprefix] = units
 		_cplan["%s_steps" % _cprefix] = steps
 		state.apply_combat_losses(_cd, _cprefix, _cplan)
 		# 损失先落定：这一步把该侧打光，就没有撤退可选，直接轮下一侧或推进。
@@ -10562,11 +10763,14 @@ func _choice_primary() -> void:
 		_confirm_retreat_paths()
 	elif _cstage == "advance":
 		var adv_units := _cadv.duplicate()
-		_cplan["advance_units"] = adv_units.duplicate()
 		var paths := {}
 		for uid in adv_units:
 			# 显式给每个单位一条路径；空数组表示只进目标格，不再向后推进。
 			paths[str(uid)] = _advance_path_for(str(uid))
+		if _is_net():
+			_net_answer({"units": adv_units, "paths": paths})
+			return
+		_cplan["advance_units"] = adv_units.duplicate()
 		_close_choice()
 		if not adv_units.is_empty():
 			state.advance_after_combat(str(_cd["target"]), adv_units,
@@ -10613,12 +10817,15 @@ func _open_overstack_next() -> void:
 	board.queue_redraw()
 	choice_card.visible = true
 	_place_choice_card()
-	var oss_side := str(_oss_after.get("side", state.active_side))
+	var oss_side := str(_oss_after.get("side", e.get("side", state.active_side)))
 	choice_title.text = "%s · 超堆叠 · %s" % [state.side_name(oss_side), str(e["hex"])]
 	choice_sub.visible = true
 	choice_sub.text = "消灭 %d 个超额单位" % int(e["excess"])
-	choice_alt.disabled = false
+	choice_note.visible = false
+	choice_note.text = ""
+	choice_alt.visible = false
 	choice_alt.text = "按堆叠顺序"
+	choice_alt.disabled = false
 	choice_ok.text = "消灭"
 	_refresh_overstack()
 
@@ -10654,7 +10861,7 @@ func _oss_cell(uid: String) -> VBoxContainer:
 	b.add_theme_stylebox_override("panel", bs)
 	b.mouse_filter = Control.MOUSE_FILTER_STOP
 	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	b.tooltip_text = state.unit_name(uid)
+	b.tooltip_text = _choice_unit_name(uid)
 	b.gui_input.connect(func(e):
 		if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT and e.pressed:
 			_pick_overstack(uid))
@@ -10691,6 +10898,13 @@ func _pick_overstack(uid: String) -> void:
 
 func _commit_overstack() -> void:
 	if _oss_queue.is_empty():
+		return
+	var excess := int(_oss_queue[0]["excess"])
+	if _oss_pick.size() != excess:
+		_toast("还需选择 %d 个超额单位" % maxi(0, excess - _oss_pick.size()))
+		return
+	if _is_net():
+		_net_answer({"units": _oss_pick.duplicate()})
 		return
 	var e: Dictionary = _oss_queue.pop_front()
 	state._apply_overstack_ids(str(e.get("side", state.active_side)), e["ids"],
@@ -10765,6 +10979,8 @@ func _open_step_loss_choice() -> void:
 		state.side_name(sl_side), label, "射击方选" if firing else "目标方选"]
 	choice_sub.visible = true
 	choice_sub.text = "同格多单位，点一枚吃这一步"
+	choice_note.visible = false
+	choice_note.text = ""
 	choice_alt.visible = false
 	choice_ok.text = "减损"
 	_refresh_steploss()
@@ -10776,9 +10992,12 @@ func _step_loss_side(pending: Dictionary) -> String:
 		var recorded := str(pending.get("side", ""))
 		return recorded if recorded != "" else str(state.active_side)
 	var cands: Array = pending.get("candidates", [])
-	if not cands.is_empty():
+	if not cands.is_empty() and state != null and state.unit_state.has(str(cands[0])):
 		return str(state.unit_side(str(cands[0])))
-	return str(state.active_side)
+	var recorded := str(pending.get("side", ""))
+	if recorded != "":
+		return recorded
+	return str(state.active_side) if state != null else ""
 
 
 ## AI 选损口径放在 AI 层；这里只做一次空值兜底，避免无 ai 的测试拿不到候选。
@@ -10818,7 +11037,7 @@ func _sl_cell(uid: String) -> VBoxContainer:
 	b.add_theme_stylebox_override("panel", bs)
 	b.mouse_filter = Control.MOUSE_FILTER_STOP
 	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	b.tooltip_text = state.unit_name(uid)
+	b.tooltip_text = _choice_unit_name(uid)
 	b.gui_input.connect(func(e):
 		if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT and e.pressed:
 			_pick_steploss(uid))
@@ -10849,6 +11068,9 @@ func _pick_steploss(uid: String) -> void:
 
 func _commit_steploss(uid: String) -> void:
 	if _sl_choice.is_empty() or uid == "":
+		return
+	if _is_net():
+		_net_answer({"unit": uid})
 		return
 	var e: Dictionary = _br_choices[0] if not _br_choices.is_empty() else {}
 	if e.is_empty():
@@ -10898,11 +11120,12 @@ func _open_retreat(steps: int) -> void:
 		return
 	choice_card.visible = true
 	_place_choice_card()
-	var revising := not state.retreat_path_pending.is_empty()
+	var revising := not _is_net() and not state.retreat_path_pending.is_empty()
 	choice_title.text = "%s · %s" % ["重新选择撤退" if revising else "选择撤退", _side_label()]
 	choice_sub.visible = true
 	choice_sub.text = "撤退 %d 格" % steps
-	choice_alt.visible = not revising and not bool(_cd.get("%s_losses_applied" % _cprefix, false))
+	choice_alt.visible = not _is_net() and not revising \
+		and not bool(_cd.get("%s_losses_applied" % _cprefix, false))
 	choice_alt.text = "少退一格"
 	choice_alt.disabled = false
 	choice_ok.text = "确认撤退"
@@ -10910,6 +11133,8 @@ func _open_retreat(steps: int) -> void:
 
 
 func _retreat_ids() -> Array:
+	if _is_net() and _net_decision_kind == "retreat_hop" and _net_choice_active():
+		return _choice_net_unit_ids()
 	if not state.retreat_path_pending.is_empty():
 		return _alive_ids(state.retreat_path_pending)
 	return state.combat_retreat_units(_alive_ids(_side_ids()))
@@ -10924,6 +11149,18 @@ func _retreat_options(uid: String) -> Array:
 	if path.size() >= _csteps:
 		return []
 	var at := "" if path.is_empty() else str(path.back())
+	if _is_net() and _net_decision_kind == "retreat_hop" and _net_choice_active():
+		var info := _choice_unit_info(uid)
+		var origin := str(info.get("origin", ""))
+		if origin == "":
+			origin = str(_net_choice_options().get("origin", ""))
+		if path.is_empty():
+			var first = info.get("hexes", [])
+			if first is Array and not (first as Array).is_empty():
+				return (first as Array).duplicate()
+		if state != null and state.is_alive(uid):
+			return state.retreat_next_hexes(uid, origin, at)
+		return []
 	var origin: String = state.retreat_origin(uid)
 	if origin == "":
 		origin = str(_cd.get("target", ""))
@@ -10934,6 +11171,9 @@ func _confirm_retreat_paths() -> void:
 	var paths := {}
 	for uid in _retreat_ids():
 		paths[uid] = _retreat_path(uid).duplicate()
+	if _is_net():
+		_net_answer({"paths": paths})
+		return
 	if not state.retreat_path_pending.is_empty():
 		state.resume_retreat(paths)
 		if state.retreat_loss_pending.is_empty():
@@ -10961,7 +11201,7 @@ func _refresh_retreat() -> void:
 	var order: Array = []
 	var by_hex := {}
 	for uid in alive:
-		var hx := str(state.unit_state[uid]["hex"])
+		var hx := _choice_unit_hex(str(uid))
 		if not by_hex.has(hx):
 			by_hex[hx] = []
 			order.append(hx)
@@ -11043,7 +11283,7 @@ func _retreat_cell(uid: String) -> VBoxContainer:
 	b.add_theme_stylebox_override("panel", bs)
 	b.mouse_filter = Control.MOUSE_FILTER_STOP
 	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	b.tooltip_text = state.unit_name(uid)
+	b.tooltip_text = _choice_unit_name(uid)
 	b.gui_input.connect(func(e):
 		if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT and e.pressed:
 			_pick_retreat(uid))
@@ -11073,15 +11313,13 @@ func _pick_retreat(uid: String) -> void:
 
 
 func _on_choice_hex(hx: String) -> bool:
-	if _is_net():
-		return false
 	if not choice_card.visible:
 		return false
 	if _cstage != "retreat":
 		return false
 	if not board.choice_hexes.has(hx):
 		return false
-	if _csel.is_empty() or not state.is_alive(str(_csel[0])):
+	if _csel.is_empty() or not _choice_unit_alive(str(_csel[0])):
 		return false
 	var uid := str(_csel[0])
 	var path := _retreat_path(uid)
@@ -11107,7 +11345,7 @@ func _open_advance() -> void:
 	_choice_focus("")
 	choice_card.visible = true
 	_place_choice_card()
-	choice_title.text = "战后推进 · %s" % state.side_name(state.active_side)
+	choice_title.text = "战后推进 · %s" % state.side_name(_cside if _is_net() else state.active_side)
 	choice_sub.visible = false
 	_cadv = []
 	_cpaths = {}
@@ -11116,19 +11354,31 @@ func _open_advance() -> void:
 	_fill_advance()
 
 
+## 推进窗共用的目标格/可用步数：联机与单人同一套查看与计数。
+func _choice_advance_target() -> String:
+	return str(_cd.get("target", ""))
+
+
+func _choice_advance_steps() -> int:
+	return int(_cd.get("def_retreat", 0))
+
+
 ## 推进名单可勾选，所以单选/取消后只重画名单，不重置选择。
 func _fill_advance() -> void:
 	_clear_list()
-	var attackers := _alive_ids(_cd.get("attacker_ids", []))
 	var near: Array = []
-	for uid in attackers:
-		if state.regular_combat_unit(uid) and state._advance_ok(uid,
-				str(state.unit_state[uid]["hex"]), str(_cd["target"])):
-			near.append(uid)
+	if _is_net():
+		near = _choice_net_unit_ids()
+	else:
+		var attackers := _alive_ids(_cd.get("attacker_ids", []))
+		for uid in attackers:
+			if state.regular_combat_unit(uid) and state._advance_ok(uid,
+					str(state.unit_state[uid]["hex"]), str(_cd["target"])):
+				near.append(uid)
 	var order: Array = []
 	var by_hex := {}
 	for uid in near:
-		var hx := str(state.unit_state[str(uid)]["hex"])
+		var hx := _choice_unit_hex(str(uid))
 		if not by_hex.has(hx):
 			by_hex[hx] = []
 			order.append(hx)
@@ -11181,10 +11431,10 @@ func _advance_can_multi() -> bool:
 ## 没有勾选单位时只亮目标格，提示先选单位；不代表点目标格就能自动推进。
 func _refresh_advance_range() -> void:
 	var out: Array = []
-	var target := str(_cd.get("target", ""))
+	var target := _choice_advance_target()
 	if target != "" and state != null and state.hex_units(target).is_empty():
 		out.append(target)
-	var steps := int(_cd.get("def_retreat", 0))
+	var steps := _choice_advance_steps()
 	var anchor := _advance_anchor()
 	var path := _advance_path_for(anchor) if anchor != "" else []
 	# 10.0：只有带进击能力的单位能推进超过一格；路径按当前单位单独维护。
@@ -11258,7 +11508,7 @@ func _advance_cell(uid: String) -> VBoxContainer:
 	b.add_theme_stylebox_override("panel", bs)
 	b.mouse_filter = Control.MOUSE_FILTER_STOP
 	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	b.tooltip_text = state.unit_name(uid)
+	b.tooltip_text = _choice_unit_name(uid)
 	b.gui_input.connect(func(e):
 		if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT and e.pressed:
 			_toggle_advance(uid))
@@ -11314,8 +11564,8 @@ func _toggle_advance(uid: String) -> void:
 
 ## 10.0：多格推进的落点由玩家点盘面决定。再点一次最后一步就是退回上一步。
 func _toggle_advance_path(hx: String) -> void:
-	var steps := int(_cd.get("def_retreat", 0))
-	var target := str(_cd.get("target", ""))
+	var steps := _choice_advance_steps()
+	var target := _choice_advance_target()
 	var anchor := _advance_anchor()
 	if anchor == "":
 		_toast("先勾选推进单位")
@@ -11342,7 +11592,7 @@ func _toggle_advance_path(hx: String) -> void:
 
 func _fill_advance_note() -> void:
 	choice_note.visible = true
-	if int(_cd.get("def_retreat", 0)) > 1:
+	if _choice_advance_steps() > 1:
 		var focus := _advance_anchor()
 		var path := _advance_path_for(focus) if focus != "" else []
 		if _cadv.is_empty():
@@ -11353,7 +11603,7 @@ func _fill_advance_note() -> void:
 			choice_note.text = "当前单位无进击能力：只能推进到目标格"
 		else:
 			choice_note.text = "当前单位：点蓝圈选下一步（%d/%d），再点青色已选格退回；切换算子可分别设路径" % [
-				path.size(), int(_cd.get("def_retreat", 0)) - 1]
+				path.size(), _choice_advance_steps() - 1]
 	else:
 		choice_note.text = "勾选要推进的单位；不勾任何单位直接确认 ＝ 不推进"
 
@@ -11658,8 +11908,12 @@ func _net_reset_view_cache() -> void:
 		_net_decision_panel.visible = false
 	_net_close_choice_card()
 	_net_decision_data = {}
+	_net_decision_id = ""
+	_net_decision_kind = ""
 	if reinf_window != null:
 		reinf_window.visible = false
+	if bridge_window != null:
+		bridge_window.visible = false
 	_reinf_sig = ""
 
 
@@ -11913,6 +12167,8 @@ func _net_answer(choice: Dictionary) -> void:
 		if reinf_window != null:
 			reinf_window.visible = false
 		_reinf_sig = ""
+	if _net_decision_kind == "bridge" and bridge_window != null:
+		bridge_window.visible = false
 	_net_decision_data = {}
 	_net_decision_id = ""
 	_net_decision_kind = ""
@@ -11987,14 +12243,16 @@ func _net_reinf_active() -> bool:
 func _net_after_refresh() -> void:
 	if _net_decision_panel == null:
 		return
-	if choice_card != null and _net_choice_mode == "":
-		choice_card.visible = false
+	if choice_card != null and not _net_choice_active() and choice_card.visible:
+		_net_close_choice_card()
 	# FJ 的规划窗、INS 的历史空投窗与盟军 DZ/LZ 放置窗都是联机操作面，
 	# 不能被联机待选收尾一刀切隐藏；先跳过，最后按当前席位和状态重新开合。
 	var keep_air := _net_fj() or _net_air_mode() == NetCaps.AIR_INS_HISTORICAL
 	var keep_dz := state != null and state.dz_active and _side_can_see(str(state.dz_side))
 	var keep_repl := repl_window != null and repl_window.visible and _repl_active()
 	var keep_reinf := _net_reinf_active()
+	var keep_bridge := _net_decision_kind == "bridge" \
+		and bool(_net_decision_data.get("mine", false))
 	var keep_split := air_pick_window != null and air_pick_window.visible \
 		and _air_pick_hex == "" and _air_split_pending_side() != ""
 	# 点名窗（已锁定目标格）是纯本机 UI：和 PVE 一样，视图刷新不该把它关掉，
@@ -12012,6 +12270,8 @@ func _net_after_refresh() -> void:
 			continue
 		if keep_reinf and w == reinf_window:
 			continue
+		if keep_bridge and w == bridge_window:
+			continue
 		if keep_split and (w == air_pick_window or w == air_split_window):
 			continue
 		if keep_pick and w == air_pick_window:
@@ -12026,12 +12286,18 @@ func _net_after_refresh() -> void:
 		_refresh_repl_window()
 	if keep_reinf:
 		_refresh_reinf_window()
+	if keep_bridge:
+		_fill_bridge_window()
 	if keep_split:
 		_refresh_air_split_window()
 	if keep_pick:
 		_refresh_air_pick_for_sync()
 	if setup_auto_button != null:
-		setup_auto_button.visible = false
+		var my_setup := state != null and state.setup_active \
+			and str(state.setup_side) == local_side
+		setup_auto_button.visible = my_setup
+		setup_auto_button.disabled = not my_setup \
+			or state.setup_unit_count(str(state.setup_side)) == 0
 	if setup_ferry_button != null:
 		# 联机初设也要让本方点「指定渡口」，否则 5.4/5.7 的盟军无法确认初设。
 		var fs: Dictionary = state.setup_engineer_ferry() \
@@ -12058,12 +12324,14 @@ func _net_after_refresh() -> void:
 			end_button.disabled = true
 		elif state.setup_active and state.setup_side != local_side:
 			end_button.disabled = true
-	if _net_choice_mode == "combat_loss" and choice_card != null:
+	if _net_choice_active() and choice_card != null and choice_card.visible:
 		choice_card.move_to_front()
 	else:
 		_net_decision_panel.move_to_front()
 	if keep_reinf and reinf_window != null and reinf_window.visible:
 		reinf_window.move_to_front()
+	if keep_bridge and bridge_window != null and bridge_window.visible:
+		bridge_window.move_to_front()
 	_net_refresh_status()
 
 
@@ -12089,9 +12357,13 @@ func _net_show_decision(d: Dictionary) -> void:
 	_net_decision_data = d.duplicate(true)
 	if d.is_empty():
 		_net_decision_panel.visible = false
+		_net_decision_id = ""
+		_net_decision_kind = ""
 		_net_close_choice_card()
 		if reinf_window != null:
 			reinf_window.visible = false
+		if bridge_window != null:
+			bridge_window.visible = false
 		_reinf_sig = ""
 		return
 	_net_decision_id = str(d.get("id", ""))
@@ -12103,6 +12375,8 @@ func _net_show_decision(d: Dictionary) -> void:
 		# 等对手作答时不占半屏：收成屏幕中上方一条小信息。
 		if reinf_window != null:
 			reinf_window.visible = false
+		if bridge_window != null:
+			bridge_window.visible = false
 		_reinf_sig = ""
 		_net_close_choice_card()
 		_net_layout_decision_panel(true)
@@ -12110,21 +12384,12 @@ func _net_show_decision(d: Dictionary) -> void:
 		_net_add_note("对手正在选择：%s" % ViewMirror.decision_title(d))
 		_net_decision_panel.visible = true
 		return
-	_net_choice_units.clear()
-	_net_choice_steps = 0
-	_net_loss_counts.clear()
-	_net_loss_log.clear()
-	_net_path_picks.clear()
-	_net_advance_units.clear()
-	_net_overstack_units.clear()
-	_net_step_pick = ""
-	_net_reinf_pick = 0
-	_net_loss_conv = 0
-	_net_choice_mode = ""
+	_net_decision_panel.visible = false
+	_net_close_choice_card()
 	if _net_decision_kind == "reinforcement":
 		# 增援入场直接复用单人增援窗：同一张窗、同一套分页/算子格/自动入场。
-		_net_decision_panel.visible = false
-		_net_close_choice_card()
+		if bridge_window != null:
+			bridge_window.visible = false
 		_refresh_reinf_window()
 		if reinf_window.visible:
 			reinf_window.move_to_front()
@@ -12132,15 +12397,37 @@ func _net_show_decision(d: Dictionary) -> void:
 	if reinf_window != null:
 		reinf_window.visible = false
 		_reinf_sig = ""
-	if _net_decision_kind == "combat_loss":
-		# 和单人战果窗同一张卡：按堆叠分 A/B/C，算子下画剩余步数。
-		_net_decision_panel.visible = false
-		_net_open_choice_loss(d)
+	if _net_decision_kind == "bridge":
+		# 3.2 爆破判定复用单人 bridge_window：同一张窗、同两枚按钮。
+		_fill_bridge_window()
+		if bridge_window.visible:
+			bridge_window.move_to_front()
 		return
-	_net_close_choice_card()
-	_net_layout_decision_panel(false)
-	_net_decision_panel.visible = true
-	_build_net_decision(d)
+	if bridge_window != null:
+		bridge_window.visible = false
+	# 其余待选直接触发单人同一套选择流程：只先填入裁判 decision 的数据，
+	# 之后打开的仍是 _open_loss / _open_retreat_loss / _open_retreat / _open_advance /
+	# _open_overstack_next / _open_step_loss_choice，点击也仍走单人同一批函数，
+	# 只在提交出口转成 _net_answer。
+	_prepare_net_choice(d)
+	match _net_decision_kind:
+		"combat_loss":
+			_open_loss()
+		"retreat_loss":
+			_open_retreat_loss()
+		"retreat_hop":
+			var o := _net_choice_options()
+			_open_retreat(maxi(1, int(o.get("steps", 1)) - int(o.get("step", 0))))
+		"advance":
+			_open_advance()
+		"overstack":
+			_open_overstack_next()
+		"step_loss":
+			_open_step_loss_choice()
+		_:
+			_net_layout_decision_panel(false)
+			_net_decision_panel.visible = true
+			_net_add_note("未知待选：%s" % _net_decision_kind)
 
 
 ## 联机待选窗的大窗 / 小条两种版式。小条固定屏幕中上方，只报“等谁做什么”。
@@ -12164,405 +12451,12 @@ func _net_layout_decision_panel(compact: bool) -> void:
 
 
 ## 联机指派损失直接复用单人战果窗：同一张 choice_card、同一套算子格。
-func _net_open_choice_loss(d: Dictionary) -> void:
-	var options: Dictionary = d.get("options", {})
-	_net_choice_mode = "combat_loss"
-	_net_loss_base = int(options.get("loss", 0))
-	_net_loss_retreat = int(options.get("retreat", 0))
-	_net_loss_conv = 0
-	var stage := str(d.get("stage", "def"))
-	var owner := str(d.get("owner", local_side))
-	var side_text := state.side_name(owner) if state != null else owner
-	choice_card.visible = true
-	_place_choice_card()
-	choice_title.text = "%s · 指派%s损失" % [
-		side_text, "守方" if stage == "def" else "攻方"]
-	choice_count.text = ""
-	choice_sub.visible = false
-	choice_note.visible = false
-	choice_note.text = ""
-	_clear_list()
-	_net_fill_choice_loss_groups(options)
-	choice_alt.visible = _net_loss_retreat > 0
-	choice_alt.text = "不撤退"
-	choice_alt.disabled = false
-	choice_ok.text = "确认"
-	_show_choice_undo(false)
-	_net_update_choice_loss()
-	_place_choice_card()
-
-
-func _net_fill_choice_loss_groups(options: Dictionary) -> void:
-	var units: Array = options.get("units", [])
-	var by_uid := {}
-	var order: Array = []
-	var by_hex := {}
-	for raw in units:
-		var unit: Dictionary = raw
-		var uid := str(unit.get("uid", ""))
-		if uid == "":
-			continue
-		by_uid[uid] = unit
-		var hx := ""
-		if state != null and state.unit_state.has(uid):
-			hx = str((state.unit_state[uid] as Dictionary).get("hex", ""))
-		if not by_hex.has(hx):
-			by_hex[hx] = []
-			order.append(hx)
-		by_hex[hx].append(uid)
-	var letters := "ABCDEFGH"
-	for i in order.size():
-		var label := str(letters[i]) if i < letters.length() else str(i + 1)
-		_net_loss_group_row(label, by_hex[order[i]], by_uid)
-	if order.is_empty():
-		var hint := _label("本单位没有可承担损失的算子。", 9, Color(0.62, 0.65, 0.70))
-		choice_list.add_child(hint)
-	_place_choice_card()
-
-
-func _net_loss_group_row(letter: String, uids: Array, by_uid: Dictionary) -> void:
-	var row_box := PanelContainer.new()
-	var rs := _style(Color(0.09, 0.11, 0.14, 0.95), Color(0.20, 0.26, 0.33, 1.0), 4)
-	rs.content_margin_left = 3
-	rs.content_margin_right = 3
-	rs.content_margin_top = 1
-	rs.content_margin_bottom = 1
-	row_box.add_theme_stylebox_override("panel", rs)
-	choice_list.add_child(row_box)
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 3)
-	row_box.add_child(row)
-	var bar := ColorRect.new()
-	bar.color = Color(0.878, 0.698, 0.353)
-	bar.custom_minimum_size = Vector2(2, 0)
-	row.add_child(bar)
-	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 1)
-	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.add_child(col)
-	var head := HBoxContainer.new()
-	head.add_theme_constant_override("separation", 4)
-	col.add_child(head)
-	head.add_child(_label(letter, 9, Color(0.62, 0.66, 0.72)))
-	var gap := Control.new()
-	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	head.add_child(gap)
-	var taken := 0
-	var cap := 0
-	for uid in uids:
-		taken += int(_net_loss_counts.get(uid, 0))
-		cap += maxi(1, int((by_uid[uid] as Dictionary).get("capacity", 1)))
-	head.add_child(_label("%d/%d" % [taken, cap], 8, Color(0.95, 0.78, 0.40)))
-	var cells := HBoxContainer.new()
-	cells.add_theme_constant_override("separation", 2)
-	col.add_child(cells)
-	for uid in uids:
-		var unit: Dictionary = by_uid[uid]
-		var unit_cap := maxi(1, int(unit.get("capacity", 1)))
-		var cell := _loss_cell_node(str(uid), int(_net_loss_counts.get(uid, 0)),
-			unit_cap, func(): _net_toggle_count(str(uid), unit_cap),
-			str(unit.get("name", uid)))
-		cells.add_child(cell)
-
-
-func _net_loss_required() -> int:
-	return _net_loss_base + _net_loss_conv
-
-
-func _net_update_choice_loss() -> void:
-	var need := _net_loss_required()
-	var picked := _net_count_sum()
-	choice_count.text = "%d/%d" % [picked, need]
-	choice_ok.text = "确认"
-	choice_ok.disabled = picked != need
-	choice_alt.visible = _net_loss_retreat - _net_loss_conv > 0
-	_show_choice_undo(not _net_loss_log.is_empty())
-
-
-func _net_refresh_choice_loss(focus_uid := "") -> void:
-	if _net_choice_mode != "combat_loss":
-		return
-	_clear_list()
-	_net_fill_choice_loss_groups((_net_decision_data.get("options", {}) as Dictionary))
-	_net_update_choice_loss()
-	if focus_uid != "":
-		_choice_focus(focus_uid)
-
-
-func _net_commit_choice_loss() -> void:
-	var need := _net_loss_required()
-	var picked := _net_count_sum()
-	if picked != need:
-		_toast("还需承担 %d 点损失" % maxi(0, need - picked))
-		return
-	_net_answer({"steps": _net_loss_retreat - _net_loss_conv,
-		"units": _net_expand_counts()})
-
-
+## 联机待选结束（本席已作答 / 断线 / 视图重置）：只收单人选择窗与本地选择状态。
 func _net_close_choice_card() -> void:
-	_net_choice_mode = ""
 	if choice_card != null:
-		choice_card.visible = false
-	if choice_undo != null:
-		_show_choice_undo(false)
-	_choice_focus("")
+		_close_choice()
+	_reset_choice_context()
 
 
 func _net_add_note(text_value: String) -> void:
 	_net_decision_body.add_child(_label(text_value, 9, Color(0.72, 0.68, 0.58)))
-
-
-func _net_add_button(text_value: String, cb: Callable, disabled := false) -> Button:
-	var b := Button.new()
-	b.text = text_value
-	b.disabled = disabled
-	b.custom_minimum_size = Vector2(0, 26)
-	b.add_theme_font_size_override("font_size", 9)
-	b.pressed.connect(cb)
-	_net_decision_body.add_child(b)
-	return b
-
-
-func _net_add_option(text_value: String) -> OptionButton:
-	var o := OptionButton.new()
-	o.add_theme_font_size_override("font_size", 9)
-	o.custom_minimum_size = Vector2(0, 26)
-	if text_value != "":
-		o.add_item(text_value)
-	_net_decision_body.add_child(o)
-	return o
-
-
-func _net_unit_list(options: Dictionary) -> Array:
-	return (options.get("units", []) as Array).duplicate()
-
-
-func _net_toggle_count(uid: String, cap: int) -> void:
-	var n := int(_net_loss_counts.get(uid, 0))
-	n += 1
-	if n > cap:
-		n = 0
-	_net_loss_counts[uid] = n
-	if n == 0:
-		for i in range(_net_loss_log.size() - 1, -1, -1):
-			if str(_net_loss_log[i]) == uid:
-				_net_loss_log.remove_at(i)
-	else:
-		_net_loss_log.append(uid)
-	if _net_choice_mode == "combat_loss":
-		_net_refresh_choice_loss(uid)
-		return
-	_net_rebuild_decision()
-
-
-## 撤回最近一次点选，只改本席尚未确认的分配，不撤销裁判已结算的战果。
-func _net_undo_count() -> void:
-	if _net_loss_log.is_empty():
-		return
-	var uid := str(_net_loss_log.pop_back())
-	var left := int(_net_loss_counts.get(uid, 0)) - 1
-	if left <= 0:
-		_net_loss_counts.erase(uid)
-	else:
-		_net_loss_counts[uid] = left
-	if _net_choice_mode == "combat_loss":
-		_net_refresh_choice_loss(uid)
-		return
-	_net_rebuild_decision()
-
-
-func _net_count_sum() -> int:
-	var n := 0
-	for uid in _net_loss_counts.keys():
-		n += int(_net_loss_counts[uid])
-	return n
-
-
-func _net_expand_counts() -> Array:
-	var out: Array = []
-	for uid in _net_loss_counts.keys():
-		for i in int(_net_loss_counts[uid]):
-			out.append(str(uid))
-	return out
-
-
-func _net_toggle_arr(uid: String, arr: Array) -> void:
-	if arr.has(uid):
-		arr.erase(uid)
-	else:
-		arr.append(uid)
-	_net_rebuild_decision()
-
-
-func _net_rebuild_decision() -> void:
-	if _net_decision_data.is_empty():
-		return
-	if _net_choice_mode == "combat_loss":
-		_net_refresh_choice_loss()
-		return
-	for child in _net_decision_body.get_children():
-		child.queue_free()
-	_build_net_decision(_net_decision_data)
-
-
-func _build_net_decision(d: Dictionary) -> void:
-	var kind := str(d.get("kind", ""))
-	var options: Dictionary = d.get("options", {})
-	match kind:
-		"combat_loss": _net_build_combat_loss(options)
-		"retreat_hop": _net_build_retreat_hop(options)
-		"retreat_loss": _net_build_retreat_loss(options)
-		"advance": _net_build_advance(options)
-		"overstack": _net_build_overstack(options)
-		"bridge": _net_build_bridge(options)
-		"step_loss": _net_build_step_loss(options)
-		_: _net_add_note("未知待选：" + kind)
-
-
-func _net_build_combat_loss(options: Dictionary) -> void:
-	var loss := int(options.get("loss", 0))
-	var retreat := int(options.get("retreat", 0))
-	var units := _net_unit_list(options)
-	_net_add_note("损失 %d 点，撤退 %d 格；可把撤退改判为损失。" % [loss, retreat])
-	var steps := OptionButton.new()
-	steps.add_theme_font_size_override("font_size", 9)
-	steps.custom_minimum_size = Vector2(0, 26)
-	for i in range(retreat + 1):
-		steps.add_item("撤退 %d 格" % i)
-	steps.select(mini(_net_choice_steps, retreat))
-	_net_decision_body.add_child(steps)
-	steps.item_selected.connect(func(idx: int):
-		_net_choice_steps = idx
-		_net_rebuild_decision())
-	var required := loss + retreat - _net_choice_steps
-	_net_add_note("还需承担 %d 点（点单位循环加减，可重复扣点）" % required)
-	for unit in units:
-		var uid := str(unit.get("uid", ""))
-		var cap := int(unit.get("capacity", 0))
-		var n := int(_net_loss_counts.get(uid, 0))
-		_net_add_button("%s  ×%d/%d" % [str(unit.get("name", uid)), n, cap],
-			func(): _net_toggle_count(uid, cap))
-	var picked := _net_count_sum()
-	_net_add_button("撤回上一次点选", func(): _net_undo_count(), _net_loss_log.is_empty())
-	_net_add_button("确认：承担 %d/%d 点" % [picked, required],
-		func(): _net_answer({"steps": _net_choice_steps, "units": _net_expand_counts()}),
-		picked != required)
-	if retreat > 0:
-		_net_add_button("全部改判为损失", func():
-			_net_choice_steps = 0
-			_net_rebuild_decision())
-
-
-func _net_build_retreat_hop(options: Dictionary) -> void:
-	var units := _net_unit_list(options)
-	_net_add_note("为每个撤退单位选下一格（每一步都由本席指定）。")
-	var ok := true
-	for unit in units:
-		var uid := str(unit.get("uid", ""))
-		var hexes: Array = (unit.get("hexes", []) as Array).duplicate()
-		var current := str(_net_path_picks.get(uid, ""))
-		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 4)
-		_net_decision_body.add_child(row)
-		var name_label := _label(str(unit.get("name", uid)), 9, Color(0.90, 0.86, 0.76))
-		name_label.custom_minimum_size = Vector2(160, 24)
-		row.add_child(name_label)
-		var pick := OptionButton.new()
-		pick.add_theme_font_size_override("font_size", 8)
-		pick.custom_minimum_size = Vector2(180, 24)
-		if hexes.is_empty():
-			pick.add_item("无合法落点")
-			pick.disabled = true
-			ok = false
-		else:
-			# 不替玩家预选第一格；每个单位都必须由本席自己点出落点。
-			pick.add_item("选择落点…")
-			for hx in hexes:
-				pick.add_item(str(hx))
-			if current != "":
-				for i in hexes.size():
-					if str(hexes[i]) == current:
-						pick.select(i + 1)
-			if current == "":
-				pick.select(0)
-				ok = false
-			pick.item_selected.connect(func(idx: int):
-				if idx <= 0:
-					_net_path_picks.erase(uid)
-				else:
-					_net_path_picks[uid] = str(hexes[idx - 1])
-				_net_rebuild_decision())
-		row.add_child(pick)
-	_net_add_button("确认撤退落点", func():
-		var paths := {}
-		for unit in units:
-			var uid := str(unit.get("uid", ""))
-			paths[uid] = str(_net_path_picks.get(uid, ""))
-		_net_answer({"paths": paths}), not ok)
-
-
-func _net_build_retreat_loss(options: Dictionary) -> void:
-	var required := int(options.get("count", 0))
-	var units := _net_unit_list(options)
-	_net_add_note("撤退折损 %d 点，选择承担单位：" % required)
-	for unit in units:
-		var uid := str(unit.get("uid", ""))
-		var cap := int(unit.get("capacity", 0))
-		var n := int(_net_loss_counts.get(uid, 0))
-		_net_add_button("%s  ×%d/%d" % [str(unit.get("name", uid)), n, cap],
-			func(): _net_toggle_count(uid, cap))
-	var picked := _net_count_sum()
-	_net_add_button("撤回上一次点选", func(): _net_undo_count(), _net_loss_log.is_empty())
-	_net_add_button("确认折损 %d/%d" % [picked, required],
-		func(): _net_answer({"order": _net_expand_counts()}), picked != required)
-
-
-func _net_build_advance(options: Dictionary) -> void:
-	var units := _net_unit_list(options)
-	_net_add_note("战斗结束，可选推进单位（可留空表示不推进）：")
-	for unit in units:
-		var uid := str(unit.get("uid", ""))
-		var on := _net_advance_units.has(uid)
-		_net_add_button(("✓ " if on else "   ") + str(unit.get("name", uid)),
-			func(): _net_toggle_arr(uid, _net_advance_units))
-	_net_add_button("确认推进 %d 枚" % _net_advance_units.size(),
-		func(): _net_answer({"units": _net_advance_units.duplicate()}))
-	_net_add_button("不推进", func(): _net_answer({"units": []}))
-
-
-func _net_build_overstack(options: Dictionary) -> void:
-	var excess := int(options.get("excess", 0))
-	var units := _net_unit_list(options)
-	_net_add_note("%s 超堆叠，消灭 %d 枚：" % [str(options.get("hex", "")), excess])
-	for unit in units:
-		var uid := str(unit.get("uid", ""))
-		var on := _net_overstack_units.has(uid)
-		_net_add_button(("✓ " if on else "   ") + str(unit.get("name", uid)),
-			func(): _net_toggle_arr(uid, _net_overstack_units))
-	_net_add_button("确认消灭 %d/%d" % [_net_overstack_units.size(), excess],
-		func(): _net_answer({"units": _net_overstack_units.duplicate()}),
-		_net_overstack_units.size() != excess)
-
-
-func _net_build_bridge(options: Dictionary) -> void:
-	_net_add_note("桥：%s（%s）" % [str(options.get("name", "")), str(options.get("hex", ""))])
-	_net_add_button("爆破", func(): _net_answer({"blow": true}))
-	_net_add_button("保留", func(): _net_answer({"blow": false}))
-
-
-func _net_build_step_loss(options: Dictionary) -> void:
-	var units := _net_unit_list(options)
-	_net_add_note("炮击减损：选择承担减损的单位")
-	for unit in units:
-		var uid := str(unit.get("uid", ""))
-		var on := uid == _net_step_pick
-		_net_add_button(("✓ " if on else "   ") + str(unit.get("name", uid)),
-			func():
-				_net_step_pick = uid
-				_net_rebuild_decision())
-	_net_add_button("撤回刚才的指派", func():
-		_net_step_pick = ""
-		_net_rebuild_decision(), _net_step_pick == "")
-	_net_add_button("确认减损", func(): _net_answer({"unit": _net_step_pick}), _net_step_pick == "")
-

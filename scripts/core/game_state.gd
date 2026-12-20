@@ -5359,14 +5359,14 @@ func apply_combat_losses(d: Dictionary, prefix: String, plan: Dictionary) -> voi
 	d[marker] = true
 
 
-func finish_combat_advance(d: Dictionary, ids: Array) -> void:
+func finish_combat_advance(d: Dictionary, ids: Array, advance_paths: Dictionary = {}) -> void:
 	var target := str(d.get("target", ""))
 	if not combat_allows_advance(target, d["attacker_ids"]) or not _retreat_resolution.is_empty():
 		return
 	if bool(d.get("overrun", false)):
 		advance_after_combat(target, d["attacker_ids"], 1, true)
 	elif int(d.get("atk_steps_used", 0)) == 0:
-		advance_after_combat(target, ids, int(d.get("def_retreat", 0)))
+		advance_after_combat(target, ids, int(d.get("def_retreat", 0)), false, advance_paths)
 
 
 ## 结果串解析：A#/D# 丢步、r# 退格、d# 替代结果（INS 城市）。同一串可带攻守两段，

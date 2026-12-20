@@ -191,8 +191,6 @@ func _handle_command(msg: Dictionary, seat: String) -> Dictionary:
 		return {"ok": true, "seq": seq, "duplicate": true,
 			"messages": _broadcast(Proto.make_committed(match_id, seq,
 				{}, state.log_lines.slice(maxi(0, state.log_lines.size() - 2)), _public_decision(seat)))}
-	if seq == 0 and kind in ["setup_place", "setup_confirm"]:
-		pass
 	if expected != seq:
 		return _fail(Proto.ERR_STALE_SEQ if expected < seq else Proto.ERR_FUTURE_SEQ)
 	if bool(state.game_over):
@@ -222,7 +220,7 @@ func _handle_command(msg: Dictionary, seat: String) -> Dictionary:
 				return _fail(Proto.ERR_ILLEGAL, "插入空袭前先点空军栏")
 		else:
 			return _fail(Proto.ERR_ILLEGAL, "先结算已宣布的炮击")
-	if not interrupt_cmd and kind not in ["setup_place", "setup_confirm"] \
+	if not interrupt_cmd and kind not in ["setup_place", "setup_auto", "setup_confirm"] \
 			and not (kind == "engineer" and str((payload as Dictionary).get("kind", "")) == "setup_ferry") \
 			and side != str(state.active_side):
 		# 1.6b：作品允许的打断方在自己的空袭阶段也能出手，不能只看 active_side。
@@ -318,6 +316,8 @@ func _apply_command(kind: String, side: String, payload: Dictionary) -> Dictiona
 	match kind:
 		"setup_place":
 			return _do_setup_place(side, payload)
+		"setup_auto":
+			return _do_setup_auto(side)
 		"setup_confirm":
 			return _do_setup_confirm(side)
 		"move":
@@ -365,6 +365,16 @@ func _do_setup_place(side: String, payload: Dictionary) -> Dictionary:
 			return {"ok": false, "error": Proto.ERR_ILLEGAL,
 				"detail": str(r.get("reason", ""))}
 	return {"ok": true}
+
+
+func _do_setup_auto(side: String) -> Dictionary:
+	if not state.setup_active or side != str(state.setup_side):
+		return {"ok": false, "error": Proto.ERR_WRONG_SEAT}
+	var n: int = state.setup_auto_side(side)
+	var events: Array = []
+	if n > 0:
+		events.append("%s 自动初设 %d 个单位" % [state.side_name(side), n])
+	return {"ok": true, "events": events}
 
 
 func _do_setup_confirm(side: String) -> Dictionary:

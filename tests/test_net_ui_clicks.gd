@@ -107,6 +107,27 @@ func _options(app) -> Array:
 	return app._net_decision_body.find_children("*", "OptionButton", true, false)
 
 
+func _cell_panel(app, tip: String) -> PanelContainer:
+	for n in app.choice_list.find_children("*", "PanelContainer", true, false):
+		if str(n.tooltip_text) == tip:
+			return n
+	return null
+
+
+func _real_units(app, side: String, count: int) -> Array:
+	var out: Array = []
+	for uid in app.state.unit_state:
+		if not app.state.is_alive(str(uid)):
+			continue
+		if str(app.state.unit_side(str(uid))) != side:
+			continue
+		out.append({"uid": str(uid), "name": app.state.unit_name(str(uid)),
+			"from": str(app.state.unit_state[uid].get("hex", ""))})
+		if out.size() >= count:
+			break
+	return out
+
+
 func _show(app, fake, d: Dictionary) -> void:
 	app._net_last_seq = int(fake.client.seq)
 	app._net_last_decision_id = str(d.get("id", ""))
@@ -146,6 +167,15 @@ func _run() -> void:
 	if app.state == null:
 		quit(1)
 		return
+	var legacy_net_ui: Array = []
+	for fn in ["_net_open_choice_loss", "_net_fill_choice_loss_groups", "_net_loss_group_row",
+			"_net_open_choice_retreat_loss", "_net_open_choice_retreat_hop",
+			"_net_refresh_choice_retreat_hop", "_net_hop_group_row", "_net_hop_cell",
+			"_net_open_choice_advance", "_net_open_choice_overstack",
+			"_net_open_choice_step_loss", "_net_toggle_count", "_net_expand_counts"]:
+		if app.has_method(fn):
+			legacy_net_ui.append(fn)
+	check("联机不再保留自造待选渲染/提交函数", legacy_net_ui, [])
 	app._net_last_seq = int(fake.client.seq)
 
 	# 1) 战斗损失：复用单人战果窗（算子格 + 剩余步数方片），撤退 2 格 + 承担 1 点。
@@ -161,113 +191,132 @@ func _run() -> void:
 		pips.get_child_count() if pips != null else -1, 1)
 	check("战斗损失窗不再用下拉档位",
 		app.choice_card.find_children("*", "OptionButton", true, false).size(), 0)
-	app._net_toggle_count("C004", 1)
+	app._assign_loss("C004")
 	check("战斗损失窗显示已派点数", str(app.choice_count.text), "1/1")
+	check("损失点选记入单人日志", app._closs_log.get("def", []), ["C004"])
 	check("战斗损失确认可点", not app.choice_ok.disabled, true)
 	await _click(app.choice_ok)
 	var a1 := _last_answer(fake)
 	check("战斗损失发出答复", a1.get("kind", ""), "combat_loss")
 	check("战斗损失负载", a1.get("choice", {}), {"steps": 2, "units": ["C004"]})
 
-	# 2) 撤退逐格：每个单位都要由本席选落点，不预选第一格。
+	# 2) 撤退逐格：复用单人撤退窗（choice_card + 盘面青环），不预选落点。
 	var d2 := {"id": "p7-hop", "kind": "retreat_hop", "mine": true,
-		"options": {"units": [
-			{"uid": "A1", "name": "Rifle A", "hexes": ["10.01", "10.02"]},
-			{"uid": "A2", "name": "Rifle B", "hexes": ["11.01"]}]}}
+		"owner": "axis", "options": {"steps": 1, "units": [
+			{"uid": "A1", "name": "Rifle A", "from": "10.00", "hexes": ["10.01", "10.02"]},
+			{"uid": "A2", "name": "Rifle B", "from": "11.00", "hexes": ["11.01"]}]}}
 	await _show(app, fake, d2)
-	check("撤退逐格窗可见", app._net_decision_panel.visible, true)
-	var hop_picks := _options(app)
-	check("撤退逐格不预选落点", hop_picks.size(), 2)
-	if hop_picks.size() == 2:
-		check("第一枚仍是占位项", hop_picks[0].selected, 0)
-		check("第二枚仍是占位项", hop_picks[1].selected, 0)
-	var hop_ok := _button_prefix(app, "确认撤退落点")
-	check("未选落点时确认禁用", hop_ok != null and hop_ok.disabled, true)
-	if hop_picks.size() == 2:
-		await _select_option(hop_picks[0], 1)
-	hop_picks = _options(app)
-	if hop_picks.size() == 2:
-		await _select_option(hop_picks[1], 1)
-	hop_ok = _button_prefix(app, "确认撤退落点")
-	check("两枚都选完后确认可点", hop_ok != null and not hop_ok.disabled, true)
-	if hop_ok != null:
-		await _click(hop_ok)
+	check("撤退逐格复用单人窗", app.choice_card.visible, true)
+	check("撤退逐格不再打开联机面板", app._net_decision_panel.visible, false)
+	check("撤退逐格不再用下拉", _options(app).size(), 0)
+	check("撤退逐格沿用单人路径表", app._cretreat_paths.get("def", {}).size(), 0)
+	check("未选落点时确认禁用", app.choice_ok.disabled, true)
+	check("聚焦单位亮出合法青环", app.board.choice_hexes, ["10.01", "10.02"])
+	app._on_choice_hex("10.01")
+	await process_frame
+	check("先选第一枚落点", app._retreat_path("A1"), ["10.01"])
+	check("焦点自动落到下一枚", app._csel, ["A2"])
+	check("第二枚亮出合法青环", app.board.choice_hexes, ["11.01"])
+	app._on_choice_hex("11.01")
+	await process_frame
+	check("两枚都选完后确认可点", not app.choice_ok.disabled, true)
+	check("撤退点数显示", str(app.choice_count.text), "2/2")
+	await _click(app.choice_ok)
 	var a2 := _last_answer(fake)
 	check("撤退逐格发出答复", a2.get("kind", ""), "retreat_hop")
 	check("撤退逐格负载", a2.get("choice", {}),
-		{"paths": {"A1": "10.01", "A2": "11.01"}})
+		{"paths": {"A1": ["10.01"], "A2": ["11.01"]}})
 
-	# 3) 撤退折损：两枚各吃 1 点。
+	# 3) 撤退折损：复用单人指派卡，两枚各吃 1 点。
 	var d3 := {"id": "p7-rloss", "kind": "retreat_loss", "mine": true,
+		"owner": "axis",
 		"options": {"count": 2, "units": [
-			{"uid": "B1", "name": "Rifle C", "capacity": 1},
-			{"uid": "B2", "name": "Rifle D", "capacity": 1}]}}
+			{"uid": "B1", "name": "Rifle C", "capacity": 1, "hex": "01.01"},
+			{"uid": "B2", "name": "Rifle D", "capacity": 1, "hex": "01.01"}]}}
 	await _show(app, fake, d3)
-	check("撤退折损窗可见", app._net_decision_panel.visible, true)
-	var b1 := _button_with(app, "Rifle C")
-	var b2 := _button_with(app, "Rifle D")
-	check("撤退折损有两个单位", b1 != null and b2 != null, true)
-	if b1 != null:
-		await _click(b1)
-	# 点一次会重建面板，第二枚必须重新找。
-	b2 = _button_with(app, "Rifle D")
-	if b2 != null:
-		await _click(b2)
-	var rl_ok := _button_prefix(app, "确认折损")
-	check("撤退折损确认可点", rl_ok != null and not rl_ok.disabled, true)
-	if rl_ok != null:
-		await _click(rl_ok)
+	check("撤退折损复用单人窗", app.choice_card.visible, true)
+	check("撤退折损不再打开联机面板", app._net_decision_panel.visible, false)
+	check("撤退折损窗标题", str(app.choice_title.text).ends_with("指派撤退折损"), true)
+	var rl1 := _cell_panel(app, "Rifle C")
+	var rl2 := _cell_panel(app, "Rifle D")
+	check("撤退折损有两个单位格", rl1 != null and rl2 != null, true)
+	if rl1 != null:
+		await _click(rl1)
+	rl2 = _cell_panel(app, "Rifle D")
+	if rl2 != null:
+		await _click(rl2)
+	check("撤退折损点数显示", str(app.choice_count.text), "2/2")
+	check("撤退折损确认可点", not app.choice_ok.disabled, true)
+	await _click(app.choice_ok)
 	var a3 := _last_answer(fake)
 	check("撤退折损发出答复", a3.get("kind", ""), "retreat_loss")
-	check("撤退折损负载", a3.get("choice", {}).get("order", []).size(), 2)
+	var order3: Array = a3.get("choice", {}).get("order", [])
+	order3.sort()
+	check("撤退折损负载", order3, ["B1", "B2"])
 
-	# 4) 推进：选第一枚后确认。
-	var d4 := {"id": "p7-adv", "kind": "advance", "mine": true,
-		"options": {"units": [
-			{"uid": "D1", "name": "Panzer A"}, {"uid": "D2", "name": "Panzer B"}]}}
+	# 4) 推进：复用单人推进窗（算子格勾选），默认只进目标格。
+	var adv_units := _real_units(app, "axis", 2)
+	check("准备推进单位", adv_units.size(), 2)
+	var au1: Dictionary = adv_units[0] if adv_units.size() > 0 else {}
+	var d4 := {"id": "p7-adv", "kind": "advance", "mine": true, "owner": "axis",
+		"options": {"target": "", "steps": 1, "units": adv_units}}
 	await _show(app, fake, d4)
-	check("推进窗可见", app._net_decision_panel.visible, true)
-	var adv_unit := _button_with(app, "Panzer A")
-	check("推进窗有单位", adv_unit != null, true)
-	if adv_unit != null:
-		await _click(adv_unit)
-	var adv_ok := _button_prefix(app, "确认推进")
-	check("推进确认可点", adv_ok != null and not adv_ok.disabled, true)
-	if adv_ok != null:
-		await _click(adv_ok)
+	check("推进复用单人窗", app.choice_card.visible, true)
+	check("推进不再打开联机面板", app._net_decision_panel.visible, false)
+	check("推进窗标题", str(app.choice_title.text).begins_with("战后推进"), true)
+	var adv_cell := _cell_panel(app, str(au1.get("name", "")))
+	check("推进窗有单位算子格", adv_cell != null, true)
+	if adv_cell != null:
+		await _click(adv_cell)
+	check("推进选中一枚", app._cadv.size(), 1)
+	check("推进确认可点", app.choice_ok != null and not app.choice_ok.disabled, true)
+	await _click(app.choice_ok)
 	var a4 := _last_answer(fake)
 	check("推进发出答复", a4.get("kind", ""), "advance")
-	check("推进负载", a4.get("choice", {}), {"units": ["D1"]})
+	var auid := str(au1.get("uid", ""))
+	check("推进负载", a4.get("choice", {}).get("units", []), [auid])
+	check("推进负载带路径表", (a4.get("choice", {}).get("paths", {}) as Dictionary).has(auid), true)
 
-	# 5) 超堆叠：消灭 1 枚。
-	var d5 := {"id": "p7-oss", "kind": "overstack", "mine": true,
-		"options": {"hex": "12.03", "excess": 1, "units": [
-			{"uid": "E1", "name": "Stug A"}, {"uid": "E2", "name": "Stug B"}]}}
+	# 5) 超堆叠：复用单人算子格，消灭 1 枚。
+	var oss_units := _real_units(app, "axis", 2)
+	var ou1: Dictionary = oss_units[0] if oss_units.size() > 0 else {}
+	var d5 := {"id": "p7-oss", "kind": "overstack", "mine": true, "owner": "axis",
+		"options": {"hex": "12.03", "excess": 1, "side": "axis", "units": oss_units}}
 	await _show(app, fake, d5)
-	check("超堆叠窗可见", app._net_decision_panel.visible, true)
-	var oss_unit := _button_with(app, "Stug A")
-	if oss_unit != null:
-		await _click(oss_unit)
-	var oss_ok := _button_prefix(app, "确认消灭")
-	check("超堆叠确认可点", oss_ok != null and not oss_ok.disabled, true)
-	if oss_ok != null:
-		await _click(oss_ok)
+	check("超堆叠复用单人窗", app.choice_card.visible, true)
+	check("超堆叠不再打开联机面板", app._net_decision_panel.visible, false)
+	check("超堆叠未选时确认禁用", app.choice_ok.disabled, true)
+	var oss_cell := _cell_panel(app, str(ou1.get("name", "")))
+	if oss_cell != null:
+		await _click(oss_cell)
+	check("超堆叠选中一枚", app._oss_pick.size(), 1)
+	check("超堆叠确认可点", not app.choice_ok.disabled, true)
+	await _click(app.choice_ok)
 	var a5 := _last_answer(fake)
 	check("超堆叠发出答复", a5.get("kind", ""), "overstack")
-	check("超堆叠负载", a5.get("choice", {}), {"units": ["E1"]})
+	check("超堆叠负载", a5.get("choice", {}), {"units": [str(ou1.get("uid", ""))]})
 
-	# 6) 爆桥：点爆破。
+	# 6) 爆桥：复用单人 bridge_window（刷新不收起），点爆破。
 	var d6 := {"id": "p7-bridge", "kind": "bridge", "mine": true,
-		"options": {"name": "Waal Bridge", "hex": "14.02"}}
+		"owner": "axis", "options": {"name": "Waal Bridge", "hex": "14.02"}}
 	await _show(app, fake, d6)
-	check("爆桥窗可见", app._net_decision_panel.visible, true)
-	var blow := _button_prefix(app, "爆破")
-	check("爆桥有爆破按钮", blow != null, true)
+	check("爆桥复用单人桥窗", app.bridge_window.visible, true)
+	check("爆桥不再打开联机面板", app._net_decision_panel.visible, false)
+	app._refresh()
+	await process_frame
+	check("视图刷新不收起爆桥窗", app.bridge_window.visible, true)
+	var blow: Button = null
+	for b in app.bridge_window.find_children("*", "Button", true, false):
+		if str(b.text).begins_with("爆破"):
+			blow = b
+			break
+	check("爆桥窗有爆破按钮", blow != null, true)
 	if blow != null:
 		await _click(blow)
 	var a6 := _last_answer(fake)
 	check("爆桥发出答复", a6.get("kind", ""), "bridge")
 	check("爆桥负载", a6.get("choice", {}), {"blow": true})
+	check("爆桥答完收起", app.bridge_window.visible, false)
 
 	# 7) 增援：直接复用单人增援窗（罗斯托夫 2.2 第 2 回合轴心）。
 	var st7 = app.state
@@ -301,22 +350,21 @@ func _run() -> void:
 	app.reinf_window.visible = false
 	app._reinf_sig = ""
 
-	# 8) 炮击减损：不预选第一枚，先点单位再确认。
+	# 8) 炮击减损：复用单人减损卡，不预选第一枚，先点单位再确认。
 	var d8 := {"id": "p7-step", "kind": "step_loss", "mine": true,
 		"options": {"units": [
 			{"uid": "F1", "name": "Gren A"}, {"uid": "F2", "name": "Gren B"}]}}
 	await _show(app, fake, d8)
-	check("炮击减损窗可见", app._net_decision_panel.visible, true)
-	var step_ok := _button_prefix(app, "确认减损")
-	check("未选单位时确认禁用", step_ok != null and step_ok.disabled, true)
-	var step_a := _button_with(app, "Gren A")
+	check("炮击减损复用单人窗", app.choice_card.visible, true)
+	check("炮击减损不再打开联机面板", app._net_decision_panel.visible, false)
+	check("未选单位时确认禁用", app.choice_ok.disabled, true)
+	var step_a := _cell_panel(app, "Gren A")
 	check("炮击减损有单位", step_a != null, true)
 	if step_a != null:
 		await _click(step_a)
-	step_ok = _button_prefix(app, "确认减损")
-	check("选中后可确认", step_ok != null and not step_ok.disabled, true)
-	if step_ok != null:
-		await _click(step_ok)
+	check("选中后可确认", not app.choice_ok.disabled, true)
+	check("炮击减损确认文案", str(app.choice_ok.text), "减损")
+	await _click(app.choice_ok)
 	var a8 := _last_answer(fake)
 	check("炮击减损发出答复", a8.get("kind", ""), "step_loss")
 	check("炮击减损负载", a8.get("choice", {}), {"unit": "F1"})
@@ -342,6 +390,12 @@ func _run() -> void:
 		afb._refresh()
 		await process_frame
 		check("初设结束按钮可点", afb.end_button != null and not afb.end_button.disabled, true)
+		check("联机初设露出自动初设按钮",
+			afb.setup_auto_button != null and afb.setup_auto_button.visible, true)
+		if afb.setup_auto_button != null and afb.setup_auto_button.visible:
+			await _click(afb.setup_auto_button)
+			var s0 := _last_submit(afb_fake)
+			check("自动初设发出命令", s0.get("kind", ""), "setup_auto")
 		if afb.end_button != null:
 			await _click(afb.end_button)
 		var s1 := _last_submit(afb_fake)

@@ -91,8 +91,8 @@ func _run() -> void:
 			{"uid": "C004", "name": "3-5-6 Mot Inf", "capacity": 1}]}}
 	_show(app, fake, d1)
 	check("待选窗打开", app.choice_card.visible, true)
-	app._net_toggle_count("C004", 1)
-	app._net_commit_choice_loss()
+	app._assign_loss("C004")
+	app._choice_primary()
 	check("提交一次答复", fake.answers.size(), 1)
 	check("提交后本地待选已清空", app._net_decision_data.is_empty(), true)
 	check("提交后旧待选窗关闭", app.choice_card.visible, false)
