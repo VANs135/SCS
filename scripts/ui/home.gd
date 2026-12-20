@@ -973,6 +973,9 @@ func _ai_difficulty_panel(parent: Control, pos: Vector2, width: float, detailed:
 	var height := 88.0 if detailed else 34.0
 	var card := _panel(parent, pos, Vector2(width, height), _style(C_CARD, C_LINE, 7))
 	card.name = "AiDifficultyPanel"
+	card.set_meta("ai_panel_pos", pos)
+	card.set_meta("ai_panel_width", width)
+	card.set_meta("ai_panel_detailed", detailed)
 	var x := 14.0
 	var btn_w := 0.0
 	var y := 0.0
@@ -1012,7 +1015,29 @@ func _set_ai_difficulty(value) -> void:
 	if next == ai_difficulty:
 		return
 	ai_difficulty = next
-	_render()
+	# 只原地刷新难度块，不整页重建；否则剧本列表的 ScrollContainer 会被重造，
+	# 滚动位置回弹造成画面跳动。
+	_refresh_ai_difficulty_panels()
+
+
+func _refresh_ai_difficulty_panels() -> void:
+	if not is_instance_valid(page_root):
+		return
+	var panels: Array = page_root.find_children("AiDifficultyPanel", "Panel", true, false)
+	for old in panels:
+		if not is_instance_valid(old):
+			continue
+		var parent: Control = old.get_parent() as Control
+		if parent == null:
+			continue
+		var pos: Vector2 = old.get_meta("ai_panel_pos", old.position)
+		var width: float = float(old.get_meta("ai_panel_width", old.size.x))
+		var detailed: bool = bool(old.get_meta("ai_panel_detailed", false))
+		var idx: int = old.get_index()
+		parent.remove_child(old)
+		old.queue_free()
+		var fresh := _ai_difficulty_panel(parent, pos, width, detailed)
+		parent.move_child(fresh, idx)
 
 
 func _mode_back_page() -> String:

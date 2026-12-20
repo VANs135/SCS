@@ -167,6 +167,35 @@ func _run() -> void:
 				brief_text += l.text + "\n"
 		check("INS brief drops the empty VP table", brief_text.contains("VP 地点"), false)
 		check("INS brief states the win condition", brief_text.contains("胜利条件"), true)
+		# 滚到最下方选最后一本剧本，再切 AI 难度：只原地刷新难度块，不能重建整页
+		# 把剧本列表的 ScrollContainer 重造回顶端，造成可见的跳动。
+		var bottom_pos := int(maxf(0.0,
+			list_scroll.get_v_scroll_bar().max_value - list_scroll.size.y))
+		list_scroll.scroll_vertical = bottom_pos
+		await process_frame
+		var bottom_scroll := _find_scroll(home.page_root)
+		var bottom_pos_now := bottom_scroll.scroll_vertical if bottom_scroll != null else -1
+		var bottom_list := bottom_scroll.get_child(0) if bottom_scroll != null else null
+		if bottom_list != null:
+			var last_row := bottom_list.get_child(bottom_list.get_child_count() - 1)
+			last_row.emit_signal("gui_input", click)
+			await process_frame
+		var picked_scroll := _find_scroll(home.page_root)
+		check("selecting the bottom scenario keeps the list scroll",
+			picked_scroll.scroll_vertical if picked_scroll != null else -1, bottom_pos_now)
+		var panel_before: Node = home.page_root.find_child("AiDifficultyPanel", true, false)
+		var panel_before_id: int = panel_before.get_instance_id() if panel_before != null else 0
+		home.ai_difficulty = "veteran"
+		home._set_ai_difficulty("ace")
+		await process_frame
+		var after_ai := _find_scroll(home.page_root)
+		check("changing AI difficulty keeps the scenario scroll node",
+			after_ai == picked_scroll, true)
+		check("changing AI difficulty does not jump the scenario list",
+			after_ai.scroll_vertical if after_ai != null else -1, bottom_pos_now)
+		var panel_after: Node = home.page_root.find_child("AiDifficultyPanel", true, false)
+		check("AI difficulty panel refreshes in place",
+			panel_after != null and panel_after.get_instance_id() != panel_before_id, true)
 	check("Rostov keeps the Axis seat",
 		home._resolve_player_side("rostov-41", "axis"), "axis")
 
