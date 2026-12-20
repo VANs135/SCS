@@ -992,6 +992,7 @@ func view_for(seat: String) -> Dictionary:
 		"ammo": state.ammo.duplicate(true),
 		"barrage": state.barrage.snapshot() if state.barrage != null else {},
 		"reinfDue": state.due_reinforcements.duplicate(true),
+		"reinf": _public_reinf(side),
 		"air": NetAirdrop.view_for(state, side, last_air),
 		"lastEngineer": last_engineer.duplicate(true),
 		"work": _view_work(seat),
@@ -1056,6 +1057,18 @@ func _view_work(seat: String = "") -> Dictionary:
 		"engineerWorks": state.engineer_works.duplicate(true),
 		"eliminated": state.eliminated.duplicate(true),
 		"exitLog": state.exit_log.duplicate(true),
+	}
+
+
+## 增援入场窗复用单人界面：只把「是否停窗 + 本回合待处理组」发给归属方，
+## 客机凭同一份 GameState 自带的地图/单位定义渲染出与单机相同的窗口。
+func _public_reinf(side: String) -> Dictionary:
+	var mine := side != "" and side == str(state.active_side)
+	if not mine or not bool(state.reinforcement_hold_pending):
+		return {"hold": false, "choices": []}
+	return {
+		"hold": true,
+		"choices": state.reinforcement_choices.duplicate(true),
 	}
 
 

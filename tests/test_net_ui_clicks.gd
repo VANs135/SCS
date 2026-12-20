@@ -269,18 +269,37 @@ func _run() -> void:
 	check("爆桥发出答复", a6.get("kind", ""), "bridge")
 	check("爆桥负载", a6.get("choice", {}), {"blow": true})
 
-	# 7) 增援：第一组进入入场格。
+	# 7) 增援：直接复用单人增援窗（罗斯托夫 2.2 第 2 回合轴心）。
+	var st7 = app.state
+	st7.setup_active = false
+	st7.dz_active = false
+	st7.turn = 2
+	st7.active_side = "axis"
+	st7.phase = GameState.Phase.REINFORCEMENT
+	st7.begin_phase()
+	app._refresh()
 	var d7 := {"id": "p7-reinf", "kind": "reinforcement", "mine": true,
-		"options": {"groups": [{"index": 3, "formation": "9 Pz", "count": 4}]}}
+		"owner": "axis", "options": {}}
 	await _show(app, fake, d7)
-	check("增援窗可见", app._net_decision_panel.visible, true)
-	var enter := _button_prefix(app, "进入入场格")
-	check("增援有入场按钮", enter != null, true)
-	if enter != null:
-		await _click(enter)
+	check("增援复用单人增援窗", app.reinf_window.visible, true)
+	check("增援不再打开联机决策面板", app._net_decision_panel.visible, false)
+	check("联机面板不再有旧增援按钮", _button_with(app, "进入入场格") == null, true)
+	var auto_btn: Button = null
+	for b in app.reinf_window.find_children("*", "Button", true, false):
+		if str(b.text).begins_with("自动入场"):
+			auto_btn = b
+			break
+	check("增援窗带单人自动入场按钮", auto_btn != null, true)
+	if auto_btn != null:
+		await _click(auto_btn)
 	var a7 := _last_answer(fake)
 	check("增援发出答复", a7.get("kind", ""), "reinforcement")
-	check("增援负载", a7.get("choice", {}), {"index": 3, "action": "enter"})
+	check("增援负载动作", a7.get("choice", {}).get("action", ""), "enter")
+	check("增援负载带组索引", int(a7.get("choice", {}).get("index", -1)) >= 0, true)
+	st7.reinforcement_hold_pending = false
+	st7.reinforcement_choices = []
+	app.reinf_window.visible = false
+	app._reinf_sig = ""
 
 	# 8) 炮击减损：不预选第一枚，先点单位再确认。
 	var d8 := {"id": "p7-step", "kind": "step_loss", "mine": true,

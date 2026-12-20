@@ -3546,19 +3546,7 @@ func _build_reinf_window() -> void:
 		Color(0.16, 0.30, 0.17, 1.0), Color(0.35, 0.60, 0.36, 1.0), 5))
 	foot.add_theme_stylebox_override("hover", _style(
 		Color(0.20, 0.38, 0.21, 1.0), Color(0.45, 0.72, 0.45, 1.0), 5))
-	foot.pressed.connect(func():
-		if state == null:
-			return
-		_reinf_sel.clear()
-		_reinf_sel_group = -1
-		_reinf_hexes = []
-		var rseq := state.reinforcement_seq
-		state.finish_reinforcement_decisions()
-		if state.reinforcement_seq != rseq:
-			_toast(_reinf_text())
-		_refresh()
-		if _is_pve() and not state.game_over and state.active_side == ai_side:
-			_ai_turn())
+	foot.pressed.connect(_reinf_confirm)
 	box.add_child(foot)
 
 
@@ -4337,9 +4325,35 @@ func _reinf_counter(uid: String, index: int, selected: bool, spent: bool = false
 	return cell
 
 
+func _reinf_confirm() -> void:
+	if state == null:
+		return
+	_reinf_sel.clear()
+	_reinf_sel_group = -1
+	_reinf_hexes = []
+	_reinf_sig = ""
+	if _is_net():
+		_net_answer({"action": "confirm"})
+		return
+	var rseq := state.reinforcement_seq
+	state.finish_reinforcement_decisions()
+	if state.reinforcement_seq != rseq:
+		_toast(_reinf_text())
+	_refresh()
+	if _is_pve() and not state.game_over and state.active_side == ai_side:
+		_ai_turn()
+
+
 ## 灰贴图点一下：这一枚从图上收回，回到待放列表。
 func _reinf_unplace(index: int, uid: String) -> void:
 	if state == null:
+		return
+	if _is_net():
+		_reinf_sel.clear()
+		_reinf_sel_group = -1
+		_reinf_hexes = []
+		_reinf_sig = ""
+		_net_answer({"index": index, "action": "unplace", "uid": uid})
 		return
 	var r: Dictionary = state.unplace_reinforcement_unit(index, uid)
 	if not bool(r.get("ok", false)):
@@ -4381,6 +4395,15 @@ func _on_reinf_pick_hex(hx: String) -> bool:
 	if not _reinf_hexes.has(hx):
 		_toast("点高亮格放置")
 		return true
+	if _is_net():
+		var index := _reinf_sel_group
+		var uids: Array = _reinf_sel.duplicate()
+		_reinf_sel.clear()
+		_reinf_sel_group = -1
+		_reinf_hexes = []
+		_reinf_sig = ""
+		_net_answer({"index": index, "action": "place", "hex": hx, "uids": uids})
+		return true
 	var r: Dictionary = state.place_reinforcement_units(_reinf_sel_group, hx, _reinf_sel.duplicate())
 	if not bool(r.get("ok", false)):
 		_toast(str(r.get("reason", "放不下")))
@@ -4416,6 +4439,13 @@ func _reinf_button(text: String, bg: Color) -> Button:
 
 func _reinf_decide(index: int, action: String) -> void:
 	if state == null:
+		return
+	if _is_net():
+		_reinf_sel.clear()
+		_reinf_sel_group = -1
+		_reinf_hexes = []
+		_reinf_sig = ""
+		_net_answer({"index": index, "action": action})
 		return
 	var rseq := state.reinforcement_seq
 	if not state.resolve_reinforcement(index, action):
@@ -7513,6 +7543,12 @@ func _on_action(action: String) -> void:
 						and bool(state.profile.replacement_need_choice(state, str(state.active_side))):
 					_toast("本回合还有补充兵没有用（1.11）")
 					_refresh()
+					return
+				if state.phase == GameState.Phase.REINFORCEMENT and _net_reinf_active() \
+						and not _net_decision_data.is_empty() \
+						and bool(_net_decision_data.get("mine", false)):
+					# 和单人点结束一致：增援还压着就按「全部入场」收尾。
+					_reinf_confirm()
 					return
 			_net_submit("end_phase", {})
 		return
@@ -11622,6 +11658,9 @@ func _net_reset_view_cache() -> void:
 		_net_decision_panel.visible = false
 	_net_close_choice_card()
 	_net_decision_data = {}
+	if reinf_window != null:
+		reinf_window.visible = false
+	_reinf_sig = ""
 
 
 func _net_poll() -> void:
@@ -11870,6 +11909,10 @@ func _net_answer(choice: Dictionary) -> void:
 		var msg := str(r.get("detail", r.get("error", "裁判拒绝")))
 		_toast("联机待选：" + msg)
 		return
+	if _net_decision_kind == "reinforcement":
+		if reinf_window != null:
+			reinf_window.visible = false
+		_reinf_sig = ""
 	_net_decision_data = {}
 	_net_decision_id = ""
 	_net_decision_kind = ""
@@ -11930,6 +11973,17 @@ func _net_refresh_status() -> void:
 		_net_status_label.text = txt
 
 
+func _net_reinf_active() -> bool:
+	if not _is_net() or state == null:
+		return false
+	if _net_decision_kind != "reinforcement" or _net_decision_data.is_empty() \
+			or not bool(_net_decision_data.get("mine", false)):
+		return false
+	return state.reinforcement_hold_pending \
+		and not state.game_over and not state.setup_active and not state.dz_active \
+		and _side_can_see(str(state.active_side))
+
+
 func _net_after_refresh() -> void:
 	if _net_decision_panel == null:
 		return
@@ -11940,6 +11994,7 @@ func _net_after_refresh() -> void:
 	var keep_air := _net_fj() or _net_air_mode() == NetCaps.AIR_INS_HISTORICAL
 	var keep_dz := state != null and state.dz_active and _side_can_see(str(state.dz_side))
 	var keep_repl := repl_window != null and repl_window.visible and _repl_active()
+	var keep_reinf := _net_reinf_active()
 	var keep_split := air_pick_window != null and air_pick_window.visible \
 		and _air_pick_hex == "" and _air_split_pending_side() != ""
 	# 点名窗（已锁定目标格）是纯本机 UI：和 PVE 一样，视图刷新不该把它关掉，
@@ -11955,6 +12010,8 @@ func _net_after_refresh() -> void:
 			continue
 		if keep_repl and w == repl_window:
 			continue
+		if keep_reinf and w == reinf_window:
+			continue
 		if keep_split and (w == air_pick_window or w == air_split_window):
 			continue
 		if keep_pick and w == air_pick_window:
@@ -11967,6 +12024,8 @@ func _net_after_refresh() -> void:
 		_refresh_air_window()
 	if keep_repl:
 		_refresh_repl_window()
+	if keep_reinf:
+		_refresh_reinf_window()
 	if keep_split:
 		_refresh_air_split_window()
 	if keep_pick:
@@ -12003,6 +12062,8 @@ func _net_after_refresh() -> void:
 		choice_card.move_to_front()
 	else:
 		_net_decision_panel.move_to_front()
+	if keep_reinf and reinf_window != null and reinf_window.visible:
+		reinf_window.move_to_front()
 	_net_refresh_status()
 
 
@@ -12029,6 +12090,9 @@ func _net_show_decision(d: Dictionary) -> void:
 	if d.is_empty():
 		_net_decision_panel.visible = false
 		_net_close_choice_card()
+		if reinf_window != null:
+			reinf_window.visible = false
+		_reinf_sig = ""
 		return
 	_net_decision_id = str(d.get("id", ""))
 	_net_decision_kind = str(d.get("kind", ""))
@@ -12037,6 +12101,9 @@ func _net_show_decision(d: Dictionary) -> void:
 		child.queue_free()
 	if not bool(d.get("mine", false)):
 		# 等对手作答时不占半屏：收成屏幕中上方一条小信息。
+		if reinf_window != null:
+			reinf_window.visible = false
+		_reinf_sig = ""
 		_net_close_choice_card()
 		_net_layout_decision_panel(true)
 		_net_decision_title.text = "等待对手"
@@ -12054,6 +12121,17 @@ func _net_show_decision(d: Dictionary) -> void:
 	_net_reinf_pick = 0
 	_net_loss_conv = 0
 	_net_choice_mode = ""
+	if _net_decision_kind == "reinforcement":
+		# 增援入场直接复用单人增援窗：同一张窗、同一套分页/算子格/自动入场。
+		_net_decision_panel.visible = false
+		_net_close_choice_card()
+		_refresh_reinf_window()
+		if reinf_window.visible:
+			reinf_window.move_to_front()
+		return
+	if reinf_window != null:
+		reinf_window.visible = false
+		_reinf_sig = ""
 	if _net_decision_kind == "combat_loss":
 		# 和单人战果窗同一张卡：按堆叠分 A/B/C，算子下画剩余步数。
 		_net_decision_panel.visible = false
@@ -12338,7 +12416,6 @@ func _build_net_decision(d: Dictionary) -> void:
 		"advance": _net_build_advance(options)
 		"overstack": _net_build_overstack(options)
 		"bridge": _net_build_bridge(options)
-		"reinforcement": _net_build_reinforcement(options)
 		"step_loss": _net_build_step_loss(options)
 		_: _net_add_note("未知待选：" + kind)
 
@@ -12472,20 +12549,6 @@ func _net_build_bridge(options: Dictionary) -> void:
 	_net_add_note("桥：%s（%s）" % [str(options.get("name", "")), str(options.get("hex", ""))])
 	_net_add_button("爆破", func(): _net_answer({"blow": true}))
 	_net_add_button("保留", func(): _net_answer({"blow": false}))
-
-
-func _net_build_reinforcement(options: Dictionary) -> void:
-	var groups: Array = options.get("groups", [])
-	if groups.is_empty():
-		_net_add_note("没有增援可选")
-		return
-	var group: Dictionary = groups[0]
-	var index := int(group.get("index", 0))
-	_net_add_note("第 %d 组 · %s · %d 枚" % [index,
-		str(group.get("formation", "")), int(group.get("count", 0))])
-	_net_add_button("进入入场格", func(): _net_answer({"index": index, "action": "enter"}))
-	_net_add_button("顺一区", func(): _net_answer({"index": index, "action": "cw"}))
-	_net_add_button("逆一区", func(): _net_answer({"index": index, "action": "ccw"}))
 
 
 func _net_build_step_loss(options: Dictionary) -> void:

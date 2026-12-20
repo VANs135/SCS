@@ -22,6 +22,13 @@ static func apply(state, view: Dictionary) -> bool:
 		state.barrage.restore(view.get("barrage", {}) as Dictionary)
 	if view.has("reinfDue"):
 		state.due_reinforcements = (view.get("reinfDue", []) as Array).duplicate(true)
+	var reinf = view.get("reinf", {})
+	if reinf is Dictionary:
+		state.reinforcement_hold_pending = bool(reinf.get("hold", false))
+		state.reinforcement_choices = (reinf.get("choices", []) as Array).duplicate(true)
+	else:
+		state.reinforcement_hold_pending = false
+		state.reinforcement_choices = []
 	if view.has("air"):
 		_apply_air(state, view.get("air", {}) as Dictionary)
 	if view.has("work") and view.get("work") is Dictionary:

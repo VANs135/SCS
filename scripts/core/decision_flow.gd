@@ -308,6 +308,11 @@ static func _reinforcement_decision(state) -> Dictionary:
 			"formation": str(g.get("formation", "")),
 			"count": int(g.get("count", 0)),
 			"areas": g.get("areas", []),
+			"shift": int(g.get("shift", 0)),
+			"entered": int(g.get("entered", 0)),
+			"optional": bool(g.get("optional", false)),
+			"vpCost": int(g.get("vpCost", 0)),
+			"shiftable": bool(g.get("shiftable", false)),
 			"cw": g.get("cw", []),
 			"ccw": g.get("ccw", []),
 		})
@@ -497,18 +502,70 @@ static func _apply_bridge(state, options: Dictionary, choice: Dictionary) -> Dic
 
 
 static func _apply_reinforcement(state, options: Dictionary, choice: Dictionary) -> Dictionary:
-	var index := int(choice.get("index", -1))
 	var action := str(choice.get("action", ""))
-	if action not in ["enter", "cw", "ccw"]:
+	var side := str(state.active_side)
+	if not bool(state.reinforcement_hold_pending):
+		return {"ok": false, "error": Proto.ERR_BAD_DECISION}
+	match action:
+		"place":
+			var index := int(choice.get("index", -1))
+			var hx := str(choice.get("hex", ""))
+			var uids = choice.get("uids", [])
+			if hx == "" or not (uids is Array) or (uids as Array).is_empty():
+				return {"ok": false, "error": Proto.ERR_BAD_DECISION}
+			var batch: Dictionary = state._batch_at(index)
+			if batch.is_empty() or str(batch.get("side", "")) != side:
+				return {"ok": false, "error": Proto.ERR_BAD_DECISION}
+			var clean: Array = []
+			for raw in uids:
+				var uid := str(raw)
+				if uid == "" or clean.has(uid):
+					return {"ok": false, "error": Proto.ERR_BAD_DECISION}
+				clean.append(uid)
+			var placed: Dictionary = state.place_reinforcement_units(index, hx, clean)
+			if not bool(placed.get("ok", false)):
+				return {"ok": false, "error": Proto.ERR_ILLEGAL,
+					"detail": str(placed.get("reason", ""))}
+			_refresh_reinforcement_choices(state)
+			# 与单人 _on_reinf_pick_hex 相同：有 3.3 移区的作品整组落完就走；
+			# 没有移区的作品停在窗里等玩家按「确认」。
+			if state.reinforcement_choices.is_empty() and state.profile != null \
+					and state.profile.reinforcement_shift_max() > 0:
+				state.finish_reinforcement_decisions()
+			return {"ok": true}
+		"unplace":
+			var index := int(choice.get("index", -1))
+			var uid := str(choice.get("uid", ""))
+			var batch: Dictionary = state._batch_at(index)
+			if uid == "" or batch.is_empty() or str(batch.get("side", "")) != side:
+				return {"ok": false, "error": Proto.ERR_BAD_DECISION}
+			var back: Dictionary = state.unplace_reinforcement_unit(index, uid)
+			if not bool(back.get("ok", false)):
+				return {"ok": false, "error": Proto.ERR_ILLEGAL,
+					"detail": str(back.get("reason", ""))}
+			_refresh_reinforcement_choices(state)
+			return {"ok": true}
+		"confirm":
+			state.finish_reinforcement_decisions()
+			return {"ok": true}
+	var index := int(choice.get("index", -1))
+	if action not in ["enter", "cw", "ccw", "decline"]:
+		return {"ok": false, "error": Proto.ERR_BAD_DECISION}
+	var batch: Dictionary = state._batch_at(index)
+	if batch.is_empty() or str(batch.get("side", "")) != side:
 		return {"ok": false, "error": Proto.ERR_BAD_DECISION}
 	if not state.resolve_reinforcement(index, action):
 		return {"ok": false, "error": Proto.ERR_ILLEGAL}
 	# 已答复的组（入场、移区或放弃）必须从待选集合里消失；否则下一次
 	# 决策仍会拿同一索引重复列出，房主/客机点完一组后还会看到旧组。
-	state.reinforcement_choices = state.reinforcement_groups_for(str(state.active_side))
+	_refresh_reinforcement_choices(state)
 	if state.reinforcement_choices.is_empty():
 		state.finish_reinforcement_decisions()
 	return {"ok": true}
+
+
+static func _refresh_reinforcement_choices(state) -> void:
+	state.reinforcement_choices = state.reinforcement_groups_for(str(state.active_side))
 
 
 static func _apply_step_loss(state, decision: Dictionary, options: Dictionary,
