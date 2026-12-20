@@ -796,6 +796,11 @@ func hex_within_xxx_boundary(hx: String) -> bool:
 	return hex_north_of_maas(hx)
 
 
+## 北缘撤出格也受 2.2 约束：只允许 XXX Corps 边界内（含线格）的边格。
+func exit_edge_allowed(hx: String) -> bool:
+	return hex_within_xxx_boundary(hx)
+
+
 func is_xxx_boundary_line(hx: String) -> bool:
 	_ensure_xxx_boundary()
 	return _bnd_lines.has(hx)
@@ -2128,6 +2133,11 @@ func move_block_reason(state, uid: String, hx: String) -> String:
 
 
 func move_step_allowed(state, uid: String, from_hx: String, to_hx: String) -> bool:
+	# 2.2：第 30 军单位不得从界内踏出边界，路径的中间格/路过格也受约束；
+	# 出图虚拟格不在界内，但撤出必须允许；被迫退到界外的单位允许走回界内。
+	if unit_bound_by_xxx_boundary(state, uid) and not state.is_exit_hex(to_hx) \
+			and hex_within_xxx_boundary(from_hx) and not hex_within_xxx_boundary(to_hx):
+		return false
 	var d: Dictionary = state.unit_def(uid)
 	if not (d.get("capabilities", []) as Array).has("assigned_to_us_airborne"):
 		return true

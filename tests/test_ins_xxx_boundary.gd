@@ -146,6 +146,10 @@ func _run() -> void:
 		var df: Dictionary = s.walk_field(xxx_uid).get("dist", {})
 		check("XXX Corps reaches its own inside hex", df.has(in_hex), true)
 		check("XXX Corps cannot step outside", df.has(out_hex), false)
+		check("XXX Corps cannot step across boundary mid-path",
+			s.profile.move_step_allowed(s, xxx_uid, in_hex, out_hex), false)
+		check("XXX Corps may step from outside back inside",
+			s.profile.move_step_allowed(s, xxx_uid, out_hex, in_hex), true)
 		check("move reason names the boundary",
 			s.profile.move_block_reason(s, xxx_uid, out_hex) != "", true)
 		check("move inside is allowed",

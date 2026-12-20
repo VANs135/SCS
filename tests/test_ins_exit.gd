@@ -106,16 +106,40 @@ func _run() -> void:
 		check("exit row is not controlled", st.control.has(vid), false)
 	# 5.11 的北界是战场范围的北界（C/D 的 col 31），不是 E 幅的图端。
 	var edge11 := {}
+	var parents11 := {}
 	for hx in st.exit_hexes:
 		var hs := str(hx)
 		if not hs.begins_with("EXIT."):
 			continue
 		var sp := hs.split(".")
-		if sp.size() < 4:
+		if sp.size() < 5:
 			continue
 		edge11["%s.%s" % [sp[1], sp[2]]] = true
+		parents11["%s.%s.%s" % [sp[1], sp[2], sp[3]]] = true
 	check("5.11 exit row sits on play-area north boundary",
 		edge11.has("C.31") and edge11.has("D.31"), true)
+	check("5.11 exit row only has C.31/D.31", edge11.keys().size(), 2)
+	check("5.11 exit row has 21 edge hexes within XXX boundary", parents11.size(), 21)
+	check("5.11 virtual exit cells = 40 (boundary endpoints drop outside cell)", virtuals, 40)
+	var bad_bnd11 := 0
+	for p in parents11.keys():
+		if not st.profile.hex_within_xxx_boundary(str(p)):
+			bad_bnd11 += 1
+	check("5.11 exit edge hexes all within XXX boundary", bad_bnd11, 0)
+	check("5.11 C.31.14 outside-side cell excluded", st.exit_hexes.has("EXIT.C.31.14.NE"), false)
+	check("5.11 C.31.14 inside-side cell kept", st.exit_hexes.has("EXIT.C.31.14.SE"), true)
+	check("5.11 D.31.28 outside-side cell excluded", st.exit_hexes.has("EXIT.D.31.28.SE"), false)
+	check("5.11 D.31.28 inside-side cell kept", st.exit_hexes.has("EXIT.D.31.28.NE"), true)
+	check("5.11 has no spurious E_Bot.62.0 exit", parents11.has("E_Bot.62.0"), false)
+	check("5.11 has no C.31.36 exit (outside four corners)", parents11.has("C.31.36"), false)
+	check("5.11 C.31.2 included", parents11.has("C.31.2"), true)
+	check("5.11 C.31.14 included (boundary line is legal)", parents11.has("C.31.14"), true)
+	check("5.11 C.31.15 excluded (outside XXX boundary)", parents11.has("C.31.15"), false)
+	check("5.11 C.31.35 excluded (outside XXX boundary)", parents11.has("C.31.35"), false)
+	check("5.11 D.31.18 excluded (outside XXX boundary)", parents11.has("D.31.18"), false)
+	check("5.11 D.31.27 excluded (outside XXX boundary)", parents11.has("D.31.27"), false)
+	check("5.11 D.31.28 included (boundary line is legal)", parents11.has("D.31.28"), true)
+	check("5.11 D.31.35 included", parents11.has("D.31.35"), true)
 
 	# 5.11：第 5 回合前撤出 Irish Guards 与 HHC 给 2VP（按 exit_log 的回合回算）。
 	st = await _boot("5.11")
@@ -133,7 +157,7 @@ func _run() -> void:
 		required.append(str(u))
 	check("5.11 required exit group is non-empty", required.size() > 0, true)
 	for u in required:
-		st._exit_unit(str(u), "EXIT.E_Top.1.0.35.0", 1.0)
+		st._exit_unit(str(u), "EXIT.C.31.2.NE", 1.0)
 	var vp11: Dictionary = st.compute_vp()
 	var exit_line := ""
 	for line in vp11.get("details", []):
@@ -153,19 +177,33 @@ func _run() -> void:
 	# 5.12 只打 E 幅，北缘就是 E 幅 col 62 那一条；虚拟格必须挂在这条边上。
 	var edge_cols := {}
 	var edge_panels := {}
+	var parents12 := {}
 	for hx in st.exit_hexes:
 		var hxs := str(hx)
 		if not hxs.begins_with("EXIT."):
 			continue
 		var src := hxs.split(".")
-		if src.size() < 3:
+		if src.size() < 5:
 			continue
 		var parent := "%s.%s.%s" % [src[1], src[2], src[3]]
 		edge_panels[src[1]] = true
 		edge_cols[int(src[2])] = true
+		parents12[parent] = true
 	check("5.12 exit row only on E sheet cols 62", edge_cols.keys(), [62])
 	check("5.12 exit row covers both E halves",
 		edge_panels.has("E_Top") and edge_panels.has("E_Bot"), true)
+	check("5.12 exit row has exactly 17 edge hexes", parents12.size(), 17)
+	check("5.12 virtual exit cells = 34", st.exit_hexes.size(), 34)
+	var bad_bnd12 := 0
+	for p in parents12.keys():
+		if not st.profile.hex_within_xxx_boundary(str(p)):
+			bad_bnd12 += 1
+	check("5.12 exit edge hexes all within XXX boundary", bad_bnd12, 0)
+	check("5.12 includes E_Bot.62.17", parents12.has("E_Bot.62.17"), true)
+	check("5.12 includes E_Top.62.18", parents12.has("E_Top.62.18"), true)
+	check("5.12 includes E_Top.62.33", parents12.has("E_Top.62.33"), true)
+	check("5.12 excludes boundary-line E_Bot.62.16", parents12.has("E_Bot.62.16"), false)
+	check("5.12 excludes E_Top.62.34", parents12.has("E_Top.62.34"), false)
 	var vp12: Dictionary = st.compute_vp()
 	check("5.12 VP computes without manual exit", int(vp12.get("manual", 0)) <= 1, true)
 

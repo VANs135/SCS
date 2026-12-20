@@ -716,6 +716,12 @@ func in_play_area(_hx: String) -> bool:
 	return true
 
 
+## 北缘自动/显式出图时，作品层可进一步限制哪些边格可撤出。
+## 默认全允许；INS 按 2.2 限制在 XXX Corps 边界内。
+func exit_edge_allowed(_hx: String) -> bool:
+	return true
+
+
 ## 单位沿路径经过若干格之后的通知（INS 2.3：装甲营经过 DZ 即解放）。
 func on_unit_path_entered(_state, _uid: String, _path: Array) -> void:
 	pass

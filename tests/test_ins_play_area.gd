@@ -113,6 +113,10 @@ func _run() -> void:
 	check("5.11 D.31.18 在内（角点）", s11.profile.in_play_area("D.31.18"), true)
 	check("5.11 D.31.20 在内（18 以西）", s11.profile.in_play_area("D.31.20"), true)
 	check("5.11 D.31.17 在外（18 以东）", s11.profile.in_play_area("D.31.17"), false)
+	check("5.11 C.31.36 在外（四角只到 35）", s11.profile.in_play_area("C.31.36"), false)
+	check("5.11 E_Top.62.36 在外（四角只到 E36.35）", s11.profile.in_play_area("E_Top.62.36"), false)
+	check("5.11 E_Top.62.35 在内（北界角点）", s11.profile.in_play_area("E_Top.62.35"), true)
+	check("5.11 D.31.35 在内（北界角点）", s11.profile.in_play_area("D.31.35"), true)
 	check("5.11 A 图不在战场", s11.profile.in_play_area("A.40.10"), false)
 
 	# 5.12：整张 Map E

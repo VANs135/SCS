@@ -397,15 +397,19 @@ func _build_grid_cache() -> void:
 ## 文本提到 "exit … at A42.07" / "exit off the north edge"。所以这里读剧本
 ## 的 `exit` 配置，不往通规里塞开关。
 ## - `hexes`: 地图上本来就有的格（5.10 的 A.42.7）；进入即出图。
-## - `northEdge`: 图幅北缘。
+## - `northEdge`: 图幅北缘。默认按战场范围自动找各幅最北一列；
+##   也可用 `northEdge.edgeHexes` 显式列出可撤出的北缘边格（5.12 用，
+##   只允许 XXX Corps 边界内、且排除边界线所在格 E_Bot.62.16）。
 ##
 ## INS 印面的坐标约定是「北 = col 增大」，不是图像的向上：
 ## 印面行号沿 stitched 图幅的列方向排（col 1 在南、col 62 在北），
 ## 证据是 5.10/5.11 的 playingArea 原文（"south of 42.xx" 指 col ≤ 42）
 ## 与入场区 A（盟军南缘）落在 E_Bot.1.13（col 1）。所以北邻是 nb 的
 ## NE/SE 两槽，虚拟格补在格的东侧（cx + dx，cy ∓ dy/2）。
-## 北缘的判定按战场范围：范围内、北邻落在范围外的格才算图边
-## （5.11 的北界在 C/D 的 col 31 那条内部线上，5.12 是整个 E 幅的 col 62）。
+## 北缘的判定按战场范围：范围内、北邻落在范围外的格才算图边；
+## 再用 profile.exit_edge_allowed(hx) 过滤（INS 5.11/5.12 按 2.2 限 XXX Corps 边界内）：
+## 边格自身与虚拟格所在槽位对应的真实北邻都要在界内，边界线端格只保留界内一侧。
+## （5.11 的北界在 C/D 的 col 31 那条内部线上，5.12 显式列出 E 幅 col 62 的 17 格）。
 func _build_exit_hexes() -> void:
 	exit_hexes.clear()
 	exit_rule = {}
@@ -441,20 +445,38 @@ func _build_exit_hexes() -> void:
 			continue
 		var pn := str(rc.get("panel", ""))
 		max_col[pn] = maxi(int(max_col.get(pn, 0)), int(rc.get("col", 0)))
+	var edge_hexes: Array = []
+	var explicit_edges = edge.get("edgeHexes", [])
+	if explicit_edges is Array and not explicit_edges.is_empty():
+		edge_hexes = explicit_edges
+	else:
+		for k in hexes.keys():
+			var rec0 = hexes[k]
+			if not (rec0 is Dictionary):
+				continue
+			if not panels.is_empty() and not panels.has(str(rec0.get("panel", ""))):
+				continue
+			if profile != null and not profile.in_play_area(str(k)):
+				continue
+			if int(rec0.get("col", 0)) != int(max_col.get(str(rec0.get("panel", "")), 0)):
+				continue  # 只有该幅战场范围内的最北一列才是北缘
+			edge_hexes.append(k)
 	var added := 0
-	for k in hexes.keys():
+	for hx in edge_hexes:
+		var k := str(hx)
+		if not hexes.has(k):
+			continue
 		var rec = hexes[k]
 		if not (rec is Dictionary):
 			continue
-		if not panels.is_empty() and not panels.has(str(rec.get("panel", ""))):
+		if profile != null and not profile.in_play_area(k):
 			continue
-		if profile != null and not profile.in_play_area(str(k)):
+		if profile != null and profile.has_method("exit_edge_allowed") \
+				and not profile.exit_edge_allowed(k):
 			continue
 		var nbs = rec.get("nb")
 		if not (nbs is Array and nbs.size() == 6):
 			continue
-		if int(rec.get("col", 0)) != int(max_col.get(str(rec.get("panel", "")), 0)):
-			continue  # 只有该幅战场范围内的最北一列才是北缘
 		for nd in north_dirs:
 			var slot := int(nd[1])
 			var back := int(nd[2])
@@ -462,11 +484,20 @@ func _build_exit_hexes() -> void:
 			if nk != "" and hexes.has(nk):
 				if profile == null or profile.in_play_area(nk):
 					continue  # 北边还是战场内的真格（如 5.11 的 E 幅接 C 幅），不是北缘
-			var vid := "EXIT.%s.%s" % [str(k), str(nd[0])]
+				# 5.11 的 E_Bot.62.0 北邻 D.1.17 只是被 playArea 的 row 下限切掉，
+				# 属于南侧斜切边而不是北缘；否则会在地图夹角多出一个假出口。
+				if _outside_play_area_by_row_only(nk):
+					continue
+				# 虚拟格占的是这个北邻槽位；北邻本身在三十军边界外时，
+				# 该虚拟格也在界外（如 C.31.14 的 C.32.14 侧、D.31.28 的 D.32.28 侧）。
+				if profile != null and profile.has_method("exit_edge_allowed") \
+						and not profile.exit_edge_allowed(nk):
+					continue
+			var vid := "EXIT.%s.%s" % [k, str(nd[0])]
 			if hexes.has(vid):
 				continue
 			var vnb := ["", "", "", "", "", ""]
-			vnb[back] = str(k)
+			vnb[back] = k
 			hexes[vid] = {
 				"panel": "EXIT",
 				"col": int(rec.get("col", 0)),
@@ -486,6 +517,29 @@ func _build_exit_hexes() -> void:
 		# nb 表改了，HexGrid 的静态缓存和逐格方位表都要重建。
 		HexGridScript.configure(map)
 		_build_grid_cache()
+
+
+func _outside_play_area_by_row_only(hx: String) -> bool:
+	if scenario == null:
+		return false
+	var sheets = scenario.get("playAreaSheets", null)
+	if not (sheets is Dictionary) or sheets.is_empty():
+		return false
+	var parts := hx.split(".")
+	if parts.size() < 3:
+		return false
+	var box = sheets.get(str(parts[0]), null)
+	if not (box is Dictionary):
+		return false
+	var hrr = box.get("hexrow", [0, 99])
+	var rr = box.get("row", [0, 99])
+	if not (hrr is Array) or hrr.size() < 2 or not (rr is Array) or rr.size() < 2:
+		return false
+	var col := int(parts[1])
+	var row := int(parts[2])
+	var col_ok := col >= int(hrr[0]) and col <= int(hrr[1])
+	var row_ok := row >= int(rr[0]) and row <= int(rr[1])
+	return col_ok and not row_ok
 
 
 func is_exit_hex(hx: String) -> bool:
