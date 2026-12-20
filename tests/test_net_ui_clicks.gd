@@ -200,6 +200,29 @@ func _run() -> void:
 	check("战斗损失发出答复", a1.get("kind", ""), "combat_loss")
 	check("战斗损失负载", a1.get("choice", {}), {"steps": 2, "units": ["C004"]})
 
+	# 1b) 零步损、只撤退一格（如罗斯托夫 Ar1/Dr1）：也不能空白卡死。
+	var d1z := {"id": "p7-zero", "kind": "combat_loss", "mine": true,
+		"owner": "axis", "stage": "def",
+		"options": {"loss": 0, "retreat": 1,
+			"units": [{"uid": "C004", "name": "3-5-6 Mot Inf", "capacity": 1}]}}
+	await _show(app, fake, d1z)
+	check("零步损撤退仍打开损失窗", app.choice_card.visible, true)
+	check("零步损可零指派直接确认", not app.choice_ok.disabled, true)
+	check("零步损保留 9.2 改判入口", app.choice_alt.visible, true)
+	await _click(app.choice_ok)
+	var az1 := _last_answer(fake)
+	check("零步损直接确认=整段撤退", az1.get("choice", {}),
+		{"steps": 1, "units": []})
+	await _show(app, fake, d1z)
+	app._choice_secondary()
+	check("点不撤退后需要指派 1 点损失", str(app.choice_count.text), "0/1")
+	app._assign_loss("C004")
+	check("改判损失可确认", not app.choice_ok.disabled, true)
+	await _click(app.choice_ok)
+	var az2 := _last_answer(fake)
+	check("零步损改判为步损后不再撤退", az2.get("choice", {}),
+		{"steps": 0, "units": ["C004"]})
+
 	# 2) 撤退逐格：复用单人撤退窗（choice_card + 盘面青环），不预选落点。
 	var d2 := {"id": "p7-hop", "kind": "retreat_hop", "mine": true,
 		"owner": "axis", "options": {"steps": 1, "units": [

@@ -194,12 +194,15 @@ var air_open_button: Button
 var air_close_button: Button
 ## 3.3: 德军增援入场区平移（入场 / 顺一区 / 逆一区）。按入场区分页，页内是算子图面。
 var reinf_window: PanelContainer
+var reinf_open_button: Button
 var reinf_list: VBoxContainer
 var reinf_tabs: HBoxContainer
 var reinf_title: Label
 var reinf_hint: Label
 var _reinf_sig := ""
 var _reinf_tab := ""
+var _reinf_open := true
+var _reinf_was_on := false
 ## 窗口里选中的算子与所属那组（选中后盘面高亮可入场格）。
 var _reinf_sel: Array = []
 var _reinf_sel_group := -1
@@ -232,6 +235,7 @@ var _air_tab := ""
 var _weather_timer: Timer
 var _weather_hold: Timer
 var _weather_held := false
+var _weather_touch_was_open := false
 
 ## One-line, non-blocking note (AI half-turn report); disappears on its own.
 var toast: PanelContainer
@@ -749,6 +753,30 @@ func _hex_point(hx: String) -> Vector2:
 	if parts.size() != 2:
 		return Vector2.ZERO
 	return Vector2(float(parts[0]), float(parts[1]))
+
+
+func _input(event: InputEvent) -> void:
+	if weather_popup == null or not weather_popup.visible:
+		return
+	var pressed := false
+	var pos := Vector2.ZERO
+	if event is InputEventMouseButton:
+		var mb := event as InputEventMouseButton
+		pressed = mb.pressed and mb.button_index in [
+			MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT, MOUSE_BUTTON_MIDDLE]
+		pos = mb.position
+	elif event is InputEventScreenTouch:
+		var st := event as InputEventScreenTouch
+		pressed = st.pressed
+		pos = st.position
+	if not pressed:
+		return
+	if weather_chip != null and weather_chip.is_visible_in_tree() \
+			and weather_chip.get_global_rect().has_point(pos):
+		return
+	if weather_popup.get_global_rect().has_point(pos):
+		return
+	_hide_weather()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -3524,7 +3552,10 @@ func _build_reinf_window() -> void:
 	close.flat = true
 	close.focus_mode = Control.FOCUS_NONE
 	close.add_theme_font_size_override("font_size", 10)
-	close.pressed.connect(func(): reinf_window.visible = false)
+	close.pressed.connect(func():
+		_reinf_open = false
+		_reinf_sig = ""
+		_refresh())
 	head.add_child(close)
 	reinf_tabs = HBoxContainer.new()
 	reinf_tabs.add_theme_constant_override("separation", 3)
@@ -3553,6 +3584,27 @@ func _build_reinf_window() -> void:
 		Color(0.20, 0.38, 0.21, 1.0), Color(0.45, 0.72, 0.45, 1.0), 5))
 	foot.pressed.connect(_reinf_confirm)
 	box.add_child(foot)
+	# 收起后的增援入口与「可用空降」同位：左侧顶栏下方，点一下把原窗放回来。
+	reinf_open_button = Button.new()
+	reinf_open_button.text = "增援单位"
+	reinf_open_button.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
+	reinf_open_button.offset_left = 10
+	reinf_open_button.offset_top = 44
+	reinf_open_button.offset_right = 104
+	reinf_open_button.offset_bottom = 78
+	reinf_open_button.focus_mode = Control.FOCUS_NONE
+	reinf_open_button.add_theme_font_size_override("font_size", 9)
+	reinf_open_button.add_theme_color_override("font_color", Color(0.93, 0.89, 0.82))
+	reinf_open_button.add_theme_stylebox_override("normal", _style(
+		Color(0.141, 0.118, 0.090, 1.0), Color(0.267, 0.212, 0.133, 1.0), 7))
+	reinf_open_button.add_theme_stylebox_override("hover", _style(
+		Color(0.22, 0.17, 0.10, 1.0), Color(0.545, 0.416, 0.204, 1.0), 7))
+	reinf_open_button.visible = false
+	reinf_open_button.pressed.connect(func():
+		_reinf_open = true
+		_reinf_sig = ""
+		_refresh())
+	add_child(reinf_open_button)
 
 
 ## 1.11 补充兵：每枚 Repl 要么从死杯随机抽一枚返回（落点由玩家选），要么把场上
@@ -4094,6 +4146,17 @@ func _refresh_reinf_window() -> void:
 		and not state.game_over and not state.setup_active and not state.dz_active
 	if on and not _side_can_see(str(state.active_side)):
 		on = false
+	# 新一轮增援待选重新默认展开；同一轮里收起后保持收起，等玩家点「增援单位」再开。
+	if on and not _reinf_was_on:
+		_reinf_open = true
+	_reinf_was_on = on
+	if on and not _reinf_open:
+		reinf_window.visible = false
+		if reinf_open_button != null:
+			reinf_open_button.visible = true
+		return
+	if reinf_open_button != null:
+		reinf_open_button.visible = false
 	reinf_window.visible = on
 	if not on:
 		return
@@ -4598,10 +4661,11 @@ func _build_panel() -> void:
 ## (touch) opens a small card with the weather and the rules it switches on.
 func _build_weather() -> void:
 	weather_popup = PanelContainer.new()
-	weather_popup.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-	weather_popup.offset_left = -260
-	weather_popup.offset_top = 46
-	weather_popup.offset_right = -10
+	weather_popup.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
+	weather_popup.offset_left = 10
+	weather_popup.offset_top = 40
+	weather_popup.offset_right = 260
+	weather_popup.offset_bottom = 40
 	weather_popup.add_theme_stylebox_override("panel", _weather_style())
 	weather_popup.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	weather_popup.visible = false
@@ -4669,24 +4733,43 @@ func _on_weather_chip_input(event: InputEvent) -> void:
 		var st := event as InputEventScreenTouch
 		if st.pressed:
 			_weather_held = false
+			_weather_touch_was_open = weather_popup.visible
 			_weather_hold.start()
 		else:
 			_weather_hold.stop()
 			if not _weather_held:
-				_show_weather()
+				if _weather_touch_was_open:
+					_hide_weather()
+				else:
+					_show_weather()
 			_weather_held = false
 	elif event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
 		if mb.button_index == MOUSE_BUTTON_LEFT and mb.pressed:
-			_show_weather()
+			if weather_popup.visible:
+				_hide_weather()
+			else:
+				_show_weather()
 
 
 func _show_weather() -> void:
 	if state == null:
 		return
 	_fill_weather()
+	_place_weather_popup()
 	weather_popup.visible = true
 	_weather_timer.start()
+
+
+## 天气说明贴天气芯片下方展开，左边缘对齐芯片。
+func _place_weather_popup() -> void:
+	if weather_chip == null or weather_popup == null:
+		return
+	var chip := weather_chip.get_global_rect()
+	var origin := get_global_rect().position
+	weather_popup.position = Vector2(
+		chip.position.x - origin.x,
+		chip.position.y + chip.size.y - origin.y + 4.0)
 
 
 func _hide_weather() -> void:
@@ -10179,14 +10262,18 @@ func _open_loss() -> void:
 	var retreat := int(_cd.get("%s_retreat" % _cprefix, 0))
 	if base == 0 and conv == 0:
 		if _is_net():
-			_net_close_choice_card()
-			return
-		# 这一侧没被打出战损，就不开承受窗；要撤退直接进战果结算。
-		if retreat > 0:
-			_open_retreat(retreat)
+			if retreat <= 0:
+				_net_close_choice_card()
+				return
+			# 联机也保留损失窗：直接确认=按原格数撤退；“不撤退”=按 9.2 改判成损失。
+			# 联机撤退逐格由裁判另发 retreat_hop，不能在这里直接跳单人撤退窗。
 		else:
-			_next_after_side()
-		return
+			# 这一侧没被打出战损，就不开承受窗；要撤退直接进战果结算。
+			if retreat > 0:
+				_open_retreat(retreat)
+			else:
+				_next_after_side()
+			return
 	var need := base + conv
 	_set_cstage("loss")
 	_choice_focus("")
@@ -11912,6 +11999,8 @@ func _net_reset_view_cache() -> void:
 	_net_decision_kind = ""
 	if reinf_window != null:
 		reinf_window.visible = false
+	if reinf_open_button != null:
+		reinf_open_button.visible = false
 	if bridge_window != null:
 		bridge_window.visible = false
 	_reinf_sig = ""
@@ -12166,6 +12255,8 @@ func _net_answer(choice: Dictionary) -> void:
 	if _net_decision_kind == "reinforcement":
 		if reinf_window != null:
 			reinf_window.visible = false
+		if reinf_open_button != null:
+			reinf_open_button.visible = false
 		_reinf_sig = ""
 	if _net_decision_kind == "bridge" and bridge_window != null:
 		bridge_window.visible = false
@@ -12278,6 +12369,8 @@ func _net_after_refresh() -> void:
 			continue
 		if w != null and is_instance_valid(w):
 			w.visible = false
+	if not keep_reinf and reinf_open_button != null:
+		reinf_open_button.visible = false
 	if keep_dz:
 		_refresh_dz_window()
 	if keep_air:
@@ -12286,6 +12379,10 @@ func _net_after_refresh() -> void:
 		_refresh_repl_window()
 	if keep_reinf:
 		_refresh_reinf_window()
+		if reinf_window != null and reinf_window.visible:
+			reinf_window.move_to_front()
+		elif reinf_open_button != null and reinf_open_button.visible:
+			reinf_open_button.move_to_front()
 	if keep_bridge:
 		_fill_bridge_window()
 	if keep_split:
@@ -12328,8 +12425,6 @@ func _net_after_refresh() -> void:
 		choice_card.move_to_front()
 	else:
 		_net_decision_panel.move_to_front()
-	if keep_reinf and reinf_window != null and reinf_window.visible:
-		reinf_window.move_to_front()
 	if keep_bridge and bridge_window != null and bridge_window.visible:
 		bridge_window.move_to_front()
 	_net_refresh_status()
@@ -12362,6 +12457,8 @@ func _net_show_decision(d: Dictionary) -> void:
 		_net_close_choice_card()
 		if reinf_window != null:
 			reinf_window.visible = false
+		if reinf_open_button != null:
+			reinf_open_button.visible = false
 		if bridge_window != null:
 			bridge_window.visible = false
 		_reinf_sig = ""
@@ -12375,6 +12472,8 @@ func _net_show_decision(d: Dictionary) -> void:
 		# 等对手作答时不占半屏：收成屏幕中上方一条小信息。
 		if reinf_window != null:
 			reinf_window.visible = false
+		if reinf_open_button != null:
+			reinf_open_button.visible = false
 		if bridge_window != null:
 			bridge_window.visible = false
 		_reinf_sig = ""
@@ -12393,10 +12492,14 @@ func _net_show_decision(d: Dictionary) -> void:
 		_refresh_reinf_window()
 		if reinf_window.visible:
 			reinf_window.move_to_front()
+		elif reinf_open_button != null and reinf_open_button.visible:
+			reinf_open_button.move_to_front()
 		return
 	if reinf_window != null:
 		reinf_window.visible = false
-		_reinf_sig = ""
+	if reinf_open_button != null:
+		reinf_open_button.visible = false
+	_reinf_sig = ""
 	if _net_decision_kind == "bridge":
 		# 3.2 爆破判定复用单人 bridge_window：同一张窗、同两枚按钮。
 		_fill_bridge_window()

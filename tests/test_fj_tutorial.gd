@@ -172,6 +172,22 @@ func _place_bicycles(app) -> void:
 	var state: GameState = app.state
 	if not check("the Dutch reinforcement window opens in movement", app.reinf_window.visible, true):
 		return
+	var close_btn: Button = null
+	for b in app.reinf_window.find_children("*", "Button", true, false):
+		if str(b.text) == "×":
+			close_btn = b
+			break
+	check("the reinforcement window has a close button", close_btn != null, true)
+	if close_btn != null:
+		close_btn.pressed.emit()
+		check("X collapses the reinforcement window", app.reinf_window.visible, false)
+		check("the collapsed reinforcement button appears", app.reinf_open_button.visible, true)
+		check("the collapsed button says 增援单位", app.reinf_open_button.text, "增援单位")
+		check("the collapsed button shares the airdrop slot",
+			app.reinf_open_button.get_global_rect() == app.air_open_button.get_global_rect(), true)
+		app.reinf_open_button.pressed.emit()
+		check("the 增援单位 button reopens the same window", app.reinf_window.visible, true)
+		check("the collapsed button hides after reopening", app.reinf_open_button.visible, false)
 	check("the three bicycle companies enter through Area A",
 		[state.reinforcement_choices[0]["count"], state.reinforcement_choices[0]["areas"]], [3, ["A"]])
 	var used: Array = []

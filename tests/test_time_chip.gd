@@ -36,8 +36,29 @@ func _check_popup(app, label: String, min_lines: int) -> void:
 	await process_frame
 	check(label + " 详情窗打开", app.weather_popup.visible, true)
 	check(label + " 详情窗有标题和说明行", app.weather_body.get_child_count() >= min_lines, true)
-	app._hide_weather()
-	check(label + " 详情窗可收起", app.weather_popup.visible, false)
+	var chip_rect: Rect2 = app.weather_chip.get_global_rect()
+	var pop_rect: Rect2 = app.weather_popup.get_global_rect()
+	check(label + " 详情窗贴在天气芯片下方",
+		pop_rect.position.y >= chip_rect.position.y + chip_rect.size.y \
+		and pop_rect.position.y <= chip_rect.position.y + chip_rect.size.y + 10.0, true)
+	check(label + " 详情窗左沿对齐天气芯片",
+		absf(pop_rect.position.x - chip_rect.position.x) <= 2.0, true)
+	var inside := InputEventMouseButton.new()
+	inside.button_index = MOUSE_BUTTON_LEFT
+	inside.pressed = true
+	inside.position = chip_rect.get_center()
+	app._input(inside)
+	app._on_weather_chip_input(inside)
+	check(label + " 点天气芯片本身关闭详情窗", app.weather_popup.visible, false)
+	app._input(inside)
+	app._on_weather_chip_input(inside)
+	check(label + " 再点天气芯片重新打开详情窗", app.weather_popup.visible, true)
+	var outside := InputEventMouseButton.new()
+	outside.button_index = MOUSE_BUTTON_LEFT
+	outside.pressed = true
+	outside.position = Vector2(chip_rect.end.x + 500.0, chip_rect.end.y + 250.0)
+	app._input(outside)
+	check(label + " 点别处关闭详情窗", app.weather_popup.visible, false)
 
 
 func _run() -> void:

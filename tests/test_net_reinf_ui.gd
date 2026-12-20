@@ -360,6 +360,33 @@ func _run_ui_parity() -> void:
 		check("%s 移区按钮按作品出现" % tag, shift_btn != null, bool(c[4]))
 		if not bool(c[4]):
 			check("%s 无移区作品不显示顺/逆按钮" % tag, shift_btn == null, true)
+		check("%s 联机初始不显示增援收起按钮" % tag, app.reinf_open_button.visible, false)
+		var close_btn: Button = null
+		for b in app.reinf_window.find_children("*", "Button", true, false):
+			if str(b.text) == "×":
+				close_btn = b
+				break
+		check("%s 增援窗有关闭按钮" % tag, close_btn != null, true)
+		if close_btn != null:
+			await _click(close_btn)
+			check("%s 点 X 收起增援窗" % tag, app.reinf_window.visible, false)
+			check("%s 收起后显示增援单位按钮" % tag, app.reinf_open_button.visible, true)
+			check("%s 收起按钮文案" % tag, app.reinf_open_button.text, "增援单位")
+			check("%s 收起按钮与空降入口同位置" % tag,
+				app.reinf_open_button.get_global_rect() == app.air_open_button.get_global_rect(), true)
+			app._refresh()
+			await process_frame
+			check("%s 联机刷新后仍保持收起" % tag,
+				app.reinf_window.visible == false and app.reinf_open_button.visible == true, true)
+			await _click(app.reinf_open_button)
+			check("%s 点增援单位按钮重新展开" % tag, app.reinf_window.visible, true)
+			check("%s 重新展开后收起按钮隐藏" % tag, app.reinf_open_button.visible, false)
+			check("%s 重新展开后仍无自造待选面板" % tag,
+				app._net_decision_panel.visible, false)
+			for b in app.reinf_window.find_children("*", "Button", true, false):
+				if str(b.text).begins_with("自动入场"):
+					auto_btn = b
+					break
 
 		if work == "rostov-41":
 			# 点单机窗的「自动入场」→ 联机 answer；再喂真实裁判回执验证窗保持同步。
