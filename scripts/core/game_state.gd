@@ -92,8 +92,9 @@ var overrun_units: Dictionary = {}    # uid -> true this phase（6.1b：参战�
 ## SCS 7.2d：每方战斗阶段每格只被攻击一次。记在格上而不是守军身上 ——
 ## 守军撤退或被消灭后，后续撤进该格的单位不替它防守，但这一格本身仍然算打过了。
 var defended_hexes: Dictionary = {}   # hex -> true this combat phase
-## INS 1.14: 每方每回合最多 4 个单位用渡口过河（双方方向合计）。
-var ferry_crossings: Dictionary = {}  # side -> count this turn
+## INS 1.14: 每条渡口每回合最多 4 个单位过河（双向合计）；
+## 键为 "side|ferry_key"，地图渡口与各工兵渡口分别计数。
+var ferry_crossings: Dictionary = {}
 ## SCS 4.0a：超堆叠要消灭哪几个由拥有者自选。没有拿到选择时只登记待选，
 ## 不按堆叠顺序替玩家消灭；阶段推进也停在这里，等拥有者决定。
 var overstack_pending: Array = []    # {side, hex, ids, excess, context}
@@ -119,6 +120,56 @@ var reinforcement_log: Array = []
 
 func _ferry_capacity() -> int:
 	return profile.ferry_capacity_per_turn() if profile != null else 0
+
+
+## 1.14 / 1.15b：渡口唯一键。工兵渡口按工兵 uid，地图印刷渡口按 map_ferries 的
+## ferry_id；旧格边 ferry token 退回无序端点对。非渡口返回 ""。
+func ferry_key(a: String, b: String) -> String:
+	var w := engineer_crossing_work(a, b)
+	if str(w.get("kind", "")) == "ferry" and ferry_owner_present(w):
+		var uid := str(w.get("uid", ""))
+		if uid != "":
+			return "eng:" + uid
+	if profile != null and profile.has_method("is_ferry_crossing") \
+			and profile.is_ferry_crossing(self, a, b):
+		if profile.has_method("ferry_route_id"):
+			var fid := str(profile.ferry_route_id(a, b))
+			if fid != "":
+				return "map:" + fid
+		return "pair:" + _ferry_pair_key(a, b)
+	if edge_kind(a, b).to_lower().contains("ferry"):
+		return "pair:" + _ferry_pair_key(a, b)
+	return ""
+
+
+func _ferry_pair_key(a: String, b: String) -> String:
+	if a < b:
+		return a + "|" + b
+	return b + "|" + a
+
+
+func ferry_use_key(side: String, a: String, b: String) -> String:
+	var fk := ferry_key(a, b)
+	if fk == "":
+		return ""
+	return side + "|" + fk
+
+
+## 1.14：该方在这条渡口本回合已经用掉的单位数。
+func ferry_used(side: String, a: String, b: String) -> int:
+	var key := ferry_use_key(side, a, b)
+	if key == "":
+		return 0
+	return int(ferry_crossings.get(key, 0))
+
+
+func _record_ferry_use(side: String, a: String, b: String, count: int = 1) -> void:
+	var key := ferry_use_key(side, a, b)
+	if key == "":
+		return
+	ferry_crossings[key] = int(ferry_crossings.get(key, 0)) + count
+
+
 var rng := RandomNumberGenerator.new()
 ## 1.11 的空袭额度骰：单独一条骰流，免得在增援阶段掷骰把移动/炮击的
 ## 既有骰序整体推后（重放与测试都按主骰流对齐）。
@@ -3796,10 +3847,10 @@ func step_cost(uid: String, from_hx: String, to_hx: String) -> float:
 	# bank's terrain or an EZOC on top of it. `_walk_field` stops expansion and
 	# `move_unit()` spends the remaining MA.
 	if edge_kind(from_hx, to_hx).to_lower().contains("ferry"):
-		# 1.14：渡口只在常规移动阶段可用，进击不能渡；每方每回合共 4 个单位。
+		# 1.14：渡口只在常规移动阶段可用，进击不能渡；每条渡口每回合 4 个单位。
 		if phase != Phase.MOVEMENT:
 			return INF
-		if int(ferry_crossings.get(unit_side(uid), 0)) >= _ferry_capacity():
+		if ferry_used(unit_side(uid), from_hx, to_hx) >= _ferry_capacity():
 			return INF
 		return 0.0
 	# 1.15b/c：工兵渡口（只有本方能用）与桥接单位架成的桥（双方都能走）。
@@ -3810,7 +3861,7 @@ func step_cost(uid: String, from_hx: String, to_hx: String) -> float:
 				return INF
 			if phase != Phase.MOVEMENT:
 				return INF
-			if int(ferry_crossings.get(unit_side(uid), 0)) >= _ferry_capacity():
+			if ferry_used(unit_side(uid), from_hx, to_hx) >= _ferry_capacity():
 				return INF
 		return 0.0
 	# 1.13：全格桥炸毁后该格退回 Enclosed；只有 DUKW 能穿（不能停，落点由
@@ -4074,9 +4125,9 @@ func _walk_field(uid: String, moving_count: int = 1) -> Dictionary:
 				continue
 			if profile != null and not profile.move_step_allowed(self, uid, cur_hex, nb):
 				continue
-			var ends_here := _is_ferry_crossing(cur_hex, nb)
+			var ends_here := ferry_key(cur_hex, nb) != ""
 			if ends_here and (resulting_stack > _stack_limit_at(nb, side)
-					or int(ferry_crossings.get(side, 0)) + moving_count > _ferry_capacity()):
+					or ferry_used(side, cur_hex, nb) + moving_count > _ferry_capacity()):
 				continue
 			var nc := cur_cost + c
 			var first_step := cur_hex == start and float(st.get("mp_spent", 0.0)) <= 0.01
@@ -4313,13 +4364,18 @@ func _heap_pop(heap: Array) -> Array:
 	return root
 
 
-## 1.14：一次移动只要途中过了一次渡口就算「本回合用掉一个渡口额度」，
+## 1.14：一次移动只要途中过了一次渡口就算「本回合用掉该渡口的一个额度」，
 ## 且过完不能再走（不论渡口是地图印的、还是工兵造的）。
-func _path_crosses_ferry(path: Array) -> bool:
+func _path_ferry_key(path: Array) -> String:
 	for i in range(0, path.size() - 1):
-		if _edge_is_ferry(str(path[i]), str(path[i + 1])):
-			return true
-	return false
+		var fk := ferry_key(str(path[i]), str(path[i + 1]))
+		if fk != "":
+			return fk
+	return ""
+
+
+func _path_crosses_ferry(path: Array) -> bool:
+	return _path_ferry_key(path) != ""
 
 
 func _edge_is_ferry(a: String, b: String) -> bool:
@@ -4418,8 +4474,9 @@ func move_unit(uid: String, to_hx: String, dist: Dictionary = {}, field: Diction
 	var st = unit_state[uid]
 	var cost: float = reach[to_hx]
 	if crossed_ferry:
-		var fs := unit_side(uid)
-		ferry_crossings[fs] = int(ferry_crossings.get(fs, 0)) + 1
+		var fk := _path_ferry_key(path)
+		var uk := side + "|" + fk
+		ferry_crossings[uk] = int(ferry_crossings.get(uk, 0)) + 1
 	for i in range(1, path.size() - 1):
 		set_control(str(path[i]), unit_side(uid))
 	# 2.3：经过本师任一 DZ/LZ 即解放该师的装甲营。
@@ -4511,18 +4568,21 @@ func move_stack(ids: Array, to_hx: String, dists: Dictionary = {}) -> bool:
 				all_ok = false
 		return all_ok
 	# 满堆叠格可以整堆停下；进入后的超堆叠由阶段末结算，不在移动入口拦。
-	# 1.14：整堆里每个单位各占一个渡口额度；额度不够就整堆不动（不做半堆）。
+	# 1.14：整堆里每个单位各占所用渡口的一个额度；该渡口额度不够就整堆不动（不做半堆）。
 	# 渡口可能落在路径中间，所以按每个单位自己的路径判，而不是只看起止格边。
-	var ferry_units := 0
+	var ferry_use := {}
 	for uid in ids:
 		var p: Array = paths[str(uid)]
-		if _path_crosses_ferry(p):
-			ferry_units += 1
-	if ferry_units > 0:
+		var fk := _path_ferry_key(p)
+		if fk != "":
+			var uk := side + "|" + fk
+			ferry_use[uk] = int(ferry_use.get(uk, 0)) + 1
+	if not ferry_use.is_empty():
 		var cap := _ferry_capacity()
-		if int(ferry_crossings.get(side, 0)) + ferry_units > cap:
-			notice = "渡口额度已满（每回合 %d 个）" % cap
-			return false
+		for uk in ferry_use:
+			if int(ferry_crossings.get(uk, 0)) + int(ferry_use[uk]) > cap:
+				notice = "该渡口本回合额度已满（每回合 %d 个）" % cap
+				return false
 	if _stops_at_prepared_span(side) and phase in [Phase.MOVEMENT, Phase.EXPLOITATION,
 			Phase.ROAD_MARCH, Phase.COMBAT]:
 		for uid in ids:
@@ -4550,8 +4610,9 @@ func move_stack(ids: Array, to_hx: String, dists: Dictionary = {}) -> bool:
 		else:
 			st["mp_spent"] = float(st.get("mp_spent", 0.0)) + float(costs[uid])
 		st["moved"] = true
-	if ferry_units > 0:
-		ferry_crossings[side] = int(ferry_crossings.get(side, 0)) + ferry_units
+	if not ferry_use.is_empty():
+		for uk in ferry_use:
+			ferry_crossings[uk] = int(ferry_crossings.get(uk, 0)) + int(ferry_use[uk])
 	set_control(to_hx, side)
 	invalidate_zoc()
 	_log("%s 等 %d 个单位移动到 %s" % [unit_name(str(ids[0])), ids.size(), to_hx])

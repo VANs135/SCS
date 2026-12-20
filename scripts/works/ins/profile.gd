@@ -43,6 +43,7 @@ var _bnd_lines: Dictionary = {}
 ## 1.14 渡口：新地图库把渡口存成“两格中心连线”，不再写格边 ferry。
 var _ferry_records: Array = []
 var _ferries: Dictionary = {}
+var _ferry_ids: Dictionary = {}
 var _ferries_bound := false
 ## 1.16 装甲椭圆：源库 units.json 不带这个印面特征，单独放 unit_traits.json。
 var _armor_oval_ids: Dictionary = {}
@@ -71,6 +72,7 @@ func load_work(dir: String) -> bool:
 	else:
 		_ferry_records.clear()
 		_ferries.clear()
+		_ferry_ids.clear()
 		_ferries_bound = false
 		_armor_oval_ids.clear()
 		_armored_company_ids.clear()
@@ -81,6 +83,7 @@ func load_work(dir: String) -> bool:
 func _load_ferry_records() -> void:
 	_ferry_records.clear()
 	_ferries.clear()
+	_ferry_ids.clear()
 	_ferries_bound = false
 	var path := data_dir + "map_ferries.json"
 	if not FileAccess.file_exists(path):
@@ -113,6 +116,7 @@ func _bind_ferries(state) -> void:
 		return
 	_ferries_bound = true
 	_ferries.clear()
+	_ferry_ids.clear()
 	for rec in _ferry_records:
 		var a := normalize_hex(str(rec.get("hex_a", "")), state.hexes)
 		var b := normalize_hex(str(rec.get("hex_b", "")), state.hexes)
@@ -124,8 +128,15 @@ func _bind_ferries(state) -> void:
 			_ferries[a] = {}
 		if not _ferries.has(b):
 			_ferries[b] = {}
+		if not _ferry_ids.has(a):
+			_ferry_ids[a] = {}
+		if not _ferry_ids.has(b):
+			_ferry_ids[b] = {}
 		_ferries[a][b] = true
 		_ferries[b][a] = true
+		var fid := str(rec.get("ferry_id", ""))
+		_ferry_ids[a][b] = fid
+		_ferry_ids[b][a] = fid
 	_ferry_adj.clear()
 	for k in _ferries:
 		_ferry_adj[k] = (_ferries[k] as Dictionary).keys()
@@ -137,6 +148,11 @@ func is_ferry_crossing(state, a: String, b: String) -> bool:
 		return false
 	_bind_ferries(state)
 	return _ferries.has(a) and bool((_ferries[a] as Dictionary).has(b))
+
+
+## 1.14：每条印刷渡口独立计额度，用地图库的 ferry_id 作稳定键。
+func ferry_route_id(a: String, b: String) -> String:
+	return str((_ferry_ids.get(a, {}) as Dictionary).get(b, ""))
 
 
 ## 1.14：渡口只在常规移动阶段可用，每次过河不花 MP；由内核按路径结算额度。
@@ -180,7 +196,7 @@ func movement_step_cost(state, uid: String, from_hx: String, to_hx: String) -> V
 		return null
 	if state.phase != GameState.Phase.MOVEMENT:
 		return GameState.INF
-	if int(state.ferry_crossings.get(state.unit_side(uid), 0)) >= state._ferry_capacity():
+	if state.ferry_used(state.unit_side(uid), from_hx, to_hx) >= state._ferry_capacity():
 		return GameState.INF
 	return 0.0
 

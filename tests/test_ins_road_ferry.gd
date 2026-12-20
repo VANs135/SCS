@@ -3,7 +3,7 @@ extends SceneTree
 ## INS 1.12a / 1.6b / 1.14：
 ##  - 道路军资格：断补、DG、MA Na、起点叠堆、距敌 3 格内都走不了；
 ##  - MA 为 Na 的单位不投 ZOC，被迫撤退直接消灭；
-##  - 渡口只在常规移动阶段可用、每方每回合 4 个单位、撤退不能借渡口。
+##  - 渡口只在常规移动阶段可用、每条渡口每回合 4 个单位（双向合计）、撤退不能借渡口。
 ## 运行：godot --headless --path . --script tests/test_ins_road_ferry.gd
 
 var fails := 0
@@ -93,8 +93,18 @@ func _run() -> void:
 		s.phase = GameState.Phase.EXPLOITATION
 		check("ferry is closed in exploitation", s.step_cost(uid, ferry_from, ferry_to), GameState.INF)
 		s.phase = GameState.Phase.MOVEMENT
-		s.ferry_crossings[unit_side_of(s, uid)] = s._ferry_capacity()
+		var side := unit_side_of(s, uid)
+		var use_key := s.ferry_use_key(side, ferry_from, ferry_to)
+		check("map ferry has a ferry_id key", use_key.begins_with(side + "|map:"), true)
+		s.ferry_crossings[use_key] = s._ferry_capacity()
 		check("ferry closes at capacity", s.step_cost(uid, ferry_from, ferry_to), GameState.INF)
+		# 1.14：额度按每条渡口独立计算；一条满了不影响另一条渡口。
+		var ferry2_from := "A.14.30"
+		var ferry2_to := "A.16.31"
+		check("second map ferry has its own key",
+			s.ferry_use_key(side, ferry2_from, ferry2_to) != use_key, true)
+		check("another ferry is still usable after one ferry is full",
+			s.step_cost(uid, ferry2_from, ferry2_to), 0.0)
 		# 1.14：整堆过河要按每个单位各占一个额度算，并且额度不够时整堆不走。
 		var two: Array = []
 		for other in s.unit_state:
@@ -105,7 +115,8 @@ func _run() -> void:
 				two.append(str(other))
 		if two.size() == 2:
 			var side2 := unit_side_of(s, two[0])
-			s.ferry_crossings[side2] = s._ferry_capacity() - 1
+			var use2 := s.ferry_use_key(side2, ferry_from, ferry_to)
+			s.ferry_crossings[use2] = s._ferry_capacity() - 1
 			for u in two:
 				s.unit_state[u]["hex"] = ferry_from
 				s.unit_state[u]["mp_spent"] = 0.0
@@ -113,10 +124,10 @@ func _run() -> void:
 			check("stack of two cannot share one leftover ferry slot",
 				s.move_stack(two.duplicate(), ferry_to), false)
 			check("a refused stack does not burn the ferry slot",
-				int(s.ferry_crossings.get(side2, 0)), s._ferry_capacity() - 1)
+				int(s.ferry_crossings.get(use2, 0)), s._ferry_capacity() - 1)
 			check("one unit can still use the last slot",
 				s.move_stack([two[0]], ferry_to), true)
-			check("the crossing is counted", int(s.ferry_crossings.get(side2, 0)),
+			check("the crossing is counted", int(s.ferry_crossings.get(use2, 0)),
 				s._ferry_capacity())
 			check("after a ferry a unit cannot move again",
 				float(s.unit_state[two[0]].get("mp_spent", 0.0)),
@@ -142,17 +153,18 @@ func _run() -> void:
 			s.unit_state[rover]["mp_spent"] = 0.0
 			s.unit_state[rover]["moved"] = false
 			s.phase = GameState.Phase.MOVEMENT
-			s.ferry_crossings["allied"] = 0
+			var usek := s.ferry_use_key("allied", ferry_from, ferry_to)
+			s.ferry_crossings.erase(usek)
 			check("ferry refused when the far bank would overstack",
 				s.move_stack([rover], ferry_to), false)
 			check("a refused ferry leaves the far bank as it was",
 				s.stack_count(ferry_to, "allied"), limit)
-			check("a refused ferry burns no slot", int(s.ferry_crossings.get("allied", 0)), 0)
+			check("a refused ferry burns no slot", s.ferry_used("allied", ferry_from, ferry_to), 0)
 			# 让出一格后同一枚就能过，并占掉一个额度。
 			s.unit_state[fill[0]]["hex"] = ferry_from
 			check("ferry allowed once the far bank has room",
 				s.move_stack([rover], ferry_to), true)
-			check("the crossing is counted once", int(s.ferry_crossings.get("allied", 0)), 1)
+			check("the crossing is counted once", s.ferry_used("allied", ferry_from, ferry_to), 1)
 			check("landing hex is exactly at the limit", s.stack_count(ferry_to, "allied"), limit)
 			check("no overstack to resolve after a legal ferry", s.overstack_owner_picks("allied", "phase").has(ferry_to), false)
 

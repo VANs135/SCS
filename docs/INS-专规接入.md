@@ -43,7 +43,7 @@
 - **1.10 炮击**：每炮每回合一次；同一目标必须先声明全部炮击单位再结算；DG 后逐次 Kill Roll；黄标 4–6、75/88 5–6 且射击方选目标、其他 6。
 - **1.11 空袭**：盟军 2d6 上限 10、德军 1d6 上限 5；盟军只能瓦耳河以南、德军只能以北；空袭视为 Barrage Rating 4/2，不需观察员、不耗弹药。5.5–5.12 的 `airStrikeRule` 会改骰数（一/两骰）、除数（2/3）或只允许单方掷骰。
 - **1.12 道路行军**：需在道路格、非 DG/OOS、不叠堆（入场区仅限入场当回合例外）、距敌至少 3 格；不能进入敌邻格、不能跨预制桥、不能测试桥梁；空降当回合最多 12 格。
-- **1.13–1.16 桥/渡口/工兵**：Full Hex Bridge 堆叠 1；Enclosed hex 仅 DUKW 可过且不得停在里面，落入该格的空投单位/弹药点消灭；13 条渡口为两格中心连线，每方每回合 4 个单位、仅移动阶段、过河后本阶段不能再动；工兵需在移动阶段开始时相邻且非 DG；舟桥 4–6 成功；轻桥禁止装甲（含装甲椭圆，见下）。
+- **1.13–1.16 桥/渡口/工兵**：Full Hex Bridge 堆叠 1；Enclosed hex 仅 DUKW 可过且不得停在里面，落入该格的空投单位/弹药点消灭；13 条渡口为两格中心连线，每条渡口每回合 4 个单位（双向合计）、仅移动阶段、过河后本阶段不能再动；工兵需在移动阶段开始时相邻且非 DG；舟桥 4–6 成功；轻桥禁止装甲（含装甲椭圆，见下）。
 - **1.16 装甲椭圆的口径来源**：原文只写「unit symbol 里有 armor oval 的单位不能过轻桥」，也就是**印面符号**，不是数值字段。
   2026-12-14 用户按印面逐枚复核源库，共标出 **79 枚** `armor_oval: true`（其余 607 枚缺省 = 方框）：armor 31、infantry 25（半履带营：1/2 Welsh、Grenadier / Coldstream / Irish Guards、A/Nott、A/44 等）、
   recce 19、artillery 4（自行炮）。因此 `class=armor` 不能一刀切——`INS-0107~0110`（107 Pz Bgd）、`INS-0204~0206`（Pz Crew Harder）、`INS-0303/0306`（Pz Crew Reinhold）9 枚是方框，可过轻桥。
@@ -78,7 +78,7 @@
 
 Rostov 的这些钩子仍由 `RostovProfile` 实现；15 个 headless 测试、INS 专规测试、通规/作品边界测试和 `test_layer_boundary` 均通过。
 
-`InsProfile` 现在把 TEC/CRT 查询交给 `InsTables`：地形 MP、道路 MP、战斗地形左移、炮击修正、突袭允许、空降等级都从 `data/works/ins/tec.json` 读取；河流格边 +2MP、Sea Line 禁行、桥梁免费。地图库已把 `water_class=sea_line` 的 2672 条定向边写回 `sea_line`，并写入 34 条限重桥。渡口改为 `data/works/ins/map_ferries.json` 的 13 条两格中心连线（格边不再写 `ferry` token），其中 9 条跨两格、端点不相邻；`InsProfile.extra_movement_links()` 只在常规移动阶段把它们作为直连移动边，`movement_step_cost()` 收 0MP，内核按路径结算每方每回合 4 个单位额度并在过河后结束移动。`InsProfile.edge_cost()` 对 DUKW 收 1/3MP、限重桥禁装甲；跨水线攻击按 TEC 判禁攻或攻方 x1/2。`_工作文件/build_ins_map.py` 同时写出并校验渡口表，保留 `road_nb`/`rail_nb`/`bridge_nb`/`river_nb` 邻接缓存。
+`InsProfile` 现在把 TEC/CRT 查询交给 `InsTables`：地形 MP、道路 MP、战斗地形左移、炮击修正、突袭允许、空降等级都从 `data/works/ins/tec.json` 读取；河流格边 +2MP、Sea Line 禁行、桥梁免费。地图库已把 `water_class=sea_line` 的 2672 条定向边写回 `sea_line`，并写入 34 条限重桥。渡口改为 `data/works/ins/map_ferries.json` 的 13 条两格中心连线（格边不再写 `ferry` token），其中 9 条跨两格、端点不相邻；`InsProfile.extra_movement_links()` 只在常规移动阶段把它们作为直连移动边，`movement_step_cost()` 收 0MP，内核按每条渡口独立结算每回合 4 个单位额度（`ferry_crossings["side|map:<ferry_id>"]`，双向合计；工兵渡口按 `side|eng:<uid>` 各自独立）并在过河后结束移动。`InsProfile.edge_cost()` 对 DUKW 收 1/3MP、限重桥禁装甲；跨水线攻击按 TEC 判禁攻或攻方 x1/2。`_工作文件/build_ins_map.py` 同时写出并校验渡口表，保留 `road_nb`/`rail_nb`/`bridge_nb`/`river_nb` 邻接缓存。
 
 2026-12-09 起 `map.json` 增加桥型明细：`hexes[hx].bridges`（198 条实桥，双向 396 条）、`bridge_hex`（7 个印制整格桥，`A.49.7` 标 `full_hex_pontoon`），`meta.bridge_db` 汇总 normal 181 / light 17、按 route 39/129/30。规则层仍只读 `hexsides` token（`bridge`/`light_bridge`/`road_*`/`railroad`）：`light_bridge` 只由 `bridge_kind=light` 写入，`bridge_nb` 只统计实桥；`C.41.35 ↔ C.42.35` 按 `road=primary` 回填并补 `road_primary` token。`bridges.json` 的 16 座 catalog + 1 座 pontoon 已补 `bridge_kind`/`bridge_type`/`route`/`notank`/`map_bridge_id`/`catalog_id`，21 条 spans 全部绑定地图桥边。桥只有“存在 / 不存在”两种状态；盘面只画实桥，工兵架桥走 `engineer_works` 单独绘制。
 

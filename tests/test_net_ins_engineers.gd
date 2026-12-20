@@ -243,20 +243,20 @@ func _test_view_fields() -> void:
 	if bidx >= 0:
 		st.bridges[bidx]["status"] = "blown"
 	st.pontoon_ready = true
-	st.ferry_crossings = {"allied": 2, "german": 1}
+	st.ferry_crossings = {"allied|map:demo": 2, "german|map:demo": 1}
 	st.bridge_queue = ["B22.34"]
 	var view: Dictionary = s.view_for("a")
 	var work: Dictionary = view.get("work", {})
 	check("视图包含爆桥状态", str((work.get("bridges", []) as Array)[bidx].get("status", "")) \
 		if bidx >= 0 else "", "blown")
 	check("视图包含浮桥就位", bool(work.get("pontoonReady", false)), true)
-	check("视图包含渡口已用次数", work.get("ferryCrossings", {}), {"allied": 2, "german": 1})
+	check("视图包含渡口已用次数", work.get("ferryCrossings", {}), {"allied|map:demo": 2, "german|map:demo": 1})
 	check("视图包含桥决策队列", (work.get("bridgeQueue", []) as Array).has("B22.34"), true)
 	var client = _client("5.7", 6403)
 	Mirror.apply(client, view)
 	check("客机镜像爆桥", str(client.bridges[bidx].get("status", "")) if bidx >= 0 else "", "blown")
 	check("客机镜像 B22.34 不再是全格桥", client.is_full_hex_bridge("B22.34"), false)
 	check("客机镜像浮桥就位", client.pontoon_ready, true)
-	check("客机镜像渡口次数", client.ferry_crossings, {"allied": 2, "german": 1})
+	check("客机镜像渡口次数", client.ferry_crossings, {"allied|map:demo": 2, "german|map:demo": 1})
 	check("客机镜像桥决策队列", client.bridge_queue.has("B22.34"), true)
 	check("客机可读到浮桥岸格边", str(client.edge_kind("B.22.34", "B.21.34")).length() > 0, true)

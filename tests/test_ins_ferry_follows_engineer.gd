@@ -198,12 +198,12 @@ func _run() -> void:
 				own_ferries += 1
 		check("the engineer keeps exactly one ferry", own_ferries, 1)
 
-	# 1.14：本回合渡口配额必须进撤回/联机快照
-	s.ferry_crossings = {"allied": 2}
+	# 1.14：本回合渡口配额（按渡口分键）必须进撤回/联机快照
+	s.ferry_crossings = {"allied|map:demo": 2}
 	var snap: Dictionary = s._capture_state()
-	s.ferry_crossings = {"allied": 0}
+	s.ferry_crossings = {"allied|map:demo": 0}
 	s._restore_state(snap)
-	check("ferry crossings survive undo/snapshot", int(s.ferry_crossings.get("allied", 0)), 2)
+	check("ferry crossings survive undo/snapshot", int(s.ferry_crossings.get("allied|map:demo", 0)), 2)
 
 	print("FAILS=", fails)
 	quit(1 if fails > 0 else 0)

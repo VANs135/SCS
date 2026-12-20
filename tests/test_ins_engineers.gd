@@ -2,7 +2,7 @@ extends SceneTree
 
 ## INS 1.15a/b/c：工兵扎营、造/撤临时渡口、桥接单位架桥。
 ##  - 1.15a：贴在该格边一端、本阶段未动、未 DG 才能作业；
-##  - 1.15b：工兵渡口只有本方能用、进击阶段不能用、与地图渡口共用每回合 4 个额度；
+##  - 1.15b：工兵渡口只有本方能用、进击阶段不能用、每条渡口各自每回合 4 个额度；
 ##    撤渡口后工兵落岸、本阶段不能再动；
 ##  - 1.15c：桥接单位掷 4-6 成桥、成功后翻桥面（单位寄存、不占堆叠）、双方都能过；
 ##    跨一对相对海线成桥 = Full Hex Bridge；日后可翻回单位、落在任一岸。
@@ -116,9 +116,15 @@ func _run() -> void:
 	s.phase = GameState.Phase.EXPLOITATION
 	check("engineer ferry is closed in exploitation", s.step_cost("T-ENG", sea_a, sea_b), GameState.INF)
 	s.phase = GameState.Phase.MOVEMENT
-	s.ferry_crossings["allied"] = s._ferry_capacity()
-	check("engineer ferry shares the 4-per-turn quota", s.step_cost("T-ENG", sea_a, sea_b), GameState.INF)
-	s.ferry_crossings["allied"] = 0
+	var eng_key := s.ferry_use_key("allied", sea_a, sea_b)
+	check("engineer ferry has its own key", eng_key.contains("|eng:T-ENG"), true)
+	# 1.14/1.15b：地图渡口用满不挡工兵渡口；工兵渡口自己也有独立的 4 个额度。
+	var map_key := s.ferry_use_key("allied", "A.18.21", "A.20.22")
+	s.ferry_crossings[map_key] = s._ferry_capacity()
+	check("full map ferry does not block engineer ferry", s.step_cost("T-ENG", sea_a, sea_b), 0.0)
+	s.ferry_crossings[eng_key] = s._ferry_capacity()
+	check("engineer ferry closes at its own quota", s.step_cost("T-ENG", sea_a, sea_b), GameState.INF)
+	s.ferry_crossings.clear()
 
 	# 撤渡口：工兵落岸且本阶段不能再动
 	var idx := s.engineer_work_index(sea_a, sea_b)
