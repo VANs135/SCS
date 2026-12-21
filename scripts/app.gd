@@ -47,6 +47,8 @@ const COMBAT_CARD_W := 272.0
 const COMBAT_CARD_Y := 38.0
 ## 战后选择窗的算子格统一压到 36px，六处堆叠也能把确认键留在屏内。
 const CHOICE_CELL := Vector2(36, 36)
+## 撤退落点格再收一格：每枚算子下方还要放去向标签，六处堆叠也得留出底边。
+const RETREAT_CELL := Vector2(32, 32)
 
 # 侧别 id 属于作品数据；这里只存“人类选了哪一边”，开局时按 profile 补齐。
 var player_side := ""
@@ -11308,27 +11310,22 @@ func _retloss_group_row(letter: String, uids: Array) -> void:
 	bar.color = Color(0.878, 0.698, 0.353)
 	bar.custom_minimum_size = Vector2(2, 0)
 	row.add_child(bar)
-	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 1)
-	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.add_child(col)
-	var head := HBoxContainer.new()
-	head.add_theme_constant_override("separation", 4)
-	col.add_child(head)
-	head.add_child(_label(letter, 9, Color(0.62, 0.66, 0.72)))
-	var gap := Control.new()
-	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	head.add_child(gap)
+	# 与指派窗一致：字母和计数竖排在左侧，不再为每组多占一行。
+	var tag := VBoxContainer.new()
+	tag.add_theme_constant_override("separation", 0)
+	tag.custom_minimum_size = Vector2(18, 0)
+	row.add_child(tag)
+	tag.add_child(_label(letter, 9, Color(0.62, 0.66, 0.72)))
 	var taken := 0
 	var cap := 0
 	for uid in uids:
 		taken += int(_retloss_pick.get(uid, 0))
 		cap += maxi(1, _unit_hp(str(uid)))
-	head.add_child(_label("%d/%d" % [taken, cap], 8, Color(0.95, 0.78, 0.40)))
+	tag.add_child(_label("%d/%d" % [taken, cap], 8, Color(0.95, 0.78, 0.40)))
 	var cells := HBoxContainer.new()
 	cells.add_theme_constant_override("separation", 2)
-	col.add_child(cells)
+	cells.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(cells)
 	for uid in uids:
 		cells.add_child(_retloss_cell(str(uid)))
 
@@ -12067,26 +12064,21 @@ func _retreat_group_row(letter: String, uids: Array) -> void:
 	bar.color = Color(0.35, 0.72, 0.80)
 	bar.custom_minimum_size = Vector2(2, 0)
 	row.add_child(bar)
-	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 1)
-	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.add_child(col)
-	var head := HBoxContainer.new()
-	head.add_theme_constant_override("separation", 4)
-	col.add_child(head)
-	head.add_child(_label(letter, 9, Color(0.62, 0.66, 0.72)))
-	var gap := Control.new()
-	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	head.add_child(gap)
+	# 字母与完成数并进左侧窄列，不再为每组单占一行，六处堆叠才不顶出屏底。
+	var tag := VBoxContainer.new()
+	tag.add_theme_constant_override("separation", 0)
+	tag.custom_minimum_size = Vector2(18, 0)
+	row.add_child(tag)
+	tag.add_child(_label(letter, 9, Color(0.62, 0.66, 0.72)))
 	var picked := 0
 	for uid in uids:
 		if _retreat_options(str(uid)).is_empty():
 			picked += 1
-	head.add_child(_label("%d/%d" % [picked, uids.size()], 8, Color(0.55, 0.82, 0.88)))
+	tag.add_child(_label("%d/%d" % [picked, uids.size()], 8, Color(0.55, 0.82, 0.88)))
 	var cells := HBoxContainer.new()
 	cells.add_theme_constant_override("separation", 2)
-	col.add_child(cells)
+	cells.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(cells)
 	for uid in uids:
 		cells.add_child(_retreat_cell(str(uid)))
 
@@ -12098,7 +12090,7 @@ func _retreat_cell(uid: String) -> VBoxContainer:
 	var path := _retreat_path(uid)
 	var dest := "" if path.is_empty() else str(path.back())
 	var b := PanelContainer.new()
-	b.custom_minimum_size = CHOICE_CELL
+	b.custom_minimum_size = RETREAT_CELL
 	var line := Color(0.55, 0.82, 0.88) if on \
 		else (Color(0.42, 0.72, 0.52) if dest != "" else Color(0.145, 0.20, 0.26))
 	var bs := _style(Color(0.04, 0.06, 0.08, 0.98), line, 3)
