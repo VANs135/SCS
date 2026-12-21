@@ -57,12 +57,6 @@ static func sections(s: GameState, w: Dictionary, locate: Callable, staff_on: bo
 			tint = GOLD
 		points.append({"text": Staff.location(h) + "  " + status, "tint": tint, "callback": locate.bind("", h)})
 	out.append({"title": "E41.20 及周边  ·  控制 %d/%d  ·  空防仍算控制" % [w.held, w.ring.size()], "actions": points})
-	if staff_on:
-		var reports := []
-		for e in Staff.risk_events(s, w, risk):
-			reports.append(Staff.reply(e))
-		if not reports.is_empty():
-			out.append({"title": "参谋简报", "items": reports})
 	out.append({"title": "其余近卫  ·  在图 %d  ·  待入场 %d" % [w.other.size(), w.waiting - w.core_waiting],
 		"actions": _units(s, w.other, locate, risk, GOLD)})
 	out.append({"title": "北撤路线", "items": ["第 30 军须沿边界内的道路和地形北上。北缘撤离口位于 E62.17 至 E62.33。",

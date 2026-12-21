@@ -1,0 +1,13 @@
+{
+  "workId": "rostov-41",
+  "airDir": "res://assets/markers/rostov/",
+  "status": {
+    "axis": {
+      "dg": "GE_DG.png"
+    },
+    "soviet": {
+      "dg": "SU_DG.png"
+    }
+  },
+  "note": "空军与回合标记仍沿用 assets/markers 下的旧图；这里只登记本作品印制的 DG 标记，用于覆盖在算子左上角。"
+}

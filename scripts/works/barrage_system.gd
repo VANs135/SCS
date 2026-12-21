@@ -273,7 +273,7 @@ func _air_pending_breakdowns() -> int:
 
 func barrage_targets(state, uid: String) -> Array:
 	var out: Array = []
-	if state.profile == null or not state.is_alive(uid) or not state.is_artillery(uid):
+	if state.profile == null or not state.is_alive(uid) or not state.can_barrage(uid):
 		return out
 	if state.effective_barrage(uid) <= 0:
 		return out

@@ -1518,7 +1518,7 @@ func _open_general_manual() -> void:
 
 func _render_settings() -> void:
 	_header("设置", "main")
-	_hint("本地设置 · 保存到 user://settings.cfg", Vector2(10, 46), 500.0)
+	_hint("显示偏好会自动保存在本机", Vector2(10, 46), 500.0)
 
 	var row := _settings_row(Vector2(56, 92), "全屏", "无边框铺满屏幕")
 	_toggle(row, Vector2(690, 16), AppSettings.fullscreen, func():
@@ -1551,12 +1551,31 @@ func _render_settings() -> void:
 		AppSettings.apply(get_window())
 		_render())
 
-	var done := _panel(page_root, Vector2(700, 330), Vector2(140, 32),
+	var api := not _is_web() and OS.has_feature("windows")
+	if api:
+		row = _settings_row(Vector2(56, 290), "AI 参谋  ·  DeepSeek", "管理本机 API Key，保存后各作共用")
+		var edit := _panel(row, Vector2(636, 14), Vector2(116, 28), _style(C_CARD2, C_LINE, 5))
+		edit.name = "StaffKeySettings"
+		var caption := _label("配置 API", 10, C_TEXT)
+		caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_add(edit, caption, Vector2.ZERO, edit.size)
+		_hit(edit, _open_staff_settings)
+
+	var done := _panel(page_root, Vector2(700, 359 if api else 330), Vector2(140, 32),
 		_style(C_GREEN, C_GREEN_LINE, 5))
 	var done_label := _label("完成", 10, Color(0.92, 0.95, 0.89))
 	done_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_add(done, done_label, Vector2.ZERO, done.size)
 	_hit(done, func(): _goto("main"))
+
+
+func _open_staff_settings() -> void:
+	if _is_web() or not OS.has_feature("windows"):
+		return
+	if not is_instance_valid(guide_window):
+		guide_window = GuideWindowScript.new()
+		add_child(guide_window)
+	preload("res://scripts/ui/staff_settings.gd").open(guide_window)
 
 
 func _settings_row(pos: Vector2, title: String, note: String) -> Panel:

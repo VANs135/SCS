@@ -108,6 +108,8 @@ func _run() -> void:
 		app.choice_card.visible = false
 	app._close_choice()
 	check("closing choice drops the peek", app.panel.visible, false)
+	check("closing choice clears the choice stage", app._cstage, "")
+	check("next phase re-enables after choice closes", app.end_button.disabled, false)
 
 	# 损失先落定：这一侧被打光就没有撤退可选。
 	app._cd = d
@@ -129,16 +131,26 @@ func _run() -> void:
 		st.unit_state[uid]["attacked"] = false
 	st.defended_hexes.erase(target)
 
-	# 掷骰前先指派：增减参战单位时预判卡跟着变，确认后才掷骰。
-	app.selected_stacks.clear()
-	app.selected_hex = str(st.unit_state[attackers[0]]["hex"])
+	# 掷骰前先指派：可自由增减单位/整堆、随时取消；确认指派后才显示预判并锁定掷骰。
+	var first_stack := str(st.unit_state[attackers[0]]["hex"])
+	app.selected_stacks = [first_stack]
+	app.selected_hex = first_stack
 	app.selected_units = attackers.duplicate()
 	app.selected_unit = str(attackers[0])
+	st.push_undo("test undo lock")
+	app._refresh()
+	check("undo enabled before assignment", app.undo_button.disabled, false)
 	app._open_assign(target, attackers)
 	check("assign opens before the roll", app._cstage, "assign")
+	check("assign locks undo", app.undo_button.disabled, true)
 	check("assign starts with every attacker", app._assign_ids.size(), attackers.size())
 	check("assign hides the stack panel", app.panel.visible, false)
-	check("assign shows the preview card", app.preview_card.visible, true)
+	check("assign hides preview before confirm", app.preview_card.visible, false)
+	check("assign hides odds before confirm", app._combat_previews.is_empty(), true)
+	check("assign hides bottom odds chip", app.odds_pill.visible, false)
+	check("assign offers cancel", app.choice_alt.visible, true)
+	check("assign cancel label", app.choice_alt.text, "取消")
+	check("assign confirm label", app.choice_ok.text, "确认指派")
 	check("assign starts without a stack focus", app.board.choice_focus_hex, "")
 	app._choice_focus(str(attackers[0]))
 	check("assign maps a picked unit to its stack",
@@ -152,11 +164,6 @@ func _run() -> void:
 	check("six-stack assign keeps its confirm inside the 414px screen",
 		app.choice_card.position.y + app.choice_card.size.y <= 414.0, true)
 	app._refresh_assign()
-	# S11：点开目标格就等于宣布攻击，此后只能减单位，不能整单撤掉。
-	check("S11: a declared attack has no cancel button", app.choice_alt.visible, false)
-	app._choice_secondary()
-	check("S11: the secondary path cannot withdraw the attack", app._assign_target, target)
-	check("S11: the assign window stays open", app._cstage, "assign")
 	if attackers.size() > 1:
 		var base_atk := float(st.preview_combat(target, app._assign_ids).get("attack", 0.0))
 		app._assign_toggle(str(attackers[0]))
@@ -164,22 +171,60 @@ func _run() -> void:
 		check("assign focus follows the picked unit's stack",
 			app.board.choice_focus_hex, str(st.unit_state[str(attackers[0])]["hex"]))
 		var light_atk := float(st.preview_combat(target, app._assign_ids).get("attack", 0.0))
-		check("preview follows the lighter force", light_atk <= base_atk, true)
-		check("preview stays on the target", app._preview_hex, target)
+		check("preview data follows the lighter force", light_atk <= base_atk, true)
+		check("reassigning still shows no preview", app.preview_card.visible, false)
+		check("reassigning still shows no odds", app._combat_previews.is_empty(), true)
 		app._assign_toggle(str(attackers[0]))
 		check("rechecking restores the force", app._assign_ids.size(), attackers.size())
-	app._cancel_assign()
+	# 取消：关窗、退回选堆叠状态，不掷骰也不标记攻击。
+	app._choice_secondary()
 	check("cancel closes the assign window", app.choice_card.visible, false)
-	check("cancel clears the stack focus", app.board.choice_focus_hex, "")
-	app.selected_stacks.clear()
-	app.selected_hex = str(st.unit_state[attackers[0]]["hex"])
-	app.selected_units = attackers.duplicate()
-	app.selected_unit = str(attackers[0])
+	check("cancel clears the assign stage", app._cstage, "")
+	check("cancel clears the assign target", app._assign_target, "")
+	check("cancel keeps the selected stacks", app.selected_stacks.has(first_stack), true)
+	check("cancel does not mark attackers", bool(st.unit_state[str(attackers[0])]["attacked"]), false)
+	check("cancel unlocks undo", app.undo_button.disabled, false)
+	check("cancel re-enables ending the phase", app.end_button.disabled, false)
+	# 重新发起，确认指派后进入锁定预判。
 	app._open_assign(target, attackers)
-	app._commit_assign()
+	check("assign can be reopened after cancel", app._cstage, "assign")
+	check("reopened assign still hides preview", app.preview_card.visible, false)
+	app._choice_primary()
+	check("confirming assignment enters locked preview", app._cstage, "attack")
+	check("confirm shows the preview card", app.preview_card.visible, true)
+	check("confirm shows odds for the target", app._combat_previews.has(target), true)
+	check("confirm shows bottom odds chip", app.odds_pill.visible, true)
+	check("locked preview drops the cancel button", app.choice_alt.visible, false)
+	check("locked preview button rolls dice", app.choice_ok.text, "掷骰")
+	check("locked preview marks the attack as final",
+		app.choice_note.visible and app.choice_note.text.contains("不可取消"), true)
+	check("confirmed attack locks undo", app.undo_button.disabled, true)
+	app._undo()
+	check("undo cannot withdraw a confirmed attack", app._cstage, "attack")
+	check("undo keeps the confirmed target", app._assign_target, target)
+	var locked_ids: Array = app._assign_ids.duplicate()
+	app._assign_toggle(str(attackers[0]))
+	check("units cannot be toggled after confirm", app._assign_ids, locked_ids)
+	app._choice_secondary()
+	check("secondary path cannot cancel a confirmed attack", app._cstage, "attack")
+	check("secondary path keeps the confirmed target", app._assign_target, target)
+	app._on_hex_clicked(str(st.unit_state[str(attackers[0])]["hex"]))
+	check("map click cannot leave a confirmed attack", app._cstage, "attack")
+	check("assign/attack disables ending the phase", app.end_button.disabled, true)
+	check("assign/attack blocks ending the phase", app.end_button.tooltip_text, "请先完成当前结算")
+	app._choice_primary()
+	check("rolling clears the preview stage", app._cstage, "")
+	check("rolling hides the preview card", app.preview_card.visible, false)
 	# 掷骰即出结果：战果卡先单独摆着，玩家看完点它才进损失/撤退/推进。
 	check("confirm keeps a pending choice", app._pending_choice.is_empty(), false)
 	check("choice card stays closed until the roll is read", app.choice_card.visible, false)
+	check("combat result disables ending the phase", app.end_button.disabled, true)
+	var phase_before_end: int = int(st.phase)
+	app._on_action("end")
+	check("clicking end while combat result waits cannot advance the phase",
+		int(st.phase), phase_before_end)
+	check("clicking end while combat result waits keeps the pending choice",
+		app._pending_choice.is_empty(), false)
 	check("rolling marks the attackers", bool(st.unit_state[str(attackers[0])]["attacked"]), true)
 	check("result card takes clicks before the choice", app.result_card.mouse_filter,
 		Control.MOUSE_FILTER_STOP)

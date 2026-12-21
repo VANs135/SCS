@@ -188,9 +188,10 @@ func stacking_limit_for(_hex_features: Dictionary, _side: String) -> int:
 
 
 func overstack_check_phases(_side: String = "") -> Array:
-	# FJ 1.3 only sets the limit and the counters that do not count; it does not
-	# change SCS 4.0a's check timing. Empty means "at the end of every phase".
-	return []
+	# FJ 2.6a 机降按机场 Ju-52 点数容量落场，同格可超过 4 个单位；落地后的
+	# 超堆叠留到移动阶段末再按 SCS 4.0a 拆分，空降阶段末不查。
+	return ["reinforcement", "preBarrage", "roadMarch", "movement", "barrage",
+		"combat", "exploitation", "supply", "dgRemoval", "cleanup", "reorganization"]
 
 
 func overstack_effect(context: String) -> String:

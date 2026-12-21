@@ -49,6 +49,12 @@ func _run() -> void:
 	app._on_action("end")
 	check("4.0a 阶段结束先开选择窗", app._cstage, "overstack")
 	check("4.0a 有待处理的超堆叠格", app._oss_queue.size() > 0, true)
+	check("4.0a 超堆叠结算中结束阶段置灰", app.end_button.disabled, true)
+	var overstack_phase: int = s.phase
+	var overstack_queue_size: int = app._oss_queue.size()
+	app._on_action("end")
+	check("4.0a 超堆叠结算中点结束不推进阶段", s.phase, overstack_phase)
+	check("4.0a 超堆叠结算中点结束不清空队列", app._oss_queue.size(), overstack_queue_size)
 	if app._oss_queue.is_empty():
 		print("UI OVERSTACK  FAIL  fails=", fails + 1)
 		quit(1)
@@ -82,6 +88,7 @@ func _run() -> void:
 		app._commit_overstack()
 	check("4.0a 全部处理完后关窗", app._cstage, "")
 	check("4.0a 阶段确实推进了", s.phase != phase_before or s.turn != turn_before, true)
+	check("4.0a 超堆叠处理完后结束阶段恢复", app.end_button.disabled, false)
 
 	print("UI OVERSTACK  ", "PASS" if fails == 0 else "FAIL", "  fails=", fails)
 	quit(0 if fails == 0 else 1)

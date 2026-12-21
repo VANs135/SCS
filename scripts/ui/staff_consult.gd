@@ -3,6 +3,8 @@ extends VBoxContainer
 ## 发送前展示全部备选军情。只在本人点击按钮后请求一次，不自动重试。
 const Service = preload("res://scripts/ai/deepseek_staff.gd")
 const Staff = preload("res://scripts/ai/ai_staff.gd")
+const Links = preload("res://scripts/ui/location_links.gd")
+const LocationText = preload("res://scripts/ui/location_text.gd")
 const AMBER := Color("#ffcf71")
 const MINT := Color("#97dbc1")
 const SAND := Color("#ddc7a8")
@@ -16,7 +18,9 @@ var _http: HTTPRequest
 var _intent: LineEdit
 var _key: LineEdit
 var _status: Label
-var _answer: Label
+var _answer: LocationText
+var _links := Links.new()
+var _state: GameState
 var _send: Button
 var _forget: Button
 var _focus: Button
@@ -32,6 +36,23 @@ func _line(text: String, tint: Color) -> Label:
 	line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	add_child(line)
 	return line
+
+
+func _link_line(text: String, tint: Color) -> LocationText:
+	var line := LocationText.new()
+	line.configure(_links, func(): return _state, tint, 10, _focus_from_text)
+	line.text = text
+	add_child(line)
+	return line
+
+
+func _focus_from_text(hex: String) -> void:
+	if not _locate.is_valid():
+		return
+	if hex.begins_with("unit:"):
+		_locate.call(hex.trim_prefix("unit:"), "")
+	else:
+		_locate.call("", hex)
 
 
 func _input_field(prompt: String, secret := false) -> LineEdit:
@@ -60,12 +81,13 @@ func _button(row: HBoxContainer, text: String, action: Callable) -> Button:
 	return b
 
 
-func setup(service: Service, events: Array, current: Callable, locate: Callable, draft := Callable()) -> void:
+func setup(service: Service, events: Array, current: Callable, locate: Callable, draft := Callable(), state: GameState = null) -> void:
 	_service = service
 	_events = events
 	_current = current
 	_locate = locate
 	_draft = draft
+	_state = state
 	add_theme_constant_override("separation", 5)
 	_http = HTTPRequest.new()
 	add_child(_http)
@@ -75,7 +97,7 @@ func setup(service: Service, events: Array, current: Callable, locate: Callable,
 	else:
 		_line("仅在点击发送时，将以下军情和您的意图发往 DeepSeek 官方 API，按账户用量计费。", AMBER)
 	for i in events.size():
-		_line("%d.  %s" % [i + 1, Staff.reply(events[i])], SAND)
+		_link_line("%d.  %s" % [i + 1, Staff.reply(events[i])], SAND)
 	_intent = _input_field("指挥官意图（选填）    例如  优先保全掷弹兵，哪件事最急？")
 	if not _service.site_managed():
 		_key = _input_field("DeepSeek API Key（仅本局使用，留空可读取 DEEPSEEK_API_KEY）", true)
@@ -90,7 +112,7 @@ func setup(service: Service, events: Array, current: Callable, locate: Callable,
 		_plan = _button(row, "据此拟案", _show_plans)
 		_plan.hide()
 	_status = _line("", SAND)
-	_answer = _line("", MINT)
+	_answer = _link_line("", MINT)
 	if _key != null:
 		_forget_key(false)
 	else:
@@ -105,7 +127,7 @@ func _forget_key(clear := true) -> void:
 	_key.visible = not _service.has_key()
 	_forget.visible = _service.has_session_key()
 	_status.text = "已使用本局密钥。" if _forget.visible else (
-		"将使用环境变量 DEEPSEEK_API_KEY。" if _service.has_key() else "密钥只用于身份验证，不写入存档和战报。")
+		"将使用%s。" % _service.key_source() if _service.has_key() else "密钥只用于身份验证，不写入存档和战报。")
 
 
 func _on_visibility() -> void:

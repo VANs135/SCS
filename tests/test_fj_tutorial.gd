@@ -215,6 +215,11 @@ func _resolve_railway_battle(app) -> void:
 	if not check("the railway battle opens attacker assignment", app._cstage, "assign"):
 		return
 	app.choice_ok.pressed.emit()
+	if not check("confirming assignment shows the battle preview", app._cstage, "attack"):
+		return
+	check("preview card is shown before the dice roll", app.preview_card.visible, true)
+	check("result card waits for the dice roll", app.result_card.visible, false)
+	app.choice_ok.pressed.emit()
 	if not check("the result card shows the railway battle", app.result_card.visible, true):
 		return
 	check("the seeded attack uses the printed CRT", app._pending_choice.get("result"), "D1")

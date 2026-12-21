@@ -1311,14 +1311,7 @@ func _draw() -> void:
 			continue
 		var ids: Array = bucket[hx]
 		# 顶着被携带缩略的算子先画：卡车组的主图是乘员，不是空战力卡车。
-		if ids.size() > 1:
-			ids.sort_custom(func(a, b):
-				var ha: bool = carried_badges.has(str(a))
-				var hb: bool = carried_badges.has(str(b))
-				if ha != hb:
-					return ha
-				return state.printed_attack(a) > state.printed_attack(b))
-		var top: String = ids[0]
+		var top: String = state.stack_top(ids,carried_badges)
 		# 直接按本格桶统计堆叠数：state.stack_count() 每次都会遍历全部单位。
 		var top_side := str(state.unit_side(top))
 		var count_stacking: bool = state.profile != null \
@@ -1388,8 +1381,8 @@ func _draw() -> void:
 		if top == selected_unit or selected_units.has(top):
 			draw_rect(rect.grow(maxf(1.5, r * 0.08)), selection_color, false, maxf(1.5, r * 0.08))
 		if state.is_dg(top):
-			if not _draw_status_marker(top, "dg", rect.position, draw_w):
-				draw_rect(rect, Color(0.95, 0.2, 0.15, 0.55 * fade), true)
+			if not _draw_status_marker(top, "dg", rect.position, draw_w, fade):
+				_draw_dg_fallback_badge(rect.position, draw_w, fade)
 		_draw_carried_badges(top, rect, draw_w, fade)
 		if exploit_hexes.has(hx):
 			# 进击阶段还能行动的单位：算子顶上、格子里点一颗小琥珀珠，
@@ -1405,7 +1398,7 @@ func _draw() -> void:
 				str(stack_n), HORIZONTAL_ALIGNMENT_LEFT, -1, maxi(8, int(r * 0.24)),
 				Color(1, 1, 1, fade))
 		if state.is_oos(top) and s > 0.12:
-			if not _draw_status_marker(top, "oos", Vector2(rect.position.x, rect.end.y - draw_w * 0.35), draw_w):
+			if not _draw_status_marker(top, "oos", Vector2(rect.position.x, rect.end.y - draw_w * 0.35), draw_w, fade):
 				draw_string(ThemeDB.fallback_font, draw_c + Vector2(-draw_w * 0.5, draw_w * 0.65), "OOS",
 					HORIZONTAL_ALIGNMENT_LEFT, -1, maxi(7, int(r * 0.22)), Color(1.0, 0.55, 0.2, fade))
 
@@ -1715,12 +1708,25 @@ func _draw_carried_badges(host_uid: String, host_rect: Rect2, width: float, fade
 			maxi(7, int(width * 0.22)), Color(1.0, 0.86, 0.45, fade))
 
 
-func _draw_status_marker(uid: String, tag: String, pos: Vector2, width: float) -> bool:
+func _draw_status_marker(uid: String, tag: String, pos: Vector2, width: float, fade: float = 1.0) -> bool:
 	var texture: Texture2D = status_marker_textures.get(state.unit_side(uid), {}).get(tag, null)
 	if texture == null:
 		return false
-	draw_texture_rect(texture, Rect2(pos, Vector2.ONE * width * 0.35), false)
+	draw_texture_rect(texture, Rect2(pos, Vector2.ONE * width * 0.35), false, Color(1.0, 1.0, 1.0, fade))
 	return true
+
+
+## 缺作品贴图时的兜底：黑底白字 DG 角标（不靠红色遮罩，色弱也能读出）。
+func _draw_dg_fallback_badge(pos: Vector2, width: float, fade: float) -> void:
+	var box_w := maxf(12.0, width * 0.38)
+	var box_h := maxf(9.0, width * 0.24)
+	var box := Rect2(pos, Vector2(box_w, box_h))
+	draw_rect(box, Color(0.05, 0.06, 0.07, 0.94 * fade), true)
+	draw_rect(box, Color(0.95, 0.78, 0.38, fade), false, maxf(1.0, width * 0.025))
+	var fs := maxi(7, int(round(width * 0.18)))
+	draw_string(ThemeDB.fallback_font,
+		Vector2(box.position.x + maxf(1.5, width * 0.045), box.position.y + box_h * 0.78),
+		"DG", HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(1.0, 0.96, 0.82, fade))
 
 
 ## 地图左下角印刷的回合记录轨：当前回合格描琥珀框，双方回合标记按活动方翻面，

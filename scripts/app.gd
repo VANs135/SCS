@@ -107,6 +107,8 @@ var staff_auto_delay := 0.12
 ## 编制级 AI 指挥：按行动方存 {fid: {label, unit_ids, commander, core, sig, rev}}。
 ## 参谋室打开时暂停，收起后自动只操作被指派编制，玩家可同时操作其他编制。
 var _formation_ai: Dictionary = {}
+var campaign := preload("res://scripts/ai/staff_campaign.gd").new()
+var _commanded := {}
 var _formation_ai_ticking := false
 var formation_ai_delay := 0.12
 
@@ -367,6 +369,7 @@ func _set_cstage(value: String) -> void:
 	if choice_undo != null and not ["loss", "retloss", "steploss"].has(value):
 		choice_undo.visible = false
 	_sync_result_card_mouse()
+	_sync_end_button_state()
 
 
 func _sync_result_card_mouse() -> void:
@@ -671,6 +674,8 @@ func _ready() -> void:
 	board.turn_marker_textures = turn_markers
 	panel.setup(state, counters_loaded)
 	panel.victory_marks = board.victory_marks
+	panel.status_marker_textures = board.status_marker_textures
+	panel.carried_badges = _carried_badges()
 	panel.action_pressed.connect(_on_action)
 	panel.unit_pressed.connect(_on_panel_unit)
 	panel.unit_context.connect(_on_panel_unit_context)
@@ -822,9 +827,19 @@ func _unhandled_input(event: InputEvent) -> void:
 		var key := event as InputEventKey
 		if key.pressed and not key.echo and key.ctrl_pressed and key.keycode == KEY_Z:
 			get_viewport().set_input_as_handled()
+			if _cstage == "assign" or _cstage == "attack":
+				return
 			_undo()
 			return
 	if event.is_action_pressed("ui_cancel"):
+		if _cstage == "assign":
+			get_viewport().set_input_as_handled()
+			_cancel_assign()
+			return
+		if _cstage == "attack":
+			# 指派已确认，攻击锁定为不可取消；Esc 也不能把这次攻击或整局撤掉。
+			get_viewport().set_input_as_handled()
+			return
 		get_viewport().set_input_as_handled()
 		exit_to_menu.emit()
 
@@ -1207,10 +1222,6 @@ func _open_victory_detail() -> void:
 	else:
 		var sections := VictoryWatch.sections(state, watch, _locate_victory,
 			_viewer_side() == "allied" and not state.game_over and not state.setup_active)
-		if _may_ask_model():
-			sections[0].actions = [
-				{"text": "推演行军方案", "tint": VictoryWatch.SAFE, "callback": _open_staff_plans},
-				{"text": "咨询 DeepSeek 参谋…", "tint": VictoryWatch.SAFE, "callback": _open_consultation}]
 		w.open_sections("胜利条件", subtitle, sections)
 
 
@@ -1231,41 +1242,11 @@ func _open_consultation() -> void:
 			_locate_victory(uid, h),
 		func(event):
 			w.close()
-			_open_staff_plans(event))
+			staff_dock.recommend_for(event),
+		state)
 	w.open_sections("参谋室", "DeepSeek Flash  ·  盟军  ·  命令由您下达", [{"content": ui}])
 
 
-func _may_issue_staff_orders() -> bool:
-	return _may_ask_model() and not _eng_mode and not _selected_move_unfinished() \
-		and StaffOrders.available(state)
-
-
-func _open_staff_plans(event := {}) -> void:
-	if not _may_issue_staff_orders():
-		_toast("请先完成当前移动或待处理的判定")
-		return
-	var checkpoint := _staff_checkpoint()
-	var priority := event if not event.is_empty() else {"uid": selected_unit}
-	var options := _staff_orders.propose(state, priority)
-	var sections := []
-	var intro := "只执行您批准的行军命令。各部到达即停止移动，遇桥梁判定或路线变化即中止后续命令。"
-	if not event.is_empty():
-		intro = Staff.reply(event) + "  " + intro
-		if not options.any(func(p): return p.priority):
-			intro += " 当前没有直接对应这项军情的可行调动。"
-	for plan in options:
-		var title := str(plan.title)
-		if plan.priority:
-			title += "　·　优先处理参谋建议" if not event.is_empty() else "　·　含选中部队"
-		var actions := [{"text": "批准%s（%d 支）" % [plan.title, plan.moves.size()], "tint": VictoryWatch.SAFE,
-			"callback": _staff_confirm.bind(checkpoint, _execute_staff_orders.bind(plan, false))}]
-		if plan.moves.size() > 1:
-			actions.append({"text": "只批准第一道命令",
-				"callback": _staff_confirm.bind(checkpoint, _execute_staff_orders.bind(plan, true))})
-		sections.append({"title": title, "items": plan.moves.map(func(m): return m.line), "actions": actions})
-	if sections.is_empty():
-		sections.append({"items": ["暂无可执行的北撤、接防或护路命令。各部保持原部署。"]})
-	_ensure_guide_window().open_sections("行军方案", "本地推演  ·  关闭即保留原部署", sections, intro)
 
 
 ## 参谋只在玩家有操作的阶段出现；补给、DG 清理、清理都是进入即自动结算的阶段。
@@ -1298,12 +1279,14 @@ func _can_draft_march() -> bool:
 		and not _selected_move_unfinished() and not entry_pick_open
 
 
-func _execute_staff_orders(plan: Dictionary, first_only: bool, from_dock := false) -> void:
-	if not (_can_draft_march() if from_dock else _may_issue_staff_orders()):
+func _execute_staff_orders(plan: Dictionary, first_only: bool) -> void:
+	if not _can_draft_march():
 		_toast("局面已经变化，请重新下令")
 		return
 	var result := StaffOrders.execute(state, plan, first_only)
 	if result.done > 0:
+		if plan.has("mission") and result.reason == "" and result.done == plan.moves.size():
+			staff_dock.accept_mission(plan.mission)
 		_clear_victory_focus()
 		_select_hex("", false)
 		board.focus_hex(result.focus)
@@ -1475,6 +1458,12 @@ func _staff_auto_loop(token: int) -> void:
 			if await _staff_auto_pause(token):
 				return
 			continue
+		if staff_dock != null and staff_dock.can_continue() and staff_dock.continue_mission():
+			_refresh()
+			if await _staff_auto_pause(token):
+				return
+			continue
+		_staff_priorities(brain.brain)
 		var r: Dictionary = brain.step() if brain != null else {"acted": false}
 		var acted := bool(r.get("acted", false))
 		if not acted and not _staff_auto_air_pending().is_empty():
@@ -1591,6 +1580,9 @@ func _toggle_formation_ai(fid: String) -> bool:
 	var bucket: Dictionary = _formation_ai.get(side, {})
 	bucket = bucket.duplicate()
 	if bucket.has(fid):
+		if side == "allied" and _commanded.has(fid):
+			campaign.remove(fid)
+			_commanded.erase(fid)
 		bucket.erase(fid)
 		if bucket.is_empty():
 			_formation_ai.erase(side)
@@ -1630,6 +1622,38 @@ func _toggle_formation_ai(fid: String) -> bool:
 	return true
 
 
+func _staff_priorities(core) -> void:
+	if not (core is TacticalAI):
+		return
+	core.staff_campaign = campaign if state.active_side == "allied" and not campaign.orders.is_empty() else null
+	core.staff_reserved = staff_dock.missions.get(state.active_side,{}).get("ids",[]) if staff_dock != null else []
+
+
+func _sync_commands() -> void:
+	if state == null or state.active_side != "allied" or state.active_side != _viewer_side() or _is_net() or state.setup_active:
+		return
+	campaign.refresh(state)
+	var alert := campaign.take_alert()
+	if alert != "":
+		_toast(alert)
+	for fid in _commanded.keys():
+		if not campaign.orders.has(fid):
+			_formation_ai.get("allied",{}).erase(fid)
+			_commanded.erase(fid)
+	for fid in campaign.orders:
+		if not _formation_ai_assigned("allied",fid) and not campaign.groups.get(fid,[]).is_empty():
+			_toggle_formation_ai(fid)
+		if not _formation_ai_assigned("allied",fid):
+			continue
+		var entry: Dictionary = _formation_ai.allied[fid]
+		var ids: Array = campaign.groups.get(fid,[])
+		if not _commanded.has(fid) or entry.unit_ids != ids or _commanded[fid] != campaign.orders[fid].back():
+			entry.unit_ids = ids.duplicate()
+			entry.core.set_unit_scope(ids)
+			entry.sig = ""
+			_commanded[fid] = campaign.orders[fid].back()
+
+
 func _formation_ai_can_act() -> bool:
 	if state == null or state.game_over or state.setup_active:
 		return false
@@ -1638,7 +1662,7 @@ func _formation_ai_can_act() -> bool:
 	if not (_is_solo() or _is_pve()) or _is_net():
 		return false
 	var side := str(state.active_side)
-	if not _formation_ai.has(side) or (_formation_ai[side] as Dictionary).is_empty():
+	if _formation_ai.get(side,{}).is_empty() and (staff_dock == null or not staff_dock.can_continue()):
 		return false
 	if side != _viewer_side():
 		return false
@@ -1684,8 +1708,9 @@ func _formation_ai_step(side: String, fid: String) -> bool:
 	var entry: Dictionary = bucket[fid]
 	var commander = entry.get("commander")
 	var core = entry.get("core")
-	if commander == null:
+	if commander == null or entry.unit_ids.is_empty():
 		return false
+	_staff_priorities(core)
 	var sig := "%d/%d/%s" % [int(state.turn), int(state.phase), side]
 	if str(entry.get("sig", "")) != sig:
 		if core != null and core.has_method("begin_half_turn"):
@@ -1722,6 +1747,9 @@ func _formation_ai_run() -> void:
 		if not _formation_ai_can_act():
 			break
 		var side := str(state.active_side)
+		if staff_dock.can_continue() and staff_dock.continue_mission():
+			_refresh()
+			continue
 		var bucket: Dictionary = _formation_ai.get(side, {})
 		if bucket.is_empty():
 			break
@@ -1798,7 +1826,14 @@ func _staff_alert(events: Array, resume: Callable, is_move: bool) -> bool:
 		return false
 	var proceed := _staff_confirm.bind(_staff_checkpoint(), resume)
 	var w = _ensure_guide_window()
-	w.open_sections("参谋急报", "关闭后保留当前部署，等待您的命令", VictoryWatch.alert(events, _locate_victory, proceed, is_move))
+	w.open_sections("行军确认" if is_move else "结束确认", "关闭后保留当前部署，等待您的命令",
+		VictoryWatch.alert(events, _locate_victory, proceed, is_move), "", state,
+		func(token):
+			var tag := str(token)
+			if tag.begins_with("unit:"):
+				_locate_victory(tag.trim_prefix("unit:"), "")
+			else:
+				_locate_victory("", tag))
 	return true
 
 
@@ -5631,7 +5666,10 @@ func _build_tools() -> void:
 		Color(0.22, 0.52, 0.29), Color(0.32, 0.64, 0.40), 5))
 	end_button.add_theme_stylebox_override("pressed", _style(
 		Color(0.14, 0.34, 0.19), Color(0.275, 0.573, 0.353), 5))
+	end_button.add_theme_stylebox_override("disabled", _style(
+		Color(0.055, 0.047, 0.035, 1.0), Color(0.157, 0.129, 0.098, 1.0), 5))
 	end_button.add_theme_color_override("font_color", Color(0.92, 0.95, 0.89))
+	end_button.add_theme_color_override("font_disabled_color", Color(0.33, 0.30, 0.25))
 	end_button.pressed.connect(func(): _on_action("end"))
 	h.add_child(end_button)
 	_refresh_toggles()
@@ -6183,6 +6221,7 @@ func _hide_result_card() -> void:
 		var d: Dictionary = _pending_choice
 		_pending_choice = {}
 		_start_choice(d)
+	_sync_end_button_state()
 
 
 func _place_result_card() -> void:
@@ -6338,7 +6377,7 @@ func _update_preview_card() -> void:
 	preview_def.text = "%.1f" % float(pv.get("defense", 0.0))
 	preview_crt_head.text = "可能结果 · %s CRT" % str(state.work.get("nameZh", "本作"))
 	var modifier := int(pv.get("roll_modifier", 0))
-	preview_crt_note.text = "未投骰 · 2d6 · 挑好目标后按 06 结算"
+	preview_crt_note.text = "未投骰 · 2d6 · 按「掷骰」结算"
 	if modifier != 0:
 		preview_crt_note.text = "未投骰 · 2d6%+d · 表内显示修正后点数" % modifier
 	if bool(pv.get("alternate", false)):
@@ -6357,11 +6396,11 @@ func _update_preview_card() -> void:
 	_place_preview_card()
 
 
-## 预判卡默认居中；指派进攻单位时并排贴在指派窗右侧，两张卡不叠。
+## 预判卡默认居中；指派/预判阶段并排贴在左侧选择窗右边，两张卡不叠。
 func _place_preview_card() -> void:
 	if preview_card == null or not preview_card.visible:
 		return
-	if _cstage == "assign":
+	if _cstage == "assign" or _cstage == "attack":
 		preview_card.position = Vector2(310, COMBAT_CARD_Y)
 	else:
 		preview_card.position = Vector2(
@@ -6463,8 +6502,11 @@ func _reload_work_markers() -> void:
 		return
 	air_markers = _load_air_markers()
 	turn_markers = _load_turn_markers()
+	var status_tex := _load_status_markers()
 	if board != null:
-		board.status_marker_textures = _load_status_markers()
+		board.status_marker_textures = status_tex
+	if panel != null:
+		panel.status_marker_textures = status_tex
 
 
 
@@ -7307,7 +7349,7 @@ func _on_hex_clicked(hx: String) -> void:
 	# 战果窗开着时，盘面只剩“看别的堆叠”这一种点击：只刷左侧堆叠窗，
 	# 不改结算流程，也不打断当前这一侧的选点。
 	if choice_card.visible:
-		if _cstage == "assign":
+		if _cstage == "assign" or _cstage == "attack":
 			return
 		if _cstage == "overrun_pick":
 			_toast("先在左侧选择执行突袭的单位")
@@ -7447,7 +7489,7 @@ func _on_hex_double_clicked(hx: String) -> void:
 			_pending_hex = hx
 			_pending_stop = true
 		return
-	if choice_card.visible and _cstage == "assign":
+	if choice_card.visible and (_cstage == "assign" or _cstage == "attack"):
 		return
 	if state.setup_active:
 		# Double-click opens the setup stack; a single click on a lime hex places
@@ -8316,6 +8358,9 @@ func _selected_ids() -> Array:
 func _on_action(action: String, staff_checked := false) -> void:
 	if state == null:
 		return
+	if action == "end" and _resolution_pending():
+		_toast("请先完成当前结算")
+		return
 	if action == "end" and not staff_checked and _can_consult_staff():
 		var watch := _victory_watch()
 		if not watch.is_empty() and watch.lost <= watch.limit \
@@ -8421,6 +8466,9 @@ func _on_action(action: String, staff_checked := false) -> void:
 func _undo() -> void:
 	_clear_victory_focus()
 	if state == null or state.game_over or _ai_running or _is_net():
+		return
+	# 指派阶段可取消；确认指派后攻击已锁定，撤回整阶段也会等价于撤单。
+	if _cstage == "assign" or _cstage == "attack":
 		return
 	if not state.undo():
 		return
@@ -8720,7 +8768,7 @@ func _update_action_context() -> void:
 					var atk_single := _combat_attackers(hx)
 					if atk_single.is_empty():
 						continue
-					if state.preview_combat(hx, atk_single).is_empty():
+					if state.forecast_combat(hx, atk_single).is_empty():
 						continue
 					_combat_targets.append(hx)
 					highlights[hx] = Color(0.96, 0.40, 0.18, 0.45)
@@ -9176,15 +9224,19 @@ func _resolve_combat_target(hx: String) -> void:
 	if attackers.is_empty():
 		_note("无法攻击", "该格没有可参战部队")
 		return
-	# 先开指派窗，让玩家增减参战单位、看着战力比与战果列定下来，再掷骰。
+	# 先开指派窗：选参战单位时可以取消；确认指派后才显示预判并进入掷骰。
 	_open_assign(hx, attackers)
 
 
-## 掷骰前的指派窗：参战单位可增可减，右侧预判卡跟着战力比和战果列一起变。
+## 指派阶段只选参加攻击的算子；确认指派前不显示战力比/预判，也允许取消。
 func _open_assign(hx: String, attackers: Array) -> void:
 	_assign_target = hx
-	_assign_all = attackers.duplicate()
-	_assign_ids = attackers.duplicate()
+	_assign_all = _combat_assign_candidates(hx, attackers)
+	_assign_ids = []
+	for uid in attackers:
+		var u := str(uid)
+		if _assign_all.has(u) and not _assign_ids.has(u):
+			_assign_ids.append(u)
 	_choice_focus("")
 	_set_cstage("assign")
 	_peek_hex = ""
@@ -9196,20 +9248,87 @@ func _open_assign(hx: String, attackers: Array) -> void:
 	choice_title.text = "%s · 指派进攻单位" % state.side_name(state.active_side)
 	choice_sub.visible = false
 	choice_note.visible = false
-	# S11：点开目标格就等于宣布攻击，此后只有「减单位」这一种改动，
-	# 不给取消按钮，也不能把这次攻击整单撤掉。
-	choice_alt.visible = false
-	choice_ok.text = "确认"
+	choice_alt.visible = true
+	choice_alt.text = "取消"
+	choice_alt.disabled = false
+	choice_ok.text = "确认指派"
+	choice_ok.disabled = _assign_ids.is_empty()
 	_refresh_assign()
 
 
+## 指派窗列出本次能打到目标的全部己方堆叠：当前选中的堆叠默认参战，
+## 周围相邻的堆叠也列出来，由玩家勾选单个算子或点整堆组标决定是否加入。
+func _combat_assign_candidates(hx: String, initial: Array) -> Array:
+	var stacks: Array = []
+	for stack in selected_stacks:
+		var s := str(stack)
+		if not stacks.has(s) and not _stack_attackers(s, hx).is_empty():
+			stacks.append(s)
+	if stacks.is_empty() and selected_unit != "":
+		var origin := str(state.unit_state.get(selected_unit, {}).get("hex", ""))
+		if origin != "" and not _stack_attackers(origin, hx).is_empty() and not stacks.has(origin):
+			stacks.append(origin)
+	var around: Array = []
+	for nb in HexGrid.neighbors(hx):
+		var s := str(nb)
+		if stacks.has(s) or around.has(s) or not state.hexes.has(s):
+			continue
+		if _stack_attackers(s, hx).is_empty():
+			continue
+		around.append(s)
+	around.sort()
+	stacks.append_array(around)
+	var out: Array = []
+	for stack in stacks:
+		for uid in _stack_attackers(str(stack), hx):
+			if not out.has(uid):
+				out.append(uid)
+	for uid in initial:
+		var u := str(uid)
+		if not out.has(u) and state.unit_state.has(u) and state.is_alive(u) \
+				and not state.is_artillery(u) \
+				and not bool(state.unit_state[u].get("attacked", false)) \
+				and state.can_attack_from(u, hx):
+			out.append(u)
+	return out
+
+
 func _assign_toggle(uid: String) -> void:
+	if _cstage != "assign":
+		return
 	if _assign_ids.has(uid):
-		if _assign_ids.size() <= 1:
-			return
 		_assign_ids.erase(uid)
 	else:
 		_assign_ids.append(uid)
+	_refresh_assign()
+	if choice_card.visible:
+		_choice_focus(uid)
+
+
+## 点组标一次把整堆加入或移出进攻；具体算子仍可单独点选微调。
+func _assign_toggle_stack(uid: String) -> void:
+	if _cstage != "assign" or uid == "" or not state.unit_state.has(uid):
+		return
+	var hx := str(state.unit_state[uid]["hex"])
+	var group: Array = []
+	for x in _assign_all:
+		var u := str(x)
+		if str(state.unit_state.get(u, {}).get("hex", "")) == hx:
+			group.append(u)
+	if group.is_empty():
+		return
+	var all_on := true
+	for u in group:
+		if not _assign_ids.has(u):
+			all_on = false
+			break
+	if all_on:
+		for u in group:
+			_assign_ids.erase(u)
+	else:
+		for u in group:
+			if not _assign_ids.has(u):
+				_assign_ids.append(u)
 	_refresh_assign()
 	if choice_card.visible:
 		_choice_focus(uid)
@@ -9241,20 +9360,37 @@ func _refresh_assign() -> void:
 		var label := str(letters[i]) if i < letters.length() else str(i + 1)
 		_assign_group_row(label, by_hex[order[i]])
 	choice_count.text = "%d/%d" % [_assign_ids.size(), _assign_all.size()]
-	choice_ok.disabled = _assign_ids.is_empty()
 	_combat_previews = {}
-	var pv: Dictionary = state.preview_combat(_assign_target, _assign_ids)
-	if not pv.is_empty():
-		_combat_previews[_assign_target] = pv
-		odds_label.text = "目标胜算  %s %s" % [_assign_target, _odds_text(pv)]
-		odds_pill.visible = true
+	if _cstage == "attack":
+		# 已确认指派：显示战力比与预判卡，移除取消入口，等待掷骰。
+		var pv: Dictionary = state.preview_combat(_assign_target, _assign_ids)
+		if not pv.is_empty():
+			_combat_previews[_assign_target] = pv
+			odds_label.text = "目标胜算  %s %s" % [_assign_target, _odds_text(pv)]
+			odds_pill.visible = true
+		else:
+			odds_label.text = ""
+			odds_pill.visible = false
+		_preview_hex = _assign_target
+		choice_alt.visible = false
+		choice_note.visible = true
+		choice_note.text = "已确认指派 · 不可取消"
+		choice_ok.text = "掷骰"
+		choice_ok.disabled = pv.is_empty()
+		_update_preview_card()
 	else:
+		# 指派阶段：不显示战力比/预判，可自由增减单位或取消。
 		odds_label.text = ""
 		odds_pill.visible = false
-	_preview_hex = _assign_target
-	_update_preview_card()
-	preview_crt_note.text = ""
-	preview_crt_note.visible = false
+		_preview_hex = ""
+		choice_alt.visible = true
+		choice_alt.text = "取消"
+		choice_alt.disabled = false
+		choice_note.visible = false
+		choice_ok.text = "确认指派"
+		var probe: Dictionary = state.preview_combat(_assign_target, _assign_ids)
+		choice_ok.disabled = _assign_ids.is_empty() or probe.is_empty()
+		_update_preview_card()
 	_place_choice_card()
 
 
@@ -9274,16 +9410,42 @@ func _assign_group_row(letter: String, uids: Array) -> void:
 	bar.color = Color(0.878, 0.698, 0.353)
 	bar.custom_minimum_size = Vector2(2, 0)
 	row.add_child(bar)
-	var tag := VBoxContainer.new()
-	tag.add_theme_constant_override("separation", 0)
-	tag.custom_minimum_size = Vector2(18, 0)
-	row.add_child(tag)
-	tag.add_child(_label(letter, 9, Color(0.62, 0.66, 0.72)))
 	var picked := 0
 	for uid in uids:
 		if _assign_ids.has(str(uid)):
 			picked += 1
-	tag.add_child(_label("%d/%d" % [picked, uids.size()], 8, Color(0.95, 0.78, 0.40)))
+	# 组标可点：整堆一起加入/移出进攻；单个算子仍由右侧算子格切换。
+	var tag := PanelContainer.new()
+	tag.custom_minimum_size = Vector2(22, 0)
+	var ts := _style(Color(0.10, 0.12, 0.16, 0.95),
+		Color(0.95, 0.72, 0.36) if picked > 0 else Color(0.20, 0.26, 0.33), 3)
+	ts.content_margin_left = 1
+	ts.content_margin_right = 1
+	ts.content_margin_top = 1
+	ts.content_margin_bottom = 1
+	tag.add_theme_stylebox_override("panel", ts)
+	tag.mouse_filter = Control.MOUSE_FILTER_STOP if _cstage == "assign" \
+		else Control.MOUSE_FILTER_IGNORE
+	if _cstage == "assign":
+		tag.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		tag.tooltip_text = "点击整堆加入/移出进攻"
+		tag.gui_input.connect(func(e):
+			if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT and e.pressed:
+				_assign_toggle_stack(str(uids[0])))
+	row.add_child(tag)
+	var tag_col := VBoxContainer.new()
+	tag_col.add_theme_constant_override("separation", 0)
+	tag_col.alignment = BoxContainer.ALIGNMENT_CENTER
+	tag_col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tag.add_child(tag_col)
+	var letter_label := _label(letter, 9, Color(0.62, 0.66, 0.72))
+	letter_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	letter_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tag_col.add_child(letter_label)
+	var count_label := _label("%d/%d" % [picked, uids.size()], 8, Color(0.95, 0.78, 0.40))
+	count_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	count_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tag_col.add_child(count_label)
 	var cells := HBoxContainer.new()
 	cells.add_theme_constant_override("separation", 2)
 	cells.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -9292,9 +9454,10 @@ func _assign_group_row(letter: String, uids: Array) -> void:
 		cells.add_child(_assign_cell(str(uid)))
 
 
-## 指派格里勾上的单位是亮的，取消的压暗；点一下切换，至少留一个。
+## 指派格里勾上的单位是亮的，取消的压暗；指派阶段点一下切换，确认后只读。
 func _assign_cell(uid: String) -> Control:
 	var on := _assign_ids.has(uid)
+	var interactive := _cstage == "assign"
 	var b := PanelContainer.new()
 	b.custom_minimum_size = CHOICE_CELL
 	var bs := _style(Color(0.04, 0.06, 0.08, 0.98),
@@ -9304,13 +9467,14 @@ func _assign_cell(uid: String) -> Control:
 	bs.content_margin_top = 1
 	bs.content_margin_bottom = 1
 	b.add_theme_stylebox_override("panel", bs)
-	b.mouse_filter = Control.MOUSE_FILTER_STOP
-	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	b.tooltip_text = state.unit_name(uid)
+	b.mouse_filter = Control.MOUSE_FILTER_STOP if interactive else Control.MOUSE_FILTER_IGNORE
+	if interactive:
+		b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		b.tooltip_text = state.unit_name(uid)
+		b.gui_input.connect(func(e):
+			if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT and e.pressed:
+				_assign_toggle(uid))
 	b.modulate = Color(1, 1, 1, 1) if on else Color(0.56, 0.58, 0.63, 0.9)
-	b.gui_input.connect(func(e):
-		if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT and e.pressed:
-			_assign_toggle(uid))
 	var tex: Texture2D = panel._counter_texture(uid) if panel != null else null
 	if tex != null:
 		var pic := TextureRect.new()
@@ -9330,34 +9494,38 @@ func _assign_cell(uid: String) -> Control:
 	return b
 
 
+## 确认参战名单 = 宣布攻击：此后才显示战斗预判的战力比，且不能再取消。
+func _confirm_assign() -> void:
+	if _cstage != "assign" or _assign_target == "" or _assign_ids.is_empty():
+		return
+	if state.preview_combat(_assign_target, _assign_ids).is_empty():
+		_toast("至少需要 1 个能提供攻击力的参战单位")
+		return
+	choice_title.text = "%s · 战斗预判" % state.side_name(state.active_side)
+	choice_sub.visible = false
+	_set_cstage("attack")
+	_refresh_assign()
+
+
 func _commit_assign() -> void:
+	if _cstage != "attack":
+		return
 	var target := _assign_target
 	var ids := _assign_ids.duplicate()
+	if target == "" or ids.is_empty():
+		return
 	if _is_net():
-		if target == "" or ids.is_empty():
-			return
-		_assign_target = ""
-		_assign_all = []
-		_assign_ids = []
-		_combat_previews = {}
-		_preview_hex = ""
-		if preview_card != null:
-			preview_card.visible = false
+		_clear_assign_fields()
 		_close_choice()
-		_set_cstage("")
 		_net_submit("combat", {"target": target, "attackers": ids})
 		return
 	var d: Dictionary = state.roll_combat(target, ids)
 	if not bool(d.get("ok", false)):
-		_note("无法攻击", str(d.get("reason", "")))
+		var reason := str(d.get("reason", ""))
+		_cancel_assign()
+		_note("无法攻击", reason)
 		return
-	_assign_target = ""
-	_assign_all = []
-	_assign_ids = []
-	_combat_previews = {}
-	_preview_hex = ""
-	if preview_card != null:
-		preview_card.visible = false
+	_clear_assign_fields()
 	choice_card.visible = false
 	_choice_focus("")
 	# 掷骰即出结果：战果卡先单独摆出来，玩家点它（或点盘面）才进损失/撤退/推进。
@@ -9367,13 +9535,14 @@ func _commit_assign() -> void:
 
 
 func _present_combat_choice(title: String, d: Dictionary) -> void:
-	_set_cstage("")
 	_pending_choice = d
+	_set_cstage("")
 	_show_result(title, d, "combat")
 	if result_timer != null:
 		result_timer.stop()
 	result_crt_note.text = "点击卡片继续 → " + _choice_first_step(d)
 	result_crt_note.visible = true
+	_sync_end_button_state()
 
 
 ## 战果卡底部那句：下一步先由哪一方承受什么。
@@ -9391,21 +9560,32 @@ func _choice_first_step(d: Dictionary) -> String:
 	return "战后推进"
 
 
-## S11 之后攻击宣布即锁定，盘面不再有取消入口；这里只作为内部复位（测试收尾
-## 与换阶段时清干净指派态），不会被任何按钮或按键调到。
-func _cancel_assign() -> void:
+func _clear_assign_fields() -> void:
 	_assign_target = ""
 	_assign_all = []
 	_assign_ids = []
-	_set_cstage("")
 	_combat_previews = {}
 	_preview_hex = ""
 	if preview_card != null:
 		preview_card.visible = false
+	if odds_label != null:
+		odds_label.text = ""
+	if odds_pill != null:
+		odds_pill.visible = false
+	if board != null:
+		board.choice_hexes.clear()
+		board.queue_redraw()
+
+
+## 指派阶段的取消（按钮 / Esc / 内部复位）：关闭指派窗并保留原来的堆叠选择，
+## 不掷骰、不标 attacked/defended。确认指派后进入 attack 阶段，UI 不再提供此入口。
+func _cancel_assign() -> void:
+	_clear_assign_fields()
 	choice_card.visible = false
+	choice_note.visible = false
+	choice_alt.visible = false
+	_set_cstage("")
 	_choice_focus("")
-	board.choice_hexes.clear()
-	board.queue_redraw()
 	_refresh()
 
 
@@ -10036,6 +10216,57 @@ func _ensure_phase_view() -> void:
 		_refresh_toggles()
 
 
+## 结算/选择流程还压着时，结束阶段按钮必须置灰且不能推进阶段；
+## 否则阶段被提前推进，旧结算随后在下一阶段（甚至对方回合）继续执行，导致卡死。
+func _resolution_pending() -> bool:
+	if not _pending_choice.is_empty() or _cstage != "":
+		return true
+	if choice_card != null and choice_card.visible:
+		return true
+	if not _oss_queue.is_empty() or not _oss_after.is_empty():
+		return true
+	if not _br_choices.is_empty() or not _sl_choice.is_empty():
+		return true
+	if _air_aa_hold:
+		return true
+	if _is_net() and not _net_decision_data.is_empty():
+		# 增援待选仍按“点结束＝全部入场”由 _reinf_confirm 收尾。
+		if str(_net_decision_data.get("kind", "")) != "reinforcement":
+			return true
+	if state != null:
+		if not state.retreat_path_pending.is_empty() \
+				or not state.retreat_loss_pending.is_empty() \
+				or not state._retreat_resolution.is_empty() \
+				or not state.bridge_pending().is_empty():
+			return true
+	return false
+
+
+func _sync_end_button_state() -> void:
+	if end_button == null or state == null:
+		return
+	if state.setup_active:
+		var left := state.setup_remaining_groups(state.setup_side)
+		end_button.text = "确认%s初设  →" % state.side_name(state.setup_side) if left == 0 \
+			else "还剩 %d 组未落位" % left
+		end_button.disabled = left > 0 or _ai_running
+		end_button.tooltip_text = ""
+	else:
+		var resolving := _resolution_pending()
+		end_button.text = "游戏结束" if state.game_over else (
+			"参谋托管中" if _staff_auto_running else (
+				"AI 行动中" if _ai_running else "结束%s  →" % state.phase_name()))
+		end_button.disabled = state.game_over or _ai_running or resolving
+		if undo_button != null:
+			undo_button.disabled = not state.can_undo() or state.setup_active or _air_aa_hold \
+				or _cstage == "assign" or _cstage == "attack"
+		# 防空是防守方的选择；这段空档里进攻方既不能撤回，也不能提前结束阶段。
+		if _air_aa_hold:
+			end_button.text = "等待%s防空" % state.side_name(_air_aa_hold_side)
+			end_button.disabled = true
+		end_button.tooltip_text = "请先完成当前结算" if resolving else ""
+
+
 func _refresh() -> void:
 	if state == null:
 		return
@@ -10069,7 +10300,8 @@ func _refresh() -> void:
 		barrage_target = ""
 		board.clear_selection()
 	if undo_button != null:
-		undo_button.disabled = not state.can_undo() or state.setup_active or _air_aa_hold
+		undo_button.disabled = not state.can_undo() or state.setup_active or _air_aa_hold \
+			or _cstage == "assign" or _cstage == "attack"
 	if setup_auto_button != null:
 		setup_auto_button.visible = state.setup_active
 		setup_auto_button.disabled = state.setup_active \
@@ -10330,6 +10562,8 @@ func _refresh() -> void:
 		"held_reinforcement_marks") else []
 	board.done_units = _phase_done_units()
 	board.carried_badges = _carried_badges()
+	if panel != null:
+		panel.carried_badges = board.carried_badges
 	if state.setup_active:
 		var setup_picked: Array = state.setup_selected_units.duplicate()
 		if setup_stack_open:
@@ -10405,7 +10639,7 @@ func _refresh() -> void:
 	# 增援决策窗占左侧同一块画面，开窗时让堆叠面板让位。
 	if reinf_window != null and reinf_window.visible:
 		panel.visible = false
-	if _cstage == "assign" and _assign_target != "":
+	if _cstage == "attack" and _assign_target != "":
 		_combat_previews = {}
 		var apv: Dictionary = state.preview_combat(_assign_target, _assign_ids)
 		if not apv.is_empty():
@@ -10421,25 +10655,15 @@ func _refresh() -> void:
 		odds_label.text = "目标胜算  " + "  ·  ".join(parts)
 		odds_pill.visible = true
 	_update_preview_card()
-	if state.setup_active:
-		var left := state.setup_remaining_groups(state.setup_side)
-		end_button.text = "确认%s初设  →" % state.side_name(state.setup_side) if left == 0 \
-			else "还剩 %d 组未落位" % left
-		end_button.disabled = left > 0 or _ai_running
-	else:
-		end_button.text = "游戏结束" if state.game_over else (
-			"参谋托管中" if _staff_auto_running else (
-				"AI 行动中" if _ai_running else "结束%s  →" % state.phase_name()))
-		end_button.disabled = state.game_over or _ai_running
-		# 防空是防守方的选择；这段空档里进攻方既不能撤回，也不能提前结束阶段。
-		if _air_aa_hold:
-			end_button.text = "等待%s防空" % state.side_name(_air_aa_hold_side)
-			end_button.disabled = true
+	_sync_end_button_state()
 	if state.notice != "":
 		_toast(state.notice)
 		state.notice = ""
 	if _is_net():
 		_net_after_refresh()
+	if staff_dock != null:
+		staff_dock.update_mission()
+		_sync_commands()
 	_kick_formation_ai()
 
 
@@ -11505,7 +11729,10 @@ func _choice_secondary() -> void:
 		_commit_overstack()
 		return
 	if _cstage == "assign":
-		# S11：攻击已宣布，没有「取消」；这里只留一道守卫，防止别的入口误撤单。
+		_cancel_assign()
+		return
+	if _cstage == "attack":
+		# 指派已确认，攻击不可取消。
 		return
 	if _cstage == "loss":
 		var retreat := int(_cd.get("%s_retreat" % _cprefix, 0))
@@ -11543,6 +11770,9 @@ func _choice_primary() -> void:
 		_commit_overstack()
 		return
 	if _cstage == "assign":
+		_confirm_assign()
+		return
+	if _cstage == "attack":
 		_commit_assign()
 		return
 	if _cstage == "loss":
@@ -12471,6 +12701,8 @@ func _close_choice() -> void:
 	board.choice_hexes.clear()
 	board.advance_hexes.clear()
 	board.queue_redraw()
+	# 选择窗关闭即退出结算阶段，避免上一步的 _cstage 残留挡住后续操作。
+	_set_cstage("")
 
 
 ## 结算卡 / 预判卡 / 战果窗已经把这些数字写在卡上，左侧堆叠窗再出现就是重复。

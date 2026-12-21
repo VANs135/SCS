@@ -52,7 +52,8 @@ func _init() -> void:
 	check("base turn end off", base.overstack_check_turn_end(), false)
 
 	var fj := WorkRegistry.create("fallschirmjaeger")
-	check("fj checks every phase", fj.overstack_check_phases("axis"), [])
+	check("fj air drop end has no overstack check", fj.overstack_check_phases("axis").has("airDrop"), false)
+	check("fj other phases keep overstack checks", fj.overstack_check_phases("axis").has("movement"), true)
 	check("fj retreat defers", fj.overstack_effect("retreat"), "defer")
 	check("fj end is none", fj.overstack_effect("end"), "none")
 	check("fj turn end off", fj.overstack_check_turn_end(), false)
@@ -133,7 +134,9 @@ func _init() -> void:
 		s.apply_overstack("allied", "end")
 		check("fj turn end is not a check", s.has_overstack_pending("allied"), false)
 		s.apply_overstack("allied", "phase")
-		check("fj air drop phase catches overstack", s.has_overstack_pending("allied"), true)
+		check("fj air drop phase skips overstack", s.overstack_owner_picks("allied", "phase").is_empty(), true)
+		s.phase = GameState.Phase.MOVEMENT
+		check("fj movement phase catches overstack", s.overstack_owner_picks("allied", "phase").size() > 0, true)
 
 	# AFB 1.5: retreat overstack is DG, never destroy, and has no pending.
 	var a := GameState.new()

@@ -58,12 +58,56 @@ test('march: forward only local options, allow the different board coordinates',
   assert.equal(data.备选行军方案[2].参动部队数,3);
 });
 
+test('interpret: send only the written order and accept bounded proposals',async t=>{
+  const intent='三十军向埃因霍温推进，若松镇桥被炸则留工兵修桥，其余部队扫清当面之敌';
+  const body={intent,events:[{kind:'interpret'}]};
+  const drafts=[intent,intent.replace('推进','全力推进')];
+  const c=await start(t,{provider:()=>completion({drafts})});
+  assert.equal((await c.post({...body,events:[{kind:'interpret',units:['enemy']}]})).status,400);
+  assert.equal((await c.post({...body,events:[...body.events,...body.events]})).status,400);
+  assert.equal((await c.post({...body,intent:' '})).status,400);
+  assert.equal(c.calls.length,0);
+  assert.deepEqual(await (await c.post(body)).json(),{drafts});
+  const sent=JSON.parse(c.calls[0].opt.body);
+  assert.deepEqual(JSON.parse(sent.messages[1].content),{intent});
+  assert.match(sent.messages[0].content,/drafts/);
+  assert.match(sent.messages[0].content,/json/i);
+  for(const data of [{drafts:[]},{drafts:[...drafts,intent]},{drafts:[key]},{drafts:[intent],move:'E40.20'},{drafts:['已下令']}]) {
+    const bad=await start(t,{provider:()=>completion(data)});
+    assert.equal((await bad.post(body)).status,502);
+  }
+});
+
 test('march: fabricated coordinates or a claim of execution cannot replace the local brief',async t=>{
   const march = {kind:'march', aim:'cover', at:'E40.21', destination:'E42.21', count:1, caution:true};
   for(const brief of ['已下令由 E40.21 前往 E42.21。','从 E40.21 经 E8.4 前往 E42.21。','建议 E40.21 就地防守。']) {
     const c = await start(t,{provider:()=>completion({choice:1,brief})});
     assert.deepEqual(await (await c.post({events:[march],intent:'接防'})).json(),{choice:1,brief:''});
   }
+});
+
+test('operation: one response per formation, no injected actions or unavailable tasks',async t=>{
+  const one = {kind:'operation',formation:'1abn',tasks:['arnhem','zone'],status:['threat','pending'],duration:0};
+  const two = {...one,formation:'82abn',tasks:['grave','nijmegen'],duration:1};
+  const proposal = {orders:[{formation:'1abn',first:1,posture:'hold'},{formation:'82abn',first:2,posture:'press'}],brief:'先确保桥头。'};
+  const obj = {events:[one,two],intent:'第一空降师守住安恒桥，82师迅速抢桥'};
+  const c = await start(t,{provider:()=>completion(proposal)});
+  for (const bad of [{...two,formation:'1abn'},{...two,tasks:['custom']},{...two,duration:-1},
+    {...two,status:['threat']},{...two,uid:'foo'}]) assert.equal((await c.post({...obj,events:[one,bad]})).status,400);
+  assert.equal(c.calls.length,0);
+  assert.deepEqual(await (await c.post(obj)).json(),proposal);
+  proposal.orders[0].first = 3;
+  assert.equal((await c.post(obj)).status,502);
+});
+
+test('The Guards: retain both the blocking detachment and the final objective',async t=>{
+  const events = [
+    {kind:'operation',formation:'101abn',tasks:['son','delay'],status:['threat','pending'],duration:0},
+    {kind:'operation',formation:'xxx_corps',tasks:['clear','place'],status:['threat','pending'],duration:0}
+  ];
+  const reply = {orders:events.map(e=>({formation:e.formation,first:1,posture:'secure'})),brief:'掩护桥头，主力清除阻击。'};
+  const c = await start(t,{provider:()=>completion(reply)});
+  assert.deepEqual(await (await c.post({events,intent:'分兵赴Best阻援，三十军扫清当面之敌'})).json(),reply);
 });
 
 test('integration: API isolated from wildcard relay CORS, ordinary health check unaffected',async t=>{

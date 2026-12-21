@@ -111,6 +111,8 @@ func _run() -> void:
 	var combat_res: Dictionary = {"ok": true}
 	host_app._assign_target = "28.11"
 	host_app._assign_ids = ["C121", "C122", "C123"]
+	# 联机只提交 target/attackers，房主端本地按“已确认指派”的锁定态进入掷骰。
+	host_app._set_cstage("attack")
 	host_app._commit_assign()
 	for i in 30:
 		await process_frame

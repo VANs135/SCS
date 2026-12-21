@@ -877,11 +877,15 @@ func _resolve_air_landing(order: Dictionary) -> void:
 	var hx: String = order["hex"]
 	var uid: String = order["uid"]
 	var field_load: Dictionary = _ledger()["fieldLoad"]
-	if fields.has(hx) and order["capacityHex"] != hx:
+	if not fields.has(hx):
+		# 飘散到非机场格：不再占用原机场的 Ju-52 容量。
+		_release_field_load(order)
+	elif order["capacityHex"] != hx:
 		var diverted_load := int(field_load.get(hx, 0)) + int(order["cost"])
 		if diverted_load > int(fields[hx]["max"]):
 			_abort(order)
 			return
+		_release_field_load(order)
 		field_load[hx] = diverted_load
 		order["capacityHex"] = hx
 	var mod := air_landing_modifier(hx)
@@ -918,6 +922,7 @@ func _take_losses(order: Dictionary, losses: int) -> bool:
 		if bool(order["reduced"]):
 			l["destroyedHeads"][uid] = true
 			order["gone"] = true
+			_release_field_load(order)
 			g.log_event("%s 被摧毁" % _display_name(uid))
 			return true
 		order["reduced"] = true
@@ -929,6 +934,7 @@ func _take_losses(order: Dictionary, losses: int) -> bool:
 		g.eliminate_unit(uid)
 		order["gone"] = true
 		l["damage"].erase(uid)
+		_release_field_load(order)
 		return true
 	l["damage"][uid] = old_damage + losses
 	return false
@@ -936,7 +942,21 @@ func _take_losses(order: Dictionary, losses: int) -> bool:
 
 func _abort(order: Dictionary) -> void:
 	order["aborted"] = true
+	_release_field_load(order)
 	g.log_event("%s 在 %s 中止入场，本回合不可再尝试" % [_display_name(order["uid"]), order["hex"]])
+
+
+## 机降订单在结算前预占机场 Ju-52 容量；中止、被击毁或改落到别处时归还预占。
+func _release_field_load(order: Dictionary) -> void:
+	var cap := str(order.get("capacityHex", ""))
+	if cap == "":
+		return
+	var l := _ledger()
+	var loads: Dictionary = l.get("fieldLoad", {})
+	if loads.has(cap):
+		loads[cap] = maxi(0, int(loads[cap]) - int(order.get("cost", 0)))
+		l["fieldLoad"] = loads
+	order["capacityHex"] = ""
 
 
 func _land(order: Dictionary, uid: String, hx: String) -> void:

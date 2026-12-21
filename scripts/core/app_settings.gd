@@ -5,6 +5,7 @@ extends RefCounted
 ## and the board shell read one source instead of each keeping its own copy.
 
 const PATH := "user://settings.cfg"
+static var settings_path := PATH
 const SCALES := [1.0, 1.25, 1.5]
 
 static var fullscreen := false
@@ -13,7 +14,7 @@ static var ui_scale := 1.0
 
 static func load_settings() -> void:
 	var cfg := ConfigFile.new()
-	if cfg.load(PATH) != OK:
+	if cfg.load(settings_path) != OK:
 		return
 	fullscreen = bool(cfg.get_value("display", "fullscreen", false))
 	var s := float(cfg.get_value("display", "ui_scale", 1.0))
@@ -24,7 +25,7 @@ static func save_settings() -> void:
 	var cfg := ConfigFile.new()
 	cfg.set_value("display", "fullscreen", fullscreen)
 	cfg.set_value("display", "ui_scale", ui_scale)
-	cfg.save(PATH)
+	cfg.save(settings_path)
 
 
 static func set_fullscreen(value: bool) -> void:

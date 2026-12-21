@@ -13,5 +13,13 @@
     "axis": "GE_TURN.png",
     "soviet": "SU_TURN.png"
   },
-  "note": "1.9/1.9b：正牌空袭与拆分空袭各用本作品对应算子图。德军拆分子 2 点用 GE_AIRB.png，苏军拆分子 1 点用 SU_AIRB.png；卡面只放算子图，评值以印面为准，不再叠数字。"
+  "status": {
+    "axis": {
+      "dg": "GE_DG.png"
+    },
+    "soviet": {
+      "dg": "SU_DG.png"
+    }
+  },
+  "note": "1.9/1.9b：正牌空袭与拆分空袭各用本作品对应算子图。德军拆分子 2 点用 GE_AIRB.png，苏军拆分子 1 点用 SU_AIRB.png；卡面只放算子图，评值以印面为准，不再叠数字。DG 用本作品印制混乱标记覆盖在算子左上角。"
 }

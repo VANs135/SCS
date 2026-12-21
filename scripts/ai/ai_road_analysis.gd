@@ -159,11 +159,12 @@ func interdict(s: GameState, uid: String, start: String, reach: Dictionary, occu
 		return ""
 	var column := []
 	var posts := []
+	var visible := s.observed_enemies("german")
 	for u in s.unit_state:
 		if not s.is_on_map(u):
 			continue
 		var h := str(s.unit_state[u].hex)
-		if s.unit_side(u) == "allied" and s.unit_def(u).get("division") == "Guards Armoured Division":
+		if visible.has(u) and s.unit_def(u).get("division") == "Guards Armoured Division":
 			column.append(h)
 		elif u != uid and s.unit_side(u) == "german" and value(h) >= 6.0:
 			posts.append(h)

@@ -38,6 +38,10 @@ globalThis.fetch = async (url,options)=>{
   assert.equal(url,'https://api.deepseek.com/chat/completions');
   assert.equal(options.headers.Authorization,'Bearer offline-service-only');
   const payload = JSON.parse(JSON.parse(options.body).messages[1].content);
+  if (payload.intent && !payload.orders) {
+    assert.deepEqual(payload,{intent:'三十军，把挡路的敌军赶开'});
+    return Response.json({choices:[{finish_reason:'stop',message:{content:'{"drafts":["三十军扫清当面之敌"]}'}}]});
+  }
   if (payload.备选行军方案) {
     assert.equal(payload.备选行军方案[0].首支部队出发地,'45.08');
     return Response.json({choices:[{finish_reason:'stop',message:{content:'{"choice":1,"brief":"建议从 45.08 前往 45.09。"}'}}]});
@@ -76,4 +80,10 @@ try {
   assert.deepEqual(await march.json(),{choice:1,brief:'建议从 45.08 前往 45.09。'});
   assert.equal(calls,2);
   console.log('PASS  packaged march proposals, simulated provider only');
+  const interpretation = await local(enabled.url+'/api/staff',{...request,body:JSON.stringify({
+    events:[{kind:'interpret'}],intent:'三十军，把挡路的敌军赶开'})});
+  assert.equal(interpretation.status,200);
+  assert.deepEqual(await interpretation.json(),{drafts:['三十军扫清当面之敌']});
+  assert.equal(calls,3);
+  console.log('PASS  packaged interpretation, simulated provider only');
 } finally { enabled.server.close(); }

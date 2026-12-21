@@ -74,6 +74,17 @@ func _truck_group_ui() -> void:
 		[app.selected_unit, app._movement_display_uid(app.selected_unit)], ["C220", "C106"])
 	check("the stack window drops the shrunk truck and keeps one main row",
 		app.panel.display_units, ["C106"])
+	var stack_rows: Array = app.panel.unit_rows()
+	check("stack window renders the single main row", stack_rows.size(), 1)
+	if not stack_rows.is_empty():
+		var row: Node = stack_rows[0]
+		var thumb: Node = row.find_child("携带缩略0", true, false)
+		check("stack main row overlays the shrunk carried truck",
+			thumb != null and str(thumb.get_meta("uid", "")) == "C220", true)
+		if thumb != null:
+			var thumb_pic := thumb.get_child(0) as TextureRect
+			check("stack main row carried thumb uses the truck counter art",
+				thumb_pic != null and thumb_pic.texture == app.panel._counter_texture("C220"), true)
 	var unload_actions: Array = app._rule_actions_for("C106")
 	check("right-clicking the visible passenger offers the truck's unload action",
 		unload_actions.map(func(a): return [a.get("id"), a.get("item")]),

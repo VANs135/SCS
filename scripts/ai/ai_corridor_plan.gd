@@ -71,6 +71,7 @@ func rebuild(s: GameState, side: String, primary: Dictionary, paths: Dictionary,
 	_threat.clear()
 	for h in _ring:
 		_threat[h] = 0.0
+	var contacts := s.observed_enemies(side)
 	for uid in s.unit_state:
 		if not s.is_on_map(uid):
 			continue
@@ -79,16 +80,21 @@ func rebuild(s: GameState, side: String, primary: Dictionary, paths: Dictionary,
 			_available.append(uid)
 		else:
 			_contact[pos] = true
-			if s.is_artillery(uid):
+			if not contacts.has(uid) or s.is_artillery(uid):
 				continue
-			var attack := s.effective_attack(uid)
+			var attack := s.effective_attack(uid) * (1.0 + 0.5 * (int(contacts[uid])-1))
 			for h in _ring:
 				var d := HexGrid.distance(pos, h)
 				if d <= 3:
 					_threat[h] += attack * (1.0 if d <= 1 else 0.5)
 	_available.sort()
-	var vacant := _ring.filter(func(h): return s.control_of(h) == side and s.hex_units(h).is_empty())
-	_risk = Risk.assess(s, side, vacant, required.keys())
+	# 临近截止时，再问一次“本站守军撤出后谁能抢占”。只对空地或全员待撤的点试算。
+	var exposed := _ring.filter(func(h):
+		if s.control_of(h) != side or _contact.has(h):
+			return false
+		var local := s.hex_units(h)
+		return local.is_empty() or (s.turn >= _deadline-1 and local.all(func(u):return required.has(u))))
+	_risk = Risk.assess(s, side, exposed, required.keys())
 	_assign(reserves)
 
 
@@ -153,10 +159,12 @@ func _compare() -> void:
 					score += 8.0
 		var ratios := {}
 		for h in attack:
-			var ratio := float(attack[h]) / maxf(1, _s.defense_strength(h))
-			ratios[h] = ratio
-			if ratio >= 1.0:
-				score += (2.0 + minf(4.0, ratio)) * (2.0 if h in _ring else 1.0)
+			var defense := _s.estimated_defense(h)
+			ratios[h] = float(attack[h]) / maxf(0.5, defense)
+			var base := _s.attack_column(attack[h],defense)
+			var effective := int(base.index) + _s.defender_shift(h)
+			if not base.auto and effective >= 2:
+				score += (3.0 + mini(3,effective-2)) * (2.0 if h in _ring else 1.0)
 		_candidates.append({"plan_id": id, "orders": jobs, "delayed": delayed,
 			"commitments": diverted, "screens": screens, "attack_ratios": ratios})
 		_scores[id] = score
@@ -209,12 +217,17 @@ func _allocate(mode: String) -> Dictionary:
 				return not _core.has(a)
 			return _s.effective_defense(a) > _s.effective_defense(b))
 		var pressure := float(_threat.get(h, 1.0))
+		var vulnerable: bool = _s.turn >= _deadline-1 and h in _ring and _risk.grabs.has(h)
+		if vulnerable:
+			pressure = maxf(pressure,1.0)
 		var covered := 0.0
 		var needs_relief := false
 		for uid in local:
 			if _s.unit_side(uid) != _side or _s.is_exited(uid):
 				continue
-			if required.has(uid) and (pressure <= 0 or _urgent(uid)):
+			# 两档都要求保住全环。优先派非必撤队接防，未到位先由非核心近卫掩护。
+			var cover_last: bool = vulnerable and covered == 0 and uid not in _core
+			if required.has(uid) and not cover_last and (pressure <= 0 or _urgent(uid)):
 				needs_relief = true
 				continue
 			out[uid] = {"role": "hold", "target": h}
@@ -222,14 +235,14 @@ func _allocate(mode: String) -> Dictionary:
 			covered += _s.effective_defense(uid)
 			if cover or covered >= pressure * 0.5 or covered >= 5:
 				break
-		if needs_relief or covered < pressure * 0.5 or _risk.grabs.has(h):
+		if needs_relief or covered < pressure * 0.5 or (_risk.grabs.has(h) and covered <= 0):
 			relief.append(h)
 	# 每个失守点只派一支能接敌的分队，给其余纵队保留北上任务。
 	for h in _ring:
 		if _contact.has(h) or _s.control_of(h) != _side:
 			var n := 1
 			if _contact.has(h) and mode != "rush_exit":
-				n = clampi(ceili(_s.defense_strength(h) * 1.5), 2, 4)
+				n = clampi(ceili(_s.estimated_defense(h) * 1.5), 2, 4)
 			var before := out.size()
 			_detail(out, h, "assault", n, 4)
 			if before == out.size() and _contact.has(h):
@@ -299,8 +312,9 @@ func _detail(out: Dictionary, h: String, role: String, count: int, radius: int, 
 			if _can_screen_now(row.uid, h):
 				out[row.uid] = {"role": role, "target": h}
 				return
-	# 清障兵力按守军强度配到约 4:1，限制单点投入，避免一路障抽走整个纵队。
-	var needed := 4.0 * _s.defense_strength(h) if combat else 0.0
+	# 一般力争修正后 4:1。地形左移时先凑满表顶，剩余兵力留给别处。
+	var ratio := clampf(4.0 - _s.defender_shift(h),1.0,5.0)
+	var needed := (ratio - 0.5) * _s.estimated_defense(h) if combat else 0.0
 	for i in mini(count, ranked.size()):
 		var u: String = ranked[i].uid
 		out[u] = {"role": role, "target": h}

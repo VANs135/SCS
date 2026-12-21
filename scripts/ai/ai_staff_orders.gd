@@ -52,13 +52,13 @@ func _draft(s: GameState, uid: String, occupied: Dictionary, evaluator, priority
 	if path.size() < 2 or not s.path_steps_passable(uid, path):
 		return {}
 	var focus := str(path[-2]) if s.is_exit_hex(dest) else dest
-	var stop := Staff.location(focus) + (" 撤离战区" if s.is_exit_hex(dest) else "")
+	var stop := Staff.place_label(s, focus) + (" 撤离战区" if s.is_exit_hex(dest) else "")
 	var task := str(TASKS[job.role])
 	if job.target != "" and job.target != dest:
-		task += " " + Staff.location(job.target)
+		task += " " + Staff.place_label(s, job.target)
 	return {"uid": uid, "from": start, "to": dest, "path": path, "focus": focus,
 		"priority": _matches(uid, job.target, priority), "role": job.role,
-		"line": "%s　%s → %s　·　%s" % [s.unit_name(uid), Staff.location(start), stop, task]}
+		"line": "%s　%s → %s　·　%s" % [s.unit_name(uid), Staff.place_label(s, start), stop, task]}
 
 
 ## 一组命令预留共享落点的名额，不借用尚未离开的友军位置。
@@ -83,7 +83,10 @@ static func _bundle(s: GameState, options: Array, title: String, pool: Array, mi
 	ids.sort()
 	if options.any(func(o): return o.ids == ids):
 		return
-	options.append({"title": title, "moves": moves, "ids": ids, "priority": moves[0].priority, "side": s.active_side,
+	var aim := "split" if mixed else ("withdraw" if moves[0].role == "exit" else "cover")
+	for m in moves:
+		m.caution = not s.is_exit_hex(m.to) and s.is_enemy_zoc(m.to, s.active_side)
+	options.append({"title": title, "aim":aim, "moves": moves, "ids": ids, "priority": moves[0].priority, "side": s.active_side,
 		"revision": s.state_revision, "turn": s.turn, "phase": s.phase})
 
 

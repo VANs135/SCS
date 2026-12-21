@@ -123,7 +123,7 @@ func _run() -> void:
 	if lonely != "":
 		check("a target only A can reach drops out", app._combat_targets.has(lonely), false)
 
-	# 点共同敌格：进指派窗，三处堆叠各一行。
+	# 点共同敌格：进指派窗，所有能参战的堆叠各一行（含周围可打目标的其他友军堆叠）。
 	app._on_hex_clicked(target)
 	await process_frame
 	check("assign window opens", app.choice_card.visible, true)
@@ -133,14 +133,38 @@ func _run() -> void:
 	for n in app.choice_list.get_children():
 		if n is PanelContainer:
 			rows += 1
-	check("assign shows one row per stack", rows, 3)
 	var by_hex := {}
 	for uid in app._assign_all:
 		var h := str(s.unit_state[str(uid)]["hex"])
 		by_hex[h] = int(by_hex.get(h, 0)) + 1
-	check("all three stacks join the attack", by_hex.size(), 3)
+	check("assign offers at least the three adjacent stacks", by_hex.size() >= 3, true)
+	check("assign shows one row per offered stack", rows, by_hex.size())
 	for spot in spots:
-		check("stack %s has a picked counter" % spot, by_hex.has(spot), true)
+		check("stack %s is offered for the attack" % spot, by_hex.has(spot), true)
+	# 组标一次点选整堆加入/移出；指派阶段始终不显示预判。
+	var rep_uid := str(app._assign_all[0])
+	var rep_hx := str(s.unit_state[rep_uid]["hex"])
+	var group_total := 0
+	var group_picked := 0
+	for uid in app._assign_all:
+		if str(s.unit_state[str(uid)]["hex"]) == rep_hx:
+			group_total += 1
+			if app._assign_ids.has(str(uid)):
+				group_picked += 1
+	var expected_after := 0 if group_picked == group_total else group_total
+	app._assign_toggle_stack(rep_uid)
+	var group_after := 0
+	for uid in app._assign_all:
+		if str(s.unit_state[str(uid)]["hex"]) == rep_hx and app._assign_ids.has(str(uid)):
+			group_after += 1
+	check("group tag toggles the whole stack at once", group_after, expected_after)
+	check("group toggle keeps preview hidden in assign", app._combat_previews.is_empty(), true)
+	app._assign_toggle_stack(rep_uid)
+	var group_back := 0
+	for uid in app._assign_all:
+		if str(s.unit_state[str(uid)]["hex"]) == rep_hx and app._assign_ids.has(str(uid)):
+			group_back += 1
+	check("group tag toggles the stack back", group_back, group_picked)
 
 	if fails == 0:
 		print("ALL COMBAT SHARED TESTS PASS")

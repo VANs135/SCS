@@ -16,6 +16,15 @@ extends SimpleAI
 
 const AiEvaluatorScript = preload("res://scripts/ai/ai_evaluator.gd")
 const CombatOrder = preload("res://scripts/ai/ai_combat_order.gd")
+const Campaign = preload("res://scripts/ai/staff_campaign.gd")
+const Assault = preload("res://scripts/ai/ins_assault.gd")
+const Fire = preload("res://scripts/ai/ai_fire_support.gd")
+var _fire := {}
+var staff_campaign: Campaign
+var staff_reserved := []
+var _opening := {}
+var _opening_ids := []
+var _committed := {}
 
 const COMBAT_MIN_COL := 2          # 与 SimpleAI 一致：至少 1:1 列
 const OVERRUN_MIN_COL := 4         # 与 SimpleAI 一致：突袭门槛
@@ -68,6 +77,10 @@ func set_difficulty(p_difficulty: String) -> void:
 
 func begin_half_turn() -> void:
 	super.begin_half_turn()
+	_fire.clear()
+	_opening.clear()
+	_opening_ids.clear()
+	_committed.clear()
 	_field_cache.clear()
 	_field_rev = -999999
 	_field_phase = -1
@@ -187,11 +200,43 @@ func _corridor_lookahead(uid: String, h: String) -> float:
 	return minf(2.0, evaluator.attack_potential_at(uid, h) * ACE_LOOKAHEAD_WEIGHT)
 
 
+## 无具体原令的 5.12 首批纵队也要先打开出口。
+func _assault_queue() -> void:
+	_committed.clear()
+	if side != "allied" or state.profile.work_id != "it-never-snows" or state.phase != GameState.Phase.MOVEMENT:
+		return
+	var priority := {}
+	for uid in _queue:
+		if uid in staff_reserved or not state.is_on_map(uid):
+			continue
+		var info := staff_campaign.task(uid) if staff_campaign != null else {}
+		if info.is_empty() and state.turn == 1 and state.scenario.get("scenarioId") == "5.12" \
+				and state.profile.unit_bound_by_xxx_boundary(state,uid) and state.unit_state[uid].entry_turn == state.turn:
+			if uid not in _opening_ids:
+				_opening_ids.append(uid)
+		elif info.get("line",[]).is_empty():
+			continue
+		priority[uid] = state.effective_attack(uid)
+	if not priority.is_empty():
+		# 不重排其他编制，也不改变原来各编制之间的行动次序。
+		var attackers := _queue.filter(func(u):return priority.has(u))
+		attackers.sort_custom(func(a,b):return priority[a] > priority[b])
+		var k := 0
+		for i in _queue.size():
+			if priority.has(_queue[i]):
+				_queue[i] = attackers[k]
+				k += 1
+
+
 func _step_move() -> bool:
 	evaluator.ensure()
 	var targets: Array = _move_targets()
 	if _queue_phase != state.phase:
 		_build_queue(targets)
+		_assault_queue()
+	var opening_line := []
+	if not _opening_ids.is_empty() and state.phase == GameState.Phase.MOVEMENT:
+		opening_line = Assault.contact(state,_opening_ids.filter(func(u):return state.is_on_map(u)),_opening,false)
 	var scoped := not unit_scope.is_empty()
 	var occupied := {}
 	for id in state.unit_state:
@@ -210,7 +255,43 @@ func _step_move() -> bool:
 		if start == "":
 			continue
 		var disperse: bool = int(occupied.get(start, 0)) > 1 and state.stack_room_at(start, side, [uid]) == 0
-		if not scoped and planner != null and planner.corridor.has_task(uid):
+		if uid in staff_reserved and not disperse:
+			continue
+		var directive := staff_campaign.task(uid) if staff_campaign != null else {}
+		if scoped and directive.is_empty() and side == "allied" and state.profile.work_id == "it-never-snows":
+			var dz := Campaign.assigned_zones(state,uid)
+			if not dz.is_empty():
+				directive = {"targets":dz,"primary":dz,"guards":[],"line":[],"hold":false,"posture":"secure","supplied":true}
+		var line: Array = directive.get("line",opening_line if uid in _opening_ids else [])
+		var corridor = planner.corridor if planner != null else null
+		var on_axis: bool = corridor != null and corridor.active and side=="allied" and state.profile.work_id=="it-never-snows"
+		if on_axis and not scoped and directive.is_empty() and line.is_empty() and state.phase == GameState.Phase.MOVEMENT \
+				and corridor.orders.get(uid,{}).get("role","") in ["assault","clear"]:
+			var objective: String = corridor.target(uid)
+			if not state.enemy_units_at(objective,side).is_empty():
+				line = [objective]
+		if not line.is_empty() and state.phase == GameState.Phase.MOVEMENT:
+			var assault_field := _walk_cached(uid)
+			var assault_reach: Dictionary = assault_field.get("dist",{})
+			var point := Assault.approach(state,uid,line,assault_reach,_committed,occupied)
+			if on_axis and not point.get("rush",false) and (uid in _opening_ids or directive.get("advance",false)):
+				var post := Assault.cover(state,uid,assault_reach,line,corridor.cuts)
+				if not post.is_empty():
+					point = post
+				elif _committed.size() >= line.size() and not line.any(func(h):return corridor.cuts.get(h)=="clear"):
+					var deep := Assault.spearhead(state,uid,assault_reach,line,_committed,occupied)
+					if not deep.is_empty():
+						point = deep
+			if not point.is_empty() and (not disperse or point.hex != start):
+				if point.hex == start:
+					_committed[uid] = point.target
+					continue
+				if _apply_move(uid,point.hex,assault_reach,assault_field):
+					_committed[uid] = point.target
+					if directive.get("advance",false) and point.target not in line:
+						directive.vanguard[point.target] = true
+					return true
+		if directive.is_empty() and not scoped and planner != null and planner.corridor.has_task(uid):
 			if planner.is_reserved(uid) and not disperse:
 				continue
 			var task_field := _walk_cached(uid)
@@ -228,6 +309,20 @@ func _step_move() -> bool:
 					return true
 				return may_exit and str(state.exit_rule.get("side", "")) in ["", side])
 		var goal := _best_goal(uid, start, unit_targets) if not unit_targets.is_empty() else ""
+		var exploiting: bool = on_axis and state.phase == GameState.Phase.EXPLOITATION and directive.get("advance",false)
+		var opening_exploit: bool = on_axis and scoped and directive.is_empty() and state.turn == 1 \
+				and state.phase == GameState.Phase.EXPLOITATION and state.profile.unit_bound_by_xxx_boundary(state,uid)
+		if not directive.is_empty():
+			may_exit = false
+			goal = Campaign.target(state,uid,directive,occupied)
+		if exploiting or opening_exploit:
+			var job := directive if exploiting else {"line":[],"targets":[]}
+			var next := Assault.exploit_goal(state,uid,job,corridor.cuts,occupied)
+			if next != "":
+				goal = next
+		if not directive.is_empty() or opening_exploit:
+			if goal == start and not disperse:
+				continue
 		if goal == "" and not disperse:
 			continue
 		var goal_d := HexGrid.distance(start, goal) if goal != "" else 0
@@ -238,7 +333,7 @@ func _step_move() -> bool:
 		var escape_oos: bool = bool(unit.get("oos", false)) and evaluator.supply_known() \
 			and not evaluator.in_supply(start, uid)
 		# 战役计划层预留：已达成目标的守备单位留在原地（超堆叠疏散/断补回网例外）。
-		if not scoped and planner != null and planner.is_reserved(uid) and not disperse and not escape_oos:
+		if directive.is_empty() and not scoped and planner != null and planner.is_reserved(uid) and not disperse and not escape_oos:
 			continue
 		# 整桥/跨格桥判控制要求“跨过整座桥”（FJ 4.0a）：途径带 route 的
 		# 未达成胜利路径时，踩在桥面上就向另一端穿过去，而不是停在桥中。
@@ -268,7 +363,7 @@ func _step_move() -> bool:
 		var reach: Dictionary = field.get("dist", {})
 		if reach.is_empty():
 			continue
-		if not scoped and planner != null and not disperse and not escape_oos and not leave_entry:
+		if directive.is_empty() and not scoped and planner != null and not disperse and not escape_oos and not leave_entry:
 			var post: String = planner.traffic.interdict(state, uid, start, reach, occupied)
 			if post == start:
 				continue
@@ -278,6 +373,8 @@ func _step_move() -> bool:
 		var start_pull: float = evaluator.target_pull_for(uid, start)
 		var start_tw: float = evaluator.target_weight(start)
 		var open_any: bool = disperse or escape_oos
+		var stay_supplied: bool = (exploiting or opening_exploit) and not open_any \
+				and evaluator.supply_known() and evaluator.in_supply(start,uid)
 		var cands: Array = []
 		for hx in reach:
 			var h := str(hx)
@@ -286,6 +383,8 @@ func _step_move() -> bool:
 			var is_exit_hit: bool = state.is_exit_hex(h)
 			# 出图格只给符合出图任务的本方单位；其余人当作不可落脚格。
 			if is_exit_hit and not may_exit:
+				continue
+			if stay_supplied and corridor.cuts.get(h) != "screen" and not evaluator.in_supply(h,uid):
 				continue
 			var d := HexGrid.distance(h, goal) if goal != "" else 0
 			if not is_exit_hit:
@@ -300,6 +399,14 @@ func _step_move() -> bool:
 				continue
 			var cost := float(reach[hx])
 			var sc: float = evaluator.move_score(uid, start, h, stack, leave_entry, start_pull, start_tw)
+			if not directive.is_empty() and not is_exit_hit:
+				sc += float(goal_d - d) * (5.5 if directive.posture == "press" else 3.8)
+				if h == goal:
+					sc += 9.0
+				if directive.posture == "hold" and state.is_enemy_zoc(h,side) and d > 1:
+					sc -= 5.0
+				if not directive.supplied and evaluator.supply_known() and evaluator.in_supply(h,uid):
+					sc += 5.0
 			if goal != "" and not disperse:
 				sc += float(goal_d - d) * GOAL_STEP_WEIGHT
 			if escape_oos and evaluator.in_supply(h, uid):
@@ -348,21 +455,42 @@ func _step_move() -> bool:
 
 
 # ------------------------------------------------------------------ 炮击 / 空袭
+func _prepare_fire() -> void:
+	var intent := {}
+	var reserved := staff_reserved.duplicate()
+	if planner != null:
+		planner.ensure()
+		reserved.append_array(planner.reserves.keys())
+		for job in planner.corridor.orders.values():
+			if job.role in ["assault","clear"]:
+				intent[job.target] = 4.0
+	if staff_campaign != null:
+		staff_campaign.refresh(state)
+		var ids: Array = unit_scope.keys() if not unit_scope.is_empty() else staff_campaign._own.keys()
+		for h in state.enemy_hex_set(side):
+			var weight := staff_campaign.weight(state,h,ids)
+			if weight > 0:
+				intent[h] = 4.0 * weight
+	_fire = Fire.prepare(state,side,intent,reserved)
+
+
 func _build_plan() -> void:
 	evaluator.ensure()
+	_prepare_fire()
 	_plan = []
 	_plan_phase = state.phase
 	for raw_hx in state.enemy_hex_set(side):
 		var h := str(raw_hx)
 		if not state.hexes.has(h) or not bool(state.hexes[h].get("on_map", true)):
 			continue
-		var foes: Array = state.enemy_units_at(h, side)
+		var foes: Array = state.visible_defenders(h, side)
 		if foes.is_empty():
 			continue
-		var d := state.defense_strength(h)
+		var d := state.estimated_defense(h)
 		var sc: float = d + evaluator.target_weight(h) * 3.0 \
 			+ evaluator.stack_value(foes) * 0.4 \
 			+ evaluator.blocker_score(h) * 2.5
+		sc += Fire.bonus(_fire,h)
 		_plan.append({"hx": h, "d": sc})
 	_plan.sort_custom(func(a, b):
 		if float(a["d"]) != float(b["d"]):
@@ -377,7 +505,7 @@ func _step_barrage() -> bool:
 
 
 func _air_hex_score(h: String) -> float:
-	var foes: Array = state.enemy_units_at(h, side)
+	var foes: Array = state.visible_defenders(h, side)
 	var ground: Array = []
 	for raw in foes:
 		var u := str(raw)
@@ -427,13 +555,14 @@ func _air_hex_score(h: String) -> float:
 			red_n += 1
 	sc += float(dg_n) * 0.4 + float(red_n) * 0.25
 	# 卡住我方入场/补给通道的敌军先炸：断补前先压制或清掉拦路单位。
-	sc += evaluator.blocker_score(h) * 2.0
+	sc += evaluator.blocker_score(h) * 2.0 + Fire.bonus(_fire,h)
 	return sc
 
 
 func _step_air() -> bool:
 	if state.air_remaining(side) <= 0:
 		return false
+	_prepare_fire()
 	var targets: Array = state.air_targets(side)
 	if targets.is_empty():
 		return false
@@ -460,8 +589,14 @@ func _step_air() -> bool:
 	return false
 
 
+func _planned_air_target_pool() -> Array:
+	_prepare_fire()
+	return super._planned_air_target_pool()
+
+
 func _air_target_hex() -> String:
 	evaluator.ensure()
+	_prepare_fire()
 	var best := ""
 	var best_score := -INF
 	for hx in state.hexes:
@@ -615,23 +750,41 @@ func _deploy_group(index: int) -> bool:
 
 
 # ------------------------------------------------------------------ 战斗 / 突袭
+func _combat_reserved() -> Array:
+	var held := staff_reserved.duplicate()
+	if staff_campaign != null:
+		for u in staff_campaign._own:
+			if staff_campaign.task(u).get("sector","")=="engineering":
+				held.append(u)
+	return held
+
+
 func combat_choice() -> Dictionary:
 	evaluator.ensure()
+	var held := _combat_reserved()
 	var options := []
 	for hx in state.enemy_hex_set(side):
 		var h := str(hx)
 		if _tried.has("combat:" + h):
 			continue
-		var ids: Array = _scope_ids(state.attackers_for(h, side))
+		var ids: Array = _scope_ids(state.attackers_for(h, side)).filter(func(u):return u not in held)
 		if ids.is_empty():
 			continue
-		var p: Dictionary = state.preview_combat(h, ids)
+		var p: Dictionary = state.forecast_combat(h, ids)
 		if p.is_empty():
 			continue
+		if side == "allied" and state.profile.work_id == "it-never-snows" and ids.size() > 1:
+			ids = Assault.reserve_shared(state,h,ids,p)
+			p = state.forecast_combat(h,ids)
 		var col := int(p.get("column", -1)) + int(p.get("shift", 0))
 		if col < COMBAT_MIN_COL:
 			continue
 		var tw_c: float = evaluator.target_weight(h)
+		if staff_campaign != null:
+			var priority := staff_campaign.weight(state,h,ids)
+			if priority == 0.0 and ids.all(func(u):return not staff_campaign.task(u).is_empty()):
+				continue
+			tw_c += priority
 		var blk: float = evaluator.blocker_score(h)
 		var is_blocker: bool = blk > 0.5
 		# 非目标格的低 odds 进攻只会白送步数：FJ 1:1 列在低骰仍是 A2，
@@ -665,6 +818,7 @@ func _step_combat() -> bool:
 	var best := str(choice.h)
 	var best_ids: Array = choice.ids
 	_tried["combat:" + best] = true
+	best_ids = _declared_force(best,best_ids,_combat_reserved())
 	var d: Dictionary = state.roll_combat(best, best_ids) if defer_moves \
 		else _resolve_ai_combat(best, best_ids)
 	if bool(d.get("ok", false)):
@@ -681,6 +835,7 @@ func _step_combat() -> bool:
 
 func _step_overrun() -> bool:
 	evaluator.ensure()
+	var held := _combat_reserved()
 	var best_uid := ""
 	var best_hex := ""
 	var best_score := -INF
@@ -688,17 +843,22 @@ func _step_overrun() -> bool:
 		var u := str(uid)
 		if state.unit_side(u) != side or not state.is_alive(u):
 			continue
-		if not is_in_scope(u):
+		if not is_in_scope(u) or u in held:
 			continue
 		for hx in _overrun_options(u):
 			var h := str(hx)
+			if staff_campaign != null and not staff_campaign.task(u).is_empty() and staff_campaign.weight(state,h,[u]) == 0:
+				continue
 			var key := "ov:%s:%s" % [u, h]
 			if _tried.has(key):
 				continue
-			var p: Dictionary = state.preview_combat(h, [u], true)
+			var force := state.overrun_attackers(u,h)
+			if force.is_empty() or force.any(func(x):return not is_in_scope(x) or x in held):
+				continue
+			var p: Dictionary = state.forecast_combat(h, force, true)
 			if p.is_empty() or int(p.get("column", -1)) + int(p.get("shift", 0)) < OVERRUN_MIN_COL:
 				continue
-			var ex: Dictionary = evaluator.combat_expected(h, [u], true)
+			var ex: Dictionary = evaluator.combat_expected(h, force, true)
 			var sc := 0.0
 			if ex.is_empty():
 				sc = float(int(p.get("column", -1)) + int(p.get("shift", 0)))
@@ -707,6 +867,8 @@ func _step_overrun() -> bool:
 				if difficulty == "ace" and sc <= 0.0:
 					continue
 			sc += evaluator.target_weight(h) * OVERRUN_OBJECTIVE_WEIGHT
+			if _committed.get(u,"") == h:
+				sc += 3.0
 			sc += evaluator.blocker_score(h) * 0.6
 			if difficulty == "ace":
 				sc += evaluator.target_weight(h) * ACE_OBJECTIVE_BONUS

@@ -271,6 +271,8 @@ func _run() -> void:
 		check("board leaves on exit", home.get_node_or_null("Main"), null)
 		check("menu comes back", home.page, "main")
 
+	# 回归测试使用独立文件，避免写入玩家的全屏与缩放偏好。
+	AppSettings.settings_path = OS.get_environment("TEMP").path_join("scs-settings-%d-%d.cfg" % [OS.get_process_id(),Time.get_ticks_usec()])
 	AppSettings.set_ui_scale(1.25)
 	AppSettings.set_fullscreen(true)
 	AppSettings.load_settings()
@@ -279,6 +281,8 @@ func _run() -> void:
 	AppSettings.reset()
 	AppSettings.load_settings()
 	check("reset restores the defaults", AppSettings.ui_scale, 1.0)
+	DirAccess.remove_absolute(AppSettings.settings_path)
+	AppSettings.settings_path = AppSettings.PATH
 
 	# 统一联机大厅：合并原“联机大厅”和“服务器大厅”，服务器信息自动填写/连接。
 	# 本测试不连公网：清空内置默认服务器，只验证统一页面结构；本机房间逻辑仍可直达验证。

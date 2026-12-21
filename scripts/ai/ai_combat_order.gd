@@ -32,7 +32,7 @@ func _route_loss(uid: String, origin: String, at: String, left: int, view: Dicti
 
 
 func _expected(h: String, cases: Dictionary, view: Dictionary) -> float:
-	var ids := _s.combat_retreat_units(_s.enemy_units_at(h, _side))
+	var ids := _s.combat_retreat_units(_s.visible_defenders(h, _side))
 	if ids.is_empty():
 		return 0.0
 	var by_steps := {}
@@ -89,7 +89,7 @@ func _independent(first: Dictionary, second: Dictionary) -> Dictionary:
 		return first
 	if own.is_empty():
 		return {}
-	var p := _s.preview_combat(first.h, own)
+	var p := _s.forecast_combat(first.h, own)
 	if p.is_empty() or p.auto or int(p.column) + int(p.shift) < int(first.ex.col) \
 			or int(p.roll_modifier) < int(first.modifier):
 		return {}
@@ -105,7 +105,7 @@ func _independent(first: Dictionary, second: Dictionary) -> Dictionary:
 
 func _step_cost(h: String) -> float:
 	var cheapest := INF
-	for uid in _s.enemy_units_at(h, _side):
+	for uid in _s.visible_defenders(h, _side):
 		if _s.loss_capacity(uid) > 0:
 			cheapest = minf(cheapest, _ev.step_value(uid))
 	return cheapest if cheapest < INF else 0.0

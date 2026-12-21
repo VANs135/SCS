@@ -311,12 +311,35 @@ func _run() -> void:
 		var all_adj: Array = st.attackers_for(sel_target, "soviet")
 		check("selected stack can attack the target", only.size() > 0, true)
 		check("selected stack is not every neighbour", only.size() < all_adj.size(), true)
-		# 预判不随选堆叠出现；打开指派窗才和参战名单一起给出。
+		# 预判不随选堆叠或指派出现；确认指派后才显示，且此时不能取消。
 		check("no preview while just picking", app._combat_previews.is_empty(), true)
 		app._open_assign(sel_target, only)
+		check("assign hides preview before confirm", app.preview_card.visible, false)
+		check("assign hides odds before confirm", app._combat_previews.is_empty(), true)
+		var selected_ok: bool = app._assign_ids.size() == only.size()
+		for u in only:
+			if not app._assign_ids.has(str(u)):
+				selected_ok = false
+		check("assign starts with the picked stack only", selected_ok, true)
+		var extra_uid := ""
+		for u in all_adj:
+			if not only.has(str(u)):
+				extra_uid = str(u)
+				break
+		check("neighbouring stacks are offered for the attack",
+			extra_uid != "" and app._assign_all.has(extra_uid), true)
+		check("neighbouring stack does not auto-join", app._assign_ids.has(extra_uid), false)
+		if extra_uid != "":
+			app._assign_toggle(extra_uid)
+			check("neighbouring stack can be assigned in", app._assign_ids.has(extra_uid), true)
+			check("assigning a neighbour still hides preview", app._combat_previews.is_empty(), true)
+			app._assign_toggle(extra_uid)
+		app._choice_primary()
+		check("confirm enters locked preview", app._cstage, "attack")
 		var pv: Dictionary = app._combat_previews.get(sel_target, {})
 		check("preview attack matches the selected stack", float(pv.get("attack", -1.0)),
 			float(st.preview_combat(sel_target, only).get("attack", -2.0)))
+		check("preview card is visible after confirm", app.preview_card.visible, true)
 		check("preview attack is below all-adjacent", float(pv.get("attack", 0.0))
 			< float(st.preview_combat(sel_target, all_adj).get("attack", 0.0)), true)
 		app._cancel_assign()

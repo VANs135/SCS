@@ -12,7 +12,7 @@ static func _approach(s: GameState, uid: String, start: String, target: String,
 		var next := ""
 		var best := GameState.INF
 		for nb in s._nb_list.get(pos, []):
-			if nb == "" or blocked.has(nb) or s.is_exit_hex(nb) or HexGrid.distance(nb, target) >= d:
+			if nb == "" or (blocked.has(nb) and nb != target) or s.is_exit_hex(nb) or HexGrid.distance(nb, target) >= d:
 				continue
 			if not s.profile.move_step_allowed(s, uid, pos, nb) or s._is_ferry_crossing(pos, nb):
 				continue
@@ -32,13 +32,11 @@ static func assess(s: GameState, side: String, open_hexes: Array, watched: Array
 	var grabs := {}
 	var fire := {}
 	var blocked := {}
-	var enemies := []
+	var enemies := s.observed_enemies(side).keys()
 	for uid in s.unit_state:
 		if not s.is_on_map(uid):
 			continue
-		if s.unit_side(uid) != side:
-			enemies.append(uid)
-		elif s.unit_blocks_movement(uid):
+		if s.unit_side(uid) == side and s.unit_blocks_movement(uid):
 			blocked[s.unit_state[uid].hex] = true
 	for uid in enemies:
 		var pos := str(s.unit_state[uid].hex)

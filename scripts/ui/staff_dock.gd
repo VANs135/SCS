@@ -1,7 +1,21 @@
 extends Control
 
 const Portrait = preload("res://scripts/ui/staff_portrait.gd")
+const Bubble = preload("res://scripts/ui/staff_bubble.gd")
+const Links = preload("res://scripts/ui/location_links.gd")
+const LocationText = preload("res://scripts/ui/location_text.gd")
 const Desk = preload("res://scripts/ai/ai_command_desk.gd")
+const Objective = preload("res://scripts/ai/staff_objective.gd")
+const Campaign = preload("res://scripts/ai/staff_campaign.gd")
+var _order_button: Button
+var _interpret_button: Button
+var missions := {}
+var _receipts := {}
+var _cancel_mission: Button
+var _report: Button
+var _draft_button: Button
+var _first: Button
+var _review_button: Button
 const Staff = preload("res://scripts/ai/ai_staff.gd")
 const Orders = preload("res://scripts/ai/ai_staff_orders.gd")
 const INK := Color("#201c17")
@@ -10,15 +24,16 @@ const PAPER := Color("#fff1d5")
 const MUTED := Color("#c7b498")
 const MINT := Color("#b4e1c1")
 var portrait := Portrait.new()
-var card := PanelContainer.new()
+var card := Bubble.new()
 var input := LineEdit.new()
-var response := Label.new()
+var response := LocationText.new()
+var _links := Links.new()
 var _host
 var _desk := Desk.new()
 var _side := Label.new()
 var _body := VBoxContainer.new()
 var _scroll := ScrollContainer.new()
-var _moves := Label.new()
+var _moves := LocationText.new()
 var _note := Label.new()
 var _quick := HBoxContainer.new()
 var _actions := HBoxContainer.new()
@@ -81,6 +96,26 @@ func _text(parent: Control, label: Label, tint: Color, point: int, wrap := true)
 	return label
 
 
+func _link_text(parent: Control, label: LocationText, tint: Color, point: int) -> LocationText:
+	label.configure(_links, func(): return _host.state if _host != null else null, tint, point, _focus_location)
+	parent.add_child(label)
+	return label
+
+
+## 参谋文本里的格号/地名/番号点击后定位并标出该格或单位；不动游戏状态。
+func _focus_location(hx: String) -> void:
+	if _host == null or _host.state == null:
+		return
+	if hx.begins_with("unit:"):
+		_preview_hex = ""
+		_host._locate_victory(hx.trim_prefix("unit:"), "")
+		return
+	if not _host.state.hexes.has(hx):
+		return
+	_preview_hex = ""
+	_host._locate_victory("", hx)
+
+
 func _button(parent: Control, caption: String, cb: Callable, accent := false) -> Button:
 	var b := Button.new()
 	b.text = caption
@@ -121,14 +156,6 @@ func setup(host) -> void:
 	portrait.actor_changed.connect(_place)
 	add_child(card)
 	card.name = "Briefing"
-	card.mouse_filter = Control.MOUSE_FILTER_STOP
-	card.mouse_force_pass_scroll_events = false
-	var bg := _box(INK, Color("#ac8750"), 9)
-	bg.set_content_margin_all(10)
-	bg.shadow_color = Color("#00000066")
-	bg.shadow_size = 5
-	bg.shadow_offset = Vector2(0, 2)
-	card.add_theme_stylebox_override("panel", bg)
 	card.hide()
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 6)
@@ -139,6 +166,9 @@ func setup(host) -> void:
 	_text(head, Label.new(), GOLD, 13, false).text = "作战参谋"
 	_text(head, _side, MUTED, 10, false)
 	_side.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_side.clip_text = true
+	_cancel_mission = _button(head, "撤令", _revoke)
+	_cancel_mission.hide()
 	var close_btn := _button(head, "×", close)
 	close_btn.tooltip_text = "收起参谋室  Esc"
 	close_btn.add_theme_font_size_override("font_size", 14)
@@ -150,31 +180,36 @@ func setup(host) -> void:
 	_scroll.add_child(_body)
 	_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_body.add_theme_constant_override("separation", 5)
-	_text(_body, response, PAPER, 12)
-	_text(_body, _moves, GOLD, 11)
+	_link_text(_body, response, PAPER, 12)
+	_link_text(_body, _moves, GOLD, 11)
 	_text(_body, _note, MUTED, 10)
 	col.add_child(_quick)
-	_button(_quick, "军情", _shortcut.bind("汇报军情"))
-	_button(_quick, "推荐方案", _shortcut.bind("请拟案"))
+	_report = _button(_quick, "军情", _brief)
 	_button(_quick, "向前推进", _shortcut.bind("推进"))
 	_button(_quick, "接防", _shortcut.bind("接防"))
 	_withdraw = _button(_quick, "北撤", _shortcut.bind("优先北撤"))
 	col.add_child(_actions)
 	_next = _button(_actions, "下一案", _cycle)
 	_locate_button = _button(_actions, "定位", _locate)
-	_button(_actions, "DeepSeek 研判", _preview)
+	_review_button = _button(_actions, "研判", _preview)
+	_review_button.tooltip_text = "预览发给 DeepSeek 的内容"
+	_first = _button(_actions, "仅首支", _approve.bind(true))
+	_first.tooltip_text = "只批准第一支部队的行军"
 	_confirm = _button(_actions, "批准执行", _approve, true)
 	_confirm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_actions.hide()
 	col.add_child(_compose)
-	_field(_compose, input, "输入命令，例如「向前推进」")
-	input.max_length = 160
+	_field(_compose, input, "输入目标，如「夺取埃因霍温」")
+	input.max_length = 480
 	input.text_submitted.connect(func(_str): _draft())
 	input.text_changed.connect(_changed)
-	var send := _button(_compose, "拟案", _draft, true)
-	send.custom_minimum_size.x = 50
-	send.tooltip_text = "本地拟案，等待您批准"
+	_interpret_button = _button(_compose, "AI 拟令", _interpret)
+	_interpret_button.tooltip_text = "请 DeepSeek 把原令整理成备选命令，发送前可核对"
+	_draft_button = _button(_compose, "推荐方案", _draft, true)
+	_draft_button.custom_minimum_size.x = 50
+	_draft_button.tooltip_text = "本地拟案，等待您批准；留空则推荐方案"
 	col.add_child(_auto)
+	_order_button = _button(_auto, "下令", _write_order)
 	_auto_phase = _button(_auto, "托管阶段", _start_auto.bind("phase"))
 	_auto_phase.tooltip_text = "由参谋代管当前阶段"
 	_auto_turn = _button(_auto, "托管回合", _start_auto.bind("turn"))
@@ -230,6 +265,7 @@ func setup(host) -> void:
 	card.minimum_size_changed.connect(_place, CONNECT_DEFERRED)
 	_host.end_button.resized.connect(_place)
 	_sync_portrait()
+	_sync_draft_label()
 	_place()
 
 
@@ -285,8 +321,12 @@ func _refresh_formations() -> void:
 			if fid == "":
 				continue
 			_form_ids.append(fid)
-			var n := (item.get("unit_ids", []) as Array).size()
-			_form_pick.add_item("%s（%d）" % [str(item.get("label", fid)), n])
+			var units: Array = item.get("unit_ids", [])
+			var label := str(item.get("label", fid))
+			if fid in ["82abn","101abn"] and not units.is_empty() and units.all(func(u):
+					return "assigned_to_us_airborne" in _host.state.unit_def(u).get("capabilities",[])):
+				label = label.trim_suffix(" 空降师")+"师配属装甲"
+			_form_pick.add_item("%s（%d）" % [label, units.size()])
 		var pick := _form_ids.find(prev_id)
 		if not _form_ids.is_empty():
 			_form_pick.select(pick if pick >= 0 else 0)
@@ -346,8 +386,12 @@ func _place() -> void:
 			height = 262
 		elif _auto_ui:
 			height = 190
+		elif _moves.visible and _plans.is_empty():
+			height = 318
 		elif not _plans.is_empty():
 			height = 211 + 18 * _plans[_index].moves.size()
+			if _plans[_index].has("directives"):
+				height = 320
 		if _auto.visible:
 			height += 30
 		if _formation_row.visible:
@@ -358,15 +402,7 @@ func _place() -> void:
 			height += 24
 		card.size = Vector2(minf(318, portrait.position.x - 21), minf(size.y - 94, height))
 		card.position = (Vector2(portrait.position.x - 11, size.y - 37) - card.size).round()
-	queue_redraw()
-
-
-func _draw() -> void:
-	if not card.visible:
-		return
-	var tip := card.position + Vector2(card.size.x, card.size.y - 39)
-	draw_colored_polygon(PackedVector2Array([tip + Vector2(-1,-7),tip + Vector2(10,2),tip + Vector2(-1,6)]), INK)
-	draw_polyline(PackedVector2Array([tip + Vector2(0,-7),tip + Vector2(10,2),tip + Vector2(0,6)]), Color("#ac8750"), 1.0, true)
+		card.set_tail_from_bottom(extent.y - 52.0)
 
 
 func _state_checkpoint() -> Array:
@@ -440,8 +476,13 @@ func _show_briefing() -> void:
 	var s: GameState = _host.state
 	_checkpoint = _state_checkpoint()
 	_withdraw.visible = Orders.available(s)
+	_report.text = "军情研判" if _host._may_ask_model() else "军情"
+	input.placeholder_text = "输入目标，如「夺取埃因霍温」" if _withdraw.visible else ("如「82师抢占奈梅亨大桥」" if _campaign_available() else "输入命令，如「前往 地名」")
+	_sync_draft_label()
 	_clear_plan()
+	_interpret_button.visible = _campaign_available()
 	var march_ok: bool = _host._can_draft_march()
+	_order_button.visible = not march_ok and _campaign_available()
 	_auto_ui = false
 	_auto_sig = ""
 	_auto.show()
@@ -449,18 +490,44 @@ func _show_briefing() -> void:
 	_auto_turn.show()
 	_stop.hide()
 	_sync_formation_panel()
-	_say(_desk.report(s, _host.selected_unit))
-	_note.text = "" if march_ok else "各阶段可查看建议；点「托管阶段」或「托管回合」由我代管。"
-	_note.visible = _note.text != ""
-	_quick.visible = march_ok
-	_compose.visible = march_ok
+	var job: Dictionary = missions.get(s.active_side,{})
+	var active: bool = _campaign_available() and not _host.campaign.orders.is_empty()
+	if active or (_campaign_available() and not _host.campaign.notes.is_empty()):
+		_say("司令，各部任务进展如下。")
+		_moves.text = _host.campaign.report()
+		if not job.is_empty():
+			_moves.text += "\n"+Objective.report(s,job)
+		if not active:
+			_host.campaign.notes.clear()
+		_moves.show()
+	elif not job.is_empty():
+		_say(Objective.report(s,job))
+	elif _receipts.has(s.active_side):
+		_say(_receipts[s.active_side])
+		_receipts.erase(s.active_side)
+	else:
+		_say(_desk.report(s, _host.selected_unit))
+	_quick.visible = march_ok and not active
+	_compose.visible = march_ok or active
+	if active:
+		_order_button.hide()
+		_form_status.hide()
 	_place()
 	if _compose.visible and not DisplayServer.is_touchscreen_available():
 		input.grab_focus()
 
 
+func _write_order() -> void:
+	_compose.show()
+	_order_button.hide()
+	input.grab_focus()
+	_place()
+
+
 func _enter_auto_ui() -> void:
 	_auto_ui = true
+	_order_button.hide()
+	_cancel_mission.hide()
 	_clear_route()
 	_speech.stop()
 	portrait.set_speaking(false)
@@ -569,7 +636,9 @@ func close() -> void:
 
 func _clear_plan() -> void:
 	_clear_route()
-	_side.text = _host.state.side_name(_host.state.active_side) + "  ·  本地研判"
+	_cancel_mission.visible = missions.has(_host.state.active_side) or (_campaign_available() and not _host.campaign.orders.is_empty())
+	_cancel_mission.text = "撤令"
+	_side.text = _host.state.side_name(_host.state.active_side)
 	_plans = []
 	_index = 0
 	_moves.hide()
@@ -587,6 +656,7 @@ func _clear_plan() -> void:
 
 
 func _changed(_text: String) -> void:
+	_sync_draft_label()
 	if _plans.is_empty():
 		return
 	_clear_plan()
@@ -595,22 +665,145 @@ func _changed(_text: String) -> void:
 
 
 func _current() -> bool:
-	return card.visible and _host._staff_dock_available() and _host._can_draft_march() \
+	return card.visible and _host._staff_dock_available() and (_host._can_draft_march() or _campaign_available()) \
 		and _checkpoint == _state_checkpoint()
+
+
+func _campaign_available() -> bool:
+	var s: GameState = _host.state
+	return s.profile.work_id == "it-never-snows" and s.active_side == "allied" and not s.setup_active and _host._formation_ai_available()
+
+
+func accept_mission(job: Dictionary) -> void:
+	var s: GameState = _host.state
+	job.last = [s.turn,s.phase]
+	missions[job.side] = job
+	_receipts.erase(job.side)
+	update_mission()
+
+
+func update_mission() -> void:
+	var s: GameState = _host.state
+	if not missions.has(s.active_side):
+		return
+	var job: Dictionary = missions[s.active_side]
+	if job.get("expires",-1) >= 0 and s.turn > job.expires:
+		_receipts[s.active_side] = "司令，%s 的命令已到期，后续行动请指示。" % Objective.title(job)
+		missions.erase(s.active_side)
+	elif Objective.pending(s,job).is_empty() or not job.ids.any(func(u):return s.is_on_map(u)):
+		_receipts[s.active_side] = Objective.report(s,job)
+		missions.erase(s.active_side)
+
+
+func can_continue() -> bool:
+	var s: GameState = _host.state
+	return missions.has(s.active_side) and Orders.can_march(s) and missions[s.active_side].last != [s.turn,s.phase] \
+		and not _host._selected_move_unfinished()
+
+
+func continue_mission() -> bool:
+	if not can_continue():
+		return false
+	var s: GameState = _host.state
+	var job: Dictionary = missions[s.active_side]
+	job.last = [s.turn,s.phase]
+	var proposal := _desk.mission_plan(s,job)
+	if proposal.plans.is_empty():
+		_host._toast(proposal.reply)
+		return false
+	var result := Orders.execute(s,proposal.plans[0])
+	if result.done > 0:
+		_host.board.focus_hex(result.focus)
+		_host._toast("%s · %d 支部队已行军" % [Objective.title(job),result.done])
+	return result.done > 0
+
+
+func _revoke() -> void:
+	if _cancel_mission.text != "确认撤令":
+		_cancel_mission.text = "确认撤令"
+		_say("撤回本方全部任务命令？只收回一个编制时，可在下方选择该编制并收回指挥。")
+		return
+	missions.erase(_host.state.active_side)
+	if _campaign_available():
+		_host.campaign.clear()
+		_host._sync_commands()
+	_show_briefing()
+	_say("司令，原令已撤回。")
 
 
 func _shortcut(text: String) -> void:
 	input.text = text
+	_sync_draft_label()
 	_draft()
+
+
+func _sync_draft_label() -> void:
+	if _draft_button == null:
+		return
+	_draft_button.text = "推荐方案" if input.text.strip_edges() == "" else "拟案"
+
+
+func _brief() -> void:
+	if _host._may_ask_model():
+		close()
+		_host._open_consultation()
+	else:
+		_shortcut("汇报军情")
+
+
+func recommend_for(event: Dictionary) -> void:
+	if not _host._can_draft_march():
+		_host._toast("请先完成当前移动或待处理的判定")
+		return
+	_show_briefing()
+	_command = "优先处理这项军情"
+	input.text = _command
+	_plans = _host._staff_orders.propose(_host.state, event)
+	if _plans.is_empty():
+		_say("司令，暂无可用于北撤、接防或护路的部队。")
+		return
+	_show_plan()
+	if not _plans[0].priority:
+		_note.text = "暂时没有直接对应的调动，请核对备选方案。"
+
+
+func _interpret() -> void:
+	if not _current() or not _campaign_available() or _busy or _review.visible:
+		return
+	var raw := input.text.strip_edges()
+	if raw == "" or "sk-" in raw.to_lower():
+		_say("请写明受令编制和作战意图，勿填写密钥。")
+		return
+	_clear_plan()
+	_command = raw
+	_plans = [{"interpret":true}]
+	_preview()
 
 
 func _draft() -> void:
 	if not _current() or _busy or _review.visible:
 		return
+	_sync_draft_label()
 	_clear_plan()
 	_command = input.text.strip_edges()
 	if _command == "":
 		_command = "请拟案"
+	if _campaign_available():
+		var directive: Dictionary = _host.campaign.parse(_host.state,_command)
+		if directive.has("error"):
+			_say(directive.error)
+			_place()
+			return
+		if directive.has("directives"):
+			_plans = [directive]
+			_show_plan()
+			return
+	if not _host._can_draft_march():
+		_say("请点明受令编制和目标，或在可以行军时再下达调动命令。")
+		return
+	if _command.length() > 160:
+		_say("请将单项行军命令缩短至 160 字以内。")
+		return
 	var data := _desk.draft(_host.state, _host.selected_unit, _command)
 	_plans = data.plans
 	if _plans.is_empty():
@@ -622,28 +815,47 @@ func _draft() -> void:
 
 func _show_plan(brief := "") -> void:
 	var plan: Dictionary = _plans[_index]
+	_review_button.text = "研判"
 	var lines := PackedStringArray()
 	for m in plan.moves:
 		lines.append(str(m.line))
 	_moves.text = "\n".join(lines)
 	_moves.show()
 	_note.text = "批准后按上列路线行军，到达即停止。"
+	_confirm.text = "批准任务" if plan.has("mission") else "批准执行"
+	_first.visible = not plan.has("mission") and plan.moves.size() > 1
+	_locate_button.visible = not plan.has("directives")
+	if plan.has("directives"):
+		_moves.text = Campaign.describe(plan)
+		if plan.get("interpreted",false):
+			_moves.text = "原令　" + _command + "\n拟令　" + _moves.text
+		_confirm.text = "同意改派并指挥" if plan.get("correction","") != "" else "批准并指挥"
+		_note.text = "批准后代管行军和交战。空降、工程与换阶段由您决定。"
+		if brief == "":
+			brief = "司令，请核对各部任务。各部将优先执行列在首位的任务。"
+	if plan.has("mission"):
+		var deadline := "到达为止" if plan.mission.get("expires",-1)<0 else "最迟第%d回合" % plan.mission.expires
+		_note.text = ("替换当前任务，" if missions.has(plan.side) else "批准后") + "自动行军，%s，接敌请示。" % deadline
+		if brief == "":
+			var job: Dictionary = plan.mission
+			var purpose := "夺取 %s 的 %d 处要点" % [job.name,job.points.size()] if job.verb == "夺取" else Objective.title(job)
+			brief = "司令，建议由下列部队负责%s，先向 %s 推进。" % [purpose, Desk.place(_host.state, plan.moves[0].focus)]
+			if plan.moves.any(func(m):return m.caution):
+				brief += "前方有敌军，请安排掩护。"
 	_note.show()
-	_side.text = "%s  ·  %d / %d" % [plan.title, _index + 1, _plans.size()]
+	_side.text = plan.title if _plans.size() == 1 else "%s  ·  %d / %d" % [plan.title, _index + 1, _plans.size()]
 	_quick.hide()
 	_review.hide()
 	_compose.show()
-	_auto.show()
-	_auto_phase.show()
-	_auto_turn.show()
-	_stop.hide()
+	_auto.hide()
 	_actions.show()
 	_next.visible = _plans.size() > 1
-	_sync_formation_panel()
+	_formation_row.hide()
+	_form_status.hide()
 	_route_index = 0
 	_locate_button.text = "定位首支" if plan.moves.size() > 1 else "定位"
 	_status.hide()
-	_say(brief if brief != "" else Staff.reply(Desk.fact(plan)))
+	_say(brief if brief != "" else Staff.reply(Desk.fact(plan, _host.state)))
 	_place()
 
 
@@ -665,6 +877,8 @@ func _locate() -> void:
 	if not _current() or _plans.is_empty() or _review.visible:
 		return
 	var moves: Array = _plans[_index].moves
+	if moves.is_empty():
+		return
 	var move: Dictionary = moves[_route_index]
 	if moves.size() > 1:
 		_route_index = (_route_index + 1) % moves.size()
@@ -676,16 +890,29 @@ func _locate() -> void:
 	_host.board.queue_redraw()
 
 
-func _approve() -> void:
+func _approve(first_only := false) -> void:
 	if not _current() or _plans.is_empty() or _busy or _review.visible:
 		return
 	var plan: Dictionary = _plans[_index]
+	if plan.has("interpret"):
+		return
+	if plan.has("directives"):
+		if not _campaign_available() or not _host.campaign.install(_host.state,plan):
+			return
+		_host._sync_commands()
+		close()
+		_host._toast("命令已下达，打开参谋可查看进展或撤令")
+		return
 	close()
-	_host._execute_staff_orders(plan, false, true)
+	_host._execute_staff_orders(plan, first_only)
 
 
 func _facts() -> Array:
-	return _plans.map(func(p):return Desk.fact(p))
+	if _plans[_index].has("interpret"):
+		return [{"kind":"interpret"}]
+	if _plans[_index].has("directives"):
+		return Campaign.facts(_plans[_index])
+	return _plans.map(func(p):return Desk.fact(p, _host.state))
 
 
 func _preview() -> void:
@@ -694,8 +921,15 @@ func _preview() -> void:
 	_clear_route()
 	input.release_focus()
 	var lines := PackedStringArray()
-	for e in _facts():
-		lines.append("%d. %s（%d 支） %s → %s%s" % [lines.size() + 1, Desk.TITLES[e.aim], e.count, e.at, e.destination, "，邻敌" if e.caution else ""])
+	if _plans[_index].has("interpret"):
+		lines.append("仅发送上面的原令，模型拟案后还需您核对批准。")
+	elif _plans[_index].has("directives"):
+		lines.append(Campaign.describe(_plans[_index]))
+	else:
+		for e in _facts():
+			var at_text := str(e.get("at_label", Desk.place(_host.state, str(e.get("at", "")))))
+			var dest_text := str(e.get("destination_label", Desk.place(_host.state, str(e.get("destination", "")))))
+			lines.append("%d. %s（%d 支） %s → %s%s" % [lines.size() + 1, Desk.TITLES[e.aim], e.count, at_text, dest_text, "，邻敌" if e.caution else ""])
 	_say("请核对发给 DeepSeek 的行军意图与备选方向。")
 	_moves.text = "意图　" + _command + "\n" + "\n".join(lines)
 	_note.hide()
@@ -705,11 +939,16 @@ func _preview() -> void:
 	_formation_row.hide()
 	_form_status.hide()
 	_review.show()
+	_cancel_mission.hide()
 	_status.hide()
 	if _key != null:
 		_key.visible = not _host._staff_client.has_key()
 		_forget.visible = _host._staff_client.has_session_key()
 	_disclosure.text = "仅发送意图与各案首支部队的行军摘要，消耗%s。请勿填写个人信息。" % ("站点额度" if _key == null else "您的账户额度")
+	if _plans[_index].has("interpret"):
+		_disclosure.text = "发送原令给 DeepSeek，消耗%s。请勿填写个人信息。" % ("站点额度" if _key == null else "您的账户额度")
+	elif _plans[_index].has("directives"):
+		_disclosure.text = "发送原令、编制、任务、目标状态和期限，请 DeepSeek 建议优先次序和行动方式。消耗%s。" % ("站点额度" if _key == null else "您的账户额度")
 	_place()
 
 
@@ -738,6 +977,11 @@ func _back() -> void:
 	_cancel()
 	if not _current() or _plans.is_empty():
 		close()
+		return
+	if _plans[_index].has("interpret"):
+		_clear_plan()
+		_say("原令已保留，可修改后重新拟案。")
+		_place()
 		return
 	_show_plan()
 
@@ -779,8 +1023,27 @@ func _complete(result: int, status: int, _headers: PackedStringArray, body: Pack
 			_key.show()
 		_status.text = reply.error
 		return
-	_index = reply.index
+	if reply.has("drafts"):
+		var options: Array = _host.campaign.model_plans(_host.state,_command,reply.drafts)
+		if options.is_empty():
+			_status.text = "拟令未通过编制、目标或期限核对，请返回检查原令。"
+			_status.show()
+			_place()
+			return
+		_plans = options
+		_index = 0
+		_show_plan("司令，请核对原令与各部任务，选定后再批准。")
+		return
+	if reply.has("orders"):
+		for item in reply.orders:
+			var order: Dictionary = _plans[_index].directives[item.formation]
+			order.first = Campaign.priority_index(order,int(item.first) - 1)
+			order.posture = item.posture
+	if not reply.has("orders"):
+		_index = reply.index
 	_show_plan(reply.brief)
 	_status.text = "DeepSeek 已选案" + (" · 使用本地简报" if reply.fallback else "")
+	if reply.has("orders"):
+		_status.text = "DeepSeek 已排序，请核对后批准。" + (" · 本地简报" if reply.fallback else "")
 	_status.show()
 	_place()

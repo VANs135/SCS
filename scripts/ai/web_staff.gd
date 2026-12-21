@@ -23,11 +23,11 @@ static func site_payload(events: Array, intent: String) -> Dictionary:
 	var facts := []
 	for event in events:
 		var item := {}
-		for k in ["kind", "at", "unit", "enemy", "via", "count", "empty", "isolated", "disordered", "aim", "destination", "caution"]:
+		for k in ["kind", "at", "unit", "enemy", "via", "count", "empty", "isolated", "disordered", "aim", "destination", "caution","formation","tasks","duration","status"]:
 			if event.has(k):
 				item[k] = event[k]
 		facts.append(item)
-	return {"events": facts, "intent": intent.strip_edges().left(160)}
+	return {"events": facts, "intent": intent.strip_edges().left(480 if not facts.is_empty() and facts[0].kind in ["operation","interpret"] else 160)}
 
 
 func send(http: HTTPRequest, entered: String, intent: String, events: Array) -> String:

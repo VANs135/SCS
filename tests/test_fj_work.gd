@@ -214,6 +214,9 @@ func _run() -> void:
 	check("aborted jumper returns on next day turn", air.airdrop_roster().has("C273"), true)
 
 	_check_landing_losses()
+	_check_airdrop_overstack_deferred()
+	_check_support_barrage()
+	_check_scatter_field_load()
 	state = _match("5.3")
 	state.turn = 4
 	state.active_side = "allied"
@@ -306,6 +309,82 @@ func _check_landing_losses() -> void:
 	state.invalidate_zoc()
 	check("FJ ranged artillery can fire in the ground barrage phase",
 		state.barrage_targets("C044").has("10.21"), true)
+
+
+## FJ 2.6a：空降阶段末机降落地超堆叠不立即消灭；移动阶段末才要求拆分。
+func _check_airdrop_overstack_deferred() -> void:
+	var state := _match("5.3")
+	_advance_air(state)
+	check("air drop phase reached", state.phase, GameState.Phase.AIR_DROP)
+	state.unit_state.clear()
+	state.control.clear()
+	state.invalidate_zoc()
+	for uid in ["C272", "C273", "C274", "C275", "C276", "C277"]:
+		state._place_unit(uid, "57.04", false)
+	state.invalidate_zoc()
+	state.end_phase()
+	check("air drop end does not destroy landing overstack", [state.phase_key(), state.has_overstack_pending("axis")], ["movement", false])
+	state.end_phase()
+	check("movement end asks to split landing overstack", state.has_overstack_pending("axis"), true)
+
+
+## FJ 伞降/机降重武器带 abilities.barrage 与弹幕值，但数据上不是正规炮兵；
+## 弹幕入口必须把它们当作可弹幕单位，同时不改变其普通战斗/突袭资格。
+func _check_support_barrage() -> void:
+	var state := _match("5.3")
+	state.unit_state.clear()
+	state.control.clear()
+	state.invalidate_zoc()
+	state.active_side = "axis"
+	state.phase = GameState.Phase.BARRAGE
+	state.turn = 2
+	state.begin_phase()
+	state._place_unit("C303", "20.20", false)
+	state._place_unit("C100", "20.22", false)
+	state.invalidate_zoc()
+	check("FJ support weapon is not a regular artillery counter", [state.is_artillery("C303"), state.can_barrage("C303")], [false, true])
+	check("FJ airborne support weapon can barrage in range",
+		[state.barrage_targets("C303").has("20.22"),
+		state.barrage_units_for_target("20.22", "axis").has("C303")], [true, true])
+
+
+## FJ 2.6a：飘散改到别的机场 / 非机场格，或中止/被击毁时，原机场的 Ju-52 容量预占应归还。
+func _check_scatter_field_load() -> void:
+	var state := _match("5.3")
+	_advance_air(state)
+	state.unit_state.clear()
+	state.control.clear()
+	state.invalidate_zoc()
+	var air = state.airdrop_mod
+	var probe := RandomNumberGenerator.new()
+	var seed6 := 0
+	for seed in range(1, 200):
+		probe.seed = seed
+		if probe.randi_range(1, 6) == 6:
+			seed6 = seed
+			break
+	check("found roll-6 seed", seed6 > 0, true)
+	var ledger: Dictionary = state.vp_ledger["airlift"]
+	ledger["fieldLoad"] = {"58.21": 6}
+	ledger["wrecks"] = {}
+	ledger["fieldLoad"]["30.24"] = 0
+	var order := {"uid": "C292", "hex": "30.24", "mode": "air_landing", "special": "",
+		"cost": 2, "capacityHex": "58.21", "aborted": false, "landed": false, "gone": false}
+	state.rng.seed = seed6
+	air._resolve_air_landing(order)
+	check("diverted transport lands at new airfield", bool(order.get("landed", false)), true)
+	check("diverted transport releases old airfield load and claims new one",
+		[int(ledger["fieldLoad"]["58.21"]), int(ledger["fieldLoad"]["30.24"])], [4, 2])
+	var order2 := {"uid": "C293", "hex": "20.20", "mode": "air_landing", "special": "",
+		"cost": 2, "capacityHex": "58.21", "aborted": false, "landed": false, "gone": false}
+	state.rng.seed = seed6
+	air._resolve_air_landing(order2)
+	check("transport landed off-airfield releases airfield load",
+		[int(ledger["fieldLoad"]["58.21"]), bool(order2.get("landed", false))], [2, true])
+	var order3 := {"uid": "C294", "hex": "58.21", "mode": "air_landing", "special": "",
+		"cost": 2, "capacityHex": "58.21", "aborted": false, "landed": false, "gone": false}
+	air._abort(order3)
+	check("aborted transport releases airfield load", int(ledger["fieldLoad"]["58.21"]), 0)
 
 
 func _check_map_sources() -> void:

@@ -3459,6 +3459,16 @@ func is_artillery(uid: String) -> bool:
 	return bool(unit_def(uid).get("artillery", false)) or unit_class(uid) == "artillery"
 
 
+## 能否作为炮兵单位执行弹幕：除了正规炮兵，还包括印有弹幕值且标记
+## abilities.barrage 的支援火器（例如 FJ 的机降/伞降重武器、迫击炮）。
+## 这些单位不算 is_artillery，不能套用“炮兵不能突袭/不能普通战斗”的限制。
+func can_barrage(uid: String) -> bool:
+	if is_artillery(uid):
+		return true
+	var d := unit_def(uid)
+	return bool(d.get("abilities", {}).get("barrage", false)) and effective_barrage(uid) > 0
+
+
 func is_armor(uid: String) -> bool:
 	return unit_class(uid) in ["armor", "recon"]
 
@@ -3595,6 +3605,61 @@ func enemy_hex_set(side: String) -> Dictionary:
 			continue
 		out[hx] = true
 	return out
+
+
+## 通规第 2 页、4.0c。与地图共用堆顶次序。隐藏单位不进入战前估算。
+func stack_top(ids: Array, badges = null) -> String:
+	if ids.is_empty():
+		return ""
+	if ids.size() == 1:
+		return str(ids[0])
+	if badges == null:
+		badges = profile.carried_badges(self) if profile != null and profile.has_method("carried_badges") else {}
+	var ordered := ids.duplicate()
+	ordered.sort_custom(func(a,b):
+		var ha: bool = badges.has(a)
+		var hb: bool = badges.has(b)
+		return ha if ha != hb else printed_attack(a) > printed_attack(b))
+	return str(ordered[0])
+
+
+## 每格仅提供一枚可辨认的敌军。枚数与地图角标口径一致。
+func observed_enemies(side: String) -> Dictionary:
+	var groups := {}
+	for u in unit_state:
+		if is_on_map(u) and unit_side(u) != side:
+			var h: String = unit_state[u].hex
+			if not groups.has(h):
+				groups[h] = []
+			groups[h].append(u)
+	var result := {}
+	var badges: Dictionary = profile.carried_badges(self) if profile != null and profile.has_method("carried_badges") else {}
+	for ids in groups.values():
+		result[stack_top(ids,badges)] = maxi(1,_stacking_units(ids).size())
+	return result
+
+
+func visible_defenders(h: String, side: String) -> Array:
+	var top := stack_top(enemy_units_at(h,side))
+	return [] if top == "" else [top]
+
+
+## 用可见单位估计其余每枚的印刷防御，按堆顶可见标记折算。
+## 这只是事前判断，不向结算写入估计值，也不试掷骰子。
+func estimated_defense(h: String) -> float:
+	var ids := hex_units(h)
+	if ids.size() <= 1:
+		return defense_strength(h)
+	var top := stack_top(ids)
+	var hidden := maxi(0,_stacking_units(ids).size()-1)
+	var base := float(printed_defense(top))
+	var known := effective_defense(top)
+	var assumed := clampf(base * 0.75, 1.0, 3.0)
+	var ratio := known / base if base > 0.0 else 1.0
+	var total := known + hidden * ratio * assumed
+	if profile != null and profile.has_method("defense_in_multiplier"):
+		total *= profile.defense_in_multiplier(self,h)
+	return total
 
 
 func stack_count(hx: String, side: String) -> int:
@@ -5158,7 +5223,7 @@ func _has_printed_attacker(ids: Array) -> bool:
 ## SCS 7.3. A hexside can modify only the forces fighting across that edge.
 ## Show the common defense factor on D. For mixed approaches, normalize
 ## only the affected attackers against that common defense.
-func _combat_strengths(target: String, ids: Array, overrun: bool) -> Dictionary:
+func _combat_strengths(target: String, ids: Array, overrun: bool, estimate := false) -> Dictionary:
 	var by_edge := profile != null and profile.has_method("defense_across_edge_multiplier")
 	var common := INF
 	var attack := 0.0
@@ -5179,10 +5244,20 @@ func _combat_strengths(target: String, ids: Array, overrun: bool) -> Dictionary:
 	var modifier := 0
 	if profile != null and profile.has_method("combat_roll_modifier"):
 		modifier = int(profile.combat_roll_modifier(self, ids, overrun))
-	return {"attack": attack, "defense": defense_strength(target) * common, "modifier": modifier}
+	var defense := estimated_defense(target) if estimate else defense_strength(target)
+	return {"attack": attack, "defense": defense * common, "modifier": modifier}
+
+
+## 选敌或提建议时只能走这一入口。宣布攻击后才能按真实防御指派单位。
+func forecast_combat(target_hx: String, attacker_ids: Array, is_overrun := false) -> Dictionary:
+	return _combat_preview(target_hx, attacker_ids, is_overrun, true)
 
 
 func preview_combat(target_hx: String, attacker_ids: Array, is_overrun: bool = false) -> Dictionary:
+	return _combat_preview(target_hx, attacker_ids, is_overrun, false)
+
+
+func _combat_preview(target_hx: String, attacker_ids: Array, is_overrun: bool, estimate: bool) -> Dictionary:
 	## Non-mutating preflight for UI: same attack/defense/odds inputs as
 	## resolve_combat, without consuming attacks or rolling dice.
 	if attacker_ids.is_empty() or not hexes.has(target_hx):
@@ -5194,7 +5269,7 @@ func preview_combat(target_hx: String, attacker_ids: Array, is_overrun: bool = f
 		for uid in attacker_ids:
 			if not _unit_overrun_allowed(uid):
 				return {}
-	var strengths := _combat_strengths(target_hx, attacker_ids, is_overrun)
+	var strengths := _combat_strengths(target_hx, attacker_ids, is_overrun, estimate)
 	var atk := float(strengths.attack)
 	var def := float(strengths.defense)
 	var col := attack_column(atk, def)
@@ -6017,7 +6092,7 @@ func barrage_targets(uid: String) -> Array:
 func barrage_units_for_target(target_hx: String, side: String) -> Array:
 	var out: Array = []
 	for uid in unit_state:
-		if not is_alive(uid) or unit_side(uid) != side or not is_artillery(uid):
+		if not is_alive(uid) or unit_side(uid) != side or not can_barrage(uid):
 			continue
 		if effective_barrage(uid) <= 0:
 			continue

@@ -6,6 +6,8 @@ extends Control
 signal closed
 
 const Manual = preload("res://scripts/core/operation_manual.gd")
+const Links = preload("res://scripts/ui/location_links.gd")
+const LocationText = preload("res://scripts/ui/location_text.gd")
 
 const C_TEXT := Color(0.93, 0.89, 0.82)
 const C_MUTED := Color(0.60, 0.55, 0.46)
@@ -21,6 +23,9 @@ var _scroll: ScrollContainer
 var _close_button: Button
 var _card: PanelContainer
 var _fit_rev := 0
+var _links := Links.new()
+var _link_state: GameState
+var _link_handler: Callable
 
 
 func _ready() -> void:
@@ -159,9 +164,12 @@ func open_work(work_id: String, include_general: bool = true, fallback_name: Str
 	open_sections(title, subtitle, sections, intro)
 
 
-func open_sections(title: String, subtitle: String, sections: Array, intro: String = "") -> void:
+func open_sections(title: String, subtitle: String, sections: Array, intro: String = "",
+		link_state: GameState = null, link_handler := Callable()) -> void:
 	if not _built:
 		_build()
+	_link_state = link_state
+	_link_handler = link_handler
 	_title_label.text = title
 	_subtitle_label.text = subtitle
 	_clear_body()
@@ -279,6 +287,12 @@ func _add_wrapped(text: String, font_size: float, color: Color, top_pad: int) ->
 		var pad := Control.new()
 		pad.custom_minimum_size = Vector2(0, top_pad)
 		_body.add_child(pad)
+	if _link_state != null and _link_handler.is_valid():
+		var linked := LocationText.new()
+		linked.configure(_links, func(): return _link_state, color, int(round(font_size)), _link_clicked)
+		linked.text = text
+		_body.add_child(linked)
+		return
 	var label := Label.new()
 	label.text = text
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -288,6 +302,14 @@ func _add_wrapped(text: String, font_size: float, color: Color, top_pad: int) ->
 	label.add_theme_color_override("font_color", color)
 	label.add_theme_constant_override("line_spacing", 2)
 	_body.add_child(label)
+
+
+func _link_clicked(hex: String) -> void:
+	if not visible:
+		return
+	close()
+	if _link_handler.is_valid():
+		_link_handler.call(hex)
 
 
 func _on_dim_input(event: InputEvent) -> void:

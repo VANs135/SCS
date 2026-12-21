@@ -306,7 +306,7 @@ func _step_air() -> bool:
 	if targets.is_empty():
 		return false
 	targets.sort_custom(func(a, b):
-		return state.defense_strength(str(a)) > state.defense_strength(str(b)))
+		return state.estimated_defense(str(a)) > state.estimated_defense(str(b)))
 	var hx := str(targets[0])
 	var key := "air:" + hx
 	if _tried.has(key):
@@ -498,7 +498,7 @@ func _pick_aa_hex(pending: Dictionary) -> String:
 
 
 func _air_hex_score(h: String) -> float:
-	var foes: Array = state.enemy_units_at(h, side)
+	var foes: Array = state.visible_defenders(h, side)
 	var ground: Array = []
 	for raw in foes:
 		var u := str(raw)
@@ -566,7 +566,7 @@ func _build_plan() -> void:
 			continue
 		if state.enemy_units_at(h, side).is_empty():
 			continue
-		_plan.append({"hx": h, "d": state.defense_strength(h)})
+		_plan.append({"hx": h, "d": state.estimated_defense(h)})
 	_plan.sort_custom(func(a, b): return float(a["d"]) > float(b["d"]))
 
 
@@ -846,6 +846,29 @@ func _step_move() -> bool:
 	return false
 
 
+## 调用时目标已经宣布，不能根据真实防御取消或改攻别处。
+## 只向已投入方向增派能改善战斗列的本部兵力。
+func _declared_force(h: String, chosen: Array, reserved: Array = []) -> Array:
+	if state.enemy_units_at(h,side).size() < 2:
+		return chosen
+	var available := _scope_ids(state.attackers_for(h,side)).filter(func(u):return u not in reserved)
+	if available.size() <= chosen.size():
+		return chosen
+	var before := state.preview_combat(h,chosen)
+	var full := state.preview_combat(h,available)
+	if full.is_empty() or before.is_empty() or full.column + full.shift <= before.column + before.shift:
+		return chosen
+	for u in available.duplicate():
+		if u in chosen:
+			continue
+		var rest := available.duplicate()
+		rest.erase(u)
+		var p := state.preview_combat(h,rest)
+		if not p.is_empty() and p.column + p.shift >= full.column + full.shift and p.roll_modifier >= full.roll_modifier:
+			available = rest
+	return available
+
+
 func _step_combat() -> bool:
 	var best := ""
 	var best_col := 1
@@ -857,7 +880,7 @@ func _step_combat() -> bool:
 		var ids: Array = _scope_ids(state.attackers_for(h, side))
 		if ids.is_empty():
 			continue
-		var p: Dictionary = state.preview_combat(h, ids)
+		var p: Dictionary = state.forecast_combat(h, ids)
 		if p.is_empty():
 			continue
 		var col := int(p.get("column", -1)) + int(p.get("shift", 0))
@@ -870,6 +893,7 @@ func _step_combat() -> bool:
 	if best == "":
 		return false
 	_tried["combat:" + best] = true
+	best_ids = _declared_force(best,best_ids)
 	var d: Dictionary = state.roll_combat(best, best_ids) if defer_moves \
 		else _resolve_ai_combat(best, best_ids)
 	if bool(d.get("ok", false)):
@@ -1002,7 +1026,10 @@ func _step_overrun() -> bool:
 			var key := "ov:%s:%s" % [u, h]
 			if _tried.has(key):
 				continue
-			var p: Dictionary = state.preview_combat(h, [u])
+			var force := state.overrun_attackers(u,h)
+			if force.is_empty() or force.any(func(id):return not is_in_scope(id)):
+				continue
+			var p: Dictionary = state.forecast_combat(h, force, true)
 			if p.is_empty() or int(p.get("column", -1)) + int(p.get("shift", 0)) < 4:
 				continue
 			_tried[key] = true

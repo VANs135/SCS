@@ -70,7 +70,7 @@ func update(s: GameState, side: String, plan: Dictionary, paths: Dictionary,
 	for h in hold:
 		objectives[h] = s.control_of(h)
 	var friendly := []
-	var enemy := []
+	var enemy := s.observed_enemies(side)
 	var oos := []
 	var damaged := []
 	var contacts := {}
@@ -79,7 +79,8 @@ func update(s: GameState, side: String, plan: Dictionary, paths: Dictionary,
 		if not s.is_on_map(uid):
 			continue
 		if s.unit_side(uid) != side:
-			enemy.append(uid)
+			if not enemy.has(uid):
+				continue
 			var pos := str(s.unit_state[uid].hex)
 			for h in s._nb_list.get(pos, []):
 				if objectives.has(h):
@@ -194,7 +195,7 @@ func _relief(s: GameState, side: String, hold: Dictionary, contacts: Dictionary,
 		free.erase(pick)
 
 
-func _estimate(s: GameState, h: String, weight: float, free: Array, enemy: Array) -> Dictionary:
+func _estimate(s: GameState, h: String, weight: float, free: Array, enemy: Dictionary) -> Dictionary:
 	var now := 0.0
 	var later := 0.0
 	var opposition := 0.0
@@ -212,7 +213,7 @@ func _estimate(s: GameState, h: String, weight: float, free: Array, enemy: Array
 		var d := HexGrid.distance(s.unit_state[u].hex, h)
 		if d > 3:
 			continue
-		var power := s.effective_attack(u) if holding else s.effective_defense(u)
+		var power := (s.effective_attack(u) if holding else s.effective_defense(u)) * (1.0 + 0.5 * (int(enemy[u])-1))
 		opposition += power / (1.0 + d)
 	var support := now + 0.5 * later
 	var factor := 1.0 + minf(1.0, opposition / 8.0) if holding \

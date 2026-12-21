@@ -80,6 +80,12 @@ func _open() -> void:
 	app.vp_label.get_parent().gui_input.emit(ev)
 
 
+func _ask() -> bool:
+	app.staff_dock.toggle()
+	app.staff_dock._report.pressed.emit()
+	return app.guide_window.visible and app.guide_window._title_label.text == "参谋室"
+
+
 func _watch() -> void:
 	var marks: Dictionary = app.board.victory_marks
 	var w: Dictionary = app._victory_watch()
@@ -224,9 +230,12 @@ func _consult() -> void:
 	s._place_unit(GUN, "E_Top.45.21", false)
 	_start()
 	var fake := OfflineStaff.new()
+	fake.store._path = "user://unused-test-api-key"
 	app._staff_client = fake
 	_open()
-	check("DeepSeek opens only by explicit request", _click("咨询 DeepSeek") and fake.calls == 0)
+	check("victory window only tracks progress and locations", not _click("咨询 DeepSeek") and not _click("推演行军方案"))
+	app.guide_window.close()
+	check("DeepSeek opens only by explicit request", _ask() and fake.calls == 0)
 	var ui = app.guide_window._body.get_child(0)
 	if not ui.has_method("_request"):
 		check("consultation panel ready", false)
@@ -249,6 +258,8 @@ func _consult() -> void:
 		and "INS-" not in body and "api_key" not in body and "exit_log" not in body)
 	check("official model and JSON mode", fake.sent.model == "deepseek-flash" and fake.sent.response_format.type == "json_object" \
 		and fake.sent.thinking.type == "disabled")
+	check("JSON-mode prompts declare JSON output", "json" in DeepSeek.INTERPRET.to_lower() \
+		and "json" in DeepSeek.OPERATION.to_lower() and "json" in DeepSeek.INSTRUCTIONS.to_lower())
 	var events: Array = ui._events
 	var response := {"choice": 1, "brief": "报告，" + Staff.reply(events[0])}
 	var ok := HTTPRequest.RESULT_SUCCESS
@@ -269,8 +280,7 @@ func _consult() -> void:
 		check("use local fallback for " + term, corrected.fallback and corrected.brief == Staff.reply(events[0]))
 	ui._focus.pressed.emit()
 	check("advice only locates", app.board.victory_focus != "" and not app.guide_window.visible and rev == s.state_revision)
-	_open()
-	_click("咨询 DeepSeek")
+	_ask()
 	ui = app.guide_window._body.get_child(0)
 	ui._send.pressed.emit()
 	check("session key reused in same match", fake.calls == 2 and fake.auth_ok)
@@ -294,8 +304,7 @@ func _site_consult() -> void:
 	_start()
 	var service := SiteStaff.new()
 	app._staff_client = service
-	_open()
-	check("site-managed consultation entry", _click("咨询 DeepSeek"))
+	check("site-managed consultation entry", _ask())
 	var ui = app.guide_window._body.get_child(0)
 	check("site never creates a secret field", ui._key == null and ui._forget == null and not service.has_key() \
 		and ui.find_children("*", "LineEdit", true, false).size() == 1)
@@ -323,9 +332,9 @@ func _site_consult() -> void:
 	check("site fallback keeps original local advice", fallback.fallback and fallback.brief == Staff.reply(facts[0]))
 	var rev := s.state_revision
 	ui._plan.pressed.emit()
-	check("site suggestion opens local plans without moving", app.guide_window._title_label.text == "行军方案" \
+	check("site suggestion opens local plans without moving", app.staff_dock.card.visible and not app.guide_window.visible \
 		and s.state_revision == rev and not s.is_exited(GREN) and not ui._busy)
-	app.guide_window.close()
+	app.staff_dock.close()
 
 
 func _order_position() -> void:
@@ -347,26 +356,32 @@ func _orders() -> void:
 		and options[0].moves[0].uid == PARA and options[0].moves[0].to == GAP and options[2].moves.size() == 3)
 	var named: Array = app._staff_orders.propose(s, {"uid": "INS-0507"})
 	check("commander's named column first", named[0].moves[0].uid == "INS-0507" and named[0].priority)
-	_open()
-	check("commander opens local plans", _click("推演行军方案") and app.guide_window._title_label.text == "行军方案")
-	app.guide_window.close()
+	var dock = app.staff_dock
+	dock.toggle()
+	dock._shortcut("请拟案")
+	check("commander opens local plans", dock._plans.size()==3 and dock._actions.visible)
+	dock.close()
 	check("viewing or dismissing never moves or rolls", s.unit_state == original and rev == s.state_revision \
 		and before == s.rng.state and s.exit_log.is_empty())
-	_open()
-	_click("推演行军方案")
+	dock.toggle()
+	dock._shortcut("分兵推进")
 	s.invalidate_zoc()
-	check("outdated approval rejected by UI", _click("批准分兵推进") and s.unit_state == original)
+	dock._confirm.pressed.emit()
+	check("outdated approval rejected by UI", dock.card.visible and s.unit_state == original)
+	dock.close()
 	check("outdated orders rejected by engine", Orders.execute(s, options[2]).done == 0)
-	_open()
-	_click("推演行军方案")
-	check("approve first order only", _click("只批准第一道命令") and s.is_exited(GREN) \
+	dock.toggle()
+	dock._shortcut("优先北撤")
+	dock._first.pressed.emit()
+	check("approve first order only", s.is_exited(GREN) \
 		and s.exit_log.size() == 1 and s.unit_state[PARA] == original[PARA] and not s.is_exited("INS-0507"))
 	_order_position()
 	app.game_mode = "PVE"
 	app.player_side = "allied"
-	_open()
-	_click("推演行军方案")
-	check("approve combined orders in PvE", _click("批准分兵推进") and s.unit_state[PARA].hex == GAP \
+	dock.toggle()
+	dock._shortcut("分兵推进")
+	dock._confirm.pressed.emit()
+	check("approve combined orders in PvE", s.unit_state[PARA].hex == GAP \
 		and s.unit_phase_done(PARA) and s.is_exited(GREN) and s.is_exited("INS-0507"))
 	check("no phase or combat automation", s.phase == GameState.Phase.MOVEMENT and s.turn == 6 \
 		and s.active_side == "allied" and s.unit_state[GUN] == original[GUN] and s.overstack_owner_picks("allied").is_empty())
@@ -380,7 +395,7 @@ func _orders() -> void:
 	_order_position()
 	app._select_hex(s.unit_state[GREN].hex, false, [GREN])
 	s.unit_state[GREN].mp_spent = 1.0
-	check("never abandon an unfinished move", not app._may_issue_staff_orders())
+	check("never abandon an unfinished move", not app._can_draft_march())
 	s.unit_state[GREN].mp_spent = 0.0
 	s.phase = GameState.Phase.COMBAT
 	check("no staff moves during combat", app._staff_orders.propose(s).is_empty())

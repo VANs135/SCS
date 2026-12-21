@@ -3,6 +3,10 @@ extends PanelContainer
 
 const VictoryBadge = preload("res://scripts/ui/victory_badge.gd")
 var victory_marks := {}
+## 当前作品各方的状态标记贴图（status[side][tag]，目前用于 DG）。
+var status_marker_textures: Dictionary = {}
+## FJ 装载/携带时贴在主算子上的缩略图列表：uid -> [{uid, anchor}]。
+var carried_badges: Dictionary = {}
 
 
 signal action_pressed(action: String)
@@ -252,6 +256,153 @@ func _mark_counter(pic: Control, uid: String) -> void:
 	star.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 
+## 混乱（DG）：把作品自己的 DG 标记图盖在算子左上角，堆叠栏和盘面用同一张；
+## 找不到贴图时画黑底白字 DG 角标，不再用只有颜色差别的遮罩。
+func _mark_status(host: Control, uid: String, mark_size: float, inset: float = 0.0) -> void:
+	if state == null or host == null or not state.has_method("is_dg") or not state.is_dg(uid):
+		return
+	var side := str(state.unit_side(uid))
+	var per = status_marker_textures.get(side, {})
+	var tex: Texture2D = per.get("dg", null) if per is Dictionary else null
+	if tex != null:
+		var mark := TextureRect.new()
+		mark.name = "混乱标记"
+		mark.texture = tex
+		mark.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		mark.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		mark.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+		mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		mark.anchor_left = 0.0
+		mark.anchor_top = 0.0
+		mark.anchor_right = 0.0
+		mark.anchor_bottom = 0.0
+		mark.offset_left = inset
+		mark.offset_top = inset
+		mark.offset_right = inset + mark_size
+		mark.offset_bottom = inset + mark_size
+		mark.set_meta("uid", uid)
+		host.add_child(mark)
+		return
+	var tag := Panel.new()
+	tag.name = "混乱标记"
+	tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var ts := StyleBoxFlat.new()
+	ts.bg_color = Color(0.05, 0.06, 0.07, 0.96)
+	ts.border_width_left = 1
+	ts.border_width_right = 1
+	ts.border_width_top = 1
+	ts.border_width_bottom = 1
+	ts.border_color = Color(0.95, 0.78, 0.38, 0.96)
+	ts.corner_radius_top_left = 2
+	ts.corner_radius_top_right = 2
+	ts.corner_radius_bottom_left = 2
+	ts.corner_radius_bottom_right = 2
+	tag.add_theme_stylebox_override("panel", ts)
+	tag.anchor_left = 0.0
+	tag.anchor_top = 0.0
+	tag.anchor_right = 0.0
+	tag.anchor_bottom = 0.0
+	tag.offset_left = inset
+	tag.offset_top = inset
+	tag.offset_right = inset + mark_size
+	tag.offset_bottom = inset + mark_size
+	tag.set_meta("uid", uid)
+	host.add_child(tag)
+	var lbl := Label.new()
+	lbl.text = "DG"
+	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	lbl.add_theme_font_size_override("font_size", int(round(maxf(7.0, mark_size * 0.48))))
+	lbl.add_theme_color_override("font_color", Color(1.0, 0.94, 0.76))
+	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tag.add_child(lbl)
+	lbl.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+
+## FJ 装载/携带缩略：贴在堆叠栏主算子右下角，最多 3 枚；与盘面缩略一致。
+func _mark_carried(host: Control, uid: String, host_size: float, inset: float = 1.0) -> void:
+	if state == null or host == null or carried_badges.is_empty():
+		return
+	var raw_list = carried_badges.get(uid, [])
+	if not (raw_list is Array) or raw_list.is_empty():
+		return
+	var badges: Array = raw_list
+	var shown := mini(badges.size(), 3)
+	var bw := maxf(9.0, host_size * 0.31)
+	var gap := maxf(1.0, host_size * 0.025)
+	for i in shown:
+		var item = badges[i]
+		var child_uid := str(item.get("uid", "")) if item is Dictionary else str(item)
+		if child_uid == "":
+			continue
+		var box := Panel.new()
+		box.name = "携带缩略%d" % i
+		box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var st := StyleBoxFlat.new()
+		st.bg_color = Color(0.05, 0.04, 0.03, 0.96)
+		st.border_width_left = 1
+		st.border_width_right = 1
+		st.border_width_top = 1
+		st.border_width_bottom = 1
+		st.border_color = C_AMBER
+		st.corner_radius_top_left = 2
+		st.corner_radius_top_right = 2
+		st.corner_radius_bottom_left = 2
+		st.corner_radius_bottom_right = 2
+		box.add_theme_stylebox_override("panel", st)
+		box.anchor_left = 1.0
+		box.anchor_right = 1.0
+		box.anchor_top = 1.0
+		box.anchor_bottom = 1.0
+		var off := inset + float(i) * (bw + gap)
+		box.offset_right = -off
+		box.offset_left = -off - bw
+		box.offset_bottom = -inset
+		box.offset_top = -inset - bw
+		box.set_meta("uid", child_uid)
+		host.add_child(box)
+		var tex := _counter_texture(child_uid)
+		if tex != null:
+			var thumb := TextureRect.new()
+			thumb.texture = tex
+			thumb.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			thumb.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			thumb.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+			thumb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			box.add_child(thumb)
+			thumb.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+			thumb.offset_left = 1.0
+			thumb.offset_top = 1.0
+			thumb.offset_right = -1.0
+			thumb.offset_bottom = -1.0
+		else:
+			var tag := Label.new()
+			tag.text = "?"
+			tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			tag.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			tag.add_theme_font_size_override("font_size", 7)
+			tag.add_theme_color_override("font_color", C_AMBER)
+			tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			box.add_child(tag)
+			tag.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	if badges.size() > shown:
+		var more := Label.new()
+		more.name = "携带缩略更多"
+		more.text = "+%d" % (badges.size() - shown)
+		more.add_theme_font_size_override("font_size", 6)
+		more.add_theme_color_override("font_color", C_AMBER)
+		more.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		more.anchor_left = 0.0
+		more.anchor_top = 1.0
+		more.anchor_right = 0.0
+		more.anchor_bottom = 1.0
+		more.offset_left = inset + 1.0
+		more.offset_right = inset + 16.0
+		more.offset_top = -inset - 11.0
+		more.offset_bottom = -inset
+		host.add_child(more)
+
+
 func _add_counter_thumb(h: HBoxContainer, uid: String, side: String, selected: bool = false) -> void:
 	var tex := _counter_texture(uid)
 	if tex == null:
@@ -272,6 +423,8 @@ func _add_counter_thumb(h: HBoxContainer, uid: String, side: String, selected: b
 		badge.add_theme_stylebox_override("normal", bs)
 		h.add_child(badge)
 		_mark_counter(badge, uid)
+		_mark_status(badge, uid, 13.0)
+		_mark_carried(badge, uid, 30.0)
 		return
 	var frame := PanelContainer.new()
 	frame.custom_minimum_size = Vector2(32, 32)
@@ -291,6 +444,8 @@ func _add_counter_thumb(h: HBoxContainer, uid: String, side: String, selected: b
 	pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	frame.add_child(pic)
 	_mark_counter(pic, uid)
+	_mark_status(pic, uid, 13.0)
+	_mark_carried(pic, uid, 30.0)
 	h.add_child(frame)
 
 
@@ -359,6 +514,8 @@ func _unit_row(uid: String, selected: bool, disabled: bool = false, dim := true,
 	b.tooltip_text = state.unit_name(uid)
 	if victory_marks.has(uid):
 		b.tooltip_text += "\n核心撤离部队" if victory_marks[uid] == 2 else "\n与撤离目标有关"
+	if state != null and state.has_method("is_dg") and state.is_dg(uid):
+		b.tooltip_text += "\n混乱（DG）"
 	var blocked_reason := str(blocked_units.get(str(uid), ""))
 	var blocked := blocked_reason != ""
 	if blocked:
@@ -391,6 +548,8 @@ func _unit_row(uid: String, selected: bool, disabled: bool = false, dim := true,
 		pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		b.add_child(pic)
 		_mark_counter(pic, uid)
+		_mark_status(pic, uid, 18.0)
+		_mark_carried(pic, uid, 42.0)
 	else:
 		var badge := Label.new()
 		badge.text = "%d-%d" % [state.printed_attack(uid), state.printed_defense(uid)]
@@ -401,6 +560,8 @@ func _unit_row(uid: String, selected: bool, disabled: bool = false, dim := true,
 		badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		b.add_child(badge)
 		_mark_counter(badge, uid)
+		_mark_status(badge, uid, 18.0)
+		_mark_carried(badge, uid, 42.0)
 	if selected:
 		var tick := _label("✓", 8, C_AMBER)
 		tick.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -521,7 +682,8 @@ func _rebuild_barrage() -> void:
 	var tc := HBoxContainer.new()
 	tc.add_theme_constant_override("separation", 5)
 	target_card.add_child(tc)
-	tc.add_child(_label("D %.0f" % state.defense_strength(barrage_target), 9, C_TEXT, "bold"))
+	var defense := "D ?" if state.hex_units(barrage_target).size() > 1 else "D %s" % str(state.defense_strength(barrage_target))
+	tc.add_child(_label(defense, 9, C_TEXT, "bold"))
 	tc.add_child(_label("%d 单位 · %s" % [state.hex_units(barrage_target).size(),
 		"/".join(state.terrain_names(barrage_target))], 8, C_MUTED))
 	if barrage_pending:

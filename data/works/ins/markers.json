@@ -23,5 +23,13 @@
     "allied": "Allied_turn.png",
     "german": "Axis_turn.png"
   },
-  "note": "1.11：US 与 CW 空袭只有颜色差别、规则效果相同，所以按剧本主要编成挑图——5.1–5.4 混编用 BritAir，5.9–5.12 美军专场用 USAir。"
+  "status": {
+    "allied": {
+      "dg": "Allied_DG-UK-US.png"
+    },
+    "german": {
+      "dg": "AxisDG.png"
+    }
+  },
+  "note": "1.11：US 与 CW 空袭只有颜色差别、规则效果相同，所以按剧本主要编成挑图——5.1–5.4 混编用 BritAir，5.9–5.12 美军专场用 USAir。DG 用本作品印制混乱标记覆盖在算子左上角。"
 }
