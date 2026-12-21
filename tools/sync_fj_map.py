@@ -8,7 +8,7 @@ from tempfile import TemporaryDirectory
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT.parent / "Fallschirmjäger/图片素材/map/_数据库/_terr"
 GAME = ROOT / "data/works/fj"
-INPUTS = ("map_hexes", "map_edges", "map_ferries", "map_panels")
+INPUTS = ("map_hexes", "map_edges", "map_ferries", "map_panels", "map_facilities")
 DIRECTIONS = ("N", "NE", "SE", "S", "SW", "NW")
 WATER = {0: "", 1: "river", 2: "major_river", 3: "canal", 4: "river"}
 ROAD = {0: "", 1: "road_highway", 2: "road"}
@@ -142,7 +142,7 @@ def apply_water(hx, cell, source, coast, land):
 
 def build(raw, current, entries):
     data = {name: json.loads(blob) for name, blob in raw.items()}
-    for name in ("map_hexes", "map_edges", "map_ferries"):
+    for name in ("map_hexes", "map_edges", "map_ferries", "map_facilities"):
         require(data[name]["count"] == len(data[name]["items"]), f"Bad {name} count")
     meta = current["meta"].copy()
     for k in ("printedFerries", "printedFerrySource"):
@@ -166,6 +166,13 @@ def build(raw, current, entries):
                 "terrains": tags, "on_map": True, "nb": neighbors(c, r), "hexsides": {},
                 "city_level": row["city_level"], "village_no_woods": "Village" in tags and "Woods" not in tags,
                 "airfield": bool(row["airfield"])}
+        for field in ("city_name", "airfield_name"):
+            value = row.get(field)
+            if value is None:
+                continue
+            require(isinstance(value, str) and value != "" and value == value.strip(),
+                    f"Invalid {field} at {h}")
+            cell[field] = value
         if row["full_hex_bridge"]:
             cell["full_hex_bridge"] = True
             tags.append("Full-Hex Bridge")
@@ -179,6 +186,21 @@ def build(raw, current, entries):
             require(row["entry_letter"] in areas, f"Unknown entry area at {h}")
             areas[row["entry_letter"]]["hexes"].append(h)
         hexes[h] = cell
+    fort_labels = {}
+    for row in data["map_facilities"]["items"]:
+        if row.get("feature") != "Fort":
+            continue
+        h = normalized(row["hex_id"])
+        label = row.get("label")
+        require(h not in fort_labels, f"Duplicate Fort facility at {h}")
+        if label is not None:
+            require(isinstance(label, str) and label != "" and label == label.strip(),
+                    f"Invalid fort label at {h}")
+        fort_labels[h] = label
+    for h, label in fort_labels.items():
+        require(h in hexes and hexes[h].get("fort"), f"Fort facility mismatch at {h}")
+        if label is not None:
+            hexes[h]["fort_name"] = label
     for area in areas.values():
         area["hexes"].sort(key=coord)
     coast, land, stubs = link_edges(hexes, data["map_edges"]["items"])
@@ -198,6 +220,17 @@ def verify(bundle, raw):
     hexes = bundle["map"]["hexes"]
     meta = bundle["map"]["meta"]
     require(meta["entryAreas"] == bundle["entry_areas"]["areas"], "Entry area mismatch")
+    for row in json.loads(raw["map_hexes"])["items"]:
+        if not row["on_map"]:
+            continue
+        h = normalized(row["hex_id"])
+        for field in ("city_name", "airfield_name"):
+            require(hexes[h].get(field) == row.get(field), f"{field} mismatch at {h}")
+    fort_labels = {normalized(row["hex_id"]): row.get("label")
+                   for row in json.loads(raw["map_facilities"])["items"]
+                   if row.get("feature") == "Fort"}
+    for h, cell in hexes.items():
+        require(cell.get("fort_name") == fort_labels.get(h), f"fort_name mismatch at {h}")
     for e in json.loads(raw["map_edges"])["items"]:
         h, d = normalized(e["hex_a"]), e["d"] - 1
         other = hexes[h]["nb"][d]

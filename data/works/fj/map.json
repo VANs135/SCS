@@ -503,6 +503,7 @@
       "city_level": "Village",
       "village_no_woods": true,
       "airfield": false,
+      "city_name": "Zevenbergschen Hoek",
       "supply_source": "allied"
     },
     "1.29": {
@@ -915,7 +916,8 @@
       "hexsides": {},
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Lage Zwaluwe"
     },
     "2.24": {
       "col": 2,
@@ -1477,6 +1479,7 @@
       "city_level": "Village",
       "village_no_woods": true,
       "airfield": false,
+      "city_name": "Lage Zwaluwe",
       "partial_water": true
     },
     "3.25": {
@@ -2657,6 +2660,7 @@
       "city_level": "Village",
       "village_no_woods": true,
       "airfield": false,
+      "city_name": "Moerdijk",
       "partial_water": true
     },
     "5.29": {
@@ -4197,7 +4201,8 @@
       },
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Klundert"
     },
     "8.10": {
       "col": 8,
@@ -4282,7 +4287,8 @@
       },
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Sliedrecht"
     },
     "8.13": {
       "col": 8,
@@ -4856,6 +4862,7 @@
       "village_no_woods": false,
       "airfield": false,
       "fort": true,
+      "fort_name": "Fort Noordschans",
       "partial_water": true
     },
     "8.34": {
@@ -4986,7 +4993,8 @@
       },
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Sliedrecht"
     },
     "9.13": {
       "col": 9,
@@ -5015,7 +5023,8 @@
       },
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Sliedrecht"
     },
     "9.14": {
       "col": 9,
@@ -5419,7 +5428,8 @@
       "hexsides": {},
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Strijensas"
     },
     "9.30": {
       "col": 9,
@@ -5838,7 +5848,8 @@
       },
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Dubbeldam"
     },
     "10.18": {
       "col": 10,
@@ -5862,7 +5873,8 @@
       "hexsides": {},
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Dubbeldam"
     },
     "10.19": {
       "col": 10,
@@ -6373,7 +6385,8 @@
       },
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Wijngaarden"
     },
     "11.12": {
       "col": 11,
@@ -6563,7 +6576,8 @@
       "hexsides": {},
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Dubbeldam"
     },
     "11.19": {
       "col": 11,
@@ -7274,7 +7288,8 @@
       },
       "city_level": "City",
       "village_no_woods": false,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Dordrecht"
     },
     "12.18": {
       "col": 12,
@@ -7303,7 +7318,8 @@
       },
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Dordrecht"
     },
     "12.19": {
       "col": 12,
@@ -7327,7 +7343,8 @@
       "hexsides": {},
       "city_level": "City",
       "village_no_woods": false,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Dordrecht"
     },
     "12.20": {
       "col": 12,
@@ -7411,7 +7428,8 @@
       },
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "'s-Gravendeel"
     },
     "12.23": {
       "col": 12,
@@ -7788,7 +7806,8 @@
       },
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Bleskengraaf"
     },
     "13.10": {
       "col": 13,
@@ -7964,7 +7983,8 @@
       },
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Papendrecht"
     },
     "13.17": {
       "col": 13,
@@ -7994,7 +8014,8 @@
       },
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Papendrecht"
     },
     "13.18": {
       "col": 13,
@@ -8025,7 +8046,8 @@
       },
       "city_level": "City",
       "village_no_woods": false,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Dordrecht"
     },
     "13.19": {
       "col": 13,
@@ -8055,7 +8077,8 @@
       },
       "city_level": "City",
       "village_no_woods": false,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Dordrecht"
     },
     "13.20": {
       "col": 13,
@@ -8085,7 +8108,8 @@
       },
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "De Mijl"
     },
     "13.21": {
       "col": 13,
@@ -8288,7 +8312,8 @@
       },
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Strijen"
     },
     "13.29": {
       "col": 13,
@@ -8790,7 +8815,8 @@
       },
       "city_level": "City",
       "village_no_woods": false,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Zwijndrecht"
     },
     "14.19": {
       "col": 14,
@@ -8818,7 +8844,8 @@
       },
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Zwijndrecht"
     },
     "14.20": {
       "col": 14,
@@ -9402,7 +9429,8 @@
       },
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Oud Alblas"
     },
     "15.14": {
       "col": 15,
@@ -10325,7 +10353,8 @@
       },
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Heeroudelands-ambacht"
     },
     "16.20": {
       "col": 16,
@@ -10457,7 +10486,8 @@
       },
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "St. Anthoniespolder"
     },
     "16.25": {
       "col": 16,
@@ -10485,7 +10515,8 @@
       },
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Maasdam"
     },
     "16.26": {
       "col": 16,
@@ -10512,7 +10543,8 @@
       },
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Cillaarshoek"
     },
     "16.27": {
       "col": 16,
@@ -10783,7 +10815,8 @@
       },
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Streefkerk"
     },
     "17.09": {
       "col": 17,
@@ -10975,7 +11008,8 @@
       },
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Alblasserdam"
     },
     "17.16": {
       "col": 17,
@@ -11187,7 +11221,8 @@
       },
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Puttershoek"
     },
     "17.24": {
       "col": 17,
@@ -11483,7 +11518,8 @@
       },
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Numansdorp"
     },
     "18.06": {
       "col": 18,
@@ -11733,7 +11769,8 @@
       },
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Alblasserdam"
     },
     "18.15": {
       "col": 18,
@@ -11791,7 +11828,8 @@
       },
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Hendrik Ido Ambacht"
     },
     "18.17": {
       "col": 18,
@@ -12444,7 +12482,8 @@
       },
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Nieuw Lekkerland"
     },
     "19.12": {
       "col": 19,
@@ -12667,7 +12706,8 @@
       },
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Rijsoord"
     },
     "19.20": {
       "col": 19,
@@ -13269,7 +13309,8 @@
       },
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Lekkerkerk"
     },
     "20.12": {
       "col": 20,
@@ -13384,7 +13425,8 @@
       },
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Kinderdijk"
     },
     "20.16": {
       "col": 20,
@@ -13712,7 +13754,8 @@
       },
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Mijsheerenland"
     },
     "20.28": {
       "col": 20,
@@ -14199,7 +14242,8 @@
       },
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Kinderdijk"
     },
     "21.16": {
       "col": 21,
@@ -14226,7 +14270,8 @@
       },
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Kinderdijk"
     },
     "21.17": {
       "col": 21,
@@ -14253,7 +14298,8 @@
       },
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Ridderkerk"
     },
     "21.18": {
       "col": 21,
@@ -14574,7 +14620,8 @@
       },
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Westmaas"
     },
     "21.30": {
       "col": 21,
@@ -14651,7 +14698,8 @@
       },
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Klaaswaal"
     },
     "21.33": {
       "col": 21,
@@ -15017,7 +15065,8 @@
       },
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Slikkerveer"
     },
     "22.16": {
       "col": 22,
@@ -15611,7 +15660,8 @@
       "hexsides": {},
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Berkenwoude"
     },
     "23.08": {
       "col": 23,
@@ -15778,7 +15828,8 @@
       },
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Krimpen a/d Lek"
     },
     "23.15": {
       "col": 23,
@@ -15959,7 +16010,8 @@
       "hexsides": {},
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "West Barendrecht"
     },
     "23.22": {
       "col": 23,
@@ -16872,7 +16924,8 @@
       },
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Heinenoord"
     },
     "24.27": {
       "col": 24,
@@ -17325,7 +17378,8 @@
       },
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Capelle a/d IJssel"
     },
     "25.14": {
       "col": 25,
@@ -17406,7 +17460,8 @@
       },
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "IJsselmonde"
     },
     "25.17": {
       "col": 25,
@@ -18051,7 +18106,8 @@
       },
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Ouderkerk a/d IJssel"
     },
     "26.11": {
       "col": 26,
@@ -18168,7 +18224,8 @@
       },
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Krimpen a/d IJssel"
     },
     "26.15": {
       "col": 26,
@@ -18227,7 +18284,8 @@
       },
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "IJsselmonde"
     },
     "26.17": {
       "col": 26,
@@ -19082,7 +19140,8 @@
       },
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "IJsselmonde"
     },
     "27.18": {
       "col": 27,
@@ -19113,6 +19172,7 @@
       "city_level": "Village",
       "village_no_woods": true,
       "airfield": false,
+      "city_name": "IJsselmonde",
       "partial_water": true
     },
     "27.19": {
@@ -19143,6 +19203,7 @@
       "city_level": "Village",
       "village_no_woods": true,
       "airfield": false,
+      "city_name": "Rotterdam",
       "partial_water": true
     },
     "27.20": {
@@ -19167,7 +19228,8 @@
       "hexsides": {},
       "city_level": "City",
       "village_no_woods": false,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Rotterdam"
     },
     "27.21": {
       "col": 27,
@@ -19195,7 +19257,8 @@
       },
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Rotterdam"
     },
     "27.22": {
       "col": 27,
@@ -19606,7 +19669,8 @@
       },
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Gouderak"
     },
     "28.06": {
       "col": 28,
@@ -19998,6 +20062,7 @@
       "city_level": "City",
       "village_no_woods": false,
       "airfield": false,
+      "city_name": "Rotterdam",
       "partial_water": true
     },
     "28.20": {
@@ -20025,7 +20090,8 @@
       },
       "city_level": "City",
       "village_no_woods": false,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Rotterdam"
     },
     "28.21": {
       "col": 28,
@@ -20257,7 +20323,8 @@
       },
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Oud Beijerland"
     },
     "28.30": {
       "col": 28,
@@ -20494,7 +20561,8 @@
       },
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Moordrecht"
     },
     "29.07": {
       "col": 29,
@@ -20579,7 +20647,8 @@
       },
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Nieuwerkerk a/d IJssel"
     },
     "29.10": {
       "col": 29,
@@ -20676,7 +20745,8 @@
       "hexsides": {},
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Nieuwe Schinkel"
     },
     "29.14": {
       "col": 29,
@@ -20700,7 +20770,8 @@
       "hexsides": {},
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Nieuwe Schinkel"
     },
     "29.15": {
       "col": 29,
@@ -20835,6 +20906,7 @@
       "city_level": "Village",
       "village_no_woods": true,
       "airfield": false,
+      "city_name": "Rotterdam",
       "partial_water": true
     },
     "29.20": {
@@ -20862,7 +20934,8 @@
       },
       "city_level": "City",
       "village_no_woods": false,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Rotterdam"
     },
     "29.21": {
       "col": 29,
@@ -20891,7 +20964,8 @@
       },
       "city_level": "City",
       "village_no_woods": false,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Rotterdam"
     },
     "29.22": {
       "col": 29,
@@ -20915,7 +20989,8 @@
       "hexsides": {},
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Rotterdam"
     },
     "29.23": {
       "col": 29,
@@ -21612,6 +21687,7 @@
       "city_level": "Village",
       "village_no_woods": true,
       "airfield": false,
+      "city_name": "Kralingen",
       "partial_water": true
     },
     "30.18": {
@@ -21644,6 +21720,7 @@
       "city_level": "City",
       "village_no_woods": false,
       "airfield": false,
+      "city_name": "Rotterdam",
       "partial_water": true
     },
     "30.19": {
@@ -21672,7 +21749,8 @@
       },
       "city_level": "City",
       "village_no_woods": false,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Rotterdam"
     },
     "30.20": {
       "col": 30,
@@ -21701,7 +21779,8 @@
       },
       "city_level": "City",
       "village_no_woods": false,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Rotterdam"
     },
     "30.21": {
       "col": 30,
@@ -21730,7 +21809,8 @@
       },
       "city_level": "City",
       "village_no_woods": false,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Rotterdam"
     },
     "30.22": {
       "col": 30,
@@ -21754,7 +21834,8 @@
       "hexsides": {},
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Rotterdam"
     },
     "30.23": {
       "col": 30,
@@ -21806,7 +21887,8 @@
       },
       "city_level": null,
       "village_no_woods": false,
-      "airfield": true
+      "airfield": true,
+      "airfield_name": "Waalhaven Airfield"
     },
     "30.25": {
       "col": 30,
@@ -21860,7 +21942,8 @@
       },
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Rhoon"
     },
     "30.27": {
       "col": 30,
@@ -22046,7 +22129,8 @@
       },
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Nieuw Beijerland"
     },
     "30.34": {
       "col": 30,
@@ -22472,7 +22556,8 @@
       },
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Kralingen"
     },
     "31.18": {
       "col": 31,
@@ -22501,6 +22586,7 @@
       "city_level": "City",
       "village_no_woods": false,
       "airfield": false,
+      "city_name": "Rotterdam",
       "partial_water": true
     },
     "31.19": {
@@ -22534,6 +22620,7 @@
       "city_level": "City",
       "village_no_woods": false,
       "airfield": false,
+      "city_name": "Rotterdam",
       "full_hex_bridge": true,
       "partial_water": true
     },
@@ -22623,7 +22710,8 @@
       },
       "city_level": "City",
       "village_no_woods": false,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Rotterdam"
     },
     "31.23": {
       "col": 31,
@@ -22776,7 +22864,8 @@
       },
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Poortugaal"
     },
     "31.29": {
       "col": 31,
@@ -22905,7 +22994,8 @@
       },
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Hekelingen"
     },
     "31.34": {
       "col": 31,
@@ -23315,7 +23405,8 @@
       },
       "city_level": "City",
       "village_no_woods": false,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Kralingen"
     },
     "32.18": {
       "col": 32,
@@ -23342,7 +23433,8 @@
       },
       "city_level": "City",
       "village_no_woods": false,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Kralingen"
     },
     "32.19": {
       "col": 32,
@@ -23368,7 +23460,8 @@
       },
       "city_level": "City",
       "village_no_woods": false,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Rotterdam"
     },
     "32.20": {
       "col": 32,
@@ -23396,7 +23489,8 @@
       },
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Rotterdam"
     },
     "32.21": {
       "col": 32,
@@ -23426,7 +23520,8 @@
       },
       "city_level": "City",
       "village_no_woods": false,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Rotterdam"
     },
     "32.22": {
       "col": 32,
@@ -24162,7 +24257,8 @@
       },
       "city_level": "City",
       "village_no_woods": false,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Rotterdam"
     },
     "33.19": {
       "col": 33,
@@ -24241,7 +24337,8 @@
       },
       "city_level": "City",
       "village_no_woods": false,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Rotterdam"
     },
     "33.22": {
       "col": 33,
@@ -24272,7 +24369,8 @@
       },
       "city_level": "City",
       "village_no_woods": false,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Rotterdam"
     },
     "33.23": {
       "col": 33,
@@ -24330,6 +24428,7 @@
       "city_level": "Village",
       "village_no_woods": true,
       "airfield": false,
+      "city_name": "Rotterdam",
       "partial_water": true
     },
     "33.25": {
@@ -24453,7 +24552,8 @@
       },
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Hoogvliet"
     },
     "33.30": {
       "col": 33,
@@ -24911,7 +25011,8 @@
       },
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Rotterdam"
     },
     "34.16": {
       "col": 34,
@@ -24970,7 +25071,8 @@
       },
       "city_level": "City",
       "village_no_woods": false,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Rotterdam"
     },
     "34.18": {
       "col": 34,
@@ -24999,7 +25101,8 @@
       },
       "city_level": "City",
       "village_no_woods": false,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Rotterdam"
     },
     "34.19": {
       "col": 34,
@@ -25025,7 +25128,8 @@
       },
       "city_level": "City",
       "village_no_woods": false,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Rotterdam"
     },
     "34.20": {
       "col": 34,
@@ -25082,7 +25186,8 @@
       },
       "city_level": "City",
       "village_no_woods": false,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Rotterdam"
     },
     "34.22": {
       "col": 34,
@@ -25142,6 +25247,7 @@
       "city_level": "City",
       "village_no_woods": false,
       "airfield": false,
+      "city_name": "Rotterdam",
       "partial_water": true
     },
     "34.24": {
@@ -25199,7 +25305,8 @@
       },
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Rotterdam"
     },
     "34.26": {
       "col": 34,
@@ -25353,7 +25460,8 @@
       },
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Spijkenisse"
     },
     "34.32": {
       "col": 34,
@@ -25578,7 +25686,8 @@
       },
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Zevenhuizen"
     },
     "35.09": {
       "col": 35,
@@ -25836,7 +25945,8 @@
       },
       "city_level": "City",
       "village_no_woods": false,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Rotterdam"
     },
     "35.19": {
       "col": 35,
@@ -25948,7 +26058,8 @@
       },
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Schiedam"
     },
     "35.23": {
       "col": 35,
@@ -25975,7 +26086,8 @@
       },
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Schiedam"
     },
     "35.24": {
       "col": 35,
@@ -26004,7 +26116,8 @@
       },
       "city_level": "City",
       "village_no_woods": false,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Schiedam"
     },
     "35.25": {
       "col": 35,
@@ -26034,7 +26147,8 @@
       },
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Vlaardingen"
     },
     "35.26": {
       "col": 35,
@@ -26063,6 +26177,7 @@
       "city_level": "Village",
       "village_no_woods": true,
       "airfield": false,
+      "city_name": "Vlaardingen",
       "partial_water": true
     },
     "35.27": {
@@ -26624,7 +26739,8 @@
       },
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Hillegersberg"
     },
     "36.17": {
       "col": 36,
@@ -26788,7 +26904,8 @@
       },
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Schiedam"
     },
     "36.23": {
       "col": 36,
@@ -26815,7 +26932,8 @@
       },
       "city_level": "City",
       "village_no_woods": false,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Schiedam"
     },
     "36.24": {
       "col": 36,
@@ -26842,7 +26960,8 @@
       },
       "city_level": "City",
       "village_no_woods": false,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Schiedam"
     },
     "36.25": {
       "col": 36,
@@ -26874,6 +26993,7 @@
       "city_level": "Village",
       "village_no_woods": true,
       "airfield": false,
+      "city_name": "Vlaardingen",
       "partial_water": true
     },
     "36.26": {
@@ -26931,7 +27051,8 @@
       },
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Vlaardingen"
     },
     "36.28": {
       "col": 36,
@@ -26958,7 +27079,8 @@
       },
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Vlaardingen"
     },
     "36.29": {
       "col": 36,
@@ -27392,7 +27514,8 @@
       },
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Bergschenhoek"
     },
     "37.14": {
       "col": 37,
@@ -27564,7 +27687,8 @@
       },
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Overschie"
     },
     "37.21": {
       "col": 37,
@@ -27595,7 +27719,8 @@
       },
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Overschie"
     },
     "37.22": {
       "col": 37,
@@ -27737,6 +27862,7 @@
       "city_level": "Village",
       "village_no_woods": true,
       "airfield": false,
+      "city_name": "Vlaardingen",
       "partial_water": true
     },
     "37.27": {
@@ -27768,6 +27894,7 @@
       "city_level": "Village",
       "village_no_woods": true,
       "airfield": false,
+      "city_name": "Vlaardingen",
       "partial_water": true
     },
     "37.28": {
@@ -27798,6 +27925,7 @@
       "city_level": "Village",
       "village_no_woods": true,
       "airfield": false,
+      "city_name": "Vlaardingen",
       "partial_water": true
     },
     "37.29": {
@@ -28021,7 +28149,8 @@
       },
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Moerkapelle"
     },
     "38.06": {
       "col": 38,
@@ -28157,7 +28286,8 @@
       },
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Bleiswijk"
     },
     "38.11": {
       "col": 38,
@@ -28542,7 +28672,8 @@
       "hexsides": {},
       "city_level": "City",
       "village_no_woods": false,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Vlaardingen"
     },
     "38.26": {
       "col": 38,
@@ -28570,7 +28701,8 @@
       },
       "city_level": "City",
       "village_no_woods": false,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Vlaardingen"
     },
     "38.27": {
       "col": 38,
@@ -28600,6 +28732,7 @@
       "city_level": "Village",
       "village_no_woods": true,
       "airfield": false,
+      "city_name": "Vlaardingen",
       "partial_water": true
     },
     "38.28": {
@@ -28629,6 +28762,7 @@
       "city_level": "Village",
       "village_no_woods": true,
       "airfield": false,
+      "city_name": "Vlaardingen",
       "partial_water": true
     },
     "38.29": {
@@ -28783,7 +28917,8 @@
       },
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Geervliet"
     },
     "38.35": {
       "col": 38,
@@ -29091,7 +29226,8 @@
       },
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Berkel"
     },
     "39.15": {
       "col": 39,
@@ -29190,7 +29326,8 @@
       "hexsides": {},
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Rodenrijs"
     },
     "39.19": {
       "col": 39,
@@ -29324,7 +29461,8 @@
       },
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Kethel"
     },
     "39.24": {
       "col": 39,
@@ -29397,7 +29535,8 @@
       },
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Vlaardingen"
     },
     "39.27": {
       "col": 39,
@@ -29425,7 +29564,8 @@
       },
       "city_level": "City",
       "village_no_woods": false,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Vlaardingen"
     },
     "39.28": {
       "col": 39,
@@ -29618,7 +29758,8 @@
       "hexsides": {},
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Heenvliet"
     },
     "39.35": {
       "col": 39,
@@ -31213,7 +31354,8 @@
       "hexsides": {},
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Blankenburg"
     },
     "41.33": {
       "col": 41,
@@ -31324,7 +31466,8 @@
       },
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Hazerswoude"
     },
     "42.02": {
       "col": 42,
@@ -32237,7 +32380,8 @@
       "hexsides": {},
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Hazerswoude"
     },
     "43.03": {
       "col": 43,
@@ -32311,7 +32455,8 @@
       },
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Benthuizen"
     },
     "43.06": {
       "col": 43,
@@ -32417,7 +32562,8 @@
       },
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Zegwaard"
     },
     "43.10": {
       "col": 43,
@@ -32576,7 +32722,8 @@
       },
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Pijnacker"
     },
     "43.16": {
       "col": 43,
@@ -32961,6 +33108,7 @@
       "city_level": "Village",
       "village_no_woods": true,
       "airfield": false,
+      "city_name": "Maassluis",
       "partial_water": true
     },
     "43.31": {
@@ -33286,7 +33434,8 @@
       },
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Zoetermeer"
     },
     "44.09": {
       "col": 44,
@@ -33314,7 +33463,8 @@
       },
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Zegwaard"
     },
     "44.10": {
       "col": 44,
@@ -33795,7 +33945,8 @@
       },
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Maasland"
     },
     "44.29": {
       "col": 44,
@@ -33825,7 +33976,8 @@
       },
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Maasland"
     },
     "44.30": {
       "col": 44,
@@ -33856,6 +34008,7 @@
       "city_level": "Village",
       "village_no_woods": true,
       "airfield": false,
+      "city_name": "Maassluis",
       "partial_water": true
     },
     "44.31": {
@@ -34438,7 +34591,8 @@
       },
       "city_level": "City",
       "village_no_woods": false,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Delft"
     },
     "45.19": {
       "col": 45,
@@ -34566,7 +34720,8 @@
       },
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Schipluiden"
     },
     "45.24": {
       "col": 45,
@@ -34753,7 +34908,8 @@
       },
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Maassluis"
     },
     "45.31": {
       "col": 45,
@@ -35355,7 +35511,8 @@
       },
       "city_level": "City",
       "village_no_woods": false,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Delft"
     },
     "46.19": {
       "col": 46,
@@ -35385,7 +35542,8 @@
       },
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Delft"
     },
     "46.20": {
       "col": 46,
@@ -35866,7 +36024,8 @@
       },
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Weipoort"
     },
     "47.04": {
       "col": 47,
@@ -36175,7 +36334,8 @@
       },
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Nootdorp"
     },
     "47.16": {
       "col": 47,
@@ -36258,7 +36418,8 @@
       },
       "city_level": "City",
       "village_no_woods": false,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Delft"
     },
     "47.19": {
       "col": 47,
@@ -36287,7 +36448,8 @@
       },
       "city_level": "City",
       "village_no_woods": false,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Delft"
     },
     "47.20": {
       "col": 47,
@@ -36695,6 +36857,7 @@
       "city_level": "Village",
       "village_no_woods": true,
       "airfield": false,
+      "city_name": "Brielle",
       "partial_water": true
     },
     "48.01": {
@@ -36879,7 +37042,8 @@
       },
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Stompwijk"
     },
     "48.08": {
       "col": 48,
@@ -37338,7 +37502,8 @@
       },
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "De Lier"
     },
     "48.26": {
       "col": 48,
@@ -37699,7 +37864,8 @@
       },
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Zoeterwoude"
     },
     "49.05": {
       "col": 49,
@@ -37995,7 +38161,8 @@
       },
       "city_level": null,
       "village_no_woods": false,
-      "airfield": true
+      "airfield": true,
+      "airfield_name": "Ypenburg Airfield"
     },
     "49.17": {
       "col": 49,
@@ -38259,7 +38426,8 @@
       },
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "De Lier"
     },
     "49.27": {
       "col": 49,
@@ -38771,7 +38939,8 @@
       },
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Leidschendam"
     },
     "50.12": {
       "col": 50,
@@ -39444,7 +39613,8 @@
       },
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Leiderdorp"
     },
     "51.02": {
       "col": 51,
@@ -39473,7 +39643,8 @@
       },
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Leiderdorp"
     },
     "51.03": {
       "col": 51,
@@ -39748,7 +39919,8 @@
       },
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Veur"
     },
     "51.13": {
       "col": 51,
@@ -39778,7 +39950,8 @@
       },
       "city_level": "City",
       "village_no_woods": false,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Voorburg"
     },
     "51.14": {
       "col": 51,
@@ -39807,7 +39980,8 @@
       },
       "city_level": "City",
       "village_no_woods": false,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Voorburg"
     },
     "51.15": {
       "col": 51,
@@ -39837,7 +40011,8 @@
       },
       "city_level": "City",
       "village_no_woods": false,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Rijswijk"
     },
     "51.16": {
       "col": 51,
@@ -39868,7 +40043,8 @@
       },
       "city_level": "City",
       "village_no_woods": false,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Rijswijk"
     },
     "51.17": {
       "col": 51,
@@ -39896,7 +40072,8 @@
       },
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Rijswijk"
     },
     "51.18": {
       "col": 51,
@@ -40408,7 +40585,8 @@
       },
       "city_level": "City",
       "village_no_woods": false,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Leiden"
     },
     "52.02": {
       "col": 52,
@@ -40436,7 +40614,8 @@
       },
       "city_level": "City",
       "village_no_woods": false,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Leiden"
     },
     "52.03": {
       "col": 52,
@@ -40548,7 +40727,8 @@
       },
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Voorschoten"
     },
     "52.07": {
       "col": 52,
@@ -40752,7 +40932,8 @@
       },
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Voorburg"
     },
     "52.15": {
       "col": 52,
@@ -40780,7 +40961,8 @@
       },
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Rijswijk"
     },
     "52.16": {
       "col": 52,
@@ -40810,7 +40992,8 @@
       },
       "city_level": "City",
       "village_no_woods": false,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Rijswijk"
     },
     "52.17": {
       "col": 52,
@@ -40838,7 +41021,8 @@
       },
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Rijswijk"
     },
     "52.18": {
       "col": 52,
@@ -40945,7 +41129,8 @@
       },
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Wateringen"
     },
     "52.22": {
       "col": 52,
@@ -40972,7 +41157,8 @@
       },
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Wateringen"
     },
     "52.23": {
       "col": 52,
@@ -41343,7 +41529,8 @@
       },
       "city_level": "City",
       "village_no_woods": false,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Leiden"
     },
     "53.02": {
       "col": 53,
@@ -41373,7 +41560,8 @@
       },
       "city_level": "City",
       "village_no_woods": false,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Leiden"
     },
     "53.03": {
       "col": 53,
@@ -41401,7 +41589,8 @@
       },
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Leiden"
     },
     "53.04": {
       "col": 53,
@@ -41690,7 +41879,8 @@
       },
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Voorburg"
     },
     "53.15": {
       "col": 53,
@@ -41718,7 +41908,8 @@
       },
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Rijswijk"
     },
     "53.16": {
       "col": 53,
@@ -41805,7 +41996,8 @@
       },
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Den Haag"
     },
     "53.19": {
       "col": 53,
@@ -42036,7 +42228,8 @@
       },
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Naaldwijk"
     },
     "53.28": {
       "col": 53,
@@ -42267,7 +42460,8 @@
       },
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Leiden"
     },
     "54.02": {
       "col": 54,
@@ -42297,6 +42491,7 @@
       "city_level": "Village",
       "village_no_woods": true,
       "airfield": false,
+      "city_name": "Oegstgeest",
       "supply_source": "allied"
     },
     "54.03": {
@@ -42547,7 +42742,8 @@
       },
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Den Haag"
     },
     "54.13": {
       "col": 54,
@@ -42573,7 +42769,8 @@
       },
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Den Haag"
     },
     "54.14": {
       "col": 54,
@@ -42597,7 +42794,8 @@
       "hexsides": {},
       "city_level": "City",
       "village_no_woods": false,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Den Haag"
     },
     "54.15": {
       "col": 54,
@@ -42625,7 +42823,8 @@
       },
       "city_level": "City",
       "village_no_woods": false,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Den Haag"
     },
     "54.16": {
       "col": 54,
@@ -42655,7 +42854,8 @@
       },
       "city_level": "City",
       "village_no_woods": false,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Den Haag"
     },
     "54.17": {
       "col": 54,
@@ -42683,7 +42883,8 @@
       },
       "city_level": "City",
       "village_no_woods": false,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Den Haag"
     },
     "54.18": {
       "col": 54,
@@ -42710,7 +42911,8 @@
       },
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Den Haag"
     },
     "54.19": {
       "col": 54,
@@ -43163,7 +43365,8 @@
       },
       "city_level": "City",
       "village_no_woods": false,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Oegstgeest"
     },
     "55.02": {
       "col": 55,
@@ -43190,7 +43393,8 @@
       },
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Oegstgeest"
     },
     "55.03": {
       "col": 55,
@@ -43433,7 +43637,8 @@
       },
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Den Haag"
     },
     "55.12": {
       "col": 55,
@@ -43514,7 +43719,8 @@
       },
       "city_level": "City",
       "village_no_woods": false,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Den Haag"
     },
     "55.15": {
       "col": 55,
@@ -43542,7 +43748,8 @@
       },
       "city_level": "City",
       "village_no_woods": false,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Den Haag"
     },
     "55.16": {
       "col": 55,
@@ -43570,7 +43777,8 @@
       },
       "city_level": "City",
       "village_no_woods": false,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Den Haag"
     },
     "55.17": {
       "col": 55,
@@ -43628,7 +43836,8 @@
       },
       "city_level": "City",
       "village_no_woods": false,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Den Haag"
     },
     "55.19": {
       "col": 55,
@@ -43656,7 +43865,8 @@
       },
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Loosduinen"
     },
     "55.20": {
       "col": 55,
@@ -43782,7 +43992,8 @@
       },
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Poeldijk"
     },
     "55.25": {
       "col": 55,
@@ -43987,6 +44198,7 @@
       "city_level": "Village",
       "village_no_woods": true,
       "airfield": false,
+      "city_name": "Hoek van Holland",
       "partial_water": true
     },
     "55.33": {
@@ -44090,7 +44302,8 @@
       },
       "city_level": "City",
       "village_no_woods": false,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Oegstgeest"
     },
     "56.02": {
       "col": 56,
@@ -44243,7 +44456,8 @@
       },
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Wassenaar"
     },
     "56.08": {
       "col": 56,
@@ -44424,7 +44638,8 @@
       },
       "city_level": "Village",
       "village_no_woods": false,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Den Haag"
     },
     "56.15": {
       "col": 56,
@@ -44451,7 +44666,8 @@
       },
       "city_level": "City",
       "village_no_woods": false,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Den Haag"
     },
     "56.16": {
       "col": 56,
@@ -44478,7 +44694,8 @@
       },
       "city_level": "City",
       "village_no_woods": false,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Den Haag"
     },
     "56.17": {
       "col": 56,
@@ -44507,7 +44724,8 @@
       },
       "city_level": "City",
       "village_no_woods": false,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Den Haag"
     },
     "56.18": {
       "col": 56,
@@ -44534,7 +44752,8 @@
       },
       "city_level": "City",
       "village_no_woods": false,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Den Haag"
     },
     "56.19": {
       "col": 56,
@@ -44562,7 +44781,8 @@
       },
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Loosduinen"
     },
     "56.20": {
       "col": 56,
@@ -44589,7 +44809,8 @@
       },
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Loosduinen"
     },
     "56.21": {
       "col": 56,
@@ -44618,7 +44839,8 @@
       },
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Loosduinen"
     },
     "56.22": {
       "col": 56,
@@ -44791,7 +45013,8 @@
       },
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "'s-Gravenzande"
     },
     "56.29": {
       "col": 56,
@@ -44899,6 +45122,7 @@
       "city_level": "Village",
       "village_no_woods": true,
       "airfield": false,
+      "city_name": "Hoek van Holland",
       "fort": true,
       "supply_source": "allied",
       "partial_water": true
@@ -45009,7 +45233,8 @@
       },
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Oegstgeest"
     },
     "57.02": {
       "col": 57,
@@ -45066,7 +45291,8 @@
       },
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Valkenburg"
     },
     "57.04": {
       "col": 57,
@@ -45089,7 +45315,8 @@
       "hexsides": {},
       "city_level": null,
       "village_no_woods": false,
-      "airfield": true
+      "airfield": true,
+      "airfield_name": "Valkenburg Airfield"
     },
     "57.05": {
       "col": 57,
@@ -45163,7 +45390,8 @@
       },
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Wassenaar"
     },
     "57.08": {
       "col": 57,
@@ -45318,6 +45546,7 @@
       "city_level": "City",
       "village_no_woods": false,
       "airfield": false,
+      "city_name": "Den Haag",
       "supply_source": "allied"
     },
     "57.15": {
@@ -45347,7 +45576,8 @@
       },
       "city_level": "Village",
       "village_no_woods": false,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Den Haag"
     },
     "57.16": {
       "col": 57,
@@ -45372,7 +45602,8 @@
       "hexsides": {},
       "city_level": "Village",
       "village_no_woods": false,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Den Haag"
     },
     "57.17": {
       "col": 57,
@@ -45400,7 +45631,8 @@
       },
       "city_level": "City",
       "village_no_woods": false,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Den Haag"
     },
     "57.18": {
       "col": 57,
@@ -45426,7 +45658,8 @@
       },
       "city_level": "City",
       "village_no_woods": false,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Den Haag"
     },
     "57.19": {
       "col": 57,
@@ -45450,7 +45683,8 @@
       "hexsides": {},
       "city_level": "City",
       "village_no_woods": false,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Den Haag"
     },
     "57.20": {
       "col": 57,
@@ -45474,7 +45708,8 @@
       "hexsides": {},
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Kijkduin"
     },
     "57.21": {
       "col": 57,
@@ -45501,7 +45736,8 @@
       },
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Kijkduin"
     },
     "57.22": {
       "col": 57,
@@ -45634,7 +45870,8 @@
       },
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Ter Heyde"
     },
     "57.27": {
       "col": 57,
@@ -45662,7 +45899,8 @@
       },
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Monster"
     },
     "57.28": {
       "col": 57,
@@ -45913,7 +46151,8 @@
       },
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Rijnsburg"
     },
     "58.02": {
       "col": 58,
@@ -45942,7 +46181,8 @@
       },
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Rijnsburg"
     },
     "58.03": {
       "col": 58,
@@ -46145,7 +46385,8 @@
       },
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Den Haag"
     },
     "58.15": {
       "col": 58,
@@ -46173,7 +46414,8 @@
       },
       "city_level": "Village",
       "village_no_woods": false,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Den Haag"
     },
     "58.16": {
       "col": 58,
@@ -46199,7 +46441,8 @@
       },
       "city_level": "City",
       "village_no_woods": false,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Den Haag"
     },
     "58.17": {
       "col": 58,
@@ -46227,7 +46470,8 @@
       },
       "city_level": "City",
       "village_no_woods": false,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Den Haag"
     },
     "58.18": {
       "col": 58,
@@ -46251,7 +46495,8 @@
       "hexsides": {},
       "city_level": "City",
       "village_no_woods": false,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Den Haag"
     },
     "58.19": {
       "col": 58,
@@ -46304,7 +46549,8 @@
       },
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Kijkduin"
     },
     "58.21": {
       "col": 58,
@@ -46330,7 +46576,8 @@
       },
       "city_level": null,
       "village_no_woods": false,
-      "airfield": true
+      "airfield": true,
+      "airfield_name": "Ockenburg Airstrip"
     },
     "58.22": {
       "col": 58,
@@ -46704,7 +46951,8 @@
       },
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Katwijk a/d Rijn"
     },
     "59.04": {
       "col": 59,
@@ -46995,6 +47243,7 @@
       "city_level": "Village",
       "village_no_woods": true,
       "airfield": false,
+      "city_name": "Scheveningen",
       "partial_water": true
     },
     "59.16": {
@@ -47023,6 +47272,7 @@
       "city_level": "City",
       "village_no_woods": false,
       "airfield": false,
+      "city_name": "Scheveningen",
       "partial_water": true
     },
     "59.17": {
@@ -47269,7 +47519,8 @@
       },
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Katwijk a/d Rijn"
     },
     "60.03": {
       "col": 60,
@@ -47811,7 +48062,8 @@
       },
       "city_level": "City",
       "village_no_woods": false,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Katwijk aan Zee"
     },
     "61.04": {
       "col": 61,
@@ -48427,7 +48679,8 @@
       },
       "city_level": "Village",
       "village_no_woods": true,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Leiderdorp"
     },
     "52.00": {
       "col": 52,
@@ -48454,7 +48707,8 @@
       },
       "city_level": "City",
       "village_no_woods": false,
-      "airfield": false
+      "airfield": false,
+      "city_name": "Leiden"
     },
     "54.00": {
       "col": 54,
@@ -49477,6 +49731,7 @@
       "city_level": "City",
       "village_no_woods": false,
       "airfield": false,
+      "city_name": "Katwijk aan Zee",
       "partial_water": true
     },
     "62.03": {

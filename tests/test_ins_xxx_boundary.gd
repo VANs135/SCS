@@ -6,6 +6,7 @@ extends SceneTree
 ##  - 界内 = 两线之间（含线格）+ 马斯河以北（river_regions.json 的 north_of_maas）。
 ##  - 第 30 军单位（含 2.3 未解放的配属装甲）不得移动/攻击/突袭出界；
 ##    空降师单位与解放后的配属装甲不受约束；被迫撤退出界只记账、不判罚。
+##  - 默认口径：空降师/旅的 DZ/LZ 即使画在界外，第 30 军也可进入/攻击该格。
 ## 运行：godot --headless --path . --script tests/test_ins_xxx_boundary.gd
 
 const HexGridScript = preload("res://scripts/core/hexgrid.gd")
@@ -223,6 +224,61 @@ func _run() -> void:
 			s.profile.on_unit_retreated(s, abn_uid)
 			check("airborne retreat outside is not recorded",
 				s.boundary_stranded.has(abn_uid), false)
+
+	# ---------------- 2.2 默认口径：空降师 DZ/LZ 在界外的例外 ----------------
+	var s12 := GameState.new()
+	check("ins 5.12 loads for DZ boundary exception",
+		s12.load_work("it-never-snows", "5.12"), true)
+	var has59 := false
+	var has60 := false
+	var has58 := false
+	for m in s12.dz_markers:
+		if str(m.get("division", "")) != "101st US Airborne Division":
+			continue
+		var mhx := str(m.get("hex", ""))
+		has59 = has59 or mhx == "E_Top.59.30"
+		has60 = has60 or mhx == "E_Top.60.31"
+		has58 = has58 or mhx == "E_Top.58.31"
+	check("101st historical DZ/LZ hexes are present", [has59, has60, has58], [true, true, true])
+	check("101st division LZ/DZ is outside the XXX boundary",
+		s12.profile.hex_within_xxx_boundary("E_Top.59.30"), false)
+	check("outside airborne LZ/DZ is allowed for XXX",
+		s12.profile.xxx_corps_hex_allowed(s12, "E_Top.59.30"), true)
+	check("outside airborne regimental DZs are allowed for XXX",
+		[s12.profile.xxx_corps_hex_allowed(s12, "E_Top.60.31"),
+		s12.profile.xxx_corps_hex_allowed(s12, "E_Top.58.31")], [true, true])
+	check("outside non-DZ stays blocked",
+		s12.profile.xxx_corps_hex_allowed(s12, "E_Top.59.31"), false)
+	if xxx_uid != "" and s12.hexes.has("E_Top.60.30"):
+		s12._place_unit(xxx_uid, "E_Top.60.30", false)
+		s12.unit_state[xxx_uid]["hex"] = "E_Top.60.30"
+		s12.unit_state[xxx_uid]["mp_spent"] = 0.0
+		check("XXX may step into outside airborne LZ/DZ",
+			s12.profile.move_step_allowed(s12, xxx_uid, "E_Top.60.30", "E_Top.59.30"), true)
+		check("XXX may end move on outside airborne LZ/DZ",
+			s12.profile.move_block_reason(s12, xxx_uid, "E_Top.59.30"), "")
+		check("XXX still may not stop on outside non-DZ",
+			s12.profile.move_block_reason(s12, xxx_uid, "E_Top.59.31") != "", true)
+		check("XXX may attack into outside airborne LZ/DZ",
+			s12.profile.attack_block_reason(s12, xxx_uid, "E_Top.59.30"), "")
+		check("XXX still may not attack outside non-DZ",
+			s12.profile.attack_block_reason(s12, xxx_uid, "E_Top.59.31") != "", true)
+	var armor101 := _unit_ids(func(d):
+		return (d.get("capabilities", []) as Array).has("assigned_to_us_airborne") \
+			and str(d.get("division", "")).contains("101st"))
+	check("101st assigned armour is available", armor101 != "", true)
+	if armor101 != "" and s12.hexes.has("E_Top.60.30"):
+		var a_div := str(s12.unit_def(armor101).get("division", ""))
+		s12.released_divisions.erase(a_div)
+		s12._place_unit(armor101, "E_Top.60.30", false)
+		s12.unit_state[armor101]["hex"] = "E_Top.60.30"
+		s12.unit_state[armor101]["mp_spent"] = 0.0
+		check("assigned armour may step into outside LZ/DZ",
+			s12.profile.move_step_allowed(s12, armor101, "E_Top.60.30", "E_Top.59.30"), true)
+		s12.profile.on_unit_path_entered(s12, armor101,
+			["E_Top.60.30", "E_Top.59.30"])
+		check("assigned armour releases by passing outside LZ/DZ",
+			s12.released_divisions.has(a_div), true)
 
 	print("FAILS=", fails)
 	quit(1 if fails > 0 else 0)

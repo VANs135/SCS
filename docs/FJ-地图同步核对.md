@@ -11,7 +11,7 @@ python tools/sync_fj_map.py sync
 ```
 
 - 仅预看差异时运行 `python tools/sync_fj_map.py check --details`。仅比对游戏包和源库时运行 `python tools/sync_fj_map.py verify`，有差异返回非零退出码。
-- [同步工具](../tools/sync_fj_map.py)默认只读同级 `Fallschirmjäger/图片素材/map/_数据库/_terr` 中的 `map_hexes.json`、`map_edges.json`、`map_ferries.json` 和 `map_panels.json`。可用 `--source` 指定另一个导出目录。
+- [同步工具](../tools/sync_fj_map.py)默认只读同级 `Fallschirmjäger/图片素材/map/_数据库/_terr` 中的 `map_hexes.json`、`map_edges.json`、`map_ferries.json`、`map_panels.json` 和 `map_facilities.json`。可用 `--source` 指定另一个导出目录。
 - 同步时先在临时目录验证图内边双向关系、图外边、渡口端点和入场区。写入前复查源文件，避免混用两次导出。只更新游戏包的地图、入场区、边界附表、渡口与盒轨。更改地形无须重新编写专规。
 - 编辑器可以输出空渡口表。程序会清空旧线路，不从旧剧本或备份恢复。重复的渡口编号不会吞掉线路，唯一性按两岸端点判定。格边桥和渡口同时存在时，过桥的移动与补给不叠加渡费。
 - [旧版规则核验](../tools/check_fj_edition.py)用 `python tools/check_fj_edition.py` 单独运行，需要 PyMuPDF。它校验原版专规、战果、开局和计分，不检查地图笔画。
@@ -25,6 +25,8 @@ python tools/sync_fj_map.py sync
 | `full_hex_bridge` | 只读格内全格桥标志。普通桥边不会在两岸生成全格桥。 |
 | `airfield` | 地图符号决定有无机场。空运表提供已有机场的容量，计分表提供目标分数。只有符号没有容量的地点不凭空分配容量。 |
 | `entry_letter` | 每次从格记录重建入场区，保留剧本所属阵营。铁路和舰艇入场还要检查当地通行条件。 |
+| `city_name`、`airfield_name` | 原样带入游戏地图的格记录（空值不写）；只作地名数据，不参与地形或规则判定。 |
+| `fort_name` | 从 `map_facilities.json` 的 Fort 条目带入要塞名称（空值不写）；只作地名数据，不参与地形或规则判定。 |
 | `water`、`partial_water` | 可选的格内整水、部分水域布尔值。任一字段存在时以明确值为准，缺的按假处理，两项皆假为陆地。两项不能同时为真。旧编辑器无需新增字段即可使用。 |
 
 **旧格式兼容**　旧版源库在部分水面与陆地都使用 Open。没有上述布尔值时读取 `terrain_basis` 的 `water_hex` 标志，保留库中非平地、机场、要塞以及自动测量格上的道路、铁路、桥与渡口岸点。其余整水格按水域处理，带全格桥时仍保留桥面。大江或海的边、部分水面和带陆地的全格桥提供部分水域。这里只解释源库字段，不根据规则中的部署反推岸线，也不改源库的测量值。

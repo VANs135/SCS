@@ -325,6 +325,25 @@ func _check_map_sources() -> void:
 		for links in profile._ferries.values():
 			actual += links.size()
 		check(sid + " loads every in-area ferry in both directions", [actual, symmetric], [expected, true])
+		if sid == "5.1":
+			var city_names := 0
+			var airfield_names := 0
+			var fort_names := 0
+			for cell in g.hexes.values():
+				if str(cell.get("city_name", "")) != "":
+					city_names += 1
+				if str(cell.get("airfield_name", "")) != "":
+					airfield_names += 1
+				if str(cell.get("fort_name", "")) != "":
+					fort_names += 1
+			check("map preserves source place names",
+				[city_names, airfield_names, g.hexes["12.17"].get("city_name", ""),
+				g.hexes["30.24"].get("airfield_name", "")],
+				[250, 4, "Dordrecht", "Waalhaven Airfield"])
+			check("map preserves source fort names only",
+				[fort_names, g.hexes["8.33"].get("fort_name", ""),
+				g.hexes["16.35"].get("fort_name", ""), g.hexes["56.32"].get("fort_name", "")],
+				[1, "Fort Noordschans", "", ""])
 		if sid != "5.3":
 			continue
 		check("old scenario ferry overrides are absent", g.scenario.has("additionalFerries"), false)
