@@ -119,6 +119,10 @@ var para_markers: Array = []
 ## AA Fired 标记单独压在最上层：防空炮已开火后，该标记不能被算子正面盖住。
 var aa_markers: Array = []
 var show_vp: bool = true
+const VictoryBadge = preload("res://scripts/ui/victory_badge.gd")
+var victory_marks := {}
+var victory_focus := ""
+var victory_route: Array = []
 var objective_sides: Dictionary = {}
 ## VP 目标格缓存：剧本目标格在整局内不变，避免每次重绘都重新解析/计算。
 var _vp_hexes_cache: Array = []
@@ -1375,9 +1379,11 @@ func _draw() -> void:
 		if has_setup:
 			draw_rect(rect.grow(setup_glow), Color(0.72, 0.96, 0.40, 0.95 * fade), false,
 				maxf(1.2, r * 0.045))
+		var rank := VictoryBadge.highest(victory_marks, ids) if show_vp else 0
 		if bool(state.unit_state[top].get("step_loss", false)):
 			# 有背面图就换背面；缺背面时红点仍能标出减损（不再另加步数点）。
-			draw_circle(rect.position + Vector2(maxf(3.0, r * 0.16), maxf(3.0, r * 0.16)),
+			var loss_x := draw_w * 0.39 if rank > 0 else maxf(3.0, r * 0.16)
+			draw_circle(rect.position + Vector2(loss_x, maxf(3.0, r * 0.16)),
 				maxf(2.5, r * 0.12), Color(0.95, 0.3, 0.2, fade))
 		if top == selected_unit or selected_units.has(top):
 			draw_rect(rect.grow(maxf(1.5, r * 0.08)), selection_color, false, maxf(1.5, r * 0.08))
@@ -1402,6 +1408,22 @@ func _draw() -> void:
 			if not _draw_status_marker(top, "oos", Vector2(rect.position.x, rect.end.y - draw_w * 0.35), draw_w):
 				draw_string(ThemeDB.fallback_font, draw_c + Vector2(-draw_w * 0.5, draw_w * 0.65), "OOS",
 					HORIZONTAL_ALIGNMENT_LEFT, -1, maxi(7, int(r * 0.22)), Color(1.0, 0.55, 0.2, fade))
+
+		VictoryBadge.paint(self, rect, rank, fade)
+
+	if victory_focus != "" and state.hexes.has(victory_focus):
+		var accent := Color(0.38, 1.0, 0.91)
+		var points := PackedVector2Array()
+		for h in victory_route:
+			if state.hexes.has(h):
+				points.append(_hex_center(h))
+		if points.size() >= 2:
+			draw_polyline(points, Color(0.02, 0.14, 0.14, 0.8), 4.0, true)
+			draw_polyline(points, accent, 2.0, true)
+			draw_circle(points[-1], 4, accent)
+		var outline := HexGrid.hex_polyline(_hex_center(victory_focus), r * 0.99)
+		draw_polyline(outline, Color(0.02, 0.14, 0.14, 0.8), 5.0, true)
+		draw_polyline(outline, accent, 2.5, true)
 
 	# 移动中的突袭目标：红环画在算子外面，和普通战斗目标区分开。
 	for hx in overrun_hexes:
@@ -1499,6 +1521,8 @@ func _draw() -> void:
 			draw_rect(rmove, Color(0.45, 0.42, 0.35))
 		_draw_carried_badges(march_uid, rmove, wm, 1.0)
 		draw_rect(rmove.grow(1.5), Color(1.0, 0.88, 0.45, 0.95), false, 2.0)
+		if show_vp:
+			VictoryBadge.paint(self, rmove, VictoryBadge.highest(victory_marks, march_group))
 
 	# 空中弹幕：已安排的飞机把机种贴图贴在目标格下沿，上半仍露出算子战力。
 	# 同格多架横向排开；超过 4 架只画前四架并补一个数字，避免图标挤出格边。
@@ -1791,6 +1815,8 @@ func _draw_track_units(band: Rect2, turn_no: int, s: float, sides: Array) -> voi
 				draw_texture_rect(tex, rect, false)
 			else:
 				draw_rect(rect, Color(0.32, 0.30, 0.24))
+			if show_vp and rect.size.x >= 12:
+				VictoryBadge.paint(self, rect, int(victory_marks.get(ids[k], 0)), 1.0, true)
 		if ids.size() > 4:
 			# 还有没画下的：贴一条窄琥珀边，点开就是整列。
 			draw_rect(Rect2(Vector2(band.end.x - 2.0 * s, top + 0.75 * s),

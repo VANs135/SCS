@@ -605,6 +605,32 @@ static func _apply_reinforcement(state, options: Dictionary, choice: Dictionary)
 	var index := int(choice.get("index", -1))
 	if action not in ["enter", "cw", "ccw", "decline"]:
 		return {"ok": false, "error": Proto.ERR_BAD_DECISION}
+	# 「自动入场」一次铺开当前入场区的多组编制：按索引从后往前逐个落位，
+	# 避免删除批次后索引前移；可选增援必须逐组决定，不能搭车。
+	if action == "enter" and choice.has("indices"):
+		var raw_indices = choice.get("indices", [])
+		if not (raw_indices is Array) or (raw_indices as Array).is_empty():
+			return {"ok": false, "error": Proto.ERR_BAD_DECISION}
+		var indices: Array = []
+		for raw in raw_indices:
+			var idx := int(raw)
+			if idx < 0 or indices.has(idx):
+				return {"ok": false, "error": Proto.ERR_BAD_DECISION}
+			var b: Dictionary = state._batch_at(idx)
+			if b.is_empty() or str(b.get("side", "")) != side:
+				return {"ok": false, "error": Proto.ERR_BAD_DECISION}
+			if bool(b.get("optional", false)) and int(b.get("entered", 0)) == 0:
+				return {"ok": false, "error": Proto.ERR_BAD_DECISION}
+			indices.append(idx)
+		indices.sort()
+		indices.reverse()
+		for idx in indices:
+			if not state.resolve_reinforcement(int(idx), "enter"):
+				return {"ok": false, "error": Proto.ERR_ILLEGAL}
+		_refresh_reinforcement_choices(state)
+		if state.reinforcement_choices.is_empty():
+			state.finish_reinforcement_decisions()
+		return {"ok": true}
 	var batch: Dictionary = state._batch_at(index)
 	if batch.is_empty() or str(batch.get("side", "")) != side:
 		return {"ok": false, "error": Proto.ERR_BAD_DECISION}

@@ -218,14 +218,13 @@ func _test_ins_512_loss_switch() -> void:
 	pl.invalidate()
 	pl.ensure()
 	var prim: Dictionary = pl.primary_plan()
-	check("5.12 after 1 Guards loss switches to minor_guards_core", str(prim.get("id", "")) == "minor_guards_core")
-	check("5.12 change log records abandoned major",
-		not pl.best_abandoned_plan().is_empty() and not pl.change_log_entries().is_empty())
+	check("5.12 first loss still permits major", str(prim.get("id", "")) == "major_guards_all")
+	check("5.12 no spurious abandonment after first loss", pl.change_log_entries().is_empty())
 	var major_plan: Dictionary = {}
 	for p in pl.plans:
 		if str(p.get("id", "")) == "major_guards_all":
 			major_plan = p
-	check("5.12 major plan marked infeasible", not bool(major_plan.get("feasible", true)))
+	check("5.12 major plan feasible with one lost", bool(major_plan.get("feasible", false)))
 	# 再损失到第 4 枚：小胜损失上限 3 失效，不可行。
 	for i in range(1, 4):
 		s.eliminated.append({"id": guards_uids[i]})
@@ -236,6 +235,7 @@ func _test_ins_512_loss_switch() -> void:
 		if str(p.get("id", "")) == "minor_guards_core":
 			minor_plan = p
 	check("5.12 minor plan infeasible past 3 Guards losses", not bool(minor_plan.get("feasible", true)))
+	check("5.12 major infeasible too", pl.plans.any(func(p): return p.id == "major_guards_all" and not p.feasible))
 
 
 func _test_fj_52_airfield_aa() -> void:

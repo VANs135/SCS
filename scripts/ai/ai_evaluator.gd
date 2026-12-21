@@ -53,6 +53,10 @@ var _has_victory_paths := false
 var _target_w: Dictionary = {}
 var _targets: Array = []
 var _supply: Dictionary = {}
+var _unit_supply: Dictionary = {}
+var _phase := -1
+var _losses := -1
+var _exits := -1
 var _supply_ok := false
 var _zoc: Dictionary = {}
 var _threat: Dictionary = {}
@@ -96,10 +100,14 @@ func ensure() -> void:
 	if state == null:
 		return
 	var rev := state.state_revision
-	if rev == _rev and state.turn == _turn:
+	if rev == _rev and state.turn == _turn and state.phase == _phase \
+			and state.eliminated.size() == _losses and state.exit_log.size() == _exits:
 		return
 	_rev = rev
 	_turn = state.turn
+	_phase = state.phase
+	_losses = state.eliminated.size()
+	_exits = state.exit_log.size()
 	_valueless_clear()
 	_reload_brief()
 	_rebuild()
@@ -112,6 +120,7 @@ func invalidate() -> void:
 
 
 func _valueless_clear() -> void:
+	_unit_supply.clear()
 	_values.clear()
 	_step_values.clear()
 	_zoc.clear()
@@ -333,7 +342,8 @@ func _rebuild() -> void:
 				if eh != "" and state.hexes.has(eh):
 					_entry_hexes[eh] = true
 	# 补给可达图由核心/作品缓存（src 的 supply_map 已按版本缓存）。
-	var sm = state.supply_map(side)
+	var sm = state.profile.ai_supply_map(state, side) if state.profile != null \
+		and state.profile.has_method("ai_supply_map") else state.supply_map(side)
 	if sm is Dictionary:
 		_supply = sm
 	else:
@@ -374,10 +384,13 @@ func unit_may_exit(uid: String) -> bool:
 		return false
 	if planner != null and planner.exit_goal_reached():
 		return false
-	if not state.is_alive(uid):
+	if not state.is_alive(uid) or state.is_exited(uid):
 		return false
 	if str(state.exit_rule.get("side", "")) not in ["", side]:
 		return false
+	# 这里只决定 AI 是否主动撤出，规则层仍允许其他合法单位离图。
+	if planner != null and planner.corridor.active:
+		return planner.corridor.required.has(uid)
 	var filters: Array = brief.get("exit_filters", [])
 	if filters.is_empty():
 		return true
@@ -548,6 +561,10 @@ func goal_hexes(uid := "") -> Array:
 			if uid != "" and not unit_may_exit(uid):
 				continue
 		out.append(h)
+	if planner != null and uid != "":
+		var relief: String = planner.operations.relief_target(uid)
+		if relief != "" and _hold_w.has(relief) and relief not in out:
+			out.append(relief)
 	return out
 
 
@@ -593,6 +610,8 @@ func goal_priority(uid: String, from_hx: String, to_hx: String) -> float:
 			and state.enemy_units_at(to_hx, side).is_empty() \
 			and state.stack_count(to_hx, side) > 0:
 		sc *= 0.2
+	if planner != null and not is_exit:
+		sc *= planner.operations.preference(uid, to_hx)
 	return sc
 
 
@@ -612,13 +631,15 @@ func supply_known() -> bool:
 	return _supply_ok
 
 
-func in_supply(hx: String) -> bool:
+func in_supply(hx: String, uid := "") -> bool:
 	ensure()
-	if not _supply_ok:
-		return true
 	if state.is_exit_hex(hx):
 		return true
-	return _supply.has(hx)
+	if uid != "" and state.profile != null and state.profile.has_method("ai_supply_map"):
+		if not _unit_supply.has(uid):
+			_unit_supply[uid] = state.profile.ai_supply_map(state, side, uid)
+		return _unit_supply[uid].has(hx)
+	return not _supply_ok or _supply.has(hx)
 
 
 func threat_at(hx: String) -> float:
@@ -695,6 +716,16 @@ func blocker_score(hx: String) -> float:
 			break
 	if all_dg:
 		score *= 0.2
+	if planner != null and planner.corridor.active and planner.corridor.roads.has(hx):
+		var info: Dictionary = planner.corridor.roads[hx]
+		if info.action == "bypass":
+			# 主干补给仍通，不为偏僻的次要阻击点牵走主力。仍保留火力压制价值。
+			score *= 0.45
+		elif info.action == "clear":
+			score += float(info.value) * 0.35
+	if planner != null and planner.corridor.cuts.get(hx, "") == "clear":
+		# 炮火先压制仍投射 ZOC 的拦路者，地面战斗要拔掉仍实占道路的单位。
+		score += 1.5 if state.phase in [GameState.Phase.BARRAGE, GameState.Phase.PRE_BARRAGE] else 6.0
 	# 5.8 类紧急恢复补给：拦路敌军（掐断目标补给的那几格）优先级显著提高。
 	if planner != null and planner.is_emergency():
 		score *= 1.0 + (float(planner.supply_priority_mult()) - 1.0) * 0.5
@@ -794,7 +825,7 @@ func move_score(uid: String, start: String, hx: String, own_count: int,
 	if leave_entry and tw <= 0.0:
 		score += 0.5
 	# 补给风险：从有补给走进断补格才罚（已断补单位不重复惊慌）。
-	if _supply_ok and not in_supply(hx) and in_supply(start):
+	if not in_supply(hx, uid) and in_supply(start, uid):
 		score -= W_OOS
 	# 敌方 ZOC 与相邻反击力：步数价值越高的单位越不该送进炮口。
 	if is_zoc(hx):
@@ -921,6 +952,24 @@ func attack_potential_at(uid: String, hx: String) -> float:
 
 
 # ------------------------------------------------------------------ 战斗期望
+## 按 8.0 的首损和轮流减损规则估算整组承担的累计价值。与默认结算一样，
+## 在合法候选中先选印刷战力最高者；玩家主动选择同档单位时实际损失可能不同。
+func combat_loss_values(ids: Array, kind: String, count: int) -> Array:
+	var values := [0.0]
+	var assigned := {}
+	for i in count:
+		var legal := state.loss_candidates(ids, kind, assigned)
+		if legal.is_empty():
+			break
+		var pick := str(legal[0])
+		for u in legal:
+			if state._loss_rank(u, kind) > state._loss_rank(pick, kind):
+				pick = u
+		assigned[pick] = int(assigned.get(pick, 0)) + 1
+		values.append(float(values.back()) + step_value(pick))
+	return values
+
+
 ## 用 preview_combat() 的列/修正 + CRT 2d6 全分布算期望净收益。
 ## ev > 0 表示这次进攻长期划算；win 是守方被迫后退/吃退的概率。
 ## 只在有完整 CRT 数据时给出 ev；否则返回空字典由调用方退回列高比较。
@@ -944,15 +993,20 @@ func combat_expected(target_hx: String, attacker_ids: Array, is_overrun := false
 	var col_key := str(cols[index + 1]) if index >= 0 else ""
 	var modifier := 0 if auto else int(p.get("roll_modifier", 0))
 	var alternate := bool(p.get("alternate", false))
-	var atk_step := 0.0
-	for uid in attacker_ids:
-		atk_step += step_value(str(uid))
 	var def_ids: Array = state.enemy_units_at(target_hx, side)
-	var def_step := 0.0
+	var atk_cost := combat_loss_values(attacker_ids, "attack", 1)
+	var def_cost := combat_loss_values(def_ids, "defense", 1)
+	var atk_step := float(atk_cost.back())
+	var def_step := float(def_cost.back())
 	var def_full := 0.0
+	var capacity := 0
+	var mobile := state.combat_retreat_units(def_ids)
+	var can_fall_back := not state.combat_retreat_units(attacker_ids).is_empty()
+	var retreat_cases := {}
+	var advance_chance := 0.0
 	for uid in def_ids:
-		def_step += step_value(str(uid))
 		def_full += unit_value(str(uid))
+		capacity += state.loss_capacity(uid)
 	var tw := target_weight(target_hx)
 	# 守军退路（新文档 §六 战斗顺序）：逐一检查守军有没有合法撤退格；
 	# 全部被封死时“退却”结果实际转为步损/歼灭，期望值更高。
@@ -986,13 +1040,29 @@ func combat_expected(target_hx: String, attacker_ids: Array, is_overrun := false
 			var def_retreat := int(parsed.get("def_retreat", 0))
 			var atk_loss := int(parsed.get("atk_loss", 0))
 			var atk_retreat := int(parsed.get("atk_retreat", 0))
-			var one := -float(atk_loss) * atk_step
+			if atk_retreat > 0:
+				atk_retreat = state.profile.retreat_steps(state.weather, atk_retreat) if can_fall_back else 0
+			if def_retreat > 0:
+				def_retreat = 0 if mobile.is_empty() else state.profile.retreat_steps(state.weather, def_retreat)
+			# 只把仍有存活守军的退却计入额外折损。同一格边共担一次折损。
+			if def_retreat > 0 and def_loss < capacity:
+				var key := Vector2i(def_retreat, capacity - def_loss)
+				retreat_cases[key] = float(retreat_cases.get(key, 0.0)) + w
+			if atk_loss == 0 and atk_retreat == 0 and capacity > 0 \
+					and (def_loss >= capacity or (def_retreat > 0 and mobile.size() == def_ids.size())):
+				advance_chance += w
+			if atk_loss >= atk_cost.size():
+				atk_cost = combat_loss_values(attacker_ids, "attack", atk_loss)
+			if def_loss >= def_cost.size() and def_cost.size() <= capacity:
+				def_cost = combat_loss_values(def_ids, "defense", def_loss)
+			var one := -float(atk_cost[mini(atk_loss, atk_cost.size() - 1)])
 			if atk_retreat > 0:
 				one -= atk_step * ATTACKER_RETREAT_VALUE * float(atk_retreat)
-			one += float(def_loss) * def_step
-			if def_retreat > 0 and not def_ids.is_empty():
+			var lost := float(def_cost[mini(def_loss, def_cost.size() - 1)])
+			one += lost
+			if def_retreat > 0 and def_loss < capacity:
 				var esc_part := 1.0 - trapped_ratio
-				var retreat_val := def_full * RETREAT_VALUE + tw * ADVANCE_VALUE
+				var retreat_val := (def_full - lost) * RETREAT_VALUE + tw * ADVANCE_VALUE
 				var trapped_val := def_step * 0.9 + tw * ADVANCE_VALUE * 0.5
 				one += esc_part * retreat_val + trapped_ratio * trapped_val
 				win += w * (1.0 - trapped_ratio * 0.5)
@@ -1010,4 +1080,6 @@ func combat_expected(target_hx: String, attacker_ids: Array, is_overrun := false
 		"defenders": def_ids.size(),
 		"trapped": trapped_ratio,
 		"trapped_bonus": trapped_bonus,
+		"advance_chance": advance_chance,
+		"retreat_cases": retreat_cases,
 	}

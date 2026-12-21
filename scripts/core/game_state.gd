@@ -3738,12 +3738,27 @@ func has_zoc(uid: String) -> bool:
 func zoc_hexes(side: String) -> Dictionary:
 	if _zoc_cache.has(side):
 		return _zoc_cache[side]
+	var out := _project_zoc(side, {})
+	_zoc_cache[side] = out
+	return out
+
+
+## 战后推进预判使用独立的占位和控制区，不移动真实单位或改写控制区缓存。
+func retreat_projection(side: String, positions: Dictionary) -> Dictionary:
+	var occupied := {}
+	for uid in unit_state:
+		if is_on_map(uid) and unit_side(uid) == side:
+			occupied[positions.get(uid, unit_state[uid].hex)] = true
+	return {"occupied": occupied, "zoc": _project_zoc(side, positions) if not positions.is_empty() else zoc_hexes(side)}
+
+
+func _project_zoc(side: String, positions: Dictionary) -> Dictionary:
 	var out := {}
 	var custom_projection := profile.has_method("projects_zoc_into")
 	for uid in unit_state:
 		if not is_alive(uid) or unit_side(uid) != side or not has_zoc(uid):
 			continue
-		var from := str(unit_state[uid]["hex"])
+		var from := str(positions.get(uid, unit_state[uid]["hex"]))
 		# SCS 2.0b: the ZOC is only the hexes this unit could enter with regular
 		# movement, so prohibited terrain and impassable hexsides do not project.
 		var neighbors: Array = _nb_list[from] if _nb_list.has(from) else HexGridScript.neighbors(from)
@@ -3757,7 +3772,6 @@ func zoc_hexes(side: String) -> Dictionary:
 					out[nb] = true
 			elif can_enter_for_zoc(uid, from, nb):
 				out[nb] = true
-	_zoc_cache[side] = out
 	return out
 
 
@@ -5770,7 +5784,7 @@ func apply_retreat_loss(order: Array) -> bool:
 	return true
 
 
-func _retreat_outward_hexes(uid: String, cur: String, origin: String) -> Array:
+func _retreat_outward_hexes(uid: String, cur: String, origin: String, projection := {}) -> Array:
 	var out: Array = []
 	var distance := HexGridScript.distance(cur, origin)
 	for nb in HexGridScript.neighbors(cur):
@@ -5778,14 +5792,16 @@ func _retreat_outward_hexes(uid: String, cur: String, origin: String) -> Array:
 			continue
 		if HexGridScript.distance(nb, origin) <= distance:
 			continue
-		if not enemy_units_at(nb, unit_side(uid)).is_empty():
+		var occupied: bool = projection.occupied.has(nb) if not projection.is_empty() \
+			else not enemy_units_at(nb, unit_side(uid)).is_empty()
+		if occupied:
 			continue
 		out.append(nb)
 	return out
 
 
 ## 9.0b/9.1：下一格须按正常移动可进入，每步远离原格。可为避开 EZOC 放宽补给方向。
-func retreat_next_hexes(uid: String, origin: String, at: String = "") -> Array:
+func retreat_next_hexes(uid: String, origin: String, at: String = "", projection := {}) -> Array:
 	if not is_alive(uid) or not _retreat_mobile(uid):
 		return []
 	var cur := str(unit_state[uid]["hex"]) if at == "" else at
@@ -5796,19 +5812,20 @@ func retreat_next_hexes(uid: String, origin: String, at: String = "") -> Array:
 	var closer: Array = []
 	var safe_closer := false
 	var original_distance := _supply_dist(side, cur)
-	for nb in _retreat_outward_hexes(uid, cur, origin):
+	var hostile: Dictionary = projection.zoc if not projection.is_empty() else zoc_hexes(other_side(side))
+	for nb in _retreat_outward_hexes(uid, cur, origin, projection):
 		if is_enclosed_hex(nb) or (ferry_blocked and _is_ferry_crossing(cur, nb)) \
 				or not can_enter_for_zoc(uid, cur, nb):
 			continue
 		legal.append(nb)
 		if original_distance > 0 and _supply_dist(side, nb) < original_distance:
 			closer.append(nb)
-			safe_closer = safe_closer or not is_enemy_zoc(nb, side)
+			safe_closer = safe_closer or not hostile.has(nb)
 	if closer.is_empty():
 		return legal
 	if not safe_closer:
 		for nb in legal:
-			if not closer.has(nb) and not is_enemy_zoc(nb, side):
+			if not closer.has(nb) and not hostile.has(nb):
 				closer.append(nb)
 	return closer
 
@@ -5920,14 +5937,22 @@ func combat_allows_advance(hx: String, attackers: Array) -> bool:
 
 ## 10.0：玩家指定的推进落点是否合法（相邻、可进、不超堆叠、无敌军）。
 func _advance_ok(uid: String, cur: String, to_hx: String) -> bool:
-	if not hexes.has(to_hx):
-		return false
-	if HexGridScript.distance(cur, to_hx) != 1:
+	if not hexes.has(to_hx) or HexGridScript.distance(cur, to_hx) != 1:
 		return false
 	if enemy_units_at(to_hx, unit_side(uid)).any(unit_blocks_movement) \
 			and (not profile.has_method("may_advance_onto_defender") \
 				or not profile.may_advance_onto_defender(self, uid, to_hx)):
 		return false
+	return _advance_terrain_ok(uid, cur, to_hx)
+
+
+func can_advance_if_clear(uid: String, cur: String, to_hx: String) -> bool:
+	if not hexes.has(to_hx) or HexGridScript.distance(cur, to_hx) != 1:
+		return false
+	return _advance_terrain_ok(uid, cur, to_hx)
+
+
+func _advance_terrain_ok(uid: String, cur: String, to_hx: String) -> bool:
 	if stack_count(to_hx, unit_side(uid)) >= _stack_limit_at(to_hx, unit_side(uid)):
 		return false
 	if is_enclosed_hex(to_hx) or _is_ferry_crossing(cur, to_hx) \

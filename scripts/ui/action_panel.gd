@@ -1,6 +1,10 @@
 class_name ActionPanel
 extends PanelContainer
 
+const VictoryBadge = preload("res://scripts/ui/victory_badge.gd")
+var victory_marks := {}
+
+
 signal action_pressed(action: String)
 signal unit_pressed(uid: String)
 ## 右键堆叠窗里的主单位：和盘面右键同一套作品动作（上车/下车/黄金等）。
@@ -238,6 +242,16 @@ func _counter_texture(uid: String) -> Texture2D:
 	return counter_textures.get(front, null) as Texture2D
 
 
+func _mark_counter(pic: Control, uid: String) -> void:
+	if not victory_marks.has(uid):
+		return
+	var star := VictoryBadge.new()
+	star.rank = int(victory_marks[uid])
+	star.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pic.add_child(star)
+	star.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+
 func _add_counter_thumb(h: HBoxContainer, uid: String, side: String, selected: bool = false) -> void:
 	var tex := _counter_texture(uid)
 	if tex == null:
@@ -257,6 +271,7 @@ func _add_counter_thumb(h: HBoxContainer, uid: String, side: String, selected: b
 		bs.content_margin_right = 2
 		badge.add_theme_stylebox_override("normal", bs)
 		h.add_child(badge)
+		_mark_counter(badge, uid)
 		return
 	var frame := PanelContainer.new()
 	frame.custom_minimum_size = Vector2(32, 32)
@@ -275,6 +290,7 @@ func _add_counter_thumb(h: HBoxContainer, uid: String, side: String, selected: b
 	pic.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	frame.add_child(pic)
+	_mark_counter(pic, uid)
 	h.add_child(frame)
 
 
@@ -341,6 +357,8 @@ func _unit_row(uid: String, selected: bool, disabled: bool = false, dim := true,
 	b.add_theme_stylebox_override("panel", _row_style(selected))
 	b.custom_minimum_size = Vector2(44, 44)
 	b.tooltip_text = state.unit_name(uid)
+	if victory_marks.has(uid):
+		b.tooltip_text += "\n核心撤离部队" if victory_marks[uid] == 2 else "\n与撤离目标有关"
 	var blocked_reason := str(blocked_units.get(str(uid), ""))
 	var blocked := blocked_reason != ""
 	if blocked:
@@ -372,6 +390,7 @@ func _unit_row(uid: String, selected: bool, disabled: bool = false, dim := true,
 		pic.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 		pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		b.add_child(pic)
+		_mark_counter(pic, uid)
 	else:
 		var badge := Label.new()
 		badge.text = "%d-%d" % [state.printed_attack(uid), state.printed_defense(uid)]
@@ -381,6 +400,7 @@ func _unit_row(uid: String, selected: bool, disabled: bool = false, dim := true,
 		badge.add_theme_color_override("font_color", Color(0.97, 0.91, 0.80))
 		badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		b.add_child(badge)
+		_mark_counter(badge, uid)
 	if selected:
 		var tick := _label("✓", 8, C_AMBER)
 		tick.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT

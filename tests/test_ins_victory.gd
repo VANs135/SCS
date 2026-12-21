@@ -238,18 +238,18 @@ func _run() -> void:
 		if not ["german", "allied"].has(str(a7.control_of(hx))):
 			neutral57 += 1
 	check("5.7 VP hexes are never neutral", neutral57, 0)
-	# 5.9：安恒全桥格 + 河北相邻两格。
+	# 5.9：与 5.6 一致，安恒路桥北侧桥头 + 河北相邻两格。
 	var a9 = await _boot("5.9")
 	var v9: Dictionary = a9.compute_vp()
 	check("5.9 has two objectives",
 		(a9.scenario["victory"].get("objectives", []) as Array).size(), 2)
 	check("5.9 has nothing left for manual judging", int(v9.get("manual", -1)), 0)
-	check("5.9 bridge hex is A.48.5",
-		a9.scenario["victory"]["objectives"][0].get("hexes", []), ["A.48.5"])
+	check("5.9 north bridgehead is A.49.6",
+		a9.scenario["victory"]["objectives"][0].get("hexes", []), ["A.49.6"])
 	var map59: Array = a9.profile.vp_map_hexes(a9)
-	check("5.9 VP layer marks the bridge", map59.size(), 1)
-	check("5.9 bridge VP is not neutral",
-		["german", "allied"].has(str(a9.control_of("A.48.5"))), true)
+	check("5.9 VP layer marks the north bridgehead", map59, ["A.49.6"])
+	check("5.9 bridgehead VP is not neutral",
+		["german", "allied"].has(str(a9.control_of("A.49.6"))), true)
 
 	print("INS VICTORY ", "ALL PASS" if fails == 0 else "FAILS=%d" % fails)
 	quit(0 if fails == 0 else 1)

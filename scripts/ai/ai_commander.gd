@@ -3,8 +3,7 @@ extends RefCounted
 
 ## Stable shell-facing contract for a PVE commander.
 ##
-## The first implementation deliberately keeps SimpleAI as its only brain: this
-## change builds the UI and the seam, not a stronger AI. A later brain can be
+## SimpleAI and TacticalAI share the campaign planner. A custom brain can be
 ## dropped in with `set_brain()` as long as it keeps the same four decisions:
 ## `begin_half_turn()`, `step()`, `report()` and `choose_step_loss()`.
 ##
@@ -15,6 +14,10 @@ extends RefCounted
 const SimpleAIScript = preload("res://scripts/ai/simple_ai.gd")
 const TacticalAIScript = preload("res://scripts/ai/tactical_ai.gd")
 const AiDifficultyScript = preload("res://scripts/ai/ai_difficulty.gd")
+
+## 旁观者接收快照副本。没有监听者时无需等待或调用网络服务。
+signal campaign_options_ready(snapshot: Dictionary)
+var _sent_options := 0
 
 var state: GameState
 var side := ""
@@ -31,6 +34,7 @@ var _pending_combat: Dictionary = {}
 
 
 func setup(p_state: GameState, p_side: String, p_difficulty = AiDifficultyScript.DEFAULT) -> void:
+	_sent_options = 0
 	state = p_state
 	side = p_side
 	difficulty = AiDifficultyScript.normalize(p_difficulty)
@@ -72,7 +76,58 @@ func step() -> Dictionary:
 		return {"acted": false}
 	var result: Dictionary = brain.step()
 	_mirror_brain()
+	if brain is SimpleAIScript and brain.planner.corridor.history.size() > _sent_options:
+		_sent_options = brain.planner.corridor.history.size()
+		if campaign_options_ready.has_connections():
+			campaign_options_ready.emit(campaign_options())
 	return result
+
+
+func campaign_options() -> Dictionary:
+	if brain is SimpleAIScript and brain.planner != null:
+		return brain.planner.corridor.request_snapshot()
+	return {}
+
+
+func decision_history() -> Array:
+	if brain is SimpleAIScript and brain.planner != null:
+		return brain.planner.corridor.history.duplicate(true)
+	return []
+
+
+## 只比较同一快照的候选，不执行外部指令。回复可晚于该次移动，不能跨请求复用。
+func record_shadow_choice(reply: Dictionary) -> bool:
+	if not (brain is SimpleAIScript) or brain.planner == null:
+		return false
+	var history: Array = brain.planner.corridor.history
+	if history.is_empty():
+		return false
+	var frame: Dictionary = history.back()
+	if frame.has("shadow_choice") or not valid_shadow_choice(frame, reply):
+		return false
+	frame.shadow_choice = {"plan_id": reply.plan_id, "recheck_on": reply.get("recheck_on", []).duplicate()}
+	return true
+
+
+static func valid_shadow_choice(frame: Dictionary, reply: Dictionary) -> bool:
+	if not (reply.get("request_id") is String) or not (reply.get("plan_id") is String) \
+			or typeof(reply.get("state_revision")) not in [TYPE_FLOAT, TYPE_INT]:
+		return false
+	if reply.request_id != frame.request_id or reply.state_revision != frame.state_revision:
+		return false
+	for key in reply:
+		if key not in ["request_id", "state_revision", "plan_id", "recheck_on"]:
+			return false
+	var events = reply.get("recheck_on", [])
+	if not (events is Array) or events.size() > 4:
+		return false
+	for event in events:
+		if not (event is String) or event not in ["corridor_cut", "ring_lost", "guards_loss", "bridge_changed"]:
+			return false
+	for candidate in frame.candidates:
+		if candidate.plan_id == reply.plan_id:
+			return true
+	return false
 
 
 func report() -> String:

@@ -1,0 +1,158 @@
+extends RefCounted
+
+## 比较先打 A 再打 B 与相反顺序。只兑现第一战，下一次行动重新读取局面。
+## 退路按守方会选择折损最小的合法路线估计。同行同边只计一次，不按枚累加。
+const LIMIT := 6
+var _s: GameState
+var _side: String
+var _ev
+var _advance: Callable
+var _base := {}
+var _risks := {}
+var _after := {}
+
+
+func _route_loss(uid: String, origin: String, at: String, left: int, view: Dictionary,
+		memo: Dictionary) -> int:
+	if left == 0:
+		return 0
+	# 每步远离原格，同一条估算里到达同一格时剩余步数必定相同。
+	if memo.has(at):
+		return memo[at]
+	var best := left * _s.series.retreat_loss_per_unfinished_hex()
+	for nb in _s.retreat_next_hexes(uid, origin, at, view):
+		var loss := _s.series.retreat_loss_per_zoc_hex() if view.zoc.has(nb) else 0
+		if loss >= best:
+			continue
+		best = mini(best, loss + _route_loss(uid, origin, nb, left - 1, view, memo))
+		if best == 0:
+			break
+	memo[at] = best
+	return best
+
+
+func _expected(h: String, cases: Dictionary, view: Dictionary) -> float:
+	var ids := _s.combat_retreat_units(_s.enemy_units_at(h, _side))
+	if ids.is_empty():
+		return 0.0
+	var by_steps := {}
+	var total := 0.0
+	for key in cases:
+		var steps := int(key.x)
+		if not by_steps.has(steps):
+			var loss := 999
+			for uid in ids:
+				loss = mini(loss, _route_loss(uid, h, h, steps, view, {}))
+				if loss == 0:
+					break
+			by_steps[steps] = loss
+		total += float(cases[key]) * mini(int(key.y), int(by_steps[steps]))
+	return total
+
+
+func _projection(first: Dictionary) -> Dictionary:
+	var cache_key := str([first.h, first.ids])
+	if _after.has(cache_key):
+		return _after[cache_key]
+	var moved := {}
+	var room := _s.stack_room_at(first.h, _side)
+	for u in _advance.call(first.h, first.ids):
+		if room <= 0:
+			break
+		var start := str(_s.unit_state[u].hex)
+		if not _s.can_advance_if_clear(u, start, first.h):
+			continue
+		if _s._stops_at_prepared_span(_side) and _s.prepared_span_at_edge(start, first.h):
+			continue
+		moved[u] = first.h
+		room -= 1
+	var out := _s.retreat_projection(_side, moved) if not moved.is_empty() else _base
+	_after[cache_key] = out
+	return out
+
+
+func _margin(first: Dictionary, second: Dictionary) -> float:
+	var cases: Dictionary = second.ex.get("retreat_cases", {})
+	var chance := float(first.ex.get("advance_chance", 0.0))
+	if cases.is_empty() or chance <= 0:
+		return 0.0
+	if not _risks.has(second.h):
+		_risks[second.h] = _expected(second.h, cases, _base)
+	var after := _expected(second.h, cases, _projection(first))
+	return chance * (after - float(_risks[second.h]))
+
+
+## 同一支部队不能打两次。第一战若能以相同战斗列和修正独力取胜，保留共用兵力。
+func _independent(first: Dictionary, second: Dictionary) -> Dictionary:
+	var own: Array = first.ids.filter(func(u): return u not in second.ids)
+	if own.size() == first.ids.size():
+		return first
+	if own.is_empty():
+		return {}
+	var p := _s.preview_combat(first.h, own)
+	if p.is_empty() or p.auto or int(p.column) + int(p.shift) < int(first.ex.col) \
+			or int(p.roll_modifier) < int(first.modifier):
+		return {}
+	var ex: Dictionary = _ev.combat_expected(first.h, own)
+	if ex.is_empty() or ex.ev <= 0:
+		return {}
+	var smaller := first.duplicate()
+	smaller.ids = own
+	smaller.ex = ex
+	smaller.score = float(first.score) - float(first.ex.ev) + float(ex.ev)
+	return smaller
+
+
+func _step_cost(h: String) -> float:
+	var cheapest := INF
+	for uid in _s.enemy_units_at(h, _side):
+		if _s.loss_capacity(uid) > 0:
+			cheapest = minf(cheapest, _ev.step_value(uid))
+	return cheapest if cheapest < INF else 0.0
+
+
+func choose(s: GameState, side: String, evaluator, candidates: Array, advance: Callable,
+		budget_hit: Callable = Callable()) -> Dictionary:
+	if candidates.is_empty():
+		return {}
+	_s = s
+	_side = side
+	_ev = evaluator
+	_advance = advance
+	_risks.clear()
+	_after.clear()
+	var rows := candidates.duplicate()
+	rows.sort_custom(func(a, b): return a.score > b.score)
+	var best: Dictionary = rows[0]
+	if rows.size() < 2 or best.ex.is_empty():
+		return best
+	_base = s.retreat_projection(side, {})
+	var cutoff := float(best.score) + maxf(0.0, float(rows[1].score))
+	var deadline := int(s.scenario.get("lastTurn", 0))
+	var urgent := (deadline > 0 and s.turn >= deadline) and float(best.weight) > 0.0
+	var top := rows.slice(0, LIMIT)
+	for first in top:
+		if first.ex.is_empty() or (urgent and first.h != rows[0].h):
+			continue
+		for second in top:
+			if first.h == second.h or second.ex.is_empty() or HexGrid.distance(first.h, second.h) > 3:
+				continue
+			if budget_hit.is_valid() and budget_hit.call():
+				return best
+			var lead := _independent(first, second)
+			if lead.is_empty():
+				continue
+			var extra := _margin(lead, second)
+			var split: bool = lead.ids.size() < first.ids.size()
+			var score := float(lead.score) + float(second.score) + extra * _step_cost(second.h)
+			if first.h == rows[0].h and second.h == rows[1].h and not split and extra < 0:
+				cutoff = score
+				continue
+			if score < cutoff - 0.0001 or (score <= cutoff + 0.0001 and not split):
+				continue
+			best = lead.duplicate()
+			best.follow = second.h
+			best.extra_steps = extra
+			best.reserved_attackers = first.ids.size() - lead.ids.size()
+			cutoff = score
+	return best

@@ -55,6 +55,7 @@ func _run() -> void:
 	s.begin_phase()
 	var ai = SimpleAIScript.new()
 	ai.setup(s, "axis")
+	var opening := str(ai.planner.primary_plan().id)
 	var human_aa := 0
 	var guard := 0
 	while s.phase == GameState.Phase.PRE_BARRAGE and guard < 200:
@@ -88,6 +89,9 @@ func _run() -> void:
 			s.end_phase()
 	check("AI placed the printed opening drop", s.air_done.size(), 24)
 	check("AI has German units on the map", _axis_on_map(s), 24)
+	var landed: Dictionary = ai.planner.plan_state().operations
+	check("landed formations inherit the operation", landed.plan == opening and not landed.tasks.is_empty(), true)
+	check("no orders assigned to aircraft or absent troops", landed.tasks.keys().all(func(uid):return s.is_on_map(uid) and s.unit_side(uid) == "axis"), true)
 	check("AI reports air work", ai.report().contains("空袭"), true)
 	check("human defender answered drop AA", drop_aa > 0, true)
 

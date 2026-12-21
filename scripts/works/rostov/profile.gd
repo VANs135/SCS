@@ -973,3 +973,18 @@ func rules_overlay() -> Dictionary:
 			"effects.oos.barrage": {"value": false, "rule": "ROS 1.5 no Barrage capability"},
 		},
 	}
+
+
+## 编制 AI 分组按历史上级战役军团：轴心全部为克莱斯特第1装甲集团军
+## （1941-10-06 由第1装甲集群改称），苏军全部为南方面军。
+func ai_formations(state, side: String) -> Array:
+	if state == null or state.unit_defs == null:
+		return []
+	var ids := _ai_present_unit_ids(state, side)
+	if ids.is_empty():
+		return []
+	if side == "axis":
+		return [{"id": "pzgroup1", "label": "第1装甲集团军", "unit_ids": ids}]
+	if side == "soviet":
+		return [{"id": "south_front", "label": "南方面军", "unit_ids": ids}]
+	return super.ai_formations(state, side)

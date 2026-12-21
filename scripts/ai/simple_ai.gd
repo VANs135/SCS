@@ -32,6 +32,43 @@ var _barrage_lock := ""
 var defer_moves := false
 var pending_move: Dictionary = {}
 var pending_combat: Dictionary = {}
+## 编制级 AI：非空时只操作这些单位；空字典 = 原有的整方 AI。
+var unit_scope: Dictionary = {}
+
+
+func set_unit_scope(ids: Array) -> void:
+	unit_scope.clear()
+	for raw in ids:
+		var uid := str(raw)
+		if uid != "":
+			unit_scope[uid] = true
+
+
+func is_in_scope(uid: String) -> bool:
+	return unit_scope.is_empty() or unit_scope.has(str(uid))
+
+
+func _scope_ids(ids: Array) -> Array:
+	if unit_scope.is_empty():
+		return ids.duplicate()
+	var out: Array = []
+	for raw in ids:
+		var uid := str(raw)
+		if unit_scope.has(uid):
+			out.append(uid)
+	return out
+
+
+## 外部（玩家/另一支编制 AI）改变了盘面：保留防重复的尝试记录，只丢弃
+## 旧的移动队列与评分缓存，让下一步按新局面重排。
+func refresh_plan() -> void:
+	_plan.clear()
+	_plan_phase = -1
+	_queue.clear()
+	_queue_idx = 0
+	_queue_phase = -1
+	if planner != null:
+		planner.invalidate()
 
 
 func setup(p_state: GameState, p_side: String) -> void:
@@ -39,13 +76,16 @@ func setup(p_state: GameState, p_side: String) -> void:
 	side = p_side
 	rng.seed = 19410726
 	planner = AiCampaignPlannerScript.new()
-	planner.setup(state, side)
+	planner.setup(state, side, "recruit")
 
 
-## 多候选减损：先弃已经掉过一步的，再弃防御低、攻击低、移动低的；
+## 多候选减损：先避免整支近卫被消灭，再按已减损、低防御、低攻击、低移动排序。
 ## 同值按候选原序，保证可重复。这里只决定“哪一枚吃这一步”，不碰规则结算。
 func choose_step_loss(candidates: Array) -> String:
 	var best := ""
+	var best_priority := 0
+	if planner != null:
+		planner.ensure()
 	var best_red := 0
 	var best_def := 0
 	var best_atk := 0
@@ -54,17 +94,21 @@ func choose_step_loss(candidates: Array) -> String:
 		var uid := str(candidates[i])
 		if not state.is_alive(uid):
 			continue
+		var priority: int = planner.corridor.loss_priority(uid) if planner != null else 0
+		if best != "" and priority > best_priority:
+			continue
 		var red := 1 if state.is_step_lost(uid) else 0
 		var def := state.printed_defense(uid)
 		var atk := state.printed_attack(uid)
 		var mov := state.printed_movement(uid)
-		var better: bool = best == "" \
+		var better: bool = best == "" or priority < best_priority \
 			or red > best_red \
 			or (red == best_red and def < best_def) \
 			or (red == best_red and def == best_def and atk < best_atk) \
 			or (red == best_red and def == best_def and atk == best_atk and mov < best_move)
 		if better:
 			best = uid
+			best_priority = priority
 			best_red = red
 			best_def = def
 			best_atk = atk
@@ -91,7 +135,8 @@ func begin_half_turn() -> void:
 func step() -> Dictionary:
 	if state == null or state.game_over or state.active_side != side:
 		return {"acted": false}
-	if not defer_moves:
+	var scoped := not unit_scope.is_empty()
+	if not defer_moves and not scoped:
 		var bridge := state.bridge_pending()
 		if not bridge.is_empty():
 			var result := state.resolve_bridge_decision(str(bridge["id"]), true)
@@ -100,34 +145,43 @@ func step() -> Dictionary:
 	# FJ 没有独立增援阶段，增援窗在移动阶段开头打开（1.0）；此时也要先落增援，
 	# 否则 AI 会直接结束移动阶段，由 end_phase() 兜底放入，增援当回合再也动不了。
 	if ph == GameState.Phase.REINFORCEMENT or state.reinforcement_hold_pending:
+		if scoped:
+			return {"acted": false}
 		var reinf := _step_reinforcement()
 		if not reinf.is_empty():
 			return reinf
 	if ph == GameState.Phase.PRE_BARRAGE or ph == GameState.Phase.BARRAGE:
-		var planned := _step_planned_air()
-		if not planned.is_empty():
-			return planned
-		# 作品自己接管了空中弹幕阶段，就不再叠加通用的 airStrikes。
-		if _air_phase_owned():
-			return {"acted": false}
-		if _step_air():
-			return {"acted": true}
+		if not scoped:
+			var planned := _step_planned_air()
+			if not planned.is_empty():
+				return planned
+			# 作品自己接管了空中弹幕阶段，就不再叠加通用的 airStrikes。
+			if _air_phase_owned():
+				return {"acted": false}
+			if _step_air():
+				return {"acted": true}
 		if _step_barrage():
 			return {"acted": true}
 		return {"acted": false}
 	if ph == GameState.Phase.AIR_DROP:
+		if scoped:
+			return {"acted": false}
 		var dropped := _step_airdrop()
 		if not dropped.is_empty():
 			return dropped
 		return {"acted": false}
 	if ph == GameState.Phase.ROAD_MARCH:
 		# 只走道路行军的合法范围，普通移动阶段另排一次队。
-		return {"acted": _step_move()}
+		var acted := _step_move()
+		if not acted:
+			planner.corridor.finish_movement()
+		return {"acted": acted}
 	if ph == GameState.Phase.MOVEMENT or ph == GameState.Phase.EXPLOITATION:
 		if _step_overrun():
 			return {"acted": true}
 		if _step_move():
 			return {"acted": true}
+		planner.corridor.finish_movement()
 		return {"acted": false}
 	if ph == GameState.Phase.COMBAT:
 		if _step_combat():
@@ -192,6 +246,8 @@ func _deploy_group(index: int) -> bool:
 
 
 func _step_reinforcement() -> Dictionary:
+	if not unit_scope.is_empty():
+		return {}
 	if not state.reinforcement_hold_pending:
 		return {}
 	var choices: Array = state.reinforcement_choices_for(side)
@@ -525,11 +581,18 @@ func _step_barrage() -> bool:
 				_plan.remove_at(i)
 				_plan.push_front(locked)
 				break
+	var scoped := not unit_scope.is_empty()
 	for item in _plan:
 		var hx := str(item["hx"])
 		if state.enemy_units_at(hx, side).is_empty():
 			continue
-		var guns: Array = state.barrage_units_for_target(hx, side)
+		var guns: Array = _scope_ids(state.barrage_units_for_target(hx, side))
+		if scoped:
+			# 玩家已为这一格点名的炮兵不归编制 AI 调度，整格留给玩家。
+			var declared_other: Array = state.barrage_declared(hx)
+			if not declared_other.is_empty() \
+					and declared_other.any(func(raw): return not is_in_scope(str(raw))):
+				continue
 		if not guns.is_empty():
 			# 1.6e：一格的所有炮击要先全部交齐再结算，AI 也走同一道门。
 			var can_fire := true
@@ -550,6 +613,8 @@ func _step_barrage() -> bool:
 					counts["barrage"] += 1
 					log_lines.append("炮击 %s" % hx)
 					return true
+		if scoped:
+			continue
 		# INS 2.5：盘上没炮时也要会用离图炮兵；能打该格的炮台按规则层列出的为准。
 		var off_guns: Array = state.offmap_units_for_target(hx, side)
 		if not off_guns.is_empty():
@@ -642,11 +707,13 @@ func _move_targets() -> Array:
 	return targets
 
 
-func _nearest(from_hx: String, havens: Array) -> String:
+func _nearest(from_hx: String, havens: Array, uid := "") -> String:
 	var best := ""
-	var best_d := 999
+	var best_d := 999.0
 	for hx in havens:
-		var d := HexGrid.distance(from_hx, str(hx))
+		var d := float(HexGrid.distance(from_hx, str(hx)))
+		if uid != "" and planner != null:
+			d /= planner.operations.preference(uid, str(hx))
 		if d < best_d:
 			best_d = d
 			best = str(hx)
@@ -658,34 +725,63 @@ func _build_queue(targets: Array) -> void:
 	_queue = []
 	_queue_idx = 0
 	_queue_phase = state.phase
+	if planner != null:
+		planner.ensure()
+		planner.corridor.prepare_movement(planner.reserves, planner.difficulty)
+		if planner.corridor.active:
+			planner.update_operations()
+	var scoped := not unit_scope.is_empty()
+	var split: bool = planner != null and planner.corridor.active and not scoped
 	var rows: Array = []
 	for uid in state.unit_state:
 		var u := str(uid)
 		if state.unit_side(u) != side or not state.is_alive(u):
 			continue
+		if not is_in_scope(u):
+			continue
 		var hx := str(state.unit_state[uid].get("hex", ""))
 		if hx == "":
 			continue
-		var d := HexGrid.distance(hx, _nearest(hx, targets)) if not targets.is_empty() else 0
+		var d: float = HexGrid.distance(hx, _nearest(hx, targets)) if not targets.is_empty() else 0
 		var crowded := state.phase != GameState.Phase.ROAD_MARCH and state.stack_room_at(hx, side, [u]) == 0
-		# 预留单位守已达成目标；超堆叠疏散时解除。
-		if planner != null and planner.is_reserved(u) and not crowded:
+		# 预留单位守已达成目标；超堆叠疏散时解除。编制级 AI 不做全方预留，
+		# 避免兄弟编制的任务/守备把本编制单位锁在原地。
+		if not scoped and not split and planner != null and planner.is_reserved(u) and not crowded:
 			continue
-		rows.append({"uid": u, "d": d, "crowded": crowded, "ma": state.effective_ma(u)})
+		var rank: int = planner.corridor.priority(u) if split else 0
+		if split and planner.corridor.is_column(u):
+			d = float(planner.corridor.timing.get(u, {}).get("mp", 9999))
+		rows.append({"uid": u, "d": d, "rank": rank, "crowded": crowded, "ma": state.effective_ma(u)})
 	rows.sort_custom(func(a, b):
 		if a.crowded != b.crowded:
 			return a.crowded
 		if a.crowded and a.ma != b.ma:
 			return a.ma < b.ma
+		if a.rank != b.rank:
+			return a.rank < b.rank
 		return a.d < b.d)
 	for r in rows:
 		_queue.append(str(r["uid"]))
+
+
+func _apply_move(uid: String, pick: String, reach: Dictionary, field: Dictionary) -> bool:
+	if pick == "":
+		return false
+	if defer_moves:
+		pending_move = {"uid": uid, "to": pick}
+	elif not state.move_unit(uid, pick, reach, field):
+		return false
+	if planner != null:
+		planner.corridor.record_move(uid, pick)
+	counts["move"] += 1
+	return true
 
 
 func _step_move() -> bool:
 	var targets := _move_targets()
 	if _queue_phase != state.phase:
 		_build_queue(targets)
+	var scoped := not unit_scope.is_empty()
 	# 同一步只扫描一次友军位置。每次动画落子后重新取值，不跨步缓存。
 	var occupied := {}
 	for id in state.unit_state:
@@ -697,13 +793,16 @@ func _step_move() -> bool:
 		_queue_idx += 1
 		if not state.is_alive(uid) or state.unit_side(uid) != side:
 			continue
+		if not is_in_scope(uid):
+			continue
 		var start := str(state.unit_state[uid].get("hex", ""))
 		if start == "":
 			continue
 		var disperse := int(occupied.get(start, 0)) > 1 and state.stack_room_at(start, side, [uid]) == 0
-		if planner != null and planner.is_reserved(uid) and not disperse:
+		if not scoped and planner != null and planner.is_reserved(uid) and not disperse:
 			continue
-		var goal := _nearest(start, targets)
+		var goal := _nearest(start, planner.corridor.support_targets() if planner != null \
+			and planner.corridor.active and not scoped else targets, uid)
 		if goal == "" and not disperse:
 			continue
 		var goal_d := HexGrid.distance(start, goal) if goal != "" else 0
@@ -712,6 +811,11 @@ func _step_move() -> bool:
 			and int(unit.get("entry_turn", -1)) == state.turn and not unit.get("road_marched", false)
 		var field := state.walk_field(uid)
 		var reach: Dictionary = field.get("dist", {})
+		if not scoped and planner != null and planner.corridor.has_task(uid):
+			var dest: String = planner.corridor.destination(uid, start, reach, occupied, disperse)
+			if _apply_move(uid, dest, reach, field):
+				return true
+			continue
 		var pick := ""
 		var pick_d := 9999
 		var pick_stack := 0
@@ -721,7 +825,8 @@ func _step_move() -> bool:
 			if h == start:
 				continue
 			# 虚拟出口也可能在另一方的搜索范围内，不能把它当作普通落脚格。
-			if state.is_exit_hex(h) and str(state.exit_rule.get("side", "")) not in ["", side]:
+			if state.is_exit_hex(h) and (str(state.exit_rule.get("side", "")) not in ["", side] \
+					or (planner != null and planner.corridor.active)):
 				continue
 			var d := HexGrid.distance(h, goal) if goal != "" else 0
 			if d > pick_d or (not disperse and (d > goal_d or (d == goal_d and not leave_entry))):
@@ -736,15 +841,7 @@ func _step_move() -> bool:
 				pick_d = d
 				pick_stack = stack
 				pick_cost = cost
-		if pick == "":
-			continue
-		# 有棋盘时把这一步交给外壳：先播逐格动画，再真正落状态。
-		if defer_moves:
-			pending_move = {"uid": uid, "to": pick}
-			counts["move"] += 1
-			return true
-		if state.move_unit(uid, pick, reach, field):
-			counts["move"] += 1
+		if _apply_move(uid, pick, reach, field):
 			return true
 	return false
 
@@ -753,13 +850,11 @@ func _step_combat() -> bool:
 	var best := ""
 	var best_col := 1
 	var best_ids: Array = []
-	for hx in state.hexes:
+	for hx in state.enemy_hex_set(side):
 		var h := str(hx)
-		if state.enemy_units_at(h, side).is_empty():
-			continue
 		if _tried.has("combat:" + h):
 			continue
-		var ids: Array = state.attackers_for(h, side)
+		var ids: Array = _scope_ids(state.attackers_for(h, side))
 		if ids.is_empty():
 			continue
 		var p: Dictionary = state.preview_combat(h, ids)
@@ -877,12 +972,32 @@ func _choose_advance_units(target_hx: String, attacker_ids: Array) -> Array:
 
 ## Overrun only when the defender is clearly weaker: it is a manual decision the
 ## AI is allowed to skip.
+func _overrun_options(uid: String) -> Array:
+	var options := state.overrun_targets_for(uid)
+	if options.is_empty() or planner == null or not unit_scope.is_empty():
+		return options
+	planner.ensure()
+	if not planner.corridor.active:
+		return options
+	if planner.is_reserved(uid):
+		return []
+	if planner.corridor.is_column(uid):
+		# 突袭先于移动调用。能直接出图的纵队不为一次可选突袭花掉最后的 MP。
+		var reach: Dictionary = state.walk_field(uid).get("dist", {})
+		for h in state.exit_hexes:
+			if reach.has(h):
+				return []
+	return options
+
+
 func _step_overrun() -> bool:
 	for uid in state.unit_state:
 		var u := str(uid)
 		if state.unit_side(u) != side or not state.is_alive(u):
 			continue
-		for hx in state.overrun_targets_for(u):
+		if not is_in_scope(u):
+			continue
+		for hx in _overrun_options(u):
 			var h := str(hx)
 			var key := "ov:%s:%s" % [u, h]
 			if _tried.has(key):

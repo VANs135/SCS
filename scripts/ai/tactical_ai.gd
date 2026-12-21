@@ -15,6 +15,7 @@ extends SimpleAI
 ## 超预算立刻降级为老兵评分（ace_fallbacks 计数）。
 
 const AiEvaluatorScript = preload("res://scripts/ai/ai_evaluator.gd")
+const CombatOrder = preload("res://scripts/ai/ai_combat_order.gd")
 
 const COMBAT_MIN_COL := 2          # 与 SimpleAI 一致：至少 1:1 列
 const OVERRUN_MIN_COL := 4         # 与 SimpleAI 一致：突袭门槛
@@ -77,6 +78,12 @@ func begin_half_turn() -> void:
 		evaluator.invalidate()
 
 
+func refresh_plan() -> void:
+	super.refresh_plan()
+	if evaluator != null:
+		evaluator.invalidate()
+
+
 func step() -> Dictionary:
 	_ace_t0_ms = Time.get_ticks_msec()
 	_ace_hit = false
@@ -120,6 +127,8 @@ func _walk_cached(uid: String) -> Dictionary:
 
 # ------------------------------------------------------------------ 移动
 func _step_reinforcement() -> Dictionary:
+	if not unit_scope.is_empty():
+		return {}
 	if not state.reinforcement_hold_pending:
 		return {}
 	evaluator.ensure()
@@ -172,11 +181,18 @@ func _best_goal(uid: String, start: String, targets: Array) -> String:
 	return best
 
 
+func _corridor_lookahead(uid: String, h: String) -> float:
+	if _ace_budget_hit():
+		return 0.0
+	return minf(2.0, evaluator.attack_potential_at(uid, h) * ACE_LOOKAHEAD_WEIGHT)
+
+
 func _step_move() -> bool:
 	evaluator.ensure()
 	var targets: Array = _move_targets()
 	if _queue_phase != state.phase:
 		_build_queue(targets)
+	var scoped := not unit_scope.is_empty()
 	var occupied := {}
 	for id in state.unit_state:
 		if state.unit_side(id) == side and state.is_alive(id):
@@ -188,10 +204,22 @@ func _step_move() -> bool:
 		_queue_idx += 1
 		if not state.is_alive(uid) or state.unit_side(uid) != side or state.is_exited(uid):
 			continue
+		if not is_in_scope(uid):
+			continue
 		var start := str(state.unit_state[uid].get("hex", ""))
 		if start == "":
 			continue
 		var disperse: bool = int(occupied.get(start, 0)) > 1 and state.stack_room_at(start, side, [uid]) == 0
+		if not scoped and planner != null and planner.corridor.has_task(uid):
+			if planner.is_reserved(uid) and not disperse:
+				continue
+			var task_field := _walk_cached(uid)
+			var task_reach: Dictionary = task_field.get("dist", {})
+			var ahead := _corridor_lookahead if difficulty == "ace" else Callable()
+			var dest: String = planner.corridor.destination(uid, start, task_reach, occupied, disperse, evaluator, ahead)
+			if _apply_move(uid, dest, task_reach, task_field):
+				return true
+			continue
 		var may_exit: bool = evaluator.unit_may_exit(uid)
 		var unit_targets: Array = evaluator.goal_hexes(uid)
 		if unit_targets.is_empty():
@@ -208,9 +236,9 @@ func _step_move() -> bool:
 			and int(unit.get("entry_turn", -1)) == state.turn and not unit.get("road_marched", false)
 		# 断补单位允许往任意可达格挪回补给网（补给风险是老兵评分器的一等项）。
 		var escape_oos: bool = bool(unit.get("oos", false)) and evaluator.supply_known() \
-			and not evaluator.in_supply(start)
+			and not evaluator.in_supply(start, uid)
 		# 战役计划层预留：已达成目标的守备单位留在原地（超堆叠疏散/断补回网例外）。
-		if planner != null and planner.is_reserved(uid) and not disperse and not escape_oos:
+		if not scoped and planner != null and planner.is_reserved(uid) and not disperse and not escape_oos:
 			continue
 		# 整桥/跨格桥判控制要求“跨过整座桥”（FJ 4.0a）：途径带 route 的
 		# 未达成胜利路径时，踩在桥面上就向另一端穿过去，而不是停在桥中。
@@ -240,6 +268,13 @@ func _step_move() -> bool:
 		var reach: Dictionary = field.get("dist", {})
 		if reach.is_empty():
 			continue
+		if not scoped and planner != null and not disperse and not escape_oos and not leave_entry:
+			var post: String = planner.traffic.interdict(state, uid, start, reach, occupied)
+			if post == start:
+				continue
+			if post != "" and _apply_move(uid, post, reach, field):
+				log_lines.append("道路阻击 %s → %s" % [state.unit_name(uid), post])
+				return true
 		var start_pull: float = evaluator.target_pull_for(uid, start)
 		var start_tw: float = evaluator.target_weight(start)
 		var open_any: bool = disperse or escape_oos
@@ -267,7 +302,7 @@ func _step_move() -> bool:
 			var sc: float = evaluator.move_score(uid, start, h, stack, leave_entry, start_pull, start_tw)
 			if goal != "" and not disperse:
 				sc += float(goal_d - d) * GOAL_STEP_WEIGHT
-			if escape_oos and evaluator.in_supply(h):
+			if escape_oos and evaluator.in_supply(h, uid):
 				sc += 3.0
 			cands.append({"hx": h, "score": sc, "cost": cost})
 		if cands.is_empty():
@@ -305,13 +340,7 @@ func _step_move() -> bool:
 				false, start_pull, start_tw)
 			if pick_score <= stay + 0.05:
 				continue
-		# 有棋盘时把这一步交给外壳：先播逐格动画，再真正落状态。
-		if defer_moves:
-			pending_move = {"uid": uid, "to": pick}
-			counts["move"] += 1
-			return true
-		if state.move_unit(uid, pick, reach, field):
-			counts["move"] += 1
+		if _apply_move(uid, pick, reach, field):
 			return true
 		# 规则层拒绝时，记录该起落在本阶段不再重试同一候选会重复撞墙；
 		# 直接把这一枚从队列跳过即可，下一次 step 会换下一枚。
@@ -586,18 +615,14 @@ func _deploy_group(index: int) -> bool:
 
 
 # ------------------------------------------------------------------ 战斗 / 突袭
-func _step_combat() -> bool:
+func combat_choice() -> Dictionary:
 	evaluator.ensure()
-	var best := ""
-	var best_score := -INF
-	var best_ids: Array = []
-	for hx in state.hexes:
+	var options := []
+	for hx in state.enemy_hex_set(side):
 		var h := str(hx)
-		if state.enemy_units_at(h, side).is_empty():
-			continue
 		if _tried.has("combat:" + h):
 			continue
-		var ids: Array = state.attackers_for(h, side)
+		var ids: Array = _scope_ids(state.attackers_for(h, side))
 		if ids.is_empty():
 			continue
 		var p: Dictionary = state.preview_combat(h, ids)
@@ -627,12 +652,18 @@ func _step_combat() -> bool:
 					# 王牌不做负期望的进攻。
 					continue
 				sc += tw_c * ACE_OBJECTIVE_BONUS
-		if sc > best_score:
-			best_score = sc
-			best = h
-			best_ids = ids
-	if best == "":
+		options.append({"h": h, "ids": ids, "score": sc, "ex": ex, "weight": tw_c,
+			"modifier": p.get("roll_modifier", 0)})
+	return CombatOrder.new().choose(state, side, evaluator, options, _choose_advance_units,
+		_ace_budget_hit if difficulty == "ace" else Callable())
+
+
+func _step_combat() -> bool:
+	var choice := combat_choice()
+	if choice.is_empty():
 		return false
+	var best := str(choice.h)
+	var best_ids: Array = choice.ids
 	_tried["combat:" + best] = true
 	var d: Dictionary = state.roll_combat(best, best_ids) if defer_moves \
 		else _resolve_ai_combat(best, best_ids)
@@ -640,6 +671,9 @@ func _step_combat() -> bool:
 		if defer_moves:
 			pending_combat = d
 		counts["combat"] += 1
+		if choice.has("follow"):
+			log_lines.append("战斗顺序 %s → %s，预计撤退折损变化 %+.2f 步，留给后战 %d 枚" % [
+				best, choice.follow, choice.extra_steps, choice.reserved_attackers])
 		log_lines.append("战斗 %s %s" % [best, str(d.get("result", ""))])
 		return true
 	return false
@@ -654,7 +688,9 @@ func _step_overrun() -> bool:
 		var u := str(uid)
 		if state.unit_side(u) != side or not state.is_alive(u):
 			continue
-		for hx in state.overrun_targets_for(u):
+		if not is_in_scope(u):
+			continue
+		for hx in _overrun_options(u):
 			var h := str(hx)
 			var key := "ov:%s:%s" % [u, h]
 			if _tried.has(key):

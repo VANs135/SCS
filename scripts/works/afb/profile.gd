@@ -1395,3 +1395,134 @@ func compute_vp(state) -> Dictionary:
 			if points > 0:
 				details.append("%s %d" % [str(loc.get("name", hx)), points])
 	return {"vp": vp, "details": details}
+
+
+## 编制 AI 分组按 1941 年斯摩棱斯克战役期间的历史上级军团：
+## 德军按装甲集群/集团军，苏军按方面军。转隶单位归主要作战阶段隶属；
+## 后方警备师合为集团军群直属组。
+const AFB_AI_AXIS_FORM_GROUP := {
+	"3 Pz Div": "2pz", "4 Pz Div": "2pz", "10 Pz Div": "2pz",
+	"17 Pz Div": "2pz", "18 Pz Div": "2pz",
+	"10 Mot Div": "2pz", "29 Mot Div": "2pz", "1 Cav Div": "2pz",
+	"Deutld Inf Rgt": "2pz", "Fuher Inf Rgt": "2pz",
+	"11 SS Inf Rgt": "2pz", "GD Inf Rgt": "2pz",
+	"7 Pz Div": "3pz", "12 Pz Div": "3pz", "19Pz": "3pz",
+	"20 Pz Div": "3pz", "14 Mot": "3pz", "53 Inf Rgt": "3pz",
+	"18 Mot Div": "3pz", "20 Mot Div": "3pz",
+	"86 Inf Div": "a9", "206 Inf Div": "a9", "900 Inf Bde": "a9",
+}
+
+const AFB_AI_AXIS_NAME_GROUP := {
+	"106|inf": "2pz",
+	"5|inf": "a9", "6|inf": "a9", "8|inf": "a9", "26|inf": "a9",
+	"28|inf": "a9", "35|inf": "a9", "87|inf": "a9", "129|inf": "a9",
+	"161|inf": "a9", "162|inf": "a9",
+	"7|inf": "a4", "15|inf": "a4", "23|inf": "a4", "34|inf": "a4",
+	"78|inf": "a4", "137|inf": "a4", "197|inf": "a4", "252|inf": "a4",
+	"258|inf": "a4", "263|inf": "a4", "268|inf": "a4", "292|inf": "a4",
+	"17|inf": "a2", "31|inf": "a2", "255|inf": "a2",
+	"221|sec": "rear", "286|sec": "rear", "403|sec": "rear",
+}
+
+const AFB_AI_SOV_GROUPS := {
+	"west": {
+		"inf": [17, 18, 38, 46, 50, 64, 73, 89, 91, 108, 126, 129,
+			134, 144, 152, 153, 158, 161, 162, 166, 174, 178, 179, 186,
+			214, 229, 233, 242, 243, 244, 246, 250, 251],
+		"mot": [1, 220],
+		"tk": [13, 14, 17, 18, 48, 51, 57, 101, 107],
+		"cav": [45, 50, 53],
+	},
+	"reserve": {
+		"inf": [19, 53, 100, 107, 119, 120, 133, 145, 149, 211, 217,
+			222, 247, 248, 249, 303, 309],
+		"mot": [103, 106, 221],
+		"tk": [102, 104, 105, 109, 110],
+		"mil": [1, 2, 4, 5, 6, 7, 8, 9, 13, 17, 18, 21],
+		"mtn": [194],
+	},
+	"bryansk": {
+		"inf": [55, 61, 102, 110, 117, 121, 127, 132, 137, 143, 148,
+			151, 154, 155, 160, 167, 172, 187, 269, 278, 279, 280, 282, 287],
+		"mot": [219],
+		"tk": [50, 55, 108],
+		"cav": [4, 21, 32, 43, 47, 52],
+		"abn": [4],
+	},
+}
+
+const AFB_AI_AXIS_SPECS := [
+	["2pz", "第2装甲集群"],
+	["3pz", "第3装甲集群"],
+	["a9", "第9集团军"],
+	["a4", "第4集团军"],
+	["a2", "第2集团军"],
+	["rear", "集团军群直属/后方警备"],
+]
+
+const AFB_AI_SOV_SPECS := [
+	["west", "西方面军"],
+	["reserve", "预备方面军"],
+	["bryansk", "布良斯克方面军"],
+]
+
+
+func _afb_ai_sov_lookup() -> Dictionary:
+	var out := {}
+	for fid in AFB_AI_SOV_GROUPS:
+		var by_type: Dictionary = AFB_AI_SOV_GROUPS[fid]
+		for typ in by_type:
+			for num in by_type[typ]:
+				out["%s|%s" % [str(num), str(typ)]] = str(fid)
+	return out
+
+
+func _afb_ai_pack(buckets: Dictionary, specs: Array) -> Array:
+	var out: Array = []
+	for spec in specs:
+		var ids: Array = buckets.get(spec[0], [])
+		if ids.is_empty():
+			continue
+		out.append({"id": spec[0], "label": spec[1], "unit_ids": ids})
+	return out
+
+
+func ai_formations(state, side: String) -> Array:
+	if state == null or state.unit_defs == null:
+		return []
+	var present := _ai_present_unit_ids(state, side)
+	if side == "soviet":
+		var buckets := {"west": [], "reserve": [], "bryansk": []}
+		var lookup := _afb_ai_sov_lookup()
+		for raw in present:
+			var uid := str(raw)
+			var d: Dictionary = state.unit_defs.get(uid, {})
+			if d.is_empty():
+				continue
+			var nm := str(d.get("name", "")).strip_edges()
+			var first := nm.split(" ", false)[0] if nm != "" else ""
+			var key := "%s|%s" % [first, str(d.get("type", "")).strip_edges()]
+			var fid := str(lookup.get(key, ""))
+			if fid != "":
+				(buckets[fid] as Array).append(uid)
+		return _afb_ai_pack(buckets, AFB_AI_SOV_SPECS)
+	if side == "axis":
+		var buckets := {"2pz": [], "3pz": [], "a9": [], "a4": [], "a2": [], "rear": []}
+		for raw in present:
+			var uid := str(raw)
+			var d: Dictionary = state.unit_defs.get(uid, {})
+			if d.is_empty():
+				continue
+			var fv = d.get("formation", "")
+			var fkey := str(fv).strip_edges() if fv != null else ""
+			var fid := str(AFB_AI_AXIS_FORM_GROUP.get(fkey, ""))
+			if fid == "":
+				var key := "%s|%s" % [
+					str(d.get("name", "")).strip_edges(),
+					str(d.get("type", "")).strip_edges(),
+				]
+				fid = str(AFB_AI_AXIS_NAME_GROUP.get(key, ""))
+			if fid != "":
+				(buckets[fid] as Array).append(uid)
+		return _afb_ai_pack(buckets, AFB_AI_AXIS_SPECS)
+	return super.ai_formations(state, side)

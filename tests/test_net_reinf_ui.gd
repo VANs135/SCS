@@ -351,12 +351,15 @@ func _run_ui_parity() -> void:
 			app.reinf_list.find_children("*", "PanelContainer", true, false).size() > 0, true)
 		var auto_btn: Button = null
 		var shift_btn: Button = null
+		var auto_count := 0
 		for b in app.reinf_window.find_children("*", "Button", true, false):
 			if str(b.text).begins_with("自动入场"):
 				auto_btn = b
+				auto_count += 1
 			if str(b.text).begins_with("顺 "):
 				shift_btn = b
 		check("%s 增援窗带自动入场" % tag, auto_btn != null, true)
+		check("%s 增援窗只有一个自动入场按钮" % tag, auto_count, 1)
 		check("%s 移区按钮按作品出现" % tag, shift_btn != null, bool(c[4]))
 		if not bool(c[4]):
 			check("%s 无移区作品不显示顺/逆按钮" % tag, shift_btn == null, true)
@@ -389,50 +392,39 @@ func _run_ui_parity() -> void:
 					break
 
 		if work == "rostov-41":
-			# 点单机窗的「自动入场」→ 联机 answer；再喂真实裁判回执验证窗保持同步。
-			if auto_btn != null:
-				await _click(auto_btn)
-			var ans: Dictionary = fake.answers[-1] if not fake.answers.is_empty() else {}
-			check("Rostov UI 自动入场发出 answer", ans.get("kind", ""), "reinforcement")
-			check("Rostov UI 自动入场动作",
-				ans.get("choice", {}).get("action", ""), "enter")
-			check("Rostov UI 提交后先收起窗口", app.reinf_window.visible, false)
-			var res: Dictionary = _answer(s, "a", ans.get("choice", {}))
-			check("Rostov 真实裁判接受 UI 答复", bool(res.get("ok", false)), true)
-			var v2: Dictionary = s.view_for("a")
-			fake.client.seq = int(s.seq)
-			fake.client.view = v2
-			fake.client.decision = v2.get("decision", {})
-			app._net_poll()
-			await process_frame
-			await process_frame
-			check("Rostov 回执后窗仍复用单机窗", app.reinf_window.visible, true)
-			check("Rostov 回执后组数减少", app.state.reinforcement_choices.size(), 1)
+			# 同区两编制的选项卡页只给一个「自动入场」；点一次铺开整页两组，本轮增援随之收尾。
+			check("Rostov 同区两编制共用一个选项卡", app.reinf_tabs.get_child_count(), 1)
+			check("Rostov 同区两编制各占一格网",
+				app.reinf_list.find_children("*", "GridContainer", true, false).size(), 2)
 			var foot: Button = null
 			for b in app.reinf_window.find_children("*", "Button", true, false):
 				if str(b.text) == "确认":
 					foot = b
 					break
 			check("Rostov 单人窗底部确认按钮", foot != null, true)
-			if foot != null:
-				await _click(foot)
-			var ans2: Dictionary = fake.answers[-1] if not fake.answers.is_empty() else {}
-			check("Rostov 底部确认走 answer", ans2.get("choice", {}), {"action": "confirm"})
+			if auto_btn != null:
+				await _click(auto_btn)
+			var ans: Dictionary = fake.answers[-1] if not fake.answers.is_empty() else {}
+			check("Rostov UI 自动入场发出 answer", ans.get("kind", ""), "reinforcement")
+			check("Rostov UI 自动入场动作",
+				ans.get("choice", {}).get("action", ""), "enter")
+			check("Rostov UI 自动入场带整页索引",
+				ans.get("choice", {}).get("indices", []).size(), 2)
+			check("Rostov UI 提交后先收起窗口", app.reinf_window.visible, false)
+			var res: Dictionary = _answer(s, "a", ans.get("choice", {}))
+			check("Rostov 真实裁判接受 UI 答复", bool(res.get("ok", false)), true)
+			check("Rostov 一页铺开后待选清空", s.reinforcement_choices.is_empty(), true)
+			var v2: Dictionary = s.view_for("a")
+			check("Rostov 一页铺开后增援态结束",
+				bool(v2.get("reinf", {}).get("hold", true)), false)
 			fake.client.seq = int(s.seq)
-			# 用真实裁判落账确认，再刷新视图。
-			if not bool(res.get("ok", false)):
-				pass
-			var res2: Dictionary = _answer(s, "a", ans2.get("choice", {}))
-			check("Rostov 裁判接受确认", bool(res2.get("ok", false)), true)
-			var v3: Dictionary = s.view_for("a")
-			fake.client.seq = int(s.seq)
-			fake.client.view = v3
-			fake.client.decision = v3.get("decision", {})
+			fake.client.view = v2
+			fake.client.decision = v2.get("decision", {})
 			app._net_poll()
 			await process_frame
 			await process_frame
-			check("Rostov 确认后增援窗关闭", app.reinf_window.visible, false)
-			check("Rostov 确认后待选不再压着",
+			check("Rostov 铺开整页后增援窗关闭", app.reinf_window.visible, false)
+			check("Rostov 铺开整页后待选不再压着",
 				app._net_decision_kind == "reinforcement", false)
 		app.queue_free()
 		await process_frame

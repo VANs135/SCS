@@ -892,6 +892,87 @@ func division_order() -> Array:
 	return []
 
 
+## 编制级 AI 指挥：按大编制列出本剧本到场（含在盘、待入场、已损失）的单位。
+## 基类先用 division，缺失再退 formation；编制太小（<2 枚）不列，最多 12 组。
+## 返回 [{id, label, unit_ids}]，作品可按自己的编成口径覆写。
+func ai_formations(state, side: String) -> Array:
+	if state == null or state.unit_defs == null:
+		return []
+	var present := _ai_present_unit_ids(state, side)
+	var buckets := {}
+	var order: Array = []
+	for uid in present:
+		var def: Dictionary = state.unit_defs.get(uid, {})
+		if def.is_empty():
+			continue
+		var key := ""
+		var dv = def.get("division", "")
+		if dv != null:
+			key = str(dv).strip_edges()
+		if key == "":
+			var fv = def.get("formation", "")
+			if fv != null:
+				key = str(fv).strip_edges()
+		if key == "" or key == "<null>":
+			continue
+		if not buckets.has(key):
+			buckets[key] = []
+			order.append(key)
+		(buckets[key] as Array).append(str(uid))
+	var out: Array = []
+	for key in order:
+		var ids: Array = buckets[key]
+		if ids.size() < 2:
+			continue
+		var shown := str(division_label(str(key)))
+		if shown == "":
+			shown = str(key)
+		out.append({"id": str(key), "label": shown, "unit_ids": ids})
+	out.sort_custom(func(a, b):
+		if a["unit_ids"].size() != b["unit_ids"].size():
+			return a["unit_ids"].size() > b["unit_ids"].size()
+		return str(a["label"]) < str(b["label"]))
+	if out.size() > 12:
+		out.resize(12)
+	return out
+
+
+## 本剧本该方实际存在的单位 id（盘上/已损失/待入场/初设清单）。
+func _ai_present_unit_ids(state, side: String) -> Array:
+	var seen := {}
+	if state.unit_defs == null:
+		return []
+	for uid in state.unit_state:
+		var d: Dictionary = state.unit_def(str(uid))
+		if str(d.get("side", "")) == side:
+			seen[str(uid)] = true
+	for item in state.eliminated:
+		if item is Dictionary and str(item.get("side", "")) == side:
+			var eid := str(item.get("id", ""))
+			if state.unit_defs.has(eid):
+				seen[eid] = true
+	for batch in state.due_reinforcements:
+		if not (batch is Dictionary) or str(batch.get("side", "")) != side:
+			continue
+		for u in batch.get("units", []):
+			if u is Dictionary:
+				var uid := str(u.get("unitId", ""))
+				if state.unit_defs.has(uid):
+					seen[uid] = true
+	var scenario_units = state.scenario.get("units", []) if state.scenario is Dictionary else []
+	for entry in scenario_units:
+		if not (entry is Dictionary):
+			continue
+		var uid := str(entry.get("unitId", ""))
+		if not state.unit_defs.has(uid):
+			continue
+		var def: Dictionary = state.unit_defs.get(uid, {})
+		var def_side := str(def.get("side", entry.get("side", "")))
+		if def_side == side:
+			seen[uid] = true
+	return seen.keys()
+
+
 ## 1.8b 弹药池：作品给池名与显示顺序；core 只做点数记账。空数表示该方没有弹药池。
 func ammo_pools(_side: String) -> Array:
 	return []

@@ -1468,30 +1468,44 @@ func unit_in_supply(state, uid: String) -> bool:
 		if _german_always_supplied_units().has(uid):
 			return true
 		return _german_map(state).has(hx)
+	return _allied_unit_supply_map(state, uid).has(hx)
+
+
+## 共用规则追溯图，避免 AI 把另一编制的 DZ 当成本单位的补给源。
+## 无 uid 时供 AI 评估 XXX 军走廊。返回缓存的只读引用。
+func ai_supply_map(state, side: String, uid := "") -> Dictionary:
+	if side != "allied":
+		return state.supply_map(side)
+	if uid == "" and str(scenario.get("scenarioId", "")) != "5.12":
+		return state.supply_map(side)
+	return _allied_unit_supply_map(state, uid)
+
+
+func _allied_unit_supply_map(state, uid: String) -> Dictionary:
 	var supply := _supply_config()
 	if supply.has("allied_sources"):
-		return _allied_trace_map(state, supply["allied_sources"], false).has(hx)
-	if bool(supply.get("allied_uses_xxx_trace", false)):
-		return _xxx_corps_map(state).has(hx)
+		return _allied_trace_map(state, supply["allied_sources"], false)
+	if uid == "" or bool(supply.get("allied_uses_xxx_trace", false)):
+		return _xxx_corps_map(state)
 	var airborne := _is_airborne(state.unit_def(uid))
 	if airborne:
 		if bool(supply.get("airborne_out_of_supply", false)):
-			return false
+			return {}
 		if bool(supply.get("airborne_uses_xxx_sources", false)):
-			return _allied_trace_map(state, _xxx_seed_hexes(state.hexes), false).has(hx)
+			return _allied_trace_map(state, _xxx_seed_hexes(state.hexes), false)
 		var div := str(state.unit_def(uid).get("division", ""))
 		# 口径（2026-12-09）：会师那一刻起这个师就「不再接 DZ 补给」。
 		# 之后哪怕 XXX 线断了，也不能回头吃 DZ/LZ —— 只能按 XXX 线判，
 		# 断了就是 OOS。
 		if _linked_divisions.has(div):
-			return _xxx_corps_map(state).has(hx)
+			return _xxx_corps_map(state)
 		var own_dzs := _airborne_dzs_for(state.unit_def(uid), state)
-		if not own_dzs.is_empty() and _airborne_map_for(state, own_dzs).has(hx):
-			return true
+		if not own_dzs.is_empty():
+			return _airborne_map_for(state, own_dzs)
 		# 1.8：只有 XXX 军真的突破到该师（见 on_phase_begin 的快照），
 		# 这个师才「as well」改按 XXX 线追溯；突破之前只能吃自家 DZ/LZ。
-		return false
-	return _xxx_corps_map(state).has(hx)
+		return {}
+	return _xxx_corps_map(state)
 
 
 func _supply_base_cache(state) -> Dictionary:
@@ -1853,6 +1867,67 @@ func _xxx_road_map(state, starts_override = null, ctx: Dictionary = {}) -> Dicti
 	if cache is Dictionary:
 		cache[key] = out
 	return out
+
+
+## 在允许追溯的道路图上找一条恢复 XXX 补给的候选线。整条线一起看，
+## 即使同时存在两个路障，也不会因单独消灭任一单位都不能通补而放弃。
+func ai_corridor_cuts(state: GameState, objectives: Array) -> Dictionary:
+	var trace := _xxx_corps_map(state)
+	var ctx := _xxx_context(state)
+	var road := _xxx_road_map(state, null, ctx)
+	var connected := objectives.any(func(h): return trace.has(h))
+	var watching := road.keys().any(func(h): return ctx.friendly.has(h) and ctx.ezoc.has(h))
+	if connected and not watching:
+		return {}
+	_ensure_edge_caches(state)
+	var open: Array = []
+	var cost := {}
+	var prev := {}
+	# 从已通的道路网出发。若入场口也被卡住，从补给源本身开始。
+	for h in _xxx_seed_hexes(state.hexes):
+		if not state.hexes.has(h) or not in_play_area(h):
+			continue
+		var penalty := _ai_road_penalty(ctx, h)
+		cost[h] = penalty
+		state._heap_push(open, [penalty, h])
+	if not watching:
+		for h in road:
+			if not cost.has(h):
+				cost[h] = 0
+				state._heap_push(open, [0, h])
+	while not open.is_empty():
+		var node := state._heap_pop(open)
+		var hx := str(node[1])
+		if node[0] != cost[hx]:
+			continue
+		if hx in objectives:
+			var cuts := {}
+			while hx != "":
+				if ctx.blocked.has(hx):
+					cuts[hx] = "clear"
+				elif ctx.ezoc.has(hx):
+					cuts[hx] = "cover" if ctx.friendly.has(hx) else "screen"
+				hx = str(prev.get(hx, ""))
+			return cuts
+		for nb in _road_nbs_cached(state, hx):
+			if not in_play_area(nb) or _xxx_edge_blocked_cached(state, hx, nb):
+				continue
+			if connected and not road.has(nb):
+				continue
+			var d := int(node[0]) + 1 + _ai_road_penalty(ctx, nb)
+			if d < int(cost.get(nb, 999999)):
+				cost[nb] = d
+				prev[nb] = hx
+				state._heap_push(open, [d, nb])
+	return {}
+
+
+func _ai_road_penalty(ctx: Dictionary, hx: String) -> int:
+	if ctx.blocked.has(hx):
+		return 16
+	if ctx.ezoc.has(hx) and not ctx.friendly.has(hx):
+		return 5
+	return 0
 
 
 ## 目标不在路网上时，从目标往外走最多 max_offroad 格，看能否碰到任一
@@ -2655,11 +2730,10 @@ func _ai_win_plans(vic, last_turn: int) -> Array:
 		"5.12":
 			return [
 				{"id": "major_guards_all", "owner": "allied", "side": "allied",
-					"label": "大胜：控制 E.41.20 周边 1 格并北缘撤出全部近卫（项目目标：全员存活出图）",
+					"label": "大胜：控制 E.41.20 周边 1 格并从北缘撤出全部幸存近卫（近卫被消灭不超过 3 支）",
 					"mode": "all",
 					"requires": ["exit_guards_major", "ring_e41_20", "loss_cap"],
-					"tier": 2, "latest_turn": last_turn, "no_losses": true,
-					"project_only": true, "progress_path": "exit_guards_major"},
+					"tier": 2, "latest_turn": last_turn, "progress_path": "exit_guards_major"},
 				{"id": "minor_guards_core", "owner": "allied", "side": "allied",
 					"label": "小胜：控制 E.41.20 周边 1 格并北缘撤出 Irish + Grenadier Guards（损失≤3）",
 					"mode": "all",
@@ -2796,6 +2870,9 @@ func _objective_progress(state, o: Dictionary, res: Dictionary) -> Dictionary:
 						grade = maxi(grade, int(grades[k]))
 			out = {"done": done, "total": pool.size(), "latest_turn": latest_turn,
 				"lost": lost, "cap": cap, "grade": grade}
+			# 同一份判胜名单。待入场仍须撤出，已撤出与已消灭都不再接任务。
+			if str(scenario.get("scenarioId", "")) == "5.12":
+				out["required_ids"] = pool.keys().filter(func(u): return not state.is_exited(u))
 		"loss_cap":
 			var divs3: Array = o.get("divisions", [])
 			var names3: Array = o.get("name_match", [])
@@ -3070,7 +3147,7 @@ func _ai_brief_plans(state, side: String) -> Array:
 		"5.12":
 			plans = [
 				{"id": "major_guards_all", "side": "allied",
-					"label": "项目目标大胜：近卫全员存活、控制 E.41.20 周边并全部北缘出图；损失一枚即转小胜"},
+					"label": "控制 E.41.20 周边并从北缘撤出全部幸存近卫，近卫被消灭不超过 3 支"},
 				{"id": "minor_guards_core", "side": "allied",
 					"label": "小胜备选：控制 E.41.20 周边，保 Irish+Grenadier 出图（损失≤3）"},
 				{"id": "german_deny", "side": "german", "label": "打击掉队近卫、卡北缘出图时限、抢 E.41.20 周边"},
@@ -3351,6 +3428,67 @@ func _eval_objective(state, o: Dictionary) -> Dictionary:
 	return {"manual": true, "reason": "未知 objective 类型 %s" % str(o.get("type", ""))}
 
 
+## 只标剧本按编制点名的单位。等级 2 表示两套撤离条件都需要的核心部队。
+func victory_counter_marks(state) -> Dictionary:
+	var marks := {}
+	for o in _scenario_objectives():
+		if o.get("type", "") not in ["exit_units", "exit_steps"]:
+			continue
+		var rank := 2 if o.get("id", "") == "exit_guards_minor" else 1
+		for uid in state.unit_defs:
+			var ud: Dictionary = state.unit_def(uid)
+			if ud.get("side", "") != o.get("side", "allied"):
+				continue
+			if not _exit_unit_matches(ud, o.get("divisions", []), o.get("name_match", [])):
+				continue
+			if o.get("armor_only", false) and not _is_armored_step_unit(ud, uid):
+				continue
+			marks[uid] = maxi(rank, int(marks.get(uid, 0)))
+	return marks
+
+
+## 和结算共用编成池与控制判定。空防和失控分开，未入场也不能算撤出。
+func victory_watch(state, marks: Dictionary) -> Dictionary:
+	if scenario.get("scenarioId", "") != "5.12":
+		return {}
+	var ring := vp_map_hexes(state)
+	var summary := {"core": 0, "core_done": 0, "done": 0, "pending": [], "other": [],
+		"waiting": 0, "core_waiting": 0, "lost": 0, "limit": 3,
+		"total": 0, "ring": ring, "empty": [], "missing": []}
+	for o in _scenario_objectives():
+		if o.get("type", "") == "loss_cap":
+			summary.limit = int(o.max)
+			summary.lost = _exit_group_losses(state, o.get("divisions", []), o.get("name_match", []))
+	for h in ring:
+		if not _controlled_by(state, h, "allied"):
+			summary.missing.append(h)
+		elif state.hex_units(h).is_empty():
+			summary.empty.append(h)
+	var destroyed := _destroyed_ids(state)
+	for uid in marks:
+		var core: bool = marks[uid] == 2
+		if _removed_from_pool(state, uid, destroyed):
+			continue
+		summary.total += 1
+		if core:
+			summary.core += 1
+		if state.is_exited(uid):
+			summary.done += 1
+			if core:
+				summary.core_done += 1
+		elif state.is_on_map(uid):
+			if core:
+				summary.pending.append(uid)
+			else:
+				summary.other.append(uid)
+		else:
+			summary.waiting += 1
+			if core:
+				summary.core_waiting += 1
+	summary.held = ring.size() - summary.missing.size()
+	return summary
+
+
 func _exit_unit_matches(ud: Dictionary, divisions: Array, names: Array) -> bool:
 	if not divisions.is_empty() and not divisions.has(str(ud.get("division", ""))):
 		return false
@@ -3366,24 +3504,29 @@ func _exit_unit_matches(ud: Dictionary, divisions: Array, names: Array) -> bool:
 	return true
 
 
-## 撤出单位的完整池：单位定义（含增援/未入场）按师别+名称圈定，已消灭的
-## 运行态单位按原文 excluding eliminated / minus destroyed 排除。不能只看
-## unit_state，否则未到场单位会被当成已撤出。
-func _exit_unit_pool(state, side: String, divisions: Array, names: Array) -> Dictionary:
-	var pool := {}
+func _destroyed_ids(state) -> Dictionary:
 	var destroyed := {}
 	for e in state.eliminated:
 		if e is Dictionary:
 			destroyed[str(e.get("id", ""))] = true
+	return destroyed
+
+
+func _removed_from_pool(state, uid: String, destroyed: Dictionary) -> bool:
+	return destroyed.has(uid) or (state.unit_state.has(uid) and not state.is_alive(uid))
+
+
+## 从完整编成排除已消灭单位，保留尚未入场的增援。
+func _exit_unit_pool(state, side: String, divisions: Array, names: Array) -> Dictionary:
+	var pool := {}
+	var destroyed := _destroyed_ids(state)
 	for uid in state.unit_defs:
 		var ud: Dictionary = state.unit_def(str(uid))
 		if str(ud.get("side", "")) != side:
 			continue
 		if not _exit_unit_matches(ud, divisions, names):
 			continue
-		if destroyed.has(str(uid)):
-			continue
-		if state.unit_state.has(str(uid)) and not state.is_alive(str(uid)):
+		if _removed_from_pool(state, str(uid), destroyed):
 			continue
 		pool[str(uid)] = true
 	return pool
@@ -3408,6 +3551,7 @@ func _scenario_victory_vp(state) -> Dictionary:
 	var manual_count := 0
 	var allied_win := false
 	var german_win := false
+	var level := ""
 	var results := {}
 	for o in objectives:
 		if not (o is Dictionary):
@@ -3457,6 +3601,10 @@ func _scenario_victory_vp(state) -> Dictionary:
 			continue
 		if str(o.get("side", "allied")) == "allied":
 			allied_win = true
+			if o.get("id") == "exit_guards_major":
+				level = "major"
+			elif o.get("id") == "exit_guards_minor" and level == "":
+				level = "minor"
 		else:
 			german_win = true
 	var win_at := int(scenario.get("victory", {}).get("winAtVp", 0)) \
@@ -3474,9 +3622,14 @@ func _scenario_victory_vp(state) -> Dictionary:
 			elif default_winner == "german":
 				german_win = true
 				allied_win = false
-	return {"vp": vp, "max": max, "details": details, "allied_win": allied_win,
+	var result := {"vp": vp, "max": max, "details": details, "allied_win": allied_win,
 		"german_win": german_win, "provisional": manual_count > 0,
 		"manual": manual_count}
+	if scenario.get("scenarioId") == "5.12":
+		result["victory_level"] = level if state.game_over else ""
+		if state.game_over and level != "":
+			details.push_front("盟军大胜" if level == "major" else "盟军小胜")
+	return result
 
 
 ## 胜利只在剧本结束时生效：进行中算 VP 与目标明细，但不把任何一方标成胜者。
@@ -3829,6 +3982,51 @@ func division_order() -> Array:
 		"101st US Airborne Division",
 		"1st Polish Airborne Brigade",
 	]
+
+
+## 编制级 AI 指挥：盟军按空降师/旅 + 三十军分组；配属给空降师的装甲归该师，
+## 其余 43 师、近卫装甲师、三十军直属与荷兰旅合为「三十军」。德军沿用基类
+## 按 formation 的 Kampfgruppe/师分组。
+func ai_formations(state, side: String) -> Array:
+	if state == null or state.unit_defs == null:
+		return []
+	if side != "allied":
+		return super.ai_formations(state, side)
+	var buckets := {
+		"1abn": [], "82abn": [], "101abn": [], "polish": [], "xxx_corps": [],
+	}
+	for raw in _ai_present_unit_ids(state, side):
+		var uid := str(raw)
+		var d: Dictionary = state.unit_defs.get(uid, {})
+		if d.is_empty():
+			continue
+		var dv = d.get("division", "")
+		var div := str(dv) if dv != null else ""
+		var key := "xxx_corps"
+		match div:
+			"1st British Airborne Division":
+				key = "1abn"
+			"82nd US Airborne Division", "attached to 82nd US Airborne Division":
+				key = "82abn"
+			"101st US Airborne Division", "attached to 101st US Airborne Division":
+				key = "101abn"
+			"1st Polish Airborne Brigade":
+				key = "polish"
+		(buckets[key] as Array).append(uid)
+	var specs := [
+		["1abn", "1 空降师"],
+		["82abn", "82 空降师"],
+		["101abn", "101 空降师"],
+		["polish", "波兰旅"],
+		["xxx_corps", "三十军"],
+	]
+	var out: Array = []
+	for spec in specs:
+		var ids: Array = buckets[spec[0]]
+		if ids.is_empty():
+			continue
+		out.append({"id": spec[0], "label": spec[1], "unit_ids": ids})
+	return out
 
 
 ## 1.8b/2.1g 弹药池：德军一池；盟军按剧本口径单池或空降师分池。

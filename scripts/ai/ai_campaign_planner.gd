@@ -28,6 +28,9 @@ var latest_actions: Array = []
 var emergency_mult := 1.0
 var emergency_hexes: Array = []
 var exit_goal_met := false
+var corridor := preload("res://scripts/ai/ai_corridor_plan.gd").new()
+var traffic := preload("res://scripts/ai/ai_road_analysis.gd").new()
+var operations := preload("res://scripts/ai/ai_operations.gd").new()
 
 var _rev := -999999
 var _turn := -999999
@@ -45,6 +48,12 @@ var _latest_by_plan: Dictionary = {}
 
 
 func setup(p_state: GameState, p_side: String, p_difficulty := "veteran") -> void:
+	operations = preload("res://scripts/ai/ai_operations.gd").new()
+	corridor = preload("res://scripts/ai/ai_corridor_plan.gd").new()
+	_prev_primary_id = ""
+	_prev_primary_label = ""
+	change_log.clear()
+	best_abandoned = {}
 	state = p_state
 	side = p_side
 	difficulty = p_difficulty
@@ -140,6 +149,15 @@ func _rebuild() -> void:
 	_build_goals()
 	_build_latest_actions()
 	_build_reserves()
+	traffic.rebuild(state)
+	corridor.rebuild(state, side, primary, _paths_meta, reserves)
+	if corridor.active:
+		corridor.roads = traffic.assess(state, corridor.cuts)
+	update_operations()
+
+
+func update_operations() -> void:
+	operations.update(state, side, primary, _paths_meta, _goal_w, _hold_w, reserves, corridor, emergency_hexes)
 
 
 func _compile_plans() -> void:
@@ -307,9 +325,12 @@ func _evaluate_plan(plan: Dictionary) -> void:
 	if not met and int(plan.get("latest_turn", 0)) > 0 and int(state.turn) > int(plan.get("latest_turn", 0)):
 		feasible = false
 		failed.append("已过最晚时点（第 %d 回合）" % int(plan.get("latest_turn", 0)))
-	if bool(plan.get("no_losses", false)) and not met:
+	# 仅接受剧本显式声明的无损约束。INS 5.12 的两档目标都使用同一损失上限。
+	if bool(plan.get("no_losses", false)):
 		var loss := _loss_for_plan(plan)
 		if loss > 0:
+			met = false
+			plan["met"] = false
 			feasible = false
 			failed.append("项目目标要求无损，已损失 %d 枚" % loss)
 	# 连续断补短胜：剩余回合不够凑满连续回合则视为不可行。
@@ -321,12 +342,14 @@ func _evaluate_plan(plan: Dictionary) -> void:
 		if streak < need and rem < need - streak:
 			feasible = false
 			failed.append("剩余 %d 回合不足以凑满连续 %d 回合断补" % [rem, need])
-	if not met and str(plan.get("id", "")) in ["minor_guards_core", "major_guards_all"]:
+	if "loss_cap" in reqs and not negate and mode == "all":
 		var lost2 := _loss_for_plan(plan)
 		var cap2 := _loss_cap_for_plan(plan)
 		if cap2 > 0 and lost2 > cap2:
 			feasible = false
-			failed.append("近卫累计损失 %d 超过上限 %d" % [lost2, cap2])
+			plan["met"] = false
+			met = false
+			failed.append("累计损失 %d 超过上限 %d" % [lost2, cap2])
 	plan["feasible"] = feasible
 	var priority := float(int(plan.get("tier", 1)) * 100)
 	if bool(plan.get("historical", false)):
@@ -434,8 +457,6 @@ func _change_reason(old: Dictionary, new: Dictionary) -> String:
 		why.append("原计划不可行：" + "；".join(old.get("failed", [])))
 	if bool(new.get("met", false)) and not bool(old.get("met", false)):
 		why.append("新计划当前已满足")
-	if bool(new.get("no_losses", false)) == false and bool(old.get("no_losses", false)):
-		why.append("无损大胜条件失效，转保核心小胜")
 	if why.is_empty():
 		why.append("条件变化重算")
 	return "；".join(why)
@@ -791,6 +812,12 @@ func latest_action_turns() -> Array:
 func plan_state() -> Dictionary:
 	ensure()
 	return {
+		"operations": operations.snapshot(),
+		"required_exit": corridor.required.keys(),
+		"roads": corridor.roads.duplicate(true),
+		"road_points": traffic.points.duplicate(true),
+		"orders": corridor.orders.duplicate(true),
+		"exit_timing": corridor.timing.duplicate(true) if corridor.active else {},
 		"primary": primary.duplicate(true),
 		"opponent_primary": opponent_primary.duplicate(true),
 		"latest_actions": latest_actions.duplicate(true),
@@ -807,6 +834,8 @@ func summary() -> String:
 	if primary.is_empty():
 		return "无战役计划"
 	var text := "计划：%s" % str(primary.get("label", primary.get("id", "")))
+	if operations.focus != "":
+		text += " · %s %s" % ["重点守备" if operations.holding else "主要方向", operations.focus]
 	if not latest_actions.is_empty():
 		var first: Dictionary = latest_actions[0]
 		text += " · 最晚 第 %d 回合：%s" % [int(first.get("latest_turn", 0)),

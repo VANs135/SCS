@@ -1,10 +1,11 @@
 /**
  * SCS 网页版静态托管 + 联机中继（零依赖，Node.js 20）
  *
- * 站点只做两件事：
+ * 站点提供以下服务：
  *   1. 托管 Godot Web 导出产物（index.html / index.js / index.wasm / index.pck ...）；
  *   2. 提供 /relay/* HTTP 中继：房主浏览器裁定对局，中继只按房间转发 JSON 文本，
  *      不解释规则、不落盘，房间数据全在内存，实例重启或回收即清空。
+ *   3. 可选的同源 /api/staff，使用服务端密钥处理玩家主动咨询。
  *
  * 中继模型（双人房，与桌面「好友直连」同一套协议消息）：
  *   · 房主用 hostKey 首次 poll 时 create=1 创建房间，并带上 guestKey（写进邀请）；
@@ -21,6 +22,8 @@ import { pipeline } from 'node:stream/promises';
 import { extname } from 'node:path';
 import { timingSafeEqual } from 'node:crypto';
 import { createLobby } from './relay_lobby.mjs';
+import { pathToFileURL } from 'node:url';
+import { createStaffHandler, loadRoster } from './staff_api.mjs';
 
 const PORT = Number(process.env.PORT || 8000);
 const MAX_BODY = 4 * 1024 * 1024;          // 单次请求体上限（welcome 带整份局面，放宽到 4MB）
@@ -110,7 +113,7 @@ function sendEmpty(response, status) {
   response.end();
 }
 
-function readJsonBody(request) {
+export function readJsonBody(request, limit = MAX_BODY) {
   return new Promise((resolve, reject) => {
     const chunks = [];
     let size = 0;
@@ -118,7 +121,7 @@ function readJsonBody(request) {
     request.on('data', (chunk) => {
       if (done) return;
       size += chunk.length;
-      if (size > MAX_BODY) {
+      if (size > limit) {
         done = true;
         reject(Object.assign(new Error('BODY_TOO_LARGE'), { status: 413 }));
         return;
@@ -308,17 +311,27 @@ setInterval(() => {
   }
 }, 60_000).unref();
 
-const server = http.createServer(async (request, response) => {
+let staff = (_req, res) => res.writeHead(503, { 'Cache-Control': 'no-store' }).end();
+try {
+  staff = createStaffHandler({readJsonBody, roster: await loadRoster()});
+} catch {
+  console.warn('Staff roster unavailable. Local advice only.');
+}
+
+export const server = http.createServer(async (request, response) => {
   try {
+    const host = request.headers.host || 'localhost';
+    const url = new URL(request.url, `http://${host}`);
+    const pathname = url.pathname;
+    if (pathname === '/api/staff') {
+      await staff(request, response);
+      return;
+    }
     if (request.method === 'OPTIONS') {
       response.writeHead(204, corsHeaders());
       response.end();
       return;
     }
-    const host = request.headers.host || 'localhost';
-    const url = new URL(request.url, `http://${host}`);
-    const pathname = url.pathname;
-
     if (pathname.startsWith('/relay/')) {
       if (pathname === '/relay/health' && request.method === 'GET') {
         sendJson(response, 200, { ok: true, rooms: rooms.size });
@@ -405,6 +418,8 @@ const server = http.createServer(async (request, response) => {
   }
 });
 
-server.listen(PORT, '0.0.0.0', () => {
-  console.log(`SCS web relay listening on ${server.address().port}`);
-});
+if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
+  server.listen(PORT, '0.0.0.0', () => {
+    console.log(`SCS web relay listening on ${server.address().port}`);
+  });
+}

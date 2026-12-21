@@ -1,11 +1,11 @@
 /**
  * 把 Godot Web 导出目录 + 本站中继服务端组装成可上传的 FunctionWeb 源目录。
  *
- * 用法：node web/prepare_deploy.mjs --export-dir <Godot Web 导出目录>
+ * 用法：node web/prepare_deploy.mjs --export-dir <Godot Web 导出目录> [--output-dir <新目录>]
  * 输出：JSON { ok, data: { source_dir, execution_config, deploy_type, file_count, total_size_bytes } }
  *
  * 约定（与平台 FunctionWeb 契约一致）：
- *   - 源目录建在系统临时根下；html/ 放静态产物，server.mjs 为 relay_server.mjs；
+ *   - 默认在临时目录生成源目录。指定 --output-dir 时创建新目录，避免覆盖旧包。
  *   - build.sh 把运行所需文件复制到 dist/，run.sh 在前台启动 node server.mjs；
  *   - 运行时端口 8000，由执行配置的 PORT 注入；不引第三方依赖。
  */
@@ -17,6 +17,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { enhanceHtml } from './enhance_export.mjs';
+import { buildRoster } from './staff_api.mjs';
 
 /** 静态文件内容哈希：作为强 ETag，内容变则 ETag 变，浏览器二次打开可走 304。 */
 async function sha1File(file) {
@@ -48,9 +49,13 @@ for (const name of names) {
   if (info.isFile()) files.push({ name, size: info.size });
 }
 if (!files.some((f) => f.name === 'index.html')) fail('INDEX_MISSING', 'index.html not found in export dir.');
+if (files.some(f => !/^index(?:[._-][a-z0-9_-]+)*\.(?:html|js|css|pck|wasm|png|ico|webmanifest|svg|webp)$/i.test(f.name)))
+  fail('UNEXPECTED_EXPORT_FILE', 'Use a clean Godot export directory containing only index.* assets.');
 if (files.some((f) => /[\\/:*?"<>|\s]/.test(f.name))) fail('BAD_FILENAME', 'Export file name contains unsupported characters.');
 
-const sourceDir = await mkdtemp(path.join(os.tmpdir(), 'scs-relay-web-'));
+const dest = argValue('--output-dir');
+const sourceDir = dest ? path.resolve(dest) : await mkdtemp(path.join(os.tmpdir(), 'scs-relay-web-'));
+if (dest) await mkdir(sourceDir);
 await mkdir(path.join(sourceDir, 'html'), { recursive: true });
 for (const f of files) {
   if (f.name === 'index.html') {
@@ -72,6 +77,8 @@ await writeFile(path.join(sourceDir, 'static-routes.json'), JSON.stringify(route
 await writeFile(path.join(sourceDir, 'etags.json'), JSON.stringify(fileMeta));
 await copyFile(path.join(here, 'relay_server.mjs'), path.join(sourceDir, 'server.mjs'));
 await copyFile(path.join(here, 'relay_lobby.mjs'), path.join(sourceDir, 'relay_lobby.mjs'));
+await copyFile(path.join(here, 'staff_api.mjs'), path.join(sourceDir, 'staff_api.mjs'));
+await writeFile(path.join(sourceDir, 'staff-units.json'), JSON.stringify(await buildRoster()));
 
 const pkg = {
   name: 'scs-relay-web', version: '1.0.0', private: true, type: 'module',
@@ -83,7 +90,7 @@ await writeFile(path.join(sourceDir, 'package-lock.json'), JSON.stringify({
   packages: { '': { name: pkg.name, version: pkg.version, engines: pkg.engines } },
 }, null, 2));
 await writeFile(path.join(sourceDir, 'build.sh'),
-  '#!/bin/sh\nset -eu\nmkdir -p dist\ncp server.mjs relay_lobby.mjs static-routes.json etags.json run.sh package.json dist/\ncp -R html dist/html\nchmod 755 dist/run.sh\n', { mode: 0o755 });
+  '#!/bin/sh\nset -eu\nmkdir -p dist\ncp server.mjs relay_lobby.mjs staff_api.mjs staff-units.json static-routes.json etags.json run.sh package.json dist/\ncp -R html dist/html\nchmod 755 dist/run.sh\n', { mode: 0o755 });
 await writeFile(path.join(sourceDir, 'run.sh'),
   '#!/bin/sh\nset -eu\nexec node server.mjs\n', { mode: 0o755 });
 const config = path.join(sourceDir, 'execution-config.json');

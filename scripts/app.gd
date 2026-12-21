@@ -28,6 +28,16 @@ const NetCaps = preload("res://scripts/net/net_caps.gd")
 const GuideWindowScript = preload("res://scripts/ui/guide_window.gd")
 const OrientationGuardScript = preload("res://scripts/ui/orientation_guard.gd")
 const VictoryDetailsScript = preload("res://scripts/core/victory_details.gd")
+const VictoryWatch = preload("res://scripts/ui/victory_watch.gd")
+const Staff = preload("res://scripts/ai/ai_staff.gd")
+const StaffConsult = preload("res://scripts/ui/staff_consult.gd")
+const StaffOrders = preload("res://scripts/ai/ai_staff_orders.gd")
+const StaffDock = preload("res://scripts/ui/staff_dock.gd")
+var staff_dock: StaffDock
+var _staff_orders := StaffOrders.new()
+const StaffClient = preload("res://scripts/ai/deepseek_staff.gd")
+const WebStaffClient = preload("res://scripts/ai/web_staff.gd")
+var _staff_client: StaffClient = WebStaffClient.new() if OS.has_feature("web") else StaffClient.new()
 ## 炮击窗里的空军按“一枚空袭标记一项”列出来，和炮兵一起多选：
 ## 正牌 `air_strike#r1`、`air_strike#r2`…，拆分子 `air_strike#b1`…（1.9b 只出现在
 ## 有拆分机制的作品；INS 的 1.11 没有拆分子）。旧值 `air_strike` 仍算正牌第 1 枚。
@@ -84,6 +94,19 @@ var ai_difficulty := "veteran"
 var ai_delay := 0.08
 var ai_march_step := 0.075
 var _ai_running := false
+## 参谋托管：本地决策核代管当前行动方的一个阶段或整个回合，随时可停；
+## 与联机/DeepSeek 无关，不发起任何联网请求。
+var _staff_auto_running := false
+var _staff_auto_mode := ""
+var _staff_auto_side := ""
+var _staff_auto_token := 0
+var _staff_auto_brain = null
+var staff_auto_delay := 0.12
+## 编制级 AI 指挥：按行动方存 {fid: {label, unit_ids, commander, core, sig, rev}}。
+## 参谋室打开时暂停，收起后自动只操作被指派编制，玩家可同时操作其他编制。
+var _formation_ai: Dictionary = {}
+var _formation_ai_ticking := false
+var formation_ai_delay := 0.12
 
 signal exit_to_menu
 
@@ -199,6 +222,8 @@ var reinf_list: VBoxContainer
 var reinf_tabs: HBoxContainer
 var reinf_title: Label
 var reinf_hint: Label
+## 整个窗口只此一个「自动入场」：按当前入场区把该区待入场编制一次铺开。
+var reinf_auto_button: Button
 var _reinf_sig := ""
 var _reinf_tab := ""
 var _reinf_open := true
@@ -627,6 +652,8 @@ func _ready() -> void:
 	var counters_loaded := _load_counters()
 	counters = counters_loaded
 	board.setup(state, map_tex, counters_loaded)
+	if state.profile != null and state.profile.has_method("victory_counter_marks"):
+		board.victory_marks = state.profile.victory_counter_marks(state)
 	_reload_work_markers()
 	board.turn_marker_textures = turn_markers
 	state.unit_air_dropped.connect(_on_unit_air_dropped)
@@ -641,6 +668,7 @@ func _ready() -> void:
 		_build_track_links()
 	board.turn_marker_textures = turn_markers
 	panel.setup(state, counters_loaded)
+	panel.victory_marks = board.victory_marks
 	panel.action_pressed.connect(_on_action)
 	panel.unit_pressed.connect(_on_panel_unit)
 	panel.unit_context.connect(_on_panel_unit_context)
@@ -670,6 +698,9 @@ func _ready() -> void:
 		player_side = pref if sides.has(pref) else str(sides[0])
 	ai_side = str(state.profile.opponent(player_side))
 	ai.setup(state, ai_side, ai_difficulty)
+	staff_dock = StaffDock.new()
+	add_child(staff_dock)
+	staff_dock.setup(self)
 	_maybe_auto_setup_ai()
 	if state.setup_active:
 		_setup_focus_current()
@@ -887,6 +918,10 @@ func _build_top_bar() -> void:
 
 	var vp := _chip("★ 0", 40, Color(0.85, 0.64, 0.29), 26.0)
 	vp_label = vp["label"]
+	var score_chip: Control = vp["panel"]
+	score_chip.mouse_filter = Control.MOUSE_FILTER_STOP
+	score_chip.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	score_chip.gui_input.connect(_track_input.bind("score", score_chip))
 	var vp_style: StyleBoxFlat = vp["panel"].get_theme_stylebox("panel")
 	vp_style.content_margin_left = 7
 	vp_style.content_margin_right = 7
@@ -983,7 +1018,7 @@ func _build_track_links() -> void:
 	_lift_chip = lift["panel"]
 	row.add_child(lift["panel"])
 	board.track_info_clicked.connect(_show_track_info)
-	for link in [[turn_label, "turn"], [vp_label, "score"], [_lift_label, "airlift"]]:
+	for link in [[turn_label, "turn"], [_lift_label, "airlift"]]:
 		var chip: Control = link[0].get_parent()
 		chip.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 		chip.gui_input.connect(_track_input.bind(link[1], chip))
@@ -1164,7 +1199,605 @@ func _open_victory_detail() -> void:
 	var subtitle := "第 %d / %d 回合 · %s" % [int(state.turn), last_turn, state.side_name(state.active_side)]
 	if sid != "":
 		subtitle = "剧本 " + sid + " · " + subtitle
-	w.open_sections("胜利条件", subtitle, VictoryDetailsScript.sections(state))
+	var watch := _victory_watch()
+	if watch.is_empty():
+		w.open_sections("胜利条件", subtitle, VictoryDetailsScript.sections(state))
+	else:
+		var sections := VictoryWatch.sections(state, watch, _locate_victory,
+			_viewer_side() == "allied" and not state.game_over and not state.setup_active)
+		if _may_ask_model():
+			sections[0].actions = [
+				{"text": "推演行军方案", "tint": VictoryWatch.SAFE, "callback": _open_staff_plans},
+				{"text": "咨询 DeepSeek 参谋…", "tint": VictoryWatch.SAFE, "callback": _open_consultation}]
+		w.open_sections("胜利条件", subtitle, sections)
+
+
+func _may_ask_model() -> bool:
+	return not _is_net() and (_is_solo() or _is_pve()) and _can_consult_staff()
+
+
+func _open_consultation() -> void:
+	if not _may_ask_model():
+		return
+	var events := Staff.consultation(state, _victory_watch(), selected_unit)
+	var checkpoint := _staff_checkpoint()
+	var w = _ensure_guide_window()
+	var ui := StaffConsult.new()
+	ui.setup(_staff_client, events, func(): return _may_ask_model() and checkpoint == _staff_checkpoint(),
+		func(uid, h):
+			w.close()
+			_locate_victory(uid, h),
+		func(event):
+			w.close()
+			_open_staff_plans(event))
+	w.open_sections("参谋室", "DeepSeek Flash  ·  盟军  ·  命令由您下达", [{"content": ui}])
+
+
+func _may_issue_staff_orders() -> bool:
+	return _may_ask_model() and not _eng_mode and not _selected_move_unfinished() \
+		and StaffOrders.available(state)
+
+
+func _open_staff_plans(event := {}) -> void:
+	if not _may_issue_staff_orders():
+		_toast("请先完成当前移动或待处理的判定")
+		return
+	var checkpoint := _staff_checkpoint()
+	var priority := event if not event.is_empty() else {"uid": selected_unit}
+	var options := _staff_orders.propose(state, priority)
+	var sections := []
+	var intro := "只执行您批准的行军命令。各部到达即停止移动，遇桥梁判定或路线变化即中止后续命令。"
+	if not event.is_empty():
+		intro = Staff.reply(event) + "  " + intro
+		if not options.any(func(p): return p.priority):
+			intro += " 当前没有直接对应这项军情的可行调动。"
+	for plan in options:
+		var title := str(plan.title)
+		if plan.priority:
+			title += "　·　优先处理参谋建议" if not event.is_empty() else "　·　含选中部队"
+		var actions := [{"text": "批准%s（%d 支）" % [plan.title, plan.moves.size()], "tint": VictoryWatch.SAFE,
+			"callback": _staff_confirm.bind(checkpoint, _execute_staff_orders.bind(plan, false))}]
+		if plan.moves.size() > 1:
+			actions.append({"text": "只批准第一道命令",
+				"callback": _staff_confirm.bind(checkpoint, _execute_staff_orders.bind(plan, true))})
+		sections.append({"title": title, "items": plan.moves.map(func(m): return m.line), "actions": actions})
+	if sections.is_empty():
+		sections.append({"items": ["暂无可执行的北撤、接防或护路命令。各部保持原部署。"]})
+	_ensure_guide_window().open_sections("行军方案", "本地推演  ·  关闭即保留原部署", sections, intro)
+
+
+## 参谋只在玩家有操作的阶段出现；补给、DG 清理、清理都是进入即自动结算的阶段。
+func _staff_phase_available(phase: int) -> bool:
+	return phase not in [GameState.Phase.SUPPLY, GameState.Phase.DG_REMOVAL, GameState.Phase.CLEANUP]
+
+
+func _staff_dock_available() -> bool:
+	if state == null or _is_net() or not (_is_solo() or _is_pve()) or state.game_over:
+		return false
+	if _staff_auto_running:
+		if state.active_side != _staff_auto_side:
+			return false
+		for w in [guide_window, dialog, track_window, menu_popup]:
+			if is_instance_valid(w) and w.visible:
+				return false
+		return true
+	if _ai_running or state.active_side != _viewer_side() or _marching or _air_mode or _eng_mode or _panel_blocked() \
+			or not _staff_phase_available(state.phase):
+		return false
+	# 不因增援/空降/炮兵等阶段侧窗让位：它们是玩家行动阶段的操作面，参谋需要全程在场。
+	for w in [guide_window, dialog, track_window, menu_popup]:
+		if is_instance_valid(w) and w.visible:
+			return false
+	return true
+
+
+func _can_draft_march() -> bool:
+	return _staff_dock_available() and StaffOrders.can_march(state) and mode in ["normal", "move"] \
+		and not _selected_move_unfinished() and not entry_pick_open
+
+
+func _execute_staff_orders(plan: Dictionary, first_only: bool, from_dock := false) -> void:
+	if not (_can_draft_march() if from_dock else _may_issue_staff_orders()):
+		_toast("局面已经变化，请重新下令")
+		return
+	var result := StaffOrders.execute(state, plan, first_only)
+	if result.done > 0:
+		_clear_victory_focus()
+		_select_hex("", false)
+		board.focus_hex(result.focus)
+	var msg := "已执行 %d 道行军命令" % result.done
+	if result.reason != "":
+		msg += "，" + result.reason
+	_toast(msg)
+
+
+## 参谋代管当前行动方的本阶段或本回合。与 PVE 对手同一套本地决策核，
+## 只调用 GameState 公开入口；不触网、不发送 DeepSeek 军情。
+func _can_start_staff_auto() -> bool:
+	return state != null and not _staff_auto_running and not _ai_running \
+		and not state.setup_active and not state.game_over and _staff_dock_available()
+
+
+func _start_staff_auto(kind: String) -> bool:
+	if kind not in ["phase", "turn"] or not _can_start_staff_auto():
+		return false
+	_staff_auto_token += 1
+	var token := _staff_auto_token
+	_staff_auto_running = true
+	_staff_auto_mode = kind
+	_staff_auto_side = str(state.active_side)
+	_staff_auto_brain = AiCommanderScript.new()
+	_staff_auto_brain.setup(state, _staff_auto_side, AiDifficultyScript.VETERAN)
+	_staff_auto_brain.defer_moves = false
+	_staff_auto_brain.begin_half_turn()
+	_ai_running = true
+	state.set_undo_enabled(false)
+	_end_mode()
+	_clear_victory_focus()
+	_select_hex("", false)
+	board.clear_selection()
+	_refresh()
+	call_deferred("_staff_auto_loop", token)
+	return true
+
+
+## 玩家中途收回指挥：已经完成的动作保留，下一步不再执行。
+func _stop_staff_auto(notify := true) -> void:
+	if not _staff_auto_running:
+		return
+	_staff_auto_running = false
+	_staff_auto_token += 1
+	_staff_auto_mode = ""
+	if _staff_auto_brain != null:
+		_staff_auto_brain.defer_moves = false
+		_staff_auto_brain = null
+	_ai_running = false
+	if state != null:
+		state.set_undo_enabled(true)
+		_refresh()
+	if notify:
+		_toast("已结束托管，指挥权交还给您")
+
+
+func _staff_auto_pause(token: int) -> bool:
+	if staff_auto_delay > 0.0:
+		await get_tree().create_timer(staff_auto_delay).timeout
+	else:
+		await get_tree().process_frame
+	return token != _staff_auto_token or not _staff_auto_running
+
+
+func _staff_auto_air_pending() -> Dictionary:
+	var planner = _planned_air_controller()
+	if planner == null:
+		return {}
+	var info: Dictionary = planner.controls()
+	var pending = info.get("pending", {})
+	return pending if pending is Dictionary else {}
+
+
+## 托管时替进攻/防守方回答防空、散落、地形损失等带窗口的待选。
+func _staff_auto_answer_air(_side: String) -> bool:
+	var planner = _planned_air_controller()
+	if planner == null:
+		return false
+	var pending: Dictionary = _staff_auto_air_pending()
+	if pending.is_empty():
+		return false
+	var kind := str(pending.get("type", ""))
+	if kind == "aaGuns":
+		if planner.has_method("commit_aa_guns"):
+			var r: Dictionary = planner.commit_aa_guns(str(pending.get("hex", "")),
+				(pending.get("options", []) as Array).duplicate())
+			if bool(r.get("ok", false)):
+				return true
+		if planner.has_method("confirm_choice"):
+			var skip: Dictionary = planner.confirm_choice("")
+			return bool(skip.get("ok", false))
+		return false
+	var pick := ""
+	match kind:
+		"aa":
+			var best := -1
+			var points: Dictionary = pending.get("points", {})
+			for hx in pending.get("options", []):
+				var p := int(points.get(hx, 0))
+				if p > best:
+					best = p
+					pick = str(hx)
+		"scatter":
+			var opts: Array = pending.get("options", [])
+			if not opts.is_empty():
+				pick = str(opts[0])
+		"terrainLoss":
+			var units: Array = pending.get("units", [])
+			if not units.is_empty():
+				pick = str(units[0])
+	if pick == "":
+		var opts2: Array = pending.get("options", [])
+		if not opts2.is_empty():
+			pick = str(opts2[0])
+	var res: Dictionary = planner.confirm_choice(pick)
+	if not bool(res.get("ok", false)) and pick != "":
+		res = planner.confirm_choice("")
+	return bool(res.get("ok", false))
+
+
+## 增援阶段的非地面收尾：空袭拆分默认不拆（合法选择），补充兵交给
+## AFB 作品层既有的自动落地路径。完成/受阻都用字典返回，避免空转。
+func _staff_auto_settle_reinforcement(side: String) -> Dictionary:
+	if state == null or state.phase != GameState.Phase.REINFORCEMENT:
+		return {"acted": false, "blocked": ""}
+	var acted := false
+	var split_side := _air_split_pending_side()
+	if split_side != "":
+		if split_side != side:
+			return {"acted": false, "blocked": "等待对方决定空袭拆分"}
+		var r: Dictionary = state.declare_air_split(side, 0)
+		if not bool(r.get("ok", false)):
+			return {"acted": false, "blocked": str(r.get("reason", "空袭拆分失败"))}
+		_air_split_closed["%d/%s" % [int(state.turn), side]] = true
+		acted = true
+	if state.profile != null and state.profile.has_method("replacement_need_choice") \
+			and bool(state.profile.replacement_need_choice(state, side)):
+		if not state.profile.has_method("apply_replacements"):
+			return {"acted": acted, "blocked": "还有补充兵没有使用（1.11）"}
+		state.profile.apply_replacements(state, side)
+		acted = true
+		if bool(state.profile.replacement_need_choice(state, side)):
+			return {"acted": acted, "blocked": "补充兵仍有待放置算子或无合法落点（1.11）"}
+	return {"acted": acted, "blocked": ""}
+
+
+func _staff_auto_clear_overstack(side: String) -> bool:
+	if state == null or not state.has_overstack_pending(side):
+		return false
+	return _clear_overstack_for(side)
+
+
+func _staff_auto_loop(token: int) -> void:
+	if state == null:
+		return
+	var brain = _staff_auto_brain
+	var side := _staff_auto_side
+	var kind := _staff_auto_mode
+	var start_phase := int(state.phase)
+	var start_turn := int(state.turn)
+	var guard := 0
+	var stop_reason := ""
+	while _staff_auto_running and token == _staff_auto_token and state != null \
+			and not state.game_over and str(state.active_side) == side and guard < 600:
+		guard += 1
+		if _staff_auto_clear_overstack(side):
+			_refresh()
+			if await _staff_auto_pause(token):
+				return
+			continue
+		var r: Dictionary = brain.step() if brain != null else {"acted": false}
+		var acted := bool(r.get("acted", false))
+		if not acted and not _staff_auto_air_pending().is_empty():
+			acted = _staff_auto_answer_air(side)
+			if not acted:
+				stop_reason = "防空/空降待选无法自动处理"
+				break
+		if not acted:
+			var settle: Dictionary = _staff_auto_settle_reinforcement(side)
+			var blocked := str(settle.get("blocked", ""))
+			if blocked != "":
+				stop_reason = blocked
+				break
+			if bool(settle.get("acted", false)):
+				_refresh()
+				if await _staff_auto_pause(token):
+					return
+				continue
+			var before := [int(state.state_revision), int(state.phase), int(state.turn),
+				str(state.active_side), state.overstack_pending.size(), state.reinforcement_hold_pending]
+			state.notice = ""
+			state.end_phase()
+			var after := [int(state.state_revision), int(state.phase), int(state.turn),
+				str(state.active_side), state.overstack_pending.size(), state.reinforcement_hold_pending]
+			if before == after:
+				if not _staff_auto_air_pending().is_empty() and _staff_auto_answer_air(side):
+					_refresh()
+					if await _staff_auto_pause(token):
+						return
+					continue
+				stop_reason = state.notice if state.notice != "" else "当前阶段还有待处理事项"
+				state.notice = ""
+				break
+		_refresh()
+		if state.game_over:
+			break
+		if kind == "phase":
+			if int(state.phase) != start_phase or int(state.turn) != start_turn \
+					or str(state.active_side) != side:
+				break
+		elif str(state.active_side) != side:
+			break
+		if await _staff_auto_pause(token):
+			return
+	if stop_reason == "" and guard >= 600 and state != null and not state.game_over \
+			and str(state.active_side) == side and (kind == "turn" \
+			or (int(state.phase) == start_phase and int(state.turn) == start_turn)):
+		stop_reason = "托管步数达到上限"
+	if token != _staff_auto_token or not _staff_auto_running:
+		return
+	var rep := str(brain.report()) if brain != null else ""
+	_staff_auto_running = false
+	_staff_auto_token += 1
+	_staff_auto_mode = ""
+	if _staff_auto_brain != null:
+		_staff_auto_brain.defer_moves = false
+	_staff_auto_brain = null
+	_ai_running = false
+	if state != null:
+		state.set_undo_enabled(true)
+		_refresh()
+	if state != null and state.game_over:
+		_show_game_over()
+	else:
+		if stop_reason != "":
+			_toast("参谋无法继续托管：%s" % stop_reason)
+		else:
+			var done := "本阶段" if kind == "phase" else "本回合"
+			_toast("参谋已代管%s%s" % [done, ("：" + rep) if rep != "" else ""])
+	if _is_pve() and state != null and not state.game_over and str(state.active_side) == ai_side:
+		_ai_turn()
+
+
+# ---------------------------------------------------------------- 编制级 AI 指挥
+## 当前行动方可供指派的大编制列表（作品层决定分组口径）。
+func _formation_list_for_active_side() -> Array:
+	if state == null or state.profile == null:
+		return []
+	if not state.profile.has_method("ai_formations"):
+		return []
+	var raw = state.profile.ai_formations(state, str(state.active_side))
+	return raw if raw is Array else []
+
+
+func _formation_ai_available() -> bool:
+	return state != null and not state.game_over and not state.setup_active \
+		and not _is_net() and (_is_solo() or _is_pve()) \
+		and str(state.active_side) == _viewer_side()
+
+
+func _formation_ai_assigned(side: String, fid: String) -> bool:
+	if not _formation_ai.has(side):
+		return false
+	return (_formation_ai[side] as Dictionary).has(fid)
+
+
+func _formation_ai_names(side: String) -> Array:
+	var out: Array = []
+	if not _formation_ai.has(side):
+		return out
+	for fid in _formation_ai[side]:
+		var entry = _formation_ai[side][fid]
+		if entry is Dictionary:
+			out.append(str(entry.get("label", fid)))
+	return out
+
+
+## 指派/收回当前行动方某个大编制的 AI 指挥官。实际执行在参谋室收起后开始，
+## 只动该编制单位；玩家仍可操作其余编制、结束阶段和撤回指派。
+func _toggle_formation_ai(fid: String) -> bool:
+	if not _formation_ai_available() or fid == "":
+		return false
+	var side := str(state.active_side)
+	var bucket: Dictionary = _formation_ai.get(side, {})
+	bucket = bucket.duplicate()
+	if bucket.has(fid):
+		bucket.erase(fid)
+		if bucket.is_empty():
+			_formation_ai.erase(side)
+		else:
+			_formation_ai[side] = bucket
+		_kick_formation_ai()
+		return true
+	var item: Dictionary = {}
+	for raw in _formation_list_for_active_side():
+		if not (raw is Dictionary):
+			continue
+		if str(raw.get("id", "")) == fid:
+			item = raw
+			break
+	if item.is_empty():
+		return false
+	var ids: Array = (item.get("unit_ids", []) as Array).duplicate()
+	if ids.is_empty():
+		return false
+	var commander = AiCommanderScript.new()
+	commander.setup(state, side, AiDifficultyScript.VETERAN)
+	commander.defer_moves = false
+	var core = commander.brain
+	if core != null and core.has_method("set_unit_scope"):
+		core.set_unit_scope(ids)
+	commander.begin_half_turn()
+	bucket[fid] = {
+		"label": str(item.get("label", fid)),
+		"unit_ids": ids,
+		"commander": commander,
+		"core": core,
+		"sig": "",
+		"rev": -1,
+	}
+	_formation_ai[side] = bucket
+	_kick_formation_ai()
+	return true
+
+
+func _formation_ai_can_act() -> bool:
+	if state == null or state.game_over or state.setup_active:
+		return false
+	if _ai_running or _staff_auto_running:
+		return false
+	if not (_is_solo() or _is_pve()) or _is_net():
+		return false
+	var side := str(state.active_side)
+	if not _formation_ai.has(side) or (_formation_ai[side] as Dictionary).is_empty():
+		return false
+	if side != _viewer_side():
+		return false
+	if not _staff_phase_available(state.phase):
+		return false
+	if staff_dock == null or staff_dock.card.visible:
+		return false
+	if _marching or _air_mode or _eng_mode or mode != "normal" or entry_pick_open or _cstage != "":
+		return false
+	if _panel_blocked() or not state.bridge_pending().is_empty():
+		return false
+	if state.reinforcement_hold_pending or state.has_overstack_pending(side):
+		return false
+	if not state.retreat_path_pending.is_empty() or not state.retreat_loss_pending.is_empty() \
+			or not state._retreat_resolution.is_empty():
+		return false
+	for w in [reinf_window, air_pick_window, air_window, air_aa_window, dz_window,
+			bridge_window, repl_window, air_split_window, guide_window, dialog,
+			track_window, menu_popup]:
+		if is_instance_valid(w) and w.visible:
+			return false
+	return true
+
+
+func _kick_formation_ai() -> void:
+	if _formation_ai_ticking or not is_inside_tree():
+		return
+	if not _formation_ai_can_act():
+		return
+	_formation_ai_ticking = true
+	call_deferred("_formation_ai_run")
+
+
+## 推进一步被指派编制。返回 true 表示盘面有动作，由调用方刷新后可再来一步。
+func _formation_ai_step(side: String, fid: String) -> bool:
+	if not _formation_ai_can_act():
+		return false
+	if not _formation_ai.has(side):
+		return false
+	var bucket: Dictionary = _formation_ai[side]
+	if not bucket.has(fid):
+		return false
+	var entry: Dictionary = bucket[fid]
+	var commander = entry.get("commander")
+	var core = entry.get("core")
+	if commander == null:
+		return false
+	var sig := "%d/%d/%s" % [int(state.turn), int(state.phase), side]
+	if str(entry.get("sig", "")) != sig:
+		if core != null and core.has_method("begin_half_turn"):
+			core.begin_half_turn()
+		entry["sig"] = sig
+		entry["rev"] = int(state.state_revision)
+	elif int(entry.get("rev", -1)) != int(state.state_revision):
+		if core != null and core.has_method("refresh_plan"):
+			core.refresh_plan()
+		entry["rev"] = int(state.state_revision)
+	if selected_unit != "" and (entry.get("unit_ids", []) as Array).has(str(selected_unit)):
+		_select_hex("", false)
+		board.clear_selection()
+	var undo0: bool = state.undo_enabled
+	state.set_undo_enabled(false)
+	var r: Dictionary = commander.step()
+	state.set_undo_enabled(undo0)
+	var acted := bool(r.get("acted", false))
+	entry["rev"] = int(state.state_revision)
+	if acted:
+		# 同一方多支编制 AI 的连续动作视为内部推进；只有玩家/外部的改变才让别部重排。
+		for raw in bucket.values():
+			if raw is Dictionary:
+				raw["rev"] = int(state.state_revision)
+	return acted
+
+
+func _formation_ai_run() -> void:
+	while _formation_ai_can_act():
+		if formation_ai_delay > 0.0:
+			await get_tree().create_timer(formation_ai_delay).timeout
+		else:
+			await get_tree().process_frame
+		if not _formation_ai_can_act():
+			break
+		var side := str(state.active_side)
+		var bucket: Dictionary = _formation_ai.get(side, {})
+		if bucket.is_empty():
+			break
+		var acted := false
+		for fid in bucket.keys():
+			if not _formation_ai_can_act():
+				break
+			if not bucket.has(fid):
+				continue
+			if _formation_ai_step(side, str(fid)):
+				acted = true
+				break
+		if not acted:
+			break
+		_refresh()
+		if state == null or state.game_over:
+			if state != null and state.game_over:
+				_show_game_over()
+			break
+	_formation_ai_ticking = false
+
+
+func _victory_watch() -> Dictionary:
+	if board == null or board.victory_marks.is_empty() or not state.profile.has_method("victory_watch"):
+		return {}
+	return state.profile.victory_watch(state, board.victory_marks)
+
+
+func _can_consult_staff() -> bool:
+	return state != null and not state.game_over and not state.setup_active and _is_phased_move() \
+		and state.active_side == "allied" and _viewer_side() == "allied" and not _ai_running \
+		and not _marching and not _air_mode and mode in ["normal", "move"] and _net_interrupt.is_empty() \
+		and _net_pending_barrage.is_empty() and _net_move_pending.is_empty() \
+		and not board.victory_marks.is_empty() and state.scenario.get("scenarioId", "") == "5.12"
+
+
+func _clear_victory_focus() -> void:
+	if board != null and board.victory_focus != "":
+		board.victory_focus = ""
+		board.victory_route = []
+		board.queue_redraw()
+
+
+func _locate_victory(uid: String, hx: String) -> void:
+	if uid != "":
+		if not state.is_on_map(uid):
+			_toast("该部已离开地图")
+			return
+		hx = str(state.unit_state[uid].hex)
+	if not state.hexes.has(hx):
+		return
+	_clear_victory_focus()
+	if uid != "" and _can_consult_staff() and not _selected_move_unfinished() \
+			and not _move_selection_blocked(uid) and state.bridge_pending().is_empty():
+		_select_hex(hx, false, [uid])
+		board.victory_route = Staff.direct_route(state, uid, _cached_walk_field(uid))
+	board.victory_focus = hx
+	board.focus_hex(hx)
+
+
+func _staff_checkpoint() -> Array:
+	return [state.state_revision, state.turn, state.phase, state.active_side, selected_hex, _selected_ids().duplicate()]
+
+
+func _staff_confirm(checkpoint: Array, resume: Callable) -> void:
+	if not _can_consult_staff() or checkpoint != _staff_checkpoint():
+		_toast("局面已经变化，请重新下令")
+		return
+	resume.call()
+
+
+func _staff_alert(events: Array, resume: Callable, is_move: bool) -> bool:
+	if events.is_empty():
+		return false
+	var proceed := _staff_confirm.bind(_staff_checkpoint(), resume)
+	var w = _ensure_guide_window()
+	w.open_sections("参谋急报", "关闭后保留当前部署，等待您的命令", VictoryWatch.alert(events, _locate_victory, proceed, is_move))
+	return true
 
 
 func _open_log_download() -> void:
@@ -1256,7 +1889,17 @@ func _log_export_text() -> String:
 		"时间：%s" % Time.get_datetime_string_from_system(false, true),
 		"",
 	]
+	if _is_pve() and ai != null:
+		lines.insert(lines.size() - 1, "PVE 版本 %s · AI %s · 难度 %s · 种子 %s" % [
+			ProjectSettings.get_setting("application/config/version", ""), ai_side, ai_difficulty,
+			str(state.seed_value)])
 	lines.append(state.log_text(true))
+	if _is_pve() and ai != null and ai.has_method("decision_history"):
+		var frames: Array = ai.decision_history()
+		if not frames.is_empty():
+			lines.append("\n===== AI 决策记录 v1 (JSONL) =====")
+			for frame in frames:
+				lines.append(JSON.stringify(frame))
 	return "\n".join(lines)
 
 
@@ -3573,17 +4216,26 @@ func _build_reinf_window() -> void:
 	reinf_hint.add_theme_font_size_override("font_size", 8)
 	reinf_hint.add_theme_color_override("font_color", Color(0.74, 0.70, 0.60))
 	box.add_child(reinf_hint)
-	var foot := Button.new()
-	foot.text = "确认"
-	foot.focus_mode = Control.FOCUS_NONE
-	foot.add_theme_font_size_override("font_size", 8)
-	foot.add_theme_color_override("font_color", Color(0.94, 0.92, 0.86))
-	foot.add_theme_stylebox_override("normal", _style(
-		Color(0.16, 0.30, 0.17, 1.0), Color(0.35, 0.60, 0.36, 1.0), 5))
-	foot.add_theme_stylebox_override("hover", _style(
-		Color(0.20, 0.38, 0.21, 1.0), Color(0.45, 0.72, 0.45, 1.0), 5))
-	foot.pressed.connect(_reinf_confirm)
+	# 底部一行：左「自动入场」作用于当前入场区整页；右「确认」收尾。
+	var foot := HBoxContainer.new()
+	foot.add_theme_constant_override("separation", 4)
 	box.add_child(foot)
+	reinf_auto_button = _reinf_button("自动入场", Color(0.20, 0.36, 0.21))
+	reinf_auto_button.tooltip_text = "把当前入场区的待入场编制一次铺开"
+	reinf_auto_button.pressed.connect(_reinf_auto_enter)
+	foot.add_child(reinf_auto_button)
+	var confirm := Button.new()
+	confirm.text = "确认"
+	confirm.focus_mode = Control.FOCUS_NONE
+	confirm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	confirm.add_theme_font_size_override("font_size", 9)
+	confirm.add_theme_color_override("font_color", Color(0.94, 0.92, 0.86))
+	confirm.add_theme_stylebox_override("normal", _style(
+		Color(0.16, 0.30, 0.17, 1.0), Color(0.35, 0.60, 0.36, 1.0), 5))
+	confirm.add_theme_stylebox_override("hover", _style(
+		Color(0.20, 0.38, 0.21, 1.0), Color(0.45, 0.72, 0.45, 1.0), 5))
+	confirm.pressed.connect(_reinf_confirm)
+	foot.add_child(confirm)
 	# 收起后的增援入口与「可用空降」同位：左侧顶栏下方，点一下把原窗放回来。
 	reinf_open_button = Button.new()
 	reinf_open_button.text = "增援单位"
@@ -4172,6 +4824,7 @@ func _refresh_reinf_window() -> void:
 				reinf_list.remove_child(c)
 				c.queue_free()
 		reinf_hint.text = ""
+		reinf_auto_button.visible = false
 		reinf_window.size = Vector2(306, 104)
 		_reinf_sig = ""
 		return
@@ -4248,47 +4901,97 @@ func _refresh_reinf_window() -> void:
 			var uid := str(u.get("unitId", ""))
 			grid.add_child(_reinf_counter(uid, idx, _reinf_sel_group == idx and _reinf_sel.has(uid)))
 		if bool(c.get("optional", false)) and int(c.get("entered", 0)) == 0:
+			# 可选增援是逐组规则决策：接受（带 VP 代价）或放弃；不叫自动入场。
 			var optional_row := HBoxContainer.new()
+			optional_row.add_theme_constant_override("separation", 3)
 			reinf_list.add_child(optional_row)
-			var enter_optional := _reinf_button("自动入场 · 德军 +%d VP" % int(c["vpCost"]),
+			var enter_optional := _reinf_button("入场 · 德军 +%d VP" % int(c["vpCost"]),
 				Color(0.20, 0.36, 0.21))
 			enter_optional.pressed.connect(func(): _reinf_decide(idx, "enter"))
 			optional_row.add_child(enter_optional)
 			var decline := _reinf_button("放弃", Color(0.22, 0.22, 0.26))
 			decline.pressed.connect(func(): _reinf_decide(idx, "decline"))
 			optional_row.add_child(decline)
-		elif int(c.get("count", 0)) > 0:
-			# 窗口里的每一组都可手动选格，也可以一键按编制铺开；
-			# 只有带 3.3 移区规则的作品才额外给「顺/逆」两个方向。
+		elif bool(c.get("shiftable", false)) and int(c.get("count", 0)) > 0:
+			# 带 3.3 移区规则的作品只给「顺/逆」方向；入场统一由窗口底部按钮处理。
 			var row := HBoxContainer.new()
 			row.add_theme_constant_override("separation", 3)
 			reinf_list.add_child(row)
-			var enter := _reinf_button("自动入场", Color(0.20, 0.36, 0.21))
-			enter.pressed.connect(func(): _reinf_decide(idx, "enter"))
-			row.add_child(enter)
-			if bool(c.get("shiftable", false)):
-				var cw: Array = c.get("cw", [])
-				var ccw: Array = c.get("ccw", [])
-				var b1 := _reinf_button("顺 %s" % "/".join(cw) if not cw.is_empty() else "顺 —",
-					Color(0.22, 0.22, 0.26))
-				b1.disabled = cw.is_empty()
-				if not cw.is_empty():
-					b1.pressed.connect(func(): _reinf_decide(idx, "cw"))
-				row.add_child(b1)
-				var b2 := _reinf_button("逆 %s" % "/".join(ccw) if not ccw.is_empty() else "逆 —",
-					Color(0.22, 0.22, 0.26))
-				b2.disabled = ccw.is_empty()
-				if not ccw.is_empty():
-					b2.pressed.connect(func(): _reinf_decide(idx, "ccw"))
-				row.add_child(b2)
+			var cw: Array = c.get("cw", [])
+			var ccw: Array = c.get("ccw", [])
+			var b1 := _reinf_button("顺 %s" % "/".join(cw) if not cw.is_empty() else "顺 —",
+				Color(0.22, 0.22, 0.26))
+			b1.disabled = cw.is_empty()
+			if not cw.is_empty():
+				b1.pressed.connect(func(): _reinf_decide(idx, "cw"))
+			row.add_child(b1)
+			var b2 := _reinf_button("逆 %s" % "/".join(ccw) if not ccw.is_empty() else "逆 —",
+				Color(0.22, 0.22, 0.26))
+			b2.disabled = ccw.is_empty()
+			if not ccw.is_empty():
+				b2.pressed.connect(func(): _reinf_decide(idx, "ccw"))
+			row.add_child(b2)
 	reinf_hint.text = "已选 %d / %d · 点高亮入场格放置" % [_reinf_sel.size(), _reinf_page_total(items)] \
-		if not _reinf_sel.is_empty() else "多选算子后点高亮入场格；自动入场按编制铺开"
+		if not _reinf_sel.is_empty() else "多选算子后点高亮入场格；自动入场按当前区铺开"
+	var auto_targets := _reinf_auto_targets(items)
+	reinf_auto_button.visible = true
+	reinf_auto_button.disabled = auto_targets.is_empty()
 	# 窗口高度跟着这一页的组数走，不留大片空白。
 	var need := 100.0
 	for c in items:
 		var rows := _reinf_rows(int(c.get("index", -1)), int(c.get("count", 0)))
-		need += 6.0 + float(rows) * 45.0 + 27.0
+		need += 6.0 + float(rows) * 45.0
+		if (bool(c.get("optional", false)) and int(c.get("entered", 0)) == 0) \
+				or (bool(c.get("shiftable", false)) and int(c.get("count", 0)) > 0):
+			need += 27.0
 	reinf_window.size = Vector2(306, clampf(need, 150.0, 340.0))
+
+
+## 当前入场区里可以由「自动入场」一次铺开的组：未决定的可选增援不含在内。
+func _reinf_auto_targets(items: Array) -> Array:
+	var out: Array = []
+	for c in items:
+		if int(c.get("count", 0)) <= 0:
+			continue
+		if bool(c.get("optional", false)) and int(c.get("entered", 0)) == 0:
+			continue
+		out.append(int(c.get("index", -1)))
+	return out
+
+
+## 窗口唯一的「自动入场」：把当前入场区里的待入场编制一次铺开；可选增援仍逐组决策。
+func _reinf_auto_enter() -> void:
+	if state == null:
+		return
+	var items: Array = []
+	for p in _reinf_pages():
+		if str(p.id) == _reinf_tab:
+			items = p.get("items", [])
+			break
+	var targets := _reinf_auto_targets(items)
+	if targets.is_empty():
+		return
+	targets.sort()
+	targets.reverse()
+	_reinf_sel.clear()
+	_reinf_sel_group = -1
+	_reinf_hexes = []
+	if _is_net():
+		# 联机仍走一份 answer；房主按 indices 从后往前依次落位，结果与单机一致。
+		_net_answer({"action": "enter", "index": targets[0], "indices": targets})
+		return
+	var rseq := state.reinforcement_seq
+	for idx in targets:
+		state.resolve_reinforcement(int(idx), "enter")
+	state.reinforcement_choices = state.reinforcement_groups_for(state.active_side)
+	if state.reinforcement_choices.is_empty():
+		state.finish_reinforcement_decisions()
+	if state.reinforcement_seq != rseq:
+		_toast(_reinf_text())
+	_reinf_sig = ""
+	_refresh()
+	if _is_pve() and not state.game_over and state.active_side == ai_side:
+		_ai_turn()
 
 
 ## 这一组在窗口里占几行：剩下的算子加上已经落位灰着的那些。
@@ -6550,6 +7253,7 @@ func _maybe_auto_setup_ai() -> void:
 
 
 func _on_hex_clicked(hx: String) -> void:
+	_clear_victory_focus()
 	if state == null or state.game_over:
 		return
 	if _standing_pick_uid != "":
@@ -6709,6 +7413,7 @@ func _try_standing_pick(hx: String) -> void:
 
 
 func _on_hex_double_clicked(hx: String) -> void:
+	_clear_victory_focus()
 	if state == null or state.game_over:
 		return
 	if _net_interrupt_blocks():
@@ -7239,6 +7944,7 @@ func _road_march_block_reason(uid: String) -> String:
 
 
 func _select_hex(hx: String, expand: bool, only_ids: Array = []) -> void:
+	_clear_victory_focus()
 	_air_mode = false
 	_air_targets.clear()
 	_combat_previews.clear()
@@ -7414,6 +8120,7 @@ func _barrage_pick_conflict(id: String) -> bool:
 
 
 func _on_panel_unit(uid: String) -> void:
+	_clear_victory_focus()
 	if state != null and state.setup_active:
 		if not setup_stack_open:
 			return
@@ -7604,9 +8311,16 @@ func _selected_ids() -> Array:
 	return []
 
 
-func _on_action(action: String) -> void:
+func _on_action(action: String, staff_checked := false) -> void:
 	if state == null:
 		return
+	if action == "end" and not staff_checked and _can_consult_staff():
+		var watch := _victory_watch()
+		if not watch.is_empty() and watch.lost <= watch.limit \
+				and _staff_alert(Staff.closing_events(state, watch), _on_action.bind("end", true), false):
+			return
+	if action in ["end", "cancel"]:
+		_clear_victory_focus()
 	if _is_net() and action == "end":
 		if not _net_interrupt.is_empty():
 			if str(_net_interrupt.get("side", "")) == local_side:
@@ -7703,6 +8417,7 @@ func _on_action(action: String) -> void:
 ## 撤回一步：只要这一步没掷过骰子。掷骰会把 GameState 的撤回栈清空，所以这里
 ## 只需要看栈空不空。
 func _undo() -> void:
+	_clear_victory_focus()
 	if state == null or state.game_over or _ai_running or _is_net():
 		return
 	if not state.undo():
@@ -7801,12 +8516,13 @@ func _ai_turn() -> void:
 		_toast("%s · %s" % [state.side_name(ai_side), rep])
 
 
-## SCS 4.0a：AI 也是拥有者，超堆叠要消灭谁由它自己挑（取最弱的一批），
+## SCS 4.0a：超堆叠要消灭谁由拥有者自己挑（托管/对手代打时取最弱的一批），
 ## 不能留给 core 按堆叠顺序替它决定。
-func _ai_clear_overstack() -> void:
-	var entries: Array = state.overstack_entries(ai_side)
+func _clear_overstack_for(side: String) -> bool:
+	var entries: Array = state.overstack_entries(side)
 	if entries.is_empty():
-		return
+		return false
+	var acted := false
 	for e in entries:
 		var ids: Array = (e.get("ids", []) as Array).duplicate()
 		ids.sort_custom(func(a, b):
@@ -7816,7 +8532,14 @@ func _ai_clear_overstack() -> void:
 			if i >= ids.size():
 				break
 			picks.append(str(ids[i]))
-		state.resolve_overstack_choice(str(e.get("hex", "")), ai_side, picks)
+		var r: Dictionary = state.resolve_overstack_choice(str(e.get("hex", "")), side, picks)
+		if bool(r.get("ok", false)):
+			acted = true
+	return acted
+
+
+func _ai_clear_overstack() -> void:
+	_clear_overstack_for(ai_side)
 
 
 
@@ -8216,7 +8939,7 @@ func _ensure_visible(hx: String) -> void:
 
 
 ## 逐格行进到 hx。stop_after=false 时走完仍保持选中，MP 没花完可以接着点。
-func _walk_to(hx: String, stop_after: bool, keep_selected := true) -> void:
+func _walk_to(hx: String, stop_after: bool, keep_selected := true, staff_checked := false) -> void:
 	if state == null or state.game_over or _marching:
 		return
 	var ids := _selected_move_ids()
@@ -8265,6 +8988,11 @@ func _walk_to(hx: String, stop_after: bool, keep_selected := true) -> void:
 					% [state.unit_name(uid_s), hx])
 				return
 			dists[uid_s] = d
+	if not staff_checked and _can_consult_staff():
+		var alert := Staff.diversion(state, ids, hx, board.victory_marks, _reach_fields, not keep_selected)
+		if not alert.is_empty() and _staff_alert([alert], _walk_to.bind(hx, stop_after, keep_selected, true), true):
+			return
+	_clear_victory_focus()
 	if _is_net():
 		_net_walk_to(hx, keep_selected, ids, visual_ids, lead)
 		return
@@ -9367,7 +10095,16 @@ func _refresh() -> void:
 	if board.ammo_track_view != null:
 		board.ammo_track_view.sync(state.profile.ammo_track_values(state))
 	toggle_vp.text = "目标" if vp_result.has("objective") or vp_result.has("bridgeGoal") else "VP"
-	if vp_result.has("objective"):
+	var watch := _victory_watch()
+	if not watch.is_empty():
+		toggle_vp.text = "目标"
+		toggle_vp.tooltip_text = "显示或隐藏地图上的胜利地点和撤离星标"
+		vp_label.text = VictoryWatch.chip(watch)
+		vp_label.get_parent().tooltip_text = VictoryWatch.hint(watch)
+		var urgent: bool = watch.lost > watch.limit or (state.turn >= int(state.scenario.lastTurn) \
+			and (watch.core_done < watch.core or not watch.missing.is_empty()))
+		vp_label.add_theme_color_override("font_color", VictoryWatch.WARN if urgent else VictoryWatch.GOLD)
+	elif vp_result.has("objective"):
 		vp_label.text = str(vp_result["objective"])
 	elif vp_result.has("bridgeGoal"):
 		vp_label.text = "德控桥 %d/%d" % [vp_result["bridges"], vp_result["bridgeGoal"]]
@@ -9689,7 +10426,8 @@ func _refresh() -> void:
 		end_button.disabled = left > 0 or _ai_running
 	else:
 		end_button.text = "游戏结束" if state.game_over else (
-			"AI 行动中" if _ai_running else "结束%s  →" % state.phase_name())
+			"参谋托管中" if _staff_auto_running else (
+				"AI 行动中" if _ai_running else "结束%s  →" % state.phase_name()))
 		end_button.disabled = state.game_over or _ai_running
 		# 防空是防守方的选择；这段空档里进攻方既不能撤回，也不能提前结束阶段。
 		if _air_aa_hold:
@@ -9700,6 +10438,7 @@ func _refresh() -> void:
 		state.notice = ""
 	if _is_net():
 		_net_after_refresh()
+	_kick_formation_ai()
 
 
 ## Counters that finished their current-phase action. The board dims the whole

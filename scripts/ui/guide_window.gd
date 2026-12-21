@@ -1,8 +1,7 @@
 extends Control
 
 ## Shared overlay for the operations guide and the detailed victory window.
-## It is deliberately a reading surface, not a rules browser embedded in the
-## board: full-screen dim, one compact card, one scroll area and a close button.
+## Sections can include links back to the board or a confirmation action.
 
 signal closed
 
@@ -181,10 +180,53 @@ func open_sections(title: String, subtitle: String, sections: Array, intro: Stri
 					_add_wrapped("· " + str(item), 9.2, C_TEXT, 0)
 		elif items is String and str(items).strip_edges() != "":
 			_add_wrapped("· " + str(items), 9.2, C_TEXT, 0)
+		if not section.get("actions", []).is_empty():
+			_add_actions(section.actions)
+		if section.get("content") is Control:
+			_body.add_child(section.content)
 	visible = true
 	_scroll.scroll_vertical = 0
 	call_deferred("_fit_height")
 	call_deferred("_reset_scroll")
+
+
+func _add_actions(actions: Array) -> void:
+	var row := HFlowContainer.new()
+	row.add_theme_constant_override("h_separation", 4)
+	row.add_theme_constant_override("v_separation", 3)
+	_body.add_child(row)
+	for item in actions:
+		var b := Button.new()
+		b.text = item.text
+		b.focus_mode = Control.FOCUS_NONE
+		b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		b.add_theme_font_size_override("font_size", 10)
+		var tint: Color = item.get("tint", C_TEXT)
+		b.add_theme_color_override("font_color", tint)
+		b.add_theme_color_override("font_hover_color", Color.WHITE)
+		var style := StyleBoxFlat.new()
+		style.bg_color = C_LINE
+		style.border_color = Color(tint, 0.48)
+		style.set_border_width_all(1)
+		style.set_corner_radius_all(4)
+		style.content_margin_left = 7
+		style.content_margin_right = 7
+		style.content_margin_top = 4
+		style.content_margin_bottom = 4
+		b.add_theme_stylebox_override("normal", style)
+		var hover := style.duplicate() as StyleBoxFlat
+		hover.bg_color = C_LINE.lightened(0.14)
+		b.add_theme_stylebox_override("hover", hover)
+		b.pressed.connect(_activate.bind(item.callback))
+		row.add_child(b)
+
+
+func _activate(callback: Callable) -> void:
+	if not visible:
+		return
+	close()
+	if callback.is_valid():
+		callback.call()
 
 
 func close() -> void:
