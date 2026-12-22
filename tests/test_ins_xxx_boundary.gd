@@ -1,9 +1,10 @@
 extends SceneTree
 
 ## INS 2.2 The XXX Corps Boundary（格级要素）
-##  - 数据：map.json 的 border=="military" 252 格 → 两条 marked line → 环内走廊
-##    boundary_inside.json（corridor 2046 / lines 252）。
-##  - 界内 = 两线之间（含线格）+ 马斯河以北（river_regions.json 的 north_of_maas）。
+##  - 数据：map.json 的 border=="military" 252 格 → 两条 marked line → 从
+##    Entry Area A 穿过线格洪泛得走廊 boundary_inside.json（corridor 2042 / lines 252）。
+##  - 界内 = 两线之间（含线格）+ 马斯河以北（river_regions.json 的 north_of_maas）；
+##    马斯河南岸桥头格（Grave 桥 C.59.6 等）在走廊内，跨马斯河不被边界拦截。
 ##  - 第 30 军单位（含 2.3 未解放的配属装甲）不得移动/攻击/突袭出界；
 ##    空降师单位与解放后的配属装甲不受约束；被迫撤退出界只记账、不判罚。
 ##  - 默认口径：空降师/旅的 DZ/LZ 即使画在界外，第 30 军也可进入/攻击该格。
@@ -50,7 +51,7 @@ func _run() -> void:
 	check("boundary data loads", data is Dictionary, true)
 	var corridor: Array = data.get("corridor", [])
 	var lines: Array = data.get("lines", [])
-	check("corridor 2046", corridor.size(), 2046)
+	check("corridor 2042", corridor.size(), 2042)
 	check("marks 252", lines.size(), 252)
 	check("endpoints line A", str(data["endpoints"]["line_a"][0]), "E_Bot.1.16")
 	check("endpoints line A east", str(data["endpoints"]["line_a"][1]), "C.60.15")
@@ -68,22 +69,27 @@ func _run() -> void:
 			not_in_corridor += 1
 	check("every marked hex is inside the corridor", not_in_corridor, 0)
 
-	# 走廊与马斯河北在河口附近有 8 格重叠（原 C.58.1–3 / D.58.35，加上 2026-12-17
-	# 源库把边界线东端延到 C.60.15 后新增的 C.59.8–10 / C.60.15，均在马斯河北岸且被
-	# 边界线包进走廊）；界内按并集计算。除这 8 格外，走廊 2046 + 马斯河北 4558，
-	# 并集 = 6596（多出的 7 个全格桥格各自按所跨河判岸，7 座都落在马斯河北岸，
-	# 其中 5 座不跨马斯河是靠位置判北；另外把被 >=2 条 sea_line 判据误吞的
-	# 782 个非全水格按格心对马斯河的位置补回北岸，两个印刷河口的纯水面格除外）
+	# 走廊与马斯河北在马斯河线 A 端点 C.60.15 重叠 1 格；
+	# 走廊 2042 + 马斯河北 4558 - 1 = 6599。
+	# 2026-12-22 改从 Entry Area A 洪泛，补回被两线端点直连线切掉的马斯河南岸
+	# 桥头格 C.59.6、C.59.7、C.60.10（Grave 桥 C.59.6 是 XXX 军跨马斯河必经）。
 	var overlap := 0
 	for hx in corridor:
 		if s.profile.hex_north_of_maas(str(hx)):
 			overlap += 1
-	check("corridor and north of Maas overlap at the Maas mouth", overlap, 8)
+	check("corridor and north of Maas overlap at line endpoint", overlap, 1)
+	check("C.60.15 is the overlap line endpoint",
+		s.profile.hex_north_of_maas("C.60.15") and line_set.has("C.60.15"), true)
 	var inside_n := 0
 	for hx in s.hexes.keys():
 		if s.profile.hex_within_xxx_boundary(str(hx)):
 			inside_n += 1
-	check("inside total 6596", inside_n, 6596)
+	check("inside total 6599", inside_n, 6599)
+	for hx in ["C.59.6", "C.59.7", "C.60.10"]:
+		check("%s Maas south-bank hex is inside" % hx,
+			s.profile.hex_within_xxx_boundary(hx), true)
+	check("C.59.6 is not a marked boundary line hex",
+		s.profile.is_xxx_boundary_line("C.59.6"), false)
 
 	check("Entry Area A is inside", s.profile.hex_within_xxx_boundary("E_Bot.1.13"), true)
 	check("a marked hex is inside", s.profile.hex_within_xxx_boundary(str(lines[0])), true)
@@ -155,6 +161,31 @@ func _run() -> void:
 			s.profile.move_block_reason(s, xxx_uid, out_hex) != "", true)
 		check("move inside is allowed",
 			s.profile.move_block_reason(s, xxx_uid, in_hex), "")
+
+	# 2.2：马斯河南岸边界只挡东西向越线，不挡向北经 Grave 桥跨马斯河。
+	if xxx_uid != "":
+		s._place_unit(xxx_uid, "C.58.5", false)
+		s.unit_state[xxx_uid]["hex"] = "C.58.5"
+		s.unit_state[xxx_uid]["mp_spent"] = 0.0
+		check("XXX can step to Grave south approach C.59.6",
+			s.profile.move_step_allowed(s, xxx_uid, "C.58.5", "C.59.6"), true)
+		check("XXX can stop at Grave south approach C.59.6",
+			s.profile.move_block_reason(s, xxx_uid, "C.59.6"), "")
+		check("from C.59.5 XXX can step to C.59.6",
+			s.profile.move_step_allowed(s, xxx_uid, "C.59.5", "C.59.6"), true)
+		check("XXX can enter Grave bridge C.60.5",
+			s.profile.move_step_allowed(s, xxx_uid, "C.59.6", "C.60.5"), true)
+		check("XXX can cross Grave bridge to north bank C.61.5",
+			s.profile.move_step_allowed(s, xxx_uid, "C.60.5", "C.61.5"), true)
+		# 5.1 开局 Grave 桥是 prepared；德军已决定不炸后状态变 gone（入口挡停才放开）。
+		for b in s.bridges:
+			if str(b.get("id", "")) == "C60.05":
+				b["status"] = "gone"
+		var grave_dist: Dictionary = s.walk_field(xxx_uid).get("dist", {})
+		check("Grave bridge north bank C.61.5 reachable from corridor",
+			grave_dist.has("C.61.5"), true)
+		check("Grave north-bank unit is not blocked by boundary",
+			s.profile.move_block_reason(s, xxx_uid, "C.61.5"), "")
 
 	# 马斯河以北的陆地块是界内：攻击/突袭门禁也不应拦。
 	if xxx_uid != "":

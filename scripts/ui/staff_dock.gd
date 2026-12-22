@@ -944,11 +944,11 @@ func _preview() -> void:
 	if _key != null:
 		_key.visible = not _host._staff_client.has_key()
 		_forget.visible = _host._staff_client.has_session_key()
-	_disclosure.text = "仅发送意图与各案首支部队的行军摘要，消耗%s。请勿填写个人信息。" % ("站点额度" if _key == null else "您的账户额度")
+	_disclosure.text = "仅发送意图、军情摘要和本局此前研判摘要，消耗%s。请勿填写个人信息。" % ("站点额度" if _key == null else "您的账户额度")
 	if _plans[_index].has("interpret"):
-		_disclosure.text = "发送原令给 DeepSeek，消耗%s。请勿填写个人信息。" % ("站点额度" if _key == null else "您的账户额度")
+		_disclosure.text = "发送原令和本局此前研判摘要给 DeepSeek，消耗%s。请勿填写个人信息。" % ("站点额度" if _key == null else "您的账户额度")
 	elif _plans[_index].has("directives"):
-		_disclosure.text = "发送原令、编制、任务、目标状态和期限，请 DeepSeek 建议优先次序和行动方式。消耗%s。" % ("站点额度" if _key == null else "您的账户额度")
+		_disclosure.text = "发送原令、编制、任务、目标状态、期限和本局此前研判摘要，请 DeepSeek 建议优先次序和行动方式。消耗%s。" % ("站点额度" if _key == null else "您的账户额度")
 	_place()
 
 
@@ -992,6 +992,7 @@ func _request() -> void:
 	_http = HTTPRequest.new()
 	add_child(_http)
 	_http.request_completed.connect(_complete.bind(_http))
+	_host._sync_staff_context()
 	var error: String = _host._staff_client.send(_http, _key.text if _key != null else "", _command, _facts())
 	if _key != null:
 		_key.clear()

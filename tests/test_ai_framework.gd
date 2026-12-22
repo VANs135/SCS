@@ -23,7 +23,7 @@ func _run() -> void:
 	var diff = load("res://scripts/ai/ai_difficulty.gd")
 	check("difficulty default is veteran", diff.normalize(""), "veteran")
 	check("difficulty accepts Chinese label", diff.normalize("王牌"), "ace")
-	check("difficulty keeps three ordered ids", diff.ORDER, ["recruit", "veteran", "ace"])
+	check("difficulty keeps four ordered ids", diff.ORDER, ["recruit", "veteran", "ace", "historical"])
 	check("difficulty labels stay in sync", diff.label("recruit"), "新兵")
 
 	var app = load("res://main.tscn").instantiate()
@@ -60,13 +60,15 @@ func _run() -> void:
 	check("side page offers AI difficulty", home.page, "side")
 	var panel: Node = home.page_root.find_child("AiDifficultyPanel", true, false)
 	check("side page draws the difficulty block", panel != null, true)
-	check("side page has all three tiers",
-		home.page_root.find_children("AiDiff_*", "Panel", true, false).size(), 3)
+	check("side page has all four tiers",
+		home.page_root.find_children("AiDiff_*", "Panel", true, false).size(), 4)
 	home._set_ai_difficulty("ace")
 	check("difficulty click is recorded", home.ai_difficulty, "ace")
 	check("difficulty rebuild keeps the page", home.page, "side")
 	check("the selected tier is on the rebuilt page",
 		home.page_root.find_child("AiDiff_ace", true, false) != null, true)
+	home._set_ai_difficulty("史实")
+	check("historical selection survives rebuild",home.ai_difficulty,"historical")
 	home.queue_free()
 	await process_frame
 

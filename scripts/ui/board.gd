@@ -146,6 +146,7 @@ var _last_touch_at := 0            # ms; keeps emulated mouse from double-handli
 var _long_press_seq := 0
 ## 鼠标当前压在哪个格上；预判卡跟着它走，触屏没有悬停时由调用方退回首目标。
 var _hover_hex := ""
+var battle_fx: BattleFx = null
 
 const BOARD_BG := Color(0.043, 0.035, 0.027)
 const GRID_COLOR := Color(0.08, 0.07, 0.05, 0.20)
@@ -205,6 +206,12 @@ func setup(game_state, texture: Texture2D, counters: Dictionary) -> void:
 	_vp_hexes_cache.clear()
 	_vp_cache_ready = false
 	_recalc_fit()
+	if battle_fx == null:
+		battle_fx = BattleFx.new()
+		battle_fx.name = "BattleFx"
+		add_child(battle_fx)
+	battle_fx.setup(self)
+	battle_fx.reset()
 
 
 func zoom_in() -> void:
@@ -392,6 +399,8 @@ func start_march(unit_id: String, path: Array, step_time := 0.085, group: Array 
 	march_group = group.duplicate() if not group.is_empty() else [unit_id]
 	march_step_time = maxf(0.03, step_time)
 	_march_t = 0.0
+	if battle_fx != null:
+		battle_fx.on_march_start(unit_id, march_path)
 	set_process(true)
 	queue_redraw()
 
@@ -403,6 +412,8 @@ func cancel_march() -> void:
 	march_group.clear()
 	march_uid = ""
 	_march_t = 0.0
+	if battle_fx != null:
+		battle_fx.on_march_end()
 	set_process(not landing_anims.is_empty())
 	queue_redraw()
 
@@ -434,6 +445,8 @@ func _process(delta: float) -> void:
 			march_path.clear()
 			march_uid = ""
 			_march_t = 0.0
+			if battle_fx != null:
+				battle_fx.on_march_end()
 			queue_redraw()
 			march_finished.emit()
 	if not landing_anims.is_empty():
@@ -1298,6 +1311,8 @@ func _draw() -> void:
 		var hv := str(state.unit_state[uid].get("hex", ""))
 		if hv == "":
 			continue
+		if battle_fx != null and (battle_fx.is_hex_hidden(hv) or battle_fx.is_unit_hidden(uid, hv)):
+			continue
 		if not bucket.has(hv):
 			bucket[hv] = []
 		bucket[hv].append(uid)
@@ -1339,7 +1354,7 @@ func _draw() -> void:
 		var draw_c := c3
 		var draw_w := w
 		var fade := 1.0
-		if land_p >= 0.0:
+		if land_p >= 0.0 and battle_fx == null:
 			_draw_landing_effects(c3, r, w, land_p)
 			var fall := pow(1.0 - land_p, 2.0)
 			draw_c = c3 + Vector2(0, -r * 2.60 * fall)
@@ -1570,6 +1585,8 @@ func _draw() -> void:
 		ammo_track_view.draw_on(self, view_rect)
 	_draw_turn_track()
 	_draw_held_reinf(_scale(), view_rect)
+	if battle_fx != null:
+		battle_fx.queue_redraw()
 
 
 ## 地图小标记（预设炮击、工兵作业等）：画在算子之后，缩到格半径 53%，
@@ -1631,6 +1648,8 @@ func _draw_para_markers(r: float, view_rect: Rect2) -> void:
 			by_hex[hx] = []
 		by_hex[hx].append(tex)
 	for hx in by_hex:
+		if battle_fx != null and battle_fx.is_para_marker_hidden(hx):
+			continue
 		var rec: Dictionary = state.hexes[hx]
 		var center := map_to_screen(Vector2(float(rec["cx"]), float(rec["cy"])))
 		if not view_rect.has_point(center):

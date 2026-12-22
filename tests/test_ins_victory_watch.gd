@@ -256,6 +256,10 @@ func _consult() -> void:
 	check("bearer authentication and no redirects", fake.auth_ok and ui._http.max_redirects == 0 and ui._http.timeout > 0)
 	check("minimal context only", intent in body and "offline-placeholder" not in body and "state_revision" not in body \
 		and "INS-" not in body and "api_key" not in body and "exit_log" not in body)
+	var first_user: Dictionary = JSON.parse_string(str(fake.sent.messages[1].content))
+	check("per-game context attached", first_user.get("context", {}).get("作品", "") == "不下雪" \
+		and first_user.context.get("剧本", "") == "5.12" and first_user.context.get("指挥方", "") == "盟军" \
+		and not first_user.context.has("此前对话"))
 	check("official model and JSON mode", fake.sent.model == "deepseek-flash" and fake.sent.response_format.type == "json_object" \
 		and fake.sent.thinking.type == "disabled")
 	check("JSON-mode prompts declare JSON output", "json" in DeepSeek.INTERPRET.to_lower() \
@@ -284,6 +288,9 @@ func _consult() -> void:
 	ui = app.guide_window._body.get_child(0)
 	ui._send.pressed.emit()
 	check("session key reused in same match", fake.calls == 2 and fake.auth_ok)
+	var follow_user: Dictionary = JSON.parse_string(str(fake.sent.messages[1].content))
+	check("same match history follows up", follow_user.get("context", {}).get("此前对话", []).size() == 1 \
+		and follow_user.context.此前对话[0].get("指挥官意图", "") == intent)
 	ui._http.request_completed.emit(ok, 401, PackedStringArray(), PackedByteArray())
 	check("auth failure clears session and offers input", not fake.has_key() and ui._key.visible and not ui._send.disabled)
 	ui._key.text = "offline-placeholder"
@@ -314,6 +321,9 @@ func _site_consult() -> void:
 	check("site sends only facts and intent", request.size() == 2 and request.events.size() == facts.size() \
 		and request.intent == "请掩护撤退" and "INS-" not in json and "model" not in json and "message" not in json \
 		and "E_Top" not in json and "Authorization" not in json and "API_KEY" not in json)
+	var site_ctx := SiteStaff.site_payload(facts, "请掩护撤退", {"work": "it-never-snows", "scenario": "5.12", "side": "allied"})
+	check("site forwards per-game context", site_ctx.size() == 3 and site_ctx.context.work == "it-never-snows" \
+		and site_ctx.context.scenario == "5.12" and site_ctx.context.side == "allied")
 	check("site blocks misplaced credentials", service.send(ui._http, "", "sk-placeholder", facts).contains("密钥"))
 	check("no desktop key fallback for missing site origin", service.send(ui._http, "", "", facts) != "" \
 		and ui._http.get_http_client_status() == HTTPClient.STATUS_DISCONNECTED)

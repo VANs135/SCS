@@ -262,7 +262,24 @@ func airdrop_select(uid: String) -> bool:
 
 
 func airdrop_hex_for(uid: String) -> String:
-	return str(_ledger()["orders"].get(uid, {}).get("hex", ""))
+	var orders: Dictionary = _ledger()["orders"]
+	if orders.has(uid):
+		return str(orders[uid].get("hex", ""))
+	if heads.has(uid):
+		return str(heads[uid].get("hex", ""))
+	return ""
+
+
+## 2.7b：机场补给站只能落回自己的机场；给窗口提示和盘面高亮用。
+func supply_head_info(uid: String) -> Dictionary:
+	if not heads.has(uid):
+		return {}
+	var hx := str(heads[uid].get("hex", ""))
+	if hx == "":
+		return {}
+	var field_name := str(fields.get(hx, {}).get("name", hx))
+	return {"name": str(heads[uid].get("name", uid)),
+		"hex": hx, "field": field_name}
 
 
 ## 规划阶段点盘面已放下的占位单位时，反查该格最后一枚还没结算的订单。
@@ -296,7 +313,16 @@ func queue_order(uid: String, hx: String, choice: String) -> Dictionary:
 	_ledger()["orders"][uid] = {"uid": uid, "hex": hx, "mode": mode,
 		"cost": _cost(uid, reduced), "reduced": reduced, "special": validate["special"]}
 	g.drop_selected = ""
-	return {"ok": true}
+	var out := {"ok": true}
+	if mode == LAND and heads.has(uid):
+		var notes: Array[String] = []
+		if g.control_of(hx) != SIDE:
+			notes.append("机场仍为敌方控制但格内无敌军，允许机降")
+		if aa_threatened(hx):
+			notes.append("受敌方防空火力影响：落地前先结算防空，空降补给站被命中会自动中止入场")
+		if not notes.is_empty():
+			out["note"] = "（" + "；".join(notes) + "）"
+	return out
 
 
 func cancel_order(uid: String) -> bool:
@@ -330,10 +356,18 @@ func placement(uid: String, hx: String, mode: String, reduced := false) -> Dicti
 		return _reject("Ju-52 点数不足")
 	var special := ""
 	if mode == LAND:
-		if not fields.has(hx) or _enemy_here(hx):
-			return _reject("空运需要没有敌军的机场")
+		if not fields.has(hx):
+			return _reject("机降只能落在机场格")
 		if heads.has(uid) and str(heads[uid]["hex"]) != hx:
-			return _reject("该空运补给站只能在本机场着陆")
+			var own_hx := str(heads[uid]["hex"])
+			var own_name := str(fields.get(own_hx, {}).get("name", own_hx))
+			var here_name := str(fields.get(hx, {}).get("name", hx))
+			return _reject("%s只能落在 %s（%s），当前点是 %s（%s）" % [
+				str(heads[uid]["name"]), own_name, own_hx, here_name, hx])
+		if _enemy_here(hx):
+			if heads.has(uid):
+				return _reject("机场格内有敌军占据（控制区），空降补给站不能入场")
+			return _reject("机场格内有敌军占据（控制区），不能机降")
 		if cost + _assigned_load(hx, LAND, uid) > int(fields[hx]["max"]):
 			return _reject("超过机场 Max")
 	elif mode == SEA:
@@ -668,6 +702,11 @@ func aa_rating(hx: String) -> int:
 	return _aa_points(hx)
 
 
+## 1.8b/2.7c：防空火力仍会射向空降补给站；这里判断本回合实际可开火的敌防空。
+func aa_threatened(hx: String) -> bool:
+	return not _mandatory_guns(hx).is_empty() or not _optional_guns(hx).is_empty()
+
+
 func field_controlled(hx: String) -> bool:
 	if g.control_of(hx) != SIDE:
 		return false
@@ -747,7 +786,7 @@ func confirm_choice(choice: String) -> Dictionary:
 		l["pending"] = {}
 		var order: Dictionary = l["queue"][pending["index"]]
 		if choice == "":
-			_abort(order)
+			_abort(order, "放弃飘散落点")
 		else:
 			order["hex"] = choice
 			if pending["kind"] != "initial":
@@ -760,26 +799,83 @@ func _resolve_order(order: Dictionary) -> void:
 	var uid: String = order["uid"]
 	var hx: String = order["hex"]
 	var rating := aa_rating(hx)
+	var aa_payload: Dictionary = {}
+	if rating > 0 and order["mode"] != SEA and order["special"] == "":
+		var adef: String = _defender()
+		var fire: Variant = g.profile.fire_support
+		var airdrop_guns: Array = []
+		var airdrop_ships: Array = []
+		var airdrop_infos: Array = []
+		if fire != null:
+			var gun_uids: Array = []
+			gun_uids.append_array(_mandatory_guns(hx))
+			gun_uids.append_array(fire.allocated_aa_units(adef, hx))
+			for gun in gun_uids:
+				if not g.unit_state.has(gun):
+					continue
+				var ghx: String = str(g.unit_state[gun]["hex"])
+				if ghx == "":
+					continue
+				if not airdrop_guns.has(ghx):
+					airdrop_guns.append(ghx)
+				var is_ship: bool = g.unit_class(gun) == "ship"
+				if is_ship and not airdrop_ships.has(ghx):
+					airdrop_ships.append(ghx)
+				var dup := false
+				for gi in airdrop_infos:
+					if str(gi["uid"]) == str(gun):
+						dup = true
+						break
+				if not dup:
+					airdrop_infos.append({"uid": str(gun), "hex": ghx, "rating": fire.aa_unit_rating(gun),
+						"ship": is_ship, "name": g.unit_name(gun)})
+		var target_img := ""
+		if order["mode"] == PARA:
+			target_img = str(g.profile.marker_path("FJM044"))
+		elif order["mode"] == SEA:
+			target_img = "res://assets/markers/fj/ge_He-59_b.png"
+		else:
+			target_img = str(g.unit_def(uid).get("image", ""))
+			if target_img == "" and heads.has(uid):
+				target_img = "res://assets/markers/fj/" + str(heads[uid]["image"][0])
+			elif target_img != "" and not target_img.begins_with("res://"):
+				target_img = "res://assets/counters/fj/" + target_img
+		aa_payload = {"target": hx, "rating": rating, "gun_hexes": airdrop_guns,
+			"ship_hexes": airdrop_ships, "guns": airdrop_infos,
+			"target_kind": "para", "target_image": target_img, "target_uid": uid,
+			"target_mode": ("para" if order["mode"] == PARA else "ju52"),
+			"target_survives": false, "side": adef}
 	if order["mode"] != SEA and order["special"] == "" and rating > 0:
 		var hit_roll: int = g.roll_d6()
 		if hit_roll <= rating:
+			if not aa_payload.is_empty():
+				g.fx_event.emit("aa", aa_payload)
 			var hit: Dictionary = rules.aa_result(rating, hit_roll, g.roll_d6())
 			_lose_ju52(int(hit["ju52_loss"]), uid)
 			if _take_losses(order, int(hit["step_loss"])):
 				return
 			if heads.has(uid) and order["mode"] == LAND:
-				_abort(order)
+				_abort(order, "受敌方防空火力影响")
 			else:
 				_queue_scatter(order, "aa")
 			return
+	if not aa_payload.is_empty():
+		aa_payload["target_survives"] = true
+	# 先落 landing 场景（机降的 Ju-52 / 伞降落点），再发防空：
+	# 特效层据此让防空弹道追着运输机 / 伞兵打。
 	_resolve_landing(order)
+	if not aa_payload.is_empty():
+		g.fx_event.emit("aa", aa_payload)
 
 
 func _resolve_landing(order: Dictionary) -> void:
 	var hx: String = order["hex"]
 	var uid: String = order["uid"]
-	if not _on_map(hx) or _enemy_here(hx):
-		_abort(order)
+	if not _on_map(hx):
+		_abort(order, "落点离图")
+		return
+	if _enemy_here(hx):
+		_abort(order, "落点格内有敌军占据（控制区）")
 		return
 	var rec: Dictionary = g.hexes[hx]
 	if order["mode"] == LAND:
@@ -787,7 +883,7 @@ func _resolve_landing(order: Dictionary) -> void:
 		return
 	if order["mode"] == PARA and order["special"] == "":
 		if bool(rec.get("water", false)) or bool(rec.get("full_hex_bridge", false)):
-			_abort(order)
+			_abort(order, "落点地形不可伞降")
 			return
 		order["paraTouchdown"] = true
 		return
@@ -883,14 +979,14 @@ func _resolve_air_landing(order: Dictionary) -> void:
 	elif order["capacityHex"] != hx:
 		var diverted_load := int(field_load.get(hx, 0)) + int(order["cost"])
 		if diverted_load > int(fields[hx]["max"]):
-			_abort(order)
+			_abort(order, "目标机场 Ju-52 容量超过 Max")
 			return
 		_release_field_load(order)
 		field_load[hx] = diverted_load
 		order["capacityHex"] = hx
 	var mod := air_landing_modifier(hx)
 	if mod == -99:
-		_abort(order)
+		_abort(order, "机场地形不允许机降")
 		return
 	var result: Dictionary = rules.air_landing_result(g.roll_d6(), mod)
 	_lose_ju52(int(result["ju52_loss"]), uid)
@@ -898,7 +994,7 @@ func _resolve_air_landing(order: Dictionary) -> void:
 		if fields.has(hx):
 			_ledger()["wrecks"][hx] = true
 		if heads.has(uid):
-			_abort(order)
+			_abort(order, "落地表飘散，空降补给站必须返回本机场")
 		else:
 			_queue_scatter(order, "landing")
 		return
@@ -940,10 +1036,12 @@ func _take_losses(order: Dictionary, losses: int) -> bool:
 	return false
 
 
-func _abort(order: Dictionary) -> void:
+func _abort(order: Dictionary, cause: String = "") -> void:
 	order["aborted"] = true
 	_release_field_load(order)
-	g.log_event("%s 在 %s 中止入场，本回合不可再尝试" % [_display_name(order["uid"]), order["hex"]])
+	var suffix := "（%s）" % cause if cause != "" else ""
+	g.log_event("%s 在 %s 中止入场%s，本回合不可再尝试" % [
+		_display_name(order["uid"]), order["hex"], suffix])
 
 
 ## 机降订单在结算前预占机场 Ju-52 容量；中止、被击毁或改落到别处时归还预占。
@@ -979,6 +1077,12 @@ func _land(order: Dictionary, uid: String, hx: String) -> void:
 			g.profile.on_unit_arrived(g, uid, hx)
 		if g.is_alive(uid):
 			g.unit_air_dropped.emit(uid, hx)
+			var lmode := "para"
+			if str(order.get("mode", "")) == LAND:
+				lmode = "ju52"
+			elif str(order.get("mode", "")) == SEA:
+				lmode = "sea"
+			g.fx_event.emit("landing", {"uid": uid, "hex": hx, "mode": lmode})
 	g.log_event("%s 抵达 %s" % [_display_name(uid), hx])
 	_unlock_conditional()
 

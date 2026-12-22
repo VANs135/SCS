@@ -76,7 +76,11 @@ func setup(p_state: GameState, p_side: String) -> void:
 	side = p_side
 	rng.seed = 19410726
 	planner = AiCampaignPlannerScript.new()
-	planner.setup(state, side, "recruit")
+	planner.setup(state, side, _planning_level())
+
+
+func _planning_level() -> String:
+	return "recruit"
 
 
 ## 多候选减损：先避免整支近卫被消灭，再按已减损、低防御、低攻击、低移动排序。

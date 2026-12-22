@@ -59,6 +59,16 @@ func allocated_aa(side: String, hx: String) -> int:
 	return int(_aa_scope(side)["ratings"].get(hx, 0))
 
 
+## 实际被指派拦截 hx 上空的防空单位（用于特效定位，不改变规则）。
+func allocated_aa_units(side: String, hx: String) -> Array:
+	var out: Array = []
+	var guns: Dictionary = _aa_scope(side)["guns"]
+	for uid in guns:
+		if str(guns[uid]) == hx:
+			out.append(str(uid))
+	return out
+
+
 func commit_aa(side: String, uid: String, hx: String) -> void:
 	var scope := _aa_scope(side)
 	if not scope["guns"].has(uid):

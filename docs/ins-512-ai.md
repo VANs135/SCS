@@ -44,7 +44,7 @@
 3. 核对列出的军情，意图栏可以写「先保住掷弹兵，路口交给友军。哪件事最急？」。点击「发送咨询」才会发出一次可能产生费用的请求。按钮在请求期间禁用，关闭窗口停止等待，已发送的请求仍可能计费。
 4. 参谋从备选军情中选择一项并给出简短建议。点「定位建议目标」回到地图检查，行军和结束操作仍由玩家决定。联机对局和 AI 对手不调用此接口。网页端使用独立的站点接口。
 
-按 [DeepSeek 官方接入说明](https://api-docs.deepseek.com/zh-cn/) 使用 `https://api.deepseek.com/chat/completions` 和 `deepseek-flash`。该别名目前对应 V4.1-Flash-1214，服务商可能更新版本。请求使用非思考模式与 [JSON 输出](https://api-docs.deepseek.com/zh-cn/guides/json_mode/)。除固定说明外，正文只发窗口列出的军情和玩家填写的意图，密钥通过认证头发送。连接禁用重定向，超时 18 秒，无自动重试。
+按 [DeepSeek 官方接入说明](https://api-docs.deepseek.com/zh-cn/) 使用 `https://api.deepseek.com/chat/completions` 和 `deepseek-flash`。该别名目前对应 V4.1-Flash-1214，服务商可能更新版本。请求使用非思考模式与 [JSON 输出](https://api-docs.deepseek.com/zh-cn/guides/json_mode/)。除统一人设说明 `data/ai/staff_persona.json` 外，正文只发窗口列出的军情、玩家填写的意图和同一局的此前交互摘要，密钥通过认证头发送。连接禁用重定向，超时 18 秒，无自动重试。
 
 专项咨询只接受候选编号和简报。额外动作字段、不合法编号、未完成的输出以及局面变化后的回复均丢弃。简报混入规则用语、遗漏关键番号或给出额外的地图坐标时，显示本地文字。文字校验不能证明战术判断正确，始终由玩家决断。
 

@@ -78,6 +78,7 @@ await writeFile(path.join(sourceDir, 'etags.json'), JSON.stringify(fileMeta));
 await copyFile(path.join(here, 'relay_server.mjs'), path.join(sourceDir, 'server.mjs'));
 await copyFile(path.join(here, 'relay_lobby.mjs'), path.join(sourceDir, 'relay_lobby.mjs'));
 await copyFile(path.join(here, 'staff_api.mjs'), path.join(sourceDir, 'staff_api.mjs'));
+await copyFile(path.join(here, '..', 'data', 'ai', 'staff_persona.json'), path.join(sourceDir, 'staff-persona.json'));
 await writeFile(path.join(sourceDir, 'staff-units.json'), JSON.stringify(await buildRoster()));
 
 const pkg = {
@@ -90,7 +91,7 @@ await writeFile(path.join(sourceDir, 'package-lock.json'), JSON.stringify({
   packages: { '': { name: pkg.name, version: pkg.version, engines: pkg.engines } },
 }, null, 2));
 await writeFile(path.join(sourceDir, 'build.sh'),
-  '#!/bin/sh\nset -eu\nmkdir -p dist\ncp server.mjs relay_lobby.mjs staff_api.mjs staff-units.json static-routes.json etags.json run.sh package.json dist/\ncp -R html dist/html\nchmod 755 dist/run.sh\n', { mode: 0o755 });
+  '#!/bin/sh\nset -eu\nmkdir -p dist\ncp server.mjs relay_lobby.mjs staff_api.mjs staff-persona.json staff-units.json static-routes.json etags.json run.sh package.json dist/\ncp -R html dist/html\nchmod 755 dist/run.sh\n', { mode: 0o755 });
 await writeFile(path.join(sourceDir, 'run.sh'),
   '#!/bin/sh\nset -eu\nexec node server.mjs\n', { mode: 0o755 });
 const config = path.join(sourceDir, 'execution-config.json');

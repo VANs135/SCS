@@ -14,6 +14,7 @@ signal unit_pressed(uid: String)
 ## 右键堆叠窗里的主单位：和盘面右键同一套作品动作（上车/下车/黄金等）。
 signal unit_context(uid: String, at: Vector2)
 signal fire_pressed
+signal standing_pressed
 
 ## 左侧单位窗：按 Pixso 指派窗的深蓝底 + 星标标题 + 算子格 + 勾选角标。
 ## 只做单位显示与点选，功能入口仍由盘面与底部按钮承担。
@@ -55,6 +56,8 @@ var barrage_pending_locked := false
 var barrage_pending_aux: Dictionary = {}
 ## 这一格能并进炮击的空军项（一枚空袭标记一项），和炮兵同列表多选。
 var barrage_air_picks: Array = []
+## 当前选中的炮里，按 1.7b 可以布设持续炮击（预设炮火）的 uid。
+var standing_ready: Array = []
 var air_tex: Texture2D = null
 var air_rating := 0
 var mode := "normal"
@@ -702,7 +705,27 @@ func _rebuild_barrage() -> void:
 		if barrage_pending and int((barrage_pending_aux as Dictionary).get("air", 0)) > 0:
 			body.add_child(_label("并入空袭 ×%d" % int((barrage_pending_aux as Dictionary).get("air", 0)),
 				8, C_MUTED))
-	_fire_button(not barrage_picked.is_empty() or barrage_pending)
+	if not standing_ready.is_empty() and not barrage_pending:
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 4)
+		body.add_child(row)
+		var sb := Button.new()
+		sb.name = "持续炮击按钮"
+		sb.text = "持续炮击 ×%d" % standing_ready.size()
+		sb.tooltip_text = "先按普通炮击结算，再在该格留下预设炮击标记（1.7b）"
+		sb.focus_mode = Control.FOCUS_NONE
+		sb.custom_minimum_size = Vector2(0, 22)
+		sb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		sb.add_theme_font_size_override("font_size", 8)
+		sb.add_theme_stylebox_override("normal", _style(Color(0.24, 0.19, 0.10), C_AMBER, 6))
+		sb.add_theme_stylebox_override("hover", _style(Color(0.32, 0.25, 0.12), C_AMBER, 6))
+		sb.add_theme_stylebox_override("pressed", _style(Color(0.16, 0.12, 0.07), C_AMBER, 6))
+		sb.add_theme_color_override("font_color", Color(0.96, 0.88, 0.66))
+		sb.pressed.connect(func(): standing_pressed.emit())
+		row.add_child(sb)
+		_fire_button(not barrage_picked.is_empty() or barrage_pending, row)
+	else:
+		_fire_button(not barrage_picked.is_empty() or barrage_pending)
 	reset_size()
 
 
@@ -755,7 +778,7 @@ func _air_row(air_id: String, selected: bool) -> void:
 
 ## 1.6e：选中的炮兵先全部交齐，再按确认键一次性依次结算。按钮上直接写清
 ## 这一下会打出几门炮，省掉另写的说明。
-func _fire_button(enabled: bool) -> void:
+func _fire_button(enabled: bool, into: Container = null) -> void:
 	var b := Button.new()
 	b.name = "炮击按钮"
 	var n := barrage_picked.size()
@@ -783,7 +806,10 @@ func _fire_button(enabled: bool) -> void:
 	b.add_theme_color_override("font_color", Color(0.95, 0.91, 0.85))
 	b.add_theme_color_override("font_disabled_color", C_DIM)
 	b.pressed.connect(func(): fire_pressed.emit())
-	body.add_child(b)
+	if into != null:
+		into.add_child(b)
+	else:
+		body.add_child(b)
 
 
 func _target_label() -> String:
@@ -821,6 +847,7 @@ func set_context(hx: String, units: Array, primary: String, expanded: bool, grou
 	barrage_candidates.clear()
 	barrage_picked.clear()
 	barrage_air_picks.clear()
+	standing_ready.clear()
 	barrage_pending = false
 	barrage_pending_locked = false
 	barrage_pending_aux = {}
@@ -830,11 +857,12 @@ func set_context(hx: String, units: Array, primary: String, expanded: bool, grou
 func set_barrage_target(target_hx: String, candidates: Array, chosen: Array,
 		air_picks: Array = [], air_texture: Texture2D = null, rating: int = 0,
 		pending: bool = false, pending_locked: bool = false,
-		pending_aux: Dictionary = {}) -> void:
+		pending_aux: Dictionary = {}, standing: Array = []) -> void:
 	barrage_target = target_hx
 	barrage_candidates = candidates.duplicate()
 	barrage_picked = chosen.duplicate()
 	barrage_air_picks = air_picks.duplicate()
+	standing_ready = standing.duplicate()
 	air_tex = air_texture
 	air_rating = rating
 	barrage_pending = pending

@@ -49,6 +49,8 @@ const COMBAT_CARD_Y := 38.0
 const CHOICE_CELL := Vector2(36, 36)
 ## 撤退落点格再收一格：每枚算子下方还要放去向标签，六处堆叠也得留出底边。
 const RETREAT_CELL := Vector2(32, 32)
+## 推进窗同样要托住六处堆叠：算子格 30px，组号/已选数并到左侧窄列。
+const ADVANCE_CELL := Vector2(30, 30)
 
 # 侧别 id 属于作品数据；这里只存“人类选了哪一边”，开局时按 profile 补齐。
 var player_side := ""
@@ -662,6 +664,7 @@ func _ready() -> void:
 	_reload_work_markers()
 	board.turn_marker_textures = turn_markers
 	state.unit_air_dropped.connect(_on_unit_air_dropped)
+	state.fx_event.connect(_on_fx_event)
 	board.hex_clicked.connect(_on_hex_clicked)
 	board.hex_double_clicked.connect(_on_hex_double_clicked)
 	board.hex_long_pressed.connect(_on_hex_long_pressed)
@@ -680,6 +683,7 @@ func _ready() -> void:
 	panel.unit_pressed.connect(_on_panel_unit)
 	panel.unit_context.connect(_on_panel_unit_context)
 	panel.fire_pressed.connect(_resolve_barrage)
+	panel.standing_pressed.connect(_resolve_standing_barrage)
 	var start := _start_hex()
 	if start != "":
 		if state.setup_active:
@@ -1229,9 +1233,26 @@ func _may_ask_model() -> bool:
 	return not _is_net() and (_is_solo() or _is_pve()) and _can_consult_staff()
 
 
+## 参谋上下文按同一局（作品、剧本、当前席位、模式与随机种子）隔离。
+func _staff_context() -> Dictionary:
+	if state == null or state.profile == null:
+		return {}
+	var wid := str(state.profile.work_id)
+	var sid := str(state.scenario.get("scenarioId", scenario_id))
+	var side := str(_viewer_side())
+	var key := "%s|%s|%s|%s|%s|%d" % [wid, sid, side, game_mode, str(player_side), state.seed_value]
+	return {"key": key, "work": wid, "scenario": sid, "side": side}
+
+
+func _sync_staff_context() -> void:
+	if _staff_client != null:
+		_staff_client.set_context(_staff_context())
+
+
 func _open_consultation() -> void:
 	if not _may_ask_model():
 		return
+	_sync_staff_context()
 	var events := Staff.consultation(state, _victory_watch(), selected_unit)
 	var checkpoint := _staff_checkpoint()
 	var w = _ensure_guide_window()
@@ -3131,6 +3152,8 @@ func _air_counter(uid: String, selected: bool, px := 46) -> Control:
 		_air_cells[uid] = cell
 	var d: Dictionary = state.unit_defs.get(uid, {})
 	var nm := str(d.get("nameZh", d.get("name", uid)))
+	var head_info: Dictionary = planner.supply_head_info(uid) \
+		if planner != null and planner.has_method("supply_head_info") else {}
 	var tex := _counter_texture(uid)
 	if tex == null and planner != null:
 		var marker_path: String = planner.reserve_image(uid)
@@ -3149,7 +3172,11 @@ func _air_counter(uid: String, selected: bool, px := 46) -> Control:
 		l.text = uid
 		l.add_theme_font_size_override("font_size", 7)
 		cell.add_child(l)
+	if not head_info.is_empty():
+		nm = str(head_info["name"])
 	cell.tooltip_text = "%s%s" % [nm, "" if enabled else "（%s）" % str(can.get("reason", ""))]
+	if not head_info.is_empty():
+		cell.tooltip_text = "%s → 只能落在 %s（%s）" % [nm, str(head_info["field"]), str(head_info["hex"])]
 	if not enabled:
 		cell.modulate.a = 0.38
 	else:
@@ -3162,7 +3189,13 @@ func _air_counter(uid: String, selected: bool, px := 46) -> Control:
 				else:
 					picked = state.airdrop_select(uid)
 				# 2.1a 注：这类算子可以落在任一盟军 DZ/LZ，提示改落区的操作方式。
-				if picked and state.airdrop_any_zone(uid):
+				var mod_info = planner if planner != null else state.airdrop_mod
+				var hi: Dictionary = mod_info.supply_head_info(uid) \
+					if picked and mod_info != null and mod_info.has_method("supply_head_info") else {}
+				if picked and not hi.is_empty():
+					_toast("%s：点 %s（%s）放机场补给站" % [
+						str(hi["name"]), str(hi["field"]), str(hi["hex"])])
+				elif picked and state.airdrop_any_zone(uid):
 					_toast("%s 可落在任一盟军 DZ/LZ：点另一枚标记的格即可改落区" % nm)
 				_refresh())
 	return cell
@@ -6238,7 +6271,9 @@ func _place_choice_card() -> void:
 		_place_result_card()
 	choice_card.reset_size()
 	# 选择类窗口一律贴左侧，中央留给参与战斗的堆叠；结算卡仍居中。
-	choice_card.position = Vector2(6.0, COMBAT_CARD_Y)
+	# 高窗（六处堆叠）向上收一点，保证底部确认键留在屏内。
+	var fit_y := maxf(4.0, size.y - choice_card.size.y - 4.0)
+	choice_card.position = Vector2(6.0, clampf(COMBAT_CARD_Y, 4.0, fit_y))
 
 
 ## 普通提示卡：标题 + 几行文本，仍然是原来的小卡，骰子列在标题右侧。
@@ -6401,7 +6436,8 @@ func _place_preview_card() -> void:
 	if preview_card == null or not preview_card.visible:
 		return
 	if _cstage == "assign" or _cstage == "attack":
-		preview_card.position = Vector2(310, COMBAT_CARD_Y)
+		preview_card.position = Vector2(
+			6.0 + COMBAT_CARD_W + 8.0, COMBAT_CARD_Y)
 	else:
 		preview_card.position = Vector2(
 			maxf(10.0, (size.x - preview_card.size.x) * 0.5), COMBAT_CARD_Y)
@@ -6985,7 +7021,8 @@ func _on_drop_hex(hx: String) -> bool:
 		var planned: Dictionary = planner.queue_order(uid, hx, _air_plan_choice())
 		if bool(planned.get("ok", false)):
 			var nxt := _advance_airdrop_selection(uid, next_pool)
-			_toast("已安排 %s → %s%s" % [state.unit_name(uid), hx, _drop_next_note(nxt)])
+			_toast("已安排 %s → %s%s%s" % [state.unit_name(uid), hx,
+				str(planned.get("note", "")), _drop_next_note(nxt)])
 		else:
 			_toast(str(planned["reason"]))
 		_refresh()
@@ -7434,8 +7471,32 @@ func _on_hex_clicked(hx: String) -> void:
 
 
 func _on_unit_air_dropped(_uid: String, hx: String) -> void:
+	# 保留旧落盘记录以兼容既有回归测试；BattleFx 存在时盘面不再画旧的下落动画，
+	# 真正的随机伞降/滑翔机/机降视觉由 fx_event("landing") 触发。
 	if board != null:
 		board.play_landing(hx)
+
+
+func _on_fx_event(kind: String, payload: Dictionary) -> void:
+	if board == null or board.battle_fx == null:
+		return
+	match kind:
+		"landing":
+			board.battle_fx.trigger_landing(str(payload.get("mode", "para")), str(payload.get("hex", "")), str(payload.get("uid", "")))
+		"combat":
+			board.battle_fx.trigger_combat(payload)
+		"barrage":
+			board.battle_fx.trigger_barrage(payload)
+		"air_strike":
+			board.battle_fx.trigger_air(payload)
+		"air_fj_batch":
+			board.battle_fx.trigger_air_batch_fj(payload)
+		"aa":
+			board.battle_fx.trigger_aa(payload)
+		"eliminated":
+			board.battle_fx.trigger_eliminated(payload)
+		"advance":
+			board.battle_fx.trigger_advance(payload)
 
 
 func _try_standing_pick(hx: String) -> void:
@@ -9921,6 +9982,65 @@ func _run_overrun(uid: String, hx: String) -> void:
 	_present_combat_choice("突袭", d)
 
 
+## 1.7b：选中的炮兵里，当前目标按规则可以布设持续炮击（预设炮火）的名单。
+func _standing_guns_picked() -> Array:
+	var out: Array = []
+	if state == null or state.profile == null or barrage_target == "":
+		return out
+	var fire = state.profile.get("fire_support")
+	if fire == null or not fire.has_method("can_place_standing"):
+		return out
+	for raw in barrage_picked:
+		var uid := str(raw)
+		if _is_air_pick(uid):
+			continue
+		if fire.can_place_standing(uid, barrage_target):
+			out.append(uid)
+	return out
+
+
+## 1.7b：先按普通炮击结算，再把发射炮的持续炮击标记放进目标格。
+func _resolve_standing_barrage() -> void:
+	if state == null or barrage_target == "":
+		return
+	if _is_net() and _net_pending_barrage_mine():
+		return
+	var target := barrage_target
+	var guns := _standing_guns_picked()
+	if guns.is_empty():
+		_toast("所选炮兵当前不能布设持续炮击")
+		return
+	if _is_net():
+		for uid in guns:
+			if not _net_submit("rule_action", {"uid": uid, "op": "placeStanding", "item": target}):
+				break
+		_end_mode()
+		_refresh()
+		return
+	var fire = state.profile.get("fire_support")
+	var results: Array = []
+	var reason := ""
+	var last_gun := ""
+	for uid in guns:
+		var res: Dictionary = fire.place_standing(uid, target)
+		if bool(res.get("ok", false)):
+			results.append(res)
+			last_gun = uid
+		else:
+			reason = str(res.get("reason", ""))
+	if results.is_empty():
+		_toast(reason if reason != "" else "无法布设持续炮击")
+		_refresh()
+		return
+	_br_target = target
+	_br_left = []
+	_br_results = results
+	_br_last = last_gun
+	_br_choices = []
+	_barrage_finish()
+	_toast("已布设持续炮击标记：%s ×%d" % [target, results.size()])
+
+
 ## 1.6e：这一格的所有炮击先一次性交齐，再按选中顺序依次结算；这一格本阶段
 ## 到此为止，不再留着一门一门补射的口子。1.11 的空袭是黄圈炮击，同样在这一批
 ## 里先点名、再和炮兵一起按选中顺序结算。
@@ -10107,6 +10227,8 @@ func _end_mode() -> void:
 	barrage_candidates.clear()
 	barrage_picked.clear()
 	barrage_air_picks.clear()
+	if panel != null:
+		panel.standing_ready.clear()
 	board.mode = "normal"
 	board.target_hex = ""
 	board.selected_hexes.clear()
@@ -10609,11 +10731,12 @@ func _refresh() -> void:
 		# 由 _barrage_air_options 按阶段与目标格判过，这里只把标记和炮击值交出去。
 		var pending_mine := _is_net() and _net_pending_barrage_mine()
 		var pending_locked := pending_mine and not _net_interrupt.is_empty()
+		var standing: Array = [] if pending_mine else _standing_guns_picked()
 		panel.set_barrage_target(barrage_target, barrage_candidates, barrage_picked,
 			barrage_air_picks, air_markers.get(str(state.active_side), null),
 			int(state.profile.air_strike_rating(str(state.active_side))),
 			pending_mine, pending_locked,
-			_net_pending_barrage if pending_mine else {})
+			_net_pending_barrage if pending_mine else {}, standing)
 	elif selected_hex != "" and not stack_all.is_empty() \
 			and (_peek_hex != "" or not _panel_blocked()):
 		panel.visible = true
@@ -10921,7 +11044,7 @@ func _show_game_over() -> void:
 ## 攻方全部落定后才轮到推进（10.0，攻方退格则不能推进）。
 func _build_choice_card() -> void:
 	choice_card = PanelContainer.new()
-	choice_card.custom_minimum_size = Vector2(292, 0)
+	choice_card.custom_minimum_size = Vector2(COMBAT_CARD_W, 0)
 	var cs := _style(Color(0.07, 0.08, 0.10, 0.97), Color(1.0, 0.82, 0.25, 0.55), 10)
 	cs.content_margin_left = 7
 	cs.content_margin_right = 7
@@ -10955,7 +11078,7 @@ func _build_choice_card() -> void:
 	box.add_child(choice_list)
 	choice_note = _label("", 8, Color(0.74, 0.68, 0.52))
 	choice_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	choice_note.custom_minimum_size = Vector2(272, 0)
+	choice_note.custom_minimum_size = Vector2(COMBAT_CARD_W - 20.0, 0)
 	box.add_child(choice_note)
 	var footer := HBoxContainer.new()
 	footer.add_theme_constant_override("separation", 3)
@@ -12517,26 +12640,21 @@ func _advance_group_row(letter: String, uids: Array) -> void:
 	bar.color = Color(0.42, 0.62, 0.92)
 	bar.custom_minimum_size = Vector2(2, 0)
 	row.add_child(bar)
-	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 1)
-	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.add_child(col)
-	var head := HBoxContainer.new()
-	head.add_theme_constant_override("separation", 4)
-	col.add_child(head)
-	head.add_child(_label(letter, 9, Color(0.62, 0.66, 0.72)))
-	var gap := Control.new()
-	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	head.add_child(gap)
+	# 字母与已选数并进左侧窄列，不再为每组单占一行，六处堆叠才不顶出屏底。
+	var tag := VBoxContainer.new()
+	tag.add_theme_constant_override("separation", 0)
+	tag.custom_minimum_size = Vector2(18, 0)
+	row.add_child(tag)
+	tag.add_child(_label(letter, 9, Color(0.62, 0.66, 0.72)))
 	var picked := 0
 	for uid in uids:
 		if _cadv.has(str(uid)):
 			picked += 1
-	head.add_child(_label("%d/%d" % [picked, uids.size()], 8, Color(0.60, 0.76, 0.96)))
+	tag.add_child(_label("%d/%d" % [picked, uids.size()], 8, Color(0.60, 0.76, 0.96)))
 	var cells := HBoxContainer.new()
 	cells.add_theme_constant_override("separation", 2)
-	col.add_child(cells)
+	cells.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(cells)
 	for uid in uids:
 		cells.add_child(_advance_cell(str(uid)))
 
@@ -12546,7 +12664,7 @@ func _advance_cell(uid: String) -> VBoxContainer:
 	v.add_theme_constant_override("separation", 0)
 	var on := _cadv.has(uid)
 	var b := PanelContainer.new()
-	b.custom_minimum_size = CHOICE_CELL
+	b.custom_minimum_size = ADVANCE_CELL
 	var bs := _style(Color(0.04, 0.06, 0.08, 0.98),
 		Color(0.42, 0.62, 0.92) if on else Color(0.145, 0.20, 0.26), 3)
 	bs.content_margin_left = 1
@@ -12581,14 +12699,17 @@ func _advance_cell(uid: String) -> VBoxContainer:
 		mark.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
 		mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		b.add_child(mark)
+	# 去向标签固定占位，勾选前后行高不跳，六处堆叠总高可预期。
+	var tag := Label.new()
+	tag.text = ""
+	if on:
 		var path := _advance_path_for(uid)
-		var tag := Label.new()
 		tag.text = "目标格" if path.is_empty() else "→" + str(path.back())
-		tag.add_theme_font_size_override("font_size", 7)
 		tag.add_theme_color_override("font_color", Color(0.62, 0.82, 0.98))
-		tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		v.add_child(tag)
+	tag.add_theme_font_size_override("font_size", 7)
+	tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(tag)
 	return v
 
 
@@ -12650,10 +12771,10 @@ func _fill_advance_note() -> void:
 		elif not _advance_can_multi():
 			choice_note.text = "当前单位无进击能力：只能推进到目标格"
 		else:
-			choice_note.text = "当前单位：点蓝圈选下一步（%d/%d），再点青色已选格退回；切换算子可分别设路径" % [
+			choice_note.text = "点蓝圈选下一格（%d/%d），点末格退回；换算子各自设路径" % [
 				path.size(), _choice_advance_steps() - 1]
 	else:
-		choice_note.text = "勾选要推进的单位；不勾任何单位直接确认 ＝ 不推进"
+		choice_note.text = "勾选单位；不勾直接确认＝不推进"
 
 
 func _commit_choice() -> void:

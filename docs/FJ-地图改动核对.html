@@ -51,7 +51,7 @@ section,details{background:#fff;border:1px solid #dce2d9;border-radius:9px;paddi
 <p>共检查 5557 条两端均在图内的无向格边，先将 27.3 等格号补齐为 27.03，再比较两端的字段集合。所有水系、禁行边、工事标记均相符。239 条其余标记不一致的边中，5 条是后来的改级，234 条从首次导入起已有差异。其中 212 条至少一端的行号小于 10，早期转换直接用未补零的格号查表，建议优先检查。此处比对的是当前源库与历史提交，无法代替当时的源库快照。</p>
 <p>按字段统计，源库中的 35 条高速路未按高速路呈现，另有 5 条普通路被标成高速路。运行数据还缺 33 条铁路标记和 46 条桥标记。同一条边可能同时涉及多种字段。组合字段的显示顺序不影响本表的类型比对。水系改动表展示该次提交后的值，道路改级表与差异表展示现值。</p>
 <p><code>w</code> 为水系，1 河，2 大江或海，3 渠。<code>rd</code> 为道路，1 高速路，2 普通路。<code>rl</code> 铁路，<code>br</code> 桥标记，<code>pb</code> 红禁行边，<code>fw</code> 工事。未列字段为零。<code>user_ruling</code> 和 <code>draft</code> 原样引用数据库状态。渡口采用单独的跨格记录。</p>
-<p>依据包括地图编辑器《说明》第 2 节、map_edges.json 的 grading、FJR2026_Rules.pdf 第 1.1、2.7、2.8、3.2 至 3.8、4.0 条及第 11 至 13 页。以下为核对时的原文件 SHA-256，最后一项为游戏运行地图。</p>
+<p>依据包括地图编辑器《说明》第 2 节、map_edges.json 的 grading、The Gamers 2001 年版专规 Fallschirmjager.pdf（含 5-08 勘误 fjerrata.pdf）第 1.1、2.7、2.8、3.2 至 3.8、4.0 条及第 11 至 13 页。本表为 2026-12-12 历史快照，后续以 FJ-地图同步核对.md 为准。以下为核对时的原文件 SHA-256，最后一项为游戏运行地图。</p>
 <pre>map_hexes.json    379aa559686d06ec218e1f8f60e42be282bf1b00b137727a6a9532ceaf1af21b
 map_edges.json    461606f53449b894ae0bba05b0c0564654f89f60dba96ee147e2c17f31478fc0
 map_ferries.json    8963ca85bb46b75759aedafefec63e31cc59788ca77d54ffa8e30bbd8d24e5ae

@@ -982,18 +982,18 @@ func _ai_difficulty_panel(parent: Control, pos: Vector2, width: float, detailed:
 	var btn_h := 0.0
 	if detailed:
 		_add(card, _label("AI 难度", 9.5, C_TEXT), Vector2(14, 5), Vector2(100, 18))
-		_add(card, _label("当前三档共用基础指挥 · AI 决策接口已预留", 8, C_MUTED),
+		_add(card, _label("史实档按历史作战方向行动，沿用正常规则与掷骰", 8, C_MUTED),
 			Vector2(14, 23), Vector2(width - 28, 14))
 		x = 14.0
 		y = 43.0
 		btn_h = 26.0
-		btn_w = (width - 28.0 - 12.0) / 3.0
+		btn_w = (width - 28.0 - 6.0 * (AiDifficultyScript.ORDER.size() - 1)) / AiDifficultyScript.ORDER.size()
 	else:
 		_add(card, _label("AI", 8.5, C_MUTED), Vector2(10, 0), Vector2(22, height))
 		x = 36.0
 		y = 5.0
 		btn_h = 24.0
-		btn_w = (width - 46.0 - 8.0) / 3.0
+		btn_w = (width - 46.0 - 4.0 * (AiDifficultyScript.ORDER.size() - 1)) / AiDifficultyScript.ORDER.size()
 	for d in AiDifficultyScript.ORDER:
 		var active := AiDifficultyScript.normalize(ai_difficulty) == str(d)
 		var st := _style(C_CARD2 if active else C_INSET, C_AMBER if active else C_LINE, 5)

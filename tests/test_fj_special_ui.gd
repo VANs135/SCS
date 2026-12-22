@@ -41,6 +41,7 @@ func _run() -> void:
 	_shore_combat()
 	await _truck_group_ui()
 	await _preset_barrage_marker_ui()
+	await _standing_button_ui()
 	home.queue_free()
 	await process_frame
 	await process_frame
@@ -133,6 +134,37 @@ func _preset_barrage_marker_ui() -> void:
 	app._refresh()
 	check("preset barrage marker disappears when lifted",
 		app.board.work_markers.any(func(m): return str(m.get("hex", "")) == "10.21"), false)
+
+
+func _standing_button_ui() -> void:
+	g.unit_state.clear()
+	g.vp_ledger["fjFire"] = {"standing": {}, "aa": {}}
+	g.invalidate_zoc()
+	g._place_unit("C044", "10.18", false)
+	g._place_unit("C272", "10.21", false)
+	g._place_unit("C274", "10.21", false)
+	g.active_side = "allied"
+	g.phase = GameState.Phase.BARRAGE
+	g.turn = 3
+	g.begin_phase()
+	app._refresh()
+	app._select_barrage_target("10.21")
+	check("barrage window lists the stationary Dutch gun",
+		app.barrage_candidates.has("C044"), true)
+	app._on_panel_unit("C044")
+	var standing_btn = app.panel.find_child("持续炮击按钮", true, false)
+	check("barrage window exposes a visible standing barrage button",
+		standing_btn != null, true)
+	check("standing button counts eligible picked guns",
+		standing_btn.text if standing_btn != null else "", "持续炮击 ×1")
+	if standing_btn != null:
+		standing_btn.pressed.emit()
+	var fire = g.profile.fire_support
+	check("visible standing button resolves barrage and places marker",
+		fire.has_standing("10.21"), true)
+	app._refresh()
+	check("standing marker is drawn on the target hex after the button flow",
+		app.board.work_markers.any(func(m): return str(m.get("hex", "")) == "10.21"), true)
 
 
 func _face(uid: String, back: bool) -> bool:

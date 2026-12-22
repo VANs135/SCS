@@ -87,6 +87,8 @@ Windows 版从主菜单「设置 → AI 参谋 → 配置 API」输入并保存�
 
 在参谋里点「研判」并确认发送会产生 API 用量。INS 5.12 的专项咨询从「军情研判」打开。网页只使用[站点额度](web-staff.md)。普通行军研判提供意图和方案摘要。多编制研判发送原令、编制、任务标识、目标状态和期限，最多 480 字。模型只可在各部既有任务中指定优先项，选择快速推进、稳步夺控或固守接应。缺失、重复、越界或过期的回复不能改动已批准的命令。批准、寻路、控制和会师判定都由本地程序处理。实际执行不会逐步调用模型。
 
+人设与任务约束统一保存在 `data/ai/staff_persona.json`，本机与网页服务端共用，不各自维护提示词。上下文按同一局维护：作品、剧本、当前席位、模式和随机种子构成对局标识，换局、切换行动方或切换剧本会清空此前摘要；同一局内成功返回的研判会记入摘要（最多 6 条、合计 1600 字），下一次咨询随请求一并附上。失败、超时和过期回复不记入。摘要只含事项、指挥官意图和参谋意见，不含密钥、存档、单位编号或完整盘面。
+
 ## 参谋立绘
 
 右下角参谋使用 `美工/DeepSeek娘/Q版军装` 的全身立绘（去背景、384 × 512 透明 PNG，底部保留「参谋」小签），资源在 `assets/staff/portraits/`，由 `scripts/ui/staff_portrait.gd` 按作品、剧本和当前查看方选择。未知组合回退到 `assets/staff/advisor.jpg`。SOLO 切换行动方时跟随当前行动方；PVE 固定为玩家席位。
@@ -120,4 +122,4 @@ if is_instance_valid(staff_dock):
 
 ## 回归
 
-用 Godot 4.7.2 在项目根目录运行 `--headless --path . --script res://tests/test_staff_portrait.gd`、`--headless --path . --script res://tests/test_staff_dock.gd`、`--headless --path . --script res://tests/test_staff_auto.gd`、`--headless --path . --script res://tests/test_staff_campaign.gd`、`--headless --path . --script res://tests/test_formation_ai.gd` 和 `--headless --path . --script res://tests/test_ui_smoke.gd`。站点接口运行 `node --test tests/test_web_staff.mjs`。这些测试用模拟响应，无需密钥。
+用 Godot 4.7.2 在项目根目录运行 `--headless --path . --script res://tests/test_staff_portrait.gd`、`--headless --path . --script res://tests/test_staff_dock.gd`、`--headless --path . --script res://tests/test_staff_auto.gd`、`--headless --path . --script res://tests/test_staff_campaign.gd`、`--headless --path . --script res://tests/test_staff_context.gd`、`--headless --path . --script res://tests/test_formation_ai.gd` 和 `--headless --path . --script res://tests/test_ui_smoke.gd`。站点接口运行 `node --test tests/test_web_staff.mjs`。这些测试用模拟响应，无需密钥。

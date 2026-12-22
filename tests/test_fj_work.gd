@@ -217,6 +217,7 @@ func _run() -> void:
 	_check_airdrop_overstack_deferred()
 	_check_support_barrage()
 	_check_scatter_field_load()
+	_check_airlanding_control()
 	state = _match("5.3")
 	state.turn = 4
 	state.active_side = "allied"
@@ -468,6 +469,80 @@ func _check_map_sources() -> void:
 		check("Christian Cornelis keeps Any Sea hex", g.due_reinforcements.any(func(b):
 			return str(b.get("entryZone", "")) == "northSea" and (b.get("units", []) as Array).any(
 				func(u): return str(u["unitId"]) == "C021")), true)
+
+
+func _check_airlanding_control() -> void:
+	# 2.6：机降只禁止“机场内有敌军”；己方单位在场不够抵消敌军，敌防空射程也不拦机降。
+	var s := _match("5.3")
+	_advance_air(s)
+	var air = s.airdrop_mod
+	var german := ""
+	for uid in s.unit_defs:
+		if s.unit_side(str(uid)) == "axis" and not s.unit_state.has(str(uid)):
+			german = str(uid)
+			break
+	s._place_unit(german, "49.16", false)
+	var blocked: Dictionary = air.queue_order("Ypenburg", "49.16", "air_landing")
+	check("2.6 air landing rejected while enemy still occupies the airfield",
+		blocked["ok"], false)
+	check("supply head enemy-occupied reason identifies control area",
+		str(blocked.get("reason", "")).contains("控制区"), true)
+	check("supply head enemy-occupied reason does not blame AA range",
+		str(blocked.get("reason", "")).contains("防空"), false)
+	for uid in s.hex_units("49.16"):
+		if s.unit_side(uid) == "allied":
+			s.unit_state[uid]["eliminated"] = true
+	s.invalidate_zoc()
+	check("friendly-held Ypenburg is still under Dutch AA range",
+		air.field_controlled("49.16"), false)
+	check("selecting a supply head targets its own airfield",
+		[air.airdrop_hex_for("Ypenburg"), air.supply_head_info("Ypenburg").get("field")],
+		["49.16", "Ypenburg"])
+	var ypen: Dictionary = air.queue_order("Ypenburg", "49.16", "air_landing")
+	check("2.6 air landing supply allowed with friendly unit despite enemy AA",
+		ypen["ok"], true)
+	check("AA-threatened supply head warns about 1.8b/2.7c AA effect",
+		str(ypen.get("note", "")).contains("防空火力影响"), true)
+	check("supply AA warning states automatic abort on hit",
+		str(ypen.get("note", "")).contains("自动中止入场"), true)
+	air.cancel_order("Ypenburg")
+	var enemy_control: Dictionary = air.queue_order("Valkenburg", "57.04", "air_landing")
+	check("2.6 enemy-controlled empty airfield is still usable",
+		enemy_control["ok"], true)
+	check("enemy-controlled empty landing explains control status",
+		str(enemy_control.get("note", "")).contains("敌方控制"), true)
+	air.cancel_order("Valkenburg")
+	var wrong: Dictionary = air.queue_order("Ypenburg", "57.04", "air_landing")
+	check("2.7b airfield supply head only lands at its own airfield",
+		wrong["ok"], false)
+	check("2.7b wrong-airfield reason names both the required and clicked fields",
+		str(wrong.get("reason", "")).contains("Ypenburg（49.16）")
+			and str(wrong.get("reason", "")).contains("Valkenburg（57.04）"), true)
+	var probe_order := {"uid": "Ypenburg", "hex": "49.16", "mode": "air_landing",
+		"cost": 10, "capacityHex": "", "aborted": false, "landed": false,
+		"gone": false, "special": ""}
+	air._abort(probe_order, "受敌方防空火力影响")
+	check("AA-aborted supply head log names anti-aircraft fire",
+		s.log_lines[-1].contains("受敌方防空火力影响"), true)
+	# 5.2 明写 3 个机场补给站“all except Waalhaven”；普通 22 LL 机降仍可进 Waalhaven。
+	var s2 := _match("5.2")
+	_advance_air(s2)
+	var air2 = s2.airdrop_mod
+	check("5.2 has no Waalhaven air supply head", air2.heads.has("Waalhaven"), false)
+	check("5.2 Ypenburg supply head cannot land at Waalhaven",
+		air2.queue_order("Ypenburg", "30.24", "air_landing")["ok"], false)
+	check("5.2 Waalhaven is outside the Den Haag play area", air2._on_map("30.24"), false)
+	# 5.3 全图：Waalhaven 有机场补给站，且普通机降可落 Waalhaven。
+	var s3 := _match("5.3")
+	_advance_air(s3)
+	var air3 = s3.airdrop_mod
+	check("5.3 includes the Waalhaven air supply head", air3.heads.has("Waalhaven"), true)
+	for uid in s3.hex_units("30.24"):
+		if s3.unit_side(uid) == "allied":
+			s3.unit_state[uid]["eliminated"] = true
+	s3.invalidate_zoc()
+	check("5.3 Waalhaven supply head lands at 30.24",
+		air3.queue_order("Waalhaven", "30.24", "air_landing")["ok"], true)
 
 
 func _check_preview_ui() -> void:

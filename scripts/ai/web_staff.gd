@@ -19,7 +19,7 @@ func _origin() -> String:
 	return str(origin) if origin is String else ""
 
 
-static func site_payload(events: Array, intent: String) -> Dictionary:
+static func site_payload(events: Array, intent: String, context: Dictionary = {}) -> Dictionary:
 	var facts := []
 	for event in events:
 		var item := {}
@@ -27,7 +27,10 @@ static func site_payload(events: Array, intent: String) -> Dictionary:
 			if event.has(k):
 				item[k] = event[k]
 		facts.append(item)
-	return {"events": facts, "intent": intent.strip_edges().left(480 if not facts.is_empty() and facts[0].kind in ["operation","interpret"] else 160)}
+	var payload := {"events": facts, "intent": intent.strip_edges().left(480 if not facts.is_empty() and facts[0].kind in ["operation","interpret"] else 160)}
+	if not context.is_empty():
+		payload["context"] = context
+	return payload
 
 
 func send(http: HTTPRequest, entered: String, intent: String, events: Array) -> String:
@@ -43,8 +46,11 @@ func send(http: HTTPRequest, entered: String, intent: String, events: Array) -> 
 	http.body_size_limit = 8192
 	http.accept_gzip = false
 	var error := http.request(origin + SITE_PATH, PackedStringArray(["Content-Type: application/json"]),
-		HTTPClient.METHOD_POST, JSON.stringify(site_payload(events, intent)))
-	return "" if error == OK else "无法连接本站参谋服务，请先参考本地军情。"
+		HTTPClient.METHOD_POST, JSON.stringify(site_payload(events, intent, _payload_context())))
+	if error != OK:
+		return "无法连接本站参谋服务，请先参考本地军情。"
+	_note_sent(intent, events)
+	return ""
 
 
 func receive(result: int, status: int, body: PackedByteArray, events: Array) -> Dictionary:
@@ -52,7 +58,7 @@ func receive(result: int, status: int, body: PackedByteArray, events: Array) -> 
 		return {"error": "未能连接本站参谋服务，请先参考本地军情。"}
 	var response := _object(body.get_string_from_utf8())
 	if status == 200:
-		return checked_advice(response, events)
+		return _finish_request(events, checked_advice(response, events))
 	if status == 429:
 		if response.get("error") == "DAILY_LIMIT":
 			return {"error": "本站今日咨询额度已用完，请先参考本地军情。"}

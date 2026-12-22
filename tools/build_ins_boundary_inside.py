@@ -14,8 +14,10 @@ RGB 189,28,39，线旁印有 "XXX Corps Boundary"），与荷兰/德国国境线
 所以：
 1. `military` 格按六角邻接分成连通链，丢掉长度 1 的孤立格（印刷文字/杂红）；
 2. 长链之间若只差 1–2 格（点划线断口），用共享邻格把断口补回；
-3. 两条链各自排序（从西端走到马斯河端），串成一个闭合环；
-4. 环内 + 线格 = 走廊 corridor（含线格，规则说线格合法）；
+3. 两条链各自排序（从西端走到马斯河端），只确定线格集，不再用两线
+   端点直连线闭合（会把马斯河南岸桥头格切掉）；
+4. 从 Entry Area A 沿格邻接洪泛：marked line 格是边界不可穿越，马斯河以北由
+   river_regions.json 的 north_of_maas 另行判界内；洪泛结果并入线格；
 5. 马斯河以北不写进本文件——那边由 river_regions.json 的 north_of_maas 提供，
    避免两份数据打架。
 
@@ -29,11 +31,14 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 MAP = ROOT / "data" / "works" / "ins" / "map.json"
+RIVER_REGIONS = ROOT / "data" / "works" / "ins" / "river_regions.json"
 OUT = ROOT / "data" / "works" / "ins" / "boundary_inside.json"
 
 data = json.loads(MAP.read_text(encoding="utf-8"))
 raw = data["hexes"]
 hexes = raw if isinstance(raw, dict) else {h["id"]: h for h in raw}
+river_regions = json.loads(RIVER_REGIONS.read_text(encoding="utf-8"))
+north_maas = set(river_regions.get("north_of_maas", []))
 
 
 def neighbours(k):
@@ -112,34 +117,33 @@ merged = [p for p in merged if p]
 merged.sort(key=len, reverse=True)
 
 line_a, line_b = merged[0], merged[1]
-ring = [(hexes[k]["cx"], hexes[k]["cy"]) for k in line_a] + \
-       [(hexes[k]["cx"], hexes[k]["cy"]) for k in reversed(line_b)]
-
-
-def inside(cx, cy):
-    hit = False
-    n = len(ring)
-    j = n - 1
-    for i in range(n):
-        xi, yi = ring[i]
-        xj, yj = ring[j]
-        if (yi > cy) != (yj > cy):
-            if cx < (xj - xi) * (cy - yi) / (yj - yi) + xi:
-                hit = not hit
-        j = i
-    return hit
-
-
-corridor = sorted(k for k, h in hexes.items() if h.get("on_map") and inside(h["cx"], h["cy"]))
 lines = sorted(set(line_a) | set(line_b) | gaps)
-corridor = sorted(set(corridor) | set(lines))
+line_set = set(lines)
+
+# 4. 从 Entry Area A 沿格邻接洪泛。marked line 格是边界，不能穿过；
+#    马斯河以北由 river_regions.json 单独算界内，不重复塞进 corridor。
+#    这样马斯河南岸一直到河边的桥头格（如 Grave 桥 C.59.6）不会被
+#    两线端点的直线弦切掉。
+start = "E_Bot.1.13"
+inside = {start}
+stack = [start]
+while stack:
+    cur = stack.pop()
+    for nb in neighbours(cur):
+        if nb in line_set or nb in north_maas or nb in inside:
+            continue
+        if not hexes[nb].get("on_map"):
+            continue
+        inside.add(nb)
+        stack.append(nb)
+corridor = sorted(inside | line_set)
 assert "E_Bot.1.13" in corridor, "Entry Area A 必须在界内"
 
 payload = {
     "workId": "it-never-snows",
     "clause": "2.2",
     "title": "The XXX Corps Boundary",
-    "method": "map.json hex.border=='military'（亮红点划线 189,28,39）→ 两条连通链 → 串成闭合环 → 环内 + 线格",
+    "method": "map.json hex.border=='military'（亮红点划线 189,28,39）→ 两条连通链 → 从 Entry Area A 穿过线格洪泛 → 走廊 corridor；线格并入",
     "source": "data/works/ins/map.json · border=military",
     "endpoints": {
         "line_a": [line_a[0], line_a[-1]],

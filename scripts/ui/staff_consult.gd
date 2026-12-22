@@ -93,9 +93,9 @@ func setup(service: Service, events: Array, current: Callable, locate: Callable,
 	add_child(_http)
 	_http.request_completed.connect(_completed)
 	if _service.site_managed():
-		_line("点击发送后，本站将以下军情和您的意图交给 DeepSeek 研判。请勿填写个人信息或密钥。", AMBER)
+		_line("点击发送后，本站将以下军情、您的意图和本局此前研判摘要交给 DeepSeek 研判。请勿填写个人信息或密钥。", AMBER)
 	else:
-		_line("仅在点击发送时，将以下军情和您的意图发往 DeepSeek 官方 API，按账户用量计费。", AMBER)
+		_line("仅在点击发送时，将以下军情、您的意图和本局此前研判摘要发往 DeepSeek 官方 API，按账户用量计费。", AMBER)
 	for i in events.size():
 		_link_line("%d.  %s" % [i + 1, Staff.reply(events[i])], SAND)
 	_intent = _input_field("指挥官意图（选填）    例如  优先保全掷弹兵，哪件事最急？")

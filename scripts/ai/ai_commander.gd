@@ -38,7 +38,7 @@ func setup(p_state: GameState, p_side: String, p_difficulty = AiDifficultyScript
 	state = p_state
 	side = p_side
 	difficulty = AiDifficultyScript.normalize(p_difficulty)
-	# 三档只在这里切换：新兵 = 现 SimpleAI 基线；老兵/王牌 = 评分脑 TacticalAI
+	# 各档只在这里切换：新兵 = 现 SimpleAI 基线；老兵/王牌/史实 = 评分脑 TacticalAI
 	# （王牌在老兵评分上做有限前瞻 + 超预算降级）。set_brain() 注入的自定义脑保留。
 	if not _custom_brain:
 		var want = SimpleAIScript if difficulty == AiDifficultyScript.RECRUIT else TacticalAIScript
@@ -91,7 +91,10 @@ func campaign_options() -> Dictionary:
 
 func decision_history() -> Array:
 	if brain is SimpleAIScript and brain.planner != null:
-		return brain.planner.corridor.history.duplicate(true)
+		var frames: Array = brain.planner.corridor.history.duplicate(true)
+		if difficulty == AiDifficultyScript.HISTORICAL:
+			frames.append_array(brain.planner.historical.history.duplicate(true))
+		return frames
 	return []
 
 

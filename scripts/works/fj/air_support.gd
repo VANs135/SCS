@@ -337,21 +337,64 @@ func confirm_choice(hx: String) -> Dictionary:
 func _resolve_barrages() -> void:
 	var l := _ledger()
 	var shots: Array = []
+	var batch: Array = []
+	var aa_payloads: Array = []
 	for order in l["orders"].values():
 		var rating := _aa_rating(order["hex"])
+		var aa_payload: Dictionary = {}
+		if rating > 0:
+			var gun_hexes: Array = []
+			var ship_hexes: Array = []
+			var gun_uids: Array = []
+			var gun_infos: Array = []
+			gun_uids.append_array(_mandatory_guns(order["hex"]))
+			gun_uids.append_array(fire.allocated_aa_units(str(l.get("defender", g.other_side(g.active_side))), order["hex"]))
+			for gun in gun_uids:
+				var ghx: String = str(g.unit_state[gun]["hex"]) if g.unit_state.has(gun) else ""
+				if ghx != "" and not gun_hexes.has(ghx):
+					gun_hexes.append(ghx)
+				var is_ship: bool = ghx != "" and g.unit_class(gun) == "ship"
+				if is_ship and not ship_hexes.has(ghx):
+					ship_hexes.append(ghx)
+				var dup := false
+				for gi in gun_infos:
+					if str(gi["uid"]) == str(gun):
+						dup = true
+						break
+				if not dup and ghx != "":
+					gun_infos.append({"uid": str(gun), "hex": ghx, "rating": fire.aa_unit_rating(gun),
+						"ship": is_ship, "name": g.unit_name(gun)})
+			var order_uid: String = str(order["uid"])
+			var model: String = str(l["reserve"].get(order_uid, ""))
+			var target_img: String = ("res://assets/markers/fj/" + str(aircraft[model]["image"])) if aircraft.has(model) else ""
+			aa_payload = {"target": order["hex"], "rating": rating,
+				"gun_hexes": gun_hexes, "ship_hexes": ship_hexes, "guns": gun_infos,
+				"target_kind": "air", "target_image": target_img, "target_uid": order_uid,
+				"target_model": model, "side": g.other_side(g.active_side)}
+		var repelled := false
 		if rating > 0 and g.roll_d6() <= rating:
+			repelled = true
 			g.log_event("%s 在 %s 被防空击退" % [order["uid"], order["hex"]])
 		else:
 			shots.append(order)
+		if not aa_payload.is_empty():
+			aa_payload["target_survives"] = not repelled
+			aa_payloads.append(aa_payload)
 	for order in shots:
 		var uid: String = order["uid"]
 		var hx: String = order["hex"]
 		var kind: String = l["reserve"][uid]
 		var stats: Dictionary = aircraft[kind]
+		batch.append({"kind": kind, "hex": hx, "uid": str(uid)})
 		fire.barrage_hex(g.active_side, int(stats["rating"]), hx, true)
 		if stats.has("adjacent"):
 			for neighbor in HexGrid.neighbors(hx):
 				if g.hexes.has(neighbor) and g.profile.in_play_area(neighbor):
 					fire.barrage_hex(g.active_side, int(stats["adjacent"]), neighbor, true, true)
+	# 先安排轰炸机进场，再发防空：特效层据此把防空火力直接对准来袭飞机。
+	if not batch.is_empty():
+		g.fx_event.emit("air_fj_batch", {"orders": batch, "side": g.active_side})
+	for ap in aa_payloads:
+		g.fx_event.emit("aa", ap)
 	l["orders"] = {}
 	l["stage"] = "closed"

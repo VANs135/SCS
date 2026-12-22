@@ -57,10 +57,12 @@ func _init(p_difficulty: String = "veteran") -> void:
 	difficulty = p_difficulty
 
 
+func _planning_level() -> String:
+	return difficulty
+
+
 func setup(p_state: GameState, p_side: String) -> void:
 	super.setup(p_state, p_side)
-	if planner != null:
-		planner.difficulty = difficulty
 	evaluator = AiEvaluatorScript.new()
 	evaluator.setup(p_state, p_side, difficulty)
 	if planner != null:
@@ -71,6 +73,7 @@ func set_difficulty(p_difficulty: String) -> void:
 	difficulty = p_difficulty
 	if planner != null:
 		planner.difficulty = p_difficulty
+		planner.invalidate()
 	if evaluator != null:
 		evaluator.difficulty = p_difficulty
 
@@ -335,6 +338,7 @@ func _step_move() -> bool:
 		# 战役计划层预留：已达成目标的守备单位留在原地（超堆叠疏散/断补回网例外）。
 		if directive.is_empty() and not scoped and planner != null and planner.is_reserved(uid) and not disperse and not escape_oos:
 			continue
+		var crossing := false
 		# 整桥/跨格桥判控制要求“跨过整座桥”（FJ 4.0a）：途径带 route 的
 		# 未达成胜利路径时，踩在桥面上就向另一端穿过去，而不是停在桥中。
 		if not disperse and not escape_oos and evaluator != null:
@@ -357,6 +361,7 @@ func _step_move() -> bool:
 					cross_goal = str(route[0])
 				break
 			if cross_goal != "" and state.hexes.has(cross_goal):
+				crossing = true
 				goal = cross_goal
 				goal_d = HexGrid.distance(start, goal)
 		var field := _walk_cached(uid)
@@ -370,6 +375,17 @@ func _step_move() -> bool:
 			if post != "" and _apply_move(uid, post, reach, field):
 				log_lines.append("道路阻击 %s → %s" % [state.unit_name(uid), post])
 				return true
+		var historic_goal := ""
+		if difficulty == "historical" and not scoped and directive.is_empty() and not disperse and not escape_oos \
+				and not state.is_exit_hex(goal) and not crossing:
+			var points: Array = planner.historical.targets(state,side,uid)
+			historic_goal = _nearest(start,points)
+			if historic_goal != "" and historic_goal != start:
+				var distance := HexGrid.distance(start,historic_goal)
+				if distance < 9000 and reach.keys().any(func(h):
+					return state.hexes.has(h) and state.stack_room_at(h,side) > 0 and HexGrid.distance(h,historic_goal) < distance):
+					goal = historic_goal
+					goal_d = distance
 		var start_pull: float = evaluator.target_pull_for(uid, start)
 		var start_tw: float = evaluator.target_weight(start)
 		var open_any: bool = disperse or escape_oos
@@ -399,6 +415,8 @@ func _step_move() -> bool:
 				continue
 			var cost := float(reach[hx])
 			var sc: float = evaluator.move_score(uid, start, h, stack, leave_entry, start_pull, start_tw)
+			if historic_goal != "" and goal == historic_goal and not is_exit_hit:
+				sc += 2.5 * float(goal_d - d)
 			if not directive.is_empty() and not is_exit_hit:
 				sc += float(goal_d - d) * (5.5 if directive.posture == "press" else 3.8)
 				if h == goal:
@@ -448,6 +466,9 @@ func _step_move() -> bool:
 			if pick_score <= stay + 0.05:
 				continue
 		if _apply_move(uid, pick, reach, field):
+			if historic_goal != "" and goal == historic_goal:
+				planner.historical.history.append({"type":"historical_move","turn":state.turn,
+					"phase":state.phase_name(),"side":side,"unit":uid,"from":start,"to":pick,"target":goal})
 			return true
 		# 规则层拒绝时，记录该起落在本阶段不再重试同一候选会重复撞墙；
 		# 直接把这一枚从队列跳过即可，下一次 step 会换下一枚。
@@ -653,7 +674,7 @@ func _pick_terrain_loss_unit(units: Array) -> String:
 
 
 ## 飘散/空投修正落点：避敌、避 ZOC、保补给、靠近目标。
-func _pick_drop_option(options: Array) -> String:
+func _pick_drop_option(options: Array, uid := "") -> String:
 	if options.is_empty():
 		return ""
 	evaluator.ensure()
@@ -664,6 +685,10 @@ func _pick_drop_option(options: Array) -> String:
 		if h == "" or not state.hexes.has(h):
 			continue
 		var sc: float = evaluator.target_pull(h) - evaluator.threat_at(h) * 0.5
+		if difficulty == "historical":
+			var point := _nearest(h,planner.historical.targets(state,side,uid))
+			if point != "":
+				sc += 4.0 / (1.0 + HexGrid.distance(h,point))
 		if evaluator.is_zoc(h):
 			sc -= 2.0
 		if evaluator.supply_known() and not evaluator.in_supply(h):
@@ -684,7 +709,7 @@ func _step_ins_airdrop() -> Dictionary:
 		var options: Array = pending.get("options", [])
 		if options.is_empty():
 			return {}
-		var pick := _pick_drop_option(options)
+		var pick := _pick_drop_option(options,str(pending.get("uid","")))
 		var fixed: Dictionary = state.airdrop_confirm_adjust(pick)
 		if not bool(fixed.get("ok", false)) and pick != str(options[0]):
 			pick = str(options[0])
@@ -719,6 +744,9 @@ func _deploy_group(index: int) -> bool:
 		return false
 	evaluator.ensure()
 	var enemies: Array = state.enemy_hex_set(side).keys()
+	var axis := []
+	if difficulty == "historical" and not ids.is_empty():
+		axis = planner.historical.targets(state,side,str(ids[0]))
 	var best := ""
 	var best_score := -INF
 	for hx in entries:
@@ -727,6 +755,10 @@ func _deploy_group(index: int) -> bool:
 		if not ids.all(func(uid): return state.can_place_reinforcement(index, hx, uid).get("ok", false)):
 			continue
 		var sc: float = evaluator.target_pull(str(hx)) * 5.0 + evaluator.target_weight(str(hx)) * 2.0
+		if not axis.is_empty():
+			var nearest := _nearest(hx,axis)
+			if nearest != "":
+				sc += 12.0 / (1.0 + 0.2 * HexGrid.distance(hx,nearest))
 		sc -= float(state.stack_count(hx, side)) * 1.5
 		var radius := state.profile.road_march_enemy_distance()
 		if radius > 0:
@@ -780,6 +812,8 @@ func combat_choice() -> Dictionary:
 		if col < COMBAT_MIN_COL:
 			continue
 		var tw_c: float = evaluator.target_weight(h)
+		if difficulty == "historical" and h in planner.historical.focus:
+			tw_c += 2.0
 		if staff_campaign != null:
 			var priority := staff_campaign.weight(state,h,ids)
 			if priority == 0.0 and ids.all(func(u):return not staff_campaign.task(u).is_empty()):

@@ -4,7 +4,7 @@ extends RefCounted
 ## 新 AI 方案（SCS-AI-战役意图与判胜对照）的战役计划层：
 ## - 从 profile.ai_brief / ai_victory 读取胜利条件与显式胜法 win_plans；
 ## - 维护当前计划、最晚行动时点、预留守备单位、改案理由与被放弃的最佳备选；
-## - 只读 GameState（不结算、不掷骰、不消耗 state.rng），三档 AI 共用同一份计划。
+## - 只读 GameState（不结算、不掷骰、不消耗 state.rng），各档 AI 共用同一份计划。
 ##
 ## 计划字段由作品 profile 提供：
 ##   win_plans: [{id, owner, side, label, mode: all|count|score, requires, count,
@@ -28,6 +28,7 @@ var latest_actions: Array = []
 var emergency_mult := 1.0
 var emergency_hexes: Array = []
 var exit_goal_met := false
+var historical := preload("res://scripts/ai/historical_plan.gd").new()
 var corridor := preload("res://scripts/ai/ai_corridor_plan.gd").new()
 var traffic := preload("res://scripts/ai/ai_road_analysis.gd").new()
 var operations := preload("res://scripts/ai/ai_operations.gd").new()
@@ -50,6 +51,7 @@ var _latest_by_plan: Dictionary = {}
 func setup(p_state: GameState, p_side: String, p_difficulty := "veteran") -> void:
 	operations = preload("res://scripts/ai/ai_operations.gd").new()
 	corridor = preload("res://scripts/ai/ai_corridor_plan.gd").new()
+	historical = preload("res://scripts/ai/historical_plan.gd").new()
 	_prev_primary_id = ""
 	_prev_primary_label = ""
 	change_log.clear()
@@ -97,6 +99,8 @@ func _rebuild() -> void:
 	for p in victory.get("paths", []):
 		if p is Dictionary and str(p.get("id", "")) != "":
 			_paths_meta[str(p.get("id", ""))] = p
+	if difficulty == "historical":
+		historical.rebuild(state, side, _paths_meta)
 	_compile_plans()
 	_goal_w.clear()
 	_hold_w.clear()
@@ -150,6 +154,7 @@ func _rebuild() -> void:
 	_build_latest_actions()
 	_build_reserves()
 	traffic.rebuild(state)
+	corridor.historical = difficulty == "historical"
 	corridor.rebuild(state, side, primary, _paths_meta, reserves)
 	if corridor.active:
 		corridor.roads = traffic.assess(state, corridor.cuts)
@@ -353,7 +358,7 @@ func _evaluate_plan(plan: Dictionary) -> void:
 	plan["feasible"] = feasible
 	var priority := float(int(plan.get("tier", 1)) * 100)
 	if bool(plan.get("historical", false)):
-		priority += 2.0
+		priority += 350.0 if difficulty == "historical" and plan.get("owner") == side and feasible else 2.0
 	var pp3 := _progress_for_path(str(plan.get("progress_path", "")))
 	if not pp3.is_empty():
 		var need3 := int(pp3.get("need", 0))

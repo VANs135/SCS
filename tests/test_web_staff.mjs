@@ -6,6 +6,7 @@ import { createServer } from 'node:http';
 import { once } from 'node:events';
 import { readJsonBody, server } from '../web/relay_server.mjs';
 import { createStaffHandler, loadRoster } from '../web/staff_api.mjs';
+import { readFile } from 'node:fs/promises';
 
 const roster = await loadRoster();
 const origin = 'https://37qbxvc3zs8xarxktg9.traesite.cn';
@@ -76,6 +77,40 @@ test('interpret: send only the written order and accept bounded proposals',async
     const bad=await start(t,{provider:()=>completion(data)});
     assert.equal((await bad.post(body)).status,502);
   }
+});
+
+test('persona shared and per-game context forwarded within strict limits',async t=>{
+  const persona = JSON.parse(await readFile(new URL('../data/ai/staff_persona.json', import.meta.url), 'utf8'));
+  const context = {work:'it-never-snows', scenario:'5.12', side:'allied',
+    history:[{kind:'march', intent:'先接防桥头', answer:'建议从 45.08 前往 45.09。'}]};
+  const c = await start(t);
+  assert.equal((await c.post({...valid, context})).status,200);
+  const sent = JSON.parse(c.calls[0].opt.body);
+  assert.equal(sent.messages[0].content, persona.style + '\n' + persona.tasks.consult);
+  assert.match(sent.messages[0].content, /大肥鱼/);
+  const data = JSON.parse(sent.messages[1].content);
+  assert.equal(data.context.作品, '不下雪');
+  assert.equal(data.context.剧本, '5.12');
+  assert.equal(data.context.指挥方, '盟军');
+  assert.deepEqual(data.context.此前对话, [{事项:'行军', 指挥官意图:'先接防桥头', 参谋意见:'建议从 45.08 前往 45.09。'}]);
+  const interpret = await start(t,{provider:()=>completion({drafts:['三十军扫清当面之敌']})});
+  const body = {intent:'三十军扫清当面之敌', events:[{kind:'interpret'}], context};
+  assert.equal((await interpret.post(body)).status,200);
+  const sentInterpret = JSON.parse(interpret.calls[0].opt.body);
+  assert.equal(sentInterpret.messages[0].content, persona.style + '\n' + persona.tasks.interpret);
+  assert.deepEqual(JSON.parse(sentInterpret.messages[1].content).context, data.context);
+  const invalid = [
+    {...context, work:'unknown'}, {...context, scenario:'5.x'}, {...context, side:'neutral'},
+    {...context, extra:true}, {...context, history:'x'},
+    {...context, history:Array(7).fill(context.history[0])},
+    {...context, history:[{...context.history[0], kind:'custom'}]},
+    {...context, history:[{...context.history[0], answer:'sk-not-allowed'}]},
+    {...context, history:[{...context.history[0], intent:'x'.repeat(481)}]},
+    {...context, history:[{...context.history[0], answer:'长'.repeat(1601)}]},
+  ];
+  const bad = await start(t);
+  for (const item of invalid) assert.equal((await bad.post({...valid, context:item})).status,400);
+  assert.equal(bad.calls.length,0);
 });
 
 test('march: fabricated coordinates or a claim of execution cannot replace the local brief',async t=>{
@@ -155,7 +190,7 @@ test('only supported SCS facts, named units and corrected exit edges reach the p
   assert.equal((await c.post(valid,{'Sec-Fetch-Site':'cross-site'})).status,403);
   assert.equal((await c.post(valid,{'Content-Type':'text/plain'})).status,400);
   assert.equal((await c.post(valid,{Authorization:'Bearer client-token'})).status,400);
-  assert.equal((await c.post({...valid,intent:'x'.repeat(5000)})).status,413);
+  assert.equal((await c.post({...valid,intent:'x'.repeat(20000)})).status,413);
   for (const bad of [
     {...valid,messages:[]},{...valid,model:'other'},{...valid,intent:'x'.repeat(161)},
     {...valid,intent:'sk-not-for-intent'}, {...valid,events:[]},

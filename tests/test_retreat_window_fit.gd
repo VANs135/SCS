@@ -83,4 +83,28 @@ func _run() -> void:
 	check("retreat-loss confirm button is on screen",
 		app.choice_ok.get_global_rect().end.y <= 414.0, true)
 
+	# 战后推进窗：六处堆叠各出一枚算子，窗口与确认键同样必须在 414 屏内。
+	app.choice_title.text = "战后推进 · 盟军"
+	app.choice_sub.visible = false
+	app.choice_alt.visible = false
+	app.choice_ok.text = "确认推进"
+	app.choice_ok.disabled = false
+	app._cadv = uids.slice(0, 6)
+	app._cpaths = {}
+	app._cd = {"ok": true, "target": str(st.unit_state[uids[0]]["hex"]),
+		"attacker_ids": uids.slice(0, 6), "defender_ids": []}
+	app._clear_list()
+	for i in 6:
+		app._advance_group_row("ABCDEF"[i], [uids[i]])
+	app._fill_advance_note()
+	app._place_choice_card()
+	await _settle(app)
+	app._place_choice_card()
+	await process_frame
+	check("six-stack advance window stays compact", app.choice_card.size.y <= 340.0, true)
+	check("six-stack advance keeps confirm inside the 414px screen",
+		app.choice_card.position.y + app.choice_card.size.y <= 414.0, true)
+	check("advance confirm button is on screen",
+		app.choice_ok.get_global_rect().end.y <= 414.0, true)
+
 	quit(1 if fails > 0 else 0)

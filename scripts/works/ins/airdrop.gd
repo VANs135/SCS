@@ -1154,5 +1154,6 @@ func resolve_air_drop(uid: String, dz_hex: String, dir_roll: int, dist_roll: int
 				g.unit_state[uid]["no_move_turn"] = g.turn
 				result["landed_no_move"] = true
 			g.unit_air_dropped.emit(uid, landing)
+			g.fx_event.emit("landing", {"uid": uid, "hex": landing, "mode": ("glider" if is_glider else "para")})
 	return result
 

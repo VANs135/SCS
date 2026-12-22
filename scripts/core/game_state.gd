@@ -4,6 +4,12 @@ extends RefCounted
 ## Emitted after a paratrooper/glider actually lands on the map. The shell uses
 ## it to play the drop-and-settle animation; rules and headless tests can ignore it.
 signal unit_air_dropped(uid: String, hex: String)
+## 纯表现层事件：战斗/炮击/空袭/防空/空降等结算完成后发出，UI 可据此播放特效与音效；
+## 无监听者（headless 测试/AI/模拟）时不产生任何副作用，也不参与规则计算。
+signal fx_event(kind: String, payload: Dictionary)
+
+## 结算进行中时标记来源，供表现层把「单位破裂」对齐到对应弹着点。
+var _fx_elim_cause := ""
 
 ## SCS 1.8 core state.
 ## The core owns the SCS 1.8 common flow: turn/phase, ZOC, movement, stacking,
@@ -5396,6 +5402,7 @@ func roll_combat(target_hx: String, attacker_ids: Array, is_overrun: bool = fals
 		target_hx, atk, def, str(col["odds"]),
 		("（地形左移%d）" % shift if shift != 0 else ""),
 		("自动" if auto else (str(roll) if strengths.modifier == 0 else "%d%+d" % [roll, strengths.modifier])), result])
+	fx_event.emit("combat", detail)
 	return detail
 
 
@@ -5560,8 +5567,11 @@ func _step_loss_unit(uid: String) -> void:
 func eliminate_unit(uid: String) -> void:
 	if not is_alive(uid):
 		return
+	var dead_hex := str(unit_state[uid].get("hex", ""))
 	unit_state[uid]["eliminated"] = true
 	unit_state[uid]["hex"] = ""
+	fx_event.emit("eliminated", {"uid": uid, "hex": dead_hex, "side": unit_side(uid),
+		"cause": _fx_elim_cause})
 	invalidate_zoc()
 	eliminated.append({
 		"side": unit_side(uid),
@@ -5986,6 +5996,7 @@ func _continue_combat_advance() -> void:
 		unit_state[uid]["hex"] = hx
 		if profile != null and profile.has_method("on_unit_advanced"):
 			profile.on_unit_advanced(self, uid, cur, hx)
+		fx_event.emit("advance", {"uid": uid, "from": cur, "to": hx})
 		set_control(hx, unit_side(uid))
 		invalidate_zoc()
 		_log("%s 战后推进进入 %s" % [unit_name(uid), hx])
@@ -6135,7 +6146,12 @@ func barrage_declared(target_hx: String) -> Array:
 func resolve_barrage(uid: String, target_hx: String) -> Dictionary:
 	if barrage == null:
 		return {"ok": false, "reason": "无炮击系统"}
-	return barrage.resolve_barrage(self, uid, target_hx)
+	_fx_elim_cause = "barrage"
+	var res: Dictionary = barrage.resolve_barrage(self, uid, target_hx)
+	_fx_elim_cause = ""
+	if bool(res.get("ok", false)):
+		fx_event.emit("barrage", {"uid": uid, "target": target_hx, "rating": effective_barrage(uid)})
+	return res
 
 
 ## 1.10a：多单位同格时减损单位由玩家点选；这一步把点选结果落成减损/消灭。
@@ -6157,7 +6173,12 @@ func air_can_name(side: String, target_hx: String) -> bool:
 func resolve_air_strike(side: String, target_hx: String) -> Dictionary:
 	if barrage == null:
 		return {"ok": false, "reason": "无空袭系统"}
-	return barrage.resolve_air_strike(self, side, target_hx)
+	_fx_elim_cause = "air_strike"
+	var res: Dictionary = barrage.resolve_air_strike(self, side, target_hx)
+	_fx_elim_cause = ""
+	if bool(res.get("ok", false)):
+		fx_event.emit("air_strike", {"side": side, "target": target_hx, "result": res})
+	return res
 
 
 func air_remaining(side: String) -> int:
