@@ -327,6 +327,8 @@ func _apply_command(kind: String, side: String, payload: Dictionary) -> Dictiona
 			return {"ok": true}
 		"combat":
 			return _do_combat(side, payload)
+		"overrun":
+			return _do_overrun(side, payload)
 		"barrage":
 			return _do_barrage(side, payload)
 		"barrage_begin":
@@ -421,6 +423,24 @@ func _do_combat(side: String, payload: Dictionary) -> Dictionary:
 				"detail": "%s 不能参加这次攻击" % str(raw)}
 	state.notice = ""
 	var d: Dictionary = state.roll_combat(target, attackers)
+	if d.is_empty() or not bool(d.get("ok", false)):
+		return {"ok": false, "error": Proto.ERR_ILLEGAL,
+			"detail": str(d.get("reason", state.notice))}
+	combat = {"d": d, "stage": ST_DEF_LOSS, "plan": {}}
+	return {"ok": true}
+
+
+## 移动/进击阶段的突袭（6.0）：与战斗共用同一套战果待选流程，
+## 由裁判掷骰、记录突袭花费并交给 Flow 分发守方/攻方选择。
+func _do_overrun(side: String, payload: Dictionary) -> Dictionary:
+	if not combat.is_empty():
+		return {"ok": false, "error": Proto.ERR_ILLEGAL, "detail": "上一场战斗未结算"}
+	var uid := str(payload.get("uid", ""))
+	var target := str(payload.get("target", ""))
+	if not state.is_alive(uid) or str(state.unit_side(uid)) != side:
+		return {"ok": false, "error": Proto.ERR_WRONG_SEAT}
+	state.notice = ""
+	var d: Dictionary = state.resolve_overrun(uid, target, true)
 	if d.is_empty() or not bool(d.get("ok", false)):
 		return {"ok": false, "error": Proto.ERR_ILLEGAL,
 			"detail": str(d.get("reason", state.notice))}

@@ -2468,7 +2468,9 @@ func _build_air_pick() -> void:
 	air_pick_fire.custom_minimum_size = Vector2(0, 26)
 	air_pick_fire.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	air_pick_fire.add_theme_font_size_override("font_size", 10)
-	air_pick_fire.pressed.connect(func(): _declare_air_pick(_air_pick_sel, _air_pick_bd))
+	air_pick_fire.pressed.connect(func():
+		# 1.9b：拆分子单枚投入，`_air_pick_sel` 此时为 0（正牌选择已清空）。
+		_declare_air_pick(1 if _air_pick_bd else _air_pick_sel, _air_pick_bd))
 	foot.add_child(air_pick_fire)
 	# 兼容旧测试/外部引用：保留空 list 指针，不再参与布局。
 	air_pick_list = VBoxContainer.new()
@@ -10045,6 +10047,12 @@ func _commit_overrun_pick() -> void:
 
 
 func _run_overrun(uid: String, hx: String) -> void:
+	if _is_net():
+		# 联机突袭必须交给裁判掷骰并进入战果待选，不能在本机直接结算。
+		_close_choice()
+		_end_mode()
+		_net_submit("overrun", {"uid": uid, "target": hx})
+		return
 	var d: Dictionary = state.resolve_overrun(uid, hx, true)
 	if not bool(d.get("ok", false)):
 		_note("无法突袭", str(d.get("reason", "")))
@@ -13599,7 +13607,7 @@ func _net_show_combat(view: Dictionary) -> void:
 	var d: Dictionary = combat.get("d", {})
 	if d.is_empty():
 		return
-	_show_combat_card("战斗", d)
+	_show_combat_card("突袭" if bool(combat.get("overrun", false)) else "战斗", d)
 
 
 # ---------------------------------------------------------------- 联机待选
