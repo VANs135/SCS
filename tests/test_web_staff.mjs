@@ -121,6 +121,25 @@ test('march: fabricated coordinates or a claim of execution cannot replace the l
   }
 });
 
+test('consult: bracketed short coordinate matches the same hex, other hexes still rejected',async t=>{
+  const guard = {kind:'guard', at:'E42.21', empty:true};
+  const body = {events:[guard], intent:'该地要不要接防？'};
+  for (const brief of [
+    'E42.21（42.21）为我军已控要地，当前无人驻守，建议先派兵警戒或接防。',
+    'E42.21 为我军已控要地，现无人驻守，建议就近派兵接防。',
+  ]) {
+    const c = await start(t,{provider:()=>completion({choice:1,brief})});
+    assert.deepEqual(await (await c.post(body)).json(),{choice:1,brief});
+  }
+  for (const brief of [
+    'E42.21（43.21）为我军已控要地，建议先派兵接防。',
+    'E42.21（F42.21）为我军已控要地，建议先派兵接防。',
+  ]) {
+    const c = await start(t,{provider:()=>completion({choice:1,brief})});
+    assert.deepEqual(await (await c.post(body)).json(),{choice:1,brief:''});
+  }
+});
+
 test('operation: one response per formation, no injected actions or unavailable tasks',async t=>{
   const one = {kind:'operation',formation:'1abn',tasks:['arnhem','zone'],status:['threat','pending'],duration:0};
   const two = {...one,formation:'82abn',tasks:['grave','nijmegen'],duration:1};

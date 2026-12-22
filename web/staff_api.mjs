@@ -243,13 +243,21 @@ async function ask(fetchImpl, key, facts, events, signal) {
   if (!only(data, ['choice','brief']) || !Number.isInteger(data.choice) ||
       data.choice < 1 || data.choice > events.length || typeof data.brief !== 'string') return null;
   const e = events[data.choice - 1];
-  const required = [e.at, e.unit, e.enemy, e.via, e.destination].filter(Boolean);
+  const hexes = [e.at, e.via, e.destination].filter(Boolean);
   const brief = data.brief.trim();
+  const lower = brief.toLowerCase();
+  // 参谋提示常把地图格写成「E42.21（42.21）」：允许省略前方地图字母的同一格坐标，但不得出现其他坐标。
+  const hexAllowed = new Set(hexes.flatMap(h => /^[a-f]\d/i.test(h) ? [h.toLowerCase(), h.toLowerCase().slice(1)] : [h.toLowerCase()]));
+  const hexOk = hexes.every(h => {
+    const k = h.toLowerCase();
+    return lower.includes(k) || (/^[a-f]\d/i.test(k) && lower.includes(k.slice(1)));
+  });
+  const namedOk = [e.unit, e.enemy].filter(Boolean).every(name => brief.includes(name));
   // 禁止返回原始服务响应。不合格的表述置空，让游戏按所选编号回退到本地军情。
   const ok = brief.length <= 180 && !brief.includes(key) && !/sk-|https?:|[\x00-\x1f<>]|回合|阶段|小胜|大胜|玩家|算子|游戏|胜利|胜负/i.test(brief) &&
     !(e.kind === 'march' && /已(经)?(执行|下令|调动|派遣|出发|到达|抵达|命令|批准)/.test(brief.replace(/\s/g,''))) &&
-    required.every(name => brief.includes(name)) &&
-    (brief.match(/[a-f]?\d{1,2}\.\d{1,2}/gi) || []).every(h => required.includes(h));
+    namedOk && hexOk &&
+    (brief.match(/[a-f]?\d{1,2}\.\d{1,2}/gi) || []).every(h => hexAllowed.has(h.toLowerCase()));
   return {choice: data.choice, brief: ok ? brief : ''};
 }
 
