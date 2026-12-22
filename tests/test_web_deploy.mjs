@@ -1,9 +1,11 @@
 // node tests/test_web_deploy.mjs <FunctionWeb 源目录>
 import assert from 'node:assert/strict';
-import {readdir, readFile} from 'node:fs/promises';
+import {readdir, readFile, mkdtemp, cp, rm} from 'node:fs/promises';
 import {resolve, join} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {once} from 'node:events';
+import http from 'node:http';
+import {tmpdir} from 'node:os';
 
 const dir = resolve(process.argv[2]);
 const config = JSON.parse(await readFile(join(dir, 'execution-config.json'), 'utf8'));
@@ -87,3 +89,48 @@ try {
   assert.equal(calls,3);
   console.log('PASS  packaged interpretation, simulated provider only');
 } finally { enabled.server.close(); }
+
+// Brotli 预压缩：构建阶段生成 *.br，服务端按 Accept-Encoding 返回；缺失或客户端拒绝时回退原文件。
+const rawGet = (url, headers = {}, method = 'GET') => new Promise((ok, fail) => {
+  const req = http.request(url, {method, headers}, (res) => {
+    const chunks = [];
+    res.on('data', (c) => chunks.push(c));
+    res.on('end', () => ok({status: res.statusCode, headers: res.headers, body: Buffer.concat(chunks)}));
+  });
+  req.on('error', fail);
+  req.end();
+});
+const built = await mkdtemp(join(tmpdir(), 'scs-web-build-'));
+try {
+  await cp(dir, built, {recursive: true});
+  const {compressDir} = await import(pathToFileURL(join(built, 'compress.mjs')).href);
+  const done = await compressDir(join(built, 'html'));
+  const wasm = done.find((d) => d.name === 'index.wasm');
+  assert.ok(wasm && wasm.br < wasm.raw * 0.5, 'wasm brotli should be much smaller');
+  const {server} = await import(pathToFileURL(join(built, 'server.mjs')).href + '?check=br');
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const url = 'http://127.0.0.1:' + server.address().port;
+  try {
+    const brRes = await rawGet(url + '/index.wasm', {'accept-encoding': 'gzip, br'});
+    assert.equal(brRes.status, 200);
+    assert.equal(brRes.headers['content-encoding'], 'br');
+    assert.equal(brRes.headers['content-type'], 'application/wasm');
+    assert.match(String(brRes.headers.vary), /Accept-Encoding/i);
+    assert.equal(Number(brRes.headers['content-length']), wasm.br);
+    assert.equal(brRes.body.length, wasm.br);
+    const brEtag = brRes.headers.etag;
+    assert.ok(brEtag && brEtag.endsWith('-br"'));
+    const cached = await rawGet(url + '/index.wasm', {'accept-encoding': 'br', 'if-none-match': brEtag});
+    assert.equal(cached.status, 304);
+    const identity = await rawGet(url + '/index.wasm');
+    assert.equal(identity.status, 200);
+    assert.equal(identity.headers['content-encoding'], undefined);
+    assert.equal(Number(identity.headers['content-length']), wasm.raw);
+    const refused = await rawGet(url + '/index.wasm', {'accept-encoding': 'br;q=0'});
+    assert.equal(refused.headers['content-encoding'], undefined);
+    assert.equal(Number(refused.headers['content-length']), wasm.raw);
+    assert.equal((await rawGet(url + '/index.wasm.br')).status, 404);
+    console.log('PASS  brotli precompressed assets with identity fallback');
+  } finally { server.close(); }
+} finally { await rm(built, {recursive: true, force: true}); }

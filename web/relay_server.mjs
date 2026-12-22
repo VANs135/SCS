@@ -79,6 +79,31 @@ function staticMeta(file, name) {
   }
 }
 
+/** 浏览器是否接受 Brotli（br;q=0 视为不接受）。 */
+function acceptsBrotli(header) {
+  if (!header) return false;
+  for (const part of String(header).split(',')) {
+    const [name, ...params] = part.trim().toLowerCase().split(';');
+    if (name.trim() !== 'br') continue;
+    const q = params.map((s) => s.trim()).find((s) => s.startsWith('q='));
+    return !q || Number(q.slice(2)) > 0;
+  }
+  return false;
+}
+
+/** 预压缩副本（*.br）的元数据：构建阶段由 compress.mjs 生成；缺失时返回 null 走原文件。 */
+const brMeta = new Map();
+function brotliMeta(file, name, etag) {
+  if (brMeta.has(name)) return brMeta.get(name);
+  let meta = null;
+  try {
+    const info = statSync(new URL(`${file.href}.br`));
+    if (info.size > 0) meta = { etag: etag ? etag.replace(/"$/, '-br"') : '', size: info.size };
+  } catch {}
+  brMeta.set(name, meta);
+  return meta;
+}
+
 const pages = new Map();
 for (const route of routes.values()) {
   if (route.html && !pages.has(route.html)) {
@@ -391,21 +416,30 @@ export const server = http.createServer(async (request, response) => {
       const file = new URL(`./html/${target.file.split('/').map(encodeURIComponent).join('/')}`, import.meta.url);
       const meta = staticMeta(file, target.file);
       const etag = meta ? meta.etag : '';
+      const br = acceptsBrotli(request.headers['accept-encoding']) ? brotliMeta(file, target.file, etag) : null;
       const headers = {
         'Content-Type': mime[extname(target.file).toLowerCase()] || 'application/octet-stream',
         'Cache-Control': 'no-cache',
+        'Vary': 'Accept-Encoding',
         'X-Content-Type-Options': 'nosniff',
       };
-      if (etag) headers['ETag'] = etag;
-      if (meta) headers['Content-Length'] = String(meta.size);
-      if (etag && etagMatches(request.headers['if-none-match'], etag)) {
+      if (br) {
+        headers['Content-Encoding'] = 'br';
+        if (br.etag) headers['ETag'] = br.etag;
+        headers['Content-Length'] = String(br.size);
+      } else {
+        if (etag) headers['ETag'] = etag;
+        if (meta) headers['Content-Length'] = String(meta.size);
+      }
+      const responseEtag = headers['ETag'] || '';
+      if (responseEtag && etagMatches(request.headers['if-none-match'], responseEtag)) {
         delete headers['Content-Length'];
         response.writeHead(304, headers).end();
         return;
       }
       response.writeHead(200, headers);
       if (request.method === 'HEAD') response.end();
-      else pipeline(createReadStream(file), response).catch(() => response.destroy());
+      else pipeline(createReadStream(br ? new URL(`${file.href}.br`) : file), response).catch(() => response.destroy());
       return;
     }
     response.writeHead(404).end();

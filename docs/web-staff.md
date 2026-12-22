@@ -6,7 +6,7 @@ INS 盟军另可用「AI 拟令」。此请求只发原令与 `interpret` 类型
 
 ## 首次部署
 
-1. 在 [TRAE 站点](https://docs.trae.cn/ide_deploy-artifacts) 选择现有站点的全栈应用部署流程，使用 **整个 FunctionWeb 源目录**。根目录包含 `execution-config.json`、`server.mjs`、`staff_api.mjs`、`staff-persona.json`、`staff-units.json`、`relay_lobby.mjs`、`build.sh`、`run.sh` 和 `html/`。单独上传 `html/` 只能运行游戏，无法提供本站参谋和联机中继。
+1. 在 [TRAE 站点](https://docs.trae.cn/ide_deploy-artifacts) 选择现有站点的全栈应用部署流程，使用 **整个 FunctionWeb 源目录**。根目录包含 `execution-config.json`、`server.mjs`、`staff_api.mjs`、`staff-persona.json`、`staff-units.json`、`relay_lobby.mjs`、`compress.mjs`、`build.sh`、`run.sh` 和 `html/`。`build.sh` 会调用 `compress.mjs` 为 wasm/pck/js 生成 `.br` 预压缩副本，`server.mjs` 按 `Accept-Encoding` 返回，客户端不支持或副本缺失时回退原文件。单独上传 `html/` 只能运行游戏，无法提供本站参谋和联机中继。
 2. 将单独为站点准备的 DeepSeek 官方 Key 放入托管平台的服务端运行时密钥或私有环境变量 `SCS_DEEPSEEK_API_KEY`。此变量由启动后的 Node 进程读取。请勿将密钥写入 Git、部署目录、`execution-config.json`、前端脚本、Godot 资源、聊天消息或公开表单。打包程序不会导入本机密钥。根目录放置 `.env` 也不会被本服务自动读取。
 3. 站点默认允许 `https://37qbxvc3zs8xarxktg9.traesite.cn`。更换域名时，将 `SCS_STAFF_ORIGIN` 设为玩家打开游戏的浏览器源，包含协议和域名，省略路径。按需要调整 `SCS_STAFF_DAILY_LIMIT`。运行时变量发生变化后重启服务或重新部署。
 4. 若平台无法私密注入运行时变量，请先保留本地军情功能，或使用能私密注入变量的 Node 主机并让同域的 `/api/staff` 路径指向该服务。不要将 Key 随源码或压缩包一起上传。
