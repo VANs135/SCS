@@ -108,13 +108,13 @@ func _run() -> void:
 	var ai2 := Commander.new()
 	ai2.setup(st, "allied", "veteran")
 	ai2.begin_half_turn()
-	ai2.brain.evaluator.victory = {"score": int(opt_batch.get("vpCost", 2)),
-		"bands": [{"min": -999, "max": 3, "text": "荷军小胜"}, {"min": 4, "max": 999, "text": "荷军大胜"}],
-		"paths": [], "remaining_turns": 4}
-	ai2.brain.evaluator._rev = st.state_revision
-	ai2.brain.evaluator._turn = st.turn
 	st.phase = GameState.Phase.REINFORCEMENT
 	st.begin_phase()
+	# begin_phase() 会推进 state_revision；先让评估器对齐当前状态，再覆盖判胜数据，
+	# 否则下一次 ensure() 会重建并把测试档位覆盖回去。
+	ai2.brain.evaluator.ensure()
+	ai2.brain.evaluator.victory = {"score": 4, "bands": [{"min": -999, "max": 3, "text": "荷军小胜"}, {"min": 4, "max": 999, "text": "荷军大胜"}],
+		"paths": [], "remaining_turns": 4}
 	var declined := false
 	if st.reinforcement_hold_pending:
 		ai2.step()
