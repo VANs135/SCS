@@ -4283,6 +4283,9 @@ func _build_reinf_window() -> void:
 	scroll.add_child(reinf_list)
 	reinf_hint = Label.new()
 	reinf_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	# 先给自动换行标签一个有效宽度：隐藏窗初次布局前宽度仍是 0，
+	# 此时设长文案会被按逐字换行算出几百像素的最小高度，把增援窗撑大且不回落。
+	reinf_hint.custom_minimum_size = Vector2(280, 0)
 	reinf_hint.add_theme_font_size_override("font_size", 8)
 	reinf_hint.add_theme_color_override("font_color", Color(0.74, 0.70, 0.60))
 	box.add_child(reinf_hint)

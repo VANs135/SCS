@@ -97,6 +97,8 @@ func _run() -> void:
 func _check_rostov() -> void:
 	var app = await _open("rostov-41", "2.2", "axis", 2)
 	check("ROS 2.2 增援窗打开", app.reinf_window.visible, true)
+	check("ROS 2.2 增援窗首次打开高度正常",
+		app.reinf_window.size.y <= 340.0 and app.reinf_hint.get_combined_minimum_size().y < 40.0, true)
 	check("ROS 2.2 同区两编制共用一个选项卡", app.reinf_tabs.get_child_count(), 1)
 	check("ROS 2.2 页内两编制各占一格网",
 		app.reinf_list.find_children("*", "GridContainer", true, false).size(), 2)
@@ -117,6 +119,7 @@ func _check_rostov() -> void:
 func _check_fj() -> void:
 	var app = await _open("fallschirmjaeger", "5.2", "allied", 6, true)
 	check("FJ 5.2 增援窗打开", app.reinf_window.visible, true)
+	check("FJ 5.2 增援窗首次打开高度正常", app.reinf_window.size.y <= 340.0, true)
 	check("FJ 5.2 不同入场区分选项卡", app.reinf_tabs.get_child_count(), 2)
 	check("FJ 5.2 全窗只有一个自动入场", _auto_buttons(app).size(), 1)
 	var d_tab := _tab(app, "D")
