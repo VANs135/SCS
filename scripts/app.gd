@@ -33,7 +33,10 @@ const Staff = preload("res://scripts/ai/ai_staff.gd")
 const StaffConsult = preload("res://scripts/ui/staff_consult.gd")
 const StaffOrders = preload("res://scripts/ai/ai_staff_orders.gd")
 const StaffDock = preload("res://scripts/ui/staff_dock.gd")
+const HexTip = preload("res://scripts/ui/hex_tip.gd")
 var staff_dock: StaffDock
+var _hex_tip: HexTip
+var _hex_tip_until := 0
 var _staff_orders := StaffOrders.new()
 const StaffClient = preload("res://scripts/ai/deepseek_staff.gd")
 const WebStaffClient = preload("res://scripts/ai/web_staff.gd")
@@ -596,6 +599,7 @@ func _ready() -> void:
 	turn_markers = _load_turn_markers()
 	weather_textures = _load_weather_textures()
 	_build_board()
+	_build_hex_tip()
 	_build_top_bar()
 	_build_menu_chip()
 	_build_setup_auto()
@@ -798,6 +802,14 @@ func _hex_point(hx: String) -> Vector2:
 
 
 func _input(event: InputEvent) -> void:
+	if _hex_tip != null and _hex_tip.visible:
+		if event is InputEventMouseButton:
+			var tip_mb := event as InputEventMouseButton
+			if tip_mb.pressed and tip_mb.button_index in [
+					MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT, MOUSE_BUTTON_MIDDLE]:
+				_hide_hex_tip()
+		elif event is InputEventScreenTouch and (event as InputEventScreenTouch).pressed:
+			_hide_hex_tip()
 	if weather_popup == null or not weather_popup.visible:
 		return
 	var pressed := false
@@ -852,6 +864,12 @@ func _build_board() -> void:
 	board = BoardView.new()
 	board.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(board)
+
+
+func _build_hex_tip() -> void:
+	_hex_tip = HexTip.new()
+	_hex_tip.visible = false
+	add_child(_hex_tip)
 
 
 func _style(bg: Color, border: Color = Color(0, 0, 0, 0), radius: int = 0) -> StyleBoxFlat:
@@ -6456,6 +6474,56 @@ func _on_hex_hovered(hx: String) -> void:
 	_update_preview_card()
 
 
+func _hex_tip_anchor_for_hex(hx: String) -> Vector2:
+	if board == null or state == null or not state.hexes.has(hx):
+		return get_viewport().get_mouse_position()
+	var cell: Dictionary = state.hexes[hx]
+	var p := Vector2(float(cell.get("cx", 0.0)), float(cell.get("cy", 0.0)))
+	return board.map_to_screen(p) + board.global_position
+
+
+func _hex_tip_click_anchor(hx: String) -> Vector2:
+	var mp := get_viewport().get_mouse_position()
+	if board != null and board.get_global_rect().has_point(mp) \
+			and board.pick_hex(mp - board.global_position) == hx:
+		return mp
+	return _hex_tip_anchor_for_hex(hx)
+
+
+func _set_hex_tip_text(hx: String) -> void:
+	if _hex_tip == null:
+		return
+	var place := ""
+	if state != null and state.hexes.has(hx):
+		place = Staff.place_name(state, hx)
+	var coord := Staff.display_coord(hx)
+	if place == coord:
+		place = ""
+	_hex_tip.set_content(place, coord)
+
+
+func _hide_hex_tip() -> void:
+	_hex_tip_until = 0
+	if _hex_tip != null:
+		_hex_tip.visible = false
+
+
+func _on_hex_clicked_tip(hx: String) -> void:
+	if _hex_tip == null or state == null or not state.hexes.has(hx):
+		return
+	_set_hex_tip_text(hx)
+	_hex_tip.visible = true
+	_hex_tip.place_near(_hex_tip_click_anchor(hx), size)
+	_hex_tip_until = Time.get_ticks_msec() + 1800
+
+
+func _update_hex_tip_timer() -> void:
+	if _hex_tip == null or not _hex_tip.visible:
+		return
+	if _hex_tip_until > 0 and Time.get_ticks_msec() >= _hex_tip_until:
+		_hide_hex_tip()
+
+
 func _load_texture(path: String, max_dim: int = 0) -> Texture2D:
 	var tex = load(path)
 	if tex is Texture2D:
@@ -7337,6 +7405,7 @@ func _maybe_auto_setup_ai() -> void:
 
 
 func _on_hex_clicked(hx: String) -> void:
+	_on_hex_clicked_tip(hx)
 	_clear_victory_focus()
 	if state == null or state.game_over:
 		return
@@ -13008,6 +13077,7 @@ func _frame_choice_target(hx: String) -> void:
 
 # ---------------------------------------------------------------- 联机盘面
 func _process(_delta: float) -> void:
+	_update_hex_tip_timer()
 	if _is_net():
 		_net_poll()
 
