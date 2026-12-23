@@ -82,6 +82,12 @@ func _run() -> void:
 	check("欢迎下发续局凭证", guest.resume_token != "", true)
 	check("房主看到对手在线", host.host.is_seat_online("b"), true)
 
+	# 长轮询：空闲时双方各挂起一条轮询请求，消息到达由站点立即唤醒；桌面端开启 gzip 解压。
+	await _drive(6)
+	check("房主长轮询保持挂起", bool(host.host._relay_polling), true)
+	check("客机长轮询保持挂起", bool(guest.link._polling), true)
+	check("桌面中继开启 gzip 解压", bool(guest.link._poll_http.accept_gzip), true)
+
 	# 同席位续局重连：第二次 HELLO 到达时中继伪连接不能被自身关闭，welcome 必须照常下发。
 	var again: Dictionary = DirectScript.join_text(text, "", guest.resume_token, {}, Callable(), get_root())
 	check("客机续局重连开始", bool(again.get("ok", false)), true)

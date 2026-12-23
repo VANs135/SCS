@@ -7,7 +7,9 @@ extends RefCounted
 ## ClientSession 与房主端 DirectHost 处理，与桌面直连完全一致。
 
 const Proto = preload("res://scripts/net/protocol.gd")
-const POLL_MS := 220
+const POLL_MS := 40
+const RETRY_BASE_MS := 200
+const HTTP_TIMEOUT := 25.0
 const BATCH := 64
 ## 单批出站文本总字符上限：站点请求体上限 4MB，批量过大回 413 不能无限重发。
 const MAX_BATCH_CHARS := 1500000
@@ -31,13 +33,18 @@ var _room := ""
 var _key := ""
 var _tree: Node = null
 var _http: HTTPRequest = null
+## 发送与长轮询分两条 HTTP 通道：长轮询挂起时仍能立刻提交操作。
+var _poll_http: HTTPRequest = null
 var _cursor := 0
 var _outbox: Array = []
 var _sending: Array = []
 var _inflight := ""
+var _polling := false
 var _last_poll_ms := 0
 var _retry_at_ms := 0
 var _fails := 0
+var _poll_retry_at_ms := 0
+var _poll_fails := 0
 var _dead := false
 ## 对端在线状态：服务端只在状态变化时通过 200 回 peerOnline，状态不变回 204；
 ## 因此用“首次看到离线的时间”判断房主是否真的离开，而不是数 200 回包次数。
@@ -75,16 +82,25 @@ func connect_invite(invite: Dictionary, seat_id: String) -> Dictionary:
 		last_error = "中继客机缺少场景节点"
 		return {"ok": false, "error": last_error}
 	_http = HTTPRequest.new()
-	_http.timeout = 20.0
-	# 浏览器 fetch 已透明解压；关闭引擎侧 gzip 二次解压，避免大回包（welcome）失败。
-	_http.accept_gzip = false
+	_http.timeout = HTTP_TIMEOUT
+	# 浏览器 fetch 已透明解压；桌面端开启 gzip，由引擎解压站点压缩的中继回包。
+	_http.accept_gzip = not OS.has_feature("web")
 	_tree.add_child(_http)
 	_http.request_completed.connect(_on_http_done)
+	_poll_http = HTTPRequest.new()
+	_poll_http.timeout = HTTP_TIMEOUT
+	_poll_http.accept_gzip = not OS.has_feature("web")
+	_tree.add_child(_poll_http)
+	_poll_http.request_completed.connect(_on_poll_done)
 	closed = false
-	opened = false
+	# HTTP 中继没有握手阶段：邀请校验通过即可发送 HELLO，不能等第一次长轮询回包。
+	opened = true
 	_dead = false
 	_fails = 0
 	_retry_at_ms = 0
+	_poll_fails = 0
+	_poll_retry_at_ms = 0
+	_polling = false
 	_cursor = 0
 	_outbox = []
 	_sending = []
@@ -113,7 +129,12 @@ func close() -> void:
 		_http.cancel_request()
 		_http.queue_free()
 	_http = null
+	if _poll_http != null and is_instance_valid(_poll_http):
+		_poll_http.cancel_request()
+		_poll_http.queue_free()
+	_poll_http = null
 	_inflight = ""
+	_polling = false
 
 
 func send(_seat: String, msg: Dictionary) -> Dictionary:
@@ -125,24 +146,25 @@ func send(_seat: String, msg: Dictionary) -> Dictionary:
 
 func poll(_seat: String) -> Array:
 	_pump_http()
+	# 长轮询挂起期间也要按帧累计“对端已离线”时长，不能等下一次回包才判房主离开。
+	if _peer_offline_since > 0:
+		_check_peer_gone(Time.get_ticks_msec())
 	var out := inbox
 	inbox = []
 	return out
 
 
 func is_open() -> bool:
-	return opened and not closed and not _dead and _http != null and is_instance_valid(_http)
+	return opened and not closed and not _dead \
+		and _http != null and is_instance_valid(_http) \
+		and _poll_http != null and is_instance_valid(_poll_http)
 
 
 func _pump_http() -> void:
 	if _http == null or not is_instance_valid(_http) or closed:
 		return
-	if _inflight != "":
-		return
 	var now := Time.get_ticks_msec()
-	if now < _retry_at_ms:
-		return
-	if not _outbox.is_empty():
+	if _inflight == "" and now >= _retry_at_ms and not _outbox.is_empty():
 		var batch: Array = _take_batch()
 		_outbox = _outbox.slice(batch.size())
 		_sending = batch
@@ -156,16 +178,19 @@ func _pump_http() -> void:
 			_outbox = batch + _outbox
 			_sending = []
 			_note_fail("中继发送发起失败")
+	if _polling or _poll_http == null or not is_instance_valid(_poll_http):
+		return
+	if now < _poll_retry_at_ms:
 		return
 	if now - _last_poll_ms < POLL_MS:
 		return
 	_last_poll_ms = now
-	_inflight = "poll"
-	var err2 := _http.request("%s/poll?room=%s&key=%s&role=guest&since=%d" % [
+	var err2 := _poll_http.request("%s/poll?room=%s&key=%s&role=guest&since=%d" % [
 		_base, _room, _key, _cursor])
 	if err2 != OK:
-		_inflight = ""
-		_note_fail("中继轮询发起失败")
+		_note_poll_fail()
+		return
+	_polling = true
 
 
 ## 出站消息按条数与总字符数双上限取批，避免一次 POST 超过站点 4MB 请求上限。
@@ -183,41 +208,49 @@ func _take_batch() -> Array:
 
 
 func _on_http_done(result: int, code: int, _headers: PackedStringArray,
-		body: PackedByteArray) -> void:
+		_body: PackedByteArray) -> void:
 	var tag := _inflight
 	_inflight = ""
-	var now := Time.get_ticks_msec()
-	if tag == "send":
-		if result == HTTPRequest.RESULT_SUCCESS and code == 200:
-			_fails = 0
-			_retry_at_ms = 0
-			# 发完立刻允许下一帧轮询，不用空等一个轮询间隔。
-			_last_poll_ms = 0
-			_sending = []
-			return
-		if code == 413 and _sending.size() > 1:
-			# 批量超限：放回队列，下一次按字符上限拆成更小的批重发。
-			_outbox = _sending + _outbox
-			_sending = []
-			_note_fail("中继发送批量过大")
-			return
-		if code == 413:
-			# 单条就超过中继上限：丢弃，避免无限重发堵死后面的消息。
-			_sending = []
-			last_error = "中继消息过大"
-			_note_fail("中继消息过大")
-			return
+	if tag != "send":
+		return
+	if _dead or closed:
+		_sending = []
+		return
+	if result == HTTPRequest.RESULT_SUCCESS and code == 200:
+		_fails = 0
+		_retry_at_ms = 0
+		# 发完立刻允许下一帧轮询，不用空等一个轮询间隔。
+		_last_poll_ms = 0
+		_sending = []
+		return
+	if code == 413 and _sending.size() > 1:
+		# 批量超限：放回队列，下一次按字符上限拆成更小的批重发。
 		_outbox = _sending + _outbox
 		_sending = []
-		if code == 403 or code == 404:
-			_die("房间不存在或已关闭")
-		else:
-			_note_fail("中继发送失败")
+		_note_fail("中继发送批量过大")
 		return
-	if tag != "poll":
+	if code == 413:
+		# 单条就超过中继上限：丢弃，避免无限重发堵死后面的消息。
+		_sending = []
+		last_error = "中继消息过大"
+		_note_fail("中继消息过大")
 		return
+	_outbox = _sending + _outbox
+	_sending = []
+	if code == 403 or code == 404:
+		_die("房间不存在或已关闭")
+	else:
+		_note_fail("中继发送失败")
+
+
+func _on_poll_done(result: int, code: int, _headers: PackedStringArray,
+		body: PackedByteArray) -> void:
+	_polling = false
+	if _dead or closed:
+		return
+	var now := Time.get_ticks_msec()
 	if result != HTTPRequest.RESULT_SUCCESS or code == 0:
-		_note_fail("中继连接失败")
+		_note_poll_fail()
 		return
 	if code == 403:
 		_die("中继房间凭证无效")
@@ -226,16 +259,21 @@ func _on_http_done(result: int, code: int, _headers: PackedStringArray,
 		_die("房间不存在或已关闭")
 		return
 	if code == 204:
+		_poll_fails = 0
+		_poll_retry_at_ms = 0
 		_fails = 0
 		_retry_at_ms = 0
+		_last_poll_ms = 0
 		opened = true
 		last_error = ""
-		# 204 = 对端状态没变：若之前已报离线，继续按离线时长累计。
+		# 204 = 长轮询超时且对端状态没变：若之前已报离线，继续按离线时长累计。
 		_check_peer_gone(now)
 		return
 	if code != 200:
-		_note_fail("中继返回 %d" % code)
+		_note_poll_fail()
 		return
+	_poll_fails = 0
+	_poll_retry_at_ms = 0
 	_fails = 0
 	_retry_at_ms = 0
 	# 本轮带回消息（可能还有下一批）：下一帧立即继续拉，不再空等轮询间隔。
@@ -271,7 +309,12 @@ func _check_peer_gone(now: int) -> void:
 ## 网络抖动/5xx 只做指数退避重试，不把整条链路判死；只有 403/404 才 _die。
 func _note_fail(_text: String) -> void:
 	_fails += 1
-	_retry_at_ms = Time.get_ticks_msec() + mini(POLL_MS * _fails, MAX_BACKOFF_MS)
+	_retry_at_ms = Time.get_ticks_msec() + mini(RETRY_BASE_MS * _fails, MAX_BACKOFF_MS)
+
+
+func _note_poll_fail() -> void:
+	_poll_fails += 1
+	_poll_retry_at_ms = Time.get_ticks_msec() + mini(RETRY_BASE_MS * _poll_fails, MAX_BACKOFF_MS)
 
 
 func _die(text: String) -> void:

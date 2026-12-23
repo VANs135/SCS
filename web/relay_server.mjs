@@ -10,7 +10,8 @@
  * 中继模型（双人房，与桌面「好友直连」同一套协议消息）：
  *   · 房主用 hostKey 首次 poll 时 create=1 创建房间，并带上 guestKey（写进邀请）；
  *   · 客人凭邀请里的 guestKey 加入；双方都用 since 游标轮询各自收件队列；
- *   · 无新消息且对端在线状态没变时回 204，省流量；
+ *   · 长轮询：无新消息且对端在线状态没变时请求挂起，消息到达/状态变化立即返回，
+ *     超时才回 204；回包按客户端 Accept-Encoding 做 gzip 压缩；
  *   · 30 分钟无活动自动回收房间。
  *
  * 运行：PORT=8000 node server.mjs（FunctionWeb 运行时通过 PORT 注入端口）
@@ -21,6 +22,7 @@ import { createReadStream, statSync } from 'node:fs';
 import { pipeline } from 'node:stream/promises';
 import { extname } from 'node:path';
 import { timingSafeEqual } from 'node:crypto';
+import { gzipSync } from 'node:zlib';
 import { createLobby } from './relay_lobby.mjs';
 import { pathToFileURL } from 'node:url';
 import { createStaffHandler, loadRoster } from './staff_api.mjs';
@@ -36,6 +38,8 @@ const POLL_MAX_CHARS = 1500000;
 const MAX_QUEUE = 5000;                    // 每方向队列保留条数上限
 const ROOM_TTL_MS = 30 * 60 * 1000;        // 30 分钟无活动回收
 const PEER_ONLINE_MS = 8000;               // 对端最近一次轮询在 8 秒内视为在线
+const LONG_POLL_MS = 10000;                // 长轮询挂起上限：消息到达/在线状态变化立即返回
+const GZIP_MIN_BYTES = 512;                // 中继 JSON 超过该字节且客户端支持 gzip 时压缩
 const ROOM_RE = /^[A-Za-z0-9]{4,16}$/;
 const KEY_RE = /^[A-Za-z0-9_-]{8,128}$/;
 
@@ -124,16 +128,25 @@ function corsHeaders(extra = {}) {
   };
 }
 
-function sendJson(response, status, payload) {
-  const body = Buffer.from(JSON.stringify(payload), 'utf8');
-  response.writeHead(status, corsHeaders({
+function sendJson(response, status, payload, request = null) {
+  if (response.destroyed || response.writableEnded) return;
+  let body = Buffer.from(JSON.stringify(payload), 'utf8');
+  const headers = corsHeaders({
     'Content-Type': 'application/json; charset=utf-8',
-    'Content-Length': String(body.length),
-  }));
+  });
+  const accept = request ? String(request.headers['accept-encoding'] || '') : '';
+  if (request && body.length >= GZIP_MIN_BYTES && /\bgzip\b/i.test(accept)) {
+    body = gzipSync(body, { level: 6 });
+    headers['Content-Encoding'] = 'gzip';
+    headers['Vary'] = 'Accept-Encoding';
+  }
+  headers['Content-Length'] = String(body.length);
+  response.writeHead(status, headers);
   response.end(body);
 }
 
 function sendEmpty(response, status) {
+  if (response.destroyed || response.writableEnded) return;
   response.writeHead(status, corsHeaders({ 'Content-Length': '0' }));
   response.end();
 }
@@ -192,6 +205,7 @@ function newRoom(roomId, hostKey, guestKey) {
     toHost: [], toGuest: [],          // toHost: 客人→房主；toGuest: 房主→客人
     seqHost: 0, seqGuest: 0,
     hostSawGuest: null, guestSawHost: null,
+    waitHost: new Set(), waitGuest: new Set(),
   };
 }
 
@@ -201,7 +215,80 @@ function peerOnline(room, role) {
   return room.hostSeen > 0 && now - room.hostSeen <= PEER_ONLINE_MS;
 }
 
-function handlePoll(url, response) {
+function roomWaiters(room, role) {
+  return role === 'host' ? room.waitHost : room.waitGuest;
+}
+
+/** 取当前游标之后可下发的一批消息与对端在线状态（不改房间队列）。 */
+function computePoll(room, role, since) {
+  const queue = role === 'host' ? room.toHost : room.toGuest;
+  while (queue.length && queue[0].seq <= since) queue.shift();
+  const roomSeq = role === 'host' ? room.seqHost : room.seqGuest;
+  const messages = [];
+  let lastSeq = since;
+  let chars = 0;
+  for (const item of queue) {
+    if (item.seq <= since) continue;
+    if (messages.length >= POLL_MAX_MESSAGES) break;
+    if (messages.length > 0 && chars + item.text.length > POLL_MAX_CHARS) break;
+    messages.push(item.text);
+    chars += item.text.length;
+    lastSeq = item.seq;
+  }
+  const peer = peerOnline(room, role);
+  const reportedKey = role === 'host' ? 'hostSawGuest' : 'guestSawHost';
+  // 本批只带回部分消息时，cursor 指向本批最后一条，客户端下一轮从这里继续拉。
+  // 房间重建后 since 可能大于当前序号：回落到当前序号让客户端重新对齐。
+  const cursor = messages.length ? lastSeq : (since > roomSeq ? roomSeq : since);
+  return { messages, cursor, peer, reportedKey, roomSeq };
+}
+
+/** 尝试结束一个挂起的长轮询；没有消息/在线状态变化/游标回落时继续挂起。 */
+function finishWaiter(room, waiter, forceTimeout = false) {
+  if (waiter.done) return true;
+  const info = computePoll(room, waiter.role, waiter.since);
+  const peerChanged = room[info.reportedKey] !== info.peer;
+  const needReset = waiter.since > info.roomSeq;
+  const hasMessages = info.messages.length > 0;
+  if (!forceTimeout && !hasMessages && !peerChanged && !needReset) return false;
+  waiter.done = true;
+  if (waiter.timer) { clearTimeout(waiter.timer); waiter.timer = null; }
+  roomWaiters(room, waiter.role).delete(waiter);
+  if (waiter.request && waiter.request.destroyed) return true;
+  if (hasMessages || peerChanged || needReset) {
+    room[info.reportedKey] = info.peer;
+    sendJson(waiter.res, 200,
+      { ok: true, cursor: info.cursor, messages: info.messages, peerOnline: info.peer },
+      waiter.request);
+  } else {
+    sendEmpty(waiter.res, 204);
+  }
+  return true;
+}
+
+function wakeWaiters(room, role) {
+  if (!room) return;
+  for (const waiter of [...roomWaiters(room, role)]) {
+    finishWaiter(room, waiter, false);
+  }
+}
+
+function closeRoom(roomId, status = 404) {
+  const room = rooms.get(roomId);
+  if (!room) return;
+  rooms.delete(roomId);
+  for (const role of ['host', 'guest']) {
+    for (const waiter of [...roomWaiters(room, role)]) {
+      if (waiter.done) continue;
+      waiter.done = true;
+      if (waiter.timer) { clearTimeout(waiter.timer); waiter.timer = null; }
+      roomWaiters(room, role).delete(waiter);
+      sendJson(waiter.res, status, { ok: false, error: status === 404 ? 'ROOM_NOT_FOUND' : 'ROOM_CLOSED' });
+    }
+  }
+}
+
+function handlePoll(url, response, request) {
   const roomId = url.searchParams.get('room') || '';
   const key = url.searchParams.get('key') || '';
   const role = url.searchParams.get('role') || '';
@@ -230,28 +317,30 @@ function handlePoll(url, response) {
   room.updatedAt = Date.now();
   const sinceRaw = Number.parseInt(url.searchParams.get('since') || '0', 10);
   const since = Number.isFinite(sinceRaw) && sinceRaw >= 0 ? sinceRaw : 0;
-  const queue = role === 'host' ? room.toHost : room.toGuest;
-  while (queue.length && queue[0].seq <= since) queue.shift();
-  const roomSeq = role === 'host' ? room.seqHost : room.seqGuest;
-  const messages = [];
-  let lastSeq = since;
-  let chars = 0;
-  for (const item of queue) {
-    if (item.seq <= since) continue;
-    if (messages.length >= POLL_MAX_MESSAGES) break;
-    if (messages.length > 0 && chars + item.text.length > POLL_MAX_CHARS) break;
-    messages.push(item.text);
-    chars += item.text.length;
-    lastSeq = item.seq;
+  // 本次轮询刷新了本方 seen，对端可能从离线变在线：立刻唤醒对端挂起的轮询。
+  wakeWaiters(room, role === 'host' ? 'guest' : 'host');
+  const waiter = { res: response, role, since, request, timer: null, done: false };
+  if (finishWaiter(room, waiter, false)) return;
+  roomWaiters(room, role).add(waiter);
+  let waitMs = LONG_POLL_MS;
+  const otherSeen = role === 'host' ? room.guestSeen : room.hostSeen;
+  if (otherSeen > 0) {
+    const remain = PEER_ONLINE_MS - (Date.now() - otherSeen);
+    // 对端在线时在它超时离线的那一刻唤醒，及时下发 peerOnline=false。
+    if (remain > 0) waitMs = Math.min(waitMs, Math.max(50, remain + 25));
   }
-  const peer = peerOnline(room, role);
-  const reportedKey = role === 'host' ? 'hostSawGuest' : 'guestSawHost';
-  if (!messages.length && room[reportedKey] === peer) { sendEmpty(response, 204); return; }
-  room[reportedKey] = peer;
-  // 本批只带回部分消息时，cursor 指向本批最后一条，客户端下一轮从这里继续拉。
-  // 房间重建后 since 可能大于当前序号：回落到当前序号让客户端重新对齐。
-  const cursor = messages.length ? lastSeq : (since > roomSeq ? roomSeq : since);
-  sendJson(response, 200, { ok: true, cursor, messages, peerOnline: peer });
+  waiter.timer = setTimeout(() => {
+    waiter.timer = null;
+    finishWaiter(room, waiter, true);
+  }, waitMs);
+  const abort = () => {
+    if (waiter.done) return;
+    waiter.done = true;
+    if (waiter.timer) { clearTimeout(waiter.timer); waiter.timer = null; }
+    roomWaiters(room, role).delete(waiter);
+  };
+  request.on('aborted', abort);
+  response.on('close', abort);
 }
 
 async function handleSend(request, response) {
@@ -282,6 +371,7 @@ async function handleSend(request, response) {
     }
     while (room.toGuest.length > MAX_QUEUE) room.toGuest.shift();
     room.updatedAt = now;
+    wakeWaiters(room, 'guest');
     sendJson(response, 200, { ok: true, cursor: room.seqGuest });
     return;
   }
@@ -293,6 +383,7 @@ async function handleSend(request, response) {
   }
   while (room.toHost.length > MAX_QUEUE) room.toHost.shift();
   room.updatedAt = now;
+  wakeWaiters(room, 'host');
   sendJson(response, 200, { ok: true, cursor: room.seqHost });
 }
 
@@ -305,10 +396,12 @@ async function handleLeave(request, response) {
   if (room && role === 'host' && keyMatches(body.key, room.hostKey)) {
     room.hostSeen = 0;
     room.updatedAt = Date.now();
+    wakeWaiters(room, 'guest');
   }
   if (room && role === 'guest' && keyMatches(body.key, room.guestKey)) {
     room.guestSeen = 0;
     room.updatedAt = Date.now();
+    wakeWaiters(room, 'host');
   }
   sendJson(response, 200, { ok: true });
 }
@@ -332,7 +425,7 @@ async function handleLobbyReq(request, response) {
 setInterval(() => {
   const now = Date.now();
   for (const [id, room] of rooms) {
-    if (now - room.updatedAt > ROOM_TTL_MS) rooms.delete(id);
+    if (now - room.updatedAt > ROOM_TTL_MS) closeRoom(id, 404);
   }
 }, 60_000).unref();
 
@@ -362,7 +455,7 @@ export const server = http.createServer(async (request, response) => {
         sendJson(response, 200, { ok: true, rooms: rooms.size });
         return;
       }
-      if (pathname === '/relay/poll' && request.method === 'GET') { handlePoll(url, response); return; }
+      if (pathname === '/relay/poll' && request.method === 'GET') { handlePoll(url, response, request); return; }
       if (pathname === '/relay/send' && request.method === 'POST') { await handleSend(request, response); return; }
       if (pathname === '/relay/leave' && request.method === 'POST') { await handleLeave(request, response); return; }
       if (pathname === '/relay/close' && request.method === 'POST') {
@@ -372,7 +465,7 @@ export const server = http.createServer(async (request, response) => {
         const roomId = typeof body.room === 'string' ? body.room : '';
         const key = typeof body.key === 'string' ? body.key : '';
         const room = rooms.get(roomId);
-        if (room && keyMatches(key, room.hostKey)) rooms.delete(roomId);
+        if (room && keyMatches(key, room.hostKey)) closeRoom(roomId, 404);
         sendJson(response, 200, { ok: true });
         return;
       }
