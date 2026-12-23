@@ -5459,11 +5459,10 @@ func finish_combat_advance(d: Dictionary, ids: Array, advance_paths: Dictionary 
 	var target := str(d.get("target", ""))
 	if not combat_allows_advance(target, d["attacker_ids"]) or not _retreat_resolution.is_empty():
 		return
-	var overrun := bool(d.get("overrun", false))
-	var steps := int(d.get("def_retreat", 0))
-	# 突袭推进同样按玩家勾选的 ids 与路径执行；没有撤退格数时至少可进目标格 1 步。
-	if overrun or int(d.get("atk_steps_used", 0)) == 0:
-		advance_after_combat(target, ids, maxi(1, steps) if overrun else steps, overrun, advance_paths)
+	if bool(d.get("overrun", false)):
+		advance_after_combat(target, d["attacker_ids"], 1, true)
+	elif int(d.get("atk_steps_used", 0)) == 0:
+		advance_after_combat(target, ids, int(d.get("def_retreat", 0)), false, advance_paths)
 
 
 ## 结果串解析：A#/D# 丢步、r# 退格、d# 替代结果（INS 城市）。同一串可带攻守两段，

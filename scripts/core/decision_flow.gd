@@ -72,6 +72,11 @@ static func settle_combat(state, combat: Dictionary) -> void:
 			combat["stage"] = ST_ADVANCE
 			continue
 		if stage == ST_ADVANCE:
+			# 突袭与单机一致：不弹推进选择窗，直接由裁判让全部参战单位推进 1 格。
+			if bool(d.get("overrun", false)):
+				state.finish_combat_advance(d, d.get("attacker_ids", []))
+				combat["stage"] = ST_DONE
+				return
 			return
 		combat["stage"] = ST_DONE
 		return
@@ -242,10 +247,12 @@ static func _retreat_loss_decision(state) -> Dictionary:
 # ---------------------------------------------------------------- 推进
 
 static func _advance_decision(state, d: Dictionary, combat: Dictionary) -> Dictionary:
+	if bool(d.get("overrun", false)):
+		return {}
 	var target := str(d.get("target", ""))
 	var attackers: Array = d.get("attacker_ids", [])
 	var steps := int(d.get("def_retreat", 0))
-	if steps <= 0 and not bool(d.get("overrun", false)):
+	if steps <= 0:
 		return {}
 	if not state.combat_allows_advance(target, attackers):
 		return {}

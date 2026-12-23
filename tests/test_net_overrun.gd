@@ -243,7 +243,8 @@ func _run() -> void:
 	app.queue_free()
 	await process_frame
 
-	# 3) 突袭战后推进：必须按玩家勾选的单位与路径执行。
+	# 3) 突袭战后推进与单机一致：不弹推进窗，裁判直接让全部参战单位推进 1 格；
+	#    正常战斗仍保留玩家自选推进。
 	var st3 := GameState.new()
 	st3.load_work("rostov-41", "2.1", 23)
 	st3.setup_auto_all()
@@ -255,26 +256,14 @@ func _run() -> void:
 	if not two.is_empty():
 		var a1 := str(two["a1"])
 		var a2 := str(two["a2"])
-		var from3 := str(two["from"])
 		var target3 := str(two["target"])
-		var side3 := str(st3.unit_side(a1))
-		var d0 := {"target": target3, "attacker_ids": [a1, a2], "def_retreat": 0,
-			"overrun": true, "atk_steps_used": 0}
-		var dec0 := {"kind": Flow.K_ADVANCE, "owner": side3, "options": {
-			"target": target3, "steps": 1, "overrun": true,
-			"units": [
-				{"uid": a1, "name": st3.unit_name(a1), "from": from3},
-				{"uid": a2, "name": st3.unit_name(a2), "from": from3}]}}
-		var zero: Dictionary = Flow.apply_answer(st3,
-			{"d": d0, "stage": Flow.ST_ADVANCE, "plan": {}}, dec0, {"units": [], "paths": {}})
-		check("突袭推进零选被接受", bool(zero.get("ok", false)), true)
-		check("突袭推进零选后首枚不移动", str(st3.unit_state[a1]["hex"]), from3)
-		check("突袭推进零选后次枚不移动", str(st3.unit_state[a2]["hex"]), from3)
-		var part: Dictionary = Flow.apply_answer(st3,
-			{"d": d0, "stage": Flow.ST_ADVANCE, "plan": {}}, dec0, {"units": [a1], "paths": {}})
-		check("突袭推进只选一枚被接受", bool(part.get("ok", false)), true)
-		check("突袭推进只选一枚时该枚进入目标格", str(st3.unit_state[a1]["hex"]), target3)
-		check("突袭推进只选一枚时未选单位留在原地", str(st3.unit_state[a2]["hex"]), from3)
+		var c_over := {"d": {"target": target3, "attacker_ids": [a1, a2], "def_retreat": 0,
+			"overrun": true, "atk_steps_used": 0}, "stage": Flow.ST_ADVANCE, "plan": {}}
+		Flow.settle_combat(st3, c_over)
+		check("突袭推进自动收束", Flow.combat_done(c_over), true)
+		check("突袭推进不产生待选", Flow.combat_decision(st3, c_over).is_empty(), true)
+		check("突袭首枚自动进入目标格", str(st3.unit_state[a1]["hex"]), target3)
+		check("突袭次枚自动进入目标格", str(st3.unit_state[a2]["hex"]), target3)
 
 	var st4 := GameState.new()
 	st4.load_work("rostov-41", "2.1", 23)
@@ -286,20 +275,36 @@ func _run() -> void:
 	check("找到可验证突袭多格推进的单位与路线", not route.is_empty(), true)
 	if not route.is_empty():
 		var mu := str(route["uid"])
-		var mstart := str(route["start"])
 		var mh1 := str(route["h1"])
-		var mh2 := str(route["h2"])
-		var mside := str(st4.unit_side(mu))
-		var md := {"target": mh1, "attacker_ids": [mu], "def_retreat": 2,
-			"overrun": true, "atk_steps_used": 0}
-		var mdec := {"kind": Flow.K_ADVANCE, "owner": mside, "options": {
-			"target": mh1, "steps": 2, "overrun": true,
-			"units": [{"uid": mu, "name": st4.unit_name(mu), "from": mstart}]}}
-		var multi: Dictionary = Flow.apply_answer(st4,
-			{"d": md, "stage": Flow.ST_ADVANCE, "plan": {}}, mdec,
-			{"units": [mu], "paths": {mu: [mh2]}})
-		check("突袭多格推进路径被接受", bool(multi.get("ok", false)), true)
-		check("突袭多格推进到达路径末格", str(st4.unit_state[mu]["hex"]), mh2)
+		var c_multi := {"d": {"target": mh1, "attacker_ids": [mu], "def_retreat": 2,
+			"overrun": true, "atk_steps_used": 0}, "stage": Flow.ST_ADVANCE, "plan": {}}
+		Flow.settle_combat(st4, c_multi)
+		check("突袭多格撤退仍不弹推进窗", Flow.combat_decision(st4, c_multi).is_empty(), true)
+		check("突袭推进固定只进 1 格（与单机一致）", str(st4.unit_state[mu]["hex"]), mh1)
+		check("突袭多格撤退推进后战斗结束", Flow.combat_done(c_multi), true)
+
+	# 正常战斗仍要由玩家勾选推进单位与路径。
+	var st5 := GameState.new()
+	st5.load_work("rostov-41", "2.1", 23)
+	st5.setup_auto_all()
+	st5.setup_active = false
+	st5.set_undo_enabled(false)
+	st5.invalidate_zoc()
+	var route5 := _find_multi_route(st5)
+	check("找到正常战斗多格推进路线", not route5.is_empty(), true)
+	if not route5.is_empty():
+		var nu := str(route5["uid"])
+		var nh1 := str(route5["h1"])
+		var nh2 := str(route5["h2"])
+		var c_norm := {"d": {"target": nh1, "attacker_ids": [nu], "def_retreat": 2,
+			"overrun": false, "atk_steps_used": 0}, "stage": Flow.ST_ADVANCE, "plan": {}}
+		Flow.settle_combat(st5, c_norm)
+		var ndec: Dictionary = Flow.combat_decision(st5, c_norm)
+		check("正常战斗仍产出推进待选", str(ndec.get("kind", "")), Flow.K_ADVANCE)
+		var nans: Dictionary = Flow.apply_answer(st5, c_norm, ndec,
+			{"units": [nu], "paths": {nu: [nh2]}})
+		check("正常战斗推进按所选路径执行", bool(nans.get("ok", false)), true)
+		check("正常战斗推进到达路径末格", str(st5.unit_state[nu]["hex"]), nh2)
 
 	print("\nNET OVERRUN  %s  fails=%d" % ["PASS" if fails == 0 else "FAIL", fails])
 	quit(0 if fails == 0 else 1)
