@@ -413,7 +413,7 @@ func _run_ui_parity() -> void:
 			check("Rostov UI 提交后先收起窗口", app.reinf_window.visible, false)
 			var res: Dictionary = _answer(s, "a", ans.get("choice", {}))
 			check("Rostov 真实裁判接受 UI 答复", bool(res.get("ok", false)), true)
-			check("Rostov 一页铺开后待选清空", s.reinforcement_choices.is_empty(), true)
+			check("Rostov 一页铺开后待选清空", s.state.reinforcement_choices.is_empty(), true)
 			var v2: Dictionary = s.view_for("a")
 			check("Rostov 一页铺开后增援态结束",
 				bool(v2.get("reinf", {}).get("hold", true)), false)

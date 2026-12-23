@@ -94,6 +94,62 @@ func _find_overrun(st) -> Dictionary:
 	return {"uid": str(best["uid"]), "target": str(best["target"])}
 
 
+func _find_advance_pair(st) -> Dictionary:
+	for raw in st.unit_state:
+		var a1 := str(raw)
+		if not st.is_alive(a1) or not st.regular_combat_unit(a1) or st.is_artillery(a1):
+			continue
+		var from := str(st.unit_state[a1].get("hex", ""))
+		if from == "":
+			continue
+		for raw2 in st.unit_state:
+			var a2 := str(raw2)
+			if a2 == a1 or not st.is_alive(a2) or not st.regular_combat_unit(a2) or st.is_artillery(a2):
+				continue
+			if st.unit_side(a2) != st.unit_side(a1):
+				continue
+			for nb in HexGrid.neighbors(from):
+				var hx := str(nb)
+				if hx == "" or not st.hexes.has(hx) or not st.hex_units(hx).is_empty():
+					continue
+				if not st._advance_ok(a1, from, hx):
+					continue
+				var prev := str(st.unit_state[a2].get("hex", ""))
+				st.unit_state[a2]["hex"] = from
+				st.invalidate_zoc()
+				var ok2: bool = st._advance_ok(a2, from, hx) \
+					and st._stack_limit_at(hx, str(st.unit_side(a1))) >= 2
+				if ok2:
+					return {"a1": a1, "a2": a2, "from": from, "target": hx}
+				st.unit_state[a2]["hex"] = prev
+				st.invalidate_zoc()
+	return {}
+
+
+func _find_multi_route(st) -> Dictionary:
+	for raw in st.unit_state:
+		var uid := str(raw)
+		if not st.is_alive(uid) or not st.regular_combat_unit(uid) or not st.can_advance_multiple(uid):
+			continue
+		var start := str(st.unit_state[uid].get("hex", ""))
+		if start == "" or not st.hexes.has(start):
+			continue
+		for nb in HexGrid.neighbors(start):
+			var h1 := str(nb)
+			if h1 == start or not st.hexes.has(h1) or not st.hex_units(h1).is_empty():
+				continue
+			if st.prepared_span_at_edge(start, h1) or not st._advance_ok(uid, start, h1):
+				continue
+			for nb2 in HexGrid.neighbors(h1):
+				var h2 := str(nb2)
+				if h2 == start or h2 == h1 or not st.hexes.has(h2) or not st.hex_units(h2).is_empty():
+					continue
+				if st.prepared_span_at_edge(h1, h2) or not st._advance_ok(uid, h1, h2):
+					continue
+				return {"uid": uid, "start": start, "h1": h1, "h2": h2}
+	return {}
+
+
 func _init() -> void:
 	call_deferred("_run")
 
@@ -186,5 +242,64 @@ func _run() -> void:
 	check("联机突袭不在本机扣 MP", float(app.state.unit_state[uid2].get("mp_spent", 0.0)), 0.0)
 	app.queue_free()
 	await process_frame
+
+	# 3) 突袭战后推进：必须按玩家勾选的单位与路径执行。
+	var st3 := GameState.new()
+	st3.load_work("rostov-41", "2.1", 23)
+	st3.setup_auto_all()
+	st3.setup_active = false
+	st3.set_undo_enabled(false)
+	st3.invalidate_zoc()
+	var two := _find_advance_pair(st3)
+	check("找到可验证突袭推进的两枚单位", not two.is_empty(), true)
+	if not two.is_empty():
+		var a1 := str(two["a1"])
+		var a2 := str(two["a2"])
+		var from3 := str(two["from"])
+		var target3 := str(two["target"])
+		var side3 := str(st3.unit_side(a1))
+		var d0 := {"target": target3, "attacker_ids": [a1, a2], "def_retreat": 0,
+			"overrun": true, "atk_steps_used": 0}
+		var dec0 := {"kind": Flow.K_ADVANCE, "owner": side3, "options": {
+			"target": target3, "steps": 1, "overrun": true,
+			"units": [
+				{"uid": a1, "name": st3.unit_name(a1), "from": from3},
+				{"uid": a2, "name": st3.unit_name(a2), "from": from3}]}}
+		var zero: Dictionary = Flow.apply_answer(st3,
+			{"d": d0, "stage": Flow.ST_ADVANCE, "plan": {}}, dec0, {"units": [], "paths": {}})
+		check("突袭推进零选被接受", bool(zero.get("ok", false)), true)
+		check("突袭推进零选后首枚不移动", str(st3.unit_state[a1]["hex"]), from3)
+		check("突袭推进零选后次枚不移动", str(st3.unit_state[a2]["hex"]), from3)
+		var part: Dictionary = Flow.apply_answer(st3,
+			{"d": d0, "stage": Flow.ST_ADVANCE, "plan": {}}, dec0, {"units": [a1], "paths": {}})
+		check("突袭推进只选一枚被接受", bool(part.get("ok", false)), true)
+		check("突袭推进只选一枚时该枚进入目标格", str(st3.unit_state[a1]["hex"]), target3)
+		check("突袭推进只选一枚时未选单位留在原地", str(st3.unit_state[a2]["hex"]), from3)
+
+	var st4 := GameState.new()
+	st4.load_work("rostov-41", "2.1", 23)
+	st4.setup_auto_all()
+	st4.setup_active = false
+	st4.set_undo_enabled(false)
+	st4.invalidate_zoc()
+	var route := _find_multi_route(st4)
+	check("找到可验证突袭多格推进的单位与路线", not route.is_empty(), true)
+	if not route.is_empty():
+		var mu := str(route["uid"])
+		var mstart := str(route["start"])
+		var mh1 := str(route["h1"])
+		var mh2 := str(route["h2"])
+		var mside := str(st4.unit_side(mu))
+		var md := {"target": mh1, "attacker_ids": [mu], "def_retreat": 2,
+			"overrun": true, "atk_steps_used": 0}
+		var mdec := {"kind": Flow.K_ADVANCE, "owner": mside, "options": {
+			"target": mh1, "steps": 2, "overrun": true,
+			"units": [{"uid": mu, "name": st4.unit_name(mu), "from": mstart}]}}
+		var multi: Dictionary = Flow.apply_answer(st4,
+			{"d": md, "stage": Flow.ST_ADVANCE, "plan": {}}, mdec,
+			{"units": [mu], "paths": {mu: [mh2]}})
+		check("突袭多格推进路径被接受", bool(multi.get("ok", false)), true)
+		check("突袭多格推进到达路径末格", str(st4.unit_state[mu]["hex"]), mh2)
+
 	print("\nNET OVERRUN  %s  fails=%d" % ["PASS" if fails == 0 else "FAIL", fails])
 	quit(0 if fails == 0 else 1)
