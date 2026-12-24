@@ -143,6 +143,13 @@ func _run() -> void:
 	check("续局保留人类席位", s2.seats.get("a", ""), "axis")
 	check("续局重建 AI 驱动", s2._ai.has("soviet"), true)
 	check("续局序号一致", int(s2.seq), int(s.seq))
+	# 上一手 AI 报告与序号进快照：裁判进程重启续局后芯片/提示里的「上一行动」不丢。
+	check("联机 PVE 已有上一手报告", str(s.ai_report) != "", true)
+	check("续局保留 AI 上一手报告", str(s2.ai_report), str(s.ai_report))
+	check("续局保留 AI 报告序号", int(s2.ai_report_seq), int(s.ai_report_seq))
+	check("续局视图仍下发 AI 报告", str(s2.view_for("a").get("aiReport", "")), str(s.ai_report))
+	check("续局视图仍下发 AI 报告序号",
+		int(s2.view_for("a").get("aiReportSeq", -1)), int(s.ai_report_seq))
 	_test_setup_gate()
 	_test_ai_reinforcement_settle()
 	_test_ai_commit_store_fail()

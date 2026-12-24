@@ -1196,12 +1196,12 @@ func _ai_commit(before: Dictionary, events: Array, boundary: bool = false) -> Di
 			why = "对局日志写入失败"
 		return {"ok": false, "acted": false, "error": str(persisted.get("error", "")),
 			"detail": "落盘失败：%s" % why, "code": Proto.ERR_STORE_FAILED}
-	if boundary and store != null:
-		store.write_checkpoint(seq, snapshot())
 	# AI 半回合收尾（行动权交回人类）：记下本手报告，客机顶栏 AI 芯片与 toast 与单机同口径。
 	# 只看“行动权从 AI 方转出”这一条边沿：人类回合里 AI 应答防守待选（减损/撤退等）
 	# 也走 _ai_commit，但 before 的 active_side 已是人类方，不能把上一手旧报告
 	# 重新写成新序号再广播一遍。
+	# 必须写在 boundary 检查点之前：收官那一拍的快照里就要带上最新报告与序号，
+	# 裁判进程重启续局（resume）才不丢「上一行动」。
 	if has_ai_side():
 		var before_side := str((before.get("state", {}) as Dictionary).get("active_side", ""))
 		if _is_ai_side(before_side) and not _is_ai_side(str(state.active_side)):
@@ -1214,6 +1214,8 @@ func _ai_commit(before: Dictionary, events: Array, boundary: bool = false) -> Di
 					ai_report = rep
 					ai_report_seq = seq
 					break
+	if boundary and store != null:
+		store.write_checkpoint(seq, snapshot())
 	var messages := {}
 	for s in seats:
 		messages[s] = Proto.make_committed(match_id, seq, view_for(s),
@@ -1509,6 +1511,8 @@ func snapshot() -> Dictionary:
 		"content": content.duplicate(true),
 		"seats": seats.duplicate(),
 		"aiSides": ai_sides.duplicate(),
+		"aiReport": ai_report,
+		"aiReportSeq": ai_report_seq,
 		"seq": seq,
 		"decisionCounter": decision_counter,
 		"combat": combat.duplicate(true),
@@ -1702,6 +1706,8 @@ static func resume(store_ref, match_id_text: String) -> Dictionary:
 	session.interrupt = {}
 	session.seats = (snap.get("seats", {}) as Dictionary).duplicate()
 	session.ai_sides = (snap.get("aiSides", {}) as Dictionary).duplicate()
+	session.ai_report = str(snap.get("aiReport", ""))
+	session.ai_report_seq = int(snap.get("aiReportSeq", -1))
 	session._init_ai_drivers()
 	session.work_id = str(snap.get("workId", ""))
 	session.scenario_id = str(snap.get("scenarioId", ""))

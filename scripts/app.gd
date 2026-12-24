@@ -1055,7 +1055,8 @@ func _build_top_bar() -> void:
 	ai_chip_label = ai_box["label"]
 	ai_chip.name = "AiDifficultyChip"
 	ai_chip.visible = false
-	ai_chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# tooltip（难度 + 上一行动）只在控件能接收鼠标时才弹；只读芯片用 PASS：可悬停，不吞点击。
+	ai_chip.mouse_filter = Control.MOUSE_FILTER_PASS
 	h.add_child(ai_chip)
 
 
@@ -10525,10 +10526,16 @@ func _sync_end_button_state() -> void:
 		end_button.tooltip_text = ""
 	else:
 		var resolving := _resolution_pending()
+		# 联机 PVE：AI 半回合里行动权不在本席，文案与单机 _ai_running 同口径写「AI 行动中」。
+		# 本席正插入 1.6b 空袭时结束按钮用来放弃剩余空袭，仍保留原阶段文案。
+		var net_ai_turn := _is_net() and _is_pve() and ai_side != "" \
+			and str(state.active_side) == ai_side \
+			and (_net_interrupt.is_empty() or str(_net_interrupt.get("side", "")) != local_side)
+		var ai_acting := _ai_running or net_ai_turn
 		end_button.text = "游戏结束" if state.game_over else (
 			"参谋托管中" if _staff_auto_running else (
-				"AI 行动中" if _ai_running else "结束%s  →" % state.phase_name()))
-		end_button.disabled = state.game_over or _ai_running or resolving
+				"AI 行动中" if ai_acting else "结束%s  →" % state.phase_name()))
+		end_button.disabled = state.game_over or ai_acting or resolving
 		if undo_button != null:
 			undo_button.disabled = not state.can_undo() or state.setup_active or _air_aa_hold \
 				or _cstage == "assign" or _cstage == "attack"
@@ -13744,8 +13751,13 @@ func _net_show_decision(d: Dictionary) -> void:
 		_reinf_sig = ""
 		_net_close_choice_card()
 		_net_layout_decision_panel(true)
-		_net_decision_title.text = "等待对手"
-		_net_add_note("对手正在选择：%s" % ViewMirror.decision_title(d))
+		if _is_pve() and str(d.get("owner", "")) == ai_side:
+			# 联机 PVE 的 AI 待选与状态栏「AI 思考中：…」同口径，不再借用 PVP 的「对手」措辞。
+			_net_decision_title.text = "AI 思考中"
+			_net_add_note("AI 正在选择：%s" % ViewMirror.decision_title(d))
+		else:
+			_net_decision_title.text = "等待对手"
+			_net_add_note("对手正在选择：%s" % ViewMirror.decision_title(d))
 		_net_decision_panel.visible = true
 		return
 	_net_decision_panel.visible = false

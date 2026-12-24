@@ -2727,14 +2727,16 @@ func _render_net_wait() -> void:
 	var invite_panel := _panel(page_root, Vector2(56, invite_y), Vector2(784, 40),
 		_style(C_INSET, C_LINE, 5))
 	var invite_text := "房号 %s · 等待房主开局" % str(rd.get("code", ""))
+	# 对手是 AI 时没有对手方席位可邀，私房邀请只能拉同方队友（a2..a4）进房共管。
+	var invite_peer := "同方队友" if guest_ai else "对手"
 	if is_host:
 		if _is_web():
-			invite_text = "房号 %s · 对手凭房号（与密码）加入" % str(rd.get("code", ""))
+			invite_text = "房号 %s · %s凭房号（与密码）加入" % [str(rd.get("code", "")), invite_peer]
 		else:
 			var shown_invite := lobby_host_invite
 			if shown_invite == "":
 				shown_invite = "仅邀请房生成中…"
-			invite_text = "私房邀请（复制给对手）：%s" % shown_invite
+			invite_text = "私房邀请（复制给%s）：%s" % [invite_peer, shown_invite]
 	_add(invite_panel, _label(invite_text, 8, C_MUTED), Vector2(12, 10), Vector2(570, 18))
 	var copy_btn := _panel(invite_panel, Vector2(600, 6), Vector2(80, 26),
 		_style(C_CARD2, C_LINE, 5))

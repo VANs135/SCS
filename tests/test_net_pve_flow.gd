@@ -131,6 +131,7 @@ func _run() -> void:
 	await _test_direct_host_ai(s)
 	await _test_direct_host_pvp()
 	_test_human_turn_ai_decision()
+	await _test_wait_room_pve_copy()
 
 	print("\nNET PVE FLOW  %s  (%d fails)" % ["PASS" if fails == 0 else "FAIL", fails])
 	quit(0 if fails == 0 else 1)
@@ -158,13 +159,35 @@ func _test_guest_app(s, v1: Dictionary) -> void:
 	check("AI 芯片显示难度", app.ai_chip_label.text.contains("新兵"), true)
 	check("客机拿到上一行动报告", app._ai_last_report, str(s.ai_report))
 	check("AI 芯片提示含上一行动", app.ai_chip.tooltip_text.contains("上一行动"), true)
+	check("AI 芯片可悬停（tooltip 可达）",
+		app.ai_chip.mouse_filter != Control.MOUSE_FILTER_IGNORE, true)
 	check("进盘首帧不补弹旧报告", app._net_ai_report_seq, int(s.ai_report_seq))
 
-	# 状态栏：AI 回合显示“AI 行动中”，不显示“等待对手”。
+	# 状态栏：AI 回合显示“AI 行动中”，不显示“等待对手”；结束按钮与单机同口径写“AI 行动中”。
 	app.state.active_side = "soviet"
 	app._net_refresh_status()
 	check("AI 回合状态栏标 AI 行动中", app._net_status_label.text.contains("AI 行动中"), true)
 	check("AI 回合状态栏不写等待对手", app._net_status_label.text.contains("等待对手"), false)
+	app._sync_end_button_state()
+	check("AI 回合结束按钮写 AI 行动中", app.end_button.text, "AI 行动中")
+	check("AI 回合结束按钮置灰", app.end_button.disabled, true)
+	# 本席在 AI 回合里插入 1.6b 空袭时，结束按钮用来放弃剩余空袭：保留阶段文案、不写“AI 行动中”。
+	app._net_interrupt = {"side": "axis"}
+	app._sync_end_button_state()
+	check("AI 回合本席插入空袭时不写 AI 行动中", app.end_button.text.contains("AI 行动中"), false)
+	app._net_interrupt = {}
+	app._sync_end_button_state()
+
+	# 归属 AI 的待选（人类回合里 AI 应答防守，或 AI 半回合中）：不借用 PVP 的“等待对手”措辞。
+	app._net_show_decision({"id": "d_ai_pending", "kind": "combat_loss", "owner": "soviet",
+		"mine": false, "options": {}})
+	check("AI 待选提示写 AI 思考中", app._net_decision_title.text, "AI 思考中")
+	check("AI 待选提示不写等待对手", app._net_decision_title.text.contains("等待对手"), false)
+	var ai_note := str(app._net_decision_body.get_child(
+		app._net_decision_body.get_child_count() - 1).text)
+	check("AI 待选正文写 AI 正在选择", ai_note.contains("AI 正在选择"), true)
+	check("AI 待选正文不写对手正在选择", ai_note.contains("对手正在选择"), false)
+	app._net_show_decision({})
 
 	# 新报告：只 toast 一次；难度随视图更新。
 	var v2: Dictionary = v1.duplicate(true)
@@ -219,6 +242,14 @@ func _test_pvp_guest(s_pve) -> void:
 	check("PVP 隐藏 AI 芯片", app.ai_chip.visible, false)
 	check("PVP 状态栏仍是等待对手", app._net_status_label.text.contains("等待对手"), true)
 	check("PVP 状态栏不写 AI 行动中", app._net_status_label.text.contains("AI 行动中"), false)
+	# PVP 里对手作答仍保留原“等待对手”措辞，不被联机 PVE 的 AI 文案带走。
+	app._net_show_decision({"id": "d_pvp_pending", "kind": "combat_loss", "owner": "soviet",
+		"mine": false, "options": {}})
+	check("PVP 待选提示仍是等待对手", app._net_decision_title.text, "等待对手")
+	var pvp_note := str(app._net_decision_body.get_child(
+		app._net_decision_body.get_child_count() - 1).text)
+	check("PVP 待选正文仍写对手正在选择", pvp_note.contains("对手正在选择"), true)
+	app._net_show_decision({})
 	app.queue_free()
 	await process_frame
 
@@ -325,3 +356,53 @@ func _test_human_turn_ai_decision() -> void:
 	var v: Dictionary = s.view_for("a")
 	check("回合内 AI 待选：视图报告序号不变", int(v.get("aiReportSeq", -1)), rseq_before)
 	check("回合内 AI 待选：视图报告文本不变", str(v.get("aiReport", "")), rep_before)
+
+
+## 等待室文案：房主把对手设为 AI 后没有对手方席位可邀，私房邀请只能拉同方队友（a2..a4）。
+func _test_wait_room_pve_copy() -> void:
+	var home = load("res://home.tscn").instantiate()
+	root.add_child(home)
+	await process_frame
+	home.lobby_match_seat = "a"
+	home.lobby_room_data = {
+		"code": "PVE123", "state": "waiting", "workId": "rostov-41", "scenarioId": "2.2",
+		"hostSide": "soviet", "guestSide": "axis", "maxPerSide": 4, "rev": 1,
+		"seats": {
+			"a": {"side": "soviet", "host": true, "player": "房主", "online": true},
+			"a2": {}, "a3": {}, "a4": {}, "b": {}, "b2": {}, "b3": {}, "b4": {},
+		},
+		"aiSides": {"axis": "recruit"},
+	}
+	home._render_net_wait()
+	check("等待室 AI 对手邀请条写同方队友", _labels_contain(home, "私房邀请（复制给同方队友）"), true)
+	check("等待室 AI 对手邀请条不写对手", _labels_contain(home, "复制给对手"), false)
+	home.queue_free()
+	await process_frame
+	# 真人对手（无 AI 配置）保持原措辞；另起一个首页节点，避免上一轮渲染残留。
+	var home2 = load("res://home.tscn").instantiate()
+	root.add_child(home2)
+	await process_frame
+	home2.lobby_match_seat = "a"
+	home2.lobby_room_data = {
+		"code": "PVP123", "state": "waiting", "workId": "rostov-41", "scenarioId": "2.2",
+		"hostSide": "soviet", "guestSide": "axis", "maxPerSide": 4, "rev": 1,
+		"seats": {
+			"a": {"side": "soviet", "host": true, "player": "房主", "online": true},
+			"a2": {}, "a3": {}, "a4": {}, "b": {}, "b2": {}, "b3": {}, "b4": {},
+		},
+		"aiSides": {},
+	}
+	home2._render_net_wait()
+	check("等待室真人对手邀请条仍写对手", _labels_contain(home2, "私房邀请（复制给对手）"), true)
+	check("等待室真人对手邀请条不写同方队友", _labels_contain(home2, "复制给同方队友"), false)
+	home2.queue_free()
+	await process_frame
+
+
+func _labels_contain(node: Node, needle: String) -> bool:
+	for raw in node.find_children("*", "Label", true, false):
+		var ctrl = raw
+		var t = ctrl.get("text")
+		if t is String and (t as String).contains(needle):
+			return true
+	return false

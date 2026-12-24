@@ -38,6 +38,9 @@ func _run() -> void:
 	check("commander carries the selected difficulty", app.ai.difficulty, "ace")
 	check("PVE top bar shows the AI state", app.ai_chip.visible, true)
 	check("AI state names the difficulty", app.ai_chip_label.text.contains("王牌"), true)
+	# tooltip（难度 + 上一行动）只在芯片能接收鼠标悬停时才弹。
+	check("AI state chip accepts hover for its tooltip",
+		app.ai_chip.mouse_filter != Control.MOUSE_FILTER_IGNORE, true)
 	check("base work brief is still the empty default",
 		WorkProfile.new().ai_brief(null, "").is_empty(), true)
 	if app.ai.state != null:
