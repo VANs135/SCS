@@ -130,8 +130,10 @@ func _run() -> void:
 	check("客机凭房号入席", b.page, "net_wait")
 	check("客席 b", b.lobby_match_seat, "b")
 	check("客机阵营德军", str((b.lobby_room_data.get("seats", {}) as Dictionary).get("b", {}).get("side", "")), "axis")
-	check("房主有复制邀请入口",
-		a.find_child("WaitCopyInvite", true, false) != null, true)
+	check("公开房房主显示复制房号入口",
+		a.find_child("WaitCopyCode", true, false) != null, true)
+	check("公开房房主不再显示私房复制邀请入口",
+		a.find_child("WaitCopyInvite", true, false) == null, true)
 	check("客机有复制房号入口",
 		b.find_child("WaitCopyCode", true, false) != null, true)
 	check("客机不显示复制邀请入口",
