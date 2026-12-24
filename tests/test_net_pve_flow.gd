@@ -130,6 +130,7 @@ func _run() -> void:
 	await _test_pvp_guest(s)
 	await _test_direct_host_ai(s)
 	await _test_direct_host_pvp()
+	_test_human_turn_ai_decision()
 
 	print("\nNET PVE FLOW  %s  (%d fails)" % ["PASS" if fails == 0 else "FAIL", fails])
 	quit(0 if fails == 0 else 1)
@@ -280,3 +281,47 @@ func _test_direct_host_pvp() -> void:
 	check("直连真人对手在线不提示", app._net_status_label.text.contains("未连接"), false)
 	app.queue_free()
 	await process_frame
+
+
+## 人类回合里 AI 应答防守待选（战损/撤退/减损等）也走 _ai_commit：不能再把 AI 上一手
+## 报告改写成新序号，否则两端会在人类回合中途把旧报告再 toast 一遍。
+func _test_human_turn_ai_decision() -> void:
+	var made: Dictionary = _make_session("answer", {"soviet": "recruit"}, {"a": "axis"})
+	check("回合内 AI 待选：开局", bool(made.get("ok", false)), true)
+	var s = made.get("s")
+	_pump_until_handover(s)
+	check("回合内 AI 待选：AI 已交还行动权", str(s.state.active_side), "axis")
+	check("回合内 AI 待选：已有上一手报告", str(s.ai_report) != "", true)
+	var seq_before := int(s.seq)
+	var rep_before := str(s.ai_report)
+	var rseq_before := int(s.ai_report_seq)
+
+	var uid := ""
+	for raw in s.state.unit_state.keys():
+		var u := str(raw)
+		if s.state.unit_side(u) == "soviet" and s.state.is_alive(u) \
+				and int(s.state.unit_steps(u)) > 1 \
+				and not bool((s.state.unit_state[u] as Dictionary).get("step_loss", false)):
+			uid = u
+			break
+	check("回合内 AI 待选：找到苏军两步单位", uid != "", true)
+	var hx := str((s.state.unit_state[uid] as Dictionary).get("hex", ""))
+	var pending := {"hex": hx, "candidates": [uid], "label": "炮击", "chooser": "target",
+		"side": "soviet", "done": false}
+	s.decision = {
+		"id": "d_test_step_loss",
+		"kind": "step_loss",
+		"owner": "soviet",
+		"pending": pending,
+		"options": {"hex": hx, "label": "炮击", "chooser": "target",
+			"units": [{"uid": uid, "name": s.state.unit_name(uid)}]},
+	}
+	var r: Dictionary = s.pump_ai_beat()
+	check("回合内 AI 待选：AI 正常作答", bool(r.get("ok", false)) and bool(r.get("acted", false)), true)
+	check("回合内 AI 待选：作答后仍轮到人类", str(s.state.active_side), "axis")
+	check("回合内 AI 待选：提交序号前进", int(s.seq), seq_before + 1)
+	check("回合内 AI 待选：不重写上一手报告", str(s.ai_report), rep_before)
+	check("回合内 AI 待选：不推进报告序号", int(s.ai_report_seq), rseq_before)
+	var v: Dictionary = s.view_for("a")
+	check("回合内 AI 待选：视图报告序号不变", int(v.get("aiReportSeq", -1)), rseq_before)
+	check("回合内 AI 待选：视图报告文本不变", str(v.get("aiReport", "")), rep_before)

@@ -1199,16 +1199,21 @@ func _ai_commit(before: Dictionary, events: Array, boundary: bool = false) -> Di
 	if boundary and store != null:
 		store.write_checkpoint(seq, snapshot())
 	# AI 半回合收尾（行动权交回人类）：记下本手报告，客机顶栏 AI 芯片与 toast 与单机同口径。
-	if has_ai_side() and not _is_ai_side(str(state.active_side)):
-		for raw_side in _ai.keys():
-			var ai_cmd = _ai[raw_side]
-			if ai_cmd == null or not ai_cmd.has_method("report"):
-				continue
-			var rep := str(ai_cmd.report())
-			if rep != "":
-				ai_report = rep
-				ai_report_seq = seq
-				break
+	# 只看“行动权从 AI 方转出”这一条边沿：人类回合里 AI 应答防守待选（减损/撤退等）
+	# 也走 _ai_commit，但 before 的 active_side 已是人类方，不能把上一手旧报告
+	# 重新写成新序号再广播一遍。
+	if has_ai_side():
+		var before_side := str((before.get("state", {}) as Dictionary).get("active_side", ""))
+		if _is_ai_side(before_side) and not _is_ai_side(str(state.active_side)):
+			for raw_side in _ai.keys():
+				var ai_cmd = _ai[raw_side]
+				if ai_cmd == null or not ai_cmd.has_method("report"):
+					continue
+				var rep := str(ai_cmd.report())
+				if rep != "":
+					ai_report = rep
+					ai_report_seq = seq
+					break
 	var messages := {}
 	for s in seats:
 		messages[s] = Proto.make_committed(match_id, seq, view_for(s),
