@@ -66,6 +66,10 @@ var local_side := ""
 var net_host = null
 var net_guest = null
 var net_seat := ""
+## 联机 PVE：AI 方 side -> 难度（裁判随视图下发；PVP 时为空）。有它就按单机 PVE
+## 同一套界面流程走：AI 芯片、AI 行动中、上一行动报告；本机仍只做展示不代打。
+var net_ai_sides: Dictionary = {}
+var _net_ai_report_seq := -1
 var _net_last_seq := -1
 var _net_game_over_shown := false
 var _net_last_error := ""
@@ -633,6 +637,9 @@ func _ready() -> void:
 		local_side = str(net_host.session.seat_side(net_seat))
 		player_side = local_side
 		game_mode = "NET"
+		var host_ai = net_host.session.get("ai_sides") if net_host.session != null else null
+		if host_ai is Dictionary:
+			net_ai_sides = (host_ai as Dictionary).duplicate()
 	elif net_guest != null:
 		net_seat = str(net_guest.client.seat)
 		local_side = str(net_guest.client.side)
@@ -698,6 +705,8 @@ func _ready() -> void:
 	if _is_net():
 		ai = null
 		_net_build_overlay()
+		if net_host != null:
+			_net_sync_ai_view(_net_host_ai_view(), false)
 		_refresh()
 		_net_refresh_status()
 		set_process(true)
@@ -3276,7 +3285,7 @@ func _refresh_air_window() -> void:
 		_refresh_air_aa_window(pending)
 		# PVE 里防空若是 AI 自己的，玩家不给它点盘面；下一帧由 AI 作答，
 		# 也不把 AI 的防空窗口闪给玩家。联机对手侧只隐藏，不代答。
-		if _is_pve() and not _side_can_see(_air_aa_hold_side) and not _ai_running:
+		if _is_pve() and not _is_net() and not _side_can_see(_air_aa_hold_side) and not _ai_running:
 			_queue_ai_aa_answer()
 		return
 	# AI/对手的空袭、空降名册是它的私有安排，不给本机看。
@@ -3603,7 +3612,8 @@ func _queue_ai_aa_answer() -> void:
 
 func _answer_ai_aa() -> void:
 	_ai_aa_queued = false
-	if state == null or not _is_pve():
+	# 联机 PVE 的 AI 方防空由裁判代答，本机不代打。
+	if state == null or not _is_pve() or _is_net():
 		return
 	var planner = _planned_air_controller()
 	if planner == null:
@@ -4199,7 +4209,8 @@ func _on_bridge_decision(blow: bool) -> void:
 ## PVE 里德军由 AI 指挥时，爆桥这种即时决断不该弹窗等人：AI 一律炸桥，
 ## 断掉盟军的路。玩家指挥德军（PVE 选德军或 P2P）时窗口留给玩家点。
 func _maybe_ai_bridge() -> void:
-	if state == null or not _is_pve():
+	# 联机 PVE 的 AI 方爆桥由裁判代答（Flow.K_BRIDGE），本机不代打。
+	if state == null or not _is_pve() or _is_net():
 		return
 	# 3.2：爆桥决定方由作品回答（INS 是德军）；玩家指挥该方时窗口留给他。
 	var blast_side := str(state.profile.bridge_blast_side()) if state.profile != null else ""
@@ -4533,8 +4544,8 @@ func _refresh_repl_window() -> void:
 		and p != null and p.has_method("replacement_left")
 	var on := phase_on and _side_can_see(str(state.active_side))
 	if phase_on and not on:
-		# PVE 的 AI 自动补兵；联机对手侧只隐藏，不替对方结算。
-		if _is_pve() and bool(p.replacement_need_choice(state, str(state.active_side))):
+		# PVE 的 AI 自动补兵（联机 PVE 由裁判收尾，客机只做镜像）；联机对手侧只隐藏，不替对方结算。
+		if _is_pve() and not _is_net() and bool(p.replacement_need_choice(state, str(state.active_side))):
 			p.apply_replacements(state, str(state.active_side))
 		on = false
 	if not on:
@@ -6875,8 +6886,60 @@ func _net_fj() -> bool:
 	return _is_net() and _net_air_mode() == NetCaps.AIR_FJ_PLANNING
 
 
+## 联机 PVE：房里配了 AI 方（对手由裁判进程代打）。界面流程与单机 PVE 完全同口径，
+## 只是人类方多了几个席位；本机不做任何本地代打，所有状态改动仍走裁判。
+func _is_net_pve() -> bool:
+	return _is_net() and not net_ai_sides.is_empty()
+
+
 func _is_pve() -> bool:
-	return str(game_mode).to_upper().contains("PVE")
+	return str(game_mode).to_upper().contains("PVE") or _is_net_pve()
+
+
+## 直连房主：裁判核就在本进程，AI 信息直接从 session 读，不经过视图。
+func _net_host_ai_view() -> Dictionary:
+	if net_host == null or net_host.session == null:
+		return {}
+	var hr = net_host.session.get("ai_report")
+	var hq = net_host.session.get("ai_report_seq")
+	return {"aiSides": net_host.session.get("ai_sides"),
+		"aiReport": str(hr) if hr != null else "",
+		"aiReportSeq": int(hq) if hq != null else -1}
+
+
+## 把裁判下发的联机 PVE 信息同步到本机：AI 方/难度、上一行动报告。与单机 PVE 的
+## ai_side / ai_difficulty / _ai_last_report 同口径，界面才能走同一套流程。
+## notify=false 用于进盘/重连首帧：只恢复状态，不把旧报告再弹一次。
+func _net_sync_ai_view(view: Dictionary, notify: bool = true) -> void:
+	if not _is_net() or state == null:
+		return
+	if view.get("aiSides") is Dictionary:
+		net_ai_sides = (view["aiSides"] as Dictionary).duplicate()
+	if net_ai_sides.is_empty() and net_host != null and net_host.session != null:
+		var host_ai = net_host.session.get("ai_sides")
+		if host_ai is Dictionary:
+			net_ai_sides = (host_ai as Dictionary).duplicate()
+	if net_ai_sides.is_empty():
+		return
+	var opp := ""
+	if state.profile != null and player_side != "":
+		opp = str(state.profile.opponent(player_side))
+	if opp == "" or not net_ai_sides.has(opp):
+		opp = str(net_ai_sides.keys()[0])
+	ai_side = opp
+	ai_difficulty = AiDifficultyScript.normalize(str(net_ai_sides.get(opp, AiDifficultyScript.DEFAULT)))
+	var rep := str(view.get("aiReport", ""))
+	if rep == "":
+		return
+	_ai_last_report = rep
+	var rseq := int(view.get("aiReportSeq", -1))
+	if rseq == _net_ai_report_seq:
+		return
+	_net_ai_report_seq = rseq
+	if not notify:
+		return
+	var who := state.side_name(ai_side) if ai_side != "" else "AI"
+	_toast("%s · %s" % [who, rep])
 
 
 ## Whose eyes are looking at the board: PVE always the human; a networked
@@ -7401,7 +7464,8 @@ func _confirm_setup_side() -> void:
 ## PVE only: the responder places its own `w/i N` groups and confirms, so the
 ## human is never asked to set up both sides. SOLO/hot-seat keeps both manual.
 func _maybe_auto_setup_ai() -> void:
-	if state == null or not state.setup_active or not _is_pve():
+	# 联机 PVE 的 AI 初设走裁判 `_ai_setup_beat`，客机不本地铺算子。
+	if state == null or not state.setup_active or not _is_pve() or _is_net():
 		return
 	var guard := 0
 	while state.setup_active and state.setup_side == ai_side and guard < 8:
@@ -12213,7 +12277,8 @@ func _open_step_loss_choice() -> void:
 	# 这一侧不归本机操作：PVE 交给 AI 按无界面路径选；联机对手侧只隐藏，
 	# 不把选择权交给本机，也不替对方代选。
 	if not _side_can_see(sl_side):
-		if not _is_pve():
+		# 联机 PVE 的 AI 方减损由裁判代答（Flow.K_STEP_LOSS），本机不代选。
+		if not _is_pve() or _is_net():
 			return
 		var ai_cands: Array = pending.get("candidates", [])
 		if ai_cands.is_empty():
@@ -13180,6 +13245,7 @@ func _net_reset_view_cache() -> void:
 func _net_poll() -> void:
 	if net_host != null:
 		net_host.poll()
+		_net_sync_ai_view(_net_host_ai_view())
 	elif net_guest != null:
 		net_guest.poll()
 	var c = _net_client()
@@ -13246,6 +13312,7 @@ func _net_poll() -> void:
 		_net_decision_dirty = true
 		if net_guest != null:
 			ViewMirror.apply(state, c.view)
+			_net_sync_ai_view(c.view)
 		_net_interrupt = (c.view.get("interrupt", {}) as Dictionary).duplicate(true)
 		if _net_interrupt_requested != "" and not _net_interrupt.is_empty() \
 				and str(_net_interrupt.get("side", "")) == _net_interrupt_requested:
@@ -13286,6 +13353,7 @@ func _net_apply_view(view: Dictionary) -> void:
 	if view.is_empty():
 		return
 	ViewMirror.apply(state, view)
+	_net_sync_ai_view(view, false)
 	_net_consume_engineer(view)
 	_net_interrupt = (view.get("interrupt", {}) as Dictionary).duplicate(true)
 	if _net_interrupt_requested != "" and not _net_interrupt.is_empty() \
@@ -13469,10 +13537,16 @@ func _net_refresh_status() -> void:
 		var dtitle := ViewMirror.decision_title(dd)
 		if bool(dd.get("mine", false)):
 			txt += " · 待你选择：" + dtitle
+		elif _is_pve() and str(dd.get("owner", "")) == ai_side:
+			txt += " · AI 思考中：" + dtitle
 		else:
 			txt += " · 等待对手：" + dtitle
 	elif state.active_side != side:
-		txt += " · 等待对手"
+		# 与单机 PVE 同口径：AI 回合显示“AI 行动中”，而不是“等待对手”。
+		if _is_pve() and str(state.active_side) == ai_side:
+			txt += " · AI 行动中（%s）" % state.side_name(ai_side)
+		else:
+			txt += " · 等待对手"
 	if net_guest != null and net_guest.status != "ready":
 		var st := str(net_guest.status)
 		var st_text := st
@@ -13483,12 +13557,32 @@ func _net_refresh_status() -> void:
 			"error": st_text = "连接失败"
 		var err_text := str(net_guest.error)
 		txt = "联机连接：" + st_text + (" · " + err_text if err_text != "" else "")
-	elif net_host != null and net_host.host != null and not net_host.host.is_peer_online("b"):
+	elif net_host != null and net_host.host != null and _net_host_opponent_offline():
 		txt += " · 对手暂时离线" if net_host.host.relay_mode else " · 对手未连接"
 	# _net_poll 每帧调用：文本没变就不重复赋值，避免每帧触发 Label 重排/重绘。
 	if txt != _net_status_last:
 		_net_status_last = txt
 		_net_status_label.text = txt
+
+
+## 直连房主：对手方有真人席位却全都不在线才提示；对手是 AI（联机 PVE）或对手方
+## 根本没有人类席位（座位表里只有本方的真人席位）时不算掉线。
+func _net_host_opponent_offline() -> bool:
+	if net_host == null or net_host.host == null or net_host.session == null:
+		return false
+	var seats = net_host.session.seats
+	if not (seats is Dictionary):
+		return false
+	var me := local_side if local_side != "" else player_side
+	var opp_seats := 0
+	for raw in seats.keys():
+		var s := str(raw)
+		if str(seats[raw]) == me:
+			continue
+		opp_seats += 1
+		if net_host.host.is_peer_online(s):
+			return false
+	return opp_seats > 0
 
 
 func _net_reinf_active() -> bool:

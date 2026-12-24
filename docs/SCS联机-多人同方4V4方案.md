@@ -191,12 +191,21 @@
   - **联机 PVE 初设门禁**：`setup_active` 且初设方是人类（INS 5.4–5.7/5.12、5.8 等初设方与行动方不同方）时 AI 停表，等人类 `setup_confirm` 走完 `_finish_setup()→_begin_turn()` 再接手，避免被重置后白打一回合。
   - **联机 PVE 增援收尾**：AI 方增援阶段结束前按单机托管 `_staff_auto_settle_reinforcement` 同口径收尾——1.9b 空袭拆分默认不拆（`declare_air_split(side, 0)`）、1.11 补充兵 `apply_replacements` 自动落地，再 `end_phase()`。
   - AI 提交落盘失败时 `_ai_commit` 回带 `detail`（含“落盘失败”）并置 `_ai_stalled` 停表；`DirectHost._pump_ai` 记 `last_error = "AI 停表：…"`，不每拍空转重试。
+- **联机 PVE 与单机 PVE 同流程（只是人类方多了几个席位）**
+  - 口径：单机 PVE 的界面流程在联机 PVE 原样生效——同一个人机界面、同一套 AI 难度词汇（新兵/老兵/王牌/史实）、同口径的 AI 回合表现；差别只有人类方 1–4 席共管同一方，AI 方仍由裁判进程代打。本机（房主/客机）只做展示与提交，**不做任何本地代打**。
+  - 裁判视图 `view_for` 新增 `aiSides`（side→难度）、`aiReport`、`aiReportSeq`：AI 半回合收尾（行动权交回人类）时记录 `ai.report()` 与那次提交的序号（单机 `_ai_turn` 结束时同一口径）。
+  - 客户端 `app.gd`：
+    - `net_ai_sides` 从视图/裁判核同步；`_is_net_pve()` 为真时 `_is_pve()` 也为真，并同步 `ai_side` / `ai_difficulty` / `_ai_last_report`（`_net_sync_ai_view`）。
+    - 顶栏 AI 芯片在联机 PVE 显示难度与「上一行动」；AI 半回合报告到达时给人类席位 toast 一次（`AI 方名 · 报告`，进盘/重连首帧不补弹旧报告）。
+    - 状态栏 AI 回合显示「AI 行动中（方名）」（AI 待选时「AI 思考中」），不再写「等待对手」。
+    - 本机代打类单机分支一律排除联机（`_maybe_auto_setup_ai` / `_answer_ai_aa` / `_maybe_ai_bridge` / `_refresh_repl_window` 自动补兵 / `_open_step_loss_choice` 本机代选 / 防空自动作答入队），联机 PVE 的这些动作全部由裁判 `pump_ai_beat` 答复。
+    - 直连房主「对手未连接/暂时离线」改为按对手方人类席位判定：对手是 AI（无对手方席位）不再误报；4V4 时对手方任一席在线即不算掉线。
 - **直连（`direct_host.gd`）**：`poll()` 按 90ms 节拍泵 AI 并广播给全部人类席位；掉线改为按方判定——同方任一人在线就不暂停，整方离线超过 `SIDE_GRACE_MS=90s` 才以 `ERR_PAUSED` 暂停；AI 方视为在线。
 - **等待室 UI（`home.gd` `_render_net_wait`）**
   - 席位表两列（左房主方 `a/a2..a4`，右对手方 `b/b2..b4`），空槽显示“等待加入”，已入席行显示阵营/在线/准备，房主可逐席点“清空”。
   - 房主顶部新增 `WaitAiOpt`：`对手 · 真人` / `对手 · AI 新兵/老兵/王牌/史实`；对手方为 AI 时右列显示单个 AI 席（难度名），开局条件改为全部人类席位在线且已准备。
   - 桌面建房带 `max_per_side=4`；换边提议由对家方任一席同意/拒绝。
 
-**已知边界（首期不做）**：网页中继大厅/中继多客席（`web/relay_lobby.mjs` 仍 2 席）；AI 方炮击沿用单机路径（直接结算，人类看不到反应窗/插入空袭窗口）；AI 方不走增援弹窗（SimpleAI 自行落位关窗）。
+**已知边界（首期不做）**：网页中继大厅/中继多客席（`web/relay_lobby.mjs` 仍 2 席）；AI 方炮击沿用单机路径（直接结算，人类看不到反应窗/插入空袭窗口）；AI 方不走增援弹窗（SimpleAI 自行落位关窗）；联机 PVE 的参谋坞 / DeepSeek 参谋室 / 参谋托管 / 编制 AI 仍只在单机开放（这些工具直接改本地 `GameState`，接入联机需先把整批命令改成裁判协议）；AI 行棋为裁判逐拍下发快照（90ms/步），没有单机 `_ai_walk` 的逐格走路动画。
 
-**回归**：`tests/test_net_multi_seat.gd`（大厅 4 席/AI 配置/仅队友换边/AI+队友换边/a2 席换边守卫/裁判核同方共享提交/续局）、`tests/test_net_pve_ai.gd`（联机 PVE AI 驱动 33 步走完一手并交还行动权；INS 5.4/5.8/5.12 初设门禁；AFB 5.0 AI 方 1.9b/1.11 增援收尾；落盘失败 detail 与停表）、既有 `test_net_lobby_service`（130 项）、`test_net_server_ui`、`test_net_lobby`、`test_net_lobby_multi`、`test_net_lobby_rejoin`、`test_net_lobby_reconnect`、`test_net_lobby_entries`、`test_net_lobby_lock`、`test_net_lobby_match`、`test_net_lobby_plain`、`test_net_heartbeat`、`test_net_match_flow`、`test_net_setup_auto` 全部 0 失败。
+**回归**：`tests/test_net_pve_flow.gd`（视图下发 aiSides/aiReport/序号；客机识别联机 PVE、AI 芯片/难度/上一行动、AI 行动中、报告 toast 只弹一次、进盘首帧不补弹、不本地铺 AI 初设；PVP 不误判；直连房主 AI 对手不误报掉线/真人离线提示）、`tests/test_net_multi_seat.gd`（大厅 4 席/AI 配置/仅队友换边/AI+队友换边/a2 席换边守卫/裁判核同方共享提交/续局）、`tests/test_net_pve_ai.gd`（联机 PVE AI 驱动 33 步走完一手并交还行动权；INS 5.4/5.8/5.12 初设门禁；AFB 5.0 AI 方 1.9b/1.11 增援收尾；落盘失败 detail 与停表）、既有 `test_net_ui_clicks` / `test_net_ui_updates` / `test_net_ui_sync` / `test_net_move_ui` / `test_net_reinf_ui` / `test_net_game_over_ui` / `test_net_afb_repl_ui` / `test_ai_framework` / `test_ai`、`test_net_lobby_service`（130 项）、`test_net_server_ui`、`test_net_lobby`、`test_net_lobby_multi`、`test_net_lobby_rejoin`、`test_net_lobby_reconnect`、`test_net_lobby_entries`、`test_net_lobby_lock`、`test_net_lobby_match`、`test_net_lobby_plain`、`test_net_heartbeat`、`test_net_match_flow`、`test_net_setup_auto` 全部 0 失败。

@@ -34,6 +34,8 @@ var ai_sides := {}              # side -> 难度；联机 PVE 时由裁判进程
 var _ai := {}                   # side -> AiCommander（运行期对象，不进快照）
 var _ai_turn_mark := {}         # side -> 已 begin_half_turn 的半回合标记
 var _ai_stalled := false
+var ai_report := ""             # AI 上一手报告（与单机 _ai_turn 结束时的 ai.report() 同口径）
+var ai_report_seq := -1         # 写入 ai_report 那次提交的序号（客机据此只提示一次）
 var seq := 0
 var combat := {}                # {d, stage, plan}
 var step_pending := {}          # 当前待选的减损项 {slot, pending, target}
@@ -1054,6 +1056,10 @@ func view_for(seat: String) -> Dictionary:
 		"lastEngineer": last_engineer.duplicate(true),
 		"work": _view_work(seat),
 		"vp": vp,
+		# 联机 PVE：客机据此走与单机 PVE 同一套界面流程（AI 芯片/难度、AI 行动中、上一行动报告）。
+		"aiSides": ai_sides.duplicate(),
+		"aiReport": ai_report,
+		"aiReportSeq": ai_report_seq,
 	}
 
 
@@ -1192,6 +1198,17 @@ func _ai_commit(before: Dictionary, events: Array, boundary: bool = false) -> Di
 			"detail": "落盘失败：%s" % why, "code": Proto.ERR_STORE_FAILED}
 	if boundary and store != null:
 		store.write_checkpoint(seq, snapshot())
+	# AI 半回合收尾（行动权交回人类）：记下本手报告，客机顶栏 AI 芯片与 toast 与单机同口径。
+	if has_ai_side() and not _is_ai_side(str(state.active_side)):
+		for raw_side in _ai.keys():
+			var ai_cmd = _ai[raw_side]
+			if ai_cmd == null or not ai_cmd.has_method("report"):
+				continue
+			var rep := str(ai_cmd.report())
+			if rep != "":
+				ai_report = rep
+				ai_report_seq = seq
+				break
 	var messages := {}
 	for s in seats:
 		messages[s] = Proto.make_committed(match_id, seq, view_for(s),
