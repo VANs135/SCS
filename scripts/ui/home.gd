@@ -4065,7 +4065,19 @@ func _lobby_on_result(msg: Dictionary) -> void:
 			var kicked_title := _seat_title(kicked_seat, false)
 			if kicked_title == "":
 				kicked_title = "对手"
-			lobby_server_status = "已清空 %s 席，可把房号给新对手" % kicked_title
+			var kick_invite := str(msg.get("inviteToken", ""))
+			if kick_invite != "":
+				# 私房清席后服务端轮换了邀请：缓存新凭证，复制出去的不再是旧邀请。
+				lobby_host_invite = kick_invite
+				lobby_server_status = "已清空 %s 席，新邀请已生成，可复制给新对手" % kicked_title
+			elif not bool(lobby_room_data.get("public", true)) and not _is_web():
+				# 兼容尚未随清席回传新邀请的旧服务端：主动再取一张可用邀请。
+				lobby_server_status = "已清空 %s 席，正在刷新邀请…" % kicked_title
+				var kick_invite_req: String = lobby_client.invite_for_host(lobby_token)
+				if kick_invite_req != "":
+					_lobby_track(kick_invite_req, "invite")
+			else:
+				lobby_server_status = "已清空 %s 席，可把房号给新对手" % kicked_title
 			if page == "net_wait":
 				call_deferred("_render")
 	if action == "hello":

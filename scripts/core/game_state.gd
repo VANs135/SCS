@@ -81,9 +81,13 @@ var game_over: bool = false
 var control: Dictionary = {}          # hex -> side
 var entered: Dictionary = {}          # side -> {hex: true}
 var eliminated: Array = []            # {side, id, name, class, steps, artillery, recon}
+const LOG_LINES_MAX := 200
 var log_lines: Array[String] = []
 ## 完整日志：界面只保留最近 200 行，下载记录时要拿到整局全过程。
 var all_log_lines: Array[String] = []
+## 本局累计产生过的战报条数（单调递增，不受 log_lines 窗口裁剪影响）。
+## 联机增量同步用它做游标；回滚/读档随快照一并恢复，避免把回滚掉的战报发给客机。
+var log_total: int = 0
 var notice: String = ""              # one-shot UI note (cleared after the app shows it)
 var _nb_list: Dictionary = {}        # hex -> [6 neighbours] (built once per map)
 var _dir_of: Dictionary = {}          # hex -> {neighbour: direction}
@@ -678,6 +682,7 @@ func _capture_state() -> Dictionary:
 		"entered": entered.duplicate(true),
 		"eliminated": eliminated.duplicate(true),
 		"log": log_lines.duplicate(),
+		"log_total": log_total,
 		"barrage": barrage.snapshot() if barrage != null else {},
 		"offmap": offmap.snapshot() if offmap != null else {},
 		"ammo": ammo.duplicate(),
@@ -733,6 +738,7 @@ func _restore_state(snap: Dictionary) -> void:
 	log_lines.clear()
 	for line in snap.get("log", []):
 		log_lines.append(str(line))
+	log_total = maxi(log_lines.size(), int(snap.get("log_total", log_lines.size())))
 	overrun_targets = (snap.get("overrun_targets", {}) as Dictionary).duplicate()
 	overrun_stacks = (snap.get("overrun_stacks", {}) as Dictionary).duplicate()
 	# 旧档只有组合键；还原成逐枚单位锁，避免读档后同一堆叠拆开再突袭。
@@ -934,6 +940,7 @@ func _reset_to_scenario() -> void:
 	eliminated.clear()
 	log_lines.clear()
 	all_log_lines.clear()
+	log_total = 0
 	undo_stack.clear()
 	unit_state.clear()
 	if barrage == null:
@@ -7436,7 +7443,22 @@ func _log(s: String) -> void:
 	var line := "T%d %s" % [turn, s]
 	log_lines.append(line)
 	all_log_lines.append(line)
-	if log_lines.size() > 200:
+	log_total += 1
+	if log_lines.size() > LOG_LINES_MAX:
+		log_lines.pop_front()
+
+
+## 客机应用主机下发的公共战报（welcome 全量窗口 / committed 增量）。
+## 窗口只保留最近 LOG_LINES_MAX 行，与主机 log_lines 一致；完整日志同步累积供导出。
+func apply_log_updates(lines: Array, reset: bool = false) -> void:
+	if reset:
+		log_lines.clear()
+		all_log_lines.clear()
+	for raw_line in lines:
+		var line := str(raw_line)
+		log_lines.append(line)
+		all_log_lines.append(line)
+	while log_lines.size() > LOG_LINES_MAX:
 		log_lines.pop_front()
 
 

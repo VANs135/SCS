@@ -18,6 +18,10 @@ var decision := {}
 var connected := false
 var last_error := ""
 var last_result := {}
+## 客机公共战报同步：welcome 给全量重置，committed 只追加新增行；由 app 消费。
+var logs_reset: Array = []
+var logs_reset_pending := false
+var logs_delta: Array = []
 var events: Array = []
 var commands_sent := 0
 var auth := {}              # 入席凭证：token / matchId 等，由传输适配层填
@@ -75,6 +79,9 @@ func rebind(transport_ref) -> void:
 	last_error = ""
 	last_result = {}
 	rejoin_needed = false
+	logs_reset = []
+	logs_reset_pending = false
+	logs_delta = []
 
 
 func request_resync() -> Dictionary:
@@ -156,6 +163,10 @@ func _apply(msg) -> void:
 			welcome_count += 1
 			rejoin_needed = false
 			match_id = str(d.get("matchId", match_id))
+			if d.has("logs") and d.get("logs") is Array:
+				logs_reset = (d.get("logs") as Array).duplicate()
+				logs_reset_pending = true
+				logs_delta = []
 			var resume := str(d.get("resumeToken", ""))
 			if resume != "":
 				auth["token"] = resume
@@ -221,6 +232,9 @@ func _apply_committed(d: Dictionary) -> void:
 		request_resync()
 		return
 	seq = new_seq
+	if new_seq > old_seq and d.get("logs") is Array:
+		for raw_line in (d.get("logs") as Array):
+			logs_delta.append(str(raw_line))
 	# 成功提交不能抹掉同一轮里先到的拒绝：拒绝可能来自另一席推进前
 	# 本席刚发出的非法命令，必须留给 UI 消费，直到下一次 welcome 或新错误。
 	var ev = d.get("events", [])

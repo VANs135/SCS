@@ -745,10 +745,22 @@ func kick_guest(seat_token: String, target_seat: String = "b") -> Dictionary:
 		return {"ok": true, "room": _public_room(room), "empty": true}
 	room.seats[target] = {}
 	room["swapProposal"] = {}
+	# 私房邀请是一次性的：清席后旧邀请（被清玩家手里那张）必须作废，
+	# 同时给房主落一张新邀请随回执带回，避免房主只能复制到旧凭证。
+	var new_invite := ""
+	if not bool(room.public):
+		var host_seat: Dictionary = room.seats.get("a", {})
+		if not host_seat.is_empty():
+			new_invite = _new_token()
+			host_seat["inviteToken"] = new_invite
+			host_seat["inviteTokenHash"] = Proto.sha(new_invite)
 	room.rev = int(room.rev) + 1
 	_reset_ready(room)
 	room.updatedAt = _now()
-	return {"ok": true, "room": _public_room(room), "seat": target}
+	var out := {"ok": true, "room": _public_room(room), "seat": target}
+	if new_invite != "":
+		out["inviteToken"] = new_invite
+	return out
 
 
 ## 回收没人用的房间，房号与裁判端口不能一直占着：

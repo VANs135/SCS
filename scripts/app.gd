@@ -13265,6 +13265,8 @@ func _net_poll() -> void:
 	var c = _net_client()
 	if c == null:
 		return
+	if net_guest != null:
+		_net_apply_log_updates(c)
 	# 丢包/切后台后序号可能停在上一手：让会话自己探一次全量局面。
 	if c.has_method("watchdog"):
 		c.watchdog(Time.get_ticks_msec())
@@ -13361,6 +13363,22 @@ func _net_poll() -> void:
 		if _net_decision_panel != null:
 			_net_decision_panel.visible = false
 		_show_game_over()
+
+
+## 客机公共战报同步：welcome 给全量，committed 给新增行，补齐后导出的战报与主机一致。
+func _net_apply_log_updates(c) -> void:
+	if state == null or c == null:
+		return
+	var reset_logs = c.get("logs_reset") if c.get("logs_reset_pending") == true else null
+	if c.get("logs_reset_pending") == true:
+		c["logs_reset_pending"] = false
+		if reset_logs is Array:
+			state.apply_log_updates(reset_logs, true)
+		c["logs_reset"] = []
+	var delta = c.get("logs_delta")
+	if delta is Array and not (delta as Array).is_empty():
+		state.apply_log_updates(delta, false)
+		c["logs_delta"] = []
 
 
 func _net_apply_view(view: Dictionary) -> void:

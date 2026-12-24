@@ -49,6 +49,9 @@ var last_air := {}              # 最近一次空降命令的公开结果，供�
 var last_engineer := {}         # 最近一次工兵作业结果，供本席弹提示/掷骰卡
 var store = null                # NetMatchStore 或 null（纯内存测试）
 var last_error := ""
+## 已随 committed 发给客席的累计公共战报条数（对齐 state.log_total，不受 200 行窗口裁剪影响）。
+## 客机不再只拿到裁判事件摘要，而是按增量补齐 state.log_lines，导出的战报才与主机一致。
+var _log_sent := 0
 
 
 ## 新局：state 必须是已 load_work 的实例。返回开局快照是否写成功。
@@ -85,6 +88,7 @@ func setup_new(game_state, seat_map: Dictionary, store_ref = null,
 	_ai_stalled = false
 	_init_ai_drivers()
 	_refresh_decision()
+	_log_sent = int(state.log_total)
 	if store != null:
 		var r: Dictionary = store.write_checkpoint(0, snapshot())
 		if not bool(r.get("ok", false)):
@@ -210,8 +214,8 @@ func _handle_command(msg: Dictionary, seat: String) -> Dictionary:
 			return _fail(Proto.ERR_DUP_CONFLICT)
 		# 同一条命令重发：返回当前已提交的结果，不重复结算。
 		return {"ok": true, "seq": seq, "duplicate": true,
-			"messages": _broadcast(Proto.make_committed(match_id, seq,
-				{}, state.log_lines.slice(maxi(0, state.log_lines.size() - 2)), _public_decision(seat)))}
+			"messages": _attach_logs(_broadcast(Proto.make_committed(match_id, seq,
+				{}, state.log_lines.slice(maxi(0, state.log_lines.size() - 2)), _public_decision(seat))))}
 	if expected != seq:
 		return _fail(Proto.ERR_STALE_SEQ if expected < seq else Proto.ERR_FUTURE_SEQ)
 	if bool(state.game_over):
@@ -287,7 +291,38 @@ func _handle_command(msg: Dictionary, seat: String) -> Dictionary:
 	for s in seats:
 		messages[s] = Proto.make_committed(match_id, seq, view_for(s),
 			events, _public_decision(s))
-	return {"ok": true, "seq": seq, "messages": messages}
+	return {"ok": true, "seq": seq, "messages": _attach_logs(messages)}
+
+
+## 给本笔提交的每个席位消息附上新增公共战报行（只发增量，不重复发历史）。
+## 游标用累计条数 state.log_total；即使 log_lines 已被 200 行窗口裁掉旧行，
+## 仍能按“本次新增条数”从窗口尾部取出新增行。
+func _attach_logs(messages: Dictionary) -> Dictionary:
+	if state == null:
+		return messages
+	var total: int = int(state.log_total)
+	if _log_sent < 0 or _log_sent > total:
+		_log_sent = total
+		return messages
+	var delta: int = total - _log_sent
+	if delta <= 0:
+		return messages
+	var window: int = state.log_lines.size()
+	var fresh: Array = state.log_lines.slice(maxi(0, window - delta))
+	_log_sent = total
+	for raw_seat in messages.keys():
+		var msg = messages[raw_seat]
+		if msg is Dictionary:
+			(msg as Dictionary)["logs"] = fresh.duplicate()
+	return messages
+
+
+## welcome（首次/重连/补同步）下发的公共战报窗口；同时把增量游标对齐当前累计条数。
+func welcome_logs() -> Array:
+	if state == null:
+		return []
+	_log_sent = int(state.log_total)
+	return state.log_lines.duplicate()
 
 
 func _handle_answer(msg: Dictionary, seat: String) -> Dictionary:
@@ -330,7 +365,7 @@ func _handle_answer(msg: Dictionary, seat: String) -> Dictionary:
 	for s in seats:
 		messages[s] = Proto.make_committed(match_id, seq, view_for(s),
 			events, _public_decision(s))
-	return {"ok": true, "seq": seq, "messages": messages}
+	return {"ok": true, "seq": seq, "messages": _attach_logs(messages)}
 
 
 # ---------------------------------------------------------------- 命令执行
@@ -1221,7 +1256,7 @@ func _ai_commit(before: Dictionary, events: Array, boundary: bool = false) -> Di
 		messages[s] = Proto.make_committed(match_id, seq, view_for(s),
 			events, _public_decision(s))
 	return {"ok": true, "acted": true, "seq": seq, "events": events,
-		"messages": messages}
+		"messages": _attach_logs(messages)}
 
 
 ## 推进一步 AI 方动作（一次提交）。acted=false 表示轮到人类、在等人类作答，
@@ -1715,5 +1750,6 @@ static func resume(store_ref, match_id_text: String) -> Dictionary:
 	if session.content.is_empty():
 		session.content = Manifest.build(session.work_id, session.scenario_id)
 	session._refresh_decision()
+	session._log_sent = int(session.state.log_total)
 	return {"ok": true, "session": session, "seq": int(loaded.get("seq", 0)),
 		"truncated": int(loaded.get("truncated", 0))}

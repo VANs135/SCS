@@ -766,6 +766,7 @@ func _hello(c: Dictionary, msg: Dictionary) -> void:
 
 
 func _welcome(seat: String, reason: String = "") -> Dictionary:
+	var logs: Array = session.welcome_logs()
 	var msg := Proto.build(Proto.T_WELCOME, {
 		"matchId": match_id,
 		"seat": seat,
@@ -774,6 +775,8 @@ func _welcome(seat: String, reason: String = "") -> Dictionary:
 		"view": session.view_for(seat),
 		"decision": session._public_decision(seat),
 		"resumeToken": str(resume_tokens.get(seat, "")),
+		# 客机本地战报从开局起只带本机初始日志；连上/补同步时用裁判的完整公共战报对齐。
+		"logs": logs,
 	})
 	if reason != "":
 		msg["reason"] = reason
