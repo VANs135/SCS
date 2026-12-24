@@ -118,7 +118,8 @@ func airdrop_available_points(kind: String) -> int:
 	var l := _ledger()
 	var points := int(l["remaining"])
 	for order in l["orders"].values():
-		points -= int(order["cost"])
+		# 对手席只拿公开订单，公开订单可能不含预算字段；缺字段按 0 计，不得取空键报错。
+		points -= int(order.get("cost", 0) if order is Dictionary else 0)
 	return maxi(0, points)
 
 
