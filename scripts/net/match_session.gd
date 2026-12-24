@@ -6,8 +6,9 @@ const Manifest = preload("res://scripts/net/content_manifest.gd")
 const Flow = preload("res://scripts/core/decision_flow.gd")
 const NetCaps = preload("res://scripts/net/net_caps.gd")
 const NetAirdrop = preload("res://scripts/net/airdrop_net.gd")
+const AiCommanderScript = preload("res://scripts/ai/ai_commander.gd")
 
-## 单盘裁判：一条命令队列、两个固定席位、一个序号。
+## 单盘裁判：一条命令队列、任意席位数（每方 1–4）、一个序号。
 ##
 ## 口径按《SCS联机方案》第 6 节：
 ##   - 客户端只交意图；阵营、骰点、战果、VP 都由裁判从当前会话与 GameState 取；
@@ -28,7 +29,11 @@ var scenario_id := ""
 var content := {}            # 开局钉住的作品/剧本/规则内容清单
 var seed_value := 0
 var state = null
-var seats := {}                 # seatId -> side
+var seats := {}                 # seatId -> side（a/a2/a3/a4、b/b2/b3/b4，1V1 只用 a/b）
+var ai_sides := {}              # side -> 难度；联机 PVE 时由裁判进程代打，不进 seats
+var _ai := {}                   # side -> AiCommander（运行期对象，不进快照）
+var _ai_turn_mark := {}         # side -> 已 begin_half_turn 的半回合标记
+var _ai_stalled := false
 var seq := 0
 var combat := {}                # {d, stage, plan}
 var step_pending := {}          # 当前待选的减损项 {slot, pending, target}
@@ -46,9 +51,10 @@ var last_error := ""
 
 ## 新局：state 必须是已 load_work 的实例。返回开局快照是否写成功。
 func setup_new(game_state, seat_map: Dictionary, store_ref = null,
-		work: String = "", scenario: String = "") -> Dictionary:
+		work: String = "", scenario: String = "", ai_map: Dictionary = {}) -> Dictionary:
 	state = game_state
 	seats = seat_map.duplicate()
+	ai_sides = ai_map.duplicate()
 	work_id = work if work != "" else str(state.work.get("workId", ""))
 	scenario_id = scenario if scenario != "" else str(state.scenario.get("scenarioId", ""))
 	var gate: Dictionary = NetCaps.scenario_gate(work_id, scenario_id)
@@ -73,6 +79,9 @@ func setup_new(game_state, seat_map: Dictionary, store_ref = null,
 	last_air = {}
 	last_engineer = {}
 	store = store_ref
+	_ai_turn_mark = {}
+	_ai_stalled = false
+	_init_ai_drivers()
 	_refresh_decision()
 	if store != null:
 		var r: Dictionary = store.write_checkpoint(0, snapshot())
@@ -91,6 +100,16 @@ func side_seat(side: String) -> String:
 		if str(seats[s]) == side:
 			return str(s)
 	return ""
+
+
+## 同一方的全部席位（多人同方 4V4：a/a2/a3/a4 或 b/b2/b3/b4）。
+func side_seats(side: String) -> Array:
+	var out: Array = []
+	for s in seats:
+		if str(seats[s]) == side:
+			out.append(str(s))
+	out.sort()
+	return out
 
 
 ## 空袭是否可以由非当前行动方出手：交给作品 profile 的阶段表判断，
@@ -235,6 +254,7 @@ func _handle_command(msg: Dictionary, seat: String) -> Dictionary:
 		return _fail(str(apply.get("error", Proto.ERR_ILLEGAL)),
 			str(apply.get("detail", "")))
 	seq += 1
+	_ai_stalled = false
 	receipts[command_id] = {"seq": seq, "digest": content, "kind": kind}
 	_trim_receipts()
 	_refresh_decision()
@@ -296,6 +316,7 @@ func _handle_answer(msg: Dictionary, seat: String) -> Dictionary:
 		return _fail(str(answer.get("error", Proto.ERR_ILLEGAL)),
 			str(answer.get("detail", "")))
 	seq += 1
+	_ai_stalled = false
 	_refresh_decision()
 	var persisted := _persist()
 	if not bool(persisted.get("ok", false)):
@@ -868,6 +889,11 @@ func _refresh_decision() -> void:
 		if Flow.combat_done(combat):
 			combat = {}
 	var d: Dictionary = Flow.board_decision(state, step_pending.get("pending", {}))
+	# 联机 PVE：AI 方的增援停窗不走待选（人类那份才弹窗），由裁判侧 AI 驱动
+	# 用 SimpleAI 的增援步骤直接落位并关窗，避免 AI 方待选无人作答卡死。
+	if not d.is_empty() and str(d.get("kind", "")) == Flow.K_REINFORCEMENT \
+			and _is_ai_side(str(d.get("owner", ""))):
+		d = {}
 	if d.is_empty() and not combat.is_empty():
 		d = Flow.combat_decision(state, combat)
 	if d.is_empty() and not step_pending.is_empty():
@@ -924,8 +950,9 @@ func _public_decision(seat: String) -> Dictionary:
 		"kind": str(decision.get("kind", "")),
 		"owner": str(decision.get("owner", "")),
 		"seq": int(decision.get("seq", seq))}
-	var owner_seat := side_seat(str(decision.get("owner", "")))
-	if owner_seat == seat:
+	# 多人同方：归属方所有席位都拿到同一份选项，任意一席先提交先生效。
+	var owner := str(decision.get("owner", ""))
+	if owner != "" and seat_side(seat) == owner:
 		out["options"] = decision.get("options", {})
 		if decision.has("stage"):
 			out["stage"] = decision.get("stage")
@@ -1125,6 +1152,329 @@ func _broadcast(base: Dictionary) -> Dictionary:
 	return out
 
 
+# ---------------------------------------------------------------- 联机 PVE：AI 方驱动
+
+func _is_ai_side(side: String) -> bool:
+	return side != "" and ai_sides.has(side)
+
+
+func has_ai_side() -> bool:
+	return not ai_sides.is_empty()
+
+
+## AI 方不进 seats（不生成邀请/不算掉线），由裁判进程里的 AiCommander 代打。
+func _init_ai_drivers() -> void:
+	_ai.clear()
+	for raw_side in ai_sides.keys():
+		var side := str(raw_side)
+		var cmd = AiCommanderScript.new()
+		cmd.setup(state, side, str(ai_sides[raw_side]))
+		cmd.defer_moves = true
+		_ai[side] = cmd
+
+
+func _ai_turn_token() -> String:
+	return "%d:%s" % [int(state.turn), str(state.active_side)]
+
+
+func _ai_commit(before: Dictionary, events: Array, boundary: bool = false) -> Dictionary:
+	seq += 1
+	_refresh_decision()
+	var persisted := _persist()
+	if not bool(persisted.get("ok", false)):
+		_restore(before)
+		# 落盘失败：停表并上报原因，等下一次人类提交解开；不每拍空转重试。
+		_ai_stalled = true
+		var why := str(persisted.get("error", ""))
+		if why == "":
+			why = "对局日志写入失败"
+		return {"ok": false, "acted": false, "error": str(persisted.get("error", "")),
+			"detail": "落盘失败：%s" % why, "code": Proto.ERR_STORE_FAILED}
+	if boundary and store != null:
+		store.write_checkpoint(seq, snapshot())
+	var messages := {}
+	for s in seats:
+		messages[s] = Proto.make_committed(match_id, seq, view_for(s),
+			events, _public_decision(s))
+	return {"ok": true, "acted": true, "seq": seq, "events": events,
+		"messages": messages}
+
+
+## 推进一步 AI 方动作（一次提交）。acted=false 表示轮到人类、在等人类作答，
+## 或 AI 卡住已停表；调用方稍后再试即可。
+func pump_ai_beat() -> Dictionary:
+	if state == null or ai_sides.is_empty() or bool(state.game_over):
+		return {"ok": true, "acted": false}
+	# 1) AI 方初设：自动铺开 + 确认（与单机 PVE _maybe_auto_setup_ai 同口径）。
+	if bool(state.setup_active) and _is_ai_side(str(state.setup_side)):
+		return _ai_setup_beat(str(state.setup_side))
+	# 1b) 初设方是人类且还没确认完：停表。INS 5.4–5.7/5.12、5.8 这类剧本初设方与
+	#     行动方不是同一方，人类确认初设会走 _finish_setup()→_begin_turn() 重置回合；
+	#     这之前 AI 若先动了，等于白拿一回合并再动一次。
+	if bool(state.setup_active):
+		return {"ok": true, "acted": false}
+	# 2) 归属 AI 的待选：战损/撤退/推进/超堆叠/爆桥/减损，一律经 Flow 作答。
+	if not decision.is_empty():
+		if _is_ai_side(str(decision.get("owner", ""))):
+			return _ai_answer_beat()
+		return {"ok": true, "acted": false}
+	# 3) 人类插入空袭 / 已宣布炮击：行动权不在 AI，等人类走完。
+	if not interrupt.is_empty() or not pending_barrage.is_empty():
+		return {"ok": true, "acted": false}
+	var side := str(state.active_side)
+	if not _is_ai_side(side) or _ai_stalled:
+		return {"ok": true, "acted": false}
+	var cmd = _ai.get(side)
+	if cmd == null:
+		return {"ok": true, "acted": false}
+	var mark := _ai_turn_token()
+	if str(_ai_turn_mark.get(side, "")) != mark:
+		_ai_turn_mark[side] = mark
+		cmd.begin_half_turn()
+	var before := snapshot()
+	var before_key := [int(state.turn), int(state.phase), str(state.active_side)]
+	var r: Dictionary = cmd.step()
+	var events: Array = []
+	# 3a) 防空/空投等人类作答：AI 停住，不结算也不结束阶段。
+	if bool(r.get("waiting", false)):
+		return {"ok": true, "acted": false}
+	if not cmd.pending_move.is_empty():
+		var pm: Dictionary = cmd.pending_move
+		cmd.pending_move = {}
+		var uid := str(pm.get("uid", ""))
+		var to := str(pm.get("to", ""))
+		if not state.move_unit(uid, to):
+			var why := str(state.notice)
+			_restore(before)
+			_ai_stalled = true
+			return {"ok": false, "acted": false, "detail": why}
+		events.append("%s 移动到 %s" % [state.unit_name(uid), to])
+		return _ai_commit(before, events)
+	if not cmd.pending_combat.is_empty():
+		var d: Dictionary = cmd.pending_combat
+		cmd.pending_combat = {}
+		combat = {"d": d, "stage": ST_DEF_LOSS, "plan": {}}
+		var what := "突袭" if bool(d.get("overrun", false)) else "战斗"
+		events.append("%s：%s %s" % [state.side_name(side), what,
+			str(d.get("target", ""))])
+		return _ai_commit(before, events)
+	if bool(r.get("acted", false)):
+		events = state.log_lines.slice(maxi(0, state.log_lines.size() - 3))
+		return _ai_commit(before, events)
+	# 3b) 本阶段无事可做：增援阶段先做强制收尾（1.9b 空袭拆分默认不拆、1.11 补充兵
+	#     自动落地，与单机托管 _staff_auto_settle_reinforcement 同口径），再结束阶段，交还行动权。
+	state.notice = ""
+	var log_from: int = state.log_lines.size()
+	_ai_settle_reinforcement(side)
+	state.end_phase()
+	var moved := int(state.turn) != int(before_key[0]) \
+		or int(state.phase) != int(before_key[1]) \
+		or str(state.active_side) != str(before_key[2])
+	# 阶段没走但挂出了待选（例：阶段末超堆叠要拥有者选、增援停窗）→ 仍提交这一步，
+	# 让待选广播出去；既不换相也没有待选才算真卡住，停表等人处理。
+	if not moved and Flow.board_decision(state, {}).is_empty():
+		var stuck := str(state.notice)
+		_restore(before)
+		_ai_stalled = true
+		return {"ok": false, "acted": false, "detail": stuck}
+	events = state.log_lines.slice(log_from)
+	if events.is_empty():
+		events = state.log_lines.slice(maxi(0, state.log_lines.size() - 2))
+	return _ai_commit(before, events, moved)
+
+
+## 增援阶段的非地面收尾：空袭拆分默认不拆（合法选择），补充兵走 AFB 作品层既有的
+## 自动落地路径。None / 非增援阶段 / 尚未开打时为空操作。
+func _ai_settle_reinforcement(side: String) -> void:
+	if state.profile == null or int(state.phase) != GameState.Phase.REINFORCEMENT:
+		return
+	if bool(state.setup_active) or bool(state.dz_active):
+		return
+	var prof = state.profile
+	if prof.has_method("air_breakdown_limit") and state.barrage != null \
+			and int(state.air_remaining(side)) > 0 and int(state.air_split_max(side)) > 0 \
+			and not bool(state.barrage.air_split_set.get(side, false)):
+		state.declare_air_split(side, 0)
+	if prof.has_method("replacement_need_choice") \
+			and bool(prof.replacement_need_choice(state, side)) \
+			and prof.has_method("apply_replacements"):
+		prof.apply_replacements(state, side)
+
+
+func _ai_setup_beat(side: String) -> Dictionary:
+	var before := snapshot()
+	var events: Array = []
+	if int(state.setup_remaining_groups(side)) > 0:
+		var n: int = state.setup_auto_side(side)
+		events.append("%s 自动初设 %d 个单位" % [state.side_name(side), n])
+		if int(state.setup_remaining_groups(side)) > 0:
+			_restore(before)
+			_ai_stalled = true
+			return {"ok": false, "acted": false, "detail": "AI 初设还有未落位的组"}
+		return _ai_commit(before, events)
+	state.notice = ""
+	if not state.setup_confirm_side():
+		_restore(before)
+		_ai_stalled = true
+		return {"ok": false, "acted": false, "detail": "AI 初设确认失败"}
+	events.append("%s 完成初设" % state.side_name(side))
+	return _ai_commit(before, events, true)
+
+
+func _ai_answer_beat() -> Dictionary:
+	var before := snapshot()
+	var d: Dictionary = decision
+	var kind := str(d.get("kind", ""))
+	var choice := _ai_choice_for(d)
+	if bool(choice.get("_fail", false)):
+		_restore(before)
+		_ai_stalled = true
+		return {"ok": false, "acted": false, "detail": "AI 无法作答待选 %s" % kind}
+	choice.erase("_fail")
+	var answer: Dictionary = Flow.apply_answer(state, combat, decision, choice)
+	if not bool(answer.get("ok", false)):
+		_restore(before)
+		_ai_stalled = true
+		return {"ok": false, "acted": false,
+			"detail": "AI 作答被拒（%s）：%s" % [kind,
+				str(answer.get("detail", answer.get("error", "")))]}
+	if kind == Flow.K_STEP_LOSS:
+		_advance_step_pending()
+	var events: Array = state.log_lines.slice(maxi(0, state.log_lines.size() - 3))
+	return _ai_commit(before, events)
+
+
+func _ai_choice_for(d: Dictionary) -> Dictionary:
+	var kind := str(d.get("kind", ""))
+	var options: Dictionary = d.get("options", {})
+	var side := str(d.get("owner", ""))
+	var cmd = _ai.get(side)
+	match kind:
+		Flow.K_COMBAT_LOSS:
+			return _ai_combat_loss_choice(d, options)
+		Flow.K_RETREAT_HOP:
+			return _ai_retreat_hop_choice(options, side)
+		Flow.K_RETREAT_LOSS:
+			return _ai_retreat_loss_choice(options, cmd)
+		Flow.K_ADVANCE:
+			return _ai_advance_choice(options, cmd)
+		Flow.K_OVERSTACK:
+			return _ai_overstack_choice(options)
+		Flow.K_BRIDGE:
+			return {"blow": true}
+		Flow.K_STEP_LOSS:
+			return _ai_step_loss_choice(options, cmd)
+	return {"_fail": true}
+
+
+## 与单机非人类侧一致：不把撤退改判成损失（steps=retreat），战损按 core 默认
+## 次序（首点印刷战力最高、之后让未损单位各吃一点）挑合法候选。
+func _ai_combat_loss_choice(d: Dictionary, options: Dictionary) -> Dictionary:
+	var stage := str(d.get("stage", "def"))
+	var rolled: Dictionary = combat.get("d", {})
+	var ids: Array = rolled.get("defender_ids" if stage == "def" else "attacker_ids", [])
+	var kind := "defense" if stage == "def" else "attack"
+	var assigned := {}
+	var units: Array = []
+	for _i in int(options.get("loss", 0)):
+		var legal: Array = state.loss_candidates(ids, kind, assigned)
+		if legal.is_empty():
+			return {"_fail": true}
+		var uid := str(legal[0])
+		assigned[uid] = int(assigned.get(uid, 0)) + 1
+		units.append(uid)
+	return {"steps": int(options.get("retreat", 0)), "units": units}
+
+
+func _ai_retreat_hop_choice(options: Dictionary, side: String) -> Dictionary:
+	var max_hops := maxi(0, int(options.get("steps", 1)) - int(options.get("step", 0)))
+	var paths := {}
+	for raw in options.get("units", []):
+		var unit: Dictionary = raw
+		var uid := str(unit.get("uid", ""))
+		var origin := str(unit.get("origin", ""))
+		var cur := str(unit.get("from", ""))
+		var route: Array = []
+		for _i in max_hops:
+			var opts: Array = state.retreat_next_hexes(uid, origin, cur)
+			if opts.is_empty():
+				break
+			var hop := str(opts[0])
+			for raw_hx in opts:
+				if not state.is_enemy_zoc(str(raw_hx), side):
+					hop = str(raw_hx)
+					break
+			route.append(hop)
+			cur = hop
+		paths[uid] = route
+	return {"paths": paths}
+
+
+func _ai_retreat_loss_choice(options: Dictionary, cmd) -> Dictionary:
+	var remaining := {}
+	for raw in options.get("units", []):
+		var u: Dictionary = raw
+		remaining[str(u.get("uid", ""))] = int(u.get("capacity", 0))
+	var order: Array = []
+	for _i in int(options.get("count", 0)):
+		var cands: Array = []
+		for uid in remaining.keys():
+			if int(remaining[uid]) > 0 and state.is_alive(str(uid)):
+				cands.append(str(uid))
+		if cands.is_empty():
+			return {"_fail": true}
+		var pick := ""
+		if cmd != null:
+			pick = str(cmd.choose_step_loss(cands))
+		if not cands.has(pick):
+			pick = str(cands[0])
+		remaining[pick] = int(remaining[pick]) - 1
+		order.append(pick)
+	return {"order": order}
+
+
+func _ai_advance_choice(options: Dictionary, cmd) -> Dictionary:
+	var allowed: Array = []
+	for raw in options.get("units", []):
+		var u: Dictionary = raw
+		allowed.append(str(u.get("uid", "")))
+	var picked: Array = []
+	if cmd != null:
+		for raw in cmd.choose_advance_units(str(options.get("target", "")), allowed):
+			var uid := str(raw)
+			if allowed.has(uid) and not picked.has(uid):
+				picked.append(uid)
+	return {"units": picked, "paths": {}}
+
+
+func _ai_overstack_choice(options: Dictionary) -> Dictionary:
+	var ids: Array = []
+	for raw in options.get("units", []):
+		var u: Dictionary = raw
+		ids.append(str(u.get("uid", "")))
+	ids.sort_custom(func(a, b):
+		return state.printed_attack(str(a)) < state.printed_attack(str(b)))
+	var picks: Array = []
+	for i in int(options.get("excess", 0)):
+		if i >= ids.size():
+			break
+		picks.append(str(ids[i]))
+	return {"units": picks}
+
+
+func _ai_step_loss_choice(options: Dictionary, cmd) -> Dictionary:
+	var cands: Array = []
+	for raw in options.get("units", []):
+		var u: Dictionary = raw
+		cands.append(str(u.get("uid", "")))
+	var pick := ""
+	if cmd != null:
+		pick = str(cmd.choose_step_loss(cands))
+	if not cands.has(pick):
+		pick = str(cands[0]) if not cands.is_empty() else ""
+	return {"unit": pick}
+
+
 # ---------------------------------------------------------------- 存档
 
 func snapshot() -> Dictionary:
@@ -1136,6 +1486,7 @@ func snapshot() -> Dictionary:
 		"seedValue": str(int(seed_value)),
 		"content": content.duplicate(true),
 		"seats": seats.duplicate(),
+		"aiSides": ai_sides.duplicate(),
 		"seq": seq,
 		"decisionCounter": decision_counter,
 		"combat": combat.duplicate(true),
@@ -1328,6 +1679,8 @@ static func resume(store_ref, match_id_text: String) -> Dictionary:
 	# 进程崩溃/重启后插入方已不在原会话里，不能把行动方永久锁在旧插入态。
 	session.interrupt = {}
 	session.seats = (snap.get("seats", {}) as Dictionary).duplicate()
+	session.ai_sides = (snap.get("aiSides", {}) as Dictionary).duplicate()
+	session._init_ai_drivers()
 	session.work_id = str(snap.get("workId", ""))
 	session.scenario_id = str(snap.get("scenarioId", ""))
 	session.content = (snap.get("content", {}) as Dictionary).duplicate(true)

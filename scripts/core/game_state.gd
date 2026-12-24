@@ -3912,6 +3912,9 @@ func edge_kind(from_hx: String, to_hx: String) -> String:
 
 func edge_cost(from_hx: String, to_hx: String, udef: Dictionary = {}, uid: String = "") -> float:
 	var kind := edge_kind(from_hx, to_hx)
+	if not kind.to_lower().contains("bridge") \
+			and str(engineer_work_for(from_hx, to_hx).get("kind", "")) == "bridge":
+		kind = "bridge" if kind == "" else kind + "+bridge"
 	if profile != null:
 		if uid != "":
 			# 2.4/G2：黄鸭按当前面生效，把面状态带给作品层，避免用整单位近似。
@@ -5185,7 +5188,11 @@ func attack_strength(uid: String, target_hx: String, overrun: bool = false) -> f
 	var v := effective_attack(uid)
 	if v <= 0.0:
 		return 0.0
-	var kind := edge_kind(str(unit_state[uid]["hex"]), target_hx)
+	var from_hx := str(unit_state[uid]["hex"])
+	var kind := edge_kind(from_hx, target_hx)
+	if not kind.to_lower().contains("bridge") \
+			and str(engineer_work_for(from_hx, target_hx).get("kind", "")) == "bridge":
+		kind = "bridge" if kind == "" else kind + "+bridge"
 	if profile != null:
 		v *= profile.attack_across_edge_multiplier(kind, weather)
 		if profile.has_method("attack_from_multiplier"):
@@ -6251,7 +6258,15 @@ func offmap_targets(uid: String) -> Array:
 func offmap_fire(uid: String, target_hx: String) -> Dictionary:
 	if offmap == null:
 		return {"ok": false, "reason": "没有离图炮兵"}
-	return offmap.fire(self, uid, target_hx)
+	_fx_elim_cause = "barrage"
+	var res: Dictionary = offmap.fire(self, uid, target_hx)
+	_fx_elim_cause = ""
+	if bool(res.get("ok", false)):
+		var u: Dictionary = offmap.find(uid)
+		fx_event.emit("barrage", {"uid": uid, "target": target_hx,
+			"rating": int(res.get("rating", 0)), "offmap": true,
+			"group": str(u.get("group", "")), "side": str(u.get("side", ""))})
+	return res
 
 
 func offmap_hexrow_of(hx: String) -> int:

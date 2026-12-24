@@ -86,16 +86,25 @@ func list_rooms(work_filter: String = "") -> String:
 
 func create_room(player: String, work_id: String, scenario_id: String,
 		content_digest: String, side: String, room_name: String,
-		public_room: bool = false, seed_value: int = 0) -> String:
-	return request("lobby_create", {"player": player, "workId": work_id,
+		public_room: bool = false, seed_value: int = 0,
+		max_per_side: int = 1, ai_sides: Dictionary = {}) -> String:
+	var fields := {"player": player, "workId": work_id,
 		"scenarioId": scenario_id, "contentDigest": content_digest, "side": side,
-		"name": room_name, "public": public_room, "seed": seed_value})
+		"name": room_name, "public": public_room, "seed": seed_value}
+	# 旧服务器不认识这两个字段时保持原 1V1 行为；多人同方/联机 PVE 才带上。
+	if max_per_side > 1 or not ai_sides.is_empty():
+		fields["maxPerSide"] = max_per_side
+		fields["aiSides"] = ai_sides
+	return request("lobby_create", fields)
 
 
 func join_room(code: String, player: String, invite_token: String = "",
-		content_digest: String = "") -> String:
-	return request("lobby_join", {"code": code, "player": player,
-		"inviteToken": invite_token, "contentDigest": content_digest})
+		content_digest: String = "", side_pref: String = "") -> String:
+	var fields := {"code": code, "player": player,
+		"inviteToken": invite_token, "contentDigest": content_digest}
+	if side_pref != "":
+		fields["side"] = side_pref
+	return request("lobby_join", fields)
 
 
 func set_ready(token: String, ready: bool, rev: int) -> String:
@@ -131,9 +140,12 @@ func rejoin_room(token: String) -> String:
 	return request("lobby_rejoin", {"token": token})
 
 
-## 房主移除客席；对手换机或卡死时不用重开房。
-func kick_guest(token: String) -> String:
-	return request("lobby_kick", {"token": token})
+## 房主移除客席；对手换机或卡死时不用重开房。target_seat 指定席位（默认 b 席）。
+func kick_guest(token: String, target_seat: String = "") -> String:
+	var fields := {"token": token}
+	if target_seat != "":
+		fields["seat"] = target_seat
+	return request("lobby_kick", fields)
 
 
 func set_online(token: String, online: bool) -> String:

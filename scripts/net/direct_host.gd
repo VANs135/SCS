@@ -97,6 +97,12 @@ var _relay_poll_fails := 0
 var _relay_dead := false
 var _relay_guest_online := false
 var _relay_tree: Node = null
+## 联机 PVE：裁判进程按节拍推进 AI 方（每一步提交一次并广播）。
+var ai_beat_ms := 90
+var _ai_last_beat_ms := 0
+## 按方在线+宽限：整方无人在线且超过宽限才暂停；同方还有人在线就继续。
+const SIDE_GRACE_MS := 90000
+var _side_offline_since := {}
 
 func start(session_ref, listen_port: int = 7777) -> Dictionary:
 	session = session_ref
@@ -202,9 +208,9 @@ func local_send(seat: String, msg) -> Dictionary:
 		return {"ok": true}
 	if type != Proto.T_COMMAND and type != Proto.T_ANSWER:
 		return _local_reject(seat, Proto.ERR_UNKNOWN_TYPE)
-	var missing := _first_offline_seat()
-	if missing != "":
-		_local_reject(seat, Proto.ERR_PAUSED, "席位 %s 掉线，对局已暂停" % missing)
+	var blocked := _offline_side_block()
+	if blocked != "":
+		_local_reject(seat, Proto.ERR_PAUSED, "%s 席整方掉线，对局已暂停" % blocked)
 		return {"ok": false, "code": Proto.ERR_PAUSED}
 	var r: Dictionary = session.submit(msg)
 	if bool(r.get("ok", false)):
@@ -273,6 +279,7 @@ func make_invite(seat: String, host: String, ttl_sec: int = 1800) -> Dictionary:
 
 func stop() -> void:
 	stopped = true
+	_side_offline_since.clear()
 	for seat in peers.keys():
 		_close_peer(str(seat))
 	for c in pending:
@@ -299,6 +306,7 @@ func stop() -> void:
 func poll() -> void:
 	if stopped:
 		return
+	_pump_ai()
 	if relay_mode:
 		_poll_relay()
 		return
@@ -568,12 +576,45 @@ func relay_dead() -> bool:
 	return relay_mode and _relay_dead
 
 
-## 还有哪一席没在线；有则整局暂停，避免一方掉线时另一方继续推局面。
-func _first_offline_seat() -> String:
+## 联机 PVE：裁判进程按节拍推进 AI 方，每一步与人类提交一样广播给所有席位。
+func _pump_ai() -> void:
+	if session == null or not session.has_ai_side():
+		return
+	var now := Time.get_ticks_msec()
+	if now - _ai_last_beat_ms < ai_beat_ms:
+		return
+	_ai_last_beat_ms = now
+	var r: Dictionary = session.pump_ai_beat()
+	if not bool(r.get("ok", false)):
+		var detail := str(r.get("detail", ""))
+		if detail != "":
+			last_error = "AI 停表：%s" % detail
+		return
+	if bool(r.get("acted", false)):
+		_dispatch_messages(r.get("messages", {}) as Dictionary)
+
+
+## 按方在线：同方还有任意一席在线就不算掉线（有人在线就行）；整方离线超过
+## 宽限时间才暂停，避免单人掉线时其余人继续推局面。
+func _offline_side_block() -> String:
+	var now := Time.get_ticks_msec()
+	var online := {}
+	for side in session.ai_sides.keys():
+		online[str(side)] = true
 	for seat in session.seats.keys():
-		var s := str(seat)
-		if not is_seat_online(s):
-			return s
+		if is_seat_online(str(seat)):
+			online[str(session.seats[seat])] = true
+	for seat in session.seats.keys():
+		var side := str(session.seats[seat])
+		if online.get(side, false):
+			_side_offline_since.erase(side)
+		elif not _side_offline_since.has(side):
+			_side_offline_since[side] = now
+	for side in _side_offline_since.keys():
+		if int(now) - int(_side_offline_since[side]) >= SIDE_GRACE_MS:
+			if session.state != null:
+				return str(session.state.side_name(str(side)))
+			return str(side)
 	return ""
 
 
@@ -667,9 +708,9 @@ func _on_packet(c: Dictionary, text: String) -> void:
 	if type != Proto.T_COMMAND and type != Proto.T_ANSWER:
 		_reject_conn(c, Proto.ERR_UNKNOWN_TYPE)
 		return
-	var missing := _first_offline_seat()
-	if missing != "":
-		_reject_conn(c, Proto.ERR_PAUSED, "席位 %s 掉线，对局已暂停" % missing)
+	var blocked := _offline_side_block()
+	if blocked != "":
+		_reject_conn(c, Proto.ERR_PAUSED, "%s 席整方掉线，对局已暂停" % blocked)
 		return
 	var r: Dictionary = session.submit(msg)
 	if bool(r.get("ok", false)):

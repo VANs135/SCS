@@ -76,31 +76,66 @@ func _margin(first: Dictionary, second: Dictionary) -> float:
 	var chance := float(first.ex.get("advance_chance", 0.0))
 	if cases.is_empty() or chance <= 0:
 		return 0.0
-	if not _risks.has(second.h):
-		_risks[second.h] = _expected(second.h, cases, _base)
+	var key := str([second.h,second.ids])
+	if not _risks.has(key):
+		_risks[key] = _expected(second.h, cases, _base)
 	var after := _expected(second.h, cases, _projection(first))
-	return chance * (after - float(_risks[second.h]))
+	return chance * (after - float(_risks[key]))
 
 
-## 同一支部队不能打两次。第一战若能以相同战斗列和修正独力取胜，保留共用兵力。
-func _independent(first: Dictionary, second: Dictionary) -> Dictionary:
-	var own: Array = first.ids.filter(func(u): return u not in second.ids)
-	if own.size() == first.ids.size():
-		return first
-	if own.is_empty():
+## 同一支部队只能用于一战。试算抽调后的真实参战名单及战损期望。
+func _reduced(row: Dictionary, ids: Array) -> Dictionary:
+	if ids == row.ids:
+		return row
+	if ids.is_empty():
 		return {}
-	var p := _s.forecast_combat(first.h, own)
-	if p.is_empty() or p.auto or int(p.column) + int(p.shift) < int(first.ex.col) \
-			or int(p.roll_modifier) < int(first.modifier):
+	var p := _s.forecast_combat(row.h,ids)
+	if p.is_empty() or p.auto or int(p.roll_modifier)<int(row.modifier):
 		return {}
-	var ex: Dictionary = _ev.combat_expected(first.h, own)
-	if ex.is_empty() or ex.ev <= 0:
+	# 允许从表顶降到修正后 4:1，低于此值不主动再降列。
+	if int(p.column)+int(p.shift)<mini(5,int(row.ex.col)):
 		return {}
-	var smaller := first.duplicate()
-	smaller.ids = own
-	smaller.ex = ex
-	smaller.score = float(first.score) - float(first.ex.ev) + float(ex.ev)
-	return smaller
+	var ex: Dictionary = _ev.combat_expected(row.h,ids)
+	if ex.is_empty() or ex.ev<=0:
+		return {}
+	var reduced := row.duplicate()
+	reduced.ids = ids
+	reduced.ex = ex
+	reduced.score = float(row.score)-float(row.ex.ev)+float(ex.ev)
+	return reduced
+
+
+func _pairs(first: Dictionary, second: Dictionary, budget_hit: Callable) -> Array:
+	var shared: Array = first.ids.filter(func(u):return u in second.ids)
+	if shared.is_empty():
+		return [[first,second]]
+	# 单战裁掉的冗余单位在两战分配时仍然可用。
+	var pool_a: Array = first.get("available",first.ids)
+	var pool_b: Array = second.get("available",second.ids)
+	shared = pool_a.filter(func(u):return u in pool_b)
+	var pairs := []
+	# 至多试算 16 种分配。更大的共用堆叠按战力排序后逐支调拨。
+	shared.sort_custom(func(a,b):return _s.effective_attack(a)>_s.effective_attack(b))
+	var small := shared.size()<=4
+	var count := (1 << shared.size()) if small else shared.size()+1
+	for mask in count:
+		if budget_hit.is_valid() and budget_hit.call():
+			break
+		var a := pool_a.duplicate()
+		var b := pool_b.duplicate()
+		for i in shared.size():
+			var use_first := ((mask >> i)&1)==1 if small else i<mask
+			if use_first:
+				b.erase(shared[i])
+			else:
+				a.erase(shared[i])
+		var lead := _reduced(first,a)
+		if lead.is_empty():
+			continue
+		var follow := _reduced(second,b)
+		if not follow.is_empty():
+			pairs.append([lead,follow])
+	return pairs
 
 
 func _step_cost(h: String) -> float:
@@ -127,7 +162,12 @@ func choose(s: GameState, side: String, evaluator, candidates: Array, advance: C
 	if rows.size() < 2 or best.ex.is_empty():
 		return best
 	_base = s.retreat_projection(side, {})
-	var cutoff := float(best.score) + maxf(0.0, float(rows[1].score))
+	# 基准只计能同时执行的两战，不能把共用兵力算两次。
+	var cutoff := float(best.score)
+	for row in rows.slice(1):
+		if not row.ids.any(func(u):return u in best.ids):
+			cutoff += maxf(0.0,float(row.score))
+			break
 	var deadline := int(s.scenario.get("lastTurn", 0))
 	var urgent := (deadline > 0 and s.turn >= deadline) and float(best.weight) > 0.0
 	var top := rows.slice(0, LIMIT)
@@ -139,20 +179,22 @@ func choose(s: GameState, side: String, evaluator, candidates: Array, advance: C
 				continue
 			if budget_hit.is_valid() and budget_hit.call():
 				return best
-			var lead := _independent(first, second)
-			if lead.is_empty():
-				continue
-			var extra := _margin(lead, second)
-			var split: bool = lead.ids.size() < first.ids.size()
-			var score := float(lead.score) + float(second.score) + extra * _step_cost(second.h)
-			if first.h == rows[0].h and second.h == rows[1].h and not split and extra < 0:
+			for pair in _pairs(first,second,budget_hit):
+				var lead: Dictionary = pair[0]
+				var follow: Dictionary = pair[1]
+				var extra := _margin(lead,follow)
+				var saved: Array = first.get("available",first.ids).filter(func(u):return u in follow.ids)
+				var split := not saved.is_empty()
+				var score := float(lead.score)+float(follow.score)+extra*_step_cost(second.h)
+				if first.h==rows[0].h and second.h==rows[1].h and not split and extra<0 and follow.ids.size()==second.ids.size():
+					cutoff = maxf(float(rows[0].score),score)
+					continue
+				if score<cutoff-0.0001 or (score<=cutoff+0.0001 and not split):
+					continue
+				best = lead.duplicate()
+				best.follow = follow.h
+				best.follow_ids = follow.ids.duplicate()
+				best.extra_steps = extra
+				best.reserved_attackers = saved.size()
 				cutoff = score
-				continue
-			if score < cutoff - 0.0001 or (score <= cutoff + 0.0001 and not split):
-				continue
-			best = lead.duplicate()
-			best.follow = second.h
-			best.extra_steps = extra
-			best.reserved_attackers = first.ids.size() - lead.ids.size()
-			cutoff = score
 	return best

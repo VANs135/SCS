@@ -287,8 +287,14 @@ func projects_zoc_into(state, uid: String, from: String, to: String) -> bool:
 
 func attack_block_reason(state, uid: String, hx: String) -> String:
 	var defending: Array = state.enemy_units_at(hx, state.unit_side(uid))
-	if not defending.is_empty() and defending.all(func(other): return state.unit_class(other) == "ship"):
-		return "舰船只能被空中弹幕攻击"
+	var fighting := defending.filter(func(other): return unit_defends(state, other))
+	if not defending.is_empty() and fighting.is_empty():
+		if defending.any(func(other): return state.unit_class(other) == "ship"):
+			return "舰船只能被空中弹幕攻击"
+		if defending.any(func(other): return state.unit_class(other) == "transport"):
+			return "卡车不进行常规防御：德军在移动阶段进入该格即自动消灭（3.5c）"
+		if defending.all(func(other): return other == "fj-gold" or state.unit_class(other) == "marker"):
+			return "黄金储备不进行防御：移动进入该格即可缴获（3.6）"
 	return ""
 
 
@@ -440,7 +446,11 @@ func _supply_trace(state, side: String, sources: Array, limit := -1) -> Dictiona
 			if not ferry.is_empty() and "bridge" not in edge:
 				cost += _ferry_mp(state, "", to, ferry)
 			else:
-				cost += minf(state.terrain_mp(to), tables.road_mp(road)) + edge_cost(edge, "")
+				var crossing := edge_cost(edge, "")
+				# 2.9a: an emplaced engineer bridge acts as any printed bridge over a Canal.
+				if str(state.engineer_work_for(from, to).get("kind", "")) == "bridge":
+					crossing = 0.0
+				cost += minf(state.terrain_mp(to), tables.road_mp(road)) + crossing
 			if zoc:
 				cost += state.series.zoc_mp_cost()
 			if cost <= limit and cost < float(costs.get(to, INF)):
@@ -488,6 +498,11 @@ func scenario_victory(spec: Dictionary) -> Dictionary:
 		victory["reinforcementCosts"].append(_victory_rules["reinforcements"][id].duplicate(true))
 	if spec.get("scoreCommunications", false):
 		victory["communications"] = _victory_rules["communications"]["route"].duplicate()
+	victory["rulesText"] = [
+		"战俘看押（1.10g–h）：战俘必须始终由看押方的地面单位看押，卡车与舰船不能当护卫；一名护卫可看押多名战俘，战俘随护卫移动。看押方玩家回合结束时，同一格没有护卫的战俘立即逃脱并回归原控制方。",
+		"战俘离图（1.10k）：战俘不能处决或随意移出地图。只有被德军俘获的威廉明娜女王（C029）与荷兰政府（C023）被押到德军占领的机场时，才立即送往德国并移出游戏；温克尔曼将军（C024）等其他战俘不能由机场运走，终局按被俘计分。荷军俘获的德军将领押到 Hoek van Holland（56.32）或 Fishing Harbor（59.17）时自动撤往英国，终局不再按战俘给荷军计分。",
+		"运输卡车（3.5c）：卡车不参加常规防御；德军地面单位在移动阶段进入卡车所在格即自动消灭该卡车（无需突袭，也不另收突袭费用）。卡车若与其他盟军单位同格，不能替堆叠承受步损，也不能随堆叠撤退；卡车单独留在敌方 ZOC 内同样自动消灭。",
+	]
 	return victory
 
 
@@ -1036,11 +1051,14 @@ func on_unit_retreated(state, uid: String) -> void:
 		state.eliminate_unit(uid)
 	else:
 		on_unit_arrived(state, uid, hx)
+	special_units.destroy_exposed_trucks()
 
 
 func on_unit_eliminated(state, uid: String) -> void:
 	engineers.moving(uid, "")
 	(state.vp_ledger.get("bridgeApproaches", {}) as Dictionary).erase(uid)
+	if state.unit_class(uid) != "transport":
+		special_units.destroy_exposed_trucks()
 
 
 func has_standing_barrage(hx: String) -> bool:
@@ -1066,7 +1084,7 @@ func unit_blocks_movement(state, uid: String) -> bool:
 
 
 func unit_defends(state, uid: String) -> bool:
-	return state.unit_class(uid) != "ship" and not special_units.is_pow(uid)
+	return state.unit_class(uid) not in ["ship", "transport", "marker"] and not special_units.is_pow(uid)
 
 
 func protected_from_combat_loss(state, uid: String) -> bool:

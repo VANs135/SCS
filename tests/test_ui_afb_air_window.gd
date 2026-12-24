@@ -149,5 +149,52 @@ func _run() -> void:
 		check("多枚确认后本格点名批次清零", int(s.air_committed_left(hx)), 0)
 		check("多枚确认后队列已收口", app._air_batch_after.is_empty(), true)
 
+	app.queue_free()
+	await process_frame
+	await _check_breakdown_fire()
+
 	print("UI AFB air window FAILS=", fails)
 	quit(1 if fails > 0 else 0)
+
+
+## 1.9b：选中拆分子后按窗口主按钮，必须真的以拆分评值（德 2 / 苏 1）结算。
+func _check_breakdown_fire() -> void:
+	var app = load("res://main.tscn").instantiate()
+	app.work_id = "autumn-for-barbarossa"
+	app.scenario_id = "5.0"
+	root.add_child(app)
+	await process_frame
+	await process_frame
+	var s = app.state
+	s.setup_active = false
+	s.turn = 1
+	s.active_side = "axis"
+	s.phase = GameState.Phase.REINFORCEMENT
+	s.begin_phase()
+	s.barrage.air_available["axis"] = 8
+	check("拆分子用例：拆 1 枚正牌", bool(s.declare_air_split("axis", 1).get("ok", false)), true)
+	s.phase = GameState.Phase.MOVEMENT
+	s.begin_phase()
+	var hx := _enemy_hex(s)
+	check("拆分子用例：有可空袭敌格", hx != "", true)
+	if hx == "":
+		app.queue_free()
+		await process_frame
+		return
+	var seen: Array = []
+	s.fx_event.connect(func(kind: String, data: Dictionary):
+		if kind == "air_strike":
+			seen.append(int((data.get("result", {}) as Dictionary).get("rating", 0))))
+	app._open_air_pick("axis", hx)
+	app._air_pick_pick_bd(0)
+	check("拆分子选中后主按钮可点", app.air_pick_fire.disabled, false)
+	app.air_pick_fire.pressed.emit()
+	await process_frame
+	await process_frame
+	check("拆分子按钮实际结算一次", seen.size() > 0, true)
+	check("拆分子以德军 2 点评值轰炸", int(seen[0]) if not seen.is_empty() else 0, 2)
+	check("拆分子消耗 1 枚", int(s.air_breakdown_left("axis")), 1)
+	check("正牌未因拆分子结算而减少", int(s.air_regular_left("axis")), 7)
+	app.queue_free()
+	await process_frame
+	await process_frame

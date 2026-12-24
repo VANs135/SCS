@@ -141,6 +141,9 @@ func _run() -> void:
 	dock._preview()
 	dock._request()
 	check("review sends all four directives",app._staff_client.sent.size()==4 and dock._busy)
+	check("review carries only aggregate field data",app._staff_client.sent.all(func(e):
+		return e.field.size()==4 and e.field.distance.size()==e.tasks.size() and e.field.present>=e.field.oos))
+	check("review discloses distances","在场" in dock._moves.text and "断补" in dock._moves.text)
 	reply.brief="先夺桥，确保接应。"
 	if dock._http:
 		dock._http.request_completed.emit(0,200,PackedStringArray(),JSON.stringify(reply).to_utf8_buffer())
@@ -181,6 +184,19 @@ func _run() -> void:
 	waiting.install(s,waiting.parse(s,"第1空降师固守安恒桥"))
 	waiting.refresh(s)
 	check("unconditional guard continues despite bridge control",waiting.orders.has("1abn"))
+	dock.close()
+	s._place_unit("INS-0526","E_Top.52.23",false)
+	s._place_unit("INS-0507","E_Top.38.21",false)
+	s.bridge_by_id("E55.25").status="blown"
+	s.invalidate_bridge_index()
+	s.invalidate_zoc()
+	var diversion: Dictionary = app.campaign.parse(s,"101师夺取松镇桥。三十军向埃因霍温推进。")
+	check("cross formation order",app.campaign.install(s,diversion))
+	app._sync_commands()
+	dock.toggle()
+	check("dock proposes cross formation support",dock._support_button.is_visible_in_tree() and "松镇桥" in dock.response.text)
+	dock._support_button.pressed.emit()
+	check("approved engineering only",app.campaign.task("INS-0526").get("sector","")=="engineering" and s.engineer_works.is_empty() and not dock.card.visible)
 	s.airdrop_mod=null
 	s.bridges_mod=null
 	for list in [app.air_pick_list,app.air_split_list]:

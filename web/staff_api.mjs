@@ -133,12 +133,19 @@ function validate(body, roster) {
   const options = [];
   if (campaign) {
     for (const e of body.events) {
-      if (!only(e,['kind','formation','tasks','duration','status']) || e.kind !== 'operation' ||
+      if (!only(e,['kind','formation','tasks','duration','status','field']) || e.kind !== 'operation' ||
           !FORMATIONS.has(e.formation) || kinds.has(e.formation) || !Array.isArray(e.tasks) ||
           !e.tasks.length || e.tasks.length > GOALS.size || new Set(e.tasks).size !== e.tasks.length ||
           !Array.isArray(e.status) || e.status.length!==e.tasks.length ||
           !e.status.every(s=>['threat','held','pending','destroyed'].includes(s)) ||
           !e.tasks.every(t=>GOALS.has(t)) || !Number.isInteger(e.duration) || e.duration < 0 || e.duration > 99) return null;
+      const f = e.field;
+      if (f !== undefined && (!f || !only(f,['present','oos','road','distance']) ||
+          !Number.isInteger(f.present) || f.present < 0 || f.present > 2000 ||
+          !Number.isInteger(f.oos) || f.oos < 0 || f.oos > f.present ||
+          !['na','open','screen','clear','unknown'].includes(f.road) ||
+          !Array.isArray(f.distance) || f.distance.length !== e.tasks.length ||
+          !f.distance.every(d=>Number.isInteger(d) && d >= -1 && d < 9000))) return null;
       kinds.add(e.formation);
     }
     return withContext({intent:body.intent,orders:body.events});

@@ -28,6 +28,9 @@ var _phase_key := ""
 var _contact := {}
 var _last_request := {}
 var _screen_fields := {}
+var _relays := {}
+var expected_relief := {}
+var _arrival_times := {}
 var _candidates := []
 var historical := false
 var _timed := false
@@ -41,6 +44,7 @@ func rebuild(s: GameState, side: String, primary: Dictionary, paths: Dictionary,
 	cuts.clear()
 	roads = {}
 	_screen_fields.clear()
+	_arrival_times.clear()
 	_ring = []
 	var progress: Dictionary = paths.get(str(primary.get("progress_path", "")), {}).get("progress", {})
 	if not progress.has("required_ids") or primary.get("owner", "") != side or not primary.get("feasible", true):
@@ -66,7 +70,7 @@ func rebuild(s: GameState, side: String, primary: Dictionary, paths: Dictionary,
 		timing.clear()
 		_timed = false
 		_phase_key = key
-	cuts = s.profile.ai_corridor_cuts(s, _ring)
+	cuts = s.profile.ai_corridor_cuts(s, _ring, s.turn >= _deadline - 1)
 	_available.clear()
 	_contact.clear()
 	_threat.clear()
@@ -96,6 +100,7 @@ func rebuild(s: GameState, side: String, primary: Dictionary, paths: Dictionary,
 		var local := s.hex_units(h)
 		return local.is_empty() or (s.turn >= _deadline-1 and local.all(func(u):return required.has(u))))
 	_risk = Risk.assess(s, side, exposed, required.keys())
+	routes.refresh(s,side)
 	_assign(reserves)
 
 
@@ -111,6 +116,12 @@ func _assign(reserves: Dictionary) -> void:
 	_scores = {}
 	if _timed:
 		_compare()
+	_preview_arrivals()
+	# 只保留最终采用的接防任务，避免比较备选方案时改变下一阶段分配。
+	_relays.clear()
+	for u in orders:
+		if orders[u].role=="relieve":
+			_relays[u] = orders[u].target
 	# 重建本作预留。优先使用已经到位的非必撤单位，接防生效后原守军才离开。
 	for uid in reserves.keys():
 		if reserves[uid].hex in _ring or reserves[uid].get("corridor", false):
@@ -120,6 +131,41 @@ func _assign(reserves: Dictionary) -> void:
 		if job.role == "hold":
 			reserves[uid] = {"hex": job.target, "corridor": true, "reason": "控制区守备或等待接防",
 				"release": "接防到位、威胁解除或到达最迟出发时限"}
+
+
+## 仅按本方已排定的当前和下一批次拟派接防。实际入场后仍需重查路线、状态与时限。
+func _preview_arrivals() -> void:
+	expected_relief.clear()
+	var posts := []
+	for uid in orders:
+		if orders[uid].role=="hold" and required.has(uid):
+			var h: String = orders[uid].target
+			if h not in posts and _s.stack_room_at(h,_side)>0:
+				posts.append(h)
+	for job in orders.values():
+		if job.role=="relieve":
+			posts.erase(job.target)
+	if posts.is_empty():
+		return
+	posts.sort_custom(func(a,b):return float(_threat.get(a,0))>float(_threat.get(b,0)))
+	for i in _s.due_reinforcements.size():
+		var batch: Dictionary = _s.due_reinforcements[i]
+		var when := int(batch.get("turn",1))
+		if batch.get("side")!=_side or when>mini(_deadline,_s.turn+1) or batch.get("optional",false) or batch.get("done",false):
+			continue
+		var entries := _s.reinforcement_entry_hexes(i)
+		for row in batch.get("units",[]):
+			if posts.is_empty():
+				return
+			var u := str(row.unitId)
+			if required.has(u) or _s.unit_state.has(u) or not _s.unit_defs.has(u):
+				continue
+			var d := _s.unit_def(u)
+			if _s.is_artillery(u) or _s.is_bridging_unit(u) or "assigned_to_us_airborne" in d.get("capabilities",[]):
+				continue
+			if float(d.get("movement",0))<=0 or float(d.get("defense",0))<=0 or entries.is_empty():
+				continue
+			expected_relief[u] = {"turn":when,"target":posts.pop_front()}
 
 
 ## 仅比较不同的分配。局部兵力比按 4:1 封顶，不能靠继续增派人手无限提高评分。
@@ -232,6 +278,12 @@ func _allocate(mode: String) -> Dictionary:
 		for uid in local:
 			if _s.unit_side(uid) != _side or _s.is_exited(uid):
 				continue
+			# 道路行军在目标区边缘停下时，不能自动把过路的接防队改派成当地守军。
+			var post: String = _relays.get(uid,"")
+			if post!="" and post!=h and not cover and not _risk.grabs.has(h) and pressure<=1.0 \
+					and _s.control_of(post)==_side and _s.stack_room_at(post,_side)>0 \
+					and _s.hex_units_side(post,_side).any(func(u):return required.has(u)):
+				continue
 			# 两档都要求保住全环。优先派非必撤队接防，未到位先由非核心近卫掩护。
 			var cover_last: bool = vulnerable and covered == 0 and uid not in _core
 			if required.has(uid) and not cover_last and (pressure <= 0 or _urgent(uid)):
@@ -256,11 +308,25 @@ func _allocate(mode: String) -> Dictionary:
 				# 全员断补不能攻击。留一支部队监视，等火力清障后再接管该格。
 				_detail(out, h, "observe", 1, 2)
 	# 先补最近的空隙，不能按控制格的印刷顺序把最后一支预备队派远。
+	var releases := {}
+	for uid in out:
+		if required.has(uid) and out[uid].role=="hold":
+			releases[out[uid].target] = true
 	relief.sort_custom(func(a, b):
-		return _risk.grabs.get(a, {}).get("distance", 9999) < _risk.grabs.get(b, {}).get("distance", 9999))
+		var da: int = _risk.grabs.get(a, {}).get("distance", 9999)
+		var db: int = _risk.grabs.get(b, {}).get("distance", 9999)
+		if da!=db:
+			return da<db
+		if releases.has(a)!=releases.has(b):
+			return releases.has(a)
+		return float(_threat.get(a,0))>float(_threat.get(b,0)))
+	var waiting := []
 	for h in relief:
 		if _s.stack_room_at(h, _side) > 0:
+			var before := out.size()
 			_detail(out, h, "relieve", 1, 8)
+			if out.size()==before:
+				waiting.append(h)
 	# 实占路口须清障，仅 ZOC 切路可在受控格派监视队。优先近处、非必撤单位。
 	var cuts_order := cuts.keys()
 	cuts_order.sort()
@@ -270,10 +336,51 @@ func _allocate(mode: String) -> Dictionary:
 		var n := 4 if mode == "restore_corridor" and cuts[h] == "clear" else 1
 		_detail(out, h, str(cuts[h]), n, 7 if mode == "restore_corridor" else 4,
 			mode == "restore_corridor" and _s.phase == GameState.Phase.MOVEMENT, mode == "rush_exit")
+	# 近处接防与眼前的道路缺口优先，剩余增援可提前向远处守备点开进。
+	for h in waiting:
+		_send_relief(out,h)
 	for uid in _available:
 		if not out.has(uid):
 			out[uid] = {"role": "exit" if required.has(uid) else "support", "target": ""}
 	return out
+
+
+func _relief_eligible(uid: String, h: String) -> bool:
+	if required.has(uid) or _s.is_dg(uid) or _s.is_oos(uid) or _s.is_artillery(uid) or _s.is_bridging_unit(uid):
+		return false
+	if _s.effective_defense(uid)<=0 or not _s.ferry_owned_by(uid).is_empty():
+		return false
+	var d := _s.unit_def(uid)
+	if "assigned_to_us_airborne" in d.get("capabilities",[]) and not _s.released_divisions.has(d.division):
+		return false
+	return _s.unit_state[uid].hex!=h and _s.profile.move_block_reason(_s,uid,h)==""
+
+
+func _send_relief(out: Dictionary,h: String) -> void:
+	var best := INF
+	var selected := ""
+	var eta := 0
+	for uid in _available:
+		if out.has(uid) or not _relief_eligible(uid,h):
+			continue
+		var pos: String = _s.unit_state[uid].hex
+		if (pos in _ring and _relays.get(uid)!=h) or cuts.get(pos)=="cover":
+			continue
+		var key := str(uid)+"/"+h
+		if not _arrival_times.has(key):
+			_arrival_times[key] = routes.timing(_s,uid,_deadline,h)
+		var t: Dictionary = _arrival_times[key]
+		if not t.reachable or t.eta_turn>_deadline:
+			continue
+		var score := float(t.eta_turn)*100.0+float(t.mp)-minf(5.0,_s.effective_defense(uid))
+		if _relays.get(uid)==h or expected_relief.get(uid,{}).get("target")==h:
+			score -= 4.0
+		if score<best:
+			selected = uid
+			best = score
+			eta = t.eta_turn
+	if selected!="":
+		out[selected] = {"role":"relieve","target":h,"eta_turn":eta}
 
 
 func _detail(out: Dictionary, h: String, role: String, count: int, radius: int, deep := false,
@@ -281,6 +388,8 @@ func _detail(out: Dictionary, h: String, role: String, count: int, radius: int, 
 	var ranked := []
 	var combat := role == "clear" or (role == "assault" and _contact.has(h))
 	for uid in _available:
+		if role=="relieve" and not _relief_eligible(uid,h):
+			continue
 		if out.has(uid) or _urgent(uid) or (spare_columns and required.has(uid)):
 			continue
 		var pos := str(_s.unit_state[uid].hex)
@@ -303,6 +412,8 @@ func _detail(out: Dictionary, h: String, role: String, count: int, radius: int, 
 				and _s.movement_block_reason(uid) != ""):
 			continue
 		var score := strength - d * 2.0 - (4.0 if required.has(uid) else 0.0)
+		if role=="relieve" and _relays.get(uid)==h:
+			score += 4.0
 		if role == "screen":
 			score = -d - _s.effective_attack(uid) * 0.75 - (12.0 if required.has(uid) else 0.0)
 		if deep and d > radius:
@@ -396,7 +507,7 @@ func prepare_movement(reserves: Dictionary, difficulty: String) -> void:
 		"scenario": _s.scenario.get("scenarioId", ""), "weather": _s.weather, "losses": _losses,
 		"deadline": _deadline, "required": required.keys(), "time_estimates": timing.duplicate(true),
 		"positions": positions, "supply": supply, "road_blocks": cuts.duplicate(),
-		"road_assessment": roads.duplicate(true),
+		"road_assessment": roads.duplicate(true), "expected_relief":expected_relief.duplicate(true),
 		"ring_held": held, "ring_threat": _threat.duplicate(), "candidates": candidates,
 		"occupation_risk": _risk.grabs.duplicate(true), "barrage_risk": _risk.fire.duplicate(true),
 		"local_choice": _choice, "local_scores": _scores.duplicate(), "moves": []}
@@ -463,6 +574,8 @@ func destination(uid: String, start: String, reach: Dictionary, occupied: Dictio
 				if d < nearest:
 					nearest = d
 					goal = h
+	elif orders[uid].role=="relieve":
+		remaining = routes.field(_s,uid,start,goal)
 	var by_mp := remaining.has(start)
 	var origin := float(remaining[start]) if by_mp else float(HexGrid.distance(start, goal))
 	var pick := ""

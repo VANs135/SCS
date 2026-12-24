@@ -1890,12 +1890,33 @@ func _xxx_road_map(state, starts_override = null, ctx: Dictionary = {}) -> Dicti
 
 ## 在允许追溯的道路图上找一条恢复 XXX 补给的候选线。整条线一起看，
 ## 即使同时存在两个路障，也不会因单独消灭任一单位都不能通补而放弃。
-func ai_corridor_cuts(state: GameState, objectives: Array) -> Dictionary:
+func ai_corridor_cuts(state: GameState, objectives: Array, press := false) -> Dictionary:
 	var trace := _xxx_corps_map(state)
 	var ctx := _xxx_context(state)
 	var road := _xxx_road_map(state, null, ctx)
 	var connected := objectives.any(func(h): return trace.has(h))
 	var watching := road.keys().any(func(h): return ctx.friendly.has(h) and ctx.ezoc.has(h))
+	# 先头可能已离开公路。只将规则允许步行追溯到的路段列为候选终点。
+	var ends := {}
+	for h in objectives:
+		ends[h] = true
+	if objectives.size()==1 and (not connected or watching):
+		var frontier := objectives.duplicate()
+		var seen := ends.duplicate()
+		_ensure_edge_caches(state)
+		for depth in int(ctx.max_offroad):
+			var following := []
+			for pos in frontier:
+				for nb in state._nb_list.get(pos,[]):
+					if seen.has(nb) or not in_play_area(nb) or ctx.blocked.has(nb):
+						continue
+					if (ctx.ezoc.has(nb) and not ctx.friendly.has(nb)) or _xxx_edge_blocked_cached(state,pos,nb):
+						continue
+					seen[nb] = true
+					following.append(nb)
+					if not _road_nbs_cached(state,nb).is_empty():
+						ends[nb] = true
+			frontier = following
 	if connected and not watching:
 		return {}
 	_ensure_edge_caches(state)
@@ -1906,7 +1927,7 @@ func ai_corridor_cuts(state: GameState, objectives: Array) -> Dictionary:
 	for h in _xxx_seed_hexes(state.hexes):
 		if not state.hexes.has(h) or not in_play_area(h):
 			continue
-		var penalty := _ai_road_penalty(ctx, h)
+		var penalty := _ai_road_penalty(ctx, h, state, press)
 		cost[h] = penalty
 		state._heap_push(open, [penalty, h])
 	if not watching:
@@ -1919,7 +1940,7 @@ func ai_corridor_cuts(state: GameState, objectives: Array) -> Dictionary:
 		var hx := str(node[1])
 		if node[0] != cost[hx]:
 			continue
-		if hx in objectives:
+		if ends.has(hx):
 			var cuts := {}
 			while hx != "":
 				if ctx.blocked.has(hx):
@@ -1933,7 +1954,7 @@ func ai_corridor_cuts(state: GameState, objectives: Array) -> Dictionary:
 				continue
 			if connected and not road.has(nb):
 				continue
-			var d := int(node[0]) + 1 + _ai_road_penalty(ctx, nb)
+			var d := int(node[0]) + 1 + _ai_road_penalty(ctx, nb, state, press)
 			if d < int(cost.get(nb, 999999)):
 				cost[nb] = d
 				prev[nb] = hx
@@ -1941,11 +1962,13 @@ func ai_corridor_cuts(state: GameState, objectives: Array) -> Dictionary:
 	return {}
 
 
-func _ai_road_penalty(ctx: Dictionary, hx: String) -> int:
+func _ai_road_penalty(ctx: Dictionary, hx: String, state: GameState, press: bool) -> int:
+	# 以额外道路格数衡量分兵代价。急进时优先用小部队监视，避免卷入强攻。
 	if ctx.blocked.has(hx):
-		return 16
+		var effort := ceili(state.estimated_defense(hx) * clampf(4.0-state.defender_shift(hx),1.0,5.0))
+		return (16 if press else 8) + mini(24,effort)
 	if ctx.ezoc.has(hx) and not ctx.friendly.has(hx):
-		return 5
+		return 3 if press else 5
 	return 0
 
 

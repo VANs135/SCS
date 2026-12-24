@@ -16,7 +16,8 @@ const FILES := [
 	"25_il2_strafe.wav", "26_typhoon_rockets.wav", "27_p47_pass.wav",
 	"28_aa_hmg_burst.wav", "29_aa_light_rapid.wav", "30_aa_medium.wav",
 	"31_aa_heavy.wav", "32_ship_wash_loop.wav", "33_ship_horn.wav",
-	"34_naval_gun_salvo.wav",
+	"34_naval_gun_salvo.wav", "35_infantry_advance_loop.wav", "36_armor_advance.wav",
+	"37_seaplane_landing.wav",
 ]
 const POOL_SIZE := 14
 
@@ -110,14 +111,23 @@ func start_loop(key: String, n: int, vol: float = 1.0, mix: float = 1.0) -> void
 	_loops[key] = p
 
 
-func stop_loop(key: String) -> void:
+func stop_loop(key: String, fade: float = 0.0) -> void:
 	if not _loops.has(key):
 		return
 	var p: AudioStreamPlayer = _loops[key]
 	_loops.erase(key)
-	if is_instance_valid(p):
-		p.stop()
-		p.queue_free()
+	if not is_instance_valid(p):
+		return
+	if fade > 0.001 and not _muted_by_headless and p.is_inside_tree():
+		var tw := p.create_tween()
+		tw.tween_property(p, "volume_db", -42.0, fade)
+		tw.tween_callback(func() -> void:
+			if is_instance_valid(p):
+				p.stop()
+				p.queue_free())
+		return
+	p.stop()
+	p.queue_free()
 
 
 func stop_all() -> void:

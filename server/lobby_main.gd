@@ -61,8 +61,8 @@ func _launch_match(start: Dictionary) -> Dictionary:
 		f.close()
 		if parsed is Dictionary:
 			invites = parsed
-	if invites.is_empty() or not invites.has("a") or not invites.has("b"):
-		# 裁判已起但没交出可用的两席邀请时不能把子进程留在后台。
+	if not _invites_complete(invites, _seat_ids_of(start.get("seats", {}))):
+		# 裁判已起但没交出全部人类席位的邀请时不能把子进程留在后台。
 		if pid > 0:
 			OS.kill(pid)
 		return {"ok": false, "error": "裁判邀请未生成或缺少席位"}
@@ -121,7 +121,7 @@ func _restart_match(room: Dictionary) -> Dictionary:
 		f.close()
 		if data is Dictionary:
 			invites = data
-	if invites.is_empty() or not invites.has("a") or not invites.has("b"):
+	if not _invites_complete(invites, _occupied_room_seats(room)):
 		if pid > 0:
 			OS.kill(pid)
 		return {"ok": false, "error": "裁判重启后没有生成邀请"}
@@ -132,6 +132,37 @@ func _restart_match(room: Dictionary) -> Dictionary:
 			OS.kill(pid)
 		return attached
 	return {"ok": true, "port": port, "pid": pid}
+
+
+## 每个入席的人类席位都要有自己的邀请；AI 方不进 seats，因此不要求邀请。
+func _invites_complete(invites: Dictionary, seat_ids: Array) -> bool:
+	if invites.is_empty() or not invites.has("a"):
+		return false
+	if seat_ids.is_empty():
+		return invites.has("b")
+	for seat in seat_ids:
+		if not invites.has(str(seat)):
+			return false
+	return true
+
+
+func _seat_ids_of(seats) -> Array:
+	var out: Array = []
+	if seats is Dictionary:
+		for seat in (seats as Dictionary).keys():
+			out.append(str(seat))
+	return out
+
+
+func _occupied_room_seats(room: Dictionary) -> Array:
+	var out: Array = []
+	var seats = room.get("seats", {})
+	if seats is Dictionary:
+		for seat in (seats as Dictionary).keys():
+			var s = (seats as Dictionary)[seat]
+			if s is Dictionary and not (s as Dictionary).is_empty():
+				out.append(str(seat))
+	return out
 
 
 func _read_config() -> Dictionary:

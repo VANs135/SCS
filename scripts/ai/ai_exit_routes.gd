@@ -20,17 +20,18 @@ func refresh(s: GameState, side: String) -> void:
 		_blocked = enemies
 
 
-func field(s: GameState, uid: String, until := "") -> Dictionary:
+func field(s: GameState, uid: String, until := "", destination := "") -> Dictionary:
 	# INS 高 MA 的圩田费用、装甲轻桥限制和 DUKW 通行资格按当前面分组。
 	var bound: bool = s.profile.unit_bound_by_xxx_boundary(s, uid)
 	# 从界内出发的部队不可能进入界外再绕回来。被迫退到界外的部队另建完整场。
 	var inside: bool = bound and s.profile.hex_within_xxx_boundary(s.unit_state[uid].hex)
 	var key := str([s.printed_movement(uid) >= 8, s.is_dukw(uid),
-		s.profile._is_armor(s.unit_def(uid)), s.is_motorized(uid), bound, inside])
+		s.profile._is_armor(s.unit_def(uid)), s.is_motorized(uid), bound, inside, destination])
 	if not _fields.has(key):
 		var heap := []
 		var dist := {}
-		for h in s.exit_hexes:
+		var goals: Array = s.exit_hexes.keys() if destination=="" else [destination]
+		for h in goals:
 			dist[h] = 0.0
 			s._heap_push(heap, [0.0, h])
 		_fields[key] = {"heap": heap, "dist": dist, "settled": {}}
@@ -77,9 +78,9 @@ func _reverse(s: GameState, uid: String, search: Dictionary, until: String, insi
 
 
 ## 以当前面、补给状态和天气估计常规移动/进击的时限。不预支道路行军。
-func timing(s: GameState, uid: String, deadline: int) -> Dictionary:
+func timing(s: GameState, uid: String, deadline: int, destination := "") -> Dictionary:
 	var start: String = s.unit_state[uid].hex
-	var mp := float(field(s, uid, start).get(start, INF))
+	var mp := float(field(s, uid, start, destination).get(start, INF))
 	var ma := s.effective_ma(uid)
 	if mp == INF or ma <= 0:
 		return {"reachable": false}

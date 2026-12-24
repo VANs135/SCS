@@ -160,7 +160,7 @@ func _clause(s: GameState, fid: String, line: String, duration: int) -> Dictiona
 		tasks.append(contingency.task)
 	var hold := _has(line,["坚守","固守","守住","防守","驻守","守卫","守桥"])
 	hold = hold or parts != null or (not contingency.is_empty() and tasks.size() == 1)
-	var posture := "hold" if hold else ("press" if _has(line,["快","抢占","全力","迅速"]) else "secure")
+	var posture := "hold" if hold else ("press" if _has(line,["快","抢占","全力","迅速","急进","大胆","冒进","趁机"]) else "secure")
 	for task in tasks:
 		task.situation = "pending"
 		if not task.points.is_empty():
@@ -289,11 +289,38 @@ static func priority_index(o: Dictionary, proposed: int) -> int:
 	return proposed
 
 
-static func facts(plan: Dictionary) -> Array:
+static func facts(plan: Dictionary, s: GameState = null) -> Array:
 	var out := []
 	for o in plan.directives.values():
 		out.append({"kind":"operation","formation":o.fid,"tasks":o.tasks.map(func(t):return t.code),
 			"status":o.tasks.map(func(t):return t.situation),"duration":o.duration})
+		if s == null:
+			continue
+		var field := {"present":0,"oos":0,"distance":[],"road":"na"}
+		var ids := []
+		for g in s.profile.ai_formations(s,"allied"):
+			if g.id==o.fid:
+				ids = g.unit_ids.filter(func(u):return s.is_on_map(u) and assigned_zones(s,u).is_empty())
+		field.present = ids.size()
+		field.oos = ids.filter(func(u):return s.is_oos(u)).size()
+		for t in o.tasks:
+			var near := 9999
+			for u in ids:
+				for h in t.points:
+					near = mini(near,HexGrid.distance(s.unit_state[u].hex,h))
+			field.distance.append(near if near<9000 else -1)
+		if o.fid=="xxx_corps" and not ids.is_empty():
+			var front: String = s.unit_state[ids[0]].hex
+			for u in ids:
+				var h: String = s.unit_state[u].hex
+				if s.hexes[h].cx > s.hexes[front].cx:
+					front = h
+			if s.profile._xxx_corps_map(s,null,front).has(front):
+				field.road = "open"
+			else:
+				var cuts: Dictionary = s.profile.ai_corridor_cuts(s,[front],o.posture=="press" or o.duration==1)
+				field.road = "clear" if "clear" in cuts.values() else ("screen" if "screen" in cuts.values() else "unknown")
+		out.back().field = field
 	return out
 
 
@@ -429,7 +456,11 @@ func _assess(s: GameState, o: Dictionary, ids: Array) -> Dictionary:
 				todo = Objective.pending(s,task.place)
 				done = todo.is_empty()
 			_:
-				var broken := s.bridges.any(func(b):return b.id == task.marker and b.status == "blown")
+				var site := s.bridge_by_id(task.marker)
+				var broken: bool = site.get("status","") == "blown" and not _rebuilt(s,site)
+				if broken and not task.get("warned",false) and (o.expires < 0 or s.turn <= o.expires):
+					_alerts.append("%s已毁，请查看参谋室调整部署。" % task.label)
+				task.warned = broken
 				todo = points.filter(func(h):return s.control_of(h)!="allied" or not s.enemy_units_at(h,"allied").is_empty())
 				done = not broken and todo.is_empty()
 				if broken:
@@ -448,29 +479,20 @@ func _assess(s: GameState, o: Dictionary, ids: Array) -> Dictionary:
 					open.append(h)
 			if o.first == i:
 				primary = todo
-	if not supplied and front != "":
-		alerts.append("地面补给未通")
-		# 补给中断时优先派后续部队占住受敌控制的道路缺口，不让纵队盲目继续向北。
-		var road: Dictionary = s.profile._xxx_road_map(s)
-		var cuts := []
-		for h in road:
-			for nb in s.hexes[h].get("road_nb",[]):
-				if not s.hexes.has(nb) or road.has(nb) or nb in cuts or not Objective._inside(s,nb):
-					continue
-				if s.is_enemy_zoc(nb,"allied") or not s.enemy_units_at(nb,"allied").is_empty():
-					cuts.append(nb)
-		if not cuts.is_empty() and front != "":
-			var gap := _nearest(front,cuts)
-			primary = [gap]
-			open.push_front(gap)
-			alerts.append("先恢复 "+gap.replace("_Top.","").replace("_Bot.","")+" 联络")
+	var route := {}
+	if front != "" and o.tasks.any(func(t):return t.code=="supply"):
+		route = s.profile.ai_corridor_cuts(s,[front],o.posture=="press" or s.turn==o.expires)
+		if not supplied:
+			alerts.append("地面补给未通" if not route.is_empty() else "未找到可恢复的公路，请核查桥梁与离路距离")
+		elif route.is_empty():
+			alerts.append("补给可通，沿线孤立据点可绕行")
 	if not line.is_empty():
 		primary = line
 	var finished: bool = missing.is_empty() and not (o.hold and o.peer == "")
 	var time_label := "余%d回合" % (o.expires-s.turn+1) if o.expires>=s.turn else ("固守待援" if o.hold and o.peer!="" else "持续执行")
 	return {"fid":o.fid,"posture":o.posture,"ids":ids,"targets":open,"primary":primary,"guards":guards,"line":line,"delay":delay,"repair":repair,
 		"vanguard":vanguard,"advance":o.tasks.any(func(t):return t.code=="clear" and t.has("vanguard")),
-		"blocked":blocked,"hold":o.hold,"done":finished,"supplied":supplied,
+		"blocked":blocked,"hold":o.hold,"done":finished,"supplied":supplied,"route":route,
 		"report":"%s · %s\n%s%s" % [NAMES[o.fid], "待入场" if ids.is_empty() else time_label,
 			"已达成 " + "、".join(held) + "　" if not held.is_empty() else "",
 			"、".join(missing+alerts) if not missing.is_empty() or not alerts.is_empty() else ("继续固守" if not finished else "任务完成")]}
@@ -520,23 +542,74 @@ func take_alert() -> String:
 	return line
 
 
+## 只向已受令的第30军申请支援，不接管玩家手中的其他编制。
+func support_offer(s: GameState) -> Dictionary:
+	if s.active_side != "allied" or s.game_over or not orders.has("xxx_corps"):
+		return {}
+	refresh(s)
+	if not _current.has("xxx_corps"):
+		return {}
+	var corps: Dictionary = orders.xxx_corps.back()
+	if corps.tasks.any(func(t):return t.code=="repair"):
+		return {}
+	for fid in _current:
+		if not _current[fid].blocked:
+			continue
+		for task in orders[fid].back().tasks:
+			if not task.has("marker") or not task.get("warned",false):
+				continue
+			var b := s.bridge_by_id(task.marker)
+			if b.get("status","")!="blown" or _rebuilt(s,b):
+				continue
+			var banks := _banks(s,task)
+			var uid := _engineer(s,groups.get("xxx_corps",[]),banks)
+			if uid != "":
+				return {"uid":uid,"bridge":task.marker,"label":task.label,"points":task.points.duplicate(),
+					"turn":s.turn,"phase":s.phase,"revision":s.state_revision,"fid":fid}
+	return {}
+
+
+func approve_support(s: GameState, offer: Dictionary) -> bool:
+	if offer.is_empty() or offer != support_offer(s):
+		return false
+	var label := "派%s支援%s架桥" % [s.unit_name(offer.uid),offer.label]
+	# 换掉栈顶对象，让指挥器识别改令并刷新本阶段的行动队列。
+	var revised: Dictionary = orders.xxx_corps.back().duplicate(true)
+	orders.xxx_corps[-1] = revised
+	revised.tasks.append({"code":"repair","bridge":offer.bridge,"label":label,
+		"points":offer.points.duplicate(),"engineer":offer.uid,"reported":true,"situation":"destroyed"})
+	s.log_event("参谋改案　"+label+"，主力继续原任务")
+	_sig = []
+	refresh(s)
+	return true
+
+
+static func _banks(s: GameState, task: Dictionary) -> Array:
+	return task.points.filter(func(h):return not s.bridge_hex_blown(h) and s.enemy_units_at(h,"allied").is_empty())
+
+
+static func _engineer(s: GameState, ready: Array, banks: Array) -> String:
+	var uid := ""
+	var distance := 999
+	for u in ready:
+		if not s.is_bridging_unit(u) or not s.ferry_owned_by(u).is_empty() or not assigned_zones(s,u).is_empty():
+			continue
+		for bank in banks:
+			var d := HexGrid.distance(s.unit_state[u].hex,bank)
+			if d < distance:
+				uid = u
+				distance = d
+	return uid
+
+
 func _reserve_engineer(s: GameState, info: Dictionary, ready: Array) -> void:
 	var task: Dictionary = info.repair
 	if task.is_empty():
 		return
-	var banks: Array = task.points.filter(func(h):return not s.bridge_hex_blown(h) and s.enemy_units_at(h,"allied").is_empty())
+	var banks := _banks(s,task)
 	var uid: String = task.get("engineer","")
-	if uid not in ready:
-		uid = ""
-		var distance := 999
-		for u in ready:
-			if not s.is_bridging_unit(u) or not s.ferry_owned_by(u).is_empty():
-				continue
-			for bank in banks:
-				var d := HexGrid.distance(s.unit_state[u].hex,bank)
-				if d < distance:
-					uid = u
-					distance = d
+	if uid not in ready or not s.ferry_owned_by(uid).is_empty():
+		uid = _engineer(s,ready,banks)
 	if uid == "" or banks.is_empty():
 		info.report += "。暂缺桥接部队或可用桥岸，请协调支援。"
 		return
@@ -557,6 +630,52 @@ func _reserve_engineer(s: GameState, info: Dictionary, ready: Array) -> void:
 
 
 ## 分兵名单按首次分派固定，避免每走一步就让两路交换任务。新到部队补足约半数。
+func _road_detail(s: GameState, info: Dictionary, ready: Array) -> void:
+	# 路径从先头回溯至补给源，先处理靠近补给源的缺口。
+	var gaps: Array = info.route.keys()
+	gaps.reverse()
+	for h in gaps:
+		var role: String = info.route[h]
+		var combat := role=="clear"
+		var ranked := []
+		for u in ready:
+			var pos: String = s.unit_state[u].hex
+			if role=="cover" and pos!=h:
+				continue
+			if s.is_artillery(u) or s.is_bridging_unit(u) or (pos in info.guards and pos!=h):
+				continue
+			var dist := HexGrid.distance(pos,h)
+			if combat and (not s.profile.unit_may_attack(s,u) or s.unit_state[u].get("attacked",false) or s.effective_attack(u)<=0):
+				continue
+			if dist > (1 if combat else 0) and s.movement_block_reason(u)!="":
+				continue
+			var cost := float(dist)*2 + s.effective_attack(u)*(-0.5 if combat else 0.75)
+			if role=="screen" and dist<=s.effective_ma(u)*2 and s.phase in [GameState.Phase.MOVEMENT,GameState.Phase.EXPLOITATION] and s.walk_field(u).get("dist",{}).has(h):
+				cost -= 100.0
+			ranked.append({"uid":u,"cost":cost})
+		ranked.sort_custom(func(a,b):return a.cost<b.cost)
+		var needed := (clampf(4.0-s.defender_shift(h),1.0,5.0)-0.5)*s.estimated_defense(h) if combat else 0.0
+		var sent := 0
+		for row in ranked:
+			# 急进时不让唯一能继续推进的先头部队折返，已在路口的守备仍需留下。
+			if role!="cover" and info.posture=="press" and not info.targets.is_empty() \
+					and ready.filter(func(u):return not s.is_artillery(u) and not s.is_bridging_unit(u)).size()<=1 \
+					and float(s.hexes[s.unit_state[row.uid].hex].cx)>float(s.hexes[h].cx):
+				break
+			var uid: String = row.uid
+			var job := info.duplicate()
+			job.merge({"sector":"road","line":[h] if combat else [],"guards":[h],"targets":[h],
+				"primary":[h],"hold":not combat,"advance":false,"vanguard":{}},true)
+			_own[uid] = job
+			ready.erase(uid)
+			sent += 1
+			needed -= s.effective_attack(uid)
+			if needed<=0 or sent>=4:
+				break
+		var action: String = {"cover":"留守","screen":"监视","clear":"清障"}[role]
+		info.report += "。%s %s，%s" % [action,h,("派出%d支" % sent) if sent else "暂无可调部队"]
+
+
 func _assign(s: GameState, o: Dictionary, info: Dictionary) -> void:
 	# 2.3 配属装甲在解禁前先去本师空降区，不计入已能夺桥、阻援的兵力。
 	var ready := []
@@ -573,6 +692,7 @@ func _assign(s: GameState, o: Dictionary, info: Dictionary) -> void:
 		link.hold = false
 		_own[uid] = link
 	_reserve_engineer(s,info,ready)
+	_road_detail(s,info,ready)
 	if info.delay.is_empty():
 		for uid in ready:
 			_own[uid] = info

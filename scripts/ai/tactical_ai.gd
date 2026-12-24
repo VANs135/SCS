@@ -312,7 +312,8 @@ func _step_move() -> bool:
 					return true
 				return may_exit and str(state.exit_rule.get("side", "")) in ["", side])
 		var goal := _best_goal(uid, start, unit_targets) if not unit_targets.is_empty() else ""
-		var exploiting: bool = on_axis and state.phase == GameState.Phase.EXPLOITATION and directive.get("advance",false)
+		var exploiting: bool = state.phase == GameState.Phase.EXPLOITATION and directive.get("advance",false) \
+				and side=="allied" and state.profile.work_id=="it-never-snows" and directive.get("fid","")=="xxx_corps"
 		var opening_exploit: bool = on_axis and scoped and directive.is_empty() and state.turn == 1 \
 				and state.phase == GameState.Phase.EXPLOITATION and state.profile.unit_bound_by_xxx_boundary(state,uid)
 		if not directive.is_empty():
@@ -320,7 +321,8 @@ func _step_move() -> bool:
 			goal = Campaign.target(state,uid,directive,occupied)
 		if exploiting or opening_exploit:
 			var job := directive if exploiting else {"line":[],"targets":[]}
-			var next := Assault.exploit_goal(state,uid,job,corridor.cuts,occupied)
+			var gaps: Dictionary = corridor.cuts if on_axis else directive.get("route",{})
+			var next := Assault.exploit_goal(state,uid,job,gaps,occupied)
 			if next != "":
 				goal = next
 		if not directive.is_empty() or opening_exploit:
@@ -478,7 +480,7 @@ func _step_move() -> bool:
 # ------------------------------------------------------------------ 炮击 / 空袭
 func _prepare_fire() -> void:
 	var intent := {}
-	var reserved := staff_reserved.duplicate()
+	var reserved := _combat_reserved()
 	if planner != null:
 		planner.ensure()
 		reserved.append_array(planner.reserves.keys())
@@ -492,7 +494,7 @@ func _prepare_fire() -> void:
 			var weight := staff_campaign.weight(state,h,ids)
 			if weight > 0:
 				intent[h] = 4.0 * weight
-	_fire = Fire.prepare(state,side,intent,reserved)
+	_fire = Fire.prepare(state,side,intent,reserved,unit_scope)
 
 
 func _build_plan() -> void:
@@ -747,14 +749,24 @@ func _deploy_group(index: int) -> bool:
 	var axis := []
 	if difficulty == "historical" and not ids.is_empty():
 		axis = planner.historical.targets(state,side,str(ids[0]))
-	var best := ""
-	var best_score := -INF
+	if ids.is_empty():
+		return false
+	var sites := []
+	var options := {}
+	var inbound: Dictionary = planner.corridor.expected_relief if planner.corridor.active else {}
 	for hx in entries:
-		if not state.profile.in_play_area(hx) or state.stack_room_at(hx, side) < ids.size():
+		var room := state.stack_room_at(hx,side)
+		if not state.profile.in_play_area(hx) or room<=0:
 			continue
-		if not ids.all(func(uid): return state.can_place_reinforcement(index, hx, uid).get("ok", false)):
+		var legal := ids.filter(func(uid):return state.can_place_reinforcement(index,hx,uid).get("ok",false))
+		if legal.is_empty():
 			continue
+		for uid in legal:
+			options[uid] = int(options.get(uid,0))+1
 		var sc: float = evaluator.target_pull(str(hx)) * 5.0 + evaluator.target_weight(str(hx)) * 2.0
+		for uid in legal:
+			if inbound.has(uid):
+				sc += 10.0/(1.0+0.2*HexGrid.distance(hx,inbound[uid].target))
 		if not axis.is_empty():
 			var nearest := _nearest(hx,axis)
 			if nearest != "":
@@ -775,10 +787,22 @@ func _deploy_group(index: int) -> bool:
 					if state.road_kind(hx, nb) in ["Road", "Track"]:
 						sc += 2.0
 						break
-		if sc > best_score:
-			best_score = sc
-			best = hx
-	return best != "" and bool(state.place_reinforcement_units(index, best, ids).get("ok", false))
+		sites.append({"hex":hx,"score":sc,"room":room,"legal":legal})
+	if sites.is_empty():
+		return false
+	sites.sort_custom(func(a,b):return a.score>b.score)
+	# 能整组入场时保持编制。否则先放入口选择最少的单位，每批落子后重读余量。
+	for site in sites:
+		if site.room>=ids.size() and site.legal.size()==ids.size():
+			return state.place_reinforcement_units(index,site.hex,ids).get("ok",false)
+	var priority := options.keys()
+	priority.sort_custom(func(a,b):return options[a]<options[b])
+	for site in sites:
+		if priority[0] not in site.legal:
+			continue
+		var group := priority.filter(func(u):return u in site.legal).slice(0,site.room)
+		return state.place_reinforcement_units(index,site.hex,group).get("ok",false)
+	return false
 
 
 # ------------------------------------------------------------------ 战斗 / 突袭
@@ -786,7 +810,8 @@ func _combat_reserved() -> Array:
 	var held := staff_reserved.duplicate()
 	if staff_campaign != null:
 		for u in staff_campaign._own:
-			if staff_campaign.task(u).get("sector","")=="engineering":
+			var job := staff_campaign.task(u)
+			if job.get("sector","")=="engineering" or (job.get("sector","")=="road" and job.line.is_empty()):
 				held.append(u)
 	return held
 
@@ -805,6 +830,7 @@ func combat_choice() -> Dictionary:
 		var p: Dictionary = state.forecast_combat(h, ids)
 		if p.is_empty():
 			continue
+		var available := ids.duplicate()
 		if side == "allied" and state.profile.work_id == "it-never-snows" and ids.size() > 1:
 			ids = Assault.reserve_shared(state,h,ids,p)
 			p = state.forecast_combat(h,ids)
@@ -840,7 +866,7 @@ func combat_choice() -> Dictionary:
 					continue
 				sc += tw_c * ACE_OBJECTIVE_BONUS
 		options.append({"h": h, "ids": ids, "score": sc, "ex": ex, "weight": tw_c,
-			"modifier": p.get("roll_modifier", 0)})
+			"modifier": p.get("roll_modifier", 0), "available":available})
 	return CombatOrder.new().choose(state, side, evaluator, options, _choose_advance_units,
 		_ace_budget_hit if difficulty == "ace" else Callable())
 
@@ -852,7 +878,10 @@ func _step_combat() -> bool:
 	var best := str(choice.h)
 	var best_ids: Array = choice.ids
 	_tried["combat:" + best] = true
-	best_ids = _declared_force(best,best_ids,_combat_reserved())
+	# 宣攻后按实际防御补兵，保留另一战预定的部队。
+	var held := _combat_reserved()
+	held.append_array(choice.get("follow_ids",[]))
+	best_ids = _declared_force(best,best_ids,held)
 	var d: Dictionary = state.roll_combat(best, best_ids) if defer_moves \
 		else _resolve_ai_combat(best, best_ids)
 	if bool(d.get("ok", false)):
@@ -901,6 +930,11 @@ func _step_overrun() -> bool:
 				if difficulty == "ace" and sc <= 0.0:
 					continue
 			sc += evaluator.target_weight(h) * OVERRUN_OBJECTIVE_WEIGHT
+			if staff_campaign != null:
+				sc += staff_campaign.weight(state,h,force) * OVERRUN_OBJECTIVE_WEIGHT
+			# 按当前可见压制状态重排，不能把火力计划当作命中结果。
+			if state.visible_defenders(h,side).any(func(v):return state.is_dg(v)):
+				sc += 1.0
 			if _committed.get(u,"") == h:
 				sc += 3.0
 			sc += evaluator.blocker_score(h) * 0.6

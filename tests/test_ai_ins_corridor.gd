@@ -71,11 +71,24 @@ func _supply() -> void:
 	s.invalidate_zoc()
 	ai.plan_state()
 	check("ZOC alone calls for a screen", ai.brain.planner.corridor.cuts.get("E_Bot.5.14") == "screen")
+	var staff := preload("res://scripts/ai/staff_campaign.gd").new()
+	var order := staff.parse(s,"三十军快速向松镇桥推进，保障补给线")
+	check("road assessment shared with staff",staff.facts(order,s)[0].field.road=="screen")
+	staff.install(s,order)
+	staff.refresh(s)
+	check("press keeps sole lead element forward",staff.task(HHC).get("sector","")!="road")
+	var steady := preload("res://scripts/ai/staff_campaign.gd").new()
+	steady.install(s,steady.parse(s,"三十军稳步向松镇桥推进，保障补给线"))
+	steady.refresh(s)
+	check("secure assigns screen to restore supply",steady.task(HHC).get("sector","")=="road")
 	s._place_unit("INS-0491", "E_Bot.5.14", false)
 	s.invalidate_zoc()
 	check("friendly screen restores XXX", ev.in_supply("E_Top.41.20", HHC)
 		and s.profile.unit_in_supply(s, HHC))
 	check("screen stays while its departure would reopen the cut", ai.reserved_units().has("INS-0491"))
+	staff.refresh(s)
+	check("commander retains screen and releases main column",staff.task("INS-0491").get("sector","")=="road" and staff.task(HHC).get("sector","")!="road")
+	check("open route reported",staff.facts(order,s)[0].field.road=="open")
 
 
 func _loss_and_relief() -> void:
@@ -100,6 +113,47 @@ func _loss_and_relief() -> void:
 		and ai.plan_state().orders[IRISH].role == "exit")
 	s.eliminate_unit(IRISH)
 	check("eliminated core removed", ai.plan_state().required_exit.size() == 51 and not ai.plan_state().required_exit.has(IRISH))
+
+
+func _handoff() -> void:
+	_reset(4)
+	for h in s.profile.vp_map_hexes(s):
+		s.set_control(h,"allied")
+	s._place_unit(IRISH,LAST,false)
+	s._place_unit("INS-0263","E_Top.43.21",false)
+	s._place_unit(PARA,"E_Top.41.21",false)
+	s._place_unit("INS-0449","E_Top.42.20",false)
+	s.turn=3
+	var ai = _ai()
+	var preview: Dictionary = ai.plan_state()
+	check("forecast uses next wave without releasing guard",preview.expected_relief.get("INS-0462",{}).get("target")==LAST and preview.orders[IRISH].role=="hold" and not preview.orders.has("INS-0462"))
+	check("dedicated bridge team stays free",not preview.expected_relief.has("INS-0470"))
+	s.turn=4
+	for u in ["INS-0470","INS-0462","INS-0474"]:
+		s._place_unit(u,"E_Bot.1.13",false)
+		s.unit_state[u].entry_turn=4
+	s.phase=GameState.Phase.ROAD_MARCH
+	s.begin_phase()
+	s.invalidate_zoc()
+	ai.begin_half_turn()
+	ai.plan_state()
+	var c = ai.brain.planner.corridor
+	check("distant relief starts at entry",c.target("INS-0462")==LAST and c.orders["INS-0462"].get("eta_turn",99)<=6)
+	check("bridging unit is not relief",c.orders["INS-0470"].role!="relieve")
+	var gap := false
+	for phase in [GameState.Phase.ROAD_MARCH,GameState.Phase.MOVEMENT,GameState.Phase.EXPLOITATION]:
+		if s.phase!=phase:
+			s.phase=phase
+			s.begin_phase()
+		for i in 10:
+			var acted: bool = ai.step().get("acted",false)
+			gap = gap or s.hex_units_side(LAST,"allied").is_empty()
+			if not acted:
+				break
+		if phase==GameState.Phase.ROAD_MARCH:
+			check("staging is not handoff",s.unit_state[IRISH].hex==LAST and s.unit_state["INS-0462"].hex!=LAST and c.target("INS-0462")==LAST)
+		check("handoff without overstack",s.overstack_owner_picks("allied").is_empty())
+	check("relief occupies before guard leaves",not gap and s.unit_state["INS-0462"].hex==LAST and s.unit_state[IRISH].hex!=LAST)
 
 
 func _survivors() -> void:
@@ -265,6 +319,7 @@ func _run() -> void:
 	s.invalidate_bridge_index()
 	_supply()
 	_loss_and_relief()
+	_handoff()
 	_survivors()
 	_final_results()
 	_attack_and_march()

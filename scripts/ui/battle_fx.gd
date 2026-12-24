@@ -7,18 +7,20 @@ extends Control
 const TAU := PI * 2.0
 const DUR := {
 	"para": 4.35, "glider": 3.85, "fire": 2.35, "arty": 4.1,
-	"stuka": 6.75, "he111": 7.15, "ju88": 6.45, "ju52land": 6.9,
+	"stuka": 6.75, "he111": 7.15, "ju88": 6.45, "ju52land": 6.9, "seaplane": 6.9,
 	"fokker_cv": 6.8, "fokker_cx": 6.6, "fokker_tv": 6.9, "blenheim": 6.8, "fokker_dxxi": 5.4,
-	"rocket": 5.4, "heavy": 5.65, "insair": 7.0, "rosair": 7.8, "afbair": 8.2,
+	"rocket": 5.4, "heavy": 5.65, "insair": 4.5, "rosair": 4.6, "afbair": 4.4,
 	"aa1": 5.9, "aa2": 6.2, "aa3": 6.3,
 	"shipaa": 6.3, "shipgun": 6.6, "shatter": 1.45,
 	"arrive": 1.15, "advance": 0.95,
+	"offmap_arty": 5.2,
 }
 const AIR_TEX := {
 	"ju87": "res://assets/fx/aircraft/ju87.png",
 	"he111": "res://assets/fx/aircraft/he111.png",
 	"ju88": "res://assets/fx/aircraft/ju88.png",
 	"ju52": "res://assets/fx/aircraft/ju52.png",
+	"he59": "res://assets/fx/aircraft/he59.png",
 	"dfs230": "res://assets/fx/aircraft/dfs230.png",
 	"bf109": "res://assets/fx/aircraft/bf109.png",
 	"il2": "res://assets/fx/aircraft/il2.png",
@@ -30,7 +32,7 @@ const AIR_TEX := {
 	"fokker_tv": "res://assets/fx/aircraft/fokker_tv.png",
 	"blenheim": "res://assets/fx/aircraft/blenheim.png",
 }
-const MAX_SCENES := 7
+const MAX_SCENES := 24
 
 var board
 var audio: BattleAudio
@@ -114,16 +116,22 @@ func trigger_landing(mode: String, hx: String, uid: String) -> void:
 	# 伞兵在防空结算时已经演过一轮“在火网中飘落”，真正落地时只补一个落点收束，
 	# 不再重播整段伞降。
 	if mode == "para" and _para_aa_seen.has(uid):
-		_add_scene("arrive", {"hx": hx, "uid": uid})
+		_add_scene("arrive", {"hx": hx, "uid": uid, "hide_hx": hx, "hide_until": 0.36})
 		return
 	var kind := "para"
 	var hide_until := 2.92
 	if mode == "glider":
 		kind = "glider"
-		hide_until = 2.58
-	elif mode == "ju52" or mode == "land" or mode == "sea":
+		# 算子弹出动效止于 pop_at(2.38)+0.42=2.80，盘面真算子等弹出收束后再显示，避免重影。
+		hide_until = 2.80
+	elif mode == "sea":
+		# FJ 2.4 水上飞机机降：德军 He 59 双浮筒水上飞机降落在水面上并卸下步兵排。
+		kind = "seaplane"
+		hide_until = 4.35
+	elif mode == "ju52" or mode == "land":
 		kind = "ju52land"
-		hide_until = 3.95
+		# 卸员弹出 stop(4.05)-0.12=3.93 起，0.42s 后收束；盘面算子到 4.35 再出现。
+		hide_until = 4.35
 	_add_scene(kind, {"hx": hx, "uid": uid, "hide_hx": hx, "hide_until": hide_until})
 
 
@@ -143,7 +151,7 @@ func trigger_advance(payload: Dictionary) -> void:
 				and str(sc.get("hx", "")) == from_hx:
 			delay = maxf(delay, float(sc.get("delay", 0.0)) + ADV_TRAVEL)
 	_add_scene("advance", {"hx": to_hx, "from_hx": from_hx, "uid": uid,
-		"delay": delay, "hide_until": ADV_TRAVEL})
+		"delay": delay, "hide_until": ADV_TRAVEL, "cat": _march_category(uid)})
 
 
 const ADV_TRAVEL := 0.56
@@ -154,7 +162,8 @@ func on_march_start(uid: String, path: Array) -> void:
 	var cat0: String = _march_category(uid)
 	_march = {"uid": uid, "path": path.duplicate(), "cat": cat0, "cued": {}, "horn2": false}
 	_march_t = 0.0
-	_march_audio = {"cat": cat0, "cued": {}, "dur": 4.9 if cat0 == "ship" else (0.85 if cat0 == "bike" else 0.45)}
+	# 步兵脚步持续循环到行军结束；舰船/自行车保留固定时长给两声笛/两短铃。
+	_march_audio = {"cat": cat0, "cued": {}, "dur": 4.9 if cat0 == "ship" else (0.85 if cat0 == "bike" else (60.0 if cat0 == "inf" else 0.45))}
 	_march_audio_t = 0.0
 	if board != null and board.state != null and board.state.is_alive(uid):
 		var mh := str(board.state.unit_state[uid].get("hex", ""))
@@ -169,7 +178,8 @@ func on_march_start(uid: String, path: Array) -> void:
 		audio.start_loop("march_eng", 5, 0.60)
 		audio.start_loop("march_trk", 6, 0.80)
 	else:
-		audio.start_loop("march", 3, 0.85)
+		# 纯军靴走路循环，随行军持续播放。
+		audio.start_loop("march", 35, 0.95)
 	_ensure_process()
 
 
@@ -178,6 +188,9 @@ func on_march_end() -> void:
 	if not _march.is_empty():
 		_march.clear()
 		_march_t = 0.0
+	if not _march_audio.is_empty() and str(_march_audio.get("cat", "")) == "inf":
+		# 至少让一次迈步完整响完，长距离行军则走完后再收尾淡出。
+		_march_audio["dur"] = maxf(_march_audio_t + 0.14, 0.85)
 	if board != null and board.state != null:
 		_draw_queue_restart()
 	queue_redraw()
@@ -188,14 +201,14 @@ func _draw_queue_restart() -> void:
 		board.queue_redraw()
 
 
-func _stop_march_audio() -> void:
+func _stop_march_audio(fade: float = 0.0) -> void:
 	_march_audio.clear()
 	_march_audio_t = 0.0
 	if audio == null:
 		return
-	audio.stop_loop("march")
-	audio.stop_loop("march_eng")
-	audio.stop_loop("march_trk")
+	audio.stop_loop("march", fade)
+	audio.stop_loop("march_eng", fade)
+	audio.stop_loop("march_trk", fade)
 
 
 func _march_category(uid: String) -> String:
@@ -209,7 +222,12 @@ func _march_category(uid: String) -> String:
 	if def.get("bicycle", false) or text.contains("bicycl") or text.contains("bike") or text.contains("radfahr") or text.contains("自行车"):
 		return "bike"
 	var caps: Dictionary = def.get("capabilities", {}) if def.get("capabilities", {}) is Dictionary else {}
-	if cls == "armor" or cls == "recon_armor" or text.contains("tank") or text.contains("panzer") or text.contains("sherman") or text.contains("motor") or bool(caps.get("motorized", false)) or bool(def.get("motorized", false)) or bool(def.get("mechanized", false)):
+	var caps_arr: Array = def.get("capabilities", []) if def.get("capabilities", []) is Array else []
+	if cls in ["armor", "recon_armor", "tank", "train", "transport"] or cls.contains("armor") or cls.contains("motor") or cls.contains("mechan") or text.contains("tank") or text.contains("panzer") or text.contains("sherman") or text.contains("motor") or bool(caps.get("motorized", false)) or bool(def.get("motorized", false)) or bool(def.get("mechanized", false)):
+		return "tank"
+	# INS 把装甲车/侦察车也归在 recon 类：机械化侦察（可进击或 MA≥12）按车辆引擎，
+	# 徒步侦察（如 MA6 的 KG Becker / v.d.H）仍保留军靴脚步。
+	if cls == "recon" and (caps_arr.has("exploit_capable") or int(def.get("movement", 0)) >= 12):
 		return "tank"
 	return "inf"
 
@@ -254,7 +272,15 @@ func trigger_combat(payload: Dictionary) -> void:
 func trigger_barrage(payload: Dictionary) -> void:
 	var uid := str(payload.get("uid", ""))
 	var target := str(payload.get("target", ""))
-	if target == "" or board == null or not board.state.is_alive(uid):
+	var offmap := bool(payload.get("offmap", false))
+	if target == "" or board == null or (not offmap and not board.state.is_alive(uid)):
+		return
+	if offmap:
+		# INS-2.5 场外炮兵：炮台不在盘上，统一从地图左侧边缘的炮兵阵地开火。
+		var osc := _add_scene("offmap_arty", {"hx": target, "uid": uid, "payload": payload,
+			"group": str(payload.get("group", "")), "side": str(payload.get("side", ""))})
+		if not _pending_elim.is_empty():
+			_flush_elim(target, _impact_at(osc), false)
 		return
 	var def: Dictionary = board.state.unit_def(uid)
 	var cls := str(board.state.unit_class(uid))
@@ -269,16 +295,9 @@ func trigger_barrage(payload: Dictionary) -> void:
 		kind = "rocket"
 	elif work == "ins" and rating >= 4:
 		kind = "heavy"
-	_add_scene(kind, {"hx": target, "from_hx": from_hx, "uid": uid, "payload": payload})
+	var sc := _add_scene(kind, {"hx": target, "from_hx": from_hx, "uid": uid, "payload": payload})
 	if not _pending_elim.is_empty():
-		var delay := 1.62
-		if kind == "rocket":
-			delay = 2.0
-		elif kind == "heavy":
-			delay = 1.82
-		elif kind == "shipgun":
-			delay = 2.35
-		_flush_elim(target, delay, false)
+		_flush_elim(target, _impact_at(sc), false)
 
 
 func trigger_air(payload: Dictionary) -> void:
@@ -287,6 +306,8 @@ func trigger_air(payload: Dictionary) -> void:
 		return
 	var work := _work_key()
 	var side := str(payload.get("side", ""))
+	var res: Dictionary = payload.get("result", {}) if payload.get("result", {}) is Dictionary else {}
+	var breakdown := bool(res.get("breakdown", false))
 	var kind := "afbair"
 	var plane := "bf109"
 	if work == "ins":
@@ -302,9 +323,9 @@ func trigger_air(payload: Dictionary) -> void:
 	else:
 		kind = "afbair"
 		plane = "il2" if side == "soviet" or side == "allied" else "bf109"
-	_add_scene(kind, {"hx": target, "payload": payload, "plane": plane, "work": work})
+	var asc := _add_scene(kind, {"hx": target, "payload": payload, "plane": plane, "work": work, "breakdown": breakdown})
 	if not _pending_elim.is_empty():
-		_flush_elim(target, 2.55, false)
+		_flush_elim(target, _impact_at(asc), false)
 
 
 func trigger_air_batch_fj(payload: Dictionary) -> void:
@@ -317,14 +338,15 @@ func trigger_air_batch_fj(payload: Dictionary) -> void:
 			continue
 		var kind := _fj_fx_kind(str(order.get("kind", "Ju-87b")))
 		var cfg := _fj_cfg(kind)
-		var plane := str(cfg["plane"])
+		# 斯图卡走独立的三机编队绘制（_draw_stuka），不在通用 cfg 表里。
+		var plane := "ju87" if kind == "stuka" else str(cfg["plane"])
 		# 同一目标格有多架飞机时按机种逐架排队播放，避免斯图卡与水平轰炸机叠在一起。
 		var q := int(per_hex.get(hx, 0))
 		per_hex[hx] = q + 1
 		var delay := float(q) * maxf(0.8, float(DUR.get(kind, 5.0)) - 0.15) + float(n) * 0.22
-		_add_scene(kind, {"hx": hx, "payload": {"side": str(payload.get("side", ""))},
+		var fsc := _add_scene(kind, {"hx": hx, "payload": {"side": str(payload.get("side", ""))},
 			"plane": plane, "delay": delay, "single_flight": true, "uid": str(order.get("uid", ""))})
-		var impact_at := _fj_impact_t(kind)
+		var impact_at := _impact_at(fsc)
 		_flush_elim(hx, delay + impact_at, false)
 		n += 1
 	if not _pending_elim.is_empty():
@@ -352,23 +374,21 @@ func trigger_eliminated(payload: Dictionary) -> void:
 		if _pending_elim.size() > 24:
 			_pending_elim.pop_front()
 		return
-	var delay := 2.30
+	# 默认立即破裂：己方进攻单位的损失发生在自己的格子里，没有落在它头上的动画，
+	# 必须马上播放；只有己方格上确实有正在播放的打击动画时，才等到弹着瞬间。
+	var delay := 0.0
 	for sc in _scenes:
 		if str(sc.get("hx", "")) != hx or str(sc.get("kind", "")) == "shatter":
 			continue
-		match str(sc.get("kind", "")):
-			"fire": delay = 0.36
-			"arty": delay = 1.62
-			"rocket": delay = 2.0
-			"heavy": delay = 1.82
-			"stuka": delay = 4.24
-			"he111": delay = 4.70
-			"ju88": delay = 3.94
-			"fokker_cv", "fokker_cx", "fokker_tv", "blenheim", "fokker_dxxi":
-				delay = _fj_impact_t(str(sc.get("kind", ""))) + 0.04
-			"shipgun": delay = 2.35
-			"insair", "rosair", "afbair": delay = 2.55
-			_: delay = 0.0
+		# 进攻方自身损失（即使同格交火）不等待对方格上的开火动画，立即破裂。
+		if str(sc.get("kind", "")) == "fire":
+			var pl: Dictionary = sc.get("payload", {}) if sc.get("payload", {}) is Dictionary else {}
+			var atk_ids: Array = pl.get("attacker_ids", []) if pl.get("attacker_ids", []) is Array else []
+			if atk_ids.has(str(payload.get("uid", ""))):
+				delay = 0.0
+				break
+		# 按该场景当前进度计算距离命中还有多久，避免场景已过半还从头等一遍。
+		delay = maxf(0.0, float(sc.get("delay", 0.0)) + _impact_at(sc) - float(sc.get("t", 0.0)))
 		break
 	_add_scene("shatter", {"hx": hx, "uid": str(payload.get("uid", "")),
 		"side": str(payload.get("side", "")), "payload": payload, "delay": delay})
@@ -497,61 +517,132 @@ func _fj_plane_kind(model: String) -> String:
 
 func _fj_cfg(kind: String) -> Dictionary:
 	# 所有偏移量按盘面单位半径 r 为 51.5 的设计尺度写，绘制时乘 k。
+	# bombs=0 且 strafe=true 为纯扫射；bombs>0 且 strafe=true 为扫射+投弹；
+	# bombs>1 时投下一串沿航向排开的炸弹（德军 5 点机 5/6 发，英军 4 点机 3 发）。
 	match kind:
 		"fokker_cv":
-			return {"plane": "fokker_cv", "pass": 6.0, "start": Vector2(-640, -170), "end": Vector2(640, 90),
-				"width": 212.0, "drop": 2.78, "flight": 1.18, "bombs": 1, "boom": 1.06, "scorch": 0.82, "engines": 1}
+			return {"plane": "fokker_cv", "pass": 5.4, "start": Vector2(-640, -170), "end": Vector2(640, 90),
+				"width": 212.0, "drop": 0.0, "flight": 0.0, "bombs": 0, "boom": 0.0, "scorch": 0.0,
+				"strafe": true, "strafe_t": 1.45, "strafe_gap": 0.15, "strafe_n": 7, "engines": 1}
 		"fokker_cx":
-			return {"plane": "fokker_cx", "pass": 5.7, "start": Vector2(660, -190), "end": Vector2(-660, 110),
-				"width": 222.0, "drop": 2.50, "flight": 1.20, "bombs": 1, "boom": 1.10, "scorch": 0.85, "engines": 1}
+			return {"plane": "fokker_cx", "pass": 5.4, "start": Vector2(660, -190), "end": Vector2(-660, 110),
+				"width": 222.0, "drop": 0.0, "flight": 0.0, "bombs": 0, "boom": 0.0, "scorch": 0.0,
+				"strafe": true, "strafe_t": 1.40, "strafe_gap": 0.15, "strafe_n": 7, "engines": 1}
 		"fokker_tv":
 			return {"plane": "fokker_tv", "pass": 5.9, "start": Vector2(-780, -250), "end": Vector2(780, 170),
-				"width": 238.0, "drop": 2.55, "flight": 1.45, "bombs": 1, "boom": 1.28, "scorch": 0.92, "engines": 2}
+				"width": 238.0, "drop": 2.55, "flight": 1.45, "bombs": 1, "boom": 1.28, "scorch": 0.92,
+				"strafe": true, "strafe_t": 1.55, "strafe_gap": 0.15, "strafe_n": 5, "engines": 2}
 		"blenheim":
 			return {"plane": "blenheim", "pass": 5.6, "start": Vector2(780, -270), "end": Vector2(-780, 160),
 				"width": 230.0, "drop": 2.32, "flight": 1.32, "bombs": 3, "boom": 1.08, "scorch": 0.95, "engines": 2}
 		"fokker_dxxi":
 			return {"plane": "fokker_dxxi", "pass": 4.7, "start": Vector2(-700, -360), "end": Vector2(700, 330),
 				"width": 175.0, "drop": 0.0, "flight": 0.0, "bombs": 0, "boom": 0.0, "scorch": 0.0,
-				"strafe": true, "strafe_t": 1.55, "strafe_gap": 0.16, "strafe_n": 6, "engines": 1}
+				"strafe": true, "strafe_t": 1.10, "strafe_gap": 0.15, "strafe_n": 6, "engines": 1}
+		"ju88":
+			return {"plane": "ju88", "pass": 5.6, "start": Vector2(760, -260), "end": Vector2(-760, 90),
+				"width": 210.0, "drop": 1.75, "flight": 1.55, "bombs": 5, "boom": 1.16, "scorch": 0.90, "engines": 2}
+		"he111":
+			return {"plane": "he111", "pass": 5.8, "start": Vector2(-760, -230), "end": Vector2(760, 250),
+				"width": 232.0, "drop": 1.55, "flight": 1.80, "bombs": 6, "boom": 1.22, "scorch": 0.95, "engines": 2}
 	return {}
 
 
 func _fj_impact_t(kind: String) -> float:
 	var cfg := _fj_cfg(kind)
 	if cfg.is_empty():
-		return 3.9
+		return 4.20 if kind == "stuka" else 3.9
+	var bombs := int(cfg.get("bombs", 0))
+	if bombs > 0:
+		# 多枚水平弹串用落在目标格中心位置的中间那枚作为“打到算子”的时刻，
+		# 而不是整串投完后才破裂。
+		var n := maxi(1, bombs)
+		var mid_b := float((n - 1) >> 1)
+		return float(cfg["drop"]) + float(cfg["flight"]) + (0.16 * mid_b if n > 1 else 0.0)
 	if bool(cfg.get("strafe", false)):
-		return float(cfg["strafe_t"]) + float(cfg["strafe_n"]) * float(cfg["strafe_gap"])
-	if int(cfg.get("bombs", 1)) > 1:
-		return float(cfg["drop"]) + float(cfg["flight"]) + 0.16 * float(int(cfg["bombs"]) - 1)
-	return float(cfg["drop"]) + float(cfg["flight"])
+		# 纯扫射：第一发子弹到达目标格的时刻。
+		return float(cfg["strafe_t"]) + 0.11
+	return 3.9
+
+
+## 场景动画真正打到目标格内算子上的相对时刻（秒，从该场景开始播放算起）。
+func _impact_at(s: Dictionary) -> float:
+	if s.is_empty():
+		return 0.0
+	var kind := str(s.get("kind", ""))
+	match kind:
+		"fire": return 0.36
+		"arty": return 1.60
+		"offmap_arty": return 1.60
+		"rocket": return 1.82
+		"heavy": return 1.75
+		"shipgun": return 2.25
+		"stuka": return 4.20
+		"he111", "ju88", "fokker_cv", "fokker_cx", "fokker_dxxi", "fokker_tv", "blenheim":
+			return _fj_impact_t(kind)
+		"insair", "rosair", "afbair":
+			return _air_scene_impact(s)
+	return 0.0
+
+
+func _air_scene_impact(s: Dictionary) -> float:
+	_build_air(s)
+	var best := 0.0
+	var has := false
+	for it in s.get("impacts", []):
+		var at := float((it as Dictionary).get("at", 0.0))
+		if not has or at < best:
+			best = at
+			has = true
+	if has:
+		return best
+	# 拆分空袭等纯扫射场景：按第一发扫射命中时刻。
+	for st in s.get("strafes", []):
+		var d: Dictionary = st
+		var hit := float(d.get("at", 0.0)) + float(d.get("flight", 0.09))
+		if not has or hit < best:
+			best = hit
+			has = true
+	return best
 
 
 func _fj_cues(kind: String) -> Array:
 	var cfg := _fj_cfg(kind)
 	if cfg.is_empty():
 		return []
-	if bool(cfg.get("strafe", false)):
-		# 单发战斗机：发动机掠过 + 机枪扫射
-		return [{"t": 0.1, "n": 24, "vol": 0.88, "pitch": 1.08},
-			{"t": float(cfg["strafe_t"]), "n": 25, "vol": 0.9, "pitch": 1.04}]
+	var bombs := int(cfg.get("bombs", 0))
+	var has_strafe := bool(cfg.get("strafe", false))
 	var eng_n := 24 if int(cfg["engines"]) <= 1 else 15
 	var eng_pitch := 0.78
 	match kind:
 		"fokker_cx": eng_pitch = 0.86
 		"fokker_tv": eng_pitch = 0.94
 		"blenheim": eng_pitch = 1.02
-	var drop0 := float(cfg["drop"])
-	var flight := float(cfg["flight"])
-	var base_imp := drop0 + flight
-	var n := maxi(1, int(cfg["bombs"]))
-	var vol := 0.86 if kind == "fokker_tv" else 0.8
-	var cues: Array = [{"t": 0.1, "n": eng_n, "vol": 0.82, "pitch": eng_pitch},
-		{"t": maxf(0.2, drop0 - 0.08), "n": 13, "vol": 0.72, "pitch": 1.06 if n == 1 else 1.0}]
-	for b in n:
-		var imp_t := base_imp + 0.16 * float(b) if n > 1 else base_imp
-		cues.append({"t": imp_t, "n": 14, "vol": (vol * 0.82) if n > 1 else vol, "pitch": 1.08 if kind != "fokker_tv" else 0.96})
+		"fokker_cv": eng_pitch = 0.82
+		"fokker_dxxi": eng_pitch = 1.08
+		"ju88": eng_pitch = 0.84
+		"he111": eng_pitch = 0.74
+	var cues: Array = [{"t": 0.1, "n": eng_n, "vol": 0.82, "pitch": eng_pitch}]
+	if has_strafe:
+		cues.append({"t": float(cfg["strafe_t"]), "n": 25, "vol": 0.86 if bombs > 0 else 0.92, "pitch": 1.04})
+	if bombs > 0:
+		var drop0 := float(cfg["drop"])
+		var flight := float(cfg["flight"])
+		var base_imp := drop0 + flight
+		cues.append({"t": maxf(0.2, drop0 - 0.08), "n": 13, "vol": 0.72, "pitch": 1.06 if bombs == 1 else 1.0})
+		var vol := 0.8
+		var epitch := 1.08
+		if kind == "fokker_tv":
+			vol = 0.86
+			epitch = 0.96
+		elif bombs >= 5:
+			vol = 0.52
+			epitch = 0.92
+		elif bombs > 1:
+			vol = 0.64
+		for b in bombs:
+			var imp_t := base_imp + (0.16 * float(b) if bombs > 1 else 0.0)
+			cues.append({"t": imp_t, "n": 14, "vol": vol, "pitch": epitch + 0.04 * float(b % 3)})
 	return cues
 
 
@@ -610,9 +701,9 @@ func _marker_slot(entries: Array, hx: String, image_path: String, is_air: bool) 
 	return Vector3(dx / r, dy / r, iw / r)
 
 
-func _add_scene(kind: String, extra: Dictionary) -> void:
+func _add_scene(kind: String, extra: Dictionary) -> Dictionary:
 	if board == null:
-		return
+		return {}
 	_seq += 1
 	var s := {
 		"id": _seq, "kind": kind, "t": 0.0, "dur": float(DUR.get(kind, 5.0)),
@@ -624,7 +715,8 @@ func _add_scene(kind: String, extra: Dictionary) -> void:
 		s["drops"] = [_make_para_drop(str(s.get("hx", "")), int(s["seed"]))]
 		var land_t := 2.82 + _rng.randf() * 0.28
 		s["drops"][0]["landAt"] = land_t
-		s["hide_until"] = land_t
+		# 伞兵落地后的算子弹出/冲击环持续 0.55s，盘面真算子等弹出结束再显示。
+		s["hide_until"] = land_t + 0.55
 	if _scenes.size() >= MAX_SCENES:
 		var old: Dictionary = _scenes.pop_front()
 		_cleanup_scene(old)
@@ -633,6 +725,7 @@ func _add_scene(kind: String, extra: Dictionary) -> void:
 	queue_redraw()
 	if board != null:
 		board.queue_redraw()
+	return s
 
 
 func _cleanup_scene(s: Dictionary) -> void:
@@ -688,7 +781,7 @@ func _process(delta: float) -> void:
 		_march_audio_t += delta
 		_run_march_cues()
 		if _march_audio_t >= float(_march_audio.get("dur", 0.45)):
-			_stop_march_audio()
+			_stop_march_audio(0.16 if str(_march_audio.get("cat", "")) == "inf" else 0.0)
 	var active: bool = not _scenes.is_empty() or not _march.is_empty() or not _march_audio.is_empty()
 	set_process(active)
 	queue_redraw()
@@ -747,30 +840,52 @@ func _cues_for(kind: String, s: Dictionary) -> Array:
 		"glider": return [{"t": 0.0, "n": 2, "vol": 0.95}]
 		"fire": return [{"t": 0.14, "n": 7, "vol": 0.95}]
 		"arty": return [{"t": 0.0, "n": 8, "vol": 0.95}, {"t": 0.46, "n": 9, "vol": 0.7}, {"t": 1.56, "n": 10, "vol": 0.95}]
-		"stuka": return [{"t": 0.0, "n": 11, "vol": 0.9}, {"t": 1.22, "n": 12, "vol": 0.9}, {"t": 2.48, "n": 13, "vol": 0.82}, {"t": 4.2, "n": 14, "vol": 0.98}]
-		"he111": return [{"t": 0.0, "n": 15, "vol": 0.9}, {"t": 2.88, "n": 13, "vol": 0.82}, {"t": 4.66, "n": 14, "vol": 0.96}]
-		"ju88": return [{"t": 0.0, "n": 22, "vol": 0.9}, {"t": 2.37, "n": 13, "vol": 0.82}, {"t": 3.9, "n": 14, "vol": 0.96}]
+		"advance":
+			# 挺进音效按兵种区分：步兵军靴小跑；坦克装甲引擎轰鸣一次成型的推进声。
+			var acat := str(s.get("cat", "inf"))
+			if acat == "tank":
+				return [{"t": 0.0, "n": 36, "vol": 0.95}]
+			if acat == "inf" or acat == "bike":
+				return [{"t": 0.0, "n": 35, "vol": 1.0, "loop": true, "stop": 0.66}]
+			return []
+		"offmap_arty":
+			var olane := _offmap_lane_info(s)
+			var ostag := float(olane.x) * 0.09
+			var ocount := float(olane.y)
+			return [{"t": 0.05 + ostag, "n": 8, "vol": 0.86 / sqrt(ocount)}, {"t": 0.26 + ostag, "n": 8, "vol": 0.92 / sqrt(ocount), "pitch": 1.04},
+				{"t": 0.47 + ostag, "n": 8, "vol": 0.88 / sqrt(ocount), "pitch": 0.96}, {"t": 0.42 + ostag, "n": 9, "vol": 0.62},
+				{"t": 1.60, "n": 10, "vol": 0.9 / sqrt(ocount)}, {"t": 1.81, "n": 10, "vol": 0.84 / sqrt(ocount)}, {"t": 2.02, "n": 10, "vol": 0.88 / sqrt(ocount)}]
+		"stuka": return [{"t": 0.0, "n": 11, "vol": 0.9}, {"t": 1.22, "n": 12, "vol": 0.9},
+			{"t": 1.45, "n": 12, "vol": 0.5, "pitch": 1.06}, {"t": 1.92, "n": 12, "vol": 0.52, "pitch": 0.96},
+			{"t": 2.48, "n": 13, "vol": 0.82}, {"t": 4.2, "n": 14, "vol": 0.98}]
 		"ju52land": return [{"t": 0.0, "n": 23, "vol": 0.95}]
+		"seaplane": return [{"t": 0.0, "n": 37, "vol": 0.95}]
 		"rocket": return [{"t": 0.12, "n": 16, "vol": 0.95}, {"t": 0.55, "n": 17, "vol": 0.78},
 			{"t": 1.82, "n": 18, "vol": 0.9}, {"t": 2.2, "n": 18, "vol": 0.72}, {"t": 2.52, "n": 18, "vol": 0.82}, {"t": 2.84, "n": 18, "vol": 0.7}]
 		"heavy": return [{"t": 0.12, "n": 19, "vol": 0.8}, {"t": 1.17, "n": 19, "vol": 0.7}, {"t": 0.45, "n": 20, "vol": 0.55}, {"t": 1.5, "n": 20, "vol": 0.52},
 			{"t": 1.75, "n": 21, "vol": 0.7}, {"t": 1.96, "n": 21, "vol": 0.64}, {"t": 2.05, "n": 21, "vol": 0.68},
 			{"t": 2.82, "n": 21, "vol": 0.62}, {"t": 3.05, "n": 21, "vol": 0.66}, {"t": 3.14, "n": 21, "vol": 0.6}]
 		"insair":
-			if str(s.get("plane", "")) == "p47":
-				return [{"t": 0.1, "n": 27, "vol": 0.9}, {"t": 1.25, "n": 13, "vol": 0.72}, {"t": 2.4, "n": 14, "vol": 0.9},
-					{"t": 2.95, "n": 27, "vol": 0.9}, {"t": 4.1, "n": 13, "vol": 0.72}, {"t": 5.25, "n": 14, "vol": 0.92}]
-			return [{"t": 0.18, "n": 26, "vol": 0.92}, {"t": 1.33, "n": 17, "vol": 0.7}, {"t": 2.12, "n": 18, "vol": 0.86}, {"t": 2.3, "n": 18, "vol": 0.7},
-				{"t": 2.46, "n": 18, "vol": 0.8}, {"t": 2.95, "n": 26, "vol": 0.85}, {"t": 4.09, "n": 13, "vol": 0.74}, {"t": 4.21, "n": 13, "vol": 0.7},
-				{"t": 5.39, "n": 14, "vol": 0.94}, {"t": 5.51, "n": 14, "vol": 0.88}]
-		"rosair": return [{"t": 0.12, "n": 25, "vol": 0.92}, {"t": 1.26, "n": 13, "vol": 0.75}, {"t": 1.4, "n": 13, "vol": 0.7},
-			{"t": 2.54, "n": 14, "vol": 0.94}, {"t": 2.68, "n": 14, "vol": 0.86}, {"t": 2.85, "n": 25, "vol": 0.9},
-			{"t": 3.99, "n": 13, "vol": 0.78}, {"t": 5.27, "n": 14, "vol": 0.95}]
-		"afbair": return [{"t": 0.1, "n": 24, "vol": 0.9}, {"t": 1.21, "n": 13, "vol": 0.7}, {"t": 2.37, "n": 14, "vol": 0.92},
-			{"t": 1.55, "n": 24, "vol": 0.88}, {"t": 2.61, "n": 13, "vol": 0.7}, {"t": 3.77, "n": 14, "vol": 0.9},
-			{"t": 2.92, "n": 24, "vol": 0.92}, {"t": 4.01, "n": 13, "vol": 0.72}, {"t": 4.13, "n": 13, "vol": 0.68},
-			{"t": 5.17, "n": 14, "vol": 0.94}, {"t": 5.29, "n": 14, "vol": 0.86}]
-		"fokker_cv", "fokker_cx", "fokker_tv", "blenheim", "fokker_dxxi":
+			var iplane := str(s.get("plane", ""))
+			if iplane == "p47":
+				return [{"t": 0.10, "n": 27, "vol": 0.9}, {"t": 1.25, "n": 13, "vol": 0.72}, {"t": 2.54, "n": 14, "vol": 0.9}]
+			if iplane == "bf109":
+				return [{"t": 0.10, "n": 24, "vol": 0.9}, {"t": 1.20, "n": 13, "vol": 0.72}, {"t": 2.36, "n": 14, "vol": 0.9}]
+			return [{"t": 0.18, "n": 26, "vol": 0.92}, {"t": 1.33, "n": 17, "vol": 0.72},
+				{"t": 2.07, "n": 18, "vol": 0.86}, {"t": 2.13, "n": 18, "vol": 0.72}, {"t": 2.18, "n": 18, "vol": 0.8}, {"t": 2.24, "n": 18, "vol": 0.72}]
+		"rosair":
+			var rplane := "il2" if str(s.get("plane", "")) == "il2" else "bf109"
+			return [{"t": 0.12, "n": 25 if rplane == "il2" else 24, "vol": 0.92}, {"t": 1.03, "n": 12, "vol": 0.5, "pitch": 1.06},
+				{"t": 1.22, "n": 13, "vol": 0.74}, {"t": 2.50, "n": 14, "vol": 0.94}]
+		"afbair":
+			var aplane := "bf109" if str(s.get("plane", "")) == "bf109" else "il2"
+			var acues: Array = [{"t": 0.10, "n": 24 if aplane == "bf109" else 25, "vol": 0.9},
+				{"t": 0.93, "n": 12, "vol": 0.62, "pitch": 1.08}]
+			if not bool(s.get("breakdown", false)):
+				acues.append({"t": 1.20, "n": 13, "vol": 0.72})
+				acues.append({"t": 2.36, "n": 14, "vol": 0.92})
+			return acues
+		"he111", "ju88", "fokker_cv", "fokker_cx", "fokker_tv", "blenheim", "fokker_dxxi":
 			return _fj_cues(str(s["kind"]))
 		"aa1": return [{"t": 0.0, "n": 15, "vol": 0.26}, {"t": 0.45, "n": 28, "vol": 1.15}]
 		"aa2": return [{"t": 0.0, "n": 15, "vol": 0.28}, {"t": 0.45, "n": 29, "vol": 1.0}]
@@ -803,16 +918,16 @@ func _draw_scene(s: Dictionary, t: float) -> void:
 		"para": _draw_para(s, t)
 		"glider": _draw_glider(s, t)
 		"ju52land": _draw_ju52land(s, t)
+		"seaplane": _draw_seaplane(s, t)
 		"fire": _draw_fire(s, t)
 		"arty": _draw_arty(s, t)
+		"offmap_arty": _draw_offmap_arty(s, t)
 		"stuka": _draw_stuka(s, t)
-		"he111": _draw_level_bomber(s, t, false)
-		"ju88": _draw_level_bomber(s, t, true)
 		"rocket": _draw_rocket(s, t)
 		"heavy": _draw_heavy(s, t)
-		"insair", "rosair", "fokker_cv", "fokker_cx", "fokker_tv", "blenheim": _draw_fj_bomber(s, t, str(s["kind"]))
-		"fokker_dxxi": _draw_fj_strafe(s, t, str(s["kind"]))
-		"afbair": _draw_air_strike(s, t)
+		"insair", "rosair", "afbair": _draw_air_strike(s, t)
+		"fokker_cv", "fokker_cx", "fokker_dxxi": _draw_fj_strafe(s, t, str(s["kind"]))
+		"fokker_tv", "blenheim", "ju88", "he111": _draw_fj_bomber(s, t, str(s["kind"]))
 		"aa1", "aa2", "aa3", "shipaa": _draw_aa(s, t, int(s.get("tier", 1)))
 		"shipgun": _draw_shipgun(s, t)
 		"shatter": _draw_shatter(s, t)
@@ -1248,6 +1363,7 @@ func _draw_glider(s: Dictionary, t: float) -> void:
 	if t < 3.1:
 		_hex_mark(C, t, Color(0.78, 0.92, 0.62), r * 0.96, Color(0.55, 0.8, 0.45), 0.09, 2.6)
 	var state := {"pos": p0, "rot": 0.6, "scale": 0.82, "phase": "air", "u": 0.0}
+	# 滑跑结束后的淡出阶段必须停在落点 endp；若沿用默认初值会把残影画回起始点 p0。
 	if t < touch:
 		var u := _cl(t / touch)
 		var p := _bez3(p0, p1, p2, p3, u)
@@ -1258,6 +1374,9 @@ func _draw_glider(s: Dictionary, t: float) -> void:
 		var dT := _bez3d(p0, p1, p2, p3, 1.0)
 		var end_rot := (endp - p3).angle() + PI * 0.5
 		state = {"pos": p3.lerp(endp, kk), "rot": lerpf(dT.angle() + PI * 0.5, end_rot, kk), "scale": 0.95, "phase": "roll", "k": kk}
+	else:
+		var end_rot2 := (endp - p3).angle() + PI * 0.5
+		state = {"pos": endp, "rot": end_rot2, "scale": 0.95, "phase": "roll", "k": 1.0}
 	# 接地擦痕 + 滑跑尘
 	if t >= touch:
 		var stp: Vector2 = state["pos"]
@@ -1393,6 +1512,123 @@ func _draw_ju52land(s: Dictionary, t: float) -> void:
 			_ring_at(C, w * (0.55 + 0.6 * _ease_out(kk)), Color(1.0, 0.84, 0.47, 0.75 * (1.0 - kk)), 2.4)
 
 
+# ---------------------------------------------------------------- FJ 2.4 水上飞机机降（He 59 水面着陆）
+func _draw_seaplane(s: Dictionary, t: float) -> void:
+	var hx := str(s.get("hx", ""))
+	if not board.state.hexes.has(hx):
+		return
+	var C := _hc(hx)
+	var r: float = _r()
+	var k := r / 51.5
+	var w := maxf(18.0, r * 1.35)
+	var uid := str(s.get("uid", ""))
+	var touch := 2.55
+	var stop := 4.05
+	var p0 := C + Vector2(-760, -440) * k
+	var p1 := C + Vector2(-430, -310) * k
+	var p2 := C + Vector2(-170, -140) * k
+	var p3 := C + Vector2(-38, -26) * k
+	var endp := C + Vector2(62, 46) * k
+	# 落点格水面高亮
+	if t < 4.9:
+		_hex_mark(C, t, Color(0.72, 0.90, 0.98), r * 0.98, Color(0.48, 0.75, 0.90), 0.09, 2.6)
+	var pos := p3
+	var rot := 0.6
+	var sc := 0.66
+	var phase := "air"
+	var air_u := 0.0
+	if t < touch:
+		air_u = _cl(t / touch)
+		pos = _bez3(p0, p1, p2, p3, air_u)
+		var d := _bez3d(p0, p1, p2, p3, air_u)
+		rot = d.angle() + PI * 0.5
+		sc = lerpf(0.66, 1.0, air_u * air_u * (3.0 - 2.0 * air_u))
+		# 进场时水面上的飞机投影逐渐收紧
+		_soft_shadow(pos + Vector2(34, 46) * sc * k, (36.0 + 34.0 * sc) * k, (17.0 + 13.0 * sc) * k, 0.04 + 0.25 * air_u)
+	else:
+		var dT := _bez3d(p0, p1, p2, p3, 1.0)
+		var base_rot := dT.angle() + PI * 0.5
+		var end_rot := (endp - p3).angle() + PI * 0.5
+		var wt := minf(t, stop) - touch
+		var wake_kk := _ease_out(_cl(wt / (stop - touch)))
+		var bob := sin(wt * 5.2) * 2.4 * k * (1.0 - 0.55 * wake_kk)
+		pos = p3.lerp(endp, wake_kk) + Vector2(0.0, bob)
+		rot = lerpf(base_rot, end_rot, wake_kk) + sin(wt * 3.8) * 0.020
+		sc = 1.0
+		phase = "water" if t < stop else "done"
+		var cur := p3.lerp(endp, wake_kk)
+		var dirw := (endp - p3).normalized()
+		var nrm := Vector2(-dirw.y, dirw.x)
+		# 浮筒压在水面上的接触阴影
+		_soft_shadow(cur + Vector2(10, 20) * k, 70.0 * k, 28.0 * k, 0.24)
+		# 双浮筒滑水尾迹：两侧平行白沫 + 向后的 V 形扩散波纹
+		var traveled := cur.distance_to(p3)
+		if traveled > 3.0:
+			var fade_w := 1.0 - _cl((t - stop) / 1.35)
+			for sg in [-1.0, 1.0]:
+				var sgf: float = float(sg)
+				var off := nrm * (20.0 * k) * sgf
+				draw_line(p3 + off, cur + off, Color(0.84, 0.94, 1.0, 0.42 * fade_w), maxf(1.5, 4.2 * k), true)
+				draw_line(p3 - dirw * (6.0 * k) + off, p3 - dirw * (48.0 * k) + nrm * (56.0 * k) * sgf,
+					Color(0.84, 0.94, 1.0, 0.28 * fade_w), maxf(1.0, 2.4 * k), true)
+			for bi in 7:
+				var pt := p3.lerp(cur, float(bi) / 6.0)
+				if pt.distance_to(p3) > 4.0:
+					draw_circle(pt + Vector2(sin(float(bi) * 2.2) * 12.0 * k, 0.0), (2.6 + float(bi % 2) * 1.2) * k,
+						Color(0.90, 0.96, 1.0, 0.35 * fade_w))
+	# 机身与水花
+	if t < stop + 0.45:
+		var persist := 1.0 if phase == "air" else _cl(1.0 - (t - stop) / 0.45)
+		_aircraft("he59", pos, rot + sin(t * 1.7) * 0.025, 236.0 * k * sc, persist, false, 0.0)
+		# 两台星形发动机的螺旋桨盘
+		if persist > 0.05:
+			for e in [Vector2(-52, -24), Vector2(52, -24)]:
+				var rp: Vector2 = pos + e.rotated(rot) * k * sc
+				_ring_at(rp, 17.0 * k * sc, Color(0.93, 0.95, 0.87, 0.16 * persist), 1.5 * k, 0.28)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	# 触水瞬间：双浮筒水花、浪圈和沿滑水路径的水雾
+	var ta := t - touch
+	if ta >= 0.0:
+		for ri in 3:
+			var r_age := t - (touch + float(ri) * 0.22)
+			if r_age >= 0.0 and r_age < 1.5:
+				var ru := r_age / 1.5
+				_ring_at(p3 + Vector2(0, 4) * k, (24.0 + 150.0 * _ease_out(ru)) * k,
+					Color(0.82, 0.94, 1.0, 0.72 * pow(1.0 - ru, 1.4)), maxf(1.0, 3.6 * k * (1.0 - 0.7 * ru)), 0.42)
+		for i in 14:
+			var sgn := -1.0 if i % 2 == 0 else 1.0
+			var age := t - (touch + 0.025 * float(i % 4))
+			if age < 0.0 or age > 0.72:
+				continue
+			var uu := age / 0.72
+			var spread := (24.0 + 68.0 * uu + float((i * 13) % 17) * 2.4) * k
+			var px := p3.x + sgn * spread
+			var py := p3.y + (float(i % 3) - 1.0) * 7.0 * k - sin(uu * PI) * (36.0 + float((i * 7) % 11) * 2.2) * k
+			var rad := maxf(1.4, (5.2 * (1.0 - 0.55 * uu) + float(i % 3) * 1.3) * k)
+			draw_circle(Vector2(px, py), rad, Color(0.88, 0.95, 1.0, 0.82 * (1.0 - uu)))
+		for i in 9:
+			var age2 := t - (touch + (stop - touch) * float(i) / 8.0)
+			if age2 < 0.0 or age2 > 1.05:
+				continue
+			var uu2 := age2 / 1.05
+			var px2 := p3.lerp(endp, _ease_out(float(i) / 8.0))
+			var sgn2 := -1.0 if i % 2 == 0 else 1.0
+			_smoke(px2 + Vector2(sgn2 * 20.0 * k - 14.0 * k + sin(float(i) * 2.1) * 8.0 * k, -8.0 * uu2 * k),
+				(13.0 + 30.0 * uu2 + float(i % 3) * 4.0) * k, 0.30 * pow(1.0 - uu2, 1.3), Color(0.86, 0.93, 0.97))
+		if ta < 0.8:
+			var kk := ta / 0.8
+			_smoke(p3 + Vector2(-20, 4) * k, (18.0 + 54.0 * kk) * k, 0.38 * (1.0 - kk), Color(0.86, 0.93, 0.97))
+			_smoke(p3 + Vector2(20, -2) * k, (16.0 + 46.0 * kk) * k, 0.34 * (1.0 - kk), Color(0.86, 0.93, 0.97))
+	# 卸下的算子弹出
+	var pop1 := stop - 0.12
+	if t >= pop1:
+		var kk2 := _cl((t - pop1) / 0.42)
+		var pop := lerpf(0.66, 1.07, _ease_out(kk2 / 0.7)) if kk2 < 0.7 else lerpf(1.07, 1.0, _ease_out((kk2 - 0.7) / 0.3))
+		_counter(uid, C, w * pop, 0.0, _cl(kk2 / 0.35))
+		if kk2 < 1.0:
+			_ring_at(C, w * (0.55 + 0.6 * _ease_out(kk2)), Color(1.0, 0.84, 0.47, 0.75 * (1.0 - kk2)), 2.4)
+
+
 # ---------------------------------------------------------------- 行军声景（尘土/尾流）
 func _draw_march_ambient(t: float) -> void:
 	if board == null or board.march_path.is_empty():
@@ -1520,6 +1756,125 @@ func _draw_fire(s: Dictionary, t: float) -> void:
 	_flash_rect(C + shake, r * 1.35, flash_t * 0.5)
 
 
+# ---------------------------------------------------------------- 场景 04b INS 场外炮兵阵地（地图左缘三炮群射）
+## 炮组固定贴在地图贴图的左侧边缘；同格同时有 N 个离图炮兵单位开火时，按 id 排成 N 个三炮炮组。
+func _offmap_lane_info(s: Dictionary) -> Vector2i:
+	var hx := str(s.get("hx", ""))
+	var ids: Array = []
+	for sc in _scenes:
+		if str(sc.get("kind", "")) == "offmap_arty" and str(sc.get("hx", "")) == hx:
+			ids.append(int(sc.get("id", 0)))
+	ids.sort()
+	var li := ids.find(int(s.get("id", 0)))
+	if li < 0:
+		li = 0
+	return Vector2i(li, maxi(1, ids.size()))
+
+
+func _offmap_battery_anchor(C: Vector2, k: float, r: float, lane_off: float = 0.0) -> Vector2:
+	if board == null or not board.has_method("screen_to_map"):
+		return C + Vector2(-360.0, 80.0 + lane_off / maxf(k, 0.01)) * k
+	var map_pt: Vector2 = board.screen_to_map(C)
+	# 直接取地图贴图左边界（逻辑 x=0）在目标行高处的屏幕点，不吸附视口边缘。
+	var edge_screen: Vector2 = board.map_to_screen(Vector2(0.0, map_pt.y))
+	var bs: Vector2 = board.size
+	var inward := maxf(r * 0.62, 26.0 * k)
+	var edge_y := clampf(edge_screen.y + lane_off, r * 1.25, maxf(r * 1.25, bs.y - r * 1.25))
+	return Vector2(edge_screen.x + inward, edge_y)
+
+
+func _draw_offmap_arty(s: Dictionary, t: float) -> void:
+	var hx := str(s.get("hx", ""))
+	if not board.state.hexes.has(hx):
+		return
+	var C := _hc(hx)
+	var r: float = _r()
+	var k := r / 51.5
+	var lane := _offmap_lane_info(s)
+	var li := lane.x
+	var cnt := lane.y
+	var lane_off := (float(li) - float(cnt - 1) * 0.5) * r * 2.85
+	var stagger := float(li) * 0.09
+	var A := _offmap_battery_anchor(C, k, r, lane_off)
+	var dir := (C - A).normalized()
+	if dir.length() < 0.01:
+		dir = Vector2.RIGHT
+	var ang := dir.angle()
+	var side := Vector2(-dir.y, dir.x)
+	var fire_times := [0.05 + stagger, 0.26 + stagger, 0.47 + stagger]
+	# 后开火的炮组弹道略短，各炮组炮弹在目标格几乎同时落地（炮群齐爆）
+	var flight_t := 1.55 - stagger
+	var offsets := [Vector2(-0.22, 0.10), Vector2(0.0, -0.18), Vector2(0.22, 0.14)]
+	_hex_mark(C, t, Color(1.0, 0.52, 0.28, 0.66), r * 0.98, Color(1.0, 0.5, 0.25), 0.08, 2.2)
+	for i in 3:
+		var gp := A + side * (float(i) - 1.0) * r * 0.80
+		var at: float = fire_times[i]
+		var a := t - at
+		var rec := 0.0
+		if a >= 0.0 and a < 0.6:
+			rec = exp(-a * 8.5) * (1.0 - exp(-a * 45.0))
+		var base := gp - dir * 8.0 * rec * k
+		# 炮位土垒与沙袋圈
+		_soft_shadow(gp + Vector2(0, r * 0.10), r * 0.56, r * 0.26, 0.55)
+		_ring_at(gp + Vector2(0, r * 0.08), r * 0.52, Color(0.60, 0.51, 0.35, 0.92), 4.2 * k, 0.55)
+		for j in 8:
+			var ba := TAU * float(j) / 8.0 + 0.35
+			var bpos := gp + Vector2(cos(ba) * r * 0.52, r * 0.08 + sin(ba) * r * 0.52 * 0.55)
+			draw_set_transform(bpos, ba, Vector2.ONE)
+			draw_rect(Rect2(-r * 0.075, -r * 0.045, r * 0.15, r * 0.09), Color(0.47, 0.40, 0.27, 0.95), true)
+			draw_rect(Rect2(-r * 0.075, -r * 0.045, r * 0.15, r * 0.09), Color(0.25, 0.21, 0.15, 0.8), false, 1.2 * k)
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		# 防盾、炮轮与炮管
+		var sh := base + dir * r * 0.12
+		draw_set_transform(sh, ang, Vector2.ONE)
+		draw_rect(Rect2(-5.0 * k, -r * 0.20, 10.0 * k, r * 0.40), Color(0.21, 0.23, 0.19), true)
+		draw_rect(Rect2(-5.0 * k, -r * 0.20, 10.0 * k, r * 0.40), Color(0.08, 0.09, 0.07, 0.9), false, 1.4 * k)
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		draw_circle(base, r * 0.17, Color(0.07, 0.07, 0.06, 0.96))
+		draw_circle(base, r * 0.085, Color(0.29, 0.27, 0.22, 0.96))
+		draw_line(base + dir * r * 0.12, base + dir * r * 0.90, Color(0.13, 0.14, 0.12), 6.4 * k, true)
+		draw_line(base + dir * r * 0.14, base + dir * r * 0.86, Color(0.38, 0.40, 0.35), 2.0 * k, true)
+		# 炮口焰与硝烟
+		var muz := base + dir * r * 0.90
+		if a >= 0.0 and a < 0.5:
+			_muzzle(muz, ang, a, 0.24, 1.05, int(s["seed"]) + i * 5)
+			for j in 5:
+				var u := _cl((a - float(j) * 0.018) / 1.05)
+				if u > 0.0:
+					_smoke(muz + dir * (18.0 + 68.0 * u) * k + Vector2(0, -26.0 * u) * k,
+						(10.0 + 26.0 * u) * k, 0.30 * pow(1.0 - u, 1.3), Color(0.76, 0.72, 0.63))
+		# 单发炮弹
+		var offv: Vector2 = offsets[i]
+		offv = offv.rotated(float(li) * 0.7)
+		var E := C + offv * r
+		var S := muz
+		var imp := at + flight_t
+		if t >= at and t <= imp + 0.04:
+			var u2 := _cl((t - at) / flight_t)
+			var arc_h := (215.0 + float(i) * 12.0) * k
+			var ctrl := Vector2(lerpf(S.x, E.x, 0.52), minf(S.y, E.y) - arc_h)
+			for j in range(1, 12):
+				var uj := u2 - float(j) * 0.026
+				if uj <= 0.0:
+					continue
+				var pk := _bez2(S, ctrl, E, uj)
+				_smoke(pk, (3.4 + float(j) * 1.0) * k, 0.16 * (1.0 - float(j) / 14.0), Color(0.88, 0.86, 0.8))
+			var p := _bez2(S, ctrl, E, u2)
+			var p0 := _bez2(S, ctrl, E, maxf(0.0, u2 - 0.025))
+			var tang := (p - p0).angle()
+			_glow(p, 12.5 * k, Color(1.0, 0.74, 0.3), 0.95)
+			draw_line(p - Vector2.from_angle(tang) * 28.0 * k, p, Color(1.0, 0.82, 0.44, 0.82), 4.0 * k, true)
+		# 落点爆炸
+		var ia := t - imp
+		if i == 0:
+			_scorch(E, ia, 0.72)
+		if ia >= 0.0 and ia < 1.8:
+			_ring_at(E, r * (0.32 + 0.62 * _ease_out(ia / 0.6)), Color(1.0, 0.46, 0.24, 0.66 * (1.0 - ia / 1.8)), 2.0 * k)
+		_explosion(E, ia, 0.92 + float(i % 2) * 0.06, int(s["seed"]) + 70 + i * 4)
+		if ia >= 0.0 and ia < 0.5:
+			_flash_rect(C, r * 1.32, exp(-ia * 11.5) * (0.42 if i == 0 else 0.30))
+
+
 # ---------------------------------------------------------------- 场景 05 火炮射击
 func _draw_arty(s: Dictionary, t: float) -> void:
 	var hx := str(s.get("hx", ""))
@@ -1570,7 +1925,23 @@ func _draw_arty(s: Dictionary, t: float) -> void:
 		_flash_rect(C, r * 1.35, exp(-ia * 12.0) * 0.55)
 
 
-# ---------------------------------------------------------------- 场景 06 FJ Ju 87 俯冲（中心投弹 + 环格扫射）
+# ---------------------------------------------------------------- 场景 06 FJ Ju 87 三机编队俯冲（中心投弹 + 两翼扫射外围）
+func _stuka_wing_geom(C: Vector2, k: float, wing: int, tau: float) -> Dictionary:
+	var flight_t := 4.95
+	var p0 := C + Vector2(620, -600) * k
+	var p1 := C + Vector2(270, -240) * k
+	var p2 := C + Vector2(-180, 200) * k
+	var p3 := C + Vector2(-520, 600) * k
+	var chord := (p3 - p0).normalized()
+	var perp := Vector2(-chord.y, chord.x)
+	var off := perp * (150.0 * k if wing == 0 else -150.0 * k)
+	var u := _cl(tau / flight_t)
+	var pos := _bez3(p0 + off, p1 + off, p2 + off, p3 + off, u)
+	var d := _bez3d(p0, p1, p2, p3, u)
+	var alpha := _cl(minf(tau / 0.24, (flight_t - tau) / 0.28))
+	return {"pos": pos, "heading": d.angle(), "alpha": alpha, "active": tau >= 0.0 and tau < flight_t}
+
+
 func _draw_stuka(s: Dictionary, t: float) -> void:
 	var hx := str(s.get("hx", ""))
 	if not board.state.hexes.has(hx):
@@ -1614,36 +1985,48 @@ func _draw_stuka(s: Dictionary, t: float) -> void:
 		bomb_pos = _bez2(drop_origin, ctrl, C, bu * bu)
 		bomb_vis = true
 		_smoke(drop_origin, (5.0 + 12.0 * bu) * k, 0.24 * (1.0 - bu), Color(0.9, 0.87, 0.78))
-	# 外围六格扫射三波
-	var bursts := [[1.42, 1.92, 5, 1], [2.10, 2.62, 2, 3], [2.80, 3.20, 4, 0]]
+	# 三机编队：中心机俯冲投弹，左右僚机沿两翼航路扫射外围六格。
+	var chord := (p3 - p0).normalized()
+	var perp := Vector2(-chord.y, chord.x)
+	ring.sort_custom(func(a: Vector2, b: Vector2) -> bool:
+		return (a - C).dot(perp) > (b - C).dot(perp))
 	var rng := RandomNumberGenerator.new()
 	rng.seed = int(s["seed"]) * 53 + 11
-	for bi in bursts.size():
-		var b: Array = bursts[bi]
-		var start_t: float = b[0]
-		var end_t: float = b[1]
-		var count: int = b[2]
-		var ring_i: int = b[3]
-		var rp: Vector2 = ring[ring_i % ring.size()]
-		if t >= start_t and t <= end_t + 0.45:
-			for j in count:
-				var at := lerpf(start_t, end_t, float(j) / float(maxi(1, count - 1)))
-				var age := t - at
-				if age < 0.0:
-					continue
-				var target_pt := rp + Vector2(rng.randf_range(-0.55, 0.55), rng.randf_range(-0.42, 0.42)) * r
-				var pu := age / 0.12
-				if pu <= 1.0:
-					var origin := _bez3(p0, p1, p2, p3, _cl(at / flight_t))
-					var ang_s: float = (_bez3d(p0, p1, p2, p3, _cl(at / flight_t))).angle()
-					_muzzle(origin + Vector2.from_angle(ang_s) * 30.0 * k, ang_s, age, 0.08, 0.5, int(s["seed"]) + bi * 9 + j)
-					_tracer(origin, target_pt, pu, 2.0, Color(1.0, 0.76, 0.36))
-				else:
-					var ia := age - 0.12
-					if ia < 0.5:
-						var uu := ia / 0.5
-						_smoke(target_pt + Vector2(0, -10.0 * uu) * k, (6.0 + 14.0 * uu) * k, 0.34 * pow(1.0 - uu, 1.2), Color(0.7, 0.64, 0.52))
-						_ring_at(target_pt, (6.0 + 18.0 * _ease_out(uu)) * k, Color(1.0, 0.85, 0.58, (1.0 - uu) * 0.55), 1.5 * k)
+	var burst_tgts: Array = []
+	for wi in ring.size():
+		var rp0: Vector2 = ring[wi]
+		var tg: Array = []
+		for j in 4:
+			tg.append(rp0 + Vector2(rng.randf_range(-0.5, 0.5), rng.randf_range(-0.4, 0.4)) * r)
+		burst_tgts.append(tg)
+	var half := int(ceil(float(ring.size()) * 0.5))
+	for wi in ring.size():
+		var wing := 0 if wi < half else 1
+		var local := wi if wing == 0 else wi - half
+		var b_start := (1.40 if wing == 0 else 1.52) + 0.28 * float(local)
+		var b_end := b_start + 0.22
+		for j in 4:
+			var at := lerpf(b_start, b_end, float(j) / 3.0)
+			var age := t - at
+			if age < 0.0 or age > 0.62:
+				continue
+			var target_pt: Vector2 = (burst_tgts[wi] as Array)[j]
+			var wg := _stuka_wing_geom(C, k, wing, at)
+			var origin: Vector2 = wg["pos"]
+			var ang_s: float = float(wg["heading"])
+			var nose_w := origin + Vector2.from_angle(ang_s) * 38.0 * k
+			# 机鼻/机翼枪口只朝机头前方开火：目标已落到机尾后方时不再出弹（禁止向后扫射）。
+			if (target_pt - nose_w).dot(Vector2.from_angle(ang_s)) <= 4.0 * k:
+				continue
+			var pu := age / 0.12
+			if pu <= 1.0:
+				_muzzle(nose_w, ang_s, age, 0.08, 0.5, int(s["seed"]) + wi * 9 + j)
+				_tracer(nose_w, target_pt, pu, 2.0, Color(1.0, 0.76, 0.36))
+			else:
+				var ia := age - 0.12
+				var uu := ia / 0.5
+				_smoke(target_pt + Vector2(0, -10.0 * uu) * k, (6.0 + 14.0 * uu) * k, 0.34 * pow(1.0 - uu, 1.2), Color(0.7, 0.64, 0.52))
+				_ring_at(target_pt, (6.0 + 18.0 * _ease_out(uu)) * k, Color(1.0, 0.85, 0.58, (1.0 - uu) * 0.55), 1.5 * k)
 	# 爆炸与焦痕
 	var ia2 := t - impact_t
 	_scorch(C, ia2, 1.0)
@@ -1657,6 +2040,13 @@ func _draw_stuka(s: Dictionary, t: float) -> void:
 		var wob := sin(t * 2.4) * 0.04 + sin(u2 * 5.0) * 0.05
 		_aircraft("ju87", plane_pos, heading + PI * 0.5 + wob, 170.0 * k, alpha, true, wob)
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	# 左右僚机（与中心机同向俯冲，占两翼航路）
+	for wing in 2:
+		var wgh := _stuka_wing_geom(C, k, wing, t)
+		if bool(wgh["active"]) and float(wgh["alpha"]) > 0.01:
+			var wobw := sin(t * 2.2 + float(wing) * 1.7) * 0.035 + sin(t * 4.1 + float(wing)) * 0.02
+			_aircraft("ju87", wgh["pos"], float(wgh["heading"]) + PI * 0.5 + wobw, 158.0 * k, float(wgh["alpha"]), true, wobw)
+			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	if bomb_vis:
 		var ba := _bez2(Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, 0.0)
 		var bp_prev := bomb_pos
@@ -1738,13 +2128,49 @@ func _draw_fj_bomber(s: Dictionary, t: float, kind: String) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = int(s["seed"]) * 131 + 19
 	var targets: Array = []
+	# 航向与横向轴：多枚炸弹沿航向在目标格内排成一条弹串（一串炸弹）。
+	var fdir: Vector2 = (Vector2(cfg["end"]) - Vector2(cfg["start"])).normalized()
+	var fperp := Vector2(-fdir.y, fdir.x)
 	for b in n:
 		if n > 1:
-			var offs := [Vector2(-0.30, 0.12), Vector2(0.02, -0.22), Vector2(0.32, 0.16)]
-			var base_off: Vector2 = offs[mini(b, offs.size() - 1)]
-			targets.append(C + (base_off + Vector2(rng.randf_range(-0.05, 0.05), rng.randf_range(-0.05, 0.05))) * r)
+			var along := lerpf(-0.72, 0.72, float(b) / float(n - 1))
+			var across := rng.randf_range(-0.09, 0.09)
+			var jit := Vector2(rng.randf_range(-0.035, 0.035), rng.randf_range(-0.035, 0.035)) * r
+			targets.append(C + (fdir * along + fperp * across) * r + jit)
 		else:
 			targets.append(C + Vector2(rng.randf_range(-0.08, 0.08), rng.randf_range(-0.06, 0.06)) * r)
+	# 扫射+投弹混合机型（FJ 3 点 T-V）：进场后先对目标格扫射，再投弹。
+	if bool(cfg.get("strafe", false)):
+		var st_n := int(cfg["strafe_n"])
+		var st_t0 := float(cfg["strafe_t"])
+		var st_gap := float(cfg["strafe_gap"])
+		var srng := RandomNumberGenerator.new()
+		srng.seed = int(s["seed"]) * 173 + 31
+		var st_targets: Array = []
+		for i in st_n:
+			st_targets.append(C + Vector2(srng.randf_range(-0.52, 0.52), srng.randf_range(-0.42, 0.42)) * r)
+		for i in st_n:
+			var at := st_t0 + float(i) * st_gap
+			var age := t - at
+			if age < 0.0:
+				continue
+			var st_tgt: Vector2 = st_targets[i]
+			var g_st := _fj_air_geom(kind, C, at, k)
+			var origin: Vector2 = g_st["pos"]
+			var fwd_st := Vector2.from_angle(float(g_st["heading"]))
+			var nose_st := origin + fwd_st * float(cfg["width"]) * k * 0.24
+			# 只允许朝机头前方的目标格开火，飞机越过目标格后不再向后扫射。
+			if (st_tgt - nose_st).dot(fwd_st) <= 4.0 * k:
+				continue
+			var ang := (st_tgt - nose_st).angle()
+			if age < 0.14:
+				_muzzle(nose_st, ang, age, 0.07, 0.5, int(s["seed"]) + i * 3)
+				_tracer(nose_st, st_tgt, _cl(age / 0.11), 2.0, Color(1.0, 0.76, 0.36))
+			var sia := age - 0.11
+			if sia >= 0.0 and sia < 0.55:
+				var su := sia / 0.55
+				_smoke(st_tgt + Vector2(0, -10.0 * su) * k, (5.0 + 13.0 * su) * k, 0.32 * pow(1.0 - su, 1.2), Color(0.70, 0.64, 0.52))
+				_ring_at(st_tgt, (5.0 + 17.0 * _ease_out(su)) * k, Color(1.0, 0.85, 0.58, (1.0 - su) * 0.55), 1.4 * k, 0.62)
 	# 投弹与各发落点爆炸
 	for b in n:
 		var drop_t := drop0 + 0.16 * float(b) if n > 1 else drop0
@@ -1800,11 +2226,17 @@ func _draw_fj_strafe(s: Dictionary, t: float, kind: String) -> void:
 		if age < 0.0:
 			continue
 		var tgt: Vector2 = targets[i]
-		var origin: Vector2 = _fj_air_geom(kind, C, at, k).pos
-		var ang := (tgt - origin).angle()
+		var g_st := _fj_air_geom(kind, C, at, k)
+		var origin: Vector2 = g_st["pos"]
+		var fwd_st := Vector2.from_angle(float(g_st["heading"]))
+		var nose_st := origin + fwd_st * float(cfg["width"]) * k * 0.24
+		# 枪口在机鼻/机翼：只对机头前方的目标格开火，飞过目标格后不再向后扫射。
+		if (tgt - nose_st).dot(fwd_st) <= 4.0 * k:
+			continue
+		var ang := (tgt - nose_st).angle()
 		if age < 0.14:
-			_muzzle(origin + Vector2.from_angle(ang) * float(cfg["width"]) * k * 0.28, ang, age, 0.07, 0.5, int(s["seed"]) + i * 3)
-			_tracer(origin, tgt, _cl(age / 0.11), 2.0, Color(1.0, 0.76, 0.36))
+			_muzzle(nose_st, ang, age, 0.07, 0.5, int(s["seed"]) + i * 3)
+			_tracer(nose_st, tgt, _cl(age / 0.11), 2.0, Color(1.0, 0.76, 0.36))
 		var ia := age - 0.11
 		if ia >= 0.0 and ia < 0.55:
 			var uu := ia / 0.55
@@ -1871,8 +2303,8 @@ func _draw_rocket(s: Dictionary, t: float) -> void:
 		# 爆炸
 		_explosion(E, t - imp, 0.74 + float(i % 3) * 0.06, int(s["seed"]) + 40 + i)
 	_counter(str(s.get("uid", "")), A - dir * 6.0 * k * _rocket_recoil(t, times), r * 1.35, 0.0)
-	if t >= 0.0 and t < 1.7:
-		_flash_rect(C, r * 1.35, exp(-maxf(0.0, t - 1.82) * 8.0) * 0.45 if t >= 1.82 else 0.0)
+	if t >= 1.82 and t < 2.7:
+		_flash_rect(C, r * 1.35, exp(-(t - 1.82) * 8.0) * 0.45)
 
 
 func _rocket_recoil(t: float, times: Array) -> float:
@@ -1956,7 +2388,7 @@ func _flight_pos(fl: Dictionary, s: float) -> Dictionary:
 	var ang := float(fl["ang"])
 	var dir := Vector2.from_angle(ang)
 	var perp := Vector2(-dir.y, dir.x)
-	var uu := _cl(t / float(fl["dur"]))
+	var uu := _cl((t - float(fl["t0"])) / float(fl["dur"]))
 	var s2 := lerpf(-float(fl["d0"]), float(fl["d1"]), uu)
 	var lat := float(fl["lat"]) + float(fl["bend"]) * sin(uu * PI)
 	return {"t": t, "s": s2, "u": uu, "ang": ang, "dir": dir, "perp": perp, "lat": lat,
@@ -1970,48 +2402,47 @@ func _build_air(s: Dictionary) -> void:
 	rng.seed = int(s["seed"]) * 197 + 3
 	var kind := str(s["kind"])
 	var plane := str(s.get("plane", ""))
+	# 每次空袭事件只出一架飞机；玩家点了几枚空袭就会触发几个事件，各架从随机方向进场。
 	var base_ang := rng.randf() * TAU
 	var flights: Array = []
 	if kind == "insair":
 		if plane == "p47":
-			for i in 2:
-				flights.append({"plane": "p47", "width": 160.0, "ang": base_ang + float(i) * PI + 0.22,
-					"d0": 760.0 + rng.randf() * 30.0, "d1": 560.0, "lat": (-28.0 if i == 0 else 30.0) + rng.randf_range(-8, 8), "bend": 12.0,
-					"t0": 0.1 + float(i) * 0.12, "dur": 2.55, "sRel": -170.0,
-					"bombs": {"count": 1, "gap": 0.0, "flight": 1.30, "scale": 0.98, "offsets": [Vector2(-10, -8) if i == 0 else Vector2(14, 8)]}})
+			flights.append({"plane": "p47", "width": 160.0, "ang": base_ang,
+				"d0": 760.0 + rng.randf() * 30.0, "d1": 560.0, "lat": rng.randf_range(-24.0, 24.0), "bend": rng.randf_range(-14.0, 14.0),
+				"t0": 0.10, "dur": 2.55, "sRel": -170.0,
+				"bombs": {"count": 1, "gap": 0.0, "flight": 1.30, "scale": 0.98,
+					"offsets": [Vector2(rng.randf_range(-12, 12), rng.randf_range(-10, 10))]}})
 		elif plane == "bf109":
-			for i in 3:
-				flights.append({"plane": "bf109", "width": 152.0, "ang": base_ang + float(i) * TAU / 3.0,
-					"d0": 780.0, "d1": 540.0, "lat": (-30.0 if i == 1 else 30.0) if i != 2 else 0.0, "bend": 14.0,
-					"t0": 0.1 + float(i) * 0.95, "dur": 2.35, "sRel": -170.0,
-					"bombs": {"count": 1, "gap": 0.0, "flight": 1.16, "scale": 0.86, "offsets": [Vector2(rng.randf_range(-14, 14), rng.randf_range(-12, 12))]}})
+			flights.append({"plane": "bf109", "width": 152.0, "ang": base_ang,
+				"d0": 780.0, "d1": 540.0, "lat": rng.randf_range(-26.0, 26.0), "bend": rng.randf_range(-14.0, 14.0),
+				"t0": 0.10, "dur": 2.35, "sRel": -170.0,
+				"bombs": {"count": 1, "gap": 0.0, "flight": 1.16, "scale": 0.86,
+					"offsets": [Vector2(rng.randf_range(-12, 12), rng.randf_range(-10, 10))]}})
 		else:
-			for i in 2:
-				flights.append({"plane": "typhoon", "width": 152.0, "ang": base_ang + float(i) * PI + 0.18,
-					"d0": 780.0 + rng.randf() * 20.0, "d1": 580.0, "lat": -32.0 + float(i) * 66.0, "bend": 11.0,
-					"t0": 0.18 + float(i) * 0.16, "dur": 2.65, "sRel": -190.0,
-					"rockets": {"count": 4, "gap": 0.055, "flight": 0.74 + float(i) * 0.04, "scale": 0.62,
-						"offsets": [Vector2(-20, -10), Vector2(6, -16), Vector2(18, 8), Vector2(-8, 12)] if i == 0 else [Vector2(-6, -14), Vector2(22, -4), Vector2(-18, 10), Vector2(10, 12)]}})
-			for i in 2:
-				flights.append({"plane": "p47", "width": 160.0, "ang": base_ang + PI * 0.5 + 0.34 + float(i) * PI, "d0": 760.0 + float(i) * 30.0, "d1": 560.0,
-					"lat": -28.0 + float(i) * 58.0, "bend": 12.0, "t0": 2.95 + float(i) * 0.11, "dur": 2.55, "sRel": -170.0,
-					"bombs": {"count": 1, "gap": 0.0, "flight": 1.30, "scale": 0.98, "offsets": [Vector2(-10, -8) if i == 0 else Vector2(14, 8)]}})
+			flights.append({"plane": "typhoon", "width": 152.0, "ang": base_ang,
+				"d0": 780.0 + rng.randf() * 20.0, "d1": 580.0, "lat": rng.randf_range(-28.0, 28.0), "bend": rng.randf_range(-12.0, 12.0),
+				"t0": 0.18, "dur": 2.65, "sRel": -190.0,
+				"rockets": {"count": 4, "gap": 0.055, "flight": 0.74, "scale": 0.62,
+					"offsets": [Vector2(-20, -10), Vector2(6, -16), Vector2(18, 8), Vector2(-8, 12)]}})
 	elif kind == "rosair":
-		for i in 3:
-			var opp := i == 2
-			flights.append({"plane": "il2" if plane == "il2" else "bf109", "width": 176.0 if plane == "il2" else 152.0,
-				"ang": (base_ang + PI) if opp else base_ang, "d0": 800.0 + float(i) * 10.0, "d1": 540.0 + float(i) * 10.0,
-				"lat": [(-34.0 if i == 0 else 34.0), 0.0][0] if i < 2 else 0.0, "bend": -14.0 if opp else 10.0,
-				"t0": 0.12 + float(i) * 1.36, "dur": 2.5, "sRel": -190.0,
-				"bombs": {"count": 1, "gap": 0.0, "flight": 1.28, "scale": 0.92, "offsets": [Vector2(-14 + float(i) * 10.0, -8 + float(i) * 6.0)]},
-				"strafe": {"count": 8 + i, "gap": 0.075, "delay": 0.28}})
+		var is_il2 := plane == "il2"
+		flights.append({"plane": "il2" if is_il2 else "bf109", "width": 176.0 if is_il2 else 152.0, "ang": base_ang,
+			"d0": 800.0 + rng.randf() * 20.0, "d1": 540.0, "lat": rng.randf_range(-26.0, 26.0), "bend": rng.randf_range(-12.0, 12.0),
+			"t0": 0.12, "dur": 2.5, "sRel": -190.0,
+			"bombs": {"count": 1, "gap": 0.0, "flight": 1.28, "scale": 0.92,
+				"offsets": [Vector2(rng.randf_range(-14, 14), rng.randf_range(-10, 10))]},
+			"strafe": {"count": 8, "gap": 0.075, "delay": 0.28}})
 	else:
-		var n := 3 + (1 if rng.randf() < 0.5 else 0)
-		for i in n:
-			var ang2 := base_ang + float(i) * TAU / float(n) + rng.randf_range(-0.25, 0.25)
-			flights.append({"plane": plane, "width": 152.0, "ang": ang2, "d0": 780.0 + rng.randf() * 20.0, "d1": 540.0,
-				"lat": rng.randf_range(-30, 30), "bend": rng.randf_range(-16, 16), "t0": 0.10 + float(i) * 1.3, "dur": 2.35, "sRel": -170.0,
-				"bombs": {"count": 1, "gap": 0.0, "flight": 1.16, "scale": 0.86, "offsets": [Vector2(rng.randf_range(-14, 14), rng.randf_range(-12, 12))]}})
+		# AFB：普通空袭＝扫射＋投弹；拆分空袭（1.9b 拆分子）只有扫射、不投弹。
+		var is_break := bool(s.get("breakdown", false))
+		var af: Dictionary = {"plane": plane, "width": 152.0 if not is_break else 156.0, "ang": base_ang,
+			"d0": 780.0 + rng.randf() * 20.0, "d1": 540.0, "lat": rng.randf_range(-26.0, 26.0),
+			"bend": rng.randf_range(-14.0, 14.0), "t0": 0.10, "dur": 2.35, "sRel": -170.0,
+			"strafe": {"count": 12 if is_break else 8, "gap": 0.075, "delay": 0.20 if is_break else 0.26}}
+		if not is_break:
+			af["bombs"] = {"count": 1, "gap": 0.0, "flight": 1.16, "scale": 0.86,
+				"offsets": [Vector2(rng.randf_range(-12, 12), rng.randf_range(-10, 10))]}
+		flights.append(af)
 	s["flights"] = flights
 	var impacts: Array = []
 	var bombs: Array = []
@@ -2040,10 +2471,17 @@ func _build_air(s: Dictionary) -> void:
 				impacts.append({"at": at2 + float(bm["flight"]), "off": off2, "scale": float(bm["scale"]), "seed": int(s["seed"]) + fi * 40 + k + 20 + 5000, "scorch": 0.85})
 		if fl.has("strafe"):
 			var st: Dictionary = fl["strafe"]
-			var info3 := _flight_pos(fl, float(fl["sRel"]))
-			var start_t := float(info3["t"]) + float(st["delay"])
-			for k in int(st["count"]):
-				var at3 := start_t + float(k) * float(st["gap"])
+			# 所有扫射必须在飞机飞过目标格之前、朝机头前方目标格打出；提前到更远的进场点开火，
+			# 并按“到达目标格前的剩余时间”压缩弹距，避免越过后向后扫射。
+			var st_from := -330.0
+			var info3 := _flight_pos(fl, st_from)
+			var pass_dt := (-st_from) / (float(fl["d0"]) + float(fl["d1"])) * float(fl["dur"])
+			var max_fire := maxf(0.08, pass_dt - 0.14)
+			var st_count := int(st["count"])
+			var gap_eff := minf(float(st["gap"]), maxf(0.015, (max_fire - 0.02) / float(maxi(1, st_count - 1))))
+			var start_t := float(info3["t"]) + 0.02
+			for k in st_count:
+				var at3 := start_t + float(k) * gap_eff
 				var ang3 := float(k) * 2.399 + float(fi) * 0.8
 				var d3 := sqrt(fmod(float(k) * 0.37 + float(fi) * 0.19, 1.0)) * 29.0
 				strafes.append({"fl": fi, "at": at3, "flight": 0.09, "off": Vector2.from_angle(ang3) * d3,
@@ -2084,10 +2522,14 @@ func _draw_air_strike(s: Dictionary, t: float) -> void:
 		var fp := _flight_pos(fl, _s_at_t(fl, float(st["at"])))
 		var target_pt: Vector2 = C + st["off"] * k
 		var nose: Vector2 = C + Vector2(float(fp["x"]), float(fp["y"])) * k + Vector2.from_angle(float(fp["ang"])) * 34.0 * k
+		# 机头/机翼枪口只能向前扫射：目标在机尾后方时这一发不画（禁止越过目标格向后扫射）。
+		if (target_pt - nose).dot(Vector2(float(fp["dir"].x), float(fp["dir"].y))) <= 6.0 * k:
+			continue
+		var aim3 := (target_pt - nose).angle()
 		var u := _cl(age / float(st["flight"]))
 		if u < 1.0:
 			_tracer(nose, target_pt, u, 1.9, Color(1.0, 0.77, 0.38))
-			_muzzle(nose, float(fp["ang"]), age, 0.07, 0.32, int(st["seed"]))
+			_muzzle(nose, aim3, age, 0.07, 0.32, int(st["seed"]))
 		else:
 			var ia := age - 0.09
 			if ia < 0.55:
@@ -2354,12 +2796,12 @@ func _air_ju52_at(C: Vector2, tau: float, k: float) -> Dictionary:
 func _air_self_fly_at(C: Vector2, tau: float, k: float, fk: String) -> Dictionary:
 	var g: Dictionary
 	var new_cfg := _fj_cfg(fk)
-	if fk == "he111":
+	if not new_cfg.is_empty():
+		g = _fj_air_geom(fk, C, tau, k)
+	elif fk == "he111":
 		g = _air_level_at(C, tau, k, false)
 	elif fk == "ju88":
 		g = _air_level_at(C, tau, k, true)
-	elif not new_cfg.is_empty():
-		g = _fj_air_geom(fk, C, tau, k)
 	else:
 		g = _air_stuka_at(C, tau, k)
 	var brk_at := 2.2 if fk == "stuka" else 2.6
@@ -2379,13 +2821,9 @@ func _aa_target_at(s: Dictionary, _hx: String, tau: float, C: Vector2, r: float,
 	var link := str(s.get("link_kind", ""))
 	if link == "stuka":
 		return _air_stuka_at(C, tau, k)
-	if link == "he111":
-		return _air_level_at(C, tau, k, false)
-	if link == "ju88":
-		return _air_level_at(C, tau, k, true)
 	if link == "ju52land":
 		return _air_ju52_at(C, tau, k)
-	if link == "fokker_cv" or link == "fokker_cx" or link == "fokker_tv" or link == "blenheim" or link == "fokker_dxxi":
+	if link == "he111" or link == "ju88" or link == "fokker_cv" or link == "fokker_cx" or link == "fokker_tv" or link == "blenheim" or link == "fokker_dxxi":
 		return _fj_air_geom(link, C, tau, k)
 	if bool(s.get("self_para", false)):
 		var d: Dictionary = s.get("para_drop", {})

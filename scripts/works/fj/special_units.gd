@@ -55,9 +55,9 @@ func can_take_leaders(uid: String, hx: String) -> bool:
 	if not g.hex_defended(hx) or not is_guard(uid):
 		return false
 	var opponents: Array = g.enemy_units_at(hx, g.unit_side(uid))
-	# §3.3：地面守军离开后，留在同格的舰艇不阻止推进或俘获。
+	# §3.3 / §3.5c：地面守军离开后，留在同格的舰艇或卡车不阻止推进或俘获。
 	return not opponents.is_empty() and opponents.all(func(other):
-		return is_leader(other) or other == GOLD or g.unit_class(other) == "ship")
+		return is_leader(other) or other == GOLD or g.unit_class(other) in ["ship", "transport"])
 
 
 func _release(uid: String) -> void:
@@ -100,6 +100,7 @@ func assign_guard(uid: String, prisoner: String) -> bool:
 
 
 func transport_prisoners(uid: String, path: Array) -> void:
+	var released: Array = []
 	for prisoner in _pow():
 		var item: Dictionary = _pow()[prisoner]
 		if item["guard"] != uid or item["disposed"]:
@@ -108,9 +109,42 @@ func transport_prisoners(uid: String, path: Array) -> void:
 			g.unit_state[prisoner]["hex"] = hx
 			g.unit_state[prisoner]["moved"] = true
 			if _pow_disposal_hex(prisoner, hx):
+				var place := _place_label(hx)
+				var escapes := loyal_side(prisoner) == "axis"
+				if escapes:
+					# A captured German general sailing for Britain is no longer a POW,
+					# and must not count as a Dutch prisoner at game end (§4.0d).
+					g.unit_state[prisoner].erase("controller")
+					g.unit_state[prisoner].erase("face_back")
+					released.append(prisoner)
 				g._exit_unit(prisoner, hx, 0.0)
 				item["disposed"] = true
+				if escapes:
+					g.log_event("%s 在 %s 撤离至英国（1.10k）" % [g.unit_name(prisoner), place])
+					_append_notice("%s 已在 %s 撤离至英国（1.10k）" % [g.unit_name(prisoner), place])
+				else:
+					g.log_event("%s 从 %s 送往德国（1.10k）" % [g.unit_name(prisoner), place])
+					_append_notice("%s 已从 %s 送往德国（1.10k）" % [g.unit_name(prisoner), place])
 				break
+	for prisoner in released:
+		_pow().erase(prisoner)
+	if not released.is_empty():
+		g.invalidate_zoc()
+
+
+func _append_notice(text: String) -> void:
+	if str(g.notice).contains(text):
+		return
+	g.notice = text if str(g.notice) == "" else "%s；%s" % [g.notice, text]
+
+
+func _place_label(hx: String) -> String:
+	var fields: Dictionary = g.airdrop_mod.fields
+	var field: Variant = fields.get(hx, {})
+	var place := str(field.get("name", "")) if field is Dictionary else ""
+	if place == "":
+		place = {"56.32": "Hoek van Holland", "59.17": "Fishing Harbor"}.get(hx, "")
+	return hx if place == "" else "%s（%s）" % [place, hx]
 
 
 func _pow_disposal_hex(uid: String, hx: String) -> bool:
@@ -189,6 +223,15 @@ func on_arrival(uid: String, hx: String) -> void:
 		g.vp_ledger.erase(GOLD_LEDGER)
 	if g.unit_side(uid) == "axis":
 		destroy_exposed_trucks(hx)
+		# 1.10k：只有女王与荷兰政府可经机场送往德国；其余战俘明确提示不能运走。
+		if g.airdrop_mod.fields.has(hx):
+			for prisoner in _pow():
+				if _pow()[prisoner]["guard"] != uid or _pow()[prisoner]["disposed"]:
+					continue
+				if loyal_side(prisoner) == "axis" or _pow_disposal_hex(prisoner, hx):
+					continue
+				_append_notice("%s 不能由机场运走：1.10k 仅女王与荷兰政府可作为战利品送往德国" \
+					% g.unit_name(prisoner))
 
 
 func begin_truck_phase() -> void:
@@ -379,17 +422,23 @@ func reorganization_actions(uid: String) -> Array:
 	var out: Array = []
 	var resources: Array = g.airdrop_mod.scenario.get("adHocCompanies", [])
 	var upgrades: Array = []
-	if g.turn >= 3:
-		for target in g.hex_units_side(hx, g.unit_side(uid)):
-			var unit: Dictionary = g.unit_def(target)
-			if not g.is_step_lost(target) or g.is_dg(target) or g.is_oos(target):
-				continue
-			if (uid == "C024" and unit.get("nation") == "du") \
-					or (uid == "C229" and str(unit.get("formation", "")) in ["22LL", "16", "47", "65", "72"]) \
-					or (uid == "C230" and resources.has(target)):
-				upgrades.append(target)
-				out.append({"id": "reorganize", "uid": uid, "item": target,
-					"label": "重整 " + g.unit_name(target)})
+	for target in g.hex_units_side(hx, g.unit_side(uid)):
+		var unit: Dictionary = g.unit_def(target)
+		if not g.is_step_lost(target) or g.is_dg(target) or g.is_oos(target):
+			continue
+		# 1.10d: Winkelmann/Sponeck only start reorganizing on turn 3.
+		# 1.10e: Student's Ad Hoc companies have no turn-3 restriction.
+		var eligible := false
+		if g.turn >= 3 and uid == "C024" and unit.get("nation") == "du":
+			eligible = true
+		if g.turn >= 3 and uid == "C229" and str(unit.get("formation", "")) in ["22LL", "16", "47", "65", "72"]:
+			eligible = true
+		if uid == "C230" and resources.has(target):
+			eligible = true
+		if eligible:
+			upgrades.append(target)
+			out.append({"id": "reorganize", "uid": uid, "item": target,
+				"label": "重整 " + g.unit_name(target)})
 	if uid != "C230":
 		return out
 	var platoons := 0

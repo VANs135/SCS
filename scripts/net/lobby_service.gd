@@ -38,9 +38,12 @@ func _now() -> int:
 
 
 ## 建房。侧别由房主先选；对手执另一方。公开房 default false（仅邀请）。
+## max_per_side 每方席位数（1＝旧 1V1 两席，最多 4＝4V4 多人同方）；
+## ai_sides = {side: 难度}：该方由裁判 AI 代打（联机 PVE），不占人类席位。
 func create_room(player: String, work_id: String, scenario_id: String,
 		content_digest: String, side: String, room_name: String,
-		public_room: bool = false, seed_value: int = 0) -> Dictionary:
+		public_room: bool = false, seed_value: int = 0,
+		max_per_side: int = 1, ai_sides: Dictionary = {}) -> Dictionary:
 	if player.strip_edges() == "":
 		return _fail("BAD_PLAYER", "玩家标识为空")
 	if work_id == "" or scenario_id == "":
@@ -53,9 +56,29 @@ func create_room(player: String, work_id: String, scenario_id: String,
 		return _fail("BAD_SIDE", "阵营不合法")
 	if side != "axis" and side != "soviet" and side != "allied" and side != "german":
 		return _fail("BAD_SIDE", "阵营不合法")
+	var per_side := clampi(max_per_side, 1, 4)
+	var ai := {}
+	for raw_side in ai_sides.keys():
+		var ai_side := str(raw_side)
+		var difficulty := str(ai_sides[raw_side]).strip_edges()
+		if not work_sides.is_empty() and not work_sides.has(ai_side):
+			return _fail("BAD_SIDE", "AI 阵营不属于该作品")
+		if ai_side == side:
+			return _fail("BAD_SIDE", "房主所在方不能设为 AI")
+		if ai_side != _opponent_for(work_id, side):
+			return _fail("BAD_SIDE", "只有对手方可以设为 AI")
+		if difficulty == "":
+			return _fail("BAD_CONFIG", "AI 难度为空")
+		ai[ai_side] = difficulty
 	seq += 1
 	var room_id := "r_%d_%d" % [_now(), seq]
 	var code := _new_code()
+	var seats := {}
+	for slot in _slot_ids_for(per_side):
+		if slot == "a":
+			seats[slot] = _make_seat(player, side, true, content_digest)
+		else:
+			seats[slot] = {}
 	var room := {
 		"roomId": room_id,
 		"code": code,
@@ -65,6 +88,8 @@ func create_room(player: String, work_id: String, scenario_id: String,
 		"scenarioId": scenario_id,
 		"contentDigest": content_digest,
 		"seed": int(seed_value),
+		"maxPerSide": per_side,
+		"aiSides": ai,
 		"hostSeat": "a",
 		"hostSide": side,
 		"guestSide": _opponent_for(work_id, side),
@@ -83,10 +108,7 @@ func create_room(player: String, work_id: String, scenario_id: String,
 		"matchError": "",
 		"createdAt": _now(),
 		"updatedAt": _now(),
-		"seats": {
-			"a": _make_seat(player, side, true, content_digest),
-			"b": {},
-		},
+		"seats": seats,
 	}
 	rooms[room_id] = room
 	by_code[code] = room_id
@@ -95,8 +117,9 @@ func create_room(player: String, work_id: String, scenario_id: String,
 
 
 ## 凭房号入席。私房必须带一次性邀请凭证；空席只给第一个申请人。
+## side_pref 可选：指定加入哪一方（不填则按空席自动分配，先补对手方）。
 func join_room(code: String, player: String, invite_token: String = "",
-		content_digest: String = "") -> Dictionary:
+		content_digest: String = "", side_pref: String = "") -> Dictionary:
 	var room_id := str(by_code.get(code, ""))
 	if room_id == "":
 		return _fail("NO_ROOM", "房号不存在")
@@ -110,28 +133,44 @@ func join_room(code: String, player: String, invite_token: String = "",
 	if content_digest != "" and str(room.contentDigest) != "" \
 			and str(room.contentDigest) != content_digest:
 		return _fail(Proto.ERR_PACK_MISMATCH, "作品内容版本与房间不同")
+	var slots: Array = _human_slot_ids(room)
+	if side_pref != "":
+		if (room.get("aiSides", {}) as Dictionary).has(side_pref):
+			return _fail("BAD_SIDE", "该阵营已设为 AI，不能加入")
+		if side_pref != str(room.hostSide) and side_pref != str(room.guestSide):
+			return _fail("BAD_SIDE", "阵营不合法")
+		slots = slots.filter(func(slot): return _side_of_slot(room, str(slot)) == side_pref)
 	var empty := ""
 	var take_over := false
-	for seat in ["a", "b"]:
-		var s: Dictionary = room.seats[seat]
-		if s.is_empty():
-			empty = seat
+	# 房主席（a）不参与加入分配：房主掉线由 expire_idle 关房，避免被人抢走房主身份。
+	for slot in slots:
+		if str(slot) == "a":
+			continue
+		if (room.seats[slot] as Dictionary).is_empty():
+			empty = str(slot)
 			break
 	if empty == "":
-		# 客席占位但已离线（对手退出、掉线、被系统杀掉进程）时允许顶替：
-		# 否则房号会永久卡在“两席已满”，房主也开不了局。房主席不顶替，
-		# 房主掉线由 expire_idle 关房，避免被人抢走房主身份。
-		var guest: Dictionary = room.seats["b"]
-		if not guest.is_empty() and not bool(guest.get("online", true)):
-			empty = "b"
-			take_over = true
+		# 席位占位但已离线（玩家退出、掉线、被系统杀掉进程）时允许顶替：
+		# 否则房号会永久卡在“席位已满”，房主也开不了局。房主席不顶替。
+		for slot in slots:
+			if str(slot) == "a":
+				continue
+			var s: Dictionary = room.seats[slot]
+			if not s.is_empty() and not bool(s.get("online", true)):
+				empty = str(slot)
+				take_over = true
+				break
 	if empty == "":
-		return _fail("ROOM_FULL", "两席已满，后来者不能顶替")
-	room.seats[empty] = _make_seat(player, str(room.guestSide if empty == "b" else room.hostSide),
+		if side_pref != "":
+			return _fail("ROOM_FULL", "该方席位已满，后来者不能顶替")
+		if int(room.get("maxPerSide", 1)) <= 1:
+			return _fail("ROOM_FULL", "两席已满，后来者不能顶替")
+		return _fail("ROOM_FULL", "席位已满，后来者不能顶替")
+	room.seats[empty] = _make_seat(player, _side_of_slot(room, empty),
 		false, str(room.contentDigest))
 	room["swapProposal"] = {}
-	if not bool(room.public):
-		# 私房邀请是一次性的：入席成功就吊销，避免第三人拿旧邀请再试。
+	if not bool(room.public) and not _has_empty_human_slot(room):
+		# 私房邀请是一次性的：人类席位坐满就吊销，避免后来者拿旧邀请再试。
 		var host_seat: Dictionary = room.seats["a"]
 		host_seat["inviteToken"] = ""
 		host_seat["inviteTokenHash"] = ""
@@ -185,7 +224,9 @@ func update_room(seat_token: String, patch: Dictionary, room_rev: int) -> Dictio
 	var next_guest_side := str(room.guestSide)
 	var next_scenario := str(room.scenarioId)
 	var next_digest := str(room.contentDigest)
-	var guest_present := not (room.seats["b"] as Dictionary).is_empty()
+	var next_ai: Dictionary = (room.get("aiSides", {}) as Dictionary).duplicate()
+	var ai_changed := false
+	var guest_present := _has_guest(room)
 	# 只有作品/剧本 ID 真正变化才算重配，避免用“同值重配”或只改摘要
 	# 绕过客席的换边同意。
 	var reconfig := false
@@ -237,6 +278,19 @@ func update_room(seat_token: String, patch: Dictionary, room_rev: int) -> Dictio
 		changed = true
 	elif patch.has("contentDigest"):
 		return _fail("BAD_CONFIG", "内容摘要只能随剧本一起提交")
+	if patch.has("aiSides"):
+		var raw_ai = patch.get("aiSides", {})
+		if not raw_ai is Dictionary:
+			return _fail("BAD_CONFIG", "aiSides 必须是 {阵营: 难度}")
+		next_ai = {}
+		for raw_side in (raw_ai as Dictionary).keys():
+			var ai_side := str(raw_side)
+			var difficulty := str((raw_ai as Dictionary)[raw_side]).strip_edges()
+			if difficulty == "":
+				return _fail("BAD_CONFIG", "AI 难度为空")
+			next_ai[ai_side] = difficulty
+		ai_changed = true
+		changed = true
 	if work_changed and not scenario_changed:
 		return _fail("BAD_CONFIG", "改作品需要同时提交剧本与内容摘要")
 	if work_changed or scenario_changed:
@@ -255,29 +309,53 @@ func update_room(seat_token: String, patch: Dictionary, room_rev: int) -> Dictio
 	if not changed:
 		return _fail("BAD_CONFIG", "没有可改的配置")
 
-	room.name = next_name
-	room.public = next_public
 	var side_will_change := host_side_changed and requested_side != str(room.hostSide)
 	var proposal_pending := guest_present and side_will_change and not reconfig
-	var config_applied := work_changed or scenario_changed or patch.has("name") \
+	if proposal_pending and ai_changed:
+		return _fail("SIDE_PENDING", "换边提议还在等对方回应，不能改 AI 配置")
+	# 显式提交 aiSides 时严格校验；随换作品/换边带出来的旧 AI 由下面清理，不拦。
+	if patch.has("aiSides"):
+		for raw_side in next_ai.keys():
+			var ai_side := str(raw_side)
+			if not target_sides.is_empty() and not target_sides.has(ai_side):
+				return _fail("BAD_SIDE", "AI 阵营不属于该作品")
+			if ai_side == next_host_side:
+				return _fail("BAD_SIDE", "房主所在方不能设为 AI")
+			if ai_side != _opponent_for(next_work, next_host_side):
+				return _fail("BAD_SIDE", "只有对手方可以设为 AI")
+			if _occupied_on_side(room, ai_side) > 0:
+				return _fail("SEAT_TAKEN", "该方还有玩家在座，不能设为 AI")
+
+	room.name = next_name
+	room.public = next_public
+	var config_applied := work_changed or scenario_changed or ai_changed or patch.has("name") \
 		or patch.has("public") or (side_will_change and not proposal_pending)
 	if host_side_changed and not proposal_pending:
 		room.hostSide = next_host_side
 		room.guestSide = next_guest_side
-		(room.seats["a"] as Dictionary)["side"] = next_host_side
-		if not (room.seats["b"] as Dictionary).is_empty():
-			(room.seats["b"] as Dictionary)["side"] = next_guest_side
+		_set_side_slots(room, next_host_side, next_guest_side)
 	if work_changed or scenario_changed:
 		room.workId = next_work
 		room.scenarioId = next_scenario
 		room.contentDigest = next_digest
-		(room.seats["a"] as Dictionary)["contentDigest"] = next_digest
-		if not (room.seats["b"] as Dictionary).is_empty():
-			(room.seats["b"] as Dictionary)["contentDigest"] = next_digest
+		for seat_id in room.seats.keys():
+			var seat: Dictionary = room.seats[seat_id]
+			if not seat.is_empty():
+				seat["contentDigest"] = next_digest
 		if work_changed and not patch.has("hostSide") and not target_sides.is_empty():
 			room.guestSide = next_guest_side
-			if not (room.seats["b"] as Dictionary).is_empty():
-				(room.seats["b"] as Dictionary)["side"] = next_guest_side
+			_set_side_slots(room, str(room.hostSide), next_guest_side)
+	if ai_changed or work_changed or scenario_changed or (host_side_changed and not proposal_pending):
+		# 换作品/换阵营/换边后 AI 方若不合法（不属于该作品、或不在对手方）就清掉。
+		var clean_ai := {}
+		for raw_side in next_ai.keys():
+			var ai_side := str(raw_side)
+			if not target_sides.is_empty() and not target_sides.has(ai_side):
+				continue
+			if ai_side == str(room.hostSide) or ai_side != str(room.guestSide):
+				continue
+			clean_ai[ai_side] = str(next_ai[raw_side])
+		room["aiSides"] = clean_ai
 	if proposal_pending:
 		# 对手已入席：只登记提议，真正换边等客席 reply_side 同意。
 		room["swapProposal"] = {"hostSide": requested_side,
@@ -297,7 +375,7 @@ func reply_side(seat_token: String, accept: bool, room_rev: int) -> Dictionary:
 	if found.is_empty():
 		return _fail("NOT_JOINED", "席位凭证无效")
 	var room: Dictionary = rooms[str(found.roomId)]
-	if str(found.seat) != "b":
+	if _seat_prefix(str(found.seat)) != "b":
 		return _fail("NOT_GUEST", "只有客席能回应换边提议")
 	if str(room.state) != ST_WAITING:
 		return _fail("ROOM_CLOSED", "房间已经开局或关闭")
@@ -313,13 +391,14 @@ func reply_side(seat_token: String, accept: bool, room_rev: int) -> Dictionary:
 			return _fail("BAD_SIDE", "换边提议数据不完整")
 		room.hostSide = host_side
 		room.guestSide = guest_side
-		(room.seats["a"] as Dictionary)["side"] = host_side
-		(room.seats["b"] as Dictionary)["side"] = guest_side
+		_set_side_slots(room, host_side, guest_side)
+		# 换边后原 AI 方可能落到房主方，直接清掉 AI 配置。
+		room["aiSides"] = {}
 		_reset_ready(room)
 	room["swapProposal"] = {}
 	room.rev = int(room.rev) + 1
 	room.updatedAt = _now()
-	return {"ok": true, "room": _public_room(room), "seat": "b", "accepted": accept}
+	return {"ok": true, "room": _public_room(room), "seat": str(found.seat), "accepted": accept}
 
 
 ## 房主开局。双方都填席、同 rev、同内容摘要且都准备才通过；重复请求同 matchId。
@@ -333,24 +412,39 @@ func start_match(seat_token: String) -> Dictionary:
 		return {"ok": true, "matchId": str(room.matchId), "room": _public_room(room),
 			"duplicate": true, "workId": str(room.workId),
 			"scenarioId": str(room.scenarioId), "seed": int(room.get("seed", 0)),
-			"seats": {"a": str((room.seats["a"] as Dictionary).get("side", "")),
-				"b": str((room.seats["b"] as Dictionary).get("side", ""))}}
+			"seats": _occupied_seats_map(room),
+			"aiSides": (room.get("aiSides", {}) as Dictionary).duplicate()}
 	if str(room.state) != ST_WAITING:
 		return _fail("ROOM_CLOSED", "房间已关闭")
 	if str(found.seat) != "a":
 		return _fail("NOT_HOST", "只有房主能开局")
 	if not (room.get("swapProposal", {}) as Dictionary).is_empty():
 		return _fail("SIDE_PENDING", "换边提议还在等对方回应")
-	if (room.seats["b"] as Dictionary).is_empty():
+	var ai: Dictionary = room.get("aiSides", {})
+	if not ai.has(str(room.guestSide)) \
+			and _occupied_on_side(room, str(room.guestSide)) == 0:
 		return _fail("SEAT_EMPTY", "对手席还空着")
-	if not bool(room.seats["a"].get("ready", false)) \
-			or not bool(room.seats["b"].get("ready", false)):
-		return _fail("NOT_READY", "双方都准备后才能开局")
-	if not bool(room.seats["a"].get("online", true)) \
-			or not bool(room.seats["b"].get("online", true)):
-		return _fail("OFFLINE", "有一席不在线")
-	if str(room.seats["a"].get("contentDigest", "")) != str(room.seats["b"].get("contentDigest", "")):
-		return _fail(Proto.ERR_PACK_MISMATCH, "双方作品内容版本不同")
+	# 人类席位（AI 方不占席位）：全部准备、全部在线、内容摘要一致才能开局。
+	var human := 0
+	var digest := ""
+	for seat_id in room.seats.keys():
+		var s: Dictionary = room.seats[seat_id]
+		if s.is_empty() or ai.has(str(s.get("side", ""))):
+			continue
+		human += 1
+		if not bool(s.get("ready", false)):
+			if int(room.get("maxPerSide", 1)) <= 1:
+				return _fail("NOT_READY", "双方都准备后才能开局")
+			return _fail("NOT_READY", "所有玩家都准备后才能开局")
+		if not bool(s.get("online", true)):
+			return _fail("OFFLINE", "有一席不在线")
+		var seat_digest := str(s.get("contentDigest", ""))
+		if digest == "":
+			digest = seat_digest
+		elif seat_digest != digest:
+			return _fail(Proto.ERR_PACK_MISMATCH, "双方作品内容版本不同")
+	if human == 0:
+		return _fail("SEAT_EMPTY", "没有玩家入席")
 	var gate: Dictionary = NetCaps.scenario_gate(str(room.workId), str(room.scenarioId))
 	if not bool(gate.get("ok", false)):
 		return _fail(Proto.ERR_UNSUPPORTED, str(gate.get("reason", "本剧本未开放联机")))
@@ -364,7 +458,8 @@ func start_match(seat_token: String) -> Dictionary:
 	return {"ok": true, "matchId": str(room.matchId), "room": _public_room(room),
 		"duplicate": false, "workId": str(room.workId), "scenarioId": str(room.scenarioId),
 		"seed": int(room.get("seed", 0)),
-		"seats": {"a": str(room.seats["a"].side), "b": str(room.seats["b"].side)}}
+		"seats": _occupied_seats_map(room),
+		"aiSides": (room.get("aiSides", {}) as Dictionary).duplicate()}
 
 
 ## 开局回滚：裁判进程未起或邀请没生成时，把已锁定的房间放回等待室。
@@ -480,7 +575,7 @@ func attach_match(seat_token: String, match_id: String, invites: Dictionary,
 	if str(room.state) != ST_PLAYING or str(room.matchId) != match_id:
 		return _fail("NOT_PLAYING", "房间还没有这一局")
 	var clean := {}
-	for seat in ["a", "b"]:
+	for seat in _occupied_seat_ids(room):
 		var text := str(invites.get(seat, ""))
 		if text != "":
 			clean[seat] = text
@@ -514,7 +609,7 @@ func attach_restarted(room_id: String, match_id: String, invites: Dictionary,
 	if str(room.get("state", "")) != ST_PLAYING or str(room.get("matchId", "")) != match_id:
 		return _fail("NOT_PLAYING", "房间已不在这一局")
 	var clean := {}
-	for seat in ["a", "b"]:
+	for seat in _occupied_seat_ids(room):
 		var text := str(invites.get(seat, ""))
 		if text != "":
 			clean[seat] = text
@@ -568,7 +663,7 @@ func _reload_match_invites(room: Dictionary) -> bool:
 	if str(data.get("matchId", "")) != str(room.get("matchId", "")):
 		return false
 	var clean := {}
-	for seat in ["a", "b"]:
+	for seat in _occupied_seat_ids(room):
 		var text := str(data.get(seat, ""))
 		if text != "":
 			clean[seat] = text
@@ -632,8 +727,9 @@ func rejoin_room(seat_token: String) -> Dictionary:
 		"resumeToken": str(room.seats[seat].get("resumeToken", ""))}
 
 
-## 房主清掉客席：对手换机、卡在旧客户端或掉线不回来时，不必重开房。
-func kick_guest(seat_token: String) -> Dictionary:
+## 房主清掉某个客席：对手换机、卡在旧客户端或掉线不回来时，不必重开房。
+## target_seat 默认 "b"（旧 1V1 口径）；多人同方可指定 b2/b3/b4 或 a2..a4。
+func kick_guest(seat_token: String, target_seat: String = "b") -> Dictionary:
 	var found := _find_by_token(seat_token)
 	if found.is_empty():
 		return _fail("NOT_JOINED", "席位凭证无效")
@@ -642,14 +738,17 @@ func kick_guest(seat_token: String) -> Dictionary:
 		return _fail("NOT_HOST", "只有房主能移除对手")
 	if str(room.state) != ST_WAITING:
 		return _fail("ROOM_CLOSED", "房间已经开局或关闭")
-	if (room.seats["b"] as Dictionary).is_empty():
+	var target := target_seat if target_seat != "" else "b"
+	if target == "a" or not room.seats.has(target):
+		return _fail("BAD_SEAT", "没有这一席")
+	if (room.seats[target] as Dictionary).is_empty():
 		return {"ok": true, "room": _public_room(room), "empty": true}
-	room.seats["b"] = {}
+	room.seats[target] = {}
 	room["swapProposal"] = {}
 	room.rev = int(room.rev) + 1
 	_reset_ready(room)
 	room.updatedAt = _now()
-	return {"ok": true, "room": _public_room(room)}
+	return {"ok": true, "room": _public_room(room), "seat": target}
 
 
 ## 回收没人用的房间，房号与裁判端口不能一直占着：
@@ -671,7 +770,7 @@ func expire_idle(soft_idle: int = 90, hard_idle: int = 3600,
 		var empty := true
 		var last_left := int(room.get("updatedAt", now))
 		var newest_seen := 0
-		for seat in ["a", "b"]:
+		for seat in room.seats.keys():
 			var s: Dictionary = room.seats[seat]
 			if s.is_empty():
 				continue
@@ -929,12 +1028,111 @@ func _make_seat(player: String, side: String, host: bool, content_digest: String
 	}
 
 
+func _slot_ids_for(per_side: int) -> Array:
+	var out: Array = []
+	for prefix in ["a", "b"]:
+		for i in per_side:
+			out.append(prefix if i == 0 else "%s%d" % [prefix, i + 1])
+	return out
+
+
+func _seat_prefix(seat_id: String) -> String:
+	return "a" if seat_id.begins_with("a") else "b"
+
+
+func _side_of_slot(room: Dictionary, seat_id: String) -> String:
+	return str(room.hostSide) if _seat_prefix(seat_id) == "a" else str(room.guestSide)
+
+
+## 可被玩家加入/顶替的席位槽（跳过 AI 方的槽），按“哪边人少补哪边”的顺序：
+## 先对手方 b，再房主方队友 a2，再 b2、a3、b3、a4、b4（1V1 时只有 [b]）。
+func _human_slot_ids(room: Dictionary) -> Array:
+	var ai: Dictionary = room.get("aiSides", {})
+	var a_slots: Array = []
+	var b_slots: Array = []
+	for slot in _slot_ids_for(int(room.get("maxPerSide", 1))):
+		if not room.seats.has(slot) or str(slot) == "a":
+			continue
+		if ai.has(_side_of_slot(room, str(slot))):
+			continue
+		if _seat_prefix(str(slot)) == "b":
+			b_slots.append(str(slot))
+		else:
+			a_slots.append(str(slot))
+	var out: Array = []
+	if not b_slots.is_empty():
+		out.append(b_slots.pop_front())
+	while not b_slots.is_empty() or not a_slots.is_empty():
+		if not a_slots.is_empty():
+			out.append(a_slots.pop_front())
+		if not b_slots.is_empty():
+			out.append(b_slots.pop_front())
+	return out
+
+
+func _has_empty_human_slot(room: Dictionary) -> bool:
+	for slot in _human_slot_ids(room):
+		if slot == "a":
+			continue
+		if (room.seats[slot] as Dictionary).is_empty():
+			return true
+	return false
+
+
+func _occupied_seat_ids(room: Dictionary) -> Array:
+	var out: Array = []
+	for slot in _slot_ids_for(int(room.get("maxPerSide", 1))):
+		if room.seats.has(slot) and not (room.seats[slot] as Dictionary).is_empty():
+			out.append(slot)
+	for seat_id in room.seats.keys():
+		if not out.has(str(seat_id)) and not (room.seats[seat_id] as Dictionary).is_empty():
+			out.append(str(seat_id))
+	return out
+
+
+func _occupied_seats_map(room: Dictionary) -> Dictionary:
+	var out := {}
+	for seat_id in _occupied_seat_ids(room):
+		out[seat_id] = str((room.seats[seat_id] as Dictionary).get("side", ""))
+	return out
+
+
+func _occupied_on_side(room: Dictionary, side: String) -> int:
+	var n := 0
+	for seat_id in _occupied_seat_ids(room):
+		if str((room.seats[seat_id] as Dictionary).get("side", "")) == side:
+			n += 1
+	return n
+
+
+## 对手方（b 系席位）是否有真人入席。同方队友（a2..a4）不参与换边同意，
+## 只认 b 系：reply_side 也只接受 b 系席，把队友算进来会让提议永远没人能答。
+func _has_guest(room: Dictionary) -> bool:
+	for seat_id in _occupied_seat_ids(room):
+		if _seat_prefix(str(seat_id)) == "b":
+			return true
+	return false
+
+
+func _set_side_slots(room: Dictionary, host_side: String, guest_side: String) -> void:
+	for seat_id in room.seats.keys():
+		var seat: Dictionary = room.seats[seat_id]
+		if not seat.is_empty():
+			seat["side"] = host_side if _seat_prefix(str(seat_id)) == "a" else guest_side
+
+
 func _public_room(room: Dictionary) -> Dictionary:
 	var seats := {}
-	for seat in ["a", "b"]:
-		var s: Dictionary = room.seats[seat]
-		seats[seat] = {} if s.is_empty() else {
-			"seat": seat, "player": str(s.player), "side": str(s.side),
+	var ai: Dictionary = room.get("aiSides", {})
+	var host_side := str(room.hostSide)
+	var guest_side := str(room.guestSide)
+	for slot in _slot_ids_for(int(room.get("maxPerSide", 1))):
+		var s: Dictionary = room.seats.get(slot, {})
+		var side := host_side if _seat_prefix(str(slot)) == "a" else guest_side
+		if ai.has(side):
+			continue
+		seats[slot] = {} if s.is_empty() else {
+			"seat": slot, "player": str(s.player), "side": str(s.side),
 			"host": bool(s.host), "ready": bool(s.ready), "online": bool(s.online),
 		}
 	return {
@@ -942,6 +1140,8 @@ func _public_room(room: Dictionary) -> Dictionary:
 		"public": bool(room.public), "workId": str(room.workId),
 		"scenarioId": str(room.scenarioId), "contentDigest": str(room.contentDigest),
 		"seed": int(room.get("seed", 0)),
+		"maxPerSide": int(room.get("maxPerSide", 1)),
+		"aiSides": ai.duplicate(),
 		"hostSeat": str(room.hostSeat), "hostSide": str(room.hostSide),
 		"guestSide": str(room.guestSide), "rev": int(room.rev),
 		"swapProposal": (room.get("swapProposal", {}) as Dictionary).duplicate(true),

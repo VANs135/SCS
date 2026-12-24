@@ -94,6 +94,38 @@ func _battle() -> void:
 		check("no stale queued attack on departed defenders", ai.brain.combat_choice().is_empty())
 
 
+func _shared_front() -> void:
+	_reset("allied",GameState.Phase.COMBAT)
+	s._place_unit(FJ,B,false)
+	s._place_unit(KLEMM,A,false)
+	var ids := ["INS-0498","INS-0499","INS-0500","INS-0507"]
+	var start := "E_Bot.36.16"
+	for uid in ids:
+		s._place_unit(uid,start,false)
+	var ai = _ai()
+	var before := s.rng.state
+	var pick: Dictionary = ai.brain.combat_choice()
+	var later: Array = pick.get("follow_ids",[])
+	check("shared stack can split 2+2",pick.ids.size()==2 and later.size()==2 and not later.any(func(u):return u in pick.ids))
+	if not later.is_empty():
+		check("both forecasts reach adjusted 4:1",pick.ex.col>=5 and ai.brain.evaluator.combat_expected(pick.follow,later).col>=5)
+	check("split does not roll",s.rng.state==before)
+	var fire := preload("res://scripts/ai/ai_fire_support.gd")
+	var plan := fire.prepare(s,"allied",{},[],{ids[0]:true})
+	check("fire respects formation scope",plan.size()==1 and plan.values()[0].attackers==[ids[0]])
+	s.phase = GameState.Phase.EXPLOITATION
+	for u in ids:
+		s.unit_state[u].attacked = true
+	var assault := preload("res://scripts/ai/ins_assault.gd")
+	var job := {"line":[A],"targets":[A,"E_Top.41.20"]}
+	var stops := ids.filter(func(u):return assault.exploit_goal(s,u,job,{},{start:4})==start)
+	check("one live screen even after all attacked",stops.size()==1)
+	for u in ids.slice(1):
+		s.unit_state.erase(u)
+	s.invalidate_zoc()
+	check("last screen stays",assault.exploit_goal(s,ids[0],job,{},{start:1})==start)
+
+
 func _roads() -> void:
 	_reset("german", GameState.Phase.MOVEMENT)
 	s._place_unit(GREN, "E_Bot.18.13", false)
@@ -257,6 +289,7 @@ func _run() -> void:
 	s.set_undo_enabled(false)
 	s.setup_active = false
 	_battle()
+	_shared_front()
 	_protect_guards()
 	_fork()
 	_routes()

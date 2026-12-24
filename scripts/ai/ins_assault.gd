@@ -76,7 +76,22 @@ static func exploit_goal(s: GameState, uid: String, info: Dictionary, cuts: Dict
 	if cuts.get(start) == "cover" and occupied.get(start,0) <= 1:
 		return start
 	for h in info.line:
-		if HexGrid.distance(start,h) == 1 and s.attackers_for(h,"allied").size() <= 1:
+		if HexGrid.distance(start,h)!=1 or s.enemy_units_at(h,"allied").is_empty():
+			continue
+		# 已参战也能监视。优先留不能进击的部队，再留攻击力较低者。
+		var screen := ""
+		var cost := INF
+		for nb in HexGrid.neighbors(h):
+			for u in s.hex_units_side(nb,"allied"):
+				if not s.is_on_map(u) or not s.regular_combat_unit(u) or s.is_dg(u) or s.is_bridging_unit(u):
+					continue
+				var value := s.effective_attack(u)
+				if s.unit_def(u).get("exploit",false) and not s.cannot_exploit(u):
+					value += 100.0
+				if value<cost or (value==cost and str(u)<screen):
+					cost = value
+					screen = u
+		if screen=="" or screen==uid:
 			return start
 	var next := ""
 	var distance := 9999

@@ -97,6 +97,22 @@ func _run() -> void:
 	if not seats is Dictionary:
 		_fail("seats 必须是 {席位: 阵营}")
 		return
+	# 联机 PVE：AI 方={阵营: 难度}，不进 seats（不生成邀请、不算掉线）。
+	var raw_ai = config.get("aiSides", {})
+	if not raw_ai is Dictionary:
+		_fail("aiSides 必须是 {阵营: 难度}")
+		return
+	var ai_sides := {}
+	for raw_side in (raw_ai as Dictionary).keys():
+		var ai_side := str(raw_side)
+		var difficulty := str((raw_ai as Dictionary)[raw_side])
+		if ai_side == "" or difficulty == "":
+			_fail("aiSides 条目缺少阵营或难度")
+			return
+		if (seats as Dictionary).values().has(ai_side):
+			_fail("AI 方不能同时有人类席位：%s" % ai_side)
+			return
+		ai_sides[ai_side] = difficulty
 	var mid := str(config.get("matchId", ""))
 	if mid == "":
 		mid = "m_%d" % int(Time.get_ticks_msec())
@@ -123,6 +139,9 @@ func _run() -> void:
 		if session.seats != seats:
 			_fail("存档席位与配置不符")
 			return
+		if session.ai_sides != ai_sides:
+			_fail("存档 AI 方配置与配置不符")
+			return
 	else:
 		# 没有检查点但日志非空：这是半截存档，不能当新局覆盖。
 		var log_len := 0
@@ -139,7 +158,7 @@ func _run() -> void:
 			_fail("作品或剧本无法载入：%s / %s" % [work, scenario])
 			return
 		session = SessionScript.new()
-		var r: Dictionary = session.setup_new(game, seats, store, work, scenario)
+		var r: Dictionary = session.setup_new(game, seats, store, work, scenario, ai_sides)
 		if not bool(r.get("ok", false)):
 			_fail("开局快照写入失败：%s" % str(r.get("error", "")))
 			return
@@ -161,7 +180,7 @@ func _run() -> void:
 		return
 	print("[match] ready ", JSON.stringify({"matchId": mid, "port": int(host.port),
 		"seq": int(session.seq), "invitePath": invite_path, "leasePath": lease_path,
-		"workId": work, "scenarioId": scenario}))
+		"workId": work, "scenarioId": scenario, "aiSides": ai_sides}))
 	await _serve()
 
 

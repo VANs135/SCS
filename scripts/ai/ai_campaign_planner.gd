@@ -819,6 +819,7 @@ func plan_state() -> Dictionary:
 	return {
 		"operations": operations.snapshot(),
 		"required_exit": corridor.required.keys(),
+		"expected_relief": corridor.expected_relief.duplicate(true) if corridor.active else {},
 		"roads": corridor.roads.duplicate(true),
 		"road_points": traffic.points.duplicate(true),
 		"orders": corridor.orders.duplicate(true),

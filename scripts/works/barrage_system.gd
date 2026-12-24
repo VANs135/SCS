@@ -550,7 +550,7 @@ func resolve_air_strike(state, side: String, target_hx: String) -> Dictionary:
 		target_hx, roll, mod, modified,
 		("DG" if dg else "无效果"), (" + 减损" if step else "")])
 	var out := {"ok": true, "roll": roll, "mod": mod, "modified": modified,
-		"rating": rating, "dg": dg, "step": step, "kill": kill}
+		"rating": rating, "dg": dg, "step": step, "kill": kill, "breakdown": as_breakdown}
 	if not step_choice.is_empty():
 		out["step_choice"] = step_choice
 	return out

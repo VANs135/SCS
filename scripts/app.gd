@@ -6343,7 +6343,13 @@ func _show_combat_card(title: String, d: Dictionary) -> void:
 	var res := str(d.get("result", ""))
 	result_title.text = "突袭结算" if title == "突袭" else "战斗结算"
 	# 回合在顶栏、目标格在左下胜算条，卡里不再重复，整行省掉。
+	# 城市格替代结果：守方只取 d#，D#/r# 作废（攻方结果照常），不写出来
+	# 玩家会看到 A1D1 只扣 A1 / D1r2d1 只减损，误以为漏结算。
 	result_sub.text = ""
+	result_sub.remove_theme_color_override("font_color")
+	if bool(d.get("alternate", false)):
+		result_sub.text = "城市替代结果：守方只吃 d#，D# / r# 作废（攻方照常）"
+		result_sub.add_theme_color_override("font_color", Color(0.93, 0.74, 0.42))
 	result_atk_cap.text = "攻 %s" % state.side_name(atk_side)
 	result_atk.text = "%.1f" % atk
 	result_odds_cap.text = "战力比" + _shift_text(shift)

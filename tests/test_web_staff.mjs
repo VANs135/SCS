@@ -150,6 +150,12 @@ test('operation: one response per formation, no injected actions or unavailable 
     {...two,status:['threat']},{...two,uid:'foo'}]) assert.equal((await c.post({...obj,events:[one,bad]})).status,400);
   assert.equal(c.calls.length,0);
   assert.deepEqual(await (await c.post(obj)).json(),proposal);
+  const field = {present:4,oos:1,distance:[3,-1],road:'na'};
+  const send = f => c.post({...obj,events:[{...one,field:f},two]});
+  assert.equal((await send(field)).status,200);
+  assert.deepEqual(JSON.parse(JSON.parse(c.calls.at(-1).opt.body).messages[1].content).orders[0].field,field);
+  for(const bad of [{...field,oos:5},{...field,distance:[1]},{...field,enemy:1},{...field,road:'bogus'}])
+    assert.equal((await send(bad)).status,400);
   proposal.orders[0].first = 3;
   assert.equal((await c.post(obj)).status,502);
 });

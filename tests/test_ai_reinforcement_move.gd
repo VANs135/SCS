@@ -119,6 +119,25 @@ func _run() -> void:
 	_play(GameState.Phase.REINFORCEMENT)
 	check("prefer the near open entry and respect enemy occupancy",
 		s.stack_count("E_Top.5.21", "german") == n and s.stack_count(front, "german") == 0)
+	# 用同批援军和两个仅剩部分容量的入口验证分批部署。
+	_reset("german",3)
+	var wave: Array = s.due_reinforcements[0].units.map(func(row):return row.unitId)
+	var near := "E_Top.5.21"
+	s.scenario.entryAreaHexes = {"L":[entry,near]}
+	var extras := []
+	for u in s.unit_defs:
+		if u not in wave and s.unit_side(u)=="german":
+			extras.append(u)
+			if extras.size()==6:
+				break
+	for h in [entry,near]:
+		for j in 2:
+			s._place_unit(extras.pop_back(),h,false)
+	s.invalidate_zoc()
+	check("wave must split",wave.size()>2 and wave.size()<=4)
+	check("first partial placement",ai.brain._deploy_group(0))
+	check("remaining placement",ai.brain._deploy_group(0))
+	check("split respects room",wave.all(func(u):return s.is_on_map(u)) and s.overstack_owner_picks("german").is_empty())
 	s.scenario.entryAreaHexes = original
 
 	# 第 107 旅两批都留在入口，验证大批增援先上路，再在移动阶段展开。

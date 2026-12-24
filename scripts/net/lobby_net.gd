@@ -182,18 +182,21 @@ func _dispatch(type: String, req: Dictionary, c: Dictionary = {}) -> Dictionary:
 				return {"ok": false, "code": "NO_ROOM", "error": "房号不存在"}
 			return {"ok": true, "room": by_code}
 		"lobby_create":
+			var raw_ai = req.get("aiSides", {})
+			if not raw_ai is Dictionary:
+				return {"ok": false, "code": "BAD_CONFIG", "error": "aiSides 必须是 {阵营: 难度}"}
 			var created: Dictionary = service.create_room(str(req.get("player", "")),
 				str(req.get("workId", "")), str(req.get("scenarioId", "")),
 				str(req.get("contentDigest", "")), str(req.get("side", "")),
 				str(req.get("name", "")), bool(req.get("public", false)),
-				int(req.get("seed", 0)))
+				int(req.get("seed", 0)), int(req.get("maxPerSide", 1)), raw_ai)
 			if bool(created.get("ok", false)):
 				_bind_seat_token(c, str(created.get("token", "")))
 			return created
 		"lobby_join":
 			var joined: Dictionary = service.join_room(str(req.get("code", "")),
 				str(req.get("player", "")), str(req.get("inviteToken", "")),
-				str(req.get("contentDigest", "")))
+				str(req.get("contentDigest", "")), str(req.get("side", "")))
 			if bool(joined.get("ok", false)):
 				_bind_seat_token(c, str(joined.get("token", "")))
 			return joined
@@ -264,7 +267,8 @@ func _dispatch(type: String, req: Dictionary, c: Dictionary = {}) -> Dictionary:
 			return back
 		"lobby_kick":
 			_bind_seat_token(c, str(req.get("token", "")))
-			return service.kick_guest(str(req.get("token", "")))
+			return service.kick_guest(str(req.get("token", "")),
+				str(req.get("seat", req.get("targetSeat", "b"))))
 		"lobby_online":
 			var token := str(req.get("token", ""))
 			var online := bool(req.get("online", true))

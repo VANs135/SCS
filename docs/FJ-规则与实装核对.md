@@ -25,9 +25,10 @@
 | 1.8c | 命中即 scatter（空中弹幕/机场头改为中止）；损失表 3-4 掉 Ju-52、5-6 再掉一步 | `rules.aa_result`；`_resolve_order` |
 | 1.8d | 方向骰 + 2d6 距离，再 3 格内微调或中止 | `_queue_scatter` |
 | 1.9b | Stuka 目标格 4、邻格 2，邻格不掷损失 | `airSupport.aircraft`；`barrage_hex(..., adjacent=true)` 跳过损失骰 |
-| 1.10a | 将官防 1、永不撤退/被俘于推进、不受弹幕与机降表损失 | `barrage_hex` 跳过 leader；`can_take_leaders` |
+| 1.10a | 将官防 1、永不撤退/被俘于推进、不受弹幕与机降表损失 | `barrage_hex` 跳过 leader；`can_take_leaders`（卡车/舰船/金库不拦推进） |
 | 1.10b | 将官不占堆叠、不受补给 | `counts_for_stacking`；`unit_supply_exempt` |
-| 1.10f–g | 俘获条件、护卫不得为卡车/舰船、回合末无人看押即逃脱 | `special_units.capture_in_advance` / `end_player_turn` / `is_guard` |
+| 1.10c–e | 三将每回合各重整 1 次、EZOC 内不能重整；Winkelmann 同国籍 / Sponeck 22 LL Div 第 3 回合起；Student 无第 3 回合门槛，勘误 11 允许减编新 Ad Hoc 连 + 升级既有减编连同回合完成 | `special_units.reorganization_actions` / `reorganize`；`test_fj_printed_rules._reorganization` |
+| 1.10f–k | 俘获条件、护卫不得为卡车/舰船、回合末无人看押即逃脱；女王/政府押到机场送德国，温克尔曼等不可运走并提示；德军将领押到 56.32/59.17 撤英且终局不再计荷军战俘分 | `capture_in_advance` / `end_player_turn` / `is_guard` / `transport_prisoners` / `_pow_disposal_hex`；胜利窗口 `rulesText` |
 | 2.1a/3.1b | 1、2 回合无补给阶段（不是“断补”） | `phase_enabled` 在 turn≤2 摘掉 supply 段；`unit_in_supply` 不误报断补 |
 | 2.2 | 突击单位突袭 ×2，全体突击再 +2；不适用常规战斗与防御 | `overrun_unit_multiplier`；`combat_roll_modifier(overrun=true)` |
 | 2.3b | 每点运一枚（将官算一枚）、补给头按印面圆圈点数 | `_cost`；5/3 点数 |
@@ -41,13 +42,13 @@
 | 2.7b | 头按印面 MP 射程供补、EZOC 加费、友军抵消 | `head_range` + `_supply_trace(limit)` |
 | 2.7c/d | 夜末清头；敌单独占即移除、盟军不能用、头不能移动 | `on_cleanup`；`on_control_changed` |
 | 2.8 | 装甲列车沿铁路撤退不消灭；被迫离开铁路线才消灭 | `retreat_eliminates_unit` 按撤退目标格是否接 RR 判定 |
-| 2.9a–c | 仅运河格边、一格边一桥、作业需邻格边且不在 EZOC/持续炮击下、次回合翻面、永久 | `engineers._engineer_ready` / `canal_options` / `begin_movement` |
+| 2.9a–c | 仅运河格边、一格边一桥、作业需邻格边且不在 EZOC/持续炮击下、次回合翻面、永久；完工后按印刷桥处理：补给免运河附加、装甲可过/可突袭、不吞 overrun 运河修正 | `engineers._engineer_ready` / `canal_options` / `begin_movement`；`profile._supply_trace` / `movement_step_cost`；`game_state.edge_cost` / `attack_strength` |
 | 3.1a | 盟军前两回合半 MA（舰船除外） | `movement_allowance` |
 | 3.1c | 荷兰 1、2 回合可正常炮击（含空中弹幕） | 炮击段未按回合禁用 |
 | 3.2a/b | 源归属看“最后占据/经过”，英军只连 55.32 | `_source_available`；`supply_map_for("uk")` |
 | 3.3a–c | 舰船只走海/大河、无堆叠、荷兰移动阶段机动、第 3 回合起撤离骰 1-2 移除；仅受空中弹幕攻击；只有舰船的格不拦地面推进 | `_ship_water`、`movement_allowance`、`ship_withdrawals`、`combat_allows_advance` |
 | 3.4a/b | 第 9 回合到、第 10 回合荷兰补给阶段卸载；未卸则荷兰炮兵全撤，不能连到卸货格者撤 | `unload_resupply_ship`、`_finish_resupply` |
-| 3.5a–c | 卡车运载非进击单位、起点同格、邻敌格禁入、不参突袭；每步载一步、将官 1 步、金库 2 步；敌入格或孤立 EZOC 即毁 | `truck_actions`、`can_handle_gold`、`destroy_exposed_trucks` |
+| 3.5a–c | 卡车运载非进击单位、起点同格、邻敌格禁入、不参突袭；每步载一步、将官 1 步、金库 2 步；卡车不作常规防御、不吃步损/不随退，敌入格或孤立 EZOC 即毁 | `truck_actions`、`can_handle_gold`、`destroy_exposed_trucks`、`unit_defends`、`attack_block_reason`、`can_take_leaders` |
 | 3.6 | 金库只由满编步兵连或卡车搬，MA 不受影响；装卸不耗 MP；开始同格或途经即可 | `can_handle_gold`；`movement_stops_at` 放行途经 |
 | 3.7 | 荷兰移动阶段在 56.32 / 59.17 撤离、未撤离即被俘 | `can_evacuate`；`compute_vp` |
 | 3.8a–c | 英军离 55.32 超 3 格即消灭、炼油厂第 5 回合、英空援仅第 7 回合 | `move_step_allowed`/`on_unit_retreated`；`destroyedRefinery`；`airSupport.britishTurn=7` |
@@ -62,7 +63,8 @@
 - **卸载**：右键主图乘员或右键承运者/Guard 均可下车；卸下的乘客本阶段不能再自行移动（§3.5a）。
 - **黄金接力**：A 装上黄金 → 移动 → 原地卸下（不耗 MP）→ B 走进该格自动捡起或接管；抵达 56.32 / 59.17 后右键承运者选「撤离黄金储备」。5.3 初始位于 32.18；5.1、5.2 无黄金。
 - **卡车装黄金/俘虏**：黄金可装，占 2 步运输载重，满编卡车正好用完容量，走独立 `goldCarrier`、与普通乘员不混装；俘虏不能单独装车，卡车不能当 Guard，必须先装合法 Guard，卸 Guard 时连同其看押的 POW 一起放下。
-- **战俘**：§§1.10f–k 与勘误 12，缴获后翻战俘面，随护卫移动、不占步损；解救或脱俘翻回正面。
+- **战俘**：§§1.10f–k 与勘误 12，缴获后翻战俘面，随护卫移动、不占步损；解救或脱俘翻回正面。女王/政府押到任意机场自动送德国并提示；温克尔曼等其他战俘到机场会提示“不能由机场运走（1.10k）”；德军将领押到 56.32/59.17 撤离英国，移出俘虏表且终局不再给荷军加 POW 分。5.1–5.3 胜利条件窗口的“判定口径”已同步写入战俘与卡车口径。
+- **卡车规则**：§3.5c 卡车不参与常规防御，右键/点击卡车格攻击会提示“卡车不进行常规防御：德军在移动阶段进入该格即自动消灭（3.5c）”；德军实际走进该格、卡车与他军同堆叠而退却/被消灭、或卡车单独留在 EZOC 时自动清掉卡车；同格卡车不增加防御，也不拦将官俘获与推进。
 - **舰艇**：海陆混堆先点格再点堆叠栏内舰艇；仅荷军移动阶段沿连续海面/大河水域移动；整水可通行，部分水域须有 Sea/Major River 共用格边；普通河、运河和仅带 `partial_water` 标记的陆格不算航路。舰艇不占地面堆叠、不能运人、不分担地面防御/步损/退却；DG 时仍可航行但暂不能防空或炮击。第 3 回合起每荷军玩家回合每艘在场舰艇掷一次撤离骰，1–2 永久离场；第 5 回合 Wild Swan、van Galen 从北海入场；第 9 回合 De Twee Gezusters 和 Christian Cornelis 入场，第 10 回合荷军补给阶段在 8.28 / 15.35 卸货。
 - **地图侧待编辑者确认**：33.22（O-23/O-24 初设格）当前无整水/部分水域标记，只能驶出不能驶回；28.17 所在 13 格水域与 34.23 所在 8 格水域不连通，34.23 的 MTB-51 不能进入北海主水域；两者是否沿岸线连续，以 [FJ-地图同步核对](FJ-地图同步核对.md) 的最新同步记录与地图编辑器核对为准。仅带 `partial_water` 而无 Sea/Major River 格边的陆地格由程序过滤（当前 7 格：58.24、58.27、59.21、59.22、62.00、62.01、62.02）。
 
@@ -80,7 +82,10 @@
 | K-6 | 1、2 回合 `unit_in_supply()` 返回 false：已改为“无补给阶段 = 不作判定”，返回 true。 |
 | K-7 | 31.19 的 City + Full-Hex Bridge 例外并非死代码；保留抵消分支（City 与整格桥相消、弹幕 -2 与 +2 相消），测试锁定。 |
 | K-8 | 防空拦截 UI：按“先高亮可拦截敌军格 → 点击选炮弹窗 → 选中炮高亮 → 有效点数累计、超 4 点部分无效”完成；固定 3/4/5 点组合与按钮可点用例。 |
-| K-9 | 只剩舰船的格错误拦截地面推进：`combat_allows_advance()` 按 `unit_defends()` 过滤守军；全为舰船/POW 的格视为无地面守军，地面单位可推进。 |
+| K-9 | 只剩舰船的格错误拦截地面推进：`combat_allows_advance()` 按 `unit_defends()` 过滤守军；全为舰船/卡车/金库/POW 的格视为无地面守军，地面单位可推进。 |
+| K-10 | 卡车被当常规目标攻击“无效”：按 §3.5c 将卡车/金库从 `unit_defends` 排除，常规战斗与突袭目标给出规则提示；移动进入格、退却/消灭后检查、孤立 EZOC 自动消灭；卡车与将官同格时不再卡住推进/俘获。 |
+| K-11 | 工兵桥只通移动、不通补给/装甲：已补 `_supply_trace` 免运河附加；`edge_cost`/`attack_strength` 把完工工兵桥视作 `bridge` 边，补给、装甲进入、突袭入口与 overrun 攻击修正均按印刷桥；尚未完工移走/退却即毁且桥池不返还、EZOC 起点禁建均有用例。 |
+| K-12 | 战俘离图与将领：Student 组连不受第 3 回合限制（1.10e/勘误 11）；机场三俘只送走女王/政府，温克尔曼留场并提示；德军将领撤英后从 POW 表移除，避免终局给荷军重复计分；胜利窗口加 `rulesText` 说明战俘/卡车口径。 |
 
 ### 源库/数据侧（全部关闭）
 

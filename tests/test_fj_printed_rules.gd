@@ -36,6 +36,7 @@ func _run() -> void:
 	_standing_barrage()
 	_canal_bridge()
 	_capture_and_gold()
+	_truck_and_prisoner_rules()
 	_reorganization()
 	_truck_passengers()
 	_train_and_artillery()
@@ -121,6 +122,9 @@ func _canal_bridge() -> void:
 	var eng = g.profile.engineers
 	check("source canal classifications survive map import", g.edge_kind("2.31", "2.32").contains("canal"), true)
 	check("the turn-10 bridge counter becomes available", eng.available(), 1)
+	var supply_before: Dictionary = g.profile._supply_trace(g, "axis", ["2.31"], 10.0)
+	check("printed canal crossing carries a supply surcharge",
+		float(supply_before.get("2.32", 99.0)) > 1.0, true)
 	check("printed canal bridge construction can start", eng.start("C261", "2.32"), true)
 	var marks: Array = eng.markers()
 	check("construction marker rides the shared edge, not the hex centre",
@@ -134,6 +138,43 @@ func _canal_bridge() -> void:
 	check("completed bridge keeps its own counter image",
 		str(g.engineer_work_for("2.31", "2.32").get("marker", "")).get_file(), "ge_bridge_f.png")
 	check("completed bridge eliminates the canal penalty", g.step_cost("C261", "2.31", "2.32"), 1.0)
+	var supply_after: Dictionary = g.profile._supply_trace(g, "axis", ["2.31"], 10.0)
+	check("completed engineer bridge removes the canal supply surcharge",
+		float(supply_after.get("2.32", 99.0)) < float(supply_before.get("2.32", 0.0)), true)
+	g._place_unit("C236", "2.31", false)
+	check("completed engineer bridge gives armor a bridge edge cost",
+		g.edge_cost("2.31", "2.32", g.unit_def("C236"), "C236"), 0.0)
+	check("completed engineer bridge permits armor overrun entry",
+		g.overrun_entry_cost("C236", "2.32") < 10.0, true)
+	check("completed engineer bridge removes the canal in-overrun modifier",
+		g.attack_strength("C236", "2.32", true),
+		g.effective_attack("C236") * g.profile.overrun_unit_multiplier(g.unit_def("C236")))
+
+	# 2.9c: moving the engineer away before completion destroys the unfinished bridge.
+	g = _isolated()
+	g._place_unit("C261", "2.31", false)
+	_phase(g, GameState.Phase.MOVEMENT, "axis", 10)
+	eng = g.profile.engineers
+	check("second bridge starts before cancellation", eng.start("C261", "2.32"), true)
+	g.profile.on_unit_path_entered(g, "C261", ["2.31", "2.30"])
+	check("leaving the work site removes the construction marker", eng.markers().size(), 0)
+	_phase(g, GameState.Phase.MOVEMENT, "axis", 11)
+	check("aborted bridge is not completed next turn", g.engineer_work_for("2.31", "2.32").is_empty(), true)
+	check("spent bridge counter is not refunded after abort", eng.available(), 1)
+
+	# 2.9b: an engineer in an enemy ZOC at phase start cannot begin a bridge.
+	g = _isolated()
+	g._place_unit("C261", "2.31", false)
+	var zoc_nb := ""
+	for hx in HexGrid.neighbors("2.31"):
+		if g.hexes.has(hx) and str(hx) != "2.32" and g.profile.in_play_area(str(hx)):
+			zoc_nb = str(hx)
+			break
+	if zoc_nb != "":
+		g._place_unit("C106", zoc_nb, false)
+	_phase(g, GameState.Phase.MOVEMENT, "axis", 10)
+	check("engineer starting in an enemy ZOC cannot build a bridge",
+		g.profile.engineers.canal_options("C261").size(), 0)
 
 
 func _capture_and_gold() -> void:
@@ -280,6 +321,9 @@ func _reorganization() -> void:
 	var g := _isolated()
 	g._place_unit("C024", "49.16", false)
 	g._place_unit("C106", "49.16", true)
+	_phase(g, GameState.Phase.REORGANIZATION, "allied", 2)
+	check("Winkelmann has no reorganization before turn 3",
+		g.profile.special_units.reorganization_actions("C024").size(), 0)
 	_phase(g, GameState.Phase.REORGANIZATION, "allied", 3)
 	var actions: Array = g.profile.special_units.reorganization_actions("C024")
 	check("third-turn Winkelmann can restore a colocated reduced company", actions.size(), 1)
@@ -287,6 +331,18 @@ func _reorganization() -> void:
 		check("Winkelmann restores its full counter", g.profile.special_units.reorganize(actions[0]), true)
 	check("reorganization flips the unit back", g.is_step_lost("C106"), false)
 	check("leader cannot reorganize a second time", g.profile.special_units.reorganization_actions("C024").size(), 0)
+
+	g = _isolated()
+	g._place_unit("C229", "9.20", false)
+	g._place_unit("C291", "9.20", true)
+	g._place_unit("C273", "9.20", true)
+	_phase(g, GameState.Phase.REORGANIZATION, "axis", 3)
+	actions = g.profile.special_units.reorganization_actions("C229")
+	check("Sponeck reorganizes only a reduced 22 LL Div unit",
+		actions.map(func(a): return a["item"]), ["C291"])
+	if not actions.is_empty():
+		check("Sponeck restores the 22 LL Div unit", g.profile.special_units.reorganize(actions[0]), true)
+		check("Sponeck leaves non-22 LL units damaged", g.is_step_lost("C273"), true)
 
 	g = _isolated()
 	g._place_unit("C230", "9.20", false)
@@ -299,6 +355,127 @@ func _reorganization() -> void:
 	if not actions.is_empty():
 		check("Student may form the company in his hex", g.profile.special_units.reorganize(actions[0]), true)
 		check("new company is placed with Student", g.unit_state[actions[0]["item"]]["hex"], "9.20")
+
+	# 1.10e+勘误11: Student has no turn-3 gate; a reduced new company may
+	# arrive while an existing reduced Ad Hoc company is upgraded in the same turn.
+	g = _isolated()
+	g._place_unit("C230", "9.20", false)
+	g._place_unit("C289", "9.20", true)
+	for uid in ["C272", "C272-2", "C272-3", "C274", "C274-2"]:
+		g._place_unit(uid, "10.22", false)
+		g.eliminate_unit(uid)
+	_phase(g, GameState.Phase.REORGANIZATION, "axis", 2)
+	actions = g.profile.special_units.reorganization_actions("C230")
+	check("Student can form an Ad Hoc company before turn 3",
+		actions.any(func(a): return a["id"] == "adHoc"), true)
+	var split_actions: Array = actions.filter(func(a): return a["id"] == "adHocSplit")
+	check("errata allows reduced new company plus upgrading an existing one",
+		split_actions.size(), 1)
+	if not split_actions.is_empty():
+		check("Student split action resolves", g.profile.special_units.reorganize(split_actions[0]), true)
+		check("the new Ad Hoc company arrives reduced", g.is_step_lost("C289-2"), true)
+		check("the existing reduced Ad Hoc company is restored", g.is_step_lost("C289"), false)
+		check("the new company arrives with Student", g.unit_state["C289-2"]["hex"], "9.20")
+		check("one organization locks Student for the turn",
+			g.profile.special_units.reorganization_actions("C230").size(), 0)
+
+
+func _truck_and_prisoner_rules() -> void:
+	var g := _isolated()
+	var truck := "C220"
+	var para := "C272"
+	var target := "32.18"
+	var nb := ""
+	for hx in HexGrid.neighbors(target):
+		if g.hexes.has(hx) and g.profile.in_play_area(str(hx)):
+			nb = str(hx)
+			break
+	g._place_unit(truck, target, false)
+	g._place_unit(para, nb, false)
+	_phase(g, GameState.Phase.COMBAT, "axis", 4)
+	check("a truck is not a regular defender", g.profile.unit_defends(g, truck), false)
+	check("attacking a lone truck is blocked with 3.5c guidance",
+		g.attack_block_reason(para, target).contains("3.5c"), true)
+	check("a lone truck is not a regular combat target", g.can_attack_from(para, target), false)
+	_phase(g, GameState.Phase.MOVEMENT, "axis", 4)
+	check("German movement can enter the truck hex", g.move_unit(para, target), true)
+	check("entering the truck hex destroys it automatically", g.is_alive(truck), false)
+	check("the German unit occupies the truck hex", g.unit_state[para]["hex"], target)
+
+	# 3.5c: a truck in a stack adds no defense and does not block capturing a leader.
+	g = _isolated()
+	g._place_unit(truck, target, false)
+	g._place_unit("C106", target, false)
+	g._place_unit(para, nb, false)
+	_phase(g, GameState.Phase.COMBAT, "axis", 4)
+	check("a truck itself contributes zero defense", g.effective_defense(truck), 0.0)
+	check("a stacked truck contributes zero extra defense",
+		g.defense_strength(target),
+		g.effective_defense("C106") * g.profile.defense_in_multiplier(g, target))
+	check("a stack with a real defender can still be attacked",
+		g.can_attack_from(para, target), true)
+
+	g = _isolated()
+	g._place_unit(truck, target, false)
+	g._place_unit("C024", target, false)
+	g._place_unit("C290", nb, false)
+	_phase(g, GameState.Phase.COMBAT, "axis", 4)
+	_seed_dice(g, func(dice): return dice[0] + dice[1] >= 9)
+	var truck_leader_result := g.roll_combat(target, ["C290"])
+	check("leader plus truck can be attacked normally", truck_leader_result.get("ok"), true)
+	g.apply_combat(truck_leader_result)
+	check("advancing attacker captures the leader despite the truck",
+		g.unit_side("C024"), "axis")
+	check("the truck left in the captured hex is destroyed", g.is_alive(truck), false)
+
+	# 1.10k: at Waalhaven only Queen + Government go to Germany; Winkelmann stays.
+	g = _isolated("5.3")
+	check("victory window carries POW and truck rules text",
+		str(g.scenario.get("victory", {}).get("rulesText", "")).contains("3.5c")
+		and str(g.scenario.get("victory", {}).get("rulesText", "")).contains("1.10k"), true)
+	var victory_sections: Array = VictoryDetails.sections(g)
+	check("victory details renders the 判定口径 section",
+		victory_sections.any(func(section): return str(section.get("title", "")) == "判定口径" and str(section.get("items", [])).contains("3.5c")), true)
+	for uid in ["C272", "C029", "C023", "C024"]:
+		g._place_unit(uid, "30.24", false)
+	g.active_side = "axis"
+	var m = g.profile.special_units
+	m.capture_in_advance("C272", "30.24")
+	check("three Dutch leaders are captured by the guard",
+		["C029", "C023", "C024"].all(func(uid): return m.guard_of(uid) == "C272"), true)
+	g.notice = ""
+	m.on_arrival("C272", "30.24")
+	check("only Queen and Government leave the airfield",
+		[g.unit_state["C029"].get("exited", false), g.unit_state["C023"].get("exited", false),
+			g.unit_state["C024"].get("exited", false)], [true, true, false])
+	check("Winkelmann remains a guarded POW", m.guard_of("C024"), "C272")
+	check("airlift disposal notice names Waalhaven and 1.10k",
+		str(g.notice).contains("Waalhaven") and str(g.notice).contains("送往德国"), true)
+	check("remaining POW is told it cannot leave by airfield",
+		str(g.notice).contains("温克尔曼") and str(g.notice).contains("1.10k"), true)
+
+	# 1.10k + 4.0d: evacuated German generals no longer count as Dutch POW VP.
+	g = _isolated("5.3")
+	for uid in ["C106", "C229", "C230"]:
+		g._place_unit(uid, "56.32", false)
+	g.active_side = "allied"
+	m = g.profile.special_units
+	m.capture_in_advance("C106", "56.32")
+	check("both German generals become POWs at the port",
+		[m.guard_of("C229"), m.guard_of("C230")], ["C106", "C106"])
+	g.notice = ""
+	m.on_arrival("C106", "56.32")
+	check("German generals are evacuated at Hoek van Holland",
+		[g.unit_state["C229"].get("exited", false), g.unit_state["C230"].get("exited", false)],
+		[true, true])
+	check("evacuated generals are no longer POWs",
+		[m.is_pow("C229"), m.is_pow("C230")], [false, false])
+	check("evacuation notice names Hoek van Holland",
+		str(g.notice).contains("撤离至英国") and str(g.notice).contains("Hoek van Holland"), true)
+	g.game_over = true
+	var vp: Dictionary = g.compute_vp()
+	check("evacuated German generals earn no Dutch POW victory points",
+		str(vp.get("details", [])).contains("施波内克") or str(vp.get("details", [])).contains("施图登特"), false)
 
 
 func _seed_dice(g: GameState, match_rolls: Callable) -> void:
