@@ -81,6 +81,10 @@ var _net_last_welcome := 0
 var _net_last_combat_sig := ""
 var _net_last_air_sig := ""
 var _net_last_engineer_sig := ""
+## 联机空投/规划提交前先记下所选算子所在的整排名册：裁判回执落地后，
+## INS 名册会把刚落的算子过滤掉，回执后再反查就找不到这一排了。
+var _net_air_pool_uid := ""
+var _net_air_pool: Array = []
 var _net_status_label: Label
 var _net_status_last := ""
 var _net_decision_panel: PanelContainer
@@ -7157,6 +7161,7 @@ func _on_drop_hex(hx: String) -> bool:
 	var uid := str(state.drop_selected)
 	var next_pool := _airdrop_row_units(uid)
 	if _is_net() and _net_air_mode() == NetCaps.AIR_FJ_PLANNING:
+		_net_capture_air_pool(uid)
 		_net_submit("air_plan", {"uid": uid, "hex": hx, "choice": _air_plan_choice()})
 		return true
 	var planner = _planned_air_controller()
@@ -7181,6 +7186,7 @@ func _on_drop_hex(hx: String) -> bool:
 			return true
 		dhx = hx
 	if _net_air_mode() == NetCaps.AIR_INS_HISTORICAL:
+		_net_capture_air_pool(uid)
 		_net_submit("air_drop", {"uid": uid})
 		return true
 	var res: Dictionary = state.airdrop_drop(uid)
@@ -7232,10 +7238,11 @@ func _on_glider_adjust_hex(hx: String) -> bool:
 	if not (pend.get("options", []) as Array).has(hx):
 		_toast("只能落在高亮格")
 		return true
+	var uid := str(pend.get("uid", ""))
 	if _net_air_mode() == NetCaps.AIR_INS_HISTORICAL:
+		_net_capture_air_pool(uid)
 		_net_submit("air_adjust", {"hex": hx})
 		return true
-	var uid := str(pend.get("uid", ""))
 	var next_pool := _airdrop_row_units(uid)
 	var res: Dictionary = state.airdrop_confirm_adjust(hx)
 	if not bool(res.get("ok", false)):
@@ -13373,6 +13380,18 @@ func _net_apply_view(view: Dictionary) -> void:
 		if raw_pending is Dictionary else {}
 
 
+## 提交联机空投/调整前，把该算子所在的一排提前存下来，供回执后的自动续选使用。
+func _net_capture_air_pool(uid: String) -> void:
+	_net_air_pool_uid = uid
+	_net_air_pool = _airdrop_row_units(uid)
+
+
+func _net_air_row_for(uid: String) -> Array:
+	if uid != "" and uid == _net_air_pool_uid and not _net_air_pool.is_empty():
+		return _net_air_pool
+	return _airdrop_row_units(uid)
+
+
 ## 裁判返回的空降结果只在下发到本席时提示一次；同一 seq 的后续刷新不重复弹卡。
 func _net_consume_air(view: Dictionary) -> void:
 	var air: Dictionary = view.get("air", {})
@@ -13391,7 +13410,7 @@ func _net_consume_air(view: Dictionary) -> void:
 		var plan_uid := str(last.get("uid", ""))
 		if plan_uid == "":
 			return
-		var plan_row: Array = _airdrop_row_units(plan_uid)
+		var plan_row: Array = _net_air_row_for(plan_uid)
 		var plan_next := _advance_airdrop_selection(plan_uid, plan_row)
 		if plan_next != "":
 			_toast("已选下一枚 %s，继续点落点" % state.unit_name(plan_next))
@@ -13402,7 +13421,7 @@ func _net_consume_air(view: Dictionary) -> void:
 	var res: Dictionary = last.get("result", {})
 	if uid == "" or res.is_empty():
 		return
-	var row_units: Array = _airdrop_row_units(uid)
+	var row_units: Array = _net_air_row_for(uid)
 	_show_drop_result(uid, res)
 	if not bool(res.get("pending", false)):
 		var nxt := _advance_airdrop_selection(uid, row_units)

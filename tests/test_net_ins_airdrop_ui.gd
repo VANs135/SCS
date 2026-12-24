@@ -102,6 +102,17 @@ func _run() -> void:
 		var sent: Dictionary = fake.submits[-1] if not fake.submits.is_empty() else {}
 		check("点落点发 air_drop", str(sent.get("kind", "")), "air_drop")
 		check("air_drop 带 uid", str(sent.get("payload", {}).get("uid", "")), uid)
+		# 联机回执：裁判先落盘（该枚进 air_done、名册不再列它），客户端再自动续选
+		# 同一 DZ 排的下一枚；和单机“连点落点”同一口径。
+		var row_before: Array = app._airdrop_row_units(uid)
+		check("首枚所在排不止一枚", row_before.size() >= 2, true)
+		var res: Dictionary = st.airdrop_drop(uid)
+		check("裁判接受投放", bool(res.get("ok", false)), true)
+		app._net_consume_air({"air": {"last": {
+			"kind": "air_drop", "uid": uid, "seq": 1, "result": res}}})
+		check("联机落完自动选中下一枚", str(st.drop_selected) != "", true)
+		check("续选不是刚落的算子", str(st.drop_selected) != uid, true)
+		check("续选在同一 DZ 排", row_before.has(str(st.drop_selected)), true)
 
 	# 滑翔机落点修正：裁判在 pending 里发 options，客户端只发 highligt 格。
 	var pend_uid := _roster_uid(st.airdrop_roster()[0]) if not st.airdrop_roster().is_empty() else "G1"
