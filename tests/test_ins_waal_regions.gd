@@ -93,6 +93,16 @@ func _run() -> void:
 		check("%s Rhine bridge north of Waal" % hx, p.hex_north_of_waal(hx), true)
 	check("bridge_rivers recorded", data.get("bridge_rivers", {}).get("C.60.5", ""), "maas")
 
+	# ---------------- 下莱茵河（Nederrijn）北岸集：INS-5.5 / INS-5.9 ----------------
+	var north_rhine: Array = data.get("north_of_rhine", [])
+	check("north of Rhine hex count", north_rhine.size(), 916)
+	check("A.45.14 (Oosterbeek) north of Rhine", p.hex_north_of_rhine("A.45.14"), true)
+	check("A.43.13 (Driel side) south of Rhine", p.hex_north_of_rhine("A.43.13"), false)
+	check("A.44.12 north-bank pocket included", p.hex_north_of_rhine("A.44.12"), true)
+	check("A.44.13 river hex not north of Rhine", p.hex_north_of_rhine("A.44.13"), false)
+	for hx in ["A.44.11", "A.48.5", "A.49.7"]:
+		check("%s Rhine bridge north of Rhine" % hx, p.hex_north_of_rhine(hx), true)
+
 	# ---------------- 1.11 空袭分岸 ----------------
 	check("allied strike allowed south of Waal", p.air_strike_allowed("allied", "A.8.16"), true)
 	check("allied strike refused north of Waal", p.air_strike_allowed("allied", "A.32.11"), false)

@@ -176,13 +176,41 @@ func _run() -> void:
 	check("5.10 no trace falls through to German default",
 		bool(v10b.get("german_win", false)), true)
 
-	# 5.5：战场就是下莱茵河北岸的袋形阵地，判「战场内清空盟军」。
+	# 5.5：只清点「下莱茵河北岸」的盟军；A.43.13 是南岸（Driel 侧）。
 	var a5 = await _boot("5.5")
 	check("5.5 uses the clear-play-area objective",
 		str(a5.scenario["victory"]["objectives"][0].get("type", "")), "clear_play_area")
 	var v5: Dictionary = a5.compute_vp()
 	check("5.5 starts with Germans not winning", bool(v5.get("german_win", true)), false)
 	check("5.5 has nothing left for manual judging", int(v5.get("manual", -1)), 0)
+	# 复现日志终局：所有北岸盟军清空，仅剩一支盟军在南岸 A.43.13。
+	a5.game_over = true
+	var keep_uid := ""
+	for uid in a5.unit_state.keys():
+		if not a5.is_alive(uid) or a5.unit_side(uid) != "allied":
+			continue
+		if keep_uid == "":
+			keep_uid = str(uid)
+		else:
+			a5.eliminate_unit(str(uid))
+	check("5.5 keeps one Allied unit for bank check", keep_uid != "", true)
+	a5._place_unit(keep_uid, "A.43.13", false)
+	a5.profile._vp_cache.clear()
+	a5.profile._vp_key = ""
+	var v5_south: Dictionary = a5.compute_vp()
+	check("5.5 lone ally on south bank A.43.13 does not block German win",
+		bool(v5_south.get("german_win", false)), true)
+	check("5.5 lone ally on south bank is not an Allied win",
+		bool(v5_south.get("allied_win", true)), false)
+	# 同一支盟军放到北岸 A.45.14（Oosterbeek）则应继续阻止德军胜利。
+	a5._place_unit(keep_uid, "A.45.14", false)
+	a5.profile._vp_cache.clear()
+	a5.profile._vp_key = ""
+	var v5_north: Dictionary = a5.compute_vp()
+	check("5.5 ally on north bank A.45.14 blocks German win",
+		bool(v5_north.get("german_win", true)), false)
+	check("5.5 unmet clear objective falls through to Allied default",
+		bool(v5_north.get("allied_win", false)), true)
 	# 5.6：“路桥北段”= 桥北桥头 A.49.6（红魔据守处），不是桥格本身。
 	var a6 = await _boot("5.6")
 	check("5.6 bridge north uses control_hexes",
@@ -250,6 +278,26 @@ func _run() -> void:
 	check("5.9 VP layer marks the north bridgehead", map59, ["A.49.6"])
 	check("5.9 bridgehead VP is not neutral",
 		["german", "allied"].has(str(a9.control_of("A.49.6"))), true)
+	# 5.9 次要胜利同样只认下莱茵河北岸：南岸相邻两格不算，北岸相邻两格才算。
+	var minor59: Dictionary = a9.scenario["victory"]["objectives"][1]
+	var pair_uid: Array = []
+	for uid in a9.unit_defs.keys():
+		if a9.unit_side(str(uid)) == "allied":
+			pair_uid.append(str(uid))
+			if pair_uid.size() == 2:
+				break
+	check("5.9 keeps two Allied units for Rhine bank check", pair_uid.size(), 2)
+	if pair_uid.size() == 2:
+		a9._place_unit(pair_uid[0], "A.43.13", false)
+		a9._place_unit(pair_uid[1], "A.43.12", false)
+		var minor59_south: Dictionary = a9.profile._eval_objective(a9, minor59)
+		check("5.9 south-bank adjacent pair does not meet minor victory",
+			bool(minor59_south.get("met", true)), false)
+		a9._place_unit(pair_uid[0], "A.45.14", false)
+		a9._place_unit(pair_uid[1], "A.45.13", false)
+		var minor59_north: Dictionary = a9.profile._eval_objective(a9, minor59)
+		check("5.9 north-bank adjacent pair meets minor victory",
+			bool(minor59_north.get("met", false)), true)
 
 	print("INS VICTORY ", "ALL PASS" if fails == 0 else "FAILS=%d" % fails)
 	quit(0 if fails == 0 else 1)

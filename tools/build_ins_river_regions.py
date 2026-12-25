@@ -27,6 +27,12 @@ Output: data/works/ins/river_regions.json (only the north bank of each river;
 every other hex, water included, reads as the south bank). Printed full-hex
 bridges are north of the river they span; for the other rivers they follow
 their own position against that river's course line.
+
+The Lower Rhine (Nederrijn) cuts across a single land region, so its chord
+cannot split banks. Its `north_of_rhine` set is flooded from a north-bank
+anchor (`A.45.14`, Oosterbeek) across hex adjacency without crossing any
+`river_nb` shoreline link; full-water hexes are enclosed by those links and
+stay out. Printed full-hex Rhine bridges follow the bridge ruling above.
 """
 
 from __future__ import annotations
@@ -51,6 +57,9 @@ RIVER_RUNS = {
     # Nederrijn / Lower Rhine: runs A.24.35 -> B.38.18, where it joins the Waal.
     "rhine": ("A.24.35", "B.38.18"),
 }
+
+# Oosterbeek, known to sit on the north bank of the Lower Rhine.
+RHINE_NORTH_ANCHOR = "A.45.14"
 
 
 def shoreline_sides(hex_def: dict) -> int:
@@ -196,6 +205,26 @@ def main() -> None:
     for lst in banks.values():
         lst.sort()
 
+    # Lower Rhine (Nederrijn) crosses one land region, so take its north bank
+    # from the actual shoreline edges instead of the chord. `river_nb` lists
+    # neighbours across sea_line / river links; do not step across one.
+    rhine_north = {RHINE_NORTH_ANCHOR}
+    stack = [RHINE_NORTH_ANCHOR]
+    while stack:
+        cur = stack.pop()
+        cur_blocked = set(hexes[cur].get("river_nb") or [])
+        for nxt in hexes[cur].get("nb") or []:
+            if nxt in rhine_north or nxt not in hexes:
+                continue
+            if nxt in cur_blocked or cur in (hexes[nxt].get("river_nb") or []):
+                continue
+            rhine_north.add(nxt)
+            stack.append(nxt)
+    for hx, crossed in bridge_river.items():
+        if crossed == "rhine":
+            rhine_north.add(hx)
+    north_rhine = sorted(rhine_north)
+
     payload = {
         "schemaVersion": 1,
         "workId": "it-never-snows",
@@ -205,24 +234,29 @@ def main() -> None:
                    "以端点连线判每片陆区落在河的哪一侧，整区归属。"
                    "被河面判据误吞、但并非全水格的陆地块，再按自身格心对河线的位置补归北岸；"
                    "全水格默认两边都不属；印制的全格桥格按『它实际所跨那条河的北岸』归岸，"
-                   "对其余河仍按格心相对河线的位置判。"),
+                   "对其余河仍按格心相对河线的位置判。"
+                   "下莱茵河横穿单一陆区，改用格边河岸线精确划分：从已知北岸 A.45.14 出发，"
+                   "不跨越 river_nb（sea_line/river 格边）泛洪，全水格被河岸线封闭自然排除，"
+                   "全格莱茵河桥格按桥格裁决补入北岸。"),
         "note": ("北=拼接全图 +x 方向（Entry Area A 在南缘 = -x）。north_of_waal 为瓦尔河以北，"
-                 "north_of_maas 为马斯河以北（INS-2.2 的『北岸全算界内』）。全水格两边都不属，"
-                 "全格桥格只算它所跨那条河的北岸（马斯河桥 C.60.5/C.61.17、瓦尔河桥 "
-                 "B.22.34/B.23.33、莱茵河桥 A.44.11/A.48.5/A.49.7）。下莱茵河走向"
-                 "（A.24.35→B.38.18 与瓦尔河汇合）只记录在 "
-                 "`rhine_course`：该河横穿单一陆区、跨图幅弦线不可靠，故不生成河岸集合；"
-                 "APP9(c) 判岸按格边（river/sea_line/bridge）逐对判，已精确。"),
+                 "north_of_maas 为马斯河以北（INS-2.2 的『北岸全算界内』）。"
+                 "north_of_rhine 为下莱茵河以北（INS-5.5 判胜、INS-5.9 次要胜利用）。"
+                 "全水格两边都不属，全格桥格只算它所跨那条河的北岸（马斯河桥 "
+                 "C.60.5/C.61.17、瓦尔河桥 B.22.34/B.23.33、莱茵河桥 A.44.11/A.48.5/A.49.7）。"
+                 "下莱茵河走向（A.24.35→B.38.18 与瓦尔河汇合）仍记录在 "
+                 "`rhine_course`；APP9(c) 判岸按格边（river/sea_line/bridge）逐对判，已精确。"),
         "bridge_rivers": bridge_river,
         "rhine_course": list(RIVER_RUNS["rhine"]),
         "region_count": len(regions),
         "land_pockets": len(land_pockets),
         "north_of_maas": north_maas,
         "north_of_waal": north_waal,
+        "north_of_rhine": north_rhine,
     }
     OUT.write_text(json.dumps(payload, ensure_ascii=False, indent=1), encoding="utf-8")
     print("regions", len(regions), "water", len(water), "land_pockets", len(land_pockets))
-    print("north_of_maas", len(north_maas), "north_of_waal", len(north_waal))
+    print("north_of_maas", len(north_maas), "north_of_waal", len(north_waal),
+          "north_of_rhine", len(north_rhine))
     print("->", OUT)
 
 

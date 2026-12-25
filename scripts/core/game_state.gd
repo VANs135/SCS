@@ -2076,6 +2076,8 @@ func _prepare_airdrop() -> void:
 	airdrop_mod = profile.make_airdrop(self) if profile != null else null
 	if airdrop_mod != null:
 		airdrop_mod._prepare_airdrop()
+	if profile != null and profile.has_method("seed_initial_released_divisions"):
+		profile.seed_initial_released_divisions(self)
 
 
 func dz_choose(kind: String) -> bool:

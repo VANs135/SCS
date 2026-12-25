@@ -738,6 +738,7 @@ func _ensure_river_regions() -> void:
 	_river_north = {
 		"maas": _hex_set(data.get("north_of_maas", [])),
 		"waal": _hex_set(data.get("north_of_waal", [])),
+		"rhine": _hex_set(data.get("north_of_rhine", [])),
 	}
 
 
@@ -758,6 +759,15 @@ func hex_north_of_maas(hx: String) -> bool:
 func hex_north_of_waal(hx: String) -> bool:
 	_ensure_river_regions()
 	return (_river_north.get("waal", {}) as Dictionary).has(hx)
+
+
+## INS-5.5 / INS-5.9: "north of the Rhine" = Lower Rhine north bank.
+## The Lower Rhine cuts a single land region, so the bank set is flooded from
+## the north-bank anchor over actual shoreline edges (see river_regions.json).
+## South-bank hexes such as A.43.13 (Driel side) are not in this set.
+func hex_north_of_rhine(hx: String) -> bool:
+	_ensure_river_regions()
+	return (_river_north.get("rhine", {}) as Dictionary).has(hx)
 
 
 ## 初设条目的方向限定：「w/i 1 B22.33 south of the Waal River」这一类印刷原文里的
@@ -2304,6 +2314,56 @@ func _division_dz_hexes(state, division: String) -> Dictionary:
 	return out
 
 
+## 2.3 开局初态：
+## - 剧本 `initialReleasedDivisions`：初设位置/历史口径已与本师会师（如 5.4 的 101 师装甲）；
+## - 剧本完全没有空降点（无任何 DZ/LZ 标记，也没有静态 `supply.airborne_dz`，如 5.8）时，
+##   在场的配属装甲师按口径视为开局已会师。剧本里仍有空降点、只是该师 LZ/DZ 在地图外
+##   （如 5.12 的 82 师 B2.32 在 Map E 之外）不算「没有该师 LZ/DZ」，不得自动释放。
+func seed_initial_released_divisions(state) -> void:
+	if not (state.unit_defs is Dictionary):
+		return
+	var explicit_raw = scenario.get("initialReleasedDivisions", [])
+	var explicit: Array = explicit_raw if explicit_raw is Array else []
+	for div_raw in explicit:
+		var div0 := str(div_raw)
+		if div0 != "":
+			state.released_divisions[div0] = true
+	if _scenario_has_any_airborne_dz(state):
+		return
+	var scen_text := JSON.stringify(scenario)
+	var divisions := {}
+	for uid in state.unit_defs:
+		var d: Dictionary = state.unit_defs[uid]
+		if not (d is Dictionary):
+			continue
+		if not (d.get("capabilities", []) as Array).has("assigned_to_us_airborne"):
+			continue
+		if not scen_text.contains(str(uid)):
+			continue
+		var div := str(d.get("division", ""))
+		if div != "":
+			divisions[div] = true
+	for div in divisions:
+		if explicit.has(div):
+			continue
+		state.released_divisions[str(div)] = true
+
+
+## 剧本里是否存在任何空降落区（场景标记或静态历史清单）。
+func _scenario_has_any_airborne_dz(state) -> bool:
+	if not state.dz_markers.is_empty():
+		return true
+	var supply = scenario.get("supply", {})
+	if supply is Dictionary:
+		for item in supply.get("airborne_dz", []):
+			if not (item is Dictionary):
+				continue
+			var kind := str(item.get("kind", ""))
+			if kind == "DZ" or kind == "LZ/DZ":
+				return true
+	return false
+
+
 ## 1ABN 的滑翔 DZ/LZ 格（kind = LZ/DZ 那一个，不是伞兵 DZ）。
 func _ab_dz_hex(state) -> String:
 	for m in state.dz_markers:
@@ -2856,7 +2916,7 @@ func _objective_progress(state, o: Dictionary, res: Dictionary) -> Dictionary:
 			for uid in state.unit_state:
 				if state.is_alive(uid) and state.unit_side(uid) != side:
 					var uh := str(state.unit_state[uid].get("hex", ""))
-					if uh != "" and in_play_area(uh):
+					if uh != "" and in_play_area(uh) and hex_north_of_rhine(uh):
 						enemies += 1
 			out = {"enemies": enemies}
 		"adjacent_occupied":
@@ -2865,13 +2925,13 @@ func _objective_progress(state, o: Dictionary, res: Dictionary) -> Dictionary:
 			for uid in state.unit_state:
 				if state.is_alive(uid) and state.unit_side(uid) == side:
 					var uh2 := str(state.unit_state[uid].get("hex", ""))
-					if uh2 != "" and in_play_area(uh2):
+					if uh2 != "" and in_play_area(uh2) and hex_north_of_rhine(uh2):
 						held3[uh2] = true
 			var best_adj := 0
 			for hx in held3:
 				var adj := 0
 				for nb in (state.hexes[hx].get("nb", []) as Array):
-					if held3.has(str(nb)) and in_play_area(str(nb)):
+					if held3.has(str(nb)):
 						adj += 1
 				best_adj = maxi(best_adj, adj + 1)
 			out = {"best": best_adj, "need": need, "units": held3.size()}
@@ -3352,35 +3412,35 @@ func _eval_objective(state, o: Dictionary) -> Dictionary:
 			return {"penalty": true, "vps": -per_group * groups,
 				"reason": "第 %d 回合起带来 %d 组增援" % [from_turn, groups]}
 		"clear_play_area":
-			# 5.5「clear out north of Rhine」：剧本战场（Oosterbeek 袋形阵地）本身
-			# 就在下莱茵河北岸，所以判「战场范围内没有敌方单位」。
+			# 5.5「clear out north of Rhine」：只清点剧本战场内、下莱茵河北岸的敌方单位。
+			# 战场矩形同时含莱茵河南岸（如 Driel 侧 A.43.13），不能把整个战场等同北岸。
 			for uid in state.unit_state:
 				if not state.is_alive(uid):
 					continue
 				if state.unit_side(uid) == side:
 					continue
 				var uhx := str(state.unit_state[uid].get("hex", ""))
-				if uhx != "" and in_play_area(uhx):
+				if uhx != "" and in_play_area(uhx) and hex_north_of_rhine(uhx):
 					return {"met": false, "reason": "%s 仍有敌军 %s" % [uhx, state.unit_name(uid)]}
 			return {"met": true}
 		"adjacent_occupied":
-			# 5.9 次要胜利：下莱茵河以北（=本剧本战场）至少两个相邻格有我军。
+			# 5.9 次要胜利：下莱茵河以北（本剧本战场内）至少两个相邻格有我军。
 			var need := int(o.get("count", 2))
 			var held := {}
 			for uid in state.unit_state:
 				if not state.is_alive(uid) or state.unit_side(uid) != side:
 					continue
 				var uhx2 := str(state.unit_state[uid].get("hex", ""))
-				if uhx2 != "" and in_play_area(uhx2):
+				if uhx2 != "" and in_play_area(uhx2) and hex_north_of_rhine(uhx2):
 					held[uhx2] = true
 			for hx in held:
 				var adj := 0
 				for nb in (state.hexes[hx].get("nb") as Array):
-					if held.has(str(nb)) and in_play_area(str(nb)):
+					if held.has(str(nb)):
 						adj += 1
 				if adj >= need - 1:
 					return {"met": true}
-			return {"met": false, "reason": "战场内没有相邻的 %d 个占领格" % need}
+			return {"met": false, "reason": "下莱茵河以北没有相邻的 %d 个占领格" % need}
 		"exit_steps":
 			# 5.10：从 A42.07 出图的装甲步数（Guards Armoured / 43rd Inf）。
 			# 只认 10 点里写明的两个师，且只数 type=armor 的算子。

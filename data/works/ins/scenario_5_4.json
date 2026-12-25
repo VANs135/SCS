@@ -18,6 +18,7 @@
   "german": 0
  },
  "airStrikeRule": [],
+ "initialReleasedDivisions": ["attached to 101st US Airborne Division"],
  "units": [
   {
    "unitId": "INS-0622",
