@@ -88,7 +88,21 @@ func _run() -> void:
 		stack_uid = str(stack_ids[0])
 	if stack_uid != "":
 		s.unit_state[stack_uid]["step_loss"] = true
+		app._on_hex_clicked(stack_hx)
 		app._refresh()
+		await process_frame
+		await process_frame
+		check("点堆叠后堆叠栏露出", app.panel.visible, true)
+		check("展开的是刚点的堆叠", app.selected_hex, stack_hx)
+		check("堆叠栏里只有该堆的算子",
+			app.stack_all, s.hex_units_side(stack_hx, "axis"))
+		check("堆叠栏只在补充兵窗下方",
+			app.panel.position.y >= app.repl_window.position.y + app.repl_window.size.y, true)
+		var row := _find_unit_row(app.panel, s.unit_name(stack_uid))
+		check("找到受损单位行", row != null, true)
+		if row != null:
+			check("受损行不被补充兵窗挡住",
+				row.get_global_rect().intersects(app.repl_window.get_global_rect()), false)
 		check("堆叠里不直接点盘面补", app._on_repl_unit_hex(stack_hx), false)
 		check("盘面点击后堆叠仍减损", bool(s.unit_state[stack_uid].get("step_loss", false)), true)
 		check("堆叠里的受损行可点", app._repl_unit_can_toggle(stack_uid), true)
@@ -182,6 +196,17 @@ func _run() -> void:
 
 	print("AFB repl board FAILS=", fails)
 	quit(1 if fails > 0 else 0)
+
+
+func _find_unit_row(node: Node, unit_name: String) -> Control:
+	if node is PanelContainer \
+			and (node as Control).tooltip_text.begins_with(unit_name):
+		return node
+	for child in node.get_children():
+		var found := _find_unit_row(child, unit_name)
+		if found != null:
+			return found
+	return null
 
 
 func _has_text(node: Node, needle: String) -> bool:

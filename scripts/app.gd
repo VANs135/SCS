@@ -10904,7 +10904,7 @@ func _refresh() -> void:
 	elif selected_hex != "" and not stack_all.is_empty() \
 			and (_peek_hex != "" or not _panel_blocked()):
 		panel.visible = true
-		panel.position = Vector2(10, 52)
+		panel.position = _stack_panel_position()
 		# FJ：卡车/乘客/黄金并进一个移动组，堆叠窗只留主图这一行；
 		# stack_all / selected_units 仍是全组，盘面高亮和移动不能少人。
 		var shown_rows: Array = []
@@ -12991,6 +12991,23 @@ func _close_choice() -> void:
 	_set_cstage("")
 
 
+## 增援阶段左侧可能同时展开补充兵窗和拆分子窗；堆叠栏放到它们下方，
+## 下方放不下时挪到左侧窗口右边，保证点开堆叠后算子行始终可点。
+func _stack_panel_position() -> Vector2:
+	var bottom := 52.0
+	var right := 10.0
+	if repl_window != null and repl_window.visible:
+		bottom = maxf(bottom, repl_window.position.y + repl_window.size.y + 4.0)
+		right = maxf(right, repl_window.position.x + repl_window.size.x + 6.0)
+	if air_pick_window != null and air_pick_window.visible:
+		bottom = maxf(bottom, air_pick_window.position.y + air_pick_window.size.y + 4.0)
+		right = maxf(right, air_pick_window.position.x + air_pick_window.size.x + 6.0)
+	# 按堆叠上限预留高度；贴底仍放不下就放到左侧窗口右边。
+	if right > 10.0 and bottom + 170.0 > size.y - 8.0:
+		return Vector2(right, 52)
+	return Vector2(10, bottom)
+
+
 ## 结算卡 / 预判卡 / 战果窗已经把这些数字写在卡上，左侧堆叠窗再出现就是重复。
 ## 只有玩家主动点别的堆叠（_peek_hex）时才允许它露出来。
 func _panel_blocked() -> bool:
@@ -13032,7 +13049,7 @@ func _peek_stack(hx: String) -> void:
 	board.selected_unit = selected_unit
 	board.queue_redraw()
 	panel.visible = true
-	panel.position = Vector2(10, 52)
+	panel.position = _stack_panel_position()
 	panel.set_context(hx, stack_all, selected_unit, stack_expanded, 1, selected_units)
 
 
