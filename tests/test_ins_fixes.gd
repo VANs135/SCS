@@ -133,7 +133,7 @@ func _run() -> void:
 	check("5.4 picked two allied units", picked.size(), 2)
 	for uid in picked:
 		gs4._place_unit(uid, ahx, false)
-		gs4._mark_entry_area_arrival(uid, ahx)
+		gs4._mark_reinforcement_arrival(uid, ahx)
 	check("5.4 entry turn recorded", int(gs4.unit_state[picked[0]]["entry_turn"]), int(gs4.turn))
 	check("5.4 stack at A", gs4.stack_count(ahx, "allied"), 2)
 	gs4.active_side = "allied"

@@ -4502,19 +4502,19 @@ func _in_entry_area(side: String, hx: String) -> bool:
 
 
 ## 增援到场标记：记录到达回合和落格（当回合该格的增援堆叠默认不选单位）。
-## 1.12a Exception：其中只有落在字母入场区的单位才同时获得逐个道路行军豁免。
+## 1.12a Exception：剧本增援表指定的固定格与字母入场区一样，都是该批部队当回合
+## 的入场格，堆叠中可逐枚道路行军；空降不走此路径，仍按 (not air drop hex) 排除。
 func _mark_reinforcement_arrival(uid: String, hx: String) -> void:
 	if not unit_state.has(uid):
 		return
 	var st: Dictionary = unit_state[uid]
 	st["reinf_turn"] = turn
 	st["reinf_hex"] = hx
-	if _in_entry_area(unit_side(uid), hx):
-		st["entry_turn"] = turn
+	st["entry_turn"] = turn
 
 
-func _entry_area_road_march_exception(side: String, hx: String, st: Dictionary) -> bool:
-	return _in_entry_area(side, hx) and int(st.get("entry_turn", -1)) == turn
+func _entry_area_road_march_exception(_side: String, hx: String, st: Dictionary) -> bool:
+	return int(st.get("entry_turn", -1)) == turn and str(st.get("hex", "")) == hx
 
 
 ## 1.12c：任何敌邻格都不能进（不看出没出 ZOC）。

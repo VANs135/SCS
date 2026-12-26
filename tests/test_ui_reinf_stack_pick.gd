@@ -66,8 +66,8 @@ func _run() -> void:
 	var first_uid := str(here[0])
 	check("到场单位记录增援回合", int(s.unit_state[first_uid].get("reinf_turn", -1)), 13)
 	check("到场单位记录增援落格", str(s.unit_state[first_uid].get("reinf_hex", "")), "C.31.9")
-	check("非字母入场格不获得 1.12a 入场区标记",
-		int(s.unit_state[first_uid].get("entry_turn", -1)), -1)
+	check("固定格增援到场同样记录入场回合",
+		int(s.unit_state[first_uid].get("entry_turn", -1)), 13)
 
 	# 快照保存与恢复保留标记。
 	var snap: Dictionary = s._capture_state()
