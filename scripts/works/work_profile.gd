@@ -118,6 +118,27 @@ func time_lines(_state) -> Array:
 	return []
 
 
+## 玩家回合开始时用于判断「天气 / 昼夜 / 时段等」是否切换的状态键。
+## 默认取顶栏状态：有天气的作品取当前天气名，其余取作品时钟标签；
+## 返回空串表示本作没有这类回合开始变化。
+func turn_start_status_key(state) -> String:
+	if state == null:
+		return ""
+	if has_weather():
+		return str(state.weather_name())
+	return str(time_label(state))
+
+
+## 玩家回合开始且天气/时段与本人上一个玩家回合不同时的信息框内容。
+## 返回 {title, from, to, lines?}；无需提示时返回空字典。
+func turn_start_notice(state, prev_key: String) -> Dictionary:
+	var cur := turn_start_status_key(state)
+	if prev_key == "" or cur == "" or cur == prev_key:
+		return {}
+	return {"title": "天气变化" if has_weather() else "时段变化",
+		"from": prev_key, "to": cur}
+
+
 # ---------------------------------------------------------------- phase flow
 ## Set Up Notes order. The base uses the work's side order; a work whose printed
 ## setup says one side sets up first (INS: Germans, then Allies) overrides it.

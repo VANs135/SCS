@@ -125,12 +125,26 @@ func time_tooltip(_state) -> String:
 	return "昼夜：昼间 / 夜间 · 夜间停飞 · 点击查看"
 
 
-func time_lines(_state) -> Array:
+func time_lines(state) -> Array:
+	if state != null and state.airdrop_mod != null and state.airdrop_mod.is_night(state.turn):
+		return [
+			"夜间停飞：空投、空运、空袭不可用",
+			"地面移动、战斗、炮击照常",
+			"夜间回合：第 5、8、11、14 回合",
+		]
 	return [
-		"夜间回合：第 5、8、11、14 回合",
-		"夜间停飞：空投、空运、空袭不可用",
+		"昼间：空中活动按正常规则执行",
+		"夜间停飞（第 5、8、11、14 回合）结束",
 		"地面移动、战斗、炮击照常",
 	]
+
+
+## 玩家回合开始的昼夜切换提醒（PVP 双方各自的回合开始各看一次）。
+func turn_start_notice(state, prev_key: String) -> Dictionary:
+	var d := super.turn_start_notice(state, prev_key)
+	if not d.is_empty():
+		d["title"] = "昼夜变化"
+	return d
 
 
 func setup_side_order() -> Array:

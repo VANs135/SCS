@@ -299,6 +299,14 @@ var dialog_collapse: Button
 ## 收起结算窗后留的小入口，点一下把结算窗放回来。
 var dialog_restore: Button
 var _dialog_exits := false
+## 玩家回合开始时的天气/时段变化信息框；只在状态相对本人上一回合变化时弹。
+var turn_notice: PanelContainer
+var turn_notice_title: Label
+var turn_notice_change: Label
+var turn_notice_body: RichTextLabel
+var turn_notice_ok: Button
+## side -> {"turn": int, "key": String}：每个玩家席各自的上次回合开始状态。
+var _turn_notice_seen: Dictionary = {}
 var _last_phase := -1
 ## 上一次算过移动范围/战斗目标的阶段：换阶段就把旧范围作废。
 var _last_ctx_phase := -1
@@ -623,6 +631,7 @@ func _ready() -> void:
 	_build_tools()
 	_build_toast()
 	_build_dialog()
+	_build_turn_notice()
 	_build_result_card()
 	_build_dz_window()
 	_build_air_window()
@@ -6145,6 +6154,115 @@ func _build_dialog() -> void:
 	add_child(dialog_restore)
 
 
+## 玩家回合开始的天气/昼夜/时段变化信息框：盘面中部一张带确认按钮的小窗，
+## 不挡盘面其他位置的点击；关闭后才消失，不会随刷新反复弹出。
+func _build_turn_notice() -> void:
+	turn_notice = PanelContainer.new()
+	turn_notice.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	turn_notice.offset_left = -210
+	turn_notice.offset_right = 210
+	turn_notice.offset_top = -92
+	turn_notice.offset_bottom = 92
+	turn_notice.visible = false
+	turn_notice.z_index = 45
+	turn_notice.mouse_filter = Control.MOUSE_FILTER_STOP
+	var ns := _style(Color(0.063, 0.102, 0.141, 0.99), Color(0.95, 0.72, 0.36, 1.0), 8)
+	ns.content_margin_left = 14
+	ns.content_margin_right = 14
+	ns.content_margin_top = 10
+	ns.content_margin_bottom = 10
+	turn_notice.add_theme_stylebox_override("panel", ns)
+	add_child(turn_notice)
+
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 5)
+	turn_notice.add_child(v)
+	turn_notice_title = _label("", 12, Color(0.95, 0.78, 0.42))
+	v.add_child(turn_notice_title)
+	turn_notice_change = _label("", 11, Color(0.96, 0.94, 0.88))
+	turn_notice_change.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	v.add_child(turn_notice_change)
+	turn_notice_body = RichTextLabel.new()
+	turn_notice_body.add_theme_font_size_override("normal_font_size", 10)
+	turn_notice_body.add_theme_color_override("default_color", Color(0.88, 0.87, 0.82))
+	turn_notice_body.fit_content = true
+	turn_notice_body.custom_minimum_size = Vector2(0, 66)
+	turn_notice_body.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	v.add_child(turn_notice_body)
+	turn_notice_ok = Button.new()
+	turn_notice_ok.text = "知道了"
+	turn_notice_ok.custom_minimum_size = Vector2(0, 26)
+	turn_notice_ok.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	turn_notice_ok.add_theme_font_size_override("font_size", 10)
+	_choice_button(turn_notice_ok, true)
+	turn_notice_ok.pressed.connect(_hide_turn_notice)
+	v.add_child(turn_notice_ok)
+
+
+func _hide_turn_notice() -> void:
+	if turn_notice != null:
+		turn_notice.visible = false
+
+
+func _show_turn_notice(notice: Dictionary) -> void:
+	if turn_notice == null or state == null:
+		return
+	var title := str(notice.get("title", "状态变化"))
+	var from_txt := str(notice.get("from", ""))
+	var to_txt := str(notice.get("to", ""))
+	turn_notice_title.text = "第 %d 回合 · %s" % [int(state.turn), title]
+	var side_txt := state.side_name(str(state.active_side))
+	if from_txt != "" and to_txt != "":
+		turn_notice_change.text = "%s回合开始：%s → %s" % [side_txt, from_txt, to_txt]
+	else:
+		turn_notice_change.text = "%s回合开始" % side_txt
+	var lines: Array = []
+	var custom = notice.get("lines", [])
+	if custom is Array and not (custom as Array).is_empty():
+		lines = custom
+	else:
+		lines = _time_lines()
+	var arr: PackedStringArray = PackedStringArray()
+	for line in lines:
+		arr.append(str(line))
+	turn_notice_body.text = "\n".join(arr)
+	turn_notice.visible = true
+	turn_notice.move_to_front()
+
+
+## 每个玩家席在自己的回合开始记录一次状态：与本人上一个玩家回合不同就弹信息框。
+## PVP 中先手方在回合开始时看一次，后手方留在本方回合开始时看自己的那次，
+## 不会因为天气是在回合开始统一掷的就让后手方漏掉。PVE 只看人类方，SOLO 双方都看。
+func _sync_turn_notice() -> void:
+	if turn_notice == null or state == null or state.profile == null:
+		return
+	if state.game_over or state.setup_active or not _phase_banner_visible():
+		return
+	var side := str(state.active_side)
+	var key := str(state.profile.turn_start_status_key(state))
+	if key == "":
+		return
+	var turn := int(state.turn)
+	var rec: Dictionary = _turn_notice_seen.get(side, {})
+	if rec.is_empty():
+		_turn_notice_seen[side] = {"turn": turn, "key": key}
+		return
+	var last_turn := int(rec.get("turn", turn))
+	var last_key := str(rec.get("key", key))
+	if turn < last_turn:
+		# 撤回跨过回合时只恢复基线，不把「退回上一回合」当成一次新变化来弹窗。
+		_turn_notice_seen[side] = {"turn": turn, "key": key}
+		return
+	if turn == last_turn:
+		if key != last_key:
+			_turn_notice_seen[side] = {"turn": turn, "key": key}
+		return
+	var notice: Dictionary = state.profile.turn_start_notice(state, last_key)
+	_turn_notice_seen[side] = {"turn": turn, "key": key}
+	if not notice.is_empty():
+		_show_turn_notice(notice)
+
+
 ## 结果卡：盘面上方的小卡。战斗走「三方格 + 骰条 + 两行 CRT」，其余提示仍用文本行。
 func _build_result_card() -> void:
 	var nodes := _make_combat_card(COMBAT_CARD_W, true, true)
@@ -8902,6 +9020,7 @@ func _undo() -> void:
 		return
 	if not state.undo():
 		return
+	_hide_turn_notice()
 	_end_mode()
 	# 4.0a 的超堆叠待选只在「结束阶段」这个动作里有意义：撤回已经把状态退回
 	# 结算之前，窗口和队列要一起收掉，否则玩家会对着一个不存在的待选继续点。
@@ -10820,6 +10939,7 @@ func _refresh() -> void:
 		setup_ferry_button.disabled = not setup_ferry_button.visible
 	_ensure_phase_view()
 	_sync_phase_banner()
+	_sync_turn_notice()
 	turn_label.text = "第 %d / %d 回合" % [state.turn, int(state.scenario.get("lastTurn", 14))]
 	var vp_result: Dictionary = state.compute_vp()
 	var vp_max := int(vp_result.get("max", 0))
@@ -11353,6 +11473,7 @@ func _split_2d6(total: int) -> Array:
 
 
 func _show_message(title: String, body: String) -> void:
+	_hide_turn_notice()
 	dialog_title.text = "★ %s" % title
 	dialog_body.text = body
 	_dialog_exits = false
@@ -11363,6 +11484,7 @@ func _show_message(title: String, body: String) -> void:
 	if dialog_restore != null:
 		dialog_restore.visible = false
 	dialog.visible = true
+	dialog.move_to_front()
 
 
 ## 当前回合/行动方/阶段变了就重挂一次轻提示。没有变化时只比较签名，不重画。

@@ -305,10 +305,28 @@ func time_tooltip(_state) -> String:
 	return "每回合半天 · 空投只在第 1 回合和上午回合 · 点击查看"
 
 
-func time_lines(_state) -> Array:
+func time_lines(state) -> Array:
+	if state == null:
+		return [
+			"每回合半天：偶数回合上午 · 奇数回合下午",
+			"第 1 回合为首轮空降，单独标“首日”",
+			"空投只在第 1 回合和上午回合进行",
+		]
+	if int(state.turn) == 1:
+		return [
+			"首日：首轮空降，空投可用",
+			"每回合半天：偶数回合上午 · 奇数回合下午",
+			"空投只在第 1 回合和上午回合进行",
+		]
+	if rules.is_am_turn(int(state.turn)):
+		return [
+			"上午回合：空投可用",
+			"每回合半天：偶数回合上午 · 奇数回合下午",
+			"空投只在第 1 回合和上午回合进行",
+		]
 	return [
+		"下午回合：无空投",
 		"每回合半天：偶数回合上午 · 奇数回合下午",
-		"第 1 回合为首轮空降，单独标“首日”",
 		"空投只在第 1 回合和上午回合进行",
 	]
 
