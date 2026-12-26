@@ -188,8 +188,8 @@ func air_strike_phases(_side: String) -> Array:
 	return []
 
 
-## UI 行为：结算一次空袭后，空袭点名窗是否保持打开以便直接点下一个目标格。
-## 只有 AFB 开启；其他作品仍按点完即收的旧流程。
+## UI 行为：结算一次空袭后，独立空袭点名窗是否保持打开以便直接点下一个目标格。
+## 只有 AFB 走这扇独立点名窗并开启；INS/ROS 的空袭走炮击/轰炸窗，FJ 走自己的空军阶段。
 func air_pick_stays_open() -> bool:
 	return false
 
