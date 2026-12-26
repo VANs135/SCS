@@ -73,6 +73,7 @@ var _net_ai_report_seq := -1
 var _net_last_seq := -1
 var _net_game_over_shown := false
 var _net_last_error := ""
+var _net_view_dirty_refresh := false
 var _net_last_decision_id := ""
 ## 收到新回执/补同步/被拒时置真：下一次 poll 重新评估当前待选（同 id 也重开）。
 var _net_decision_dirty := false
@@ -481,6 +482,10 @@ var _air_for := ""                  # 进入空袭模式时锁定用谁的标记
 var _air_resume: Dictionary = {}    # 插入式空袭前的选择，打完还回去
 var _air_pick_hex := ""             # 1.9 点名窗当前格
 var _air_pick_side := ""
+var _air_pick_split := false         # 增援阶段拆分局（与点名窗共用一张窗）
+var _air_pick_await_target := false  # AFB 连续空袭：上一格已结算，等玩家点下一个目标格
+var _air_pick_busy := false          # 空袭已提交、正在结算/等待联机回包，暂禁重复点击
+var _air_pick_last_hex := ""         # 连续空袭等待下一目标时提示上一格
 var _air_pick_sync_sig := ""        # 联机同步刷新时判断点名窗卡面是否需要重建
 var air_pick_window: PanelContainer
 var air_pick_title: Label
@@ -2435,7 +2440,7 @@ func _build_air_pick() -> void:
 	close.flat = true
 	close.focus_mode = Control.FOCUS_NONE
 	close.add_theme_font_size_override("font_size", 10)
-	close.pressed.connect(_close_air_pick)
+	close.pressed.connect(_on_air_pick_close)
 	head.add_child(close)
 	air_pick_hint = Label.new()
 	air_pick_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -2505,7 +2510,7 @@ func _build_air_split() -> void:
 func _refresh_air_split_window() -> void:
 	if air_pick_window == null or state == null:
 		return
-	if _air_pick_hex == "" and air_pick_window.visible and _air_split_pending_side() == "":
+	if _air_pick_split and air_pick_window.visible and _air_split_pending_side() == "":
 		_close_air_pick()
 
 
@@ -2537,6 +2542,10 @@ func _close_air_pick() -> void:
 		air_pick_window.visible = false
 	_air_pick_hex = ""
 	_air_pick_side = ""
+	_air_pick_split = false
+	_air_pick_await_target = false
+	_air_pick_busy = false
+	_air_pick_last_hex = ""
 	_air_pick_sync_sig = ""
 	_air_pick_sel = 0
 	_air_pick_sels.clear()
@@ -2548,13 +2557,69 @@ func _close_air_pick() -> void:
 	_air_pick_bd_card = null
 
 
-func _open_air_pick(side: String, hx: String) -> void:
+func _air_pick_stays_open() -> bool:
+	return state != null and state.profile != null \
+		and state.profile.has_method("air_pick_stays_open") \
+		and bool(state.profile.air_pick_stays_open())
+
+
+func _air_target_hexes(side: String) -> Array:
+	if state == null or side == "":
+		return []
+	var targets: Array = state.air_targets(side)
+	for thx in state.air_pending_hexes():
+		if not targets.has(thx):
+			targets.append(thx)
+	return targets
+
+
+func _air_target_highlights() -> Dictionary:
+	var highlights := {}
+	for thx in _air_targets:
+		highlights[str(thx)] = Color(0.52, 0.40, 0.78, 0.42)
+	return highlights
+
+
+func _air_pick_await_hint(full: int, rating: int, bd_left: int, bd_rating: int) -> String:
+	var done_txt := ("上一目标 %s 已结算" % _air_pick_last_hex) \
+		if _air_pick_last_hex != "" else "空袭已结算"
+	var next_txt := "点盘面敌方格继续空袭；点 × 结束" \
+		if not _air_targets.is_empty() else "已没有其他可空袭目标；点 × 结束"
+	if state != null:
+		for raw_phx in state.air_pending_hexes():
+			var phx := str(raw_phx)
+			if int(state.air_committed_left(phx)) > 0:
+				next_txt = "已点名的 %s 还有空袭待结算，点该格继续；点 × 结束" % phx
+				break
+	return "%s · 未拆分 %d 枚（%d 点）/ 已拆 %d 枚（%d 点）\n%s" \
+		% [done_txt, full, rating, bd_left, bd_rating, next_txt]
+
+
+func _on_air_pick_close() -> void:
+	if _air_pick_busy:
+		return
+	if _air_mode and _air_pick_stays_open():
+		_exit_air_mode()
+		return
+	_close_air_pick()
+
+
+func _open_air_pick(side: String, hx: String, await_target: bool = false,
+		last_hex: String = "") -> void:
 	if air_pick_window == null or state == null:
 		return
 	if not _side_can_see(side):
+		if air_pick_window.visible and _air_pick_side != "" \
+				and not _side_can_see(_air_pick_side):
+			_close_air_pick()
 		return
-	_air_pick_hex = hx
+	var split_mode := hx == "" and not await_target
+	_air_pick_hex = "" if split_mode or await_target else hx
 	_air_pick_side = side
+	_air_pick_split = split_mode
+	_air_pick_await_target = await_target and hx == ""
+	_air_pick_busy = false
+	_air_pick_last_hex = last_hex if await_target else hx
 	_air_pick_sync_sig = ""
 	_air_pick_sel = 0
 	_air_pick_sels.clear()
@@ -2563,7 +2628,7 @@ func _open_air_pick(side: String, hx: String) -> void:
 	_air_pick_cards.clear()
 	_air_pick_bd_cards.clear()
 	_air_pick_bd_card = null
-	_air_pick_split_cap = int(state.air_split_max(side)) if hx == "" else 0
+	_air_pick_split_cap = int(state.air_split_max(side)) if split_mode else 0
 	air_pick_title.text = "可用空军"
 	for c in air_pick_grid.get_children():
 		air_pick_grid.remove_child(c)
@@ -2577,11 +2642,13 @@ func _open_air_pick(side: String, hx: String) -> void:
 		bd_rating = int(state.profile.air_strike_breakdown_rating(side))
 	var bd_left := int(state.air_breakdown_left(side)) if bd_rating > 0 else 0
 	var rating := int(state.profile.air_strike_rating(side)) if state.profile != null else 0
-	if hx == "":
+	if split_mode:
 		air_pick_hint.text = "第 %d 回合 · 未拆分 %d 枚（%d 点）/ 已拆 %d 枚（%d 点）\n选中未拆分算子后确认拆分；每拆 1 枚 = 2 枚已拆，原算子消失（1.9b）" \
 			% [state.turn, full, rating, bd_left, bd_rating]
 		air_pick_hint.text += "\n本回合最多拆 %d 枚" % _air_pick_split_cap if _air_pick_split_cap > 0 \
 			else "\n本回合没有可拆额度"
+	elif _air_pick_await_target:
+		air_pick_hint.text = _air_pick_await_hint(full, rating, bd_left, bd_rating)
 	else:
 		air_pick_hint.text = "目标 %s · 未拆分 %d 枚（%d 点）/ 已拆 %d 枚（%d 点）\n先点名全部，再逐枚结算（1.9）；已拆只能单独打格" \
 			% [hx, full, rating, bd_left, bd_rating]
@@ -2610,8 +2677,8 @@ func _open_air_pick(side: String, hx: String) -> void:
 		_air_pick_bd_card = _air_pick_bd_cards[0]
 	air_pick_unsp_label.visible = true
 	air_pick_bd_label.visible = true
-	air_pick_zero.visible = hx == ""
-	if full == 0 and bd_left == 0:
+	air_pick_zero.visible = split_mode
+	if full == 0 and bd_left == 0 and not _air_pick_await_target:
 		_close_air_pick()
 		_note("空袭", "本回合没有可投入的空袭")
 		return
@@ -2622,12 +2689,12 @@ func _open_air_pick(side: String, hx: String) -> void:
 	# 卡面只留算子图，单卡 38×38；常规空袭与拆分子各按 7 列排。
 	# 空袭窗口不再撑到屏幕底部，确认键始终留在窗口内。
 	var content_h := 132.0 + float(reg_rows + bd_rows) * 41.0
-	if hx != "":
+	if not split_mode:
 		content_h += 8.0
 	air_pick_window.position = Vector2(10, 52)
 	air_pick_window.size = Vector2(294, clampf(content_h, 190.0, 340.0))
 	# 增援阶段的左侧补充兵窗常驻；拆分窗放到它下面，避免两窗叠在一起。
-	if hx == "" and repl_window != null and repl_window.visible:
+	if split_mode and repl_window != null and repl_window.visible:
 		air_pick_window.position.y = repl_window.position.y + repl_window.size.y + 4.0
 	air_pick_window.visible = true
 	air_pick_window.move_to_front()
@@ -2638,24 +2705,53 @@ func _open_air_pick(side: String, hx: String) -> void:
 func _refresh_air_pick_for_sync() -> void:
 	if air_pick_window == null or state == null or not air_pick_window.visible:
 		return
-	var hx := _air_pick_hex
-	var side := _air_pick_side
-	if hx == "" or side == "" or not _side_can_see(side):
+	if _air_pick_split:
 		return
-	var targets: Array = state.air_targets(side)
-	for thx in state.air_pending_hexes():
-		if not targets.has(thx):
-			targets.append(thx)
-	_air_targets = targets
-	if board != null:
-		var highlights := {}
-		for thx in _air_targets:
-			highlights[thx] = Color(0.52, 0.40, 0.78, 0.42)
-		board.set_highlights(highlights)
-		board.queue_redraw()
-	if not _air_targets.has(hx):
+	var side := _air_pick_side
+	if side == "" or not _side_can_see(side):
 		_close_air_pick()
 		return
+	# 联机提交后等待回包期间，普通界面刷新不清等待态，避免重复提交。
+	if _air_pick_busy and not _net_view_dirty_refresh:
+		return
+	var was_busy := _air_pick_busy
+	_air_pick_busy = false
+	_air_targets = _air_target_hexes(side)
+	if board != null:
+		board.set_highlights(_air_target_highlights())
+		board.queue_redraw()
+	if _air_pick_await_target:
+		if not _can_keep_air_pick(side):
+			_close_air_pick()
+			return
+		var full0 := int(state.air_regular_left(side))
+		var rating0 := int(state.profile.air_strike_rating(side)) \
+			if state.profile != null else 0
+		var bd_rating0 := 0
+		if state.profile != null and state.profile.has_method("air_strike_breakdown_rating"):
+			bd_rating0 = int(state.profile.air_strike_breakdown_rating(side))
+		var bd_left0 := int(state.air_breakdown_left(side)) if bd_rating0 > 0 else 0
+		if _air_pick_cards.size() != full0 or _air_pick_bd_cards.size() != bd_left0:
+			_open_air_pick(side, "", true, _air_pick_last_hex)
+		else:
+			air_pick_hint.text = _air_pick_await_hint(full0, rating0, bd_left0, bd_rating0)
+			_refresh_air_pick_state()
+		return
+	var hx := _air_pick_hex
+	if hx == "":
+		_close_air_pick()
+		return
+	if not _air_pick_stays_open() and not _air_targets.has(hx):
+		_close_air_pick()
+		return
+	if _air_pick_stays_open():
+		var pending_left := int(state.air_committed_left(hx))
+		if (not _air_targets.has(hx) or pending_left > 0) and _can_keep_air_pick(side):
+			_open_air_pick(side, "", true, hx)
+			return
+		if not _air_targets.has(hx):
+			_close_air_pick()
+			return
 	var full := int(state.air_regular_left(side))
 	var bd_rating := 0
 	if state.profile != null and state.profile.has_method("air_strike_breakdown_rating"):
@@ -2666,9 +2762,9 @@ func _refresh_air_pick_for_sync() -> void:
 			and _air_pick_bd_cards.size() == bd_left:
 		_refresh_air_pick_state()
 		return
-	var keep_sels := _air_pick_sels.duplicate()
-	var keep_bd := _air_pick_bd
-	var keep_bd_index := _air_pick_bd_index
+	var keep_sels := {} if was_busy else _air_pick_sels.duplicate()
+	var keep_bd := false if was_busy else _air_pick_bd
+	var keep_bd_index := -1 if was_busy else _air_pick_bd_index
 	_open_air_pick(side, hx)
 	if not air_pick_window.visible:
 		return
@@ -2737,7 +2833,11 @@ func _refresh_air_pick_state() -> void:
 		_air_pick_style(_air_pick_bd_cards[i], _air_pick_bd and i == _air_pick_bd_index)
 	if air_pick_fire == null:
 		return
-	if _air_pick_hex == "":
+	if _air_pick_busy:
+		air_pick_fire.text = "等待结算…"
+		air_pick_fire.disabled = true
+		return
+	if _air_pick_split:
 		# 增援阶段：选中的未拆分算子全部拿去拆分。
 		if _air_pick_sel > 0:
 			air_pick_fire.text = "拆分为已拆 ×%d" % _air_pick_sel
@@ -2746,6 +2846,10 @@ func _refresh_air_pick_state() -> void:
 		else:
 			air_pick_fire.text = "选择未拆分算子"
 			air_pick_fire.disabled = true
+		return
+	if _air_pick_await_target:
+		air_pick_fire.text = "点选目标格"
+		air_pick_fire.disabled = true
 		return
 	if _air_pick_bd:
 		air_pick_fire.text = "投入拆分子 →"
@@ -2759,13 +2863,18 @@ func _refresh_air_pick_state() -> void:
 
 
 func _air_pick_pick(index: int) -> void:
+	if _air_pick_busy:
+		return
+	if _air_pick_await_target:
+		_toast("先点盘面敌方格")
+		return
 	# 已拆与未拆分不能混选；点未拆分时清掉已拆。
 	_air_pick_bd = false
 	_air_pick_bd_index = -1
 	if _air_pick_sels.has(index):
 		_air_pick_sels.erase(index)
 	else:
-		if _air_pick_hex == "" and _air_pick_split_cap > 0 \
+		if _air_pick_split and _air_pick_split_cap > 0 \
 				and _air_pick_sels.size() >= _air_pick_split_cap:
 			_toast("本回合最多拆 %d 枚" % _air_pick_split_cap)
 			return
@@ -2775,7 +2884,12 @@ func _air_pick_pick(index: int) -> void:
 
 
 func _air_pick_pick_bd(index: int = 0) -> void:
-	if _air_pick_hex == "":
+	if _air_pick_busy:
+		return
+	if _air_pick_await_target:
+		_toast("先点盘面敌方格")
+		return
+	if _air_pick_split:
 		_toast("已拆算子不能再拆")
 		return
 	var same := _air_pick_bd and _air_pick_bd_index == index
@@ -2787,10 +2901,12 @@ func _air_pick_pick_bd(index: int = 0) -> void:
 
 
 func _declare_air_pick(count: int, as_breakdown: bool) -> void:
+	if _air_pick_busy or _air_pick_await_target:
+		return
 	var hx := _air_pick_hex
 	var side := _air_pick_side
 	# 增援阶段拆分：同一张窗，没有目标格；确认后只落拆分决定。
-	if hx == "":
+	if _air_pick_split:
 		if count <= 0:
 			_pick_air_split(0)
 			return
@@ -2799,20 +2915,38 @@ func _declare_air_pick(count: int, as_breakdown: bool) -> void:
 			return
 		_pick_air_split(count)
 		return
-	_close_air_pick()
 	if hx == "" or side == "":
 		return
 	if not _side_can_see(side):
 		return
+	var sticky := _air_pick_stays_open()
+	if not sticky:
+		_close_air_pick()
 	if _is_net():
 		# 联机时点名与首枚结算都由裁判落盘；本机不先改 barrage 状态。
+		if sticky:
+			_air_pick_busy = true
+			_refresh_air_pick_state()
 		if not _net_submit("air_strike", {"target": hx, "count": count,
 				"breakdown": as_breakdown}):
+			if sticky:
+				_air_pick_busy = false
+				_refresh_air_pick_state()
 			return
-		_exit_air_mode()
+		if not sticky:
+			_exit_air_mode()
+		elif _air_pick_busy:
+			# 客机提交后视图异步回来；先保持等待态，避免重复提交。
+			_refresh_air_pick_state()
 		return
+	if sticky:
+		_air_pick_busy = true
+		_refresh_air_pick_state()
 	var r: Dictionary = state.declare_air_strike(side, hx, count, as_breakdown)
 	if not bool(r.get("ok", false)):
+		if sticky:
+			_air_pick_busy = false
+			_refresh_air_pick_state()
 		_note("空袭", str(r.get("reason", "无法点名")))
 		return
 	# 一次点名多枚：确认即连续结算完这一批，不再让玩家逐枚回点目标格。
@@ -2864,9 +2998,48 @@ func _air_batch_finish() -> void:
 	else:
 		_note("空袭", "空袭没有结算")
 	var resume: Dictionary = b.get("resume", {})
-	_end_mode()
+	_finish_air_strike_flow(str(b.get("side", "")), hx, resume)
+
+
+## AFB 连续空袭：本侧还有余量、当前阶段仍允许且本机看得到，就继续留在空袭状态。
+func _can_keep_air_pick(side: String) -> bool:
+	return _air_pick_stays_open() and state != null and not state.game_over \
+		and side != "" and _side_can_see(side) and _air_phase_allows(side) \
+		and int(state.air_remaining(side)) > 0
+
+
+## 结算后把点名窗切到“等下一个目标”状态：仍留在指定空袭态，盘面继续高亮可选敌格。
+func _enter_air_pick_await(side: String, last_hex: String) -> void:
+	if not _air_pick_stays_open():
+		return
+	_air_mode = true
+	_air_for = side
 	_air_resume = {}
+	_air_batch_after = {}
+	_air_step_after = {}
+	_air_pick_busy = false
+	_air_targets = _air_target_hexes(side)
+	mode = "air"
+	board.mode = "air"
+	selected_hex = ""
+	selected_units.clear()
+	stack_all.clear()
+	selected_unit = ""
+	stack_expanded = false
+	board.clear_selection()
+	panel.visible = false
+	_open_air_pick(side, "", true, last_hex)
+	if air_pick_window == null or not air_pick_window.visible:
+		_end_mode()
+		_select_hex(last_hex, false)
+		return
+	_refresh()
+
+
+func _finish_air_strike_flow(side: String, hx: String, resume: Dictionary) -> void:
 	if not resume.is_empty():
+		_end_mode()
+		_air_resume = {}
 		var back := str(resume.get("hex", ""))
 		var keep: Array = resume.get("units", [])
 		if back != "" and not keep.is_empty():
@@ -2874,7 +3047,41 @@ func _air_batch_finish() -> void:
 			selected_unit = str(resume.get("unit", selected_unit))
 			_refresh()
 		return
+	if _can_keep_air_pick(side):
+		_enter_air_pick_await(side, hx)
+		return
+	_end_mode()
+	_air_resume = {}
 	_select_hex(hx, false)
+
+
+## 每次刷新时同步 AFB 连续空袭态：余量用完/阶段已变就自动收起，否则刷新可选目标格。
+func _sync_air_strike_mode() -> void:
+	if not _air_mode or not _air_pick_stays_open() or state == null:
+		return
+	if not _air_batch_after.is_empty() or not _air_step_after.is_empty():
+		return
+	var side := _air_for if _air_for != "" else _air_side()
+	var keep := side != "" and not state.game_over and _side_can_see(side) \
+		and _air_phase_allows(side) and int(state.air_remaining(side)) > 0
+	if not keep:
+		_deactivate_air_mode_local()
+		_close_air_pick()
+		return
+	_air_for = side
+	_air_targets = _air_target_hexes(side)
+
+
+func _deactivate_air_mode_local() -> void:
+	_air_mode = false
+	_air_targets.clear()
+	_air_for = ""
+	_air_resume = {}
+	_air_batch_after = {}
+	_air_step_after = {}
+	mode = "normal"
+	if board != null:
+		board.mode = "normal"
 
 
 ## 一批多枚共用一张结果卡：每枚一行，骰条放各枚主骰与 Kill Roll。
@@ -7915,7 +8122,7 @@ func _toggle_air_split_window() -> void:
 	if side == "" or air_pick_window == null:
 		return
 	# 同一张可用空军窗：再点一次顶栏就是收起，不再另开数量行小窗。
-	if air_pick_window.visible and _air_pick_hex == "":
+	if air_pick_window.visible and _air_pick_split:
 		_close_air_pick()
 		_refresh()
 		return
@@ -8003,9 +8210,7 @@ func _start_air_mode(for_side := "") -> void:
 	stack_expanded = false
 	board.clear_selection()
 	panel.visible = false
-	var highlights := {}
-	for hx in _air_targets:
-		highlights[hx] = Color(0.52, 0.40, 0.78, 0.42)
+	var highlights := _air_target_highlights()
 	board.set_highlights(highlights)
 	board.mode = "air"
 	board.queue_redraw()
@@ -8020,6 +8225,18 @@ func _resolve_air_target(hx: String) -> void:
 		return
 	if _is_net():
 		# 已点名批次的后续枚数也交给裁判结算，避免本机空袭骰与裁判分叉。
+		if _air_pick_stays_open():
+			var panel_open := air_pick_window != null and air_pick_window.visible \
+				and _air_pick_side == use_side and not _air_pick_split
+			if panel_open:
+				_air_pick_busy = true
+				_refresh_air_pick_state()
+			if not _net_submit("air_strike", {"target": hx}):
+				if panel_open:
+					_air_pick_busy = false
+					_refresh_air_pick_state()
+				return
+			return
 		_net_submit("air_strike", {"target": hx})
 		_exit_air_mode()
 		return
@@ -8046,17 +8263,7 @@ func _resolve_air_target(hx: String) -> void:
 		return
 	_show_result("空袭", d, "barrage")
 	var resume := _air_resume.duplicate()
-	_end_mode()
-	_air_resume = {}
-	if not resume.is_empty():
-		var back := str(resume.get("hex", ""))
-		var keep: Array = resume.get("units", [])
-		if back != "" and not keep.is_empty():
-			_select_hex(back, bool(resume.get("expand", false)), keep)
-			selected_unit = str(resume.get("unit", selected_unit))
-			_refresh()
-		return
-	_select_hex(hx, false)
+	_finish_air_strike_flow(use_side, hx, resume)
 
 
 ## 空袭的减损点选落定后，回到原来的出卡与空袭态恢复。
@@ -8076,17 +8283,7 @@ func _air_after_choice() -> void:
 		return
 	_show_result("空袭", d, "barrage")
 	var resume: Dictionary = a.get("resume", {})
-	_end_mode()
-	_air_resume = {}
-	if not resume.is_empty():
-		var back := str(resume.get("hex", ""))
-		var keep: Array = resume.get("units", [])
-		if back != "" and not keep.is_empty():
-			_select_hex(back, bool(resume.get("expand", false)), keep)
-			selected_unit = str(resume.get("unit", selected_unit))
-			_refresh()
-		return
-	_select_hex(str(a.get("hx", "")), false)
+	_finish_air_strike_flow(str(a.get("use_side", "")), str(a.get("hx", "")), resume)
 
 
 func _primary_unit(ids: Array, preferred: String = "") -> String:
@@ -8219,6 +8416,8 @@ func _road_march_block_reason(uid: String) -> String:
 
 func _select_hex(hx: String, expand: bool, only_ids: Array = []) -> void:
 	_clear_victory_focus()
+	if _air_mode:
+		_close_air_pick()
 	_air_mode = false
 	_air_targets.clear()
 	_combat_previews.clear()
@@ -10387,6 +10586,7 @@ func _end_mode() -> void:
 	_air_resume = {}
 	_air_batch_after = {}
 	_air_step_after = {}
+	_close_air_pick()
 	if was_interrupt:
 		if (not _net_interrupt.is_empty() \
 				and str(_net_interrupt.get("side", "")) == interrupted_side) \
@@ -10582,6 +10782,7 @@ func _refresh() -> void:
 	# 只有影响 ZOC 的单位位置/掉步/DG/OOS 真的变了才清缓存；状态没变时
 	# 保留 ZOC/补给缓存，避免每次点击都重算 INS 全图。
 	state.sync_zoc_cache_for_repaint()
+	_sync_air_strike_mode()
 	# 1.6b/1.6e：已宣布未结算的炮击由裁判锁定名单。行动方席位把面板同步成
 	# 待结算状态；对手席位不显示炮击面板，只看待结算横幅与空军栏入口。
 	if _is_net() and not _net_pending_barrage.is_empty() and _net_pending_barrage_mine():
@@ -10672,7 +10873,7 @@ func _refresh() -> void:
 		mode_icon.visible = not _air_mode
 	if air_chip != null:
 		var split_open := split_side != "" and air_pick_window != null \
-			and air_pick_window.visible and _air_pick_hex == ""
+			and air_pick_window.visible and _air_pick_split
 		air_chip.add_theme_stylebox_override("panel", _chip_style(
 			Color(0.141, 0.106, 0.180, 1.0) if _air_mode or split_open \
 				else Color(0.141, 0.118, 0.090, 1.0),
@@ -10759,6 +10960,9 @@ func _refresh() -> void:
 		if str(sm.get("hex", "")) == "":
 			board.dz_ghost = str(sm.get("historicalHex", ""))
 	board.highlights = {}
+	if _air_mode:
+		for ahx in _air_targets:
+			board.highlights[str(ahx)] = Color(0.52, 0.40, 0.78, 0.42)
 	if _standing_pick_uid != "" and state.phase not in [GameState.Phase.MOVEMENT, GameState.Phase.EXPLOITATION]:
 		_standing_pick_uid = ""
 		_standing_pick_hexes = []
@@ -13276,6 +13480,8 @@ func _net_reset_view_cache() -> void:
 	_net_interrupt = {}
 	_net_interrupt_requested = ""
 	_net_pending_barrage = {}
+	_air_pick_busy = false
+	_net_view_dirty_refresh = false
 	_clear_barrage_panel_state()
 	if is_instance_valid(_net_decision_panel):
 		_net_decision_panel.visible = false
@@ -13314,6 +13520,11 @@ func _net_poll() -> void:
 		_net_pending_finish_ids = []
 		# 被拒后允许当前待选重新弹出：玩家能改选或重试，而不是窗已关死。
 		_net_decision_dirty = true
+		# 空袭等回包期间收到拒绝：恢复点名窗可操作，别让“等待结算…”卡死。
+		if _air_pick_busy:
+			_air_pick_busy = false
+			if air_pick_window != null and air_pick_window.visible:
+				_refresh_air_pick_state()
 		# 客机的拒绝是异步回包，_net_submit() 返回时还没到；必须在这里转成
 		# 可见提示，否则服务端拒绝后界面表现为“点了没反应”。
 		if net_guest != null:
@@ -13380,7 +13591,9 @@ func _net_poll() -> void:
 			_clear_barrage_panel_state()
 		_net_consume_air(c.view)
 		_net_consume_engineer(c.view)
+		_net_view_dirty_refresh = true
 		_refresh()
+		_net_view_dirty_refresh = false
 		_net_refresh_status()
 		_net_show_combat(c.view)
 		_net_resolve_pending_move()
@@ -13690,12 +13903,12 @@ func _net_after_refresh() -> void:
 	var keep_bridge := _net_decision_kind == "bridge" \
 		and bool(_net_decision_data.get("mine", false))
 	var keep_split := air_pick_window != null and air_pick_window.visible \
-		and _air_pick_hex == "" and _air_split_pending_side() != ""
-	# 点名窗（已锁定目标格）是纯本机 UI：和 PVE 一样，视图刷新不该把它关掉，
-	# 否则对手的一次同步就会让本方选好的空袭枚数丢失。
+		and _air_pick_split and _air_split_pending_side() != ""
+	# 点名窗（已锁定目标格/连续空袭等待下一目标）是纯本机 UI：和 PVE 一样，
+	# 视图刷新不该把它关掉，否则对手的一次同步就会让本方选好的空袭枚数丢失。
 	var keep_pick := _air_mode and air_pick_window != null and air_pick_window.visible \
-		and _air_pick_hex != "" and _side_can_see(_air_pick_side) \
-		and not _net_interrupt_blocks()
+		and not _air_pick_split and (_air_pick_hex != "" or _air_pick_await_target) \
+		and _side_can_see(_air_pick_side) and not _net_interrupt_blocks()
 	for w in [bridge_window, reinf_window, dz_window, air_window, air_aa_window,
 			air_pick_window, air_split_window, repl_window]:
 		if keep_dz and w == dz_window:

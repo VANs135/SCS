@@ -530,6 +530,8 @@ func _run() -> void:
 			var s3 := _last_submit(afb_fake)
 			check("空袭发出命令", s3.get("kind", ""), "air_strike")
 			check("空袭携带目标", s3.get("payload", {}).get("target", ""), at)
+			check("AFB 空袭提交后点名窗保持打开", afb.air_pick_window.visible, true)
+			check("等待裁判回包时结算键置灰", afb.air_pick_fire.disabled, true)
 			# 窗口隔离：换成对手席位后，同一入口既不能开窗，也不能提交。
 			afb.local_side = "soviet"
 			afb._open_air_pick("axis", at)

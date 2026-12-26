@@ -1220,6 +1220,12 @@ func air_strike_rolls_per_turn() -> bool:
 	return true
 
 
+## AFB 1.9 操作优化：空袭结算后点名窗不自动收起，可继续点下一个目标格；
+## 只有玩家点面板 × 或本方空袭用完时才关闭。
+func air_pick_stays_open() -> bool:
+	return true
+
+
 func air_strike_result(_side: String, rating: int, roll: int, mod: int) -> Dictionary:
 	var modified := roll + mod
 	return {"modified": modified, "dg": modified <= rating, "step": false}

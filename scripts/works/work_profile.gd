@@ -188,6 +188,12 @@ func air_strike_phases(_side: String) -> Array:
 	return []
 
 
+## UI 行为：结算一次空袭后，空袭点名窗是否保持打开以便直接点下一个目标格。
+## 只有 AFB 开启；其他作品仍按点完即收的旧流程。
+func air_pick_stays_open() -> bool:
+	return false
+
+
 # ---------------------------------------------------------------- common SCS 1.8 / neutral defaults
 ## Stacking is printed by each work (SCS 4.0), not by the series. 0 is a
 ## sentinel, not a playable value: `GameState.load_work()` refuses to start a
