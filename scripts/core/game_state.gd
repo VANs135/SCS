@@ -109,7 +109,7 @@ var ferry_crossings: Dictionary = {}
 ## 不按堆叠顺序替玩家消灭；阶段推进也停在这里，等拥有者决定。
 var overstack_pending: Array = []    # {side, hex, ids, excess, context}
 ## 4.0a：撤退造成的超堆叠不立即结算，延到下一个友军移动阶段末。
-## side -> {hex: until_turn}。只影响撤退那条路径；阶段末/战斗瞬间仍按作品规则。
+## side -> {uid: until_turn}。按单位记录，避免同格换人/拆分后误延后别的堆。
 var overstack_deferred: Dictionary = {}
 ## 9.0b/9.0d：界面还没指定承担单位的撤退折损 {ids, count, kind, side}。
 var retreat_loss_pending: Array = []
@@ -778,6 +778,7 @@ func _restore_state(snap: Dictionary) -> void:
 	ferry_crossings = (snap.get("ferry_crossings", ferry_crossings) as Dictionary).duplicate()
 	overstack_pending = (snap.get("overstack_pending", overstack_pending) as Array).duplicate(true)
 	overstack_deferred = (snap.get("overstack_deferred", {}) as Dictionary).duplicate(true)
+	_normalize_overstack_deferred()
 	retreat_loss_pending = (snap.get("retreat_loss_pending", []) as Array).duplicate(true)
 	_retreat_resolution = (snap.get("retreat_resolution", {}) as Dictionary).duplicate(true)
 	retreat_path_pending = (snap.get("retreat_path_pending", []) as Array).duplicate()
@@ -3416,7 +3417,9 @@ func _end_player_turn() -> void:
 	# （ROS 1.2a）。FJ/AFB/INS 若在这里也查，会把刚按撤退规则 DG、还没等到
 	# 下一个移动阶段拆分的堆直接消灭或重复 DG。
 	if profile != null and profile.overstack_check_turn_end():
-		apply_overstack(active_side, "end")
+		# ROS 1.2a 是“玩家回合结束时”检查全图超堆叠，包含对方退进本方的堆。
+		for sid in profile.side_ids():
+			apply_overstack(str(sid), "end")
 	if has_overstack_pending(active_side):
 		_log("超堆叠待拥有者选择，玩家回合不结束")
 		return
@@ -5893,9 +5896,17 @@ func _continue_retreat() -> void:
 		_retreat_resolution["step"] = step + 1
 		if not retreat_loss_pending.is_empty():
 			return
+	var retreated_ids: Array = (_retreat_resolution.get("ids", []) as Array).duplicate()
 	_retreat_resolution.clear()
 	_sync_engineer_ferries()
-	apply_overstack(side, "retreat")
+	# 4.0a：只检查因本次撤退而落脚的格；别处已有的超堆叠格不受这次撤退影响。
+	var retreated_hexes: Dictionary = {}
+	for uid in retreated_ids:
+		var suid := str(uid)
+		if is_alive(suid) and is_on_map(suid):
+			retreated_hexes[str(unit_state[suid]["hex"])] = true
+	if not retreated_hexes.is_empty():
+		apply_overstack(side, "retreat", [], retreated_hexes.keys())
 
 
 func _queue_retreat_loss(ids: Array, count: int) -> void:
@@ -6569,8 +6580,13 @@ func cleanup(side: String) -> void:
 	if profile != null:
 		profile.on_cleanup(self, side)
 	# Overstack is resolved at phase end (SCS 4.0a); cleanup only handles DG here.
-	if dg > 0:
-		notice = "%s 清理：解除 %d 枚 DG" % [side_name(side), dg]
+	var dg_after := 0
+	for uid in unit_state:
+		if is_on_map(uid) and unit_side(uid) == side and bool(unit_state[uid].get("dg", false)):
+			dg_after += 1
+	var removed := dg - dg_after
+	if removed > 0:
+		notice = "%s 清理：解除 %d 枚 DG" % [side_name(side), removed]
 	_log("%s 清理：DG 与超堆叠按本作规则处理" % side_name(side))
 
 
@@ -6593,59 +6609,113 @@ func _occupied_stacks(side: String) -> Dictionary:
 	return by_hex
 
 
-func apply_overstack(side: String, context: String, chosen: Array = []) -> Dictionary:
+func apply_overstack(side: String, context: String, chosen: Array = [],
+		only_hexes: Array = []) -> Dictionary:
 	var by_hex := _occupied_stacks(side)
 	var out := {"ok": true, "pending_hexes": []}
 	for hx in by_hex:
-		if _is_overstack_deferred(side, str(hx), context):
+		var shx := str(hx)
+		if not only_hexes.is_empty() and not only_hexes.has(shx):
+			continue
+		if context != "retreat" and _is_overstack_deferred(side, shx, context):
 			continue
 		var r := _apply_overstack_ids(side, by_hex[hx], context, chosen)
 		if bool(r.get("pending", false)):
 			out["ok"] = false
-			(out["pending_hexes"] as Array).append(str(hx))
+			(out["pending_hexes"] as Array).append(shx)
 	return out
 
 
-## 4.0a 的撤退延后只作用于“撤退造成的那一堆”。同一格在 grace 期内
-## 可能被再次攻击/再次撤退，但不会被提前结算；到期只在移动阶段末的
-## `context == "phase"` 调用里放行，避免移动阶段中的突袭撤退提前触发。
+## 4.0a：延后只作用于撤退的单位，到“该方下一个移动阶段末”放行。
+## 不能写死 turn+1：先手回合里后手撤退时，后手的移动阶段就在同一游戏回合。
+func _next_friendly_movement_turn(side: String) -> int:
+	if side == active_side:
+		return turn + 1
+	# 对手正在先手回合行动：后手尚未进行自己的回合，移动阶段还轮得到。
+	if first_side != "" and active_side == first_side:
+		return turn
+	return turn + 1
+
+
 func _is_overstack_deferred(side: String, hx: String, context: String) -> bool:
-	var by_hex: Dictionary = overstack_deferred.get(side, {})
-	if not by_hex.has(hx):
+	var by_uid: Dictionary = overstack_deferred.get(side, {})
+	if by_uid.is_empty():
 		return false
-	var until_turn := int(by_hex[hx])
-	if turn > until_turn:
-		by_hex.erase(hx)
-		if by_hex.is_empty():
-			overstack_deferred.erase(side)
-		return false
-	if turn < until_turn:
-		return true
-	return not (context == "phase" and phase_key() == "movement")
+	var active := false
+	var expire_at_movement := context == "phase" and phase_key() == "movement"
+	for uid in hex_units_side(hx, side):
+		var suid := str(uid)
+		if not by_uid.has(suid):
+			continue
+		var until_turn := int(by_uid[suid])
+		if turn > until_turn:
+			by_uid.erase(suid)
+		elif turn < until_turn:
+			active = true
+		elif expire_at_movement:
+			by_uid.erase(suid)
+		else:
+			active = true
+	if by_uid.is_empty():
+		overstack_deferred.erase(side)
+	return active
 
 
-func _mark_overstack_deferred(side: String, hx: String) -> void:
-	var by_hex: Dictionary = overstack_deferred.get_or_add(side, {})
-	by_hex[hx] = turn + 1
+func _mark_overstack_deferred(side: String, hx: String, only_ids: Array = []) -> void:
+	var by_uid: Dictionary = overstack_deferred.get_or_add(side, {})
+	var until_turn := _next_friendly_movement_turn(side)
+	var ids: Array = only_ids if not only_ids.is_empty() else hex_units_side(hx, side)
+	for uid in ids:
+		var suid := str(uid)
+		if unit_state.has(suid) and is_alive(suid) and unit_side(suid) == side:
+			by_uid[suid] = until_turn
 
 
 func _clear_overstack_deferred(side: String, hx: String) -> void:
-	var by_hex: Dictionary = overstack_deferred.get(side, {})
-	if not by_hex.has(hx):
+	var by_uid: Dictionary = overstack_deferred.get(side, {})
+	if by_uid.is_empty():
 		return
-	by_hex.erase(hx)
-	if by_hex.is_empty():
+	for uid in hex_units_side(hx, side):
+		by_uid.erase(str(uid))
+	if by_uid.is_empty():
 		overstack_deferred.erase(side)
 
 
 func _prune_deferred_overstack() -> void:
 	for side in overstack_deferred.keys():
-		var by_hex: Dictionary = overstack_deferred[side]
-		for hx in by_hex.keys():
-			if turn > int(by_hex[hx]):
-				by_hex.erase(hx)
-		if by_hex.is_empty():
+		var sside := str(side)
+		var by_uid: Dictionary = overstack_deferred[side]
+		for uid in by_uid.keys():
+			var suid := str(uid)
+			if not unit_state.has(suid) or not is_alive(suid) or is_exited(suid) \
+					or unit_side(suid) != sside \
+					or str(unit_state[suid].get("hex", "")) == "" \
+					or turn > int(by_uid[uid]):
+				by_uid.erase(uid)
+		if by_uid.is_empty():
 			overstack_deferred.erase(side)
+
+
+## 旧档是 {side: {hex: until_turn}}；读档时换成按当前该格单位记录。
+func _normalize_overstack_deferred() -> void:
+	for side in overstack_deferred.keys():
+		var raw = overstack_deferred[side]
+		if not (raw is Dictionary):
+			overstack_deferred.erase(side)
+			continue
+		var conv: Dictionary = {}
+		for key in (raw as Dictionary).keys():
+			var skey := str(key)
+			var until_turn := int(raw[key])
+			if unit_state.has(skey):
+				conv[skey] = until_turn
+			else:
+				for uid in hex_units_side(skey, str(side)):
+					conv[str(uid)] = until_turn
+		if conv.is_empty():
+			overstack_deferred.erase(side)
+		else:
+			overstack_deferred[side] = conv
 
 
 ## 旧存档迁移：旧版会把撤退超堆叠当 destroy 排进 pending，或者把 FJ/AFB/INS
@@ -6720,7 +6790,7 @@ func _apply_overstack_ids(side: String, ids: Array, context: String,
 	if ids.is_empty():
 		return {}
 	var hx := str(unit_state[ids[0]]["hex"])
-	if _is_overstack_deferred(side, hx, context):
+	if context != "retreat" and _is_overstack_deferred(side, hx, context):
 		return {"ok": true}
 	ids = _stacking_units(ids)
 	var limit := _stack_limit_at(hx, side)
@@ -6734,7 +6804,7 @@ func _apply_overstack_ids(side: String, ids: Array, context: String,
 		_drop_overstack_pending(hx, side)
 		return {"ok": true, "eliminated": []}
 	if effect == "defer":
-		_mark_overstack_deferred(side, hx)
+		_mark_overstack_deferred(side, hx, ids)
 		_drop_overstack_pending(hx, side)
 		_log("%s 在 %s 超堆叠（%d），按 4.0a 延到下一个移动阶段末" % [
 			side_name(side), hx, ids.size()])
@@ -6744,7 +6814,7 @@ func _apply_overstack_ids(side: String, ids: Array, context: String,
 		for uid in ids:
 			unit_state[uid]["dg"] = true
 		invalidate_zoc()
-		_mark_overstack_deferred(side, hx)
+		_mark_overstack_deferred(side, hx, ids)
 		_drop_overstack_pending(hx, side)
 		_log("%s 在 %s 超堆叠（%d），整堆 DG；按 4.0a 延到下一个移动阶段末" % [
 			side_name(side), hx, ids.size()])

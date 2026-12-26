@@ -14,11 +14,13 @@ func check(label: String, got, want) -> void:
 		print("FAIL  ", label, "  got=", got, " want=", want)
 
 
-func _pick_units(s, side: String, count: int, spot: String) -> Array:
+func _pick_units(s, side: String, count: int, spot: String, skip: Array = []) -> Array:
 	var picked: Array = []
 	for uid in s.unit_state:
 		if picked.size() >= count:
 			break
+		if skip.has(str(uid)):
+			continue
 		if s.unit_side(str(uid)) != side or not s.is_alive(str(uid)):
 			continue
 		if s._stacking_units([str(uid)]).is_empty():
@@ -31,14 +33,18 @@ func _pick_units(s, side: String, count: int, spot: String) -> Array:
 	return picked
 
 
-func _empty_spot(s, side: String, limit: int) -> String:
+func _empty_spot(s, side: String, limit: int, exclude: String = "") -> String:
 	for hx in s.hexes:
 		var h := str(hx)
+		if h == exclude:
+			continue
 		if not s.hex_units_side(h, "axis").is_empty():
 			continue
 		if not s.hex_units_side(h, "allied").is_empty():
 			continue
 		if not s.hex_units_side(h, "soviet").is_empty():
+			continue
+		if not s.hex_units_side(h, "german").is_empty():
 			continue
 		if s._stack_limit_at(h, side) == limit:
 			return h
@@ -52,7 +58,7 @@ func _init() -> void:
 	check("base turn end off", base.overstack_check_turn_end(), false)
 
 	var fj := WorkRegistry.create("fallschirmjaeger")
-	check("fj air drop end has no overstack check", fj.overstack_check_phases("axis").has("airDrop"), false)
+	check("fj air drop end checks overstack (SCS 4.0a)", fj.overstack_check_phases("axis").has("airDrop"), true)
 	check("fj other phases keep overstack checks", fj.overstack_check_phases("axis").has("movement"), true)
 	check("fj retreat defers", fj.overstack_effect("retreat"), "defer")
 	check("fj end is none", fj.overstack_effect("end"), "none")
@@ -69,7 +75,7 @@ func _init() -> void:
 	check("ins turn end off", ins.overstack_check_turn_end(), false)
 
 	var ros := WorkRegistry.create("rostov-41")
-	check("ros retreat dg", ros.overstack_effect("retreat"), "dg")
+	check("ros retreat does not DG immediately (1.2a)", ros.overstack_effect("retreat"), "none")
 	check("ros end dg", ros.overstack_effect("end"), "dg")
 	check("ros turn end on", ros.overstack_check_turn_end(), true)
 
@@ -132,11 +138,10 @@ func _init() -> void:
 		s.turn = 3
 		s.phase = GameState.Phase.AIR_DROP
 		s.apply_overstack("allied", "end")
-		check("fj turn end is not a check", s.has_overstack_pending("allied"), false)
-		s.apply_overstack("allied", "phase")
-		check("fj air drop phase skips overstack", s.overstack_owner_picks("allied", "phase").is_empty(), true)
+		check("fj turn end itself is not a check", s.has_overstack_pending("allied"), false)
+		check("fj air drop phase catches overstack", s.overstack_owner_picks("allied", "phase").size() > 0, true)
 		s.phase = GameState.Phase.MOVEMENT
-		check("fj movement phase catches overstack", s.overstack_owner_picks("allied", "phase").size() > 0, true)
+		check("fj movement phase also catches overstack", s.overstack_owner_picks("allied", "phase").size() > 0, true)
 
 	# AFB 1.5: retreat overstack is DG, never destroy, and has no pending.
 	var a := GameState.new()
@@ -200,6 +205,107 @@ func _init() -> void:
 		}]
 		m._migrate_overstack_state()
 		check("old end pending drops when turn end is off", m.overstack_pending.is_empty(), true)
+
+	# 4.0a: 后手在第一玩家回合撤退，其移动阶段就在同一游戏回合，不能延到下一回合。
+	var same := GameState.new()
+	check("same-turn scenario loads", same.load_work("fallschirmjaeger", "5_1"), true)
+	var same_spot := _empty_spot(same, "allied", 4)
+	var same_ids := _pick_units(same, "allied", 5, same_spot)
+	check("same-turn five units", same_ids.size(), 5)
+	if same_spot != "" and same_ids.size() == 5:
+		same.turn = 1
+		same.first_side = "axis"
+		same.active_side = "axis"
+		same.phase = GameState.Phase.COMBAT
+		same.apply_overstack("allied", "retreat", [], [same_spot])
+		same.active_side = "allied"
+		same.phase = GameState.Phase.MOVEMENT
+		check("second player same-turn movement offers pick",
+			same.overstack_owner_picks("allied", "phase").size() > 0, true)
+
+	# 4.0a: 撤退只检查本次撤退落脚的格，别处已超堆叠的格不能被牵连。
+	var scope := GameState.new()
+	check("scope scenario loads", scope.load_work("autumn-for-barbarossa"), true)
+	var scope_a := _empty_spot(scope, "axis", 3)
+	var scope_b := _empty_spot(scope, "axis", 3, scope_a)
+	var scope_ids_a := _pick_units(scope, "axis", 4, scope_a)
+	var scope_ids_b := _pick_units(scope, "axis", 4, scope_b, scope_ids_a)
+	check("scope two overstacked hexes", [scope_ids_a.size(), scope_ids_b.size()], [4, 4])
+	if scope_ids_a.size() == 4 and scope_ids_b.size() == 4:
+		scope.turn = 1
+		scope.active_side = "axis"
+		scope.phase = GameState.Phase.COMBAT
+		scope.apply_overstack("axis", "retreat", [], [scope_a])
+		var dg_a := true
+		for uid in scope_ids_a:
+			if not scope.is_dg(uid):
+				dg_a = false
+		var dg_b := false
+		for uid in scope_ids_b:
+			if scope.is_dg(uid):
+				dg_b = true
+		check("retreat hex is DG", dg_a, true)
+		check("unrelated overstacked hex is untouched", dg_b, false)
+
+	# AFB 1.5: 同一格在延后期内再次撤退，新退进来的单位也必须立即 DG。
+	var again := GameState.new()
+	check("repeat retreat scenario loads", again.load_work("autumn-for-barbarossa"), true)
+	var again_spot := _empty_spot(again, "axis", 3)
+	var again_ids := _pick_units(again, "axis", 4, again_spot)
+	check("repeat retreat four units", again_ids.size(), 4)
+	if again_spot != "" and again_ids.size() == 4:
+		again.turn = 1
+		again.active_side = "axis"
+		again.phase = GameState.Phase.COMBAT
+		again.apply_overstack("axis", "retreat", [], [again_spot])
+		var late_ids := _pick_units(again, "axis", 1, again_spot, again_ids)
+		check("repeat retreat late unit placed", late_ids.size(), 1)
+		if late_ids.size() == 1:
+			var late := str(late_ids[0])
+			again.apply_overstack("axis", "retreat", [], [again_spot])
+			check("repeat retreat DGs the newcomer", again.is_dg(late), true)
+
+	# ROS 1.2a/1.4: 撤退不当场 DG；清理阶段保留/补超堆叠 DG；回合末查双方。
+	var ros_state := GameState.new()
+	check("ros scenario loads", ros_state.load_work("rostov-41", "2.1"), true)
+	var ros_spot := _empty_spot(ros_state, "soviet", 3)
+	var ros_ids := _pick_units(ros_state, "soviet", 4, ros_spot)
+	check("ros four units", ros_ids.size(), 4)
+	if ros_spot != "" and ros_ids.size() == 4:
+		ros_state.turn = 1
+		ros_state.first_side = "axis"
+		ros_state.active_side = "axis"
+		ros_state.phase = GameState.Phase.COMBAT
+		ros_state.apply_overstack("soviet", "retreat", [], [ros_spot])
+		var ros_any_dg := false
+		for uid in ros_ids:
+			if ros_state.is_dg(uid):
+				ros_any_dg = true
+		check("ros retreat does not DG immediately", ros_any_dg, false)
+		var normal_spot := _empty_spot(ros_state, "soviet", 3, ros_spot)
+		var normal_ids := _pick_units(ros_state, "soviet", 1, normal_spot, ros_ids)
+		if normal_ids.size() == 1:
+			ros_state.unit_state[str(normal_ids[0])]["dg"] = true
+		ros_state.cleanup("soviet")
+		var ros_all_dg := true
+		for uid in ros_ids:
+			if not ros_state.is_dg(uid):
+				ros_all_dg = false
+		check("ros cleanup adds DG to overstacked stack", ros_all_dg, true)
+		if normal_ids.size() == 1:
+			check("ros cleanup clears non-overstacked DG", ros_state.is_dg(str(normal_ids[0])), false)
+		# 回合末检查：当前是德军回合，苏军超堆叠也必须被 DG。
+		for uid in ros_ids:
+			ros_state.unit_state[uid]["dg"] = false
+		ros_state.first_side = "axis"
+		ros_state.active_side = "axis"
+		ros_state.phase = GameState.Phase.CLEANUP
+		ros_state._end_player_turn()
+		var ros_end_dg := true
+		for uid in ros_ids:
+			if not ros_state.is_dg(uid):
+				ros_end_dg = false
+		check("ros player-turn end checks non-active side too", ros_end_dg, true)
 
 	print("FAILURES: ", fails)
 	quit(0 if fails == 0 else 1)

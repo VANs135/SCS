@@ -210,10 +210,11 @@ func stacking_limit_for(_hex_features: Dictionary, _side: String) -> int:
 
 
 func overstack_check_phases(_side: String = "") -> Array:
-	# FJ 2.6a 机降按机场 Ju-52 点数容量落场，同格可超过 4 个单位；落地后的
-	# 超堆叠留到移动阶段末再按 SCS 4.0a 拆分，空降阶段末不查。
-	return ["reinforcement", "preBarrage", "roadMarch", "movement", "barrage",
-		"combat", "exploitation", "supply", "dgRemoval", "cleanup", "reorganization"]
+	# SCS 4.0a：每个阶段结束时都查堆叠；FJ 1.3 只改上限与豁免类别，
+	# 2.5a/2.6a 的落场步数/机场容量不是地面堆叠豁免，空降阶段末同样要查。
+	return ["reinforcement", "preBarrage", "airDrop", "roadMarch", "movement",
+		"barrage", "combat", "exploitation", "supply", "dgRemoval", "cleanup",
+		"reorganization"]
 
 
 func overstack_effect(context: String) -> String:

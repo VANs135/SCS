@@ -399,7 +399,11 @@ func count_offmap_as_loss(side: String, _entry: Dictionary) -> bool:
 
 
 ## ROS-1.2a replaces SCS 4.0a's destruction with DG for overstacking.
-func overstack_effect(_context: String) -> String:
+## 1.2a 的检查时点是玩家回合结束与任何战斗/突袭瞬间，不是撤退结束本身；
+## 撤退造成的超堆叠留到这些时点（或清理阶段）再 DG。
+func overstack_effect(context: String) -> String:
+	if context == "retreat":
+		return "none"
 	return "dg"
 
 
@@ -933,9 +937,15 @@ func on_unit_eliminated(state, uid: String) -> void:
 		state.log_event("%s 永久消灭（重建骰 %d）" % [state.unit_name(uid), roll])
 
 
-## ROS-1.4: DG is removed in the owning player's cleanup phase.
+## ROS-1.4: 清理阶段移除 DG，但超堆叠堆上的 DG 保留，未标 DG 的超堆叠堆补上。
 func on_cleanup(state, side: String) -> void:
-	state.clear_dg(side)
+	for uid in state.unit_state:
+		if not state.is_on_map(uid) or state.unit_side(uid) != side:
+			continue
+		var hx := str(state.unit_state[uid]["hex"])
+		var over: bool = state.stack_count(hx, side) > state._stack_limit_at(hx, side)
+		state.unit_state[uid]["dg"] = over
+	state.invalidate_zoc()
 
 
 func on_turn_begin(state) -> void:

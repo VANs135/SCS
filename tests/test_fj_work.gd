@@ -214,7 +214,7 @@ func _run() -> void:
 	check("aborted jumper returns on next day turn", air.airdrop_roster().has("C273"), true)
 
 	_check_landing_losses()
-	_check_airdrop_overstack_deferred()
+	_check_airdrop_overstack_checked()
 	_check_support_barrage()
 	_check_scatter_field_load()
 	_check_airlanding_control()
@@ -312,8 +312,8 @@ func _check_landing_losses() -> void:
 		state.barrage_targets("C044").has("10.21"), true)
 
 
-## FJ 2.6a：空降阶段末机降落地超堆叠不立即消灭；移动阶段末才要求拆分。
-func _check_airdrop_overstack_deferred() -> void:
+## SCS 4.0a：每个阶段末都查堆叠；FJ 的空降/机降落场超堆叠在空降阶段末就要拆分。
+func _check_airdrop_overstack_checked() -> void:
 	var state := _match("5.3")
 	_advance_air(state)
 	check("air drop phase reached", state.phase, GameState.Phase.AIR_DROP)
@@ -324,9 +324,7 @@ func _check_airdrop_overstack_deferred() -> void:
 		state._place_unit(uid, "57.04", false)
 	state.invalidate_zoc()
 	state.end_phase()
-	check("air drop end does not destroy landing overstack", [state.phase_key(), state.has_overstack_pending("axis")], ["movement", false])
-	state.end_phase()
-	check("movement end asks to split landing overstack", state.has_overstack_pending("axis"), true)
+	check("air drop end asks to split landing overstack", [state.phase_key(), state.has_overstack_pending("axis")], ["airDrop", true])
 
 
 ## FJ 伞降/机降重武器带 abilities.barrage 与弹幕值，但数据上不是正规炮兵；
