@@ -273,7 +273,12 @@ func _step_reinforcement() -> Dictionary:
 			if gi < 0:
 				continue
 			var seq0 := state.reinforcement_seq
-			if _deploy_group(gi):
+			# 可选增援带单格入场（如 INS 5.11 的 C31.09）时 _deploy_group 没有
+			# 多格可挑，必须走规则层的「接受」路径，不能落到收尾被当作放弃。
+			var single_optional := bool(g.get("optional", false)) \
+				and int(g.get("entered", 0)) == 0 \
+				and state.reinforcement_entry_hexes(gi).size() < 2
+			if _deploy_group(gi) or (single_optional and state.resolve_reinforcement(gi, "enter")):
 				if state.reinforcement_seq != seq0:
 					_reinf_note(int(state.last_reinforcement.get("count", 1)))
 					# 最后一组落完就收窗；否则 PVE 会多停一步才进下一阶段。

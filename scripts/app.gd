@@ -456,10 +456,10 @@ var selected_units: Array = []
 var stack_all: Array = []
 var selected_unit := ""
 var stack_expanded := false
-## 道路行军/移动阶段点字母入场区（INS 印图 A–L）的堆叠：这里不是普通堆叠，
-## 左侧按“入场单位窗口”列全堆，默认一个都不选；道路行军一次只挑一枚，
-## 移动阶段可自己多选后整批移动。入场是挑选单位，不是整堆全选后逐个去掉。
-## 地图上的普通堆叠窗不变。
+## 道路行军/移动阶段点字母入场区（INS 印图 A–L）的堆叠，或移动阶段点
+## 本回合增援到场格的堆叠：这里不是普通堆叠，左侧按“入场单位窗口”列全堆，
+## 默认一个都不选；道路行军一次只挑一枚，移动阶段可自己多选后整批离开。
+## 入场是挑选单位，不是整堆全选后逐个去掉。地图上的普通堆叠窗不变。
 var entry_pick_open := false
 var entry_single_pick := false
 ## During setup, double-clicking an anchor stack opens its counters. `true`
@@ -5014,8 +5014,13 @@ func _refresh_reinf_window() -> void:
 			var optional_row := HBoxContainer.new()
 			optional_row.add_theme_constant_override("separation", 3)
 			reinf_list.add_child(optional_row)
-			var enter_optional := _reinf_button("入场 · 德军 +%d VP" % int(c["vpCost"]),
-				Color(0.20, 0.36, 0.21))
+			var enter_text := "入场"
+			if state.profile != null and state.profile.has_method("optional_reinforcement_cost_label"):
+				var cost_txt := str(state.profile.optional_reinforcement_cost_label(state, c))
+				if cost_txt != "":
+					# 由作品层给出方向：INS 当前方扣分，FJ 对手得分。
+					enter_text += " · " + cost_txt
+			var enter_optional := _reinf_button(enter_text, Color(0.20, 0.36, 0.21))
 			enter_optional.pressed.connect(func(): _reinf_decide(idx, "enter"))
 			optional_row.add_child(enter_optional)
 			var decline := _reinf_button("放弃", Color(0.22, 0.22, 0.26))
@@ -8169,6 +8174,18 @@ func _entry_window_phase() -> bool:
 		or state.phase == GameState.Phase.MOVEMENT)
 
 
+## 会打开“入场单位窗口”（默认不选）的格：道路行军/移动阶段的字母入场区，
+## 以及可移动阶段里本回合有增援到场、且到场单位还留在落点的增援堆叠。
+func _is_entry_pick_hex(hx: String) -> bool:
+	if state == null or hx == "":
+		return false
+	if _entry_window_phase() and state.is_entry_hex(hx):
+		return true
+	if not (_entry_window_phase() or _is_phased_move()):
+		return false
+	return state.has_reinforcement_arrival_at(hx, str(state.active_side))
+
+
 ## 道路行军阶段这一枚为什么不能动：给堆叠窗/入场窗置灰与悬浮提示用。
 ## 空字符串表示可动。movement_block_reason() 负责已道路行军、渡口、Polder
 ## 等通用禁动；road_march_blockers() 负责 1.12a 的道路/堆叠/DG/断补/距敌。
@@ -8228,13 +8245,14 @@ func _select_hex(hx: String, expand: bool, only_ids: Array = []) -> void:
 		selectable = shown.filter(func(uid): return not _move_selection_blocked(str(uid)))
 	selected_hex = hx
 	# 字母入场区（印图 A–L）在道路行军/移动阶段开“入场单位窗口”：列全堆、
-	# 默认不选。道路行军只挑一枚；移动阶段可以自己多选后整堆移动。
-	entry_pick_open = _entry_window_phase() and state.is_entry_hex(hx) \
+	# 默认不选。本回合增援到场格（如 5.11 的 C31.09）在可移动阶段同样处理，
+	# 让玩家自己挑要离开的单位，不必从全选状态逐个取消。
+	entry_pick_open = _is_entry_pick_hex(hx) \
 		and not shown.is_empty() and only_ids.is_empty()
 	entry_single_pick = entry_pick_open and state.phase == GameState.Phase.ROAD_MARCH
 	if entry_pick_open:
-		# 入场区堆叠不是普通堆叠：道路行军与移动阶段都默认不选，
-		# 由玩家逐枚点选；道路行军只挑一枚，移动阶段可多选后整批移动。
+		# 入场区/增援堆叠不是普通堆叠：默认不选，由玩家逐枚点选；
+		# 道路行军只挑一枚，移动阶段可多选后整批移动。
 		selected_units = []
 		selected_unit = ""
 		stack_expanded = true
@@ -10556,8 +10574,9 @@ func _sync_end_button_state() -> void:
 func _refresh() -> void:
 	if state == null:
 		return
-	# 入场窗口只属于道路行军/移动阶段；阶段一结束就收掉，避免下一阶段还挂着“入场单位”。
-	if not _entry_window_phase() or selected_hex == "" or not state.is_entry_hex(selected_hex):
+	# 入场窗口只属于可移动阶段；阶段一结束或选中的不再是入场区/增援堆叠就收掉，
+	# 避免下一阶段还挂着“入场单位”。
+	if not _is_entry_pick_hex(selected_hex):
 		entry_pick_open = false
 		entry_single_pick = false
 	# 只有影响 ZOC 的单位位置/掉步/DG/OOS 真的变了才清缓存；状态没变时

@@ -1044,6 +1044,8 @@ func view_for(seat: String) -> Dictionary:
 			"barragedTurn": int(st.get("barraged_turn", -1)),
 			"airDroppedTurn": int(st.get("air_dropped_turn", -1)),
 			"entryTurn": int(st.get("entry_turn", -1)),
+			"reinfTurn": int(st.get("reinf_turn", -1)),
+			"reinfHex": str(st.get("reinf_hex", "")),
 			"noMoveTurn": int(st.get("no_move_turn", -1)),
 			"roadMarched": bool(st.get("road_marched", false)),
 			"airMoves": int(st.get("air_moves", 0)),

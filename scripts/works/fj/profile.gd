@@ -94,6 +94,14 @@ func objective_side() -> String:
 	return "axis"
 
 
+## FJ 可选增援由盟军带回地图、德军得分：按钮沿用「德军 +N VP」正向口径。
+func optional_reinforcement_cost_label(state, group: Dictionary) -> String:
+	var cost := int(group.get("vpCost", 0))
+	if cost <= 0:
+		return ""
+	return "%s +%d VP" % [state.side_name("axis"), cost]
+
+
 func default_side() -> String:
 	return "axis"
 

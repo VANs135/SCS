@@ -2553,6 +2553,13 @@ func table_reinforcement_batches() -> Array:
 					"areas": [],
 					"hexes": [],
 				}
+				# 5.11 第 13 回合两个近卫旅是可选增援：印表行级 optional / vp_cost
+				# 必须随每个拆分后的组批次下传，消费方统一读 optional / vpCost。
+				if bool(row.get("optional", false)):
+					batch["optional"] = true
+				var vp_cost := int(row.get("vp_cost", row.get("vpCost", 0)))
+				if vp_cost > 0:
+					batch["vpCost"] = vp_cost
 				var use: Dictionary = _reinforcement_entry(group_entry) if group_entry != "" else parsed
 				batch["areas"] = (use.get("areas", []) as Array).duplicate()
 				batch["hexes"] = (use.get("hexes", []) as Array).duplicate()
@@ -2643,6 +2650,7 @@ func _split_entry_prefix(label: String) -> Dictionary:
 ## `pending_reinforcements` and are retried next turn.
 func place_due_reinforcements(side: String) -> int:
 	var placed := 0
+	var new_groups := 0
 	var still_due: Array = []
 	var labels: Array = []
 	var area_labels: Array = []
@@ -2654,8 +2662,13 @@ func place_due_reinforcements(side: String) -> int:
 		if bool(batch.get("optional", false)) and int(batch.get("entered", 0)) == 0:
 			_log("%s 放弃增援 %s" % [side_name(side), str(batch.get("formation", ""))])
 			continue
+		var first_arrival := int(batch.get("entered", 0)) == 0 \
+			and not bool(batch.get("vp_counted", false))
 		var r := _place_batch(batch, side)
-		placed += int(r.get("placed", 0))
+		var placed_here := int(r.get("placed", 0))
+		placed += placed_here
+		if first_arrival and placed_here > 0 and not (r.get("labels", []) as Array).is_empty():
+			new_groups += 1
 		for f in r.get("labels", []):
 			if not labels.has(str(f)):
 				labels.append(str(f))
@@ -2668,29 +2681,35 @@ func place_due_reinforcements(side: String) -> int:
 		if not (r.get("left", []) as Array).is_empty():
 			var rest: Dictionary = batch.duplicate(true)
 			rest["units"] = r["left"]
+			rest["entered"] = int(batch.get("entered", 0)) + placed_here
+			if first_arrival and placed_here > 0:
+				rest["vp_counted"] = true
 			still_due.append(rest)
 	due_reinforcements = still_due
 	pending_reinforcements = still_due.filter(
 		func(b): return str(b.get("side", "")) == side and int(b.get("turn", 1)) <= turn)
 	if placed > 0:
 		invalidate_zoc()
-		_record_placed(side, placed, labels, area_labels, hex_labels)
+		_record_placed(side, placed, labels, area_labels, hex_labels, new_groups)
 	if not pending_reinforcements.is_empty():
 		_log("%s 有 %d 批增援未能入场（入场区满或不通）" % [side_name(side), pending_reinforcements.size()])
 	return placed
 
 
-func _record_placed(side: String, placed: int, labels: Array, areas: Array, hexes: Array) -> void:
+func _record_placed(side: String, placed: int, labels: Array, areas: Array, hexes: Array,
+		groups: int = -1) -> void:
 	reinforcement_seq += 1
 	last_reinforcement = {
 		"side": side, "count": placed, "turn": turn,
 		"formations": labels, "areas": areas, "hexes": hexes,
 	}
 	# 5.11 的「第 13 回合起每带来一组增援 forfeit 2VP」需要逐次留账，
-	# last_reinforcement 只记最近一次，不能用于累计。
+	# last_reinforcement 只记最近一次，不能用于累计。groups 由调用方逐组判定：
+	# 同一组部分落位后余部后续回合到场，不再重复计组。
+	var group_count := groups if groups >= 0 else (maxi(1, labels.size()) if placed > 0 else 0)
 	reinforcement_log.append({
 		"side": side, "turn": turn, "count": placed,
-		"groups": maxi(1, labels.size()) if placed > 0 else 0,
+		"groups": group_count if placed > 0 else 0,
 	})
 
 
@@ -2728,7 +2747,7 @@ func _place_batch(batch: Dictionary, side: String) -> Dictionary:
 			left.append(u)
 			continue
 		_place_unit(uid, hx, bool(u.get("stepLoss", false)))
-		_mark_entry_area_arrival(uid, hx)
+		_mark_reinforcement_arrival(uid, hx)
 		if counts.has(hx):
 			counts[hx] += _stacking_units([uid]).size()
 		landed.append(uid)
@@ -2887,6 +2906,7 @@ func place_reinforcement_units(index: int, hx: String, uids: Array) -> Dictionar
 		if not bool(chk.get("ok", false)):
 			return {"ok": false, "reason": str(chk.get("reason", "")), "placed": 0}
 	var side := str(b.get("side", ""))
+	var first_arrival := int(b.get("entered", 0)) == 0 and not bool(b.get("vp_counted", false))
 	for uid in uids:
 		var step := false
 		for u in b.get("units", []):
@@ -2894,7 +2914,7 @@ func place_reinforcement_units(index: int, hx: String, uids: Array) -> Dictionar
 				step = bool(u.get("stepLoss", false))
 				break
 		_place_unit(str(uid), hx, step)
-		_mark_entry_area_arrival(str(uid), hx)
+		_mark_reinforcement_arrival(str(uid), hx)
 	var keep: Array = []
 	var gone: Array = b.get("placed_defs", [])
 	for u in b.get("units", []):
@@ -2912,10 +2932,13 @@ func place_reinforcement_units(index: int, hx: String, uids: Array) -> Dictionar
 			spent.append(str(uid))
 	b["placed_uids"] = spent
 	b["entered"] = int(b.get("entered", 0)) + uids.size()
+	if first_arrival:
+		b["vp_counted"] = true
 	due_reinforcements[index] = b
 	invalidate_zoc()
+	# 手工逐枚/多枚摆放同一组也只记一次 forfeit 组数。
 	_record_placed(side, uids.size(), [str(b.get("formation", ""))],
-		b.get("areas", []), [hx])
+		b.get("areas", []), [hx], 1 if first_arrival else 0)
 	if keep.is_empty():
 		if profile != null and profile.reinforcement_shift_max() > 0:
 			# 3.3 按组决策，一组摆完就出队。
@@ -3069,22 +3092,28 @@ func resolve_reinforcement(index: int, action: String) -> bool:
 			side_name(str(b.get("side", ""))), str(b.get("formation", "")),
 			"/".join(shifted), turn + 1])
 		return true
+	var first_arrival := int(b.get("entered", 0)) == 0 and not bool(b.get("vp_counted", false))
 	if bool(b.get("optional", false)):
 		if int(b.get("turn", 1)) != turn or str(b.get("side", "")) != active_side:
 			return false
 		push_undo("接受增援")
 	var r := _place_batch(b, str(b.get("side", "")))
 	var left: Array = r.get("left", [])
+	var placed_here := int(r.get("placed", 0))
 	if left.is_empty():
 		due_reinforcements.remove_at(index)
 	else:
 		b["units"] = left
-		b["entered"] = int(b.get("entered", 0)) + int(r.get("placed", 0))
+		b["entered"] = int(b.get("entered", 0)) + placed_here
+		if first_arrival and placed_here > 0:
+			b["vp_counted"] = true
 		due_reinforcements[index] = b
-	if int(r.get("placed", 0)) > 0:
+	if placed_here > 0:
 		invalidate_zoc()
-		_record_placed(str(b.get("side", "")), int(r.get("placed", 0)),
-			r.get("labels", []), r.get("areas", []), r.get("hexes", []))
+		# 一组只计一次 forfeit：部分落位后余部后续回合到场，不再重复记组。
+		var new_groups := 1 if first_arrival and not (r.get("labels", []) as Array).is_empty() else 0
+		_record_placed(str(b.get("side", "")), placed_here,
+			r.get("labels", []), r.get("areas", []), r.get("hexes", []), new_groups)
 	return true
 
 
@@ -3125,9 +3154,12 @@ func _open_reinforcement() -> void:
 		if profile.reinforcement_shift_max() > 0:
 			# 3.3 的窗口不只服务移区：没有可移方向时（5.12 邻区都在图外）
 			# 仍要让玩家逐个选格入场，不能直接按印刷顺序塞进第一格。
-			# 但只有能移区的那一方需要这个窗口；另一方照旧自动入场。
+			# 另一方照旧自动入场，但带未决定可选增援的回合（5.11 盟军第 13 回合）
+			# 必须停下询问，否则会被 place_due_reinforcements 当作放弃跳过。
 			stop = active_side == profile.reinforcement_shift_side() \
 				and not reinforcement_groups_for(active_side).is_empty()
+			if not stop and _has_optional_reinforcement(active_side):
+				stop = true
 		else:
 			stop = not reinforcement_groups_for(active_side).is_empty()
 		if stop:
@@ -3137,6 +3169,17 @@ func _open_reinforcement() -> void:
 				side_name(active_side), reinforcement_choices.size()])
 			return
 	place_due_reinforcements(active_side)
+
+
+func _has_optional_reinforcement(side: String) -> bool:
+	for b in due_reinforcements:
+		if not (b is Dictionary):
+			continue
+		if str(b.get("side", "")) == side and int(b.get("turn", 1)) <= turn \
+				and bool(b.get("optional", false)) and int(b.get("entered", 0)) == 0 \
+				and not (b.get("units", []) as Array).is_empty():
+			return true
+	return false
 
 
 func _entry_pool(areas: Array, extra_hexes: Array) -> Array:
@@ -3181,7 +3224,8 @@ func _place_unit(uid: String, hx: String, step_loss: bool) -> void:
 		"hex": hx, "step_loss": step_loss, "dg": false, "oos": false,
 		"mp_spent": 0.0, "moved": false, "attacked": false,
 		"defended": false, "defend_exempt": false, "air_dropped_turn": -1,
-		"entry_turn": -1, "no_move_turn": -1,
+		"entry_turn": -1, "reinf_turn": -1, "reinf_hex": "",
+		"no_move_turn": -1,
 		"barraged_turn": -1, "start_in_ezoc": false, "eliminated": false,
 	}
 	set_control(hx, unit_side(uid))
@@ -4457,12 +4501,16 @@ func _in_entry_area(side: String, hx: String) -> bool:
 	return false
 
 
-## 1.12a Exception：只有“入场当回合”在入场区堆叠里的单位才可逐个道路行军。
-func _mark_entry_area_arrival(uid: String, hx: String) -> void:
+## 增援到场标记：记录到达回合和落格（当回合该格的增援堆叠默认不选单位）。
+## 1.12a Exception：其中只有落在字母入场区的单位才同时获得逐个道路行军豁免。
+func _mark_reinforcement_arrival(uid: String, hx: String) -> void:
 	if not unit_state.has(uid):
 		return
+	var st: Dictionary = unit_state[uid]
+	st["reinf_turn"] = turn
+	st["reinf_hex"] = hx
 	if _in_entry_area(unit_side(uid), hx):
-		unit_state[uid]["entry_turn"] = turn
+		st["entry_turn"] = turn
 
 
 func _entry_area_road_march_exception(side: String, hx: String, st: Dictionary) -> bool:
@@ -5610,6 +5658,21 @@ func log_event(s: String) -> void:
 
 func is_entry_hex(hx: String) -> bool:
 	return entry_hex_set.has(hx)
+
+
+## 该格是否已有本回合增援到场、且仍在增援落点的已方单位。移动阶段点这种
+## 增援堆叠默认不选任何单位，由玩家自己挑要离开的算子。
+func has_reinforcement_arrival_at(hx: String, side: String = "") -> bool:
+	for raw in hex_units(hx):
+		var uid := str(raw)
+		if not is_alive(uid) or is_exited(uid):
+			continue
+		if side != "" and unit_side(uid) != side:
+			continue
+		var st: Dictionary = unit_state.get(uid, {})
+		if int(st.get("reinf_turn", -1)) == turn and str(st.get("reinf_hex", "")) == hx:
+			return true
+	return false
 
 
 ## 指定字母入场区（INS 印图 A–L）是否包含该格。

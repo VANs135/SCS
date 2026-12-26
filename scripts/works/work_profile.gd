@@ -602,6 +602,16 @@ func checks_overstack_at_combat() -> bool:
 
 
 # ---------------------------------------------------------------- optional hooks
+## 可选增援「入场」按钮的 VP 代价文案（不含「入场 · 」前缀）。
+## 默认口径：由当前行动方付出代价（如 INS 5.11 盟军 −2 VP）；FJ 这类
+## 由对手得分且写正向 VP 的作品自行覆写。
+func optional_reinforcement_cost_label(state, group: Dictionary) -> String:
+	var cost := int(group.get("vpCost", 0))
+	if cost <= 0:
+		return ""
+	return "%s −%d VP" % [state.side_name(str(state.active_side)), cost]
+
+
 ## PVE 指挥官简报。基类故意返回空：只有作品自己的剧本数据能支撑公开目标、
 ## 关键格与兵力备注时才覆写；外壳不得替作品臆造评估值。
 func ai_brief(_state, _side: String) -> Dictionary:

@@ -47,7 +47,8 @@ static func apply(state, view: Dictionary) -> bool:
 				"hex": "", "step_loss": false, "dg": false, "oos": false,
 				"mp_spent": 0.0, "moved": false, "attacked": false,
 				"defended": false, "defend_exempt": false, "air_dropped_turn": -1,
-				"entry_turn": -1, "no_move_turn": -1, "barraged_turn": -1,
+				"entry_turn": -1, "reinf_turn": -1, "reinf_hex": "",
+				"no_move_turn": -1, "barraged_turn": -1,
 				"start_in_ezoc": false, "eliminated": false,
 			}
 		var src: Dictionary = units[raw_uid]
@@ -77,6 +78,10 @@ static func apply(state, view: Dictionary) -> bool:
 			st["air_dropped_turn"] = int(src.get("airDroppedTurn", -1))
 		if src.has("entryTurn"):
 			st["entry_turn"] = int(src.get("entryTurn", -1))
+		if src.has("reinfTurn"):
+			st["reinf_turn"] = int(src.get("reinfTurn", -1))
+		if src.has("reinfHex"):
+			st["reinf_hex"] = str(src.get("reinfHex", ""))
 		if src.has("noMoveTurn"):
 			st["no_move_turn"] = int(src.get("noMoveTurn", -1))
 		if src.has("airMoves"):
