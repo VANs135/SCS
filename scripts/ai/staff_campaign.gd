@@ -3,6 +3,7 @@ extends RefCounted
 ## 编制任务跨行动阶段保留。临时命令压在原令之上，到期或达成后重新检查原令。
 const Objective = preload("res://scripts/ai/staff_objective.gd")
 const Assault = preload("res://scripts/ai/ins_assault.gd")
+const Interdiction = preload("res://scripts/ai/staff_interdiction.gd")
 const NAMES := {"1abn":"英军第1空降师","82abn":"第82空降师","101abn":"第101空降师","xxx_corps":"第30军","polish":"波兰旅"}
 const DIVISIONS := {"1abn":"1st British Airborne Division","82abn":"82nd US Airborne Division",
 	"101abn":"101st US Airborne Division","polish":"1st Polish Airborne Brigade"}
@@ -12,6 +13,7 @@ const BRIDGES := {
 const STYLES := {"press":"快速推进","secure":"稳步夺控","hold":"固守接应"}
 const FORMATIONS := "(?i)(?:第?(?:伞兵|空降|英军|美军)?第?(?:101|一〇一|82|八十二|1|一)(?:空降|伞兵)?师|第?(?:30|三十|xxx)军|波兰旅)"
 var orders := {}
+var pending := {}
 var notes := []
 var _alerts := []
 var _map := Objective.new()
@@ -31,6 +33,92 @@ static func _fid(token: String) -> String:
 	return "polish" if token == "波兰旅" else "1abn"
 
 
+# 预约使用作品阶段表中的位置，不用枚举值推算先后。空降和结算留给玩家。
+const ACTIONS := {"道路行军":"roadMarch","行军":"roadMarch","炮击":"barrage","轰炸":"barrage","移动":"movement","战斗":"combat","进击":"exploitation"}
+const NEXT_TURN := "下(?:一|1)?个?回合"
+const NEXT_PHASE := "下(?:一|1)?个?阶段"
+
+static func has_timing(text: String) -> bool:
+	return "阶段" in text or RegEx.create_from_string(NEXT_TURN).search(text)!=null
+
+
+static func _timing(s: GameState, text: String, span: int) -> Dictionary:
+	var next_turn := RegEx.create_from_string(NEXT_TURN).search(text)!=null
+	var phase_hit := RegEx.create_from_string(NEXT_PHASE).search(text)
+	if text.count("阶段")>1 or "下下" in text or (next_turn and _has(text,["本回合","这个回合"])):
+		return {"error":"同一编制请指定一个明确的执行时间。"}
+	var start := s.turn + int(next_turn)
+	var phase := ""
+	var seq := s.profile.phase_order("allied")
+	var index := seq.find(s.phase_key())
+	var named := RegEx.create_from_string("("+"|".join(ACTIONS.keys())+")阶段").search(text)
+	if named!=null:
+		phase = ACTIONS[named.get_string(1)]
+		if seq.find(phase)<index and "本回合" in text:
+			return {"error":"本次行动已过指定阶段。"}
+		if not next_turn and (seq.find(phase)<index or (seq.find(phase)==index and "下" in text.left(named.get_start()).right(3))):
+			start += 1
+	elif phase_hit!=null:
+		var available := s.phase_sequence("allied")
+		for step in range(1,seq.size()+1):
+			var key: String = seq[(index+step)%seq.size()]
+			if key in ACTIONS.values() and GameState.PHASE_BY_ID[key] in available:
+				phase = key
+				start = s.turn + int(index+step>=seq.size())
+				break
+	elif _has(text,["本阶段","这个阶段","当前阶段"]):
+		phase = s.phase_key()
+	if "阶段" in text and (phase not in ACTIONS.values() or phase not in seq or (phase_hit!=null and next_turn)):
+		return {"error":"请写明下一阶段，或指定道路行军、炮击、移动、战斗、进击阶段。"}
+	if start>int(s.scenario.get("lastTurn",14)):
+		return {"error":"指定的执行时间已超出剧本期限。"}
+	if phase!="" and start==s.turn and GameState.PHASE_BY_ID[phase] not in s.phase_sequence("allied"):
+		return {"error":"本次行动没有指定阶段，请另选时间。"}
+	var duration := duration_of(RegEx.create_from_string(NEXT_TURN).sub(text,"",true))
+	if phase!="" and "本回合" in text and not _has(text,["阶段起","阶段开始"]):
+		duration = 0
+		span = 0
+	if duration==0:
+		duration = span
+	var ongoing := _has(text,["阶段起","阶段开始","回合起","回合开始","直到","直至","持续到"])
+	var single := phase!="" and duration==0 and not ongoing
+	if duration==0 and (single or (next_turn and not ongoing)):
+		duration = 1
+	var label := "第%d回合" % start
+	if phase!="":
+		label += s.profile.phase_label(phase)+"阶段"
+	return {"since":start,"start_phase":phase,"single_phase":single,"when":label,
+		"duration":duration,"expires":start+duration-1 if duration else -1,
+		"deferred":start>s.turn or (phase!="" and phase!=s.phase_key())}
+
+
+func has_commands() -> bool:
+	return not orders.is_empty() or not pending.is_empty()
+
+
+func _activate(o: Dictionary) -> void:
+	if not orders.has(o.fid) or (o.duration==0 and not o.tasks.any(func(t):return t.code=="stand")):
+		orders[o.fid] = []
+	orders[o.fid].append(o)
+
+
+func _start_due(s: GameState) -> void:
+	var seq := s.profile.phase_order("allied")
+	for fid in pending.keys():
+		var o: Dictionary = pending[fid]
+		var delta := seq.find(s.phase_key())-seq.find(o.start_phase) if o.start_phase!="" else 0
+		if s.turn<o.since or (s.turn==o.since and delta<0):
+			continue
+		pending.erase(fid)
+		if s.turn>o.since or delta>0:
+			notes.append(NAMES[fid]+"　错过"+o.when+"，预约未执行")
+			continue
+		o.deferred = false
+		o.erase("replaces")
+		_activate(o)
+		s.log_event("参谋执行预约　"+NAMES[fid]+"　"+o.when)
+
+
 static func duration_of(line: String) -> int:
 	if RegEx.create_from_string("(本|这|当前|这个|这一|仅一|仅1)(个)?回合").search(line):
 		return 1
@@ -46,6 +134,8 @@ static func _has(line: String, words: Array) -> bool:
 
 
 static func _bridge(s: GameState, code: String) -> Dictionary:
+	if code=="arnhem" and s.scenario.get("scenarioId")=="5.9":
+		return {"code":code,"label":"安恒公路桥北侧桥头","points":[s.profile.ARNHEM_CITY_HEX],"marker":BRIDGES[code][0],"north":true}
 	var spec: Array = BRIDGES[code]
 	for b in s.bridges:
 		if b.id != spec[0]:
@@ -90,6 +180,10 @@ func _contingency(s: GameState, fid: String, line: String) -> Dictionary:
 		"label":"若%s被毁，留桥接部队到岸边，工程作业请示确认" % site.label}}
 
 
+const STAND := ["原地固守","原地待命","就地防御","就地固守","就地坚守","原地防御","坚守原地","原地坚守","坚守现有阵地","守住当前位置","固守现有阵地","守住现有阵地","固守原地","就地防守","原地防守","坚守阵地","固守阵地","保持阵地","就地待命","按兵不动","原地不动"]
+const RESUME := ["继续推进","继续前进","沿原方向推进","按原计划推进","继续向前推进","恢复推进"]
+const CLEAR := ["扫清","清除","肃清","扫荡","清障","歼灭","消灭当面","打掉阻击","压制当面","攻击当面","进攻当面","消灭眼前"]
+
 func _clause(s: GameState, fid: String, line: String, duration: int) -> Dictionary:
 	var tasks := []
 	var contingency := _contingency(s,fid,line)
@@ -130,9 +224,23 @@ func _clause(s: GameState, fid: String, line: String, duration: int) -> Dictiona
 		if fid != "xxx_corps":
 			return {"error":"请将地面补给走廊任务指派给第30军。"}
 		tasks.append({"code":"supply","label":"打通补给线","points":[]})
-	var sweep := fid == "xxx_corps" and _has(line,["扫清","清除","肃清","扫荡","清障","歼灭","消灭当面","打掉阻击","压制当面"])
+	var breach := "突破" in line
+	var sweep := breach or _has(line,CLEAR)
+	var stand := _has(line,STAND)
+	var resume := _has(line,RESUME)
+	var inherited := {}
+	var depth := 0
+	if stand:
+		var sequence := RegEx.create_from_string("(?:"+"|".join(CLEAR)+").*?(?:后|再|随即)[，,。 ]*(?:"+"|".join(STAND)+")")
+		if (not sweep and "进攻" in line) or (sweep and not sequence.search(line)) or resume or not tasks.is_empty() or not contingency.is_empty() or _has(line,["推进","前往","抢占","夺取","占领","接应","会合"]):
+			return {"error":"原地守备与其他行动请分开下令，并注明各自执行时间。"}
+
 	if sweep:
-		tasks.append({"code":"clear","label":"先突袭弱点、合击当面守军","points":[],"destroy":"歼灭" in line})
+		var label := "先突袭弱点、合击当面守军" if fid=="xxx_corps" else "清除本部两格内可见敌军"
+		tasks.append({"code":"clear","label":"比较当面阵地，集中兵力打开一处缺口" if breach else label,
+			"points":[],"destroy":"歼灭" in line,"breach":breach})
+	if stand:
+		tasks.append({"code":"stand","label":"清敌后就地固守" if sweep else "在执行时所在位置固守，不主动出击","points":[]})
 	var peer := ""
 	if _has(line,["待援","接应","会合","会和","汇合","会师","接通","接替"]):
 		if _has(line,["82师","82空降师","八十二师"]):
@@ -144,10 +252,32 @@ func _clause(s: GameState, fid: String, line: String, duration: int) -> Dictiona
 		if peer == "" or peer == fid:
 			return {"error":"请明确%s要接应的友军。" % NAMES[fid]}
 		tasks.append({"code":"link","label":"会合"+NAMES[peer],"peer":peer,"points":[]})
-	if tasks.is_empty() or (sweep and codes.is_empty()):
+	if (tasks.is_empty() or (sweep and codes.is_empty())) and not stand:
 		var place := _map.parse(s,line,"")
-		if place.has("error") or (tasks.is_empty() and place.is_empty() and contingency.is_empty()):
-			return {"error":"请为%s指定可识别的桥梁或地名。" % NAMES[fid]}
+		if place.has("error"):
+			return place
+		if place.is_empty() and resume:
+			var stack: Array = orders.get(fid,[])
+			for n in range(stack.size()-1,-1,-1):
+				var prior: Dictionary = stack[n]
+				if prior.expires>=0 and prior.expires<s.turn:
+					continue
+				var objectives: Array = prior.tasks.filter(func(t):return t.has("marker") or t.code=="place" or (t.code=="link" and fid=="xxx_corps"))
+				if objectives.is_empty():
+					continue
+				if prior.hold or prior.tasks.any(func(t):return t.code=="delay"):
+					return {"error":"原任务包含留守或分兵，请明确哪些部队可以离开阵地。"}
+				inherited = prior
+				depth = n+1
+				peer = prior.peer
+				for t in prior.tasks:
+					if not tasks.any(func(job):return job.code==t.code):
+						tasks.append(t.duplicate(true))
+				break
+			if not tasks.any(func(t):return t.code=="place" or t.has("marker") or t.code=="link"):
+				return {"error":"%s没有可沿用的推进目标。请指定会合部队或要点，也可直接命令扫清当面之敌。" % NAMES[fid]}
+		if tasks.is_empty() and place.is_empty() and contingency.is_empty():
+			return {"error":"请说明%s的任务，例如原地固守、扫清当面之敌，或指明要夺取的目标。" % NAMES[fid]}
 		if not place.is_empty():
 			var title: String = ("再向 " + place.name + " 推进") if sweep and place.verb=="抵达" else Objective.title(place)
 			tasks.append({"code":"place","label":title,"points":place.points,"place":place})
@@ -158,7 +288,7 @@ func _clause(s: GameState, fid: String, line: String, duration: int) -> Dictiona
 		tasks.append({"code":"delay","label":"分兵赴 %s 阻援" % screen.name,"points":screen.points})
 	if not contingency.is_empty():
 		tasks.append(contingency.task)
-	var hold := _has(line,["坚守","固守","守住","防守","驻守","守卫","守桥"])
+	var hold := stand or _has(line,["坚守","固守","守住","防守","驻守","守卫","守桥"])
 	hold = hold or parts != null or (not contingency.is_empty() and tasks.size() == 1)
 	var posture := "hold" if hold else ("press" if _has(line,["快","抢占","全力","迅速","急进","大胆","冒进","趁机"]) else "secure")
 	for task in tasks:
@@ -172,8 +302,19 @@ func _clause(s: GameState, fid: String, line: String, duration: int) -> Dictiona
 			task.situation = "destroyed" if s.bridge_by_id(task.bridge).get("status","") == "blown" and not _rebuilt(s,s.bridge_by_id(task.bridge)) else "pending"
 		elif task.has("marker") and s.bridges.any(func(b):return b.id==task.marker and b.status=="blown"):
 			task.situation = "destroyed"
-	return {"fid":fid,"tasks":tasks,"posture":posture,"first":0,"hold":hold,"peer":peer,
+	var result := {"fid":fid,"tasks":tasks,"posture":posture,"first":0,"hold":hold,"peer":peer,
 		"duration":duration,"expires":s.turn+duration-1 if duration>0 else -1,"since":s.turn}
+	if not inherited.is_empty():
+		if not sweep and tasks.size()==inherited.tasks.size():
+			result.first = inherited.first
+			result.posture = inherited.posture
+		if duration==0 and not has_timing(line):
+			result = inherited.duplicate(true)
+			result.tasks = tasks
+			result.first = 0 if sweep else inherited.first
+			result.resume_depth = depth
+			result.resume_stack = orders[fid].duplicate(true)
+	return result
 
 
 static func _sources(text: String) -> Array:
@@ -193,6 +334,8 @@ func model_plans(s: GameState, original: String, drafts: Array) -> Array:
 	if _has(text,["不要","不得","禁止","不许","撤销","取消","暂停","停止","别去","不攻","切勿","严禁","sk-"]):
 		return out
 	var local := parse(s,original)
+	if (has_timing(text) or _has(text,STAND+RESUME+CLEAR+["突破"])) and not local.has("directives"):
+		return out
 	var sources := _sources(text)
 	var requested := {}
 	for match_id in sources:
@@ -213,7 +356,13 @@ func model_plans(s: GameState, original: String, drafts: Array) -> Array:
 			var base: Dictionary = local.get("directives",{}).get(fid,{})
 			if not base.is_empty() and order.tasks.size()!=base.tasks.size():
 				valid = false
+			if order.get("resume_depth",0)!=base.get("resume_depth",0) or order.expires!=base.get("expires",order.expires):
+				valid = false
+			if order.get("when","")!=base.get("when","") or order.get("single_phase",false)!=base.get("single_phase",false):
+				valid = false
 			if order.duration != base.get("duration",duration_of(text)) or (base.get("hold",false) and not order.hold):
+				valid = false
+			if order.tasks.any(func(t):return t.get("breach",false))!=base.get("tasks",[]).any(func(t):return t.get("breach",false)):
 				valid = false
 			for job in base.get("tasks",[]):
 				if not order.tasks.any(func(t):return t.code==job.code and t.points==job.points and t.get("peer","")==job.get("peer","") and t.get("place",{}).get("verb","")==job.get("place",{}).get("verb","") and t.get("destroy",false)==job.get("destroy",false)):
@@ -238,17 +387,32 @@ func parse(s: GameState, raw: String) -> Dictionary:
 		return {}
 	var text := raw.to_lower().replace(" ","").replace("　","")
 	var starts := _sources(text)
+	if starts.is_empty() and _has(text,STAND+RESUME+CLEAR+["突破"]):
+		if orders.size()!=1:
+			return {"error":"请点明受令编制，例如「82师原地固守」或「三十军扫清当面之敌」。"}
+		text = NAMES[orders.keys()[0]]+text
+		starts = _sources(text)
 	if starts.is_empty():
 		return {}
 	if "sk-" in text or _has(text,["不要","不得","禁止","不许","撤销","取消","暂停","停止","别去","不攻"]):
 		return {"error":"命令中有禁止或撤销指示。请先用撤令收回原任务，再明确各部任务。"}
-	var span := duration_of(text.left(starts[0].get_start()))
+	var prefix := text.left(starts[0].get_start())
+	var span := duration_of(RegEx.create_from_string(NEXT_TURN).sub(prefix,"",true))
+	var carry := ""
 	var out := {}
 	var correction := ""
 	for i in starts.size():
 		var hit = starts[i]
 		var fid := _fid(hit.get_string())
 		var line := text.substr(hit.get_end(),(starts[i+1].get_start() if i+1<starts.size() else text.length())-hit.get_end())
+		line = carry+line
+		carry = ""
+		if i+1<starts.size():
+			var tail := RegEx.create_from_string("[，,。；;]([^，,。；;]+)$").search(line)
+			var marker := "^(?:从)?(?:"+NEXT_TURN+"|"+NEXT_PHASE+"|(?:下一个|下个|下一|下|本|当前|"+NEXT_TURN+")?(?:"+"|".join(ACTIONS.keys())+")阶段)(?:起|开始)?$"
+			if tail and RegEx.create_from_string(marker).search(tail.get_string(1)):
+				carry = tail.get_string(1)
+				line = line.left(tail.get_start())
 		# 5.12 的 82 师名册只有配属装甲，不能将其当成已空降的 101 师。
 		if fid == "82abn" and s.scenario.get("scenarioId") == "5.12" and _has(line,["son桥","松镇桥","松桥","best","贝斯特"]):
 			if _has(line,["装甲","配属","坦克","nott"]):
@@ -259,12 +423,187 @@ func parse(s: GameState, raw: String) -> Dictionary:
 			correction = "本战区没有第82师伞兵。建议改派第101空降师。"
 		if out.has(fid):
 			return {"error":"同一编制请合并到一条命令中。"}
+		var timing := {}
 		var duration := duration_of(line)
+		if has_timing(line) or (has_timing(prefix) and not _has(line,["本回合","当前回合","这个回合"])):
+			timing = _timing(s,line if has_timing(line) else prefix+line,span)
+			if timing.has("error"):
+				return timing
+			duration = timing.duration
 		var order := _clause(s,fid,line,duration if duration > 0 else span)
 		if order.has("error"):
 			return order
+		if not timing.is_empty():
+			order.erase("resume_depth")
+			order.erase("resume_stack")
+		order.merge(timing,true)
+		if order.get("deferred",false) and pending.has(fid):
+			order.replaces = pending[fid].when
 		out[fid] = order
 	return {"title":"作战命令","directives":out,"correction":correction,"side":s.active_side,"turn":s.turn,"revision":s.state_revision,"phase":s.phase,"moves":[]}
+
+
+## 无地名阻援只承诺本次可达的阵位，不能用当前走法代替未来战况。
+func _interdict(s: GameState, raw: String) -> Array:
+	if not _has(raw,["阻援","阻击增援","迟滞增援","阻击德军增援","迟滞德军增援","阻击敌军增援","迟滞敌军增援","阻击敌方增援","迟滞敌方增援"]):
+		return []
+	var text := RegEx.create_from_string("[，,。！!？?　 ]").sub(raw.to_lower(),"",true).trim_prefix("大肥鱼")
+	var token := RegEx.create_from_string(FORMATIONS).search(text)
+	var fid := ""
+	if token:
+		fid = _fid(token.get_string())
+		text = text.erase(token.get_start(),token.get_end()-token.get_start())
+	elif orders.size()==1:
+		fid = orders.keys()[0]
+	if not RegEx.create_from_string("^(?:本回合)?(?:请|派|抽调|抽出|分出|派出|分兵)?(?:一部|一支|少量|部分)?(?:兵力|部队|分队)?(?:去|前去|负责)?(?:阻援|(?:阻击|迟滞)(?:敌方|德军|敌军)?增援(?:部队)?)$").search(text):
+		return []
+	if fid=="":
+		return [{"error":"请指定从哪个编制抽调部队，例如「101师抽调一部兵力迟滞德军增援」。"}]
+	if s.phase!=GameState.Phase.MOVEMENT:
+		return [{"error":"请在移动阶段拟定阻援方案，届时可核实哪些分队能抵达阵地。"}]
+	var base: Dictionary = orders[fid].back() if orders.has(fid) else {}
+	if base.get("single_phase",false) or base.get("tasks",[]).any(func(t):return t.code in ["stand","delay","repair"]):
+		return [{"error":"该部已有阶段、守备、分兵或工兵任务，请先核对原令。"}]
+	var ids := []
+	for g in s.profile.ai_formations(s,"allied"):
+		if g.id==fid:
+			ids = g.unit_ids.filter(func(u):return s.is_on_map(u) and assigned_zones(s,u).is_empty())
+	var focus := []
+	for task in base.get("tasks",[]):
+		focus.append_array(task.points)
+	var available := ids.filter(func(u):return self.task(u).get("sector","")=="" and s.regular_combat_unit(u))
+	if available.size()<2:
+		return [{"error":"可调战斗部队不足，需给主力留下兵力。"}]
+	var choices := Interdiction.propose(s,ids,available,focus)
+	var plans := []
+	for pick in choices:
+		var o := base.duplicate(true)
+		if o.is_empty():
+			o = {"fid":fid,"tasks":[],"posture":"hold","first":0,"peer":"","since":s.turn}
+		o.post = pick
+		o.detached_only = base.is_empty()
+		o.duration = 1
+		o.expires = s.turn
+		o.hold = base.get("hold",true)
+		o.tasks.append({"code":"delay","points":[pick.point],"label":"派%s赴 %s 阻援" % [s.unit_name(pick.uid),pick.point],"situation":"pending","uid":pick.uid})
+		plans.append({"title":"阻援部署","directives":{fid:o},"post_base":base.duplicate(true),"side":s.active_side,
+			"phase":s.phase,"turn":s.turn,"revision":s.state_revision,"moves":[{"line":"","focus":pick.point,"path":s.move_path(pick.uid,pick.point)}]})
+	return plans if not plans.is_empty() else [{"error":"未找到可达且能使可见敌军绕路的阵位，建议保留兵力。"}]
+
+
+## 后续口令只修改当前栈顶，不重置原目标、已跟踪敌情或临时命令的到期时间。
+func followup(s: GameState, raw: String) -> Array:
+	if s.active_side!="allied" or s.profile.work_id!="it-never-snows":
+		return []
+	var cancel := RegEx.create_from_string("^("+FORMATIONS.replace("(?i)","")+")?(?:取消|撤销|撤回)预约[。！]?$").search(raw.to_lower().replace(" ",""))
+	if cancel:
+		var key := _fid(cancel.get_string(1)) if cancel.get_string(1)!="" else (str(pending.keys()[0]) if pending.size()==1 else "")
+		if not pending.has(key):
+			return [{"error":"请点明有预约的编制，例如「三十军取消预约」。"}]
+		return [{"title":"撤销预约","cancel_pending":key,"directives":{key:pending[key].duplicate(true)},
+			"side":s.active_side,"turn":s.turn,"revision":s.state_revision,"phase":s.phase,"moves":[]}]
+	var posts := _interdict(s,raw)
+	if not posts.is_empty():
+		return posts
+	if orders.is_empty() or has_timing(raw):
+		return []
+	var text := RegEx.create_from_string("[，,。！!？?　 ]").sub(raw.to_lower(),"",true).trim_prefix("大肥鱼")
+	var match_f := RegEx.create_from_string(FORMATIONS).search(text)
+	var fid := ""
+	if match_f!=null:
+		fid = _fid(match_f.get_string())
+		text = text.erase(match_f.get_start(),match_f.get_end()-match_f.get_start())
+	elif orders.size()==1:
+		fid = str(orders.keys()[0])
+	var modes := []
+	var extra := ""
+	# 允许用自然语言提问。研判不替换当前作战目标。
+	if text.begins_with("请研判") or text.begins_with("帮我分析") or text.begins_with("分析一下"):
+		text = "比较方案"
+	match text:
+		"比较方案","比较两案","有什么方案","现在怎么办","有什么建议","现在战况怎么样","战况怎么样","请拟案":
+			modes = ["press","secure"]
+		"改为急进","改为快速推进","全速推进","加快推进","给我一个更激进的方案","主力继续北上","改为全力推进":
+			modes = ["press"]
+		"改为稳进","改为稳步推进","求稳","稳一点","稳步推进":
+			modes = ["secure"]
+		"另外保障补给线","追加护路","优先保障补给线","优先保住补给线","先保补给":
+			extra = "supply"
+			modes = ["secure"]
+		"追加扫清当面之敌","先扫清当面之敌","先清除当面之敌":
+			extra = "clear"
+		_:
+			if text.begins_with("追加") or text.begins_with("改为") or text.begins_with("另外"):
+				return [{"error":"请单独说明调整内容，可用「三十军改为稳步推进」或「三十军追加护路」。"}]
+			return []
+	if not orders.has(fid):
+		return [{"error":"请点明一支已有任务的部队，例如「三十军比较方案」。"}]
+	var original: Dictionary = orders[fid].back()
+	if original.has("post"):
+		return [{"error":"阻援分队已派出，调整部署前请核对其阵位。"}]
+	if original.tasks.any(func(t):return t.code=="stand") and extra=="clear":
+		return []
+	if original.tasks.any(func(t):return t.code=="stand"):
+		return [{"error":"当前命令要求就地固守。如需转移，请下达新任务或明确继续推进。"}]
+	if original.expires>=0 and s.turn>original.expires:
+		return [{"error":"原令已到期，请重新下令。"}]
+	if extra=="clear" and fid!="" and fid!="xxx_corps":
+		return []
+	if extra!="" and fid!="xxx_corps":
+		return [{"error":"护路和正面清障请指派给第30军。"}]
+	if original.hold and "press" in modes:
+		if modes.size()==1:
+			return [{"error":"原令要求固守，请先明确新的守备安排。"}]
+		modes = ["hold"]
+	if modes.is_empty():
+		modes = [original.posture]
+	var plans := []
+	var comparisons := []
+	for style in modes:
+		var o := original.duplicate(true)
+		o.posture = style
+		if extra!="":
+			var n: int = o.tasks.find_custom(func(t):return t.code==extra)
+			if n<0:
+				n = o.tasks.size()
+				o.tasks.append({"code":extra,"label":"打通补给线" if extra=="supply" else "先突袭弱点、合击当面守军",
+					"points":[],"situation":"pending","destroy":false})
+			o.first = n
+		var trial = get_script().new()
+		trial.orders = {fid:[o.duplicate(true)]}
+		trial.refresh(s)
+		if not trial._current.has(fid):
+			return [{"error":"该任务已达成，请查看进展后再下令。"}]
+		var info: Dictionary = trial._current[fid]
+		var covered := {}
+		var stats := {"posture":style,"screen":0,"clear":0,"uncovered":0}
+		for job in trial._own.values():
+			if job.get("sector")=="road":
+				covered[job.primary[0]] = true
+				stats["screen" if job.line.is_empty() else "clear"] += 1
+		stats.uncovered = info.route.size()-covered.size()
+		comparisons.append(stats)
+		for t in o.tasks:
+			if t.code=="supply":
+				t.situation = "held" if info.supplied else "threat"
+			elif t.code=="clear":
+				t.situation = "held" if info.line.is_empty() else "threat"
+			elif t.has("marker") or t.code=="repair":
+				var bridge := s.bridge_by_id(t.get("marker",t.get("bridge","")))
+				if bridge.get("status")=="blown" and not _rebuilt(s,bridge):
+					t.situation = "destroyed"
+				else:
+					t.situation = "held" if t.points.all(func(h):return s.control_of(h)=="allied") else "pending"
+		var report := "护路监视%d支，清障%d支，尚有%d处未派兵。" % [stats.screen,stats.clear,stats.uncovered]
+		if info.route.is_empty():
+			report = "暂无护路分兵。" if info.supplied else "未能确定可恢复的通路。"
+		var trade := "主力优先赶路，后方可能需要增援。" if style=="press" else "谨慎接敌，先头可能放慢。"
+		if style=="hold":
+			trade = "维持原守备任务。"
+		plans.append({"title":STYLES[style],"directives":{fid:o},"side":s.active_side,"turn":s.turn,
+			"phase":s.phase,"revision":s.state_revision,"moves":[],"base_order":original.duplicate(true),
+			"summary":report+trade,"alternatives":comparisons,"contacts":info.line.size()})
+	return plans
 
 
 static func describe(plan: Dictionary) -> String:
@@ -276,17 +615,48 @@ static func describe(plan: Dictionary) -> String:
 		var first = labels.pop_at(priority_index(o,o.first))
 		labels.push_front(first)
 		var term := "限本回合" if o.duration == 1 else ("限%d回合" % o.duration if o.duration else ("持续固守" if o.hold and o.peer=="" else "达成即止"))
+		if (plan.has("base_order") or o.has("resume_depth")) and o.expires>=0:
+			term = "原期限不变，余%d回合" % (o.expires-plan.turn+1)
+		if o.has("resume_depth"):
+			term = "沿用原目标 · "+term
+		if o.get("single_phase",false):
+			term = "仅"+o.when
+		elif o.get("deferred",false):
+			term = o.when+("执行" if o.duration==1 else "起，"+term)
+		if o.get("deferred",false) and o.has("replaces"):
+			term += "（替换原预约 "+o.replaces+"）"
 		lines.append("%s · %s · %s\n%s" % [NAMES[o.fid],term,STYLES[o.posture],"、".join(labels)])
+		if o.has("post"):
+			lines.append(o.post.reason+"。"+("其余部队由您指挥。" if o.detached_only else "主力继续原任务。"))
 	return "\n".join(lines)
 
 
 static func priority_index(o: Dictionary, proposed: int) -> int:
 	# 不能让研判把“向城推进”排到“先扫清当面之敌”之前。
-	if o.tasks[proposed].code in ["place","repair"]:
+	if o.tasks[proposed].code in ["place","repair","stand"]:
 		var first := (o.tasks as Array).find_custom(func(t):return t.code=="clear")
 		if first >= 0:
 			return first
 	return proposed
+
+
+static func _arriving(s: GameState, fid: String) -> int:
+	var incoming := {}
+	for batch in s.due_reinforcements:
+		if batch.get("side")!="allied" or batch.get("done",false) or batch.get("optional",false) or int(batch.get("turn",0))!=s.turn+1:
+			continue
+		for row in batch.get("units",[]):
+			var uid := str(row.get("unitId",""))
+			if not s.unit_defs.has(uid) or s.unit_state.has(uid):
+				continue
+			var div := str(s.unit_def(uid).get("division","")).trim_prefix("attached to ")
+			var group := "xxx_corps"
+			for key in DIVISIONS:
+				if div==DIVISIONS[key]:
+					group = key
+			if group==fid:
+				incoming[uid] = true
+	return incoming.size()
 
 
 static func facts(plan: Dictionary, s: GameState = null) -> Array:
@@ -321,18 +691,58 @@ static func facts(plan: Dictionary, s: GameState = null) -> Array:
 				var cuts: Dictionary = s.profile.ai_corridor_cuts(s,[front],o.posture=="press" or o.duration==1)
 				field.road = "clear" if "clear" in cuts.values() else ("screen" if "screen" in cuts.values() else "unknown")
 		out.back().field = field
+		if plan.has("base_order"):
+			var item: Dictionary = out.back()
+			item.duration = maxi(0,o.expires-s.turn+1) if o.expires>=0 else 0
+			item.review = {"current":plan.base_order.posture,"options":plan.alternatives.duplicate(true),
+				"contacts":plan.contacts,"damaged":ids.filter(func(u):return s.is_step_lost(u)).size(),
+				"original":plan.base_order.tasks.map(func(t):return t.code)}
+			item.review.incoming = _arriving(s,o.fid)
+			var attack := 0.0
+			for u in ids:
+				if s.regular_combat_unit(u) and s.profile.unit_may_attack(s,u) and not s.unit_state[u].get("attacked",false):
+					attack += s.effective_attack(u)
+			item.review.attack = attack
+			for t in o.tasks:
+				if t.code=="place" and RegEx.create_from_string("^[a-zA-Z0-9 .'-]{1,48}$").search(t.place.name):
+					item.review.place = t.place.name
 	return out
 
 
 func install(s: GameState, plan: Dictionary) -> bool:
 	if plan.side != s.active_side or plan.turn != s.turn or plan.revision != s.state_revision or plan.phase != s.phase:
 		return false
+	if plan.has("cancel_pending"):
+		var key: String = plan.cancel_pending
+		if pending.get(key)!=plan.directives.get(key) or not pending.has(key):
+			return false
+		pending.erase(key)
+		s.log_event("参谋撤销预约　"+NAMES[key])
+		return true
+	for op in plan.directives.values():
+		if plan.has("post_base"):
+			var active: Dictionary = orders[op.fid].back() if orders.has(op.fid) else {}
+			if active!=plan.post_base or not s.is_on_map(op.post.uid) or not s.reachable(op.post.uid).has(op.post.point):
+				return false
+		if op.has("resume_stack") and orders.get(op.fid,[])!=op.resume_stack:
+			return false
 	for fid in plan.directives:
 		var o: Dictionary = plan.directives[fid].duplicate(true)
 		o.first = priority_index(o,o.first)
-		if o.duration == 0 or not orders.has(fid):
-			orders[fid] = []
-		orders[fid].append(o)
+		if plan.has("base_order"):
+			if not orders.has(fid) or orders[fid].back()!=plan.base_order:
+				return false
+			orders[fid][-1] = o
+			continue
+		if o.has("resume_depth"):
+			o.erase("resume_stack")
+			orders[fid].resize(o.resume_depth-1)
+			o.erase("resume_depth")
+			orders[fid].append(o)
+		elif o.get("deferred",false):
+			pending[fid] = o
+		else:
+			_activate(o)
 	# 仅记录已批准的结构化目标，不把聊天原文或 API 信息写入战报。
 	s.log_event("参谋受令　" + describe(plan).replace("\n"," / "))
 	_sig = []
@@ -341,6 +751,7 @@ func install(s: GameState, plan: Dictionary) -> bool:
 
 func remove(fid: String) -> void:
 	orders.erase(fid)
+	pending.erase(fid)
 	_current.erase(fid)
 	for u in _own.keys():
 		if _own[u].fid == fid:
@@ -350,6 +761,7 @@ func remove(fid: String) -> void:
 
 func clear() -> void:
 	orders.clear()
+	pending.clear()
 	_current.clear()
 	_own.clear()
 	notes.clear()
@@ -381,6 +793,9 @@ static func _contact(s: GameState, ids: Array, other: Array) -> bool:
 
 
 func _assess(s: GameState, o: Dictionary, ids: Array) -> Dictionary:
+	var all_ids := ids
+	if o.has("post") and not o.detached_only:
+		ids = ids.filter(func(u):return u!=o.post.uid)
 	var open := []
 	var guards := []
 	var alerts := []
@@ -407,6 +822,10 @@ func _assess(s: GameState, o: Dictionary, ids: Array) -> Dictionary:
 		var todo := []
 		var done := false
 		match task.code:
+			"stand":
+				done = not ids.is_empty() and line.is_empty()
+				if done:
+					task.holding = true
 			"zone":
 				points = _zones(s,o.fid)
 				todo = points.filter(func(h):return s.hex_units_side(h,"allied").is_empty())
@@ -424,10 +843,31 @@ func _assess(s: GameState, o: Dictionary, ids: Array) -> Dictionary:
 					todo = [_nearest(front,other)] if front != "" else []
 			"supply":
 				supplied = front != "" and s.profile._xxx_corps_map(s,null,front).has(front)
+				if front!="" and not supplied and not task.get("cut_reported",false) and (o.expires<0 or s.turn<=o.expires):
+					_alerts.append("第30军先头补给未通，可在参谋室输入“三十军比较方案”。")
+				task.cut_reported = not supplied and front!=""
 				done = supplied
 			"clear":
 				var advancing: bool = o.tasks.any(func(t):return t.code in ["link","place"] or t.has("marker"))
-				line = Assault.contact(s,ids,task,advancing)
+				var local_front: bool = o.fid!="xxx_corps"
+				var contact_ids := ids.filter(func(u):return assigned_zones(s,u).is_empty()) if local_front else ids
+				if not o.tasks.any(func(t):return t.get("holding",false)):
+					line = Assault.contact(s,contact_ids,task,advancing and not task.get("breach",false),local_front)
+				var contacted := not line.is_empty()
+				if task.get("breach",false) and contacted:
+					var stamp := [s.turn,s.phase]
+					if task.get("stamp",[])!=stamp or task.get("focus","") not in line:
+						task.stamp = stamp
+						task.focus = Assault.choose_breach(s,contact_ids,line)
+					if task.focus!="":
+						line = [task.focus]
+						task.marked = {}
+						for enemy in s.visible_defenders(task.focus,"allied"):
+							task.marked[enemy] = task.focus
+						alerts.append("主攻 "+task.focus)
+					else:
+						alerts.append("暂未找到可集结兵力的突破口")
+						line = []
 				if advancing:
 					if task.get("vanguard_turn",0) != s.turn:
 						task.vanguard_turn = s.turn
@@ -435,6 +875,15 @@ func _assess(s: GameState, o: Dictionary, ids: Array) -> Dictionary:
 					vanguard = task.vanguard
 				todo = line
 				done = not ids.is_empty() and line.is_empty()
+				if task.get("breach",false):
+					if not line.is_empty():
+						task.selected = true
+					elif contacted or not task.get("selected",false):
+						done = false
+						if not contacted:
+							task.erase("marked")
+							task.erase("search")
+							alerts.append("尚未接敌，等待发现突破口")
 				if not line.is_empty():
 					alerts.append("当面仍有%d处敌阵" % line.size())
 			"repair":
@@ -449,15 +898,20 @@ func _assess(s: GameState, o: Dictionary, ids: Array) -> Dictionary:
 				else:
 					task.reported = false
 			"delay":
-				delay = points
-				done = points.any(func(h):return ids.any(func(u):return s.unit_state[u].hex == h))
+				if task.has("uid"):
+					done = s.is_on_map(task.uid) and s.unit_state[task.uid].hex==points[0]
+					if not s.is_on_map(task.uid):
+						alerts.append("阻援分队已离场，未另调兵力")
+				else:
+					delay = points
+					done = points.any(func(h):return ids.any(func(u):return s.unit_state[u].hex == h))
 			"place":
 				task.place.ids = ids
 				todo = Objective.pending(s,task.place)
 				done = todo.is_empty()
 			_:
 				var site := s.bridge_by_id(task.marker)
-				var broken: bool = site.get("status","") == "blown" and not _rebuilt(s,site)
+				var broken: bool = not task.get("north",false) and site.get("status","") == "blown" and not _rebuilt(s,site)
 				if broken and not task.get("warned",false) and (o.expires < 0 or s.turn <= o.expires):
 					_alerts.append("%s已毁，请查看参谋室调整部署。" % task.label)
 				task.warned = broken
@@ -488,10 +942,13 @@ func _assess(s: GameState, o: Dictionary, ids: Array) -> Dictionary:
 			alerts.append("补给可通，沿线孤立据点可绕行")
 	if not line.is_empty():
 		primary = line
-	var finished: bool = missing.is_empty() and not (o.hold and o.peer == "")
+	var finished: bool = missing.is_empty() and not o.has("post") and not (o.hold and o.peer == "")
 	var time_label := "余%d回合" % (o.expires-s.turn+1) if o.expires>=s.turn else ("固守待援" if o.hold and o.peer!="" else "持续执行")
-	return {"fid":o.fid,"posture":o.posture,"ids":ids,"targets":open,"primary":primary,"guards":guards,"line":line,"delay":delay,"repair":repair,
+	if o.get("single_phase",false):
+		time_label = "仅限"+o.when
+	return {"fid":o.fid,"posture":o.posture,"ids":all_ids,"targets":open,"primary":primary,"guards":guards,"line":line,"delay":delay,"repair":repair,
 		"vanguard":vanguard,"advance":o.tasks.any(func(t):return t.code=="clear" and t.has("vanguard")),
+		"breach":o.tasks.any(func(t):return t.get("breach",false)),
 		"blocked":blocked,"hold":o.hold,"done":finished,"supplied":supplied,"route":route,
 		"report":"%s · %s\n%s%s" % [NAMES[o.fid], "待入场" if ids.is_empty() else time_label,
 			"已达成 " + "、".join(held) + "　" if not held.is_empty() else "",
@@ -499,12 +956,13 @@ func _assess(s: GameState, o: Dictionary, ids: Array) -> Dictionary:
 
 
 func refresh(s: GameState) -> void:
-	if orders.is_empty() or s.active_side != "allied" or s.profile.work_id != "it-never-snows":
+	if not has_commands() or s.active_side != "allied" or s.profile.work_id != "it-never-snows":
 		return
 	var sig := [s.turn,s.phase,s.state_revision]
 	if sig == _sig:
 		return
 	_sig = sig
+	_start_due(s)
 	_current.clear()
 	_own.clear()
 	groups.clear()
@@ -515,9 +973,11 @@ func refresh(s: GameState) -> void:
 		while not stack.is_empty():
 			var o: Dictionary = stack.back()
 			var expired: bool = o.expires >= 0 and s.turn > o.expires
-			var info := _assess(s,o,groups.get(fid,[]))
+			if o.get("single_phase",false) and o.start_phase!=s.phase_key():
+				expired = true
+			var info := {} if expired else _assess(s,o,groups.get(fid,[]))
 			if expired or info.done:
-				var result := "限时任务结束" if o.hold and o.peer=="" and info.targets.is_empty() else "命令到期，未达成"
+				var result := "限时任务结束" if o.has("post") or (o.hold and o.peer=="") else "命令到期，未达成"
 				notes.append(NAMES[fid]+"　"+(result if expired else "任务达成")+("，恢复原令" if stack.size()>1 else ""))
 				if notes.size() > 5:
 					notes.pop_front()
@@ -676,7 +1136,61 @@ func _road_detail(s: GameState, info: Dictionary, ready: Array) -> void:
 		info.report += "。%s %s，%s" % [action,h,("派出%d支" % sent) if sent else "暂无可调部队"]
 
 
+## 5.9 只守北端。桥头和相邻北岸各留一支，避免追击掏空阵地。
+func _north_guard(s: GameState, info: Dictionary, ready: Array) -> void:
+	var anchor: String = s.profile.ARNHEM_CITY_HEX
+	var ring := Array(HexGrid.neighbors(anchor)).filter(func(h):return Objective._inside(s,h) and s.profile.hex_north_of_rhine(h) and not s.is_exit_hex(h) and not s.is_full_hex_water(h))
+	var posts := [anchor]
+	var choices := ready.filter(func(u):return s.regular_combat_unit(u) and not s.is_artillery(u))
+	var pair := ""
+	var best := INF
+	for n in ring:
+		if not s.enemy_units_at(n,"allied").is_empty():
+			continue
+		if not s.hex_units_side(n,"allied").is_empty():
+			pair = n
+			break
+		for u in choices:
+			var d := HexGrid.distance(s.unit_state[u].hex,n)
+			if d<best and s.stack_room_at(n,"allied")>0:
+				best = d
+				pair = n
+	if pair!="":
+		posts.append(pair)
+	for h in posts:
+		if choices.is_empty() or not s.enemy_units_at(h,"allied").is_empty():
+			continue
+		var onsite := choices.filter(func(u):return s.unit_state[u].hex==h)
+		if onsite.is_empty() and not s.hex_units_side(h,"allied").is_empty():
+			continue
+		var pool := choices.filter(func(u):return s.unit_state[u].hex not in posts and s.unit_state[u].hex not in info.guards) if onsite.is_empty() else onsite
+		if pool.is_empty():
+			continue
+		pool.sort_custom(func(a,b):return HexGrid.distance(s.unit_state[a].hex,h)<HexGrid.distance(s.unit_state[b].hex,h))
+		var uid: String = pool[0]
+		var guard := info.duplicate()
+		guard.sector = "bridge_guard"
+		guard.line = []
+		guard.advance = false
+		guard.targets = [h]
+		guard.guards = [h]
+		guard.primary = [h]
+		_own[uid] = guard
+		ready.erase(uid)
+		choices.erase(uid)
+	info.report += "。守北桥头 "+anchor+("，相邻支撑点 "+pair if pair!="" else "，邻格受阻")
+	if not s.hex_units_side(anchor,"allied").is_empty() and info.line.is_empty():
+		info.defensive = true
+		info.fire_cover = posts.duplicate()
+		info.fire_cover.append_array(info.guards)
+
+
 func _assign(s: GameState, o: Dictionary, info: Dictionary) -> void:
+	if o.tasks.any(func(t):return t.code=="stand" and t.get("holding",false)):
+		info.stationary = true
+		for u in info.ids:
+			_own[u] = info
+		return
 	# 2.3 配属装甲在解禁前先去本师空降区，不计入已能夺桥、阻援的兵力。
 	var ready := []
 	for uid in info.ids:
@@ -691,6 +1205,24 @@ func _assign(s: GameState, o: Dictionary, info: Dictionary) -> void:
 		link.sector = "rendezvous"
 		link.hold = false
 		_own[uid] = link
+	if o.has("post"):
+		var pick: Dictionary = o.post
+		if pick.uid in ready:
+			ready.erase(pick.uid)
+			var sent := info.duplicate()
+			sent.sector = "interdict"
+			sent.line = []
+			sent.advance = false
+			sent.vanguard = {}
+			sent.targets = [pick.point]
+			sent.guards = [pick.point]
+			sent.primary = [pick.point]
+			sent.hold = true
+			_own[pick.uid] = sent
+		if o.detached_only:
+			return
+	if o.hold and o.tasks.any(func(t):return t.get("north",false)):
+		_north_guard(s,info,ready)
 	_reserve_engineer(s,info,ready)
 	_road_detail(s,info,ready)
 	if info.delay.is_empty():
@@ -730,6 +1262,8 @@ static func assigned_zones(s: GameState, uid: String) -> Array:
 
 func report() -> String:
 	var lines := notes.slice(-2)
+	if not pending.is_empty():
+		lines.append("待执行\n"+describe({"directives":pending})+"\n可输入「"+NAMES[pending.keys()[0]].trim_prefix("英军")+"取消预约」")
 	for info in _current.values():
 		lines.append(info.report)
 	return "\n".join(lines)
@@ -742,7 +1276,7 @@ func task(uid: String) -> Dictionary:
 ## 先守已取得的关键地，再按距离、主攻次序和各路拥挤程度分派其余兵力。
 static func target(s: GameState, uid: String, info: Dictionary, occupied: Dictionary) -> String:
 	var start: String = s.unit_state[uid].hex
-	if start in info.guards and (info.get("sector","") == "engineering" or int(occupied.get(start,0)) <= 1):
+	if start in info.guards and (info.get("sector","") in ["engineering","bridge_guard"] or int(occupied.get(start,0)) <= 1):
 		return start
 	var pool: Array = info.line.duplicate() if not info.line.is_empty() else info.targets.duplicate()
 	if info.hold or pool.is_empty():
@@ -774,6 +1308,8 @@ func weight(s: GameState, h: String, ids: Array) -> float:
 		seen[sector] = true
 		if h in info.line:
 			return 6.0
+		if info.get("defensive",false) and info.fire_cover.any(func(p):return HexGrid.distance(h,p)<=1):
+			return 4.0
 		if info.vanguard.has(h):
 			return 5.0
 		if h in info.primary:

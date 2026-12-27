@@ -7,6 +7,7 @@ extends RefCounted
 ## rules layer. Anything it cannot decide simply ends the phase.
 
 const AiCampaignPlannerScript = preload("res://scripts/ai/ai_campaign_planner.gd")
+const Frontage = preload("res://scripts/ai/ai_frontage.gd")
 
 var state: GameState
 ## 侧别由外壳 setup() 传入，这里不预置任何作品 id。
@@ -132,6 +133,39 @@ func begin_half_turn() -> void:
 	_barrage_lock = ""
 	pending_move = {}
 	pending_combat = {}
+
+
+## INS 2.1b：AI 方在初设前完成 DZ/LZ 放置。二选一取自由方案（保留空投点），
+## 再用历史格铺满；历史方案里的二选一（如波兰旅 A45.05/A39.11）取首个合法格。
+## 返回 true 表示本次改动了 DZ 状态，调用方应刷新后视需要继续。
+func resolve_dz() -> bool:
+	if state == null or not state.dz_active or str(state.dz_side) != side \
+			or not unit_scope.is_empty() or state.airdrop_mod == null:
+		return false
+	var log_from: int = state.log_lines.size()
+	var mode_before := str(state.dz_mode)
+	var placed_before: int = state.dz_placed_count()
+	if str(state.dz_mode) == "choice":
+		if not state.dz_choose("free"):
+			return false
+	if state.dz_active and str(state.dz_alt_marker) != "":
+		var opts: Array = state.dz_alt_options
+		if opts.is_empty():
+			return false
+		var res: Dictionary = state.dz_place(str(state.dz_alt_marker), str(opts[0]))
+		if not bool(res.get("ok", false)):
+			return false
+	if state.dz_active and str(state.dz_mode) == "planned":
+		state.dz_place_historical()
+		if not state.dz_ready() or not state.dz_confirm():
+			return false
+	elif state.dz_active and str(state.dz_mode) == "historical":
+		if not state.dz_ready() or not state.dz_confirm():
+			return false
+	return state.log_lines.size() != log_from \
+		or state.dz_placed_count() != placed_before \
+		or str(state.dz_mode) != mode_before \
+		or not state.dz_active
 
 
 ## One atomic decision. "acted" means the caller should refresh and call again;
@@ -797,6 +831,9 @@ func _step_move() -> bool:
 		if state.unit_side(id) == side and state.is_alive(id):
 			var pos: String = state.unit_state[id].hex
 			occupied[pos] = int(occupied.get(pos, 0)) + 1
+	var front := Frontage.new() if Frontage.enabled(state) and not scoped else null
+	if front!=null:
+		front.setup(state,side,occupied)
 	while _queue_idx < _queue.size():
 		var uid := str(_queue[_queue_idx])
 		_queue_idx += 1
@@ -826,7 +863,8 @@ func _step_move() -> bool:
 				return true
 			continue
 		var pick := ""
-		var pick_d := 9999
+		var pressure := front.pressure(state,uid,start,start) if front!=null else 0.0
+		var pick_d := INF if front==null or disperse or leave_entry else goal_d + pressure/8.0
 		var pick_stack := 0
 		var pick_cost := INF
 		for hx in reach:
@@ -838,16 +876,21 @@ func _step_move() -> bool:
 					or (planner != null and planner.corridor.active)):
 				continue
 			var d := HexGrid.distance(h, goal) if goal != "" else 0
-			if d > pick_d or (not disperse and (d > goal_d or (d == goal_d and not leave_entry))):
+			if not disperse and (d>goal_d or (d==goal_d and not leave_entry and pressure<4.0)):
+				continue
+			var rank := float(d)
+			if front!=null and not state.is_exit_hex(h):
+				rank += front.pressure(state,uid,start,h)/8.0
+			if rank>pick_d or (rank==pick_d and pick==""):
 				continue
 			# 可经过满堆叠，不可停在满堆叠。格内有友军才需要查该格的特殊上限。
 			var stack := int(occupied.get(h, 0))
 			if stack > 0 and state.stack_room_at(h, side) <= 0:
 				continue
 			var cost := float(reach[hx])
-			if d < pick_d or stack < pick_stack or (stack == pick_stack and cost < pick_cost):
+			if rank < pick_d or stack < pick_stack or (stack == pick_stack and cost < pick_cost):
 				pick = h
-				pick_d = d
+				pick_d = rank
 				pick_stack = stack
 				pick_cost = cost
 		if _apply_move(uid, pick, reach, field):
@@ -918,7 +961,12 @@ func _resolve_ai_combat(target_hx: String, attacker_ids: Array, is_overrun: bool
 	var d: Dictionary = state.roll_combat(target_hx, attacker_ids, is_overrun)
 	if not bool(d.get("ok", false)):
 		return d
-	state.apply_combat(d, {"skip_advance": true})
+	if Frontage.enabled(state):
+		Frontage.resolve_side(state,d,"def",{})
+		if state._retreat_resolution.is_empty():
+			Frontage.resolve_side(state,d,"atk",{})
+	else:
+		state.apply_combat(d, {"skip_advance": true})
 	if state.retreat_path_pending.is_empty() and state.retreat_loss_pending.is_empty():
 		state.finish_combat_advance(d, _choose_advance_units(target_hx, attacker_ids))
 	return d
@@ -931,6 +979,26 @@ func choose_advance_units(target_hx: String, attacker_ids: Array) -> Array:
 
 
 func _choose_advance_units(target_hx: String, attacker_ids: Array) -> Array:
+	var eligible := _advance_candidates(target_hx,attacker_ids)
+	if not Frontage.enabled(state) or eligible.is_empty():
+		return eligible
+	var room := state.stack_room_at(target_hx,side)
+	var supported := []
+	var exposed := []
+	for u in eligible:
+		var origin: String = state.unit_state[u].hex
+		if not state.can_advance_if_clear(u,origin,target_hx):
+			continue
+		if state.stack_count(origin,side)>1:
+			supported.append(u)
+		else:
+			exposed.append(u)
+	# 从有纵深的位置优先推进，避免各路兵力同时挤入同一格。
+	var limit := 2 if state.is_enemy_zoc(target_hx,side) else 1
+	return (supported+exposed).slice(0,mini(room,limit))
+
+
+func _advance_candidates(target_hx: String, attacker_ids: Array) -> Array:
 	var candidates: Array = []
 	for raw in attacker_ids:
 		var u := str(raw)

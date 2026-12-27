@@ -87,6 +87,79 @@ func _run() -> void:
 	check("long orders accepted",c.install(s,p))
 	c.refresh(s)
 	check("orders persist until achieved",c.orders.size()==4)
+	var relative := Campaign.new()
+	check("relative needs formation when ambiguous",c.parse(s,"原地固守").has("error"))
+	check("relative no invented destination",relative.parse(s,"三十军继续推进").has("error"))
+	check("relative no model invention",relative.model_plans(s,"三十军继续推进",["三十军向埃因霍温推进"]).is_empty())
+	var march := relative.parse(s,"三十军两回合内向埃因霍温推进")
+	relative.install(s,march)
+	relative.refresh(s)
+	var stand := relative.parse(s,"原地待命")
+	check("relative inferred only active formation",stand.get("directives",{}).has("xxx_corps"))
+	relative.install(s,stand)
+	relative.refresh(s)
+	check("relative stationary at current position",relative.task("INS-0495").get("stationary",false))
+	var proceed := relative.parse(s,"扫清当面之敌后继续推进")
+	check("relative keeps original destination and deadline",proceed.directives.xxx_corps.tasks[1].place.name=="Eindhoven" and proceed.directives.xxx_corps.expires==3)
+	relative.install(s,proceed)
+	relative.refresh(s)
+	check("relative resumes without duplicate mission",relative.orders.xxx_corps.size()==1 and not relative.task("INS-0495").get("stationary",false))
+	check("relative rejects stale continuation",not relative.install(s,proceed))
+	var guard := relative.parse(s,"下回合82师原地固守")
+	check("relative scheduled hold",guard.directives["82abn"].deferred and guard.directives["82abn"].hold)
+	var sweep := relative.parse(s,"82师扫清当面之敌")
+	check("relative airborne sweep",sweep.directives["82abn"].tasks[0].code=="clear")
+	check("relative unresolved named destination",relative.parse(s,"三十军向未知城推进").has("error"))
+	var staged := Campaign.new()
+	var later := "下一阶段82师夺取奈梅亨大桥"
+	var scheduled := staged.parse(s,later)
+	check("schedule preview", "仅第2回合战斗阶段" in Campaign.describe(scheduled))
+	staged.install(s,scheduled)
+	staged.refresh(s)
+	check("schedule waits without taking command",staged.orders.is_empty() and "待执行" in staged.report())
+	check("schedule cannot be erased by model",staged.model_plans(s,later,["82师夺取奈梅亨大桥",later]).size()==1)
+	c.install(s,scheduled)
+	c.refresh(s)
+	check("schedule keeps current mission",c.orders["82abn"].size()==1)
+	s.phase = GameState.Phase.COMBAT
+	c.refresh(s)
+	staged.refresh(s)
+	check("schedule activated once",c.orders["82abn"].size()==2 and staged.orders.has("82abn") and staged.pending.is_empty())
+	s.phase = GameState.Phase.EXPLOITATION
+	c.refresh(s)
+	staged.refresh(s)
+	check("schedule restores mission",c.orders["82abn"].size()==1 and not staged.has_commands())
+	var next := staged.parse(s,"下一个回合82师夺取奈梅亨大桥")
+	staged.install(s,next)
+	s.turn = 3
+	s.active_side = "german"
+	staged.refresh(s)
+	check("schedule waits through opponent",staged.orders.is_empty())
+	s.active_side = "allied"
+	s.phase = GameState.Phase.MOVEMENT
+	staged.refresh(s)
+	check("schedule deadline from start",staged.orders["82abn"].back().expires==3)
+	s.turn = 4
+	staged.refresh(s)
+	check("schedule ends after requested turn",not staged.has_commands())
+	s.turn = 2
+	var mixed := staged.parse(s,"三十军向埃因霍温推进，下一战斗阶段82师夺取奈梅亨大桥")
+	check("schedule timing per formation",not mixed.directives.xxx_corps.has("when") and mixed.directives["82abn"].single_phase)
+	var long_order := staged.parse(s,"从下一个回合开始82师两回合内夺取奈梅亨大桥")
+	check("schedule separates start from duration",long_order.directives["82abn"].expires==4)
+	var open_order := staged.parse(s,"下回合起82师夺取奈梅亨大桥")
+	check("schedule until achieved",open_order.directives["82abn"].expires==-1)
+	staged.install(s,mixed)
+	staged.refresh(s)
+	s.phase = GameState.Phase.EXPLOITATION
+	staged.refresh(s)
+	check("schedule skipped combat never spills into exploitation",not staged.orders.has("82abn") and "错过" in staged.report())
+	var wrap := staged.parse(s,later)
+	check("schedule wraps to own road march",wrap.directives["82abn"].since==3 and wrap.directives["82abn"].start_phase=="roadMarch")
+	s.turn = int(s.scenario.lastTurn)
+	check("schedule rejects impossible date",staged.parse(s,later).has("error"))
+	s.turn = 2
+	s.phase = GameState.Phase.MOVEMENT
 	var one := c.parse(s,"本回合82师夺取奈梅亨大桥")
 	c.install(s,one)
 	c.refresh(s)
@@ -160,6 +233,37 @@ func _run() -> void:
 	dock._revoke()
 	dock._revoke()
 	check("recall",app.campaign.orders.is_empty() and not app._formation_ai_assigned("allied","82abn"))
+	dock.input.text = "下一阶段三十军扫清当面之敌"
+	dock._draft()
+	check("schedule approval preview",dock._confirm.text=="批准预约" and "战斗阶段" in dock._moves.text)
+	dock._confirm.pressed.emit()
+	check("schedule no early command",app.campaign.pending.has("xxx_corps") and not app._formation_ai_assigned("allied","xxx_corps"))
+	dock.toggle()
+	check("schedule can be recalled",dock._cancel_mission.visible and "待执行" in dock._moves.text)
+	dock.input.text = "三十军取消预约"
+	dock._draft()
+	check("schedule cancel waits for approval",dock._confirm.text=="确认撤销预约" and app.campaign.has_commands())
+	dock._confirm.pressed.emit()
+	check("schedule only cancel",not app.campaign.has_commands())
+	dock.toggle()
+	dock.input.text = "下回合三十军向埃因霍温推进"
+	dock._draft()
+	dock._confirm.pressed.emit()
+	dock.toggle()
+	dock._revoke()
+	dock._revoke()
+	check("schedule recalled",not app.campaign.has_commands())
+	var scheduled_hold: Dictionary = app.campaign.parse(s,"下一阶段82师固守奈梅亨大桥")
+	app.campaign.install(s,scheduled_hold)
+	app._sync_commands()
+	s.phase = GameState.Phase.COMBAT
+	app._sync_commands()
+	check("schedule takes command at combat",app._formation_ai_assigned("allied","82abn"))
+	s.phase = GameState.Phase.EXPLOITATION
+	app._sync_commands()
+	check("schedule releases at exploitation",not app._formation_ai_assigned("allied","82abn"))
+	s.phase = GameState.Phase.MOVEMENT
+	app.campaign.clear()
 	var waiting := Campaign.new()
 	var cover := waiting.parse(s,"第1空降师固守安恒桥，固守待援。82师本回合夺取马斯河桥。")
 	waiting.install(s,cover)
@@ -197,6 +301,54 @@ func _run() -> void:
 	check("dock proposes cross formation support",dock._support_button.is_visible_in_tree() and "松镇桥" in dock.response.text)
 	dock._support_button.pressed.emit()
 	check("approved engineering only",app.campaign.task("INS-0526").get("sector","")=="engineering" and s.engineer_works.is_empty() and not dock.card.visible)
+	dock.toggle()
+	dock._shortcut("大肥鱼，现在战况怎么样？")
+	check("followup situation report creates no orders",dock._plans.is_empty() and "预定增援" in dock._moves.text)
+	dock._shortcut("三十军比较方案")
+	check("followup comparison",dock._plans.size()==2 and dock._next.visible)
+	dock._preview()
+	dock._request()
+	var comparison: Dictionary = app._staff_client.sent[0]
+	check("followup review includes active tasks",comparison.has("review") and "repair" in comparison.review.original)
+	var wire := Offline.site_payload([comparison],"三十军比较方案")
+	check("followup website carries approved summary",wire.events[0]==comparison and not JSON.stringify(wire).contains("INS-0526"))
+	var advice := {"orders":[{"formation":"xxx_corps","posture":"secure","first":1}],"brief":"建议先稳住沿线。"}
+	if dock._http:
+		dock._http.request_completed.emit(0,200,PackedStringArray(),JSON.stringify(advice).to_utf8_buffer())
+	check("followup recommendation selects second plan",dock._index==1)
+	dock._shortcut("按第一方案执行")
+	check("followup selection remains a preview",dock._index==0 and dock.card.visible and dock._plans.size()==2 and app.campaign.orders.xxx_corps.back().posture=="secure")
+	dock._confirm.pressed.emit()
+	check("followup preserves sibling and engineer",app.campaign.orders.has("101abn") and app.campaign.task("INS-0526").get("sector","")=="engineering")
+	var timed := Campaign.new()
+	timed.install(s,timed.parse(s,"三十军两回合内向埃因霍温推进"))
+	var due: int = timed.orders.xxx_corps.back().expires
+	s.turn+=1
+	var add := timed.followup(s,"追加护路")
+	check("followup preserves absolute deadline",add.size()==1 and timed.install(s,add[0]) and timed.orders.xxx_corps.size()==1 and timed.orders.xxx_corps.back().expires==due and timed.orders.xxx_corps.back().tasks.size()==2)
+	app.campaign.clear()
+	app._sync_commands()
+	s.turn = 3
+	s.phase = GameState.Phase.MOVEMENT
+	var pos: String = s.unit_state["INS-0359"].hex
+	var near: String = s._nb_list[pos][0]
+	s._place_unit("INS-0014",near,false)
+	s.invalidate_zoc()
+	var defense: Dictionary = app.campaign.parse(s,"82师扫清当面之敌后就地固守")
+	app.campaign.install(s,defense)
+	app._sync_commands()
+	check("relative clear before stand",app.campaign.task("INS-0359").get("line",[]).has(near) and not app.campaign.task("INS-0359").get("stationary",false))
+	s.unit_state["INS-0014"].hex = "E_Bot.12.15"
+	s.invalidate_zoc()
+	app._sync_commands()
+	check("relative enemy withdrew now stationary",app.campaign.task("INS-0359").get("stationary",false))
+	s.phase = GameState.Phase.COMBAT
+	s.unit_state["INS-0014"].hex = near
+	s.invalidate_zoc()
+	app._sync_commands()
+	var defender = app._formation_ai.allied["82abn"].core
+	app._staff_priorities(defender)
+	check("relative remains on defense when enemy returns",app.campaign.task("INS-0359").stationary and not defender.step().acted and s.unit_state["INS-0359"].hex==pos)
 	s.airdrop_mod=null
 	s.bridges_mod=null
 	for list in [app.air_pick_list,app.air_split_list]:

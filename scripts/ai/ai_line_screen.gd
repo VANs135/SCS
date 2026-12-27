@@ -1,0 +1,311 @@
+extends RefCounted
+
+## 面对可见快速部队，沿已有阵地找缺口。控制区只能增加穿插代价，不能当作实体守军。
+var posts := {} # uid -> 负责守备的格
+var counters := {} # 敌格 -> 反击优先级
+var orders := {} # 机动预备队 -> 反击阵位
+var committed := {} # 已调动的机动单位 -> 敌格
+var _stamp := []
+
+func reset() -> void:
+	posts.clear()
+	counters.clear()
+	orders.clear()
+	committed.clear()
+	_stamp.clear()
+
+
+static func _mobile(s: GameState, u: String) -> bool:
+	return s.unit_def(u).get("exploit",false) or s.printed_movement(u)>=9
+
+
+static func _cost(s: GameState, u: String) -> float:
+	return s.effective_attack(u)*2.0 + s.printed_movement(u)*0.25 - minf(5.0,s.effective_defense(u))*0.35
+
+
+static func _projects(s: GameState, u: String, h: String, n: String) -> bool:
+	if not s.has_zoc(u):
+		return false
+	if s.profile.has_method("projects_zoc_into"):
+		return s.profile.projects_zoc_into(s,u,h,n)
+	return s.can_enter_for_zoc(u,h,n)
+
+
+## 两翼之间至多隔一空格。排除相邻的两个友军，避免绕着同一堆部队填成一团。
+static func _span(s: GameState, h: String, wings: Array, own: Dictionary) -> Array:
+	for a in wings:
+		for b in wings:
+			if a!=b and HexGrid.distance(a,b)==2:
+				if s._nb_list[a].any(func(n):return n!=h and own.has(n) and n in s._nb_list[b]):
+					continue
+				return [a,b]
+	return []
+
+
+## 出图、走廊、尚未解放的配属装甲和首批突破纵队不另领守线任务。
+static func dedicated(s: GameState, u: String, planner, evaluator) -> bool:
+	if planner.corridor.has_task(u) or evaluator.unit_may_exit(u) or s.is_bridging_unit(u):
+		return true
+	if s.profile.work_id!="it-never-snows":
+		return false
+	if not s.profile.unit_may_attack(s,u):
+		return true
+	var d := s.unit_def(u)
+	if "assigned_to_us_airborne" in d.get("capabilities",[]) and not s.released_divisions.has(d.division):
+		return true
+	return s.turn==1 and s.scenario.get("scenarioId")=="5.12" and s.unit_side(u)=="allied" \
+			and s.unit_state[u].get("entry_turn",0)==s.turn and s.profile.unit_bound_by_xxx_boundary(s,u)
+
+
+func prepare(s: GameState, side: String, planner, evaluator, field: Callable, reserved: Array) -> void:
+	var stamp := [s.get_instance_id(),s.turn,s.phase,side]
+	if _stamp==stamp:
+		return
+	reset()
+	_stamp = stamp
+	if s.phase not in [GameState.Phase.ROAD_MARCH,GameState.Phase.MOVEMENT,GameState.Phase.COMBAT,GameState.Phase.EXPLOITATION]:
+		return
+	var threats := []
+	for u in s.observed_enemies(side):
+		if _mobile(s,u) and s.printed_attack(u)>0 and not s.is_artillery(u):
+			threats.append({"uid":u,"hex":s.unit_state[u].hex,"reach":s.printed_movement(u)})
+	if threats.is_empty() and s.phase not in [GameState.Phase.MOVEMENT,GameState.Phase.COMBAT]:
+		return
+	planner.ensure()
+	var own := {}
+	var secondary := {}
+	for u in s.unit_state:
+		if not s.is_on_map(u) or s.unit_side(u)!=side or not s.regular_combat_unit(u) or s.is_artillery(u) or s.is_bridging_unit(u):
+			continue
+		if not s.has_zoc(u) or s.is_dg(u) or s.is_oos(u) or s.effective_defense(u)<=0:
+			continue
+		var h: String = s.unit_state[u].hex
+		own.get_or_add(h,[]).append(u)
+		if _mobile(s,u) or u in reserved or planner.is_reserved(u) or dedicated(s,u,planner,evaluator):
+			continue
+		secondary.get_or_add(h,[]).append(u)
+	if secondary.is_empty() and planner.hold_weights().is_empty():
+		return
+	for h in secondary:
+		secondary[h].sort_custom(func(a,b):return _cost(s,a)<_cost(s,b))
+	var anchors := {}
+	var spans := {}
+	for h in own:
+		for n in s._nb_list.get(h,[]):
+			if not s.hexes.has(n) or s.is_exit_hex(n):
+				continue
+			if own[h].any(func(u):return _projects(s,u,h,n)):
+				spans.get_or_add(n,[]).append(h)
+	var gaps := []
+	var blocked := s.enemy_hex_set(side)
+	var hold: Dictionary = planner.hold_weights()
+	var goals: Dictionary = planner.goal_weights()
+	for h in spans:
+		if blocked.has(h) and s.phase in [GameState.Phase.MOVEMENT,GameState.Phase.COMBAT]:
+			var wings: Array = spans[h].filter(func(n):return secondary.has(n) or hold.has(n))
+			var pressure: bool = wings.any(func(n):return hold.has(n))
+			if wings.size()<2 and not pressure:
+				continue
+			var breach := not _span(s,h,wings,own).is_empty()
+			var shaken := s.visible_defenders(h,side).any(func(u):return s.is_dg(u))
+			var key: bool = goals.has(h) or pressure or evaluator.target_weight(h)>0.0
+			var supported: bool = s._nb_list[h].any(func(n):return blocked.has(n))
+			if not breach and not shaken and not key:
+				continue
+			if breach:
+				for wing in wings:
+					anchors[wing] = true
+			if supported and not shaken and not key:
+				continue
+			var urgent: bool = h in planner.emergency_hexes or wings.any(func(n):return n in planner.emergency_hexes)
+			counters[h] = 1.0 + float(breach) + float(shaken) + float(key) + 2.0*float(pressure) + 3.0*float(urgent)
+			continue
+		if spans[h].size()<2 or blocked.has(h):
+			continue
+		var pair := _span(s,h,spans[h],own)
+		if pair.is_empty():
+			continue
+		var danger := 0.0
+		for threat in threats:
+			var d := HexGrid.distance(threat.hex,h)
+			if d>threat.reach or d<1 or absi(HexGrid.distance(pair[0],threat.hex)-HexGrid.distance(pair[1],threat.hex))>1:
+				continue
+			# 来敌需能从防线的一侧进入；隔着不可通行的河岸不算缺口。
+			var access := false
+			for n in s._nb_list[h]:
+				if not s.hexes.has(n) or own.has(n) or HexGrid.distance(n,threat.hex)>=d:
+					continue
+				if s.can_enter_for_zoc(threat.uid,n,h):
+					access = true
+					break
+			if access:
+				danger = maxf(danger,float(threat.reach-d+1)/threat.reach)
+		if danger<=0:
+			continue
+		if own.has(h):
+			anchors[h] = true
+			for wing in pair:
+				anchors[wing] = true
+			continue
+		if s.phase!=GameState.Phase.MOVEMENT or s.stack_room_at(h,side)<=0 or s.is_enclosed_hex(h):
+			continue
+		if not s.hex_units_side(h,side).is_empty():
+			continue
+		var road: bool = not s.hexes[h].get("road_nb",[]).is_empty()
+		gaps.append({"hex":h,"pair":pair,"score":danger+float(road)})
+	# 先守已有的线，只留一枚次要单位，同格机动主力仍可离开。
+	for h in anchors:
+		var keep: Array = secondary.get(h,[])
+		if keep.is_empty():
+			continue
+		posts[keep[0]] = h
+	gaps.sort_custom(func(a,b):return a.score>b.score)
+	var taken := {}
+	var endpoints := {}
+	for gap in gaps:
+		var dest: String = gap.hex
+		if gap.pair.any(func(h):return int(taken.get(h,0))>=own[h].size()):
+			continue
+		var winner := ""
+		var best := INF
+		for h in secondary:
+			var distance := HexGrid.distance(h,dest)
+			if distance>4 or s.is_enemy_zoc(h,side):
+				continue
+			var remaining: int = own[h].size()-int(taken.get(h,0))
+			# 同格的机动部队可能立即转用，不能把它当作留下来的守军。
+			if h in gap.pair or endpoints.has(h) or anchors.has(h) or spans.has(h):
+				if secondary[h].size()-int(taken.get(h,0))<=1 and not own[h].any(func(u):return planner.is_reserved(u)):
+					continue
+			if remaining<=0:
+				continue
+			for u in secondary[h]:
+				if posts.has(u) or s.unit_phase_done(u):
+					continue
+				var cost := _cost(s,u)+distance+(0.0 if remaining>1 else 3.0)
+				if cost>=best or not _projects(s,u,dest,gap.pair[0]) or not _projects(s,u,dest,gap.pair[1]):
+					continue
+				if evaluator.supply_known() and evaluator.in_supply(h,u) and not evaluator.in_supply(dest,u):
+					continue
+				var reach: Dictionary = field.call(u).get("dist",{})
+				if not reach.has(dest):
+					continue
+				winner = u
+				best = cost
+		if winner=="":
+			continue
+		posts[winner] = dest
+		var source: String = s.unit_state[winner].hex
+		taken[source] = int(taken.get(source,0))+1
+		for h in gap.pair:
+			endpoints[h] = true
+			if not secondary.has(h) or own[h].any(func(u):return posts.get(u,"")==h):
+				continue
+			for u in secondary[h]:
+				if not posts.has(u):
+					posts[u] = h
+					break
+
+
+## 比较单独和协同出击时，使用同一套通行、补给、敌情和格边检查。
+func _approaches(s: GameState, u: String, evaluator, reach: Dictionary, target: String) -> Array:
+	var choices := []
+	if s.is_dg(u) or s.is_oos(u) or s.is_artillery(u) or s.is_bridging_unit(u) or s.unit_phase_done(u):
+		return choices
+	if not s.regular_combat_unit(u) or not s.profile.unit_may_attack(s,u) or s.effective_attack(u)<=0:
+		return choices
+	var side := s.unit_side(u)
+	var start: String = s.unit_state[u].hex
+	var enemies := s.enemy_hex_set(side)
+	if not enemies.has(target) or HexGrid.distance(start,target)>5:
+		return choices
+	if s.profile.attack_block_reason(s,u,target)!="":
+		return choices
+	if s.is_enemy_zoc(start,side) and not s.can_attack_from(u,target):
+		return choices
+	for h in s._nb_list[target]:
+		if not s.hexes.has(h) or s.is_exit_hex(h) or enemies.has(h):
+			continue
+		if h!=start and (not reach.has(h) or s.stack_room_at(h,side)<=0 or s.is_full_hex_bridge(h)):
+			continue
+		if not s.profile.attack_entry_allowed(s,u,h,target):
+			continue
+		var edge := s.edge_kind(h,target)
+		if not s.profile.can_attack_across_edge(edge,s.weather):
+			continue
+		if s._nb_list[h].any(func(n):return n!=target and enemies.has(n)):
+			continue
+		if not posts.keys().any(func(id):return s.is_on_map(id) and HexGrid.distance(s.unit_state[id].hex,h)<=1) and not s.hex_units_side(h,side).any(func(id):return id!=u and s.has_zoc(id)):
+			continue
+		if evaluator.supply_known() and not evaluator.in_supply(h,u):
+			continue
+		var strength := s.attack_strength(u,target) if h==start else s.effective_attack(u)*s.profile.attack_across_edge_multiplier(edge,s.weather)
+		if strength>0:
+			var cost := float(reach.get(h,0))*0.25 + s.stack_count(h,side)*0.5
+			choices.append({"uid":u,"hex":h,"target":target,"power":strength,"cost":cost})
+	return choices
+
+
+## 优先处理威胁守备目标的突出部。同一方向够用即止，避免所有预备队挤在一格。
+func organize(s: GameState, planner, evaluator, field: Callable, queue: Array, protected_ids: Array) -> void:
+	orders.clear()
+	if counters.is_empty() or s.phase!=GameState.Phase.MOVEMENT:
+		return
+	var targets := counters.keys()
+	targets.sort_custom(func(a,b):return counters[a]>counters[b])
+	var pool := []
+	for u in queue:
+		if u in protected_ids or posts.has(u) or not s.is_on_map(u) or not _mobile(s,u):
+			continue
+		if planner.is_reserved(u) or dedicated(s,u,planner,evaluator) or planner.operations.relief_target(u)!="":
+			continue
+		var start: String = s.unit_state[u].hex
+		if s.stack_room_at(start,s.unit_side(u),[u])<=0:
+			continue
+		pool.append(u)
+	for target in targets.slice(0,6):
+		var nearby := pool.filter(func(u):return not orders.has(u) and HexGrid.distance(s.unit_state[u].hex,target)<=5)
+		nearby.sort_custom(func(a,b):return s.effective_attack(a)>s.effective_attack(b))
+		var choices := []
+		for u in nearby.slice(0,8):
+			choices.append_array(_approaches(s,u,evaluator,field.call(u).get("dist",{}),target))
+		var defense := s.estimated_defense(target)
+		var shift := s.defender_shift(target)
+		var best := []
+		var cost := INF
+		for a in choices:
+			if a.cost<cost and int(s.attack_column(a.power,defense).index)+shift>=4:
+				best = [a]
+				cost = a.cost
+		if best.is_empty():
+			for i in choices.size():
+				var a: Dictionary = choices[i]
+				for j in range(i):
+					var b: Dictionary = choices[j]
+					if a.uid==b.uid or a.hex==b.hex or a.cost+b.cost>=cost:
+						continue
+					if int(s.attack_column(a.power+b.power,defense).index)+shift>=4:
+						best = [a,b]
+						cost = a.cost+b.cost
+		for pick in best:
+			if best.size()==2:
+				pick.follow = pick.uid==best[1].uid
+				pick.partner = best[0].uid if pick.follow else best[1].uid
+			orders[pick.uid] = pick
+
+
+func response(s: GameState, u: String, evaluator, reach: Dictionary) -> Dictionary:
+	var pick: Dictionary = orders.get(u,{})
+	if pick.is_empty():
+		return {}
+	if pick.has("partner"):
+		var partner: String = pick.partner
+		if not s.is_on_map(partner) or s.is_dg(partner) or s.is_oos(partner):
+			return {}
+		# 先手因场上变化未能到位，后手不能再按合击战力独自出动。
+		if pick.follow and (committed.get(partner)!=pick.target or not s.can_attack_from(partner,pick.target)):
+			return {}
+	for option in _approaches(s,u,evaluator,reach,pick.target):
+		if option.hex==pick.hex:
+			return option
+	return {}

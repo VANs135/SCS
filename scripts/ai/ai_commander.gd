@@ -139,6 +139,20 @@ func report() -> String:
 	return str(brain.report())
 
 
+## INS 2.1b：AI 方初设前的 DZ/LZ 放置/二选一。
+func resolve_dz() -> bool:
+	if brain != null and brain.has_method("resolve_dz"):
+		return bool(brain.resolve_dz())
+	return false
+
+
+## 作品层空中规划器（FJ 空中弹幕/空降等）的待选作答：与单机 AI 同一套选法。
+func answer_air_pending(pending: Dictionary, mod) -> Dictionary:
+	if brain != null and brain.has_method("_answer_air_pending"):
+		return brain._answer_air_pending(pending, mod)
+	return {"acted": false, "waiting": true}
+
+
 func choose_advance_units(target_hx: String, attacker_ids: Array) -> Array:
 	if brain != null and brain.has_method("choose_advance_units"):
 		return brain.choose_advance_units(target_hx, attacker_ids)
@@ -183,7 +197,13 @@ func plan_state() -> Dictionary:
 	if brain != null and brain.get("planner") != null:
 		var p = brain.planner
 		if p != null and p.has_method("plan_state"):
-			return p.plan_state()
+			var result: Dictionary = p.plan_state()
+			if brain is TacticalAIScript:
+				result["secondary"] = brain.secondary.orders.duplicate(true)
+				result["front"] = {"sectors":brain.front_sectors.sectors.duplicate(true),
+						"assignments":brain.front_sectors.orders.duplicate(true),"guards":brain.field_front.guards.duplicate(),
+						"posts":brain.line_screen.posts.duplicate(),"counter":brain.line_screen.orders.duplicate(true)}
+			return result
 	return {}
 
 

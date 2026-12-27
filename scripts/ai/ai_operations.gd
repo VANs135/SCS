@@ -137,6 +137,8 @@ func update(s: GameState, side: String, plan: Dictionary, paths: Dictionary,
 			return options[a] > options[b]
 		return a < b)
 	var shortlist := pool.slice(0, LIMIT)
+	if not holding:
+		_add_flanks(s,side,paths,options,shortlist,free)
 	if previous != "" and options.has(previous) and previous not in shortlist:
 		shortlist.append(previous)
 	alternatives = []
@@ -193,6 +195,34 @@ func _relief(s: GameState, side: String, hold: Dictionary, contacts: Dictionary,
 	if pick != "":
 		tasks[pick] = {"role": "relief", "target": target}
 		free.erase(pick)
+
+
+## 高分城市的数个格会占满候选表。ROS、AFB 另保留最多四个独立地点，
+## 包括暂时够不到或仍有守军、值得下一阶段组织进攻的方向。
+func _add_flanks(s: GameState, side: String, paths: Dictionary, options: Dictionary, shortlist: Array, free: Array) -> void:
+	var extra := []
+	for p in paths.values():
+		if p.get("kind") not in ["vp","location"] or p.get("met",false) or p.get("side")!=side:
+			continue
+		if p.hexes.any(func(h):return h in shortlist and s.control_of(h)!=side):
+			continue
+		var best := ""
+		var nearest := 9999
+		for h in p.hexes:
+			if not options.has(h) or s.control_of(h)==side:
+				continue
+			for u in free:
+				if s.is_artillery(u) or s.is_oos(u):
+					continue
+				var d := HexGrid.distance(s.unit_state[u].hex,h)
+				if d<nearest:
+					best=h
+					nearest=d
+		if best!="" and nearest<9000:
+			extra.append({"h":best,"rank":float(p.get("swing",p.get("vp",0)))/(1.0+nearest)})
+	extra.sort_custom(func(a,b):return a.rank>b.rank)
+	for row in extra.slice(0,4):
+		shortlist.append(row.h)
 
 
 func _estimate(s: GameState, h: String, weight: float, free: Array, enemy: Dictionary) -> Dictionary:

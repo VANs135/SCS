@@ -75,6 +75,15 @@ func _replay(n: int) -> void:
 	var dock = app.staff_dock
 	var c: Campaign = app.campaign
 	dock.toggle()
+	if n==6:
+		var trial := Campaign.new()
+		var mission := trial.parse(s,"三十军寻找薄弱地段，集中兵力实施突破，随后向埃因霍温推进")
+		check("breach plus onward objective",mission.has("directives") and mission.directives.xxx_corps.tasks.size()==2)
+		if mission.has("directives"):
+			trial.install(s,mission)
+			trial.refresh(s)
+			var line: Array = trial._current.xxx_corps.line
+			check("breach one accessible target",line.size()==1 and not s.visible_defenders(line[0],"allied").is_empty())
 	dock._shortcut(ORDER if n==6 else OBJECTIVE)
 	check("preview holds the order",not dock._plans.is_empty() and app._formation_ai.is_empty() and c.orders.is_empty())
 	if dock._plans.is_empty():

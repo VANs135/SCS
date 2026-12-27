@@ -22,6 +22,12 @@ const Fire = preload("res://scripts/ai/ai_fire_support.gd")
 var _fire := {}
 var staff_campaign: Campaign
 var staff_reserved := []
+var line_screen := preload("res://scripts/ai/ai_line_screen.gd").new()
+var fj_bridge := preload("res://scripts/ai/ai_fj_bridge.gd").new()
+var field_front := preload("res://scripts/ai/ai_field_front.gd").new()
+var front_sectors := preload("res://scripts/ai/ai_front_sectors.gd").new()
+var objective_attack := preload("res://scripts/ai/ai_objective_attack.gd").new()
+var secondary := preload("res://scripts/ai/ai_secondary_points.gd").new()
 var _opening := {}
 var _opening_ids := []
 var _committed := {}
@@ -63,6 +69,13 @@ func _planning_level() -> String:
 
 func setup(p_state: GameState, p_side: String) -> void:
 	super.setup(p_state, p_side)
+	line_screen.reset()
+	fj_bridge.reset()
+	field_front.reset()
+	front_sectors.reset()
+	front_sectors.cover.clear()
+	objective_attack.reset()
+	secondary.orders.clear()
 	evaluator = AiEvaluatorScript.new()
 	evaluator.setup(p_state, p_side, difficulty)
 	if planner != null:
@@ -80,6 +93,13 @@ func set_difficulty(p_difficulty: String) -> void:
 
 func begin_half_turn() -> void:
 	super.begin_half_turn()
+	line_screen.reset()
+	fj_bridge.reset()
+	field_front.reset()
+	front_sectors.reset()
+	front_sectors.cover.clear()
+	objective_attack.reset()
+	secondary.orders.clear()
 	_fire.clear()
 	_opening.clear()
 	_opening_ids.clear()
@@ -101,11 +121,41 @@ func refresh_plan() -> void:
 
 
 func step() -> Dictionary:
+	if staff_campaign!=null and not unit_scope.is_empty() and unit_scope.keys().all(func(u):return staff_campaign.task(u).get("stationary",false)):
+		return {"acted":false}
 	_ace_t0_ms = Time.get_ticks_msec()
 	_ace_hit = false
 	if evaluator != null:
 		evaluator.ensure()
+	if state!=null and state.active_side==side and unit_scope.is_empty() and staff_campaign==null and not state.setup_active and not state.reinforcement_hold_pending and not state.game_over:
+		fj_bridge.update(state,side,evaluator.victory)
+		if fj_bridge.last and not fj_bridge.secured:
+			line_screen.reset()
+		else:
+			line_screen.prepare(state,side,planner,evaluator,_walk_cached,staff_reserved+fj_bridge.guards)
+		if fj_bridge.last:
+			field_front.reset()
+			objective_attack.reset()
+		else:
+			field_front.prepare(state,side,planner,line_screen,evaluator,staff_reserved+fj_bridge.guards)
+			objective_attack.prepare(state,side,planner,staff_reserved+fj_bridge.guards)
+	else:
+		objective_attack.reset()
+		field_front.reset()
+		fj_bridge.reset()
+		line_screen.reset()
+	if not field_front.active or _queue_phase!=state.phase:
+		secondary.orders.clear()
+	if not field_front.active or state.phase!=GameState.Phase.MOVEMENT:
+		front_sectors.reset()
+	else:
+		front_sectors.reconcile(state,field_front,true)
+	if field_front.active and state.phase==GameState.Phase.EXPLOITATION:
+		front_sectors.exploitation(state,side,field_front,line_screen)
 	var r: Dictionary = super.step()
+	secondary.reconcile(state,field_front)
+	if not front_sectors.orders.is_empty():
+		front_sectors.reconcile(state,field_front)
 	if bool(r.get("acted", false)) and evaluator != null:
 		# 一步动作后状态/控制区/ZOC 都会变，下一次决策重新评估。
 		evaluator.invalidate()
@@ -237,16 +287,44 @@ func _step_move() -> bool:
 	if _queue_phase != state.phase:
 		_build_queue(targets)
 		_assault_queue()
+		line_screen.organize(state,planner,evaluator,_walk_cached,_queue,staff_reserved+fj_bridge.guards+_opening_ids+field_front.guards.keys())
+		var assault_group: Array = objective_attack.targets.get(objective_attack.focus,{}).get("attackers",[])
+		front_sectors.plan(state,side,planner,field_front,line_screen,_queue,staff_reserved+fj_bridge.guards+_opening_ids+assault_group,_walk_cached)
+		objective_attack.prioritize(state,side,_queue,planner,field_front,line_screen,front_sectors)
+		secondary.plan(state,side,planner,field_front,line_screen,front_sectors,objective_attack,_queue,
+				staff_reserved+fj_bridge.guards+_opening_ids+assault_group,_walk_cached)
+		# 按威胁优先级执行，先让守军填补缺口。
+		var responders := line_screen.orders.keys()
+		responders.reverse()
+		for u in responders:
+			_queue.erase(u)
+			_queue.push_front(u)
+		for u in front_sectors.orders:
+			_queue.erase(u)
+			_queue.push_front(u)
+		for u in line_screen.posts:
+			if line_screen.posts[u]!=state.unit_state[u].hex and u in _queue:
+				_queue.erase(u)
+				_queue.push_front(u)
+		# 先让已批准的阻援分队通过，避免主力先占其行军路线。
+		if staff_campaign!=null and not unit_scope.is_empty():
+			var post_idx := _queue.find_custom(func(u):return staff_campaign.task(u).get("sector","")=="interdict")
+			if post_idx>0:
+				_queue.push_front(_queue.pop_at(post_idx))
 	var opening_line := []
 	if not _opening_ids.is_empty() and state.phase == GameState.Phase.MOVEMENT:
 		opening_line = Assault.contact(state,_opening_ids.filter(func(u):return state.is_on_map(u)),_opening,false)
 	var scoped := not unit_scope.is_empty()
 	var occupied := {}
 	for id in state.unit_state:
-		if state.unit_side(id) == side and state.is_alive(id):
+		if state.unit_side(id) == side and state.is_on_map(id):
 			var pos := str(state.unit_state[id].get("hex", ""))
 			if pos != "":
 				occupied[pos] = int(occupied.get(pos, 0)) + 1
+	# INS 也评估自主部队的落点密度。过桥、出图和走廊专责单位按原任务行军。
+	var front := Frontage.new() if not scoped and (Frontage.enabled(state) or field_front.active) else null
+	if front!=null:
+		front.setup(state,side,occupied)
 	while _queue_idx < _queue.size():
 		var uid := str(_queue[_queue_idx])
 		_queue_idx += 1
@@ -258,9 +336,46 @@ func _step_move() -> bool:
 		if start == "":
 			continue
 		var disperse: bool = int(occupied.get(start, 0)) > 1 and state.stack_room_at(start, side, [uid]) == 0
-		if uid in staff_reserved and not disperse:
+		if secondary.orders.has(uid) and not disperse:
+			var transfer: bool = secondary.orders[uid].transfer
+			if (transfer or not field_front.guards.has(uid)) and uid not in staff_reserved and uid not in fj_bridge.guards \
+					and not planner.is_reserved(uid) and not planner.corridor.has_task(uid) and planner.operations.relief_target(uid)=="":
+				var point_field := _walk_cached(uid)
+				var point := secondary.destination(state,side,uid,planner.victory,point_field)
+				if point!="" and _apply_move(uid,point,point_field.dist,point_field):
+					log_lines.append("分兵夺点 %s → %s（%s）" % [state.unit_name(uid),point,secondary.orders[uid].label])
+					return true
+			secondary.orders.erase(uid)
+		if (uid in staff_reserved or uid in fj_bridge.guards or field_front.guards.get(uid)==start) and not disperse:
 			continue
+		if front_sectors.orders.has(uid):
+			var job: Dictionary = front_sectors.orders[uid]
+			if not disperse and start==job.target:
+				continue
+			if not disperse and front_sectors.valid(state,side,uid):
+				var route := _walk_cached(uid)
+				if route.get("dist",{}).has(job.target) and _apply_move(uid,job.target,route.dist,route):
+					front_sectors.issued(uid)
+					log_lines.append("%s %s → %s" % [front_sectors.LABELS[job.role],state.unit_name(uid),job.target])
+					return true
+			front_sectors.cancel(uid)
+		if line_screen.posts.has(uid) and not disperse:
+			var dest: String = line_screen.posts[uid]
+			if start==dest:
+				continue
+			var route := _walk_cached(uid)
+			if route.get("dist",{}).has(dest) and state.hex_units_side(dest,side).is_empty() and state.stack_room_at(dest,side)>0 and state.enemy_units_at(dest,side).is_empty():
+				if _apply_move(uid,dest,route.dist,route):
+					return true
+			line_screen.posts.erase(uid)
 		var directive := staff_campaign.task(uid) if staff_campaign != null else {}
+		if directive.get("sector","")=="interdict":
+			var post: String = directive.primary[0]
+			if start!=post and state.stack_room_at(post,side,[uid])>0 and state.enemy_units_at(post,side).is_empty():
+				var post_field := _walk_cached(uid)
+				if post_field.get("dist",{}).has(post) and _apply_move(uid,post,post_field.dist,post_field):
+					return true
+			continue
 		if scoped and directive.is_empty() and side == "allied" and state.profile.work_id == "it-never-snows":
 			var dz := Campaign.assigned_zones(state,uid)
 			if not dz.is_empty():
@@ -274,10 +389,17 @@ func _step_move() -> bool:
 			if not state.enemy_units_at(objective,side).is_empty():
 				line = [objective]
 		if not line.is_empty() and state.phase == GameState.Phase.MOVEMENT:
+			var concentrating: bool = directive.get("breach",false) and line.size()==1
+			if concentrating and not disperse:
+				var deployed := _committed.keys().filter(func(u):return _committed[u]==line[0] and state.is_on_map(u) and state.can_attack_from(u,line[0]))
+				var estimate := state.forecast_combat(line[0],deployed)
+				if not estimate.is_empty() and estimate.column+estimate.shift>=5 and not state.is_enemy_zoc(start,side):
+					# 已能组织修正后约 4:1 的攻击，留后续梯队待战果明朗。
+					continue
 			var assault_field := _walk_cached(uid)
 			var assault_reach: Dictionary = assault_field.get("dist",{})
 			var point := Assault.approach(state,uid,line,assault_reach,_committed,occupied)
-			if on_axis and not point.get("rush",false) and (uid in _opening_ids or directive.get("advance",false)):
+			if on_axis and not concentrating and not point.get("rush",false) and (uid in _opening_ids or directive.get("advance",false)):
 				var post := Assault.cover(state,uid,assault_reach,line,corridor.cuts)
 				if not post.is_empty():
 					point = post
@@ -305,6 +427,41 @@ func _step_move() -> bool:
 				return true
 			continue
 		var may_exit: bool = evaluator.unit_may_exit(uid)
+		if line_screen.orders.has(uid) and not disperse and not may_exit and not planner.is_reserved(uid):
+			var response_field := _walk_cached(uid)
+			var response := line_screen.response(state,uid,evaluator,response_field.get("dist",{}))
+			if not response.is_empty():
+				if response.hex==start or _apply_move(uid,response.hex,response_field.dist,response_field):
+					line_screen.committed[uid] = response.target
+					log_lines.append("局部反击 %s 依托 %s 指向 %s" % [state.unit_name(uid),response.hex,response.target])
+					if response.hex==start:
+						continue
+					return true
+		if field_front.active and not disperse and not may_exit and not field_front.exempt.has(uid) and not planner.is_reserved(uid) and planner.operations.relief_target(uid)=="":
+			var chase_field := _walk_cached(uid)
+			var gun := objective_attack.battery(state,side,uid,chase_field.get("dist",{}))
+			if gun==start:
+				continue
+			if gun!="" and _apply_move(uid,gun,chase_field.dist,chase_field):
+				log_lines.append("炮兵支援 %s → %s" % [state.unit_name(uid),gun])
+				return true
+			var attack := objective_attack.approach(state,side,uid,chase_field.get("dist",{}),occupied)
+			if not attack.is_empty():
+				if attack.hex==start:
+					continue
+				if _apply_move(uid,attack.hex,chase_field.dist,chase_field):
+					if attack.hex==attack.target:
+						log_lines.append("扩大突破 %s → %s" % [state.unit_name(uid),attack.hex])
+					else:
+						log_lines.append("主攻 %s 展开至 %s 指向 %s" % [state.unit_name(uid),attack.hex,attack.target])
+					return true
+			var chase := field_front.pursue(state,side,uid,chase_field.get("dist",{}),evaluator,occupied)
+			if not chase.is_empty() and (chase.hex==start or _apply_move(uid,chase.hex,chase_field.dist,chase_field)):
+				field_front.pursuit[chase.target] = int(field_front.pursuit.get(chase.target,0))+1
+				if chase.hex==start:
+					continue
+				log_lines.append("追击 %s 从 %s 接敌 %s" % [state.unit_name(uid),chase.hex,chase.target])
+				return true
 		var unit_targets: Array = evaluator.goal_hexes(uid)
 		if unit_targets.is_empty():
 			unit_targets = targets.filter(func(h):
@@ -390,6 +547,10 @@ func _step_move() -> bool:
 					goal_d = distance
 		var start_pull: float = evaluator.target_pull_for(uid, start)
 		var start_tw: float = evaluator.target_weight(start)
+		var check_density: bool = front!=null and (state.profile.work_id!="it-never-snows" or (not crossing and not may_exit and not field_front.exempt.has(uid)))
+		var pressure := front.pressure(state,uid,start,start) if check_density else 0.0
+		var spread := pressure>=4.0 and not crossing and not state.is_exit_hex(goal)
+		var unfold: bool = spread and pressure>=12.0 and int(occupied.get(start,0))>1
 		var open_any: bool = disperse or escape_oos
 		var stay_supplied: bool = (exploiting or opening_exploit) and not open_any \
 				and evaluator.supply_known() and evaluator.in_supply(start,uid)
@@ -397,6 +558,8 @@ func _step_move() -> bool:
 		for hx in reach:
 			var h := str(hx)
 			if h == start or not state.hexes.has(h):
+				continue
+			if field_front.active and not may_exit and not field_front.exempt.has(uid) and field_front.points.has(h) and int(occupied.get(h,0))>=1+int(state.is_enemy_zoc(h,side)) and not open_any:
 				continue
 			var is_exit_hit: bool = state.is_exit_hex(h)
 			# 出图格只给符合出图任务的本方单位；其余人当作不可落脚格。
@@ -410,13 +573,24 @@ func _step_move() -> bool:
 					if goal == "":
 						continue
 					if d > goal_d or (d == goal_d and not leave_entry):
-						continue
+						if not spread or d>goal_d+(2 if unfold else 1) or (d>goal_d and pressure<12.0):
+							continue
+						if evaluator.in_supply(start,uid) and not evaluator.in_supply(h,uid):
+							continue
 			# 可经过满堆叠，不可停在满堆叠。格内有友军才需要查该格的特殊上限。
 			var stack := int(occupied.get(h, 0))
 			if stack > 0 and state.stack_room_at(h, side) <= 0:
 				continue
 			var cost := float(reach[hx])
 			var sc: float = evaluator.move_score(uid, start, h, stack, leave_entry, start_pull, start_tw)
+			if check_density and not is_exit_hit:
+				var risk := front.pressure(state,uid,start,h)
+				if not open_any and not leave_entry and d>=goal_d and risk>=pressure:
+					continue
+				sc -= risk
+				# 主动横向展开时，保住通补的退路比继续挤进同一格更重要。
+				if spread and risk<pressure and stack==0 and evaluator.in_supply(h,uid):
+					sc += minf(5.0,pressure-risk)
 			if historic_goal != "" and goal == historic_goal and not is_exit_hit:
 				sc += 2.5 * float(goal_d - d)
 			if not directive.is_empty() and not is_exit_hit:
@@ -428,7 +602,10 @@ func _step_move() -> bool:
 				if not directive.supplied and evaluator.supply_known() and evaluator.in_supply(h,uid):
 					sc += 5.0
 			if goal != "" and not disperse:
-				sc += float(goal_d - d) * GOAL_STEP_WEIGHT
+				var progress := goal_d-d
+				if unfold and progress<0 and HexGrid.distance(h,start)<=2:
+					progress = -1
+				sc += float(progress) * GOAL_STEP_WEIGHT
 			if escape_oos and evaluator.in_supply(h, uid):
 				sc += 3.0
 			cands.append({"hx": h, "score": sc, "cost": cost})
@@ -465,6 +642,7 @@ func _step_move() -> bool:
 		if not disperse and not escape_oos and not leave_entry:
 			var stay: float = evaluator.move_score(uid, start, start, int(occupied.get(start, 0)) - 1,
 				false, start_pull, start_tw)
+			stay -= pressure
 			if pick_score <= stay + 0.05:
 				continue
 		if _apply_move(uid, pick, reach, field):
@@ -480,6 +658,9 @@ func _step_move() -> bool:
 # ------------------------------------------------------------------ 炮击 / 空袭
 func _prepare_fire() -> void:
 	var intent := {}
+	for h in field_front.pursuit:
+		if state.attackers_for(h,side).any(func(u):return u not in staff_reserved):
+			intent[h] = 4.0
 	var reserved := _combat_reserved()
 	if planner != null:
 		planner.ensure()
@@ -494,6 +675,11 @@ func _prepare_fire() -> void:
 			var weight := staff_campaign.weight(state,h,ids)
 			if weight > 0:
 				intent[h] = 4.0 * weight
+	var focus := objective_attack.focus
+	if focus!="" and state.attackers_for(focus,side).any(func(u):return u not in staff_reserved):
+		# 偏向未压制的主攻点，仍由作品决定炮击声明、每格上限和可用炮兵。
+		if not state.visible_defenders(focus,side).any(func(u):return state.is_dg(u)):
+			intent[focus] = 16.0
 	_fire = Fire.prepare(state,side,intent,reserved,unit_scope)
 
 
@@ -806,25 +992,38 @@ func _deploy_group(index: int) -> bool:
 
 
 # ------------------------------------------------------------------ 战斗 / 突袭
+func _choose_advance_units(target_hx: String, attacker_ids: Array) -> Array:
+	return super._choose_advance_units(target_hx,attacker_ids.filter(func(u):return not line_screen.posts.has(u) and not field_front.guards.has(u)))
+
+
 func _combat_reserved() -> Array:
 	var held := staff_reserved.duplicate()
+	held.append_array(line_screen.posts.keys())
+	held.append_array(fj_bridge.guards)
 	if staff_campaign != null:
 		for u in staff_campaign._own:
 			var job := staff_campaign.task(u)
-			if job.get("sector","")=="engineering" or (job.get("sector","")=="road" and job.line.is_empty()):
+			if job.get("sector","") in ["engineering","interdict","bridge_guard"] or (job.get("sector","")=="road" and job.line.is_empty()):
 				held.append(u)
 	return held
 
 
 func combat_choice() -> Dictionary:
+	if fj_bridge.last and fj_bridge.secured:
+		return {}
 	evaluator.ensure()
 	var held := _combat_reserved()
 	var options := []
+	var decisive_options := []
+	var gains := secondary.band_targets(state,side,planner.victory) if field_front.active else {}
 	for hx in state.enemy_hex_set(side):
 		var h := str(hx)
 		if _tried.has("combat:" + h):
 			continue
-		var ids: Array = _scope_ids(state.attackers_for(h, side)).filter(func(u):return u not in held)
+		var strongpoint := objective_attack.targets.has(h)
+		# 守线单位可以从原地支援要点作战，战后推进仍排除它们。
+		var ids: Array = _scope_ids(state.attackers_for(h, side)).filter(func(u):
+			return u not in held or (strongpoint and line_screen.posts.has(u) and u not in staff_reserved and u not in fj_bridge.guards))
 		if ids.is_empty():
 			continue
 		var p: Dictionary = state.forecast_combat(h, ids)
@@ -837,10 +1036,15 @@ func combat_choice() -> Dictionary:
 		var col := int(p.get("column", -1)) + int(p.get("shift", 0))
 		if col < COMBAT_MIN_COL:
 			continue
+		var decisive := fj_bridge.last and fj_bridge.decisive(state,h,_choose_advance_units(h,ids))
+		if not decisive and h not in planner.emergency_hexes and objective_attack.risky(state,side,h,p,ids):
+			continue
 		var tw_c: float = evaluator.target_weight(h)
 		if difficulty == "historical" and h in planner.historical.focus:
 			tw_c += 2.0
 		if staff_campaign != null:
+			if col<5 and ids.all(func(u):return staff_campaign.task(u).get("defensive",false)):
+				continue
 			var priority := staff_campaign.weight(state,h,ids)
 			if priority == 0.0 and ids.all(func(u):return not staff_campaign.task(u).is_empty()):
 				continue
@@ -849,24 +1053,38 @@ func combat_choice() -> Dictionary:
 		var is_blocker: bool = blk > 0.5
 		# 非目标格的低 odds 进攻只会白送步数：FJ 1:1 列在低骰仍是 A2，
 		# 目标格（桥头/胜利路径/拦路敌）才允许 1:1 强攻，其余至少 2:1。
-		if tw_c <= 0.0 and not is_blocker and col < 3:
+		if not decisive and tw_c <= 0.0 and not is_blocker and col < 3:
 			continue
 		var ex: Dictionary = evaluator.combat_expected(h, ids)
+		decisive = decisive and float(ex.get("advance_chance",0.0))>0.0
 		var sc := 0.0
 		if ex.is_empty():
 			sc = float(col) + tw_c * COMBAT_OBJECTIVE_WEIGHT + blk * 0.9
 		else:
 			var ev := float(ex.get("ev", 0.0))
-			if tw_c <= 0.0 and not is_blocker and ev <= 0.0:
+			if not decisive and tw_c <= 0.0 and not is_blocker and ev <= 0.0:
 				continue
 			sc = ev + tw_c * COMBAT_OBJECTIVE_WEIGHT + blk * 0.9
 			if difficulty == "ace":
-				if ev <= 0.0:
-					# 王牌不做负期望的进攻。
+				if ev <= 0.0 and not decisive:
+					# 终局能翻盘的夺桥战允许承担损失。
 					continue
 				sc += tw_c * ACE_OBJECTIVE_BONUS
+		if gains.has(h) and float(ex.get("ev",0.0))>0 and float(ex.get("advance_chance",0.0))>0 \
+				and not _choose_advance_units(h,ids).is_empty():
+			sc += 3.0*float(ex.advance_chance)
+		if h==objective_attack.focus and float(ex.get("ev",0.0))>0.0:
+			sc+=3.0
+		if field_front.pursuit.has(h) and float(ex.get("ev",0.0))>0.0:
+			sc += 2.0
+		if col>=4 and float(ex.get("ev",0.0))>0.0:
+			sc += float(line_screen.counters.get(h,0.0))
 		options.append({"h": h, "ids": ids, "score": sc, "ex": ex, "weight": tw_c,
 			"modifier": p.get("roll_modifier", 0), "available":available})
+		if decisive:
+			decisive_options.append(options.back())
+	if not decisive_options.is_empty():
+		options = decisive_options
 	return CombatOrder.new().choose(state, side, evaluator, options, _choose_advance_units,
 		_ace_budget_hit if difficulty == "ace" else Callable())
 
@@ -898,7 +1116,29 @@ func _step_combat() -> bool:
 
 func _step_overrun() -> bool:
 	evaluator.ensure()
+	if fj_bridge.last and fj_bridge.secured:
+		return false
+	var rescue := fj_bridge.rescue(state,_walk_cached,staff_reserved)
+	if not rescue.is_empty():
+		var field := _walk_cached(rescue.uid)
+		if _apply_move(rescue.uid,rescue.dest,field.dist,field):
+			log_lines.append("%s %s → %s" % ["隔岸阻断" if rescue.block else "完整过桥",state.unit_name(rescue.uid),rescue.dest])
+			return true
 	var held := _combat_reserved()
+	held.append_array(field_front.guards.keys())
+	held.append_array(front_sectors.orders.keys())
+	var repair := field_front.repair(state,side,_walk_cached,held+planner.reserves.keys())
+	if not repair.is_empty():
+		var route := _walk_cached(repair.uid)
+		if _apply_move(repair.uid,repair.dest,route.dist,route):
+			field_front.guards[repair.uid] = repair.dest
+			log_lines.append("恢复补给 %s → %s" % [state.unit_name(repair.uid),repair.dest])
+			return true
+	held.append_array(secondary.orders.keys())
+	# 合击分队已经按两个方向展开，避免其中一支提前单独突袭。
+	for u in line_screen.orders:
+		if line_screen.orders[u].has("partner"):
+			held.append(u)
 	var best_uid := ""
 	var best_hex := ""
 	var best_score := -INF

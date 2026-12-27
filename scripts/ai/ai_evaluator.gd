@@ -1,6 +1,8 @@
 class_name AiEvaluator
 extends RefCounted
 
+const FrontSupply = preload("res://scripts/ai/ai_front_supply.gd")
+
 ## P2 评分器（见 docs/PVE-AI-方案-2026-12-15.md 第五、七节）。
 ##
 ## 只读 GameState 与作品简报 profile.ai_brief(state, side)：不结算、不改状态、
@@ -636,9 +638,11 @@ func in_supply(hx: String, uid := "") -> bool:
 	ensure()
 	if state.is_exit_hex(hx):
 		return true
-	if uid != "" and state.profile != null and state.profile.has_method("ai_supply_map"):
+	if uid != "" and state.profile != null and state.profile.has_unit_supply_override():
 		if not _unit_supply.has(uid):
-			_unit_supply[uid] = state.profile.ai_supply_map(state, side, uid)
+			if not FrontSupply.judged(state,side):
+				return true
+			_unit_supply[uid] = FrontSupply.trace(state,side,uid)
 		return _unit_supply[uid].has(hx)
 	return not _supply_ok or _supply.has(hx)
 

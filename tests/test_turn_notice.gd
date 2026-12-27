@@ -350,6 +350,35 @@ func _test_pvp_both_players() -> void:
 	await process_frame
 
 
+func _test_no_overlap_with_combat_card() -> void:
+	var old_size := root.size
+	root.size = Vector2i(896, 414)
+	var app = await _open_solo("fallschirmjaeger", "5.2")
+	if app.state == null:
+		root.size = old_size
+		return
+	app._show_combat_card("战斗", {
+		"attack": 12.0, "defense": 4.0, "shift": 0, "column": 1,
+		"roll": 7, "modifier": 0, "result": "A1D1", "odds": "3:1",
+		"alternate": true})
+	await process_frame
+	app._show_turn_notice({"title": "昼夜变化", "from": "昼间", "to": "夜间"})
+	await process_frame
+	await process_frame
+	var nr: Rect2 = app.turn_notice.get_global_rect()
+	var rr: Rect2 = app.result_card.get_global_rect()
+	check("战斗卡与天气框都显示", app.result_card.visible and app.turn_notice.visible, true)
+	check("天气框不压住上回合战斗卡", nr.intersects(rr), false)
+	check("天气框仍在视口内", nr.position.y >= 0.0 and nr.end.y <= 414.0, true)
+	var old_y := nr.position.y
+	app._hide_result_card()
+	await process_frame
+	check("战斗卡收起后天气框回到居中", app.turn_notice.position.y < old_y, true)
+	app.queue_free()
+	await process_frame
+	root.size = old_size
+
+
 func _run() -> void:
 	await _test_ros()
 	await _test_fj()
@@ -357,6 +386,7 @@ func _run() -> void:
 	await _test_afb()
 	await _test_pve_second()
 	await _test_pvp_both_players()
+	await _test_no_overlap_with_combat_card()
 	print("\nTURN NOTICE  %s  (%d passed, %d fails)" % [
 		"PASS" if fails == 0 else "FAIL", pass_n, fails])
 	quit(0 if fails == 0 else 1)

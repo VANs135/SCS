@@ -48,6 +48,8 @@ const BARRAGE_AIR := "air_strike"
 # 06/08 两张战斗卡共用：中上、同宽，左边留给战果/撤退/推进窗。
 const COMBAT_CARD_W := 272.0
 const COMBAT_CARD_Y := 38.0
+const TURN_NOTICE_W := 420.0
+const TURN_NOTICE_H := 184.0
 ## 战后选择窗的算子格统一压到 36px，六处堆叠也能把确认键留在屏内。
 const CHOICE_CELL := Vector2(36, 36)
 ## 撤退落点格再收一格：每枚算子下方还要放去向标签，六处堆叠也得留出底边。
@@ -1717,6 +1719,9 @@ func _sync_commands() -> void:
 			continue
 		var entry: Dictionary = _formation_ai.allied[fid]
 		var ids: Array = campaign.groups.get(fid,[])
+		var command: Dictionary = campaign.orders[fid].back()
+		if command.get("detached_only",false):
+			ids = [command.post.uid]
 		if not _commanded.has(fid) or entry.unit_ids != ids or _commanded[fid] != campaign.orders[fid].back():
 			entry.unit_ids = ids.duplicate()
 			entry.core.set_unit_scope(ids)
@@ -6169,11 +6174,12 @@ func _build_dialog() -> void:
 ## 不挡盘面其他位置的点击；关闭后才消失，不会随刷新反复弹出。
 func _build_turn_notice() -> void:
 	turn_notice = PanelContainer.new()
-	turn_notice.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	turn_notice.offset_left = -210
-	turn_notice.offset_right = 210
-	turn_notice.offset_top = -92
-	turn_notice.offset_bottom = 92
+	turn_notice.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
+	turn_notice.offset_left = 0
+	turn_notice.offset_top = 0
+	turn_notice.offset_right = TURN_NOTICE_W
+	turn_notice.offset_bottom = TURN_NOTICE_H
+	turn_notice.custom_minimum_size = Vector2(TURN_NOTICE_W, TURN_NOTICE_H)
 	turn_notice.visible = false
 	turn_notice.z_index = 45
 	turn_notice.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -6192,12 +6198,14 @@ func _build_turn_notice() -> void:
 	v.add_child(turn_notice_title)
 	turn_notice_change = _label("", 11, Color(0.96, 0.94, 0.88))
 	turn_notice_change.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	turn_notice_change.custom_minimum_size = Vector2(TURN_NOTICE_W - 28.0, 0)
 	v.add_child(turn_notice_change)
 	turn_notice_body = RichTextLabel.new()
 	turn_notice_body.add_theme_font_size_override("normal_font_size", 10)
 	turn_notice_body.add_theme_color_override("default_color", Color(0.88, 0.87, 0.82))
-	turn_notice_body.fit_content = true
-	turn_notice_body.custom_minimum_size = Vector2(0, 66)
+	turn_notice_body.fit_content = false
+	turn_notice_body.scroll_active = false
+	turn_notice_body.custom_minimum_size = Vector2(TURN_NOTICE_W - 28.0, 88)
 	turn_notice_body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	v.add_child(turn_notice_body)
 	turn_notice_ok = Button.new()
@@ -6238,7 +6246,26 @@ func _show_turn_notice(notice: Dictionary) -> void:
 		arr.append(str(line))
 	turn_notice_body.text = "\n".join(arr)
 	turn_notice.visible = true
+	_place_turn_notice()
 	turn_notice.move_to_front()
+
+
+## 默认居中；若上一回合敌方战斗/预判卡还挂在屏幕中上，则让到卡片下方，
+## 避免 414 高视口里两张卡互相压住。卡片收起后自动回到居中。
+func _place_turn_notice() -> void:
+	if turn_notice == null or not turn_notice.visible:
+		return
+	turn_notice.size = Vector2(TURN_NOTICE_W, TURN_NOTICE_H)
+	var x := maxf(8.0, (size.x - TURN_NOTICE_W) * 0.5)
+	var y := maxf(8.0, (size.y - TURN_NOTICE_H) * 0.5)
+	var top_bottom := -1.0
+	for card in [result_card, preview_card]:
+		if card != null and card.visible:
+			top_bottom = maxf(top_bottom, card.position.y + card.size.y)
+	if top_bottom >= 0.0:
+		var max_y := maxf(8.0, size.y - TURN_NOTICE_H - 8.0)
+		y = clampf(top_bottom + 6.0, 8.0, max_y)
+	turn_notice.position = Vector2(x, y)
 
 
 ## 每个玩家席在自己的回合开始记录一次状态：与本人上一个玩家回合不同就弹信息框。
@@ -6629,6 +6656,7 @@ func _hide_result_card() -> void:
 	result_timer.stop()
 	result_card.visible = false
 	_sync_result_card_mouse()
+	_place_turn_notice()
 	# 战果卡这一关才算“看完战果”，随后才进损失/撤退/推进。
 	if not _pending_choice.is_empty():
 		var d: Dictionary = _pending_choice
@@ -6643,6 +6671,7 @@ func _place_result_card() -> void:
 	var x := (size.x - result_card.size.x) * 0.5
 	result_card.position = Vector2(maxf(10.0, x), COMBAT_CARD_Y)
 	_sync_result_card_mouse()
+	_place_turn_notice()
 
 
 ## 战果/撤退/推进窗贴左，中央留给参与战斗的堆叠；结算卡仍居中。
@@ -6827,6 +6856,7 @@ func _place_preview_card() -> void:
 	else:
 		preview_card.position = Vector2(
 			maxf(10.0, (size.x - preview_card.size.x) * 0.5), COMBAT_CARD_Y)
+	_place_turn_notice()
 
 
 ## 鼠标换格：只有压在可打目标上才切预判卡，避免在地图上扫一圈时乱跳。
@@ -7810,9 +7840,24 @@ func _confirm_setup_side() -> void:
 		_ai_turn()
 
 
+## PVE only: 盟军由 AI 代打时，先完成 2.1b 的 DZ/LZ 方案与落格；
+## 否则 dz_active 会一直挂着，AI 后续直接进回合把初设和放置都跳过。
+func _maybe_auto_dz_ai() -> void:
+	if state == null or not state.dz_active or not _is_pve() or _is_net():
+		return
+	if ai == null or str(state.dz_side) != ai_side:
+		return
+	var guard := 0
+	while state.dz_active and guard < 8:
+		if not bool(ai.resolve_dz()):
+			break
+		guard += 1
+
+
 ## PVE only: the responder places its own `w/i N` groups and confirms, so the
 ## human is never asked to set up both sides. SOLO/hot-seat keeps both manual.
 func _maybe_auto_setup_ai() -> void:
+	_maybe_auto_dz_ai()
 	# 联机 PVE 的 AI 初设走裁判 `_ai_setup_beat`，客机不本地铺算子。
 	if state == null or not state.setup_active or not _is_pve() or _is_net():
 		return
@@ -9059,6 +9104,13 @@ func _undo() -> void:
 func _ai_turn() -> void:
 	if _ai_running or ai == null or state == null or state.game_over:
 		return
+	if state.dz_active:
+		_maybe_auto_dz_ai()
+		if state.dz_active or state.setup_active:
+			if state.setup_active:
+				_setup_focus_current()
+			_refresh()
+			return
 	_ai_running = true
 	state.set_undo_enabled(false)
 	_ai_last_report = ""
@@ -10128,6 +10180,7 @@ func _clear_assign_fields() -> void:
 	_preview_hex = ""
 	if preview_card != null:
 		preview_card.visible = false
+	_place_turn_notice()
 	if odds_label != null:
 		odds_label.text = ""
 	if odds_pill != null:
@@ -10951,6 +11004,7 @@ func _refresh() -> void:
 	_ensure_phase_view()
 	_sync_phase_banner()
 	_sync_turn_notice()
+	_place_turn_notice()
 	turn_label.text = "第 %d / %d 回合" % [state.turn, int(state.scenario.get("lastTurn", 14))]
 	var vp_result: Dictionary = state.compute_vp()
 	var vp_max := int(vp_result.get("max", 0))
@@ -12479,7 +12533,10 @@ func _next_after_side() -> void:
 	board.advance_hexes.clear()
 	board.queue_redraw()
 	_cplan["%s_retreat_choice" % _cprefix] = _is_human_side(_cside)
-	state.apply_combat_side(_cd, _cprefix, _cplan)
+	if _is_pve() and not _is_net() and not _is_human_side(_cside) and SimpleAI.Frontage.enabled(state):
+		SimpleAI.Frontage.resolve_side(state,_cd,_cprefix,_cplan)
+	else:
+		state.apply_combat_side(_cd, _cprefix, _cplan)
 	_csidx += 1
 	if not state.retreat_loss_pending.is_empty():
 		_retloss_pick = {}

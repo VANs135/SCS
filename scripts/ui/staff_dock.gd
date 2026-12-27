@@ -36,6 +36,7 @@ var _scroll := ScrollContainer.new()
 var _moves := LocationText.new()
 var _support_button: Button
 var _support := {}
+var _comparison := []
 var _note := Label.new()
 var _quick := HBoxContainer.new()
 var _actions := HBoxContainer.new()
@@ -491,7 +492,7 @@ func _show_briefing() -> void:
 	_checkpoint = _state_checkpoint()
 	_withdraw.visible = Orders.available(s)
 	_report.text = "军情研判" if _host._may_ask_model() else "军情"
-	input.placeholder_text = "输入目标，如「夺取埃因霍温」" if _withdraw.visible else ("如「82师抢占奈梅亨大桥」" if _campaign_available() else "输入命令，如「前往 地名」")
+	input.placeholder_text = "输入目标，如「夺取埃因霍温」" if _withdraw.visible else ("如「下回合82师抢占奈梅亨大桥」" if _campaign_available() else "输入命令，如「前往 地名」")
 	_sync_draft_label()
 	_clear_plan()
 	_interpret_button.visible = _campaign_available()
@@ -505,7 +506,7 @@ func _show_briefing() -> void:
 	_stop.hide()
 	_sync_formation_panel()
 	var job: Dictionary = missions.get(s.active_side,{})
-	var active: bool = _campaign_available() and not _host.campaign.orders.is_empty()
+	var active: bool = _campaign_available() and _host.campaign.has_commands()
 	if active or (_campaign_available() and not _host.campaign.notes.is_empty()):
 		_say("司令，各部任务进展如下。")
 		_support = _host.campaign.support_offer(s)
@@ -513,6 +514,12 @@ func _show_briefing() -> void:
 			_say("司令，%s已毁。建议抽调第30军的%s前往桥岸，主力继续原任务。架桥地点请您确认。" % [_support.label,s.unit_name(_support.uid)])
 			_support_button.show()
 		_moves.text = _host.campaign.report()
+		if active:
+			input.placeholder_text = "如「三十军比较方案」「下一阶段三十军扫清当面之敌」"
+			if _support.is_empty() and _host.campaign.orders.has("xxx_corps"):
+				var current: Dictionary = _host.campaign._current.get("xxx_corps",{})
+				if not current.get("supplied",true):
+					_say("司令，第30军先头补给未通。可输入「三十军比较方案」，核对分兵与推进的取舍。")
 		if not job.is_empty():
 			_moves.text += "\n"+Objective.report(s,job)
 		if not active:
@@ -635,6 +642,7 @@ func close() -> void:
 	portrait.set_speaking(false)
 	input.release_focus()
 	card.hide()
+	_comparison.clear()
 	_plans.clear()
 	_command = ""
 	input.clear()
@@ -657,7 +665,7 @@ func _clear_plan() -> void:
 	_support_button.hide()
 	_support = {}
 	_clear_route()
-	_cancel_mission.visible = missions.has(_host.state.active_side) or (_campaign_available() and not _host.campaign.orders.is_empty())
+	_cancel_mission.visible = missions.has(_host.state.active_side) or (_campaign_available() and _host.campaign.has_commands())
 	_cancel_mission.text = "撤令"
 	_side.text = _host.state.side_name(_host.state.active_side)
 	_plans = []
@@ -742,7 +750,7 @@ func continue_mission() -> bool:
 func _revoke() -> void:
 	if _cancel_mission.text != "确认撤令":
 		_cancel_mission.text = "确认撤令"
-		_say("撤回本方全部任务命令？只收回一个编制时，可在下方选择该编制并收回指挥。")
+		_say("撤回本方全部任务和预约命令？")
 		return
 	missions.erase(_host.state.active_side)
 	if _campaign_available():
@@ -788,6 +796,48 @@ func recommend_for(event: Dictionary) -> void:
 		_note.text = "暂时没有直接对应的调动，请核对备选方案。"
 
 
+func _followup(review: bool) -> bool:
+	var choose := RegEx.create_from_string("^(?:按|选择|选)?第?([一二12])(?:方)?案(?:执行|办理)?[。！]?$").search(_command)
+	if choose!=null:
+		var i := 0 if choose.get_string(1) in ["一","1"] else 1
+		if i>=_comparison.size():
+			_say("请先比较方案，再选择对应的编号。")
+			return true
+		_plans = _comparison.duplicate()
+		_index = i
+		_show_plan("司令，已选定该案，请核对后批准。")
+		return true
+	_comparison.clear()
+	if RegEx.create_from_string("^(大肥鱼[，, ]*)?(现在|目前)?(战况怎么样|战况如何|汇报战况|汇报进展|各部情况)[？?。]?$").search(_command):
+		_show_briefing()
+		if not _host.campaign.orders.is_empty():
+			_say("司令，各部进展如下。要比较下一步部署，可点名询问，例如「请研判三十军是否应继续急进」。")
+			for fid in _host.campaign.orders:
+				var op: Dictionary = _host.campaign.orders[fid].back()
+				var f: Dictionary = Campaign.facts({"directives":{fid:op}},_host.state)[0].field
+				_moves.text += "\n%s　在场%d支，断补%d支，后续预定增援%d支" % [Campaign.NAMES[fid],f.present,f.oos,Campaign._arriving(_host.state,fid)]
+		return true
+	var plans: Array = _host.campaign.followup(_host.state,_command)
+	if plans.is_empty():
+		return false
+	if plans[0].has("error"):
+		_say(plans[0].error)
+		_place()
+		return true
+	if plans[0].has("post_base") and plans[0].post_base.is_empty() and _host._formation_ai_assigned("allied",plans[0].directives.keys()[0]):
+		_say("该编制已整建制托管。请先收回指挥，再单独派出阻援分队。")
+		return true
+	_plans = plans
+	if plans[0].has("cancel_pending"):
+		_show_plan("司令，请确认撤销下列预约。当前任务将继续执行。")
+		return true
+	_comparison = plans.duplicate()
+	_show_plan()
+	if review and not plans[0].has("post_base"):
+		_preview()
+	return true
+
+
 func _interpret() -> void:
 	if not _current() or not _campaign_available() or _busy or _review.visible:
 		return
@@ -797,6 +847,8 @@ func _interpret() -> void:
 		return
 	_clear_plan()
 	_command = raw
+	if _followup(true):
+		return
 	_plans = [{"interpret":true}]
 	_preview()
 
@@ -810,6 +862,8 @@ func _draft() -> void:
 	if _command == "":
 		_command = "请拟案"
 	if _campaign_available():
+		if _followup(false):
+			return
 		var directive: Dictionary = _host.campaign.parse(_host.state,_command)
 		if directive.has("error"):
 			_say(directive.error)
@@ -819,6 +873,9 @@ func _draft() -> void:
 			_plans = [directive]
 			_show_plan()
 			return
+	if Campaign.has_timing(_command):
+		_say("预约请在 INS 盟军参谋处写明编制和目标，例如「下回合三十军向埃因霍温推进」。")
+		return
 	if not _host._can_draft_march():
 		_say("请点明受令编制和目标，或在可以行军时再下达调动命令。")
 		return
@@ -837,6 +894,7 @@ func _draft() -> void:
 func _show_plan(brief := "") -> void:
 	var plan: Dictionary = _plans[_index]
 	_review_button.text = "研判"
+	_review_button.visible = not plan.has("cancel_pending") and not plan.has("post_base")
 	var lines := PackedStringArray()
 	for m in plan.moves:
 		lines.append(str(m.line))
@@ -845,15 +903,33 @@ func _show_plan(brief := "") -> void:
 	_note.text = "批准后按上列路线行军，到达即停止。"
 	_confirm.text = "批准任务" if plan.has("mission") else "批准执行"
 	_first.visible = not plan.has("mission") and plan.moves.size() > 1
-	_locate_button.visible = not plan.has("directives")
+	_locate_button.visible = not plan.has("directives") or plan.has("post_base")
 	if plan.has("directives"):
 		_moves.text = Campaign.describe(plan)
 		if plan.get("interpreted",false):
 			_moves.text = "原令　" + _command + "\n拟令　" + _moves.text
 		_confirm.text = "同意改派并指挥" if plan.get("correction","") != "" else "批准并指挥"
 		_note.text = "批准后代管行军和交战。空降、工程与换阶段由您决定。"
+		if plan.directives.values().any(func(o):return o.get("deferred",false)):
+			_confirm.text = "批准预约" if plan.directives.values().all(func(o):return o.get("deferred",false)) else "批准全部命令"
+			if plan.get("correction","")!="":
+				_confirm.text = "同意改派并批准"
+			_note.text = "预约生效前沿用原令。临时任务结束后恢复仍有效的原令。换阶段由您决定。"
 		if brief == "":
 			brief = "司令，请核对各部任务。各部将优先执行列在首位的任务。"
+	if plan.has("base_order"):
+		_moves.text += "\n"+plan.summary
+		_confirm.text = "批准调整"
+		_note.text = "只调整当前命令，保留原目标和期限。"
+		if brief=="" or brief.begins_with("司令，请核对各部任务"):
+			brief = "司令，原定目标不变。"+("可点下一案比较部署。" if _plans.size()>1 else "请核对调整。")
+	if plan.has("post_base"):
+		_confirm.text = "批准阻援"
+		_note.text = "仅派出所列分队，守至本次行动结束。绕行估算只考虑道路，敌军仍可离路机动。"
+		brief = "司令，建议在敌军可能的增援路线上设防。"+("可切换下一案比较阵位。" if _plans.size()>1 else "")
+	if plan.has("cancel_pending"):
+		_confirm.text = "确认撤销预约"
+		_note.text = "仅取消这支部队的预约，保留当前任务。"
 	if plan.has("mission"):
 		var deadline := "到达为止" if plan.mission.get("expires",-1)<0 else "最迟第%d回合" % plan.mission.expires
 		_note.text = ("替换当前任务，" if missions.has(plan.side) else "批准后") + "自动行军，%s，接敌请示。" % deadline
@@ -874,7 +950,7 @@ func _show_plan(brief := "") -> void:
 	_formation_row.hide()
 	_form_status.hide()
 	_route_index = 0
-	_locate_button.text = "定位首支" if plan.moves.size() > 1 else "定位"
+	_locate_button.text = "定位阵位" if plan.has("post_base") else ("定位首支" if plan.moves.size() > 1 else "定位")
 	_status.hide()
 	_say(brief if brief != "" else Staff.reply(Desk.fact(plan, _host.state)))
 	_place()
@@ -919,10 +995,16 @@ func _approve(first_only := false) -> void:
 		return
 	if plan.has("directives"):
 		if not _campaign_available() or not _host.campaign.install(_host.state,plan):
+			_say("原令或战况已经变化，请重新拟案。")
 			return
 		_host._sync_commands()
 		close()
-		_host._toast("命令已下达，打开参谋可查看进展或撤令")
+		if plan.has("cancel_pending"):
+			_host._toast("已撤销预约，当前任务不变")
+		elif plan.directives.values().any(func(o):return o.get("deferred",false)):
+			_host._toast("已登记预约，打开参谋可查看或撤令")
+		else:
+			_host._toast("命令已下达，打开参谋可查看进展或撤令")
 		return
 	close()
 	_host._execute_staff_orders(plan, first_only)
@@ -946,8 +1028,15 @@ func _preview() -> void:
 		lines.append("仅发送上面的原令，模型拟案后还需您核对批准。")
 	elif _plans[_index].has("directives"):
 		lines.append(Campaign.describe(_plans[_index]))
+		if _plans[_index].has("base_order"):
+			var old: Dictionary = _plans[_index].base_order
+			lines.append("原令　"+Campaign.describe({"directives":{old.fid:old}}))
+			for option in _plans:
+				lines.append(option.title+"　"+option.summary)
 		for e in _facts():
 			var f: Dictionary = e.field
+			if e.has("review"):
+				lines.append("当面已标记敌阵%d处，己方减损%d支，未参战可攻兵力合计%s，下一批预定增援%d支" % [e.review.contacts,e.review.damaged,str(e.review.attack),e.review.incoming])
 			var distances := []
 			for i in e.tasks.size():
 				var task: Dictionary = _plans[_index].directives[e.formation].tasks[i]
@@ -1065,16 +1154,24 @@ func _complete(result: int, status: int, _headers: PackedStringArray, body: Pack
 		_index = 0
 		_show_plan("司令，请核对原令与各部任务，选定后再批准。")
 		return
-	if reply.has("orders"):
+	if reply.has("orders") and _plans[_index].has("base_order"):
+		var style: String = reply.orders[0].posture
+		var selected := _plans.find_custom(func(p):return p.directives.values()[0].posture==style)
+		if selected<0:
+			_status.text = "建议超出备选范围，请自行选择。"
+			_status.show()
+			return
+		_index = selected
+	elif reply.has("orders"):
 		for item in reply.orders:
 			var order: Dictionary = _plans[_index].directives[item.formation]
 			order.first = Campaign.priority_index(order,int(item.first) - 1)
-			order.posture = item.posture
+			order.posture = "hold" if order.tasks.any(func(t):return t.code=="stand") else item.posture
 	if not reply.has("orders"):
 		_index = reply.index
 	_show_plan(reply.brief)
 	_status.text = "DeepSeek 已选案" + (" · 使用本地简报" if reply.fallback else "")
 	if reply.has("orders"):
-		_status.text = "DeepSeek 已排序，请核对后批准。" + (" · 本地简报" if reply.fallback else "")
+		_status.text = ("DeepSeek 已推荐方案，请核对后批准。" if _plans[_index].has("base_order") else "DeepSeek 已排序，请核对后批准。") + (" · 本地简报" if reply.fallback else "")
 	_status.show()
 	_place()

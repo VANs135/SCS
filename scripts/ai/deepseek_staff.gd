@@ -239,6 +239,8 @@ static func checked_advice(data: Dictionary, events: Array) -> Dictionary:
 			var match_id := events.find_custom(func(e):return e.formation == item.formation)
 			if match_id < 0 or item.first < 1 or item.first > events[match_id].tasks.size() or float(item.first) != floorf(float(item.first)):
 				return invalid
+			if events[match_id].has("review") and not events[match_id].review.options.any(func(o):return o.posture==item.posture):
+				return invalid
 			seen[item.formation] = true
 		var suggestion := Staff.reply({"kind":"operation"},data.brief)
 		return {"orders":data.orders,"index":0,"brief":suggestion,"fallback":suggestion != data.brief.strip_edges()}

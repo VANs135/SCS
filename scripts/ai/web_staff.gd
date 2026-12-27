@@ -26,6 +26,24 @@ static func site_payload(events: Array, intent: String, context: Dictionary = {}
 		for k in ["kind", "at", "unit", "enemy", "via", "count", "empty", "isolated", "disordered", "aim", "destination", "caution","formation","tasks","duration","status"]:
 			if event.has(k):
 				item[k] = event[k]
+		if item.get("kind")=="operation":
+			for key in ["field","review"]:
+				if not event.get(key) is Dictionary:
+					continue
+				var fields := ["present","oos","road","distance"] if key=="field" else ["current","original","contacts","damaged","place","incoming","attack"]
+				var summary := {}
+				for k in fields:
+					if event[key].has(k):
+						summary[k] = event[key][k]
+				if key=="review":
+					summary.options = []
+					for option in event.review.get("options",[]):
+						var clean := {}
+						for k in ["posture","screen","clear","uncovered"]:
+							if option.has(k):
+								clean[k] = option[k]
+						summary.options.append(clean)
+				item[key] = summary
 		facts.append(item)
 	var payload := {"events": facts, "intent": intent.strip_edges().left(480 if not facts.is_empty() and facts[0].kind in ["operation","interpret"] else 160)}
 	if not context.is_empty():

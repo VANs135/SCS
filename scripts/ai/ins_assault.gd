@@ -2,7 +2,7 @@ extends RefCounted
 
 ## 第 30 军。以纵队中部确定接敌范围，将当面敌军记在命令中。
 ## 侦察车越过防线不会使目标消失。守军退出阵地两格后不再追往侧翼。
-static func contact(s: GameState, ids: Array, job: Dictionary, advancing: bool) -> Array:
+static func contact(s: GameState, ids: Array, job: Dictionary, advancing: bool, local_front := false) -> Array:
 	var line := []
 	if ids.is_empty():
 		return line
@@ -12,7 +12,7 @@ static func contact(s: GameState, ids: Array, job: Dictionary, advancing: bool) 
 	for u in marked.keys():
 		if known.has(u):
 			var h: String = s.unit_state[u].hex
-			if s.profile.xxx_corps_hex_allowed(s,h) and s.profile.in_play_area(h) \
+			if (local_front or s.profile.xxx_corps_hex_allowed(s,h)) and s.profile.in_play_area(h) \
 					and (job.get("destroy",false) or HexGrid.distance(h,marked[u]) <= 1):
 				if h not in line:
 					line.append(h)
@@ -36,7 +36,13 @@ static func contact(s: GameState, ids: Array, job: Dictionary, advancing: bool) 
 	var near := {}
 	var closest := 99
 	for h in s.enemy_hex_set("allied"):
-		if not s.profile.xxx_corps_hex_allowed(s,h) or not s.profile.in_play_area(h):
+		if not s.profile.in_play_area(h):
+			continue
+		if local_front:
+			if column.any(func(pos):return HexGrid.distance(pos,h)<=2) and not s.visible_defenders(h,"allied").is_empty():
+				near[h] = 0
+			continue
+		if not s.profile.xxx_corps_hex_allowed(s,h):
 			continue
 		var d := HexGrid.distance(center,h)
 		if d > 8 or (d > 1 and s.hexes[h].cx < s.hexes[center].cx):
@@ -52,6 +58,63 @@ static func contact(s: GameState, ids: Array, job: Dictionary, advancing: bool) 
 	if not marked.is_empty():
 		job.marked = marked
 	return line
+
+
+## 只按公开接敌信息估算突破口。实际移动、突袭和战斗仍分别由规则层核验。
+static func choose_breach(s: GameState, ids: Array, contacts: Array) -> String:
+	var best := ""
+	var score := -INF
+	var fields := {}
+	for h in contacts:
+		var power := 0.0
+		var distance := 99
+		var slots := {}
+		var candidates := []
+		for u in ids:
+			if not s.regular_combat_unit(u) or s.effective_attack(u)<=0 or not s.profile.unit_may_attack(s,u):
+				continue
+			var start: String = s.unit_state[u].hex
+			var d := HexGrid.distance(start,h)
+			if d==1 and s.can_attack_from(u,h):
+				power += s.attack_strength(u,h)
+				distance = 1
+				continue
+			if s.phase==GameState.Phase.COMBAT or d>int(s.effective_ma(u))*3+1:
+				continue
+			var approaches := []
+			if s.phase==GameState.Phase.MOVEMENT and not fields.has(u):
+				fields[u] = s.reachable(u)
+			for n in HexGrid.neighbors(h):
+				if not s.hexes.has(n) or not s.profile.in_play_area(n) or s.is_exit_hex(n) or not s.enemy_units_at(n,"allied").is_empty():
+					continue
+				if not s.profile.attack_entry_allowed(s,u,n,h) or not s.profile.can_attack_across_edge(s.edge_kind(n,h),s.weather):
+					continue
+				if fields.has(u) and not fields[u].has(n):
+					continue
+				if not fields.has(u) and HexGrid.distance(start,n)>s.effective_ma(u):
+					continue
+				if not slots.has(n):
+					slots[n] = s.stack_room_at(n,"allied")
+				if slots[n]>0:
+					approaches.append(n)
+			if not approaches.is_empty():
+				candidates.append({"power":s.effective_attack(u),"d":d,"slots":approaches})
+		candidates.sort_custom(func(a,b):return a.power>b.power)
+		for row in candidates:
+			for n in row.slots:
+				if slots[n]>0:
+					slots[n] -= 1
+					power += row.power * s.profile.attack_across_edge_multiplier(s.edge_kind(n,h),s.weather)
+					distance = mini(distance,row.d)
+					break
+		if power<=0:
+			continue
+		var col := int(s.attack_column(power,s.estimated_defense(h)).index)+s.defender_shift(h)
+		var value := 4.0*col - 0.5*distance + (2.0 if not s.hexes[h].get("road_nb",[]).is_empty() else 0.0)
+		if value>score:
+			score = value
+			best = h
+	return best
 
 
 ## 一线火力已经足够时，把能打第二个目标的单位留给下一战。

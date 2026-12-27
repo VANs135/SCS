@@ -727,13 +727,26 @@ func _build_reserves() -> void:
 		var alive_units: Array = []
 		for uid in state.unit_state:
 			var u := str(uid)
-			if state.is_alive(u) and state.unit_side(u) == side \
+			if state.is_on_map(u) and state.unit_side(u) == side \
 					and str(state.unit_state[u].get("hex", "")) == h:
 				alive_units.append(u)
 		if alive_units.is_empty():
 			continue
 		alive_units.sort_custom(func(a, b): return state.printed_defense(a) > state.printed_defense(b))
 		var need := 2 if state.is_enemy_zoc(h, side) else 1
+		# 非接触目标，防御相近时优先让步兵驻守，避免整支快速主力坐在后方。
+		if need==1 and difficulty!="recruit" and alive_units.size()>1:
+			var strongest: String = alive_units[0]
+			if state.printed_movement(strongest)>=9 or state.unit_def(strongest).get("exploit",false):
+				for u in alive_units:
+					if state.printed_movement(u)>=9 or state.unit_def(u).get("exploit",false) or state.is_oos(u) or state.is_dg(u):
+						continue
+					if not state.has_zoc(u) or state.is_artillery(u) or not state.regular_combat_unit(u) or state.is_bridging_unit(u):
+						continue
+					if state.effective_defense(u)>=maxf(1.0,0.7*state.effective_defense(strongest)):
+						alive_units.erase(u)
+						alive_units.push_front(u)
+						break
 		need = mini(need, alive_units.size())
 		for i in need:
 			var uid2 := str(alive_units[i])

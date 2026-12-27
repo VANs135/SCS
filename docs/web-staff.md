@@ -6,6 +6,8 @@ INS 盟军另可用「AI 拟令」。此请求只发原令与 `interpret` 类型
 
 编制命令的「研判」还会发送各编制在场且不受会师限制的数量、其中断补的数量、各任务最近直线格距和第30军先头道路判断。直线格距不表示到达时间。发送前可在参谋窗口查看摘要。新版客户端须配套新版服务端，旧服务会拒绝新增字段。
 
+INS 续令研判还可附带原任务类型、原行动方式、地图地点名、当面已标记敌阵数、己方减损、可攻部队合计攻击力、下一轮排定的增援数，以及最多两案的监视、清障及未分派缺口数量。网页和本机都需要核对返回的行动方式是否属于当前备选。只查询战况或本地比较方案不会请求模型。
+
 ## 首次部署
 
 1. 在 [TRAE 站点](https://docs.trae.cn/ide_deploy-artifacts) 选择现有站点的全栈应用部署流程，使用 **整个 FunctionWeb 源目录**。根目录包含 `execution-config.json`、`server.mjs`、`staff_api.mjs`、`staff-persona.json`、`staff-units.json`、`relay_lobby.mjs`、`compress.mjs`、`build.sh`、`run.sh` 和 `html/`。`build.sh` 会调用 `compress.mjs` 为 wasm/pck/js 生成 `.br` 预压缩副本，`server.mjs` 按 `Accept-Encoding` 返回，客户端不支持或副本缺失时回退原文件。单独上传 `html/` 只能运行游戏，无法提供本站参谋和联机中继。
