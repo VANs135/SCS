@@ -4,6 +4,7 @@
   "workId": "fallschirmjaeger",
   "name": "Bridges at Moerdijk & Dordrecht",
   "nameZh": "穆尔代克与多德雷赫特桥梁",
+  "backgroundZh": "1940年5月10日，德军伞兵奇袭穆尔代克与多德雷赫特诸桥，须在第9装甲师抵达前顶住荷军反击，为闪击“荷兰要塞”守住南大门。",
   "playable": true,
   "localOnly": false,
   "firstTurn": 1,

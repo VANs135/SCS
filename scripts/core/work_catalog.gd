@@ -115,9 +115,14 @@ static func scenario(profile: WorkProfile, sid: String) -> Dictionary:
 	for loc in victory.get("locations", []):
 		if not loc is Dictionary:
 			continue
+		var loc_hexes: Array = []
+		if loc.get("hexes", []) is Array:
+			loc_hexes = (loc.get("hexes", []) as Array).duplicate()
+		if loc_hexes.is_empty() and str(loc.get("hex", "")) != "":
+			loc_hexes.append(str(loc.get("hex", "")))
 		targets.append({
 			"name": str(loc.get("name", "")),
-			"hexes": (loc.get("hexes", []) as Array).duplicate(),
+			"hexes": loc_hexes,
 			"vp": int(loc.get("vp", 0)),
 			"enterVp": int(loc.get("enterVp", 0)),
 		})
@@ -143,6 +148,7 @@ static func scenario(profile: WorkProfile, sid: String) -> Dictionary:
 		"id": str(d.get("scenarioId", sid)),
 		"name": str(d.get("name", "")),
 		"nameZh": str(d.get("nameZh", "")),
+		"background": str(d.get("backgroundZh", d.get("background", ""))),
 		"firstTurn": int(d.get("firstTurn", 1)),
 		"lastTurn": int(d.get("lastTurn", 1)),
 		"playable": playable,

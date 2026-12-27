@@ -26,6 +26,8 @@ func _text_of(node: Node) -> String:
 	var out := ""
 	for l in node.find_children("*", "Label", true, false):
 		out += l.text + "\n"
+	for r in node.find_children("*", "RichTextLabel", true, false):
+		out += r.get_parsed_text() + "\n"
 	return out
 
 

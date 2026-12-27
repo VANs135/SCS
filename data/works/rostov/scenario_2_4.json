@@ -4,6 +4,7 @@
  "workId": "rostov-41",
  "name": "Soviet Counterpunch",
  "nameZh": "苏军反击",
+ "backgroundZh": "1941年11月下旬，德军虽攻入罗斯托夫，却因战线过度前伸、严寒与补给不济而侧翼暴露；苏军第37集团军自北翼猛击，展开开战以来首次大规模反攻，将德军逐回米乌斯河。",
  "status": "trial",
  "seriesVersion": "1.8",
  "firstTurn": 11,

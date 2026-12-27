@@ -1,6 +1,7 @@
 extends SceneTree
 
 const MenuIconScript = preload("res://scripts/ui/menu_icon.gd")
+const AiDifficultyScript = preload("res://scripts/ai/ai_difficulty.gd")
 
 ## Front-menu flow: main menu -> mode -> work -> scenario -> board, plus the
 ## settings round-trip and the "map missing" gate for It Never Snows.
@@ -113,7 +114,12 @@ func _run() -> void:
 	home._choose_mode("solo", "PVE")
 	check("pve asks which side you take", home.page, "side")
 	check("pve side page offers all AI tiers",
-		home.page_root.find_children("AiDiff_*", "Panel", true, false).size(), 3)
+		home.page_root.find_children("AiDiff_*", "Panel", true, false).size(),
+		AiDifficultyScript.ORDER.size())
+	# 档位数量与名称跟 AiDifficulty.ORDER 走：加档后这里不再失效。
+	for d in AiDifficultyScript.ORDER:
+		check("pve side page has tier " + str(d),
+			home.page_root.find_child("AiDiff_" + str(d), true, false) != null, true)
 	home._set_ai_difficulty("ace")
 	check("pve difficulty is selectable before launch", home.ai_difficulty, "ace")
 	home._choose_side("axis")

@@ -304,6 +304,20 @@ func _add_wrapped(text: String, font_size: float, color: Color, top_pad: int) ->
 	_body.add_child(label)
 
 
+func has_location_links() -> bool:
+	for child in _body.get_children():
+		if child is LocationText and "[url=" in child._label.text:
+			return true
+	return false
+
+
+func append_subtitle_hint(hint: String) -> void:
+	if _subtitle_label == null or hint == "":
+		return
+	if not _subtitle_label.text.contains(hint):
+		_subtitle_label.text += " · " + hint
+
+
 func _link_clicked(hex: String) -> void:
 	if not visible:
 		return

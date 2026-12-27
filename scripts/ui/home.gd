@@ -1315,9 +1315,15 @@ func _scenario_row(parent: Control, s: Dictionary, scroll: ScrollContainer) -> v
 		var badge := _label(status, 7.5, C_MUTED)
 		badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		_add(card, badge, Vector2(145, 6), Vector2(85, 14))
-	_add(card, _label(str(s.get("name", "")), 9, C_TEXT), Vector2(12, 22), Vector2(218, 14))
-	if s.get("nameZh", "") != s.get("name", ""):
-		_add(card, _label(str(s.get("nameZh", "")), 8, C_MUTED), Vector2(12, 38), Vector2(150, 14))
+	var name_zh := str(s.get("nameZh", ""))
+	var name_orig := str(s.get("name", ""))
+	_add(card, _label(name_zh if name_zh != "" else name_orig, 9, C_TEXT),
+		Vector2(12, 22), Vector2(218, 14))
+	if name_zh != "" and name_orig != "" and name_zh != name_orig:
+		var sub_name := _label(name_orig, 8, C_MUTED)
+		sub_name.clip_text = true
+		sub_name.tooltip_text = name_orig
+		_add(card, sub_name, Vector2(12, 38), Vector2(142, 14))
 	var turn_text := "%d–%d" % [int(s.get("firstTurn", 1)), int(s.get("lastTurn", 1))]
 	var turns := _label(turn_text, 7.5, C_DIM)
 	turns.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -1394,10 +1400,16 @@ func _scenario_brief(parent: Control, pos: Vector2, sz: Vector2, s: Dictionary) 
 		return
 
 	_add(panel, _label(str(s.get("id", "")), 17, C_AMBER), Vector2(18, 10), Vector2(56, 24))
-	_add(panel, _label(str(s.get("name", "")), 11.5, C_TEXT), Vector2(72, 12), Vector2(400, 18))
 	var name_zh := str(s.get("nameZh", ""))
-	if name_zh != "":
-		_add(panel, _label(name_zh, 8.5, C_MUTED), Vector2(72, 31), Vector2(300, 14))
+	var name_orig := str(s.get("name", ""))
+	var main_name := name_zh if name_zh != "" else name_orig
+	_add(panel, _label(main_name, 11.5, C_TEXT), Vector2(72, 12), Vector2(400, 18))
+	if name_zh != "" and name_orig != "" and name_zh != name_orig:
+		var sub_name := _label(name_orig, 8.5, C_MUTED)
+		sub_name.clip_text = true
+		sub_name.tooltip_text = name_orig
+		_add(panel, sub_name, Vector2(72, 31), Vector2(400, 14))
+	var background := str(s.get("background", ""))
 	var meta := "第 %d–%d 回合 · %d 回合 · %s · %s先手" % [
 		int(s.get("firstTurn", 1)), int(s.get("lastTurn", 1)),
 		maxi(1, int(s.get("lastTurn", 1)) - int(s.get("firstTurn", 1)) + 1),
@@ -1435,15 +1447,18 @@ func _scenario_brief(parent: Control, pos: Vector2, sz: Vector2, s: Dictionary) 
 	var summary := str(s.get("victorySummary", ""))
 	if summary != "":
 		_add(panel, _label("胜利条件", 11, C_AMBER), Vector2(186, 81), Vector2(280, 16))
-		var brief := _label(summary, 10, C_TEXT)
+		var brief := _label(summary, 9.2, C_TEXT)
 		brief.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		brief.vertical_alignment = VERTICAL_ALIGNMENT_TOP
-		_add(panel, brief, Vector2(186, 103), Vector2(293, 72))
-		var line := 178
+		_add(panel, brief, Vector2(186, 101), Vector2(293, 44))
+		var line := 146.0
 		for target in s.get("targets", []):
 			var caption := "%s   %s" % [target["name"], " / ".join(target["hexes"])]
-			_add(panel, _label(caption, 9, C_MUTED), Vector2(186, line), Vector2(293, 14))
-			line += 15
+			_add(panel, _label(caption, 8.5, C_MUTED), Vector2(186, line), Vector2(293, 13))
+			line += 14.0
+		if background != "":
+			var bg_top := line + 4.0
+			_scenario_background(panel, Vector2(186, bg_top), Vector2(293, 248.0 - bg_top), background)
 		return
 
 	var targets: Array = s.get("targets", [])
@@ -1454,6 +1469,7 @@ func _scenario_brief(parent: Control, pos: Vector2, sz: Vector2, s: Dictionary) 
 		var objectives: Array = s.get("victoryObjectives", [])
 		if not objectives.is_empty():
 			var oy := 103.0
+			var row_step := 25.0 if objectives.size() >= 4 else 27.0
 			for ob in objectives:
 				var od: Dictionary = ob
 				var text := str(od.get("label", ""))
@@ -1464,7 +1480,10 @@ func _scenario_brief(parent: Control, pos: Vector2, sz: Vector2, s: Dictionary) 
 				row.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 				row.vertical_alignment = VERTICAL_ALIGNMENT_TOP
 				_add(panel, row, Vector2(186, oy), Vector2(293, 26))
-				oy += 27.0
+				oy += row_step
+			if background != "":
+				var bg_top := oy + 2.0
+				_scenario_background(panel, Vector2(186, bg_top), Vector2(293, 248.0 - bg_top), background)
 			return
 		var win_text := str(s.get("victoryText", "")).strip_edges()
 		if win_text.to_lower().begins_with("use main victory conditions"):
@@ -1477,24 +1496,39 @@ func _scenario_brief(parent: Control, pos: Vector2, sz: Vector2, s: Dictionary) 
 		_add(panel, win_label, Vector2(186, 103), Vector2(293, 132))
 		return
 
-	_add(panel, _label("VP 目标", 8, C_MUTED), Vector2(18, 192), Vector2(70, 12))
+	# VP 目标数量放到右列标题，左列下方留给战场背景；右列表整体右移，给背景留出更宽栏位。
+	_add(panel, _label("VP 地点", 8, C_MUTED), Vector2(260, 82), Vector2(50, 12))
 	_add(panel, _label("%d 处 · 合计 %d VP" % [
-		targets.size(), int(s.get("vpTotal", 0))], 8.5, C_AMBER),
-		Vector2(18, 206), Vector2(160, 14))
-
-	# VP 地点表：名称左、分值右。2.1/2.3 有 14 条（含「进入罗斯托夫」），行距压到 11。
-	_add(panel, _label("VP 地点", 8, C_MUTED), Vector2(200, 82), Vector2(120, 12))
+		targets.size(), int(s.get("vpTotal", 0))], 8, C_AMBER),
+		Vector2(308, 82), Vector2(172, 12))
+	if background != "":
+		_scenario_background(panel, Vector2(18, 188), Vector2(234, 60), background)
 	var row_h := 11.0 if targets.size() > 12 else 12.0
 	var y := 96.0
 	for t in targets:
 		var td: Dictionary = t
-		_add(panel, _label(str(td.get("name", "")), 7.8, C_TEXT), Vector2(200, y), Vector2(238, row_h))
+		_add(panel, _label(str(td.get("name", "")), 7.8, C_TEXT), Vector2(260, y), Vector2(176, row_h))
 		var vp := _label(str(int(td.get("vp", 0))), 7.8, C_AMBER)
 		vp.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		_add(panel, vp, Vector2(440, y), Vector2(40, row_h))
 		y += row_h
 		if y + row_h > 234.0:
 			break
+
+
+func _scenario_background(panel: Control, pos: Vector2, sz: Vector2, text: String) -> void:
+	if text.strip_edges() == "" or sz.y < 18.0:
+		return
+	_add(panel, _label("战场背景", 8, C_AMBER), pos, Vector2(sz.x, 12))
+	var body_y := pos.y + 14.0
+	var body_h := maxf(8.0, sz.y - 14.0)
+	# 右列宽裕时用 8pt；左列窄栏或目标行占满后的剩余区用 7pt，避免挤压标题或溢出面板。
+	var font := 8 if sz.x >= 240.0 and body_h >= 40.0 else 7
+	var body := _label(text, font, Color(0.80, 0.76, 0.67))
+	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	body.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+	body.add_theme_constant_override("line_spacing", 0 if font <= 7 else 1)
+	_add(panel, body, Vector2(pos.x, body_y), Vector2(sz.x, body_h))
 
 
 func _bands_text(s: Dictionary) -> String:

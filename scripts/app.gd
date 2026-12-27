@@ -1268,11 +1268,14 @@ func _open_victory_detail() -> void:
 		subtitle = "剧本 " + sid + " · " + subtitle
 	var watch := _victory_watch()
 	if watch.is_empty():
-		w.open_sections("胜利条件", subtitle, VictoryDetailsScript.sections(state))
+		w.open_sections("胜利条件", subtitle, VictoryDetailsScript.sections(state), "",
+			state, _on_victory_link)
 	else:
 		var sections := VictoryWatch.sections(state, watch, _locate_victory,
 			_viewer_side() == "allied" and not state.game_over and not state.setup_active)
-		w.open_sections("胜利条件", subtitle, sections)
+		w.open_sections("胜利条件", subtitle, sections, "", state, _on_victory_link)
+	if w.has_location_links():
+		w.append_subtitle_hint("点击带下划线的格号或地名可定位")
 
 
 func _may_ask_model() -> bool:
@@ -1851,6 +1854,14 @@ func _can_consult_staff() -> bool:
 		and not _marching and not _air_mode and mode in ["normal", "move"] and _net_interrupt.is_empty() \
 		and _net_pending_barrage.is_empty() and _net_move_pending.is_empty() \
 		and not board.victory_marks.is_empty() and state.scenario.get("scenarioId", "") == "5.12"
+
+
+func _on_victory_link(token: String) -> void:
+	var tag := str(token)
+	if tag.begins_with("unit:"):
+		_locate_victory(tag.trim_prefix("unit:"), "")
+	else:
+		_locate_victory("", tag)
 
 
 func _clear_victory_focus() -> void:

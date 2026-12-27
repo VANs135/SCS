@@ -4,6 +4,7 @@
   "workId": "fallschirmjaeger",
   "name": "Assault on Den Haag",
   "nameZh": "突袭海牙",
+  "backgroundZh": "1940年5月10日，德军空降师直扑海牙三座机场，企图一举俘获荷兰女王与政府；机场残骸、荷军反击与王室撤离，使这场“斩首”行动功败垂成。",
   "playable": true,
   "localOnly": false,
   "firstTurn": 1,

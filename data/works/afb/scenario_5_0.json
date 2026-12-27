@@ -3,6 +3,7 @@
   "sourceId": "AFB-S1",
   "name": "Autumn for Barbarossa（唯一剧本）",
   "nameZh": "巴巴罗萨之秋",
+  "backgroundZh": "1941年夏末，德军中央集团军群两路装甲钳形合围斯摩棱斯克，直叩莫斯科门户；苏军以纵深迟滞与叶利尼亚反击死守，而希特勒抽走装甲主力的阴影正步步逼近。",
   "firstTurn": 1,
   "lastTurn": 10,
   "weather": "clear",
