@@ -226,6 +226,9 @@ func update_room(seat_token: String, patch: Dictionary, room_rev: int) -> Dictio
 	var next_digest := str(room.contentDigest)
 	var next_ai: Dictionary = (room.get("aiSides", {}) as Dictionary).duplicate()
 	var ai_changed := false
+	var cur_per_side := int(room.get("maxPerSide", 1))
+	var next_per_side := cur_per_side
+	var per_side_changed := false
 	var guest_present := _has_guest(room)
 	# 只有作品/剧本 ID 真正变化才算重配，避免用“同值重配”或只改摘要
 	# 绕过客席的换边同意。
@@ -291,6 +294,27 @@ func update_room(seat_token: String, patch: Dictionary, room_rev: int) -> Dictio
 			next_ai[ai_side] = difficulty
 		ai_changed = true
 		changed = true
+	if patch.has("maxPerSide"):
+		# 每方人数 1–4（1V1–4V4）：可在等待室随时调整席位槽。
+		# 缩小人数时，超出新上限的席位若还有玩家（含离线/同方队友）先拒绝，避免把在座的人裁掉。
+		var raw_ps = patch.get("maxPerSide", 0)
+		if not (raw_ps is int or raw_ps is float):
+			return _fail("BAD_CONFIG", "每方人数必须是 1–4")
+		var ps := int(raw_ps)
+		if ps < 1 or ps > 4:
+			return _fail("BAD_CONFIG", "每方人数只能是 1–4（1V1–4V4）")
+		if ps < cur_per_side:
+			for seat_id in room.seats.keys():
+				if _seat_index(str(seat_id)) <= ps:
+					continue
+				var seat: Dictionary = room.seats.get(seat_id, {})
+				if not seat.is_empty():
+					return _fail("SEAT_TAKEN",
+						"席位 %s 还有玩家在座，不能缩小人数" % str(seat_id).to_upper())
+		if ps != cur_per_side:
+			next_per_side = ps
+			per_side_changed = true
+		changed = true
 	if work_changed and not scenario_changed:
 		return _fail("BAD_CONFIG", "改作品需要同时提交剧本与内容摘要")
 	if work_changed or scenario_changed:
@@ -328,8 +352,15 @@ func update_room(seat_token: String, patch: Dictionary, room_rev: int) -> Dictio
 
 	room.name = next_name
 	room.public = next_public
-	var config_applied := work_changed or scenario_changed or ai_changed or patch.has("name") \
-		or patch.has("public") or (side_will_change and not proposal_pending)
+	if per_side_changed:
+		var resized := {}
+		for slot in _slot_ids_for(next_per_side):
+			resized[slot] = room.seats.get(slot, {})
+		room.seats = resized
+		room["maxPerSide"] = next_per_side
+	var config_applied := work_changed or scenario_changed or ai_changed or per_side_changed \
+		or patch.has("name") or patch.has("public") \
+		or (side_will_change and not proposal_pending)
 	if host_side_changed and not proposal_pending:
 		room.hostSide = next_host_side
 		room.guestSide = next_guest_side
@@ -686,9 +717,10 @@ func set_online(seat_token: String, online: bool) -> Dictionary:
 	return {"ok": true}
 
 
-## 房主或客席离开等待室：保留席位，只标离线。
-## 这样误点“离开房间”的人能用本地同一凭证回来，房主误离也不会把房号作废；
-## 真正没人时由 expire_idle 在 90 秒后回收房号与裁判端口。
+## 离开房间：
+##   - 等待室的房主离开 = 解散房间，房号立即释放，不留“无房主”的空壳；
+##   - 等待室的客席离开保留席位，只标离线，误点/切后台可用原凭证回来；
+##   - 对局中任何席位离开都只标离线，保留席位与凭证，不毁掉在途对局。
 func leave_room(seat_token: String) -> Dictionary:
 	var found := _find_by_token(seat_token)
 	if found.is_empty():
@@ -696,6 +728,16 @@ func leave_room(seat_token: String) -> Dictionary:
 	var room: Dictionary = rooms[str(found.roomId)]
 	var seat := str(found.seat)
 	var playing := str(room.state) == ST_PLAYING
+	if not playing and seat == str(room.get("hostSeat", "a")):
+		room.state = ST_CLOSED
+		by_code.erase(str(room.code))
+		var pid := int(room.get("matchPid", 0))
+		if pid > 0:
+			room["matchPid"] = 0
+		room.updatedAt = _now()
+		return {"ok": true, "closed": true, "kept": false, "playing": false,
+			"seat": seat, "room": _public_room(room), "token": seat_token,
+			"pid": pid}
 	room.seats[seat]["online"] = false
 	room.seats[seat]["leftAt"] = _now()
 	room.seats[seat]["lastSeen"] = _now()
@@ -1050,6 +1092,12 @@ func _slot_ids_for(per_side: int) -> Array:
 
 func _seat_prefix(seat_id: String) -> String:
 	return "a" if seat_id.begins_with("a") else "b"
+
+
+func _seat_index(seat_id: String) -> int:
+	if seat_id.length() <= 1:
+		return 1
+	return int(seat_id.substr(1))
 
 
 func _side_of_slot(room: Dictionary, seat_id: String) -> String:

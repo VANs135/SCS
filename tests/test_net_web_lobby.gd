@@ -79,7 +79,7 @@ func _run() -> void:
 	check("hello 带大厅名", str(hello.get("name", "")) != "", true)
 
 	var r: Dictionary = await _req(host_cli, "create_room",
-		["房主A", "rostov-41", "2.2", "digest-test-1", "soviet", "密码房", true, 0, "1234"])
+		["房主A", "rostov-41", "2.2", "digest-test-1", "soviet", "密码房", true, 0, 1, {}, "1234"])
 	check("建房成功", bool(r.get("ok", false)), true)
 	if not bool(r.get("ok", false)):
 		print("  ", r.get("error", ""), " ", r.get("code", ""))

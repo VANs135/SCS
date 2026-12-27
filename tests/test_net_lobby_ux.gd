@@ -12,6 +12,9 @@ class FakeLobbyClient:
 	var last_rtt_ms := 12
 	var list_calls: Array = []
 	var join_calls: Array = []
+	var update_calls: Array = []
+	var invite_calls: Array = []
+	var leave_calls: Array = []
 	var req_seq := 1
 
 	func poll() -> Array:
@@ -38,6 +41,24 @@ class FakeLobbyClient:
 
 	func room_info(_code: String, _token: String) -> String:
 		var rid := "room_%d" % req_seq
+		req_seq += 1
+		return rid
+
+	func update_room(token: String, patch: Dictionary, rev: int) -> String:
+		update_calls.append({"token": token, "patch": patch, "rev": rev})
+		var rid := "upd_%d" % req_seq
+		req_seq += 1
+		return rid
+
+	func invite_for_host(token: String) -> String:
+		invite_calls.append(token)
+		var rid := "inv_%d" % req_seq
+		req_seq += 1
+		return rid
+
+	func leave_room(token: String) -> String:
+		leave_calls.append(token)
+		var rid := "leave_%d" % req_seq
 		req_seq += 1
 		return rid
 
@@ -126,6 +147,14 @@ func _run() -> void:
 	check("换阵营有提示", home._lobby_room_change_note(old_room,
 		{"workId": "a", "scenarioId": "1", "hostSide": "axis", "guestSide": "soviet", "aiSides": {}}),
 		"房主更改了阵营，请重新准备")
+	check("改对局人数有提示", home._lobby_room_change_note(old_room,
+		{"workId": "a", "scenarioId": "1", "hostSide": "soviet", "guestSide": "axis",
+		"maxPerSide": 2, "aiSides": {}}), "房主更改了对局人数，请重新准备")
+	check("人数未变不提示", home._lobby_room_change_note(
+		{"workId": "a", "scenarioId": "1", "hostSide": "soviet", "guestSide": "axis",
+		"maxPerSide": 4, "aiSides": {}},
+		{"workId": "a", "scenarioId": "1", "hostSide": "soviet", "guestSide": "axis",
+		"maxPerSide": 4, "aiSides": {}}), "")
 
 	# ---- 大厅页：玩家称呼 + 公开房排序 / 翻页 / 占用 / AI ----
 	var fake := FakeLobbyClient.new()
@@ -230,6 +259,63 @@ func _run() -> void:
 	check("公开房邀请条说明在公开列表", _labels_contain(home, "公开房 · 房号 ROOM01"), true)
 	check("4V4 等待室没有修订调试字样", _labels_contain(home, "修订 "), false)
 	check("等待室隐藏复制邀请时不漏状态", _labels_contain(home, "可直接加入"), true)
+	var per_opt := home.find_child("WaitPerSideOpt", true, false) as OptionButton
+	var mode_opt := home.find_child("WaitModeOpt", true, false) as OptionButton
+	check("等待室有房主改几V几下拉", per_opt != null, true)
+	check("几V几下拉含 1V1–4V4 四档", per_opt.item_count if per_opt != null else 0, 4)
+	check("几V几当前选中 4V4", per_opt.get_item_text(per_opt.selected) if per_opt != null else "", "人数 · 4V4")
+	check("等待室有房主改模式下拉", mode_opt != null, true)
+	check("模式下拉含 PVP + 四档 PVE", mode_opt.item_count if mode_opt != null else 0, 5)
+	check("模式当前选中 PVP 真人", mode_opt.get_item_text(mode_opt.selected) if mode_opt != null else "",
+		"模式 · PVP 真人")
+	check("几V几控件不压住顶部作品下拉", (per_opt.position.y >= 52.0) if per_opt != null else false, true)
+	# 房主点几V几 → 发送 maxPerSide 补丁，状态行给出人数变更提示。
+	home.lobby_client = fake
+	home.lobby_token = "tok_host"
+	home.lobby_match_seat = "a"
+	fake.update_calls.clear()
+	home.lobby_room_data = _wait_room({"public": true, "rev": 1})
+	home._lobby_change_per_side(2)
+	check("选 2V2 发送 maxPerSide=2",
+		int(((fake.update_calls[0] as Dictionary).get("patch", {}) as Dictionary).get("maxPerSide", 0)), 2)
+	check("选 2V2 记下更新意图", home.lobby_update_intent, "per_side")
+	var req_per_side := "upd_%d" % (fake.req_seq - 1)
+	home.lobby_req[req_per_side] = "update"
+	var shrunk := _wait_room({"public": true, "rev": 2, "maxPerSide": 2})
+	shrunk["seats"] = {"a": shrunk["seats"]["a"], "a2": shrunk["seats"]["a2"],
+		"b": shrunk["seats"]["b"], "b2": shrunk["seats"]["b2"]}
+	home._lobby_on_result({"reqId": req_per_side, "ok": true, "room": shrunk})
+	await process_frame
+	check("改人数成功提示 2V2", home.lobby_server_status, "对局人数已改为 2V2，请双方重新准备")
+	check("改人数后等待室只剩 2 列席位", _labels_contain(home, "队友三"), false)
+	var per_opt2 := home.find_child("WaitPerSideOpt", true, false) as OptionButton
+	check("改人数后几V几下拉选中 2V2",
+		per_opt2.get_item_text(per_opt2.selected) if per_opt2 != null else "", "人数 · 2V2")
+	# 大厅拒绝缩小人数时，下拉要回到服务端值，不能停在被拒选项上。
+	home.lobby_room_data = _wait_room({"public": true, "rev": 5, "maxPerSide": 4})
+	home._render()
+	home._lobby_change_per_side(1)
+	var fail_rid := "upd_%d" % (fake.req_seq - 1)
+	home.lobby_req[fail_rid] = "update"
+	home.lobby_update_intent = "per_side"
+	home._lobby_on_result({"reqId": fail_rid, "ok": false, "code": "SEAT_TAKEN",
+		"error": "席位 A2 还有玩家在座，不能缩小人数"})
+	await process_frame
+	var per_opt3 := home.find_child("WaitPerSideOpt", true, false) as OptionButton
+	check("缩小被拒后下拉回到 4V4",
+		per_opt3.get_item_text(per_opt3.selected) if per_opt3 != null else "", "人数 · 4V4")
+	check("缩小被拒后状态行保留原因", home.lobby_server_status.contains("还有玩家在座"), true)
+	# 联机 PVE 模式：下拉显示 AI 难度，右列只展示 AI 席。
+	var ai_room := _wait_room({"public": true, "rev": 3, "maxPerSide": 2,
+		"aiSides": {"axis": "veteran"}})
+	ai_room["seats"] = {"a": ai_room["seats"]["a"], "a2": ai_room["seats"]["a2"]}
+	home.lobby_room_data = ai_room
+	home._render()
+	var mode_opt2 := home.find_child("WaitModeOpt", true, false) as OptionButton
+	check("PVE 模式下拉显示 AI 老兵",
+		mode_opt2.get_item_text(mode_opt2.selected) if mode_opt2 != null else "", "模式 · PVE 老兵")
+	check("PVE 等待室显示 AI 对手席", _labels_contain(home, "对手 · AI（老兵）"), true)
+	home.lobby_room_data = _wait_room({"public": true})
 	var kick_ctrl := home.find_child("WaitKick_a2", true, false) as Control
 	var kick_clear := false
 	if kick_ctrl != null:
@@ -254,6 +340,51 @@ func _run() -> void:
 	home.lobby_room_data = _wait_room({"public": true, "state": "playing"})
 	home._render()
 	check("等待室已开局客机提示", _labels_contain(home, "已开局，正在进入盘面"), true)
+	home.lobby_match_seat = "a"
+
+	# 旧版大厅不认识 maxPerSide，会回“没有可改的配置”；客户端要指出是服务端版本旧。
+	home.page = "lobby"
+	home.lobby_room_data = {}
+	home.lobby_match_requested = false
+	home.lobby_update_intent = "per_side"
+	home.lobby_req["upd_old_srv"] = "update"
+	home._lobby_on_result({"reqId": "upd_old_srv", "ok": false, "code": "BAD_CONFIG",
+		"error": "没有可改的配置"})
+	await process_frame
+	check("旧服务端拒绝改人数时提示升级服务端",
+		home.lobby_server_status.contains("服务端版本较旧"), true)
+
+	# 等待室房主离开 = 关闭房间：清空本地席位凭证，不再提供“回到房间”。
+	home.page = "net_wait"
+	home.lobby_client = fake
+	home.lobby_token = "tok_host"
+	home.lobby_match_seat = "a"
+	home.lobby_host_invite = "tok123"
+	home.lobby_room_data = _wait_room({"public": true})
+	fake.leave_calls.clear()
+	home._lobby_leave_room()
+	var leave_rid := "leave_%d" % (fake.req_seq - 1)
+	home.lobby_req[leave_rid] = "leave"
+	home._lobby_on_result({"reqId": leave_rid, "ok": true, "closed": true, "kept": false,
+		"room": {"code": "ROOM01", "state": "closed"}})
+	await process_frame
+	check("房主等待室离房后回到大厅", home.page, "lobby")
+	check("房主等待室离房后清空凭证", home.lobby_token, "")
+	check("房主等待室离房后清空房间数据", home.lobby_room_data.is_empty(), true)
+	check("房主等待室离房提示关闭房间", home.lobby_server_status.contains("关闭房间"), true)
+
+	# 房主关房后，仍在等待室的客席收到房号不存在也应立刻回大厅。
+	home.page = "net_wait"
+	home.lobby_token = "tok_guest"
+	home.lobby_match_seat = "b"
+	home.lobby_room_data = _wait_room({"public": true})
+	home.lobby_req["room_gone"] = "room"
+	home._lobby_on_result({"reqId": "room_gone", "ok": false, "code": "NO_ROOM",
+		"error": "房号不存在"})
+	await process_frame
+	check("房间被关闭后客席退回大厅", home.page, "lobby")
+	check("房间被关闭后客席清空凭证", home.lobby_token, "")
+	check("客席看到房主关闭房间提示", home.lobby_server_status.contains("房主已关闭房间"), true)
 	home.lobby_match_seat = "a"
 
 	# ---- 加入：粘贴整条邀请直接解析，称呼清洗并落盘 ----

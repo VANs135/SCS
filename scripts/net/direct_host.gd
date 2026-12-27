@@ -21,9 +21,15 @@ const MAX_PENDING := 64
 const RELAY_POLL_MS := 40
 const RELAY_HTTP_TIMEOUT := 25.0
 const RELAY_BATCH := 64
+## 发送体超过该字符数时 gzip+base64 压缩后上行（整份 view 通常可压到约 1/10）。
+const RELAY_SEND_GZIP_MIN_CHARS := 1024
 ## 单批出站文本总字符上限：站点请求体上限 4MB，积压多条 200KB 的 committed
 ## 时不能把 64 条一次塞进去，否则 413 后整批重试会永久卡住队列。
 const RELAY_MAX_BATCH_CHARS := 1500000
+## 联机 PVE：房主浏览器里 AI 连续拍、远端席位要经中继收每拍广播。
+## 待发/在途文本累计超过该字符数就先停一拍 AI，等队列消化完再继续，
+## 否则一拍一条 POST 而每拍 90ms，远端客席会越落越远；留 240K 让多拍合成一批发。
+const RELAY_AI_BACKLOG_CHARS := 240000
 const RELAY_RETRY_MAX_MS := 3000
 const RELAY_ALPHABET := "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 
@@ -32,21 +38,26 @@ const RELAY_ALPHABET := "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 class RelaySocket:
 	extends RefCounted
 	var owner = null
+	var target_seat := ""
 	var open := true
 
-	func _init(host_ref) -> void:
+	func _init(host_ref, seat_id: String = "") -> void:
 		owner = host_ref
+		target_seat = seat_id
 
 	func get_ready_state() -> int:
 		return WebSocketPeer.STATE_OPEN if open else WebSocketPeer.STATE_CLOSED
 
 	func send_text(text: String) -> int:
 		if open and owner != null:
-			owner._relay_enqueue(text)
+			owner._relay_enqueue(text, target_seat)
 		return OK
 
 	func poll() -> void:
-		pass
+		if open and owner != null:
+			# 中继回包处理里刚入队的响应在本帧末尾发，不等下一帧 app._net_poll；
+			# 用 deferred 是为了等同一轮广播给所有席位的消息都入队后一起合批发。
+			owner._schedule_relay_flush()
 
 	func close(_code: int = 1000, _reason: String = "") -> void:
 		open = false
@@ -79,14 +90,17 @@ var relay_origin := ""
 var relay_path := "/relay"
 var relay_room := ""
 var relay_host_key := ""
+## 主客席 key（兼容旧服务端与单席场景）；多人同方时每席另有一把 key。
 var relay_guest_key := ""
+var relay_guest_keys := {}  # seat -> 该席在站点中继上的 guestKey
 var _relay_http: HTTPRequest = null
 ## 发送与长轮询分两条 HTTP 通道：长轮询挂起时仍能立刻把操作结果发给客机。
 var _relay_poll_http: HTTPRequest = null
-var _relay_conn := {}
+var _relay_conns := {}      # seat -> 该席在中继上的伪连接
+var _relay_peers_online := {}  # seat -> 该席最近是否在轮询中继
 var _relay_cursor := 0
-var _relay_outbox: Array = []
-var _relay_sending: Array = []
+var _relay_outbox: Array = []   # [{seat, text}]
+var _relay_sending: Dictionary = {}
 var _relay_inflight := ""
 var _relay_polling := false
 var _relay_last_poll_ms := 0
@@ -97,6 +111,7 @@ var _relay_poll_fails := 0
 var _relay_dead := false
 var _relay_guest_online := false
 var _relay_tree: Node = null
+var _relay_flush_queued := false
 ## 联机 PVE：裁判进程按节拍推进 AI 方（每一步提交一次并广播）。
 var ai_beat_ms := 90
 var _ai_last_beat_ms := 0
@@ -123,7 +138,7 @@ func start(session_ref, listen_port: int = 7777) -> Dictionary:
 
 ## 网页中继开房：不监听端口、不生成证书。房间由首次 host 轮询在站点上创建（create=1）。
 func start_relay(session_ref, tree_node: Node, origin: String = "",
-		path: String = "/relay") -> Dictionary:
+		path: String = "/relay", host_seat: String = "a") -> Dictionary:
 	session = session_ref
 	match_id = str(session.match_id)
 	relay_mode = true
@@ -132,20 +147,34 @@ func start_relay(session_ref, tree_node: Node, origin: String = "",
 	relay_room = _make_room_code()
 	relay_host_key = _random_token()
 	relay_guest_key = _random_token()
+	# 每席一把中继客席 key；1V1 时 b 席沿用主 key，方便旧服务端单客席协议。
+	relay_guest_keys = {}
+	var primary_used := false
+	for raw_seat in session.seats.keys():
+		var seat_id := str(raw_seat)
+		if seat_id == host_seat:
+			continue
+		if not primary_used:
+			relay_guest_keys[seat_id] = relay_guest_key
+			primary_used = true
+		else:
+			relay_guest_keys[seat_id] = _random_token()
 	stopped = false
 	_relay_dead = false
 	_relay_cursor = 0
 	_relay_outbox = []
-	_relay_sending = []
+	_relay_sending = {}
 	_relay_inflight = ""
 	_relay_polling = false
-	_relay_conn = {}
+	_relay_conns = {}
+	_relay_peers_online = {}
 	_relay_last_poll_ms = 0
 	_relay_retry_at_ms = 0
 	_relay_fails = 0
 	_relay_poll_retry_at_ms = 0
 	_relay_poll_fails = 0
 	_relay_guest_online = false
+	_relay_flush_queued = false
 	if relay_origin == "":
 		last_error = "中继地址为空"
 		return {"ok": false, "error": last_error}
@@ -253,7 +282,7 @@ func make_invite(seat: String, host: String, ttl_sec: int = 1800) -> Dictionary:
 			"relayOrigin": relay_origin,
 			"relayPath": relay_path,
 			"room": relay_room,
-			"relayKey": relay_guest_key,
+			"relayKey": _relay_key_for(seat),
 			"token": str(join_tokens[seat]),
 			"expires": expires,
 			"workId": str(session.work_id),
@@ -300,7 +329,8 @@ func stop() -> void:
 		_relay_poll_http = null
 		_relay_inflight = ""
 		_relay_polling = false
-		_relay_conn = {}
+		_relay_conns = {}
+		_relay_peers_online = {}
 
 
 func poll() -> void:
@@ -344,40 +374,136 @@ func _make_room_code() -> String:
 	return out
 
 
-func _relay_enqueue(text: String) -> void:
-	_relay_outbox.append(text)
+func _relay_enqueue(text: String, target_seat: String = "") -> void:
+	var seat := target_seat if target_seat != "" else _relay_primary_seat()
+	_relay_outbox.append({"seat": seat, "text": text})
+
+
+## 给某席分配（或取回）站点中继上的 guestKey；房主本机席不需要。
+func _relay_key_for(seat: String) -> String:
+	var sid := seat if seat != "" else "b"
+	if relay_guest_keys.has(sid):
+		return str(relay_guest_keys[sid])
+	var key := _random_token()
+	if sid == "b" and relay_guest_key != "":
+		key = relay_guest_key
+	relay_guest_keys[sid] = key
+	return key
+
+
+func _relay_seat_for_key(guest_key: String) -> String:
+	if guest_key == "":
+		return ""
+	for raw_seat in relay_guest_keys.keys():
+		if str(relay_guest_keys[raw_seat]) == guest_key:
+			return str(raw_seat)
+	return ""
+
+
+func _relay_primary_seat() -> String:
+	for raw_seat in relay_guest_keys.keys():
+		if str(relay_guest_keys[raw_seat]) == relay_guest_key:
+			return str(raw_seat)
+	for raw_seat in relay_guest_keys.keys():
+		return str(raw_seat)
+	return "b"
+
+
+## 房主在轮询里登记全部客席 key；新生成的席位 key 也会在下一轮带上。
+func _relay_keys_query() -> String:
+	var seen := {}
+	var out: Array = []
+	if relay_guest_key != "":
+		out.append(relay_guest_key)
+		seen[relay_guest_key] = true
+	for raw_seat in relay_guest_keys.keys():
+		var key := str(relay_guest_keys[raw_seat])
+		if key != "" and not seen.has(key):
+			out.append(key)
+			seen[key] = true
+	return ",".join(out)
+
+
+func _relay_guest_online_compat() -> bool:
+	if _relay_peers_online.has("b"):
+		return bool(_relay_peers_online["b"])
+	for raw_seat in _relay_peers_online.keys():
+		if bool(_relay_peers_online[raw_seat]):
+			return true
+	return false
 
 
 func _relay_post(op: String, body: Dictionary, tag: String) -> bool:
 	if _relay_http == null or not is_instance_valid(_relay_http):
 		return false
+	var raw := JSON.stringify(body)
+	var wire := raw
+	if raw.length() >= RELAY_SEND_GZIP_MIN_CHARS:
+		var raw_bytes := raw.to_utf8_buffer()
+		var packed: PackedByteArray = raw_bytes.compress(FileAccess.COMPRESSION_GZIP)
+		if not packed.is_empty() and packed.size() < raw_bytes.size():
+			wire = JSON.stringify({"gzip": Marshalls.raw_to_base64(packed)})
 	var headers := PackedStringArray(["Content-Type: application/json"])
 	var err := _relay_http.request("%s%s/%s" % [relay_origin, relay_path, op],
-		headers, HTTPClient.METHOD_POST, JSON.stringify(body))
+		headers, HTTPClient.METHOD_POST, wire)
 	if err != OK:
 		return false
 	_relay_inflight = tag
 	return true
 
 
+func _schedule_relay_flush() -> void:
+	if _relay_flush_queued or _relay_dead or stopped:
+		return
+	_relay_flush_queued = true
+	call_deferred("_run_relay_flush")
+
+
+func _run_relay_flush() -> void:
+	_relay_flush_queued = false
+	_relay_flush_send()
+
+
+## 只负责把待发中继批尽快 POST 出去；回包处理里刚排队的响应也能当帧发出。
+func _relay_flush_send() -> void:
+	if _relay_dead or stopped:
+		return
+	if _relay_inflight != "" or _relay_outbox.is_empty():
+		return
+	if Time.get_ticks_msec() < _relay_retry_at_ms:
+		return
+	if _relay_http == null or not is_instance_valid(_relay_http):
+		return
+	var batch: Dictionary = _take_relay_batch()
+	if batch.is_empty():
+		return
+	var batch_items: Array = batch.get("items", [])
+	_relay_outbox = _relay_outbox.slice(batch_items.size())
+	_relay_sending = batch
+	var targets: Array = batch.get("targets", [])
+	var body := {"room": relay_room, "key": relay_host_key,
+		"role": "host", "messages": batch.get("texts", [])}
+	var unique_keys := {}
+	for raw_key in targets:
+		unique_keys[str(raw_key)] = true
+	if unique_keys.size() <= 1:
+		body["to"] = str(targets[0]) if not targets.is_empty() else ""
+	else:
+		body["targets"] = targets
+	if not _relay_post("send", body, "send"):
+		_relay_outbox = batch_items + _relay_outbox
+		_relay_sending = {}
+		_relay_note_fail()
+
+
 ## 中继状态机：发送与长轮询各占一条 HTTP 通道，长轮询挂起时仍能立刻发送；
-## 出站消息按批 POST，空闲时发起站点长轮询（消息到达立即返回）。
+## 出站消息按目标席分批 POST，空闲时发起站点长轮询（消息到达立即返回）。
 func _poll_relay() -> void:
 	if _relay_dead:
 		return
 	var now := Time.get_ticks_msec()
 	_heartbeat(now)
-	if _relay_inflight == "" and now >= _relay_retry_at_ms and not _relay_outbox.is_empty():
-		if _relay_http == null or not is_instance_valid(_relay_http):
-			return
-		var batch: Array = _take_relay_batch()
-		_relay_outbox = _relay_outbox.slice(batch.size())
-		_relay_sending = batch
-		if not _relay_post("send", {"room": relay_room, "key": relay_host_key,
-				"role": "host", "messages": batch}, "send"):
-			_relay_outbox = batch + _relay_outbox
-			_relay_sending = []
-			_relay_note_fail()
+	_relay_flush_send()
 	if _relay_polling or _relay_poll_http == null or not is_instance_valid(_relay_poll_http):
 		return
 	if now < _relay_poll_retry_at_ms:
@@ -385,8 +511,9 @@ func _poll_relay() -> void:
 	if now - _relay_last_poll_ms < RELAY_POLL_MS:
 		return
 	_relay_last_poll_ms = now
-	var url := "%s%s/poll?room=%s&key=%s&role=host&since=%d&create=1&guestKey=%s" % [
-		relay_origin, relay_path, relay_room, relay_host_key, _relay_cursor, relay_guest_key]
+	var url := "%s%s/poll?room=%s&key=%s&role=host&since=%d&create=1&guestKey=%s&guestKeys=%s" % [
+		relay_origin, relay_path, relay_room, relay_host_key, _relay_cursor,
+		relay_guest_key, _relay_keys_query()]
 	var err := _relay_poll_http.request(url)
 	if err != OK:
 		last_error = "中继轮询发起失败"
@@ -395,18 +522,41 @@ func _poll_relay() -> void:
 	_relay_polling = true
 
 
-## 出站消息按条数与总字符数双上限取批：积压多条大 committed 时不能整批超限。
-func _take_relay_batch() -> Array:
-	var batch: Array = []
+## 出站消息按顺序合批（可跨多个目标席），按条数与总字符数双上限取批：
+## 每个席位各有自己的 guestKey，targets 与 texts 下标一一对应，一次 POST 发给站点。
+func _take_relay_batch() -> Dictionary:
+	if _relay_outbox.is_empty():
+		return {}
+	var items: Array = []
+	var texts: Array = []
+	var targets: Array = []
 	var chars := 0
 	for raw in _relay_outbox:
-		var text := str(raw)
-		if not batch.is_empty() and (batch.size() >= RELAY_BATCH \
+		if not raw is Dictionary:
+			continue
+		var item: Dictionary = raw
+		var text := str(item.get("text", ""))
+		if not items.is_empty() and (items.size() >= RELAY_BATCH \
 				or chars + text.length() > RELAY_MAX_BATCH_CHARS):
 			break
-		batch.append(raw)
+		items.append(item)
+		texts.append(text)
+		targets.append(_relay_key_for(str(item.get("seat", ""))))
 		chars += text.length()
-	return batch
+	if items.is_empty():
+		return {}
+	return {"texts": texts, "targets": targets, "items": items}
+
+
+## 中继队列积压字符数（待发 + 在途发送）：AI 推进前用来限流，避免远端客席越落越远。
+func _relay_pending_chars() -> int:
+	var total := 0
+	for raw in _relay_outbox:
+		if raw is Dictionary:
+			total += str((raw as Dictionary).get("text", "")).length()
+	for raw in _relay_sending.get("texts", []):
+		total += str(raw).length()
+	return total
 
 
 func _relay_note_fail() -> void:
@@ -425,30 +575,31 @@ func _on_relay_http_done(result: int, code: int, _headers: PackedStringArray,
 	_relay_inflight = ""
 	if tag != "send":
 		return
+	var sent_items: Array = _relay_sending.get("items", [])
 	if stopped:
-		_relay_sending = []
+		_relay_sending = {}
 		return
 	if result == HTTPRequest.RESULT_SUCCESS and code == 200:
 		_relay_fails = 0
 		_relay_retry_at_ms = 0
 		# 发完立刻允许下一帧 poll：不用再空等一个轮询间隔。
 		_relay_last_poll_ms = 0
-		_relay_sending = []
+		_relay_sending = {}
 		return
-	if code == 413 and _relay_sending.size() > 1:
+	if code == 413 and sent_items.size() > 1:
 		# 批量超限：原样放回队列，下一次按字符上限拆成更小的批重发。
-		_relay_outbox = _relay_sending + _relay_outbox
-		_relay_sending = []
+		_relay_outbox = sent_items + _relay_outbox
+		_relay_sending = {}
 		_relay_note_fail()
 		return
 	if code == 413:
 		# 单条就超过中继上限：丢弃，避免无限重发把后面的消息全堵死。
-		_relay_sending = []
+		_relay_sending = {}
 		last_error = "中继消息过大"
 		_relay_note_fail()
 		return
-	_relay_outbox = _relay_sending + _relay_outbox
-	_relay_sending = []
+	_relay_outbox = sent_items + _relay_outbox
+	_relay_sending = {}
 	_relay_note_fail()
 
 
@@ -487,37 +638,61 @@ func _on_relay_poll_done(result: int, code: int, _headers: PackedStringArray,
 		return
 	var d: Dictionary = parsed
 	_relay_cursor = int(d.get("cursor", _relay_cursor))
-	var peer := bool(d.get("peerOnline", false))
 	# 中继模式下 peerOnline=false 只代表客机最近 8 秒没轮询（切后台/锁屏/弱网），
 	# 不能据此拆掉伪连接和席位：否则客机回来发补同步会被当成“未入席”拒绝，
 	# 房主也因席位离线永久 PAUSED。保留已认证连接，等客机回来继续用。
-	if peer != _relay_guest_online:
-		_relay_guest_online = peer
-	for raw in d.get("messages", []):
-		_on_relay_frame(str(raw))
+	var peers_map = d.get("peers", null)
+	if peers_map is Dictionary:
+		for raw_key in (peers_map as Dictionary).keys():
+			var seat := _relay_seat_for_key(str(raw_key))
+			if seat == "":
+				continue
+			_relay_peers_online[seat] = bool((peers_map as Dictionary)[raw_key])
+	else:
+		# 旧服务端只回一个 peerOnline：归到主客席，保持 1V1 兼容。
+		var primary := _relay_primary_seat()
+		if primary != "":
+			_relay_peers_online[primary] = bool(d.get("peerOnline", false))
+	_relay_guest_online = _relay_guest_online_compat()
+	var msgs: Array = d.get("messages", [])
+	var sources: Array = d.get("from", [])
+	for i in msgs.size():
+		var from_key := str(sources[i]) if i < sources.size() else ""
+		_on_relay_frame(str(msgs[i]), from_key)
 
 
-## 收到客人经中继转来的一条文本：首条消息时建立伪连接，之后复用。
-## 每次新连接都配一个新的 RelaySocket，避免同一席位重连时旧连接关闭把新连接也关掉。
-func _on_relay_frame(text: String) -> void:
-	if not _relay_conn.is_empty():
-		var old_ws = _relay_conn.get("ws")
+## 收到某客席经中继转来的一条文本：按来源 key 归到该席的伪连接，首条消息时建立。
+## 每次新连接都配一个新的 RelaySocket（带目标席），避免同一席位重连时旧连接关闭把新连接也关掉。
+func _on_relay_frame(text: String, from_key: String = "") -> void:
+	var seat := _relay_seat_for_key(from_key)
+	if seat == "":
+		if from_key != "":
+			return
+		# 旧服务端不回 from：只有单客席时归到主客席。
+		seat = _relay_primary_seat()
+		if seat == "":
+			return
+	var conn: Dictionary = _relay_conns.get(seat, {})
+	if not conn.is_empty():
+		var old_ws = conn.get("ws")
 		if old_ws == null or old_ws.get_ready_state() != WebSocketPeer.STATE_OPEN:
 			# 伪连接已被关闭（心跳超时/对端离线）：丢弃旧字典，按新连接重建。
-			_relay_conn = {}
-	if _relay_conn.is_empty():
-		_relay_conn = {"ws": RelaySocket.new(self), "seat": "", "authed": false,
+			conn = {}
+	if conn.is_empty():
+		conn = {"ws": RelaySocket.new(self, seat), "seat": "", "authed": false,
 			"ws_open": true, "born": Time.get_ticks_msec(),
 			"last_seen": Time.get_ticks_msec()}
-	_on_packet(_relay_conn, text)
+		_relay_conns[seat] = conn
+	_on_packet(conn, text)
 
 
 func _relay_fail(text: String) -> void:
 	last_error = text
 	_relay_dead = true
-	if not _relay_conn.is_empty():
-		_drop_conn(_relay_conn)
-		_relay_conn = {}
+	for raw_seat in _relay_conns.keys():
+		var c: Dictionary = _relay_conns[raw_seat]
+		_drop_conn(c)
+	_relay_conns.clear()
 
 
 ## 关房时通知中继删掉本局房间：客机下一次轮询立刻拿到 404，不必等在线超时。
@@ -542,7 +717,7 @@ func _heartbeat(now: int) -> void:
 	if now - _last_beat >= heartbeat_interval_ms:
 		_last_beat = now
 		for seat in peers.keys():
-			if relay_mode and not _relay_guest_online:
+			if relay_mode and not bool(_relay_peers_online.get(str(seat), false)):
 				continue
 			var c = peers[seat]
 			_send_conn(c, Proto.build(Proto.T_PING, {
@@ -568,7 +743,7 @@ func is_seat_online(seat: String) -> bool:
 ## 给状态栏用：中继模式下区分“席位仍有效但对方暂时没轮询”和“还没入席”。
 func is_peer_online(seat: String) -> bool:
 	if relay_mode:
-		return peers.has(seat) and _relay_guest_online
+		return peers.has(seat) and bool(_relay_peers_online.get(seat, false))
 	return is_seat_online(seat)
 
 
@@ -579,6 +754,10 @@ func relay_dead() -> bool:
 ## 联机 PVE：裁判进程按节拍推进 AI 方，每一步与人类提交一样广播给所有席位。
 func _pump_ai() -> void:
 	if session == null or not session.has_ai_side():
+		return
+	# 网页中继模式下 AI 每拍都要广播整份 view 给远端人类席位：先把积压送到再推下一拍，
+	# 否则远端会一直追不上房主浏览器，操作响应也排在旧广播后面越等越久。
+	if relay_mode and _relay_pending_chars() >= RELAY_AI_BACKLOG_CHARS:
 		return
 	var now := Time.get_ticks_msec()
 	if now - _ai_last_beat_ms < ai_beat_ms:
@@ -833,8 +1012,10 @@ func _close_peer(seat: String) -> void:
 		return
 	peers.erase(seat)
 	_close_conn(c)
-	if relay_mode and is_same(c, _relay_conn):
-		_relay_conn = {}
+	if relay_mode:
+		for raw_seat in _relay_conns.keys():
+			if is_same(c, _relay_conns[raw_seat]):
+				_relay_conns.erase(raw_seat)
 	if pending.has(c):
 		pending.erase(c)
 

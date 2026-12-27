@@ -11,6 +11,8 @@ const POLL_MS := 40
 const RETRY_BASE_MS := 200
 const HTTP_TIMEOUT := 25.0
 const BATCH := 64
+## 发送体超过该字符数时 gzip+base64 压缩后上行，服务端 /relay/send 识别 {"gzip":...}。
+const SEND_GZIP_MIN_CHARS := 1024
 ## 单批出站文本总字符上限：站点请求体上限 4MB，批量过大回 413 不能无限重发。
 const MAX_BATCH_CHARS := 1500000
 const MAX_BACKOFF_MS := 3000
@@ -172,7 +174,7 @@ func _pump_http() -> void:
 		var err := _http.request(_base + "/send",
 			PackedStringArray(["Content-Type: application/json"]),
 			HTTPClient.METHOD_POST,
-			JSON.stringify({"room": _room, "key": _key, "role": "guest", "messages": batch}))
+			_encode_send_body({"room": _room, "key": _key, "role": "guest", "messages": batch}))
 		if err != OK:
 			_inflight = ""
 			_outbox = batch + _outbox
@@ -191,6 +193,17 @@ func _pump_http() -> void:
 		_note_poll_fail()
 		return
 	_polling = true
+
+
+func _encode_send_body(payload: Dictionary) -> String:
+	var raw := JSON.stringify(payload)
+	if raw.length() < SEND_GZIP_MIN_CHARS:
+		return raw
+	var raw_bytes := raw.to_utf8_buffer()
+	var packed: PackedByteArray = raw_bytes.compress(FileAccess.COMPRESSION_GZIP)
+	if packed.is_empty() or packed.size() >= raw_bytes.size():
+		return raw
+	return JSON.stringify({"gzip": Marshalls.raw_to_base64(packed)})
 
 
 ## 出站消息按条数与总字符数双上限取批，避免一次 POST 超过站点 4MB 请求上限。

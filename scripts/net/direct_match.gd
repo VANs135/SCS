@@ -560,7 +560,7 @@ static func _host_from_session(session, mid: String, listen_port: int,
 static func create_relay_host(work_id: String, scenario_id: String, seed: int,
 		seats: Dictionary, host_seat: String = "a",
 		save_dir: String = "user://net_matches", match_id: String = "",
-		tree_node: Node = null, origin: String = "") -> Dictionary:
+		tree_node: Node = null, origin: String = "", ai_map: Dictionary = {}) -> Dictionary:
 	var game := GameState.new()
 	if not game.load_work(work_id, scenario_id, seed):
 		return {"ok": false, "error": "作品或剧本无法载入"}
@@ -570,11 +570,11 @@ static func create_relay_host(work_id: String, scenario_id: String, seed: int,
 	var store = StoreScript.new()
 	store.setup(save_dir, mid)
 	var session = SessionScript.new()
-	var r: Dictionary = session.setup_new(game, seats, store, work_id, scenario_id)
+	var r: Dictionary = session.setup_new(game, seats, store, work_id, scenario_id, ai_map)
 	if not bool(r.get("ok", false)):
 		return {"ok": false, "error": str(r.get("error", "开局快照失败"))}
 	var host = HostScript.new()
-	var hs: Dictionary = host.start_relay(session, tree_node, origin)
+	var hs: Dictionary = host.start_relay(session, tree_node, origin, "/relay", host_seat)
 	if not bool(hs.get("ok", false)):
 		return {"ok": false, "error": str(hs.get("error", "中继开房失败"))}
 	var seat := HostSeat.new()

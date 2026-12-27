@@ -40,6 +40,7 @@ func _init() -> void:
 
 func _run() -> void:
 	_test_lobby()
+	_test_resize_lobby()
 	_test_session()
 	print("FAILS ", fails)
 	quit(1 if fails > 0 else 0)
@@ -238,6 +239,99 @@ func _test_lobby() -> void:
 	home._lobby_reply_side(true)
 	check("b2 席回应换边放行到大厅客户端", dummy_client.called, true)
 	home.free()
+
+
+## 房主在等待室改每方人数（1V1–4V4）：席位增删、满席拒绝、有人占高番号席位时禁止缩小、准备清空。
+func _test_resize_lobby() -> void:
+	var svc = ServiceScript.new()
+	var cr: Dictionary = svc.create_room("房主", "rostov-41", "2.2", "digest-A", "axis",
+		"改人数测试", true, 0, 4)
+	var code := str((cr.get("room", {}) as Dictionary).get("code", ""))
+	var t_host := str(cr.get("token", ""))
+	var rev0 := int((cr.get("room", {}) as Dictionary).get("rev", 0))
+	var r_ready: Dictionary = svc.set_ready(t_host, true, rev0)
+	check("改人数前房主可准备", bool(r_ready.get("ok", false)), true)
+	var rev1 := int((r_ready.get("room", {}) as Dictionary).get("rev", 0))
+	var shrink: Dictionary = svc.update_room(t_host, {"maxPerSide": 1}, rev1)
+	check("4V4 房可缩为 1V1", bool(shrink.get("ok", false)), true)
+	var r1: Dictionary = shrink.get("room", {})
+	check("缩为 1V1 后 maxPerSide=1", int(r1.get("maxPerSide", 0)), 1)
+	check("1V1 只剩 a/b 两席", r1.get("seats", {}).keys().size(), 2)
+	check("缩人数清空准备", bool((r1.get("seats", {}).get("a", {}) as Dictionary).get("ready", true)), false)
+	check("改人数推进 rev", int(r1.get("rev", 0)) > rev1, true)
+
+	var j_b: Dictionary = svc.join_room(code, "对手", "", "digest-A")
+	check("1V1 对手入 b 席", str(j_b.get("seat", "")), "b")
+	var j_full: Dictionary = svc.join_room(code, "第三人", "", "digest-A")
+	check("1V1 第三个人被拒 ROOM_FULL", str(j_full.get("code", "")), "ROOM_FULL")
+	var j_full_side: Dictionary = svc.join_room(code, "同方", "", "digest-A", "axis")
+	check("1V1 同方也满员 ROOM_FULL", str(j_full_side.get("code", "")), "ROOM_FULL")
+
+	var rev2 := int(svc.get_by_code(code).get("rev", 0))
+	var grow: Dictionary = svc.update_room(t_host, {"maxPerSide": 3}, rev2)
+	check("1V1 可扩为 3V3", bool(grow.get("ok", false)), true)
+	var r3: Dictionary = grow.get("room", {})
+	check("3V3 共 6 席", (r3.get("seats", {}) as Dictionary).keys().size(), 6)
+	check("3V3 含 a2/a3/b2/b3",
+		(r3.get("seats", {}) as Dictionary).has("a2")
+		and (r3.get("seats", {}) as Dictionary).has("a3")
+		and (r3.get("seats", {}) as Dictionary).has("b2")
+		and (r3.get("seats", {}) as Dictionary).has("b3"), true)
+	check("扩容后原 b 席还在",
+		not ((r3.get("seats", {}) as Dictionary).get("b", {}) as Dictionary).is_empty(), true)
+	var j_a2: Dictionary = svc.join_room(code, "队友", "", "digest-A")
+	check("3V3 新玩家落同方 a2", str(j_a2.get("seat", "")), "a2")
+
+	var rev3 := int(svc.get_by_code(code).get("rev", 0))
+	var shrink2: Dictionary = svc.update_room(t_host, {"maxPerSide": 2}, rev3)
+	check("a2 在座时 3V3 可缩为 2V2", bool(shrink2.get("ok", false)), true)
+	check("2V2 保留在座的 a2",
+		not (((shrink2.get("room", {}) as Dictionary).get("seats", {}) as Dictionary)
+			.get("a2", {}) as Dictionary).is_empty(), true)
+	check("2V2 共 4 席",
+		((shrink2.get("room", {}) as Dictionary).get("seats", {}) as Dictionary).keys().size(), 4)
+	var rev4 := int(svc.get_by_code(code).get("rev", 0))
+	var shrink_bad: Dictionary = svc.update_room(t_host, {"maxPerSide": 1}, rev4)
+	check("a2 有玩家在座不能缩为 1V1", str(shrink_bad.get("code", "")), "SEAT_TAKEN")
+	check("被拒后人数保持 2",
+		int((svc.get_by_code(code) as Dictionary).get("maxPerSide", 0)), 2)
+	var rev4b := int(svc.get_by_code(code).get("rev", 0))
+	var bad_zero: Dictionary = svc.update_room(t_host, {"maxPerSide": 0}, rev4b)
+	check("每方 0 人被拒", str(bad_zero.get("code", "")), "BAD_CONFIG")
+	var bad_five: Dictionary = svc.update_room(t_host, {"maxPerSide": 5}, rev4b)
+	check("每方 5 人被拒", str(bad_five.get("code", "")), "BAD_CONFIG")
+
+	# 联机 PVE：设 AI 后缩人数仍然可用，AI 方不占席不算占座。
+	var cr2: Dictionary = svc.create_room("房主", "rostov-41", "2.2", "digest-A", "axis",
+		"AI 改人数", true, 0, 4)
+	var code2 := str((cr2.get("room", {}) as Dictionary).get("code", ""))
+	var t2 := str(cr2.get("token", ""))
+	var rev_ai := int((cr2.get("room", {}) as Dictionary).get("rev", 0))
+	var ai_on: Dictionary = svc.update_room(t2, {"aiSides": {"soviet": "veteran"}}, rev_ai)
+	check("AI 房设 AI 成功", bool(ai_on.get("ok", false)), true)
+	var rev_ai2 := int((ai_on.get("room", {}) as Dictionary).get("rev", 0))
+	var ai_shrink: Dictionary = svc.update_room(t2, {"maxPerSide": 2}, rev_ai2)
+	check("AI 房可把 4V4 缩为 2V2", bool(ai_shrink.get("ok", false)), true)
+	var ai_room: Dictionary = ai_shrink.get("room", {})
+	check("AI 房 2V2 只展示房主方 a/a2 两槽",
+		(ai_room.get("seats", {}) as Dictionary).has("a")
+		and (ai_room.get("seats", {}) as Dictionary).has("a2")
+		and not (ai_room.get("seats", {}) as Dictionary).has("a3"), true)
+	check("AI 房 2V2 maxPerSide=2", int(ai_room.get("maxPerSide", 0)), 2)
+	# 私房改人数后重新取邀请：满席吊销后仍能拿到可用邀请。
+	var cr3: Dictionary = svc.create_room("房主", "rostov-41", "2.2", "digest-A", "axis",
+		"私房改人数", false, 0, 4)
+	var code3 := str((cr3.get("room", {}) as Dictionary).get("code", ""))
+	var t3 := str(cr3.get("token", ""))
+	var inv3 := str(svc.invite_for_host(t3).get("inviteToken", ""))
+	check("私房初始邀请可用", inv3 != "", true)
+	svc.update_room(t3, {"maxPerSide": 1}, int(svc.get_by_code(code3).get("rev", 0)))
+	svc.join_room(code3, "对手", inv3, "digest-A")
+	check("私房 1V1 坐满后邀请吊销", str(svc.invite_for_host(t3).get("inviteToken", "")) != inv3, true)
+	svc.update_room(t3, {"maxPerSide": 2}, int(svc.get_by_code(code3).get("rev", 0)))
+	var inv_new := str(svc.invite_for_host(t3).get("inviteToken", ""))
+	var j_new: Dictionary = svc.join_room(code3, "新队友", inv_new, "digest-A")
+	check("扩为 2V2 后新邀请可入席", bool(j_new.get("ok", false)), true)
 
 
 func _test_session() -> void:

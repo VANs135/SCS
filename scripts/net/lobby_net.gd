@@ -256,8 +256,8 @@ func _dispatch(type: String, req: Dictionary, c: Dictionary = {}) -> Dictionary:
 			started.erase("leasePath")
 			return started
 		"lobby_leave":
-			# 离房只把席位标离线，凭证继续绑在这条连接上：
-			# 玩家误点离开后可以直接 lobby_rejoin 回原席，不需要房主踢人。
+			# 等待室房主离开会直接关房；客席与对局中离房只标离线，凭证继续绑在这条连接上，
+			# 误点离开后可以直接 lobby_rejoin 回原席，不需要房主踢人。
 			var left: Dictionary = service.leave_room(str(req.get("token", "")))
 			return left
 		"lobby_rejoin":

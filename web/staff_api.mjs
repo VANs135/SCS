@@ -25,7 +25,7 @@ const TASKS = new Map([
 const MARCH = new Map([['advance','推进'], ['cover','接防'], ['withdraw','北撤'], ['split','分兵推进']]);
 const GRID = /^[A-F]?\d{1,2}\.\d{1,2}$/;
 const FORMATIONS = new Set(['1abn','82abn','101abn','xxx_corps','polish']);
-const GOALS = new Set(['arnhem','grave','nijmegen','son','veghel','zone','link','supply','clear','place','delay','repair']);
+const GOALS = new Set(['arnhem','grave','nijmegen','son','veghel','zone','link','supply','clear','place','delay','repair','stand']);
 const WORKS = new Map([
   ['it-never-snows', '不下雪'], ['fallschirmjaeger', '空降猎兵'],
   ['autumn-for-barbarossa', '巴巴罗萨之秋'], ['rostov-41', '罗斯托夫 41'],
@@ -133,7 +133,7 @@ function validate(body, roster) {
   const options = [];
   if (campaign) {
     for (const e of body.events) {
-      if (!only(e,['kind','formation','tasks','duration','status','field']) || e.kind !== 'operation' ||
+      if (!only(e,['kind','formation','tasks','duration','status','field','review']) || e.kind !== 'operation' ||
           !FORMATIONS.has(e.formation) || kinds.has(e.formation) || !Array.isArray(e.tasks) ||
           !e.tasks.length || e.tasks.length > GOALS.size || new Set(e.tasks).size !== e.tasks.length ||
           !Array.isArray(e.status) || e.status.length!==e.tasks.length ||
@@ -146,6 +146,22 @@ function validate(body, roster) {
           !['na','open','screen','clear','unknown'].includes(f.road) ||
           !Array.isArray(f.distance) || f.distance.length !== e.tasks.length ||
           !f.distance.every(d=>Number.isInteger(d) && d >= -1 && d < 9000))) return null;
+      if (e.review !== undefined) {
+        const r = e.review;
+        const count = v => Number.isInteger(v) && v >= 0 && v <= 2000;
+        const style = v => ['press','secure','hold'].includes(v);
+        if (!f || body.events.length !== 1 || !only(r,['current','options','contacts','damaged','original','place','incoming','attack']) ||
+            (r.incoming!==undefined && !count(r.incoming)) ||
+            (r.attack!==undefined && (!Number.isFinite(r.attack) || r.attack<0 || r.attack>100000)) ||
+            !style(r.current) || !count(r.contacts) || !count(r.damaged) || r.damaged > f.present ||
+            !Array.isArray(r.original) || !r.original.length || r.original.length > e.tasks.length ||
+            !r.original.every((t,i)=>e.tasks[i]===t) ||
+            (r.place !== undefined && (typeof r.place !== 'string' || !/^[a-zA-Z0-9 .'-]{1,48}$/.test(r.place))) ||
+            !Array.isArray(r.options) || !r.options.length || r.options.length>2 ||
+            !r.options.every(o=>only(o,['posture','screen','clear','uncovered']) && style(o.posture) &&
+              count(o.screen) && count(o.clear) && o.screen+o.clear<=f.present && count(o.uncovered)) ||
+            new Set(r.options.map(o=>o.posture)).size!==r.options.length) return null;
+      }
       kinds.add(e.formation);
     }
     return withContext({intent:body.intent,orders:body.events});
@@ -241,6 +257,8 @@ async function ask(fetchImpl, key, facts, events, signal) {
       if (!only(item,['formation','first','posture']) || !pending.has(item.formation) ||
           !Number.isInteger(item.first) || item.first < 1 || item.first > pending.get(item.formation) ||
           !['press','secure','hold'].includes(item.posture)) return null;
+      const review = events.find(e=>e.formation===item.formation).review;
+      if (review && !review.options.some(o=>o.posture===item.posture)) return null;
       pending.delete(item.formation);
     }
     const text = data.brief.trim();

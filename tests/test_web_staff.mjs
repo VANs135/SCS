@@ -150,6 +150,7 @@ test('operation: one response per formation, no injected actions or unavailable 
     {...two,status:['threat']},{...two,uid:'foo'}]) assert.equal((await c.post({...obj,events:[one,bad]})).status,400);
   assert.equal(c.calls.length,0);
   assert.deepEqual(await (await c.post(obj)).json(),proposal);
+  assert.equal((await c.post({...obj,events:[{...one,tasks:['stand'],status:['pending']},two]})).status,200);
   const field = {present:4,oos:1,distance:[3,-1],road:'na'};
   const send = f => c.post({...obj,events:[{...one,field:f},two]});
   assert.equal((await send(field)).status,200);
@@ -158,6 +159,21 @@ test('operation: one response per formation, no injected actions or unavailable 
     assert.equal((await send(bad)).status,400);
   proposal.orders[0].first = 3;
   assert.equal((await c.post(obj)).status,502);
+});
+
+test('followup recommendations stay within local alternatives',async t=>{
+  const proposal = {orders:[{formation:'xxx_corps',first:1,posture:'secure'}],brief:'先稳住沿线。'};
+  const c=await start(t,{provider:()=>completion(proposal)});
+  const review={current:'press',original:['place'],contacts:1,damaged:0,place:'Eindhoven',attack:3.5,incoming:4,
+    options:[{posture:'secure',screen:1,clear:0,uncovered:0}]};
+  const send=r=>c.post({intent:'三十军追加护路',events:[{kind:'operation',formation:'xxx_corps',
+    tasks:['place','supply'],status:['pending','threat'],duration:1,
+    field:{present:1,oos:0,road:'screen',distance:[5,-1]},review:r}]});
+  assert.equal((await send(review)).status,200);
+  for(const bad of [{...review,enemy:'hidden'},{...review,original:['clear']},{...review,damaged:2},
+    {...review,options:[{...review.options[0],screen:2}]}]) assert.equal((await send(bad)).status,400);
+  proposal.orders[0].posture='press';
+  assert.equal((await send(review)).status,502);
 });
 
 test('The Guards: retain both the blocking detachment and the final objective',async t=>{

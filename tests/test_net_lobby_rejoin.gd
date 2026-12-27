@@ -99,22 +99,33 @@ func _init() -> void:
 	check("回收后房号释放", svc.by_code.has(code), false)
 	check("回收后凭房号找不到", svc.get_by_code(code).is_empty(), true)
 
-	# 等待室默认 90 秒就该回收：两个人都不在，房号不能一直占着。
+	# 等待室房主离开 = 立即解散房间：不留无房主空壳，房号马上释放。
 	var clock2 := [5000]
 	var svc2 = ServiceScript.new()
 	svc2.now_fn = func(): return clock2[0]
 	var made2: Dictionary = svc2.create_room("甲", "autumn-for-barbarossa", "5.0", "dig",
-		"soviet", "空房回收", true)
+		"soviet", "房主离房关房", true)
 	var rid2 := str((made2.room as Dictionary).roomId)
+	var code2 := str((made2.room as Dictionary).code)
 	var room2: Dictionary = svc2.rooms[rid2]
-	svc2.leave_room(str(made2.get("token", "")))
-	clock2[0] = 5089
-	check("89 秒时还留着（允许回房）",
-		(svc2.expire_idle().get("closed", []) as Array).size(), 0)
+	var host_token2 := str(made2.get("token", ""))
+	var guest_join2: Dictionary = svc2.join_room(code2, "乙")
+	var guest_token2 := str(guest_join2.get("token", ""))
+	check("关房用例客席已入席", bool(guest_join2.get("ok", false)), true)
+	var closed_left: Dictionary = svc2.leave_room(host_token2)
+	check("等待室房主离房即关房", bool(closed_left.get("closed", false)), true)
+	check("房主离房不再保留席位", bool(closed_left.get("kept", true)), false)
+	check("关房后房间状态为 closed", str(room2.state), "closed")
+	check("关房后房号立即释放", svc2.by_code.has(code2), false)
+	check("关房后公开列表不再显示", svc2.list_rooms().size(), 0)
+	check("关房后房主凭证不能回房", str(svc2.rejoin_room(host_token2).get("code", "")),
+		"ROOM_CLOSED")
+	check("关房后客席凭证也不能回房", str(svc2.rejoin_room(guest_token2).get("code", "")),
+		"ROOM_CLOSED")
+	check("关房后新房号加入报房号不存在", str(svc2.join_room(code2, "丙").get("code", "")),
+		"NO_ROOM")
 	clock2[0] = 5091
-	check("90 秒后自动关房",
-		(svc2.expire_idle().get("closed", []) as Array).size(), 1)
-	check("关房后房号已释放", svc2.by_code.has(str(room2.code)), false)
+	check("已关房不会再次被回收", (svc2.expire_idle().get("closed", []) as Array).size(), 0)
 
 	print("%d passed, %d failed" % [pass_n, fail_n])
 	quit(0 if fail_n == 0 else 1)

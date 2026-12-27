@@ -169,6 +169,9 @@ func _init() -> void:
 	var left: Dictionary = svc.leave_room(guest_token)
 	check("开局后离席保留", bool(left.get("kept", false)), true)
 	check("保留席位仍在线标记", bool(svc.get_room(str(host_room.roomId)).seats["b"].online), false)
+	var host_left: Dictionary = svc.leave_room(host_token)
+	check("开局后房主离席保留席位", bool(host_left.get("kept", false)), true)
+	check("开局后房主离席不关房", str(svc.get_room(str(host_room.roomId)).state), "playing")
 
 	# 私房：列表中不出现，凭一次性邀请才能进。
 	var priv: Dictionary = svc.create_room("丁", "rostov-41", "2.2", "digest-A", "soviet",
@@ -188,15 +191,13 @@ func _init() -> void:
 	check("内容不同不能入席", str(mj.get("code", "")), "PACK_MISMATCH")
 
 	var empty_room: Dictionary = svc.create_room("辛", "rostov-41", "2.3", "digest-A", "axis", "空房", true)
-	# 离房不再销毁席位：等待室空房先留 90 秒给玩家回房，超时才关房释放房号。
+	# 等待室房主离席 = 立即解散房间，不留无房主空壳。
+	var empty_code := str((empty_room.room as Dictionary).code)
 	var empty_left: Dictionary = svc.leave_room(str(empty_room.get("token", "")))
-	check("空房离席保留席位", bool(empty_left.get("kept", false)), true)
-	check("空房离席后房间还开着", str(svc.get_room(str(empty_room.room.roomId)).state), "waiting")
-	svc.now_fn = func(): return 91
-	check("空房超时被回收", (svc.expire_idle().get("closed", []) as Array).has(
-		str(empty_room.room.roomId)), true)
-	check("空房关闭后查不到", svc.get_room(str(empty_room.room.roomId)).state, "closed")
-	svc.now_fn = func(): return 0
+	check("等待室房主离席关房", bool(empty_left.get("closed", false)), true)
+	check("等待室房主离席不再保留席位", bool(empty_left.get("kept", true)), false)
+	check("等待室关房后状态为 closed", str(svc.get_room(str(empty_room.room.roomId)).state), "closed")
+	check("等待室关房后房号立即释放", svc.get_by_code(empty_code).is_empty(), true)
 
 	# 裁判租约：存活时保持 playing，进程消失后回等待室且保留席位与准备。
 	var lease_host: Dictionary = svc.create_room("壬", "rostov-41", "2.2", "digest-A",

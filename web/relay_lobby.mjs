@@ -2,11 +2,12 @@
  * SCS 网页大厅房间账本（Node 零依赖，内存态）。
  *
  * 口径对齐桌面大厅的 scripts/net/lobby_service.gd：
- *   · 六位数字房号；公开房才进大厅列表，私房凭房号加入；
- *   · 可选房间密码（只存 sha256，不下发、不进列表）；
- *   · 席位 a=房主 / b=客席，各带 token；准备、rev、换边提议与桌面同语义；
- *   · 与桌面的区别：网页版开局由房主浏览器裁定，房主在 lobby_start 里提交给客席的
- *     中继邀请，服务端只登记并在 lobby_match 里回给客席。
+ *   · 六位数字房号；公开房才进大厅列表，私房凭房号（网页为可选密码）；
+ *   · 席位按 maxPerSide 生成 a/a2..a4 与 b/b2..b4（1V1 只用 a/b）；
+ *   · 支持同方多人共享指挥与联机 PVE（对手方设为 AI，不占人类席位）；
+ *   · 准备、rev、换边提议与桌面同语义；
+ *   · 与桌面的区别：网页版开局由房主浏览器裁定，房主在 lobby_start 里提交给各远端人类
+ *     席位的中继邀请（invites 或旧的单个 invite），服务端只登记并在 lobby_match 里按席回给客席。
  */
 
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
@@ -25,9 +26,11 @@ const WORK_SIDES = {
 const ONLINE_TTL_MS = 10000;
 const ROOM_IDLE_MS = 30 * 60 * 1000;
 const HOST_GONE_MS = 30000;   // 等待中的房间：房主离线超过 30 秒自动解散
+const MAX_PER_SIDE = 4;
 const PLAYER_MAX = 16;
 const NAME_MAX = 24;
 const PASSWORD_MAX = 32;
+const INVITE_MAX = 8192;
 
 function sha(text) {
   return createHash('sha256').update(String(text)).digest('hex');
@@ -73,6 +76,35 @@ function validSideName(side) {
   return side === 'axis' || side === 'soviet' || side === 'allied' || side === 'german';
 }
 
+function seatFilled(seat) {
+  return !!seat && Object.keys(seat).length > 0;
+}
+
+function seatPrefix(seatId) {
+  return String(seatId).startsWith('a') ? 'a' : 'b';
+}
+
+function seatIndex(seatId) {
+  const id = String(seatId);
+  if (id.length <= 1) return 1;
+  const n = Number.parseInt(id.slice(1), 10);
+  return Number.isFinite(n) && n > 0 ? n : 1;
+}
+
+function slotIdsFor(perSide) {
+  const out = [];
+  for (const prefix of ['a', 'b']) {
+    for (let i = 0; i < perSide; i += 1) {
+      out.push(i === 0 ? prefix : `${prefix}${i + 1}`);
+    }
+  }
+  return out;
+}
+
+function hasOwn(obj, key) {
+  return Object.prototype.hasOwnProperty.call(obj || {}, key);
+}
+
 export function createLobby() {
   /** @type {Map<string, object>} */
   const rooms = new Map();
@@ -82,10 +114,6 @@ export function createLobby() {
 
   function now() {
     return Date.now();
-  }
-
-  function seatFilled(seat) {
-    return !!seat && Object.keys(seat).length > 0;
   }
 
   function makeSeat(player, side, host, digest) {
@@ -122,20 +150,99 @@ export function createLobby() {
     return seat.online !== false && now() - (seat.lastSeen || 0) <= ONLINE_TTL_MS;
   }
 
-  function resetReady(room) {
-    for (const id of ['a', 'b']) {
-      const seat = room.seats[id];
-      if (seatFilled(seat)) seat.ready = false;
+  function sideOfSlot(room, slot) {
+    return seatPrefix(slot) === 'a' ? String(room.hostSide || '') : String(room.guestSide || '');
+  }
+
+  function setSideSlots(room, hostSide, guestSide) {
+    for (const seatId of Object.keys(room.seats)) {
+      const s = room.seats[seatId];
+      if (!seatFilled(s)) continue;
+      s.side = seatPrefix(seatId) === 'a' ? hostSide : guestSide;
     }
+  }
+
+  function resetReady(room) {
+    for (const seatId of Object.keys(room.seats)) {
+      const s = room.seats[seatId];
+      if (seatFilled(s)) s.ready = false;
+    }
+  }
+
+  function occupiedSeatIds(room) {
+    const out = [];
+    const perSide = Number(room.maxPerSide || 1);
+    for (const slot of slotIdsFor(perSide)) {
+      if (room.seats && room.seats[slot] && seatFilled(room.seats[slot])) out.push(slot);
+    }
+    for (const seatId of Object.keys(room.seats || {})) {
+      if (!out.includes(seatId) && seatFilled(room.seats[seatId])) out.push(seatId);
+    }
+    return out;
+  }
+
+  function occupiedSeatsMap(room) {
+    const out = {};
+    for (const seatId of occupiedSeatIds(room)) {
+      out[seatId] = String(room.seats[seatId].side || '');
+    }
+    return out;
+  }
+
+  function occupiedOnSide(room, side) {
+    let n = 0;
+    for (const seatId of occupiedSeatIds(room)) {
+      if (String(room.seats[seatId].side || '') === side) n += 1;
+    }
+    return n;
+  }
+
+  /** 对手方（b 系）是否有真人入席；同方队友 a2..a4 不参与换边同意。 */
+  function hasGuest(room) {
+    for (const seatId of occupiedSeatIds(room)) {
+      if (seatPrefix(seatId) === 'b') return true;
+    }
+    return false;
+  }
+
+  /**
+   * 可被玩家加入/顶替的席位槽（跳过 AI 方的槽），按“哪边人少补哪边”的顺序：
+   * 先对手方 b，再房主方队友 a2，再 b2、a3、b3、a4、b4（1V1 时只有 [b]）。
+   */
+  function humanSlotIds(room) {
+    const ai = room.aiSides || {};
+    const aSlots = [];
+    const bSlots = [];
+    for (const slot of slotIdsFor(Number(room.maxPerSide || 1))) {
+      if (!room.seats || !hasOwn(room.seats, slot) || slot === 'a') continue;
+      if (hasOwn(ai, sideOfSlot(room, slot))) continue;
+      if (seatPrefix(slot) === 'b') bSlots.push(slot);
+      else aSlots.push(slot);
+    }
+    const out = [];
+    if (bSlots.length) out.push(bSlots.shift());
+    while (bSlots.length || aSlots.length) {
+      if (aSlots.length) out.push(aSlots.shift());
+      if (bSlots.length) out.push(bSlots.shift());
+    }
+    return out;
+  }
+
+  function hasEmptyHumanSlot(room) {
+    for (const slot of humanSlotIds(room)) {
+      if (slot === 'a') continue;
+      if (!seatFilled(room.seats[slot])) return true;
+    }
+    return false;
   }
 
   function findByToken(token) {
     if (!token) return null;
     for (const [roomId, room] of rooms) {
-      for (const seat of ['a', 'b']) {
-        const s = room.seats[seat];
+      for (const seatId of Object.keys(room.seats || {})) {
+        const s = room.seats[seatId];
         if (!seatFilled(s)) continue;
-        if (tokenEq(token, s.token) || tokenEq(token, s.resumeToken)) return { roomId, seat };
+        if (tokenEq(token, s.token) || tokenEq(token, s.resumeToken)) return { roomId, seat: seatId };
       }
     }
     return null;
@@ -154,14 +261,18 @@ export function createLobby() {
 
   function publicRoom(room) {
     const seats = {};
-    for (const id of ['a', 'b']) {
-      const s = room.seats[id];
+    const ai = room.aiSides || {};
+    const perSide = Number(room.maxPerSide || 1);
+    for (const slot of slotIdsFor(perSide)) {
+      const s = room.seats[slot];
+      const side = sideOfSlot(room, slot);
+      if (hasOwn(ai, side)) continue;
       if (!seatFilled(s)) {
-        seats[id] = {};
+        seats[slot] = {};
         continue;
       }
-      seats[id] = {
-        seat: id,
+      seats[slot] = {
+        seat: slot,
         player: s.player,
         side: s.side,
         host: !!s.host,
@@ -179,6 +290,8 @@ export function createLobby() {
       scenarioId: room.scenarioId,
       contentDigest: room.contentDigest,
       seed: room.seed,
+      maxPerSide: perSide,
+      aiSides: { ...(room.aiSides || {}) },
       hostSeat: 'a',
       hostSide: room.hostSide,
       guestSide: room.guestSide,
@@ -214,12 +327,33 @@ export function createLobby() {
     const sides = sidesFor(workId);
     if (sides.length && !sides.includes(side)) return fail('BAD_SIDE', '阵营不合法');
     if (!validSideName(side)) return fail('BAD_SIDE', '阵营不合法');
+    const rawPerSide = Number(req.maxPerSide ?? 1);
+    const perSide = Math.min(MAX_PER_SIDE, Math.max(1, Number.isFinite(rawPerSide) ? Math.trunc(rawPerSide) : 1));
+    const ai = {};
+    if (req.aiSides !== undefined) {
+      if (!req.aiSides || typeof req.aiSides !== 'object' || Array.isArray(req.aiSides)) {
+        return fail('BAD_CONFIG', 'aiSides 必须是 {阵营: 难度}');
+      }
+      for (const [rawSide, rawDiff] of Object.entries(req.aiSides)) {
+        const aiSide = String(rawSide);
+        const difficulty = String(rawDiff ?? '').trim();
+        if (sides.length && !sides.includes(aiSide)) return fail('BAD_SIDE', 'AI 阵营不属于该作品');
+        if (aiSide === side) return fail('BAD_SIDE', '房主所在方不能设为 AI');
+        if (aiSide !== opponentFor(workId, side)) return fail('BAD_SIDE', '只有对手方可以设为 AI');
+        if (!difficulty) return fail('BAD_CONFIG', 'AI 难度为空');
+        ai[aiSide] = difficulty;
+      }
+    }
     const name = String(req.name || '').trim().slice(0, NAME_MAX) || '好友对局';
     const password = String(req.password || '').slice(0, PASSWORD_MAX);
     const digest = String(req.contentDigest || '');
     seq += 1;
     const roomId = `r_${now()}_${seq}`;
     const code = newCode();
+    const seats = {};
+    for (const slot of slotIdsFor(perSide)) {
+      seats[slot] = slot === 'a' ? makeSeat(player, side, true, digest) : {};
+    }
     const room = {
       roomId,
       code,
@@ -230,6 +364,8 @@ export function createLobby() {
       scenarioId,
       contentDigest: digest,
       seed: Number(req.seed || 0),
+      maxPerSide: perSide,
+      aiSides: ai,
       hostSide: side,
       guestSide: opponentFor(workId, side),
       swapProposal: {},
@@ -240,7 +376,7 @@ export function createLobby() {
       matchInvites: {},
       createdAt: now(),
       updatedAt: now(),
-      seats: { a: makeSeat(player, side, true, digest), b: {} },
+      seats,
     };
     rooms.set(roomId, room);
     byCode.set(code, roomId);
@@ -273,29 +409,49 @@ export function createLobby() {
     if (digest && room.contentDigest && room.contentDigest !== digest) {
       return fail('PACK_MISMATCH', '作品内容版本与房间不同');
     }
+    const ai = room.aiSides || {};
+    const sidePref = String(req.side || '');
+    let slots = humanSlotIds(room);
+    if (sidePref !== '') {
+      if (hasOwn(ai, sidePref)) return fail('BAD_SIDE', '该阵营已设为 AI，不能加入');
+      if (sidePref !== room.hostSide && sidePref !== room.guestSide) {
+        return fail('BAD_SIDE', '阵营不合法');
+      }
+      slots = slots.filter((slot) => sideOfSlot(room, slot) === sidePref);
+    }
     let empty = '';
     let takeOver = false;
-    for (const seat of ['a', 'b']) {
-      if (!seatFilled(room.seats[seat])) {
-        empty = seat;
+    for (const slot of slots) {
+      if (slot === 'a') continue;
+      if (!seatFilled(room.seats[slot])) {
+        empty = slot;
         break;
       }
     }
     if (!empty) {
-      // 客席占位但已离线：允许顶替；房主席不顶替。
-      if (seatFilled(room.seats.b) && !seatOnline(room.seats.b)) {
-        empty = 'b';
-        takeOver = true;
+      // 席位占位但已离线：允许顶替；房主席不顶替。
+      for (const slot of slots) {
+        if (slot === 'a') continue;
+        const s = room.seats[slot];
+        if (seatFilled(s) && !seatOnline(s)) {
+          empty = slot;
+          takeOver = true;
+          break;
+        }
       }
     }
-    if (!empty) return fail('ROOM_FULL', '两席已满，后来者不能顶替');
-    room.seats[empty] = makeSeat(
-      player,
-      empty === 'b' ? room.guestSide : room.hostSide,
-      false,
-      room.contentDigest,
-    );
+    if (!empty) {
+      if (sidePref !== '') return fail('ROOM_FULL', '该方席位已满，后来者不能顶替');
+      if (Number(room.maxPerSide || 1) <= 1) return fail('ROOM_FULL', '两席已满，后来者不能顶替');
+      return fail('ROOM_FULL', '席位已满，后来者不能顶替');
+    }
+    room.seats[empty] = makeSeat(player, sideOfSlot(room, empty), false, room.contentDigest);
     room.swapProposal = {};
+    if (!room.public && !hasEmptyHumanSlot(room)) {
+      // 私房人类席位坐满就吊销房主邀请，避免后来者继续使用。
+      const hostSeat = room.seats.a;
+      hostSeat.inviteToken = '';
+    }
     room.rev += 1;
     resetReady(room);
     touch(room);
@@ -337,8 +493,13 @@ export function createLobby() {
     let nextGuestSide = room.guestSide;
     let nextScenario = room.scenarioId;
     let nextDigest = room.contentDigest;
-    const guestPresent = seatFilled(room.seats.b);
-    const has = (key) => Object.prototype.hasOwnProperty.call(patch, key);
+    let nextAi = { ...(room.aiSides || {}) };
+    let aiChanged = false;
+    const curPerSide = Number(room.maxPerSide || 1);
+    let nextPerSide = curPerSide;
+    let perSideChanged = false;
+    const guestPresent = hasGuest(room);
+    const has = (key) => hasOwn(patch, key);
 
     let reconfig = false;
     if (has('workId')) reconfig = String(patch.workId || '').trim() !== room.workId;
@@ -386,6 +547,45 @@ export function createLobby() {
     } else if (has('contentDigest')) {
       return fail('BAD_CONFIG', '内容摘要只能随剧本一起提交');
     }
+    if (has('aiSides')) {
+      const rawAi = patch.aiSides;
+      if (!rawAi || typeof rawAi !== 'object' || Array.isArray(rawAi)) {
+        return fail('BAD_CONFIG', 'aiSides 必须是 {阵营: 难度}');
+      }
+      nextAi = {};
+      for (const [rawSide, rawDiff] of Object.entries(rawAi)) {
+        const aiSide = String(rawSide);
+        const difficulty = String(rawDiff ?? '').trim();
+        if (!difficulty) return fail('BAD_CONFIG', 'AI 难度为空');
+        nextAi[aiSide] = difficulty;
+      }
+      aiChanged = true;
+      changed = true;
+    }
+    if (has('maxPerSide')) {
+      // 每方人数 1–4（1V1–4V4）：可在等待室随时调整席位槽。
+      const rawPs = patch.maxPerSide;
+      if (typeof rawPs !== 'number' || !Number.isFinite(rawPs)) {
+        return fail('BAD_CONFIG', '每方人数必须是 1–4');
+      }
+      const ps = Math.trunc(rawPs);
+      if (ps < 1 || ps > MAX_PER_SIDE) {
+        return fail('BAD_CONFIG', '每方人数只能是 1–4（1V1–4V4）');
+      }
+      if (ps < curPerSide) {
+        for (const seatId of Object.keys(room.seats)) {
+          if (seatIndex(seatId) <= ps) continue;
+          if (seatFilled(room.seats[seatId])) {
+            return fail('SEAT_TAKEN', `席位 ${String(seatId).toUpperCase()} 还有玩家在座，不能缩小人数`);
+          }
+        }
+      }
+      if (ps !== curPerSide) {
+        nextPerSide = ps;
+        perSideChanged = true;
+      }
+      changed = true;
+    }
     if (workChanged && !scenarioChanged) return fail('BAD_CONFIG', '改作品需要同时提交剧本与内容摘要');
 
     const targetSides = sidesFor(nextWork);
@@ -402,28 +602,65 @@ export function createLobby() {
     }
     if (!changed) return fail('BAD_CONFIG', '没有可改的配置');
 
-    room.name = nextName;
-    room.public = nextPublic;
     const sideWillChange = hostSideChanged && requestedSide !== room.hostSide;
     const proposalPending = guestPresent && sideWillChange && !reconfig;
-    const configApplied = workChanged || scenarioChanged || has('name') || has('public')
-      || (sideWillChange && !proposalPending);
+    if (proposalPending && aiChanged) {
+      return fail('SIDE_PENDING', '换边提议还在等对方回应，不能改 AI 配置');
+    }
+    // 显式提交 aiSides 时严格校验；随换作品/换边带出来的旧 AI 由下面清理，不拦。
+    if (has('aiSides')) {
+      for (const aiSide of Object.keys(nextAi)) {
+        if (targetSides.length && !targetSides.includes(aiSide)) {
+          return fail('BAD_SIDE', 'AI 阵营不属于该作品');
+        }
+        if (aiSide === nextHostSide) return fail('BAD_SIDE', '房主所在方不能设为 AI');
+        if (aiSide !== opponentFor(nextWork, nextHostSide)) {
+          return fail('BAD_SIDE', '只有对手方可以设为 AI');
+        }
+        if (occupiedOnSide(room, aiSide) > 0) {
+          return fail('SEAT_TAKEN', '该方还有玩家在座，不能设为 AI');
+        }
+      }
+    }
+
+    room.name = nextName;
+    room.public = nextPublic;
+    if (perSideChanged) {
+      const resized = {};
+      for (const slot of slotIdsFor(nextPerSide)) {
+        resized[slot] = hasOwn(room.seats, slot) ? room.seats[slot] : {};
+      }
+      room.seats = resized;
+      room.maxPerSide = nextPerSide;
+    }
+    const configApplied = workChanged || scenarioChanged || aiChanged || perSideChanged
+      || has('name') || has('public') || (sideWillChange && !proposalPending);
     if (hostSideChanged && !proposalPending) {
       room.hostSide = nextHostSide;
       room.guestSide = nextGuestSide;
-      if (seatFilled(room.seats.a)) room.seats.a.side = nextHostSide;
-      if (seatFilled(room.seats.b)) room.seats.b.side = nextGuestSide;
+      setSideSlots(room, nextHostSide, nextGuestSide);
     }
     if (workChanged || scenarioChanged) {
       room.workId = nextWork;
       room.scenarioId = nextScenario;
       room.contentDigest = nextDigest;
-      if (seatFilled(room.seats.a)) room.seats.a.contentDigest = nextDigest;
-      if (seatFilled(room.seats.b)) room.seats.b.contentDigest = nextDigest;
+      for (const seatId of Object.keys(room.seats)) {
+        const s = room.seats[seatId];
+        if (seatFilled(s)) s.contentDigest = nextDigest;
+      }
       if (workChanged && !has('hostSide') && targetSides.length) {
         room.guestSide = nextGuestSide;
-        if (seatFilled(room.seats.b)) room.seats.b.side = nextGuestSide;
+        setSideSlots(room, room.hostSide, nextGuestSide);
       }
+    }
+    if (aiChanged || workChanged || scenarioChanged || (hostSideChanged && !proposalPending)) {
+      const cleanAi = {};
+      for (const aiSide of Object.keys(nextAi)) {
+        if (targetSides.length && !targetSides.includes(aiSide)) continue;
+        if (aiSide === room.hostSide || aiSide !== room.guestSide) continue;
+        cleanAi[aiSide] = nextAi[aiSide];
+      }
+      room.aiSides = cleanAi;
     }
     if (proposalPending) {
       room.swapProposal = {
@@ -444,7 +681,7 @@ export function createLobby() {
     const found = findByToken(token);
     if (!found) return fail('NOT_JOINED', '席位凭证无效');
     const room = rooms.get(found.roomId);
-    if (found.seat !== 'b') return fail('NOT_GUEST', '只有客席能回应换边提议');
+    if (seatPrefix(found.seat) !== 'b') return fail('NOT_GUEST', '只有客席能回应换边提议');
     if (room.state !== ST_WAITING) return fail('ROOM_CLOSED', '房间已经开局或关闭');
     if (rev !== room.rev) return fail('REV_MISMATCH', '房间配置已变化，请刷新后重试');
     const proposal = room.swapProposal || {};
@@ -455,14 +692,40 @@ export function createLobby() {
       if (!hostSide || !guestSide) return fail('BAD_SIDE', '换边提议数据不完整');
       room.hostSide = hostSide;
       room.guestSide = guestSide;
-      if (seatFilled(room.seats.a)) room.seats.a.side = hostSide;
-      if (seatFilled(room.seats.b)) room.seats.b.side = guestSide;
+      setSideSlots(room, hostSide, guestSide);
+      room.aiSides = {};
       resetReady(room);
     }
     room.swapProposal = {};
     room.rev += 1;
     touch(room);
-    return { ok: true, room: publicRoom(room), seat: 'b', accepted: !!accept };
+    return { ok: true, room: publicRoom(room), seat: found.seat, accepted: !!accept };
+  }
+
+  /** 收集房主提交的远端席位中继邀请（支持新 invites 字典与旧的单个 invite）。 */
+  function collectInvites(req, room) {
+    const out = {};
+    const rawMap = req.invites;
+    if (rawMap && typeof rawMap === 'object' && !Array.isArray(rawMap)) {
+      for (const [seat, rawText] of Object.entries(rawMap)) {
+        const text = String(rawText ?? '');
+        if (!text || text.length > INVITE_MAX) continue;
+        if (seat !== 'a' && hasOwn(room.seats, seat) && seatFilled(room.seats[seat])) {
+          out[seat] = text;
+        }
+      }
+    }
+    const single = String(req.invite || '');
+    if (single && single.length <= INVITE_MAX) {
+      let target = seatFilled(room.seats.b) ? 'b' : '';
+      if (!target) {
+        for (const seatId of occupiedSeatIds(room)) {
+          if (seatId !== 'a') { target = seatId; break; }
+        }
+      }
+      if (target && !hasOwn(out, target)) out[target] = single;
+    }
+    return out;
   }
 
   function startMatch(req) {
@@ -471,11 +734,13 @@ export function createLobby() {
     if (!found) return fail('NOT_JOINED', '席位凭证无效');
     const room = rooms.get(found.roomId);
     if (room.state === ST_PLAYING) {
-      // 房主重试/重建中继房后可能带来新邀请：允许房主更新客席邀请，
+      // 房主重试/重建中继房后可能带来新邀请：允许房主更新各席邀请，
       // 否则客席会继续拿到指向已关闭中继房的旧邀请。
-      const retryInvite = String(req.invite || '');
-      if (found.seat === 'a' && retryInvite && retryInvite.length <= 8192) {
-        room.matchInvites = { ...(room.matchInvites || {}), b: retryInvite };
+      if (found.seat === 'a') {
+        const incoming = collectInvites(req, room);
+        if (Object.keys(incoming).length > 0) {
+          room.matchInvites = { ...(room.matchInvites || {}), ...incoming };
+        }
       }
       return {
         ok: true,
@@ -485,10 +750,8 @@ export function createLobby() {
         workId: room.workId,
         scenarioId: room.scenarioId,
         seed: room.seed,
-        seats: {
-          a: seatFilled(room.seats.a) ? room.seats.a.side : '',
-          b: seatFilled(room.seats.b) ? room.seats.b.side : '',
-        },
+        seats: occupiedSeatsMap(room),
+        aiSides: { ...(room.aiSides || {}) },
       };
     }
     if (room.state !== ST_WAITING) return fail('ROOM_CLOSED', '房间已关闭');
@@ -496,20 +759,37 @@ export function createLobby() {
     if (Object.keys(room.swapProposal || {}).length > 0) {
       return fail('SIDE_PENDING', '换边提议还在等对方回应');
     }
-    if (!seatFilled(room.seats.b)) return fail('SEAT_EMPTY', '对手席还空着');
-    if (!room.seats.a.ready || !room.seats.b.ready) return fail('NOT_READY', '双方都准备后才能开局');
-    if (!seatOnline(room.seats.a) || !seatOnline(room.seats.b)) {
-      return fail('OFFLINE', '有一席不在线');
+    const ai = room.aiSides || {};
+    if (!hasOwn(ai, String(room.guestSide || '')) && occupiedOnSide(room, String(room.guestSide || '')) === 0) {
+      return fail('SEAT_EMPTY', '对手席还空着');
     }
-    if (String(room.seats.a.contentDigest || '') !== String(room.seats.b.contentDigest || '')) {
-      return fail('PACK_MISMATCH', '双方作品内容版本不同');
+    // 人类席位（AI 方不占席位）：全部准备、全部在线、内容摘要一致才能开局。
+    let human = 0;
+    let digest = '';
+    for (const seatId of Object.keys(room.seats)) {
+      const s = room.seats[seatId];
+      if (!seatFilled(s) || hasOwn(ai, String(s.side || ''))) continue;
+      human += 1;
+      if (!s.ready) {
+        if (Number(room.maxPerSide || 1) <= 1) return fail('NOT_READY', '双方都准备后才能开局');
+        return fail('NOT_READY', '所有玩家都准备后才能开局');
+      }
+      if (!seatOnline(s)) return fail('OFFLINE', '有一席不在线');
+      const seatDigest = String(s.contentDigest || '');
+      if (digest === '') digest = seatDigest;
+      else if (seatDigest !== digest) return fail('PACK_MISMATCH', '双方作品内容版本不同');
     }
-    const invite = String(req.invite || '');
-    if (!invite || invite.length > 8192) return fail('NO_INVITE', '缺少对手的中继邀请');
+    if (human === 0) return fail('SEAT_EMPTY', '没有玩家入席');
+    const invites = collectInvites(req, room);
+    // 有远端人类席位时必须给齐每席的中继邀请；仅房主一人（如 PVE 对手是 AI）无需邀请。
+    const remoteSeats = occupiedSeatIds(room).filter((seatId) => seatId !== 'a');
+    for (const seatId of remoteSeats) {
+      if (!hasOwn(invites, seatId)) return fail('NO_INVITE', '缺少对手的中继邀请');
+    }
     seq += 1;
     room.matchId = `m_${now()}_${seq}`;
     room.state = ST_PLAYING;
-    room.matchInvites = { b: invite };
+    room.matchInvites = invites;
     room.matchError = '';
     touch(room);
     return {
@@ -520,7 +800,8 @@ export function createLobby() {
       workId: room.workId,
       scenarioId: room.scenarioId,
       seed: room.seed,
-      seats: { a: room.seats.a.side, b: room.seats.b.side },
+      seats: occupiedSeatsMap(room),
+      aiSides: { ...(room.aiSides || {}) },
     };
   }
 
@@ -568,12 +849,33 @@ export function createLobby() {
     return { ok: true, closed: true, code: room.code };
   }
 
+  /**
+   * 离开房间：
+   *   · 等待室房主离开 = 解散房间，房号立即释放；
+   *   · 等待室客席离开保留席位，只标离线，误点/切后台可用原凭证回来；
+   *   · 对局中任何席位离开都只标离线，保留席位与凭证。
+   */
   function leaveRoom(token) {
     const found = findByToken(token);
     if (!found) return fail('NOT_JOINED', '席位凭证无效');
     const room = rooms.get(found.roomId);
     const seatId = found.seat;
     const playing = room.state === ST_PLAYING;
+    if (!playing && seatId === 'a') {
+      room.state = ST_CLOSED;
+      byCode.delete(room.code);
+      room.swapProposal = {};
+      touch(room);
+      return {
+        ok: true,
+        closed: true,
+        kept: false,
+        playing: false,
+        seat: seatId,
+        room: publicRoom(room),
+        token,
+      };
+    }
     const seat = room.seats[seatId];
     if (seatFilled(seat)) {
       seat.online = false;
@@ -611,19 +913,21 @@ export function createLobby() {
     };
   }
 
-  function kickGuest(token) {
+  function kickGuest(token, targetSeat = 'b') {
     const found = findByToken(token);
     if (!found) return fail('NOT_JOINED', '席位凭证无效');
     const room = rooms.get(found.roomId);
     if (found.seat !== 'a') return fail('NOT_HOST', '只有房主能移除对手');
     if (room.state !== ST_WAITING) return fail('ROOM_CLOSED', '房间已经开局或关闭');
-    if (!seatFilled(room.seats.b)) return { ok: true, room: publicRoom(room), empty: true };
-    room.seats.b = {};
+    const target = targetSeat || 'b';
+    if (target === 'a' || !hasOwn(room.seats, target)) return fail('BAD_SEAT', '没有这一席');
+    if (!seatFilled(room.seats[target])) return { ok: true, room: publicRoom(room), empty: true };
+    room.seats[target] = {};
     room.swapProposal = {};
     room.rev += 1;
     resetReady(room);
     touch(room);
-    return { ok: true, room: publicRoom(room) };
+    return { ok: true, room: publicRoom(room), seat: target };
   }
 
   function inviteForHost(token) {
@@ -650,9 +954,8 @@ export function createLobby() {
         byCode.delete(room.code);
         continue;
       }
-      const a = seatFilled(room.seats.a) ? room.seats.a : null;
-      const b = seatFilled(room.seats.b) ? room.seats.b : null;
-      if (!a && !b) {
+      const occupied = occupiedSeatIds(room);
+      if (!occupied.length) {
         rooms.delete(roomId);
         byCode.delete(room.code);
         continue;
@@ -660,14 +963,18 @@ export function createLobby() {
       // 等待中的房间以房主为锚：房主离线超过阈值（关页/断线）直接解散；
       // 对局中的房间保留到原空闲回收，避免短暂抖动踢掉正在进行的对局。
       if (room.state === ST_WAITING) {
-        const hostGone = !a || (!seatOnline(a) && t - (a.lastSeen || 0) > HOST_GONE_MS);
+        const host = room.seats.a;
+        const hostGone = !seatFilled(host) || (!seatOnline(host) && t - (host.lastSeen || 0) > HOST_GONE_MS);
         if (hostGone) {
           rooms.delete(roomId);
           byCode.delete(room.code);
           continue;
         }
       }
-      const anyOnline = (a && seatOnline(a)) || (b && seatOnline(b));
+      let anyOnline = false;
+      for (const seatId of occupied) {
+        if (seatOnline(room.seats[seatId])) { anyOnline = true; break; }
+      }
       if (!anyOnline && t - (room.updatedAt || t) > ROOM_IDLE_MS) {
         rooms.delete(roomId);
         byCode.delete(room.code);
@@ -728,7 +1035,7 @@ export function createLobby() {
       }
       case 'lobby_kick':
         markSeatOnline(token);
-        return kickGuest(token);
+        return kickGuest(token, String(req.seat || req.targetSeat || 'b'));
       case 'lobby_online':
         markSeatOnline(token);
         return setOnline(token, req.online !== false);
