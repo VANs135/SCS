@@ -2630,10 +2630,13 @@ func _render_net_wait() -> void:
 	var room_state := str(rd.get("state", "waiting"))
 	var can_config: bool = is_host and room_state == "waiting"
 	var per_side := maxi(1, int(rd.get("maxPerSide", 1)))
-	var ai_hint := "；房主可把对手方设为 AI 打联机 PVE" if is_host else ""
+	var host_opt_hint := ""
+	if is_host:
+		host_opt_hint = "；房主可选择几V几与模式（PVP 真人 / PVE AI）"
 	# 896×414 逻辑画布：下方还要放满 4 排席位、邀请条与状态行，头部压到 100 高、
 	# 席位行压到 38 高（4 排共 180），整页底边不超过 414，手机与默认窗口都不裁切。
-	_hint("房号 %s · 每方最多 %d 人共享指挥，同方任一人在线即可%s" % [str(rd.get("code", "")), per_side, ai_hint],
+	_hint("房号 %s · %dV%d 共享指挥，同方任一人在线即可%s" % [
+		str(rd.get("code", "")), per_side, per_side, host_opt_hint],
 		Vector2(56, 42), 784.0)
 	var head := _panel(page_root, Vector2(56, 62), Vector2(784, 100), _style(C_CARD, C_LINE, 7))
 	_add(head, _label("房号", 8, C_MUTED), Vector2(18, 6), Vector2(60, 12))
@@ -2690,21 +2693,32 @@ func _render_net_wait() -> void:
 			if picked != "" and picked != str(lobby_room_data.get("hostSide", "")):
 				_lobby_change_side(picked))
 
-		# 联机 PVE：房主可把对手方设为 AI（由裁判进程代打），留空即真人对手。
-		var ai_opt := _option(head, Vector2(616, 52), Vector2(148, 20), "WaitAiOpt",
-			"房主选对手：真人，或 AI（联机 PVE，由裁判进程代打）", 8.0)
-		ai_opt.add_item("对手 · 真人")
-		ai_opt.set_item_metadata(0, "")
+		# 模式 = 真人对战（PVP）或对手方 AI 代打（联机 PVE，按难度分档）。
+		var per_opt := _option(head, Vector2(260, 52), Vector2(170, 20), "WaitPerSideOpt",
+			"每方人数：1V1 / 2V2 / 3V3 / 4V4（同方最多 4 人共享指挥）", 8.0)
+		for n in range(1, 5):
+			per_opt.add_item("人数 · %dV%d" % [n, n])
+			per_opt.set_item_metadata(per_opt.item_count - 1, n)
+			if n == per_side:
+				per_opt.select(per_opt.item_count - 1)
+		per_opt.item_selected.connect(func(idx: int):
+			var picked := int(per_opt.get_item_metadata(idx))
+			if picked != int(lobby_room_data.get("maxPerSide", 1)):
+				_lobby_change_per_side(picked))
+		var mode_opt := _option(head, Vector2(438, 52), Vector2(322, 20), "WaitModeOpt",
+			"房主选对局模式：PVP 真人对战，或联机 PVE（AI 代打对手方，按难度分档）", 8.0)
+		mode_opt.add_item("模式 · PVP 真人")
+		mode_opt.set_item_metadata(0, "")
 		for raw_diff in AiDifficultyScript.ORDER:
 			var diff := str(raw_diff)
-			ai_opt.add_item("对手 · AI " + AiDifficultyScript.label(diff))
-			ai_opt.set_item_metadata(ai_opt.item_count - 1, diff)
+			mode_opt.add_item("模式 · PVE " + AiDifficultyScript.label(diff))
+			mode_opt.set_item_metadata(mode_opt.item_count - 1, diff)
 			if guest_ai and str(ai_sides.get(guest_side, "")) == diff:
-				ai_opt.select(ai_opt.item_count - 1)
+				mode_opt.select(mode_opt.item_count - 1)
 		if not guest_ai:
-			ai_opt.select(0)
-		ai_opt.item_selected.connect(func(idx: int):
-			var picked := str(ai_opt.get_item_metadata(idx))
+			mode_opt.select(0)
+		mode_opt.item_selected.connect(func(idx: int):
+			var picked := str(mode_opt.get_item_metadata(idx))
 			var cur := str((lobby_room_data.get("aiSides", {}) as Dictionary).get(
 				str(lobby_room_data.get("guestSide", "")), ""))
 			if picked != cur:
@@ -2717,13 +2731,21 @@ func _render_net_wait() -> void:
 		_add(head, _label("你的阵营 · " + _work_side_name(room_work,
 			str(my_seat.get("side", ""))), 8.5, C_TEXT),
 			Vector2(616, 30), Vector2(148, 16))
+		_add(head, _label("人数 · %dV%d" % [per_side, per_side], 8.5, C_TEXT),
+			Vector2(260, 54), Vector2(170, 16))
+		var mode_text := "模式 · PVP 真人"
+		if guest_ai:
+			mode_text = "模式 · PVE " + AiDifficultyScript.label(
+				str(ai_sides.get(guest_side, "")))
+		_add(head, _label(mode_text, 8.5, C_TEXT), Vector2(438, 54), Vector2(322, 16))
 
 	var seat_name := _seat_title(lobby_match_seat, false)
 	if seat_name == "":
 		seat_name = "未入席"
-	_add(head, _label("你的席位 · " + seat_name + " · " +
-		_work_side_name(room_work, str(my_seat.get("side", ""))),
-		8.5, C_TEXT), Vector2(260, 54), Vector2(348, 14))
+	var seat_label := _label("你的席位 · " + seat_name + " · " +
+		_work_side_name(room_work, str(my_seat.get("side", ""))), 8.0, C_TEXT)
+	seat_label.clip_text = true
+	_add(head, seat_label, Vector2(16, 60), Vector2(222, 14))
 	var proposal: Dictionary = rd.get("swapProposal", {})
 	if not proposal.is_empty():
 		var ph := _work_side_name(room_work, str(proposal.get("hostSide", "")))
@@ -2796,8 +2818,7 @@ func _render_net_wait() -> void:
 
 	if is_host:
 		if room_state == "playing":
-			var host_guest_on: bool = net_host != null and net_host.host != null \
-				and net_host.host.is_seat_online("b")
+			var host_guest_on: bool = _web_host_seats_joined()
 			_add(actions, _label("已开局，等待对手入席…" if (_is_web() and not host_guest_on) \
 				else "已开局，即将进入盘面…", 9, C_AMBER), Vector2(14, 44), Vector2(240, 20))
 		else:
@@ -3146,6 +3167,25 @@ func _lobby_change_scenario(scenario_id: String) -> void:
 	# 等 room_info 回包再重建。
 
 
+## 房主在等待室改每方人数（1V1 / 2V2 / 3V3 / 4V4），网页与桌面大厅同口径。
+func _lobby_change_per_side(n: int) -> void:
+	if lobby_client == null or lobby_token == "" or lobby_match_seat != "a":
+		return
+	if str(lobby_room_data.get("state", "")) != "waiting":
+		return
+	if n < 1 or n > 4:
+		return
+	if n == int(lobby_room_data.get("maxPerSide", 1)):
+		return
+	var rev := int(lobby_room_data.get("rev", -1))
+	var req: String = lobby_client.update_room(lobby_token, {"maxPerSide": n}, rev)
+	lobby_update_intent = "per_side" if req != "" else ""
+	_lobby_track(req, "update")
+	if req != "":
+		lobby_server_status = "正在更改对局人数…"
+	# 等 room_info 回包再重建。
+
+
 func _lobby_rtt_text() -> String:
 	if lobby_client == null or not lobby_client.opened:
 		return ""
@@ -3451,6 +3491,8 @@ func _lobby_room_change_note(old_room: Dictionary, new_room: Dictionary) -> Stri
 		return "房主更换了作品与剧本，请重新准备"
 	if str(old_room.get("scenarioId", "")) != str(new_room.get("scenarioId", "")):
 		return "房主更换了剧本，请重新准备"
+	if int(old_room.get("maxPerSide", 1)) != int(new_room.get("maxPerSide", 1)):
+		return "房主更改了对局人数，请重新准备"
 	if JSON.stringify(old_room.get("aiSides", {})) != JSON.stringify(new_room.get("aiSides", {})):
 		return "房主更改了对手设置，请重新准备"
 	if str(old_room.get("hostSide", "")) != str(new_room.get("hostSide", "")) \
@@ -3721,9 +3763,11 @@ func _lobby_poll() -> void:
 			_start_net_game()
 			return
 	if _is_web() and page == "net_wait" and net_host != null and net_host.host != null \
-			and net_host.host.relay_mode and net_host.host.is_seat_online("b") \
-			and get_node_or_null("Main") == null:
-		# 网页版房主浏览器裁定：对手经中继入席后自动进盘面。
+			and net_host.host.relay_mode \
+			and str(lobby_room_data.get("state", "")) == "playing" \
+			and _web_host_seats_joined() and get_node_or_null("Main") == null:
+		# 网页版房主浏览器裁定：开局确认且对方席位（含同方队友）经中继入席后自动进盘面；
+		# PVE 只有房主一人时无需等客席，直接进盘面。
 		_start_net_game()
 		return
 	var now := Time.get_ticks_msec()
@@ -3731,8 +3775,9 @@ func _lobby_poll() -> void:
 		lobby_ping_ms = now
 		lobby_client.ping()
 	# 大厅 / 服务器页自动刷新公开房列表（4 秒一次；正在输入房号/邀请时不抢刷新）。
+	# lobby_list_ms 为 0 表示还没刷过，即使刚启动也要立刻拉一次，不能白等 4 秒。
 	if lobby_server_welcomed and (page == "lobby" or page == "net_server") \
-			and now - lobby_list_ms > LOBBY_AUTO_LIST_MS \
+			and (lobby_list_ms <= 0 or now - lobby_list_ms > LOBBY_AUTO_LIST_MS) \
 			and not _lobby_has_pending("list") and not _lobby_has_pending("list_auto") \
 			and not _lobby_input_focused():
 		lobby_list_ms = now
@@ -3746,7 +3791,7 @@ func _lobby_poll() -> void:
 			if str(lobby_req[rid]) == "room":
 				room_pending = true
 				break
-		if code != "" and not room_pending and now - lobby_room_poll_ms > 1000:
+		if code != "" and not room_pending and (lobby_room_poll_ms <= 0 or now - lobby_room_poll_ms > 1000):
 			lobby_room_poll_ms = now
 			_lobby_track(lobby_client.room_info(code, lobby_token), "room")
 		# 裁判租约失效或大厅重启后，服务端会先把两席置离线；仍在本页的
@@ -3794,7 +3839,13 @@ func _lobby_on_result(msg: Dictionary) -> void:
 		if action == "list_auto":
 			# 自动刷新静默失败，不把“大厅：xxx”糊到状态行上（下一轮会自动重试）。
 			return
-		lobby_server_status = "大厅：" + str(msg.get("error", msg.get("code", "请求失败")))
+		var err_text := str(msg.get("error", msg.get("code", "请求失败")))
+		if action == "update" and lobby_update_intent == "per_side" \
+				and str(msg.get("code", "")) == "BAD_CONFIG" \
+				and err_text == "没有可改的配置":
+			# 旧版大厅不认 maxPerSide，会当成空 patch 拒绝；明确提示是服务端版本问题。
+			err_text = "当前大厅服务端版本较旧，暂不支持改人数，请更新大厅服务端"
+		lobby_server_status = "大厅：" + err_text
 		if action == "start":
 			var failed_room = msg.get("room", {})
 			if failed_room is Dictionary and not (failed_room as Dictionary).is_empty():
@@ -3822,8 +3873,8 @@ func _lobby_on_result(msg: Dictionary) -> void:
 			lobby_server_status = "原席位已失效（房间已关闭或被清席），请用房号或邀请重新加入"
 			if page == "lobby" or page == "net_server":
 				call_deferred("_render")
-		if _is_web() and action == "room" and str(msg.get("code", "")) in ["NO_ROOM", "ROOM_CLOSED"]:
-			# 房主关闭了房间：客席立刻退出等待室回到大厅，不留在已解散的房间里。
+		if action == "room" and str(msg.get("code", "")) in ["NO_ROOM", "ROOM_CLOSED"]:
+			# 房主离开等待室会关闭房间：客席立刻退出等待室回到大厅，不留在已解散的房间里。
 			if net_guest != null:
 				net_guest.stop()
 				net_guest = null
@@ -3853,6 +3904,10 @@ func _lobby_on_result(msg: Dictionary) -> void:
 				_lobby_track(lobby_client.room_info(code, lobby_token), "room")
 		if action == "update":
 			lobby_update_intent = ""
+			# 配置被大厅拒绝（如缩小人数时高番号席位还有人）要重建等待室，
+			# 让刚点过的下拉框回到服务端真实值，而不是停在被拒的选项上。
+			if page == "net_wait":
+				call_deferred("_render")
 		return
 	var hello_filled_rooms := false
 	match action:
@@ -3931,6 +3986,15 @@ func _lobby_on_result(msg: Dictionary) -> void:
 						AiDifficultyScript.label(ai_set.get(gs, ""))
 				else:
 					lobby_server_status = "对手方已改回真人，请重新准备"
+			elif lobby_update_intent == "per_side":
+				var ps := int(lobby_room_data.get("maxPerSide", 1))
+				lobby_server_status = "对局人数已改为 %dV%d，请双方重新准备" % [ps, ps]
+				# 私房在满席/清席后旧邀请可能已吊销；改人数后重新向大厅取一张可用邀请，
+				# 避免房主点“复制邀请”发出去的是失效凭证。
+				if not _is_web() and not bool(lobby_room_data.get("public", false)):
+					var invite_req: String = lobby_client.invite_for_host(lobby_token)
+					if invite_req != "":
+						_lobby_track(invite_req, "invite")
 			else:
 				lobby_server_status = "阵营已交换，请双方重新准备"
 			lobby_update_intent = ""
@@ -4048,6 +4112,21 @@ func _lobby_on_result(msg: Dictionary) -> void:
 					net_guest = null
 			# 席位凭证留在本地：误点离开可以直接“回到房间”，不用房主踢人。
 			var left_code := str(lobby_room_data.get("code", ""))
+			if bool(msg.get("closed", false)):
+				# 等待室房主离开即解散房间：清掉本地席位，避免回大厅后还能“回到房间”。
+				lobby_token = ""
+				lobby_room_data = {}
+				lobby_match_seat = ""
+				lobby_host_invite = ""
+				lobby_ready_wanted = false
+				lobby_match_requested = false
+				lobby_online_ms = 0
+				lobby_start_inflight = false
+				lobby_update_intent = ""
+				_lobby_room_sig = ""
+				lobby_server_status = "已离开并关闭房间 %s" % left_code
+				_goto("lobby")
+				return
 			lobby_server_status = "已离开房间 %s；90 秒内可回到原席" % left_code
 			lobby_match_seat = ""
 			lobby_host_invite = ""
@@ -4163,11 +4242,12 @@ func _lobby_create_room() -> void:
 	var player_id := _lobby_player_name()
 	_lobby_save_profile()
 	var req: String = ""
-	# 桌面大厅每方 4 席（1–4 人共享指挥，最多 8 席）；网页中继大厅仍是 1V1。
+	# 桌面与网页大厅统一每方 4 席（1–4 人共享指挥，最多 8 席）；网页私房另带可选密码。
 	if _is_web():
 		req = lobby_client.create_room(player_id, lobby_create_work,
 			lobby_create_scenario, digest, lobby_create_side,
-			room_name, lobby_create_public, 0, lobby_create_password.strip_edges())
+			room_name, lobby_create_public, 0, 4, {},
+			lobby_create_password.strip_edges())
 	else:
 		req = lobby_client.create_room(player_id, lobby_create_work,
 			lobby_create_scenario, digest, lobby_create_side,
@@ -4295,18 +4375,57 @@ func _web_lobby_start_match() -> void:
 		lobby_server_status = "房间配置不完整，无法开局"
 		_render()
 		return
+	# 只把已入席的人类席位交给房主浏览器裁判；AI 方不进席位表，由 DirectHost 代打。
+	var ai_map: Dictionary = (lobby_room_data.get("aiSides", {}) as Dictionary).duplicate(true)
+	var human_seats := {}
+	var seats_data: Dictionary = lobby_room_data.get("seats", {})
+	for raw_seat in seats_data.keys():
+		var sid := str(raw_seat)
+		var sdata: Dictionary = seats_data[raw_seat]
+		if sdata.is_empty():
+			continue
+		var side := str(sdata.get("side", ""))
+		if side == "":
+			side = host_side if sid.begins_with("a") else guest_side
+		if ai_map.has(side):
+			continue
+		human_seats[sid] = side
+	if not human_seats.has("a"):
+		lobby_server_status = "房间还没有可开局的玩家席位"
+		_render()
+		return
+	if net_host != null:
+		var same_seats: bool = net_host.session != null \
+			and JSON.stringify(net_host.session.seats) == JSON.stringify(human_seats) \
+			and JSON.stringify(net_host.session.ai_sides) == JSON.stringify(ai_map)
+		if not same_seats:
+			net_host.stop()
+			net_host = null
+			net_invite = ""
 	if net_host == null:
 		var rres: Dictionary = DirectMatchScript.create_relay_host(w, s, 0,
-			{"a": host_side, "b": guest_side}, "a", "user://net_matches_ui", "", self, origin)
+			human_seats, "a", "user://net_matches_ui", "", self, origin, ai_map)
 		if not bool(rres.get("ok", false)):
 			lobby_server_status = "开局失败：" + str(rres.get("error", "中继开房失败"))
 			_render()
 			return
 		net_host = rres.get("host")
-	# 重试时复用已创建的中继房，邀请仍指向同一个存活房间。
-	net_invite = net_host.invite_text("b", "")
+	# 重试时复用已创建的中继房；给每个远端人类席位各生成一张中继邀请。
+	var invites := {}
+	for raw_seat in human_seats.keys():
+		var sid := str(raw_seat)
+		if sid == "a":
+			continue
+		var invite: String = str(net_host.invite_text(sid, ""))
+		if invite != "":
+			invites[sid] = invite
+	net_invite = str(invites.get("b", ""))
+	if net_invite == "" and not invites.is_empty():
+		net_invite = str(invites.values()[0])
 	var req := ""
-	if lobby_client.has_method("start_match_with_invite"):
+	if lobby_client.has_method("start_match_with_invites"):
+		req = lobby_client.start_match_with_invites(lobby_token, invites)
+	elif lobby_client.has_method("start_match_with_invite"):
 		req = lobby_client.start_match_with_invite(lobby_token, net_invite)
 	else:
 		req = lobby_client.start_match(lobby_token)
@@ -4318,6 +4437,33 @@ func _web_lobby_start_match() -> void:
 	_lobby_track(req, "start")
 	lobby_server_status = "正在开局…"
 	_render()
+
+
+## 网页房主中继局：除房主自己外还需入席的远端人类席位（AI 方不在 session.seats 里）。
+func _web_host_remote_seats() -> Array:
+	var out: Array = []
+	if net_host == null or net_host.host == null or net_host.host.session == null:
+		return out
+	var host_seat := str(net_host.host.local_seat)
+	if host_seat == "" and net_host.client != null:
+		host_seat = str(net_host.client.seat)
+	if host_seat == "":
+		host_seat = "a"
+	for raw in (net_host.host.session.seats as Dictionary).keys():
+		var sid := str(raw)
+		if sid != host_seat:
+			out.append(sid)
+	return out
+
+
+## 房主中继局是否所有远端人类席位都已入席（PVE 仅房主一人时视为已齐）。
+func _web_host_seats_joined() -> bool:
+	if net_host == null or net_host.host == null:
+		return false
+	for raw in _web_host_remote_seats():
+		if not net_host.host.is_seat_online(str(raw)):
+			return false
+	return true
 
 
 func _lobby_leave_room() -> void:
@@ -4709,7 +4855,7 @@ func _leave_room(r) -> void:
 func _start_net_game() -> void:
 	if net_host == null and net_guest == null:
 		return
-	if net_host != null and (net_host.host == null or not net_host.host.is_seat_online("b")):
+	if net_host != null and (net_host.host == null or not _web_host_seats_joined()):
 		return
 	if net_guest != null and net_guest.status != "ready":
 		return
