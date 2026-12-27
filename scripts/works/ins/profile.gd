@@ -2770,6 +2770,7 @@ func ai_victory(state, side: String) -> Dictionary:
 				"side": os, "hexes": hexes, "weight": weight, "met": met,
 				"win": bool(o.get("win", false)), "requires": (o.get("requires", []) as Array).duplicate(),
 				"kind": kind, "deadline_turn": _objective_deadline(o),
+				"vp": int(o.get("vps",0)),
 				"progress": _objective_progress(state, o, res)}
 			if kind == "supply_trace_per_turn":
 				path["ongoing"] = true
@@ -2865,30 +2866,30 @@ func _ai_win_plans(vic, last_turn: int) -> Array:
 
 
 func _adjacent_anchor_hexes(state, side: String) -> Array:
-	var out: Array = []
-	var seen := {}
+	# 5.9 只需一对北岸相邻驻军。已有一对就守住这两格，其他单位继续争桥。
+	var held := {}
 	for uid in state.unit_state:
-		if not state.is_alive(uid) or state.unit_side(uid) != side:
+		if not state.is_on_map(uid) or state.unit_side(uid)!=side:
 			continue
-		var hx := str(state.unit_state[uid].get("hex", ""))
-		if hx == "" or not state.hexes.has(hx) or not in_play_area(hx):
-			continue
-		var cands: Array = [hx]
-		cands.append_array(HexGridScript.neighbors(hx))
-		for cand in cands:
-			var h := str(cand)
-			if state.hexes.has(h) and in_play_area(h) and not seen.has(h):
-				seen[h] = true
-				out.append(h)
-		if out.size() >= 40:
-			break
-	if out.is_empty():
-		var base_cands: Array = ["A.49.6"]
-		base_cands.append_array(HexGridScript.neighbors("A.49.6"))
-		for cand in base_cands:
-			var h2 := str(cand)
-			if state.hexes.has(h2) and in_play_area(h2):
-				out.append(h2)
+		var hx: String = state.unit_state[uid].hex
+		if in_play_area(hx) and hex_north_of_rhine(hx):
+			held[hx]=true
+	for h in held:
+		for n in state.hexes[h].get("nb",[]):
+			if held.has(n):
+				return [h,n]
+	# 无相邻驻军时，优先在最靠近北桥头的现有支点旁补一枚。
+	var center := "A.49.6"
+	var nearest := 9999
+	for h in held:
+		var distance := HexGridScript.distance(h,"A.49.6")
+		if distance<nearest:
+			nearest=distance
+			center=h
+	var out := [center]
+	for n in state.hexes.get(center,{}).get("nb",[]):
+		if state.hexes.has(n) and in_play_area(n) and hex_north_of_rhine(n):
+			out.append(n)
 	return out
 
 

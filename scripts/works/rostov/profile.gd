@@ -545,10 +545,15 @@ func ai_victory(state, side: String) -> Dictionary:
 						break
 			var met_full := (held_count >= hexes.size()) if not entry_only else entered
 			var met := met_full if side == "axis" else not met_full
+			# (B) 已经保留的分不能再赚一次。反夺时也只能打掉满分与保留分之差。
+			var retained := str(loc.get("initialOwner",""))==objective or bool(_coheld.get(objective,{}).get(loc_name,false))
+			var swing := int(loc.get("vp",0))
+			if not entry_only and (met_full or retained):
+				swing -= int(loc.get("enterVp",0))
 			var path := {"id": "loc:" + loc_name, "label": loc_name, "side": side,
 				"hexes": hexes, "weight": maxf(1.0, float(loc.get("vp", 1))),
 				"vp": int(loc.get("vp", 0)), "enter_vp": int(loc.get("enterVp", 0)),
-				"entry_only": entry_only, "held": held_count >= hexes.size(),
+				"entry_only": entry_only, "held": held_count >= hexes.size(), "swing": swing,
 				"initial_owner": str(loc.get("initialOwner", "")),
 				"met": met, "kind": "entry_only" if entry_only else "location",
 				"progress": {"held_hexes": held_count, "total_hexes": hexes.size(),

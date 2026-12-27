@@ -1407,6 +1407,7 @@ func ai_victory(state, side: String) -> Dictionary:
 				"label": str(bridge.get("name", "")), "side": side,
 				"hexes": hexes, "route": (bridge.get("path", []) as Array).duplicate(),
 				"kind": "bridge", "count": int(bridge.get("count", 1)),
+				"swing": int(bridge.get("vp",0)) if mode=="points" else int(bridge.get("count",1)),
 				"weight": maxf(1.0, float(bridge.get("vp", 1))) * maxi(1, int(bridge.get("count", 1))),
 				"met": own if side == "axis" else not own})
 		var field_ids: Array = []
@@ -1426,6 +1427,7 @@ func ai_victory(state, side: String) -> Dictionary:
 				"label": str(field.get("name", fh)), "side": side,
 				"hexes": [fh], "weight": maxf(1.0, float(field.get("vp", 1))),
 				"kind": "airfield", "aa_blockers": finfo.get("aa_blockers", []),
+				"swing": int(field.get("vp",0)) if mode=="points" else 1,
 				"effective": eff,
 				"met": eff if side == "axis" else not eff})
 		# 5.2 政治领袖：俘获（德军）/撤离（荷军）两条独立路径。
