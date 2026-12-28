@@ -228,7 +228,11 @@ func _valid_saved_report(id: String, value: Dictionary, last_seen: int) -> bool:
 		"activated_turn": value.activated_turn, "invalidated_reason": value.invalidated_reason,
 		"status": "invalidated" if not value.invalidated_reason.is_empty() else ("active" if value.activated_turn != 0 else "pending"),
 		"receipts": value.receipts}
-	return _valid_saved_order(prior, reviewed) and _build_report(prior, reviewed) == value
+	# JSON.parse_string 会把数字回读为 float；这里只将已验证的整数回合
+	# 规范化。仍严格核对其余证据字段，不能据此放过伪造的任务结果。
+	var normalized := value.duplicate(true)
+	normalized["actual_review_turn"] = reviewed
+	return _valid_saved_order(prior, reviewed) and _build_report(prior, reviewed) == normalized
 
 
 ## 恢复失败不覆盖已有账本。旧档没有该字段时由宿主新建空账本，

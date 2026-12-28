@@ -94,6 +94,8 @@ func _run() -> void:
 	check("report has actual review turn", report.actual_review_turn == 6 and report.review_turn == 6 and report.receipts.size() == 3)
 	check("report distinguishes actual and missing evidence", report.outcomes["task-a"].status == "completed" and report.outcomes["task-b"].status == "partial" and report.outcomes["task-c"].status == "unverified")
 	check("repeat review boundary suppressed", resumed.begin_player_turn(6,"allied").is_empty())
+	var direct := Book.new("ins-fixture","allied",first,last)
+	check("direct reviewed snapshot restores", direct.restore(resumed.snapshot()))
 	var after_review: Variant = JSON.parse_string(JSON.stringify(resumed.snapshot()))
 	var loaded := Book.new("ins-fixture","allied",first,last)
 	if not (after_review is Dictionary) or not loaded.restore(after_review):
@@ -101,6 +103,9 @@ func _run() -> void:
 		quit(1)
 		return
 	check("report available after load without emitting again", loaded.begin_player_turn(6,"allied").is_empty() and loaded.report("window-1").get("report_id") == report.report_id and loaded.has_receipt("window-1","receipt-2"))
+	var fraction: Dictionary = after_review.duplicate(true)
+	fraction.reports["window-1"].actual_review_turn = 6.5
+	check("fractional review turn rejected, report kept", not loaded.restore(fraction) and loaded.report("window-1").get("actual_review_turn") == 6)
 	var corrupt_report: Dictionary = after_review.duplicate(true)
 	corrupt_report.reports["window-1"].outcomes["task-c"].status = "completed"
 	check("saved report cannot fabricate completion", not loaded.restore(corrupt_report) and loaded.report("window-1").outcomes["task-c"].status == "unverified")
