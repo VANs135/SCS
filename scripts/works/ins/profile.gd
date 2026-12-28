@@ -1332,6 +1332,11 @@ func airdrop_auto_advance() -> bool:
 	return true
 
 
+## INS 规则原文用「散落」指伞兵/空投落点的散落，不写成「散射」。
+func scatter_label() -> String:
+	return "散落"
+
+
 func _supply_config() -> Dictionary:
 	var config = scenario.get("supply", {})
 	return config if config is Dictionary else {}

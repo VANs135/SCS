@@ -92,6 +92,9 @@ static func _free(s: GameState, side: String, u: String, planner, front, screen,
 	if s.unit_class(u) in ["ship","transport","marker","leader"] or s.effective_defense(u)<=0 or not s.has_zoc(u):
 		return false
 	var start: String = s.unit_state[u].hex
+	# 城外两格内已经出现敌军。把同格余兵交给近战、反击和追击，不再分派远程夺点或警戒。
+	if front.points.has(start) and s.enemy_hex_set(side).keys().any(func(h):return HexGrid.distance(start,h)<=2):
+		return false
 	return not s.is_enemy_zoc(start,side) and s.stack_room_at(start,side,[u])>0
 
 

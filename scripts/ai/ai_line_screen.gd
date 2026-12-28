@@ -1,15 +1,25 @@
 extends RefCounted
 
+const Supply = preload("res://scripts/ai/ai_front_supply.gd")
+var _supply_checks := 0
+
 ## 面对可见快速部队，沿已有阵地找缺口。控制区只能增加穿插代价，不能当作实体守军。
 var posts := {} # uid -> 负责守备的格
 var counters := {} # 敌格 -> 反击优先级
+var breaches := {} # 突入格 -> 两翼和支援方向
+var flanks := {} # 敌侧翼格 -> 突入格
 var orders := {} # 机动预备队 -> 反击阵位
 var committed := {} # 已调动的机动单位 -> 敌格
 var _stamp := []
+var _garrisons := {}
 
 func reset() -> void:
 	posts.clear()
+	_garrisons.clear()
+	_supply_checks=0
 	counters.clear()
+	breaches.clear()
+	flanks.clear()
 	orders.clear()
 	committed.clear()
 	_stamp.clear()
@@ -99,6 +109,11 @@ func prepare(s: GameState, side: String, planner, evaluator, field: Callable, re
 	var gaps := []
 	var blocked := s.enemy_hex_set(side)
 	var hold: Dictionary = planner.hold_weights()
+	# 预留的据点守军也能掩护反击，从相邻格展开，不必挤回城内。
+	for u in planner.reserves:
+		var h: String = planner.reserves[u].hex
+		if u in own.get(h,[]):
+			_garrisons[u]=h
 	var goals: Dictionary = planner.goal_weights()
 	for h in spans:
 		if blocked.has(h) and s.phase in [GameState.Phase.MOVEMENT,GameState.Phase.COMBAT]:
@@ -106,7 +121,8 @@ func prepare(s: GameState, side: String, planner, evaluator, field: Callable, re
 			var pressure: bool = wings.any(func(n):return hold.has(n))
 			if wings.size()<2 and not pressure:
 				continue
-			var breach := not _span(s,h,wings,own).is_empty()
+			var pair := _span(s,h,wings,own)
+			var breach := not pair.is_empty()
 			var shaken := s.visible_defenders(h,side).any(func(u):return s.is_dg(u))
 			var key: bool = goals.has(h) or pressure or evaluator.target_weight(h)>0.0
 			var supported: bool = s._nb_list[h].any(func(n):return blocked.has(n))
@@ -115,10 +131,21 @@ func prepare(s: GameState, side: String, planner, evaluator, field: Callable, re
 			if breach:
 				for wing in wings:
 					anchors[wing] = true
+				var support: Array = s._nb_list[h].filter(func(n):return blocked.has(n))
+				breaches[h] = {"wings":pair,"support":support}
+				# 突出部只有一个相邻支援格，比较地形修正后的可见防御。
+				# 优先切入薄弱侧翼，仍须通过攻击阵位、补给和战力比检查。
+				if support.size()==1 and not shaken:
+					var k: String = support[0]
+					var tip := s.estimated_defense(h)*pow(1.5,-s.defender_shift(h))
+					var flank := s.estimated_defense(k)*pow(1.5,-s.defender_shift(k))
+					if flank<tip and s._nb_list[k].filter(func(n):return blocked.has(n)).size()<=2:
+						flanks[k]=h
+						counters[k]=maxf(4.0,float(counters.get(k,0)))
 			if supported and not shaken and not key:
 				continue
 			var urgent: bool = h in planner.emergency_hexes or wings.any(func(n):return n in planner.emergency_hexes)
-			counters[h] = 1.0 + float(breach) + float(shaken) + float(key) + 2.0*float(pressure) + 3.0*float(urgent)
+			counters[h] = maxf(float(counters.get(h,0)),1.0 + float(breach) + float(shaken) + float(key) + 2.0*float(pressure) + 3.0*float(urgent))
 			continue
 		if spans[h].size()<2 or blocked.has(h):
 			continue
@@ -235,10 +262,29 @@ func _approaches(s: GameState, u: String, evaluator, reach: Dictionary, target: 
 			continue
 		if s._nb_list[h].any(func(n):return n!=target and enemies.has(n)):
 			continue
-		if not posts.keys().any(func(id):return s.is_on_map(id) and HexGrid.distance(s.unit_state[id].hex,h)<=1) and not s.hex_units_side(h,side).any(func(id):return id!=u and s.has_zoc(id)):
+		var covered := _garrisons.keys().any(func(id):return s.is_on_map(id) and s.unit_state[id].hex==_garrisons[id] \
+				and h in s._nb_list[_garrisons[id]] and _projects(s,id,_garrisons[id],h))
+		if flanks.has(target):
+			# 侧翼进攻必须实际得到留守翼端的掩护。不能从突入部队正面穿过去。
+			var pair: Array = breaches[flanks[target]].wings
+			covered = pair.any(func(k):return h in s._nb_list[k] and s.hex_units_side(k,side).any(func(id):
+				return id!=u and (posts.get(id)==k or _garrisons.get(id)==k) and _projects(s,id,k,h)))
+			if not covered:
+				continue
+		if not covered and not posts.keys().any(func(id):return s.is_on_map(id) and HexGrid.distance(s.unit_state[id].hex,h)<=1) and not s.hex_units_side(h,side).any(func(id):return id!=u and s.has_zoc(id)):
 			continue
 		if evaluator.supply_known() and not evaluator.in_supply(h,u):
-			continue
+			# 空的敌控格在当前补给网外，进驻后可以抵消敌控区的补给阻断。
+			if not covered or not s.is_enemy_zoc(h,side) or s.is_enemy_zoc(start,side):
+				continue
+			if s.profile.has_unit_supply_override():
+				if _supply_checks>=4 and not orders.has(u):
+					continue
+				_supply_checks+=1
+				if not Supply.supplied(Supply.preview(s,u,h),side,u):
+					continue
+			elif not s._nb_list[h].any(func(n):return evaluator.in_supply(n,u) and s.can_enter_for_zoc("",n,h,side)):
+				continue
 		var strength := s.attack_strength(u,target) if h==start else s.effective_attack(u)*s.profile.attack_across_edge_multiplier(edge,s.weather)
 		if strength>0:
 			var cost := float(reach.get(h,0))*0.25 + s.stack_count(h,side)*0.5
@@ -291,12 +337,36 @@ func organize(s: GameState, planner, evaluator, field: Callable, queue: Array, p
 			if best.size()==2:
 				pick.follow = pick.uid==best[1].uid
 				pick.partner = best[0].uid if pick.follow else best[1].uid
+			if flanks.has(target):
+				pick.flank_of=flanks[target]
 			orders[pick.uid] = pick
+	# 敌军已贴近要点且没有合适的反击战力比，保留一枚邻近的机动预备队。
+	# 所有反击任务都分配完以后再留人，避免先到的威胁抢走可参加合击的部队。
+	var side: String = s.active_side
+	for target in targets:
+		if orders.values().any(func(p):return p.target==target):
+			continue
+		for h in _garrisons.values():
+			if target not in s._nb_list[h]:
+				continue
+			for u in pool:
+				var start: String = s.unit_state[u].hex
+				if orders.has(u) or posts.has(u) or start not in s._nb_list[h] or s.is_enemy_zoc(start,side):
+					continue
+				if s.is_dg(u) or s.is_oos(u) or s.is_artillery(u) or not s.has_zoc(u) or not _projects(s,u,start,h):
+					continue
+				if evaluator.supply_known() and not evaluator.in_supply(start,u):
+					continue
+				posts[u]=start
+				break
+			break
 
 
 func response(s: GameState, u: String, evaluator, reach: Dictionary) -> Dictionary:
 	var pick: Dictionary = orders.get(u,{})
 	if pick.is_empty():
+		return {}
+	if pick.has("flank_of") and s.enemy_units_at(pick.flank_of,s.unit_side(u)).is_empty():
 		return {}
 	if pick.has("partner"):
 		var partner: String = pick.partner

@@ -28,6 +28,7 @@ var field_front := preload("res://scripts/ai/ai_field_front.gd").new()
 var front_sectors := preload("res://scripts/ai/ai_front_sectors.gd").new()
 var objective_attack := preload("res://scripts/ai/ai_objective_attack.gd").new()
 var secondary := preload("res://scripts/ai/ai_secondary_points.gd").new()
+var defense := preload("res://scripts/ai/ai_point_defense.gd").new()
 var _opening := {}
 var _opening_ids := []
 var _committed := {}
@@ -76,6 +77,7 @@ func setup(p_state: GameState, p_side: String) -> void:
 	front_sectors.cover.clear()
 	objective_attack.reset()
 	secondary.orders.clear()
+	defense.reset()
 	evaluator = AiEvaluatorScript.new()
 	evaluator.setup(p_state, p_side, difficulty)
 	if planner != null:
@@ -100,6 +102,7 @@ func begin_half_turn() -> void:
 	front_sectors.cover.clear()
 	objective_attack.reset()
 	secondary.orders.clear()
+	defense.reset()
 	_fire.clear()
 	_opening.clear()
 	_opening_ids.clear()
@@ -152,7 +155,9 @@ func step() -> Dictionary:
 		front_sectors.reconcile(state,field_front,true)
 	if field_front.active and state.phase==GameState.Phase.EXPLOITATION:
 		front_sectors.exploitation(state,side,field_front,line_screen)
+	defense.reconcile(state,side,field_front)
 	var r: Dictionary = super.step()
+	defense.reconcile(state,side,field_front)
 	secondary.reconcile(state,field_front)
 	if not front_sectors.orders.is_empty():
 		front_sectors.reconcile(state,field_front)
@@ -291,8 +296,10 @@ func _step_move() -> bool:
 		var assault_group: Array = objective_attack.targets.get(objective_attack.focus,{}).get("attackers",[])
 		front_sectors.plan(state,side,planner,field_front,line_screen,_queue,staff_reserved+fj_bridge.guards+_opening_ids+assault_group,_walk_cached)
 		objective_attack.prioritize(state,side,_queue,planner,field_front,line_screen,front_sectors)
+		var held := staff_reserved+fj_bridge.guards+_opening_ids+assault_group
+		defense.plan(state,side,planner,field_front,line_screen,front_sectors,objective_attack,_queue,held,_walk_cached)
 		secondary.plan(state,side,planner,field_front,line_screen,front_sectors,objective_attack,_queue,
-				staff_reserved+fj_bridge.guards+_opening_ids+assault_group,_walk_cached)
+				held+defense.orders.keys(),_walk_cached)
 		# 按威胁优先级执行，先让守军填补缺口。
 		var responders := line_screen.orders.keys()
 		responders.reverse()
@@ -311,6 +318,10 @@ func _step_move() -> bool:
 			var post_idx := _queue.find_custom(func(u):return staff_campaign.task(u).get("sector","")=="interdict")
 			if post_idx>0:
 				_queue.push_front(_queue.pop_at(post_idx))
+	elif field_front.active and _queue_idx<_queue.size():
+		# 移动中刚拿下的要点，也可以由尚未行动的梯队展开警戒。
+		defense.plan(state,side,planner,field_front,line_screen,front_sectors,objective_attack,_queue.slice(_queue_idx),
+				staff_reserved+fj_bridge.guards+_opening_ids+secondary.orders.keys(),_walk_cached)
 	var opening_line := []
 	if not _opening_ids.is_empty() and state.phase == GameState.Phase.MOVEMENT:
 		opening_line = Assault.contact(state,_opening_ids.filter(func(u):return state.is_on_map(u)),_opening,false)
@@ -336,6 +347,14 @@ func _step_move() -> bool:
 		if start == "":
 			continue
 		var disperse: bool = int(occupied.get(start, 0)) > 1 and state.stack_room_at(start, side, [uid]) == 0
+		if defense.orders.has(uid) and not disperse:
+			var post: Dictionary = defense.orders[uid]
+			if defense.valid(state,side,uid,planner,field_front,line_screen,front_sectors):
+				var route := _walk_cached(uid)
+				if route.get("dist",{}).has(post.target) and _apply_move(uid,post.target,route.dist,route):
+					log_lines.append("展开警戒 %s → %s，掩护 %s" % [state.unit_name(uid),post.target,post.center])
+					return true
+			defense.orders.erase(uid)
 		if secondary.orders.has(uid) and not disperse:
 			var transfer: bool = secondary.orders[uid].transfer
 			if (transfer or not field_front.guards.has(uid)) and uid not in staff_reserved and uid not in fj_bridge.guards \
@@ -346,7 +365,8 @@ func _step_move() -> bool:
 					log_lines.append("分兵夺点 %s → %s（%s）" % [state.unit_name(uid),point,secondary.orders[uid].label])
 					return true
 			secondary.orders.erase(uid)
-		if (uid in staff_reserved or uid in fj_bridge.guards or field_front.guards.get(uid)==start) and not disperse:
+		var fallback: bool = front_sectors.orders.get(uid,{}).get("role")=="fallback"
+		if (uid in staff_reserved or uid in fj_bridge.guards or (field_front.guards.get(uid)==start and not fallback)) and not disperse:
 			continue
 		if front_sectors.orders.has(uid):
 			var job: Dictionary = front_sectors.orders[uid]
@@ -354,11 +374,15 @@ func _step_move() -> bool:
 				continue
 			if not disperse and front_sectors.valid(state,side,uid):
 				var route := _walk_cached(uid)
-				if route.get("dist",{}).has(job.target) and _apply_move(uid,job.target,route.dist,route):
+				if route.get("dist",{}).has(job.target) \
+						and (not fallback or front_sectors.Elastic.clear_path(state,side,state.move_path(uid,job.target,route))) \
+						and _apply_move(uid,job.target,route.dist,route):
 					front_sectors.issued(uid)
 					log_lines.append("%s %s → %s" % [front_sectors.LABELS[job.role],state.unit_name(uid),job.target])
 					return true
 			front_sectors.cancel(uid)
+			if fallback and not disperse:
+				continue
 		if line_screen.posts.has(uid) and not disperse:
 			var dest: String = line_screen.posts[uid]
 			if start==dest:
@@ -433,7 +457,8 @@ func _step_move() -> bool:
 			if not response.is_empty():
 				if response.hex==start or _apply_move(uid,response.hex,response_field.dist,response_field):
 					line_screen.committed[uid] = response.target
-					log_lines.append("局部反击 %s 依托 %s 指向 %s" % [state.unit_name(uid),response.hex,response.target])
+					var action := "侧翼反击" if line_screen.flanks.has(response.target) else "局部反击"
+					log_lines.append("%s %s 依托 %s 指向 %s" % [action,state.unit_name(uid),response.hex,response.target])
 					if response.hex==start:
 						continue
 					return true
@@ -1135,9 +1160,10 @@ func _step_overrun() -> bool:
 			log_lines.append("恢复补给 %s → %s" % [state.unit_name(repair.uid),repair.dest])
 			return true
 	held.append_array(secondary.orders.keys())
+	held.append_array(defense.orders.keys())
 	# 合击分队已经按两个方向展开，避免其中一支提前单独突袭。
 	for u in line_screen.orders:
-		if line_screen.orders[u].has("partner"):
+		if line_screen.orders[u].has("partner") or line_screen.orders[u].has("flank_of"):
 			held.append(u)
 	var best_uid := ""
 	var best_hex := ""

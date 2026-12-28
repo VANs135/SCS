@@ -200,8 +200,10 @@ func plan_state() -> Dictionary:
 			var result: Dictionary = p.plan_state()
 			if brain is TacticalAIScript:
 				result["secondary"] = brain.secondary.orders.duplicate(true)
+				result["perimeter"] = brain.defense.orders.duplicate(true)
 				result["front"] = {"sectors":brain.front_sectors.sectors.duplicate(true),
 						"assignments":brain.front_sectors.orders.duplicate(true),"guards":brain.field_front.guards.duplicate(),
+						"breaches":brain.line_screen.breaches.duplicate(true),"flanks":brain.line_screen.flanks.duplicate(),
 						"posts":brain.line_screen.posts.duplicate(),"counter":brain.line_screen.orders.duplicate(true)}
 			return result
 	return {}

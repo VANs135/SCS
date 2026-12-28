@@ -3,7 +3,9 @@ extends RefCounted
 ## 移动阶段的防区计划。两翼相互投射控制区即可相接，不假定敌军一定停步。
 const Screen = preload("res://scripts/ai/ai_line_screen.gd")
 const Supply = preload("res://scripts/ai/ai_front_supply.gd")
-const LABELS := {"screen":"延伸战线","reserve":"机动预备","relieve":"接防","withdraw":"收缩防线"}
+const Elastic = preload("res://scripts/ai/ai_elastic_front.gd")
+const LABELS := {"screen":"延伸战线","reserve":"机动预备","relieve":"接防","withdraw":"收缩防线",
+		"depth":"纵深阻击","fallback":"主动收缩"}
 var orders := {}
 var sectors := []
 var _threats := {}
@@ -272,6 +274,8 @@ func plan(s: GameState, side: String, planner, front, screen, queue: Array, prot
 		return
 	var occupied := _collect(s,side,planner,front,screen,queue,protected_ids)
 	_withdraw(s,side,field)
+	Elastic.reinforce(s,side,self,screen,front,field)
+	Elastic.shorten(s,side,self,planner,screen,front,queue,protected_ids,field)
 	if not _threats.is_empty() and (not _free.is_empty() or not _mobile.is_empty()):
 		for gap in _gaps(s,occupied,planner):
 			if sectors.any(func(seg):return HexGrid.distance(seg.mid,gap.mid)<=2):
@@ -315,7 +319,7 @@ func exploitation(s: GameState, side: String, front, screen) -> void:
 		var post: Dictionary = cover[u]
 		if post.turn!=s.turn or not s.is_on_map(u) or s.unit_state[u].hex!=post.position \
 				or front.exempt.has(u) or screen.posts.has(u) or s.is_enemy_zoc(post.position,side) \
-				or not s.hex_units(post.mid).is_empty() or s.enemy_units_at(post.enemy,side).is_empty() \
+				or (not post.get("depth",false) and not s.hex_units(post.mid).is_empty()) or s.enemy_units_at(post.enemy,side).is_empty() \
 				or not _trace_ok(s,side,u,post.position):
 			if post.get("added_guard",false) and front.guards.get(u)==post.position:
 				front.guards.erase(u)
@@ -352,6 +356,11 @@ func valid(s: GameState, side: String, u: String) -> bool:
 	if s.unit_phase_done(u) or not s.enemy_units_at(h,side).is_empty() or s.stack_room_at(h,side)<=0:
 		return false
 	if s.is_enemy_zoc(h,side) or not _trace_ok(s,side,u,h):
+		return false
+	if job.role=="depth" and s.enemy_units_at(job.tip,side).is_empty():
+		return false
+	if job.role=="fallback" and (not s.is_on_map(job.anchor) or not _linked(s,u,h,job.anchor,s.unit_state[job.anchor].hex) \
+			or not Elastic.safe_pullback(s,side,u,h)):
 		return false
 	if job.replaces!="":
 		return s.is_on_map(job.replaces) and s.unit_state[job.replaces].hex==h
