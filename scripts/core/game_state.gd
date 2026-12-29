@@ -4840,6 +4840,14 @@ func defender_shift(hx: String) -> int:
 	return profile.hex_combat_shift(terrain_names(hx), tec)
 
 
+## 展示用：该格对攻方最不利的地形名（英文原文，中文由界面层转）。
+## 取值完全走作品自己的 TEC 口径，不另算一套。
+func hex_worst_terrain(hx: String) -> String:
+	if profile == null:
+		return ""
+	return profile.worst_terrain_name(terrain_names(hx), tec)
+
+
 func terrain_barrage_mod(hx: String) -> int:
 	if profile == null:
 		return 0

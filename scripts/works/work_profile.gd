@@ -310,6 +310,27 @@ func alternate_result_applies(_terrain_names: Array, _tec: Dictionary) -> bool:
 	return false
 
 
+## 展示用：格内地形对攻方的不利度，越大越不利。只读作品自己的表，
+## 默认把战斗位移折算成“越负越不利”；表里用守方倍率的作品覆盖它（FJ 的 Dx）。
+## 这是给盘面小窗看的，不参与任何战斗判定。
+func terrain_attack_penalty(terrain: String, tec: Dictionary) -> float:
+	return -float(combat_shift(terrain, tec))
+
+
+## 展示用：该格对攻方最不利的格内地形名。并列时取列表靠后的那个
+## （地图库把更具体的地形排在 Clear/Open 之后，如 [Clear, City]）。
+func worst_terrain_name(terrain_names: Array, tec: Dictionary) -> String:
+	var best := ""
+	var best_penalty := -INF
+	for name in terrain_names:
+		var key := str(name)
+		var penalty := terrain_attack_penalty(key, tec)
+		if penalty >= best_penalty:
+			best_penalty = penalty
+			best = key
+	return best
+
+
 func overrun_state(_terrain: String, _tec: Dictionary) -> int:
 	return 1
 

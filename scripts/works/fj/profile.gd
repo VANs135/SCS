@@ -332,6 +332,12 @@ func barrage_mod(terrain: String, _tec: Dictionary) -> int:
 	return tables.barrage_mod(terrain)
 
 
+## 展示用：FJ 的 Combat 栏是守方倍率（Dx2/Dx4），不是位移；
+## 用同一张表的 defense_multiplier 折算不利度，保持和实际战斗加成一致。
+func terrain_attack_penalty(terrain: String, _tec: Dictionary) -> float:
+	return tables.defense_multiplier(terrain) - 1.0
+
+
 func overrun_state(terrain: String, tec: Dictionary) -> int:
 	return tables.overrun_state(terrain)
 
