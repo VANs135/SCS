@@ -100,6 +100,11 @@ var _net_interrupt: Dictionary = {}   # 1.6b 插入态（裁判下发）：{side
 var _net_interrupt_requested := ""    # 已发出 air_interrupt_begin、裁判视图尚未回来的插入方
 var _net_pending_barrage: Dictionary = {}   # 1.6b/1.6e 已宣布未结算的炮击（裁判下发）
 var _net_busy := false
+## 联机撤销：可用性由裁判随本席视图下发（controller 本地镜像没有撤回栈）；
+## 自己发出 undo 后在回执到达前先按 pending 锁住按钮，避免重复提交。
+var _net_undo_info: Dictionary = {}
+var _net_undo_pending := false
+var _net_host_ai_error := ""
 ## 联机移动：客机点击落点后先把 move 交给裁判，等本席视图确认单位已到格
 ## 再回选落点；否则镜像会在下一次 poll 把本地移动覆盖掉。
 var _net_move_pending: Dictionary = {}
@@ -6077,7 +6082,7 @@ func _refresh_toggles() -> void:
 		_paint_toggle(toggle_vp, show_vp)
 		_paint_toggle(toggle_supply, show_supply)
 	if undo_button != null:
-		undo_button.disabled = state == null or not state.can_undo() or _air_aa_hold
+		undo_button.disabled = _undo_disabled()
 
 
 func _toggle_overlay(kind: String) -> void:
@@ -8035,6 +8040,13 @@ func _on_fx_event(kind: String, payload: Dictionary) -> void:
 			board.battle_fx.trigger_eliminated(payload)
 		"advance":
 			board.battle_fx.trigger_advance(payload)
+		"move":
+			var path = payload.get("path", [])
+			if path is Array and (path as Array).size() >= 2:
+				var group = payload.get("group", [])
+				board.start_march(str(payload.get("uid", "")), path,
+					float(payload.get("step", 0.05)),
+					group if group is Array else [])
 
 
 func _try_standing_pick(hx: String) -> void:
@@ -9065,17 +9077,44 @@ func _on_action(action: String, staff_checked := false) -> void:
 		_refresh()
 
 
-## 撤回一步：只要这一步没掷过骰子。掷骰会把 GameState 的撤回栈清空，所以这里
-## 只需要看栈空不空。
-func _undo() -> void:
-	_clear_victory_focus()
-	if state == null or state.game_over or _ai_running or _is_net():
+## 撤回按钮禁用口径：单机看本地撤回栈；联机只看裁判下发的本席 undo 信息，
+## 再叠加本机选择态（指派/攻击指派、FJ 防空交接）避免点下去被裁判拒绝。
+func _undo_disabled() -> bool:
+	if state == null or state.game_over:
+		return true
+	if _is_net():
+		return not _net_undo_available()
+	return not state.can_undo() or state.setup_active or _air_aa_hold \
+		or _cstage == "assign" or _cstage == "attack"
+
+
+func _net_undo_available() -> bool:
+	if not _is_net() or state == null or state.game_over:
+		return false
+	if _net_undo_pending or _net_busy:
+		return false
+	if _cstage == "assign" or _cstage == "attack" or _air_aa_hold:
+		return false
+	if state.setup_active:
+		return false
+	return bool(_net_undo_info.get("available", false))
+
+
+func _net_undo() -> void:
+	if not _net_undo_available():
 		return
-	# 指派阶段可取消；确认指派后攻击已锁定，撤回整阶段也会等价于撤单。
-	if _cstage == "assign" or _cstage == "attack":
+	_net_undo_pending = true
+	if not _net_submit("undo", {}):
+		_net_undo_pending = false
+		_refresh()
 		return
-	if not state.undo():
-		return
+	_apply_undo_ui_cleanup()
+	_refresh()
+
+
+## 撤回后的统一界面收尾：清掉待选/超堆叠/选择框/指派态，避免对着已退回
+## 的局面继续点不存在的待选（单机与联机共用同一套清理口径）。
+func _apply_undo_ui_cleanup() -> void:
 	_hide_turn_notice()
 	_end_mode()
 	# 4.0a 的超堆叠待选只在「结束阶段」这个动作里有意义：撤回已经把状态退回
@@ -9083,7 +9122,11 @@ func _undo() -> void:
 	_oss_queue.clear()
 	_oss_after.clear()
 	_oss_pick.clear()
-	_close_choice()
+	if _is_net():
+		_net_close_choice_card()
+		_net_clear_decision_ui()
+	else:
+		_close_choice()
 	_set_cstage("")
 	setup_stack_open = false
 	selected_hex = ""
@@ -9094,6 +9137,25 @@ func _undo() -> void:
 	selected_stacks.clear()
 	board.clear_selection()
 	panel.visible = false
+
+
+## 撤回一步：只要这一步没掷过骰子。掷骰会把 GameState 的撤回栈清空，所以这里
+## 只需要看栈空不空。联机走裁判命令，由裁判退回权威局面并下发各席视图。
+func _undo() -> void:
+	_clear_victory_focus()
+	if state == null or state.game_over:
+		return
+	if _is_net():
+		_net_undo()
+		return
+	if _ai_running:
+		return
+	# 指派阶段可取消；确认指派后攻击已锁定，撤回整阶段也会等价于撤单。
+	if _cstage == "assign" or _cstage == "attack":
+		return
+	if not state.undo():
+		return
+	_apply_undo_ui_cleanup()
 	_refresh()
 	_toast("已撤回一步")
 
@@ -10945,8 +11007,7 @@ func _sync_end_button_state() -> void:
 				"AI 行动中" if ai_acting else "结束%s  →" % state.phase_name()))
 		end_button.disabled = state.game_over or ai_acting or resolving
 		if undo_button != null:
-			undo_button.disabled = not state.can_undo() or state.setup_active or _air_aa_hold \
-				or _cstage == "assign" or _cstage == "attack"
+			undo_button.disabled = _undo_disabled()
 		# 防空是防守方的选择；这段空档里进攻方既不能撤回，也不能提前结束阶段。
 		if _air_aa_hold:
 			end_button.text = "等待%s防空" % state.side_name(_air_aa_hold_side)
@@ -10989,8 +11050,7 @@ func _refresh() -> void:
 		barrage_target = ""
 		board.clear_selection()
 	if undo_button != null:
-		undo_button.disabled = not state.can_undo() or state.setup_active or _air_aa_hold \
-			or _cstage == "assign" or _cstage == "attack"
+		undo_button.disabled = _undo_disabled()
 	if setup_auto_button != null:
 		setup_auto_button.visible = state.setup_active
 		setup_auto_button.disabled = state.setup_active \
@@ -13667,6 +13727,9 @@ func _net_reset_view_cache() -> void:
 	_net_last_engineer_sig = ""
 	_net_move_pending = {}
 	_net_pending_finish_ids = []
+	_net_undo_info = {}
+	_net_undo_pending = false
+	_net_host_ai_error = ""
 	_net_interrupt = {}
 	_net_interrupt_requested = ""
 	_net_pending_barrage = {}
@@ -13692,11 +13755,25 @@ func _net_poll() -> void:
 	if net_host != null:
 		net_host.poll()
 		_net_sync_ai_view(_net_host_ai_view())
+		if net_host.host != null:
+			# AI 停表以前只写进 DirectHost.last_error，房主界面看不到会像无限等待。
+			var raw_ai_err = net_host.host.get("last_error")
+			var host_ai_err := str(raw_ai_err) if raw_ai_err != null else ""
+			if host_ai_err != _net_host_ai_error:
+				_net_host_ai_error = host_ai_err
+				if host_ai_err.begins_with("AI 停表"):
+					_toast("联机：" + host_ai_err)
 	elif net_guest != null:
 		net_guest.poll()
 	var c = _net_client()
 	if c == null:
 		return
+	var raw_view = c.get("view")
+	if raw_view is Dictionary and not (raw_view as Dictionary).is_empty():
+		var raw_undo = (raw_view as Dictionary).get("undo", {})
+		_net_undo_info = (raw_undo as Dictionary).duplicate() if raw_undo is Dictionary else {}
+	else:
+		_net_undo_info = {}
 	if net_guest != null:
 		_net_apply_log_updates(c)
 	# 丢包/切后台后序号可能停在上一手：让会话自己探一次全量局面。
@@ -13708,6 +13785,7 @@ func _net_poll() -> void:
 		_net_last_error = c.last_error
 		_net_move_pending = {}
 		_net_pending_finish_ids = []
+		_net_undo_pending = false
 		# 被拒后允许当前待选重新弹出：玩家能改选或重试，而不是窗已关死。
 		_net_decision_dirty = true
 		# 空袭等回包期间收到拒绝：恢复点名窗可操作，别让“等待结算…”卡死。
@@ -13759,8 +13837,11 @@ func _net_poll() -> void:
 	if wcount != _net_last_welcome:
 		_net_last_welcome = wcount
 		_net_decision_dirty = true
+		_net_undo_pending = false
 	if int(c.seq) != _net_last_seq:
+		var undo_acked := _net_undo_pending
 		_net_last_seq = int(c.seq)
+		_net_undo_pending = false
 		# 收到新回执：即使待选 id 没变（同一项还要继续作答），也要重开窗。
 		_net_decision_dirty = true
 		if net_guest != null:
@@ -13785,6 +13866,12 @@ func _net_poll() -> void:
 		_refresh()
 		_net_view_dirty_refresh = false
 		_net_refresh_status()
+		if undo_acked:
+			_toast("已撤回一步")
+		if net_guest != null:
+			var guest_fx = c.get("fx")
+			if guest_fx is Array:
+				_net_replay_fx(guest_fx)
 		_net_show_combat(c.view)
 		_net_resolve_pending_move()
 	var d: Dictionary = c.decision
@@ -14154,7 +14241,7 @@ func _net_after_refresh() -> void:
 		setup_ferry_button.visible = keep_setup_ferry
 		setup_ferry_button.disabled = not keep_setup_ferry
 	if undo_button != null:
-		undo_button.disabled = true
+		undo_button.disabled = _undo_disabled()
 	if end_button != null:
 		if _net_interrupt_blocks():
 			end_button.disabled = true
@@ -14178,18 +14265,35 @@ func _net_after_refresh() -> void:
 	_net_refresh_status()
 
 
+## 客机回放本笔 committed 携带的权威特效事件；主机已在本机 state.fx_event 当场播过。
+func _net_replay_fx(events: Array) -> void:
+	for raw in events:
+		if not raw is Dictionary:
+			continue
+		var kind := str((raw as Dictionary).get("kind", ""))
+		var payload = (raw as Dictionary).get("payload", {})
+		if kind != "" and payload is Dictionary:
+			_on_fx_event(kind, payload)
+
+
 func _net_show_combat(view: Dictionary) -> void:
 	var combat: Dictionary = view.get("combat", {})
 	if combat.is_empty():
 		_net_last_combat_sig = ""
 		return
-	var sig := JSON.stringify(combat)
-	if sig == _net_last_combat_sig:
-		return
-	_net_last_combat_sig = sig
 	var d: Dictionary = combat.get("d", {})
 	if d.is_empty():
 		return
+	# 只按骰点/战果/目标判重；combat.stage 会随守方/攻方答复变化，不能拿整块
+	# combat JSON 当签名，否则战斗每个子阶段都会把结算卡和骰子重播一遍。
+	var sig := "%s|%s|%s|%s|%s|%s|%s|%s|%s|%s" % [
+		str(combat.get("target", "")), 1 if bool(combat.get("overrun", false)) else 0,
+		str(d.get("attack", "")), str(d.get("defense", "")), str(d.get("odds", "")),
+		str(d.get("shift", "")), str(d.get("column", "")), str(d.get("roll", "")),
+		str(d.get("roll_modifier", "")), str(d.get("result", ""))]
+	if sig == _net_last_combat_sig:
+		return
+	_net_last_combat_sig = sig
 	_show_combat_card("突袭" if bool(combat.get("overrun", false)) else "战斗", d)
 
 
@@ -14312,6 +14416,24 @@ func _net_close_choice_card() -> void:
 	if choice_card != null:
 		_close_choice()
 	_reset_choice_context()
+
+
+## 撤回提交后先收起待选窗/增援窗/爆桥窗；回执到达前若被拒，poll 会按
+## _net_decision_dirty 重新弹出同一项待选。不清 _net_last_decision_id，
+## 避免提交后旧待选立刻重开。
+func _net_clear_decision_ui() -> void:
+	_net_decision_data = {}
+	_net_decision_id = ""
+	_net_decision_kind = ""
+	if is_instance_valid(_net_decision_panel):
+		_net_decision_panel.visible = false
+	if reinf_window != null:
+		reinf_window.visible = false
+	if reinf_open_button != null:
+		reinf_open_button.visible = false
+	if bridge_window != null:
+		bridge_window.visible = false
+	_reinf_sig = ""
 
 
 func _net_add_note(text_value: String) -> void:

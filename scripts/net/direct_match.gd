@@ -560,15 +560,21 @@ static func _host_from_session(session, mid: String, listen_port: int,
 static func create_relay_host(work_id: String, scenario_id: String, seed: int,
 		seats: Dictionary, host_seat: String = "a",
 		save_dir: String = "user://net_matches", match_id: String = "",
-		tree_node: Node = null, origin: String = "", ai_map: Dictionary = {}) -> Dictionary:
+		tree_node: Node = null, origin: String = "", ai_map: Dictionary = {},
+		persist_store: bool = true) -> Dictionary:
 	var game := GameState.new()
 	if not game.load_work(work_id, scenario_id, seed):
 		return {"ok": false, "error": "作品或剧本无法载入"}
 	var mid := match_id
 	if mid == "":
 		mid = "m_%d" % int(Time.get_ticks_msec())
-	var store = StoreScript.new()
-	store.setup(save_dir, mid)
+	# 网页版房间与房主页面同生共死（刷新/关闭即失效），每笔命令落盘且回读校验
+	# 没有续局收益，只会用整份快照的 JSON 规范化和写文件阻塞 WASM 主线程。
+	# 站点中继局在浏览器里改用内存裁判；桌面/测试仍保留落盘。
+	var store = null
+	if persist_store and not OS.has_feature("web"):
+		store = StoreScript.new()
+		store.setup(save_dir, mid)
 	var session = SessionScript.new()
 	var r: Dictionary = session.setup_new(game, seats, store, work_id, scenario_id, ai_map)
 	if not bool(r.get("ok", false)):

@@ -384,6 +384,14 @@ static func _apply_combat_loss(state, combat: Dictionary, decision: Dictionary,
 	if steps < 0 or steps > retreat:
 		return {"ok": false, "error": Proto.ERR_BAD_DECISION}
 	var required := int(options.get("loss", 0)) + retreat - steps
+	# 8.0c：超出承受能力的损失忽略。客机按可承受步数确认，裁判端也按同一容量封顶；
+	# 否则 D3r2 打 2 步守军（需 3 点、容量 2）会把合法的 2 点答复判成 BAD_DECISION。
+	var capacity := int(options.get("capacity", 0))
+	if not options.has("capacity"):
+		for u in options.get("units", []):
+			if u is Dictionary:
+				capacity += int((u as Dictionary).get("capacity", 0))
+	required = mini(required, maxi(0, capacity))
 	var units: Array = choice.get("units", [])
 	if not units is Array:
 		return {"ok": false, "error": Proto.ERR_BAD_DECISION}

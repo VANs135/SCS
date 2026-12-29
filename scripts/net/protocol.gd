@@ -34,7 +34,7 @@ const TYPES := ["hello", "welcome", "command", "committed", "rejected", "resync"
 ## 客户端可提交的动作；`answer` 单独走答复通道。
 const COMMAND_KINDS := ["setup_place", "setup_auto", "setup_confirm", "move", "finish_move",
 	"combat", "overrun", "barrage", "barrage_begin", "barrage_resolve", "air_strike", "air_split", "air_interrupt_begin",
-	"air_interrupt_end", "end_phase", "air_drop", "air_adjust",
+	"air_interrupt_end", "end_phase", "undo", "air_drop", "air_adjust",
 	"air_dz_choose", "air_dz_place", "air_dz_unplace", "air_dz_historical", "air_dz_confirm",
 	"air_plan", "air_plan_cancel", "air_plan_historical", "air_plan_resolve", "air_choice",
 	"repl_draw", "repl_place", "repl_return", "repl_flip", "repl_undo_flip",
@@ -81,6 +81,7 @@ const _PAYLOAD_KEYS := {
 	"air_interrupt_begin": [],
 	"air_interrupt_end": [],
 	"end_phase": [],
+	"undo": [],
 	"air_drop": ["uid"],
 	"air_adjust": ["hex"],
 	"air_dz_choose": ["choice"],
@@ -169,15 +170,79 @@ static func make_answer(seat: String, decision_id: String, expected_seq: int,
 	})
 
 
+const _STAMP_MASK := 0x7fffffff
+
+
+## 轻量视图指纹：只扫一遍单位表并混入关键字段，不做整份视图的规范化/排序/SHA-256。
+## 用于常规联机回执兜底：主机与客机视图若漏单位、错格或关键状态不一致能触发重同步，
+## 同时避免 100–200KB 视图每笔命令都做完整摘要。
+static func view_stamp(view: Dictionary) -> String:
+	if not view is Dictionary:
+		return ""
+	var units = view.get("units", {})
+	if not units is Dictionary:
+		units = {}
+	var acc_sum := 0
+	var acc_xor := 0
+	var count := 0
+	for raw_uid in units:
+		var u = units[raw_uid]
+		if not u is Dictionary:
+			continue
+		var ud: Dictionary = u
+		var entry: int = str(raw_uid).hash() & _STAMP_MASK
+		entry = ((entry * 131) ^ (str(ud.get("hex", "")).hash() & _STAMP_MASK)) & _STAMP_MASK
+		var bits := 0
+		if bool(ud.get("stepLost", false)):
+			bits |= 1
+		if bool(ud.get("dg", false)):
+			bits |= 2
+		if bool(ud.get("moved", false)):
+			bits |= 4
+		if bool(ud.get("attacked", false)):
+			bits |= 8
+		if bool(ud.get("defended", false)):
+			bits |= 16
+		if bool(ud.get("exited", false)):
+			bits |= 32
+		if bool(ud.get("oos", false)):
+			bits |= 64
+		if bool(ud.get("faceBack", false)):
+			bits |= 128
+		if bool(ud.get("disordered", false)):
+			bits |= 256
+		entry = ((entry * 131) ^ bits) & _STAMP_MASK
+		entry = ((entry * 131) ^ int(round(float(ud.get("mpSpent", 0.0)) * 10.0))) & _STAMP_MASK
+		entry = ((entry * 131) ^ (str(ud.get("controller", "")).hash() & _STAMP_MASK)) & _STAMP_MASK
+		entry = ((entry * 131) ^ (str(ud.get("side", "")).hash() & _STAMP_MASK)) & _STAMP_MASK
+		acc_sum = (acc_sum + entry) & _STAMP_MASK
+		acc_xor = (acc_xor ^ entry) & _STAMP_MASK
+		count += 1
+	var side_h: int = str(view.get("activeSide", "")).hash() & _STAMP_MASK
+	var weather_h: int = str(view.get("weather", "")).hash() & _STAMP_MASK
+	var control = view.get("control", {})
+	var control_n: int = (control as Dictionary).size() if control is Dictionary else 0
+	return "%d:%d:%d:%d:%d:%d:%d:%d:%d" % [
+		int(view.get("turn", 0)), int(view.get("phase", 0)), side_h, weather_h,
+		1 if bool(view.get("gameOver", false)) else 0,
+		count, acc_sum, acc_xor, control_n]
+
+
 static func make_committed(match_id: String, seq: int, view: Dictionary,
-		events: Array, decision = null) -> Dictionary:
-	var msg := build(T_COMMITTED, {
+		events: Array, decision = null, include_digest: bool = true) -> Dictionary:
+	var payload := {
 		"matchId": match_id,
 		"seq": seq,
 		"view": view,
 		"events": events,
-		"viewDigest": digest(view),
-	})
+	}
+	# 整份视图的规范化+摘要对 200KB 级局面是每笔命令的大头；常规联机回执不带
+	# viewDigest，改带轻量 viewStamp 兜底，客户端仍按完整摘要或轻量指纹做重同步。
+	if include_digest:
+		payload["viewDigest"] = digest(view)
+	else:
+		payload["viewStamp"] = view_stamp(view)
+	var msg := build(T_COMMITTED, payload)
 	if decision is Dictionary and not decision.is_empty():
 		msg["decision"] = decision
 	return msg
@@ -226,7 +291,7 @@ static func validate_payload(kind: String, payload) -> Dictionary:
 				return {"ok": false, "error": ERR_BAD_PAYLOAD}
 			if not _is_id_list(payload.get("units", [])):
 				return {"ok": false, "error": ERR_BAD_PAYLOAD}
-		"setup_auto", "setup_confirm", "end_phase", "air_interrupt_begin", "air_interrupt_end", "barrage_resolve":
+		"setup_auto", "setup_confirm", "end_phase", "undo", "air_interrupt_begin", "air_interrupt_end", "barrage_resolve":
 			pass
 		"move":
 			if not _is_hex(str(payload.get("target", ""))):

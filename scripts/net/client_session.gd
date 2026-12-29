@@ -23,6 +23,8 @@ var logs_reset: Array = []
 var logs_reset_pending := false
 var logs_delta: Array = []
 var events: Array = []
+## 本次 committed 携带的战场特效事件（主机权威局面 fx_event），客机按 seq 去重回放。
+var fx: Array = []
 var commands_sent := 0
 var auth := {}              # 入席凭证：token / matchId 等，由传输适配层填
 var last_msg_msec := 0      # 最近一次收到任何来信的时刻（看门狗用）
@@ -76,6 +78,7 @@ func rebind(transport_ref) -> void:
 	view = {}
 	decision = {}
 	events = []
+	fx = []
 	last_error = ""
 	last_result = {}
 	rejoin_needed = false
@@ -162,6 +165,7 @@ func _apply(msg) -> void:
 			connected = true
 			welcome_count += 1
 			rejoin_needed = false
+			fx = []
 			match_id = str(d.get("matchId", match_id))
 			if d.has("logs") and d.get("logs") is Array:
 				logs_reset = (d.get("logs") as Array).duplicate()
@@ -213,16 +217,8 @@ func _apply(msg) -> void:
 
 func _apply_committed(d: Dictionary) -> void:
 	var new_seq := int(d.get("seq", seq))
-	var new_view = d.get("view", {})
-	if new_view is Dictionary and not (new_view as Dictionary).is_empty():
-		var want := str(d.get("viewDigest", ""))
-		if want != "" and Proto.digest(new_view) != want:
-			last_error = "本席局面摘要不一致，需要重新同步"
-			request_resync()
-			return
-		view = (new_view as Dictionary).duplicate(true)
-	# 只接受连续序号；重复序号按同一次提交的重复回执处理。
 	var old_seq := seq
+	# 先校验序号再写本席视图：旧回执/缺口回执不能把客机 view 改成过期或超前的快照。
 	if seq >= 0 and new_seq < seq:
 		last_error = Proto.error_text(Proto.ERR_STALE_SEQ)
 		last_result = {"ok": false, "code": Proto.ERR_STALE_SEQ, "seq": seq}
@@ -231,10 +227,37 @@ func _apply_committed(d: Dictionary) -> void:
 		last_error = "缺少中间的提交，需要重新同步"
 		request_resync()
 		return
+	var new_view = d.get("view", {})
+	if new_view is Dictionary and not (new_view as Dictionary).is_empty():
+		var want := str(d.get("viewDigest", ""))
+		if want != "":
+			if Proto.digest(new_view) != want:
+				last_error = "本席局面摘要不一致，需要重新同步"
+				request_resync()
+				return
+		else:
+			var want_stamp := str(d.get("viewStamp", ""))
+			if want_stamp != "" and Proto.view_stamp(new_view) != want_stamp:
+				last_error = "本席局面校验不一致，需要重新同步"
+				request_resync()
+				return
+		# 回执里的 view 是本次 JSON 解析/消息构造的独占字典，下游只读；
+		# 不再整份 deep duplicate（INS 5.4 单份 200KB+，Web/WASM 每次复制都可观）。
+		view = new_view
 	seq = new_seq
-	if new_seq > old_seq and d.get("logs") is Array:
+	if d.get("logsReset") is Array:
+		# 撤回会缩短战报：这一笔用整份窗口替换本地战报，不再按增量追加。
+		logs_reset = (d.get("logsReset") as Array).duplicate()
+		logs_reset_pending = true
+		logs_delta = []
+	elif new_seq > old_seq and d.get("logs") is Array:
 		for raw_line in (d.get("logs") as Array):
 			logs_delta.append(str(raw_line))
+	if new_seq > old_seq:
+		if d.get("fx") is Array:
+			fx = (d.get("fx") as Array).duplicate(true)
+		else:
+			fx = []
 	# 成功提交不能抹掉同一轮里先到的拒绝：拒绝可能来自另一席推进前
 	# 本席刚发出的非法命令，必须留给 UI 消费，直到下一次 welcome 或新错误。
 	var ev = d.get("events", [])

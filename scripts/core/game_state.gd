@@ -637,10 +637,12 @@ func set_undo_enabled(on: bool) -> void:
 	undo_enabled = on
 
 
-func push_undo(label: String) -> void:
+func push_undo(label: String, owner: String = "") -> void:
 	if not undo_enabled:
 		return
-	undo_stack.append({"label": label, "snap": _capture_state()})
+	# 联机裁判按条目归属校验：只有行动方本人能撤回自己最近的一步。
+	var actor := owner if owner != "" else str(active_side)
+	undo_stack.append({"label": label, "owner": actor, "snap": _capture_state()})
 	while undo_stack.size() > UNDO_LIMIT:
 		undo_stack.pop_front()
 
@@ -653,6 +655,12 @@ func undo_label() -> String:
 	if undo_stack.is_empty():
 		return ""
 	return str(undo_stack[undo_stack.size() - 1].get("label", ""))
+
+
+func undo_owner() -> String:
+	if undo_stack.is_empty():
+		return ""
+	return str(undo_stack[undo_stack.size() - 1].get("owner", ""))
 
 
 ## 退回上一步。掷骰会把栈清空，所以这里永远退不回任何一次已掷骰的结算。
