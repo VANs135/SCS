@@ -38,7 +38,7 @@ async function loadPersona() {
     try {
       const data = JSON.parse(await readFile(url, 'utf8'));
       if (typeof data?.style !== 'string' || !data.style.trim() || !isObject(data.tasks) ||
-          !['consult','interpret','operation'].every(k => typeof data.tasks[k] === 'string' && data.tasks[k].trim()))
+          !['consult','interpret','operation','objective','course'].every(k => typeof data.tasks[k] === 'string' && data.tasks[k].trim()))
         throw new Error('invalid staff persona');
       return data;
     } catch (e) {
@@ -117,13 +117,38 @@ function modelContext(context) {
 }
 
 function validate(body, roster) {
+  const course = body?.events?.[0]?.kind === 'course';
+  const objective = body?.events?.[0]?.kind === 'objective';
   const interpret = body?.events?.[0]?.kind === 'interpret';
   const campaign = body?.events?.[0]?.kind === 'operation';
   const context = body?.context === undefined ? null : validateContext(body.context);
   if (body?.context !== undefined && !context) return null;
   if (!only(body, ['intent', 'events', 'context']) || typeof body.intent !== 'string' ||
-      body.intent.length > (campaign || interpret ? 480 : 160) || /[\x00-\x1f\x7f]|sk-/i.test(body.intent) ||
+      body.intent.length > (campaign || interpret || objective || course ? 480 : 160) || /[\x00-\x1f\x7f]|sk-/i.test(body.intent) ||
       !Array.isArray(body.events) || !body.events.length || body.events.length > (campaign ? 5 : 4)) return null;
+  if (course) {
+    if (body.context!==undefined || !body.intent.trim() || body.events.length<2 || body.events.length>3) return null;
+    const styles = new Set();
+    const number = (v,min,max)=>Number.isInteger(v) && v>=min && v<=max;
+    for (const e of body.events) {
+      if (!only(e,['kind','style','units','armor','distance','gain','exposed','supply','column','estimated','raid']) ||
+          e.kind!=='course' || !['direct','flank','screen','armor'].includes(e.style) || styles.has(e.style) ||
+          !number(e.units,1,2) || !number(e.armor,0,e.units) || !number(e.distance,0,500) || !number(e.gain,1,500) ||
+          !number(e.exposed,0,e.units) || !number(e.column,-1,20) ||
+          ![e.supply,e.estimated,e.raid].every(v=>typeof v==='boolean') ||
+          (e.exposed===0 ? e.column!==-1 || e.estimated || e.raid : e.column<2) ||
+          (e.raid && (e.armor===0 || e.style!=='armor'))) return null;
+      styles.add(e.style);
+    }
+    return {intent:body.intent,courses:body.events};
+  }
+  if (objective) {
+    const e = body.events[0];
+    if (body.context !== undefined || !body.intent.trim() || body.events.length !== 1 ||
+        !only(e,['kind','previous']) || typeof e.previous !== 'string' || e.previous.length > 220 ||
+        /[\x00-\x1f<>]|sk-|https?:/i.test(e.previous)) return null;
+    return {intent:body.intent, previous:e.previous};
+  }
   const withContext = facts => context ? {...facts, context: modelContext(context)} : facts;
   if (interpret) {
     if (!body.intent.trim() || body.events.length !== 1 || !only(body.events[0],['kind'])) return null;
@@ -219,6 +244,7 @@ function validate(body, roster) {
 }
 
 async function ask(fetchImpl, key, facts, events, signal) {
+  const objective = events[0].kind === 'objective';
   const interpret = events[0].kind === 'interpret';
   const result = await fetchImpl(ENDPOINT, {
     method: 'POST', redirect: 'error', signal,
@@ -226,7 +252,7 @@ async function ask(fetchImpl, key, facts, events, signal) {
     body: JSON.stringify({
       model: 'deepseek-flash', thinking: {type:'disabled'}, max_tokens:interpret ? 768 : 384, stream:false,
       response_format:{type:'json_object'},
-      messages: [{role:'system', content:interpret ? INTERPRET : facts.orders ? OPERATION : SYSTEM}, {role:'user', content:JSON.stringify(facts)}],
+      messages: [{role:'system', content:facts.courses ? promptFor('course') : objective ? promptFor('objective') : interpret ? INTERPRET : facts.orders ? OPERATION : SYSTEM}, {role:'user', content:JSON.stringify(facts)}],
     }),
   });
   if (!result.ok) {
@@ -243,6 +269,14 @@ async function ask(fetchImpl, key, facts, events, signal) {
   const c = JSON.parse(Buffer.concat(chunks).toString('utf8'))?.choices?.[0];
   if (c?.finish_reason !== 'stop' || typeof c?.message?.content !== 'string') return null;
   const data = JSON.parse(c.message.content);
+  if (objective) {
+    const tasks = new Set(['scout','air','armor','breakthrough','line','clear','hold','relief','road','gap']);
+    if (!only(data,['action','target','limit','tasks']) || !['capture','reach','clear','continue','clarify'].includes(data.action) ||
+        typeof data.target !== 'string' || data.target.length>64 || typeof data.limit !== 'string' || data.limit.length>16 ||
+        !facts.intent.includes(data.target) || !facts.intent.includes(data.limit) || /[\x00-\x1f<>]|sk-|https?:/i.test(data.target+data.limit) ||
+        !Array.isArray(data.tasks) || new Set(data.tasks).size!==data.tasks.length || !data.tasks.every(t=>tasks.has(t))) return null;
+    return data;
+  }
   if (interpret) {
     if (!only(data,['drafts']) || !Array.isArray(data.drafts) || !data.drafts.length || data.drafts.length>2 ||
         !data.drafts.every(line=>typeof line==='string' && line.trim() && line.length<=480 &&
@@ -280,7 +314,7 @@ async function ask(fetchImpl, key, facts, events, signal) {
   const namedOk = [e.unit, e.enemy].filter(Boolean).every(name => brief.includes(name));
   // 禁止返回原始服务响应。不合格的表述置空，让游戏按所选编号回退到本地军情。
   const ok = brief.length <= 180 && !brief.includes(key) && !/sk-|https?:|[\x00-\x1f<>]|回合|阶段|小胜|大胜|玩家|算子|游戏|胜利|胜负/i.test(brief) &&
-    !(e.kind === 'march' && /已(经)?(执行|下令|调动|派遣|出发|到达|抵达|命令|批准)/.test(brief.replace(/\s/g,''))) &&
+    !(['march','course'].includes(e.kind) && /已(经)?(执行|下令|调动|派遣|出发|到达|抵达|命令|批准)/.test(brief.replace(/\s/g,''))) &&
     namedOk && hexOk &&
     (brief.match(/[a-f]?\d{1,2}\.\d{1,2}/gi) || []).every(h => hexAllowed.has(h.toLowerCase()));
   return {choice: data.choice, brief: ok ? brief : ''};

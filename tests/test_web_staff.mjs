@@ -59,6 +59,52 @@ test('march: forward only local options, allow the different board coordinates',
   assert.equal(data.备选行军方案[2].参动部队数,3);
 });
 
+test('course: only numbered deployment summaries and advice',async t=>{
+  const option = {kind:'course',style:'direct',units:2,armor:1,distance:1,gain:2,exposed:1,supply:true,column:4,estimated:true,raid:false};
+  const events=[option,{...option,style:'flank',column:-1,estimated:false,exposed:0}];
+  const intent='先侦察城外再推进';
+  const body={intent,events};
+  const advice={choice:2,brief:'司令，建议先避开守军。'};
+  const c=await start(t,{provider:()=>completion(advice)});
+  for(const bad of [[option],[option,option],[{...option,uid:'secret'},events[1]],[{...option,armor:3},events[1]],
+                    [{...option,column:100},events[1]],[option,{...events[1],raid:true}],[option,{kind:'interpret'}]]) {
+    assert.equal((await c.post({...body,events:bad})).status,400);
+  }
+  assert.equal(c.calls.length,0);
+  assert.deepEqual(await (await c.post(body)).json(),advice);
+  const sent=JSON.parse(c.calls[0].opt.body);
+  assert.deepEqual(JSON.parse(sent.messages[1].content),{intent,courses:events});
+  assert.match(sent.messages[0].content,/courses/);
+  for (const bad of [{...advice,choice:3},{...advice,move:'A14.21'}]) {
+    const fail=await start(t,{provider:()=>completion(bad)});
+    assert.equal((await fail.post(body)).status,502);
+  }
+  const falseOrder=await start(t,{provider:()=>completion({choice:1,brief:'已经执行'})});
+  assert.deepEqual(await (await falseOrder.post(body)).json(),{choice:1,brief:''});
+});
+
+test('objective: separate paused orders from history and reject unbounded model output', async t=>{
+  const intent='主力继续，留一部护路';
+  const previous='全军·夺取 Vitebsk·限当前阶段·target';
+  const body={intent,events:[{kind:'objective',previous}]};
+  const plan={action:'continue',target:'',limit:'',tasks:['road']};
+  const c=await start(t,{provider:()=>completion(plan)});
+  for (const events of [[{kind:'objective',previous,units:['secret']}],[{kind:'objective',previous:'sk-abc'}],
+    [{kind:'objective',previous:'x'.repeat(221)}],body.events.concat(body.events)]) {
+    assert.equal((await c.post({...body,events})).status,400);
+  }
+  assert.equal(c.calls.length,0);
+  assert.deepEqual(await (await c.post(body)).json(),plan);
+  const sent=JSON.parse(c.calls[0].opt.body);
+  assert.deepEqual(JSON.parse(sent.messages[1].content),{intent,previous});
+  assert.match(sent.messages[0].content,/capture/);
+  for (const data of [{...plan,action:'move'},{...plan,unit:'C066'},{...plan,limit:'三回合内'},
+      {...plan,target:'罗斯托夫'},{...plan,tasks:['road','road']},{...plan,tasks:['execute']},{drafts:[intent]}]) {
+    const bad=await start(t,{provider:()=>completion(data)});
+    assert.equal((await bad.post(body)).status,502);
+  }
+});
+
 test('interpret: send only the written order and accept bounded proposals',async t=>{
   const intent='三十军向埃因霍温推进，若松镇桥被炸则留工兵修桥，其余部队扫清当面之敌';
   const body={intent,events:[{kind:'interpret'}]};

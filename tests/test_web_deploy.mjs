@@ -40,6 +40,16 @@ globalThis.fetch = async (url,options)=>{
   assert.equal(url,'https://api.deepseek.com/chat/completions');
   assert.equal(options.headers.Authorization,'Bearer offline-service-only');
   const payload = JSON.parse(JSON.parse(options.body).messages[1].content);
+  if (payload.courses) {
+    assert.equal(payload.courses.length,2);
+    assert.match(JSON.parse(options.body).messages[0].content,/courses/);
+    return Response.json({choices:[{finish_reason:'stop',message:{content:JSON.stringify({choice:2,brief:'建议从侧翼接近。'})}}]});
+  }
+  if ('previous' in payload) {
+    assert.deepEqual(payload,{intent:'主力继续，留一部护路',previous:'全军·夺取 Vitebsk·限当前阶段'});
+    assert.match(JSON.parse(options.body).messages[0].content,/continue/);
+    return Response.json({choices:[{finish_reason:'stop',message:{content:JSON.stringify({action:'continue',target:'',tasks:['road'],limit:''})}}]});
+  }
   if (payload.intent && !payload.orders) {
     assert.deepEqual(payload,{intent:'三十军，把挡路的敌军赶开'});
     return Response.json({choices:[{finish_reason:'stop',message:{content:'{"drafts":["三十军扫清当面之敌"]}'}}]});
@@ -88,6 +98,18 @@ try {
   assert.deepEqual(await interpretation.json(),{drafts:['三十军扫清当面之敌']});
   assert.equal(calls,3);
   console.log('PASS  packaged interpretation, simulated provider only');
+  const objective = await local(enabled.url+'/api/staff',{...request,body:JSON.stringify({
+    events:[{kind:'objective',previous:'全军·夺取 Vitebsk·限当前阶段'}],intent:'主力继续，留一部护路'})});
+  assert.equal(objective.status,200);
+  assert.deepEqual(await objective.json(),{action:'continue',target:'',limit:'',tasks:['road']});
+  assert.equal(calls,4);
+  console.log('PASS  packaged objective amendment, simulated provider only');
+  const option={kind:'course',style:'direct',units:2,armor:1,distance:1,gain:2,exposed:1,supply:true,column:4,estimated:true,raid:false};
+  const comparison=await local(enabled.url+'/api/staff',{...request,body:JSON.stringify({
+    events:[option,{...option,style:'flank',column:-1,estimated:false,exposed:0}],intent:'向维捷布斯克推进'})});
+  assert.equal(comparison.status,200);
+  assert.deepEqual(await comparison.json(),{choice:2,brief:'建议从侧翼接近。'});
+  console.log('PASS  packaged course recommendation, simulated provider only');
 } finally { enabled.server.close(); }
 
 // Brotli 预压缩：构建阶段生成 *.br，服务端按 Accept-Encoding 返回；缺失或客户端拒绝时回退原文件。
