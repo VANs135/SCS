@@ -5,6 +5,7 @@ const Store = preload("res://scripts/core/staff_key_store.gd")
 var store := Store.new()
 const Staff = preload("res://scripts/ai/ai_staff.gd")
 const Persona = preload("res://scripts/ai/staff_persona.gd")
+const Intent = preload("res://scripts/ai/staff_intent.gd")
 const ENDPOINT := "https://api.deepseek.com/chat/completions"
 const MODEL := "deepseek-flash"
 ## 统一从 data/ai/staff_persona.json 取词；保留这些名字供现有调用和测试核对。
@@ -136,6 +137,15 @@ func clear_key() -> void:
 
 
 static func payload(events: Array, intent: String, context: Dictionary = {}) -> Dictionary:
+	if not events.is_empty() and events[0].kind=="course":
+		return {"model":MODEL,"thinking":{"type":"disabled"},"stream":false,"max_tokens":384,
+			"response_format":{"type":"json_object"},"messages":[{"role":"system","content":Persona.full("course")},
+			{"role":"user","content":JSON.stringify({"intent":intent.left(480),"courses":events})}]}
+	if not events.is_empty() and events[0].kind=="objective":
+		var order := {"intent":intent.left(480),"previous":events[0].previous}
+		return {"model":MODEL,"thinking":{"type":"disabled"},"stream":false,"max_tokens":384,
+			"response_format":{"type":"json_object"},"messages":[{"role":"system","content":Persona.full("objective")},
+			{"role":"user","content":JSON.stringify(order)}]}
 	if not events.is_empty() and events[0].kind == "interpret":
 		return {"model":MODEL,"thinking":{"type":"disabled"},"stream":false,"max_tokens":768,
 			"response_format":{"type":"json_object"},"messages":[{"role":"system","content":INTERPRET},
@@ -220,6 +230,8 @@ static func decode(result: int, status: int, body: PackedByteArray, events: Arra
 
 static func checked_advice(data: Dictionary, events: Array) -> Dictionary:
 	var invalid := {"error": "回复格式异常，已保留本地建议。"}
+	if not events.is_empty() and events[0].kind=="objective":
+		return {"objective":data} if Intent.valid(data) else invalid
 	if not events.is_empty() and events[0].kind == "interpret":
 		if data.size()!=1 or not data.get("drafts") is Array or data.drafts.is_empty() or data.drafts.size()>2:
 			return {"error":"没有收到可核对的拟令，请保留原令并尝试分开表述。"}

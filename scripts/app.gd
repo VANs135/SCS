@@ -33,6 +33,7 @@ const Staff = preload("res://scripts/ai/ai_staff.gd")
 const StaffConsult = preload("res://scripts/ui/staff_consult.gd")
 const StaffOrders = preload("res://scripts/ai/ai_staff_orders.gd")
 const StaffDock = preload("res://scripts/ui/staff_dock.gd")
+const StaffGoal = preload("res://scripts/ai/staff_goal.gd")
 const HexTip = preload("res://scripts/ui/hex_tip.gd")
 var staff_dock: StaffDock
 var _hex_tip: HexTip
@@ -124,6 +125,8 @@ var _staff_auto_mode := ""
 var _staff_auto_side := ""
 var _staff_auto_token := 0
 var _staff_auto_brain = null
+var _staff_goal: StaffGoal
+var _staff_waiting_enemy := false
 var staff_auto_delay := 0.12
 ## 编制级 AI 指挥：按行动方存 {fid: {label, unit_ids, commander, core, sig, rev}}。
 ## 参谋室打开时暂停，收起后自动只操作被指派编制，玩家可同时操作其他编制。
@@ -1335,7 +1338,7 @@ func _staff_dock_available() -> bool:
 	if state == null or _is_net() or not (_is_solo() or _is_pve()) or state.game_over:
 		return false
 	if _staff_auto_running:
-		if state.active_side != _staff_auto_side:
+		if state.active_side != _staff_auto_side and not _staff_waiting_enemy:
 			return false
 		for w in [guide_window, dialog, track_window, menu_popup]:
 			if is_instance_valid(w) and w.visible:
@@ -1380,9 +1383,19 @@ func _can_start_staff_auto() -> bool:
 		and not state.setup_active and not state.game_over and _staff_dock_available()
 
 
-func _start_staff_auto(kind: String) -> bool:
-	if kind not in ["phase", "turn"] or not _can_start_staff_auto():
+func _can_start_staff_goal() -> bool:
+	return _can_start_staff_auto() and not _selected_move_unfinished() and not entry_pick_open \
+		and not staff_dock.missions.has(state.active_side) and not (state.active_side=="allied" and campaign.has_commands())
+
+
+func _start_staff_auto(kind: String, plan := {}) -> bool:
+	if kind not in ["phase", "turn", "goal"] or not _can_start_staff_auto():
 		return false
+	if kind=="goal":
+		var objective := StaffGoal.new()
+		if not _can_start_staff_goal() or not objective.start(state,plan):
+			return false
+		_staff_goal = objective
 	_staff_auto_token += 1
 	var token := _staff_auto_token
 	_staff_auto_running = true
@@ -1413,6 +1426,13 @@ func _stop_staff_auto(notify := true) -> void:
 	if _staff_auto_brain != null:
 		_staff_auto_brain.defer_moves = false
 		_staff_auto_brain = null
+	if _staff_goal!=null:
+		state.log_event("参谋交还指挥　中止"+_staff_goal.title)
+		_staff_goal = null
+	if _staff_waiting_enemy:
+		_staff_waiting_enemy = false
+		_toast("已收回指挥，敌方行动结束后由您接手")
+		return
 	_ai_running = false
 	if state != null:
 		state.set_undo_enabled(true)
@@ -1527,6 +1547,8 @@ func _staff_auto_loop(token: int) -> void:
 	var start_turn := int(state.turn)
 	var guard := 0
 	var stop_reason := ""
+	var outcome := ""
+	var goal := _staff_goal
 	while _staff_auto_running and token == _staff_auto_token and state != null \
 			and not state.game_over and str(state.active_side) == side and guard < 600:
 		guard += 1
@@ -1535,12 +1557,31 @@ func _staff_auto_loop(token: int) -> void:
 			if await _staff_auto_pause(token):
 				return
 			continue
+		if goal!=null:
+			outcome = goal.check(state)
+			if outcome!="":
+				break
+			if not state.bridge_pending().is_empty():
+				stop_reason = "桥梁待判，请处理后重新下令"
+				break
 		if staff_dock != null and staff_dock.can_continue() and staff_dock.continue_mission():
 			_refresh()
 			if await _staff_auto_pause(token):
 				return
 			continue
 		_staff_priorities(brain.brain)
+		if goal!=null:
+			var core: TacticalAI = brain.brain
+			core.staff_mission = goal.mission
+			if goal.mission!=null:
+				core.staff_reserved = goal.mission.guards.duplicate()
+				core.line_screen.prefer_infantry = goal.mission.has("line")
+			if goal.job.is_empty():
+				core.staff_campaign = goal.orders
+			elif core.planner.staff_points!=goal.remaining:
+				core.planner.staff_points = goal.remaining.duplicate()
+				core.planner.invalidate()
+				core.evaluator.invalidate()
 		var r: Dictionary = brain.step() if brain != null else {"acted": false}
 		var acted := bool(r.get("acted", false))
 		if not acted and not _staff_auto_air_pending().is_empty():
@@ -1582,16 +1623,45 @@ func _staff_auto_loop(token: int) -> void:
 					or str(state.active_side) != side:
 				break
 		elif str(state.active_side) != side:
-			break
+			if goal==null:
+				break
+			outcome = goal.handover()
+			if outcome!="":
+				break
+			if not _is_pve() or state.active_side!=ai_side or ai==null:
+				outcome = "已换方，目标尚未达成。"
+				break
+			# 对方仍由独立的 PVE 指挥器执行。等待期间撤令只取消己方续行。
+			_staff_waiting_enemy = true
+			_ai_running = false
+			var previous := state
+			await _ai_turn()
+			if token!=_staff_auto_token or not _staff_auto_running:
+				return
+			_staff_waiting_enemy = false
+			if state!=previous or state.game_over or state.active_side!=side or state.setup_active or state.dz_active:
+				stop_reason = "局面需要您接手"
+				break
+			_ai_running = true
+			state.set_undo_enabled(false)
+			brain.begin_half_turn()
+			guard = 0
 		if await _staff_auto_pause(token):
 			return
 	if stop_reason == "" and guard >= 600 and state != null and not state.game_over \
-			and str(state.active_side) == side and (kind == "turn" \
+			and str(state.active_side) == side and (kind in ["turn","goal"] \
 			or (int(state.phase) == start_phase and int(state.turn) == start_turn)):
 		stop_reason = "托管步数达到上限"
 	if token != _staff_auto_token or not _staff_auto_running:
 		return
 	var rep := str(brain.report()) if brain != null else ""
+	if goal!=null:
+		_staff_goal = null
+		if state!=null and not state.game_over:
+			if outcome=="":
+				outcome = stop_reason if stop_reason!="" else "请复核当前部署。"
+			staff_dock._receipts[side] = "司令，"+outcome
+			state.log_event("参谋交还指挥　"+goal.title+"　"+outcome)
 	_staff_auto_running = false
 	_staff_auto_token += 1
 	_staff_auto_mode = ""
@@ -1605,12 +1675,14 @@ func _staff_auto_loop(token: int) -> void:
 	if state != null and state.game_over:
 		_show_game_over()
 	else:
-		if stop_reason != "":
+		if goal!=null:
+			_toast("参谋交还指挥　"+outcome)
+		elif stop_reason != "":
 			_toast("参谋无法继续托管：%s" % stop_reason)
 		else:
 			var done := "本阶段" if kind == "phase" else "本回合"
 			_toast("参谋已代管%s%s" % [done, ("：" + rep) if rep != "" else ""])
-	if _is_pve() and state != null and not state.game_over and str(state.active_side) == ai_side:
+	if _is_pve() and state != null and not state.game_over and str(state.active_side) == ai_side and not (goal!=null and stop_reason!=""):
 		_ai_turn()
 
 

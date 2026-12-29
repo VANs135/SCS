@@ -317,6 +317,8 @@ static func _local(e: Dictionary) -> String:
 	var via := _label(e, "via")
 	var destination := _label(e, "destination")
 	match e.kind:
+		"course":
+			return "司令，建议考虑所选部署，请核对路线和接敌条件。"
 		"operation":
 			return "司令，各部的优先任务已列出，请核对部署。"
 		"march":
@@ -360,7 +362,7 @@ static func reply(event: Dictionary, candidate := "") -> String:
 	var compact := line.to_lower().replace(" ", "").replace("　", "")
 	if line == "" or line.length() > 180 or "\n" in line or "\r" in line or "sk-" in compact:
 		return _local(event)
-	if event.kind in ["march","operation"] and RegEx.create_from_string("已(经)?(执行|下令|调动|派遣|出发|到达|抵达|命令|批准)|https?://").search(compact):
+	if event.kind in ["march","operation","course"] and RegEx.create_from_string("已(经)?(执行|下令|调动|派遣|出发|到达|抵达|命令|批准)|https?://").search(compact):
 		return _local(event)
 	for token in FORBIDDEN:
 		if token.strip_edges() in compact:

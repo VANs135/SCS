@@ -21,8 +21,13 @@ const Assault = preload("res://scripts/ai/ins_assault.gd")
 const Fire = preload("res://scripts/ai/ai_fire_support.gd")
 var _fire := {}
 var staff_campaign: Campaign
+const Mission = preload("res://scripts/ai/staff_mission.gd")
+var staff_mission: Mission
 var staff_reserved := []
+var _staff_lead := []
 var line_screen := preload("res://scripts/ai/ai_line_screen.gd").new()
+var breakthrough := preload("res://scripts/ai/ai_breakthrough.gd").new()
+var ring := preload("res://scripts/ai/ai_encirclement.gd").new()
 var fj_bridge := preload("res://scripts/ai/ai_fj_bridge.gd").new()
 var field_front := preload("res://scripts/ai/ai_field_front.gd").new()
 var front_sectors := preload("res://scripts/ai/ai_front_sectors.gd").new()
@@ -70,6 +75,10 @@ func _planning_level() -> String:
 
 func setup(p_state: GameState, p_side: String) -> void:
 	super.setup(p_state, p_side)
+	ring.reset()
+	breakthrough.reset()
+	line_screen.battles.clear()
+	line_screen.planned.clear()
 	line_screen.reset()
 	fj_bridge.reset()
 	field_front.reset()
@@ -95,6 +104,8 @@ func set_difficulty(p_difficulty: String) -> void:
 
 func begin_half_turn() -> void:
 	super.begin_half_turn()
+	ring.reset()
+	breakthrough.reset()
 	line_screen.reset()
 	fj_bridge.reset()
 	field_front.reset()
@@ -137,12 +148,19 @@ func step() -> Dictionary:
 		else:
 			line_screen.prepare(state,side,planner,evaluator,_walk_cached,staff_reserved+fj_bridge.guards)
 		if fj_bridge.last:
+			ring.reset()
 			field_front.reset()
 			objective_attack.reset()
 		else:
 			field_front.prepare(state,side,planner,line_screen,evaluator,staff_reserved+fj_bridge.guards)
 			objective_attack.prepare(state,side,planner,staff_reserved+fj_bridge.guards)
+			if state.phase==GameState.Phase.COMBAT and breakthrough.supported(state,side):
+				field_front.guards[breakthrough.attack.anchor]=breakthrough.attack.base
+			ring.prepare(state,side,self)
+			ring.reconcile(state,side,self,true)
 	else:
+		ring.reset()
+		breakthrough.reset()
 		objective_attack.reset()
 		field_front.reset()
 		fj_bridge.reset()
@@ -157,6 +175,7 @@ func step() -> Dictionary:
 		front_sectors.exploitation(state,side,field_front,line_screen)
 	defense.reconcile(state,side,field_front)
 	var r: Dictionary = super.step()
+	ring.reconcile(state,side,self)
 	defense.reconcile(state,side,field_front)
 	secondary.reconcile(state,field_front)
 	if not front_sectors.orders.is_empty():
@@ -286,27 +305,74 @@ func _assault_queue() -> void:
 				k += 1
 
 
+## 为总司令指定的要点挑选先头。余部保留战线、反击和守备分工。
+func _staff_spearhead() -> void:
+	_staff_lead.clear()
+	if planner.staff_points.is_empty():
+		return
+	var ranked := []
+	for u in _queue:
+		if u in staff_reserved or u in fj_bridge.guards or line_screen.posts.has(u) or field_front.guards.has(u) \
+				or not state.is_on_map(u) or state.is_artillery(u) or state.effective_attack(u)<=0 \
+				or planner.is_reserved(u) or state.movement_block_reason(u)!="":
+			continue
+		var start: String = state.unit_state[u].hex
+		var d := HexGrid.distance(start,_nearest(start,planner.staff_points))
+		if staff_mission!=null and staff_mission.has("armor") and state.is_armor(u) and d<=7:
+			d -= 3
+		ranked.append({"uid":u,"rank":d-0.15*minf(10.0,state.effective_ma(u))-0.1*minf(8.0,state.effective_attack(u))})
+	ranked.sort_custom(func(a,b):return a.rank<b.rank)
+	for row in ranked.slice(0,mini(5,2+planner.staff_points.size())):
+		_staff_lead.append(row.uid)
+
+
 func _step_move() -> bool:
 	evaluator.ensure()
 	var targets: Array = _move_targets()
 	if _queue_phase != state.phase:
 		_build_queue(targets)
 		_assault_queue()
-		line_screen.organize(state,planner,evaluator,_walk_cached,_queue,staff_reserved+fj_bridge.guards+_opening_ids+field_front.guards.keys())
+		_staff_spearhead()
+		var protected_ids := staff_reserved+fj_bridge.guards+_opening_ids+_staff_lead
 		var assault_group: Array = objective_attack.targets.get(objective_attack.focus,{}).get("attackers",[])
-		front_sectors.plan(state,side,planner,field_front,line_screen,_queue,staff_reserved+fj_bridge.guards+_opening_ids+assault_group,_walk_cached)
+		front_sectors.plan(state,side,planner,field_front,line_screen,_queue,protected_ids+assault_group,_walk_cached,
+				evaluator,protected_ids+field_front.guards.keys())
 		objective_attack.prioritize(state,side,_queue,planner,field_front,line_screen,front_sectors)
-		var held := staff_reserved+fj_bridge.guards+_opening_ids+assault_group
+		var held := protected_ids+assault_group
 		defense.plan(state,side,planner,field_front,line_screen,front_sectors,objective_attack,_queue,held,_walk_cached)
-		secondary.plan(state,side,planner,field_front,line_screen,front_sectors,objective_attack,_queue,
-				held+defense.orders.keys(),_walk_cached)
+		var dedicated := held+defense.orders.keys()
+		var protect := dedicated+front_sectors.orders.keys()+line_screen.posts.keys()+line_screen.orders.keys()
+		var finish := not field_front.active or state.phase==GameState.Phase.EXPLOITATION or int(planner.victory.get("remaining_turns",0))<=1 \
+				or not secondary.band_targets(state,side,planner.victory).is_empty()
+		if finish:
+			secondary.plan(state,side,planner,field_front,line_screen,front_sectors,objective_attack,_queue,dedicated,_walk_cached)
+			protect.append_array(secondary.orders.keys())
+		ring.plan(state,side,self,_queue,protect,_walk_cached)
+		protect.append_array(ring.orders.keys())
+		protect.append_array(ring.guards.keys())
+		if ring.mode!="closing":
+			breakthrough.plan(state,side,self,_queue,protect,_walk_cached)
+		var bid := breakthrough.sweep if state.phase==GameState.Phase.EXPLOITATION else breakthrough.attack
+		if not finish:
+			secondary.plan(state,side,planner,field_front,line_screen,front_sectors,objective_attack,_queue,
+					dedicated+ring.orders.keys()+ring.guards.keys()+[bid.get("uid",""),bid.get("anchor","")],_walk_cached)
+		if not bid.is_empty() and bid.uid in _queue:
+			_queue.erase(bid.uid)
+			_queue.push_front(bid.uid)
+		var wings := ring.orders.keys()
+		wings.reverse()
+		for u in wings:
+			_queue.erase(u)
+			_queue.push_front(u)
 		# 按威胁优先级执行，先让守军填补缺口。
 		var responders := line_screen.orders.keys()
 		responders.reverse()
 		for u in responders:
 			_queue.erase(u)
 			_queue.push_front(u)
-		for u in front_sectors.orders:
+		var assignments := front_sectors.orders.keys()
+		assignments.reverse()
+		for u in assignments:
 			_queue.erase(u)
 			_queue.push_front(u)
 		for u in line_screen.posts:
@@ -321,7 +387,8 @@ func _step_move() -> bool:
 	elif field_front.active and _queue_idx<_queue.size():
 		# 移动中刚拿下的要点，也可以由尚未行动的梯队展开警戒。
 		defense.plan(state,side,planner,field_front,line_screen,front_sectors,objective_attack,_queue.slice(_queue_idx),
-				staff_reserved+fj_bridge.guards+_opening_ids+secondary.orders.keys(),_walk_cached)
+				staff_reserved+fj_bridge.guards+_opening_ids+_staff_lead+secondary.orders.keys()+ring.orders.keys()+ring.guards.keys()+
+				[breakthrough.attack.get("uid",""),breakthrough.sweep.get("uid","")],_walk_cached)
 	var opening_line := []
 	if not _opening_ids.is_empty() and state.phase == GameState.Phase.MOVEMENT:
 		opening_line = Assault.contact(state,_opening_ids.filter(func(u):return state.is_on_map(u)),_opening,false)
@@ -346,6 +413,8 @@ func _step_move() -> bool:
 		var start := str(state.unit_state[uid].get("hex", ""))
 		if start == "":
 			continue
+		if staff_mission!=null and staff_mission.on_station(state,uid):
+			continue
 		var disperse: bool = int(occupied.get(start, 0)) > 1 and state.stack_room_at(start, side, [uid]) == 0
 		if defense.orders.has(uid) and not disperse:
 			var post: Dictionary = defense.orders[uid]
@@ -368,6 +437,15 @@ func _step_move() -> bool:
 		var fallback: bool = front_sectors.orders.get(uid,{}).get("role")=="fallback"
 		if (uid in staff_reserved or uid in fj_bridge.guards or (field_front.guards.get(uid)==start and not fallback)) and not disperse:
 			continue
+		if ring.orders.has(uid):
+			var dest: String = ring.orders[uid].hex
+			if not disperse and ring.valid(state,side,self,uid):
+				var route := _walk_cached(uid)
+				if _apply_move(uid,dest,route.dist,route):
+					ring.issued(uid)
+					log_lines.append("迂回封口 %s → %s" % [state.unit_name(uid),dest])
+					return true
+			ring.cancel()
 		if front_sectors.orders.has(uid):
 			var job: Dictionary = front_sectors.orders[uid]
 			if not disperse and start==job.target:
@@ -393,6 +471,9 @@ func _step_move() -> bool:
 					return true
 			line_screen.posts.erase(uid)
 		var directive := staff_campaign.task(uid) if staff_campaign != null else {}
+		if uid in _staff_lead and not planner.staff_points.is_empty():
+			directive = {"primary":planner.staff_points,"targets":planner.staff_points,"guards":[],
+				"hold":false,"supplied":true,"posture":"press","line":[]}
 		if directive.get("sector","")=="interdict":
 			var post: String = directive.primary[0]
 			if start!=post and state.stack_room_at(post,side,[uid])>0 and state.enemy_units_at(post,side).is_empty():
@@ -451,18 +532,22 @@ func _step_move() -> bool:
 				return true
 			continue
 		var may_exit: bool = evaluator.unit_may_exit(uid)
-		if line_screen.orders.has(uid) and not disperse and not may_exit and not planner.is_reserved(uid):
+		if uid not in _staff_lead and line_screen.orders.has(uid) and not disperse and not may_exit and not planner.is_reserved(uid):
 			var response_field := _walk_cached(uid)
 			var response := line_screen.response(state,uid,evaluator,response_field.get("dist",{}))
 			if not response.is_empty():
 				if response.hex==start or _apply_move(uid,response.hex,response_field.dist,response_field):
 					line_screen.committed[uid] = response.target
+					line_screen.planned[response.target]=state.turn
 					var action := "侧翼反击" if line_screen.flanks.has(response.target) else "局部反击"
+					if line_screen.followups.has(response.target):
+						action="连续反击"
+						field_front.pursuit[response.target]=1
 					log_lines.append("%s %s 依托 %s 指向 %s" % [action,state.unit_name(uid),response.hex,response.target])
 					if response.hex==start:
 						continue
 					return true
-		if field_front.active and not disperse and not may_exit and not field_front.exempt.has(uid) and not planner.is_reserved(uid) and planner.operations.relief_target(uid)=="":
+		if uid not in _staff_lead and field_front.active and not disperse and not may_exit and not field_front.exempt.has(uid) and not planner.is_reserved(uid) and planner.operations.relief_target(uid)=="":
 			var chase_field := _walk_cached(uid)
 			var gun := objective_attack.battery(state,side,uid,chase_field.get("dist",{}))
 			if gun==start:
@@ -480,7 +565,17 @@ func _step_move() -> bool:
 					else:
 						log_lines.append("主攻 %s 展开至 %s 指向 %s" % [state.unit_name(uid),attack.hex,attack.target])
 					return true
-			var chase := field_front.pursue(state,side,uid,chase_field.get("dist",{}),evaluator,occupied)
+			var bid := breakthrough.sweep if state.phase==GameState.Phase.EXPLOITATION else breakthrough.attack
+			if bid.get("uid","")==uid and chase_field.get("dist",{}).has(bid.hex) and breakthrough.validate(state,side,bid):
+				if _apply_move(uid,bid.hex,chase_field.dist,chase_field):
+					if bid.has("cuts"):
+						var label := "穿插断补" if not bid.cuts.is_empty() else "控制退路"
+						log_lines.append("%s %s → %s，掩护阵地 %s" % [label,state.unit_name(uid),bid.hex,bid.base])
+					else:
+						log_lines.append("集中突破 %s → %s，依托 %s 进攻 %s" % [state.unit_name(uid),bid.hex,bid.base,bid.target])
+					return true
+			var chase := field_front.pursue(state,side,uid,chase_field.get("dist",{}),evaluator,occupied,
+					ring.targets if ring.mode=="contain" else [])
 			if not chase.is_empty() and (chase.hex==start or _apply_move(uid,chase.hex,chase_field.dist,chase_field)):
 				field_front.pursuit[chase.target] = int(field_front.pursuit.get(chase.target,0))+1
 				if chase.hex==start:
@@ -700,12 +795,23 @@ func _prepare_fire() -> void:
 			var weight := staff_campaign.weight(state,h,ids)
 			if weight > 0:
 				intent[h] = 4.0 * weight
+	if ring.mode=="reduce" and ring.focus!="":
+		intent[ring.focus]=9.0
 	var focus := objective_attack.focus
+	if field_front.active or (state.phase==GameState.Phase.BARRAGE and staff_campaign==null and unit_scope.is_empty()):
+		if breakthrough.supported(state,side):
+			intent[breakthrough.attack.target]=10.0
 	if focus!="" and state.attackers_for(focus,side).any(func(u):return u not in staff_reserved):
 		# 偏向未压制的主攻点，仍由作品决定炮击声明、每格上限和可用炮兵。
 		if not state.visible_defenders(focus,side).any(func(u):return state.is_dg(u)):
 			intent[focus] = 16.0
+	for h in planner.staff_points:
+		if not state.attackers_for(h,side).is_empty():
+			intent[h] = 20.0
 	_fire = Fire.prepare(state,side,intent,reserved,unit_scope)
+	if ring.mode=="contain":
+		for h in ring.targets:
+			_fire.erase(h)
 
 
 func _build_plan() -> void:
@@ -1043,9 +1149,9 @@ func combat_choice() -> Dictionary:
 	var gains := secondary.band_targets(state,side,planner.victory) if field_front.active else {}
 	for hx in state.enemy_hex_set(side):
 		var h := str(hx)
-		if _tried.has("combat:" + h):
+		if _tried.has("combat:" + h) or (ring.mode=="contain" and h in ring.targets):
 			continue
-		var strongpoint := objective_attack.targets.has(h)
+		var strongpoint := objective_attack.targets.has(h) or (ring.mode=="reduce" and h==ring.focus)
 		# 守线单位可以从原地支援要点作战，战后推进仍排除它们。
 		var ids: Array = _scope_ids(state.attackers_for(h, side)).filter(func(u):
 			return u not in held or (strongpoint and line_screen.posts.has(u) and u not in staff_reserved and u not in fj_bridge.guards))
@@ -1065,6 +1171,10 @@ func combat_choice() -> Dictionary:
 		if not decisive and h not in planner.emergency_hexes and objective_attack.risky(state,side,h,p,ids):
 			continue
 		var tw_c: float = evaluator.target_weight(h)
+		if staff_mission!=null and h==staff_mission.focus(state):
+			tw_c+=4.0
+		if staff_mission!=null and staff_mission.has("armor") and staff_mission.near(h):
+			tw_c += 1.5
 		if difficulty == "historical" and h in planner.historical.focus:
 			tw_c += 2.0
 		if staff_campaign != null:
@@ -1098,6 +1208,11 @@ func combat_choice() -> Dictionary:
 		if gains.has(h) and float(ex.get("ev",0.0))>0 and float(ex.get("advance_chance",0.0))>0 \
 				and not _choose_advance_units(h,ids).is_empty():
 			sc += 3.0*float(ex.advance_chance)
+		if h==breakthrough.attack.get("target","") and field_front.active and col>=4 and float(ex.get("ev",0.0))>0.0 \
+				and breakthrough.supported(state,side) and breakthrough.attack.uid in ids:
+			sc+=3.0
+		if h==ring.focus and col>=4 and float(ex.get("ev",0.0))>0.0:
+			sc+=2.5
 		if h==objective_attack.focus and float(ex.get("ev",0.0))>0.0:
 			sc+=3.0
 		if field_front.pursuit.has(h) and float(ex.get("ev",0.0))>0.0:
@@ -1131,6 +1246,11 @@ func _step_combat() -> bool:
 		if defer_moves:
 			pending_combat = d
 		counts["combat"] += 1
+		if field_front.active and (best==objective_attack.focus or (best==breakthrough.attack.get("target","") \
+				and breakthrough.attack.uid in best_ids)):
+			breakthrough.fought=best
+		if field_front.active and (line_screen.planned.has(best) or line_screen.counters.has(best)):
+			line_screen.battles[best]=state.turn
 		if choice.has("follow"):
 			log_lines.append("战斗顺序 %s → %s，预计撤退折损变化 %+.2f 步，留给后战 %d 枚" % [
 				best, choice.follow, choice.extra_steps, choice.reserved_attackers])
@@ -1141,6 +1261,8 @@ func _step_combat() -> bool:
 
 func _step_overrun() -> bool:
 	evaluator.ensure()
+	if staff_mission!=null and (staff_mission.prepare(self) or staff_mission.deploy(self)):
+		return true
 	if fj_bridge.last and fj_bridge.secured:
 		return false
 	var rescue := fj_bridge.rescue(state,_walk_cached,staff_reserved)
@@ -1152,6 +1274,7 @@ func _step_overrun() -> bool:
 	var held := _combat_reserved()
 	held.append_array(field_front.guards.keys())
 	held.append_array(front_sectors.orders.keys())
+	held.append_array(ring.orders.keys())
 	var repair := field_front.repair(state,side,_walk_cached,held+planner.reserves.keys())
 	if not repair.is_empty():
 		var route := _walk_cached(repair.uid)
@@ -1159,11 +1282,14 @@ func _step_overrun() -> bool:
 			field_front.guards[repair.uid] = repair.dest
 			log_lines.append("恢复补给 %s → %s" % [state.unit_name(repair.uid),repair.dest])
 			return true
+	var bid := breakthrough.sweep if state.phase==GameState.Phase.EXPLOITATION else breakthrough.attack
+	if not bid.is_empty():
+		held.append_array([bid.uid,bid.anchor])
 	held.append_array(secondary.orders.keys())
 	held.append_array(defense.orders.keys())
 	# 合击分队已经按两个方向展开，避免其中一支提前单独突袭。
 	for u in line_screen.orders:
-		if line_screen.orders[u].has("partner") or line_screen.orders[u].has("flank_of"):
+		if line_screen.orders[u].has("partner") or line_screen.orders[u].has("flank_of") or line_screen.orders[u].has("origin"):
 			held.append(u)
 	var best_uid := ""
 	var best_hex := ""
@@ -1176,6 +1302,8 @@ func _step_overrun() -> bool:
 			continue
 		for hx in _overrun_options(u):
 			var h := str(hx)
+			if ring.mode=="contain" and h in ring.targets:
+				continue
 			if staff_campaign != null and not staff_campaign.task(u).is_empty() and staff_campaign.weight(state,h,[u]) == 0:
 				continue
 			var key := "ov:%s:%s" % [u, h]
@@ -1196,6 +1324,13 @@ func _step_overrun() -> bool:
 				if difficulty == "ace" and sc <= 0.0:
 					continue
 			sc += evaluator.target_weight(h) * OVERRUN_OBJECTIVE_WEIGHT
+			if staff_mission!=null and h==staff_mission.focus(state):
+				sc += 6.0
+			if staff_mission!=null and force.any(func(x):return state.is_armor(x)):
+				if staff_mission.near(h) and staff_mission.has("armor"):
+					sc += 7.0
+				elif staff_mission.has("breakthrough"):
+					sc += 3.0
 			if staff_campaign != null:
 				sc += staff_campaign.weight(state,h,force) * OVERRUN_OBJECTIVE_WEIGHT
 			# 按当前可见压制状态重排，不能把火力计划当作命中结果。
@@ -1211,7 +1346,7 @@ func _step_overrun() -> bool:
 				best_uid = u
 				best_hex = h
 	if best_uid == "":
-		return false
+		return staff_mission!=null and staff_mission.stage_armor(self,held,OVERRUN_MIN_COL)
 	_tried["ov:%s:%s" % [best_uid, best_hex]] = true
 	var d: Dictionary = state.resolve_overrun(best_uid, best_hex, defer_moves)
 	if bool(d.get("ok", false)):

@@ -22,7 +22,7 @@ static func supplied(s: GameState, side: String, u: String) -> bool:
 ## 共享只读地形、桥梁与作品参数。单位位置、空间索引及补给缓存均与实盘隔离。
 static func preview(s: GameState, u: String, h: String) -> GameState:
 	var view := GameState.new()
-	for key in ["series","profile","map","work","scenario","hexes","unit_defs","tec","_nb_list","_dir_of",
+	for key in ["series","profile","map","work","scenario","hexes","unit_defs","tec","crt","_nb_list","_dir_of",
 			"active_side","turn","phase","weather","airdrop_mod","dz_markers","airdrop","entry_areas",
 			"bridges_mod","bridges","bridge_catalog","bridge_data","engineer_works","pontoon_ready",
 			"pontoon_hex","pontoon_banks","released_divisions","exit_hexes","vp_ledger"]:
@@ -33,6 +33,19 @@ static func preview(s: GameState, u: String, h: String) -> GameState:
 	view.unit_state[u] = s.unit_state[u].duplicate()
 	view.unit_state[u].hex = h
 	return view
+
+
+static func preserves(s: GameState, view: GameState, side: String, u: String) -> bool:
+	if not judged(s,side):
+		return true
+	if not supplied(view,side,u):
+		return false
+	for v in s.unit_state:
+		if v==u or not s.is_on_map(v) or s.unit_side(v)!=side:
+			continue
+		if supplied(s,side,v) and not supplied(view,side,v):
+			return false
+	return true
 
 
 ## 自定义补给网按断补者的实际补给源找敌控缺口。仅生成候选，能否接通由作品裁定。

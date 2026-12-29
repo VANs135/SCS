@@ -28,6 +28,72 @@ func _ensure(s: GameState) -> void:
 		_planner.ensure()
 
 
+func battlefield_snapshot(s: GameState) -> Dictionary:
+	_ensure(s)
+	return _planner.battlefield_snapshot()
+
+
+static func _places(s: GameState, cells: Array) -> String:
+	return "、".join(cells.slice(0,3).map(func(h):return place(s,h)))+(" 等" if cells.size()>3 else "")
+
+
+func battlefield_report(s: GameState) -> String:
+	var view := battlefield_snapshot(s)
+	var f: Dictionary = view.forces
+	var front: Dictionary = view.front
+	var lines := PackedStringArray()
+	var uncertain: int = view.contacts.values().filter(func(c):return c.estimated).size()
+	lines.append("兵力　己方在场%d支，机动部队%d支，可考虑留作预备队%d支。发现敌军%d处，其中%d处防御力为估计值。" % [
+		f.count,f.mobile.size(),f.reserve_candidates.size(),view.contacts.size(),uncertain])
+	if not f.supply.judged:
+		lines.append("补给　当前暂不判定。")
+	else:
+		var risk := []
+		for u in f.supply.untraced:
+			var h: String = f.units[u].hex
+			if h not in risk:
+				risk.append(h)
+		lines.append("补给　已标断补%d支，当前追溯不通%d支%s。" % [f.supply.marked.size(),
+			f.supply.untraced.size(),"，请核查"+_places(s,risk) if not risk.is_empty() else ""])
+	var threats := []
+	for h in view.objectives.sites:
+		var site: Dictionary = view.objectives.sites[h]
+		if not site.exit and site.control==view.side and site.threatened:
+			threats.append(h)
+	if not threats.is_empty():
+		lines.append("要点　"+_places(s,threats)+" 邻敌，调走守军前请安排接防。")
+	if not front.penetrations.is_empty():
+		lines.append("突入　敌军已在两翼之间，见 "+_places(s,front.penetrations.keys())+"。")
+	if not front.counter_candidates.is_empty():
+		var h: String = front.counter_candidates.keys()[0]
+		var group: Dictionary = front.counter_candidates[h]
+		lines.append("反击　%s 附近有%d支部队可参战，敌防御力%s%s。" % [place(s,h),group.attackers.size(),
+			"估计为" if group.estimated else "为",str(group.defense)])
+	var gaps: Array = front.gaps.keys()
+	gaps.sort_custom(func(a,b):return front.gaps[a].pressure>front.gaps[b].pressure)
+	if not gaps.is_empty():
+		var covered := "已有我方控制区掩护，仍需警戒。" if front.gaps[gaps[0]].covered else "缺少控制区掩护，建议优先补防。"
+		lines.append("战线　"+place(s,gaps[0])+" 可能遭机动穿插。"+covered)
+	elif front.penetrations.is_empty():
+		lines.append("战线　暂未发现两翼间有明显穿插威胁。")
+	var cuts := []
+	for h in view.roads.corridor:
+		if view.roads.corridor[h].action in ["clear","screen"]:
+			cuts.append(h)
+	if not cuts.is_empty():
+		lines.append("走廊　请核查 "+_places(s,cuts)+"，考虑清障或派兵监视。")
+	var exposed := []
+	for h in view.roads.junctions:
+		var j: Dictionary = view.roads.junctions[h]
+		if j.occupied or (j.enemy_zoc and not j.friendly):
+			exposed.append(h)
+	if not exposed.is_empty():
+		lines.append("交通　"+_places(s,exposed)+" 路口受敌威胁，请核对通路。")
+	if not front.concentrations.is_empty():
+		lines.append("集结　"+_places(s,front.concentrations)+" 兵力集中，留意侧翼。")
+	return "\n".join(lines)
+
+
 ## 玩家有操作的阶段都给出针对当前阶段的建议；行军建议仍由下面的
 ## 规划器与参谋室细化。所有判断只读局面，不代玩家执行任何动作。
 func _phase_advice(s: GameState, selected: String) -> String:

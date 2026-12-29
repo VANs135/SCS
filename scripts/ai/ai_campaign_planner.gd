@@ -33,12 +33,16 @@ var corridor := preload("res://scripts/ai/ai_corridor_plan.gd").new()
 var traffic := preload("res://scripts/ai/ai_road_analysis.gd").new()
 var operations := preload("res://scripts/ai/ai_operations.gd").new()
 
+var battlefield := preload("res://scripts/ai/ai_battlefield.gd").new()
+var _active := ""
 var _rev := -999999
 var _turn := -999999
 var _phase := -1
 var _elim_n := -1
 var _exit_n := -1
 var _goal_w: Dictionary = {}
+## 仅由本次参谋指挥实例设置，不改剧本控制或计分。
+var staff_points := []
 var _hold_w: Dictionary = {}
 var _paths_meta: Dictionary = {}
 var _prev_primary_id := ""
@@ -69,8 +73,9 @@ func ensure() -> void:
 	var sig_changed := state.state_revision != _rev or state.turn != _turn \
 		or state.phase != _phase or state.eliminated.size() != _elim_n \
 		or state.exit_log.size() != _exit_n
-	if not sig_changed:
+	if not sig_changed and _active==state.active_side:
 		return
+	_active = state.active_side
 	_rev = state.state_revision
 	_turn = int(state.turn)
 	_phase = int(state.phase)
@@ -151,6 +156,8 @@ func _rebuild() -> void:
 	_scan_emergency(opp)
 	# 4) 生成目标/守备权重、最晚行动时点、预留单位
 	_build_goals()
+	for h in staff_points:
+		_goal_w[h] = maxf(8.0,float(_goal_w.get(h,0.0)))
 	_build_latest_actions()
 	_build_reserves()
 	traffic.rebuild(state)
@@ -158,11 +165,19 @@ func _rebuild() -> void:
 	corridor.rebuild(state, side, primary, _paths_meta, reserves)
 	if corridor.active:
 		corridor.roads = traffic.assess(state, corridor.cuts)
+	battlefield.scan(state,side)
 	update_operations()
 
 
 func update_operations() -> void:
-	operations.update(state, side, primary, _paths_meta, _goal_w, _hold_w, reserves, corridor, emergency_hexes)
+	operations.update(state, side, primary, _paths_meta, _goal_w, _hold_w, reserves, corridor, emergency_hexes, battlefield)
+
+
+func battlefield_snapshot() -> Dictionary:
+	if state==null:
+		return {}
+	ensure()
+	return battlefield.snapshot(state,side,victory,reserves,corridor,staff_points)
 
 
 func _compile_plans() -> void:

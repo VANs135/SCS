@@ -66,44 +66,27 @@ static func _depth(s: GameState, side: String, sector, screen, tip: String, pool
 	return best
 
 
-static func reinforce(s: GameState, side: String, sector, screen, front, walk: Callable) -> void:
+static func reinforce(s: GameState, side: String, sector, screen, front, walk: Callable, tip: String) -> void:
 	var pool: Array = sector._free+sector._mobile
-	if pool.is_empty():
+	var breach: Dictionary = screen.breaches[tip]
+	if breach.support.is_empty() and screen.orders.values().any(func(job):return job.target==tip):
 		return
-	var tips: Array = screen.breaches.keys()
-	tips.sort_custom(func(a,b):return screen.breaches[a].support.size()>screen.breaches[b].support.size())
-	for tip in tips.slice(0,4):
-		var breach: Dictionary = screen.breaches[tip]
-		if sector.sectors.any(func(row):return HexGrid.distance(tip,row.mid)<=2):
-			continue
-		if breach.support.is_empty() and screen.orders.values().any(func(job):return job.target==tip):
-			continue
-		var best := _depth(s,side,sector,screen,tip,pool,walk)
-		if best.is_empty():
-			continue
-		sector._post(best,"depth")
-		sector.orders[best.uid]["tip"]=tip
-		sector.cover[best.uid]={"turn":s.turn,"mid":tip,"enemy":tip,"position":best.target,"depth":true}
-		for k in breach.wings:
-			if sector._anchors.has(k) and not screen.posts.has(sector._anchors[k]):
-				front.guards[sector._anchors[k]]=k
-		sector.sectors.append({"wings":breach.wings,"mid":tip,"enemy":tip,"unit":best.uid,
-				"role":"depth","target":best.target,"lanes":best.lanes})
+	var best := _depth(s,side,sector,screen,tip,pool,walk)
+	if best.is_empty():
+		return
+	sector._post(best,"depth")
+	sector.orders[best.uid]["tip"]=tip
+	sector.cover[best.uid]={"turn":s.turn,"mid":tip,"enemy":tip,"position":best.target,"depth":true}
+	for k in breach.wings:
+		if sector._anchors.has(k) and not screen.posts.has(sector._anchors[k]):
+			front.guards[sector._anchors[k]]=k
+	sector.sectors.append({"wings":breach.wings,"mid":tip,"enemy":tip,"unit":best.uid,
+			"role":"depth","target":best.target,"lanes":best.lanes})
 
 
 ## 退出敌控格可能让友军失去抵消敌控区的补给通道。用独立局面检查原本通补的单位。
 static func safe_pullback(s: GameState, side: String, u: String, target: String) -> bool:
-	if not Supply.judged(s,side):
-		return true
-	var view := Supply.preview(s,u,target)
-	if not Supply.supplied(view,side,u):
-		return false
-	for v in s.unit_state:
-		if v==u or not s.is_on_map(v) or s.unit_side(v)!=side:
-			continue
-		if Supply.supplied(s,side,v) and not Supply.supplied(view,side,v):
-			return false
-	return true
+	return not Supply.judged(s,side) or Supply.preserves(s,Supply.preview(s,u,target),side,u)
 
 
 static func clear_path(s: GameState, side: String, path: Array) -> bool:
@@ -113,11 +96,9 @@ static func clear_path(s: GameState, side: String, path: Array) -> bool:
 ## 尚未断补但两面受压，只剩一条安全退路。只收缩突出且非任务锁定的单独部队。
 static func shorten(s: GameState, side: String, sector, planner, screen, front, queue: Array, protected_ids: Array, walk: Callable) -> void:
 	var hostile := s.enemy_hex_set(side)
-	var checks := 0
+	var candidates := []
 	var sources = null
 	for u in queue:
-		if checks>=3 or sector._fields_left<=0:
-			return
 		if u in protected_ids or sector.orders.has(u) or screen.posts.has(u) or screen.orders.has(u) \
 				or planner.is_reserved(u) or front.exempt.has(u) or planner.corridor.has_task(u):
 			continue
@@ -143,6 +124,19 @@ static func shorten(s: GameState, side: String, sector, planner, screen, front, 
 			attack+=s.attack_strength(top[0],start)
 			faces.append(n)
 		if faces.size()<2 or attack<2.0*s.effective_defense(u) or not sector._trace_ok(s,side,u,start):
+			continue
+		candidates.append({"uid":u,"from":start,"danger":attack/maxf(1.0,s.effective_defense(u))})
+	# 先接应危险最大的突出部。同一小段战线或共用一个接应阵地，只许撤一支。
+	candidates.sort_custom(func(a,b):return a.danger>b.danger if a.danger!=b.danger else a.uid<b.uid)
+	var selected := []
+	var checks := 0
+	for row in candidates:
+		var u: String = row.uid
+		var start: String = row.from
+		if selected.any(func(p):return HexGrid.distance(p.from,start)<=3 or p.anchor==u):
+			front.guards[u]=start
+			continue
+		if selected.size()>=2 or checks>=3 or sector._fields_left<=0:
 			continue
 		sector._fields_left-=1
 		var field: Dictionary = walk.call(u)
@@ -174,9 +168,12 @@ static func shorten(s: GameState, side: String, sector, planner, screen, front, 
 		checks+=1
 		# 已判定退路危险，不能在否决收缩或移动被中断后又改派它去抢分。
 		front.guards[u]=start
+		if selected.any(func(p):return p.anchor==best.anchor or HexGrid.distance(p.target,best.target)<=2):
+			continue
 		if safe_pullback(s,side,u,best.target):
 			sector._post(best,"fallback")
 			sector.orders[u]["anchor"]=best.anchor
 			front.guards[best.anchor]=s.unit_state[best.anchor].hex
 			sector._anchors.erase(start)
-			return
+			best.from=start
+			selected.append(best)

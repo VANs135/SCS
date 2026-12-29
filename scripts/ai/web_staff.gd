@@ -20,6 +20,16 @@ func _origin() -> String:
 
 
 static func site_payload(events: Array, intent: String, context: Dictionary = {}) -> Dictionary:
+	if not events.is_empty() and events[0].kind=="course":
+		var courses := []
+		for e in events:
+			var option := {}
+			for k in ["kind","style","units","armor","distance","gain","exposed","supply","column","estimated","raid"]:
+				option[k] = e.get(k)
+			courses.append(option)
+		return {"intent":intent.strip_edges().left(480),"events":courses}
+	if not events.is_empty() and events[0].kind=="objective":
+		return {"intent":intent.strip_edges().left(480),"events":[{"kind":"objective","previous":events[0].previous}]}
 	var facts := []
 	for event in events:
 		var item := {}

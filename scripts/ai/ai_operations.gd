@@ -2,6 +2,7 @@ extends RefCounted
 
 ## 四作共用的战役方向与分工。只读各作已评估过的目标，不替代具体行动的规则校验。
 ## 对比当前与下一次机动可集中的兵力，按直线距离近似，绝不把估计当成可达格。
+const Battlefield = preload("res://scripts/ai/ai_battlefield.gd")
 const LIMIT := 8
 const HISTORY_LIMIT := 32
 var focus := ""
@@ -50,7 +51,7 @@ func _changes(now: Dictionary) -> Array:
 
 
 func update(s: GameState, side: String, plan: Dictionary, paths: Dictionary,
-		goals: Dictionary, hold: Dictionary, guards: Dictionary, corridor, emergency: Array) -> void:
+		goals: Dictionary, hold: Dictionary, guards: Dictionary, corridor, emergency: Array, view: Battlefield = null) -> void:
 	var options := {}
 	for h in goals:
 		if not s.is_exit_hex(h):
@@ -69,32 +70,22 @@ func update(s: GameState, side: String, plan: Dictionary, paths: Dictionary,
 		objectives[h] = s.control_of(h)
 	for h in hold:
 		objectives[h] = s.control_of(h)
-	var friendly := []
-	var enemy := s.observed_enemies(side)
-	var oos := []
-	var damaged := []
+	if view==null:
+		view = Battlefield.new()
+		view.scan(s,side)
+	var friendly := view.friendly
+	var enemy := view.enemy
+	var oos := view.oos
+	var damaged := view.damaged
 	var contacts := {}
 	var defense := {}
-	for uid in s.unit_state:
-		if not s.is_on_map(uid):
-			continue
-		if s.unit_side(uid) != side:
-			if not enemy.has(uid):
-				continue
-			var pos := str(s.unit_state[uid].hex)
-			for h in s._nb_list.get(pos, []):
-				if objectives.has(h):
-					# 无攻击力的活动分队仍可能进入空地。
-					contacts[h] = float(contacts.get(h, 0.0)) + maxf(1.0, s.effective_attack(uid))
-			continue
-		friendly.append(uid)
+	for h in objectives:
+		if view.adjacent.has(h):
+			contacts[h] = view.adjacent[h]
+	for uid in friendly:
 		var at := str(s.unit_state[uid].hex)
 		if hold.has(at):
 			defense[at] = float(defense.get(at, 0.0)) + s.effective_defense(uid)
-		if s.is_oos(uid):
-			oos.append(uid)
-		if s.is_step_lost(uid):
-			damaged.append(uid)
 	var bridge_status := []
 	for b in s.bridges:
 		bridge_status.append([b.get("id", ""), b.get("status", "")])

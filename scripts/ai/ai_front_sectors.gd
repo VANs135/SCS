@@ -8,6 +8,7 @@ const LABELS := {"screen":"延伸战线","reserve":"机动预备","relieve":"接
 		"depth":"纵深阻击","fallback":"主动收缩"}
 var orders := {}
 var sectors := []
+var priorities := []
 var _threats := {}
 var _claimed := {}
 var _anchors := {}
@@ -24,6 +25,7 @@ func reset() -> void:
 	_issued = ""
 	orders.clear()
 	sectors.clear()
+	priorities.clear()
 	_threats.clear()
 	_claimed.clear()
 	_anchors.clear()
@@ -207,9 +209,12 @@ func _collect(s: GameState, side: String, planner, front, screen, queue: Array, 
 	return occupied
 
 
-func _gaps(s: GameState, occupied: Dictionary, planner) -> Array:
+func _gaps(s: GameState, occupied: Dictionary, interests: Dictionary) -> Array:
 	var pairs := []
 	var sites := _anchors.keys()
+	var stakes := {}
+	for h in sites:
+		stakes[h]=_stakes(h,interests)
 	for i in sites.size():
 		var a: String = sites[i]
 		for j in range(i+1,sites.size()):
@@ -223,7 +228,7 @@ func _gaps(s: GameState, occupied: Dictionary, planner) -> Array:
 			var cells := _posts(s,a,b,occupied)
 			if cells.is_empty():
 				continue
-			var priority := float(planner.hold_weights().has(a))+float(planner.hold_weights().has(b))
+			var priority := maxf(stakes[a],stakes[b])
 			for h in cells:
 				if s._hex_has_road(h):
 					priority+=1.0
@@ -240,9 +245,8 @@ func _gaps(s: GameState, occupied: Dictionary, planner) -> Array:
 			var risk := _danger(s,gap.wings,h,occupied)
 			if not risk.is_empty():
 				result.append({"wings":gap.wings,"mid":h,"enemy":risk.from,"cells":gap.cells,
-						"score":gap.score+float(risk.margin)/4.0})
+						"score":gap.score+minf(2.0,float(risk.margin)/4.0)})
 				break
-	result.sort_custom(func(a,b):return a.score>b.score)
 	return result
 
 
@@ -268,33 +272,88 @@ func _withdraw(s: GameState, side: String, field: Callable) -> void:
 			_post(pick,"withdraw")
 
 
-func plan(s: GameState, side: String, planner, front, screen, queue: Array, protected_ids: Array, field: Callable) -> void:
+## 同一批预备队按各防区的风险调度。相邻的多个城市格不重复累计。
+func _stakes(h: String, interests: Dictionary) -> float:
+	var value := 0.0
+	for k in interests:
+		var d := HexGrid.distance(h,k)
+		if d<=2:
+			value=maxf(value,float(interests[k])-1.5*maxi(0,d-1))
+	return value
+
+
+func _allocate(s: GameState, side: String, planner, front, screen, occupied: Dictionary, field: Callable, evaluator, pool: Array) -> void:
+	var interests := {}
+	for h in front.points.keys()+planner.hold_weights().keys():
+		if not s.hex_units_side(h,side).is_empty():
+			interests[h]=4.0
+	if Supply.judged(s,side):
+		for h in s.supply_sources(side):
+			if s.hexes.has(h):
+				interests[h]=6.0
+	for h in planner.emergency_hexes:
+		if s.hexes.has(h):
+			interests[h]=7.0
+	var requests := []
+	for h in screen.counters:
+		var mid: String = screen.flanks.get(h,h)
+		requests.append({"kind":"counter","mid":mid,"target":h,"score":2.0+float(screen.counters[h])+_stakes(mid,interests)})
+	for h in screen.breaches:
+		var support: Array = screen.breaches[h].support
+		requests.append({"kind":"depth","mid":h,"score":3.0+minf(2.0,support.size())+_stakes(h,interests)})
+	if not _threats.is_empty() and (not _free.is_empty() or not _mobile.is_empty()):
+		for gap in _gaps(s,occupied,interests):
+			gap.kind="gap"
+			requests.append(gap)
+	requests.sort_custom(func(a,b):return a.score>b.score if a.score!=b.score else a.mid<b.mid)
+	var targets := []
+	var depth_checks := 0
+	for row in requests:
+		priorities.append({"kind":row.kind,"mid":row.mid,"target":row.get("target",row.mid),"score":row.score})
+		if row.kind=="counter":
+			targets.append(row.target)
+			if targets.size()<=6:
+				var available := pool.filter(func(u):return not orders.has(u) and not front.guards.has(u))
+				screen.assign_counter(s,evaluator,field,available,row.target)
+				for u in screen.orders:
+					_mobile.erase(u)
+			continue
+		if sectors.any(func(seg):return HexGrid.distance(seg.mid,row.mid)<=2):
+			continue
+		if row.kind=="depth":
+			if depth_checks<4:
+				depth_checks+=1
+				Elastic.reinforce(s,side,self,screen,front,field,row.mid)
+			continue
+		var gap: Dictionary = row
+		var pick := _choose(s,side,_free,gap.cells,field,gap.wings)
+		var role := "screen"
+		if pick.is_empty():
+			role = "reserve"
+			pick = _reserve(s,side,gap,field)
+		if pick.is_empty():
+			continue
+		_post(pick,role)
+		if role=="reserve":
+			cover[pick.uid] = {"turn":s.turn,"mid":gap.mid,"enemy":gap.enemy,"position":pick.target}
+		for h in gap.wings:
+			var u: String = _anchors[h]
+			if not screen.posts.has(u):
+				front.guards[u] = h
+		sectors.append({"wings":gap.wings,"mid":gap.mid,"enemy":gap.enemy,"unit":pick.uid,"role":role,"target":pick.target})
+	screen.standby(s,evaluator,pool.filter(func(u):return not orders.has(u) and not front.guards.has(u)),targets)
+
+
+func plan(s: GameState, side: String, planner, front, screen, queue: Array, protected_ids: Array, field: Callable, evaluator, counter_protected: Array) -> void:
 	reset()
 	if not front.active or s.phase!=GameState.Phase.MOVEMENT:
 		return
 	var occupied := _collect(s,side,planner,front,screen,queue,protected_ids)
+	screen.opportunities(s,side,_anchors)
+	var pool: Array = screen.counter_pool(s,planner,evaluator,queue,counter_protected)
 	_withdraw(s,side,field)
-	Elastic.reinforce(s,side,self,screen,front,field)
+	_allocate(s,side,planner,front,screen,occupied,field,evaluator,pool)
 	Elastic.shorten(s,side,self,planner,screen,front,queue,protected_ids,field)
-	if not _threats.is_empty() and (not _free.is_empty() or not _mobile.is_empty()):
-		for gap in _gaps(s,occupied,planner):
-			if sectors.any(func(seg):return HexGrid.distance(seg.mid,gap.mid)<=2):
-				continue
-			var pick := _choose(s,side,_free,gap.cells,field,gap.wings)
-			var role := "screen"
-			if pick.is_empty():
-				role = "reserve"
-				pick = _reserve(s,side,gap,field)
-			if pick.is_empty():
-				continue
-			_post(pick,role)
-			if role=="reserve":
-				cover[pick.uid] = {"turn":s.turn,"mid":gap.mid,"enemy":gap.enemy,"position":pick.target}
-			for h in gap.wings:
-				var u: String = _anchors[h]
-				if not screen.posts.has(u):
-					front.guards[u] = h
-			sectors.append({"wings":gap.wings,"mid":gap.mid,"enemy":gap.enemy,"unit":pick.uid,"role":role,"target":pick.target})
 	# 仅轮换非接敌、非任务锁定的机动守军。接防抵达前旧守军仍归 guards 管理。
 	for u in front.guards:
 		var h: String = front.guards[u]

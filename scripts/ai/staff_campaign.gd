@@ -950,6 +950,7 @@ func _assess(s: GameState, o: Dictionary, ids: Array) -> Dictionary:
 		"vanguard":vanguard,"advance":o.tasks.any(func(t):return t.code=="clear" and t.has("vanguard")),
 		"breach":o.tasks.any(func(t):return t.get("breach",false)),
 		"blocked":blocked,"hold":o.hold,"done":finished,"supplied":supplied,"route":route,
+		"secured":missing.is_empty() and o.hold and o.expires<0 and not o.get("single_phase",false),
 		"report":"%s · %s\n%s%s" % [NAMES[o.fid], "待入场" if ids.is_empty() else time_label,
 			"已达成 " + "、".join(held) + "　" if not held.is_empty() else "",
 			"、".join(missing+alerts) if not missing.is_empty() or not alerts.is_empty() else ("继续固守" if not finished else "任务完成")]}
@@ -1289,7 +1290,7 @@ static func target(s: GameState, uid: String, info: Dictionary, occupied: Dictio
 		var d := float(HexGrid.distance(start,h))
 		if h in info.primary:
 			d -= 2.0
-		if not s.enemy_units_at(h,"allied").is_empty():
+		if not s.enemy_units_at(h,s.unit_side(uid)).is_empty():
 			d -= 1.0
 		d += 3.0 * int(occupied.get(h,0))
 		if d < score:

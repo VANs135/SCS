@@ -83,6 +83,12 @@ func step() -> Dictionary:
 	return result
 
 
+func battlefield_snapshot() -> Dictionary:
+	if brain is SimpleAIScript and brain.planner!=null:
+		return brain.planner.battlefield_snapshot()
+	return {}
+
+
 func campaign_options() -> Dictionary:
 	if brain is SimpleAIScript and brain.planner != null:
 		return brain.planner.corridor.request_snapshot()
@@ -200,8 +206,13 @@ func plan_state() -> Dictionary:
 			var result: Dictionary = p.plan_state()
 			if brain is TacticalAIScript:
 				result["secondary"] = brain.secondary.orders.duplicate(true)
+				result["encirclement"] = brain.ring.snapshot()
+				result["breakthrough"] = {"attack":brain.breakthrough.attack.duplicate(true),
+						"fought":brain.breakthrough.fought,"sweep":brain.breakthrough.sweep.duplicate(true)}
 				result["perimeter"] = brain.defense.orders.duplicate(true)
 				result["front"] = {"sectors":brain.front_sectors.sectors.duplicate(true),
+						"priorities":brain.front_sectors.priorities.duplicate(true),
+						"counter_battles":brain.line_screen.battles.duplicate(),"followups":brain.line_screen.followups.duplicate(true),
 						"assignments":brain.front_sectors.orders.duplicate(true),"guards":brain.field_front.guards.duplicate(),
 						"breaches":brain.line_screen.breaches.duplicate(true),"flanks":brain.line_screen.flanks.duplicate(),
 						"posts":brain.line_screen.posts.duplicate(),"counter":brain.line_screen.orders.duplicate(true)}

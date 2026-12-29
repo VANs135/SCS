@@ -201,7 +201,7 @@ func repair(s: GameState, side: String, field: Callable, held: Array) -> Diction
 
 
 ## 支点已有驻军后，把多余兵力投向附近的敌军。优先切断后路的敌人和孤立目标。
-func pursue(s: GameState, side: String, u: String, reach: Dictionary, evaluator, occupied: Dictionary) -> Dictionary:
+func pursue(s: GameState, side: String, u: String, reach: Dictionary, evaluator, occupied: Dictionary, bypass: Array = []) -> Dictionary:
 	if not active or exempt.has(u) or guards.has(u) or s.is_artillery(u) or not s.regular_combat_unit(u) or s.is_dg(u) or s.is_oos(u):
 		return {}
 	var start: String = s.unit_state[u].hex
@@ -219,7 +219,7 @@ func pursue(s: GameState, side: String, u: String, reach: Dictionary, evaluator,
 	var best := {}
 	for target in enemy:
 		var dist := HexGrid.distance(start,target)
-		if dist>7 or int(pursuit.get(target,0))>=3:
+		if target in bypass or dist>7 or int(pursuit.get(target,0))>=3:
 			continue
 		var west: bool = river_front and s.profile.is_west_of_krinka_mius(s,target)
 		if s.profile.attack_block_reason(s,u,target)!="" or (not near_point and dist>4 and not west):
