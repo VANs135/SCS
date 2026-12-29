@@ -1,6 +1,6 @@
 extends SceneTree
 
-## INS 桥型数据补全验收：198 条实桥 / 17 条轻桥 / 7 个整格桥（含 A.49.7 浮桥）。
+## INS 桥型数据补全验收：198 条实桥 / 16 条轻桥 / 7 个整格桥（含 A.49.7 浮桥）。
 ## 桥只有“存在 / 不存在”两种状态；不设候选桥层，工兵架桥另算。
 
 var fails := 0
@@ -32,19 +32,19 @@ func _run() -> void:
 	var bdb: Dictionary = gs.map.get("meta", {}).get("bridge_db", {})
 	# ---- AC-1 / AC-2：汇总口径
 	check("AC-1 实桥无向边 198", int(bdb.get("bridge_edges", 0)), 198)
-	check("AC-2 normal 181", int(bdb.get("normal", 0)), 181)
-	check("AC-2 light 17", int(bdb.get("light", 0)), 17)
+	check("AC-2 normal 182", int(bdb.get("normal", 0)), 182)
+	check("AC-2 light 16", int(bdb.get("light", 0)), 16)
 	var by_route: Dictionary = bdb.get("by_route", {})
 	check("AC-2 按 route primary 39", int(by_route.get("primary", 0)), 39)
 	check("AC-2 按 route secondary 129", int(by_route.get("secondary", 0)), 129)
 	check("AC-2 按 route rail 30", int(by_route.get("rail", 0)), 30)
 	var by_type: Dictionary = bdb.get("by_type", {})
-	check("AC-2 road_primary 38", int(by_type.get("road_primary", 0)), 38)
-	check("AC-2 road_secondary 114", int(by_type.get("road_secondary", 0)), 114)
-	check("AC-2 rail 29", int(by_type.get("rail", 0)), 29)
-	check("AC-2 light_road_primary 1", int(by_type.get("light_road_primary", 0)), 1)
-	check("AC-2 light_road_secondary 15", int(by_type.get("light_road_secondary", 0)), 15)
-	check("AC-2 light_rail 1", int(by_type.get("light_rail", 0)), 1)
+	check("AC-2 road_primary 39", int(by_type.get("road_primary", 0)), 39)
+	check("AC-2 road_secondary 113", int(by_type.get("road_secondary", 0)), 113)
+	check("AC-2 rail 30", int(by_type.get("rail", 0)), 30)
+	check("AC-2 light_road_primary 0", int(by_type.get("light_road_primary", 0)), 0)
+	check("AC-2 light_road_secondary 16", int(by_type.get("light_road_secondary", 0)), 16)
+	check("AC-2 light_rail 0", int(by_type.get("light_rail", 0)), 0)
 
 	# ---- AC-3：实桥明细全部有 route，且无 none
 	var records := 0
@@ -105,13 +105,27 @@ func _run() -> void:
 		check("1.16 方框装甲可沿轻桥移动",
 			gs.can_enter_for_zoc(armor_plain, "E_Top.37.25", "E_Top.38.25"), true)
 
-	# ---- AC-5：E_Top.47.32 的 NE 边
+	# ---- AC-5：E_Top.47.32 的 NE 边（2026-12-30 地图库把这条铁路桥改回普通桥）
 	var ac5 := _bridge_rec(gs, "E_Top.47.32", "E_Top.48.33")
-	check("AC-5 E_Top.47.32-NE 是铁路轻桥", str(ac5.get("bridge_type", "")), "light_rail")
+	check("AC-5 E_Top.47.32-NE 是普通铁路桥", str(ac5.get("bridge_type", "")), "rail")
 	check("AC-5 route=rail", str(ac5.get("route", "")), "rail")
 	check("AC-5 rail_bridge=true", bool(ac5.get("rail_bridge", false)), true)
+	check("AC-5 notank=false", bool(ac5.get("notank", true)), false)
+	check("AC-5 bridge_kind=normal", str(ac5.get("bridge_kind", "")), "normal")
 	check("AC-5 hexsides 含 railroad",
 		str((gs.hexes["E_Top.47.32"].get("hexsides", {}) as Dictionary).get("NE", "")).contains("railroad"), true)
+
+	# ---- AC-5b：D.1.32 Lieshout 改回普通桥（桥名册 bridges.json 同步）
+	var ac5b := _bridge_rec(gs, "D.1.32", "D.2.33")
+	check("AC-5b D.1.32-NE 是普通公路桥", str(ac5b.get("bridge_type", "")), "road_primary")
+	check("AC-5b notank=false", bool(ac5b.get("notank", true)), false)
+
+	# ---- AC-5c：E_Top.46.33 的 NE 边是新标的限重桥
+	var ac5c := _bridge_rec(gs, "E_Top.46.33", "E_Top.47.33")
+	check("AC-5c E_Top.46.33-NE 是限重公路桥", str(ac5c.get("bridge_type", "")), "light_road_secondary")
+	check("AC-5c notank=true", bool(ac5c.get("notank", false)), true)
+	check("AC-5c hexsides 含 light_bridge",
+		str((gs.hexes["E_Top.46.33"].get("hexsides", {}) as Dictionary).get("NE", "")).contains("light_bridge"), true)
 
 	# ---- AC-6：A.48.5 整格桥
 	var ac6: Dictionary = gs.hexes["A.48.5"].get("bridge_hex", {})

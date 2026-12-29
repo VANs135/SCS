@@ -381,9 +381,9 @@
       ],
       "catalog_id": "D1.32",
       "route": "primary",
-      "bridge_kind": "light",
-      "bridge_type": "light_road_primary",
-      "notank": true,
+      "bridge_kind": "normal",
+      "bridge_type": "road_primary",
+      "notank": false,
       "map_bridge_id": "E:D.1.32|D.2.33"
     },
     {
