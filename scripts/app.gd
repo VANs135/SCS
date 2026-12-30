@@ -6412,7 +6412,11 @@ func _rebuild_settings_window() -> void:
 	reset.focus_mode = Control.FOCUS_NONE
 	reset.custom_minimum_size = Vector2(84, 22)
 	reset.add_theme_font_size_override("font_size", 9)
-	_choice_button(reset, false)
+	reset.add_theme_stylebox_override("normal", _tool_toggle_style(false))
+	reset.add_theme_stylebox_override("hover", _tool_toggle_style(true))
+	reset.add_theme_stylebox_override("pressed", _tool_toggle_style(true))
+	reset.add_theme_color_override("font_color", Color(0.72, 0.66, 0.55))
+	reset.add_theme_color_override("font_hover_color", Color(0.85, 0.64, 0.29))
 	reset.pressed.connect(func():
 		AppSettings.reset()
 		AppSettings.apply(get_window())
