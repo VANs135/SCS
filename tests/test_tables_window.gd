@@ -77,6 +77,10 @@ func _test_window_per_work() -> void:
 		check(work + " first tab is the terrain chart", str(w.page_titles()[0]), "地形效果")
 		var tec: Dictionary = w.page_table(0)
 		check(work + " TEC header follows its own columns", tec.get("header", []), want["header"])
+		# 窗要小到能一边看表一边点盘面：列宽按内容实测，四作都不许超过屏宽一半。
+		var card_w: float = w._card.size.x
+		check(work + " tables window stays narrow",
+			card_w <= minf(420.0, w.get_viewport_rect().size.x * 0.5), true)
 		check(work + " TEC prints every terrain row", (tec.get("rows", []) as Array).size(),
 			int(want["rows"]))
 		var notes: Array = tec.get("notes", [])
@@ -158,12 +162,14 @@ func _test_app_entry() -> void:
 		await process_frame
 	var st = app.state
 	check("game state loaded", st != null and not st.hexes.is_empty(), true)
-	# 设置菜单进表格窗：非模态（根控件不吃输入），窗只由玩家关。
-	app._on_menu_id(3)
+	# 底栏「表格」键进表格窗（右上菜单里已经没有这一项）：非模态（根控件不吃输入），窗只由玩家关。
+	check("tables button is in the bottom bar",
+		app.tables_button != null and app.tables_button.get_parent() == app.tool_bar.get_child(0), true)
+	app.tables_button.pressed.emit()
 	for i in 4:
 		await process_frame
 	var win = app.tables_window
-	check("menu opens the tables window", win != null and win.visible, true)
+	check("tables button opens the tables window", win != null and win.visible, true)
 	check("tables window is non-modal", win.mouse_filter, Control.MOUSE_FILTER_IGNORE)
 	check("tables window starts on the terrain chart", str(win.page_titles()[0]), "地形效果")
 	check("tables window sits in the top-right", win.card_position().x > 400.0, true)

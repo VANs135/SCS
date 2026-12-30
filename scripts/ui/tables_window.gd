@@ -18,8 +18,13 @@ const C_AMBER := Color(0.95, 0.72, 0.36)
 const C_LINE := Color(0.40, 0.33, 0.22)
 const C_ROW := Color(0.16, 0.14, 0.12, 0.55)
 
-const HEAD_SIZE := 8.5
-const CELL_SIZE := 8.5
+const HEAD_SIZE := 7.5
+const CELL_SIZE := 7.5
+## 列宽按内容实测（表头与各格文字量最宽的那个）再加这点留白；
+## 上限只用来兜住 FJ 备注这类长句，超出的走 tooltip，不把整张表撑宽。
+const CELL_PAD := 6.0
+const COL_MAX := 148.0
+const COL_MIN := 26.0
 
 var _built := false
 var _card: PanelContainer
@@ -75,49 +80,51 @@ func _build() -> void:
 	add_child(card)
 
 	var margin := MarginContainer.new()
-	margin.add_theme_constant_override("margin_left", 8)
-	margin.add_theme_constant_override("margin_right", 8)
-	margin.add_theme_constant_override("margin_top", 5)
-	margin.add_theme_constant_override("margin_bottom", 5)
+	margin.add_theme_constant_override("margin_left", 5)
+	margin.add_theme_constant_override("margin_right", 5)
+	margin.add_theme_constant_override("margin_top", 3)
+	margin.add_theme_constant_override("margin_bottom", 3)
 	card.add_child(margin)
 
 	var root := VBoxContainer.new()
-	root.add_theme_constant_override("separation", 2)
+	root.add_theme_constant_override("separation", 1)
 	margin.add_child(root)
 
 	var head := HBoxContainer.new()
-	head.add_theme_constant_override("separation", 6)
+	head.add_theme_constant_override("separation", 5)
 	# 标题行就是窗把手：按住拖走整张卡（页签、表体、关闭键各管各的）。
 	head.mouse_filter = Control.MOUSE_FILTER_STOP
 	head.mouse_default_cursor_shape = Control.CURSOR_DRAG
 	head.gui_input.connect(_on_head_gui_input)
 	root.add_child(head)
 
-	var title_box := VBoxContainer.new()
+	var title_box := HBoxContainer.new()
 	title_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	title_box.add_theme_constant_override("separation", 0)
+	title_box.add_theme_constant_override("separation", 5)
 	title_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	head.add_child(title_box)
 
 	_title_label = Label.new()
 	_title_label.text = "表格"
-	_title_label.add_theme_font_size_override("font_size", 12)
+	_title_label.add_theme_font_size_override("font_size", 10)
 	_title_label.add_theme_color_override("font_color", C_AMBER)
 	_title_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	title_box.add_child(_title_label)
 
+	# 副标题与标题同一行：省一整行高度，留白只留字间那一点。
 	_subtitle_label = Label.new()
-	_subtitle_label.add_theme_font_size_override("font_size", 7.5)
+	_subtitle_label.add_theme_font_size_override("font_size", 7)
 	_subtitle_label.add_theme_color_override("font_color", C_MUTED)
 	_subtitle_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_subtitle_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	title_box.add_child(_subtitle_label)
 
 	_close_button = Button.new()
 	_close_button.text = "关闭"
 	_close_button.focus_mode = Control.FOCUS_NONE
 	_close_button.flat = true
-	_close_button.custom_minimum_size = Vector2(40, 18)
-	_close_button.add_theme_font_size_override("font_size", 8)
+	_close_button.custom_minimum_size = Vector2(32, 16)
+	_close_button.add_theme_font_size_override("font_size", 7.5)
 	_close_button.add_theme_color_override("font_color", C_TEXT)
 	_close_button.add_theme_color_override("font_hover_color", Color.WHITE)
 	_close_button.pressed.connect(close)
@@ -142,15 +149,15 @@ func _build() -> void:
 
 	_page_box = VBoxContainer.new()
 	_page_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_page_box.add_theme_constant_override("separation", 1)
+	_page_box.add_theme_constant_override("separation", 0)
 	_scroll.add_child(_page_box)
 
 	_note_label = Label.new()
 	_note_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_note_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_note_label.add_theme_font_size_override("font_size", 8)
+	_note_label.add_theme_font_size_override("font_size", 6.5)
 	_note_label.add_theme_color_override("font_color", C_MUTED)
-	_note_label.add_theme_constant_override("line_spacing", 1)
+	_note_label.add_theme_constant_override("line_spacing", 0)
 	root.add_child(_note_label)
 
 
@@ -308,7 +315,7 @@ func _rebuild_tabs() -> void:
 		b.text = str(spec.get("tab", spec.get("title", "")))
 		b.focus_mode = Control.FOCUS_NONE
 		b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-		b.add_theme_font_size_override("font_size", 9)
+		b.add_theme_font_size_override("font_size", 8)
 		b.pressed.connect(_show_page.bind(i))
 		_tabs.add_child(b)
 		_tab_buttons.append(b)
@@ -325,11 +332,11 @@ func _restyle_tabs() -> void:
 		style.bg_color = C_LINE if active else Color(0.13, 0.115, 0.10, 0.75)
 		style.border_color = C_AMBER if active else Color(C_LINE, 0.55)
 		style.set_border_width_all(1)
-		style.set_corner_radius_all(4)
-		style.content_margin_left = 4
-		style.content_margin_right = 4
-		style.content_margin_top = 1
-		style.content_margin_bottom = 1
+		style.set_corner_radius_all(3)
+		style.content_margin_left = 3
+		style.content_margin_right = 3
+		style.content_margin_top = 0
+		style.content_margin_bottom = 0
 		b.add_theme_stylebox_override("normal", style)
 		var hover := style.duplicate() as StyleBoxFlat
 		hover.bg_color = C_LINE.lightened(0.12) if active else C_LINE.darkened(0.15)
@@ -351,15 +358,39 @@ func _show_page(index: int) -> void:
 	var header: Array = spec.get("header", [])
 	var widths: Array = spec.get("widths", [])
 	var rows: Array = spec.get("rows", [])
-	_page_box.add_child(_make_row(header, widths, true))
+	# 列宽按内容实测：每列取表头与各格文字里最宽的那个，只加一点内边距，
+	# 不留整块空白（玩家要一边看表一边点盘面，窗越窄越好）。
+	var tight := _tight_widths(header, rows, widths)
+	_page_box.add_child(_make_row(header, tight, true))
 	for i in rows.size():
-		_page_box.add_child(_make_row(rows[i], widths, false, i % 2 == 1))
+		_page_box.add_child(_make_row(rows[i], tight, false, i % 2 == 1))
 	var notes: Array = spec.get("notes", [])
 	_note_label.text = "\n".join(PackedStringArray(notes))
 	if _scroll != null:
 		_scroll.scroll_vertical = 0
 	if visible:
 		_fit_card()
+
+
+## 实测列宽：表头与各格都用同一字号量一遍，取最宽再补 CELL_PAD。
+## fallback 只是列数下限的兜底（列数以备料列/表头列数取大者）。
+func _tight_widths(header: Array, rows: Array, fallback: Array) -> Array:
+	var font := ThemeDB.fallback_font
+	var cols: int = maxi(header.size(), (fallback as Array).size() if not fallback.is_empty() else 0)
+	for row in rows:
+		cols = maxi(cols, (row as Array).size())
+	var out: Array = []
+	for i in cols:
+		var widest := 0.0
+		if i < header.size():
+			widest = font.get_string_size(str(header[i]), HORIZONTAL_ALIGNMENT_LEFT, -1, HEAD_SIZE).x
+		for row in rows:
+			var arr: Array = row
+			if i < arr.size():
+				widest = maxf(widest, font.get_string_size(
+					str(arr[i]), HORIZONTAL_ALIGNMENT_LEFT, -1, CELL_SIZE).x)
+		out.append(clampf(widest + CELL_PAD, COL_MIN, COL_MAX))
+	return out
 
 
 func _make_row(cells: Array, widths: Array, is_head: bool, striped: bool = false) -> Control:
@@ -369,17 +400,17 @@ func _make_row(cells: Array, widths: Array, is_head: bool, striped: bool = false
 		var bg := StyleBoxFlat.new()
 		bg.bg_color = C_ROW if not is_head else Color(0.20, 0.165, 0.115, 0.92)
 		bg.set_corner_radius_all(2)
-		bg.content_margin_left = 2
-		bg.content_margin_right = 2
-		bg.content_margin_top = 1
-		bg.content_margin_bottom = 1
+		bg.content_margin_left = 1
+		bg.content_margin_right = 1
+		bg.content_margin_top = 0
+		bg.content_margin_bottom = 0
 		holder.add_theme_stylebox_override("panel", bg)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 5)
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	holder.add_child(row)
 	for i in cells.size():
-		var w: float = float(widths[i]) if i < widths.size() else 72.0
+		var w: float = float(widths[i]) if i < widths.size() else 64.0
 		var label := Label.new()
 		label.text = str(cells[i])
 		label.custom_minimum_size = Vector2(w, 0)
@@ -387,7 +418,13 @@ func _make_row(cells: Array, widths: Array, is_head: bool, striped: bool = false
 		label.add_theme_font_size_override("font_size", HEAD_SIZE if is_head else CELL_SIZE)
 		label.add_theme_color_override("font_color", C_AMBER if is_head else C_TEXT)
 		if not is_head:
-			label.clip_text = true
+			# 塞不下的格子改成折行，不把字截掉（长备注只多占一行，窗不加宽）。
+			var need := label.get_theme_default_font().get_string_size(
+				label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, CELL_SIZE).x
+			if need > w - 2.0:
+				label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			else:
+				label.clip_text = true
 			label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 			var tip := str(cells[i]).strip_edges()
 			if tip.length() > 0:
@@ -983,3 +1020,4 @@ func _num(value) -> String:
 			return str(int(roundf(f)))
 		return str(f)
 	return str(value)
+

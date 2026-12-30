@@ -153,6 +153,10 @@ var menu_chip: PanelContainer
 var menu_popup: PopupMenu
 var guide_window
 var tables_window
+## 底栏常驻的「表格」键（表格窗入口，不再藏在右上菜单里）。
+var tables_button: Button
+## 局内「设置」窗：全屏 / 界面缩放 / 盘面填色 / 恢复默认，改完即时生效并落盘。
+var settings_window: PanelContainer
 ## 回主菜单的二次确认小窗：跟结算提示不是一只框，只摆一句提醒和两个按钮。
 var exit_confirm: PanelContainer
 var exit_confirm_body: Label
@@ -915,6 +919,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			guide_window.close()
 		get_viewport().set_input_as_handled()
 		return
+	if settings_window_open() and event.is_action_pressed("ui_cancel"):
+		get_viewport().set_input_as_handled()
+		_hide_settings()
+		return
 	if event is InputEventKey:
 		var key := event as InputEventKey
 		if key.pressed and not key.echo and key.ctrl_pressed and key.keycode == KEY_Z:
@@ -1252,16 +1260,16 @@ func _build_menu_chip() -> void:
 	b.flat = true
 	b.add_theme_font_size_override("font_size", 15)
 	b.add_theme_color_override("font_color", Color(0.93, 0.89, 0.82))
-	b.tooltip_text = "设置：操作说明 / 下载记录 / 回主菜单"
+	b.tooltip_text = "菜单：操作说明 / 设置 / 下载记录 / 回主菜单"
 	b.pressed.connect(_open_menu)
 	menu_chip.add_child(b)
 
-	# 右上角设置菜单：先给玩家“操作说明 / 下载记录 / 回主菜单”，
-	# 操作说明是独立覆盖层，不常驻挤压盘面。
+	# 右上角菜单：操作说明、局内设置、下载记录、回主菜单。
+	# 表格已经搬到右下角按钮条（跟控制区/VP 并排），不再藏在这一层里。
 	menu_popup = PopupMenu.new()
 	menu_popup.name = "设置菜单"
 	menu_popup.add_item("操作说明", 0)
-	menu_popup.add_item("表格", 3)
+	menu_popup.add_item("设置", 4)
 	menu_popup.add_item("下载记录", 1)
 	menu_popup.add_separator()
 	menu_popup.add_item("回主菜单", 2)
@@ -1291,8 +1299,8 @@ func _on_menu_id(id: int) -> void:
 		_open_log_download()
 	elif id == 2:
 		_show_exit_confirm()
-	elif id == 3:
-		_open_tables()
+	elif id == 4:
+		_show_settings()
 
 
 ## 「表格」窗：只读各作自己的图表库（TEC / CRT / 炮击空袭），不参与任何规则判定；
@@ -6139,7 +6147,17 @@ func _build_tools() -> void:
 
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 3)
+	h.alignment = BoxContainer.ALIGNMENT_END
 	tool_bar.add_child(h)
+
+	# 表格窗的常驻入口：和底栏其他按钮同一形制，排在「控制区」左边。
+	tables_button = _tool_button("表格", 50)
+	tables_button.tooltip_text = "印刷表格：地形效果 / 战斗表 / 炮击或空袭表"
+	tables_button.add_theme_stylebox_override("normal", _tool_toggle_style(false))
+	tables_button.add_theme_color_override("font_color", Color(0.72, 0.66, 0.55))
+	tables_button.add_theme_color_override("font_hover_color", Color(0.85, 0.64, 0.29))
+	tables_button.pressed.connect(_open_tables)
+	h.add_child(tables_button)
 
 	toggle_zone = _tool_button("控制区", 62)
 	toggle_zone.pressed.connect(func(): _toggle_overlay("zoc"))
@@ -6184,6 +6202,11 @@ func _build_tools() -> void:
 	end_button.add_theme_color_override("font_disabled_color", Color(0.33, 0.30, 0.25))
 	end_button.pressed.connect(func(): _on_action("end"))
 	h.add_child(end_button)
+	# 底栏整体靠右：宽度按实际按钮量出来，别留固定空档把按钮挤到左边。
+	# 界面缩放、换语言会改变按钮实测宽，跟着再对齐一次。
+	tool_bar.offset_left = -8.0 - h.get_combined_minimum_size().x
+	h.minimum_size_changed.connect(func():
+		tool_bar.offset_left = -8.0 - h.get_combined_minimum_size().x)
 	_refresh_toggles()
 
 
@@ -6294,6 +6317,159 @@ func _toggle_overlay(kind: String) -> void:
 			show_supply = not show_supply
 	_refresh_toggles()
 	_refresh()
+
+
+## 局内设置：窗口改显示、盘面改填色浓度，都即时生效并落盘（AppSettings），
+## 不用退回主菜单；小窗贴中，盘面照旧在背后能看能点。
+func _ensure_settings_window() -> PanelContainer:
+	if settings_window == null or not is_instance_valid(settings_window):
+		settings_window = PanelContainer.new()
+		settings_window.name = "设置窗"
+		settings_window.mouse_filter = Control.MOUSE_FILTER_STOP
+		settings_window.visible = false
+		var s := _style(Color(0.063, 0.102, 0.141, 0.99), Color(0.95, 0.72, 0.36, 1.0), 6)
+		s.content_margin_left = 10
+		s.content_margin_right = 10
+		s.content_margin_top = 7
+		s.content_margin_bottom = 8
+		settings_window.add_theme_stylebox_override("panel", s)
+		add_child(settings_window)
+	_rebuild_settings_window()
+	return settings_window
+
+
+## 每次改动都重建一次内容：选中态、缩放刻度、全屏开关跟着新值走，不另存一份状态。
+func _rebuild_settings_window() -> void:
+	if settings_window == null or not is_instance_valid(settings_window):
+		return
+	for c in settings_window.get_children():
+		settings_window.remove_child(c)
+		c.queue_free()
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 5)
+	settings_window.add_child(v)
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 10)
+	v.add_child(head)
+	var title := _label("★ 设置", 11, Color(0.95, 0.95, 0.90))
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(title)
+	var close_button := Button.new()
+	close_button.text = "关闭"
+	close_button.flat = true
+	close_button.focus_mode = Control.FOCUS_NONE
+	close_button.custom_minimum_size = Vector2(32, 16)
+	close_button.add_theme_font_size_override("font_size", 7.5)
+	close_button.add_theme_color_override("font_color", Color(0.88, 0.86, 0.80))
+	close_button.pressed.connect(_hide_settings)
+	head.add_child(close_button)
+
+	# 盘面填色：可移动范围、可放增援格、撤离格、撤退/推进落点共用这一档。
+	var fill_row := _settings_line(v, "盘面填色")
+	for style_key in AppSettings.FILL_STYLES:
+		var key := str(style_key)
+		var on := key == AppSettings.fill_style
+		var chip := _settings_chip(str(AppSettings.FILL_STYLE_LABELS.get(key, key)), on, func():
+			AppSettings.set_fill_style(key)
+			if board != null:
+				board.queue_redraw()
+			_rebuild_settings_window())
+		chip.name = "FillStyle_" + key
+		fill_row.add_child(chip)
+
+	var scale_row := _settings_line(v, "界面缩放")
+	for s_value in AppSettings.SCALES:
+		var scale_value := float(s_value)
+		var scale_on := absf(scale_value - AppSettings.ui_scale) < 0.01
+		var scale_chip := _settings_chip("%d%%" % int(round(scale_value * 100.0)), scale_on, func():
+			AppSettings.set_ui_scale(scale_value)
+			AppSettings.apply(get_window())
+			_rebuild_settings_window())
+		scale_chip.name = "UIScale_%d" % int(round(scale_value * 100.0))
+		scale_row.add_child(scale_chip)
+
+	var screen_row := _settings_line(v, "窗口")
+	var windowed := _settings_chip("窗口", not AppSettings.fullscreen, func():
+		AppSettings.set_fullscreen(false)
+		AppSettings.apply(get_window())
+		_rebuild_settings_window())
+	windowed.name = "Display_Windowed"
+	screen_row.add_child(windowed)
+	var full := _settings_chip("全屏", AppSettings.fullscreen, func():
+		AppSettings.set_fullscreen(true)
+		AppSettings.apply(get_window())
+		_rebuild_settings_window())
+	full.name = "Display_Fullscreen"
+	screen_row.add_child(full)
+
+	var tail := HBoxContainer.new()
+	tail.add_theme_constant_override("separation", 6)
+	tail.alignment = BoxContainer.ALIGNMENT_END
+	v.add_child(tail)
+	var reset := Button.new()
+	reset.name = "SettingsReset"
+	reset.text = "恢复默认"
+	reset.focus_mode = Control.FOCUS_NONE
+	reset.custom_minimum_size = Vector2(84, 22)
+	reset.add_theme_font_size_override("font_size", 9)
+	_choice_button(reset, false)
+	reset.pressed.connect(func():
+		AppSettings.reset()
+		AppSettings.apply(get_window())
+		if board != null:
+			board.queue_redraw()
+		_rebuild_settings_window())
+	tail.add_child(reset)
+
+
+func _settings_line(v: VBoxContainer, title: String) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 4)
+	v.add_child(row)
+	var caption := _label(title, 9, Color(0.88, 0.86, 0.80))
+	caption.custom_minimum_size = Vector2(58, 0)
+	caption.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(caption)
+	return row
+
+
+func _settings_chip(text_value: String, on: bool, cb: Callable) -> Button:
+	var b := Button.new()
+	b.text = text_value
+	b.focus_mode = Control.FOCUS_NONE
+	b.custom_minimum_size = Vector2(48, 22)
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.add_theme_font_size_override("font_size", 9)
+	var base := Color(0.20, 0.165, 0.115, 0.92) if on else Color(0.070, 0.059, 0.043, 1.0)
+	var line := Color(0.95, 0.72, 0.36, 1.0) if on else Color(0.231, 0.180, 0.133, 1.0)
+	b.add_theme_stylebox_override("normal", _style(base, line, 4))
+	b.add_theme_stylebox_override("hover", _style(base.lightened(0.10), line.lightened(0.12), 4))
+	b.add_theme_stylebox_override("pressed", _style(base.darkened(0.08), line, 4))
+	b.add_theme_color_override("font_color",
+		Color(0.95, 0.78, 0.42) if on else Color(0.60, 0.55, 0.46))
+	b.add_theme_color_override("font_hover_color", Color(1.0, 0.96, 0.88))
+	b.pressed.connect(cb)
+	return b
+
+
+func _show_settings() -> void:
+	var win := _ensure_settings_window()
+	win.reset_size()
+	var sz := win.get_combined_minimum_size()
+	win.size = sz
+	var vp := get_viewport_rect().size
+	win.position = ((vp - sz) * 0.5).round()
+	win.move_to_front()
+	win.visible = true
+
+
+func _hide_settings() -> void:
+	if settings_window != null and is_instance_valid(settings_window):
+		settings_window.visible = false
+
+
+func settings_window_open() -> bool:
+	return settings_window != null and is_instance_valid(settings_window) and settings_window.visible
 
 
 ## 回主菜单的二次确认：菜单项与 Esc 都先过这一道，只有点「回主菜单」才真退；

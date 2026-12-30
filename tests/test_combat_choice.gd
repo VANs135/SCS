@@ -27,10 +27,15 @@ func _run() -> void:
 	var st = app.state
 	check("settings menu has five entries", app.menu_popup.get_item_count(), 5)
 	check("settings menu item 0 is help", app.menu_popup.get_item_text(0), "操作说明")
-	check("settings menu item 1 is tables", app.menu_popup.get_item_text(1), "表格")
+	check("settings menu item 1 is settings", app.menu_popup.get_item_text(1), "设置")
 	check("settings menu item 2 is download", app.menu_popup.get_item_text(2), "下载记录")
 	# 索引 3 是分隔线。
 	check("settings menu item 4 is main menu", app.menu_popup.get_item_text(4), "回主菜单")
+	# 表格不再挂在菜单里，改在右下按钮条（与「控制区」同一形制，排在它左边）。
+	check("tables button lives in the bottom bar", app.tables_button != null
+		and app.tables_button.get_parent() == app.tool_bar.get_child(0), true)
+	check("tables button sits left of the zone toggle",
+		app.tables_button.get_index(), app.toggle_zone.get_index() - 1)
 	check("log export has a header", app._log_export_text().contains("SCS 战报日志"), true)
 	check("log export filename ends in .log", app._log_filename().ends_with(".log"), true)
 	var export_path := "user://scs_log_export_test.log"
