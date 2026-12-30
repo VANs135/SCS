@@ -323,6 +323,7 @@ func _staff_spearhead() -> void:
 			continue
 		var start: String = state.unit_state[u].hex
 		var d := HexGrid.distance(start,_nearest(start,planner.staff_points))
+		if staff_mission!=null and staff_mission.spec.get("push",{}).get("lead")==u:d-=4
 		if staff_mission!=null and staff_mission.has("armor") and state.is_armor(u) and d<=7:
 			d -= 3
 		ranked.append({"uid":u,"rank":d-0.15*minf(10.0,state.effective_ma(u))-0.1*minf(8.0,state.effective_attack(u))})

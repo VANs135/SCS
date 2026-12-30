@@ -98,6 +98,40 @@ test('AFB, FJ, INS: preserve unit names, phase limit, locations and coordinates 
   }
 });
 
+test('relief, pocket reduction and follow-up clauses retain wording and the website budget',async t=>{
+  const orders=[
+    {action:'relieve',text:'1GEB师\\步兵师接防斯大林诺'},
+    {action:'encircle',text:'装甲部队兜住各部前方苏军',verb:'兜住'},
+    {action:'reduce',text:'然后歼灭'}
+  ];
+  let result={orders};
+  const c=await start(t,{provider:()=>completion(result)});
+  const payload={intent:orders[0].text+'，'+orders[1].text+orders[2].text,events:[{kind:'axes'}]};
+  assert.deepEqual(await (await c.post(payload)).json(),result);
+  assert.equal(JSON.parse(c.calls[0].opt.body).max_tokens,768);
+  result={orders:[{...orders[1],verb:'撤退'}]};
+  assert.equal((await c.post(payload)).status,502);
+  result={orders:[{text:'合围前方敌军',action:'encircle'},{text:'完成合围后留下步兵监视',action:'screen'},
+    {text:'装甲部队向罗斯托夫推进',action:'advance'},{text:'如果补给线受到威胁，优先恢复交通',action:'supply'}]};
+  assert.deepEqual(await (await c.post({...payload,intent:result.orders.map(o=>o.text).join('，')})).json(),result);
+});
+
+test('free orders permit spoken pauses but protect numbering, limits and clause order',async t=>{
+  const first={action:'relieve',text:'斯大林诺这边交给第一山地师和198步接防'};
+  const second={action:'encircle',text:'十三、十四装把眼前这股苏军围起来'};
+  const orders=[first,second,{action:'reduce',text:'收口后吃掉他们'}];
+  let result={orders};
+  const c=await start(t,{provider:()=>completion(result)});
+  const payload={intent:'大肥鱼，斯大林诺这边，交给第一山地师和198步接防。十三、十四装把眼前这股苏军围起来，收口后吃掉他们。',events:[{kind:'axes'}]};
+  assert.deepEqual(await (await c.post(payload)).json(),result);
+  for(const items of [orders.slice(0,2),[...orders].reverse(),[{...first,text:first.text.replace('198','99')},...orders.slice(1)]]) {
+    result={orders:items};
+    assert.equal((await c.post(payload)).status,502);
+  }
+  result={orders};
+  assert.equal((await c.post({...payload,intent:'本阶段'+payload.intent})).status,502);
+});
+
 test('march: forward only local options, allow the different board coordinates',async t=>{
   const march = {kind:'march', aim:'advance', at:'45.08', destination:'45.09', count:1, caution:false};
   const cover = {...march, aim:'cover', at:'A11.7', destination:'A9.6', caution:true};
@@ -182,6 +216,15 @@ test('objective: separate paused orders from history and reject unbounded model 
     const bad=await start(t,{provider:()=>completion(data)});
     assert.equal((await bad.post(body)).status,502);
   }
+});
+
+test('objective: push keeps the flank and rear guard, with no invented target',async t=>{
+  const body={intent:'南翼别冒进，抽点人把后路看好，主力继续往前压',events:[{kind:'objective',previous:''}]};
+  const plan={action:'push',target:'',limit:'',tasks:['south','road']};
+  const c=await start(t,{provider:()=>completion(plan)});
+  assert.deepEqual(await (await c.post(body)).json(),plan);
+  const bad=await start(t,{provider:()=>completion({...plan,target:'南翼'})});
+  assert.equal((await bad.post(body)).status,502);
 });
 
 test('interpret: send only the written order and accept bounded proposals',async t=>{

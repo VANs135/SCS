@@ -166,6 +166,9 @@ static func assess(s: GameState, g, finishing := false) -> Dictionary:
 	if g.job.verb=="夺取":
 		_lost(s,g.watch,risks,g.job.points)
 	_supply(s,g,risks,finishing)
+	for threat in g.mission.Reaction.observe(s,g):
+		var text: String="%s的 %s 附近新发现敌军（%s）。是否维持原部署？"%[threat.name,Desk.location(threat.site),Desk.location(threat.hex)]
+		risks.append(_issue("flank",threat.hex,text,threat.hex))
 	_strength(s,g,risks,finishing)
 	return _first(g.watch,risks)
 

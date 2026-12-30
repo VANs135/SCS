@@ -33,6 +33,14 @@ static func _pending(s: GameState, goal: Dictionary) -> Array:
 
 ## 只接受完整的单目标令，不能吞掉编制、否定或附加条件。
 static func draft(s: GameState, raw: String) -> Dictionary:
+	var request:=Mission.Courses.Strategy.extract(raw)
+	if request.has("error"):return request
+	if not request.is_empty():
+		return Mission.Courses.Strategy.attach(_draft(s,request.text),request)
+	return _draft(s,raw)
+
+
+static func _draft(s: GameState, raw: String) -> Dictionary:
 	var compound := Mission.parse(s,raw)
 	if not compound.is_empty():
 		return compound
@@ -70,6 +78,7 @@ func start(s: GameState, plan: Dictionary) -> bool:
 		return false
 	if plan.get("intent",{}).has("axes") and not Mission.Axes.valid_assignment(s,plan.goal,plan.intent.axes):
 		return false
+	if not Mission.Field.valid(s,plan.get("intent",{})):return false
 	if plan.has("course") and not Mission.Courses.verify(s,plan):
 		return false
 	side = s.active_side
@@ -100,6 +109,7 @@ func start(s: GameState, plan: Dictionary) -> bool:
 				watch = plan.resume.watch.duplicate(true)
 				_last_gain = plan.resume._last_gain
 				_best = plan.resume._best
+			Mission.Reaction.begin(s,self)
 			s.log_event("参谋分工　"+Mission.describe(plan).replace("\n"," / "))
 	else:
 		if not orders.install(s,plan):
@@ -135,7 +145,8 @@ func check(s: GameState) -> String:
 			remaining = mission.update(s,job,remaining)
 			if not mission.course.is_empty() and mission.course.turn==s.turn:
 				for row in mission.course.rows:
-					if mission.deploying(s) or (row.has("relief") and s.is_on_map(row.uid) and s.unit_state[row.uid].hex==row.to):
+					var pin:=mission.course.has("pin") and is_same(row,mission.course.rows.back())
+					if mission.deploying(s) or ((row.has("relief") or pin) and s.is_on_map(row.uid) and s.unit_state[row.uid].hex==row.to):
 						mission.guards.append(row.uid)
 			if mission.spec.has("post"):
 				var post: Dictionary = mission.spec.post
@@ -147,6 +158,8 @@ func check(s: GameState) -> String:
 						return "分遣队无法就位，请重新部署。"
 				mission.guards.append(post.uid)
 		if remaining.is_empty() and (mission==null or mission.status==""):
+			if mission!=null and mission.spec.has("push"):
+				return "主力已在 %s 方向展开，前压任务完成。"%mission.spec.push.label
 			if job.verb=="分进":
 				progress=mission.axis_report
 				return progress+"。"
@@ -159,6 +172,8 @@ func check(s: GameState) -> String:
 			progress = mission.status
 		if job.verb!="分进" and distance>0 and distance<9000:
 			progress += "，最近部队相距 %d 格" % distance
+		if mission!=null and mission.attempts.get("follow_window")==[s.turn,s.phase]:
+			progress+="\n"+str(mission.attempts.get("follow_note",""))
 		if (until_phase and s.phase_key()!=started_phase) or (expires>=0 and s.turn>expires):
 			return _deadline(progress+"，期限已到。")
 		cost = remaining.size()*10000.0+distance

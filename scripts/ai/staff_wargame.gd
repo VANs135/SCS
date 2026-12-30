@@ -47,7 +47,7 @@ func _fight(s: GameState, h: String, ids: Array, p: Dictionary, column: int, unk
 	var mobile := s.combat_retreat_units(defenders)
 	var a := _capacity(s,ids)
 	var d := _capacity(s,defenders)+unknown
-	var out := {"clear":0,"clean":0,"ownMin":a,"ownMax":0,"enemyMin":d,"enemyMax":0,"enemyTotal":0}
+	var out := {"clear":0,"clean":0,"ownMin":a,"ownMax":0,"enemyMin":d,"enemyMax":0,"enemyTotal":0,"ownTotal":0}
 	var can_leave := not mobile.is_empty() and mobile.size()==defenders.size() and mobile.all(func(u):
 		return not s.retreat_next_hexes(u,h,h,pressure).is_empty())
 	var retreats := {}
@@ -73,6 +73,7 @@ func _fight(s: GameState, h: String, ids: Array, p: Dictionary, column: int, unk
 		out.enemyMin=mini(out.enemyMin,enemy)
 		out.enemyMax=maxi(out.enemyMax,enemy)
 		out.enemyTotal+=weight*enemy
+		out.ownTotal+=weight*own
 		if (d>0 and enemy==d) or (dr>0 and can_leave):
 			out.clear+=weight
 			# 后续固定为无损先头，不假设受损部队依旧有足够兵力守住突破口。
@@ -202,6 +203,40 @@ static func _probe(s: GameState, picture: Dictionary, lead: Dictionary, uid: Str
 			break
 
 
+## 用同一支可见堆顶在两份副本上试走。只统计主力两格内原先能抵达的空格，
+## 不把分遣队自身占据的格子、原出发格或未经核实的损失计作牵制收益。
+static func _access(board: GameState,uid: String,lead: Dictionary,detachment: Dictionary) -> Array:
+	var e:=Supply.preview(board,uid,board.unit_state[uid].hex)
+	e.active_side=e.unit_side(uid)
+	e.phase=GameState.Phase.MOVEMENT
+	e.unit_state[uid].mp_spent=0.0
+	var field:=e.walk_field(uid)
+	var cells:=[]
+	for h in field.get("dist",{}):
+		if h in [detachment.to,detachment.origin] or HexGrid.distance(h,lead.to)>2 or not e.hex_units(h).is_empty() \
+				or e.is_exit_hex(h) or e.is_enclosed_hex(h) or e.stack_room_at(h,e.active_side)<=0 or e.profile.move_block_reason(e,uid,h)!="":continue
+		var path:=e.path_from(field,h)
+		if path.is_empty() or not e.path_steps_passable(uid,path) or e._path_crosses_ferry(path) \
+				or (e._stops_at_prepared_span(e.active_side) and e._path_crosses_prepared_span(path)):continue
+		cells.append(h)
+	return cells
+
+
+static func pin_effect(first: GameState,both: GameState,picture: Dictionary,lead: Dictionary,detachment: Dictionary) -> Dictionary:
+	if not both.has_zoc(detachment.uid) or both.is_armor(detachment.uid) or both.is_enemy_zoc(lead.to,both.active_side):return {}
+	var best:={}
+	for h in both._nb_list[detachment.to]:
+		if not picture.contacts.has(h) or not both.can_enter_for_zoc(detachment.uid,detachment.to,h,both.active_side):continue
+		var enemy: String=picture.contacts[h].top
+		if both.printed_movement(enemy)<=0 or not both.regular_combat_unit(enemy) or both.is_artillery(enemy):continue
+		var before:=_access(_public_board(first,picture,lead.uid),enemy,lead,detachment)
+		if before.is_empty():continue
+		var after:=_access(_public_board(both,picture,lead.uid),enemy,lead,detachment)
+		var denied:=before.size()-after.size()
+		if denied>best.get("denied",0):best={"hex":h,"denied":denied}
+	return best
+
+
 func run(v: GameState, picture: Dictionary, blocked: Dictionary, protected: Dictionary, plan: Dictionary) -> void:
 	var course: Dictionary = plan.course
 	var t: Dictionary = course.target
@@ -211,8 +246,14 @@ func run(v: GameState, picture: Dictionary, blocked: Dictionary, protected: Dict
 	course.erase("order")
 	var report := {"take":-1,"hold":-1,"goal":-1,"counter":-1,"ownMin":0,"ownMax":0,"enemyMin":0,"enemyMax":0,
 		"flank":false,"cut":0 if course.facts.supply else -1,"orderGain":0}
+	report.ownMean=-1
+	report.enemyMean=-1
+	if course.has("pin"):
+		report.denied=course.pin.denied
+		var risk:=_counter(s,course.rows[1].to)
+		report.pinCounter=roundi(risk*100.0/36.0) if risk>=0 else -1
 	course.facts.trial=report
-	var reached := _complete(s,plan.goal)
+	var reached := _satisfied(s,plan)
 	if reached:
 		report.goal=100
 	var clean := 0
@@ -226,6 +267,8 @@ func run(v: GameState, picture: Dictionary, blocked: Dictionary, protected: Dict
 		var fight := _fight(s,t.hex,t.ids,p,t.column,picture.contacts[t.hex].count-1,base,reply)
 		for k in ["ownMin","ownMax","enemyMin","enemyMax"]:
 			report[k]=fight[k]
+		report.ownMean=roundi(fight.ownTotal*100.0/36.0)
+		report.enemyMean=roundi(fight.enemyTotal*100.0/36.0)
 		var moved := _advance(s,t.hex,t.ids,protected)
 		if not t.raid and s.phase==GameState.Phase.MOVEMENT:
 			_order(v,s,picture,blocked,protected,course,fight,moved,base,reply)
@@ -240,7 +283,7 @@ func run(v: GameState, picture: Dictionary, blocked: Dictionary, protected: Dict
 			s.invalidate_zoc()
 			if not moved.has(uid):
 				uid=moved.keys()[0]
-			if not reached and _complete(s,plan.goal):
+			if not reached and _satisfied(s,plan):
 				report.goal=report.take
 	var counter := _counter(s,s.unit_state[uid].hex)
 	if counter>=0:
@@ -248,6 +291,18 @@ func run(v: GameState, picture: Dictionary, blocked: Dictionary, protected: Dict
 	if clean>0 and counter>=0:
 		report.hold=roundi(clean*(36-counter)*100.0/1296.0)
 	_probe(s,picture,lead,uid,report)
+
+
+static func _satisfied(s: GameState,plan: Dictionary) -> bool:
+	var intent: Dictionary=plan.get("intent",{})
+	if not intent.has("push"):return _complete(s,plan.goal)
+	var p: Dictionary=intent.push
+	var arrivals:=0
+	for u in s.unit_state:
+		if u in p.nearby or u in intent.get("wing",{}).get("ids",[]) or u==intent.get("post",{}).get("uid"):continue
+		if s.is_on_map(u) and s.unit_side(u)==s.active_side and s.regular_combat_unit(u) and not s.is_artillery(u) \
+				and s.printed_attack(u)>0 and HexGrid.distance(s.unit_state[u].hex,p.hex)<=2:arrivals+=1
+	return arrivals>=2
 
 
 static func summary(f: Dictionary) -> String:
@@ -259,6 +314,11 @@ static func summary(f: Dictionary) -> String:
 		var own := str(r.ownMin) if r.ownMin==r.ownMax else "%d–%d"%[r.ownMin,r.ownMax]
 		var enemy := str(r.enemyMin) if r.enemyMin==r.enemyMax else "%d–%d"%[r.enemyMin,r.enemyMax]
 		lines.append("首战估计我损失%s步、敌损失%s步，无损进占接敌格约%d%%。"%[own,enemy,r.take])
+		if r.get("ownMean",-1)>=0:
+			lines.append("按骰点概率加权，平均我损 %.2f 步、敌损 %.2f 步。"%[r.ownMean/100.0,r.enemyMean/100.0])
+	elif r.has("denied"):
+		lines.append("牵制后，所测敌军在先头两格内可达的空格净减 %d 格。"%r.denied)
+		if r.pinCounter>=0:lines.append("若邻敌立即合击，牵制部队失守约%d%%。"%r.pinCounter)
 	elif f.exposed>0:
 		lines.append("本次机动仅估接敌，不计后续合击。")
 	if r.counter>=0:

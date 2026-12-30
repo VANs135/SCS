@@ -33,6 +33,15 @@ func _geb(id: String) -> void:
 	var slang:="第1Geb师去顶班斯大林诺"
 	var mapped:=Goal.Mission.split_order(s,slang,{"orders":[{"text":slang,"action":"relieve","verb":"去顶班"}]})
 	check("model can interpret new wording",mapped.has("goal") and mapped.intent.axes[0].groups==["1mtn"] and "去顶班" in Goal.Mission.describe(mapped))
+	for hint in ["","顶班","去顶班"]:
+		var first:={"text":slang,"action":"relieve"}
+		if hint!="":first.verb=hint
+		var rows:=[first,{"text":"13装、14装兜住当面苏军","action":"encircle"},{"text":"然后全歼","action":"reduce"}]
+		var flex:=Goal.Mission.split_order(s,slang+"，13装、14装兜住当面苏军然后全歼",{"orders":rows})
+		check("unfamiliar wording with optional verb "+hint,flex.has("goal") and flex.intent.axes[0].groups==["1mtn"] and flex.intent.axes[1].reduce)
+	for word in ["别去","绕开","不许","取消","暂缓","放弃"]:
+		var line: String="1GEB师"+word+"斯大林诺"
+		check("model cannot reword "+word,Goal.Mission.split_order(s,line,{"orders":[{"text":line,"action":"relieve"}]}).has("error"))
 	for bad in ["1GEB师不要接防斯大林诺","1GEB师接防斯大林诺，随后向陌生城推进","13装合围前方敌军，得手后16装向罗斯托夫推进"]:
 		check("reject "+bad,Goal.draft(s,bad).has("error"))
 	if id=="2.4":return
@@ -46,9 +55,11 @@ func _geb(id: String) -> void:
 	for a in axes:
 		var moved: Array=a.ids.filter(func(u):return before[u].hex!=s.unit_state[u].hex)
 		print(a.groups," move count ",moved.size()," target ",a.points)
+		check("units moved "+str(a.groups),not moved.is_empty())
 		if a.action=="relieve":
 			check("relief troops moving west",moved.any(func(u):return Axes._distance(s.unit_state[u].hex,a.points)<Axes._distance(before[u].hex,a.points)))
 	check("other formations kept",before.keys().all(func(u):return s.unit_side(u)!="axis" or u in plan.goal.ids or before[u].hex==s.unit_state[u].hex))
+	check("no overstack",s.overstack_owner_picks("axis").is_empty())
 	if app._staff_auto_running:app._stop_staff_auto(false)
 
 
@@ -118,6 +129,7 @@ func _traffic() -> void:
 
 func _run() -> void:
 	create_timer(180).timeout.connect(func():quit(2))
+	check("desktop leaves model output budget unset",not Local.payload([{"kind":"axes"}],RAW_GEB).has("max_tokens"))
 	await _geb("2.3")
 	await _geb("2.4")
 	await _sequence()

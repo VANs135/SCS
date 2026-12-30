@@ -82,9 +82,10 @@ static func unpack_goal(s: GameState, saved: Dictionary) -> Goal:
 	if not saved.get("watch",{}) is Dictionary or not saved.get("question",{}) is Dictionary:
 		return null
 	g.watch=saved.get("watch",{}).duplicate(true)
+	if not Goal.Mission.Reaction.valid(s,g.watch):return null
 	g.question=saved.get("question",{}).duplicate(true)
 	if not g.question.is_empty():
-		if g.question.get("kind") not in ["route","stall","supply","weak","lost","bridge"]:
+		if g.question.get("kind") not in ["route","stall","supply","weak","lost","bridge","flank"]:
 			return null
 		for field in ["key","text","hex","fid"]:
 			if not g.question.get(field) is String:
@@ -103,12 +104,17 @@ static func unpack_goal(s: GameState, saved: Dictionary) -> Goal:
 	var m := g.mission
 	if m.points!=g.job.points or not m.points.all(func(h):return s.hexes.has(h)) or not m.spec.get("tasks") is Array:
 		return null
+	if not Goal.Mission.Field.valid(s,m.spec) or (m.spec.has("push") and g.job.points!=[m.spec.push.hex]):return null
 	if m.spec.has("axes") or g.job.verb=="分进":
 		if not m.spec.get("axes") is Array or m.spec.tasks!=["axes"] or g.job.verb!="分进" or not Goal.Mission.Axes.valid_assignment(s,g.job,m.spec.axes):
 			return null
 	if m.spec.has("post") and (not m.spec.post is Dictionary or not s.unit_state.has(m.spec.post.get("uid")) \
 			or s.unit_side(m.spec.post.uid)!=g.side or not s.hexes.has(m.spec.post.get("hex"))):
 		return null
+	if m.spec.has("flank_post"):
+		var cover=m.spec.flank_post
+		if not cover is Dictionary or not s.unit_state.has(cover.get("uid")) or s.unit_side(cover.uid)!=g.side \
+				or not s.hexes.has(cover.get("hex")) or not cover.get("turn") is int or m.spec.has("axes"):return null
 	if m.spec.has("reserve_post"):
 		var post=m.spec.reserve_post
 		if not post is Dictionary or not s.unit_state.has(post.get("uid")) or s.unit_side(post.uid)!=g.side \

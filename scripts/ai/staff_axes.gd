@@ -5,6 +5,7 @@ const Objective=preload("res://scripts/ai/staff_objective.gd")
 const Desk=preload("res://scripts/ai/ai_command_desk.gd")
 const Roster=preload("res://scripts/ai/staff_formations.gd")
 const Language=preload("res://scripts/ai/staff_order_language.gd")
+const FreeOrder=preload("res://scripts/ai/staff_free_order.gd")
 const FRONT:=["前方","当面","正面"]
 const RELIEVE:="接防|换防|接替防务|接管防务|进驻守备"
 const CAPTURE:="夺取|占领|攻占|拿下|打下|抢占|夺回|收复|攻取|夺占|进占|控制"
@@ -16,7 +17,7 @@ const BAD:="请分句写明各部任务，每项指定一个方向和一种行�
 
 
 static func handles(s: GameState, raw: String) -> bool:
-	var text:=raw.replace(" ","").replace("　","")
+	var text:=FreeOrder.numbers(Language.clean(raw))
 	var ins_allied: bool=s.profile.work_id=="it-never-snows" and s.active_side=="allied"
 	# 盟军的桥梁、会师、预约及军级推进已有常驻指挥流程。
 	if ins_allied:
@@ -29,7 +30,7 @@ static func handles(s: GameState, raw: String) -> bool:
 	if RegEx.create_from_string("(?i)[0-9]+geb|[0-9]+(?:装|步|摩|师|伞|山|团|坦)|步兵师|装甲各师|装甲部队|战斗群|[0-9]+(?:pz|fjr|mtn|inf)|维京|警卫旗队").search(text) and not RegEx.create_from_string("侦察|空袭|突袭|维持战线").search(text):
 		return true
 	var action:=RegEx.create_from_string(RELIEVE+"|"+REACH+"|"+CAPTURE+"|"+CLEAR)
-	if not action.search(text):
+	if not action.search(text) and not RegEx.create_from_string("[a-zA-Z]").search(text):
 		return false
 	if RegEx.create_from_string("(?i)[0-9]+(?:装|步|摩|坦|骑|山|师|伞|航空师|空运师|空降师|编队|pz|fj|mot|inf|rifle|tk|ll|flg)|维京|维金|wiking|警卫旗队|lah|战斗群|近卫师|近卫装甲师").search(text):
 		return true
@@ -47,7 +48,7 @@ static func formation(s: GameState,u: String) -> String:
 	return Roster.key(s,u)
 
 
-static func _clause(text: String, roster: Roster, row: Dictionary={}) -> Dictionary:
+static func _clause(text: String, roster: Roster) -> Dictionary:
 	var body:=text.trim_prefix("请").trim_prefix("让").trim_prefix("命令").trim_prefix("派")
 	var groups:=[]
 	var category:=false
@@ -85,12 +86,6 @@ static func _clause(text: String, roster: Roster, row: Dictionary={}) -> Diction
 		if separate and (groups.is_empty() or not action in ["clear","encircle"] or place not in FRONT):
 			return {"error":"请点明各部各自负责的正面。"}
 		return {"groups":groups,"action":action,"place":place,"category":category,"separate":separate}
-	var proposed:=Language.suggested(body,row)
-	if proposed!="":
-		var revised:=_clause(text.left(text.length()-body.length())+proposed,roster)
-		if not revised.has("error"):
-			revised.interpretation=row.verb
-		return revised
 	return {"error":"未能完整核对「"+text+"」。"+BAD}
 
 
@@ -165,13 +160,20 @@ static func _locate(s: GameState, order: Dictionary) -> bool:
 	return not order.points.is_empty()
 
 
+static func _read(s: GameState,catalog: Roster,body: String,row: Dictionary,follow:=false) -> Dictionary:
+	var order:=_clause(body,catalog)
+	if not order.has("error") and _locate(s,order):return order
+	var free:=FreeOrder.read(s,catalog,body,row,follow)
+	return free if not free.is_empty() else order
+
+
 static func _compile(s: GameState, catalog: Roster, tokens: Array) -> Dictionary:
 	var roots:=[]
 	var prior: Dictionary={}
 	var screen:=false
 	var supply:=false
 	for row in tokens:
-		var fragment: String=row.text.replace("\\","、").replace("/","、").replace("／","、")
+		var fragment: String=FreeOrder.numbers(row.text).replace("\\","、").replace("/","、").replace("／","、")
 		var trigger:=RegEx.create_from_string(Language.NEXT).search(fragment)
 		var body:=fragment.substr(trigger.get_end()) if trigger else fragment
 		var tag: String=row.get("action","")
@@ -182,8 +184,8 @@ static func _compile(s: GameState, catalog: Roster, tokens: Array) -> Dictionary
 		if trigger or screen:
 			if prior.is_empty() or prior.has("follow") or prior.get("reduce",false):
 				return {"error":"请为后续行动明确一项前置任务。"}
-			if trigger and (("合围" in trigger.get_string() or "包围" in trigger.get_string()) and prior.action!="encircle" \
-					or trigger.get_string() in ["夺取后","拿下后"] and prior.action!="capture" \
+			if trigger and (("合围" in trigger.get_string() or "包围" in trigger.get_string() or "收口" in trigger.get_string()) and prior.action!="encircle" \
+					or trigger.get_string() in ["夺取后","拿下后","拿下以后"] and prior.action!="capture" \
 					or trigger.get_string() in ["清理完毕后","肃清后"] and prior.action!="clear"):
 				return {"error":Language.BAD}
 			if RegEx.create_from_string(Language.DESTROY).search(body):
@@ -196,7 +198,7 @@ static func _compile(s: GameState, catalog: Roster, tokens: Array) -> Dictionary
 				continue
 			var armor:=body.begins_with("装甲部队") or body.begins_with("装甲主力")
 			if armor:body=body.substr(4)
-			var follow:=_clause(body.trim_prefix("立即").trim_prefix("主力"),catalog,row)
+			var follow:=_read(s,catalog,body.trim_prefix("立即").trim_prefix("主力").trim_prefix("让他们").trim_prefix("他们").trim_prefix("继续"),row,true)
 			if follow.has("error"):return follow
 			if tag!="" and tag!=follow.action:return {"error":Language.BAD}
 			if not follow.groups.is_empty() and follow.groups!=prior.groups or follow.action not in ["advance","capture","clear","relieve"] or follow.place in FRONT or not _locate(s,follow):
@@ -206,11 +208,12 @@ static func _compile(s: GameState, catalog: Roster, tokens: Array) -> Dictionary
 			screen=false
 			prior.follow=follow
 			continue
-		var order:=_clause(body,catalog,row)
+		var order:=_read(s,catalog,body,row)
 		if order.has("error"):return order
 		if tag!="" and tag!=order.action:return {"error":Language.BAD}
 		if not _locate(s,order):
 			return {"error":"无法在当前地图核对「"+order.place+"」，请核对地名或格号。"}
+		if order.action=="encircle" and "围歼" in body:order.reduce=true
 		roots.append(order)
 		prior=order
 	if roots.is_empty() or screen:return {"error":BAD}
@@ -235,15 +238,29 @@ static func parse(s: GameState, raw: String, timing: String, model: Dictionary={
 	if not model.is_empty() and not valid(model):return {"error":Language.BAD}
 	var limits:=RegEx.create_from_string(timing).search_all(text)
 	var when:="" if limits.is_empty() else str(limits[0].get_string())
-	if limits.size()>1 or (when!="" and not text.begins_with(when)):
-		return {"error":"请将共同的行动期限写在各部任务前。"}
-	text=text.trim_prefix(when).trim_prefix("内").trim_prefix("，")
+	var inline_limit:=when!="" and not text.begins_with(when)
+	if limits.size()>1 or (inline_limit and RegEx.create_from_string("[0-9一二三四五六七八九十]$").search(text.left(limits[0].get_start()))):
+		return {"error":"请给出一个明确的行动期限。"}
+	text=Language.strip_limit(text,when)
 	var split:=Language.align(text,when,model)
 	if split.has("error"):return split
 	var catalog:=Roster.new(s)
-	var parsed:=_compile(s,catalog,split.tokens)
+	var tokens: Array=split.tokens
+	if model.is_empty():
+		# 口头停顿可把地点或受令者与动词隔开。仅合并独立的编制或地名片段。
+		var i:=0
+		while i+1<tokens.size():
+			var part:=FreeOrder.numbers(tokens[i].text)
+			if not RegEx.create_from_string(Language.NEXT).search(part) and FreeOrder.dangling(s,catalog,part):
+				tokens[i].text+="，"+tokens[i+1].text
+				tokens.remove_at(i+1)
+			else:i+=1
+	if tokens.size()>5:return {"error":"每道命令最多五项，请分开下令。"}
+	var parsed:=_compile(s,catalog,tokens)
 	if parsed.has("error"):return parsed
 	var clauses: Array=parsed.clauses
+	if inline_limit and clauses.size()>1:
+		return {"error":"多路行动请将共同期限写在最前，避免误用到其他部队。"}
 	var used: Array=parsed.used
 	var roster:=catalog.members
 	var ids:=[]
@@ -314,6 +331,7 @@ static func describe(axes: Array) -> String:
 		var extra:="，封口后歼击" if a.get("reduce",false) else ""
 		if a.has("follow"):
 			extra+="，完成后"+("留步兵监视，" if a.follow.screen else "")+("装甲部队" if a.follow.armor else "主力")+LABELS[a.follow.action]+a.follow.place
+		if a.get("follow",{}).has("interpretation"):extra+="（后续按「"+a.follow.interpretation+"」理解）"
 		if a.has("interpretation"):extra+="（按「"+a.interpretation+"」理解，请核对）"
 		lines.append(("拟派" if a.inferred or a.get("category",false) else "")+"、".join(names)+"　"+LABELS[a.action]+a.place+"（"+detail+"）"+extra)
 	if axes.any(func(a):return a.get("supply_first",false)):lines.append("补给受阻时，优先派受令部队恢复交通。")

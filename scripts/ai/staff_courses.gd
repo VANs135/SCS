@@ -2,11 +2,12 @@ extends RefCounted
 
 ## 比较当前窗口的起始部署并试算局部交战。预览不下令、不掷骰。
 const Trial = preload("res://scripts/ai/staff_wargame.gd")
+const Strategy=preload("res://scripts/ai/staff_strategy.gd")
 const Desk = preload("res://scripts/ai/ai_command_desk.gd")
 const Supply = preload("res://scripts/ai/ai_front_supply.gd")
 const Objective = preload("res://scripts/ai/staff_objective.gd")
 const Attack = preload("res://scripts/ai/ai_objective_attack.gd")
-const TITLES := {"direct":"正面推进","armor":"装甲突击","flank":"避敌迂回","screen":"梯次掩护"}
+const TITLES := {"direct":"正面推进","armor":"装甲突击","flank":"避敌迂回","screen":"梯次掩护","pin":"分兵牵制"}
 const LIMIT := 12
 var _fields := {}
 var _root: GameState
@@ -136,7 +137,7 @@ func _initial(s: GameState, plan: Dictionary) -> bool:
 	for u in _picture.forces.units:
 		var f: Dictionary = _picture.forces.units[u]
 		var role: String = desk._planner.corridor.orders.get(u,{}).get("role","")
-		if f.guard or (f.assigned and role not in ["assault","clear"]) or u==_post or (plan.has("resume") and u in plan.resume.mission.guards):
+		if f.guard or (f.assigned and role not in ["assault","clear"]) or u==_post or u in plan.intent.get("wing",{}).get("ids",[]) or (plan.has("resume") and u in plan.resume.mission.guards):
 			_blocked[u]=true
 	return true
 
@@ -197,6 +198,8 @@ func _candidates(s: GameState, unit: Dictionary) -> Array:
 
 func _score(row: Dictionary, style: String) -> float:
 	match style:
+		"pin":
+			return row.score+int(row.armor)*2.0 if not row.contact and row.d>0 else -INF
 		"armor":
 			return row.score+row.power*0.7-row.cost*0.6 if row.armor and row.contact else -INF
 		"flank":
@@ -261,6 +264,7 @@ func _contact(v: GameState, rows: Array, style: String) -> Dictionary:
 
 func _option(s: GameState, bids: Array, style: String, used: Array) -> Dictionary:
 	var ranked := []
+	var probes:=0
 	for row in bids:
 		var weight := _score(row,style)
 		if weight>-INF and row.to not in used:
@@ -271,6 +275,7 @@ func _option(s: GameState, bids: Array, style: String, used: Array) -> Dictionar
 		var rows := []
 		var origin: String = item.row.origin
 		if _protected.has(origin) and _picture.forces.combat.get(origin,[]).size()==1:
+			if style=="pin":continue
 			# 先让次要部队接替阵地，原先头才能出动。
 			var replacements := []
 			for u in _fields:
@@ -295,29 +300,39 @@ func _option(s: GameState, bids: Array, style: String, used: Array) -> Dictionar
 		rows.append(lead.move)
 		var view: GameState = lead.after
 		var support := []
+		var pin:={}
 		for r in bids:
 			if r.uid==item.row.uid or r.to==item.row.to or (style in ["screen","flank"] and r.contact):
 				continue
 			var gap := HexGrid.distance(r.to,item.row.to)
+			if style=="pin":
+				if not r.contact or r.armor or not s.has_zoc(r.uid) or gap>3 or r.d==0 or not s.hex_units(r.to).is_empty():continue
+				support.append({"row":r,"weight":-r.power-gap+0.15*r.gain})
+				continue
 			if gap>2 or (style=="screen" and r.d<=item.row.d):
 				continue
 			var bonus := 2*int(r.armor and style=="armor")+2*int(gap==1)
 			support.append({"row":r,"weight":r.score+bonus})
 		support.sort_custom(func(a,b):return a.weight>b.weight)
-		for partner in support.slice(0,2):
+		for partner in support.slice(0,5 if style=="pin" else 2):
 			if rows.size()>=2:
 				break
 			var second := _trial(view,partner.row,false)
 			if second.is_empty():
 				continue
+			if style=="pin":
+				if probes>=12:return {}
+				probes+=1
+				pin=Trial.pin_effect(view,second.after,_picture,lead.move,second.move)
+				if pin.is_empty():continue
 			rows.append(second.move)
 			view = second.after
 			break
-		if rows.size()==1 and style=="screen":
+		if rows.size()==1 and style in ["screen","pin"]:
 			continue
-		var target := _contact(view,rows,style)
+		var target := {} if style=="pin" else _contact(view,rows,style)
 		var exposed := rows.filter(func(r):return r.contact).size()
-		if exposed>0 and (target.is_empty() or target.column<2):
+		if style!="pin" and exposed>0 and (target.is_empty() or target.column<2):
 			_failures.odds=true
 			continue
 		if style=="armor" and exposed>0 and not target.get("raid",false) and target.column<4:
@@ -328,7 +343,9 @@ func _option(s: GameState, bids: Array, style: String, used: Array) -> Dictionar
 		var facts := {"kind":"course","style":style,"units":rows.size(),"armor":rows.filter(func(r):return r.armor).size(),
 			"distance":item.row.d,"gain":item.row.gain,"exposed":exposed,"supply":checked,
 			"column":target.get("column",-1),"estimated":target.get("estimated",false),"raid":target.get("raid",false)}
-		return {"style":style,"rows":rows,"target":target,"facts":facts,"turn":s.turn,"phase":s.phase,"board":s.get_instance_id()}
+		var result:={"style":style,"rows":rows,"target":target,"facts":facts,"turn":s.turn,"phase":s.phase,"board":s.get_instance_id()}
+		if style=="pin":result.pin=pin
+		return result
 	return {}
 
 
@@ -338,6 +355,7 @@ func begin(s: GameState, plan: Dictionary) -> Dictionary:
 	if not _initial(s,plan):
 		return {}
 	var styles := ["armor","direct","flank","screen"] if "armor" in plan.intent.tasks else ["direct","armor","flank","screen"]
+	styles.append("pin")
 	return {"plan":plan,"units":_pool(s),"styles":styles,"bids":[],"used":[],"results":[]}
 
 
@@ -358,8 +376,12 @@ func advance(work: Dictionary) -> bool:
 			v = _after(v,row)
 		Trial.new().run(v,_picture,_blocked,_protected,plan)
 		work.trial_index+=1
-		return work.trial_index==work.results.size()
-	var option := _option(_root,work.bids,work.styles.pop_front(),work.used)
+		if work.trial_index<work.results.size():return false
+		if work.plan.intent.has("priority"):
+			Strategy.rank(work.results,work.plan.intent.priority)
+		return true
+	var style: String=work.styles.pop_front()
+	var option := _option(_root,work.bids,style,[] if style=="pin" else work.used)
 	if not option.is_empty():
 		# 同一组落位只算一案，不能调换先后顺序充数。
 		var cells: Array = option.rows.map(func(r):return r.to)
@@ -368,7 +390,7 @@ func advance(work: Dictionary) -> bool:
 			var copy: Dictionary = work.plan.duplicate(true)
 			copy.course = option
 			work.results.append(copy)
-	if not work.styles.is_empty() and work.results.size()<3:
+	if not work.styles.is_empty() and (work.results.size()<3 or work.plan.intent.has("priority")):
 		return false
 	if not work.results.is_empty():
 		work.trial_index = 0
@@ -396,6 +418,7 @@ static func verify(s: GameState, plan: Dictionary) -> bool:
 		return false
 	var pool := checker._pool(s).map(func(row):return row.uid)
 	var v := s
+	var first: GameState
 	if plan.course.rows.size() not in [1,2] or not TITLES.has(plan.course.style):
 		return false
 	for r in plan.course.rows:
@@ -406,14 +429,21 @@ static func verify(s: GameState, plan: Dictionary) -> bool:
 		if test.is_empty() or not checker._holds(test.after,r.origin):
 			return false
 		v=test.after
-	return checker._contact(v,plan.course.rows,plan.course.style)==plan.course.target
+		if first==null:first=v
+	if plan.course.style=="pin":
+		var rows: Array=plan.course.rows
+		return rows.size()==2 and plan.course.target.is_empty() and plan.course.has("pin") and not plan.course.pin.is_empty() \
+			and Trial.pin_effect(first,v,checker._picture,rows[0],rows[1])==plan.course.pin
+	return not plan.course.has("pin") and checker._contact(v,plan.course.rows,plan.course.style)==plan.course.target
 
 
 static func summary(course: Dictionary) -> String:
 	var f: Dictionary = course.facts
 	var line := "%s　调动%d支，装甲%d支，先头推进%d格，尚距%d格。"%[TITLES[course.style],f.units,f.armor,f.gain,f.distance]
 	line += "补给可维持。" if f.supply else "当前不判补给。"
-	if f.exposed==0:
+	if course.style=="pin":
+		line+="一部前出，一部牵制，不安排主动强攻。"
+	elif f.exposed==0:
 		line+="预计暂不接敌。"
 	else:
 		var target: Dictionary = course.target
@@ -425,6 +455,8 @@ static func describe(s: GameState, course: Dictionary) -> String:
 	var lines := [summary(course)]
 	for m in course.rows:
 		lines.append("%s%s　%s → %s（消耗%.1f）"%["接防 " if m.has("relief") else "",s.unit_name(m.uid),Desk.location(m.origin),Desk.location(m.to),m.cost])
+	if course.has("pin"):
+		lines.append("%s 牵制 %s 的敌军，守至本次己方行动结束。"%[s.unit_name(course.rows[1].uid),Desk.location(course.pin.hex)])
 	if not course.target.is_empty():
 		var action := "拟攻击 " if course.facts.get("trial",{}).get("take",0)>=0 else "拟接敌 "
 		lines.append(action+Desk.location(course.target.hex)+"，临战复核。")

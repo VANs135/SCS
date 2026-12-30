@@ -6,7 +6,9 @@ const Mission = preload("res://scripts/ai/staff_mission.gd")
 const Objective = preload("res://scripts/ai/staff_objective.gd")
 const Desk = preload("res://scripts/ai/ai_command_desk.gd")
 const Supply = preload("res://scripts/ai/ai_front_supply.gd")
-const ACTIONS := ["capture","reach","clear","continue","clarify"]
+const Field=preload("res://scripts/ai/staff_field_order.gd")
+const Strategy=preload("res://scripts/ai/staff_strategy.gd")
+const ACTIONS := ["capture","reach","clear","continue","clarify","push"]
 const EVIDENCE := {
 	"scout":"侦察|侦查|探明|摸清|探探|摸底",
 	"air":"空袭|空中打击|空中支援|轰炸|飞机",
@@ -40,7 +42,7 @@ static func valid(data: Dictionary) -> bool:
 			or _has("(?i)sk-|https?:|[<>\\x00-\\x1f]",data.target+data.limit):
 		return false
 	for t in data.tasks:
-		if not t is String or not EVIDENCE.has(t) or data.tasks.count(t)!=1:
+		if not t is String or (not EVIDENCE.has(t) and t not in ["north","south"]) or data.tasks.count(t)!=1:
 			return false
 	return true
 
@@ -56,6 +58,9 @@ static func summary(paused: Goal) -> String:
 	if paused.mission.spec.has("axes"):
 		return Mission.Axes.describe(paused.mission.spec.axes).replace("\n","；")+"·"+limit
 	var labels := []
+	if paused.mission.spec.has("wing"):
+		labels.append("南翼留守" if paused.mission.spec.wing.side=="south" else "北翼留守")
+	if paused.mission.spec.has("push"):labels.append("主力前压")
 	for t in paused.mission.spec.tasks:
 		if LABELS.has(t):
 			labels.append(LABELS[t])
@@ -91,13 +96,152 @@ static func _resume(s: GameState, paused: Goal, added: Array) -> Dictionary:
 	plan.phase_only = paused.until_phase
 	plan.timing = "沿用原限" if plan.expires>=0 or plan.phase_only else ""
 	plan.resume = paused
-	if spec.has("post"):
-		plan.intent.post = spec.post
+	for key in ["post","wing","push","flank_post","priority"]:
+		if spec.has(key):plan.intent[key]=spec[key]
+	return plan
+
+
+## 分进令续令仅取玩家当前暂停的已批准计划，不使用聊天记录或尚未获准的草案。
+static func amend_axes(s: GameState, raw: String, paused: Goal) -> Dictionary:
+	var text:=Mission.Axes.Language.strip_intro(Mission.Axes.Language.clean(raw),"")
+	var keep:="(?:其余|其他|其它|剩下的)(?:各部|部队|人|方向)?(?:都|仍然|还是)?(?:照旧|不变|按原令|继续原任务|按原计划|照原计划)"
+	var resume:=_has("^(?:主力|全军|各部|大家)?(?:继续|照旧|按原令|按原计划|照原计划|接着)(?:推进|前进|行动|执行|执行原令)?$",text)
+	var change:=_has("改去|改往|改向|改为|改让|改成|改攻|转向|"+keep,text)
+	if not change and not resume:return {}
+	if paused==null or paused.mission==null or not paused.mission.spec.has("axes"):
+		return {"error":"没有已暂停的分进令，请写明受令部队和新目标。"} if change and _has(keep,text) else {}
+	if paused.side!=s.active_side or paused._turn!=s.turn or (paused.until_phase and paused.started_phase!=s.phase_key()) \
+			or (paused.expires>=0 and paused.expires<s.turn):
+		return {"error":"原令已过期，请重新部署。"}
+	var axes: Array=paused.mission.spec.axes.duplicate(true)
+	var job:=paused.job.duplicate(true)
+	if change:
+		var delta:=RegEx.create_from_string("^(?:"+keep+")，?|，?(?:"+keep+")$").sub(text,"",true)
+		if _has("回合|阶段|期限|不|别|暂停|撤|取消|禁止|等待|一部|如果|否则|待命",delta):
+			return {"error":"调整方向时保留原令期限和编制，附加条件请另行指示。"}
+		var target:=RegEx.create_from_string("^(?:他们|这支部队|该部|这一路)?(?:改去|改往|改向|改攻|改为|改成|转向)").search(delta)
+		if target:
+			if axes.size()!=1 or axes[0].groups.size()!=1:
+				return {"error":"原令有多支部队，请指明哪一路要改向。"}
+			delta=Mission.Axes.Roster.label(axes[0].groups[0])+delta.substr(target.get_start()).trim_prefix("他们").trim_prefix("这支部队").trim_prefix("该部").trim_prefix("这一路")
+		delta=delta.replace("改让","让").replace("改攻","夺取").replace("改为","").replace("改成","")
+		if _has("改去|改往|改向|转向",delta):
+			var mode:="向" if _has(Mission.Axes.REACH+"|"+Mission.Axes.CAPTURE+"|"+Mission.Axes.RELIEVE,delta) else "挺进"
+			delta=RegEx.create_from_string("改去|改往|改向|转向").sub(delta,mode)
+		var replacement:=Mission.Axes.parse(s,delta,Mission.WHEN)
+		if replacement.has("error"):return replacement
+		if replacement.axes.size()!=1 or replacement.axes[0].inferred or replacement.axes[0].get("category",false):
+			return {"error":"一次请点明原令中的一路编制，其他方向将沿用原令。"}
+		var adjusted: Dictionary=replacement.axes[0]
+		var index:=axes.find_custom(func(a):return a.groups.size()==adjusted.groups.size() and a.groups.all(func(k):return k in adjusted.groups))
+		if index<0:return {"error":"请写出原来同一路的完整编制，避免拆散协同部队。"}
+		var was: Dictionary=axes[index]
+		if was.has("follow") or was.get("reduce",false):
+			return {"error":"该方向还有接替或歼击任务，请完整重拟，以免丢失原令。"}
+		if not adjusted.ids.all(func(u):return u in was.ids):
+			return {"error":"该编制有新增部队，请重新核对授权范围。"}
+		adjusted.ids=was.ids.duplicate()
+		adjusted.groups=was.groups.duplicate()
+		if was.get("supply_first",false):adjusted.supply_first=true
+		axes[index]=adjusted
+		job.points=[]
+		for a in axes:
+			job.points.append_array(a.points)
+			if a.has("follow"):job.points.append_array(a.follow.points)
+	if not Mission.Axes.valid_assignment(s,job,axes):
+		return {"error":"原令的编制或目标已变化，请重新拟令。"}
+	var plan:=Mission.build(s,job,"",["axes"],[])
+	plan.intent.axes=axes
+	plan.title="分进令 · %d 项任务"%axes.size()
+	plan.expires=paused.expires
+	plan.phase_only=paused.until_phase
+	plan.timing="沿用原限"
+	if change:
+		plan.amended=true
+	else:
+		plan.resume=paused
+	return plan
+
+
+static func field_order(raw: String,paused: Goal) -> Dictionary:
+	var request:=Field.read(raw,Mission.WHEN)
+	if request.has("tasks") and paused!=null and request.tasks.is_empty():return {}
+	return request
+
+
+static func _field_plan(s: GameState, request: Dictionary, paused: Goal) -> Dictionary:
+	if request.has("error"):return request
+	if s.phase not in [GameState.Phase.MOVEMENT,GameState.Phase.EXPLOITATION]:
+		return {"error":"请在移动或进击时确认主力方向。"}
+	var tasks: Array=request.tasks
+	var plan:={}
+	if paused!=null:
+		if request.limit!="" or paused.mission==null or paused.mission.spec.has("axes") or paused.job.get("verb") not in ["夺取","抵达"]:
+			return {"error":"原令无法直接沿用，请点明主力目标和期限。"}
+		plan=_resume(s,paused,[])
+		if plan.has("error"):return plan
+	var desk:=Desk.new()
+	var v:=desk.battlefield_snapshot(s)
+	var guard: Dictionary=plan.get("intent",{}).get("wing",{})
+	if "south" in tasks or "north" in tasks:
+		var side:="south" if "south" in tasks else "north"
+		if not guard.is_empty() and guard.side!=side:return {"error":"原有留守方向不同，请先确认换防。"}
+		if guard.is_empty():guard=Field.wing(s,v,side)
+		if guard.is_empty():return {"error":"当前部署无法区分两翼，请点名留守部队。"}
+	if paused==null:
+		var push:=Field.direction(s,desk,v,guard)
+		if push.is_empty():
+			return {"error":"未找到可安全前出的主攻方向，请指定要点或原地待命。"}
+		var job:={"name":push.label+"方向","verb":"抵达","points":[push.hex],"side":s.active_side,"ids":[],"site":{}}
+		plan=Mission.build(s,job,request.limit if request.limit!="" else "本回合",["target"],[])
+		plan.intent.push=push
+	if not guard.is_empty():
+		if plan.goal.points.all(func(h):return not Field.outside(s,guard.side,guard.edge,h)):
+			return {"error":"主目标落在留守一翼，请明确是否调动该翼。"}
+		plan.intent.wing=guard
+	if "road" in tasks:
+		var old: Dictionary=plan.intent.get("post",{})
+		if not old.is_empty() and old.role!="road":return {"error":"分遣队已有补缺任务，请确认是否改派。"}
+		if old.is_empty():
+			var lead: String=plan.intent.get("push",{}).get("lead","")
+			var held: Array=guard.get("ids",[]).duplicate()
+			if paused!=null:held.append_array(paused.mission.guards)
+			var post:={}
+			var probe:=Field.scout(v,held)
+			var targets: Array=plan.goal.points.duplicate()
+			var weights: Dictionary=desk._planner.goal_weights()
+			targets.sort_custom(func(a,b):return weights.get(a,0)>weights.get(b,0))
+			for target in targets.slice(0,6):
+				var first:=lead
+				if first=="" or not s.is_on_map(first) or first in held:
+					first=probe._lead(s,v,target,"advance")
+				if first=="":continue
+				post=_post(s,[target],"road",v,held+[first],s.unit_state[first].hex)
+				if not post.is_empty() and post.hex not in targets:break
+				post={}
+			if post.is_empty():return {"error":"先头后方没有合适的路口或可用守军，请另行指定护路任务。"}
+			plan.intent.post=post
+			if "road" not in plan.intent.tasks:plan.intent.tasks.append("road")
+	if not Field.valid(s,plan.intent):return {"error":"分遣队与留守范围冲突，请重新指定。"}
 	return plan
 
 
 ## 短续令无需联网。使用窄语法，无法核对的部分保留给玩家确认。
 static func local(s: GameState, raw: String, paused: Goal) -> Dictionary:
+	var request:=Strategy.extract(raw)
+	if request.has("error"):return request
+	if not request.is_empty():
+		var base:=_local(s,request.text,paused)
+		if base.is_empty():base=Goal.draft(s,request.text)
+		return Strategy.attach(base,request)
+	return _local(s,raw,paused)
+
+
+static func _local(s: GameState, raw: String, paused: Goal) -> Dictionary:
+	var field:=field_order(raw,paused)
+	if not field.is_empty():return _field_plan(s,field,paused)
+	var axes:=amend_axes(s,raw,paused)
+	if not axes.is_empty():return axes
 	var text := raw.replace(" ","").trim_suffix("。").trim_prefix("大肥鱼").trim_prefix("，")
 	if not _has("^(?:主力|全军)?(?:继续|按原令|照旧|照原计划|接着|原目标不变)",text):
 		return {}
@@ -109,6 +253,19 @@ static func local(s: GameState, raw: String, paused: Goal) -> Dictionary:
 static func compile_order(s: GameState, source: String, data: Dictionary, paused: Goal) -> Dictionary:
 	if not valid(data) or data.action=="clarify":
 		return {"error":CHECK}
+	var request:=Strategy.extract(source)
+	if request.has("error"):return request
+	if not request.is_empty():return Strategy.attach(_compile(s,request.text,data,paused),request)
+	return _compile(s,source,data,paused)
+
+
+static func _compile(s: GameState, source: String, data: Dictionary, paused: Goal) -> Dictionary:
+	var field:=field_order(source,paused)
+	if not field.is_empty() or data.action=="push":
+		if not field.has("tasks") or data.action!=("push" if paused==null else "continue") or data.target!="" \
+				or field.limit!=data.limit or field.tasks.size()!=data.tasks.size() or not field.tasks.all(func(t):return t in data.tasks):
+			return {"error":"拟令与主力方向、侧翼或护路要求不一致，请核对原令。"}
+		return _field_plan(s,field,paused)
 	var raw := source.strip_edges().replace(" ","").replace("　","")
 	if raw=="" or raw.length()>480 or _has(UNSAFE,raw.to_lower()) or _has(SCOPED,raw):
 		return {"error":CHECK}
@@ -190,7 +347,7 @@ static func compile_order(s: GameState, source: String, data: Dictionary, paused
 		if plan.intent.has("post") and plan.intent.post.role!=role:
 			return {"error":"原分遣队已有任务，请先确认是否重新部署。"}
 		if not plan.intent.has("post"):
-			var post := _post(s,plan.goal.points,role)
+			var post := _post(s,plan.goal.points,role,{},plan.intent.get("wing",{}).get("ids",[]))
 			if post.is_empty():
 				return {"error":"没有能安全补入缺口的适当部队，请检查战线或另下命令。" if role=="gap" else "主攻方向附近未找到可由次要部队守住的路口，请指定其他任务。"}
 			plan.intent.post = post
@@ -199,10 +356,10 @@ static func compile_order(s: GameState, source: String, data: Dictionary, paused
 	return plan
 
 ## 只挑一支可立即到位的次要部队。排除已接敌、原有专职、离图、断补和缺口两翼唯一守军。
-static func _post(s: GameState, points: Array, role: String) -> Dictionary:
+static func _post(s: GameState, points: Array, role: String, picture: Dictionary={}, held: Array=[], rear_from: String="") -> Dictionary:
 	if s.phase not in [GameState.Phase.MOVEMENT,GameState.Phase.EXPLOITATION] or points.is_empty():
 		return {}
-	var view := Desk.new().battlefield_snapshot(s)
+	var view := Desk.new().battlefield_snapshot(s) if picture.is_empty() else picture
 	var candidates := []
 	var sites: Dictionary = view.front.gaps if role=="gap" else view.roads.junctions
 	for h in sites:
@@ -211,6 +368,8 @@ static func _post(s: GameState, points: Array, role: String) -> Dictionary:
 		var distance := 9999
 		for p in points:
 			distance = mini(distance,HexGrid.distance(h,p))
+		if rear_from!="":
+			distance=ceili(minf(99.0,Field.rear_cost(s,h,rear_from,points[0])))
 		if role=="road" and (distance>10 or s.control_of(h)!=s.active_side or s.is_enemy_zoc(h,s.active_side)):
 			continue
 		var value := distance-float(sites[h].get("pressure",0.0))-float(sites[h].get("connections",0))*0.5
@@ -222,6 +381,7 @@ static func _post(s: GameState, points: Array, role: String) -> Dictionary:
 		var h: String = site.h
 		for u in view.forces.units:
 			var f: Dictionary = view.forces.units[u]
+			if u in held or (rear_from!="" and u in view.forces.supply.untraced):continue
 			if f.hex in points or f.guard or f.assigned or f.adjacent or not f.zoc or f.defense<=0 or s.is_armor(u) \
 					or not s.regular_combat_unit(u) or s.is_artillery(u) or s.is_bridging_unit(u) or s.is_dg(u) or s.is_oos(u) \
 					or s.is_enemy_zoc(f.hex,s.active_side) or not s.profile.unit_may_attack(s,u):

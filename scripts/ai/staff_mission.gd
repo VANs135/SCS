@@ -12,12 +12,15 @@ const Axes=preload("res://scripts/ai/staff_axes.gd")
 var assignments:={}
 var axis_distance:=0
 var axis_report:=""
+const Reaction=preload("res://scripts/ai/staff_reaction.gd")
+var openings:=[]
 var repair:={}
 var course := {}
 var cursor := 0
 var blocked := ""
 var spec := {}
 var points := []
+const Field=preload("res://scripts/ai/staff_field_order.gd")
 var guards := []
 var original := {}
 var waiting := []
@@ -175,6 +178,8 @@ static func describe(plan: Dictionary) -> String:
 		return Axes.describe(plan.intent.axes)
 	var tasks: Array = plan.intent.tasks
 	var lines := []
+	if plan.intent.has("priority"):
+		lines.append("初始部署优先考虑"+Courses.Strategy.LABELS.get(plan.intent.priority,"综合态势"))
 	if "clear" in tasks:
 		lines.append("先清除当前接敌的 %d 处阵地"%plan.intent.contacts.size())
 	if "scout" in tasks:
@@ -183,7 +188,14 @@ static func describe(plan: Dictionary) -> String:
 		lines.append("优先空袭主攻方向守军")
 	if "armor" in tasks:
 		lines.append("装甲优先突袭，条件不足转常规进攻")
-	if "target" in tasks:
+	if plan.intent.has("wing"):
+		var wing: Dictionary=plan.intent.wing
+		lines.append("%s翼留守　以 %s 为界，含边界的 %d 支部队原地防守"%["南" if wing.side=="south" else "北",Desk.location(wing.edge),wing.ids.size()])
+	if plan.intent.has("push"):
+		var p: Dictionary=plan.intent.push
+		lines.append("主力向 %s 靠拢（%s）"%[p.label,p.reason])
+		lines.append("建议 %s 从 %s 先行，新增两支作战部队进入目标两格内即停"%[p.name,Desk.location(p.from)])
+	elif "target" in tasks:
 		var cells: Array = plan.goal.points
 		var where := "、".join(cells.slice(0,3)) + (" 等%d处"%cells.size() if cells.size()>3 else "")
 		var condition := "先头到达" if plan.goal.verb=="抵达" else "全部控制"
@@ -219,7 +231,24 @@ func has(task: String) -> bool:
 
 func update(s: GameState, job: Dictionary, todo: Array) -> Array:
 	guards.clear()
+	guards.append_array(spec.get("wing",{}).get("ids",[]))
+	var cover: Dictionary=spec.get("flank_post",{})
+	if not cover.is_empty() and cover.turn==s.turn and s.is_on_map(cover.uid) and s.unit_state[cover.uid].hex==cover.hex:
+		guards.append(cover.uid)
 	status = ""
+	if spec.has("push"):
+		var p: Dictionary=spec.push
+		var arrived:=0
+		for u in s.unit_state:
+			if u in guards or u==spec.get("post",{}).get("uid") or u in p.nearby or not s.is_on_map(u) or s.unit_side(u)!=job.side:continue
+			if s.regular_combat_unit(u) and not s.is_artillery(u) and s.printed_attack(u)>0 and HexGrid.distance(s.unit_state[u].hex,p.hex)<=2:
+				arrived+=1
+		if arrived>=2:
+			if not spec.has("post") or s.unit_state[spec.post.uid].hex==spec.post.hex:return []
+			status="主力已到位，等待护路分队就位"
+			return job.points
+		status="向 %s 推进，新到位 %d/2 支"%[p.label,arrived]
+		return job.points
 	if spec.has("axes"):
 		return Axes.update(s,self)
 	if not cleared and has("clear"):
@@ -365,6 +394,8 @@ func deploying(s: GameState) -> bool:
 
 
 func on_station(s: GameState, uid: String) -> bool:
+	var cover: Dictionary=spec.get("flank_post",{})
+	if cover.get("uid")==uid and cover.turn==s.turn and s.unit_state[uid].hex==cover.hex:return true
 	var reserve: Dictionary=spec.get("reserve_post",{})
 	if reserve.get("uid")==uid and reserve.turn==s.turn and reserve.phase==s.phase and s.unit_state[uid].hex==reserve.hex:
 		return true
@@ -411,6 +442,22 @@ func prepare(ai) -> bool:
 		if field.get("dist",{}).has(post.hex) and ai._apply_move(post.uid,post.hex,field.dist,field):
 			s.log_event("参谋分遣　%s 到达 %s %s"%[post.name,post.hex,"补缺" if post.role=="gap" else "护路"])
 			return true
+	elif not openings.is_empty() and Reaction.advance(ai,self):return true
+	if spec.has("push") and course.is_empty() and not attempts.has("push"):
+		attempts.push=true
+		var p: Dictionary=spec.push
+		var u: String=p.lead
+		if s.is_on_map(u) and u not in guards and s.unit_state[u].hex==p.from and s._may_move_now(u) and s.movement_block_reason(u)=="":
+			var walk: Dictionary=ai._walk_cached(u)
+			var options: Array=walk.get("dist",{}).keys().filter(func(h):return HexGrid.distance(h,p.hex)<HexGrid.distance(p.from,p.hex) and s.hex_units_side(h,s.active_side).is_empty())
+			options.sort_custom(func(a,b):return HexGrid.distance(a,p.hex)<HexGrid.distance(b,p.hex))
+			for dest in options.slice(0,8):
+				var path:=Courses._path(s,u,dest,walk)
+				if path.is_empty():continue
+				var row:={"uid":u,"origin":p.from,"to":dest,"cost":walk.dist[dest],"path":path}
+				if not Courses.check_step(s,row).is_empty() and ai._apply_move(u,dest,walk.dist,walk):
+					s.log_event("参谋先头　%s 自 %s 前出至 %s"%[p.name,Desk.location(p.from),Desk.location(dest)])
+					return true
 	if holding:
 		if not spec.relief:
 			return false

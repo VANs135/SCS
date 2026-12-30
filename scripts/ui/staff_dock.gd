@@ -588,6 +588,15 @@ func ask(g: Goal, q: Dictionary) -> void:
 			_option_button.text="派工兵"
 			_option_button.show()
 			lines.append("可调第30军的%s前往%s桥岸，架桥地点由您确认。"%[s.unit_name(_support.uid),_support.label])
+	elif q.kind=="flank" and g!=null:
+		_answer_button.text="维持原部署"
+		_reserve=Goal.Mission.Reaction.support(s,g,q.hex)
+		if _reserve.is_empty():
+			lines.append("暂无能安全增援的机动部队。可按原令继续，或暂停改令。")
+		else:
+			_option_button.text="增援侧翼"
+			_option_button.show()
+			lines.append("建议调 %s 至 %s 掩护，守至本次己方行动结束。主攻目标和原留守部队不变。"%[s.unit_name(_reserve.uid),Desk.location(_reserve.to)])
 	elif q.kind=="weak" and g!=null:
 		_reserve=Goal.Decisions.reserve(s,g,q.hex)
 		if not _reserve.is_empty():
@@ -649,11 +658,17 @@ func _answer(action: String) -> void:
 	if action=="support":
 		if not _reserve.is_empty() and g!=null:
 			var row:=_reserve
+			if q.kind=="flank" and Goal.Mission.Reaction.support(s,g,q.hex)!=row:
+				_say("警戒阵位已变化，请重新核对。")
+				return
 			var verified := Courses.check_step(s,row)
 			if verified.is_empty() or not s.move_unit(row.uid,row.to,verified.field.dist,verified.field):
 				_say("预备队路线已失效，请重新部署。")
 				return
-			g.mission.spec.reserve_post={"uid":row.uid,"hex":row.to,"turn":s.turn,"phase":s.phase}
+			if q.kind=="flank":
+				g.mission.spec.flank_post={"uid":row.uid,"hex":row.to,"turn":s.turn}
+			else:
+				g.mission.spec.reserve_post={"uid":row.uid,"hex":row.to,"turn":s.turn,"phase":s.phase}
 			s.log_event("参谋增援　%s → %s"%[s.unit_name(row.uid),row.to])
 		elif _support.is_empty() or not commands.approve_support(s,_support):
 			_say("支援条件已变化，请重新核对。")
@@ -762,6 +777,8 @@ func review_archive(saved: Dictionary) -> void:
 					lines.append(("已执行 " if i<m.cursor else "待复核 ")+s.unit_name(r.uid)+" → "+Desk.location(r.to))
 			if m.spec.has("post"):
 				lines.append("分遣　"+s.unit_name(m.spec.post.uid)+" → "+Desk.location(m.spec.post.hex))
+			if m.spec.has("flank_post") and m.spec.flank_post.turn==s.turn:
+				lines.append("侧翼增援　"+s.unit_name(m.spec.flank_post.uid)+" → "+Desk.location(m.spec.flank_post.hex))
 			if m.blocked!="" and goal.question.get("kind")!="route":
 				lines.append(m.blocked)
 				_resume_button.hide()
@@ -1018,7 +1035,7 @@ func _pause_goal() -> void:
 		return
 	_paused = current
 	input.clear()
-	input.placeholder_text = "如「主力继续，留一部护路」"
+	input.placeholder_text = "如「16装改往塔甘罗格，其他照旧」" if current.mission.spec.has("axes") else "如「主力继续，留一部护路」"
 	_sync_draft_label()
 	_write_order()
 	_say("司令，已暂停"+current.title+"。续令沿用原期限，重新批准后执行。关闭窗口将放弃续令。")
@@ -1260,9 +1277,23 @@ func _interpret() -> void:
 		return
 	_clear_plan()
 	_command = raw
-	if _campaign_available() and _paused==null and _followup(true):
+	var field:=Intent.field_order(raw,_paused)
+	if field.has("error"):
+		_say(field.error)
 		return
-	if Goal.Mission.Axes.handles(_host.state,raw) and _host._can_start_staff_goal():
+	if field.is_empty() and _campaign_available() and _paused==null and _followup(true):
+		return
+	var changed:=Intent.amend_axes(_host.state,raw,_paused)
+	if not changed.is_empty():
+		if changed.has("error"):_say(changed.error)
+		elif not _host._can_start_staff_goal():_say("请先完成当前操作，再批准续令。")
+		else:
+			_plans=[changed]
+			_show_plan("司令，已在本机核对续令。请确认各部任务。")
+		return
+	if not field.is_empty() and _host._can_start_staff_goal():
+		_plans = [{"interpret":true,"previous":Intent.summary(_paused),"moves":[]}]
+	elif Goal.Mission.Axes.handles(_host.state,raw) and _host._can_start_staff_goal():
 		if raw.length()>480:
 			_say("请将各部任务合并在 480 字以内。")
 			return
@@ -1288,7 +1319,7 @@ func _draft() -> void:
 		return
 	if _command == "":
 		_command = "请拟案"
-	if _campaign_available() and _paused==null and not Goal.Mission.Axes.handles(_host.state,_command):
+	if _campaign_available() and _paused==null and Intent.field_order(_command,_paused).is_empty() and not Goal.Mission.Axes.handles(_host.state,_command):
 		if _followup(false):
 			return
 		var directive: Dictionary = _host.campaign.parse(_host.state,_command)
@@ -1396,6 +1427,8 @@ func _show_plan(brief := "") -> void:
 			_moves.text = Goal.Mission.describe(plan)
 			if plan.get("interpreted",false):
 				_moves.text = "原令　"+_command+"\n拟令　"+_moves.text
+			if plan.has("amended"):
+				_moves.text = "仅调整指定方向，其余任务和期限不变\n"+_moves.text
 			if plan.has("resume"):
 				_moves.text = "续行原目标，期限不变\n"+_moves.text
 			_locate_button.visible = not plan.goal.points.is_empty()
@@ -1474,7 +1507,11 @@ func _locate() -> void:
 		_locate_button.text="定位任务%d"%(_route_index%locations.size()+1)
 		return
 	if _plans[_index].has("goal"):
-		var points: Array = _plans[_index].goal.points
+		var points: Array = _plans[_index].goal.points.duplicate()
+		var spec: Dictionary=_plans[_index].get("intent",{})
+		if spec.has("push"):points.append(spec.push.from)
+		if spec.has("post"):points.append(spec.post.hex)
+		if spec.has("wing"):points.append(spec.wing.edge)
 		if points.is_empty():
 			return
 		_focus_location(points[_route_index%points.size()])
@@ -1697,9 +1734,12 @@ func _request() -> void:
 
 
 func _local_split_preview() -> bool:
-	if not _plans[_index].has("axes") or not _host._can_start_staff_goal():
-		return false
-	var draft:=Goal.Mission.split_order(_host.state,_command)
+	if not _host._can_start_staff_goal():return false
+	var draft:={}
+	if _plans[_index].has("axes"):
+		draft=Goal.Mission.split_order(_host.state,_command)
+	elif _plans[_index].get("previous") == Intent.summary(_paused) and Intent.field_order(_command,_paused).has("tasks"):
+		draft=Intent.local(_host.state,_command,_paused)
 	if not draft.has("goal"):
 		return false
 	_plans=[draft]
@@ -1749,6 +1789,7 @@ func _complete(result: int, status: int, _headers: PackedStringArray, body: Pack
 			return
 		var plan := Intent.compile_order(_host.state,_command,reply.objective,_paused)
 		if not plan.has("goal"):
+			if _local_split_preview():return
 			_status.text = plan.get("error",Intent.CHECK)
 			_status.show()
 			_place()

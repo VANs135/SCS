@@ -319,8 +319,11 @@ async function ask(fetchImpl, key, facts, events, signal) {
     if (!only(data,['orders']) || !Array.isArray(data.orders) || !data.orders.length || data.orders.length>5 ||
         !data.orders.every(o=>only(o,['action','text','verb']) &&
           ['encircle','advance','clear','capture','relieve','reduce','screen','supply'].includes(o.action) &&
-          typeof o.text==='string' && o.text.trim() && facts.intent.includes(o.text) &&
+          typeof o.text==='string' && o.text.trim() && o.text.length<=480 && !/[\x00-\x1f\x7f]/.test(o.text) &&
           (!('verb' in o) || (typeof o.verb==='string' && /^[一-龥]{1,6}$/u.test(o.verb) && o.text.includes(o.verb))))) return null;
+    // Check every word in order, allowing spoken pauses and keeping grid punctuation.
+    const words = text => text.replace(/[ ，,。；;！　]/gu,'').replace(/^(?:大肥鱼|参谋长|参谋)?(?:你记一下|记一下|听好|我说|麻烦你|请你)?/u,'');
+    if (words(data.orders.map(o=>o.text).join(''))!==words(facts.intent)) return null;
     return data;
   }
   if (opponent) {
@@ -328,8 +331,9 @@ async function ask(fetchImpl, key, facts, events, signal) {
       ? {choice:data.choice} : null;
   }
   if (objective) {
-    const tasks = new Set(['scout','air','armor','breakthrough','line','clear','hold','relief','road','gap']);
-    if (!only(data,['action','target','limit','tasks']) || !['capture','reach','clear','continue','clarify'].includes(data.action) ||
+    const tasks = new Set(['scout','air','armor','breakthrough','line','clear','hold','relief','road','gap','north','south']);
+    if (!only(data,['action','target','limit','tasks']) || !['capture','reach','clear','continue','clarify','push'].includes(data.action) ||
+        (data.action==='push' && data.target!=='') ||
         typeof data.target !== 'string' || data.target.length>64 || typeof data.limit !== 'string' || data.limit.length>16 ||
         !facts.intent.includes(data.target) || !facts.intent.includes(data.limit) || /[\x00-\x1f<>]|sk-|https?:/i.test(data.target+data.limit) ||
         !Array.isArray(data.tasks) || new Set(data.tasks).size!==data.tasks.length || !data.tasks.every(t=>tasks.has(t))) return null;
