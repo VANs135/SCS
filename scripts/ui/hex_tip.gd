@@ -1,7 +1,7 @@
 extends PanelContainer
 
-## 盘面格号小窗：跟随鼠标，第一行 格号 + 地名，第二行 该格对攻方最不利的地形名；
-## 不接收鼠标输入，不挡任何操作。只显示文字，不写修正数值。
+## 盘面格号小窗：第一行 格号 + 地名，第二行 该格对攻方最不利的地形名；
+## 点击格子弹出、倒计时收起；不接收鼠标输入，不挡任何操作。只显示文字，不写修正数值。
 
 const FONT_SIZE := 10
 const TERRAIN_FONT_SIZE := 9
@@ -109,7 +109,7 @@ func set_content(coord: String, place: String, terrain: String) -> void:
 	_refresh_size()
 
 
-## 把小窗放到指针旁；靠右/靠下时翻到指针另一侧，始终留在屏幕内。
+## 把小窗放到锚点旁；靠右/靠下时翻到锚点另一侧，始终留在屏幕内。
 func place_near(anchor: Vector2, bounds: Vector2) -> void:
 	var w := maxf(size.x, _size_hint.x)
 	var h := maxf(size.y, _size_hint.y)

@@ -133,11 +133,14 @@ func _run() -> void:
 		a._hide_hex_tip()
 		a._on_hex_hovered(city_hex)
 		await _settle(1)
-		check("悬停到格上就显示小窗", a._hex_tip.visible)
-		check("悬停小窗写地形名", a._hex_tip._terrain_label.text == "城市")
-		a._on_hex_hovered("")
+		check("悬停不弹小窗（仍然只在点击时弹）", not a._hex_tip.visible)
+		a._on_hex_clicked_tip(city_hex)
 		await _settle(1)
-		check("鼠标离开地图收起小窗", not a._hex_tip.visible)
+		check("点击后弹出小窗", a._hex_tip.visible)
+		check("点击小窗写地形名", a._hex_tip._terrain_label.text == "城市")
+		a._hide_hex_tip()
+		await _settle(1)
+		check("收起后小窗不可见", not a._hex_tip.visible)
 	else:
 		check("找到城市格用于端到端断言", false)
 	if clear_hex != "":
