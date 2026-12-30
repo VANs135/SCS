@@ -266,16 +266,20 @@ func _option(s: GameState, bids: Array, style: String, used: Array) -> Dictionar
 	var ranked := []
 	var probes:=0
 	for row in bids:
+		if style=="pin" and _protected.has(row.origin) and _picture.forces.combat.get(row.origin,[]).size()==1:continue
 		var weight := _score(row,style)
 		if weight>-INF and row.to not in used:
 			ranked.append({"weight":weight,"row":row})
 	ranked.sort_custom(func(a,b):return a.weight>b.weight)
-	for item in ranked.slice(0,5):
+	var tried:={}
+	for item in ranked.slice(0,18 if style=="pin" else 5):
+		if style=="pin":
+			if tried.has(item.row.to):continue
+			tried[item.row.to]=true
 		var v := s
 		var rows := []
 		var origin: String = item.row.origin
 		if _protected.has(origin) and _picture.forces.combat.get(origin,[]).size()==1:
-			if style=="pin":continue
 			# 先让次要部队接替阵地，原先头才能出动。
 			var replacements := []
 			for u in _fields:
@@ -307,21 +311,26 @@ func _option(s: GameState, bids: Array, style: String, used: Array) -> Dictionar
 			var gap := HexGrid.distance(r.to,item.row.to)
 			if style=="pin":
 				if not r.contact or r.armor or not s.has_zoc(r.uid) or gap>3 or r.d==0 or not s.hex_units(r.to).is_empty():continue
-				support.append({"row":r,"weight":-r.power-gap+0.15*r.gain})
+				if not s._nb_list[r.to].any(func(h):return _picture.contacts.has(h)):continue
+				support.append({"row":r,"weight":-r.power-gap*3+0.15*r.gain})
 				continue
 			if gap>2 or (style=="screen" and r.d<=item.row.d):
 				continue
 			var bonus := 2*int(r.armor and style=="armor")+2*int(gap==1)
 			support.append({"row":r,"weight":r.score+bonus})
 		support.sort_custom(func(a,b):return a.weight>b.weight)
-		for partner in support.slice(0,5 if style=="pin" else 2):
+		var screened:={}
+		for partner in support:
+			if style=="pin" and screened.has(partner.row.to):continue
+			if screened.size()>=(4 if style=="pin" else 2):break
+			screened[partner.row.to]=true
 			if rows.size()>=2:
 				break
 			var second := _trial(view,partner.row,false)
 			if second.is_empty():
 				continue
 			if style=="pin":
-				if probes>=12:return {}
+				if probes>=16:return {}
 				probes+=1
 				pin=Trial.pin_effect(view,second.after,_picture,lead.move,second.move)
 				if pin.is_empty():continue
@@ -355,7 +364,7 @@ func begin(s: GameState, plan: Dictionary) -> Dictionary:
 	if not _initial(s,plan):
 		return {}
 	var styles := ["armor","direct","flank","screen"] if "armor" in plan.intent.tasks else ["direct","armor","flank","screen"]
-	styles.append("pin")
+	if plan.intent.get("pin_post",{}).get("turn")!=s.turn:styles.append("pin")
 	return {"plan":plan,"units":_pool(s),"styles":styles,"bids":[],"used":[],"results":[]}
 
 
@@ -377,8 +386,8 @@ func advance(work: Dictionary) -> bool:
 		Trial.new().run(v,_picture,_blocked,_protected,plan)
 		work.trial_index+=1
 		if work.trial_index<work.results.size():return false
-		if work.plan.intent.has("priority"):
-			Strategy.rank(work.results,work.plan.intent.priority)
+		if work.plan.intent.has("priority") or "armor" not in work.plan.intent.tasks:
+			Strategy.rank(work.results,work.plan.intent.get("priority",""))
 		return true
 	var style: String=work.styles.pop_front()
 	var option := _option(_root,work.bids,style,[] if style=="pin" else work.used)
@@ -390,7 +399,7 @@ func advance(work: Dictionary) -> bool:
 			var copy: Dictionary = work.plan.duplicate(true)
 			copy.course = option
 			work.results.append(copy)
-	if not work.styles.is_empty() and (work.results.size()<3 or work.plan.intent.has("priority")):
+	if not work.styles.is_empty() and (work.results.size()<3 or work.plan.intent.has("priority") or "armor" not in work.plan.intent.tasks):
 		return false
 	if not work.results.is_empty():
 		work.trial_index = 0

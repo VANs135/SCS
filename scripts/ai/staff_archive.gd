@@ -111,8 +111,10 @@ static func unpack_goal(s: GameState, saved: Dictionary) -> Goal:
 	if m.spec.has("post") and (not m.spec.post is Dictionary or not s.unit_state.has(m.spec.post.get("uid")) \
 			or s.unit_side(m.spec.post.uid)!=g.side or not s.hexes.has(m.spec.post.get("hex"))):
 		return null
-	if m.spec.has("flank_post"):
-		var cover=m.spec.flank_post
+	if m.spec.has("priority") and not Goal.Mission.Courses.Strategy.LABELS.has(m.spec.priority):return null
+	for key in ["flank_post","pin_post"]:
+		if not m.spec.has(key):continue
+		var cover=m.spec[key]
 		if not cover is Dictionary or not s.unit_state.has(cover.get("uid")) or s.unit_side(cover.uid)!=g.side \
 				or not s.hexes.has(cover.get("hex")) or not cover.get("turn") is int or m.spec.has("axes"):return null
 	if m.spec.has("reserve_post"):
@@ -127,6 +129,8 @@ static func unpack_goal(s: GameState, saved: Dictionary) -> Goal:
 			return null
 		if not c.get("facts") is Dictionary or not c.get("turn") is int or not c.get("phase") is int:
 			return null
+		if c.style=="pin" and (c.rows.size()!=2 or not c.get("pin") is Dictionary or not s.hexes.has(c.pin.get("hex")) \
+				or not c.pin.get("denied") is int or c.pin.denied<1 or c.pin.denied>19 or not c.target.is_empty()):return null
 		for row in c.rows:
 			if not row is Dictionary or not s.unit_state.has(row.get("uid")) or s.unit_side(row.uid)!=g.side \
 					or not s.hexes.has(row.get("to")) or not s.hexes.has(row.get("origin")) or not row.get("path") is Array:

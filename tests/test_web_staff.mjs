@@ -196,6 +196,26 @@ test('course trials: bounded local estimates only, no unit or combat identifiers
   assert.match(sent.messages[0].content,/orderGain/);
 });
 
+test('course: pinning effects and weighted losses stay bounded',async t=>{
+  const trial={take:-1,hold:-1,goal:-1,counter:-1,ownMin:0,ownMax:0,enemyMin:0,enemyMax:0,flank:false,cut:0,
+    orderGain:0,ownMean:-1,enemyMean:-1,denied:1,pinCounter:0};
+  const pin={kind:'course',style:'pin',units:2,armor:0,distance:2,gain:3,exposed:1,supply:true,column:-1,estimated:false,raid:false,trial};
+  const direct={...pin,style:'direct',column:2,exposed:2,trial:{take:42,hold:42,goal:-1,counter:0,ownMin:0,ownMax:3,enemyMin:0,enemyMax:2,
+    flank:true,cut:0,orderGain:13,ownMean:78,enemyMean:119}};
+  const c=await start(t,{provider:()=>completion({choice:1,brief:'建议分兵牵制。'})});
+  const post=(a,b)=>c.post({intent:'优先考虑分兵牵制，拿下维捷布斯克',events:[a,b]});
+  for (const bad of [{denied:0},{denied:20},{pinCounter:101},{ownMean:0},{uid:'hidden'}])
+    assert.equal((await post({...pin,trial:{...trial,...bad}},direct)).status,400);
+  for (const bad of [{denied:1},{pinCounter:50},{ownMean:301},{enemyMean:-1},{ownMean:7.5}])
+    assert.equal((await post(pin,{...direct,trial:{...direct.trial,...bad}})).status,400);
+  assert.equal((await post({...pin,units:1},direct)).status,400);
+  assert.equal(c.calls.length,0);
+  assert.equal((await post(pin,direct)).status,200);
+  const sent=JSON.parse(c.calls[0].opt.body);
+  assert.deepEqual(JSON.parse(sent.messages[1].content).courses,[pin,direct]);
+  assert.match(sent.messages[0].content,/pinCounter/);
+});
+
 test('objective: separate paused orders from history and reject unbounded model output', async t=>{
   const intent='主力继续，留一部护路';
   const previous='全军·夺取 Vitebsk·限当前阶段·target';

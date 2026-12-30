@@ -145,8 +145,7 @@ func check(s: GameState) -> String:
 			remaining = mission.update(s,job,remaining)
 			if not mission.course.is_empty() and mission.course.turn==s.turn:
 				for row in mission.course.rows:
-					var pin:=mission.course.has("pin") and is_same(row,mission.course.rows.back())
-					if mission.deploying(s) or ((row.has("relief") or pin) and s.is_on_map(row.uid) and s.unit_state[row.uid].hex==row.to):
+					if mission.deploying(s) or (row.has("relief") and s.is_on_map(row.uid) and s.unit_state[row.uid].hex==row.to):
 						mission.guards.append(row.uid)
 			if mission.spec.has("post"):
 				var post: Dictionary = mission.spec.post
@@ -216,8 +215,9 @@ func acknowledge(s: GameState) -> void:
 		_last_gain=s.turn
 	elif question.kind=="route":
 		# 仅放弃未完成的初始部署，已完成的接防仍受保护。
-		if mission.cursor==0:
+		if mission.cursor==0 or mission.course.has("pin"):
 			mission.course={}
+			mission.cursor=0
 		else:
 			mission.course.rows=mission.course.rows.slice(0,mission.cursor)
 			mission.course.target={}

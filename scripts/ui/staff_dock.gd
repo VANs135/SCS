@@ -1277,7 +1277,11 @@ func _interpret() -> void:
 		return
 	_clear_plan()
 	_command = raw
-	var field:=Intent.field_order(raw,_paused)
+	var priority:=Courses.Strategy.extract(raw)
+	if priority.has("error"):
+		_say(priority.error)
+		return
+	var field:=Intent.field_order(priority.get("text",raw),_paused)
 	if field.has("error"):
 		_say(field.error)
 		return
@@ -1340,8 +1344,7 @@ func _draft() -> void:
 		elif not _host._can_start_staff_goal():
 			_say("请先完成当前操作或撤销原任务，再授权全军执行。")
 		else:
-			_plans = [goal]
-			_show_plan()
+			_present_goal(goal)
 		return
 	if Campaign.has_timing(_command):
 		_say("预约请在 INS 盟军参谋处写明编制和目标，例如「下回合三十军向埃因霍温推进」。")
@@ -1359,6 +1362,14 @@ func _draft() -> void:
 		_place()
 	else:
 		_show_plan()
+
+
+func _present_goal(plan: Dictionary) -> void:
+	_plans=[plan]
+	_index=0
+	_show_plan()
+	if Courses.Strategy.extract(_command).has("priority") and plan.intent.has("priority") and Courses.available(_host.state,plan):
+		_preview()
 
 
 func _show_plan(brief := "") -> void:
@@ -1442,6 +1453,9 @@ func _show_plan(brief := "") -> void:
 			_note.text = scope+"\n"+limit
 			if plan.has("course"):
 				_moves.text = Courses.describe(_host.state,plan.course)+"\n原任务　"+_moves.text
+				if plan.course.has("recommendation"):
+					_moves.text="本地推荐　"+plan.course.recommendation+"\n"+_moves.text
+					if brief=="":brief="司令，"+plan.course.recommendation+"请核对后批准。"
 				if brief=="":
 					brief = "司令，只有这一案通过核对。请确认部署。" if _plans.size()==1 else "司令，可切换方案并定位路线。批准后先按本案展开，随后继续原任务。"
 			else:
@@ -1663,7 +1677,7 @@ func _preview() -> void:
 	_disclosure.text = "仅发送意图、军情摘要和本局此前研判摘要，消耗%s。请勿填写个人信息。" % ("站点额度" if _key == null else "您的账户额度")
 	if _plans[_index].has("course"):
 		_say("司令，请核对各案摘要。模型只推荐编号，选定后仍需批准。")
-		_disclosure.text = "仅发送本次指示、各案类型、兵力与装甲数、距离、接敌与补给情况、预计战力比及突袭条件。消耗%s。" % ("站点额度" if _key == null else "您的账户额度")
+		_disclosure.text = "发送本次指示和各案的兵力、距离、接敌、补给、牵制效果与战斗推演摘要。消耗%s。" % ("站点额度" if _key == null else "您的账户额度")
 	elif _plans[_index].has("interpret"):
 		var content := "本次分进原令" if _plans[_index].has("axes") else "原令和本局此前研判摘要"
 		if _plans[_index].has("previous"):
@@ -1795,9 +1809,7 @@ func _complete(result: int, status: int, _headers: PackedStringArray, body: Pack
 			_place()
 			return
 		plan.interpreted = true
-		_plans = [plan]
-		_index = 0
-		_show_plan()
+		_present_goal(plan)
 		return
 	if reply.has("drafts"):
 		var options: Array = _host.campaign.model_plans(_host.state,_command,reply.drafts)
@@ -1827,6 +1839,8 @@ func _complete(result: int, status: int, _headers: PackedStringArray, body: Pack
 		_index = reply.index
 	_show_plan(reply.brief)
 	_status.text = "DeepSeek 已选案" + (" · 使用本地简报" if reply.fallback else "")
+	if _plans[0].get("course",{}).has("recommendation") and _index!=0:
+		_status.text="DeepSeek 建议本案，本地首选"+Courses.TITLES[_plans[0].course.style]+"。可切换核对。"
 	if reply.has("orders"):
 		_status.text = ("DeepSeek 已推荐方案，请核对后批准。" if _plans[_index].has("base_order") else "DeepSeek 已排序，请核对后批准。") + (" · 本地简报" if reply.fallback else "")
 	_status.show()

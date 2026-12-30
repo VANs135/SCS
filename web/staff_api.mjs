@@ -118,7 +118,14 @@ function modelContext(context) {
 
 function validTrial(e, number) {
   const t=e.trial;
-  if (!only(t,['take','hold','goal','counter','ownMin','ownMax','enemyMin','enemyMax','flank','cut','orderGain'])) return false;
+  if (!only(t,['take','hold','goal','counter','ownMin','ownMax','enemyMin','enemyMax','flank','cut','orderGain','ownMean','enemyMean','denied','pinCounter'])) return false;
+  if (t.ownMean!==undefined || t.enemyMean!==undefined) {
+    if (t.take<0 ? (t.ownMean!==-1 || t.enemyMean!==-1) :
+        (!number(t.ownMean,100*t.ownMin,100*t.ownMax) || !number(t.enemyMean,100*t.enemyMin,100*t.enemyMax))) return false;
+  }
+  if (e.style==='pin') {
+    if (t.take!==-1 || !number(t.denied,1,19) || !number(t.pinCounter,-1,100)) return false;
+  } else if (t.denied!==undefined || t.pinCounter!==undefined) return false;
   return [t.take,t.hold,t.goal,t.counter].every(v=>number(v,-1,100)) &&
     number(t.ownMin,0,50) && number(t.ownMax,t.ownMin,50) &&
     number(t.enemyMin,0,50) && number(t.enemyMax,t.enemyMin,50) &&
@@ -176,11 +183,12 @@ function validate(body, roster) {
     for (const e of body.events) {
       if (!only(e,['kind','style','units','armor','distance','gain','exposed','supply','column','estimated','raid','trial']) ||
           (body.events[0].trial===undefined ? e.trial!==undefined : !validTrial(e,number)) ||
-          e.kind!=='course' || !['direct','flank','screen','armor'].includes(e.style) || styles.has(e.style) ||
+          e.kind!=='course' || !['direct','flank','screen','armor','pin'].includes(e.style) || styles.has(e.style) ||
           !number(e.units,1,2) || !number(e.armor,0,e.units) || !number(e.distance,0,500) || !number(e.gain,1,500) ||
           !number(e.exposed,0,e.units) || !number(e.column,-1,20) ||
           ![e.supply,e.estimated,e.raid].every(v=>typeof v==='boolean') ||
-          (e.exposed===0 ? e.column!==-1 || e.estimated || e.raid : e.column<2) ||
+          (e.style==='pin' ? !e.trial || e.units!==2 || e.armor>1 || e.exposed!==1 || e.column!==-1 || e.estimated || e.raid :
+            e.exposed===0 ? e.column!==-1 || e.estimated || e.raid : e.column<2) ||
           (e.raid && (e.armor===0 || e.style!=='armor'))) return null;
       styles.add(e.style);
     }

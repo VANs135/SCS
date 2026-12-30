@@ -147,6 +147,8 @@ static func course_facts(events: Array) -> Array:
 			var trial := {}
 			for k in ["take","hold","goal","counter","ownMin","ownMax","enemyMin","enemyMax","flank","cut","orderGain"]:
 				trial[k] = e.trial.get(k)
+			for k in ["ownMean","enemyMean","denied","pinCounter"]:
+				if e.trial.has(k):trial[k]=e.trial[k]
 			option.trial = trial
 		courses.append(option)
 	return courses

@@ -61,6 +61,7 @@ static func summary(paused: Goal) -> String:
 	if paused.mission.spec.has("wing"):
 		labels.append("南翼留守" if paused.mission.spec.wing.side=="south" else "北翼留守")
 	if paused.mission.spec.has("push"):labels.append("主力前压")
+	if paused.mission.spec.has("priority"):labels.append(Strategy.LABELS[paused.mission.spec.priority])
 	for t in paused.mission.spec.tasks:
 		if LABELS.has(t):
 			labels.append(LABELS[t])
@@ -96,7 +97,7 @@ static func _resume(s: GameState, paused: Goal, added: Array) -> Dictionary:
 	plan.phase_only = paused.until_phase
 	plan.timing = "沿用原限" if plan.expires>=0 or plan.phase_only else ""
 	plan.resume = paused
-	for key in ["post","wing","push","flank_post","priority"]:
+	for key in ["post","wing","push","flank_post","pin_post","priority"]:
 		if spec.has(key):plan.intent[key]=spec[key]
 	return plan
 

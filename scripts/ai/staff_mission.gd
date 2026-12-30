@@ -232,9 +232,10 @@ func has(task: String) -> bool:
 func update(s: GameState, job: Dictionary, todo: Array) -> Array:
 	guards.clear()
 	guards.append_array(spec.get("wing",{}).get("ids",[]))
-	var cover: Dictionary=spec.get("flank_post",{})
-	if not cover.is_empty() and cover.turn==s.turn and s.is_on_map(cover.uid) and s.unit_state[cover.uid].hex==cover.hex:
-		guards.append(cover.uid)
+	for key in ["flank_post","pin_post"]:
+		var cover: Dictionary=spec.get(key,{})
+		if not cover.is_empty() and cover.turn==s.turn and s.is_on_map(cover.uid) and s.unit_state[cover.uid].hex==cover.hex:
+			guards.append(cover.uid)
 	status = ""
 	if spec.has("push"):
 		var p: Dictionary=spec.push
@@ -394,8 +395,9 @@ func deploying(s: GameState) -> bool:
 
 
 func on_station(s: GameState, uid: String) -> bool:
-	var cover: Dictionary=spec.get("flank_post",{})
-	if cover.get("uid")==uid and cover.turn==s.turn and s.unit_state[uid].hex==cover.hex:return true
+	for key in ["flank_post","pin_post"]:
+		var cover: Dictionary=spec.get(key,{})
+		if cover.get("uid")==uid and cover.turn==s.turn and s.unit_state[uid].hex==cover.hex:return true
 	var reserve: Dictionary=spec.get("reserve_post",{})
 	if reserve.get("uid")==uid and reserve.turn==s.turn and reserve.phase==s.phase and s.unit_state[uid].hex==reserve.hex:
 		return true
@@ -413,10 +415,18 @@ func deploy(ai) -> bool:
 		return false
 	var row: Dictionary = course.rows[cursor]
 	var test := Courses.check_step(s,row,null,true)
+	var pin: bool=course.style=="pin" and cursor==1
+	if pin and not test.is_empty():
+		var picture:=Desk.new().battlefield_snapshot(s)
+		var effect:=Courses.Trial.pin_effect(s,test.after,picture,course.rows[0],row)
+		if effect.get("hex","")!=course.pin.hex or effect.get("denied",0)<course.pin.denied:
+			blocked="牵制效果已经改变，请重新比较部署。"
+			return true
 	if test.is_empty() or not ai._apply_move(row.uid,row.to,test.field.dist,test.field):
 		blocked = "所选部署的路线或补给条件已变化，请重新比较。"
 		return true
 	cursor+=1
+	if pin:spec.pin_post={"uid":row.uid,"hex":row.to,"turn":s.turn}
 	s.log_event("参谋部署　%s %s → %s"%[Courses.TITLES[course.style],s.unit_name(row.uid),row.to])
 	return true
 
