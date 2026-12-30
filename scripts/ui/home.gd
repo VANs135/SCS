@@ -6,6 +6,7 @@ extends Control
 
 const MENU_BG_MAP := "res://assets/map/rostov.png"
 const GAME_SCENE := preload("res://main.tscn")
+var archive := preload("res://scripts/ai/staff_archive.gd").new()
 ## 内置默认大厅信息（与本机 lobby_info.json 同格式；换正式服务器时替换此文件）。
 const DEFAULT_LOBBY_INFO_PATH := "res://data/net/default_lobby.json"
 ## 跨境链路对 443 的 SYN 丢包可达一半，且会成片断流：单次只等 12 秒
@@ -91,6 +92,7 @@ const DRAG_SCROLL_DEADZONE := 6.0
 var player_side := "soviet"
 ## PVE 难度档位。默认老兵；只在开局前选择，盘面内不提供切换。
 var ai_difficulty := "veteran"
+var model_opponent := false
 ## 联机大厅：当前所在房间、是否从房间进入剧本流程。房主在房间内选择作品、
 ## 剧本与阵营，建房页只收房名。
 var room = null   # LobbyRoomData 实例，当前所在房间
@@ -950,7 +952,7 @@ func _render_side() -> void:
 	_hint("你执一方，AI 执另一方")
 	_side_card(Vector2(56, 92), "盟军 / 苏军", "你指挥盟军（罗斯托夫为苏军），AI 打德军", "star", "soviet", false)
 	_side_card(Vector2(456, 92), "德军 / 轴心", "你指挥德军，AI 打盟军（罗斯托夫为苏军）", "cross", "axis", false)
-	_ai_difficulty_panel(page_root, Vector2(56, 286), 768.0, true)
+	_ai_difficulty_panel(page_root, Vector2(56, 286), 768.0, true, true)
 	_add(page_root, _label("选好阵营后进入作品与剧本选择", 8, C_DIM),
 		Vector2(10, 392), Vector2(400, 14))
 
@@ -982,31 +984,33 @@ func _choose_side(side: String) -> void:
 
 ## PVE 难度选择。选边页用完整块，剧本页/房间页用同一块压成一行，
 ## 避免为了一个档位再加一层弹窗。AI 逻辑当前仍是基线；这里只负责入口。
-func _ai_difficulty_panel(parent: Control, pos: Vector2, width: float, detailed: bool) -> Control:
+func _ai_difficulty_panel(parent: Control, pos: Vector2, width: float, detailed: bool, with_model := false) -> Control:
 	var height := 88.0 if detailed else 34.0
 	var card := _panel(parent, pos, Vector2(width, height), _style(C_CARD, C_LINE, 7))
 	card.name = "AiDifficultyPanel"
 	card.set_meta("ai_panel_pos", pos)
 	card.set_meta("ai_panel_width", width)
 	card.set_meta("ai_panel_detailed", detailed)
+	card.set_meta("ai_model_option",with_model)
 	var x := 14.0
 	var btn_w := 0.0
 	var y := 0.0
 	var btn_h := 0.0
 	if detailed:
 		_add(card, _label("AI 难度", 9.5, C_TEXT), Vector2(14, 5), Vector2(100, 18))
-		_add(card, _label("史实档按历史作战方向行动，沿用正常规则与掷骰", 8, C_MUTED),
+		_add(card, _label("老兵和王牌可开启模型指挥，每次敌方机动最多调用一次。史实档按历史方向行动。", 8, C_MUTED),
 			Vector2(14, 23), Vector2(width - 28, 14))
 		x = 14.0
 		y = 43.0
 		btn_h = 26.0
 		btn_w = (width - 28.0 - 6.0 * (AiDifficultyScript.ORDER.size() - 1)) / AiDifficultyScript.ORDER.size()
 	else:
-		_add(card, _label("AI", 8.5, C_MUTED), Vector2(10, 0), Vector2(22, height))
-		x = 36.0
+		if not with_model:
+			_add(card, _label("AI", 8.5, C_MUTED), Vector2(10, 0), Vector2(22, height))
+		x = 6.0 if with_model else 36.0
 		y = 5.0
 		btn_h = 24.0
-		btn_w = (width - 46.0 - 4.0 * (AiDifficultyScript.ORDER.size() - 1)) / AiDifficultyScript.ORDER.size()
+		btn_w = (width - (75.0 if with_model else 46.0) - 4.0 * (AiDifficultyScript.ORDER.size() - 1)) / AiDifficultyScript.ORDER.size()
 	for d in AiDifficultyScript.ORDER:
 		var active := AiDifficultyScript.normalize(ai_difficulty) == str(d)
 		var st := _style(C_CARD2 if active else C_INSET, C_AMBER if active else C_LINE, 5)
@@ -1020,6 +1024,21 @@ func _ai_difficulty_panel(parent: Control, pos: Vector2, width: float, detailed:
 		_add(seg, lb, Vector2.ZERO, seg.size)
 		_hit(seg, _set_ai_difficulty.bind(str(d)), st, hover)
 		x += btn_w + (6.0 if detailed else 4.0)
+	if with_model:
+		var enabled := ai_difficulty in ["veteran","ace"]
+		var on := enabled and model_opponent
+		var size := Vector2(126,26) if detailed else Vector2(57,24)
+		var box:=_panel(card,Vector2(width-size.x-(14 if detailed else 6),10 if detailed else y),size,
+			_style(C_CARD2 if on else C_INSET,C_AMBER if on else C_LINE,5))
+		box.name="ModelOpponent"
+		box.tooltip_text="老兵和王牌可选。每次敌方机动前最多使用一次模型额度，仅发送汇总军情与候选方案，无响应时本地指挥。"
+		var title:=_label(("模型指挥 " if detailed else "模型")+("开" if on else "关"),8.5,C_AMBER if on else (C_MUTED if enabled else C_DIM))
+		title.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+		_add(box,title,Vector2.ZERO,size)
+		if enabled:
+			_hit(box,func():
+				model_opponent=not model_opponent
+				_refresh_ai_difficulty_panels())
 	return card
 
 
@@ -1047,9 +1066,10 @@ func _refresh_ai_difficulty_panels() -> void:
 		var width: float = float(old.get_meta("ai_panel_width", old.size.x))
 		var detailed: bool = bool(old.get_meta("ai_panel_detailed", false))
 		var idx: int = old.get_index()
+		var with_model: bool=old.get_meta("ai_model_option",false)
 		parent.remove_child(old)
 		old.queue_free()
-		var fresh := _ai_difficulty_panel(parent, pos, width, detailed)
+		var fresh := _ai_difficulty_panel(parent, pos, width, detailed, with_model)
 		parent.move_child(fresh, idx)
 
 
@@ -1206,6 +1226,9 @@ func _scenario_footer(host: Control, pick: Dictionary) -> void:
 
 	# 阵营与开局合并到本页：点哪一方就执哪一方，AI 接手另一边；最后一个按钮是 SOLO。
 	var ready := not pick.is_empty()
+	if ready and not mode_from_room and archive.exists(work_id,selected_scenario):
+		var offset := 570 if pick.get("localOnly",false) or pick.get("preview",false) else 284
+		_launch_button(Vector2(offset,340),136,"继续存档 →",true,_continue_archive,false,host)
 	if bool(pick.get("preview", false)):
 		_add(host, _label("部分专规待完成 · 双方由同一玩家操作", 8, C_DIM),
 			Vector2(56, 348), Vector2(350, 16))
@@ -1228,7 +1251,7 @@ func _scenario_footer(host: Control, pick: Dictionary) -> void:
 	if bands_text == "" and ready:
 		_add(host, _label("选阵营即开局 · 另一方由 AI 接手", 8, C_DIM),
 			Vector2(56, 320), Vector2(340, 16))
-	_ai_difficulty_panel(host, Vector2(56, 340), 220.0, false)
+	_ai_difficulty_panel(host, Vector2(56, 340), 220.0, false, true)
 	if not ready:
 		_add(host, _label("先选一个剧本", 8, C_DIM), Vector2(56, 320), Vector2(340, 16))
 	var ids: Array = _work_sides()
@@ -4878,7 +4901,27 @@ func _start_net_game() -> void:
 	set_process(false)
 
 
-func _start_game(work: String, sid: String) -> void:
+func _continue_archive() -> void:
+	if mode_from_room or get_node_or_null("Main")!=null:
+		return
+	var saved := archive.load_game(work_id,selected_scenario)
+	if saved.has("error"):
+		var warning := AcceptDialog.new()
+		warning.title="无法续局"
+		warning.dialog_text=saved.error
+		add_child(warning)
+		warning.close_requested.connect(warning.queue_free)
+		warning.confirmed.connect(warning.queue_free)
+		warning.popup_centered()
+		return
+	mode_group="solo"
+	mode_name=saved.mode
+	player_side=saved.player
+	fixed_local_side=""
+	_start_game(work_id,selected_scenario,saved)
+
+
+func _start_game(work: String, sid: String, saved := {}) -> void:
 	var entry := _work_by_id(work)
 	if not entry.is_empty():
 		var pick := _scenario_by_id(entry.get("scenarios", []), sid)
@@ -4904,12 +4947,17 @@ func _start_game(work: String, sid: String) -> void:
 	app.scenario_id = sid
 	app.game_mode = mode_name
 	app.local_side = fixed_local_side
+	if not saved.is_empty():
+		app.local_resume = saved
+		app.player_side = saved.player
+		app.ai_difficulty = saved.difficulty
 	if mode_name.contains("PVE"):
 		app.player_side = _resolve_player_side(work, player_side)
 		# The shell sets ai_side from the work profile; the two works use
 		# different side ids (axis/soviet vs german/allied).
 		app.ai_side = ""
-		app.ai_difficulty = AiDifficultyScript.normalize(ai_difficulty)
+		app.ai_difficulty = AiDifficultyScript.normalize(saved.get("difficulty",ai_difficulty))
+		app.model_opponent=model_opponent and not mode_from_room and ai_difficulty in ["veteran","ace"] and app.ai_difficulty in ["veteran","ace"]
 	# 本机固定席位只属于这一次启动；回菜单后同机 PVP/SOLO 不应继承。
 	fixed_local_side = ""
 	add_child(app)

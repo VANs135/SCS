@@ -11,6 +11,21 @@ const Goal = preload("res://scripts/ai/staff_goal.gd")
 const Intent = preload("res://scripts/ai/staff_intent.gd")
 const Courses = preload("res://scripts/ai/staff_courses.gd")
 var _paused: Goal
+var limits := {}
+var _limit := OptionButton.new()
+var _issue := {}
+var _reserve := {}
+var _decision_row := HBoxContainer.new()
+var _option_button: Button
+var _answer_button: Button
+var _change_button: Button
+var _take_button: Button
+var archive := preload("res://scripts/ai/staff_archive.gd").new()
+var _save_button: Button
+var _recovery := {}
+var _recovery_row := HBoxContainer.new()
+var _resume_button: Button
+var _revise_button: Button
 var _amend: Button
 var _goal_button: Button
 var _order_button: Button
@@ -77,6 +92,7 @@ var _index := 0
 var _checkpoint := []
 var _command := ""
 var _busy := false
+var _compare_id := 0
 var _preview_hex := ""
 var _speech := Timer.new()
 var _portrait_key := ""
@@ -177,6 +193,15 @@ func setup(host) -> void:
 	_text(head, _side, MUTED, 10, false)
 	_side.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_side.clip_text = true
+	head.add_child(_limit)
+	_limit.add_theme_font_size_override("font_size",10)
+	_limit.tooltip_text="本方授权上限。仍需批准方案才会下令。"
+	for label in ["仅建议","限编制","可整方"]:
+		_limit.add_item(label)
+	_limit.select(2)
+	_limit.item_selected.connect(_set_limit)
+	_save_button = _button(head,"存档",_save_archive)
+	_save_button.tooltip_text = "保存本机战局和已批准命令，保留本剧本上一份备份。"
 	_cancel_mission = _button(head, "撤令", _revoke)
 	_cancel_mission.hide()
 	var close_btn := _button(head, "×", close)
@@ -195,6 +220,17 @@ func setup(host) -> void:
 	_support_button.hide()
 	_link_text(_body, _moves, GOLD, 11)
 	_text(_body, _note, MUTED, 10)
+	col.add_child(_decision_row)
+	_option_button=_button(_decision_row,"投入预备队",_answer.bind("support"),true)
+	_answer_button=_button(_decision_row,"继续",_answer.bind("continue"))
+	_change_button=_button(_decision_row,"改令",_answer.bind("change"))
+	_take_button=_button(_decision_row,"自行指挥",_answer.bind("take"))
+	_decision_row.hide()
+	col.add_child(_recovery_row)
+	_resume_button=_button(_recovery_row,"恢复指挥",_resume_archive,true)
+	_revise_button=_button(_recovery_row,"修改原令",_resume_archive.bind(true))
+	_button(_recovery_row,"自行指挥",close)
+	_recovery_row.hide()
 	col.add_child(_quick)
 	_report = _button(_quick, "军情", _brief)
 	_button(_quick, "向前推进", _shortcut.bind("推进"))
@@ -382,7 +418,7 @@ func _sync_formation_panel() -> void:
 
 
 func _toggle_formation() -> void:
-	if _host == null or _form_ids.is_empty():
+	if _host == null or not permits(1) or _form_ids.is_empty():
 		return
 	var idx := _form_pick.selected
 	if idx < 0 or idx >= _form_ids.size():
@@ -472,8 +508,178 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 
+## 每个席位独立的授权上限。放宽上限不等于下令，仍须点相应批准按钮。
+func permits(level: int) -> bool:
+	if _host==null or _host.state==null:
+		return false
+	return int(limits.get(_host.state.active_side,2))>=level
+
+
+func _set_limit(level: int) -> void:
+	if level not in [0,1,2] or _auto_ui or not _recovery.is_empty() or not _issue.is_empty() or _busy:
+		_sync_limit()
+		return
+	var side: String=_host.state.active_side
+	if level==0 and (missions.has(side) or not _host._formation_ai.get(side,{}).is_empty() or (side=="allied" and _host.campaign.has_commands())):
+		_say("请先撤销当前任务和编制托管，再切换为仅建议。")
+	else:
+		limits[side]=level
+		_host._toast(["仅提供建议，不执行命令","仅执行指定部队的命令，换阶段由您决定","可批准整方指挥，仍需逐令授权"][level])
+	_sync_limit()
+
+
+func _sync_limit() -> void:
+	_limit.select(limits.get(_host.state.active_side,2))
+	_limit.visible=not _auto_ui and _recovery.is_empty() and _issue.is_empty() and not _review.visible
+	_auto_turn.disabled=not permits(2)
+	_auto_phase.disabled=not permits(2)
+	_goal_button.disabled=not permits(2)
+	for b in [_confirm,_first,_form_assign,_support_button]:
+		b.disabled=not permits(1)
+
+
+func ask_formation(manual := false) -> bool:
+	var s: GameState=_host.state
+	if s.active_side!="allied" or not _host.campaign.has_commands() or not permits(1):
+		return false
+	for fid in _host.campaign.orders:
+		var q := Goal.Decisions.campaign(s,_host.campaign,fid)
+		if q.is_empty():
+			continue
+		var memory: Dictionary=_host.campaign.orders[fid].back().watch
+		if not manual and memory.get("shown","")==q.key:
+			continue
+		if not manual:
+			s.log_event("编制请示　"+q.text)
+		memory.shown=q.key
+		ask(null,q)
+		return true
+	return false
+
+
+func ask(g: Goal, q: Dictionary) -> void:
+	var s: GameState=_host.state
+	_auto_ui=false
+	_amend.hide()
+	_paused=g
+	_issue=q.duplicate(true)
+	_checkpoint=_state_checkpoint()
+	card.show()
+	_clear_plan()
+	for box in [_auto,_quick,_compose,_formation_row,_form_status,_cancel_mission,_limit]:
+		box.hide()
+	_decision_row.show()
+	_side.text="待您决断"
+	_answer_button.text={"stall":"再试一次","lost":"批准反攻","route":"重排部署","weak":"按原令推进","bridge":"继续集结"}.get(q.kind,"按原令继续")
+	_take_button.text="收回该部" if g==null else "自行指挥"
+	_change_button.visible=g!=null and g.mission!=null
+	_option_button.hide()
+	_support={}
+	_reserve={}
+	var lines := []
+	if g!=null:
+		lines.append(g.title+" · "+("全军" if g.mission!=null else "整方指挥"))
+		if g.progress!="":
+			lines.append(g.progress)
+	if q.kind=="bridge":
+		var commands = g.orders if g!=null else _host.campaign
+		_support=commands.support_offer(s)
+		if not _support.is_empty() and _support.fid==q.fid:
+			_option_button.text="派工兵"
+			_option_button.show()
+			lines.append("可调第30军的%s前往%s桥岸，架桥地点由您确认。"%[s.unit_name(_support.uid),_support.label])
+	elif q.kind=="weak" and g!=null:
+		_reserve=Goal.Decisions.reserve(s,g,q.hex)
+		if not _reserve.is_empty():
+			_option_button.text="投入预备队"
+			_option_button.show()
+			lines.append("可调%s至%s，预计修正后达到%s。"%[s.unit_name(_reserve.uid),Desk.location(_reserve.to),_reserve.odds])
+	elif q.kind=="route":
+		lines.append("重新安排尚未完成的部署，已执行的行动保留。")
+	elif q.kind=="supply" and g!=null and g.mission!=null:
+		lines.append("可改令「主力继续，留一部护路」，另行核对可用部队。")
+	_moves.text="\n".join(lines)
+	_moves.show()
+	_note.text="关闭后暂停该编制，其他部队照常行动。" if g==null else "期限不变。关闭窗口由您接手。"
+	_note.show()
+	_say("司令，"+q.text)
+	if g==null and q.kind=="bridge" and _option_button.visible:
+		_option_button.hide()
+		_support_button.show()
+	_place()
+
+
+func _end_question() -> void:
+	_issue={}
+	_reserve={}
+	_support={}
+	_decision_row.hide()
+
+
+func _answer(action: String) -> void:
+	if _issue.is_empty() or _checkpoint!=_state_checkpoint() or not _host._staff_dock_available():
+		return
+	var s: GameState=_host.state
+	var g:=_paused
+	var q:=_issue
+	if not permits(1 if g==null else 2):
+		return
+	if g==null:
+		if not _host.campaign.orders.has(q.fid) or Goal.Decisions.campaign(s,_host.campaign,q.fid)!=q:
+			_say("当前任务已变化，请重新核对。")
+			return
+	elif g.question!=q or not _host._can_start_staff_goal():
+		_say("当前无法恢复，请复核部署。")
+		return
+	if action=="take":
+		if g==null:
+			_host.campaign.remove(q.fid)
+			_host._sync_commands()
+		s.log_event("参谋交还指挥　"+q.text)
+		close()
+		return
+	if action=="change" and g!=null and g.mission!=null:
+		_end_question()
+		_show_briefing()
+		_paused=g
+		_write_order()
+		_say("司令，已暂停"+g.title+"。请下达续令，原期限不变。")
+		return
+	var commands = _host.campaign if g==null else g.orders
+	if action=="support":
+		if not _reserve.is_empty() and g!=null:
+			var row:=_reserve
+			var verified := Courses.check_step(s,row)
+			if verified.is_empty() or not s.move_unit(row.uid,row.to,verified.field.dist,verified.field):
+				_say("预备队路线已失效，请重新部署。")
+				return
+			g.mission.spec.reserve_post={"uid":row.uid,"hex":row.to,"turn":s.turn,"phase":s.phase}
+			s.log_event("参谋增援　%s → %s"%[s.unit_name(row.uid),row.to])
+		elif _support.is_empty() or not commands.approve_support(s,_support):
+			_say("支援条件已变化，请重新核对。")
+			return
+	elif action!="continue":
+		return
+	s.log_event("参谋获准　"+(_option_button.text if action=="support" else _answer_button.text)+"　"+q.text)
+	if g==null:
+		Goal.Decisions.accept(commands.orders[q.fid].back().watch,q)
+		_host._sync_commands()
+		close()
+		return
+	g.acknowledge(s)
+	_end_question()
+	if _host._start_staff_auto("goal",{},g):
+		_enter_auto_ui()
+	else:
+		_show_briefing()
+		_say("局面已变化，请重新下令。")
+
+
 func _approve_support() -> void:
-	if _busy or not _current() or not _campaign_available() or not _host.campaign.approve_support(_host.state,_support):
+	if not _issue.is_empty():
+		_answer("support")
+		return
+	if not permits(1) or _busy or not _current() or not _campaign_available() or not _host.campaign.approve_support(_host.state,_support):
 		_say("司令，情况有变，请重新查看任务进展。")
 		return
 	_host._sync_commands()
@@ -503,6 +709,140 @@ func toggle() -> void:
 	_show_briefing()
 
 
+func _save_archive() -> void:
+	if _busy or _review.visible or not _recovery.is_empty():
+		_host._toast("请先完成当前研判或交接。")
+		return
+	var error := archive.save(_host)
+	if error!="":
+		_host._toast(error)
+		return
+	_host._toast("已保存本机进度。可在本剧本选择页继续存档。")
+
+
+func review_archive(saved: Dictionary) -> void:
+	var s: GameState = _host.state
+	var staff: Dictionary = saved.staff
+	var goal: Goal = saved.goal
+	limits=staff.get("limits",{}).duplicate()
+	_recovery={"staff":staff,"goal":goal}
+	_checkpoint=_state_checkpoint()
+	card.show()
+	_clear_plan()
+	_save_button.hide()
+	_quick.hide()
+	_compose.hide()
+	_auto.hide()
+	_formation_row.hide()
+	_form_status.hide()
+	_cancel_mission.hide()
+	_recovery_row.show()
+	var pending: bool = goal!=null or staff.scope!="" or not staff.missions.is_empty() or not staff.campaign.orders.is_empty() \
+		or not staff.campaign.pending.is_empty() or not staff.groups.is_empty()
+	_resume_button.visible=pending
+	_revise_button.visible=goal!=null and goal.mission!=null and staff.groups.is_empty() and staff.missions.is_empty() \
+		and staff.campaign.orders.is_empty() and staff.campaign.pending.is_empty()
+	var lines := [s.side_name(s.active_side)+" · "+s.phase_name()]
+	if staff.scope!="":
+		lines.append("托管至当前阶段结束" if staff.scope=="phase" else "托管至本方交接")
+	if goal!=null:
+		if not goal.question.is_empty():
+			lines.append("未决请示　"+goal.question.text)
+		if staff.paused:
+			lines.append("存档时已暂停改令，沿用此前批准的目标和期限。")
+		if goal.mission!=null:
+			lines.append(Intent.summary(goal))
+			var m := goal.mission
+			if not m.course.is_empty():
+				lines.append("%s　已完成部署 %d/%d"%[Courses.TITLES[m.course.style],m.cursor,m.course.rows.size()])
+				if m.course.facts.has("trial"):
+					lines.append("选案时的估计"+Courses.Trial.summary(m.course.facts))
+				for i in m.course.rows.size():
+					var r: Dictionary=m.course.rows[i]
+					lines.append(("已执行 " if i<m.cursor else "待复核 ")+s.unit_name(r.uid)+" → "+Desk.location(r.to))
+			if m.spec.has("post"):
+				lines.append("分遣　"+s.unit_name(m.spec.post.uid)+" → "+Desk.location(m.spec.post.hex))
+			if m.blocked!="" and goal.question.get("kind")!="route":
+				lines.append(m.blocked)
+				_resume_button.hide()
+		else:
+			lines.append("全军授权 · "+goal.title)
+			lines.append(archive.orders_text(goal.orders.orders,goal.orders.pending))
+		if goal.progress!="":
+			lines.append(goal.progress)
+	if staff.missions.has(s.active_side):
+		lines.append("行军　"+Objective.title(staff.missions[s.active_side]))
+	if s.active_side=="allied":
+		var commands := archive.orders_text(staff.campaign.orders,staff.campaign.pending)
+		if commands!="":
+			lines.append(commands)
+		lines.append_array(staff.campaign.notes.slice(-2))
+	if not staff.groups.is_empty():
+		for side in staff.groups:
+			lines.append("%s · 编制托管 %d 支"%[s.side_name(side),staff.groups[side].size()])
+	if staff.receipts.has(s.active_side):
+		lines.append(staff.receipts[s.active_side])
+	if not pending:
+		for i in range(s.all_log_lines.size()-1,-1,-1):
+			if "参谋交还指挥" in s.all_log_lines[i]:
+				lines.append(s.all_log_lines[i])
+				break
+	_moves.text="\n".join(lines)
+	_moves.show()
+	_note.text="关闭窗口由您自行指挥，本机存档仍保留。" if pending else "当前没有待续命令。"
+	_note.show()
+	_say(("主档损坏，已读取上一次备份。" if saved.get("backup",false) else "")+("司令，已恢复战局，请核对授权后再继续。" if pending else "司令，战局已恢复，等候指示。"))
+	_place()
+
+
+func _resume_archive(revise := false) -> void:
+	if _recovery.is_empty() or _checkpoint!=_state_checkpoint() or not _host._staff_dock_available():
+		_host._toast("局面已变化，请重新下令。")
+		return
+	var goal: Goal=_recovery.goal
+	var staff: Dictionary=_recovery.staff
+	if revise:
+		if not _revise_button.visible:
+			return
+		_finish_review()
+		_show_briefing()
+		_paused=goal
+		_write_order()
+		_say("司令，原令为"+Intent.summary(goal)+"。请下达续令。")
+		return
+	if not _resume_button.visible:
+		return
+	if goal!=null and not _host._can_start_staff_goal():
+		_say("请先处理当前局面。")
+		return
+	_finish_review()
+	missions=staff.missions
+	_receipts=staff.receipts
+	archive._assign(_host.campaign,staff.campaign,archive.COMMAND_FIELDS)
+	for side in staff.groups:
+		for fid in staff.groups[side]:
+			_host._assign_formation(side,fid)
+	_host._sync_commands()
+	update_mission()
+	if goal!=null and not goal.question.is_empty():
+		ask(goal,goal.question)
+	elif goal!=null or staff.scope!="":
+		if _host._start_staff_auto("goal" if goal!=null else staff.scope,{},goal):
+			_enter_auto_ui()
+		else:
+			_show_briefing()
+			_say("当前无法续行，请复核任务后重新下令。")
+	elif not ask_formation(true):
+		close()
+		_host._toast("已恢复批准的任务。")
+
+
+func _finish_review() -> void:
+	_recovery={}
+	_recovery_row.hide()
+	_save_button.show()
+
+
 func _show_briefing() -> void:
 	if _host == null or _host.state == null:
 		return
@@ -519,6 +859,7 @@ func _show_briefing() -> void:
 	_order_button.visible = not march_ok and (_campaign_available() or _host._can_start_staff_goal())
 	_auto_ui = false
 	_auto_sig = ""
+	_sync_limit()
 	_auto.show()
 	_auto_phase.show()
 	_auto_turn.show()
@@ -526,6 +867,8 @@ func _show_briefing() -> void:
 	_sync_formation_panel()
 	var job: Dictionary = missions.get(s.active_side,{})
 	var active: bool = _campaign_available() and _host.campaign.has_commands()
+	if active and ask_formation(true):
+		return
 	if active or (_campaign_available() and not _host.campaign.notes.is_empty()):
 		_say("司令，各部任务进展如下。")
 		_support = _host.campaign.support_offer(s)
@@ -580,6 +923,7 @@ func _write_order() -> void:
 
 
 func _enter_auto_ui() -> void:
+	_limit.hide()
 	_paused = null
 	_support_button.hide()
 	_auto_ui = true
@@ -627,6 +971,8 @@ func _update_auto_ui() -> void:
 		var goal: Goal = _host._staff_goal
 		_side.text = s.side_name(goal.side)+" · 按目标执行"
 		response.text = "司令，正在"+goal.title+"。可随时结束托管。"
+		if goal.job.get("verb")=="分进":
+			response.text="司令，各部正按分工行动。可随时结束托管。"
 		_note.text = "敌方正在行动，结束后继续。" if _host._staff_waiting_enemy else goal.progress
 	_note.show()
 	_auto_sig = "%d/%s/%d" % [int(s.turn), str(s.active_side), int(s.phase)]
@@ -697,6 +1043,8 @@ func _stop_auto() -> void:
 
 
 func close() -> void:
+	_end_question()
+	_finish_review()
 	_paused = null
 	_amend.hide()
 	_cancel()
@@ -725,6 +1073,7 @@ func close() -> void:
 
 
 func _clear_plan() -> void:
+	_sync_limit()
 	_situation.show()
 	_support_button.hide()
 	_support = {}
@@ -913,7 +1262,12 @@ func _interpret() -> void:
 	_command = raw
 	if _campaign_available() and _paused==null and _followup(true):
 		return
-	if _campaign_available() and (_host.campaign.has_commands() or not Campaign._sources(raw).is_empty()):
+	if Goal.Mission.Axes.handles(_host.state,raw) and _host._can_start_staff_goal():
+		if raw.length()>480:
+			_say("请将各部任务合并在 480 字以内。")
+			return
+		_plans=[{"interpret":true,"axes":true,"moves":[]}]
+	elif _campaign_available() and (_host.campaign.has_commands() or not Campaign._sources(raw).is_empty()):
 		_plans = [{"interpret":true,"moves":[]}]
 	elif _host._can_start_staff_goal():
 		_plans = [{"interpret":true,"previous":Intent.summary(_paused),"moves":[]}]
@@ -934,7 +1288,7 @@ func _draft() -> void:
 		return
 	if _command == "":
 		_command = "请拟案"
-	if _campaign_available() and _paused==null:
+	if _campaign_available() and _paused==null and not Goal.Mission.Axes.handles(_host.state,_command):
 		if _followup(false):
 			return
 		var directive: Dictionary = _host.campaign.parse(_host.state,_command)
@@ -1050,13 +1404,15 @@ func _show_plan(brief := "") -> void:
 				limit = "限当前阶段"
 			elif plan.expires>=0:
 				limit = "限本次己方行动" if plan.expires==plan.turn else "限%d次己方行动，含当前行动"%(plan.expires-plan.turn+1)
+			if plan.intent.has("axes"):
+				scope="仅调动列出的部队，自动换阶段。"
 			_note.text = scope+"\n"+limit
 			if plan.has("course"):
 				_moves.text = Courses.describe(_host.state,plan.course)+"\n原任务　"+_moves.text
 				if brief=="":
 					brief = "司令，只有这一案通过核对。请确认部署。" if _plans.size()==1 else "司令，可切换方案并定位路线。批准后先按本案展开，随后继续原任务。"
 			else:
-				brief = "司令，请核对全军任务和行动期限。"
+				brief = "司令，请核对各部分工和期限。" if plan.intent.has("axes") else "司令，请核对全军任务和行动期限。"
 		else:
 			_note.text = "批准并指挥仅代管受令编制。按目标执行将授权"+scope
 	_side.text = plan.title if _plans.size() == 1 else "%s  ·  %d / %d" % [plan.title, _index + 1, _plans.size()]
@@ -1072,6 +1428,8 @@ func _show_plan(brief := "") -> void:
 	_locate_button.text = "定位阵位" if plan.has("post_base") else ("定位首支" if plan.moves.size() > 1 else "定位")
 	if plan.has("course"):
 		_locate_button.text = "路线"
+	elif plan.get("intent",{}).has("axes"):
+		_locate_button.text="定位任务"
 	_status.hide()
 	_say(brief if brief != "" else Staff.reply(Desk.fact(plan, _host.state)))
 	_place()
@@ -1105,6 +1463,16 @@ func _locate() -> void:
 		_host.board.victory_route = m.path.duplicate()
 		_host.board.queue_redraw()
 		return
+	if _plans[_index].get("intent",{}).has("axes"):
+		var axes: Array=_plans[_index].intent.axes
+		var locations:=[]
+		for branch in axes:
+			locations.append(branch.points[0])
+			if branch.has("follow"):locations.append(branch.follow.points[0])
+		_focus_location(locations[_route_index%locations.size()])
+		_route_index+=1
+		_locate_button.text="定位任务%d"%(_route_index%locations.size()+1)
+		return
 	if _plans[_index].has("goal"):
 		var points: Array = _plans[_index].goal.points
 		if points.is_empty():
@@ -1126,7 +1494,7 @@ func _locate() -> void:
 
 
 func _approve_goal() -> void:
-	if not _current() or _plans.is_empty() or _busy or _review.visible or not _goal_button.visible:
+	if not permits(2) or not _current() or _plans.is_empty() or _busy or _review.visible or not _goal_button.visible:
 		return
 	if not _host._start_staff_auto("goal",_plans[_index]):
 		_say("局面已经变化，请重新拟案。")
@@ -1136,7 +1504,7 @@ func _approve_goal() -> void:
 
 
 func _approve(first_only := false) -> void:
-	if not _current() or _plans.is_empty() or _busy or _review.visible:
+	if not permits(1) or not _current() or _plans.is_empty() or _busy or _review.visible:
 		return
 	var plan: Dictionary = _plans[_index]
 	if plan.has("interpret") or plan.has("goal"):
@@ -1162,6 +1530,8 @@ func _facts() -> Array:
 	if _plans[_index].has("course"):
 		return _plans.map(func(p):return p.course.facts.duplicate())
 	if _plans[_index].has("interpret"):
+		if _plans[_index].has("axes"):
+			return [{"kind":"axes"}]
 		if _plans[_index].has("previous"):
 			return [{"kind":"objective","previous":_plans[_index].previous}]
 		return [{"kind":"interpret"}]
@@ -1182,12 +1552,22 @@ func _preview() -> void:
 		var courses := Courses.new()
 		var draft: Dictionary = _plans[_index]
 		_busy = true
-		_say("司令，正在核对候选路线、守备和补给。")
-		await get_tree().process_frame
-		if not _busy or not _current() or _plans.is_empty() or _plans[_index]!=draft:
-			_busy = false
-			return
-		var options := courses.generate(_host.state,draft)
+		_compare_id+=1
+		var ticket := _compare_id
+		_say("司令，正在核对路线与补给，推演接战和敌军反应。")
+		var work := {}
+		while true:
+			await get_tree().process_frame
+			if ticket!=_compare_id:
+				return
+			if not _busy or not _current() or _plans.is_empty() or not is_same(_plans[_index],draft):
+				_busy = false
+				return
+			if work.is_empty():
+				work = courses.begin(_host.state,draft)
+			if courses.advance(work):
+				break
+		var options: Array = work.get("results",[])
 		_busy = false
 		if options.is_empty():
 			_say(courses.message+"仍可按原目标执行。")
@@ -1248,7 +1628,7 @@ func _preview() -> void:
 		_say("司令，请核对各案摘要。模型只推荐编号，选定后仍需批准。")
 		_disclosure.text = "仅发送本次指示、各案类型、兵力与装甲数、距离、接敌与补给情况、预计战力比及突袭条件。消耗%s。" % ("站点额度" if _key == null else "您的账户额度")
 	elif _plans[_index].has("interpret"):
-		var content := "原令和本局此前研判摘要"
+		var content := "本次分进原令" if _plans[_index].has("axes") else "原令和本局此前研判摘要"
 		if _plans[_index].has("previous"):
 			content = "当前指示" if _plans[_index].previous=="" else "当前指示及暂停原令摘要"
 		_disclosure.text = "发送%s给 DeepSeek，消耗%s。请勿填写个人信息。" % [content,"站点额度" if _key == null else "您的账户额度"]
@@ -1269,6 +1649,7 @@ func _clear_key() -> void:
 
 
 func _cancel() -> void:
+	_compare_id+=1
 	_busy = false
 	if _http != null:
 		_http.cancel_request()
@@ -1315,6 +1696,19 @@ func _request() -> void:
 	_status.text = "参谋正在研判，您可以返回本地方案。"
 
 
+func _local_split_preview() -> bool:
+	if not _plans[_index].has("axes") or not _host._can_start_staff_goal():
+		return false
+	var draft:=Goal.Mission.split_order(_host.state,_command)
+	if not draft.has("goal"):
+		return false
+	_plans=[draft]
+	_index=0
+	_show_plan()
+	_say("司令，模型未能完整核对原令。以下为本地拟案，请核对各部任务。")
+	return true
+
+
 func _complete(result: int, status: int, _headers: PackedStringArray, body: PackedByteArray, source: HTTPRequest) -> void:
 	if not _busy or source != _http:
 		return
@@ -1328,7 +1722,26 @@ func _complete(result: int, status: int, _headers: PackedStringArray, body: Pack
 			_host._staff_client.clear_key()
 			_forget.hide()
 			_key.show()
+		if status!=401 and _local_split_preview():
+			return
 		_status.text = reply.error
+		return
+	if _plans[_index].has("axes"):
+		if not reply.has("axes") or not _host._can_start_staff_goal():
+			_status.text="当前无法批准分进任务，请重新核对。"
+			return
+		var axes_plan:=Goal.Mission.split_order(_host.state,_command,reply.axes)
+		if axes_plan.has("error"):
+			if _local_split_preview():
+				return
+			_status.text=axes_plan.error
+			_status.show()
+			_place()
+			return
+		axes_plan.interpreted=true
+		_plans=[axes_plan]
+		_index=0
+		_show_plan()
 		return
 	if _plans[_index].has("previous"):
 		if not reply.has("objective") or _plans[_index].previous!=Intent.summary(_paused) or not _host._can_start_staff_goal():

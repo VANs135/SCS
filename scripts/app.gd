@@ -116,6 +116,10 @@ var _net_disconnect_shown := false
 var ai
 ## PVE 对手的决策档位。主菜单在开局前写入；直接打开场景时回落到老兵。
 var ai_difficulty := "veteran"
+const Opponent = preload("res://scripts/ai/ai_opponent.gd")
+var model_opponent := false
+var _opponent_checked := []
+var _opponent_status := ""
 var ai_delay := 0.08
 var ai_march_step := 0.075
 var _ai_running := false
@@ -123,10 +127,12 @@ var _ai_running := false
 ## 与联机/DeepSeek 无关，不发起任何联网请求。
 var _staff_auto_running := false
 var _staff_auto_mode := ""
+var _staff_auto_origin := []
 var _staff_auto_side := ""
 var _staff_auto_token := 0
 var _staff_auto_brain = null
 var _staff_goal: StaffGoal
+var local_resume := {}
 var _staff_waiting_enemy := false
 var staff_auto_delay := 0.12
 ## 编制级 AI 指挥：按行动方存 {fid: {label, unit_ids, commander, core, sig, rev}}。
@@ -678,6 +684,10 @@ func _ready() -> void:
 			_show_message("数据加载失败", "检查作品目录下的 JSON 是否完整，或回主菜单换一个剧本。")
 			return
 		_net_apply_view(net_guest.client.view)
+	elif not local_resume.is_empty():
+		state = local_resume.state
+		game_seed = state.seed_value
+		_air_split_closed = local_resume.split
 	else:
 		if not state.load_work(work_id, scenario_id, game_seed):
 			_show_message("数据加载失败", "检查作品目录下的 JSON 是否完整，或回主菜单换一个剧本。")
@@ -729,7 +739,9 @@ func _ready() -> void:
 		if state.setup_active:
 			_setup_focus_current()
 		else:
-			_select_hex(start, false)
+			# 续局时镜头可以居中，但不能替玩家打开入场选择或选中尚有移动力的堆叠。
+			if local_resume.is_empty():
+				_select_hex(start, false)
 			board.focus_hex(start)
 	if _is_net():
 		ai = null
@@ -758,7 +770,10 @@ func _ready() -> void:
 	if state.setup_active:
 		_setup_focus_current()
 	_refresh()
-	if not state.setup_active and _is_pve() and state.active_side == ai_side:
+	if not local_resume.is_empty():
+		staff_dock.review_archive(local_resume)
+		local_resume = {}
+	elif not state.setup_active and _is_pve() and state.active_side == ai_side:
 		_ai_turn()
 
 
@@ -1389,18 +1404,29 @@ func _can_start_staff_goal() -> bool:
 		and not staff_dock.missions.has(state.active_side) and not (state.active_side=="allied" and campaign.has_commands())
 
 
-func _start_staff_auto(kind: String, plan := {}) -> bool:
+func _start_staff_auto(kind: String, plan := {}, restored: StaffGoal = null) -> bool:
+	if staff_dock!=null and not staff_dock.permits(2):
+		return false
 	if kind not in ["phase", "turn", "goal"] or not _can_start_staff_auto():
 		return false
 	if kind=="goal":
-		var objective := StaffGoal.new()
-		if not _can_start_staff_goal() or not objective.start(state,plan):
+		if not _can_start_staff_goal():
 			return false
-		_staff_goal = objective
+		if restored!=null:
+			if restored.side!=state.active_side or restored._turn!=state.turn or (restored.until_phase and restored.started_phase!=state.phase_key()):
+				return false
+			_staff_goal=restored
+			state.log_event("参谋续行　"+restored.title)
+		else:
+			var objective := StaffGoal.new()
+			if not objective.start(state,plan):
+				return false
+			_staff_goal = objective
 	_staff_auto_token += 1
 	var token := _staff_auto_token
 	_staff_auto_running = true
 	_staff_auto_mode = kind
+	_staff_auto_origin = [state.turn,state.phase,state.active_side]
 	_staff_auto_side = str(state.active_side)
 	_staff_auto_brain = AiCommanderScript.new()
 	_staff_auto_brain.setup(state, _staff_auto_side, AiDifficultyScript.VETERAN)
@@ -1550,21 +1576,31 @@ func _staff_auto_loop(token: int) -> void:
 	var stop_reason := ""
 	var outcome := ""
 	var goal := _staff_goal
+	var split_order: bool = goal!=null and goal.job.get("verb")=="分进"
 	while _staff_auto_running and token == _staff_auto_token and state != null \
 			and not state.game_over and str(state.active_side) == side and guard < 600:
 		guard += 1
+		if split_order and state.has_overstack_pending(side):
+			stop_reason = "有部队超过堆叠上限，请接手处理。"
+			break
 		if _staff_auto_clear_overstack(side):
 			_refresh()
 			if await _staff_auto_pause(token):
 				return
 			continue
 		if goal!=null:
-			outcome = goal.check(state)
-			if outcome!="":
-				break
 			if not state.bridge_pending().is_empty():
 				stop_reason = "桥梁待判，请处理后重新下令"
 				break
+			outcome = goal.check(state)
+			if outcome!="":
+				break
+			if _staff_phase_available(state.phase) and not goal.poll(state).is_empty():
+				break
+		elif state.active_side=="allied" and campaign.has_commands() and _staff_phase_available(state.phase) \
+				and not StaffGoal.Decisions.campaign(state,campaign).is_empty():
+			stop_reason="受令编制有待决事项，请复核。"
+			break
 		if staff_dock != null and staff_dock.can_continue() and staff_dock.continue_mission():
 			_refresh()
 			if await _staff_auto_pause(token):
@@ -1575,11 +1611,13 @@ func _staff_auto_loop(token: int) -> void:
 			var core: TacticalAI = brain.brain
 			core.staff_mission = goal.mission
 			if goal.mission!=null:
+				if goal.mission.spec.has("axes"):
+					core.set_unit_scope(goal.job.ids)
 				core.staff_reserved = goal.mission.guards.duplicate()
 				core.line_screen.prefer_infantry = goal.mission.has("line")
 			if goal.job.is_empty():
 				core.staff_campaign = goal.orders
-			elif core.planner.staff_points!=goal.remaining:
+			elif goal.job.verb!="分进" and core.planner.staff_points!=goal.remaining:
 				core.planner.staff_points = goal.remaining.duplicate()
 				core.planner.invalidate()
 				core.evaluator.invalidate()
@@ -1601,6 +1639,16 @@ func _staff_auto_loop(token: int) -> void:
 				if await _staff_auto_pause(token):
 					return
 				continue
+			# 分进令只授权部分部队。结算前保留玩家处置未受令部队的机会。
+			if split_order:
+				var crowded: Array = state.overstack_owner_picks(side)
+				if not crowded.is_empty():
+					stop_reason = "%s 超过堆叠上限，请先分散部队。"%Staff.display_coord(crowded[0].hex)
+					break
+			if goal!=null and state.phase==GameState.Phase.MOVEMENT:
+				goal.question=StaffGoal.Decisions.assess(state,goal,true)
+				if not goal.question.is_empty():
+					break
 			var before := [int(state.state_revision), int(state.phase), int(state.turn),
 				str(state.active_side), state.overstack_pending.size(), state.reinforcement_hold_pending]
 			state.notice = ""
@@ -1656,9 +1704,13 @@ func _staff_auto_loop(token: int) -> void:
 	if token != _staff_auto_token or not _staff_auto_running:
 		return
 	var rep := str(brain.report()) if brain != null else ""
+	var asking: bool = goal!=null and not goal.question.is_empty() and state!=null and not state.game_over \
+		and state.active_side==side and _staff_phase_available(state.phase) and state.bridge_pending().is_empty()
 	if goal!=null:
 		_staff_goal = null
-		if state!=null and not state.game_over:
+		if asking:
+			state.log_event("参谋请示　"+goal.question.text)
+		elif state!=null and not state.game_over:
 			if outcome=="":
 				outcome = stop_reason if stop_reason!="" else "请复核当前部署。"
 			staff_dock._receipts[side] = "司令，"+outcome
@@ -1673,6 +1725,9 @@ func _staff_auto_loop(token: int) -> void:
 	if state != null:
 		state.set_undo_enabled(true)
 		_refresh()
+	if asking:
+		staff_dock.ask(goal,goal.question)
+		return
 	if state != null and state.game_over:
 		_show_game_over()
 	else:
@@ -1724,6 +1779,8 @@ func _formation_ai_names(side: String) -> Array:
 ## 指派/收回当前行动方某个大编制的 AI 指挥官。实际执行在参谋室收起后开始，
 ## 只动该编制单位；玩家仍可操作其余编制、结束阶段和撤回指派。
 func _toggle_formation_ai(fid: String) -> bool:
+	if staff_dock!=null and not staff_dock.permits(1) and not _formation_ai_assigned(state.active_side,fid):
+		return false
 	if not _formation_ai_available() or fid == "":
 		return false
 	var side := str(state.active_side)
@@ -1740,8 +1797,15 @@ func _toggle_formation_ai(fid: String) -> bool:
 			_formation_ai[side] = bucket
 		_kick_formation_ai()
 		return true
+	return _assign_formation(side,fid)
+
+
+func _assign_formation(side: String, fid: String) -> bool:
+	if not state.profile.has_method("ai_formations") or _formation_ai_assigned(side,fid):
+		return false
+	var bucket: Dictionary = _formation_ai.get(side,{}).duplicate()
 	var item: Dictionary = {}
-	for raw in _formation_list_for_active_side():
+	for raw in state.profile.ai_formations(state,side):
 		if not (raw is Dictionary):
 			continue
 		if str(raw.get("id", "")) == fid:
@@ -1815,6 +1879,8 @@ func _formation_ai_can_act() -> bool:
 	if not (_is_solo() or _is_pve()) or _is_net():
 		return false
 	var side := str(state.active_side)
+	if staff_dock!=null and not staff_dock.permits(1):
+		return false
 	if _formation_ai.get(side,{}).is_empty() and (staff_dock == null or not staff_dock.can_continue()):
 		return false
 	if side != _viewer_side():
@@ -1857,6 +1923,8 @@ func _formation_ai_step(side: String, fid: String) -> bool:
 		return false
 	var bucket: Dictionary = _formation_ai[side]
 	if not bucket.has(fid):
+		return false
+	if side=="allied" and campaign.orders.has(fid) and not StaffGoal.Decisions.campaign(state,campaign,fid).is_empty():
 		return false
 	var entry: Dictionary = bucket[fid]
 	var commander = entry.get("commander")
@@ -1916,6 +1984,9 @@ func _formation_ai_run() -> void:
 				acted = true
 				break
 		if not acted:
+			# 受阻编制已在单步检查处停下，等其他受令部队完成本段行动再请示。
+			if side=="allied" and _formation_ai_can_act():
+				staff_dock.ask_formation()
 			break
 		_refresh()
 		if state == null or state.game_over:
@@ -9260,6 +9331,45 @@ func _undo() -> void:
 	_toast("已撤回一步")
 
 
+## 以棋局、阵营、日期为单位限一次。回复只属于发出请求时的棋盘。
+func _opponent_due() -> bool:
+	return model_opponent and game_mode=="PVE" and not _is_net() and ai!=null and ai.state==state \
+		and state!=null and ai.side==ai_side and ai_side!=player_side \
+		and _opponent_checked!=[state.get_instance_id(),state.turn,ai_side] and Opponent.eligible(ai)
+
+
+func _opponent_decide() -> void:
+	if not _opponent_due():
+		return
+	var commander=ai
+	_opponent_checked=[state.get_instance_id(),state.turn,ai_side]
+	if not _staff_client.site_managed() and not _staff_client.has_key():
+		_opponent_status="未配置模型，本地指挥"
+		return
+	var frame:=Opponent.new().prepare(commander)
+	if frame.is_empty():
+		_opponent_status="没有可比较的方案，本地指挥"
+		return
+	var http:=HTTPRequest.new()
+	http.timeout=Opponent.TIMEOUT
+	http.max_redirects=0
+	http.body_size_limit=65536
+	add_child(http)
+	_opponent_status="模型选案中"
+	_refresh_ai_chip()
+	var reply:={}
+	if _staff_client.send_opponent(http,frame.facts)==OK:
+		var response: Array=await http.request_completed
+		if response[0]==HTTPRequest.RESULT_SUCCESS and response[1]==200:
+			reply=_staff_client.receive_opponent(response[3])
+	http.queue_free()
+	if not is_inside_tree() or ai!=commander or state!=commander.state or not _ai_running:
+		return
+	var ok:=model_opponent and not _is_net() and game_mode=="PVE" and Opponent.apply(commander,frame,reply)
+	_opponent_status="模型已选案" if ok else "选案不可用，本地指挥"
+	_refresh_ai_chip()
+
+
 ## PVE: play the responder's whole half-turn. It makes one decision per beat,
 ## ends each phase when it runs out of things to do, and hands the board back
 ## with a one-line report. The player's own UI stays untouched meanwhile.
@@ -9276,6 +9386,8 @@ func _ai_turn() -> void:
 	_ai_running = true
 	state.set_undo_enabled(false)
 	_ai_last_report = ""
+	if _opponent_checked!=[state.get_instance_id(),state.turn,ai_side]:
+		_opponent_status=""
 	ai.begin_half_turn()
 	# 算子逐格走过去，而不是一步跳过去：玩家能看清德军这一手在动什么。
 	ai.defer_moves = true
@@ -9290,6 +9402,11 @@ func _ai_turn() -> void:
 			await get_tree().process_frame
 			continue
 		_ai_clear_overstack()
+		if _opponent_due():
+			await _opponent_decide()
+			if not is_inside_tree() or not _ai_running or ai==null or state==null:
+				return
+			continue
 		var r: Dictionary = ai.step()
 		# 防空待玩家作答时 AI 停在这一步等，不结束阶段也不重复结算。
 		# 这里不能每帧 _refresh：防空窗会被反复重建，玩家按下的炮卡在抬起前
@@ -11032,6 +11149,9 @@ func _refresh_ai_chip() -> void:
 	ai_chip_label.text = "AI %s" % AiDifficultyScript.label(ai_difficulty)
 	var opp := state.side_name(ai_side) if ai_side != "" else "对手"
 	var hint := "AI 对手：%s · 难度：%s" % [opp, AiDifficultyScript.label(ai_difficulty)]
+	if model_opponent and not _is_net():
+		ai_chip_label.text="AI "+("选案中" if _opponent_status=="模型选案中" else ("模型" if _opponent_status=="模型已选案" else "本地"))
+		hint+="\n"+(_opponent_status if _opponent_status!="" else "模型指挥已启用")
 	if _ai_last_report != "":
 		hint += "\n上一行动：%s" % _ai_last_report
 	ai_chip.tooltip_text = hint
