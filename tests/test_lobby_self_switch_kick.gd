@@ -274,7 +274,9 @@ func _run() -> void:
 	home.lobby_token = str(pve_guest.get("token", ""))
 	home.lobby_match_seat = "b"
 	home.page = "net_wait"
-	home.lobby_room_data = room.duplicate(true)
+	var prev_room := pve_room.duplicate(true)
+	prev_room["rev"] = int(pve_room.get("rev", 0)) + 1
+	home.lobby_room_data = prev_room
 	home.lobby_req["room_moved"] = "room"
 	home._lobby_on_result({"reqId": "room_moved", "ok": true,
 		"room": pve_room.duplicate(true), "seat": "a2"})

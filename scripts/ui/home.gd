@@ -2893,7 +2893,7 @@ func _render_net_wait() -> void:
 				_style(C_GREEN if can_start else C_INSET, C_GREEN_LINE if can_start else C_LINE, 5))
 			var start_caption := "开局 →" if _is_web() else "开局并启动裁判"
 			var start_label := start_caption if can_start \
-				else ("正在开局…" if lobby_start_inflight else "所有玩家在线且准备后开局")
+				else ("正在开局…" if lobby_start_inflight else _lobby_start_hint(rd))
 			var sl := _label(start_label, 9.5,
 				Color(0.92, 0.95, 0.89) if can_start else C_MUTED)
 			sl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -2901,7 +2901,7 @@ func _render_net_wait() -> void:
 			if can_start:
 				_hit(start, func(): _lobby_start_match())
 	else:
-		_add(actions, _label("等待房主开局…", 9, C_MUTED), Vector2(14, 44), Vector2(240, 20))
+		_add(actions, _label(_lobby_guest_wait_hint(rd), 9, C_MUTED), Vector2(14, 44), Vector2(240, 20))
 
 	var leave := _panel(actions, Vector2(14, 76), Vector2(240, 24),
 		_style(C_INSET, C_LINE, 5))
@@ -3066,6 +3066,61 @@ func _seat_title(seat_id: String, mine: bool) -> String:
 
 ## 等待室开局条件（与大厅 start_match 一致）：对手方是 AI 时免在座；
 ## 其余已入席的玩家席位全部在线且已准备，且没有待同意的换边提议。
+## 开局按钮不可用时的具体挡因：别让玩家对着“所有玩家在线且准备后开局”猜
+## 现在到底是等对手、等房主准备、等别人准备，还是换边提议没人答。
+func _lobby_start_hint(rd: Dictionary) -> String:
+	if str(rd.get("state", "")) != "waiting":
+		return "等待开局…"
+	if not (rd.get("swapProposal", {}) as Dictionary).is_empty():
+		return "换边提议等待对方回应"
+	var seats: Dictionary = rd.get("seats", {})
+	var ai: Dictionary = rd.get("aiSides", {})
+	var host_side := str(rd.get("hostSide", ""))
+	var guest_side := str(rd.get("guestSide", ""))
+	var host_ready := false
+	var host_online := false
+	var guest_humans := 0
+	var other_unready := 0
+	for seat_id in seats.keys():
+		var s: Dictionary = seats[seat_id]
+		if s.is_empty():
+			continue
+		var side := str(s.get("side", ""))
+		if ai.has(side):
+			continue
+		if str(seat_id) == "a" or bool(s.get("host", false)):
+			host_ready = bool(s.get("ready", false))
+			host_online = bool(s.get("online", false))
+			continue
+		if side == guest_side:
+			guest_humans += 1
+		if not bool(s.get("ready", false)) or not bool(s.get("online", false)):
+			other_unready += 1
+	if not ai.has(guest_side) and guest_humans == 0:
+		return "等待对手加入"
+	if not host_online:
+		return "你不在线，请重新进入房间"
+	if not host_ready:
+		return "准备好后才能开局"
+	if other_unready > 0:
+		return "等待其他玩家准备"
+	return "所有玩家在线且准备后开局"
+
+
+## 客席在等待室按钮位显示的状态：等待房主准备 / 等待回应换边 / 自己先准备。
+func _lobby_guest_wait_hint(rd: Dictionary) -> String:
+	if not (rd.get("swapProposal", {}) as Dictionary).is_empty():
+		return "等待你回应换边提议…" if lobby_match_seat.begins_with("b") else "等待对方回应换边提议…"
+	var seats: Dictionary = rd.get("seats", {})
+	var my_seat: Dictionary = seats.get(lobby_match_seat, {})
+	if not my_seat.is_empty() and not bool(my_seat.get("ready", false)):
+		return "准备后等待房主开局…"
+	var host_seat: Dictionary = seats.get("a", {})
+	if not host_seat.is_empty() and not bool(host_seat.get("ready", false)):
+		return "等待房主准备…"
+	return "等待房主开局…"
+
+
 func _lobby_can_start(rd: Dictionary) -> bool:
 	if lobby_start_inflight or str(rd.get("state", "")) != "waiting":
 		return false
@@ -3267,6 +3322,7 @@ func _lobby_reply_side(accept: bool) -> void:
 	var req: String = lobby_client.reply_side(lobby_token, accept, rev)
 	_lobby_track(req, "side_reply")
 	if req != "":
+		_lobby_remember_update(req, "side_reply", accept, rev)
 		lobby_server_status = "正在回应换边提议…"
 	# 等 room_info 回包再重建。
 
@@ -3660,7 +3716,8 @@ func _lobby_flush_update_retries() -> void:
 	if lobby_client == null:
 		return
 	while not lobby_update_retry.is_empty():
-		if _lobby_has_pending("update") or _lobby_has_pending("switch_side"):
+		if _lobby_has_pending("update") or _lobby_has_pending("switch_side") \
+				or _lobby_has_pending("side_reply") or _lobby_has_pending("ready"):
 			return
 		if str(lobby_room_data.get("state", "")) != "waiting":
 			lobby_update_retry.clear()
@@ -3683,6 +3740,10 @@ func _lobby_flush_update_retries() -> void:
 				_lobby_change_per_side(int(value))
 			"switch_side":
 				_lobby_switch_side()
+			"side_reply":
+				_lobby_reply_side(bool(value))
+			"ready":
+				_lobby_set_ready(bool(value))
 			_:
 				pass
 		# 该意图若没有真正发出请求（与当前房间一致等），继续重放队列里下一条。
@@ -4000,6 +4061,17 @@ func _lobby_track(req: String, action: String) -> void:
 	lobby_pending_action = action
 
 
+## 房间配置签名：晚到的旧 rev 轮询快照只有配置不同时才丢弃；
+## 配置相同（如仅个人席位号变化）仍接受，避免误伤席位迁移。
+func _room_config_sig(rd: Dictionary) -> String:
+	return JSON.stringify([
+		str(rd.get("state", "")), str(rd.get("workId", "")),
+		str(rd.get("scenarioId", "")), str(rd.get("hostSide", "")),
+		str(rd.get("guestSide", "")), int(rd.get("maxPerSide", 1)),
+		rd.get("aiSides", {}),
+	])
+
+
 func _room_view_sig(rd: Dictionary) -> String:
 	return JSON.stringify([
 		str(rd.get("state", "")), int(rd.get("rev", 0)),
@@ -4078,7 +4150,8 @@ func _lobby_on_result(msg: Dictionary) -> void:
 			else:
 				call_deferred("_render")
 			return
-		if action in ["update", "switch_side"] and str(msg.get("code", "")) == "REV_MISMATCH":
+		if action in ["update", "switch_side", "side_reply", "ready"] \
+				and str(msg.get("code", "")) == "REV_MISMATCH":
 			# 房间刚被另一笔更新推进了 rev（例如刚切完作品就点模式）：别把用户这次选择丢掉，
 			# 刷新到最新房间后按新 rev 重放；已有更新回包推进了本地 rev 时可直接重放。
 			var failed_intent: Dictionary = lobby_update_intents.get(req_id, {})
@@ -4107,6 +4180,12 @@ func _lobby_on_result(msg: Dictionary) -> void:
 			lobby_update_retry_n = 0
 			# 配置被大厅拒绝（如缩小人数时高番号席位还有人）要重建等待室，
 			# 让刚点过的下拉框回到服务端真实值，而不是停在被拒的选项上。
+			if page == "net_wait":
+				call_deferred("_render")
+			_lobby_flush_update_retries()
+		elif action in ["ready", "side_reply"]:
+			lobby_update_intents.erase(req_id)
+			lobby_update_retry_n = 0
 			if page == "net_wait":
 				call_deferred("_render")
 			_lobby_flush_update_retries()
@@ -4162,11 +4241,14 @@ func _lobby_on_result(msg: Dictionary) -> void:
 			if page == "net_wait":
 				call_deferred("_render")
 		"ready":
+			lobby_update_intents.erase(req_id)
+			lobby_update_retry_n = 0
 			lobby_room_data = (msg.get("room", {}) as Dictionary).duplicate(true)
 			_lobby_room_sig = _room_view_sig(lobby_room_data)
 			lobby_server_status = "准备状态已更新"
 			if page == "net_wait":
 				call_deferred("_render")
+			_lobby_flush_update_retries()
 		"update":
 			lobby_update_intents.erase(req_id)
 			lobby_update_retry_n = 0
@@ -4207,12 +4289,15 @@ func _lobby_on_result(msg: Dictionary) -> void:
 				call_deferred("_render")
 			_lobby_flush_update_retries()
 		"side_reply":
+			lobby_update_intents.erase(req_id)
+			lobby_update_retry_n = 0
 			lobby_room_data = (msg.get("room", {}) as Dictionary).duplicate(true)
 			_lobby_room_sig = _room_view_sig(lobby_room_data)
 			lobby_server_status = "已同意换边，双方重新准备" if lobby_side_reply_accept \
 				else "已拒绝换边，保持原阵营"
 			if page == "net_wait":
 				call_deferred("_render")
+			_lobby_flush_update_retries()
 		"switch_side":
 			lobby_update_intents.erase(req_id)
 			lobby_update_retry_n = 0
@@ -4237,6 +4322,12 @@ func _lobby_on_result(msg: Dictionary) -> void:
 				call_deferred("_render")
 		"room":
 			var next_room: Dictionary = (msg.get("room", {}) as Dictionary).duplicate(true)
+			# 晚到的旧轮询快照不能覆盖更新的配置回包（避免下拉/模式被旧 rev 弹回）。
+			if not lobby_room_data.is_empty() \
+					and int(next_room.get("rev", -1)) >= 0 \
+					and int(next_room.get("rev", -1)) < int(lobby_room_data.get("rev", -1)) \
+					and _room_config_sig(next_room) != _room_config_sig(lobby_room_data):
+				return
 			# 设 AI 时服务端可能把对手方真人并到同方空席（b→a2…）：个人席位号以回包为准，
 			# 先更新自己的席位号，避免把“旧席空出”误判成被房主踢出。
 			var seat_now := str(msg.get("seat", ""))
@@ -4568,7 +4659,10 @@ func _lobby_set_ready(on: bool) -> void:
 		return
 	lobby_ready_wanted = on
 	var rev := int(lobby_room_data.get("rev", -1))
-	_lobby_track(lobby_client.set_ready(lobby_token, on, rev), "ready")
+	var ready_req: String = lobby_client.set_ready(lobby_token, on, rev)
+	_lobby_track(ready_req, "ready")
+	if ready_req != "":
+		_lobby_remember_update(ready_req, "ready", on, rev)
 	lobby_server_status = "正在更新准备状态…"
 	_render()
 
