@@ -49,7 +49,7 @@ func _run() -> void:
 	check("click shows the label", tip.visible, true)
 	check("named hex shows a place name", tip._name_label.text != "", true)
 	check("named hex shows the coordinate", tip._coord_label.text, "31.19")
-	check("named hex label is single-line and compact", tip.size.y <= 28.0, true)
+	check("named hex label is compact (two rows)", tip.size.y <= 40.0, true)
 	check("box is a little larger than the text", tip.size.x > 18.0 + 20.0, true)
 	check("label auto-hides after a moment", app._hex_tip_until > 0, true)
 
@@ -77,7 +77,7 @@ func _run() -> void:
 	check("label hides after timeout", tip.visible, false)
 
 	# 贴边翻转与屏内约束
-	tip.set_content("Rotterdam", "31.19")
+	tip.set_content("31.19", "Rotterdam", "")
 	var bounds := Vector2(896.0, 414.0)
 	tip.place_near(Vector2(880.0, 400.0), bounds)
 	check("near right edge flips left",

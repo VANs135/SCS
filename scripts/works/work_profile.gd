@@ -902,9 +902,31 @@ func side_color(_side: String) -> Color:
 	return Color(0.55, 0.55, 0.55)
 
 
-## 盘面胜利点圆点的颜色。默认跟侧别身份色；作品可单独指定敌我识别色。
+## 盘面胜利点圆点与格边控制环的颜色。默认跟侧别身份色；作品可单独指定
+## 敌我识别色（四作统一：德军红，盟军/苏军蓝）。
 func vp_color(side: String) -> Color:
 	return side_color(side)
+
+
+## 作品层另外要标的「与胜利条件有关的格」（不在剧本 locations / objectives 里）。
+## 基类不给；FJ 这类把桥/机场单列的作品在这里补。
+func vp_extra_hexes(_state) -> Array:
+	return []
+
+
+## 某胜利格此刻归谁（盘面标记与胜利读数同一口径）。基类按 SCS 1.8 的
+## 「控制 = 最后进入或穿过该格的一方」取；原文另有「占据/占领」口径的作品
+## 覆写本函数。空城由 `default_control()` 兜底（四作都不存在中立格）。
+func vp_side(state, hx: String) -> String:
+	var owner := str(state.control_of(hx))
+	if owner == "":
+		owner = default_control(state, hx)
+	return owner
+
+
+## 胜利格没有控制记录时的兜底归属（按国别/剧本初设）。基类不给。
+func default_control(_state, _hx: String) -> String:
+	return ""
 
 
 ## 1.12a(d)：道路行军起点距敌几格以内不合格。通规集没有道路行军，

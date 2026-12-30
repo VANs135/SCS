@@ -277,6 +277,15 @@ func side_color(side: String) -> Color:
 	return super.side_color(side)
 
 
+## 目标格盘面标记：德控红、盟军控蓝（VP 圆点与格边控制环同一套色）。
+func vp_color(side: String) -> Color:
+	if side == "german":
+		return Color(0.78, 0.16, 0.16)
+	if side == "allied":
+		return Color(0.12, 0.36, 0.78)
+	return super.vp_color(side)
+
+
 ## INS Set Up Notes: German units set up first, then the Allied player places
 ## the airborne/ground units in their printed `w/i N` areas.
 func setup_side_order() -> Array:

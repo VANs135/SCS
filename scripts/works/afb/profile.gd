@@ -58,6 +58,23 @@ func side_color(side: String) -> Color:
 	return super.side_color(side)
 
 
+## 4.0/4.1 的 VP 格：德控红、苏控蓝（盘面格边环与格心圆点同一套色）。
+func vp_color(side: String) -> Color:
+	if side == "axis":
+		return Color(0.78, 0.16, 0.16)
+	if side == "soviet":
+		return Color(0.12, 0.36, 0.78)
+	return super.vp_color(side)
+
+
+## 4.0/4.1 只记「控制」，统计的是苏军控制的 VP。开局 30 座城都在苏军手里：
+## 剧本 locations 只有 `hex` 单格没有 initialOwner，除苏军初设踩到的 9 格外
+## 都没有 control 记录。`compute_vp()` 也以 `control.get(hx, "soviet")` 兜底，
+## 盘面标记必须同口径，否则开局会被读成德军据守。
+func default_control(_state, _hx: String) -> String:
+	return "soviet"
+
+
 func objective_side() -> String:
 	return "soviet"
 

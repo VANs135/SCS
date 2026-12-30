@@ -1031,6 +1031,9 @@ func _draw_out_area(origin: Vector2, s: float) -> void:
 
 
 ## VP 目标格只在 setup() 后算一次：剧本 locations 或作品层的 objectives 整局不变。
+## 与胜利条件有关的格子都要标出来，不限于剧本点名的少数触发格：
+## locations 收 `hex` 单格（AFB）与 `hexes` 多格（ROS/FJ），INS 走作品层 objectives，
+## 作品层另有补充格时再由 `vp_extra_hexes()` 补（如 FJ 的桥/机场）。
 func _build_vp_hex_list() -> Array:
 	var out: Array = []
 	if state == null:
@@ -1044,9 +1047,13 @@ func _build_vp_hex_list() -> Array:
 				continue
 			if bool(loc.get("entryOnly", false)):
 				continue
+			var one := str(loc.get("hex", ""))
+			if one != "" and state.hexes.has(one) and not seen.has(one):
+				seen[one] = true
+				out.append(one)
 			for hx in loc.get("hexes", []):
 				var key := str(hx)
-				if not seen.has(key):
+				if key != "" and state.hexes.has(key) and not seen.has(key):
 					seen[key] = true
 					out.append(key)
 	elif state.profile != null and state.profile.has_method("vp_map_hexes"):
@@ -1055,7 +1062,73 @@ func _build_vp_hex_list() -> Array:
 			if not seen.has(key2):
 				seen[key2] = true
 				out.append(key2)
+	if state.profile != null and state.profile.has_method("vp_extra_hexes"):
+		for hx in state.profile.vp_extra_hexes(state):
+			var key3 := str(hx)
+			if state.hexes.has(key3) and not seen.has(key3):
+				seen[key3] = true
+				out.append(key3)
 	return out
+
+
+## 胜利条件相关格清单（只读副本，供 UI 与测试读）。
+func vp_hexes() -> Array:
+	if state == null:
+		return []
+	if not _vp_cache_ready:
+		_vp_hexes_cache = _build_vp_hex_list()
+		_vp_cache_ready = true
+	return _vp_hexes_cache.duplicate()
+
+
+## 胜利格的归属：格号 → 阵营。逐层取，前面取到就不再往下：
+##  1. `objectiveSides`（作品层按规则派生的目标归属，如 FJ 的机场/桥控方）；
+##     键在即作品层对此格已有结论，值为空表示该目标当前不计分
+##     （FJ 4.0a 桥两侧各占对岸、机场被敌 AA 压制），此时到此为止，
+##     不再按 control 兜底，否则灰色「未计分」环会被红/蓝控制环盖掉。
+##  2. 作品层 `vp_side()`（各作胜利原文的「控制/占据」口径）；
+##  3. `state.control`（最后一次进入或穿过该格的一方）；
+##  4. 作品层 `default_control()`（空城按国别/剧本初设兜底，四作都不存在中立格）。
+func vp_control_sides() -> Dictionary:
+	var out := {}
+	if state == null:
+		return out
+	for hx in vp_hexes():
+		var key := str(hx)
+		if objective_sides.has(key):
+			var given := str(objective_sides[key])
+			if given != "":
+				out[key] = given
+			continue
+		var owner := ""
+		if state.profile != null and state.profile.has_method("vp_side"):
+			owner = str(state.profile.vp_side(state, key))
+		if owner == "":
+			owner = str(state.control_of(key))
+		if owner == "" and state.profile != null \
+				and state.profile.has_method("default_control"):
+			owner = str(state.profile.default_control(state, key))
+		if owner != "":
+			out[key] = owner
+	return out
+
+
+## 胜利格的控制环：沿格边画一圈（外白内色），画在算子之后。
+## 算子几乎占满整格，环落在算子外的格边留白上，不压算子图面；
+## 德军红、盟军/苏军蓝，一格一眼看出归谁。
+func _draw_vp_control_rings(r: float, view_rect: Rect2, owners: Dictionary) -> void:
+	if owners.is_empty():
+		return
+	for hx in owners:
+		if not state.hexes.has(str(hx)):
+			continue
+		var h: Dictionary = state.hexes[str(hx)]
+		var c := map_to_screen(Vector2(float(h["cx"]), float(h["cy"])))
+		if not view_rect.has_point(c):
+			continue
+		var ring := HexGrid.hex_polyline(c, r * 0.99)
+		draw_polyline(ring, Color(1.0, 1.0, 1.0, 0.9), maxf(3.0, r * 0.1), true)
+		draw_polyline(ring, _vp_color(str(owners[hx])), maxf(2.0, r * 0.062), true)
 
 
 func _draw() -> void:
@@ -1183,10 +1256,10 @@ func _draw() -> void:
 	# VP markers. 有 locations 的剧本照旧用 locations；INS 没有 locations，
 	# 从 victory.objectives 的 control_hexes / control_ring 反推目标格。
 	if show_vp:
-		if not _vp_cache_ready:
-			_vp_hexes_cache = _build_vp_hex_list()
-			_vp_cache_ready = true
-		for hx in _vp_hexes_cache:
+		# 归属逐层取（objectiveSides → vp_side → control → default_control），
+		# 环与格心圆点用同一份，避免两处颜色各说各话。
+		var vp_owners := vp_control_sides()
+		for hx in vp_hexes():
 			if not state.hexes.has(hx):
 				continue
 			var h2 = state.hexes[hx]
@@ -1197,14 +1270,14 @@ func _draw() -> void:
 			# the rule-derived status remains visible under a stack.
 			if objective_sides.has(hx):
 				var owner: String = objective_sides[hx]
-				var rim := _side_color(owner) if owner != "" else Color("#51545a")
+				var rim := _vp_color(owner) if owner != "" else Color("#51545a")
 				draw_polyline(HexGrid.hex_polyline(c2, r * 0.96), Color(1, 1, 1, 0.9), 3.4, true)
 				draw_polyline(HexGrid.hex_polyline(c2, r * 0.96), rim, 2.0, true)
 				continue
-			# 胜利点不能显示成中立：控制方为空时按德军底色兜底。
-			var vp_side: String = str(state.control_of(hx))
+			# 胜利点不能显示成中立：归属取不到就不画圆点，别涂错阵营色。
+			var vp_side := str(vp_owners.get(hx, ""))
 			if vp_side == "":
-				vp_side = "german"
+				continue
 			var vc := _vp_color(vp_side)
 			var r2 := r
 			draw_circle(c2, maxf(3.0, r2 * 0.16), Color(vc.r, vc.g, vc.b, 0.88))
@@ -1213,6 +1286,9 @@ func _draw() -> void:
 			if s > 0.14:
 				draw_string(ThemeDB.fallback_font, c2 + Vector2(-r2 * 0.22, r2 * 0.08), "VP",
 					HORIZONTAL_ALIGNMENT_LEFT, -1, maxi(8, int(r2 * 0.26)), Color(1, 1, 1, 0.95))
+		# 胜利格的控制环：格边外白内色，德红、盟/苏蓝。算子占满格心也不挡，
+		# 目标格上压着堆叠时仍能看出这格归谁。
+		_draw_vp_control_rings(r, view_rect, vp_owners)
 
 	# DZ/LZ 标记：用原版标记贴图（75×75）贴到格心，选中加黄环；历史格给一圈细环。
 	if dz_ghost != "" and state.hexes.has(dz_ghost):

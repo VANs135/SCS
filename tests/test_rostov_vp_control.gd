@@ -80,19 +80,22 @@ func _run() -> void:
 	_assert_locations(gs, owners_23)
 	_assert_holders(gs, owners_23)
 
+	# 2.4 苏军反攻：罗斯托夫一带与西侧归德军；Shakhty/Novoshakhtinsk/Sverdlovsk
+	# 在苏军战线后方，按 initialOwner 归苏军（与 2.3 一致）。
 	var owners_24 := {
 		"Rostov": "axis", "Bataysk": "soviet", "Novocherkassk": "axis",
 		"Taganrog": "axis", "Stalino": "axis", "Malochistyakovo": "axis",
 		"Kuybyschevo": "axis", "Uspenskaya": "axis",
 		"Bolshekrepinskaya": "axis", "Krasny Luch": "soviet",
-		"Shakhty": "axis", "Novoshakhtinsk": "axis", "Sverdlovsk": "axis",
+		"Shakhty": "soviet", "Novoshakhtinsk": "soviet", "Sverdlovsk": "soviet",
 	}
 	check("load 2.4", gs.load_work("rostov-41", "2.4"), true)
 	_assert_locations(gs, owners_24)
 	_assert_holders(gs, owners_24)
 
-	check("soviet VP is red", gs.profile.vp_color("soviet"), Color(0.78, 0.16, 0.16))
-	check("axis VP is blue", gs.profile.vp_color("axis"), Color(0.12, 0.36, 0.78))
+	# 四作统一口径：德军（axis）红、苏军（soviet）蓝。
+	check("axis VP is red", gs.profile.vp_color("axis"), Color(0.78, 0.16, 0.16))
+	check("soviet VP is blue", gs.profile.vp_color("soviet"), Color(0.12, 0.36, 0.78))
 
 	print("TOTAL FAIL=", fails)
 	quit(0 if fails == 0 else 1)

@@ -90,6 +90,31 @@ func side_color(side: String) -> Color:
 	return Color("#6b7f5a") if side == "axis" else Color("#d08a2e")
 
 
+## 4.0 的 VP 目标（桥/机场）：德控红、荷军（盟军）控蓝。
+func vp_color(side: String) -> Color:
+	if side == "axis":
+		return Color(0.78, 0.16, 0.16)
+	if side == "allied":
+		return Color(0.12, 0.36, 0.78)
+	return super.vp_color(side)
+
+
+## 目标桥/机场开局由荷军据守，初设没设 control 的格按盟军兜底（不存在中立格）。
+func default_control(_state, _hx: String) -> String:
+	return "allied"
+
+
+## 4.0 的炼油厂（36.28/37.28）也是胜利条件格：德军控住且未被摧毁时值
+## `refineryVP`，判据同 compute_vp 的 in_play_area，只在战场内的剧本才标。
+func vp_extra_hexes(_state) -> Array:
+	var out: Array = []
+	for hx in _places.get("refinery", []):
+		var key := str(hx)
+		if in_play_area(key):
+			out.append(key)
+	return out
+
+
 func objective_side() -> String:
 	return "axis"
 

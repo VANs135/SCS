@@ -1255,7 +1255,7 @@
     ],
     "vp": 5,
     "enterVp": 2,
-    "initialOwner": "axis"
+    "initialOwner": "soviet"
    },
    {
     "name": "Novoshakhtinsk",
@@ -1264,7 +1264,7 @@
     ],
     "vp": 2,
     "enterVp": 0,
-    "initialOwner": "axis"
+    "initialOwner": "soviet"
    },
    {
     "name": "Sverdlovsk",
@@ -1273,7 +1273,7 @@
     ],
     "vp": 2,
     "enterVp": 0,
-    "initialOwner": "axis"
+    "initialOwner": "soviet"
    },
    {
     "name": "进入罗斯托夫",
