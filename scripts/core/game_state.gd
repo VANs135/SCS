@@ -2320,14 +2320,15 @@ func airdrop_pending() -> Dictionary:
 
 
 ## 2.1h：Pilot 到场后由玩家自己放，见 airdrop.gd 的同名函数。
+## 只有 INS 的 airdrop 模块有这套函数，别的作品（FJ/ROS/AFB）一律当没有待放。
 func airdrop_pilot_pending() -> Dictionary:
-	if airdrop_mod == null:
+	if airdrop_mod == null or not airdrop_mod.has_method("airdrop_pilot_pending"):
 		return {}
 	return airdrop_mod.airdrop_pilot_pending()
 
 
 func airdrop_pilot_place(hx: String) -> Dictionary:
-	if airdrop_mod == null:
+	if airdrop_mod == null or not airdrop_mod.has_method("airdrop_pilot_place"):
 		return {"ok": false, "reason": "该剧本没有空降"}
 	return airdrop_mod.airdrop_pilot_place(hx)
 
