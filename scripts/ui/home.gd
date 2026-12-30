@@ -164,6 +164,11 @@ var lobby_req := {}
 var lobby_pending_action := ""
 var lobby_pending_req := ""
 var lobby_update_intent := ""
+## 连续改作品/剧本/阵营/模式时，后一次请求可能带着旧 rev 被大厅拒绝（REV_MISMATCH）。
+## 这里按 reqId 记下用户这次更改的意图，刷新房间后按新 rev 自动重试，不让选择被弹回。
+var lobby_update_intents := {}
+var lobby_update_retry: Array = []
+var lobby_update_retry_n := 0
 var lobby_side_reply_accept := false
 var lobby_ready_on := false
 var lobby_ready_wanted := false
@@ -3175,6 +3180,10 @@ func _lobby_change_work(work_id: String) -> void:
 	if side_ids.size() < 2:
 		side_ids = ["axis", "soviet"]
 	if not side_ids.has(side):
+		# 旧阵营 id 不在新作品里时按同阵营语义映射（soviet ↔ allied、axis ↔ german），
+		# 不能直接落到新作品第一方导致自己站到对手那边。
+		side = _resolve_player_side(work_id, side)
+	if not side_ids.has(side):
 		side = str(side_ids[0])
 	_lobby_apply_config(work_id, scenario, side, _lobby_ai_difficulty(),
 		_other_side_for(work_id, side))
@@ -3205,6 +3214,7 @@ func _lobby_apply_config(work_id: String, scenario_id: String, host_side: String
 	lobby_update_intent = "work" if req != "" else ""
 	_lobby_track(req, "update")
 	if req != "":
+		_lobby_remember_update(req, "work", work_id, rev)
 		lobby_server_status = "正在更改作品与剧本…"
 	# 不发 _render：等服务器 room_info 回包再重建一次，避免选完就整页闪一下。
 
@@ -3226,6 +3236,7 @@ func _lobby_change_side(side: String) -> void:
 	lobby_update_intent = "side_propose" if guest_present else "side"
 	_lobby_track(req, "update")
 	if req != "":
+		_lobby_remember_update(req, "side", side, rev)
 		lobby_server_status = "正在发出换边提议…" if guest_present else "正在更改阵营…"
 	# 等 room_info 回包再重建。
 
@@ -3241,6 +3252,7 @@ func _lobby_cancel_side_proposal() -> void:
 	lobby_update_intent = "side_cancel" if req != "" else ""
 	_lobby_track(req, "update")
 	if req != "":
+		_lobby_remember_update(req, "side_cancel", "", rev)
 		lobby_server_status = "正在取消换边提议…"
 	# 等 room_info 回包再重建。
 
@@ -3283,6 +3295,7 @@ func _lobby_change_scenario(scenario_id: String) -> void:
 	lobby_update_intent = "scenario" if req != "" else ""
 	_lobby_track(req, "update")
 	if req != "":
+		_lobby_remember_update(req, "scenario", scenario_id, rev)
 		lobby_server_status = "正在更改剧本…"
 	# 等 room_info 回包再重建。
 
@@ -3302,6 +3315,7 @@ func _lobby_change_per_side(n: int) -> void:
 	lobby_update_intent = "per_side" if req != "" else ""
 	_lobby_track(req, "update")
 	if req != "":
+		_lobby_remember_update(req, "per_side", n, rev)
 		lobby_server_status = "正在更改对局人数…"
 	# 等 room_info 回包再重建。
 
@@ -3628,6 +3642,52 @@ func _lobby_has_pending(action: String) -> bool:
 	return false
 
 
+func _lobby_reset_update_retry() -> void:
+	lobby_update_intents.clear()
+	lobby_update_retry.clear()
+	lobby_update_retry_n = 0
+
+
+## 记下本次配置更新的用户意图与发出时的房间 rev；只有被 REV_MISMATCH 拒绝时才会用到。
+func _lobby_remember_update(req: String, kind: String, value, rev: int) -> void:
+	if req == "":
+		return
+	lobby_update_intents[req] = {"kind": kind, "value": value, "rev": rev}
+
+
+## 房间刷新后按顺序重放被旧 rev 拒绝的更改（重放时按最新房间数据重新生成 patch）。
+func _lobby_flush_update_retries() -> void:
+	if lobby_client == null:
+		return
+	while not lobby_update_retry.is_empty():
+		if _lobby_has_pending("update") or _lobby_has_pending("switch_side"):
+			return
+		if str(lobby_room_data.get("state", "")) != "waiting":
+			lobby_update_retry.clear()
+			return
+		var intent: Dictionary = lobby_update_retry.pop_front()
+		var kind := str(intent.get("kind", ""))
+		var value = intent.get("value", "")
+		match kind:
+			"work":
+				_lobby_change_work(str(value))
+			"scenario":
+				_lobby_change_scenario(str(value))
+			"side":
+				_lobby_change_side(str(value))
+			"side_cancel":
+				_lobby_cancel_side_proposal()
+			"ai":
+				_lobby_set_ai(str(value))
+			"per_side":
+				_lobby_change_per_side(int(value))
+			"switch_side":
+				_lobby_switch_side()
+			_:
+				pass
+		# 该意图若没有真正发出请求（与当前房间一致等），继续重放队列里下一条。
+
+
 func _lobby_input_focused() -> bool:
 	var vp := get_viewport()
 	if vp == null:
@@ -3759,6 +3819,7 @@ func _lobby_disconnect() -> void:
 	lobby_pending_req = ""
 	lobby_req.clear()
 	lobby_update_intent = ""
+	_lobby_reset_update_retry()
 	lobby_rtt_ms = -1
 	lobby_ping_ms = 0
 	lobby_server_status = "已断开大厅"
@@ -4017,6 +4078,23 @@ func _lobby_on_result(msg: Dictionary) -> void:
 			else:
 				call_deferred("_render")
 			return
+		if action in ["update", "switch_side"] and str(msg.get("code", "")) == "REV_MISMATCH":
+			# 房间刚被另一笔更新推进了 rev（例如刚切完作品就点模式）：别把用户这次选择丢掉，
+			# 刷新到最新房间后按新 rev 重放；已有更新回包推进了本地 rev 时可直接重放。
+			var failed_intent: Dictionary = lobby_update_intents.get(req_id, {})
+			lobby_update_intents.erase(req_id)
+			lobby_update_intent = ""
+			if not failed_intent.is_empty() and lobby_update_retry_n < 3:
+				lobby_update_retry_n += 1
+				lobby_update_retry.append(failed_intent)
+				lobby_server_status = "房间配置刚变化，正在重试…"
+				var need_refresh: bool = int(lobby_room_data.get("rev", -1)) <= int(failed_intent.get("rev", -1))
+				var code_refresh := str(lobby_room_data.get("code", ""))
+				if need_refresh and code_refresh != "" and not _lobby_has_pending("room"):
+					_lobby_track(lobby_client.room_info(code_refresh, lobby_token), "room")
+					return
+				_lobby_flush_update_retries()
+				return
 		if action in ["ready", "update", "side_reply", "switch_side"] \
 				and str(msg.get("code", "")) == "REV_MISMATCH":
 			lobby_server_status = "房间配置已变化，正在刷新准备状态"
@@ -4024,11 +4102,14 @@ func _lobby_on_result(msg: Dictionary) -> void:
 			if code != "":
 				_lobby_track(lobby_client.room_info(code, lobby_token), "room")
 		if action == "update":
+			lobby_update_intents.erase(req_id)
 			lobby_update_intent = ""
+			lobby_update_retry_n = 0
 			# 配置被大厅拒绝（如缩小人数时高番号席位还有人）要重建等待室，
 			# 让刚点过的下拉框回到服务端真实值，而不是停在被拒的选项上。
 			if page == "net_wait":
 				call_deferred("_render")
+			_lobby_flush_update_retries()
 		return
 	var hello_filled_rooms := false
 	match action:
@@ -4068,6 +4149,7 @@ func _lobby_on_result(msg: Dictionary) -> void:
 			lobby_host_invite = ""
 			lobby_ready_wanted = false
 			lobby_update_intent = ""
+			_lobby_reset_update_retry()
 			lobby_server_status = "已进入房间 " + str(lobby_room_data.get("code", ""))
 			if bool(msg.get("tookOver", false)):
 				lobby_server_status = "已接管对手留下的离线席位（房号 %s）" % str(lobby_room_data.get("code", ""))
@@ -4086,6 +4168,8 @@ func _lobby_on_result(msg: Dictionary) -> void:
 			if page == "net_wait":
 				call_deferred("_render")
 		"update":
+			lobby_update_intents.erase(req_id)
+			lobby_update_retry_n = 0
 			lobby_room_data = (msg.get("room", {}) as Dictionary).duplicate(true)
 			_lobby_room_sig = _room_view_sig(lobby_room_data)
 			if lobby_update_intent == "scenario":
@@ -4121,6 +4205,7 @@ func _lobby_on_result(msg: Dictionary) -> void:
 			lobby_update_intent = ""
 			if page == "net_wait":
 				call_deferred("_render")
+			_lobby_flush_update_retries()
 		"side_reply":
 			lobby_room_data = (msg.get("room", {}) as Dictionary).duplicate(true)
 			_lobby_room_sig = _room_view_sig(lobby_room_data)
@@ -4129,6 +4214,8 @@ func _lobby_on_result(msg: Dictionary) -> void:
 			if page == "net_wait":
 				call_deferred("_render")
 		"switch_side":
+			lobby_update_intents.erase(req_id)
+			lobby_update_retry_n = 0
 			lobby_room_data = (msg.get("room", {}) as Dictionary).duplicate(true)
 			_lobby_room_sig = _room_view_sig(lobby_room_data)
 			lobby_match_seat = str(msg.get("seat", lobby_match_seat))
@@ -4211,6 +4298,8 @@ func _lobby_on_result(msg: Dictionary) -> void:
 				# 每秒一次的 room_info 若内容没变就不重建整页，避免等待室闪烁/占 CPU。
 				if room_changed:
 					call_deferred("_render")
+			# 旧 rev 被拒后刷新回的房间到了：按最新 rev 重放用户刚才的更改。
+			_lobby_flush_update_retries()
 		"start":
 			lobby_room_data = (msg.get("room", {}) as Dictionary).duplicate(true)
 			_lobby_room_sig = _room_view_sig(lobby_room_data)
@@ -4242,6 +4331,7 @@ func _lobby_on_result(msg: Dictionary) -> void:
 				_lobby_begin_match(invite, msg,
 					_lobby_resume_for(str(msg.get("matchId", ""))))
 		"leave":
+			_lobby_reset_update_retry()
 			if _is_web():
 				if net_host != null:
 					net_host.stop()
@@ -4263,6 +4353,7 @@ func _lobby_on_result(msg: Dictionary) -> void:
 				lobby_online_ms = 0
 				lobby_start_inflight = false
 				lobby_update_intent = ""
+				_lobby_reset_update_retry()
 				_lobby_room_sig = ""
 				lobby_server_status = "已离开并关闭房间 %s" % left_code
 				_goto("lobby")
@@ -4276,6 +4367,7 @@ func _lobby_on_result(msg: Dictionary) -> void:
 			lobby_start_inflight = false
 			_goto("lobby")
 		"close_room":
+			_lobby_reset_update_retry()
 			if net_host != null:
 				net_host.stop()
 				net_host = null
@@ -4466,6 +4558,7 @@ func _lobby_set_ai(difficulty: String) -> void:
 	lobby_update_intent = "ai" if req != "" else ""
 	_lobby_track(req, "update")
 	if req != "":
+		_lobby_remember_update(req, "ai", difficulty, rev)
 		lobby_server_status = "正在更改 AI 对手…" if difficulty != "" else "正在改回真人对手…"
 	# 等 room_info 回包再重建。
 
@@ -4662,6 +4755,7 @@ func _lobby_switch_side() -> void:
 	var req: String = lobby_client.switch_side(lobby_token, rev)
 	if req != "":
 		_lobby_track(req, "switch_side")
+		_lobby_remember_update(req, "switch_side", "", rev)
 		lobby_server_status = "正在换边…"
 		_render()
 

@@ -208,7 +208,7 @@ func _run() -> void:
 			break
 	check("房主换回罗斯托夫", str(a.lobby_room_data.get("workId", "")), "rostov-41")
 	check("换回后剧本落到 2.4", str(a.lobby_room_data.get("scenarioId", "")), "2.4")
-	check("换回罗斯托夫后房主执德", str(a.lobby_room_data.get("hostSide", "")), "axis")
+	check("换回罗斯托夫后房主执苏（盟军同阵营映射）", str(a.lobby_room_data.get("hostSide", "")), "soviet")
 	if b.lobby_client != null:
 		b._lobby_track(b.lobby_client.room_info(code), "room")
 	for i in 120:
@@ -223,7 +223,7 @@ func _run() -> void:
 	for i in 120:
 		_pump(a, net)
 		await process_frame
-		if str(a.lobby_room_data.get("hostSide", "")) == "axis":
+		if str(a.lobby_room_data.get("hostSide", "")) == "soviet":
 			break
 	a._lobby_swap_sides()
 	for i in 120:
@@ -231,9 +231,9 @@ func _run() -> void:
 		await process_frame
 		if not (a.lobby_room_data.get("swapProposal", {}) as Dictionary).is_empty():
 			break
-	check("房主换边先成提议", str(a.lobby_room_data.get("hostSide", "")), "axis")
-	check("提议里房主将执苏",
-		str((a.lobby_room_data.get("swapProposal", {}) as Dictionary).get("hostSide", "")), "soviet")
+	check("房主换边先成提议", str(a.lobby_room_data.get("hostSide", "")), "soviet")
+	check("提议里房主将执德",
+		str((a.lobby_room_data.get("swapProposal", {}) as Dictionary).get("hostSide", "")), "axis")
 	check("房主看到取消提议按钮",
 		a.find_child("WaitCancelSide", true, false) != null, true)
 	a._lobby_cancel_side_proposal()
@@ -244,7 +244,7 @@ func _run() -> void:
 			break
 	check("房主可取消换边提议",
 		(a.lobby_room_data.get("swapProposal", {}) as Dictionary).is_empty(), true)
-	check("取消后仍执德", str(a.lobby_room_data.get("hostSide", "")), "axis")
+	check("取消后仍执苏", str(a.lobby_room_data.get("hostSide", "")), "soviet")
 	a._lobby_swap_sides()
 	for i in 120:
 		_pump(a, net)
@@ -266,10 +266,10 @@ func _run() -> void:
 	for i in 120:
 		_pump(b, net)
 		await process_frame
-		if str(b.lobby_room_data.get("hostSide", "")) == "soviet":
+		if str(b.lobby_room_data.get("hostSide", "")) == "axis":
 			break
-	check("客机同意后房主执苏", str(b.lobby_room_data.get("hostSide", "")), "soviet")
-	check("客机同意后客席执德", str(b.lobby_room_data.get("guestSide", "")), "axis")
+	check("客机同意后房主执德", str(b.lobby_room_data.get("hostSide", "")), "axis")
+	check("客机同意后客席执苏", str(b.lobby_room_data.get("guestSide", "")), "soviet")
 	check("同意后提议清空",
 		(b.lobby_room_data.get("swapProposal", {}) as Dictionary).is_empty(), true)
 	if a.lobby_client != null:
@@ -277,9 +277,9 @@ func _run() -> void:
 	for i in 120:
 		_pump(a, net)
 		await process_frame
-		if str(a.lobby_room_data.get("hostSide", "")) == "soviet":
+		if str(a.lobby_room_data.get("hostSide", "")) == "axis":
 			break
-	check("房主看到换边结果", str(a.lobby_room_data.get("hostSide", "")), "soviet")
+	check("房主看到换边结果", str(a.lobby_room_data.get("hostSide", "")), "axis")
 
 	# 房主改剧本：走 update_room，客机刷新后看到同一剧本。
 	a._lobby_change_scenario("2.1")
