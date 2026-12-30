@@ -511,6 +511,29 @@ func _road_between(state, a: String, b: String) -> bool:
 			or (state.hexes.get(b, {}).get("road_nb", []) as Array).has(a)
 
 
+## 展示用：上面那笔位移的中文来源，只写理由，数值由卡上加括注。
+func combat_shift_note(state, attacker_ids: Array, defender_hx: String) -> String:
+	if attacker_ids.is_empty():
+		return ""
+	if combat_shift_for(state, attacker_ids, defender_hx) == 0:
+		return ""
+	var atk_hexes := {}
+	for uid in attacker_ids:
+		atk_hexes[str(state.unit_state[uid].get("hex", ""))] = true
+	if state.is_full_hex_bridge(defender_hx):
+		return "守方在全格桥格 · 攻方沿路打进"
+	var from_bridge := 0
+	var from_land := 0
+	for hx in atk_hexes:
+		if state.is_full_hex_bridge(str(hx)):
+			from_bridge += 1
+		elif _land_adjacent(state, str(hx), defender_hx):
+			from_land += 1
+	if from_land > 0:
+		return "桥格与岸上部队合击"
+	return "自全格桥格进攻"
+
+
 ## 陆邻 = 相邻且格边不是水线/河/渡口（桥也算跨水），即“守方这一岸”。
 func _land_adjacent(state, a: String, b: String) -> bool:
 	if HexGridScript.distance(a, b) != 1:
@@ -719,6 +742,21 @@ func barrage_result(_unit_def: Dictionary, rating: int, roll: int, mod: int) -> 
 	if roll == 1 and (rules == null or rules.barrage_raw_one_always_dg()):
 		dg = true
 	return {"modified": modified, "dg": dg, "step": false}
+
+
+## INS-1.10a：黄炮兵 / 空中弹幕 / 其他炮的击杀骰不在一张表上，但 DG 判定同表。
+func barrage_table_kind() -> String:
+	return "barrage"
+
+
+func barrage_table_notes() -> Array:
+	return [
+		"每次炮击 / 空袭掷 1 次 1d6 + 地形弹幕修正 ≤ 炮击值，或裸 1 → 整格 DG（1.10a）。",
+		"每个 DG 结果对整堆掷 1 次击杀骰：黄炮兵 / 空中弹幕 4–6（目标方选单位）、75 / 88 炮 5–6（射击方选）、其他炮 6（1.10a、3.1）。",
+		"击杀可以消灭单位最后一步，无豁免（1.10a）。",
+		"空袭按黄炮兵弹幕结算，评值 4（盟）/ 2（德）（1.11）。",
+		"地形「对弹幕」列的 −1 只吃炮兵弹幕，空中弹幕不吃（TEC 注 b）。",
+	]
 
 
 ## INS-1.11: air strikes are yellow-coded barrages and resolve like one.

@@ -467,6 +467,11 @@ func combat_roll_modifier(state, ids: Array, overrun: bool) -> int:
 		return state.unit_side(uid) == "axis" and state.unit_def(uid).get("assault", false)) else 0
 
 
+## 展示用：2.2「突击单位突袭 ×2，全体突击再 +2」的后半句。
+func combat_roll_note(_state, _ids: Array, overrun: bool) -> String:
+	return "全体突击单位突袭（2.2）" if overrun else ""
+
+
 func overrun_unit_multiplier(unit: Dictionary) -> float:
 	return 2.0 if unit.get("assault", false) else 1.0
 
@@ -497,6 +502,27 @@ func hex_barrage_mod(terrain_names: Array, tec: Dictionary) -> int:
 
 func barrage_mod(terrain: String, _tec: Dictionary) -> int:
 	return tables.barrage_mod(terrain)
+
+
+## FJ 1.7a / 1.9b：每个射击单位对目标格内每枚算子分别掷骰判 DG，DG 后再由该算子自己掷损失。
+func barrage_table_kind() -> String:
+	return "barrage"
+
+
+func barrage_table_notes() -> Array:
+	return [
+		"每个射击单位对目标格内每一枚算子各掷 1 次 1d6 + 地形修正 ≤ 炮击值 → 该算子 DG；各射击单位的评值不相加（1.7a）。",
+		"DG 之后再为该算子掷 1 次 1d6：5–6 掉一步、1–4 无效果；这一掷不加任何修正，玩家不选单位（1.7a）。",
+		"Ju-87b 的空中弹幕对目标格按 4 评值结算，对相邻格按 2 评值只判 DG、不掷损失骰（1.9b）。",
+		"炮击值取炮兵印值；地形修正取地形效果表「炮击」列。",
+	]
+
+
+## FJ 的 DG 判定住在 rules.barrage_hits（每枚算子逐次掷），不走 barrage_result。
+func barrage_table_cell(_kind: String, rating: int, roll: int, mod: int = 0) -> Dictionary:
+	if rules == null:
+		rules = load("res://scripts/works/fj/rules.gd").new()
+	return {"dg": bool(rules.barrage_hits(rating, roll, mod)), "step": false}
 
 
 ## 展示用：FJ 的 Combat 栏是守方倍率（Dx2/Dx4），不是位移；

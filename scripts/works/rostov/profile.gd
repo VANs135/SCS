@@ -365,6 +365,21 @@ func barrage_result(_unit_def: Dictionary, rating: int, roll: int, mod: int) -> 
 	return _rating_minus_two(rating, roll, mod)
 
 
+## 1.6：炮击与空袭共用同一张 DG 表。
+func barrage_table_kind() -> String:
+	return "barrage"
+
+
+func barrage_table_notes() -> Array:
+	return [
+		"每次炮击 / 空袭掷 1d6 + 地形修正 ≤ 炮击值 → 整格 DG；修正后比评值低 2 或更多 → 另掉一步（1.6）。",
+		"掉步只落在满编两步单位上；炮兵的目标方选单位、空袭的射击方选单位；最后一步不会被弹幕消灭。",
+		"同一次不能把多门炮的评值相加；同一格的多门炮须在第一次结算前全部声明（1.6e）。",
+		"炮击需与目标相邻的友军观测（1.6）。",
+		"每回合能用几次炮击另按 1.6 掷骰（泥泞 / 严寒折半），与本表判定骰无关。",
+	]
+
+
 func air_strike_result(_side: String, rating: int, roll: int, mod: int) -> Dictionary:
 	return _rating_minus_two(rating, roll, mod)
 

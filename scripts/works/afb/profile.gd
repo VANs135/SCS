@@ -1261,6 +1261,21 @@ func air_strike_barrage_mod(_target_hx: String, mod: int) -> int:
 	return mod
 
 
+## AFB 1.9：本作只有空袭这一种弹幕，炮兵不作炮击结算，所以表格窗出「空袭表」。
+func barrage_table_kind() -> String:
+	return "air"
+
+
+func barrage_table_notes() -> Array:
+	return [
+		"每次空袭对目标格掷 1 次 1d6 + 地形修正 ≤ 空袭值 → 整格 DG；再对格内每枚单位各掷 1 次击杀骰（1.9a）。",
+		"击杀骰 5–6 掉一步、1–4 无效果；命中哪枚由那枚自己的骰决定，玩家不选（1.9a）。",
+		"印值：德军空袭 4 / 拆分 2，苏军空袭 3 / 拆分 1；拆分子同表判定（1.9b）。",
+		"地形修正：城市 +1、密林 +1，其余 0（与地形效果表「炮击」列同源）。",
+		"本作没有炮兵炮击表；每回合可用几次空袭另按 1.11 掷骰，那不是本表的判定骰。",
+	]
+
+
 # ---------------------------------------------------------------- retreats
 ## AFB 1.10: Garrison units cannot move, but they defend and retreat normally.
 func can_retreat_unit(state, uid: String) -> bool:

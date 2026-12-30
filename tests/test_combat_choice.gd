@@ -25,11 +25,12 @@ func _run() -> void:
 	for i in 8:
 		await process_frame
 	var st = app.state
-	check("settings menu has four entries", app.menu_popup.get_item_count(), 4)
+	check("settings menu has five entries", app.menu_popup.get_item_count(), 5)
 	check("settings menu item 0 is help", app.menu_popup.get_item_text(0), "操作说明")
-	check("settings menu item 1 is download", app.menu_popup.get_item_text(1), "下载记录")
-	# 索引 2 是分隔线。
-	check("settings menu item 3 is main menu", app.menu_popup.get_item_text(3), "回主菜单")
+	check("settings menu item 1 is tables", app.menu_popup.get_item_text(1), "表格")
+	check("settings menu item 2 is download", app.menu_popup.get_item_text(2), "下载记录")
+	# 索引 3 是分隔线。
+	check("settings menu item 4 is main menu", app.menu_popup.get_item_text(4), "回主菜单")
 	check("log export has a header", app._log_export_text().contains("SCS 战报日志"), true)
 	check("log export filename ends in .log", app._log_filename().ends_with(".log"), true)
 	var export_path := "user://scs_log_export_test.log"
@@ -145,7 +146,12 @@ func _run() -> void:
 	check("assign locks undo", app.undo_button.disabled, true)
 	check("assign starts with every attacker", app._assign_ids.size(), attackers.size())
 	check("assign hides the stack panel", app.panel.visible, false)
-	check("assign hides preview before confirm", app.preview_card.visible, false)
+	check("assign shows the fog preview card", app.preview_card.visible, true)
+	check("assign goes through the fog card", app._assign_probe_hx, target)
+	check("fog card keeps the odds hidden", app.preview_odds.text, "战雾")
+	check("fog card hides the result column", app.preview_crt_grid.visible, false)
+	check("fog card still names the defender top unit",
+		app.preview_body.text.contains("守方顶层"), true)
 	check("assign hides odds before confirm", app._combat_previews.is_empty(), true)
 	check("assign hides bottom odds chip", app.odds_pill.visible, false)
 	check("assign offers cancel", app.choice_alt.visible, true)
@@ -172,7 +178,7 @@ func _run() -> void:
 			app.board.choice_focus_hex, str(st.unit_state[str(attackers[0])]["hex"]))
 		var light_atk := float(st.preview_combat(target, app._assign_ids).get("attack", 0.0))
 		check("preview data follows the lighter force", light_atk <= base_atk, true)
-		check("reassigning still shows no preview", app.preview_card.visible, false)
+		check("reassigning keeps the fog preview", app.preview_card.visible, true)
 		check("reassigning still shows no odds", app._combat_previews.is_empty(), true)
 		app._assign_toggle(str(attackers[0]))
 		check("rechecking restores the force", app._assign_ids.size(), attackers.size())
@@ -188,7 +194,7 @@ func _run() -> void:
 	# 重新发起，确认指派后进入锁定预判。
 	app._open_assign(target, attackers)
 	check("assign can be reopened after cancel", app._cstage, "assign")
-	check("reopened assign still hides preview", app.preview_card.visible, false)
+	check("reopened assign still shows the fog preview", app.preview_card.visible, true)
 	app._choice_primary()
 	check("confirming assignment enters locked preview", app._cstage, "attack")
 	check("confirm shows the preview card", app.preview_card.visible, true)

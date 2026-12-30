@@ -528,6 +528,26 @@ func barrage_kill_rule(_unit_def: Dictionary) -> Dictionary:
 	return {}
 
 
+## 表格窗的「炮击 / 空袭」页：返回 "barrage"、"air"，或 "" 表示本作没有这张表。
+## 表内判定一律采样本作专规的实际实现（barrage_result / air_strike_result /
+## rules.barrage_hits），不在这里另写一份规则。
+func barrage_table_kind() -> String:
+	return ""
+
+
+## 该页的表下注，按本作专规写；没有这张表就留空。
+func barrage_table_notes() -> Array:
+	return []
+
+
+## 炮击 / 空袭页的单格判定（列 = 评值，行 = 骰点 + 修正）：返回 {"dg", "step"}。
+## 基类按本作的 barrage_result / air_strike_result 采样；专规另有路径的自行覆盖。
+func barrage_table_cell(kind: String, rating: int, roll: int, mod: int = 0) -> Dictionary:
+	if kind == "air" and has_method("air_strike_result"):
+		return air_strike_result("axis", rating, roll, mod)
+	return barrage_result({}, rating, roll, mod)
+
+
 func air_strike_kill_rule(_side: String) -> Dictionary:
 	return {}
 
@@ -861,6 +881,17 @@ func weather_roll_for(_turn: int) -> Dictionary:
 ## 看攻击方构成才决定得出来的战斗位移（如 INS APP9 note c 的全格桥位移）。
 func combat_shift_for(_state, _attacker_ids: Array, _defender_hx: String) -> int:
 	return 0
+
+
+## 展示用：上一条 combat_shift_for 那笔位移的中文来源（战斗预判卡写成一行）。
+## 基类不知道作品专规怎么规定的就返回空串，卡上只写位移数值，不臆造理由。
+func combat_shift_note(_state, _attacker_ids: Array, _defender_hx: String) -> String:
+	return ""
+
+
+## 展示用：2d6 DRM 的中文来源（战斗预判卡写成一行）。基类没有 DRM 就返回空串。
+func combat_roll_note(_state, _attacker_ids: Array, _overrun: bool) -> String:
+	return ""
 
 
 ## 阶段开始钩子：作品在这里取「阶段开始那一刻」的快照（INS 1.8 会师用）。

@@ -311,10 +311,11 @@ func _run() -> void:
 		var all_adj: Array = st.attackers_for(sel_target, "soviet")
 		check("selected stack can attack the target", only.size() > 0, true)
 		check("selected stack is not every neighbour", only.size() < all_adj.size(), true)
-		# 预判不随选堆叠或指派出现；确认指派后才显示，且此时不能取消。
+		# 预判不随选堆叠出现；指派窗一出就换成战雾卡（地形 + 守方顶层，不报战力比），
+		# 确认指派后才出完整预判，且此时不能取消。
 		check("no preview while just picking", app._combat_previews.is_empty(), true)
 		app._open_assign(sel_target, only)
-		check("assign hides preview before confirm", app.preview_card.visible, false)
+		check("assign shows the fog preview card", app.preview_card.visible, true)
 		check("assign hides odds before confirm", app._combat_previews.is_empty(), true)
 		var selected_ok: bool = app._assign_ids.size() == only.size()
 		for u in only:
@@ -332,7 +333,8 @@ func _run() -> void:
 		if extra_uid != "":
 			app._assign_toggle(extra_uid)
 			check("neighbouring stack can be assigned in", app._assign_ids.has(extra_uid), true)
-			check("assigning a neighbour still hides preview", app._combat_previews.is_empty(), true)
+			check("assigning a neighbour keeps the odds hidden",
+				app._combat_previews.is_empty(), true)
 			app._assign_toggle(extra_uid)
 		app._choice_primary()
 		check("confirm enters locked preview", app._cstage, "attack")
