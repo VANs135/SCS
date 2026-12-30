@@ -229,7 +229,8 @@ static func view_stamp(view: Dictionary) -> String:
 
 
 static func make_committed(match_id: String, seq: int, view: Dictionary,
-		events: Array, decision = null, include_digest: bool = true) -> Dictionary:
+		events: Array, decision = null, include_digest: bool = true,
+		pre_stamp: String = "") -> Dictionary:
 	var payload := {
 		"matchId": match_id,
 		"seq": seq,
@@ -238,8 +239,11 @@ static func make_committed(match_id: String, seq: int, view: Dictionary,
 	}
 	# 整份视图的规范化+摘要对 200KB 级局面是每笔命令的大头；常规联机回执不带
 	# viewDigest，改带轻量 viewStamp 兜底，客户端仍按完整摘要或轻量指纹做重同步。
+	# 同一笔提交各席公用局面一致：调用方算好一次指纹后经 pre_stamp 传入，不再每席重扫。
 	if include_digest:
 		payload["viewDigest"] = digest(view)
+	elif pre_stamp != "":
+		payload["viewStamp"] = pre_stamp
 	else:
 		payload["viewStamp"] = view_stamp(view)
 	var msg := build(T_COMMITTED, payload)

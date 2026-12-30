@@ -45,6 +45,8 @@ class LocalJudge:
 			return _reject(seat, str(env.get("error", Proto.ERR_BAD_ENVELOPE)))
 		var type := str(env.get("type", ""))
 		if type == Proto.T_HELLO:
+			if bool((msg as Dictionary).get("slimView", false)) and session.has_method("mark_slim"):
+				session.mark_slim(seat)
 			return _deliver(seat, _welcome(seat))
 		if type == Proto.T_PING:
 			return _deliver(seat, Proto.build(Proto.T_PONG, {

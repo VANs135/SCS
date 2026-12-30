@@ -55,37 +55,30 @@ static func apply(state, view: Dictionary) -> bool:
 		var st: Dictionary = state.unit_state[uid]
 		st["hex"] = str(src.get("hex", ""))
 		st["eliminated"] = false
-		if src.has("stepLost"):
-			st["step_loss"] = bool(src.get("stepLost", false))
-		for key in ["step_loss", "dg", "moved", "attacked", "disordered",
-				"defended", "defend_exempt", "start_in_ezoc", "exited", "oos",
-				"road_marched", "stadium_jumper", "face_back"]:
-			if src.has(key):
-				st[key] = bool(src[key])
-		for camel in [["faceBack", "face_back"], ["defendExempt", "defend_exempt"],
-				["startInEzoc", "start_in_ezoc"], ["exited", "exited"], ["oos", "oos"],
-				["disordered", "disordered"], ["defended", "defended"],
-				["roadMarched", "road_marched"], ["stadiumJumper", "stadium_jumper"]]:
-			if src.has(camel[0]):
-				st[camel[1]] = bool(src[camel[0]])
-		if src.has("controller"):
-			st["controller"] = str(src.get("controller", ""))
-		if src.has("mpSpent"):
-			st["mp_spent"] = float(src.get("mpSpent", 0.0))
-		if src.has("barragedTurn"):
-			st["barraged_turn"] = int(src.get("barragedTurn", -1))
-		if src.has("airDroppedTurn"):
-			st["air_dropped_turn"] = int(src.get("airDroppedTurn", -1))
-		if src.has("entryTurn"):
-			st["entry_turn"] = int(src.get("entryTurn", -1))
-		if src.has("reinfTurn"):
-			st["reinf_turn"] = int(src.get("reinfTurn", -1))
-		if src.has("reinfHex"):
-			st["reinf_hex"] = str(src.get("reinfHex", ""))
-		if src.has("noMoveTurn"):
-			st["no_move_turn"] = int(src.get("noMoveTurn", -1))
-		if src.has("airMoves"):
-			st["air_moves"] = int(src.get("airMoves", 0))
+		# 紧凑视图只带非默认字段：这里按缺省值补齐；完整视图字段齐全，结果与逐键搬运等价。
+		st["controller"] = str(src.get("controller",
+			str((state.unit_defs.get(uid, {}) as Dictionary).get("side", ""))))
+		st["face_back"] = bool(src.get("faceBack", src.get("face_back", false)))
+		st["step_loss"] = bool(src.get("stepLost", src.get("step_loss", false)))
+		st["dg"] = bool(src.get("dg", false))
+		st["moved"] = bool(src.get("moved", false))
+		st["attacked"] = bool(src.get("attacked", false))
+		st["disordered"] = bool(src.get("disordered", false))
+		st["defended"] = bool(src.get("defended", false))
+		st["defend_exempt"] = bool(src.get("defendExempt", src.get("defend_exempt", false)))
+		st["start_in_ezoc"] = bool(src.get("startInEzoc", src.get("start_in_ezoc", false)))
+		st["exited"] = bool(src.get("exited", false))
+		st["oos"] = bool(src.get("oos", false))
+		st["road_marched"] = bool(src.get("roadMarched", src.get("road_marched", false)))
+		st["stadium_jumper"] = bool(src.get("stadiumJumper", src.get("stadium_jumper", false)))
+		st["mp_spent"] = float(src.get("mpSpent", 0.0))
+		st["barraged_turn"] = int(src.get("barragedTurn", -1))
+		st["air_dropped_turn"] = int(src.get("airDroppedTurn", -1))
+		st["entry_turn"] = int(src.get("entryTurn", -1))
+		st["reinf_turn"] = int(src.get("reinfTurn", -1))
+		st["reinf_hex"] = str(src.get("reinfHex", ""))
+		st["no_move_turn"] = int(src.get("noMoveTurn", -1))
+		st["air_moves"] = int(src.get("airMoves", 0))
 		seen[uid] = true
 	for raw_uid in state.unit_state.keys():
 		if not seen.has(str(raw_uid)):
@@ -101,14 +94,18 @@ static func apply(state, view: Dictionary) -> bool:
 
 	var setup: Dictionary = view.get("setup", {})
 	if not setup.is_empty():
+		# 紧凑视图在非初设期只带 active/side：缺的键保留本机值，不把初设分组清空。
 		state.setup_active = bool(setup.get("active", state.setup_active))
 		state.setup_side = str(setup.get("side", state.setup_side))
-		state.setup_groups = (setup.get("groups", state.setup_groups) as Array).duplicate(true)
+		if setup.has("groups"):
+			state.setup_groups = (setup.get("groups", state.setup_groups) as Array).duplicate(true)
 		state.setup_selected = int(setup.get("selected", state.setup_selected))
-		state.setup_selected_unit = str(setup.get("selectedUnit", ""))
-		state.setup_selected_units = (setup.get("selectedUnits", []) as Array).duplicate()
-		state.setup_placed_units = int(setup.get("placed", 0))
-		state.setup_side_confirmed = (setup.get("sideConfirmed", {}) as Dictionary).duplicate(true)
+		state.setup_selected_unit = str(setup.get("selectedUnit", state.setup_selected_unit))
+		if setup.has("selectedUnits"):
+			state.setup_selected_units = (setup.get("selectedUnits", []) as Array).duplicate()
+		state.setup_placed_units = int(setup.get("placed", state.setup_placed_units))
+		if setup.has("sideConfirmed"):
+			state.setup_side_confirmed = (setup.get("sideConfirmed", {}) as Dictionary).duplicate(true)
 	state.drop_zoc_cache()
 	if state.get("_supply_cache") is Dictionary:
 		state._supply_cache.clear()

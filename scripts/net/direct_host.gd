@@ -226,6 +226,8 @@ func local_send(seat: String, msg) -> Dictionary:
 		return _local_reject(seat, str(env.get("error", Proto.ERR_BAD_ENVELOPE)))
 	var type := str(env.get("type", ""))
 	if type == Proto.T_HELLO:
+		if bool((msg as Dictionary).get("slimView", false)) and session.has_method("mark_slim"):
+			session.mark_slim(seat)
 		local_boxes[seat].append(_welcome(seat))
 		return {"ok": true}
 	if type == Proto.T_PING:
@@ -939,6 +941,8 @@ func _hello(c: Dictionary, msg: Dictionary) -> void:
 	peers[seat] = c
 	# 已认证连接不再占握手池；后续由 poll() 的 peers 循环继续泵。
 	pending.erase(c)
+	if bool(msg.get("slimView", false)) and session.has_method("mark_slim"):
+		session.mark_slim(seat)
 	var w := _welcome(seat)
 	_send_conn(c, w)
 	c["last_seq"] = int(session.seq)

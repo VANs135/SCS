@@ -60,7 +60,8 @@ func join(extra_auth: Dictionary = {}) -> Dictionary:
 		return r
 	connected = true
 	last_msg_msec = Time.get_ticks_msec()
-	var hello := Proto.build(Proto.T_HELLO, {"seat": seat})
+	# 声明支持紧凑视图：裁判据此只下发非默认单位字段与非初设期精简初设块。
+	var hello := Proto.build(Proto.T_HELLO, {"seat": seat, "slimView": true})
 	for k in auth.keys():
 		hello[str(k)] = auth[k]
 	return _send(hello)
@@ -166,7 +167,9 @@ func _apply(msg) -> void:
 		Proto.T_WELCOME:
 			side = str(d.get("side", side))
 			seq = int(d.get("seq", seq))
-			view = (d.get("view", {}) as Dictionary).duplicate(true)
+			# welcome 的 view 是本次消息独有的字典（裁判现构 / JSON 刚解析），下游只读；
+			# 与 committed 同口径不再整份 deep duplicate，补同步/重连省一次全量复制。
+			view = d.get("view", {}) as Dictionary
 			decision = (d.get("decision", {}) as Dictionary).duplicate(true)
 			connected = true
 			welcome_count += 1

@@ -54,6 +54,12 @@ var last_error := ""
 ## 已随 committed 发给客席的累计公共战报条数（对齐 state.log_total，不受 200 行窗口裁剪影响）。
 ## 客机不再只拿到裁判事件摘要，而是按增量补齐 state.log_lines，导出的战报才与主机一致。
 var _log_sent := 0
+## 已在 HELLO 里声明支持紧凑视图的席位：只发非默认单位字段、非初设期不发初设分组。
+## 未声明的席位（旧客端）仍收完整视图，混版时不丢字段。
+var slim_seats := {}
+## 紧凑视图常规回执：上一次随回执下发的增援批次签名（按紧凑标记分桶）。
+## 未变化的 due_reinforcements 不再每笔重复下发；客机 ViewMirror 缺键时保留本地值。
+var _reinf_due_sent := {}
 
 
 ## 新局：state 必须是已 load_work 的实例。返回开局快照是否写成功。
@@ -1128,47 +1134,144 @@ func _public_combat() -> Dictionary:
 	}
 
 
+## 记下某席声明支持紧凑视图（HELLO 里带 slimView）。
+func mark_slim(seat: String) -> void:
+	slim_seats[str(seat)] = true
+
+
+func _is_slim(seat: String) -> bool:
+	return slim_seats.has(str(seat))
+
+
+## 本席视图：公共局面只构一份（_view_base），各席按需再补本席字段。
 func view_for(seat: String) -> Dictionary:
-	var side := seat_side(seat)
+	return _seat_view(_view_base(_is_slim(seat)), str(seat))
+
+
+## 单枚原子的视图条目。compact=true 时只写非默认字段（客机 ViewMirror 按缺省值补齐），
+## 常规局面下省掉每个算子 20 余个默认键；紧凑视图只在客席声明后启用。
+func _unit_view(uid: String, st: Dictionary, compact: bool) -> Dictionary:
+	var def_ctrl := str((state.unit_defs.get(uid, {}) as Dictionary).get("side", ""))
+	# unit_side(uid) 就是 controller 覆盖值（缺省为定义方）；顺带省掉两次函数查表。
+	var ctrl := str(st.get("controller", def_ctrl))
+	var hx := str(st.get("hex", ""))
+	if compact:
+		var u := {"hex": hx, "side": ctrl}
+		if ctrl != def_ctrl:
+			u["controller"] = ctrl
+		if bool(st.get("face_back", false)):
+			u["faceBack"] = true
+		if bool(st.get("step_loss", false)):
+			u["stepLost"] = true
+		if bool(st.get("dg", false)):
+			u["dg"] = true
+		if bool(st.get("moved", false)):
+			u["moved"] = true
+		if bool(st.get("attacked", false)):
+			u["attacked"] = true
+		if bool(st.get("exited", false)):
+			u["exited"] = true
+		if bool(st.get("oos", false)):
+			u["oos"] = true
+		if bool(st.get("disordered", false)):
+			u["disordered"] = true
+		if bool(st.get("defended", false)):
+			u["defended"] = true
+		if bool(st.get("defend_exempt", false)):
+			u["defendExempt"] = true
+		if bool(st.get("start_in_ezoc", false)):
+			u["startInEzoc"] = true
+		var mp_spent := float(st.get("mp_spent", 0.0))
+		if mp_spent != 0.0:
+			u["mpSpent"] = mp_spent
+		var barraged_turn := int(st.get("barraged_turn", -1))
+		if barraged_turn != -1:
+			u["barragedTurn"] = barraged_turn
+		var air_dropped_turn := int(st.get("air_dropped_turn", -1))
+		if air_dropped_turn != -1:
+			u["airDroppedTurn"] = air_dropped_turn
+		var entry_turn := int(st.get("entry_turn", -1))
+		if entry_turn != -1:
+			u["entryTurn"] = entry_turn
+		var reinf_turn := int(st.get("reinf_turn", -1))
+		if reinf_turn != -1:
+			u["reinfTurn"] = reinf_turn
+		var reinf_hex := str(st.get("reinf_hex", ""))
+		if reinf_hex != "":
+			u["reinfHex"] = reinf_hex
+		var no_move_turn := int(st.get("no_move_turn", -1))
+		if no_move_turn != -1:
+			u["noMoveTurn"] = no_move_turn
+		if bool(st.get("road_marched", false)):
+			u["roadMarched"] = true
+		var air_moves := int(st.get("air_moves", 0))
+		if air_moves != 0:
+			u["airMoves"] = air_moves
+		if bool(st.get("stadium_jumper", false)):
+			u["stadiumJumper"] = true
+		return u
+	return {
+		"hex": hx,
+		"side": ctrl,
+		"controller": ctrl,
+		"faceBack": bool(st.get("face_back", false)),
+		"stepLost": bool(st.get("step_loss", false)),
+		"dg": bool(st.get("dg", false)),
+		"moved": bool(st.get("moved", false)),
+		"attacked": bool(st.get("attacked", false)),
+		"exited": bool(st.get("exited", false)),
+		"oos": bool(st.get("oos", false)),
+		"disordered": bool(st.get("disordered", false)),
+		"defended": bool(st.get("defended", false)),
+		"defendExempt": bool(st.get("defend_exempt", false)),
+		"startInEzoc": bool(st.get("start_in_ezoc", false)),
+		"mpSpent": float(st.get("mp_spent", 0.0)),
+		"barragedTurn": int(st.get("barraged_turn", -1)),
+		"airDroppedTurn": int(st.get("air_dropped_turn", -1)),
+		"entryTurn": int(st.get("entry_turn", -1)),
+		"reinfTurn": int(st.get("reinf_turn", -1)),
+		"reinfHex": str(st.get("reinf_hex", "")),
+		"noMoveTurn": int(st.get("no_move_turn", -1)),
+		"roadMarched": bool(st.get("road_marched", false)),
+		"airMoves": int(st.get("air_moves", 0)),
+		"stadiumJumper": bool(st.get("stadium_jumper", false)),
+	}
+
+
+## 初设块：紧凑视图在非初设期只报开关与初设方，不重复发几百 KB 的初设分组。
+func _setup_view(compact: bool) -> Dictionary:
+	if compact and not bool(state.setup_active):
+		return {"active": false, "side": str(state.setup_side)}
+	return {
+		"active": bool(state.setup_active),
+		"side": str(state.setup_side),
+		"groups": state.setup_groups.duplicate(true),
+		"selected": int(state.setup_selected),
+		"selectedUnit": str(state.setup_selected_unit),
+		"selectedUnits": state.setup_selected_units.duplicate(),
+		"placed": int(state.setup_placed_units),
+		"sideConfirmed": state.setup_side_confirmed.duplicate(true),
+		"remaining": int(state.setup_remaining_groups(str(state.setup_side))),
+	}
+
+
+## 与席位无关的公共局面（各席共享只读；本笔提交只构一次）。
+## lean_commit=true 仅用于紧凑视图的常规回执：未变化的增援批次不再每笔重复下发，
+## welcome/补同步仍走完整块（lean_commit=false）保证新客机拿到全量。
+func _view_base(compact: bool, lean_commit: bool = false) -> Dictionary:
 	var units := {}
-	for uid in state.unit_state:
-		if not state.is_alive(str(uid)):
+	var unit_state: Dictionary = state.unit_state
+	for raw_uid in unit_state:
+		var st: Dictionary = unit_state[raw_uid]
+		if bool(st.get("eliminated", false)):
 			continue
-		var st: Dictionary = state.unit_state[uid]
-		units[str(uid)] = {
-			"hex": str(st.get("hex", "")),
-			"side": str(state.unit_side(str(uid))),
-			"controller": str(st.get("controller", state.unit_def(str(uid)).get("side", ""))),
-			"faceBack": bool(st.get("face_back", false)),
-			"stepLost": bool(st.get("step_loss", false)),
-			"dg": bool(st.get("dg", false)),
-			"moved": bool(st.get("moved", false)),
-			"attacked": bool(st.get("attacked", false)),
-			"exited": bool(st.get("exited", false)),
-			"oos": bool(st.get("oos", false)),
-			"disordered": bool(st.get("disordered", false)),
-			"defended": bool(st.get("defended", false)),
-			"defendExempt": bool(st.get("defend_exempt", false)),
-			"startInEzoc": bool(st.get("start_in_ezoc", false)),
-			"mpSpent": float(st.get("mp_spent", 0.0)),
-			"barragedTurn": int(st.get("barraged_turn", -1)),
-			"airDroppedTurn": int(st.get("air_dropped_turn", -1)),
-			"entryTurn": int(st.get("entry_turn", -1)),
-			"reinfTurn": int(st.get("reinf_turn", -1)),
-			"reinfHex": str(st.get("reinf_hex", "")),
-			"noMoveTurn": int(st.get("no_move_turn", -1)),
-			"roadMarched": bool(st.get("road_marched", false)),
-			"airMoves": int(st.get("air_moves", 0)),
-			"stadiumJumper": bool(st.get("stadium_jumper", false)),
-		}
+		units[str(raw_uid)] = _unit_view(str(raw_uid), st, compact)
 	var vp: Dictionary = {}
 	if bool(state.game_over):
 		vp = state.compute_vp()
-	return {
+	var base := {
 		"matchId": match_id,
 		"seq": seq,
-		"seat": seat,
-		"side": side,
 		"turn": int(state.turn),
 		"phase": int(state.phase),
 		"phaseName": str(state.phase_name()),
@@ -1178,38 +1281,44 @@ func view_for(seat: String) -> Dictionary:
 		"gameOver": bool(state.game_over),
 		"units": units,
 		"control": state.control.duplicate(),
-		"setup": {
-			"active": bool(state.setup_active),
-			"side": str(state.setup_side),
-			"groups": state.setup_groups.duplicate(true),
-			"selected": int(state.setup_selected),
-			"selectedUnit": str(state.setup_selected_unit),
-			"selectedUnits": state.setup_selected_units.duplicate(),
-			"placed": int(state.setup_placed_units),
-			"sideConfirmed": state.setup_side_confirmed.duplicate(true),
-			"remaining": int(state.setup_remaining_groups(str(state.setup_side))),
-		},
+		"setup": _setup_view(compact),
 		"combat": _public_combat(),
-		"decision": _public_decision(seat),
 		"interrupt": interrupt.duplicate(true),
 		"pendingBarrage": _public_pending_barrage(),
 		# 客机仍用本地 GameState 做面板预判；弹药、炮击计数、增援批次和
 		# 空袭余量都是裁判会推进的公开动态层，不能只靠客户端初始局面。
 		"ammo": state.ammo.duplicate(true),
 		"barrage": state.barrage.snapshot() if state.barrage != null else {},
-		"reinfDue": state.due_reinforcements.duplicate(true),
-		"reinf": _public_reinf(side),
-		"air": NetAirdrop.view_for(state, side, last_air),
 		"lastEngineer": last_engineer.duplicate(true),
-		"work": _view_work(seat),
 		"vp": vp,
-		# 联机撤销按本席视图下发：客户端不能拿本地镜像的撤回栈判按钮状态。
-		"undo": _undo_view(side),
 		# 联机 PVE：客机据此走与单机 PVE 同一套界面流程（AI 芯片/难度、AI 行动中、上一行动报告）。
 		"aiSides": ai_sides.duplicate(),
 		"aiReport": ai_report,
 		"aiReportSeq": ai_report_seq,
 	}
+	if compact and lean_commit:
+		var due_sig := JSON.stringify(state.due_reinforcements)
+		if str(_reinf_due_sent.get(compact, "")) != due_sig:
+			_reinf_due_sent[compact] = due_sig
+			base["reinfDue"] = state.due_reinforcements.duplicate(true)
+	else:
+		base["reinfDue"] = state.due_reinforcements.duplicate(true)
+	return base
+
+
+## 在公共局面上补本席专属字段（浅拷贝：大块公共数据各席共享只读）。
+func _seat_view(base: Dictionary, seat: String) -> Dictionary:
+	var side := seat_side(seat)
+	var v: Dictionary = base.duplicate()
+	v["seat"] = seat
+	v["side"] = side
+	v["decision"] = _public_decision(seat)
+	v["reinf"] = _public_reinf(side)
+	v["air"] = NetAirdrop.view_for(state, side, last_air)
+	v["work"] = _view_work(seat)
+	# 联机撤销按本席视图下发：客户端不能拿本地镜像的撤回栈判按钮状态。
+	v["undo"] = _undo_view(side)
+	return v
 
 ## FJ 的专规动态层（战俘护卫、黄金、卡车载员、持续炮击、运河桥、桥控等）
 ## 不是通用单位字段；镜像给双方，客户端才能用同一套专规菜单和盘面提示。
@@ -1305,9 +1414,18 @@ func _committed_for_seats(events: Array, logs_reset: bool = false) -> Dictionary
 	if logs_reset and state != null:
 		logs_reset_lines = state.log_lines.duplicate()
 	var messages := {}
+	# 同一笔提交的公共局面只构一份（紧凑/完整各至多一份）；轻量指纹只读公共字段，也只算一次。
+	var bases := {}
+	var stamps := {}
 	for s in seats:
-		var msg: Dictionary = Proto.make_committed(match_id, seq, view_for(s),
-			events, _public_decision(s), false)
+		var seat := str(s)
+		var compact := _is_slim(seat)
+		if not bases.has(compact):
+			bases[compact] = _view_base(compact, true)
+			stamps[compact] = Proto.view_stamp(bases[compact])
+		var msg: Dictionary = Proto.make_committed(match_id, seq,
+			_seat_view(bases[compact], seat), events, _public_decision(seat), false,
+			str(stamps[compact]))
 		if logs_reset:
 			msg["logsReset"] = logs_reset_lines.duplicate()
 		if not fx.is_empty():
