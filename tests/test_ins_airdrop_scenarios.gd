@@ -95,6 +95,25 @@ func _run() -> void:
 	check("5.2 波兰旅落 A45.05", gs.airdrop_hex_for("INS-0671"),
 		gs.profile.normalize_hex("A45.05", gs.hexes))
 	check("5.2 第 1 回合有待投", gs.airdrop_has_work(), true)
+	# 2.1h：Pilot 不进点名册，1ABN 第一次用滑翔点时免费落到滑翔 DZ/LZ 或邻格。
+	var pilot_rows := 0
+	for pr in gs.airdrop_roster():
+		var pc: Array = gs.unit_defs[str(pr.get("uid", ""))].get("capabilities", [])
+		if pc.has("pilot_free_arrival"):
+			pilot_rows += 1
+	check("5.2 名册不含 Pilot", pilot_rows, 0)
+	var glider_uid := ""
+	for gr in gs.airdrop_roster():
+		if str(gr.get("marker", "")) == "1ABN-DIV" and bool(gs.airdrop_is_glider(str(gr.get("uid", "")))):
+			glider_uid = str(gr.get("uid", ""))
+			break
+	check("5.2 有 1ABN 滑翔算子", glider_uid != "", true)
+	var pres: Dictionary = gs.airdrop_drop(glider_uid, 0, 0, 0)
+	if bool(pres.get("pending", false)):
+		pres = gs.airdrop_confirm_adjust(str(pres.get("hex", "")))
+	check("5.2 Pilot 免费到场 7 枚", (pres.get("pilots", []) as Array).size(), 7)
+	check("5.2 Pilot 落在 1ABN 滑翔 LZ/DZ", str(pres.get("pilot_hex", "")),
+		gs.profile.normalize_hex("A48.22", gs.hexes))
 	gs.airdrop_drop(gs.airdrop_roster()[0]["uid"], 0, 0, 0)
 	check("5.2 免费投送不扣点", int(gs.air_spent.get("airDrop", 0)), 0)
 
@@ -159,6 +178,20 @@ func _run() -> void:
 		else:
 			check(sid + " 选后落满 4 个", gs.dz_placed_count(), 4)
 		check(sid + " 选后免点数", gs.air_no_points, true)
+		# 印表把 XXX Corps 的地面进场行（5.10 的 C48.07、5.11 的 E36.17/C31.09）
+		# 和空降行印在同一张表：空投批次与名册只能收空降算子，地面部队走普通增援。
+		var ground_strays := 0
+		for row in gs.air_schedule:
+			var gm := str(gs.unit_defs[str(row.get("uid", ""))].get("airborne_mode", ""))
+			if gm != "parachute" and gm != "airlanding":
+				ground_strays += 1
+		check(sid + " 空投批次不含地面增援", ground_strays, 0)
+		var roster_strays := 0
+		for rr in gs.airdrop_roster():
+			var rm := str(gs.unit_defs[str(rr.get("uid", ""))].get("airborne_mode", ""))
+			if rm != "parachute" and rm != "airlanding":
+				roster_strays += 1
+		check(sid + " 空投名册不含地面增援", roster_strays, 0)
 
 	# 原文「A45.05 or A39.11」的另一格：选 A39.11 时波兰旅批次跟着落 A39.11。
 	gs = load_scenario("5.2")

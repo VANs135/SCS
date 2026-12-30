@@ -173,6 +173,13 @@ func _build_air_schedule() -> void:
 				var uid = str(ref.get("ref", ""))
 				if uid == "" or not g.unit_defs.has(uid) or covered.has(uid):
 					continue
+				# 印表把地面进场行和空降行印在同一张表里（5.10 的 C48.07、5.11 的
+				# E36.17 / C31.09 是 XXX Corps 的地面入口）。地面单位走
+				# table_reinforcement_batches() 的普通增援落地，这里不能排进空投批次，
+				# 否则历史方案的名册会把近卫装甲师那些营当成可投放的算子。
+				var mode_ref := str(g.unit_defs[uid].get("airborne_mode", ""))
+				if mode_ref != "parachute" and mode_ref != "airlanding":
+					continue
 				covered[uid] = true
 				got += 1
 				# 开局之前的那一批已经落地（其单位要么在图上、要么没赶上），不再补投。
@@ -656,6 +663,16 @@ func airdrop_roster() -> Array:
 			if int(row.get("turn", 1)) > g.turn:
 				continue
 			if uid == "" or g.unit_state.has(uid) or g.air_done.has(uid):
+				continue
+			# 与排期同口径：只在排期表被外部写脏（旧存档、手工表）时兜一层，
+			# 地面增援算子一律不进点名册。
+			var mode_row := str((g.unit_defs.get(uid, {}) as Dictionary).get("airborne_mode", ""))
+			if mode_row != "parachute" and mode_row != "airlanding":
+				continue
+			# 2.1h：1ABN 的 Pilot 在首次动用滑翔点的那一回合免费到场，落在滑翔 DZ/LZ
+			# 或其邻格，不掷骰也不点名投放；到场由 InsProfile.on_glider_landed() 负责。
+			if ((g.unit_defs.get(uid, {}) as Dictionary).get("capabilities", []) as Array) \
+					.has("pilot_free_arrival"):
 				continue
 			var hx = str(row.get("hex", ""))
 			if hx == "" or not g.hexes.has(hx):
