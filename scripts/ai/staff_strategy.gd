@@ -1,12 +1,13 @@
 extends RefCounted
 
 ## 优先事项影响初始部署的比较，不能改写任务、编制、期限或交战权限。
-const LABELS:={"speed":"抢时间","preserve":"保存兵力","supply":"保障补给","pin":"分兵牵制"}
+const LABELS:={"speed":"抢时间","preserve":"保存兵力","supply":"保障补给","pin":"分兵牵制","attrition":"歼敌"}
 const WORDS:={
 	"speed":"抢时间|争分夺秒|速度优先|以速度为先|尽快|尽早|越快越好|速战速决",
 	"preserve":"保存兵力|保全兵力|减少伤亡|减少损失|少受损失|少伤亡|尽量少损失|伤亡越少越好",
 	"supply":"补给优先|保障补给优先|以补给为先|补给线安全优先",
-	"pin":"分兵牵制|分兵钳制|牵制侧翼|牵制敌军"
+	"pin":"分兵牵制|分兵钳制|牵制侧翼|牵制敌军",
+	"attrition":"歼敌优先|优先歼敌|歼敌为主|消灭敌方有生力量为主|杀伤敌军为主"
 }
 
 
@@ -60,6 +61,9 @@ static func score(f: Dictionary,priority: String) -> float:
 		"preserve":return progress*0.35-effort*2.0-danger+pressure
 		"supply":return progress*0.5-effort*0.4-danger*2.0+pressure
 		"pin":return progress+pressure+int(f.style=="pin")*35-danger-effort*0.5
+		"attrition":
+			if r.get("enemyMean",-1)<0:return progress*0.25-danger-effort-10.0
+			return r.enemyMean*0.14+minf(r.orderGain,100)*0.04+progress*0.3-danger*0.5-effort*0.25
 	return progress+pressure-effort*0.5-danger*0.7
 
 
@@ -70,15 +74,18 @@ static func rank(options: Array,priority: String) -> void:
 	var c: Dictionary=options[0].course
 	var f: Dictionary=c.facts
 	var t: Dictionary=f.trial
-	var label: String=LABELS.get(priority,"兼顾推进与风险")
+	var label: String=LABELS.get(priority,"")
 	var why:="先头尚距主攻点 %d 格"%f.distance
 	if priority=="preserve":
 		why="预计暂不接敌" if f.exposed==0 else "%d 支接敌，需权衡反击风险"%f.exposed
 	elif priority=="supply":
 		why="有限试探中未发现断补" if t.cut==0 else ("仍有断补风险" if t.cut==1 else "当前不判补给")
 	elif priority=="pin":
-		why="预计压缩敌方侧后机动范围" if f.style=="pin" else "未找到有效牵制部署，建议核对备选方案"
-	var note:="优先%s，%s。"%[label,why]
+		why="所测敌军在先头附近可达的空格净减 %d 格"%t.denied if f.style=="pin" else "未找到有效牵制部署，建议核对备选方案"
+	elif priority=="attrition":
+		why="首战估计平均敌损 %.2f 步、我损 %.2f 步"%[t.enemyMean/100.0,t.ownMean/100.0] if t.enemyMean>=0 else "本案尚不能估计首战损失"
+	var note:=("优先%s，"%label if label!="" else "")+why+"。"
+	if options.size()==1:note="仅此案通过核对。"+note
 	if options.size()>1:
 		var other: Dictionary=options[1].course.facts
 		if f.distance!=other.distance:
