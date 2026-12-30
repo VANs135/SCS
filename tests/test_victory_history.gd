@@ -49,14 +49,13 @@ func _rostov() -> void:
 	check("2.4 失去一格后，全城从 15 降为 5，进入奖励仍保留", s.compute_vp()["vp"], opening - 10)
 	check("2.4 撤回恢复全城分", s.undo() and s.compute_vp()["vp"] == opening, true)
 	s.set_control("46.09", "soviet")
-	# 2.4 Shakhty/Novoshakhtinsk/Sverdlovsk 开局即在苏军手里，改用三处德军地点验保底分：
-	# 罗斯托夫 15→5、Novocherkassk 5→2，Taganrog/Stalino 无 enterVp 保底。
-	s.set_control("54.13", "soviet")
+	# 2.4 Novocherkassk/Shakhty/Novoshakhtinsk/Sverdlovsk 开局即在苏军手里，
+	# 改用两处德军地点验保底分：罗斯托夫 15→5（enterVp 5），Taganrog/Stalino 无 enterVp。
 	s.set_control("29.08", "soviet")
 	s.set_control("7.29", "soviet")
-	check("2.4 四处失守，仅罗斯托夫与 Novocherkassk 保留保底分", s.compute_vp()["vp"], opening - 19)
+	check("2.4 罗斯托夫半失守只保留 enterVp 5 分，无保底地点直接归零", s.compute_vp()["vp"], opening - 16)
 	var guest := _mirror(s, {"a": "axis", "b": "soviet"}, "rostov-41", "2.4")
-	check("2.4 重连仍保留开局占领分", guest.compute_vp()["vp"], opening - 19)
+	check("2.4 重连仍保留开局占领分", guest.compute_vp()["vp"], opening - 16)
 	for sid in ["2.1", "2.3"]:
 		s = _load("rostov-41", sid)
 		var start: int = s.compute_vp()["vp"]

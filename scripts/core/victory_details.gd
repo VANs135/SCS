@@ -38,11 +38,23 @@ static func sections(state) -> Array:
 				condition.append(str(item))
 	elif victory is Dictionary:
 		_append_text(condition, victory.get("briefing", ""))
-		_append_text(condition, victory.get("text", ""))
+		var raw_text := str(victory.get("text", "")).strip_edges()
+		var level_lines: Array = []
 		var levels = victory.get("levels", [])
-		if levels is Array:
-			for line in _threshold_lines(levels):
-				condition.append(line)
+		var thresholds_raw = victory.get("thresholds", [])
+		var has_thresholds: bool = thresholds_raw is Array and not thresholds_raw.is_empty()
+		# 5.3 的 thresholds 已用中文档位列在下方「胜负阈值」，原文 levels 不再逐条重复。
+		if levels is Array and not has_thresholds:
+			level_lines = _threshold_lines(levels)
+		# 同一批档位若原文 text 已经整段写出，就不再拆成逐条行重复一遍。
+		if raw_text != "" and not level_lines.is_empty():
+			var first = levels[0] if levels[0] is Dictionary else {}
+			var first_text: String = str(first.get("text", "")) if first is Dictionary else ""
+			if first_text != "" and raw_text.contains(first_text):
+				level_lines = []
+		_append_text(condition, raw_text)
+		for line in level_lines:
+			condition.append(line)
 		var vside := str(victory.get("side", ""))
 		if vside != "":
 			condition.append("计分方：%s控制的 VP。" % state.side_name(vside))
@@ -63,6 +75,14 @@ static func sections(state) -> Array:
 		condition.append("本剧本没有单独印出的胜利条件文本；请按当前作品的主胜利条件判定。")
 	out.append({"title": "胜利条件", "items": condition})
 
+	# 计分项：作品层把 4.0a–f 的每条得分来源摊成中文（目标格/俘获/撤离/交通线/
+	# 增援/损失）。有这份清单时不再单列 VP 地点表，避免同一批目标说两遍。
+	var score_lines: Array = []
+	if state.profile != null and state.profile.has_method("victory_score_lines"):
+		score_lines = state.profile.victory_score_lines(victory if victory is Dictionary else {})
+	if not score_lines.is_empty():
+		out.append({"title": "计分项", "items": score_lines})
+
 	var timing: Array = []
 	timing.append(str(live.get("timing", "判定时点：剧本最后一回合结束时结算；进行中的比分只表示当前进度，不提前宣布胜者。")))
 	if _mentions_40(victory):
@@ -82,7 +102,7 @@ static func sections(state) -> Array:
 			out.append({"title": "胜负阈值", "items": lines})
 
 	var locations: Array = []
-	if victory is Dictionary and str(victory.get("mode", "")) != "bridges":
+	if victory is Dictionary and str(victory.get("mode", "")) != "bridges" and score_lines.is_empty():
 		locations = victory.get("locations", [])
 	if not locations.is_empty():
 		var lines: Array = []

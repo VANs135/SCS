@@ -115,6 +115,148 @@ func vp_extra_hexes(_state) -> Array:
 	return out
 
 
+## FJ 4.0a–f 的计分项清单：剧本页与局内胜利条件窗共用这一份中文文本，
+## 条目按本剧本实际的桥/机场、俘虏、增援、交通线、损失、撤离拼出来，不留空话。
+func victory_score_lines(victory: Dictionary) -> Array:
+	var out: Array = []
+	if str(victory.get("mode", "")) != "points":
+		# 5.1 只判「四桥全控」、5.2 只判机场/首脑，胜负不看 VP 差值，不铺计分表。
+		return out
+	var sites: Array = []
+	var total := 0
+	for loc in victory.get("locations", []):
+		if not loc is Dictionary:
+			continue
+		var loc_vp := int(loc.get("vp", 0))
+		total += loc_vp
+		sites.append("%s %s +%d" % [str(loc.get("name", "")), _score_hexes(loc), loc_vp])
+	var refinery: Array = []
+	for hx in _places.get("refinery", []):
+		if in_play_area(str(hx)):
+			refinery.append(str(hx))
+	if not refinery.is_empty():
+		var refinery_vp := int(_victory_rules.get("refineryVP", 0))
+		total += refinery_vp
+		sites.append("BPM 炼油厂 %s +%d" % ["/".join(PackedStringArray(refinery)), refinery_vp])
+	if not sites.is_empty():
+		out.append("目标格（德控即得分，合计 %d）：%s" % [total, "、".join(PackedStringArray(sites))])
+	var axis_caps: Array = []
+	var allied_caps: Array = []
+	var timing_items := 0
+	for uid in victory.get("captures", {}):
+		var item: Dictionary = victory["captures"][uid]
+		var cap_vp := int(item.get("vp", 0))
+		# victory.json 每个俘虏条目自带 loyal：荷方人物/黄金被德军俘获得德军分，
+		# 德军将领被荷军俘获得荷军分。作品层读数据，不推断。
+		if bool(item.get("timing", false)):
+			timing_items += 1
+		var text := "%s +%d" % [str(item.get("name", uid)), cap_vp]
+		if str(item.get("loyal", "allied")) == "axis":
+			allied_caps.append(text)
+		else:
+			axis_caps.append(text)
+	var capture_text := ""
+	if not axis_caps.is_empty():
+		capture_text = "德军俘获 %s" % "、".join(PackedStringArray(axis_caps))
+	if not allied_caps.is_empty():
+		capture_text += ("" if capture_text == "" else "；") \
+			+ "荷军俘获德军将领 %s" % "、".join(PackedStringArray(allied_caps))
+	if capture_text != "":
+		out.append("俘获得分：" + capture_text)
+
+	var evacuations: Array = _victory_rules.get("evacuation", [])
+	if not evacuations.is_empty() and timing_items > 0:
+		var pieces: Array = []
+		for award in evacuations:
+			pieces.append("第 %d 回合前 +%d" % [int(award.get("throughTurn", 0)), int(award.get("vp", 0))])
+		out.append("女王／政府撤离（4.0f，德军得分）：%s" % "、".join(PackedStringArray(pieces)))
+
+	var communications: Array = victory.get("communications", [])
+	if not communications.is_empty():
+		var line: Dictionary = _victory_rules.get("communications", {})
+		out.append("交通线（最多 +%d）：从 %s 沿指定路线数到首个被荷军占据或相邻的阻断格（含该格），格数 ÷%d 四舍五入" % [
+			int(line.get("max", 0)), str(communications[0]), int(line.get("hexesPerPoint", 1))])
+
+	var costs: Array = victory.get("reinforcementCosts", [])
+	if not costs.is_empty():
+		var pieces: Array = []
+		for cost in costs:
+			pieces.append("%s +%d" % [str(cost.get("name", "")), int(cost.get("vp", 0))])
+		out.append("荷军增援入场（4.0e(3)）：%s" % "、".join(PackedStringArray(pieces)))
+
+	var losses: Dictionary = _victory_rules.get("losses", {})
+	if not losses.is_empty():
+		out.append("德军损失（记荷军分）：每 %d 个被消灭伞兵排 +1、每 %d 架 Ju-52 +1，终局四舍五入" % [
+			int(losses.get("paratroopersPerPoint", 0)), int(losses.get("ju52PerPoint", 0))])
+	return out
+
+
+## 剧本页右栏的小框只放「一项一句话」的紧凑版：格号清单、算式细节留给局内胜利条件窗。
+## 与 victory_score_lines 读同一份剧本数据，不另立口径。
+func victory_score_preview(victory: Dictionary) -> Array:
+	var out: Array = []
+	if str(victory.get("mode", "")) != "points":
+		return out
+	var sites := 0
+	var total := 0
+	for loc in victory.get("locations", []):
+		if not loc is Dictionary:
+			continue
+		sites += 1
+		total += int(loc.get("vp", 0))
+	var refinery_vp := 0
+	for hx in _places.get("refinery", []):
+		if in_play_area(str(hx)):
+			refinery_vp = int(_victory_rules.get("refineryVP", 0))
+			break
+	total += refinery_vp
+	if sites > 0:
+		out.append("目标格（德控即得分）：桥/机场 %d 处 + 炼油厂，合计 %d 分" % [sites, total])
+	var axis_caps: Array = []
+	var allied_caps: Array = []
+	for uid in victory.get("captures", {}):
+		var item: Dictionary = victory["captures"][uid]
+		var text := "%s +%d" % [str(item.get("name", uid)), int(item.get("vp", 0))]
+		if str(item.get("loyal", "allied")) == "axis":
+			allied_caps.append(text)
+		else:
+			axis_caps.append(text)
+	if not axis_caps.is_empty():
+		out.append("俘获得分：%s" % "、".join(PackedStringArray(axis_caps)))
+	if not allied_caps.is_empty():
+		out.append("德军将领被俘：%s（记荷军分）" % "、".join(PackedStringArray(allied_caps)))
+	var evacuations: Array = _victory_rules.get("evacuation", [])
+	if not evacuations.is_empty():
+		var pieces: Array = []
+		for award in evacuations:
+			pieces.append("第 %d 回合前 +%d" % [int(award.get("throughTurn", 0)), int(award.get("vp", 0))])
+		out.append("女王／政府撤离：%s" % "、".join(PackedStringArray(pieces)))
+	var communications: Array = victory.get("communications", [])
+	if not communications.is_empty():
+		var line: Dictionary = _victory_rules.get("communications", {})
+		out.append("交通线：最多 +%d（每 %d 格 1 分）" % [
+			int(line.get("max", 0)), int(line.get("hexesPerPoint", 1))])
+	var costs: Array = victory.get("reinforcementCosts", [])
+	if not costs.is_empty():
+		out.append("荷军增援入场：4.0e(3)，%d 项按表计分" % costs.size())
+	var losses: Dictionary = _victory_rules.get("losses", {})
+	if not losses.is_empty():
+		out.append("德军损失：每 %d 个伞兵排 +1、每 %d 架 Ju-52 +1（记荷军分）" % [
+			int(losses.get("paratroopersPerPoint", 0)), int(losses.get("ju52PerPoint", 0))])
+	return out
+
+
+## 计分文本里的格号：多格地点用「/」串起来，单格地点直接用格号。
+func _score_hexes(loc: Dictionary) -> String:
+	var single := str(loc.get("hex", ""))
+	if single != "":
+		return single
+	var hexes = loc.get("hexes", [])
+	if not hexes is Array:
+		return ""
+	return "/".join(PackedStringArray(hexes))
+
+
 func objective_side() -> String:
 	return "axis"
 

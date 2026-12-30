@@ -154,6 +154,17 @@ const EXIT_FILL := Color(0.30, 0.52, 0.86, 0.30)
 const EXIT_EDGE := Color(0.62, 0.80, 1.00, 0.95)
 const EXIT_TEXT := Color(0.90, 0.95, 1.00, 0.95)
 const TARGET_COLOR := Color(0.72, 0.26, 0.18)
+## 填色格的对比度档位：可移动范围、可放增援格、撤离格、撤退/推进落点共用一套。
+## 扫描图本身米黄+草绿就杂，弱alpha的绿/琥珀几乎看不出；这里按档位整体抬不透明度
+## 并给填色格补一道同色描边，让「能去哪、能放哪」和地形底色分开。
+## soft = 旧观感（只抬一点）；clear = 默认；bold = 更重、带更粗描边。
+const FILL_STYLES := {
+	"soft": {"boost": 1.25, "edge_alpha": 0.0, "edge_width": 0.0},
+	"clear": {"boost": 1.9, "edge_alpha": 0.85, "edge_width": 1.6},
+	"bold": {"boost": 2.6, "edge_alpha": 1.0, "edge_width": 2.4},
+}
+var fill_style := ""  # 空串 = 跟随设置里选的档位（AppSettings.fill_style），测试/探针可强制指定
+var reinf_hexes: Array = []  # 可放增援的格（外壳按选中算子铺，绘制走 fill_style）
 ## 战场范围遮罩的分辨率除数（越小越清，内存越大）。烘一次后缓存到 user://，
 ## 换剧本/换作品靠 _mask_cache_path() 里的键区分。
 const MASK_DIV := 6.0
@@ -230,6 +241,30 @@ func _hex_r() -> float:
 
 func _logical_size() -> Vector2:
 	return _map_size
+
+
+## 当前生效档位：显式指定的优先，否则取设置页里玩家选的那一档。
+func fill_style_key() -> String:
+	if fill_style != "" and FILL_STYLES.has(fill_style):
+		return fill_style
+	return str(AppSettings.fill_style)
+
+
+## 填色格按当前档位算不透明度：基准值 × boost，封顶 0.85 免得整格糊成实色。
+func fill_alpha(base: float) -> float:
+	var st: Dictionary = FILL_STYLES.get(fill_style_key(), FILL_STYLES["clear"])
+	return clampf(base * float(st.get("boost", 1.0)), 0.0, 0.85)
+
+
+## 填色格要不要描边、描多粗（描边颜色沿用填色的色相，只是不透明）。
+func fill_edge_alpha() -> float:
+	var st: Dictionary = FILL_STYLES.get(fill_style_key(), FILL_STYLES["clear"])
+	return float(st.get("edge_alpha", 0.0))
+
+
+func fill_edge_width() -> float:
+	var st: Dictionary = FILL_STYLES.get(fill_style_key(), FILL_STYLES["clear"])
+	return float(st.get("edge_width", 0.0))
 
 
 ## 缓存键：作品 + 剧本 + 范围字段 + 范围外格数 + 地图尺寸 + 除数。
@@ -1158,8 +1193,10 @@ func _draw() -> void:
 			var ec := map_to_screen(Vector2(float(eh["cx"]), float(eh["cy"])))
 			if not view_rect.has_point(ec):
 				continue
-			draw_colored_polygon(HexGrid.hex_corners(ec, r * 0.96), EXIT_FILL)
-			draw_polyline(HexGrid.hex_polyline(ec, r * 0.96), EXIT_EDGE, 2.0)
+			draw_colored_polygon(HexGrid.hex_corners(ec, r * 0.96),
+				Color(EXIT_FILL.r, EXIT_FILL.g, EXIT_FILL.b, fill_alpha(EXIT_FILL.a)))
+			draw_polyline(HexGrid.hex_polyline(ec, r * 0.96), EXIT_EDGE,
+				maxf(2.0, fill_edge_width() + 0.8))
 			draw_string(ThemeDB.fallback_font, ec + Vector2(-r * 0.55, r * 0.12),
 				"EXIT", HORIZONTAL_ALIGNMENT_LEFT, -1, maxf(9.0, r * 0.34), EXIT_TEXT)
 
@@ -1176,11 +1213,17 @@ func _draw() -> void:
 		draw_multiline(_grid_segments(visible), GRID_COLOR, 1.0 / maxf(s, 0.0001))
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
-	# 可达格整片淡绿填充；不画外轮廓，落点靠填充与选中单位区分。
+	# 可达格整片淡绿填充：强度按 fill_style，默认档加一道同色描边，
+	# 和地图草绿分开；命中仍是整片，不画成「已选中目标」的黄环。
 	# 只遍历 range_hexes 本身，不再为了几十个可达格扫全图 11006 格。
 	if not range_hexes.is_empty():
+		var range_fill := Color(MOVE_RANGE_FILL.r, MOVE_RANGE_FILL.g, MOVE_RANGE_FILL.b,
+			fill_alpha(MOVE_RANGE_FILL.a))
+		var range_edge := fill_edge_width()
+		var range_edge_col := Color(MOVE_RANGE_FILL.r, MOVE_RANGE_FILL.g, MOVE_RANGE_FILL.b,
+			fill_edge_alpha())
 		for rhx in range_hexes:
-			if highlights.has(rhx):
+			if highlights.has(rhx) or reinf_hexes.has(rhx):
 				continue
 			var rh = state.hexes.get(rhx, {})
 			if rh.is_empty():
@@ -1188,7 +1231,26 @@ func _draw() -> void:
 			var rc := map_to_screen(Vector2(float(rh["cx"]), float(rh["cy"])))
 			if not view_rect.has_point(rc):
 				continue
-			draw_colored_polygon(HexGrid.hex_corners(rc, r * 0.96), MOVE_RANGE_FILL)
+			draw_colored_polygon(HexGrid.hex_corners(rc, r * 0.96), range_fill)
+			if range_edge > 0.0:
+				draw_polyline(HexGrid.hex_polyline(rc, r * 0.96), range_edge_col, range_edge, true)
+
+	# 可放增援的格：琥珀填色（和可移动范围的绿、撤退的青、撤离的蓝都分开），
+	# 同样走 fill_style 的强度与描边。
+	if not reinf_hexes.is_empty():
+		var reinf_fill := Color(1.0, 0.82, 0.32, fill_alpha(0.26))
+		var reinf_edge := fill_edge_width()
+		var reinf_edge_col := Color(1.0, 0.82, 0.32, fill_edge_alpha())
+		for phx in reinf_hexes:
+			var ph = state.hexes.get(phx, {})
+			if ph.is_empty():
+				continue
+			var pc := map_to_screen(Vector2(float(ph["cx"]), float(ph["cy"])))
+			if not view_rect.has_point(pc):
+				continue
+			draw_colored_polygon(HexGrid.hex_corners(pc, r * 0.96), reinf_fill)
+			if reinf_edge > 0.0:
+				draw_polyline(HexGrid.hex_polyline(pc, r * 0.96), reinf_edge_col, reinf_edge, true)
 
 	# 2.5 离图炮：炮台不在盘上，能被覆盖的敌格描一圈琥珀细环 —— 只画格边，
 	# 不压整格底色，免得和地图的米黄、草绿糊成一片，也不挡算子图面。
@@ -1531,20 +1593,22 @@ func _draw() -> void:
 		var cf := map_to_screen(Vector2(float(hf["cx"]), float(hf["cy"])))
 		draw_polyline(HexGrid.hex_polyline(cf, r * 1.02), Color(1.0, 0.88, 0.35, 1.0), 3.2, true)
 
-	# 战后选择：撤退落点青环、可推进落点蓝圈。
+	# 战后选择：撤退落点青填色+青粗环、可推进落点蓝填色+蓝环；填色强度走 fill_style。
 	for hx in choice_hexes:
 		if not state.hexes.has(hx):
 			continue
 		var hc = state.hexes[hx]
 		var cc := map_to_screen(Vector2(float(hc["cx"]), float(hc["cy"])))
-		draw_colored_polygon(HexGrid.hex_corners(cc, r * 0.94), Color(0.25, 0.9, 0.85, 0.24))
+		draw_colored_polygon(HexGrid.hex_corners(cc, r * 0.94),
+			Color(0.25, 0.9, 0.85, fill_alpha(0.24)))
 		draw_polyline(HexGrid.hex_polyline(cc, r * 0.97), Color(0.25, 0.95, 0.88, 1.0), 4.0, true)
 	for hx in advance_hexes:
 		if not state.hexes.has(hx):
 			continue
 		var ha = state.hexes[hx]
 		var ca := map_to_screen(Vector2(float(ha["cx"]), float(ha["cy"])))
-		draw_colored_polygon(HexGrid.hex_corners(ca, r * 0.94), Color(0.45, 0.62, 1.0, 0.16))
+		draw_colored_polygon(HexGrid.hex_corners(ca, r * 0.94),
+			Color(0.45, 0.62, 1.0, fill_alpha(0.16)))
 		draw_polyline(HexGrid.hex_polyline(ca, r * 1.01), Color(0.45, 0.62, 1.0, 0.95), 3.0, true)
 
 	# 多堆叠选择：每处圈一道琥珀环，和单格选择区分开。

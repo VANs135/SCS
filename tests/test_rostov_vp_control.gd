@@ -80,10 +80,10 @@ func _run() -> void:
 	_assert_locations(gs, owners_23)
 	_assert_holders(gs, owners_23)
 
-	# 2.4 苏军反攻：罗斯托夫一带与西侧归德军；Shakhty/Novoshakhtinsk/Sverdlovsk
-	# 在苏军战线后方，按 initialOwner 归苏军（与 2.3 一致）。
+	# 2.4 苏军反攻：罗斯托夫一带与西侧归德军；Novocherkassk(54.13) 与
+	# Shakhty/Novoshakhtinsk/Sverdlovsk 在苏军战线后方，按 initialOwner 归苏军。
 	var owners_24 := {
-		"Rostov": "axis", "Bataysk": "soviet", "Novocherkassk": "axis",
+		"Rostov": "axis", "Bataysk": "soviet", "Novocherkassk": "soviet",
 		"Taganrog": "axis", "Stalino": "axis", "Malochistyakovo": "axis",
 		"Kuybyschevo": "axis", "Uspenskaya": "axis",
 		"Bolshekrepinskaya": "axis", "Krasny Luch": "soviet",

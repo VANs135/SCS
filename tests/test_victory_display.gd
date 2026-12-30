@@ -54,6 +54,67 @@ func _run() -> void:
 		for line in c["want"]:
 			check("%s %s has %s" % [c["work"], c["sid"], line], lines.has(line), true)
 
+	# FJ 5.3 按 VP 差值判胜，算分的每一条都要写进局内胜利条件窗与剧本页：
+	# 桥/机场/炼油厂、俘获、撤离时段、交通线、荷军增援入场、德军损失。
+	var fj = GS.new()
+	check("fj 5.3 loads for its scoring list", fj.load_work("fallschirmjaeger", "5.3", 12345), true)
+	var score: Array = _section_text(fj, "计分项")
+	check("fj 5.3 lists six scoring sources", score.size(), 6)
+	for want in ["合计 27", "BPM 炼油厂 36.28/37.28 +1", "俘获得分", "女王／政府撤离",
+			"交通线（最多 +10）", "荷军增援入场", "德军损失"]:
+		var hit: bool = score.filter(func(l): return str(l).contains(want)).size() > 0
+		check("fj 5.3 scoring mentions " + want, hit, true)
+	check("fj 5.3 no longer repeats the VP table", _section_text(fj, "VP 地点").is_empty(), true)
+	var fj_entry: Dictionary = WorkCatalog.entry("fallschirmjaeger")
+	var fj_brief: Dictionary = {}
+	for s in fj_entry.get("scenarios", []):
+		if str(s.get("id", "")) == "5.3":
+			fj_brief = s
+			break
+	check("fj 5.3 picker carries the same six lines",
+		(fj_brief.get("victoryScoreLines", []) as Array).size(), 6)
+	# 剧本页那块只有 293×149，走紧凑版：一项一句话，且不带格号清单，否则会撑出卡片。
+	var preview: Array = fj_brief.get("victoryScorePreview", [])
+	check("fj 5.3 picker uses the compact preview", preview.size(), 7)
+	check("fj 5.3 preview keeps the scoring total",
+		preview.filter(func(l): return str(l).contains("合计 27 分")).size() > 0, true)
+	check("fj 5.3 preview drops the hex list",
+		preview.filter(func(l): return str(l).contains("13.19")).size(), 0)
+	var longest := 0
+	for l in preview:
+		longest = maxi(longest, str(l).length())
+	check("fj 5.3 preview lines stay short", longest <= 46, true)
+	check("fj 5.1 picker keeps its bridge table only",
+		(fj_entry.get("scenarios", [])[0].get("victoryScoreLines", []) as Array).size(), 0)
+	check("fj 5.1 has no preview either",
+		(fj_entry.get("scenarios", [])[0].get("victoryScorePreview", []) as Array).size(), 0)
+
+	# 真按剧本页的 500×250 卡片排一遍：5.3 的计分项正文曾经撑到卡片外，这里量实际行高。
+	var board := Control.new()
+	board.size = Vector2(896, 896)
+	var brief_host = HOME.new()
+	brief_host.add_child(board)
+	brief_host._scenario_brief(board, Vector2(340, 66), Vector2(500, 250), fj_brief)
+	var body: Label = null
+	for l in board.find_children("*", "Label", true, false):
+		if str((l as Label).text).begins_with("目标格（德控即得分"):
+			body = l
+			break
+	check("fj 5.3 picker draws a score body", body != null, true)
+	if body != null:
+		var need := float(body.get_line_count()) * float(body.get_line_height())
+		check("fj 5.3 score body keeps its last line inside the column", need <= 149.0, true)
+	# 卡片内任何 Label 都不许越过卡片底边（卡片 66..316）。
+	var spill := 0
+	for l in board.find_children("*", "Label", true, false):
+		var lab: Label = l
+		var h := float(lab.get_line_count()) * float(lab.get_line_height())
+		if lab.position.y + 66.0 + h > 316.5:
+			spill += 1
+	check("fj 5.3 brief stays inside its card", spill, 0)
+	board.queue_free()
+	brief_host.free()
+
 	var host = HOME.new()
 	var ros_entry: Dictionary = WorkCatalog.entry("rostov-41")
 	var ros_brief: Dictionary = {}

@@ -18,7 +18,7 @@ SCS 1.8 通规内核 + 作品专规的可运行外壳，入口是**主菜单**�
       │            └─ PVE（选一方自己指挥，AI 执另一方）
       ├─ 多人游戏 ─┬─ 联机大厅（建房 / 房号 / 两席 / 房主开局）
       │            └─ PVP 同机（两人共用一台设备，按阶段交替）
-      └─ 设置（全屏 / 界面缩放 100–125–150% / 重置）
+      └─ 设置（全屏 / 界面缩放 100–125–150% / 盘面填色 柔和–清晰–浓显 / 重置）
 
 模式 → 作品选择 → 剧本选择 → 盘面，Esc 回主页
 ```
@@ -29,7 +29,7 @@ SCS 1.8 通规内核 + 作品专规的可运行外壳，入口是**主菜单**�
 - 剧本选择：左边剧本列表（编号 / 英文名 / 中文名 / 回合段），右边本剧本简报——回合段与时间/天气、先手方、双方在场单位数、增援批次、空袭架次、VP 目标表（逐处名称与分值、合计）与胜负阈值。简报只读剧本 JSON，开局仍走剧本数据本身。
 - 开局上下文（作品 / 剧本 / 模式）由主页在 `add_child` 前写入 `main.tscn` 的 `work_id`/`scenario_id`/`game_mode`；盘面据此加载作品数据与地图，起始镜头落在先手方兵力最多的格（平手取靠地图中心的一格）。
 - 底栏右侧显示 `侧别 · 时间/天气 · 选中格 · 模式`，Esc 退回主页并保留全部选择。
-- 设置写入 `user://settings.cfg`：全屏、`content_scale_factor`（100/125/150%）。
+- 设置写入 `user://settings.cfg`：全屏、`content_scale_factor`（100/125/150%）、盘面填色档位（`soft` 柔和 / `clear` 清晰 / `bold` 浓显，默认清晰）。填色档位同时管可移动范围、可放增援格、撤离格与撤退/推进落点的填色浓度和同色描边，数值表在 `board.gd` 的 `FILL_STYLES`，盘面未显式指定档位时跟随设置。
 
 ## 编辑器插件（Godot AI MCP）
 
@@ -81,7 +81,7 @@ scripts/ui/action_panel.gd   # 行动面板、战报、按钮门禁
 scripts/ui/home.gd           # 主页与主菜单：模式、作品、剧本、设置，写启动上下文
 scripts/net/lobby.gd         # 联机大厅的房间模型：房号、房名、两席、模式推断（本机房间表）
 scripts/core/work_catalog.gd # 已装作品/剧本清单；能否开局看 map.json 是否存在
-scripts/core/app_settings.gd # 全屏与界面缩放，存 user://settings.cfg
+scripts/core/app_settings.gd # 全屏、界面缩放与盘面填色档位，存 user://settings.cfg
 scripts/app.gd               # 外壳：接 work/scenario/mode 启动参数，装配与行动流
 ```
 

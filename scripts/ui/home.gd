@@ -1417,7 +1417,7 @@ func _work_side_name(work: String, side: String) -> String:
 
 
 func _scenario_brief(parent: Control, pos: Vector2, sz: Vector2, s: Dictionary) -> void:
-	var panel := _panel(parent, pos, sz, _style(C_CARD, C_LINE, 7))
+	var panel := _panel(parent, pos, sz, _style(C_CARD, C_LINE, 7), true)
 	if s.is_empty():
 		_add(panel, _label("没有剧本数据", 9, C_DIM), Vector2(18, 14), Vector2(240, 16))
 		return
@@ -1485,6 +1485,27 @@ func _scenario_brief(parent: Control, pos: Vector2, sz: Vector2, s: Dictionary) 
 		return
 
 	var targets: Array = s.get("targets", [])
+	# 按 VP 差值判胜的剧本（FJ 5.3）：右栏直接铺全部计分项，桥/机场只是其中一条，
+	# 不拿「N 处 · 合计 M VP」把俘获、交通线、增援、损失、撤离都概括掉。
+	# 剧本页这块只有 293×149，所以取作品的紧凑版；格号清单与算式细节在局内胜利窗看。
+	var score_lines: Array = s.get("victoryScorePreview", [])
+	if score_lines.is_empty():
+		score_lines = s.get("victoryScoreLines", [])
+	if not score_lines.is_empty():
+		_add(panel, _label("计分项", 9, C_AMBER), Vector2(186, 81), Vector2(280, 14))
+		# Label 会按自身最小尺寸撑高，超出卡片就压到下面的按钮区；套一层裁剪容器兜住。
+		var clip := Control.new()
+		clip.clip_contents = true
+		clip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_add(panel, clip, Vector2(186, 95), Vector2(293, 149))
+		var score_body := _label("\n".join(PackedStringArray(score_lines)), 7, C_TEXT)
+		score_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		score_body.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+		score_body.add_theme_constant_override("line_spacing", 0)
+		_add(clip, score_body, Vector2.ZERO, Vector2(293, 149))
+		if background != "":
+			_scenario_background(panel, Vector2(18, 188), Vector2(158, 60), background)
+		return
 	if targets.is_empty():
 		# 没有单列 VP 地点的剧本（INS 的 5.x 用 4.0 主胜利条件）：右侧写胜负条件，
 		# 不再留一块只有标题的空表。
@@ -1596,11 +1617,11 @@ func _render_settings() -> void:
 		AppSettings.apply(get_window())
 		_render())
 
-	row = _settings_row(Vector2(56, 158), "界面缩放", "适配不同屏幕：盘面与菜单一起缩放")
+	row = _settings_row(Vector2(56, 158), "界面缩放", "菜单与盘面一起缩放", 384.0, 122.0)
 	for i in AppSettings.SCALES.size():
 		var scale_value := float(AppSettings.SCALES[i])
 		var on := absf(scale_value - AppSettings.ui_scale) < 0.01
-		var seg := _panel(row, Vector2(536 + i * 66, 14), Vector2(60, 28),
+		var seg := _panel(row, Vector2(148 + i * 66, 14), Vector2(60, 28),
 			_style(C_RED if on else C_CARD2, C_RED_LINE if on else C_LINE, 5))
 		var seg_label := _label("%d%%" % int(round(scale_value * 100.0)), 9,
 			Color(0.96, 0.91, 0.82) if on else C_MUTED)
@@ -1611,7 +1632,23 @@ func _render_settings() -> void:
 			AppSettings.apply(get_window())
 			_render())
 
-	row = _settings_row(Vector2(56, 224), "重置", "全屏关、缩放回到 100%")
+	# 盘面填色档位：可移动范围、可放增援格、撤离格、撤退/推进落点共用这一档。
+	row = _settings_row(Vector2(456, 158), "盘面填色", "范围/增援/落点浓度", 384.0, 122.0)
+	for i in AppSettings.FILL_STYLES.size():
+		var style_key := str(AppSettings.FILL_STYLES[i])
+		var style_on := style_key == AppSettings.fill_style
+		var style_seg := _panel(row, Vector2(148 + i * 66, 14), Vector2(60, 28),
+			_style(C_RED if style_on else C_CARD2, C_RED_LINE if style_on else C_LINE, 5))
+		style_seg.name = "FillStyle_" + style_key
+		var style_label := _label(str(AppSettings.FILL_STYLE_LABELS.get(style_key, style_key)), 9,
+			Color(0.96, 0.91, 0.82) if style_on else C_MUTED)
+		style_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_add(style_seg, style_label, Vector2.ZERO, style_seg.size)
+		_hit(style_seg, func():
+			AppSettings.set_fill_style(style_key)
+			_render())
+
+	row = _settings_row(Vector2(56, 224), "重置", "全屏关、缩放回 100%、填色回清晰")
 	var reset := _panel(row, Vector2(636, 14), Vector2(116, 28), _style(C_CARD2, C_LINE, 5))
 	var reset_label := _label("恢复默认", 9, C_TEXT)
 	reset_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -1631,7 +1668,7 @@ func _render_settings() -> void:
 		_add(edit, caption, Vector2.ZERO, edit.size)
 		_hit(edit, _open_staff_settings)
 
-	var done := _panel(page_root, Vector2(700, 359 if api else 330), Vector2(140, 32),
+	var done := _panel(page_root, Vector2(700, 356), Vector2(140, 32),
 		_style(C_GREEN, C_GREEN_LINE, 5))
 	var done_label := _label("完成", 10, Color(0.92, 0.95, 0.89))
 	done_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -1648,10 +1685,11 @@ func _open_staff_settings() -> void:
 	preload("res://scripts/ui/staff_settings.gd").open(guide_window)
 
 
-func _settings_row(pos: Vector2, title: String, note: String) -> Panel:
-	var row := _panel(page_root, pos, Vector2(784, 56), _style(C_CARD, C_LINE, 6))
-	_add(row, _label(title, 11, C_TEXT), Vector2(18, 8), Vector2(300, 24))
-	_add(row, _label(note, 8.5, C_MUTED), Vector2(18, 32), Vector2(460, 16))
+func _settings_row(pos: Vector2, title: String, note: String,
+		width: float = 784.0, note_width: float = 460.0) -> Panel:
+	var row := _panel(page_root, pos, Vector2(width, 56), _style(C_CARD, C_LINE, 6))
+	_add(row, _label(title, 11, C_TEXT), Vector2(18, 8), Vector2(minf(300.0, width - 36.0), 24))
+	_add(row, _label(note, 8.5, C_MUTED), Vector2(18, 32), Vector2(note_width, 16))
 	return row
 
 

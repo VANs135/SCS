@@ -224,13 +224,13 @@ func _run() -> void:
 	await process_frame
 
 	# ================= ROS 2.1–2.4：城市点表（29 条去重 22 格）
-	# 2.4 苏军反攻：罗斯托夫与西侧归德军，Shakhty/Novoshakhtinsk/Sverdlovsk
-	# 在苏军后方按 initialOwner 归苏军，共 15 红 7 蓝。
+	# 2.4 苏军反攻：罗斯托夫与西侧归德军；Novocherkassk/Shakhty/Novoshakhtinsk/
+	# Sverdlovsk 在苏军后方按 initialOwner 归苏军，共 14 红 8 蓝。
 	var ros_expect := {
 		"2.1": {"n": 22, "red": 0, "hex": "45.08", "side": "soviet"},
 		"2.2": {"n": 9, "red": 0, "hex": "42.10", "side": "soviet"},
 		"2.3": {"n": 22, "red": 9, "hex": "29.08", "side": "axis"},
-		"2.4": {"n": 22, "red": 15, "hex": "45.08", "side": "axis"},
+		"2.4": {"n": 22, "red": 14, "hex": "45.08", "side": "axis"},
 	}
 	for sid in ros_expect:
 		var e = ros_expect[sid]
@@ -240,7 +240,7 @@ func _run() -> void:
 		check("ros %s: %s starts %s" % [sid, e["hex"], e["side"]],
 			ra.board.vp_control_sides().get(str(e["hex"]), ""), str(e["side"]))
 		if sid == "2.4":
-			for hx in ["56.21", "57.21", "51.23", "44.31"]:
+			for hx in ["54.13", "56.21", "57.21", "51.23", "44.31"]:
 				check("ros 2.4: %s sits in the Soviet rear" % hx,
 					ra.board.vp_control_sides().get(str(hx), ""), "soviet")
 		check("ros %s: no city hex is left unmarked" % sid, _no_side(ra), [])

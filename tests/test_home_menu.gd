@@ -277,18 +277,51 @@ func _run() -> void:
 		check("board leaves on exit", home.get_node_or_null("Main"), null)
 		check("menu comes back", home.page, "main")
 
-	# 回归测试使用独立文件，避免写入玩家的全屏与缩放偏好。
+	# 回归测试使用独立文件，避免写入玩家的全屏、缩放与填色偏好。
 	AppSettings.settings_path = OS.get_environment("TEMP").path_join("scs-settings-%d-%d.cfg" % [OS.get_process_id(),Time.get_ticks_usec()])
 	AppSettings.set_ui_scale(1.25)
 	AppSettings.set_fullscreen(true)
+	AppSettings.set_fill_style("bold")
 	AppSettings.load_settings()
 	check("ui scale round-trips", AppSettings.ui_scale, 1.25)
 	check("fullscreen round-trips", AppSettings.fullscreen, true)
+	check("fill style round-trips", AppSettings.fill_style, "bold")
+	AppSettings.set_fill_style("没有这一档")
+	check("unknown fill style falls back to clear", AppSettings.fill_style, "clear")
 	AppSettings.reset()
 	AppSettings.load_settings()
 	check("reset restores the defaults", AppSettings.ui_scale, 1.0)
+	check("reset restores the default fill style", AppSettings.fill_style, "clear")
+
+	# 设置页：填色三档各有一个分段按钮；选档后要能落盘并重读。
+	home._goto("settings")
+	await process_frame
+	for n in ["FillStyle_soft", "FillStyle_clear", "FillStyle_bold"]:
+		check("settings shows the fill style segment %s" % n,
+			home.page_root.find_child(n, true, false) != null, true)
+	check("settings default fill style is clear", AppSettings.fill_style, "clear")
+	AppSettings.set_fill_style("bold")
+	AppSettings.load_settings()
+	check("chosen fill style survives a reload", AppSettings.fill_style, "bold")
+	home._render()
+	await process_frame
+	check("settings page survives a style change", home.page, "settings")
+
+	# 盘面填色跟着设置走：未显式指定档位时取设置里的那一档。
+	var probe = load("res://scripts/ui/board.gd").new()
+	check("board follows the settings style", probe.fill_style_key(), "bold")
+	check("bold boosts harder and thickens the edge",
+		[snappedf(probe.fill_alpha(0.2), 0.01), probe.fill_edge_width()], [0.52, 2.4])
+	AppSettings.set_fill_style("clear")
+	check("board picks up a new style without a restart", probe.fill_style_key(), "clear")
+	check("clear boosts the base alpha", snappedf(probe.fill_alpha(0.2), 0.01), 0.38)
+	probe.fill_style = "soft"
+	check("an explicit style wins over the settings", probe.fill_style_key(), "soft")
+	probe.free()
+	AppSettings.reset()
 	DirAccess.remove_absolute(AppSettings.settings_path)
 	AppSettings.settings_path = AppSettings.PATH
+	home._goto("main")
 
 	# 统一联机大厅：合并原“联机大厅”和“服务器大厅”，服务器信息自动填写/连接。
 	# 本测试不连公网：清空内置默认服务器，只验证统一页面结构；本机房间逻辑仍可直达验证。

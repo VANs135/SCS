@@ -89,30 +89,36 @@
     "C029": {
       "name": "威廉明娜女王",
       "vp": 3,
+      "loyal": "allied",
       "evacuation": true,
       "timing": true
     },
     "C023": {
       "name": "荷兰政府",
       "vp": 2,
+      "loyal": "allied",
       "evacuation": true,
       "timing": true
     },
     "C024": {
       "name": "温克尔曼将军",
-      "vp": 1
+      "vp": 1,
+      "loyal": "allied"
     },
     "C229": {
       "name": "施波内克将军",
-      "vp": 1
+      "vp": 1,
+      "loyal": "axis"
     },
     "C230": {
       "name": "施图登特将军",
-      "vp": 2
+      "vp": 2,
+      "loyal": "axis"
     },
     "fj-gold": {
       "name": "荷兰黄金储备",
       "vp": 1,
+      "loyal": "allied",
       "evacuation": true
     }
   },

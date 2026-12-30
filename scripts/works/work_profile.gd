@@ -914,6 +914,18 @@ func vp_extra_hexes(_state) -> Array:
 	return []
 
 
+## 剧本全部计分项的中文清单（局内胜利条件窗用；可滚动，细节可写全）。
+## 只在「按 VP 差值判胜」的剧本返回值；基类不给，作品按自己的计分表拼。
+func victory_score_lines(_victory: Dictionary) -> Array:
+	return []
+
+
+## 同一份计分表的紧凑版（剧本选择页右栏只有一块固定高度的小框，放不下格号清单）。
+## 空数组＝剧本页沿用 victory_score_lines 的全文。
+func victory_score_preview(_victory: Dictionary) -> Array:
+	return []
+
+
 ## 某胜利格此刻归谁（盘面标记与胜利读数同一口径）。基类按 SCS 1.8 的
 ## 「控制 = 最后进入或穿过该格的一方」取；原文另有「占据/占领」口径的作品
 ## 覆写本函数。空城由 `default_control()` 兜底（四作都不存在中立格）。

@@ -11431,6 +11431,7 @@ func _refresh() -> void:
 		if str(sm.get("hex", "")) == "":
 			board.dz_ghost = str(sm.get("historicalHex", ""))
 	board.highlights = {}
+	board.reinf_hexes = []
 	if _air_mode:
 		for ahx in _air_targets:
 			board.highlights[str(ahx)] = Color(0.52, 0.40, 0.78, 0.42)
@@ -11519,8 +11520,7 @@ func _refresh() -> void:
 	else:
 		_reinf_hexes = []
 	for hx in _reinf_hexes:
-		board.highlights[hx] = Color(1.0, 0.82, 0.32, 0.26)
-	# 2.1d 滑翔机修正：散落格 + 六邻格描圈，点哪落哪。
+		board.reinf_hexes.append(hx)	# 2.1d 滑翔机修正：散落格 + 六邻格描圈，点哪落哪。
 	var pend: Dictionary = state.airdrop_pending()
 	if not pend.is_empty():
 		board.dz_adjust_hexes = (pend.get("options", []) as Array).duplicate()

@@ -171,6 +171,10 @@ static func scenario(profile: WorkProfile, sid: String) -> Dictionary:
 		# 没有 targets 时，剧本页用这段填右侧，不留空表。
 		"victoryText": _victory_text(d.get("victory")),
 		"victoryObjectives": victory_objectives,
+		# 按 VP 差值判胜的剧本（FJ 5.3）把全部计分项写成中文，剧本页右栏、
+		# 局内胜利条件窗共用这一份，不靠「合计 N VP」概括。
+		"victoryScoreLines": profile.victory_score_lines(victory),
+		"victoryScorePreview": profile.victory_score_preview(victory),
 		"airSummary": str(d.get("airSupport", {}).get("briefing", "")),
 		"air": air,
 	}
