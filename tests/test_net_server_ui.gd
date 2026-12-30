@@ -317,6 +317,10 @@ func _run() -> void:
 			and bool((b.lobby_room_data.get("seats", {}) as Dictionary).get("b", {}).get("ready", false))
 		if both:
 			break
+		# 两个客户端各自发准备，服务端处理先后不定：首轮房况可能早于客席准备，
+		# 隔几帧再补拉一次房况，避免无头快跑时房主停在旧 rev。
+		if i % 20 == 19 and a.lobby_client != null:
+			a._lobby_track(a.lobby_client.room_info(code), "room")
 	check("房主看到双方已准备",
 		bool((a.lobby_room_data.get("seats", {}) as Dictionary).get("b", {}).get("ready", false)), true)
 	# 等待室每 1 秒轮询一次；无头测试帧远快于真实时间，这里显式补一次刷新。

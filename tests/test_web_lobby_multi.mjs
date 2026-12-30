@@ -193,11 +193,18 @@ function main() {
     token: pw.token, patch: { aiSides: { soviet: 'recruit' } }, rev: pwJoin.room.rev,
   });
   check('不能把房主方设为 AI', badAi.code, 'BAD_SIDE');
-  const aiBlocked = req(lobby, 'lobby_update', {
+  const aiMoved = req(lobby, 'lobby_update', {
     token: pw.token, patch: { aiSides: { axis: 'recruit' } }, rev: pwJoin.room.rev,
   });
-  check('对手方有真人时不能设为 AI', aiBlocked.code, 'SEAT_TAKEN');
-  req(lobby, 'lobby_kick', { token: pw.token, seat: 'b' });
+  check('对手方有真人时选 AI 自动并到同方', aiMoved.ok, true);
+  check('并席后原 b 席空出（AI 方席位隐藏）',
+    Object.prototype.hasOwnProperty.call(aiMoved.room.seats, 'b'), false);
+  check('并席后客席在 a2', aiMoved.room.seats.a2.player, '客');
+  check('并席后 AI 配置写入对手方', aiMoved.room.aiSides, { axis: 'recruit' });
+  check('并席后 AI 方席位隐藏', Object.keys(aiMoved.room.seats).sort(), ['a', 'a2']);
+  check('并席后客席凭证仍指向新席 a2',
+    req(lobby, 'lobby_room', { code: pwCode, token: pwJoin.token }).seat, 'a2');
+  req(lobby, 'lobby_kick', { token: pw.token, seat: 'a2' });
   const curPw = req(lobby, 'lobby_room', { code: pwCode, token: pw.token }).room;
   const aiOk = req(lobby, 'lobby_update', {
     token: pw.token, patch: { aiSides: { axis: 'recruit' } }, rev: curPw.rev,

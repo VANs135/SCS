@@ -604,10 +604,15 @@ export function createLobby() {
 
     const sideWillChange = hostSideChanged && requestedSide !== room.hostSide;
     const proposalPending = guestPresent && sideWillChange && !reconfig;
+    const oldGuestSide = String(room.guestSide || '');
     if (proposalPending && aiChanged) {
       return fail('SIDE_PENDING', '换边提议还在等对方回应，不能改 AI 配置');
     }
     // 显式提交 aiSides 时严格校验；随换作品/换边带出来的旧 AI 由下面清理，不拦。
+    const sideReassigned = (hostSideChanged && !proposalPending)
+      || (workChanged && !has('hostSide') && targetSides.length > 0);
+    const futureGuestSide = sideReassigned ? nextGuestSide : String(room.guestSide || '');
+    const aiSeatMoves = {};
     if (has('aiSides')) {
       for (const aiSide of Object.keys(nextAi)) {
         if (targetSides.length && !targetSides.includes(aiSide)) {
@@ -617,8 +622,28 @@ export function createLobby() {
         if (aiSide !== opponentFor(nextWork, nextHostSide)) {
           return fail('BAD_SIDE', '只有对手方可以设为 AI');
         }
-        if (occupiedOnSide(room, aiSide) > 0) {
-          return fail('SEAT_TAKEN', '该方还有玩家在座，不能设为 AI');
+        // 按改配置后的席位方判断占用：整队换边/换作品时 a 系归新东家方、b 系归新对手方。
+        let occSeats = [];
+        for (const sid of occupiedSeatIds(room)) {
+          if (sideReassigned) {
+            if (seatPrefix(sid) === 'b' && aiSide === futureGuestSide) occSeats.push(sid);
+          } else if (String(room.seats[sid].side || '') === aiSide) {
+            occSeats.push(sid);
+          }
+        }
+        if (occSeats.length > 0) {
+          // 只选模式（不动作品/剧本/阵营）时，自动把对手方真人并到同方空席，保持多人 PVE 可选。
+          if (sideReassigned || workChanged || scenarioChanged) {
+            return fail('SEAT_TAKEN', '该方还有玩家在座，不能设为 AI');
+          }
+          const freeSlots = slotIdsFor(nextPerSide).filter((slot) => {
+            if (slot === 'a' || seatPrefix(slot) !== 'a') return false;
+            return !seatFilled(room.seats[slot]);
+          });
+          if (occSeats.length > freeSlots.length) {
+            return fail('SEAT_TAKEN', '同方席位不足，无法把对手方玩家并到同方设 AI；请先调大人数');
+          }
+          occSeats.forEach((sid, i) => { aiSeatMoves[sid] = freeSlots[i]; });
         }
       }
     }
@@ -653,12 +678,26 @@ export function createLobby() {
         setSideSlots(room, room.hostSide, nextGuestSide);
       }
     }
+    if (Object.keys(aiSeatMoves).length > 0) {
+      for (const [oldSlot, newSlot] of Object.entries(aiSeatMoves)) {
+        const movedSeat = { ...room.seats[oldSlot], side: room.hostSide, ready: false, online: true, lastSeen: now() };
+        delete movedSeat.leftAt;
+        room.seats[newSlot] = movedSeat;
+        room.seats[oldSlot] = {};
+      }
+    }
     if (aiChanged || workChanged || scenarioChanged || (hostSideChanged && !proposalPending)) {
       const cleanAi = {};
-      for (const aiSide of Object.keys(nextAi)) {
+      for (const rawSide of Object.keys(nextAi)) {
+        let aiSide = String(rawSide);
+        // 整队换边（房主自选换边）时，原对手方 AI 跟着换到新的对手方，保持联机 PVE 模式。
+        if (hostSideChanged && !proposalPending && aiSide === oldGuestSide) {
+          aiSide = String(room.guestSide || '');
+        }
         if (targetSides.length && !targetSides.includes(aiSide)) continue;
         if (aiSide === room.hostSide || aiSide !== room.guestSide) continue;
-        cleanAi[aiSide] = nextAi[aiSide];
+        if (occupiedOnSide(room, aiSide) > 0) continue;
+        cleanAi[aiSide] = nextAi[rawSide];
       }
       room.aiSides = cleanAi;
     }
@@ -913,6 +952,41 @@ export function createLobby() {
     };
   }
 
+  // 自选换边：非房主玩家凭原席位凭证移到对面阵营空席（保留凭证/昵称，清空全员准备）。
+  function switchSide(token, roomRev = -1) {
+    const found = findByToken(token);
+    if (!found) return fail('NOT_JOINED', '席位凭证无效');
+    const room = rooms.get(found.roomId);
+    if (room.state !== ST_WAITING) return fail('ROOM_CLOSED', '房间已经开局或关闭');
+    if (Number.isFinite(roomRev) && roomRev >= 0 && roomRev !== Number(room.rev)) {
+      return fail('REV_MISMATCH', '房间配置已变化，请刷新后重试');
+    }
+    const seatId = found.seat;
+    if (seatId === 'a') return fail('NOT_GUEST', '房主请用改阵营或发起换边');
+    const curSide = sideOfSlot(room, seatId);
+    const targetSide = curSide === String(room.hostSide || '')
+      ? String(room.guestSide || '') : String(room.hostSide || '');
+    if (!targetSide || targetSide === curSide) return fail('BAD_SIDE', '目标阵营无效');
+    if (hasOwn(room.aiSides || {}, targetSide)) {
+      return fail('BAD_SIDE', '该阵营已设为 AI，不能换边');
+    }
+    let dest = '';
+    for (const slot of humanSlotIds(room)) {
+      if (slot === 'a' || sideOfSlot(room, slot) !== targetSide) continue;
+      if (hasOwn(room.seats, slot) && !seatFilled(room.seats[slot])) { dest = slot; break; }
+    }
+    if (!dest) return fail('SIDE_FULL', '对面阵营席位已满，无法换边');
+    const seat = { ...room.seats[seatId], side: targetSide, ready: false, online: true, lastSeen: now() };
+    delete seat.leftAt;
+    room.seats[dest] = seat;
+    room.seats[seatId] = {};
+    room.swapProposal = {};
+    room.rev = Number(room.rev || 0) + 1;
+    resetReady(room);
+    touch(room);
+    return { ok: true, room: publicRoom(room), seat: dest, from: seatId, side: targetSide };
+  }
+
   function kickGuest(token, targetSeat = 'b') {
     const found = findByToken(token);
     if (!found) return fail('NOT_JOINED', '席位凭证无效');
@@ -993,11 +1067,17 @@ export function createLobby() {
         return { ok: true, rooms: listRooms(String(req.workFilter || '')) };
       case 'lobby_room': {
         markSeatOnline(token);
-        const roomId = byCode.get(String(req.code || ''));
+        const roomCode = String(req.code || '');
+        const roomId = byCode.get(roomCode);
         if (!roomId) return fail('NO_ROOM', '房号不存在');
         const room = rooms.get(roomId);
         if (!room) return fail('NO_ROOM', '房号不存在');
-        return { ok: true, room: publicRoom(room) };
+        const out = { ok: true, room: publicRoom(room) };
+        if (token) {
+          const found = findByToken(token);
+          if (found && found.roomId === roomId) out.seat = found.seat;
+        }
+        return out;
       }
       case 'lobby_create': {
         const out = createRoom(req);
@@ -1018,6 +1098,9 @@ export function createLobby() {
       case 'lobby_side_reply':
         markSeatOnline(token);
         return replySide(token, !!req.accept, Number(req.rev));
+      case 'lobby_switch_side':
+        markSeatOnline(token);
+        return switchSide(token, req.rev === undefined ? -1 : Number(req.rev));
       case 'lobby_match':
         markSeatOnline(token);
         return matchForSeat(token);

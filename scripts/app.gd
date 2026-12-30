@@ -153,6 +153,11 @@ var menu_chip: PanelContainer
 var menu_popup: PopupMenu
 var guide_window
 var tables_window
+## 回主菜单的二次确认小窗：跟结算提示不是一只框，只摆一句提醒和两个按钮。
+var exit_confirm: PanelContainer
+var exit_confirm_body: Label
+var exit_confirm_cancel: Button
+var exit_confirm_go: Button
 var log_dialog: FileDialog
 var tool_bar: PanelContainer
 var weather_chip: PanelContainer
@@ -14350,8 +14355,14 @@ func _net_poll() -> void:
 		c.watchdog(Time.get_ticks_msec())
 	if is_instance_valid(_net_status_label):
 		_net_refresh_status()
-	if c.last_error != "" and c.last_error != _net_last_error:
+	var err_serial := int(c.get("error_seq")) if c.get("error_seq") != null else 0
+	var new_reject: bool = c.last_error != "" and (
+		c.last_error != _net_last_error
+		or (err_serial > 0 and err_serial != _net_last_error_seq))
+	if new_reject:
 		_net_last_error = c.last_error
+		if err_serial > 0:
+			_net_last_error_seq = err_serial
 		_net_move_pending = {}
 		_net_pending_finish_ids = []
 		_net_undo_pending = false
@@ -14368,6 +14379,7 @@ func _net_poll() -> void:
 			_toast("联机：" + c.last_error)
 	elif c.last_error == "" and _net_last_error != "":
 		_net_last_error = ""
+		_net_last_error_seq = 0
 	if net_guest != null and net_guest.status == "error":
 		# 终态错误（房主关闭房间/席位失效等）：弹一次提示，确认后回主菜单；
 		# 不能只把状态栏改掉让玩家留在冻住的盘面上。
@@ -14407,6 +14419,14 @@ func _net_poll() -> void:
 		_net_last_welcome = wcount
 		_net_decision_dirty = true
 		_net_undo_pending = false
+		# 补同步/重连拿到的是全量局面：上次挂起的移动命令已不再可信，
+		# 不清掉会让后续“点落点”在 _net_walk_to 里被静默吞掉。
+		_net_move_pending = {}
+		_net_pending_finish_ids = []
+		if _air_pick_busy:
+			_air_pick_busy = false
+			if air_pick_window != null and air_pick_window.visible:
+				_refresh_air_pick_state()
 	if int(c.seq) != _net_last_seq:
 		var undo_acked := _net_undo_pending
 		_net_last_seq = int(c.seq)

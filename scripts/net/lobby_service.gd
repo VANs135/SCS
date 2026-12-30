@@ -338,6 +338,10 @@ func update_room(seat_token: String, patch: Dictionary, room_rev: int) -> Dictio
 	if proposal_pending and ai_changed:
 		return _fail("SIDE_PENDING", "换边提议还在等对方回应，不能改 AI 配置")
 	# 显式提交 aiSides 时严格校验；随换作品/换边带出来的旧 AI 由下面清理，不拦。
+	var side_reassigned := (host_side_changed and not proposal_pending) \
+		or (work_changed and not patch.has("hostSide") and not target_sides.is_empty())
+	var future_guest_side := next_guest_side if side_reassigned else str(room.guestSide)
+	var ai_seat_moves := {}
 	if patch.has("aiSides"):
 		for raw_side in next_ai.keys():
 			var ai_side := str(raw_side)
@@ -347,8 +351,34 @@ func update_room(seat_token: String, patch: Dictionary, room_rev: int) -> Dictio
 				return _fail("BAD_SIDE", "房主所在方不能设为 AI")
 			if ai_side != _opponent_for(next_work, next_host_side):
 				return _fail("BAD_SIDE", "只有对手方可以设为 AI")
-			if _occupied_on_side(room, ai_side) > 0:
-				return _fail("SEAT_TAKEN", "该方还有玩家在座，不能设为 AI")
+			# 按改配置后的席位方判断占用：整队换边/换作品时 a 系归新东家方、b 系归新对手方。
+			var occ_seats: Array = []
+			for raw_slot in room.seats.keys():
+				var seat_now: Dictionary = room.seats[raw_slot]
+				if seat_now.is_empty():
+					continue
+				if side_reassigned:
+					if _seat_prefix(str(raw_slot)) == "b" and ai_side == future_guest_side:
+						occ_seats.append(str(raw_slot))
+				elif str(seat_now.get("side", "")) == ai_side:
+					occ_seats.append(str(raw_slot))
+			if not occ_seats.is_empty():
+				# 只选模式（不动作品/剧本/阵营）时，自动把对手方真人并到同方空席，保持多人 PVE 可选。
+				if side_reassigned or work_changed or scenario_changed:
+					return _fail("SEAT_TAKEN", "该方还有玩家在座，不能设为 AI")
+				var free_slots: Array = []
+				for raw_slot in _slot_ids_for(next_per_side):
+					var slot := str(raw_slot)
+					if slot == "a" or _seat_prefix(slot) != "a":
+						continue
+					var s_free = room.seats.get(slot, {})
+					if s_free.is_empty():
+						free_slots.append(slot)
+				if occ_seats.size() > free_slots.size():
+					return _fail("SEAT_TAKEN",
+						"同方席位不足，无法把对手方玩家并到同方设 AI；请先调大人数")
+				for idx in occ_seats.size():
+					ai_seat_moves[str(occ_seats[idx])] = str(free_slots[idx])
 
 	room.name = next_name
 	room.public = next_public
@@ -361,6 +391,7 @@ func update_room(seat_token: String, patch: Dictionary, room_rev: int) -> Dictio
 	var config_applied := work_changed or scenario_changed or ai_changed or per_side_changed \
 		or patch.has("name") or patch.has("public") \
 		or (side_will_change and not proposal_pending)
+	var old_guest_side := str(room.guestSide)
 	if host_side_changed and not proposal_pending:
 		room.hostSide = next_host_side
 		room.guestSide = next_guest_side
@@ -376,14 +407,31 @@ func update_room(seat_token: String, patch: Dictionary, room_rev: int) -> Dictio
 		if work_changed and not patch.has("hostSide") and not target_sides.is_empty():
 			room.guestSide = next_guest_side
 			_set_side_slots(room, str(room.hostSide), next_guest_side)
+	if not ai_seat_moves.is_empty():
+		for raw_old in ai_seat_moves.keys():
+			var old_slot := str(raw_old)
+			var new_slot := str(ai_seat_moves[raw_old])
+			var moved_seat: Dictionary = (room.seats[old_slot] as Dictionary).duplicate(true)
+			moved_seat["side"] = str(room.hostSide)
+			moved_seat["ready"] = false
+			moved_seat["online"] = true
+			moved_seat["lastSeen"] = _now()
+			moved_seat.erase("leftAt")
+			room.seats[new_slot] = moved_seat
+			room.seats[old_slot] = {}
 	if ai_changed or work_changed or scenario_changed or (host_side_changed and not proposal_pending):
 		# 换作品/换阵营/换边后 AI 方若不合法（不属于该作品、或不在对手方）就清掉。
+		# 整队换边（房主自选换边）时，原对手方 AI 跟着换到新的对手方，保持联机 PVE 模式。
 		var clean_ai := {}
 		for raw_side in next_ai.keys():
 			var ai_side := str(raw_side)
+			if host_side_changed and not proposal_pending and ai_side == old_guest_side:
+				ai_side = str(room.guestSide)
 			if not target_sides.is_empty() and not target_sides.has(ai_side):
 				continue
 			if ai_side == str(room.hostSide) or ai_side != str(room.guestSide):
+				continue
+			if _occupied_on_side(room, ai_side) > 0:
 				continue
 			clean_ai[ai_side] = str(next_ai[raw_side])
 		room["aiSides"] = clean_ai
@@ -771,6 +819,64 @@ func rejoin_room(seat_token: String) -> Dictionary:
 
 ## 房主清掉某个客席：对手换机、卡在旧客户端或掉线不回来时，不必重开房。
 ## target_seat 默认 "b"（旧 1V1 口径）；多人同方可指定 b2/b3/b4 或 a2..a4。
+## 自选换边：非房主玩家凭原席位凭证把自己移到对面阵营的空席。
+## 席位凭证、昵称与续局凭证随席位走；换边后清空全员准备并推进 rev。
+## 对面阵营是 AI 或席位已满时拒绝；房主换边仍走 update_room 的整队换边。
+func switch_side(seat_token: String, room_rev: int = -1) -> Dictionary:
+	var found := _find_by_token(seat_token)
+	if found.is_empty():
+		return _fail("NOT_JOINED", "席位凭证无效")
+	var room: Dictionary = rooms[str(found.roomId)]
+	if str(room.state) != ST_WAITING:
+		return _fail("ROOM_CLOSED", "房间已经开局或关闭")
+	if room_rev >= 0 and room_rev != int(room.rev):
+		return _fail("REV_MISMATCH", "房间配置已变化，请刷新后重试")
+	var seat_id := str(found.seat)
+	if seat_id == "a":
+		return _fail("NOT_GUEST", "房主请用改阵营或发起换边")
+	var cur_side := _side_of_slot(room, seat_id)
+	var target_side := str(room.guestSide) if cur_side == str(room.hostSide) else str(room.hostSide)
+	if target_side == "" or target_side == cur_side:
+		return _fail("BAD_SIDE", "目标阵营无效")
+	if (room.get("aiSides", {}) as Dictionary).has(target_side):
+		return _fail("BAD_SIDE", "该阵营已设为 AI，不能换边")
+	var dest := ""
+	for raw_slot in _human_slot_ids(room):
+		var slot := str(raw_slot)
+		if slot == "a" or _side_of_slot(room, slot) != target_side:
+			continue
+		if room.seats.has(slot) and (room.seats[slot] as Dictionary).is_empty():
+			dest = slot
+			break
+	if dest == "":
+		return _fail("SIDE_FULL", "对面阵营席位已满，无法换边")
+	var seat: Dictionary = (room.seats[seat_id] as Dictionary).duplicate(true)
+	seat["side"] = target_side
+	seat["ready"] = false
+	seat["online"] = true
+	seat["lastSeen"] = _now()
+	seat.erase("leftAt")
+	room.seats[dest] = seat
+	room.seats[seat_id] = {}
+	room["swapProposal"] = {}
+	# 换边会空出原席位；私房把旧的一次性邀请作废并换新，房主可继续邀请替补。
+	var new_invite := ""
+	if not bool(room.public):
+		var host_seat: Dictionary = room.seats.get("a", {})
+		if not host_seat.is_empty():
+			new_invite = _new_token()
+			host_seat["inviteToken"] = new_invite
+			host_seat["inviteTokenHash"] = Proto.sha(new_invite)
+	room.rev = int(room.rev) + 1
+	_reset_ready(room)
+	room.updatedAt = _now()
+	var out := {"ok": true, "room": _public_room(room), "seat": dest, "from": seat_id,
+		"side": target_side}
+	if new_invite != "":
+		out["inviteToken"] = new_invite
+	return out
+
+
 func kick_guest(seat_token: String, target_seat: String = "b") -> Dictionary:
 	var found := _find_by_token(seat_token)
 	if found.is_empty():
@@ -878,6 +984,19 @@ func get_room(room_id: String) -> Dictionary:
 func get_by_code(code: String) -> Dictionary:
 	var id := str(by_code.get(code, ""))
 	return get_room(id) if id != "" else {}
+
+
+## 客机凭席位凭证查自己当前在哪一席（被房主设 AI 自动并到同方后席位号会变）。
+func seat_in_room(code: String, token: String) -> String:
+	if code == "" or token == "":
+		return ""
+	var room_id := str(by_code.get(code, ""))
+	if room_id == "":
+		return ""
+	var found := _find_by_token(token)
+	if str(found.get("roomId", "")) == room_id:
+		return str(found.get("seat", ""))
+	return ""
 
 
 ## 大厅重启用：房间账本整体导出。凭证只落摘要，不把可直接认领的原凭证写进索引；

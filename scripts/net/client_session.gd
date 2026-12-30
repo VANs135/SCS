@@ -17,6 +17,9 @@ var view := {}
 var decision := {}
 var connected := false
 var last_error := ""
+## 每次服务端拒绝/校验失败都递增：客机 UI 按它识别“又发生了一次拒绝”，
+## 不能只看 last_error 文案是否变化（同一种拒绝重复发生会被吞掉）。
+var error_seq := 0
 var last_result := {}
 ## 客机公共战报同步：welcome 给全量重置，committed 只追加新增行；由 app 消费。
 var logs_reset: Array = []
@@ -35,9 +38,8 @@ var _send_depth := 0
 var welcome_count := 0
 var rejoin_needed := false
 
-## 网络抖动时 committed 可能整条丢掉：序号是唯一的判据。空闲这么久就主动探一次，
-## 两次探测之间留出间隔，避免弱网时每帧都发 resync 把裁判压垮。
-## 必须大于房主 10 秒心跳间隔，否则健康空闲连接也会每 4 秒被补同步一次（整份 welcome）。
+## 网络抖动时 committed 可能整条丢掉：序号是唯一的判据。空闲这么久没收到
+## 局面消息（PING 不算）就主动探一次；两次探测之间留出间隔，避免弱网时把裁判压垮。
 const WATCHDOG_IDLE_MSEC := 15000
 const WATCHDOG_RESYNC_MSEC := 8000
 
@@ -116,7 +118,11 @@ func answer(kind: String, choice: Dictionary) -> Dictionary:
 func pump() -> Array:
 	var applied: Array = []
 	for msg in transport.poll(seat):
-		last_msg_msec = Time.get_ticks_msec()
+		# 房主每 10 秒一次的探活 PING 不是局面消息：不能拿它刷新空闲计时，
+		# 否则丢了最后一手 committed、只剩 PING 时看门狗永远不会触发。
+		var mtype := str((msg as Dictionary).get("type", "")) if msg is Dictionary else ""
+		if mtype != Proto.T_PING:
+			last_msg_msec = Time.get_ticks_msec()
 		_apply(msg)
 		applied.append(msg)
 	return applied
@@ -189,19 +195,17 @@ func _apply(msg) -> void:
 			last_error = str(d.get("detail", ""))
 			if last_error == "":
 				last_error = str(d.get("text", Proto.error_text(str(d.get("code", "")))))
+			error_seq += 1
 			last_result = {"ok": false, "code": str(d.get("code", "")),
 				"seq": int(d.get("seq", seq)), "detail": last_error}
 			# 裁判已不认识这条连接（例如对端暂时离线后伪连接被清）：交回门面重发 HELLO。
 			if str(d.get("code", "")) == Proto.ERR_NOT_JOINED:
 				rejoin_needed = true
 			# 序号过期说明这一手已经被对手推进过，自己漏了 committed：
-			# 立刻要全量局面，不让玩家反复点同一个被拒的按钮。
+			# 每次都立刻要全量局面，不能让上一轮节流吞掉后续的补同步。
 			if str(d.get("code", "")) == Proto.ERR_STALE_SEQ:
-				var now := Time.get_ticks_msec()
-				if now >= _resync_at_msec:
-					_resync_at_msec = now + WATCHDOG_RESYNC_MSEC
-					_keep_result_on_welcome = true
-					request_resync()
+				_keep_result_on_welcome = true
+				request_resync()
 		Proto.T_DECISION:
 			decision = (d.get("decision", {}) as Dictionary).duplicate(true)
 			seq = int(d.get("seq", seq))
@@ -221,10 +225,12 @@ func _apply_committed(d: Dictionary) -> void:
 	# 先校验序号再写本席视图：旧回执/缺口回执不能把客机 view 改成过期或超前的快照。
 	if seq >= 0 and new_seq < seq:
 		last_error = Proto.error_text(Proto.ERR_STALE_SEQ)
+		error_seq += 1
 		last_result = {"ok": false, "code": Proto.ERR_STALE_SEQ, "seq": seq}
 		return
 	if seq >= 0 and new_seq > seq + 1:
 		last_error = "缺少中间的提交，需要重新同步"
+		error_seq += 1
 		request_resync()
 		return
 	var new_view = d.get("view", {})
@@ -233,12 +239,14 @@ func _apply_committed(d: Dictionary) -> void:
 		if want != "":
 			if Proto.digest(new_view) != want:
 				last_error = "本席局面摘要不一致，需要重新同步"
+				error_seq += 1
 				request_resync()
 				return
 		else:
 			var want_stamp := str(d.get("viewStamp", ""))
 			if want_stamp != "" and Proto.view_stamp(new_view) != want_stamp:
 				last_error = "本席局面校验不一致，需要重新同步"
+				error_seq += 1
 				request_resync()
 				return
 		# 回执里的 view 是本次 JSON 解析/消息构造的独占字典，下游只读；

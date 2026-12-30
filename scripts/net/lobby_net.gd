@@ -176,11 +176,17 @@ func _dispatch(type: String, req: Dictionary, c: Dictionary = {}) -> Dictionary:
 		"lobby_room":
 			# 客户端每秒轮询一次房间；带席位凭证的轮询顺带续在线标记，
 			# 否则大厅重启或连接迁移后席位会一直是旧状态。
-			_bind_seat_token(c, str(req.get("token", "")))
-			var by_code: Dictionary = service.get_by_code(str(req.get("code", "")))
+			var room_token := str(req.get("token", ""))
+			var room_code := str(req.get("code", ""))
+			_bind_seat_token(c, room_token)
+			var by_code: Dictionary = service.get_by_code(room_code)
 			if by_code.is_empty():
 				return {"ok": false, "code": "NO_ROOM", "error": "房号不存在"}
-			return {"ok": true, "room": by_code}
+			var out := {"ok": true, "room": by_code}
+			var my_seat: String = service.seat_in_room(room_code, room_token)
+			if my_seat != "":
+				out["seat"] = my_seat
+			return out
 		"lobby_create":
 			var raw_ai = req.get("aiSides", {})
 			if not raw_ai is Dictionary:
@@ -215,6 +221,10 @@ func _dispatch(type: String, req: Dictionary, c: Dictionary = {}) -> Dictionary:
 			_bind_seat_token(c, str(req.get("token", "")))
 			return service.reply_side(str(req.get("token", "")),
 				bool(req.get("accept", false)), int(req.get("rev", -1)))
+		"lobby_switch_side":
+			_bind_seat_token(c, str(req.get("token", "")))
+			return service.switch_side(str(req.get("token", "")),
+				int(req.get("rev", -1)))
 		"lobby_match":
 			_bind_seat_token(c, str(req.get("token", "")))
 			return service.match_for_seat(str(req.get("token", "")))

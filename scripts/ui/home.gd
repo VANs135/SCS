@@ -2966,7 +2966,7 @@ func _render_net_wait() -> void:
 
 
 ## 等待室里的单个席位行（234×38）：标题行 + 阵营/在线，右侧准备状态；
-## 房主在等待阶段可点右下角“清空”把该席的玩家请出去（不动房主自己的 a 席）。
+## 自己的席位在等待阶段可点「换边」自选阵营；房主可点其他席位的「踢人」把人移出房间。
 func _wait_seat_row(parent: Control, pos: Vector2, seat_id: String, seat_map: Dictionary,
 		work_id: String, can_config: bool) -> void:
 	var s: Dictionary = seat_map.get(seat_id, {})
@@ -2976,7 +2976,7 @@ func _wait_seat_row(parent: Control, pos: Vector2, seat_id: String, seat_map: Di
 		(str(s.get("player", "")) if occupied else "空席")
 	var title_label := _label(title, 8.5, C_TEXT)
 	title_label.clip_text = true
-	# 标题只占 8..184，右侧 188 起是“清空”按钮区，长昵称不会钻到按钮底下。
+	# 标题只占 8..184，右侧 188 起是“换边/踢人”按钮区，长昵称不会钻到按钮底下。
 	_add(row, title_label, Vector2(8, 2), Vector2(176, 16))
 	var side_txt := _work_side_name(work_id, str(s.get("side", "")))
 	if side_txt == "":
@@ -2990,13 +2990,55 @@ func _wait_seat_row(parent: Control, pos: Vector2, seat_id: String, seat_map: Di
 		var st := _label("已准备" if ready_on else "未准备", 8, C_GREEN_LINE if ready_on else C_MUTED)
 		st.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		_add(row, st, Vector2(132, 19), Vector2(54, 14))
-		if can_config and seat_id != "a":
+		if seat_id == lobby_match_seat and _lobby_can_switch_side(seat_id):
+			var sw := _panel(row, Vector2(188, 10), Vector2(40, 18), _style(C_CARD2, C_LINE, 4))
+			sw.name = "WaitSwitch_" + seat_id
+			var swl := _label("换边", 7.5, C_AMBER)
+			swl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			_add(sw, swl, Vector2.ZERO, sw.size)
+			_hit(sw, func():
+				if seat_id == "a":
+					_lobby_swap_sides()
+				else:
+					_lobby_switch_side())
+		elif can_config and seat_id != "a":
 			var kick := _panel(row, Vector2(188, 10), Vector2(40, 18), _style(C_CARD2, C_LINE, 4))
 			kick.name = "WaitKick_" + seat_id
-			var kl := _label("清空", 7.5, C_AMBER)
+			var kl := _label("踢人", 7.5, C_AMBER)
 			kl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			_add(kick, kl, Vector2.ZERO, kick.size)
 			_hit(kick, func(): _lobby_kick_guest(seat_id))
+
+
+## 自己的席位能否自选换边：等待阶段、非房主时，对面阵营不是 AI 且还有空席位。
+## 房主自己走 _lobby_swap_sides() 的整队换边（有真人对家时仍需对方同意）。
+func _lobby_can_switch_side(seat_id: String) -> bool:
+	if lobby_token == "" or str(lobby_room_data.get("state", "")) != "waiting":
+		return false
+	if seat_id == "" or seat_id != lobby_match_seat:
+		return false
+	if seat_id == "a":
+		return true
+	var seats: Dictionary = lobby_room_data.get("seats", {})
+	var my_seat: Dictionary = seats.get(seat_id, {})
+	if my_seat.is_empty():
+		return false
+	var my_side := str(my_seat.get("side", ""))
+	var host_side := str(lobby_room_data.get("hostSide", ""))
+	var guest_side := str(lobby_room_data.get("guestSide", ""))
+	var target_side := guest_side if my_side == host_side else host_side
+	if target_side == "" or target_side == my_side:
+		return false
+	if (lobby_room_data.get("aiSides", {}) as Dictionary).has(target_side):
+		return false
+	var target_prefix := "a" if target_side == host_side else "b"
+	for raw_slot in seats.keys():
+		var slot := str(raw_slot)
+		if slot == "a" or not slot.begins_with(target_prefix):
+			continue
+		if (seats[raw_slot] as Dictionary).is_empty():
+			return true
+	return false
 
 
 ## 席位短名：a=房主 A；a2..=队友 A2…；b=客席 B；b2..=对手 B2…。
@@ -3134,20 +3176,32 @@ func _lobby_change_work(work_id: String) -> void:
 		side_ids = ["axis", "soviet"]
 	if not side_ids.has(side):
 		side = str(side_ids[0])
-	_lobby_apply_config(work_id, scenario, side)
+	_lobby_apply_config(work_id, scenario, side, _lobby_ai_difficulty(),
+		_other_side_for(work_id, side))
 
 
-func _lobby_apply_config(work_id: String, scenario_id: String, host_side: String) -> void:
+func _lobby_ai_difficulty() -> String:
+	var guest_side := str(lobby_room_data.get("guestSide", ""))
+	if guest_side == "":
+		return ""
+	return str((lobby_room_data.get("aiSides", {}) as Dictionary).get(guest_side, ""))
+
+
+func _lobby_apply_config(work_id: String, scenario_id: String, host_side: String,
+		ai_diff: String = "", ai_guest: String = "") -> void:
 	if lobby_client == null or lobby_token == "" or lobby_match_seat != "a":
 		return
 	var digest := str(ContentManifest.build(work_id, scenario_id).get("digest", ""))
 	if digest == "":
 		lobby_server_status = "当前作品/剧本没有可用的内容摘要"
 		return
+	var patch := {"workId": work_id, "scenarioId": scenario_id,
+		"contentDigest": digest, "hostSide": host_side}
+	# 改作品/剧本时把当前 PVE 模式一起带过去（AI 跟到新作品的对手方），避免掉回 PVP。
+	if ai_diff != "" and ai_guest != "":
+		patch["aiSides"] = {ai_guest: ai_diff}
 	var rev := int(lobby_room_data.get("rev", -1))
-	var req: String = lobby_client.update_room(lobby_token,
-		{"workId": work_id, "scenarioId": scenario_id,
-		"contentDigest": digest, "hostSide": host_side}, rev)
+	var req: String = lobby_client.update_room(lobby_token, patch, rev)
 	lobby_update_intent = "work" if req != "" else ""
 	_lobby_track(req, "update")
 	if req != "":
@@ -3218,9 +3272,14 @@ func _lobby_change_scenario(scenario_id: String) -> void:
 		lobby_server_status = "当前剧本没有可用的内容摘要"
 		# 这个函数由等待室的 OptionButton 直接触发，不重建整页，等 room_info 纠正。
 		return
+	var patch := {"scenarioId": scenario_id, "contentDigest": digest}
+	# 改剧本保留当前 PVE 模式，不因一次布局更新掉回 PVP。
+	var ai_diff := _lobby_ai_difficulty()
+	var guest_side := str(lobby_room_data.get("guestSide", ""))
+	if ai_diff != "" and guest_side != "":
+		patch["aiSides"] = {guest_side: ai_diff}
 	var rev := int(lobby_room_data.get("rev", -1))
-	var req: String = lobby_client.update_room(lobby_token,
-		{"scenarioId": scenario_id, "contentDigest": digest}, rev)
+	var req: String = lobby_client.update_room(lobby_token, patch, rev)
 	lobby_update_intent = "scenario" if req != "" else ""
 	_lobby_track(req, "update")
 	if req != "":
@@ -3958,7 +4017,8 @@ func _lobby_on_result(msg: Dictionary) -> void:
 			else:
 				call_deferred("_render")
 			return
-		if action in ["ready", "update", "side_reply"] and str(msg.get("code", "")) == "REV_MISMATCH":
+		if action in ["ready", "update", "side_reply", "switch_side"] \
+				and str(msg.get("code", "")) == "REV_MISMATCH":
 			lobby_server_status = "房间配置已变化，正在刷新准备状态"
 			var code := str(lobby_room_data.get("code", ""))
 			if code != "":
@@ -4068,6 +4128,18 @@ func _lobby_on_result(msg: Dictionary) -> void:
 				else "已拒绝换边，保持原阵营"
 			if page == "net_wait":
 				call_deferred("_render")
+		"switch_side":
+			lobby_room_data = (msg.get("room", {}) as Dictionary).duplicate(true)
+			_lobby_room_sig = _room_view_sig(lobby_room_data)
+			lobby_match_seat = str(msg.get("seat", lobby_match_seat))
+			lobby_ready_wanted = false
+			lobby_host_invite = str(msg.get("inviteToken", lobby_host_invite))
+			var switched_side := _work_side_name(str(lobby_room_data.get("workId", "")),
+				str(msg.get("side", "")))
+			lobby_server_status = "已换到%s方，请重新准备" % switched_side \
+				if switched_side != "" else "已换边，请重新准备"
+			if page == "net_wait":
+				call_deferred("_render")
 		"online":
 			var seats_data: Dictionary = lobby_room_data.get("seats", {})
 			var mine: Dictionary = seats_data.get(lobby_match_seat, {})
@@ -4078,6 +4150,13 @@ func _lobby_on_result(msg: Dictionary) -> void:
 				call_deferred("_render")
 		"room":
 			var next_room: Dictionary = (msg.get("room", {}) as Dictionary).duplicate(true)
+			# 设 AI 时服务端可能把对手方真人并到同方空席（b→a2…）：个人席位号以回包为准，
+			# 先更新自己的席位号，避免把“旧席空出”误判成被房主踢出。
+			var seat_now := str(msg.get("seat", ""))
+			if seat_now != "" and seat_now != lobby_match_seat:
+				lobby_match_seat = seat_now
+				lobby_ready_wanted = false
+				lobby_online_ms = Time.get_ticks_msec()
 			# 房主清空某席后，该席的席位凭证已被服务端移除；room_info 仍会回房，
 			# 这里必须自己发现“我的席位没了”，退回大厅并说明原因，不能留在等待室。
 			var my_seat_after: Dictionary = (next_room.get("seats", {}) as Dictionary).get(
@@ -4241,17 +4320,17 @@ func _lobby_on_result(msg: Dictionary) -> void:
 				kicked_title = "对手"
 			var kick_invite := str(msg.get("inviteToken", ""))
 			if kick_invite != "":
-				# 私房清席后服务端轮换了邀请：缓存新凭证，复制出去的不再是旧邀请。
+				# 私房踢人后服务端轮换了邀请：缓存新凭证，复制出去的不再是旧邀请。
 				lobby_host_invite = kick_invite
-				lobby_server_status = "已清空 %s 席，新邀请已生成，可复制给新对手" % kicked_title
+				lobby_server_status = "已踢出 %s，新邀请已生成，可复制给新玩家" % kicked_title
 			elif not bool(lobby_room_data.get("public", true)) and not _is_web():
-				# 兼容尚未随清席回传新邀请的旧服务端：主动再取一张可用邀请。
-				lobby_server_status = "已清空 %s 席，正在刷新邀请…" % kicked_title
+				# 兼容尚未随踢人回传新邀请的旧服务端：主动再取一张可用邀请。
+				lobby_server_status = "已踢出 %s，正在刷新邀请…" % kicked_title
 				var kick_invite_req: String = lobby_client.invite_for_host(lobby_token)
 				if kick_invite_req != "":
 					_lobby_track(kick_invite_req, "invite")
 			else:
-				lobby_server_status = "已清空 %s 席，可把房号给新对手" % kicked_title
+				lobby_server_status = "已踢出 %s，可把房号给新玩家" % kicked_title
 			if page == "net_wait":
 				call_deferred("_render")
 	if action == "hello":
@@ -4564,8 +4643,27 @@ func _lobby_kick_guest(target_seat: String = "b") -> void:
 	if lobby_client == null or lobby_token == "":
 		return
 	_lobby_track(lobby_client.kick_guest(lobby_token, target_seat), "kick")
-	lobby_server_status = "正在清空席位…"
+	lobby_server_status = "正在踢出席位…"
 	_render()
+
+
+## 非房主自选换边：把自己移到对面阵营的空席（席位凭证不变，由大厅回执更新席位号）。
+func _lobby_switch_side() -> void:
+	if lobby_client == null or lobby_token == "" or lobby_match_seat == "":
+		return
+	if str(lobby_room_data.get("state", "")) != "waiting":
+		return
+	if lobby_match_seat == "a":
+		_lobby_swap_sides()
+		return
+	if not _lobby_can_switch_side(lobby_match_seat):
+		return
+	var rev := int(lobby_room_data.get("rev", -1))
+	var req: String = lobby_client.switch_side(lobby_token, rev)
+	if req != "":
+		_lobby_track(req, "switch_side")
+		lobby_server_status = "正在换边…"
+		_render()
 
 
 ## 最近对局记录里本局的续局凭证；重入同一局时带上去，避免拿已消耗的 join token 入席。

@@ -150,15 +150,29 @@ func _test_lobby() -> void:
 		st_ai.get("seats", {}) == {"a": "axis", "a2": "axis"}, true)
 	check("开局带 aiSides", st_ai.get("aiSides", {}) == {"soviet": "recruit"}, true)
 
-	# 对手方有真人时不能直接设 AI；AI 方只能是房主的对手方。
+	# 对手方有真人时选 PVE：自动把对手方真人并到同方空席，再设对手方 AI（不再弹回 PVP）。
 	var cr3: Dictionary = svc.create_room("房主", "rostov-41", "2.2", "digest-A", "axis",
 		"占座测试", true, 0, 4)
 	var code3 := str((cr3.get("room", {}) as Dictionary).get("code", ""))
 	var j3b: Dictionary = svc.join_room(code3, "客", "", "digest-A")
 	check("对手席已入席 b", str(j3b.get("seat", "")), "b")
-	var set_ai_bad: Dictionary = svc.update_room(str(cr3.get("token", "")),
+	var t3b := str(j3b.get("token", ""))
+	var set_ai_ok: Dictionary = svc.update_room(str(cr3.get("token", "")),
 		{"aiSides": {"soviet": "recruit"}}, int(svc.get_by_code(code3).get("rev", 0)))
-	check("对手方有玩家在座不能设 AI", str(set_ai_bad.get("code", "")), "SEAT_TAKEN")
+	check("对手方有真人时选 AI 成功", bool(set_ai_ok.get("ok", false)), true)
+	var seats3: Dictionary = (set_ai_ok.get("room", {}) as Dictionary).get("seats", {})
+	check("原 b 席已空出（AI 方席位隐藏）", seats3.has("b"), false)
+	check("对手方真人并到同方 a2", str((seats3.get("a2", {}) as Dictionary).get("player", "")), "客")
+	check("并席后设好对手方 AI", str((set_ai_ok.get("room", {}) as Dictionary).get("aiSides", {}).get("soviet", "")), "recruit")
+	check("并席后原凭证仍有效且席位号变 a2", svc.seat_in_room(code3, t3b), "a2")
+	# 同方没有空席（1V1）时仍拒绝：提示先调大人数。
+	var cr3s: Dictionary = svc.create_room("房主", "rostov-41", "2.2", "digest-A", "axis",
+		"占座测试1V1", true, 0, 1)
+	var code3s := str((cr3s.get("room", {}) as Dictionary).get("code", ""))
+	svc.join_room(code3s, "客", "", "digest-A")
+	var set_ai_full: Dictionary = svc.update_room(str(cr3s.get("token", "")),
+		{"aiSides": {"soviet": "recruit"}}, int(svc.get_by_code(code3s).get("rev", 0)))
+	check("同方无空席设 AI 被拒", str(set_ai_full.get("code", "")), "SEAT_TAKEN")
 	var cr4: Dictionary = svc.create_room("房主", "rostov-41", "2.2", "digest-A", "axis",
 		"非法 AI 方", true, 0, 4)
 	var set_ai_self: Dictionary = svc.update_room(str(cr4.get("token", "")),
@@ -199,7 +213,7 @@ func _test_lobby() -> void:
 		str(st5.get("code", "")) == "SIDE_PENDING", false)
 	check("仅队友房换边后可开局", bool(st5.get("ok", false)), true)
 
-	# AI 对手 + 同方队友：同样直接生效（AI 方随房主换边被清理，不残留挂起提议）。
+	# AI 对手 + 同方队友：换边直接生效，AI 随对手方重映射到新的对手方，不残留挂起提议。
 	var cr6: Dictionary = svc.create_room("房主", "rostov-41", "2.2", "digest-A", "axis",
 		"AI+队友换边", true, 0, 4)
 	var code6 := str((cr6.get("room", {}) as Dictionary).get("code", ""))
@@ -217,8 +231,10 @@ func _test_lobby() -> void:
 		str((chg6.get("room", {}) as Dictionary).get("hostSide", "")), "soviet")
 	check("AI 房换边不挂提议",
 		((chg6.get("room", {}) as Dictionary).get("swapProposal", {"x": 1}) as Dictionary).is_empty(), true)
-	check("AI 房换边后旧 AI 已清（房主已执苏军）",
-		((chg6.get("room", {}) as Dictionary).get("aiSides", {"x": 1}) as Dictionary).is_empty(), true)
+	var ai6_after: Dictionary = (chg6.get("room", {}) as Dictionary).get("aiSides", {})
+	check("AI 房换边后 AI 跟随到新对手方德军",
+		str(ai6_after.get("axis", "")), "recruit")
+	check("AI 房换边后旧苏军方不再挂 AI", ai6_after.has("soviet"), false)
 
 	# 等待室守卫：同方队友 a2 不算换边同意方；b 系对手才算。
 	var home = load("res://home.tscn").instantiate()

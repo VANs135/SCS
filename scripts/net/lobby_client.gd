@@ -119,6 +119,11 @@ func reply_side(token: String, accept: bool, rev: int) -> String:
 	return request("lobby_side_reply", {"token": token, "accept": accept, "rev": rev})
 
 
+## 自选换边：非房主玩家请求把自己移到对面阵营的空席。
+func switch_side(token: String, rev: int) -> String:
+	return request("lobby_switch_side", {"token": token, "rev": rev})
+
+
 func room_info(code: String, token: String = "") -> String:
 	return request("lobby_room", {"code": code, "token": token})
 
