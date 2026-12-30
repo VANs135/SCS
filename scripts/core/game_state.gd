@@ -263,6 +263,9 @@ var _air_phase_skip := false
 ## 2.1d 滑翔机「可以」从散落格再挪一格（if desired）：掷骰后先挂起，
 ## 等玩家点六邻格之一确认；点散落格本身表示不修正。空字典表示没有待定。
 var air_glider_pending: Dictionary = {}
+## 2.1h：1ABN 的 Pilot 到场后由玩家自己放到滑翔 DZ/LZ 或其邻格（不掷骰、不花点）。
+## 待放清单与允许格挂在这里，放完即清空；阶段结束时由 airdrop_pilot_auto() 兜底。
+var air_pilot_pending: Dictionary = {}
 
 var _zoc_cache: Dictionary = {}
 var _repaint_zoc_sig := ""
@@ -709,6 +712,7 @@ func _capture_state() -> Dictionary:
 		"pilots_released": pilots_released.duplicate(),
 		"drop_selected": drop_selected,
 		"air_glider_pending": air_glider_pending.duplicate(true),
+		"air_pilot_pending": air_pilot_pending.duplicate(true),
 		"bridges": bridges.duplicate(true),
 		"bridge_queue": bridge_queue.duplicate(),
 		"pontoon_ready": pontoon_ready,
@@ -778,6 +782,7 @@ func _restore_state(snap: Dictionary) -> void:
 	pilots_released = (snap.get("pilots_released", pilots_released) as Dictionary).duplicate()
 	drop_selected = str(snap.get("drop_selected", drop_selected))
 	air_glider_pending = (snap.get("air_glider_pending", {}) as Dictionary).duplicate(true)
+	air_pilot_pending = (snap.get("air_pilot_pending", {}) as Dictionary).duplicate(true)
 	bridges = (snap.get("bridges", bridges) as Array).duplicate(true)
 	invalidate_bridge_index()
 	bridge_queue = (snap.get("bridge_queue", bridge_queue) as Array).duplicate()
@@ -2314,6 +2319,19 @@ func airdrop_pending() -> Dictionary:
 	return airdrop_mod.airdrop_pending()
 
 
+## 2.1h：Pilot 到场后由玩家自己放，见 airdrop.gd 的同名函数。
+func airdrop_pilot_pending() -> Dictionary:
+	if airdrop_mod == null:
+		return {}
+	return airdrop_mod.airdrop_pilot_pending()
+
+
+func airdrop_pilot_place(hx: String) -> Dictionary:
+	if airdrop_mod == null:
+		return {"ok": false, "reason": "该剧本没有空降"}
+	return airdrop_mod.airdrop_pilot_place(hx)
+
+
 func airdrop_ammo_point(kind: String, marker_id: String, dir_roll: int = 0,
 		dist_a: int = 0, dist_b: int = 0) -> Dictionary:
 	if airdrop_mod == null:
@@ -3369,6 +3387,10 @@ func end_phase() -> void:
 			return
 	if not air_glider_pending.is_empty():
 		airdrop_confirm_adjust(str(air_glider_pending.get("hex", "")))
+	# 2.1h 的 Pilot 放够就停，没放完的按同一口径自动就位（放不下的算消灭），不卡阶段。
+	if not air_pilot_pending.is_empty() and airdrop_mod != null \
+			and airdrop_mod.has_method("airdrop_pilot_auto"):
+		airdrop_mod.airdrop_pilot_auto()
 	# SCS 4.0a: stacking is checked at phase end, not only at cleanup/turn end.
 	var check_phases: Array = profile.overstack_check_phases(active_side) if profile != null else []
 	if check_phases.is_empty() or check_phases.has(phase_key()):

@@ -35,6 +35,7 @@ func _prepare_airdrop() -> void:
 	g.air_points = {"airDrop": 0, "glider": 0}
 	g.air_spent = {"airDrop": 0, "glider": 0}
 	g.air_glider_pending = {}
+	g.air_pilot_pending = {}
 	if g.profile == null:
 		return
 	var path = str(g.profile.data_dir) + "airdrop.json"
@@ -551,6 +552,9 @@ func airdrop_has_work() -> bool:
 		return false
 	if not airdrop_roster().is_empty():
 		return true
+	# 2.1h：Pilot 待放也算有活干，窗口得留着提示玩家点格。
+	if not airdrop_pilot_pending().is_empty():
+		return true
 	# 名册空了，但历史方案在 T4+ 仍有“仅弹药”的点数窗口。
 	return airdrop_ammo_only_window()
 
@@ -902,11 +906,14 @@ func _air_drop_finish(uid: String, dz_hex: String, dir: int, dist: int, loss: in
 	if adjust_hex != "":
 		res["chosen"] = adjust_hex
 	# 2.1h：1ABN 第一次动用滑翔点时，Pilot 免费到场（作品层决定，未实现的国家无副作用）。
+	# 到场清单交给玩家逐枚点格放置，见 airdrop_pilot_pending() / airdrop_pilot_place()。
 	if glider and g.profile != null:
 		var extra = g.profile.on_glider_landed(g, marker)
 		if not extra.is_empty():
 			res["pilots"] = extra.get("pilots", [])
 			res["pilot_hex"] = extra.get("hex", "")
+			res["pilot_options"] = extra.get("options", [])
+			res["pilot_pending"] = bool(extra.get("pending", false))
 	return res
 
 
@@ -919,6 +926,76 @@ func airdrop_scatter_hex(dz_hex: String, dir_roll: int, dist_roll: int) -> Dicti
 
 func airdrop_pending() -> Dictionary:
 	return g.air_glider_pending
+
+
+## 2.1h：1ABN 的 Pilot 到场后由玩家自己放——这里给出待放清单与允许格。
+func airdrop_pilot_pending() -> Dictionary:
+	if g.air_pilot_pending is Dictionary:
+		return g.air_pilot_pending
+	return {}
+
+
+## 放一枚 Pilot 到 1ABN 滑翔 DZ/LZ 或其邻格。一格一枚，放完清空待放清单。
+func airdrop_pilot_place(hx: String) -> Dictionary:
+	var pp: Dictionary = airdrop_pilot_pending()
+	if pp.is_empty():
+		return {"ok": false, "reason": "没有待放的 Pilot"}
+	if not (pp.get("options", []) as Array).has(hx):
+		return {"ok": false, "reason": "Pilot 只能放在 1ABN 滑翔 DZ/LZ 或其邻格"}
+	if not g.hex_units_side(hx, "german").is_empty():
+		return {"ok": false, "reason": "该格有敌军"}
+	if g.stack_count(hx, "allied") >= g._stack_limit_at(hx, "allied"):
+		return {"ok": false, "reason": "该格堆叠已满"}
+	var uids: Array = pp.get("uids", [])
+	# 待放清单只留未上场的枚数；这里再兜一层（存档/重复调用）跳过已消灭或已上场的。
+	while not uids.is_empty() and g.unit_state.has(str(uids[0])) \
+			and (bool(g.unit_state[str(uids[0])].get("eliminated", false))
+				or str(g.unit_state[str(uids[0])].get("hex", "")) != ""):
+		uids.pop_front()
+	pp["uids"] = uids
+	if uids.is_empty():
+		g.air_pilot_pending = {}
+		return {"ok": false, "reason": "Pilot 已全部就位"}
+	var uid := str(uids[0])
+	g._place_unit(uid, hx, false)
+	g.air_done[uid] = true
+	uids.pop_front()
+	(pp.get("placed", []) as Array).append(uid)
+	pp["uids"] = uids
+	g.air_pilot_pending = pp if not uids.is_empty() else {}
+	g._log("Pilot %s 放到 %s%s" % [g.unit_name(uid), hx,
+		"" if not uids.is_empty() else "（全部就位）"])
+	return {"ok": true, "uid": uid, "hex": hx, "left": uids.size(),
+		"done": uids.is_empty()}
+
+
+## 阶段结束/托管时的兜底：把待放 Pilot 按允许格顺序放到能放的位置，
+## 六格全满或全被我方占满时算无处可放（消灭），别把阶段卡住。
+func airdrop_pilot_auto() -> int:
+	var placed := 0
+	var guard := 0
+	while not airdrop_pilot_pending().is_empty() and guard < 64:
+		guard += 1
+		var pp: Dictionary = airdrop_pilot_pending()
+		var uids: Array = pp.get("uids", [])
+		if uids.is_empty():
+			g.air_pilot_pending = {}
+			break
+		var uid := str(uids[0])
+		var ok := false
+		for hx in pp.get("options", []):
+			if bool(airdrop_pilot_place(str(hx)).get("ok", false)):
+				placed += 1
+				ok = true
+				break
+		if ok:
+			continue
+		# 六格都放不下（全被我方占满或全敌控）：无处可放，按消灭处理，别卡阶段。
+		g.eliminate_unit(uid)
+		uids.pop_front()
+		pp["uids"] = uids
+		g.air_pilot_pending = pp if not uids.is_empty() else {}
+	return placed
 
 
 ## 2.1g：拿 1 个空投/滑翔点换 1 点炮兵弹药。距离掷 2d6 求和当格数（不是单位散落的
@@ -1017,11 +1094,14 @@ func airdrop_ammo_point(kind: String, marker_id: String, dir_roll: int = 0,
 		else:
 			g.ammo[pool] = cur + 1
 		res["total"] = g.ammo_points(pool)
-	# 2.1h：1ABN 的滑翔点用在弹药点上，同样算「动用滑翔点」，Pilot 跟着到场。
+	# 2.1h：1ABN 的滑翔点用在弹药点上，同样算「动用滑翔点」，Pilot 跟着到场（同样是待放）。
 	if kind == "glider" and g.profile != null:
 		var extra = g.profile.on_glider_landed(g, marker_id)
 		if not extra.is_empty():
 			res["pilots"] = extra.get("pilots", [])
+			res["pilot_hex"] = extra.get("hex", "")
+			res["pilot_options"] = extra.get("options", [])
+			res["pilot_pending"] = bool(extra.get("pending", false))
 	return res
 
 

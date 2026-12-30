@@ -3649,6 +3649,10 @@ func _refresh_air_window() -> void:
 		var warn_n := int(state.profile.road_march_enemy_distance())
 		if warn_n > 0:
 			air_points_label.text += "\n红晕 = 德军 %d 格警戒：落此本回合不能道路行军" % warn_n
+	# 2.1h：Pilot 到场后由玩家自己放，允许格就是 1ABN 滑翔 DZ/LZ 的那几格。
+	var pilot_wait_n := (state.airdrop_pilot_pending().get("uids", []) as Array).size()
+	if pilot_wait_n > 0:
+		air_points_label.text += "\nPilot 待放 %d 枚：点高亮格放到 1ABN 滑翔 DZ/LZ 或邻格" % pilot_wait_n
 	var divs := _air_groups()
 	if divs.is_empty():
 		return
@@ -7686,6 +7690,20 @@ func _on_glider_adjust_hex(hx: String) -> bool:
 		return true
 	if state == null or state.phase != GameState.Phase.AIR_DROP:
 		return false
+	# 2.1h：1ABN 的 Pilot 到场后由玩家自己放（滑翔 DZ/LZ 或其邻格），一格一枚。
+	var pilot_pend: Dictionary = state.airdrop_pilot_pending()
+	if not pilot_pend.is_empty():
+		var pres: Dictionary = state.airdrop_pilot_place(hx)
+		if not bool(pres.get("ok", false)):
+			_toast(str(pres.get("reason", "不能放这里")))
+			return true
+		var left := int(pres.get("left", 0))
+		if left > 0:
+			_toast("Pilot 就位 %s，还剩 %d 枚" % [hx, left])
+		else:
+			_toast("Pilot 全部就位")
+		_refresh()
+		return true
 	var pend: Dictionary = state.airdrop_pending()
 	if pend.is_empty():
 		return false
@@ -7734,6 +7752,10 @@ func _show_drop_result(uid: String, res: Dictionary) -> void:
 		if bool(res.get("in_ezoc", false)):
 			loss_txt += "（含 EZOC +1）"
 		lines.append(loss_txt)
+	var pilots: Array = res.get("pilots", [])
+	if not pilots.is_empty():
+		lines.append("Pilot 到场 ×%d%s" % [pilots.size(),
+			"：点高亮格自行放置" if bool(res.get("pilot_pending", false)) else ""])
 	_show_result_card("空降判定", lines, [
 		int(res.get("dir_roll", 0)), int(res.get("dist_roll", 0)),
 		int(res.get("loss_roll", 0))], 3.0)
@@ -11274,6 +11296,12 @@ func _refresh() -> void:
 	board.dz_choices = []
 	if dz_own and str(state.dz_alt_marker) != "":
 		board.dz_choices = (state.dz_alt_options as Array).duplicate()
+	# 2.1h：Pilot 待放时把允许格一并点亮，点格即落一枚。
+	var pilot_wait: Dictionary = state.airdrop_pilot_pending()
+	if not pilot_wait.is_empty():
+		for phx in pilot_wait.get("options", []):
+			if not (board.dz_choices as Array).has(str(phx)):
+				board.dz_choices.append(str(phx))
 	# 3.2 爆破判定：德军（或 PVE 里的德军 AI）在盟军进入桥端时决定。
 	_maybe_ai_bridge()
 	_fill_bridge_window()

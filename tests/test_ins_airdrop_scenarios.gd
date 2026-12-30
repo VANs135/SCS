@@ -114,6 +114,24 @@ func _run() -> void:
 	check("5.2 Pilot 免费到场 7 枚", (pres.get("pilots", []) as Array).size(), 7)
 	check("5.2 Pilot 落在 1ABN 滑翔 LZ/DZ", str(pres.get("pilot_hex", "")),
 		gs.profile.normalize_hex("A48.22", gs.hexes))
+	# 2.1h：到场后不自动摆，挂成待放清单让玩家自己点格放。
+	check("5.2 Pilot 待放（等玩家放）", bool(pres.get("pilot_pending", false)), true)
+	var ppend: Dictionary = gs.airdrop_pilot_pending()
+	check("5.2 Pilot 待放 7 枚", (ppend.get("uids", []) as Array).size(), 7)
+	check("5.2 Pilot 允许 7 格（LZ/DZ + 六邻）",
+		(ppend.get("options", []) as Array).size(), 7)
+	var dz_hex := str(gs.profile.normalize_hex("A48.22", gs.hexes))
+	var one: Dictionary = gs.airdrop_pilot_place(dz_hex)
+	check("5.2 点 LZ/DZ 放 Pilot", bool(one.get("ok", false)), true)
+	check("5.2 放一枚后剩 6", int(one.get("left", 0)), 6)
+	var on_dz := 0
+	for pu in gs.hex_units_side(dz_hex, "allied"):
+		if ((gs.unit_defs.get(str(pu), {}) as Dictionary).get("capabilities", []) as Array) \
+				.has("pilot_free_arrival"):
+			on_dz += 1
+	check("5.2 LZ/DZ 上 1 枚 Pilot", on_dz, 1)
+	check("5.2 其余 6 枚兜底就位", gs.airdrop_mod.airdrop_pilot_auto(), 6)
+	check("5.2 放完清空待放", gs.airdrop_pilot_pending().is_empty(), true)
 	gs.airdrop_drop(gs.airdrop_roster()[0]["uid"], 0, 0, 0)
 	check("5.2 免费投送不扣点", int(gs.air_spent.get("airDrop", 0)), 0)
 

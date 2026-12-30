@@ -2232,21 +2232,16 @@ func on_glider_landed(state, marker_id: String) -> Dictionary:
 	for nb in HexGridScript.neighbors(dz):
 		if state.hexes.has(nb):
 			spots.append(nb)
-	var placed: Array = []
-	for x in pilots:
-		for hx in spots:
-			if not state.hex_units_side(hx, "german").is_empty():
-				continue
-			if state.stack_count(hx, "allied") >= state._stack_limit_at(hx, "allied"):
-				continue
-			state._place_unit(x, hx, false)
-			state.air_done[x] = true
-			placed.append(x)
-			break
-	if placed.is_empty():
-		state.pilots_released.erase(div)
-		return {}
-	return {"pilots": placed, "hex": dz}
+	# 2.1h 原文是「simply place them」：到场后的落点由玩家自己选，
+	# 这里只登记待放清单（1ABN 滑翔 DZ/LZ 或其邻格），不替玩家摆。
+	state.air_pilot_pending = {
+		"marker": marker_id,
+		"hex": dz,
+		"options": spots,
+		"uids": pilots,
+		"placed": [],
+	}
+	return {"pending": true, "pilots": pilots, "options": spots, "hex": dz}
 
 
 ## 1.8a + 2.3：断补单位不能发起攻击（原文是禁止，不是攻击力减半，靠

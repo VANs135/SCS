@@ -152,6 +152,11 @@ func _run() -> void:
 		(ammo_res.get("pilots", []) as Array).size(), 7)
 	check("pilot freebie is once per scenario",
 		(s2.profile.on_glider_landed(s2, "1ABN-DIV") as Dictionary).size(), 0)
+	# 2.1h：到场后由玩家自己放（待放清单）；这里直接走兜底把 7 枚摆到 LZ 或邻格再核。
+	check("pilot arrives as a pending pick", bool(ammo_res.get("pilot_pending", false)), true)
+	check("7 pilots pending", (s2.airdrop_pilot_pending().get("uids", []) as Array).size(), 7)
+	check("pilot pending auto-places 7", s2.airdrop_mod.airdrop_pilot_auto(), 7)
+	check("pilot pending cleared", s2.airdrop_pilot_pending().is_empty(), true)
 	var alive_pilots := 0
 	var lz := ""
 	for mk in s2.dz_markers:
