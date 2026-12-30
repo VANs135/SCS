@@ -5,6 +5,9 @@ const Objective = preload("res://scripts/ai/staff_objective.gd")
 const Campaign = preload("res://scripts/ai/staff_campaign.gd")
 const Desk = preload("res://scripts/ai/ai_command_desk.gd")
 const Mission = preload("res://scripts/ai/staff_mission.gd")
+const Decisions = preload("res://scripts/ai/staff_decisions.gd")
+var watch := {}
+var question := {}
 var mission: Mission
 var orders := Campaign.new()
 var job := {}
@@ -65,6 +68,8 @@ static func supports(plan: Dictionary) -> bool:
 func start(s: GameState, plan: Dictionary) -> bool:
 	if not supports(plan) or plan.side!=s.active_side or plan.turn!=s.turn or plan.phase!=s.phase or plan.revision!=s.state_revision:
 		return false
+	if plan.get("intent",{}).has("axes") and not Mission.Axes.valid_assignment(s,plan.goal,plan.intent.axes):
+		return false
 	if plan.has("course") and not Mission.Courses.verify(s,plan):
 		return false
 	side = s.active_side
@@ -73,7 +78,7 @@ func start(s: GameState, plan: Dictionary) -> bool:
 	started_phase = s.phase_key()
 	if plan.has("goal"):
 		job = plan.goal.duplicate(true)
-		title = Objective.title(job)
+		title = plan.title if job.verb=="分进" else Objective.title(job)
 		until_phase = plan.phase_only
 		expires = plan.expires
 		s.log_event("参谋受令　全军"+title+" "+plan.timing)
@@ -92,6 +97,7 @@ func start(s: GameState, plan: Dictionary) -> bool:
 				mission.contacted = prior.contacted
 				mission.phase = prior.phase
 				mission.attempts = prior.attempts.duplicate(true)
+				watch = plan.resume.watch.duplicate(true)
 				_last_gain = plan.resume._last_gain
 				_best = plan.resume._best
 			s.log_event("参谋分工　"+Mission.describe(plan).replace("\n"," / "))
@@ -114,13 +120,17 @@ func _distance(s: GameState, ids: Array, points: Array) -> int:
 
 ## 只依据真实控制、编制任务回执和己方位置判定。相邻、接敌或进入城内一格均不等于夺取整座城。
 func check(s: GameState) -> String:
+	question={}
 	if s.active_side!=side:
 		return ""
 	var cost := 0.0
 	if not job.is_empty():
-		remaining = [] if job.verb in ["整顿","扫清"] else _pending(s,job)
+		remaining = [] if job.verb in ["整顿","扫清","分进"] else _pending(s,job)
 		if mission!=null:
 			if mission.blocked!="":
+				if (until_phase and s.phase_key()!=started_phase) or (expires>=0 and s.turn>expires):
+					return _deadline("期限已到，请复核部署。")
+				question=Decisions._issue("route","deployment",mission.blocked)
 				return mission.blocked
 			remaining = mission.update(s,job,remaining)
 			if not mission.course.is_empty() and mission.course.turn==s.turn:
@@ -137,12 +147,17 @@ func check(s: GameState) -> String:
 						return "分遣队无法就位，请重新部署。"
 				mission.guards.append(post.uid)
 		if remaining.is_empty() and (mission==null or mission.status==""):
+			if job.verb=="分进":
+				progress=mission.axis_report
+				return progress+"。"
 			return title+"，目标已达成。"
-		var distance := _distance(s,s.unit_state.keys(),remaining)
+		if job.verb=="分进" and remaining.is_empty():
+			return mission.status
+		var distance := mission.axis_distance if job.verb=="分进" else _distance(s,s.unit_state.keys(),remaining)
 		progress = "%s，尚有 %d 处待控制" % [title,remaining.size()] if job.verb=="夺取" else title+"，先头尚未抵达"
 		if mission!=null and mission.status!="":
 			progress = mission.status
-		if distance>0 and distance<9000:
+		if job.verb!="分进" and distance>0 and distance<9000:
 			progress += "，最近部队相距 %d 格" % distance
 		if (until_phase and s.phase_key()!=started_phase) or (expires>=0 and s.turn>expires):
 			return _deadline(progress+"，期限已到。")
@@ -156,8 +171,6 @@ func check(s: GameState) -> String:
 			return "各部任务已达成。"
 		var holding := true
 		for info in orders._current.values():
-			if info.blocked:
-				return "桥梁受损，请确认工程支援。"
 			if not info.secured:
 				holding = false
 			cost += (1+info.targets.size())*10000.0+_distance(s,info.ids,info.targets)
@@ -171,8 +184,35 @@ func check(s: GameState) -> String:
 	if mission!=null and mission.holding and not mission.spec.relief:
 		_last_gain = s.turn
 	if s.turn-_last_gain>=2:
-		return "连续两次行动未取得进一步进展，请调整部署。"
+		var reason := "连续两次行动未取得进一步进展，请调整部署。"
+		question=Decisions._issue("stall","progress",reason)
+		return reason
 	return ""
+
+
+func poll(s: GameState) -> Dictionary:
+	if question.is_empty() and side==s.active_side:
+		question=Decisions.assess(s,self)
+	return question
+
+
+func acknowledge(s: GameState) -> void:
+	if question.kind=="stall":
+		_last_gain=s.turn
+	elif question.kind=="route":
+		# 仅放弃未完成的初始部署，已完成的接防仍受保护。
+		if mission.cursor==0:
+			mission.course={}
+		else:
+			mission.course.rows=mission.course.rows.slice(0,mission.cursor)
+			mission.course.target={}
+			mission.course.facts={}
+		mission.blocked=""
+	elif mission!=null:
+		Decisions.accept(watch,question)
+	else:
+		Decisions.accept(orders.orders[question.fid].back().watch,question)
+	question={}
 
 
 func _deadline(fallback: String) -> String:
@@ -185,6 +225,8 @@ func _deadline(fallback: String) -> String:
 
 
 func handover() -> String:
+	if job.get("verb")=="分进" and (until_phase or (expires>=0 and _turn>=expires)):
+		return "期限已到。"+mission.axis_report+"。"
 	if until_phase or (expires>=0 and _turn>=expires):
 		return _deadline("期限已到，目标尚未达成。")
 	for stack in orders.orders.values():

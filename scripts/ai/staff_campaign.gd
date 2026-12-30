@@ -728,6 +728,7 @@ func install(s: GameState, plan: Dictionary) -> bool:
 			return false
 	for fid in plan.directives:
 		var o: Dictionary = plan.directives[fid].duplicate(true)
+		o.erase("watch")
 		o.first = priority_index(o,o.first)
 		if plan.has("base_order"):
 			if not orders.has(fid) or orders[fid].back()!=plan.base_order:

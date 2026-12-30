@@ -1,6 +1,7 @@
 extends RefCounted
 
-## 只比较当前行动窗口的起始部署。不得在预览中下令、掷骰或查看隐藏算子。
+## 比较当前窗口的起始部署并试算局部交战。预览不下令、不掷骰。
+const Trial = preload("res://scripts/ai/staff_wargame.gd")
 const Desk = preload("res://scripts/ai/ai_command_desk.gd")
 const Supply = preload("res://scripts/ai/ai_front_supply.gd")
 const Objective = preload("res://scripts/ai/staff_objective.gd")
@@ -19,7 +20,7 @@ var message := ""
 
 
 static func available(s: GameState, plan: Dictionary) -> bool:
-	return plan.has("goal") and not plan.goal.points.is_empty() and plan.has("intent") \
+	return plan.has("goal") and not plan.goal.points.is_empty() and plan.has("intent") and not plan.intent.has("axes") \
 		and s.phase in [GameState.Phase.MOVEMENT,GameState.Phase.EXPLOITATION] \
 		and not s.setup_active and not s.game_over and s.bridge_pending().is_empty() \
 		and s.active_side==plan.side and s.turn==plan.turn and s.phase==plan.phase and s.state_revision==plan.revision
@@ -39,11 +40,13 @@ static func _path(s: GameState, uid: String, h: String, field: Dictionary) -> Ar
 	var path := s.path_from(field,h)
 	if path.is_empty() or path[0]!=s.unit_state[uid].hex or not s.path_steps_passable(uid,path):
 		return []
-	if s.profile.move_block_reason(s,uid,h)!="" or s._path_crosses_ferry(path) or s._path_crosses_prepared_span(path):
+	# path_steps_passable 已同时核对炸桥和替代工兵桥，避免只看原桥状态而拒绝可用桥跨。
+	if s.profile.move_block_reason(s,uid,h)!="" or s._path_crosses_ferry(path) \
+			or (s._stops_at_prepared_span(s.active_side) and s._path_crosses_prepared_span(path)):
 		return []
 	var stops := s._bridge_stops_for(s.active_side)
 	for i in range(1,path.size()):
-		if (i<path.size()-1 and stops.has(path[i])) or s.bridge_blocks_move(path[i-1],path[i]) \
+		if (i<path.size()-1 and stops.has(path[i])) \
 				or not s._movement_stack_fits(path[i],s.stack_count(path[i],s.active_side)+1):
 			return []
 	return path
@@ -157,39 +160,38 @@ func _pool(s: GameState) -> Array:
 	return rows.slice(0,LIMIT)
 
 
-func _candidates(s: GameState) -> Array:
+func _candidates(s: GameState, unit: Dictionary) -> Array:
 	var bids := []
-	for unit in _pool(s):
-		var u: String = unit.uid
-		var field := s.walk_field(u)
-		_fields[u]=field
-		var nearby := []
-		for h in field.get("dist",{}):
-			var d := _distance(h,_points)
-			if d>=unit.d or s.is_exit_hex(h) or s.is_enclosed_hex(h) or s.stack_room_at(h,s.active_side)<=0:
-				continue
-			var contact: bool = _picture.contacts.has(h) or s.is_enemy_zoc(h,s.active_side) or s._nb_list[h].any(func(n):return _picture.contacts.has(n))
-			var cost: float = field.dist[h]
-			nearby.append({"uid":u,"origin":unit.start,"to":h,"d":d,"gain":unit.d-d,"cost":cost,
-				"armor":unit.armor,"contact":contact,"power":unit.power,"score":-d*3.0+unit.power*0.35-cost*0.12})
-		nearby.sort_custom(func(a,b):return a.score>b.score)
-		var open := 0
-		var close := 0
-		for row in nearby:
-			if (row.contact and close>=4) or (not row.contact and open>=4):
-				continue
-			row.path = _path(s,u,row.to,field)
-			if row.path.is_empty():
-				continue
-			if row.contact:
-				close+=1
-			else:
-				open+=1
-			row.bypass = not row.contact and row.path.size()>1+row.gain \
-				and row.path.any(func(h):return _picture.contacts.keys().any(func(t):return HexGrid.distance(h,t)<=3))
-			bids.append(row)
-			if open>=4 and close>=4:
-				break
+	var u: String = unit.uid
+	var field := s.walk_field(u)
+	_fields[u]=field
+	var nearby := []
+	for h in field.get("dist",{}):
+		var d := _distance(h,_points)
+		if d>=unit.d or s.is_exit_hex(h) or s.is_enclosed_hex(h) or s.stack_room_at(h,s.active_side)<=0:
+			continue
+		var contact: bool = _picture.contacts.has(h) or s.is_enemy_zoc(h,s.active_side) or s._nb_list[h].any(func(n):return _picture.contacts.has(n))
+		var cost: float = field.dist[h]
+		nearby.append({"uid":u,"origin":unit.start,"to":h,"d":d,"gain":unit.d-d,"cost":cost,
+			"armor":unit.armor,"contact":contact,"power":unit.power,"score":-d*3.0+unit.power*0.35-cost*0.12})
+	nearby.sort_custom(func(a,b):return a.score>b.score)
+	var open := 0
+	var close := 0
+	for row in nearby:
+		if (row.contact and close>=4) or (not row.contact and open>=4):
+			continue
+		row.path = _path(s,u,row.to,field)
+		if row.path.is_empty():
+			continue
+		if row.contact:
+			close+=1
+		else:
+			open+=1
+		row.bypass = not row.contact and row.path.size()>1+row.gain \
+			and row.path.any(func(h):return _picture.contacts.keys().any(func(t):return HexGrid.distance(h,t)<=3))
+		bids.append(row)
+		if open>=4 and close>=4:
+			break
 	return bids
 
 
@@ -254,7 +256,7 @@ func _contact(v: GameState, rows: Array, style: String) -> Dictionary:
 			if score>high:
 				high = score
 				best = {"hex":target,"column":col,"odds":v.column_name(clampi(col,0,v.crt.columns.size()-2)),
-					"count":ids.size(),"estimated":_picture.contacts[target].estimated,"raid":raid}
+					"ids":ids,"count":ids.size(),"estimated":_picture.contacts[target].estimated,"raid":raid}
 	return best
 
 func _option(s: GameState, bids: Array, style: String, used: Array) -> Dictionary:
@@ -330,35 +332,60 @@ func _option(s: GameState, bids: Array, style: String, used: Array) -> Dictionar
 	return {}
 
 
-func generate(s: GameState, plan: Dictionary) -> Array:
+## 每次只计算一支部队或一个方案，允许界面在两次计算之间处理关窗、改令和局面变化。
+func begin(s: GameState, plan: Dictionary) -> Dictionary:
 	message = ""
 	if not _initial(s,plan):
-		return []
-	var bids := _candidates(s)
-	var results := []
-	var used := []
+		return {}
 	var styles := ["armor","direct","flank","screen"] if "armor" in plan.intent.tasks else ["direct","armor","flank","screen"]
-	for style in styles:
-		var option := _option(s,bids,style,used)
-		if option.is_empty():
-			continue
+	return {"plan":plan,"units":_pool(s),"styles":styles,"bids":[],"used":[],"results":[]}
+
+
+func advance(work: Dictionary) -> bool:
+	if work.is_empty():
+		return true
+	if not available(_root,work.plan):
+		work.results.clear()
+		message = "局面已变化，请重新拟案。"
+		return true
+	if not work.units.is_empty():
+		work.bids.append_array(_candidates(_root,work.units.pop_front()))
+		return false
+	if work.has("trial_index"):
+		var plan: Dictionary = work.results[work.trial_index]
+		var v := _root
+		for row in plan.course.rows:
+			v = _after(v,row)
+		Trial.new().run(v,_picture,_blocked,_protected,plan)
+		work.trial_index+=1
+		return work.trial_index==work.results.size()
+	var option := _option(_root,work.bids,work.styles.pop_front(),work.used)
+	if not option.is_empty():
 		# 同一组落位只算一案，不能调换先后顺序充数。
 		var cells: Array = option.rows.map(func(r):return r.to)
-		if results.any(func(p):return p.course.rows.size()==cells.size() and p.course.rows.all(func(r):return r.to in cells)):
-			continue
-		used.append(option.rows[1 if option.rows[0].has("relief") else 0].to)
-		var copy := plan.duplicate(true)
-		copy.course = option
-		results.append(copy)
-		if results.size()>=3:
-			break
-	if results.is_empty():
-		message = "未找到可推进且能保留守备的合法部署。"
-		if _failures.has("supply"):
-			message += "有路线会影响补给。"
-		if _failures.has("odds"):
-			message += "接敌方案兵力不足。"
-	return results
+		if not work.results.any(func(p):return p.course.rows.size()==cells.size() and p.course.rows.all(func(r):return r.to in cells)):
+			work.used.append(option.rows[1 if option.rows[0].has("relief") else 0].to)
+			var copy: Dictionary = work.plan.duplicate(true)
+			copy.course = option
+			work.results.append(copy)
+	if not work.styles.is_empty() and work.results.size()<3:
+		return false
+	if not work.results.is_empty():
+		work.trial_index = 0
+		return false
+	message = "未找到可推进且能保留守备的合法部署。"
+	if _failures.has("supply"):
+		message += "有路线会影响补给。"
+	if _failures.has("odds"):
+		message += "接敌方案兵力不足。"
+	return true
+
+
+func generate(s: GameState, plan: Dictionary) -> Array:
+	var work := begin(s,plan)
+	while not advance(work):
+		pass
+	return work.get("results",[])
 
 
 static func verify(s: GameState, plan: Dictionary) -> bool:
@@ -367,10 +394,14 @@ static func verify(s: GameState, plan: Dictionary) -> bool:
 	var checker := new()
 	if not checker._initial(s,plan):
 		return false
+	var pool := checker._pool(s).map(func(row):return row.uid)
 	var v := s
+	if plan.course.rows.size() not in [1,2] or not TITLES.has(plan.course.style):
+		return false
 	for r in plan.course.rows:
-		if checker._blocked.has(r.uid):
+		if r.uid not in pool or checker._blocked.has(r.uid):
 			return false
+		pool.erase(r.uid)
 		var test := check_step(v,r,s)
 		if test.is_empty() or not checker._holds(test.after,r.origin):
 			return false
@@ -383,9 +414,11 @@ static func summary(course: Dictionary) -> String:
 	var line := "%s　调动%d支，装甲%d支，先头推进%d格，尚距%d格。"%[TITLES[course.style],f.units,f.armor,f.gain,f.distance]
 	line += "补给可维持。" if f.supply else "当前不判补给。"
 	if f.exposed==0:
-		return line+"预计暂不接敌。"
-	var target: Dictionary = course.target
-	return line+"%d支接敌，%s可用%d支，修正后%s%s。"%[f.exposed,"突袭" if f.raid else "合击",target.count,"估计" if f.estimated else "",target.odds]
+		line+="预计暂不接敌。"
+	else:
+		var target: Dictionary = course.target
+		line+="%d支接敌，%s可用%d支，修正后%s%s。"%[f.exposed,"突袭" if f.raid else "合击",target.count,"估计" if f.estimated else "",target.odds]
+	return line+Trial.summary(f)
 
 
 static func describe(s: GameState, course: Dictionary) -> String:
@@ -393,5 +426,9 @@ static func describe(s: GameState, course: Dictionary) -> String:
 	for m in course.rows:
 		lines.append("%s%s　%s → %s（消耗%.1f）"%["接防 " if m.has("relief") else "",s.unit_name(m.uid),Desk.location(m.origin),Desk.location(m.to),m.cost])
 	if not course.target.is_empty():
-		lines.append("拟攻击 "+Desk.location(course.target.hex)+"，临战复核。")
+		var action := "拟攻击 " if course.facts.get("trial",{}).get("take",0)>=0 else "拟接敌 "
+		lines.append(action+Desk.location(course.target.hex)+"，临战复核。")
+	if course.has("order"):
+		lines.append("若两处均可交战，先攻%s，再攻%s，预计比倒序多造成%.2f步退却折损。"%[
+			Desk.location(course.order.first),Desk.location(course.order.second),course.facts.trial.orderGain/100.0])
 	return "\n".join(lines)

@@ -136,29 +136,49 @@ func clear_key() -> void:
 	_key = ""
 
 
+## 本机与网站共用白名单。方案内部的参战名单、攻序、坐标、路线不得外发。
+static func course_facts(events: Array) -> Array:
+	var courses := []
+	for e in events:
+		var option := {}
+		for k in ["kind","style","units","armor","distance","gain","exposed","supply","column","estimated","raid"]:
+			option[k] = e.get(k)
+		if e.has("trial"):
+			var trial := {}
+			for k in ["take","hold","goal","counter","ownMin","ownMax","enemyMin","enemyMax","flank","cut","orderGain"]:
+				trial[k] = e.trial.get(k)
+			option.trial = trial
+		courses.append(option)
+	return courses
+
+
 static func payload(events: Array, intent: String, context: Dictionary = {}) -> Dictionary:
+	if not events.is_empty() and events[0].kind=="axes":
+		return {"model":MODEL,"thinking":{"type":"disabled"},"stream":false,
+			"response_format":{"type":"json_object"},"messages":[{"role":"system","content":Persona.body("axes")},
+			{"role":"user","content":JSON.stringify({"intent":intent.left(480)})}]}
 	if not events.is_empty() and events[0].kind=="course":
-		return {"model":MODEL,"thinking":{"type":"disabled"},"stream":false,"max_tokens":384,
+		return {"model":MODEL,"thinking":{"type":"disabled"},"stream":false,
 			"response_format":{"type":"json_object"},"messages":[{"role":"system","content":Persona.full("course")},
-			{"role":"user","content":JSON.stringify({"intent":intent.left(480),"courses":events})}]}
+			{"role":"user","content":JSON.stringify({"intent":intent.left(480),"courses":course_facts(events)})}]}
 	if not events.is_empty() and events[0].kind=="objective":
 		var order := {"intent":intent.left(480),"previous":events[0].previous}
-		return {"model":MODEL,"thinking":{"type":"disabled"},"stream":false,"max_tokens":384,
+		return {"model":MODEL,"thinking":{"type":"disabled"},"stream":false,
 			"response_format":{"type":"json_object"},"messages":[{"role":"system","content":Persona.full("objective")},
 			{"role":"user","content":JSON.stringify(order)}]}
 	if not events.is_empty() and events[0].kind == "interpret":
-		return {"model":MODEL,"thinking":{"type":"disabled"},"stream":false,"max_tokens":768,
+		return {"model":MODEL,"thinking":{"type":"disabled"},"stream":false,
 			"response_format":{"type":"json_object"},"messages":[{"role":"system","content":INTERPRET},
 			{"role":"user","content":JSON.stringify(_with_context({"intent":intent.left(480)}, context))}]}
 	if not events.is_empty() and events[0].kind == "operation":
-		return {"model":MODEL,"thinking":{"type":"disabled"},"stream":false,"max_tokens":384,
+		return {"model":MODEL,"thinking":{"type":"disabled"},"stream":false,
 			"response_format":{"type":"json_object"},"messages":[{"role":"system","content":OPERATION},
 			{"role":"user","content":JSON.stringify(_with_context({"intent":intent.left(480),"orders":events}, context))}]}
 	var options := []
 	for e in events:
 		options.append({"id": options.size() + 1, "report": Staff.reply(e)})
 	var input := _with_context({"指挥官意图": intent.strip_edges().left(160), "备选军情": options}, context)
-	return {"model": MODEL, "thinking": {"type": "disabled"}, "stream": false, "max_tokens": 384,
+	return {"model": MODEL, "thinking": {"type": "disabled"}, "stream": false,
 		"response_format": {"type": "json_object"}, "messages": [
 			{"role": "system", "content": Persona.full("consult")},
 			{"role": "user", "content": JSON.stringify(input)}]}
@@ -167,22 +187,57 @@ static func payload(events: Array, intent: String, context: Dictionary = {}) -> 
 func send(http: HTTPRequest, entered: String, intent: String, events: Array) -> String:
 	if OS.has_feature("web"):
 		return "网页端只使用本站参谋服务。"
+	var key := _resolve_key(entered)
+	if key=="" and store.has_saved():
+		return "无法解密已保存的密钥，请在设置中重新保存。"
+	return _send_staff(http,entered,intent,events,key)
+
+
+func _resolve_key(entered: String) -> String:
 	var key := entered.strip_edges()
 	if key == "":
 		key = _key
 		if key == "" and store.has_saved():
 			key = store.read()
 			if key == "":
-				return "无法解密已保存的密钥，请在设置中重新保存。"
+				return ""
 		if key == "":
 			key = OS.get_environment("DEEPSEEK_API_KEY").strip_edges()
+	return key
+
+
+## 独立的战役请求，不读取参谋的对话、上下文和待提交命令。
+func send_opponent(http: HTTPRequest, facts: Dictionary) -> Error:
+	if OS.has_feature("web"):
+		return ERR_UNAVAILABLE
+	var key:=_resolve_key("")
+	if key.is_empty() or key.contains(" ") or key.contains("\n") or key.contains("\r") or key.contains("\t"):
+		return ERR_UNCONFIGURED
+	var payload_data:={"model":MODEL,"thinking":{"type":"disabled"},"stream":false,
+		"response_format":{"type":"json_object"},"messages":[{"role":"system","content":Persona.body("opponent")},
+			{"role":"user","content":JSON.stringify(facts)}]}
+	return _post(http,PackedStringArray(["Content-Type: application/json","Authorization: Bearer "+key]),JSON.stringify(payload_data))
+
+
+func receive_opponent(body: PackedByteArray) -> Dictionary:
+	var envelope:=_object(body.get_string_from_utf8())
+	var choices=envelope.get("choices")
+	if not choices is Array or choices.size()!=1 or not choices[0] is Dictionary:
+		return {}
+	var c: Dictionary=choices[0]
+	if c.get("finish_reason")!="stop" or not c.get("message") is Dictionary or not c.message.get("content") is String:
+		return {}
+	return _object(c.message.content)
+
+
+func _send_staff(http: HTTPRequest, entered: String, intent: String, events: Array, key: String) -> String:
 	if key == "" or "\n" in key or "\r" in key or " " in key or "\t" in key:
 		return "请在密钥框填写有效的 DeepSeek API Key。"
 	if key in intent or "sk-" in intent.to_lower():
 		return "指挥官意图里疑似含有密钥，请先移除。"
 	if events.is_empty():
 		return "暂无需要咨询的军情。"
-	http.timeout = 18.0
+	http.timeout = 45.0
 	http.max_redirects = 0
 	http.body_size_limit = 65536
 	var headers := PackedStringArray(["Content-Type: application/json", "Authorization: Bearer " + key])
@@ -229,6 +284,8 @@ static func decode(result: int, status: int, body: PackedByteArray, events: Arra
 
 
 static func checked_advice(data: Dictionary, events: Array) -> Dictionary:
+	if not events.is_empty() and events[0].kind=="axes":
+		return {"axes":data} if Intent.Mission.Axes.valid(data) else {"error":"分进令格式不符，请重新拟案。"}
 	var invalid := {"error": "回复格式异常，已保留本地建议。"}
 	if not events.is_empty() and events[0].kind=="objective":
 		return {"objective":data} if Intent.valid(data) else invalid

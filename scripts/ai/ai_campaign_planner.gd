@@ -43,6 +43,8 @@ var _exit_n := -1
 var _goal_w: Dictionary = {}
 ## 仅由本次参谋指挥实例设置，不改剧本控制或计分。
 var staff_points := []
+## 对手战役重点独立于玩家任务，只在己方本次行动生效。
+var opponent := {}
 var _hold_w: Dictionary = {}
 var _paths_meta: Dictionary = {}
 var _prev_primary_id := ""
@@ -53,6 +55,7 @@ var _latest_by_plan: Dictionary = {}
 
 
 func setup(p_state: GameState, p_side: String, p_difficulty := "veteran") -> void:
+	opponent={}
 	operations = preload("res://scripts/ai/ai_operations.gd").new()
 	corridor = preload("res://scripts/ai/ai_corridor_plan.gd").new()
 	historical = preload("res://scripts/ai/historical_plan.gd").new()
@@ -156,6 +159,16 @@ func _rebuild() -> void:
 	_scan_emergency(opp)
 	# 4) 生成目标/守备权重、最晚行动时点、预留单位
 	_build_goals()
+	if not opponent.is_empty():
+		var h: String=opponent.hex
+		var held: bool=state.control_of(h)==side and state.enemy_units_at(h,side).is_empty()
+		if opponent.turn!=state.turn or state.active_side!=side or (opponent.action=="counter" and state.enemy_units_at(h,side).is_empty()):
+			opponent={}
+		elif held and (opponent.action=="advance" or (state.stack_count(h,side)>0 and (opponent.action=="seal" or not state.is_enemy_zoc(h,side)))):
+			_hold_w[h]=maxf(4.0,_hold_w.get(h,0.0))
+			opponent.lead=""
+		else:
+			_goal_w[h]=maxf(6.0,_goal_w.get(h,0.0)*1.6)
 	for h in staff_points:
 		_goal_w[h] = maxf(8.0,float(_goal_w.get(h,0.0)))
 	_build_latest_actions()

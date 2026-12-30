@@ -8,6 +8,11 @@ const Campaign = preload("res://scripts/ai/staff_campaign.gd")
 const CAPTURE := "打下|夺取|攻占|拿下|占领|收复|夺回|攻取|抢占|夺占|进占|控制"
 const WHEN := "当前阶段|本阶段|这个回合|这一回合|本回合|这回合|[一二两三四五六七八九十1-9]个?回合内"
 const Courses = preload("res://scripts/ai/staff_courses.gd")
+const Axes=preload("res://scripts/ai/staff_axes.gd")
+var assignments:={}
+var axis_distance:=0
+var axis_report:=""
+var repair:={}
 var course := {}
 var cursor := 0
 var blocked := ""
@@ -36,7 +41,20 @@ static func _front(s: GameState) -> Array:
 	return result
 
 
+static func split_order(s: GameState, raw: String, model: Dictionary={}) -> Dictionary:
+	var parts:=Axes.parse(s,raw,WHEN,model)
+	if parts.has("error"):
+		return parts
+	var job:={"side":s.active_side,"verb":"分进","name":"各部任务","ids":parts.ids,"points":parts.points,"site":{}}
+	var plan:=build(s,job,parts.when,["axes"],[])
+	plan.intent.axes=parts.axes
+	plan.title="分进令 · %d 项任务"%parts.axes.size()
+	return plan
+
+
 static func parse(s: GameState, raw: String) -> Dictionary:
+	if Axes.handles(s,raw):
+		return split_order(s,raw)
 	var text := raw.strip_edges().trim_suffix("。").trim_suffix("！").trim_prefix("大肥鱼").strip_edges()
 	if not ["侦察","侦查","突袭","空袭","突破","战线","守线","接防","坚守","守住","固守","扫清","肃清","务必","打下","先攻","先夺"].any(func(w):return w in text):
 		return {}
@@ -153,6 +171,8 @@ static func build(s: GameState, job: Dictionary, when: String, tasks: Array, fro
 
 
 static func describe(plan: Dictionary) -> String:
+	if plan.intent.has("axes"):
+		return Axes.describe(plan.intent.axes)
 	var tasks: Array = plan.intent.tasks
 	var lines := []
 	if "clear" in tasks:
@@ -200,6 +220,8 @@ func has(task: String) -> bool:
 func update(s: GameState, job: Dictionary, todo: Array) -> Array:
 	guards.clear()
 	status = ""
+	if spec.has("axes"):
+		return Axes.update(s,self)
 	if not cleared and has("clear"):
 		var left: Array = spec.contacts.filter(func(h):return not s.enemy_units_at(h,job.side).is_empty())
 		if not left.is_empty():
@@ -343,6 +365,9 @@ func deploying(s: GameState) -> bool:
 
 
 func on_station(s: GameState, uid: String) -> bool:
+	var reserve: Dictionary=spec.get("reserve_post",{})
+	if reserve.get("uid")==uid and reserve.turn==s.turn and reserve.phase==s.phase and s.unit_state[uid].hex==reserve.hex:
+		return true
 	return not course.is_empty() and course.turn==s.turn and course.phase==s.phase \
 		and course.rows.any(func(m):return m.uid==uid and m.to==s.unit_state[uid].hex)
 
@@ -365,8 +390,21 @@ func deploy(ai) -> bool:
 	return true
 
 
+func supply_first() -> bool:
+	return spec.has("axes") and spec.axes.any(func(a):return a.get("supply_first",false))
+
+
 func prepare(ai) -> bool:
 	var s: GameState = ai.state
+	if not repair.is_empty():
+		var bid:=repair
+		repair={}
+		var route: Dictionary=ai._walk_cached(bid.uid)
+		if assignments.has(bid.uid) and route.get("dist",{}).has(bid.hex) and ai._apply_move(bid.uid,bid.hex,route.dist,route):
+			s.log_event("参谋护路　%s 到达 %s 恢复交通"%[s.unit_name(bid.uid),Desk.location(bid.hex)])
+		else:
+			attempts.failed_repair=s.state_revision
+		return true
 	if spec.has("post") and s.unit_state[spec.post.uid].hex!=spec.post.hex:
 		var post: Dictionary = spec.post
 		var field: Dictionary = ai._walk_cached(post.uid)

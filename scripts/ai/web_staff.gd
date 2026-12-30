@@ -20,14 +20,10 @@ func _origin() -> String:
 
 
 static func site_payload(events: Array, intent: String, context: Dictionary = {}) -> Dictionary:
+	if not events.is_empty() and events[0].kind=="axes":
+		return {"intent":intent.strip_edges().left(480),"events":[{"kind":"axes"}]}
 	if not events.is_empty() and events[0].kind=="course":
-		var courses := []
-		for e in events:
-			var option := {}
-			for k in ["kind","style","units","armor","distance","gain","exposed","supply","column","estimated","raid"]:
-				option[k] = e.get(k)
-			courses.append(option)
-		return {"intent":intent.strip_edges().left(480),"events":courses}
+		return {"intent":intent.strip_edges().left(480),"events":course_facts(events)}
 	if not events.is_empty() and events[0].kind=="objective":
 		return {"intent":intent.strip_edges().left(480),"events":[{"kind":"objective","previous":events[0].previous}]}
 	var facts := []
@@ -59,6 +55,19 @@ static func site_payload(events: Array, intent: String, context: Dictionary = {}
 	if not context.is_empty():
 		payload["context"] = context
 	return payload
+
+
+func send_opponent(http: HTTPRequest, facts: Dictionary) -> Error:
+	var origin:=_origin()
+	if not origin.begins_with("https://") and not origin.begins_with("http://localhost:") and not origin.begins_with("http://127.0.0.1:"):
+		return ERR_UNAVAILABLE
+	http.accept_gzip=false
+	return http.request(origin+SITE_PATH,PackedStringArray(["Content-Type: application/json"]),
+		HTTPClient.METHOD_POST,JSON.stringify({"events":[facts]}))
+
+
+func receive_opponent(body: PackedByteArray) -> Dictionary:
+	return _object(body.get_string_from_utf8())
 
 
 func send(http: HTTPRequest, entered: String, intent: String, events: Array) -> String:

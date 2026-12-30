@@ -31,6 +31,12 @@ func _route_loss(uid: String, origin: String, at: String, left: int, view: Dicti
 	return best
 
 
+## 给部署推演复用同一套合法退路和未退足折损算法。
+func retreat_cost(s: GameState, uid: String, h: String, steps: int, view: Dictionary) -> int:
+	_s = s
+	return _route_loss(uid,h,h,steps,view,{})
+
+
 func _expected(h: String, cases: Dictionary, view: Dictionary) -> float:
 	var ids := _s.combat_retreat_units(_s.visible_defenders(h, _side))
 	if ids.is_empty():

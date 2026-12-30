@@ -33,6 +33,7 @@ var expected_relief := {}
 var _arrival_times := {}
 var _candidates := []
 var historical := false
+var preference := {}
 var _timed := false
 var _scores := {}
 
@@ -225,6 +226,13 @@ func _compare() -> void:
 			best = score
 			_choice = id
 			orders = jobs
+	# 只从当前仍可分配的纵队方案中选择，控制环任务或阶段变化即失效。
+	if preference.get("turn")==_s.turn and preference.objective==_objective and _s.phase==GameState.Phase.MOVEMENT:
+		for option in _candidates:
+			if option.plan_id==preference.id:
+				_choice=option.plan_id
+				orders=option.orders
+				break
 
 
 func _can_screen_now(uid: String, h: String) -> bool:

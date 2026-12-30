@@ -30,12 +30,15 @@ func _afb() -> void:
 	check("reject negation, different place and mixed deadlines",Goal.draft(s,"不要打下维捷布斯克").has("error")
 		and Goal.draft(s,RAW.replace("侦察维捷布斯克","侦察斯摩棱斯克")).has("error")
 		and Goal.draft(s,"本阶段"+RAW).has("error"))
-	check("do not broaden a division order",not Goal.draft(s,"第17装甲师打下维捷布斯克").has("goal"))
+	var named:=Goal.draft(s,"第17装甲师打下维捷布斯克")
+	check("do not broaden a division order",named.has("goal") and named.goal.verb=="分进" and named.goal.ids.size()==3
+		and named.goal.ids.all(func(u):return s.unit_def(u).formation=="17 Pz Div"))
 	check("coordinate objective",Goal.draft(s,"打下A14.21").get("goal",{}).get("points",[])==["A.14.21"])
 	dock._approve_goal()
 	var commander = app._staff_auto_brain
 	await _wait_auto()
 	await _settle()
+	check("assembly not interrupted while armor closes",dock._issue.is_empty())
 	var lines := "\n".join(s.all_log_lines)
 	print("AFB ",commander.counts," ",dock._receipts.get("axis","")," ",commander.brain.log_lines.filter(func(t):return "突袭" in t))
 	check("visible contact before strike",lines.find("参谋侦察")>=0 and lines.find("参谋侦察")<lines.find("空袭 A.") and commander.counts.air>0)

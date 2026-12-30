@@ -53,6 +53,8 @@ static func summary(paused: Goal) -> String:
 		limit = "限当前阶段"
 	elif paused.expires>=0:
 		limit = "剩余%d次己方行动，含当前行动"%(paused.expires-paused._turn+1)
+	if paused.mission.spec.has("axes"):
+		return Mission.Axes.describe(paused.mission.spec.axes).replace("\n","；")+"·"+limit
 	var labels := []
 	for t in paused.mission.spec.tasks:
 		if LABELS.has(t):
@@ -76,6 +78,8 @@ static func _resume(s: GameState, paused: Goal, added: Array) -> Dictionary:
 			or paused._turn!=s.turn or (paused.until_phase and paused.started_phase!=s.phase_key()) \
 			or (paused.expires>=0 and paused.expires<s.turn):
 		return {"error":"没有可续行的全军原令。请重新指定主目标。"}
+	if paused.mission.spec.has("axes"):
+		return {"error":"调整分进任务时，请重新列明各部目标。"}
 	var spec := paused.mission.spec.duplicate(true)
 	for task in added:
 		if task not in ["road","gap","line","breakthrough"]:

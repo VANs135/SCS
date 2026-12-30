@@ -309,6 +309,11 @@ func _assault_queue() -> void:
 func _staff_spearhead() -> void:
 	_staff_lead.clear()
 	if planner.staff_points.is_empty():
+		var lead: String=planner.opponent.get("lead","")
+		if lead!="" and state.phase==GameState.Phase.MOVEMENT and lead in _queue and lead not in fj_bridge.guards \
+				and lead not in _opening_ids and not planner.is_reserved(lead) and not line_screen.posts.has(lead) \
+				and not field_front.guards.has(lead) and not line_screen.orders.has(lead) and not planner.corridor.has_task(lead):
+			_staff_lead.append(lead)
 		return
 	var ranked := []
 	for u in _queue:
@@ -333,6 +338,8 @@ func _step_move() -> bool:
 		_build_queue(targets)
 		_assault_queue()
 		_staff_spearhead()
+		if staff_mission!=null and staff_mission.spec.has("axes"):
+			_staff_lead.assign(staff_mission.assignments.keys())
 		var protected_ids := staff_reserved+fj_bridge.guards+_opening_ids+_staff_lead
 		var assault_group: Array = objective_attack.targets.get(objective_attack.focus,{}).get("attackers",[])
 		front_sectors.plan(state,side,planner,field_front,line_screen,_queue,protected_ids+assault_group,_walk_cached,
@@ -471,9 +478,18 @@ func _step_move() -> bool:
 					return true
 			line_screen.posts.erase(uid)
 		var directive := staff_campaign.task(uid) if staff_campaign != null else {}
-		if uid in _staff_lead and not planner.staff_points.is_empty():
+		if staff_mission!=null and staff_mission.spec.has("axes"):
+			directive=Mission.Axes.directive(state,staff_mission,uid)
+			if directive.is_empty():
+				continue
+		elif uid in _staff_lead and not planner.staff_points.is_empty():
 			directive = {"primary":planner.staff_points,"targets":planner.staff_points,"guards":[],
 				"hold":false,"supplied":true,"posture":"press","line":[]}
+		elif uid in _staff_lead and planner.opponent.get("lead")==uid and not planner.is_reserved(uid):
+			var points := [planner.opponent.hex]
+			var defend: bool=planner.opponent.action in ["hold","seal"]
+			directive={"primary":points,"targets":points,"guards":[],"hold":false,
+				"supplied":true,"posture":"secure" if defend else "press","line":[]}
 		if directive.get("sector","")=="interdict":
 			var post: String = directive.primary[0]
 			if start!=post and state.stack_room_at(post,side,[uid])>0 and state.enemy_units_at(post,side).is_empty():
@@ -627,6 +643,8 @@ func _step_move() -> bool:
 						or bool(p.get("met", false)) or not (p.get("route") is Array):
 					continue
 				var route: Array = p.get("route", [])
+				if directive.has("axis_route") and directive.axis_route!=route:
+					continue
 				if route.size() < 2:
 					continue
 				var ridx := route.find(start)
@@ -701,6 +719,10 @@ func _step_move() -> bool:
 			var stack := int(occupied.get(h, 0))
 			if stack > 0 and state.stack_room_at(h, side) <= 0:
 				continue
+			if staff_mission!=null and staff_mission.spec.has("axes") and not open_any:
+				# 分进时优先占不同的封口位置，不在同一格堆满几个营。
+				if stack>=2 or (stack>0 and not state.is_enemy_zoc(h,side) and h!=goal):
+					continue
 			var cost := float(reach[hx])
 			var sc: float = evaluator.move_score(uid, start, h, stack, leave_entry, start_pull, start_tw)
 			if check_density and not is_exit_hit:
@@ -714,6 +736,10 @@ func _step_move() -> bool:
 			if historic_goal != "" and goal == historic_goal and not is_exit_hit:
 				sc += 2.5 * float(goal_d - d)
 			if not directive.is_empty() and not is_exit_hit:
+				if staff_mission!=null and staff_mission.spec.has("axes"):
+					sc-=12.0*stack
+				if not directive.get("flank",[]).is_empty():
+					sc+=14.0*Mission.Axes.cover(state,uid,h,directive.flank)
 				sc += float(goal_d - d) * (5.5 if directive.posture == "press" else 3.8)
 				if h == goal:
 					sc += 9.0
@@ -739,6 +765,21 @@ func _step_move() -> bool:
 			if float(a["cost"]) != float(b["cost"]):
 				return float(a["cost"]) < float(b["cost"])
 			return str(a["hx"]) < str(b["hx"]))
+		# 前出单位本身可抵消敌控。用试走后的补给网比较前几处落点，避免按旧补给图否决封口。
+		if directive.has("axis_route") and not open_any and Mission.Supply.judged(state,side) and Mission.Supply.supplied(state,side,uid):
+			var protect: bool=staff_mission.supply_first()
+			var safe:=[]
+			for i in mini(5,cands.size()):
+				var trial:=Mission.Supply.preview(state,uid,cands[i].hx)
+				if protect:
+					if Mission.Supply.preserves(state,trial,side,uid):safe.append(cands[i])
+				elif Mission.Supply.supplied(trial,side,uid):
+					if i>0:
+						cands.push_front(cands.pop_at(i))
+					break
+			if protect:
+				if safe.is_empty():continue
+				cands.assign(safe)
 		var pick := ""
 		var pick_score := -INF
 		var top_n := mini(cands.size(), ACE_LOOKAHEAD_TOP_K) if difficulty == "ace" else 1
@@ -1155,6 +1196,8 @@ func combat_choice() -> Dictionary:
 		# 守线单位可以从原地支援要点作战，战后推进仍排除它们。
 		var ids: Array = _scope_ids(state.attackers_for(h, side)).filter(func(u):
 			return u not in held or (strongpoint and line_screen.posts.has(u) and u not in staff_reserved and u not in fj_bridge.guards))
+		if staff_mission!=null and staff_mission.spec.has("axes"):
+			ids=ids.filter(func(u):return Mission.Axes.attack_allowed(state,staff_mission,u,h))
 		if ids.is_empty():
 			continue
 		var p: Dictionary = state.forecast_combat(h, ids)
@@ -1171,6 +1214,8 @@ func combat_choice() -> Dictionary:
 		if not decisive and h not in planner.emergency_hexes and objective_attack.risky(state,side,h,p,ids):
 			continue
 		var tw_c: float = evaluator.target_weight(h)
+		if staff_mission!=null and staff_mission.spec.has("axes") and ids.any(func(u):return h in staff_mission.assignments[u].cells):
+			tw_c+=5.0
 		if staff_mission!=null and h==staff_mission.focus(state):
 			tw_c+=4.0
 		if staff_mission!=null and staff_mission.has("armor") and staff_mission.near(h):
@@ -1213,6 +1258,8 @@ func combat_choice() -> Dictionary:
 			sc+=3.0
 		if h==ring.focus and col>=4 and float(ex.get("ev",0.0))>0.0:
 			sc+=2.5
+		if h==planner.opponent.get("hex","") and float(ex.get("ev",0.0))>0.0:
+			sc+=2.0
 		if h==objective_attack.focus and float(ex.get("ev",0.0))>0.0:
 			sc+=3.0
 		if field_front.pursuit.has(h) and float(ex.get("ev",0.0))>0.0:
@@ -1311,6 +1358,8 @@ func _step_overrun() -> bool:
 				continue
 			var force := state.overrun_attackers(u,h)
 			if force.is_empty() or force.any(func(x):return not is_in_scope(x) or x in held):
+				continue
+			if staff_mission!=null and staff_mission.spec.has("axes") and force.any(func(x):return not Mission.Axes.attack_allowed(state,staff_mission,x,h)):
 				continue
 			var p: Dictionary = state.forecast_combat(h, force, true)
 			if p.is_empty() or int(p.get("column", -1)) + int(p.get("shift", 0)) < OVERRUN_MIN_COL:
