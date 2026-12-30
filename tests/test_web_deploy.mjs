@@ -40,6 +40,15 @@ globalThis.fetch = async (url,options)=>{
   assert.equal(url,'https://api.deepseek.com/chat/completions');
   assert.equal(options.headers.Authorization,'Bearer offline-service-only');
   const payload = JSON.parse(JSON.parse(options.body).messages[1].content);
+  if (payload.intent?.includes('米乌斯河')) {
+    assert.match(JSON.parse(options.body).messages[0].content,/encircle/);
+    const orders=payload.intent.split('，').map((text,i)=>({text,action:i?'advance':'encircle'}));
+    return Response.json({choices:[{finish_reason:'stop',message:{content:JSON.stringify({orders})}}]});
+  }
+  if (payload.kind==='opponent') {
+    assert.match(JSON.parse(options.body).messages[0].content,/rush_exit/);
+    return Response.json({choices:[{finish_reason:'stop',message:{content:'{"choice":2}'}}]});
+  }
   if (payload.courses) {
     assert.equal(payload.courses.length,2);
     assert.match(JSON.parse(options.body).messages[0].content,/courses/);
@@ -109,7 +118,16 @@ try {
     events:[option,{...option,style:'flank',column:-1,estimated:false,exposed:0}],intent:'向维捷布斯克推进'})});
   assert.equal(comparison.status,200);
   assert.deepEqual(await comparison.json(),{choice:2,brief:'建议从侧翼接近。'});
-  console.log('PASS  packaged course recommendation, simulated provider only');
+    console.log('PASS  packaged course recommendation, simulated provider only');
+    const bid={action:'seal',value:10,distance:2,support:1,enemy:2,uncertain:true,urgent:true,commit:1,delayed:0};
+    const opponent=await local(enabled.url+'/api/staff',{...request,body:JSON.stringify({events:[
+      {kind:'opponent',work:'AFB',side:'axis',left:5,cut:0,gaps:1,reserve:2,options:[bid,{...bid,action:'local'}]}]})});
+    assert.deepEqual(await opponent.json(),{choice:2});
+    console.log('PASS  packaged opponent decision, simulated provider only');
+    const axes=await local(enabled.url+'/api/staff',{...request,body:JSON.stringify({
+      intent:'你在本回合对米乌斯河方向合围敌军，斯大林诺方向挺进就行',events:[{kind:'axes'}]})});
+    assert.deepEqual((await axes.json()).orders.map(o=>o.action),['encircle','advance']);
+    console.log('PASS  packaged ROS split order, simulated provider only');
 } finally { enabled.server.close(); }
 
 // Brotli 预压缩：构建阶段生成 *.br，服务端按 Accept-Encoding 返回；缺失或客户端拒绝时回退原文件。

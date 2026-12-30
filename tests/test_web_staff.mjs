@@ -38,6 +38,66 @@ async function start(t, {env={}, provider=() => completion(advice)}={}) {
       method:'POST', headers:{...headers,...overrides},body:JSON.stringify(obj)})};
 }
 
+test('opponent: aggregate military facts only, no staff chat, isolated choice and shared budget',async t=>{
+  const option={action:'advance',value:54,distance:7,support:1,enemy:2,uncertain:true,urgent:false,commit:1,delayed:0};
+  const facts={kind:'opponent',work:'ROS',side:'axis',left:10,cut:0,gaps:3,reserve:7,options:[option,{...option,action:'local'}]};
+  let answer={choice:1};
+  const c=await start(t,{provider:()=>completion(answer)});
+  for (const bad of [{intent:'secret'},{context:{}},{events:[facts,facts]}, ...[
+    {work:'???'},{side:'german'},{orders:[]},{left:-9},{options:[option]},
+    ...[{hex:'A1.2'},{action:'rush_exit'},{enemy:-1},{uncertain:1},{uid:'u'},{delayed:1}].map(x=>({options:[{...option,...x},facts.options[1]]})),
+  ].map(x=>({events:[{...facts,...x}]}))]) {
+    assert.equal((await c.post({events:[facts],...bad})).status,400);
+  }
+  assert.equal(c.calls.length,0);
+  assert.deepEqual(await (await c.post({events:[facts]})).json(),answer);
+  const input=JSON.parse(c.calls[0].opt.body);
+  assert.deepEqual(JSON.parse(input.messages[1].content),facts);
+  assert.equal(input.max_tokens,48);
+  assert.doesNotMatch(input.messages[0].content,/大肥鱼/);
+  assert.match(input.messages[0].content,/rush_exit/);
+  const ins={...facts,work:'INS',side:'allied',options:['split_and_advance','rush_exit'].map(action=>({...option,action,missing:2,late:0}))};
+  assert.deepEqual(await (await c.post({events:[ins]})).json(),answer);
+  for (answer of [{choice:1,order:'move'},{choice:0},{choice:3},{choice:1.5},{choice:'1'}]) {
+    assert.equal((await c.post({events:[facts]})).status,502);
+  }
+  const limit=await start(t,{env:{SCS_STAFF_DAILY_LIMIT:'1'},provider:()=>completion({choice:2})});
+  assert.equal((await limit.post({events:[facts]})).status,200);
+  assert.equal((await limit.post()).status,429);
+});
+
+test('ROS: multi-axis orders retain the original clauses and omit discussion history',async t=>{
+  const payload={intent:'13装、14装合围前方敌军，16装往斯大林诺方向挺进，维京师清理9.10附近敌军',events:[{kind:'axes'}]};
+  const orders=payload.intent.split('，').map((text,i)=>({text,action:['encircle','advance','clear'][i]}));
+  let result={orders};
+  const c=await start(t,{provider:()=>completion(result)});
+  assert.equal((await c.post({...payload,context:{history:[]}})).status,400);
+  assert.equal((await c.post({...payload,events:[{kind:'axes',ids:['C011']}]})).status,400);
+  assert.deepEqual(await (await c.post(payload)).json(),result);
+  const req=JSON.parse(c.calls[0].opt.body);
+  assert.match(req.messages[0].content,/encircle/);
+  assert.deepEqual(JSON.parse(req.messages[1].content),{intent:payload.intent});
+  for (const bad of [{text:'改派友军'},{action:'move'},{uid:'C011'}]) {
+    result={orders:[{...orders[0],...bad}]};
+    assert.equal((await c.post(payload)).status,502);
+  }
+});
+
+test('AFB, FJ, INS: preserve unit names, phase limit, locations and coordinates in parallel orders',async t=>{
+  let result;
+  const c=await start(t,{provider:()=>completion(result)});
+  for(const [intent,actions] of [
+    ['本阶段7装、20装合围前方敌军，10摩向奥尔沙方向挺进',['encircle','advance']],
+    ['GpKil夺取穆尔代克铁路桥，Spui战斗群向多德雷赫特桥挺进',['capture','advance']],
+    ['18伞团向埃因霍温挺进，海因克战斗群清理E4.14附近敌军',['advance','clear']]
+  ]){
+    result={orders:intent.split('，').map((text,i)=>({text,action:actions[i]}))};
+    assert.deepEqual(await (await c.post({intent,events:[{kind:'axes'}]})).json(),result);
+    const {messages}=JSON.parse(c.calls.at(-1).opt.body);
+    assert.deepEqual(JSON.parse(messages[1].content),{intent});
+  }
+});
+
 test('march: forward only local options, allow the different board coordinates',async t=>{
   const march = {kind:'march', aim:'advance', at:'45.08', destination:'45.09', count:1, caution:false};
   const cover = {...march, aim:'cover', at:'A11.7', destination:'A9.6', caution:true};
@@ -81,6 +141,25 @@ test('course: only numbered deployment summaries and advice',async t=>{
   }
   const falseOrder=await start(t,{provider:()=>completion({choice:1,brief:'已经执行'})});
   assert.deepEqual(await (await falseOrder.post(body)).json(),{choice:1,brief:''});
+});
+
+test('course trials: bounded local estimates only, no unit or combat identifiers',async t=>{
+  const trial={take:83,hold:49,goal:-1,counter:42,ownMin:0,ownMax:2,enemyMin:1,enemyMax:1,flank:true,cut:0,orderGain:0};
+  const a={kind:'course',style:'armor',units:2,armor:1,distance:2,gain:2,exposed:1,supply:true,column:4,estimated:false,raid:true,trial};
+  const b={...a,style:'direct',raid:false,trial:{...trial,take:42,hold:42,counter:0,orderGain:13}};
+  const body={intent:'夺取要点',events:[a,b]};
+  const c=await start(t,{provider:()=>completion({choice:1,brief:'建议主力接敌。'})});
+  for(const bad of [{uid:'secret'},{take:101},{goal:27},{counter:8},{hold:80},{cut:-1},{flank:1},{orderGain:12},{enemyMin:2},{ownMax:-1}]){
+    assert.equal((await c.post({...body,events:[{...a,trial:{...trial,...bad}},b]})).status,400);
+  }
+  for(const trial of [null,undefined,{},[]]){
+    assert.equal((await c.post({...body,events:[a,{...b,trial}]})).status,400);
+  }
+  assert.equal(c.calls.length,0);
+  assert.equal((await c.post(body)).status,200);
+  const sent=JSON.parse(c.calls[0].opt.body);
+  assert.deepEqual(JSON.parse(sent.messages[1].content).courses,body.events);
+  assert.match(sent.messages[0].content,/orderGain/);
 });
 
 test('objective: separate paused orders from history and reject unbounded model output', async t=>{

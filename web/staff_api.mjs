@@ -38,7 +38,7 @@ async function loadPersona() {
     try {
       const data = JSON.parse(await readFile(url, 'utf8'));
       if (typeof data?.style !== 'string' || !data.style.trim() || !isObject(data.tasks) ||
-          !['consult','interpret','operation','objective','course'].every(k => typeof data.tasks[k] === 'string' && data.tasks[k].trim()))
+          !['consult','interpret','operation','objective','course','opponent','axes'].every(k => typeof data.tasks[k] === 'string' && data.tasks[k].trim()))
         throw new Error('invalid staff persona');
       return data;
     } catch (e) {
@@ -116,22 +116,66 @@ function modelContext(context) {
   return out;
 }
 
+function validTrial(e, number) {
+  const t=e.trial;
+  if (!only(t,['take','hold','goal','counter','ownMin','ownMax','enemyMin','enemyMax','flank','cut','orderGain'])) return false;
+  return [t.take,t.hold,t.goal,t.counter].every(v=>number(v,-1,100)) &&
+    number(t.ownMin,0,50) && number(t.ownMax,t.ownMin,50) &&
+    number(t.enemyMin,0,50) && number(t.enemyMax,t.enemyMin,50) &&
+    typeof t.flank==='boolean' && (e.supply ? number(t.cut,0,1) : t.cut===-1) &&
+    number(t.orderGain,0,5000) && (!e.raid || t.orderGain===0) &&
+    (t.take>=0 ? e.exposed>0 : !e.raid && t.ownMax===0 && t.enemyMax===0 && t.orderGain===0) &&
+    (t.take>0 && t.counter>=0 ? t.hold>=0 && t.hold<=t.take && Math.abs(t.hold-t.take*(100-t.counter)/100)<=1.5 : t.hold===-1) &&
+    (t.goal===-1 || t.goal===100 || (t.take>0 && t.goal===t.take));
+}
+
+// 对手与参谋共用站点额度，消息严格隔离。没有玩家文本、格号、部队编号或上下文入口。
+function opponentFacts(body) {
+  if (!only(body,['events']) || !Array.isArray(body.events) || body.events.length!==1) return null;
+  const e=body.events[0];
+  const count=(v,max=4096)=>Number.isInteger(v) && v>=0 && v<=max;
+  const sides=new Map([['INS',['allied','german']],['AFB',['axis','soviet']],['ROS',['axis','soviet']],['FJ',['axis','allied']]]);
+  if (!only(e,['kind','work','side','left','cut','gaps','reserve','options']) || !sides.get(e.work)?.includes(e.side) ||
+      !(e.left===-1 || count(e.left,999)) || ![e.cut,e.gaps,e.reserve].every(n=>count(n)) ||
+      !Array.isArray(e.options) || e.options.length<2 || e.options.length>4) return null;
+  const modes=['split_and_advance','restore_corridor','rush_exit'];
+  const corridor=modes.includes(e.options[0]?.action);
+  if (corridor && (e.work!=='INS' || e.side!=='allied' || new Set(e.options.map(o=>o?.action)).size!==e.options.length)) return null;
+  for (const [i,o] of e.options.entries()) {
+    const extras=corridor ? ['missing','late'] : ['junction','bridge'];
+    if (!only(o,['action','value','distance','support','enemy','uncertain','urgent','commit','delayed',...extras]) ||
+        !count(o.value,999) || !count(o.distance,999) || ![o.support,o.enemy,o.commit,o.delayed].every(n=>count(n)) ||
+        typeof o.uncertain!=='boolean' || typeof o.urgent!=='boolean') return null;
+    if (corridor ? (!modes.includes(o.action) || !count(o.missing,7) || !count(o.late,o.delayed)) :
+        (extras.some(k=>o[k]!==undefined && typeof o[k]!=='boolean') ||
+         o.commit>1 || o.delayed!==0 || !(i===e.options.length-1 ? o.action==='local' : ['advance','hold','counter','seal'].includes(o.action)))) return null;
+  }
+  return e;
+}
+
 function validate(body, roster) {
+  if (body?.events?.[0]?.kind==='opponent') return opponentFacts(body);
   const course = body?.events?.[0]?.kind === 'course';
+  const axes = body?.events?.[0]?.kind === 'axes';
   const objective = body?.events?.[0]?.kind === 'objective';
   const interpret = body?.events?.[0]?.kind === 'interpret';
   const campaign = body?.events?.[0]?.kind === 'operation';
   const context = body?.context === undefined ? null : validateContext(body.context);
   if (body?.context !== undefined && !context) return null;
   if (!only(body, ['intent', 'events', 'context']) || typeof body.intent !== 'string' ||
-      body.intent.length > (campaign || interpret || objective || course ? 480 : 160) || /[\x00-\x1f\x7f]|sk-/i.test(body.intent) ||
+      body.intent.length > (campaign || interpret || objective || course || axes ? 480 : 160) || /[\x00-\x1f\x7f]|sk-/i.test(body.intent) ||
       !Array.isArray(body.events) || !body.events.length || body.events.length > (campaign ? 5 : 4)) return null;
+  if (axes) {
+    if (body.context!==undefined || !body.intent.trim() || body.events.length!==1 || !only(body.events[0],['kind'])) return null;
+    return {intent:body.intent};
+  }
   if (course) {
     if (body.context!==undefined || !body.intent.trim() || body.events.length<2 || body.events.length>3) return null;
     const styles = new Set();
     const number = (v,min,max)=>Number.isInteger(v) && v>=min && v<=max;
     for (const e of body.events) {
-      if (!only(e,['kind','style','units','armor','distance','gain','exposed','supply','column','estimated','raid']) ||
+      if (!only(e,['kind','style','units','armor','distance','gain','exposed','supply','column','estimated','raid','trial']) ||
+          (body.events[0].trial===undefined ? e.trial!==undefined : !validTrial(e,number)) ||
           e.kind!=='course' || !['direct','flank','screen','armor'].includes(e.style) || styles.has(e.style) ||
           !number(e.units,1,2) || !number(e.armor,0,e.units) || !number(e.distance,0,500) || !number(e.gain,1,500) ||
           !number(e.exposed,0,e.units) || !number(e.column,-1,20) ||
@@ -244,15 +288,17 @@ function validate(body, roster) {
 }
 
 async function ask(fetchImpl, key, facts, events, signal) {
+  const opponent = events[0].kind === 'opponent';
+  const axes = events[0].kind === 'axes';
   const objective = events[0].kind === 'objective';
   const interpret = events[0].kind === 'interpret';
   const result = await fetchImpl(ENDPOINT, {
     method: 'POST', redirect: 'error', signal,
     headers: {'Content-Type':'application/json', 'Authorization':'Bearer ' + key},
     body: JSON.stringify({
-      model: 'deepseek-flash', thinking: {type:'disabled'}, max_tokens:interpret ? 768 : 384, stream:false,
+      model: 'deepseek-flash', thinking: {type:'disabled'}, max_tokens:opponent ? 48 : interpret || axes ? 768 : 384, stream:false,
       response_format:{type:'json_object'},
-      messages: [{role:'system', content:facts.courses ? promptFor('course') : objective ? promptFor('objective') : interpret ? INTERPRET : facts.orders ? OPERATION : SYSTEM}, {role:'user', content:JSON.stringify(facts)}],
+      messages: [{role:'system', content:axes ? PERSONA.tasks.axes : opponent ? PERSONA.tasks.opponent : facts.courses ? promptFor('course') : objective ? promptFor('objective') : interpret ? INTERPRET : facts.orders ? OPERATION : SYSTEM}, {role:'user', content:JSON.stringify(facts)}],
     }),
   });
   if (!result.ok) {
@@ -269,6 +315,18 @@ async function ask(fetchImpl, key, facts, events, signal) {
   const c = JSON.parse(Buffer.concat(chunks).toString('utf8'))?.choices?.[0];
   if (c?.finish_reason !== 'stop' || typeof c?.message?.content !== 'string') return null;
   const data = JSON.parse(c.message.content);
+  if (axes) {
+    if (!only(data,['orders']) || !Array.isArray(data.orders) || !data.orders.length || data.orders.length>5 ||
+        !data.orders.every(o=>only(o,['action','text','verb']) &&
+          ['encircle','advance','clear','capture','relieve','reduce','screen','supply'].includes(o.action) &&
+          typeof o.text==='string' && o.text.trim() && facts.intent.includes(o.text) &&
+          (!('verb' in o) || (typeof o.verb==='string' && /^[一-龥]{1,6}$/u.test(o.verb) && o.text.includes(o.verb))))) return null;
+    return data;
+  }
+  if (opponent) {
+    return only(data,['choice']) && Number.isInteger(data.choice) && data.choice>=1 && data.choice<=facts.options.length
+      ? {choice:data.choice} : null;
+  }
   if (objective) {
     const tasks = new Set(['scout','air','armor','breakthrough','line','clear','hold','relief','road','gap']);
     if (!only(data,['action','target','limit','tasks']) || !['capture','reach','clear','continue','clarify'].includes(data.action) ||
@@ -364,7 +422,7 @@ export function createStaffHandler({readJsonBody, roster, env = process.env, fet
     minute.push(time);
     const ctrl = new AbortController();
     const abort = () => ctrl.abort();
-    const timeout = setTimeout(abort, 15000);
+    const timeout = setTimeout(abort, facts.kind==='opponent' ? 8000 : 15000);
     res.once('close', abort);
     try {
       const advice = await ask(fetchImpl, key, facts, body.events, ctrl.signal);
