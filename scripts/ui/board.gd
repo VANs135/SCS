@@ -96,6 +96,8 @@ var march_step_time := 0.085
 var _march_t := 0.0
 ## host uid -> [{uid, anchor}]：被携带者缩小贴到携带者算子上。
 var carried_badges: Dictionary = {}
+## 联机花色只显示己方算子：由 app 设为当前视角方；空串（单机）不做限制。
+var viewer_side := ""
 
 ## 空降落盘：单位先出现在格子上方，再落到格里。按 hex 记录已经过的动画时间。
 const LANDING_TIME := 0.50
@@ -1539,6 +1541,8 @@ func _draw() -> void:
 		_draw_carried_badges(top, rect, draw_w, fade)
 		# 联机：最后动这枚算子的玩家花色标在算子右上角（扑克牌角标）。
 		var mover_suit := int(state.unit_state[top].get("mover_suit", -1))
+		if viewer_side != "" and str(state.unit_side(top)) != viewer_side:
+			mover_suit = -1
 		if mover_suit >= 0:
 			_draw_mover_suit_badge(mover_suit, rect, draw_w, fade)
 		if exploit_hexes.has(hx):

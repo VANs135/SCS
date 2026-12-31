@@ -73,37 +73,47 @@ func _run() -> void:
 	check("a2 移动 u2 被接受", bool(out2.get("ok", false)), true)
 	check("u2 记录 a2 的花色", int(s.state.unit_state[u2].get("mover_suit", -1)), 1)
 
-	# 视图与客机镜像：紧凑视图只给动过的算子带 moverSuit，镜像落到本地状态。
+	# 视图与客机镜像：花色只给己方席位；对手视图不出现花色。
+	s.mark_slim("a")
 	s.mark_slim("b")
-	s.mark_slim("b2")
-	var view_b: Dictionary = s.view_for("b")
-	var vu1: Dictionary = (view_b.get("units", {}) as Dictionary).get(u1, {})
-	var vu2: Dictionary = (view_b.get("units", {}) as Dictionary).get(u2, {})
-	check("紧凑视图带 u1 moverSuit=0", int(vu1.get("moverSuit", -1)), 0)
-	check("紧凑视图带 u2 moverSuit=1", int(vu2.get("moverSuit", -1)), 1)
-	# 找一个没动过的苏军，紧凑视图不应带该键。
+	var view_a: Dictionary = JSON.parse_string(JSON.stringify(s.view_for("a")))
+	var view_b: Dictionary = JSON.parse_string(JSON.stringify(s.view_for("b")))
+	var au1: Dictionary = (view_a["units"] as Dictionary).get(u1, {})
+	var au2: Dictionary = (view_a["units"] as Dictionary).get(u2, {})
+	check("己方紧凑视图带 u1 moverSuit=0", int(au1.get("moverSuit", -1)), 0)
+	check("己方紧凑视图带 u2 moverSuit=1", int(au2.get("moverSuit", -1)), 1)
+	var bu1: Dictionary = (view_b["units"] as Dictionary).get(u1, {})
+	var bu2: Dictionary = (view_b["units"] as Dictionary).get(u2, {})
+	check("对手紧凑视图看不到 u1 花色", bu1.has("moverSuit"), false)
+	check("对手紧凑视图看不到 u2 花色", bu2.has("moverSuit"), false)
 	var idle_uid := ""
 	for raw in s.state.unit_state.keys():
 		var uid := str(raw)
-		if str(s.state.unit_side(uid)) == "soviet" and s.state.is_alive(uid) \
-				and uid != u1 and uid != u2:
+		if str(s.state.unit_side(uid)) == "soviet" and s.state.is_alive(uid) 				and uid != u1 and uid != u2:
 			idle_uid = uid
 			break
 	if idle_uid != "":
-		var vidle: Dictionary = (view_b.get("units", {}) as Dictionary).get(idle_uid, {})
+		var vidle: Dictionary = (view_b["units"] as Dictionary).get(idle_uid, {})
 		check("未动算子紧凑视图不出现 moverSuit", vidle.has("moverSuit"), false)
 
-	var mirror := GameState.new()
-	mirror.load_work("rostov-41", "2.2", 23)
-	ViewMirror.apply(mirror, JSON.parse_string(JSON.stringify(view_b)))
-	check("镜像 u1 花色", int(mirror.unit_state[u1].get("mover_suit", -1)), 0)
-	check("镜像 u2 花色", int(mirror.unit_state[u2].get("mover_suit", -1)), 1)
+	var mirror_a := GameState.new()
+	mirror_a.load_work("rostov-41", "2.2", 23)
+	ViewMirror.apply(mirror_a, view_a)
+	check("己方镜像 u1 花色", int(mirror_a.unit_state[u1].get("mover_suit", -1)), 0)
+	check("己方镜像 u2 花色", int(mirror_a.unit_state[u2].get("mover_suit", -1)), 1)
+	var mirror_b := GameState.new()
+	mirror_b.load_work("rostov-41", "2.2", 23)
+	ViewMirror.apply(mirror_b, view_b)
+	check("对手镜像 u1 花色隐藏", int(mirror_b.unit_state[u1].get("mover_suit", -9)), -1)
+	check("对手镜像 u2 花色隐藏", int(mirror_b.unit_state[u2].get("mover_suit", -9)), -1)
 	if idle_uid != "":
-		check("镜像未动算子花色为默认 -1", int(mirror.unit_state[idle_uid].get("mover_suit", -9)), -1)
+		check("己方镜像未动算子花色为默认 -1", int(mirror_a.unit_state[idle_uid].get("mover_suit", -9)), -1)
 
-	# 完整视图（未声明紧凑的旧客端）也带 moverSuit。
+	# 完整视图（未声明紧凑的旧客端）同样只给己方花色，对手视角为 -1。
 	var view_full: Dictionary = s.view_for("a")
-	check("完整视图带 moverSuit", int((view_full["units"][u1] as Dictionary).get("moverSuit", -1)), 0)
+	check("己方完整视图带 moverSuit", int((view_full["units"][u1] as Dictionary).get("moverSuit", -1)), 0)
+	var view_full_b: Dictionary = s.view_for("b2")
+	check("对手完整视图隐藏 moverSuit", int((view_full_b["units"][u1] as Dictionary).get("moverSuit", 0)), -1)
 
 	# 4 人同方：四席拿到四个不同花色。
 	var game2 := GameState.new()

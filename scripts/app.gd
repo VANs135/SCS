@@ -11921,6 +11921,7 @@ func _refresh() -> void:
 				str(_net_pending_barrage.get("target", "")),
 				"点空军栏可插入空袭（1.6b）" if _air_chip_clickable else "等待结算"]
 	board.show_vp = show_vp
+	board.viewer_side = local_side
 	board.objective_sides = vp_result.get("objectiveSides", {})
 	var layers := {"a": {}, "b": {}} if state.setup_active else _zoc_layers()
 	board.overlay_zoc = layers["a"]

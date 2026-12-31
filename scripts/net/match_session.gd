@@ -1185,9 +1185,10 @@ func _is_slim(seat: String) -> bool:
 	return slim_seats.has(str(seat))
 
 
-## 本席视图：公共局面只构一份（_view_base），各席按需再补本席字段。
+## 本席视图：公共局面只构一份（_view_base），各席按需再补本席字段；
+## 玩家花色只发给己方席位，对手视图里不出现。
 func view_for(seat: String) -> Dictionary:
-	return _seat_view(_view_base(_is_slim(seat)), str(seat))
+	return _seat_view(_view_base_with_suits(_view_base(_is_slim(seat)), seat_side(seat)), str(seat))
 
 
 ## 单枚原子的视图条目。compact=true 时只写非默认字段（客机 ViewMirror 按缺省值补齐），
@@ -1197,13 +1198,10 @@ func _unit_view(uid: String, st: Dictionary, compact: bool) -> Dictionary:
 	# unit_side(uid) 就是 controller 覆盖值（缺省为定义方）；顺带省掉两次函数查表。
 	var ctrl := str(st.get("controller", def_ctrl))
 	var hx := str(st.get("hex", ""))
-	var mover_suit := int(st.get("mover_suit", -1))
 	if compact:
 		var u := {"hex": hx, "side": ctrl}
 		if ctrl != def_ctrl:
 			u["controller"] = ctrl
-		if mover_suit != -1:
-			u["moverSuit"] = mover_suit
 		if bool(st.get("face_back", false)):
 			u["faceBack"] = true
 		if bool(st.get("step_loss", false)):
@@ -1280,7 +1278,7 @@ func _unit_view(uid: String, st: Dictionary, compact: bool) -> Dictionary:
 		"roadMarched": bool(st.get("road_marched", false)),
 		"airMoves": int(st.get("air_moves", 0)),
 		"stadiumJumper": bool(st.get("stadium_jumper", false)),
-		"moverSuit": mover_suit,
+		"moverSuit": -1,
 	}
 
 
@@ -1350,6 +1348,34 @@ func _view_base(compact: bool, lean_commit: bool = false) -> Dictionary:
 	else:
 		base["reinfDue"] = state.due_reinforcements.duplicate(true)
 	return base
+
+
+## 花色隐私：只把己方算子的最后行动花色写进本席视图，对手算子保持 -1/省略；
+## 只有动过的算子做浅拷贝改写，其余条目与公共底共享，开销很小。
+func _view_base_with_suits(base: Dictionary, viewer_side: String) -> Dictionary:
+	if viewer_side == "":
+		return base
+	var units: Dictionary = base.get("units", {})
+	var unit_state: Dictionary = state.unit_state
+	var own := {}
+	for raw_uid in units.keys():
+		var uid := str(raw_uid)
+		if str(state.unit_side(uid)) != viewer_side:
+			continue
+		var suit := int((unit_state.get(uid, {}) as Dictionary).get("mover_suit", -1))
+		if suit < 0:
+			continue
+		var u: Dictionary = (units[raw_uid] as Dictionary).duplicate()
+		u["moverSuit"] = suit
+		own[raw_uid] = u
+	if own.is_empty():
+		return base
+	var out: Dictionary = base.duplicate()
+	var units_copy: Dictionary = units.duplicate()
+	for raw_uid in own.keys():
+		units_copy[raw_uid] = own[raw_uid]
+	out["units"] = units_copy
+	return out
 
 
 ## 在公共局面上补本席专属字段（浅拷贝：大块公共数据各席共享只读）。
@@ -1461,16 +1487,21 @@ func _committed_for_seats(events: Array, logs_reset: bool = false) -> Dictionary
 		logs_reset_lines = state.log_lines.duplicate()
 	var messages := {}
 	# 同一笔提交的公共局面只构一份（紧凑/完整各至多一份）；轻量指纹只读公共字段，也只算一次。
+	var raw_bases := {}
 	var bases := {}
 	var stamps := {}
 	for s in seats:
 		var seat := str(s)
 		var compact := _is_slim(seat)
-		if not bases.has(compact):
-			bases[compact] = _view_base(compact, true)
-			stamps[compact] = Proto.view_stamp(bases[compact])
+		if not raw_bases.has(compact):
+			raw_bases[compact] = _view_base(compact, true)
+			stamps[compact] = Proto.view_stamp(raw_bases[compact])
+		var side := seat_side(seat)
+		var bkey := str(compact) + "|" + side
+		if not bases.has(bkey):
+			bases[bkey] = _view_base_with_suits(raw_bases[compact], side)
 		var msg: Dictionary = Proto.make_committed(match_id, seq,
-			_seat_view(bases[compact], seat), events, _public_decision(seat), false,
+			_seat_view(bases[bkey], seat), events, _public_decision(seat), false,
 			str(stamps[compact]))
 		if logs_reset:
 			msg["logsReset"] = logs_reset_lines.duplicate()
