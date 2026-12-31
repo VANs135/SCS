@@ -79,6 +79,13 @@ var peers := {}             # seat -> {ws, tls, seat}
 var pending: Array = []     # 未完成 TLS/WS 握手的连接
 var local_boxes := {}       # seat -> Array，房主本机席位的收件箱
 var local_seat := ""        # 房主本机固定席位；其他席位只能从网络入席
+## 联机协作覆盖层（光标/画笔/标记）：只驻留内存并随 welcome 快照补发，
+## 不进 MatchSession / GameState / 存档 / 撤回栈。
+const OVERLAY_MAX_ITEMS := 256
+const OVERLAY_MARKER_TTL_MS := 3000
+const OVERLAY_PALETTE_SIZE := 8
+var overlay_items := {}     # id -> {id, kind, seat, suit, points|x,y}|{id, kind, seat, suit, x, y, expires}
+var overlay_cursors := {}   # seat -> {x, y, suit, active}
 var stopped := false
 ## 心跳只服务连接与资源回收，不推进棋局。正式网络默认 10 秒一次，30 秒无响应掉线。
 var heartbeat_interval_ms := 10000
@@ -117,7 +124,13 @@ var ai_beat_ms := 90
 var _ai_last_beat_ms := 0
 ## 按方在线+宽限：整方无人在线且超过宽限才暂停；同方还有人在线就继续。
 const SIDE_GRACE_MS := 90000
+## 单席掉线宽限：超过后同步给裁判，该席不再阻塞同方阶段锁定。
+## 从未入席的预留席给更长宽限，避免直连/续局刚起步就被跳过。
+const SEAT_PRESENCE_GRACE_MS := 15000
+const SEAT_NEVER_JOINED_GRACE_MS := 90000
 var _side_offline_since := {}
+var _seat_offline_since := {}   # seat -> ticks，单席掉线起始时刻
+var _seat_seen_online := {}     # seat -> true，曾在线过（掉线席判定前提）
 
 func start(session_ref, listen_port: int = 7777) -> Dictionary:
 	session = session_ref
@@ -132,6 +145,11 @@ func start(session_ref, listen_port: int = 7777) -> Dictionary:
 		return {"ok": false, "error": last_error, "code": "PORT_BUSY"}
 	port = server.get_local_port()
 	_load_or_make_tokens()
+	_side_offline_since.clear()
+	_seat_offline_since.clear()
+	_seat_seen_online.clear()
+	overlay_items.clear()
+	overlay_cursors.clear()
 	stopped = false
 	return {"ok": true, "port": port, "certPem": cert_pem, "commonName": COMMON_NAME}
 
@@ -194,6 +212,11 @@ func start_relay(session_ref, tree_node: Node, origin: String = "",
 	tree_node.add_child(_relay_poll_http)
 	_relay_poll_http.request_completed.connect(_on_relay_poll_done)
 	_load_or_make_tokens()
+	_side_offline_since.clear()
+	_seat_offline_since.clear()
+	_seat_seen_online.clear()
+	overlay_items.clear()
+	overlay_cursors.clear()
 	port = 0
 	return {"ok": true, "port": 0, "relay": true, "room": relay_room}
 
@@ -237,6 +260,12 @@ func local_send(seat: String, msg) -> Dictionary:
 	if type == Proto.T_RESYNC:
 		local_boxes[seat].append(_welcome(seat, "resync"))
 		return {"ok": true}
+	if type == Proto.T_OVERLAY:
+		var om := _overlay_accept(seat, str((msg as Dictionary).get("op", "")), msg)
+		if om.is_empty():
+			return {"ok": false, "code": Proto.ERR_BAD_PAYLOAD}
+		_overlay_broadcast(om, seat)
+		return {"ok": true}
 	if type != Proto.T_COMMAND and type != Proto.T_ANSWER:
 		return _local_reject(seat, Proto.ERR_UNKNOWN_TYPE)
 	var blocked := _offline_side_block()
@@ -255,6 +284,167 @@ func _dispatch_messages(messages: Dictionary) -> void:
 		var t := str(target)
 		if not _send_seat(t, messages[target]) and local_boxes.has(t):
 			local_boxes[t].append(messages[target])
+
+
+## 联机协作覆盖层：只存内存、只转发；不进入 MatchSession / GameState / 存档。
+func _overlay_seat_suit(seat: String) -> int:
+	if session != null and session.has_method("_seat_suit_index"):
+		var s := int(session._seat_suit_index(seat))
+		return s if s >= 0 else 0
+	return 0
+
+
+func _overlay_norm(v) -> float:
+	if not (v is float or v is int):
+		return NAN
+	var f := float(v)
+	if is_nan(f) or is_inf(f):
+		return NAN
+	return clampf(f, 0.0, 1.0)
+
+
+func _overlay_id_ok(id: String) -> bool:
+	if id == "" or id.length() > 48:
+		return false
+	for i in id.length():
+		var ch := id.unicode_at(i)
+		var is_digit := ch >= 48 and ch <= 57
+		var is_upper := ch >= 65 and ch <= 90
+		var is_lower := ch >= 97 and ch <= 122
+		if not (is_digit or is_upper or is_lower or ch == 95 or ch == 45):
+			return false
+	return true
+
+
+## 标记只保留 3 秒：到期从内存仓清掉，快照只带未过期的并附剩余毫秒 ttl。
+func _overlay_prune(now_ms: int) -> void:
+	for raw_id in overlay_items.keys():
+		var it = overlay_items[raw_id]
+		if not it is Dictionary:
+			continue
+		var d: Dictionary = it
+		if str(d.get("kind", "")) == "marker" and now_ms >= int(d.get("expires", 0)):
+			overlay_items.erase(raw_id)
+
+
+func _overlay_snapshot() -> Dictionary:
+	var now_ms := Time.get_ticks_msec()
+	_overlay_prune(now_ms)
+	var items: Array = []
+	for raw_id in overlay_items.keys():
+		var d := (overlay_items[raw_id] as Dictionary).duplicate(true)
+		if str(d.get("kind", "")) == "marker":
+			d["ttl"] = maxi(1, int(d.get("expires", now_ms)) - now_ms)
+			d.erase("expires")
+		items.append(d)
+	var cursors := {}
+	for raw_seat in overlay_cursors.keys():
+		cursors[str(raw_seat)] = (overlay_cursors[raw_seat] as Dictionary).duplicate(true)
+	return {"items": items, "cursors": cursors}
+
+
+func _overlay_accept(seat: String, op: String, payload: Dictionary) -> Dictionary:
+	var suit := _overlay_seat_suit(seat)
+	_overlay_prune(Time.get_ticks_msec())
+	match op:
+		"cursor":
+			var x := _overlay_norm(payload.get("x"))
+			var y := _overlay_norm(payload.get("y"))
+			if is_nan(x) or is_nan(y):
+				return {}
+			var active := bool(payload.get("active", true))
+			overlay_cursors[seat] = {"x": x, "y": y, "suit": suit, "active": active}
+			return Proto.build(Proto.T_OVERLAY, {
+				"matchId": match_id, "seat": seat, "op": "cursor", "suit": suit,
+				"x": x, "y": y, "active": active})
+		"stroke":
+			var sid := str(payload.get("id", ""))
+			if not _overlay_id_ok(sid) or overlay_items.has(sid):
+				return {}
+			if overlay_items.size() >= OVERLAY_MAX_ITEMS:
+				return {}
+			var raw_pts = payload.get("points", [])
+			if not raw_pts is Array:
+				return {}
+			var rp: Array = raw_pts
+			if rp.size() < 4 or rp.size() > 512 or rp.size() % 2 != 0:
+				return {}
+			var pts: Array = []
+			for raw in rp:
+				var f := _overlay_norm(raw)
+				if is_nan(f):
+					return {}
+				pts.append(f)
+			var ci := -1
+			if payload.has("color"):
+				var raw_ci = payload.get("color")
+				if not (raw_ci is float or raw_ci is int):
+					return {}
+				ci = int(raw_ci)
+				if ci < 0 or ci >= OVERLAY_PALETTE_SIZE:
+					return {}
+			var item := {"id": sid, "kind": "stroke", "seat": seat, "suit": suit,
+				"color": ci, "points": pts}
+			overlay_items[sid] = item
+			return Proto.build(Proto.T_OVERLAY, {
+				"matchId": match_id, "seat": seat, "op": "stroke", "suit": suit,
+				"color": ci, "id": sid, "points": pts})
+		"marker":
+			var mid := str(payload.get("id", ""))
+			if not _overlay_id_ok(mid) or overlay_items.has(mid):
+				return {}
+			if overlay_items.size() >= OVERLAY_MAX_ITEMS:
+				return {}
+			var mx := _overlay_norm(payload.get("x"))
+			var my := _overlay_norm(payload.get("y"))
+			if is_nan(mx) or is_nan(my):
+				return {}
+			var mark := {"id": mid, "kind": "marker", "seat": seat, "suit": suit,
+				"x": mx, "y": my, "expires": Time.get_ticks_msec() + OVERLAY_MARKER_TTL_MS}
+			overlay_items[mid] = mark
+			return Proto.build(Proto.T_OVERLAY, {
+				"matchId": match_id, "seat": seat, "op": "marker", "suit": suit,
+				"id": mid, "x": mx, "y": my})
+		"erase":
+			var raw_ids = payload.get("ids", [])
+			if not raw_ids is Array:
+				return {}
+			var removed: Array = []
+			var seen := {}
+			for raw in raw_ids:
+				var eid := str(raw)
+				if not _overlay_id_ok(eid) or seen.has(eid):
+					continue
+				seen[eid] = true
+				if overlay_items.has(eid):
+					overlay_items.erase(eid)
+					removed.append(eid)
+				if removed.size() >= 64:
+					break
+			return Proto.build(Proto.T_OVERLAY, {
+				"matchId": match_id, "seat": seat, "op": "erase", "suit": suit,
+				"ids": removed})
+		"clear":
+			overlay_items.clear()
+			return Proto.build(Proto.T_OVERLAY, {
+				"matchId": match_id, "seat": seat, "op": "clear", "suit": suit})
+	return {}
+
+
+func _overlay_broadcast(msg: Dictionary, except_seat: String) -> void:
+	if msg.is_empty() or session == null:
+		return
+	var op := str(msg.get("op", ""))
+	if op == "erase" and (msg.get("ids", []) as Array).is_empty():
+		return
+	for raw in session.seats.keys():
+		var t := str(raw)
+		if t == except_seat:
+			continue
+		if peers.has(t):
+			_send_seat(t, msg)
+		elif local_boxes.has(t):
+			local_boxes[t].append(msg.duplicate(true))
 
 
 func _local_reject(seat: String, code: String, detail: String = "") -> Dictionary:
@@ -311,6 +501,10 @@ func make_invite(seat: String, host: String, ttl_sec: int = 1800) -> Dictionary:
 func stop() -> void:
 	stopped = true
 	_side_offline_since.clear()
+	_seat_offline_since.clear()
+	_seat_seen_online.clear()
+	overlay_items.clear()
+	overlay_cursors.clear()
 	for seat in peers.keys():
 		_close_peer(str(seat))
 	for c in pending:
@@ -338,9 +532,11 @@ func stop() -> void:
 func poll() -> void:
 	if stopped:
 		return
+	_overlay_prune(Time.get_ticks_msec())
 	_pump_ai()
 	if relay_mode:
 		_poll_relay()
+		_sync_session_presence()
 		return
 	if server == null:
 		return
@@ -366,6 +562,7 @@ func poll() -> void:
 	for c in peers.duplicate().values():
 		_poll_conn(c)
 	_heartbeat(Time.get_ticks_msec())
+	_sync_session_presence()
 
 
 func _make_room_code() -> String:
@@ -775,6 +972,29 @@ func _pump_ai() -> void:
 		_dispatch_messages(r.get("messages", {}) as Dictionary)
 
 
+## 把单席在线状态同步给裁判（仅掉线超宽限才标记）：在线/重连立即清掉标记。
+## 曾在线过的席按短宽限；从未入席的预留席按长宽限，避免开局加载慢/续局未连入被跳过。
+func _sync_session_presence() -> void:
+	if session == null or stopped or not session.has_method("set_seat_offline"):
+		return
+	var now := Time.get_ticks_msec()
+	for raw in session.seats.keys():
+		var seat := str(raw)
+		if local_boxes.has(seat):
+			continue
+		if is_peer_online(seat):
+			_seat_seen_online[seat] = true
+			_seat_offline_since.erase(seat)
+			session.set_seat_offline(seat, false)
+			continue
+		if not _seat_offline_since.has(seat):
+			_seat_offline_since[seat] = now
+		var grace := SEAT_PRESENCE_GRACE_MS \
+			if bool(_seat_seen_online.get(seat, false)) else SEAT_NEVER_JOINED_GRACE_MS
+		if now - int(_seat_offline_since[seat]) >= grace:
+			session.set_seat_offline(seat, true)
+
+
 ## 按方在线：同方还有任意一席在线就不算掉线（有人在线就行）；整方离线超过
 ## 宽限时间才暂停，避免单人掉线时其余人继续推局面。
 func _offline_side_block() -> String:
@@ -886,6 +1106,12 @@ func _on_packet(c: Dictionary, text: String) -> void:
 	if type == Proto.T_RESYNC:
 		_send_conn(c, _welcome(str(c.get("seat", "")), "resync"))
 		return
+	if type == Proto.T_OVERLAY:
+		var from_seat := str(c.get("seat", ""))
+		var om := _overlay_accept(from_seat, str(msg.get("op", "")), msg)
+		if not om.is_empty():
+			_overlay_broadcast(om, from_seat)
+		return
 	if type != Proto.T_COMMAND and type != Proto.T_ANSWER:
 		_reject_conn(c, Proto.ERR_UNKNOWN_TYPE)
 		return
@@ -960,6 +1186,8 @@ func _welcome(seat: String, reason: String = "") -> Dictionary:
 		"resumeToken": str(resume_tokens.get(seat, "")),
 		# 客机本地战报从开局起只带本机初始日志；连上/补同步时用裁判的完整公共战报对齐。
 		"logs": logs,
+		# 协作覆盖层快照只随 welcome 补发，不属于局面；resync/重连后画笔不丢。
+		"overlay": _overlay_snapshot(),
 	})
 	if reason != "":
 		msg["reason"] = reason

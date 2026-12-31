@@ -37,6 +37,10 @@ var _send_depth := 0
 ## 收到 welcome 的次数与“被裁判按未入席拒绝”标记：客席据此用续局凭证重发 HELLO。
 var welcome_count := 0
 var rejoin_needed := false
+## 联机协作覆盖层：不进入 view / seq / 存档，只在内存中转发，供盘面绘制光标与涂鸦。
+var overlay_ops: Array = []
+var overlay_snapshot: Dictionary = {}
+var overlay_snapshot_pending := false
 
 ## 网络抖动时 committed 可能整条丢掉：序号是唯一的判据。空闲这么久没收到
 ## 局面消息（PING 不算）就主动探一次；两次探测之间留出间隔，避免弱网时把裁判压垮。
@@ -88,10 +92,26 @@ func rebind(transport_ref) -> void:
 	logs_reset = []
 	logs_reset_pending = false
 	logs_delta = []
+	overlay_ops = []
+	overlay_snapshot = {}
+	overlay_snapshot_pending = false
 
 
 func request_resync() -> Dictionary:
 	return _send(Proto.build(Proto.T_RESYNC, {"seat": seat}))
+
+
+## 发送一条协作覆盖层消息：不改 seq、不清 last_result、不触发落盘或规则校验。
+func overlay(op: String, payload: Dictionary = {}) -> Dictionary:
+	if not connected:
+		return {"ok": false, "code": Proto.ERR_NOT_JOINED}
+	var fields := {}
+	for k in payload.keys():
+		fields[str(k)] = payload[k]
+	fields["matchId"] = match_id
+	fields["seat"] = seat
+	fields["op"] = op
+	return transport.send(seat, Proto.build(Proto.T_OVERLAY, fields))
 
 
 func submit(kind: String, payload: Dictionary) -> Dictionary:
@@ -122,7 +142,7 @@ func pump() -> Array:
 		# 房主每 10 秒一次的探活 PING 不是局面消息：不能拿它刷新空闲计时，
 		# 否则丢了最后一手 committed、只剩 PING 时看门狗永远不会触发。
 		var mtype := str((msg as Dictionary).get("type", "")) if msg is Dictionary else ""
-		if mtype != Proto.T_PING:
+		if mtype != Proto.T_PING and mtype != Proto.T_OVERLAY:
 			last_msg_msec = Time.get_ticks_msec()
 		_apply(msg)
 		applied.append(msg)
@@ -176,6 +196,11 @@ func _apply(msg) -> void:
 			rejoin_needed = false
 			fx = []
 			match_id = str(d.get("matchId", match_id))
+			var raw_overlay = d.get("overlay", {})
+			overlay_snapshot = (raw_overlay as Dictionary).duplicate(true) \
+				if raw_overlay is Dictionary else {}
+			overlay_snapshot_pending = true
+			overlay_ops = []
 			if d.has("logs") and d.get("logs") is Array:
 				logs_reset = (d.get("logs") as Array).duplicate()
 				logs_reset_pending = true
@@ -220,6 +245,8 @@ func _apply(msg) -> void:
 			# 裁判探活；回 pong 但不改序号、不碰待选。
 			transport.send(seat, Proto.build(Proto.T_PONG, {
 				"matchId": match_id, "seq": seq}))
+		Proto.T_OVERLAY:
+			overlay_ops.append(d)
 
 
 func _apply_committed(d: Dictionary) -> void:

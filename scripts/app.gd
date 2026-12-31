@@ -111,6 +111,15 @@ var _net_busy := false
 ## 自己发出 undo 后在回执到达前先按 pending 锁住按钮，避免重复提交。
 var _net_undo_info: Dictionary = {}
 var _net_undo_pending := false
+## 多人同方阶段锁定（裁判随本席视图下发）：active 方所有席位都锁定才推进；
+## 本席锁定时按钮改为“再点取消”，其他提交先在本机拦住。
+var _net_phase_locks: Dictionary = {}   # {seats: [...], need: n}
+var _net_my_phase_locked := false
+var _net_team_size := 1
+## 本席花色（裁判随本席视图 seatSuit 下发），仅用于本地画笔/光标配色。
+var _net_my_suit := -1
+## 客机在途的 end_phase：避免回包前连点两次带旧 seq 被拒；-1 表示无在途。
+var _net_end_pending_seq := -1
 var _net_host_ai_error := ""
 ## 联机移动：客机点击落点后先把 move 交给裁判，等本席视图确认单位已到格
 ## 再回选落点；否则镜像会在下一次 poll 把本地移动覆盖掉。
@@ -166,6 +175,17 @@ var exit_confirm_cancel: Button
 var exit_confirm_go: Button
 var log_dialog: FileDialog
 var tool_bar: PanelContainer
+## 联机协作工具：画笔 / 标记 / 擦除（仅联机盘面显示，不进入规则）。
+var overlay_paint_button: Button
+var overlay_mark_button: Button
+var overlay_erase_button: Button
+var overlay_clear_button: Button
+var overlay_erase_size_button: Button
+var overlay_color_button: Button
+var overlay_palette: PopupPanel
+var overlay_erase_palette: PopupPanel
+var overlay_erase_size_slider: HSlider
+var overlay_erase_size_label: Label
 var weather_chip: PanelContainer
 var weather_label: Label
 var weather_icon: TextureRect
@@ -742,6 +762,7 @@ func _ready() -> void:
 	board.hex_long_pressed.connect(_on_hex_long_pressed)
 	board.hex_hovered.connect(_on_hex_hovered)
 	board.mouse_exited.connect(func(): _on_hex_hovered(""))
+	board.overlay_action.connect(_on_board_overlay_action)
 	board.turn_cell_clicked.connect(_on_turn_cell_clicked)
 	board.turn_track = state.profile.turn_track() if state.profile != null else {}
 	if board.printed_tracks != null:
@@ -6174,6 +6195,32 @@ func _build_tools() -> void:
 	toggle_supply = _tool_button("补给范围", 74)
 	toggle_supply.pressed.connect(func(): _toggle_overlay("supply"))
 	h.add_child(toggle_supply)
+
+	overlay_paint_button = _tool_button("画笔", 50)
+	overlay_paint_button.pressed.connect(func(): _toggle_net_overlay_tool("paint"))
+	overlay_paint_button.visible = false
+	h.add_child(overlay_paint_button)
+	overlay_mark_button = _tool_button("标记", 50)
+	overlay_mark_button.pressed.connect(func(): _toggle_net_overlay_tool("mark"))
+	overlay_mark_button.visible = false
+	h.add_child(overlay_mark_button)
+	overlay_erase_button = _tool_button("擦除", 50)
+	overlay_erase_button.pressed.connect(func(): _toggle_net_overlay_tool("erase"))
+	overlay_erase_button.visible = false
+	h.add_child(overlay_erase_button)
+	overlay_erase_size_button = _tool_button("大小", 64)
+	overlay_erase_size_button.pressed.connect(_open_net_overlay_erase_palette)
+	overlay_erase_size_button.visible = false
+	h.add_child(overlay_erase_size_button)
+	overlay_clear_button = _tool_button("全清", 50)
+	overlay_clear_button.pressed.connect(_on_net_overlay_clear_all)
+	overlay_clear_button.visible = false
+	h.add_child(overlay_clear_button)
+	overlay_color_button = _tool_button("●", 28)
+	overlay_color_button.add_theme_font_size_override("font_size", 13)
+	overlay_color_button.pressed.connect(_open_net_overlay_palette)
+	overlay_color_button.visible = false
+	h.add_child(overlay_color_button)
 
 	# 撤回常驻右上角右二位置（菜单左侧），底栏只留阶段与图层开关。
 	undo_button = _tool_button("撤回", 50)
@@ -11789,10 +11836,25 @@ func _sync_end_button_state() -> void:
 		return
 	if state.setup_active:
 		var left := state.setup_remaining_groups(state.setup_side)
-		end_button.text = "确认%s初设  →" % state.side_name(state.setup_side) if left == 0 \
+		var setup_text := "确认%s初设  →" % state.side_name(state.setup_side) if left == 0 \
 			else "还剩 %d 组未落位" % left
-		end_button.disabled = left > 0 or _ai_running
-		end_button.tooltip_text = ""
+		var setup_tip := ""
+		var setup_pending := false
+		if left == 0 and _net_multi_phase_lock_active():
+			var need_s := int(_net_phase_locks.get("need", 0))
+			var locked_s := (_net_phase_locks.get("seats", []) as Array).size()
+			setup_pending = net_guest != null and _net_end_pending_seq >= 0
+			if setup_pending:
+				setup_text = "确认中…"
+				setup_tip = "等待裁判确认本席锁定"
+			elif _net_my_phase_locked:
+				setup_text = "已锁定 %d/%d · 再点取消" % [locked_s, need_s]
+				setup_tip = "已锁定本阶段：再点一次取消；本方 %d 人全部锁定后确认初设" % need_s
+			else:
+				setup_tip = "本方 %d 人全部锁定后确认初设（已锁定 %d/%d）" % [need_s, locked_s, need_s]
+		end_button.text = setup_text
+		end_button.disabled = left > 0 or _ai_running or setup_pending
+		end_button.tooltip_text = setup_tip
 	else:
 		var resolving := _resolution_pending()
 		# 联机 PVE：AI 半回合里行动权不在本席，文案与单机 _ai_running 同口径写「AI 行动中」。
@@ -11801,17 +11863,37 @@ func _sync_end_button_state() -> void:
 			and str(state.active_side) == ai_side \
 			and (_net_interrupt.is_empty() or str(_net_interrupt.get("side", "")) != local_side)
 		var ai_acting := _ai_running or net_ai_turn
-		end_button.text = "游戏结束" if state.game_over else (
-			"参谋托管中" if _staff_auto_running else (
-				"AI 行动中" if ai_acting else "结束%s  →" % state.phase_name()))
-		end_button.disabled = state.game_over or ai_acting or resolving
+		var end_text := "结束%s  →" % state.phase_name()
+		var end_tip := ""
+		var end_pending := false
+		if state.game_over:
+			end_text = "游戏结束"
+		elif _staff_auto_running:
+			end_text = "参谋托管中"
+		elif ai_acting:
+			end_text = "AI 行动中"
+		elif _net_multi_phase_lock_active():
+			var need_n := int(_net_phase_locks.get("need", 0))
+			var locked_n := (_net_phase_locks.get("seats", []) as Array).size()
+			end_pending = net_guest != null and _net_end_pending_seq >= 0
+			if end_pending:
+				end_text = "确认中…"
+				end_tip = "等待裁判确认本席锁定"
+			elif _net_my_phase_locked:
+				end_text = "已锁定 %d/%d · 再点取消" % [locked_n, need_n]
+				end_tip = "已锁定本阶段：再点一次取消；本方 %d 人全部锁定后进入下一阶段" % need_n
+			else:
+				end_tip = "本方 %d 人全部锁定后进入下一阶段（已锁定 %d/%d）" % [need_n, locked_n, need_n]
+		end_button.text = end_text
+		end_button.disabled = state.game_over or ai_acting or resolving or end_pending
 		if undo_button != null:
 			undo_button.disabled = _undo_disabled()
 		# 防空是防守方的选择；这段空档里进攻方既不能撤回，也不能提前结束阶段。
 		if _air_aa_hold:
 			end_button.text = "等待%s防空" % state.side_name(_air_aa_hold_side)
 			end_button.disabled = true
-		end_button.tooltip_text = "请先完成当前结算" if resolving else ""
+			end_tip = ""
+		end_button.tooltip_text = "请先完成当前结算" if resolving else end_tip
 
 
 func _refresh() -> void:
@@ -14522,6 +14604,179 @@ func _net_build_overlay() -> void:
 	_net_decision_body.add_theme_constant_override("separation", 4)
 	scroll.add_child(_net_decision_body)
 	_net_decision_panel.visible = false
+	_ensure_overlay_palette()
+	_ensure_overlay_erase_palette()
+	_sync_net_overlay_tools_ui()
+	_net_sync_board_overlay()
+
+
+## 联机协作覆盖层只负责转发与显示，不碰命令、序号、存档或规则。
+func _sync_net_overlay_tools_ui() -> void:
+	var on := _is_net() and board != null
+	if overlay_paint_button != null:
+		overlay_paint_button.visible = on
+	if overlay_mark_button != null:
+		overlay_mark_button.visible = on
+	if overlay_erase_button != null:
+		overlay_erase_button.visible = on
+	if overlay_clear_button != null:
+		overlay_clear_button.visible = on
+	if overlay_erase_size_button != null:
+		overlay_erase_size_button.visible = false
+	if overlay_color_button != null:
+		overlay_color_button.visible = false
+	if on:
+		_refresh_net_overlay_tool_buttons()
+	if tool_bar != null and tool_bar.get_child_count() > 0:
+		var box := tool_bar.get_child(0) as HBoxContainer
+		if box != null:
+			tool_bar.offset_left = -8.0 - box.get_combined_minimum_size().x
+
+
+func _refresh_net_overlay_tool_buttons() -> void:
+	var cur := str(board.overlay_tool) if board != null else ""
+	if overlay_paint_button != null:
+		_paint_toggle(overlay_paint_button, cur == "paint")
+	if overlay_mark_button != null:
+		_paint_toggle(overlay_mark_button, cur == "mark")
+	if overlay_erase_button != null:
+		_paint_toggle(overlay_erase_button, cur == "erase")
+	if overlay_erase_size_button != null:
+		overlay_erase_size_button.visible = _is_net() and cur == "erase"
+		overlay_erase_size_button.text = "大小 %d" % int(board.overlay_erase_radius) if board != null else "大小"
+	if overlay_color_button != null:
+		overlay_color_button.visible = _is_net() and cur == "paint"
+		overlay_color_button.add_theme_color_override("font_color",
+			board.overlay_paint_color_value() if board != null else Color(0.85, 0.64, 0.29))
+
+
+func _ensure_overlay_erase_palette() -> void:
+	if overlay_erase_palette != null or board == null:
+		return
+	overlay_erase_palette = PopupPanel.new()
+	add_child(overlay_erase_palette)
+	var box := HBoxContainer.new()
+	box.add_theme_constant_override("separation", 6)
+	overlay_erase_palette.add_child(box)
+	var rng: Vector2 = board.overlay_erase_radius_range()
+	overlay_erase_size_slider = HSlider.new()
+	overlay_erase_size_slider.min_value = rng.x
+	overlay_erase_size_slider.max_value = rng.y
+	overlay_erase_size_slider.step = 2.0
+	overlay_erase_size_slider.value = float(board.overlay_erase_radius)
+	overlay_erase_size_slider.custom_minimum_size = Vector2(160, 24)
+	overlay_erase_size_slider.value_changed.connect(_on_net_erase_size_changed)
+	box.add_child(overlay_erase_size_slider)
+	overlay_erase_size_label = _label(str(int(board.overlay_erase_radius)), 10, Color(0.85, 0.64, 0.29))
+	overlay_erase_size_label.custom_minimum_size = Vector2(26, 0)
+	box.add_child(overlay_erase_size_label)
+
+
+func _open_net_overlay_erase_palette() -> void:
+	if board == null:
+		return
+	_ensure_overlay_erase_palette()
+	if overlay_erase_palette == null or overlay_erase_size_button == null:
+		return
+	if overlay_erase_size_slider != null:
+		overlay_erase_size_slider.set_value_no_signal(float(board.overlay_erase_radius))
+	var r := overlay_erase_size_button.get_global_rect()
+	overlay_erase_palette.popup(Rect2i(Vector2i(int(r.position.x), int(r.position.y - 46)), Vector2i(8, 8)))
+
+
+func _on_net_erase_size_changed(v: float) -> void:
+	if board == null:
+		return
+	board.set_overlay_erase_radius(v)
+	if overlay_erase_size_label != null:
+		overlay_erase_size_label.text = str(int(v))
+	if overlay_erase_size_button != null:
+		overlay_erase_size_button.text = "大小 %d" % int(v)
+
+
+func _ensure_overlay_palette() -> void:
+	if overlay_palette != null or board == null:
+		return
+	overlay_palette = PopupPanel.new()
+	add_child(overlay_palette)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 4)
+	overlay_palette.add_child(row)
+	var palette: Array = board.overlay_paint_palette()
+	for i in palette.size():
+		var col: Color = palette[i]
+		var b := Button.new()
+		b.focus_mode = Control.FOCUS_NONE
+		b.custom_minimum_size = Vector2(26, 26)
+		b.add_theme_stylebox_override("normal", _style(col, Color(0.05, 0.04, 0.03, 0.9), 4))
+		b.add_theme_stylebox_override("hover", _style(col.lightened(0.2), Color(1, 1, 1, 0.95), 4))
+		b.add_theme_stylebox_override("pressed", _style(col.darkened(0.15), Color(1, 1, 1, 0.95), 4))
+		b.pressed.connect(func(): _pick_net_paint_color(i))
+		row.add_child(b)
+
+
+func _open_net_overlay_palette() -> void:
+	if board == null:
+		return
+	_ensure_overlay_palette()
+	if overlay_palette == null or overlay_color_button == null:
+		return
+	var r := overlay_color_button.get_global_rect()
+	overlay_palette.popup(Rect2i(Vector2i(int(r.position.x), int(r.position.y - 46)), Vector2i(8, 8)))
+
+
+func _pick_net_paint_color(idx: int) -> void:
+	if board == null:
+		return
+	board.set_overlay_paint_color(idx)
+	if overlay_palette != null:
+		overlay_palette.hide()
+	_refresh_net_overlay_tool_buttons()
+
+
+func _toggle_net_overlay_tool(tool: String) -> void:
+	if board == null or not _is_net():
+		return
+	var cur := str(board.overlay_tool)
+	board.set_overlay_tool("" if cur == tool else tool)
+	_refresh_net_overlay_tool_buttons()
+
+
+func _on_net_overlay_clear_all() -> void:
+	if board == null or not _is_net():
+		return
+	board.overlay_clear_all()
+
+
+func _on_board_overlay_action(op: String, payload: Dictionary) -> void:
+	if not _is_net() or board == null:
+		return
+	var c = _net_client()
+	if c == null or not c.has_method("overlay"):
+		return
+	c.overlay(op, payload)
+
+
+func _net_sync_board_overlay() -> void:
+	if board != null:
+		board.set_overlay_context(_is_net(), _net_my_suit, net_seat)
+
+
+func _net_apply_overlay_updates(c) -> void:
+	if board == null or c == null:
+		return
+	var snap_pending = c.get("overlay_snapshot_pending")
+	if snap_pending != null and bool(snap_pending):
+		c["overlay_snapshot_pending"] = false
+		var snap = c.get("overlay_snapshot")
+		board.apply_overlay_snapshot(snap if snap is Dictionary else {})
+	var raw_ops = c.get("overlay_ops")
+	if raw_ops is Array and not (raw_ops as Array).is_empty():
+		var ops: Array = (raw_ops as Array).duplicate()
+		c["overlay_ops"] = []
+		for raw in ops:
+			if raw is Dictionary:
+				board.apply_overlay_op(str((raw as Dictionary).get("op", "")), raw)
 
 
 func _net_reset_view_cache() -> void:
@@ -14537,6 +14792,11 @@ func _net_reset_view_cache() -> void:
 	_net_pending_finish_ids = []
 	_net_undo_info = {}
 	_net_undo_pending = false
+	_net_phase_locks = {}
+	_net_my_phase_locked = false
+	_net_team_size = 1
+	_net_my_suit = -1
+	_net_end_pending_seq = -1
 	_net_host_ai_error = ""
 	_net_interrupt = {}
 	_net_interrupt_requested = ""
@@ -14578,10 +14838,14 @@ func _net_poll() -> void:
 		return
 	var raw_view = c.get("view")
 	if raw_view is Dictionary and not (raw_view as Dictionary).is_empty():
-		var raw_undo = (raw_view as Dictionary).get("undo", {})
-		_net_undo_info = (raw_undo as Dictionary).duplicate() if raw_undo is Dictionary else {}
+		_net_read_view_meta(raw_view)
 	else:
 		_net_undo_info = {}
+		_net_phase_locks = {}
+		_net_my_phase_locked = false
+		_net_team_size = 1
+	_net_sync_board_overlay()
+	_net_apply_overlay_updates(c)
 	if net_guest != null:
 		_net_apply_log_updates(c)
 	# 丢包/切后台后序号可能停在上一手：让会话自己探一次全量局面。
@@ -14600,6 +14864,7 @@ func _net_poll() -> void:
 		_net_move_pending = {}
 		_net_pending_finish_ids = []
 		_net_undo_pending = false
+		_net_end_pending_seq = -1
 		# 被拒后允许当前待选重新弹出：玩家能改选或重试，而不是窗已关死。
 		_net_decision_dirty = true
 		# 空袭等回包期间收到拒绝：恢复点名窗可操作，别让“等待结算…”卡死。
@@ -14610,7 +14875,9 @@ func _net_poll() -> void:
 		# 客机的拒绝是异步回包，_net_submit() 返回时还没到；必须在这里转成
 		# 可见提示，否则服务端拒绝后界面表现为“点了没反应”。
 		if net_guest != null:
-			_toast("联机：" + c.last_error)
+			var reject_code := str((c.get("last_result") as Dictionary).get("code", "")) \
+				if c.get("last_result") is Dictionary else ""
+			_toast(_net_reject_toast(reject_code, c.last_error))
 	elif c.last_error == "" and _net_last_error != "":
 		_net_last_error = ""
 		_net_last_error_seq = 0
@@ -14653,6 +14920,7 @@ func _net_poll() -> void:
 		_net_last_welcome = wcount
 		_net_decision_dirty = true
 		_net_undo_pending = false
+		_net_end_pending_seq = -1
 		# 补同步/重连拿到的是全量局面：上次挂起的移动命令已不再可信，
 		# 不清掉会让后续“点落点”在 _net_walk_to 里被静默吞掉。
 		_net_move_pending = {}
@@ -14665,6 +14933,7 @@ func _net_poll() -> void:
 		var undo_acked := _net_undo_pending
 		_net_last_seq = int(c.seq)
 		_net_undo_pending = false
+		_net_end_pending_seq = -1
 		# 收到新回执：即使待选 id 没变（同一项还要继续作答），也要重开窗。
 		_net_decision_dirty = true
 		if net_guest != null:
@@ -14730,9 +14999,39 @@ func _net_apply_log_updates(c) -> void:
 		c["logs_delta"] = []
 
 
+func _net_read_view_meta(view) -> void:
+	if not (view is Dictionary) or (view as Dictionary).is_empty():
+		return
+	var v: Dictionary = view
+	var raw_undo = v.get("undo", {})
+	_net_undo_info = (raw_undo as Dictionary).duplicate() if raw_undo is Dictionary else {}
+	var raw_locks = v.get("phaseLocks", {})
+	_net_phase_locks = (raw_locks as Dictionary).duplicate(true) if raw_locks is Dictionary else {}
+	_net_my_phase_locked = bool(v.get("phaseLocked", false))
+	_net_team_size = maxi(1, int(v.get("teamSize", 1)))
+	_net_my_suit = int(v.get("seatSuit", -1))
+
+
+func _net_multi_phase_lock_active() -> bool:
+	if not _is_net() or state == null or state.game_over:
+		return false
+	var lock_side := str(state.setup_side) if bool(state.setup_active) else str(state.active_side)
+	return lock_side == local_side and int(_net_phase_locks.get("need", 1)) > 1
+
+
+func _net_reject_toast(code: String, fallback: String) -> String:
+	# 多人同方同时操作很常见：队友先一步提交导致序号过期，不是故障，
+	# 自动补同步后直接说明“队友已先一步操作”，不要丢一串底层序号错误。
+	if code == "STALE_SEQ" and _net_team_size > 1 and state != null \
+			and str(state.active_side) == local_side:
+		return "联机：队友已先一步操作，已同步局面"
+	return "联机：" + fallback
+
+
 func _net_apply_view(view: Dictionary) -> void:
 	if view.is_empty():
 		return
+	_net_read_view_meta(view)
 	ViewMirror.apply(state, view)
 	_net_sync_ai_view(view, false)
 	_net_consume_engineer(view)
@@ -14848,6 +15147,11 @@ func _net_consume_engineer(view: Dictionary) -> void:
 func _net_submit(kind: String, payload: Dictionary) -> bool:
 	if _net_busy:
 		return false
+	if kind in ["end_phase", "setup_confirm"] and net_guest != null and _net_end_pending_seq >= 0:
+		return false
+	if kind not in ["end_phase", "setup_confirm"] and _net_my_phase_locked:
+		_toast("你已锁定本阶段；再点一次「结束阶段」或「确认初设」可取消锁定")
+		return false
 	var c = _net_client()
 	if c == null:
 		_toast("联机尚未入席")
@@ -14861,9 +15165,14 @@ func _net_submit(kind: String, payload: Dictionary) -> bool:
 	_net_busy = false
 	if not bool(r.get("ok", false)):
 		var msg := str(r.get("detail", r.get("error", "裁判拒绝")))
-		_toast("联机：" + msg)
+		_toast(_net_reject_toast(str(r.get("code", "")), msg))
 		return false
+	if kind in ["end_phase", "setup_confirm"] and net_guest != null \
+			and _net_multi_phase_lock_active():
+		_net_end_pending_seq = int(c.seq)
 	_net_poll()
+	if kind in ["end_phase", "setup_confirm"]:
+		_sync_end_button_state()
 	return true
 
 
@@ -14940,6 +15249,17 @@ func _net_refresh_status() -> void:
 			txt += " · AI 行动中（%s）" % state.side_name(ai_side)
 		else:
 			txt += " · 等待对手"
+	if _is_net() and state != null and not state.game_over:
+		var lock_side_now := str(state.setup_side) if bool(state.setup_active) \
+			else str(state.active_side)
+		var offline_n := int(_net_phase_locks.get("offline", 0))
+		if lock_side_now == local_side and offline_n > 0:
+			txt += " · 队友掉线 %d 人（本阶段按在线席位）" % offline_n
+	if _net_multi_phase_lock_active():
+		var lock_need := int(_net_phase_locks.get("need", 0))
+		var lock_n := (_net_phase_locks.get("seats", []) as Array).size()
+		if lock_n > 0 or _net_my_phase_locked:
+			txt += " · %s已锁定 %d/%d" % ["本席" if _net_my_phase_locked else "队友", lock_n, lock_need]
 	if net_guest != null and net_guest.status != "ready":
 		var st := str(net_guest.status)
 		var st_text := st

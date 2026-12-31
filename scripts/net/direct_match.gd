@@ -80,8 +80,9 @@ class GuestSeat:
 	const RECONNECT_RETRY_MS := 2500
 	const LOBBY_REQUEST_TIMEOUT_MS := 4000
 	const LOBBY_PING_MS := 3000
-	## 网页中继局等房主回来的最长时间；超时才转终态错误，避免一直转圈。
-	const RELAY_REJOIN_TIMEOUT_MS := 120000
+	## 无大厅的同邀请重试（网页中继 / 桌面好友直连）等房主回来的最长时间；
+	## 超时才转终态错误，避免一直转圈。
+	const SAME_INVITE_REJOIN_TIMEOUT_MS := 120000
 	var link = null
 	var client = null
 	var invite := {}
@@ -90,7 +91,7 @@ class GuestSeat:
 	var resume_token := ""
 	var _rejoin_tries := 0
 	var _rejoin_welcome_mark := 0
-	var _relay_reconnect_since := 0
+	var _same_invite_reconnect_since := 0
 	var status := "idle"       # idle / connecting / joining / ready / reconnecting / error
 	var error := ""
 	var lobby := {}
@@ -128,7 +129,7 @@ class GuestSeat:
 		seat = sid
 		resume_token = initial_resume
 		_rejoin_tries = 0
-		_relay_reconnect_since = 0
+		_same_invite_reconnect_since = 0
 		attach_lobby(lobby_info)
 		link = _new_link()
 		client = ClientScript.new(link, seat)
@@ -156,10 +157,10 @@ class GuestSeat:
 		if client == null:
 			return
 		client.pump()
-		if _relay_mode() and not _lobby_ready() and _relay_reconnect_since > 0 \
+		if not _lobby_ready() and _same_invite_reconnect_since > 0 \
 				and status in ["reconnecting", "connecting", "joining"] \
-				and Time.get_ticks_msec() - _relay_reconnect_since > RELAY_REJOIN_TIMEOUT_MS:
-			_relay_reconnect_since = 0
+				and Time.get_ticks_msec() - _same_invite_reconnect_since > SAME_INVITE_REJOIN_TIMEOUT_MS:
+			_same_invite_reconnect_since = 0
 			status = "error"
 			error = "房主长时间未回来，联机已断开"
 			return
@@ -180,7 +181,8 @@ class GuestSeat:
 			return
 		if status == "ready":
 			if link == null or not link.is_open():
-				var reason := "连接已断开，正在向大厅申请新邀请…"
+				var reason := "连接已断开，正在重连房主…" if not _lobby_ready() \
+					else "连接已断开，正在向大厅申请新邀请…"
 				if link != null and link.last_error != "":
 					reason = "连接已断开：" + link.last_error
 				_begin_reconnect(reason)
@@ -252,7 +254,7 @@ class GuestSeat:
 		status = "ready"
 		fallback_used = false
 		_rejoin_tries = 0
-		_relay_reconnect_since = 0
+		_same_invite_reconnect_since = 0
 		error = ""
 		var auth_token := str(client.auth.get("token", ""))
 		if auth_token != "":
@@ -263,6 +265,14 @@ class GuestSeat:
 
 	func _relay_mode() -> bool:
 		return str(invite.get("relayOrigin", "")) != "" or str(invite.get("room", "")) != ""
+
+
+	## 没有大厅重新派邀请时，能否拿原邀请原地重试：
+	## 中继局靠原中继房+续局凭证；桌面直连靠原房主地址+续局凭证。
+	func _same_invite_retryable() -> bool:
+		if _relay_mode():
+			return true
+		return str(invite.get("host", "")) != "" and str(invite.get("token", "")) != ""
 
 
 	func _invite_text_for_retry() -> String:
@@ -316,9 +326,9 @@ class GuestSeat:
 		if status == "reconnecting":
 			return
 		if not _lobby_ready():
-			# 网页中继局没有大厅 WSS 热重连；同一中继房与客席凭证仍在时，
-			# 允许用续局凭证直接重试（房主切后台回来后可自动续上）。
-			if not _relay_mode() or _relay_terminal_reason(reason):
+			# 没有大厅 WSS 热重连时，同一中继房/同一房主地址与客席续局凭证仍在，
+			# 允许用续局凭证直接重试（房主切后台、网络瞬断回来后可自动续上）。
+			if not _same_invite_retryable() or _relay_terminal_reason(reason):
 				status = "error"
 				error = reason
 				return
@@ -334,15 +344,15 @@ class GuestSeat:
 		status = "reconnecting"
 		error = reason
 		next_reconnect_ms = 0
-		if _relay_mode() and not _lobby_ready():
-			_relay_reconnect_since = Time.get_ticks_msec()
+		if not _lobby_ready():
+			_same_invite_reconnect_since = Time.get_ticks_msec()
 
 	func _poll_reconnect() -> void:
 		var now := Time.get_ticks_msec()
 		if now < next_reconnect_ms:
 			return
-		if _relay_mode() and not _lobby_ready():
-			# 网页中继局：重新连同一个中继房，再用续局凭证 HELLO。
+		if not _lobby_ready():
+			# 网络直连/网页中继：重连原地址或同一中继房，再用续局凭证 HELLO。
 			_try_reconnect_invite(_invite_text_for_retry())
 			return
 		if lobby_client == null:
@@ -449,7 +459,7 @@ class GuestSeat:
 		return {}
 
 	func _schedule_reconnect() -> void:
-		if not _lobby_ready() and not _relay_mode():
+		if not _lobby_ready() and not _same_invite_retryable():
 			status = "error"
 			return
 		status = "reconnecting"

@@ -60,6 +60,12 @@ var slim_seats := {}
 ## 紧凑视图常规回执：上一次随回执下发的增援批次签名（按紧凑标记分桶）。
 ## 未变化的 due_reinforcements 不再每笔重复下发；客机 ViewMirror 缺键时保留本地值。
 var _reinf_due_sent := {}
+## 多人同方阶段锁定：同方多席时，点「结束阶段」只把本席记为已锁定，
+## 再点取消；本方全部席位都锁定才真正推进阶段。单席本方保持原行为。
+var phase_locks := {}
+var _phase_lock_key := ""
+## 房主 DirectHost 巡检同步的掉线席位；掉线席不阻塞同方阶段锁定。
+var offline_seats := {}
 
 
 ## 新局：state 必须是已 load_work 的实例。返回开局快照是否写成功。
@@ -240,6 +246,9 @@ func _handle_command(msg: Dictionary, seat: String) -> Dictionary:
 	var check: Dictionary = Proto.validate_payload(kind, payload)
 	if not bool(check.get("ok", false)):
 		return _fail(str(check.get("error", Proto.ERR_BAD_PAYLOAD)))
+	# 已锁定本阶段的席位不能再发起其他动作；再点一次结束阶段/确认初设可取消锁定。
+	if kind not in ["end_phase", "setup_confirm"] and _seat_phase_locked(seat):
+		return _fail(Proto.ERR_LOCKED, "你已锁定本阶段；再点一次「结束阶段」或「确认初设」可取消锁定")
 	# 1.6b：插入态优先于普通席位门禁。插入方只能打空袭/结束插入；
 	# 原行动方的移动、炮击、战斗、结束阶段都先锁住。
 	var interrupt_cmd := kind == "air_interrupt_begin" or kind == "air_interrupt_end"
@@ -273,7 +282,7 @@ func _handle_command(msg: Dictionary, seat: String) -> Dictionary:
 	var undo_top: Dictionary = {}
 	if kind == "undo" and not state.undo_stack.is_empty():
 		undo_top = state.undo_stack[state.undo_stack.size() - 1]
-	var apply := _apply_command(kind, side, payload)
+	var apply := _apply_command(kind, side, payload, seat)
 	if not bool(apply.get("ok", false)):
 		_restore(before)
 		return _fail(str(apply.get("error", Proto.ERR_ILLEGAL)),
@@ -399,14 +408,15 @@ func _handle_answer(msg: Dictionary, seat: String) -> Dictionary:
 
 # ---------------------------------------------------------------- 命令执行
 
-func _apply_command(kind: String, side: String, payload: Dictionary) -> Dictionary:
+func _apply_command(kind: String, side: String, payload: Dictionary,
+		seat: String = "") -> Dictionary:
 	match kind:
 		"setup_place":
 			return _do_setup_place(side, payload)
 		"setup_auto":
 			return _do_setup_auto(side)
 		"setup_confirm":
-			return _do_setup_confirm(side)
+			return _do_setup_confirm(side, seat)
 		"move":
 			return _do_move(side, payload)
 		"finish_move":
@@ -439,7 +449,7 @@ func _apply_command(kind: String, side: String, payload: Dictionary) -> Dictiona
 		"air_drop", "air_adjust", "air_dz_choose", "air_dz_place", "air_dz_unplace", "air_dz_historical", "air_dz_confirm", "air_plan", "air_plan_cancel", "air_plan_historical", "air_plan_resolve", "air_choice":
 			return NetAirdrop.handle(state, side, kind, payload)
 		"end_phase":
-			return _do_end_phase(side)
+			return _do_end_phase(side, seat)
 		"undo":
 			return _do_undo(side)
 	return {"ok": false, "error": Proto.ERR_UNKNOWN_KIND}
@@ -501,6 +511,9 @@ func _do_undo(side: String) -> Dictionary:
 		return {"ok": false, "error": Proto.ERR_ILLEGAL, "detail": "没有可撤回的步骤"}
 	# 撤回把 AI 可能推进过的半回合也一起退回；清掉半回合标记，下一拍重新开局。
 	_ai_turn_mark.clear()
+	# 撤回改变了局面：已锁定的队友需要重新确认，避免锁在旧局面上。
+	phase_locks.clear()
+	_phase_lock_key = _phase_lock_key_now()
 	var who: String = state.side_name(side)
 	state.log_event("%s 撤回一步%s" % [who, ("：" + label) if label != "" else ""])
 	return {"ok": true, "logsReset": true}
@@ -529,13 +542,46 @@ func _do_setup_auto(side: String) -> Dictionary:
 	return {"ok": true, "events": events}
 
 
-func _do_setup_confirm(side: String) -> Dictionary:
+func _do_setup_confirm(side: String, seat: String = "") -> Dictionary:
 	if not state.setup_active or side != str(state.setup_side):
 		return {"ok": false, "error": Proto.ERR_WRONG_SEAT}
+	# 该席还能发命令就说明已经回到席位，按在线处理。
+	if seat != "":
+		offline_seats.erase(str(seat))
+	_sync_phase_locks()
+	var required := _phase_lock_required(side)
+	if seat == "" or not required.has(seat):
+		seat = str(required[0]) if not required.is_empty() else ""
+	if required.size() > 1 and phase_locks.has(seat):
+		phase_locks.erase(seat)
+		return {"ok": true}
 	var fs: Dictionary = state.setup_engineer_ferry()
 	if not fs.is_empty() and str(fs.get("side", "")) == str(state.setup_side) \
 			and not state.setup_engineer_ferry_placed():
 		return {"ok": false, "error": Proto.ERR_ILLEGAL, "detail": "先指定初设渡口"}
+	if required.size() <= 1:
+		var single := _advance_setup_confirm()
+		if bool(single.get("ok", false)):
+			phase_locks.clear()
+			_phase_lock_key = _phase_lock_key_now()
+		return single
+	phase_locks[seat] = true
+	var locked := 0
+	for s in required:
+		if phase_locks.has(s):
+			locked += 1
+	if locked < required.size():
+		return {"ok": true}
+	var advanced := _advance_setup_confirm()
+	if not bool(advanced.get("ok", false)):
+		phase_locks.erase(seat)
+		return advanced
+	phase_locks.clear()
+	_phase_lock_key = _phase_lock_key_now()
+	return advanced
+
+
+func _advance_setup_confirm() -> Dictionary:
 	if not state.setup_confirm_side():
 		return {"ok": false, "error": Proto.ERR_ILLEGAL}
 	return {"ok": true}
@@ -990,19 +1036,87 @@ func _do_replacement(side: String, kind: String, payload: Dictionary) -> Diction
 	return {"ok": true}
 
 
-func _do_end_phase(side: String) -> Dictionary:
+## 当前锁定归属哪一方：初设期看 setup_side（此时 active_side 可能仍是另一方）。
+func _lock_side_now() -> String:
+	if state == null:
+		return ""
+	if bool(state.setup_active):
+		return str(state.setup_side)
+	return str(state.active_side)
+
+
+func _phase_lock_key_now() -> String:
+	if state == null:
+		return ""
+	var setup_tag := "setup:" + str(state.setup_side) if bool(state.setup_active) else "play"
+	return "%d|%d|%s|%s" % [int(state.turn), int(state.phase),
+		str(state.active_side), setup_tag]
+
+
+## 掉线席位由房主巡检更新；重新入席时清除标记，恢复该席的锁定要求。
+func set_seat_offline(seat: String, offline: bool) -> void:
+	var key := str(seat)
+	if key == "":
+		return
+	if offline:
+		offline_seats[key] = true
+	else:
+		offline_seats.erase(key)
+
+
+## 当前行动方需要锁定的席位：去掉已过宽限的掉线席；全席掉线时退回全员，避免空集。
+func _phase_lock_required(side: String) -> Array:
+	var all := side_seats(side)
+	var out: Array = []
+	for raw in all:
+		if not offline_seats.has(str(raw)):
+			out.append(str(raw))
+	if out.is_empty():
+		return all
+	return out
+
+
+## 阶段/回合/行动方变化时旧锁定自动作废，不把上一个阶段的“已锁定”带进新阶段。
+func _sync_phase_locks() -> void:
+	var key := _phase_lock_key_now()
+	if key != _phase_lock_key:
+		_phase_lock_key = key
+		phase_locks.clear()
+	if phase_locks.is_empty() or state == null:
+		return
+	var side := _lock_side_now()
+	if side == "":
+		phase_locks.clear()
+		return
+	var required := _phase_lock_required(side)
+	if required.size() <= 1:
+		# 只剩一席在线时该席无需锁定；清掉在线席的旧锁，但保留掉线席的锁定，
+		# 这样掉线队友重连回原席后仍能恢复“已锁定”进度。
+		for raw in required:
+			phase_locks.erase(str(raw))
+
+
+func _seat_phase_locked(seat: String) -> bool:
+	_sync_phase_locks()
+	return phase_locks.has(str(seat))
+
+
+## 结束阶段前的规则闸门（增援补充兵/空袭拆分）；通过返回空串。
+func _end_phase_block_detail(side: String) -> String:
 	var prof = state.profile
 	if int(state.phase) == GameState.Phase.REINFORCEMENT \
 			and not state.setup_active and not state.dz_active and prof != null:
 		if prof.has_method("replacement_need_choice") \
 				and bool(prof.replacement_need_choice(state, side)):
-			return {"ok": false, "error": Proto.ERR_ILLEGAL,
-				"detail": "本回合还有补充兵没有用（1.11）"}
+			return "本回合还有补充兵没有用（1.11）"
 		if prof.has_method("air_breakdown_limit") and state.barrage != null \
 				and state.air_remaining(side) > 0 and state.air_split_max(side) > 0 \
 				and not bool(state.barrage.air_split_set.get(side, false)):
-			return {"ok": false, "error": Proto.ERR_ILLEGAL,
-				"detail": "先用空军按钮决定空袭拆分（1.9b）"}
+			return "先用空军按钮决定空袭拆分（1.9b）"
+	return ""
+
+
+func _advance_end_phase(side: String) -> Dictionary:
 	var before := [int(state.turn), int(state.phase), str(state.active_side)]
 	state.notice = ""
 	state.end_phase()
@@ -1012,6 +1126,68 @@ func _do_end_phase(side: String) -> Dictionary:
 	if not moved and str(state.notice) != "":
 		return {"ok": false, "error": Proto.ERR_ILLEGAL, "detail": str(state.notice)}
 	return {"ok": true}
+
+
+## 单席本方：点结束立即推进（原行为）；多人同方：首次点击只锁定本席，
+## 再点取消锁定，本方全部席位都锁定后才真正推进阶段。
+func _do_end_phase(side: String, seat: String = "") -> Dictionary:
+	# 该席还能发命令就说明已经回到席位，按在线处理。
+	if seat != "":
+		offline_seats.erase(str(seat))
+	_sync_phase_locks()
+	var required := _phase_lock_required(side)
+	if required.size() <= 1:
+		var blocked_one := _end_phase_block_detail(side)
+		if blocked_one != "":
+			return {"ok": false, "error": Proto.ERR_ILLEGAL, "detail": blocked_one}
+		var advanced_one := _advance_end_phase(side)
+		if bool(advanced_one.get("ok", false)):
+			phase_locks.clear()
+			_phase_lock_key = _phase_lock_key_now()
+		return advanced_one
+	if seat == "" or not required.has(seat):
+		seat = str(required[0])
+	if phase_locks.has(seat):
+		phase_locks.erase(seat)
+		return {"ok": true}
+	var blocked := _end_phase_block_detail(side)
+	if blocked != "":
+		return {"ok": false, "error": Proto.ERR_ILLEGAL, "detail": blocked}
+	phase_locks[seat] = true
+	var locked := 0
+	for s in required:
+		if phase_locks.has(s):
+			locked += 1
+	if locked < required.size():
+		return {"ok": true}
+	var advanced := _advance_end_phase(side)
+	if not bool(advanced.get("ok", false)):
+		phase_locks.erase(seat)
+		return advanced
+	phase_locks.clear()
+	_phase_lock_key = _phase_lock_key_now()
+	return advanced
+
+
+## 发给双方的公开锁定进度：仅当前行动方/初设方在线席位；单席或只剩一席在线时 need<=1、seats 为空。
+## offline 单独报掉线席位数，避免整方掉线时用 teamSize-need 推算误显示 0 人。
+func _public_phase_locks() -> Dictionary:
+	_sync_phase_locks()
+	var side := _lock_side_now()
+	var all := side_seats(side) if side != "" else []
+	var required := _phase_lock_required(side) if side != "" else []
+	var need := required.size()
+	var offline_n := 0
+	for raw in all:
+		if offline_seats.has(str(raw)):
+			offline_n += 1
+	var locked: Array = []
+	if need > 1:
+		for raw in phase_locks.keys():
+			if bool(phase_locks[raw]) and required.has(str(raw)):
+				locked.append(str(raw))
+		locked.sort()
+	return {"seats": locked, "need": need, "offline": offline_n}
 
 
 # ---------------------------------------------------------------- 待选刷新
@@ -1339,6 +1515,7 @@ func _view_base(compact: bool, lean_commit: bool = false) -> Dictionary:
 		"aiSides": ai_sides.duplicate(),
 		"aiReport": ai_report,
 		"aiReportSeq": ai_report_seq,
+		"phaseLocks": _public_phase_locks(),
 	}
 	if compact and lean_commit:
 		var due_sig := JSON.stringify(state.due_reinforcements)
@@ -1390,6 +1567,11 @@ func _seat_view(base: Dictionary, seat: String) -> Dictionary:
 	v["work"] = _view_work(seat)
 	# 联机撤销按本席视图下发：客户端不能拿本地镜像的撤回栈判按钮状态。
 	v["undo"] = _undo_view(side)
+	v["teamSize"] = side_seats(side).size()
+	v["phaseLocked"] = side != "" and _lock_side_now() == side \
+		and phase_locks.has(str(seat))
+	# 本席自己的花色（等待室/盘面本地画笔着色用）；不泄露给对手。
+	v["seatSuit"] = _seat_suit_index(seat)
 	return v
 
 ## FJ 的专规动态层（战俘护卫、黄金、卡车载员、持续炮击、运河桥、桥控等）
@@ -1993,6 +2175,8 @@ func snapshot() -> Dictionary:
 		"interrupt": interrupt.duplicate(true),
 		"pendingBarrage": pending_barrage.duplicate(true),
 		"receipts": receipts.duplicate(true),
+		"phaseLocks": phase_locks.duplicate(),
+		"phaseLockKey": _phase_lock_key,
 		"state": _capture_state(),
 	}
 
@@ -2056,6 +2240,8 @@ func _restore(snap: Dictionary) -> void:
 	interrupt = (snap.get("interrupt", {}) as Dictionary).duplicate(true)
 	pending_barrage = (snap.get("pendingBarrage", {}) as Dictionary).duplicate(true)
 	receipts = (snap.get("receipts", {}) as Dictionary).duplicate(true)
+	phase_locks = (snap.get("phaseLocks", {}) as Dictionary).duplicate()
+	_phase_lock_key = str(snap.get("phaseLockKey", ""))
 	var s: Dictionary = snap.get("state", {})
 	if s.is_empty():
 		return

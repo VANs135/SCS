@@ -27,9 +27,11 @@ const T_ANSWER := "answer"
 const T_FINISHED := "finished"
 const T_PING := "ping"
 const T_PONG := "pong"
+## 联机协作覆盖层（光标/画笔/标记/擦除）：无序号、不推进局面、不落存档。
+const T_OVERLAY := "overlay"
 
 const TYPES := ["hello", "welcome", "command", "committed", "rejected", "resync",
-	"decision_required", "answer", "finished", "ping", "pong"]
+	"decision_required", "answer", "finished", "ping", "pong", "overlay"]
 
 ## 客户端可提交的动作；`answer` 单独走答复通道。
 const COMMAND_KINDS := ["setup_place", "setup_auto", "setup_confirm", "move", "finish_move",
@@ -64,6 +66,7 @@ const ERR_NOT_JOINED := "NOT_JOINED"
 const ERR_STORE_FAILED := "STORE_FAILED"
 const ERR_PAUSED := "PAUSED"
 const ERR_UNSUPPORTED := "UNSUPPORTED"
+const ERR_LOCKED := "LOCKED"
 
 const _PAYLOAD_KEYS := {
 	"setup_place": ["units", "hex"],
@@ -124,6 +127,7 @@ static func error_text(code: String) -> String:
 		ERR_STORE_FAILED: return "对局保存失败，已退回上一次成功局面"
 		ERR_PAUSED: return "对手掉线，对局已暂停；等双方回到席位后继续"
 		ERR_UNSUPPORTED: return "本剧本的这项规则尚未接入联机"
+		ERR_LOCKED: return "你已锁定本阶段；再点一次「结束阶段」或「确认初设」可取消锁定"
 	return "联机错误：%s" % code
 
 
