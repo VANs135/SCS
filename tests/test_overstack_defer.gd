@@ -58,8 +58,8 @@ func _init() -> void:
 	check("base turn end off", base.overstack_check_turn_end(), false)
 
 	var fj := WorkRegistry.create("fallschirmjaeger")
-	check("fj air drop end checks overstack (SCS 4.0a)", fj.overstack_check_phases("axis").has("airDrop"), true)
-	check("fj other phases keep overstack checks", fj.overstack_check_phases("axis").has("movement"), true)
+	check("fj air drop end does not check overstack", fj.overstack_check_phases("axis").has("airDrop"), false)
+	check("fj movement end still checks overstack", fj.overstack_check_phases("axis").has("movement"), true)
 	check("fj retreat defers", fj.overstack_effect("retreat"), "defer")
 	check("fj end is none", fj.overstack_effect("end"), "none")
 	check("fj turn end off", fj.overstack_check_turn_end(), false)
@@ -122,7 +122,7 @@ func _init() -> void:
 	s.resolve_overstack_choice(spot, "allied", [pick_ids[0]])
 	check("fj next movement destroys excess", s.hex_units_side(spot, "allied").size(), 4)
 
-	# FJ 4.0a: every phase end checks; turn end itself is not a check.
+	# FJ 4.0a：只在移动/进击阶段末查；回合末与空降阶段末都不查。
 	var extra := ""
 	for uid in s.unit_state:
 		if str(uid) in ids:
@@ -139,7 +139,7 @@ func _init() -> void:
 		s.phase = GameState.Phase.AIR_DROP
 		s.apply_overstack("allied", "end")
 		check("fj turn end itself is not a check", s.has_overstack_pending("allied"), false)
-		check("fj air drop phase catches overstack", s.overstack_owner_picks("allied", "phase").size() > 0, true)
+		check("fj air drop phase leaves overstack alone", s.overstack_owner_picks("allied", "phase").size(), 0)
 		s.phase = GameState.Phase.MOVEMENT
 		check("fj movement phase also catches overstack", s.overstack_owner_picks("allied", "phase").size() > 0, true)
 
@@ -306,6 +306,44 @@ func _init() -> void:
 			if not ros_state.is_dg(uid):
 				ros_end_dg = false
 		check("ros player-turn end checks non-active side too", ros_end_dg, true)
+
+	# FJ 1.3：卡车/将领/金库/桥/海军/装甲列车不占堆叠，也不该吃掉堆叠容量
+	# （AI 的落点判断走 stack_room_at，口径必须与 stack_count 一致）。
+	var cap := GameState.new()
+	check("capacity scenario loads", cap.load_work("fallschirmjaeger", "5_3"), true)
+	var cap_spot := _empty_spot(cap, "allied", 4)
+	var cap_ground := _pick_units(cap, "allied", 3, cap_spot)
+	var cap_truck: Array = []
+	for uid in cap.unit_state:
+		if str(cap.unit_def(str(uid)).get("class", "")) != "transport":
+			continue
+		if cap.unit_side(str(uid)) != "allied" or not cap.is_alive(str(uid)):
+			continue
+		if cap_ground.has(str(uid)):
+			continue
+		cap.unit_state[str(uid)]["hex"] = cap_spot
+		cap_truck = [str(uid)]
+		break
+	check("capacity three ground + truck", [cap_ground.size(), cap_truck.size()], [3, 1])
+	if cap_spot != "" and cap_ground.size() == 3 and cap_truck.size() == 1:
+		check("capacity counts three", cap.stack_count(cap_spot, "allied"), 3)
+		check("capacity leaves one slot", cap.stack_room_at(cap_spot, "allied"), 1)
+
+	# 待选清单里的单位被消灭后不能把阶段永久卡住（超额数按现盘重算）。
+	var stale := GameState.new()
+	check("stale scenario loads", stale.load_work("autumn-for-barbarossa"), true)
+	var stale_spot := _empty_spot(stale, "axis", 3)
+	var stale_ids := _pick_units(stale, "axis", 4, stale_spot)
+	check("stale four units", stale_ids.size(), 4)
+	if stale_spot != "" and stale_ids.size() == 4:
+		stale.turn = 2
+		stale.active_side = "axis"
+		stale.phase = GameState.Phase.MOVEMENT
+		stale.apply_overstack("axis", "phase")
+		check("stale pending raised", stale.has_overstack_pending("axis"), true)
+		stale.eliminate_unit(str(stale_ids[0]))
+		check("stale pending self-heals", stale.has_overstack_pending("axis"), false)
+		check("stale stack legal", stale.stack_count(stale_spot, "axis"), 3)
 
 	print("FAILURES: ", fails)
 	quit(0 if fails == 0 else 1)

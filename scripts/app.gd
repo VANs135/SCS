@@ -13611,7 +13611,7 @@ func _commit_overstack() -> void:
 		return
 	var e: Dictionary = _oss_queue.pop_front()
 	state._apply_overstack_ids(str(e.get("side", state.active_side)), e["ids"],
-		str(e.get("context", "phase")), _oss_pick)
+		str(e.get("context", "phase")), _oss_pick, false, str(e.get("hex", "")))
 	_oss_pick = []
 	board.choice_hexes.clear()
 	board.queue_redraw()

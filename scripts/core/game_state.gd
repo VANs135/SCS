@@ -833,8 +833,11 @@ func stack_room_at(hx: String, side: String, ids: Array = []) -> int:
 	var limit := _stack_limit_at(hx, side)
 	if limit <= 0:
 		return 99
+	# 容量只按占堆叠的单位算：FJ 1.3 的卡车/将领/金库/桥/空军/海军（含 2.8 装甲
+	# 列车）不占堆叠，`stack_count()` 已经按作品口径剔除，这里跟它同口径，
+	# 否则 AI 会把“3 个地面单位 + 1 辆卡车”的格当成满格，白放过合法落点。
 	var existing := 0
-	for uid in hex_units_side(hx, side):
+	for uid in _stacking_units(hex_units_side(hx, side)):
 		if not ids.has(uid):
 			existing += 1
 	return maxi(0, limit - existing)
@@ -6659,7 +6662,7 @@ func apply_overstack(side: String, context: String, chosen: Array = [],
 			continue
 		if context != "retreat" and _is_overstack_deferred(side, shx, context):
 			continue
-		var r := _apply_overstack_ids(side, by_hex[hx], context, chosen)
+		var r := _apply_overstack_ids(side, by_hex[hx], context, chosen, false, shx)
 		if bool(r.get("pending", false)):
 			out["ok"] = false
 			(out["pending_hexes"] as Array).append(shx)
@@ -6826,12 +6829,37 @@ func overstack_owner_picks(side: String, context: String = "phase") -> Array:
 ## 4.0a：超出堆叠上限要消灭哪几个由拥有者玩家自己选。chosen 必须是拥有者
 ## 点的单位；没给够就只登记待选并停住阶段，不按堆叠顺序替玩家消灭。
 func _apply_overstack_ids(side: String, ids: Array, context: String,
-		chosen: Array = [], resolving: bool = false) -> Dictionary:
+		chosen: Array = [], resolving: bool = false, hx_hint: String = "") -> Dictionary:
 	if ids.is_empty():
 		return {}
-	var hx := str(unit_state[ids[0]]["hex"])
+	# 锚格优先用调用方给的格（`apply_overstack` 逐格调、待选结算按清单登记的格），
+	# 给不出时退回清单里第一个还有位置的单位；头一枚可能已经不在图上。
+	var hx := hx_hint
+	if hx == "":
+		for uid in ids:
+			var suid := str(uid)
+			if unit_state.has(suid) and str(unit_state[suid].get("hex", "")) != "":
+				hx = str(unit_state[suid]["hex"])
+				break
+	if hx == "":
+		return {"ok": true}
 	if context != "retreat" and _is_overstack_deferred(side, hx, context):
 		return {"ok": true}
+	# 待选清单里可能留着已经不在图上/已被消灭的 id（读档、联机镜像、窗口开着时
+	# 别处结算）。先按“还在这一格且活着”收一遍，否则表里的死单位会把超额数撑大，
+	# 拥有者（或 AI）怎么选都凑不够，阶段永远停住。
+	var live: Array = []
+	for uid in ids:
+		var suid := str(uid)
+		if not unit_state.has(suid) or not is_alive(suid):
+			continue
+		if str(unit_state[suid].get("hex", "")) != hx:
+			continue
+		live.append(suid)
+	ids = live
+	if ids.is_empty():
+		_drop_overstack_pending(hx, side)
+		return {"ok": true, "eliminated": []}
 	ids = _stacking_units(ids)
 	var limit := _stack_limit_at(hx, side)
 	if ids.size() <= limit:
@@ -6915,8 +6943,40 @@ func _drop_overstack_pending(hx: String, side: String) -> void:
 	overstack_pending = keep
 
 
+## 待选清单登记的格与超额数可能已经过期：窗口开着时别处结算掉了单位、读档、联机
+## 镜像整格搬家。按当前盘面重算一次——已经合规的格从清单里撤掉，剩下的按“还活着
+## 且确实占堆叠”的单位重算 ids 与 excess，免得拥有者（人类或 AI）被迫按过期数目
+## 挑选，选多少都凑不够而永久停住阶段。
+func _refresh_overstack_pending() -> void:
+	if overstack_pending.is_empty():
+		return
+	var by_side := {}
+	var kept: Array = []
+	for raw in overstack_pending:
+		if not (raw is Dictionary):
+			continue
+		var e: Dictionary = raw
+		var side := str(e.get("side", ""))
+		var hx := str(e.get("hex", ""))
+		if side == "" or hx == "":
+			continue
+		if not by_side.has(side):
+			by_side[side] = _occupied_stacks(side)
+		var stacks: Dictionary = by_side[side]
+		var ids := _stacking_units(stacks.get(hx, []))
+		var limit := _stack_limit_at(hx, side)
+		var excess := ids.size() - limit
+		if excess <= 0:
+			continue
+		e["ids"] = ids
+		e["excess"] = excess
+		kept.append(e)
+	overstack_pending = kept
+
+
 ## 拥有者选完之后调这里：只处理这一格的待选。
 func resolve_overstack_choice(hx: String, side: String, chosen: Array) -> Dictionary:
+	_refresh_overstack_pending()
 	var entry: Dictionary = {}
 	for e in overstack_pending:
 		if str(e.get("side", "")) == side and str(e.get("hex", "")) == hx:
@@ -6925,11 +6985,14 @@ func resolve_overstack_choice(hx: String, side: String, chosen: Array) -> Dictio
 	if entry.is_empty():
 		return {"ok": false, "reason": "没有待选的超堆叠格"}
 	var r := _apply_overstack_ids(side, entry.get("ids", []),
-		str(entry.get("context", "phase")), chosen, true)
+		str(entry.get("context", "phase")), chosen, true, hx)
 	return r
 
 
 func has_overstack_pending(side: String = "") -> bool:
+	if overstack_pending.is_empty():
+		return false
+	_refresh_overstack_pending()
 	if side == "":
 		return not overstack_pending.is_empty()
 	for e in overstack_pending:
@@ -6939,6 +7002,7 @@ func has_overstack_pending(side: String = "") -> bool:
 
 
 func overstack_entries(side: String) -> Array:
+	_refresh_overstack_pending()
 	var out: Array = []
 	for e in overstack_pending:
 		if str(e.get("side", "")) == side:

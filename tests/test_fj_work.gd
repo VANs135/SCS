@@ -312,7 +312,8 @@ func _check_landing_losses() -> void:
 		state.barrage_targets("C044").has("10.21"), true)
 
 
-## SCS 4.0a：每个阶段末都查堆叠；FJ 的空降/机降落场超堆叠在空降阶段末就要拆分。
+## SCS 4.0a：堆叠只在移动/进击阶段末拆。FJ 空降落场叠出来的超额不在空降阶段末
+## 消灭，要到本方移动阶段末才由拥有者拆分（同 INS 1.5、AFB 1.5 口径）。
 func _check_airdrop_overstack_checked() -> void:
 	var state := _match("5.3")
 	_advance_air(state)
@@ -324,7 +325,11 @@ func _check_airdrop_overstack_checked() -> void:
 		state._place_unit(uid, "57.04", false)
 	state.invalidate_zoc()
 	state.end_phase()
-	check("air drop end asks to split landing overstack", [state.phase_key(), state.has_overstack_pending("axis")], ["airDrop", true])
+	check("air drop end leaves the landing overstack alone",
+		[state.phase_key(), state.has_overstack_pending("axis")], ["movement", false])
+	state.end_phase()
+	check("movement end asks to split the landing overstack",
+		[state.phase_key(), state.has_overstack_pending("axis")], ["movement", true])
 
 
 ## FJ 伞降/机降重武器带 abilities.barrage 与弹幕值，但数据上不是正规炮兵；
