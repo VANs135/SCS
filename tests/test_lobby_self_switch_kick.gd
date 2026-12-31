@@ -224,6 +224,14 @@ func _run() -> void:
 	home.lobby_room_data = room
 	home._render()
 	check("房主自己行有换边按钮", home.find_child("WaitSwitch_a", true, false) != null, true)
+	var host_suit_badge = home.find_child("WaitMySuit", true, false)
+	check("等待室房主看到自己的花色 ♠", int(host_suit_badge.suit) if host_suit_badge != null else -1, 0)
+	var suits4: Dictionary = home._lobby_seat_suits({"seats": {
+		"a": {"player": "H"}, "a2": {"player": "M"},
+		"b": {"player": "G"}, "b2": {"player": "G2"}}})
+	check("四玩家花色映射与裁判一致",
+		[int(suits4.get("a", -1)), int(suits4.get("a2", -1)),
+			int(suits4.get("b", -1)), int(suits4.get("b2", -1))], [0, 1, 2, 3])
 	var kick_a2 := home.find_child("WaitKick_a2", true, false) as Control
 	check("房主看队友席有踢人按钮", kick_a2 != null, true)
 	var kick_txt := ""
@@ -238,6 +246,8 @@ func _run() -> void:
 	home.lobby_match_seat = "a2"
 	home._render()
 	check("队友 a2 自己行有换边按钮", home.find_child("WaitSwitch_a2", true, false) != null, true)
+	var mate_suit_badge = home.find_child("WaitMySuit", true, false)
+	check("等待室队友看到自己的花色 ♥", int(mate_suit_badge.suit) if mate_suit_badge != null else -1, 1)
 	check("非房主看不到踢人按钮", home.find_child("WaitKick_a2", true, false) == null, true)
 
 	# 点换边 → 发 switch_side 请求并登记回执；回执把席位号与房间更新。

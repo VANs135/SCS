@@ -42,6 +42,7 @@ const ContentManifest = preload("res://scripts/net/content_manifest.gd")
 const NetCaps = preload("res://scripts/net/net_caps.gd")
 ## 菜单图标：字体缺字形会落到 emoji 字体、位置不可控，统一改成矢量画。
 const MenuIconScript = preload("res://scripts/ui/menu_icon.gd")
+const SuitBadgeScript = preload("res://scripts/ui/suit_badge.gd")
 const AiDifficultyScript = preload("res://scripts/ai/ai_difficulty.gd")
 const GuideWindowScript = preload("res://scripts/ui/guide_window.gd")
 const OrientationGuardScript = preload("res://scripts/ui/orientation_guard.gd")
@@ -2812,6 +2813,15 @@ func _render_net_wait() -> void:
 		_work_side_name(room_work, str(my_seat.get("side", ""))), 8.0, C_TEXT)
 	seat_label.clip_text = true
 	_add(head, seat_label, Vector2(16, 60), Vector2(222, 14))
+	# 联机等待室：玩家能看到自己的花色（与开局后算子角标同一套映射）。
+	var seat_suits := _lobby_seat_suits(rd)
+	var my_suit := int(seat_suits.get(lobby_match_seat, -1))
+	if my_suit >= 0 and lobby_match_seat != "":
+		var suit_badge = SuitBadgeScript.new()
+		suit_badge.suit = my_suit
+		suit_badge.name = "WaitMySuit"
+		suit_badge.tooltip_text = "你的花色"
+		_add(head, suit_badge, Vector2(240, 58), Vector2(18, 18))
 	var proposal: Dictionary = rd.get("swapProposal", {})
 	if not proposal.is_empty():
 		var ph := _work_side_name(room_work, str(proposal.get("hostSide", "")))
@@ -3017,6 +3027,21 @@ func _wait_seat_row(parent: Control, pos: Vector2, seat_id: String, seat_map: Di
 
 ## 自己的席位能否自选换边：等待阶段、非房主时，对面阵营不是 AI 且还有空席位。
 ## 房主自己走 _lobby_swap_sides() 的整队换边（有真人对家时仍需对方同意）。
+## 等待室玩家花色：已入席人类席位按席位号排序，依次 0♠ 1♥ 2♣ 3♦，
+## 与裁判开局后给算子标的映射一致（AI 方不占席位，不参与排序）。
+func _lobby_seat_suits(rd: Dictionary) -> Dictionary:
+	var seats: Dictionary = rd.get("seats", {})
+	var keys: Array = []
+	for raw in seats.keys():
+		if not (seats[raw] as Dictionary).is_empty():
+			keys.append(str(raw))
+	keys.sort()
+	var out := {}
+	for i in keys.size():
+		out[keys[i]] = i % 4
+	return out
+
+
 func _lobby_can_switch_side(seat_id: String) -> bool:
 	if lobby_token == "" or str(lobby_room_data.get("state", "")) != "waiting":
 		return false
