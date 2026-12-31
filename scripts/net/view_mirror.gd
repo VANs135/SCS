@@ -44,7 +44,7 @@ static func apply(state, view: Dictionary) -> bool:
 			if not state.unit_defs.has(uid):
 				continue
 			state.unit_state[uid] = {
-				"hex": "", "step_loss": false, "dg": false, "oos": false,
+				"hex": "", "step_loss": false, "dg": false, "oos": false, "mover_suit": -1,
 				"mp_spent": 0.0, "moved": false, "attacked": false,
 				"defended": false, "defend_exempt": false, "air_dropped_turn": -1,
 				"entry_turn": -1, "reinf_turn": -1, "reinf_hex": "",
@@ -79,6 +79,7 @@ static func apply(state, view: Dictionary) -> bool:
 		st["reinf_hex"] = str(src.get("reinfHex", ""))
 		st["no_move_turn"] = int(src.get("noMoveTurn", -1))
 		st["air_moves"] = int(src.get("airMoves", 0))
+		st["mover_suit"] = int(src.get("moverSuit", -1))
 		seen[uid] = true
 	for raw_uid in state.unit_state.keys():
 		if not seen.has(str(raw_uid)):

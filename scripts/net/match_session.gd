@@ -269,6 +269,7 @@ func _handle_command(msg: Dictionary, seat: String) -> Dictionary:
 			if not NetAirdrop.side_can_act(state, side, kind):
 				return _fail(Proto.ERR_WRONG_SEAT)
 	var before := snapshot()
+	var before_hex := _unit_hex_map()
 	var undo_top: Dictionary = {}
 	if kind == "undo" and not state.undo_stack.is_empty():
 		undo_top = state.undo_stack[state.undo_stack.size() - 1]
@@ -277,6 +278,7 @@ func _handle_command(msg: Dictionary, seat: String) -> Dictionary:
 		_restore(before)
 		return _fail(str(apply.get("error", Proto.ERR_ILLEGAL)),
 			str(apply.get("detail", "")))
+	_mark_actor_moves(before_hex, side, seat, kind)
 	seq += 1
 	_ai_stalled = false
 	receipts[command_id] = {"seq": seq, "digest": content, "kind": kind}
@@ -373,6 +375,7 @@ func _handle_answer(msg: Dictionary, seat: String) -> Dictionary:
 	if msg.has("kind") and str(msg.get("kind", "")) != str(decision.get("kind", "")):
 		return _fail(Proto.ERR_BAD_DECISION)
 	var before := snapshot()
+	var before_hex := _unit_hex_map()
 	var answer: Dictionary = Flow.apply_answer(state, combat, decision, choice)
 	if bool(answer.get("ok", false)) and str(decision.get("kind", "")) == Flow.K_STEP_LOSS:
 		_advance_step_pending()
@@ -380,6 +383,7 @@ func _handle_answer(msg: Dictionary, seat: String) -> Dictionary:
 		_restore(before)
 		return _fail(str(answer.get("error", Proto.ERR_ILLEGAL)),
 			str(answer.get("detail", "")))
+	_mark_actor_moves(before_hex, side, seat, "answer")
 	seq += 1
 	_ai_stalled = false
 	_refresh_decision()
@@ -1134,6 +1138,44 @@ func _public_combat() -> Dictionary:
 	}
 
 
+## 四个玩家四个扑克牌花色：按本局人类席位排序分配 0♠ 1♥ 2♣ 3♦（超过 4 席循环）。
+## 2v2 的 a/a2/b/b2 或同方 4 人 a/a2/a3/a4 都能各自拿到不同花色。
+func _seat_suit_index(seat: String) -> int:
+	if seat == "" or not seats.has(seat):
+		return -1
+	var keys: Array = seats.keys()
+	keys.sort()
+	var idx := keys.find(seat)
+	return idx % 4 if idx >= 0 else -1
+
+
+func _unit_hex_map() -> Dictionary:
+	var out := {}
+	for raw_uid in state.unit_state:
+		out[str(raw_uid)] = str((state.unit_state[raw_uid] as Dictionary).get("hex", ""))
+	return out
+
+
+## 某席动了算子（位置发生变化）时，在该算子状态里记下该席花色；
+## 初设/阶段收尾/撤回等非移动操作不标记，AI 无人类席位自然不标。
+func _mark_actor_moves(before_hex: Dictionary, side: String, seat: String, kind: String) -> void:
+	if state == null or kind in ["undo", "setup_place", "setup_auto", "setup_confirm", "end_phase"]:
+		return
+	var suit := _seat_suit_index(seat)
+	if suit < 0:
+		return
+	for raw_uid in state.unit_state.keys():
+		var st: Dictionary = state.unit_state[raw_uid]
+		if bool(st.get("eliminated", false)):
+			continue
+		var hx := str(st.get("hex", ""))
+		if hx == "" or hx == str(before_hex.get(str(raw_uid), "")):
+			continue
+		if str(state.unit_side(str(raw_uid))) != side:
+			continue
+		st["mover_suit"] = suit
+
+
 ## 记下某席声明支持紧凑视图（HELLO 里带 slimView）。
 func mark_slim(seat: String) -> void:
 	slim_seats[str(seat)] = true
@@ -1155,10 +1197,13 @@ func _unit_view(uid: String, st: Dictionary, compact: bool) -> Dictionary:
 	# unit_side(uid) 就是 controller 覆盖值（缺省为定义方）；顺带省掉两次函数查表。
 	var ctrl := str(st.get("controller", def_ctrl))
 	var hx := str(st.get("hex", ""))
+	var mover_suit := int(st.get("mover_suit", -1))
 	if compact:
 		var u := {"hex": hx, "side": ctrl}
 		if ctrl != def_ctrl:
 			u["controller"] = ctrl
+		if mover_suit != -1:
+			u["moverSuit"] = mover_suit
 		if bool(st.get("face_back", false)):
 			u["faceBack"] = true
 		if bool(st.get("step_loss", false)):
@@ -1235,6 +1280,7 @@ func _unit_view(uid: String, st: Dictionary, compact: bool) -> Dictionary:
 		"roadMarched": bool(st.get("road_marched", false)),
 		"airMoves": int(st.get("air_moves", 0)),
 		"stadiumJumper": bool(st.get("stadium_jumper", false)),
+		"moverSuit": mover_suit,
 	}
 
 

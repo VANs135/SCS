@@ -1537,6 +1537,10 @@ func _draw() -> void:
 			if not _draw_status_marker(top, "dg", rect.position, draw_w, fade):
 				_draw_dg_fallback_badge(rect.position, draw_w, fade)
 		_draw_carried_badges(top, rect, draw_w, fade)
+		# 联机：最后动这枚算子的玩家花色标在算子右上角（扑克牌角标）。
+		var mover_suit := int(state.unit_state[top].get("mover_suit", -1))
+		if mover_suit >= 0:
+			_draw_mover_suit_badge(mover_suit, rect, draw_w, fade)
 		if exploit_hexes.has(hx):
 			# 进击阶段还能行动的单位：算子顶上、格子里点一颗小琥珀珠，
 			# 不压算子图面（右下角是移动力数值）。
@@ -1545,7 +1549,9 @@ func _draw() -> void:
 			draw_circle(pip, pr + maxf(1.0, r * 0.03), Color(0.06, 0.05, 0.03, 0.9 * fade))
 			draw_circle(pip, pr, Color(1.0, 0.82, 0.25, fade))
 		if stack_n > 1:
-			var badge := draw_c + Vector2(draw_w * 0.42, -draw_w * 0.42)
+			# 右上角让给玩家花色角标：堆叠数圆点左移，别互相压住。
+			var badge_x := draw_w * (0.04 if mover_suit >= 0 else 0.42)
+			var badge := draw_c + Vector2(badge_x, -draw_w * 0.42)
 			draw_circle(badge, maxf(4.0, r * 0.18), Color(0.08, 0.08, 0.09, 0.9 * fade))
 			draw_string(ThemeDB.fallback_font, badge + Vector2(-maxf(2.5, r * 0.12), maxf(2.5, r * 0.1)),
 				str(stack_n), HORIZONTAL_ALIGNMENT_LEFT, -1, maxi(8, int(r * 0.24)),
@@ -1865,6 +1871,47 @@ func _draw_carried_badges(host_uid: String, host_rect: Rect2, width: float, fade
 		draw_string(ThemeDB.fallback_font, Vector2(host_rect.position.x + width * 0.10, cy + bw * 0.35),
 			"+%d" % (list.size() - shown), HORIZONTAL_ALIGNMENT_LEFT, -1,
 			maxi(7, int(width * 0.22)), Color(1.0, 0.86, 0.45, fade))
+
+
+## 联机玩家花色角标（0♠ 1♥ 2♣ 3♦）：奶白圆底 + 红/黑花色矢量图形，
+## 不依赖字体是否带扑克牌符号；贴在算子右上角，大小随算子缩放。
+func _draw_mover_suit_badge(suit: int, rect: Rect2, width: float, fade: float) -> void:
+	if suit < 0 or suit > 3:
+		return
+	var r := maxf(5.0, width * 0.165)
+	var c := Vector2(rect.end.x - width * 0.155, rect.position.y + width * 0.155)
+	draw_circle(c, r + maxf(1.2, width * 0.045), Color(0.05, 0.04, 0.03, 0.92 * fade))
+	draw_circle(c, r, Color(0.97, 0.94, 0.86, 0.97 * fade))
+	var red := suit == 1 or suit == 3
+	var col := Color(0.74, 0.12, 0.10, fade) if red else Color(0.12, 0.10, 0.08, fade)
+	var k := r * 0.84
+	match suit:
+		0:
+			draw_circle(c + Vector2(-0.32 * k, 0.10 * k), 0.42 * k, col)
+			draw_circle(c + Vector2(0.32 * k, 0.10 * k), 0.42 * k, col)
+			draw_colored_polygon(PackedVector2Array([
+				c + Vector2(-0.62 * k, 0.02 * k), c + Vector2(0.62 * k, 0.02 * k),
+				c + Vector2(0, -0.80 * k)]), col)
+			draw_colored_polygon(PackedVector2Array([
+				c + Vector2(-0.12 * k, 0.42 * k), c + Vector2(0.12 * k, 0.42 * k),
+				c + Vector2(0.30 * k, 0.82 * k), c + Vector2(-0.30 * k, 0.82 * k)]), col)
+		1:
+			draw_circle(c + Vector2(-0.34 * k, -0.18 * k), 0.40 * k, col)
+			draw_circle(c + Vector2(0.34 * k, -0.18 * k), 0.40 * k, col)
+			draw_colored_polygon(PackedVector2Array([
+				c + Vector2(-0.72 * k, -0.05 * k), c + Vector2(0.72 * k, -0.05 * k),
+				c + Vector2(0, 0.78 * k)]), col)
+		2:
+			draw_circle(c + Vector2(0, -0.40 * k), 0.36 * k, col)
+			draw_circle(c + Vector2(-0.44 * k, 0.16 * k), 0.36 * k, col)
+			draw_circle(c + Vector2(0.44 * k, 0.16 * k), 0.36 * k, col)
+			draw_colored_polygon(PackedVector2Array([
+				c + Vector2(-0.10 * k, 0.10 * k), c + Vector2(0.10 * k, 0.10 * k),
+				c + Vector2(0.28 * k, 0.82 * k), c + Vector2(-0.28 * k, 0.82 * k)]), col)
+		3:
+			draw_colored_polygon(PackedVector2Array([
+				c + Vector2(0, -0.82 * k), c + Vector2(0.62 * k, 0),
+				c + Vector2(0, 0.82 * k), c + Vector2(-0.62 * k, 0)]), col)
 
 
 func _draw_status_marker(uid: String, tag: String, pos: Vector2, width: float, fade: float = 1.0) -> bool:
