@@ -6,6 +6,8 @@ extends Control
 
 const MENU_BG_MAP := "res://assets/map/rostov.png"
 const GAME_SCENE := preload("res://main.tscn")
+## 背景音乐走 autoload 起的唯一实例；静态入口调用，不依赖 class_name 全局缓存。
+const BgmPlayerScript = preload("res://scripts/ui/bgm_player.gd")
 var archive := preload("res://scripts/ai/staff_archive.gd").new()
 ## 内置默认大厅信息（与本机 lobby_info.json 同格式；换正式服务器时替换此文件）。
 const DEFAULT_LOBBY_INFO_PATH := "res://data/net/default_lobby.json"
@@ -199,6 +201,9 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	AppSettings.load_settings()
 	AppSettings.apply(get_window())
+	# 音乐在 autoload 里已经起播，等本机设置读回来后再对齐一次音量。
+	BgmPlayerScript.menu()
+	BgmPlayerScript.volume_refresh()
 	_works = WorkCatalog.entries()
 	ai_difficulty = AiDifficultyScript.normalize(ai_difficulty)
 	if not _is_web():
@@ -1654,7 +1659,43 @@ func _render_settings() -> void:
 			AppSettings.set_fill_style(style_key)
 			_render())
 
-	row = _settings_row(Vector2(56, 224), "重置", "全屏关、缩放回 100%、填色回清晰")
+	# 音乐音量：歌单按作品与阵营随机轮播，这里只调音量（改完立刻生效并保存）。
+	var music_row := _settings_row(Vector2(456, 92), "音乐音量", "按阵营随机播放；拖动滑条调节",
+		384.0, 300.0)
+	var music_label := _label("%d%%" % int(AppSettings.bgm_volume), 9, C_TEXT)
+	music_label.name = "BgmVolumeLabel"
+	music_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_add(music_row, music_label, Vector2(300, 14), Vector2(48, 28))
+	var vol := HSlider.new()
+	vol.name = "BgmVolumeSlider"
+	vol.min_value = 0.0
+	vol.max_value = 100.0
+	vol.step = 5.0
+	vol.value = float(AppSettings.bgm_volume)
+	vol.focus_mode = Control.FOCUS_NONE
+	vol.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	var track_style := _style(C_CARD2, C_LINE, 4)
+	track_style.content_margin_top = 2
+	track_style.content_margin_bottom = 2
+	var fill_style := _style(C_AMBER, Color(0, 0, 0, 0), 4)
+	var grab := _style(Color(0.96, 0.91, 0.82), Color(0, 0, 0, 0), 6)
+	grab.content_margin_left = 5
+	grab.content_margin_right = 5
+	grab.content_margin_top = 5
+	grab.content_margin_bottom = 5
+	vol.add_theme_stylebox_override("slider", track_style)
+	vol.add_theme_stylebox_override("grabber_area", fill_style)
+	vol.add_theme_stylebox_override("grabber_area_highlight", fill_style)
+	vol.add_theme_stylebox_override("grabber", grab)
+	vol.add_theme_stylebox_override("grabber_highlight", grab)
+	_add(music_row, vol, Vector2(112, 14), Vector2(180, 28))
+	vol.value_changed.connect(func(v: float) -> void:
+		AppSettings.set_bgm_volume(v)
+		music_label.text = "%d%%" % int(AppSettings.bgm_volume)
+		BgmPlayerScript.volume_refresh())
+
+	row = _settings_row(Vector2(56, 224), "重置", "全屏关、缩放回 100%%、填色回清晰、音乐音量回 %d%%"
+		% AppSettings.DEFAULT_BGM_VOLUME)
 	var reset := _panel(row, Vector2(636, 14), Vector2(116, 28), _style(C_CARD2, C_LINE, 5))
 	var reset_label := _label("恢复默认", 9, C_TEXT)
 	reset_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -1662,6 +1703,7 @@ func _render_settings() -> void:
 	_hit(reset, func():
 		AppSettings.reset()
 		AppSettings.apply(get_window())
+		BgmPlayerScript.volume_refresh()
 		_render())
 
 	var api := not _is_web() and OS.has_feature("windows")
@@ -5355,6 +5397,8 @@ func _on_back_to_menu() -> void:
 	page_root.visible = true
 	_dim.visible = true
 	_bg.visible = true
+	# 盘面退出后回到菜单歌单，不留着上一局那一方的曲子。
+	BgmPlayerScript.menu()
 	page = "main"
 	mode_name = ""
 	fixed_local_side = ""

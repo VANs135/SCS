@@ -36,6 +36,8 @@ const StaffOrders = preload("res://scripts/ai/ai_staff_orders.gd")
 const StaffDock = preload("res://scripts/ui/staff_dock.gd")
 const StaffGoal = preload("res://scripts/ai/staff_goal.gd")
 const HexTip = preload("res://scripts/ui/hex_tip.gd")
+## 背景音乐走 autoload 起的唯一实例；静态入口调用，不依赖 class_name 全局缓存。
+const BgmPlayerScript = preload("res://scripts/ui/bgm_player.gd")
 const TerrainNames = preload("res://scripts/core/terrain_names.gd")
 var staff_dock: StaffDock
 var _hex_tip: HexTip
@@ -768,6 +770,7 @@ func _ready() -> void:
 		_net_build_overlay()
 		if net_host != null:
 			_net_sync_ai_view(_net_host_ai_view(), false)
+		_sync_bgm()
 		_refresh()
 		_net_refresh_status()
 		set_process(true)
@@ -783,6 +786,7 @@ func _ready() -> void:
 		player_side = pref if sides.has(pref) else str(sides[0])
 	ai_side = str(state.profile.opponent(player_side))
 	ai.setup(state, ai_side, ai_difficulty)
+	_sync_bgm()
 	staff_dock = StaffDock.new()
 	add_child(staff_dock)
 	staff_dock.setup(self)
@@ -6388,6 +6392,31 @@ func _rebuild_settings_window() -> void:
 		scale_chip.name = "UIScale_%d" % int(round(scale_value * 100.0))
 		scale_row.add_child(scale_chip)
 
+	# 音乐音量：和主菜单设置页共用 AppSettings.bgm_volume，改了当场生效。
+	var music_row := _settings_line(v, "音乐音量")
+	var music_slider := HSlider.new()
+	music_slider.name = "BgmVolumeSlider"
+	music_slider.min_value = 0.0
+	music_slider.max_value = 100.0
+	music_slider.step = 5.0
+	music_slider.value = float(AppSettings.bgm_volume)
+	music_slider.focus_mode = Control.FOCUS_NONE
+	music_slider.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	music_slider.custom_minimum_size = Vector2(86, 16)
+	music_slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	music_row.add_child(music_slider)
+	var music_value := _label("%d%%" % int(AppSettings.bgm_volume), 8,
+		Color(0.88, 0.86, 0.80))
+	music_value.name = "BgmVolumeLabel"
+	music_value.custom_minimum_size = Vector2(30, 0)
+	music_value.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	music_value.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	music_row.add_child(music_value)
+	music_slider.value_changed.connect(func(val: float) -> void:
+		AppSettings.set_bgm_volume(val)
+		music_value.text = "%d%%" % int(AppSettings.bgm_volume)
+		BgmPlayerScript.volume_refresh())
+
 	var screen_row := _settings_line(v, "窗口")
 	var windowed := _settings_chip("窗口", not AppSettings.fullscreen, func():
 		AppSettings.set_fullscreen(false)
@@ -6420,6 +6449,7 @@ func _rebuild_settings_window() -> void:
 	reset.pressed.connect(func():
 		AppSettings.reset()
 		AppSettings.apply(get_window())
+		BgmPlayerScript.volume_refresh()
 		if board != null:
 			board.queue_redraw()
 		_rebuild_settings_window())
@@ -8010,6 +8040,27 @@ func _viewer_side() -> String:
 	if local_side != "":
 		return local_side
 	return state.active_side
+
+
+## 对局背景音乐按「作品 + 当前这一方」选歌单池。PVE 固定用玩家这一方；联机
+## 固定本机席位；SOLO 同机对局两个人轮流坐同一台机器，跟着行动方换歌。
+func _sync_bgm() -> void:
+	if state == null or state.profile == null:
+		return
+	var side := ""
+	if _is_pve():
+		side = player_side
+	elif local_side != "":
+		side = local_side
+	elif str(state.active_side) != "":
+		side = str(state.active_side)
+	if side == "" and player_side != "":
+		side = player_side
+	if side == "":
+		var sides: Array = state.profile.side_ids()
+		side = str(sides[0]) if not sides.is_empty() else ""
+	var wid := work_id if work_id != "" else str(state.profile.work_id)
+	BgmPlayerScript.context(wid, side)
 
 
 ## 私有窗口的归属门禁：只有本机可操作的侧别才看得见。没有显式座位的
@@ -11766,6 +11817,8 @@ func _sync_end_button_state() -> void:
 func _refresh() -> void:
 	if state == null:
 		return
+	# SOLO 同机对局是两个人轮流坐同一台机器，换边就换歌；池没变时这里什么都不做。
+	_sync_bgm()
 	# 入场窗口只属于可移动阶段；阶段一结束或选中的不再是入场区/增援堆叠就收掉，
 	# 避免下一阶段还挂着“入场单位”。
 	if not _is_entry_pick_hex(selected_hex):

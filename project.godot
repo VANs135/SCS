@@ -20,6 +20,7 @@ config/icon="res://SCS_icon.png"
 [autoload]
 
 _mcp_game_helper="*res://addons/godot_ai/runtime/game_helper.gd"
+Bgm="*res://scripts/ui/bgm_player.gd"
 
 [display]
 
