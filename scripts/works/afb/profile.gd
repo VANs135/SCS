@@ -19,6 +19,7 @@ var _state = null
 var _turn := 1
 var _dead_supply: Dictionary = {}
 var _hitler_done := false
+var _hitler_rolled_turn := -1   # 2.1：一回合只掷一次，重进增援阶段不得重掷
 var _initialized := false
 
 
@@ -355,6 +356,7 @@ func on_scenario_start(state) -> void:
 	_initialized = true
 	_dead_supply.clear()
 	_hitler_done = false
+	_hitler_rolled_turn = -1
 	_repl_turn = -1
 	_repl_left.clear()
 	_repl_fresh.clear()
@@ -577,6 +579,7 @@ func capture_work_state() -> Dictionary:
 		"repl_drawn_rec": _repl_drawn_rec.duplicate(true),
 		"repl_placed": _repl_placed.duplicate(true),
 		"repl_turn": int(_repl_turn),
+		"hitler_rolled_turn": int(_hitler_rolled_turn),
 	})
 	return snap
 
@@ -593,6 +596,12 @@ func restore_work_state(snap: Dictionary) -> void:
 	if not snap.has("hitler_done") and _state != null:
 		# 旧版只在实际撤编完成后写这一条。仅有掷骰记录不能证明已经撤编。
 		_hitler_done = _state.log_lines.any(func(line): return str(line).contains("希特勒撤编：撤走 "))
+	_hitler_rolled_turn = int(snap.get("hitler_rolled_turn", -1))
+	if not snap.has("hitler_rolled_turn") and _state != null:
+		# 旧档无此字段：从日志认出本回合是否已经掷过，避免重进增援阶段重掷（2.1）。
+		var tag := "T%d 希特勒撤编：掷" % int(_state.turn)
+		if _state.log_lines.any(func(line): return str(line).begins_with(tag)):
+			_hitler_rolled_turn = int(_state.turn)
 	_repl_left = (snap.get("repl_left", {}) as Dictionary).duplicate(true)
 	_repl_fresh = (snap.get("repl_fresh", {}) as Dictionary).duplicate(true)
 	_repl_saved = (snap.get("repl_saved", {}) as Dictionary).duplicate(true)
@@ -1037,8 +1046,12 @@ func apply_hitler_if_due(state) -> Dictionary:
 		fires = true
 		state.log_event("希特勒撤编：第 %d 回合自动发生（2.1）" % state.turn)
 	else:
+		# 2.1 一回合只掷一次：阶段被重新进入（回退阶段、在此时点读档）不得重掷。
+		if _hitler_rolled_turn == int(state.turn):
+			return {"ok": true, "fired": false, "reason": "本回合已掷过"}
 		var need := _hitler_need(trigger)
 		var roll: int = state.roll_d6()
+		_hitler_rolled_turn = int(state.turn)
 		fires = need > 0 and roll <= need
 		state.log_event("希特勒撤编：掷 %d，需 ≤ %d → %s（2.1）" % [
 			roll, need, "发生" if fires else "不发生"])
@@ -1062,6 +1075,9 @@ func apply_hitler_withdrawal(state) -> Dictionary:
 	for uid in state.unit_state:
 		if not state.is_alive(str(uid)):
 			continue
+		# 2.1a 只管地图上的单位；未落格的单位不参与撤编。
+		if not state.is_on_map(str(uid)):
+			continue
 		if state.unit_side(str(uid)) != "axis":
 			continue
 		if bool(state.unit_def(str(uid)).get("exploit", false)):
@@ -1081,8 +1097,12 @@ func apply_hitler_withdrawal(state) -> Dictionary:
 			var pick := _keeper_from_withdrawn(state, removed, stats)
 			if pick == "":
 				break
-			var hx := _keeper_hex(state, adjacent, pick)
+			# 2.1a 要求这 8 枚全部返回：先找有堆叠余量的格，堆满时按 1.5 超堆叠放置。
+			var hx := _keeper_hex(state, adjacent, pick, false)
 			if hx == "":
+				hx = _keeper_hex(state, adjacent, pick, true)
+			if hx == "":
+				state.log_event("希特勒撤编：无合法相邻格，缺少 %s 的返回（2.1a）" % stats)
 				break
 			state._place_unit(pick, hx, false)
 			returned.append(pick)
@@ -1112,13 +1132,14 @@ func _keeper_from_withdrawn(state, removed: Array, stats: String) -> String:
 
 
 ## Any hex adjacent to a German unit still on the map after the removal; EZOC and
-## supply are both irrelevant here, stacking is not.
-func _keeper_hex(state, adjacent: Dictionary, uid: String) -> String:
+## supply are both irrelevant here. 只有“格内有敌军”和地形不可通行是硬限制；
+## 堆叠余量优先满足，堆满时按 1.5 允许超堆叠，保证 2.1a 的 8 枚足额返回。
+func _keeper_hex(state, adjacent: Dictionary, uid: String, allow_overstack: bool) -> String:
 	var pool: Array = []
 	for nb in adjacent:
 		if not state.enemy_units_at(nb, "axis").is_empty() or state.terrain_mp_for(uid, nb) >= IMPASSABLE:
 			continue
-		if state.stack_count(nb, "axis") < state._stack_limit_at(nb, "axis"):
+		if allow_overstack or state.stack_count(nb, "axis") < state._stack_limit_at(nb, "axis"):
 			pool.append(nb)
 	if pool.is_empty():
 		return ""

@@ -599,6 +599,29 @@ func _run() -> void:
 			keep_exploit += 1
 	check("only the eight keepers still exploit", keep_exploit, 8)
 
+	# --- 2.1 一回合只掷一次：重进增援阶段、在此读档都不得重掷 --------------
+	var hroll_state = GameState.new()
+	hroll_state.load_work(WORK_ID, "5.0")
+	hroll_state.turn = 6
+	hroll_state.profile.on_turn_begin(hroll_state)
+	var hroll_first: Dictionary = hroll_state.profile.apply_hitler_if_due(hroll_state)
+	var hroll_count := func(g): return (g.log_lines as Array).filter(
+		func(l): return str(l).contains("希特勒撤编：掷")).size()
+	check("turn 6 rolls the die exactly once", hroll_count.call(hroll_state), 1)
+	if not bool(hroll_first.get("fired", false)):
+		check("re-entering the phase cannot reroll",
+			str(hroll_state.profile.apply_hitler_if_due(hroll_state).get("reason", "")), "本回合已掷过")
+	for hroll_i in 6:
+		hroll_state.profile.apply_hitler_if_due(hroll_state)
+	check("repeated phase entries never add a roll", hroll_count.call(hroll_state), 1)
+	var greload = GameState.new()
+	greload.load_work(WORK_ID, "5.0")
+	greload._restore_state(hroll_state._capture_state())
+	greload.profile.on_turn_begin(greload)
+	check("reloading the phase cannot reroll",
+		bool(greload.profile.apply_hitler_if_due(greload).get("fired", true)), false)
+	check("reload keeps the single roll", hroll_count.call(greload), 1)
+
 	if fails == 0:
 		print("AFB WORK  PASS")
 	else:
