@@ -94,6 +94,15 @@ async function main() {
     check('gzip 写入 rev=3', r.json && r.json.rev, 3);
     r = await getJson(base, `/relay/hoststate?room=${room}&key=${hostKey}`);
     check('gzip 写入内容可读回', r.json && r.json.state, state3);
+    check('无客席轮询时在线快照为离线', r.json && r.json.peers && r.json.peers[guestKey] === false, true);
+    check('无客席轮询时 peerOnline=false', r.json && r.json.peerOnline, false);
+
+    // 客席轮询后，检查点响应带回在线快照，续开房主可直接补建客席连接。
+    const guestPoll = await fetch(`${base}/relay/poll?room=${room}&key=${guestKey}&role=guest&since=0`);
+    await guestPoll.text();
+    r = await getJson(base, `/relay/hoststate?room=${room}&key=${hostKey}`);
+    check('客席轮询后在线快照为在线', r.json && r.json.peers && r.json.peers[guestKey] === true, true);
+    check('客席轮询后 peerOnline=true', r.json && r.json.peerOnline, true);
 
     // 房主暂时离开（刷新页面）：房间与检查点仍保留，客席上行消息继续排队。
     r = await postJson(base, '/relay/leave', { room, role: 'host', key: hostKey });

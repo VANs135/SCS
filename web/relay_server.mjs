@@ -780,8 +780,11 @@ function handleHostStateGet(url, response) {
   if (!room) { sendJson(response, 404, { ok: false, error: 'ROOM_NOT_FOUND' }); return; }
   if (!keyMatches(key, room.hostKey)) { sendJson(response, 403, { ok: false, error: 'BAD_KEY' }); return; }
   if (!room.hostState) { sendJson(response, 404, { ok: false, error: 'NO_HOSTSTATE' }); return; }
+  // 顺带返回各客席当前在线快照：续开的房主无需等下一轮长轮询即可补建客席连接并补发 welcome。
+  const { peers, any } = peersOnlineMap(room);
   sendJson(response, 200, {
     ok: true, rev: room.hostStateRev, savedAt: room.hostStateSavedAt, state: room.hostState,
+    peerOnline: any, peers,
   });
 }
 

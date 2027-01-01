@@ -43,10 +43,10 @@
 - [ ] `lobby_service.gd` 与 `relay_lobby.mjs` 共享黄金用例
 
 ## 阶段 5A：网页房主刷新原房恢复
-- [ ] 浏览器 `localStorage` 保存房主身份，正常结束清理
+- [x] 浏览器 `localStorage` 保存房主身份，正常结束清理
 - [x] 抽取 `restore_from_snapshot(snapshot)` 共用恢复入口
-- [ ] 刷新后读取身份 + `/relay/hoststate` 检查点，以原房原 key 接管中继房
-- [ ] 客机原续局凭证自动重连验证
+- [x] 刷新后读取身份 + `/relay/hoststate` 检查点，以原房原 key 接管中继房
+- [x] 客机原续局凭证自动重连验证
 
 ## 阶段 5B/5C：后续规划（本轮不强制）
 - [ ] 中继协调 `hostEpoch` 裁判接管 + 覆盖层快照 + AI 运行期重建
@@ -80,8 +80,13 @@
 - [x] `DirectMatch.resume_relay_host(host_doc, tree, origin)`：用检查点恢复会话并以原身份续开中继房主
 - [x] 回归：`test_web_relay_queue_limit` 13/0、`test_web_lobby_persist` 21/0、`test_net_web_inmemory` 20/0、`test_net_offline_resync` 17/0、`test_net_store_trim` 19/0、`test_net_relay_resume` 17/0（本地 8787 中继）
 
+### 第四批已落地（2027-01-01）
+- [x] 网页房主刷新原房恢复（阶段 5A）：`DirectMatch.save_web_host_identity/load_web_host_identity/clear_web_host_identity`（localStorage 保存房间/双 key/matchId/席位，`_close_direct` 正常结束清理）；`DirectMatch.RelayHostResume` 异步 GET `/relay/hoststate`；`home` 启动自动恢复并切回网页联机页，失效码清理本地身份
+- [x] `/relay/hoststate` GET 响应附带各客席在线快照 `peers/peerOnline`；续开房主据此在 `start_relay` 补建已认证伪连接并补发全量 welcome，客机无需先吃一次 NOT_JOINED
+- [x] 集成回归 `tests/test_net_web_host_resume.gd` 28/0（本地 8787 中继）：刷新前客机指令同步 → 检查点上报 → 取回续开 → 原房/原 key/原序号恢复 → 客机自动拿回 welcome、光标及续局凭证重入均通；`tests/test_web_relay_hoststate.mjs` 32/0
+
 ### 待继续（下一批）
 - [ ] `T_COMMAND_BATCH` 面向玩家/批量命令的批事务与协议区间 seq（目前只有 AI 批处理）
-- [ ] 网页房主刷新原房恢复（阶段 5A：localStorage 身份保存/清理 + 启动读取检查点续开）与裁判接管（5B）
+- [ ] 中继协调 `hostEpoch` 裁判接管（5B）
 - [ ] 客机 UI `_refresh()` 节流、发送端普适合并
 - [ ] 15 回合 / 5 万步长局压测与规则热点 profile 治理

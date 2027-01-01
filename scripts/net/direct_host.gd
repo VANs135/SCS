@@ -274,6 +274,19 @@ func start_relay(session_ref, tree_node: Node, origin: String = "",
 	_seat_seen_online.clear()
 	overlay_items.clear()
 	overlay_cursors.clear()
+	# 续开时中继检查点响应里带回了各客席当前在线快照：直接补建伪连接并补发 welcome。
+	var online_peers = continuation.get("onlinePeers", null) if continuation is Dictionary else null
+	if online_peers is Dictionary:
+		for raw_key in (online_peers as Dictionary).keys():
+			if not bool((online_peers as Dictionary)[raw_key]):
+				continue
+			var online_seat := _relay_seat_for_key(str(raw_key))
+			if online_seat == "":
+				continue
+			_relay_peers_online[online_seat] = true
+			_relay_guest_online = true
+			_seat_seen_online[online_seat] = true
+		_relay_rebind_online_guests()
 	port = 0
 	return {"ok": true, "port": 0, "relay": true, "room": relay_room}
 
@@ -1065,11 +1078,37 @@ func _on_relay_poll_done(result: int, code: int, _headers: PackedStringArray,
 		if primary != "":
 			_relay_peers_online[primary] = bool(d.get("peerOnline", false))
 	_relay_guest_online = _relay_guest_online_compat()
+	_relay_rebind_online_guests()
 	var msgs: Array = d.get("messages", [])
 	var sources: Array = d.get("from", [])
 	for i in msgs.size():
 		var from_key := str(sources[i]) if i < sources.size() else ""
 		_on_relay_frame(str(msgs[i]), from_key)
+
+
+## 房主刷新续开后，中继里标记在线的客席在本进程还没有伪连接：
+## 直接按 guestKey 对应的席位补建已认证连接并补发全量 welcome，客机无需先吃一次 NOT_JOINED。
+func _relay_rebind_online_guests() -> void:
+	if session == null:
+		return
+	for raw_seat in session.seats.keys():
+		var seat := str(raw_seat)
+		if local_boxes.has(seat):
+			continue
+		if not bool(_relay_peers_online.get(seat, false)):
+			continue
+		if peers.has(seat):
+			continue
+		var c := {"ws": RelaySocket.new(self, seat), "seat": seat, "authed": true,
+			"ws_open": true, "born": Time.get_ticks_msec(),
+			"last_seen": Time.get_ticks_msec()}
+		_relay_conns[seat] = c
+		peers[seat] = c
+		_send_conn(c, _welcome(seat))
+		_seat_seen_online[seat] = true
+		_seat_offline_since.erase(seat)
+		if session.has_method("set_seat_offline"):
+			session.set_seat_offline(seat, false)
 
 
 ## 收到某客席经中继转来的一条文本：按来源 key 归到该席的伪连接，首条消息时建立。

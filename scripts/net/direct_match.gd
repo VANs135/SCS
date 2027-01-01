@@ -649,6 +649,7 @@ static func resume_relay_host(host_doc: Dictionary, tree_node: Node,
 		"guestKeys": host_doc.get("guestKeys", {}),
 		"cursor": int(host_doc.get("cursor", 0)),
 		"stateRev": int(host_doc.get("stateRev", 0)),
+		"onlinePeers": host_doc.get("onlinePeers", {}),
 	}
 	var hs: Dictionary = host.start_relay(session, tree_node, origin,
 		str(host_doc.get("path", "/relay")), host_seat, continuation)
@@ -663,3 +664,174 @@ static func resume_relay_host(host_doc: Dictionary, tree_node: Node,
 	return {"ok": true, "host": seat, "matchId": mid, "port": 0,
 		"seat": host_seat, "side": str(session.seat_side(host_seat)),
 		"relay": true, "resumed": true}
+
+
+## 网页房主身份：刷新后凭这份身份向 /relay/hoststate 取回检查点并原房续开。
+const WEB_HOST_IDENTITY_KEY := "scs_relay_host_v1"
+
+static func host_identity_of(host) -> Dictionary:
+	if host == null or host.host == null:
+		return {}
+	var h = host.host
+	if not h.relay_mode or str(h.relay_room) == "":
+		return {}
+	return {
+		"v": 1,
+		"matchId": str(h.match_id),
+		"seat": str(host.client.seat) if host.client != null else "a",
+		"room": str(h.relay_room),
+		"hostKey": str(h.relay_host_key),
+		"guestKey": str(h.relay_guest_key),
+		"guestKeys": h.relay_guest_keys.duplicate(),
+		"path": str(h.relay_path),
+		"origin": str(h.relay_origin),
+	}
+
+static func save_web_host_identity(host) -> void:
+	if not OS.has_feature("web"):
+		return
+	var identity := host_identity_of(host)
+	if identity.is_empty():
+		return
+	var raw := JSON.stringify(identity)
+	JavaScriptBridge.eval("window.localStorage.setItem(%s,%s)" % [
+		JSON.stringify(WEB_HOST_IDENTITY_KEY), JSON.stringify(raw)], true)
+
+static func load_web_host_identity() -> Dictionary:
+	if not OS.has_feature("web"):
+		return {}
+	var raw = JavaScriptBridge.eval(
+		"window.localStorage.getItem(%s) || ''" % JSON.stringify(WEB_HOST_IDENTITY_KEY), true)
+	if not raw is String or str(raw) == "":
+		return {}
+	var parsed = JSON.parse_string(str(raw))
+	if parsed is Dictionary and str((parsed as Dictionary).get("room", "")) != "" \
+			and str((parsed as Dictionary).get("hostKey", "")) != "":
+		return parsed
+	return {}
+
+static func clear_web_host_identity() -> void:
+	if not OS.has_feature("web"):
+		return
+	JavaScriptBridge.eval(
+		"window.localStorage.removeItem(%s)" % JSON.stringify(WEB_HOST_IDENTITY_KEY), true)
+
+
+## 刷新后恢复：异步向中继 GET /relay/hoststate 取回检查点，成功后交 resume_relay_host 续开。
+## 房间/凭证已失效时返回明确 error_code，调用方据此清理本地身份。
+class RelayHostResume:
+	extends RefCounted
+	var identity := {}
+	var origin := ""
+	var url := ""
+	var http: HTTPRequest = null
+	var status := "idle"       # idle / fetching / ready / error
+	var host_doc := {}
+	var error := ""
+	var error_code := ""
+
+	func begin(tree: Node, identity_data: Dictionary, origin_override: String = "") -> Dictionary:
+		identity = identity_data.duplicate(true)
+		var room := str(identity.get("room", ""))
+		var key := str(identity.get("hostKey", ""))
+		var path := str(identity.get("path", "/relay"))
+		if not path.begins_with("/"):
+			path = "/" + path
+		origin = origin_override.strip_edges().trim_suffix("/")
+		if origin == "":
+			origin = str(identity.get("origin", "")).strip_edges().trim_suffix("/")
+		if origin == "" and OS.has_feature("web"):
+			var cur = JavaScriptBridge.eval("location.origin", true)
+			if cur is String:
+				origin = str(cur).trim_suffix("/")
+		if room == "" or key == "" or origin == "" \
+				or tree == null or not tree.is_inside_tree():
+			status = "error"
+			error = "房主身份不完整"
+			error_code = "BAD_IDENTITY"
+			return {"ok": false, "error": error, "code": error_code}
+		http = HTTPRequest.new()
+		http.timeout = 12.0
+		http.accept_gzip = not OS.has_feature("web")
+		tree.add_child(http)
+		http.request_completed.connect(_on_done)
+		url = "%s%s/hoststate?room=%s&key=%s" % [
+			origin, path, room.uri_encode(), key.uri_encode()]
+		var err := http.request(url)
+		if err != OK:
+			http.queue_free()
+			http = null
+			status = "error"
+			error = "请求房主检查点发起失败"
+			error_code = "HTTP_REQUEST"
+			return {"ok": false, "error": error, "code": error_code}
+		status = "fetching"
+		return {"ok": true}
+
+	func cancel() -> void:
+		if http != null and is_instance_valid(http):
+			http.cancel_request()
+			http.queue_free()
+		http = null
+		if status == "fetching":
+			status = "error"
+			error = "已取消恢复"
+			error_code = "CANCELLED"
+
+	func _on_done(result: int, code: int, _headers: PackedStringArray,
+			body: PackedByteArray) -> void:
+		if http != null and is_instance_valid(http):
+			http.queue_free()
+		http = null
+		if status != "fetching":
+			return
+		if result != HTTPRequest.RESULT_SUCCESS or code == 0:
+			status = "error"
+			error = "读取房主检查点失败"
+			error_code = "NETWORK"
+			return
+		var parsed = JSON.parse_string(body.get_string_from_utf8()) if body.size() > 0 else null
+		if code == 404:
+			var err_code := "ROOM_GONE"
+			if parsed is Dictionary \
+					and str((parsed as Dictionary).get("error", "")) == "NO_HOSTSTATE":
+				err_code = "NO_HOSTSTATE"
+			status = "error"
+			error = "房主检查点不存在"
+			error_code = err_code
+			return
+		if code == 403:
+			status = "error"
+			error = "房主凭证已被拒绝"
+			error_code = "BAD_KEY"
+			return
+		if code != 200 or not parsed is Dictionary:
+			status = "error"
+			error = "读取房主检查点失败（%d）" % code
+			error_code = "HTTP_%d" % code
+			return
+		var d: Dictionary = parsed
+		var doc: Dictionary = HostScript.decode_host_state(str(d.get("state", "")))
+		if doc.is_empty() or not doc.has("snapshot"):
+			status = "error"
+			error = "房主检查点无法解析"
+			error_code = "BAD_STATE"
+			return
+		if str(doc.get("room", "")) == "":
+			doc["room"] = str(identity.get("room", ""))
+		if str(doc.get("hostKey", "")) == "":
+			doc["hostKey"] = str(identity.get("hostKey", ""))
+		if str(doc.get("guestKey", "")) == "":
+			doc["guestKey"] = str(identity.get("guestKey", ""))
+		if not doc.get("guestKeys", null) is Dictionary:
+			doc["guestKeys"] = identity.get("guestKeys", {})
+		if str(doc.get("path", "")) == "":
+			doc["path"] = str(identity.get("path", "/relay"))
+		if int(doc.get("stateRev", 0)) <= 0:
+			doc["stateRev"] = int(d.get("rev", 0))
+		if d.get("peers") is Dictionary:
+			doc["onlinePeers"] = (d.get("peers") as Dictionary).duplicate()
+		host_doc = doc
+		status = "ready"
+		error = ""
+		error_code = ""

@@ -107,6 +107,7 @@ var room_name_input := "对战房间"
 ## 状态在这里展示；盘面适配由 app.gd 下一层接。
 var net_host = null
 var net_guest = null
+var net_host_resume = null
 var net_invite := ""
 ## 邀请里的地址：朋友必须能访问到它。默认取本机非回环 IPv4，房主可改成
 ## 路由器端口映射后的公网地址或局域网地址。
@@ -249,6 +250,8 @@ func _ready() -> void:
 	guard.name = "OrientationGuard"
 	add_child(guard)
 	set_process(true)
+	if _is_web():
+		_begin_web_host_resume()
 
 
 # ------------------------------------------------------------------ plumbing
@@ -423,6 +426,15 @@ func _process(_delta: float) -> void:
 	if get_node_or_null("Main") != null:
 		set_process(false)
 		return
+	if net_host_resume != null:
+		if net_host_resume.status == "ready":
+			var resumer = net_host_resume
+			net_host_resume = null
+			_finish_web_host_resume(resumer.host_doc)
+		elif net_host_resume.status == "error":
+			var resumer_err = net_host_resume
+			net_host_resume = null
+			_fail_web_host_resume(resumer_err)
 	if net_host != null:
 		net_host.poll()
 	if net_guest != null:
@@ -474,7 +486,7 @@ func _process(_delta: float) -> void:
 				target.texture = texture
 		_loading_covers.erase(key)
 	set_process(not _loading_covers.is_empty() or net_host != null or net_guest != null \
-		or lobby_client != null or lobby_retry_at_ms > 0)
+		or net_host_resume != null or lobby_client != null or lobby_retry_at_ms > 0)
 
 
 func _goto(next: String) -> void:
@@ -2127,6 +2139,7 @@ func _create_direct_host() -> void:
 			_render()
 			return
 		net_host = rres.get("host")
+		DirectMatchScript.save_web_host_identity(net_host)
 		net_invite = net_host.invite_text("b", "")
 		net_status = "中继房已创建，等待朋友加入"
 		set_process(true)
@@ -2246,11 +2259,66 @@ func _close_guest() -> void:
 
 
 func _close_direct() -> void:
+	DirectMatchScript.clear_web_host_identity()
+	if net_host_resume != null:
+		net_host_resume.cancel()
+		net_host_resume = null
 	if net_host != null:
 		net_host.stop()
 	net_host = null
 	net_invite = ""
 	net_status = "已关闭直连"
+	_render()
+
+
+## 网页房主刷新后恢复原中继房：读取 localStorage 身份向中继取回检查点，再以原房原 key 续开。
+func _begin_web_host_resume() -> void:
+	if net_host != null or net_host_resume != null or net_guest != null:
+		return
+	var identity: Dictionary = DirectMatchScript.load_web_host_identity()
+	if identity.is_empty():
+		return
+	var origin := _relay_origin()
+	if origin == "":
+		origin = str(identity.get("origin", ""))
+	var resumer = DirectMatchScript.RelayHostResume.new()
+	var r: Dictionary = resumer.begin(self, identity, origin)
+	if not bool(r.get("ok", false)):
+		DirectMatchScript.clear_web_host_identity()
+		return
+	net_host_resume = resumer
+	set_process(true)
+
+
+func _fail_web_host_resume(resumer) -> void:
+	var err_code := str(resumer.error_code) if resumer != null else ""
+	if err_code in ["ROOM_GONE", "NO_HOSTSTATE", "BAD_KEY", "BAD_STATE",
+			"BAD_IDENTITY", "CANCELLED", "PACK_MISMATCH"]:
+		DirectMatchScript.clear_web_host_identity()
+	if resumer != null and str(resumer.error) != "":
+		net_status = "恢复上次中继房失败：" + str(resumer.error)
+
+
+func _finish_web_host_resume(doc: Dictionary) -> void:
+	if net_host != null:
+		return
+	var origin := _relay_origin()
+	if origin == "":
+		origin = str(doc.get("origin", ""))
+	var res: Dictionary = DirectMatchScript.resume_relay_host(doc, self, origin)
+	if not bool(res.get("ok", false)):
+		var err_code := str(res.get("code", ""))
+		if err_code in ["PACK_MISMATCH", "UNSUPPORTED"] \
+				or str(res.get("error", "")).contains("检查点"):
+			DirectMatchScript.clear_web_host_identity()
+		net_status = "恢复上次中继房失败：" + str(res.get("error", "未知错误"))
+		return
+	net_host = res.get("host")
+	DirectMatchScript.save_web_host_identity(net_host)
+	net_invite = net_host.invite_text("b", "")
+	net_status = "已恢复上次中继房，等待朋友重连"
+	if page != "net_direct":
+		page = "net_direct"
 	_render()
 
 
