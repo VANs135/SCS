@@ -34,6 +34,7 @@ const Staff = preload("res://scripts/ai/ai_staff.gd")
 const StaffConsult = preload("res://scripts/ui/staff_consult.gd")
 const StaffOrders = preload("res://scripts/ai/ai_staff_orders.gd")
 const StaffDock = preload("res://scripts/ui/staff_dock.gd")
+const StaffArchive = preload("res://scripts/ai/staff_archive.gd")
 const StaffGoal = preload("res://scripts/ai/staff_goal.gd")
 const HexTip = preload("res://scripts/ui/hex_tip.gd")
 ## 背景音乐走 autoload 起的唯一实例；静态入口调用，不依赖 class_name 全局缓存。
@@ -162,6 +163,7 @@ var _staff_auto_token := 0
 var _staff_auto_brain = null
 var _staff_goal: StaffGoal
 var local_resume := {}
+var archive = StaffArchive.new()
 var _staff_waiting_enemy := false
 var staff_auto_delay := 0.12
 ## 编制级 AI 指挥：按行动方存 {fid: {label, unit_ids, commander, core, sig, rev}}。
@@ -173,6 +175,7 @@ var _formation_ai_ticking := false
 var formation_ai_delay := 0.12
 
 signal exit_to_menu
+signal resume_save_requested(saved: Dictionary)
 
 var top_bar: PanelContainer
 var menu_chip: PanelContainer
@@ -1300,7 +1303,7 @@ func _build_menu_chip() -> void:
 	b.flat = true
 	b.add_theme_font_size_override("font_size", 15)
 	b.add_theme_color_override("font_color", Color(0.93, 0.89, 0.82))
-	b.tooltip_text = "菜单：操作说明 / 设置 / 下载记录 / 回主菜单"
+	b.tooltip_text = "菜单：操作说明 / 设置 / 下载记录 / 存档 / 回主菜单"
 	b.pressed.connect(_open_menu)
 	menu_chip.add_child(b)
 
@@ -1324,12 +1327,41 @@ func _build_menu_chip() -> void:
 func _open_menu() -> void:
 	if menu_popup == null:
 		return
+	_rebuild_menu_items()
 	menu_popup.min_size = Vector2i(136, 0)
 	menu_popup.reset_size()
 	var r := menu_chip.get_global_rect()
 	var sz := menu_popup.size
 	menu_popup.position = Vector2i(int(r.end.x - sz.x), int(r.end.y + 4))
 	menu_popup.popup()
+
+
+## 菜单按当前局面重建：只有本机对局且当前可安全存/读档时才出现「存档」「读档」，
+## 不可用项直接不出现，不置灰。
+func _rebuild_menu_items() -> void:
+	menu_popup.clear()
+	menu_popup.add_item("操作说明", 0)
+	menu_popup.add_item("设置", 4)
+	menu_popup.add_item("下载记录", 1)
+	if not _is_net() and state != null and not state.game_over and (_is_solo() or _is_pve()):
+		if archive.blocked(self) == "":
+			menu_popup.add_item("存档", 5)
+		if archive.exists(_archive_work(), _archive_scenario()):
+			menu_popup.add_item("读档", 6)
+	menu_popup.add_separator()
+	menu_popup.add_item("回主菜单", 2)
+
+
+func _archive_work() -> String:
+	if state != null and state.profile != null:
+		return str(state.profile.work_id)
+	return work_id
+
+
+func _archive_scenario() -> String:
+	if state != null:
+		return str(state.scenario.get("scenarioId", scenario_id))
+	return scenario_id
 
 
 func _on_menu_id(id: int) -> void:
@@ -1341,6 +1373,31 @@ func _on_menu_id(id: int) -> void:
 		_show_exit_confirm()
 	elif id == 4:
 		_show_settings()
+	elif id == 5:
+		_save_game_menu()
+	elif id == 6:
+		_load_game_menu()
+
+
+## 局内菜单存档/读档：与参谋室存档共用同一格式与校验，入口不再依赖参谋窗口是否打开。
+func _save_game_menu() -> void:
+	if _is_net() or state == null:
+		return
+	var err := archive.save(self)
+	if err != "":
+		_toast(err)
+		return
+	_toast("已存档，可在主菜单本剧本处继续存档。")
+
+
+func _load_game_menu() -> void:
+	if _is_net() or state == null:
+		return
+	var saved := archive.load_game(_archive_work(), _archive_scenario())
+	if saved.has("error"):
+		_toast(str(saved.error))
+		return
+	resume_save_requested.emit(saved)
 
 
 ## 「表格」窗：只读各作自己的图表库（TEC / CRT / 炮击空袭），不参与任何规则判定；

@@ -5388,11 +5388,28 @@ func _continue_archive() -> void:
 		warning.confirmed.connect(warning.queue_free)
 		warning.popup_centered()
 		return
-	mode_group="solo"
-	mode_name=saved.mode
-	player_side=saved.player
-	fixed_local_side=""
-	_start_game(work_id,selected_scenario,saved)
+	_launch_archive(saved, work_id, selected_scenario)
+
+
+## 局内菜单「读档」：用本剧本最新本机存档重建盘面，不绕回主菜单。
+func _on_resume_save_requested(saved: Dictionary) -> void:
+	var old := get_node_or_null("Main")
+	if old != null:
+		remove_child(old)
+		old.queue_free()
+	_launch_archive(saved, str(saved.get("work", work_id)),
+		str(saved.get("scenario", selected_scenario)))
+
+
+func _launch_archive(saved: Dictionary, work: String, sid: String) -> void:
+	mode_from_room = false
+	mode_group = "solo"
+	mode_name = str(saved.get("mode", "SOLO"))
+	player_side = str(saved.get("player", player_side))
+	fixed_local_side = ""
+	work_id = work
+	selected_scenario = sid
+	_start_game(work, sid, saved)
 
 
 func _start_game(work: String, sid: String, saved := {}) -> void:
@@ -5436,6 +5453,7 @@ func _start_game(work: String, sid: String, saved := {}) -> void:
 	fixed_local_side = ""
 	add_child(app)
 	app.exit_to_menu.connect(_on_back_to_menu)
+	app.resume_save_requested.connect(_on_resume_save_requested)
 	page_root.visible = false
 	_dim.visible = false
 	_bg.visible = false
