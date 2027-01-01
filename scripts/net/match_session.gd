@@ -821,55 +821,54 @@ func _do_barrage(side: String, payload: Dictionary) -> Dictionary:
 	if phase != GameState.Phase.BARRAGE and phase != GameState.Phase.PRE_BARRAGE:
 		return {"ok": false, "error": Proto.ERR_ILLEGAL, "detail": "当前不是炮击阶段"}
 	var target := str(payload.get("target", ""))
-	var units: Array = payload.get("units", [])
-	var onmap: Array = []
-	var air_regular := 0
-	var air_breakdown := 0
-	for raw in units:
-		var id := str(raw)
-		# 炮击窗把空袭按“一枚标记一项”列出来（1.11），所以这里按枚数收，
-		# 旧客户端只发一个 "air_strike" 的写法仍然算 1 枚正牌。
-		if id == "air_strike" or id.begins_with("air_strike#"):
-			if id.contains("#b"):
-				air_breakdown += 1
-			else:
-				air_regular += 1
-		else:
-			onmap.append(id)
-	var has_air := air_regular + air_breakdown > 0
-	if onmap.is_empty() and not has_air:
+	var parsed: Dictionary = _barrage_parse_units(payload.get("units", []))
+	var picks: Array = parsed["picks"]
+	var onmap: Array = parsed["onmap"]
+	var has_air := int(parsed["air"]) > 0
+	if picks.is_empty():
 		return {"ok": false, "error": Proto.ERR_ILLEGAL, "detail": "没有可结算的炮兵"}
 	if has_air and state.air_committed_left(target) <= 0 \
 			and not state.air_targets(side).has(target):
 		return {"ok": false, "error": Proto.ERR_ILLEGAL, "detail": "空袭无法加入此炮击"}
-	var declared: Dictionary = state.declare_barrage(target, onmap,
-		side if has_air else "")
-	if declared.is_empty() or not bool(declared.get("ok", false)):
-		return {"ok": false, "error": Proto.ERR_ILLEGAL,
-			"detail": str(declared.get("reason", ""))}
+	# 与单机 _resolve_barrage 同口径：1.10 同一格火力先全部点名再结算；
+	# 离图炮（INS 2.5）不参与盘上炮兵的宣布名单，由 offmap_fire 自己记账。
+	if (not onmap.is_empty() or has_air) and state.profile != null \
+			and state.profile.barrage_declaration_required():
+		var declared: Dictionary = state.declare_barrage(target, onmap,
+			side if has_air else "")
+		if declared.is_empty() or not bool(declared.get("ok", false)):
+			return {"ok": false, "error": Proto.ERR_ILLEGAL,
+				"detail": str(declared.get("reason", ""))}
+	if has_air:
+		# 1.10：同一格的火力先全部点名再结算第一发，所以按枚数一次登记。
+		var air_decl: Dictionary = state.declare_air_strike(side, target,
+			int(parsed["air"]), bool(parsed["airBreakdown"]))
+		if air_decl.is_empty() or not bool(air_decl.get("ok", false)):
+			return {"ok": false, "error": Proto.ERR_ILLEGAL,
+				"detail": str(air_decl.get("reason", ""))}
+	# 按玩家点选顺序逐发结算（与单机 _barrage_pump 一致）：空袭 / 离图炮 / 盘上炮兵。
 	var resolved := 0
-	for raw in declared.get("uids", onmap):
-		var uid := str(raw)
-		var r: Dictionary = state.resolve_barrage(uid, target)
+	for raw in picks:
+		var id := str(raw)
+		var is_air := id == "air_strike" or id.begins_with("air_strike#")
+		# 目标格已被打空时地面炮兵跳过，已点名的空袭按规则仍要结算完。
+		if not is_air and state.enemy_units_at(target, side).is_empty():
+			continue
+		var r: Dictionary
+		if is_air:
+			r = state.resolve_air_strike(side, target)
+		elif state.offmap != null and state.offmap.has_method("find") \
+				and not state.offmap.find(id).is_empty():
+			r = state.offmap_fire(id, target)
+		else:
+			r = state.resolve_barrage(id, target)
 		if r.is_empty() or not bool(r.get("ok", false)):
 			continue
 		resolved += 1
 		_queue_shot_choices(r, target)
-	if has_air:
-		# 1.10：同一格的火力先全部点名再结算第一发，所以按枚数一次登记。
-		var air_count := air_regular + air_breakdown
-		var air_decl: Dictionary = state.declare_air_strike(side, target, air_count,
-			air_breakdown > 0)
-		if air_decl.is_empty() or not bool(air_decl.get("ok", false)):
-			return {"ok": false, "error": Proto.ERR_ILLEGAL,
-				"detail": str(air_decl.get("reason", ""))}
-		for _i in air_count:
-			var air: Dictionary = state.resolve_air_strike(side, target)
-			if air.is_empty() or not bool(air.get("ok", false)):
-				continue
-			resolved += 1
-			_queue_shot_choices(air, target)
-	return {"ok": resolved > 0, "error": Proto.ERR_ILLEGAL if resolved == 0 else ""}
+	if resolved == 0:
+		return {"ok": false, "error": Proto.ERR_ILLEGAL, "detail": "所选炮兵都无法打到该格"}
+	return {"ok": true}
 
 
 ## 1.6b/1.6e：炮击先宣布、后结算，给德军的插入空袭留出掷骰前的反应窗。
@@ -1743,6 +1742,8 @@ func _view_base(compact: bool, lean_commit: bool = false) -> Dictionary:
 		# 空袭余量都是裁判会推进的公开动态层，不能只靠客户端初始局面。
 		"ammo": state.ammo.duplicate(true),
 		"barrage": state.barrage.snapshot() if state.barrage != null else {},
+		# INS 2.5 离图炮台的已射记录：客机的候选/覆盖要跟裁判一致，打完一门不再列出。
+		"offmap": state.offmap.snapshot() if state.offmap != null else {},
 		"lastEngineer": last_engineer.duplicate(true),
 		"vp": vp,
 		# 联机 PVE：客机据此走与单机 PVE 同一套界面流程（AI 芯片/难度、AI 行动中、上一行动报告）。

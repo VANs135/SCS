@@ -11940,6 +11940,13 @@ func _refresh() -> void:
 			selected_unit = ""
 			stack_expanded = false
 			mode = "barrage_target"
+	# 联机原子炮击（不走 1.6b 两段窗）裁判落账后这一格本阶段已交过火：
+	# 炮击窗跟着收起，别让面板还挂着，再点一次只会被裁判拒。
+	if _is_net() and not _air_mode and mode == "barrage_target" \
+			and barrage_target != "" and _net_pending_barrage.is_empty() \
+			and state.profile != null and state.profile.barrage_declaration_required() \
+			and state.barrage_hex_closed(barrage_target):
+		_end_mode()
 	if state.setup_active:
 		# Set Up Notes: the board is a placement surface. Keep the setup stack
 		# selection (`selected_hex` / `selected_units`) intact; the setup handlers

@@ -355,7 +355,7 @@ static func validate_payload(kind: String, payload) -> Dictionary:
 		"barrage", "barrage_begin":
 			if not _is_hex(str(payload.get("target", ""))):
 				return {"ok": false, "error": ERR_BAD_PAYLOAD}
-			if not _is_id_list(payload.get("units", []), 1):
+			if not _is_barrage_pick_list(payload.get("units", []), 1):
 				return {"ok": false, "error": ERR_BAD_PAYLOAD}
 		"air_strike":
 			if not _is_hex(str(payload.get("target", ""))):
@@ -465,6 +465,16 @@ static func _is_air_key(s: String) -> bool:
 	return true
 
 
+static func _is_id_item(text: String) -> bool:
+	if text.length() > MAX_ID or text.length() < 1:
+		return false
+	# 只认算子/编队 id 的字符表：拒绝路径、分隔符和脚本片段。
+	for ch in text:
+		if ID_CHARS.find(ch) < 0:
+			return false
+	return true
+
+
 static func _is_id_list(v, min_size: int = 0) -> bool:
 	if not v is Array:
 		return false
@@ -473,13 +483,43 @@ static func _is_id_list(v, min_size: int = 0) -> bool:
 	for item in v:
 		if not item is String:
 			return false
-		var text := str(item)
-		if text.length() > MAX_ID or text.length() < 1:
+		if not _is_id_item(str(item)):
 			return false
-		# 只认算子/编队 id 的字符表：拒绝路径、分隔符和脚本片段。
-		for ch in text:
-			if ID_CHARS.find(ch) < 0:
-				return false
+	return true
+
+
+## 炮击窗选项目：炮兵/离图炮 id，外加 INS 1.11 空袭的伪项。
+## 客户端把空袭按「一枚标记一项」列成 `air_strike#r1`、`air_strike#b1`（拆分子），
+## 旧客户端只发一个 `air_strike`；带 `#` 的伪项不是算子 id，不能按算子字符表卡掉。
+static func _is_barrage_pick(text: String) -> bool:
+	if text == "air_strike":
+		return true
+	if not text.begins_with("air_strike#"):
+		return false
+	var rest := text.substr("air_strike#".length())
+	if rest.length() < 2 or rest.length() > 3:
+		return false
+	var tag := rest.substr(0, 1)
+	if tag != "r" and tag != "b":
+		return false
+	var num := rest.substr(1)
+	if not num.is_valid_int():
+		return false
+	var n := int(num)
+	return n >= 1 and n <= 12
+
+
+static func _is_barrage_pick_list(v, min_size: int = 0) -> bool:
+	if not v is Array:
+		return false
+	if (v as Array).size() < min_size or (v as Array).size() > MAX_LIST:
+		return false
+	for item in v:
+		if not item is String:
+			return false
+		var text := str(item)
+		if not _is_barrage_pick(text) and not _is_id_item(text):
+			return false
 	return true
 
 

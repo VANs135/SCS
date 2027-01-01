@@ -36,6 +36,8 @@ static func _apply_view(state, view: Dictionary, changed_units: Array,
 		state.ammo = (view.get("ammo", {}) as Dictionary).duplicate(true)
 	if view.has("barrage") and state.barrage != null:
 		state.barrage.restore(view.get("barrage", {}) as Dictionary)
+	if view.has("offmap") and state.offmap != null:
+		state.offmap.restore(view.get("offmap", {}) as Dictionary)
 	if view.has("reinfDue"):
 		state.due_reinforcements = (view.get("reinfDue", []) as Array).duplicate(true)
 	var reinf = view.get("reinf", {})
