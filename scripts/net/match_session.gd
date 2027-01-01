@@ -1394,6 +1394,9 @@ func _refresh_decision() -> void:
 		if Flow.combat_done(combat):
 			combat = {}
 	var d: Dictionary = Flow.board_decision(state, step_pending.get("pending", {}))
+	# board_decision 对 step_pending 走 step_loss_decision()，按约定 owner 留空由裁判补；
+	# 漏补会让联机 PVE 的 AI 侧减损待选变成无主：_pump_ai_beat 不代答、玩家也看不到选项。
+	_bind_step_loss_owner(d)
 	# 联机 PVE：AI 方的增援停窗不走待选（人类那份才弹窗），由裁判侧 AI 驱动
 	# 用 SimpleAI 的增援步骤直接落位并关窗，避免 AI 方待选无人作答卡死。
 	if not d.is_empty() and str(d.get("kind", "")) == Flow.K_REINFORCEMENT \
@@ -1403,13 +1406,7 @@ func _refresh_decision() -> void:
 		d = Flow.combat_decision(state, combat)
 	if d.is_empty() and not step_pending.is_empty():
 		d = Flow.step_loss_decision(step_pending.get("pending", {}))
-		if not d.is_empty():
-			var pending: Dictionary = step_pending.get("pending", {})
-			if str(pending.get("chooser", "target")) == "firing":
-				var recorded := str(pending.get("side", ""))
-				d["owner"] = recorded if recorded != "" else str(state.active_side)
-			else:
-				d["owner"] = _candidate_side(pending.get("candidates", []))
+		_bind_step_loss_owner(d)
 	# 推进阶段没有可推进的部队时直接收束，不把战斗挂住。
 	if d.is_empty() and not combat.is_empty() \
 			and str(combat.get("stage", "")) == Flow.ST_ADVANCE:
@@ -1426,6 +1423,18 @@ func _refresh_decision() -> void:
 	d["id"] = "%s-%d" % [match_id, decision_counter]
 	d["seq"] = seq
 	decision = d
+
+
+## 炮击/空袭多候选减损待选的归属：firing = 开火方（75/88 炮），否则归候选单位所属方。
+func _bind_step_loss_owner(d: Dictionary) -> void:
+	if d.is_empty() or str(d.get("kind", "")) != Flow.K_STEP_LOSS:
+		return
+	var pending: Dictionary = step_pending.get("pending", {})
+	if str(pending.get("chooser", "target")) == "firing":
+		var recorded := str(pending.get("side", ""))
+		d["owner"] = recorded if recorded != "" else str(state.active_side)
+	else:
+		d["owner"] = _candidate_side(pending.get("candidates", []))
 
 
 func _same_decision(a: Dictionary, b: Dictionary) -> bool:
