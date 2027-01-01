@@ -2759,10 +2759,20 @@ func _draw_overlay_stroke_points(ci: CanvasItem, points: Array, suit: int, alpha
 		ci.draw_circle(p, 4.5, Color(0.98, 0.96, 0.90, 0.88 * alpha))
 		ci.draw_circle(p, 2.6, _overlay_suit_color(suit, alpha, color_idx))
 		return
+	# 落笔预览只画一条抽稀后的实线：拖线时每帧都重绘，网页/移动端上
+	# 三层抗锯齿折线×256 点会把主线程拖死；松手后静态层再按完整样式补画。
 	var pts := PackedVector2Array()
-	for p in points:
-		pts.append(_overlay_screen(p.x, p.y))
-	_draw_overlay_polyline(ci, pts, suit, alpha, color_idx)
+	var step := maxi(1, int(ceil(float(points.size()) / 96.0)))
+	var i := 0
+	while i < points.size():
+		var pt = points[i]
+		pts.append(_overlay_screen(pt.x, pt.y))
+		i += step
+	var last = points[points.size() - 1]
+	var last_pt := _overlay_screen(last.x, last.y)
+	if pts.is_empty() or pts[pts.size() - 1].distance_to(last_pt) > 0.1:
+		pts.append(last_pt)
+	ci.draw_polyline(pts, _overlay_suit_color(suit, alpha, color_idx), 3.4, false)
 
 
 func _draw_overlay_polyline(ci: CanvasItem, pts: PackedVector2Array, suit: int, alpha: float, color_idx: int = -1) -> void:
@@ -2774,9 +2784,10 @@ func _draw_overlay_polyline(ci: CanvasItem, pts: PackedVector2Array, suit: int, 
 		ci.draw_circle(pts[0], 4.5, Color(0.98, 0.96, 0.90, 0.88 * alpha))
 		ci.draw_circle(pts[0], 2.6, col)
 		return
-	ci.draw_polyline(pts, Color(0.05, 0.04, 0.03, 0.55 * alpha), 7.0, true)
-	ci.draw_polyline(pts, Color(0.98, 0.96, 0.90, 0.88 * alpha), 5.2, true)
-	ci.draw_polyline(pts, col, 2.8, true)
+	# 已落账笔画改成两层非抗锯齿折线（深色描边 + 本色），静态桶重绘时在
+	# 网页端不再生成三层抗锯齿几何；线条多时落笔也不会整桶卡住。
+	ci.draw_polyline(pts, Color(0.05, 0.04, 0.03, 0.55 * alpha), 6.2, false)
+	ci.draw_polyline(pts, col, 3.4, false)
 
 
 func _draw_overlay_marker(ci: CanvasItem, item: Dictionary, alpha: float) -> void:

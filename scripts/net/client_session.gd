@@ -152,7 +152,12 @@ func overlay(op: String, payload: Dictionary = {}) -> Dictionary:
 	fields["matchId"] = match_id
 	fields["seat"] = seat
 	fields["op"] = op
-	return transport.send(seat, Proto.build(Proto.T_OVERLAY, fields))
+	var r: Dictionary = transport.send(seat, Proto.build(Proto.T_OVERLAY, fields))
+	if bool(r.get("ok", false)):
+		# 覆盖层是单向广播、不等裁判回执；长时间画线时刷新活跃时刻，
+		# 避免客机看门狗把“只发不收”误判为掉线、每 8 秒补发整份 welcome。
+		last_msg_msec = Time.get_ticks_msec()
+	return r
 
 
 func submit(kind: String, payload: Dictionary) -> Dictionary:
