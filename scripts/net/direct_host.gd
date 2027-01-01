@@ -32,6 +32,11 @@ const RELAY_MAX_BATCH_CHARS := 1500000
 const RELAY_AI_BACKLOG_CHARS := 240000
 const RELAY_RETRY_MAX_MS := 3000
 const RELAY_ALPHABET := "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+## 网页房主检查点：压缩后的快照文本异步上报 /relay/hoststate，刷新页面后原房续开。
+const RELAY_HOSTSTATE_MAX_CHARS := 2 * 1024 * 1024
+const RELAY_HOSTSTATE_INTERVAL_MS := 2000
+const RELAY_HOSTSTATE_PREFIX_GZ := "H1G:"
+const RELAY_HOSTSTATE_PREFIX_JSON := "H1J:"
 
 ## 中继模式的“伪连接”：协议处理只看 get_ready_state / send_text / poll，
 ## 这里把出站文本塞进中继队列，由 _poll_relay 批量 POST 给站点。
@@ -122,6 +127,18 @@ var _relay_not_found_since := 0
 var _relay_guest_online := false
 var _relay_tree: Node = null
 var _relay_flush_queued := false
+## 房主检查点上报状态
+var relay_host_state_rev := 0
+var relay_host_state_interval_ms := RELAY_HOSTSTATE_INTERVAL_MS
+var relay_host_state_last_error := ""
+var _relay_state_http: HTTPRequest = null
+var _relay_state_inflight := false
+var _relay_state_last_ms := 0
+var _relay_state_retry_at_ms := 0
+var _relay_state_fails := 0
+var _relay_state_last_sig := ""
+var _relay_state_pending_sig := ""
+var _relay_state_pending_rev := 0
 ## 联机 PVE：裁判进程按节拍推进 AI 方（每一步提交一次并广播）。
 var ai_beat_ms := 90
 var _ai_last_beat_ms := 0
@@ -159,7 +176,8 @@ func start(session_ref, listen_port: int = 7777) -> Dictionary:
 
 ## 网页中继开房：不监听端口、不生成证书。房间由首次 host 轮询在站点上创建（create=1）。
 func start_relay(session_ref, tree_node: Node, origin: String = "",
-		path: String = "/relay", host_seat: String = "a") -> Dictionary:
+		path: String = "/relay", host_seat: String = "a",
+		continuation: Dictionary = {}) -> Dictionary:
 	session = session_ref
 	match_id = str(session.match_id)
 	relay_mode = true
@@ -171,19 +189,49 @@ func start_relay(session_ref, tree_node: Node, origin: String = "",
 	# 每席一把中继客席 key；1V1 时 b 席沿用主 key，方便旧服务端单客席协议。
 	relay_guest_keys = {}
 	var primary_used := false
+	var cont_gk = continuation.get("guestKeys", {}) if continuation is Dictionary else {}
+	if continuation is Dictionary and str(continuation.get("room", "")) != "":
+		# 网页房主刷新续开：沿用原房间与原 key，客机凭原邀请自动续上。
+		relay_room = str(continuation.get("room", ""))
+		relay_host_key = str(continuation.get("hostKey", ""))
+		relay_guest_key = str(continuation.get("guestKey", ""))
+		if not (cont_gk is Dictionary):
+			cont_gk = {}
+		for raw_k in (cont_gk as Dictionary).keys():
+			var v := str((cont_gk as Dictionary)[raw_k])
+			if v != "":
+				relay_guest_keys[str(raw_k)] = v
+				if v == relay_guest_key:
+					primary_used = true
+		if relay_guest_key == "":
+			relay_guest_key = _random_token()
 	for raw_seat in session.seats.keys():
 		var seat_id := str(raw_seat)
 		if seat_id == host_seat:
+			continue
+		if relay_guest_keys.has(seat_id) and str(relay_guest_keys[seat_id]) != "":
 			continue
 		if not primary_used:
 			relay_guest_keys[seat_id] = relay_guest_key
 			primary_used = true
 		else:
 			relay_guest_keys[seat_id] = _random_token()
+	if relay_room == "" or relay_host_key == "":
+		last_error = "中继续开缺少房间或房主凭证"
+		return {"ok": false, "error": last_error}
 	stopped = false
 	_relay_dead = false
 	_relay_not_found_since = 0
-	_relay_cursor = 0
+	_relay_cursor = int(continuation.get("cursor", 0)) if continuation is Dictionary else 0
+	relay_host_state_rev = int(continuation.get("stateRev", 0)) if continuation is Dictionary else 0
+	_relay_state_inflight = false
+	_relay_state_last_ms = 0
+	_relay_state_retry_at_ms = 0
+	_relay_state_fails = 0
+	_relay_state_last_sig = ""
+	_relay_state_pending_sig = ""
+	_relay_state_pending_rev = 0
+	relay_host_state_last_error = ""
 	_relay_outbox = []
 	_relay_sending = {}
 	_relay_inflight = ""
@@ -215,6 +263,11 @@ func start_relay(session_ref, tree_node: Node, origin: String = "",
 	_relay_poll_http.accept_gzip = not OS.has_feature("web")
 	tree_node.add_child(_relay_poll_http)
 	_relay_poll_http.request_completed.connect(_on_relay_poll_done)
+	_relay_state_http = HTTPRequest.new()
+	_relay_state_http.timeout = RELAY_HTTP_TIMEOUT
+	_relay_state_http.accept_gzip = not OS.has_feature("web")
+	tree_node.add_child(_relay_state_http)
+	_relay_state_http.request_completed.connect(_on_relay_state_done)
 	_load_or_make_tokens()
 	_side_offline_since.clear()
 	_seat_offline_since.clear()
@@ -541,6 +594,11 @@ func stop() -> void:
 			_relay_poll_http.cancel_request()
 			_relay_poll_http.queue_free()
 		_relay_poll_http = null
+		if _relay_state_http != null and is_instance_valid(_relay_state_http):
+			_relay_state_http.cancel_request()
+			_relay_state_http.queue_free()
+		_relay_state_http = null
+		_relay_state_inflight = false
 		_relay_inflight = ""
 		_relay_polling = false
 		_relay_conns = {}
@@ -728,6 +786,115 @@ func _relay_flush_send() -> void:
 		_relay_note_fail()
 
 
+## 房主检查点：当前会话快照 + 原房身份压成可上报文本（压缩后仍超上限则拒绝）。
+func build_host_state() -> Dictionary:
+	if session == null or not relay_mode:
+		return {"ok": false, "error": "not_relay_host"}
+	var doc := {
+		"v": 1,
+		"matchId": match_id,
+		"hostSeat": local_seat,
+		"room": relay_room,
+		"hostKey": relay_host_key,
+		"guestKey": relay_guest_key,
+		"guestKeys": relay_guest_keys.duplicate(),
+		"path": relay_path,
+		"cursor": int(_relay_cursor),
+		"stateRev": int(relay_host_state_rev),
+		"seq": int(session.seq),
+		"savedAt": int(Time.get_unix_time_from_system()),
+		"snapshot": session.snapshot(),
+	}
+	return encode_host_state(doc)
+
+
+static func encode_host_state(doc: Dictionary) -> Dictionary:
+	var raw := JSON.stringify(doc)
+	var text := RELAY_HOSTSTATE_PREFIX_JSON + raw
+	var raw_bytes := raw.to_utf8_buffer()
+	var packed: PackedByteArray = raw_bytes.compress(FileAccess.COMPRESSION_GZIP)
+	if not packed.is_empty():
+		var encoded := RELAY_HOSTSTATE_PREFIX_GZ + Marshalls.raw_to_base64(packed)
+		if encoded.length() < text.length():
+			text = encoded
+	if text.length() > RELAY_HOSTSTATE_MAX_CHARS:
+		return {"ok": false, "error": "hoststate_too_large", "chars": text.length()}
+	return {"ok": true, "state": text, "chars": text.length(),
+		"seq": int(doc.get("seq", 0)), "cursor": int(doc.get("cursor", 0))}
+
+
+static func decode_host_state(text: String) -> Dictionary:
+	if text.begins_with(RELAY_HOSTSTATE_PREFIX_GZ):
+		var raw_bytes := Marshalls.base64_to_raw(text.substr(RELAY_HOSTSTATE_PREFIX_GZ.length()))
+		if raw_bytes.is_empty():
+			return {}
+		var unpacked: PackedByteArray = raw_bytes.decompress_dynamic(-1, FileAccess.COMPRESSION_GZIP)
+		if unpacked.is_empty():
+			return {}
+		var parsed = JSON.parse_string(unpacked.get_string_from_utf8())
+		return parsed if parsed is Dictionary else {}
+	if text.begins_with(RELAY_HOSTSTATE_PREFIX_JSON):
+		var parsed2 = JSON.parse_string(text.substr(RELAY_HOSTSTATE_PREFIX_JSON.length()))
+		return parsed2 if parsed2 is Dictionary else {}
+	var parsed3 = JSON.parse_string(text)
+	return parsed3 if parsed3 is Dictionary else {}
+
+
+## 节流上报房主检查点：只在序号或客席游标变化后发，失败退避重试，不阻塞消息通道。
+func _relay_maybe_post_host_state(now: int) -> void:
+	if _relay_dead or stopped or session == null:
+		return
+	if _relay_state_inflight or _relay_state_http == null or not is_instance_valid(_relay_state_http):
+		return
+	if now < _relay_state_retry_at_ms:
+		return
+	if now - _relay_state_last_ms < relay_host_state_interval_ms:
+		return
+	var sig := "%d:%d" % [int(session.seq), int(_relay_cursor)]
+	if sig == _relay_state_last_sig:
+		return
+	_relay_state_last_ms = now
+	var built: Dictionary = build_host_state()
+	if not bool(built.get("ok", false)):
+		_relay_state_last_sig = sig
+		relay_host_state_last_error = str(built.get("error", "hoststate_build_failed"))
+		return
+	var next_rev := relay_host_state_rev + 1
+	var body := {"room": relay_room, "key": relay_host_key,
+		"rev": next_rev, "state": str(built.get("state", ""))}
+	var err := _relay_state_http.request("%s%s/hoststate" % [relay_origin, relay_path],
+		PackedStringArray(["Content-Type: application/json"]),
+		HTTPClient.METHOD_POST, JSON.stringify(body))
+	if err != OK:
+		_relay_state_note_fail()
+		return
+	_relay_state_inflight = true
+	_relay_state_pending_sig = sig
+	_relay_state_pending_rev = next_rev
+	relay_host_state_last_error = ""
+
+
+func _relay_state_note_fail() -> void:
+	_relay_state_fails += 1
+	_relay_state_retry_at_ms = Time.get_ticks_msec() + mini(1000 * _relay_state_fails, 10000)
+
+
+func _on_relay_state_done(result: int, code: int, _headers: PackedStringArray,
+		_body: PackedByteArray) -> void:
+	_relay_state_inflight = false
+	if _relay_dead or stopped:
+		return
+	if result == HTTPRequest.RESULT_SUCCESS and code == 200:
+		_relay_state_fails = 0
+		_relay_state_retry_at_ms = 0
+		_relay_state_last_sig = _relay_state_pending_sig
+		relay_host_state_rev = maxi(relay_host_state_rev, _relay_state_pending_rev)
+		relay_host_state_last_error = ""
+		return
+	relay_host_state_last_error = "hoststate_%d_%d" % [int(result), int(code)]
+	_relay_state_note_fail()
+
+
 ## 中继状态机：发送与长轮询各占一条 HTTP 通道，长轮询挂起时仍能立刻发送；
 ## 出站消息按目标席分批 POST，空闲时发起站点长轮询（消息到达立即返回）。
 func _poll_relay() -> void:
@@ -735,6 +902,7 @@ func _poll_relay() -> void:
 		return
 	var now := Time.get_ticks_msec()
 	_heartbeat(now)
+	_relay_maybe_post_host_state(now)
 	_relay_flush_send()
 	if _relay_polling or _relay_poll_http == null or not is_instance_valid(_relay_poll_http):
 		return

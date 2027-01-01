@@ -20,8 +20,9 @@
 
 ## 阶段 2：持久化与恢复改造
 - [x] `NetMatchStore` 改为检查点 + 紧凑命令日志，滚动检查点保留 1–2 份并裁剪旧日志
-- [ ] `MatchSession.resume` / `restore_from_snapshot` 支持“检查点 + 有限日志重放 + 状态哈希校验”
-- [ ] 网页房主检查点异步上报 `/relay/hoststate`（最新压缩检查点 + 有限尾部，上限 2–4MB）
+- [x] `MatchSession.restore_from_snapshot` 共用恢复入口（本地 `resume` 与网页房主检查点共用）
+- [ ] 状态哈希校验与有限尾部重放校验
+- [x] 网页房主检查点异步上报 `/relay/hoststate`（压缩快照文本上限 2MB，节流 2s 仅变化时上报，失败退避不阻塞消息）
 - [x] 离线席位 `needs_resync`：不堆积 committed，重连发最新 welcome
 - [x] 中继房间队列/账本消息数与字节上限
 
@@ -43,7 +44,7 @@
 
 ## 阶段 5A：网页房主刷新原房恢复
 - [ ] 浏览器 `localStorage` 保存房主身份，正常结束清理
-- [ ] 抽取 `restore_from_snapshot(snapshot)` 共用恢复入口
+- [x] 抽取 `restore_from_snapshot(snapshot)` 共用恢复入口
 - [ ] 刷新后读取身份 + `/relay/hoststate` 检查点，以原房原 key 接管中继房
 - [ ] 客机原续局凭证自动重连验证
 
@@ -72,9 +73,15 @@
 - [x] 中继队列上限：除条数上限 5000 外增加每方向 2MB 字符上限 `MAX_QUEUE_CHARS`，超限丢最旧保留最新；载入统一扣减/恢复记账；`tests/test_web_relay_queue_limit.mjs` 13/0
 - [x] 既有联机回归：备份/崩溃恢复/存储失败/增量视图/直连重连/阶段锁定/网页内存裁判/大厅账本持久化均通过
 
+### 第三批已落地（2027-01-01）
+- [x] `MatchSession.restore_from_snapshot(snap, store, matchId)`：`resume` 改为复用；空快照/作品内容清单不一致明确拒绝；`tests/test_net_hoststate_resume.gd` 27/0
+- [x] 中继 `/relay/hoststate`：`POST` 仅房主 key 可写、rev 递增、超 2MB 返回 413 且不覆盖旧检查点，支持 `{gzip}` 请求体；`GET` 读回 `{rev,savedAt,state}`；检查点随统一账本落盘/恢复；房主 leave 后检查点与客席队列保留，原房原 key 可重新接管；`tests/test_web_relay_hoststate.mjs` 28/0
+- [x] `DirectHost` 中继房主节流 2s 异步上报压缩检查点（`build_host_state/encode_host_state/decode_host_state`，仅在 seq/游标变化时上报，失败退避不阻塞消息，超限不重试直到变化）；`start_relay` 支持 `continuation` 沿用原房间/原 key/原游标
+- [x] `DirectMatch.resume_relay_host(host_doc, tree, origin)`：用检查点恢复会话并以原身份续开中继房主
+- [x] 回归：`test_web_relay_queue_limit` 13/0、`test_web_lobby_persist` 21/0、`test_net_web_inmemory` 20/0、`test_net_offline_resync` 17/0、`test_net_store_trim` 19/0、`test_net_relay_resume` 17/0（本地 8787 中继）
+
 ### 待继续（下一批）
 - [ ] `T_COMMAND_BATCH` 面向玩家/批量命令的批事务与协议区间 seq（目前只有 AI 批处理）
-- [ ] 网页 `/relay/hoststate` 异步检查点、`restore_from_snapshot` 共用恢复入口
-- [ ] 网页房主刷新原房恢复（阶段 5A）与裁判接管（5B）
+- [ ] 网页房主刷新原房恢复（阶段 5A：localStorage 身份保存/清理 + 启动读取检查点续开）与裁判接管（5B）
 - [ ] 客机 UI `_refresh()` 节流、发送端普适合并
 - [ ] 15 回合 / 5 万步长局压测与规则热点 profile 治理

@@ -620,3 +620,46 @@ static func create_relay_host(work_id: String, scenario_id: String, seed: int,
 	seat.client.join({"matchId": mid})
 	return {"ok": true, "host": seat, "matchId": mid, "port": 0,
 		"seat": host_seat, "side": str(session.seat_side(host_seat)), "relay": true}
+
+
+## 网页房主刷新后按检查点续开中继房：恢复同一对局并沿用原房间/原 key/原游标，
+## 客机凭原邀请自动续上，无需重新建房或重发邀请。
+static func resume_relay_host(host_doc: Dictionary, tree_node: Node,
+		origin: String = "") -> Dictionary:
+	var snap = host_doc.get("snapshot", {})
+	if not snap is Dictionary or (snap as Dictionary).is_empty():
+		return {"ok": false, "error": "房主检查点缺失"}
+	var mid := str(host_doc.get("matchId", ""))
+	var rr: Dictionary = SessionScript.restore_from_snapshot(snap, null, mid)
+	if not bool(rr.get("ok", false)):
+		return {"ok": false, "error": str(rr.get("error", "房主检查点无法恢复")),
+			"code": str(rr.get("code", ""))}
+	var session = rr.get("session")
+	var host_seat := str(host_doc.get("hostSeat", "a"))
+	if not session.seats.has(host_seat):
+		host_seat = "a" if session.seats.has("a") \
+			else (str(session.seats.keys()[0]) if not session.seats.is_empty() else "")
+	if host_seat == "":
+		return {"ok": false, "error": "房主检查点缺少席位"}
+	var host = HostScript.new()
+	var continuation := {
+		"room": str(host_doc.get("room", "")),
+		"hostKey": str(host_doc.get("hostKey", "")),
+		"guestKey": str(host_doc.get("guestKey", "")),
+		"guestKeys": host_doc.get("guestKeys", {}),
+		"cursor": int(host_doc.get("cursor", 0)),
+		"stateRev": int(host_doc.get("stateRev", 0)),
+	}
+	var hs: Dictionary = host.start_relay(session, tree_node, origin,
+		str(host_doc.get("path", "/relay")), host_seat, continuation)
+	if not bool(hs.get("ok", false)):
+		return {"ok": false, "error": str(hs.get("error", "中继开房失败"))}
+	var seat := HostSeat.new()
+	seat.session = session
+	seat.host = host
+	seat.port = 0
+	seat.client = ClientScript.new(HostLocalLink.new(host), host_seat)
+	seat.client.join({"matchId": mid})
+	return {"ok": true, "host": seat, "matchId": mid, "port": 0,
+		"seat": host_seat, "side": str(session.seat_side(host_seat)),
+		"relay": true, "resumed": true}

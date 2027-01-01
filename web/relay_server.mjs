@@ -39,6 +39,7 @@ const POLL_MAX_MESSAGES = 8;
 const POLL_MAX_CHARS = 1500000;
 const MAX_QUEUE = 5000;                    // 每方向队列保留条数上限
 const MAX_QUEUE_CHARS = 2 * 1024 * 1024;   // 每方向队列总字符上限（超限丢最旧、保留最新；客机缺号会 resync）
+const MAX_HOSTSTATE_CHARS = 2 * 1024 * 1024; // 房主检查点（已压缩文本）上限 2MB，超出拒绝且不覆盖旧检查点
 const ROOM_TTL_MS = 30 * 60 * 1000;        // 30 分钟无活动回收
 const PEER_ONLINE_MS = 8000;               // 对端最近一次轮询在 8 秒内视为在线
 const LONG_POLL_MS = 10000;                // 长轮询挂起上限：消息到达/在线状态变化立即返回
@@ -150,6 +151,8 @@ async function persistRoomsNow() {
         room: room.room, hostKey: room.hostKey, guestKey: room.guestKey,
         createdAt: room.createdAt, updatedAt: room.updatedAt, hostSeen: room.hostSeen,
         seqHost: room.seqHost, toHost: room.toHost, guests,
+        hostState: room.hostState, hostStateRev: room.hostStateRev,
+        hostStateSavedAt: room.hostStateSavedAt,
       });
     }
     const tmp = PERSIST_FILE + '.tmp';
@@ -189,6 +192,10 @@ function loadPersistedRooms() {
       room.updatedAt = Date.now();
       room.hostSeen = 0;
       room.seqHost = Number(r.seqHost) || 0;
+      room.hostState = typeof r.hostState === 'string' && r.hostState.length <= MAX_HOSTSTATE_CHARS
+        ? r.hostState : null;
+      room.hostStateRev = room.hostState ? (Number(r.hostStateRev) || 0) : 0;
+      room.hostStateSavedAt = room.hostState ? (Number(r.hostStateSavedAt) || 0) : 0;
       room.toHost = Array.isArray(r.toHost) ? r.toHost.slice(-MAX_QUEUE) : [];
       room.toHostChars = queueCharsOf(room.toHost);
       trimHostQueue(room);
@@ -300,6 +307,33 @@ export function readJsonBody(request, limit = MAX_BODY) {
   });
 }
 
+/** 读取中继写接口请求体：兼容 {gzip: base64} 压缩封装；失败时已回错误响应并返回 null。 */
+async function readWireBody(request, response) {
+  let body;
+  try { body = await readJsonBody(request); } catch (e) { sendJson(response, e.status || 400, { ok: false, error: e.message }); return null; }
+  // 新版客户端在消息体较大（整份 view / 多人广播批）时 gzip + base64 压成 {"gzip": ...}，
+  // 减少上行体积；旧客户端直接传 {room,key,role,messages,...} 仍按原格式处理。
+  if (body && typeof body.gzip === 'string' && body.gzip) {
+    try {
+      const packed = Buffer.from(body.gzip, 'base64');
+      const inflated = await new Promise((resolve, reject) => {
+        gunzipAsync(packed, { maxOutputLength: MAX_BODY }, (err, out) => {
+          if (err) reject(err);
+          else resolve(out.toString('utf8'));
+        });
+      });
+      const decoded = JSON.parse(inflated);
+      if (!decoded || typeof decoded !== 'object' || Array.isArray(decoded)) throw new Error('BAD_GZIP');
+      body = decoded;
+    } catch (e) {
+      const tooBig = e && (e.code === 'ERR_BUFFER_TOO_LARGE' || String(e.message || '').includes('maxOutputLength'));
+      sendJson(response, tooBig ? 413 : 400, { ok: false, error: tooBig ? 'BATCH_TOO_LARGE' : 'BAD_GZIP' });
+      return null;
+    }
+  }
+  return body;
+}
+
 function keyMatches(given, expected) {
   if (typeof given !== 'string' || typeof expected !== 'string') return false;
   const a = Buffer.from(given, 'utf8');
@@ -331,6 +365,9 @@ function newRoom(roomId, hostKey, guestKey) {
     waitHost: new Set(),
     waitGuests: new Set(),            // 客席长轮询挂起，按 waiter.key 区分
     guests: new Map(),                // guestKey -> { seen, queue, seq, sawHost }
+    hostState: null,                  // 房主最近一次上报的压缩检查点文本
+    hostStateRev: 0,
+    hostStateSavedAt: 0,
   };
   registerGuest(room, guestKey);
   return room;
@@ -642,28 +679,8 @@ function handlePoll(url, response, request) {
 }
 
 async function handleSend(request, response) {
-  let body;
-  try { body = await readJsonBody(request); } catch (e) { sendJson(response, e.status || 400, { ok: false, error: e.message }); return; }
-  // 新版客户端在消息体较大（整份 view / 多人广播批）时 gzip + base64 压成 {"gzip": ...}，
-  // 减少上行体积；旧客户端直接传 {room,key,role,messages,...} 仍按原格式处理。
-  if (body && typeof body.gzip === 'string' && body.gzip) {
-    try {
-      const packed = Buffer.from(body.gzip, 'base64');
-      const inflated = await new Promise((resolve, reject) => {
-        gunzipAsync(packed, { maxOutputLength: MAX_BODY }, (err, out) => {
-          if (err) reject(err);
-          else resolve(out.toString('utf8'));
-        });
-      });
-      const decoded = JSON.parse(inflated);
-      if (!decoded || typeof decoded !== 'object' || Array.isArray(decoded)) throw new Error('BAD_GZIP');
-      body = decoded;
-    } catch (e) {
-      const tooBig = e && (e.code === 'ERR_BUFFER_TOO_LARGE' || String(e.message || '').includes('maxOutputLength'));
-      sendJson(response, tooBig ? 413 : 400, { ok: false, error: tooBig ? 'BATCH_TOO_LARGE' : 'BAD_GZIP' });
-      return;
-    }
-  }
+  const body = await readWireBody(request, response);
+  if (!body) return;
   const roomId = typeof body.room === 'string' ? body.room : '';
   const key = typeof body.key === 'string' ? body.key : '';
   const role = body.role === 'host' || body.role === 'guest' ? body.role : '';
@@ -730,6 +747,44 @@ async function handleSend(request, response) {
   sendJson(response, 200, { ok: true, cursor: room.seqHost });
 }
 
+// ---------- 房主检查点（/relay/hoststate）：房主把最新快照上报中继，刷新页面后原房原 key 续开 ----------
+
+async function handleHostStatePost(request, response) {
+  const body = await readWireBody(request, response);
+  if (!body) return;
+  const roomId = typeof body.room === 'string' ? body.room : '';
+  const key = typeof body.key === 'string' ? body.key : '';
+  const room = rooms.get(roomId);
+  if (!room) { sendJson(response, 404, { ok: false, error: 'ROOM_NOT_FOUND' }); return; }
+  if (!keyMatches(key, room.hostKey)) { sendJson(response, 403, { ok: false, error: 'BAD_KEY' }); return; }
+  if (typeof body.state !== 'string' || !body.state) {
+    sendJson(response, 400, { ok: false, error: 'BAD_STATE' });
+    return;
+  }
+  if (body.state.length > MAX_HOSTSTATE_CHARS) {
+    sendJson(response, 413, { ok: false, error: 'HOSTSTATE_TOO_LARGE' });
+    return;
+  }
+  room.hostStateRev += 1;
+  room.hostState = body.state;
+  room.hostStateSavedAt = Date.now();
+  room.updatedAt = Date.now();
+  schedulePersist();
+  sendJson(response, 200, { ok: true, rev: room.hostStateRev });
+}
+
+function handleHostStateGet(url, response) {
+  const roomId = url.searchParams.get('room') || '';
+  const key = url.searchParams.get('key') || '';
+  const room = rooms.get(roomId);
+  if (!room) { sendJson(response, 404, { ok: false, error: 'ROOM_NOT_FOUND' }); return; }
+  if (!keyMatches(key, room.hostKey)) { sendJson(response, 403, { ok: false, error: 'BAD_KEY' }); return; }
+  if (!room.hostState) { sendJson(response, 404, { ok: false, error: 'NO_HOSTSTATE' }); return; }
+  sendJson(response, 200, {
+    ok: true, rev: room.hostStateRev, savedAt: room.hostStateSavedAt, state: room.hostState,
+  });
+}
+
 async function handleLeave(request, response) {
   let body;
   try { body = await readJsonBody(request); } catch (e) { sendJson(response, e.status || 400, { ok: false, error: e.message }); return; }
@@ -790,7 +845,8 @@ try {
 }
 
 export const __relayTest = {
-  MAX_QUEUE, MAX_QUEUE_CHARS, newRoom, registerGuest, pushGuestMessage, pushHostMessage,
+  MAX_QUEUE, MAX_QUEUE_CHARS, MAX_HOSTSTATE_CHARS,
+  newRoom, registerGuest, pushGuestMessage, pushHostMessage,
   computeGuestPoll, computeHostPoll,
 };
 
@@ -815,6 +871,10 @@ export const server = http.createServer(async (request, response) => {
       }
       if (pathname === '/relay/poll' && request.method === 'GET') { handlePoll(url, response, request); return; }
       if (pathname === '/relay/send' && request.method === 'POST') { await handleSend(request, response); return; }
+      if (pathname === '/relay/hoststate') {
+        if (request.method === 'GET') { handleHostStateGet(url, response); return; }
+        if (request.method === 'POST') { await handleHostStatePost(request, response); return; }
+      }
       if (pathname === '/relay/leave' && request.method === 'POST') { await handleLeave(request, response); return; }
       if (pathname === '/relay/close' && request.method === 'POST') {
         // 房主关房：删掉中继房间，客机下一次轮询立刻 404，不用等在线超时。

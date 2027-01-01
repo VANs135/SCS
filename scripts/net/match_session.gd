@@ -2541,6 +2541,20 @@ static func resume(store_ref, match_id_text: String) -> Dictionary:
 	var snap: Dictionary = loaded.get("snapshot", {})
 	if snap.is_empty():
 		return {"ok": false, "error": "存档为空"}
+	var rr: Dictionary = restore_from_snapshot(snap, store_ref, match_id_text)
+	if not bool(rr.get("ok", false)):
+		return rr
+	rr["seq"] = int(loaded.get("seq", rr.get("seq", 0)))
+	rr["truncated"] = int(loaded.get("truncated", 0))
+	return rr
+
+
+## 从快照字典重建一局（本地存档 / 网页中继房主检查点共用）：
+## 按快照里的作品/剧本/种子重新装配，覆盖动态状态并刷新待选。
+static func restore_from_snapshot(snap: Dictionary, store_ref = null,
+		match_id_text: String = "") -> Dictionary:
+	if not snap is Dictionary or snap.is_empty():
+		return {"ok": false, "error": "存档为空"}
 	var resume_gate: Dictionary = NetCaps.scenario_gate(str(snap.get("workId", "")),
 		str(snap.get("scenarioId", "")))
 	if not bool(resume_gate.get("ok", false)):
@@ -2560,7 +2574,7 @@ static func resume(store_ref, match_id_text: String) -> Dictionary:
 				", ".join(diff.slice(0, 4)), "code": Proto.ERR_PACK_MISMATCH,
 				"diff": diff}
 	var session := MatchSession.new()
-	session.match_id = match_id_text
+	session.match_id = match_id_text if match_id_text != "" else str(snap.get("matchId", ""))
 	session.store = store_ref
 	session.state = game
 	session._last_sent_views.clear()
@@ -2582,5 +2596,4 @@ static func resume(store_ref, match_id_text: String) -> Dictionary:
 		session.content = Manifest.build(session.work_id, session.scenario_id)
 	session._refresh_decision()
 	session._log_sent = int(session.state.log_total)
-	return {"ok": true, "session": session, "seq": int(loaded.get("seq", 0)),
-		"truncated": int(loaded.get("truncated", 0))}
+	return {"ok": true, "session": session, "seq": int(snap.get("seq", 0))}
