@@ -2064,17 +2064,23 @@ func pump_ai_batch(budget_ms: int = 12, max_steps: int = 64) -> Dictionary:
 	_ai_batch_events = []
 	_ai_batch_acted = false
 	_ai_batch_boundary = false
+	# 批内各拍产生的 fx_event 统一累计，批末随一次 committed 下发给客机；
+	# 不能每拍清空 _fx_buf（否则只看得到最后一拍，甚至被最后一拍的非行动结尾清成空）。
+	_fx_buf.clear()
 	var steps := 0
 	var failed := false
 	var stop_err := ""
 	var start_us := Time.get_ticks_usec()
 	while steps < max_steps:
+		var fx_mark := _fx_buf.size()
 		var r: Dictionary = _pump_ai_beat()
 		if not bool(r.get("ok", false)):
 			failed = true
 			stop_err = str(r.get("detail", ""))
 			break
 		if not bool(r.get("acted", false)):
+			# 没落账的等待拍（例如等人类答 AA/结束阶段）不把半截特效带进批里。
+			_fx_buf.resize(fx_mark)
 			break
 		steps += 1
 		if _ai_batch_boundary:
@@ -2086,6 +2092,7 @@ func pump_ai_batch(budget_ms: int = 12, max_steps: int = 64) -> Dictionary:
 		if failed:
 			_restore(before_batch)
 			_ai_stalled = true
+		_fx_buf.clear()
 		_ai_batch_events = []
 		_ai_batch_acted = false
 		_ai_batch_boundary = false
@@ -2104,6 +2111,7 @@ func pump_ai_batch(budget_ms: int = 12, max_steps: int = 64) -> Dictionary:
 	if not bool(persisted.get("ok", false)):
 		_restore(before_batch)
 		_ai_stalled = true
+		_fx_buf.clear()
 		_ai_batch_events = []
 		_ai_batch_acted = false
 		_ai_batch_boundary = false
@@ -2141,7 +2149,8 @@ func pump_ai_batch(budget_ms: int = 12, max_steps: int = 64) -> Dictionary:
 
 
 func _pump_ai_beat() -> Dictionary:
-	_fx_buf.clear()
+	if _ai_batch_depth == 0:
+		_fx_buf.clear()
 	# 0) AI 方空降初设 DZ/LZ（INS 2.1b）：先于初设和阶段动作完成，
 	#    否则 AI 会在 dz_active 未收口时直接开始走回合。
 	if bool(state.dz_active):

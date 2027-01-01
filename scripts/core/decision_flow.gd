@@ -42,7 +42,9 @@ static func settle_combat(state, combat: Dictionary) -> void:
 		guard += 1
 		var stage := str(combat.get("stage", ST_DEF_LOSS))
 		if stage == ST_DEF_LOSS:
-			if _loss_needed(d, "def") > 0:
+			# 守方全是不可减损单位（如 FJ 1.10a 孤身将官/卡车等，容量为 0）时
+			# 没有可答的减损待选；不能停在这里等一个永远不存在的窗口，直接记账进入下一段。
+			if _loss_needed(d, "def") > 0 and not _loss_decision(state, d, "def").is_empty():
 				return
 			state.apply_combat_side(d, "def", _retreat_plan(combat, "def"))
 			combat["stage"] = ST_DEF_RETREAT
@@ -57,7 +59,8 @@ static func settle_combat(state, combat: Dictionary) -> void:
 			combat["stage"] = ST_ATK_LOSS
 			continue
 		if stage == ST_ATK_LOSS:
-			if _loss_needed(d, "atk") > 0:
+			# 攻方同理：没有可承受减损的单位时不生成待选，直接进入下一段。
+			if _loss_needed(d, "atk") > 0 and not _loss_decision(state, d, "atk").is_empty():
 				return
 			state.apply_combat_side(d, "atk", _retreat_plan(combat, "atk"))
 			combat["stage"] = ST_ATK_RETREAT
@@ -252,8 +255,8 @@ static func _advance_decision(state, d: Dictionary, combat: Dictionary) -> Dicti
 	var target := str(d.get("target", ""))
 	var attackers: Array = d.get("attacker_ids", [])
 	var steps := int(d.get("def_retreat", 0))
-	if steps <= 0:
-		return {}
+	# 守方被消灭/无撤退格（def_retreat=0）或 FJ 孤身将官/仅货物守军时，
+	# combat_allows_advance 仍允许推进（1.10a 推进入格即俘获，与单机 _commit_choice 同口径）。
 	if not state.combat_allows_advance(target, attackers):
 		return {}
 	var candidates: Array = []
