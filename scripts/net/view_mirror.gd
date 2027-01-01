@@ -8,6 +8,22 @@ extends RefCounted
 ## 地图和作品专规由客户端自己载入，因此不会因为镜像而换一套规则。
 
 static func apply(state, view: Dictionary) -> bool:
+	return _apply_view(state, view, [], true)
+
+
+## 增量应用：只搬运自上次界面消费以来变化/移除的单位，顶层字段仍按同一口径覆盖。
+static func apply_delta(state, view: Dictionary, delta: Dictionary) -> bool:
+	if delta.is_empty():
+		return false
+	var changed = delta.get("units", [])
+	var removed = delta.get("removed", [])
+	return _apply_view(state, view,
+		changed if changed is Array else [], false,
+		removed if removed is Array else [])
+
+
+static func _apply_view(state, view: Dictionary, changed_units: Array,
+		full_units: bool, removed_units: Array = []) -> bool:
 	if state == null or view.is_empty():
 		return false
 	state.turn = int(view.get("turn", state.turn))
@@ -34,64 +50,29 @@ static func apply(state, view: Dictionary) -> bool:
 	if view.has("work") and view.get("work") is Dictionary:
 		_apply_work(state, view.get("work", {}) as Dictionary)
 
-	var seen := {}
 	var units: Dictionary = view.get("units", {})
-	for raw_uid in units.keys():
-		var uid := str(raw_uid)
-		if not state.unit_state.has(uid):
-			# 空降、增援和从 off-map 入场的算子开局不在 unit_state 里；
-			# view 只列裁判当前放上图的单位，缺失时按本机 unit_defs 补一份动态壳。
-			if not state.unit_defs.has(uid):
-				continue
-			state.unit_state[uid] = {
-				"hex": "", "step_loss": false, "dg": false, "oos": false, "mover_suit": -1,
-				"mp_spent": 0.0, "moved": false, "attacked": false,
-				"defended": false, "defend_exempt": false, "air_dropped_turn": -1,
-				"entry_turn": -1, "reinf_turn": -1, "reinf_hex": "",
-				"no_move_turn": -1, "barraged_turn": -1,
-				"start_in_ezoc": false, "eliminated": false,
-			}
-		var src: Dictionary = units[raw_uid]
-		var st: Dictionary = state.unit_state[uid]
-		st["hex"] = str(src.get("hex", ""))
-		st["eliminated"] = false
-		# 紧凑视图只带非默认字段：这里按缺省值补齐；完整视图字段齐全，结果与逐键搬运等价。
-		st["controller"] = str(src.get("controller",
-			str((state.unit_defs.get(uid, {}) as Dictionary).get("side", ""))))
-		st["face_back"] = bool(src.get("faceBack", src.get("face_back", false)))
-		st["step_loss"] = bool(src.get("stepLost", src.get("step_loss", false)))
-		st["dg"] = bool(src.get("dg", false))
-		st["moved"] = bool(src.get("moved", false))
-		st["attacked"] = bool(src.get("attacked", false))
-		st["disordered"] = bool(src.get("disordered", false))
-		st["defended"] = bool(src.get("defended", false))
-		st["defend_exempt"] = bool(src.get("defendExempt", src.get("defend_exempt", false)))
-		st["start_in_ezoc"] = bool(src.get("startInEzoc", src.get("start_in_ezoc", false)))
-		st["exited"] = bool(src.get("exited", false))
-		st["oos"] = bool(src.get("oos", false))
-		st["road_marched"] = bool(src.get("roadMarched", src.get("road_marched", false)))
-		st["stadium_jumper"] = bool(src.get("stadiumJumper", src.get("stadium_jumper", false)))
-		st["mp_spent"] = float(src.get("mpSpent", 0.0))
-		st["barraged_turn"] = int(src.get("barragedTurn", -1))
-		st["air_dropped_turn"] = int(src.get("airDroppedTurn", -1))
-		st["entry_turn"] = int(src.get("entryTurn", -1))
-		st["reinf_turn"] = int(src.get("reinfTurn", -1))
-		st["reinf_hex"] = str(src.get("reinfHex", ""))
-		st["no_move_turn"] = int(src.get("noMoveTurn", -1))
-		st["air_moves"] = int(src.get("airMoves", 0))
-		st["mover_suit"] = int(src.get("moverSuit", -1))
-		seen[uid] = true
-	for raw_uid in state.unit_state.keys():
-		if not seen.has(str(raw_uid)):
-			var gone: Dictionary = state.unit_state[raw_uid]
-			gone["eliminated"] = true
-			# 被消灭的算子不能在客机上继续占格：旧位置留着会让 ZOC、堆叠、
-			# 道路行军与“本回合已移动/已攻击”等盘面判断按战斗前的局面算。
-			gone["hex"] = ""
-			gone["moved"] = false
-			gone["attacked"] = false
-			gone["defended"] = false
-			gone["mp_spent"] = 0.0
+	if full_units:
+		var seen := {}
+		for raw_uid in units.keys():
+			var uid := str(raw_uid)
+			if _apply_one_unit(state, uid, units[raw_uid]):
+				seen[uid] = true
+		for raw_uid in state.unit_state.keys():
+			if not seen.has(str(raw_uid)):
+				_mark_unit_gone(state, str(raw_uid))
+	else:
+		var touched := {}
+		for raw_uid in changed_units:
+			var uid := str(raw_uid)
+			touched[uid] = true
+			if units.has(uid):
+				_apply_one_unit(state, uid, units[uid])
+			else:
+				_mark_unit_gone(state, uid)
+		for raw_uid in removed_units:
+			var uid := str(raw_uid)
+			if not touched.has(uid):
+				_mark_unit_gone(state, uid)
 
 	var setup: Dictionary = view.get("setup", {})
 	if not setup.is_empty():
@@ -114,6 +95,68 @@ static func apply(state, view: Dictionary) -> bool:
 	# 否则按 state_revision 缓存的胜负（INS _vp_cache）与补给图不会失效。
 	state.state_revision = int(state.state_revision) + 1
 	return true
+
+
+static func _apply_one_unit(state, uid: String, raw_src) -> bool:
+	if not raw_src is Dictionary:
+		return false
+	if not state.unit_state.has(uid):
+		# 空降、增援和从 off-map 入场的算子开局不在 unit_state 里；
+		# view 只列裁判当前放上图的单位，缺失时按本机 unit_defs 补一份动态壳。
+		if not state.unit_defs.has(uid):
+			return false
+		state.unit_state[uid] = {
+			"hex": "", "step_loss": false, "dg": false, "oos": false, "mover_suit": -1,
+			"mp_spent": 0.0, "moved": false, "attacked": false,
+			"defended": false, "defend_exempt": false, "air_dropped_turn": -1,
+			"entry_turn": -1, "reinf_turn": -1, "reinf_hex": "",
+			"no_move_turn": -1, "barraged_turn": -1,
+			"start_in_ezoc": false, "eliminated": false,
+		}
+	var src: Dictionary = raw_src
+	var st: Dictionary = state.unit_state[uid]
+	st["hex"] = str(src.get("hex", ""))
+	st["eliminated"] = false
+	# 紧凑视图只带非默认字段：这里按缺省值补齐；完整视图字段齐全，结果与逐键搬运等价。
+	st["controller"] = str(src.get("controller",
+		str((state.unit_defs.get(uid, {}) as Dictionary).get("side", ""))))
+	st["face_back"] = bool(src.get("faceBack", src.get("face_back", false)))
+	st["step_loss"] = bool(src.get("stepLost", src.get("step_loss", false)))
+	st["dg"] = bool(src.get("dg", false))
+	st["moved"] = bool(src.get("moved", false))
+	st["attacked"] = bool(src.get("attacked", false))
+	st["disordered"] = bool(src.get("disordered", false))
+	st["defended"] = bool(src.get("defended", false))
+	st["defend_exempt"] = bool(src.get("defendExempt", src.get("defend_exempt", false)))
+	st["start_in_ezoc"] = bool(src.get("startInEzoc", src.get("start_in_ezoc", false)))
+	st["exited"] = bool(src.get("exited", false))
+	st["oos"] = bool(src.get("oos", false))
+	st["road_marched"] = bool(src.get("roadMarched", src.get("road_marched", false)))
+	st["stadium_jumper"] = bool(src.get("stadiumJumper", src.get("stadium_jumper", false)))
+	st["mp_spent"] = float(src.get("mpSpent", 0.0))
+	st["barraged_turn"] = int(src.get("barragedTurn", -1))
+	st["air_dropped_turn"] = int(src.get("airDroppedTurn", -1))
+	st["entry_turn"] = int(src.get("entryTurn", -1))
+	st["reinf_turn"] = int(src.get("reinfTurn", -1))
+	st["reinf_hex"] = str(src.get("reinfHex", ""))
+	st["no_move_turn"] = int(src.get("noMoveTurn", -1))
+	st["air_moves"] = int(src.get("airMoves", 0))
+	st["mover_suit"] = int(src.get("moverSuit", -1))
+	return true
+
+
+static func _mark_unit_gone(state, uid: String) -> void:
+	if not state.unit_state.has(uid):
+		return
+	var gone: Dictionary = state.unit_state[uid]
+	gone["eliminated"] = true
+	# 被消灭的算子不能在客机上继续占格：旧位置留着会让 ZOC、堆叠、
+	# 道路行军与“本回合已移动/已攻击”等盘面判断按战斗前的局面算。
+	gone["hex"] = ""
+	gone["moved"] = false
+	gone["attacked"] = false
+	gone["defended"] = false
+	gone["mp_spent"] = 0.0
 
 
 ## 空降动态只搬本席可见部分：INS 的 DZ/LZ 标记是双方可见的盘面信息；

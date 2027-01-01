@@ -1056,6 +1056,46 @@ export function createLobby() {
     }
   }
 
+  /** 导出可持久化账本：只含纯数据，重载后恢复等待室/房间/席位/邀请凭证。 */
+  function snapshot() {
+    const list = [];
+    for (const room of rooms.values()) list.push(JSON.parse(JSON.stringify(room)));
+    return { seq, rooms: list };
+  }
+
+  /** 从中继统一账本恢复大厅；重启后席位先置离线并重置时间，给客户端 rejoin 宽限。 */
+  function restore(data) {
+    if (!data || typeof data !== 'object' || !Array.isArray(data.rooms)) return { ok: false };
+    rooms.clear();
+    byCode.clear();
+    const t = now();
+    for (const raw of data.rooms) {
+      if (!raw || typeof raw !== 'object') continue;
+      const roomId = String(raw.roomId || '');
+      const code = String(raw.code || '');
+      if (!roomId || !code) continue;
+      let room;
+      try { room = JSON.parse(JSON.stringify(raw)); } catch { continue; }
+      room.seats = room.seats && typeof room.seats === 'object' ? room.seats : {};
+      room.aiSides = room.aiSides && typeof room.aiSides === 'object' ? room.aiSides : {};
+      room.swapProposal = room.swapProposal && typeof room.swapProposal === 'object' ? room.swapProposal : {};
+      room.matchInvites = room.matchInvites && typeof room.matchInvites === 'object' ? room.matchInvites : {};
+      room.createdAt = Number(room.createdAt) || t;
+      room.updatedAt = t;
+      room.rev = Number(room.rev) || 1;
+      for (const seatId of Object.keys(room.seats)) {
+        const s = room.seats[seatId];
+        if (!s || typeof s !== 'object' || !s.token) continue;
+        s.online = false;
+        s.lastSeen = t;
+      }
+      rooms.set(roomId, room);
+      byCode.set(code, roomId);
+    }
+    seq = Math.max(Number(data.seq) || 0, 0);
+    return { ok: true, rooms: rooms.size };
+  }
+
   function handle(req) {
     prune();
     const type = String(req.type || '');
@@ -1130,5 +1170,5 @@ export function createLobby() {
     }
   }
 
-  return { handle, listRooms };
+  return { handle, listRooms, snapshot, restore };
 }

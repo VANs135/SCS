@@ -22,7 +22,7 @@ const RELAY_POLL_MS := 40
 const RELAY_HTTP_TIMEOUT := 25.0
 const RELAY_BATCH := 64
 ## 发送体超过该字符数时 gzip+base64 压缩后上行（整份 view 通常可压到约 1/10）。
-const RELAY_SEND_GZIP_MIN_CHARS := 1024
+const RELAY_SEND_GZIP_MIN_CHARS := 4096
 ## 单批出站文本总字符上限：站点请求体上限 4MB，积压多条 200KB 的 committed
 ## 时不能把 64 条一次塞进去，否则 413 后整批重试会永久卡住队列。
 const RELAY_MAX_BATCH_CHARS := 1500000
@@ -116,6 +116,9 @@ var _relay_fails := 0
 var _relay_poll_retry_at_ms := 0
 var _relay_poll_fails := 0
 var _relay_dead := false
+## 中继 404 宽限：站点重启/实例切换的短时空窗先退避重试，超时才判房间失效。
+const RELAY_NOT_FOUND_GRACE_MS := 5000
+var _relay_not_found_since := 0
 var _relay_guest_online := false
 var _relay_tree: Node = null
 var _relay_flush_queued := false
@@ -179,6 +182,7 @@ func start_relay(session_ref, tree_node: Node, origin: String = "",
 			relay_guest_keys[seat_id] = _random_token()
 	stopped = false
 	_relay_dead = false
+	_relay_not_found_since = 0
 	_relay_cursor = 0
 	_relay_outbox = []
 	_relay_sending = {}
@@ -251,6 +255,8 @@ func local_send(seat: String, msg) -> Dictionary:
 	if type == Proto.T_HELLO:
 		if bool((msg as Dictionary).get("slimView", false)) and session.has_method("mark_slim"):
 			session.mark_slim(seat)
+		if bool((msg as Dictionary).get("deltaView", false)) and session.has_method("mark_delta"):
+			session.mark_delta(seat)
 		local_boxes[seat].append(_welcome(seat))
 		return {"ok": true}
 	if type == Proto.T_PING:
@@ -336,6 +342,12 @@ func _overlay_snapshot() -> Dictionary:
 		if str(d.get("kind", "")) == "marker":
 			d["ttl"] = maxi(1, int(d.get("expires", now_ms)) - now_ms)
 			d.erase("expires")
+		elif d.has("points"):
+			# 笔画坐标打包成 16 位量化 base64，快照体积压到 JSON 数组的零头，
+			# 避免大量笔画后 welcome 撑破中继单条消息上限。
+			var pts = d.get("points", [])
+			d.erase("points")
+			d["packed"] = Proto.pack_overlay_points(pts if pts is Array else [])
 		items.append(d)
 	var cursors := {}
 	for raw_seat in overlay_cursors.keys():
@@ -363,18 +375,23 @@ func _overlay_accept(seat: String, op: String, payload: Dictionary) -> Dictionar
 				return {}
 			if overlay_items.size() >= OVERLAY_MAX_ITEMS:
 				return {}
-			var raw_pts = payload.get("points", [])
-			if not raw_pts is Array:
-				return {}
-			var rp: Array = raw_pts
-			if rp.size() < 4 or rp.size() > 512 or rp.size() % 2 != 0:
-				return {}
 			var pts: Array = []
-			for raw in rp:
-				var f := _overlay_norm(raw)
-				if is_nan(f):
+			var raw_pts = payload.get("points", null)
+			if raw_pts is Array:
+				var rp: Array = raw_pts
+				if rp.size() < 4 or rp.size() > 512 or rp.size() % 2 != 0:
 					return {}
-				pts.append(f)
+				for raw in rp:
+					var f := _overlay_norm(raw)
+					if is_nan(f):
+						return {}
+					pts.append(f)
+			elif payload.has("packed") and payload.get("packed") is String:
+				pts = Proto.unpack_overlay_points(str(payload.get("packed")))
+				if pts.size() < 4 or pts.size() > 512 or pts.size() % 2 != 0:
+					return {}
+			else:
+				return {}
 			var ci := -1
 			if payload.has("color"):
 				var raw_ci = payload.get("color")
@@ -388,7 +405,8 @@ func _overlay_accept(seat: String, op: String, payload: Dictionary) -> Dictionar
 			overlay_items[sid] = item
 			return Proto.build(Proto.T_OVERLAY, {
 				"matchId": match_id, "seat": seat, "op": "stroke", "suit": suit,
-				"color": ci, "id": sid, "points": pts})
+				"color": ci, "id": sid,
+				"packed": Proto.pack_overlay_points(pts)})
 		"marker":
 			var mid := str(payload.get("id", ""))
 			if not _overlay_id_ok(mid) or overlay_items.has(mid):
@@ -573,8 +591,23 @@ func _make_room_code() -> String:
 	return out
 
 
+func _relay_is_cursor_text(text: String) -> bool:
+	return text.find("\"op\":\"cursor\"") >= 0 or text.find("\"op\": \"cursor\"") >= 0
+
+
 func _relay_enqueue(text: String, target_seat: String = "") -> void:
 	var seat := target_seat if target_seat != "" else _relay_primary_seat()
+	# 光标更新是可覆盖的瞬时状态：同席队列里已有未发出的旧光标就直接替换，
+	# 避免连续移动光标把局面消息挤到后面、或把中继积压撑大。
+	if _relay_is_cursor_text(text):
+		# 只回看尾部 64 条：积压很厚时也保持常数开销，旧光标留给后续覆盖。
+		var floor := maxi(0, _relay_outbox.size() - 64)
+		for i in range(_relay_outbox.size() - 1, floor - 1, -1):
+			var it = _relay_outbox[i]
+			if it is Dictionary and str(it.get("seat", "")) == seat \
+					and _relay_is_cursor_text(str(it.get("text", ""))):
+				_relay_outbox[i] = {"seat": seat, "text": text}
+				return
 	_relay_outbox.append({"seat": seat, "text": text})
 
 
@@ -810,14 +843,24 @@ func _on_relay_poll_done(result: int, code: int, _headers: PackedStringArray,
 	if result != HTTPRequest.RESULT_SUCCESS or code == 0:
 		_relay_poll_note_fail()
 		return
-	if code == 403 or code == 404:
+	if code == 403:
 		_relay_fail("中继房间不可用（%d）" % code)
+		return
+	if code == 404:
+		var now_404 := Time.get_ticks_msec()
+		if _relay_not_found_since <= 0:
+			_relay_not_found_since = now_404
+		if now_404 - _relay_not_found_since >= RELAY_NOT_FOUND_GRACE_MS:
+			_relay_fail("中继房间不可用（%d）" % code)
+		else:
+			_relay_poll_note_fail()
 		return
 	if code == 204:
 		_relay_poll_fails = 0
 		_relay_poll_retry_at_ms = 0
 		_relay_fails = 0
 		_relay_retry_at_ms = 0
+		_relay_not_found_since = 0
 		_relay_last_poll_ms = 0
 		last_error = ""
 		return
@@ -829,6 +872,7 @@ func _on_relay_poll_done(result: int, code: int, _headers: PackedStringArray,
 	_relay_poll_retry_at_ms = 0
 	_relay_fails = 0
 	_relay_retry_at_ms = 0
+	_relay_not_found_since = 0
 	# 本轮带回消息（可能还有下一批）：下一帧立即继续拉，不再空等轮询间隔。
 	_relay_last_poll_ms = 0
 	last_error = ""
@@ -962,14 +1006,25 @@ func _pump_ai() -> void:
 	if now - _ai_last_beat_ms < ai_beat_ms:
 		return
 	_ai_last_beat_ms = now
-	var r: Dictionary = session.pump_ai_beat()
+	var r: Dictionary = {}
+	if session.has_method("pump_ai_batch"):
+		r = session.pump_ai_batch(12, 64)
+	else:
+		r = session.pump_ai_beat()
 	if not bool(r.get("ok", false)):
 		var detail := str(r.get("detail", ""))
-		if detail != "":
-			last_error = "AI 停表：%s" % detail
+		if detail == "":
+			detail = str(r.get("error", ""))
+		if detail == "":
+			detail = "AI 无法继续行动"
+		last_error = "AI 停表：%s" % detail
 		return
 	if bool(r.get("acted", false)):
 		_dispatch_messages(r.get("messages", {}) as Dictionary)
+		# 大剧本批推进时不等 90ms 节拍：只要批内走了多步，下一帧继续；
+		# 一拍的普通节奏仍按 ai_beat_ms 走。
+		if int(r.get("steps", 1)) > 1:
+			_ai_last_beat_ms = now - ai_beat_ms + 16
 
 
 ## 把单席在线状态同步给裁判（仅掉线超宽限才标记）：在线/重连立即清掉标记。
@@ -1169,6 +1224,8 @@ func _hello(c: Dictionary, msg: Dictionary) -> void:
 	pending.erase(c)
 	if bool(msg.get("slimView", false)) and session.has_method("mark_slim"):
 		session.mark_slim(seat)
+	if bool(msg.get("deltaView", false)) and session.has_method("mark_delta"):
+		session.mark_delta(seat)
 	var w := _welcome(seat)
 	_send_conn(c, w)
 	c["last_seq"] = int(session.seq)
@@ -1176,12 +1233,15 @@ func _hello(c: Dictionary, msg: Dictionary) -> void:
 
 func _welcome(seat: String, reason: String = "") -> Dictionary:
 	var logs: Array = session.welcome_logs()
+	var v: Dictionary = session.view_for(seat)
+	if session.has_method("note_welcome"):
+		session.note_welcome(seat, v)
 	var msg := Proto.build(Proto.T_WELCOME, {
 		"matchId": match_id,
 		"seat": seat,
 	        "side": str(session.seat_side(seat)),
 		"seq": int(session.seq),
-		"view": session.view_for(seat),
+		"view": v,
 		"decision": session._public_decision(seat),
 		"resumeToken": str(resume_tokens.get(seat, "")),
 		# 客机本地战报从开局起只带本机初始日志；连上/补同步时用裁判的完整公共战报对齐。

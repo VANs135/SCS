@@ -256,6 +256,25 @@ static func make_committed(match_id: String, seq: int, view: Dictionary,
 	return msg
 
 
+## 增量本席视图回执：viewPatch 为从 baseSeq 对应本席视图到当前视图的补丁；
+## viewStamp 仍按补丁后的完整视图计算，客机应用后校验不符即重同步。
+static func make_committed_patch(match_id: String, seq: int, patch: Dictionary,
+		base_seq: int, events: Array, decision = null, pre_stamp: String = "") -> Dictionary:
+	var payload := {
+		"matchId": match_id,
+		"seq": seq,
+		"baseSeq": base_seq,
+		"viewPatch": patch,
+		"events": events,
+	}
+	if pre_stamp != "":
+		payload["viewStamp"] = pre_stamp
+	var msg := build(T_COMMITTED, payload)
+	if decision is Dictionary and not decision.is_empty():
+		msg["decision"] = decision
+	return msg
+
+
 static func make_rejected(match_id: String, seq: int, code: String,
 		detail: String = "") -> Dictionary:
 	return build(T_REJECTED, {
@@ -496,3 +515,38 @@ static func new_command_id() -> String:
 		hex += "%08x" % rng.randi()
 	return "%s-%s-%s-%s-%s" % [hex.substr(0, 8), hex.substr(8, 4),
 		"4" + hex.substr(12, 3), "a" + hex.substr(16, 3), hex.substr(20, 12)]
+
+
+## 覆盖层笔画坐标打包：归一化坐标 [0,1] 量化为 16 位整数，两个坐标 4 字节，
+## base64 后单笔画体积约为 JSON 数组的 1/20，避免长笔画快照把 welcome 撑过中继单条上限。
+static func pack_overlay_points(points: Array) -> String:
+	var pairs := points.size() / 2
+	var bytes := PackedByteArray()
+	bytes.resize(pairs * 4)
+	var k := 0
+	var i := 0
+	while i + 1 < points.size():
+		var qx := clampi(int(round(clampf(float(points[i]), 0.0, 1.0) * 65535.0)), 0, 65535)
+		var qy := clampi(int(round(clampf(float(points[i + 1]), 0.0, 1.0) * 65535.0)), 0, 65535)
+		bytes[k] = (qx >> 8) & 255
+		bytes[k + 1] = qx & 255
+		bytes[k + 2] = (qy >> 8) & 255
+		bytes[k + 3] = qy & 255
+		k += 4
+		i += 2
+	return Marshalls.raw_to_base64(bytes)
+
+
+static func unpack_overlay_points(text: String) -> Array:
+	var out: Array = []
+	if text == "":
+		return out
+	var bytes := Marshalls.base64_to_raw(text)
+	var k := 0
+	while k + 3 < bytes.size():
+		var qx := (int(bytes[k]) << 8) | int(bytes[k + 1])
+		var qy := (int(bytes[k + 2]) << 8) | int(bytes[k + 3])
+		k += 4
+		out.append(snappedf(float(qx) / 65535.0, 0.0001))
+		out.append(snappedf(float(qy) / 65535.0, 0.0001))
+	return out

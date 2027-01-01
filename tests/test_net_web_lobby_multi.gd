@@ -168,7 +168,7 @@ func _test_2v2_relay() -> void:
 			func(): return int(g.client.welcome_count) > before, 6.0)
 		check("客席 %d 上行经中继并收到本席欢迎" % i, replied, true)
 
-	# 房主提交：所有远端席位都收到同一序号与新增公共战报行。
+	# 房主提交结束阶段：多人同方只锁定本席，所有远端席位都收到同一序号与锁定进度。
 	for g in guests:
 		g.client.logs_delta.clear()
 	host_seat.client.last_result = {}
@@ -179,11 +179,12 @@ func _test_2v2_relay() -> void:
 				return false
 		return true, 6.0)
 	check("房主操作同步到全部客席", synced, true)
-	var got_logs := true
+	var got_locks := true
 	for g in guests:
-		if (g.client.logs_delta as Array).is_empty():
-			got_logs = false
-	check("三客席都收到新增公共战报行", got_logs, true)
+		var locks: Dictionary = g.client.view.get("phaseLocks", {})
+		if int(locks.get("need", 0)) != 2 or not (locks.get("seats", []) as Array).has("a"):
+			got_locks = false
+	check("三客席都收到锁定进度", got_locks, true)
 	check("三客席各自视角正确", [str(guests[0].client.side), str(guests[1].client.side),
 		str(guests[2].client.side)], ["axis", "soviet", "axis"])
 

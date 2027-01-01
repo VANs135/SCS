@@ -97,6 +97,8 @@ func _run() -> void:
 		backup_dir.path_join(mid).path_join("log.jsonl")), true)
 
 	# 原档整体丢失；恢复到原路径，模拟管理员用备份目录回滚。
+	# 进程崩溃时文件句柄会被系统释放；进程内模拟先关闭持久日志句柄再删目录。
+	store.close_log()
 	_remove_tree(save_dir)
 	check("原档已删除", DirAccess.open(save_dir) == null, true)
 	check("从备份恢复目录", _copy_tree(backup_dir, save_dir), true)
@@ -129,6 +131,7 @@ func _run() -> void:
 	var after: Dictionary = SessionScript.resume(restored_store, mid)
 	check("再次重启保留新提交", int(after.get("seq", -1)), seq1 + 1)
 
+	restored_store.close_log()
 	_remove_tree(backup_dir)
 	_remove_tree(save_dir)
 	print("\n%d passed, %d failed" % [pass_n, fail_n])

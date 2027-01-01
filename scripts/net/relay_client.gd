@@ -12,10 +12,13 @@ const RETRY_BASE_MS := 200
 const HTTP_TIMEOUT := 25.0
 const BATCH := 64
 ## 发送体超过该字符数时 gzip+base64 压缩后上行，服务端 /relay/send 识别 {"gzip":...}。
-const SEND_GZIP_MIN_CHARS := 1024
+const SEND_GZIP_MIN_CHARS := 4096
 ## 单批出站文本总字符上限：站点请求体上限 4MB，批量过大回 413 不能无限重发。
 const MAX_BATCH_CHARS := 1500000
 const MAX_BACKOFF_MS := 3000
+## 中继回 404 时不立刻判死：站点重启/实例切换的短暂空窗先退避重试，
+## 超过该宽限仍找不到房间才转终态错误交给重连逻辑。
+const NOT_FOUND_GRACE_MS := 5000
 
 var seat := ""
 var match_id := ""
@@ -28,7 +31,7 @@ var latency_ms := 0
 var inbox: Array = []
 ## 房主连续离线多久判“房主已离开”。服务端 PEER_ONLINE_MS=8s 之后才会报离线，
 ## 这里再留 30 秒余量，避免房主切后台/换标签页时被误判。
-var peer_gone_ms := 30000
+var peer_gone_ms := 60000
 
 var _base := ""
 var _room := ""
@@ -52,6 +55,7 @@ var _dead := false
 ## 因此用“首次看到离线的时间”判断房主是否真的离开，而不是数 200 回包次数。
 var _peer_seen_online := false
 var _peer_offline_since := 0
+var _not_found_since := 0
 
 
 func _init(tree_node: Node = null) -> void:
@@ -110,6 +114,7 @@ func connect_invite(invite: Dictionary, seat_id: String) -> Dictionary:
 	_last_poll_ms = 0
 	_peer_seen_online = false
 	_peer_offline_since = 0
+	_not_found_since = 0
 	return {"ok": true, "url": url}
 
 
@@ -232,6 +237,7 @@ func _on_http_done(result: int, code: int, _headers: PackedStringArray,
 	if result == HTTPRequest.RESULT_SUCCESS and code == 200:
 		_fails = 0
 		_retry_at_ms = 0
+		_not_found_since = 0
 		# 发完立刻允许下一帧轮询，不用空等一个轮询间隔。
 		_last_poll_ms = 0
 		_sending = []
@@ -250,10 +256,24 @@ func _on_http_done(result: int, code: int, _headers: PackedStringArray,
 		return
 	_outbox = _sending + _outbox
 	_sending = []
-	if code == 403 or code == 404:
-		_die("房间不存在或已关闭")
+	if code == 403:
+		_die("中继房间凭证无效")
+	elif code == 404:
+		if _not_found_expired():
+			_die("房间不存在或已关闭")
+		else:
+			_note_fail("中继房间暂时不可用")
 	else:
 		_note_fail("中继发送失败")
+
+
+func _not_found_expired() -> bool:
+	var now := Time.get_ticks_msec()
+	if _not_found_since <= 0:
+		_not_found_since = now
+	if now - _not_found_since >= NOT_FOUND_GRACE_MS:
+		return true
+	return false
 
 
 func _on_poll_done(result: int, code: int, _headers: PackedStringArray,
@@ -269,13 +289,17 @@ func _on_poll_done(result: int, code: int, _headers: PackedStringArray,
 		_die("中继房间凭证无效")
 		return
 	if code == 404:
-		_die("房间不存在或已关闭")
+		if _not_found_expired():
+			_die("房间不存在或已关闭")
+		else:
+			_note_poll_fail()
 		return
 	if code == 204:
 		_poll_fails = 0
 		_poll_retry_at_ms = 0
 		_fails = 0
 		_retry_at_ms = 0
+		_not_found_since = 0
 		_last_poll_ms = 0
 		opened = true
 		last_error = ""
@@ -289,6 +313,7 @@ func _on_poll_done(result: int, code: int, _headers: PackedStringArray,
 	_poll_retry_at_ms = 0
 	_fails = 0
 	_retry_at_ms = 0
+	_not_found_since = 0
 	# 本轮带回消息（可能还有下一批）：下一帧立即继续拉，不再空等轮询间隔。
 	_last_poll_ms = 0
 	opened = true

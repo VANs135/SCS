@@ -88,6 +88,12 @@ var _net_last_decision_id := ""
 var _net_decision_dirty := false
 ## 上一次看到的 welcome 计数：resync welcome 不改 seq，靠它判断“重连回来了”。
 var _net_last_welcome := 0
+## 视图 meta（撤销/阶段锁/花色）只在 seq 或 welcome 变化时重读，避免每帧深拷贝。
+var _net_meta_seq := -2
+var _net_meta_welcome := -2
+## 房主 PVE 的 AI 视图同步节流：只在 AI 报告序号或 AI 方变化时重读。
+var _net_host_ai_sig := -2
+var _net_host_ai_sides_n := -1
 var _net_last_combat_sig := ""
 var _net_last_air_sig := ""
 var _net_last_engineer_sig := ""
@@ -14780,6 +14786,10 @@ func _net_apply_overlay_updates(c) -> void:
 
 
 func _net_reset_view_cache() -> void:
+	_net_meta_seq = -2
+	_net_meta_welcome = -2
+	_net_host_ai_sig = -2
+	_net_host_ai_sides_n = -1
 	_net_last_seq = -1
 	_net_game_over_shown = false
 	_net_last_decision_id = ""
@@ -14822,7 +14832,16 @@ func _net_reset_view_cache() -> void:
 func _net_poll() -> void:
 	if net_host != null:
 		net_host.poll()
-		_net_sync_ai_view(_net_host_ai_view())
+		var host_sess = net_host.session
+		if host_sess != null:
+			var raw_ai_sig = host_sess.get("ai_report_seq")
+			var ai_sig := int(raw_ai_sig) if raw_ai_sig != null else -1
+			var raw_ai_sides = host_sess.get("ai_sides")
+			var ai_sides_n := (raw_ai_sides as Dictionary).size() if raw_ai_sides is Dictionary else 0
+			if ai_sig != _net_host_ai_sig or ai_sides_n != _net_host_ai_sides_n:
+				_net_host_ai_sig = ai_sig
+				_net_host_ai_sides_n = ai_sides_n
+				_net_sync_ai_view(_net_host_ai_view())
 		if net_host.host != null:
 			# AI 停表以前只写进 DirectHost.last_error，房主界面看不到会像无限等待。
 			var raw_ai_err = net_host.host.get("last_error")
@@ -14837,9 +14856,16 @@ func _net_poll() -> void:
 	if c == null:
 		return
 	var raw_view = c.get("view")
+	var meta_seq := int(c.seq)
+	var meta_wcount := int(c.get("welcome_count")) if c.get("welcome_count") != null else 0
 	if raw_view is Dictionary and not (raw_view as Dictionary).is_empty():
-		_net_read_view_meta(raw_view)
+		if meta_seq != _net_meta_seq or meta_wcount != _net_meta_welcome:
+			_net_meta_seq = meta_seq
+			_net_meta_welcome = meta_wcount
+			_net_read_view_meta(raw_view)
 	else:
+		_net_meta_seq = -2
+		_net_meta_welcome = -2
 		_net_undo_info = {}
 		_net_phase_locks = {}
 		_net_my_phase_locked = false
@@ -14937,7 +14963,13 @@ func _net_poll() -> void:
 		# 收到新回执：即使待选 id 没变（同一项还要继续作答），也要重开窗。
 		_net_decision_dirty = true
 		if net_guest != null:
-			ViewMirror.apply(state, c.view)
+			var change := {}
+			if c.has_method("consume_view_change"):
+				change = c.consume_view_change()
+			if change is Dictionary and not bool(change.get("full", true)):
+				ViewMirror.apply_delta(state, c.view, change)
+			else:
+				ViewMirror.apply(state, c.view)
 			_net_sync_ai_view(c.view)
 		_net_interrupt = (c.view.get("interrupt", {}) as Dictionary).duplicate(true)
 		if _net_interrupt_requested != "" and not _net_interrupt.is_empty() \

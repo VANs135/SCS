@@ -34,6 +34,11 @@ var ai_sides := {}              # side -> 难度；联机 PVE 时由裁判进程
 var _ai := {}                   # side -> AiCommander（运行期对象，不进快照）
 var _ai_turn_mark := {}         # side -> 已 begin_half_turn 的半回合标记
 var _ai_stalled := false
+## AI 批处理状态：批内只推进权威状态，批末统一落盘/投影/广播。
+var _ai_batch_depth := 0
+var _ai_batch_events: Array = []
+var _ai_batch_acted := false
+var _ai_batch_boundary := false
 var ai_report := ""             # AI 上一手报告（与单机 _ai_turn 结束时的 ai.report() 同口径）
 var ai_report_seq := -1         # 写入 ai_report 那次提交的序号（客机据此只提示一次）
 var seq := 0
@@ -57,6 +62,11 @@ var _log_sent := 0
 ## 已在 HELLO 里声明支持紧凑视图的席位：只发非默认单位字段、非初设期不发初设分组。
 ## 未声明的席位（旧客端）仍收完整视图，混版时不丢字段。
 var slim_seats := {}
+## 已在 HELLO 里声明支持增量视图补丁的席位。
+var delta_seats := {}
+## 每席最近一次实际下发的本席视图基线：seat -> {seq, compact, view}。
+## 只对 delta_seats 保存；welcome/resync 后由 note_welcome 重置。
+var _last_sent_views := {}
 ## 紧凑视图常规回执：上一次随回执下发的增援批次签名（按紧凑标记分桶）。
 ## 未变化的 due_reinforcements 不再每笔重复下发；客机 ViewMirror 缺键时保留本地值。
 var _reinf_due_sent := {}
@@ -101,8 +111,13 @@ func setup_new(game_state, seat_map: Dictionary, store_ref = null,
 	last_air = {}
 	last_engineer = {}
 	store = store_ref
+	_last_sent_views.clear()
 	_ai_turn_mark = {}
 	_ai_stalled = false
+	_ai_batch_depth = 0
+	_ai_batch_events = []
+	_ai_batch_acted = false
+	_ai_batch_boundary = false
 	_init_ai_drivers()
 	_refresh_decision()
 	_log_sent = int(state.log_total)
@@ -1357,6 +1372,60 @@ func mark_slim(seat: String) -> void:
 	slim_seats[str(seat)] = true
 
 
+## 记下某席声明支持增量视图补丁（HELLO 里带 deltaView）。
+func mark_delta(seat: String) -> void:
+	delta_seats[str(seat)] = true
+
+
+func _is_delta(seat: String) -> bool:
+	return delta_seats.has(str(seat))
+
+
+## welcome/resync 下发全量视图后记录该席基线，下一笔提交起可只发补丁。
+func note_welcome(seat: String, view: Dictionary) -> void:
+	var sid := str(seat)
+	if not _is_delta(sid) or view.is_empty():
+		_last_sent_views.erase(sid)
+		return
+	_last_sent_views[sid] = {"seq": seq, "compact": _is_slim(sid),
+		"view": view}
+
+
+## 从旧本席视图到新视图的显式 set/delete 补丁：
+## 顶层字段只发送有变化的键（缺键按现有 lean_commit 语义视为沿用本地，不删除）；
+## units 只发送新增/变化的单位整条与已消失单位列表。
+func _make_view_patch(old_view: Dictionary, new_view: Dictionary) -> Dictionary:
+	var fields := {}
+	for key in new_view.keys():
+		var k := str(key)
+		if k == "units":
+			continue
+		if not old_view.has(key) or old_view[key] != new_view[key]:
+			fields[k] = new_view[key]
+	var patch_units := {}
+	var old_units = old_view.get("units", {})
+	var new_units = new_view.get("units", {})
+	if not old_units is Dictionary:
+		old_units = {}
+	if not new_units is Dictionary:
+		new_units = {}
+	for raw_uid in (new_units as Dictionary).keys():
+		var uid := str(raw_uid)
+		if not (old_units as Dictionary).has(raw_uid) \
+				or (old_units as Dictionary)[raw_uid] != (new_units as Dictionary)[raw_uid]:
+			patch_units[uid] = (new_units as Dictionary)[raw_uid]
+	var removed: Array = []
+	for raw_uid in (old_units as Dictionary).keys():
+		if not (new_units as Dictionary).has(raw_uid):
+			removed.append(str(raw_uid))
+	var patch := {"fields": fields}
+	if not patch_units.is_empty():
+		patch["units"] = patch_units
+	if not removed.is_empty():
+		patch["removedUnits"] = removed
+	return patch
+
+
 func _is_slim(seat: String) -> bool:
 	return slim_seats.has(str(seat))
 
@@ -1682,9 +1751,30 @@ func _committed_for_seats(events: Array, logs_reset: bool = false) -> Dictionary
 		var bkey := str(compact) + "|" + side
 		if not bases.has(bkey):
 			bases[bkey] = _view_base_with_suits(raw_bases[compact], side)
-		var msg: Dictionary = Proto.make_committed(match_id, seq,
-			_seat_view(bases[bkey], seat), events, _public_decision(seat), false,
-			str(stamps[compact]))
+		var seat_view: Dictionary = _seat_view(bases[bkey], seat)
+		var msg: Dictionary = {}
+		var patch_used := false
+		if _is_delta(seat) and not logs_reset and _last_sent_views.has(seat):
+			var base = _last_sent_views[seat]
+			if base is Dictionary and int((base as Dictionary).get("seq", -1)) == seq - 1 \
+					and bool((base as Dictionary).get("compact", false)) == compact \
+					and (base as Dictionary).get("view") is Dictionary \
+					and not ((base as Dictionary).get("view") as Dictionary).is_empty():
+				var patch := _make_view_patch(
+					(base as Dictionary).get("view") as Dictionary, seat_view)
+				# 变化过大时直接发全量，避免补丁反而比整份视图更大。
+				var patch_chars := JSON.stringify(patch).length()
+				var full_chars := JSON.stringify(seat_view).length()
+				if patch_chars < full_chars:
+					msg = Proto.make_committed_patch(match_id, seq, patch, seq - 1,
+						events, _public_decision(seat), str(stamps[compact]))
+					patch_used = true
+		if not patch_used:
+			msg = Proto.make_committed(match_id, seq,
+				seat_view, events, _public_decision(seat), false,
+				str(stamps[compact]))
+		if _is_delta(seat):
+			_last_sent_views[seat] = {"seq": seq, "compact": compact, "view": seat_view}
 		if logs_reset:
 			msg["logsReset"] = logs_reset_lines.duplicate()
 		if not fx.is_empty():
@@ -1723,6 +1813,16 @@ func _ai_turn_token() -> String:
 
 
 func _ai_commit(before: Dictionary, events: Array, boundary: bool = false) -> Dictionary:
+	if _ai_batch_depth > 0:
+		# 批处理中：只推进权威状态，整批作为一个逻辑提交在批末统一 seq+1/落盘/投影/广播，
+		# 避免日志连续性校验和客机 +1 序号校验因批内跳号失败。
+		_refresh_decision()
+		for ev in events:
+			_ai_batch_events.append(ev)
+		_ai_batch_acted = true
+		if boundary:
+			_ai_batch_boundary = true
+		return {"ok": true, "acted": true, "seq": seq, "events": events, "deferred": true}
 	seq += 1
 	_refresh_decision()
 	var persisted := _persist()
@@ -1777,6 +1877,96 @@ func pump_ai_beat() -> Dictionary:
 	var r: Dictionary = _pump_ai_beat()
 	state.set_undo_enabled(undo_was)
 	return r
+
+
+## 时间预算内连续推进 AI 多步，只做一次落盘与一次广播：
+## 大剧本单回合上千步时，逐拍 90ms 广播会把房主与客机都拖死；
+## 遇到阶段边界、待选、战斗/空袭窗口或轮次变化即收手，下一次调用继续。
+func pump_ai_batch(budget_ms: int = 12, max_steps: int = 64) -> Dictionary:
+	if state == null or ai_sides.is_empty() or bool(state.game_over):
+		return {"ok": true, "acted": false}
+	var undo_was := bool(state.undo_enabled)
+	state.set_undo_enabled(false)
+	var before_batch: Dictionary = snapshot()
+	var before_side := str((before_batch.get("state", {}) as Dictionary).get("active_side", ""))
+	_ai_batch_depth += 1
+	_ai_batch_events = []
+	_ai_batch_acted = false
+	_ai_batch_boundary = false
+	var steps := 0
+	var failed := false
+	var stop_err := ""
+	var start_us := Time.get_ticks_usec()
+	while steps < max_steps:
+		var r: Dictionary = _pump_ai_beat()
+		if not bool(r.get("ok", false)):
+			failed = true
+			stop_err = str(r.get("detail", ""))
+			break
+		if not bool(r.get("acted", false)):
+			break
+		steps += 1
+		if _ai_batch_boundary:
+			break
+		if Time.get_ticks_usec() - start_us >= budget_ms * 1000:
+			break
+	_ai_batch_depth -= 1
+	if steps == 0 or failed:
+		if failed:
+			_restore(before_batch)
+			_ai_stalled = true
+		_ai_batch_events = []
+		_ai_batch_acted = false
+		_ai_batch_boundary = false
+		state.set_undo_enabled(undo_was)
+		if failed:
+			if stop_err == "":
+				stop_err = "AI 行动失败"
+			return {"ok": false, "acted": false, "detail": stop_err}
+		return {"ok": true, "acted": false}
+	# 整批算一个逻辑提交：批末只递增一次 seq，批内决策序号同步到新 seq。
+	seq += 1
+	_refresh_decision()
+	if not decision.is_empty():
+		decision["seq"] = seq
+	var persisted := _persist()
+	if not bool(persisted.get("ok", false)):
+		_restore(before_batch)
+		_ai_stalled = true
+		_ai_batch_events = []
+		_ai_batch_acted = false
+		_ai_batch_boundary = false
+		state.set_undo_enabled(undo_was)
+		var why := str(persisted.get("error", ""))
+		if why == "":
+			why = "对局日志写入失败"
+		return {"ok": false, "acted": false, "error": str(persisted.get("error", "")),
+			"detail": "落盘失败：%s" % why, "code": Proto.ERR_STORE_FAILED}
+	# 批末统一写 ai_report：只在行动权从 AI 方转出的边沿写一次。
+	if has_ai_side():
+		if _is_ai_side(before_side) and not _is_ai_side(str(state.active_side)):
+			for raw_side in _ai.keys():
+				var ai_cmd = _ai[raw_side]
+				if ai_cmd == null or not ai_cmd.has_method("report"):
+					continue
+				var rep := str(ai_cmd.report())
+				if rep != "":
+					ai_report = rep
+					ai_report_seq = seq
+					break
+	if _ai_batch_boundary and store != null:
+		store.write_checkpoint(seq, snapshot())
+	var events: Array = _ai_batch_events.duplicate()
+	var undo_was2 := bool(state.undo_enabled)
+	state.set_undo_enabled(true)
+	var msgs: Dictionary = _attach_logs(_committed_for_seats(events))
+	state.set_undo_enabled(undo_was2)
+	state.set_undo_enabled(undo_was)
+	_ai_batch_events = []
+	_ai_batch_acted = false
+	_ai_batch_boundary = false
+	return {"ok": true, "acted": true, "seq": seq, "steps": steps,
+		"events": events, "messages": msgs}
 
 
 func _pump_ai_beat() -> Dictionary:
@@ -2358,6 +2548,7 @@ static func resume(store_ref, match_id_text: String) -> Dictionary:
 	session.match_id = match_id_text
 	session.store = store_ref
 	session.state = game
+	session._last_sent_views.clear()
 	session._restore(snap)
 	if not session.state.fx_event.is_connected(session._on_state_fx):
 		session.state.fx_event.connect(session._on_state_fx)

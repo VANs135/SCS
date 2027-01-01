@@ -11,8 +11,9 @@ const Proto = preload("res://scripts/net/protocol.gd")
 ##   - 载入时从最近有效快照读连续记录，只允许截掉未完成的尾记录；
 ##   - 中间校验失败就隔离该局，不跳过坏记录继续判。
 ##
-## 首版每条记录都存一份完整局面（罗斯托夫实测约 30 KB），先保证能恢复；
-## 追加时不再重读整份日志，只校验尾记录，避免长局每命令线性变慢。
+## 日志记录改为「相对上一条的紧凑补丁」：追加时不再写整份局面（大剧本每步可达
+## 100KB+），载入时从检查点起逐条应用补丁还原最后的完整快照。旧格式（记录里带
+## 完整 snapshot）继续兼容读取；追加时不再重读整份日志，只校验尾记录。
 
 const FORMAT := 1
 const SNAPSHOT_FILE := "checkpoint.json"
@@ -36,15 +37,30 @@ var lock_token := ""
 var _last_append_seq := -1
 var _last_append_bytes := -1
 var _appends_since_full := 0
+## 最近一条已写入记录对应的完整快照，用于计算下一条增量补丁。
+var _last_snapshot: Dictionary = {}
+var _last_snapshot_seq := -1
+## 持久打开的日志追加句柄：每步重开文件在 Windows 上约多 8ms，
+## 长局每拍落盘会被文件打开/关闭吞掉大量时间；外部改动/修复前先关闭重开。
+var _log_handle: FileAccess = null
+
+
+func close_log() -> void:
+	if _log_handle != null:
+		_log_handle.close()
+		_log_handle = null
 
 
 func setup(base_dir_path: String, id: String) -> void:
+	close_log()
 	base_dir = base_dir_path
 	match_id = id
 	dir = base_dir.path_join(match_id)
 	_last_append_seq = -1
 	_last_append_bytes = -1
 	_appends_since_full = 0
+	_last_snapshot = {}
+	_last_snapshot_seq = -1
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(dir))
 
 
@@ -95,6 +111,7 @@ func touch_lock() -> bool:
 
 
 func release_lock() -> bool:
+	close_log()
 	if lock_token == "":
 		return true
 	var old := read_lock()
@@ -136,7 +153,11 @@ func write_checkpoint(seq: int, snapshot: Dictionary) -> Dictionary:
 		"snapshot": snapshot,
 		"digest": Proto.sha(Proto.canonical({"seq": seq, "snapshot": snapshot})),
 	}
-	return _write_atomic(snapshot_path(), Proto.canonical(record))
+	var r := _write_atomic(snapshot_path(), Proto.canonical(record))
+	if bool(r.get("ok", false)):
+		_last_snapshot = snapshot
+		_last_snapshot_seq = seq
+	return r
 
 
 ## 追加一条提交记录；失败返回 error，调用方必须停在上一份成功局面。
@@ -146,48 +167,76 @@ func append_commit(seq: int, snapshot: Dictionary, receipt: Dictionary) -> Dicti
 	var ready := _prepare_log_for_append(seq)
 	if not bool(ready.get("ok", false)):
 		return ready
-	var body := {"seq": seq, "snapshot": snapshot, "receipt": receipt}
-	var record := {
-		"format": FORMAT,
-		"matchId": match_id,
-		"seq": seq,
-		"snapshot": snapshot,
-		"receipt": receipt,
-		"digest": Proto.sha(Proto.canonical(body)),
-	}
+	if _last_snapshot_seq != seq - 1 or _last_snapshot.is_empty():
+		var prev: Dictionary = load_latest()
+		if bool(prev.get("ok", false)) and not ((prev.get("snapshot", {}) as Dictionary).is_empty()):
+			_last_snapshot = prev.get("snapshot", {}) as Dictionary
+			_last_snapshot_seq = int(prev.get("seq", -1))
+	var record := {}
+	var body := {}
+	if _last_snapshot_seq == seq - 1 and not _last_snapshot.is_empty():
+		var patch = _snapshot_diff(_last_snapshot, snapshot)
+		if patch == null:
+			patch = {}
+		body = {"seq": seq, "patch": patch, "receipt": receipt}
+		record = {
+			"format": FORMAT,
+			"matchId": match_id,
+			"seq": seq,
+			"patch": patch,
+			"receipt": receipt,
+			"digest": Proto.sha(Proto.canonical(body)),
+		}
+	else:
+		# 没有可用的上一条基线时退回旧格式完整快照（载入端两种格式都认）。
+		body = {"seq": seq, "snapshot": snapshot, "receipt": receipt}
+		record = {
+			"format": FORMAT,
+			"matchId": match_id,
+			"seq": seq,
+			"snapshot": snapshot,
+			"receipt": receipt,
+			"digest": Proto.sha(Proto.canonical(body)),
+		}
 	var text := Proto.canonical(record)
-	var f := FileAccess.open(log_path(), FileAccess.READ_WRITE)
-	if f == null:
-		f = FileAccess.open(log_path(), FileAccess.WRITE)
-	if f == null:
-		return {"ok": false, "error": "无法写入对局日志"}
+	if _log_handle == null:
+		_log_handle = FileAccess.open(log_path(), FileAccess.READ_WRITE)
+		if _log_handle == null:
+			# 新局日志文件还不存在：先创建空文件，再以 READ_WRITE 打开，
+			# 这样写完可以直接在同一句柄上读回校验。
+			var make := FileAccess.open(log_path(), FileAccess.WRITE)
+			if make != null:
+				make.close()
+			_log_handle = FileAccess.open(log_path(), FileAccess.READ_WRITE)
+		if _log_handle == null:
+			return {"ok": false, "error": "无法写入对局日志"}
+	var f: FileAccess = _log_handle
 	# 文件位置按字节算；中文行的字符数不等于字节数，不能用 get_as_text().length()。
 	var offset := f.get_length()
 	f.seek(offset)
 	f.store_string(text + "\n")
 	f.flush()
 	var written := f.get_length()
-	f.close()
 	# 只读回最后一条记录校验；整份日志重读会随局长线性变慢（长局每个命令数百毫秒）。
 	var payload := text + "\n"
 	var payload_bytes := payload.to_utf8_buffer()
-	var check := FileAccess.open(log_path(), FileAccess.READ)
-	if check == null:
-		return {"ok": false, "error": "写入后无法读回"}
-	var actual_bytes := check.get_length()
+	var actual_bytes := f.get_length()
 	if actual_bytes != written or payload_bytes.size() > actual_bytes:
-		check.close()
+		close_log()
 		return {"ok": false, "error": "写入校验失败", "expected_length": written,
 			"actual_length": actual_bytes}
-	check.seek(actual_bytes - payload_bytes.size())
-	var tail := check.get_buffer(payload_bytes.size()).get_string_from_utf8()
-	check.close()
+	f.seek(actual_bytes - payload_bytes.size())
+	var tail := f.get_buffer(payload_bytes.size()).get_string_from_utf8()
+	f.seek(actual_bytes)
 	if tail != payload:
+		close_log()
 		return {"ok": false, "error": "写入校验失败", "expected_length": written,
 			"actual_length": actual_bytes}
 	_last_append_seq = seq
 	_last_append_bytes = written
 	_appends_since_full += 1
+	_last_snapshot = snapshot
+	_last_snapshot_seq = seq
 	return {"ok": true, "seq": seq, "bytes": payload_bytes.size(), "offset": offset}
 
 
@@ -195,14 +244,20 @@ func _prepare_log_for_append(target_seq: int) -> Dictionary:
 	# 快路径：上一条是本进程写的，且日志长度没变，说明尾部仍然完整。
 	if _last_append_seq >= 0 and target_seq == _last_append_seq + 1 \
 			and _last_append_bytes >= 0 and _appends_since_full < FULL_CHECK_EVERY:
-		var probe := FileAccess.open(log_path(), FileAccess.READ)
-		if probe != null:
-			var size := probe.get_length()
-			probe.close()
-			if size == _last_append_bytes:
+		if _log_handle != null:
+			if _log_handle.get_length() == _last_append_bytes:
 				return {"ok": true}
-	# 慢路径：首次追加、外部改动或周期性完整校验。
+		else:
+			var probe := FileAccess.open(log_path(), FileAccess.READ)
+			if probe != null:
+				var size := probe.get_length()
+				probe.close()
+				if size == _last_append_bytes:
+					return {"ok": true}
+	# 慢路径：首次追加、外部改动或周期性完整校验。先关持久句柄，
+	# 避免旧句柄位置/缓冲影响外部修复后的重开。
 	_appends_since_full = 0
+	close_log()
 	var loaded: Dictionary = load_latest()
 	if not bool(loaded.get("ok", false)):
 		return {"ok": false, "error": "存档检查点缺失"}
@@ -220,6 +275,9 @@ func _prepare_log_for_append(target_seq: int) -> Dictionary:
 	if int(loaded.get("seq", -1)) != target_seq - 1:
 		return {"ok": false, "error": "日志序号不连续",
 			"seq": int(loaded.get("seq", -1)), "want": target_seq - 1}
+	if not ((loaded.get("snapshot", {}) as Dictionary).is_empty()):
+		_last_snapshot = loaded.get("snapshot", {}) as Dictionary
+		_last_snapshot_seq = int(loaded.get("seq", -1))
 	return {"ok": true}
 
 
@@ -254,13 +312,27 @@ func load_latest() -> Dictionary:
 			break
 		var rec: Dictionary = parsed
 		var seq := int(rec.get("seq", -1))
-		var snap = rec.get("snapshot", null)
 		var receipt = rec.get("receipt", {})
-		if not snap is Dictionary or not receipt is Dictionary:
+		if not receipt is Dictionary:
 			truncated += 1
 			break
-		var want := Proto.sha(Proto.canonical(
-			{"seq": seq, "snapshot": snap, "receipt": receipt}))
+		var has_snapshot := rec.has("snapshot")
+		var has_patch := rec.has("patch") and rec.get("patch") is Dictionary
+		if not has_snapshot and not has_patch:
+			truncated += 1
+			break
+		var want := ""
+		if has_patch:
+			var patch = rec.get("patch", {})
+			want = Proto.sha(Proto.canonical(
+				{"seq": seq, "patch": patch, "receipt": receipt}))
+		else:
+			var snap0 = rec.get("snapshot", null)
+			if not snap0 is Dictionary:
+				truncated += 1
+				break
+			want = Proto.sha(Proto.canonical(
+				{"seq": seq, "snapshot": snap0, "receipt": receipt}))
 		if str(rec.get("digest", "")) != want:
 			if seq >= expect:
 				truncated += 1
@@ -277,20 +349,117 @@ func load_latest() -> Dictionary:
 		if seq > expect:
 			truncated += 1
 			break
-		last_snap = snap
+		if has_patch:
+			var applied = _apply_patch_value(last_snap, rec.get("patch", {}))
+			if not applied is Dictionary:
+				truncated += 1
+				break
+			last_snap = applied
+		else:
+			last_snap = rec.get("snapshot", {}) as Dictionary
 		last_receipt = receipt
 		base_seq = seq
 		expect = seq + 1
 		records += 1
 		valid_lines += 1
 	f.close()
+	# JSON 解析把所有数字读成 float；把整数值归一回 int，快照与追加端的内存
+	# 快照一致，下一次写日志才能算出小补丁而不是整份 100KB+ 的“类型差异”。
+	last_snap = _normalize_numbers(last_snap) as Dictionary
 	return {"ok": base_seq >= 0, "seq": base_seq, "snapshot": last_snap,
 		"receipt": last_receipt, "records": records, "validLines": valid_lines,
 		"truncated": truncated, "damaged": damaged}
 
 
+func _normalize_numbers(v):
+	if v is float:
+		var fv := float(v)
+		if fv == floor(fv) and absf(fv) < 9007199254740992.0:
+			return int(fv)
+		return fv
+	if v is Dictionary:
+		var d: Dictionary = v
+		for raw_key in d.keys():
+			d[raw_key] = _normalize_numbers(d[raw_key])
+		return d
+	if v is Array:
+		var a: Array = v
+		for i in a.size():
+			a[i] = _normalize_numbers(a[i])
+		return a
+	return v
+
+
+## 计算 old -> new 的紧凑补丁（JSON 友好）：
+## - 字典只列变化键，键被删除记 null；
+## - 数组优先识别尾部追加/截断（战报行、待选队列等），其余整体替换（$list）。
+## 返回 null 表示完全一致。
+func _snapshot_diff(old, new):
+	if old == new:
+		return null
+	if old is Dictionary and new is Dictionary:
+		var out := {}
+		for raw_key in (new as Dictionary).keys():
+			var key := str(raw_key)
+			if not (old as Dictionary).has(key):
+				out[key] = new[raw_key]
+			else:
+				var sub = _snapshot_diff(old[key], new[raw_key])
+				if sub != null:
+					out[key] = sub
+		for raw_key in (old as Dictionary).keys():
+			if not (new as Dictionary).has(raw_key):
+				out[str(raw_key)] = null
+		if out.is_empty():
+			return null
+		return out
+	if old is Array and new is Array:
+		var a: Array = old
+		var b: Array = new
+		var common := mini(a.size(), b.size())
+		var prefix := 0
+		while prefix < common and a[prefix] == b[prefix]:
+			prefix += 1
+		if prefix == b.size() and prefix <= a.size():
+			return {"$trunc": b.size()}
+		if prefix == a.size() and b.size() > a.size():
+			return {"$push": b.slice(a.size())}
+		return {"$list": b}
+	return new
+
+
+## 应用 _snapshot_diff 生成的补丁；原地合并字典，返回应用后的值。
+func _apply_patch_value(old, patch):
+	if patch is Dictionary:
+		var pd: Dictionary = patch
+		if pd.has("$list"):
+			return pd["$list"]
+		if pd.has("$push"):
+			var base_arr: Array = (old as Array).duplicate() if old is Array else []
+			var add = pd.get("$push", [])
+			if add is Array:
+				base_arr.append_array(add)
+			return base_arr
+		if pd.has("$trunc"):
+			var cut := int(pd.get("$trunc", 0))
+			return (old as Array).slice(0, cut) if old is Array else []
+		var target: Dictionary = old if old is Dictionary else {}
+		for raw_key in pd.keys():
+			var key := str(raw_key)
+			var v = pd[raw_key]
+			if v == null:
+				target.erase(key)
+			elif target.has(key):
+				target[key] = _apply_patch_value(target[key], v)
+			else:
+				target[key] = v
+		return target
+	return patch
+
+
 ## 把日志截到最后一处有效记录之后，用于异常退出后的修复。
 func repair_log(keep_records: int) -> Dictionary:
+	close_log()
 	var f := FileAccess.open(log_path(), FileAccess.READ)
 	if f == null:
 		return {"ok": true, "kept": 0}

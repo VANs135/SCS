@@ -395,6 +395,10 @@ class GuestSeat:
 				continue
 			lobby_req = ""
 			if not bool(msg.get("ok", false)):
+				var code_s := str(msg.get("code", ""))
+				if code_s in ["NOT_JOINED", "NO_ROOM", "ROOM_CLOSED", "NOT_PLAYING", "NO_INVITE"]:
+					_lobby_fallback_reconnect(str(msg.get("error", code_s)))
+					return
 				error = "大厅：" + str(msg.get("error", msg.get("code", "请求失败")))
 				_close_lobby()
 				_schedule_reconnect()
@@ -407,6 +411,21 @@ class GuestSeat:
 				return
 			_try_reconnect_invite(str(next_invite))
 			return
+
+	## 大厅房间账本已丢（站点重启/换实例）但中继房可能还在：退回原邀请+续局凭证
+	## 直接重连房主，不再卡在向大厅要新邀请的循环里。
+	func _lobby_fallback_reconnect(reason: String) -> void:
+		_close_lobby()
+		if not _same_invite_retryable():
+			error = "大厅：" + reason
+			status = "error"
+			return
+		lobby = {}
+		error = "大厅房间不可用，改用原邀请重连房主…"
+		status = "reconnecting"
+		next_reconnect_ms = 0
+		if _same_invite_reconnect_since == 0:
+			_same_invite_reconnect_since = Time.get_ticks_msec()
 
 	func _try_reconnect_invite(text_value: String) -> void:
 		var inv := _decode_invite(text_value)

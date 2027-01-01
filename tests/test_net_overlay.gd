@@ -7,6 +7,7 @@ extends SceneTree
 ## - 盘面画笔模式下点击不触发选格，画线/标记/擦除只增删覆盖层。
 
 const DirectScript = preload("res://scripts/net/direct_match.gd")
+const Proto = preload("res://scripts/net/protocol.gd")
 
 var fails := 0
 var host = null
@@ -220,6 +221,19 @@ func _test_network_overlay() -> void:
 	check("线条归属席位 a", str(op.get("seat", "")), "a")
 	check("线条花色由裁判定为 ♠", int(op.get("suit", -1)), 0)
 	check("线条颜色随消息转发", int(op.get("color", -1)), 3)
+	check("笔画坐标打包下发", op.get("packed", "") is String and str(op.get("packed", "")) != "", true)
+	check("笔画消息不再带原始坐标数组", op.has("points"), false)
+	# 客机发打包笔画也要被裁判接受并解码落库。
+	guest.client.overlay("stroke", {"id": "s_b_pk",
+		"packed": Proto.pack_overlay_points([0.2, 0.2, 0.3, 0.3]), "color": 4})
+	var got_pk := await _until(func(): return host.host.overlay_items.has("s_b_pk"))
+	check("打包笔画被裁判接受", got_pk, true)
+	var pk_pts: Array = (host.host.overlay_items.get("s_b_pk", {}) as Dictionary).get("points", [])
+	check("打包笔画解码点数", pk_pts.size(), 4)
+	check("打包笔画解码近似", absf(float(pk_pts[0]) - 0.2) < 0.0002
+		and absf(float(pk_pts[3]) - 0.3) < 0.0002, true)
+	host.host.overlay_items.erase("s_b_pk")
+	host.client.overlay_ops = []
 	check("裁判侧线条记住颜色", int((host.host.overlay_items.get("s_a_1", {}) as Dictionary).get("color", -1)), 3)
 	guest.client.overlay("stroke", {"id": "badc", "points": [0.1, 0.2, 0.3, 0.4], "color": 99})
 	await _drive(4)
@@ -284,6 +298,8 @@ func _test_network_overlay() -> void:
 	for it in snap.get("items", []):
 		if it is Dictionary and str((it as Dictionary).get("id", "")) == "s_a_1":
 			check("快照保留线条颜色", int((it as Dictionary).get("color", -1)), 3)
+			check("快照线条坐标打包", str((it as Dictionary).get("packed", "")) != ""
+				and not (it as Dictionary).has("points"), true)
 
 	# 标记 3 秒过期：快照带剩余 ttl，超时后裁判侧清掉。
 	guest.client.overlay("marker", {"id": "m_b_ttl", "x": 0.3, "y": 0.3})
@@ -308,6 +324,21 @@ func _test_network_overlay() -> void:
 	check("客机收到全清", got_clear, true)
 	check("全清清空裁判侧覆盖层", host.host.overlay_items.is_empty(), true)
 	guest.client.overlay_ops = []
+
+	# 上限打满（256 条 × 256 点）后，打包快照仍远低于中继单条上限，welcome 不会因体积被丢。
+	var stress: Array = []
+	for si in 256:
+		var pts: Array = []
+		for pi in 256:
+			pts.append(0.1 + 0.001 * pi)
+			pts.append(0.2 + 0.002 * pi)
+		stress.append(pts)
+	for si in 256:
+		host.host.overlay_items["st_%d" % si] = {"id": "st_%d" % si, "kind": "stroke",
+			"seat": "b", "suit": 1, "color": 2, "points": stress[si]}
+	var big_text := JSON.stringify(host.host._overlay_snapshot())
+	check("满额笔画打包快照体积可控", big_text.length() < 600000, true)
+	host.host.overlay_items = {}
 
 	# 非法绘制负载被忽略，不断线、不新增覆盖层、也不推序号。
 	guest.client.overlay("stroke", {"id": "bad", "points": [0.1, 0.2]})
@@ -336,6 +367,11 @@ func _test_board_overlay() -> void:
 	await process_frame
 	await process_frame
 	var b = app.board
+	check("覆盖层独立静态子层", b._overlay_static_layer != null, true)
+	check("覆盖层独立动态子层", b._overlay_dynamic_layer != null, true)
+	check("覆盖层动态子层不拦鼠标",
+		b._overlay_dynamic_layer.mouse_filter if b._overlay_dynamic_layer != null else -1,
+		Control.MOUSE_FILTER_IGNORE)
 	var at: Vector2 = b.size * 0.5
 	var hx_probe: String = b.pick_hex(at)
 	if hx_probe == "":

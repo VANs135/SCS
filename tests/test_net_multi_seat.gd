@@ -364,15 +364,15 @@ func _test_session() -> void:
 	check("对家席位列表", s.side_seats("axis") == ["b", "b2"], true)
 	check("a2 视图可取", s.view_for("a2").has("setup"), true)
 
-	# 队友 a2 与房主 a 交替结束阶段：同方任意席都能推进本方阶段。
+	# 多人同方：同方两席都点结束阶段才推进；任意一席单点只锁定本席。
 	var guard := 0
 	var prev_seq := int(s.seq)
-	while guard < 12 and not (str(s.state.active_side) == "soviet" \
+	while guard < 24 and not (str(s.state.active_side) == "soviet" \
 			and int(s.state.phase) == GameState.Phase.COMBAT):
-		var seat := "a2" if guard % 2 == 0 else "a"
-		var r: Dictionary = s.submit(ProtoScript.make_command(seat, ProtoScript.new_command_id(),
-			s.seq, "end_phase", {}))
-		check("同方队友结束阶段 #%d" % guard, bool(r.get("ok", false)), true)
+		for seat in ["a2", "a"]:
+			var r: Dictionary = s.submit(ProtoScript.make_command(seat, ProtoScript.new_command_id(),
+				s.seq, "end_phase", {}))
+			check("同方队友结束阶段 #%d/%s" % [guard, seat], bool(r.get("ok", false)), true)
 		prev_seq = int(s.seq)
 		guard += 1
 	check("到达战斗阶段", int(s.state.phase), GameState.Phase.COMBAT)

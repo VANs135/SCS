@@ -47,6 +47,8 @@ class LocalJudge:
 		if type == Proto.T_HELLO:
 			if bool((msg as Dictionary).get("slimView", false)) and session.has_method("mark_slim"):
 				session.mark_slim(seat)
+			if bool((msg as Dictionary).get("deltaView", false)) and session.has_method("mark_delta"):
+				session.mark_delta(seat)
 			return _deliver(seat, _welcome(seat))
 		if type == Proto.T_PING:
 			return _deliver(seat, Proto.build(Proto.T_PONG, {
@@ -89,12 +91,15 @@ class LocalJudge:
 			int(session.seq), code, detail))
 
 	func _welcome(seat: String, reason: String = "") -> Dictionary:
+		var v: Dictionary = session.view_for(seat)
+		if session.has_method("note_welcome"):
+			session.note_welcome(seat, v)
 		var msg := Proto.build(Proto.T_WELCOME, {
 			"matchId": str(session.match_id),
 			"seat": seat,
 			"side": str(session.seat_side(seat)),
 			"seq": int(session.seq),
-			"view": session.view_for(seat),
+			"view": v,
 			"decision": session._public_decision(seat),
 		})
 		if reason != "":

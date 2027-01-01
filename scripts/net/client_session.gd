@@ -41,6 +41,11 @@ var rejoin_needed := false
 var overlay_ops: Array = []
 var overlay_snapshot: Dictionary = {}
 var overlay_snapshot_pending := false
+## 累计到下一次界面消费的本席视图变化：多次增量补丁在一次 poll 里合并，
+## app 只需增量搬运变化的单位与已消失单位。
+var _view_change_full := true
+var _view_change_units := {}
+var _view_change_removed := {}
 
 ## 网络抖动时 committed 可能整条丢掉：序号是唯一的判据。空闲这么久没收到
 ## 局面消息（PING 不算）就主动探一次；两次探测之间留出间隔，避免弱网时把裁判压垮。
@@ -64,8 +69,9 @@ func join(extra_auth: Dictionary = {}) -> Dictionary:
 		return r
 	connected = true
 	last_msg_msec = Time.get_ticks_msec()
-	# 声明支持紧凑视图：裁判据此只下发非默认单位字段与非初设期精简初设块。
-	var hello := Proto.build(Proto.T_HELLO, {"seat": seat, "slimView": true})
+	# 声明支持紧凑视图与增量视图补丁：常规回执只下发变化量。
+	var hello := Proto.build(Proto.T_HELLO, {
+		"seat": seat, "slimView": true, "deltaView": true})
 	for k in auth.keys():
 		hello[str(k)] = auth[k]
 	return _send(hello)
@@ -95,6 +101,41 @@ func rebind(transport_ref) -> void:
 	overlay_ops = []
 	overlay_snapshot = {}
 	overlay_snapshot_pending = false
+	_view_change_full = true
+	_view_change_units.clear()
+	_view_change_removed.clear()
+
+
+## 界面消费视图变化：full=true 走全量 ViewMirror.apply，否则只搬运
+## 自上次消费以来被补丁改动/移除的单位。
+func consume_view_change() -> Dictionary:
+	var out := {"full": _view_change_full, "units": _view_change_units.keys(),
+		"removed": _view_change_removed.keys()}
+	_view_change_full = false
+	_view_change_units.clear()
+	_view_change_removed.clear()
+	return out
+
+
+func _mark_view_full() -> void:
+	_view_change_full = true
+	_view_change_units.clear()
+	_view_change_removed.clear()
+
+
+func _mark_view_patch(units: Dictionary, removed: Array) -> void:
+	# 同一次 poll 里已先收到全量视图（welcome/resync/全量回退）时，
+	# 后续补丁不能把 full 覆盖掉，否则界面只应用补丁会漏掉整份全量变化。
+	if _view_change_full:
+		return
+	for raw_uid in units.keys():
+		var uid := str(raw_uid)
+		_view_change_units[uid] = true
+		_view_change_removed.erase(uid)
+	for raw in removed:
+		var uid := str(raw)
+		_view_change_removed[uid] = true
+		_view_change_units.erase(uid)
 
 
 func request_resync() -> Dictionary:
@@ -190,6 +231,7 @@ func _apply(msg) -> void:
 			# welcome 的 view 是本次消息独有的字典（裁判现构 / JSON 刚解析），下游只读；
 			# 与 committed 同口径不再整份 deep duplicate，补同步/重连省一次全量复制。
 			view = d.get("view", {}) as Dictionary
+			_mark_view_full()
 			decision = (d.get("decision", {}) as Dictionary).duplicate(true)
 			connected = true
 			welcome_count += 1
@@ -264,6 +306,47 @@ func _apply_committed(d: Dictionary) -> void:
 		request_resync()
 		return
 	var new_view = d.get("view", {})
+	var patched_mode := false
+	if (not new_view is Dictionary or (new_view as Dictionary).is_empty()) \
+			and d.has("viewPatch") and d.get("viewPatch") is Dictionary:
+		# 增量补丁必须严格接在上一次本席视图上；基线不符或应用后校验失败
+		# 一律请求全量重同步，绝不把不确定的本席视图交给界面。
+		if old_seq < 0 or (view as Dictionary).is_empty():
+			last_error = "缺少增量视图基线，需要重新同步"
+			error_seq += 1
+			request_resync()
+			return
+		if int(d.get("baseSeq", -1)) != old_seq:
+			last_error = "增量视图基线不连续，需要重新同步"
+			error_seq += 1
+			request_resync()
+			return
+		var patch: Dictionary = d.get("viewPatch", {}) as Dictionary
+		var patched: Dictionary = (view as Dictionary).duplicate()
+		var patched_units: Dictionary = {}
+		var raw_old_units = view.get("units", {})
+		if raw_old_units is Dictionary:
+			patched_units = (raw_old_units as Dictionary).duplicate()
+		var fields = patch.get("fields", {})
+		if fields is Dictionary:
+			for key in (fields as Dictionary).keys():
+				patched[str(key)] = (fields as Dictionary)[key]
+		var deleted_fields = patch.get("deletedFields", [])
+		if deleted_fields is Array:
+			for raw_key in (deleted_fields as Array):
+				patched.erase(str(raw_key))
+		var patch_units = patch.get("units", {})
+		if patch_units is Dictionary:
+			for raw_uid in (patch_units as Dictionary).keys():
+				patched_units[str(raw_uid)] = (patch_units as Dictionary)[raw_uid]
+		var removed_units = patch.get("removedUnits", [])
+		if removed_units is Array:
+			for raw_uid in (removed_units as Array):
+				patched_units.erase(str(raw_uid))
+		patched["units"] = patched_units
+		patched["seq"] = new_seq
+		new_view = patched
+		patched_mode = true
 	if new_view is Dictionary and not (new_view as Dictionary).is_empty():
 		var want := str(d.get("viewDigest", ""))
 		if want != "":
@@ -282,6 +365,14 @@ func _apply_committed(d: Dictionary) -> void:
 		# 回执里的 view 是本次 JSON 解析/消息构造的独占字典，下游只读；
 		# 不再整份 deep duplicate（INS 5.4 单份 200KB+，Web/WASM 每次复制都可观）。
 		view = new_view
+		if patched_mode:
+			var patch2: Dictionary = d.get("viewPatch", {}) as Dictionary
+			var pu = patch2.get("units", {})
+			var ru = patch2.get("removedUnits", [])
+			_mark_view_patch(pu if pu is Dictionary else {},
+				ru if ru is Array else [])
+		else:
+			_mark_view_full()
 	seq = new_seq
 	if d.get("logsReset") is Array:
 		# 撤回会缩短战报：这一笔用整份窗口替换本地战报，不再按增量追加。

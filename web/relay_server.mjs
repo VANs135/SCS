@@ -17,19 +17,21 @@
  * 运行：PORT=8000 node server.mjs（FunctionWeb 运行时通过 PORT 注入端口）
  */
 import http from 'node:http';
-import { readFile } from 'node:fs/promises';
-import { createReadStream, statSync } from 'node:fs';
+import { readFile, writeFile, rename } from 'node:fs/promises';
+import { createReadStream, statSync, readFileSync } from 'node:fs';
+import os from 'node:os';
+import { join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { extname } from 'node:path';
 import { timingSafeEqual } from 'node:crypto';
-import { gzipSync, gunzipSync } from 'node:zlib';
+import { gzip as gzipAsync, gunzip as gunzipAsync } from 'node:zlib';
 import { createLobby } from './relay_lobby.mjs';
 import { pathToFileURL } from 'node:url';
 import { createStaffHandler, loadRoster } from './staff_api.mjs';
 
 const PORT = Number(process.env.PORT || 8000);
 const MAX_BODY = 4 * 1024 * 1024;          // 单次请求体上限（welcome 带整份局面，放宽到 4MB）
-const MAX_MESSAGE = 1024 * 1024;           // 单条中继消息上限 1MB
+const MAX_MESSAGE = 2 * 1024 * 1024;       // 单条中继消息上限 2MB（welcome 含绘图快照留余量）
 const MAX_BATCH = 64;                      // 单次批量消息条数
 // 单次 poll 最多带回的条数与总字符数：整份 view 的 committed 单条可达 200KB，
 // 积压多条时一次全吐会让弱网客户端大回包超时，改为分批拉取（cursor 指向本批最后一条）。
@@ -117,6 +119,97 @@ for (const route of routes.values()) {
 
 /** @type {Map<string, object>} */
 const rooms = new Map();
+// 网页大厅账本：与中继房同进程、同一份原子账本落盘，避免重启后“大厅有房、对局没了”。
+const lobby = createLobby();
+
+// 中继房 + 大厅账本 best-effort 落盘到系统临时目录：单实例进程重启后还能捞回未结束
+// 的对局与等待室；多实例之间不共享，仍可能丢失。
+const PERSIST_FILE = join(os.tmpdir(), 'scs-relay-rooms.json');
+const PERSIST_DEBOUNCE_MS = 1000;
+let _persistTimer = null;
+let _persistWriting = false;
+let _persistAgain = false;
+
+// 异步落盘 + 单飞合并：JSON.stringify 之后用 writeFile/rename 让出事件循环，
+// 不再在每次对局消息后同步阻塞中继线程；写盘期间再有变化，写完后补写一次最新快照。
+async function persistRoomsNow() {
+  if (_persistWriting) {
+    _persistAgain = true;
+    return;
+  }
+  _persistWriting = true;
+  try {
+    const list = [];
+    for (const room of rooms.values()) {
+      const guests = [];
+      for (const [key, ch] of room.guests) {
+        guests.push({ key, seen: ch.seen, seq: ch.seq, sawHost: ch.sawHost, queue: ch.queue });
+      }
+      list.push({
+        room: room.room, hostKey: room.hostKey, guestKey: room.guestKey,
+        createdAt: room.createdAt, updatedAt: room.updatedAt, hostSeen: room.hostSeen,
+        seqHost: room.seqHost, toHost: room.toHost, guests,
+      });
+    }
+    const tmp = PERSIST_FILE + '.tmp';
+    const stateDoc = {
+      version: 1,
+      savedAt: Date.now(),
+      relayRooms: list,
+      lobby: lobby.snapshot(),
+    };
+    await writeFile(tmp, JSON.stringify(stateDoc));
+    await rename(tmp, PERSIST_FILE);
+  } catch {} finally {
+    _persistWriting = false;
+    if (_persistAgain) {
+      _persistAgain = false;
+      schedulePersist();
+    }
+  }
+}
+
+function schedulePersist() {
+  if (_persistTimer) return;
+  _persistTimer = setTimeout(() => { _persistTimer = null; persistRoomsNow(); }, PERSIST_DEBOUNCE_MS);
+  if (typeof _persistTimer.unref === 'function') _persistTimer.unref();
+}
+
+function loadPersistedRooms() {
+  try {
+    const parsed = JSON.parse(readFileSync(PERSIST_FILE, 'utf8'));
+    // 旧格式是房间数组；新格式 unified {version, relayRooms, lobby}。
+    const list = Array.isArray(parsed) ? parsed
+      : (parsed && Array.isArray(parsed.relayRooms) ? parsed.relayRooms : []);
+    for (const r of list) {
+      if (!r || !roomValid(r.room) || !keyValid(r.hostKey) || !keyValid(r.guestKey)) continue;
+      const room = newRoom(r.room, r.hostKey, r.guestKey);
+      room.createdAt = Number(r.createdAt) || room.createdAt;
+      room.updatedAt = Date.now();
+      room.hostSeen = 0;
+      room.seqHost = Number(r.seqHost) || 0;
+      room.toHost = Array.isArray(r.toHost) ? r.toHost.slice(-MAX_QUEUE) : [];
+      room.guests = new Map();
+      const guests = Array.isArray(r.guests) ? r.guests : [];
+      for (const g of guests) {
+        if (!g || !keyValid(g.key)) continue;
+        room.guests.set(g.key, {
+          seen: 0, seq: Number(g.seq) || 0, sawHost: null,
+          queue: Array.isArray(g.queue) ? g.queue.slice(-MAX_QUEUE) : [],
+        });
+      }
+      if (!room.guests.has(r.guestKey)) {
+        room.guests.set(r.guestKey, { seen: 0, queue: [], seq: 0, sawHost: null });
+      }
+      rooms.set(room.room, room);
+    }
+    if (parsed && !Array.isArray(parsed) && parsed.lobby) {
+      lobby.restore(parsed.lobby);
+    }
+  } catch {}
+}
+
+loadPersistedRooms();
 
 function corsHeaders(extra = {}) {
   return {
@@ -128,21 +221,36 @@ function corsHeaders(extra = {}) {
   };
 }
 
+// 大回包（整份局面/多人广播批）改走 zlib 线程池异步压缩，避免 4V4 高峰期同步 gzip
+// 卡住 Node 事件循环导致其他房的长轮询超时、断线。
 function sendJson(response, status, payload, request = null) {
   if (response.destroyed || response.writableEnded) return;
-  let body = Buffer.from(JSON.stringify(payload), 'utf8');
+  const body = Buffer.from(JSON.stringify(payload), 'utf8');
   const headers = corsHeaders({
     'Content-Type': 'application/json; charset=utf-8',
   });
+  const finish = (buf) => {
+    if (response.destroyed || response.writableEnded) return;
+    headers['Content-Length'] = String(buf.length);
+    response.writeHead(status, headers);
+    response.end(buf);
+  };
   const accept = request ? String(request.headers['accept-encoding'] || '') : '';
   if (request && body.length >= GZIP_MIN_BYTES && /\bgzip\b/i.test(accept)) {
-    body = gzipSync(body, { level: 6 });
     headers['Content-Encoding'] = 'gzip';
     headers['Vary'] = 'Accept-Encoding';
+    gzipAsync(body, { level: 4 }, (err, zipped) => {
+      if (err) {
+        delete headers['Content-Encoding'];
+        delete headers['Vary'];
+        finish(body);
+      } else {
+        finish(zipped);
+      }
+    });
+    return;
   }
-  headers['Content-Length'] = String(body.length);
-  response.writeHead(status, headers);
-  response.end(body);
+  finish(body);
 }
 
 function sendEmpty(response, status) {
@@ -296,6 +404,47 @@ function removeWaiter(room, waiter) {
   else room.waitGuests.delete(waiter);
 }
 
+/** 光标覆盖层消息是可覆盖的瞬时状态：队列里还有同目标的旧光标时原地替换，
+ *  减少 4V4 下光标消息堆积，避免把局面消息挤到后面。 */
+function isCursorMessage(text) {
+  return typeof text === 'string' && (text.includes('"op":"cursor"') || text.includes('"op": "cursor"'));
+}
+
+const CURSOR_COALESCE_SCAN = 64;
+
+function pushGuestMessage(channel, text) {
+  if (isCursorMessage(text)) {
+    // 只回看尾部有限条：队列积压很厚时也保持 O(1)，旧光标留在原处等下一次刷新覆盖。
+    const floor = Math.max(0, channel.queue.length - CURSOR_COALESCE_SCAN);
+    for (let i = channel.queue.length - 1; i >= floor; i -= 1) {
+      if (isCursorMessage(channel.queue[i].text)) {
+        channel.queue[i].text = text;
+        return channel.seq;
+      }
+    }
+  }
+  channel.seq += 1;
+  channel.queue.push({ seq: channel.seq, text });
+  while (channel.queue.length > MAX_QUEUE) channel.queue.shift();
+  return channel.seq;
+}
+
+function pushHostMessage(room, text, from) {
+  if (isCursorMessage(text)) {
+    const floor = Math.max(0, room.toHost.length - CURSOR_COALESCE_SCAN);
+    for (let i = room.toHost.length - 1; i >= floor; i -= 1) {
+      if (room.toHost[i].from === from && isCursorMessage(room.toHost[i].text)) {
+        room.toHost[i].text = text;
+        return room.seqHost;
+      }
+    }
+  }
+  room.seqHost += 1;
+  room.toHost.push({ seq: room.seqHost, text, from });
+  while (room.toHost.length > MAX_QUEUE) room.toHost.shift();
+  return room.seqHost;
+}
+
 /** 尝试结束一个挂起的长轮询；没有消息/在线状态变化/游标回落时继续挂起。 */
 function finishWaiter(room, waiter, forceTimeout = false) {
   if (waiter.done) return true;
@@ -349,6 +498,7 @@ function closeRoom(roomId, status = 404) {
   const room = rooms.get(roomId);
   if (!room) return;
   rooms.delete(roomId);
+  persistRoomsNow();
   const pending = [...room.waitHost, ...room.waitGuests];
   for (const waiter of pending) {
     if (waiter.done) continue;
@@ -406,6 +556,7 @@ function handlePoll(url, response, request) {
     room = newRoom(roomId, key, guestKey);
     for (const k of extraKeys) registerGuest(room, k);
     rooms.set(roomId, room);
+    schedulePersist();
   }
   const sinceRaw = Number.parseInt(url.searchParams.get('since') || '0', 10);
   const since = Number.isFinite(sinceRaw) && sinceRaw >= 0 ? sinceRaw : 0;
@@ -453,7 +604,12 @@ async function handleSend(request, response) {
   if (body && typeof body.gzip === 'string' && body.gzip) {
     try {
       const packed = Buffer.from(body.gzip, 'base64');
-      const inflated = gunzipSync(packed, { maxOutputLength: MAX_BODY }).toString('utf8');
+      const inflated = await new Promise((resolve, reject) => {
+        gunzipAsync(packed, { maxOutputLength: MAX_BODY }, (err, out) => {
+          if (err) reject(err);
+          else resolve(out.toString('utf8'));
+        });
+      });
       const decoded = JSON.parse(inflated);
       if (!decoded || typeof decoded !== 'object' || Array.isArray(decoded)) throw new Error('BAD_GZIP');
       body = decoded;
@@ -496,12 +652,10 @@ async function handleSend(request, response) {
       const cursors = {};
       for (let i = 0; i < messages.length; i += 1) {
         const channel = channels[i];
-        channel.seq += 1;
-        channel.queue.push({ seq: channel.seq, text: messages[i] });
-        while (channel.queue.length > MAX_QUEUE) channel.queue.shift();
-        cursors[String(targets[i])] = channel.seq;
+        cursors[String(targets[i])] = pushGuestMessage(channel, messages[i]);
       }
       room.updatedAt = now;
+      schedulePersist();
       wakeGuestWaiters(room);
       sendJson(response, 200, { ok: true, cursors });
       return;
@@ -511,11 +665,10 @@ async function handleSend(request, response) {
     const target = room.guests.get(to);
     if (!keyValid(to) || !target) { sendJson(response, 403, { ok: false, error: 'BAD_GUEST' }); return; }
     for (const text of messages) {
-      target.seq += 1;
-      target.queue.push({ seq: target.seq, text });
+      pushGuestMessage(target, text);
     }
-    while (target.queue.length > MAX_QUEUE) target.queue.shift();
     room.updatedAt = now;
+    schedulePersist();
     wakeGuestWaiters(room);
     sendJson(response, 200, { ok: true, cursor: target.seq });
     return;
@@ -524,11 +677,10 @@ async function handleSend(request, response) {
   if (!channel) { sendJson(response, 403, { ok: false, error: 'BAD_KEY' }); return; }
   channel.seen = now;
   for (const text of messages) {
-    room.seqHost += 1;
-    room.toHost.push({ seq: room.seqHost, text, from: key });
+    pushHostMessage(room, text, key);
   }
-  while (room.toHost.length > MAX_QUEUE) room.toHost.shift();
   room.updatedAt = now;
+  schedulePersist();
   wakeHostWaiters(room);
   sendJson(response, 200, { ok: true, cursor: room.seqHost });
 }
@@ -542,6 +694,7 @@ async function handleLeave(request, response) {
   if (room && role === 'host' && keyMatches(body.key, room.hostKey)) {
     room.hostSeen = 0;
     room.updatedAt = Date.now();
+    schedulePersist();
     wakeGuestWaiters(room);
   }
   if (room && role === 'guest' && typeof body.key === 'string') {
@@ -549,6 +702,7 @@ async function handleLeave(request, response) {
     if (channel) {
       channel.seen = 0;
       room.updatedAt = Date.now();
+      schedulePersist();
       wakeHostWaiters(room);
     }
   }
@@ -557,7 +711,11 @@ async function handleLeave(request, response) {
 
 // ---------- 网页大厅（/relay/lobby/req）：房间账本在 relay_lobby.mjs，POST 一条消息回一条结果 ----------
 
-const lobby = createLobby();
+const LOBBY_MUTATING = new Set([
+  'lobby_create', 'lobby_join', 'lobby_ready', 'lobby_update', 'lobby_side_reply',
+  'lobby_switch_side', 'lobby_start', 'lobby_leave', 'lobby_close', 'lobby_rejoin',
+  'lobby_kick', 'lobby_online', 'lobby_invite',
+]);
 
 async function handleLobbyReq(request, response) {
   let body;
@@ -568,6 +726,7 @@ async function handleLobbyReq(request, response) {
     return;
   }
   const result = lobby.handle(body);
+  if (LOBBY_MUTATING.has(String(body.type || ''))) schedulePersist();
   sendJson(response, 200, { ...result, protocol: 1, type: 'lobby_result', reqId });
 }
 

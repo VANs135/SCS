@@ -12,6 +12,21 @@ signal track_info_clicked(key: String, anchor: Vector2, turn: int)
 ## 联机协作覆盖层的本机动作：stroke / marker / erase / cursor，由外壳转发给裁判。
 signal overlay_action(op: String, payload: Dictionary)
 
+const NetProto = preload("res://scripts/net/protocol.gd")
+
+
+## 覆盖层独立绘制子层：把光标/画笔/橡皮从盘面主画布拆出来，
+## 光标移动与落笔只重画轻量覆盖层，不再连带整张地图和算子每帧重绘。
+class OverlayLayer:
+	extends Control
+	var board = null
+	var static_layer := false
+	var bucket := -1
+
+	func _draw() -> void:
+		if board != null:
+			board._draw_overlay_layer(self, static_layer, bucket)
+
 ## 地图层小标记（持续炮击/工兵作业等）相对格半径的尺寸：压在格角，不盖住算子。
 const WORK_MARKER_SCALE := 0.53
 
@@ -105,6 +120,9 @@ var viewer_side := ""
 ## 全部用地图归一化坐标保存，仅本机渲染，不进入 GameState/选格/移动/战斗。
 const OVERLAY_MAX_POINTS := 256
 const OVERLAY_MAX_ITEMS := 256
+## 已落账笔画按 id 分桶画在多个静态子层：新增/擦除一条只重画它所属的桶，
+## 画了很多线条后落笔不再重画全部线条。
+const OVERLAY_STATIC_BUCKETS := 8
 const OVERLAY_CURSOR_TTL_MS := 12000
 const OVERLAY_CURSOR_INTERVAL_MS := 140
 const OVERLAY_CURSOR_KEEPALIVE_MS := 3000
@@ -146,6 +164,11 @@ var _overlay_erase_pos := Vector2(-1.0, -1.0)
 var _overlay_seq := 0
 var _overlay_cursor_sent_ms := 0
 var _overlay_cursor_sent_pos := Vector2(-1.0, -1.0)
+var _overlay_static_layer: Control = null
+var _overlay_static_layers: Array = []
+var _overlay_dynamic_layer: Control = null
+var _overlay_layer_sig := ""
+var _overlay_bbox_cache: Dictionary = {}  # id -> Rect2 归一化包围盒，供橡皮擦快速排除
 
 ## 空降落盘：单位先出现在格子上方，再落到格里。按 hex 记录已经过的动画时间。
 const LANDING_TIME := 0.50
@@ -271,6 +294,7 @@ func setup(game_state, texture: Texture2D, counters: Dictionary) -> void:
 		battle_fx = BattleFx.new()
 		battle_fx.name = "BattleFx"
 		add_child(battle_fx)
+	_ensure_overlay_layers()
 	battle_fx.setup(self)
 	battle_fx.reset()
 
@@ -372,7 +396,7 @@ func _notification(what: int) -> void:
 		if _overlay_erase_pos.x >= 0.0 or _overlay_erase_hover != "":
 			_overlay_erase_pos = Vector2(-1.0, -1.0)
 			_overlay_erase_hover = ""
-			queue_redraw()
+			_overlay_dynamic_dirty()
 
 
 func _scale() -> float:
@@ -553,9 +577,9 @@ func _process(delta: float) -> void:
 	var now_ms := Time.get_ticks_msec()
 	if not overlay_cursors.is_empty():
 		if _overlay_prune_cursors(now_ms):
-			queue_redraw()
+			_overlay_dynamic_dirty()
 	if _overlay_prune_items(now_ms):
-		queue_redraw()
+		_overlay_static_dirty()
 	# A march_finished handler may immediately start another march; only stop
 	# processing after both animation queues are truly empty.
 	set_process(not march_path.is_empty() or not landing_anims.is_empty() \
@@ -1803,7 +1827,7 @@ func _draw() -> void:
 		ammo_track_view.draw_on(self, view_rect)
 	_draw_turn_track()
 	_draw_held_reinf(_scale(), view_rect)
-	_draw_overlay()
+	_overlay_sync_layers()
 	if battle_fx != null:
 		battle_fx.queue_redraw()
 
@@ -1960,37 +1984,107 @@ func _draw_mover_suit_badge(suit: int, rect: Rect2, width: float, fade: float) -
 	_draw_suit_shape(suit, c, r, col)
 
 
-func _draw_suit_shape(suit: int, c: Vector2, r: float, col: Color) -> void:
+func _draw_suit_shape(suit: int, c: Vector2, r: float, col: Color, ci: CanvasItem = self) -> void:
 	if suit < 0 or suit > 3:
 		return
 	var k := r * 0.84
 	match suit:
 		0:
-			draw_circle(c + Vector2(-0.32 * k, 0.10 * k), 0.42 * k, col)
-			draw_circle(c + Vector2(0.32 * k, 0.10 * k), 0.42 * k, col)
-			draw_colored_polygon(PackedVector2Array([
+			ci.draw_circle(c + Vector2(-0.32 * k, 0.10 * k), 0.42 * k, col)
+			ci.draw_circle(c + Vector2(0.32 * k, 0.10 * k), 0.42 * k, col)
+			ci.draw_colored_polygon(PackedVector2Array([
 				c + Vector2(-0.62 * k, 0.02 * k), c + Vector2(0.62 * k, 0.02 * k),
 				c + Vector2(0, -0.80 * k)]), col)
-			draw_colored_polygon(PackedVector2Array([
+			ci.draw_colored_polygon(PackedVector2Array([
 				c + Vector2(-0.12 * k, 0.42 * k), c + Vector2(0.12 * k, 0.42 * k),
 				c + Vector2(0.30 * k, 0.82 * k), c + Vector2(-0.30 * k, 0.82 * k)]), col)
 		1:
-			draw_circle(c + Vector2(-0.34 * k, -0.18 * k), 0.40 * k, col)
-			draw_circle(c + Vector2(0.34 * k, -0.18 * k), 0.40 * k, col)
-			draw_colored_polygon(PackedVector2Array([
+			ci.draw_circle(c + Vector2(-0.34 * k, -0.18 * k), 0.40 * k, col)
+			ci.draw_circle(c + Vector2(0.34 * k, -0.18 * k), 0.40 * k, col)
+			ci.draw_colored_polygon(PackedVector2Array([
 				c + Vector2(-0.72 * k, -0.05 * k), c + Vector2(0.72 * k, -0.05 * k),
 				c + Vector2(0, 0.78 * k)]), col)
 		2:
-			draw_circle(c + Vector2(0, -0.40 * k), 0.36 * k, col)
-			draw_circle(c + Vector2(-0.44 * k, 0.16 * k), 0.36 * k, col)
-			draw_circle(c + Vector2(0.44 * k, 0.16 * k), 0.36 * k, col)
-			draw_colored_polygon(PackedVector2Array([
+			ci.draw_circle(c + Vector2(0, -0.40 * k), 0.36 * k, col)
+			ci.draw_circle(c + Vector2(-0.44 * k, 0.16 * k), 0.36 * k, col)
+			ci.draw_circle(c + Vector2(0.44 * k, 0.16 * k), 0.36 * k, col)
+			ci.draw_colored_polygon(PackedVector2Array([
 				c + Vector2(-0.10 * k, 0.10 * k), c + Vector2(0.10 * k, 0.10 * k),
 				c + Vector2(0.28 * k, 0.82 * k), c + Vector2(-0.28 * k, 0.82 * k)]), col)
 		3:
-			draw_colored_polygon(PackedVector2Array([
+			ci.draw_colored_polygon(PackedVector2Array([
 				c + Vector2(0, -0.82 * k), c + Vector2(0.62 * k, 0),
 				c + Vector2(0, 0.82 * k), c + Vector2(-0.62 * k, 0)]), col)
+
+
+## 独立绘制子层的初始化与重绘入口。
+func _ensure_overlay_layers() -> void:
+	if _overlay_static_layers.is_empty():
+		for b in OVERLAY_STATIC_BUCKETS:
+			var layer := OverlayLayer.new()
+			layer.board = self
+			layer.static_layer = true
+			layer.bucket = b
+			layer.name = "OverlayStatic%d" % b
+			layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			layer.clip_contents = true
+			add_child(layer)
+			layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+			_overlay_static_layers.append(layer)
+		_overlay_static_layer = _overlay_static_layers[0]
+	if _overlay_dynamic_layer == null or not is_instance_valid(_overlay_dynamic_layer):
+		_overlay_dynamic_layer = OverlayLayer.new()
+		_overlay_dynamic_layer.board = self
+		_overlay_dynamic_layer.static_layer = false
+		_overlay_dynamic_layer.name = "OverlayDynamic"
+		_overlay_dynamic_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_overlay_dynamic_layer.clip_contents = true
+		add_child(_overlay_dynamic_layer)
+		_overlay_dynamic_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	# 压在 battle_fx 之下（battle_fx 若已存在则把所有层按顺序移到它前面）。
+	if battle_fx != null and is_instance_valid(battle_fx) and battle_fx.get_parent() == self:
+		for layer in _overlay_static_layers:
+			move_child(layer, clampi(battle_fx.get_index(), 0, get_child_count() - 1))
+		move_child(_overlay_dynamic_layer, clampi(battle_fx.get_index(), 0, get_child_count() - 1))
+
+
+func _overlay_bucket_for(id: String) -> int:
+	return absi(id.hash()) % OVERLAY_STATIC_BUCKETS
+
+
+func _overlay_static_dirty_for(id: String) -> void:
+	var b := _overlay_bucket_for(id)
+	if b < _overlay_static_layers.size():
+		var layer = _overlay_static_layers[b]
+		if layer != null and is_instance_valid(layer):
+			layer.queue_redraw()
+
+
+func _overlay_static_dirty() -> void:
+	for layer in _overlay_static_layers:
+		if layer != null and is_instance_valid(layer):
+			layer.queue_redraw()
+
+
+func _overlay_dynamic_dirty() -> void:
+	if _overlay_dynamic_layer != null and is_instance_valid(_overlay_dynamic_layer):
+		_overlay_dynamic_layer.queue_redraw()
+
+
+func _overlay_refresh_layers() -> void:
+	_overlay_static_dirty()
+	_overlay_dynamic_dirty()
+
+
+## 盘面主画布重绘时同步覆盖层坐标：只有缩放/平移/尺寸真的变了才重画覆盖层。
+func _overlay_sync_layers() -> void:
+	if _overlay_static_layer == null or _overlay_dynamic_layer == null:
+		return
+	var sig := "%.5f|%.3f|%.3f|%.1f|%.1f" % [_scale(), view_center.x, view_center.y, size.x, size.y]
+	if _overlay_layer_sig == sig:
+		return
+	_overlay_layer_sig = sig
+	_overlay_refresh_layers()
 
 
 # ---------------------------------------------------------------- 联机协作覆盖层
@@ -2008,7 +2102,7 @@ func set_overlay_context(enabled: bool, suit: int, seat: String) -> void:
 		_overlay_erase_hover = ""
 		overlay_cursors.clear()
 		mouse_default_cursor_shape = Control.CURSOR_ARROW
-	queue_redraw()
+	_overlay_refresh_layers()
 
 
 ## 画笔调色板（供外壳画色块）与当前颜色。
@@ -2026,7 +2120,7 @@ func set_overlay_paint_color(idx: int) -> void:
 	if c == overlay_paint_color:
 		return
 	overlay_paint_color = c
-	queue_redraw()
+	_overlay_dynamic_dirty()
 
 
 func set_overlay_erase_radius(r: float) -> void:
@@ -2035,7 +2129,7 @@ func set_overlay_erase_radius(r: float) -> void:
 		return
 	overlay_erase_radius = v
 	_overlay_erase_hover = ""
-	queue_redraw()
+	_overlay_dynamic_dirty()
 
 
 func overlay_erase_radius_range() -> Vector2:
@@ -2057,21 +2151,23 @@ func set_overlay_tool(tool: String) -> void:
 	_overlay_erase_hover = ""
 	_overlay_erase_pos = Vector2(-1.0, -1.0)
 	mouse_default_cursor_shape = Control.CURSOR_CROSS if t != "" else Control.CURSOR_ARROW
-	queue_redraw()
+	_overlay_dynamic_dirty()
 
 
 ## 一键全清：先清本机，再广播 clear 让其他席位同步清空。
 func overlay_clear_all() -> void:
 	overlay_items.clear()
+	_overlay_bbox_cache.clear()
 	_overlay_erase_hover = ""
 	_overlay_erase_pos = Vector2(-1.0, -1.0)
 	_overlay_abort_pointer()
-	queue_redraw()
+	_overlay_refresh_layers()
 	overlay_action.emit("clear", {})
 
 
 func apply_overlay_snapshot(snap) -> void:
 	overlay_items.clear()
+	_overlay_bbox_cache.clear()
 	overlay_cursors.clear()
 	_overlay_erase_hover = ""
 	if snap is Dictionary:
@@ -2091,7 +2187,7 @@ func apply_overlay_snapshot(snap) -> void:
 					_overlay_store_cursor(str(raw_seat), float(cd.get("x", 0.0)),
 						float(cd.get("y", 0.0)), int(cd.get("suit", 0)),
 						bool(cd.get("active", true)))
-	queue_redraw()
+	_overlay_refresh_layers()
 
 
 func apply_overlay_op(op: String, data) -> void:
@@ -2108,16 +2204,19 @@ func apply_overlay_op(op: String, data) -> void:
 			if raw_ids is Array:
 				for raw in raw_ids:
 					_overlay_remove_item(str(raw))
+			_overlay_dynamic_dirty()
 		"clear":
 			overlay_items.clear()
+			_overlay_bbox_cache.clear()
 			_overlay_erase_hover = ""
 			_overlay_erase_pos = Vector2(-1.0, -1.0)
+			_overlay_static_dirty()
+			_overlay_dynamic_dirty()
 		"cursor":
 			var seat := str(d.get("seat", ""))
 			if seat != "" and seat != overlay_local_seat:
 				_overlay_store_cursor(seat, float(d.get("x", 0.0)), float(d.get("y", 0.0)),
 					int(d.get("suit", 0)), bool(d.get("active", true)))
-	queue_redraw()
 
 
 func _overlay_parse_item(raw: Dictionary, kind_hint: String) -> Dictionary:
@@ -2141,19 +2240,23 @@ func _overlay_parse_item(raw: Dictionary, kind_hint: String) -> Dictionary:
 		return out
 	var ci := int(raw.get("color", -1))
 	out["color"] = ci if ci >= 0 and ci < OVERLAY_PALETTE.size() else -1
-	var raw_pts = raw.get("points", [])
-	if not raw_pts is Array:
-		return {}
-	var rp: Array = raw_pts
-	if rp.size() < 4:
-		return {}
 	var pts: Array = []
-	var max_n := mini(rp.size(), OVERLAY_MAX_POINTS * 2)
-	var i := 0
-	while i + 1 < max_n:
-		pts.append(clampf(float(rp[i]), 0.0, 1.0))
-		pts.append(clampf(float(rp[i + 1]), 0.0, 1.0))
-		i += 2
+	var raw_packed = raw.get("packed", null)
+	if raw_packed is String and str(raw_packed) != "":
+		pts = NetProto.unpack_overlay_points(str(raw_packed))
+		if pts.size() > OVERLAY_MAX_POINTS * 2:
+			pts = pts.slice(0, OVERLAY_MAX_POINTS * 2)
+	else:
+		var raw_pts = raw.get("points", [])
+		if not raw_pts is Array:
+			return {}
+		var rp: Array = raw_pts
+		var max_n := mini(rp.size(), OVERLAY_MAX_POINTS * 2)
+		var i := 0
+		while i + 1 < max_n:
+			pts.append(clampf(float(rp[i]), 0.0, 1.0))
+			pts.append(clampf(float(rp[i + 1]), 0.0, 1.0))
+			i += 2
 	if pts.size() < 4:
 		return {}
 	out["points"] = pts
@@ -2162,6 +2265,8 @@ func _overlay_parse_item(raw: Dictionary, kind_hint: String) -> Dictionary:
 
 func _overlay_upsert_item(item: Dictionary) -> void:
 	var id := str(item.get("id", ""))
+	_overlay_bbox_cache.erase(id)
+	_overlay_static_dirty_for(id)
 	for i in overlay_items.size():
 		if str((overlay_items[i] as Dictionary).get("id", "")) == id:
 			overlay_items[i] = item
@@ -2206,6 +2311,8 @@ func _overlay_remove_item(id: String) -> void:
 	for i in range(overlay_items.size() - 1, -1, -1):
 		if str((overlay_items[i] as Dictionary).get("id", "")) == id:
 			overlay_items.remove_at(i)
+			_overlay_bbox_cache.erase(id)
+			_overlay_static_dirty_for(id)
 			break
 	if _overlay_erase_hover == id:
 		_overlay_erase_hover = ""
@@ -2225,12 +2332,12 @@ func _overlay_store_cursor(seat: String, x: float, y: float, suit: int, active: 
 		return
 	if not active:
 		if overlay_cursors.erase(seat):
-			queue_redraw()
+			_overlay_dynamic_dirty()
 		return
 	overlay_cursors[seat] = {"x": clampf(x, 0.0, 1.0), "y": clampf(y, 0.0, 1.0),
 		"suit": clampi(suit, 0, 3), "active": true, "seen": Time.get_ticks_msec()}
 	set_process(true)
-	queue_redraw()
+	_overlay_dynamic_dirty()
 
 
 func _overlay_prune_cursors(now_ms: int) -> bool:
@@ -2271,6 +2378,7 @@ func _overlay_abort_pointer() -> void:
 	_overlay_stroke_id = ""
 	_overlay_touch_index = -1
 	_overlay_touch_pos = Vector2.ZERO
+	_overlay_dynamic_dirty()
 
 
 func _overlay_new_id(prefix: String) -> String:
@@ -2312,7 +2420,6 @@ func _overlay_handle_tool_input(event: InputEvent) -> bool:
 			_overlay_start_at(mb.position)
 		else:
 			_overlay_end_at(mb.position)
-		queue_redraw()
 		return true
 	if event is InputEventMouseMotion:
 		var mm := event as InputEventMouseMotion
@@ -2321,7 +2428,6 @@ func _overlay_handle_tool_input(event: InputEvent) -> bool:
 			_overlay_drag_at(mm.position)
 		elif overlay_tool == "erase":
 			_overlay_update_erase_hover(mm.position)
-		queue_redraw()
 		return true
 	if event is InputEventScreenTouch:
 		var st := event as InputEventScreenTouch
@@ -2346,7 +2452,6 @@ func _overlay_handle_tool_input(event: InputEvent) -> bool:
 		elif st.index == _overlay_touch_index:
 			_overlay_touch_index = -1
 			_overlay_end_at(st.position)
-		queue_redraw()
 		return true
 	if event is InputEventScreenDrag:
 		var sd := event as InputEventScreenDrag
@@ -2355,7 +2460,6 @@ func _overlay_handle_tool_input(event: InputEvent) -> bool:
 			return false
 		if _overlay_pointer_down and sd.index == _overlay_touch_index:
 			_overlay_drag_at(sd.position)
-		queue_redraw()
 		return true
 	return false
 
@@ -2373,6 +2477,7 @@ func _overlay_start_at(pos: Vector2) -> void:
 			_overlay_stroke_suit = maxi(0, overlay_local_suit)
 			_overlay_stroke_color = overlay_paint_color
 			_overlay_stroke_points = [norm]
+			_overlay_dynamic_dirty()
 		"mark":
 			_overlay_place_marker(norm)
 		"erase":
@@ -2388,9 +2493,11 @@ func _overlay_drag_at(pos: Vector2) -> void:
 		var norm := _overlay_norm(pos)
 		if _overlay_stroke_points.is_empty():
 			_overlay_stroke_points.append(norm)
+			_overlay_dynamic_dirty()
 		elif _overlay_stroke_points.size() < OVERLAY_MAX_POINTS \
 				and norm.distance_to(_overlay_stroke_points[-1]) >= 0.00035:
 			_overlay_stroke_points.append(norm)
+			_overlay_dynamic_dirty()
 	elif overlay_tool == "erase":
 		_overlay_erase_at(pos)
 
@@ -2408,17 +2515,20 @@ func _overlay_end_at(_pos: Vector2) -> void:
 	var sid := _overlay_stroke_id
 	_overlay_stroke_id = ""
 	if pts.is_empty() or overlay_items.size() >= OVERLAY_MAX_ITEMS:
+		_overlay_dynamic_dirty()
 		return
 	if pts.size() == 1:
 		pts.append(pts[0])
 	var flat: Array = []
 	for p in pts:
-		flat.append(snappedf(p.x, 0.00001))
-		flat.append(snappedf(p.y, 0.00001))
+		flat.append(snappedf(p.x, 0.0001))
+		flat.append(snappedf(p.y, 0.0001))
 	var item := {"id": sid, "kind": "stroke", "seat": overlay_local_seat,
 		"suit": _overlay_stroke_suit, "color": _overlay_stroke_color, "points": flat}
 	_overlay_upsert_item(item)
-	overlay_action.emit("stroke", {"id": sid, "points": flat, "color": _overlay_stroke_color})
+	_overlay_dynamic_dirty()
+	overlay_action.emit("stroke", {"id": sid, "packed": NetProto.pack_overlay_points(flat),
+		"color": _overlay_stroke_color})
 
 
 func _overlay_place_marker(norm: Vector2) -> void:
@@ -2441,66 +2551,133 @@ func _overlay_erase_at(pos: Vector2) -> void:
 	if ids.is_empty():
 		if _overlay_erase_hover != "":
 			_overlay_erase_hover = ""
-			queue_redraw()
+			_overlay_dynamic_dirty()
 		return
 	for raw_id in ids:
 		_overlay_remove_item(str(raw_id))
 	_overlay_erase_hover = ""
+	_overlay_dynamic_dirty()
 	# 单条 erase 消息最多带 64 个 id（服务端上限），超出拆条发送。
 	var idx := 0
 	while idx < ids.size():
 		var chunk: Array = ids.slice(idx, mini(idx + 64, ids.size()))
 		overlay_action.emit("erase", {"ids": chunk})
 		idx += 64
-	queue_redraw()
 
 
 func _overlay_update_erase_hover(pos: Vector2) -> void:
 	if not _overlay_in_map(pos):
+		var was_visible := _overlay_erase_pos.x >= 0.0 or _overlay_erase_hover != ""
 		_overlay_erase_pos = Vector2(-1.0, -1.0)
-		if _overlay_erase_hover != "":
-			_overlay_erase_hover = ""
-			queue_redraw()
+		_overlay_erase_hover = ""
+		if was_visible:
+			_overlay_dynamic_dirty()
 		return
 	_overlay_erase_pos = pos
 	var hits := _overlay_hit_items(pos)
 	var hid := str(hits[0]) if not hits.is_empty() else ""
-	if hid != _overlay_erase_hover:
-		_overlay_erase_hover = hid
-		queue_redraw()
+	_overlay_erase_hover = hid
+	_overlay_dynamic_dirty()
 
 
 ## 橡皮擦命中的全部条目：标记按圆心距离、线条按任一段到橡皮圆心的距离，半径可调。
+## 先用归一化包围盒排除远离橡皮的整条线，命中候选再内联换算屏幕坐标逐段求距离，
+## 画了很多线条时鼠标移动/橡皮悬停不再逐条扫全部线段。
 func _overlay_hit_items(pos: Vector2) -> Array:
 	var now_ms := Time.get_ticks_msec()
 	var lim := _overlay_erase_reach()
 	var out: Array = []
+	if overlay_items.is_empty():
+		return out
+	var s := _scale()
+	var ts := _logical_size()
+	var use_bbox := s > 0.0001 and ts.x > 0.0 and ts.y > 0.0
+	var cn := Vector2.ZERO
+	var rx := 0.0
+	var ry := 0.0
+	var kx := 0.0
+	var ky := 0.0
+	var off := Vector2.ZERO
+	if use_bbox:
+		cn = _overlay_norm(pos)
+		kx = ts.x * s
+		ky = ts.y * s
+		off = map_to_screen(Vector2.ZERO)
+		rx = lim / kx
+		ry = lim / ky
 	for i in range(overlay_items.size() - 1, -1, -1):
 		var item: Dictionary = overlay_items[i]
+		var iid := str(item.get("id", ""))
 		if str(item.get("kind", "")) == "marker":
 			if now_ms >= int(item.get("expires", 0)):
 				continue
 			var mc := _overlay_screen(float(item.get("x", 0.0)), float(item.get("y", 0.0)))
 			if mc.distance_to(pos) <= lim + 12.0:
-				out.append(str(item.get("id", "")))
+				out.append(iid)
 			continue
 		var raw_pts = item.get("points", [])
 		if not raw_pts is Array or (raw_pts as Array).size() < 4:
 			continue
 		var arr: Array = raw_pts
-		var prev := _overlay_screen(float(arr[0]), float(arr[1]))
+		if not use_bbox:
+			var prev0 := _overlay_screen(float(arr[0]), float(arr[1]))
+			var hit0 := prev0.distance_to(pos) <= lim
+			for j in range(2, arr.size() - 1, 2):
+				if hit0:
+					break
+				var cur0 := _overlay_screen(float(arr[j]), float(arr[j + 1]))
+				if _overlay_dist_segment(pos, prev0, cur0) <= lim:
+					hit0 = true
+					break
+				prev0 = cur0
+			if hit0:
+				out.append(iid)
+			continue
+		var bb := _overlay_item_bbox(iid, arr)
+		var bx0 := bb.position.x
+		var by0 := bb.position.y
+		var bx1 := bx0 + bb.size.x
+		var by1 := by0 + bb.size.y
+		if cn.x < bx0 - rx or cn.x > bx1 + rx or cn.y < by0 - ry or cn.y > by1 + ry:
+			continue
+		var prev := Vector2(float(arr[0]) * kx + off.x, float(arr[1]) * ky + off.y)
 		var hit := prev.distance_to(pos) <= lim
 		for j in range(2, arr.size() - 1, 2):
 			if hit:
 				break
-			var cur := _overlay_screen(float(arr[j]), float(arr[j + 1]))
+			var cur := Vector2(float(arr[j]) * kx + off.x, float(arr[j + 1]) * ky + off.y)
 			if _overlay_dist_segment(pos, prev, cur) <= lim:
 				hit = true
 				break
 			prev = cur
 		if hit:
-			out.append(str(item.get("id", "")))
+			out.append(iid)
 	return out
+
+
+func _overlay_item_bbox(id: String, arr: Array) -> Rect2:
+	if _overlay_bbox_cache.has(id):
+		return _overlay_bbox_cache[id]
+	var minx := 1.0
+	var miny := 1.0
+	var maxx := 0.0
+	var maxy := 0.0
+	var j := 0
+	while j + 1 < arr.size():
+		var px := float(arr[j])
+		var py := float(arr[j + 1])
+		if px < minx:
+			minx = px
+		if px > maxx:
+			maxx = px
+		if py < miny:
+			miny = py
+		if py > maxy:
+			maxy = py
+		j += 2
+	var bb := Rect2(minx, miny, maxx - minx, maxy - miny)
+	_overlay_bbox_cache[id] = bb
+	return bb
 
 
 func _overlay_dist_segment(p: Vector2, a: Vector2, b: Vector2) -> float:
@@ -2520,47 +2697,47 @@ func _overlay_suit_color(suit: int, alpha: float, color_idx: int = -1) -> Color:
 		else Color(0.12, 0.11, 0.10, 0.95 * alpha)
 
 
-func _draw_overlay() -> void:
-	if not overlay_enabled and overlay_items.is_empty() and overlay_cursors.is_empty():
-		return
+## 覆盖层子层绘制入口：static 层画已落账的线条/标记；dynamic 层画光标、落笔预览、
+## 橡皮圆盘与悬停高亮。光标移动与落笔只触发 dynamic 重画，不再重画地图与算子。
+func _draw_overlay_layer(ci: CanvasItem, static_layer: bool, bucket: int = -1) -> void:
 	var now := Time.get_ticks_msec()
-	for raw_item in overlay_items:
-		if not raw_item is Dictionary:
-			continue
-		var item: Dictionary = raw_item
-		if str(item.get("kind", "")) == "marker":
-			if now < int(item.get("expires", 0)):
-				_draw_overlay_marker(item, 1.0)
-		else:
-			_draw_overlay_stroke(item.get("points", []), int(item.get("suit", 0)), 1.0,
-				int(item.get("color", -1)))
+	if static_layer:
+		for raw_item in overlay_items:
+			if not raw_item is Dictionary:
+				continue
+			var item: Dictionary = raw_item
+			var id := str(item.get("id", ""))
+			if bucket >= 0 and _overlay_bucket_for(id) != bucket:
+				continue
+			if str(item.get("kind", "")) == "marker":
+				if now < int(item.get("expires", 0)):
+					_draw_overlay_marker(ci, item, 1.0)
+			else:
+				_draw_overlay_stroke(ci, item.get("points", []), int(item.get("suit", 0)), 1.0,
+					int(item.get("color", -1)))
+		return
 	if overlay_tool == "erase" and _overlay_erase_pos.x >= 0.0:
 		var er := _overlay_erase_reach()
-		draw_circle(_overlay_erase_pos, er, Color(0.95, 0.25, 0.20, 0.16))
-		draw_arc(_overlay_erase_pos, er, 0.0, TAU, 40,
+		ci.draw_circle(_overlay_erase_pos, er, Color(0.95, 0.25, 0.20, 0.16))
+		ci.draw_arc(_overlay_erase_pos, er, 0.0, TAU, 40,
 			Color(0.95, 0.25, 0.20, 0.85), 2.0, true)
 	if overlay_tool == "erase" and _overlay_erase_hover != "":
 		var hover_item := _overlay_find_item(_overlay_erase_hover)
 		if not hover_item.is_empty():
-			_draw_overlay_erase_hover(hover_item)
+			_draw_overlay_erase_hover(ci, hover_item)
 	if _overlay_stroke_active and not _overlay_stroke_points.is_empty():
-		_draw_overlay_stroke_points(_overlay_stroke_points, _overlay_stroke_suit, 1.0,
+		_draw_overlay_stroke_points(ci, _overlay_stroke_points, _overlay_stroke_suit, 1.0,
 			_overlay_stroke_color)
-	if not overlay_cursors.is_empty():
-		var expired: Array = []
-		for raw_seat in overlay_cursors.keys():
-			var cur: Dictionary = overlay_cursors[raw_seat]
-			if not bool(cur.get("active", true)) \
-					or now - int(cur.get("seen", now)) > OVERLAY_CURSOR_TTL_MS:
-				expired.append(raw_seat)
-				continue
-			var cpos := _overlay_screen(float(cur.get("x", 0.0)), float(cur.get("y", 0.0)))
-			_draw_overlay_suit_badge(cpos, 12.0, int(cur.get("suit", 0)), 0.96)
-		for raw_seat in expired:
-			overlay_cursors.erase(raw_seat)
+	for raw_seat in overlay_cursors.keys():
+		var cur: Dictionary = overlay_cursors[raw_seat]
+		if not bool(cur.get("active", true)) \
+				or now - int(cur.get("seen", now)) > OVERLAY_CURSOR_TTL_MS:
+			continue
+		var cpos := _overlay_screen(float(cur.get("x", 0.0)), float(cur.get("y", 0.0)))
+		_draw_overlay_suit_badge(ci, cpos, 12.0, int(cur.get("suit", 0)), 0.96)
 
 
-func _draw_overlay_stroke(points_raw, suit: int, alpha: float, color_idx: int = -1) -> void:
+func _draw_overlay_stroke(ci: CanvasItem, points_raw, suit: int, alpha: float, color_idx: int = -1) -> void:
 	if not points_raw is Array:
 		return
 	var arr: Array = points_raw
@@ -2571,64 +2748,64 @@ func _draw_overlay_stroke(points_raw, suit: int, alpha: float, color_idx: int = 
 	while i + 1 < arr.size():
 		pts.append(_overlay_screen(float(arr[i]), float(arr[i + 1])))
 		i += 2
-	_draw_overlay_polyline(pts, suit, alpha, color_idx)
+	_draw_overlay_polyline(ci, pts, suit, alpha, color_idx)
 
 
-func _draw_overlay_stroke_points(points: Array, suit: int, alpha: float, color_idx: int = -1) -> void:
+func _draw_overlay_stroke_points(ci: CanvasItem, points: Array, suit: int, alpha: float, color_idx: int = -1) -> void:
 	if points.is_empty():
 		return
 	if points.size() == 1:
 		var p := _overlay_screen(points[0].x, points[0].y)
-		draw_circle(p, 4.5, Color(0.98, 0.96, 0.90, 0.88 * alpha))
-		draw_circle(p, 2.6, _overlay_suit_color(suit, alpha, color_idx))
+		ci.draw_circle(p, 4.5, Color(0.98, 0.96, 0.90, 0.88 * alpha))
+		ci.draw_circle(p, 2.6, _overlay_suit_color(suit, alpha, color_idx))
 		return
 	var pts := PackedVector2Array()
 	for p in points:
 		pts.append(_overlay_screen(p.x, p.y))
-	_draw_overlay_polyline(pts, suit, alpha, color_idx)
+	_draw_overlay_polyline(ci, pts, suit, alpha, color_idx)
 
 
-func _draw_overlay_polyline(pts: PackedVector2Array, suit: int, alpha: float, color_idx: int = -1) -> void:
+func _draw_overlay_polyline(ci: CanvasItem, pts: PackedVector2Array, suit: int, alpha: float, color_idx: int = -1) -> void:
 	if pts.size() < 2:
 		return
 	var col := _overlay_suit_color(suit, alpha, color_idx)
 	# 单击落下的点：两端重合时画成圆点，避免零长度折线什么都不显示。
 	if pts.size() == 2 and pts[0].distance_to(pts[1]) < 0.5:
-		draw_circle(pts[0], 4.5, Color(0.98, 0.96, 0.90, 0.88 * alpha))
-		draw_circle(pts[0], 2.6, col)
+		ci.draw_circle(pts[0], 4.5, Color(0.98, 0.96, 0.90, 0.88 * alpha))
+		ci.draw_circle(pts[0], 2.6, col)
 		return
-	draw_polyline(pts, Color(0.05, 0.04, 0.03, 0.55 * alpha), 7.0, true)
-	draw_polyline(pts, Color(0.98, 0.96, 0.90, 0.88 * alpha), 5.2, true)
-	draw_polyline(pts, col, 2.8, true)
+	ci.draw_polyline(pts, Color(0.05, 0.04, 0.03, 0.55 * alpha), 7.0, true)
+	ci.draw_polyline(pts, Color(0.98, 0.96, 0.90, 0.88 * alpha), 5.2, true)
+	ci.draw_polyline(pts, col, 2.8, true)
 
 
-func _draw_overlay_marker(item: Dictionary, alpha: float) -> void:
+func _draw_overlay_marker(ci: CanvasItem, item: Dictionary, alpha: float) -> void:
 	var c := _overlay_screen(float(item.get("x", 0.0)), float(item.get("y", 0.0)))
 	var suit := clampi(int(item.get("suit", 0)), 0, 3)
-	draw_circle(c + Vector2(0.0, 2.0), 15.0, Color(0.0, 0.0, 0.0, 0.28 * alpha))
-	draw_circle(c, 14.0, Color(0.06, 0.05, 0.04, 0.92 * alpha))
-	draw_circle(c, 11.6, Color(0.97, 0.94, 0.86, 0.98 * alpha))
-	draw_arc(c, 13.0, 0.0, TAU, 26, Color(0.96, 0.78, 0.30, 0.92 * alpha), 1.8, true)
+	ci.draw_circle(c + Vector2(0.0, 2.0), 15.0, Color(0.0, 0.0, 0.0, 0.28 * alpha))
+	ci.draw_circle(c, 14.0, Color(0.06, 0.05, 0.04, 0.92 * alpha))
+	ci.draw_circle(c, 11.6, Color(0.97, 0.94, 0.86, 0.98 * alpha))
+	ci.draw_arc(c, 13.0, 0.0, TAU, 26, Color(0.96, 0.78, 0.30, 0.92 * alpha), 1.8, true)
 	var red := suit == 1 or suit == 3
 	var col := Color(0.74, 0.12, 0.10, alpha) if red else Color(0.12, 0.10, 0.08, alpha)
-	_draw_suit_shape(suit, c, 10.2, col)
+	_draw_suit_shape(suit, c, 10.2, col, ci)
 
 
-func _draw_overlay_suit_badge(center: Vector2, radius: float, suit: int, alpha: float) -> void:
+func _draw_overlay_suit_badge(ci: CanvasItem, center: Vector2, radius: float, suit: int, alpha: float) -> void:
 	if suit < 0 or suit > 3:
 		return
-	draw_circle(center + Vector2(1.5, 2.5), radius + 2.0, Color(0.0, 0.0, 0.0, 0.35 * alpha))
-	draw_circle(center, radius + 1.5, Color(0.06, 0.05, 0.04, 0.92 * alpha))
-	draw_circle(center, radius, Color(0.97, 0.94, 0.86, 0.97 * alpha))
+	ci.draw_circle(center + Vector2(1.5, 2.5), radius + 2.0, Color(0.0, 0.0, 0.0, 0.35 * alpha))
+	ci.draw_circle(center, radius + 1.5, Color(0.06, 0.05, 0.04, 0.92 * alpha))
+	ci.draw_circle(center, radius, Color(0.97, 0.94, 0.86, 0.97 * alpha))
 	var red := suit == 1 or suit == 3
 	var col := Color(0.74, 0.12, 0.10, alpha) if red else Color(0.12, 0.10, 0.08, alpha)
-	_draw_suit_shape(suit, center, radius * 0.80, col)
+	_draw_suit_shape(suit, center, radius * 0.80, col, ci)
 
 
-func _draw_overlay_erase_hover(item: Dictionary) -> void:
+func _draw_overlay_erase_hover(ci: CanvasItem, item: Dictionary) -> void:
 	if str(item.get("kind", "")) == "marker":
 		var c := _overlay_screen(float(item.get("x", 0.0)), float(item.get("y", 0.0)))
-		draw_arc(c, 19.0, 0.0, TAU, 28, Color(0.95, 0.25, 0.20, 0.95), 3.0, true)
+		ci.draw_arc(c, 19.0, 0.0, TAU, 28, Color(0.95, 0.25, 0.20, 0.95), 3.0, true)
 		return
 	var raw_pts = item.get("points", [])
 	if not raw_pts is Array:
@@ -2642,7 +2819,7 @@ func _draw_overlay_erase_hover(item: Dictionary) -> void:
 		pts.append(_overlay_screen(float(arr[i]), float(arr[i + 1])))
 		i += 2
 	if pts.size() >= 2:
-		draw_polyline(pts, Color(0.95, 0.25, 0.20, 0.85), 8.0, true)
+		ci.draw_polyline(pts, Color(0.95, 0.25, 0.20, 0.85), 8.0, true)
 
 
 func _draw_status_marker(uid: String, tag: String, pos: Vector2, width: float, fade: float = 1.0) -> bool:

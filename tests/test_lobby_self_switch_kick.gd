@@ -226,6 +226,22 @@ func _run() -> void:
 	check("房主自己行有换边按钮", home.find_child("WaitSwitch_a", true, false) != null, true)
 	var host_suit_badge = home.find_child("WaitMySuit", true, false)
 	check("等待室房主看到自己的花色 ♠", int(host_suit_badge.suit) if host_suit_badge != null else -1, 0)
+	var mate_row_badge = home.find_child("WaitSeatSuit_a2", true, false)
+	check("等待室房主能看到己方队友 a2 的花色 ♥",
+		int(mate_row_badge.suit) if mate_row_badge != null else -1, 1)
+	check("自己的席位行不重复显示花色",
+		home.find_child("WaitSeatSuit_a", true, false) == null, true)
+	# 对手席位即使入席也不显示花色。
+	var opp_room := room.duplicate(true)
+	opp_room["seats"]["b"] = {"side": SIDE_B, "player": "对手", "online": true}
+	home.lobby_room_data = opp_room
+	home._render()
+	check("对手席位不显示花色", home.find_child("WaitSeatSuit_b", true, false) == null, true)
+	var opp_mate_badge = home.find_child("WaitSeatSuit_a2", true, false)
+	check("对手入席时仍看到己方队友花色 ♥",
+		int(opp_mate_badge.suit) if opp_mate_badge != null else -1, 1)
+	home.lobby_room_data = room
+	home._render()
 	var suits4: Dictionary = home._lobby_seat_suits({"seats": {
 		"a": {"player": "H"}, "a2": {"player": "M"},
 		"b": {"player": "G"}, "b2": {"player": "G2"}}})
@@ -248,6 +264,11 @@ func _run() -> void:
 	check("队友 a2 自己行有换边按钮", home.find_child("WaitSwitch_a2", true, false) != null, true)
 	var mate_suit_badge = home.find_child("WaitMySuit", true, false)
 	check("等待室队友看到自己的花色 ♥", int(mate_suit_badge.suit) if mate_suit_badge != null else -1, 1)
+	var host_row_badge = home.find_child("WaitSeatSuit_a", true, false)
+	check("等待室队友能看到己方房主的花色 ♠",
+		int(host_row_badge.suit) if host_row_badge != null else -1, 0)
+	check("队友自己的席位行不重复显示花色",
+		home.find_child("WaitSeatSuit_a2", true, false) == null, true)
 	check("非房主看不到踢人按钮", home.find_child("WaitKick_a2", true, false) == null, true)
 
 	# 点换边 → 发 switch_side 请求并登记回执；回执把席位号与房间更新。

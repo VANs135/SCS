@@ -2912,8 +2912,10 @@ func _render_net_wait() -> void:
 	seat_rows = maxi(maxi(1, a_ids.size()), seat_rows)
 	var seats_h: float = maxf(108.0, 8.0 + float(seat_rows) * 42.0 + 4.0)
 	var seats := _panel(page_root, Vector2(56, 164), Vector2(500, seats_h), _style(C_CARD, C_LINE, 7))
+	var my_side_wait := str(my_seat.get("side", ""))
 	for i in a_ids.size():
-		_wait_seat_row(seats, Vector2(10, 8 + i * 42), str(a_ids[i]), seat_map, room_work, can_config)
+		_wait_seat_row(seats, Vector2(10, 8 + i * 42), str(a_ids[i]), seat_map, room_work,
+			can_config, seat_suits, my_side_wait)
 	if guest_ai:
 		var ai_row := _panel(seats, Vector2(256, 8), Vector2(234, 38), _style(C_INSET, C_LINE, 5))
 		_add(ai_row, _label("对手 · AI（%s）" % AiDifficultyScript.label(ai_sides.get(guest_side, "")),
@@ -2921,7 +2923,8 @@ func _render_net_wait() -> void:
 		_add(ai_row, _label("由裁判进程代打 · 无需准备", 8, C_MUTED), Vector2(8, 19), Vector2(218, 14))
 	else:
 		for i in b_ids.size():
-			_wait_seat_row(seats, Vector2(256, 8 + i * 42), str(b_ids[i]), seat_map, room_work, can_config)
+			_wait_seat_row(seats, Vector2(256, 8 + i * 42), str(b_ids[i]), seat_map, room_work,
+				can_config, seat_suits, my_side_wait)
 
 	var actions := _panel(page_root, Vector2(572, 164), Vector2(268, 108),
 		_style(C_CARD2, C_LINE, 7))
@@ -3025,7 +3028,8 @@ func _render_net_wait() -> void:
 ## 等待室里的单个席位行（234×38）：标题行 + 阵营/在线，右侧准备状态；
 ## 自己的席位在等待阶段可点「换边」自选阵营；房主可点其他席位的「踢人」把人移出房间。
 func _wait_seat_row(parent: Control, pos: Vector2, seat_id: String, seat_map: Dictionary,
-		work_id: String, can_config: bool) -> void:
+		work_id: String, can_config: bool, seat_suits: Dictionary = {},
+		my_side: String = "") -> void:
 	var s: Dictionary = seat_map.get(seat_id, {})
 	var row := _panel(parent, pos, Vector2(234, 38), _style(C_INSET, C_LINE, 5))
 	var occupied: bool = not s.is_empty()
@@ -3033,8 +3037,19 @@ func _wait_seat_row(parent: Control, pos: Vector2, seat_id: String, seat_map: Di
 		(str(s.get("player", "")) if occupied else "空席")
 	var title_label := _label(title, 8.5, C_TEXT)
 	title_label.clip_text = true
-	# 标题只占 8..184，右侧 188 起是“换边/踢人”按钮区，长昵称不会钻到按钮底下。
-	_add(row, title_label, Vector2(8, 2), Vector2(176, 16))
+	# 己方队友（不含自己，自己的角标在头部“你的席位”旁）显示同映射花色；
+	# 对手席位不显示花色，与开局后花色仅己方可见一致。
+	var show_mate_suit := occupied and seat_id != lobby_match_seat \
+		and my_side != "" and str(s.get("side", "")) == my_side \
+		and seat_suits.has(seat_id)
+	# 标题占 8..162（有花色角标时让出 164..180），右侧 188 起是“换边/踢人”按钮区。
+	_add(row, title_label, Vector2(8, 2), Vector2(154 if show_mate_suit else 176, 16))
+	if show_mate_suit:
+		var suit_badge = SuitBadgeScript.new()
+		suit_badge.suit = int(seat_suits[seat_id])
+		suit_badge.name = "WaitSeatSuit_" + seat_id
+		suit_badge.tooltip_text = "队友花色"
+		_add(row, suit_badge, Vector2(164, 1), Vector2(16, 16))
 	var side_txt := _work_side_name(work_id, str(s.get("side", "")))
 	if side_txt == "":
 		side_txt = "空席"
