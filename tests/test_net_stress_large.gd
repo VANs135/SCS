@@ -84,10 +84,23 @@ func _run_case(work: String, scen: String, seed_value: int) -> void:
 		print("  SETUP_FAIL ", str(started))
 		return
 	# 快照与视图单次大小/耗时
-	var t0 := Time.get_ticks_usec()
+	for i in 30:
+		st.push_undo("stress", str(st.active_side))
 	var snap: Dictionary = session.snapshot()
-	var snap_ms := Time.get_ticks_usec() - t0
 	var snap_text := JSON.stringify(snap)
+	var undo_bounded := st.undo_stack.size() <= st.UNDO_LIMIT
+	var undo_in_snap := (snap.get("state", {}) as Dictionary).has("undo_stack") \
+		or snap_text.contains("\"undo_stack\"")
+	print("  BOUNDS undo_in_snapshot=%s undo_limit=%d undo_size=%d log_window=%d" % [
+		str(undo_in_snap), st.UNDO_LIMIT, st.undo_stack.size(), st.log_lines.size()])
+	if undo_in_snap or not undo_bounded:
+		print("BOUNDS_FAIL")
+		quit(1)
+		return
+	var t0 := Time.get_ticks_usec()
+	snap = session.snapshot()
+	var snap_ms := Time.get_ticks_usec() - t0
+	snap_text = JSON.stringify(snap)
 	t0 = Time.get_ticks_usec()
 	var view_a: Dictionary = session.view_for("a")
 	var view_ms := Time.get_ticks_usec() - t0

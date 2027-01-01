@@ -39,6 +39,9 @@ var _ai_batch_depth := 0
 var _ai_batch_events: Array = []
 var _ai_batch_acted := false
 var _ai_batch_boundary := false
+## 玩家批量命令事务：批内逐条规则执行，批边界统一落盘/投影/广播。
+const CMD_BATCH_MAX := 16
+var _cmd_batch_depth := 0
 var ai_report := ""             # AI 上一手报告（与单机 _ai_turn 结束时的 ai.report() 同口径）
 var ai_report_seq := -1         # 写入 ai_report 那次提交的序号（客机据此只提示一次）
 var seq := 0
@@ -64,6 +67,8 @@ var _log_sent := 0
 var slim_seats := {}
 ## 已在 HELLO 里声明支持增量视图补丁的席位。
 var delta_seats := {}
+## 已在 HELLO 里声明支持批量事务回执（seqFrom/seqTo 区间）的席位。
+var batch_seats := {}
 ## 每席最近一次实际下发的本席视图基线：seat -> {seq, compact, view}。
 ## 只对 delta_seats 保存；welcome/resync 后由 note_welcome 重置。
 var _last_sent_views := {}
@@ -231,11 +236,141 @@ func submit(msg) -> Dictionary:
 		return _handle_command(msg, seat)
 	if type == Proto.T_ANSWER:
 		return _handle_answer(msg, seat)
+	if type == Proto.T_COMMAND_BATCH:
+		return _handle_command_batch(msg, seat)
 	return _fail(Proto.ERR_UNKNOWN_TYPE)
 
 
-func _handle_command(msg: Dictionary, seat: String) -> Dictionary:
+func _handle_command_batch(msg: Dictionary, seat: String) -> Dictionary:
+	var expected := int(msg.get("expectedSeq", -1))
+	if expected != seq:
+		return _fail(Proto.ERR_STALE_SEQ if expected < seq else Proto.ERR_FUTURE_SEQ)
+	if bool(state.game_over):
+		return _fail(Proto.ERR_MATCH_OVER)
+	if not decision.is_empty():
+		return _fail(Proto.ERR_ILLEGAL, "还有待选事项未完成")
+	var raw_list = msg.get("commands", [])
+	if not raw_list is Array or (raw_list as Array).is_empty():
+		return _fail(Proto.ERR_BAD_PAYLOAD)
+	var cmds: Array = []
+	for raw in (raw_list as Array):
+		if not raw is Dictionary:
+			return _fail(Proto.ERR_BAD_ENVELOPE)
+		var d: Dictionary = raw
+		cmds.append({
+			"commandId": str(d.get("commandId", "")),
+			"kind": str(d.get("kind", "")),
+			"payload": d.get("payload", {}),
+		})
+	return execute_batch(seat, cmds)
+
+
+## 玩家批量事务：同一席位一次提交多条命令，批内逐条走规则校验与回执，
+## 批边界只落盘/投影/广播一次；任一条失败整批回滚；命中决策/战斗/待选/阶段/
+## 终局/撤回/投降等边界立即截断并返回 executed/remaining，由客户端按边界补发。
+func execute_batch(seat: String, commands: Array) -> Dictionary:
+	if commands.is_empty() or commands.size() > CMD_BATCH_MAX:
+		return _fail(Proto.ERR_BAD_PAYLOAD)
+	if not seats.has(seat):
+		return _fail(Proto.ERR_NOT_JOINED)
+	if bool(state.game_over):
+		return _fail(Proto.ERR_MATCH_OVER)
+	if not decision.is_empty():
+		return _fail(Proto.ERR_ILLEGAL, "还有待选事项未完成")
+	if _cmd_batch_depth > 0:
+		return _fail(Proto.ERR_ILLEGAL)
+	var seen_ids := {}
+	for raw in commands:
+		if not raw is Dictionary:
+			return _fail(Proto.ERR_BAD_ENVELOPE)
+		var c: Dictionary = raw
+		var cid := str(c.get("commandId", ""))
+		if cid.length() < 8 or cid.length() > 96:
+			return _fail(Proto.ERR_BAD_ENVELOPE)
+		if seen_ids.has(cid) or receipts.has(cid):
+			return _fail(Proto.ERR_DUP_CONFLICT)
+		seen_ids[cid] = true
+	var base_seq := seq
+	var snap := snapshot()
+	var undo_orig: Array = state.undo_stack.duplicate()
+	var eng_orig := last_engineer.duplicate(true)
+	var air_orig := last_air.duplicate(true)
+	var start_turn := int(state.turn)
+	var start_phase := int(state.phase)
+	var start_active := str(state.active_side)
+	_cmd_batch_depth += 1
 	_fx_buf.clear()
+	var events_all: Array = []
+	var executed := 0
+	var failed: Dictionary = {}
+	var boundary := false
+	var boundary_kind := ""
+	for idx in commands.size():
+		var c2: Dictionary = commands[idx]
+		var kind := str(c2.get("kind", ""))
+		var msg := Proto.make_command(seat, str(c2.get("commandId", "")), seq, kind,
+			c2.get("payload", {}))
+		var r: Dictionary = _handle_command(msg, seat)
+		if not bool(r.get("ok", false)):
+			failed = r
+			break
+		executed += 1
+		var ev = r.get("events", [])
+		if ev is Array:
+			events_all.append_array(ev)
+		if kind in ["end_phase", "setup_confirm", "undo"] \
+				or not decision.is_empty() or bool(state.game_over) \
+				or int(state.turn) != start_turn or int(state.phase) != start_phase \
+				or str(state.active_side) != start_active:
+			boundary = true
+			boundary_kind = kind
+		if boundary and idx < commands.size() - 1:
+			break
+	_cmd_batch_depth -= 1
+	if not failed.is_empty():
+		_rollback_cmd_batch(snap, undo_orig, eng_orig, air_orig, base_seq)
+		return _fail(str(failed.get("code", Proto.ERR_ILLEGAL)), str(failed.get("detail", "")))
+	if executed <= 0:
+		return _fail(Proto.ERR_ILLEGAL)
+	var persisted := _persist()
+	if not bool(persisted.get("ok", false)):
+		_rollback_cmd_batch(snap, undo_orig, eng_orig, air_orig, base_seq)
+		return _fail(Proto.ERR_STORE_FAILED, str(persisted.get("error", "")))
+	if not last_engineer.is_empty():
+		last_engineer["seq"] = seq
+	if not last_air.is_empty():
+		last_air["seq"] = seq
+	if boundary and boundary_kind in ["end_phase", "setup_confirm"] and store != null:
+		store.write_checkpoint(seq, snapshot())
+	var remaining := commands.size() - executed
+	var messages: Dictionary = _attach_logs(_committed_for_seats(events_all, false, base_seq))
+	for raw_seat in messages.keys():
+		var m = messages[raw_seat]
+		if m is Dictionary:
+			(m as Dictionary)["seqFrom"] = base_seq + 1
+			(m as Dictionary)["seqTo"] = seq
+			(m as Dictionary)["batchCount"] = executed
+			if remaining > 0:
+				(m as Dictionary)["remaining"] = remaining
+	return {"ok": true, "seq": seq, "seqFrom": base_seq + 1, "seqTo": seq,
+		"executed": executed, "boundary": boundary, "remaining": remaining,
+		"messages": messages}
+
+
+func _rollback_cmd_batch(snap: Dictionary, undo_orig: Array, eng_orig: Dictionary,
+		air_orig: Dictionary, base_seq: int) -> void:
+	_restore(snap)
+	state.undo_stack = undo_orig
+	last_engineer = eng_orig.duplicate(true)
+	last_air = air_orig.duplicate(true)
+	seq = base_seq
+	_fx_buf.clear()
+
+
+func _handle_command(msg: Dictionary, seat: String) -> Dictionary:
+	if _cmd_batch_depth == 0:
+		_fx_buf.clear()
+	var in_batch := _cmd_batch_depth > 0
 	var side := seat_side(seat)
 	var command_id := str(msg.get("commandId", ""))
 	var kind := str(msg.get("kind", ""))
@@ -248,6 +383,8 @@ func _handle_command(msg: Dictionary, seat: String) -> Dictionary:
 		var old: Dictionary = receipts[command_id]
 		if str(old.get("digest", "")) != content:
 			return _fail(Proto.ERR_DUP_CONFLICT)
+		if in_batch:
+			return {"ok": true, "seq": seq, "duplicate": true, "events": []}
 		# 同一条命令重发：返回当前已提交的结果，不重复结算。
 		var dup_events: Array = state.log_lines.slice(maxi(0, state.log_lines.size() - 2))
 		return {"ok": true, "seq": seq, "duplicate": true,
@@ -295,14 +432,16 @@ func _handle_command(msg: Dictionary, seat: String) -> Dictionary:
 		if kind != "air_strike" or not _air_phase_allows(side):
 			if not NetAirdrop.side_can_act(state, side, kind):
 				return _fail(Proto.ERR_WRONG_SEAT)
-	var before := snapshot()
+	var before := snapshot() if not in_batch else {}
+	var log_total_before := int(state.log_total)
 	var before_hex := _unit_hex_map()
 	var undo_top: Dictionary = {}
 	if kind == "undo" and not state.undo_stack.is_empty():
 		undo_top = state.undo_stack[state.undo_stack.size() - 1]
 	var apply := _apply_command(kind, side, payload, seat)
 	if not bool(apply.get("ok", false)):
-		_restore(before)
+		if not in_batch:
+			_restore(before)
 		return _fail(str(apply.get("error", Proto.ERR_ILLEGAL)),
 			str(apply.get("detail", "")))
 	_mark_actor_moves(before_hex, side, seat, kind)
@@ -311,13 +450,14 @@ func _handle_command(msg: Dictionary, seat: String) -> Dictionary:
 	receipts[command_id] = {"seq": seq, "digest": content, "kind": kind}
 	_trim_receipts()
 	_refresh_decision()
-	var persisted := _persist()
-	if not bool(persisted.get("ok", false)):
-		_restore(before)
-		if kind == "undo" and bool(apply.get("ok", false)) and not undo_top.is_empty():
-			state.undo_stack.append(undo_top)
-		return _fail(Proto.ERR_STORE_FAILED, str(persisted.get("error", "")))
-	if kind == "end_phase" or kind == "setup_confirm":
+	if not in_batch:
+		var persisted := _persist()
+		if not bool(persisted.get("ok", false)):
+			_restore(before)
+			if kind == "undo" and bool(apply.get("ok", false)) and not undo_top.is_empty():
+				state.undo_stack.append(undo_top)
+			return _fail(Proto.ERR_STORE_FAILED, str(persisted.get("error", "")))
+	if not in_batch and (kind == "end_phase" or kind == "setup_confirm"):
 		# 阶段边界额外写一份完整检查点，崩溃恢复不用从开局快照重放整局。
 		# 检查点失败不回滚已提交命令：日志仍然完整，load_latest 会继续用旧检查点 + 日志。
 		if store != null:
@@ -332,8 +472,16 @@ func _handle_command(msg: Dictionary, seat: String) -> Dictionary:
 	if eng_last is Dictionary and not (eng_last as Dictionary).is_empty():
 		last_engineer = (eng_last as Dictionary).duplicate(true)
 		last_engineer["seq"] = seq
-	var events: Array = apply.get("events", state.log_lines.slice(
-		maxi(0, state.log_lines.size() - 3)))
+	var events: Array = []
+	if apply.has("events"):
+		events = apply.get("events", [])
+	elif in_batch:
+		var added := int(state.log_total) - log_total_before
+		events = state.log_lines.slice(maxi(0, state.log_lines.size() - added)) if added > 0 else []
+	else:
+		events = state.log_lines.slice(maxi(0, state.log_lines.size() - 3))
+	if in_batch:
+		return {"ok": true, "seq": seq, "events": events}
 	# 每个席位只构造一次本席视图与摘要，不再先 _broadcast 再整表覆盖重算。
 	return {"ok": true, "seq": seq,
 		"messages": _attach_logs(_committed_for_seats(events, kind == "undo"))}
@@ -1387,6 +1535,11 @@ func mark_delta(seat: String) -> void:
 	delta_seats[str(seat)] = true
 
 
+## 记下某席声明支持批量事务回执（HELLO 里带 batchCommit）。
+func mark_batch(seat: String) -> void:
+	batch_seats[str(seat)] = true
+
+
 func _is_delta(seat: String) -> bool:
 	return delta_seats.has(str(seat))
 
@@ -1742,7 +1895,9 @@ func _public_pending_barrage() -> Dictionary:
 
 ## 每个席位拿到的是自己的视图，不是对手的；视图与摘要每席只算一次。
 ## 把本笔权威局面产生的 fx_event 一并下发，客机按 seq 去重后回放动画。
-func _committed_for_seats(events: Array, logs_reset: bool = false) -> Dictionary:
+func _committed_for_seats(events: Array, logs_reset: bool = false,
+		view_base_seq: int = -1) -> Dictionary:
+	var patch_base_seq := view_base_seq if view_base_seq >= 0 else seq - 1
 	var fx: Array = _fx_buf.duplicate(true)
 	_fx_buf.clear()
 	var logs_reset_lines: Array = []
@@ -1771,7 +1926,7 @@ func _committed_for_seats(events: Array, logs_reset: bool = false) -> Dictionary
 		var patch_used := false
 		if _is_delta(seat) and not logs_reset and _last_sent_views.has(seat):
 			var base = _last_sent_views[seat]
-			if base is Dictionary and int((base as Dictionary).get("seq", -1)) == seq - 1 \
+			if base is Dictionary and int((base as Dictionary).get("seq", -1)) == patch_base_seq \
 					and bool((base as Dictionary).get("compact", false)) == compact \
 					and (base as Dictionary).get("view") is Dictionary \
 					and not ((base as Dictionary).get("view") as Dictionary).is_empty():
@@ -1781,7 +1936,7 @@ func _committed_for_seats(events: Array, logs_reset: bool = false) -> Dictionary
 				var patch_chars := JSON.stringify(patch).length()
 				var full_chars := JSON.stringify(seat_view).length()
 				if patch_chars < full_chars:
-					msg = Proto.make_committed_patch(match_id, seq, patch, seq - 1,
+					msg = Proto.make_committed_patch(match_id, seq, patch, patch_base_seq,
 						events, _public_decision(seat), str(stamps[compact]))
 					patch_used = true
 		if not patch_used:

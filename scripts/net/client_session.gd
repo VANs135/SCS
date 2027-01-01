@@ -71,7 +71,7 @@ func join(extra_auth: Dictionary = {}) -> Dictionary:
 	last_msg_msec = Time.get_ticks_msec()
 	# 声明支持紧凑视图与增量视图补丁：常规回执只下发变化量。
 	var hello := Proto.build(Proto.T_HELLO, {
-		"seat": seat, "slimView": true, "deltaView": true})
+		"seat": seat, "slimView": true, "deltaView": true, "batchCommit": true})
 	for k in auth.keys():
 		hello[str(k)] = auth[k]
 	return _send(hello)
@@ -163,6 +163,26 @@ func submit(kind: String, payload: Dictionary) -> Dictionary:
 	commands_sent += 1
 	var cmd := Proto.make_command(seat, Proto.new_command_id(), seq, kind, payload)
 	return _send(cmd)
+
+
+## 批量提交：一次发送多条普通命令（不跨决策/阶段边界，边界命令由调用方单独发）。
+func submit_batch(commands: Array) -> Dictionary:
+	if not connected:
+		return _fail(Proto.ERR_NOT_JOINED)
+	if seq < 0:
+		return _fail(Proto.ERR_FUTURE_SEQ, "尚未收到开局局面")
+	if commands.is_empty():
+		return _fail(Proto.ERR_BAD_PAYLOAD)
+	var items: Array = []
+	for raw in commands:
+		if not raw is Dictionary:
+			return _fail(Proto.ERR_BAD_PAYLOAD)
+		var c: Dictionary = raw
+		items.append(Proto.make_batch_item(Proto.new_command_id(),
+			str(c.get("kind", "")), c.get("payload", {})))
+	commands_sent += items.size()
+	var msg := Proto.make_command_batch(seat, seq, items)
+	return _send(msg)
 
 
 func answer(kind: String, choice: Dictionary) -> Dictionary:
@@ -301,10 +321,16 @@ func _apply_committed(d: Dictionary) -> void:
 		last_result = {"ok": false, "code": Proto.ERR_STALE_SEQ, "seq": seq}
 		return
 	if seq >= 0 and new_seq > seq + 1:
-		last_error = "缺少中间的提交，需要重新同步"
-		error_seq += 1
-		request_resync()
-		return
+		# 批量事务回执携带连续序号区间 seqFrom..seqTo：只接受正好从本席下一序号接上的区间。
+		var batch_from := int(d.get("seqFrom", -1))
+		var batch_to := int(d.get("seqTo", -1))
+		var continuous_batch: bool = batch_from == seq + 1 and batch_to == new_seq \
+			and new_seq >= batch_from
+		if not continuous_batch:
+			last_error = "缺少中间的提交，需要重新同步"
+			error_seq += 1
+			request_resync()
+			return
 	var new_view = d.get("view", {})
 	var patched_mode := false
 	if (not new_view is Dictionary or (new_view as Dictionary).is_empty()) \

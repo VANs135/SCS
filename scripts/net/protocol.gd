@@ -19,6 +19,8 @@ const MAX_LIST := 64
 const T_HELLO := "hello"
 const T_WELCOME := "welcome"
 const T_COMMAND := "command"
+## 玩家批量事务：批内逐条规则执行，批边界统一落盘/投影/广播（连续序号区间）。
+const T_COMMAND_BATCH := "command_batch"
 const T_COMMITTED := "committed"
 const T_REJECTED := "rejected"
 const T_RESYNC := "resync"
@@ -30,7 +32,7 @@ const T_PONG := "pong"
 ## 联机协作覆盖层（光标/画笔/标记/擦除）：无序号、不推进局面、不落存档。
 const T_OVERLAY := "overlay"
 
-const TYPES := ["hello", "welcome", "command", "committed", "rejected", "resync",
+const TYPES := ["hello", "welcome", "command", "command_batch", "committed", "rejected", "resync",
 	"decision_required", "answer", "finished", "ping", "pong", "overlay"]
 
 ## 客户端可提交的动作；`answer` 单独走答复通道。
@@ -161,6 +163,18 @@ static func make_command(seat: String, command_id: String, expected_seq: int,
 		"kind": kind,
 		"payload": payload,
 	})
+
+
+static func make_command_batch(seat: String, expected_seq: int, commands: Array) -> Dictionary:
+	return build(T_COMMAND_BATCH, {
+		"seat": seat,
+		"expectedSeq": expected_seq,
+		"commands": commands.duplicate(true),
+	})
+
+
+static func make_batch_item(command_id: String, kind: String, payload: Dictionary) -> Dictionary:
+	return {"commandId": command_id, "kind": kind, "payload": payload}
 
 
 static func make_answer(seat: String, decision_id: String, expected_seq: int,

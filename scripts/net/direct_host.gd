@@ -323,6 +323,8 @@ func local_send(seat: String, msg) -> Dictionary:
 			session.mark_slim(seat)
 		if bool((msg as Dictionary).get("deltaView", false)) and session.has_method("mark_delta"):
 			session.mark_delta(seat)
+		if bool((msg as Dictionary).get("batchCommit", false)) and session.has_method("mark_batch"):
+			session.mark_batch(seat)
 		local_boxes[seat].append(_welcome(seat))
 		return {"ok": true}
 	if type == Proto.T_PING:
@@ -338,7 +340,7 @@ func local_send(seat: String, msg) -> Dictionary:
 			return {"ok": false, "code": Proto.ERR_BAD_PAYLOAD}
 		_overlay_broadcast(om, seat)
 		return {"ok": true}
-	if type != Proto.T_COMMAND and type != Proto.T_ANSWER:
+	if type != Proto.T_COMMAND and type != Proto.T_ANSWER and type != Proto.T_COMMAND_BATCH:
 		return _local_reject(seat, Proto.ERR_UNKNOWN_TYPE)
 	var blocked := _offline_side_block()
 	if blocked != "":
@@ -1380,7 +1382,7 @@ func _on_packet(c: Dictionary, text: String) -> void:
 		if not om.is_empty():
 			_overlay_broadcast(om, from_seat)
 		return
-	if type != Proto.T_COMMAND and type != Proto.T_ANSWER:
+	if type != Proto.T_COMMAND and type != Proto.T_ANSWER and type != Proto.T_COMMAND_BATCH:
 		_reject_conn(c, Proto.ERR_UNKNOWN_TYPE)
 		return
 	var blocked := _offline_side_block()
@@ -1439,6 +1441,8 @@ func _hello(c: Dictionary, msg: Dictionary) -> void:
 		session.mark_slim(seat)
 	if bool(msg.get("deltaView", false)) and session.has_method("mark_delta"):
 		session.mark_delta(seat)
+	if bool(msg.get("batchCommit", false)) and session.has_method("mark_batch"):
+		session.mark_batch(seat)
 	var w := _welcome(seat)
 	_send_conn(c, w)
 	c["last_seq"] = int(session.seq)
@@ -1461,6 +1465,7 @@ func _welcome(seat: String, reason: String = "") -> Dictionary:
 		"logs": logs,
 		# 协作覆盖层快照只随 welcome 补发，不属于局面；resync/重连后画笔不丢。
 		"overlay": _overlay_snapshot(),
+		"batchCommit": true,
 	})
 	if reason != "":
 		msg["reason"] = reason
