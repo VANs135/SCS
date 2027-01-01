@@ -35,6 +35,7 @@ const StaffConsult = preload("res://scripts/ui/staff_consult.gd")
 const StaffOrders = preload("res://scripts/ai/ai_staff_orders.gd")
 const StaffDock = preload("res://scripts/ui/staff_dock.gd")
 const StaffArchive = preload("res://scripts/ai/staff_archive.gd")
+const NetArchive = preload("res://scripts/net/net_archive.gd")
 const StaffGoal = preload("res://scripts/ai/staff_goal.gd")
 const HexTip = preload("res://scripts/ui/hex_tip.gd")
 ## 背景音乐走 autoload 起的唯一实例；静态入口调用，不依赖 class_name 全局缓存。
@@ -164,6 +165,7 @@ var _staff_auto_brain = null
 var _staff_goal: StaffGoal
 var local_resume := {}
 var archive = StaffArchive.new()
+var net_archive = NetArchive.new()
 var _staff_waiting_enemy := false
 var staff_auto_delay := 0.12
 ## 编制级 AI 指挥：按行动方存 {fid: {label, unit_ids, commander, core, sig, rev}}。
@@ -1348,6 +1350,8 @@ func _rebuild_menu_items() -> void:
 			menu_popup.add_item("存档", 5)
 		if archive.exists(_archive_work(), _archive_scenario()):
 			menu_popup.add_item("读档", 6)
+	if _net_host_session() != null and state != null and not state.game_over:
+		menu_popup.add_item("存档", 5)
 	menu_popup.add_separator()
 	menu_popup.add_item("回主菜单", 2)
 
@@ -1379,9 +1383,26 @@ func _on_menu_id(id: int) -> void:
 		_load_game_menu()
 
 
+func _net_host_session():
+	if net_host == null:
+		return null
+	return net_host.session
+
+
 ## 局内菜单存档/读档：与参谋室存档共用同一格式与校验，入口不再依赖参谋窗口是否打开。
+## 联机仅房主可存，只写对局局面，不带旧玩家席位与 AI 归属，换玩家可读档续玩。
 func _save_game_menu() -> void:
-	if _is_net() or state == null:
+	if state == null:
+		return
+	var host_session = _net_host_session()
+	if host_session != null:
+		var net_err := net_archive.save_host(host_session)
+		if net_err != "":
+			_toast(net_err)
+			return
+		_toast("联机存档已保存，可在联机大厅或直连页读取继续。")
+		return
+	if _is_net():
 		return
 	var err := archive.save(self)
 	if err != "":

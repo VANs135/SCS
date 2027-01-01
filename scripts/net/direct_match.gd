@@ -16,6 +16,7 @@ const LobbyClientScript = preload("res://scripts/net/lobby_client.gd")
 const TransportScript = preload("res://scripts/net/transport.gd")
 const Manifest = preload("res://scripts/net/content_manifest.gd")
 const Proto = preload("res://scripts/net/protocol.gd")
+const NetArchiveScript = preload("res://scripts/net/net_archive.gd")
 
 const INVITE_PREFIX := "SCS1:"
 
@@ -568,12 +569,104 @@ static func resume_host(save_dir: String, match_id: String,
 	return _host_from_session(rr.get("session"), match_id, listen_port, host_seat)
 
 
+static func _restore_session_from_archive(archive_data: Dictionary, seats: Dictionary,
+		ai_sides: Dictionary, mid: String, store) -> Dictionary:
+	if not archive_data is Dictionary or not archive_data.get("snapshot") is Dictionary \
+			or (archive_data.get("snapshot") as Dictionary).is_empty():
+		return {"ok": false, "error": "联机存档内容为空"}
+	var prep: Dictionary = NetArchiveScript.prepare_snapshot(
+		archive_data.get("snapshot", {}), seats, ai_sides, mid)
+	if not bool(prep.get("ok", false)):
+		return {"ok": false, "error": str(prep.get("error", "联机存档无法恢复"))}
+	var rr: Dictionary = SessionScript.restore_from_snapshot(
+		prep.get("snapshot"), store, mid)
+	if not bool(rr.get("ok", false)):
+		return {"ok": false, "error": str(rr.get("error", "联机存档无法恢复")),
+			"code": str(rr.get("code", ""))}
+	var session = rr.get("session")
+	var covered: Dictionary = NetArchiveScript.sides_covered(session, seats, ai_sides)
+	if not bool(covered.get("ok", false)):
+		return {"ok": false, "error": str(covered.get("error", "当前房间席位不完整"))}
+	if store != null:
+		var ck: Dictionary = store.write_checkpoint(int(session.seq), session.snapshot())
+		if not bool(ck.get("ok", false)):
+			return {"ok": false, "error": str(ck.get("error", "联机存档落盘失败"))}
+	return {"ok": true, "session": session, "seq": int(session.seq)}
+
+
+## 从联机存档开一个全新直连房：存档只带局面，席位表与 AI 方按当前房间重建，
+## 新对局号与新邀请让另一批玩家入席继续。
+static func create_host_from_archive(archive_data: Dictionary, seats: Dictionary,
+		ai_sides: Dictionary, listen_port: int = 7777, host_seat: String = "a",
+		save_dir: String = "user://net_matches", match_id: String = "") -> Dictionary:
+	if not seats.has(host_seat):
+		return {"ok": false, "error": "房主席位缺失"}
+	var mid := match_id
+	if mid == "":
+		mid = "m_%d" % int(Time.get_ticks_msec())
+	var store = StoreScript.new()
+	store.setup(save_dir, mid)
+	var restored: Dictionary = _restore_session_from_archive(archive_data, seats,
+		ai_sides, mid, store)
+	if not bool(restored.get("ok", false)):
+		return restored
+	var session = restored.get("session")
+	var host = HostScript.new()
+	var hs: Dictionary = host.start(session, listen_port)
+	if not bool(hs.get("ok", false)):
+		return {"ok": false, "error": str(hs.get("error", "监听失败")),
+			"code": str(hs.get("code", ""))}
+	var seat := HostSeat.new()
+	seat.session = session
+	seat.host = host
+	seat.port = int(host.port)
+	seat.client = ClientScript.new(HostLocalLink.new(host), host_seat)
+	seat.client.join({"matchId": mid})
+	return {"ok": true, "host": seat, "matchId": mid, "port": seat.port,
+		"seat": host_seat, "side": str(session.seat_side(host_seat))}
+
+
+## 从联机存档开一个全新网页中继房：新房间、新密钥、新邀请，玩家席位与 AI 方
+## 由当前等待室配置重建，存档里不带任何旧玩家归属。
+static func create_relay_host_from_archive(archive_data: Dictionary, seats: Dictionary,
+		ai_sides: Dictionary, host_seat: String = "a",
+		save_dir: String = "user://net_matches", match_id: String = "",
+		tree_node: Node = null, origin: String = "", persist_store: bool = true) -> Dictionary:
+	if not seats.has(host_seat):
+		return {"ok": false, "error": "房主席位缺失"}
+	var mid := match_id
+	if mid == "":
+		mid = "m_%d" % int(Time.get_ticks_msec())
+	var store = null
+	if persist_store and not OS.has_feature("web"):
+		store = StoreScript.new()
+		store.setup(save_dir, mid)
+	var restored: Dictionary = _restore_session_from_archive(archive_data, seats,
+		ai_sides, mid, store)
+	if not bool(restored.get("ok", false)):
+		return restored
+	var session = restored.get("session")
+	var host = HostScript.new()
+	var hs: Dictionary = host.start_relay(session, tree_node, origin, "/relay", host_seat)
+	if not bool(hs.get("ok", false)):
+		return {"ok": false, "error": str(hs.get("error", "中继开房失败"))}
+	var seat := HostSeat.new()
+	seat.session = session
+	seat.host = host
+	seat.port = 0
+	seat.client = ClientScript.new(HostLocalLink.new(host), host_seat)
+	seat.client.join({"matchId": mid})
+	return {"ok": true, "host": seat, "matchId": mid, "port": 0,
+		"seat": host_seat, "side": str(session.seat_side(host_seat)), "relay": true}
+
+
 static func _host_from_session(session, mid: String, listen_port: int,
 		host_seat: String) -> Dictionary:
 	var host = HostScript.new()
 	var hs: Dictionary = host.start(session, listen_port)
 	if not bool(hs.get("ok", false)):
-		return {"ok": false, "error": str(hs.get("error", "监听失败"))}
+		return {"ok": false, "error": str(hs.get("error", "监听失败")),
+			"code": str(hs.get("code", ""))}
 	var seat := HostSeat.new()
 	seat.session = session
 	seat.host = host

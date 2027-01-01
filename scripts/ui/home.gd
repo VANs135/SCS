@@ -8,7 +8,9 @@ const MENU_BG_MAP := "res://assets/map/rostov.png"
 const GAME_SCENE := preload("res://main.tscn")
 ## 背景音乐走 autoload 起的唯一实例；静态入口调用，不依赖 class_name 全局缓存。
 const BgmPlayerScript = preload("res://scripts/ui/bgm_player.gd")
+const NetArchiveScript = preload("res://scripts/net/net_archive.gd")
 var archive := preload("res://scripts/ai/staff_archive.gd").new()
+var net_archive = NetArchiveScript.new()
 ## 内置默认大厅信息（与本机 lobby_info.json 同格式；换正式服务器时替换此文件）。
 const DEFAULT_LOBBY_INFO_PATH := "res://data/net/default_lobby.json"
 ## 跨境链路对 443 的 SYN 丢包可达一半，且会成片断流：单次只等 12 秒
@@ -106,6 +108,8 @@ var room_name_input := "对战房间"
 ## 好友直连：房主/客机门面都留在菜单进程里，进入盘面前的连接、邀请和重连
 ## 状态在这里展示；盘面适配由 app.gd 下一层接。
 var net_host = null
+## 当前中继房是否由联机存档恢复，以及对应的存档/席位签名；用于重试复用与区分新开局。
+var net_host_archive_sig := ""
 var net_guest = null
 var net_host_resume = null
 var net_invite := ""
@@ -1894,12 +1898,22 @@ func _render_net_direct() -> void:
 			_add(host_panel, port_edit, Vector2(16, 242), Vector2(140, 24))
 
 		var create_y := 186.0 if web else 278.0
-		var create := _panel(host_panel, Vector2(16, create_y), Vector2(350, 34),
+		var has_net_archive: bool = net_archive.exists(work_id, selected_scenario)
+		var create_w := 168.0 if has_net_archive else 350.0
+		var create := _panel(host_panel, Vector2(16, create_y), Vector2(create_w, 34),
 			_style(C_GREEN, C_GREEN_LINE, 5))
 		var create_label := _label("创建中继房 →" if web else "创建直连 →", 10, Color(0.92, 0.95, 0.89))
 		create_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		_add(create, create_label, Vector2.ZERO, create.size)
 		_hit(create, func(): _create_direct_host())
+		if has_net_archive:
+			var load_btn := _panel(host_panel, Vector2(192, create_y), Vector2(174, 34),
+				_style(C_CARD2, C_AMBER, 5))
+			load_btn.name = "DirectLoadArchive"
+			var load_label := _label("读取联机档 →", 9.5, C_TEXT)
+			load_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			_add(load_btn, load_label, Vector2.ZERO, load_btn.size)
+			_hit(load_btn, func(): _resume_direct_archive())
 		_add(host_panel, _label("作品、剧本和阵营在创建时锁进邀请，客机必须同版本。", 7.5, C_DIM),
 			Vector2(16, create_y + 42.0), Vector2(350, 14))
 	else:
@@ -2139,6 +2153,7 @@ func _create_direct_host() -> void:
 			_render()
 			return
 		net_host = rres.get("host")
+		net_host_archive_sig = ""
 		DirectMatchScript.save_web_host_identity(net_host)
 		net_invite = net_host.invite_text("b", "")
 		net_status = "中继房已创建，等待朋友加入"
@@ -2170,6 +2185,7 @@ func _create_direct_host() -> void:
 		_render()
 		return
 	net_host = res.get("host")
+	net_host_archive_sig = ""
 	net_invite = net_host.invite_text("b", host_addr)
 	net_status = "直连已创建 · 端口 %d，等待朋友加入" % int(net_host.port)
 	# 菜单空闲时 _process 会被关掉（封面加载完就关）。建房后必须重新打开，
@@ -2266,8 +2282,85 @@ func _close_direct() -> void:
 	if net_host != null:
 		net_host.stop()
 	net_host = null
+	net_host_archive_sig = ""
 	net_invite = ""
 	net_status = "已关闭直连"
+	_render()
+
+
+## 直连页读取联机存档：新建中继/直连房，按当前作品、剧本与所选阵营重新分配席位，
+## 存档只恢复对局局面，换一批玩家拿新邀请继续。
+func _resume_direct_archive() -> void:
+	_init_direct_pick()
+	if not _ensure_net_work():
+		net_status = "没有可用的作品或剧本"
+		_render()
+		return
+	var host_side := _resolve_player_side(work_id, player_side)
+	var sides: Array = _work_by_id(work_id).get("sides", [])
+	if sides.size() < 2:
+		sides = ["axis", "soviet"]
+	if not sides.has(host_side):
+		host_side = str(sides[0])
+	var guest_side := str(sides[1]) if host_side == str(sides[0]) else str(sides[0])
+	var loaded: Dictionary = net_archive.load_game(work_id, selected_scenario)
+	if loaded.has("error"):
+		net_status = str(loaded.error)
+		_render()
+		return
+	var seats := {"a": host_side, "b": guest_side}
+	if _is_web():
+		var origin := _relay_origin()
+		if origin == "":
+			net_status = "无法获取网页地址，无法读取联机存档"
+			_render()
+			return
+		var rres: Dictionary = DirectMatchScript.create_relay_host_from_archive(loaded,
+			seats, {}, "a", "user://net_matches_ui", "", self, origin)
+		if not bool(rres.get("ok", false)):
+			net_status = "读联机档失败：" + str(rres.get("error", "创建中继房失败"))
+			_render()
+			return
+		net_host = rres.get("host")
+		net_host_archive_sig = "archive_direct|%s|%s|%s|%s" % [work_id,
+			selected_scenario, JSON.stringify(seats), str(int(loaded.get("savedAt", 0)))]
+		DirectMatchScript.save_web_host_identity(net_host)
+		net_invite = net_host.invite_text("b", "")
+		net_status = "已读取联机存档，等待不同玩家加入"
+		set_process(true)
+		_render()
+		return
+	var host_addr := net_lan_host.strip_edges()
+	if host_addr == "":
+		net_status = "先填写朋友可访问的地址"
+		_render()
+		return
+	if net_direct_port < 0 or net_direct_port > 65535:
+		net_status = "监听端口必须是 0–65535"
+		_render()
+		return
+	var res: Dictionary = DirectMatchScript.create_host_from_archive(loaded, seats, {},
+		net_direct_port, "a", "user://net_matches_ui", "")
+	var final_status := ""
+	if not bool(res.get("ok", false)) and str(res.get("code", "")) == "PORT_BUSY" \
+			and net_direct_port != 0:
+		res = DirectMatchScript.create_host_from_archive(loaded, seats, {},
+			0, "a", "user://net_matches_ui", "")
+		if bool(res.get("ok", false)):
+			final_status = "端口 %d 被占用，已改用空闲端口 %d · 已读取联机存档" % [
+				net_direct_port, int(res.get("port", 0))]
+			net_direct_port = int(res.get("port", 0))
+	if not bool(res.get("ok", false)):
+		net_status = "读联机档失败：" + str(res.get("error", "创建直连失败"))
+		_render()
+		return
+	net_host = res.get("host")
+	net_host_archive_sig = "archive_direct|%s|%s|%s|%s" % [work_id,
+		selected_scenario, JSON.stringify(seats), str(int(loaded.get("savedAt", 0)))]
+	net_invite = net_host.invite_text("b", host_addr)
+	net_status = final_status if final_status != "" \
+		else "已读取联机存档 · 端口 %d，等待不同玩家加入" % int(net_host.port)
+	set_process(true)
 	_render()
 
 
@@ -2963,6 +3056,15 @@ func _render_net_wait() -> void:
 			nl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			_add(no, nl, Vector2.ZERO, no.size)
 			_hit(no, func(): _lobby_reply_side(false))
+	if can_config and proposal.is_empty() and _is_web() and not lobby_start_inflight \
+			and _lobby_can_start(rd) and net_archive.exists(room_work, room_scen):
+		var archive_btn := _panel(head, Vector2(616, 74), Vector2(148, 20),
+			_style(C_CARD2, C_AMBER, 5))
+		archive_btn.name = "WaitLoadArchive"
+		var archive_label := _label("读联机档开局", 8.5, C_TEXT)
+		archive_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_add(archive_btn, archive_label, Vector2.ZERO, archive_btn.size)
+		_hit(archive_btn, func(): _web_lobby_start_match(true))
 
 	# 席位表：左列房主方（a / a2..a4），右列对手方（b / b2..b4，或单个 AI 席）。
 	# 席位槽由大厅按每方最多 4 席发，空槽显示“等待加入”，房主可逐席清空。
@@ -4830,7 +4932,9 @@ func _lobby_start_match() -> void:
 
 ## 网页版开局：房主浏览器先建好中继房（DirectHost 中继模式），再把给客席的邀请
 ## 随 lobby_start 交给大厅登记；客席轮询房间发现已开局后取邀请经中继入席。
-func _web_lobby_start_match() -> void:
+## use_archive=true 时从本机联机存档恢复局面，席位与 AI 方仍按当前等待室配置重建，
+## 生成新房间与新邀请给当前玩家，存档本身不保存任何玩家归属。
+func _web_lobby_start_match(use_archive: bool = false) -> void:
 	if lobby_match_seat != "a" or str(lobby_room_data.get("state", "")) != "waiting":
 		return
 	# 开局请求在途时忽略重复点击：重复建中继房会把首个房间关掉，而服务端
@@ -4871,22 +4975,42 @@ func _web_lobby_start_match() -> void:
 		lobby_server_status = "房间还没有可开局的玩家席位"
 		_render()
 		return
+	var loaded_archive := {}
+	if use_archive:
+		loaded_archive = net_archive.load_game(w, s)
+		if loaded_archive.has("error"):
+			lobby_server_status = "读联机档失败：" + str(loaded_archive.error)
+			_render()
+			return
+	var archive_sig := ""
+	if use_archive:
+		archive_sig = "archive|%s|%s|%s|%s|%s" % [w, s, JSON.stringify(human_seats),
+			JSON.stringify(ai_map), str(int(loaded_archive.get("savedAt", 0)))]
 	if net_host != null:
 		var same_seats: bool = net_host.session != null \
+			and net_host_archive_sig == archive_sig \
 			and JSON.stringify(net_host.session.seats) == JSON.stringify(human_seats) \
 			and JSON.stringify(net_host.session.ai_sides) == JSON.stringify(ai_map)
 		if not same_seats:
 			net_host.stop()
 			net_host = null
+			net_host_archive_sig = ""
 			net_invite = ""
 	if net_host == null:
-		var rres: Dictionary = DirectMatchScript.create_relay_host(w, s, 0,
-			human_seats, "a", "user://net_matches_ui", "", self, origin, ai_map)
+		var rres: Dictionary
+		if use_archive:
+			rres = DirectMatchScript.create_relay_host_from_archive(loaded_archive,
+				human_seats, ai_map, "a", "user://net_matches_ui", "", self, origin)
+		else:
+			rres = DirectMatchScript.create_relay_host(w, s, 0,
+				human_seats, "a", "user://net_matches_ui", "", self, origin, ai_map)
 		if not bool(rres.get("ok", false)):
-			lobby_server_status = "开局失败：" + str(rres.get("error", "中继开房失败"))
+			lobby_server_status = ("读联机档开局失败：" if use_archive else "开局失败：") \
+				+ str(rres.get("error", "中继开房失败"))
 			_render()
 			return
 		net_host = rres.get("host")
+		net_host_archive_sig = archive_sig
 	# 重试时复用已创建的中继房；给每个远端人类席位各生成一张中继邀请。
 	var invites := {}
 	for raw_seat in human_seats.keys():
