@@ -18,6 +18,8 @@ const NET_WORK := "rostov-41"
 const NET_SCEN := "2.2"
 const PREFIX := "user://scs-archive-ui-test-"
 const NET_PREFIX := "user://scs-net-archive-ui-test-"
+const EMPTY_PREFIX := "user://scs-archive-ui-empty-"
+const EMPTY_NET_PREFIX := "user://scs-net-archive-ui-empty-"
 
 var fails := 0
 var archive := Archive.new()
@@ -56,6 +58,13 @@ func _has_label(node: Node, text: String) -> bool:
 	return false
 
 
+func _any_label_contains(node: Node, text: String) -> bool:
+	for raw in node.find_children("*", "Label", true, false):
+		if (raw as Label).text.contains(text):
+			return true
+	return false
+
+
 func _menu_texts(app) -> Array:
 	app._open_menu()
 	var out: Array = []
@@ -71,6 +80,7 @@ func _run() -> void:
 	_cleanup()
 	await _test_board_menu()
 	await _test_main_menu_saves_page()
+	await _test_saves_page_empty()
 	await _test_net_host_menu()
 	await _test_net_archive_entry()
 	print("\nARCHIVE UI  %s  fails=%d" % ["PASS" if fails == 0 else "FAIL", fails])
@@ -186,6 +196,42 @@ func _test_main_menu_saves_page() -> void:
 	await process_frame
 	await process_frame
 	check("点本机档直接续局进盘面", home.get_node_or_null("Main") != null, true)
+	home.queue_free()
+	await process_frame
+
+
+## 空存档页：提示要指向右上 ≡ 菜单（不再提底栏）；份数与列表同源，损坏档两边都算「无档」。
+func _test_saves_page_empty() -> void:
+	var empty_archive = Archive.new()
+	empty_archive.prefix = EMPTY_PREFIX
+	var empty_net = NetArchive.new()
+	empty_net.prefix = EMPTY_NET_PREFIX
+	_remove_files(empty_archive.path_for(WORK, SCEN))
+	_remove_files(empty_net.path_for(WORK, SCEN))
+	var home = load("res://home.tscn").instantiate()
+	home.archive = empty_archive
+	home.net_archive = empty_net
+	root.add_child(home)
+	await process_frame
+	check("无档时主菜单卡片写暂无存档", _has_label(home.page_root, "暂无存档 · 查看存档列表"), true)
+	home._goto("saves")
+	await process_frame
+	check("无档时提示指向右上菜单",
+		_has_label(home.page_root, "还没有存档：局内右上 ≡ 菜单点「存档」保存当前对局。"), true)
+	check("无档时提示不再提底栏", _any_label_contains(home.page_root, "底栏"), false)
+	# 放一个只有 32 字节摘要头的截断档：文件在但读不出记录，主菜单份数与存档页列表都得判「无档」。
+	var path: String = empty_archive.path_for(WORK, SCEN)
+	var stub := FileAccess.open(path, FileAccess.WRITE)
+	if stub != null:
+		stub.store_buffer("0123456789abcdef0123456789abcdef".to_utf8_buffer())
+		stub.close()
+	check("截断档 exists 为真", empty_archive.exists(WORK, SCEN), true)
+	check("截断档读不出记录", empty_archive.info(WORK, SCEN).is_empty(), true)
+	check("截断档不算份数", home._archive_entries().size(), 0)
+	home._goto("main")
+	await process_frame
+	check("有截断档时主菜单仍写暂无存档", _has_label(home.page_root, "暂无存档 · 查看存档列表"), true)
+	_remove_files(path)
 	home.queue_free()
 	await process_frame
 
