@@ -113,6 +113,15 @@ var _net_interrupt: Dictionary = {}   # 1.6b 插入态（裁判下发）：{side
 var _net_interrupt_requested := ""    # 已发出 air_interrupt_begin、裁判视图尚未回来的插入方
 var _net_pending_barrage: Dictionary = {}   # 1.6b/1.6e 已宣布未结算的炮击（裁判下发）
 var _net_busy := false
+## 联机界面自动刷新节流：网络局面变化先累计，非边界最多约 12.5Hz 刷新一次；
+## 本席操作回执、待选/插入/炮击窗、重连补同步与终局仍立即刷新。
+const NET_UI_REFRESH_MS := 80
+var _net_refresh_due := false
+var _net_refresh_force := false
+var _net_refresh_last_ms := 0
+var _net_refresh_count := 0
+var _net_local_op_pending := false
+var _net_in_process := false
 ## 联机撤销：可用性由裁判随本席视图下发（controller 本地镜像没有撤回栈）；
 ## 自己发出 undo 后在回执到达前先按 pending 锁住按钮，避免重复提交。
 var _net_undo_info: Dictionary = {}
@@ -14558,7 +14567,9 @@ func _frame_choice_target(hx: String) -> void:
 func _process(_delta: float) -> void:
 	_update_hex_tip_timer()
 	if _is_net():
+		_net_in_process = true
 		_net_poll()
+		_net_in_process = false
 
 
 func _net_client():
@@ -14786,6 +14797,9 @@ func _net_apply_overlay_updates(c) -> void:
 
 
 func _net_reset_view_cache() -> void:
+	_net_refresh_due = false
+	_net_refresh_force = false
+	_net_local_op_pending = false
 	_net_meta_seq = -2
 	_net_meta_welcome = -2
 	_net_host_ai_sig = -2
@@ -14829,7 +14843,33 @@ func _net_reset_view_cache() -> void:
 	_reinf_sig = ""
 
 
+func _net_request_refresh(force: bool = false) -> void:
+	_net_refresh_due = true
+	if force:
+		_net_refresh_force = true
+
+
+func _net_flush_refresh_now() -> void:
+	_net_refresh_due = false
+	_net_refresh_force = false
+	_net_refresh_last_ms = Time.get_ticks_msec()
+	_net_refresh_count += 1
+	_net_view_dirty_refresh = true
+	_refresh()
+	_net_view_dirty_refresh = false
+
+
+func _net_maybe_flush_refresh() -> void:
+	if not _net_refresh_due:
+		return
+	var now := Time.get_ticks_msec()
+	if _net_refresh_force or not _net_in_process \
+			or now - _net_refresh_last_ms >= NET_UI_REFRESH_MS:
+		_net_flush_refresh_now()
+
+
 func _net_poll() -> void:
+	var refresh_force := false
 	if net_host != null:
 		net_host.poll()
 		var host_sess = net_host.session
@@ -14885,6 +14925,8 @@ func _net_poll() -> void:
 		or (err_serial > 0 and err_serial != _net_last_error_seq))
 	if new_reject:
 		_net_last_error = c.last_error
+		_net_local_op_pending = false
+		_net_request_refresh(true)
 		if err_serial > 0:
 			_net_last_error_seq = err_serial
 		_net_move_pending = {}
@@ -14944,6 +14986,7 @@ func _net_poll() -> void:
 	var wcount := int(c.get("welcome_count")) if c.get("welcome_count") != null else 0
 	if wcount != _net_last_welcome:
 		_net_last_welcome = wcount
+		refresh_force = true
 		_net_decision_dirty = true
 		_net_undo_pending = false
 		_net_end_pending_seq = -1
@@ -14971,6 +15014,7 @@ func _net_poll() -> void:
 			else:
 				ViewMirror.apply(state, c.view)
 			_net_sync_ai_view(c.view)
+		var old_interrupt := _net_interrupt.duplicate(true)
 		_net_interrupt = (c.view.get("interrupt", {}) as Dictionary).duplicate(true)
 		if _net_interrupt_requested != "" and not _net_interrupt.is_empty() \
 				and str(_net_interrupt.get("side", "")) == _net_interrupt_requested:
@@ -14986,9 +15030,13 @@ func _net_poll() -> void:
 			_clear_barrage_panel_state()
 		_net_consume_air(c.view)
 		_net_consume_engineer(c.view)
-		_net_view_dirty_refresh = true
-		_refresh()
-		_net_view_dirty_refresh = false
+		var seq_force := refresh_force or _net_local_op_pending
+		_net_local_op_pending = false
+		if not _net_interrupt.is_empty() != not old_interrupt.is_empty() \
+				or str(_net_interrupt.get("side", "")) != str(old_interrupt.get("side", "")) \
+				or _net_pending_barrage != old_pending:
+			seq_force = true
+		_net_request_refresh(seq_force)
 		_net_refresh_status()
 		if undo_acked:
 			_toast("已撤回一步")
@@ -15004,15 +15052,18 @@ func _net_poll() -> void:
 	_net_decision_dirty = false
 	if did != _net_last_decision_id or (dirty and did != ""):
 		_net_last_decision_id = did
+		_net_request_refresh(true)
 		_net_show_decision(d)
 	# 联机走 _net_submit，没有本地 _on_action("end") 的收尾分支；裁判把
 	# gameOver 下发到本席视图后，两端都要在这里自动弹出同一张结算窗。
 	# 重连/重放会先清缓存，因此断线进终局也能补弹一次。
 	if bool(state.game_over) and not _net_game_over_shown:
 		_net_game_over_shown = true
+		_net_request_refresh(true)
 		if _net_decision_panel != null:
 			_net_decision_panel.visible = false
 		_show_game_over()
+	_net_maybe_flush_refresh()
 
 
 ## 客机公共战报同步：welcome 给全量，committed 给新增行，补齐后导出的战报与主机一致。
@@ -15189,6 +15240,7 @@ func _net_submit(kind: String, payload: Dictionary) -> bool:
 		_toast("联机尚未入席")
 		return false
 	_net_busy = true
+	_net_local_op_pending = true
 	var r: Dictionary
 	if net_host != null:
 		r = net_host.submit(kind, payload)
@@ -15196,6 +15248,7 @@ func _net_submit(kind: String, payload: Dictionary) -> bool:
 		r = net_guest.submit(kind, payload)
 	_net_busy = false
 	if not bool(r.get("ok", false)):
+		_net_local_op_pending = false
 		var msg := str(r.get("detail", r.get("error", "裁判拒绝")))
 		_toast(_net_reject_toast(str(r.get("code", "")), msg))
 		return false
@@ -15215,6 +15268,7 @@ func _net_answer(choice: Dictionary) -> void:
 	if c == null:
 		return
 	_net_busy = true
+	_net_local_op_pending = true
 	var r: Dictionary
 	if net_host != null:
 		r = net_host.answer(_net_decision_kind, choice)
@@ -15222,6 +15276,7 @@ func _net_answer(choice: Dictionary) -> void:
 		r = net_guest.answer(_net_decision_kind, choice)
 	_net_busy = false
 	if not bool(r.get("ok", false)):
+		_net_local_op_pending = false
 		var msg := str(r.get("detail", r.get("error", "裁判拒绝")))
 		_toast("联机待选：" + msg)
 		return
