@@ -1400,7 +1400,7 @@ func _save_game_menu() -> void:
 		if net_err != "":
 			_toast(net_err)
 			return
-		_toast("联机存档已保存，可在联机大厅或直连页读取继续。")
+		_toast("联机存档已保存，可在主菜单「读取存档」或直连页读取继续。")
 		return
 	if _is_net():
 		return
@@ -1408,7 +1408,7 @@ func _save_game_menu() -> void:
 	if err != "":
 		_toast(err)
 		return
-	_toast("已存档，可在主菜单本剧本处继续存档。")
+	_toast("已存档，可在右上 ≡ 菜单「读档」或主菜单「读取存档」继续。")
 
 
 func _load_game_menu() -> void:

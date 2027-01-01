@@ -208,6 +208,39 @@ func exists(wid: String, sid: String) -> bool:
 	return FileAccess.file_exists(path) or FileAccess.file_exists(path+".bak")
 
 
+## 主菜单「读取存档」列表用：只解出记录头（作品/剧本/模式/回合），不重建盘面；
+## 完整性校验和载入仍走 load_game。主档损坏时退回 .bak。
+func info(wid: String, sid: String) -> Dictionary:
+	if wid == "" or sid == "":
+		return {}
+	var path := path_for(wid, sid)
+	var data := _read(path)
+	var used := path
+	if data.is_empty():
+		data = _read(path + ".bak")
+		used = path + ".bak"
+	if data.is_empty():
+		return {}
+	if not data.get("work") is String or str(data.work) != wid \
+			or not data.get("scenario") is String or str(data.scenario) != sid:
+		return {}
+	var snap = data.get("state", {})
+	if not snap is Dictionary:
+		return {}
+	var st: Dictionary = snap
+	return {
+		"kind": "local", "work": wid, "scenario": sid,
+		"mode": str(data.get("mode", "")),
+		"player": str(data.get("player", "")),
+		"difficulty": str(data.get("difficulty", "")),
+		"turn": int(st.get("turn", 0)),
+		"activeSide": str(st.get("active_side", "")),
+		"phase": int(st.get("phase", -1)),
+		"savedAt": int(FileAccess.get_modified_time(used)),
+		"backup": used.ends_with(".bak"),
+	}
+
+
 static func _read(path: String) -> Dictionary:
 	var f := FileAccess.open(path,FileAccess.READ)
 	if f==null or f.get_length()<=32 or f.get_length()>MAX_BYTES+32:

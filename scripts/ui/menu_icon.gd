@@ -65,6 +65,10 @@ func _draw() -> void:
 		"cross":
 			_line(Vector2(8.0, 3.0), Vector2(8.0, 13.0), o, u, 2.4)
 			_line(Vector2(3.0, 8.0), Vector2(13.0, 8.0), o, u, 2.4)
+		"folder":
+			# 读取存档 = 文件夹：上沿带标签的盖 + 主体，小尺寸下比软盘好认。
+			_poly([Vector2(2.2, 4.2), Vector2(6.3, 4.2), Vector2(7.5, 5.8), Vector2(13.8, 5.8),
+				Vector2(13.8, 12.6), Vector2(2.2, 12.6)], o, u)
 		_:
 			draw_arc(o + Vector2(8.0, 8.0) * u, 6.0 * u, 0.0, TAU, 32, color, 1.5 * u, true)
 

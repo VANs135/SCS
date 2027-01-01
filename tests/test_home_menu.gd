@@ -53,7 +53,7 @@ func _run() -> void:
 	# 方框不越出卡片（旧版「设置」卡固定 12,12 会把 34px 方框顶出 44px 卡片下沿）。
 	var icons: Array = []
 	_collect_icons(home.page_root, icons)
-	check("main menu draws four card icons", icons.size(), 4)
+	check("main menu draws five card icons", icons.size(), 5)
 	var placed := true
 	for ic in icons:
 		var box: Control = ic.get_parent()
