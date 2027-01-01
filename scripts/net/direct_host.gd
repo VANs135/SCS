@@ -1041,6 +1041,12 @@ func _sync_session_presence() -> void:
 			_seat_seen_online[seat] = true
 			_seat_offline_since.erase(seat)
 			session.set_seat_offline(seat, false)
+			# 中继客席回线不一定重发 HELLO（伪连接还在）：主动补一份 resync welcome，
+			# 清掉待重同步并直接给最新全量局面，不等看门狗或下一笔提交。
+			if session.has_method("seat_needs_resync") and session.seat_needs_resync(seat):
+				var w := _welcome(seat, "resync")
+				if not _send_seat(seat, w) and local_boxes.has(seat):
+					local_boxes[seat].append(w)
 			continue
 		if not _seat_offline_since.has(seat):
 			_seat_offline_since[seat] = now

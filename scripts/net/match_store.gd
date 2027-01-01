@@ -146,6 +146,8 @@ func log_path() -> String:
 
 ## 开局/封存时的完整快照。seq 是它对应的已提交序号。
 func write_checkpoint(seq: int, snapshot: Dictionary) -> Dictionary:
+	var old_rec := _read_checkpoint_file(snapshot_path())
+	var old_seq := int(old_rec.get("seq", -1))
 	var record := {
 		"format": FORMAT,
 		"matchId": match_id,
@@ -157,7 +159,63 @@ func write_checkpoint(seq: int, snapshot: Dictionary) -> Dictionary:
 	if bool(r.get("ok", false)):
 		_last_snapshot = snapshot
 		_last_snapshot_seq = seq
+		# 滚动保留当前检查点与上一代检查点（.prev）：只裁掉上一代检查点已覆盖的旧日志，
+		# 这样 .prev + 日志仍可恢复，同时长局日志只保留最近一段，不随总步数无限增长。
+		if old_seq >= 0 and old_seq <= seq:
+			_trim_log_after_checkpoint(old_seq if old_seq < seq else seq, seq)
 	return r
+
+
+## 日志只保留 keep_after_seq 之后的记录；checkpoint_seq 用于恢复追加快路径状态。
+func _trim_log_after_checkpoint(keep_after_seq: int, checkpoint_seq: int) -> void:
+	close_log()
+	if not FileAccess.file_exists(log_path()):
+		_last_append_seq = checkpoint_seq
+		_last_append_bytes = 0
+		_appends_since_full = 0
+		return
+	var kept: Array = []
+	var dropped := 0
+	var last_seq := -1
+	var saw_invalid := false
+	var f := FileAccess.open(log_path(), FileAccess.READ)
+	if f != null:
+		while not f.eof_reached():
+			var line := f.get_line()
+			if line.strip_edges() == "":
+				continue
+			var parsed = JSON.parse_string(line)
+			if not parsed is Dictionary:
+				# 坏行原样保留，交给载入端按原口径判尾部截断/中间损坏，不在裁剪时静默吞掉。
+				kept.append(line)
+				saw_invalid = true
+				continue
+			var rec_seq := int((parsed as Dictionary).get("seq", -1))
+			if rec_seq > keep_after_seq:
+				kept.append(line)
+				if rec_seq > last_seq:
+					last_seq = rec_seq
+			else:
+				dropped += 1
+		f.close()
+	if dropped > 0:
+		var text := ""
+		for line in kept:
+			text += str(line) + "\n"
+		_write_atomic(log_path(), text)
+	var size := 0
+	if FileAccess.file_exists(log_path()):
+		size = FileAccess.get_file_as_bytes(log_path()).size()
+	if saw_invalid or last_seq > checkpoint_seq:
+		_last_append_seq = -1
+		_last_append_bytes = -1
+	elif kept.is_empty() or last_seq <= checkpoint_seq:
+		_last_append_seq = checkpoint_seq
+		_last_append_bytes = size
+	else:
+		_last_append_seq = -1
+		_last_append_bytes = -1
+	_appends_since_full = 0
 
 
 ## 追加一条提交记录；失败返回 error，调用方必须停在上一份成功局面。

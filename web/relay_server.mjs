@@ -38,6 +38,7 @@ const MAX_BATCH = 64;                      // 单次批量消息条数
 const POLL_MAX_MESSAGES = 8;
 const POLL_MAX_CHARS = 1500000;
 const MAX_QUEUE = 5000;                    // 每方向队列保留条数上限
+const MAX_QUEUE_CHARS = 2 * 1024 * 1024;   // 每方向队列总字符上限（超限丢最旧、保留最新；客机缺号会 resync）
 const ROOM_TTL_MS = 30 * 60 * 1000;        // 30 分钟无活动回收
 const PEER_ONLINE_MS = 8000;               // 对端最近一次轮询在 8 秒内视为在线
 const LONG_POLL_MS = 10000;                // 长轮询挂起上限：消息到达/在线状态变化立即返回
@@ -189,17 +190,22 @@ function loadPersistedRooms() {
       room.hostSeen = 0;
       room.seqHost = Number(r.seqHost) || 0;
       room.toHost = Array.isArray(r.toHost) ? r.toHost.slice(-MAX_QUEUE) : [];
+      room.toHostChars = queueCharsOf(room.toHost);
+      trimHostQueue(room);
       room.guests = new Map();
       const guests = Array.isArray(r.guests) ? r.guests : [];
       for (const g of guests) {
         if (!g || !keyValid(g.key)) continue;
-        room.guests.set(g.key, {
+        const queue = Array.isArray(g.queue) ? g.queue.slice(-MAX_QUEUE) : [];
+        const channel = {
           seen: 0, seq: Number(g.seq) || 0, sawHost: null,
-          queue: Array.isArray(g.queue) ? g.queue.slice(-MAX_QUEUE) : [],
-        });
+          queue, queueChars: queueCharsOf(queue),
+        };
+        trimGuestQueue(channel);
+        room.guests.set(g.key, channel);
       }
       if (!room.guests.has(r.guestKey)) {
-        room.guests.set(r.guestKey, { seen: 0, queue: [], seq: 0, sawHost: null });
+        room.guests.set(r.guestKey, { seen: 0, queue: [], queueChars: 0, seq: 0, sawHost: null });
       }
       rooms.set(room.room, room);
     }
@@ -308,7 +314,7 @@ function keyValid(key) { return typeof key === 'string' && KEY_RE.test(key); }
 /** 注册一个客席通道；多人同方 4V4 每席一个独立 key 与收件队列。 */
 function registerGuest(room, key) {
   if (!room.guests.has(key)) {
-    room.guests.set(key, { seen: 0, queue: [], seq: 0, sawHost: null });
+    room.guests.set(key, { seen: 0, queue: [], queueChars: 0, seq: 0, sawHost: null });
   }
   return room.guests.get(key);
 }
@@ -319,6 +325,7 @@ function newRoom(roomId, hostKey, guestKey) {
     room: roomId, hostKey, guestKey, createdAt: now, updatedAt: now,
     hostSeen: 0,
     toHost: [],                       // 客席上行（带 from 标记来自哪个客席 key）
+    toHostChars: 0,
     seqHost: 0,
     hostSawGuests: null,              // 上一次下发给房主的各客席在线签名
     waitHost: new Set(),
@@ -359,7 +366,10 @@ function guestPeerSig(room, now = Date.now()) {
 /** 取房主当前游标之后可下发的一批客席消息与各客席在线状态（不改队列）。 */
 function computeHostPoll(room, since) {
   const queue = room.toHost;
-  while (queue.length && queue[0].seq <= since) queue.shift();
+  while (queue.length && queue[0].seq <= since) {
+    const dropped = queue.shift();
+    room.toHostChars = Math.max(0, room.toHostChars - ((dropped && dropped.text) ? dropped.text.length : 0));
+  }
   const messages = [];
   const from = [];
   let lastSeq = since;
@@ -383,7 +393,10 @@ function computeHostPoll(room, since) {
 /** 取某个客席游标之后可下发的一批消息与房主在线状态（不改队列）。 */
 function computeGuestPoll(room, channel, since) {
   const queue = channel.queue;
-  while (queue.length && queue[0].seq <= since) queue.shift();
+  while (queue.length && queue[0].seq <= since) {
+    const dropped = queue.shift();
+    channel.queueChars = Math.max(0, channel.queueChars - ((dropped && dropped.text) ? dropped.text.length : 0));
+  }
   const messages = [];
   let lastSeq = since;
   let chars = 0;
@@ -412,20 +425,48 @@ function isCursorMessage(text) {
 
 const CURSOR_COALESCE_SCAN = 64;
 
+function queueCharsOf(queue) {
+  let total = 0;
+  for (const item of queue) {
+    if (item && typeof item.text === 'string') total += item.text.length;
+  }
+  return total;
+}
+
+function trimGuestQueue(channel) {
+  while (channel.queue.length > MAX_QUEUE || channel.queueChars > MAX_QUEUE_CHARS) {
+    const dropped = channel.queue.shift();
+    channel.queueChars -= (dropped && typeof dropped.text === 'string') ? dropped.text.length : 0;
+  }
+  if (channel.queueChars < 0) channel.queueChars = 0;
+}
+
+function trimHostQueue(room) {
+  while (room.toHost.length > MAX_QUEUE || room.toHostChars > MAX_QUEUE_CHARS) {
+    const dropped = room.toHost.shift();
+    room.toHostChars -= (dropped && typeof dropped.text === 'string') ? dropped.text.length : 0;
+  }
+  if (room.toHostChars < 0) room.toHostChars = 0;
+}
+
 function pushGuestMessage(channel, text) {
   if (isCursorMessage(text)) {
     // 只回看尾部有限条：队列积压很厚时也保持 O(1)，旧光标留在原处等下一次刷新覆盖。
     const floor = Math.max(0, channel.queue.length - CURSOR_COALESCE_SCAN);
     for (let i = channel.queue.length - 1; i >= floor; i -= 1) {
       if (isCursorMessage(channel.queue[i].text)) {
+        const old = channel.queue[i].text;
         channel.queue[i].text = text;
+        channel.queueChars += text.length - ((typeof old === 'string') ? old.length : 0);
+        trimGuestQueue(channel);
         return channel.seq;
       }
     }
   }
   channel.seq += 1;
   channel.queue.push({ seq: channel.seq, text });
-  while (channel.queue.length > MAX_QUEUE) channel.queue.shift();
+  channel.queueChars += text.length;
+  trimGuestQueue(channel);
   return channel.seq;
 }
 
@@ -434,14 +475,18 @@ function pushHostMessage(room, text, from) {
     const floor = Math.max(0, room.toHost.length - CURSOR_COALESCE_SCAN);
     for (let i = room.toHost.length - 1; i >= floor; i -= 1) {
       if (room.toHost[i].from === from && isCursorMessage(room.toHost[i].text)) {
+        const old = room.toHost[i].text;
         room.toHost[i].text = text;
+        room.toHostChars += text.length - ((typeof old === 'string') ? old.length : 0);
+        trimHostQueue(room);
         return room.seqHost;
       }
     }
   }
   room.seqHost += 1;
   room.toHost.push({ seq: room.seqHost, text, from });
-  while (room.toHost.length > MAX_QUEUE) room.toHost.shift();
+  room.toHostChars += text.length;
+  trimHostQueue(room);
   return room.seqHost;
 }
 
@@ -743,6 +788,11 @@ try {
 } catch {
   console.warn('Staff roster unavailable. Local advice only.');
 }
+
+export const __relayTest = {
+  MAX_QUEUE, MAX_QUEUE_CHARS, newRoom, registerGuest, pushGuestMessage, pushHostMessage,
+  computeGuestPoll, computeHostPoll,
+};
 
 export const server = http.createServer(async (request, response) => {
   try {

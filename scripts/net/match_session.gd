@@ -76,6 +76,9 @@ var phase_locks := {}
 var _phase_lock_key := ""
 ## 房主 DirectHost 巡检同步的掉线席位；掉线席不阻塞同方阶段锁定。
 var offline_seats := {}
+## 掉线席位在重新 welcome 前不再生成 committed 投影，也不保留旧增量基线；
+## 重连直接发最新全量 welcome，避免离线期间堆积无用的逐笔补丁。
+var needs_resync_seats := {}
 
 
 ## 新局：state 必须是已 load_work 的实例。返回开局快照是否写成功。
@@ -1075,8 +1078,15 @@ func set_seat_offline(seat: String, offline: bool) -> void:
 		return
 	if offline:
 		offline_seats[key] = true
+		needs_resync_seats[key] = true
+		_last_sent_views.erase(key)
 	else:
 		offline_seats.erase(key)
+
+
+## 该席是否处于掉线待重同步：期间不发 committed，重连 welcome 时清除。
+func seat_needs_resync(seat: String) -> bool:
+	return needs_resync_seats.has(str(seat))
 
 
 ## 当前行动方需要锁定的席位：去掉已过宽限的掉线席；全席掉线时退回全员，避免空集。
@@ -1384,6 +1394,8 @@ func _is_delta(seat: String) -> bool:
 ## welcome/resync 下发全量视图后记录该席基线，下一笔提交起可只发补丁。
 func note_welcome(seat: String, view: Dictionary) -> void:
 	var sid := str(seat)
+	needs_resync_seats.erase(sid)
+	offline_seats.erase(sid)
 	if not _is_delta(sid) or view.is_empty():
 		_last_sent_views.erase(sid)
 		return
@@ -1743,6 +1755,9 @@ func _committed_for_seats(events: Array, logs_reset: bool = false) -> Dictionary
 	var stamps := {}
 	for s in seats:
 		var seat := str(s)
+		# 掉线待重同步的席位不构视图/不占中继队列；重连 welcome 会发最新全量局面。
+		if needs_resync_seats.has(seat):
+			continue
 		var compact := _is_slim(seat)
 		if not raw_bases.has(compact):
 			raw_bases[compact] = _view_base(compact, true)

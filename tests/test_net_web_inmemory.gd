@@ -67,14 +67,23 @@ func _run() -> void:
 	for s in ["a", "b"]:
 		var msg: Dictionary = msgs.get(s, {})
 		var view: Dictionary = msg.get("view", {})
-		check("%s 席有本席视图" % s, not view.is_empty(), true)
-		check("%s 席视图带本席 seat" % s, str(view.get("seat", "")), s)
+		var is_patch: bool = msg.has("viewPatch")
+		# 房主本机席 a 入席时声明了 deltaView，拿到的是基于 welcome 基线的增量补丁；
+		# 未入席的 b 走完整本席视图。两条路径都必须带本席视图校验。
+		check("%s 席有本席视图或增量补丁" % s,
+			not view.is_empty() or is_patch, true)
+		if not view.is_empty():
+			check("%s 席视图带本席 seat" % s, str(view.get("seat", "")), s)
+			check("%s 席回执带轻量视图校验" % s,
+				str(msg.get("viewStamp", "")) == Proto.view_stamp(view), true)
+			var parsed_view = JSON.parse_string(JSON.stringify(view))
+			check("%s 席轻量校验跨 JSON 一致" % s,
+				Proto.view_stamp(parsed_view), Proto.view_stamp(view))
+		else:
+			check("%s 席补丁基线对齐 welcome" % s, int(msg.get("baseSeq", -1)), 0)
+			check("%s 席补丁带轻量视图校验" % s,
+				str(msg.get("viewStamp", "")) != "", true)
 		check("%s 席回执不重算整份视图摘要" % s, msg.has("viewDigest"), false)
-		check("%s 席回执带轻量视图校验" % s,
-			str(msg.get("viewStamp", "")) == Proto.view_stamp(view), true)
-		var parsed_view = JSON.parse_string(JSON.stringify(view))
-		check("%s 席轻量校验跨 JSON 一致" % s,
-			Proto.view_stamp(parsed_view), Proto.view_stamp(view))
 		check("%s 席序号一致" % s, int(msg.get("seq", -1)), int(sess.seq))
 	sess._fx_buf.clear()
 	sess.state.fx_event.emit("combat", {"target": "A.1.1", "roll": 7, "result": "D1"})
