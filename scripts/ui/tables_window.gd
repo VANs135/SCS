@@ -43,6 +43,12 @@ var _dragging := false
 var _drag_off := Vector2.ZERO
 ## 玩家拖过窗就以拖到的位置为准（关窗再开回默认右上角）；(-1,-1) = 没拖过。
 var _pinned := Vector2(-1.0, -1.0)
+## 打开时同步量出的本作最宽一页的窗宽：用来定窗的左上角，保证换页时页签和表头不挪窝。
+var _max_page_w := 0.0
+## 量页宽时先别触发重排定位（这时窗还没摆好）。
+var _measuring := false
+## 本轮打开是否已经落过位：落位后换页保持左上角不动，没落位就按最宽一页贴右上角。
+var _placed := false
 ## 该作的工作档案（可能为 null）：只用来给「炮击 / 空袭」页采样专规判定。
 var _profile = null
 
@@ -180,9 +186,24 @@ func open(data_dir: String, work_name: String = "", profile = null) -> void:
 	_rebuild_tabs()
 	_dragging = false
 	_pinned = Vector2(-1.0, -1.0)
+	# 作废还没落地的旧适配，免得旧的一轮把摆好的窗又挪回去。
+	_fit_rev += 1
+	var was_open: bool = visible and _card != null and _card.visible
+	# 先把各页同步排一遍量宽（只量宽不测高，宽是现成的），取最宽一页来定左上角：
+	# 之后换页只改右/下边，页签和表头始终留在原地，不会换一页就挪到鼠标外面去。
+	_measuring = true
+	_max_page_w = 0.0
+	for i in _specs.size():
+		_show_page(i)
+		_max_page_w = maxf(_max_page_w, _card.get_combined_minimum_size().x)
+	_measuring = false
+	# 刚打开时先透明到落位那一刻（不能设 visible=false：隐藏的子控件不参与排版，
+	# 折行说明文字量不到高度，窗会被撑成一长条）。这样也不会先在左上角闪两帧。
+	_placed = was_open
+	if not was_open:
+		_card.modulate = Color(1.0, 1.0, 1.0, 0.0)
 	visible = true
 	_show_page(0)
-	_fit_card()
 
 
 func close() -> void:
@@ -223,6 +244,7 @@ func show_page(index: int) -> void:
 # ---------------------------------------------------------------- layout
 ## 窗只占屏幕右上角一小块：宽按当前页内容收（不拉满屏），高按内容收、
 ## 超过八成就把超出的行交给滚动框。盘面既不变暗也不被整块挡住。
+## 打开时按本作最宽一页摆好左上角；之后换页只让窗从右边/下边伸缩，页签和表头原地不动。
 func _fit_card() -> void:
 	if _card == null:
 		return
@@ -246,14 +268,24 @@ func _fit_card() -> void:
 		room = maxf(60.0, cap_h - fixed_h)
 	_scroll.custom_minimum_size.y = room
 	var need := _card.get_combined_minimum_size()
+	# 实际排出来的宽度可能比打开时量到的大一点（竖向滚动条），跟着记进最宽一页。
+	_max_page_w = maxf(_max_page_w, need.x)
 	var w := minf(need.x, vp.x - 24.0)
 	var h := minf(need.y, cap_h)
+	var left_x := _card.position.x
 	_card.size = Vector2(w, h)
-	# 默认贴右上角；玩家拖过就留在拖到的位置（换页、改尺寸都跟着走，不弹回角落）。
 	if _pinned.x >= 0.0:
 		_card.position = _clamp_pos(_pinned, vp)
+	elif _placed and left_x > 0.0:
+		# 换页：左上角留在原地，只从右/下边伸缩（超右边距才向左收）。
+		_card.position = Vector2(
+			clampf(left_x, 12.0, maxf(12.0, vp.x - w - 14.0)), 52.0)
 	else:
-		_card.position = Vector2(maxf(12.0, vp.x - w - 14.0), 52.0)
+		# 打开：按本作最宽的一页贴右上角，往后换到窄页也不挪左上角。
+		var anchor_w := minf(_max_page_w, vp.x - 24.0)
+		_card.position = Vector2(maxf(12.0, vp.x - anchor_w - 14.0), 52.0)
+	_placed = true
+	_card.modulate = Color(1.0, 1.0, 1.0, 1.0)
 
 
 ## 拖动时不许把窗拖出屏：至少留 44 宽的标题能抓回来。
@@ -315,6 +347,8 @@ func _rebuild_tabs() -> void:
 		b.text = str(spec.get("tab", spec.get("title", "")))
 		b.focus_mode = Control.FOCUS_NONE
 		b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		# 页签行高按好点来定：旧版只有字高（13px），鼠标稍一偏就点空。
+		b.custom_minimum_size = Vector2(0, 18)
 		b.add_theme_font_size_override("font_size", 8)
 		b.pressed.connect(_show_page.bind(i))
 		_tabs.add_child(b)
@@ -368,7 +402,7 @@ func _show_page(index: int) -> void:
 	_note_label.text = "\n".join(PackedStringArray(notes))
 	if _scroll != null:
 		_scroll.scroll_vertical = 0
-	if visible:
+	if visible and not _measuring:
 		_fit_card()
 
 

@@ -22,6 +22,7 @@ func _run() -> void:
 	await _test_window_per_work()
 	await _test_foreign_profile()
 	await _test_app_entry()
+	await _test_switch_stays_put()
 	if fails == 0:
 		print("ALL TABLES WINDOW TESTS PASS")
 	else:
@@ -235,6 +236,73 @@ func _test_app_entry() -> void:
 		check("locked preview lists the modifiers", locked.contains("攻方战力"), true)
 		check("locked preview keeps the grid", app.preview_crt_grid.visible, true)
 	app.queue_free()
+	await process_frame
+
+
+## 开窗不许在左上角闪一下再跳右上角；换页不许挪页签（挪了就会点到别处、表现为「页签点不动」）。
+func _test_switch_stays_put() -> void:
+	for wid in ["rostov-41", "autumn-for-barbarossa", "fallschirmjaeger", "it-never-snows"]:
+		var app = load("res://main.tscn").instantiate()
+		app.game_mode = "SOLO"
+		app.work_id = wid
+		root.add_child(app)
+		for i in 10:
+			await process_frame
+		app.tables_button.pressed.emit()
+		var win = app.tables_window
+		check(wid + " no flash before first fit", win._card.modulate.a < 0.01, true)
+		await process_frame
+		check(wid + " still hidden while pending", win._card.modulate.a < 0.01, true)
+		for i in 3:
+			await process_frame
+		check(wid + " shown once settled", win._card.modulate.a > 0.99, true)
+		check(wid + " opens in the top-right", win.card_position().x > 400.0, true)
+		check(wid + " opens at the top edge", win.card_position().y, 52.0)
+		var rects: Array = []
+		var targets: Array = []
+		for b in win._tab_buttons:
+			rects.append((b as Button).get_global_rect())
+			targets.append((b as Button).get_global_rect().get_center())
+		var left_x: float = win.card_position().x
+		var moved := false
+		var missed: Array = []
+		for t in [1, 2, 0, 2, 1, 0]:
+			await _click(targets[t])
+			await process_frame
+			await process_frame
+			if win.current_page() != t:
+				missed.append("%d->%d" % [t, win.current_page()])
+			if win.card_position().x != left_x:
+				moved = true
+			for i in win._tab_buttons.size():
+				if (win._tab_buttons[i] as Button).get_global_rect() != rects[i]:
+					moved = true
+		check(wid + " tabs do not shift on page switch", moved, false)
+		check(wid + " every tab click lands on its page", missed.is_empty(), true)
+		app.queue_free()
+		for i in 2:
+			await process_frame
+
+
+func _click(pos: Vector2) -> void:
+	var mv := InputEventMouseMotion.new()
+	mv.position = pos
+	mv.global_position = pos
+	root.push_input(mv, true)
+	await process_frame
+	var down := InputEventMouseButton.new()
+	down.button_index = MOUSE_BUTTON_LEFT
+	down.pressed = true
+	down.position = pos
+	down.global_position = pos
+	root.push_input(down, true)
+	await process_frame
+	var up := InputEventMouseButton.new()
+	up.button_index = MOUSE_BUTTON_LEFT
+	up.pressed = false
+	up.position = pos
+	up.global_position = pos
+	root.push_input(up, true)
 	await process_frame
 
 
